@@ -355,9 +355,28 @@ function dailyIndex() {
   }
   return { notes, activity };
 }
+let calEvents = { key: '', list: [] };
+async function loadMonthEvents(first) {
+  const from = new Date(first.getFullYear(), first.getMonth(), -6);
+  const to = new Date(first.getFullYear(), first.getMonth() + 1, 7);
+  const key = ymd(from) + ymd(to);
+  if (calEvents.key === key && Date.now() - (calEvents.at || 0) < 60000) return calEvents.list;
+  const list = await api(`/api/agenda?from=${ymd(from)}&to=${ymd(to)}`).catch(() => []);
+  calEvents = { key, list, at: Date.now() };
+  return list;
+}
+const evDays = (e) => { // the local days an event covers
+  const days = [];
+  const s = new Date(e.start);
+  const end = e.end ? new Date(new Date(e.end).getTime() - (e.allDay ? 1 : 0)) : s;
+  for (let d = new Date(s.getFullYear(), s.getMonth(), s.getDate()); d <= end && days.length < 62; d.setDate(d.getDate() + 1)) days.push(ymd(d));
+  return days;
+};
 function renderJournal() {
   const now = new Date();
   if (!calState.month) calState.month = new Date(now.getFullYear(), now.getMonth(), 1);
+  const month = calState.month;
+  loadMonthEvents(month).then((list) => { if (calState.month === month) renderAgenda(list); }); // events arrive after the grid
   const { notes, activity } = dailyIndex();
   const first = calState.month;
   $('#calMonth').textContent = first.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
@@ -376,6 +395,7 @@ function renderJournal() {
     html += `<button class="${cls}" data-day="${k}" title="${esc(tip)}" aria-label="${esc(tip)}">${d.getDate()}</button>`;
   }
   $('#calGrid').innerHTML = html;
+  renderAgenda(calEvents.list);
   // the selected day: its daily note + every note modified that day
   const sel = new Date(calState.sel + 'T12:00:00');
   $('#calDayTitle').textContent = sel.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
@@ -385,6 +405,23 @@ function renderJournal() {
     ? `<div class="muted" style="padding:0 14px 4px">Notes modifiées ce jour-là</div>` + list.map((n) => `<div class="file ${state.current?.id === n.id ? 'active' : ''}" data-id="${esc(n.id)}" title="${esc(n.id)}">${esc(n.id.split('/').pop())}<span class="r-where" style="margin-left:auto">${new Date(n.mtime).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}</span></div>`).join('')
     : '<div class="muted" style="padding:0 14px">Aucune autre note modifiée ce jour-là.</div>';
 }
+// calendar events of the accounts: a green dot on the days, the list of the selected day
+function renderAgenda(list) {
+  const byDay = new Map();
+  for (const e of list || []) for (const d of evDays(e)) { if (!byDay.has(d)) byDay.set(d, []); byDay.get(d).push(e); }
+  $$('#calGrid [data-day]').forEach((b) => {
+    const evs = byDay.get(b.dataset.day);
+    b.classList.toggle('has-event', Boolean(evs));
+    if (evs && !b.title.includes('événement')) b.title += ` · ${evs.length} événement${evs.length > 1 ? 's' : ''}`;
+  });
+  const day = (byDay.get(calState.sel) || []).slice().sort((a, b) => (a.allDay === b.allDay ? a.start.localeCompare(b.start) : a.allDay ? -1 : 1));
+  let box = $('#calAgenda');
+  if (!box) { box = document.createElement('div'); box.id = 'calAgenda'; $('#calDayList').before(box); }
+  box.innerHTML = day.length
+    ? `<div class="muted" style="padding:0 14px 4px">Agenda</div><div class="cal-events">${day.map((e) => `<div class="cal-ev" data-id="${esc(e.id)}"><span class="t">${e.allDay ? 'journée' : new Date(e.start).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}</span><span class="w">${esc(e.title)}${e.location ? `<small>${esc(e.location)}</small>` : ''}</span></div>`).join('')}</div>`
+    : '';
+}
+document.addEventListener('click', (e) => { const ev = e.target.closest('.cal-ev[data-id]'); if (ev) openNote(ev.dataset.id); });
 async function openDayNote(day) {
   const { notes } = dailyIndex();
   if (notes.has(day)) return openNote(notes.get(day));
@@ -534,13 +571,14 @@ async function runSearch() {
     return parts.length > 1 ? `${top} · ${parts[parts.length - 1]}` : top;
   };
   box.innerHTML = res.length
-    ? res.map((r) => `<div class="result" data-id="${esc(r.id)}" title="${esc(r.id)}"><span class="r-title">${hlName(r.id.split('/').pop(), r.terms)}${r.kind === 'pdf' || r.kind === 'doc' ? `<span class="r-kind">${esc(r.id.split('.').pop().toUpperCase())}</span>` : ''}</span><span class="r-where">${esc(hint(r.id))}</span>${snip(r.hits?.[0])}</div>`).join('')
+    ? res.map((r) => `<div class="result" data-id="${esc(r.id)}" title="${esc(r.id)}"><span class="r-title">${hlName(r.kind === 'mail' || r.kind === 'event' ? r.title : r.id.split('/').pop(), r.terms)}${r.kind === 'pdf' || r.kind === 'doc' ? `<span class="r-kind">${esc(r.id.split('.').pop().toUpperCase())}</span>` : r.kind === 'mail' ? '<span class="r-kind">MAIL</span>' : r.kind === 'event' ? '<span class="r-kind">AGENDA</span>' : ''}</span><span class="r-where">${esc(hint(r.id))}</span>${snip(r.hits?.[0])}</div>`).join('')
     : '<div class="empty">Aucun résultat<br><small>Astuce : vérifie le dossier sélectionné, ou retire un filtre.</small></div>';
 }
 const SEARCH_HELP = `<div class="search-help"><b>Chercher dans tes notes</b><br>
   Accents, majuscules et petites fautes de frappe sont ignorés.<br>
   <code data-ex='"reverse proxy"'>"phrase exacte"</code> <code data-ex="docker -kubernetes">-exclure</code> <code data-ex="#cours">#tag</code>
   <code data-ex="titre:tp">titre:mot</code> <code data-ex="dossier:Projets">dossier:nom</code> <code data-ex="type:pdf">type:pdf</code>
+  <code data-ex="type:mail facture">type:mail</code> <code data-ex="type:agenda">type:agenda</code>
   <code data-ex="apres:2026-11-01">apres:2026-11-01</code> <code data-ex="avant:2026-06-30">avant:…</code></div>`;
 // fold accents/case like the server, keeping a map back to the original characters
 function foldText(s) {
@@ -1429,7 +1467,7 @@ function showView(v) {
 function setMode(m) {
   state.mode = m;
   store.set('mode', m);
-  const pdf = state.current?.data?.kind === 'pdf' || state.current?.data?.kind === 'doc';
+  const pdf = ['pdf', 'doc', 'mail', 'event'].includes(state.current?.data?.kind);
   $('#panes').className = 'panes mode-' + m + (pdf ? ' hidden' : '');
   $$('#modeSeg button').forEach((b) => b.classList.toggle('active', b.dataset.mode === m));
   $('#toolbar').classList.toggle('hidden', pdf || m === 'read' || !state.format);
@@ -1439,7 +1477,12 @@ function setMode(m) {
 const fmtSize = (b) => (b > 1048576 ? (b / 1048576).toFixed(1) + ' Mo' : Math.max(1, Math.round(b / 1024)) + ' Ko');
 function showPdf(note) {
   const pdf = note.kind === 'pdf';
-  const file = pdf || note.kind === 'doc';
+  const file = pdf || ['doc', 'mail', 'event'].includes(note.kind);
+  const item = note.kind === 'mail' || note.kind === 'event'; // read-only, not a file of the vault
+  $('#title').readOnly = item;
+  if (item) $('#title').value = note.title; // the subject / event title, not the technical id
+  $('#btnDelete').classList.toggle('hidden', item);
+  $('#btnBrain').classList.toggle('hidden', item);
   $('#pdfPane').classList.toggle('hidden', !pdf);
   showDoc(note);
   ['#btnCopy', '#btnPrint', '#btnFormat', '#btnHistory'].forEach((s) => $(s).classList.toggle('hidden', file));
@@ -1497,8 +1540,10 @@ function docHtml(note) {
   return renderMarkdown(md);
 }
 function showDoc(note) {
+  if (note.kind === 'mail' || note.kind === 'event') return showItem(note);
   const doc = note.kind === 'doc';
   $('#docPane').classList.toggle('hidden', !doc);
+  $('#docReveal').classList.remove('hidden');
   if (!doc) return;
   const status = { ok: 'texte lisible par Claude', pending: '<span class="warn">lecture en cours…</span>', cloud: '<span class="warn">en ligne uniquement</span>', error: '<span class="warn">illisible</span>', empty: '<span class="warn">pas de texte</span>' }[note.textStatus] || '';
   $('#docInfo').innerHTML = `<b>${esc(note.typeLabel || note.docType)}</b> · ${fmtSize(note.size || 0)}${note.words ? ' · ' + note.words + ' mots' : ''} · ${status}`;
@@ -1507,6 +1552,30 @@ function showDoc(note) {
   const body = $('#docBody');
   body.className = 'doc-body' + (['docx', 'odt', 'pptx', 'odp'].includes(note.docType) ? ' markdown preview' : '');
   body.innerHTML = docHtml(note);
+  body.scrollTop = 0;
+  $('#sbWords').textContent = '';
+}
+// a mail or a calendar event: header + text, read-only
+function showItem(note) {
+  $('#docPane').classList.remove('hidden');
+  $('#docOpen').classList.add('hidden');
+  $('#docReveal').classList.add('hidden');
+  const body = $('#docBody');
+  body.className = 'doc-body';
+  const row = (k, v) => (v ? `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>` : '');
+  if (note.kind === 'mail') {
+    const m = note.mail || {};
+    $('#docInfo').innerHTML = `<b>Mail</b> · ${esc(m.account || '')} · ${esc(new Date(m.date).toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' }))}`;
+    const text = note.content.split('\n\n').slice(1).join('\n\n'); // after the header lines
+    body.innerHTML = `<dl class="mail-head">${row('De', m.from)}${row('À', m.to)}${row('Date', new Date(m.date).toLocaleString('fr-FR', { dateStyle: 'full', timeStyle: 'short' }))}${row('Libellés', (m.labels || []).join(', '))}</dl><div class="mail-body">${esc(text) || '<i>(pas de texte)</i>'}</div>`;
+  } else {
+    const ev = note.event || {};
+    $('#docInfo').innerHTML = `<b>Événement</b> · ${esc(ev.calendar || '')}`;
+    const s = new Date(ev.start);
+    const when = ev.allDay ? s.toLocaleDateString('fr-FR', { dateStyle: 'full' }) + ' (journée)' : s.toLocaleString('fr-FR', { dateStyle: 'full', timeStyle: 'short' }) + (ev.end ? ' → ' + new Date(ev.end).toLocaleTimeString('fr-FR', { timeStyle: 'short' }) : '');
+    const desc = note.content.split('\n\n').slice(1).join('\n\n');
+    body.innerHTML = `<dl class="mail-head">${row('Quand', when)}${row('Où', ev.location)}${row('Agenda', ev.calendar)}</dl><div class="mail-body">${esc(desc)}</div>`;
+  }
   body.scrollTop = 0;
   $('#sbWords').textContent = '';
 }
@@ -2196,6 +2265,112 @@ function onProfileEvent(suggestions) {
   if (profileState.suggestions.length > before && $('#rpAI').classList.contains('hidden')) toast("Claude propose d'ajouter quelque chose à ton profil (panneau Assistant)", 3500);
 }
 
+// ---------------- connected accounts: Gmail, Google / Outlook / iCloud calendars ----------------
+const ACC_ICON = { gmail: '✉', ics: '📅', caldav: '☁' };
+const ACC_FORMS = {
+  gmail: { type: 'gmail', html: `<ol>
+      <li>Active la <b>validation en deux étapes</b> de ton compte Google (obligatoire pour l'étape suivante).</li>
+      <li>Crée un <b>mot de passe d'application</b> nommé « Cortex » : <a href="#" data-ext="https://myaccount.google.com/apppasswords">myaccount.google.com/apppasswords</a></li>
+      <li>Colle-le ci-dessous (16 lettres). Ce n'est pas ton mot de passe Google : tu peux le révoquer à tout moment.</li></ol>
+    <label>Adresse Gmail<input name="user" type="email" required placeholder="prenom.nom@gmail.com"></label>
+    <label>Mot de passe d'application<input name="password" type="password" required placeholder="abcd efgh ijkl mnop"></label>
+    <label>Nom affiché<input name="label" value="Gmail"></label>
+    <div class="warn">Toute la boîte est récupérée en arrière-plan, les plus récents d'abord (pièces jointes ignorées). Une grosse boîte peut prendre une heure ou plus la première fois.</div>` },
+  google: { type: 'ics', html: `<ol>
+      <li>Ouvre <a href="#" data-ext="https://calendar.google.com/calendar/r/settings">Google Agenda → Paramètres</a> sur ordinateur.</li>
+      <li>À gauche, clique ton agenda, puis <b>Intégrer l'agenda</b>.</li>
+      <li>Copie l'<b>adresse secrète au format iCal</b> (elle finit par <code>basic.ics</code>). Un lien par agenda.</li></ol>
+    <label>Adresse secrète iCal<input name="url" required placeholder="https://calendar.google.com/calendar/ical/…/private-…/basic.ics"></label>
+    <label>Nom affiché<input name="label" value="Google Agenda"></label>` },
+  outlook: { type: 'ics', html: `<ol>
+      <li>Ouvre <a href="#" data-ext="https://outlook.live.com/calendar/0/options/calendar/SharedCalendars">Outlook → Paramètres → Calendrier → Calendriers partagés</a>.</li>
+      <li>Sous <b>Publier un calendrier</b>, choisis ton calendrier et « Peut afficher tous les détails », puis <b>Publier</b>.</li>
+      <li>Copie le lien <b>ICS</b>.</li></ol>
+    <label>Lien ICS<input name="url" required placeholder="https://outlook.live.com/owa/calendar/…/calendar.ics"></label>
+    <label>Nom affiché<input name="label" value="Outlook"></label>
+    <div class="warn">Les mails Outlook / Hotmail ne sont pas encore pris en charge : Microsoft impose une connexion OAuth qui demande d'inscrire Cortex chez Microsoft.</div>` },
+  icloud: { type: 'caldav', html: `<ol>
+      <li>Va sur <a href="#" data-ext="https://account.apple.com/account/manage">ton compte Apple</a> → <b>Connexion et sécurité</b> → <b>Mots de passe pour app</b>.</li>
+      <li>Génère un mot de passe nommé « Cortex » et colle-le ci-dessous.</li></ol>
+    <label>Identifiant Apple (e-mail)<input name="user" type="email" required placeholder="prenom@icloud.com"></label>
+    <label>Mot de passe pour app<input name="password" type="password" required placeholder="abcd-efgh-ijkl-mnop"></label>
+    <label>Nom affiché<input name="label" value="iCloud"></label>` },
+};
+const accState = { kind: 'gmail', list: [] };
+const ago = (ms) => { const m = Math.round((Date.now() - ms) / 60000); return m < 1 ? "à l'instant" : m < 60 ? `il y a ${m} min` : m < 1440 ? `il y a ${Math.round(m / 60)} h` : new Date(ms).toLocaleDateString('fr-FR'); };
+function renderAccounts() {
+  const list = accState.list;
+  $('#accList').innerHTML = list.length ? list.map((a) => {
+    const s = a.syncing;
+    const what = a.type === 'gmail' ? 'mails' : 'événements';
+    const st = s ? `Synchronisation… ${s.total ? `${s.done.toLocaleString('fr-FR')} / ${s.total.toLocaleString('fr-FR')} nouveaux ${what}` : 'connexion'}`
+      : a.error ? `⚠ ${a.error}` : a.lastSync ? `À jour · ${a.count.toLocaleString('fr-FR')} ${what} · ${ago(a.lastSync)}` : 'En attente de la première synchro';
+    return `<div class="acc-item" data-aid="${esc(a.id)}"><span class="ico">${ACC_ICON[a.type] || '•'}</span>
+      <div class="main"><div class="name">${esc(a.label)}<small>${esc(a.typeLabel)}${a.user ? ' · ' + esc(a.user) : ''}</small></div>
+      <div class="st ${a.error && !s ? 'err' : ''}">${esc(st)}</div>${s && s.total ? `<div class="bar"><i style="width:${Math.round((s.done / s.total) * 100)}%"></i></div>` : ''}</div>
+      <button data-aact="sync" ${s ? 'disabled' : ''}>Synchroniser</button><button data-aact="remove">Retirer</button></div>`;
+  }).join('') : '<div class="acc-empty">Aucun compte connecté. Branche tes mails et tes agendas : l\'assistant pourra répondre à « qu\'est-ce que j\'ai demain ? » ou « est-ce que j\'ai reçu la facture de… ».</div>';
+}
+function renderAccForm() {
+  $$('#accTypes [data-acc]').forEach((b) => b.classList.toggle('active', b.dataset.acc === accState.kind));
+  $('#accForm').innerHTML = ACC_FORMS[accState.kind].html + '<div class="row"><button class="btn-primary" type="submit">Vérifier et ajouter</button><span class="msg" id="accMsg"></span></div>';
+}
+async function openAccounts() {
+  $('#accModal').classList.remove('hidden');
+  accState.list = await api('/api/accounts').catch(() => []);
+  renderAccounts();
+  renderAccForm();
+}
+$('#actAccounts').addEventListener('click', openAccounts);
+$('#accTypes').addEventListener('click', (e) => { const b = e.target.closest('[data-acc]'); if (b) { accState.kind = b.dataset.acc; renderAccForm(); } });
+$('#accForm').addEventListener('click', (e) => {
+  const a = e.target.closest('[data-ext]');
+  if (!a) return;
+  e.preventDefault();
+  if (desktop) desktop.openExternal(a.dataset.ext); else window.open(a.dataset.ext, '_blank', 'noopener');
+});
+$('#accForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const form = new FormData($('#accForm'));
+  const body = { type: ACC_FORMS[accState.kind].type };
+  for (const [k, v] of form) body[k] = String(v);
+  const btn = $('#accForm [type=submit]');
+  btn.disabled = true;
+  $('#accMsg').className = 'msg';
+  $('#accMsg').textContent = 'Vérification…';
+  try {
+    await api('/api/accounts', { method: 'POST', body });
+    $('#accMsg').className = 'msg ok';
+    $('#accMsg').textContent = 'Ajouté ! Synchronisation en cours.';
+    accState.list = await api('/api/accounts');
+    renderAccounts();
+    setTimeout(renderAccForm, 1500); // the password field is cleared
+  } catch (err) {
+    $('#accMsg').className = 'msg err';
+    $('#accMsg').textContent = err.message;
+  } finally { btn.disabled = false; }
+});
+$('#accList').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-aact]');
+  if (!b) return;
+  const id = b.closest('[data-aid]').dataset.aid;
+  const a = accState.list.find((x) => x.id === id);
+  if (b.dataset.aact === 'sync') await api('/api/accounts/sync', { method: 'POST', body: { id } }).catch((err) => toast(err.message));
+  else if (confirm(`Retirer « ${a?.label} » ?\nSes mails / événements sont effacés de Cortex (rien n'est touché sur ${a?.type === 'gmail' ? 'Gmail' : 'l\'agenda'}).`)) {
+    await api('/api/accounts?id=' + encodeURIComponent(id), { method: 'DELETE' }).catch((err) => toast(err.message));
+    accState.list = await api('/api/accounts').catch(() => []);
+    renderAccounts();
+  }
+});
+$('#accModal').addEventListener('keydown', (e) => { if (e.key === 'Escape') $('#accModal').classList.add('hidden'); });
+$('#accModal').addEventListener('click', (e) => { if (e.target.id === 'accModal') $('#accModal').classList.add('hidden'); });
+function onAccountsEvent(list) {
+  accState.list = list || [];
+  if (!$('#accModal').classList.contains('hidden')) renderAccounts();
+  calEvents.at = 0; // new events: the journal reloads its month
+  if (!$('#viewJournal').classList.contains('hidden')) renderJournal();
+}
+
 function renderAiEmpty() {
   const sugg = state.current
     ? ['Résume cette note en 5 points', 'Quelles notes sont liées à celle-ci et pourquoi ?', 'Quelles pistes restent à tester ici ?']
@@ -2247,7 +2422,7 @@ $('#aiLog').addEventListener('click', (e) => {
     e.preventDefault();
     const target = link.dataset.note || link.dataset.target;
     const id = state.byId.has(target) ? target : resolve(target);
-    if (id) openNote(id); else toast('Note introuvable : ' + target);
+    if (id) openNote(id); else if (/^(Mail|Agenda)\//.test(target)) openNote(target); else toast('Note introuvable : ' + target);
   }
   const tag = e.target.closest('.tag');
   if (tag) searchFor('#' + tag.dataset.tag);
@@ -2656,6 +2831,7 @@ function connectEvents() {
     const msg = JSON.parse(ev.data);
     if (msg.type === 'semantic') { onSemanticEvent(msg.status); return; }
     if (msg.type === 'profile') { onProfileEvent(msg.suggestions); return; }
+    if (msg.type === 'accounts') { onAccountsEvent(msg.accounts); return; }
     if (msg.type !== 'change') return;
     await loadNotes();
     if (msg.ids.includes('Moi')) loadProfile(); // the profile note was edited

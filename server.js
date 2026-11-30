@@ -13,6 +13,8 @@ const models = require('./lib/models'); // model + effort picker of the assistan
 const { Semantic } = require('./lib/semantic'); // search by meaning (local embeddings)
 const { isDoc, TYPE_LABEL } = require('./lib/docs'); // Word, Excel, PowerPoint, LibreOffice, .txt/.csv
 const { Profile, PROFILE_ID, SECTIONS } = require('./lib/profile'); // "Moi": the user's profile note
+const { Accounts } = require('./lib/accounts'); // mail and calendar accounts
+const { eventsBetween } = require('./lib/items');
 const term = require('./lib/term'); // integrated terminal
 
 // Which engine answers: the Claude account when signed in, else an API key if one is set.
@@ -62,6 +64,12 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   // ---------- "Moi": profile note + facts proposed by the assistant, accepted by the user ----------
   const profile = new Profile(vault);
   const profileChanged = () => broadcast({ type: 'profile', suggestions: profile.suggestions });
+
+  // ---------- connected accounts: Gmail, calendars (synced in the background) ----------
+  const accounts = new Accounts(vault, {
+    onChange: () => broadcast({ type: 'accounts', accounts: accounts.list() }),
+    onItems: (ids) => semantic.notesChanged(ids),
+  });
   vault.profileSuggest = (args) => { const r = profile.suggest(args); profileChanged(); return r; };
 
   let pending = new Set();
@@ -324,6 +332,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       const n = vault.read(q.get('id'));
       if (!n) return send(res, 404, { error: 'Note not found' });
       const extra = n.kind === 'pdf' ? { numPages: n.numPages, textStatus: n.textStatus, textError: n.textError || null, size: n.size, fileUrl: '/api/file?id=' + encodeURIComponent(n.id), filePath: n.file }
+        : n.kind === 'mail' ? { mail: n.mail } : n.kind === 'event' ? { event: n.event }
         : n.kind === 'doc' ? { docType: n.docType, typeLabel: TYPE_LABEL['.' + n.docType], textStatus: n.textStatus, textError: n.textError || null, size: n.size, filePath: n.file } : {};
       return send(res, 200, { ...noteSummary(n), ...extra, frontmatter: n.frontmatter, content: n.kind === 'pdf' ? '' : n.content, outgoing: vault.outgoing(n.id), backlinks: vault.backlinks(n.id) });
     }
@@ -440,6 +449,21 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       profile.dismiss(String(id || '')); profileChanged();
       return send(res, 200, { ok: true });
     }
+    // ---------- accounts and agenda ----------
+    if (p === '/api/accounts' && m === 'GET') return send(res, 200, accounts.list());
+    if (p === '/api/accounts' && m === 'POST') {
+      const b = await readBody(req, 64 * 1024);
+      try { return send(res, 200, await accounts.add(b)); } catch (e) { return send(res, 400, { error: e.message }); }
+    }
+    if (p === '/api/accounts' && m === 'DELETE') return send(res, 200, { ok: accounts.remove(q.get('id')) });
+    if (p === '/api/accounts/sync' && m === 'POST') {
+      const { id } = await readBody(req);
+      accounts.sync(String(id || '')).catch(() => {});
+      return send(res, 200, { ok: true });
+    }
+    if (p === '/api/agenda' && m === 'GET') {
+      try { return send(res, 200, eventsBetween(vault, q.get('from'), q.get('to') || q.get('from'), q.get('q') || '')); } catch (e) { return send(res, 400, { error: e.message }); }
+    }
     if (p === '/api/tags') return send(res, 200, vault.tags());
     if (p === '/api/stats') return send(res, 200, vault.stats());
     if (p === '/api/templates') {
@@ -521,6 +545,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
         ALLOWED_HOSTS = new Set([`127.0.0.1:${PORT}`, `localhost:${PORT}`]);
         process.env.CORTEX_API_URL = `http://127.0.0.1:${PORT}`; // the MCP server (Claude account engine) asks us for search by meaning
         if (semantic.enabled) semantic.start();
+        accounts.start();
         const url = `http://localhost:${PORT}`;
         log(`Cortex prêt → ${url} | Vault: ${VAULT_DIR} | Notes: ${vault.notes.size}`);
         resolve({ server, url, port: PORT, vault, close: () => { term.killAll(); watcher.close(); server.close(); } });

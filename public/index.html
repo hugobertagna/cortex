@@ -24,6 +24,9 @@
       <button class="act" data-view="journal" title="Journal (Ctrl+Shift+J)">
         <svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 9.5h17M8 3v4M16 3v4"/><path d="M8 13.5h.01M12 13.5h.01M16 13.5h.01M8 16.5h.01M12 16.5h.01"/></svg>
       </button>
+      <button class="act" id="actAccounts" title="Comptes : mails et agendas">
+        <svg viewBox="0 0 24 24"><rect x="3" y="5.5" width="18" height="13" rx="2"/><path d="m3.5 7 8.5 6 8.5-6"/></svg>
+      </button>
       <button class="act" data-view="recent" title="Récents">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>
       </button>
@@ -78,7 +81,7 @@
             <button id="calNext" class="head-btn" title="Mois suivant">›</button>
           </div>
           <div id="calGrid" class="cal-grid" role="grid"></div>
-          <div class="cal-legend"><span><i class="has-note"></i>note du jour</span><span><i class="has-activity"></i>notes modifiées</span></div>
+          <div class="cal-legend"><span><i class="has-note"></i>note du jour</span><span><i class="has-activity"></i>notes modifiées</span><span><i class="has-event"></i>agenda</span></div>
         </div>
         <div class="cal-day">
           <div class="cal-day-head"><span id="calDayTitle"></span><button id="calOpenDay" class="link-btn"></button></div>
@@ -317,6 +320,24 @@
     <div class="modal-box switcher-box">
       <input id="switcherInput" placeholder="Note ou dossier…  (Entrée : ouvrir · dossier = l'afficher seul)" autocomplete="off">
       <div id="switcherList" class="switcher-list"></div>
+    </div>
+  </div>
+
+  <!-- connected accounts: mail and calendars -->
+  <div id="accModal" class="modal acc-modal hidden">
+    <div class="acc-box" role="dialog" aria-labelledby="accHeading">
+      <div class="hist-head"><h3 id="accHeading">Comptes : mails et agendas</h3><button class="icon-btn small" data-close title="Fermer (Échap)">✕</button></div>
+      <div class="acc-body">
+        <div id="accList" class="acc-list"></div>
+        <div class="acc-add">
+          <div class="acc-add-title">Ajouter</div>
+          <div class="seg acc-types" id="accTypes">
+            <button data-acc="gmail">Gmail</button><button data-acc="google">Agenda Google</button><button data-acc="outlook">Calendrier Outlook</button><button data-acc="icloud">iCloud Calendrier</button>
+          </div>
+          <form id="accForm" class="acc-form" autocomplete="off"></form>
+          <p class="acc-privacy">Tout reste sur ce PC, hors de ton vault (donc pas dans OneDrive) : <code>%USERPROFILE%\.cortex\data</code>. Mots de passe et liens privés chiffrés par Windows. Claude ne voit que ce que l'assistant lit pour te répondre.</p>
+        </div>
+      </div>
     </div>
   </div>
 

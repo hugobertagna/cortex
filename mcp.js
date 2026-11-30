@@ -6,6 +6,7 @@ const path = require('path');
 const readline = require('readline');
 const { Vault } = require('./lib/vault');
 const { Profile, SECTIONS } = require('./lib/profile');
+const { eventsBetween } = require('./lib/items');
 
 const args = process.argv.slice(2);
 const vi = args.indexOf('--vault');
@@ -30,6 +31,19 @@ const TOOLS = [
         folder: { type: 'string', description: 'Restrict to notes whose id starts with this folder' },
       },
       required: ['query'],
+    },
+  },
+  {
+    name: 'list_events',
+    description: "The user's calendar (connected accounts: Google, Outlook, iCloud) between two dates, inclusive: title, start, end, location, calendar. Mails and events are also found by search_notes (type:mail, type:agenda) and read with read_note (ids starting with Mail/ and Agenda/).",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        from: { type: 'string', description: 'YYYY-MM-DD' },
+        to: { type: 'string', description: 'YYYY-MM-DD (inclusive)' },
+        query: { type: 'string', description: 'Optional words to match' },
+      },
+      required: ['from', 'to'],
     },
   },
   {
@@ -117,6 +131,10 @@ async function callTool(name, a = {}) {
   // Rescan at most every 15 s: a full scan with mounted folders takes a few seconds.
   if (Date.now() - lastScan > 15000) { vault.loadConfig(); vault.scan(); lastScan = Date.now(); }
   switch (name) {
+    case 'list_events': {
+      const list = eventsBetween(vault, a.from, a.to, a.query || '');
+      return { count: list.length, events: list.slice(0, 150).map((e) => ({ ...e, start: new Date(e.start).toLocaleString('fr-FR'), end: e.end ? new Date(e.end).toLocaleString('fr-FR') : null })) };
+    }
     case 'propose_profile_update': {
       // the running Cortex app shows the proposal to the user
       const base = process.env.CORTEX_API_URL;
