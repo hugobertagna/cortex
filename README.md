@@ -123,7 +123,9 @@ Icône ✦ ou **Ctrl+G**.
 
 - **Galaxies** : chaque source est un amas d'étoiles, positionné sur une sphère ; les liens entre sources forment des ponts.
 - **Étoiles** : taille et éclat selon le nombre de liens ; PDF en orange ; cœurs de galaxie « ✦ ».
-- **Interaction** : survol = voisins illuminés et particules sur les liens ; clic = la caméra vole jusqu'à l'étoile et une fiche propose **Ouvrir** ou **Demander à Claude** ; rotation lente automatique quand tu ne touches à rien.
+- **Interaction** : survol = nom de l'étoile et voisins illuminés ; **clic** = la caméra vole jusqu'à l'étoile et un **panneau affiche la note** (ou le PDF) avec ses liens entrants/sortants — clique un lien pour voler vers l'étoile liée ; **double-clic** = ouvrir la note dans l'éditeur ; rotation lente automatique quand tu ne touches à rien.
+- **Depuis une note** : le bouton ✦ de l'en-tête ouvre le cerveau centré sur cette note.
+- **Fluide** : toutes les étoiles sont dessinées en un seul nuage de points (shader de halo) et tous les liens en une seule géométrie, soit une vingtaine d'appels de dessin par image au lieu de plusieurs milliers.
 - **Filtres** : recherche d'étoile, tags, liens fantômes, notes isolées, hubs, bascule **2D / 3D**. La légende permet d'isoler une source.
 - Quand un dossier est affiché seul, ses sous-dossiers deviennent les galaxies.
 
