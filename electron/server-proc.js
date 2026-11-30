@@ -1,0 +1,18 @@
+// Runs the Cortex server in an Electron utility process so the (slow) vault scan never
+// freezes the window. Talks to the main process through process.parentPort.
+'use strict';
+const { startServer } = require('../server');
+
+let srv = null;
+// close terminals (shells) when the app stops this process
+process.on('exit', () => { try { if (srv) srv.close(); } catch { /* already closed */ } });
+process.parentPort.on('message', async (e) => {
+  const msg = e.data || {};
+  if (msg.type !== 'start') return;
+  try {
+    srv = await startServer({ vaultDir: msg.vaultDir, port: msg.port || 4747, fallbackPort: true, log: () => {} });
+    process.parentPort.postMessage({ type: 'ready', url: srv.url, notes: srv.vault.notes.size });
+  } catch (err) {
+    process.parentPort.postMessage({ type: 'error', message: err.stack || err.message });
+  }
+});

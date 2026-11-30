@@ -1,0 +1,327 @@
+// Cortex desktop shell: runs the local server in a utility process and shows it in an app window.
+'use strict';
+const { app, BrowserWindow, Menu, shell, dialog, clipboard, utilityProcess, screen, ipcMain, safeStorage } = require('electron');
+const fs = require('fs');
+const path = require('path');
+
+const ROOT = path.join(__dirname, '..');
+const SEED = path.join(ROOT, 'vault');
+const ICON = path.join(__dirname, 'icon.png');
+const CONFIG = path.join(app.getPath('userData'), 'config.json');
+const LOG = path.join(app.getPath('userData'), 'cortex.log');
+const DEFAULT_VAULT = path.join(app.getPath('documents'), 'Cortex');
+
+let win = null;
+let srv = null; // { url, proc }
+
+function log(...a) {
+  try { fs.appendFileSync(LOG, new Date().toISOString() + ' ' + a.join(' ') + '\n'); } catch { /* ignore */ }
+}
+process.on('uncaughtException', (e) => log('uncaught', e.stack || e.message));
+
+const SPLASH = 'data:text/html;charset=utf-8,' + encodeURIComponent(`<!doctype html><meta charset="utf-8">
+<body style="margin:0;height:100vh;display:grid;place-items:center;background:#0f1115;color:#a3abb9;font:15px Segoe UI,sans-serif">
+<div style="text-align:center"><div style="font-size:34px;font-weight:700;color:#b3a8ff;margin-bottom:10px">Cortex</div>
+Chargement du cerveau… (scan des notes et des sources)</div></body>`);
+
+// ---------- config ----------
+function readConfig() {
+  try { return JSON.parse(fs.readFileSync(CONFIG, 'utf8')); } catch { return {}; }
+}
+function writeConfig(patch) {
+  const cfg = { ...readConfig(), ...patch };
+  fs.mkdirSync(path.dirname(CONFIG), { recursive: true });
+  fs.writeFileSync(CONFIG, JSON.stringify(cfg, null, 2));
+  return cfg;
+}
+const currentVault = () => readConfig().vault || DEFAULT_VAULT;
+
+// ---------- vault seeding (works from inside app.asar) ----------
+function copyDir(src, dst, { onlyTemplates = false } = {}) {
+  fs.mkdirSync(dst, { recursive: true });
+  for (const e of fs.readdirSync(src, { withFileTypes: true })) {
+    if (e.name.startsWith('.') || e.name === '_brain') continue;
+    if (onlyTemplates && e.name !== '_templates' && e.name !== 'CLAUDE.md') continue;
+    const s = path.join(src, e.name);
+    const d = path.join(dst, e.name);
+    if (e.isDirectory()) copyDir(s, d);
+    else if (!fs.existsSync(d)) fs.writeFileSync(d, fs.readFileSync(s));
+  }
+}
+function prepareVault(dir, { full }) {
+  fs.mkdirSync(dir, { recursive: true });
+  const empty = fs.readdirSync(dir).filter((n) => !n.startsWith('.')).length === 0;
+  if (empty && fs.existsSync(SEED)) copyDir(SEED, dir, { onlyTemplates: !full });
+}
+
+// ---------- Anthropic API key: encrypted with Windows DPAPI (safeStorage), never written in clear ----------
+function getApiKey() {
+  const enc = readConfig().aiKey;
+  if (!enc || !safeStorage.isEncryptionAvailable()) return null;
+  try { return safeStorage.decryptString(Buffer.from(enc, 'base64')); } catch { return null; }
+}
+function setApiKey(key) {
+  if (!safeStorage.isEncryptionAvailable()) throw new Error('Chiffrement système indisponible : clé non enregistrée');
+  writeConfig({ aiKey: safeStorage.encryptString(key).toString('base64') });
+}
+
+// ---------- server (utility process: the vault scan never freezes the window) ----------
+function boot(vaultDir) {
+  if (srv && srv.proc) srv.proc.kill();
+  srv = null;
+  if (win) win.loadURL(SPLASH);
+  return new Promise((resolve, reject) => {
+    const key = getApiKey();
+    const env = { ...process.env };
+    if (key) env.ANTHROPIC_API_KEY = key; // only the local server process gets it
+    env.CORTEX_CLAUDE_DIR = path.join(app.getPath('userData'), 'claude'); // Cortex's own Claude sign-in
+    const proc = utilityProcess.fork(path.join(__dirname, 'server-proc.js'), [], { serviceName: 'Cortex server', stdio: 'pipe', env });
+    if (proc.stderr) proc.stderr.on('data', (d) => log('server:', String(d).trim()));
+    const timer = setTimeout(() => reject(new Error('Le serveur local ne répond pas (timeout 120 s)')), 120000);
+    proc.on('message', (msg) => {
+      if (msg.type === 'ready') {
+        clearTimeout(timer);
+        srv = { url: msg.url, proc };
+        log('ready', msg.url, msg.notes + ' notes', vaultDir);
+        const recent = [vaultDir, ...(readConfig().recentVaults || []).filter((p) => p !== vaultDir)].slice(0, 10);
+        writeConfig({ vault: vaultDir, recentVaults: recent });
+        buildMenu(); // refresh "Ouvrir récent"
+        if (win) {
+          win.loadURL(srv.url);
+          win.setTitle('Cortex — ' + path.basename(vaultDir));
+        }
+        resolve(srv);
+      } else if (msg.type === 'error') {
+        clearTimeout(timer);
+        reject(new Error(msg.message));
+      }
+    });
+    proc.on('exit', (code) => {
+      log('server exited', code);
+      if (srv && srv.proc === proc) {
+        srv = null;
+        if (win) dialog.showErrorBox('Cortex', `Le serveur local s'est arrêté (code ${code}).\nJournal : ${LOG}`);
+      }
+    });
+    proc.postMessage({ type: 'start', vaultDir, port: 4747 });
+  });
+}
+
+async function pickFolder(title) {
+  const r = await dialog.showOpenDialog(win, { title, properties: ['openDirectory', 'createDirectory'], defaultPath: app.getPath('documents') });
+  return r.canceled || !r.filePaths[0] ? null : r.filePaths[0];
+}
+
+async function openVault(dir) {
+  if (!dir) return false;
+  if (!fs.existsSync(dir)) { dialog.showErrorBox('Cortex', 'Dossier introuvable :\n' + dir); return false; }
+  prepareVault(dir, { full: false });
+  try { await boot(dir); return true; } catch (e) { log('boot', e.message); dialog.showErrorBox('Cortex', e.message); return false; }
+}
+
+// VS Code "Open Folder…": the chosen folder becomes the vault
+async function chooseVault() {
+  return openVault(await pickFolder('Ouvrir un dossier comme vault'));
+}
+
+// VS Code "Add Folder to Workspace…": the folder is mounted into the current brain, files stay in place
+async function addFolder() {
+  if (!srv) return;
+  const dir = await pickFolder('Ajouter un dossier au cerveau');
+  if (!dir) return;
+  const r = await fetch(srv.url + '/api/mounts', { method: 'POST', headers: { 'X-Cortex': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ path: dir }) })
+    .then((x) => x.json()).catch((err) => ({ error: err.message }));
+  dialog.showMessageBox(win, { type: r.error ? 'error' : 'info', title: 'Cortex', message: r.error ? r.error : `« ${r.name} » ajouté au cerveau (${r.notes} notes)` });
+}
+
+// IPC for the page (only from our own local server page)
+const fromApp = (e) => Boolean(srv && e.senderFrame && e.senderFrame.url.startsWith(srv.url));
+ipcMain.handle('cortex:pick-folder', (e, title) => (fromApp(e) ? pickFolder(String(title || 'Choisir un dossier')) : null));
+ipcMain.handle('cortex:open-vault', (e, dir) => (fromApp(e) ? openVault(String(dir)) : false));
+ipcMain.handle('cortex:choose-vault', (e) => (fromApp(e) ? chooseVault() : false));
+ipcMain.handle('cortex:recent-vaults', (e) => (fromApp(e) ? { current: currentVault(), recent: (readConfig().recentVaults || []).map((p) => ({ path: p, exists: fs.existsSync(p) })) } : null));
+ipcMain.handle('cortex:forget-vault', (e, dir) => {
+  if (!fromApp(e)) return null;
+  writeConfig({ recentVaults: (readConfig().recentVaults || []).filter((p) => p !== dir) });
+  buildMenu();
+  return true;
+});
+const EXTERNAL_OK = ['https://console.anthropic.com/', 'https://platform.claude.com/', 'https://claude.ai/download', 'https://code.claude.com/'];
+ipcMain.handle('cortex:open-external', (e, url) => (fromApp(e) && EXTERNAL_OK.some((p) => String(url).startsWith(p)) ? shell.openExternal(String(url)) : null));
+ipcMain.handle('cortex:has-api-key', (e) => (fromApp(e) ? Boolean(getApiKey()) : null));
+ipcMain.handle('cortex:set-api-key', async (e, key) => {
+  if (!fromApp(e)) return { ok: false };
+  const k = String(key || '').trim();
+  if (!/^sk-ant-[A-Za-z0-9_-]{20,}$/.test(k)) return { ok: false, error: 'Format de clé inattendu (elle commence par sk-ant-…)' };
+  try { setApiKey(k); } catch (err) { return { ok: false, error: err.message }; }
+  log('api key updated');
+  boot(currentVault()).catch((err) => log('boot', err.message)); // restart the server with the key
+  return { ok: true };
+});
+ipcMain.handle('cortex:clear-api-key', async (e) => {
+  if (!fromApp(e)) return { ok: false };
+  writeConfig({ aiKey: null });
+  boot(currentVault()).catch((err) => log('boot', err.message));
+  return { ok: true };
+});
+ipcMain.handle('cortex:reveal', (e, dir) => (fromApp(e) && fs.existsSync(String(dir)) ? shell.openPath(String(dir)) : null));
+
+function mcpCommand() {
+  const mcp = app.isPackaged
+    ? path.join(process.resourcesPath, 'app.asar.unpacked', 'mcp.js')
+    : path.join(ROOT, 'mcp.js');
+  return `claude mcp add cortex-brain -s user -- node "${mcp}" --vault "${currentVault()}"`;
+}
+
+const runInPage = (js) => win && srv && win.webContents.executeJavaScript(js).catch(() => {});
+const isApp = (url) => Boolean(srv && url.startsWith(srv.url));
+const isWeb = (url) => url.startsWith('http://') || url.startsWith('https://');
+
+// ---------- window ----------
+function createWindow() {
+  const cfg = readConfig();
+  const b = { width: 1440, height: 900, ...(cfg.bounds || {}) };
+  // saved position on a monitor that is gone -> let Windows place the window
+  const onScreen = b.x === undefined || screen.getAllDisplays().some(({ bounds: d }) =>
+    b.x >= d.x - 50 && b.y >= d.y - 50 && b.x < d.x + d.width - 100 && b.y < d.y + d.height - 100);
+  if (!onScreen) { delete b.x; delete b.y; }
+  win = new BrowserWindow({
+    ...b,
+    minWidth: 760,
+    minHeight: 500,
+    title: 'Cortex',
+    icon: ICON,
+    backgroundColor: '#0f1115',
+    autoHideMenuBar: true,
+    show: false,
+    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false, plugins: true, preload: path.join(__dirname, 'preload.js') }, // plugins: built-in PDF viewer
+  });
+  if (cfg.maximized) win.maximize();
+  win.once('ready-to-show', () => win.show());
+  const saveBounds = () => { if (win) writeConfig({ bounds: win.getNormalBounds(), maximized: win.isMaximized() }); };
+  win.on('resize', saveBounds);
+  win.on('move', saveBounds);
+  win.on('closed', () => { win = null; });
+
+  // External links -> default browser; never navigate the app window away.
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (isWeb(url) && !isApp(url)) shell.openExternal(url);
+    return { action: 'deny' };
+  });
+  win.webContents.on('will-navigate', (e, url) => {
+    if (isApp(url)) return;
+    e.preventDefault();
+    if (isWeb(url)) shell.openExternal(url);
+  });
+  win.loadURL(srv ? srv.url : SPLASH);
+}
+
+function buildMenu() {
+  const template = [
+    {
+      label: 'Fichier',
+      submenu: [
+        { label: 'Nouvelle note', accelerator: 'CmdOrCtrl+N', registerAccelerator: false, click: () => runInPage("document.querySelector('#btnNew').click()") },
+        { label: 'Journal du jour', accelerator: 'CmdOrCtrl+J', registerAccelerator: false, click: () => runInPage("document.querySelector('#btnDaily').click()") },
+        { type: 'separator' },
+        { label: 'Ouvrir un dossier…', accelerator: 'CmdOrCtrl+Shift+O', click: chooseVault },
+        {
+          label: 'Ouvrir récent',
+          submenu: (() => {
+            const rec = (readConfig().recentVaults || []).filter((p) => p !== currentVault());
+            return rec.length
+              ? rec.map((p) => ({ label: p, click: () => openVault(p) }))
+              : [{ label: 'Aucun', enabled: false }];
+          })(),
+        },
+        { label: 'Ajouter un dossier au cerveau…', click: addFolder },
+        { label: 'Gérer le cerveau…', accelerator: 'CmdOrCtrl+Shift+M', click: () => runInPage('openVaultManager()') },
+        { type: 'separator' },
+        { label: 'Afficher le vault dans l\'Explorateur', click: () => shell.openPath(currentVault()) },
+        { label: 'Exporter la note en PDF', accelerator: 'CmdOrCtrl+Shift+P', click: () => runInPage("document.querySelector('#btnPrint').click()") },
+        { type: 'separator' },
+        { role: 'quit', label: 'Quitter' },
+      ],
+    },
+    {
+      label: 'Édition',
+      submenu: [
+        { role: 'undo', label: 'Annuler' }, { role: 'redo', label: 'Rétablir' }, { type: 'separator' },
+        { role: 'cut', label: 'Couper' }, { role: 'copy', label: 'Copier' }, { role: 'paste', label: 'Coller' }, { role: 'selectAll', label: 'Tout sélectionner' },
+      ],
+    },
+    {
+      label: 'Affichage',
+      submenu: [
+        { label: 'Graphe global', accelerator: 'CmdOrCtrl+G', registerAccelerator: false, click: () => runInPage("document.querySelector('#btnGraph').click()") },
+        { type: 'separator' },
+        { role: 'reload', label: 'Recharger' },
+        { role: 'toggleDevTools', label: 'Outils de développement' },
+        { type: 'separator' },
+        { role: 'resetZoom', label: 'Taille réelle' }, { role: 'zoomIn', label: 'Zoom avant' }, { role: 'zoomOut', label: 'Zoom arrière' },
+        { type: 'separator' },
+        { role: 'togglefullscreen', label: 'Plein écran' },
+      ],
+    },
+    {
+      label: 'IA',
+      submenu: [
+        {
+          label: 'Copier la commande d\'installation MCP (Claude Code)',
+          click: () => {
+            clipboard.writeText(mcpCommand());
+            dialog.showMessageBox(win, { type: 'info', title: 'Cortex', message: 'Commande copiée', detail: mcpCommand() + '\n\nColle-la dans un terminal (Node.js requis), puis relance Claude Code.' });
+          },
+        },
+        {
+          label: 'Régénérer hubs & thèmes',
+          click: async () => {
+            if (!srv) return;
+            const r = await fetch(srv.url + '/api/hubs', { method: 'POST', headers: { 'X-Cortex': '1' } })
+              .then((x) => x.json()).catch((err) => ({ error: err.message }));
+            dialog.showMessageBox(win, {
+              type: r.error ? 'error' : 'info',
+              title: 'Cortex',
+              message: r.error ? 'Erreur : ' + r.error : `${r.hubs} hubs, ${r.themes} thèmes (${r.changed} mis à jour)`,
+            });
+          },
+        },
+        { label: 'Sources branchées (.cortex.json)', click: () => shell.openPath(path.join(currentVault(), '.cortex.json')) },
+        { label: 'Ouvrir l\'index IA (_brain/INDEX.md)', click: () => shell.openPath(path.join(currentVault(), '_brain', 'INDEX.md')) },
+        { label: 'Ouvrir le journal de Cortex', click: () => shell.openPath(LOG) },
+      ],
+    },
+  ];
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+}
+
+// ---------- lifecycle ----------
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (!win) { createWindow(); return; }
+    if (win.isMinimized()) win.restore();
+    win.show();
+    win.focus();
+  });
+  app.whenReady().then(async () => {
+    const cfg = readConfig();
+    const vault = currentVault();
+    log('start', app.getVersion(), 'vault', vault);
+    buildMenu();
+    createWindow(); // splash shows immediately
+    try {
+      prepareVault(vault, { full: !cfg.vault });
+      await boot(vault);
+    } catch (e) {
+      log('boot failed', e.stack || e.message);
+      dialog.showErrorBox('Cortex', `Impossible de démarrer le serveur local :\n${e.message}\n\nJournal : ${LOG}`);
+      app.quit();
+    }
+  });
+  app.on('window-all-closed', () => {
+    if (srv && srv.proc) srv.proc.kill();
+    app.quit();
+  });
+}

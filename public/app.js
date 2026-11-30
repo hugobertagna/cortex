@@ -1,0 +1,2139 @@
+/* Cortex front-end — vanilla JS, no build step. */
+'use strict';
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('cortex.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('cortex.' + k, JSON.stringify(v)); } catch { /* ignore */ } },
+};
+const IMG_EXT = /\.(png|jpe?g|gif|webp|svg)$/i;
+
+const state = {
+  notes: [], folders: [], byId: new Map(), byName: new Map(),
+  current: null, // { id, saved, dirty }
+  mode: store.get('mode', 'split'),
+  open: new Set(store.get('open', [])), // expanded folders in the explorer (collapsed by default)
+  recent: store.get('recent', []),
+  templates: [],
+  graph: null, localGraph: null,
+  scope: store.get('scope', ''), // folder focus: only this folder in tree, search and brain
+  panel: store.get('panel', false), // right panel (links, constellation, outline)
+};
+
+// ---------------- API ----------------
+async function api(path, opts = {}) {
+  const res = await fetch(path, {
+    method: opts.method || 'GET',
+    headers: { 'Content-Type': 'application/json', 'X-Cortex': '1' },
+    body: opts.body ? JSON.stringify(opts.body) : undefined,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || res.statusText);
+  return data;
+}
+function toast(msg, ms = 2200) {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.classList.remove('hidden');
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => t.classList.add('hidden'), ms);
+}
+
+// ---------------- notes index ----------------
+async function loadNotes() {
+  const { notes, folders, spaces = [] } = await api('/api/notes');
+  HIDDEN_SPACES.clear();
+  for (const sp of spaces) {
+    if (sp.label) SPACE_NAMES[sp.name] = sp.label;
+    if (sp.hidden) HIDDEN_SPACES.add(sp.name);
+  }
+  state.notes = notes;
+  state.folders = folders;
+  state.byId = new Map(notes.map((n) => [n.id, n]));
+  state.byName = new Map();
+  for (const n of notes) {
+    const k = n.id.split('/').pop().toLowerCase();
+    if (!state.byName.has(k) || n.id.length < state.byName.get(k).id.length) state.byName.set(k, n);
+  }
+  renderTree();
+  renderTags();
+  renderRecent();
+}
+function resolve(target) {
+  if (!target) return null;
+  const t = target.trim().replace(/\.md$/i, '').toLowerCase();
+  for (const n of state.notes) if (n.id.toLowerCase() === t) return n.id;
+  const hit = state.byName.get(t.split('/').pop());
+  return hit ? hit.id : null;
+}
+const linkNameFor = (id) => {
+  const name = id.split('/').pop();
+  const dup = state.notes.filter((n) => n.id.split('/').pop().toLowerCase() === name.toLowerCase()).length > 1;
+  return dup ? id : name;
+};
+
+// ---------------- explorer: spaces, then one space as a VS Code-like tree ----------------
+// A "space" is a top-level source: '~' = the vault's own notes, '@Cours', '@Obsidian'... (mounted folders).
+const LOCAL = '~';
+const HIDDEN_LOCAL = new Set(['Hubs', 'Thèmes', '_templates', '_assets']); // still in the brain, not in the explorer
+// display names and hidden spaces come from .cortex.json ("label", "hidden") via /api/notes
+const HIDDEN_SPACES = new Set();
+const SPACE_NAMES = { '~': 'Mes notes' };
+const spaceName = (key) => SPACE_NAMES[key] || key.replace(/^@/, '').replace(/-/g, ' ');
+const spaceOf = (scope) => (!scope ? '' : scope === LOCAL ? LOCAL : scope.startsWith('@') ? scope.split('/')[0] : LOCAL);
+const isLocalId = (id) => !id.startsWith('@') && !HIDDEN_LOCAL.has(id.split('/')[0]);
+const scopeTitle = (scope) => (!scope ? 'Explorateur' : scope === LOCAL || (scope.startsWith('@') && !scope.includes('/')) ? spaceName(spaceOf(scope)) : scope.split('/').pop());
+function parentScope(scope) {
+  if (!scope || scope === LOCAL) return '';
+  if (scope.includes('/')) return scope.slice(0, scope.lastIndexOf('/'));
+  return scope.startsWith('@') ? '' : LOCAL;
+}
+
+function renderSpaces() {
+  const keys = [LOCAL, ...new Set(state.notes.map((n) => n.id.split('/')[0]).filter((k) => k.startsWith('@') && !HIDDEN_SPACES.has(k)))];
+  $('#spaces').innerHTML = keys.map((k) => {
+    const color = k === LOCAL ? '#ffffff' : hashColor(k);
+    return `<div class="space" data-space="${esc(k)}"><i style="background:${color};box-shadow:0 0 6px ${color}"></i>${esc(spaceName(k))}<span class="go">›</span></div>`;
+  }).join('');
+}
+
+// header: "Explorateur" at home, otherwise a clickable path (VS Code breadcrumbs), last 2 levels + "…"
+function renderCrumbs() {
+  const scope = state.scope;
+  const el = $('#spaceTitle');
+  el.title = scope && scope !== LOCAL ? prettyPath(scope) : '';
+  if (!scope) { el.className = 'view-title'; el.textContent = 'Explorateur'; return; }
+  const segs = [];
+  if (scope === LOCAL || !scope.startsWith('@')) segs.push({ label: spaceName(LOCAL), path: LOCAL });
+  if (scope !== LOCAL) {
+    const parts = scope.split('/');
+    parts.forEach((p, i) => segs.push({ label: i === 0 && p.startsWith('@') ? spaceName(p) : p, path: parts.slice(0, i + 1).join('/') }));
+  }
+  const shown = segs.length > 2 ? [{ label: '…', path: segs[segs.length - 3].path }, ...segs.slice(-2)] : segs;
+  el.className = 'crumbs';
+  el.innerHTML = shown.map((s, i) => `<span class="crumb-seg ${i === shown.length - 1 ? 'last' : ''}" data-path="${esc(s.path)}">${esc(s.label)}</span>`).join('<span class="crumb-sep">›</span>');
+}
+$('#spaceTitle').addEventListener('click', (e) => {
+  const s = e.target.closest('.crumb-seg:not(.last)');
+  if (s) setScope(s.dataset.path);
+});
+
+function renderTree() {
+  const scope = state.scope;
+  renderCrumbs();
+  $('#spaceBack').classList.toggle('hidden', !scope);
+  $('#spaces').classList.toggle('hidden', Boolean(scope));
+  $('#tree').classList.toggle('hidden', !scope);
+  if (!$('#findRow').classList.contains('hidden') && $('#findInput').value.trim()) {
+    $('#tree').classList.add('hidden'); // filter results stay on top during live refreshes
+    $('#spaces').classList.add('hidden');
+  }
+  if (!scope) { renderSpaces(); return; }
+
+  const root = { folders: new Map(), files: [] };
+  const ensure = (path) => {
+    let node = root;
+    if (!path) return node;
+    for (const part of path.split('/')) {
+      if (!node.folders.has(part)) node.folders.set(part, { folders: new Map(), files: [] });
+      node = node.folders.get(part);
+    }
+    return node;
+  };
+  state.folders.forEach(ensure);
+  for (const n of state.notes) ensure(n.folder).files.push(n);
+
+  const build = (node, prefix, depth) => {
+    let html = '';
+    const folders = [...node.folders.keys()]
+      .filter((name) => !(prefix === '' && (name.startsWith('@') || HIDDEN_LOCAL.has(name))))
+      .sort((a, b) => a.localeCompare(b));
+    for (const name of folders) {
+      const path = prefix ? prefix + '/' + name : name;
+      const open = state.open.has(path);
+      html += `<div class="folder ${open ? '' : 'collapsed'}" data-folder="${esc(path)}" style="--d:${depth}">
+        <div class="row"><span class="caret">›</span><span class="label">${esc(name)}</span><span class="focus" title="Afficher seulement ce dossier">◎</span></div>
+        <div class="children">${open ? build(node.folders.get(name), path, depth + 1) : ''}</div></div>`;
+    }
+    for (const n of node.files.sort((a, b) => a.id.localeCompare(b.id))) {
+      const active = state.current?.id === n.id ? 'active' : '';
+      const pdf = n.kind === 'pdf';
+      const label = pdf ? n.id.split('/').pop().replace(/\.pdf$/i, '') : n.id.split('/').pop();
+      html += `<div class="file ${active} ${pdf ? 'pdf' : ''}" draggable="true" data-id="${esc(n.id)}" title="${esc(n.id)}" style="--d:${depth}">${esc(label)}</div>`;
+    }
+    return html;
+  };
+  let start = root;
+  const base = scope === LOCAL ? '' : scope;
+  if (base) {
+    for (const part of base.split('/')) start = start?.folders.get(part);
+    if (!start) { setScope(''); return; }
+  }
+  $('#tree').innerHTML = build(start, base, 0) || '<div class="muted">Dossier vide</div>';
+}
+// Accordion: opening a folder closes its siblings (and their subfolders) so the tree stays short.
+function toggleFolder(path) {
+  if (state.open.has(path)) {
+    state.open.delete(path);
+  } else {
+    const parent = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '';
+    for (const p of [...state.open]) {
+      const pParent = p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '';
+      const sibling = pParent === parent && p !== path;
+      const insideSibling = [...state.open].some((s) => s !== path && (s.includes('/') ? s.slice(0, s.lastIndexOf('/')) : '') === parent && p.startsWith(s + '/'));
+      if (sibling || insideSibling) state.open.delete(p);
+    }
+    state.open.add(path);
+  }
+  store.set('open', [...state.open]);
+  renderTree();
+}
+
+// ---------------- explorer filter (VS Code "find in explorer") ----------------
+const findUi = { items: [], sel: 0 };
+function openFind() {
+  switchView('files');
+  $('#findRow').classList.remove('hidden');
+  $('#findInput').value = '';
+  renderFind();
+  $('#findInput').focus();
+}
+function closeFind() {
+  $('#findRow').classList.add('hidden');
+  $('#findResults').classList.add('hidden');
+  renderTree();
+}
+function renderFind() {
+  const q = $('#findInput').value.trim();
+  const has = Boolean(q);
+  $('#findResults').classList.toggle('hidden', !has);
+  $('#tree').classList.toggle('hidden', has || !state.scope);
+  $('#spaces').classList.toggle('hidden', has || Boolean(state.scope));
+  if (!has) return;
+  findUi.items = findEntries(q, state.scope, 60);
+  findUi.sel = 0;
+  const base = state.scope && state.scope !== LOCAL ? state.scope : '';
+  const where = (path) => {
+    let parent = path.split('/').slice(0, -1).join('/');
+    if (base && parent.startsWith(base)) parent = parent.slice(base.length + 1);
+    return prettyPath(parent).split(' / ').slice(-2).join(' · ');
+  };
+  $('#findResults').innerHTML = findUi.items.length
+    ? findUi.items.map((it, i) => {
+      const path = it.folder || it.id;
+      return `<div class="find-item ${i === 0 ? 'sel' : ''} ${it.folder ? 'is-folder' : ''}" data-i="${i}" title="${esc(prettyPath(path))}">${it.folder ? FOLDER_ICON : NOTE_ICON}<span class="r-title">${esc(path.split('/').pop())}</span><span class="r-where">${esc(where(path))}</span></div>`;
+    }).join('')
+    : '<div class="empty">Rien trouvé ici</div>';
+}
+function pickFind(i) {
+  const it = findUi.items[i];
+  if (!it) return;
+  $('#findRow').classList.add('hidden');
+  $('#findResults').classList.add('hidden');
+  if (it.folder) setScope(it.folder);
+  else { revealInTree(it.id); renderTree(); openNote(it.id); }
+}
+$('#btnFind').addEventListener('click', () => ($('#findRow').classList.contains('hidden') ? openFind() : closeFind()));
+$('#findInput').addEventListener('input', renderFind);
+$('#findInput').addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    if (!findUi.items.length) return;
+    findUi.sel = (findUi.sel + (e.key === 'ArrowDown' ? 1 : -1) + findUi.items.length) % findUi.items.length;
+    $$('#findResults .find-item').forEach((el, i) => el.classList.toggle('sel', i === findUi.sel));
+    $$('#findResults .find-item')[findUi.sel]?.scrollIntoView({ block: 'nearest' });
+  } else if (e.key === 'Enter') { e.preventDefault(); pickFind(findUi.sel); }
+  else if (e.key === 'Escape') { e.preventDefault(); closeFind(); }
+});
+$('#findResults').addEventListener('click', (e) => { const it = e.target.closest('[data-i]'); if (it) pickFind(Number(it.dataset.i)); });
+// open the folders leading to a note (VS Code "reveal in explorer")
+function revealInTree(id) {
+  const parts = id.split('/').slice(0, -1);
+  for (let i = 1; i <= parts.length; i++) state.open.add(parts.slice(0, i).join('/'));
+  store.set('open', [...state.open]);
+}
+$('#spaces').addEventListener('click', (e) => { const s = e.target.closest('[data-space]'); if (s) setScope(s.dataset.space); });
+$('#spaceBack').addEventListener('click', () => setScope(parentScope(state.scope)));
+$('#btnCollapse').addEventListener('click', () => {
+  const base = state.scope === LOCAL ? '' : state.scope;
+  for (const p of [...state.open]) if (!base || p.startsWith(base + '/') || p === base) state.open.delete(p);
+  store.set('open', [...state.open]);
+  renderTree();
+});
+$('#tree').addEventListener('click', (e) => {
+  const file = e.target.closest('.file');
+  if (file) return openNote(file.dataset.id);
+  const row = e.target.closest('.folder > .row');
+  if (row && e.target.closest('.focus')) return setScope(row.parentElement.dataset.folder);
+  if (row) toggleFolder(row.parentElement.dataset.folder);
+});
+$('#tree').addEventListener('contextmenu', (e) => {
+  const file = e.target.closest('.file');
+  const folder = e.target.closest('.folder');
+  e.preventDefault();
+  if (file) {
+    const id = file.dataset.id;
+    showCtx(e, [
+      ['Ouvrir', () => openNote(id)],
+      ['Renommer / déplacer', () => promptRename(id)],
+      ['Copier le lien [[ ]]', () => navigator.clipboard.writeText(`[[${linkNameFor(id)}]]`).then(() => toast('Lien copié'))],
+      ['Supprimer', () => deleteNote(id), 'danger'],
+    ]);
+  } else {
+    const path = folder?.dataset.folder || state.scope || '';
+    showCtx(e, [
+      ...(path ? [['◎ Ne voir que ce dossier', () => setScope(path)], ['✦ Voir ce dossier dans le cerveau', () => { setScope(path); openGraph(); }]] : []),
+      ['Nouvelle note ici', () => openNewModal(path)],
+      ['Nouveau sous-dossier', () => newFolder(path)],
+    ]);
+  }
+});
+// drag & drop to move notes between folders
+$('#tree').addEventListener('dragstart', (e) => {
+  const f = e.target.closest('.file');
+  if (f) e.dataTransfer.setData('text/cortex-id', f.dataset.id);
+});
+$('#tree').addEventListener('dragover', (e) => {
+  const target = e.target.closest('.folder') || $('#tree');
+  e.preventDefault();
+  $$('.drop', $('#tree')).forEach((x) => x.classList.remove('drop'));
+  target.classList.add('drop');
+});
+$('#tree').addEventListener('dragleave', (e) => { if (e.target === $('#tree')) $('#tree').classList.remove('drop'); });
+$('#tree').addEventListener('drop', async (e) => {
+  e.preventDefault();
+  $$('.drop').forEach((x) => x.classList.remove('drop'));
+  const id = e.dataTransfer.getData('text/cortex-id');
+  if (!id) return;
+  const folder = e.target.closest('.folder')?.dataset.folder || '';
+  const to = (folder ? folder + '/' : '') + id.split('/').pop();
+  if (to !== id) await renameNote(id, to);
+});
+
+function showCtx(e, items) {
+  const m = $('#ctxMenu');
+  m.innerHTML = items.map(([label, , cls], i) => `<div data-i="${i}" class="${cls || ''}">${esc(label)}</div>`).join('');
+  m.style.left = Math.min(e.clientX, innerWidth - 190) + 'px';
+  m.style.top = Math.min(e.clientY, innerHeight - items.length * 30 - 10) + 'px';
+  m.classList.remove('hidden');
+  m.onclick = (ev) => { const i = ev.target.dataset.i; if (i != null) { m.classList.add('hidden'); items[i][1](); } };
+}
+document.addEventListener('click', (e) => { if (!e.target.closest('#ctxMenu')) $('#ctxMenu').classList.add('hidden'); });
+
+// ---------------- activity bar: one side view at a time ----------------
+function switchView(v) {
+  $$('.act[data-view]').forEach((b) => b.classList.toggle('active', b.dataset.view === v));
+  $('#viewFiles').classList.toggle('hidden', v !== 'files');
+  $('#viewSearch').classList.toggle('hidden', v !== 'search');
+  $('#viewRecent').classList.toggle('hidden', v !== 'recent');
+  store.set('view', v);
+  if (v === 'search') { renderSearchScope(); setTimeout(() => $('#search').focus(), 0); }
+  if (v === 'recent') renderRecent();
+}
+$$('.act[data-view]').forEach((b) => b.addEventListener('click', () => switchView(b.dataset.view)));
+
+async function renderTags() { /* tags are searched with #tag in the search view */ }
+function renderRecent() {
+  state.recent = state.recent.filter((id) => state.byId.has(id));
+  $('#recentList').innerHTML = state.recent.map((id) => `<div class="file ${state.current?.id === id ? 'active' : ''}" data-id="${esc(id)}" title="${esc(id)}">${esc(id.split('/').pop())}</div>`).join('') || '<div class="muted">Rien encore</div>';
+}
+$('#recentList').addEventListener('click', (e) => { const f = e.target.closest('.file'); if (f) openNote(f.dataset.id); });
+
+// ---------------- search: titles only ----------------
+let searchTimer;
+$('#search').addEventListener('input', () => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(runSearch, 120);
+});
+$('#search').addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') { $('#search').value = ''; runSearch(); }
+  if (e.key === 'Enter') { const first = $('#searchResults .result'); if (first) openNote(first.dataset.id); }
+});
+function searchFor(q) { switchView('search'); $('#search').value = q; runSearch(); }
+function renderSearchScope() {
+  const s = state.scope;
+  $('#searchScope').classList.toggle('hidden', !s);
+  $('#searchScope').innerHTML = s ? `dans <b>${esc(scopeTitle(s))}</b><button id="searchAll" title="Chercher partout">✕</button>` : '';
+}
+$('#searchScope').addEventListener('click', (e) => { if (e.target.closest('#searchAll')) setScope(''); });
+async function runSearch() {
+  const q = $('#search').value.trim();
+  const box = $('#searchResults');
+  renderSearchScope();
+  if (!q) { box.innerHTML = '<div class="empty">Tape un mot, un titre ou #tag</div>'; return; }
+  const s = state.scope;
+  const folder = s && s !== LOCAL ? '&folder=' + encodeURIComponent(s + '/') : '';
+  let res = await api('/api/search?limit=80&q=' + encodeURIComponent(q) + folder);
+  if (s === LOCAL) res = res.filter((r) => isLocalId(r.id));
+  res = res.filter((r) => !r.id.startsWith('_templates/')).slice(0, 40);
+  const words = q.split(/\s+/).filter((w) => w && !w.startsWith('#')).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  const hl = (t) => words.length ? esc(t).replace(new RegExp('(' + words.join('|') + ')', 'gi'), '<mark>$1</mark>') : esc(t);
+  // only the note name; its location is a faint hint on the right (top folder) and the full path on hover
+  const hint = (id) => {
+    let parts = id.split('/').slice(0, -1);
+    const base = s && s !== LOCAL ? s.split('/') : [];
+    if (base.length && parts.slice(0, base.length).join('/') === s) {
+      parts = parts.slice(base.length); // inside a space: show where in it, e.g. "clear · agents"
+      return parts.slice(-2).join(' · ');
+    }
+    if (!parts.length) return '';
+    const top = parts[0].startsWith('@') ? spaceName(parts[0]) : parts[0];
+    return parts.length > 1 ? `${top} · ${parts[parts.length - 1]}` : top;
+  };
+  box.innerHTML = res.length
+    ? res.map((r) => `<div class="result" data-id="${esc(r.id)}" title="${esc(r.id)}"><span class="r-title">${hl(r.id.split('/').pop())}</span><span class="r-where">${esc(hint(r.id))}</span></div>`).join('')
+    : '<div class="empty">Aucun résultat</div>';
+}
+function restoreSideTab() { /* kept for compatibility */ }
+
+// ---------------- folder focus (scope) = the space / folder shown in the explorer ----------------
+function setScope(path) {
+  state.scope = path || '';
+  store.set('scope', state.scope);
+  renderTree();
+  renderSearchScope();
+  if ($('#search').value.trim()) runSearch();
+  refreshGraph(true);
+}
+$('#tree').addEventListener('dblclick', (e) => { const row = e.target.closest('.folder > .row'); if (row) setScope(row.parentElement.dataset.folder); });
+$('#searchResults').addEventListener('click', (e) => { const r = e.target.closest('.result'); if (r) openNote(r.dataset.id); });
+
+// ---------------- open / save ----------------
+async function openNote(id, { push = true } = {}) {
+  if (state.current?.dirty) await save();
+  let note;
+  try { note = await api('/api/note?id=' + encodeURIComponent(id)); }
+  catch { toast('Note introuvable : ' + id); return; }
+  state.current = { id: note.id, saved: note.content, dirty: false, data: note };
+  if (push && location.hash !== '#/' + encodeURI(note.id)) history.pushState(null, '', '#/' + encodeURI(note.id));
+  state.recent = [note.id, ...state.recent.filter((x) => x !== note.id)].slice(0, 20);
+  if (state.scope && inScope(note.id, state.scope)) revealInTree(note.id);
+  store.set('recent', state.recent);
+  showView('note');
+  showPdf(note);
+  $('#editor').value = note.content;
+  $('#editor').scrollTop = 0;
+  $('#preview').scrollTop = 0;
+  $('#title').value = note.id.split('/').pop();
+  const crumbParts = note.folder ? note.folder.split('/') : [];
+  if (crumbParts[0]?.startsWith('@')) crumbParts[0] = spaceName(crumbParts[0]);
+  $('#crumb').textContent = crumbParts.join(' / ');
+  setSaveState('saved');
+  renderPreview();
+  renderSidePanels(note);
+  renderTree();
+  renderRecent();
+  document.title = note.id.split('/').pop() + ' — Cortex';
+  aiState.useNote = true;
+  renderAiCtx();
+}
+function setSaveState(s) {
+  const el = $('#saveState');
+  el.className = 'save-state ' + (s === 'dirty' ? 'dirty' : '');
+  el.textContent = s === 'dirty' ? '●' : s === 'saving' ? '…' : '';
+  el.title = s === 'dirty' ? 'Modifié, sauvegarde auto' : '';
+}
+let saveTimer;
+async function save() {
+  clearTimeout(saveTimer);
+  const cur = state.current;
+  if (!cur || !cur.dirty) return;
+  const content = $('#editor').value;
+  setSaveState('saving');
+  try {
+    await api('/api/note', { method: 'PUT', body: { id: cur.id, content } });
+    cur.saved = content;
+    cur.dirty = $('#editor').value !== content;
+    setSaveState(cur.dirty ? 'dirty' : 'saved');
+  } catch (e) { toast('Erreur sauvegarde : ' + e.message); setSaveState('dirty'); }
+}
+let previewTimer;
+$('#editor').addEventListener('input', () => {
+  if (!state.current) return;
+  state.current.dirty = true;
+  setSaveState('dirty');
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(save, 700);
+  clearTimeout(previewTimer);
+  previewTimer = setTimeout(renderPreview, 120);
+  updateAutocomplete();
+  updateWordCount();
+});
+window.addEventListener('beforeunload', (e) => { if (state.current?.dirty) { save(); e.preventDefault(); } });
+
+async function refreshCurrentMeta() {
+  if (!state.current) return;
+  try {
+    const note = await api('/api/note?id=' + encodeURIComponent(state.current.id));
+    state.current.data = note;
+    renderSidePanels(note);
+  } catch { /* deleted */ }
+}
+
+// ---------------- markdown rendering ----------------
+marked.setOptions({ gfm: true, breaks: false });
+function splitFrontmatter(src) {
+  const m = src.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?/);
+  if (!m) return { fm: null, body: src };
+  const fm = [];
+  for (const line of m[1].split(/\r?\n/)) {
+    const kv = line.match(/^([\w\-. ]+):\s*(.*)$/);
+    if (kv) fm.push([kv[1], kv[2]]);
+    else if (/^\s*-\s+/.test(line) && fm.length) fm[fm.length - 1][1] += (fm[fm.length - 1][1] ? ', ' : '') + line.replace(/^\s*-\s+/, '');
+  }
+  return { fm, body: src.slice(m[0].length) };
+}
+function preprocess(body) {
+  // protect code from wikilink / tag substitution
+  const stash = [];
+  const keep = (s) => { stash.push(s); return `\u0000${stash.length - 1}\u0000`; };
+  let out = body.replace(/(```|~~~)[\s\S]*?\1/g, keep).replace(/`[^`\n]+`/g, keep);
+  out = out.replace(/(!?)\[\[([^\]|#\n]+)(#[^\]|\n]*)?(\|[^\]\n]*)?\]\]/g, (_, bang, target, anchor, alias) => {
+    target = target.trim();
+    if (bang) {
+      if (IMG_EXT.test(target)) {
+        // resolved later against the note's real folder (fixLocalRefs), Obsidian-style names included
+        const width = alias ? alias.slice(1).trim() : '';
+        return `<img data-local="${esc(target)}" alt="${esc(target)}"${/^\d+$/.test(width) ? ` width="${width}"` : ''}>`;
+      }
+      const id = resolve(target);
+      return id ? `\n\n<div class="embed" data-embed="${esc(id)}">Chargement…</div>\n\n` : `<a class="wikilink unresolved" data-target="${esc(target)}">${esc(target)}</a>`;
+    }
+    const id = resolve(target);
+    const label = alias ? alias.slice(1).trim() : target + (anchor || '');
+    return `<a class="wikilink${id ? '' : ' unresolved'}" data-target="${esc(id || target)}" data-anchor="${esc((anchor || '').slice(1))}">${esc(label)}</a>`;
+  });
+  out = out.replace(/(^|[\s(])#([\p{L}\p{N}_\-/]*[\p{L}_\-/][\p{L}\p{N}_\-/]*)/gu, (_, pre, tag) => `${pre}<a class="tag" data-tag="${esc(tag.toLowerCase())}">#${esc(tag)}</a>`);
+  return out.replace(/\u0000(\d+)\u0000/g, (_, i) => stash[i]);
+}
+const CALLOUT_ICONS = { note: 'ℹ', info: 'ℹ', tip: '💡', success: '✓', warning: '⚠', question: '?', danger: '⛔', bug: '🐞', example: '▸', quote: '❝', critical: '●', high: '●', medium: '●', low: '●' };
+function renderMarkdown(src) {
+  const { fm, body } = splitFrontmatter(src);
+  let html = marked.parse(preprocess(body));
+  html = DOMPurify.sanitize(html, { ADD_ATTR: ['data-target', 'data-tag', 'data-embed', 'data-anchor', 'data-local'] });
+  const tpl = document.createElement('div');
+  tpl.innerHTML = html;
+  // callouts: > [!type] Title
+  for (const bq of tpl.querySelectorAll('blockquote')) {
+    const p = bq.querySelector('p');
+    const m = p && p.innerHTML.match(/^\[!(\w+)\]([+-]?)\s*([^\n<]*)(?:\n|<br>)?/);
+    if (!m) continue;
+    const type = m[1].toLowerCase();
+    p.innerHTML = p.innerHTML.slice(m[0].length);
+    if (!p.innerHTML.trim()) p.remove();
+    const div = document.createElement('div');
+    div.className = 'callout callout-' + type;
+    const title = m[3].trim() || type.charAt(0).toUpperCase() + type.slice(1);
+    div.innerHTML = `<div class="callout-title"><span>${CALLOUT_ICONS[type] || '▸'}</span>${esc(title)}</div>`;
+    while (bq.firstChild) div.appendChild(bq.firstChild);
+    bq.replaceWith(div);
+  }
+  tpl.querySelectorAll('input[type=checkbox]').forEach((cb, i) => { cb.removeAttribute('disabled'); cb.dataset.task = i; });
+  tpl.querySelectorAll('pre').forEach((pre) => pre.insertAdjacentHTML('beforeend', '<button class="btn copy">copier</button>'));
+  tpl.querySelectorAll('a[href]').forEach((a) => { if (/^https?:/i.test(a.getAttribute('href'))) { a.target = '_blank'; a.rel = 'noopener noreferrer'; } });
+  tpl.querySelectorAll('h1,h2,h3,h4,h5,h6').forEach((h) => { h.id = 'h-' + slug(h.textContent); });
+  let props = '';
+  if (fm && fm.length) props = `<table class="props-table">${fm.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(v.replace(/^\[|\]$/g, ''))}</td></tr>`).join('')}</table>`;
+  return props + tpl.innerHTML;
+}
+const slug = (s) => s.toLowerCase().trim().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '');
+
+// Images and local links in a note point to files next to THAT note (its real folder on disk),
+// which for mounted sources is not the vault: route them through the server's resolver.
+const isExternal = (u) => /^(https?:|data:|blob:|mailto:|#|\/api\/|\/file\/|\/vendor\/)/i.test(u);
+function localFileUrl(fromId, src, extra = '') {
+  return `/api/file?from=${encodeURIComponent(fromId)}&src=${encodeURIComponent(src)}${extra}`;
+}
+function fixLocalRefs(root, fromId) {
+  root.querySelectorAll('img').forEach((img) => {
+    const src = img.dataset.local || img.getAttribute('src') || '';
+    if (!src || isExternal(src)) return;
+    img.setAttribute('src', localFileUrl(fromId, src));
+    img.loading = 'lazy';
+    img.onerror = () => { img.replaceWith(Object.assign(document.createElement('span'), { className: 'img-missing', textContent: '🖼 image introuvable : ' + src })); };
+  });
+  root.querySelectorAll('a[href]').forEach((a) => {
+    const href = a.getAttribute('href');
+    if (!href || isExternal(href) || /^[a-z]+:/i.test(href)) return;
+    a.dataset.localHref = href; // handled on click: open the note/PDF inside Cortex
+    a.dataset.from = fromId;
+    a.setAttribute('href', '#');
+  });
+}
+
+function renderPreview() {
+  if (!state.current) return;
+  const el = $('#preview');
+  el.innerHTML = renderMarkdown($('#editor').value);
+  fixLocalRefs(el, state.current.id);
+  // transclusions ![[note]] (one level deep)
+  el.querySelectorAll('.embed[data-embed]').forEach(async (box) => {
+    try {
+      const n = await api('/api/note?id=' + encodeURIComponent(box.dataset.embed));
+      if (n.kind === 'pdf') {
+        box.innerHTML = `<div class="embed-title" data-target="${esc(n.id)}">↳ ${esc(n.id.split('/').pop())}</div><iframe class="pdf-embed" src="${esc(n.fileUrl)}#view=FitH"></iframe>`;
+        return;
+      }
+      const inner = splitFrontmatter(n.content).body.replace(/!\[\[[^\]]+\]\]/g, '');
+      box.innerHTML = `<div class="embed-title" data-target="${esc(n.id)}">↳ ${esc(n.id)}</div>` + DOMPurify.sanitize(marked.parse(preprocess(inner)), { ADD_ATTR: ['data-target', 'data-tag', 'data-local'] });
+      fixLocalRefs(box, n.id);
+    } catch { box.textContent = 'Note introuvable'; }
+  });
+  renderOutline();
+  updateWordCount();
+}
+$('#preview').addEventListener('click', async (e) => {
+  const wl = e.target.closest('.wikilink, .embed-title');
+  if (wl) {
+    e.preventDefault();
+    const target = wl.dataset.target;
+    const id = state.byId.has(target) ? target : resolve(target);
+    if (id) openNote(id);
+    else if (confirm(`Créer la note « ${target} » ?`)) createNote(target);
+    return;
+  }
+  const local = e.target.closest('a[data-local-href]');
+  if (local) {
+    e.preventDefault();
+    const href = decodeURIComponent(local.dataset.localHref.split('#')[0]);
+    // a link to another note (.md) or an indexed PDF opens inside Cortex; other files open in a new view
+    const asNote = resolve(href.replace(/^\.?\//, '')) || resolve(href.split('/').pop());
+    if (asNote && !/\.(png|jpe?g|gif|webp|svg)$/i.test(href)) return openNote(asNote);
+    try {
+      const r = await api(localFileUrl(local.dataset.from, href, '&as=id'));
+      if (r.indexed) return openNote(r.id);
+      window.open(localFileUrl(local.dataset.from, href), '_blank', 'noopener');
+    } catch { toast('Fichier introuvable : ' + href); }
+    return;
+  }
+  const tag = e.target.closest('.tag');
+  if (tag) return searchFor('#' + tag.dataset.tag);
+  const cb = e.target.closest('input[data-task]');
+  if (cb) return toggleTask(Number(cb.dataset.task));
+  const copy = e.target.closest('.copy');
+  if (copy) {
+    navigator.clipboard.writeText(copy.parentElement.querySelector('code')?.textContent || '');
+    copy.textContent = 'copié ✓';
+    setTimeout(() => (copy.textContent = 'copier'), 1200);
+  }
+});
+function toggleTask(index) {
+  const ed = $('#editor');
+  let i = -1;
+  let inCode = false;
+  const lines = ed.value.split('\n').map((line) => {
+    if (/^\s*(```|~~~)/.test(line)) inCode = !inCode;
+    if (inCode) return line;
+    const m = line.match(/^(\s*[-*+]\s+\[)([ xX])(\].*)$/);
+    if (m && ++i === index) return m[1] + (m[2] === ' ' ? 'x' : ' ') + m[3];
+    return line;
+  });
+  ed.value = lines.join('\n');
+  ed.dispatchEvent(new Event('input'));
+}
+
+// ---------------- side panels ----------------
+function renderSidePanels(note) {
+  const bl = note.backlinks || [];
+  $('#blCount').textContent = bl.length;
+  $('#backlinks').innerHTML = bl.length ? bl.map((b) => `<div class="item" data-id="${esc(b.id)}">${esc(b.id.split('/').pop())}${b.context.map((c) => `<div class="bl-ctx">${esc(c)}</div>`).join('')}</div>`).join('') : '<div class="none">Aucune note ne pointe ici</div>';
+  const seen = new Set();
+  const ol = (note.outgoing || []).filter((l) => { const k = l.id || 'ghost:' + l.target; if (seen.has(k)) return false; seen.add(k); return true; });
+  $('#olCount').textContent = ol.length;
+  $('#outlinks').innerHTML = ol.length ? ol.map((l) => l.id
+    ? `<div class="item" data-id="${esc(l.id)}">${esc(l.id.split('/').pop())}</div>`
+    : `<div class="item ghost" data-create="${esc(l.target)}" title="Cliquer pour créer">${esc(l.target)} (à créer)</div>`).join('') : '<div class="none">Aucun lien</div>';
+  const fm = note.frontmatter || {};
+  const rows = Object.entries(fm);
+  $('#props').innerHTML = rows.length || note.tags.length ? `<table>${rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(Array.isArray(v) ? v.join(', ') : v)}</td></tr>`).join('')}
+    <tr><td>tags</td><td>${note.tags.map((t) => `<span class="tag" data-tag="${esc(t)}">#${esc(t)}</span>`).join(' ')}</td></tr>
+    <tr><td>mots</td><td>${note.words}</td></tr></table>` : '<div class="none">Pas de frontmatter</div>';
+  renderLocalGraph();
+}
+for (const sel of ['#backlinks', '#outlinks']) {
+  $(sel).addEventListener('click', (e) => {
+    const it = e.target.closest('.item');
+    if (!it) return;
+    if (it.dataset.id) openNote(it.dataset.id);
+    else if (it.dataset.create) createNote(it.dataset.create);
+  });
+}
+$('#props').addEventListener('click', (e) => { const t = e.target.closest('[data-tag]'); if (t) searchFor('#' + t.dataset.tag); });
+
+function renderOutline() {
+  const lines = $('#editor').value.split('\n');
+  const out = [];
+  let inCode = false;
+  lines.forEach((line, i) => {
+    if (/^\s*(```|~~~)/.test(line)) inCode = !inCode;
+    const m = !inCode && line.match(/^(#{1,6})\s+(.+)$/);
+    if (m) out.push({ level: m[1].length, text: m[2], line: i });
+  });
+  $('#outline').innerHTML = out.length ? out.map((h) => `<div data-line="${h.line}" data-slug="${esc(slug(h.text))}" style="padding-left:${(h.level - 1) * 12 + 6}px">${esc(h.text)}</div>`).join('') : '<div class="none">Aucun titre</div>';
+}
+$('#outline').addEventListener('click', (e) => {
+  const d = e.target.closest('[data-line]');
+  if (!d) return;
+  if (state.mode !== 'edit') {
+    const h = $('#preview').querySelector('#h-' + CSS.escape(d.dataset.slug));
+    if (h) h.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+  if (state.mode !== 'read') gotoLine(Number(d.dataset.line));
+});
+function gotoLine(line) {
+  const ed = $('#editor');
+  const pos = ed.value.split('\n').slice(0, line).join('\n').length + (line ? 1 : 0);
+  ed.focus();
+  ed.setSelectionRange(pos, pos);
+  const { top } = caretCoords(ed, pos);
+  ed.scrollTop = top - 60;
+}
+function updateWordCount() {
+  const txt = $('#editor').value;
+  const words = splitFrontmatter(txt).body.split(/\s+/).filter(Boolean).length;
+  $('#sbWords').textContent = state.current ? `${words} mots` : '';
+}
+
+// ---------------- brain: starfield graph ----------------
+// Notes are stars, links are constellation lines, the background is a twinkling sky.
+const STAR_TINTS = ['#c9c3ff', '#9fd4ff', '#ffd6a5', '#b9f5e1', '#ffc2d6', '#e3d9ff', '#a8c5ff', '#fff1b8', '#c2f0ff', '#ffcfb0'];
+const hashColor = (s) => { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return STAR_TINTS[h % STAR_TINTS.length]; };
+const hexA = (hex, a) => { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`; };
+const sourceKey = (n) => (n.id.startsWith('Hubs/') ? n.id.split('/')[1] || 'Hubs' : n.id.startsWith('Thèmes/') ? 'Thèmes' : (n.folder || '').split('/')[0]);
+
+function starColor(n) {
+  if (n.type === 'ghost') return '#56565f';
+  if (n.type === 'tag') return '#8fd8c0';
+  if (n.id.startsWith('Thèmes/')) return '#ffffff';
+  if (n.kind === 'pdf') return '#ffb38a'; // PDFs: warm stars
+  const key = sourceKey(n);
+  return key ? hashColor(key) : '#e8e8ea';
+}
+
+const glowCache = new Map();
+function glowSprite(color) {
+  if (glowCache.has(color)) return glowCache.get(color);
+  const s = 64;
+  const c = document.createElement('canvas');
+  c.width = c.height = s;
+  const x = c.getContext('2d');
+  const gr = x.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);
+  gr.addColorStop(0, hexA(color, 1));
+  gr.addColorStop(0.1, hexA(color, 0.9));
+  gr.addColorStop(0.28, hexA(color, 0.28));
+  gr.addColorStop(0.6, hexA(color, 0.06));
+  gr.addColorStop(1, hexA(color, 0));
+  x.fillStyle = gr;
+  x.fillRect(0, 0, s, s);
+  glowCache.set(color, c);
+  return c;
+}
+
+function makeSky(count) {
+  return Array.from({ length: count }, () => ({
+    x: Math.random(), y: Math.random(),
+    r: Math.random() < 0.06 ? 1.3 + Math.random() * 0.8 : 0.25 + Math.random() * 0.8,
+    a: 0.15 + Math.random() * 0.6, ph: Math.random() * Math.PI * 2, sp: 0.4 + Math.random() * 1.6,
+    depth: 0.05 + Math.random() * 0.25,
+  }));
+}
+
+function drawSky(g, ctx, sky, t, nebula) {
+  const w = ctx.canvas.width;
+  const h = ctx.canvas.height;
+  const dpr = window.devicePixelRatio || 1;
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, w, h);
+  if (nebula) {
+    const neb = (cx, cy, rad, col) => {
+      const gr = ctx.createRadialGradient(cx, cy, 0, cx, cy, rad);
+      gr.addColorStop(0, col);
+      gr.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = gr;
+      ctx.fillRect(0, 0, w, h);
+    };
+    const m = Math.max(w, h);
+    neb(w * 0.22, h * 0.28, m * 0.5, 'rgba(76,52,150,0.12)');
+    neb(w * 0.82, h * 0.78, m * 0.45, 'rgba(28,78,150,0.10)');
+    neb(w * 0.6, h * 0.15, m * 0.3, 'rgba(150,60,120,0.05)');
+  }
+  const c = g._center || { x: 0, y: 0 };
+  ctx.fillStyle = '#fff';
+  for (const s of sky) {
+    const px = (((s.x * w - c.x * s.depth * dpr) % w) + w) % w;
+    const py = (((s.y * h - c.y * s.depth * dpr) % h) + h) % h;
+    ctx.globalAlpha = s.a * (0.6 + 0.4 * Math.sin(t * 0.001 * s.sp + s.ph));
+    ctx.beginPath();
+    ctx.arc(px, py, s.r * dpr, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function makeGraph(el, { onClick, small = false, getHighlightCenter = () => null }) {
+  const g = new ForceGraph(el);
+  const sky = makeSky(small ? 70 : 420);
+  let hover = null;
+  let neighbors = new Set();
+  let linksOn = new Set();
+  let now = 0;
+  const computeHighlight = (node) => {
+    neighbors = new Set();
+    linksOn = new Set();
+    if (!node) return;
+    neighbors.add(node.id);
+    for (const l of g.graphData().links) {
+      const s = l.source.id ?? l.source;
+      const t = l.target.id ?? l.target;
+      if (s === node.id || t === node.id) { neighbors.add(s); neighbors.add(t); linksOn.add(l); }
+    }
+  };
+  g.backgroundColor('rgba(0,0,0,0)')
+    .autoPauseRedraw(false) // keep the sky twinkling
+    .nodeId('id')
+    .nodeLabel((n) => `${esc(n.title)}${n.type === 'note' ? ` <span style="opacity:.5">· ${n.degree}</span>` : ''}`)
+    .linkColor((l) => (hover ? (linksOn.has(l) ? 'rgba(220,215,255,0.65)' : 'rgba(160,170,255,0.025)') : l.kind === 'tag' ? 'rgba(143,216,192,0.10)' : 'rgba(170,180,255,0.085)'))
+    .linkWidth((l) => (linksOn.has(l) ? 1.1 : 0.5))
+    .linkDirectionalParticles((l) => (linksOn.has(l) ? 2 : 0))
+    .linkDirectionalParticleWidth(1.6)
+    .linkDirectionalParticleColor(() => '#ffffff')
+    .linkDirectionalParticleSpeed(0.006)
+    .cooldownTicks(small ? 80 : 140)
+    .minZoom(0.15)
+    .maxZoom(small ? 3 : 6)
+    .onRenderFramePre((ctx) => { now = performance.now(); g._center = g.centerAt(); drawSky(g, ctx, sky, now, !small); })
+    .onEngineStop(() => { if (g._fitPending) { g._fitPending = false; g.zoomToFit(500, small ? 20 : 80); } })
+    .onNodeHover((n) => { hover = n; computeHighlight(n); el.style.cursor = n ? 'pointer' : 'grab'; })
+    .onNodeClick((n) => onClick(n))
+    .nodeCanvasObject((n, ctx, scale) => {
+      const deg = n.degree || 0;
+      if (n._ph === undefined) n._ph = Math.random() * Math.PI * 2;
+      const core = n.type === 'ghost' ? 1 : 1.2 + Math.sqrt(deg) * 0.55;
+      const dim = (hover && !neighbors.has(n.id)) || (g._filter && !n._match);
+      const twinkle = 0.82 + 0.18 * Math.sin(now * 0.0018 + n._ph);
+      ctx.globalAlpha = (dim ? 0.1 : 1) * twinkle;
+      const color = starColor(n);
+      const glow = core * (n.type === 'ghost' ? 3 : 5.5 + Math.min(deg, 60) * 0.06) * (hover === n ? 1.6 : 1);
+      ctx.drawImage(glowSprite(color), n.x - glow, n.y - glow, glow * 2, glow * 2);
+      ctx.fillStyle = n.type === 'ghost' ? '#77777f' : '#ffffff';
+      ctx.beginPath();
+      ctx.arc(n.x, n.y, core * 0.5, 0, Math.PI * 2);
+      ctx.fill();
+      if (n.id === getHighlightCenter() || n.id === state.current?.id) {
+        ctx.globalAlpha = 0.7;
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 0.8 / scale;
+        ctx.beginPath();
+        ctx.arc(n.x, n.y, core * 2.6, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      const showLabel = (small && deg > 0) || scale > 2.4 || hover === n || (hover && neighbors.has(n.id)) || deg >= (g._labelDegree || 8) || (g._filter && n._match);
+      if (showLabel && !dim) {
+        ctx.globalAlpha = hover && hover !== n && !neighbors.has(n.id) ? 0.15 : hover === n ? 1 : 0.7;
+        ctx.font = `${(small ? 9.5 : 11) / scale}px Inter, Segoe UI, sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        ctx.fillStyle = '#e6e6ee';
+        const t = n.title.length > 34 ? n.title.slice(0, 32) + '…' : n.title;
+        ctx.fillText(t, n.x, n.y + core * 1.6 + 2 / scale);
+      }
+      ctx.globalAlpha = 1;
+    })
+    .nodePointerAreaPaint((n, color, ctx) => {
+      const r = Math.max(3.5, 1.2 + Math.sqrt(n.degree || 0) * 0.55) * 2.2;
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(n.x, n.y, r, 0, Math.PI * 2);
+      ctx.fill();
+    });
+  g.d3Force('charge').strength(small ? -35 : -48).distanceMax(small ? 200 : 420);
+  g.d3Force('link').distance(small ? 26 : 34);
+  el.style.cursor = 'grab';
+  return g;
+}
+
+let webglSupport;
+function webglOk() {
+  if (webglSupport === undefined) {
+    try { const c = document.createElement('canvas'); webglSupport = Boolean(c.getContext('webgl2') || c.getContext('webgl')); } catch { webglSupport = false; }
+  }
+  return webglSupport;
+}
+const use3d = () => $('#g3d').checked && Boolean(window.Brain3D) && webglOk();
+const sourceLabel = (k) => (!k ? 'Mes notes' : k.startsWith('@') ? spaceName(k) : k);
+
+async function openGraph() {
+  showView('graph');
+  await refreshGraph(true);
+}
+
+function ensure2d() {
+  const el = $('#graphCanvas');
+  if (!state.graph) {
+    state.graph = makeGraph(el, {
+      onClick: (n) => {
+        if (n.type === 'note') openNote(n.id);
+        else if (n.type === 'tag') searchFor(n.title);
+        else if (n.type === 'ghost' && confirm(`Créer la note « ${n.title} » ?`)) createNote(n.title);
+      },
+    });
+    new ResizeObserver(() => state.graph.width(el.clientWidth).height(el.clientHeight)).observe(el);
+  }
+  state.graph.resumeAnimation?.();
+  state.graph.width(el.clientWidth).height(el.clientHeight);
+  return state.graph;
+}
+
+function ensure3d() {
+  const el = $('#graph3d');
+  if (!state.graph3d) {
+    state.graph3d = window.Brain3D.create(el, {
+      colorOf: (n) => starColor(n),
+      onOpen: (n) => {
+        if (n.type === 'note') openNote(n.id);
+        else if (n.type === 'tag') searchFor(n.title);
+        else if (n.type === 'ghost' && confirm(`Créer la note « ${n.title} » ?`)) createNote(n.title);
+      },
+      onAsk: async (n) => {
+        await openNote(n.id);
+        setPanel(true);
+        setRightTab('ai');
+      },
+    });
+    new ResizeObserver(() => state.graph3d.resize(el.clientWidth, el.clientHeight)).observe(el);
+  }
+  state.graph3d.resume();
+  state.graph3d.resize(el.clientWidth, el.clientHeight);
+  return state.graph3d;
+}
+
+function inScope(id, scope) {
+  if (scope === LOCAL) return isLocalId(id);
+  return !scope || id === scope || id.startsWith(scope + '/') || id === 'Hubs/' + scope || id.startsWith('Hubs/' + scope + '/');
+}
+
+async function refreshGraph(fit = false) {
+  if ($('#graphView').classList.contains('hidden')) return;
+  const three = use3d();
+  $('#graphCanvas').classList.toggle('hidden', three);
+  $('#graph3d').classList.toggle('hidden', !three);
+  if (!three) $('#brainCard').classList.add('hidden');
+  if (three) state.graph?.pauseAnimation?.(); else state.graph3d?.pause();
+
+  const data = await api(`/api/graph?tags=${$('#gTags').checked ? 1 : 0}&ghosts=${$('#gGhosts').checked ? 1 : 0}`);
+  const scope = state.scope;
+  let nodes = data.nodes.filter((n) => n.type !== 'note' || inScope(n.id, scope));
+  if (!$('#gHubs').checked) nodes = nodes.filter((n) => !n.id.startsWith('Hubs/'));
+  let keep = new Set(nodes.map((n) => n.id));
+  let links = data.links.filter((l) => keep.has(l.source) && keep.has(l.target));
+  // degree inside the current view (so a folder view isn't sized by outside links)
+  const deg = new Map();
+  for (const l of links) { deg.set(l.source, (deg.get(l.source) || 0) + 1); deg.set(l.target, (deg.get(l.target) || 0) + 1); }
+  // tags / ghosts only when attached to a visible note
+  nodes = nodes.filter((n) => n.type === 'note' || deg.get(n.id));
+  if (!$('#gOrphans').checked) nodes = nodes.filter((n) => deg.get(n.id));
+  keep = new Set(nodes.map((n) => n.id));
+  links = links.filter((l) => keep.has(l.source) && keep.has(l.target));
+  $('#graphScope').innerHTML = (scope ? `<b>${esc(scopeTitle(scope))}</b> · ` : '') + `${nodes.length} étoiles · ${links.length} liens`;
+  renderLegend(nodes);
+
+  if (three) {
+    const g3 = ensure3d();
+    // galaxies = sources, or sub-folders when a folder is focused
+    const galaxyOf = (n) => {
+      if (n.type !== 'note') return 'Hubs';
+      if (!scope) return sourceKey(n) || '';
+      const rel = scope === LOCAL ? n.folder : n.folder.slice(scope.length + 1);
+      return rel.split('/')[0] || '·';
+    };
+    const sig = [scope, nodes.length, links.length, $('#gTags').checked, $('#gGhosts').checked, $('#gOrphans').checked, $('#gHubs').checked].join('|');
+    if (fit || sig !== state.g3sig) { // a live refresh with the same data keeps the camera where it is
+      state.g3sig = sig;
+      const n3 = nodes.map((n) => {
+        const g = galaxyOf(n);
+        return { ...n, degree: deg.get(n.id) || 0, source: g, sourceName: scope ? g : sourceLabel(g), isHub: n.id.startsWith('Hubs/') || n.id.startsWith('Thèmes/') };
+      });
+      const byId = new Map(n3.map((n) => [n.id, n]));
+      // threads: inside a galaxy = its color, dimmed; between galaxies = faint violet bridges
+      const dim = (hex, f) => {
+        const v = parseInt(String(hex).replace('#', '').padEnd(6, 'f').slice(0, 6), 16);
+        const c = (sh) => Math.round(((v >> sh) & 255) * f).toString(16).padStart(2, '0');
+        return '#' + c(16) + c(8) + c(0);
+      };
+      const l3 = links.map((l) => {
+        const a = byId.get(l.source);
+        const b = byId.get(l.target);
+        const cross = (a?.source || '') !== (b?.source || '');
+        return {
+          source: l.source, target: l.target, kind: l.kind,
+          sourceSrc: a?.source, targetSrc: b?.source,
+          color: cross || a?.isHub || b?.isHub ? '#2c2858' : dim(starColor(a || {}), 0.55),
+        };
+      });
+      // permanent labels: the 3 brightest stars of each galaxy (themes stay unlabeled: they sit in the busy core)
+      const perGalaxy = new Map();
+      for (const n of [...n3].sort((a, b) => b.degree - a.degree)) {
+        if (n.type !== 'note' || n.id.startsWith('Thèmes/')) continue;
+        const list = perGalaxy.get(n.source) || [];
+        if (list.length < (n3.length > 300 ? 3 : 6)) { list.push(n.id); perGalaxy.set(n.source, list); }
+      }
+      const labelIds = [...perGalaxy.values()].flat();
+      for (const n of n3) if (/^Hubs\/@[^/]+$/.test(n.id)) n.title = '✦ ' + spaceName(n.id.slice(5)); // galaxy cores
+      g3.setData({ nodes: n3, links: l3, labelIds });
+    }
+    applyGraphFilter();
+    return;
+  }
+
+  const g2 = ensure2d();
+  // keep positions of existing nodes so a live refresh doesn't explode the layout
+  const prev = new Map(g2.graphData().nodes.map((n) => [n.id, n]));
+  nodes = nodes.map((n) => {
+    const fresh = { ...n, degree: deg.get(n.id) || 0 };
+    const p = prev.get(n.id);
+    return p ? Object.assign(p, fresh) : fresh;
+  });
+  g2._labelDegree = nodes.length > 400 ? 22 : nodes.length > 150 ? 12 : 5;
+  g2.graphData({ nodes, links });
+  applyGraphFilter();
+  if (fit) { g2._fitPending = true; setTimeout(() => g2.zoomToFit(400, 80), 400); }
+}
+
+function applyGraphFilter() {
+  const q = $('#graphFilter').value.trim().toLowerCase();
+  if (use3d() && state.graph3d) { state.graph3d.filter(q); return; }
+  if (!state.graph) return;
+  state.graph._filter = q || null;
+  for (const n of state.graph.graphData().nodes) {
+    n._match = !q || n.title.toLowerCase().includes(q) || n.id.toLowerCase().includes(q) || (n.tags || []).some((t) => t.includes(q.replace(/^#/, '')));
+  }
+}
+
+function renderLegend(nodes) {
+  const keys = new Map();
+  for (const n of nodes) {
+    if (n.type !== 'note' || n.id.startsWith('Hubs/') || n.id.startsWith('Thèmes/')) continue;
+    const s = state.scope;
+    const rel = !s ? null : s === LOCAL ? n.folder : n.folder.slice(s.length + 1);
+    const k = s ? rel.split('/')[0] || '·' : sourceKey(n) || '·';
+    keys.set(k, (keys.get(k) || 0) + 1);
+  }
+  $('#graphLegend').innerHTML = [...keys].sort((a, b) => b[1] - a[1]).slice(0, 12).map(([k, c]) => {
+    const s = state.scope;
+    const folder = k === '·' ? '' : !s || s === LOCAL ? k : s + '/' + k;
+    const color = s ? '#c9c3ff' : k === '·' ? '#e8e8ea' : hashColor(k);
+    const label = k === '·' ? '(racine)' : k.startsWith('@') ? spaceName(k) : k;
+    return `<div data-scope="${esc(folder)}" title="Ne voir que ce dossier"><i style="background:${color};box-shadow:0 0 6px ${color}"></i>${esc(label)} <span>${c}</span></div>`;
+  }).join('');
+}
+$('#graphLegend').addEventListener('click', (e) => {
+  const d = e.target.closest('[data-scope]');
+  if (d && d.dataset.scope) setScope(d.dataset.scope);
+});
+$('#graphFilter').addEventListener('input', applyGraphFilter);
+['#gTags', '#gGhosts', '#gOrphans', '#gHubs'].forEach((s) => $(s).addEventListener('change', () => refreshGraph()));
+$('#g3d').checked = store.get('graph3d', true);
+$('#g3d').addEventListener('change', () => { store.set('graph3d', $('#g3d').checked); refreshGraph(true); });
+window.addEventListener('brain3d-ready', () => { if (!$('#graphView').classList.contains('hidden')) refreshGraph(true); });
+$('#gFit').addEventListener('click', () => (use3d() ? state.graph3d?.fit() : state.graph?.zoomToFit(500, 80)));
+$('#gClose').addEventListener('click', closeGraph);
+function closeGraph() {
+  state.graph?.pauseAnimation?.();
+  state.graph3d?.pause();
+  $('#brainCard').classList.add('hidden');
+  if (state.current) showView('note'); else showView('empty');
+}
+
+async function renderLocalGraph() {
+  if (!state.current || !state.panel) return;
+  const el = $('#localGraph');
+  if (!state.localGraph) {
+    state.localGraph = makeGraph(el, { small: true, onClick: (n) => n.type === 'note' && openNote(n.id), getHighlightCenter: () => state.current?.id });
+    new ResizeObserver(() => state.localGraph.width(el.clientWidth).height(el.clientHeight)).observe(el);
+  }
+  state.localGraph.width(el.clientWidth).height(el.clientHeight);
+  const data = await api(`/api/neighbors?id=${encodeURIComponent(state.current.id)}&depth=${$('#localDepth').value}`);
+  state.localGraph._fitPending = true;
+  state.localGraph.graphData({ nodes: data.nodes, links: data.links });
+  setTimeout(() => state.localGraph.zoomToFit(300, 20), 350);
+}
+$('#localDepth').addEventListener('change', renderLocalGraph);
+
+// ---------------- views & modes ----------------
+function showView(v) {
+  $('#noteView').classList.toggle('hidden', v !== 'note');
+  $('#emptyView').classList.toggle('hidden', v !== 'empty');
+  $('#graphView').classList.toggle('hidden', v !== 'graph');
+  $('#btnGraph').classList.toggle('active', v === 'graph');
+  if (v === 'empty') renderStats();
+}
+function setMode(m) {
+  state.mode = m;
+  store.set('mode', m);
+  const pdf = state.current?.data?.kind === 'pdf';
+  $('#panes').className = 'panes mode-' + m + (pdf ? ' hidden' : '');
+  $$('#modeSeg button').forEach((b) => b.classList.toggle('active', b.dataset.mode === m));
+  $('#toolbar').classList.toggle('hidden', pdf || m === 'read' || !state.format);
+}
+
+// ---------------- PDF notes ----------------
+const fmtSize = (b) => (b > 1048576 ? (b / 1048576).toFixed(1) + ' Mo' : Math.max(1, Math.round(b / 1024)) + ' Ko');
+function showPdf(note) {
+  const pdf = note.kind === 'pdf';
+  $('#pdfPane').classList.toggle('hidden', !pdf);
+  ['#btnCopy', '#btnPrint', '#btnFormat'].forEach((s) => $(s).classList.toggle('hidden', pdf));
+  setMode(state.mode); // hides the editor panes for a PDF
+  if (!pdf) { if ($('#pdfFrame').getAttribute('src')) $('#pdfFrame').setAttribute('src', 'about:blank'); return; }
+  $('#pdfFrame').setAttribute('src', note.fileUrl + '#view=FitH');
+  renderPdfInfo(note);
+}
+function renderPdfInfo(note) {
+  const status = {
+    ok: `texte lisible par Claude${note.numPages ? '' : ''}`,
+    pending: '<span class="warn">extraction du texte en cours…</span>',
+    empty: '<span class="warn">PDF scanné : Claude le lira en images</span>',
+    error: '<span class="warn">texte illisible</span>',
+  }[note.textStatus] || '';
+  $('#pdfInfo').innerHTML = `<b>${note.numPages ? note.numPages + ' pages' : 'PDF'}</b> · ${fmtSize(note.size || 0)} · ${status}`;
+  $('#sbWords').textContent = '';
+}
+$('#pdfAsk').addEventListener('click', () => {
+  aiState.useNote = true;
+  setPanel(true);
+  setRightTab('ai');
+  renderAiCtx();
+  $('#aiInput').placeholder = 'Ex : résume ce PDF, explique la p. 12, fais-moi des fiches…';
+  $('#aiInput').focus();
+});
+$('#pdfReveal').addEventListener('click', () => {
+  const f = state.current?.data?.filePath;
+  if (!f) return;
+  const dir = f.replace(/[\\/][^\\/]+$/, '');
+  if (desktop) desktop.reveal(dir); else toast(dir, 4000);
+});
+
+// drop a PDF anywhere (except on the editor) -> added to the folder you're looking at
+async function importFiles(files) {
+  for (const file of files) {
+    if (!/\.pdf$/i.test(file.name)) { toast('Seuls les PDF s\'importent ici (les images se collent dans une note)'); continue; }
+    if (file.size > 60 * 1024 * 1024) { toast(`${file.name} : trop gros (max 60 Mo)`); continue; }
+    const data = await new Promise((r) => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(file); });
+    try {
+      const r = await api('/api/import', { method: 'POST', body: { folder: currentFolder(), name: file.name, data } });
+      toast(`« ${file.name} » ajouté au cerveau`);
+      await loadNotes();
+      openNote(r.id);
+    } catch (e) { toast('Import impossible : ' + e.message, 3500); }
+  }
+}
+const hasPdf = (e) => [...(e.dataTransfer?.items || [])].some((i) => i.kind === 'file' && (i.type === 'application/pdf' || i.type === ''));
+document.addEventListener('dragover', (e) => {
+  if (!hasPdf(e) || e.target.closest?.('#editor')) return;
+  e.preventDefault();
+  document.body.classList.add('drop-pdf');
+});
+document.addEventListener('dragleave', (e) => { if (!e.relatedTarget) document.body.classList.remove('drop-pdf'); });
+document.addEventListener('drop', (e) => {
+  document.body.classList.remove('drop-pdf');
+  if (e.defaultPrevented || e.target.closest?.('#editor')) return;
+  const files = [...(e.dataTransfer?.files || [])];
+  if (!files.length) return;
+  e.preventDefault();
+  importFiles(files);
+});
+$$('#modeSeg button').forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode)));
+async function renderStats() {
+  const s = await api('/api/stats');
+  $('#stats').innerHTML = `<div><b>${s.notes}</b><span>notes</span></div><div><b>${s.links}</b><span>liens</span></div><div><b>${s.tags.length}</b><span>tags</span></div>`;
+}
+
+// sync scroll editor -> preview in split mode
+$('#editor').addEventListener('scroll', () => {
+  if (state.mode !== 'split') return;
+  const ed = $('#editor');
+  const pv = $('#preview');
+  const ratio = ed.scrollTop / Math.max(1, ed.scrollHeight - ed.clientHeight);
+  pv.scrollTop = ratio * (pv.scrollHeight - pv.clientHeight);
+});
+
+// ---------------- create / rename / delete ----------------
+async function createNote(name, { folder = null, template = null } = {}) {
+  let id = name.trim().replace(/\.md$/i, '');
+  if (!id.includes('/') && folder) id = folder + '/' + id;
+  try {
+    await api('/api/note', { method: 'POST', body: { id, template } });
+  } catch (e) {
+    if (!/existe/.test(e.message)) return toast(e.message);
+  }
+  await loadNotes();
+  openNote(id);
+}
+async function openNewModal(folder) {
+  state.templates = await api('/api/templates');
+  const curFolder = folder ?? state.current?.data?.folder ?? '';
+  $('#newFolder').innerHTML = ['', ...state.folders.filter((f) => !f.startsWith('_'))].map((f) => `<option value="${esc(f)}" ${f === curFolder ? 'selected' : ''}>${f ? esc(f) : '/ (racine)'}</option>`).join('');
+  $('#newTemplate').innerHTML = '<option value="">— Aucun —</option>' + state.templates.map((t) => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('');
+  $('#newName').value = '';
+  $('#newModal').classList.remove('hidden');
+  $('#newName').focus();
+}
+$('#newForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  $('#newModal').classList.add('hidden');
+  await createNote($('#newName').value, { folder: $('#newFolder').value, template: $('#newTemplate').value || null });
+});
+$$('[data-close]').forEach((b) => b.addEventListener('click', () => b.closest('.modal').classList.add('hidden')));
+$$('.modal').forEach((m) => m.addEventListener('mousedown', (e) => { if (e.target === m) m.classList.add('hidden'); }));
+
+async function renameNote(from, to) {
+  try {
+    if (state.current?.id === from && state.current.dirty) await save();
+    const r = await api('/api/rename', { method: 'POST', body: { from, to } });
+    toast(`Renommé${r.updated.length ? ` · ${r.updated.length} lien(s) mis à jour` : ''}`);
+    await loadNotes();
+    if (state.current?.id === from) openNote(to, { push: true });
+  } catch (e) { toast('Erreur : ' + e.message); }
+}
+function promptRename(id) {
+  const to = prompt('Nouveau chemin (dossier/nom) :', id);
+  if (to && to.trim() && to.trim() !== id) renameNote(id, to.trim().replace(/\.md$/i, ''));
+}
+$('#title').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') { e.preventDefault(); $('#title').blur(); }
+  if (e.key === 'Escape') { $('#title').value = state.current.id.split('/').pop(); $('#title').blur(); }
+});
+$('#title').addEventListener('blur', () => {
+  const cur = state.current;
+  const name = $('#title').value.trim().replace(/[\\/:*?"<>|]/g, '-');
+  if (!cur || !name || name === cur.id.split('/').pop()) { if (cur) $('#title').value = cur.id.split('/').pop(); return; }
+  renameNote(cur.id, (cur.data.folder ? cur.data.folder + '/' : '') + name);
+});
+async function deleteNote(id) {
+  if (!confirm(`Supprimer « ${id} » ? (déplacée dans .trash du vault, récupérable)`)) return;
+  await api('/api/note?id=' + encodeURIComponent(id), { method: 'DELETE' });
+  if (state.current?.id === id) { state.current = null; history.pushState(null, '', '#/'); showView('empty'); }
+  await loadNotes();
+  toast('Note supprimée');
+}
+async function newFolder(parent = '') {
+  const name = prompt('Nom du dossier :', parent ? parent + '/' : '');
+  if (!name) return;
+  await api('/api/folder', { method: 'POST', body: { path: name } });
+  await loadNotes();
+}
+$('#btnNewFolder').addEventListener('click', () => newFolder());
+$('#btnDelete').addEventListener('click', () => state.current && deleteNote(state.current.id));
+
+// ---------------- export ----------------
+function cleanForPlatform(src) {
+  let { body } = splitFrontmatter(src);
+  body = body.replace(/!\[\[([^\]|]+)(\|[^\]]*)?\]\]/g, (_, t) => `[image: ${t.split('/').pop()}]`);
+  body = body.replace(/\[\[([^\]|#]+)(#[^\]|]*)?(\|([^\]]*))?\]\]/g, (_, t, a, __, alias) => alias || t.split('/').pop());
+  body = body.replace(/^>\s*\[!(\w+)\][+-]?\s*(.*)$/gm, (_, type, title) => `> **${title || type.toUpperCase()}**`);
+  return body.replace(/\n{3,}/g, '\n\n').trim() + '\n';
+}
+$('#btnCopy').addEventListener('click', async () => {
+  await navigator.clipboard.writeText(cleanForPlatform($('#editor').value));
+  toast('Markdown propre copié (sans frontmatter ni [[liens]])');
+});
+$('#btnPrint').addEventListener('click', () => {
+  renderPreview();
+  setTimeout(() => window.print(), 150);
+});
+let themeBeforePrint = null;
+window.addEventListener('beforeprint', () => { themeBeforePrint = document.documentElement.dataset.theme; document.documentElement.dataset.theme = 'light'; });
+window.addEventListener('afterprint', () => { if (themeBeforePrint) document.documentElement.dataset.theme = themeBeforePrint; });
+
+// ---------------- editor helpers ----------------
+function wrapSel(before, after = before, placeholder = '') {
+  const ed = $('#editor');
+  const { selectionStart: s, selectionEnd: e, value } = ed;
+  const sel = value.slice(s, e) || placeholder;
+  ed.setRangeText(before + sel + after, s, e, 'end');
+  if (!value.slice(s, e)) ed.setSelectionRange(s + before.length, s + before.length + sel.length);
+  ed.focus();
+  ed.dispatchEvent(new Event('input'));
+}
+function insertBlock(text) {
+  const ed = $('#editor');
+  const s = ed.selectionStart;
+  const prefix = s > 0 && ed.value[s - 1] !== '\n' ? '\n\n' : '';
+  ed.setRangeText(prefix + text, s, ed.selectionEnd, 'end');
+  ed.focus();
+  ed.dispatchEvent(new Event('input'));
+}
+function linePrefix(prefix) {
+  const ed = $('#editor');
+  const s = ed.value.lastIndexOf('\n', ed.selectionStart - 1) + 1;
+  ed.setRangeText(prefix, s, s, 'end');
+  ed.focus();
+  ed.dispatchEvent(new Event('input'));
+}
+const FORMATS = {
+  h2: () => linePrefix('## '),
+  bold: () => wrapSel('**', '**', 'gras'),
+  italic: () => wrapSel('*', '*', 'italique'),
+  code: () => wrapSel('`', '`', 'code'),
+  codeblock: () => wrapSel('\n```http\n', '\n```\n', 'GET / HTTP/1.1'),
+  link: () => { wrapSel('[[', ']]', ''); updateAutocomplete(); },
+  task: () => linePrefix('- [ ] '),
+  table: () => insertBlock('| Colonne | Colonne |\n| --- | --- |\n|  |  |\n'),
+};
+$('#toolbar').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-fmt]');
+  if (!b) return;
+  const f = b.dataset.fmt;
+  if (f.startsWith('callout:')) {
+    const type = f.split(':')[1];
+    const titles = { critical: 'Sévérité : Critical', high: 'Sévérité : High', medium: 'Sévérité : Medium', low: 'Sévérité : Low', note: 'Note', warning: 'Attention' };
+    return insertBlock(`> [!${type}] ${titles[type] || ''}\n> \n`);
+  }
+  FORMATS[f]?.();
+});
+$('#editor').addEventListener('keydown', (e) => {
+  if (acState.open && handleAcKey(e)) return;
+  const ed = e.target;
+  if (e.key === 'Tab') {
+    e.preventDefault();
+    ed.setRangeText('  ', ed.selectionStart, ed.selectionEnd, 'end');
+    ed.dispatchEvent(new Event('input'));
+  } else if (e.key === 'Enter' && !e.shiftKey) {
+    // continue lists / tasks / quotes
+    const s = ed.selectionStart;
+    const lineStart = ed.value.lastIndexOf('\n', s - 1) + 1;
+    const line = ed.value.slice(lineStart, s);
+    const m = line.match(/^(\s*)([-*+]\s+\[[ xX]\]\s+|[-*+]\s+|(\d+)\.\s+|>\s?)(.*)$/);
+    if (!m) return;
+    e.preventDefault();
+    if (!m[4].trim()) { ed.setRangeText('', lineStart, s, 'end'); ed.dispatchEvent(new Event('input')); return; }
+    let marker = m[2];
+    if (m[3]) marker = Number(m[3]) + 1 + '. ';
+    else marker = marker.replace(/\[[xX]\]/, '[ ]');
+    ed.setRangeText('\n' + m[1] + marker, s, ed.selectionEnd, 'end');
+    ed.dispatchEvent(new Event('input'));
+  } else if (e.ctrlKey && !e.shiftKey && ['b', 'i', 'k'].includes(e.key.toLowerCase())) {
+    e.preventDefault();
+    FORMATS[{ b: 'bold', i: 'italic', k: 'link' }[e.key.toLowerCase()]]();
+  } else if (e.key === '[' && ed.value[ed.selectionStart - 1] === '[' && ed.selectionStart === ed.selectionEnd) {
+    // auto-close [[ ]]
+    e.preventDefault();
+    const s = ed.selectionStart;
+    ed.setRangeText('[]]', s, s, 'start');
+    ed.setSelectionRange(s + 1, s + 1);
+    ed.dispatchEvent(new Event('input'));
+  }
+});
+// paste / drop images -> _assets
+async function uploadImage(file) {
+  const data = await new Promise((r) => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(file); });
+  const ext = (file.type.split('/')[1] || 'png').replace('jpeg', 'jpg').replace('svg+xml', 'svg');
+  const name = file.name && file.name !== 'image.png' ? file.name : `capture-${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}.${ext}`;
+  const { path } = await api('/api/asset', { method: 'POST', body: { name, data } });
+  insertBlock(`![[${path}]]\n`);
+  toast('Image ajoutée dans _assets/');
+}
+$('#editor').addEventListener('paste', (e) => {
+  const file = [...(e.clipboardData?.files || [])].find((f) => f.type.startsWith('image/'));
+  if (file) { e.preventDefault(); uploadImage(file); }
+});
+$('#editor').addEventListener('drop', (e) => {
+  const file = [...(e.dataTransfer?.files || [])].find((f) => f.type.startsWith('image/'));
+  if (file) { e.preventDefault(); uploadImage(file); }
+});
+
+// ---------------- autocomplete [[ and # ----------------
+const acState = { open: false, items: [], sel: 0, start: 0, kind: 'link' };
+function caretCoords(ta, pos) {
+  const div = document.createElement('div');
+  const cs = getComputedStyle(ta);
+  for (const p of ['boxSizing', 'width', 'fontFamily', 'fontSize', 'fontWeight', 'lineHeight', 'letterSpacing', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'borderTopWidth', 'borderLeftWidth', 'tabSize', 'wordSpacing', 'textIndent']) div.style[p] = cs[p];
+  Object.assign(div.style, { position: 'absolute', visibility: 'hidden', whiteSpace: 'pre-wrap', overflowWrap: 'break-word', top: '0', left: '-9999px' });
+  div.textContent = ta.value.slice(0, pos);
+  const span = document.createElement('span');
+  span.textContent = ta.value.slice(pos, pos + 1) || '.';
+  div.appendChild(span);
+  document.body.appendChild(div);
+  const r = { top: span.offsetTop, left: span.offsetLeft, height: parseFloat(cs.lineHeight) || 20 };
+  div.remove();
+  return r;
+}
+function updateAutocomplete() {
+  const ed = $('#editor');
+  const pos = ed.selectionStart;
+  const before = ed.value.slice(Math.max(0, pos - 200), pos);
+  let m = before.match(/\[\[([^\]\[\n|#]*)$/);
+  if (m) {
+    const q = m[1].toLowerCase();
+    let items = state.notes.filter((n) => !n.isTemplate && (n.id.toLowerCase().includes(q))).sort((a, b) => {
+      const an = a.id.split('/').pop().toLowerCase(); const bn = b.id.split('/').pop().toLowerCase();
+      return (bn.startsWith(q) - an.startsWith(q)) || an.length - bn.length;
+    }).slice(0, 8).map((n) => ({ label: n.id.split('/').pop(), hint: n.folder, value: linkNameFor(n.id) }));
+    if (q && !resolve(m[1])) items.push({ label: `Créer « ${m[1]} »`, value: m[1], create: true });
+    return openAc('link', pos - m[1].length, items);
+  }
+  m = before.match(/(^|\s)#([\p{L}\p{N}_\-/]+)$/u);
+  if (m) {
+    const q = m[2].toLowerCase();
+    api('/api/tags').then((tags) => {
+      const items = tags.filter((t) => t.tag.includes(q) && t.tag !== q).slice(0, 8).map((t) => ({ label: '#' + t.tag, hint: t.count + ' notes', value: t.tag }));
+      openAc('tag', pos - m[2].length, items);
+    });
+    return;
+  }
+  closeAc();
+}
+function openAc(kind, start, items) {
+  if (!items.length) return closeAc();
+  Object.assign(acState, { open: true, items, sel: 0, start, kind });
+  const ed = $('#editor');
+  const c = caretCoords(ed, ed.selectionStart);
+  const rect = ed.getBoundingClientRect();
+  const box = $('#autocomplete');
+  box.innerHTML = items.map((it, i) => `<div class="ac-item ${i === 0 ? 'sel' : ''} ${it.create ? 'create' : ''}" data-i="${i}">${esc(it.label)}${it.hint ? `<small>${esc(it.hint)}</small>` : ''}</div>`).join('');
+  box.style.left = Math.min(rect.left + c.left, innerWidth - 300) + 'px';
+  box.style.top = Math.min(rect.top + c.top - ed.scrollTop + c.height + 4, innerHeight - 260) + 'px';
+  box.classList.remove('hidden');
+}
+function closeAc() { acState.open = false; $('#autocomplete').classList.add('hidden'); }
+function handleAcKey(e) {
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    acState.sel = (acState.sel + (e.key === 'ArrowDown' ? 1 : -1) + acState.items.length) % acState.items.length;
+    $$('#autocomplete .ac-item').forEach((el, i) => el.classList.toggle('sel', i === acState.sel));
+    return true;
+  }
+  if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); pickAc(acState.sel); return true; }
+  if (e.key === 'Escape') { e.preventDefault(); closeAc(); return true; }
+  return false;
+}
+function pickAc(i) {
+  const it = acState.items[i];
+  const ed = $('#editor');
+  const pos = ed.selectionStart;
+  if (acState.kind === 'link') {
+    const closing = ed.value.slice(pos, pos + 2) === ']]';
+    ed.setRangeText(it.value + (closing ? '' : ']]'), acState.start, pos, 'end');
+    ed.setSelectionRange(acState.start + it.value.length + 2, acState.start + it.value.length + 2);
+  } else {
+    ed.setRangeText(it.value + ' ', acState.start, pos, 'end');
+  }
+  closeAc();
+  ed.focus();
+  ed.dispatchEvent(new Event('input'));
+  closeAc();
+}
+$('#autocomplete').addEventListener('mousedown', (e) => { const it = e.target.closest('[data-i]'); if (it) { e.preventDefault(); pickAc(Number(it.dataset.i)); } });
+$('#editor').addEventListener('blur', () => setTimeout(closeAc, 150));
+$('#editor').addEventListener('click', closeAc);
+
+// ---------------- quick switcher ----------------
+const sw = { items: [], sel: 0 };
+function openSwitcher() {
+  $('#switcher').classList.remove('hidden');
+  $('#switcherInput').value = '';
+  renderSwitcher();
+  $('#switcherInput').focus();
+}
+function fuzzy(q, s) {
+  q = q.toLowerCase(); s = s.toLowerCase();
+  if (s.includes(q)) return 100 - s.indexOf(q) - s.length * 0.1;
+  let i = 0; let score = 0;
+  for (const c of s) { if (c === q[i]) { i++; score++; } }
+  return i === q.length ? score : -1;
+}
+// Folders + notes matching q (VS Code-like: the name counts more than the path).
+// base: '' = everywhere, '~' = own notes, otherwise a folder prefix.
+const SYSTEM_TOP = new Set(['Hubs', 'Thèmes', '_templates', '_assets']);
+function findEntries(q, base = '', limit = 40) {
+  const inBase = (path) => !base || (base === LOCAL ? isLocalId(path) : path === base || path.startsWith(base + '/'));
+  const visible = (path) => !SYSTEM_TOP.has(path.split('/')[0]) && !HIDDEN_SPACES.has(path.split('/')[0]);
+  const ql = q.toLowerCase().trim();
+  const words = ql.split(/[\s/]+/).filter(Boolean);
+  // name first (exact > prefix > contains > letters in order); several words = all must be in the path
+  const score = (path) => {
+    const name = path.split('/').pop().toLowerCase();
+    const p = path.toLowerCase();
+    if (name === ql) return 300;
+    if (name.startsWith(ql)) return 200 - name.length * 0.1;
+    if (name.includes(ql)) return 150 - name.indexOf(ql) - name.length * 0.1;
+    if (words.length > 1 && words.every((w) => p.includes(w)) && words.some((w) => name.includes(w))) return 100 - p.length * 0.05;
+    if (ql.length >= 3) {
+      let i = 0;
+      for (const c of name) if (c === ql[i]) i++;
+      if (i === ql.length && name.length <= ql.length * 3) return 40 - name.length * 0.1;
+    }
+    return -1;
+  };
+  const out = [];
+  for (const f of state.folders) {
+    if (!visible(f) || !inBase(f) || f === base) continue;
+    const s = score(f);
+    if (s >= 0) out.push({ folder: f, s: s + 5 }); // small bonus: folders first on ties
+  }
+  for (const n of state.notes) {
+    if (!visible(n.id) || !inBase(n.id)) continue;
+    const s = score(n.id);
+    if (s >= 0) out.push({ id: n.id, s });
+  }
+  return out.sort((x, y) => y.s - x.s || (x.folder || x.id).length - (y.folder || y.id).length).slice(0, limit);
+}
+const prettyPath = (path) => {
+  const parts = path.split('/');
+  if (parts[0].startsWith('@')) parts[0] = spaceName(parts[0]);
+  return parts.join(' / ');
+};
+const FOLDER_ICON = '<svg class="ico" viewBox="0 0 24 24"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2h8.5A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/></svg>';
+const NOTE_ICON = '<svg class="ico" viewBox="0 0 24 24"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5"/></svg>';
+
+function renderSwitcher() {
+  const q = $('#switcherInput').value.trim();
+  let items;
+  if (!q) items = state.recent.filter((id) => state.byId.has(id)).slice(0, 15).map((id) => ({ id }));
+  else items = findEntries(q, '', 40);
+  if (q && !resolve(q)) items.push({ create: q });
+  sw.items = items; sw.sel = 0;
+  $('#switcherList').innerHTML = (!q ? '<div class="sw-hint">Récents · tape pour chercher notes et dossiers</div>' : '') + items.map((it, i) => it.create
+    ? `<div class="sw-item create ${i === 0 ? 'sel' : ''}" data-i="${i}">+ Créer la note « ${esc(it.create)} »</div>`
+    : it.folder
+      ? `<div class="sw-item ${i === 0 ? 'sel' : ''}" data-i="${i}">${FOLDER_ICON}${esc(it.folder.split('/').pop())}<small>${esc(prettyPath(it.folder.split('/').slice(0, -1).join('/')))}</small></div>`
+      : `<div class="sw-item ${i === 0 ? 'sel' : ''}" data-i="${i}">${NOTE_ICON}${esc(it.id.split('/').pop())}<small>${esc(prettyPath(state.byId.get(it.id)?.folder || ''))}</small></div>`).join('');
+}
+function pickSwitcher(i) {
+  const it = sw.items[i];
+  $('#switcher').classList.add('hidden');
+  if (!it) return;
+  if (it.create) createNote(it.create, { folder: state.current?.data?.folder });
+  else if (it.folder) { switchView('files'); setScope(it.folder); }
+  else openNote(it.id);
+}
+$('#switcherInput').addEventListener('input', renderSwitcher);
+$('#switcherInput').addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    sw.sel = (sw.sel + (e.key === 'ArrowDown' ? 1 : -1) + sw.items.length) % Math.max(1, sw.items.length);
+    $$('#switcherList .sw-item').forEach((el, i) => el.classList.toggle('sel', i === sw.sel));
+    $$('#switcherList .sw-item')[sw.sel]?.scrollIntoView({ block: 'nearest' });
+  } else if (e.key === 'Enter') { e.preventDefault(); pickSwitcher(sw.sel); }
+  else if (e.key === 'Escape') $('#switcher').classList.add('hidden');
+});
+$('#switcherList').addEventListener('click', (e) => { const it = e.target.closest('[data-i]'); if (it) pickSwitcher(Number(it.dataset.i)); });
+
+// ---------------- right panel tabs + AI chat ("Demander au cerveau") ----------------
+const aiState = { chatId: newChatId(), busy: false, ctrl: null, useNote: true, useScope: true, configured: null };
+function newChatId() { return 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
+
+function setRightTab(tab) {
+  store.set('rpTab', tab);
+  $$('.rp-tabs [data-rp]').forEach((b) => b.classList.toggle('active', b.dataset.rp === tab));
+  $('#rpLinks').classList.toggle('hidden', tab !== 'links');
+  $('#rpAI').classList.toggle('hidden', tab !== 'ai');
+  $('#layout').classList.toggle('ai-wide', tab === 'ai');
+  $('#actAI').classList.toggle('active', tab === 'ai' && state.panel);
+  if (tab === 'ai') openAI();
+  else if (state.current) renderLocalGraph();
+}
+$$('.rp-tabs [data-rp]').forEach((b) => b.addEventListener('click', () => setRightTab(b.dataset.rp)));
+$('#actAI').addEventListener('click', () => {
+  const onAI = store.get('rpTab', 'links') === 'ai';
+  if (state.panel && onAI) { setPanel(false); $('#actAI').classList.remove('active'); return; }
+  setPanel(true);
+  setRightTab('ai');
+});
+
+async function aiStatus() {
+  const s = await api('/api/ai/status').catch(() => ({ engine: null, account: {}, api: {} }));
+  aiState.configured = Boolean(s.engine);
+  aiState.status = s;
+  const plan = s.account?.plan ? ' · ' + s.account.plan.charAt(0).toUpperCase() + s.account.plan.slice(1) : '';
+  $('#aiEngine').textContent = s.engine === 'account' ? 'compte Claude' + plan : s.engine === 'api' ? 'clé API' : '';
+  return s;
+}
+async function openAI() {
+  const s = await aiStatus();
+  showAISetup(!s.engine);
+  renderAiCtx();
+  if (!$('#aiLog').children.length) renderAiEmpty();
+  if (s.engine) setTimeout(() => $('#aiInput').focus(), 0);
+}
+function renderAccountBox() {
+  const a = aiState.status?.account || {};
+  const el = $('#aiAccountState');
+  if (!a.installed) {
+    el.className = 'ai-account-state';
+    el.innerHTML = '<i></i>Claude Code n\'est pas installé sur ce PC.';
+    $('#aiLogin').textContent = 'Installer Claude Code';
+    $('#aiLogin').dataset.mode = 'install';
+  } else if (a.loggedIn) {
+    el.className = 'ai-account-state ok';
+    el.innerHTML = `<i></i>Connecté${a.email ? ' : ' + esc(a.email) : ''}${a.plan ? ' (' + esc(a.plan) + ')' : ''}`;
+    $('#aiLogin').textContent = 'Utiliser l\'assistant';
+    $('#aiLogin').dataset.mode = 'ready';
+  } else {
+    el.className = 'ai-account-state';
+    el.innerHTML = '<i></i>Aucun compte Claude connecté à Cortex';
+    $('#aiLogin').textContent = 'Se connecter avec Claude';
+    $('#aiLogin').dataset.mode = 'login';
+  }
+  $('#aiLogout').classList.toggle('hidden', !a.loggedIn);
+  $('#aiLoginHint').classList.toggle('hidden', Boolean(a.loggedIn) || !a.installed);
+}
+$('#aiLogout').addEventListener('click', async () => {
+  if (!confirm('Déconnecter ce compte Claude de Cortex ?\n(Ça ne touche pas aux autres Claude Code de ce PC.)')) return;
+  await api('/api/ai/logout', { method: 'POST' }).catch(() => {});
+  aiState.chatId = newChatId();
+  await aiStatus();
+  showAISetup(true);
+  toast('Compte Claude déconnecté de Cortex');
+});
+function showAISetup(on) {
+  $('#aiSetup').classList.toggle('hidden', !on);
+  $('#aiLog').classList.toggle('hidden', on);
+  $('#aiCompose').classList.toggle('hidden', on);
+  if (!on) { clearInterval(aiState.poll); return; }
+  $('#aiSetupMsg').textContent = '';
+  $('#aiSetupMsg').className = 'ai-setup-msg';
+  renderAccountBox();
+  const browserMode = !desktop;
+  $('.ai-key-row').classList.toggle('hidden', browserMode);
+  if (!browserMode) desktop.hasApiKey().then((has) => $('#aiKeyClear').classList.toggle('hidden', !has));
+}
+$('#aiLogin').addEventListener('click', async () => {
+  const mode = $('#aiLogin').dataset.mode;
+  if (mode === 'ready') { showAISetup(false); renderAiEmpty(); $('#aiInput').focus(); return; }
+  if (mode === 'install') {
+    if (desktop) desktop.openExternal('https://claude.ai/download'); else window.open('https://claude.ai/download', '_blank', 'noopener');
+    return;
+  }
+  let r;
+  try { r = await api('/api/ai/login', { method: 'POST' }); } catch (e) { toast(e.message); return; }
+  await termRun(r.cmd); // sign-in runs in Cortex's terminal, saved in Cortex's own Claude config
+  $('#aiAccountState').className = 'ai-account-state wait';
+  $('#aiAccountState').innerHTML = '<i></i>Connexion en cours dans le terminal… (suis le lien dans le navigateur)';
+  clearInterval(aiState.poll);
+  let tries = 0;
+  aiState.poll = setInterval(async () => {
+    const s = await aiStatus();
+    if (s.account?.loggedIn) { clearInterval(aiState.poll); showAISetup(false); renderAiEmpty(); toast('Connecté avec ton compte Claude'); }
+    else if (++tries > 100) { clearInterval(aiState.poll); renderAccountBox(); }
+  }, 3000);
+});
+$('#aiSettings').addEventListener('click', () => showAISetup($('#aiSetup').classList.contains('hidden')));
+$('#aiConsole').addEventListener('click', (e) => {
+  e.preventDefault();
+  if (desktop) desktop.openExternal('https://console.anthropic.com/settings/keys');
+  else window.open('https://console.anthropic.com/settings/keys', '_blank', 'noopener');
+});
+$('#aiKeySave').addEventListener('click', async () => {
+  const key = $('#aiKey').value.trim();
+  if (!key) return;
+  const msg = $('#aiSetupMsg');
+  const r = await desktop.setApiKey(key);
+  $('#aiKey').value = '';
+  msg.className = 'ai-setup-msg ' + (r.ok ? 'ok' : 'err');
+  msg.textContent = r.ok ? 'Clé enregistrée (chiffrée). Redémarrage du cerveau…' : r.error;
+});
+$('#aiKey').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#aiKeySave').click(); });
+$('#aiKeyClear').addEventListener('click', async () => {
+  if (!confirm('Supprimer la clé API enregistrée sur ce PC ?')) return;
+  await desktop.clearApiKey();
+});
+
+function renderAiEmpty() {
+  const sugg = state.current
+    ? ['Résume cette note en 5 points', 'Quelles notes sont liées à celle-ci et pourquoi ?', 'Quelles pistes restent à tester ici ?']
+    : ["Qu'est-ce que je sais sur OAuth ? Cite mes notes", 'Quels findings ai-je confirmés, par programme ?', 'Quels liens entre mes cours et mes hunts ?'];
+  $('#aiLog').innerHTML = `<div class="ai-empty"><b>Demande à ton cerveau</b>Claude cherche dans tes notes, les lit et répond en citant ses sources.
+    <div class="ai-sugg">${sugg.map((s) => `<button data-q="${esc(s)}">${esc(s)}</button>`).join('')}</div></div>`;
+}
+function renderAiCtx() {
+  const chips = [];
+  if (state.current && aiState.useNote) chips.push(`<span title="${esc(state.current.id)}">Note <b>${esc(state.current.id.split('/').pop())}</b><button data-drop="note" title="Ne pas l'utiliser">✕</button></span>`);
+  if (state.scope && aiState.useScope) chips.push(`<span title="${esc(state.scope)}">Dossier <b>${esc(scopeTitle(state.scope))}</b><button data-drop="scope" title="Chercher partout">✕</button></span>`);
+  $('#aiCtx').innerHTML = chips.join('');
+}
+$('#aiCtx').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-drop]');
+  if (!b) return;
+  if (b.dataset.drop === 'note') aiState.useNote = false; else aiState.useScope = false;
+  renderAiCtx();
+});
+$('#aiNew').addEventListener('click', () => {
+  if (aiState.busy) aiState.ctrl?.abort();
+  api('/api/ai/reset', { method: 'POST', body: { chatId: aiState.chatId } }).catch(() => {});
+  aiState.chatId = newChatId();
+  aiState.useNote = true;
+  aiState.useScope = true;
+  renderAiEmpty();
+  renderAiCtx();
+  $('#aiInput').focus();
+});
+
+const aiInput = $('#aiInput');
+aiInput.addEventListener('input', () => { aiInput.style.height = 'auto'; aiInput.style.height = Math.min(aiInput.scrollHeight, 160) + 'px'; });
+aiInput.addEventListener('focus', renderAiCtx);
+aiInput.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); aiSubmit(); }
+});
+$('#aiSend').addEventListener('click', () => (aiState.busy ? aiState.ctrl?.abort() : aiSubmit()));
+$('#aiLog').addEventListener('click', (e) => {
+  const q = e.target.closest('[data-q]');
+  if (q) { aiInput.value = q.dataset.q; aiSubmit(); return; }
+  const link = e.target.closest('.wikilink, [data-note]');
+  if (link) {
+    e.preventDefault();
+    const target = link.dataset.note || link.dataset.target;
+    const id = state.byId.has(target) ? target : resolve(target);
+    if (id) openNote(id); else toast('Note introuvable : ' + target);
+  }
+  const tag = e.target.closest('.tag');
+  if (tag) searchFor('#' + tag.dataset.tag);
+});
+
+function aiSubmit() {
+  const text = aiInput.value.trim();
+  if (!text || aiState.busy) return;
+  aiInput.value = '';
+  aiInput.style.height = 'auto';
+  aiAsk(text);
+}
+
+async function aiAsk(text) {
+  const log = $('#aiLog');
+  if (log.querySelector('.ai-empty')) log.innerHTML = '';
+  log.insertAdjacentHTML('beforeend', `<div class="ai-msg user">${esc(text)}</div>`);
+  const bot = document.createElement('div');
+  bot.className = 'ai-msg bot';
+  bot.innerHTML = '<div class="ai-steps"></div><div class="ai-body markdown"><div class="ai-thinking"><span></span><span></span><span></span></div></div><div class="ai-sources"></div>';
+  log.appendChild(bot);
+  const steps = bot.querySelector('.ai-steps');
+  const body = bot.querySelector('.ai-body');
+  const stick = () => { if (log.scrollHeight - log.scrollTop - log.clientHeight < 120) log.scrollTop = log.scrollHeight; };
+  log.scrollTop = log.scrollHeight;
+
+  let answer = '';
+  let needBreak = false; // text written after a tool call starts a new paragraph
+  let renderTimer = null;
+  const renderAnswer = () => {
+    renderTimer = null;
+    body.innerHTML = renderMarkdown(answer);
+    // show note names, not full paths; the path stays in the tooltip
+    body.querySelectorAll('.wikilink').forEach((a) => {
+      if (a.textContent.includes('/') && a.textContent === a.dataset.target) {
+        a.title = prettyPath(a.textContent);
+        a.textContent = a.textContent.split('/').pop();
+      }
+    });
+    stick();
+  };
+  const context = {
+    note: aiState.useNote && state.current ? state.current.id : null,
+    scope: aiState.useScope && state.scope ? state.scope : null,
+  };
+
+  aiState.busy = true;
+  aiState.ctrl = new AbortController();
+  $('#aiSend').classList.add('stop');
+  $('#aiSend').title = 'Arrêter';
+  try {
+    const res = await fetch('/api/ai/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Cortex': '1' },
+      body: JSON.stringify({ chatId: aiState.chatId, text, context }),
+      signal: aiState.ctrl.signal,
+    });
+    if (!res.ok || !res.body) throw new Error((await res.json().catch(() => ({}))).error || res.statusText);
+    const reader = res.body.getReader();
+    const dec = new TextDecoder();
+    let buf = '';
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let i;
+      while ((i = buf.indexOf('\n\n')) >= 0) {
+        const chunk = buf.slice(0, i);
+        buf = buf.slice(i + 2);
+        if (!chunk.startsWith('data: ')) continue;
+        const ev = JSON.parse(chunk.slice(6));
+        if (ev.type === 'text') {
+          if (!ev.delta) continue;
+          if (needBreak && answer.trim()) answer = answer.replace(/\s*$/, '\n\n');
+          needBreak = false;
+          answer += ev.delta;
+          if (!renderTimer) renderTimer = setTimeout(renderAnswer, 60);
+        } else if (ev.type === 'tool') {
+          needBreak = true;
+          steps.insertAdjacentHTML('beforeend', `<div class="ai-step" ${ev.id ? `data-note="${esc(ev.id)}"` : ''}><i></i>${esc(ev.label)}</div>`);
+          stick();
+        } else if (ev.type === 'tool_error') {
+          steps.insertAdjacentHTML('beforeend', `<div class="ai-step err"><i></i>${esc(ev.label)} — ${esc(ev.message)}</div>`);
+        } else if (ev.type === 'sources') {
+          bot.querySelector('.ai-sources').innerHTML = ev.ids.map((id) => `<span data-note="${esc(id)}" title="${esc(prettyPath(id))}">${esc(id.split('/').pop())}</span>`).join('');
+        } else if (ev.type === 'error') {
+          if (['no-key', 'bad-key', 'login', 'no-cli'].includes(ev.code)) aiStatus().then(() => showAISetup(true));
+          bot.insertAdjacentHTML('beforeend', `<div class="ai-error">${esc(ev.message)}</div>`);
+        }
+      }
+    }
+  } catch (e) {
+    if (e.name !== 'AbortError') bot.insertAdjacentHTML('beforeend', `<div class="ai-error">${esc(e.message)}</div>`);
+  } finally {
+    clearTimeout(renderTimer);
+    if (answer) renderAnswer(); else body.querySelector('.ai-thinking')?.remove();
+    aiState.busy = false;
+    aiState.ctrl = null;
+    $('#aiSend').classList.remove('stop');
+    $('#aiSend').title = 'Envoyer (Entrée)';
+    stick();
+  }
+}
+
+// ---------------- integrated terminal (VS Code-like bottom panel) ----------------
+const termState = { id: null, xterm: null, fit: null, es: null, open: false, queue: '', flushTimer: null, resizeTimer: null };
+
+function ensureXterm() {
+  if (termState.xterm) return termState.xterm;
+  if (!window.Terminal) { $('#termHost').innerHTML = '<div class="term-msg">Terminal indisponible.</div>'; return null; }
+  const t = new window.Terminal({
+    fontFamily: '"Cascadia Code", "JetBrains Mono", Consolas, monospace',
+    fontSize: 13,
+    lineHeight: 1.2,
+    cursorBlink: true,
+    scrollback: 5000,
+    allowTransparency: false,
+    theme: {
+      background: '#000000', foreground: '#d6d6da', cursor: '#c9c3ff', cursorAccent: '#000000', selectionBackground: 'rgba(201,195,255,0.3)',
+      black: '#1c1c21', brightBlack: '#5c5c64', red: '#ff5c7a', brightRed: '#ff7a92', green: '#8fd8c0', brightGreen: '#a9e6d2',
+      yellow: '#f2cf63', brightYellow: '#f7dc8a', blue: '#6fb2ff', brightBlue: '#94c6ff', magenta: '#c9c3ff', brightMagenta: '#ddd8ff',
+      cyan: '#7fd3e8', brightCyan: '#a3e2f0', white: '#d6d6da', brightWhite: '#ffffff',
+    },
+  });
+  const fit = new window.FitAddon.FitAddon();
+  t.loadAddon(fit);
+  t.open($('#termHost'));
+  t.onData((d) => termSend(d));
+  // Ctrl+C copies when text is selected, Ctrl+V pastes (like VS Code / Windows Terminal)
+  t.attachCustomKeyEventHandler((e) => {
+    if (e.type !== 'keydown' || !e.ctrlKey) return true;
+    const k = e.key.toLowerCase();
+    if (k === 'c' && t.hasSelection()) { navigator.clipboard.writeText(t.getSelection()); t.clearSelection(); return false; }
+    if (k === 'v') { navigator.clipboard.readText().then((txt) => txt && termSend(txt)); return false; }
+    if (e.code === 'Backquote') return false; // panel toggle, handled globally
+    return true;
+  });
+  termState.xterm = t;
+  termState.fit = fit;
+  new ResizeObserver(() => termFit()).observe($('#termHost'));
+  return t;
+}
+function termFit() {
+  if (!termState.open || !termState.fit) return;
+  try { termState.fit.fit(); } catch { return; }
+  clearTimeout(termState.resizeTimer);
+  termState.resizeTimer = setTimeout(() => {
+    if (termState.id) api('/api/term/resize', { method: 'POST', body: { id: termState.id, cols: termState.xterm.cols, rows: termState.xterm.rows } }).catch(() => {});
+  }, 120);
+}
+function termSend(data) {
+  if (!termState.id) return;
+  termState.queue += data;
+  if (termState.flushTimer) return;
+  termState.flushTimer = setTimeout(async () => {
+    const chunk = termState.queue;
+    termState.queue = '';
+    termState.flushTimer = null;
+    try { await api('/api/term/input', { method: 'POST', body: { id: termState.id, data: chunk } }); }
+    catch { termState.xterm?.write('\r\n\x1b[90m[session terminée — clique + pour en ouvrir une autre]\x1b[0m\r\n'); termState.id = null; }
+  }, 8);
+}
+function currentFolder() {
+  if (state.scope && state.scope !== '~') return state.scope;
+  return state.current?.data?.folder || '';
+}
+async function termStart(folder = '') {
+  const t = ensureXterm();
+  if (!t) return false;
+  if (termState.id) termKill();
+  termFit();
+  t.reset();
+  let r;
+  try { r = await api('/api/term/start', { method: 'POST', body: { folder, cols: t.cols, rows: t.rows } }); }
+  catch (e) { t.write('\x1b[31m' + e.message + '\x1b[0m\r\n'); return false; }
+  termState.id = r.id;
+  $('#termCwd').textContent = r.cwd;
+  $('#termCwd').title = r.cwd;
+  termState.es?.close();
+  const es = new EventSource(`/api/term/stream?id=${encodeURIComponent(r.id)}&token=${encodeURIComponent(state.termToken)}`);
+  termState.es = es;
+  es.onmessage = (ev) => {
+    const m = JSON.parse(ev.data);
+    if (m.t === 'o') t.write(m.d);
+    else if (m.t === 'x') {
+      t.write(`\r\n\x1b[90m[processus terminé (${m.code})]\x1b[0m\r\n`);
+      if (termState.id === r.id) termState.id = null;
+      es.close();
+    }
+  };
+  es.onerror = () => es.close(); // no auto-reconnect: it would replay the backlog twice
+  t.focus();
+  return true;
+}
+function termKill() {
+  if (termState.id) api('/api/term/kill', { method: 'POST', body: { id: termState.id } }).catch(() => {});
+  termState.es?.close();
+  termState.id = null;
+}
+async function toggleTerminal(on = !termState.open) {
+  termState.open = on;
+  $('#termPanel').classList.toggle('hidden', !on);
+  $('.main').classList.toggle('term-open', on);
+  $('#actTerm').classList.toggle('active', on);
+  if (!on) return;
+  if (!termState.id) await termStart(currentFolder());
+  else { termFit(); termState.xterm?.focus(); }
+}
+// run a command in the terminal (opens it if needed)
+async function termRun(cmd) {
+  if (!termState.open) await toggleTerminal(true);
+  if (!termState.id) await termStart(currentFolder());
+  setTimeout(() => termSend(cmd + '\r'), 600); // let the shell prompt appear first
+}
+$('#actTerm').addEventListener('click', () => toggleTerminal());
+$('#termHide').addEventListener('click', () => toggleTerminal(false));
+$('#termNew').addEventListener('click', () => termStart(''));
+$('#termHere').addEventListener('click', () => termStart(currentFolder()));
+$('#termKill').addEventListener('click', () => { termKill(); toggleTerminal(false); });
+// drag the top edge to resize
+$('#termResize').addEventListener('mousedown', (e) => {
+  e.preventDefault();
+  const main = $('.main');
+  const startY = e.clientY;
+  const startH = $('#termPanel').getBoundingClientRect().height;
+  $('#termResize').classList.add('drag');
+  const move = (ev) => {
+    const h = Math.max(120, Math.min(startH + (startY - ev.clientY), main.clientHeight - 120));
+    main.style.setProperty('--term-h', h + 'px');
+  };
+  const up = () => {
+    document.removeEventListener('mousemove', move);
+    document.removeEventListener('mouseup', up);
+    $('#termResize').classList.remove('drag');
+    store.set('termH', main.style.getPropertyValue('--term-h'));
+    termFit();
+  };
+  document.addEventListener('mousemove', move);
+  document.addEventListener('mouseup', up);
+});
+
+// ---------------- vaults & sources (Obsidian-like switcher + manager) ----------------
+const desktop = window.cortexApp || null; // bridge exposed by the desktop app (native folder picker)
+const baseName = (p) => String(p || '').replace(/[\\/]+$/, '').split(/[\\/]/).pop();
+
+async function addFolderToBrain() {
+  let dir = null;
+  if (desktop) dir = await desktop.pickFolder('Ajouter un dossier au cerveau');
+  else dir = prompt('Chemin complet du dossier à ajouter au cerveau :');
+  if (!dir) return;
+  try {
+    const r = await api('/api/mounts', { method: 'POST', body: { path: dir.trim() } });
+    toast(`« ${spaceName(r.name)} » ajouté · ${r.notes} notes`);
+    await loadNotes();
+    if (!$('#vaultManager').classList.contains('hidden')) renderVaultManager();
+  } catch (e) { toast('Impossible : ' + e.message, 3500); }
+}
+async function removeSource(name) {
+  if (!confirm(`Débrancher « ${spaceName(name)} » du cerveau ?\nLes fichiers ne sont pas touchés.`)) return;
+  try {
+    await api('/api/mounts?name=' + encodeURIComponent(name), { method: 'DELETE' });
+    if (spaceOf(state.scope) === name) setScope('');
+    await loadNotes();
+    renderVaultManager();
+    toast('Source débranchée');
+  } catch (e) { toast('Impossible : ' + e.message, 3500); }
+}
+
+async function toggleVaultMenu() {
+  const m = $('#vaultMenu');
+  if (!m.classList.contains('hidden')) { m.classList.add('hidden'); return; }
+  let rec = { current: state.vaultPath, recent: [{ path: state.vaultPath, exists: true }] };
+  if (desktop) rec = (await desktop.recentVaults()) || rec;
+  const items = rec.recent.slice(0, 6).map((v) => `<div class="vm-item ${v.path === rec.current ? 'current' : ''}" data-open="${esc(v.path)}" title="${esc(v.path)}">${esc(baseName(v.path))}</div>`).join('');
+  m.innerHTML = `<div class="vm-label">Vaults</div>${items}<div class="vm-sep"></div>
+    <div class="vm-item" data-act="open">Ouvrir un dossier…</div>
+    <div class="vm-item" data-act="add">Ajouter un dossier au cerveau…</div>
+    <div class="vm-item" data-act="manage">Gérer le cerveau…</div>`;
+  m.classList.remove('hidden');
+}
+$('#vaultBtn').addEventListener('click', toggleVaultMenu);
+$('#btnManage').addEventListener('click', () => openVaultManager());
+$('#vaultMenu').addEventListener('click', async (e) => {
+  const it = e.target.closest('.vm-item');
+  if (!it) return;
+  $('#vaultMenu').classList.add('hidden');
+  if (it.dataset.open) { if (it.dataset.open !== state.vaultPath && desktop) desktop.openVault(it.dataset.open); return; }
+  if (it.dataset.act === 'open') return chooseVaultFolder();
+  if (it.dataset.act === 'add') return addFolderToBrain();
+  if (it.dataset.act === 'manage') return openVaultManager();
+});
+document.addEventListener('mousedown', (e) => { if (!e.target.closest('#vaultMenu, #vaultBtn')) $('#vaultMenu').classList.add('hidden'); });
+
+function chooseVaultFolder() {
+  if (desktop) return desktop.chooseVault();
+  toast("Ouvrir un autre dossier : disponible dans l'appli desktop (ou relance avec --vault)", 3500);
+}
+
+function openVaultManager() {
+  $('#vaultManager').classList.remove('hidden');
+  renderVaultManager();
+}
+async function renderVaultManager() {
+  $('#vmCurrent').textContent = state.vaultPath || '';
+  // left: vaults
+  let rec = { current: state.vaultPath, recent: [{ path: state.vaultPath, exists: true }] };
+  if (desktop) rec = (await desktop.recentVaults()) || rec;
+  $('#vmVaults').innerHTML = rec.recent.map((v) => `
+    <div class="vm-vault ${v.path === rec.current ? 'current' : ''} ${v.exists ? '' : 'missing'}" data-open="${esc(v.path)}" title="${esc(v.path)}">
+      <b>${esc(baseName(v.path))}</b><small>${esc(v.path)}</small>
+      ${desktop && v.path !== rec.current ? `<button class="head-btn vm-forget" data-forget="${esc(v.path)}" title="Retirer de la liste">✕</button>` : ''}
+    </div>`).join('');
+  // right: mounted sources
+  const mounts = await api('/api/mounts');
+  $('#vmMounts').innerHTML = mounts.length ? mounts.map((m) => `
+    <div class="vm-mount ${m.exists ? '' : 'missing'}">
+      <i style="background:${hashColor(m.name)};box-shadow:0 0 6px ${hashColor(m.name)}"></i>
+      <div><b>${esc(spaceName(m.name))}</b><small title="${esc(m.path)}">${esc(m.path)}${m.exists ? '' : ' · introuvable'}</small></div>
+      <span class="count">${m.notes} notes</span>
+      <button class="head-btn" data-view-space="${esc(m.name)}" title="Afficher dans l'explorateur">◎</button>
+      ${desktop ? `<button class="head-btn" data-reveal="${esc(m.path)}" title="Ouvrir dans l'Explorateur Windows">↗</button>` : ''}
+      <button class="head-btn" data-unmount="${esc(m.name)}" title="Débrancher (les fichiers restent)">✕</button>
+    </div>`).join('') : '<div class="vm-hint">Aucune source. Ajoute un dossier pour le brancher au cerveau.</div>';
+  $('#vmHint').textContent = desktop ? '' : 'Mode navigateur : « Ouvrir un dossier » est disponible dans l\'appli desktop.';
+}
+$('#vmOpen').addEventListener('click', () => { chooseVaultFolder(); });
+$('#vmAdd').addEventListener('click', addFolderToBrain);
+$('#vmVaults').addEventListener('click', async (e) => {
+  const f = e.target.closest('[data-forget]');
+  if (f) { e.stopPropagation(); await desktop.forgetVault(f.dataset.forget); return renderVaultManager(); }
+  const v = e.target.closest('[data-open]');
+  if (v && v.dataset.open !== state.vaultPath && desktop) desktop.openVault(v.dataset.open);
+});
+$('#vmMounts').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  if (b.dataset.unmount) removeSource(b.dataset.unmount);
+  else if (b.dataset.reveal) desktop?.reveal(b.dataset.reveal);
+  else if (b.dataset.viewSpace) { $('#vaultManager').classList.add('hidden'); switchView('files'); setScope(b.dataset.viewSpace); }
+});
+
+// ---------------- global shortcuts & buttons ----------------
+async function openDaily() { const { id } = await api('/api/daily', { method: 'POST' }); await loadNotes(); openNote(id); }
+$('#btnSwitcher').addEventListener('click', openSwitcher);
+$('#btnNew').addEventListener('click', () => openNewModal());
+$('#btnDaily').addEventListener('click', openDaily);
+$('#btnGraph').addEventListener('click', () => ($('#graphView').classList.contains('hidden') ? openGraph() : $('#gClose').click()));
+$('#emptyView').addEventListener('click', (e) => {
+  const a = e.target.closest('[data-action]')?.dataset.action;
+  if (a === 'new') openNewModal(); else if (a === 'graph') openGraph(); else if (a === 'daily') openDaily();
+});
+function setPanel(on) {
+  state.panel = on;
+  store.set('panel', on);
+  $('#layout').classList.toggle('no-panel', !on);
+  $('#btnPanel').classList.toggle('active', on);
+  const tab = store.get('rpTab', 'links');
+  $('#layout').classList.toggle('ai-wide', on && tab === 'ai');
+  $('#actAI').classList.toggle('active', on && tab === 'ai');
+  if (on && state.current && tab === 'links') renderLocalGraph();
+}
+$('#btnPanel').addEventListener('click', () => setPanel(!state.panel));
+$('#btnFormat').addEventListener('click', () => {
+  state.format = !state.format;
+  store.set('format', state.format);
+  $('#btnFormat').classList.toggle('active', state.format);
+  setMode(state.mode);
+});
+document.addEventListener('keydown', (e) => {
+  if (e.ctrlKey && e.code === 'Backquote') { e.preventDefault(); toggleTerminal(); return; }
+  if (e.target.closest && e.target.closest('#termHost')) return; // the terminal keeps its own keys (Ctrl+L, Ctrl+R, Esc...)
+  if (!e.ctrlKey && !e.metaKey) {
+    if (e.key === 'Escape') {
+      const open = $$('.modal').filter((m) => !m.classList.contains('hidden'));
+      if (open.length) open.forEach((m) => m.classList.add('hidden'));
+      else if (!$('#graphView').classList.contains('hidden') && document.activeElement !== $('#graphFilter')) closeGraph();
+    }
+    return;
+  }
+  const k = e.key.toLowerCase();
+  const map = {
+    s: () => save(), p: openSwitcher, o: openSwitcher, n: () => openNewModal(), g: () => $('#btnGraph').click(), j: openDaily,
+    e: () => setMode(state.mode === 'edit' ? 'split' : state.mode === 'split' ? 'read' : 'edit'),
+    l: () => setPanel(!state.panel),
+  };
+  if (e.shiftKey && k === 'f') { e.preventDefault(); switchView('search'); return; }
+  if (e.shiftKey && k === 'e') { e.preventDefault(); switchView('files'); return; }
+  if (e.altKey && k === 'f') { e.preventDefault(); openFind(); return; }
+  if (e.shiftKey && k === 'm') { e.preventDefault(); openVaultManager(); return; }
+  if (e.shiftKey && k === 'a') { e.preventDefault(); setPanel(true); setRightTab('ai'); return; }
+  if (map[k] && !e.shiftKey && !e.altKey) { e.preventDefault(); map[k](); }
+});
+window.addEventListener('popstate', route);
+function route() {
+  const id = decodeURI(location.hash.replace(/^#\/?/, ''));
+  if (id) openNote(id, { push: false }); else { state.current = null; showView('empty'); renderTree(); }
+}
+
+// ---------------- live updates from disk (AI edits) ----------------
+function connectEvents() {
+  const es = new EventSource('/api/events');
+  es.onopen = () => $('#sbLive').classList.remove('off');
+  es.onerror = () => $('#sbLive').classList.add('off');
+  es.onmessage = async (ev) => {
+    const msg = JSON.parse(ev.data);
+    if (msg.type !== 'change') return;
+    await loadNotes();
+    refreshGraph();
+    const cur = state.current;
+    if (!cur) return;
+    if (msg.ids.includes(cur.id)) {
+      let note;
+      try { note = await api('/api/note?id=' + encodeURIComponent(cur.id)); } catch { toast('La note ouverte a été supprimée sur le disque'); return; }
+      if (note.content !== $('#editor').value && note.content !== cur.saved) {
+        if (!cur.dirty) {
+          const pos = $('#editor').selectionStart;
+          $('#editor').value = note.content;
+          $('#editor').setSelectionRange(pos, pos);
+          cur.saved = note.content;
+          renderPreview();
+          toast('Note mise à jour depuis le disque');
+        } else toast('⚠ Note modifiée ailleurs — tes changements locaux seront sauvegardés par-dessus');
+      }
+      cur.data = note;
+      renderSidePanels(note);
+    } else refreshCurrentMeta();
+  };
+}
+
+// ---------------- boot ----------------
+(async function boot() {
+  document.documentElement.dataset.theme = 'dark';
+  state.format = store.get('format', false);
+  $('#btnFormat').classList.toggle('active', state.format);
+  setMode(state.mode);
+  setPanel(state.panel);
+  const info = await api('/api/info');
+  state.vaultPath = info.vault;
+  state.termToken = info.termToken;
+  if (!info.terminal) $('#actTerm').classList.add('hidden');
+  const savedTermH = store.get('termH', '');
+  if (savedTermH) $('.main').style.setProperty('--term-h', savedTermH);
+  $('#vaultName').textContent = baseName(info.vault);
+  $('#vaultBtn').title = info.vault;
+  await loadNotes();
+  switchView(store.get('view', 'files'));
+  setRightTab(store.get('rpTab', 'links'));
+  connectEvents();
+  route();
+})();

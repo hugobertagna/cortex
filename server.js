@@ -1,0 +1,474 @@
+#!/usr/bin/env node
+// Cortex web server: local-only HTTP API + UI for the Markdown vault.
+'use strict';
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const { exec } = require('child_process');
+const { Vault } = require('./lib/vault');
+const { generateHubs } = require('./lib/hubs');
+const ai = require('./lib/ai'); // engine 2: Anthropic API key
+const aiClaude = require('./lib/ai-claude'); // engine 1 (preferred): the user's Claude sign-in via Claude Code
+const term = require('./lib/term'); // integrated terminal
+
+// Which engine answers: the Claude account when signed in, else an API key if one is set.
+async function aiEngines() {
+  const account = await aiClaude.status();
+  const api = { configured: ai.isConfigured() };
+  const engine = account.loggedIn ? 'account' : api.configured ? 'api' : null;
+  return { engine, account, api, model: engine === 'api' ? ai.MODEL : null };
+}
+
+const PUBLIC = path.join(__dirname, 'public');
+const VENDOR = {
+  'marked.js': 'node_modules/marked/lib/marked.umd.js',
+  'purify.js': 'node_modules/dompurify/dist/purify.min.js',
+  'force-graph.js': 'node_modules/force-graph/dist/force-graph.min.js',
+  'xterm.js': 'node_modules/@xterm/xterm/lib/xterm.js',
+  'xterm.css': 'node_modules/@xterm/xterm/css/xterm.css',
+  'addon-fit.js': 'node_modules/@xterm/addon-fit/lib/addon-fit.js',
+  '3d-force-graph.js': 'node_modules/3d-force-graph/dist/3d-force-graph.min.js',
+};
+const MIME = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
+  '.gif': 'image/gif', '.webp': 'image/webp', '.pdf': 'application/pdf', '.webmanifest': 'application/manifest+json',
+};
+const ASSET_EXT = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg', '.pdf']);
+function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console.log } = {}) {
+  const VAULT_DIR = path.resolve(vaultDir || path.join(__dirname, 'vault'));
+  let PORT = Number(port);
+  const vault = new Vault(VAULT_DIR).scan();
+  try { generateHubs(vault); } catch (e) { console.error('hubs:', e.message); }
+  vault.exportBrain();
+  let ALLOWED_HOSTS = new Set();
+
+  // ---------- live updates (SSE) ----------
+  const clients = new Set();
+  const broadcast = (event) => {
+    const data = `data: ${JSON.stringify(event)}\n\n`;
+    for (const res of clients) res.write(data);
+  };
+
+  let pending = new Set();
+  let flushTimer = null;
+  let brainTimer = null;
+  const onFsEvent = (base) => (_type, file) => {
+    if (!file || !/\.(md|pdf)$/i.test(file)) return;
+    const full = path.join(base, file);
+    if (base === VAULT_DIR) {
+      const rel = file.split(path.sep).join('/');
+      if (rel.startsWith('_brain') || rel.startsWith('.') || rel.includes('/.')) return;
+    } else if (vault.isIgnored(full)) return;
+    pending.add(full);
+    clearTimeout(flushTimer);
+    flushTimer = setTimeout(() => {
+      const ids = [];
+      for (const f of pending) {
+        const id = vault.toId(f);
+        const isPdf = /\.pdf$/i.test(f);
+        const mnt = vault._mountFor(f);
+        if (isPdf && mnt && !mnt.pdf) continue; // PDFs turned off for that source
+        if (fs.existsSync(f)) (isPdf ? vault._loadPdf(f) : vault._load(f));
+        else vault.notes.delete(id);
+        ids.push(id);
+      }
+      pending = new Set();
+      broadcast({ type: 'change', ids });
+      clearTimeout(brainTimer);
+      brainTimer = setTimeout(() => { try { vault.exportBrain(); } catch (e) { console.error(e); } }, 1500);
+    }, 150);
+  };
+  // PDF text arrives in the background: refresh the UI (debounced) and, after a batch, themes + brain index
+  let pdfTimer = null;
+  const pdfDone = new Set();
+  vault.onPdfText = (id) => {
+    pdfDone.add(id);
+    clearTimeout(pdfTimer);
+    pdfTimer = setTimeout(() => { broadcast({ type: 'change', ids: [...pdfDone] }); pdfDone.clear(); }, 800);
+  };
+  vault.onPdfBatchDone = () => {
+    try { generateHubs(vault); vault.exportBrain(); } catch (e) { console.error('pdf batch:', e.message); }
+    broadcast({ type: 'change', ids: [] });
+  };
+
+  // Watch the vault and every mounted folder (files stay in place, edits show up live).
+  let watchers = [];
+  const rewatch = () => {
+    watchers.forEach((w) => { try { w.close(); } catch { /* ignore */ } });
+    watchers = [VAULT_DIR, ...vault.mounts.map((m) => m.path)].map((dir) => {
+      try { return fs.watch(dir, { recursive: true }, onFsEvent(dir)); } catch { return null; }
+    }).filter(Boolean);
+  };
+  rewatch();
+  const watcher = { close: () => watchers.forEach((w) => w.close()) };
+
+  // ---------- mounted folders (.cortex.json) ----------
+  const CONFIG_PATH = path.join(VAULT_DIR, '.cortex.json');
+  const readCfg = () => { try { return JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf8')); } catch { return {}; } };
+  const writeCfg = (cfg) => fs.writeFileSync(CONFIG_PATH, JSON.stringify(cfg, null, 2) + '\n');
+  const countMd = (name) => [...vault.notes.keys()].filter((id) => id.startsWith(name + '/')).length;
+  const listMounts = () => (readCfg().mounts || []).map((m) => ({ ...m, notes: countMd(m.name), exists: fs.existsSync(m.path) }));
+  function reloadAll() {
+    vault.loadConfig();
+    vault.scan();
+    try { generateHubs(vault); } catch (e) { console.error('hubs:', e.message); }
+    vault.exportBrain();
+    rewatch();
+    broadcast({ type: 'change', ids: [] });
+  }
+  function addMount(dir, wantedName) {
+    const full = path.resolve(String(dir || ''));
+    let st;
+    try { st = fs.statSync(full); } catch { throw new Error('Dossier introuvable : ' + full); }
+    if (!st.isDirectory()) throw new Error("Ce n'est pas un dossier");
+    const inside = (a, b) => a === b || a.startsWith(b + path.sep);
+    if (inside(VAULT_DIR, full) || inside(full, VAULT_DIR)) throw new Error('Ce dossier contient le vault ou est dans le vault');
+    const cfg = readCfg();
+    cfg.mounts = cfg.mounts || [];
+    if (cfg.mounts.some((m) => path.resolve(m.path) === full)) throw new Error('Ce dossier est déjà branché');
+    let base = '@' + String(wantedName || path.basename(full)).replace(/[\\/:*?"<>|#^[\]]+/g, '-').replace(/^@/, '').trim();
+    if (base === '@') base = '@Dossier';
+    let name = base;
+    for (let i = 2; cfg.mounts.some((m) => m.name.toLowerCase() === name.toLowerCase()); i++) name = `${base}-${i}`;
+    cfg.mounts.push({ name, path: full.split(path.sep).join('/'), exclude: [] });
+    writeCfg(cfg);
+    reloadAll();
+    return { name, notes: countMd(name) };
+  }
+  function removeMount(name) {
+    const cfg = readCfg();
+    const before = (cfg.mounts || []).length;
+    cfg.mounts = (cfg.mounts || []).filter((m) => m.name !== name);
+    if (cfg.mounts.length === before) throw new Error('Source inconnue');
+    writeCfg(cfg);
+    reloadAll();
+  }
+
+  // ---------- helpers ----------
+  const send = (res, code, body, type = 'application/json') => {
+    res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+    res.end(type === 'application/json' ? JSON.stringify(body) : body);
+  };
+  const readBody = (req, limit = 25 * 1024 * 1024) => new Promise((resolve, reject) => {
+    const chunks = [];
+    let size = 0;
+    req.on('data', (c) => { size += c.length; if (size > limit) { reject(new Error('Body too large')); req.destroy(); } else chunks.push(c); });
+    req.on('end', () => { try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}')); } catch (e) { reject(e); } });
+    req.on('error', reject);
+  });
+  const serveFile = (res, file, extraHeaders = {}) => {
+    fs.readFile(file, (err, buf) => {
+      if (err) return send(res, 404, { error: 'Not found' });
+      res.writeHead(200, { 'Content-Type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream', 'X-Content-Type-Options': 'nosniff', ...extraHeaders });
+      res.end(buf);
+    });
+  };
+  const today = () => new Date().toISOString().slice(0, 10);
+  const fillTemplate = (tpl, title) => tpl
+    .replace(/\{\{\s*title\s*\}\}/g, title)
+    .replace(/\{\{\s*date\s*\}\}/g, today())
+    .replace(/\{\{\s*time\s*\}\}/g, new Date().toTimeString().slice(0, 5));
+
+  const noteSummary = (n) => ({ id: n.id, title: n.title, folder: n.folder, tags: n.tags, mtime: n.mtime, isTemplate: n.isTemplate, words: n.words, kind: n.kind || 'md' });
+
+  // ---------- files next to notes (images, PDFs) ----------
+  // Notes from other places (Obsidian, courses...) reference images relative to THEIR folder,
+  // or by bare name (Obsidian ![[image.png]]). Resolve them against the note's real folder,
+  // then its source root, then by file name anywhere in that source.
+  const FILE_EXT = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg', '.bmp', '.avif', '.pdf']);
+  const allowedFile = (full) => vault.allowedFile(full);
+  const resolveFile = (fromId, src) => vault.resolveFile(fromId, src);
+  function serveVaultFile(res, full) {
+    const isPdf = /\.pdf$/i.test(full);
+    // PDFs open in the browser's PDF viewer (it cannot run sandboxed); images stay locked down
+    const headers = isPdf
+      ? { 'Content-Disposition': 'inline', 'Content-Security-Policy': "frame-ancestors 'self'", 'X-Frame-Options': 'SAMEORIGIN', 'Cache-Control': 'no-cache' }
+      : { 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox", 'Cache-Control': 'max-age=300' };
+    return serveFile(res, full, headers);
+  }
+
+  // ---------- API ----------
+  async function api(req, res, url) {
+    const p = url.pathname;
+    const q = url.searchParams;
+    const m = req.method;
+
+    if (p === '/api/events') {
+      res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive' });
+      res.write('data: {"type":"hello"}\n\n');
+      clients.add(res);
+      req.on('close', () => clients.delete(res));
+      return;
+    }
+    // ---------- AI chat ("Demander au cerveau") ----------
+    if (p === '/api/ai/status') return send(res, 200, await aiEngines());
+    if (p === '/api/ai/login' && m === 'POST') {
+      // the page runs this in its integrated terminal (CLAUDE_CONFIG_DIR there = Cortex's own sign-in)
+      const cli = aiClaude.findClaude();
+      if (!cli) return send(res, 400, { error: 'Claude Code introuvable sur ce PC' });
+      const cmd = process.platform === 'win32' ? `& "${cli}" auth login` : `"${cli}" auth login`;
+      return send(res, 200, { ok: true, cmd });
+    }
+    if (p === '/api/ai/logout' && m === 'POST') {
+      await aiClaude.logout();
+      return send(res, 200, { ok: true });
+    }
+    if (p === '/api/ai/reset' && m === 'POST') {
+      const { chatId } = await readBody(req);
+      ai.resetChat(String(chatId || ''));
+      aiClaude.resetChat(String(chatId || ''));
+      return send(res, 200, { ok: true });
+    }
+    if (p === '/api/ai/chat' && m === 'POST') {
+      const { chatId, text, context } = await readBody(req, 200 * 1024);
+      if (!chatId || typeof text !== 'string' || !text.trim()) return send(res, 400, { error: 'chatId and text required' });
+      res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive', 'X-Content-Type-Options': 'nosniff' });
+      const ctrl = new AbortController();
+      res.on('close', () => { if (!res.writableEnded) ctrl.abort(); });
+      const emit = (ev) => { if (!res.writableEnded) res.write(`data: ${JSON.stringify(ev)}\n\n`); };
+      const { engine } = await aiEngines();
+      const args = { vault, chatId: String(chatId), text: text.slice(0, 20000), context, emit, signal: ctrl.signal };
+      if (engine === 'account') await aiClaude.ask(args);
+      else if (engine === 'api') await ai.ask(args);
+      else emit({ type: 'error', code: 'login', message: 'Connecte-toi avec ton compte Claude pour utiliser l\'assistant.' });
+      res.end();
+      return;
+    }
+    if (p === '/api/mounts' && m === 'GET') return send(res, 200, listMounts());
+    if (p === '/api/mounts' && m === 'POST') {
+      const { path: dir, name } = await readBody(req);
+      try { return send(res, 200, { ok: true, ...addMount(dir, name) }); } catch (e) { return send(res, 400, { error: e.message }); }
+    }
+    if (p === '/api/mounts' && m === 'DELETE') {
+      try { removeMount(q.get('name')); return send(res, 200, { ok: true }); } catch (e) { return send(res, 400, { error: e.message }); }
+    }
+    if (p === '/api/hubs' && m === 'POST') {
+      vault.loadConfig();
+      vault.scan();
+      const r = generateHubs(vault);
+      vault.exportBrain();
+      broadcast({ type: 'change', ids: [] });
+      return send(res, 200, { ok: true, ...r });
+    }
+    if (p === '/api/info') return send(res, 200, { vault: VAULT_DIR, port: PORT, termToken: term.TOKEN, terminal: term.available() });
+
+    // ---------- integrated terminal ----------
+    if (p === '/api/term/start' && m === 'POST') {
+      const { folder, cols, rows } = await readBody(req);
+      // map a vault folder id ("@Cours/Reseau", "Journal", "~") to its real folder on disk
+      let cwd = VAULT_DIR;
+      if (folder && folder !== '~') {
+        const head = String(folder).split('/')[0];
+        const mnt = vault.mounts.find((x) => x.name === head);
+        const base = mnt ? mnt.path : VAULT_DIR;
+        const rest = mnt ? String(folder).slice(head.length + 1) : String(folder);
+        const full = path.resolve(base, rest);
+        if ((full === base || full.startsWith(base + path.sep)) && fs.existsSync(full) && fs.statSync(full).isDirectory()) cwd = full;
+      }
+      try {
+        const r = term.start({ cwd, cols, rows, env: { CLAUDE_CONFIG_DIR: aiClaude.configDir() } });
+        return send(res, 200, { ...r, cwd });
+      } catch (e) { return send(res, 500, { error: e.message }); }
+    }
+    if (p === '/api/term/stream') return term.attach(q.get('id'), q.get('token'), req, res);
+    if (p === '/api/term/input' && m === 'POST') {
+      const { id, data } = await readBody(req, 1024 * 1024);
+      try { term.input(id, data); return send(res, 200, { ok: true }); } catch (e) { return send(res, 410, { error: e.message }); }
+    }
+    if (p === '/api/term/resize' && m === 'POST') { const { id, cols, rows } = await readBody(req); term.resize(id, cols, rows); return send(res, 200, { ok: true }); }
+    if (p === '/api/term/kill' && m === 'POST') { const { id } = await readBody(req); term.kill(id); return send(res, 200, { ok: true }); }
+    if (p === '/api/notes' && m === 'GET') {
+      const list = [...vault.notes.values()].map(noteSummary).sort((a, b) => a.id.localeCompare(b.id));
+      const folders = new Set();
+      const walk = (dir, rel) => {
+        for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+          if (!e.isDirectory() || e.name.startsWith('.') || e.name === '_brain' || e.name === 'node_modules') continue;
+          const r = rel ? rel + '/' + e.name : e.name;
+          folders.add(r);
+          walk(path.join(dir, e.name), r);
+        }
+      };
+      walk(VAULT_DIR, '');
+      // folders of mounted sources: derived from their notes (no deep walk of big trees)
+      for (const n of list) {
+        const parts = n.folder ? n.folder.split('/') : [];
+        for (let i = 1; i <= parts.length; i++) folders.add(parts.slice(0, i).join('/'));
+      }
+      const spaces = vault.mounts.map((x) => ({ name: x.name, label: x.label, hidden: x.hidden }));
+      return send(res, 200, { notes: list, folders: [...folders].sort(), spaces });
+    }
+    if (p === '/api/note' && m === 'GET') {
+      const n = vault.read(q.get('id'));
+      if (!n) return send(res, 404, { error: 'Note not found' });
+      const extra = n.kind === 'pdf' ? { numPages: n.numPages, textStatus: n.textStatus, textError: n.textError || null, size: n.size, fileUrl: '/api/file?id=' + encodeURIComponent(n.id), filePath: n.file } : {};
+      return send(res, 200, { ...noteSummary(n), ...extra, frontmatter: n.frontmatter, content: n.kind === 'pdf' ? '' : n.content, outgoing: vault.outgoing(n.id), backlinks: vault.backlinks(n.id) });
+    }
+    // a file of the vault: by note id (PDF) or relative to a note (images/PDFs referenced in Markdown)
+    if (p === '/api/file') {
+      let full = null;
+      if (q.get('id')) { const n = vault.read(q.get('id')); full = n?.file && allowedFile(n.file) ? n.file : null; }
+      else full = resolveFile(q.get('from'), q.get('src'));
+      if (!full) return send(res, 404, { error: 'File not found' });
+      if (q.get('as') === 'id') return send(res, 200, { id: vault.toId(full), indexed: vault.notes.has(vault.toId(full)) });
+      return serveVaultFile(res, full);
+    }
+    // drop a PDF (or image) into the current folder
+    if (p === '/api/import' && m === 'POST') {
+      const { folder, name, data } = await readBody(req, 90 * 1024 * 1024);
+      const clean = String(name || '').replace(/[\\/:*?"<>|]+/g, '_').trim();
+      if (!FILE_EXT.has(path.extname(clean).toLowerCase())) return send(res, 400, { error: 'Type de fichier non pris en charge' });
+      let dir = VAULT_DIR;
+      if (folder && folder !== '~') {
+        const head = String(folder).split('/')[0];
+        const mnt = vault.mounts.find((x) => x.name === head);
+        const b = mnt ? mnt.path : VAULT_DIR;
+        const d = path.resolve(b, mnt ? String(folder).slice(head.length + 1) : String(folder));
+        if (d === b || d.startsWith(b + path.sep)) dir = d;
+      } else if (/\.pdf$/i.test(clean)) dir = path.join(VAULT_DIR, 'PDF');
+      fs.mkdirSync(dir, { recursive: true });
+      let target = path.join(dir, clean);
+      for (let i = 2; fs.existsSync(target); i++) target = path.join(dir, clean.replace(/(\.\w+)$/, ` (${i})$1`));
+      fs.writeFileSync(target, Buffer.from(String(data).replace(/^data:[^,]+,/, ''), 'base64'));
+      const note = /\.pdf$/i.test(target) ? vault._loadPdf(target) : null;
+      return send(res, 200, { ok: true, id: note ? note.id : vault.toId(target), path: target });
+    }
+    if (p === '/api/pdf-progress') return send(res, 200, vault.pdfProgress());
+    if (p === '/api/note' && m === 'PUT') {
+      const { id, content } = await readBody(req);
+      if (!id || typeof content !== 'string') return send(res, 400, { error: 'id and content required' });
+      const n = vault.write(id, content);
+      return send(res, 200, { ok: true, id: n.id, mtime: n.mtime });
+    }
+    if (p === '/api/note' && m === 'POST') {
+      const { id, template, content } = await readBody(req);
+      if (!id) return send(res, 400, { error: 'id required' });
+      if (vault.exists(id)) return send(res, 409, { error: 'Une note avec ce nom existe déjà' });
+      const title = id.split('/').pop();
+      let body = content ?? `# ${title}\n\n`;
+      if (template) {
+        const t = vault.read(template);
+        if (t) body = fillTemplate(t.content, title);
+      }
+      const n = vault.write(id, body);
+      return send(res, 200, { ok: true, id: n.id });
+    }
+    if (p === '/api/note' && m === 'DELETE') {
+      vault.remove(q.get('id'));
+      return send(res, 200, { ok: true });
+    }
+    if (p === '/api/folder' && m === 'POST') {
+      const { path: folder } = await readBody(req);
+      const full = path.resolve(VAULT_DIR, String(folder || ''));
+      if (!full.startsWith(VAULT_DIR + path.sep)) return send(res, 400, { error: 'Invalid folder' });
+      fs.mkdirSync(full, { recursive: true });
+      return send(res, 200, { ok: true });
+    }
+    if (p === '/api/rename' && m === 'POST') {
+      const { from, to } = await readBody(req);
+      const r = vault.rename(from, to);
+      return send(res, 200, { ok: true, ...r });
+    }
+    if (p === '/api/graph') {
+      return send(res, 200, vault.graph({ includeTags: q.get('tags') === '1', includeGhosts: q.get('ghosts') !== '0' }));
+    }
+    if (p === '/api/neighbors') return send(res, 200, vault.neighbors(q.get('id'), Number(q.get('depth') || 1)));
+    if (p === '/api/search') return send(res, 200, vault.search(q.get('q'), { limit: Number(q.get('limit') || 40), folder: q.get('folder') || null }));
+    if (p === '/api/tags') return send(res, 200, vault.tags());
+    if (p === '/api/stats') return send(res, 200, vault.stats());
+    if (p === '/api/templates') {
+      return send(res, 200, [...vault.notes.values()].filter((n) => n.isTemplate).map((n) => ({ id: n.id, name: n.name })));
+    }
+    if (p === '/api/asset' && m === 'POST') {
+      const { name, data } = await readBody(req);
+      const ext = path.extname(name || '').toLowerCase();
+      if (!ASSET_EXT.has(ext)) return send(res, 400, { error: 'Unsupported file type' });
+      const rel = vault.saveAsset(name, Buffer.from(String(data).replace(/^data:[^,]+,/, ''), 'base64'));
+      return send(res, 200, { ok: true, path: rel });
+    }
+    if (p === '/api/daily' && m === 'POST') {
+      const id = 'Journal/' + today();
+      if (!vault.exists(id)) {
+        const t = vault.read('_templates/Journal');
+        vault.write(id, t ? fillTemplate(t.content, today()) : `# ${today()}\n\n`);
+      }
+      return send(res, 200, { ok: true, id });
+    }
+    return send(res, 404, { error: 'Unknown endpoint' });
+  }
+
+  const server = http.createServer(async (req, res) => {
+    // Anti DNS-rebinding: only answer requests addressed to localhost.
+    if (!ALLOWED_HOSTS.has(String(req.headers.host).toLowerCase())) return send(res, 403, { error: 'Forbidden host' });
+    const url = new URL(req.url, `http://${req.headers.host}`);
+    try {
+      if (url.pathname.startsWith('/api/')) {
+        // Anti-CSRF: mutations need a custom header, which a cross-site page cannot send without a CORS preflight we never approve.
+        if (req.method !== 'GET' && req.headers['x-cortex'] !== '1') return send(res, 403, { error: 'Missing X-Cortex header' });
+        return await api(req, res, url);
+      }
+      // three.js ES modules for the 3D brain (only its build/ and examples/jsm/ folders)
+      if (url.pathname.startsWith('/vendor/three/')) {
+        const threeRoot = path.join(__dirname, 'node_modules', 'three');
+        const full = path.resolve(threeRoot, decodeURIComponent(url.pathname.slice('/vendor/three/'.length)));
+        const jsmDir = path.join(threeRoot, 'examples', 'jsm');
+        const okDir = [path.join(threeRoot, 'build'), jsmDir].some((d) => full.startsWith(d + path.sep));
+        if (!okDir || path.extname(full) !== '.js') return send(res, 404, { error: 'Not found' });
+        // packaged app: electron-builder drops "examples" folders, the addons ship in resources/three-jsm
+        if (full.startsWith(jsmDir + path.sep) && !fs.existsSync(full) && process.resourcesPath) {
+          const alt = path.join(process.resourcesPath, 'three-jsm', path.relative(jsmDir, full));
+          if (alt.startsWith(path.join(process.resourcesPath, 'three-jsm') + path.sep)) return serveFile(res, alt, { 'Cache-Control': 'max-age=86400' });
+        }
+        return serveFile(res, full, { 'Cache-Control': 'max-age=86400' });
+      }
+      if (url.pathname.startsWith('/vendor/')) {
+        const f = VENDOR[url.pathname.slice(8)];
+        return f ? serveFile(res, path.join(__dirname, f), { 'Cache-Control': 'max-age=86400' }) : send(res, 404, { error: 'Not found' });
+      }
+      if (url.pathname.startsWith('/file/')) {
+        const rel = decodeURIComponent(url.pathname.slice(6));
+        const full = path.resolve(VAULT_DIR, rel);
+        if (!full.startsWith(VAULT_DIR + path.sep) || !ASSET_EXT.has(path.extname(full).toLowerCase())) return send(res, 404, { error: 'Not found' });
+        return serveVaultFile(res, full);
+      }
+      const rel = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
+      const full = path.resolve(PUBLIC, rel);
+      if (!full.startsWith(PUBLIC + path.sep)) return send(res, 404, { error: 'Not found' });
+      return serveFile(res, full, { 'Cache-Control': 'no-cache' });
+    } catch (e) {
+      return send(res, 500, { error: e.message });
+    }
+  });
+
+  return new Promise((resolve, reject) => {
+      const onListening = () => {
+        PORT = server.address().port;
+        ALLOWED_HOSTS = new Set([`127.0.0.1:${PORT}`, `localhost:${PORT}`]);
+        const url = `http://localhost:${PORT}`;
+        log(`Cortex prêt → ${url} | Vault: ${VAULT_DIR} | Notes: ${vault.notes.size}`);
+        resolve({ server, url, port: PORT, vault, close: () => { term.killAll(); watcher.close(); server.close(); } });
+      };
+      server.once('error', (err) => {
+        if (err.code === 'EADDRINUSE' && fallbackPort) { server.listen(0, '127.0.0.1', onListening); }
+        else reject(err);
+      });
+      server.listen(PORT, '127.0.0.1', onListening);
+    });
+}
+
+module.exports = { startServer };
+
+if (require.main === module) {
+  const args = process.argv.slice(2);
+  const arg = (name, def) => {
+    const i = args.indexOf('--' + name);
+    return i >= 0 && args[i + 1] ? args[i + 1] : def;
+  };
+  startServer({
+    vaultDir: arg('vault', process.env.CORTEX_VAULT),
+    port: Number(arg('port', process.env.CORTEX_PORT || 4747)),
+    fallbackPort: false,
+  }).then(({ url }) => {
+    if (args.includes('--open')) exec(process.platform === 'win32' ? `start "" "${url}"` : process.platform === 'darwin' ? `open ${url}` : `xdg-open ${url}`);
+  }).catch((e) => { console.error(e.message); process.exit(1); });
+}

@@ -1,0 +1,10 @@
+{
+  "name": "Cortex",
+  "short_name": "Cortex",
+  "description": "Second cerveau Markdown local avec graphe de liens, utilisable par l'IA",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0f1115",
+  "theme_color": "#0f1115",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

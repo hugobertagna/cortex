@@ -1,0 +1,8 @@
+node_modules/
+vault/_brain/
+vault/.trash/
+dist/
+vault/Hubs/
+vault/Thèmes/
+vault/.cortex.json
+*.log

@@ -1,0 +1,241 @@
+<div align="center">
+
+# ✦ Cortex
+
+**Un second cerveau local en Markdown, avec un graphe 3D de tes connaissances, tes PDF, un terminal intégré et un assistant Claude qui lit tes notes.**
+
+Gratuit · local-first · tes fichiers restent des fichiers
+
+</div>
+
+---
+
+## Sommaire
+
+- [Pourquoi Cortex](#pourquoi-cortex)
+- [Fonctionnalités](#fonctionnalités)
+- [Installation](#installation)
+- [Premier lancement](#premier-lancement)
+- [Brancher tes dossiers existants (sources)](#brancher-tes-dossiers-existants-sources)
+- [Le cerveau en 3D](#le-cerveau-en-3d)
+- [L'assistant Claude](#lassistant-claude)
+- [Utiliser le cerveau depuis Claude Code (MCP)](#utiliser-le-cerveau-depuis-claude-code-mcp)
+- [PDF](#pdf)
+- [Terminal intégré](#terminal-intégré)
+- [Raccourcis](#raccourcis)
+- [Architecture](#architecture)
+- [Sécurité et vie privée](#sécurité-et-vie-privée)
+- [Développement](#développement)
+- [Licence](#licence)
+
+---
+
+## Pourquoi Cortex
+
+Obsidian est génial, mais trois choses manquaient :
+
+1. **Tout ton savoir est déjà éparpillé** : un vault Obsidian, des dossiers de cours, des notes de projets, des PDF… Cortex **branche ces dossiers sans les déplacer** et les relie entre eux.
+2. **Une IA qui travaille vraiment avec tes notes** : elle cherche, lit, suit les liens, lit tes PDF page par page et cite ses sources.
+3. **Un cerveau qu'on a envie de regarder** : une galaxie 3D où chaque source est un amas d'étoiles.
+
+Tout reste en fichiers `.md` (et `.pdf`) sur ton disque : aucun compte obligatoire, aucun cloud, compatible avec Obsidian et n'importe quel éditeur.
+
+## Fonctionnalités
+
+| | |
+|---|---|
+| ✍️ **Éditeur Markdown** | Édition / split / lecture, `[[liens]]` avec autocomplétion, `#tags`, frontmatter, encadrés (`> [!note]`, sévérités Critical/High/Medium/Low), cases à cocher cliquables, images collées, notes intégrées `![[note]]`, modèles. |
+| 🗂️ **Explorateur façon VS Code** | Barre d'activité, espaces (une source = un espace), arbre compact en accordéon, fil d'Ariane, filtre instantané des dossiers et notes (Ctrl+Alt+F), Ctrl+P pour notes **et** dossiers. |
+| 🔌 **Sources montées** | Branche un vault Obsidian, un dossier de cours, tes projets… Les fichiers restent où ils sont, Cortex les indexe en direct. Les images relatives et les `![[image.png]]` d'Obsidian s'affichent. |
+| ✦ **Cerveau 3D** | Galaxies par source, étoiles lumineuses (bloom), nébuleuses, fond étoilé, vol de caméra vers une note, fiche d'étoile. Vue 2D disponible. |
+| 🧠 **Hubs & thèmes** | Un hub par dossier et des notes « thèmes » transverses (Linux, OAuth, Docker…) générées automatiquement pour relier les sources entre elles. |
+| 📄 **PDF** | Lecteur intégré, texte extrait et indexé (recherche + thèmes), glisser-déposer pour importer, lecture page par page par l'IA, PDF scannés lus en images. |
+| 🤖 **Assistant Claude** | « Demander au cerveau » : Claude cherche, lit et relie tes notes et PDF, affiche chaque étape et cite ses sources. Avec ton compte Claude ou une clé API. |
+| 🔗 **MCP** | Serveur MCP `cortex-brain` : Claude Code, Claude Desktop ou Cursor utilisent ton vault comme mémoire. |
+| 💻 **Terminal intégré** | Vrai PowerShell/bash dans l'app (Ctrl+²), ouvert dans le dossier affiché. |
+| 🛡️ **Rapports** | Bouton « Copier pour plateforme » (Markdown propre pour HackerOne / YesWeHack / Intigriti) et export PDF. |
+| 🖥️ **Appli Windows** | Installeur `.exe` + version portable, multi-vaults (Ouvrir un dossier, récents), sélecteur de vault façon Obsidian. |
+
+## Installation
+
+### Option 1 — Appli Windows (recommandé)
+
+```powershell
+git clone https://github.com/<ton-compte>/cortex.git
+cd cortex
+npm install
+npm run dist
+```
+
+Ça produit dans `dist/` :
+- `Cortex-Setup-1.0.0.exe` — installeur (raccourcis Bureau et menu Démarrer) ;
+- `Cortex-portable-1.0.0.exe` — version sans installation.
+
+> L'exe n'est pas signé : au premier lancement, Windows SmartScreen affiche « Informations complémentaires → Exécuter quand même ».
+
+### Option 2 — Mode navigateur (Windows, macOS, Linux)
+
+```powershell
+npm install
+npm start          # ouvre http://localhost:4747
+```
+
+Autre vault : `node server.js --vault "D:\MesNotes" --open`.
+
+**Prérequis** : Node.js 20+. Pour l'assistant via ton compte Claude : [Claude Code](https://claude.ai/download) installé.
+
+## Premier lancement
+
+- L'appli crée un vault dans `Documents\Cortex` avec une note **Bienvenue** et des modèles (`_templates/`).
+- En bas à gauche (comme Obsidian) : nom du vault ⇅ → **Ouvrir un dossier…** (n'importe quel dossier devient un vault), **Ajouter un dossier au cerveau…**, vaults récents.
+- ⚙ **Gérer le cerveau** : liste des vaults, sources branchées (afficher, ouvrir, débrancher).
+
+## Brancher tes dossiers existants (sources)
+
+Une **source** est un dossier monté dans le vault sous `@Nom/…`. Les fichiers ne bougent pas : modifier une note `@…` modifie l'original.
+
+Le plus simple : ⚙ → **Ajouter un dossier au cerveau**. Ou à la main dans `<vault>/.cortex.json` :
+
+```json
+{
+  "mounts": [
+    { "name": "@Obsidian", "path": "C:/Users/moi/Documents/Obsidian Vault" },
+    { "name": "@Cours", "path": "D:/Ecole", "label": "Cours", "exclude": ["archives/*", "*/old"] },
+    { "name": "@Downloads", "path": "C:/Users/moi/Downloads", "pdf": false, "hidden": true }
+  ]
+}
+```
+
+| Champ | Rôle |
+|---|---|
+| `name` | Préfixe dans le vault (`@Cours/...`) |
+| `path` | Dossier réel |
+| `label` | Nom affiché dans l'explorateur |
+| `exclude` | Motifs à ignorer (`*` = un niveau, `**` = plusieurs) |
+| `pdf` | `false` = ne pas indexer les PDF de cette source |
+| `hidden` | `true` = absent de l'explorateur (reste dans le cerveau et la recherche) |
+
+Toujours ignorés : `node_modules`, `.git`, `vendor`, `dist`, `build`, dossiers cachés, fichiers Markdown > 1,5 Mo, PDF > 60 Mo.
+
+## Le cerveau en 3D
+
+Icône ✦ ou **Ctrl+G**.
+
+- **Galaxies** : chaque source est un amas d'étoiles, positionné sur une sphère ; les liens entre sources forment des ponts.
+- **Étoiles** : taille et éclat selon le nombre de liens ; PDF en orange ; cœurs de galaxie « ✦ ».
+- **Interaction** : survol = voisins illuminés et particules sur les liens ; clic = la caméra vole jusqu'à l'étoile et une fiche propose **Ouvrir** ou **Demander à Claude** ; rotation lente automatique quand tu ne touches à rien.
+- **Filtres** : recherche d'étoile, tags, liens fantômes, notes isolées, hubs, bascule **2D / 3D**. La légende permet d'isoler une source.
+- Quand un dossier est affiché seul, ses sous-dossiers deviennent les galaxies.
+
+## L'assistant Claude
+
+Panneau de droite → **Assistant** (ou **Ctrl+Shift+A**). Claude répond **à partir de tes notes** : il cherche (`search_notes`), lit (`read_note`, PDF par pages), suit les liens (`graph_neighbors`), affiche chaque étape et cite les notes en liens cliquables. La note ouverte et le dossier affiché sont envoyés comme contexte (puces désactivables).
+
+### Deux moteurs
+
+**1. Ton compte Claude (Pro / Max / Team)** — via Claude Code installé sur le PC.
+- Bouton **Se connecter avec Claude** : la connexion s'ouvre dans le terminal de Cortex (`claude auth login`).
+- Cortex a **sa propre connexion**, séparée de tout autre Claude Code du PC (`CLAUDE_CONFIG_DIR` dédié), avec **Se déconnecter**.
+- Claude Code tourne en mode headless avec seulement les outils de lecture du cerveau, plus l'outil `Read` limité au vault et à ses sources (pour les PDF scannés et les images). Pas de shell, pas d'écriture, pas de web ; tes réglages perso de Claude Code sont ignorés.
+- Consomme le quota de ton abonnement.
+
+> ⚠️ **Usage personnel uniquement.** Les conditions d'Anthropic n'autorisent pas une application tierce distribuée à proposer la connexion avec un compte claude.ai sans accord préalable. Si tu distribues Cortex, utilise le moteur API ci-dessous.
+
+**2. Clé API Anthropic** — « Utiliser une clé API à la place ».
+- Modèle `claude-opus-5-5`, boucle d'outils locale (`lib/ai.js`), cache de prompt, repli automatique si une demande est déclinée.
+- La clé est chiffrée par Windows (DPAPI via Electron `safeStorage`) et n'est transmise qu'au serveur local. En mode navigateur : variable d'environnement `ANTHROPIC_API_KEY`.
+- Facturé à l'usage sur ton compte Anthropic.
+
+## Utiliser le cerveau depuis Claude Code (MCP)
+
+Cortex fournit un serveur MCP (stdio, sans dépendance) :
+
+```powershell
+claude mcp add cortex-brain -s user -- node "C:\chemin\vers\cortex\mcp.js" --vault "C:\Users\moi\Documents\Cortex"
+```
+
+Outils : `brain_overview`, `search_notes`, `read_note` (PDF par pages, chemins réels des images), `graph_neighbors`, `list_notes`, `list_tags`, `write_note`.
+
+Sans MCP, une IA peut lire `<vault>/_brain/INDEX.md` (carte du vault) et `_brain/graph.json` (graphe complet), régénérés automatiquement. Le fichier `<vault>/CLAUDE.md` lui explique les conventions.
+
+## PDF
+
+- Tous les PDF du vault et des sources sont des notes (id avec `.pdf`) : badge PDF dans l'arbre, lecteur intégré, étoiles orange.
+- Texte extrait par [pdf.js](https://mozilla.github.io/pdf.js/) en arrière-plan, **une seule fois** par fichier (cache dans `_brain/pdf/`).
+- **Glisser-déposer** un PDF dans Cortex → importé dans le dossier affiché (sinon `PDF/`).
+- **Demander à Claude sur ce PDF** : lecture page par page, citations « p. 12 ». PDF scannés (sans texte) : lus en images.
+
+## Terminal intégré
+
+Icône terminal ou **Ctrl+²**. PowerShell (ou ton shell sous Linux/macOS) dans le dossier affiché, redimensionnable, Ctrl+C copie la sélection et Ctrl+V colle. Dans ce terminal, `claude` utilise la connexion Claude de Cortex.
+
+## Raccourcis
+
+| Touche | Action |
+|---|---|
+| Ctrl+P | Aller à une note ou un dossier |
+| Ctrl+N | Nouvelle note (avec modèle) |
+| Ctrl+Shift+F | Rechercher (texte, `#tag`) |
+| Ctrl+Shift+E | Explorateur |
+| Ctrl+Alt+F | Filtrer l'explorateur |
+| Ctrl+G | Cerveau 3D |
+| Ctrl+Shift+A | Assistant Claude |
+| Ctrl+² | Terminal |
+| Ctrl+L | Panneau liens / assistant |
+| Ctrl+E | Éditer → Split → Lire |
+| Ctrl+J | Journal du jour |
+| Ctrl+Shift+M | Gérer le cerveau |
+| Ctrl+B / I / K | Gras / italique / lien |
+
+## Architecture
+
+```
+cortex/
+├── server.js            Serveur HTTP local (127.0.0.1) : API, fichiers, SSE temps réel, terminal
+├── mcp.js               Serveur MCP stdio "cortex-brain" (pour Claude Code / Desktop / Cursor)
+├── lib/
+│   ├── vault.js         Index du vault : notes, liens, tags, graphe, sources montées, PDF, résolution d'images
+│   ├── hubs.js          Génération des hubs (par dossier) et thèmes transverses
+│   ├── pdf.js           Extraction texte des PDF (pdf.js) + cache
+│   ├── ai.js            Moteur IA « clé API » (Messages API, boucle d'outils)
+│   ├── ai-claude.js     Moteur IA « compte Claude » (Claude Code headless + MCP)
+│   └── term.js          Terminal (node-pty)
+├── public/              Interface (HTML/CSS/JS sans build) : app.js, brain3d.js (three.js), style.css
+├── electron/            Appli desktop : main.js, preload.js (pont sécurisé), server-proc.js (serveur isolé)
+└── vault/               Vault d'exemple copié au premier lancement (Bienvenue, modèles, CLAUDE.md)
+```
+
+```
+ Fenêtre Electron ──► page Cortex (localhost) ──► server.js (process utilitaire)
+                                                     ├─ vault.js ── fichiers .md / .pdf (vault + sources)
+                                                     ├─ term.js ─── PowerShell (node-pty)
+                                                     └─ ai-claude.js ─► Claude Code -p ─► mcp.js ─► vault
+```
+
+Dépendances principales : marked, DOMPurify, force-graph, 3d-force-graph / three.js, pdf.js, xterm.js, node-pty, @anthropic-ai/sdk, Electron.
+
+## Sécurité et vie privée
+
+- Le serveur n'écoute que sur **127.0.0.1** et vérifie l'en-tête `Host` (anti DNS-rebinding).
+- Toute écriture exige l'en-tête `X-Cortex` (anti-CSRF : une page web tierce ne peut pas l'envoyer).
+- Le terminal ne se crée que par POST protégé, son flux exige un **jeton aléatoire par lancement**, son dossier de départ est limité au vault et aux sources.
+- Les fichiers servis (images, PDF) doivent être dans le vault ou une source ; aperçu Markdown nettoyé par DOMPurify ; images en CSP `sandbox`.
+- Clé API chiffrée par Windows, jamais renvoyée à la page ; la connexion Claude de Cortex est isolée de ton Claude Code personnel.
+- Les suppressions vont dans `<vault>/.trash/` (récupérables).
+- Seuls les extraits que l'assistant lit partent chez Anthropic, et uniquement quand tu poses une question.
+
+## Développement
+
+```powershell
+npm install
+npm run serve      # serveur + interface sur http://localhost:4747 (sans Electron)
+npm run app        # appli Electron sans packager
+npm run dist       # installeur + portable dans dist/
+node lib/hubs.js "C:\chemin\vault"   # régénérer hubs et thèmes
+```
+
+L'interface n'a pas d'étape de build : modifie `public/` et recharge.
+
+## Licence
+
+[MIT](LICENSE)

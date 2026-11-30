@@ -1,0 +1,212 @@
+#!/usr/bin/env node
+// Cortex MCP server (stdio, zero dependency): exposes the vault as a "brain" to AI agents
+// (Claude Code, Claude Desktop, Cursor...). Usage: node mcp.js --vault <path>
+'use strict';
+const path = require('path');
+const readline = require('readline');
+const { Vault } = require('./lib/vault');
+
+const args = process.argv.slice(2);
+const vi = args.indexOf('--vault');
+const VAULT_DIR = path.resolve(vi >= 0 ? args[vi + 1] : process.env.CORTEX_VAULT || path.join(__dirname, 'vault'));
+const vault = new Vault(VAULT_DIR);
+const log = (...a) => console.error('[cortex-mcp]', ...a);
+
+const TOOLS = [
+  {
+    name: 'brain_overview',
+    description: 'START HERE. Overview of the knowledge vault: note count, most connected hub notes, tags, orphan notes, unresolved links and folder list. Call this first to orient yourself before searching.',
+    inputSchema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'search_notes',
+    description: 'Full-text search across all notes (title + content). Supports #tag terms in the query (e.g. "ssrf #finding"). Returns ids, tags and matching snippets.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        query: { type: 'string', description: 'Words to search; prefix a word with # to filter by tag' },
+        limit: { type: 'number', description: 'Max results (default 20)' },
+        folder: { type: 'string', description: 'Restrict to notes whose id starts with this folder' },
+      },
+      required: ['query'],
+    },
+  },
+  {
+    name: 'read_note',
+    description: 'Read a note by id (path without .md, e.g. "Findings/SSRF webhook") or by its name. Returns full Markdown plus outgoing links and backlinks. PDFs are notes too (id ends with ".pdf"): their text is returned page by page; use page_from/page_to for big PDFs.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string' },
+        page_from: { type: 'number', description: 'PDF only: first page (1-based)' },
+        page_to: { type: 'number', description: 'PDF only: last page' },
+      },
+      required: ['id'],
+    },
+  },
+  {
+    name: 'list_notes',
+    description: 'List notes, optionally filtered by folder prefix or tag. Returns id, tags, word count and last modification date.',
+    inputSchema: { type: 'object', properties: { folder: { type: 'string' }, tag: { type: 'string' } } },
+  },
+  {
+    name: 'graph_neighbors',
+    description: 'Return the notes linked to a note within N hops (both directions). Use it to gather all related context around a topic before answering.',
+    inputSchema: {
+      type: 'object',
+      properties: { id: { type: 'string' }, depth: { type: 'number', description: '1-3, default 1' }, include_content: { type: 'boolean', description: 'Also return the content of each neighbor (default false)' } },
+      required: ['id'],
+    },
+  },
+  {
+    name: 'write_note',
+    description: 'Create or update a note. Use [[Note name]] wikilinks to connect it to existing notes and #tags for classification so the graph stays useful. mode: "create" (fails if exists), "overwrite", or "append" (adds content at the end).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: 'Path without .md, e.g. "Findings/IDOR invoices"' },
+        content: { type: 'string', description: 'Markdown content' },
+        mode: { type: 'string', enum: ['create', 'overwrite', 'append'], description: 'default: create' },
+      },
+      required: ['id', 'content'],
+    },
+  },
+  {
+    name: 'list_tags',
+    description: 'List all tags with their note counts.',
+    inputSchema: { type: 'object', properties: {} },
+  },
+];
+
+function folders() {
+  const set = new Set();
+  for (const n of vault.notes.values()) if (n.folder) set.add(n.folder);
+  return [...set].sort();
+}
+
+let lastScan = 0;
+function callTool(name, a = {}) {
+  // Rescan at most every 15 s: a full scan with mounted folders takes a few seconds.
+  if (Date.now() - lastScan > 15000) { vault.loadConfig(); vault.scan(); lastScan = Date.now(); }
+  switch (name) {
+    case 'brain_overview': {
+      // compact on purpose: counts per source and per second-level folder answer most "where/how much" questions in one call
+      const s = vault.stats();
+      const count = (depth) => {
+        const c = {};
+        for (const n of vault.notes.values()) {
+          if (n.isTemplate) continue;
+          const parts = n.id.split('/');
+          if (parts.length <= depth) continue;
+          const k = parts.slice(0, depth).join('/');
+          c[k] = (c[k] || 0) + 1;
+        }
+        return Object.fromEntries(Object.entries(c).sort((a, b) => b[1] - a[1]));
+      };
+      return {
+        vault: VAULT_DIR,
+        notes: s.notes,
+        links: s.links,
+        notesPerSource: count(1),
+        notesPerSubfolder: Object.fromEntries(Object.entries(count(2)).slice(0, 40)),
+        hubs: s.hubs.slice(0, 10),
+        tags: s.tags.slice(0, 25),
+        orphans: s.orphans.length,
+        conventions: 'Notes are Markdown. [[wikilinks]] connect notes, #tags classify them. Folders starting with @ are mounted sources (files stay in place). Hubs/ and Thèmes/ are auto-generated indexes.',
+      };
+    }
+    case 'search_notes':
+      return vault.search(a.query, { limit: a.limit || 20, folder: a.folder });
+    case 'read_note': {
+      const n = vault.read(a.id);
+      if (!n) {
+        const sugg = vault.search(String(a.id).split('/').pop(), { limit: 5 }).map((s) => s.id);
+        throw new Error(`Note "${a.id}" not found.${sugg.length ? ' Did you mean: ' + sugg.join(', ') : ''}`);
+      }
+      if (n.kind === 'pdf') return vault.pdfView(n, a);
+      const att = vault.attachments(n.id);
+      return {
+        id: n.id, file: vault.realPath(n.id), tags: n.tags, frontmatter: n.frontmatter, content: n.content,
+        ...(att.length ? { attachments: att, attachmentsNote: 'Images/PDF montrés par cette note, avec leur chemin réel : ouvre-les avec l\'outil Read si tu dois les voir.' } : {}),
+        outgoing: vault.outgoing(n.id), backlinks: vault.backlinks(n.id),
+      };
+    }
+    case 'list_notes':
+      return [...vault.notes.values()]
+        .filter((n) => !n.isTemplate)
+        .filter((n) => !a.folder || n.id.toLowerCase().startsWith(a.folder.toLowerCase()))
+        .filter((n) => !a.tag || n.tags.includes(a.tag.toLowerCase().replace(/^#/, '')))
+        .map((n) => ({ id: n.id, tags: n.tags, words: n.words, modified: new Date(n.mtime).toISOString() }));
+    case 'graph_neighbors': {
+      const n = vault.read(a.id);
+      if (!n) throw new Error(`Note "${a.id}" not found`);
+      const g = vault.neighbors(n.id, Math.min(Math.max(a.depth || 1, 1), 3));
+      return {
+        center: n.id,
+        nodes: g.nodes.map((x) => ({ id: x.id, distance: x.distance, tags: x.tags, ...(a.include_content ? { content: vault.notes.get(x.id)?.content } : {}) })),
+        links: g.links.map((l) => [l.source, l.target]),
+      };
+    }
+    case 'write_note': {
+      const mode = a.mode || 'create';
+      const exists = vault.exists(a.id);
+      if (mode === 'create' && exists) throw new Error(`Note "${a.id}" already exists. Use mode "append" or "overwrite".`);
+      let content = a.content;
+      if (mode === 'append' && exists) {
+        const cur = vault.read(a.id)?.content || '';
+        content = cur.replace(/\s*$/, '') + '\n\n' + a.content;
+      }
+      const n = vault.write(a.id, content);
+      try { vault.exportBrain(); } catch { /* non fatal */ }
+      const unresolved = vault.outgoing(n.id).filter((l) => !l.id).map((l) => l.target);
+      return { ok: true, id: n.id, mode, links: n.links, unresolvedLinks: unresolved };
+    }
+    case 'list_tags':
+      return vault.tags();
+    default:
+      throw new Error('Unknown tool: ' + name);
+  }
+}
+
+const reply = (id, result) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id, result }) + '\n');
+const fail = (id, code, message) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id, error: { code, message } }) + '\n');
+
+function handle(msg) {
+  const { id, method, params } = msg;
+  const isRequest = id !== undefined && id !== null;
+  switch (method) {
+    case 'initialize':
+      return reply(id, {
+        protocolVersion: params?.protocolVersion || '2025-06-18',
+        capabilities: { tools: { listChanged: false } },
+        serverInfo: { name: 'cortex-brain', version: '1.0.0' },
+        instructions: 'Cortex is the user\'s personal knowledge vault (Markdown notes linked with [[wikilinks]]). Call brain_overview first, then search_notes / read_note / graph_neighbors to gather context. When saving knowledge, link new notes to existing ones with [[wikilinks]] and add #tags.',
+      });
+    case 'ping':
+      return isRequest && reply(id, {});
+    case 'tools/list':
+      return reply(id, { tools: TOOLS });
+    case 'tools/call': {
+      try {
+        const out = callTool(params?.name, params?.arguments || {});
+        return reply(id, { content: [{ type: 'text', text: typeof out === 'string' ? out : JSON.stringify(out, null, 1) }] });
+      } catch (e) {
+        return reply(id, { content: [{ type: 'text', text: 'Error: ' + e.message }], isError: true });
+      }
+    }
+    case 'resources/list': return reply(id, { resources: [] });
+    case 'prompts/list': return reply(id, { prompts: [] });
+    default:
+      if (isRequest) fail(id, -32601, 'Method not found: ' + method);
+  }
+}
+
+readline.createInterface({ input: process.stdin }).on('line', (line) => {
+  if (!line.trim()) return;
+  let msg;
+  try { msg = JSON.parse(line); } catch { return fail(null, -32700, 'Parse error'); }
+  for (const m of Array.isArray(msg) ? msg : [msg]) {
+    try { handle(m); } catch (e) { log(e); if (m.id != null) fail(m.id, -32603, e.message); }
+  }
+});
+log('ready, vault =', VAULT_DIR);
