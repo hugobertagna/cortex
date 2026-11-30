@@ -2435,7 +2435,23 @@ function onAccountsEvent(list) {
 
 // ---------------- "Mes volumes": pick the OneDrive, disks and folders the brain can read ----------------
 const VOL_ICON = { onedrive: '☁', gdrive: '☁', dropbox: '☁', icloud: '☁', folder: '📁', picked: '📁', disk: '💽', removable: '🔌', network: '🌐' };
-const VOL_GROUPS = [['Cloud', ['onedrive', 'gdrive', 'dropbox', 'icloud']], ['Dossiers', ['folder']], ['Disques', ['disk', 'removable', 'network']], ['Dossiers choisis', ['picked']]];
+const VOL_GROUPS = [['Cloud', ['onedrive', 'gdrive', 'dropbox', 'icloud']], ['Dossiers', ['folder']], ['Disques', ['disk', 'removable', 'network']], ['Dossiers choisis', ['picked']], ['Pas sur ce PC', ['away']]];
+// a source saved by another PC (its disk), or in a cloud drive this PC does not have
+function volAwayRow(p) {
+  const why = p.status === 'other-pc' ? `sur « ${esc(p.machine || 'un autre PC')} » · ${esc(p.detail)}`
+    : p.status === 'no-cloud' ? `${esc(p.detail)} · ce cloud n'est pas connecté sur ce PC`
+      : `introuvable sur ce PC · ${esc(p.detail)}`;
+  return `<div class="vol-node"><div class="vol-row away"><span class="exp"></span><span class="ico">${p.status === 'other-pc' ? '🖥' : '☁'}</span>
+    <div class="main"><div class="name">${esc(p.label)}</div><div class="sub">${why}</div></div>
+    <button class="rm" data-vrm="${esc(p.name)}" title="Débrancher sur tous mes PC">✕</button></div></div>`;
+}
+async function volMachines() {
+  const r = await api('/api/machines').catch(() => null);
+  if (!r) return;
+  $('#volPcName').textContent = r.me.name;
+  const others = r.machines.filter((x) => !x.me);
+  $('#volPcOthers').textContent = others.length ? 'Mes autres PC : ' + others.map((x) => x.name).join(', ') : 'Ouvre Cortex sur tes autres PC (même vault) : ils apparaîtront ici.';
+}
 function volSub(p) {
   const bits = [];
   if (p.mounted) {
@@ -2460,10 +2476,11 @@ const volState = { list: [], busy: false };
 async function openVolumes(fresh = false) {
   $('#volModal').classList.remove('hidden');
   $('#volList').innerHTML = '<div class="acc-empty">Recherche de tes volumes…</div>';
+  volMachines();
   volState.list = await api('/api/places' + (fresh ? '?fresh=1' : '')).catch(() => []);
   $('#volList').innerHTML = VOL_GROUPS.map(([title, kinds]) => {
     const items = volState.list.filter((p) => kinds.includes(p.kind));
-    return items.length ? `<div class="vol-group">${title}</div>` + items.map((p) => volRow(p)).join('') : '';
+    return items.length ? `<div class="vol-group">${title}</div>` + items.map((p) => (p.kind === 'away' ? volAwayRow(p) : volRow(p))).join('') : '';
   }).join('') || '<div class="acc-empty">Aucun volume trouvé : utilise « Choisir un autre dossier… ».</div>';
 }
 async function volExpand(node, force = false) {
@@ -2499,7 +2516,19 @@ async function volToggle(input) {
 }
 $('#btnVolumes').addEventListener('click', () => openVolumes());
 $('#spaces').addEventListener('click', (e) => { if (e.target.closest('[data-volumes]')) { e.stopPropagation(); openVolumes(); } }, true);
-$('#volList').addEventListener('click', (e) => {
+$('#volPcRename').addEventListener('click', async () => {
+  const name = prompt('Nom de ce PC (affiché sur tes autres PC) :', $('#volPcName').textContent);
+  if (!name) return;
+  try { await api('/api/machines', { method: 'POST', body: { name } }); volMachines(); } catch (e) { toast(e.message); }
+});
+$('#volList').addEventListener('click', async (e) => {
+  const rm = e.target.closest('[data-vrm]');
+  if (rm) {
+    if (!confirm('Débrancher cette source sur tous tes PC ?\nLes fichiers ne sont pas touchés.')) return;
+    await api('/api/mounts?name=' + encodeURIComponent(rm.dataset.vrm), { method: 'DELETE' }).catch((err) => toast(err.message));
+    await loadNotes();
+    return openVolumes();
+  }
   const exp = e.target.closest('[data-vexp]');
   if (exp) volExpand(exp.closest('.vol-node'));
 });
@@ -2885,10 +2914,10 @@ async function renderVaultManager() {
   $('#vmMounts').innerHTML = mounts.length ? mounts.map((m) => `
     <div class="vm-mount ${m.exists ? '' : 'missing'}">
       <i style="background:${hashColor(m.name)};box-shadow:0 0 6px ${hashColor(m.name)}"></i>
-      <div><b>${esc(spaceName(m.name))}</b><small title="${esc(m.path)}">${esc(m.path)}${m.exists ? '' : ' · introuvable'}</small></div>
+      <div><b>${esc(m.label || spaceName(m.name))}</b><small title="${esc(m.path)}">${esc(m.where || m.path)}${m.exists ? '' : m.machine ? ` · sur « ${esc(m.machine)} »` : ' · pas sur ce PC'}</small></div>
       <span class="count">${m.notes} notes</span>
       <button class="head-btn" data-view-space="${esc(m.name)}" title="Afficher dans l'explorateur">◎</button>
-      ${desktop ? `<button class="head-btn" data-reveal="${esc(m.path)}" title="Ouvrir dans l'Explorateur Windows">↗</button>` : ''}
+      ${desktop && m.exists ? `<button class="head-btn" data-reveal="${esc(m.path)}" title="Ouvrir dans l'Explorateur Windows">↗</button>` : ''}
       <button class="head-btn" data-unmount="${esc(m.name)}" title="Débrancher (les fichiers restent)">✕</button>
     </div>`).join('') : '<div class="vm-hint">Aucune source. Ajoute un dossier pour le brancher au cerveau.</div>';
   $('#vmHint').textContent = desktop ? '' : 'Mode navigateur : « Ouvrir un dossier » est disponible dans l\'appli desktop.';

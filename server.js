@@ -16,6 +16,7 @@ const { Profile, PROFILE_ID, SECTIONS } = require('./lib/profile'); // "Moi": th
 const { Accounts } = require('./lib/accounts'); // mail and calendar accounts
 const { eventsBetween } = require('./lib/items');
 const places = require('./lib/places'); // "Mes volumes": OneDrive, Google Drive, disks, folders
+const machine = require('./lib/machine'); // several PCs: this PC's identity, portable sources
 const term = require('./lib/term'); // integrated terminal
 
 // Which engine answers: the Claude account when signed in, else an API key if one is set.
@@ -45,6 +46,13 @@ const ASSET_EXT = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg', '.p
 function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console.log } = {}) {
   const VAULT_DIR = path.resolve(vaultDir || path.join(__dirname, 'vault'));
   let PORT = Number(port);
+  // sources saved as absolute paths (older Cortex) become portable: "OneDrive personnel → X" or "this PC: D:/X"
+  try {
+    const cfgFile = path.join(VAULT_DIR, '.cortex.json');
+    const cfg0 = JSON.parse(fs.readFileSync(cfgFile, 'utf8'));
+    if (machine.upgradeConfig(cfg0)) fs.writeFileSync(cfgFile, JSON.stringify(cfg0, null, 2) + '\n');
+  } catch { /* no config yet */ }
+  try { machine.publishMachine(VAULT_DIR); } catch (e) { console.error('machine:', e.message); }
   const vault = new Vault(VAULT_DIR).scan();
   try { generateHubs(vault); } catch (e) { console.error('hubs:', e.message); }
   vault.exportBrain();
@@ -138,7 +146,12 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   const readCfg = () => { try { return JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf8')); } catch { return {}; } };
   const writeCfg = (cfg) => fs.writeFileSync(CONFIG_PATH, JSON.stringify(cfg, null, 2) + '\n');
   const countMd = (name) => [...vault.notes.keys()].filter((id) => id.startsWith(name + '/')).length;
-  const listMounts = () => (readCfg().mounts || []).map((m) => ({ ...m, notes: countMd(m.name), exists: fs.existsSync(m.path), truncated: Boolean(vault.mountStats?.[m.name]?.truncated) }));
+  const machineName = (id) => machine.readMachines(VAULT_DIR)[id]?.name || 'un autre PC';
+  // sources of this PC (resolved paths) + the ones that are not here (another PC's disk, a OneDrive not signed in)
+  const listMounts = () => [
+    ...vault.mounts.map((m) => ({ name: m.name, label: m.label, path: m.path, where: machine.describeAt(m), local: m.local, notes: countMd(m.name), exists: true, truncated: Boolean(vault.mountStats?.[m.name]?.truncated) })),
+    ...(vault.away || []).map((m) => ({ name: m.name, label: m.label, path: m.where, where: m.at ? machine.describeAt(m) : m.where, exists: false, status: m.status, machine: m.machine ? machineName(m.machine) : null, notes: 0 })),
+  ];
   function reloadAll() {
     vault.loadConfig();
     vault.scan();
@@ -158,18 +171,21 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     if (full.toLowerCase() === VAULT_DIR.toLowerCase()) throw new Error("C'est le dossier du vault lui-même");
     const cfg = readCfg();
     cfg.mounts = cfg.mounts || [];
-    if (cfg.mounts.some((m) => path.resolve(m.path).toLowerCase() === full.toLowerCase())) throw new Error('Ce dossier est déjà branché');
-    const parent = cfg.mounts.find((m) => inside(full, path.resolve(m.path)));
+    // compared with the sources as they are on THIS PC (the config also lists other PCs' folders)
+    const here = vault.mounts;
+    if (here.some((m) => m.path.toLowerCase() === full.toLowerCase())) throw new Error('Ce dossier est déjà branché');
+    const parent = here.find((m) => inside(full, m.path));
     if (parent) throw new Error(`Déjà inclus dans « ${parent.label || parent.name.replace(/^@/, '')} »`);
     // a bigger folder replaces the sources it contains (no note twice)
-    const replaced = cfg.mounts.filter((m) => inside(path.resolve(m.path), full)).map((m) => m.name);
+    const replaced = here.filter((m) => inside(m.path, full)).map((m) => m.name);
     cfg.mounts = cfg.mounts.filter((m) => !replaced.includes(m.name));
     let base = '@' + String(wantedName || path.basename(full)).replace(/[\\/:*?"<>|#^[\]]+/g, '-').replace(/^@/, '').trim();
     if (base === '@') base = '@Dossier';
     let name = base;
     for (let i = 2; cfg.mounts.some((m) => m.name.toLowerCase() === name.toLowerCase()); i++) name = `${base}-${i}`;
     const label = wantedLabel || null;
-    cfg.mounts.push({ name, path: full.split(path.sep).join('/'), exclude: [], ...(label ? { label } : {}) });
+    // saved by what it is (OneDrive personnel → X, or this PC's D:/X): the other PCs find it too
+    cfg.mounts.push({ name, at: machine.toPortable(full), exclude: [], ...(label ? { label } : {}) });
     writeCfg(cfg);
     reloadAll();
     return { name, notes: countMd(name), replaced, truncated: Boolean(vault.mountStats?.[name]?.truncated) };
@@ -275,11 +291,20 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       return;
     }
     if (p === '/api/mounts' && m === 'GET') return send(res, 200, listMounts());
+    // this PC and the others sharing the vault
+    if (p === '/api/machines' && m === 'GET') {
+      const me = machine.thisMachine();
+      const all = machine.readMachines(VAULT_DIR);
+      return send(res, 200, { me: { id: me.id, name: me.name, hostname: me.hostname }, machines: Object.values(all).map((x) => ({ id: x.id, name: x.name, hostname: x.hostname, lastSeen: x.lastSeen, me: x.id === me.id, files: x.catalogue?.count ?? null })) });
+    }
+    if (p === '/api/machines' && m === 'POST') {
+      try { machine.renameMachine((await readBody(req)).name); machine.publishMachine(VAULT_DIR); return send(res, 200, { ok: true, me: machine.thisMachine() }); } catch (e) { return send(res, 400, { error: e.message }); }
+    }
     // "Mes volumes": what can be plugged in, and how it relates to the current sources
     const relate = (dir) => {
       const lc = (x) => path.resolve(x).toLowerCase();
       const d = lc(dir);
-      const ms = (readCfg().mounts || []).map((x) => ({ name: x.name, label: x.label, p: lc(x.path) }));
+      const ms = vault.mounts.map((x) => ({ name: x.name, label: x.label, p: lc(x.path) }));
       const within = (a, b) => a === b || a.startsWith(b.endsWith(path.sep) ? b : b + path.sep);
       const self = ms.find((x) => x.p === d);
       const parent = ms.find((x) => x.p !== d && within(d, x.p));
@@ -288,11 +313,12 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     };
     if (p === '/api/places' && m === 'GET') {
       const list = await places.detectPlaces({ fresh: q.get('fresh') === '1' });
-      const mounts = readCfg().mounts || [];
       const known = new Set(list.map((x) => path.resolve(x.path).toLowerCase()));
       // sources picked in sub-folders also show, under "Dossiers choisis"
-      const picked = mounts.filter((x) => !known.has(path.resolve(x.path).toLowerCase())).map((x) => ({ kind: 'picked', path: path.resolve(x.path), label: x.label || x.name.replace(/^@/, ''), detail: path.resolve(x.path) }));
-      return send(res, 200, [...list, ...picked].map((x) => ({ ...x, ...relate(x.path), stats: vault.mountStats?.[relate(x.path).mounted] || null })));
+      const picked = vault.mounts.filter((x) => !known.has(x.path.toLowerCase())).map((x) => ({ kind: 'picked', path: x.path, label: x.label || x.name.replace(/^@/, ''), detail: machine.describeAt(x) }));
+      // sources saved by another PC, or in a cloud drive this PC does not have
+      const away = (vault.away || []).map((x) => ({ kind: 'away', name: x.name, path: null, label: x.label || x.name.replace(/^@/, ''), status: x.status, machine: x.machine ? machineName(x.machine) : null, detail: x.at ? machine.describeAt(x) : x.where }));
+      return send(res, 200, [...[...list, ...picked].map((x) => ({ ...x, ...relate(x.path), stats: vault.mountStats?.[relate(x.path).mounted] || null })), ...away]);
     }
     if (p === '/api/places/children' && m === 'GET') {
       try { return send(res, 200, places.children(q.get('path')).map((c) => ({ ...c, ...relate(c.path) }))); } catch (e) { return send(res, 400, { error: e.message }); }

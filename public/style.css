@@ -288,6 +288,12 @@ kbd { font: 10.5px var(--mono); color: var(--fg3); border: 1px solid var(--line2
 .vol-busy { font-size: 12px; color: var(--fg3); }
 .spaces .space.add { color: var(--fg3); font-size: 12.5px; }
 .spaces .space.add:hover { color: var(--fg); }
+.vol-pc { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; font-size: 12.5px; color: var(--fg2); }
+.vol-pc b { color: var(--fg); }
+.vol-pc-others { font-size: 11.5px; color: var(--fg3); }
+.vol-row.away { opacity: .7; }
+.vol-row .rm { border: 0; background: none; color: var(--fg3); padding: 2px 6px; border-radius: 6px; }
+.vol-row .rm:hover { color: var(--fg); background: var(--bg3); }
 /* mails and events in the reader */
 .mail-head { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; font-size: 12.5px; padding-bottom: 12px; margin-bottom: 14px; border-bottom: 1px solid var(--line); }
 .mail-head dt { color: var(--fg3); } .mail-head dd { margin: 0; color: var(--fg2); word-break: break-word; }
