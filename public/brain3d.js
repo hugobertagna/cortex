@@ -408,6 +408,11 @@ function create(el, { colorOf, onOpen, onSelect }) {
   return {
     graph: G,
     setData({ nodes, links, labelIds = [] }) {
+      // Old labels are CSS2DObjects inside each star's group: when the graph drops the group,
+      // three.js only fires 'removed' on the group, so their <div>s would stay frozen on screen.
+      for (const n of G.graphData().nodes) {
+        if (n.__label) { n.__label.remove(); n.__label = null; }
+      }
       let R = 0;
       const count = new Map();
       for (const n of nodes) count.set(n.source || '', (count.get(n.source || '') || 0) + 1);
