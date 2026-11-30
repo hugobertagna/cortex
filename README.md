@@ -61,7 +61,7 @@ Tout reste en fichiers `.md` (et `.pdf`) sur ton disque : aucun compte obligatoi
 ### Option 1 — Appli Windows (recommandé)
 
 ```powershell
-git clone https://github.com/<ton-compte>/cortex.git
+git clone https://github.com/hugobertagna/cortex.git
 cd cortex
 npm install
 npm run dist
