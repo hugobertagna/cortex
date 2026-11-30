@@ -21,6 +21,9 @@
       <button class="act" data-view="search" title="Rechercher (Ctrl+Shift+F)">
         <svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5.5 5.5"/></svg>
       </button>
+      <button class="act" data-view="journal" title="Journal (Ctrl+Shift+J)">
+        <svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 9.5h17M8 3v4M16 3v4"/><path d="M8 13.5h.01M12 13.5h.01M16 13.5h.01M8 16.5h.01M12 16.5h.01"/></svg>
+      </button>
       <button class="act" data-view="recent" title="Récents">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>
       </button>
@@ -61,6 +64,26 @@
         <div class="search-wrap"><input id="search" class="search" placeholder="Mots, &quot;phrase&quot;, #tag, dossier:…" autocomplete="off"></div>
         <div id="searchScope" class="search-scope hidden"></div>
         <div id="searchResults" class="results"></div>
+      </div>
+
+      <div class="view hidden" id="viewJournal">
+        <div class="view-head">
+          <span class="view-title">Journal</span>
+          <div class="view-actions"><button id="calToday" class="head-btn cal-today" title="Revenir à aujourd'hui">Aujourd'hui</button></div>
+        </div>
+        <div class="cal">
+          <div class="cal-nav">
+            <button id="calPrev" class="head-btn" title="Mois précédent">‹</button>
+            <span id="calMonth" class="cal-month"></span>
+            <button id="calNext" class="head-btn" title="Mois suivant">›</button>
+          </div>
+          <div id="calGrid" class="cal-grid" role="grid"></div>
+          <div class="cal-legend"><span><i class="has-note"></i>note du jour</span><span><i class="has-activity"></i>notes modifiées</span></div>
+        </div>
+        <div class="cal-day">
+          <div class="cal-day-head"><span id="calDayTitle"></span><button id="calOpenDay" class="link-btn"></button></div>
+          <div id="calDayList" class="tree flat"></div>
+        </div>
       </div>
 
       <div class="view hidden" id="viewRecent">

@@ -59,6 +59,7 @@ async function loadNotes() {
   renderTree();
   renderTags();
   renderRecent();
+  if (!$('#viewJournal').classList.contains('hidden')) renderJournal();
 }
 function resolve(target) {
   if (!target) return null;
@@ -327,13 +328,87 @@ function switchView(v) {
   $('#viewFiles').classList.toggle('hidden', v !== 'files');
   $('#viewSearch').classList.toggle('hidden', v !== 'search');
   $('#viewRecent').classList.toggle('hidden', v !== 'recent');
+  $('#viewJournal').classList.toggle('hidden', v !== 'journal');
   store.set('view', v);
+  if (v === 'journal') renderJournal();
   if (v === 'search') { renderSearchScope(); setTimeout(() => $('#search').focus(), 0); }
   if (v === 'recent') renderRecent();
 }
 $$('.act[data-view]').forEach((b) => b.addEventListener('click', () => switchView(b.dataset.view)));
 
 async function renderTags() { /* tags are searched with #tag in the search view */ }
+
+// ---------------- journal: month calendar of daily notes + what changed that day ----------------
+const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const DAILY_RE = /(?:^|\/)(\d{4}-\d{2}-\d{2})$/;
+const calState = { month: null, sel: ymd(new Date()) };
+function dailyIndex() {
+  // a daily note = a note named YYYY-MM-DD (Cortex's Journal/ first, then any source, e.g. an Obsidian vault)
+  const notes = new Map();
+  const activity = new Map();
+  for (const n of state.notes) {
+    if (n.isTemplate || n.id.startsWith('_templates/')) continue;
+    const m = n.id.match(DAILY_RE);
+    if (m && (!notes.has(m[1]) || n.id.startsWith('Journal/'))) notes.set(m[1], n.id);
+    if (n.mtime) { const d = ymd(new Date(n.mtime)); if (!activity.has(d)) activity.set(d, []); activity.get(d).push(n); }
+  }
+  return { notes, activity };
+}
+function renderJournal() {
+  const now = new Date();
+  if (!calState.month) calState.month = new Date(now.getFullYear(), now.getMonth(), 1);
+  const { notes, activity } = dailyIndex();
+  const first = calState.month;
+  $('#calMonth').textContent = first.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
+  const start = new Date(first);
+  start.setDate(1 - ((first.getDay() + 6) % 7)); // back to Monday
+  const todayKey = ymd(now);
+  let html = ['lun', 'mar', 'mer', 'jeu', 'ven', 'sam', 'dim'].map((d) => `<span class="dow">${d}</span>`).join('');
+  for (let i = 0; i < 42; i++) {
+    const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
+    if (i === 35 && d.getMonth() !== first.getMonth()) break; // 5 weeks are enough this month
+    const k = ymd(d);
+    const cls = [d.getMonth() !== first.getMonth() && 'out', k === todayKey && 'today', k === calState.sel && 'sel',
+      notes.has(k) ? 'has-note' : activity.has(k) && 'has-activity'].filter(Boolean).join(' ');
+    const n = (activity.get(k) || []).length;
+    const tip = d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }) + (notes.has(k) ? ' · note du jour' : '') + (n ? ` · ${n} note${n > 1 ? 's' : ''} modifiée${n > 1 ? 's' : ''}` : '');
+    html += `<button class="${cls}" data-day="${k}" title="${esc(tip)}" aria-label="${esc(tip)}">${d.getDate()}</button>`;
+  }
+  $('#calGrid').innerHTML = html;
+  // the selected day: its daily note + every note modified that day
+  const sel = new Date(calState.sel + 'T12:00:00');
+  $('#calDayTitle').textContent = sel.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+  $('#calOpenDay').textContent = notes.has(calState.sel) ? 'Ouvrir la note du jour' : (calState.sel > todayKey ? 'Préparer la note de ce jour' : 'Créer la note de ce jour');
+  const list = (activity.get(calState.sel) || []).filter((n) => n.id !== notes.get(calState.sel)).sort((a, b) => b.mtime - a.mtime);
+  $('#calDayList').innerHTML = list.length
+    ? `<div class="muted" style="padding:0 14px 4px">Notes modifiées ce jour-là</div>` + list.map((n) => `<div class="file ${state.current?.id === n.id ? 'active' : ''}" data-id="${esc(n.id)}" title="${esc(n.id)}">${esc(n.id.split('/').pop())}<span class="r-where" style="margin-left:auto">${new Date(n.mtime).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}</span></div>`).join('')
+    : '<div class="muted" style="padding:0 14px">Aucune autre note modifiée ce jour-là.</div>';
+}
+async function openDayNote(day) {
+  const { notes } = dailyIndex();
+  if (notes.has(day)) return openNote(notes.get(day));
+  const { id } = await api('/api/daily', { method: 'POST', body: { date: day } });
+  await loadNotes();
+  openNote(id);
+}
+$('#calGrid').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-day]');
+  if (!b) return;
+  const day = b.dataset.day;
+  if (calState.sel === day) { openDayNote(day); return; } // second click opens / creates the note
+  calState.sel = day;
+  const d = new Date(day + 'T12:00:00');
+  if (d.getMonth() !== calState.month.getMonth()) calState.month = new Date(d.getFullYear(), d.getMonth(), 1);
+  renderJournal();
+  const { notes } = dailyIndex();
+  if (notes.has(day)) openNote(notes.get(day));
+});
+$('#calOpenDay').addEventListener('click', () => openDayNote(calState.sel));
+$('#calDayList').addEventListener('click', (e) => { const f = e.target.closest('.file'); if (f) openNote(f.dataset.id); });
+const calShift = (n) => { const m = calState.month; calState.month = new Date(m.getFullYear(), m.getMonth() + n, 1); renderJournal(); };
+$('#calPrev').addEventListener('click', () => calShift(-1));
+$('#calNext').addEventListener('click', () => calShift(1));
+$('#calToday').addEventListener('click', () => { const t = new Date(); calState.month = new Date(t.getFullYear(), t.getMonth(), 1); calState.sel = ymd(t); renderJournal(); });
 function renderRecent() {
   state.recent = state.recent.filter((id) => state.byId.has(id));
   $('#recentList').innerHTML = state.recent.map((id) => `<div class="file ${state.current?.id === id ? 'active' : ''}" data-id="${esc(id)}" title="${esc(id)}">${esc(id.split('/').pop())}</div>`).join('') || '<div class="muted">Rien encore</div>';
@@ -2355,6 +2430,7 @@ document.addEventListener('keydown', (e) => {
   };
   if (e.shiftKey && k === 'f') { e.preventDefault(); switchView('search'); return; }
   if (e.shiftKey && k === 'e') { e.preventDefault(); switchView('files'); return; }
+  if (e.shiftKey && k === 'j') { e.preventDefault(); switchView('journal'); return; }
   if (e.altKey && k === 'f') { e.preventDefault(); openFind(); return; }
   if (e.shiftKey && k === 'm') { e.preventDefault(); openVaultManager(); return; }
   if (e.shiftKey && k === 'a') { e.preventDefault(); setPanel(true); setRightTab('ai'); return; }

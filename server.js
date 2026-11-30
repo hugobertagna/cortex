@@ -170,10 +170,11 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       res.end(buf);
     });
   };
-  const today = () => new Date().toISOString().slice(0, 10);
-  const fillTemplate = (tpl, title) => tpl
+  const localDate = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const today = () => localDate();
+  const fillTemplate = (tpl, title, date = today()) => tpl
     .replace(/\{\{\s*title\s*\}\}/g, title)
-    .replace(/\{\{\s*date\s*\}\}/g, today())
+    .replace(/\{\{\s*date\s*\}\}/g, date)
     .replace(/\{\{\s*time\s*\}\}/g, new Date().toTimeString().slice(0, 5));
 
   const noteSummary = (n) => ({ id: n.id, title: n.title, folder: n.folder, tags: n.tags, mtime: n.mtime, isTemplate: n.isTemplate, words: n.words, kind: n.kind || 'md' });
@@ -409,10 +410,19 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       return send(res, 200, { ok: true, path: rel });
     }
     if (p === '/api/daily' && m === 'POST') {
-      const id = 'Journal/' + today();
+      // optional { date: "YYYY-MM-DD" } from the calendar; default = today (local time)
+      const body = await readBody(req).catch(() => ({}));
+      let date = today();
+      if (body.date !== undefined) {
+        const d = String(body.date);
+        const ok = /^\d{4}-\d{2}-\d{2}$/.test(d) && localDate(new Date(d + 'T12:00:00')) === d;
+        if (!ok) return send(res, 400, { error: 'Date invalide' });
+        date = d;
+      }
+      const id = 'Journal/' + date;
       if (!vault.exists(id)) {
         const t = vault.read('_templates/Journal');
-        vault.write(id, t ? fillTemplate(t.content, today()) : `# ${today()}\n\n`);
+        vault.write(id, t ? fillTemplate(t.content, date, date) : `# ${date}\n\n`);
       }
       return send(res, 200, { ok: true, id });
     }
