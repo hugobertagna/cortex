@@ -1941,7 +1941,8 @@ $('#switcherInput').addEventListener('keydown', (e) => {
 $('#switcherList').addEventListener('click', (e) => { const it = e.target.closest('[data-i]'); if (it) pickSwitcher(Number(it.dataset.i)); });
 
 // ---------------- right panel tabs + AI chat ("Demander au cerveau") ----------------
-const aiState = { chatId: newChatId(), busy: false, ctrl: null, useNote: true, useScope: true, configured: null };
+const aiState = { chatId: newChatId(), busy: false, ctrl: null, useNote: true, useScope: true, useProfile: true, configured: null };
+const profileState = { exists: false, filled: false, suggestions: [] };
 function newChatId() { return 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
 
 function setRightTab(tab) {
@@ -1972,6 +1973,7 @@ async function aiStatus() {
   return s;
 }
 async function openAI() {
+  await loadProfile();
   const s = await aiStatus();
   showAISetup(!s.engine);
   renderAiCtx();
@@ -2133,23 +2135,89 @@ $('#aiModelMenu').addEventListener('keydown', (e) => {
 });
 document.addEventListener('click', () => { if (!$('#aiModelMenu').classList.contains('hidden')) setModelMenu(false); });
 
+// ---------- "Moi": the user's profile note; the assistant proposes facts, the user decides ----------
+const PROFILE_PROMPTS = {
+  interview: "Fais connaissance avec moi pour remplir mon profil (ma note Moi). Pose-moi une question courte à la fois (5 en tout) : qui je suis, ce que je sais faire, mon matériel et mes outils, mes projets en cours, mes objectifs. Après chacune de mes réponses, propose les faits utiles avec propose_profile_update, puis pose la question suivante.",
+  notes: "Parcours mes notes (vue d'ensemble, recherches, lectures ciblées) et propose avec propose_profile_update les faits durables sur moi que tu y trouves : compétences, matériel et outils, projets en cours, objectifs, préférences. Au plus 10 propositions, les plus sûres d'abord, chacune avec sa source. Termine par un court résumé de ce que tu as proposé.",
+};
+async function loadProfile() {
+  const p = await api('/api/profile').catch(() => null);
+  if (!p) return;
+  Object.assign(profileState, { exists: p.exists, filled: p.filled, suggestions: p.suggestions || [] });
+  renderProfileSuggestions();
+}
+function renderProfileSuggestions() {
+  const box = $('#aiProfileSugg');
+  const list = profileState.suggestions;
+  box.classList.toggle('hidden', !list.length);
+  box.innerHTML = list.map((s) => `<div class="psugg" data-sid="${esc(s.id)}">
+    <div class="psugg-head"><span>Ajouter à ton profil · ${esc(s.section)}</span></div>
+    <div class="psugg-fact">${esc(s.fact)}</div>${s.reason ? `<div class="psugg-why">${esc(s.reason)}</div>` : ''}
+    <div class="psugg-actions"><button data-pact="accept">Ajouter</button><button data-pact="edit">Modifier</button><button data-pact="dismiss">Ignorer</button></div></div>`).join('');
+}
+$('#aiProfileSugg').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-pact]');
+  if (!b) return;
+  const card = b.closest('.psugg');
+  const id = card.dataset.sid;
+  if (b.dataset.pact === 'edit') {
+    const fact = card.querySelector('.psugg-fact');
+    if (!fact.querySelector('input')) {
+      fact.innerHTML = `<input value="${esc(fact.textContent)}" aria-label="Fait à ajouter">`;
+      const inp = fact.querySelector('input');
+      inp.focus(); inp.select();
+      inp.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') card.querySelector('[data-pact="accept"]').click(); if (ev.key === 'Escape') renderProfileSuggestions(); });
+    }
+    return;
+  }
+  card.querySelectorAll('button').forEach((x) => { x.disabled = true; });
+  try {
+    if (b.dataset.pact === 'accept') {
+      const edited = card.querySelector('.psugg-fact input')?.value.trim();
+      const r = await api('/api/profile/accept', { method: 'POST', body: { id, fact: edited || undefined } });
+      toast(r.added ? `Ajouté à ton profil (${r.section})` : 'Déjà dans ton profil');
+      profileState.exists = profileState.filled = true;
+      renderAiCtx();
+    } else {
+      await api('/api/profile/dismiss', { method: 'POST', body: { id } });
+    }
+  } catch (err) { toast(err.message); }
+  profileState.suggestions = profileState.suggestions.filter((s) => s.id !== id);
+  renderProfileSuggestions();
+});
+$('#aiProfile').addEventListener('click', async () => {
+  if (!profileState.exists) { await api('/api/profile/create', { method: 'POST' }); await loadNotes(); profileState.exists = true; }
+  openNote('Moi');
+});
+function onProfileEvent(suggestions) {
+  const before = profileState.suggestions.length;
+  profileState.suggestions = suggestions || [];
+  renderProfileSuggestions();
+  if (profileState.suggestions.length > before && $('#rpAI').classList.contains('hidden')) toast("Claude propose d'ajouter quelque chose à ton profil (panneau Assistant)", 3500);
+}
+
 function renderAiEmpty() {
   const sugg = state.current
     ? ['Résume cette note en 5 points', 'Quelles notes sont liées à celle-ci et pourquoi ?', 'Quelles pistes restent à tester ici ?']
     : ["Qu'est-ce que je sais sur OAuth ? Cite mes notes", 'Quels findings ai-je confirmés, par programme ?', 'Quels liens entre mes cours et mes hunts ?'];
+  const intro = profileState.filled
+    ? ''
+    : `<div class="ai-profile-intro"><b>Apprends-lui qui tu es</b>Ta note « Moi » dit à l'assistant ce que tu sais faire, ce que tu as, tes projets et tes objectifs : il s'en sert pour te répondre. Il propose des ajouts, tu décides.
+      <div class="row"><button class="btn-ghost small" data-q="${esc(PROFILE_PROMPTS.interview)}">Faire connaissance</button><button class="btn-ghost small" data-q="${esc(PROFILE_PROMPTS.notes)}">Déduire de mes notes</button></div></div>`;
   $('#aiLog').innerHTML = `<div class="ai-empty"><b>Demande à ton cerveau</b>Claude cherche dans tes notes, les lit et répond en citant ses sources.
-    <div class="ai-sugg">${sugg.map((s) => `<button data-q="${esc(s)}">${esc(s)}</button>`).join('')}</div></div>`;
+    <div class="ai-sugg">${sugg.map((s) => `<button data-q="${esc(s)}">${esc(s)}</button>`).join('')}</div>${intro}</div>`;
 }
 function renderAiCtx() {
   const chips = [];
   if (state.current && aiState.useNote) chips.push(`<span title="${esc(state.current.id)}">Note <b>${esc(state.current.id.split('/').pop())}</b><button data-drop="note" title="Ne pas l'utiliser">✕</button></span>`);
   if (state.scope && aiState.useScope) chips.push(`<span title="${esc(state.scope)}">Dossier <b>${esc(scopeTitle(state.scope))}</b><button data-drop="scope" title="Chercher partout">✕</button></span>`);
+  if (profileState.filled && aiState.useProfile) chips.push('<span title="Ta note « Moi » est envoyée à Claude avec tes questions">Profil <b>Moi</b><button data-drop="profile" title="Ne pas l\'utiliser dans cette conversation">✕</button></span>');
   $('#aiCtx').innerHTML = chips.join('');
 }
 $('#aiCtx').addEventListener('click', (e) => {
   const b = e.target.closest('[data-drop]');
   if (!b) return;
-  if (b.dataset.drop === 'note') aiState.useNote = false; else aiState.useScope = false;
+  if (b.dataset.drop === 'note') aiState.useNote = false; else if (b.dataset.drop === 'profile') aiState.useProfile = false; else aiState.useScope = false;
   renderAiCtx();
 });
 $('#aiNew').addEventListener('click', () => {
@@ -2158,6 +2226,7 @@ $('#aiNew').addEventListener('click', () => {
   aiState.chatId = newChatId();
   aiState.useNote = true;
   aiState.useScope = true;
+  aiState.useProfile = true;
   renderAiEmpty();
   renderAiCtx();
   $('#aiInput').focus();
@@ -2233,7 +2302,7 @@ async function aiAsk(text) {
     const res = await fetch('/api/ai/chat', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Cortex': '1' },
-      body: JSON.stringify({ chatId: aiState.chatId, text, context, model: aiCurrentModel()?.id, effort: aiCurrentEffort()?.id }),
+      body: JSON.stringify({ chatId: aiState.chatId, text, context, model: aiCurrentModel()?.id, effort: aiCurrentEffort()?.id, useProfile: aiState.useProfile }),
       signal: aiState.ctrl.signal,
     });
     if (!res.ok || !res.body) throw new Error((await res.json().catch(() => ({}))).error || res.statusText);
@@ -2586,8 +2655,10 @@ function connectEvents() {
   es.onmessage = async (ev) => {
     const msg = JSON.parse(ev.data);
     if (msg.type === 'semantic') { onSemanticEvent(msg.status); return; }
+    if (msg.type === 'profile') { onProfileEvent(msg.suggestions); return; }
     if (msg.type !== 'change') return;
     await loadNotes();
+    if (msg.ids.includes('Moi')) loadProfile(); // the profile note was edited
     refreshGraph();
     const cur = state.current;
     if (!cur) return;

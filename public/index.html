@@ -267,6 +267,7 @@
         <div class="ai-head">
           <span class="ai-title">Demander au cerveau</span>
           <span id="aiEngine" class="ai-engine"></span>
+          <button id="aiProfile" class="head-btn" title="Mon profil : ce que l'assistant sait de moi (note Moi)"><svg viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.6"/><path d="M5 19.5c1.2-3.4 4-5 7-5s5.8 1.6 7 5"/></svg></button>
           <button id="aiNew" class="head-btn" title="Nouvelle conversation">＋</button>
           <button id="aiSettings" class="head-btn" title="Clé API Anthropic">⚙</button>
         </div>
@@ -295,6 +296,7 @@
           </details>
           <div id="aiSetupMsg" class="ai-setup-msg"></div>
         </div>
+        <div id="aiProfileSugg" class="ai-psugg hidden" aria-live="polite"></div>
         <div class="ai-compose" id="aiCompose">
           <div id="aiCtx" class="ai-ctx"></div>
           <div class="ai-input-wrap">

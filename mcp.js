@@ -5,6 +5,7 @@
 const path = require('path');
 const readline = require('readline');
 const { Vault } = require('./lib/vault');
+const { Profile, SECTIONS } = require('./lib/profile');
 
 const args = process.argv.slice(2);
 const vi = args.indexOf('--vault');
@@ -29,6 +30,19 @@ const TOOLS = [
         folder: { type: 'string', description: 'Restrict to notes whose id starts with this folder' },
       },
       required: ['query'],
+    },
+  },
+  {
+    name: 'propose_profile_update',
+    description: 'Propose adding a lasting fact about the user (skill, equipment, project, goal, preference) to their profile note "Moi". Nothing is written until the user accepts it in the Cortex app (needs Cortex open). Never propose sensitive data (health, opinions, passwords, account or ID numbers, exact amounts, other people).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        section: { type: 'string', enum: SECTIONS },
+        fact: { type: 'string', description: 'One short factual sentence, in French' },
+        reason: { type: 'string', description: 'Where you learned it, a few words' },
+      },
+      required: ['section', 'fact'],
     },
   },
   {
@@ -103,6 +117,15 @@ async function callTool(name, a = {}) {
   // Rescan at most every 15 s: a full scan with mounted folders takes a few seconds.
   if (Date.now() - lastScan > 15000) { vault.loadConfig(); vault.scan(); lastScan = Date.now(); }
   switch (name) {
+    case 'propose_profile_update': {
+      // the running Cortex app shows the proposal to the user
+      const base = process.env.CORTEX_API_URL;
+      if (!base) throw new Error('Proposing profile facts needs the Cortex app to be open.');
+      const r = await fetch(`${base}/api/profile/suggest`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Cortex': '1' }, body: JSON.stringify({ section: a.section, fact: a.fact, reason: a.reason }) });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error || 'propose_profile_update failed');
+      return { ...j, note: 'The user accepts or ignores it in Cortex.' };
+    }
     case 'search_by_meaning': {
       // the running Cortex app owns the model and the index: ask it
       const base = process.env.CORTEX_API_URL;
@@ -136,6 +159,7 @@ async function callTool(name, a = {}) {
         hubs: s.hubs.slice(0, 10),
         tags: s.tags.slice(0, 25),
         orphans: s.orphans.length,
+        profile: new Profile(vault).promptText() || 'No profile yet (note "Moi").',
         conventions: 'Notes are Markdown. [[wikilinks]] connect notes, #tags classify them. Folders starting with @ are mounted sources (files stay in place). Hubs/ and Thèmes/ are auto-generated indexes.',
       };
     }

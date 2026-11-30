@@ -12,6 +12,7 @@ const aiClaude = require('./lib/ai-claude'); // engine 1 (preferred): the user's
 const models = require('./lib/models'); // model + effort picker of the assistant
 const { Semantic } = require('./lib/semantic'); // search by meaning (local embeddings)
 const { isDoc, TYPE_LABEL } = require('./lib/docs'); // Word, Excel, PowerPoint, LibreOffice, .txt/.csv
+const { Profile, PROFILE_ID, SECTIONS } = require('./lib/profile'); // "Moi": the user's profile note
 const term = require('./lib/term'); // integrated terminal
 
 // Which engine answers: the Claude account when signed in, else an API key if one is set.
@@ -57,6 +58,11 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   // ---------- search by meaning (off until the user turns it on) ----------
   const semantic = new Semantic(vault, { onChange: () => broadcast({ type: 'semantic', status: semantic.status() }) });
   vault.semantic = semantic; // the assistant's search_by_meaning tool goes through the vault
+
+  // ---------- "Moi": profile note + facts proposed by the assistant, accepted by the user ----------
+  const profile = new Profile(vault);
+  const profileChanged = () => broadcast({ type: 'profile', suggestions: profile.suggestions });
+  vault.profileSuggest = (args) => { const r = profile.suggest(args); profileChanged(); return r; };
 
   let pending = new Set();
   let flushTimer = null;
@@ -237,14 +243,14 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       return send(res, 200, { ok: true });
     }
     if (p === '/api/ai/chat' && m === 'POST') {
-      const { chatId, text, context, model, effort } = await readBody(req, 200 * 1024);
+      const { chatId, text, context, model, effort, useProfile } = await readBody(req, 200 * 1024);
       if (!chatId || typeof text !== 'string' || !text.trim()) return send(res, 400, { error: 'chatId and text required' });
       res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive', 'X-Content-Type-Options': 'nosniff' });
       const ctrl = new AbortController();
       res.on('close', () => { if (!res.writableEnded) ctrl.abort(); });
       const emit = (ev) => { if (!res.writableEnded) res.write(`data: ${JSON.stringify(ev)}\n\n`); };
       const { engine } = await aiEngines();
-      const args = { vault, chatId: String(chatId), text: text.slice(0, 20000), context, emit, signal: ctrl.signal, model: models.getModel(model).id, effort: models.getEffort(effort) };
+      const args = { vault, chatId: String(chatId), text: text.slice(0, 20000), context, emit, signal: ctrl.signal, model: models.getModel(model).id, effort: models.getEffort(effort), profile: useProfile === false ? null : profile.promptText() };
       if (engine === 'account') await aiClaude.ask(args);
       else if (engine === 'api') await ai.ask(args);
       else emit({ type: 'error', code: 'login', message: 'Connecte-toi avec ton compte Claude pour utiliser l\'assistant.' });
@@ -418,6 +424,21 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     if (p === '/api/cloud-read' && m === 'POST') {
       const { id } = await readBody(req);
       try { vault.readCloudFile(String(id || '')); return send(res, 200, { ok: true }); } catch (e) { return send(res, 400, { error: e.message }); }
+    }
+    if (p === '/api/profile' && m === 'GET') return send(res, 200, { id: PROFILE_ID, exists: Boolean(profile.note()), filled: Boolean(profile.promptText()), sections: SECTIONS, suggestions: profile.suggestions });
+    if (p === '/api/profile/create' && m === 'POST') { profile.create(); return send(res, 200, { ok: true, id: PROFILE_ID }); }
+    if (p === '/api/profile/suggest' && m === 'POST') { // from the MCP server (Claude account engine)
+      const b = await readBody(req, 64 * 1024);
+      try { return send(res, 200, vault.profileSuggest({ section: b.section, fact: b.fact, reason: b.reason })); } catch (e) { return send(res, 400, { error: e.message }); }
+    }
+    if (p === '/api/profile/accept' && m === 'POST') {
+      const { id, fact, section } = await readBody(req);
+      try { const r = profile.accept(String(id || ''), { fact, section }); profileChanged(); return send(res, 200, r); } catch (e) { return send(res, 400, { error: e.message }); }
+    }
+    if (p === '/api/profile/dismiss' && m === 'POST') {
+      const { id } = await readBody(req);
+      profile.dismiss(String(id || '')); profileChanged();
+      return send(res, 200, { ok: true });
     }
     if (p === '/api/tags') return send(res, 200, vault.tags());
     if (p === '/api/stats') return send(res, 200, vault.stats());
