@@ -96,7 +96,7 @@ function renderSpaces() {
   $('#spaces').innerHTML = keys.map((k) => {
     const color = k === LOCAL ? '#ffffff' : hashColor(k);
     return `<div class="space" data-space="${esc(k)}"><i style="background:${color};box-shadow:0 0 6px ${color}"></i>${esc(spaceName(k))}<span class="go">›</span></div>`;
-  }).join('');
+  }).join('') + '<div class="space add" data-volumes>＋ Brancher des volumes (OneDrive, disques…)</div>';
 }
 
 // header: "Explorateur" at home, otherwise a clickable path (VS Code breadcrumbs), last 2 levels + "…"
@@ -2432,6 +2432,89 @@ function onAccountsEvent(list) {
   calEvents.at = 0; // new events: the journal reloads its month
   if (!$('#viewJournal').classList.contains('hidden')) renderJournal();
 }
+
+// ---------------- "Mes volumes": pick the OneDrive, disks and folders the brain can read ----------------
+const VOL_ICON = { onedrive: '☁', gdrive: '☁', dropbox: '☁', icloud: '☁', folder: '📁', picked: '📁', disk: '💽', removable: '🔌', network: '🌐' };
+const VOL_GROUPS = [['Cloud', ['onedrive', 'gdrive', 'dropbox', 'icloud']], ['Dossiers', ['folder']], ['Disques', ['disk', 'removable', 'network']], ['Dossiers choisis', ['picked']]];
+function volSub(p) {
+  const bits = [];
+  if (p.mounted) {
+    const n = state.notes.filter((x) => x.id.startsWith(p.mounted + '/')).length;
+    bits.push(`<span class="on">branché · ${n.toLocaleString('fr-FR')} élément${n > 1 ? 's' : ''}</span>`);
+    if (p.stats?.truncated) bits.push('<span class="warn">trop gros : lecture limitée, choisis des dossiers plus précis</span>');
+  } else if (p.includedIn) bits.push(`déjà inclus dans « ${esc(p.includedIn)} »`);
+  if (p.hasVault) bits.push('contient ton vault (ses notes restent à part)');
+  if (p.contains?.length && !p.mounted) bits.push(`remplacera : ${p.contains.map(esc).join(', ')}`);
+  bits.push(esc(p.detail || p.path));
+  return bits.join(' · ');
+}
+function volRow(p, lvl = 0) {
+  return `<div class="vol-node" data-path="${esc(p.path)}" data-mounted="${esc(p.mounted || '')}"><div class="vol-row ${p.includedIn ? 'inc' : ''}" style="--lvl:${lvl}">
+    <button class="exp" data-vexp title="Voir les sous-dossiers">▸</button>
+    <input type="checkbox" data-vchk ${p.mounted || p.includedIn ? 'checked' : ''} ${p.includedIn ? 'disabled' : ''} aria-label="Brancher ${esc(p.label || p.name)}">
+    <span class="ico">${VOL_ICON[p.kind] || '📁'}</span>
+    <div class="main"><div class="name">${esc(p.label || p.name)}</div><div class="sub">${volSub(p)}</div></div></div>
+    <div class="vol-children"></div></div>`;
+}
+const volState = { list: [], busy: false };
+async function openVolumes(fresh = false) {
+  $('#volModal').classList.remove('hidden');
+  $('#volList').innerHTML = '<div class="acc-empty">Recherche de tes volumes…</div>';
+  volState.list = await api('/api/places' + (fresh ? '?fresh=1' : '')).catch(() => []);
+  $('#volList').innerHTML = VOL_GROUPS.map(([title, kinds]) => {
+    const items = volState.list.filter((p) => kinds.includes(p.kind));
+    return items.length ? `<div class="vol-group">${title}</div>` + items.map((p) => volRow(p)).join('') : '';
+  }).join('') || '<div class="acc-empty">Aucun volume trouvé : utilise « Choisir un autre dossier… ».</div>';
+}
+async function volExpand(node, force = false) {
+  const box = node.querySelector(':scope > .vol-children');
+  const btn = node.querySelector(':scope > .vol-row .exp');
+  if (box.innerHTML && !force) { box.innerHTML = ''; btn.classList.remove('open'); return; }
+  btn.classList.add('open');
+  const lvl = Number(node.querySelector(':scope > .vol-row').style.getPropertyValue('--lvl') || 0) + 1;
+  let kids;
+  try { kids = await api('/api/places/children?path=' + encodeURIComponent(node.dataset.path)); } catch (e) { toast(e.message); return; }
+  box.innerHTML = kids.length ? kids.map((k) => volRow({ ...k, kind: 'folder', label: k.name, detail: ' ' }, lvl)).join('') : `<div class="vol-row" style="--lvl:${lvl}"><span class="sub">Pas de sous-dossier</span></div>`;
+}
+async function volToggle(input) {
+  const node = input.closest('.vol-node');
+  const dir = node.dataset.path;
+  const label = node.querySelector('.name').textContent;
+  const mounted = node.dataset.mounted; // name of the source when this row is plugged in
+  if (!input.checked) {
+    if (!mounted || !confirm(`Débrancher « ${label} » ?\nSes notes et documents sortent du cerveau ; les fichiers ne sont pas touchés.`)) { input.checked = true; return; }
+    await api('/api/mounts?name=' + encodeURIComponent(mounted), { method: 'DELETE' }).catch((e) => toast(e.message));
+  } else {
+    if (/^[A-Za-z]:[\\/]?$/.test(dir) && !confirm(`Brancher tout le disque ${dir} ?\nCortex lira tes notes, PDF et documents de tout le disque (hors dossiers système). Ça peut prendre un moment ; un dossier plus précis est souvent plus utile.`)) { input.checked = false; return; }
+    $('#volBusy').textContent = `Lecture de « ${label} »…`;
+    $$('#volList input').forEach((x) => { x.disabled = true; });
+    try {
+      const r = await api('/api/mounts', { method: 'POST', body: { path: dir, label } });
+      toast(`« ${label} » branché · ${r.notes} élément${r.notes > 1 ? 's' : ''}${r.replaced?.length ? ' (remplace ' + r.replaced.map((n) => spaceName(n)).join(', ') + ')' : ''}${r.truncated ? ' · trop gros, lecture limitée' : ''}`, 4000);
+    } catch (e) { toast('Impossible : ' + e.message, 4000); }
+  }
+  $('#volBusy').textContent = '';
+  await loadNotes();
+  await openVolumes();
+}
+$('#btnVolumes').addEventListener('click', () => openVolumes());
+$('#spaces').addEventListener('click', (e) => { if (e.target.closest('[data-volumes]')) { e.stopPropagation(); openVolumes(); } }, true);
+$('#volList').addEventListener('click', (e) => {
+  const exp = e.target.closest('[data-vexp]');
+  if (exp) volExpand(exp.closest('.vol-node'));
+});
+$('#volList').addEventListener('change', (e) => { const c = e.target.closest('[data-vchk]'); if (c) volToggle(c); });
+$('#volPick').addEventListener('click', async () => {
+  const dir = desktop ? await desktop.pickFolder('Brancher un dossier au cerveau') : prompt('Chemin complet du dossier :');
+  if (!dir) return;
+  $('#volBusy').textContent = 'Lecture du dossier…';
+  try { const r = await api('/api/mounts', { method: 'POST', body: { path: dir.trim() } }); toast(`Branché · ${r.notes} éléments`); } catch (err) { toast('Impossible : ' + err.message, 4000); }
+  $('#volBusy').textContent = '';
+  await loadNotes();
+  openVolumes();
+});
+$('#volModal').addEventListener('keydown', (e) => { if (e.key === 'Escape') $('#volModal').classList.add('hidden'); });
+$('#volModal').addEventListener('click', (e) => { if (e.target.id === 'volModal') $('#volModal').classList.add('hidden'); });
 
 function renderAiEmpty() {
   const sugg = state.current

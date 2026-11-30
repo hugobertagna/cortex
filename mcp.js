@@ -190,7 +190,7 @@ async function callTool(name, a = {}) {
         throw new Error(`Note "${a.id}" not found.${sugg.length ? ' Did you mean: ' + sugg.join(', ') : ''}`);
       }
       if (n.kind === 'pdf') return vault.pdfView(n, a);
-      if (n.kind === 'doc') return vault.docView(n, a);
+      if (n.kind === 'doc' || (n.kind === 'md' && n.textStatus)) return vault.docView(n, a);
       const att = vault.attachments(n.id);
       return {
         id: n.id, file: vault.realPath(n.id), tags: n.tags, frontmatter: n.frontmatter, content: n.content,

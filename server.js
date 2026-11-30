@@ -15,6 +15,7 @@ const { isDoc, TYPE_LABEL } = require('./lib/docs'); // Word, Excel, PowerPoint,
 const { Profile, PROFILE_ID, SECTIONS } = require('./lib/profile'); // "Moi": the user's profile note
 const { Accounts } = require('./lib/accounts'); // mail and calendar accounts
 const { eventsBetween } = require('./lib/items');
+const places = require('./lib/places'); // "Mes volumes": OneDrive, Google Drive, disks, folders
 const term = require('./lib/term'); // integrated terminal
 
 // Which engine answers: the Claude account when signed in, else an API key if one is set.
@@ -81,7 +82,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     if (base === VAULT_DIR) {
       const rel = file.split(path.sep).join('/');
       if (rel.startsWith('_brain') || rel.startsWith('.') || rel.includes('/.')) return;
-    } else if (vault.isIgnored(full)) return;
+    } else if (full === VAULT_DIR || full.startsWith(VAULT_DIR + path.sep) || vault.isIgnored(full)) return;
     pending.add(full);
     clearTimeout(flushTimer);
     flushTimer = setTimeout(() => {
@@ -137,7 +138,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   const readCfg = () => { try { return JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf8')); } catch { return {}; } };
   const writeCfg = (cfg) => fs.writeFileSync(CONFIG_PATH, JSON.stringify(cfg, null, 2) + '\n');
   const countMd = (name) => [...vault.notes.keys()].filter((id) => id.startsWith(name + '/')).length;
-  const listMounts = () => (readCfg().mounts || []).map((m) => ({ ...m, notes: countMd(m.name), exists: fs.existsSync(m.path) }));
+  const listMounts = () => (readCfg().mounts || []).map((m) => ({ ...m, notes: countMd(m.name), exists: fs.existsSync(m.path), truncated: Boolean(vault.mountStats?.[m.name]?.truncated) }));
   function reloadAll() {
     vault.loadConfig();
     vault.scan();
@@ -146,24 +147,32 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     rewatch();
     broadcast({ type: 'change', ids: [] });
   }
-  function addMount(dir, wantedName) {
+  function addMount(dir, wantedName, wantedLabel) {
     const full = path.resolve(String(dir || ''));
     let st;
     try { st = fs.statSync(full); } catch { throw new Error('Dossier introuvable : ' + full); }
     if (!st.isDirectory()) throw new Error("Ce n'est pas un dossier");
-    const inside = (a, b) => a === b || a.startsWith(b + path.sep);
-    if (inside(VAULT_DIR, full) || inside(full, VAULT_DIR)) throw new Error('Ce dossier contient le vault ou est dans le vault');
+    const inside = (a, b) => a.toLowerCase() === b.toLowerCase() || a.toLowerCase().startsWith((b.endsWith(path.sep) ? b : b + path.sep).toLowerCase());
+    // a source may contain the vault (a whole OneDrive, C:): the vault's own notes are simply left out of it
+    if (inside(full, VAULT_DIR) && full.toLowerCase() !== VAULT_DIR.toLowerCase()) throw new Error('Ce dossier est dans le vault : ses notes y sont déjà');
+    if (full.toLowerCase() === VAULT_DIR.toLowerCase()) throw new Error("C'est le dossier du vault lui-même");
     const cfg = readCfg();
     cfg.mounts = cfg.mounts || [];
-    if (cfg.mounts.some((m) => path.resolve(m.path) === full)) throw new Error('Ce dossier est déjà branché');
+    if (cfg.mounts.some((m) => path.resolve(m.path).toLowerCase() === full.toLowerCase())) throw new Error('Ce dossier est déjà branché');
+    const parent = cfg.mounts.find((m) => inside(full, path.resolve(m.path)));
+    if (parent) throw new Error(`Déjà inclus dans « ${parent.label || parent.name.replace(/^@/, '')} »`);
+    // a bigger folder replaces the sources it contains (no note twice)
+    const replaced = cfg.mounts.filter((m) => inside(path.resolve(m.path), full)).map((m) => m.name);
+    cfg.mounts = cfg.mounts.filter((m) => !replaced.includes(m.name));
     let base = '@' + String(wantedName || path.basename(full)).replace(/[\\/:*?"<>|#^[\]]+/g, '-').replace(/^@/, '').trim();
     if (base === '@') base = '@Dossier';
     let name = base;
     for (let i = 2; cfg.mounts.some((m) => m.name.toLowerCase() === name.toLowerCase()); i++) name = `${base}-${i}`;
-    cfg.mounts.push({ name, path: full.split(path.sep).join('/'), exclude: [] });
+    const label = wantedLabel || null;
+    cfg.mounts.push({ name, path: full.split(path.sep).join('/'), exclude: [], ...(label ? { label } : {}) });
     writeCfg(cfg);
     reloadAll();
-    return { name, notes: countMd(name) };
+    return { name, notes: countMd(name), replaced, truncated: Boolean(vault.mountStats?.[name]?.truncated) };
   }
   function removeMount(name) {
     const cfg = readCfg();
@@ -266,9 +275,31 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       return;
     }
     if (p === '/api/mounts' && m === 'GET') return send(res, 200, listMounts());
+    // "Mes volumes": what can be plugged in, and how it relates to the current sources
+    const relate = (dir) => {
+      const lc = (x) => path.resolve(x).toLowerCase();
+      const d = lc(dir);
+      const ms = (readCfg().mounts || []).map((x) => ({ name: x.name, label: x.label, p: lc(x.path) }));
+      const within = (a, b) => a === b || a.startsWith(b.endsWith(path.sep) ? b : b + path.sep);
+      const self = ms.find((x) => x.p === d);
+      const parent = ms.find((x) => x.p !== d && within(d, x.p));
+      const inner = ms.filter((x) => x.p !== d && within(x.p, d)).map((x) => x.label || x.name.replace(/^@/, ''));
+      return { mounted: self ? self.name : null, includedIn: parent ? (parent.label || parent.name.replace(/^@/, '')) : null, contains: inner, hasVault: within(lc(VAULT_DIR), d) };
+    };
+    if (p === '/api/places' && m === 'GET') {
+      const list = await places.detectPlaces({ fresh: q.get('fresh') === '1' });
+      const mounts = readCfg().mounts || [];
+      const known = new Set(list.map((x) => path.resolve(x.path).toLowerCase()));
+      // sources picked in sub-folders also show, under "Dossiers choisis"
+      const picked = mounts.filter((x) => !known.has(path.resolve(x.path).toLowerCase())).map((x) => ({ kind: 'picked', path: path.resolve(x.path), label: x.label || x.name.replace(/^@/, ''), detail: path.resolve(x.path) }));
+      return send(res, 200, [...list, ...picked].map((x) => ({ ...x, ...relate(x.path), stats: vault.mountStats?.[relate(x.path).mounted] || null })));
+    }
+    if (p === '/api/places/children' && m === 'GET') {
+      try { return send(res, 200, places.children(q.get('path')).map((c) => ({ ...c, ...relate(c.path) }))); } catch (e) { return send(res, 400, { error: e.message }); }
+    }
     if (p === '/api/mounts' && m === 'POST') {
-      const { path: dir, name } = await readBody(req);
-      try { return send(res, 200, { ok: true, ...addMount(dir, name) }); } catch (e) { return send(res, 400, { error: e.message }); }
+      const { path: dir, name, label } = await readBody(req);
+      try { return send(res, 200, { ok: true, ...addMount(dir, name, label) }); } catch (e) { return send(res, 400, { error: e.message }); }
     }
     if (p === '/api/mounts' && m === 'DELETE') {
       try { removeMount(q.get('name')); return send(res, 200, { ok: true }); } catch (e) { return send(res, 400, { error: e.message }); }

@@ -267,6 +267,27 @@ kbd { font: 10.5px var(--mono); color: var(--fg3); border: 1px solid var(--line2
 .ms-code small { display: block; color: var(--fg3); margin-top: 10px; }
 .acc-privacy { font-size: 11px; color: var(--fg3); margin: 14px 0 0; line-height: 1.5; }
 .acc-privacy code { font: 10.5px var(--mono); }
+/* ---------- "Mes volumes" ---------- */
+.vol-intro { margin: 0 0 12px; font-size: 12px; line-height: 1.55; color: var(--fg3); }
+.vol-group { font-size: 10.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--fg3); margin: 14px 0 6px; }
+.vol-group:first-child { margin-top: 0; }
+.vol-row { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 8px; padding-left: calc(8px + var(--lvl, 0) * 20px); }
+.vol-row:hover { background: var(--bg3); }
+.vol-row .exp { width: 18px; height: 18px; border: 0; background: none; color: var(--fg3); padding: 0; flex: none; transition: transform .15s; font-size: 13px; }
+.vol-row .exp.open { transform: rotate(90deg); }
+.vol-row .exp:disabled { visibility: hidden; }
+.vol-row input[type=checkbox] { width: 15px; height: 15px; accent-color: var(--accent); flex: none; }
+.vol-row .ico { width: 22px; text-align: center; flex: none; }
+.vol-row .main { flex: 1; min-width: 0; }
+.vol-row .name { font-size: 13px; color: var(--fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vol-row .sub { font-size: 11px; color: var(--fg3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vol-row .sub .on { color: var(--ok); } .vol-row .sub .warn { color: var(--med); }
+.vol-row.inc { opacity: .6; }
+.vol-children:empty { display: none; }
+.vol-foot { display: flex; align-items: center; gap: 10px; margin-top: 14px; border-top: 1px solid var(--line); padding-top: 12px; }
+.vol-busy { font-size: 12px; color: var(--fg3); }
+.spaces .space.add { color: var(--fg3); font-size: 12.5px; }
+.spaces .space.add:hover { color: var(--fg); }
 /* mails and events in the reader */
 .mail-head { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; font-size: 12.5px; padding-bottom: 12px; margin-bottom: 14px; border-bottom: 1px solid var(--line); }
 .mail-head dt { color: var(--fg3); } .mail-head dd { margin: 0; color: var(--fg2); word-break: break-word; }

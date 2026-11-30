@@ -50,6 +50,7 @@
           <button id="spaceBack" class="head-btn hidden" title="Remonter">‹</button>
           <span id="spaceTitle" class="view-title">Explorateur</span>
           <div class="view-actions">
+            <button id="btnVolumes" class="head-btn" title="Mes volumes : OneDrive, disques, dossiers"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="6" rx="1.5"/><rect x="3" y="13" width="18" height="6" rx="1.5"/><path d="M7 8h.01M7 16h.01"/></svg></button>
             <button id="btnFind" class="head-btn" title="Chercher un dossier ou une note ici (Ctrl+Alt+F)"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5.5 5.5"/></svg></button>
             <button id="btnNew" class="head-btn" title="Nouvelle note (Ctrl+N)"><svg viewBox="0 0 24 24"><path d="M13 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9z"/><path d="M12 11v6M9 14h6"/></svg></button>
             <button id="btnNewFolder" class="head-btn" title="Nouveau dossier"><svg viewBox="0 0 24 24"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2h8.5A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/><path d="M12 10v6M9 13h6"/></svg></button>
@@ -320,6 +321,18 @@
     <div class="modal-box switcher-box">
       <input id="switcherInput" placeholder="Note ou dossier…  (Entrée : ouvrir · dossier = l'afficher seul)" autocomplete="off">
       <div id="switcherList" class="switcher-list"></div>
+    </div>
+  </div>
+
+  <!-- "Mes volumes": OneDrive, Google Drive, disks and folders plugged into the brain -->
+  <div id="volModal" class="modal acc-modal hidden">
+    <div class="acc-box" role="dialog" aria-labelledby="volHeading">
+      <div class="hist-head"><h3 id="volHeading">Mes volumes</h3><button class="icon-btn small" data-close title="Fermer (Échap)">✕</button></div>
+      <div class="acc-body">
+        <p class="vol-intro">Coche ce que Cortex peut lire. Les fichiers restent où ils sont : rien n'est copié ni envoyé. Notes, PDF, Word, Excel, PowerPoint… sont trouvables et lisibles par l'assistant. Les fichiers OneDrive / Google Drive « en ligne uniquement » ne sont pas téléchargés sans ton accord.</p>
+        <div id="volList" class="vol-list"></div>
+        <div class="vol-foot"><button id="volPick" class="btn-ghost small">Choisir un autre dossier…</button><span id="volBusy" class="vol-busy"></span></div>
+      </div>
     </div>
   </div>
 
