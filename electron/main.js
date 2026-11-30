@@ -165,6 +165,14 @@ ipcMain.handle('cortex:clear-api-key', async (e) => {
   return { ok: true };
 });
 ipcMain.handle('cortex:reveal', (e, dir) => (fromApp(e) && fs.existsSync(String(dir)) ? shell.openPath(String(dir)) : null));
+// open a document of the brain in its own application (Word, Excel...): documents only, never a program
+const OPENABLE = /\.(pdf|docx|xlsx|pptx|odt|ods|odp|txt|csv)$/i;
+ipcMain.handle('cortex:open-file', (e, file) => {
+  const f = String(file || '');
+  if (!fromApp(e) || !OPENABLE.test(f) || !path.isAbsolute(f)) return null;
+  try { if (!fs.statSync(f).isFile()) return null; } catch { return null; }
+  return shell.openPath(f);
+});
 
 function mcpCommand() {
   const mcp = app.isPackaged

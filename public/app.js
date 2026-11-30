@@ -160,8 +160,9 @@ function renderTree() {
     for (const n of node.files.sort((a, b) => a.id.localeCompare(b.id))) {
       const active = state.current?.id === n.id ? 'active' : '';
       const pdf = n.kind === 'pdf';
-      const label = pdf ? n.id.split('/').pop().replace(/\.pdf$/i, '') : n.id.split('/').pop();
-      html += `<div class="file ${active} ${pdf ? 'pdf' : ''}" draggable="true" data-id="${esc(n.id)}" title="${esc(n.id)}" style="--d:${depth}">${esc(label)}</div>`;
+      const doc = n.kind === 'doc';
+      const label = pdf || doc ? n.id.split('/').pop().replace(/\.[^.]+$/, '') : n.id.split('/').pop();
+      html += `<div class="file ${active} ${pdf ? 'pdf' : ''} ${doc ? 'doc' : ''}" ${doc ? `data-ext="${esc(n.docType)}"` : ''} draggable="true" data-id="${esc(n.id)}" title="${esc(n.id)}" style="--d:${depth}">${esc(label)}</div>`;
     }
     return html;
   };
@@ -479,7 +480,7 @@ async function runSenseSearch(q, box) {
   const hi = res[0]?.score || 1; const lo = res[res.length - 1]?.score || 0;
   const rel = (x) => Math.max(8, Math.round(((x - lo) / Math.max(hi - lo, 1e-6)) * 100));
   box.innerHTML = senseStatusLine(st) + (res.length
-    ? res.map((r) => `<div class="result" data-id="${esc(r.id)}" title="${esc(r.id)}"><span class="r-title">${esc(r.id.split('/').pop())}${r.kind === 'pdf' ? `<span class="r-kind">PDF${r.page ? ' p.' + r.page : ''}</span>` : ''}</span><span class="r-score" title="Proximité de sens"><i style="width:${rel(r.score)}%"></i></span><span class="r-snip">${esc(r.excerpt)}</span></div>`).join('')
+    ? res.map((r) => `<div class="result" data-id="${esc(r.id)}" title="${esc(r.id)}"><span class="r-title">${esc(r.id.split('/').pop())}${r.kind === 'pdf' ? `<span class="r-kind">PDF${r.page ? ' p.' + r.page : ''}</span>` : r.kind === 'doc' ? `<span class="r-kind">${esc(r.id.split('.').pop().toUpperCase())}</span>` : ''}</span><span class="r-score" title="Proximité de sens"><i style="width:${rel(r.score)}%"></i></span><span class="r-snip">${esc(r.excerpt)}</span></div>`).join('')
     : '<div class="empty">Rien d\'analysé pour l\'instant.</div>');
 }
 $('#searchResults').addEventListener('click', async (e) => {
@@ -533,7 +534,7 @@ async function runSearch() {
     return parts.length > 1 ? `${top} · ${parts[parts.length - 1]}` : top;
   };
   box.innerHTML = res.length
-    ? res.map((r) => `<div class="result" data-id="${esc(r.id)}" title="${esc(r.id)}"><span class="r-title">${hlName(r.id.split('/').pop(), r.terms)}${r.kind === 'pdf' ? '<span class="r-kind">PDF</span>' : ''}</span><span class="r-where">${esc(hint(r.id))}</span>${snip(r.hits?.[0])}</div>`).join('')
+    ? res.map((r) => `<div class="result" data-id="${esc(r.id)}" title="${esc(r.id)}"><span class="r-title">${hlName(r.id.split('/').pop(), r.terms)}${r.kind === 'pdf' || r.kind === 'doc' ? `<span class="r-kind">${esc(r.id.split('.').pop().toUpperCase())}</span>` : ''}</span><span class="r-where">${esc(hint(r.id))}</span>${snip(r.hits?.[0])}</div>`).join('')
     : '<div class="empty">Aucun résultat<br><small>Astuce : vérifie le dossier sélectionné, ou retire un filtre.</small></div>';
 }
 const SEARCH_HELP = `<div class="search-help"><b>Chercher dans tes notes</b><br>
@@ -695,7 +696,7 @@ function renderDiff(rows) {
 }
 async function openHistory() {
   const cur = state.current;
-  if (!cur || cur.data?.kind === 'pdf') return;
+  if (!cur || cur.data?.kind === 'pdf' || cur.data?.kind === 'doc') return;
   if (cur.dirty) await save();
   const r = await api('/api/history?id=' + encodeURIComponent(cur.id)).catch(() => ({ versions: [] }));
   Object.assign(histState, { id: cur.id, versions: r.versions || [], sel: null, content: '' });
@@ -987,6 +988,7 @@ function starColor(n) {
   if (n.type === 'tag') return '#8fd8c0';
   if (n.id.startsWith('Thèmes/')) return '#ffffff';
   if (n.kind === 'pdf') return '#ffb38a'; // PDFs: warm stars
+  if (n.kind === 'doc') return '#9cc8ff'; // documents: cool blue stars
   const key = sourceKey(n);
   return key ? hashColor(key) : '#e8e8ea';
 }
@@ -1198,6 +1200,8 @@ async function brainNote(n) {
   links.innerHTML = [...ins.slice(0, 20).map((id) => chip(id, 'in')), ...outs.slice(0, 20).map((id) => chip(id, 'out'))].join('');
   if (note.kind === 'pdf') {
     body.innerHTML = `<iframe src="${esc(note.fileUrl)}#view=FitH&toolbar=0" title="PDF"></iframe>`;
+  } else if (note.kind === 'doc') {
+    body.innerHTML = docHtml(note);
   } else {
     body.innerHTML = renderMarkdown(note.content || '') || '<div class="bn-empty">Note vide.</div>';
     fixLocalRefs(body, note.id);
@@ -1425,7 +1429,7 @@ function showView(v) {
 function setMode(m) {
   state.mode = m;
   store.set('mode', m);
-  const pdf = state.current?.data?.kind === 'pdf';
+  const pdf = state.current?.data?.kind === 'pdf' || state.current?.data?.kind === 'doc';
   $('#panes').className = 'panes mode-' + m + (pdf ? ' hidden' : '');
   $$('#modeSeg button').forEach((b) => b.classList.toggle('active', b.dataset.mode === m));
   $('#toolbar').classList.toggle('hidden', pdf || m === 'read' || !state.format);
@@ -1435,8 +1439,10 @@ function setMode(m) {
 const fmtSize = (b) => (b > 1048576 ? (b / 1048576).toFixed(1) + ' Mo' : Math.max(1, Math.round(b / 1024)) + ' Ko');
 function showPdf(note) {
   const pdf = note.kind === 'pdf';
+  const file = pdf || note.kind === 'doc';
   $('#pdfPane').classList.toggle('hidden', !pdf);
-  ['#btnCopy', '#btnPrint', '#btnFormat', '#btnHistory'].forEach((s) => $(s).classList.toggle('hidden', pdf));
+  showDoc(note);
+  ['#btnCopy', '#btnPrint', '#btnFormat', '#btnHistory'].forEach((s) => $(s).classList.toggle('hidden', file));
   setMode(state.mode); // hides the editor panes for a PDF
   if (!pdf) { if ($('#pdfFrame').getAttribute('src')) $('#pdfFrame').setAttribute('src', 'about:blank'); return; }
   $('#pdfFrame').setAttribute('src', note.fileUrl + '#view=FitH');
@@ -1465,6 +1471,67 @@ $('#pdfReveal').addEventListener('click', () => {
   if (!f) return;
   const dir = f.replace(/[\\/][^\\/]+$/, '');
   if (desktop) desktop.reveal(dir); else toast(dir, 4000);
+});
+
+// ---------------- documents: Word, Excel, PowerPoint, LibreOffice, text (read-only) ----------------
+const DOC_APP = { docx: 'Word', xlsx: 'Excel', pptx: 'PowerPoint', odt: 'LibreOffice', ods: 'LibreOffice', odp: 'LibreOffice', txt: 'le bloc-notes', csv: 'Excel' };
+function docHtml(note) {
+  if (note.textStatus === 'cloud') {
+    return `<div class="doc-cloud"><div class="big">☁</div><b>Fichier en ligne uniquement</b>
+      Il est dans ton OneDrive / Google Drive mais pas sur ce PC. Cortex ne télécharge rien sans te le demander.
+      <br><button class="btn-primary" data-cloud-read>Lire ce fichier (le télécharger)</button>
+      <small>Pour tout un dossier : clic droit dessus dans l'Explorateur Windows → « Toujours conserver sur cet appareil ». Cortex le lira tout seul.</small></div>`;
+  }
+  if (note.textStatus === 'pending') return '<div class="doc-cloud"><b>Lecture du document…</b>Quelques secondes.</div>';
+  if (note.textStatus === 'error') return `<div class="doc-cloud"><b>Document illisible</b>${esc(note.textError || '')}</div>`;
+  if (note.textStatus === 'empty' || !note.content) return '<div class="doc-cloud"><b>Aucun texte dans ce document</b>(images seulement ?)</div>';
+  const t = note.docType;
+  if (t === 'xlsx' || t === 'ods' || t === 'csv' || t === 'txt') {
+    // spreadsheets: one block per sheet, columns aligned by tabs
+    return note.content.split(/\n?--- feuille (.+?) ---\n/).map((part, i, all) => (i % 2 === 1 ? `<div class="doc-sheet-title">${esc(part)}</div>` : part.trim() || (all.length === 1) ? `<pre class="doc-sheet">${esc(part)}</pre>` : '')).join('');
+  }
+  // Word / PowerPoint / LibreOffice text: headings and lists were kept as Markdown
+  // the document's own "<" are text, not HTML (else "ACME <SAS>" would lose "<SAS>")
+  // one line of the document = one paragraph (Markdown would glue single lines together), list items stay grouped
+  const md = note.content.replace(/</g, '&lt;').replace(/\n(?!- )/g, '\n\n').replace(/^--- diapo (\d+) ---$/gm, '\n---\n\n<small>Diapo $1</small>\n').replace(/^\s*---\n/, '');
+  return renderMarkdown(md);
+}
+function showDoc(note) {
+  const doc = note.kind === 'doc';
+  $('#docPane').classList.toggle('hidden', !doc);
+  if (!doc) return;
+  const status = { ok: 'texte lisible par Claude', pending: '<span class="warn">lecture en cours…</span>', cloud: '<span class="warn">en ligne uniquement</span>', error: '<span class="warn">illisible</span>', empty: '<span class="warn">pas de texte</span>' }[note.textStatus] || '';
+  $('#docInfo').innerHTML = `<b>${esc(note.typeLabel || note.docType)}</b> · ${fmtSize(note.size || 0)}${note.words ? ' · ' + note.words + ' mots' : ''} · ${status}`;
+  $('#docOpen').textContent = 'Ouvrir dans ' + (DOC_APP[note.docType] || 'son application');
+  $('#docOpen').classList.toggle('hidden', !desktop?.openFile);
+  const body = $('#docBody');
+  body.className = 'doc-body' + (['docx', 'odt', 'pptx', 'odp'].includes(note.docType) ? ' markdown preview' : '');
+  body.innerHTML = docHtml(note);
+  body.scrollTop = 0;
+  $('#sbWords').textContent = '';
+}
+$('#docAsk').addEventListener('click', () => {
+  aiState.useNote = true;
+  setPanel(true);
+  setRightTab('ai');
+  renderAiCtx();
+  $('#aiInput').placeholder = 'Ex : résume ce document, quels montants y figurent, qu\'est-ce que je dois faire…';
+  $('#aiInput').focus();
+});
+$('#docOpen').addEventListener('click', () => { const f = state.current?.data?.filePath; if (f && desktop?.openFile) desktop.openFile(f); });
+$('#docReveal').addEventListener('click', () => {
+  const f = state.current?.data?.filePath;
+  if (!f) return;
+  const dir = f.replace(/[\\/][^\\/]+$/, '');
+  if (desktop) desktop.reveal(dir); else toast(dir, 4000);
+});
+async function readCloudFile(id) {
+  try { await api('/api/cloud-read', { method: 'POST', body: { id } }); } catch (e) { toast(e.message); return; }
+  toast('Téléchargement et lecture en cours… (le texte arrive tout seul)', 3000);
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-cloud-read]');
+  if (b && state.current) { b.disabled = true; b.textContent = 'Téléchargement…'; readCloudFile(state.current.id); }
 });
 
 // drop a PDF anywhere (except on the editor) -> added to the folder you're looking at
@@ -2527,6 +2594,7 @@ function connectEvents() {
     if (msg.ids.includes(cur.id)) {
       let note;
       try { note = await api('/api/note?id=' + encodeURIComponent(cur.id)); } catch { toast('La note ouverte a été supprimée sur le disque'); return; }
+      if (note.kind === 'doc' || note.kind === 'pdf') { cur.data = note; showPdf(note); return; }
       if (note.content !== $('#editor').value && note.content !== cur.saved) {
         if (!cur.dirty) {
           const pos = $('#editor').selectionStart;

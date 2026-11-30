@@ -53,6 +53,7 @@ const TOOLS = [
         id: { type: 'string' },
         page_from: { type: 'number', description: 'PDF only: first page (1-based)' },
         page_to: { type: 'number', description: 'PDF only: last page' },
+        offset: { type: 'number', description: 'Long documents (Word, Excel...): start position given by the previous read' },
       },
       required: ['id'],
     },
@@ -147,6 +148,7 @@ async function callTool(name, a = {}) {
         throw new Error(`Note "${a.id}" not found.${sugg.length ? ' Did you mean: ' + sugg.join(', ') : ''}`);
       }
       if (n.kind === 'pdf') return vault.pdfView(n, a);
+      if (n.kind === 'doc') return vault.docView(n, a);
       const att = vault.attachments(n.id);
       return {
         id: n.id, file: vault.realPath(n.id), tags: n.tags, frontmatter: n.frontmatter, content: n.content,

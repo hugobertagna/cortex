@@ -11,6 +11,7 @@ const ai = require('./lib/ai'); // engine 2: Anthropic API key
 const aiClaude = require('./lib/ai-claude'); // engine 1 (preferred): the user's Claude sign-in via Claude Code
 const models = require('./lib/models'); // model + effort picker of the assistant
 const { Semantic } = require('./lib/semantic'); // search by meaning (local embeddings)
+const { isDoc, TYPE_LABEL } = require('./lib/docs'); // Word, Excel, PowerPoint, LibreOffice, .txt/.csv
 const term = require('./lib/term'); // integrated terminal
 
 // Which engine answers: the Claude account when signed in, else an API key if one is set.
@@ -61,7 +62,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   let flushTimer = null;
   let brainTimer = null;
   const onFsEvent = (base) => (_type, file) => {
-    if (!file || !/\.(md|pdf)$/i.test(file)) return;
+    if (!file || !(/\.(md|pdf)$/i.test(file) || isDoc(file))) return;
     const full = path.join(base, file);
     if (base === VAULT_DIR) {
       const rel = file.split(path.sep).join('/');
@@ -76,11 +77,12 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
         const isPdf = /\.pdf$/i.test(f);
         const mnt = vault._mountFor(f);
         if (isPdf && mnt && !mnt.pdf) continue; // PDFs turned off for that source
-        const before = !isPdf ? vault.notes.get(id) : null;
+        if (isDoc(f) && mnt && !mnt.docs) continue; // documents turned off for that source
+        const before = /\.md$/i.test(f) ? vault.notes.get(id) : null;
         if (before && fs.existsSync(f)) {
           try { if (fs.readFileSync(f, 'utf8') !== before.content) vault.history.snapshot(id, before.content, before.mtime, { force: true, reason: 'external' }); } catch { /* unreadable */ }
         }
-        if (fs.existsSync(f)) (isPdf ? vault._loadPdf(f) : vault._load(f));
+        if (fs.existsSync(f)) vault._loadFile(f);
         else vault.notes.delete(id);
         ids.push(id);
       }
@@ -184,7 +186,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     .replace(/\{\{\s*date\s*\}\}/g, date)
     .replace(/\{\{\s*time\s*\}\}/g, new Date().toTimeString().slice(0, 5));
 
-  const noteSummary = (n) => ({ id: n.id, title: n.title, folder: n.folder, tags: n.tags, mtime: n.mtime, isTemplate: n.isTemplate, words: n.words, kind: n.kind || 'md' });
+  const noteSummary = (n) => ({ id: n.id, title: n.title, folder: n.folder, tags: n.tags, mtime: n.mtime, isTemplate: n.isTemplate, words: n.words, kind: n.kind || 'md', ...(n.docType ? { docType: n.docType } : {}) });
 
   // ---------- files next to notes (images, PDFs) ----------
   // Notes from other places (Obsidian, courses...) reference images relative to THEIR folder,
@@ -315,7 +317,8 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     if (p === '/api/note' && m === 'GET') {
       const n = vault.read(q.get('id'));
       if (!n) return send(res, 404, { error: 'Note not found' });
-      const extra = n.kind === 'pdf' ? { numPages: n.numPages, textStatus: n.textStatus, textError: n.textError || null, size: n.size, fileUrl: '/api/file?id=' + encodeURIComponent(n.id), filePath: n.file } : {};
+      const extra = n.kind === 'pdf' ? { numPages: n.numPages, textStatus: n.textStatus, textError: n.textError || null, size: n.size, fileUrl: '/api/file?id=' + encodeURIComponent(n.id), filePath: n.file }
+        : n.kind === 'doc' ? { docType: n.docType, typeLabel: TYPE_LABEL['.' + n.docType], textStatus: n.textStatus, textError: n.textError || null, size: n.size, filePath: n.file } : {};
       return send(res, 200, { ...noteSummary(n), ...extra, frontmatter: n.frontmatter, content: n.kind === 'pdf' ? '' : n.content, outgoing: vault.outgoing(n.id), backlinks: vault.backlinks(n.id) });
     }
     // a file of the vault: by note id (PDF) or relative to a note (images/PDFs referenced in Markdown)
@@ -410,6 +413,11 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     if (p === '/api/semantic/search') {
       try { return send(res, 200, await semantic.search(q.get('q') || '', { limit: Math.min(Number(q.get('limit') || 20), 50), folder: q.get('folder') || null })); }
       catch (e) { return send(res, 409, { error: e.message, status: semantic.status() }); }
+    }
+    // read an online-only PDF / document anyway (Windows downloads it from OneDrive, Google Drive...)
+    if (p === '/api/cloud-read' && m === 'POST') {
+      const { id } = await readBody(req);
+      try { vault.readCloudFile(String(id || '')); return send(res, 200, { ok: true }); } catch (e) { return send(res, 400, { error: e.message }); }
     }
     if (p === '/api/tags') return send(res, 200, vault.tags());
     if (p === '/api/stats') return send(res, 200, vault.stats());
