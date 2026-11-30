@@ -456,6 +456,17 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       try { return send(res, 200, await accounts.add(b)); } catch (e) { return send(res, 400, { error: e.message }); }
     }
     if (p === '/api/accounts' && m === 'DELETE') return send(res, 200, { ok: accounts.remove(q.get('id')) });
+    if (p === '/api/accounts/settings' && m === 'GET') return send(res, 200, accounts.settings());
+    // Outlook: device code sign-in; the page shows the code, the user signs in on Microsoft's site
+    if (p === '/api/accounts/microsoft' && m === 'POST') {
+      const { clientId, label } = await readBody(req);
+      try { return send(res, 200, await accounts.startMicrosoft({ clientId, label })); } catch (e) { return send(res, 400, { error: e.message }); }
+    }
+    if (p === '/api/accounts/microsoft' && m === 'GET') {
+      const f = accounts.flowStatus(q.get('flow'));
+      return f ? send(res, 200, f) : send(res, 404, { error: 'Connexion introuvable' });
+    }
+    if (p === '/api/accounts/microsoft/cancel' && m === 'POST') { const { flowId } = await readBody(req); accounts.cancelFlow(flowId); return send(res, 200, { ok: true }); }
     if (p === '/api/accounts/sync' && m === 'POST') {
       const { id } = await readBody(req);
       accounts.sync(String(id || '')).catch(() => {});

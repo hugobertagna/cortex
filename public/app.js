@@ -2266,7 +2266,7 @@ function onProfileEvent(suggestions) {
 }
 
 // ---------------- connected accounts: Gmail, Google / Outlook / iCloud calendars ----------------
-const ACC_ICON = { gmail: '✉', ics: '📅', caldav: '☁' };
+const ACC_ICON = { gmail: '✉', ics: '📅', caldav: '☁', outlook: '✉' };
 const ACC_FORMS = {
   gmail: { type: 'gmail', html: `<ol>
       <li>Active la <b>validation en deux étapes</b> de ton compte Google (obligatoire pour l'étape suivante).</li>
@@ -2282,13 +2282,25 @@ const ACC_FORMS = {
       <li>Copie l'<b>adresse secrète au format iCal</b> (elle finit par <code>basic.ics</code>). Un lien par agenda.</li></ol>
     <label>Adresse secrète iCal<input name="url" required placeholder="https://calendar.google.com/calendar/ical/…/private-…/basic.ics"></label>
     <label>Nom affiché<input name="label" value="Google Agenda"></label>` },
-  outlook: { type: 'ics', html: `<ol>
+  outlook: { type: 'microsoft', html: `<div>Mails <b>et</b> calendriers Outlook.com / Hotmail / Live, avec la connexion officielle Microsoft : tu te connectes sur le site de Microsoft, Cortex ne voit jamais ton mot de passe.</div>
+    <details id="msGuide"><summary><b>Première fois : inscrire Cortex chez Microsoft</b> (≈ 15 min, une seule fois, gratuit)</summary><ol>
+      <li><b>Un annuaire Microsoft est nécessaire</b> (un compte Outlook seul ne peut pas inscrire d'application) : crée un <a href="#" data-ext="https://azure.microsoft.com/free">compte Azure gratuit</a> avec ton compte Outlook. Microsoft demande une carte bancaire pour vérifier ton identité, sans la débiter ; rien n'est payant ici.</li>
+      <li>Ouvre <a href="#" data-ext="https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade">entra.microsoft.com → Inscriptions d'applications</a> → <b>Nouvelle inscription</b>.</li>
+      <li>Nom : <code>Cortex</code>. Types de comptes : <b>Comptes Microsoft personnels uniquement</b>. URI de redirection : plateforme <b>Client public/natif (mobile et bureau)</b>, valeur <code>https://login.microsoftonline.com/common/oauth2/nativeclient</code>. Clique <b>Inscrire</b>.</li>
+      <li>Menu <b>Authentification</b> : « Autoriser les flux de clients publics » → <b>Oui</b> → Enregistrer.</li>
+      <li>Menu <b>Autorisations d'API</b> → Ajouter → Microsoft Graph → Autorisations déléguées : <code>Mail.Read</code>, <code>Calendars.Read</code>, <code>User.Read</code>, <code>offline_access</code>.</li>
+      <li>Menu <b>Vue d'ensemble</b> : copie l'<b>ID d'application (client)</b> et colle-le ci-dessous.</li></ol></details>
+    <label>ID d'application (client)<input name="clientId" required placeholder="00000000-0000-0000-0000-000000000000" pattern="[0-9a-fA-F-]{36}"></label>
+    <label>Nom affiché<input name="label" value="Outlook"></label>
+    <div class="warn">Toute la boîte est récupérée en arrière-plan (sauf courrier indésirable et éléments supprimés), plus tous tes calendriers.</div>
+    <div class="alt">Sans inscription : <a href="#" data-acc-switch="outlookIcs">brancher seulement le calendrier par son lien ICS</a>.</div>`, submit: 'Se connecter avec Microsoft' },
+  outlookIcs: { type: 'ics', html: `<ol>
       <li>Ouvre <a href="#" data-ext="https://outlook.live.com/calendar/0/options/calendar/SharedCalendars">Outlook → Paramètres → Calendrier → Calendriers partagés</a>.</li>
       <li>Sous <b>Publier un calendrier</b>, choisis ton calendrier et « Peut afficher tous les détails », puis <b>Publier</b>.</li>
       <li>Copie le lien <b>ICS</b>.</li></ol>
     <label>Lien ICS<input name="url" required placeholder="https://outlook.live.com/owa/calendar/…/calendar.ics"></label>
     <label>Nom affiché<input name="label" value="Outlook"></label>
-    <div class="warn">Les mails Outlook / Hotmail ne sont pas encore pris en charge : Microsoft impose une connexion OAuth qui demande d'inscrire Cortex chez Microsoft.</div>` },
+    <div class="alt"><a href="#" data-acc-switch="outlook">← Mails et calendriers avec la connexion Microsoft</a></div>` },
   icloud: { type: 'caldav', html: `<ol>
       <li>Va sur <a href="#" data-ext="https://account.apple.com/account/manage">ton compte Apple</a> → <b>Connexion et sécurité</b> → <b>Mots de passe pour app</b>.</li>
       <li>Génère un mot de passe nommé « Cortex » et colle-le ci-dessous.</li></ol>
@@ -2302,9 +2314,11 @@ function renderAccounts() {
   const list = accState.list;
   $('#accList').innerHTML = list.length ? list.map((a) => {
     const s = a.syncing;
+    const n = (k, word) => `${k.toLocaleString('fr-FR')} ${word}${k > 1 ? 's' : ''}`;
     const what = a.type === 'gmail' ? 'mails' : 'événements';
+    const counts = a.type === 'outlook' && a.mails != null ? `${n(a.mails, 'mail')}, ${n(a.events, 'événement')}` : n(a.count, what.slice(0, -1));
     const st = s ? `Synchronisation… ${s.total ? `${s.done.toLocaleString('fr-FR')} / ${s.total.toLocaleString('fr-FR')} nouveaux ${what}` : 'connexion'}`
-      : a.error ? `⚠ ${a.error}` : a.lastSync ? `À jour · ${a.count.toLocaleString('fr-FR')} ${what} · ${ago(a.lastSync)}` : 'En attente de la première synchro';
+      : a.error ? `⚠ ${a.error}` : a.lastSync ? `À jour · ${counts} · ${ago(a.lastSync)}` : 'En attente de la première synchro';
     return `<div class="acc-item" data-aid="${esc(a.id)}"><span class="ico">${ACC_ICON[a.type] || '•'}</span>
       <div class="main"><div class="name">${esc(a.label)}<small>${esc(a.typeLabel)}${a.user ? ' · ' + esc(a.user) : ''}</small></div>
       <div class="st ${a.error && !s ? 'err' : ''}">${esc(st)}</div>${s && s.total ? `<div class="bar"><i style="width:${Math.round((s.done / s.total) * 100)}%"></i></div>` : ''}</div>
@@ -2312,9 +2326,53 @@ function renderAccounts() {
   }).join('') : '<div class="acc-empty">Aucun compte connecté. Branche tes mails et tes agendas : l\'assistant pourra répondre à « qu\'est-ce que j\'ai demain ? » ou « est-ce que j\'ai reçu la facture de… ».</div>';
 }
 function renderAccForm() {
-  $$('#accTypes [data-acc]').forEach((b) => b.classList.toggle('active', b.dataset.acc === accState.kind));
-  $('#accForm').innerHTML = ACC_FORMS[accState.kind].html + '<div class="row"><button class="btn-primary" type="submit">Vérifier et ajouter</button><span class="msg" id="accMsg"></span></div>';
+  $$('#accTypes [data-acc]').forEach((b) => b.classList.toggle('active', b.dataset.acc === accState.kind.replace('Ics', '')));
+  const f = ACC_FORMS[accState.kind];
+  $('#accForm').innerHTML = f.html + `<div class="row"><button class="btn-primary" type="submit">${f.submit || 'Vérifier et ajouter'}</button><span class="msg" id="accMsg"></span></div>`;
+  if (accState.kind === 'outlook') {
+    api('/api/accounts/settings').then((s) => {
+      const inp = $('#accForm [name=clientId]');
+      if (inp && s.msClientId && !inp.value) inp.value = s.msClientId; // registered once, reused
+      if (!s.msClientId) $('#msGuide')?.setAttribute('open', '');
+    }).catch(() => {});
+  }
 }
+// Outlook: show the code to type on Microsoft's page, then wait for the sign-in
+async function microsoftSignIn(body) {
+  const flow = await api('/api/accounts/microsoft', { method: 'POST', body: { clientId: body.clientId, label: body.label } });
+  accState.flow = flow.flowId;
+  const open = () => (desktop ? desktop.openExternal(flow.url) : window.open(flow.url, '_blank', 'noopener'));
+  $('#accForm').innerHTML = `<div class="ms-code">Ouvre la page Microsoft et tape ce code :
+    <div class="code">${esc(flow.userCode)}</div>
+    <div class="row"><button type="button" class="btn-primary" id="msOpen">Ouvrir la page Microsoft</button><button type="button" class="btn-ghost small" id="msCopy">Copier le code</button><button type="button" class="link-btn" id="msCancel">Annuler</button></div>
+    <small id="msWait">En attente de ta connexion sur ${esc(flow.url.replace(/^https?:\/\//, ''))}… (connecte-toi avec ton compte Outlook et accepte les autorisations)</small></div>`;
+  $('#msOpen').onclick = open;
+  $('#msCopy').onclick = () => navigator.clipboard.writeText(flow.userCode).then(() => toast('Code copié'));
+  $('#msCancel').onclick = () => { api('/api/accounts/microsoft/cancel', { method: 'POST', body: { flowId: flow.flowId } }).catch(() => {}); accState.flow = null; renderAccForm(); };
+  open();
+  while (accState.flow === flow.flowId) {
+    await new Promise((r) => setTimeout(r, 2000));
+    if (accState.flow !== flow.flowId) return;
+    const st = await api('/api/accounts/microsoft?flow=' + flow.flowId).catch(() => null);
+    if (!st || st.status === 'waiting') continue;
+    accState.flow = null;
+    if (st.status === 'done') {
+      $('#accForm').innerHTML = `<div class="ms-code"><b>Connecté${st.user ? ' : ' + esc(st.user) : ''}</b><small>Synchronisation des mails et calendriers en cours.</small></div>`;
+      accState.list = await api('/api/accounts').catch(() => accState.list);
+      renderAccounts();
+      setTimeout(renderAccForm, 4000);
+    } else if (st.status === 'error') {
+      renderAccForm();
+      $('#accMsg').className = 'msg err';
+      $('#accMsg').textContent = st.error;
+    }
+    return;
+  }
+}
+$('#accForm').addEventListener('click', (e) => {
+  const sw = e.target.closest('[data-acc-switch]');
+  if (sw) { e.preventDefault(); accState.kind = sw.dataset.accSwitch; renderAccForm(); }
+});
 async function openAccounts() {
   $('#accModal').classList.remove('hidden');
   accState.list = await api('/api/accounts').catch(() => []);
@@ -2338,6 +2396,10 @@ $('#accForm').addEventListener('submit', async (e) => {
   btn.disabled = true;
   $('#accMsg').className = 'msg';
   $('#accMsg').textContent = 'Vérification…';
+  if (body.type === 'microsoft') {
+    try { await microsoftSignIn(body); } catch (err) { btn.disabled = false; $('#accMsg').className = 'msg err'; $('#accMsg').textContent = err.message; }
+    return;
+  }
   try {
     await api('/api/accounts', { method: 'POST', body });
     $('#accMsg').className = 'msg ok';
