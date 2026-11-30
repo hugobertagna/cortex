@@ -42,6 +42,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   const vault = new Vault(VAULT_DIR).scan();
   try { generateHubs(vault); } catch (e) { console.error('hubs:', e.message); }
   vault.exportBrain();
+  setTimeout(() => { try { vault.search('cortex-warmup-index'); } catch { /* best effort */ } }, 1500); // build the search index before the first search
   let ALLOWED_HOSTS = new Set();
 
   // ---------- live updates (SSE) ----------
@@ -394,7 +395,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       return send(res, 200, vault.graph({ includeTags: q.get('tags') === '1', includeGhosts: q.get('ghosts') !== '0' }));
     }
     if (p === '/api/neighbors') return send(res, 200, vault.neighbors(q.get('id'), Number(q.get('depth') || 1)));
-    if (p === '/api/search') return send(res, 200, vault.search(q.get('q'), { limit: Number(q.get('limit') || 40), folder: q.get('folder') || null }));
+    if (p === '/api/search') return send(res, 200, vault.search(q.get('q'), { limit: Number(q.get('limit') || 40), folder: q.get('folder') || null, withHits: q.get('hits') === '1' }));
     if (p === '/api/tags') return send(res, 200, vault.tags());
     if (p === '/api/stats') return send(res, 200, vault.stats());
     if (p === '/api/templates') {

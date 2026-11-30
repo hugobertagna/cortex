@@ -216,6 +216,14 @@ kbd { font: 10.5px var(--mono); color: var(--fg3); border: 1px solid var(--line2
 .modal-box input, .modal-box select { background: var(--bg); border: 1px solid var(--line2); border-radius: 7px; padding: 7px 9px; outline: none; color: var(--fg); }
 .modal-box input:focus { border-color: var(--fg3); }
 .modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
+/* search results: snippet under the title + syntax help */
+.result .r-snip { display: block; flex-basis: 100%; font-size: 11.5px; line-height: 1.45; color: var(--fg3); margin-top: 2px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.result .r-snip mark, .result .r-title mark { background: rgba(242,207,99,.18); color: var(--fg); border-radius: 2px; }
+.result .r-kind { font-size: 10px; color: var(--fg3); border: 1px solid var(--line2); border-radius: 4px; padding: 0 4px; margin-left: 4px; }
+.search-help { padding: 10px 12px; font-size: 11.5px; line-height: 1.7; color: var(--fg3); }
+.search-help code { font: 11px var(--mono); color: var(--fg2); background: var(--bg3); border-radius: 4px; padding: 1px 5px; cursor: pointer; }
+.search-help code:hover { color: var(--fg); }
+.search-help b { color: var(--fg2); font-weight: 500; }
 /* version history */
 .hist-modal { padding-top: 6vh; }
 .hist-box { width: min(1000px, calc(100vw - 32px)); height: min(680px, 86vh); background: var(--bg2); border: 1px solid var(--line2); border-radius: 12px; box-shadow: var(--shadow); display: flex; flex-direction: column; overflow: hidden; }
@@ -380,6 +388,8 @@ kbd { font: 10.5px var(--mono); color: var(--fg3); border: 1px solid var(--line2
 .result:hover .r-title { color: var(--fg); }
 .result .r-where { flex: none; max-width: 40%; font-size: 11px; color: var(--fg3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .results .empty { color: var(--fg3); font-size: 12px; padding: 4px 14px; }
+.result:has(.r-snip) { height: auto; flex-wrap: wrap; row-gap: 0; padding-top: 4px; padding-bottom: 5px; }
+.result:has(.r-snip) .r-snip { display: -webkit-box; }
 
 /* ---------- right panel: tabs (Liens | Assistant) ---------- */
 .sidebar.right { padding: 0; display: flex; flex-direction: column; overflow: hidden; }

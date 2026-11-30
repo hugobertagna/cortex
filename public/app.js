@@ -340,7 +340,7 @@ function renderRecent() {
 }
 $('#recentList').addEventListener('click', (e) => { const f = e.target.closest('.file'); if (f) openNote(f.dataset.id); });
 
-// ---------------- search: titles only ----------------
+// ---------------- search (syntax: lib/search.js) ----------------
 let searchTimer;
 $('#search').addEventListener('input', () => {
   clearTimeout(searchTimer);
@@ -361,14 +361,21 @@ async function runSearch() {
   const q = $('#search').value.trim();
   const box = $('#searchResults');
   renderSearchScope();
-  if (!q) { box.innerHTML = '<div class="empty">Tape un mot, un titre ou #tag</div>'; return; }
+  if (!q) { box.innerHTML = SEARCH_HELP; return; }
   const s = state.scope;
   const folder = s && s !== LOCAL ? '&folder=' + encodeURIComponent(s + '/') : '';
-  let res = await api('/api/search?limit=80&q=' + encodeURIComponent(q) + folder);
+  let res = await api('/api/search?hits=1&limit=80&q=' + encodeURIComponent(q) + folder);
+  if ($('#search').value.trim() !== q) return; // a newer search is on its way
   if (s === LOCAL) res = res.filter((r) => isLocalId(r.id));
   res = res.filter((r) => !r.id.startsWith('_templates/')).slice(0, 40);
-  const words = q.split(/\s+/).filter((w) => w && !w.startsWith('#')).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
-  const hl = (t) => words.length ? esc(t).replace(new RegExp('(' + words.join('|') + ')', 'gi'), '<mark>$1</mark>') : esc(t);
+  // highlight the matched terms (accent-insensitive) in the note name
+  const hlName = (name, terms) => {
+    const f = foldText(name);
+    const ranges = [];
+    for (const t of terms || []) for (let i = f.out.indexOf(t); i >= 0 && t; i = f.out.indexOf(t, i + t.length)) ranges.push([f.map[i], f.map[i + t.length]]);
+    return markRanges(name, ranges);
+  };
+  const snip = (h) => h ? `<span class="r-snip">${markRanges(h.text, h.ranges)}</span>` : '';
   // only the note name; its location is a faint hint on the right (top folder) and the full path on hover
   const hint = (id) => {
     let parts = id.split('/').slice(0, -1);
@@ -382,9 +389,32 @@ async function runSearch() {
     return parts.length > 1 ? `${top} · ${parts[parts.length - 1]}` : top;
   };
   box.innerHTML = res.length
-    ? res.map((r) => `<div class="result" data-id="${esc(r.id)}" title="${esc(r.id)}"><span class="r-title">${hl(r.id.split('/').pop())}</span><span class="r-where">${esc(hint(r.id))}</span></div>`).join('')
-    : '<div class="empty">Aucun résultat</div>';
+    ? res.map((r) => `<div class="result" data-id="${esc(r.id)}" title="${esc(r.id)}"><span class="r-title">${hlName(r.id.split('/').pop(), r.terms)}${r.kind === 'pdf' ? '<span class="r-kind">PDF</span>' : ''}</span><span class="r-where">${esc(hint(r.id))}</span>${snip(r.hits?.[0])}</div>`).join('')
+    : '<div class="empty">Aucun résultat<br><small>Astuce : vérifie le dossier sélectionné, ou retire un filtre.</small></div>';
 }
+const SEARCH_HELP = `<div class="search-help"><b>Chercher dans tes notes</b><br>
+  Accents, majuscules et petites fautes de frappe sont ignorés.<br>
+  <code data-ex='"reverse proxy"'>"phrase exacte"</code> <code data-ex="docker -kubernetes">-exclure</code> <code data-ex="#cours">#tag</code>
+  <code data-ex="titre:tp">titre:mot</code> <code data-ex="dossier:Projets">dossier:nom</code> <code data-ex="type:pdf">type:pdf</code>
+  <code data-ex="apres:2026-11-01">apres:2026-11-01</code> <code data-ex="avant:2026-06-30">avant:…</code></div>`;
+// fold accents/case like the server, keeping a map back to the original characters
+function foldText(s) {
+  let out = '';
+  const map = [];
+  for (let i = 0; i < s.length; i++) { const f = s[i].normalize('NFD').replace(/\p{M}/gu, '').toLowerCase(); for (let k = 0; k < f.length; k++) map.push(i); out += f; }
+  map.push(s.length);
+  return { out, map };
+}
+function markRanges(text, ranges) {
+  const rs = [...(ranges || [])].sort((a, b) => a[0] - b[0]);
+  let html = ''; let at = 0;
+  for (const [a, b] of rs) { if (a < at) continue; html += esc(text.slice(at, a)) + '<mark>' + esc(text.slice(a, b)) + '</mark>'; at = b; }
+  return html + esc(text.slice(at));
+}
+$('#searchResults').addEventListener('click', (e) => {
+  const ex = e.target.closest('[data-ex]');
+  if (ex) { $('#search').value = ex.dataset.ex; $('#search').focus(); runSearch(); }
+});
 function restoreSideTab() { /* kept for compatibility */ }
 
 // ---------------- folder focus (scope) = the space / folder shown in the explorer ----------------

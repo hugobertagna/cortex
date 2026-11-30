@@ -20,11 +20,11 @@ const TOOLS = [
   },
   {
     name: 'search_notes',
-    description: 'Full-text search across all notes (title + content). Supports #tag terms in the query (e.g. "ssrf #finding"). Returns ids, tags and matching snippets.',
+    description: 'Full-text search across all notes (title + content), accent/case-insensitive with typo tolerance. Query syntax: words, "exact phrase", -word to exclude, #tag or -#tag, titre:word (title only), dossier:name (folder), type:pdf or type:note, apres:YYYY-MM-DD / avant:YYYY-MM-DD (modified date). Returns ids, tags and matching snippets.',
     inputSchema: {
       type: 'object',
       properties: {
-        query: { type: 'string', description: 'Words to search; prefix a word with # to filter by tag' },
+        query: { type: 'string', description: 'e.g. "ssrf #finding", "\"reverse proxy\" -nginx", "docker dossier:Projets apres:2026-01-01"' },
         limit: { type: 'number', description: 'Max results (default 20)' },
         folder: { type: 'string', description: 'Restrict to notes whose id starts with this folder' },
       },
