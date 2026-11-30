@@ -70,6 +70,10 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
         const isPdf = /\.pdf$/i.test(f);
         const mnt = vault._mountFor(f);
         if (isPdf && mnt && !mnt.pdf) continue; // PDFs turned off for that source
+        const before = !isPdf ? vault.notes.get(id) : null;
+        if (before && fs.existsSync(f)) {
+          try { if (fs.readFileSync(f, 'utf8') !== before.content) vault.history.snapshot(id, before.content, before.mtime, { force: true, reason: 'external' }); } catch { /* unreadable */ }
+        }
         if (fs.existsSync(f)) (isPdf ? vault._loadPdf(f) : vault._load(f));
         else vault.notes.delete(id);
         ids.push(id);
@@ -339,6 +343,22 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       const { id, content } = await readBody(req);
       if (!id || typeof content !== 'string') return send(res, 400, { error: 'id and content required' });
       const n = vault.write(id, content);
+      return send(res, 200, { ok: true, id: n.id, mtime: n.mtime });
+    }
+    // ---------- version history ----------
+    if (p === '/api/history' && m === 'GET') {
+      const id = vault.read(q.get('id'))?.id || q.get('id');
+      return send(res, 200, { id, versions: vault.history.list(id) });
+    }
+    if (p === '/api/history/version' && m === 'GET') {
+      const content = vault.history.get(q.get('id'), q.get('ts'));
+      return content == null ? send(res, 404, { error: 'Version introuvable' }) : send(res, 200, { content });
+    }
+    if (p === '/api/history/restore' && m === 'POST') {
+      const { id, ts } = await readBody(req);
+      const content = vault.history.get(id, ts);
+      if (content == null) return send(res, 404, { error: 'Version introuvable' });
+      const n = vault.write(id, content, { force: true, reason: 'restore' }); // the replaced version stays in the history
       return send(res, 200, { ok: true, id: n.id, mtime: n.mtime });
     }
     if (p === '/api/note' && m === 'POST') {

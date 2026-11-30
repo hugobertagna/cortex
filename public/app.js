@@ -471,6 +471,112 @@ async function refreshCurrentMeta() {
   } catch { /* deleted */ }
 }
 
+// ---------------- version history ----------------
+const histState = { id: null, versions: [], sel: null, mode: 'diff', content: '' };
+const fmtWhen = (ms) => {
+  const d = new Date(ms);
+  const mins = Math.round((Date.now() - ms) / 60000);
+  if (mins < 1) return "à l'instant";
+  if (mins < 60) return `il y a ${mins} min`;
+  const hm = d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+  const day = (x) => new Date(x).toDateString();
+  if (day(ms) === day(Date.now())) return `aujourd'hui ${hm}`;
+  if (day(ms) === day(Date.now() - 864e5)) return `hier ${hm}`;
+  return d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: d.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' }) + ' ' + hm;
+};
+const HIST_WHY = { ai: 'modifiée par l\'IA', restore: 'avant restauration', links: 'avant renommage d\'un lien', external: 'modifiée hors de Cortex' };
+
+// line diff (LCS); falls back to "too big" for very large notes
+function lineDiff(a, b) {
+  const A = a.split('\n'); const B = b.split('\n');
+  let s = 0; while (s < A.length && s < B.length && A[s] === B[s]) s++;
+  let e = 0; while (e < A.length - s && e < B.length - s && A[A.length - 1 - e] === B[B.length - 1 - e]) e++;
+  const a2 = A.slice(s, A.length - e); const b2 = B.slice(s, B.length - e);
+  if (a2.length * b2.length > 4e6) return null;
+  const n = a2.length; const m = b2.length;
+  const dp = Array.from({ length: n + 1 }, () => new Uint32Array(m + 1));
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) dp[i][j] = a2[i] === b2[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+  const out = A.slice(0, s).map((t) => ({ t, k: 'same' }));
+  let i = 0; let j = 0;
+  while (i < n || j < m) {
+    if (i < n && j < m && a2[i] === b2[j]) { out.push({ t: a2[i], k: 'same' }); i++; j++; }
+    else if (j < m && (i >= n || dp[i][j + 1] >= dp[i + 1][j])) { out.push({ t: b2[j], k: 'add' }); j++; }
+    else { out.push({ t: a2[i], k: 'del' }); i++; }
+  }
+  return out.concat(A.slice(A.length - e).map((t) => ({ t, k: 'same' })));
+}
+function renderDiff(rows) {
+  if (!rows) return '<div class="hist-empty">Note trop longue pour afficher les différences : regarde la version complète.</div>';
+  if (!rows.some((r) => r.k !== 'same')) return '<div class="hist-empty">Identique à la version actuelle.</div>';
+  const keep = new Set();
+  rows.forEach((r, i) => { if (r.k !== 'same') for (let k = i - 3; k <= i + 3; k++) keep.add(k); });
+  let html = ''; let skipped = 0;
+  rows.forEach((r, i) => {
+    if (!keep.has(i)) { skipped++; return; }
+    if (skipped) { html += `<div class="ln gap">… ${skipped} ligne${skipped > 1 ? 's' : ''} identique${skipped > 1 ? 's' : ''}</div>`; skipped = 0; }
+    html += `<div class="ln ${r.k}">${esc(r.t) || ' '}</div>`;
+  });
+  if (skipped) html += `<div class="ln gap">… ${skipped} ligne${skipped > 1 ? 's' : ''} identique${skipped > 1 ? 's' : ''}</div>`;
+  return html;
+}
+async function openHistory() {
+  const cur = state.current;
+  if (!cur || cur.data?.kind === 'pdf') return;
+  if (cur.dirty) await save();
+  const r = await api('/api/history?id=' + encodeURIComponent(cur.id)).catch(() => ({ versions: [] }));
+  Object.assign(histState, { id: cur.id, versions: r.versions || [], sel: null, content: '' });
+  $('#histTitle').textContent = cur.id.split('/').pop();
+  $('#histModal').classList.remove('hidden');
+  renderHistList();
+  if (histState.versions.length) selectVersion(histState.versions[0].ts);
+  else {
+    $('#histPreview').innerHTML = '<div class="hist-empty">Pas encore d\'ancienne version.<br>Cortex garde automatiquement la version précédente d\'une note quand tu la modifies (au plus une toutes les 10 minutes pendant que tu écris), quand l\'IA la modifie ou quand elle change hors de Cortex.</div>';
+    $('#histRestore').disabled = true;
+    $('#histLegend').textContent = '';
+  }
+}
+function renderHistList() {
+  let html = '<div class="hist-group">Actuelle</div><button class="hist-item" disabled>Version actuelle<small>en cours d\'édition</small></button>';
+  if (histState.versions.length) html += '<div class="hist-group">Versions précédentes</div>';
+  html += histState.versions.map((v) => `<button class="hist-item${v.ts === histState.sel ? ' active' : ''}" data-ts="${esc(v.ts)}">
+    ${esc(fmtWhen(v.time || v.created))}<small>${HIST_WHY[v.reason] ? `<span class="why">${esc(HIST_WHY[v.reason])}</span> · ` : ''}${fmtSize(v.size)}</small></button>`).join('');
+  $('#histList').innerHTML = html;
+}
+async function selectVersion(ts) {
+  histState.sel = ts;
+  renderHistList();
+  $('#histRestore').disabled = false;
+  try { histState.content = (await api(`/api/history/version?id=${encodeURIComponent(histState.id)}&ts=${encodeURIComponent(ts)}`)).content; }
+  catch (e) { $('#histPreview').innerHTML = `<div class="hist-empty">${esc(e.message)}</div>`; return; }
+  renderHistPreview();
+}
+function renderHistPreview() {
+  $$('#histMode [data-hm]').forEach((b) => b.classList.toggle('active', b.dataset.hm === histState.mode));
+  if (histState.mode === 'full') {
+    $('#histLegend').textContent = 'Contenu de cette version';
+    $('#histPreview').innerHTML = `<div class="ln">${esc(histState.content)}</div>`;
+  } else {
+    $('#histLegend').innerHTML = 'Comparé à maintenant : <span class="del">− retiré depuis</span> · <span class="add">+ ajouté depuis</span>';
+    $('#histPreview').innerHTML = renderDiff(lineDiff(histState.content, $('#editor').value));
+  }
+}
+$('#histList').addEventListener('click', (e) => { const b = e.target.closest('[data-ts]'); if (b) selectVersion(b.dataset.ts); });
+$('#histMode').addEventListener('click', (e) => { const b = e.target.closest('[data-hm]'); if (b) { histState.mode = b.dataset.hm; renderHistPreview(); } });
+$('#histRestore').addEventListener('click', async () => {
+  if (!histState.sel || histState.id !== state.current?.id) return;
+  try { await api('/api/history/restore', { method: 'POST', body: { id: histState.id, ts: histState.sel } }); }
+  catch (e) { toast('Restauration impossible : ' + e.message); return; }
+  $('#histModal').classList.add('hidden');
+  await openNote(histState.id, { push: false });
+  toast('Version restaurée (la version remplacée reste dans l\'historique)', 3200);
+});
+$('#histModal').addEventListener('keydown', (e) => { if (e.key === 'Escape') $('#histModal').classList.add('hidden'); });
+$('#histModal').addEventListener('click', (e) => { if (e.target.id === 'histModal') $('#histModal').classList.add('hidden'); });
+$('#btnHistory').addEventListener('click', openHistory);
+document.addEventListener('keydown', (e) => {
+  if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'h' && state.current) { e.preventDefault(); openHistory(); }
+});
+
 // ---------------- markdown rendering ----------------
 marked.setOptions({ gfm: true, breaks: false });
 function splitFrontmatter(src) {
@@ -1156,7 +1262,7 @@ const fmtSize = (b) => (b > 1048576 ? (b / 1048576).toFixed(1) + ' Mo' : Math.ma
 function showPdf(note) {
   const pdf = note.kind === 'pdf';
   $('#pdfPane').classList.toggle('hidden', !pdf);
-  ['#btnCopy', '#btnPrint', '#btnFormat'].forEach((s) => $(s).classList.toggle('hidden', pdf));
+  ['#btnCopy', '#btnPrint', '#btnFormat', '#btnHistory'].forEach((s) => $(s).classList.toggle('hidden', pdf));
   setMode(state.mode); // hides the editor panes for a PDF
   if (!pdf) { if ($('#pdfFrame').getAttribute('src')) $('#pdfFrame').setAttribute('src', 'about:blank'); return; }
   $('#pdfFrame').setAttribute('src', note.fileUrl + '#view=FitH');

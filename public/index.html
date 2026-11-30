@@ -107,6 +107,7 @@
             <span id="sbWords" class="words"></span>
             <span id="saveState" class="save-state"></span>
             <button id="btnBrain" class="icon-btn small" title="Voir cette note dans le cerveau">✦</button>
+            <button id="btnHistory" class="icon-btn small" title="Historique des versions (Ctrl+Shift+H)">↺</button>
             <button id="btnFormat" class="icon-btn small" title="Barre de mise en forme">Aa</button>
             <button id="btnCopy" class="icon-btn small" title="Copier pour HackerOne / YesWeHack / Intigriti">⧉</button>
             <button id="btnPrint" class="icon-btn small" title="Exporter en PDF">⤓</button>
@@ -281,6 +282,27 @@
     <div class="modal-box switcher-box">
       <input id="switcherInput" placeholder="Note ou dossier…  (Entrée : ouvrir · dossier = l'afficher seul)" autocomplete="off">
       <div id="switcherList" class="switcher-list"></div>
+    </div>
+  </div>
+
+  <!-- version history of the open note -->
+  <div id="histModal" class="modal hist-modal hidden">
+    <div class="hist-box" role="dialog" aria-labelledby="histHeading">
+      <div class="hist-head">
+        <h3 id="histHeading">Historique · <span id="histTitle"></span></h3>
+        <button class="icon-btn small" data-close title="Fermer (Échap)">✕</button>
+      </div>
+      <div class="hist-body">
+        <div id="histList" class="hist-list"></div>
+        <div class="hist-view">
+          <div class="hist-tools">
+            <div class="seg" id="histMode"><button data-hm="diff">Différences</button><button data-hm="full">Version complète</button></div>
+            <span id="histLegend" class="hist-legend"></span>
+            <button id="histRestore" class="btn-primary">Restaurer cette version</button>
+          </div>
+          <div id="histPreview" class="hist-preview"></div>
+        </div>
+      </div>
     </div>
   </div>
 

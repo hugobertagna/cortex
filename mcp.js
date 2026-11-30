@@ -156,7 +156,7 @@ function callTool(name, a = {}) {
         const cur = vault.read(a.id)?.content || '';
         content = cur.replace(/\s*$/, '') + '\n\n' + a.content;
       }
-      const n = vault.write(a.id, content);
+      const n = vault.write(a.id, content, { force: true, reason: 'ai' }); // an AI edit can always be undone
       try { vault.exportBrain(); } catch { /* non fatal */ }
       const unresolved = vault.outgoing(n.id).filter((l) => !l.id).map((l) => l.target);
       return { ok: true, id: n.id, mode, links: n.links, unresolvedLinks: unresolved };
