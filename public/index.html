@@ -342,6 +342,7 @@
     <div class="acc-box" role="dialog" aria-labelledby="accHeading">
       <div class="hist-head"><h3 id="accHeading">Comptes : mails et agendas</h3><button class="icon-btn small" data-close title="Fermer (Échap)">✕</button></div>
       <div class="acc-body">
+        <div id="accShare" class="acc-share"></div>
         <div id="accList" class="acc-list"></div>
         <div class="acc-add">
           <div class="acc-add-title">Ajouter</div>
@@ -349,7 +350,7 @@
             <button data-acc="gmail">Gmail</button><button data-acc="outlook">Outlook / Hotmail</button><button data-acc="google">Agenda Google</button><button data-acc="icloud">iCloud Calendrier</button>
           </div>
           <form id="accForm" class="acc-form" autocomplete="off"></form>
-          <p class="acc-privacy">Tout reste sur ce PC, hors de ton vault (donc pas dans OneDrive) : <code>%USERPROFILE%\.cortex\data</code>. Mots de passe et liens privés chiffrés par Windows. Claude ne voit que ce que l'assistant lit pour te répondre.</p>
+          <p class="acc-privacy">Mails et agendas sont téléchargés sur chaque PC, hors de ton vault : <code>%USERPROFILE%\.cortex\data</code>. Mots de passe et liens privés chiffrés par Windows ; partagés entre tes PC, ils ne sont lisibles qu'avec ta phrase secrète. Claude ne voit que ce que l'assistant lit pour te répondre.</p>
         </div>
       </div>
     </div>

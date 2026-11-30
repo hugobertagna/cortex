@@ -2373,8 +2373,67 @@ $('#accForm').addEventListener('click', (e) => {
   const sw = e.target.closest('[data-acc-switch]');
   if (sw) { e.preventDefault(); accState.kind = sw.dataset.accSwitch; renderAccForm(); }
 });
+// ---------- the same accounts on all the user's PCs (encrypted in the vault with a passphrase) ----------
+async function renderShare() {
+  const st = await api('/api/accounts/share').catch(() => null);
+  const box = $('#accShare');
+  if (!st) { box.innerHTML = ''; return; }
+  const pass = (name, ph) => `<input type="password" name="${name}" placeholder="${ph}" autocomplete="new-password" required minlength="8">`;
+  box.className = 'acc-share' + (st.unlocked ? ' ok' : st.enabled ? ' locked' : '');
+  if (st.unlocked) {
+    box.innerHTML = `✓ <b>Comptes partagés avec tes autres PC</b>, chiffrés par ta phrase secrète. Ajouter ou retirer un compte ici le fait partout. <button class="link-btn" data-share="forget">Ne plus partager sur ce PC</button>`;
+  } else if (st.enabled) {
+    box.innerHTML = `<b>Tes comptes sont déjà configurés sur un autre PC.</b> Entre ta phrase secrète pour les retrouver ici (chaque PC télécharge ensuite ses mails).
+      <form data-share-form="unlock">${pass('p1', 'Phrase secrète')}<button class="btn-primary small" type="submit">Retrouver mes comptes</button><span class="msg"></span></form>
+      <button class="link-btn" data-share="reset">Phrase oubliée ? Repartir des comptes de ce PC</button>`;
+  } else {
+    box.innerHTML = `<b>Plusieurs PC ?</b> Retrouve ces comptes sur tes autres PC sans tout reconfigurer. <button class="link-btn" data-share="start">Partager mes comptes…</button>`;
+  }
+}
+function shareForm(kind) {
+  const box = $('#accShare');
+  const pass = (name, ph) => `<input type="password" name="${name}" placeholder="${ph}" autocomplete="new-password" required minlength="8">`;
+  box.innerHTML = `<b>${kind === 'reset' ? 'Nouvelle phrase secrète' : 'Choisis une phrase secrète'}</b> (8 caractères minimum, retiens-la : elle n'est enregistrée nulle part). Tu la taperas une fois sur chaque PC.${kind === 'reset' ? ' Tes autres PC te la redemanderont.' : ''}
+    <form data-share-form="${kind === 'reset' ? 'reset' : 'enable'}">${pass('p1', 'Phrase secrète')}${pass('p2', 'Encore une fois')}<button class="btn-primary small" type="submit">Partager</button><button class="link-btn" type="button" data-share="cancel">Annuler</button><span class="msg"></span></form>`;
+  box.querySelector('input').focus();
+}
+$('#accShare').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-share]');
+  if (!b) return;
+  const k = b.dataset.share;
+  if (k === 'start') shareForm('enable');
+  else if (k === 'reset') { if (confirm('Repartir des comptes de ce PC avec une nouvelle phrase secrète ?\nTes autres PC te demanderont la nouvelle phrase.')) shareForm('reset'); }
+  else if (k === 'cancel') renderShare();
+  else if (k === 'forget' && confirm('Ne plus partager les comptes sur ce PC ?\nLes comptes restent ici ; ce PC ne suit plus les changements faits ailleurs.')) {
+    await api('/api/accounts/share', { method: 'POST', body: { action: 'forget' } }).catch((err) => toast(err.message));
+    renderShare();
+  }
+});
+$('#accShare').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const f = e.target.closest('[data-share-form]');
+  const action = f.dataset.shareForm;
+  const msg = f.querySelector('.msg');
+  const p1 = f.elements.p1.value;
+  if (f.elements.p2 && f.elements.p2.value !== p1) { msg.className = 'msg err'; msg.textContent = 'Les deux phrases ne sont pas identiques'; return; }
+  msg.className = 'msg';
+  msg.textContent = action === 'unlock' ? 'Vérification…' : 'Chiffrement…';
+  f.querySelectorAll('button, input').forEach((x) => { x.disabled = true; });
+  try {
+    await api('/api/accounts/share', { method: 'POST', body: { action, passphrase: p1 } });
+    toast(action === 'unlock' ? 'Comptes retrouvés : synchronisation en cours' : 'Comptes partagés avec tes autres PC');
+    accState.list = await api('/api/accounts').catch(() => accState.list);
+    renderAccounts();
+    renderShare();
+  } catch (err) {
+    f.querySelectorAll('button, input').forEach((x) => { x.disabled = false; });
+    msg.className = 'msg err';
+    msg.textContent = err.message;
+  }
+});
 async function openAccounts() {
   $('#accModal').classList.remove('hidden');
+  renderShare();
   accState.list = await api('/api/accounts').catch(() => []);
   renderAccounts();
   renderAccForm();

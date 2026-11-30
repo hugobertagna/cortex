@@ -514,6 +514,17 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     }
     if (p === '/api/accounts' && m === 'DELETE') return send(res, 200, { ok: accounts.remove(q.get('id')) });
     if (p === '/api/accounts/settings' && m === 'GET') return send(res, 200, accounts.settings());
+    // the same accounts on every PC: encrypted in the vault with the user's passphrase
+    if (p === '/api/accounts/share' && m === 'GET') return send(res, 200, await accounts.shareStatus());
+    if (p === '/api/accounts/share' && m === 'POST') {
+      const { action, passphrase } = await readBody(req, 16 * 1024);
+      try {
+        if (action === 'enable' || action === 'reset') return send(res, 200, await accounts.shareEnable(String(passphrase || ''), { reset: action === 'reset' }));
+        if (action === 'unlock') return send(res, 200, await accounts.shareUnlock(String(passphrase || '')));
+        if (action === 'forget') { accounts.shareForget(); return send(res, 200, await accounts.shareStatus()); }
+        return send(res, 400, { error: 'Action inconnue' });
+      } catch (e) { return send(res, 400, { error: e.message }); }
+    }
     // Outlook: device code sign-in; the page shows the code, the user signs in on Microsoft's site
     if (p === '/api/accounts/microsoft' && m === 'POST') {
       const { clientId, label } = await readBody(req);
