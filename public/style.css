@@ -388,6 +388,21 @@ kbd { font: 10.5px var(--mono); color: var(--fg3); border: 1px solid var(--line2
 .result:hover .r-title { color: var(--fg); }
 .result .r-where { flex: none; max-width: 40%; font-size: 11px; color: var(--fg3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .results .empty { color: var(--fg3); font-size: 12px; padding: 4px 14px; }
+/* ---------- search by meaning ---------- */
+#viewSearch .search { padding-right: 62px; }
+.search-sense { position: absolute; right: 15px; height: 22px; padding: 0 7px; border-radius: 6px; border: 1px solid var(--line2); background: var(--bg2); color: var(--fg3); font-size: 11px; }
+.search-sense:hover { color: var(--fg); }
+.search-sense[aria-pressed="true"] { color: var(--bg); background: var(--accent); border-color: var(--accent); }
+.sense-card { margin: 4px 12px 10px; padding: 12px; border: 1px solid var(--line2); border-radius: 10px; background: var(--bg2); font-size: 12px; line-height: 1.55; color: var(--fg2); }
+.sense-card b { color: var(--fg); font-weight: 600; display: block; margin-bottom: 4px; font-size: 12.5px; }
+.sense-card .btn-primary { margin-top: 10px; }
+.sense-card small { display: block; color: var(--fg3); margin-top: 8px; font-size: 11px; }
+.sense-bar { height: 4px; border-radius: 2px; background: var(--bg3); overflow: hidden; margin-top: 8px; }
+.sense-bar i { display: block; height: 100%; background: var(--accent); transition: width .3s; }
+.sense-status { padding: 0 14px 6px; font-size: 11px; color: var(--fg3); }
+.sense-status .link-btn { font-size: 11px; padding: 0; }
+.result .r-score { flex: none; width: 34px; height: 3px; border-radius: 2px; background: var(--bg3); overflow: hidden; }
+.result .r-score i { display: block; height: 100%; background: var(--accent); opacity: .7; }
 /* ---------- journal calendar ---------- */
 .cal { padding: 4px 12px 10px; }
 .cal-nav { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }

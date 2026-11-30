@@ -432,10 +432,79 @@ function renderSearchScope() {
   $('#searchScope').innerHTML = s ? `dans <b>${esc(scopeTitle(s))}</b><button id="searchAll" title="Chercher partout">✕</button>` : '';
 }
 $('#searchScope').addEventListener('click', (e) => { if (e.target.closest('#searchAll')) setScope(''); });
+// ---------- search by meaning (local model, off until turned on) ----------
+const sense = { on: store.get('searchSense', false), status: null };
+async function senseStatus() { sense.status = await api('/api/semantic/status').catch(() => null); return sense.status; }
+function renderSenseBtn() { $('#searchSense').setAttribute('aria-pressed', String(sense.on)); $('#search').placeholder = sense.on ? 'Décris ce que tu cherches…' : 'Mots, "phrase", #tag, dossier:…'; }
+$('#searchSense').addEventListener('click', async () => {
+  sense.on = !sense.on; store.set('searchSense', sense.on); renderSenseBtn();
+  if (sense.on) await senseStatus();
+  $('#search').focus(); runSearch();
+});
+function senseCard(st) {
+  if (!st) return '<div class="sense-card">Recherche par le sens indisponible.</div>';
+  const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
+  if (!st.enabled || st.state === 'off') {
+    return `<div class="sense-card"><b>Chercher par le sens</b>
+      Retrouve une note par son sujet, même si elle utilise d'autres mots : « est-ce que j'ai déjà parlé de sauvegarde ? » trouve ta note sur restic et ton NAS.
+      L'assistant s'en sert aussi pour répondre.<small>Tout reste sur ton PC : un modèle d'IA (~${st.modelSizeMb} Mo) est téléchargé une seule fois depuis Hugging Face, puis tes notes sont analysées en arrière-plan.</small>
+      <button class="btn-primary" id="senseEnable">Activer</button></div>`;
+  }
+  if (st.state === 'error') return `<div class="sense-card"><b>Recherche par le sens en erreur</b>${esc(st.error || '')}<button class="btn-primary" id="senseEnable">Réessayer</button></div>`;
+  if (st.state === 'loading') {
+    const d = st.download;
+    return `<div class="sense-card"><b>${d ? 'Téléchargement du modèle…' : 'Chargement du modèle…'}</b>${d ? `${Math.round(d.loaded / 1048576)} / ${Math.round(d.total / 1048576)} Mo` : 'Quelques secondes.'}
+      <div class="sense-bar"><i style="width:${d ? pct(d.loaded, d.total) : 15}%"></i></div></div>`;
+  }
+  return '';
+}
+function senseStatusLine(st) {
+  if (!st || st.state !== 'indexing') return `<div class="sense-status">Par le sens · ${st?.indexed ?? 0} notes analysées · <button class="link-btn" id="senseOff">désactiver</button></div>`;
+  return `<div class="sense-status">Analyse de tes notes : ${st.indexed} / ${st.total} (les résultats s'améliorent pendant l'analyse)<div class="sense-bar"><i style="width:${st.total ? Math.round((st.indexed / st.total) * 100) : 0}%"></i></div></div>`;
+}
+async function runSenseSearch(q, box) {
+  const st = sense.status || await senseStatus();
+  const card = senseCard(st);
+  if (card) { box.innerHTML = card; return; }
+  if (!q) { box.innerHTML = senseStatusLine(st) + '<div class="empty">Décris ce que tu cherches, avec tes mots : « mes idées d\'appli mobile », « ce que je sais sur la sécurité OAuth »…</div>'; return; }
+  const s = state.scope;
+  const folder = s && s !== LOCAL ? '&folder=' + encodeURIComponent(s + '/') : '';
+  let res;
+  try { res = await api('/api/semantic/search?limit=40&q=' + encodeURIComponent(q) + folder); }
+  catch (e) { box.innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
+  if ($('#search').value.trim() !== q || !sense.on) return;
+  if (s === LOCAL) res = res.filter((r) => isLocalId(r.id));
+  res = res.slice(0, 25);
+  // relevance bar: relative to the best hit (raw scores of this model sit in a narrow band)
+  const hi = res[0]?.score || 1; const lo = res[res.length - 1]?.score || 0;
+  const rel = (x) => Math.max(8, Math.round(((x - lo) / Math.max(hi - lo, 1e-6)) * 100));
+  box.innerHTML = senseStatusLine(st) + (res.length
+    ? res.map((r) => `<div class="result" data-id="${esc(r.id)}" title="${esc(r.id)}"><span class="r-title">${esc(r.id.split('/').pop())}${r.kind === 'pdf' ? `<span class="r-kind">PDF${r.page ? ' p.' + r.page : ''}</span>` : ''}</span><span class="r-score" title="Proximité de sens"><i style="width:${rel(r.score)}%"></i></span><span class="r-snip">${esc(r.excerpt)}</span></div>`).join('')
+    : '<div class="empty">Rien d\'analysé pour l\'instant.</div>');
+}
+$('#searchResults').addEventListener('click', async (e) => {
+  if (e.target.closest('#senseEnable')) { sense.status = await api('/api/semantic/enable', { method: 'POST' }).catch(() => sense.status); runSearch(); }
+  if (e.target.closest('#senseOff')) {
+    if (!confirm('Désactiver la recherche par le sens ?\n(L\'analyse déjà faite est gardée pour une prochaine activation.)')) return;
+    sense.status = await api('/api/semantic/disable', { method: 'POST' }).catch(() => sense.status);
+    sense.on = false; store.set('searchSense', false); renderSenseBtn(); runSearch();
+  }
+});
+let senseRefresh = null;
+function onSemanticEvent(st) {
+  sense.status = st;
+  if (!sense.on || $('#viewSearch').classList.contains('hidden')) return;
+  // live progress (download / indexing), without hammering the search
+  clearTimeout(senseRefresh);
+  senseRefresh = setTimeout(() => { if (st.state !== 'ready' || !$('#search').value.trim()) runSearch(); }, 250);
+}
+
 async function runSearch() {
   const q = $('#search').value.trim();
   const box = $('#searchResults');
   renderSearchScope();
+  renderSenseBtn();
+  if (sense.on) return runSenseSearch(q, box);
   if (!q) { box.innerHTML = SEARCH_HELP; return; }
   const s = state.scope;
   const folder = s && s !== LOCAL ? '&folder=' + encodeURIComponent(s + '/') : '';
@@ -2449,6 +2518,7 @@ function connectEvents() {
   es.onerror = () => $('#sbLive').classList.add('off');
   es.onmessage = async (ev) => {
     const msg = JSON.parse(ev.data);
+    if (msg.type === 'semantic') { onSemanticEvent(msg.status); return; }
     if (msg.type !== 'change') return;
     await loadNotes();
     refreshGraph();

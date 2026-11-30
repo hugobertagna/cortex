@@ -32,6 +32,19 @@ const TOOLS = [
     },
   },
   {
+    name: 'search_by_meaning',
+    description: 'Semantic search (by meaning, runs locally in Cortex): finds passages about the topic even when they use other words than the query (synonyms, paraphrases, other language). Best for "do I already have / have I done / what do I know about...". Returns the closest notes with the relevant passage. Needs the Cortex app to be open with "recherche par le sens" turned on; combine with search_notes for exact words.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        query: { type: 'string', description: 'The question or topic in natural language' },
+        folder: { type: 'string', description: 'Optional folder prefix' },
+        limit: { type: 'number', description: 'Max notes (default 10)' },
+      },
+      required: ['query'],
+    },
+  },
+  {
     name: 'read_note',
     description: 'Read a note by id (path without .md, e.g. "Findings/SSRF webhook") or by its name. Returns full Markdown plus outgoing links and backlinks. PDFs are notes too (id ends with ".pdf"): their text is returned page by page; use page_from/page_to for big PDFs.',
     inputSchema: {
@@ -85,10 +98,20 @@ function folders() {
 }
 
 let lastScan = 0;
-function callTool(name, a = {}) {
+async function callTool(name, a = {}) {
   // Rescan at most every 15 s: a full scan with mounted folders takes a few seconds.
   if (Date.now() - lastScan > 15000) { vault.loadConfig(); vault.scan(); lastScan = Date.now(); }
   switch (name) {
+    case 'search_by_meaning': {
+      // the running Cortex app owns the model and the index: ask it
+      const base = process.env.CORTEX_API_URL;
+      if (!base) throw new Error('Search by meaning needs the Cortex app to be open. Use search_notes instead.');
+      const u = `${base}/api/semantic/search?q=${encodeURIComponent(String(a.query || ''))}&limit=${Math.min(Number(a.limit) || 10, 25)}${a.folder ? '&folder=' + encodeURIComponent(a.folder) : ''}`;
+      const r = await fetch(u);
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error || 'search_by_meaning failed');
+      return j;
+    }
     case 'brain_overview': {
       // compact on purpose: counts per source and per second-level folder answer most "where/how much" questions in one call
       const s = vault.stats();
@@ -188,8 +211,10 @@ function handle(msg) {
       return reply(id, { tools: TOOLS });
     case 'tools/call': {
       try {
-        const out = callTool(params?.name, params?.arguments || {});
-        return reply(id, { content: [{ type: 'text', text: typeof out === 'string' ? out : JSON.stringify(out, null, 1) }] });
+        return Promise.resolve(callTool(params?.name, params?.arguments || {})).then(
+          (out) => reply(id, { content: [{ type: 'text', text: typeof out === 'string' ? out : JSON.stringify(out, null, 1) }] }),
+          (e) => reply(id, { content: [{ type: 'text', text: 'Error: ' + e.message }], isError: true }),
+        );
       } catch (e) {
         return reply(id, { content: [{ type: 'text', text: 'Error: ' + e.message }], isError: true });
       }

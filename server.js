@@ -10,6 +10,7 @@ const { generateHubs } = require('./lib/hubs');
 const ai = require('./lib/ai'); // engine 2: Anthropic API key
 const aiClaude = require('./lib/ai-claude'); // engine 1 (preferred): the user's Claude sign-in via Claude Code
 const models = require('./lib/models'); // model + effort picker of the assistant
+const { Semantic } = require('./lib/semantic'); // search by meaning (local embeddings)
 const term = require('./lib/term'); // integrated terminal
 
 // Which engine answers: the Claude account when signed in, else an API key if one is set.
@@ -52,6 +53,10 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     for (const res of clients) res.write(data);
   };
 
+  // ---------- search by meaning (off until the user turns it on) ----------
+  const semantic = new Semantic(vault, { onChange: () => broadcast({ type: 'semantic', status: semantic.status() }) });
+  vault.semantic = semantic; // the assistant's search_by_meaning tool goes through the vault
+
   let pending = new Set();
   let flushTimer = null;
   let brainTimer = null;
@@ -81,6 +86,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       }
       pending = new Set();
       broadcast({ type: 'change', ids });
+      semantic.notesChanged(ids);
       clearTimeout(brainTimer);
       brainTimer = setTimeout(() => { try { vault.exportBrain(); } catch (e) { console.error(e); } }, 1500);
     }, 150);
@@ -90,6 +96,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   const pdfDone = new Set();
   vault.onPdfText = (id) => {
     pdfDone.add(id);
+    semantic.notesChanged([id]);
     clearTimeout(pdfTimer);
     pdfTimer = setTimeout(() => { broadcast({ type: 'change', ids: [...pdfDone] }); pdfDone.clear(); }, 800);
   };
@@ -397,6 +404,13 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     }
     if (p === '/api/neighbors') return send(res, 200, vault.neighbors(q.get('id'), Number(q.get('depth') || 1)));
     if (p === '/api/search') return send(res, 200, vault.search(q.get('q'), { limit: Number(q.get('limit') || 40), folder: q.get('folder') || null, withHits: q.get('hits') === '1' }));
+    if (p === '/api/semantic/status') return send(res, 200, semantic.status());
+    if (p === '/api/semantic/enable' && m === 'POST') { semantic.enable(); return send(res, 200, semantic.status()); }
+    if (p === '/api/semantic/disable' && m === 'POST') { semantic.disable(); return send(res, 200, semantic.status()); }
+    if (p === '/api/semantic/search') {
+      try { return send(res, 200, await semantic.search(q.get('q') || '', { limit: Math.min(Number(q.get('limit') || 20), 50), folder: q.get('folder') || null })); }
+      catch (e) { return send(res, 409, { error: e.message, status: semantic.status() }); }
+    }
     if (p === '/api/tags') return send(res, 200, vault.tags());
     if (p === '/api/stats') return send(res, 200, vault.stats());
     if (p === '/api/templates') {
@@ -476,6 +490,8 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       const onListening = () => {
         PORT = server.address().port;
         ALLOWED_HOSTS = new Set([`127.0.0.1:${PORT}`, `localhost:${PORT}`]);
+        process.env.CORTEX_API_URL = `http://127.0.0.1:${PORT}`; // the MCP server (Claude account engine) asks us for search by meaning
+        if (semantic.enabled) semantic.start();
         const url = `http://localhost:${PORT}`;
         log(`Cortex prêt → ${url} | Vault: ${VAULT_DIR} | Notes: ${vault.notes.size}`);
         resolve({ server, url, port: PORT, vault, close: () => { term.killAll(); watcher.close(); server.close(); } });
