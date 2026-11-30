@@ -57,6 +57,7 @@
             <button id="btnCollapse" class="head-btn" title="Tout replier"><svg viewBox="0 0 24 24"><path d="m8 10 4-4 4 4M8 18l4-4 4 4"/></svg></button>
           </div>
         </div>
+        <button id="conflictBar" class="conflict-bar hidden" title="Une note a été modifiée sur deux PC en même temps"></button>
         <div id="findRow" class="find-row hidden"><input id="findInput" placeholder="Filtrer dossiers et notes…" autocomplete="off"></div>
         <div id="findResults" class="find-results hidden"></div>
         <div id="spaces" class="spaces"></div>
@@ -334,6 +335,14 @@
         <div id="volList" class="vol-list"></div>
         <div class="vol-foot"><button id="volPick" class="btn-ghost small">Choisir un autre dossier…</button><span id="volBusy" class="vol-busy"></span></div>
       </div>
+    </div>
+  </div>
+
+  <!-- OneDrive conflict copies: keep one version or merge -->
+  <div id="cfModal" class="modal acc-modal hidden">
+    <div class="acc-box cf-box" role="dialog" aria-labelledby="cfHeading">
+      <div class="hist-head"><h3 id="cfHeading">Conflits OneDrive</h3><button class="icon-btn small" data-close title="Fermer (Échap)">✕</button></div>
+      <div class="acc-body" id="cfBody"></div>
     </div>
   </div>
 
