@@ -58,7 +58,13 @@ Tout reste en fichiers `.md` (et `.pdf`) sur ton disque : aucun compte obligatoi
 
 ## Installation
 
-### Option 1 — Appli Windows (recommandé)
+### Option 1 — Télécharger (le plus simple)
+
+Page [**Releases**](https://github.com/hugobertagna/cortex/releases/latest) → télécharge **Cortex-Setup-1.0.0.exe** (installeur) ou **Cortex-portable-1.0.0.exe** (sans installation).
+
+> L'exe n'est pas signé : au premier lancement, Windows SmartScreen affiche « Informations complémentaires → Exécuter quand même ».
+
+### Option 2 — Compiler l'appli Windows soi-même
 
 ```powershell
 git clone https://github.com/hugobertagna/cortex.git
@@ -73,7 +79,7 @@ npm run dist
 
 > L'exe n'est pas signé : au premier lancement, Windows SmartScreen affiche « Informations complémentaires → Exécuter quand même ».
 
-### Option 2 — Mode navigateur (Windows, macOS, Linux)
+### Option 3 — Mode navigateur (Windows, macOS, Linux)
 
 ```powershell
 npm install
