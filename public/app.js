@@ -1621,6 +1621,7 @@ async function aiStatus() {
   aiState.status = s;
   const plan = s.account?.plan ? ' · ' + s.account.plan.charAt(0).toUpperCase() + s.account.plan.slice(1) : '';
   $('#aiEngine').textContent = s.engine === 'account' ? 'compte Claude' + plan : s.engine === 'api' ? 'clé API' : '';
+  renderModelBtn();
   return s;
 }
 async function openAI() {
@@ -1712,6 +1713,78 @@ $('#aiKeyClear').addEventListener('click', async () => {
   if (!confirm('Supprimer la clé API enregistrée sur ce PC ?')) return;
   await desktop.clearApiKey();
 });
+
+// ---------- model + effort picker (same feel as the Claude app) ----------
+const aiPick = { model: store.get('aiModel', null), effort: store.get('aiEffort', null), effortOpen: false };
+const aiModels = () => aiState.status?.models || [];
+const aiEfforts = () => aiState.status?.efforts || [];
+function aiCurrentModel() {
+  const list = aiModels();
+  return list.find((m) => m.id === aiPick.model) || list.find((m) => m.isDefault) || list[0] || null;
+}
+function aiCurrentEffort() {
+  const list = aiEfforts();
+  return list.find((e) => e.id === aiPick.effort) || list.find((e) => e.id === aiState.status?.defaults?.effort) || list[0] || null;
+}
+function renderModelBtn() {
+  const m = aiCurrentModel();
+  const e = aiCurrentEffort();
+  $('#aiModelBtn').classList.toggle('hidden', !m);
+  $('#aiModelName').textContent = m ? m.label : '';
+  $('#aiEffortName').textContent = e ? e.label : '';
+}
+function renderModelMenu() {
+  const cur = aiCurrentModel();
+  const eff = aiCurrentEffort();
+  const engine = aiState.status?.engine;
+  const chev = '<svg class="mi-chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>';
+  const models = aiModels().map((m, i) => {
+    const badge = m.badge?.[engine];
+    return `<button class="mi" role="menuitemradio" aria-checked="${m.id === cur?.id}" data-model="${esc(m.id)}">
+      <span class="mi-main"><span>${esc(m.label)}${m.isDefault ? '<span class="mi-def">Par défaut</span>' : ''}</span>
+      ${badge ? `<span class="mi-badge">ⓘ ${esc(badge)}</span>` : `<span class="mi-hint">${esc(m.hint || '')}</span>`}</span>
+      <span class="mi-check">${m.id === cur?.id ? '✓' : ''}</span><span class="mi-key">${i + 1}</span></button>`;
+  }).join('');
+  const efforts = aiPick.effortOpen ? `<div class="mi-sub" role="group" aria-label="Effort">${aiEfforts().map((e) => `
+      <button class="mi" role="menuitemradio" aria-checked="${e.id === eff?.id}" data-effort="${esc(e.id)}">
+      <span class="mi-main">${esc(e.label)}</span><span class="mi-check">${e.id === eff?.id ? '✓' : ''}</span></button>`).join('')}</div>` : '';
+  $('#aiModelMenu').innerHTML = `${models}<div class="mi-sep"></div>
+    <button class="mi${aiPick.effortOpen ? ' open' : ''}" data-toggle="effort" aria-expanded="${aiPick.effortOpen}"><span class="mi-main">Effort</span><span class="mi-val">${esc(eff?.label || '')}</span>${chev}</button>${efforts}
+    <div class="mi-sep"></div><div class="mi-hint" style="padding:4px 10px 2px">Plus d'effort : réponse plus réfléchie, plus lente et plus chère.</div>`;
+}
+function setModelMenu(open) {
+  $('#aiModelMenu').classList.toggle('hidden', !open);
+  $('#aiModelBtn').setAttribute('aria-expanded', String(open));
+  if (open) { aiPick.effortOpen = false; renderModelMenu(); $('#aiModelMenu .mi[aria-checked="true"]')?.focus(); }
+}
+function pickModel(id) {
+  aiPick.model = id; store.set('aiModel', id);
+  renderModelBtn(); setModelMenu(false); $('#aiInput').focus();
+}
+$('#aiModelBtn').addEventListener('click', (e) => { e.stopPropagation(); setModelMenu($('#aiModelMenu').classList.contains('hidden')); });
+$('#aiModelMenu').addEventListener('click', (e) => {
+  e.stopPropagation();
+  const b = e.target.closest('.mi');
+  if (!b) return;
+  if (b.dataset.model) pickModel(b.dataset.model);
+  else if (b.dataset.toggle === 'effort') { aiPick.effortOpen = !aiPick.effortOpen; renderModelMenu(); $('#aiModelMenu [data-toggle="effort"]').focus(); }
+  else if (b.dataset.effort) {
+    aiPick.effort = b.dataset.effort; store.set('aiEffort', b.dataset.effort);
+    renderModelBtn(); renderModelMenu(); $(`#aiModelMenu [data-effort="${b.dataset.effort}"]`)?.focus();
+  }
+});
+$('#aiModelMenu').addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') { e.preventDefault(); setModelMenu(false); $('#aiModelBtn').focus(); return; }
+  const n = Number(e.key);
+  if (n >= 1 && n <= aiModels().length && !e.ctrlKey && !e.altKey) { e.preventDefault(); pickModel(aiModels()[n - 1].id); return; }
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    const items = $$('#aiModelMenu .mi');
+    const i = items.indexOf(document.activeElement);
+    items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus();
+  }
+});
+document.addEventListener('click', () => { if (!$('#aiModelMenu').classList.contains('hidden')) setModelMenu(false); });
 
 function renderAiEmpty() {
   const sugg = state.current
@@ -1813,7 +1886,7 @@ async function aiAsk(text) {
     const res = await fetch('/api/ai/chat', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Cortex': '1' },
-      body: JSON.stringify({ chatId: aiState.chatId, text, context }),
+      body: JSON.stringify({ chatId: aiState.chatId, text, context, model: aiCurrentModel()?.id, effort: aiCurrentEffort()?.id }),
       signal: aiState.ctrl.signal,
     });
     if (!res.ok || !res.body) throw new Error((await res.json().catch(() => ({}))).error || res.statusText);

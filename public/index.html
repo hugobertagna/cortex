@@ -267,6 +267,10 @@
             <textarea id="aiInput" rows="1" placeholder="Pose une question à tes notes…"></textarea>
             <button id="aiSend" class="ai-send" title="Envoyer (Entrée)"><svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
           </div>
+          <div class="ai-foot">
+            <button id="aiModelBtn" class="ai-model-btn" title="Choisir le modèle et l'effort" aria-haspopup="menu" aria-expanded="false"><span id="aiModelName"></span><span id="aiEffortName" class="ai-model-effort"></span><svg viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/></svg></button>
+            <div id="aiModelMenu" class="ai-model-menu hidden" role="menu"></div>
+          </div>
         </div>
       </div>
     </aside>

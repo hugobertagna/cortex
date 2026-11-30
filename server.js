@@ -9,6 +9,7 @@ const { Vault } = require('./lib/vault');
 const { generateHubs } = require('./lib/hubs');
 const ai = require('./lib/ai'); // engine 2: Anthropic API key
 const aiClaude = require('./lib/ai-claude'); // engine 1 (preferred): the user's Claude sign-in via Claude Code
+const models = require('./lib/models'); // model + effort picker of the assistant
 const term = require('./lib/term'); // integrated terminal
 
 // Which engine answers: the Claude account when signed in, else an API key if one is set.
@@ -16,7 +17,7 @@ async function aiEngines() {
   const account = await aiClaude.status();
   const api = { configured: ai.isConfigured() };
   const engine = account.loggedIn ? 'account' : api.configured ? 'api' : null;
-  return { engine, account, api, model: engine === 'api' ? ai.MODEL : null };
+  return { engine, account, api, model: engine === 'api' ? ai.MODEL : null, models: models.MODELS, efforts: models.EFFORTS, defaults: { model: models.DEFAULT_MODEL, effort: models.DEFAULT_EFFORT } };
 }
 
 const PUBLIC = path.join(__dirname, 'public');
@@ -221,14 +222,14 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       return send(res, 200, { ok: true });
     }
     if (p === '/api/ai/chat' && m === 'POST') {
-      const { chatId, text, context } = await readBody(req, 200 * 1024);
+      const { chatId, text, context, model, effort } = await readBody(req, 200 * 1024);
       if (!chatId || typeof text !== 'string' || !text.trim()) return send(res, 400, { error: 'chatId and text required' });
       res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive', 'X-Content-Type-Options': 'nosniff' });
       const ctrl = new AbortController();
       res.on('close', () => { if (!res.writableEnded) ctrl.abort(); });
       const emit = (ev) => { if (!res.writableEnded) res.write(`data: ${JSON.stringify(ev)}\n\n`); };
       const { engine } = await aiEngines();
-      const args = { vault, chatId: String(chatId), text: text.slice(0, 20000), context, emit, signal: ctrl.signal };
+      const args = { vault, chatId: String(chatId), text: text.slice(0, 20000), context, emit, signal: ctrl.signal, model: models.getModel(model).id, effort: models.getEffort(effort) };
       if (engine === 'account') await aiClaude.ask(args);
       else if (engine === 'api') await ai.ask(args);
       else emit({ type: 'error', code: 'login', message: 'Connecte-toi avec ton compte Claude pour utiliser l\'assistant.' });

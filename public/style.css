@@ -405,6 +405,27 @@ kbd { font: 10.5px var(--mono); color: var(--fg3); border: 1px solid var(--line2
 .ai-send svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .ai-send:disabled { opacity: .35; cursor: default; }
 .ai-send.stop { background: var(--bg3); color: var(--fg); border: 1px solid var(--line2); }
+/* model + effort picker (like the Claude app) */
+.ai-foot { position: relative; display: flex; justify-content: flex-end; margin-top: 6px; }
+.ai-model-btn { display: inline-flex; align-items: center; gap: 6px; background: none; border: 0; border-radius: 7px; padding: 3px 6px 3px 8px; color: var(--fg); font-size: 12px; }
+.ai-model-btn:hover, .ai-model-btn[aria-expanded="true"] { background: var(--bg3); }
+.ai-model-effort { color: var(--fg3); }
+.ai-model-btn svg { width: 14px; height: 14px; fill: none; stroke: var(--fg3); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.ai-model-menu { position: absolute; right: 0; bottom: calc(100% + 6px); z-index: 30; width: min(320px, calc(100vw - 32px)); background: var(--bg2); border: 1px solid var(--line2); border-radius: 12px; box-shadow: var(--shadow); padding: 6px; font-size: 13px; }
+.ai-model-menu .mi { display: flex; align-items: center; gap: 8px; width: 100%; background: none; border: 0; border-radius: 8px; padding: 7px 10px; color: var(--fg); text-align: left; }
+.ai-model-menu .mi:hover, .ai-model-menu .mi:focus-visible { background: var(--bg3); outline: none; }
+.ai-model-menu .mi-main { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.ai-model-menu .mi-hint { font-size: 11px; color: var(--fg3); }
+.ai-model-menu .mi-badge { align-self: flex-start; margin-top: 3px; font-size: 10.5px; color: var(--fg2); background: var(--bg3); border: 1px solid var(--line2); border-radius: 6px; padding: 0 6px; }
+.ai-model-menu .mi-def { font-size: 10.5px; color: var(--fg2); background: var(--bg3); border-radius: 6px; padding: 0 6px; margin-left: 6px; }
+.ai-model-menu .mi-check { width: 16px; color: var(--accent); flex: none; text-align: center; }
+.ai-model-menu .mi-key { color: var(--fg3); font-size: 11px; width: 12px; text-align: right; flex: none; }
+.ai-model-menu .mi-sep { height: 1px; background: var(--line2); margin: 5px 4px; }
+.ai-model-menu .mi-val { color: var(--fg3); }
+.ai-model-menu .mi-chev { width: 14px; height: 14px; fill: none; stroke: var(--fg3); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform .15s; }
+.ai-model-menu .mi.open .mi-chev { transform: rotate(90deg); }
+.ai-model-menu .mi-sub { padding-left: 14px; }
+.ai-model-menu .mi-sub .mi { padding: 5px 10px; }
 .ai-setup { flex: 1; overflow: auto; padding: 18px 18px; font-size: 12.5px; color: var(--fg2); }
 .ai-setup b { display: block; color: var(--fg); font-size: 15px; font-weight: 600; margin: 12px 0 6px; }
 .ai-setup p { margin: 0 0 10px; line-height: 1.55; }
