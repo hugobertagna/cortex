@@ -7,6 +7,8 @@ const readline = require('readline');
 const { Vault } = require('./lib/vault');
 const { Profile, SECTIONS } = require('./lib/profile');
 const { eventsBetween } = require('./lib/items');
+const { remoteItems } = require('./lib/catalogue');
+const { readMachines, thisMachine } = require('./lib/machine');
 
 const args = process.argv.slice(2);
 const vi = args.indexOf('--vault');
@@ -129,7 +131,11 @@ function folders() {
 let lastScan = 0;
 async function callTool(name, a = {}) {
   // Rescan at most every 15 s: a full scan with mounted folders takes a few seconds.
-  if (Date.now() - lastScan > 15000) { vault.loadConfig(); vault.scan(); lastScan = Date.now(); }
+  if (Date.now() - lastScan > 15000) {
+    vault.loadConfig(); vault.scan(); lastScan = Date.now();
+    // files of the user's other PCs (their shared catalogue), searchable as "PC/<name>/..."
+    try { vault.remote = remoteItems(readMachines(VAULT_DIR), thisMachine().id); } catch { /* none */ }
+  }
   switch (name) {
     case 'list_events': {
       const list = eventsBetween(vault, a.from, a.to, a.query || '');
@@ -190,7 +196,7 @@ async function callTool(name, a = {}) {
         throw new Error(`Note "${a.id}" not found.${sugg.length ? ' Did you mean: ' + sugg.join(', ') : ''}`);
       }
       if (n.kind === 'pdf') return vault.pdfView(n, a);
-      if (n.kind === 'doc' || (n.kind === 'md' && n.textStatus)) return vault.docView(n, a);
+      if (n.kind === 'doc' || n.kind === 'remote' || (n.kind === 'md' && n.textStatus)) return vault.docView(n, a);
       const att = vault.attachments(n.id);
       return {
         id: n.id, file: vault.realPath(n.id), tags: n.tags, frontmatter: n.frontmatter, content: n.content,

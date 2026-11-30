@@ -18,6 +18,7 @@ const { eventsBetween } = require('./lib/items');
 const places = require('./lib/places'); // "Mes volumes": OneDrive, Google Drive, disks, folders
 const machine = require('./lib/machine'); // several PCs: this PC's identity, portable sources
 const conflicts = require('./lib/conflicts'); // OneDrive conflict copies ("Note-NOMDUPC.md")
+const catalogue = require('./lib/catalogue'); // what each PC has on its own disks, seen from the others
 const term = require('./lib/term'); // integrated terminal
 
 // Which engine answers: the Claude account when signed in, else an API key if one is set.
@@ -81,6 +82,32 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     onItems: (ids) => semantic.notesChanged(ids),
   });
   vault.profileSuggest = (args) => { const r = profile.suggest(args); profileChanged(); return r; };
+
+  // ---------- shared catalogue: publish this PC's list, read the other PCs' ----------
+  const publishCatalogue = () => {
+    try { machine.publishMachine(VAULT_DIR, { catalogue: catalogue.buildCatalogue(vault) }); } catch (e) { console.error('catalogue:', e.message); }
+  };
+  let cardsSig = '';
+  const loadRemote = () => {
+    try {
+      const dir = path.join(VAULT_DIR, '_brain', 'machines');
+      let sig = '';
+      try { sig = fs.readdirSync(dir).map((f) => { try { return f + ':' + fs.statSync(path.join(dir, f)).mtimeMs; } catch { return f; } }).join('|'); } catch { /* none */ }
+      if (sig === cardsSig) return false;
+      cardsSig = sig;
+      const before = vault.remote.size;
+      vault.remote = catalogue.remoteItems(machine.readMachines(VAULT_DIR), machine.thisMachine().id);
+      vault._ver = (vault._ver || 0) + 1;
+      if (before || vault.remote.size) broadcast({ type: 'change', ids: [] });
+      return true;
+    } catch (e) { console.error('remote catalogue:', e.message); return false; }
+  };
+  loadRemote();
+  setTimeout(publishCatalogue, Number(process.env.CORTEX_CATALOGUE_DELAY_MS) || 30000).unref?.(); // after PDFs and documents had time to be read (env: tests)
+  const catTimer = setInterval(() => { publishCatalogue(); }, 30 * 60 * 1000); // at most every 30 min
+  catTimer.unref?.();
+  const remoteTimer = setInterval(loadRemote, 60000); // another PC published (OneDrive brought it)
+  remoteTimer.unref?.();
 
   let pending = new Set();
   let flushTimer = null;
@@ -189,6 +216,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     cfg.mounts.push({ name, at: machine.toPortable(full), exclude: [], ...(label ? { label } : {}) });
     writeCfg(cfg);
     reloadAll();
+    setTimeout(publishCatalogue, 5000);
     return { name, notes: countMd(name), replaced, truncated: Boolean(vault.mountStats?.[name]?.truncated) };
   }
   function removeMount(name) {
@@ -409,7 +437,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       const n = vault.read(q.get('id'));
       if (!n) return send(res, 404, { error: 'Note not found' });
       const extra = n.kind === 'pdf' ? { numPages: n.numPages, textStatus: n.textStatus, textError: n.textError || null, size: n.size, fileUrl: '/api/file?id=' + encodeURIComponent(n.id), filePath: n.file }
-        : n.kind === 'mail' ? { mail: n.mail } : n.kind === 'event' ? { event: n.event }
+        : n.kind === 'mail' ? { mail: n.mail } : n.kind === 'event' ? { event: n.event } : n.kind === 'remote' ? { remote: n.remote }
         : n.kind === 'doc' ? { docType: n.docType, typeLabel: TYPE_LABEL['.' + n.docType], textStatus: n.textStatus, textError: n.textError || null, size: n.size, filePath: n.file } : {};
       return send(res, 200, { ...noteSummary(n), ...extra, frontmatter: n.frontmatter, content: n.kind === 'pdf' ? '' : n.content, outgoing: vault.outgoing(n.id), backlinks: vault.backlinks(n.id) });
     }

@@ -571,7 +571,7 @@ async function runSearch() {
     return parts.length > 1 ? `${top} · ${parts[parts.length - 1]}` : top;
   };
   box.innerHTML = res.length
-    ? res.map((r) => `<div class="result" data-id="${esc(r.id)}" title="${esc(r.id)}"><span class="r-title">${hlName(r.kind === 'mail' || r.kind === 'event' ? r.title : r.id.split('/').pop(), r.terms)}${r.kind === 'pdf' || r.kind === 'doc' ? `<span class="r-kind">${esc(r.id.split('.').pop().toUpperCase())}</span>` : r.kind === 'mail' ? '<span class="r-kind">MAIL</span>' : r.kind === 'event' ? '<span class="r-kind">AGENDA</span>' : ''}</span><span class="r-where">${esc(hint(r.id))}</span>${snip(r.hits?.[0])}</div>`).join('')
+    ? res.map((r) => `<div class="result" data-id="${esc(r.id)}" title="${esc(r.id)}"><span class="r-title">${hlName(r.kind === 'mail' || r.kind === 'event' || r.kind === 'remote' ? r.title : r.id.split('/').pop(), r.terms)}${r.kind === 'pdf' || r.kind === 'doc' ? `<span class="r-kind">${esc(r.id.split('.').pop().toUpperCase())}</span>` : r.kind === 'mail' ? '<span class="r-kind">MAIL</span>' : r.kind === 'event' ? '<span class="r-kind">AGENDA</span>' : r.kind === 'remote' ? '<span class="r-kind">AUTRE PC</span>' : ''}</span><span class="r-where">${esc(hint(r.id))}</span>${snip(r.hits?.[0])}</div>`).join('')
     : '<div class="empty">Aucun résultat<br><small>Astuce : vérifie le dossier sélectionné, ou retire un filtre.</small></div>';
 }
 const SEARCH_HELP = `<div class="search-help"><b>Chercher dans tes notes</b><br>
@@ -1467,7 +1467,7 @@ function showView(v) {
 function setMode(m) {
   state.mode = m;
   store.set('mode', m);
-  const pdf = ['pdf', 'doc', 'mail', 'event'].includes(state.current?.data?.kind);
+  const pdf = ['pdf', 'doc', 'mail', 'event', 'remote'].includes(state.current?.data?.kind);
   $('#panes').className = 'panes mode-' + m + (pdf ? ' hidden' : '');
   $$('#modeSeg button').forEach((b) => b.classList.toggle('active', b.dataset.mode === m));
   $('#toolbar').classList.toggle('hidden', pdf || m === 'read' || !state.format);
@@ -1477,8 +1477,8 @@ function setMode(m) {
 const fmtSize = (b) => (b > 1048576 ? (b / 1048576).toFixed(1) + ' Mo' : Math.max(1, Math.round(b / 1024)) + ' Ko');
 function showPdf(note) {
   const pdf = note.kind === 'pdf';
-  const file = pdf || ['doc', 'mail', 'event'].includes(note.kind);
-  const item = note.kind === 'mail' || note.kind === 'event'; // read-only, not a file of the vault
+  const file = pdf || ['doc', 'mail', 'event', 'remote'].includes(note.kind);
+  const item = note.kind === 'mail' || note.kind === 'event' || note.kind === 'remote'; // read-only, not a file of the vault
   $('#title').readOnly = item;
   if (item) $('#title').value = note.title; // the subject / event title, not the technical id
   $('#btnDelete').classList.toggle('hidden', item);
@@ -1540,7 +1540,7 @@ function docHtml(note) {
   return renderMarkdown(md);
 }
 function showDoc(note) {
-  if (note.kind === 'mail' || note.kind === 'event') return showItem(note);
+  if (note.kind === 'mail' || note.kind === 'event' || note.kind === 'remote') return showItem(note);
   const doc = note.kind === 'doc';
   $('#docPane').classList.toggle('hidden', !doc);
   $('#docReveal').classList.remove('hidden');
@@ -1563,7 +1563,13 @@ function showItem(note) {
   const body = $('#docBody');
   body.className = 'doc-body';
   const row = (k, v) => (v ? `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>` : '');
-  if (note.kind === 'mail') {
+  if (note.kind === 'remote') {
+    const r = note.remote || {};
+    $('#docInfo').innerHTML = `<b>Sur un autre PC</b> · ${esc(r.machine || '')}`;
+    const text = note.content.split('\n\n').slice(1).join('\n\n');
+    body.innerHTML = `<dl class="mail-head">${row('PC', r.machine)}${row('Chemin', r.path)}${row('Modifié', note.mtime ? new Date(note.mtime).toLocaleDateString('fr-FR', { dateStyle: 'long' }) : '')}${row('Liste publiée', r.seen ? new Date(r.seen).toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' }) : '')}</dl>
+      <div class="mail-body">${text ? esc(text) + '…' : `<i>Ce fichier n'est pas sur ce PC. Ouvre-le depuis « ${esc(r.machine || 'l\'autre PC')} ».</i>`}</div>`;
+  } else if (note.kind === 'mail') {
     const m = note.mail || {};
     $('#docInfo').innerHTML = `<b>Mail</b> · ${esc(m.account || '')} · ${esc(new Date(m.date).toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' }))}`;
     const text = note.content.split('\n\n').slice(1).join('\n\n'); // after the header lines
