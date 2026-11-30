@@ -887,6 +887,73 @@ function ensure2d() {
   return state.graph;
 }
 
+// ---------- note panel of the selected star: read and navigate without leaving the brain ----------
+let brainNoteSeq = 0;
+async function brainNote(n) {
+  const box = $('#brainNote');
+  state.brainSel = n ? n.id : null;
+  if (!n) { box.classList.add('hidden'); return; }
+  const seq = ++brainNoteSeq;
+  box.classList.remove('hidden');
+  const parts = (n.folder || '').split('/').filter(Boolean);
+  if (parts[0]?.startsWith('@')) parts[0] = spaceName(parts[0]);
+  $('.bn-src', box).textContent = parts.join(' / ') || (n.type === 'tag' ? 'tag' : n.type === 'ghost' ? 'note pas encore créée' : 'Mes notes');
+  $('.bn-title', box).textContent = n.type === 'note' ? n.id.split('/').pop().replace(/\.pdf$/i, '') : n.title;
+  const body = $('.bn-body', box);
+  const links = $('.bn-links', box);
+  const isNote = n.type === 'note';
+  $('.bn-open', box).textContent = isNote ? 'Ouvrir la note' : n.type === 'tag' ? 'Chercher ce tag' : 'Créer la note';
+  $('.bn-open', box).onclick = () => { closeGraph(); if (isNote) openNote(n.id); else if (n.type === 'tag') searchFor(n.title); else createNote(n.title); };
+  $('.bn-ask', box).classList.toggle('hidden', !isNote);
+  $('.bn-ask', box).onclick = async () => { closeGraph(); await openNote(n.id); setPanel(true); setRightTab('ai'); };
+  if (!isNote) { links.innerHTML = ''; body.innerHTML = `<div class="bn-empty">${n.type === 'tag' ? 'Les notes qui portent ce tag sont reliées à cette étoile.' : 'Cette note est citée mais n\'existe pas encore.'}</div>`; return; }
+  body.innerHTML = '<div class="bn-empty">Chargement…</div>';
+  links.innerHTML = '';
+  let note;
+  try { note = await api('/api/note?id=' + encodeURIComponent(n.id)); } catch { body.innerHTML = '<div class="bn-empty">Note introuvable.</div>'; return; }
+  if (seq !== brainNoteSeq) return; // another star was selected meanwhile
+  const chip = (id, dir) => `<span class="lk ${dir}" data-id="${esc(id)}" title="${esc(prettyPath(id))}">${esc(id.split('/').pop().replace(/\.pdf$/i, ''))}</span>`;
+  const outs = [...new Set((note.outgoing || []).map((l) => l.id).filter(Boolean))];
+  const ins = (note.backlinks || []).map((b) => b.id);
+  links.innerHTML = [...ins.slice(0, 20).map((id) => chip(id, 'in')), ...outs.slice(0, 20).map((id) => chip(id, 'out'))].join('');
+  if (note.kind === 'pdf') {
+    body.innerHTML = `<iframe src="${esc(note.fileUrl)}#view=FitH&toolbar=0" title="PDF"></iframe>`;
+  } else {
+    body.innerHTML = renderMarkdown(note.content || '') || '<div class="bn-empty">Note vide.</div>';
+    fixLocalRefs(body, note.id);
+  }
+  body.scrollTop = 0;
+}
+// links inside the panel fly to the linked star (or open the note if it's not in the brain)
+function brainGoTo(id) {
+  if (state.graph3d && state.graph3d.select(id, { fly: true })) return;
+  closeGraph();
+  openNote(id);
+}
+$('#brainNote').addEventListener('click', (e) => {
+  if (e.target.closest('.bn-close')) { state.graph3d?.select(null); return; }
+  const lk = e.target.closest('.lk[data-id]');
+  if (lk) { brainGoTo(lk.dataset.id); return; }
+  const wl = e.target.closest('.wikilink');
+  if (wl) {
+    e.preventDefault();
+    const id = state.byId.has(wl.dataset.target) ? wl.dataset.target : resolve(wl.dataset.target);
+    if (id) brainGoTo(id);
+    return;
+  }
+  const tag = e.target.closest('.tag');
+  if (tag) { closeGraph(); searchFor('#' + tag.dataset.tag); }
+});
+
+// "✦" in a note's header: show that note in the brain
+$('#btnBrain').addEventListener('click', async () => {
+  const id = state.current?.id;
+  if (!id) return;
+  if (!inScope(id, state.scope)) { state.scope = ''; store.set('scope', ''); renderTree(); } // make sure the note is in the brain view
+  state.pendingBrainId = id;
+  await openGraph();
+});
+
 function ensure3d() {
   const el = $('#graph3d');
   if (!state.graph3d) {
@@ -897,11 +964,7 @@ function ensure3d() {
         else if (n.type === 'tag') searchFor(n.title);
         else if (n.type === 'ghost' && confirm(`Créer la note « ${n.title} » ?`)) createNote(n.title);
       },
-      onAsk: async (n) => {
-        await openNote(n.id);
-        setPanel(true);
-        setRightTab('ai');
-      },
+      onSelect: (n) => brainNote(n),
     });
     new ResizeObserver(() => state.graph3d.resize(el.clientWidth, el.clientHeight)).observe(el);
   }
@@ -973,18 +1036,26 @@ async function refreshGraph(fit = false) {
           color: cross || a?.isHub || b?.isHub ? '#2c2858' : dim(starColor(a || {}), 0.55),
         };
       });
-      // permanent labels: the 3 brightest stars of each galaxy (themes stay unlabeled: they sit in the busy core)
+      // permanent labels: one per galaxy only (its "✦" core when it has one, else its brightest star);
+      // small galaxies (<= 3 stars) and themes stay unlabeled, everything else shows its name on hover
+      const sizeOf = new Map();
+      for (const n of n3) sizeOf.set(n.source, (sizeOf.get(n.source) || 0) + 1);
       const perGalaxy = new Map();
-      for (const n of [...n3].sort((a, b) => b.degree - a.degree)) {
-        if (n.type !== 'note' || n.id.startsWith('Thèmes/')) continue;
-        const list = perGalaxy.get(n.source) || [];
-        if (list.length < (n3.length > 300 ? 3 : 6)) { list.push(n.id); perGalaxy.set(n.source, list); }
+      for (const n of [...n3].sort((a, b) => (/^Hubs\/@[^/]+$/.test(b.id) - /^Hubs\/@[^/]+$/.test(a.id)) || b.degree - a.degree)) {
+        if (n.type !== 'note' || n.id.startsWith('Thèmes/') || sizeOf.get(n.source) <= 3 || perGalaxy.has(n.source)) continue;
+        perGalaxy.set(n.source, n.id);
       }
-      const labelIds = [...perGalaxy.values()].flat();
+      const labelIds = [...perGalaxy.values()];
       for (const n of n3) if (/^Hubs\/@[^/]+$/.test(n.id)) n.title = '✦ ' + spaceName(n.id.slice(5)); // galaxy cores
       g3.setData({ nodes: n3, links: l3, labelIds });
-    }
+      state.g3fresh = true;
+    } else state.g3fresh = false;
     applyGraphFilter();
+    if (state.pendingBrainId) { // "✦" from a note: fly to it once the galaxies are in place
+      const id = state.pendingBrainId;
+      state.pendingBrainId = null;
+      setTimeout(() => { if (!g3.select(id, { fly: true })) toast('Cette note n\'est pas dans la vue actuelle du cerveau'); }, state.g3fresh ? 2500 : 60);
+    }
     return;
   }
 
@@ -1044,6 +1115,7 @@ function closeGraph() {
   state.graph?.pauseAnimation?.();
   state.graph3d?.pause();
   $('#brainCard').classList.add('hidden');
+  $('#brainNote').classList.add('hidden');
   if (state.current) showView('note'); else showView('empty');
 }
 
@@ -2062,7 +2134,7 @@ document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
       const open = $$('.modal').filter((m) => !m.classList.contains('hidden'));
       if (open.length) open.forEach((m) => m.classList.add('hidden'));
-      else if (!$('#graphView').classList.contains('hidden') && document.activeElement !== $('#graphFilter')) closeGraph();
+      else if (!$('#graphView').classList.contains('hidden') && document.activeElement !== $('#graphFilter')) { if (state.brainSel && state.graph3d) state.graph3d.select(null); else closeGraph(); }
     }
     return;
   }

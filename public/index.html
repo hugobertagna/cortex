@@ -106,6 +106,7 @@
           <div class="note-actions">
             <span id="sbWords" class="words"></span>
             <span id="saveState" class="save-state"></span>
+            <button id="btnBrain" class="icon-btn small" title="Voir cette note dans le cerveau">✦</button>
             <button id="btnFormat" class="icon-btn small" title="Barre de mise en forme">Aa</button>
             <button id="btnCopy" class="icon-btn small" title="Copier pour HackerOne / YesWeHack / Intigriti">⧉</button>
             <button id="btnPrint" class="icon-btn small" title="Exporter en PDF">⤓</button>
@@ -161,16 +162,21 @@
       <section id="graphView" class="graph-view hidden">
         <div id="graphCanvas" class="graph-canvas"></div>
         <div id="graph3d" class="graph-canvas hidden"></div>
-        <!-- star card (3D) -->
-        <div id="brainCard" class="brain-card hidden">
-          <div class="bc-title"></div>
-          <div class="bc-meta"></div>
-          <div class="bc-tags"></div>
-          <div class="bc-actions">
-            <button class="bc-open btn-primary">Ouvrir</button>
-            <button class="bc-ask btn-ghost">Demander à Claude</button>
+        <div id="brainCard" class="hidden"></div>
+        <!-- note panel of the selected star (3D): read the note without leaving the brain -->
+        <aside id="brainNote" class="brain-note hidden">
+          <div class="bn-head">
+            <div class="bn-titles"><div class="bn-src"></div><div class="bn-title"></div></div>
+            <button class="bn-close head-btn" title="Fermer (Échap)">✕</button>
           </div>
-        </div>
+          <div class="bn-actions">
+            <button class="bn-open btn-primary">Ouvrir la note</button>
+            <button class="bn-ask btn-ghost">Demander à Claude</button>
+          </div>
+          <div class="bn-links"></div>
+          <article class="bn-body markdown"></article>
+          <div class="bn-hint">Double-clic sur une étoile : ouvrir directement · clic sur un lien : voler vers l'étoile</div>
+        </aside>
         <div class="graph-controls">
           <input id="graphFilter" placeholder="Chercher une étoile…" autocomplete="off">
           <label class="chip"><input type="checkbox" id="gTags"><span>Tags</span></label>
