@@ -179,6 +179,30 @@ ipcMain.handle('cortex:open-file', (e, file) => {
   return shell.openPath(f);
 });
 
+// « Exporter en PDF » without Word or LibreOffice: the document is shown read-only in a hidden window and printed
+// by Chromium. The bytes go to the server (never a path from the page), which keeps the previous PDF.
+ipcMain.handle('cortex:print-docx', async (e, id) => {
+  const docId = String(id || '');
+  if (!fromApp(e) || !/\.docx$/i.test(docId)) return { ok: false, error: 'Export refusé' };
+  const w = new BrowserWindow({ show: false, width: 900, height: 1200, webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true } });
+  try {
+    await w.loadURL(srv.url + '/print-docx.html?id=' + encodeURIComponent(docId));
+    for (let i = 0; ; i++) {
+      const st = await w.webContents.executeJavaScript('({ ready: window.__printReady === true, error: window.__printError })');
+      if (st.error) return { ok: false, error: st.error };
+      if (st.ready) break;
+      if (i > 240) return { ok: false, error: 'Le document met trop de temps à s’afficher' };
+      await new Promise((r) => setTimeout(r, 250));
+    }
+    const data = await w.webContents.printToPDF({ printBackground: true, pageSize: 'A4', preferCSSPageSize: false });
+    const r = await fetch(srv.url + '/api/office/pdf', { method: 'PUT', headers: { 'X-Cortex': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ id: docId, data: data.toString('base64') }) });
+    const body = await r.json().catch(() => ({}));
+    return r.ok ? { ok: true, pdfId: body.pdfId } : { ok: false, error: body.error || r.statusText };
+  } catch (err) {
+    return { ok: false, error: err.message };
+  } finally { if (!w.isDestroyed()) w.destroy(); }
+});
+
 function mcpCommand() {
   const mcp = app.isPackaged
     ? path.join(process.resourcesPath, 'app.asar.unpacked', 'mcp.js')
@@ -215,6 +239,17 @@ function createWindow() {
   win.on('resize', saveBounds);
   win.on('move', saveBounds);
   win.on('closed', () => { win = null; });
+  // the page refuses to unload while edits are not written (beforeunload, e.g. a Word document open in Word):
+  // ask instead of a window that silently stays open
+  win.webContents.on('will-prevent-unload', (e) => {
+    const choice = dialog.showMessageBoxSync(win, {
+      type: 'warning', title: 'Cortex', noLink: true, defaultId: 0, cancelId: 0,
+      message: 'Des modifications ne sont pas encore enregistrées.',
+      detail: 'Un document est peut-être ouvert dans Word, ou l\'enregistrement n\'est pas fini. Quitter quand même ? Les dernières modifications seront perdues.',
+      buttons: ['Rester', 'Quitter sans enregistrer'],
+    });
+    if (choice === 1) e.preventDefault(); // here preventDefault means: ignore beforeunload and close
+  });
 
   // External links -> default browser; never navigate the app window away.
   win.webContents.setWindowOpenHandler(({ url }) => {

@@ -7,3 +7,4 @@ vault/Thèmes/
 vault/.cortex.json
 *.log
 test/.deps/
+public/vendor-built/

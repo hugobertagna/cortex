@@ -9,6 +9,7 @@ const { Profile, SECTIONS } = require('./lib/profile');
 const { eventsBetween } = require('./lib/items');
 const { remoteItems } = require('./lib/catalogue');
 const { readMachines, thisMachine } = require('./lib/machine');
+const { OP_SCHEMA, OUTLINE_DESCRIPTION, EDIT_DESCRIPTION } = require('./lib/docx-tools');
 
 const args = process.argv.slice(2);
 const vi = args.indexOf('--vault');
@@ -116,6 +117,23 @@ const TOOLS = [
     },
   },
   {
+    name: 'docx_outline',
+    description: OUTLINE_DESCRIPTION + ' Needs the Cortex app to be open.',
+    inputSchema: { type: 'object', properties: { id: { type: 'string', description: 'Id of the open Word document, e.g. "Contrat.docx"' } }, required: ['id'] },
+  },
+  {
+    name: 'docx_edit',
+    description: EDIT_DESCRIPTION + ' Needs the Cortex app to be open.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: 'Id of the open Word document, e.g. "Contrat.docx"' },
+        operations: { type: 'array', items: OP_SCHEMA },
+      },
+      required: ['id', 'operations'],
+    },
+  },
+  {
     name: 'list_tags',
     description: 'List all tags with their note counts.',
     inputSchema: { type: 'object', properties: {} },
@@ -149,6 +167,18 @@ async function callTool(name, a = {}) {
       const j = await r.json();
       if (!r.ok) throw new Error(j.error || 'propose_profile_update failed');
       return { ...j, note: 'The user accepts or ignores it in Cortex.' };
+    }
+    case 'docx_outline': case 'docx_edit': {
+      // the running Cortex app owns the right to edit (one document per chat) and the version history
+      const base = process.env.CORTEX_API_URL;
+      if (!base) throw new Error('Word documents need the Cortex app to be open.');
+      const chatId = process.env.CORTEX_CHAT_ID || '';
+      const r = name === 'docx_outline'
+        ? await fetch(`${base}/api/office/outline?id=${encodeURIComponent(String(a.id || ''))}&chatId=${encodeURIComponent(chatId)}`)
+        : await fetch(`${base}/api/office/edit`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Cortex': '1' }, body: JSON.stringify({ chatId, id: a.id, ops: a.operations }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || name + ' failed');
+      return j;
     }
     case 'search_by_meaning': {
       // the running Cortex app owns the model and the index: ask it
