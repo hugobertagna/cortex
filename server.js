@@ -22,8 +22,8 @@ const machine = require('./lib/machine'); // several PCs: this PC's identity, po
 const conflicts = require('./lib/conflicts'); // OneDrive conflict copies ("Note-NOMDUPC.md")
 const catalogue = require('./lib/catalogue'); // what each PC has on its own disks, seen from the others
 const term = require('./lib/term'); // integrated terminal
-const office = require('./lib/office');
-const officePdf = require('./lib/office-pdf'); // Word -> PDF with Word or LibreOffice // the assistant's right to edit a Word document
+const office = require('./lib/office'); // the assistant's right to edit the open Word, Excel or PowerPoint file
+const officePdf = require('./lib/office-pdf'); // Word -> PDF with Word or LibreOffice
 const { CloudCheck } = require('./lib/cloud');
 
 // Which engine answers: the Claude account when signed in, else an API key if one is set.
@@ -53,6 +53,12 @@ const MIME = {
   '.gif': 'image/gif', '.webp': 'image/webp', '.pdf': 'application/pdf', '.webmanifest': 'application/manifest+json',
 };
 const ASSET_EXT = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg', '.pdf']);
+// content type of an old version of an Office file (/api/history/file)
+const OFFICE_TYPES = {
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+};
 function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console.log } = {}) {
   const VAULT_DIR = path.resolve(vaultDir || path.join(__dirname, 'vault'));
   let PORT = Number(port);
@@ -141,7 +147,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
         if (before && fs.existsSync(f)) {
           try { if (fs.readFileSync(f, 'utf8') !== before.content) vault.history.snapshot(id, before.content, before.mtime, { force: true, reason: 'external' }); } catch { /* unreadable */ }
         }
-        if (/\.(docx|pdf)$/i.test(f) && fs.existsSync(f)) { vault.snapshotExternal(id).catch(() => { /* unreadable */ }); }
+        if (/\.(docx|xlsx|pptx|pdf)$/i.test(f) && fs.existsSync(f)) { vault.snapshotExternal(id).catch(() => { /* unreadable */ }); }
         if (fs.existsSync(f)) vault._loadFile(f);
         else vault.notes.delete(id);
         ids.push(id);
@@ -320,8 +326,8 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       res.on('close', () => { if (!res.writableEnded) ctrl.abort(); });
       const emit = (ev) => { if (!res.writableEnded) res.write(`data: ${JSON.stringify(ev)}\n\n`); };
       const ctxNote = typeof context?.note === 'string' ? vault.notes.get(context.note) : null;
-      // the right to edit follows the document open in Cortex: the .docx sent with this message, otherwise none
-      if (ctxNote && ctxNote.kind === 'doc' && /\.docx$/i.test(ctxNote.file)) office.grant(String(chatId), ctxNote.id);
+      // the right to edit follows the file open in Cortex: the .docx, .xlsx or .pptx sent with this message, otherwise none
+      if (ctxNote && ctxNote.kind === 'doc' && /\.(docx|xlsx|pptx)$/i.test(ctxNote.file)) office.grant(String(chatId), ctxNote.id);
       else office.revoke(String(chatId));
       const { engine } = await aiEngines();
       const args = { vault, chatId: String(chatId), text: text.slice(0, 20000), context, emit, signal: ctrl.signal, model: models.getModel(model).id, effort: models.getEffort(effort), profile: useProfile === false ? null : profile.promptText() };
@@ -499,7 +505,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       const n = vault.write(id, content);
       return send(res, 200, { ok: true, id: n.id, mtime: n.mtime });
     }
-    // ---------- Word documents ----------
+    // ---------- Word, Excel and PowerPoint files ----------
     const officeFail = (e) => send(res, e.status || (e.code === 'locked' ? 423 : 500), { error: e.message, ...(e.cloud ? { cloud: true } : {}), ...(e.code === 'locked' ? { code: 'locked' } : {}) });
     if (p === '/api/office' && m === 'GET') {
       const id = String(q.get('id') || '');
@@ -534,10 +540,12 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     }
     if (p === '/api/office/outline' && m === 'GET') {
       const id = String(q.get('id') || '');
-      if (!office.allowed(String(q.get('chatId') || ''), id)) return send(res, 403, { error: 'Claude ne peut lire que le document ouvert dans cette conversation' });
-      try { return send(res, 200, office.outline(vault, id)); } catch (e) { return officeFail(e); }
+      if (!office.allowed(String(q.get('chatId') || ''), id)) return send(res, 403, { error: 'Claude ne peut lire que le fichier ouvert dans cette conversation' });
+      // a workbook: the cells of one sheet (sheet), within a range (range)
+      const opts = { sheet: q.get('sheet') || undefined, range: q.get('range') || undefined };
+      try { return send(res, 200, office.outline(vault, id, opts)); } catch (e) { return officeFail(e); }
     }
-    if (p === '/api/office/release' && m === 'POST') { // the page closed the editor: Claude may no longer edit that document
+    if (p === '/api/office/release' && m === 'POST') { // the page closed the file: Claude may no longer edit it
       const { id } = await readBody(req);
       office.release(String(id || ''));
       return send(res, 200, { ok: true });
@@ -608,20 +616,20 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     if (p === '/api/history/file' && m === 'GET') {
       const f = vault.history.getFilePath(String(q.get('id') || ''), q.get('ts'));
       if (!f) return send(res, 404, { error: 'Version introuvable' });
-      const type = /\.pdf$/i.test(f) ? 'application/pdf' : /\.docx$/i.test(f) ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' : 'application/octet-stream';
+      const type = /\.pdf$/i.test(f) ? 'application/pdf' : OFFICE_TYPES[(/\.(docx|xlsx|pptx)$/i.exec(f) || [])[1]?.toLowerCase()] || 'application/octet-stream';
       res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }); // a PDF shows in the history's viewer
       return res.end(fs.readFileSync(f));
     }
     if (p === '/api/history/restore' && m === 'POST') {
       const { id, ts } = await readBody(req);
       const bin = vault.history.getFilePath(id, ts);
-      if (bin) { // Word / PDF: the current state is kept first (writeOffice / replaceFile snapshot it), then the version comes back
+      if (bin) { // Word / Excel / PowerPoint / PDF: the current state is kept first (writeOffice / replaceFile snapshot it), then the version comes back
         try {
           const buf = fs.readFileSync(bin);
-          const n = /\.docx$/i.test(String(id)) ? vault.writeOffice(id, buf, { reason: 'restore' }) : await vault.replaceFile(id, buf, { reason: 'restore' });
+          const n = /\.(docx|xlsx|pptx)$/i.test(String(id)) ? vault.writeOffice(id, buf, { reason: 'restore' }) : await vault.replaceFile(id, buf, { reason: 'restore' });
           return send(res, 200, { ok: true, id: n.id, mtime: n.mtime });
         } catch (e) {
-          if (e.code === 'locked') return send(res, 423, { error: 'Le fichier est ouvert dans Word : ferme-le pour restaurer', code: 'locked' });
+          if (e.code === 'locked') return send(res, 423, { error: `Le fichier est ouvert dans ${office.appOf(id) || 'une autre application'} : ferme-le pour restaurer`, code: 'locked' });
           return send(res, 400, { error: e.message });
         }
       }

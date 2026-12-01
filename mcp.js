@@ -9,7 +9,7 @@ const { Profile, SECTIONS } = require('./lib/profile');
 const { eventsBetween } = require('./lib/items');
 const { remoteItems } = require('./lib/catalogue');
 const { readMachines, thisMachine } = require('./lib/machine');
-const { OP_SCHEMA, OUTLINE_DESCRIPTION, EDIT_DESCRIPTION } = require('./lib/docx-tools');
+const officeTools = require('./lib/office-tools');
 
 const args = process.argv.slice(2);
 const vi = args.indexOf('--vault');
@@ -116,23 +116,8 @@ const TOOLS = [
       required: ['id', 'content'],
     },
   },
-  {
-    name: 'docx_outline',
-    description: OUTLINE_DESCRIPTION + ' Needs the Cortex app to be open.',
-    inputSchema: { type: 'object', properties: { id: { type: 'string', description: 'Id of the open Word document, e.g. "Contrat.docx"' } }, required: ['id'] },
-  },
-  {
-    name: 'docx_edit',
-    description: EDIT_DESCRIPTION + ' Needs the Cortex app to be open.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        id: { type: 'string', description: 'Id of the open Word document, e.g. "Contrat.docx"' },
-        operations: { type: 'array', items: OP_SCHEMA },
-      },
-      required: ['id', 'operations'],
-    },
-  },
+  // the open Word, Excel or PowerPoint file: docx_outline, docx_edit, xlsx_outline, xlsx_edit, pptx_outline, pptx_edit
+  ...officeTools.TOOLS.map((t) => ({ name: t.name, description: t.description + ' Needs the Cortex app to be open.', inputSchema: t.input_schema })),
   {
     name: 'list_tags',
     description: 'List all tags with their note counts.',
@@ -168,13 +153,17 @@ async function callTool(name, a = {}) {
       if (!r.ok) throw new Error(j.error || 'propose_profile_update failed');
       return { ...j, note: 'The user accepts or ignores it in Cortex.' };
     }
-    case 'docx_outline': case 'docx_edit': {
-      // the running Cortex app owns the right to edit (one document per chat) and the version history
+    case 'docx_outline': case 'docx_edit': case 'xlsx_outline': case 'xlsx_edit': case 'pptx_outline': case 'pptx_edit': {
+      // the running Cortex app owns the right to edit (one file per chat) and the version history
+      const wrong = officeTools.wrongFormat(name, a.id);
+      if (wrong) throw new Error(wrong + '.');
       const base = process.env.CORTEX_API_URL;
-      if (!base) throw new Error('Word documents need the Cortex app to be open.');
+      if (!base) throw new Error('Word, Excel and PowerPoint files need the Cortex app to be open.');
       const chatId = process.env.CORTEX_CHAT_ID || '';
-      const r = name === 'docx_outline'
-        ? await fetch(`${base}/api/office/outline?id=${encodeURIComponent(String(a.id || ''))}&chatId=${encodeURIComponent(chatId)}`)
+      const q = new URLSearchParams({ id: String(a.id || ''), chatId });
+      for (const k of ['sheet', 'range']) if (a[k] != null && a[k] !== '') q.set(k, String(a[k])); // xlsx_outline
+      const r = name.endsWith('_outline')
+        ? await fetch(`${base}/api/office/outline?${q}`)
         : await fetch(`${base}/api/office/edit`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Cortex': '1' }, body: JSON.stringify({ chatId, id: a.id, ops: a.operations }) });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.error || name + ' failed');

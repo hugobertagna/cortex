@@ -56,7 +56,7 @@ async function fresh(name) {
     // refused
     assert.throws(() => v.writeOffice('Contrat.docx', Buffer.alloc(41 * 1024 * 1024)), /gros|taille|40/i);
     assert.throws(() => v.writeOffice('Nope.docx', b2), /./);
-    assert.throws(() => v.writeOffice('Contrat.xlsx', b2), /docx/i);
+    assert.throws(() => v.writeOffice('Contrat.odt', b2), /\.docx, \.xlsx, \.pptx/);
   }
   // cap
   {
@@ -266,6 +266,53 @@ async function fresh(name) {
     assert.strictEqual(l.length, 2);
     assert.ok(l.every((x) => d.v.history.getFilePath('Contrat.docx', x.ts)));
     assert.strictEqual(d.v.history.snapshotFile('Contrat.docx', d.file, { reason: 'external' }), false, 'same bytes as an older-named version');
+  }
+  // Excel and PowerPoint: the same versions as Word
+  {
+    const root = fs.mkdtempSync(path.join(scratch, 'hb14-'));
+    const ventes = fs.readFileSync(path.join(__dirname, 'fixtures', 'docs', 'Ventes.xlsx'));
+    const deck = fs.readFileSync(path.join(__dirname, 'fixtures', 'docs', 'Deck.pptx'));
+    const xFile = path.join(root, 'Ventes.xlsx'), pFile = path.join(root, 'Deck.pptx');
+    fs.writeFileSync(xFile, ventes);
+    fs.writeFileSync(pFile, deck);
+    const v = new Vault(root).scan();
+    await wait(v);
+    await new Promise((resolve) => { const t = setInterval(() => { if (['Ventes.xlsx', 'Deck.pptx'].every((id) => v.notes.get(id)?.textStatus === 'ok')) { clearInterval(t); resolve(); } }, 20); });
+    v.cloud = { isCloudOnly: async () => false };
+    // a tracked .xlsx rewritten on the disk outside of Cortex gains an « external » version
+    v.trackFile('Ventes.xlsx');
+    assert.deepStrictEqual(v.history.list('Ventes.xlsx').map((x) => [x.reason, x.ext]), [['open', 'xlsx']]);
+    const changed = Buffer.concat([ventes, Buffer.from('#x')]);
+    fs.writeFileSync(xFile, changed);
+    assert.strictEqual(await v.snapshotExternal('Ventes.xlsx'), true);
+    let l = v.history.list('Ventes.xlsx');
+    assert.deepStrictEqual(l.map((x) => x.reason), ['external', 'open']);
+    assert.ok(fs.readFileSync(v.history.getFilePath('Ventes.xlsx', l[0].ts)).equals(changed));
+    // written by Cortex: the state before is kept
+    v.writeOffice('Ventes.xlsx', ventes, { reason: 'ai' });
+    assert.ok(fs.readFileSync(xFile).equals(ventes));
+    assert.strictEqual(v.history.list('Ventes.xlsx').length, 2, 'the original bytes are already a version');
+    const d2 = Buffer.concat([deck, Buffer.from('#p')]);
+    v.writeOffice('Deck.pptx', d2, { reason: 'ai' });
+    l = v.history.list('Deck.pptx');
+    assert.deepStrictEqual(l.map((x) => [x.reason, x.ext]), [['ai', 'pptx'], ['external', 'pptx']]);
+    // a .pptx online only is never read
+    const w = await fresh('hb14b');
+    const cFile = path.join(w.root, 'Cloud.pptx');
+    fs.writeFileSync(cFile, deck);
+    w.v._loadFile(cFile);
+    w.v.notes.get('Cloud.pptx').textStatus = 'cloud';
+    w.v.cloud = { isCloudOnly: async () => true };
+    const realRead = fs.readFileSync;
+    let reads = 0;
+    fs.readFileSync = function (p, ...a) { if (String(p) === cFile) reads++; return realRead.call(this, p, ...a); };
+    try {
+      w.v.trackFile('Cloud.pptx');
+      assert.strictEqual(await w.v.snapshotExternal('Cloud.pptx'), false);
+      assert.throws(() => w.v.writeOffice('Cloud.pptx', d2, { reason: 'ai' }), /en ligne/);
+    } finally { fs.readFileSync = realRead; }
+    assert.strictEqual(reads, 0, 'online-only file not read');
+    assert.strictEqual(w.v.history.list('Cloud.pptx').length, 0);
   }
   console.log('history binary ok');
 })().catch((e) => { console.error(e); process.exit(1); });
