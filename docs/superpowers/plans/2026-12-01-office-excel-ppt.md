@@ -282,6 +282,12 @@
   - `appScript(kind)` (testable), avec :
     - Excel : `Workbooks.Open($src, 0, $true)`, puis `ExportAsFixedFormat(0, $dest)`, `Close($false)` ;
     - PowerPoint : `Presentations.Open($src, -1, 0, 0)` (lecture seule, sans fenêtre), puis `SaveAs($dest, 32)`, `Close()`. PowerPoint ne se rend pas invisible : `Visible` n'est pas touché ;
+  - **Imprimante par défaut injoignable** (constaté sur le PC de l'utilisateur : une imprimante réseau Epson) : Excel met la page en forme avec l'imprimante par défaut. `ExportAsFixedFormat` se bloque alors derrière une fenêtre visible « Attente de la connexion de l'imprimante… ». Le script Excel :
+    - fait passer **son instance** sur « Microsoft Print to PDF » (`$excel.ActivePrinter`, avec le port lu dans `HKCU:\Software\Microsoft\Windows NT\CurrentVersion\Devices`) quand ce pilote existe, avant d'ouvrir le classeur ;
+    - ne change **jamais** l'imprimante par défaut de Windows : vérifier avant et après sous Windows, et ne pas le faire si Excel la modifie ;
+    - s'en remet au délai et à la fin de l'instance créée par Cortex si le blocage persiste.
+
+    Même précaution pour PowerPoint si l'essai sous Windows montre le même blocage.
   - `toPdf(src, destPdf) => Promise<'word'|'excel'|'powerpoint'|'libreoffice'>` : l'application Office du format si elle est installée, sinon LibreOffice, sinon `Error` avec `code: 'noconverter'`.
 - [ ] **Step 1 :** tests :
   - `appScript('excel')` contient `Excel.Application`, `ExportAsFixedFormat`, `$env:CORTEX_SRC`, et aucun chemin en dur ;
