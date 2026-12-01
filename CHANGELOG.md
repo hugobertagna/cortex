@@ -5,6 +5,8 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 
 ## [Non publié]
 
+## [1.1.0] - 2026-12-01
+
 ### Ajouté
 - **Assistant** : choix du modèle (Opus, Sonnet, Fable, Haiku) et de l'effort, comme dans l'appli Claude.
 - **Historique des versions** de chaque note : comparaison et restauration en un clic.
