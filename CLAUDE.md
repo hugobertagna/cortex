@@ -1,0 +1,27 @@
+# Cortex — notes pour Claude
+
+Second cerveau local en Markdown : appli Electron + serveur Node, interface sans build (`public/`), serveur MCP (`mcp.js`). Windows d'abord. Réponds en **français**.
+
+## Git (voir CONTRIBUTING.md)
+- Git flow sans barrière : `main` = versions publiées, `develop` = la suite, `feature/*`, `release/X.Y.Z`, `hotfix/*`.
+- Pars de `develop`. On fusionne soi-même ses PR (`gh pr merge --merge --delete-branch`), pas de CI ni de relecture obligatoires.
+- Commits en Conventional Commits (`feat(search): …`). Ajoute une ligne à `CHANGELOG.md`, section [Non publié].
+- Release : `release/X.Y.Z` depuis develop → `npm version X.Y.Z --no-git-tag-version` + changelog daté → PR vers main → tag `vX.Y.Z` sur main → main fusionnée dans develop. Le tag lance `.github/workflows/release.yml`, qui construit l'installeur sur Windows et publie la release.
+
+## Vérifier
+- `npm run check` : syntaxe de tous les .js et démarrage du serveur sur un vault vide (marche aussi sous Linux).
+- `npm run serve` puis http://localhost:4747 pour l'interface sans Electron.
+- Variables utiles pour les essais : `CORTEX_DATA_DIR` (données locales, sinon `~/.cortex/data`), `CORTEX_MODELS_DIR`, `CORTEX_CLOUD_ROOTS` (JSON `{"onedrive": "<chemin>"}` pour simuler les clouds d'un autre PC), `CORTEX_CATALOGUE_DELAY_MS`.
+- Hors Windows, ne se testent pas : DPAPI (`lib/secrets.js`), détection des volumes (`lib/places.js`), fichiers OneDrive « en ligne uniquement » (`lib/cloud.js`), l'appli Electron. Dis-le quand un changement y touche.
+
+## Repères dans le code
+- `lib/vault.js` : notes, PDF, documents, sources branchées (« volumes »), y compris imbriquées (un fichier appartient à la source la plus profonde).
+- `lib/machine.js`, `lib/share.js`, `lib/catalogue.js`, `lib/conflicts.js` : plusieurs PC sur un même vault synchronisé.
+- `lib/accounts.js`, `lib/mail.js`, `lib/microsoft.js`, `lib/calendar.js`, `lib/items.js` : mails et agendas.
+- `lib/search.js` (recherche), `lib/semantic.js` (recherche par le sens), `lib/history.js` (versions), `lib/profile.js` (note « Moi »).
+- `lib/ai.js` (clé API) et `lib/ai-claude.js` (compte Claude via Claude Code) : l'assistant et ses outils.
+
+## Règles du produit
+- Ne jamais télécharger un fichier cloud « en ligne uniquement » sans action de l'utilisateur.
+- Mails, caches et secrets restent hors du vault (`~/.cortex/data`) ; les secrets sont chiffrés (DPAPI, ou la phrase secrète pour les comptes partagés).
+- Tout ce que Cortex écrit dans le vault doit être identique d'un PC à l'autre (pas de chemin de PC), sinon OneDrive crée des conflits.
