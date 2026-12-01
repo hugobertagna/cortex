@@ -1791,6 +1791,8 @@ async function closeDocEditor() {
 }
 // the editor goes, edits included (after closeDocEditor, or the document was deleted)
 function dropDocEditor() {
+  // no longer open in Cortex: Claude may not edit it any more, even in an answer still running
+  if (docState.id) api('/api/office/release', { method: 'POST', body: { chatId: aiState.chatId, id: docState.id } }).catch(() => {});
   docState.gen++;
   destroyDocEditor();
   $('#docConflict').classList.add('hidden');

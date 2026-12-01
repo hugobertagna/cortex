@@ -309,6 +309,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       const { chatId } = await readBody(req);
       ai.resetChat(String(chatId || ''));
       aiClaude.resetChat(String(chatId || ''));
+      office.revoke(String(chatId || ''));
       return send(res, 200, { ok: true });
     }
     if (p === '/api/ai/chat' && m === 'POST') {
@@ -319,7 +320,9 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       res.on('close', () => { if (!res.writableEnded) ctrl.abort(); });
       const emit = (ev) => { if (!res.writableEnded) res.write(`data: ${JSON.stringify(ev)}\n\n`); };
       const ctxNote = typeof context?.note === 'string' ? vault.notes.get(context.note) : null;
-      if (ctxNote && ctxNote.kind === 'doc' && /\.docx$/i.test(ctxNote.file)) office.grant(String(chatId), ctxNote.id); // one document per chat
+      // the right to edit follows the document open in Cortex: the .docx sent with this message, otherwise none
+      if (ctxNote && ctxNote.kind === 'doc' && /\.docx$/i.test(ctxNote.file)) office.grant(String(chatId), ctxNote.id);
+      else office.revoke(String(chatId));
       const { engine } = await aiEngines();
       const args = { vault, chatId: String(chatId), text: text.slice(0, 20000), context, emit, signal: ctrl.signal, model: models.getModel(model).id, effort: models.getEffort(effort), profile: useProfile === false ? null : profile.promptText() };
       if (engine === 'account') await aiClaude.ask(args);
@@ -533,6 +536,11 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       const id = String(q.get('id') || '');
       if (!office.allowed(String(q.get('chatId') || ''), id)) return send(res, 403, { error: 'Claude ne peut lire que le document ouvert dans cette conversation' });
       try { return send(res, 200, office.outline(vault, id)); } catch (e) { return officeFail(e); }
+    }
+    if (p === '/api/office/release' && m === 'POST') { // the page closed the editor: Claude may no longer edit that document
+      const { id } = await readBody(req);
+      office.release(String(id || ''));
+      return send(res, 200, { ok: true });
     }
     if (p === '/api/office/edit' && m === 'POST') {
       const { chatId, id, ops } = await readBody(req);

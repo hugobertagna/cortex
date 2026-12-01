@@ -16,6 +16,9 @@ const until = async (fn, what) => { for (let i = 0; i < 400; i++) { if (await fn
   fs.writeFileSync(path.join(vaultDir, 'Autre.docx'), orig);
   fs.writeFileSync(path.join(vaultDir, 'a.pdf'), Buffer.from('%PDF-1.4\n1'));
   fs.writeFileSync(path.join(vaultDir, 'Note.md'), '# Note\n\nv1\n');
+  // the assistant has no engine here: /api/ai/chat answers « connecte-toi », never a real service or the real CLI
+  delete process.env.ANTHROPIC_API_KEY; delete process.env.ANTHROPIC_AUTH_TOKEN;
+  require(repo + '/lib/ai-claude').status = async () => ({ loggedIn: false });
   const srv = await require(repo + '/server').startServer({ vaultDir, port: 0, log: () => {} });
   srv.vault.pdfCache = { get: () => ({ pages: ['x'] }), set() {} }; // no real PDF parsing here
   fs.writeFileSync(path.join(vaultDir, 'a.pdf'), pdf(1));
@@ -133,6 +136,35 @@ const until = async (fn, what) => { for (let i = 0; i < 400; i++) { if (await fn
     office.grant('c1', 'Autre.docx');
     assert.strictEqual(office.allowed('c1', 'Contrat.docx'), false);
     assert.strictEqual(office.allowed('c1', 'Autre.docx'), true);
+
+    // the right follows the document open in Cortex: each message sets it from its context, or takes it back
+    const chat = async (chatId, note) => { const res = await api('/api/ai/chat', 'POST', { chatId, text: 'x', context: { note } }); await res.text(); return res.status; };
+    assert.strictEqual(await chat('g1', 'Contrat.docx'), 200);
+    assert.strictEqual(office.allowed('g1', 'Contrat.docx'), true, 'a message sent with the .docx open');
+    assert.strictEqual(await chat('g1', 'Note'), 200);
+    assert.strictEqual(office.allowed('g1', 'Contrat.docx'), false, 'next message with a note open: no right any more');
+    assert.strictEqual((await op('Contrat.docx', 'g1', ops)).status, 403);
+    await chat('g1', 'Contrat.docx');
+    assert.strictEqual(await chat('g1', null), 200);
+    assert.strictEqual(office.allowed('g1', 'Contrat.docx'), false, 'no document in the context');
+    await chat('g1', 'a.pdf');
+    assert.strictEqual(office.allowed('g1', 'a.pdf'), false, 'a PDF is never editable');
+    // the editor closes during a running answer: the page takes the right back
+    await chat('g1', 'Contrat.docx');
+    await chat('g2', 'Contrat.docx');
+    await chat('g3', 'Autre.docx');
+    assert.strictEqual((await api('/api/office/release', 'POST', { chatId: 'g1', id: 'Autre.docx' })).status, 200);
+    assert.strictEqual(office.allowed('g1', 'Contrat.docx'), true, 'another document: unchanged');
+    assert.strictEqual(office.allowed('g3', 'Autre.docx'), false, 'the released one: taken back');
+    await api('/api/office/release', 'POST', { chatId: 'g1', id: 'Contrat.docx' });
+    assert.strictEqual(office.allowed('g1', 'Contrat.docx'), false);
+    assert.strictEqual(office.allowed('g2', 'Contrat.docx'), false, 'no longer open in Cortex: no chat may edit it');
+    assert.strictEqual((await op('Contrat.docx', 'g1', ops)).status, 403);
+    // a new conversation (reset): the old chat's right goes
+    await chat('g3', 'Autre.docx');
+    assert.strictEqual(office.allowed('g3', 'Autre.docx'), true);
+    await api('/api/ai/reset', 'POST', { chatId: 'g3' });
+    assert.strictEqual(office.allowed('g3', 'Autre.docx'), false);
 
     // a PDF opened in Cortex is tracked: regenerated elsewhere, it keeps its versions
     assert.strictEqual(srv.vault.isTracked('a.pdf'), false);
