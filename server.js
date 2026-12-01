@@ -3,6 +3,7 @@
 'use strict';
 const http = require('http');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 const { exec } = require('child_process');
@@ -21,7 +22,9 @@ const machine = require('./lib/machine'); // several PCs: this PC's identity, po
 const conflicts = require('./lib/conflicts'); // OneDrive conflict copies ("Note-NOMDUPC.md")
 const catalogue = require('./lib/catalogue'); // what each PC has on its own disks, seen from the others
 const term = require('./lib/term'); // integrated terminal
-const office = require('./lib/office'); // the assistant's right to edit a Word document
+const office = require('./lib/office');
+const officePdf = require('./lib/office-pdf'); // Word -> PDF with Word or LibreOffice // the assistant's right to edit a Word document
+const { CloudCheck } = require('./lib/cloud');
 
 // Which engine answers: the Claude account when signed in, else an API key if one is set.
 async function aiEngines() {
@@ -535,6 +538,49 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       const { chatId, id, ops } = await readBody(req);
       try { return send(res, 200, office.edit(vault, String(chatId || ''), String(id || ''), ops)); } catch (e) { return officeFail(e); }
     }
+    // « Exporter en PDF »: CV.docx -> CV.pdf next to it (same folder, same source). The user's click allows replacing an online-only PDF.
+    const pdfIdOf = (id) => String(id).replace(/\.docx$/i, '.pdf');
+    const exportable = async (id) => {
+      const n = vault.notes.get(id);
+      if (!/\.docx$/i.test(id) || !n || n.kind !== 'doc') throw Object.assign(new Error('Document introuvable'), { status: 404 });
+      vault.cloud = vault.cloud || new CloudCheck();
+      if (await vault.cloud.isCloudOnly(n.file)) throw Object.assign(new Error("Ce document n'est pas encore lu (fichier en ligne) : ouvre-le d'abord"), { status: 409, cloud: true });
+      return n;
+    };
+    const putPdf = (pdfId, buf) => vault.replaceFile(pdfId, buf, { reason: 'export', allowCloud: true, create: true });
+    if (p === '/api/office/export-pdf' && m === 'POST') {
+      const { id } = await readBody(req);
+      let dir;
+      try {
+        const n = await exportable(String(id || ''));
+        const word = await officePdf.hasWord();
+        const soffice = word ? null : officePdf.findSoffice();
+        if (!word && !soffice) return send(res, 501, { error: 'Ni Word ni LibreOffice ne sont installés : le PDF sera créé depuis l’aperçu de Cortex', fallback: 'print' });
+        dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cortex-pdf-'));
+        const src = path.join(dir, path.basename(n.file));
+        const dest = path.join(dir, 'export.pdf');
+        fs.copyFileSync(n.file, src); // a stable copy: the editor or Word may write the original meanwhile
+        if (word) await officePdf.wordToPdf(src, dest); else await officePdf.libreToPdf(src, dest, { soffice });
+        const buf = fs.readFileSync(dest);
+        if (buf.slice(0, 5).toString('latin1') !== '%PDF-') throw new Error("Le PDF produit n'est pas valide");
+        const pdfId = pdfIdOf(n.id);
+        await putPdf(pdfId, buf);
+        return send(res, 200, { ok: true, pdfId, method: word ? 'word' : 'libreoffice' });
+      } catch (e) {
+        return officeFail(e.code === 'locked' ? Object.assign(e, { message: 'Le PDF est ouvert dans une autre application : ferme-le pour le remplacer' }) : e.status ? e : Object.assign(e, { status: 500 }));
+      } finally { if (dir) fs.rmSync(dir, { recursive: true, force: true }); }
+    }
+    if (p === '/api/office/pdf' && m === 'PUT') { // the PDF made by Electron's printToPDF (no Word, no LibreOffice)
+      const { id, data } = await readBody(req, 60 * 1024 * 1024);
+      try {
+        const n = await exportable(String(id || ''));
+        const buf = Buffer.from(String(data || ''), 'base64');
+        if (buf.slice(0, 5).toString('latin1') !== '%PDF-') return send(res, 400, { error: "Le PDF produit n'est pas valide" });
+        const pdfId = pdfIdOf(n.id);
+        await putPdf(pdfId, buf);
+        return send(res, 200, { ok: true, pdfId });
+      } catch (e) { return officeFail(e.code === 'locked' ? Object.assign(e, { message: 'Le PDF est ouvert dans une autre application : ferme-le pour le remplacer' }) : e.status ? e : Object.assign(e, { status: 400 })); }
+    }
     // ---------- version history ----------
     if (p === '/api/history' && m === 'GET') {
       const id = vault.read(q.get('id'))?.id || q.get('id');
@@ -564,7 +610,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       if (bin) { // Word / PDF: the current state is kept first (writeOffice / replaceFile snapshot it), then the version comes back
         try {
           const buf = fs.readFileSync(bin);
-          const n = /\.docx$/i.test(String(id)) ? vault.writeOffice(id, buf, { reason: 'restore' }) : vault.replaceFile(id, buf, { reason: 'restore' });
+          const n = /\.docx$/i.test(String(id)) ? vault.writeOffice(id, buf, { reason: 'restore' }) : await vault.replaceFile(id, buf, { reason: 'restore' });
           return send(res, 200, { ok: true, id: n.id, mtime: n.mtime });
         } catch (e) {
           if (e.code === 'locked') return send(res, 423, { error: 'Le fichier est ouvert dans Word : ferme-le pour restaurer', code: 'locked' });

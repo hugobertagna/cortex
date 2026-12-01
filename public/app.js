@@ -1667,6 +1667,7 @@ function showDoc(note) {
   $('#docOpen').classList.toggle('hidden', !desktop?.openFile);
   const word = note.docType === 'docx';
   $('#docHistory').classList.toggle('hidden', !word);
+  $('#docExport').classList.toggle('hidden', !word || note.textStatus === 'cloud');
   $('#sbWords').textContent = '';
   // Word: in the editor, except a file still online only (its text view and « Lire ce fichier »)
   if (word && note.textStatus !== 'cloud') {
@@ -1812,6 +1813,33 @@ function flushDocSave() {
   docState.savingP = putDoc({ typing: true }).finally(() => { docState.savingP = null; });
   return docState.savingP;
 }
+// « Exporter en PDF »: CV.docx -> CV.pdf next to it (Word, else LibreOffice, else Cortex's own preview). Opens nothing.
+const EXPORT_HOW = { word: 'PDF créé avec Word', libreoffice: 'PDF créé avec LibreOffice', print: 'PDF créé depuis l’aperçu de Cortex' };
+async function exportDocPdf() {
+  const btn = $('#docExport');
+  const id = docState.id;
+  if (!id || btn.disabled) return;
+  btn.disabled = true;
+  const label = btn.textContent;
+  btn.textContent = 'Export en cours…';
+  try {
+    await flushDocSave(); // the PDF shows what is on the screen
+    if (docState.dirty || docState.conflict) { toast('Export annulé : le document n’a pas pu être enregistré' + (docState.lastError ? ' (' + docState.lastError + ')' : ''), 4000); return; }
+    const res = await fetch('/api/office/export-pdf', { method: 'POST', headers: { 'X-Cortex': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ id }) });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok) { toast(EXPORT_HOW[data.method] || 'PDF créé', 3500); return; }
+    if (data.fallback !== 'print') { toast('Export impossible : ' + (data.error || res.statusText), 4500); return; }
+    if (desktop?.printDocx) { // the app: a hidden window prints the document and the PDF is saved through the server
+      const r = await desktop.printDocx(id);
+      toast(r?.ok ? EXPORT_HOW.print : 'Export impossible : ' + (r?.error || 'erreur inconnue'), r?.ok ? 3500 : 4500);
+    } else { // the browser: the print dialog (Enregistrer au format PDF); nothing is saved in the brain
+      window.open('/print-docx.html?id=' + encodeURIComponent(id) + '&print=1', '_blank');
+    }
+  } catch (e) {
+    toast('Export impossible : ' + e.message, 4500);
+  } finally { btn.disabled = false; btn.textContent = label; }
+}
+$('#docExport').addEventListener('click', exportDocPdf);
 // the editor's bytes -> PUT /api/office, only over the file they come from (base: its mtime).
 // Never throws: false when not written, the reason in #docSave, a toast or the conflict dialog
 async function putDoc({ typing, base = docState.mtime }) {
@@ -1943,6 +1971,7 @@ async function docClaudeEnd() {
 function showItem(note) {
   $('#docPane').classList.remove('hidden');
   $('#docHistory').classList.add('hidden');
+  $('#docExport').classList.add('hidden');
   $('#docEditor').classList.add('hidden');
   $('#docBanner').classList.add('hidden');
   $('#docBody').classList.remove('hidden');

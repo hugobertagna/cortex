@@ -130,7 +130,7 @@ async function fresh(name) {
     v.scan();
     v.trackFile('a.pdf');
     assert.strictEqual(v.isTracked('a.pdf'), true);
-    v.replaceFile('a.pdf', pdf2, { reason: 'ocr' });
+    await v.replaceFile('a.pdf', pdf2, { reason: 'ocr' });
     assert.ok(fs.readFileSync(path.join(root, 'a.pdf')).equals(pdf2));
     const l = v.history.list('a.pdf');
     assert.strictEqual(l.length, 2); assert.strictEqual(l[0].reason, 'ocr'); assert.strictEqual(l[0].ext, 'pdf');
