@@ -15,6 +15,7 @@ const until = async (fn, what) => { for (let i = 0; i < 400; i++) { if (await fn
   fs.writeFileSync(path.join(vaultDir, 'Contrat.docx'), orig);
   fs.writeFileSync(path.join(vaultDir, 'Autre.docx'), orig);
   fs.writeFileSync(path.join(vaultDir, 'a.pdf'), Buffer.from('%PDF-1.4\n1'));
+  fs.writeFileSync(path.join(vaultDir, 'Note.md'), '# Note\n\nv1\n');
   const srv = await require(repo + '/server').startServer({ vaultDir, port: 0, log: () => {} });
   srv.vault.pdfCache = { get: () => ({ pages: ['x'] }), set() {} }; // no real PDF parsing here
   fs.writeFileSync(path.join(vaultDir, 'a.pdf'), pdf(1));
@@ -142,6 +143,19 @@ const until = async (fn, what) => { for (let i = 0; i < 400; i++) { if (await fn
     r = await api('/api/history/restore', 'POST', { id: 'a.pdf', ts: srv.vault.history.list('a.pdf').pop().ts });
     assert.strictEqual(r.status, 200);
     assert.ok(fs.readFileSync(path.join(vaultDir, 'a.pdf')).equals(pdf(1)));
+
+    // a Markdown note's version is restored as text, as before (not through the Word / PDF path)
+    r = await api('/api/note', 'PUT', { id: 'Note', content: '# Note\n\nv2\n' });
+    assert.strictEqual(r.status, 200);
+    h = await (await api('/api/history?id=Note')).json();
+    assert.strictEqual(h.versions.length, 1);
+    assert.strictEqual(h.versions[0].ext, 'md');
+    r = await api('/api/history/restore', 'POST', { id: 'Note', ts: h.versions[0].ts });
+    assert.strictEqual(r.status, 200, await r.clone().text());
+    assert.strictEqual(fs.readFileSync(path.join(vaultDir, 'Note.md'), 'utf8'), '# Note\n\nv1\n');
+    h = await (await api('/api/history?id=Note')).json();
+    assert.strictEqual(h.versions[0].reason, 'restore', 'the replaced text stays in the history');
+    assert.strictEqual((await api('/api/history/file?id=Note&ts=' + h.versions[0].ts)).status, 404, 'a note version is not a file version');
     console.log('office api OK');
   } finally { srv.close(); srv.server.closeAllConnections?.(); }
   process.exit(0); // close() leaves the server's background timers (mail cycle, catalogue) running
