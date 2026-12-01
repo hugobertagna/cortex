@@ -48,6 +48,7 @@ async function loadNotes() {
     if (sp.label) SPACE_NAMES[sp.name] = sp.label;
     if (sp.hidden) HIDDEN_SPACES.add(sp.name);
   }
+  state.spaces = spaces;
   state.notes = notes;
   state.folders = folders;
   state.byId = new Map(notes.map((n) => [n.id, n]));
@@ -120,17 +121,25 @@ $('#spaceTitle').addEventListener('click', (e) => {
   if (s) setScope(s.dataset.path);
 });
 
+// Explorer roots, like a VS Code multi-root workspace: "Mes notes", then the disks, cloud drives, folders
+const ROOT_ORDER = { disk: 0, cloud: 1, folder: 2 };
+function rootKeys() {
+  const sp = (state.spaces || []).filter((s) => !HIDDEN_SPACES.has(s.name));
+  const keys = sp.map((s, i) => ({ k: s.name, o: ROOT_ORDER[s.kind] ?? 2, i })).sort((a, b) => a.o - b.o || a.i - b.i).map((x) => x.k);
+  for (const n of state.notes) { const k = n.id.split('/')[0]; if (k.startsWith('@') && !keys.includes(k) && !HIDDEN_SPACES.has(k)) keys.push(k); }
+  return [LOCAL, ...keys];
+}
+const parentOf = (p) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : p === LOCAL || p.startsWith('@') ? '' : LOCAL);
+
 function renderTree() {
   const scope = state.scope;
   renderCrumbs();
   $('#spaceBack').classList.toggle('hidden', !scope);
-  $('#spaces').classList.toggle('hidden', Boolean(scope));
-  $('#tree').classList.toggle('hidden', !scope);
+  $('#spaces').classList.add('hidden');
+  $('#tree').classList.remove('hidden');
   if (!$('#findRow').classList.contains('hidden') && $('#findInput').value.trim()) {
     $('#tree').classList.add('hidden'); // filter results stay on top during live refreshes
-    $('#spaces').classList.add('hidden');
   }
-  if (!scope) { renderSpaces(); return; }
 
   const root = { folders: new Map(), files: [] };
   const ensure = (path) => {
@@ -144,6 +153,14 @@ function renderTree() {
   };
   state.folders.forEach(ensure);
   for (const n of state.notes) ensure(n.folder).files.push(n);
+  // a source inside another one (OneDrive inside C:\): a shortcut at its place in the bigger one
+  const links = new Map();
+  for (const s of state.spaces || []) {
+    if (!s.inside || HIDDEN_SPACES.has(s.name)) continue;
+    const at = s.inside.name + '/' + s.inside.rel;
+    links.set(at, s.name);
+    ensure(at);
+  }
 
   const build = (node, prefix, depth) => {
     let html = '';
@@ -152,6 +169,11 @@ function renderTree() {
       .sort((a, b) => a.localeCompare(b));
     for (const name of folders) {
       const path = prefix ? prefix + '/' + name : name;
+      if (links.has(path)) {
+        const to = links.get(path);
+        html += `<div class="file vol-link" data-goto="${esc(to)}" title="Volume branché à part : « ${esc(spaceName(to))} »" style="--d:${depth}"><span class="caret">↪</span>${esc(name)}<span class="meta">${esc(spaceName(to))}</span></div>`;
+        continue;
+      }
       const open = state.open.has(path);
       html += `<div class="folder ${open ? '' : 'collapsed'}" data-folder="${esc(path)}" style="--d:${depth}">
         <div class="row"><span class="caret">›</span><span class="label">${esc(name)}</span><span class="focus" title="Afficher seulement ce dossier">◎</span></div>
@@ -166,6 +188,21 @@ function renderTree() {
     }
     return html;
   };
+  if (!scope) { // home: every root, each one expandable
+    if (!state.open.size) state.open.add(LOCAL);
+    const rootHtml = (k) => {
+      const isLocal = k === LOCAL;
+      const node = isLocal ? root : root.folders.get(k) || { folders: new Map(), files: [] };
+      const open = state.open.has(k);
+      const color = isLocal ? '#ffffff' : hashColor(k);
+      const inner = open ? build(node, isLocal ? '' : k, 1) || '<div class="muted">Vide pour l\'instant</div>' : '';
+      return `<div class="folder root ${open ? '' : 'collapsed'}" data-folder="${esc(k)}" style="--d:0">
+        <div class="row"><span class="caret">›</span><i class="dot" style="background:${color};box-shadow:0 0 6px ${color}"></i><span class="label">${esc(spaceName(k))}</span><span class="focus" title="Afficher seulement ce volume">◎</span></div>
+        <div class="children">${inner}</div></div>`;
+    };
+    $('#tree').innerHTML = rootKeys().map(rootHtml).join('') + '<div class="tree-add" data-volumes>＋ Brancher des volumes (OneDrive, disques…)</div>';
+    return;
+  }
   let start = root;
   const base = scope === LOCAL ? '' : scope;
   if (base) {
@@ -179,12 +216,13 @@ function toggleFolder(path) {
   if (state.open.has(path)) {
     state.open.delete(path);
   } else {
-    const parent = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '';
-    for (const p of [...state.open]) {
-      const pParent = p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '';
-      const sibling = pParent === parent && p !== path;
-      const insideSibling = [...state.open].some((s) => s !== path && (s.includes('/') ? s.slice(0, s.lastIndexOf('/')) : '') === parent && p.startsWith(s + '/'));
-      if (sibling || insideSibling) state.open.delete(p);
+    const parent = parentOf(path);
+    if (parent) { // roots stay open side by side, like VS Code
+      for (const p of [...state.open]) {
+        const sibling = parentOf(p) === parent && p !== path;
+        const insideSibling = [...state.open].some((s) => s !== path && parentOf(s) === parent && p.startsWith(s + '/'));
+        if (sibling || insideSibling) state.open.delete(p);
+      }
     }
     state.open.add(path);
   }
@@ -210,8 +248,8 @@ function renderFind() {
   const q = $('#findInput').value.trim();
   const has = Boolean(q);
   $('#findResults').classList.toggle('hidden', !has);
-  $('#tree').classList.toggle('hidden', has || !state.scope);
-  $('#spaces').classList.toggle('hidden', has || Boolean(state.scope));
+  $('#tree').classList.toggle('hidden', has);
+  $('#spaces').classList.add('hidden');
   if (!has) return;
   findUi.items = findEntries(q, state.scope, 60);
   findUi.sel = 0;
@@ -264,6 +302,17 @@ $('#btnCollapse').addEventListener('click', () => {
   renderTree();
 });
 $('#tree').addEventListener('click', (e) => {
+  if (e.target.closest('[data-volumes]')) return openVolumes();
+  const go = e.target.closest('[data-goto]');
+  if (go) { // jump to the source shown at this place
+    const k = go.dataset.goto;
+    if (state.scope) setScope('');
+    state.open.add(k);
+    store.set('open', [...state.open]);
+    renderTree();
+    $$('#tree .folder.root').find((el) => el.dataset.folder === k)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    return;
+  }
   const file = e.target.closest('.file');
   if (file) return openNote(file.dataset.id);
   const row = e.target.closest('.folder > .row');
@@ -2581,16 +2630,16 @@ function volSub(p) {
     const n = state.notes.filter((x) => x.id.startsWith(p.mounted + '/')).length;
     bits.push(`<span class="on">branché · ${n.toLocaleString('fr-FR')} élément${n > 1 ? 's' : ''}</span>`);
     if (p.stats?.truncated) bits.push('<span class="warn">trop gros : lecture limitée, choisis des dossiers plus précis</span>');
-  } else if (p.includedIn) bits.push(`déjà inclus dans « ${esc(p.includedIn)} »`);
+  } else if (p.includedIn) bits.push(`dans « ${esc(p.includedIn)} » · coche pour l'avoir aussi comme volume à part`);
   if (p.hasVault) bits.push('contient ton vault (ses notes restent à part)');
-  if (p.contains?.length && !p.mounted) bits.push(`remplacera : ${p.contains.map(esc).join(', ')}`);
+  if (p.contains?.length) bits.push(`contient ${p.contains.map((c) => '« ' + esc(c) + ' »').join(', ')}, affiché${p.contains.length > 1 ? 's' : ''} à part`);
   bits.push(esc(p.detail || p.path));
   return bits.join(' · ');
 }
 function volRow(p, lvl = 0) {
-  return `<div class="vol-node" data-path="${esc(p.path)}" data-mounted="${esc(p.mounted || '')}"><div class="vol-row ${p.includedIn ? 'inc' : ''}" style="--lvl:${lvl}">
+  return `<div class="vol-node" data-path="${esc(p.path)}" data-mounted="${esc(p.mounted || '')}"><div class="vol-row" style="--lvl:${lvl}">
     <button class="exp" data-vexp title="Voir les sous-dossiers">▸</button>
-    <input type="checkbox" data-vchk ${p.mounted || p.includedIn ? 'checked' : ''} ${p.includedIn ? 'disabled' : ''} aria-label="Brancher ${esc(p.label || p.name)}">
+    <input type="checkbox" data-vchk ${p.mounted ? 'checked' : ''} aria-label="Brancher ${esc(p.label || p.name)}">
     <span class="ico">${VOL_ICON[p.kind] || '📁'}</span>
     <div class="main"><div class="name">${esc(p.label || p.name)}</div><div class="sub">${volSub(p)}</div></div></div>
     <div class="vol-children"></div></div>`;

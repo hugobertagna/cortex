@@ -83,6 +83,14 @@ kbd { font: 10.5px var(--mono); color: var(--fg3); border: 1px solid var(--line2
 .tree .muted { color: var(--fg3); padding: 6px; font-size: 12.5px; }
 .tree .drop { outline: 1px dashed var(--fg3); }
 .tree .meta { margin-left: auto; font-size: 11px; color: var(--fg3); }
+/* multi-root explorer (VS Code workspace): one root per source */
+.tree .folder.root > .row { font-weight: 600; font-size: 12.5px; letter-spacing: .01em; padding-top: 5px; padding-bottom: 5px; }
+.tree .folder.root > .row .dot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+.tree .folder.root + .folder.root { margin-top: 2px; }
+.tree .vol-link { color: var(--fg3); font-style: italic; }
+.tree .vol-link .caret { transform: none; font-size: 11px; }
+.tree-add { margin: 8px 2px; padding: 6px 8px; border-radius: 6px; color: var(--fg3); font-size: 12.5px; cursor: pointer; }
+.tree-add:hover { background: var(--bg3); color: var(--fg); }
 .tag-list { flex: 1; display: flex; flex-wrap: wrap; gap: 5px; align-content: flex-start; overflow: auto; }
 .tag, .tag-chip { color: var(--tag); background: var(--tag-bg); border-radius: 10px; padding: 0 7px; font-size: 12px; cursor: pointer; text-decoration: none; }
 .tag-chip small { color: var(--fg3); margin-left: 4px; }

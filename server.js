@@ -202,11 +202,9 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     // compared with the sources as they are on THIS PC (the config also lists other PCs' folders)
     const here = vault.mounts;
     if (here.some((m) => m.path.toLowerCase() === full.toLowerCase())) throw new Error('Ce dossier est déjà branché');
-    const parent = here.find((m) => inside(full, m.path));
-    if (parent) throw new Error(`Déjà inclus dans « ${parent.label || parent.name.replace(/^@/, '')} »`);
-    // a bigger folder replaces the sources it contains (no note twice)
-    const replaced = here.filter((m) => inside(m.path, full)).map((m) => m.name);
-    cfg.mounts = cfg.mounts.filter((m) => !replaced.includes(m.name));
+    // sources may be nested (C:\ and the OneDrive inside it, like VS Code roots): each file belongs to the
+    // deepest source, so no note is counted twice
+    const replaced = [];
     let base = '@' + String(wantedName || path.basename(full)).replace(/[\\/:*?"<>|#^[\]]+/g, '-').replace(/^@/, '').trim();
     if (base === '@') base = '@Dossier';
     let name = base;
@@ -430,7 +428,16 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
         const parts = n.folder ? n.folder.split('/') : [];
         for (let i = 1; i <= parts.length; i++) folders.add(parts.slice(0, i).join('/'));
       }
-      const spaces = vault.mounts.map((x) => ({ name: x.name, label: x.label, hidden: x.hidden }));
+      // explorer roots: disks first, then cloud drives, then folders; a source inside another one
+      // (OneDrive inside C:\) also shows as a shortcut at its place in the bigger one
+      const spaces = vault.mounts.map((x) => {
+        const parent = vault.mounts.filter((o) => o !== x && o.path.length < x.path.length && machine.within(x.path, o.path)).sort((a, b) => b.path.length - a.path.length)[0];
+        return {
+          name: x.name, label: x.label, hidden: x.hidden,
+          kind: /^[A-Za-z]:[\\/]?$/.test(x.path) ? 'disk' : x.at?.cloud ? 'cloud' : 'folder',
+          inside: parent ? { name: parent.name, rel: path.relative(parent.path, x.path).split(path.sep).join('/') } : null,
+        };
+      });
       return send(res, 200, { notes: list, folders: [...folders].sort(), spaces });
     }
     if (p === '/api/note' && m === 'GET') {
