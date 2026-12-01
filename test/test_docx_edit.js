@@ -239,4 +239,55 @@ throwsWith(() => docxEdit(box(['Seul'], ['Seul']), [{ op: 'delete_paragraph', re
 // the anchor of a text box is not deleted with it
 throwsWith(() => docxEdit(tb, [{ op: 'delete_paragraph', ref: DOC + '#1' }]), /image ou une zone de texte/);
 
+// ---------- breaks, positional tabs and fields are never rewritten nor half deleted ----------
+// a page break: set_paragraph_text would turn it into a line break, so it is refused
+const pageBreak = withBody('<w:p><w:r><w:t>Titre</w:t></w:r><w:r><w:br w:type="page"/></w:r></w:p><w:p/>');
+assert.strictEqual(docxOutline(pageBreak).paragraphs[0].text, 'Titre\n');
+throwsWith(() => docxEdit(pageBreak, [{ op: 'set_paragraph_text', ref: DOC + '#0', text: 'Titre 2\n' }]),
+  /^opération 1 \(set_paragraph_text\) : .*saut de page.*replace_text/);
+throwsWith(() => docxEdit(pageBreak, [{ op: 'replace_text', ref: DOC + '#0', find: 'Titre\n', replace: 'Titre 2\n' }]),
+  /^opération 1 \(replace_text\) : .*saut de page/);
+// the text around it can change, the break stays as it was
+const pbOut = docXml(docxEdit(pageBreak, [{ op: 'replace_text', ref: DOC + '#0', find: 'Titre', replace: 'Titre 2' }]));
+assert.ok(pbOut.includes('<w:p><w:r><w:t>Titre 2</w:t></w:r><w:r><w:br w:type="page"/></w:r></w:p>'), pbOut);
+// formatting keeps it too
+assert.ok(docXml(docxEdit(pageBreak, [{ op: 'format', ref: DOC + '#0', find: 'Titre\n', bold: true }])).includes('<w:br w:type="page"/>'));
+// column break, carriage return, positional tab: same rule; a plain <w:br/> / <w:tab/> stays editable
+for (const [el, what] of [['<w:br w:type="column"/>', 'saut de colonne'], ['<w:cr/>', 'retour chariot'],
+  ['<w:ptab w:relativeTo="margin" w:alignment="right" w:leader="none"/>', 'tabulation positionnelle']]) {
+  const doc = withBody(`<w:p><w:r><w:t>Gauche</w:t>${el}<w:t>Droite</w:t></w:r></w:p>`);
+  const t = docxOutline(doc).paragraphs[0].text;
+  throwsWith(() => docxEdit(doc, [{ op: 'replace_text', ref: DOC + '#0', find: t, replace: 'x' }]), new RegExp(what));
+  throwsWith(() => docxEdit(doc, [{ op: 'set_paragraph_text', ref: DOC + '#0', text: 'x' }]), new RegExp(what));
+  assert.ok(docXml(docxEdit(doc, [{ op: 'replace_text', ref: DOC + '#0', find: 'Droite', replace: 'D' }])).includes(`<w:t>Gauche</w:t>${el}<w:t>D</w:t>`));
+}
+const plain = docXml(docxEdit(withBody('<w:p><w:r><w:t>a</w:t><w:br/><w:t>b</w:t></w:r></w:p>'), [{ op: 'set_paragraph_text', ref: DOC + '#0', text: 'c\td' }]));
+assert.ok(plain.includes('<w:r><w:t>c</w:t><w:tab/><w:t>d</w:t></w:r>'), plain);
+
+// a PAGE field in a footer: its result is not part of the text an edit may take
+const PAGE = '<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> PAGE </w:instrText></w:r>'
+  + '<w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>3</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>';
+const footer = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<w:ftr xmlns:w="${'http://schemas.openxmlformats.org/wordprocessingml/2006/main'}"><w:p><w:r><w:t xml:space="preserve">Page </w:t></w:r>${PAGE}</w:p></w:ftr>`;
+const withPage = patchZip(src, new Map([['word/footer1.xml', footer]]));
+const F = 'word/footer1.xml#0';
+assert.strictEqual(docxOutline(withPage).footers[0].text, 'Page 3');
+throwsWith(() => docxEdit(withPage, [{ op: 'replace_text', ref: F, find: 'Page 3', replace: 'P. 3' }]),
+  /^opération 1 \(replace_text\) : .*champ PAGE/);
+throwsWith(() => docxEdit(withPage, [{ op: 'replace_text', ref: F, find: '3', replace: '4' }]), /champ PAGE/);
+throwsWith(() => docxEdit(withPage, [{ op: 'set_paragraph_text', ref: F, text: 'P. 3' }]), /^opération 1 \(set_paragraph_text\) : .*champ PAGE/);
+// the text before the field can change, the field stays whole
+const pageOut = readZip(docxEdit(withPage, [{ op: 'replace_text', ref: F, find: 'Page ', replace: 'P. ' }])).read('word/footer1.xml');
+assert.strictEqual(pageOut, footer.replace('<w:t xml:space="preserve">Page </w:t>', '<w:t xml:space="preserve">P. </w:t>'));
+// formatting over the field result keeps every piece of the field
+const pageBold = readZip(docxEdit(withPage, [{ op: 'format', ref: F, find: 'Page 3', bold: true }])).read('word/footer1.xml');
+assert.ok(pageBold.includes('<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> PAGE </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:rPr><w:b/><w:bCs/></w:rPr><w:t>3</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>'), pageBold);
+// simple fields, and a field that began in an earlier paragraph (a table of contents)
+throwsWith(() => docxEdit(withBody('<w:p><w:r><w:t xml:space="preserve">sur </w:t></w:r><w:fldSimple w:instr=" NUMPAGES "><w:r><w:t>5</w:t></w:r></w:fldSimple></w:p>'),
+  [{ op: 'replace_text', ref: DOC + '#0', find: 'sur 5', replace: 'de 5' }]), /champ NUMPAGES/);
+const toc = withBody('<w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText> TOC \\o "1-3" </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>Intro</w:t></w:r></w:p>'
+  + '<w:p><w:r><w:t>Tarifs</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p><w:p><w:r><w:t>Hors champ</w:t></w:r></w:p>');
+throwsWith(() => docxEdit(toc, [{ op: 'replace_text', ref: DOC + '#0', find: 'Intro', replace: 'X' }]), /champ TOC/);
+throwsWith(() => docxEdit(toc, [{ op: 'replace_text', ref: DOC + '#1', find: 'Tarifs', replace: 'X' }]), /champ/);
+assert.match(docXml(docxEdit(toc, [{ op: 'replace_text', ref: DOC + '#2', find: 'Hors', replace: 'En dehors du' }])), /En dehors du champ/);
+
 console.log('docx_edit OK');
