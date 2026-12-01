@@ -43,12 +43,35 @@ const until = async (fn, what) => { for (let i = 0; i < 400; i++) { if (await fn
     assert.ok((await r.json()).mtime > 0);
     assert.ok(fs.readFileSync(path.join(vaultDir, 'Contrat.docx')).equals(b2));
     assert.strictEqual((await api('/api/office', 'PUT', { id: 'Contrat.md', data: 'AA==' })).status, 400);
+    // the page tells its own saves from changes made elsewhere by the file's mtime
+    const saved = srv.vault.notes.get('Contrat.docx').mtime;
+    r = await api('/api/office?id=Contrat.docx');
+    assert.strictEqual(Number(r.headers.get('x-mtime')), saved);
+    await r.arrayBuffer();
+    // « version actuelle »: the server gives the hash of the file as it is now
+    h = await (await api('/api/history?id=Contrat.docx')).json();
+    assert.strictEqual(h.currentHash, require('crypto').createHash('sha1').update(b2).digest('hex'));
+    assert.strictEqual(h.versions[0].hash, h.currentHash);
+    assert.strictEqual((await (await api('/api/history?id=Absent.md')).json()).currentHash, null);
+    // text still being read: 409 « pending » (the page waits for the 'change' event), not « cloud »
+    srv.vault.notes.get('Contrat.docx').textStatus = 'pending';
+    r = await api('/api/office?id=Contrat.docx');
+    assert.strictEqual(r.status, 409);
+    let body = await r.json();
+    assert.strictEqual(body.pending, true);
+    assert.strictEqual(body.cloud, undefined);
+    srv.vault.notes.get('Contrat.docx').textStatus = 'cloud';
+    body = await (await api('/api/office?id=Contrat.docx')).json();
+    assert.strictEqual(body.cloud, true);
+    assert.strictEqual(body.pending, undefined);
+    srv.vault.notes.get('Contrat.docx').textStatus = 'ok';
 
     // history bytes + restore
     h = await (await api('/api/history?id=Contrat.docx')).json();
     const first = h.versions[h.versions.length - 1];
     r = await api('/api/history/file?id=Contrat.docx&ts=' + first.ts);
     assert.strictEqual(r.status, 200);
+    assert.match(r.headers.get('content-type'), /wordprocessingml\.document/);
     assert.ok(Buffer.from(await r.arrayBuffer()).equals(orig));
     assert.strictEqual((await api('/api/history/file?id=Contrat.docx&ts=../x')).status, 404);
     r = await api('/api/history/restore', 'POST', { id: 'Contrat.docx', ts: first.ts });
@@ -93,6 +116,9 @@ const until = async (fn, what) => { for (let i = 0; i < 400; i++) { if (await fn
     assert.strictEqual(srv.vault.isTracked('a.pdf'), true);
     fs.writeFileSync(path.join(vaultDir, 'a.pdf'), Buffer.from('%PDF-1.4\n2'));
     await until(() => srv.vault.history.list('a.pdf').length === 2, 'watcher: 2 versions of a.pdf');
+    r = await api('/api/history/file?id=a.pdf&ts=' + srv.vault.history.list('a.pdf').pop().ts);
+    assert.strictEqual(r.headers.get('content-type'), 'application/pdf', 'an old PDF shows in the viewer');
+    assert.ok(Buffer.from(await r.arrayBuffer()).equals(pdf(1)));
     r = await api('/api/history/restore', 'POST', { id: 'a.pdf', ts: srv.vault.history.list('a.pdf').pop().ts });
     assert.strictEqual(r.status, 200);
     assert.ok(fs.readFileSync(path.join(vaultDir, 'a.pdf')).equals(pdf(1)));

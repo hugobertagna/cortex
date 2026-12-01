@@ -4,6 +4,7 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const { exec } = require('child_process');
 const { Vault } = require('./lib/vault');
 const { generateHubs } = require('./lib/hubs');
@@ -498,11 +499,13 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       const id = String(q.get('id') || '');
       const n = vault.notes.get(id);
       if (!n || n.kind !== 'doc' || !/\.docx$/i.test(n.file)) return send(res, 404, { error: 'Document introuvable' });
-      if (n.textStatus === 'cloud' || n.textStatus === 'pending') return send(res, 409, { error: "Ce document n'est pas encore lu (fichier en ligne) : ouvre-le d'abord", cloud: true });
+      if (n.textStatus === 'pending') return send(res, 409, { error: 'Lecture du document en cours : réessaie dans quelques secondes', pending: true }); // the page waits for its 'change' event
+      if (n.textStatus === 'cloud') return send(res, 409, { error: "Ce document n'est pas encore lu (fichier en ligne) : ouvre-le d'abord", cloud: true });
       vault.trackFile(id);
-      let buf;
-      try { buf = fs.readFileSync(vault.safePath(id)); } catch { return send(res, 404, { error: 'Document introuvable' }); }
-      res.writeHead(200, { 'Content-Type': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+      let buf, st;
+      try { const full = vault.safePath(id); buf = fs.readFileSync(full); st = fs.statSync(full); } catch { return send(res, 404, { error: 'Document introuvable' }); }
+      // X-Mtime: the page tells its own saves (same mtime as the PUT answer) from changes made elsewhere
+      res.writeHead(200, { 'Content-Type': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'X-Mtime': String(st.mtimeMs) });
       return res.end(buf);
     }
     if (p === '/api/office' && m === 'PUT') {
@@ -528,7 +531,14 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     // ---------- version history ----------
     if (p === '/api/history' && m === 'GET') {
       const id = vault.read(q.get('id'))?.id || q.get('id');
-      return send(res, 200, { id, versions: vault.history.list(id) });
+      const versions = vault.history.list(id);
+      // Word / PDF: hash of the file as it is now, to mark « version actuelle » (never read when online only)
+      let currentHash = null;
+      if (versions.some((v) => v.ext !== 'md')) {
+        const n = vault._versionable(id);
+        if (n) { try { currentHash = crypto.createHash('sha1').update(fs.readFileSync(n.file)).digest('hex'); } catch { /* unreadable */ } }
+      }
+      return send(res, 200, { id, versions, currentHash });
     }
     if (p === '/api/history/version' && m === 'GET') {
       const content = vault.history.get(q.get('id'), q.get('ts'));
@@ -537,7 +547,8 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     if (p === '/api/history/file' && m === 'GET') {
       const f = vault.history.getFilePath(String(q.get('id') || ''), q.get('ts'));
       if (!f) return send(res, 404, { error: 'Version introuvable' });
-      res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+      const type = /\.pdf$/i.test(f) ? 'application/pdf' : /\.docx$/i.test(f) ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' : 'application/octet-stream';
+      res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }); // a PDF shows in the history's viewer
       return res.end(fs.readFileSync(f));
     }
     if (p === '/api/history/restore' && m === 'POST') {
@@ -714,7 +725,9 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       }
       if (url.pathname.startsWith('/vendor/')) {
         const f = VENDOR[url.pathname.slice(8)];
-        return f ? serveFile(res, path.join(__dirname, f), { 'Cache-Control': 'max-age=86400' }) : send(res, 404, { error: 'Not found' });
+        // the Word editor is built from editor/ with Cortex: never an old bundle after an update
+        const cache = f && f.startsWith('public/vendor-built/') ? 'no-cache' : 'max-age=86400';
+        return f ? serveFile(res, path.join(__dirname, f), { 'Cache-Control': cache }) : send(res, 404, { error: 'Not found' });
       }
       if (url.pathname.startsWith('/file/')) {
         const rel = decodeURIComponent(url.pathname.slice(6));

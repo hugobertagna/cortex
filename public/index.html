@@ -169,19 +169,26 @@
         <div id="pdfPane" class="pdf-pane hidden">
           <div class="pdf-bar">
             <span id="pdfInfo" class="pdf-info"></span>
+            <button id="pdfHistory" class="btn-ghost small" title="Historique des versions (Ctrl+Shift+H)">Historique</button>
             <button id="pdfAsk" class="btn-ghost small">Demander à Claude sur ce PDF</button>
             <button id="pdfReveal" class="head-btn" title="Ouvrir le dossier du fichier"><svg viewBox="0 0 24 24"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2h8.5A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/></svg></button>
           </div>
           <iframe id="pdfFrame" title="PDF"></iframe>
         </div>
-        <!-- documents (Word, Excel, PowerPoint, LibreOffice, text): their text, read-only -->
+        <!-- documents: Word (.docx) in the editor, the others (Excel, PowerPoint, LibreOffice, text) as text, read-only -->
         <div id="docPane" class="pdf-pane doc-pane hidden">
           <div class="pdf-bar">
             <span id="docInfo" class="pdf-info"></span>
+            <span id="docSave" class="doc-save"></span>
+            <button id="docHistory" class="btn-ghost small hidden" title="Historique des versions (Ctrl+Shift+H)">Historique</button>
+            <button id="docExport" class="btn-ghost small hidden">Exporter en PDF</button>
             <button id="docAsk" class="btn-ghost small">Demander à Claude</button>
             <button id="docOpen" class="btn-ghost small">Ouvrir</button>
             <button id="docReveal" class="head-btn" title="Ouvrir le dossier du fichier"><svg viewBox="0 0 24 24"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2h8.5A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/></svg></button>
           </div>
+          <div id="docBanner" class="doc-banner hidden">Claude modifie le document…</div>
+          <!-- Word editor (/vendor/docx-editor.js + .css, loaded the first time a .docx opens) -->
+          <div id="docEditor" class="doc-editor hidden"></div>
           <div id="docBody" class="doc-body"></div>
         </div>
       </section>
@@ -383,6 +390,15 @@
           <div id="histPreview" class="hist-preview"></div>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- Word document changed on the disk while edits were waiting to be saved -->
+  <div id="docConflict" class="modal hidden">
+    <div class="modal-box" role="dialog" aria-labelledby="docConflictHeading">
+      <h3 id="docConflictHeading">Document modifié ailleurs</h3>
+      <p class="doc-conflict-text"><b id="docConflictName"></b> a changé sur le disque (Word, OneDrive ou un autre PC) pendant que tu le modifiais. La version que tu ne gardes pas reste dans l'historique.</p>
+      <div class="modal-actions"><button type="button" class="link-btn" data-doc-keep="disk">Prendre celle du disque</button><button type="button" class="btn-primary" data-doc-keep="mine">Garder ma version</button></div>
     </div>
   </div>
 

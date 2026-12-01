@@ -29,7 +29,7 @@ async function api(path, opts = {}) {
     body: opts.body ? JSON.stringify(opts.body) : undefined,
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || res.statusText);
+  if (!res.ok) throw Object.assign(new Error(data.error || res.statusText), { status: res.status, data });
   return data;
 }
 function toast(msg, ms = 2200) {
@@ -664,6 +664,7 @@ $('#searchResults').addEventListener('click', (e) => { const r = e.target.closes
 // ---------------- open / save ----------------
 async function openNote(id, { push = true } = {}) {
   if (state.current?.dirty) await save();
+  await closeDocEditor(); // a Word document being left: its edits are saved first
   let note;
   try { note = await api('/api/note?id=' + encodeURIComponent(id)); }
   catch { toast('Note introuvable : ' + id); return; }
@@ -722,7 +723,10 @@ $('#editor').addEventListener('input', () => {
   updateAutocomplete();
   updateWordCount();
 });
-window.addEventListener('beforeunload', (e) => { if (state.current?.dirty) { save(); e.preventDefault(); } });
+window.addEventListener('beforeunload', (e) => {
+  if (state.current?.dirty) { save(); e.preventDefault(); }
+  if (docState.dirty || docState.saving) { flushDocSave(); e.preventDefault(); }
+});
 
 async function refreshCurrentMeta() {
   if (!state.current) return;
@@ -734,7 +738,8 @@ async function refreshCurrentMeta() {
 }
 
 // ---------------- version history ----------------
-const histState = { id: null, versions: [], sel: null, mode: 'diff', content: '' };
+// bin: 'docx' | 'pdf' for a Word document or a PDF (versions of the file, no diff), null for a note
+const histState = { id: null, versions: [], sel: null, mode: 'diff', content: '', bin: null, currentHash: null, view: null };
 const fmtWhen = (ms) => {
   const d = new Date(ms);
   const mins = Math.round((Date.now() - ms) / 60000);
@@ -747,6 +752,7 @@ const fmtWhen = (ms) => {
   return d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: d.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' }) + ' ' + hm;
 };
 const HIST_WHY = { ai: 'modifiée par l\'IA', restore: 'avant restauration', links: 'avant renommage d\'un lien', external: 'modifiée hors de Cortex' };
+const HIST_WHY_FILE = { edit: 'modifié dans Cortex', ai: 'modifié par Claude', external: 'modifié hors de Cortex', restore: 'avant restauration', export: 'avant export PDF' }; // Word / PDF
 
 // line diff (LCS); falls back to "too big" for very large notes
 function lineDiff(a, b) {
@@ -783,34 +789,85 @@ function renderDiff(rows) {
 }
 async function openHistory() {
   const cur = state.current;
-  if (!cur || cur.data?.kind === 'pdf' || cur.data?.kind === 'doc') return;
+  if (!cur) return;
+  const d = cur.data || {};
+  const bin = d.kind === 'pdf' ? 'pdf' : d.kind === 'doc' && d.docType === 'docx' ? 'docx' : null;
+  if (d.kind === 'doc' && !bin) return; // Excel, PowerPoint...: no versions kept
   if (cur.dirty) await save();
+  if (bin === 'docx') await flushDocSave(); // the edits in the editor become the current version
   const r = await api('/api/history?id=' + encodeURIComponent(cur.id)).catch(() => ({ versions: [] }));
-  Object.assign(histState, { id: cur.id, versions: r.versions || [], sel: null, content: '' });
+  closeHistView();
+  const versions = (r.versions || []).filter((v) => !bin || v.ext !== 'md');
+  Object.assign(histState, { id: cur.id, versions, sel: null, content: '', bin, currentHash: r.currentHash || null });
   $('#histTitle').textContent = cur.id.split('/').pop();
+  $('#histMode').classList.toggle('hidden', !!bin);
+  $('#histPreview').classList.toggle('bin', !!bin);
   $('#histModal').classList.remove('hidden');
   renderHistList();
-  if (histState.versions.length) selectVersion(histState.versions[0].ts);
+  // a file: its current state is in the list, so show the newest older one
+  const first = bin ? versions.find((v) => !isCurrentVersion(v)) || versions[0] : versions[0];
+  if (first) selectVersion(first.ts);
   else {
-    $('#histPreview').innerHTML = '<div class="hist-empty">Pas encore d\'ancienne version.<br>Cortex garde automatiquement la version précédente d\'une note quand tu la modifies (au plus une toutes les 10 minutes pendant que tu écris), quand l\'IA la modifie ou quand elle change hors de Cortex.</div>';
+    $('#histPreview').innerHTML = bin
+      ? `<div class="hist-empty">Pas encore d'ancienne version.<br>Cortex garde une copie de ce ${bin === 'pdf' ? 'PDF' : 'document'} dès qu'il l'ouvre, puis à chaque changement : ${bin === 'pdf' ? 'export, restauration ou modification hors de Cortex' : 'enregistrement (au plus une version toutes les 10 minutes pendant que tu écris), Claude, Word ou une restauration'}.</div>`
+      : '<div class="hist-empty">Pas encore d\'ancienne version.<br>Cortex garde automatiquement la version précédente d\'une note quand tu la modifies (au plus une toutes les 10 minutes pendant que tu écris), quand l\'IA la modifie ou quand elle change hors de Cortex.</div>';
     $('#histRestore').disabled = true;
     $('#histLegend').textContent = '';
   }
 }
+const isCurrentVersion = (v) => !!(histState.currentHash && v.hash === histState.currentHash);
 function renderHistList() {
-  let html = '<div class="hist-group">Actuelle</div><button class="hist-item" disabled>Version actuelle<small>en cours d\'édition</small></button>';
-  if (histState.versions.length) html += '<div class="hist-group">Versions précédentes</div>';
-  html += histState.versions.map((v) => `<button class="hist-item${v.ts === histState.sel ? ' active' : ''}" data-ts="${esc(v.ts)}">
-    ${esc(fmtWhen(v.time || v.created))}<small>${HIST_WHY[v.reason] ? `<span class="why">${esc(HIST_WHY[v.reason])}</span> · ` : ''}${fmtSize(v.size)}</small></button>`).join('');
+  const item = (v, why, extra = '') => `<button class="hist-item${v.ts === histState.sel ? ' active' : ''}" data-ts="${esc(v.ts)}">
+    ${esc(fmtWhen(v.time || v.created))}${extra}<small>${why ? `<span class="why">${esc(why)}</span> · ` : ''}${fmtSize(v.size)}</small></button>`;
+  let html;
+  if (histState.bin) { // Word / PDF: every kept state of the file, the one on the disk marked
+    html = histState.versions.length ? '<div class="hist-group">Versions</div>' : '';
+    html += histState.versions.map((v) => item(v, HIST_WHY_FILE[v.reason], isCurrentVersion(v) ? '<span class="hist-cur">version actuelle</span>' : '')).join('');
+  } else {
+    html = '<div class="hist-group">Actuelle</div><button class="hist-item" disabled>Version actuelle<small>en cours d\'édition</small></button>';
+    if (histState.versions.length) html += '<div class="hist-group">Versions précédentes</div>';
+    html += histState.versions.map((v) => item(v, HIST_WHY[v.reason])).join('');
+  }
   $('#histList').innerHTML = html;
 }
 async function selectVersion(ts) {
   histState.sel = ts;
   renderHistList();
+  if (histState.bin) return showFileVersion(ts);
   $('#histRestore').disabled = false;
   try { histState.content = (await api(`/api/history/version?id=${encodeURIComponent(histState.id)}&ts=${encodeURIComponent(ts)}`)).content; }
   catch (e) { $('#histPreview').innerHTML = `<div class="hist-empty">${esc(e.message)}</div>`; return; }
   renderHistPreview();
+}
+// a version of a Word document (the editor, read-only) or of a PDF (the PDF viewer)
+async function showFileVersion(ts) {
+  const v = histState.versions.find((x) => x.ts === ts);
+  const current = v && isCurrentVersion(v);
+  $('#histRestore').disabled = !!current;
+  $('#histLegend').textContent = current ? 'C\'est la version actuelle du fichier' : 'Aperçu de cette version (lecture seule)';
+  closeHistView();
+  const url = `/api/history/file?id=${encodeURIComponent(histState.id)}&ts=${encodeURIComponent(ts)}`;
+  const box = $('#histPreview');
+  if (histState.bin === 'pdf') { box.innerHTML = `<iframe class="hist-file" title="Version du PDF" src="${esc(url)}#view=FitH"></iframe>`; return; }
+  box.innerHTML = '<div class="hist-empty">Chargement de la version…</div>';
+  try {
+    const [lib, res] = await Promise.all([loadDocxEditor(), fetch(url, { cache: 'no-store' })]);
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || res.statusText);
+    const bytes = await res.arrayBuffer();
+    if (histState.sel !== ts || $('#histModal').classList.contains('hidden')) return; // another version was chosen meanwhile
+    closeHistView();
+    box.innerHTML = '<div class="hist-file"></div>';
+    histState.view = lib.mount(box.firstChild, bytes, { readOnly: true, title: histState.id.split('/').pop(), colorMode: DOCX_THEME });
+  } catch (e) { if (histState.sel === ts) box.innerHTML = `<div class="hist-empty">${esc(e.message)}</div>`; }
+}
+function closeHistView() {
+  if (!histState.view) return;
+  try { histState.view.destroy(); } catch { /* already gone */ }
+  histState.view = null;
+}
+function closeHistory() {
+  $('#histModal').classList.add('hidden');
+  closeHistView();
 }
 function renderHistPreview() {
   $$('#histMode [data-hm]').forEach((b) => b.classList.toggle('active', b.dataset.hm === histState.mode));
@@ -826,15 +883,18 @@ $('#histList').addEventListener('click', (e) => { const b = e.target.closest('[d
 $('#histMode').addEventListener('click', (e) => { const b = e.target.closest('[data-hm]'); if (b) { histState.mode = b.dataset.hm; renderHistPreview(); } });
 $('#histRestore').addEventListener('click', async () => {
   if (!histState.sel || histState.id !== state.current?.id) return;
+  if (histState.bin === 'docx') await flushDocSave(); // the state being replaced is kept with its last edits
   try { await api('/api/history/restore', { method: 'POST', body: { id: histState.id, ts: histState.sel } }); }
-  catch (e) { toast('Restauration impossible : ' + e.message); return; }
-  $('#histModal').classList.add('hidden');
+  catch (e) { toast('Restauration impossible : ' + e.message, 4000); return; }
+  closeHistory();
   await openNote(histState.id, { push: false });
   toast('Version restaurée (la version remplacée reste dans l\'historique)', 3200);
 });
-$('#histModal').addEventListener('keydown', (e) => { if (e.key === 'Escape') $('#histModal').classList.add('hidden'); });
-$('#histModal').addEventListener('click', (e) => { if (e.target.id === 'histModal') $('#histModal').classList.add('hidden'); });
+$('#histModal').addEventListener('keydown', (e) => { if (e.key === 'Escape') closeHistory(); });
+$('#histModal').addEventListener('click', (e) => { if (e.target.id === 'histModal' || e.target.closest('[data-close]')) closeHistory(); });
 $('#btnHistory').addEventListener('click', openHistory);
+$('#docHistory').addEventListener('click', openHistory);
+$('#pdfHistory').addEventListener('click', openHistory);
 document.addEventListener('keydown', (e) => {
   if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'h' && state.current) { e.preventDefault(); openHistory(); }
 });
@@ -1594,19 +1654,252 @@ function showDoc(note) {
   $('#docPane').classList.toggle('hidden', !doc);
   $('#docReveal').classList.remove('hidden');
   if (!doc) return;
-  const status = { ok: 'texte lisible par Claude', pending: '<span class="warn">lecture en cours…</span>', cloud: '<span class="warn">en ligne uniquement</span>', error: '<span class="warn">illisible</span>', empty: '<span class="warn">pas de texte</span>' }[note.textStatus] || '';
-  $('#docInfo').innerHTML = `<b>${esc(note.typeLabel || note.docType)}</b> · ${fmtSize(note.size || 0)}${note.words ? ' · ' + note.words + ' mots' : ''} · ${status}`;
+  renderDocInfo(note);
   $('#docOpen').textContent = 'Ouvrir dans ' + (DOC_APP[note.docType] || 'son application');
   $('#docOpen').classList.toggle('hidden', !desktop?.openFile);
-  const body = $('#docBody');
-  body.className = 'doc-body' + (['docx', 'odt', 'pptx', 'odp'].includes(note.docType) ? ' markdown preview' : '');
-  body.innerHTML = docHtml(note);
-  body.scrollTop = 0;
+  const word = note.docType === 'docx';
+  $('#docHistory').classList.toggle('hidden', !word);
   $('#sbWords').textContent = '';
+  // Word: in the editor, except a file still online only (its text view and « Lire ce fichier »)
+  if (word && note.textStatus !== 'cloud') {
+    if (docState.id === note.id && (docState.handle || docState.loading)) return; // already open (or opening)
+    openDocEditor(note);
+    return;
+  }
+  showDocText(docHtml(note), note);
+}
+function renderDocInfo(note) {
+  const status = { ok: 'texte lisible par Claude', pending: '<span class="warn">lecture en cours…</span>', cloud: '<span class="warn">en ligne uniquement</span>', error: '<span class="warn">illisible</span>', empty: '<span class="warn">pas de texte</span>' }[note.textStatus] || '';
+  $('#docInfo').innerHTML = `<b>${esc(note.typeLabel || note.docType)}</b> · ${fmtSize(note.size || 0)}${note.words ? ' · ' + note.words + ' mots' : ''} · ${status}`;
+}
+// the text view (all documents but Word, and Word while it cannot be opened in the editor)
+function showDocText(html, note) {
+  $('#docEditor').classList.add('hidden');
+  $('#docBanner').classList.add('hidden');
+  const body = $('#docBody');
+  body.classList.remove('hidden');
+  body.className = 'doc-body' + (note && ['docx', 'odt', 'pptx', 'odp'].includes(note.docType) ? ' markdown preview' : '');
+  body.innerHTML = html;
+  body.scrollTop = 0;
+}
+
+// ---------------- Word editor (.docx): autosave, changes from the disk, Claude, history ----------------
+// handle: the CortexDocx instance; dirty: edits not written yet; saving: a PUT in progress;
+// claudeBusy: the assistant is editing the file (read-only meanwhile); mtime: the file's as last read or written by this page
+const docState = { id: null, handle: null, dirty: false, saving: false, claudeBusy: false, mtime: 0, loading: false, recheck: false, edits: 0, timer: null, retry: null, savingP: null, gen: 0, conflict: false };
+let docxLib = null;
+const DOCX_THEME = 'light';
+// the editor bundle (~8 MB, an ES module) is loaded the first time a .docx opens, never at startup
+function loadDocxEditor() {
+  if (!docxLib) {
+    if (!$('link[href="/vendor/docx-editor.css"]')) document.head.insertAdjacentHTML('beforeend', '<link rel="stylesheet" href="/vendor/docx-editor.css">');
+    docxLib = import('/vendor/docx-editor.js').then(() => {
+      if (!window.CortexDocx) throw new Error('Éditeur Word indisponible');
+      return window.CortexDocx;
+    }).catch((e) => { docxLib = null; throw e; });
+  }
+  return docxLib;
+}
+function setDocSave(s) {
+  const el = $('#docSave');
+  el.className = 'doc-save' + (s ? ' ' + s : '');
+  el.textContent = { saving: 'Enregistrement…', saved: 'Enregistré', error: 'Erreur', dirty: 'Modifié' }[s] || '';
+}
+const bufToB64 = (buf) => new Promise((resolve, reject) => {
+  const fr = new FileReader();
+  fr.onload = () => resolve(String(fr.result).replace(/^data:[^,]*,/, ''));
+  fr.onerror = () => reject(fr.error);
+  fr.readAsDataURL(new Blob([buf]));
+});
+async function fetchDocBytes(id) {
+  const res = await fetch('/api/office?id=' + encodeURIComponent(id), { cache: 'no-store' });
+  if (!res.ok) { const data = await res.json().catch(() => ({})); throw Object.assign(new Error(data.error || res.statusText), { status: res.status, data }); }
+  return { bytes: await res.arrayBuffer(), mtime: Number(res.headers.get('X-Mtime')) || 0 };
+}
+async function openDocEditor(note) {
+  const id = note.id;
+  const gen = ++docState.gen;
+  if (docState.handle) destroyDocEditor();
+  Object.assign(docState, { id, dirty: false, saving: false, claudeBusy: false, loading: true, recheck: false, conflict: false, edits: 0 });
+  setDocSave('');
+  showDocText(`<div class="doc-cloud"><b>${docxLib ? 'Ouverture du document…' : 'Chargement de l\'éditeur Word…'}</b></div>`, null);
+  let lib, file;
+  try { [lib, file] = await Promise.all([loadDocxEditor(), fetchDocBytes(id)]); }
+  catch (e) {
+    if (gen !== docState.gen) return;
+    docState.loading = false;
+    if (e.data?.pending) { // the text is still being read: the 'change' event for this id opens it
+      showDocText(docHtml({ ...note, textStatus: 'pending' }), note);
+      if (docState.recheck) { docState.recheck = false; openDocEditor(note); }
+      return;
+    }
+    if (e.data?.cloud) { showDocText(docHtml({ ...note, textStatus: 'cloud' }), note); return; }
+    showDocText(`<div class="doc-cloud"><b>Impossible d'ouvrir ce document dans Cortex</b>${esc(e.message)}</div>`, note);
+    return;
+  }
+  if (gen !== docState.gen) return; // another note was opened meanwhile
+  $('#docBody').classList.add('hidden');
+  const host = $('#docEditor');
+  host.innerHTML = '<div class="doc-editor-host"></div>';
+  host.classList.remove('hidden');
+  Object.assign(docState, { loading: false, mtime: file.mtime });
+  docState.handle = lib.mount(host.firstChild, file.bytes, { onChange: onDocEdit, onSave: () => flushDocSave(), title: id.split('/').pop(), colorMode: DOCX_THEME });
+}
+function destroyDocEditor() {
+  clearTimeout(docState.timer);
+  clearInterval(docState.retry);
+  docState.retry = null;
+  if (docState.handle) { try { docState.handle.destroy(); } catch { /* already gone */ } }
+  docState.handle = null;
+  $('#docEditor').innerHTML = '';
+  $('#docEditor').classList.add('hidden');
+  $('#docBanner').classList.add('hidden');
+}
+// leaving the document: its edits are written, then the editor goes
+async function closeDocEditor() {
+  if (!docState.id) return;
+  if (docState.conflict && docState.handle) { // left without choosing: the edits are kept (the disk's version is in the history)
+    $('#docConflict').classList.add('hidden');
+    await putDoc({ typing: false });
+  }
+  await flushDocSave();
+  docState.gen++;
+  destroyDocEditor();
+  Object.assign(docState, { id: null, dirty: false, loading: false, claudeBusy: false, conflict: false });
+  setDocSave('');
+}
+function onDocEdit() {
+  if (!docState.handle || docState.claudeBusy) return;
+  docState.dirty = true;
+  docState.edits++;
+  setDocSave('dirty');
+  clearTimeout(docState.timer);
+  docState.timer = setTimeout(flushDocSave, 1000);
+}
+// write the pending edits now (also used before Claude edits, before an export, when leaving the document)
+function flushDocSave() {
+  clearTimeout(docState.timer);
+  if (docState.savingP) return docState.savingP.then(() => (docState.dirty && !docState.savingP ? flushDocSave() : undefined));
+  if (!docState.handle || !docState.dirty || docState.conflict) return Promise.resolve();
+  docState.savingP = putDoc({ typing: true }).finally(() => { docState.savingP = null; });
+  return docState.savingP;
+}
+// the editor's bytes -> PUT /api/office. Never throws: the error shows in #docSave (and a toast)
+async function putDoc({ typing }) {
+  const { id, handle } = docState;
+  const edits = docState.edits;
+  docState.saving = true;
+  setDocSave('saving');
+  try {
+    const data = await bufToB64(await handle.save());
+    const r = await api('/api/office', { method: 'PUT', body: { id, data, typing } });
+    if (docState.id !== id) return true;
+    docState.mtime = r.mtime;
+    if (docState.edits === edits) docState.dirty = false; // else: typed during the save, the timer saves again
+    clearInterval(docState.retry);
+    docState.retry = null;
+    setDocSave(docState.dirty ? 'dirty' : 'saved');
+    return true;
+  } catch (e) {
+    if (docState.id !== id) return false;
+    setDocSave('error');
+    if (e.status === 423) { // open in Word: the edits stay here, saved again at the next edit or every 10 s
+      toast(e.message, 5000);
+      if (!docState.retry) docState.retry = setInterval(() => { if (docState.dirty && !docState.claudeBusy) flushDocSave(); }, 10000);
+    } else toast('Erreur d\'enregistrement : ' + e.message, 4000);
+    return false;
+  } finally { docState.saving = false; }
+}
+// reload the file into the editor (changed by Claude, Word, a sync...)
+async function reloadDoc() {
+  const id = docState.id;
+  let file;
+  try { file = await fetchDocBytes(id); } catch (e) { toast('Rechargement impossible : ' + e.message, 4000); return false; }
+  if (docState.id !== id || !docState.handle) return false;
+  docState.handle.load(file.bytes);
+  Object.assign(docState, { mtime: file.mtime, dirty: false });
+  setDocSave('');
+  return true;
+}
+// a 'change' event for the open .docx: our own save (same mtime), or a change made elsewhere
+async function onDocDiskChange(note) {
+  if (!docState.handle || docState.id !== note.id || docState.conflict) return;
+  if (docState.savingP) await docState.savingP;
+  let fresh;
+  try { fresh = await api('/api/note?id=' + encodeURIComponent(note.id)); } catch { return; }
+  if (docState.id !== note.id || !docState.handle || docState.conflict) return;
+  renderDocInfo(fresh);
+  if (fresh.mtime === docState.mtime) return; // written by this page
+  if (fresh.textStatus === 'cloud') return; // went online only: nothing is read
+  if (fresh.textStatus === 'pending') return; // being read: the server refuses it until then, another 'change' event follows
+  if (!docState.dirty) {
+    if (await reloadDoc() && !docState.claudeBusy) toast('Document mis à jour depuis le disque');
+    return;
+  }
+  if (docState.claudeBusy) return; // decided when Claude is done
+  askDocConflict();
+}
+// edits waiting + the file changed on the disk: « Garder ma version / Prendre celle du disque »
+function askDocConflict() {
+  docState.conflict = true;
+  clearTimeout(docState.timer);
+  $('#docConflictName').textContent = docState.id.split('/').pop();
+  $('#docConflict').classList.remove('hidden');
+}
+$('#docConflict').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-doc-keep]');
+  if (!b || !docState.handle) return;
+  $('#docConflict').classList.add('hidden');
+  // docState.conflict stays set until the writes below are done: their own 'change' events are not a new conflict
+  try {
+    if (b.dataset.docKeep === 'mine') { // the disk's version is already in the history (the watcher kept it)
+      docState.dirty = true;
+      await putDoc({ typing: false });
+      return;
+    }
+    // take the disk's: the edits set aside are written first so that they stay in the history, then the disk's comes back
+    let disk;
+    try { disk = await fetchDocBytes(docState.id); } catch (err) { toast('Lecture impossible : ' + err.message, 4000); return; }
+    if (!await putDoc({ typing: false })) return; // not written (locked...): the edits stay, saved at the next edit
+    try {
+      const r = await api('/api/office', { method: 'PUT', body: { id: docState.id, data: await bufToB64(disk.bytes), typing: false } });
+      docState.mtime = r.mtime;
+    } catch (err) { toast('Erreur d\'enregistrement : ' + err.message, 4000); return; }
+    docState.handle.load(disk.bytes);
+    docState.dirty = false;
+    setDocSave('saved');
+    toast('Version du disque reprise (la tienne est dans l\'historique)', 3200);
+  } finally { docState.conflict = false; }
+});
+// Claude edits the open .docx: edits saved first, read-only with a banner, reloaded when it is done
+async function docClaudeStart() {
+  await flushDocSave();
+  if (!docState.handle) return false;
+  docState.claudeBusy = true;
+  docState.handle.setReadOnly(true);
+  $('#docBanner').classList.remove('hidden');
+  return true;
+}
+async function docClaudeEnd() {
+  if (!docState.claudeBusy) return;
+  docState.claudeBusy = false;
+  $('#docBanner').classList.add('hidden');
+  if (!docState.handle) return;
+  docState.handle.setReadOnly(false);
+  let fresh;
+  try { fresh = await api('/api/note?id=' + encodeURIComponent(docState.id)); } catch { return; }
+  if (!docState.handle || fresh.mtime === docState.mtime) return;
+  renderDocInfo(fresh);
+  if (fresh.textStatus === 'pending' || fresh.textStatus === 'cloud') return; // pending: its 'change' event reloads it
+  if (docState.dirty) askDocConflict(); else await reloadDoc();
 }
 // a mail or a calendar event: header + text, read-only
 function showItem(note) {
   $('#docPane').classList.remove('hidden');
+  $('#docHistory').classList.add('hidden');
+  $('#docEditor').classList.add('hidden');
+  $('#docBanner').classList.add('hidden');
+  $('#docBody').classList.remove('hidden');
   $('#docOpen').classList.add('hidden');
   $('#docReveal').classList.add('hidden');
   const body = $('#docBody');
@@ -1639,7 +1932,9 @@ $('#docAsk').addEventListener('click', () => {
   setPanel(true);
   setRightTab('ai');
   renderAiCtx();
-  $('#aiInput').placeholder = 'Ex : résume ce document, quels montants y figurent, qu\'est-ce que je dois faire…';
+  $('#aiInput').placeholder = state.current?.data?.docType === 'docx'
+    ? 'Ex : raccourcis mon expérience chez X, mets les dates en gris…' // Claude edits the open Word document
+    : 'Ex : résume ce document, quels montants y figurent, qu\'est-ce que je dois faire…';
   $('#aiInput').focus();
 });
 $('#docOpen').addEventListener('click', () => { const f = state.current?.data?.filePath; if (f && desktop?.openFile) desktop.openFile(f); });
@@ -2819,6 +3114,8 @@ async function aiAsk(text) {
   aiState.ctrl = new AbortController();
   $('#aiSend').classList.add('stop');
   $('#aiSend').title = 'Arrêter';
+  // the open Word document goes with the message: Claude may edit it, so it is saved, then read-only until the answer ends
+  const docClaude = !!(context.note && context.note === docState.id && await docClaudeStart());
   try {
     const res = await fetch('/api/ai/chat', {
       method: 'POST',
@@ -2857,6 +3154,9 @@ async function aiAsk(text) {
         } else if (ev.type === 'error') {
           if (['no-key', 'bad-key', 'login', 'no-cli'].includes(ev.code)) aiStatus().then(() => showAISetup(true));
           bot.insertAdjacentHTML('beforeend', `<div class="ai-error">${esc(ev.message)}</div>`);
+          if (docClaude) docClaudeEnd();
+        } else if (ev.type === 'done') {
+          if (docClaude) docClaudeEnd();
         }
       }
     }
@@ -2867,6 +3167,7 @@ async function aiAsk(text) {
     if (answer) renderAnswer(); else body.querySelector('.ai-thinking')?.remove();
     aiState.busy = false;
     aiState.ctrl = null;
+    if (docClaude) docClaudeEnd(); // stopped, or the stream ended without 'done'
     $('#aiSend').classList.remove('stop');
     $('#aiSend').title = 'Envoyer (Entrée)';
     stick();
@@ -3150,7 +3451,7 @@ document.addEventListener('keydown', (e) => {
   }
   const k = e.key.toLowerCase();
   const map = {
-    s: () => save(), p: openSwitcher, o: openSwitcher, n: () => openNewModal(), g: () => $('#btnGraph').click(), j: openDaily,
+    s: () => { save(); flushDocSave(); }, p: openSwitcher, o: openSwitcher, n: () => openNewModal(), g: () => $('#btnGraph').click(), j: openDaily,
     e: () => setMode(state.mode === 'edit' ? 'split' : state.mode === 'split' ? 'read' : 'edit'),
     l: () => setPanel(!state.panel),
   };
@@ -3165,7 +3466,7 @@ document.addEventListener('keydown', (e) => {
 window.addEventListener('popstate', route);
 function route() {
   const id = decodeURI(location.hash.replace(/^#\/?/, ''));
-  if (id) openNote(id, { push: false }); else { state.current = null; showView('empty'); renderTree(); }
+  if (id) openNote(id, { push: false }); else { closeDocEditor(); state.current = null; showView('empty'); renderTree(); }
 }
 
 // ---------------- live updates from disk (AI edits) ----------------
@@ -3189,6 +3490,13 @@ function connectEvents() {
     if (msg.ids.includes(cur.id)) {
       let note;
       try { note = await api('/api/note?id=' + encodeURIComponent(cur.id)); } catch { toast('La note ouverte a été supprimée sur le disque'); return; }
+      if (note.kind === 'doc' && docState.id === cur.id) { // the Word document in the editor
+        cur.data = note;
+        if (docState.handle) onDocDiskChange(note);
+        else if (docState.loading) docState.recheck = true; // its bytes are being asked for: ask again if the answer is « pending »
+        else showPdf(note); // was waiting for its text to be read: opens in the editor now
+        return;
+      }
       if (note.kind === 'doc' || note.kind === 'pdf') { cur.data = note; showPdf(note); return; }
       if (note.content !== $('#editor').value && note.content !== cur.saved) {
         if (!cur.dirty) {

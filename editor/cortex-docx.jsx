@@ -3,9 +3,11 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { DocxEditor } from '@docx-editor.dev/react';
+import fr from '@docx-editor.dev/i18n/fr';
 import '@docx-editor.dev/core/styles/editor.css';
 
-// mount(el, bytes, { readOnly, onChange, onSave }) -> { save, load, setReadOnly, destroy }
+// mount(el, bytes, { readOnly, onChange, onSave, colorMode, title }) -> { save, load, setReadOnly, destroy }
+// onChange fires for the user's edits only, not when a document is loaded or reloaded.
 function mount(el, bytes, opts = {}) {
   const root = createRoot(el);
   const state = { bytes: new Uint8Array(bytes), readOnly: !!opts.readOnly };
@@ -18,7 +20,11 @@ function mount(el, bytes, opts = {}) {
           ref={(r) => { editor = r; }}
           document={state.bytes}
           mode={state.readOnly ? 'view' : 'edit'}
-          onChange={() => { if (opts.onChange) opts.onChange(); }}
+          i18n={fr}
+          locale="fr-FR"
+          colorMode={opts.colorMode || 'light'}
+          title={opts.title || ''}
+          onChange={(change) => { if (!change?.source && opts.onChange) opts.onChange(); }}
           onSave={() => { if (opts.onSave) opts.onSave(); }}
         />
       </div>
