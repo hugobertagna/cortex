@@ -1,0 +1,42 @@
+# A tag vX.Y.Z pushed on main: build the Windows installer + portable exe, publish the GitHub release
+# with the notes of that version from CHANGELOG.md. See CONTRIBUTING.md.
+name: Release
+
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Tag = version de package.json
+        shell: bash
+        run: |
+          v="v$(node -p "require('./package.json').version")"
+          if [ "$v" != "$GITHUB_REF_NAME" ]; then echo "Le tag $GITHUB_REF_NAME ne correspond pas à package.json ($v)"; exit 1; fi
+      - run: npm ci
+      - run: npm run check
+      - name: Notes de version
+        shell: bash
+        run: node scripts/release-notes.js "$GITHUB_REF_NAME" > release-notes.md
+      - name: Installeur et version portable
+        run: npm run dist -- --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - name: Publier la release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          gh release create "$GITHUB_REF_NAME" "dist/Cortex-Setup-$v.exe" "dist/Cortex-portable-$v.exe" \
+            --title "Cortex $v" --notes-file release-notes.md --verify-tag
