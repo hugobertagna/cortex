@@ -9,7 +9,9 @@ Second cerveau local en Markdown : appli Electron + serveur Node, interface sans
 - Release : `release/X.Y.Z` depuis develop → `npm version X.Y.Z --no-git-tag-version` + changelog daté → PR vers main → tag `vX.Y.Z` sur main → main fusionnée dans develop. Le tag lance `.github/workflows/release.yml`, qui construit l'installeur sur Windows et publie la release.
 
 ## Vérifier
-- `npm run check` : syntaxe de tous les .js et démarrage du serveur sur un vault vide (marche aussi sous Linux).
+- `npm test` : toutes les suites de `test/` (~40 s, Windows et Linux, faux serveurs, jamais de vrai service). `npm test -- --all` ajoute la recherche par le sens (modèle de ~280 Mo). `npm test -- <nom>` filtre.
+- Nouvelle fonctionnalité ou correctif : ajoute ou complète une suite `test/test_<sujet>.js` (modèle : `const [repo, scratch] = require('./env').args;`).
+- `npm run check` : syntaxe de tous les .js et démarrage du serveur sur un vault vide.
 - `npm run serve` puis http://localhost:4747 pour l'interface sans Electron.
 - Variables utiles pour les essais : `CORTEX_DATA_DIR` (données locales, sinon `~/.cortex/data`), `CORTEX_MODELS_DIR`, `CORTEX_CLOUD_ROOTS` (JSON `{"onedrive": "<chemin>"}` pour simuler les clouds d'un autre PC), `CORTEX_CATALOGUE_DELAY_MS`.
 - Hors Windows, ne se testent pas : DPAPI (`lib/secrets.js`), détection des volumes (`lib/places.js`), fichiers OneDrive « en ligne uniquement » (`lib/cloud.js`), l'appli Electron. Dis-le quand un changement y touche.

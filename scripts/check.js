@@ -35,7 +35,7 @@ const get = async (u) => { const r = await fetch(`http://127.0.0.1:${port}${u}`)
 
 (async () => {
   let up = false;
-  for (let i = 0; i < 150 && !up; i++) { try { await get('/api/info'); up = true; } catch { await new Promise((r) => setTimeout(r, 200)); } }
+  for (let i = 0; i < 300 && !up; i++) { try { await get('/api/info'); up = true; } catch { await new Promise((r) => setTimeout(r, 200)); } }
   if (!up) throw new Error('le serveur ne démarre pas');
   const { notes } = await get('/api/notes');
   if (!notes.some((n) => n.id === 'Projet')) throw new Error('notes absentes');

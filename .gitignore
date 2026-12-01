@@ -6,3 +6,4 @@ vault/Hubs/
 vault/Thèmes/
 vault/.cortex.json
 *.log
+test/.deps/

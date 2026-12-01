@@ -5,6 +5,9 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 
 ## [Non publié]
 
+### Ajouté
+- `npm test` : les suites de tests du projet (recherche, documents, mails, Outlook, agendas, volumes, plusieurs PC, comptes partagés, conflits, assistant), sous Windows et Linux, avec faux serveurs.
+
 ## [1.1.0] - 2026-12-01
 
 ### Ajouté

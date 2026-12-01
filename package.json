@@ -2,6 +2,9 @@
   "name": "cortex",
   "version": "1.1.0",
   "description": "Cortex: local Markdown second brain with a 3D knowledge graph, PDFs, integrated terminal and a Claude assistant that reads your notes (MCP).",
+  "engines": {
+    "node": ">=20"
+  },
   "main": "electron/main.js",
   "scripts": {
     "start": "node server.js --open",
@@ -9,7 +12,8 @@
     "mcp": "node mcp.js",
     "app": "electron .",
     "dist": "electron-builder --win",
-    "check": "node scripts/check.js"
+    "check": "node scripts/check.js",
+    "test": "node test/run.js"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.10.0",
