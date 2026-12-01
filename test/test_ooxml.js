@@ -62,6 +62,27 @@ const second = broken.readUInt32LE(eocd + 16) + 46 + broken.readUInt16LE(broken.
 broken.writeUInt32LE(0, second);
 assert.throws(() => patchZip(broken, new Map()), /abîmée/);
 assert.throws(() => readZip(broken), /abîmée/);
+// a record whose name runs past the directory, or whose data points past it, is refused too
+const records = (buf) => {
+  let e = buf.length - 22;
+  while (buf.readUInt32LE(e) !== 0x06054b50) e--;
+  const out = [];
+  let p = buf.readUInt32LE(e + 16);
+  for (let k = 0; k < buf.readUInt16LE(e + 10); k++) {
+    out.push(p);
+    p += 46 + buf.readUInt16LE(p + 28) + buf.readUInt16LE(p + 30) + buf.readUInt16LE(p + 32);
+  }
+  return out;
+};
+const last = records(src).pop();
+const longName = Buffer.from(src);
+longName.writeUInt16LE(5000, last + 28);
+assert.throws(() => readZip(longName), /abîmée/);
+assert.throws(() => patchZip(longName, new Map()), /abîmée/);
+const bigData = Buffer.from(src);
+bigData.writeUInt32LE(src.length, records(src)[0] + 20);
+assert.throws(() => readZip(bigData), /abîmée/);
+assert.throws(() => patchZip(bigData, new Map()), /abîmée/);
 // the archive comment goes through patchZip
 const note = Buffer.from('commentaire');
 const withNote = Buffer.concat([src.subarray(0, src.length - 2), Buffer.from([note.length, 0]), note]);
