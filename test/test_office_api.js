@@ -81,11 +81,12 @@ const until = async (fn, what) => { for (let i = 0; i < 400; i++) { if (await fn
     r = await api('/api/office', 'PUT', { id: 'Contrat.docx', data: b3.toString('base64'), typing: false, baseMtime: saved });
     assert.strictEqual(r.status, 200);
     const m3 = (await r.json()).mtime;
-    r = await api('/api/office', 'PUT', { id: 'Contrat.docx', data: b2.toString('base64'), typing: false, baseMtime: m3, fromDisk: true });
+    const bd = Buffer.concat([orig, Buffer.from('#disk')]);
+    r = await api('/api/office', 'PUT', { id: 'Contrat.docx', data: bd.toString('base64'), typing: false, baseMtime: m3, fromDisk: true });
     assert.strictEqual(r.status, 200);
     h = await (await api('/api/history?id=Contrat.docx')).json();
     assert.deepStrictEqual(h.versions.slice(0, 2).map((v) => v.reason), ['external', 'edit']);
-    assert.ok(fs.readFileSync(path.join(vaultDir, 'Contrat.docx')).equals(b2));
+    assert.ok(fs.readFileSync(path.join(vaultDir, 'Contrat.docx')).equals(bd));
 
     // history bytes + restore
     h = await (await api('/api/history?id=Contrat.docx')).json();
@@ -95,12 +96,14 @@ const until = async (fn, what) => { for (let i = 0; i < 400; i++) { if (await fn
     assert.match(r.headers.get('content-type'), /wordprocessingml\.document/);
     assert.ok(Buffer.from(await r.arrayBuffer()).equals(orig));
     assert.strictEqual((await api('/api/history/file?id=Contrat.docx&ts=../x')).status, 404);
+    const nBefore = h.versions.length;
     r = await api('/api/history/restore', 'POST', { id: 'Contrat.docx', ts: first.ts });
     assert.strictEqual(r.status, 200);
     assert.ok(fs.readFileSync(path.join(vaultDir, 'Contrat.docx')).equals(orig));
     h = await (await api('/api/history?id=Contrat.docx')).json();
-    assert.strictEqual(h.versions[0].reason, 'restore');
-    assert.ok(h.versions.some((v) => Buffer.from(fs.readFileSync(srv.vault.history.getFilePath('Contrat.docx', v.ts))).equals(b2)), 'the replaced state stays in the history');
+    assert.strictEqual(h.versions.length, nBefore, 'the restored state is already a version: no copy of it');
+    assert.strictEqual(h.currentHash, first.hash, '« version actuelle » is the restored one');
+    assert.ok(h.versions.some((v) => Buffer.from(fs.readFileSync(srv.vault.history.getFilePath('Contrat.docx', v.ts))).equals(bd)), 'the replaced state stays in the history');
 
     // the right to edit
     const outlineOf = async (chat) => api('/api/office/outline?id=Contrat.docx&chatId=' + chat);

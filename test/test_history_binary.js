@@ -88,7 +88,8 @@ async function fresh(name) {
     const { v, root, file } = await fresh('hb5');
     v.trackFile('Contrat.docx');
     const realRename = fs.renameSync;
-    fs.renameSync = () => { throw Object.assign(new Error('busy'), { code: 'EBUSY' }); };
+    const lockRename = (target, code) => function (from, to, ...r) { if (String(to) === target) throw Object.assign(new Error('busy'), { code }); return realRename.call(this, from, to, ...r); }; // Word locks the document only
+    fs.renameSync = lockRename(file, 'EBUSY');
     try {
       assert.throws(() => v.writeOffice('Contrat.docx', variant(2), { reason: 'ai' }), (e) => e.code === 'locked');
     } finally { fs.renameSync = realRename; }
@@ -97,7 +98,7 @@ async function fresh(name) {
     assert.deepStrictEqual(fs.readdirSync(root).filter((f) => f.endsWith('.tmp')), []);
     // locked on an untracked file: no version left behind either
     const w = await fresh('hb5b');
-    fs.renameSync = () => { throw Object.assign(new Error('busy'), { code: 'EPERM' }); };
+    fs.renameSync = lockRename(w.file, 'EPERM');
     try { assert.throws(() => w.v.writeOffice('Contrat.docx', variant(2)), (e) => e.code === 'locked'); } finally { fs.renameSync = realRename; }
     assert.strictEqual(w.v.history.list('Contrat.docx').length, 0);
   }
@@ -175,6 +176,96 @@ async function fresh(name) {
     assert.strictEqual(l.length, 5);
     assert.deepStrictEqual(seen, [], 'hashes come from meta.json');
     assert.ok(l.every((x) => /^[0-9a-f]{40}$/.test(x.hash)));
+  }
+  // the file to replace cannot be read (online only while OneDrive is offline): refused, nothing written, nothing lost
+  {
+    const { v, root, file } = await fresh('hb11');
+    const realRead = fs.readFileSync;
+    const offline = () => { throw Object.assign(new Error('The cloud file provider is not running'), { code: 'EIO' }); };
+    fs.readFileSync = function (p, ...a) { if (String(p) === file) offline(); return realRead.call(this, p, ...a); };
+    try {
+      assert.throws(() => v.writeOffice('Contrat.docx', variant(2), { reason: 'ai' }), /Impossible de récupérer l'ancien fichier.*rien n'a été remplacé/);
+    } finally { fs.readFileSync = realRead; }
+    assert.ok(fs.readFileSync(file).equals(orig), 'file unchanged');
+    assert.strictEqual(v.history.list('Contrat.docx').length, 0, 'no version');
+    assert.deepStrictEqual(fs.readdirSync(root).filter((f) => f.endsWith('.tmp')), []);
+    // the export over an online-only PDF (allowCloud): same refusal
+    const root2 = fs.mkdtempSync(path.join(scratch, 'hb11b-'));
+    const pdfFile = path.join(root2, 'CV.pdf');
+    fs.writeFileSync(pdfFile, Buffer.from('%PDF-1.4\nold'));
+    const w = new Vault(root2);
+    w.pdfCache = { get: () => ({ pages: ['x'] }), set() {} };
+    w.scan();
+    w.cloud = { isCloudOnly: async () => true };
+    fs.readFileSync = function (p, ...a) { if (String(p) === pdfFile) offline(); return realRead.call(this, p, ...a); };
+    try {
+      await assert.rejects(w.replaceFile('CV.pdf', Buffer.from('%PDF-1.4\nnew'), { reason: 'export', allowCloud: true, create: true }), /Impossible de récupérer l'ancien fichier/);
+    } finally { fs.readFileSync = realRead; }
+    assert.strictEqual(fs.readFileSync(pdfFile, 'latin1'), '%PDF-1.4\nold', 'old PDF still there');
+    assert.strictEqual(w.history.list('CV.pdf').length, 0);
+    // a snapshot of an unreadable file says so (it is not « unchanged »)
+    fs.readFileSync = function (p, ...a) { if (String(p) === file) offline(); return realRead.call(this, p, ...a); };
+    try { assert.throws(() => v.history.snapshotFile('Contrat.docx', file, { reason: 'external' }), /cloud file provider/); } finally { fs.readFileSync = realRead; }
+    assert.strictEqual(v.history.snapshotFile('Contrat.docx', path.join(root, 'Absent.docx'), { reason: 'external' }), false, 'no file: nothing to keep');
+  }
+  // typing: the version replaced in place is deleted only once the new one is written (disk full: it stays)
+  {
+    const { v, file } = await fresh('hb12');
+    const sha = (b) => require('crypto').createHash('sha1').update(b).digest('hex');
+    v.writeOffice('Contrat.docx', variant(3), { typing: true });
+    const hist = v.history.dir;
+    const realWrite = fs.writeFileSync;
+    fs.writeFileSync = function (p, ...a) { if (String(p).startsWith(hist) && !String(p).endsWith('meta.json')) throw Object.assign(new Error('disk full'), { code: 'ENOSPC' }); return realWrite.call(this, p, ...a); };
+    try { assert.throws(() => v.writeOffice('Contrat.docx', variant(4), { typing: true }), /disk full/); } finally { fs.writeFileSync = realWrite; }
+    assert.ok(v.history.list('Contrat.docx').some((x) => x.hash === sha(variant(3))), 'the typing version is still there');
+    assert.ok(fs.readFileSync(file).length > 0);
+  }
+  // several PCs: keeping a state is idempotent
+  {
+    const sha = (b) => require('crypto').createHash('sha1').update(b).digest('hex');
+    // two PCs keep the same state: same name, same bytes, whatever the mtime precision (OneDrive keeps whole seconds)
+    const a = await fresh('hb13a');
+    const b = await fresh('hb13b');
+    fs.utimesSync(a.file, 1764590400.734, 1764590400.734);
+    fs.utimesSync(b.file, 1764590400, 1764590400);
+    a.v.trackFile('Contrat.docx'); b.v.trackFile('Contrat.docx');
+    const folder = (x) => path.join(x.v.history.dir, x.v.history._key('Contrat.docx'));
+    const names = (x) => fs.readdirSync(folder(x)).filter((f) => f !== 'meta.json');
+    assert.strictEqual(names(a).length, 1);
+    assert.deepStrictEqual(names(a), names(b), 'same name on both PCs');
+    assert.ok(fs.readFileSync(path.join(folder(a), names(a)[0])).equals(fs.readFileSync(path.join(folder(b), names(b)[0]))));
+    // same content, mtime changed by a fraction of a second: one version
+    fs.utimesSync(a.file, 1764590400.2, 1764590400.2);
+    assert.strictEqual(a.v.history.snapshotFile('Contrat.docx', a.file, { reason: 'external' }), false);
+    assert.strictEqual(a.v.history.list('Contrat.docx').length, 1);
+    // a state equal to an older version (not the newest): no new version
+    a.v.writeOffice('Contrat.docx', variant(2), { reason: 'ai' });
+    assert.strictEqual(a.v.history.list('Contrat.docx').length, 2);
+    fs.writeFileSync(a.file, orig);
+    assert.strictEqual(a.v.history.snapshotFile('Contrat.docx', a.file, { reason: 'external' }), false, 'already kept');
+    assert.strictEqual(a.v.history.list('Contrat.docx').length, 2);
+    assert.ok(a.v.history.list('Contrat.docx').some((x) => x.hash === sha(orig)), 'the current state is in the history');
+    // restoring an older version adds no copy of it, and the cap never drops the state just replaced
+    const c = await fresh('hb13c');
+    c.v.trackFile('Contrat.docx');
+    for (let i = 0; i < 29; i++) c.v.writeOffice('Contrat.docx', variant(300 + i), { reason: 'ai' });
+    assert.strictEqual(c.v.history.list('Contrat.docx').length, 30);
+    const oldest = c.v.history.list('Contrat.docx').at(-1);
+    assert.strictEqual(oldest.hash, sha(orig));
+    c.v.writeOffice('Contrat.docx', fs.readFileSync(c.v.history.getFilePath('Contrat.docx', oldest.ts)), { reason: 'restore' });
+    assert.strictEqual(c.v.history.list('Contrat.docx').length, 30, 'restored: no copy');
+    c.v.writeOffice('Contrat.docx', variant(400), { typing: true });
+    assert.ok(c.v.history.list('Contrat.docx').some((x) => x.hash === sha(orig)), 'the state before the edit is kept');
+    // older version names are still read
+    const d = await fresh('hb13d');
+    const dir = path.join(d.v.history.dir, d.v.history._key('Contrat.docx'));
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, '1764590400123.docx'), variant(500));
+    fs.writeFileSync(path.join(dir, '1764590400123-1.docx'), orig);
+    const l = d.v.history.list('Contrat.docx');
+    assert.strictEqual(l.length, 2);
+    assert.ok(l.every((x) => d.v.history.getFilePath('Contrat.docx', x.ts)));
+    assert.strictEqual(d.v.history.snapshotFile('Contrat.docx', d.file, { reason: 'external' }), false, 'same bytes as an older-named version');
   }
   console.log('history binary ok');
 })().catch((e) => { console.error(e); process.exit(1); });
