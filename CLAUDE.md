@@ -14,13 +14,16 @@ Second cerveau local en Markdown : appli Electron + serveur Node, interface sans
 - `npm run check` : syntaxe de tous les .js et démarrage du serveur sur un vault vide.
 - `npm run serve` puis http://localhost:4747 pour l'interface sans Electron.
 - Variables utiles pour les essais : `CORTEX_DATA_DIR` (données locales, sinon `~/.cortex/data`), `CORTEX_MODELS_DIR`, `CORTEX_CLOUD_ROOTS` (JSON `{"onedrive": "<chemin>"}` pour simuler les clouds d'un autre PC), `CORTEX_CATALOGUE_DELAY_MS`.
-- Hors Windows, ne se testent pas : DPAPI (`lib/secrets.js`), détection des volumes (`lib/places.js`), fichiers OneDrive « en ligne uniquement » (`lib/cloud.js`), l'appli Electron. Dis-le quand un changement y touche.
+- `CORTEX_TEST_WORD=1` / `CORTEX_TEST_SOFFICE=1` : lancent les vraies conversions PDF (Word, LibreOffice).
+- Hors Windows, ne se testent pas : DPAPI (`lib/secrets.js`), détection des volumes (`lib/places.js`), fichiers OneDrive « en ligne uniquement » (`lib/cloud.js`), l'export PDF par Word (COM), le repli par impression Electron, l'appli Electron. Dis-le quand un changement y touche.
 
 ## Repères dans le code
 - `lib/vault.js` : notes, PDF, documents, sources branchées (« volumes »), y compris imbriquées (un fichier appartient à la source la plus profonde).
 - `lib/machine.js`, `lib/share.js`, `lib/catalogue.js`, `lib/conflicts.js` : plusieurs PC sur un même vault synchronisé.
 - `lib/accounts.js`, `lib/mail.js`, `lib/microsoft.js`, `lib/calendar.js`, `lib/items.js` : mails et agendas.
 - `lib/search.js` (recherche), `lib/semantic.js` (recherche par le sens), `lib/history.js` (versions), `lib/profile.js` (note « Moi »).
+- `lib/office.js` (documents Word ouverts, droit d'édition de l'assistant limité au Word ouvert), `lib/ooxml.js` (zip du .docx), `lib/docx-edit.js` + `lib/docx-tools.js` (moteur et outils d'édition Word), `lib/office-pdf.js` (export PDF : Word COM, LibreOffice, sinon impression de l'éditeur).
+- `editor/cortex-docx.jsx` : éditeur Word, empaqueté en ESM dans `public/vendor-built/` (non versionné) par `npm run build:editor` (aussi au `postinstall`).
 - `lib/ai.js` (clé API) et `lib/ai-claude.js` (compte Claude via Claude Code) : l'assistant et ses outils.
 
 ## Règles du produit

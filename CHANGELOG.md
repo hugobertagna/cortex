@@ -7,10 +7,10 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 
 ### Ajouté
 - `npm test` : les suites de tests du projet (recherche, documents, mails, Outlook, agendas, volumes, plusieurs PC, comptes partagés, conflits, assistant), sous Windows et Linux, avec faux serveurs.
-- Historique des fichiers Word et PDF (30 versions par fichier) et écriture des .docx par Cortex avec retour en arrière possible.
-- « Exporter en PDF » pour les documents Word : PDF créé à côté du .docx avec Word ou LibreOffice (sinon depuis l'aperçu de Cortex), l'ancien PDF est gardé dans l'historique.
-- L'assistant modifie le document Word ouvert dans Cortex (outils docx_outline et docx_edit, avec les deux moteurs), une version de l'historique par modification.
-- Routes du serveur pour les documents Word (`/api/office*`), historique des fichiers Word et PDF (octets, restauration) et droit de modification de l'assistant limité au document ouvert dans la conversation.
+- **Éditeur Word** dans Cortex : les .docx s'ouvrent et se modifient directement, avec enregistrement automatique. Si le fichier change ailleurs (OneDrive, Word), on choisit « Garder ma version » ou « Prendre celle du disque ».
+- **Assistant** : Claude modifie le document Word ouvert dans la conversation (jamais un autre), une version de l'historique par modification.
+- **Historique des fichiers Word et PDF** (30 versions par fichier) : retour en arrière en un clic.
+- **Exporter en PDF** pour les documents Word : PDF créé à côté du .docx avec Word ou LibreOffice (sinon depuis l'éditeur), l'ancien PDF est gardé dans l'historique.
 
 ## [1.1.0] - 2026-12-01
 
