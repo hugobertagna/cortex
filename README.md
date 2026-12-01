@@ -50,7 +50,16 @@ Tout reste en fichiers `.md` (et `.pdf`) sur ton disque : aucun compte obligatoi
 | ✦ **Cerveau 3D** | Galaxies par source, étoiles lumineuses (bloom), nébuleuses, fond étoilé, vol de caméra vers une note, fiche d'étoile. Vue 2D disponible. |
 | 🧠 **Hubs & thèmes** | Un hub par dossier et des notes « thèmes » transverses (Linux, OAuth, Docker…) générées automatiquement pour relier les sources entre elles. |
 | 📄 **PDF** | Lecteur intégré, texte extrait et indexé (recherche + thèmes), glisser-déposer pour importer, lecture page par page par l'IA, PDF scannés lus en images. |
-| 🤖 **Assistant Claude** | « Demander au cerveau » : Claude cherche, lit et relie tes notes et PDF, affiche chaque étape et cite ses sources. Avec ton compte Claude ou une clé API. |
+| 🤖 **Assistant Claude** | « Demander au cerveau » : Claude cherche, lit et relie tes notes et PDF, affiche chaque étape et cite ses sources. Avec ton compte Claude ou une clé API. Choix du modèle (Opus, Sonnet, Fable, Haiku) et de l'effort, comme dans l'appli Claude. |
+| 🔎 **Recherche** | Accents, majuscules et fautes de frappe ignorés (`dokcer` → Docker), `"phrase exacte"`, `-exclure`, `#tag`, `titre:`, `dossier:`, `type:pdf`, `apres:2026-01-01` / `avant:…`, extraits surlignés. |
+| ✉ **Mails et agendas** | Gmail (toute la boîte, texte seulement, par mot de passe d'application), Google Agenda et calendrier Outlook (lien iCal privé), iCloud Calendrier (CalDAV, mot de passe pour app). Synchro en arrière-plan toutes les 15 min ; mails et événements trouvables par la recherche (`type:mail`, `type:agenda`) et l'assistant (« qu'est-ce que j'ai jeudi ? »), agenda dans le calendrier du journal. Stockés hors du vault (`~/.cortex/data`), secrets chiffrés par Windows. Outlook / Hotmail : mails et calendriers par la connexion officielle Microsoft (code à taper sur le site de Microsoft), après avoir inscrit Cortex une fois dans Microsoft Entra (guide dans la fenêtre Comptes). |
+| 👤 **Profil « Moi »** | Une note `Moi` (compétences, matériel, projets, objectifs, préférences) que l'assistant lit avant de répondre. Il **propose** des ajouts quand il apprend quelque chose de durable sur toi ; tu cliques Ajouter / Modifier / Ignorer. Boutons « Faire connaissance » et « Déduire de mes notes » pour la remplir. |
+| 💽 **Mes volumes** | Bouton dans l'explorateur : tes OneDrive (perso et travail/école), Google Drive, Dropbox, iCloud Drive, Documents, Bureau, Téléchargements et disques, détectés automatiquement ; une case à cocher par volume ou sous-dossier. Les fichiers restent en place, les fichiers « en ligne uniquement » ne sont pas téléchargés, les dossiers système sont ignorés et une source trop grosse est limitée (avertissement). |
+| 🖥 **Plusieurs PC** | Un même vault (par exemple dans OneDrive) sur tous tes PC. Les volumes sont enregistrés par ce qu'ils sont (« OneDrive personnel → Projets ») : branchés une fois, ils le sont sur chaque PC, même à un autre chemin ; le disque d'un seul PC apparaît « sur PC fixe » sur les autres. Chaque PC garde ses index et caches (`~/.cortex/data`), donc pas de conflits OneDrive. Comptes mail et agenda partagés entre tes PC, chiffrés par une phrase secrète tapée une fois par PC. Notes modifiées sur deux PC à la fois (copies `Note-NOMDUPC.md` de OneDrive) : comparaison côte à côte, garder une version ou fusionner. Catalogue partagé : chaque PC publie la liste de ses fichiers locaux, que les autres PC et l'assistant peuvent chercher (`type:pc`, « où est mon schéma de carte ? » → « sur ton PC fixe, dans D:\Projets\… »). |
+| 📎 **Documents** | Word (.docx), Excel (.xlsx), PowerPoint (.pptx), LibreOffice (.odt/.ods/.odp), .txt et .csv des sources sont lus comme les PDF : texte affiché, cherchable, lu par l'assistant, bouton « Ouvrir dans Word/Excel… ». Les fichiers OneDrive / Google Drive « en ligne uniquement » ne sont jamais téléchargés sans ton accord. |
+| ≈ **Recherche par le sens** | Optionnelle et 100 % locale : retrouve une note par son sujet même avec d'autres mots (« où sont sauvegardés mes fichiers ? » → ta note sur restic). Un modèle multilingue (~280 Mo, téléchargé une fois) tourne sur ton PC ; l'assistant s'en sert aussi. |
+| ↺ **Historique des versions** | Chaque note garde ses versions précédentes (au plus une toutes les 10 min pendant la frappe, toujours avant une modif de l'IA ou hors de Cortex) : comparaison ligne à ligne et restauration en un clic. |
+| 📅 **Journal** | Calendrier des notes du jour : jours avec note, jours d'activité, « ce jour-là » (notes modifiées), création d'une note pour n'importe quelle date. |
 | 🔗 **MCP** | Serveur MCP `cortex-brain` : Claude Code, Claude Desktop ou Cursor utilisent ton vault comme mémoire. |
 | 💻 **Terminal intégré** | Vrai PowerShell/bash dans l'app (Ctrl+²), ouvert dans le dossier affiché. |
 | 🛡️ **Rapports** | Bouton « Copier pour plateforme » (Markdown propre pour HackerOne / YesWeHack / Intigriti) et export PDF. |
@@ -119,6 +128,7 @@ Le plus simple : ⚙ → **Ajouter un dossier au cerveau**. Ou à la main dans `
 | `label` | Nom affiché dans l'explorateur |
 | `exclude` | Motifs à ignorer (`*` = un niveau, `**` = plusieurs) |
 | `pdf` | `false` = ne pas indexer les PDF de cette source |
+| `docs` | `false` = ne pas indexer les documents (Word, Excel, PowerPoint, LibreOffice, .txt, .csv) de cette source |
 | `hidden` | `true` = absent de l'explorateur (reste dans le cerveau et la recherche) |
 
 Toujours ignorés : `node_modules`, `.git`, `vendor`, `dist`, `build`, dossiers cachés, fichiers Markdown > 1,5 Mo, PDF > 60 Mo.
@@ -183,7 +193,9 @@ Icône terminal ou **Ctrl+²**. PowerShell (ou ton shell sous Linux/macOS) dans 
 |---|---|
 | Ctrl+P | Aller à une note ou un dossier |
 | Ctrl+N | Nouvelle note (avec modèle) |
-| Ctrl+Shift+F | Rechercher (texte, `#tag`) |
+| Ctrl+Shift+F | Rechercher (texte, `"phrase"`, `-exclure`, `#tag`, `dossier:`…) |
+| Ctrl+Shift+J | Journal (calendrier) |
+| Ctrl+Shift+H | Historique des versions de la note |
 | Ctrl+Shift+E | Explorateur |
 | Ctrl+Alt+F | Filtrer l'explorateur |
 | Ctrl+G | Cerveau 3D |
@@ -233,6 +245,8 @@ Dépendances principales : marked, DOMPurify, force-graph, 3d-force-graph / thre
 - Seuls les extraits que l'assistant lit partent chez Anthropic, et uniquement quand tu poses une question.
 
 ## Développement
+
+Sans ligne de commande : double-clique `Cortex.cmd` (installe ce qu'il faut la première fois, puis ouvre l'appli), ou `Creer le raccourci Cortex.cmd` pour avoir Cortex sur le Bureau et dans le menu Démarrer.
 
 ```powershell
 npm install

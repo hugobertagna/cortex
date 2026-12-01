@@ -146,7 +146,12 @@ ipcMain.handle('cortex:forget-vault', (e, dir) => {
   buildMenu();
   return true;
 });
-const EXTERNAL_OK = ['https://console.anthropic.com/', 'https://platform.claude.com/', 'https://claude.ai/download', 'https://code.claude.com/'];
+const EXTERNAL_OK = ['https://console.anthropic.com/', 'https://platform.claude.com/', 'https://claude.ai/download', 'https://code.claude.com/',
+  // help pages of the Accounts window (app passwords, calendar links, Microsoft app registration)
+  'https://myaccount.google.com/apppasswords', 'https://calendar.google.com/calendar/', 'https://outlook.live.com/calendar/', 'https://account.apple.com/',
+  'https://azure.microsoft.com/free', 'https://entra.microsoft.com/',
+  // where Microsoft asks to type the sign-in code (device code flow)
+  'https://www.microsoft.com/link', 'https://microsoft.com/devicelogin', 'https://www.microsoft.com/devicelogin', 'https://login.microsoft.com/device'];
 ipcMain.handle('cortex:open-external', (e, url) => (fromApp(e) && EXTERNAL_OK.some((p) => String(url).startsWith(p)) ? shell.openExternal(String(url)) : null));
 ipcMain.handle('cortex:has-api-key', (e) => (fromApp(e) ? Boolean(getApiKey()) : null));
 ipcMain.handle('cortex:set-api-key', async (e, key) => {
@@ -165,6 +170,14 @@ ipcMain.handle('cortex:clear-api-key', async (e) => {
   return { ok: true };
 });
 ipcMain.handle('cortex:reveal', (e, dir) => (fromApp(e) && fs.existsSync(String(dir)) ? shell.openPath(String(dir)) : null));
+// open a document of the brain in its own application (Word, Excel...): documents only, never a program
+const OPENABLE = /\.(pdf|docx|xlsx|pptx|odt|ods|odp|txt|csv)$/i;
+ipcMain.handle('cortex:open-file', (e, file) => {
+  const f = String(file || '');
+  if (!fromApp(e) || !OPENABLE.test(f) || !path.isAbsolute(f)) return null;
+  try { if (!fs.statSync(f).isFile()) return null; } catch { return null; }
+  return shell.openPath(f);
+});
 
 function mcpCommand() {
   const mcp = app.isPackaged

@@ -48,6 +48,7 @@ async function loadNotes() {
     if (sp.label) SPACE_NAMES[sp.name] = sp.label;
     if (sp.hidden) HIDDEN_SPACES.add(sp.name);
   }
+  state.spaces = spaces;
   state.notes = notes;
   state.folders = folders;
   state.byId = new Map(notes.map((n) => [n.id, n]));
@@ -59,6 +60,7 @@ async function loadNotes() {
   renderTree();
   renderTags();
   renderRecent();
+  if (!$('#viewJournal').classList.contains('hidden')) renderJournal();
 }
 function resolve(target) {
   if (!target) return null;
@@ -95,7 +97,7 @@ function renderSpaces() {
   $('#spaces').innerHTML = keys.map((k) => {
     const color = k === LOCAL ? '#ffffff' : hashColor(k);
     return `<div class="space" data-space="${esc(k)}"><i style="background:${color};box-shadow:0 0 6px ${color}"></i>${esc(spaceName(k))}<span class="go">›</span></div>`;
-  }).join('');
+  }).join('') + '<div class="space add" data-volumes>＋ Brancher des volumes (OneDrive, disques…)</div>';
 }
 
 // header: "Explorateur" at home, otherwise a clickable path (VS Code breadcrumbs), last 2 levels + "…"
@@ -119,17 +121,25 @@ $('#spaceTitle').addEventListener('click', (e) => {
   if (s) setScope(s.dataset.path);
 });
 
+// Explorer roots, like a VS Code multi-root workspace: "Mes notes", then the disks, cloud drives, folders
+const ROOT_ORDER = { disk: 0, cloud: 1, folder: 2 };
+function rootKeys() {
+  const sp = (state.spaces || []).filter((s) => !HIDDEN_SPACES.has(s.name));
+  const keys = sp.map((s, i) => ({ k: s.name, o: ROOT_ORDER[s.kind] ?? 2, i })).sort((a, b) => a.o - b.o || a.i - b.i).map((x) => x.k);
+  for (const n of state.notes) { const k = n.id.split('/')[0]; if (k.startsWith('@') && !keys.includes(k) && !HIDDEN_SPACES.has(k)) keys.push(k); }
+  return [LOCAL, ...keys];
+}
+const parentOf = (p) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : p === LOCAL || p.startsWith('@') ? '' : LOCAL);
+
 function renderTree() {
   const scope = state.scope;
   renderCrumbs();
   $('#spaceBack').classList.toggle('hidden', !scope);
-  $('#spaces').classList.toggle('hidden', Boolean(scope));
-  $('#tree').classList.toggle('hidden', !scope);
+  $('#spaces').classList.add('hidden');
+  $('#tree').classList.remove('hidden');
   if (!$('#findRow').classList.contains('hidden') && $('#findInput').value.trim()) {
     $('#tree').classList.add('hidden'); // filter results stay on top during live refreshes
-    $('#spaces').classList.add('hidden');
   }
-  if (!scope) { renderSpaces(); return; }
 
   const root = { folders: new Map(), files: [] };
   const ensure = (path) => {
@@ -143,6 +153,14 @@ function renderTree() {
   };
   state.folders.forEach(ensure);
   for (const n of state.notes) ensure(n.folder).files.push(n);
+  // a source inside another one (OneDrive inside C:\): a shortcut at its place in the bigger one
+  const links = new Map();
+  for (const s of state.spaces || []) {
+    if (!s.inside || HIDDEN_SPACES.has(s.name)) continue;
+    const at = s.inside.name + '/' + s.inside.rel;
+    links.set(at, s.name);
+    ensure(at);
+  }
 
   const build = (node, prefix, depth) => {
     let html = '';
@@ -151,6 +169,11 @@ function renderTree() {
       .sort((a, b) => a.localeCompare(b));
     for (const name of folders) {
       const path = prefix ? prefix + '/' + name : name;
+      if (links.has(path)) {
+        const to = links.get(path);
+        html += `<div class="file vol-link" data-goto="${esc(to)}" title="Volume branché à part : « ${esc(spaceName(to))} »" style="--d:${depth}"><span class="caret">↪</span>${esc(name)}<span class="meta">${esc(spaceName(to))}</span></div>`;
+        continue;
+      }
       const open = state.open.has(path);
       html += `<div class="folder ${open ? '' : 'collapsed'}" data-folder="${esc(path)}" style="--d:${depth}">
         <div class="row"><span class="caret">›</span><span class="label">${esc(name)}</span><span class="focus" title="Afficher seulement ce dossier">◎</span></div>
@@ -159,11 +182,27 @@ function renderTree() {
     for (const n of node.files.sort((a, b) => a.id.localeCompare(b.id))) {
       const active = state.current?.id === n.id ? 'active' : '';
       const pdf = n.kind === 'pdf';
-      const label = pdf ? n.id.split('/').pop().replace(/\.pdf$/i, '') : n.id.split('/').pop();
-      html += `<div class="file ${active} ${pdf ? 'pdf' : ''}" draggable="true" data-id="${esc(n.id)}" title="${esc(n.id)}" style="--d:${depth}">${esc(label)}</div>`;
+      const doc = n.kind === 'doc';
+      const label = pdf || doc ? n.id.split('/').pop().replace(/\.[^.]+$/, '') : n.id.split('/').pop();
+      html += `<div class="file ${active} ${pdf ? 'pdf' : ''} ${doc ? 'doc' : ''}" ${doc ? `data-ext="${esc(n.docType)}"` : ''} draggable="true" data-id="${esc(n.id)}" title="${esc(n.id)}" style="--d:${depth}">${esc(label)}</div>`;
     }
     return html;
   };
+  if (!scope) { // home: every root, each one expandable
+    if (!state.open.size) state.open.add(LOCAL);
+    const rootHtml = (k) => {
+      const isLocal = k === LOCAL;
+      const node = isLocal ? root : root.folders.get(k) || { folders: new Map(), files: [] };
+      const open = state.open.has(k);
+      const color = isLocal ? '#ffffff' : hashColor(k);
+      const inner = open ? build(node, isLocal ? '' : k, 1) || '<div class="muted">Vide pour l\'instant</div>' : '';
+      return `<div class="folder root ${open ? '' : 'collapsed'}" data-folder="${esc(k)}" style="--d:0">
+        <div class="row"><span class="caret">›</span><i class="dot" style="background:${color};box-shadow:0 0 6px ${color}"></i><span class="label">${esc(spaceName(k))}</span><span class="focus" title="Afficher seulement ce volume">◎</span></div>
+        <div class="children">${inner}</div></div>`;
+    };
+    $('#tree').innerHTML = rootKeys().map(rootHtml).join('') + '<div class="tree-add" data-volumes>＋ Brancher des volumes (OneDrive, disques…)</div>';
+    return;
+  }
   let start = root;
   const base = scope === LOCAL ? '' : scope;
   if (base) {
@@ -177,12 +216,13 @@ function toggleFolder(path) {
   if (state.open.has(path)) {
     state.open.delete(path);
   } else {
-    const parent = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '';
-    for (const p of [...state.open]) {
-      const pParent = p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '';
-      const sibling = pParent === parent && p !== path;
-      const insideSibling = [...state.open].some((s) => s !== path && (s.includes('/') ? s.slice(0, s.lastIndexOf('/')) : '') === parent && p.startsWith(s + '/'));
-      if (sibling || insideSibling) state.open.delete(p);
+    const parent = parentOf(path);
+    if (parent) { // roots stay open side by side, like VS Code
+      for (const p of [...state.open]) {
+        const sibling = parentOf(p) === parent && p !== path;
+        const insideSibling = [...state.open].some((s) => s !== path && parentOf(s) === parent && p.startsWith(s + '/'));
+        if (sibling || insideSibling) state.open.delete(p);
+      }
     }
     state.open.add(path);
   }
@@ -208,8 +248,8 @@ function renderFind() {
   const q = $('#findInput').value.trim();
   const has = Boolean(q);
   $('#findResults').classList.toggle('hidden', !has);
-  $('#tree').classList.toggle('hidden', has || !state.scope);
-  $('#spaces').classList.toggle('hidden', has || Boolean(state.scope));
+  $('#tree').classList.toggle('hidden', has);
+  $('#spaces').classList.add('hidden');
   if (!has) return;
   findUi.items = findEntries(q, state.scope, 60);
   findUi.sel = 0;
@@ -262,6 +302,17 @@ $('#btnCollapse').addEventListener('click', () => {
   renderTree();
 });
 $('#tree').addEventListener('click', (e) => {
+  if (e.target.closest('[data-volumes]')) return openVolumes();
+  const go = e.target.closest('[data-goto]');
+  if (go) { // jump to the source shown at this place
+    const k = go.dataset.goto;
+    if (state.scope) setScope('');
+    state.open.add(k);
+    store.set('open', [...state.open]);
+    renderTree();
+    $$('#tree .folder.root').find((el) => el.dataset.folder === k)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    return;
+  }
   const file = e.target.closest('.file');
   if (file) return openNote(file.dataset.id);
   const row = e.target.closest('.folder > .row');
@@ -327,20 +378,131 @@ function switchView(v) {
   $('#viewFiles').classList.toggle('hidden', v !== 'files');
   $('#viewSearch').classList.toggle('hidden', v !== 'search');
   $('#viewRecent').classList.toggle('hidden', v !== 'recent');
+  $('#viewJournal').classList.toggle('hidden', v !== 'journal');
   store.set('view', v);
+  if (v === 'journal') renderJournal();
   if (v === 'search') { renderSearchScope(); setTimeout(() => $('#search').focus(), 0); }
   if (v === 'recent') renderRecent();
 }
 $$('.act[data-view]').forEach((b) => b.addEventListener('click', () => switchView(b.dataset.view)));
 
 async function renderTags() { /* tags are searched with #tag in the search view */ }
+
+// ---------------- journal: month calendar of daily notes + what changed that day ----------------
+const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const DAILY_RE = /(?:^|\/)(\d{4}-\d{2}-\d{2})$/;
+const calState = { month: null, sel: ymd(new Date()) };
+function dailyIndex() {
+  // a daily note = a note named YYYY-MM-DD (Cortex's Journal/ first, then any source, e.g. an Obsidian vault)
+  const notes = new Map();
+  const activity = new Map();
+  for (const n of state.notes) {
+    if (n.isTemplate || n.id.startsWith('_templates/')) continue;
+    const m = n.id.match(DAILY_RE);
+    if (m && (!notes.has(m[1]) || n.id.startsWith('Journal/'))) notes.set(m[1], n.id);
+    if (n.mtime) { const d = ymd(new Date(n.mtime)); if (!activity.has(d)) activity.set(d, []); activity.get(d).push(n); }
+  }
+  return { notes, activity };
+}
+let calEvents = { key: '', list: [] };
+async function loadMonthEvents(first) {
+  const from = new Date(first.getFullYear(), first.getMonth(), -6);
+  const to = new Date(first.getFullYear(), first.getMonth() + 1, 7);
+  const key = ymd(from) + ymd(to);
+  if (calEvents.key === key && Date.now() - (calEvents.at || 0) < 60000) return calEvents.list;
+  const list = await api(`/api/agenda?from=${ymd(from)}&to=${ymd(to)}`).catch(() => []);
+  calEvents = { key, list, at: Date.now() };
+  return list;
+}
+const evDays = (e) => { // the local days an event covers
+  const days = [];
+  const s = new Date(e.start);
+  const end = e.end ? new Date(new Date(e.end).getTime() - (e.allDay ? 1 : 0)) : s;
+  for (let d = new Date(s.getFullYear(), s.getMonth(), s.getDate()); d <= end && days.length < 62; d.setDate(d.getDate() + 1)) days.push(ymd(d));
+  return days;
+};
+function renderJournal() {
+  const now = new Date();
+  if (!calState.month) calState.month = new Date(now.getFullYear(), now.getMonth(), 1);
+  const month = calState.month;
+  loadMonthEvents(month).then((list) => { if (calState.month === month) renderAgenda(list); }); // events arrive after the grid
+  const { notes, activity } = dailyIndex();
+  const first = calState.month;
+  $('#calMonth').textContent = first.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
+  const start = new Date(first);
+  start.setDate(1 - ((first.getDay() + 6) % 7)); // back to Monday
+  const todayKey = ymd(now);
+  let html = ['lun', 'mar', 'mer', 'jeu', 'ven', 'sam', 'dim'].map((d) => `<span class="dow">${d}</span>`).join('');
+  for (let i = 0; i < 42; i++) {
+    const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
+    if (i === 35 && d.getMonth() !== first.getMonth()) break; // 5 weeks are enough this month
+    const k = ymd(d);
+    const cls = [d.getMonth() !== first.getMonth() && 'out', k === todayKey && 'today', k === calState.sel && 'sel',
+      notes.has(k) ? 'has-note' : activity.has(k) && 'has-activity'].filter(Boolean).join(' ');
+    const n = (activity.get(k) || []).length;
+    const tip = d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }) + (notes.has(k) ? ' · note du jour' : '') + (n ? ` · ${n} note${n > 1 ? 's' : ''} modifiée${n > 1 ? 's' : ''}` : '');
+    html += `<button class="${cls}" data-day="${k}" title="${esc(tip)}" aria-label="${esc(tip)}">${d.getDate()}</button>`;
+  }
+  $('#calGrid').innerHTML = html;
+  renderAgenda(calEvents.list);
+  // the selected day: its daily note + every note modified that day
+  const sel = new Date(calState.sel + 'T12:00:00');
+  $('#calDayTitle').textContent = sel.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+  $('#calOpenDay').textContent = notes.has(calState.sel) ? 'Ouvrir la note du jour' : (calState.sel > todayKey ? 'Préparer la note de ce jour' : 'Créer la note de ce jour');
+  const list = (activity.get(calState.sel) || []).filter((n) => n.id !== notes.get(calState.sel)).sort((a, b) => b.mtime - a.mtime);
+  $('#calDayList').innerHTML = list.length
+    ? `<div class="muted" style="padding:0 14px 4px">Notes modifiées ce jour-là</div>` + list.map((n) => `<div class="file ${state.current?.id === n.id ? 'active' : ''}" data-id="${esc(n.id)}" title="${esc(n.id)}">${esc(n.id.split('/').pop())}<span class="r-where" style="margin-left:auto">${new Date(n.mtime).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}</span></div>`).join('')
+    : '<div class="muted" style="padding:0 14px">Aucune autre note modifiée ce jour-là.</div>';
+}
+// calendar events of the accounts: a green dot on the days, the list of the selected day
+function renderAgenda(list) {
+  const byDay = new Map();
+  for (const e of list || []) for (const d of evDays(e)) { if (!byDay.has(d)) byDay.set(d, []); byDay.get(d).push(e); }
+  $$('#calGrid [data-day]').forEach((b) => {
+    const evs = byDay.get(b.dataset.day);
+    b.classList.toggle('has-event', Boolean(evs));
+    if (evs && !b.title.includes('événement')) b.title += ` · ${evs.length} événement${evs.length > 1 ? 's' : ''}`;
+  });
+  const day = (byDay.get(calState.sel) || []).slice().sort((a, b) => (a.allDay === b.allDay ? a.start.localeCompare(b.start) : a.allDay ? -1 : 1));
+  let box = $('#calAgenda');
+  if (!box) { box = document.createElement('div'); box.id = 'calAgenda'; $('#calDayList').before(box); }
+  box.innerHTML = day.length
+    ? `<div class="muted" style="padding:0 14px 4px">Agenda</div><div class="cal-events">${day.map((e) => `<div class="cal-ev" data-id="${esc(e.id)}"><span class="t">${e.allDay ? 'journée' : new Date(e.start).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}</span><span class="w">${esc(e.title)}${e.location ? `<small>${esc(e.location)}</small>` : ''}</span></div>`).join('')}</div>`
+    : '';
+}
+document.addEventListener('click', (e) => { const ev = e.target.closest('.cal-ev[data-id]'); if (ev) openNote(ev.dataset.id); });
+async function openDayNote(day) {
+  const { notes } = dailyIndex();
+  if (notes.has(day)) return openNote(notes.get(day));
+  const { id } = await api('/api/daily', { method: 'POST', body: { date: day } });
+  await loadNotes();
+  openNote(id);
+}
+$('#calGrid').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-day]');
+  if (!b) return;
+  const day = b.dataset.day;
+  if (calState.sel === day) { openDayNote(day); return; } // second click opens / creates the note
+  calState.sel = day;
+  const d = new Date(day + 'T12:00:00');
+  if (d.getMonth() !== calState.month.getMonth()) calState.month = new Date(d.getFullYear(), d.getMonth(), 1);
+  renderJournal();
+  const { notes } = dailyIndex();
+  if (notes.has(day)) openNote(notes.get(day));
+});
+$('#calOpenDay').addEventListener('click', () => openDayNote(calState.sel));
+$('#calDayList').addEventListener('click', (e) => { const f = e.target.closest('.file'); if (f) openNote(f.dataset.id); });
+const calShift = (n) => { const m = calState.month; calState.month = new Date(m.getFullYear(), m.getMonth() + n, 1); renderJournal(); };
+$('#calPrev').addEventListener('click', () => calShift(-1));
+$('#calNext').addEventListener('click', () => calShift(1));
+$('#calToday').addEventListener('click', () => { const t = new Date(); calState.month = new Date(t.getFullYear(), t.getMonth(), 1); calState.sel = ymd(t); renderJournal(); });
 function renderRecent() {
   state.recent = state.recent.filter((id) => state.byId.has(id));
   $('#recentList').innerHTML = state.recent.map((id) => `<div class="file ${state.current?.id === id ? 'active' : ''}" data-id="${esc(id)}" title="${esc(id)}">${esc(id.split('/').pop())}</div>`).join('') || '<div class="muted">Rien encore</div>';
 }
 $('#recentList').addEventListener('click', (e) => { const f = e.target.closest('.file'); if (f) openNote(f.dataset.id); });
 
-// ---------------- search: titles only ----------------
+// ---------------- search (syntax: lib/search.js) ----------------
 let searchTimer;
 $('#search').addEventListener('input', () => {
   clearTimeout(searchTimer);
@@ -357,18 +519,94 @@ function renderSearchScope() {
   $('#searchScope').innerHTML = s ? `dans <b>${esc(scopeTitle(s))}</b><button id="searchAll" title="Chercher partout">✕</button>` : '';
 }
 $('#searchScope').addEventListener('click', (e) => { if (e.target.closest('#searchAll')) setScope(''); });
+// ---------- search by meaning (local model, off until turned on) ----------
+const sense = { on: store.get('searchSense', false), status: null };
+async function senseStatus() { sense.status = await api('/api/semantic/status').catch(() => null); return sense.status; }
+function renderSenseBtn() { $('#searchSense').setAttribute('aria-pressed', String(sense.on)); $('#search').placeholder = sense.on ? 'Décris ce que tu cherches…' : 'Mots, "phrase", #tag, dossier:…'; }
+$('#searchSense').addEventListener('click', async () => {
+  sense.on = !sense.on; store.set('searchSense', sense.on); renderSenseBtn();
+  if (sense.on) await senseStatus();
+  $('#search').focus(); runSearch();
+});
+function senseCard(st) {
+  if (!st) return '<div class="sense-card">Recherche par le sens indisponible.</div>';
+  const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
+  if (!st.enabled || st.state === 'off') {
+    return `<div class="sense-card"><b>Chercher par le sens</b>
+      Retrouve une note par son sujet, même si elle utilise d'autres mots : « est-ce que j'ai déjà parlé de sauvegarde ? » trouve ta note sur restic et ton NAS.
+      L'assistant s'en sert aussi pour répondre.<small>Tout reste sur ton PC : un modèle d'IA (~${st.modelSizeMb} Mo) est téléchargé une seule fois depuis Hugging Face, puis tes notes sont analysées en arrière-plan.</small>
+      <button class="btn-primary" id="senseEnable">Activer</button></div>`;
+  }
+  if (st.state === 'error') return `<div class="sense-card"><b>Recherche par le sens en erreur</b>${esc(st.error || '')}<button class="btn-primary" id="senseEnable">Réessayer</button></div>`;
+  if (st.state === 'loading') {
+    const d = st.download;
+    return `<div class="sense-card"><b>${d ? 'Téléchargement du modèle…' : 'Chargement du modèle…'}</b>${d ? `${Math.round(d.loaded / 1048576)} / ${Math.round(d.total / 1048576)} Mo` : 'Quelques secondes.'}
+      <div class="sense-bar"><i style="width:${d ? pct(d.loaded, d.total) : 15}%"></i></div></div>`;
+  }
+  return '';
+}
+function senseStatusLine(st) {
+  if (!st || st.state !== 'indexing') return `<div class="sense-status">Par le sens · ${st?.indexed ?? 0} notes analysées · <button class="link-btn" id="senseOff">désactiver</button></div>`;
+  return `<div class="sense-status">Analyse de tes notes : ${st.indexed} / ${st.total} (les résultats s'améliorent pendant l'analyse)<div class="sense-bar"><i style="width:${st.total ? Math.round((st.indexed / st.total) * 100) : 0}%"></i></div></div>`;
+}
+async function runSenseSearch(q, box) {
+  const st = sense.status || await senseStatus();
+  const card = senseCard(st);
+  if (card) { box.innerHTML = card; return; }
+  if (!q) { box.innerHTML = senseStatusLine(st) + '<div class="empty">Décris ce que tu cherches, avec tes mots : « mes idées d\'appli mobile », « ce que je sais sur la sécurité OAuth »…</div>'; return; }
+  const s = state.scope;
+  const folder = s && s !== LOCAL ? '&folder=' + encodeURIComponent(s + '/') : '';
+  let res;
+  try { res = await api('/api/semantic/search?limit=40&q=' + encodeURIComponent(q) + folder); }
+  catch (e) { box.innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
+  if ($('#search').value.trim() !== q || !sense.on) return;
+  if (s === LOCAL) res = res.filter((r) => isLocalId(r.id));
+  res = res.slice(0, 25);
+  // relevance bar: relative to the best hit (raw scores of this model sit in a narrow band)
+  const hi = res[0]?.score || 1; const lo = res[res.length - 1]?.score || 0;
+  const rel = (x) => Math.max(8, Math.round(((x - lo) / Math.max(hi - lo, 1e-6)) * 100));
+  box.innerHTML = senseStatusLine(st) + (res.length
+    ? res.map((r) => `<div class="result" data-id="${esc(r.id)}" title="${esc(r.id)}"><span class="r-title">${esc(r.id.split('/').pop())}${r.kind === 'pdf' ? `<span class="r-kind">PDF${r.page ? ' p.' + r.page : ''}</span>` : r.kind === 'doc' ? `<span class="r-kind">${esc(r.id.split('.').pop().toUpperCase())}</span>` : ''}</span><span class="r-score" title="Proximité de sens"><i style="width:${rel(r.score)}%"></i></span><span class="r-snip">${esc(r.excerpt)}</span></div>`).join('')
+    : '<div class="empty">Rien d\'analysé pour l\'instant.</div>');
+}
+$('#searchResults').addEventListener('click', async (e) => {
+  if (e.target.closest('#senseEnable')) { sense.status = await api('/api/semantic/enable', { method: 'POST' }).catch(() => sense.status); runSearch(); }
+  if (e.target.closest('#senseOff')) {
+    if (!confirm('Désactiver la recherche par le sens ?\n(L\'analyse déjà faite est gardée pour une prochaine activation.)')) return;
+    sense.status = await api('/api/semantic/disable', { method: 'POST' }).catch(() => sense.status);
+    sense.on = false; store.set('searchSense', false); renderSenseBtn(); runSearch();
+  }
+});
+let senseRefresh = null;
+function onSemanticEvent(st) {
+  sense.status = st;
+  if (!sense.on || $('#viewSearch').classList.contains('hidden')) return;
+  // live progress (download / indexing), without hammering the search
+  clearTimeout(senseRefresh);
+  senseRefresh = setTimeout(() => { if (st.state !== 'ready' || !$('#search').value.trim()) runSearch(); }, 250);
+}
+
 async function runSearch() {
   const q = $('#search').value.trim();
   const box = $('#searchResults');
   renderSearchScope();
-  if (!q) { box.innerHTML = '<div class="empty">Tape un mot, un titre ou #tag</div>'; return; }
+  renderSenseBtn();
+  if (sense.on) return runSenseSearch(q, box);
+  if (!q) { box.innerHTML = SEARCH_HELP; return; }
   const s = state.scope;
   const folder = s && s !== LOCAL ? '&folder=' + encodeURIComponent(s + '/') : '';
-  let res = await api('/api/search?limit=80&q=' + encodeURIComponent(q) + folder);
+  let res = await api('/api/search?hits=1&limit=80&q=' + encodeURIComponent(q) + folder);
+  if ($('#search').value.trim() !== q) return; // a newer search is on its way
   if (s === LOCAL) res = res.filter((r) => isLocalId(r.id));
   res = res.filter((r) => !r.id.startsWith('_templates/')).slice(0, 40);
-  const words = q.split(/\s+/).filter((w) => w && !w.startsWith('#')).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
-  const hl = (t) => words.length ? esc(t).replace(new RegExp('(' + words.join('|') + ')', 'gi'), '<mark>$1</mark>') : esc(t);
+  // highlight the matched terms (accent-insensitive) in the note name
+  const hlName = (name, terms) => {
+    const f = foldText(name);
+    const ranges = [];
+    for (const t of terms || []) for (let i = f.out.indexOf(t); i >= 0 && t; i = f.out.indexOf(t, i + t.length)) ranges.push([f.map[i], f.map[i + t.length]]);
+    return markRanges(name, ranges);
+  };
+  const snip = (h) => h ? `<span class="r-snip">${markRanges(h.text, h.ranges)}</span>` : '';
   // only the note name; its location is a faint hint on the right (top folder) and the full path on hover
   const hint = (id) => {
     let parts = id.split('/').slice(0, -1);
@@ -382,9 +620,33 @@ async function runSearch() {
     return parts.length > 1 ? `${top} · ${parts[parts.length - 1]}` : top;
   };
   box.innerHTML = res.length
-    ? res.map((r) => `<div class="result" data-id="${esc(r.id)}" title="${esc(r.id)}"><span class="r-title">${hl(r.id.split('/').pop())}</span><span class="r-where">${esc(hint(r.id))}</span></div>`).join('')
-    : '<div class="empty">Aucun résultat</div>';
+    ? res.map((r) => `<div class="result" data-id="${esc(r.id)}" title="${esc(r.id)}"><span class="r-title">${hlName(r.kind === 'mail' || r.kind === 'event' || r.kind === 'remote' ? r.title : r.id.split('/').pop(), r.terms)}${r.kind === 'pdf' || r.kind === 'doc' ? `<span class="r-kind">${esc(r.id.split('.').pop().toUpperCase())}</span>` : r.kind === 'mail' ? '<span class="r-kind">MAIL</span>' : r.kind === 'event' ? '<span class="r-kind">AGENDA</span>' : r.kind === 'remote' ? '<span class="r-kind">AUTRE PC</span>' : ''}</span><span class="r-where">${esc(hint(r.id))}</span>${snip(r.hits?.[0])}</div>`).join('')
+    : '<div class="empty">Aucun résultat<br><small>Astuce : vérifie le dossier sélectionné, ou retire un filtre.</small></div>';
 }
+const SEARCH_HELP = `<div class="search-help"><b>Chercher dans tes notes</b><br>
+  Accents, majuscules et petites fautes de frappe sont ignorés.<br>
+  <code data-ex='"reverse proxy"'>"phrase exacte"</code> <code data-ex="docker -kubernetes">-exclure</code> <code data-ex="#cours">#tag</code>
+  <code data-ex="titre:tp">titre:mot</code> <code data-ex="dossier:Projets">dossier:nom</code> <code data-ex="type:pdf">type:pdf</code>
+  <code data-ex="type:mail facture">type:mail</code> <code data-ex="type:agenda">type:agenda</code>
+  <code data-ex="apres:2026-11-01">apres:2026-11-01</code> <code data-ex="avant:2026-06-30">avant:…</code></div>`;
+// fold accents/case like the server, keeping a map back to the original characters
+function foldText(s) {
+  let out = '';
+  const map = [];
+  for (let i = 0; i < s.length; i++) { const f = s[i].normalize('NFD').replace(/\p{M}/gu, '').toLowerCase(); for (let k = 0; k < f.length; k++) map.push(i); out += f; }
+  map.push(s.length);
+  return { out, map };
+}
+function markRanges(text, ranges) {
+  const rs = [...(ranges || [])].sort((a, b) => a[0] - b[0]);
+  let html = ''; let at = 0;
+  for (const [a, b] of rs) { if (a < at) continue; html += esc(text.slice(at, a)) + '<mark>' + esc(text.slice(a, b)) + '</mark>'; at = b; }
+  return html + esc(text.slice(at));
+}
+$('#searchResults').addEventListener('click', (e) => {
+  const ex = e.target.closest('[data-ex]');
+  if (ex) { $('#search').value = ex.dataset.ex; $('#search').focus(); runSearch(); }
+});
 function restoreSideTab() { /* kept for compatibility */ }
 
 // ---------------- folder focus (scope) = the space / folder shown in the explorer ----------------
@@ -470,6 +732,112 @@ async function refreshCurrentMeta() {
     renderSidePanels(note);
   } catch { /* deleted */ }
 }
+
+// ---------------- version history ----------------
+const histState = { id: null, versions: [], sel: null, mode: 'diff', content: '' };
+const fmtWhen = (ms) => {
+  const d = new Date(ms);
+  const mins = Math.round((Date.now() - ms) / 60000);
+  if (mins < 1) return "à l'instant";
+  if (mins < 60) return `il y a ${mins} min`;
+  const hm = d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+  const day = (x) => new Date(x).toDateString();
+  if (day(ms) === day(Date.now())) return `aujourd'hui ${hm}`;
+  if (day(ms) === day(Date.now() - 864e5)) return `hier ${hm}`;
+  return d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: d.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' }) + ' ' + hm;
+};
+const HIST_WHY = { ai: 'modifiée par l\'IA', restore: 'avant restauration', links: 'avant renommage d\'un lien', external: 'modifiée hors de Cortex' };
+
+// line diff (LCS); falls back to "too big" for very large notes
+function lineDiff(a, b) {
+  const A = a.split('\n'); const B = b.split('\n');
+  let s = 0; while (s < A.length && s < B.length && A[s] === B[s]) s++;
+  let e = 0; while (e < A.length - s && e < B.length - s && A[A.length - 1 - e] === B[B.length - 1 - e]) e++;
+  const a2 = A.slice(s, A.length - e); const b2 = B.slice(s, B.length - e);
+  if (a2.length * b2.length > 4e6) return null;
+  const n = a2.length; const m = b2.length;
+  const dp = Array.from({ length: n + 1 }, () => new Uint32Array(m + 1));
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) dp[i][j] = a2[i] === b2[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+  const out = A.slice(0, s).map((t) => ({ t, k: 'same' }));
+  let i = 0; let j = 0;
+  while (i < n || j < m) {
+    if (i < n && j < m && a2[i] === b2[j]) { out.push({ t: a2[i], k: 'same' }); i++; j++; }
+    else if (j < m && (i >= n || dp[i][j + 1] >= dp[i + 1][j])) { out.push({ t: b2[j], k: 'add' }); j++; }
+    else { out.push({ t: a2[i], k: 'del' }); i++; }
+  }
+  return out.concat(A.slice(A.length - e).map((t) => ({ t, k: 'same' })));
+}
+function renderDiff(rows) {
+  if (!rows) return '<div class="hist-empty">Note trop longue pour afficher les différences : regarde la version complète.</div>';
+  if (!rows.some((r) => r.k !== 'same')) return '<div class="hist-empty">Identique à la version actuelle.</div>';
+  const keep = new Set();
+  rows.forEach((r, i) => { if (r.k !== 'same') for (let k = i - 3; k <= i + 3; k++) keep.add(k); });
+  let html = ''; let skipped = 0;
+  rows.forEach((r, i) => {
+    if (!keep.has(i)) { skipped++; return; }
+    if (skipped) { html += `<div class="ln gap">… ${skipped} ligne${skipped > 1 ? 's' : ''} identique${skipped > 1 ? 's' : ''}</div>`; skipped = 0; }
+    html += `<div class="ln ${r.k}">${esc(r.t) || ' '}</div>`;
+  });
+  if (skipped) html += `<div class="ln gap">… ${skipped} ligne${skipped > 1 ? 's' : ''} identique${skipped > 1 ? 's' : ''}</div>`;
+  return html;
+}
+async function openHistory() {
+  const cur = state.current;
+  if (!cur || cur.data?.kind === 'pdf' || cur.data?.kind === 'doc') return;
+  if (cur.dirty) await save();
+  const r = await api('/api/history?id=' + encodeURIComponent(cur.id)).catch(() => ({ versions: [] }));
+  Object.assign(histState, { id: cur.id, versions: r.versions || [], sel: null, content: '' });
+  $('#histTitle').textContent = cur.id.split('/').pop();
+  $('#histModal').classList.remove('hidden');
+  renderHistList();
+  if (histState.versions.length) selectVersion(histState.versions[0].ts);
+  else {
+    $('#histPreview').innerHTML = '<div class="hist-empty">Pas encore d\'ancienne version.<br>Cortex garde automatiquement la version précédente d\'une note quand tu la modifies (au plus une toutes les 10 minutes pendant que tu écris), quand l\'IA la modifie ou quand elle change hors de Cortex.</div>';
+    $('#histRestore').disabled = true;
+    $('#histLegend').textContent = '';
+  }
+}
+function renderHistList() {
+  let html = '<div class="hist-group">Actuelle</div><button class="hist-item" disabled>Version actuelle<small>en cours d\'édition</small></button>';
+  if (histState.versions.length) html += '<div class="hist-group">Versions précédentes</div>';
+  html += histState.versions.map((v) => `<button class="hist-item${v.ts === histState.sel ? ' active' : ''}" data-ts="${esc(v.ts)}">
+    ${esc(fmtWhen(v.time || v.created))}<small>${HIST_WHY[v.reason] ? `<span class="why">${esc(HIST_WHY[v.reason])}</span> · ` : ''}${fmtSize(v.size)}</small></button>`).join('');
+  $('#histList').innerHTML = html;
+}
+async function selectVersion(ts) {
+  histState.sel = ts;
+  renderHistList();
+  $('#histRestore').disabled = false;
+  try { histState.content = (await api(`/api/history/version?id=${encodeURIComponent(histState.id)}&ts=${encodeURIComponent(ts)}`)).content; }
+  catch (e) { $('#histPreview').innerHTML = `<div class="hist-empty">${esc(e.message)}</div>`; return; }
+  renderHistPreview();
+}
+function renderHistPreview() {
+  $$('#histMode [data-hm]').forEach((b) => b.classList.toggle('active', b.dataset.hm === histState.mode));
+  if (histState.mode === 'full') {
+    $('#histLegend').textContent = 'Contenu de cette version';
+    $('#histPreview').innerHTML = `<div class="ln">${esc(histState.content)}</div>`;
+  } else {
+    $('#histLegend').innerHTML = 'Comparé à maintenant : <span class="del">− retiré depuis</span> · <span class="add">+ ajouté depuis</span>';
+    $('#histPreview').innerHTML = renderDiff(lineDiff(histState.content, $('#editor').value));
+  }
+}
+$('#histList').addEventListener('click', (e) => { const b = e.target.closest('[data-ts]'); if (b) selectVersion(b.dataset.ts); });
+$('#histMode').addEventListener('click', (e) => { const b = e.target.closest('[data-hm]'); if (b) { histState.mode = b.dataset.hm; renderHistPreview(); } });
+$('#histRestore').addEventListener('click', async () => {
+  if (!histState.sel || histState.id !== state.current?.id) return;
+  try { await api('/api/history/restore', { method: 'POST', body: { id: histState.id, ts: histState.sel } }); }
+  catch (e) { toast('Restauration impossible : ' + e.message); return; }
+  $('#histModal').classList.add('hidden');
+  await openNote(histState.id, { push: false });
+  toast('Version restaurée (la version remplacée reste dans l\'historique)', 3200);
+});
+$('#histModal').addEventListener('keydown', (e) => { if (e.key === 'Escape') $('#histModal').classList.add('hidden'); });
+$('#histModal').addEventListener('click', (e) => { if (e.target.id === 'histModal') $('#histModal').classList.add('hidden'); });
+$('#btnHistory').addEventListener('click', openHistory);
+document.addEventListener('keydown', (e) => {
+  if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'h' && state.current) { e.preventDefault(); openHistory(); }
+});
 
 // ---------------- markdown rendering ----------------
 marked.setOptions({ gfm: true, breaks: false });
@@ -707,6 +1075,7 @@ function starColor(n) {
   if (n.type === 'tag') return '#8fd8c0';
   if (n.id.startsWith('Thèmes/')) return '#ffffff';
   if (n.kind === 'pdf') return '#ffb38a'; // PDFs: warm stars
+  if (n.kind === 'doc') return '#9cc8ff'; // documents: cool blue stars
   const key = sourceKey(n);
   return key ? hashColor(key) : '#e8e8ea';
 }
@@ -918,6 +1287,8 @@ async function brainNote(n) {
   links.innerHTML = [...ins.slice(0, 20).map((id) => chip(id, 'in')), ...outs.slice(0, 20).map((id) => chip(id, 'out'))].join('');
   if (note.kind === 'pdf') {
     body.innerHTML = `<iframe src="${esc(note.fileUrl)}#view=FitH&toolbar=0" title="PDF"></iframe>`;
+  } else if (note.kind === 'doc') {
+    body.innerHTML = docHtml(note);
   } else {
     body.innerHTML = renderMarkdown(note.content || '') || '<div class="bn-empty">Note vide.</div>';
     fixLocalRefs(body, note.id);
@@ -1145,7 +1516,7 @@ function showView(v) {
 function setMode(m) {
   state.mode = m;
   store.set('mode', m);
-  const pdf = state.current?.data?.kind === 'pdf';
+  const pdf = ['pdf', 'doc', 'mail', 'event', 'remote'].includes(state.current?.data?.kind);
   $('#panes').className = 'panes mode-' + m + (pdf ? ' hidden' : '');
   $$('#modeSeg button').forEach((b) => b.classList.toggle('active', b.dataset.mode === m));
   $('#toolbar').classList.toggle('hidden', pdf || m === 'read' || !state.format);
@@ -1155,8 +1526,15 @@ function setMode(m) {
 const fmtSize = (b) => (b > 1048576 ? (b / 1048576).toFixed(1) + ' Mo' : Math.max(1, Math.round(b / 1024)) + ' Ko');
 function showPdf(note) {
   const pdf = note.kind === 'pdf';
+  const file = pdf || ['doc', 'mail', 'event', 'remote'].includes(note.kind);
+  const item = note.kind === 'mail' || note.kind === 'event' || note.kind === 'remote'; // read-only, not a file of the vault
+  $('#title').readOnly = item;
+  if (item) $('#title').value = note.title; // the subject / event title, not the technical id
+  $('#btnDelete').classList.toggle('hidden', item);
+  $('#btnBrain').classList.toggle('hidden', item);
   $('#pdfPane').classList.toggle('hidden', !pdf);
-  ['#btnCopy', '#btnPrint', '#btnFormat'].forEach((s) => $(s).classList.toggle('hidden', pdf));
+  showDoc(note);
+  ['#btnCopy', '#btnPrint', '#btnFormat', '#btnHistory'].forEach((s) => $(s).classList.toggle('hidden', file));
   setMode(state.mode); // hides the editor panes for a PDF
   if (!pdf) { if ($('#pdfFrame').getAttribute('src')) $('#pdfFrame').setAttribute('src', 'about:blank'); return; }
   $('#pdfFrame').setAttribute('src', note.fileUrl + '#view=FitH');
@@ -1185,6 +1563,99 @@ $('#pdfReveal').addEventListener('click', () => {
   if (!f) return;
   const dir = f.replace(/[\\/][^\\/]+$/, '');
   if (desktop) desktop.reveal(dir); else toast(dir, 4000);
+});
+
+// ---------------- documents: Word, Excel, PowerPoint, LibreOffice, text (read-only) ----------------
+const DOC_APP = { docx: 'Word', xlsx: 'Excel', pptx: 'PowerPoint', odt: 'LibreOffice', ods: 'LibreOffice', odp: 'LibreOffice', txt: 'le bloc-notes', csv: 'Excel' };
+function docHtml(note) {
+  if (note.textStatus === 'cloud') {
+    return `<div class="doc-cloud"><div class="big">☁</div><b>Fichier en ligne uniquement</b>
+      Il est dans ton OneDrive / Google Drive mais pas sur ce PC. Cortex ne télécharge rien sans te le demander.
+      <br><button class="btn-primary" data-cloud-read>Lire ce fichier (le télécharger)</button>
+      <small>Pour tout un dossier : clic droit dessus dans l'Explorateur Windows → « Toujours conserver sur cet appareil ». Cortex le lira tout seul.</small></div>`;
+  }
+  if (note.textStatus === 'pending') return '<div class="doc-cloud"><b>Lecture du document…</b>Quelques secondes.</div>';
+  if (note.textStatus === 'error') return `<div class="doc-cloud"><b>Document illisible</b>${esc(note.textError || '')}</div>`;
+  if (note.textStatus === 'empty' || !note.content) return '<div class="doc-cloud"><b>Aucun texte dans ce document</b>(images seulement ?)</div>';
+  const t = note.docType;
+  if (t === 'xlsx' || t === 'ods' || t === 'csv' || t === 'txt') {
+    // spreadsheets: one block per sheet, columns aligned by tabs
+    return note.content.split(/\n?--- feuille (.+?) ---\n/).map((part, i, all) => (i % 2 === 1 ? `<div class="doc-sheet-title">${esc(part)}</div>` : part.trim() || (all.length === 1) ? `<pre class="doc-sheet">${esc(part)}</pre>` : '')).join('');
+  }
+  // Word / PowerPoint / LibreOffice text: headings and lists were kept as Markdown
+  // the document's own "<" are text, not HTML (else "ACME <SAS>" would lose "<SAS>")
+  // one line of the document = one paragraph (Markdown would glue single lines together), list items stay grouped
+  const md = note.content.replace(/</g, '&lt;').replace(/\n(?!- )/g, '\n\n').replace(/^--- diapo (\d+) ---$/gm, '\n---\n\n<small>Diapo $1</small>\n').replace(/^\s*---\n/, '');
+  return renderMarkdown(md);
+}
+function showDoc(note) {
+  if (note.kind === 'mail' || note.kind === 'event' || note.kind === 'remote') return showItem(note);
+  const doc = note.kind === 'doc';
+  $('#docPane').classList.toggle('hidden', !doc);
+  $('#docReveal').classList.remove('hidden');
+  if (!doc) return;
+  const status = { ok: 'texte lisible par Claude', pending: '<span class="warn">lecture en cours…</span>', cloud: '<span class="warn">en ligne uniquement</span>', error: '<span class="warn">illisible</span>', empty: '<span class="warn">pas de texte</span>' }[note.textStatus] || '';
+  $('#docInfo').innerHTML = `<b>${esc(note.typeLabel || note.docType)}</b> · ${fmtSize(note.size || 0)}${note.words ? ' · ' + note.words + ' mots' : ''} · ${status}`;
+  $('#docOpen').textContent = 'Ouvrir dans ' + (DOC_APP[note.docType] || 'son application');
+  $('#docOpen').classList.toggle('hidden', !desktop?.openFile);
+  const body = $('#docBody');
+  body.className = 'doc-body' + (['docx', 'odt', 'pptx', 'odp'].includes(note.docType) ? ' markdown preview' : '');
+  body.innerHTML = docHtml(note);
+  body.scrollTop = 0;
+  $('#sbWords').textContent = '';
+}
+// a mail or a calendar event: header + text, read-only
+function showItem(note) {
+  $('#docPane').classList.remove('hidden');
+  $('#docOpen').classList.add('hidden');
+  $('#docReveal').classList.add('hidden');
+  const body = $('#docBody');
+  body.className = 'doc-body';
+  const row = (k, v) => (v ? `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>` : '');
+  if (note.kind === 'remote') {
+    const r = note.remote || {};
+    $('#docInfo').innerHTML = `<b>Sur un autre PC</b> · ${esc(r.machine || '')}`;
+    const text = note.content.split('\n\n').slice(1).join('\n\n');
+    body.innerHTML = `<dl class="mail-head">${row('PC', r.machine)}${row('Chemin', r.path)}${row('Modifié', note.mtime ? new Date(note.mtime).toLocaleDateString('fr-FR', { dateStyle: 'long' }) : '')}${row('Liste publiée', r.seen ? new Date(r.seen).toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' }) : '')}</dl>
+      <div class="mail-body">${text ? esc(text) + '…' : `<i>Ce fichier n'est pas sur ce PC. Ouvre-le depuis « ${esc(r.machine || 'l\'autre PC')} ».</i>`}</div>`;
+  } else if (note.kind === 'mail') {
+    const m = note.mail || {};
+    $('#docInfo').innerHTML = `<b>Mail</b> · ${esc(m.account || '')} · ${esc(new Date(m.date).toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' }))}`;
+    const text = note.content.split('\n\n').slice(1).join('\n\n'); // after the header lines
+    body.innerHTML = `<dl class="mail-head">${row('De', m.from)}${row('À', m.to)}${row('Date', new Date(m.date).toLocaleString('fr-FR', { dateStyle: 'full', timeStyle: 'short' }))}${row('Libellés', (m.labels || []).join(', '))}</dl><div class="mail-body">${esc(text) || '<i>(pas de texte)</i>'}</div>`;
+  } else {
+    const ev = note.event || {};
+    $('#docInfo').innerHTML = `<b>Événement</b> · ${esc(ev.calendar || '')}`;
+    const s = new Date(ev.start);
+    const when = ev.allDay ? s.toLocaleDateString('fr-FR', { dateStyle: 'full' }) + ' (journée)' : s.toLocaleString('fr-FR', { dateStyle: 'full', timeStyle: 'short' }) + (ev.end ? ' → ' + new Date(ev.end).toLocaleTimeString('fr-FR', { timeStyle: 'short' }) : '');
+    const desc = note.content.split('\n\n').slice(1).join('\n\n');
+    body.innerHTML = `<dl class="mail-head">${row('Quand', when)}${row('Où', ev.location)}${row('Agenda', ev.calendar)}</dl><div class="mail-body">${esc(desc)}</div>`;
+  }
+  body.scrollTop = 0;
+  $('#sbWords').textContent = '';
+}
+$('#docAsk').addEventListener('click', () => {
+  aiState.useNote = true;
+  setPanel(true);
+  setRightTab('ai');
+  renderAiCtx();
+  $('#aiInput').placeholder = 'Ex : résume ce document, quels montants y figurent, qu\'est-ce que je dois faire…';
+  $('#aiInput').focus();
+});
+$('#docOpen').addEventListener('click', () => { const f = state.current?.data?.filePath; if (f && desktop?.openFile) desktop.openFile(f); });
+$('#docReveal').addEventListener('click', () => {
+  const f = state.current?.data?.filePath;
+  if (!f) return;
+  const dir = f.replace(/[\\/][^\\/]+$/, '');
+  if (desktop) desktop.reveal(dir); else toast(dir, 4000);
+});
+async function readCloudFile(id) {
+  try { await api('/api/cloud-read', { method: 'POST', body: { id } }); } catch (e) { toast(e.message); return; }
+  toast('Téléchargement et lecture en cours… (le texte arrive tout seul)', 3000);
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-cloud-read]');
+  if (b && state.current) { b.disabled = true; b.textContent = 'Téléchargement…'; readCloudFile(state.current.id); }
 });
 
 // drop a PDF anywhere (except on the editor) -> added to the folder you're looking at
@@ -1594,7 +2065,8 @@ $('#switcherInput').addEventListener('keydown', (e) => {
 $('#switcherList').addEventListener('click', (e) => { const it = e.target.closest('[data-i]'); if (it) pickSwitcher(Number(it.dataset.i)); });
 
 // ---------------- right panel tabs + AI chat ("Demander au cerveau") ----------------
-const aiState = { chatId: newChatId(), busy: false, ctrl: null, useNote: true, useScope: true, configured: null };
+const aiState = { chatId: newChatId(), busy: false, ctrl: null, useNote: true, useScope: true, useProfile: true, configured: null };
+const profileState = { exists: false, filled: false, suggestions: [] };
 function newChatId() { return 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
 
 function setRightTab(tab) {
@@ -1621,9 +2093,11 @@ async function aiStatus() {
   aiState.status = s;
   const plan = s.account?.plan ? ' · ' + s.account.plan.charAt(0).toUpperCase() + s.account.plan.slice(1) : '';
   $('#aiEngine').textContent = s.engine === 'account' ? 'compte Claude' + plan : s.engine === 'api' ? 'clé API' : '';
+  renderModelBtn();
   return s;
 }
 async function openAI() {
+  await loadProfile();
   const s = await aiStatus();
   showAISetup(!s.engine);
   renderAiCtx();
@@ -1713,23 +2187,558 @@ $('#aiKeyClear').addEventListener('click', async () => {
   await desktop.clearApiKey();
 });
 
+// ---------- model + effort picker (same feel as the Claude app) ----------
+const aiPick = { model: store.get('aiModel', null), effort: store.get('aiEffort', null), effortOpen: false };
+const aiModels = () => aiState.status?.models || [];
+const aiEfforts = () => aiState.status?.efforts || [];
+function aiCurrentModel() {
+  const list = aiModels();
+  return list.find((m) => m.id === aiPick.model) || list.find((m) => m.isDefault) || list[0] || null;
+}
+function aiCurrentEffort() {
+  const list = aiEfforts();
+  return list.find((e) => e.id === aiPick.effort) || list.find((e) => e.id === aiState.status?.defaults?.effort) || list[0] || null;
+}
+function renderModelBtn() {
+  const m = aiCurrentModel();
+  const e = aiCurrentEffort();
+  $('#aiModelBtn').classList.toggle('hidden', !m);
+  $('#aiModelName').textContent = m ? m.label : '';
+  $('#aiEffortName').textContent = e ? e.label : '';
+}
+function renderModelMenu() {
+  const cur = aiCurrentModel();
+  const eff = aiCurrentEffort();
+  const engine = aiState.status?.engine;
+  const chev = '<svg class="mi-chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>';
+  const models = aiModels().map((m, i) => {
+    const badge = m.badge?.[engine];
+    return `<button class="mi" role="menuitemradio" aria-checked="${m.id === cur?.id}" data-model="${esc(m.id)}">
+      <span class="mi-main"><span>${esc(m.label)}${m.isDefault ? '<span class="mi-def">Par défaut</span>' : ''}</span>
+      ${badge ? `<span class="mi-badge">ⓘ ${esc(badge)}</span>` : `<span class="mi-hint">${esc(m.hint || '')}</span>`}</span>
+      <span class="mi-check">${m.id === cur?.id ? '✓' : ''}</span><span class="mi-key">${i + 1}</span></button>`;
+  }).join('');
+  const efforts = aiPick.effortOpen ? `<div class="mi-sub" role="group" aria-label="Effort">${aiEfforts().map((e) => `
+      <button class="mi" role="menuitemradio" aria-checked="${e.id === eff?.id}" data-effort="${esc(e.id)}">
+      <span class="mi-main">${esc(e.label)}</span><span class="mi-check">${e.id === eff?.id ? '✓' : ''}</span></button>`).join('')}</div>` : '';
+  $('#aiModelMenu').innerHTML = `${models}<div class="mi-sep"></div>
+    <button class="mi${aiPick.effortOpen ? ' open' : ''}" data-toggle="effort" aria-expanded="${aiPick.effortOpen}"><span class="mi-main">Effort</span><span class="mi-val">${esc(eff?.label || '')}</span>${chev}</button>${efforts}
+    <div class="mi-sep"></div><div class="mi-hint" style="padding:4px 10px 2px">Plus d'effort : réponse plus réfléchie, plus lente et plus chère.</div>`;
+}
+function setModelMenu(open) {
+  $('#aiModelMenu').classList.toggle('hidden', !open);
+  $('#aiModelBtn').setAttribute('aria-expanded', String(open));
+  if (open) { aiPick.effortOpen = false; renderModelMenu(); $('#aiModelMenu .mi[aria-checked="true"]')?.focus(); }
+}
+function pickModel(id) {
+  aiPick.model = id; store.set('aiModel', id);
+  renderModelBtn(); setModelMenu(false); $('#aiInput').focus();
+}
+$('#aiModelBtn').addEventListener('click', (e) => { e.stopPropagation(); setModelMenu($('#aiModelMenu').classList.contains('hidden')); });
+$('#aiModelMenu').addEventListener('click', (e) => {
+  e.stopPropagation();
+  const b = e.target.closest('.mi');
+  if (!b) return;
+  if (b.dataset.model) pickModel(b.dataset.model);
+  else if (b.dataset.toggle === 'effort') { aiPick.effortOpen = !aiPick.effortOpen; renderModelMenu(); $('#aiModelMenu [data-toggle="effort"]').focus(); }
+  else if (b.dataset.effort) {
+    aiPick.effort = b.dataset.effort; store.set('aiEffort', b.dataset.effort);
+    renderModelBtn(); renderModelMenu(); $(`#aiModelMenu [data-effort="${b.dataset.effort}"]`)?.focus();
+  }
+});
+$('#aiModelMenu').addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') { e.preventDefault(); setModelMenu(false); $('#aiModelBtn').focus(); return; }
+  const n = Number(e.key);
+  if (n >= 1 && n <= aiModels().length && !e.ctrlKey && !e.altKey) { e.preventDefault(); pickModel(aiModels()[n - 1].id); return; }
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    const items = $$('#aiModelMenu .mi');
+    const i = items.indexOf(document.activeElement);
+    items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus();
+  }
+});
+document.addEventListener('click', () => { if (!$('#aiModelMenu').classList.contains('hidden')) setModelMenu(false); });
+
+// ---------- "Moi": the user's profile note; the assistant proposes facts, the user decides ----------
+const PROFILE_PROMPTS = {
+  interview: "Fais connaissance avec moi pour remplir mon profil (ma note Moi). Pose-moi une question courte à la fois (5 en tout) : qui je suis, ce que je sais faire, mon matériel et mes outils, mes projets en cours, mes objectifs. Après chacune de mes réponses, propose les faits utiles avec propose_profile_update, puis pose la question suivante.",
+  notes: "Parcours mes notes (vue d'ensemble, recherches, lectures ciblées) et propose avec propose_profile_update les faits durables sur moi que tu y trouves : compétences, matériel et outils, projets en cours, objectifs, préférences. Au plus 10 propositions, les plus sûres d'abord, chacune avec sa source. Termine par un court résumé de ce que tu as proposé.",
+};
+async function loadProfile() {
+  const p = await api('/api/profile').catch(() => null);
+  if (!p) return;
+  Object.assign(profileState, { exists: p.exists, filled: p.filled, suggestions: p.suggestions || [] });
+  renderProfileSuggestions();
+}
+function renderProfileSuggestions() {
+  const box = $('#aiProfileSugg');
+  const list = profileState.suggestions;
+  box.classList.toggle('hidden', !list.length);
+  box.innerHTML = list.map((s) => `<div class="psugg" data-sid="${esc(s.id)}">
+    <div class="psugg-head"><span>Ajouter à ton profil · ${esc(s.section)}</span></div>
+    <div class="psugg-fact">${esc(s.fact)}</div>${s.reason ? `<div class="psugg-why">${esc(s.reason)}</div>` : ''}
+    <div class="psugg-actions"><button data-pact="accept">Ajouter</button><button data-pact="edit">Modifier</button><button data-pact="dismiss">Ignorer</button></div></div>`).join('');
+}
+$('#aiProfileSugg').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-pact]');
+  if (!b) return;
+  const card = b.closest('.psugg');
+  const id = card.dataset.sid;
+  if (b.dataset.pact === 'edit') {
+    const fact = card.querySelector('.psugg-fact');
+    if (!fact.querySelector('input')) {
+      fact.innerHTML = `<input value="${esc(fact.textContent)}" aria-label="Fait à ajouter">`;
+      const inp = fact.querySelector('input');
+      inp.focus(); inp.select();
+      inp.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') card.querySelector('[data-pact="accept"]').click(); if (ev.key === 'Escape') renderProfileSuggestions(); });
+    }
+    return;
+  }
+  card.querySelectorAll('button').forEach((x) => { x.disabled = true; });
+  try {
+    if (b.dataset.pact === 'accept') {
+      const edited = card.querySelector('.psugg-fact input')?.value.trim();
+      const r = await api('/api/profile/accept', { method: 'POST', body: { id, fact: edited || undefined } });
+      toast(r.added ? `Ajouté à ton profil (${r.section})` : 'Déjà dans ton profil');
+      profileState.exists = profileState.filled = true;
+      renderAiCtx();
+    } else {
+      await api('/api/profile/dismiss', { method: 'POST', body: { id } });
+    }
+  } catch (err) { toast(err.message); }
+  profileState.suggestions = profileState.suggestions.filter((s) => s.id !== id);
+  renderProfileSuggestions();
+});
+$('#aiProfile').addEventListener('click', async () => {
+  if (!profileState.exists) { await api('/api/profile/create', { method: 'POST' }); await loadNotes(); profileState.exists = true; }
+  openNote('Moi');
+});
+function onProfileEvent(suggestions) {
+  const before = profileState.suggestions.length;
+  profileState.suggestions = suggestions || [];
+  renderProfileSuggestions();
+  if (profileState.suggestions.length > before && $('#rpAI').classList.contains('hidden')) toast("Claude propose d'ajouter quelque chose à ton profil (panneau Assistant)", 3500);
+}
+
+// ---------------- connected accounts: Gmail, Google / Outlook / iCloud calendars ----------------
+const ACC_ICON = { gmail: '✉', ics: '📅', caldav: '☁', outlook: '✉' };
+const ACC_FORMS = {
+  gmail: { type: 'gmail', html: `<ol>
+      <li>Active la <b>validation en deux étapes</b> de ton compte Google (obligatoire pour l'étape suivante).</li>
+      <li>Crée un <b>mot de passe d'application</b> nommé « Cortex » : <a href="#" data-ext="https://myaccount.google.com/apppasswords">myaccount.google.com/apppasswords</a></li>
+      <li>Colle-le ci-dessous (16 lettres). Ce n'est pas ton mot de passe Google : tu peux le révoquer à tout moment.</li></ol>
+    <label>Adresse Gmail<input name="user" type="email" required placeholder="prenom.nom@gmail.com"></label>
+    <label>Mot de passe d'application<input name="password" type="password" required placeholder="abcd efgh ijkl mnop"></label>
+    <label>Nom affiché<input name="label" value="Gmail"></label>
+    <div class="warn">Toute la boîte est récupérée en arrière-plan, les plus récents d'abord (pièces jointes ignorées). Une grosse boîte peut prendre une heure ou plus la première fois.</div>` },
+  google: { type: 'ics', html: `<ol>
+      <li>Ouvre <a href="#" data-ext="https://calendar.google.com/calendar/r/settings">Google Agenda → Paramètres</a> sur ordinateur.</li>
+      <li>À gauche, clique ton agenda, puis <b>Intégrer l'agenda</b>.</li>
+      <li>Copie l'<b>adresse secrète au format iCal</b> (elle finit par <code>basic.ics</code>). Un lien par agenda.</li></ol>
+    <label>Adresse secrète iCal<input name="url" required placeholder="https://calendar.google.com/calendar/ical/…/private-…/basic.ics"></label>
+    <label>Nom affiché<input name="label" value="Google Agenda"></label>` },
+  outlook: { type: 'microsoft', html: `<div>Mails <b>et</b> calendriers Outlook.com / Hotmail / Live, avec la connexion officielle Microsoft : tu te connectes sur le site de Microsoft, Cortex ne voit jamais ton mot de passe.</div>
+    <details id="msGuide"><summary><b>Première fois : inscrire Cortex chez Microsoft</b> (≈ 15 min, une seule fois, gratuit)</summary><ol>
+      <li><b>Un annuaire Microsoft est nécessaire</b> (un compte Outlook seul ne peut pas inscrire d'application) : crée un <a href="#" data-ext="https://azure.microsoft.com/free">compte Azure gratuit</a> avec ton compte Outlook. Microsoft demande une carte bancaire pour vérifier ton identité, sans la débiter ; rien n'est payant ici.</li>
+      <li>Ouvre <a href="#" data-ext="https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade">entra.microsoft.com → Inscriptions d'applications</a> → <b>Nouvelle inscription</b>.</li>
+      <li>Nom : <code>Cortex</code>. Types de comptes : <b>Comptes Microsoft personnels uniquement</b>. URI de redirection : plateforme <b>Client public/natif (mobile et bureau)</b>, valeur <code>https://login.microsoftonline.com/common/oauth2/nativeclient</code>. Clique <b>Inscrire</b>.</li>
+      <li>Menu <b>Authentification</b> : « Autoriser les flux de clients publics » → <b>Oui</b> → Enregistrer.</li>
+      <li>Menu <b>Autorisations d'API</b> → Ajouter → Microsoft Graph → Autorisations déléguées : <code>Mail.Read</code>, <code>Calendars.Read</code>, <code>User.Read</code>, <code>offline_access</code>.</li>
+      <li>Menu <b>Vue d'ensemble</b> : copie l'<b>ID d'application (client)</b> et colle-le ci-dessous.</li></ol></details>
+    <label>ID d'application (client)<input name="clientId" required placeholder="00000000-0000-0000-0000-000000000000" pattern="[0-9a-fA-F-]{36}"></label>
+    <label>Nom affiché<input name="label" value="Outlook"></label>
+    <div class="warn">Toute la boîte est récupérée en arrière-plan (sauf courrier indésirable et éléments supprimés), plus tous tes calendriers.</div>
+    <div class="alt">Sans inscription : <a href="#" data-acc-switch="outlookIcs">brancher seulement le calendrier par son lien ICS</a>.</div>`, submit: 'Se connecter avec Microsoft' },
+  outlookIcs: { type: 'ics', html: `<ol>
+      <li>Ouvre <a href="#" data-ext="https://outlook.live.com/calendar/0/options/calendar/SharedCalendars">Outlook → Paramètres → Calendrier → Calendriers partagés</a>.</li>
+      <li>Sous <b>Publier un calendrier</b>, choisis ton calendrier et « Peut afficher tous les détails », puis <b>Publier</b>.</li>
+      <li>Copie le lien <b>ICS</b>.</li></ol>
+    <label>Lien ICS<input name="url" required placeholder="https://outlook.live.com/owa/calendar/…/calendar.ics"></label>
+    <label>Nom affiché<input name="label" value="Outlook"></label>
+    <div class="alt"><a href="#" data-acc-switch="outlook">← Mails et calendriers avec la connexion Microsoft</a></div>` },
+  icloud: { type: 'caldav', html: `<ol>
+      <li>Va sur <a href="#" data-ext="https://account.apple.com/account/manage">ton compte Apple</a> → <b>Connexion et sécurité</b> → <b>Mots de passe pour app</b>.</li>
+      <li>Génère un mot de passe nommé « Cortex » et colle-le ci-dessous.</li></ol>
+    <label>Identifiant Apple (e-mail)<input name="user" type="email" required placeholder="prenom@icloud.com"></label>
+    <label>Mot de passe pour app<input name="password" type="password" required placeholder="abcd-efgh-ijkl-mnop"></label>
+    <label>Nom affiché<input name="label" value="iCloud"></label>` },
+};
+const accState = { kind: 'gmail', list: [] };
+const ago = (ms) => { const m = Math.round((Date.now() - ms) / 60000); return m < 1 ? "à l'instant" : m < 60 ? `il y a ${m} min` : m < 1440 ? `il y a ${Math.round(m / 60)} h` : new Date(ms).toLocaleDateString('fr-FR'); };
+function renderAccounts() {
+  const list = accState.list;
+  $('#accList').innerHTML = list.length ? list.map((a) => {
+    const s = a.syncing;
+    const n = (k, word) => `${k.toLocaleString('fr-FR')} ${word}${k > 1 ? 's' : ''}`;
+    const what = a.type === 'gmail' ? 'mails' : 'événements';
+    const counts = a.type === 'outlook' && a.mails != null ? `${n(a.mails, 'mail')}, ${n(a.events, 'événement')}` : n(a.count, what.slice(0, -1));
+    const st = s ? `Synchronisation… ${s.total ? `${s.done.toLocaleString('fr-FR')} / ${s.total.toLocaleString('fr-FR')} nouveaux ${what}` : 'connexion'}`
+      : a.error ? `⚠ ${a.error}` : a.lastSync ? `À jour · ${counts} · ${ago(a.lastSync)}` : 'En attente de la première synchro';
+    return `<div class="acc-item" data-aid="${esc(a.id)}"><span class="ico">${ACC_ICON[a.type] || '•'}</span>
+      <div class="main"><div class="name">${esc(a.label)}<small>${esc(a.typeLabel)}${a.user ? ' · ' + esc(a.user) : ''}</small></div>
+      <div class="st ${a.error && !s ? 'err' : ''}">${esc(st)}</div>${s && s.total ? `<div class="bar"><i style="width:${Math.round((s.done / s.total) * 100)}%"></i></div>` : ''}</div>
+      <button data-aact="sync" ${s ? 'disabled' : ''}>Synchroniser</button><button data-aact="remove">Retirer</button></div>`;
+  }).join('') : '<div class="acc-empty">Aucun compte connecté. Branche tes mails et tes agendas : l\'assistant pourra répondre à « qu\'est-ce que j\'ai demain ? » ou « est-ce que j\'ai reçu la facture de… ».</div>';
+}
+function renderAccForm() {
+  $$('#accTypes [data-acc]').forEach((b) => b.classList.toggle('active', b.dataset.acc === accState.kind.replace('Ics', '')));
+  const f = ACC_FORMS[accState.kind];
+  $('#accForm').innerHTML = f.html + `<div class="row"><button class="btn-primary" type="submit">${f.submit || 'Vérifier et ajouter'}</button><span class="msg" id="accMsg"></span></div>`;
+  if (accState.kind === 'outlook') {
+    api('/api/accounts/settings').then((s) => {
+      const inp = $('#accForm [name=clientId]');
+      if (inp && s.msClientId && !inp.value) inp.value = s.msClientId; // registered once, reused
+      if (!s.msClientId) $('#msGuide')?.setAttribute('open', '');
+    }).catch(() => {});
+  }
+}
+// Outlook: show the code to type on Microsoft's page, then wait for the sign-in
+async function microsoftSignIn(body) {
+  const flow = await api('/api/accounts/microsoft', { method: 'POST', body: { clientId: body.clientId, label: body.label } });
+  accState.flow = flow.flowId;
+  const open = () => (desktop ? desktop.openExternal(flow.url) : window.open(flow.url, '_blank', 'noopener'));
+  $('#accForm').innerHTML = `<div class="ms-code">Ouvre la page Microsoft et tape ce code :
+    <div class="code">${esc(flow.userCode)}</div>
+    <div class="row"><button type="button" class="btn-primary" id="msOpen">Ouvrir la page Microsoft</button><button type="button" class="btn-ghost small" id="msCopy">Copier le code</button><button type="button" class="link-btn" id="msCancel">Annuler</button></div>
+    <small id="msWait">En attente de ta connexion sur ${esc(flow.url.replace(/^https?:\/\//, ''))}… (connecte-toi avec ton compte Outlook et accepte les autorisations)</small></div>`;
+  $('#msOpen').onclick = open;
+  $('#msCopy').onclick = () => navigator.clipboard.writeText(flow.userCode).then(() => toast('Code copié'));
+  $('#msCancel').onclick = () => { api('/api/accounts/microsoft/cancel', { method: 'POST', body: { flowId: flow.flowId } }).catch(() => {}); accState.flow = null; renderAccForm(); };
+  open();
+  while (accState.flow === flow.flowId) {
+    await new Promise((r) => setTimeout(r, 2000));
+    if (accState.flow !== flow.flowId) return;
+    const st = await api('/api/accounts/microsoft?flow=' + flow.flowId).catch(() => null);
+    if (!st || st.status === 'waiting') continue;
+    accState.flow = null;
+    if (st.status === 'done') {
+      $('#accForm').innerHTML = `<div class="ms-code"><b>Connecté${st.user ? ' : ' + esc(st.user) : ''}</b><small>Synchronisation des mails et calendriers en cours.</small></div>`;
+      accState.list = await api('/api/accounts').catch(() => accState.list);
+      renderAccounts();
+      setTimeout(renderAccForm, 4000);
+    } else if (st.status === 'error') {
+      renderAccForm();
+      $('#accMsg').className = 'msg err';
+      $('#accMsg').textContent = st.error;
+    }
+    return;
+  }
+}
+$('#accForm').addEventListener('click', (e) => {
+  const sw = e.target.closest('[data-acc-switch]');
+  if (sw) { e.preventDefault(); accState.kind = sw.dataset.accSwitch; renderAccForm(); }
+});
+// ---------- the same accounts on all the user's PCs (encrypted in the vault with a passphrase) ----------
+async function renderShare() {
+  const st = await api('/api/accounts/share').catch(() => null);
+  const box = $('#accShare');
+  if (!st) { box.innerHTML = ''; return; }
+  const pass = (name, ph) => `<input type="password" name="${name}" placeholder="${ph}" autocomplete="new-password" required minlength="8">`;
+  box.className = 'acc-share' + (st.unlocked ? ' ok' : st.enabled ? ' locked' : '');
+  if (st.unlocked) {
+    box.innerHTML = `✓ <b>Comptes partagés avec tes autres PC</b>, chiffrés par ta phrase secrète. Ajouter ou retirer un compte ici le fait partout. <button class="link-btn" data-share="forget">Ne plus partager sur ce PC</button>`;
+  } else if (st.enabled) {
+    box.innerHTML = `<b>Tes comptes sont déjà configurés sur un autre PC.</b> Entre ta phrase secrète pour les retrouver ici (chaque PC télécharge ensuite ses mails).
+      <form data-share-form="unlock">${pass('p1', 'Phrase secrète')}<button class="btn-primary small" type="submit">Retrouver mes comptes</button><span class="msg"></span></form>
+      <button class="link-btn" data-share="reset">Phrase oubliée ? Repartir des comptes de ce PC</button>`;
+  } else {
+    box.innerHTML = `<b>Plusieurs PC ?</b> Retrouve ces comptes sur tes autres PC sans tout reconfigurer. <button class="link-btn" data-share="start">Partager mes comptes…</button>`;
+  }
+}
+function shareForm(kind) {
+  const box = $('#accShare');
+  const pass = (name, ph) => `<input type="password" name="${name}" placeholder="${ph}" autocomplete="new-password" required minlength="8">`;
+  box.innerHTML = `<b>${kind === 'reset' ? 'Nouvelle phrase secrète' : 'Choisis une phrase secrète'}</b> (8 caractères minimum, retiens-la : elle n'est enregistrée nulle part). Tu la taperas une fois sur chaque PC.${kind === 'reset' ? ' Tes autres PC te la redemanderont.' : ''}
+    <form data-share-form="${kind === 'reset' ? 'reset' : 'enable'}">${pass('p1', 'Phrase secrète')}${pass('p2', 'Encore une fois')}<button class="btn-primary small" type="submit">Partager</button><button class="link-btn" type="button" data-share="cancel">Annuler</button><span class="msg"></span></form>`;
+  box.querySelector('input').focus();
+}
+$('#accShare').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-share]');
+  if (!b) return;
+  const k = b.dataset.share;
+  if (k === 'start') shareForm('enable');
+  else if (k === 'reset') { if (confirm('Repartir des comptes de ce PC avec une nouvelle phrase secrète ?\nTes autres PC te demanderont la nouvelle phrase.')) shareForm('reset'); }
+  else if (k === 'cancel') renderShare();
+  else if (k === 'forget' && confirm('Ne plus partager les comptes sur ce PC ?\nLes comptes restent ici ; ce PC ne suit plus les changements faits ailleurs.')) {
+    await api('/api/accounts/share', { method: 'POST', body: { action: 'forget' } }).catch((err) => toast(err.message));
+    renderShare();
+  }
+});
+$('#accShare').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const f = e.target.closest('[data-share-form]');
+  const action = f.dataset.shareForm;
+  const msg = f.querySelector('.msg');
+  const p1 = f.elements.p1.value;
+  if (f.elements.p2 && f.elements.p2.value !== p1) { msg.className = 'msg err'; msg.textContent = 'Les deux phrases ne sont pas identiques'; return; }
+  msg.className = 'msg';
+  msg.textContent = action === 'unlock' ? 'Vérification…' : 'Chiffrement…';
+  f.querySelectorAll('button, input').forEach((x) => { x.disabled = true; });
+  try {
+    await api('/api/accounts/share', { method: 'POST', body: { action, passphrase: p1 } });
+    toast(action === 'unlock' ? 'Comptes retrouvés : synchronisation en cours' : 'Comptes partagés avec tes autres PC');
+    accState.list = await api('/api/accounts').catch(() => accState.list);
+    renderAccounts();
+    renderShare();
+  } catch (err) {
+    f.querySelectorAll('button, input').forEach((x) => { x.disabled = false; });
+    msg.className = 'msg err';
+    msg.textContent = err.message;
+  }
+});
+// ---------- OneDrive conflict copies ("Note-NOMDUPC.md"): keep one version or merge ----------
+const cfState = { list: [] };
+async function refreshConflicts() {
+  cfState.list = await api('/api/conflicts').catch(() => []);
+  const n = cfState.list.length;
+  $('#conflictBar').classList.toggle('hidden', !n);
+  $('#conflictBar').textContent = n ? `⚠ ${n} note${n > 1 ? 's' : ''} modifiée${n > 1 ? 's' : ''} sur deux PC à la fois : choisir la bonne version` : '';
+  if (!$('#cfModal').classList.contains('hidden') && !cfState.open) renderConflictList();
+}
+function renderConflictList() {
+  cfState.open = null;
+  const when = (ms) => new Date(ms).toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' });
+  $('#cfBody').innerHTML = cfState.list.length ? `<p class="cf-intro">OneDrive a gardé deux versions de ces notes, modifiées sur deux PC avant d'avoir pu se synchroniser. Rien n'est perdu : la version écartée reste dans l'historique de la note.</p>
+    <div class="cf-list">${cfState.list.map((c) => `<div class="cf-item" data-cf="${esc(c.id)}"><span>📝</span><div><div>${esc(c.original)}</div>
+      <div class="sub">copie de « ${esc(c.machine)} » · ${when(c.mtime)}${c.same ? ' · identique à l\'originale' : ''}</div></div></div>`).join('')}</div>`
+    : '<p class="cf-intro">Aucun conflit : tout est synchronisé.</p>';
+}
+// the lines one side has and the other does not, highlighted
+function cfPre(text, other) {
+  const have = new Set(other.split('\n').map((l) => l.trim()));
+  return text.split('\n').map((l) => (l.trim() && !have.has(l.trim()) ? `<span class="only">${esc(l) || ' '}</span>` : esc(l))).join('\n');
+}
+async function openConflict(id) {
+  let c;
+  try { c = await api('/api/conflicts/one?id=' + encodeURIComponent(id)); } catch (e) { toast(e.message); return refreshConflicts(); }
+  cfState.open = c;
+  const when = (ms) => new Date(ms).toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' });
+  $('#cfBody').innerHTML = `<button class="link-btn" data-cfback>‹ Tous les conflits</button>
+    <h4 style="margin:6px 0 0">${esc(c.original)}</h4>
+    <div class="cf-cols"><div><h4>Version A<small>${when(c.originalMtime)}</small></h4><pre>${cfPre(c.originalContent, c.copyContent)}</pre></div>
+      <div><h4>Version B<small>copie de « ${esc(c.machine)} » · ${when(c.mtime)}</small></h4><pre>${cfPre(c.copyContent, c.originalContent)}</pre></div></div>
+    <div class="cf-actions"><button class="btn-primary small" data-cfkeep="original">Garder A</button><button class="btn-primary small" data-cfkeep="copy">Garder B</button><button class="btn-ghost small" data-cfmerge>Fusionner…</button></div>
+    <div class="cf-merge hidden"><textarea id="cfText"></textarea><div class="cf-actions"><button class="btn-primary small" data-cfkeep="merged">Enregistrer la fusion</button><span class="cf-intro">A, puis les lignes que seule B contient. Corrige si besoin.</span></div></div>`;
+  $('#cfText').value = c.draft;
+}
+async function resolveConflict(keep) {
+  const c = cfState.open;
+  const body = { id: c.id, keep, content: keep === 'merged' ? $('#cfText').value : undefined };
+  try {
+    await api('/api/conflicts/resolve', { method: 'POST', body });
+    toast(keep === 'merged' ? 'Versions fusionnées' : 'Version gardée · l\'autre est dans l\'historique');
+  } catch (e) { toast(e.message); }
+  cfState.open = null;
+  await refreshConflicts();
+  renderConflictList();
+}
+$('#conflictBar').addEventListener('click', () => { $('#cfModal').classList.remove('hidden'); if (cfState.list.length === 1) openConflict(cfState.list[0].id); else renderConflictList(); });
+$('#cfBody').addEventListener('click', (e) => {
+  const it = e.target.closest('[data-cf]');
+  if (it) return openConflict(it.dataset.cf);
+  if (e.target.closest('[data-cfback]')) return renderConflictList();
+  if (e.target.closest('[data-cfmerge]')) { $('.cf-merge').classList.remove('hidden'); $('#cfText').focus(); return; }
+  const k = e.target.closest('[data-cfkeep]');
+  if (k) resolveConflict(k.dataset.cfkeep);
+});
+$('#cfModal').addEventListener('keydown', (e) => { if (e.key === 'Escape') $('#cfModal').classList.add('hidden'); });
+$('#cfModal').addEventListener('click', (e) => { if (e.target.id === 'cfModal') $('#cfModal').classList.add('hidden'); });
+
+async function openAccounts() {
+  $('#accModal').classList.remove('hidden');
+  renderShare();
+  accState.list = await api('/api/accounts').catch(() => []);
+  renderAccounts();
+  renderAccForm();
+}
+$('#actAccounts').addEventListener('click', openAccounts);
+$('#accTypes').addEventListener('click', (e) => { const b = e.target.closest('[data-acc]'); if (b) { accState.kind = b.dataset.acc; renderAccForm(); } });
+$('#accForm').addEventListener('click', (e) => {
+  const a = e.target.closest('[data-ext]');
+  if (!a) return;
+  e.preventDefault();
+  if (desktop) desktop.openExternal(a.dataset.ext); else window.open(a.dataset.ext, '_blank', 'noopener');
+});
+$('#accForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const form = new FormData($('#accForm'));
+  const body = { type: ACC_FORMS[accState.kind].type };
+  for (const [k, v] of form) body[k] = String(v);
+  const btn = $('#accForm [type=submit]');
+  btn.disabled = true;
+  $('#accMsg').className = 'msg';
+  $('#accMsg').textContent = 'Vérification…';
+  if (body.type === 'microsoft') {
+    try { await microsoftSignIn(body); } catch (err) { btn.disabled = false; $('#accMsg').className = 'msg err'; $('#accMsg').textContent = err.message; }
+    return;
+  }
+  try {
+    await api('/api/accounts', { method: 'POST', body });
+    $('#accMsg').className = 'msg ok';
+    $('#accMsg').textContent = 'Ajouté ! Synchronisation en cours.';
+    accState.list = await api('/api/accounts');
+    renderAccounts();
+    setTimeout(renderAccForm, 1500); // the password field is cleared
+  } catch (err) {
+    $('#accMsg').className = 'msg err';
+    $('#accMsg').textContent = err.message;
+  } finally { btn.disabled = false; }
+});
+$('#accList').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-aact]');
+  if (!b) return;
+  const id = b.closest('[data-aid]').dataset.aid;
+  const a = accState.list.find((x) => x.id === id);
+  if (b.dataset.aact === 'sync') await api('/api/accounts/sync', { method: 'POST', body: { id } }).catch((err) => toast(err.message));
+  else if (confirm(`Retirer « ${a?.label} » ?\nSes mails / événements sont effacés de Cortex (rien n'est touché sur ${a?.type === 'gmail' ? 'Gmail' : 'l\'agenda'}).`)) {
+    await api('/api/accounts?id=' + encodeURIComponent(id), { method: 'DELETE' }).catch((err) => toast(err.message));
+    accState.list = await api('/api/accounts').catch(() => []);
+    renderAccounts();
+  }
+});
+$('#accModal').addEventListener('keydown', (e) => { if (e.key === 'Escape') $('#accModal').classList.add('hidden'); });
+$('#accModal').addEventListener('click', (e) => { if (e.target.id === 'accModal') $('#accModal').classList.add('hidden'); });
+function onAccountsEvent(list) {
+  accState.list = list || [];
+  if (!$('#accModal').classList.contains('hidden')) renderAccounts();
+  calEvents.at = 0; // new events: the journal reloads its month
+  if (!$('#viewJournal').classList.contains('hidden')) renderJournal();
+}
+
+// ---------------- "Mes volumes": pick the OneDrive, disks and folders the brain can read ----------------
+const VOL_ICON = { onedrive: '☁', gdrive: '☁', dropbox: '☁', icloud: '☁', folder: '📁', picked: '📁', disk: '💽', removable: '🔌', network: '🌐' };
+const VOL_GROUPS = [['Cloud', ['onedrive', 'gdrive', 'dropbox', 'icloud']], ['Dossiers', ['folder']], ['Disques', ['disk', 'removable', 'network']], ['Dossiers choisis', ['picked']], ['Pas sur ce PC', ['away']]];
+// a source saved by another PC (its disk), or in a cloud drive this PC does not have
+function volAwayRow(p) {
+  const why = p.status === 'other-pc' ? `sur « ${esc(p.machine || 'un autre PC')} » · ${esc(p.detail)}`
+    : p.status === 'no-cloud' ? `${esc(p.detail)} · ce cloud n'est pas connecté sur ce PC`
+      : `introuvable sur ce PC · ${esc(p.detail)}`;
+  return `<div class="vol-node"><div class="vol-row away"><span class="exp"></span><span class="ico">${p.status === 'other-pc' ? '🖥' : '☁'}</span>
+    <div class="main"><div class="name">${esc(p.label)}</div><div class="sub">${why}</div></div>
+    <button class="rm" data-vrm="${esc(p.name)}" title="Débrancher sur tous mes PC">✕</button></div></div>`;
+}
+async function volMachines() {
+  const r = await api('/api/machines').catch(() => null);
+  if (!r) return;
+  $('#volPcName').textContent = r.me.name;
+  const others = r.machines.filter((x) => !x.me);
+  $('#volPcOthers').textContent = others.length ? 'Mes autres PC : ' + others.map((x) => x.name).join(', ') : 'Ouvre Cortex sur tes autres PC (même vault) : ils apparaîtront ici.';
+}
+function volSub(p) {
+  const bits = [];
+  if (p.mounted) {
+    const n = state.notes.filter((x) => x.id.startsWith(p.mounted + '/')).length;
+    bits.push(`<span class="on">branché · ${n.toLocaleString('fr-FR')} élément${n > 1 ? 's' : ''}</span>`);
+    if (p.stats?.truncated) bits.push('<span class="warn">trop gros : lecture limitée, choisis des dossiers plus précis</span>');
+  } else if (p.includedIn) bits.push(`dans « ${esc(p.includedIn)} » · coche pour l'avoir aussi comme volume à part`);
+  if (p.hasVault) bits.push('contient ton vault (ses notes restent à part)');
+  if (p.contains?.length) bits.push(`contient ${p.contains.map((c) => '« ' + esc(c) + ' »').join(', ')}, affiché${p.contains.length > 1 ? 's' : ''} à part`);
+  bits.push(esc(p.detail || p.path));
+  return bits.join(' · ');
+}
+function volRow(p, lvl = 0) {
+  return `<div class="vol-node" data-path="${esc(p.path)}" data-mounted="${esc(p.mounted || '')}"><div class="vol-row" style="--lvl:${lvl}">
+    <button class="exp" data-vexp title="Voir les sous-dossiers">▸</button>
+    <input type="checkbox" data-vchk ${p.mounted ? 'checked' : ''} aria-label="Brancher ${esc(p.label || p.name)}">
+    <span class="ico">${VOL_ICON[p.kind] || '📁'}</span>
+    <div class="main"><div class="name">${esc(p.label || p.name)}</div><div class="sub">${volSub(p)}</div></div></div>
+    <div class="vol-children"></div></div>`;
+}
+const volState = { list: [], busy: false };
+async function openVolumes(fresh = false) {
+  $('#volModal').classList.remove('hidden');
+  $('#volList').innerHTML = '<div class="acc-empty">Recherche de tes volumes…</div>';
+  volMachines();
+  volState.list = await api('/api/places' + (fresh ? '?fresh=1' : '')).catch(() => []);
+  $('#volList').innerHTML = VOL_GROUPS.map(([title, kinds]) => {
+    const items = volState.list.filter((p) => kinds.includes(p.kind));
+    return items.length ? `<div class="vol-group">${title}</div>` + items.map((p) => (p.kind === 'away' ? volAwayRow(p) : volRow(p))).join('') : '';
+  }).join('') || '<div class="acc-empty">Aucun volume trouvé : utilise « Choisir un autre dossier… ».</div>';
+}
+async function volExpand(node, force = false) {
+  const box = node.querySelector(':scope > .vol-children');
+  const btn = node.querySelector(':scope > .vol-row .exp');
+  if (box.innerHTML && !force) { box.innerHTML = ''; btn.classList.remove('open'); return; }
+  btn.classList.add('open');
+  const lvl = Number(node.querySelector(':scope > .vol-row').style.getPropertyValue('--lvl') || 0) + 1;
+  let kids;
+  try { kids = await api('/api/places/children?path=' + encodeURIComponent(node.dataset.path)); } catch (e) { toast(e.message); return; }
+  box.innerHTML = kids.length ? kids.map((k) => volRow({ ...k, kind: 'folder', label: k.name, detail: ' ' }, lvl)).join('') : `<div class="vol-row" style="--lvl:${lvl}"><span class="sub">Pas de sous-dossier</span></div>`;
+}
+async function volToggle(input) {
+  const node = input.closest('.vol-node');
+  const dir = node.dataset.path;
+  const label = node.querySelector('.name').textContent;
+  const mounted = node.dataset.mounted; // name of the source when this row is plugged in
+  if (!input.checked) {
+    if (!mounted || !confirm(`Débrancher « ${label} » ?\nSes notes et documents sortent du cerveau ; les fichiers ne sont pas touchés.`)) { input.checked = true; return; }
+    await api('/api/mounts?name=' + encodeURIComponent(mounted), { method: 'DELETE' }).catch((e) => toast(e.message));
+  } else {
+    if (/^[A-Za-z]:[\\/]?$/.test(dir) && !confirm(`Brancher tout le disque ${dir} ?\nCortex lira tes notes, PDF et documents de tout le disque (hors dossiers système). Ça peut prendre un moment ; un dossier plus précis est souvent plus utile.`)) { input.checked = false; return; }
+    $('#volBusy').textContent = `Lecture de « ${label} »…`;
+    $$('#volList input').forEach((x) => { x.disabled = true; });
+    try {
+      const r = await api('/api/mounts', { method: 'POST', body: { path: dir, label } });
+      toast(`« ${label} » branché · ${r.notes} élément${r.notes > 1 ? 's' : ''}${r.replaced?.length ? ' (remplace ' + r.replaced.map((n) => spaceName(n)).join(', ') + ')' : ''}${r.truncated ? ' · trop gros, lecture limitée' : ''}`, 4000);
+    } catch (e) { toast('Impossible : ' + e.message, 4000); }
+  }
+  $('#volBusy').textContent = '';
+  await loadNotes();
+  await openVolumes();
+}
+$('#btnVolumes').addEventListener('click', () => openVolumes());
+$('#spaces').addEventListener('click', (e) => { if (e.target.closest('[data-volumes]')) { e.stopPropagation(); openVolumes(); } }, true);
+$('#volPcRename').addEventListener('click', async () => {
+  const name = prompt('Nom de ce PC (affiché sur tes autres PC) :', $('#volPcName').textContent);
+  if (!name) return;
+  try { await api('/api/machines', { method: 'POST', body: { name } }); volMachines(); } catch (e) { toast(e.message); }
+});
+$('#volList').addEventListener('click', async (e) => {
+  const rm = e.target.closest('[data-vrm]');
+  if (rm) {
+    if (!confirm('Débrancher cette source sur tous tes PC ?\nLes fichiers ne sont pas touchés.')) return;
+    await api('/api/mounts?name=' + encodeURIComponent(rm.dataset.vrm), { method: 'DELETE' }).catch((err) => toast(err.message));
+    await loadNotes();
+    return openVolumes();
+  }
+  const exp = e.target.closest('[data-vexp]');
+  if (exp) volExpand(exp.closest('.vol-node'));
+});
+$('#volList').addEventListener('change', (e) => { const c = e.target.closest('[data-vchk]'); if (c) volToggle(c); });
+$('#volPick').addEventListener('click', async () => {
+  const dir = desktop ? await desktop.pickFolder('Brancher un dossier au cerveau') : prompt('Chemin complet du dossier :');
+  if (!dir) return;
+  $('#volBusy').textContent = 'Lecture du dossier…';
+  try { const r = await api('/api/mounts', { method: 'POST', body: { path: dir.trim() } }); toast(`Branché · ${r.notes} éléments`); } catch (err) { toast('Impossible : ' + err.message, 4000); }
+  $('#volBusy').textContent = '';
+  await loadNotes();
+  openVolumes();
+});
+$('#volModal').addEventListener('keydown', (e) => { if (e.key === 'Escape') $('#volModal').classList.add('hidden'); });
+$('#volModal').addEventListener('click', (e) => { if (e.target.id === 'volModal') $('#volModal').classList.add('hidden'); });
+
 function renderAiEmpty() {
   const sugg = state.current
     ? ['Résume cette note en 5 points', 'Quelles notes sont liées à celle-ci et pourquoi ?', 'Quelles pistes restent à tester ici ?']
     : ["Qu'est-ce que je sais sur OAuth ? Cite mes notes", 'Quels findings ai-je confirmés, par programme ?', 'Quels liens entre mes cours et mes hunts ?'];
+  const intro = profileState.filled
+    ? ''
+    : `<div class="ai-profile-intro"><b>Apprends-lui qui tu es</b>Ta note « Moi » dit à l'assistant ce que tu sais faire, ce que tu as, tes projets et tes objectifs : il s'en sert pour te répondre. Il propose des ajouts, tu décides.
+      <div class="row"><button class="btn-ghost small" data-q="${esc(PROFILE_PROMPTS.interview)}">Faire connaissance</button><button class="btn-ghost small" data-q="${esc(PROFILE_PROMPTS.notes)}">Déduire de mes notes</button></div></div>`;
   $('#aiLog').innerHTML = `<div class="ai-empty"><b>Demande à ton cerveau</b>Claude cherche dans tes notes, les lit et répond en citant ses sources.
-    <div class="ai-sugg">${sugg.map((s) => `<button data-q="${esc(s)}">${esc(s)}</button>`).join('')}</div></div>`;
+    <div class="ai-sugg">${sugg.map((s) => `<button data-q="${esc(s)}">${esc(s)}</button>`).join('')}</div>${intro}</div>`;
 }
 function renderAiCtx() {
   const chips = [];
   if (state.current && aiState.useNote) chips.push(`<span title="${esc(state.current.id)}">Note <b>${esc(state.current.id.split('/').pop())}</b><button data-drop="note" title="Ne pas l'utiliser">✕</button></span>`);
   if (state.scope && aiState.useScope) chips.push(`<span title="${esc(state.scope)}">Dossier <b>${esc(scopeTitle(state.scope))}</b><button data-drop="scope" title="Chercher partout">✕</button></span>`);
+  if (profileState.filled && aiState.useProfile) chips.push('<span title="Ta note « Moi » est envoyée à Claude avec tes questions">Profil <b>Moi</b><button data-drop="profile" title="Ne pas l\'utiliser dans cette conversation">✕</button></span>');
   $('#aiCtx').innerHTML = chips.join('');
 }
 $('#aiCtx').addEventListener('click', (e) => {
   const b = e.target.closest('[data-drop]');
   if (!b) return;
-  if (b.dataset.drop === 'note') aiState.useNote = false; else aiState.useScope = false;
+  if (b.dataset.drop === 'note') aiState.useNote = false; else if (b.dataset.drop === 'profile') aiState.useProfile = false; else aiState.useScope = false;
   renderAiCtx();
 });
 $('#aiNew').addEventListener('click', () => {
@@ -1738,6 +2747,7 @@ $('#aiNew').addEventListener('click', () => {
   aiState.chatId = newChatId();
   aiState.useNote = true;
   aiState.useScope = true;
+  aiState.useProfile = true;
   renderAiEmpty();
   renderAiCtx();
   $('#aiInput').focus();
@@ -1758,7 +2768,7 @@ $('#aiLog').addEventListener('click', (e) => {
     e.preventDefault();
     const target = link.dataset.note || link.dataset.target;
     const id = state.byId.has(target) ? target : resolve(target);
-    if (id) openNote(id); else toast('Note introuvable : ' + target);
+    if (id) openNote(id); else if (/^(Mail|Agenda)\//.test(target)) openNote(target); else toast('Note introuvable : ' + target);
   }
   const tag = e.target.closest('.tag');
   if (tag) searchFor('#' + tag.dataset.tag);
@@ -1813,7 +2823,7 @@ async function aiAsk(text) {
     const res = await fetch('/api/ai/chat', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Cortex': '1' },
-      body: JSON.stringify({ chatId: aiState.chatId, text, context }),
+      body: JSON.stringify({ chatId: aiState.chatId, text, context, model: aiCurrentModel()?.id, effort: aiCurrentEffort()?.id, useProfile: aiState.useProfile }),
       signal: aiState.ctrl.signal,
     });
     if (!res.ok || !res.body) throw new Error((await res.json().catch(() => ({}))).error || res.statusText);
@@ -2076,10 +3086,10 @@ async function renderVaultManager() {
   $('#vmMounts').innerHTML = mounts.length ? mounts.map((m) => `
     <div class="vm-mount ${m.exists ? '' : 'missing'}">
       <i style="background:${hashColor(m.name)};box-shadow:0 0 6px ${hashColor(m.name)}"></i>
-      <div><b>${esc(spaceName(m.name))}</b><small title="${esc(m.path)}">${esc(m.path)}${m.exists ? '' : ' · introuvable'}</small></div>
+      <div><b>${esc(m.label || spaceName(m.name))}</b><small title="${esc(m.path)}">${esc(m.where || m.path)}${m.exists ? '' : m.machine ? ` · sur « ${esc(m.machine)} »` : ' · pas sur ce PC'}</small></div>
       <span class="count">${m.notes} notes</span>
       <button class="head-btn" data-view-space="${esc(m.name)}" title="Afficher dans l'explorateur">◎</button>
-      ${desktop ? `<button class="head-btn" data-reveal="${esc(m.path)}" title="Ouvrir dans l'Explorateur Windows">↗</button>` : ''}
+      ${desktop && m.exists ? `<button class="head-btn" data-reveal="${esc(m.path)}" title="Ouvrir dans l'Explorateur Windows">↗</button>` : ''}
       <button class="head-btn" data-unmount="${esc(m.name)}" title="Débrancher (les fichiers restent)">✕</button>
     </div>`).join('') : '<div class="vm-hint">Aucune source. Ajoute un dossier pour le brancher au cerveau.</div>';
   $('#vmHint').textContent = desktop ? '' : 'Mode navigateur : « Ouvrir un dossier » est disponible dans l\'appli desktop.';
@@ -2146,6 +3156,7 @@ document.addEventListener('keydown', (e) => {
   };
   if (e.shiftKey && k === 'f') { e.preventDefault(); switchView('search'); return; }
   if (e.shiftKey && k === 'e') { e.preventDefault(); switchView('files'); return; }
+  if (e.shiftKey && k === 'j') { e.preventDefault(); switchView('journal'); return; }
   if (e.altKey && k === 'f') { e.preventDefault(); openFind(); return; }
   if (e.shiftKey && k === 'm') { e.preventDefault(); openVaultManager(); return; }
   if (e.shiftKey && k === 'a') { e.preventDefault(); setPanel(true); setRightTab('ai'); return; }
@@ -2164,14 +3175,21 @@ function connectEvents() {
   es.onerror = () => $('#sbLive').classList.add('off');
   es.onmessage = async (ev) => {
     const msg = JSON.parse(ev.data);
+    if (msg.type === 'semantic') { onSemanticEvent(msg.status); return; }
+    if (msg.type === 'profile') { onProfileEvent(msg.suggestions); return; }
+    if (msg.type === 'accounts') { onAccountsEvent(msg.accounts); return; }
     if (msg.type !== 'change') return;
     await loadNotes();
+    clearTimeout(cfState.timer);
+    cfState.timer = setTimeout(refreshConflicts, 1500); // OneDrive may just have dropped a conflict copy
+    if (msg.ids.includes('Moi')) loadProfile(); // the profile note was edited
     refreshGraph();
     const cur = state.current;
     if (!cur) return;
     if (msg.ids.includes(cur.id)) {
       let note;
       try { note = await api('/api/note?id=' + encodeURIComponent(cur.id)); } catch { toast('La note ouverte a été supprimée sur le disque'); return; }
+      if (note.kind === 'doc' || note.kind === 'pdf') { cur.data = note; showPdf(note); return; }
       if (note.content !== $('#editor').value && note.content !== cur.saved) {
         if (!cur.dirty) {
           const pos = $('#editor').selectionStart;
@@ -2208,4 +3226,5 @@ function connectEvents() {
   setRightTab(store.get('rpTab', 'links'));
   connectEvents();
   route();
+  refreshConflicts();
 })();

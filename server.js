@@ -9,6 +9,16 @@ const { Vault } = require('./lib/vault');
 const { generateHubs } = require('./lib/hubs');
 const ai = require('./lib/ai'); // engine 2: Anthropic API key
 const aiClaude = require('./lib/ai-claude'); // engine 1 (preferred): the user's Claude sign-in via Claude Code
+const models = require('./lib/models'); // model + effort picker of the assistant
+const { Semantic } = require('./lib/semantic'); // search by meaning (local embeddings)
+const { isDoc, TYPE_LABEL } = require('./lib/docs'); // Word, Excel, PowerPoint, LibreOffice, .txt/.csv
+const { Profile, PROFILE_ID, SECTIONS } = require('./lib/profile'); // "Moi": the user's profile note
+const { Accounts } = require('./lib/accounts'); // mail and calendar accounts
+const { eventsBetween } = require('./lib/items');
+const places = require('./lib/places'); // "Mes volumes": OneDrive, Google Drive, disks, folders
+const machine = require('./lib/machine'); // several PCs: this PC's identity, portable sources
+const conflicts = require('./lib/conflicts'); // OneDrive conflict copies ("Note-NOMDUPC.md")
+const catalogue = require('./lib/catalogue'); // what each PC has on its own disks, seen from the others
 const term = require('./lib/term'); // integrated terminal
 
 // Which engine answers: the Claude account when signed in, else an API key if one is set.
@@ -16,7 +26,7 @@ async function aiEngines() {
   const account = await aiClaude.status();
   const api = { configured: ai.isConfigured() };
   const engine = account.loggedIn ? 'account' : api.configured ? 'api' : null;
-  return { engine, account, api, model: engine === 'api' ? ai.MODEL : null };
+  return { engine, account, api, model: engine === 'api' ? ai.MODEL : null, models: models.MODELS, efforts: models.EFFORTS, defaults: { model: models.DEFAULT_MODEL, effort: models.DEFAULT_EFFORT } };
 }
 
 const PUBLIC = path.join(__dirname, 'public');
@@ -38,9 +48,17 @@ const ASSET_EXT = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg', '.p
 function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console.log } = {}) {
   const VAULT_DIR = path.resolve(vaultDir || path.join(__dirname, 'vault'));
   let PORT = Number(port);
+  // sources saved as absolute paths (older Cortex) become portable: "OneDrive personnel → X" or "this PC: D:/X"
+  try {
+    const cfgFile = path.join(VAULT_DIR, '.cortex.json');
+    const cfg0 = JSON.parse(fs.readFileSync(cfgFile, 'utf8'));
+    if (machine.upgradeConfig(cfg0)) fs.writeFileSync(cfgFile, JSON.stringify(cfg0, null, 2) + '\n');
+  } catch { /* no config yet */ }
+  try { machine.publishMachine(VAULT_DIR); } catch (e) { console.error('machine:', e.message); }
   const vault = new Vault(VAULT_DIR).scan();
   try { generateHubs(vault); } catch (e) { console.error('hubs:', e.message); }
   vault.exportBrain();
+  setTimeout(() => { try { vault.search('cortex-warmup-index'); } catch { /* best effort */ } }, 1500); // build the search index before the first search
   let ALLOWED_HOSTS = new Set();
 
   // ---------- live updates (SSE) ----------
@@ -50,16 +68,57 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     for (const res of clients) res.write(data);
   };
 
+  // ---------- search by meaning (off until the user turns it on) ----------
+  const semantic = new Semantic(vault, { onChange: () => broadcast({ type: 'semantic', status: semantic.status() }) });
+  vault.semantic = semantic; // the assistant's search_by_meaning tool goes through the vault
+
+  // ---------- "Moi": profile note + facts proposed by the assistant, accepted by the user ----------
+  const profile = new Profile(vault);
+  const profileChanged = () => broadcast({ type: 'profile', suggestions: profile.suggestions });
+
+  // ---------- connected accounts: Gmail, calendars (synced in the background) ----------
+  const accounts = new Accounts(vault, {
+    onChange: () => broadcast({ type: 'accounts', accounts: accounts.list() }),
+    onItems: (ids) => semantic.notesChanged(ids),
+  });
+  vault.profileSuggest = (args) => { const r = profile.suggest(args); profileChanged(); return r; };
+
+  // ---------- shared catalogue: publish this PC's list, read the other PCs' ----------
+  const publishCatalogue = () => {
+    try { machine.publishMachine(VAULT_DIR, { catalogue: catalogue.buildCatalogue(vault) }); } catch (e) { console.error('catalogue:', e.message); }
+  };
+  let cardsSig = '';
+  const loadRemote = () => {
+    try {
+      const dir = path.join(VAULT_DIR, '_brain', 'machines');
+      let sig = '';
+      try { sig = fs.readdirSync(dir).map((f) => { try { return f + ':' + fs.statSync(path.join(dir, f)).mtimeMs; } catch { return f; } }).join('|'); } catch { /* none */ }
+      if (sig === cardsSig) return false;
+      cardsSig = sig;
+      const before = vault.remote.size;
+      vault.remote = catalogue.remoteItems(machine.readMachines(VAULT_DIR), machine.thisMachine().id);
+      vault._ver = (vault._ver || 0) + 1;
+      if (before || vault.remote.size) broadcast({ type: 'change', ids: [] });
+      return true;
+    } catch (e) { console.error('remote catalogue:', e.message); return false; }
+  };
+  loadRemote();
+  setTimeout(publishCatalogue, Number(process.env.CORTEX_CATALOGUE_DELAY_MS) || 30000).unref?.(); // after PDFs and documents had time to be read (env: tests)
+  const catTimer = setInterval(() => { publishCatalogue(); }, 30 * 60 * 1000); // at most every 30 min
+  catTimer.unref?.();
+  const remoteTimer = setInterval(loadRemote, 60000); // another PC published (OneDrive brought it)
+  remoteTimer.unref?.();
+
   let pending = new Set();
   let flushTimer = null;
   let brainTimer = null;
   const onFsEvent = (base) => (_type, file) => {
-    if (!file || !/\.(md|pdf)$/i.test(file)) return;
+    if (!file || !(/\.(md|pdf)$/i.test(file) || isDoc(file))) return;
     const full = path.join(base, file);
     if (base === VAULT_DIR) {
       const rel = file.split(path.sep).join('/');
       if (rel.startsWith('_brain') || rel.startsWith('.') || rel.includes('/.')) return;
-    } else if (vault.isIgnored(full)) return;
+    } else if (full === VAULT_DIR || full.startsWith(VAULT_DIR + path.sep) || vault.isIgnored(full)) return;
     pending.add(full);
     clearTimeout(flushTimer);
     flushTimer = setTimeout(() => {
@@ -69,12 +128,18 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
         const isPdf = /\.pdf$/i.test(f);
         const mnt = vault._mountFor(f);
         if (isPdf && mnt && !mnt.pdf) continue; // PDFs turned off for that source
-        if (fs.existsSync(f)) (isPdf ? vault._loadPdf(f) : vault._load(f));
+        if (isDoc(f) && mnt && !mnt.docs) continue; // documents turned off for that source
+        const before = /\.md$/i.test(f) ? vault.notes.get(id) : null;
+        if (before && fs.existsSync(f)) {
+          try { if (fs.readFileSync(f, 'utf8') !== before.content) vault.history.snapshot(id, before.content, before.mtime, { force: true, reason: 'external' }); } catch { /* unreadable */ }
+        }
+        if (fs.existsSync(f)) vault._loadFile(f);
         else vault.notes.delete(id);
         ids.push(id);
       }
       pending = new Set();
       broadcast({ type: 'change', ids });
+      semantic.notesChanged(ids);
       clearTimeout(brainTimer);
       brainTimer = setTimeout(() => { try { vault.exportBrain(); } catch (e) { console.error(e); } }, 1500);
     }, 150);
@@ -84,6 +149,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   const pdfDone = new Set();
   vault.onPdfText = (id) => {
     pdfDone.add(id);
+    semantic.notesChanged([id]);
     clearTimeout(pdfTimer);
     pdfTimer = setTimeout(() => { broadcast({ type: 'change', ids: [...pdfDone] }); pdfDone.clear(); }, 800);
   };
@@ -108,7 +174,12 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   const readCfg = () => { try { return JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf8')); } catch { return {}; } };
   const writeCfg = (cfg) => fs.writeFileSync(CONFIG_PATH, JSON.stringify(cfg, null, 2) + '\n');
   const countMd = (name) => [...vault.notes.keys()].filter((id) => id.startsWith(name + '/')).length;
-  const listMounts = () => (readCfg().mounts || []).map((m) => ({ ...m, notes: countMd(m.name), exists: fs.existsSync(m.path) }));
+  const machineName = (id) => machine.readMachines(VAULT_DIR)[id]?.name || 'un autre PC';
+  // sources of this PC (resolved paths) + the ones that are not here (another PC's disk, a OneDrive not signed in)
+  const listMounts = () => [
+    ...vault.mounts.map((m) => ({ name: m.name, label: m.label, path: m.path, where: machine.describeAt(m), local: m.local, notes: countMd(m.name), exists: true, truncated: Boolean(vault.mountStats?.[m.name]?.truncated) })),
+    ...(vault.away || []).map((m) => ({ name: m.name, label: m.label, path: m.where, where: m.at ? machine.describeAt(m) : m.where, exists: false, status: m.status, machine: m.machine ? machineName(m.machine) : null, notes: 0 })),
+  ];
   function reloadAll() {
     vault.loadConfig();
     vault.scan();
@@ -117,24 +188,34 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     rewatch();
     broadcast({ type: 'change', ids: [] });
   }
-  function addMount(dir, wantedName) {
+  function addMount(dir, wantedName, wantedLabel) {
     const full = path.resolve(String(dir || ''));
     let st;
     try { st = fs.statSync(full); } catch { throw new Error('Dossier introuvable : ' + full); }
     if (!st.isDirectory()) throw new Error("Ce n'est pas un dossier");
-    const inside = (a, b) => a === b || a.startsWith(b + path.sep);
-    if (inside(VAULT_DIR, full) || inside(full, VAULT_DIR)) throw new Error('Ce dossier contient le vault ou est dans le vault');
+    const inside = (a, b) => a.toLowerCase() === b.toLowerCase() || a.toLowerCase().startsWith((b.endsWith(path.sep) ? b : b + path.sep).toLowerCase());
+    // a source may contain the vault (a whole OneDrive, C:): the vault's own notes are simply left out of it
+    if (inside(full, VAULT_DIR) && full.toLowerCase() !== VAULT_DIR.toLowerCase()) throw new Error('Ce dossier est dans le vault : ses notes y sont déjà');
+    if (full.toLowerCase() === VAULT_DIR.toLowerCase()) throw new Error("C'est le dossier du vault lui-même");
     const cfg = readCfg();
     cfg.mounts = cfg.mounts || [];
-    if (cfg.mounts.some((m) => path.resolve(m.path) === full)) throw new Error('Ce dossier est déjà branché');
+    // compared with the sources as they are on THIS PC (the config also lists other PCs' folders)
+    const here = vault.mounts;
+    if (here.some((m) => m.path.toLowerCase() === full.toLowerCase())) throw new Error('Ce dossier est déjà branché');
+    // sources may be nested (C:\ and the OneDrive inside it, like VS Code roots): each file belongs to the
+    // deepest source, so no note is counted twice
+    const replaced = [];
     let base = '@' + String(wantedName || path.basename(full)).replace(/[\\/:*?"<>|#^[\]]+/g, '-').replace(/^@/, '').trim();
     if (base === '@') base = '@Dossier';
     let name = base;
     for (let i = 2; cfg.mounts.some((m) => m.name.toLowerCase() === name.toLowerCase()); i++) name = `${base}-${i}`;
-    cfg.mounts.push({ name, path: full.split(path.sep).join('/'), exclude: [] });
+    const label = wantedLabel || null;
+    // saved by what it is (OneDrive personnel → X, or this PC's D:/X): the other PCs find it too
+    cfg.mounts.push({ name, at: machine.toPortable(full), exclude: [], ...(label ? { label } : {}) });
     writeCfg(cfg);
     reloadAll();
-    return { name, notes: countMd(name) };
+    setTimeout(publishCatalogue, 5000);
+    return { name, notes: countMd(name), replaced, truncated: Boolean(vault.mountStats?.[name]?.truncated) };
   }
   function removeMount(name) {
     const cfg = readCfg();
@@ -164,13 +245,14 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       res.end(buf);
     });
   };
-  const today = () => new Date().toISOString().slice(0, 10);
-  const fillTemplate = (tpl, title) => tpl
+  const localDate = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const today = () => localDate();
+  const fillTemplate = (tpl, title, date = today()) => tpl
     .replace(/\{\{\s*title\s*\}\}/g, title)
-    .replace(/\{\{\s*date\s*\}\}/g, today())
+    .replace(/\{\{\s*date\s*\}\}/g, date)
     .replace(/\{\{\s*time\s*\}\}/g, new Date().toTimeString().slice(0, 5));
 
-  const noteSummary = (n) => ({ id: n.id, title: n.title, folder: n.folder, tags: n.tags, mtime: n.mtime, isTemplate: n.isTemplate, words: n.words, kind: n.kind || 'md' });
+  const noteSummary = (n) => ({ id: n.id, title: n.title, folder: n.folder, tags: n.tags, mtime: n.mtime, isTemplate: n.isTemplate, words: n.words, kind: n.kind || 'md', ...(n.docType ? { docType: n.docType } : {}) });
 
   // ---------- files next to notes (images, PDFs) ----------
   // Notes from other places (Obsidian, courses...) reference images relative to THEIR folder,
@@ -221,14 +303,14 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       return send(res, 200, { ok: true });
     }
     if (p === '/api/ai/chat' && m === 'POST') {
-      const { chatId, text, context } = await readBody(req, 200 * 1024);
+      const { chatId, text, context, model, effort, useProfile } = await readBody(req, 200 * 1024);
       if (!chatId || typeof text !== 'string' || !text.trim()) return send(res, 400, { error: 'chatId and text required' });
       res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive', 'X-Content-Type-Options': 'nosniff' });
       const ctrl = new AbortController();
       res.on('close', () => { if (!res.writableEnded) ctrl.abort(); });
       const emit = (ev) => { if (!res.writableEnded) res.write(`data: ${JSON.stringify(ev)}\n\n`); };
       const { engine } = await aiEngines();
-      const args = { vault, chatId: String(chatId), text: text.slice(0, 20000), context, emit, signal: ctrl.signal };
+      const args = { vault, chatId: String(chatId), text: text.slice(0, 20000), context, emit, signal: ctrl.signal, model: models.getModel(model).id, effort: models.getEffort(effort), profile: useProfile === false ? null : profile.promptText() };
       if (engine === 'account') await aiClaude.ask(args);
       else if (engine === 'api') await ai.ask(args);
       else emit({ type: 'error', code: 'login', message: 'Connecte-toi avec ton compte Claude pour utiliser l\'assistant.' });
@@ -236,9 +318,60 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       return;
     }
     if (p === '/api/mounts' && m === 'GET') return send(res, 200, listMounts());
+    // this PC and the others sharing the vault
+    if (p === '/api/machines' && m === 'GET') {
+      const me = machine.thisMachine();
+      const all = machine.readMachines(VAULT_DIR);
+      return send(res, 200, { me: { id: me.id, name: me.name, hostname: me.hostname }, machines: Object.values(all).map((x) => ({ id: x.id, name: x.name, hostname: x.hostname, lastSeen: x.lastSeen, me: x.id === me.id, files: x.catalogue?.count ?? null })) });
+    }
+    // OneDrive conflict copies of the vault's notes
+    const hostnames = () => Object.values(machine.readMachines(VAULT_DIR)).map((x) => x.hostname);
+    if (p === '/api/conflicts' && m === 'GET') return send(res, 200, conflicts.findConflicts(vault, hostnames()));
+    if (p === '/api/conflicts/one' && m === 'GET') {
+      const c = conflicts.findConflicts(vault, hostnames()).find((x) => x.id === q.get('id'));
+      if (!c) return send(res, 404, { error: 'Conflit introuvable' });
+      const a = vault.notes.get(c.original).content;
+      const b = vault.notes.get(c.id).content;
+      return send(res, 200, { ...c, originalContent: a, copyContent: b, draft: conflicts.mergeDraft(a, b) });
+    }
+    if (p === '/api/conflicts/resolve' && m === 'POST') {
+      const body = await readBody(req);
+      try {
+        const r = conflicts.resolveConflict(vault, conflicts.findConflicts(vault, hostnames()), body);
+        broadcast({ type: 'change', ids: [r.original, body.id] });
+        semantic.notesChanged([r.original, body.id]);
+        return send(res, 200, { ok: true, ...r });
+      } catch (e) { return send(res, 400, { error: e.message }); }
+    }
+    if (p === '/api/machines' && m === 'POST') {
+      try { machine.renameMachine((await readBody(req)).name); machine.publishMachine(VAULT_DIR); return send(res, 200, { ok: true, me: machine.thisMachine() }); } catch (e) { return send(res, 400, { error: e.message }); }
+    }
+    // "Mes volumes": what can be plugged in, and how it relates to the current sources
+    const relate = (dir) => {
+      const lc = (x) => path.resolve(x).toLowerCase();
+      const d = lc(dir);
+      const ms = vault.mounts.map((x) => ({ name: x.name, label: x.label, p: lc(x.path) }));
+      const within = (a, b) => a === b || a.startsWith(b.endsWith(path.sep) ? b : b + path.sep);
+      const self = ms.find((x) => x.p === d);
+      const parent = ms.find((x) => x.p !== d && within(d, x.p));
+      const inner = ms.filter((x) => x.p !== d && within(x.p, d)).map((x) => x.label || x.name.replace(/^@/, ''));
+      return { mounted: self ? self.name : null, includedIn: parent ? (parent.label || parent.name.replace(/^@/, '')) : null, contains: inner, hasVault: within(lc(VAULT_DIR), d) };
+    };
+    if (p === '/api/places' && m === 'GET') {
+      const list = await places.detectPlaces({ fresh: q.get('fresh') === '1' });
+      const known = new Set(list.map((x) => path.resolve(x.path).toLowerCase()));
+      // sources picked in sub-folders also show, under "Dossiers choisis"
+      const picked = vault.mounts.filter((x) => !known.has(x.path.toLowerCase())).map((x) => ({ kind: 'picked', path: x.path, label: x.label || x.name.replace(/^@/, ''), detail: machine.describeAt(x) }));
+      // sources saved by another PC, or in a cloud drive this PC does not have
+      const away = (vault.away || []).map((x) => ({ kind: 'away', name: x.name, path: null, label: x.label || x.name.replace(/^@/, ''), status: x.status, machine: x.machine ? machineName(x.machine) : null, detail: x.at ? machine.describeAt(x) : x.where }));
+      return send(res, 200, [...[...list, ...picked].map((x) => ({ ...x, ...relate(x.path), stats: vault.mountStats?.[relate(x.path).mounted] || null })), ...away]);
+    }
+    if (p === '/api/places/children' && m === 'GET') {
+      try { return send(res, 200, places.children(q.get('path')).map((c) => ({ ...c, ...relate(c.path) }))); } catch (e) { return send(res, 400, { error: e.message }); }
+    }
     if (p === '/api/mounts' && m === 'POST') {
-      const { path: dir, name } = await readBody(req);
-      try { return send(res, 200, { ok: true, ...addMount(dir, name) }); } catch (e) { return send(res, 400, { error: e.message }); }
+      const { path: dir, name, label } = await readBody(req);
+      try { return send(res, 200, { ok: true, ...addMount(dir, name, label) }); } catch (e) { return send(res, 400, { error: e.message }); }
     }
     if (p === '/api/mounts' && m === 'DELETE') {
       try { removeMount(q.get('name')); return send(res, 200, { ok: true }); } catch (e) { return send(res, 400, { error: e.message }); }
@@ -295,13 +428,24 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
         const parts = n.folder ? n.folder.split('/') : [];
         for (let i = 1; i <= parts.length; i++) folders.add(parts.slice(0, i).join('/'));
       }
-      const spaces = vault.mounts.map((x) => ({ name: x.name, label: x.label, hidden: x.hidden }));
+      // explorer roots: disks first, then cloud drives, then folders; a source inside another one
+      // (OneDrive inside C:\) also shows as a shortcut at its place in the bigger one
+      const spaces = vault.mounts.map((x) => {
+        const parent = vault.mounts.filter((o) => o !== x && o.path.length < x.path.length && machine.within(x.path, o.path)).sort((a, b) => b.path.length - a.path.length)[0];
+        return {
+          name: x.name, label: x.label, hidden: x.hidden,
+          kind: /^[A-Za-z]:[\\/]?$/.test(x.path) ? 'disk' : x.at?.cloud ? 'cloud' : 'folder',
+          inside: parent ? { name: parent.name, rel: path.relative(parent.path, x.path).split(path.sep).join('/') } : null,
+        };
+      });
       return send(res, 200, { notes: list, folders: [...folders].sort(), spaces });
     }
     if (p === '/api/note' && m === 'GET') {
       const n = vault.read(q.get('id'));
       if (!n) return send(res, 404, { error: 'Note not found' });
-      const extra = n.kind === 'pdf' ? { numPages: n.numPages, textStatus: n.textStatus, textError: n.textError || null, size: n.size, fileUrl: '/api/file?id=' + encodeURIComponent(n.id), filePath: n.file } : {};
+      const extra = n.kind === 'pdf' ? { numPages: n.numPages, textStatus: n.textStatus, textError: n.textError || null, size: n.size, fileUrl: '/api/file?id=' + encodeURIComponent(n.id), filePath: n.file }
+        : n.kind === 'mail' ? { mail: n.mail } : n.kind === 'event' ? { event: n.event } : n.kind === 'remote' ? { remote: n.remote }
+        : n.kind === 'doc' ? { docType: n.docType, typeLabel: TYPE_LABEL['.' + n.docType], textStatus: n.textStatus, textError: n.textError || null, size: n.size, filePath: n.file } : {};
       return send(res, 200, { ...noteSummary(n), ...extra, frontmatter: n.frontmatter, content: n.kind === 'pdf' ? '' : n.content, outgoing: vault.outgoing(n.id), backlinks: vault.backlinks(n.id) });
     }
     // a file of the vault: by note id (PDF) or relative to a note (images/PDFs referenced in Markdown)
@@ -340,6 +484,22 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       const n = vault.write(id, content);
       return send(res, 200, { ok: true, id: n.id, mtime: n.mtime });
     }
+    // ---------- version history ----------
+    if (p === '/api/history' && m === 'GET') {
+      const id = vault.read(q.get('id'))?.id || q.get('id');
+      return send(res, 200, { id, versions: vault.history.list(id) });
+    }
+    if (p === '/api/history/version' && m === 'GET') {
+      const content = vault.history.get(q.get('id'), q.get('ts'));
+      return content == null ? send(res, 404, { error: 'Version introuvable' }) : send(res, 200, { content });
+    }
+    if (p === '/api/history/restore' && m === 'POST') {
+      const { id, ts } = await readBody(req);
+      const content = vault.history.get(id, ts);
+      if (content == null) return send(res, 404, { error: 'Version introuvable' });
+      const n = vault.write(id, content, { force: true, reason: 'restore' }); // the replaced version stays in the history
+      return send(res, 200, { ok: true, id: n.id, mtime: n.mtime });
+    }
     if (p === '/api/note' && m === 'POST') {
       const { id, template, content } = await readBody(req);
       if (!id) return send(res, 400, { error: 'id required' });
@@ -373,7 +533,71 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       return send(res, 200, vault.graph({ includeTags: q.get('tags') === '1', includeGhosts: q.get('ghosts') !== '0' }));
     }
     if (p === '/api/neighbors') return send(res, 200, vault.neighbors(q.get('id'), Number(q.get('depth') || 1)));
-    if (p === '/api/search') return send(res, 200, vault.search(q.get('q'), { limit: Number(q.get('limit') || 40), folder: q.get('folder') || null }));
+    if (p === '/api/search') return send(res, 200, vault.search(q.get('q'), { limit: Number(q.get('limit') || 40), folder: q.get('folder') || null, withHits: q.get('hits') === '1' }));
+    if (p === '/api/semantic/status') return send(res, 200, semantic.status());
+    if (p === '/api/semantic/enable' && m === 'POST') { semantic.enable(); return send(res, 200, semantic.status()); }
+    if (p === '/api/semantic/disable' && m === 'POST') { semantic.disable(); return send(res, 200, semantic.status()); }
+    if (p === '/api/semantic/search') {
+      try { return send(res, 200, await semantic.search(q.get('q') || '', { limit: Math.min(Number(q.get('limit') || 20), 50), folder: q.get('folder') || null })); }
+      catch (e) { return send(res, 409, { error: e.message, status: semantic.status() }); }
+    }
+    // read an online-only PDF / document anyway (Windows downloads it from OneDrive, Google Drive...)
+    if (p === '/api/cloud-read' && m === 'POST') {
+      const { id } = await readBody(req);
+      try { vault.readCloudFile(String(id || '')); return send(res, 200, { ok: true }); } catch (e) { return send(res, 400, { error: e.message }); }
+    }
+    if (p === '/api/profile' && m === 'GET') return send(res, 200, { id: PROFILE_ID, exists: Boolean(profile.note()), filled: Boolean(profile.promptText()), sections: SECTIONS, suggestions: profile.suggestions });
+    if (p === '/api/profile/create' && m === 'POST') { profile.create(); return send(res, 200, { ok: true, id: PROFILE_ID }); }
+    if (p === '/api/profile/suggest' && m === 'POST') { // from the MCP server (Claude account engine)
+      const b = await readBody(req, 64 * 1024);
+      try { return send(res, 200, vault.profileSuggest({ section: b.section, fact: b.fact, reason: b.reason })); } catch (e) { return send(res, 400, { error: e.message }); }
+    }
+    if (p === '/api/profile/accept' && m === 'POST') {
+      const { id, fact, section } = await readBody(req);
+      try { const r = profile.accept(String(id || ''), { fact, section }); profileChanged(); return send(res, 200, r); } catch (e) { return send(res, 400, { error: e.message }); }
+    }
+    if (p === '/api/profile/dismiss' && m === 'POST') {
+      const { id } = await readBody(req);
+      profile.dismiss(String(id || '')); profileChanged();
+      return send(res, 200, { ok: true });
+    }
+    // ---------- accounts and agenda ----------
+    if (p === '/api/accounts' && m === 'GET') return send(res, 200, accounts.list());
+    if (p === '/api/accounts' && m === 'POST') {
+      const b = await readBody(req, 64 * 1024);
+      try { return send(res, 200, await accounts.add(b)); } catch (e) { return send(res, 400, { error: e.message }); }
+    }
+    if (p === '/api/accounts' && m === 'DELETE') return send(res, 200, { ok: accounts.remove(q.get('id')) });
+    if (p === '/api/accounts/settings' && m === 'GET') return send(res, 200, accounts.settings());
+    // the same accounts on every PC: encrypted in the vault with the user's passphrase
+    if (p === '/api/accounts/share' && m === 'GET') return send(res, 200, await accounts.shareStatus());
+    if (p === '/api/accounts/share' && m === 'POST') {
+      const { action, passphrase } = await readBody(req, 16 * 1024);
+      try {
+        if (action === 'enable' || action === 'reset') return send(res, 200, await accounts.shareEnable(String(passphrase || ''), { reset: action === 'reset' }));
+        if (action === 'unlock') return send(res, 200, await accounts.shareUnlock(String(passphrase || '')));
+        if (action === 'forget') { accounts.shareForget(); return send(res, 200, await accounts.shareStatus()); }
+        return send(res, 400, { error: 'Action inconnue' });
+      } catch (e) { return send(res, 400, { error: e.message }); }
+    }
+    // Outlook: device code sign-in; the page shows the code, the user signs in on Microsoft's site
+    if (p === '/api/accounts/microsoft' && m === 'POST') {
+      const { clientId, label } = await readBody(req);
+      try { return send(res, 200, await accounts.startMicrosoft({ clientId, label })); } catch (e) { return send(res, 400, { error: e.message }); }
+    }
+    if (p === '/api/accounts/microsoft' && m === 'GET') {
+      const f = accounts.flowStatus(q.get('flow'));
+      return f ? send(res, 200, f) : send(res, 404, { error: 'Connexion introuvable' });
+    }
+    if (p === '/api/accounts/microsoft/cancel' && m === 'POST') { const { flowId } = await readBody(req); accounts.cancelFlow(flowId); return send(res, 200, { ok: true }); }
+    if (p === '/api/accounts/sync' && m === 'POST') {
+      const { id } = await readBody(req);
+      accounts.sync(String(id || '')).catch(() => {});
+      return send(res, 200, { ok: true });
+    }
+    if (p === '/api/agenda' && m === 'GET') {
+      try { return send(res, 200, eventsBetween(vault, q.get('from'), q.get('to') || q.get('from'), q.get('q') || '')); } catch (e) { return send(res, 400, { error: e.message }); }
+    }
     if (p === '/api/tags') return send(res, 200, vault.tags());
     if (p === '/api/stats') return send(res, 200, vault.stats());
     if (p === '/api/templates') {
@@ -387,10 +611,19 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       return send(res, 200, { ok: true, path: rel });
     }
     if (p === '/api/daily' && m === 'POST') {
-      const id = 'Journal/' + today();
+      // optional { date: "YYYY-MM-DD" } from the calendar; default = today (local time)
+      const body = await readBody(req).catch(() => ({}));
+      let date = today();
+      if (body.date !== undefined) {
+        const d = String(body.date);
+        const ok = /^\d{4}-\d{2}-\d{2}$/.test(d) && localDate(new Date(d + 'T12:00:00')) === d;
+        if (!ok) return send(res, 400, { error: 'Date invalide' });
+        date = d;
+      }
+      const id = 'Journal/' + date;
       if (!vault.exists(id)) {
         const t = vault.read('_templates/Journal');
-        vault.write(id, t ? fillTemplate(t.content, today()) : `# ${today()}\n\n`);
+        vault.write(id, t ? fillTemplate(t.content, date, date) : `# ${date}\n\n`);
       }
       return send(res, 200, { ok: true, id });
     }
@@ -444,6 +677,9 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       const onListening = () => {
         PORT = server.address().port;
         ALLOWED_HOSTS = new Set([`127.0.0.1:${PORT}`, `localhost:${PORT}`]);
+        process.env.CORTEX_API_URL = `http://127.0.0.1:${PORT}`; // the MCP server (Claude account engine) asks us for search by meaning
+        if (semantic.enabled) semantic.start();
+        accounts.start();
         const url = `http://localhost:${PORT}`;
         log(`Cortex prêt → ${url} | Vault: ${VAULT_DIR} | Notes: ${vault.notes.size}`);
         resolve({ server, url, port: PORT, vault, close: () => { term.killAll(); watcher.close(); server.close(); } });

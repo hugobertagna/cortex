@@ -21,6 +21,12 @@
       <button class="act" data-view="search" title="Rechercher (Ctrl+Shift+F)">
         <svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5.5 5.5"/></svg>
       </button>
+      <button class="act" data-view="journal" title="Journal (Ctrl+Shift+J)">
+        <svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 9.5h17M8 3v4M16 3v4"/><path d="M8 13.5h.01M12 13.5h.01M16 13.5h.01M8 16.5h.01M12 16.5h.01"/></svg>
+      </button>
+      <button class="act" id="actAccounts" title="Comptes : mails et agendas">
+        <svg viewBox="0 0 24 24"><rect x="3" y="5.5" width="18" height="13" rx="2"/><path d="m3.5 7 8.5 6 8.5-6"/></svg>
+      </button>
       <button class="act" data-view="recent" title="Récents">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>
       </button>
@@ -44,12 +50,14 @@
           <button id="spaceBack" class="head-btn hidden" title="Remonter">‹</button>
           <span id="spaceTitle" class="view-title">Explorateur</span>
           <div class="view-actions">
+            <button id="btnVolumes" class="head-btn" title="Mes volumes : OneDrive, disques, dossiers"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="6" rx="1.5"/><rect x="3" y="13" width="18" height="6" rx="1.5"/><path d="M7 8h.01M7 16h.01"/></svg></button>
             <button id="btnFind" class="head-btn" title="Chercher un dossier ou une note ici (Ctrl+Alt+F)"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5.5 5.5"/></svg></button>
             <button id="btnNew" class="head-btn" title="Nouvelle note (Ctrl+N)"><svg viewBox="0 0 24 24"><path d="M13 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9z"/><path d="M12 11v6M9 14h6"/></svg></button>
             <button id="btnNewFolder" class="head-btn" title="Nouveau dossier"><svg viewBox="0 0 24 24"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2h8.5A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/><path d="M12 10v6M9 13h6"/></svg></button>
             <button id="btnCollapse" class="head-btn" title="Tout replier"><svg viewBox="0 0 24 24"><path d="m8 10 4-4 4 4M8 18l4-4 4 4"/></svg></button>
           </div>
         </div>
+        <button id="conflictBar" class="conflict-bar hidden" title="Une note a été modifiée sur deux PC en même temps"></button>
         <div id="findRow" class="find-row hidden"><input id="findInput" placeholder="Filtrer dossiers et notes…" autocomplete="off"></div>
         <div id="findResults" class="find-results hidden"></div>
         <div id="spaces" class="spaces"></div>
@@ -58,9 +66,29 @@
 
       <div class="view hidden" id="viewSearch">
         <div class="view-head"><span class="view-title">Rechercher</span></div>
-        <div class="search-wrap"><input id="search" class="search" placeholder="Titre, texte ou #tag" autocomplete="off"></div>
+        <div class="search-wrap"><input id="search" class="search" placeholder="Mots, &quot;phrase&quot;, #tag, dossier:…" autocomplete="off"><button id="searchSense" class="search-sense" title="Chercher par le sens : retrouve une note par son sujet, même avec d'autres mots" aria-pressed="false">≈ Sens</button></div>
         <div id="searchScope" class="search-scope hidden"></div>
         <div id="searchResults" class="results"></div>
+      </div>
+
+      <div class="view hidden" id="viewJournal">
+        <div class="view-head">
+          <span class="view-title">Journal</span>
+          <div class="view-actions"><button id="calToday" class="head-btn cal-today" title="Revenir à aujourd'hui">Aujourd'hui</button></div>
+        </div>
+        <div class="cal">
+          <div class="cal-nav">
+            <button id="calPrev" class="head-btn" title="Mois précédent">‹</button>
+            <span id="calMonth" class="cal-month"></span>
+            <button id="calNext" class="head-btn" title="Mois suivant">›</button>
+          </div>
+          <div id="calGrid" class="cal-grid" role="grid"></div>
+          <div class="cal-legend"><span><i class="has-note"></i>note du jour</span><span><i class="has-activity"></i>notes modifiées</span><span><i class="has-event"></i>agenda</span></div>
+        </div>
+        <div class="cal-day">
+          <div class="cal-day-head"><span id="calDayTitle"></span><button id="calOpenDay" class="link-btn"></button></div>
+          <div id="calDayList" class="tree flat"></div>
+        </div>
       </div>
 
       <div class="view hidden" id="viewRecent">
@@ -107,6 +135,7 @@
             <span id="sbWords" class="words"></span>
             <span id="saveState" class="save-state"></span>
             <button id="btnBrain" class="icon-btn small" title="Voir cette note dans le cerveau">✦</button>
+            <button id="btnHistory" class="icon-btn small" title="Historique des versions (Ctrl+Shift+H)">↺</button>
             <button id="btnFormat" class="icon-btn small" title="Barre de mise en forme">Aa</button>
             <button id="btnCopy" class="icon-btn small" title="Copier pour HackerOne / YesWeHack / Intigriti">⧉</button>
             <button id="btnPrint" class="icon-btn small" title="Exporter en PDF">⤓</button>
@@ -144,6 +173,16 @@
             <button id="pdfReveal" class="head-btn" title="Ouvrir le dossier du fichier"><svg viewBox="0 0 24 24"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2h8.5A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/></svg></button>
           </div>
           <iframe id="pdfFrame" title="PDF"></iframe>
+        </div>
+        <!-- documents (Word, Excel, PowerPoint, LibreOffice, text): their text, read-only -->
+        <div id="docPane" class="pdf-pane doc-pane hidden">
+          <div class="pdf-bar">
+            <span id="docInfo" class="pdf-info"></span>
+            <button id="docAsk" class="btn-ghost small">Demander à Claude</button>
+            <button id="docOpen" class="btn-ghost small">Ouvrir</button>
+            <button id="docReveal" class="head-btn" title="Ouvrir le dossier du fichier"><svg viewBox="0 0 24 24"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2h8.5A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/></svg></button>
+          </div>
+          <div id="docBody" class="doc-body"></div>
         </div>
       </section>
 
@@ -233,6 +272,7 @@
         <div class="ai-head">
           <span class="ai-title">Demander au cerveau</span>
           <span id="aiEngine" class="ai-engine"></span>
+          <button id="aiProfile" class="head-btn" title="Mon profil : ce que l'assistant sait de moi (note Moi)"><svg viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.6"/><path d="M5 19.5c1.2-3.4 4-5 7-5s5.8 1.6 7 5"/></svg></button>
           <button id="aiNew" class="head-btn" title="Nouvelle conversation">＋</button>
           <button id="aiSettings" class="head-btn" title="Clé API Anthropic">⚙</button>
         </div>
@@ -261,11 +301,16 @@
           </details>
           <div id="aiSetupMsg" class="ai-setup-msg"></div>
         </div>
+        <div id="aiProfileSugg" class="ai-psugg hidden" aria-live="polite"></div>
         <div class="ai-compose" id="aiCompose">
           <div id="aiCtx" class="ai-ctx"></div>
           <div class="ai-input-wrap">
             <textarea id="aiInput" rows="1" placeholder="Pose une question à tes notes…"></textarea>
             <button id="aiSend" class="ai-send" title="Envoyer (Entrée)"><svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+          </div>
+          <div class="ai-foot">
+            <button id="aiModelBtn" class="ai-model-btn" title="Choisir le modèle et l'effort" aria-haspopup="menu" aria-expanded="false"><span id="aiModelName"></span><span id="aiEffortName" class="ai-model-effort"></span><svg viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/></svg></button>
+            <div id="aiModelMenu" class="ai-model-menu hidden" role="menu"></div>
           </div>
         </div>
       </div>
@@ -277,6 +322,67 @@
     <div class="modal-box switcher-box">
       <input id="switcherInput" placeholder="Note ou dossier…  (Entrée : ouvrir · dossier = l'afficher seul)" autocomplete="off">
       <div id="switcherList" class="switcher-list"></div>
+    </div>
+  </div>
+
+  <!-- "Mes volumes": OneDrive, Google Drive, disks and folders plugged into the brain -->
+  <div id="volModal" class="modal acc-modal hidden">
+    <div class="acc-box" role="dialog" aria-labelledby="volHeading">
+      <div class="hist-head"><h3 id="volHeading">Mes volumes</h3><button class="icon-btn small" data-close title="Fermer (Échap)">✕</button></div>
+      <div class="acc-body">
+        <div class="vol-pc"><span>Ce PC : <b id="volPcName">…</b></span><button id="volPcRename" class="btn-ghost small" title="Le nom qui s'affiche sur tes autres PC">Renommer</button><span id="volPcOthers" class="vol-pc-others"></span></div>
+        <p class="vol-intro">Coche ce que Cortex peut lire. Les fichiers restent où ils sont : rien n'est copié ni envoyé. Notes, PDF, Word, Excel, PowerPoint… sont trouvables et lisibles par l'assistant. Les fichiers OneDrive / Google Drive « en ligne uniquement » ne sont pas téléchargés sans ton accord.</p>
+        <div id="volList" class="vol-list"></div>
+        <div class="vol-foot"><button id="volPick" class="btn-ghost small">Choisir un autre dossier…</button><span id="volBusy" class="vol-busy"></span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- OneDrive conflict copies: keep one version or merge -->
+  <div id="cfModal" class="modal acc-modal hidden">
+    <div class="acc-box cf-box" role="dialog" aria-labelledby="cfHeading">
+      <div class="hist-head"><h3 id="cfHeading">Conflits OneDrive</h3><button class="icon-btn small" data-close title="Fermer (Échap)">✕</button></div>
+      <div class="acc-body" id="cfBody"></div>
+    </div>
+  </div>
+
+  <!-- connected accounts: mail and calendars -->
+  <div id="accModal" class="modal acc-modal hidden">
+    <div class="acc-box" role="dialog" aria-labelledby="accHeading">
+      <div class="hist-head"><h3 id="accHeading">Comptes : mails et agendas</h3><button class="icon-btn small" data-close title="Fermer (Échap)">✕</button></div>
+      <div class="acc-body">
+        <div id="accShare" class="acc-share"></div>
+        <div id="accList" class="acc-list"></div>
+        <div class="acc-add">
+          <div class="acc-add-title">Ajouter</div>
+          <div class="seg acc-types" id="accTypes">
+            <button data-acc="gmail">Gmail</button><button data-acc="outlook">Outlook / Hotmail</button><button data-acc="google">Agenda Google</button><button data-acc="icloud">iCloud Calendrier</button>
+          </div>
+          <form id="accForm" class="acc-form" autocomplete="off"></form>
+          <p class="acc-privacy">Mails et agendas sont téléchargés sur chaque PC, hors de ton vault : <code>%USERPROFILE%\.cortex\data</code>. Mots de passe et liens privés chiffrés par Windows ; partagés entre tes PC, ils ne sont lisibles qu'avec ta phrase secrète. Claude ne voit que ce que l'assistant lit pour te répondre.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- version history of the open note -->
+  <div id="histModal" class="modal hist-modal hidden">
+    <div class="hist-box" role="dialog" aria-labelledby="histHeading">
+      <div class="hist-head">
+        <h3 id="histHeading">Historique · <span id="histTitle"></span></h3>
+        <button class="icon-btn small" data-close title="Fermer (Échap)">✕</button>
+      </div>
+      <div class="hist-body">
+        <div id="histList" class="hist-list"></div>
+        <div class="hist-view">
+          <div class="hist-tools">
+            <div class="seg" id="histMode"><button data-hm="diff">Différences</button><button data-hm="full">Version complète</button></div>
+            <span id="histLegend" class="hist-legend"></span>
+            <button id="histRestore" class="btn-primary">Restaurer cette version</button>
+          </div>
+          <div id="histPreview" class="hist-preview"></div>
+        </div>
+      </div>
     </div>
   </div>
 

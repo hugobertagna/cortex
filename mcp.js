@@ -5,6 +5,10 @@
 const path = require('path');
 const readline = require('readline');
 const { Vault } = require('./lib/vault');
+const { Profile, SECTIONS } = require('./lib/profile');
+const { eventsBetween } = require('./lib/items');
+const { remoteItems } = require('./lib/catalogue');
+const { readMachines, thisMachine } = require('./lib/machine');
 
 const args = process.argv.slice(2);
 const vi = args.indexOf('--vault');
@@ -20,13 +24,52 @@ const TOOLS = [
   },
   {
     name: 'search_notes',
-    description: 'Full-text search across all notes (title + content). Supports #tag terms in the query (e.g. "ssrf #finding"). Returns ids, tags and matching snippets.',
+    description: 'Full-text search across all notes (title + content), accent/case-insensitive with typo tolerance. Query syntax: words, "exact phrase", -word to exclude, #tag or -#tag, titre:word (title only), dossier:name (folder), type:pdf or type:note, apres:YYYY-MM-DD / avant:YYYY-MM-DD (modified date). Returns ids, tags and matching snippets.',
     inputSchema: {
       type: 'object',
       properties: {
-        query: { type: 'string', description: 'Words to search; prefix a word with # to filter by tag' },
+        query: { type: 'string', description: 'e.g. "ssrf #finding", "\"reverse proxy\" -nginx", "docker dossier:Projets apres:2026-01-01"' },
         limit: { type: 'number', description: 'Max results (default 20)' },
         folder: { type: 'string', description: 'Restrict to notes whose id starts with this folder' },
+      },
+      required: ['query'],
+    },
+  },
+  {
+    name: 'list_events',
+    description: "The user's calendar (connected accounts: Google, Outlook, iCloud) between two dates, inclusive: title, start, end, location, calendar. Mails and events are also found by search_notes (type:mail, type:agenda) and read with read_note (ids starting with Mail/ and Agenda/).",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        from: { type: 'string', description: 'YYYY-MM-DD' },
+        to: { type: 'string', description: 'YYYY-MM-DD (inclusive)' },
+        query: { type: 'string', description: 'Optional words to match' },
+      },
+      required: ['from', 'to'],
+    },
+  },
+  {
+    name: 'propose_profile_update',
+    description: 'Propose adding a lasting fact about the user (skill, equipment, project, goal, preference) to their profile note "Moi". Nothing is written until the user accepts it in the Cortex app (needs Cortex open). Never propose sensitive data (health, opinions, passwords, account or ID numbers, exact amounts, other people).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        section: { type: 'string', enum: SECTIONS },
+        fact: { type: 'string', description: 'One short factual sentence, in French' },
+        reason: { type: 'string', description: 'Where you learned it, a few words' },
+      },
+      required: ['section', 'fact'],
+    },
+  },
+  {
+    name: 'search_by_meaning',
+    description: 'Semantic search (by meaning, runs locally in Cortex): finds passages about the topic even when they use other words than the query (synonyms, paraphrases, other language). Best for "do I already have / have I done / what do I know about...". Returns the closest notes with the relevant passage. Needs the Cortex app to be open with "recherche par le sens" turned on; combine with search_notes for exact words.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        query: { type: 'string', description: 'The question or topic in natural language' },
+        folder: { type: 'string', description: 'Optional folder prefix' },
+        limit: { type: 'number', description: 'Max notes (default 10)' },
       },
       required: ['query'],
     },
@@ -40,6 +83,7 @@ const TOOLS = [
         id: { type: 'string' },
         page_from: { type: 'number', description: 'PDF only: first page (1-based)' },
         page_to: { type: 'number', description: 'PDF only: last page' },
+        offset: { type: 'number', description: 'Long documents (Word, Excel...): start position given by the previous read' },
       },
       required: ['id'],
     },
@@ -85,10 +129,37 @@ function folders() {
 }
 
 let lastScan = 0;
-function callTool(name, a = {}) {
+async function callTool(name, a = {}) {
   // Rescan at most every 15 s: a full scan with mounted folders takes a few seconds.
-  if (Date.now() - lastScan > 15000) { vault.loadConfig(); vault.scan(); lastScan = Date.now(); }
+  if (Date.now() - lastScan > 15000) {
+    vault.loadConfig(); vault.scan(); lastScan = Date.now();
+    // files of the user's other PCs (their shared catalogue), searchable as "PC/<name>/..."
+    try { vault.remote = remoteItems(readMachines(VAULT_DIR), thisMachine().id); } catch { /* none */ }
+  }
   switch (name) {
+    case 'list_events': {
+      const list = eventsBetween(vault, a.from, a.to, a.query || '');
+      return { count: list.length, events: list.slice(0, 150).map((e) => ({ ...e, start: new Date(e.start).toLocaleString('fr-FR'), end: e.end ? new Date(e.end).toLocaleString('fr-FR') : null })) };
+    }
+    case 'propose_profile_update': {
+      // the running Cortex app shows the proposal to the user
+      const base = process.env.CORTEX_API_URL;
+      if (!base) throw new Error('Proposing profile facts needs the Cortex app to be open.');
+      const r = await fetch(`${base}/api/profile/suggest`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Cortex': '1' }, body: JSON.stringify({ section: a.section, fact: a.fact, reason: a.reason }) });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error || 'propose_profile_update failed');
+      return { ...j, note: 'The user accepts or ignores it in Cortex.' };
+    }
+    case 'search_by_meaning': {
+      // the running Cortex app owns the model and the index: ask it
+      const base = process.env.CORTEX_API_URL;
+      if (!base) throw new Error('Search by meaning needs the Cortex app to be open. Use search_notes instead.');
+      const u = `${base}/api/semantic/search?q=${encodeURIComponent(String(a.query || ''))}&limit=${Math.min(Number(a.limit) || 10, 25)}${a.folder ? '&folder=' + encodeURIComponent(a.folder) : ''}`;
+      const r = await fetch(u);
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error || 'search_by_meaning failed');
+      return j;
+    }
     case 'brain_overview': {
       // compact on purpose: counts per source and per second-level folder answer most "where/how much" questions in one call
       const s = vault.stats();
@@ -112,6 +183,7 @@ function callTool(name, a = {}) {
         hubs: s.hubs.slice(0, 10),
         tags: s.tags.slice(0, 25),
         orphans: s.orphans.length,
+        profile: new Profile(vault).promptText() || 'No profile yet (note "Moi").',
         conventions: 'Notes are Markdown. [[wikilinks]] connect notes, #tags classify them. Folders starting with @ are mounted sources (files stay in place). Hubs/ and Thèmes/ are auto-generated indexes.',
       };
     }
@@ -124,6 +196,7 @@ function callTool(name, a = {}) {
         throw new Error(`Note "${a.id}" not found.${sugg.length ? ' Did you mean: ' + sugg.join(', ') : ''}`);
       }
       if (n.kind === 'pdf') return vault.pdfView(n, a);
+      if (n.kind === 'doc' || n.kind === 'remote' || (n.kind === 'md' && n.textStatus)) return vault.docView(n, a);
       const att = vault.attachments(n.id);
       return {
         id: n.id, file: vault.realPath(n.id), tags: n.tags, frontmatter: n.frontmatter, content: n.content,
@@ -156,7 +229,7 @@ function callTool(name, a = {}) {
         const cur = vault.read(a.id)?.content || '';
         content = cur.replace(/\s*$/, '') + '\n\n' + a.content;
       }
-      const n = vault.write(a.id, content);
+      const n = vault.write(a.id, content, { force: true, reason: 'ai' }); // an AI edit can always be undone
       try { vault.exportBrain(); } catch { /* non fatal */ }
       const unresolved = vault.outgoing(n.id).filter((l) => !l.id).map((l) => l.target);
       return { ok: true, id: n.id, mode, links: n.links, unresolvedLinks: unresolved };
@@ -188,8 +261,10 @@ function handle(msg) {
       return reply(id, { tools: TOOLS });
     case 'tools/call': {
       try {
-        const out = callTool(params?.name, params?.arguments || {});
-        return reply(id, { content: [{ type: 'text', text: typeof out === 'string' ? out : JSON.stringify(out, null, 1) }] });
+        return Promise.resolve(callTool(params?.name, params?.arguments || {})).then(
+          (out) => reply(id, { content: [{ type: 'text', text: typeof out === 'string' ? out : JSON.stringify(out, null, 1) }] }),
+          (e) => reply(id, { content: [{ type: 'text', text: 'Error: ' + e.message }], isError: true }),
+        );
       } catch (e) {
         return reply(id, { content: [{ type: 'text', text: 'Error: ' + e.message }], isError: true });
       }

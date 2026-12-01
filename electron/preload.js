@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld('cortexApp', {
   recentVaults: () => ipcRenderer.invoke('cortex:recent-vaults'),
   forgetVault: (dir) => ipcRenderer.invoke('cortex:forget-vault', dir),
   reveal: (dir) => ipcRenderer.invoke('cortex:reveal', dir),
+  openFile: (file) => ipcRenderer.invoke('cortex:open-file', file),
   hasApiKey: () => ipcRenderer.invoke('cortex:has-api-key'),
   setApiKey: (key) => ipcRenderer.invoke('cortex:set-api-key', key),
   clearApiKey: () => ipcRenderer.invoke('cortex:clear-api-key'),
