@@ -509,10 +509,17 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       return res.end(buf);
     }
     if (p === '/api/office' && m === 'PUT') {
-      const { id, data, typing } = await readBody(req, 60 * 1024 * 1024); // base64 of up to 40 MB
+      // baseMtime: the mtime of the file the editor's bytes come from; changed since -> 409 conflict, nothing written
+      // fromDisk: the page puts back the disk's version it had set aside (« Prendre celle du disque »)
+      const { id, data, typing, baseMtime, fromDisk } = await readBody(req, 60 * 1024 * 1024); // base64 of up to 40 MB
       if (!id || typeof data !== 'string' || !/\.docx$/i.test(String(id))) return send(res, 400, { error: 'id (.docx) and data required' });
+      if (baseMtime != null) {
+        let now = null;
+        try { now = fs.statSync(vault.safePath(String(id))).mtimeMs; } catch { /* gone: writeOffice says so */ }
+        if (now != null && now !== Number(baseMtime)) return send(res, 409, { error: 'Le document a changé sur le disque', conflict: true, mtime: now });
+      }
       try {
-        const n = vault.writeOffice(String(id), Buffer.from(data, 'base64'), { reason: 'edit', typing: !!typing });
+        const n = vault.writeOffice(String(id), Buffer.from(data, 'base64'), { reason: fromDisk ? 'external' : 'edit', typing: !!typing && !fromDisk });
         return send(res, 200, { ok: true, mtime: n.mtime });
       } catch (e) {
         if (e.code === 'locked') return send(res, 423, { error: 'Le document est ouvert dans Word : ferme-le pour enregistrer depuis Cortex', code: 'locked' });

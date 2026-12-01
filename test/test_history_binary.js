@@ -25,7 +25,7 @@ async function fresh(name) {
     v.trackFile('Contrat.docx');
     assert.strictEqual(v.isTracked('Contrat.docx'), true);
     const l = v.history.list('Contrat.docx');
-    assert.strictEqual(l.length, 1); assert.strictEqual(l[0].reason, 'edit'); assert.strictEqual(l[0].ext, 'docx');
+    assert.strictEqual(l.length, 1); assert.strictEqual(l[0].reason, 'open', 'the copy taken when Cortex first opens it'); assert.strictEqual(l[0].ext, 'docx');
     assert.ok(/^[0-9a-f]{40}$/.test(l[0].hash));
     v.trackFile('Contrat.docx');
     assert.strictEqual(v.history.list('Contrat.docx').length, 1, 'unchanged: no second version');
@@ -111,6 +111,13 @@ async function fresh(name) {
     assert.strictEqual(l.length, 2); assert.strictEqual(l[0].reason, 'external');
     assert.ok(fs.readFileSync(v.history.getFilePath('Contrat.docx', l[1].ts)).equals(orig));
     assert.strictEqual(v.history.snapshotFile('Contrat.docx', file, { reason: 'external' }), false, 'same bytes: nothing new');
+    // a state the watcher did not see yet is kept before Cortex replaces it, as a change made outside
+    fs.writeFileSync(file, variant(8));
+    v.writeOffice('Contrat.docx', variant(9), { reason: 'restore' });
+    const l2 = v.history.list('Contrat.docx');
+    assert.deepStrictEqual(l2.slice(0, 2).map((x) => x.reason), ['restore', 'external'], 'each version is labelled by what produced it');
+    assert.ok(fs.readFileSync(v.history.getFilePath('Contrat.docx', l2[1].ts)).equals(variant(8)));
+    assert.ok(fs.readFileSync(v.history.getFilePath('Contrat.docx', l2[0].ts)).equals(variant(9)));
   }
   // replaceFile (PDF)
   {

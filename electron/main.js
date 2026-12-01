@@ -215,6 +215,17 @@ function createWindow() {
   win.on('resize', saveBounds);
   win.on('move', saveBounds);
   win.on('closed', () => { win = null; });
+  // the page refuses to unload while edits are not written (beforeunload, e.g. a Word document open in Word):
+  // ask instead of a window that silently stays open
+  win.webContents.on('will-prevent-unload', (e) => {
+    const choice = dialog.showMessageBoxSync(win, {
+      type: 'warning', title: 'Cortex', noLink: true, defaultId: 0, cancelId: 0,
+      message: 'Des modifications ne sont pas encore enregistrées.',
+      detail: 'Un document est peut-être ouvert dans Word, ou l\'enregistrement n\'est pas fini. Quitter quand même ? Les dernières modifications seront perdues.',
+      buttons: ['Rester', 'Quitter sans enregistrer'],
+    });
+    if (choice === 1) e.preventDefault(); // here preventDefault means: ignore beforeunload and close
+  });
 
   // External links -> default browser; never navigate the app window away.
   win.webContents.setWindowOpenHandler(({ url }) => {

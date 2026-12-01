@@ -65,6 +65,26 @@ const until = async (fn, what) => { for (let i = 0; i < 400; i++) { if (await fn
     assert.strictEqual(body.cloud, true);
     assert.strictEqual(body.pending, undefined);
     srv.vault.notes.get('Contrat.docx').textStatus = 'ok';
+    // baseMtime: the file changed since the editor read it -> 409 conflict, nothing written, no version
+    const nVersions = h.versions.length;
+    const stale = Buffer.concat([orig, Buffer.from('#stale')]);
+    r = await api('/api/office', 'PUT', { id: 'Contrat.docx', data: stale.toString('base64'), typing: true, baseMtime: saved - 5000 });
+    assert.strictEqual(r.status, 409);
+    body = await r.json();
+    assert.strictEqual(body.conflict, true);
+    assert.strictEqual(body.mtime, saved, 'the mtime on the disk, to write over it knowingly');
+    assert.ok(fs.readFileSync(path.join(vaultDir, 'Contrat.docx')).equals(b2), 'nothing written');
+    assert.strictEqual((await (await api('/api/history?id=Contrat.docx')).json()).versions.length, nVersions, 'no version');
+    // same baseMtime: written; fromDisk (the disk's version put back): labelled as a change made outside
+    const b3 = Buffer.concat([orig, Buffer.from('#3')]);
+    r = await api('/api/office', 'PUT', { id: 'Contrat.docx', data: b3.toString('base64'), typing: false, baseMtime: saved });
+    assert.strictEqual(r.status, 200);
+    const m3 = (await r.json()).mtime;
+    r = await api('/api/office', 'PUT', { id: 'Contrat.docx', data: b2.toString('base64'), typing: false, baseMtime: m3, fromDisk: true });
+    assert.strictEqual(r.status, 200);
+    h = await (await api('/api/history?id=Contrat.docx')).json();
+    assert.deepStrictEqual(h.versions.slice(0, 2).map((v) => v.reason), ['external', 'edit']);
+    assert.ok(fs.readFileSync(path.join(vaultDir, 'Contrat.docx')).equals(b2));
 
     // history bytes + restore
     h = await (await api('/api/history?id=Contrat.docx')).json();
