@@ -25,7 +25,7 @@ Le CV (Word) est le premier usage et passe en premier.
 ## Objectifs
 
 1. **Word (.docx)** : le fichier s'ouvre dans un **éditeur Word intégré** à Cortex (pages, polices, couleurs, colonnes, images). **Mode moi dans Cortex** : texte et mise en forme, enregistrement automatique.
-2. **Excel (.xlsx) et PowerPoint (.pptx)** : le fichier s'ouvre dans Cortex en **aperçu fidèle**, en lecture seule. **Mode moi** : « Ouvrir dans Excel / PowerPoint », et Cortex garde les versions de ce que l'utilisateur y enregistre.
+2. **Excel (.xlsx) et PowerPoint (.pptx)** : on vise aussi un **éditeur intégré à Cortex**, à choisir après un essai sur les vrais fichiers de l'utilisateur (section 3). Si aucun candidat n'est assez fidèle, le repli est : **aperçu fidèle** en lecture seule dans Cortex, et **mode moi** par « Ouvrir dans Excel / PowerPoint », avec les versions gardées par Cortex.
 3. **Mode Claude pour les trois** : avec le fichier ouvert dans Cortex, l'utilisateur demande dans le panneau de l'assistant (« raccourcis mon expérience chez X », « mets la colonne C en euros », « résume la diapo 3 en trois puces »). Claude lit la structure du fichier et applique directement ses modifications de contenu et de mise en forme. La vue se recharge et montre le résultat.
 4. **Historique pour les trois et pour les PDF** : chaque état est gardé, que la modification vienne de l'utilisateur dans Cortex, de Claude, de Word/Excel/PowerPoint ou d'une restauration. On peut voir une ancienne version et la restaurer.
 5. **Exporter en PDF** pour les trois. Le PDF est écrit à côté du fichier, avec le même nom (`CV.docx` → `CV.pdf`), et remplace le précédent, dont la version est gardée dans **l'historique du PDF**.
@@ -33,14 +33,13 @@ Le CV (Word) est le premier usage et passe en premier.
 ## Ordre
 
 - **Étape 1, Word** : éditeur, mode Claude, historique binaire, export PDF. Les fondations communes sont construites ici et pensées pour les trois formats : réécriture du zip, historique binaire, export par Office, verrou pendant que Claude modifie.
-- **Étape 2, Excel et PowerPoint** : aperçu fidèle, outils Claude propres à chaque format, et réutilisation des fondations.
+- **Étape 2, Excel et PowerPoint** : essai d'éditeurs intégrés (section 3), puis éditeur retenu ou aperçu fidèle, outils Claude propres à chaque format, et réutilisation des fondations.
 
 Chaque étape se livre à part, sur sa propre branche et sa propre PR.
 
 ## Hors du projet
 
 - Les formats OpenDocument (.odt, .ods, .odp), les anciens formats (.doc, .xls, .ppt), .txt et .csv restent comme aujourd'hui.
-- Pas d'éditeur Excel ni PowerPoint dans Cortex : aucun éditeur libre et fiable n'existe aujourd'hui (voir Approches). Les retouches à la main se font dans Excel et PowerPoint.
 - Pas de suivi des modifications (track changes), de commentaires ni d'édition à plusieurs.
 - Pas de comparaison visuelle entre deux versions : on affiche la version choisie, pas un diff.
 - Excel, par Claude : pas d'insertion ni de suppression de lignes ou de colonnes. Il faudrait décaler toutes les formules, plages nommées et graphiques, avec un risque élevé d'abîmer le classeur. Claude écrit dans des cellules, il ne décale rien.
@@ -58,7 +57,7 @@ Chaque étape se livre à part, sur sa propre branche et sa propre PR.
 ## Contraintes
 
 - Windows d'abord. L'appli Electron est la cible, mais `npm run serve` (navigateur) doit aussi fonctionner, au moins sans l'export PDF ni l'aperçu par Office.
-- Licence du projet MIT : seules des dépendances compatibles (MIT, Apache 2.0…). Rien d'AGPL ni de payant.
+- Licence du projet MIT : seules des dépendances compatibles (MIT, Apache 2.0, MPL 2.0…). Rien de payant. Rien d'AGPL **intégré à Cortex**, sauf si le propriétaire du projet accepte de passer Cortex sous AGPL (voir ONLYOFFICE, section 3). Appeler un programme installé à part (Microsoft Office, LibreOffice) ne pose pas de problème de licence.
 - `npm test` doit passer sur Windows et Linux, sans vrai service. Hors Windows on ne teste ni Office/COM ni Electron : le dire là où c'est concerné.
 - Une sortie de compilation n'est jamais modifiée à la main.
 
@@ -82,7 +81,22 @@ L'utilisateur a choisi **A**. **B reste le repli** si son CV s'affiche mal dans 
 | 2. Office pour le web dans Cortex | Word/Excel/PowerPoint en ligne, avec le compte Microsoft | rendu parfait pour les trois, peu de code | internet obligatoire, seulement les fichiers OneDrive, connexion Microsoft dans Cortex, interface de Microsoft, résultat de Claude visible après la synchronisation OneDrive |
 | **3. Mélange** (choisie) | Word dans Cortex (A ci-dessus) ; Excel et PowerPoint : aperçu fidèle + « Ouvrir dans Excel / PowerPoint » | aucun risque pour les fichiers, hors ligne ; un éditeur pourra être ajouté plus tard | les retouches manuelles Excel et PowerPoint ne se font pas dans Cortex |
 
-L'utilisateur a choisi **3**.
+L'utilisateur a choisi **3**, puis a apporté une liste de suites libres. Elle a été passée en revue :
+
+| Suite | Verdict |
+|---|---|
+| **LibreOffice** (MPL 2.0 / LGPL) | Retenue de deux façons : **convertisseur en PDF** sans affichage (`soffice --headless --convert-to pdf`), pour l'export et l'aperçu sans Microsoft Office ; et **ZetaOffice** (LibreOffice compilé en WebAssembly, hors ligne, pilotable en JavaScript par UNO via `zetajs`, MIT), candidat d'éditeur Excel/PowerPoint dans Cortex |
+| **ONLYOFFICE** (AGPL v3) | Candidat d'éditeur : ses éditeurs web tournent dans le navigateur sans serveur (conversion `x2t` en WebAssembly, comme le projet `ranuts/document`). Meilleure fidélité libre avec les formats Microsoft. L'intégrer impose de passer Cortex sous **AGPL** : décision du propriétaire du projet |
+| Apache OpenOffice (Apache 2.0) | Écartée : quasi plus développée, formats Microsoft moins bien gérés que LibreOffice |
+| Collabora Online (MPL 2.0) | Écartée : serveur Linux (Docker), trop lourd pour une appli de bureau Windows |
+| Calligra (GPL/LGPL) | Écartée : formats Microsoft mal gérés |
+| ElixirOffice | Écartée : projet trop petit pour lui confier des fichiers |
+
+Conséquences :
+- l'étape Word ne change pas (docx-editor), sauf l'ajout de LibreOffice pour l'export PDF ;
+- l'étape Excel/PowerPoint commence par un **essai d'éditeur intégré** (section 3) ; l'option 3 en devient le repli.
+
+ZetaOffice et ONLYOFFICE **réécrivent tout le fichier** à l'enregistrement, contrairement à docx-editor. C'est pourquoi ils ne remplacent pas docx-editor pour Word, et pourquoi l'essai juge la fidélité de l'enregistrement, pas seulement l'affichage.
 
 ## Conception
 
@@ -106,10 +120,31 @@ Si le CV casse, on s'arrête et on revient vers l'utilisateur pour passer à B p
 - **Modifié ailleurs pendant qu'il est ouvert** (Word, OneDrive, un autre PC) : sans modifications en attente, l'éditeur recharge tout seul. Avec des modifications en attente, on demande « Garder ma version / Prendre celle du disque », et la version écartée va dans l'historique.
 - Polices : sans la police du CV sur le PC, docx-editor mesure avec une police de remplacement. On utilise les polices installées sur le PC si l'éditeur le permet, et on n'ajoute un paquet de polices que si la validation sur le CV montre que c'est nécessaire. Choix laissé au builder.
 
-### 3. Aperçu Excel et PowerPoint (mode moi, étape 2)
+### 3. Excel et PowerPoint (mode moi, étape 2)
 
-- **Aperçu fidèle par conversion en PDF** (choix de conception) : si Office est installé, Cortex fait convertir le fichier en PDF par Excel ou PowerPoint (même mécanisme que l'export, section 6) et l'affiche dans le lecteur PDF existant. Le PDF d'aperçu est un **cache propre au PC**, hors du vault, dans `~/.cortex/data`, indexé par chemin + mtime + taille. Il est refait quand le fichier change (Claude, Excel, PowerPoint) et un indicateur « Mise à jour de l'aperçu… » s'affiche pendant ce temps.
-- **Sans Office** : la vue texte actuelle (feuilles en colonnes, diapos en texte), avec la mention « Aperçu fidèle : nécessite Excel / PowerPoint sur ce PC ». Le builder peut ajouter un rendu JavaScript sous licence MIT si un essai sur des fichiers réels montre qu'il est fiable. Ce n'est pas exigé.
+**3a. D'abord, un essai d'éditeur intégré**
+
+Essai jetable, sur des .xlsx et .pptx réels de l'utilisateur (il les fournit), de deux candidats :
+- **ZetaOffice** (LibreOffice en WebAssembly, `zetajs`) : à essayer en premier, pas de question de licence ;
+- **ONLYOFFICE dans le navigateur** (éditeurs web + `x2t` en WebAssembly) : seulement si le propriétaire de Cortex accepte l'AGPL. Sinon, on ne l'essaie pas.
+
+Critères, notés avec l'utilisateur :
+1. **Fidélité de l'enregistrement** : après une petite modification puis un enregistrement, le fichier s'ouvre dans Excel/PowerPoint sans réparation, et graphiques, formules, tableaux croisés, animations et mises en page sont intacts.
+2. Fidélité de l'affichage.
+3. Retouche de texte et de mise en forme.
+4. Fonctionnement **hors ligne**, sans CDN : les fichiers de l'éditeur sont livrés avec Cortex ou téléchargés une fois avec l'accord de l'utilisateur, comme le modèle de recherche par le sens.
+5. Poids et temps d'ouverture acceptables dans Electron.
+
+Résultat :
+- un candidat passe : il devient l'éditeur Excel/PowerPoint de Cortex. Cette sous-section est alors complétée (intégration, enregistrement automatique, verrou pendant que Claude modifie, comme pour Word section 2) avant de coder ;
+- aucun ne passe : on applique le repli 3b.
+
+Les outils Claude (section 4), l'historique (section 5) et l'export (section 6) ne dépendent pas de ce choix.
+
+**3b. Repli : aperçu fidèle et « Ouvrir dans Excel / PowerPoint »**
+
+- **Aperçu fidèle par conversion en PDF** (choix de conception) : Cortex fait convertir le fichier en PDF par Excel ou PowerPoint, sinon par LibreOffice (même mécanisme que l'export, section 6), et l'affiche dans le lecteur PDF existant. Le PDF d'aperçu est un **cache propre au PC**, hors du vault, dans `~/.cortex/data`, indexé par chemin + mtime + taille. Il est refait quand le fichier change (Claude, Excel, PowerPoint) et un indicateur « Mise à jour de l'aperçu… » s'affiche pendant ce temps.
+- **Ni Office ni LibreOffice** : la vue texte actuelle (feuilles en colonnes, diapos en texte), avec la mention « Aperçu fidèle : nécessite Microsoft Office ou LibreOffice sur ce PC ». Le builder peut ajouter un rendu JavaScript sous licence MIT si un essai sur des fichiers réels montre qu'il est fiable. Ce n'est pas exigé.
 - Un fichier « en ligne uniquement » n'est ni converti ni lu sans le clic « Lire ce fichier », comme aujourd'hui.
 - Barre du document : **Historique**, **Exporter en PDF**, **Ouvrir dans Excel / PowerPoint**, **Demander à Claude**, **Afficher dans l'Explorateur**.
 - Mode moi = « Ouvrir dans Excel / PowerPoint ». Quand l'utilisateur y enregistre, le watcher voit le changement, garde la version et rafraîchit l'aperçu.
@@ -176,9 +211,10 @@ Si le CV casse, on s'arrête et on revient vers l'utilisateur pour passer à B p
 
 - Bouton « Exporter en PDF ». Le PDF est écrit à côté du fichier, même nom, extension `.pdf`. S'il existe déjà, sa version est d'abord gardée dans l'historique du PDF.
 - **Conversion par Office installé** (Windows) : Word, Excel ou PowerPoint convertit le fichier sans s'afficher (automatisation COM depuis le serveur, par exemple un script PowerShell). Rendu identique à Office. Le même mécanisme sert à l'aperçu Excel et PowerPoint (section 3).
-- **Sans Office** :
+- **Sans Microsoft Office, avec LibreOffice installé** : LibreOffice convertit le fichier sans s'afficher (`soffice --headless --convert-to pdf`), avec un profil LibreOffice temporaire pour ne pas gêner un LibreOffice déjà ouvert. Rendu proche d'Office, pas identique. Vaut pour les trois formats et pour l'aperçu de la section 3b. Cortex ne télécharge ni n'installe LibreOffice.
+- **Ni l'un ni l'autre** :
   - Word : impression en PDF du rendu de l'éditeur (`webContents.printToPDF` dans Electron, la boîte d'impression du navigateur en mode `serve`) ;
-  - Excel et PowerPoint : export indisponible, avec le message « Nécessite Excel / PowerPoint sur ce PC ».
+  - Excel et PowerPoint : export indisponible, avec le message « Nécessite Microsoft Office ou LibreOffice sur ce PC ».
 
   L'interface indique quel moyen a été utilisé.
 - Les enregistrements en attente sont faits avant l'export.
@@ -187,7 +223,7 @@ Si le CV casse, on s'arrête et on revient vers l'utilisateur pour passer à B p
 
 - La façon de compiler et livrer le bundle de l'éditeur Word, en respectant « marche après `npm install`, construit en release ».
 - Le format exact des repères (paragraphe, cellule, forme, diapo) et du schéma JSON des opérations.
-- La façon de piloter Office (PowerShell + COM ou autre), son délai maximal, la détection de Word/Excel/PowerPoint, et le fait que deux conversions ne se lancent pas en même temps.
+- La façon de piloter Office (PowerShell + COM ou autre) et LibreOffice, leur délai maximal, la détection de Word/Excel/PowerPoint et de `soffice.exe`, et le fait que deux conversions ne se lancent pas en même temps.
 - La taille de page du plan Excel.
 - Les détails de l'interface (icônes, emplacement des boutons, textes), dans le style de Cortex.
 - Le découpage en suites de tests. Au minimum :
@@ -204,3 +240,5 @@ Si le CV casse, on s'arrête et on revient vers l'utilisateur pour passer à B p
 - Fidélité DOCX de docx-editor : https://www.docx-editor.dev/docs/2.x/docx-fidelity
 - Univer, import/export .xlsx réservé à la version Pro : https://docs.univer.ai/guides/sheets/features/import-export
 - Licence de SuperDoc (AGPL) : https://cdn.jsdelivr.net/npm/superdoc@2.11.0/README.md
+- ZetaOffice / LibreOffice WebAssembly : https://www.theregister.com/2025/02/13/libreoffice_wasm_zetaoffice/, https://npmjs.com/package/zetajs, https://cib.de/en/?p=121893
+- ONLYOFFICE Docs (AGPL v3) : https://github.com/onlyoffice/documentserver ; dans le navigateur : https://github.com/ranuts/document/wiki

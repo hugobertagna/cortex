@@ -9,9 +9,9 @@
 - **Serveur** : il réécrit les .docx avec un zip maison (`lib/ooxml.js`, parties non touchées recopiées octet pour octet) et applique les opérations de Claude (`lib/docx-edit.js`).
 - **Historique** : `lib/history.js` garde des versions binaires.
 - **Droits de Claude** : un registre (`lib/office.js`) limite ses modifications au fichier ouvert dans la conversation.
-- **Export** : `lib/office-pdf.js` exporte en PDF avec Word (COM via PowerShell).
+- **Export** : `lib/office-pdf.js` exporte en PDF avec Word (COM via PowerShell), sinon avec LibreOffice en mode sans affichage, sinon par l'impression de l'éditeur.
 
-**Tech Stack :** Node ≥ 20 (zlib), Electron 45, esbuild, React 19, `@docx-editor.dev/react` + `@docx-editor.dev/core` (Apache 2.0), PowerShell + COM Word (Windows).
+**Tech Stack :** Node ≥ 20 (zlib), Electron 45, esbuild, React 19, `@docx-editor.dev/react` + `@docx-editor.dev/core` (Apache 2.0), PowerShell + COM Word (Windows), LibreOffice `soffice --headless` s'il est installé.
 
 **Spec :** `docs/superpowers/specs/2026-12-01-office-design.md` (sections 1, 2, 4 pour Word, 5, 6). Lire la spec avec ce plan.
 
@@ -280,7 +280,9 @@
 - Produces :
   - `hasWord() => Promise<boolean>` ;
   - `wordToPdf(srcDocx, destPdf, { timeoutMs = 90000 }) => Promise<void>` : PowerShell `-NoProfile -NonInteractive`, `New-Object -ComObject Word.Application`, `Visible = $false`, `Documents.Open(src, ReadOnly=$true)`, `ExportAsFixedFormat(dest, 17)`, `Close`, `Quit` dans un `finally`. Une conversion à la fois (file d'attente). Les chemins passent en variables d'environnement, jamais interpolés dans le script.
-  - `POST /api/office/export-pdf { id, method?: 'word' }` → `{ ok, pdfId, method: 'word' }`. Ou 501 `{ error, fallback: 'print' }` si Word est absent. Le PDF est converti dans un dossier temporaire, puis posé par `vault.replaceFile(pdfId, buf, { reason: 'export', allowCloud: true })` : l'ancien PDF est gardé avant, même s'il est en ligne seulement, car c'est le clic de l'utilisateur.
+  - `findSoffice() => string|null` : `soffice.exe` dans `%ProgramFiles%\LibreOffice\program\`, `%ProgramFiles(x86)%\LibreOffice\program\`, puis dans le `PATH` (`soffice` hors Windows). Résultat mis en cache.
+  - `libreToPdf(src, destPdf, { timeoutMs = 120000 }) => Promise<void>` : `execFile(soffice, ['--headless', '--norestore', '-env:UserInstallation=' + fileUrl(<dossier temporaire neuf>), '--convert-to', 'pdf', '--outdir', <dossier temporaire>, src])`, sans shell. Le PDF produit (`<nom>.pdf` dans `--outdir`) est déplacé vers `destPdf`, et le profil temporaire est supprimé. Même file d'attente que `wordToPdf`.
+  - `POST /api/office/export-pdf { id }` → `{ ok, pdfId, method: 'word' | 'libreoffice' }`. Ordre : Word si `hasWord()`, sinon LibreOffice si `findSoffice()`. Si aucun des deux : 501 `{ error, fallback: 'print' }`. Le PDF est converti dans un dossier temporaire, puis posé par `vault.replaceFile(pdfId, buf, { reason: 'export', allowCloud: true })` : l'ancien PDF est gardé avant, même s'il est en ligne seulement, car c'est le clic de l'utilisateur.
   - Repli :
     - Electron : `cortexApp.printDocx(id) => Promise<{ ok, pdfId }>`. Une fenêtre cachée charge `/print-docx.html?id=`, qui monte l'éditeur en lecture seule. `webContents.printToPDF({ printBackground: true, pageSize: 'A4' })` produit les octets, envoyés en `PUT /api/office/pdf { id, data }`, qui passe par `replaceFile` comme ci-dessus.
     - Mode `serve` : `window.open('/print-docx.html?id=…&print=1')`, qui appelle `window.print()`.
@@ -288,11 +290,13 @@
 - [ ] **Step 1 : Écrire le test qui échoue** (`test/test_office_pdf.js`) :
   - le script PowerShell généré contient `ExportAsFixedFormat` et ne contient pas les chemins en clair (ils passent par `env`) ;
   - `replaceFile` sur un PDF existant garde l'ancien (2 versions, la plus récente `reason: 'export'`) ;
-  - sur un PDF « en ligne uniquement » avec `allowCloud: true`, l'ancien est lu et gardé ; sans `allowCloud`, erreur.
+  - sur un PDF « en ligne uniquement » avec `allowCloud: true`, l'ancien est lu et gardé ; sans `allowCloud`, erreur ;
+  - `libreToPdf` avec `findSoffice` pointé vers un **faux `soffice`** : un script Node rendu exécutable dans le dossier de test (et un `.cmd` sous Windows), qui écrit un PDF minimal dans `--outdir`. Il reçoit les arguments en tableau, sans shell (un nom de fichier `CV & "moi".docx` arrive intact au faux soffice). Le PDF arrive à `destPdf`, et le profil temporaire est supprimé ;
+  - choix du moyen : Word absent + faux soffice présent donne `method: 'libreoffice'` ; ni l'un ni l'autre donne 501 avec `fallback: 'print'`.
 
-  Hors Windows, `hasWord()` vaut `false` sans lancer PowerShell. Sous Windows sans Word, il vaut aussi `false` : le test n'appelle `wordToPdf` réellement que si `CORTEX_TEST_WORD=1`.
+  Hors Windows, `hasWord()` vaut `false` sans lancer PowerShell. Sous Windows sans Word, il vaut aussi `false` : le test n'appelle `wordToPdf` réellement que si `CORTEX_TEST_WORD=1`, et le vrai LibreOffice que si `CORTEX_TEST_SOFFICE=1`.
 - [ ] **Step 2 :** `npm test -- office_pdf`. Attendu : ÉCHEC.
-- [ ] **Step 3 :** Implémenter `lib/office-pdf.js`, la route, l'IPC, la page d'impression et le bouton. L'interface dit « PDF créé avec Word » ou « PDF créé depuis l'aperçu de Cortex ».
+- [ ] **Step 3 :** Implémenter `lib/office-pdf.js`, la route, l'IPC, la page d'impression et le bouton. L'interface dit « PDF créé avec Word », « PDF créé avec LibreOffice » ou « PDF créé depuis l'aperçu de Cortex ».
 - [ ] **Step 4 :** `npm test -- office_pdf`. Attendu : PASS. Puis à la main sous Windows avec Word : exporter `Contrat.docx`, réexporter, et l'historique du PDF a 2 versions. Le décrire dans la PR.
 - [ ] **Step 5 : Commit** — `feat(office): export Word documents to PDF and keep the previous PDF`
 
