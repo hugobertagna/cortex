@@ -11,7 +11,7 @@ const ROOT = path.join(__dirname, '..');
 const files = [];
 const walk = (dir) => {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-    if (['node_modules', 'dist', '.git', 'vault'].includes(e.name)) continue;
+    if (['node_modules', 'dist', '.git', 'vault', 'vendor-built'].includes(e.name)) continue;
     const full = path.join(dir, e.name);
     if (e.isDirectory()) walk(full); else if (e.name.endsWith('.js')) files.push(full);
   }
@@ -45,7 +45,12 @@ const get = async (u) => { const r = await fetch(`http://127.0.0.1:${port}${u}`)
   await get('/api/mounts');
   await get('/api/machines');
   await get('/api/conflicts');
-  console.log('serveur OK (démarrage, notes, recherche, graphe, sources)');
+  // the Word editor bundle is built by `npm run build:editor` (postinstall); without it the editor cannot open
+  for (const f of ['docx-editor.js', 'docx-editor.css']) {
+    const r = await fetch(`http://127.0.0.1:${port}/vendor/${f}`);
+    if (!r.ok) throw new Error(`/vendor/${f} → ${r.status} (npm run build:editor)`);
+  }
+  console.log('serveur OK (démarrage, notes, recherche, graphe, sources, éditeur Word)');
 })().then(() => 0, (e) => { console.error('ÉCHEC :', e.message, '\n' + log); return 1; }).then((code) => {
   // let the server process end before this one does (Windows aborts on a pipe still closing)
   process.exitCode = code;

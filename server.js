@@ -38,6 +38,9 @@ const VENDOR = {
   'xterm.css': 'node_modules/@xterm/xterm/css/xterm.css',
   'addon-fit.js': 'node_modules/@xterm/addon-fit/lib/addon-fit.js',
   '3d-force-graph.js': 'node_modules/3d-force-graph/dist/3d-force-graph.min.js',
+  // built by scripts/build-editor.js (npm run build:editor), not shipped in git
+  'docx-editor.js': 'public/vendor-built/docx-editor.js',
+  'docx-editor.css': 'public/vendor-built/docx-editor.css',
 };
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
