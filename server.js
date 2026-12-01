@@ -136,7 +136,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
         if (before && fs.existsSync(f)) {
           try { if (fs.readFileSync(f, 'utf8') !== before.content) vault.history.snapshot(id, before.content, before.mtime, { force: true, reason: 'external' }); } catch { /* unreadable */ }
         }
-        if (/\.(docx|pdf)$/i.test(f) && fs.existsSync(f)) { try { vault.snapshotExternal(id); } catch { /* unreadable */ } }
+        if (/\.(docx|pdf)$/i.test(f) && fs.existsSync(f)) { vault.snapshotExternal(id).catch(() => { /* unreadable */ }); }
         if (fs.existsSync(f)) vault._loadFile(f);
         else vault.notes.delete(id);
         ids.push(id);

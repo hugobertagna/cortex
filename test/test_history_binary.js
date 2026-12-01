@@ -129,5 +129,45 @@ async function fresh(name) {
     assert.strictEqual(l.length, 2); assert.strictEqual(l[0].reason, 'ocr'); assert.strictEqual(l[0].ext, 'pdf');
     assert.ok(fs.readFileSync(v.history.getFilePath('a.pdf', l[1].ts)).equals(pdf1));
   }
+  // existing file too big to keep versions of: not replaced, no version
+  {
+    const { v, file } = await fresh('hb8');
+    fs.truncateSync(file, 41 * 1024 * 1024); // sparse-ish, bigger than MAX_DOC_BYTES
+    assert.throws(() => v.writeOffice('Contrat.docx', variant(2)), /trop gros/);
+    assert.strictEqual(fs.statSync(file).size, 41 * 1024 * 1024, 'not replaced');
+    assert.strictEqual(v.history.list('Contrat.docx').length, 0, 'no version');
+    assert.strictEqual(v.history.snapshotFile('Contrat.docx', file, { reason: 'external' }), false);
+    fs.unlinkSync(file);
+  }
+  // external change of a tracked file that became online only: not read, no version
+  {
+    const { v, file } = await fresh('hb9');
+    v.trackFile('Contrat.docx');
+    fs.writeFileSync(file, variant(9));
+    v.cloud = { isCloudOnly: async () => true };
+    const realRead = fs.readFileSync;
+    let reads = 0;
+    fs.readFileSync = function (p, ...a) { if (String(p) === file) reads++; return realRead.call(this, p, ...a); };
+    try { assert.strictEqual(await v.snapshotExternal('Contrat.docx'), false); } finally { fs.readFileSync = realRead; }
+    assert.strictEqual(reads, 0, 'online-only file not read');
+    assert.strictEqual(v.history.list('Contrat.docx').length, 1);
+    v.cloud = { isCloudOnly: async () => false };
+    assert.strictEqual(await v.snapshotExternal('Contrat.docx'), true, 'on the PC: kept');
+    assert.strictEqual(v.history.list('Contrat.docx')[0].reason, 'external');
+  }
+  // list() does not hash the version files again
+  {
+    const { v } = await fresh('hb10');
+    for (let i = 0; i < 4; i++) v.writeOffice('Contrat.docx', variant(200 + i), { reason: 'ai' });
+    const hist = v.history.dir;
+    const realRead = fs.readFileSync;
+    const seen = [];
+    fs.readFileSync = function (p, ...a) { if (String(p).startsWith(hist) && !String(p).endsWith('meta.json')) seen.push(String(p)); return realRead.call(this, p, ...a); };
+    let l;
+    try { l = v.history.list('Contrat.docx'); } finally { fs.readFileSync = realRead; }
+    assert.strictEqual(l.length, 5);
+    assert.deepStrictEqual(seen, [], 'hashes come from meta.json');
+    assert.ok(l.every((x) => /^[0-9a-f]{40}$/.test(x.hash)));
+  }
   console.log('history binary ok');
 })().catch((e) => { console.error(e); process.exit(1); });
