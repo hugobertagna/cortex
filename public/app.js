@@ -1821,7 +1821,7 @@ async function exportDocPdf() {
   if (!id || btn.disabled) return;
   btn.disabled = true;
   const label = btn.textContent;
-  btn.textContent = 'Export en cours…';
+  btn.textContent = 'Conversion par Word… (jusqu’à une minute)';
   try {
     await flushDocSave(); // the PDF shows what is on the screen
     if (docState.dirty || docState.conflict) { toast('Export annulé : le document n’a pas pu être enregistré' + (docState.lastError ? ' (' + docState.lastError + ')' : ''), 4000); return; }

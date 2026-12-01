@@ -41,6 +41,29 @@ function fakeSoffice(dir) {
     assert.ok(!/[A-Za-z]:\\|\.docx|\.pdf/.test(s), 'no path in the script');
   }
 
+  // only the Word instance Cortex created is ever quit or killed: its PID is recorded, Quit is conditional
+  {
+    const s = officePdf.wordScript();
+    assert.ok(s.includes('Get-Process WINWORD') && s.includes('$env:CORTEX_PIDFILE') && s.includes('Set-Content'), 'the new Word PID is recorded');
+    assert.ok(/if \(\$own -and \$word -ne \$null\) \{ try \{ \$word\.Quit/.test(s), 'Quit only when the instance is ours');
+    assert.ok(/\$word\.Documents\.Count -eq 0/.test(s), "a Word that already has documents is the user's");
+    assert.strictEqual(s.split('Quit').length, 2, 'a single, conditional Quit');
+    assert.strictEqual(officePdf.recordedPid(path.join(scratch, 'no-such.pid')), 0);
+  }
+
+  // temporary-folder cleanup that fails (EBUSY: a program still holds a file) never replaces the real error
+  {
+    const d = fs.mkdtempSync(path.join(scratch, 'pdf0-'));
+    const bad = path.join(d, 'bad.js');
+    fs.writeFileSync(bad, "console.error('conversion impossible'); process.exit(3);");
+    const realRm = fs.rmSync;
+    fs.rmSync = () => { throw Object.assign(new Error('EBUSY: resource busy'), { code: 'EBUSY' }); };
+    try {
+      officePdf.rmQuiet(d); // does not throw
+      await assert.rejects(() => officePdf.libreToPdf(path.join(d, 'x.docx'), path.join(d, 'x.pdf'), { soffice: bad }), (e) => /conversion impossible/.test(e.message) && !/EBUSY/.test(e.message));
+    } finally { fs.rmSync = realRm; }
+  }
+
   // replaceFile on a PDF: the old one is kept
   {
     const root = fs.mkdtempSync(path.join(scratch, 'pdf1-'));
@@ -156,12 +179,18 @@ function fakeSoffice(dir) {
   // the real programs, only when asked (Word is not started by the default run)
   if (process.env.CORTEX_TEST_WORD === '1') {
     assert.strictEqual(await officePdf.hasWord(), true, 'Word is installed');
+    const pids = () => require('child_process').execFileSync('powershell.exe', ['-NoProfile', '-Command', 'Get-Process WINWORD -ErrorAction SilentlyContinue | ForEach-Object { $_.Id }'], { encoding: 'utf8' }).split(/\s+/).filter(Boolean);
+    const wordBefore = pids();
     const d = fs.mkdtempSync(path.join(scratch, 'word-'));
     fs.writeFileSync(path.join(d, 'Contrat.docx'), orig);
     await officePdf.wordToPdf(path.join(d, 'Contrat.docx'), path.join(d, 'Contrat.pdf'));
     const out = fs.readFileSync(path.join(d, 'Contrat.pdf'));
     assert.ok(out.slice(0, 5).toString() === '%PDF-' && out.length > 1000, 'a real PDF from Word');
-    console.log('(Word réel : PDF de ' + out.length + ' octets)');
+    await new Promise((r) => setTimeout(r, 3000)); // Word takes a moment to leave
+    const wordAfter = pids();
+    assert.deepStrictEqual(wordAfter.filter((x) => !wordBefore.includes(x)), [], 'no WINWORD left by the export');
+    assert.deepStrictEqual(wordBefore.filter((x) => !wordAfter.includes(x)), [], "the user's Word is still there");
+    console.log('(Word réel : PDF de ' + out.length + ' octets ; WINWORD avant ' + wordBefore.length + ', après ' + wordAfter.length + ')');
   }
   if (process.env.CORTEX_TEST_SOFFICE === '1') {
     officePdf.forgetSoffice();

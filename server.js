@@ -568,7 +568,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
         return send(res, 200, { ok: true, pdfId, method: word ? 'word' : 'libreoffice' });
       } catch (e) {
         return officeFail(e.code === 'locked' ? Object.assign(e, { message: 'Le PDF est ouvert dans une autre application : ferme-le pour le remplacer' }) : e.status ? e : Object.assign(e, { status: 500 }));
-      } finally { if (dir) fs.rmSync(dir, { recursive: true, force: true }); }
+      } finally { if (dir) officePdf.rmQuiet(dir); }
     }
     if (p === '/api/office/pdf' && m === 'PUT') { // the PDF made by Electron's printToPDF (no Word, no LibreOffice)
       const { id, data } = await readBody(req, 60 * 1024 * 1024);
