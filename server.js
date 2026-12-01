@@ -20,6 +20,7 @@ const machine = require('./lib/machine'); // several PCs: this PC's identity, po
 const conflicts = require('./lib/conflicts'); // OneDrive conflict copies ("Note-NOMDUPC.md")
 const catalogue = require('./lib/catalogue'); // what each PC has on its own disks, seen from the others
 const term = require('./lib/term'); // integrated terminal
+const office = require('./lib/office'); // the assistant's right to edit a Word document
 
 // Which engine answers: the Claude account when signed in, else an API key if one is set.
 async function aiEngines() {
@@ -313,6 +314,8 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       const ctrl = new AbortController();
       res.on('close', () => { if (!res.writableEnded) ctrl.abort(); });
       const emit = (ev) => { if (!res.writableEnded) res.write(`data: ${JSON.stringify(ev)}\n\n`); };
+      const ctxNote = typeof context?.note === 'string' ? vault.notes.get(context.note) : null;
+      if (ctxNote && ctxNote.kind === 'doc' && /\.docx$/i.test(ctxNote.file)) office.grant(String(chatId), ctxNote.id); // one document per chat
       const { engine } = await aiEngines();
       const args = { vault, chatId: String(chatId), text: text.slice(0, 20000), context, emit, signal: ctrl.signal, model: models.getModel(model).id, effort: models.getEffort(effort), profile: useProfile === false ? null : profile.promptText() };
       if (engine === 'account') await aiClaude.ask(args);
@@ -447,6 +450,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     if (p === '/api/note' && m === 'GET') {
       const n = vault.read(q.get('id'));
       if (!n) return send(res, 404, { error: 'Note not found' });
+      if (n.kind === 'pdf') vault.trackFile(n.id); // opened in Cortex: its versions survive a regeneration outside (nothing for online-only files)
       const extra = n.kind === 'pdf' ? { numPages: n.numPages, textStatus: n.textStatus, textError: n.textError || null, size: n.size, fileUrl: '/api/file?id=' + encodeURIComponent(n.id), filePath: n.file }
         : n.kind === 'mail' ? { mail: n.mail } : n.kind === 'event' ? { event: n.event } : n.kind === 'remote' ? { remote: n.remote }
         : n.kind === 'doc' ? { docType: n.docType, typeLabel: TYPE_LABEL['.' + n.docType], textStatus: n.textStatus, textError: n.textError || null, size: n.size, filePath: n.file } : {};
@@ -488,6 +492,39 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       const n = vault.write(id, content);
       return send(res, 200, { ok: true, id: n.id, mtime: n.mtime });
     }
+    // ---------- Word documents ----------
+    const officeFail = (e) => send(res, e.status || (e.code === 'locked' ? 423 : 500), { error: e.message, ...(e.cloud ? { cloud: true } : {}), ...(e.code === 'locked' ? { code: 'locked' } : {}) });
+    if (p === '/api/office' && m === 'GET') {
+      const id = String(q.get('id') || '');
+      const n = vault.notes.get(id);
+      if (!n || n.kind !== 'doc' || !/\.docx$/i.test(n.file)) return send(res, 404, { error: 'Document introuvable' });
+      if (n.textStatus === 'cloud' || n.textStatus === 'pending') return send(res, 409, { error: "Ce document n'est pas encore lu (fichier en ligne) : ouvre-le d'abord", cloud: true });
+      vault.trackFile(id);
+      let buf;
+      try { buf = fs.readFileSync(vault.safePath(id)); } catch { return send(res, 404, { error: 'Document introuvable' }); }
+      res.writeHead(200, { 'Content-Type': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+      return res.end(buf);
+    }
+    if (p === '/api/office' && m === 'PUT') {
+      const { id, data, typing } = await readBody(req, 60 * 1024 * 1024); // base64 of up to 40 MB
+      if (!id || typeof data !== 'string' || !/\.docx$/i.test(String(id))) return send(res, 400, { error: 'id (.docx) and data required' });
+      try {
+        const n = vault.writeOffice(String(id), Buffer.from(data, 'base64'), { reason: 'edit', typing: !!typing });
+        return send(res, 200, { ok: true, mtime: n.mtime });
+      } catch (e) {
+        if (e.code === 'locked') return send(res, 423, { error: 'Le document est ouvert dans Word : ferme-le pour enregistrer depuis Cortex', code: 'locked' });
+        return send(res, 400, { error: e.message });
+      }
+    }
+    if (p === '/api/office/outline' && m === 'GET') {
+      const id = String(q.get('id') || '');
+      if (!office.allowed(String(q.get('chatId') || ''), id)) return send(res, 403, { error: 'Claude ne peut lire que le document ouvert dans cette conversation' });
+      try { return send(res, 200, office.outline(vault, id)); } catch (e) { return officeFail(e); }
+    }
+    if (p === '/api/office/edit' && m === 'POST') {
+      const { chatId, id, ops } = await readBody(req);
+      try { return send(res, 200, office.edit(vault, String(chatId || ''), String(id || ''), ops)); } catch (e) { return officeFail(e); }
+    }
     // ---------- version history ----------
     if (p === '/api/history' && m === 'GET') {
       const id = vault.read(q.get('id'))?.id || q.get('id');
@@ -497,8 +534,25 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       const content = vault.history.get(q.get('id'), q.get('ts'));
       return content == null ? send(res, 404, { error: 'Version introuvable' }) : send(res, 200, { content });
     }
+    if (p === '/api/history/file' && m === 'GET') {
+      const f = vault.history.getFilePath(String(q.get('id') || ''), q.get('ts'));
+      if (!f) return send(res, 404, { error: 'Version introuvable' });
+      res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+      return res.end(fs.readFileSync(f));
+    }
     if (p === '/api/history/restore' && m === 'POST') {
       const { id, ts } = await readBody(req);
+      const bin = vault.history.getFilePath(id, ts);
+      if (bin) { // Word / PDF: the current state is kept first (writeOffice / replaceFile snapshot it), then the version comes back
+        try {
+          const buf = fs.readFileSync(bin);
+          const n = /\.docx$/i.test(String(id)) ? vault.writeOffice(id, buf, { reason: 'restore' }) : vault.replaceFile(id, buf, { reason: 'restore' });
+          return send(res, 200, { ok: true, id: n.id, mtime: n.mtime });
+        } catch (e) {
+          if (e.code === 'locked') return send(res, 423, { error: 'Le fichier est ouvert dans Word : ferme-le pour restaurer', code: 'locked' });
+          return send(res, 400, { error: e.message });
+        }
+      }
       const content = vault.history.get(id, ts);
       if (content == null) return send(res, 404, { error: 'Version introuvable' });
       const n = vault.write(id, content, { force: true, reason: 'restore' }); // the replaced version stays in the history

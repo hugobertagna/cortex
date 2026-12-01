@@ -1,0 +1,102 @@
+// Word and PDF routes of the server: /api/office*, binary history, and the assistant's right to edit.
+const fs = require('fs');
+const path = require('path');
+const assert = require('assert');
+const [repo, scratch] = require('./env').args;
+const { extractDoc } = require(repo + '/lib/docs');
+const { docxOutline } = require(repo + '/lib/docx-edit');
+
+const orig = fs.readFileSync(path.join(__dirname, 'fixtures', 'docs', 'Contrat.docx'));
+const pdf = (n) => Buffer.from(['%PDF-1.4','1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj','2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj','3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>endobj','trailer<</Root 1 0 R/Size 4>>','%' + n, '%%EOF'].join(String.fromCharCode(10))); // a tiny valid PDF; n makes the bytes differ
+const until = async (fn, what) => { for (let i = 0; i < 400; i++) { if (await fn()) return; await new Promise((r) => setTimeout(r, 25)); } throw new Error('délai dépassé : ' + what); };
+
+(async () => {
+  const vaultDir = fs.mkdtempSync(path.join(scratch, 'office-api-'));
+  fs.writeFileSync(path.join(vaultDir, 'Contrat.docx'), orig);
+  fs.writeFileSync(path.join(vaultDir, 'Autre.docx'), orig);
+  fs.writeFileSync(path.join(vaultDir, 'a.pdf'), Buffer.from('%PDF-1.4\n1'));
+  const srv = await require(repo + '/server').startServer({ vaultDir, port: 0, log: () => {} });
+  srv.vault.pdfCache = { get: () => ({ pages: ['x'] }), set() {} }; // no real PDF parsing here
+  fs.writeFileSync(path.join(vaultDir, 'a.pdf'), pdf(1));
+  srv.vault._loadFile(path.join(vaultDir, 'a.pdf'));
+  const office = require(repo + '/lib/office');
+  const H = { 'X-Cortex': '1', 'Content-Type': 'application/json' };
+  const api = (p, method = 'GET', body) => fetch(srv.url + p, { method, headers: method === 'GET' ? {} : H, body: body ? JSON.stringify(body) : undefined });
+  const settled = (id) => until(() => { const n = srv.vault.notes.get(id); return n && n.textStatus !== 'pending'; }, id);
+  try {
+    await settled('Contrat.docx'); await settled('Autre.docx'); await settled('a.pdf');
+
+    // read the bytes: tracks the file
+    let r = await api('/api/office?id=Contrat.docx');
+    assert.strictEqual(r.status, 200);
+    assert.match(r.headers.get('content-type'), /wordprocessingml\.document/);
+    assert.ok(Buffer.from(await r.arrayBuffer()).equals(orig));
+    let h = await (await api('/api/history?id=Contrat.docx')).json();
+    assert.strictEqual(h.versions.length, 1);
+    assert.strictEqual(h.versions[0].ext, 'docx');
+    assert.strictEqual((await api('/api/office?id=Nope.docx')).status, 404);
+
+    // write
+    const b2 = Buffer.concat([orig, Buffer.from('#2')]);
+    r = await api('/api/office', 'PUT', { id: 'Contrat.docx', data: b2.toString('base64'), typing: true });
+    assert.strictEqual(r.status, 200);
+    assert.ok((await r.json()).mtime > 0);
+    assert.ok(fs.readFileSync(path.join(vaultDir, 'Contrat.docx')).equals(b2));
+    assert.strictEqual((await api('/api/office', 'PUT', { id: 'Contrat.md', data: 'AA==' })).status, 400);
+
+    // history bytes + restore
+    h = await (await api('/api/history?id=Contrat.docx')).json();
+    const first = h.versions[h.versions.length - 1];
+    r = await api('/api/history/file?id=Contrat.docx&ts=' + first.ts);
+    assert.strictEqual(r.status, 200);
+    assert.ok(Buffer.from(await r.arrayBuffer()).equals(orig));
+    assert.strictEqual((await api('/api/history/file?id=Contrat.docx&ts=../x')).status, 404);
+    r = await api('/api/history/restore', 'POST', { id: 'Contrat.docx', ts: first.ts });
+    assert.strictEqual(r.status, 200);
+    assert.ok(fs.readFileSync(path.join(vaultDir, 'Contrat.docx')).equals(orig));
+    h = await (await api('/api/history?id=Contrat.docx')).json();
+    assert.strictEqual(h.versions[0].reason, 'restore');
+    assert.ok(h.versions.some((v) => Buffer.from(fs.readFileSync(srv.vault.history.getFilePath('Contrat.docx', v.ts))).equals(b2)), 'the replaced state stays in the history');
+
+    // the right to edit
+    const outlineOf = async (chat) => api('/api/office/outline?id=Contrat.docx&chatId=' + chat);
+    assert.strictEqual((await outlineOf('c1')).status, 403);
+    const op = (id, chatId, ops) => api('/api/office/edit', 'POST', { chatId, id, ops });
+    const para = docxOutline(orig).paragraphs.find((p) => p.text.includes('15 janvier 2027'));
+    const ops = [{ op: 'replace_text', ref: para.ref, find: '15 janvier 2027', replace: '20 février 2027' }];
+    assert.strictEqual((await op('Contrat.docx', 'c1', ops)).status, 403, 'no right yet');
+    office.grant('c1', 'Contrat.docx');
+    assert.strictEqual(office.allowed('c1', 'Contrat.docx'), true);
+    assert.strictEqual(office.allowed('c1', 'Autre.docx'), false);
+    assert.strictEqual(office.allowed('c2', 'Contrat.docx'), false);
+    r = await outlineOf('c1');
+    assert.strictEqual(r.status, 200);
+    assert.ok((await r.json()).paragraphs.length > 3);
+    assert.strictEqual((await op('Autre.docx', 'c1', ops)).status, 403, 'another document');
+    r = await op('Contrat.docx', 'c1', ops);
+    assert.strictEqual(r.status, 200);
+    assert.deepStrictEqual(await r.json(), { ok: true, id: 'Contrat.docx', changed: 1 });
+    assert.ok(extractDoc(path.join(vaultDir, 'Contrat.docx')).text.includes('20 février 2027'));
+    h = await (await api('/api/history?id=Contrat.docx')).json();
+    assert.strictEqual(h.versions[0].reason, 'ai');
+    r = await op('Contrat.docx', 'c1', [{ op: 'replace_text', ref: para.ref, find: 'absent du texte', replace: 'x' }]);
+    assert.strictEqual(r.status, 400);
+    assert.match((await r.json()).error, /opération 1/);
+    // one document per chat
+    office.grant('c1', 'Autre.docx');
+    assert.strictEqual(office.allowed('c1', 'Contrat.docx'), false);
+    assert.strictEqual(office.allowed('c1', 'Autre.docx'), true);
+
+    // a PDF opened in Cortex is tracked: regenerated elsewhere, it keeps its versions
+    assert.strictEqual(srv.vault.isTracked('a.pdf'), false);
+    assert.strictEqual((await api('/api/note?id=a.pdf')).status, 200);
+    assert.strictEqual(srv.vault.isTracked('a.pdf'), true);
+    fs.writeFileSync(path.join(vaultDir, 'a.pdf'), Buffer.from('%PDF-1.4\n2'));
+    await until(() => srv.vault.history.list('a.pdf').length === 2, 'watcher: 2 versions of a.pdf');
+    r = await api('/api/history/restore', 'POST', { id: 'a.pdf', ts: srv.vault.history.list('a.pdf').pop().ts });
+    assert.strictEqual(r.status, 200);
+    assert.ok(fs.readFileSync(path.join(vaultDir, 'a.pdf')).equals(pdf(1)));
+    console.log('office api OK');
+  } finally { srv.close(); srv.server.closeAllConnections?.(); }
+  process.exit(0); // close() leaves the server's background timers (mail cycle, catalogue) running
+})().catch((e) => { console.error(e); process.exit(1); });
