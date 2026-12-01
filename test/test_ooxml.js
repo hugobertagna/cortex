@@ -11,11 +11,34 @@ const tmpFile = (buf, name) => {
   fs.writeFileSync(file, buf);
   return file;
 };
-const src = fs.readFileSync(path.join(__dirname, 'fixtures/docs/Contrat.docx'));
-// no change = every entry byte-identical
-const same = readZip(patchZip(src, new Map()));
-assert.deepStrictEqual(same.names, readZip(src).names);
-for (const n of readZip(src).names) assert.ok(same.readRaw(n).equals(readZip(src).readRaw(n)), n);
+// raw (still compressed) bytes of every entry, read straight from the central directory
+const rawParts = (buf) => {
+  let eocd = buf.length - 22;
+  while (buf.readUInt32LE(eocd) !== 0x06054b50) eocd--;
+  const out = new Map();
+  let p = buf.readUInt32LE(eocd + 16);
+  for (let k = 0; k < buf.readUInt16LE(eocd + 10); k++) {
+    const nlen = buf.readUInt16LE(p + 28), xlen = buf.readUInt16LE(p + 30), clen = buf.readUInt16LE(p + 32);
+    const csize = buf.readUInt32LE(p + 20), local = buf.readUInt32LE(p + 42);
+    const start = local + 30 + buf.readUInt16LE(local + 26) + buf.readUInt16LE(local + 28);
+    out.set(buf.toString('utf8', p + 46, p + 46 + nlen), buf.subarray(start, start + csize));
+    p += 46 + nlen + xlen + clen;
+  }
+  return out;
+};
+const fixture = (n) => fs.readFileSync(path.join(__dirname, 'fixtures/docs', n));
+const src = fixture('Contrat.docx');
+// no change = every entry byte-identical (compressed bytes too), on Word, Excel and PowerPoint files
+for (const n of ['Contrat.docx', 'Budget.xlsx', 'Présentation.pptx']) {
+  const orig = fixture(n);
+  const again = patchZip(orig, new Map());
+  const a = rawParts(orig), b = rawParts(again);
+  assert.deepStrictEqual([...b.keys()], [...a.keys()], n);
+  for (const [name, data] of a) {
+    assert.ok(b.get(name).equals(data), n + ' ' + name);
+    assert.ok(readZip(again).readRaw(name).equals(readZip(orig).readRaw(name)), n + ' ' + name);
+  }
+}
 // one part changed, the others untouched, text re-read by extractDoc
 const xml = readZip(src).read('word/document.xml').replace('Lyon', 'Lyon &amp; Villeurbanne');
 const out = patchZip(src, new Map([['word/document.xml', xml]]));
@@ -30,5 +53,21 @@ const out2 = readZip(patchZip(src, new Map([['word/media/new.png', png], [gone, 
 assert.ok(out2.readRaw('word/media/new.png').equals(png));
 assert.ok(!out2.names.includes(gone));
 assert.strictEqual(out2.read('nope'), null);
+// a damaged central directory is refused, never rewritten partially
+const broken = Buffer.from(src);
+let eocd = broken.length - 22;
+while (broken.readUInt32LE(eocd) !== 0x06054b50) eocd--;
+const second = broken.readUInt32LE(eocd + 16) + 46 + broken.readUInt16LE(broken.readUInt32LE(eocd + 16) + 28)
+  + broken.readUInt16LE(broken.readUInt32LE(eocd + 16) + 30) + broken.readUInt16LE(broken.readUInt32LE(eocd + 16) + 32);
+broken.writeUInt32LE(0, second);
+assert.throws(() => patchZip(broken, new Map()), /abîmée/);
+assert.throws(() => readZip(broken), /abîmée/);
+// the archive comment goes through patchZip
+const note = Buffer.from('commentaire');
+const withNote = Buffer.concat([src.subarray(0, src.length - 2), Buffer.from([note.length, 0]), note]);
+assert.ok(readZip(withNote).names.length > 0);
+const kept = patchZip(withNote, new Map([['word/document.xml', xml]]));
+assert.ok(kept.subarray(kept.length - note.length).equals(note));
+assert.strictEqual(readZip(kept).read('word/document.xml'), xml);
 assert.strictEqual(escXml('a<b>&"c\'😀'), 'a&lt;b&gt;&amp;&quot;c&apos;😀');
 console.log('ooxml tests OK');
