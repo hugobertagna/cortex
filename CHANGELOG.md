@@ -5,6 +5,31 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 
 ## [Non publié]
 
+### Ajouté
+- **Assistant** : choix du modèle (Opus, Sonnet, Fable, Haiku) et de l'effort, comme dans l'appli Claude.
+- **Historique des versions** de chaque note : comparaison et restauration en un clic.
+- **Recherche** tolérante aux accents et aux fautes, avec opérateurs (`"phrase"`, `-exclure`, `#tag`, `titre:`, `dossier:`, `type:`, `apres:`/`avant:`) et extraits surlignés.
+- **Recherche par le sens**, 100 % locale (modèle multilingue téléchargé une fois, à activer).
+- **Journal** : calendrier du mois avec les notes du jour et l'agenda.
+- **Documents** : Word, Excel, PowerPoint, LibreOffice et fichiers texte lus et cherchables ; les fichiers OneDrive « en ligne uniquement » ne sont jamais téléchargés sans accord.
+- **Note « Moi »** : un profil que l'assistant lit, et pour lequel il propose des faits que l'utilisateur accepte ou non.
+- **Mails et agendas** : Gmail (toute la boîte), agendas Google et Outlook (lien iCal), iCloud Calendrier (CalDAV), Outlook / Hotmail par la connexion Microsoft. Synchro en arrière-plan, recherche (`type:mail`, `type:agenda`) et questions à l'assistant.
+- **Mes volumes** : brancher en un clic les OneDrive, Google Drive, Dropbox, iCloud Drive, dossiers usuels et disques.
+- **Explorateur à plusieurs racines**, comme VS Code : « Mes notes », puis chaque disque, cloud et dossier ; un volume peut être dans un autre (le OneDrive dans C:).
+- **Plusieurs PC** :
+  - les volumes sont enregistrés par ce qu'ils sont (« OneDrive personnel → Projets ») et suivent le vault d'un PC à l'autre ;
+  - les comptes mail et agenda sont partagés entre les PC, chiffrés par une phrase secrète ;
+  - les copies de conflit OneDrive se comparent, et on garde une version ou on fusionne ;
+  - chaque PC publie le catalogue de ses fichiers locaux, que les autres PC et l'assistant peuvent chercher (`type:pc`).
+- `Cortex.cmd` pour lancer l'appli depuis les sources, et un script pour créer son raccourci.
+
+### Modifié
+- Les caches (texte des PDF et documents, index de recherche par le sens) sont sur chaque PC (`~/.cortex/data`), plus dans le vault.
+- L'appli installée est plus légère : la version navigateur d'onnxruntime n'est plus embarquée.
+
+### Corrigé
+- Dépendances de build : version corrigée de minimatch (alertes `npm audit`).
+
 ## [1.0.0] - 2026-11-30
 
 Première version publique.

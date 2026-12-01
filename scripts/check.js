@@ -43,6 +43,8 @@ const get = async (u) => { const r = await fetch(`http://127.0.0.1:${port}${u}`)
   if (!hits.some((h) => h.id === 'Projet')) throw new Error('recherche vide');
   await get('/api/graph');
   await get('/api/mounts');
+  await get('/api/machines');
+  await get('/api/conflicts');
   console.log('serveur OK (démarrage, notes, recherche, graphe, sources)');
 })().then(() => 0, (e) => { console.error('ÉCHEC :', e.message, '\n' + log); return 1; }).then((code) => {
   // let the server process end before this one does (Windows aborts on a pipe still closing)
