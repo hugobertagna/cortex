@@ -12,7 +12,7 @@ Le dépôt suit **git flow** : deux branches permanentes, des branches courtes p
 | `release/X.Y.Z` | Préparer une version : numéro, changelog, derniers correctifs. Pas de nouvelle fonctionnalité. | `develop` | `main` **et** `develop` |
 | `hotfix/X.Y.Z` | Corriger en urgence une version publiée. | `main` | `main` **et** `develop` |
 
-On ne pousse jamais directement sur `main`. Sur `develop`, on passe par une pull request (sauf pour un correctif d'une ligne).
+Pas de barrière : chacun peut fusionner ses propres pull requests, sans relecture ni CI obligatoires. La pull request sert surtout de trace (ce qui a changé et pourquoi). Pour un petit changement, un commit direct sur `develop` suffit.
 
 ## Une fonctionnalité
 
@@ -27,8 +27,8 @@ gh pr create --base develop --fill
 
 - Messages de commit au format [Conventional Commits](https://www.conventionalcommits.org/fr/) : `feat(search): …`, `fix(accounts): …`, `docs: …`, `chore: …`.
 - Ajoute une ligne dans `CHANGELOG.md`, section **[Non publié]**.
-- La CI (`.github/workflows/ci.yml`) doit être verte : installation, vérification de syntaxe, démarrage du serveur sur un vault vide.
-- L'autre personne relit la pull request avant de la fusionner dans `develop`.
+- Avant de fusionner, un coup de `npm run check` (syntaxe + démarrage du serveur sur un vault vide) évite les mauvaises surprises.
+- Fusionne toi-même : `gh pr merge --merge --delete-branch`.
 
 ## Une release
 
@@ -45,7 +45,7 @@ git push -u origin release/1.1.0
 gh pr create --base main --title "Release 1.1.0" --fill
 ```
 
-Une fois la pull request vers `main` fusionnée :
+Fusionne-la (`gh pr merge --merge`), puis :
 
 ```powershell
 git switch main
@@ -57,7 +57,7 @@ git merge main          # ramène le numéro de version et le changelog dans dev
 git push
 ```
 
-Le tag déclenche `.github/workflows/release.yml` : il vérifie que le tag correspond à `package.json`, construit l'installeur et la version portable sur Windows, puis publie la release GitHub avec les notes tirées de `CHANGELOG.md`.
+Le tag déclenche `.github/workflows/release.yml` : il vérifie que le tag correspond à `package.json` et que le serveur démarre, construit l'installeur et la version portable sur Windows, puis publie la release GitHub avec les notes tirées de `CHANGELOG.md`. C'est la seule vérification automatique : elle empêche juste de publier un exe qui ne démarre pas.
 
 ## Un correctif urgent
 
@@ -79,12 +79,9 @@ Double-clique `Cortex.cmd`, ou :
 npm install
 npm run app      # appli Electron
 npm run serve    # serveur seul sur http://localhost:4747
-npm run check    # ce que vérifie la CI
+npm run check    # syntaxe + démarrage du serveur
 ```
 
-## Réglages du dépôt (administrateur)
+## Réglage du dépôt (administrateur)
 
-À faire une fois dans *Settings* sur GitHub :
-
-- **Branches** : `develop` comme branche par défaut, pour que les pull requests la visent.
-- **Protection de `main` et `develop`** : pull request obligatoire et CI verte.
+Dans *Settings* → *Branches* sur GitHub : `develop` comme branche par défaut, pour que les pull requests la visent sans y penser. Aucune protection de branche : personne n'est bloqué.

@@ -2,8 +2,8 @@
 
 <!-- En deux ou trois phrases. -->
 
-## Vérifié
+## Pense-bête (rien d'obligatoire)
 
-- [ ] `npm run check` passe
-- [ ] Testé dans l'appli (`Cortex.cmd` ou `npm run app`)
-- [ ] Ligne ajoutée dans `CHANGELOG.md`, section [Non publié]
+- [ ] `npm run check`
+- [ ] Essayé dans l'appli (`Cortex.cmd` ou `npm run app`)
+- [ ] Une ligne dans `CHANGELOG.md`, section [Non publié]
