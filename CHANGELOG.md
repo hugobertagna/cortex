@@ -7,6 +7,7 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 
 ### Ajouté
 - `npm test` : les suites de tests du projet (recherche, documents, mails, Outlook, agendas, volumes, plusieurs PC, comptes partagés, conflits, assistant), sous Windows et Linux, avec faux serveurs.
+- Historique des fichiers Word et PDF (30 versions par fichier) et écriture des .docx par Cortex avec retour en arrière possible.
 
 ## [1.1.0] - 2026-12-01
 
