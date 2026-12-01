@@ -177,6 +177,49 @@ assert.ok(!readZip(cleared).names.includes(CHAIN));
 assert.strictEqual(cellXml(cleared, S1, 'D3'), '<c r="D3" s="2"/>');
 assert.strictEqual(cellXml(cleared, S1, 'D5'), '<c r="D5" s="2"/>');
 assert.match(cellXml(cleared, S1, 'D2'), /<f t="shared" ref="D2:D4" si="0">B2\*C2<\/f>/);
+// a formula Excel could not read is refused (it would "repair" the file and drop it)
+const badFormula = (f, re) => throwsWith(() => edit([set('F2', [[f]])]), new RegExp('^opération 1 \\(set_cells\\) : formule de F2 : .*' + re));
+badFormula('=SOMME(B2;B3)', 'en anglais, avec des virgules, par ex\\. SUM\\(B2,B3\\)');
+badFormula('=SUM(B2;B3)', 'virgules');
+badFormula('=SOMME(B2,B3)', '« SOMME » est un nom de fonction en français');
+badFormula('=SUM(B2,B3', '1 parenthèse \\( non fermée');
+badFormula('=SUM(B2,B3))', 'parenthèse \\) en trop');
+badFormula('="abc', 'texte entre guillemets');
+badFormula("='Ventes 2026!A1", 'nom de feuille entre apostrophes');
+badFormula('=SUM({1,2;3,4}', 'parenthèse');
+badFormula('=FILTER(A2:A4,B2:B4>2)', 'fonction matricielle dynamique FILTER non gérée');
+badFormula('=_xlfn._xlws.SORT(A2:A4)', 'fonction matricielle dynamique SORT');
+badFormula('=LET(x,1,x+1)', 'fonction matricielle dynamique LET');
+throwsWith(() => edit([set('F2', [['=  ']])]), /^opération 1 \(set_cells\) : formule vide en F2/);
+// ; and ( inside a text, ; inside an array constant, are fine
+assert.strictEqual(cellXml(edit([set('F2', [['="a;b("']])]), S1, 'F2'), '<c r="F2"><f>"a;b("</f></c>');
+assert.strictEqual(cellXml(edit([set('F2', [['=SUM({1,2;3,4})']])]), S1, 'F2'), '<c r="F2"><f>SUM({1,2;3,4})</f></c>');
+// functions newer than Excel 2007 get their _xlfn. prefix, shown without it in the outline
+const xlookup = edit([set('F2:F3', [['=XLOOKUP(A2,A:A,B:B)'], ['=ifna(_xlfn.xmatch(1,B:B),"x(")']])]);
+assert.strictEqual(cellXml(xlookup, S1, 'F2'), '<c r="F2"><f>_xlfn.XLOOKUP(A2,A:A,B:B)</f></c>');
+assert.strictEqual(cellXml(xlookup, S1, 'F3'), '<c r="F3"><f>_xlfn.IFNA(_xlfn.XMATCH(1,B:B),"x(")</f></c>');
+const xlookupCells = xlsxOutline(xlookup).sheets[0];
+assert.strictEqual(cell(xlookupCells, 'F2').formula, 'XLOOKUP(A2,A:A,B:B)');
+assert.strictEqual(cell(xlookupCells, 'F3').formula, 'IFNA(XMATCH(1,B:B),"x(")');
+// a formula written over a cell that took the shared formula: only that cell changes
+const overChild = edit([set('D3', [['=B3*C3*3']])]);
+assert.strictEqual(cellXml(overChild, S1, 'D3'), '<c r="D3" s="2"><f>B3*C3*3</f></c>');
+assert.strictEqual(cellXml(overChild, S1, 'D4'), cellXml(src, S1, 'D4'));
+assert.strictEqual(cell(xlsxOutline(overChild).sheets[0], 'D4').formula, 'B4*C4');
+assert.ok(!readZip(overChild).names.includes(CHAIN));
+// a workbook without <calcPr> gets one, in schema order
+const noCalcPr = patchZip(src, new Map([[WB, part(src, WB).replace('<calcPr calcId="191029"/>', '')]]));
+assert.match(part(edit([set('F2', [['=B2+1']])], noCalcPr), WB), /<\/definedNames><calcPr fullCalcOnLoad="1"\/><\/workbook>/);
+// rows and cells without an r attribute (allowed, positional)
+const noRefs = patchZip(src, new Map([[S1, part(src, S1).replace(/<row r="1"[\s\S]*?(?=<row r="5")/, (seg) => seg.replace(/ r="[A-D]?\d+"/g, ''))]]));
+assert.doesNotMatch(part(noRefs, S1).match(/<sheetData>([\s\S]*?)<row r="5"/)[1], / r="/);
+const noRefsCells = xlsxOutline(noRefs).sheets[0];
+assert.strictEqual(cell(noRefsCells, 'D3').formula, 'B3*C3');
+assert.strictEqual(cell(noRefsCells, 'B2').value, 10);
+const noRefsOut = part(edit([set('B3', [[12]])], noRefs), S1);
+assert.match(noRefsOut, /<row r="2" spans="1:4"><c t="s"><v>4<\/v><\/c><c><v>10<\/v><\/c>/); // untouched: numbered, cells as they were
+// touched: every cell gets its r (added after the attributes it had)
+assert.match(noRefsOut, /<row r="3"><c t="s" r="A3"><v>5<\/v><\/c><c r="B3"><v>12<\/v><\/c><c s="2" r="C3"><v>3\.2<\/v><\/c><c s="2" r="D3"><f t="shared" si="0"\/>/);
 // the whole shared formula written at once is allowed
 const whole = edit([set('D2:D4', [['=B2*C2*2'], ['=B3*C3*2'], ['=B4*C4*2']])]);
 assert.strictEqual(cellXml(whole, S1, 'D3'), '<c r="D3" s="2"><f>B3*C3*2</f></c>');
@@ -225,6 +268,10 @@ assert.strictEqual(styleOf(fmt3, S1, 'C3'), styleOf(fmt3, S1, 'C2'));
 assert.match(xfs(fmt3)[styleOf(fmt3, S1, 'F7')], /numFmtId="10"/); // built-in 0.00%
 assert.match(cellXml(fmt3, S1, 'F7'), /^<c r="F7" s="\d+"\/>$/);
 assert.deepStrictEqual(cell(xlsxOutline(fmt3).sheets[0], 'C2'), { ref: 'C2', value: 1.5, type: 'n', italic: true, color: 'C00000', numFmt: '0.000' });
+// styles.xml without <numFmts>: it is created as the first child
+const noFmts = patchZip(src, new Map([[STYLES, part(src, STYLES).replace(/<numFmts[\s\S]*?<\/numFmts>/, '').replace('numFmtId="164"', 'numFmtId="4"')]]));
+assert.match(part(edit([{ op: 'format', sheet: V, ref: 'B2', numFmt: '0.000' }], noFmts), STYLES),
+  /<styleSheet [^>]*><numFmts count="1"><numFmt numFmtId="164" formatCode="0\.000"\/><\/numFmts><fonts /);
 // fill: null takes the fill away
 const unfilled = edit([{ op: 'format', sheet: V, ref: 'A1', fill: null }], fmt);
 assert.match(xfs(unfilled)[styleOf(unfilled, S1, 'A1')], /fillId="0"/);
