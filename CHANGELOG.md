@@ -6,6 +6,7 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 ## [Non publié]
 
 ### Corrigé
+- **Profil** : « Annuler » un ajout retire exactement cette ligne, jamais une autre qui commence pareil ; une réponse de Claude qui cite un « [lien] » avant ses faits n’est plus perdue.
 - **Claude Code trop ancien** : l'erreur « does not support this model » devient un message clair en français avec un bouton « Mettre à jour Claude Code » (la mise à jour se fait dans le terminal de Cortex).
 - **Apprendre de mes mails** : une messagerie publique (gmail.com, outlook.fr, orange.fr…) ne peut plus être ajoutée comme expéditeur de confiance, puisque tout le monde peut écrire depuis.
 - **Fiches du profil** : un nom que Windows refuse (CON, NUL…), fait de points ou qui casse un lien `[[…]]` n'est plus accepté.

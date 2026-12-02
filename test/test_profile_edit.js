@@ -69,3 +69,18 @@ assert.ok(arg(buildArgs({ vault: vv, chatId: 'c' }), '--disallowedTools').split(
 assert.match(arg(buildArgs({ vault: vv, chatId: 'c', mode: 'interview' }), '--system-prompt'), /edit_profile/);
 
 console.log('profile edit: OK');
+
+// undo of an added fact removes that exact line, never a longer one that starts the same way
+{
+  const root2 = fs.mkdtempSync(path.join(scratch, 'pe2-'));
+  const v2 = new Vault(root2).scan();
+  const p2 = new Profile(v2);
+  p2.create();
+  const w = p2.writeFact({ fiche: 'Animaux', section: 'Maison', fact: "J'ai un chat", origin: 'entretien' });
+  p2.addFact('Maison', "J'ai un chat et un chien", { fiche: 'Animaux' });
+  // the user deleted the short line by hand
+  v2.write('Moi/Animaux', v2.read('Moi/Animaux').content.replace("- J'ai un chat\n", ''), { force: true });
+  assert.deepStrictEqual(p2.undo(w.journalId), { removed: false });
+  assert.match(v2.read('Moi/Animaux').content, /J'ai un chat et un chien/);
+  console.log('profile undo exact: OK');
+}
