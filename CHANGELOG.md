@@ -5,7 +5,13 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 
 ## [Non publié]
 
+## [1.2.0] - 2026-12-02
+
 ### Ajouté
+- **Recherche web de l'assistant** (moteur compte Claude) : recherche libre, lecture des pages limitée aux sites de confiance (service-public.fr, CAF, ameli, impots.gouv.fr, Doctolib, SNCF Connect…), liste modifiable dans les réglages. Pour « suis-je éligible à telle aide ? », il cite ses sources et vérifie critère par critère ; il ne met jamais d'info personnelle dans une recherche.
+- **Fiches du profil** (`Moi/Santé`, `Moi/Loisirs`…) : le résumé `Moi` reste court, les détails vont dans des fiches que l'assistant lit quand la question le demande.
+- **Compléter mon profil** : un entretien, une question à la fois, qui écrit tes réponses dans le profil (journal et annulation).
+- **Apprendre de mes mails** (désactivé par défaut, par PC) : tri local des mails utiles, puis Claude en tire des faits sur toi ; un fait sûr venant d'un expéditeur de confiance (CAF, ameli, impôts…, plus ceux que tu ajoutes) est écrit avec sa source, le reste devient une proposition. Quota limité, journal avec « Annuler ».
 - **Apprendre de mes mails** analyse les doublons : Claude lit le contenu des fiches, ne réécrit pas ce qui y est déjà (même formulé autrement), fusionne plusieurs mails sur un même sujet en un seul fait, reprend les sections existantes et met à jour la ligne concernée quand une info change (nouveau prix, nouvelle offre…) au lieu d'en ajouter une autre ; une proposition qui corrige une ligne l'indique (« Remplacer »).
 - **Compléter mon profil** corrige aussi : quand ta réponse contredit une ligne (« en fait c'est Sosh »), l'assistant remplace ou supprime la ligne au lieu d'en ajouter une autre ; chaque correction est au journal et annulable (outil edit_profile, réservé à l'entretien).
 - **Sécurité de l'assistant** : les réponses ne chargent jamais d'image ou de contenu venu d'internet (une consigne cachée dans une page ou un mail ne peut pas faire fuiter tes données par une image) ; pas de web pendant l'entretien ; l'expéditeur de confiance d'un mail se vérifie sur sa vraie adresse, jamais sur le nom affiché, et ses mails sont lus à part des autres.
