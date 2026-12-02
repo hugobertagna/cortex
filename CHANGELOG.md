@@ -6,6 +6,7 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 ## [Non publié]
 
 ### Ajouté
+- **Apprendre de mes mails** analyse les doublons : Claude lit le contenu des fiches, ne réécrit pas ce qui y est déjà (même formulé autrement), fusionne plusieurs mails sur un même sujet en un seul fait, reprend les sections existantes et met à jour la ligne concernée quand une info change (nouveau prix, nouvelle offre…) au lieu d'en ajouter une autre ; une proposition qui corrige une ligne l'indique (« Remplacer »).
 - **Compléter mon profil** corrige aussi : quand ta réponse contredit une ligne (« en fait c'est Sosh »), l'assistant remplace ou supprime la ligne au lieu d'en ajouter une autre ; chaque correction est au journal et annulable (outil edit_profile, réservé à l'entretien).
 - **Sécurité de l'assistant** : les réponses ne chargent jamais d'image ou de contenu venu d'internet (une consigne cachée dans une page ou un mail ne peut pas faire fuiter tes données par une image) ; pas de web pendant l'entretien ; l'expéditeur de confiance d'un mail se vérifie sur sa vraie adresse, jamais sur le nom affiché, et ses mails sont lus à part des autres.
 - `npm test` : les suites de tests du projet (recherche, documents, mails, Outlook, agendas, volumes, plusieurs PC, comptes partagés, conflits, assistant, documents Word, Excel, PowerPoint et PDF : modification, aperçu, historique, export), sous Windows et Linux, avec faux serveurs.
