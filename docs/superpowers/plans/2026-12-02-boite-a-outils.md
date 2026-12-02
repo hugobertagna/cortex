@@ -86,7 +86,7 @@ Commande : `npm test -- ai_web`. Résultat attendu : FAIL (`Cannot find module '
 - [ ] **Step 3 : écrire `lib/web-sites.js`**
 
 - Le fichier de réglage est `<dir>/web.json`.
-- `DEFAULT_SITES` contient : `service-public.fr`, `gouv.fr`, `caf.fr`, `ameli.fr`, `impots.gouv.fr`, `urssaf.fr`, `francetravail.fr`, `legifrance.gouv.fr`, `mesdroitssociaux.gouv.fr`, `etudiant.gouv.fr`, `lescrous.fr`, `doctolib.fr`, `sncf-connect.com`, `tcl.fr`, `wikipedia.org`.
+- `DEFAULT_SITES` contient : `service-public.fr`, `gouv.fr`, `caf.fr`, `ameli.fr`, `impots.gouv.fr`, `urssaf.fr`, `francetravail.fr`, `legifrance.gouv.fr`, `mesdroitssociaux.gouv.fr`, `etudiant.gouv.fr`, `lescrous.fr`, `doctolib.fr`, `sncf-connect.com`, `wikipedia.org`.
 - `normalizeSite` enlève le schéma, `www.`, le chemin et la casse. Il n'accepte qu'un nom de domaine contenant au moins un point (`/^[a-z0-9-]+(\.[a-z0-9-]+)+$/`).
 - `saveWeb` normalise et dédoublonne, en gardant l'ordre.
 
@@ -205,7 +205,7 @@ assert.ok(v.history.list('Moi/Logement').length >= 2);
 **Interfaces :**
 - Consumes : `profile.writeFact`, `profile.suggest` et `profile.promptText` (tâches 2 et 3), ainsi que les éléments mail de `vault.items` (`kind: 'mail'`, `id`, `mtime`, `content`, `mail.from`, `mail.subject`).
 - Produces :
-  - `TRUSTED_SENDERS`, la liste par défaut : `caf.fr`, `ameli.fr`, `assurance-maladie.fr`, `monespacesante.fr`, `impots.gouv.fr`, `dgfip.finances.gouv.fr`, `urssaf.fr`, `francetravail.fr`, `lescrous.fr`, `doctolib.fr`, `ffbb.com`, `sncf.fr`, `connect.sncf`, `planity.com`.
+  - `TRUSTED_SENDERS`, la liste par défaut : `caf.fr`, `ameli.fr`, `assurance-maladie.fr`, `monespacesante.fr`, `impots.gouv.fr`, `dgfip.finances.gouv.fr`, `urssaf.fr`, `francetravail.fr`, `lescrous.fr`, `doctolib.fr`, `sncf.fr`, `connect.sncf`, `planity.com`.
   - `senderDomain(from: string) -> string|null`, à partir de `Nom <a@b.c>` ou de `a@b.c`, en minuscules.
   - `isTrusted(domain, list) -> boolean` : égalité exacte ou sous-domaine (`endsWith('.' + t)`).
   - `triage(items, { seen: Set<string>, since: number }) -> item[]` : les mails postérieurs à `since`, non vus, retenus par les règles « à garder » et non écartés, du plus récent au plus ancien.

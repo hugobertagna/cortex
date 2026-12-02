@@ -3392,7 +3392,7 @@ async function aiAsk(text) {
   let renderTimer = null;
   const renderAnswer = () => {
     renderTimer = null;
-    body.innerHTML = renderMarkdown(answer);
+    body.innerHTML = neutralizeRemote(renderMarkdown(answer)); // nothing loads from the internet by itself (public/safe-html.js)
     // show note names, not full paths; the path stays in the tooltip
     body.querySelectorAll('.wikilink').forEach((a) => {
       if (a.textContent.includes('/') && a.textContent === a.dataset.target) {

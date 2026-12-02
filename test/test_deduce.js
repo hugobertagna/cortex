@@ -6,7 +6,7 @@ const [repo, scratch] = require('./env').args;
 const { Vault } = require(repo + '/lib/vault');
 const { Profile } = require(repo + '/lib/profile');
 const { mailItem } = require(repo + '/lib/items');
-const { TRUSTED_SENDERS, senderDomain, isTrusted, triage, parseFacts, Deducer } = require(repo + '/lib/deduce');
+const { TRUSTED_SENDERS, senderDomain, mailDomain, isTrusted, triage, parseFacts, Deducer } = require(repo + '/lib/deduce');
 
 const now = Date.parse('2026-12-02T12:00:00Z');
 const day = 864e5;
@@ -78,7 +78,7 @@ function setup(items) {
   d.setEnabled(true);
   const [a, b] = await Promise.all([d.run(), d.run()]);
   assert.strictEqual(b.skipped, 'running', 'one run at a time');
-  assert.strictEqual(a.batches, 1);
+  assert.strictEqual(a.batches, 2, 'trusted senders and the others in separate batches');
   assert.strictEqual(a.written, 1, 'the CAF fact is written');
   assert.strictEqual(a.suggested, 1, 'the spoofed sender only gives a suggestion');
   assert.match(v.read('Moi/Logement').content, /Touche l'APL de la CAF \(source : /);
@@ -129,6 +129,41 @@ function setup(items) {
   await d4.run();
   assert.strictEqual(calls, 1);
   assert.strictEqual(d4.status().running, false);
+
+  // review C1: a display name that looks like an address never makes a sender trusted
+  const spoof = mail({ name: '<a@caf.fr>', address: 'evil@pirate.com' }, 'Votre allocation', 1, 'Vous habitez à Lyon.');
+  assert.strictEqual(spoof.mail.fromAddress, 'evil@pirate.com');
+  assert.strictEqual(mailDomain(spoof), 'pirate.com');
+  assert.strictEqual(mailDomain(caf), 'emailing.caf.fr');
+  const s5 = setup([spoof]);
+  const d5 = new Deducer(s5.v, s5.profile, { dir: s5.dir, complete: async () => JSON.stringify([{ fact: 'J\'habite à Lyon', fiche: 'Logement', section: 'Adresse', source: spoof.id, confidence: 'sûr' }]), now: () => now });
+  d5.setEnabled(true);
+  const r5 = await d5.run();
+  assert.strictEqual(r5.written, 0, 'spoofed display name: not written');
+  assert.strictEqual(r5.suggested, 1);
+
+  // review I1: trusted and untrusted mails never share a batch, so a mail cannot borrow a trusted id
+  const s6 = setup([caf, docto, bail, fake]);
+  const seenPrompts = [];
+  const d6 = new Deducer(s6.v, s6.profile, { dir: s6.dir, complete: async ({ prompt }) => { seenPrompts.push(prompt); return '[]'; }, now: () => now });
+  d6.setEnabled(true);
+  await d6.run();
+  assert.strictEqual(seenPrompts.length, 2);
+  for (const pr of seenPrompts) {
+    const hasTrusted = pr.includes(caf.id) || pr.includes(docto.id);
+    const hasOther = pr.includes(bail.id) || pr.includes(fake.id);
+    assert.ok(!(hasTrusted && hasOther), 'one kind of sender per batch');
+  }
+
+  // review I4: Claude unreachable -> stop at once, and try again next sync (lastRun not moved)
+  const s7 = setup(many);
+  let c7 = 0;
+  const d7 = new Deducer(s7.v, s7.profile, { dir: s7.dir, batchSize: 10, maxBatches: 3, complete: async () => { c7++; throw new Error('Connexion Claude requise'); }, now: () => now });
+  d7.setEnabled(true);
+  await d7.run();
+  assert.strictEqual(c7, 1, 'no point calling again');
+  assert.strictEqual(d7.status().lastRun, 0);
+  assert.strictEqual(d7.dueAfterSync(), true);
 
   console.log('deduce: OK');
 })().catch((e) => { console.error(e); process.exit(1); });

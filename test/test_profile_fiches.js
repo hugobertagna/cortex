@@ -85,4 +85,19 @@ assert.strictEqual(iv.write('c2', { section: 'Objectifs', fact: 'z' }).status, 4
 iv.stop('c1');
 assert.strictEqual(iv.write('c1', { section: 'Objectifs', fact: 'z' }).status, 403, 'interview over');
 
+// review C2: same sheet whatever the case or accents (Windows: one file), never overwritten
+p.addFact('Allergies', 'Allergique aux noix', { fiche: 'Santé' });
+const r2 = p.addFact('Vaccins', 'Vacciné contre la grippe', { fiche: 'sante' });
+assert.strictEqual(r2.target, 'Moi/Santé');
+const s2 = v.read('Moi/Santé').content;
+assert.match(s2, /Allergique aux noix/);
+assert.match(s2, /Ostéopathe à Nantes/);
+assert.match(s2, /Vacciné contre la grippe/);
+assert.strictEqual(p.fiches().filter((f) => /sant/i.test(f.id)).length, 1);
+// a sheet file on disk the index does not know yet is not replaced by the template
+fs.mkdirSync(path.join(root, 'Moi'), { recursive: true });
+fs.writeFileSync(path.join(root, 'Moi', 'Voyages.md'), '# Voyages\n\n## Pays\n- Japon en 2025\n');
+p.addFact('Pays', 'Islande en 2026', { fiche: 'Voyages' });
+assert.match(fs.readFileSync(path.join(root, 'Moi', 'Voyages.md'), 'utf8'), /Japon en 2025[\s\S]*Islande en 2026/);
+
 console.log('profile fiches: OK');

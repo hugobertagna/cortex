@@ -24,7 +24,7 @@ assert.deepStrictEqual(saved, { enabled: true, sites: ['caf.fr', 'exemple.org'] 
 assert.deepStrictEqual(W.loadWeb(dir), saved);
 assert.deepStrictEqual(W.saveWeb(dir, { enabled: false, sites: ['caf.fr'] }).enabled, false);
 
-assert.deepStrictEqual(W.fetchRules(['caf.fr', 'doctolib.fr']), ['WebFetch(domain:caf.fr)', 'WebFetch(domain:doctolib.fr)']);
+
 
 // Claude Code arguments
 const vault = { root: scratch, mounts: [] };
@@ -79,5 +79,12 @@ assert.ok(!arg(ch, '--allowedTools').split(',').includes('mcp__cortex__write_pro
 assert.ok(arg(ch, '--disallowedTools').split(',').includes('mcp__cortex__write_profile'));
 assert.ok(arg(ch, '--disallowedTools').split(',').includes('mcp__cortex__write_note'));
 assert.ok(!/une seule question à la fois/.test(arg(ch, '--system-prompt')));
+
+// review I2: www. and other subdomains of a listed site are readable too (domain:x is an exact host)
+assert.deepStrictEqual(W.fetchRules(['caf.fr']), ['WebFetch(domain:caf.fr)', 'WebFetch(domain:*.caf.fr)']);
+// review I3: no web during the interview (a page must never be able to write the profile)
+const ivw = buildArgs({ vault, chatId: 'c', mode: 'interview', web: { enabled: true, sites: ['caf.fr'] } });
+assert.strictEqual(arg(ivw, '--tools'), 'Read');
+assert.ok(!ivw.join(' ').includes('WebSearch'));
 
 console.log('ai web: OK');
