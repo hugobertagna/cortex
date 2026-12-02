@@ -742,7 +742,7 @@ async function refreshCurrentMeta() {
 }
 
 // ---------------- version history ----------------
-// bin: 'docx' | 'pdf' for a Word document or a PDF (versions of the file, no diff), null for a note
+// bin: 'docx' | 'xlsx' | 'pptx' | 'pdf' for a Word, Excel or PowerPoint file or a PDF (versions of the file, no diff), null for a note
 const histState = { id: null, versions: [], sel: null, mode: 'diff', content: '', bin: null, currentHash: null, view: null };
 const fmtWhen = (ms) => {
   const d = new Date(ms);
@@ -756,7 +756,7 @@ const fmtWhen = (ms) => {
   return d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: d.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' }) + ' ' + hm;
 };
 const HIST_WHY = { ai: 'modifiée par l\'IA', restore: 'avant restauration', links: 'avant renommage d\'un lien', external: 'modifiée hors de Cortex' };
-// Word / PDF: a version is a state of the file, labelled by what produced it
+// Word / Excel / PowerPoint / PDF: a version is a state of the file, labelled by what produced it
 const HIST_WHY_FILE = { open: 'à l\'ouverture dans Cortex', edit: 'modifié dans Cortex', ai: 'modifié par Claude', external: 'modifié hors de Cortex', restore: 'restauré', export: 'exporté en PDF' };
 
 // line diff (LCS); falls back to "too big" for very large notes
@@ -796,8 +796,8 @@ async function openHistory() {
   const cur = state.current;
   if (!cur) return;
   const d = cur.data || {};
-  const bin = d.kind === 'pdf' ? 'pdf' : d.kind === 'doc' && d.docType === 'docx' ? 'docx' : null;
-  if (d.kind === 'doc' && !bin) return; // Excel, PowerPoint...: no versions kept
+  const bin = d.kind === 'pdf' ? 'pdf' : d.kind === 'doc' && ['docx', 'xlsx', 'pptx'].includes(d.docType) ? d.docType : null;
+  if (d.kind === 'doc' && !bin) return; // LibreOffice, text...: no versions kept
   if (cur.dirty) await save();
   if (bin === 'docx') await flushDocSave(); // the edits in the editor become the current version
   const r = await api('/api/history?id=' + encodeURIComponent(cur.id)).catch(() => ({ versions: [] }));
@@ -813,8 +813,14 @@ async function openHistory() {
   const first = bin ? versions.find((v) => !isCurrentVersion(v)) || versions[0] : versions[0];
   if (first) selectVersion(first.ts);
   else {
+    const changes = {
+      pdf: 'export, restauration ou modification hors de Cortex',
+      docx: 'enregistrement (au plus une version toutes les 10 minutes pendant que tu écris), Claude, Word ou une restauration',
+      xlsx: 'Claude, Excel ou une restauration',
+      pptx: 'Claude, PowerPoint ou une restauration',
+    }[bin];
     $('#histPreview').innerHTML = bin
-      ? `<div class="hist-empty">Pas encore d'ancienne version.<br>Cortex garde une copie de ce ${bin === 'pdf' ? 'PDF' : 'document'} dès qu'il l'ouvre, puis à chaque changement : ${bin === 'pdf' ? 'export, restauration ou modification hors de Cortex' : 'enregistrement (au plus une version toutes les 10 minutes pendant que tu écris), Claude, Word ou une restauration'}.</div>`
+      ? `<div class="hist-empty">Pas encore d'ancienne version.<br>Cortex garde une copie de ce ${bin === 'pdf' ? 'PDF' : 'document'} dès qu'il l'ouvre, puis à chaque changement : ${changes}.</div>`
       : '<div class="hist-empty">Pas encore d\'ancienne version.<br>Cortex garde automatiquement la version précédente d\'une note quand tu la modifies (au plus une toutes les 10 minutes pendant que tu écris), quand l\'IA la modifie ou quand elle change hors de Cortex.</div>';
     $('#histRestore').disabled = true;
     $('#histLegend').textContent = '';
@@ -825,7 +831,7 @@ function renderHistList() {
   const item = (v, why, extra = '') => `<button class="hist-item${v.ts === histState.sel ? ' active' : ''}" data-ts="${esc(v.ts)}">
     ${esc(fmtWhen(v.time || v.created))}${extra}<small>${why ? `<span class="why">${esc(why)}</span> · ` : ''}${fmtSize(v.size)}</small></button>`;
   let html;
-  if (histState.bin) { // Word / PDF: every kept state of the file, the one on the disk marked
+  if (histState.bin) { // a file: every kept state of the file, the one on the disk marked
     html = histState.versions.length ? '<div class="hist-group">Versions</div>' : '';
     html += histState.versions.map((v) => item(v, HIST_WHY_FILE[v.reason], isCurrentVersion(v) ? '<span class="hist-cur">version actuelle</span>' : '')).join('');
   } else {
@@ -844,7 +850,8 @@ async function selectVersion(ts) {
   catch (e) { $('#histPreview').innerHTML = `<div class="hist-empty">${esc(e.message)}</div>`; return; }
   renderHistPreview();
 }
-// a version of a Word document (the editor, read-only) or of a PDF (the PDF viewer)
+// a version of a Word document (the editor, read-only), of a PDF (the PDF viewer),
+// of an Excel / PowerPoint file (its preview, converted on this PC)
 async function showFileVersion(ts) {
   const v = histState.versions.find((x) => x.ts === ts);
   const current = v && isCurrentVersion(v);
@@ -854,6 +861,7 @@ async function showFileVersion(ts) {
   const url = `/api/history/file?id=${encodeURIComponent(histState.id)}&ts=${encodeURIComponent(ts)}`;
   const box = $('#histPreview');
   if (histState.bin === 'pdf') { box.innerHTML = `<iframe class="hist-file" title="Version du PDF" src="${esc(url)}#view=FitH"></iframe>`; return; }
+  if (PREVIEW_TYPES.includes(histState.bin)) return showPreviewVersion(ts, current);
   box.innerHTML = '<div class="hist-empty">Chargement de la version…</div>';
   try {
     const [lib, res] = await Promise.all([loadDocxEditor(), fetch(url, { cache: 'no-store' })]);
@@ -864,6 +872,24 @@ async function showFileVersion(ts) {
     box.innerHTML = '<div class="hist-file"></div>';
     histState.view = lib.mount(box.firstChild, bytes, { readOnly: true, title: histState.id.split('/').pop(), colorMode: DOCX_THEME });
   } catch (e) { if (histState.sel === ts) box.innerHTML = `<div class="hist-empty">${esc(e.message)}</div>`; }
+}
+// the PDF is made first (a 501 or a 409 is JSON), then shown from the server's cache; restoring works without it
+async function showPreviewVersion(ts, current) {
+  const box = $('#histPreview');
+  box.innerHTML = '<div class="hist-empty">Préparation de l\'aperçu de cette version… (quelques secondes)</div>';
+  const url = previewUrl(histState.id, 'ts=' + encodeURIComponent(ts));
+  let res = null;
+  let data = {};
+  try {
+    res = await fetch(url, { cache: 'no-store' });
+    if (!res.ok) data = await res.json().catch(() => ({}));
+  } catch (e) { data = { error: e.message }; }
+  const stale = histState.sel !== ts || $('#histModal').classList.contains('hidden'); // another version was chosen meanwhile
+  if (res?.ok) res.body?.cancel().catch(() => {});
+  if (stale) return;
+  if (res?.ok) { box.innerHTML = `<iframe class="hist-file" title="Version du document" src="${esc(url)}#view=FitH"></iframe>`; return; }
+  const why = data.error || (res ? res.statusText : '') || 'erreur inconnue';
+  box.innerHTML = `<div class="hist-empty">Pas d'aperçu pour cette version.<br>${esc(why)}${current ? '' : '<br>Tu peux quand même la restaurer.'}</div>`;
 }
 function closeHistView() {
   if (!histState.view) return;
@@ -1657,6 +1683,7 @@ function docHtml(note) {
   return renderMarkdown(md);
 }
 function showDoc(note) {
+  if (pvState.id && pvState.id !== note.id) closeDocPreview(); // another note: the Excel / PowerPoint file is left
   if (note.kind === 'mail' || note.kind === 'event' || note.kind === 'remote') return showItem(note);
   const doc = note.kind === 'doc';
   $('#docPane').classList.toggle('hidden', !doc);
@@ -1666,8 +1693,9 @@ function showDoc(note) {
   $('#docOpen').textContent = 'Ouvrir dans ' + (DOC_APP[note.docType] || 'son application');
   $('#docOpen').classList.toggle('hidden', !desktop?.openFile);
   const word = note.docType === 'docx';
-  $('#docHistory').classList.toggle('hidden', !word);
-  $('#docExport').classList.toggle('hidden', !word || note.textStatus === 'cloud');
+  const office = word || PREVIEW_TYPES.includes(note.docType); // versions kept, PDF export
+  $('#docHistory').classList.toggle('hidden', !office);
+  $('#docExport').classList.toggle('hidden', !office || note.textStatus === 'cloud');
   $('#sbWords').textContent = '';
   // Word: in the editor, except a file still online only (its text view and « Lire ce fichier »)
   if (word && note.textStatus !== 'cloud') {
@@ -1675,21 +1703,97 @@ function showDoc(note) {
     openDocEditor(note);
     return;
   }
+  // Excel / PowerPoint: the faithful preview; online only: the text view and « Lire ce fichier », nothing is converted
+  if (PREVIEW_TYPES.includes(note.docType)) {
+    pvState.id = note.id; // Claude may edit it while it is open: released when it is left
+    if (note.textStatus !== 'cloud') { showDocPreview(note); return; }
+    pvState.gen++;
+    Object.assign(pvState, { mtime: 0, mode: 'cloud', notice: '' });
+  }
   showDocText(docHtml(note), note);
 }
 function renderDocInfo(note) {
   const status = { ok: 'texte lisible par Claude', pending: '<span class="warn">lecture en cours…</span>', cloud: '<span class="warn">en ligne uniquement</span>', error: '<span class="warn">illisible</span>', empty: '<span class="warn">pas de texte</span>' }[note.textStatus] || '';
   $('#docInfo').innerHTML = `<b>${esc(note.typeLabel || note.docType)}</b> · ${fmtSize(note.size || 0)}${note.words ? ' · ' + note.words + ' mots' : ''} · ${status}`;
 }
-// the text view (all documents but Word, and Word while it cannot be opened in the editor)
+// the text view (all documents but Word, Excel and PowerPoint, and those while they cannot be shown otherwise)
 function showDocText(html, note) {
   $('#docEditor').classList.add('hidden');
-  $('#docBanner').classList.add('hidden');
+  $('#docBanner').classList.toggle('hidden', !(pvState.claudeBusy && note?.id === pvState.id)); // Claude may be editing the Excel / PowerPoint file shown as text
+  hideDocPreviewFrame();
   const body = $('#docBody');
   body.classList.remove('hidden');
   body.className = 'doc-body' + (note && ['docx', 'odt', 'pptx', 'odp'].includes(note.docType) ? ' markdown preview' : '');
   body.innerHTML = html;
   body.scrollTop = 0;
+}
+
+// ---------------- Excel / PowerPoint: faithful preview (the file converted to PDF on this PC) ----------------
+// id: the .xlsx / .pptx shown (Claude may edit it); mtime: the state of the file previewed; gen: the latest load
+// mode: 'pdf' (the preview), 'text' (no converter: the text with a notice), 'cloud' (online only), null while loading
+// notice: why the text is shown; claudeBusy: the assistant is answering about it (reloaded when it is done)
+const PREVIEW_TYPES = ['xlsx', 'pptx'];
+const pvState = { id: null, mtime: 0, gen: 0, mode: null, notice: '', claudeBusy: false };
+const previewUrl = (id, q) => '/api/office/preview?id=' + encodeURIComponent(id) + '&' + q;
+function hideDocPreviewFrame() {
+  const f = $('#docPreview');
+  f.classList.add('hidden');
+  if (f.getAttribute('src')) f.setAttribute('src', 'about:blank');
+  $('#docPreviewBanner').classList.add('hidden');
+}
+const previewNotice = (msg) => `<div class="doc-notice">${esc(msg)}</div>`;
+// the PDF is made first (a fetch: a 501 or a 409 is JSON, not something to show in the viewer), then the viewer
+// loads the same URL, which the server answers from its cache. A change of the file -> a new mtime -> a new URL
+async function showDocPreview(note) {
+  const same = pvState.id === note.id && pvState.mtime === note.mtime && pvState.mode !== 'cloud';
+  if (same && pvState.mode === 'text') { showDocText(previewNotice(pvState.notice) + docHtml(note), note); return; } // its text may just have been read
+  if (same) return; // shown or being made
+  if (pvState.claudeBusy && pvState.mtime) return; // Claude is answering: reloaded once it is done
+  const shown = pvState.mode; // a reload keeps what is shown under the banner meanwhile
+  const gen = ++pvState.gen;
+  Object.assign(pvState, { id: note.id, mtime: note.mtime, mode: null, notice: '' });
+  $('#docEditor').classList.add('hidden');
+  $('#docPreviewBanner').classList.remove('hidden');
+  if (!shown) { // first load: nothing under the banner yet
+    $('#docBody').innerHTML = '';
+    $('#docBody').classList.add('hidden');
+  }
+  const url = previewUrl(note.id, 'v=' + encodeURIComponent(note.mtime));
+  let res = null;
+  let data = {};
+  try {
+    res = await fetch(url, { cache: 'no-store' });
+    if (!res.ok) data = await res.json().catch(() => ({}));
+  } catch (e) { data = { error: e.message }; }
+  if (gen !== pvState.gen) { if (res?.ok) res.body?.cancel().catch(() => {}); return; } // another file or another state meanwhile
+  $('#docPreviewBanner').classList.add('hidden');
+  if (res?.ok) {
+    res.body?.cancel().catch(() => {}); // the viewer reads it below
+    pvState.mode = 'pdf';
+    $('#docBody').classList.add('hidden');
+    const frame = $('#docPreview');
+    frame.setAttribute('src', url + '#view=FitH');
+    frame.classList.remove('hidden');
+    return;
+  }
+  if (data.cloud) { // online only (the attributes say so even if its text was read): « Lire ce fichier »
+    pvState.mode = 'cloud';
+    showDocText(docHtml({ ...note, textStatus: 'cloud' }), note);
+    return;
+  }
+  // no Office nor LibreOffice (501), or the conversion failed: the text, with why
+  Object.assign(pvState, { mode: 'text', notice: data.fallback === 'text' ? data.error : 'Aperçu impossible : ' + (data.error || res?.statusText || 'erreur inconnue') });
+  showDocText(previewNotice(pvState.notice) + docHtml(note), note);
+}
+// the Excel / PowerPoint file is left (another note, none, deleted): Claude may not edit it any more
+function closeDocPreview() {
+  const id = pvState.id;
+  if (!id) return;
+  api('/api/office/release', { method: 'POST', body: { chatId: aiState.chatId, id } }).catch(() => {});
+  pvState.gen++;
+  Object.assign(pvState, { id: null, mtime: 0, mode: null, notice: '', claudeBusy: false });
+  hideDocPreviewFrame();
+  $('#docBanner').classList.add('hidden');
 }
 
 // ---------------- Word editor (.docx): autosave, changes from the disk, Claude, history ----------------
@@ -1815,18 +1919,22 @@ function flushDocSave() {
   docState.savingP = putDoc({ typing: true }).finally(() => { docState.savingP = null; });
   return docState.savingP;
 }
-// « Exporter en PDF »: CV.docx -> CV.pdf next to it (Word, else LibreOffice, else Cortex's own preview). Opens nothing.
-const EXPORT_HOW = { word: 'PDF créé avec Word', libreoffice: 'PDF créé avec LibreOffice', print: 'PDF créé depuis l’aperçu de Cortex' };
+// « Exporter en PDF »: CV.docx -> CV.pdf next to it (Word, else LibreOffice, else Cortex's own preview),
+// Ventes.xlsx / Deck.pptx -> Ventes.pdf / Deck.pdf (Excel / PowerPoint, else LibreOffice). Opens nothing.
+const EXPORT_HOW = { word: 'PDF créé avec Word', excel: 'PDF créé avec Excel', powerpoint: 'PDF créé avec PowerPoint', libreoffice: 'PDF créé avec LibreOffice', print: 'PDF créé depuis l’aperçu de Cortex' };
 async function exportDocPdf() {
   const btn = $('#docExport');
-  const id = docState.id;
+  const id = docState.id || (pvState.id && pvState.id === state.current?.id ? pvState.id : null);
   if (!id || btn.disabled) return;
+  const word = id === docState.id;
   btn.disabled = true;
   const label = btn.textContent;
-  btn.textContent = 'Conversion par Word… (jusqu’à une minute)';
+  btn.textContent = 'Conversion en PDF… (jusqu’à une minute)';
   try {
-    await flushDocSave(); // the PDF shows what is on the screen
-    if (docState.dirty || docState.conflict) { toast('Export annulé : le document n’a pas pu être enregistré' + (docState.lastError ? ' (' + docState.lastError + ')' : ''), 4000); return; }
+    if (word) { // the PDF shows what is on the screen (Excel / PowerPoint: nothing to save, the file is what is shown)
+      await flushDocSave();
+      if (docState.dirty || docState.conflict) { toast('Export annulé : le document n’a pas pu être enregistré' + (docState.lastError ? ' (' + docState.lastError + ')' : ''), 4000); return; }
+    }
     const res = await fetch('/api/office/export-pdf', { method: 'POST', headers: { 'X-Cortex': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ id }) });
     const data = await res.json().catch(() => ({}));
     if (res.ok) { toast(EXPORT_HOW[data.method] || 'PDF créé', 3500); return; }
@@ -1947,8 +2055,15 @@ $('#docConflict').addEventListener('click', async (e) => {
     if (docState.reask) { docState.reask = false; if (docState.handle) askDocConflict(); } // it changed again meanwhile
   }
 });
-// Claude edits the open .docx: edits saved first, read-only with a banner, reloaded when it is done
-async function docClaudeStart() {
+// Claude edits the open file (id: the note sent with the message). Word: edits saved first, read-only with a banner,
+// reloaded when it is done. Excel / PowerPoint: nothing to save, the banner, then the preview of the new state
+async function docClaudeStart(id) {
+  if (id && id === pvState.id) {
+    pvState.claudeBusy = true;
+    $('#docBanner').classList.remove('hidden');
+    return true;
+  }
+  if (!id || id !== docState.id) return false;
   await flushDocSave();
   if (!docState.handle) return false;
   docState.claudeBusy = true;
@@ -1957,6 +2072,7 @@ async function docClaudeStart() {
   return true;
 }
 async function docClaudeEnd() {
+  if (pvState.claudeBusy) return previewClaudeEnd();
   if (!docState.claudeBusy) return;
   docState.claudeBusy = false;
   $('#docBanner').classList.add('hidden');
@@ -1968,6 +2084,16 @@ async function docClaudeEnd() {
   renderDocInfo(fresh);
   if (fresh.textStatus === 'pending' || fresh.textStatus === 'cloud') return; // pending: its 'change' event reloads it
   if (docState.dirty) { docState.diskMtime = fresh.mtime; askDocConflict(); } else await reloadDoc();
+}
+async function previewClaudeEnd() {
+  pvState.claudeBusy = false;
+  $('#docBanner').classList.add('hidden');
+  const id = pvState.id;
+  let fresh;
+  try { fresh = await api('/api/note?id=' + encodeURIComponent(id)); } catch { return; }
+  if (pvState.id !== id || pvState.claudeBusy || state.current?.id !== id) return; // left, or asked again meanwhile
+  state.current.data = fresh;
+  showDoc(fresh); // a new mtime: the preview of the new state (the same: nothing to do)
 }
 // a mail or a calendar event: header + text, read-only
 function showItem(note) {
@@ -2009,9 +2135,11 @@ $('#docAsk').addEventListener('click', () => {
   setPanel(true);
   setRightTab('ai');
   renderAiCtx();
-  $('#aiInput').placeholder = state.current?.data?.docType === 'docx'
-    ? 'Ex : raccourcis mon expérience chez X, mets les dates en gris…' // Claude edits the open Word document
-    : 'Ex : résume ce document, quels montants y figurent, qu\'est-ce que je dois faire…';
+  $('#aiInput').placeholder = { // Claude edits the open Word, Excel or PowerPoint file
+    docx: 'Ex : raccourcis mon expérience chez X, mets les dates en gris…',
+    xlsx: 'Ex : mets la colonne C en euros, ajoute un total en bas…',
+    pptx: 'Ex : résume la diapo 3 en trois puces, corrige les fautes…',
+  }[state.current?.data?.docType] || 'Ex : résume ce document, quels montants y figurent, qu\'est-ce que je dois faire…';
   $('#aiInput').focus();
 });
 $('#docOpen').addEventListener('click', () => { const f = state.current?.data?.filePath; if (f && desktop?.openFile) desktop.openFile(f); });
@@ -2134,6 +2262,7 @@ async function deleteNote(id) {
   if (!confirm(`Supprimer « ${id} » ? (déplacée dans .trash du vault, récupérable)`)) return;
   await api('/api/note?id=' + encodeURIComponent(id), { method: 'DELETE' });
   if (docState.id === id) dropDocEditor(); // nothing more to save into a deleted document
+  if (pvState.id === id) closeDocPreview();
   if (state.current?.id === id) { state.current = null; history.pushState(null, '', '#/'); showView('empty'); }
   await loadNotes();
   toast('Note supprimée');
@@ -3196,10 +3325,11 @@ async function aiAsk(text) {
   aiState.ctrl = new AbortController();
   $('#aiSend').classList.add('stop');
   $('#aiSend').title = 'Arrêter';
-  // the open Word document goes with the message: Claude may edit it, so it is saved, then read-only until the answer ends
+  // the open Word, Excel or PowerPoint file goes with the message: Claude may edit it. Word is saved, then read-only
+  // until the answer ends; all three show the banner and the new state at the end
   let docClaude = false;
   try {
-    docClaude = !!(context.note && context.note === docState.id && await docClaudeStart());
+    docClaude = !!(context.note && await docClaudeStart(context.note));
     const res = await fetch('/api/ai/chat', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Cortex': '1' },
@@ -3552,6 +3682,7 @@ async function route() {
   if (id) openNote(id, { push: false });
   else {
     if (!await closeDocEditor()) { history.replaceState(null, '', '#/' + encodeURI(docState.id)); return; }
+    closeDocPreview();
     state.current = null; showView('empty'); renderTree();
   }
 }
