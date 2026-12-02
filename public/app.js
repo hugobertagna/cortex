@@ -2652,7 +2652,36 @@ function showAISetup(on) {
   const browserMode = !desktop;
   $('.ai-key-row').classList.toggle('hidden', browserMode);
   if (!browserMode) desktop.hasApiKey().then((has) => $('#aiKeyClear').classList.toggle('hidden', !has));
+  loadWebSettings();
 }
+
+// ---------- the assistant on the web: on/off + sites it may read ----------
+let webCfg = { enabled: true, sites: [] };
+async function loadWebSettings() {
+  webCfg = await api('/api/web').catch(() => webCfg);
+  renderWebSettings();
+}
+function renderWebSettings() {
+  $('#aiWebOn').checked = webCfg.enabled;
+  $('#aiWebSites').innerHTML = webCfg.sites.map((s) => `<span class="ai-web-site">${esc(s)}<button data-site="${esc(s)}" title="Retirer ce site">✕</button></span>`).join('') || '<span class="ai-hint">Aucun site : l\'assistant ne lira aucune page.</span>';
+}
+async function saveWebSettings(next) {
+  try { webCfg = await api('/api/web', { method: 'POST', body: next }); renderWebSettings(); } catch (e) { toast(e.message); }
+}
+$('#aiWebOn').addEventListener('change', () => saveWebSettings({ ...webCfg, enabled: $('#aiWebOn').checked }));
+$('#aiWebSites').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-site]');
+  if (b) saveWebSettings({ ...webCfg, sites: webCfg.sites.filter((s) => s !== b.dataset.site) });
+});
+$('#aiWebAddBtn').addEventListener('click', async () => {
+  const v = $('#aiWebAdd').value.trim();
+  if (!v) return;
+  const before = webCfg.sites.length;
+  await saveWebSettings({ ...webCfg, sites: [...webCfg.sites, v] });
+  if (webCfg.sites.length === before) toast('Ce n\'est pas un nom de site valide (ex. exemple.fr), ou il est déjà dans la liste');
+  else $('#aiWebAdd').value = '';
+});
+$('#aiWebAdd').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#aiWebAddBtn').click(); });
 $('#aiLogin').addEventListener('click', async () => {
   const mode = $('#aiLogin').dataset.mode;
   if (mode === 'ready') { showAISetup(false); renderAiEmpty(); $('#aiInput').focus(); return; }

@@ -16,7 +16,8 @@ const { Semantic } = require('./lib/semantic'); // search by meaning (local embe
 const { isDoc, TYPE_LABEL } = require('./lib/docs'); // Word, Excel, PowerPoint, LibreOffice, .txt/.csv
 const { Profile, PROFILE_ID, SECTIONS } = require('./lib/profile'); // "Moi": the user's profile note
 const { Accounts } = require('./lib/accounts'); // mail and calendar accounts
-const { eventsBetween } = require('./lib/items');
+const { eventsBetween, dataDir } = require('./lib/items');
+const webSites = require('./lib/web-sites');
 const places = require('./lib/places'); // "Mes volumes": OneDrive, Google Drive, disks, folders
 const machine = require('./lib/machine'); // several PCs: this PC's identity, portable sources
 const conflicts = require('./lib/conflicts'); // OneDrive conflict copies ("Note-NOMDUPC.md")
@@ -313,6 +314,12 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       await aiClaude.logout();
       return send(res, 200, { ok: true });
     }
+    // the assistant on the web: on/off and the sites it may read (this PC's local data)
+    if (p === '/api/web' && m === 'GET') return send(res, 200, webSites.loadWeb(dataDir(VAULT_DIR)));
+    if (p === '/api/web' && m === 'POST') {
+      const b = await readBody(req, 64 * 1024);
+      return send(res, 200, webSites.saveWeb(dataDir(VAULT_DIR), { enabled: b.enabled, sites: b.sites }));
+    }
     if (p === '/api/ai/reset' && m === 'POST') {
       const { chatId } = await readBody(req);
       ai.resetChat(String(chatId || ''));
@@ -333,7 +340,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       else office.revoke(String(chatId));
       const { engine } = await aiEngines();
       const args = { vault, chatId: String(chatId), text: text.slice(0, 20000), context, emit, signal: ctrl.signal, model: models.getModel(model).id, effort: models.getEffort(effort), profile: useProfile === false ? null : profile.promptText() };
-      if (engine === 'account') await aiClaude.ask(args);
+      if (engine === 'account') await aiClaude.ask({ ...args, web: webSites.loadWeb(dataDir(VAULT_DIR)) });
       else if (engine === 'api') await ai.ask(args);
       else emit({ type: 'error', code: 'login', message: 'Connecte-toi avec ton compte Claude pour utiliser l\'assistant.' });
       res.end();

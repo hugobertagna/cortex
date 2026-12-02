@@ -309,6 +309,16 @@
             <button id="aiKeyClear" class="link-btn hidden">Supprimer la clé enregistrée</button>
             <a href="#" id="aiConsole" class="ai-hint">Créer une clé sur console.anthropic.com</a>
           </details>
+          <details class="ai-api" id="aiWebBox">
+            <summary>Recherche web</summary>
+            <label class="ai-web-toggle"><input type="checkbox" id="aiWebOn"> L'assistant peut chercher sur le web (compte Claude)</label>
+            <p>Il cherche librement, mais ne lit que les pages des sites ci-dessous : une page piégée ne peut pas lui faire envoyer tes infos ailleurs. N'ajoute que des sites de confiance (pas de forums ni de réseaux sociaux).</p>
+            <div id="aiWebSites" class="ai-web-sites"></div>
+            <div class="ai-key-row">
+              <input id="aiWebAdd" type="text" placeholder="exemple.fr" autocomplete="off" spellcheck="false">
+              <button id="aiWebAddBtn" class="btn-ghost">Ajouter</button>
+            </div>
+          </details>
           <div id="aiSetupMsg" class="ai-setup-msg"></div>
         </div>
         <div id="aiProfileSugg" class="ai-psugg hidden" aria-live="polite"></div>

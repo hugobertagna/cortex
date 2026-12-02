@@ -657,6 +657,11 @@ kbd { font: 10.5px var(--mono); color: var(--fg3); border: 1px solid var(--line2
 .ai-api summary { cursor: pointer; color: var(--fg3); padding: 4px 0; }
 .ai-api summary:hover { color: var(--fg2); }
 .ai-api p { margin: 6px 0 8px; }
+.ai-web-toggle { display: flex; align-items: center; gap: 6px; margin: 6px 0; color: var(--fg2); cursor: pointer; }
+.ai-web-sites { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
+.ai-web-site { display: inline-flex; align-items: center; gap: 3px; background: var(--bg); border: 1px solid var(--line2); border-radius: 999px; padding: 1px 4px 1px 8px; font-family: var(--mono); font-size: 11px; color: var(--fg2); }
+.ai-web-site button { border: 0; background: none; color: var(--fg3); cursor: pointer; font-size: 10px; padding: 0 3px; }
+.ai-web-site button:hover { color: var(--crit); }
 .ai-setup-msg.err { color: var(--crit); } .ai-setup-msg.ok { color: var(--ok); }
 
 /* ---------- 3D brain ---------- */
