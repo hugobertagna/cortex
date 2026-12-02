@@ -2059,6 +2059,7 @@ $('#docConflict').addEventListener('click', async (e) => {
 // reloaded when it is done. Excel / PowerPoint: nothing to save, the banner, then the preview of the new state
 async function docClaudeStart(id) {
   if (id && id === pvState.id) {
+    if (pvState.mode === 'cloud') return false; // online only: Claude cannot edit it, no banner
     pvState.claudeBusy = true;
     $('#docBanner').classList.remove('hidden');
     return true;
@@ -3707,7 +3708,8 @@ function connectEvents() {
     if (!cur) return;
     if (msg.ids.includes(cur.id)) {
       let note;
-      try { note = await api('/api/note?id=' + encodeURIComponent(cur.id)); } catch { toast('La note ouverte a été supprimée sur le disque'); return; }
+      try { note = await api('/api/note?id=' + encodeURIComponent(cur.id)); } catch { if (state.current === cur) toast('La note ouverte a été supprimée sur le disque'); return; }
+      if (state.current !== cur) return; // another note was opened meanwhile: never show (nor convert) the old one
       if (note.kind === 'doc' && docState.id === cur.id) { // the Word document in the editor
         cur.data = note;
         if (docState.handle) onDocDiskChange(note);

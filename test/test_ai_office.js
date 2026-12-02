@@ -118,6 +118,13 @@ srv.listen(0, '127.0.0.1', async () => {
     const xo = JSON.parse(tr.content);
     assert.deepStrictEqual(xo.sheets.find((s) => s.name === 'Résumé').cells.map((c) => c.value), ['Vérifié par Claude']);
     assert.ok(events.some((e) => e.type === 'tool' && e.label === 'Lit la structure de Ventes.xlsx'));
+    // an empty sheet or range is the same as none (as in mcp.js and the server route)
+    requests.length = 0;
+    nextTool = ['xlsx_outline', { id: 'Ventes.xlsx', sheet: '', range: '' }];
+    await ai.ask({ vault, chatId: 'x1', text: 'Structure ?', emit: () => {} });
+    tr = requests[1].messages.at(-1).content[0];
+    assert.ok(!tr.is_error, tr.content);
+    assert.deepStrictEqual(JSON.parse(tr.content).sheets.map((s) => s.name), ['Ventes 2026', 'Résumé'], 'every sheet');
     // the tool of another format is refused, even on the granted file
     requests.length = 0;
     nextTool = ['pptx_edit', { ...POPS, id: 'Ventes.xlsx' }];

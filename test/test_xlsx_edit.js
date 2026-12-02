@@ -201,6 +201,24 @@ assert.strictEqual(cellXml(xlookup, S1, 'F3'), '<c r="F3"><f>_xlfn.IFNA(_xlfn.XM
 const xlookupCells = xlsxOutline(xlookup).sheets[0];
 assert.strictEqual(cell(xlookupCells, 'F2').formula, 'XLOOKUP(A2,A:A,B:B)');
 assert.strictEqual(cell(xlookupCells, 'F3').formula, 'IFNA(XMATCH(1,B:B),"x(")');
+// the statistics, dates, maths and text functions of Excel 2010 and later too; those of Excel 2007 stay as they are
+const newer = [
+  ['=RANK.EQ(B2,B2:B4)', '_xlfn.RANK.EQ(B2,B2:B4)'],
+  ['=PERCENTILE.INC(B2:B4,0.9)+QUARTILE.EXC(B2:B4,1)', '_xlfn.PERCENTILE.INC(B2:B4,0.9)+_xlfn.QUARTILE.EXC(B2:B4,1)'],
+  ['=norm.s.inv(0.95)*T.DIST.2T(2,10)', '_xlfn.NORM.S.INV(0.95)*_xlfn.T.DIST.2T(2,10)'],
+  ['=NETWORKDAYS.INTL(A2,A3,11)+ISOWEEKNUM(A2)', '_xlfn.NETWORKDAYS.INTL(A2,A3,11)+_xlfn.ISOWEEKNUM(A2)'],
+  ['=CEILING.MATH(B2,5)+FLOOR.PRECISE(B3)', '_xlfn.CEILING.MATH(B2,5)+_xlfn.FLOOR.PRECISE(B3)'],
+  ['=FORECAST.LINEAR(5,B2:B4,A2:A4)', '_xlfn.FORECAST.LINEAR(5,B2:B4,A2:A4)'],
+  ['=TEXTBEFORE(A2,"-")&UNICHAR(9731)&BASE(B2,2)', '_xlfn.TEXTBEFORE(A2,"-")&_xlfn.UNICHAR(9731)&_xlfn.BASE(B2,2)'],
+  ['=MEDIAN(B2:B4)+SUMIFS(B2:B4,A2:A4,"x")+IFERROR(1/0,0)+NETWORKDAYS(A2,A3)', 'MEDIAN(B2:B4)+SUMIFS(B2:B4,A2:A4,"x")+IFERROR(1/0,0)+NETWORKDAYS(A2,A3)'],
+];
+const newerBook = edit([set('F2:F' + (newer.length + 1), newer.map(([f]) => [f]))]);
+const newerCells = xlsxOutline(newerBook).sheets[0];
+newer.forEach(([f, stored], i) => {
+  assert.strictEqual(cellXml(newerBook, S1, 'F' + (i + 2)), `<c r="F${i + 2}"><f>${stored.replace(/&/g, '&amp;')}</f></c>`, f);
+  assert.strictEqual(cell(newerCells, 'F' + (i + 2)).formula, stored.replace(/_xlfn\./g, ''), 'outlined without the prefix: ' + f);
+});
+badFormula('=TEXTSPLIT(A2,",")', 'fonction matricielle dynamique TEXTSPLIT');
 // a formula written over a cell that took the shared formula: only that cell changes
 const overChild = edit([set('D3', [['=B3*C3*3']])]);
 assert.strictEqual(cellXml(overChild, S1, 'D3'), '<c r="D3" s="2"><f>B3*C3*3</f></c>');

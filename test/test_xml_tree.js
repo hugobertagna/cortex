@@ -1,6 +1,6 @@
 const assert = require('assert');
 const [repo] = require('./env').args;
-const { parseXml, openTag, attrOf, splice, raw, child, descendants, escText, decodeText } = require(repo + '/lib/xml-tree');
+const { parseXml, openTag, attrOf, splice, raw, child, descendants, escText, decodeText, setChildren, rankOf } = require(repo + '/lib/xml-tree');
 
 const xml = '<a><b x="1"/><c>t</c></a>';
 const a = parseXml(xml).children[0];
@@ -21,4 +21,10 @@ assert.throws(() => splice('abcdef', [[1, 4, 'X'], [2, 3, 'Y']]), /structure imb
 
 assert.throws(() => parseXml('<a><b></a>', 'Excel'), /XML illisible dans le document Excel/);
 assert.throws(() => parseXml('<a>'), /XML illisible dans le document Word/);
+// setChildren: its errors name the format of the file being edited (Word by default)
+const rank = rankOf(['x:b', 'x:c'], []);
+assert.strictEqual(setChildren('<x:a><x:c/></x:a>', [['x:b', '<x:b/>']], rank), '<x:a><x:b/><x:c/></x:a>');
+assert.throws(() => setChildren('<x:a><x:c></x:a>', [['x:b', '<x:b/>']], rank), /XML illisible dans le document Word/);
+assert.throws(() => setChildren('<x:a><x:c></x:a>', [['x:b', '<x:b/>']], rank, 'Excel'), /XML illisible dans le document Excel/);
+assert.throws(() => setChildren('<x:a><x:c></x:a>', [['x:b', '<x:b/>']], rank, 'PowerPoint'), /XML illisible dans le document PowerPoint/);
 console.log('xml-tree tests OK');
