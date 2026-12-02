@@ -15,7 +15,7 @@ assert.ok(p.note() && /## Compétences/.test(p.note().content));
 assert.strictEqual(p.promptText(), null, 'empty sections are not sent to the AI');
 
 // facts go to the end of their section, in order; unknown sections fall back to "À retenir"
-assert.deepStrictEqual(p.addFact('Matériel et outils', 'Raspberry Pi 5 avec Docker'), { added: true, section: 'Matériel et outils' });
+assert.deepStrictEqual(p.addFact('Matériel et outils', 'Raspberry Pi 5 avec Docker'), { added: true, section: 'Matériel et outils', target: 'Moi' });
 p.addFact('materiel', '- NAS Synology'); // accent-free / prefix section name, leading dash removed
 p.addFact('Compétences', 'Python, Bash, pentest web');
 p.addFact('n\'importe quoi', 'Aime le café serré');

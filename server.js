@@ -730,11 +730,11 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       const { id } = await readBody(req);
       try { vault.readCloudFile(String(id || '')); return send(res, 200, { ok: true }); } catch (e) { return send(res, 400, { error: e.message }); }
     }
-    if (p === '/api/profile' && m === 'GET') return send(res, 200, { id: PROFILE_ID, exists: Boolean(profile.note()), filled: Boolean(profile.promptText()), sections: SECTIONS, suggestions: profile.suggestions });
+    if (p === '/api/profile' && m === 'GET') return send(res, 200, { id: PROFILE_ID, exists: Boolean(profile.note()), filled: Boolean(profile.promptText()), sections: SECTIONS, suggestions: profile.suggestions, fiches: profile.fiches() });
     if (p === '/api/profile/create' && m === 'POST') { profile.create(); return send(res, 200, { ok: true, id: PROFILE_ID }); }
     if (p === '/api/profile/suggest' && m === 'POST') { // from the MCP server (Claude account engine)
       const b = await readBody(req, 64 * 1024);
-      try { return send(res, 200, vault.profileSuggest({ section: b.section, fact: b.fact, reason: b.reason })); } catch (e) { return send(res, 400, { error: e.message }); }
+      try { return send(res, 200, vault.profileSuggest({ section: b.section, fact: b.fact, reason: b.reason, fiche: b.fiche })); } catch (e) { return send(res, 400, { error: e.message }); }
     }
     if (p === '/api/profile/accept' && m === 'POST') {
       const { id, fact, section } = await readBody(req);

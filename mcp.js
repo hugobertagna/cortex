@@ -55,7 +55,8 @@ const TOOLS = [
     inputSchema: {
       type: 'object',
       properties: {
-        section: { type: 'string', enum: SECTIONS },
+        section: { type: 'string', description: `For the summary note Moi: one of ${SECTIONS.join(', ')}; for a sheet: any heading` },
+        fiche: { type: 'string', description: 'Optional detailed sheet Moi/<name> (e.g. "Santé", "Logement", "Loisirs"); without it the fact goes to the summary' },
         fact: { type: 'string', description: 'One short factual sentence, in French' },
         reason: { type: 'string', description: 'Where you learned it, a few words' },
       },
@@ -148,7 +149,7 @@ async function callTool(name, a = {}) {
       // the running Cortex app shows the proposal to the user
       const base = process.env.CORTEX_API_URL;
       if (!base) throw new Error('Proposing profile facts needs the Cortex app to be open.');
-      const r = await fetch(`${base}/api/profile/suggest`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Cortex': '1' }, body: JSON.stringify({ section: a.section, fact: a.fact, reason: a.reason }) });
+      const r = await fetch(`${base}/api/profile/suggest`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Cortex': '1' }, body: JSON.stringify({ section: a.section, fact: a.fact, reason: a.reason, fiche: a.fiche }) });
       const j = await r.json();
       if (!r.ok) throw new Error(j.error || 'propose_profile_update failed');
       return { ...j, note: 'The user accepts or ignores it in Cortex.' };
