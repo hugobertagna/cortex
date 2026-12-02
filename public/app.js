@@ -2865,9 +2865,9 @@ function renderProfileSuggestions() {
   const list = profileState.suggestions;
   box.classList.toggle('hidden', !list.length);
   box.innerHTML = list.map((s) => `<div class="psugg" data-sid="${esc(s.id)}">
-    <div class="psugg-head"><span>Ajouter à ton profil · ${s.fiche ? esc(s.fiche.slice(4)) + ' · ' : ''}${esc(s.section)}</span></div>
-    <div class="psugg-fact">${esc(s.fact)}</div>${s.reason ? `<div class="psugg-why">${esc(s.reason)}</div>` : ''}
-    <div class="psugg-actions"><button data-pact="accept">Ajouter</button><button data-pact="edit">Modifier</button><button data-pact="dismiss">Ignorer</button></div></div>`).join('');
+    <div class="psugg-head"><span>${s.replaces ? 'Mettre à jour' : 'Ajouter à'} ton profil · ${s.fiche ? esc(s.fiche.slice(4)) + ' · ' : ''}${esc(s.section)}</span></div>
+    <div class="psugg-fact">${esc(s.fact)}</div>${s.replaces ? `<div class="psugg-why">Remplace la ligne : « ${esc(s.replaces)} »</div>` : ''}${s.reason ? `<div class="psugg-why">${esc(s.reason)}</div>` : ''}
+    <div class="psugg-actions"><button data-pact="accept">${s.replaces ? 'Remplacer' : 'Ajouter'}</button><button data-pact="edit">Modifier</button><button data-pact="dismiss">Ignorer</button></div></div>`).join('');
 }
 $('#aiProfileSugg').addEventListener('click', async (e) => {
   const b = e.target.closest('[data-pact]');

@@ -46,8 +46,8 @@ assert.strictEqual(parseFacts('', [caf.id]), null);
 assert.deepStrictEqual(parseFacts(`Voici : [{"fact":"x","fiche":"A","section":"S","source":"autre","confidence":"sûr"}]`, [caf.id]), [], 'a source outside the batch is ignored');
 const pf = parseFacts(`[{"fact":"Touche l'APL","fiche":"Logement","section":"Aides","source":${JSON.stringify(caf.id)},"confidence":"sûr"},{"fact":"","source":${JSON.stringify(caf.id)}},{"fact":"y","source":${JSON.stringify(caf.id)},"confidence":"bizarre"}]`, [caf.id]);
 assert.deepStrictEqual(pf, [
-  { fact: 'Touche l\'APL', fiche: 'Logement', section: 'Aides', source: caf.id, confidence: 'sûr' },
-  { fact: 'y', fiche: null, section: 'À retenir', source: caf.id, confidence: 'probable' },
+  { fact: 'Touche l\'APL', fiche: 'Logement', section: 'Aides', source: caf.id, confidence: 'sûr', replaces: null },
+  { fact: 'y', fiche: null, section: 'À retenir', source: caf.id, confidence: 'probable', replaces: null },
 ]);
 
 // ---------- the deduction ----------
