@@ -100,6 +100,12 @@ function setup(items) {
   // user's own trusted senders (their landlord) make its facts sure
   d.setTrusted(['https://www.Agence-X.fr', 'pas un site']);
   assert.deepStrictEqual(d.status().trusted, ['agence-x.fr']);
+  // a webmail is never a trusted sender: anyone can write from gmail.com
+  const { isWebmail } = require(repo + '/lib/deduce');
+  for (const w of ['gmail.com', 'outlook.fr', 'hotmail.com', 'yahoo.fr', 'icloud.com', 'orange.fr', 'free.fr', 'laposte.net', 'proton.me']) assert.ok(isWebmail(w), w);
+  assert.ok(!isWebmail('agence-x.fr'));
+  assert.deepStrictEqual(d.setTrusted(['agence-x.fr', 'Gmail.com', 'outlook.com']), ['agence-x.fr']);
+  assert.deepStrictEqual(d.status().trusted, ['agence-x.fr']);
 
   // a batch whose answer is not JSON is not marked seen: retried next time
   const s2 = setup([caf]);

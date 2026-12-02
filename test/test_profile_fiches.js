@@ -16,6 +16,15 @@ assert.strictEqual(ficheId('Santé'), 'Moi/Santé');
 assert.strictEqual(ficheId('Moi/Loisirs'), 'Moi/Loisirs');
 assert.strictEqual(ficheId('../Notes/x'), 'Moi/Notesx');
 assert.strictEqual(ficheId('Moi/../../a'), 'Moi/a');
+// names Windows refuses or that break a [[link]]
+assert.strictEqual(ficheId('.'), null);
+assert.strictEqual(ficheId(' . . '), null);
+assert.strictEqual(ficheId('CON'), null);
+assert.strictEqual(ficheId('nul'), null);
+assert.strictEqual(ficheId('COM1'), null);
+assert.strictEqual(ficheId('[[Santé]]'), 'Moi/Santé');
+assert.strictEqual(ficheId('Santé.'), 'Moi/Santé');
+assert.strictEqual(ficheId('Contrôle'), 'Moi/Contrôle');
 assert.strictEqual(ficheId('C:\\x'), 'Moi/Cx');
 assert.strictEqual(ficheId('  '), null);
 assert.strictEqual(ficheId('..'), null);
