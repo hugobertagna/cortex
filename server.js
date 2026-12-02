@@ -786,8 +786,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     if (p === '/api/deduce/trusted' && m === 'POST') { const b = await readBody(req, 64 * 1024); deducer.setTrusted(b.domains); deduceChanged(); return send(res, 200, deducer.status()); }
     if (p === '/api/profile/undo' && m === 'POST') {
       const { id } = await readBody(req);
-      const r = profile.undo(String(id || '')); profileChanged();
-      return send(res, 200, r);
+      try { const r = profile.undo(String(id || '')); profileChanged(); return send(res, 200, r); } catch (e) { return send(res, 400, { error: e.message }); }
     }
     if (p === '/api/profile/dismiss' && m === 'POST') {
       const { id } = await readBody(req);
