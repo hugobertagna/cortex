@@ -51,6 +51,39 @@ function fakeSoffice(dir) {
     assert.strictEqual(officePdf.recordedPid(path.join(scratch, 'no-such.pid')), 0);
   }
 
+  // Excel and PowerPoint: the same rules as Word (paths through the environment, PID recorded, Quit only for Cortex's own instance)
+  {
+    const noPath = /[A-Za-z]:\\|\.(docx|xlsx|pptx|pdf)\b/i;
+    assert.strictEqual(officePdf.appScript('word'), officePdf.wordScript(), 'the Word script is the same');
+    const x = officePdf.appScript('excel');
+    assert.ok(x.includes('Excel.Application') && x.includes('ExportAsFixedFormat') && x.includes('$env:CORTEX_SRC') && x.includes('$env:CORTEX_DEST'));
+    assert.ok(x.includes('Workbooks.Open($src, 0, $true)') && x.includes('ExportAsFixedFormat(0, $dest)') && x.includes('Close($false)'));
+    assert.ok(x.includes('Get-Process EXCEL') && x.includes('$env:CORTEX_PIDFILE') && /\$excel\.Workbooks\.Count -eq 0/.test(x), "an Excel that already has workbooks is the user's");
+    // an unreachable default printer blocks Excel's export: Cortex's own instance prints to « Microsoft Print to PDF »
+    // (Excel refuses to change it while no workbook is open: it is done after Open, before the export, in an « if ($own) » of its own)
+    assert.ok(x.includes('Microsoft Print to PDF') && x.includes('$excel.ActivePrinter = ') && x.includes('HKEY_CURRENT_USER\\Software\\Microsoft\\Windows NT\\CurrentVersion\\Devices'));
+    assert.ok(x.includes("-match ' (\\S+) \\S+:$'"), 'the word between name and port (« on », « sur ») is read from ActivePrinter');
+    const set = x.indexOf('$excel.ActivePrinter = ');
+    const guard = x.lastIndexOf('if ($own) {', set);
+    assert.ok(guard > x.indexOf('Workbooks.Open') && set < x.indexOf('ExportAsFixedFormat'), 'only for its own instance, after Open, before the export');
+    assert.ok(!/Default|SetDefaultPrinter|WshNetwork/i.test(x), 'the Windows default printer is never touched');
+    const p = officePdf.appScript('powerpoint');
+    assert.ok(p.includes('PowerPoint.Application') && p.includes('Presentations.Open($src, -1, 0, 0)') && p.includes('SaveAs($dest, 32)') && p.includes('Close()'));
+    assert.ok(p.includes('Get-Process POWERPNT') && /\$ppt\.Presentations\.Count -eq 0/.test(p), "a PowerPoint that already has presentations is the user's");
+    assert.ok(!p.includes('.Visible = $false') && !p.includes('Visible'), 'PowerPoint is never hidden');
+    for (const kind of ['word', 'excel', 'powerpoint']) {
+      const s = officePdf.appScript(kind);
+      assert.ok(!noPath.test(s), kind + ': no path in the script');
+      assert.ok(!s.includes('"'), kind + ': no double quote (the script goes through a command line)');
+      assert.ok(s.includes('$env:CORTEX_SRC') && s.includes('$env:CORTEX_DEST') && s.includes('Set-Content -LiteralPath $pidFile'), kind);
+      assert.strictEqual(s.split('Quit').length, 2, kind + ': a single Quit');
+      assert.ok(/\n\s*if \(\$own -and \$\w+ -ne \$null\) \{ try \{ \$\w+\.Quit\(/.test(s), kind + ': Quit only when the instance is ours');
+      assert.ok(/finally/.test(s), kind + ': cleanup always runs');
+    }
+    assert.throws(() => officePdf.appScript('access'));
+    await assert.rejects(() => officePdf.officeToPdf(path.join(scratch, 'x.odt'), path.join(scratch, 'x.pdf')), /format/);
+  }
+
   // temporary-folder cleanup that fails (EBUSY: a program still holds a file) never replaces the real error
   {
     const d = fs.mkdtempSync(path.join(scratch, 'pdf0-'));
@@ -113,6 +146,39 @@ function fakeSoffice(dir) {
     assert.ok(!fs.existsSync(profile), 'the temporary profile is removed');
     assert.ok(!fs.existsSync(path.dirname(profile)), 'and its folder');
     await assert.rejects(() => officePdf.libreToPdf(src, dest, { soffice: null }), /LibreOffice/);
+  }
+
+  // toPdf: the Office program of the format, otherwise LibreOffice, otherwise « noconverter »
+  {
+    const real = { hasApp: officePdf.hasApp, findSoffice: officePdf.findSoffice, officeToPdf: officePdf.officeToPdf };
+    const xlsx = path.join(dir, 'Résultats 2026.xlsx');
+    fs.writeFileSync(xlsx, 'not really a workbook');
+    const asked = [];
+    officePdf.hasApp = async (kind) => { asked.push(kind); return false; };
+    officePdf.findSoffice = () => fake.file;
+    const n = fake.calls().length;
+    assert.strictEqual(await officePdf.toPdf(xlsx, path.join(dir, 'res.pdf')), 'libreoffice');
+    assert.deepStrictEqual(asked, ['excel']);
+    assert.ok(fs.readFileSync(path.join(dir, 'res.pdf')).toString().startsWith('%PDF-'));
+    assert.strictEqual(fake.calls()[n].args[fake.calls()[n].args.length - 1], xlsx);
+    // the Office program wins, chosen by the extension
+    const done = [];
+    officePdf.hasApp = async () => true;
+    officePdf.officeToPdf = async (src, dest) => { done.push(path.extname(src)); fs.writeFileSync(dest, pdf('office')); };
+    assert.strictEqual(await officePdf.toPdf(xlsx, path.join(dir, 'res.pdf')), 'excel');
+    assert.strictEqual(await officePdf.toPdf(path.join(dir, 'p.pptx'), path.join(dir, 'p.pdf')), 'powerpoint');
+    assert.strictEqual(await officePdf.toPdf(path.join(dir, 'd.docx'), path.join(dir, 'd.pdf')), 'word');
+    assert.deepStrictEqual(done, ['.xlsx', '.pptx', '.docx']);
+    // nothing to convert with
+    officePdf.hasApp = async () => false;
+    officePdf.findSoffice = () => null;
+    await assert.rejects(() => officePdf.toPdf(xlsx, path.join(dir, 'none.pdf')), (e) => e.code === 'noconverter' && /PDF/.test(e.message));
+    assert.ok(!fs.existsSync(path.join(dir, 'none.pdf')));
+    Object.assign(officePdf, real);
+    // hasApp: never true off Windows, an unknown program is never installed; hasWord stays
+    if (process.platform !== 'win32') assert.strictEqual(await officePdf.hasApp('excel'), false);
+    assert.strictEqual(await officePdf.hasApp('access'), false);
+    assert.strictEqual(typeof officePdf.hasWord, 'function');
   }
 
   // the route: which program is used, 501 when none, replace + history
