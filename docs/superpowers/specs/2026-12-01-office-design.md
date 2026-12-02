@@ -141,6 +141,13 @@ Résultat :
 
 Les outils Claude (section 4), l'historique (section 5) et l'export (section 6) ne dépendent pas de ce choix.
 
+**Résultat de l'essai (2026-12-01)** : ZetaOffice est écarté. ONLYOFFICE n'a pas été essayé, car Cortex reste sous MIT. On applique le repli 3b.
+- **Enregistrement** : il détruit les fichiers riches. Sur `Supply and Demand.pptx`, après la modification d'un seul mot, le fichier passe de 19,8 Mo à 58 Ko et PowerPoint refuse de l'ouvrir. Les sons, le classeur intégré au graphique et les sections sont perdus.
+- **Autres pertes** : un complément web perdu dans un autre .pptx. Dans les .xlsx, VRAI/FAUX deviennent des formules `=TRUE()` et l'aspect des graphiques change.
+- **Le reste convient** (affichage proche d'Office, hors ligne possible, environ 53 Mo à télécharger), mais ne compense pas ce défaut.
+
+Le rapport complet est resté hors du dépôt.
+
 **3b. Repli : aperçu fidèle et « Ouvrir dans Excel / PowerPoint »**
 
 - **Aperçu fidèle par conversion en PDF** (choix de conception) : Cortex fait convertir le fichier en PDF par Excel ou PowerPoint, sinon par LibreOffice (même mécanisme que l'export, section 6), et l'affiche dans le lecteur PDF existant. Le PDF d'aperçu est un **cache propre au PC**, hors du vault, dans `~/.cortex/data`, indexé par chemin + mtime + taille. Il est refait quand le fichier change (Claude, Excel, PowerPoint) et un indicateur « Mise à jour de l'aperçu… » s'affiche pendant ce temps.

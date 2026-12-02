@@ -1,4 +1,4 @@
-// The assistant edits the Word document opened in its chat (and only that one): API engine, account engine config, MCP server.
+// The assistant edits the Word, Excel or PowerPoint file opened in its chat (and only that one): API engine, account engine config, MCP server.
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -9,6 +9,12 @@ const { Vault } = require(repo + '/lib/vault');
 
 const orig = fs.readFileSync(path.join(__dirname, 'fixtures', 'docs', 'Contrat.docx'));
 const until = async (fn, what) => { for (let i = 0; i < 400; i++) { if (await fn()) return; await new Promise((r) => setTimeout(r, 25)); } throw new Error('délai dépassé : ' + what); };
+const ventes = fs.readFileSync(path.join(__dirname, 'fixtures', 'docs', 'Ventes.xlsx'));
+const deck = fs.readFileSync(path.join(__dirname, 'fixtures', 'docs', 'Deck.pptx'));
+const SIX = ['docx_outline', 'docx_edit', 'xlsx_outline', 'xlsx_edit', 'pptx_outline', 'pptx_edit'];
+const RULE = "Tu ne peux pas modifier les notes : propose le texte et l'utilisateur le collera. Seule exception : le fichier Word, Excel ou PowerPoint ouvert dans Cortex, que tu modifies quand l'utilisateur le demande, avec docx_outline/xlsx_outline/pptx_outline puis docx_edit/xlsx_edit/pptx_edit. Ne modifie jamais un autre fichier. Après une modification, résume en une ligne ce que tu as changé.";
+const XOPS = { id: 'Ventes.xlsx', operations: [{ op: 'set_cells', sheet: 'Résumé', ref: 'A3', values: [['Vérifié par Claude']] }] };
+const POPS = { id: 'Deck.pptx', operations: [{ op: 'replace_text', ref: 'slide1:2:0', find: '2026', replace: '2027' }, { op: 'set_notes', slide: 'slide1', text: 'Merci' }] };
 const OPS = { id: 'Contrat.docx', operations: [{ op: 'replace_text', ref: 'word/document.xml#8', find: 'Lyon', replace: 'Lille' }] };
 
 const requests = [];
@@ -53,8 +59,11 @@ srv.listen(0, '127.0.0.1', async () => {
   const root = fs.mkdtempSync(path.join(scratch, 'aidocx-'));
   const file = path.join(root, 'Contrat.docx');
   fs.writeFileSync(file, orig);
+  const xFile = path.join(root, 'Ventes.xlsx'), pFile = path.join(root, 'Deck.pptx');
+  fs.writeFileSync(xFile, ventes);
+  fs.writeFileSync(pFile, deck);
   const vault = new Vault(root).scan();
-  await until(() => { const n = vault.notes.get('Contrat.docx'); return n && n.textStatus !== 'pending'; }, 'Contrat.docx');
+  for (const id of ['Contrat.docx', 'Ventes.xlsx', 'Deck.pptx']) await until(() => { const n = vault.notes.get(id); return n && n.textStatus !== 'pending'; }, id);
   office.grant('d1', 'Contrat.docx');
   try {
     // allowed edit
@@ -62,13 +71,15 @@ srv.listen(0, '127.0.0.1', async () => {
     const events = [];
     await ai.ask({ vault, chatId: 'd1', text: 'Mets Lille', emit: (e) => events.push(e) });
     const tools = requests[0].tools.map((t) => t.name);
-    assert.ok(tools.includes('docx_outline') && tools.includes('docx_edit'));
+    assert.deepStrictEqual(SIX.filter((t) => tools.includes(t)), SIX, 'the six tools');
     assert.match(requests[0].system, /docx_edit/);
+    assert.match(requests[0].system, /xlsx_edit/);
+    assert.ok(requests[0].system.includes(RULE), 'the exact rule');
     const res = requests[1].messages.at(-1).content[0];
     assert.ok(!res.is_error, res.content);
     assert.ok(text(file).includes('Lille') && !text(file).includes('Lyon'));
     assert.ok(vault.history.list('Contrat.docx').some((v) => v.reason === 'ai'), 'one ai version');
-    assert.ok(events.some((e) => e.type === 'tool' && e.label === 'Modifie Contrat.docx (1 changements)'), JSON.stringify(events));
+    assert.ok(events.some((e) => e.type === 'tool' && e.label === 'Modifie Contrat.docx (1 changement)'), JSON.stringify(events));
 
     // outline of the granted document
     requests.length = 0; events.length = 0;
@@ -88,6 +99,57 @@ srv.listen(0, '127.0.0.1', async () => {
       assert.ok(fs.readFileSync(file).equals(before), 'file untouched');
     }
 
+    // Excel: the workbook granted to its chat is edited
+    office.grant('x1', 'Ventes.xlsx');
+    requests.length = 0; events.length = 0;
+    nextTool = ['xlsx_edit', XOPS];
+    await ai.ask({ vault, chatId: 'x1', text: 'Note-le', emit: (e) => events.push(e) });
+    let tr = requests[1].messages.at(-1).content[0];
+    assert.ok(!tr.is_error, tr.content);
+    assert.ok(require(repo + '/lib/docs').extractDoc(xFile).text.includes('Vérifié par Claude'), 'the file is modified');
+    assert.ok(vault.history.list('Ventes.xlsx').some((v) => v.reason === 'ai'));
+    assert.ok(events.some((e) => e.type === 'tool' && e.label === 'Modifie Ventes.xlsx (1 changement)'), JSON.stringify(events));
+    // its outline, with sheet and range
+    requests.length = 0; events.length = 0;
+    nextTool = ['xlsx_outline', { id: 'Ventes.xlsx', sheet: 'Résumé', range: 'A3' }];
+    await ai.ask({ vault, chatId: 'x1', text: 'Structure ?', emit: (e) => events.push(e) });
+    tr = requests[1].messages.at(-1).content[0];
+    assert.ok(!tr.is_error, tr.content);
+    const xo = JSON.parse(tr.content);
+    assert.deepStrictEqual(xo.sheets.find((s) => s.name === 'Résumé').cells.map((c) => c.value), ['Vérifié par Claude']);
+    assert.ok(events.some((e) => e.type === 'tool' && e.label === 'Lit la structure de Ventes.xlsx'));
+    // an empty sheet or range is the same as none (as in mcp.js and the server route)
+    requests.length = 0;
+    nextTool = ['xlsx_outline', { id: 'Ventes.xlsx', sheet: '', range: '' }];
+    await ai.ask({ vault, chatId: 'x1', text: 'Structure ?', emit: () => {} });
+    tr = requests[1].messages.at(-1).content[0];
+    assert.ok(!tr.is_error, tr.content);
+    assert.deepStrictEqual(JSON.parse(tr.content).sheets.map((s) => s.name), ['Ventes 2026', 'Résumé'], 'every sheet');
+    // the tool of another format is refused, even on the granted file
+    requests.length = 0;
+    nextTool = ['pptx_edit', { ...POPS, id: 'Ventes.xlsx' }];
+    await ai.ask({ vault, chatId: 'x1', text: 'x', emit: () => {} });
+    tr = requests[1].messages.at(-1).content[0];
+    assert.strictEqual(tr.is_error, true);
+    assert.match(tr.content, /xlsx_edit/);
+    // PowerPoint from another conversation: refused, file untouched
+    office.grant('p1', 'Deck.pptx');
+    for (const [name, input] of [['pptx_edit', POPS], ['pptx_outline', { id: 'Deck.pptx' }]]) {
+      requests.length = 0;
+      nextTool = [name, input];
+      await ai.ask({ vault, chatId: 'x1', text: 'Change le titre', emit: () => {} });
+      assert.strictEqual(requests[1].messages.at(-1).content[0].is_error, true, name);
+      assert.ok(fs.readFileSync(pFile).equals(deck), 'deck untouched');
+    }
+    // and from its own conversation: done
+    requests.length = 0; events.length = 0;
+    nextTool = ['pptx_edit', POPS];
+    await ai.ask({ vault, chatId: 'p1', text: 'Change le titre', emit: (e) => events.push(e) });
+    tr = requests[1].messages.at(-1).content[0];
+    assert.ok(!tr.is_error, tr.content);
+    assert.strictEqual(require(repo + '/lib/pptx-edit').pptxOutline(fs.readFileSync(pFile)).slides[0].notes, 'Merci');
+    assert.ok(events.some((e) => e.type === 'tool' && e.label === 'Modifie Deck.pptx (2 changements)'), JSON.stringify(events));
+
     // account engine: one MCP config per chat, with the chat id for the server
     const cfgPath = aiClaude.mcpConfig(root, 'd1');
     const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
@@ -95,9 +157,12 @@ srv.listen(0, '127.0.0.1', async () => {
     const cfg2 = aiClaude.mcpConfig(root, 'd2');
     assert.notStrictEqual(cfg2, cfgPath);
     assert.ok(!path.basename(cfgPath).includes('d1'), 'no raw chat id in the file name');
-    assert.ok(aiClaude.READ_TOOLS.includes('docx_outline') && aiClaude.READ_TOOLS.includes('docx_edit'));
+    assert.deepStrictEqual(SIX.filter((t) => aiClaude.READ_TOOLS.includes(t)), SIX);
     assert.match(aiClaude.SYSTEM, /docx_edit/);
-    assert.strictEqual(aiClaude.describe('mcp__cortex__docx_edit', OPS).label, 'Modifie Contrat.docx (1 changements)');
+    assert.ok(aiClaude.SYSTEM.includes(RULE), 'the exact rule');
+    assert.strictEqual(aiClaude.describe('mcp__cortex__docx_edit', OPS).label, 'Modifie Contrat.docx (1 changement)');
+    assert.strictEqual(aiClaude.describe('mcp__cortex__pptx_edit', POPS).label, 'Modifie Deck.pptx (2 changements)');
+    assert.strictEqual(aiClaude.describe('mcp__cortex__xlsx_outline', { id: 'Dossier/Ventes.xlsx' }).label, 'Lit la structure de Ventes.xlsx');
 
     // mcp.js forwards the chat id to the app
     const seen = [];
@@ -116,11 +181,14 @@ srv.listen(0, '127.0.0.1', async () => {
     child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: 0, method: 'tools/list' }) + '\n');
     call(1, 'docx_edit', OPS);
     call(2, 'docx_outline', { id: 'Contrat.docx' });
-    await until(() => buf.split('\n').filter(Boolean).length >= 3, 'mcp replies');
+    call(3, 'xlsx_outline', { id: 'Ventes.xlsx', sheet: 'Résumé', range: 'A1:B2' });
+    call(4, 'pptx_edit', POPS);
+    call(5, 'xlsx_edit', { ...XOPS, id: 'Contrat.docx' });
+    await until(() => buf.split('\n').filter(Boolean).length >= 6, 'mcp replies');
     child.kill(); api.close();
     const replies = buf.split('\n').filter(Boolean).map((l) => JSON.parse(l));
     const names = replies.find((r) => r.id === 0).result.tools.map((t) => t.name);
-    assert.ok(names.includes('docx_outline') && names.includes('docx_edit'));
+    assert.deepStrictEqual(SIX.filter((t) => names.includes(t)), SIX);
     const post = seen.find((s) => s.method === 'POST');
     assert.strictEqual(post.url, '/api/office/edit');
     assert.strictEqual(post.x, '1');
@@ -129,6 +197,14 @@ srv.listen(0, '127.0.0.1', async () => {
     assert.deepStrictEqual(post.body.ops, OPS.operations);
     const get = seen.find((s) => s.method === 'GET');
     assert.ok(/^\/api\/office\/outline\?/.test(get.url) && /chatId=d1/.test(get.url));
-    console.log('assistant + docx OK');
+    const xget = new URL('http://x' + seen.filter((s) => s.method === 'GET')[1].url);
+    assert.strictEqual(xget.pathname, '/api/office/outline');
+    assert.deepStrictEqual([xget.searchParams.get('id'), xget.searchParams.get('chatId'), xget.searchParams.get('sheet'), xget.searchParams.get('range')], ['Ventes.xlsx', 'd1', 'Résumé', 'A1:B2']);
+    const ppost = seen.filter((s) => s.method === 'POST')[1];
+    assert.strictEqual(ppost.url, '/api/office/edit');
+    assert.deepStrictEqual(ppost.body, { chatId: 'd1', id: 'Deck.pptx', ops: POPS.operations });
+    assert.strictEqual(seen.length, 4, 'a tool of another format never reaches the app');
+    assert.strictEqual(replies.find((r) => r.id === 5).result.isError, true);
+    console.log('assistant + office OK');
   } finally { srv.close(); }
 });
