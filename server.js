@@ -20,6 +20,7 @@ const { eventsBetween, dataDir } = require('./lib/items');
 const webSites = require('./lib/web-sites');
 const { Deducer } = require('./lib/deduce');
 const { Interviews } = require('./lib/interview');
+const actionsLib = require('./lib/actions');
 const places = require('./lib/places'); // "Mes volumes": OneDrive, Google Drive, disks, folders
 const machine = require('./lib/machine'); // several PCs: this PC's identity, portable sources
 const conflicts = require('./lib/conflicts'); // OneDrive conflict copies ("Note-NOMDUPC.md")
@@ -106,6 +107,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   const deducer = new Deducer(vault, profile, { dir: dataDir(VAULT_DIR), complete: (o) => aiClaude.complete(o) });
   // the interview "Compléter mon profil": the only chats allowed to write the profile (lib/interview.js)
   const interviews = new Interviews(profile);
+  const actions = new actionsLib.Actions();
   const deduceChanged = () => broadcast({ type: 'deduce', ...deducer.status() });
   const runDeduce = () => {
     const tick = setInterval(deduceChanged, 2000);
@@ -779,6 +781,47 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       const r = interviews.edit(String(req.headers['x-cortex-chat'] || ''), { fiche: b.fiche, old: b.old, fact: b.fact });
       if (r.status === 200) profileChanged();
       return send(res, r.status, r.body);
+    }
+    // ---------- actions prepared by the assistant (lib/actions.js): the user clicks, nothing is sent ----------
+    if (p === '/api/actions/propose' && m === 'POST') { // from the MCP server
+      const chat = String(req.headers['x-cortex-chat'] || '');
+      if (!chat || interviews.has(chat)) return send(res, 403, { error: "Pas d'action pendant l'entretien." });
+      try {
+        const a = actionsLib.cleanAction(await readBody(req, 64 * 1024));
+        let warning = null;
+        if (a.type === 'mail_draft') {
+          const gmail = accounts.list().filter((x) => x.type === 'gmail');
+          a.accountId = (gmail.find((x) => x.user && x.user.toLowerCase() === a.account.toLowerCase()) || gmail[0] || {}).id || null;
+          a.unknown = !actionsLib.knownAddress(vault, a.to);
+          if (a.unknown) warning = "Ce destinataire n'apparaît dans aucun de tes mails : la carte l'indique à l'utilisateur.";
+        } else a.google = actionsLib.googleLink(a);
+        const saved = actions.propose(chat, a);
+        broadcast({ type: 'actions', chatId: chat, actions: actions.list(chat) });
+        return send(res, 200, { ok: true, id: saved.id, warning });
+      } catch (e) { return send(res, 400, { error: e.message }); }
+    }
+    if (p === '/api/actions' && m === 'GET') return send(res, 200, { actions: actions.list(url.searchParams.get('chat')) });
+    if (p === '/api/actions/ics' && m === 'GET') {
+      const a = actions.get(url.searchParams.get('id'));
+      return a && a.type === 'event' ? send(res, 200, { ics: actionsLib.icsFor(a), name: a.title }) : send(res, 404, { error: 'Événement introuvable' });
+    }
+    if (p === '/api/actions/draft' && m === 'POST') {
+      const b = await readBody(req, 256 * 1024);
+      const a = actions.get(b.id);
+      if (!a || a.type !== 'mail_draft') return send(res, 404, { error: 'Brouillon introuvable' });
+      try {
+        // the user may have edited the card: checked again like the model's version
+        const c = actionsLib.cleanAction({ type: 'mail_draft', to: b.to ?? a.to, subject: b.subject ?? a.subject, body: b.body ?? a.body });
+        const r = await accounts.draft(String(b.accountId || a.accountId || ''), c);
+        actions.dismiss(a.id);
+        broadcast({ type: 'actions', chatId: a.chatId, actions: actions.list(a.chatId) });
+        return send(res, 200, { ok: true, box: r.box });
+      } catch (e) { return send(res, 400, { error: e.message }); }
+    }
+    if (p === '/api/actions/dismiss' && m === 'POST') {
+      const a = actions.get((await readBody(req)).id);
+      if (a) { actions.dismiss(a.id); broadcast({ type: 'actions', chatId: a.chatId, actions: actions.list(a.chatId) }); }
+      return send(res, 200, { ok: true });
     }
     if (p === '/api/deduce/enable' && m === 'POST') { const b = await readBody(req); deducer.setEnabled(b.enabled === true); deduceChanged(); return send(res, 200, deducer.status()); }
     if (p === '/api/deduce/run' && m === 'POST') { if (!deducer.status().enabled) return send(res, 400, { error: "Active d'abord « Apprendre de mes mails »." }); runDeduce(); return send(res, 200, { ok: true }); }

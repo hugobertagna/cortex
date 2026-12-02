@@ -2637,6 +2637,7 @@ $('#aiLogout').addEventListener('click', async () => {
   if (!confirm('Déconnecter ce compte Claude de Cortex ?\n(Ça ne touche pas aux autres Claude Code de ce PC.)')) return;
   await api('/api/ai/logout', { method: 'POST' }).catch(() => {});
   aiState.chatId = newChatId();
+  aiActions = []; renderActions();
   await aiStatus();
   showAISetup(true);
   toast('Compte Claude déconnecté de Cortex');
@@ -2908,6 +2909,51 @@ $('#aiProfile').addEventListener('click', async () => {
   if (!profileState.exists) { await api('/api/profile/create', { method: 'POST' }); await loadNotes(); profileState.exists = true; }
   openNote('Moi');
 });
+// ---------- actions prepared by the assistant (agenda event, mail draft): the user decides ----------
+let aiActions = [];
+function renderActions() {
+  const box = $('#aiActions');
+  box.classList.toggle('hidden', !aiActions.length);
+  const when = (a) => new Date(a.start).toLocaleString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  box.innerHTML = aiActions.map((a) => a.type === 'event'
+    ? `<div class="psugg" data-aid="${esc(a.id)}"><div class="psugg-head"><span>Agenda · ${esc(when(a))}</span></div>
+      <div class="psugg-fact"><b>${esc(a.title)}</b>${a.place ? ` · ${esc(a.place)}` : ''}</div>${a.notes ? `<div class="psugg-why">${esc(a.notes)}</div>` : ''}
+      <div class="psugg-actions"><button data-act="google">Google Agenda</button><button data-act="ics">Fichier .ics</button><button data-act="dismiss">Ignorer</button></div></div>`
+    : `<div class="psugg" data-aid="${esc(a.id)}"><div class="psugg-head"><span>Brouillon de mail</span></div>
+      <input data-f="to" value="${esc(a.to)}" aria-label="Destinataire"><input data-f="subject" value="${esc(a.subject)}" aria-label="Objet" style="margin-top:4px">
+      <textarea data-f="body" aria-label="Texte">${esc(a.body)}</textarea>
+      ${a.unknown ? '<div class="warn">⚠ Ce destinataire n\'apparaît dans aucun de tes mails : vérifie l\'adresse.</div>' : ''}
+      ${a.accountId ? '' : '<div class="warn">Aucun compte Gmail branché : copie le texte.</div>'}
+      <div class="psugg-actions">${a.accountId ? '<button data-act="draft">Créer le brouillon</button>' : ''}<button data-act="copy">Copier</button><button data-act="dismiss">Ignorer</button></div></div>`).join('');
+}
+function onActionsEvent(msg) { if (msg.chatId === aiState.chatId) { aiActions = msg.actions || []; renderActions(); } }
+$('#aiActions').addEventListener('click', async (e) => {
+  const b = e.target.closest('button[data-act]');
+  if (!b) return;
+  const card = b.closest('[data-aid]');
+  const a = aiActions.find((x) => x.id === card.dataset.aid);
+  if (!a) return;
+  const field = (f) => card.querySelector(`[data-f="${f}"]`)?.value;
+  try {
+    if (b.dataset.act === 'google') window.open(a.google, '_blank', 'noopener');
+    else if (b.dataset.act === 'ics') {
+      const r = await api('/api/actions/ics?id=' + encodeURIComponent(a.id));
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(new Blob([r.ics], { type: 'text/calendar' }));
+      link.download = (r.name || 'evenement').replace(/[\\/:*?"<>|]/g, '').slice(0, 60) + '.ics';
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 5000);
+    } else if (b.dataset.act === 'copy') {
+      await navigator.clipboard.writeText(`À : ${field('to')}\nObjet : ${field('subject')}\n\n${field('body')}`);
+      toast('Copié');
+    } else if (b.dataset.act === 'draft') {
+      b.disabled = true;
+      const r = await api('/api/actions/draft', { method: 'POST', body: { id: a.id, to: field('to'), subject: field('subject'), body: field('body') } });
+      toast(`Brouillon enregistré dans « ${r.box} » : relis-le et envoie-le depuis ta boîte mail`, 4500);
+    } else if (b.dataset.act === 'dismiss') await api('/api/actions/dismiss', { method: 'POST', body: { id: a.id } });
+  } catch (err) { b.disabled = false; toast(err.message, 4500); }
+});
+
 function onProfileEvent(suggestions) {
   const before = profileState.suggestions.length;
   profileState.suggestions = suggestions || [];
@@ -3340,6 +3386,7 @@ $('#aiNew').addEventListener('click', () => {
   if (aiState.busy) aiState.ctrl?.abort();
   api('/api/ai/reset', { method: 'POST', body: { chatId: aiState.chatId } }).catch(() => {});
   aiState.chatId = newChatId();
+  aiActions = []; renderActions();
   aiState.mode = 'chat';
   aiState.useNote = true;
   aiState.useScope = true;
@@ -3790,6 +3837,7 @@ function connectEvents() {
     const msg = JSON.parse(ev.data);
     if (msg.type === 'semantic') { onSemanticEvent(msg.status); return; }
     if (msg.type === 'profile') { onProfileEvent(msg.suggestions); return; }
+    if (msg.type === 'actions') { onActionsEvent(msg); return; }
     if (msg.type === 'deduce') { onDeduceEvent(msg); return; }
     if (msg.type === 'accounts') { onAccountsEvent(msg.accounts); return; }
     if (msg.type !== 'change') return;

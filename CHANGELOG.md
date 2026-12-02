@@ -5,6 +5,9 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 
 ## [Non publié]
 
+### Ajouté
+- **L’assistant prépare des actions** (moteur compte Claude) : un rendez-vous ou un rappel devient une carte « Agenda » (Google Agenda ou fichier .ics), un mail devient un **brouillon** que tu relis et modifies, puis « Créer le brouillon » le range dans les Brouillons de ton Gmail. Rien n’est envoyé, réservé ni payé sans toi ; un destinataire jamais vu dans tes mails est signalé.
+
 ### Corrigé
 - **Profil sur plusieurs PC** : chaque PC écrit son propre journal (`_brain/profile-journal/<PC>.json`) et voit celui des autres ; plus de copie de conflit OneDrive quand deux PC complètent le profil ou lisent les mails. L’ancien journal reste lu.
 - **Profil** : « Annuler » un ajout retire exactement cette ligne, jamais une autre qui commence pareil ; une réponse de Claude qui cite un « [lien] » avant ses faits n’est plus perdue.

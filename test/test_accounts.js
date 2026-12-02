@@ -12,7 +12,7 @@ const mail = require(repo + '/lib/mail');
 const { dataDir } = require(repo + '/lib/items');
 
 const raw = (subject, body, d) => Buffer.from(`From: Free <factures@free.fr>\r\nTo: moi@example.com\r\nSubject: =?UTF-8?B?${Buffer.from(subject).toString('base64')}?=\r\nDate: ${new Date(d).toUTCString()}\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n${body}`, 'utf8').toString('binary');
-const imap = hoodiecrow({ plugins: ['SPECIAL-USE', 'X-GM-EXT-1'], storage: { INBOX: { messages: [] }, '': { separator: '/', folders: { '[Gmail]': { flags: ['\\Noselect'], folders: { 'All Mail': { 'special-use': '\\All', messages: [
+const imap = hoodiecrow({ plugins: ['SPECIAL-USE', 'X-GM-EXT-1'], storage: { INBOX: { messages: [] }, '': { separator: '/', folders: { '[Gmail]': { flags: ['\\Noselect'], folders: { Brouillons: { 'special-use': '\\Drafts', messages: [] }, 'All Mail': { 'special-use': '\\All', messages: [
   { raw: raw('Commande Raspberry Pi 5 expédiée', 'Votre Raspberry Pi 5 8 Go a été expédié. Livraison prévue le 4 décembre.', '2026-11-28T10:00:00Z') },
   { raw: raw('Facture Free', 'Montant 29,99 €', '2026-11-02T10:00:00Z') },
 ] } } } } } } });
@@ -57,6 +57,20 @@ imap.listen(0, '127.0.0.1', () => web.listen(0, '127.0.0.1', async () => {
     await until(() => !acc.running.has(gid) && acc.list().find((a) => a.id === gid).lastSync);
     const st = acc.list().find((a) => a.id === gid);
     assert.strictEqual(st.count, 2); assert.strictEqual(st.error, null);
+    // a mail draft prepared by the assistant lands in the Drafts folder, never sent
+    const { appendDraft } = require(repo + '/lib/actions');
+    acc.deps.appendDraft = (o) => appendDraft({ ...o, acct: { ...o.acct, user: 'testuser', host: '127.0.0.1', port, secure: false } });
+    const dr = await acc.draft(gid, { to: 'secretariat@cabinet.fr', subject: 'Rendez-vous', body: 'Bonjour' });
+    assert.strictEqual(dr.box, '[Gmail]/Brouillons');
+    {
+      const { ImapFlow } = require('imapflow');
+      const c = new ImapFlow({ host: '127.0.0.1', port, secure: false, auth: { user: 'testuser', pass: 'testpass' }, logger: false });
+      await c.connect();
+      const s = await c.status('[Gmail]/Brouillons', { messages: true });
+      await c.logout();
+      assert.strictEqual(s.messages, 1, 'one draft saved');
+    }
+    await assert.rejects(() => acc.draft('nope', { to: 'a@b.fr', subject: 's', body: 'b' }), /introuvable/);
     // the secret is stored encrypted, never in clear, never sent to the page
     const cfg = fs.readFileSync(path.join(dataDir(root), 'accounts.json'), 'utf8');
     assert.ok(!cfg.includes('testpass') && (process.platform === 'win32' ? /dpapi:/ : /plain:/).test(cfg));
