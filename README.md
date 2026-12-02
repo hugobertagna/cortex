@@ -24,6 +24,7 @@ Gratuit · local-first · tes fichiers restent des fichiers
 - [Terminal intégré](#terminal-intégré)
 - [Raccourcis](#raccourcis)
 - [Architecture](#architecture)
+- [Mode serveur](#mode-serveur-accès-depuis-un-autre-appareil)
 - [Sécurité et vie privée](#sécurité-et-vie-privée)
 - [Développement](#développement)
 - [Licence](#licence)
@@ -242,6 +243,16 @@ cortex/
 ```
 
 Dépendances principales : marked, DOMPurify, force-graph, 3d-force-graph / three.js, pdf.js, xterm.js, node-pty, @anthropic-ai/sdk, Electron.
+
+## Mode serveur (accès depuis un autre appareil)
+
+Un PC allumé en continu peut servir ton Cortex à ton téléphone ou à tes autres PC.
+
+1. Sur le PC serveur, menu du vault (en bas à gauche) → **Accès à distance…** : choisis un **mot de passe Cortex** (10 caractères minimum), coche « Autoriser l'accès depuis un autre appareil », puis redémarre Cortex. Sans l'appli : `CORTEX_REMOTE=1 npm run serve`.
+2. Installe [Tailscale](https://tailscale.com) sur le PC serveur et sur l'appareil, puis sur le serveur : `tailscale serve 4747` (HTTPS sur ton réseau privé, aucun port ouvert sur internet).
+3. Sur l'appareil, ouvre l'adresse https du PC serveur et connecte-toi avec le mot de passe Cortex.
+
+Sécurité : Cortex n'écoute que sur ce PC (127.0.0.1) ; une requête qui arrive par un proxy ou d'un autre nom d'hôte est « distante » et doit avoir une session. Mot de passe et sessions sont hachés dans les données locales (jamais dans le vault), une session dure 30 jours, cinq essais ratés imposent une pause, changer le mot de passe déconnecte tous les appareils. Le terminal et ces réglages sont bloqués à distance.
 
 ## Sécurité et vie privée
 
