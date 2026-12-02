@@ -2572,7 +2572,7 @@ $('#switcherInput').addEventListener('keydown', (e) => {
 $('#switcherList').addEventListener('click', (e) => { const it = e.target.closest('[data-i]'); if (it) pickSwitcher(Number(it.dataset.i)); });
 
 // ---------------- right panel tabs + AI chat ("Demander au cerveau") ----------------
-const aiState = { chatId: newChatId(), busy: false, ctrl: null, useNote: true, useScope: true, useProfile: true, configured: null };
+const aiState = { chatId: newChatId(), mode: 'chat', busy: false, ctrl: null, useNote: true, useScope: true, useProfile: true, configured: null };
 const profileState = { exists: false, filled: false, suggestions: [] };
 function newChatId() { return 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
 
@@ -2652,7 +2652,90 @@ function showAISetup(on) {
   const browserMode = !desktop;
   $('.ai-key-row').classList.toggle('hidden', browserMode);
   if (!browserMode) desktop.hasApiKey().then((has) => $('#aiKeyClear').classList.toggle('hidden', !has));
+  loadWebSettings();
+  loadDeduce();
 }
+
+// ---------- learn from my mails (off by default, one PC): status, trusted senders, journal ----------
+let deduceSt = { enabled: false, running: false, done: 0, total: 0, lastRun: 0, error: null, trusted: [], journal: [] };
+async function loadDeduce() {
+  const s = await api('/api/deduce').catch(() => null);
+  if (s) { deduceSt = s; renderDeduce(); }
+}
+function renderDeduce() {
+  const s = deduceSt;
+  $('#aiDeduceOn').checked = s.enabled;
+  $('#aiDeduceGo').disabled = !s.enabled || s.running;
+  $('#aiDeduceStop').classList.toggle('hidden', !s.running);
+  $('#aiDeduceState').textContent = s.running ? `Lecture en cours : ${s.done}/${s.total} mails…`
+    : s.error ? `Dernier passage : ${s.error}`
+      : s.lastRun ? `Dernier passage : ${new Date(s.lastRun).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}` : (s.enabled ? 'Pas encore lancé' : 'Désactivé');
+  $('#aiDeduceTrusted').innerHTML = s.trusted.map((d) => `<span class="ai-web-site">${esc(d)}<button data-dom="${esc(d)}" title="Retirer">✕</button></span>`).join('') || '<span class="ai-hint">Aucun pour l\'instant.</span>';
+  const j = s.journal || [];
+  $('#aiDeduceJournal').innerHTML = j.slice(0, 50).map((e) => `<div class="ai-jline" data-jid="${esc(e.id)}">
+    <span class="ai-jwhen">${esc(new Date(e.at).toLocaleDateString('fr-FR'))}</span>
+    <span class="ai-jfact"><a href="#" data-open="${esc(e.target)}">${esc(e.target.replace(/^Moi\//, ''))}</a> · ${esc(e.fact)}${e.source ? ` <a href="#" data-open="${esc(e.source)}" title="Mail source">↗</a>` : ''}</span>
+    <button data-undo="${esc(e.id)}" class="link-btn">Annuler</button></div>`).join('') || '<span class="ai-hint">Rien pour l\'instant.</span>';
+}
+function onDeduceEvent(st) { deduceSt = { ...deduceSt, ...st }; if (!st.running) loadDeduce(); else renderDeduce(); }
+$('#aiDeduceOn').addEventListener('change', async () => {
+  try { deduceSt = { ...deduceSt, ...(await api('/api/deduce/enable', { method: 'POST', body: { enabled: $('#aiDeduceOn').checked } })) }; renderDeduce(); } catch (e) { toast(e.message); }
+});
+$('#aiDeduceGo').addEventListener('click', async () => { try { await api('/api/deduce/run', { method: 'POST' }); } catch (e) { toast(e.message); } });
+$('#aiDeduceStop').addEventListener('click', () => api('/api/deduce/stop', { method: 'POST' }).catch(() => {}));
+async function saveTrusted(domains) {
+  try { deduceSt = { ...deduceSt, ...(await api('/api/deduce/trusted', { method: 'POST', body: { domains } })) }; renderDeduce(); } catch (e) { toast(e.message); }
+}
+$('#aiDeduceTrusted').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-dom]');
+  if (b) saveTrusted(deduceSt.trusted.filter((d) => d !== b.dataset.dom));
+});
+$('#aiDeduceAddBtn').addEventListener('click', async () => {
+  const v = $('#aiDeduceAdd').value.trim();
+  if (!v) return;
+  const before = deduceSt.trusted.length;
+  await saveTrusted([...deduceSt.trusted, v]);
+  if (deduceSt.trusted.length === before) toast('Ce n\'est pas un nom de domaine valide (ex. maregie.fr), ou il est déjà dans la liste');
+  else $('#aiDeduceAdd').value = '';
+});
+$('#aiDeduceAdd').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#aiDeduceAddBtn').click(); });
+$('#aiDeduceJournal').addEventListener('click', async (e) => {
+  const o = e.target.closest('[data-open]');
+  if (o) { e.preventDefault(); openNote(o.dataset.open); return; }
+  const u = e.target.closest('[data-undo]');
+  if (!u) return;
+  u.disabled = true;
+  try { const r = await api('/api/profile/undo', { method: 'POST', body: { id: u.dataset.undo } }); toast(r.removed ? 'Retiré de ton profil' : 'Déjà retiré'); } catch (err) { toast(err.message); }
+  loadDeduce();
+});
+
+// ---------- the assistant on the web: on/off + sites it may read ----------
+let webCfg = { enabled: true, sites: [] };
+async function loadWebSettings() {
+  webCfg = await api('/api/web').catch(() => webCfg);
+  renderWebSettings();
+}
+function renderWebSettings() {
+  $('#aiWebOn').checked = webCfg.enabled;
+  $('#aiWebSites').innerHTML = webCfg.sites.map((s) => `<span class="ai-web-site">${esc(s)}<button data-site="${esc(s)}" title="Retirer ce site">✕</button></span>`).join('') || '<span class="ai-hint">Aucun site : l\'assistant ne lira aucune page.</span>';
+}
+async function saveWebSettings(next) {
+  try { webCfg = await api('/api/web', { method: 'POST', body: next }); renderWebSettings(); } catch (e) { toast(e.message); }
+}
+$('#aiWebOn').addEventListener('change', () => saveWebSettings({ ...webCfg, enabled: $('#aiWebOn').checked }));
+$('#aiWebSites').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-site]');
+  if (b) saveWebSettings({ ...webCfg, sites: webCfg.sites.filter((s) => s !== b.dataset.site) });
+});
+$('#aiWebAddBtn').addEventListener('click', async () => {
+  const v = $('#aiWebAdd').value.trim();
+  if (!v) return;
+  const before = webCfg.sites.length;
+  await saveWebSettings({ ...webCfg, sites: [...webCfg.sites, v] });
+  if (webCfg.sites.length === before) toast('Ce n\'est pas un nom de site valide (ex. exemple.fr), ou il est déjà dans la liste');
+  else $('#aiWebAdd').value = '';
+});
+$('#aiWebAdd').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#aiWebAddBtn').click(); });
 $('#aiLogin').addEventListener('click', async () => {
   const mode = $('#aiLogin').dataset.mode;
   if (mode === 'ready') { showAISetup(false); renderAiEmpty(); $('#aiInput').focus(); return; }
@@ -2768,7 +2851,7 @@ document.addEventListener('click', () => { if (!$('#aiModelMenu').classList.cont
 
 // ---------- "Moi": the user's profile note; the assistant proposes facts, the user decides ----------
 const PROFILE_PROMPTS = {
-  interview: "Fais connaissance avec moi pour remplir mon profil (ma note Moi). Pose-moi une question courte à la fois (5 en tout) : qui je suis, ce que je sais faire, mon matériel et mes outils, mes projets en cours, mes objectifs. Après chacune de mes réponses, propose les faits utiles avec propose_profile_update, puis pose la question suivante.",
+  interview: "Complète mon profil : regarde ce que tu sais déjà de moi et pose-moi une question à la fois sur ce qui manque.",
   notes: "Parcours mes notes (vue d'ensemble, recherches, lectures ciblées) et propose avec propose_profile_update les faits durables sur moi que tu y trouves : compétences, matériel et outils, projets en cours, objectifs, préférences. Au plus 10 propositions, les plus sûres d'abord, chacune avec sa source. Termine par un court résumé de ce que tu as proposé.",
 };
 async function loadProfile() {
@@ -2782,7 +2865,7 @@ function renderProfileSuggestions() {
   const list = profileState.suggestions;
   box.classList.toggle('hidden', !list.length);
   box.innerHTML = list.map((s) => `<div class="psugg" data-sid="${esc(s.id)}">
-    <div class="psugg-head"><span>Ajouter à ton profil · ${esc(s.section)}</span></div>
+    <div class="psugg-head"><span>Ajouter à ton profil · ${s.fiche ? esc(s.fiche.slice(4)) + ' · ' : ''}${esc(s.section)}</span></div>
     <div class="psugg-fact">${esc(s.fact)}</div>${s.reason ? `<div class="psugg-why">${esc(s.reason)}</div>` : ''}
     <div class="psugg-actions"><button data-pact="accept">Ajouter</button><button data-pact="edit">Modifier</button><button data-pact="dismiss">Ignorer</button></div></div>`).join('');
 }
@@ -3229,9 +3312,9 @@ function renderAiEmpty() {
     ? ['Résume cette note en 5 points', 'Quelles notes sont liées à celle-ci et pourquoi ?', 'Quelles pistes restent à tester ici ?']
     : ["Qu'est-ce que je sais sur OAuth ? Cite mes notes", 'Quels findings ai-je confirmés, par programme ?', 'Quels liens entre mes cours et mes hunts ?'];
   const intro = profileState.filled
-    ? ''
+    ? '<div class="ai-profile-intro"><div class="row"><button class="btn-ghost small" data-interview="1" title="L\'assistant te pose des questions sur ce qui manque à ton profil et note tes réponses">Compléter mon profil</button></div></div>'
     : `<div class="ai-profile-intro"><b>Apprends-lui qui tu es</b>Ta note « Moi » dit à l'assistant ce que tu sais faire, ce que tu as, tes projets et tes objectifs : il s'en sert pour te répondre. Il propose des ajouts, tu décides.
-      <div class="row"><button class="btn-ghost small" data-q="${esc(PROFILE_PROMPTS.interview)}">Faire connaissance</button><button class="btn-ghost small" data-q="${esc(PROFILE_PROMPTS.notes)}">Déduire de mes notes</button></div></div>`;
+      <div class="row"><button class="btn-ghost small" data-interview="1">Compléter mon profil</button><button class="btn-ghost small" data-q="${esc(PROFILE_PROMPTS.notes)}">Déduire de mes notes</button></div></div>`;
   $('#aiLog').innerHTML = `<div class="ai-empty"><b>Demande à ton cerveau</b>Claude cherche dans tes notes, les lit et répond en citant ses sources.
     <div class="ai-sugg">${sugg.map((s) => `<button data-q="${esc(s)}">${esc(s)}</button>`).join('')}</div>${intro}</div>`;
 }
@@ -3252,6 +3335,7 @@ $('#aiNew').addEventListener('click', () => {
   if (aiState.busy) aiState.ctrl?.abort();
   api('/api/ai/reset', { method: 'POST', body: { chatId: aiState.chatId } }).catch(() => {});
   aiState.chatId = newChatId();
+  aiState.mode = 'chat';
   aiState.useNote = true;
   aiState.useScope = true;
   aiState.useProfile = true;
@@ -3268,6 +3352,7 @@ aiInput.addEventListener('keydown', (e) => {
 });
 $('#aiSend').addEventListener('click', () => (aiState.busy ? aiState.ctrl?.abort() : aiSubmit()));
 $('#aiLog').addEventListener('click', (e) => {
+  if (e.target.closest('[data-interview]')) { aiState.mode = 'interview'; aiInput.value = PROFILE_PROMPTS.interview; aiSubmit(); return; }
   const q = e.target.closest('[data-q]');
   if (q) { aiInput.value = q.dataset.q; aiSubmit(); return; }
   const link = e.target.closest('.wikilink, [data-note]');
@@ -3307,7 +3392,7 @@ async function aiAsk(text) {
   let renderTimer = null;
   const renderAnswer = () => {
     renderTimer = null;
-    body.innerHTML = renderMarkdown(answer);
+    body.innerHTML = neutralizeRemote(renderMarkdown(answer)); // nothing loads from the internet by itself (public/safe-html.js)
     // show note names, not full paths; the path stays in the tooltip
     body.querySelectorAll('.wikilink').forEach((a) => {
       if (a.textContent.includes('/') && a.textContent === a.dataset.target) {
@@ -3334,7 +3419,7 @@ async function aiAsk(text) {
     const res = await fetch('/api/ai/chat', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Cortex': '1' },
-      body: JSON.stringify({ chatId: aiState.chatId, text, context, model: aiCurrentModel()?.id, effort: aiCurrentEffort()?.id, useProfile: aiState.useProfile }),
+      body: JSON.stringify({ chatId: aiState.chatId, text, context, model: aiCurrentModel()?.id, effort: aiCurrentEffort()?.id, useProfile: aiState.useProfile, mode: aiState.mode }),
       signal: aiState.ctrl.signal,
     });
     if (!res.ok || !res.body) throw new Error((await res.json().catch(() => ({}))).error || res.statusText);
@@ -3697,6 +3782,7 @@ function connectEvents() {
     const msg = JSON.parse(ev.data);
     if (msg.type === 'semantic') { onSemanticEvent(msg.status); return; }
     if (msg.type === 'profile') { onProfileEvent(msg.suggestions); return; }
+    if (msg.type === 'deduce') { onDeduceEvent(msg); return; }
     if (msg.type === 'accounts') { onAccountsEvent(msg.accounts); return; }
     if (msg.type !== 'change') return;
     await loadNotes();

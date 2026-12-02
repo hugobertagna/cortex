@@ -16,7 +16,10 @@ const { Semantic } = require('./lib/semantic'); // search by meaning (local embe
 const { isDoc, TYPE_LABEL } = require('./lib/docs'); // Word, Excel, PowerPoint, LibreOffice, .txt/.csv
 const { Profile, PROFILE_ID, SECTIONS } = require('./lib/profile'); // "Moi": the user's profile note
 const { Accounts } = require('./lib/accounts'); // mail and calendar accounts
-const { eventsBetween } = require('./lib/items');
+const { eventsBetween, dataDir } = require('./lib/items');
+const webSites = require('./lib/web-sites');
+const { Deducer } = require('./lib/deduce');
+const { Interviews } = require('./lib/interview');
 const places = require('./lib/places'); // "Mes volumes": OneDrive, Google Drive, disks, folders
 const machine = require('./lib/machine'); // several PCs: this PC's identity, portable sources
 const conflicts = require('./lib/conflicts'); // OneDrive conflict copies ("Note-NOMDUPC.md")
@@ -98,6 +101,20 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     onItems: (ids) => semantic.notesChanged(ids),
   });
   vault.profileSuggest = (args) => { const r = profile.suggest(args); profileChanged(); return r; };
+
+  // ---------- facts from the mails (off by default, per PC): lib/deduce.js ----------
+  const deducer = new Deducer(vault, profile, { dir: dataDir(VAULT_DIR), complete: (o) => aiClaude.complete(o) });
+  // the interview "Compléter mon profil": the only chats allowed to write the profile (lib/interview.js)
+  const interviews = new Interviews(profile);
+  const deduceChanged = () => broadcast({ type: 'deduce', ...deducer.status() });
+  const runDeduce = () => {
+    const tick = setInterval(deduceChanged, 2000);
+    deduceChanged();
+    return deducer.run()
+      .catch((e) => console.error('deduce:', e.message))
+      .finally(() => { clearInterval(tick); deduceChanged(); profileChanged(); });
+  };
+  accounts.onSynced = () => { if (deducer.dueAfterSync()) runDeduce(); };
 
   // ---------- shared catalogue: publish this PC's list, read the other PCs' ----------
   const publishCatalogue = () => {
@@ -313,15 +330,22 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       await aiClaude.logout();
       return send(res, 200, { ok: true });
     }
+    // the assistant on the web: on/off and the sites it may read (this PC's local data)
+    if (p === '/api/web' && m === 'GET') return send(res, 200, webSites.loadWeb(dataDir(VAULT_DIR)));
+    if (p === '/api/web' && m === 'POST') {
+      const b = await readBody(req, 64 * 1024);
+      return send(res, 200, webSites.saveWeb(dataDir(VAULT_DIR), { enabled: b.enabled, sites: b.sites }));
+    }
     if (p === '/api/ai/reset' && m === 'POST') {
       const { chatId } = await readBody(req);
       ai.resetChat(String(chatId || ''));
       aiClaude.resetChat(String(chatId || ''));
       office.revoke(String(chatId || ''));
+      interviews.stop(String(chatId || ''));
       return send(res, 200, { ok: true });
     }
     if (p === '/api/ai/chat' && m === 'POST') {
-      const { chatId, text, context, model, effort, useProfile } = await readBody(req, 200 * 1024);
+      const { chatId, text, context, model, effort, useProfile, mode } = await readBody(req, 200 * 1024);
       if (!chatId || typeof text !== 'string' || !text.trim()) return send(res, 400, { error: 'chatId and text required' });
       res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive', 'X-Content-Type-Options': 'nosniff' });
       const ctrl = new AbortController();
@@ -333,7 +357,9 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       else office.revoke(String(chatId));
       const { engine } = await aiEngines();
       const args = { vault, chatId: String(chatId), text: text.slice(0, 20000), context, emit, signal: ctrl.signal, model: models.getModel(model).id, effort: models.getEffort(effort), profile: useProfile === false ? null : profile.promptText() };
-      if (engine === 'account') await aiClaude.ask(args);
+      if (mode === 'interview') interviews.start(String(chatId)); // stays an interview until the chat is reset
+      const chatMode = interviews.has(String(chatId)) ? 'interview' : 'chat';
+      if (engine === 'account') await aiClaude.ask({ ...args, web: webSites.loadWeb(dataDir(VAULT_DIR)), mode: chatMode });
       else if (engine === 'api') await ai.ask(args);
       else emit({ type: 'error', code: 'login', message: 'Connecte-toi avec ton compte Claude pour utiliser l\'assistant.' });
       res.end();
@@ -723,15 +749,33 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       const { id } = await readBody(req);
       try { vault.readCloudFile(String(id || '')); return send(res, 200, { ok: true }); } catch (e) { return send(res, 400, { error: e.message }); }
     }
-    if (p === '/api/profile' && m === 'GET') return send(res, 200, { id: PROFILE_ID, exists: Boolean(profile.note()), filled: Boolean(profile.promptText()), sections: SECTIONS, suggestions: profile.suggestions });
+    if (p === '/api/profile' && m === 'GET') return send(res, 200, { id: PROFILE_ID, exists: Boolean(profile.note()), filled: Boolean(profile.promptText()), sections: SECTIONS, suggestions: profile.suggestions, fiches: profile.fiches() });
     if (p === '/api/profile/create' && m === 'POST') { profile.create(); return send(res, 200, { ok: true, id: PROFILE_ID }); }
     if (p === '/api/profile/suggest' && m === 'POST') { // from the MCP server (Claude account engine)
       const b = await readBody(req, 64 * 1024);
-      try { return send(res, 200, vault.profileSuggest({ section: b.section, fact: b.fact, reason: b.reason })); } catch (e) { return send(res, 400, { error: e.message }); }
+      try { return send(res, 200, vault.profileSuggest({ section: b.section, fact: b.fact, reason: b.reason, fiche: b.fiche })); } catch (e) { return send(res, 400, { error: e.message }); }
     }
     if (p === '/api/profile/accept' && m === 'POST') {
       const { id, fact, section } = await readBody(req);
       try { const r = profile.accept(String(id || ''), { fact, section }); profileChanged(); return send(res, 200, r); } catch (e) { return send(res, 400, { error: e.message }); }
+    }
+    // facts written without a click (sure facts from mails, interview answers): list and undo
+    if (p === '/api/profile/journal' && m === 'GET') return send(res, 200, { journal: profile.journal });
+    if (p === '/api/deduce' && m === 'GET') return send(res, 200, { ...deducer.status(), journal: profile.journal });
+    if (p === '/api/profile/write' && m === 'POST') { // from the MCP server, during an interview only
+      const b = await readBody(req, 64 * 1024);
+      const r = interviews.write(String(req.headers['x-cortex-chat'] || ''), { fiche: b.fiche, section: b.section, fact: b.fact });
+      if (r.status === 200) profileChanged();
+      return send(res, r.status, r.body);
+    }
+    if (p === '/api/deduce/enable' && m === 'POST') { const b = await readBody(req); deducer.setEnabled(b.enabled === true); deduceChanged(); return send(res, 200, deducer.status()); }
+    if (p === '/api/deduce/run' && m === 'POST') { if (!deducer.status().enabled) return send(res, 400, { error: "Active d'abord « Apprendre de mes mails »." }); runDeduce(); return send(res, 200, { ok: true }); }
+    if (p === '/api/deduce/stop' && m === 'POST') { deducer.stop(); return send(res, 200, { ok: true }); }
+    if (p === '/api/deduce/trusted' && m === 'POST') { const b = await readBody(req, 64 * 1024); deducer.setTrusted(b.domains); deduceChanged(); return send(res, 200, deducer.status()); }
+    if (p === '/api/profile/undo' && m === 'POST') {
+      const { id } = await readBody(req);
+      const r = profile.undo(String(id || '')); profileChanged();
+      return send(res, 200, r);
     }
     if (p === '/api/profile/dismiss' && m === 'POST') {
       const { id } = await readBody(req);

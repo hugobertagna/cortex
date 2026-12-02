@@ -55,9 +55,23 @@ const TOOLS = [
     inputSchema: {
       type: 'object',
       properties: {
-        section: { type: 'string', enum: SECTIONS },
+        section: { type: 'string', description: `For the summary note Moi: one of ${SECTIONS.join(', ')}; for a sheet: any heading` },
+        fiche: { type: 'string', description: 'Optional detailed sheet Moi/<name> (e.g. "Santé", "Logement", "Loisirs"); without it the fact goes to the summary' },
         fact: { type: 'string', description: 'One short factual sentence, in French' },
         reason: { type: 'string', description: 'Where you learned it, a few words' },
+      },
+      required: ['section', 'fact'],
+    },
+  },
+  {
+    name: 'write_profile',
+    description: 'Interview "Compléter mon profil" only: write one fact the user has just told you into their profile (the summary note Moi, or a detailed sheet Moi/<fiche>). Refused outside the interview. Needs the Cortex app to be open.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        fiche: { type: 'string', description: 'Optional detailed sheet (e.g. "Santé", "Logement", "Loisirs"); without it the fact goes to the summary Moi' },
+        section: { type: 'string', description: 'A short heading in the sheet (or a section of Moi)' },
+        fact: { type: 'string', description: 'One short factual sentence, in French, first person' },
       },
       required: ['section', 'fact'],
     },
@@ -148,10 +162,19 @@ async function callTool(name, a = {}) {
       // the running Cortex app shows the proposal to the user
       const base = process.env.CORTEX_API_URL;
       if (!base) throw new Error('Proposing profile facts needs the Cortex app to be open.');
-      const r = await fetch(`${base}/api/profile/suggest`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Cortex': '1' }, body: JSON.stringify({ section: a.section, fact: a.fact, reason: a.reason }) });
+      const r = await fetch(`${base}/api/profile/suggest`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Cortex': '1' }, body: JSON.stringify({ section: a.section, fact: a.fact, reason: a.reason, fiche: a.fiche }) });
       const j = await r.json();
       if (!r.ok) throw new Error(j.error || 'propose_profile_update failed');
       return { ...j, note: 'The user accepts or ignores it in Cortex.' };
+    }
+    case 'write_profile': {
+      // the running Cortex app checks that this chat is an interview, and writes through the profile (history)
+      const base = process.env.CORTEX_API_URL;
+      if (!base) throw new Error('Writing the profile needs the Cortex app to be open.');
+      const r = await fetch(`${base}/api/profile/write`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Cortex': '1', 'X-Cortex-Chat': process.env.CORTEX_CHAT_ID || '' }, body: JSON.stringify({ fiche: a.fiche, section: a.section, fact: a.fact }) });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error || 'write_profile failed');
+      return j.added ? { ok: true, note: 'Written in the profile (the user can undo it in Cortex).' } : { ok: true, note: 'Already in the profile.' };
     }
     case 'docx_outline': case 'docx_edit': case 'xlsx_outline': case 'xlsx_edit': case 'pptx_outline': case 'pptx_edit': {
       // the running Cortex app owns the right to edit (one file per chat) and the version history

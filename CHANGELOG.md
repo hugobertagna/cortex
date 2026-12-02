@@ -6,6 +6,7 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 ## [Non publié]
 
 ### Ajouté
+- **Sécurité de l'assistant** : les réponses ne chargent jamais d'image ou de contenu venu d'internet (une consigne cachée dans une page ou un mail ne peut pas faire fuiter tes données par une image) ; pas de web pendant l'entretien ; l'expéditeur de confiance d'un mail se vérifie sur sa vraie adresse, jamais sur le nom affiché, et ses mails sont lus à part des autres.
 - `npm test` : les suites de tests du projet (recherche, documents, mails, Outlook, agendas, volumes, plusieurs PC, comptes partagés, conflits, assistant, documents Word, Excel, PowerPoint et PDF : modification, aperçu, historique, export), sous Windows et Linux, avec faux serveurs.
 - **Éditeur Word** dans Cortex : les .docx s'ouvrent et se modifient directement, avec enregistrement automatique. Si le fichier change ailleurs (OneDrive, Word), on choisit « Garder ma version » ou « Prendre celle du disque ».
 - **Assistant** : Claude modifie le document Word ouvert dans Cortex (jamais un autre, ni après qu'on l'a quitté), une version de l'historique par modification.

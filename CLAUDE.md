@@ -26,6 +26,7 @@ Second cerveau local en Markdown : appli Electron + serveur Node, interface sans
 - `lib/office-pdf.js` (PDF par Word, Excel ou PowerPoint en COM, sinon LibreOffice, sinon impression de l'éditeur pour Word), `lib/office-preview.js` (aperçu fidèle des Excel et PowerPoint : PDF en cache hors du vault).
 - `editor/cortex-docx.jsx` : éditeur Word, empaqueté en ESM dans `public/vendor-built/` (non versionné) par `npm run build:editor` (aussi au `postinstall`).
 - `lib/ai.js` (clé API) et `lib/ai-claude.js` (compte Claude via Claude Code) : l'assistant et ses outils.
+- `lib/web-sites.js` (web de l'assistant : recherche libre, lecture limitée aux sites de confiance), `lib/deduce.js` (faits tirés des mails, désactivé par défaut), `lib/interview.js` (entretien « Compléter mon profil »). Profil : `lib/profile.js` (résumé `Moi`, fiches `Moi/…`, journal).
 
 ## Règles du produit
 - Ne jamais télécharger un fichier cloud « en ligne uniquement » sans action de l'utilisateur.

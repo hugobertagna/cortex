@@ -309,6 +309,30 @@
             <button id="aiKeyClear" class="link-btn hidden">Supprimer la clé enregistrée</button>
             <a href="#" id="aiConsole" class="ai-hint">Créer une clé sur console.anthropic.com</a>
           </details>
+          <details class="ai-api" id="aiWebBox">
+            <summary>Recherche web</summary>
+            <label class="ai-web-toggle"><input type="checkbox" id="aiWebOn"> L'assistant peut chercher sur le web (compte Claude)</label>
+            <p>Il cherche librement, mais ne lit que les pages des sites ci-dessous : une page piégée ne peut pas lui faire envoyer tes infos ailleurs. N'ajoute que des sites de confiance (pas de forums ni de réseaux sociaux).</p>
+            <div id="aiWebSites" class="ai-web-sites"></div>
+            <div class="ai-key-row">
+              <input id="aiWebAdd" type="text" placeholder="exemple.fr" autocomplete="off" spellcheck="false">
+              <button id="aiWebAddBtn" class="btn-ghost">Ajouter</button>
+            </div>
+          </details>
+          <details class="ai-api" id="aiDeduceBox">
+            <summary>Apprendre de mes mails</summary>
+            <label class="ai-web-toggle"><input type="checkbox" id="aiDeduceOn"> Tirer de mes mails des faits sur moi (compte Claude)</label>
+            <p>Cortex trie tes mails sur ce PC, puis envoie à Claude (ton abonnement) uniquement les mails utiles (administratif, santé, logement, achats, clubs…) pour en tirer des faits sur toi. Les promotions et newsletters ne partent pas. Un fait n'est écrit sans ton clic que s'il vient d'un expéditeur de confiance ; le reste t'est proposé. À activer sur un seul PC.</p>
+            <div class="ai-deduce-run"><span id="aiDeduceState" class="ai-hint"></span><button id="aiDeduceGo" class="btn-ghost">Lancer maintenant</button><button id="aiDeduceStop" class="link-btn hidden">Arrêter</button></div>
+            <div class="ai-hint">Expéditeurs de confiance en plus (ta régie, ton club…) :</div>
+            <div id="aiDeduceTrusted" class="ai-web-sites"></div>
+            <div class="ai-key-row">
+              <input id="aiDeduceAdd" type="text" placeholder="maregie.fr" autocomplete="off" spellcheck="false">
+              <button id="aiDeduceAddBtn" class="btn-ghost">Ajouter</button>
+            </div>
+            <div class="ai-hint">Ajouté automatiquement à ton profil :</div>
+            <div id="aiDeduceJournal" class="ai-journal"></div>
+          </details>
           <div id="aiSetupMsg" class="ai-setup-msg"></div>
         </div>
         <div id="aiProfileSugg" class="ai-psugg hidden" aria-live="polite"></div>
@@ -457,6 +481,7 @@
   </script>
   <script src="/vendor/3d-force-graph.js"></script>
   <script type="module" src="/brain3d.js"></script>
+  <script src="/safe-html.js"></script>
   <script src="/app.js"></script>
 </body>
 </html>
