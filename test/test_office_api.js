@@ -5,6 +5,7 @@ const assert = require('assert');
 const [repo, scratch] = require('./env').args;
 const { extractDoc } = require(repo + '/lib/docs');
 const { docxOutline } = require(repo + '/lib/docx-edit');
+const { fakeSoffice } = require('./fakes/soffice');
 
 const orig = fs.readFileSync(path.join(__dirname, 'fixtures', 'docs', 'Contrat.docx'));
 const ventes = fs.readFileSync(path.join(__dirname, 'fixtures', 'docs', 'Ventes.xlsx'));
@@ -28,7 +29,12 @@ const until = async (fn, what) => { for (let i = 0; i < 400; i++) { if (await fn
   fs.writeFileSync(path.join(vaultDir, 'a.pdf'), pdf(1));
   srv.vault._loadFile(path.join(vaultDir, 'a.pdf'));
   const office = require(repo + '/lib/office');
-  const H = { 'X-Cortex': '1', 'Content-Type': 'application/json' };
+  // conversions to PDF: never Office here (even when this PC has it), a fake LibreOffice
+  const officePdf = require(repo + '/lib/office-pdf');
+  const fake = fakeSoffice(fs.mkdtempSync(path.join(scratch, 'soffice-')));
+  officePdf.hasApp = async () => false;
+  officePdf.findSoffice = () => fake.file;
+  const H ={ 'X-Cortex': '1', 'Content-Type': 'application/json' };
   const api = (p, method = 'GET', body) => fetch(srv.url + p, { method, headers: method === 'GET' ? {} : H, body: body ? JSON.stringify(body) : undefined });
   const settled = (id) => until(() => { const n = srv.vault.notes.get(id); return n && n.textStatus !== 'pending'; }, id);
   try {
@@ -171,7 +177,63 @@ const until = async (fn, what) => { for (let i = 0; i < 400; i++) { if (await fn
     assert.strictEqual(office.allowed('g3', 'Autre.docx'), false);
 
     // ---------- Excel and PowerPoint: the same right, routes and history as Word ----------
-    srv.vault.trackFile('Ventes.xlsx'); // opened in Cortex (the preview tracks it)
+    // the faithful preview: a PDF made by the (fake) LibreOffice, kept in the cache of this PC; the file is now tracked
+    assert.strictEqual(srv.vault.isTracked('Ventes.xlsx'), false);
+    r = await api('/api/office/preview?id=Ventes.xlsx');
+    assert.strictEqual(r.status, 200, await r.clone().text());
+    assert.strictEqual(r.headers.get('content-type'), 'application/pdf');
+    assert.strictEqual(r.headers.get('x-preview-method'), 'libreoffice');
+    assert.ok(Buffer.from(await r.arrayBuffer()).slice(0, 5).toString('latin1') === '%PDF-');
+    h = await (await api('/api/history?id=Ventes.xlsx')).json();
+    assert.deepStrictEqual(h.versions.map((v) => v.reason), ['open'], 'a previewed file is tracked');
+    const soffice = fake.calls().length;
+    assert.strictEqual(soffice, 1);
+    assert.notStrictEqual(fake.calls()[0].args.pop(), path.join(vaultDir, 'Ventes.xlsx'), 'LibreOffice gets a copy');
+    r = await api('/api/office/preview?id=Ventes.xlsx');
+    assert.strictEqual(r.status, 200);
+    await r.arrayBuffer();
+    assert.strictEqual(fake.calls().length, soffice, 'unchanged file: the cached preview');
+    const previews = path.join(process.env.CORTEX_DATA_DIR, 'previews');
+    assert.ok(fs.readdirSync(previews).some((f) => f.endsWith('.pdf')), 'the cache is under the data folder');
+    assert.ok(!fs.readdirSync(vaultDir).some((f) => /previews|\.pdf$/i.test(f) && f !== 'a.pdf'), 'nothing in the vault');
+    // not a workbook or a deck, unknown: 404
+    assert.strictEqual((await api('/api/office/preview?id=Contrat.docx')).status, 404);
+    assert.strictEqual((await api('/api/office/preview?id=Nope.xlsx')).status, 404);
+    // an online-only deck: 409, nothing read (no conversion, no version)
+    srv.vault.notes.get('Deck.pptx').textStatus = 'cloud';
+    r = await api('/api/office/preview?id=Deck.pptx');
+    assert.strictEqual(r.status, 409);
+    assert.strictEqual((await r.json()).cloud, true);
+    srv.vault.notes.get('Deck.pptx').textStatus = 'ok';
+    const realCloud = srv.vault.cloud;
+    srv.vault.cloud = { isCloudOnly: async (f) => path.basename(f) === 'Deck.pptx' }; // by the file's attributes
+    r = await api('/api/office/preview?id=Deck.pptx');
+    assert.strictEqual(r.status, 409);
+    assert.strictEqual((await r.json()).cloud, true);
+    srv.vault.cloud = realCloud;
+    assert.strictEqual(fake.calls().length, soffice, 'no conversion');
+    assert.strictEqual(srv.vault.isTracked('Deck.pptx'), false, 'no version: the file was not read');
+    // no converter on this PC: 501 and the text view
+    officePdf.findSoffice = () => null;
+    r = await api('/api/office/preview?id=Deck.pptx');
+    assert.strictEqual(r.status, 501);
+    assert.deepStrictEqual(await r.json(), { error: 'Aperçu fidèle : nécessite Microsoft Office ou LibreOffice sur ce PC', fallback: 'text' });
+    // export without converter: Excel / PowerPoint have no printing fallback
+    r = await api('/api/office/export-pdf', 'POST', { id: 'Deck.pptx' });
+    assert.strictEqual(r.status, 501);
+    assert.deepStrictEqual(await r.json(), { error: 'Nécessite Microsoft Office ou LibreOffice sur ce PC' });
+    r = await api('/api/office/export-pdf', 'POST', { id: 'Contrat.docx' });
+    assert.strictEqual(r.status, 501);
+    assert.strictEqual((await r.json()).fallback, 'print', 'Word keeps its printing fallback');
+    officePdf.findSoffice = () => fake.file;
+    // export of a deck: Deck.pdf next to it
+    r = await api('/api/office/export-pdf', 'POST', { id: 'Deck.pptx' });
+    assert.strictEqual(r.status, 200, await r.clone().text());
+    body = await r.json();
+    assert.deepStrictEqual({ ok: body.ok, pdfId: body.pdfId, method: body.method }, { ok: true, pdfId: 'Deck.pdf', method: 'libreoffice' });
+    assert.ok(fs.readFileSync(path.join(vaultDir, 'Deck.pdf'), 'latin1').startsWith('%PDF-'));
+    // the printing fallback (Electron) is for Word only
+    assert.strictEqual((await api('/api/office/pdf', 'PUT', { id: 'Deck.pptx', data: pdf('print').toString('base64') })).status, 404);
     office.grant('c1', 'Ventes.xlsx');
     assert.strictEqual(office.allowed('c1', 'Ventes.xlsx'), true);
     assert.strictEqual(office.allowed('c1', 'Contrat.docx'), false, 'one file per chat');
@@ -210,6 +272,19 @@ const until = async (fn, what) => { for (let i = 0; i < 400; i++) { if (await fn
     r = await api('/api/history/restore', 'POST', { id: 'Ventes.xlsx', ts: firstX.ts });
     assert.strictEqual(r.status, 200, await r.clone().text());
     assert.ok(fs.readFileSync(path.join(vaultDir, 'Ventes.xlsx')).equals(ventes), 'the original bytes are back');
+    // the preview of a version of the history
+    const nCalls = fake.calls().length;
+    r = await api('/api/office/preview?id=Ventes.xlsx&ts=' + h.versions[0].ts);
+    assert.strictEqual(r.status, 200, await r.clone().text());
+    assert.strictEqual(r.headers.get('content-type'), 'application/pdf');
+    await r.arrayBuffer();
+    assert.strictEqual(fake.calls().length, nCalls + 1);
+    assert.match(fake.calls()[nCalls].args.pop(), /\.xlsx$/, 'converted as a workbook');
+    r = await api('/api/office/preview?id=Ventes.xlsx&ts=' + h.versions[0].ts);
+    await r.arrayBuffer();
+    assert.strictEqual(fake.calls().length, nCalls + 1, 'a version again: from the cache (its hash is the key)');
+    assert.strictEqual((await api('/api/office/preview?id=Ventes.xlsx&ts=0-nope')).status, 404);
+    assert.strictEqual((await api('/api/office/preview?id=Contrat.docx&ts=' + first.ts)).status, 404, 'Excel and PowerPoint only');
     // PowerPoint: right given by a message sent with the deck open
     assert.strictEqual(await chat('p1', 'Deck.pptx'), 200);
     assert.strictEqual(office.allowed('p1', 'Deck.pptx'), true);

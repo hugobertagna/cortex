@@ -7,29 +7,10 @@ const { fileURLToPath } = require('url');
 const [repo, scratch] = require('./env').args;
 const { Vault } = require(repo + '/lib/vault');
 const officePdf = require(repo + '/lib/office-pdf');
+const { fakeSoffice } = require('./fakes/soffice');
 
 const orig = fs.readFileSync(path.join(__dirname, 'fixtures', 'docs', 'Contrat.docx'));
 const pdf = (n) => Buffer.from('%PDF-1.4\n%' + n + '\n%' + '%EOF');
-
-// the fake LibreOffice: a Node script (a .cmd cannot be started without a shell). It records what it received and writes a PDF in --outdir.
-function fakeSoffice(dir) {
-  const log = path.join(dir, 'soffice-calls.json');
-  const file = path.join(dir, 'soffice.js');
-  const code = [
-    "const fs = require('fs'), path = require('path'), url = require('url');",
-    'const args = process.argv.slice(2);',
-    "const out = args[args.indexOf('--outdir') + 1];",
-    'const src = args[args.length - 1];',
-    "const env = args.find((a) => a.startsWith('-env:UserInstallation=')).slice(22);",
-    'const log = ' + JSON.stringify(log) + ';',
-    "const calls = fs.existsSync(log) ? JSON.parse(fs.readFileSync(log, 'utf8')) : [];",
-    'calls.push({ args, profileExists: fs.existsSync(url.fileURLToPath(env)), srcExists: fs.existsSync(src) });',
-    'fs.writeFileSync(log, JSON.stringify(calls));',
-    "fs.writeFileSync(path.join(out, path.basename(src).replace(/\\.[^.]*$/, '') + '.pdf'), '%PDF-1.4\\n%fake ' + calls.length + '\\n%' + '%EOF');",
-  ].join('\n');
-  fs.writeFileSync(file, code);
-  return { file, calls: () => JSON.parse(fs.readFileSync(log, 'utf8')) };
-}
 
 (async () => {
   // the PowerShell script: Word's export, and no path in it (they travel as environment variables)
@@ -196,11 +177,11 @@ function fakeSoffice(dir) {
     const H = { 'X-Cortex': '1', 'Content-Type': 'application/json' };
     const api = (p, method = 'GET', body) => fetch(srv.url + p, { method, headers: method === 'GET' ? {} : H, body: body ? JSON.stringify(body) : undefined });
     const until = async (fn) => { for (let i = 0; i < 400; i++) { if (await fn()) return; await new Promise((r) => setTimeout(r, 25)); } throw new Error('délai dépassé'); };
-    const real = { hasWord: officePdf.hasWord, findSoffice: officePdf.findSoffice, wordToPdf: officePdf.wordToPdf };
+    const real = { hasApp: officePdf.hasApp, findSoffice: officePdf.findSoffice, officeToPdf: officePdf.officeToPdf };
     try {
       await until(() => { const n = srv.vault.notes.get('Contrat.docx'); return n && n.textStatus !== 'pending'; });
       // neither
-      officePdf.hasWord = async () => false; officePdf.findSoffice = () => null;
+      officePdf.hasApp = async () => false; officePdf.findSoffice = () => null;
       let r = await api('/api/office/export-pdf', 'POST', { id: 'Contrat.docx' });
       assert.strictEqual(r.status, 501);
       const b = await r.json();
@@ -229,15 +210,15 @@ function fakeSoffice(dir) {
       assert.ok(fs.readFileSync(srv.vault.history.getFilePath('Contrat.pdf', h.versions[1].ts)).equals(first), 'the first export is kept');
       // Word wins over LibreOffice
       let wordArgs = null;
-      officePdf.hasWord = async () => true;
-      officePdf.wordToPdf = async (src, dest) => { wordArgs = { src, dest }; fs.writeFileSync(dest, pdf('word')); };
+      officePdf.hasApp = async (kind) => kind === 'word';
+      officePdf.officeToPdf = async (src, dest) => { wordArgs = { src, dest }; fs.writeFileSync(dest, pdf('word')); };
       body = await (await api('/api/office/export-pdf', 'POST', { id: 'Contrat.docx' })).json();
       assert.strictEqual(body.method, 'word');
       assert.ok(wordArgs.src.endsWith('Contrat.docx') && wordArgs.src !== path.join(vaultDir, 'Contrat.docx'), 'Word gets a copy, never the original');
       assert.ok(!fs.existsSync(path.dirname(wordArgs.dest)), 'the temporary folder is removed');
       assert.ok(fs.readFileSync(path.join(vaultDir, 'Contrat.pdf')).equals(pdf('word')));
       // a failing conversion: error, the PDF stays
-      officePdf.wordToPdf = async () => { throw new Error('Word : boom'); };
+      officePdf.officeToPdf = async () => { throw new Error('Word : boom'); };
       r = await api('/api/office/export-pdf', 'POST', { id: 'Contrat.docx' });
       assert.strictEqual(r.status, 500); assert.match((await r.json()).error, /boom/);
       assert.ok(fs.readFileSync(path.join(vaultDir, 'Contrat.pdf')).equals(pdf('word')));

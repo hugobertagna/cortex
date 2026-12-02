@@ -23,7 +23,8 @@ const conflicts = require('./lib/conflicts'); // OneDrive conflict copies ("Note
 const catalogue = require('./lib/catalogue'); // what each PC has on its own disks, seen from the others
 const term = require('./lib/term'); // integrated terminal
 const office = require('./lib/office'); // the assistant's right to edit the open Word, Excel or PowerPoint file
-const officePdf = require('./lib/office-pdf'); // Word -> PDF with Word or LibreOffice
+const officePdf = require('./lib/office-pdf'); // Word, Excel, PowerPoint -> PDF with the Office program or LibreOffice
+const officePreview = require('./lib/office-preview'); // faithful preview of Excel and PowerPoint files (PDF cache of this PC)
 const { CloudCheck } = require('./lib/cloud');
 
 // Which engine answers: the Claude account when signed in, else an API key if one is set.
@@ -70,6 +71,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   } catch { /* no config yet */ }
   try { machine.publishMachine(VAULT_DIR); } catch (e) { console.error('machine:', e.message); }
   const vault = new Vault(VAULT_DIR).scan();
+  const previews = new officePreview.PreviewCache(); // out of the vault: <data dir>/previews
   try { generateHubs(vault); } catch (e) { console.error('hubs:', e.message); }
   vault.exportBrain();
   setTimeout(() => { try { vault.search('cortex-warmup-index'); } catch { /* best effort */ } }, 1500); // build the search index before the first search
@@ -554,13 +556,47 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       const { chatId, id, ops } = await readBody(req);
       try { return send(res, 200, office.edit(vault, String(chatId || ''), String(id || ''), ops)); } catch (e) { return officeFail(e); }
     }
-    // « Exporter en PDF »: CV.docx -> CV.pdf next to it (same folder, same source). The user's click allows replacing an online-only PDF.
-    const pdfIdOf = (id) => String(id).replace(/\.docx$/i, '.pdf');
-    const exportable = async (id) => {
-      const n = vault.notes.get(id);
-      if (!/\.docx$/i.test(id) || !n || n.kind !== 'doc') throw Object.assign(new Error('Document introuvable'), { status: 404 });
+    // A file that is online only is never read (that would download it): its attributes, or its text never read, say so.
+    const cloudOnly = async (n) => {
+      if (n.textStatus === 'cloud') return true;
       vault.cloud = vault.cloud || new CloudCheck();
-      if (await vault.cloud.isCloudOnly(n.file)) throw Object.assign(new Error("Ce document n'est pas encore lu (fichier en ligne) : ouvre-le d'abord"), { status: 409, cloud: true });
+      return vault.cloud.isCloudOnly(n.file);
+    };
+    // the faithful preview of a workbook or a deck (the current file, or a version of its history with ts): PDF bytes
+    if (p === '/api/office/preview' && m === 'GET') {
+      const id = String(q.get('id') || '');
+      const ts = q.get('ts');
+      const n = vault.notes.get(id);
+      if (!n || n.kind !== 'doc' || !/\.(xlsx|pptx)$/i.test(n.file)) return send(res, 404, { error: 'Document introuvable' });
+      try {
+        let got;
+        if (ts) {
+          const file = vault.history.getFilePath(id, ts);
+          const v = file && /\.(xlsx|pptx)$/i.test(file) ? vault.history.list(id).find((x) => x.ts === String(ts)) : null;
+          if (!v || !v.hash) return send(res, 404, { error: 'Version introuvable' });
+          if (await cloudOnly({ file })) return send(res, 409, { error: "Cette version n'est pas encore sur ce PC (fichier en ligne)", cloud: true }); // the history may be synced too
+          got = await previews.get(file, v.hash);
+        } else {
+          if (await cloudOnly(n)) return send(res, 409, { error: "Ce fichier n'est pas encore lu (fichier en ligne) : ouvre-le d'abord", cloud: true });
+          vault.trackFile(id); // a previewed file keeps its versions
+          got = await officePreview.previewFile(previews, n.file);
+        }
+        const buf = fs.readFileSync(got.pdf);
+        res.writeHead(200, { 'Content-Type': 'application/pdf', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'X-Preview-Method': got.method });
+        return res.end(buf);
+      } catch (e) {
+        if (e.code === 'noconverter') return send(res, 501, { error: 'Aperçu fidèle : nécessite Microsoft Office ou LibreOffice sur ce PC', fallback: 'text' });
+        if (e.code === 'ENOENT') return send(res, 404, { error: 'Document introuvable' });
+        return send(res, 500, { error: e.message });
+      }
+    }
+    // « Exporter en PDF »: CV.docx -> CV.pdf next to it (same folder, same source); also Ventes.xlsx, Deck.pptx.
+    // The user's click allows replacing an online-only PDF.
+    const pdfIdOf = (id) => String(id).replace(/\.(docx|xlsx|pptx)$/i, '.pdf');
+    const exportable = async (id, exts = /\.docx$/i) => {
+      const n = vault.notes.get(id);
+      if (!exts.test(id) || !n || n.kind !== 'doc') throw Object.assign(new Error('Document introuvable'), { status: 404 });
+      if (await cloudOnly(n)) throw Object.assign(new Error("Ce document n'est pas encore lu (fichier en ligne) : ouvre-le d'abord"), { status: 409, cloud: true });
       return n;
     };
     const putPdf = (pdfId, buf) => vault.replaceFile(pdfId, buf, { reason: 'export', allowCloud: true, create: true });
@@ -568,20 +604,23 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       const { id } = await readBody(req);
       let dir;
       try {
-        const n = await exportable(String(id || ''));
-        const word = await officePdf.hasWord();
-        const soffice = word ? null : officePdf.findSoffice();
-        if (!word && !soffice) return send(res, 501, { error: 'Ni Word ni LibreOffice ne sont installés : le PDF sera créé depuis l’aperçu de Cortex', fallback: 'print' });
+        const n = await exportable(String(id || ''), /\.(docx|xlsx|pptx)$/i);
         dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cortex-pdf-'));
         const src = path.join(dir, path.basename(n.file));
-        const dest = path.join(dir, 'export.pdf');
-        fs.copyFileSync(n.file, src); // a stable copy: the editor or Word may write the original meanwhile
-        if (word) await officePdf.wordToPdf(src, dest); else await officePdf.libreToPdf(src, dest, { soffice });
+        const dest = path.join(dir, 'export.pdf'); // a folder of Cortex: the converter deletes its destination first
+        fs.copyFileSync(n.file, src); // a stable copy: the editor, Claude or Office may write the original meanwhile
+        let method;
+        try { method = await officePdf.toPdf(src, dest); } catch (e) {
+          if (e.code !== 'noconverter') throw e;
+          // Word: Electron prints the editor instead; Excel and PowerPoint have no such fallback
+          if (/\.docx$/i.test(n.file)) return send(res, 501, { error: 'Ni Word ni LibreOffice ne sont installés : le PDF sera créé depuis l’aperçu de Cortex', fallback: 'print' });
+          return send(res, 501, { error: 'Nécessite Microsoft Office ou LibreOffice sur ce PC' });
+        }
         const buf = fs.readFileSync(dest);
         if (buf.slice(0, 5).toString('latin1') !== '%PDF-') throw new Error("Le PDF produit n'est pas valide");
         const pdfId = pdfIdOf(n.id);
         await putPdf(pdfId, buf);
-        return send(res, 200, { ok: true, pdfId, method: word ? 'word' : 'libreoffice' });
+        return send(res, 200, { ok: true, pdfId, method });
       } catch (e) {
         return officeFail(e.code === 'locked' ? Object.assign(e, { message: 'Le PDF est ouvert dans une autre application : ferme-le pour le remplacer' }) : e.status ? e : Object.assign(e, { status: 500 }));
       } finally { if (dir) officePdf.rmQuiet(dir); }
