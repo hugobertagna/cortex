@@ -69,4 +69,20 @@ assert.deepStrictEqual(p.journal.map((j) => j.id), [w2.journalId]);
 assert.ok(v.history.list('Moi/Logement').length >= 2, 'undo is itself undoable');
 assert.deepStrictEqual(p.undo('nope'), { removed: false });
 
+// the interview: only a chat started as an interview may write, and only under Moi/
+const { Interviews } = require(repo + '/lib/interview');
+const iv = new Interviews(p);
+assert.deepStrictEqual(iv.write('c1', { fiche: 'Sport', section: 'Club', fact: 'Basket' }).status, 403);
+iv.start('c1');
+const okW = iv.write('c1', { fiche: 'Sport', section: 'Club', fact: 'Je joue au basket en club' });
+assert.strictEqual(okW.status, 200);
+assert.strictEqual(okW.body.added, true);
+assert.strictEqual(p.journal[0].origin, 'entretien');
+assert.match(v.read('Moi/Sport').content, /Je joue au basket en club/);
+assert.strictEqual(iv.write('c1', { fiche: '  ', section: 'X', fact: 'y' }).status, 400);
+assert.strictEqual(iv.write('c1', { section: 'X', fact: '' }).status, 400);
+assert.strictEqual(iv.write('c2', { section: 'Objectifs', fact: 'z' }).status, 403, 'another chat');
+iv.stop('c1');
+assert.strictEqual(iv.write('c1', { section: 'Objectifs', fact: 'z' }).status, 403, 'interview over');
+
 console.log('profile fiches: OK');

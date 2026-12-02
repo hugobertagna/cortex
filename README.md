@@ -156,7 +156,7 @@ Panneau de droite → **Assistant** (ou **Ctrl+Shift+A**). Claude répond **à p
 **1. Ton compte Claude (Pro / Max / Team)** — via Claude Code installé sur le PC.
 - Bouton **Se connecter avec Claude** : la connexion s'ouvre dans le terminal de Cortex (`claude auth login`).
 - Cortex a **sa propre connexion**, séparée de tout autre Claude Code du PC (`CLAUDE_CONFIG_DIR` dédié), avec **Se déconnecter**.
-- Claude Code tourne en mode headless avec seulement les outils de lecture du cerveau, plus l'outil `Read` limité au vault et à ses sources (pour les PDF scannés et les images). Pas de shell, pas d'écriture, pas de web ; tes réglages perso de Claude Code sont ignorés.
+- Claude Code tourne en mode headless avec seulement les outils de lecture du cerveau, plus l'outil `Read` limité au vault et à ses sources (pour les PDF scannés et les images), et le web décrit plus bas. Pas de shell, pas d'écriture ; tes réglages perso de Claude Code sont ignorés.
 - Consomme le quota de ton abonnement.
 
 > ⚠️ **Usage personnel uniquement.** Les conditions d'Anthropic n'autorisent pas une application tierce distribuée à proposer la connexion avec un compte claude.ai sans accord préalable. Si tu distribues Cortex, utilise le moteur API ci-dessous.
@@ -165,6 +165,13 @@ Panneau de droite → **Assistant** (ou **Ctrl+Shift+A**). Claude répond **à p
 - Modèle `claude-opus-5-5`, boucle d'outils locale (`lib/ai.js`), cache de prompt, repli automatique si une demande est déclinée.
 - La clé est chiffrée par Windows (DPAPI via Electron `safeStorage`) et n'est transmise qu'au serveur local. En mode navigateur : variable d'environnement `ANTHROPIC_API_KEY`.
 - Facturé à l'usage sur ton compte Anthropic.
+
+### Web, profil et déduction (moteur compte Claude)
+
+- **Le web** : l'assistant cherche librement (`WebSearch`) mais ne **lit que les pages des sites de confiance** (`WebFetch` limité : service-public, CAF, ameli, impôts, Doctolib, SNCF…). La liste se modifie dans ⚙ → Recherche web et reste sur le PC (`~/.cortex/data`, `lib/web-sites.js`). Une page ou un mail piégé ne peut donc pas lui faire ouvrir une adresse qui emporterait tes données. Aucune information personnelle dans une recherche.
+- **Le profil** : la note **Moi** est un résumé joint à chaque question ; les **fiches** `Moi/…` (logement, santé, loisirs…) sont listées et lues à la demande. Les propositions de l'assistant peuvent viser une fiche.
+- **Apprendre de mes mails** (⚙, **désactivé par défaut**, à activer sur un seul PC) : un tri local garde les mails utiles et écarte les promotions ; Claude ne lit que ceux-là, par lots plafonnés (12 mois au premier passage, puis au plus une fois par jour après la synchronisation). Un fait n'est écrit sans clic que s'il vient d'un **expéditeur de confiance**, vérifié sur l'adresse (CAF, ameli, Doctolib… et ceux que tu ajoutes) ; le reste t'est proposé. Chaque fait écrit est dans le journal, annulable (`lib/deduce.js`).
+- **Compléter mon profil** : un entretien où l'assistant pose une question à la fois sur ce qui manque et note tes réponses dans les fiches. Seule une conversation lancée par ce bouton peut écrire dans le profil (`write_profile`, `lib/interview.js`).
 
 ## Utiliser le cerveau depuis Claude Code (MCP)
 

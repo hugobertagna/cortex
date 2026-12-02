@@ -69,4 +69,15 @@ assert.strictEqual(ca[ca.indexOf('--setting-sources') + 1], '');
 assert.strictEqual(ca[ca.indexOf('--system-prompt') + 1], 'consigne');
 assert.strictEqual(ca[ca.indexOf('--output-format') + 1], 'json');
 
+// interview mode: the assistant may write the user's answers into the profile, and only then
+const iv = buildArgs({ vault, chatId: 'c', mode: 'interview' });
+assert.ok(arg(iv, '--allowedTools').split(',').includes('mcp__cortex__write_profile'));
+assert.ok(!arg(iv, '--disallowedTools').split(',').includes('mcp__cortex__write_profile'));
+assert.match(arg(iv, '--system-prompt'), /une seule question à la fois/);
+const ch = buildArgs({ vault, chatId: 'c', mode: 'chat' });
+assert.ok(!arg(ch, '--allowedTools').split(',').includes('mcp__cortex__write_profile'));
+assert.ok(arg(ch, '--disallowedTools').split(',').includes('mcp__cortex__write_profile'));
+assert.ok(arg(ch, '--disallowedTools').split(',').includes('mcp__cortex__write_note'));
+assert.ok(!/une seule question à la fois/.test(arg(ch, '--system-prompt')));
+
 console.log('ai web: OK');

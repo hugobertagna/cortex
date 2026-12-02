@@ -2572,7 +2572,7 @@ $('#switcherInput').addEventListener('keydown', (e) => {
 $('#switcherList').addEventListener('click', (e) => { const it = e.target.closest('[data-i]'); if (it) pickSwitcher(Number(it.dataset.i)); });
 
 // ---------------- right panel tabs + AI chat ("Demander au cerveau") ----------------
-const aiState = { chatId: newChatId(), busy: false, ctrl: null, useNote: true, useScope: true, useProfile: true, configured: null };
+const aiState = { chatId: newChatId(), mode: 'chat', busy: false, ctrl: null, useNote: true, useScope: true, useProfile: true, configured: null };
 const profileState = { exists: false, filled: false, suggestions: [] };
 function newChatId() { return 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
 
@@ -2851,7 +2851,7 @@ document.addEventListener('click', () => { if (!$('#aiModelMenu').classList.cont
 
 // ---------- "Moi": the user's profile note; the assistant proposes facts, the user decides ----------
 const PROFILE_PROMPTS = {
-  interview: "Fais connaissance avec moi pour remplir mon profil (ma note Moi). Pose-moi une question courte à la fois (5 en tout) : qui je suis, ce que je sais faire, mon matériel et mes outils, mes projets en cours, mes objectifs. Après chacune de mes réponses, propose les faits utiles avec propose_profile_update, puis pose la question suivante.",
+  interview: "Complète mon profil : regarde ce que tu sais déjà de moi et pose-moi une question à la fois sur ce qui manque.",
   notes: "Parcours mes notes (vue d'ensemble, recherches, lectures ciblées) et propose avec propose_profile_update les faits durables sur moi que tu y trouves : compétences, matériel et outils, projets en cours, objectifs, préférences. Au plus 10 propositions, les plus sûres d'abord, chacune avec sa source. Termine par un court résumé de ce que tu as proposé.",
 };
 async function loadProfile() {
@@ -3312,9 +3312,9 @@ function renderAiEmpty() {
     ? ['Résume cette note en 5 points', 'Quelles notes sont liées à celle-ci et pourquoi ?', 'Quelles pistes restent à tester ici ?']
     : ["Qu'est-ce que je sais sur OAuth ? Cite mes notes", 'Quels findings ai-je confirmés, par programme ?', 'Quels liens entre mes cours et mes hunts ?'];
   const intro = profileState.filled
-    ? ''
+    ? '<div class="ai-profile-intro"><div class="row"><button class="btn-ghost small" data-interview="1" title="L\'assistant te pose des questions sur ce qui manque à ton profil et note tes réponses">Compléter mon profil</button></div></div>'
     : `<div class="ai-profile-intro"><b>Apprends-lui qui tu es</b>Ta note « Moi » dit à l'assistant ce que tu sais faire, ce que tu as, tes projets et tes objectifs : il s'en sert pour te répondre. Il propose des ajouts, tu décides.
-      <div class="row"><button class="btn-ghost small" data-q="${esc(PROFILE_PROMPTS.interview)}">Faire connaissance</button><button class="btn-ghost small" data-q="${esc(PROFILE_PROMPTS.notes)}">Déduire de mes notes</button></div></div>`;
+      <div class="row"><button class="btn-ghost small" data-interview="1">Compléter mon profil</button><button class="btn-ghost small" data-q="${esc(PROFILE_PROMPTS.notes)}">Déduire de mes notes</button></div></div>`;
   $('#aiLog').innerHTML = `<div class="ai-empty"><b>Demande à ton cerveau</b>Claude cherche dans tes notes, les lit et répond en citant ses sources.
     <div class="ai-sugg">${sugg.map((s) => `<button data-q="${esc(s)}">${esc(s)}</button>`).join('')}</div>${intro}</div>`;
 }
@@ -3335,6 +3335,7 @@ $('#aiNew').addEventListener('click', () => {
   if (aiState.busy) aiState.ctrl?.abort();
   api('/api/ai/reset', { method: 'POST', body: { chatId: aiState.chatId } }).catch(() => {});
   aiState.chatId = newChatId();
+  aiState.mode = 'chat';
   aiState.useNote = true;
   aiState.useScope = true;
   aiState.useProfile = true;
@@ -3351,6 +3352,7 @@ aiInput.addEventListener('keydown', (e) => {
 });
 $('#aiSend').addEventListener('click', () => (aiState.busy ? aiState.ctrl?.abort() : aiSubmit()));
 $('#aiLog').addEventListener('click', (e) => {
+  if (e.target.closest('[data-interview]')) { aiState.mode = 'interview'; aiInput.value = PROFILE_PROMPTS.interview; aiSubmit(); return; }
   const q = e.target.closest('[data-q]');
   if (q) { aiInput.value = q.dataset.q; aiSubmit(); return; }
   const link = e.target.closest('.wikilink, [data-note]');
@@ -3417,7 +3419,7 @@ async function aiAsk(text) {
     const res = await fetch('/api/ai/chat', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Cortex': '1' },
-      body: JSON.stringify({ chatId: aiState.chatId, text, context, model: aiCurrentModel()?.id, effort: aiCurrentEffort()?.id, useProfile: aiState.useProfile }),
+      body: JSON.stringify({ chatId: aiState.chatId, text, context, model: aiCurrentModel()?.id, effort: aiCurrentEffort()?.id, useProfile: aiState.useProfile, mode: aiState.mode }),
       signal: aiState.ctrl.signal,
     });
     if (!res.ok || !res.body) throw new Error((await res.json().catch(() => ({}))).error || res.statusText);
