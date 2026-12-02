@@ -2653,7 +2653,61 @@ function showAISetup(on) {
   $('.ai-key-row').classList.toggle('hidden', browserMode);
   if (!browserMode) desktop.hasApiKey().then((has) => $('#aiKeyClear').classList.toggle('hidden', !has));
   loadWebSettings();
+  loadDeduce();
 }
+
+// ---------- learn from my mails (off by default, one PC): status, trusted senders, journal ----------
+let deduceSt = { enabled: false, running: false, done: 0, total: 0, lastRun: 0, error: null, trusted: [], journal: [] };
+async function loadDeduce() {
+  const s = await api('/api/deduce').catch(() => null);
+  if (s) { deduceSt = s; renderDeduce(); }
+}
+function renderDeduce() {
+  const s = deduceSt;
+  $('#aiDeduceOn').checked = s.enabled;
+  $('#aiDeduceGo').disabled = !s.enabled || s.running;
+  $('#aiDeduceStop').classList.toggle('hidden', !s.running);
+  $('#aiDeduceState').textContent = s.running ? `Lecture en cours : ${s.done}/${s.total} mails…`
+    : s.error ? `Dernier passage : ${s.error}`
+      : s.lastRun ? `Dernier passage : ${new Date(s.lastRun).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}` : (s.enabled ? 'Pas encore lancé' : 'Désactivé');
+  $('#aiDeduceTrusted').innerHTML = s.trusted.map((d) => `<span class="ai-web-site">${esc(d)}<button data-dom="${esc(d)}" title="Retirer">✕</button></span>`).join('') || '<span class="ai-hint">Aucun pour l\'instant.</span>';
+  const j = s.journal || [];
+  $('#aiDeduceJournal').innerHTML = j.slice(0, 50).map((e) => `<div class="ai-jline" data-jid="${esc(e.id)}">
+    <span class="ai-jwhen">${esc(new Date(e.at).toLocaleDateString('fr-FR'))}</span>
+    <span class="ai-jfact"><a href="#" data-open="${esc(e.target)}">${esc(e.target.replace(/^Moi\//, ''))}</a> · ${esc(e.fact)}${e.source ? ` <a href="#" data-open="${esc(e.source)}" title="Mail source">↗</a>` : ''}</span>
+    <button data-undo="${esc(e.id)}" class="link-btn">Annuler</button></div>`).join('') || '<span class="ai-hint">Rien pour l\'instant.</span>';
+}
+function onDeduceEvent(st) { deduceSt = { ...deduceSt, ...st }; if (!st.running) loadDeduce(); else renderDeduce(); }
+$('#aiDeduceOn').addEventListener('change', async () => {
+  try { deduceSt = { ...deduceSt, ...(await api('/api/deduce/enable', { method: 'POST', body: { enabled: $('#aiDeduceOn').checked } })) }; renderDeduce(); } catch (e) { toast(e.message); }
+});
+$('#aiDeduceGo').addEventListener('click', async () => { try { await api('/api/deduce/run', { method: 'POST' }); } catch (e) { toast(e.message); } });
+$('#aiDeduceStop').addEventListener('click', () => api('/api/deduce/stop', { method: 'POST' }).catch(() => {}));
+async function saveTrusted(domains) {
+  try { deduceSt = { ...deduceSt, ...(await api('/api/deduce/trusted', { method: 'POST', body: { domains } })) }; renderDeduce(); } catch (e) { toast(e.message); }
+}
+$('#aiDeduceTrusted').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-dom]');
+  if (b) saveTrusted(deduceSt.trusted.filter((d) => d !== b.dataset.dom));
+});
+$('#aiDeduceAddBtn').addEventListener('click', async () => {
+  const v = $('#aiDeduceAdd').value.trim();
+  if (!v) return;
+  const before = deduceSt.trusted.length;
+  await saveTrusted([...deduceSt.trusted, v]);
+  if (deduceSt.trusted.length === before) toast('Ce n\'est pas un nom de domaine valide (ex. maregie.fr), ou il est déjà dans la liste');
+  else $('#aiDeduceAdd').value = '';
+});
+$('#aiDeduceAdd').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#aiDeduceAddBtn').click(); });
+$('#aiDeduceJournal').addEventListener('click', async (e) => {
+  const o = e.target.closest('[data-open]');
+  if (o) { e.preventDefault(); openNote(o.dataset.open); return; }
+  const u = e.target.closest('[data-undo]');
+  if (!u) return;
+  u.disabled = true;
+  try { const r = await api('/api/profile/undo', { method: 'POST', body: { id: u.dataset.undo } }); toast(r.removed ? 'Retiré de ton profil' : 'Déjà retiré'); } catch (err) { toast(err.message); }
+  loadDeduce();
+});
 
 // ---------- the assistant on the web: on/off + sites it may read ----------
 let webCfg = { enabled: true, sites: [] };
@@ -2811,7 +2865,7 @@ function renderProfileSuggestions() {
   const list = profileState.suggestions;
   box.classList.toggle('hidden', !list.length);
   box.innerHTML = list.map((s) => `<div class="psugg" data-sid="${esc(s.id)}">
-    <div class="psugg-head"><span>Ajouter à ton profil · ${esc(s.section)}</span></div>
+    <div class="psugg-head"><span>Ajouter à ton profil · ${s.fiche ? esc(s.fiche.slice(4)) + ' · ' : ''}${esc(s.section)}</span></div>
     <div class="psugg-fact">${esc(s.fact)}</div>${s.reason ? `<div class="psugg-why">${esc(s.reason)}</div>` : ''}
     <div class="psugg-actions"><button data-pact="accept">Ajouter</button><button data-pact="edit">Modifier</button><button data-pact="dismiss">Ignorer</button></div></div>`).join('');
 }
@@ -3726,6 +3780,7 @@ function connectEvents() {
     const msg = JSON.parse(ev.data);
     if (msg.type === 'semantic') { onSemanticEvent(msg.status); return; }
     if (msg.type === 'profile') { onProfileEvent(msg.suggestions); return; }
+    if (msg.type === 'deduce') { onDeduceEvent(msg); return; }
     if (msg.type === 'accounts') { onAccountsEvent(msg.accounts); return; }
     if (msg.type !== 'change') return;
     await loadNotes();

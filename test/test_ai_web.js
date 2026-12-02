@@ -58,4 +58,15 @@ assert.deepStrictEqual(describe('WebSearch', { query: 'APL apprenti 2026' }), { 
 assert.deepStrictEqual(describe('WebFetch', { url: 'https://www.caf.fr/allocataires/aides?x=1', prompt: 'p' }), { icon: 'read', label: 'Lit la page www.caf.fr' });
 assert.deepStrictEqual(describe('WebFetch', { url: 'pas une url' }), { icon: 'read', label: 'Lit une page web' });
 
+// the deduction's call: no tool at all, no MCP server, nothing from the user's settings
+const { completeArgs } = require(repo + '/lib/ai-claude');
+const ca = completeArgs({ system: 'consigne' });
+assert.strictEqual(ca[ca.indexOf('--tools') + 1], '');
+assert.ok(ca.includes('--strict-mcp-config'));
+assert.ok(!ca.includes('--mcp-config'));
+assert.ok(!ca.join(' ').includes('WebSearch') && !ca.join(' ').includes('WebFetch'));
+assert.strictEqual(ca[ca.indexOf('--setting-sources') + 1], '');
+assert.strictEqual(ca[ca.indexOf('--system-prompt') + 1], 'consigne');
+assert.strictEqual(ca[ca.indexOf('--output-format') + 1], 'json');
+
 console.log('ai web: OK');

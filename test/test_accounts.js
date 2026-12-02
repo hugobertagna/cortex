@@ -31,6 +31,11 @@ imap.listen(0, '127.0.0.1', () => web.listen(0, '127.0.0.1', async () => {
       testMail: (o) => mail.testMail({ ...o, acct: { ...o.acct, host: '127.0.0.1', port, secure: false } }),
       syncMail: (o) => mail.syncMail({ ...o, acct: { ...o.acct, host: '127.0.0.1', port, secure: false } }) } };
     const acc = new Accounts(vault, { onChange: () => {}, onItems: (ids) => changes.push(...ids), deps });
+    // after a full sync, whoever listens (the deduction) is told once
+    let synced = 0;
+    acc.onSynced = () => { synced++; };
+    await acc.syncAll();
+    assert.strictEqual(synced, 1, 'onSynced after syncAll');
     await assert.rejects(() => acc.add({ type: 'gmail', user: 'testuser@x.fr', password: 'mauvaispass' }), /Identifiants refusés/);
     assert.strictEqual(acc.list().length, 0, 'a failed test adds nothing');
     // hoodiecrow knows "testuser"/"testpass": spaces in the app password are removed

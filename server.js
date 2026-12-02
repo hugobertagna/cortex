@@ -18,6 +18,7 @@ const { Profile, PROFILE_ID, SECTIONS } = require('./lib/profile'); // "Moi": th
 const { Accounts } = require('./lib/accounts'); // mail and calendar accounts
 const { eventsBetween, dataDir } = require('./lib/items');
 const webSites = require('./lib/web-sites');
+const { Deducer } = require('./lib/deduce');
 const places = require('./lib/places'); // "Mes volumes": OneDrive, Google Drive, disks, folders
 const machine = require('./lib/machine'); // several PCs: this PC's identity, portable sources
 const conflicts = require('./lib/conflicts'); // OneDrive conflict copies ("Note-NOMDUPC.md")
@@ -99,6 +100,18 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     onItems: (ids) => semantic.notesChanged(ids),
   });
   vault.profileSuggest = (args) => { const r = profile.suggest(args); profileChanged(); return r; };
+
+  // ---------- facts from the mails (off by default, per PC): lib/deduce.js ----------
+  const deducer = new Deducer(vault, profile, { dir: dataDir(VAULT_DIR), complete: (o) => aiClaude.complete(o) });
+  const deduceChanged = () => broadcast({ type: 'deduce', ...deducer.status() });
+  const runDeduce = () => {
+    const tick = setInterval(deduceChanged, 2000);
+    deduceChanged();
+    return deducer.run()
+      .catch((e) => console.error('deduce:', e.message))
+      .finally(() => { clearInterval(tick); deduceChanged(); profileChanged(); });
+  };
+  accounts.onSynced = () => { if (deducer.dueAfterSync()) runDeduce(); };
 
   // ---------- shared catalogue: publish this PC's list, read the other PCs' ----------
   const publishCatalogue = () => {
@@ -742,6 +755,11 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     }
     // facts written without a click (sure facts from mails, interview answers): list and undo
     if (p === '/api/profile/journal' && m === 'GET') return send(res, 200, { journal: profile.journal });
+    if (p === '/api/deduce' && m === 'GET') return send(res, 200, { ...deducer.status(), journal: profile.journal });
+    if (p === '/api/deduce/enable' && m === 'POST') { const b = await readBody(req); deducer.setEnabled(b.enabled === true); deduceChanged(); return send(res, 200, deducer.status()); }
+    if (p === '/api/deduce/run' && m === 'POST') { if (!deducer.status().enabled) return send(res, 400, { error: "Active d'abord « Apprendre de mes mails »." }); runDeduce(); return send(res, 200, { ok: true }); }
+    if (p === '/api/deduce/stop' && m === 'POST') { deducer.stop(); return send(res, 200, { ok: true }); }
+    if (p === '/api/deduce/trusted' && m === 'POST') { const b = await readBody(req, 64 * 1024); deducer.setTrusted(b.domains); deduceChanged(); return send(res, 200, deducer.status()); }
     if (p === '/api/profile/undo' && m === 'POST') {
       const { id } = await readBody(req);
       const r = profile.undo(String(id || '')); profileChanged();
