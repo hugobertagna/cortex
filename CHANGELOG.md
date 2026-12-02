@@ -6,6 +6,7 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 ## [Non publié]
 
 ### Corrigé
+- **Profil sur plusieurs PC** : chaque PC écrit son propre journal (`_brain/profile-journal/<PC>.json`) et voit celui des autres ; plus de copie de conflit OneDrive quand deux PC complètent le profil ou lisent les mails. L’ancien journal reste lu.
 - **Profil** : « Annuler » un ajout retire exactement cette ligne, jamais une autre qui commence pareil ; une réponse de Claude qui cite un « [lien] » avant ses faits n’est plus perdue.
 - **Claude Code trop ancien** : l'erreur « does not support this model » devient un message clair en français avec un bouton « Mettre à jour Claude Code » (la mise à jour se fait dans le terminal de Cortex).
 - **Apprendre de mes mails** : une messagerie publique (gmail.com, outlook.fr, orange.fr…) ne peut plus être ajoutée comme expéditeur de confiance, puisque tout le monde peut écrire depuis.
