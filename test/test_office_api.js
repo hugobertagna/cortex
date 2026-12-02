@@ -19,6 +19,7 @@ const until = async (fn, what) => { for (let i = 0; i < 400; i++) { if (await fn
   fs.writeFileSync(path.join(vaultDir, 'Autre.docx'), orig);
   fs.writeFileSync(path.join(vaultDir, 'Ventes.xlsx'), ventes);
   fs.writeFileSync(path.join(vaultDir, 'Deck.pptx'), deck);
+  fs.writeFileSync(path.join(vaultDir, 'Plan.pptx'), deck);
   fs.writeFileSync(path.join(vaultDir, 'a.pdf'), Buffer.from('%PDF-1.4\n1'));
   fs.writeFileSync(path.join(vaultDir, 'Note.md'), '# Note\n\nv1\n');
   // the assistant has no engine here: /api/ai/chat answers « connecte-toi », never a real service or the real CLI
@@ -38,7 +39,7 @@ const until = async (fn, what) => { for (let i = 0; i < 400; i++) { if (await fn
   const api = (p, method = 'GET', body) => fetch(srv.url + p, { method, headers: method === 'GET' ? {} : H, body: body ? JSON.stringify(body) : undefined });
   const settled = (id) => until(() => { const n = srv.vault.notes.get(id); return n && n.textStatus !== 'pending'; }, id);
   try {
-    await settled('Contrat.docx'); await settled('Autre.docx'); await settled('a.pdf'); await settled('Ventes.xlsx'); await settled('Deck.pptx');
+    await settled('Contrat.docx'); await settled('Autre.docx'); await settled('a.pdf'); await settled('Ventes.xlsx'); await settled('Deck.pptx'); await settled('Plan.pptx');
 
     // read the bytes: tracks the file
     let r = await api('/api/office?id=Contrat.docx');
@@ -213,6 +214,22 @@ const until = async (fn, what) => { for (let i = 0; i < 400; i++) { if (await fn
     srv.vault.cloud = realCloud;
     assert.strictEqual(fake.calls().length, soffice, 'no conversion');
     assert.strictEqual(srv.vault.isTracked('Deck.pptx'), false, 'no version: the file was not read');
+    // previewed while its text is still being read (pending): local by its attributes, so its version is kept
+    srv.vault.notes.get('Plan.pptx').textStatus = 'pending';
+    srv.vault.cloud = { isCloudOnly: async (f) => path.basename(f) === 'Plan.pptx' };
+    r = await api('/api/office/preview?id=Plan.pptx');
+    assert.strictEqual(r.status, 409, 'pending and online only: refused');
+    await r.json();
+    assert.strictEqual(fake.calls().length, soffice, 'not converted');
+    assert.strictEqual(srv.vault.isTracked('Plan.pptx'), false, 'pending and online only: never read');
+    srv.vault.cloud = { isCloudOnly: async () => false };
+    r = await api('/api/office/preview?id=Plan.pptx');
+    assert.strictEqual(r.status, 200, await r.clone().text());
+    await r.arrayBuffer();
+    h = await (await api('/api/history?id=Plan.pptx')).json();
+    assert.deepStrictEqual(h.versions.map((v) => v.reason), ['open'], 'previewed while pending: tracked');
+    srv.vault.cloud = realCloud;
+    srv.vault.notes.get('Plan.pptx').textStatus = 'ok';
     // no converter on this PC: 501 and the text view
     officePdf.findSoffice = () => null;
     r = await api('/api/office/preview?id=Deck.pptx');

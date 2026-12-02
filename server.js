@@ -578,7 +578,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
           got = await previews.get(file, v.hash);
         } else {
           if (await cloudOnly(n)) return send(res, 409, { error: "Ce fichier n'est pas encore lu (fichier en ligne) : ouvre-le d'abord", cloud: true });
-          vault.trackFile(id); // a previewed file keeps its versions
+          vault.trackFile(id, { local: true }); // a previewed file keeps its versions, even while its text is being read: local by its attributes (just above)
           got = await officePreview.previewFile(previews, n.file);
         }
         const buf = fs.readFileSync(got.pdf);
