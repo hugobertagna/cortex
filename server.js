@@ -740,6 +740,13 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       const { id, fact, section } = await readBody(req);
       try { const r = profile.accept(String(id || ''), { fact, section }); profileChanged(); return send(res, 200, r); } catch (e) { return send(res, 400, { error: e.message }); }
     }
+    // facts written without a click (sure facts from mails, interview answers): list and undo
+    if (p === '/api/profile/journal' && m === 'GET') return send(res, 200, { journal: profile.journal });
+    if (p === '/api/profile/undo' && m === 'POST') {
+      const { id } = await readBody(req);
+      const r = profile.undo(String(id || '')); profileChanged();
+      return send(res, 200, r);
+    }
     if (p === '/api/profile/dismiss' && m === 'POST') {
       const { id } = await readBody(req);
       profile.dismiss(String(id || '')); profileChanged();
