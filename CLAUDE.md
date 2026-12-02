@@ -27,6 +27,7 @@ Second cerveau local en Markdown : appli Electron + serveur Node, interface sans
 - `editor/cortex-docx.jsx` : éditeur Word, empaqueté en ESM dans `public/vendor-built/` (non versionné) par `npm run build:editor` (aussi au `postinstall`).
 - `lib/ai.js` (clé API) et `lib/ai-claude.js` (compte Claude via Claude Code) : l'assistant et ses outils.
 - `lib/remote.js` (mode serveur : mot de passe Cortex haché, sessions, freinage des essais ; la porte d'entrée est dans `server.js`, page `public/login.html`, `CORTEX_REMOTE=1`).
+- `public/m.html` + `public/m.js` (page mobile de l'assistant, ouverte d'office sur un téléphone), `public/voice.js` (flux, texte à lire, voix française ; testé par require).
 - `lib/actions.js` (actions préparées par l’assistant : événement .ics ou Google Agenda, brouillon Gmail par IMAP, jamais envoyé ; outil MCP `prepare_action`, routes `/api/actions/*`).
 - `lib/web-sites.js` (web de l'assistant : recherche libre, lecture limitée aux sites de confiance), `lib/deduce.js` (faits tirés des mails, désactivé par défaut), `lib/interview.js` (entretien « Compléter mon profil »). Profil : `lib/profile.js` (résumé `Moi`, fiches `Moi/…`, journal).
 

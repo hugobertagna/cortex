@@ -6,6 +6,7 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 ## [Non publié]
 
 ### Ajouté
+- **Cortex sur téléphone** : une page mobile centrée sur l'assistant (ouverte d'office sur un téléphone), avec le **micro** pour lui parler (la question part dès que tu t'arrêtes), la **lecture à voix haute** des réponses (🔊) et les cartes d'action. « Ajouter à l'écran d'accueil » sur l'iPhone en fait une appli, avec son icône. À utiliser avec le mode serveur.
 - **Mode serveur** : ouvre ton Cortex depuis ton téléphone ou un autre PC (conseillé : Tailscale), après connexion avec un mot de passe Cortex réglé sur le PC serveur (menu du vault → Accès à distance). Sur le PC lui-même rien ne change ; le terminal reste bloqué à distance.
 - **L’assistant prépare des actions** (moteur compte Claude) : un rendez-vous ou un rappel devient une carte « Agenda » (Google Agenda ou fichier .ics), un mail devient un **brouillon** que tu relis et modifies, puis « Créer le brouillon » le range dans les Brouillons de ton Gmail. Rien n’est envoyé, réservé ni payé sans toi ; un destinataire jamais vu dans tes mails est signalé.
 

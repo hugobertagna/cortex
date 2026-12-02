@@ -252,6 +252,8 @@ Un PC allumé en continu peut servir ton Cortex à ton téléphone ou à tes aut
 2. Installe [Tailscale](https://tailscale.com) sur le PC serveur et sur l'appareil, puis sur le serveur : `tailscale serve 4747` (HTTPS sur ton réseau privé, aucun port ouvert sur internet).
 3. Sur l'appareil, ouvre l'adresse https du PC serveur et connecte-toi avec le mot de passe Cortex.
 
+Sur un téléphone, Cortex ouvre une page faite pour lui : l'assistant, le micro 🎙 pour lui parler et 🔊 pour entendre les réponses. Dans Safari, Partager → « Sur l'écran d'accueil » en fait une appli. La dictée demande une connexion https (c'est le cas avec `tailscale serve`).
+
 Sécurité : Cortex n'écoute que sur ce PC (127.0.0.1) ; une requête qui arrive par un proxy ou d'un autre nom d'hôte est « distante » et doit avoir une session. Mot de passe et sessions sont hachés dans les données locales (jamais dans le vault), une session dure 30 jours, cinq essais ratés imposent une pause, changer le mot de passe déconnecte tous les appareils. Le terminal et ces réglages sont bloqués à distance.
 
 ## Sécurité et vie privée
