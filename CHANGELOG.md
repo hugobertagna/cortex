@@ -6,11 +6,14 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 ## [Non publié]
 
 ### Ajouté
-- `npm test` : les suites de tests du projet (recherche, documents, mails, Outlook, agendas, volumes, plusieurs PC, comptes partagés, conflits, assistant, documents Word et PDF : modification, historique, export), sous Windows et Linux, avec faux serveurs.
+- `npm test` : les suites de tests du projet (recherche, documents, mails, Outlook, agendas, volumes, plusieurs PC, comptes partagés, conflits, assistant, documents Word, Excel, PowerPoint et PDF : modification, aperçu, historique, export), sous Windows et Linux, avec faux serveurs.
 - **Éditeur Word** dans Cortex : les .docx s'ouvrent et se modifient directement, avec enregistrement automatique. Si le fichier change ailleurs (OneDrive, Word), on choisit « Garder ma version » ou « Prendre celle du disque ».
 - **Assistant** : Claude modifie le document Word ouvert dans Cortex (jamais un autre, ni après qu'on l'a quitté), une version de l'historique par modification.
 - **Historique des fichiers Word et PDF** (30 versions par fichier, sans doublon quand plusieurs PC gardent le même état) : retour en arrière en un clic. Un fichier que Cortex ne peut pas relire (OneDrive hors ligne) n’est jamais remplacé sans sa version.
 - **Exporter en PDF** pour les documents Word : PDF créé à côté du .docx avec Word ou LibreOffice (sinon depuis l'aperçu de Cortex), l'ancien PDF est gardé dans l'historique.
+- **Aperçu fidèle des Excel et PowerPoint** : le classeur ou la présentation s'affiche comme dans Office (mises en forme, graphiques, images), converti en PDF sur ce PC par Excel, PowerPoint ou LibreOffice et gardé en cache hors du vault ; sans convertisseur, le texte reste affiché.
+- **Assistant** : Claude modifie aussi le classeur Excel ou la présentation PowerPoint ouverts dans Cortex (valeurs, formules, mise en forme, largeur de colonne, renommage de feuille ; texte, puces, notes, mise en forme, diapos dupliquées, déplacées ou supprimées), une version de l'historique par modification.
+- **Historique et export PDF pour les Excel et PowerPoint**, comme pour Word : 30 versions par fichier avec aperçu et restauration, et « Exporter en PDF » à côté du fichier avec Excel, PowerPoint ou LibreOffice.
 
 ## [1.1.0] - 2026-12-01
 
