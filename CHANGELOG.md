@@ -5,6 +5,11 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 
 ## [Non publié]
 
+### Corrigé
+- **Claude Code trop ancien** : l'erreur « does not support this model » devient un message clair en français avec un bouton « Mettre à jour Claude Code » (la mise à jour se fait dans le terminal de Cortex).
+- **Apprendre de mes mails** : une messagerie publique (gmail.com, outlook.fr, orange.fr…) ne peut plus être ajoutée comme expéditeur de confiance, puisque tout le monde peut écrire depuis.
+- **Fiches du profil** : un nom que Windows refuse (CON, NUL…), fait de points ou qui casse un lien `[[…]]` n'est plus accepté.
+
 ## [1.2.0] - 2026-12-02
 
 ### Ajouté

@@ -2684,7 +2684,12 @@ $('#aiDeduceOn').addEventListener('change', async () => {
 $('#aiDeduceGo').addEventListener('click', async () => { try { await api('/api/deduce/run', { method: 'POST' }); } catch (e) { toast(e.message); } });
 $('#aiDeduceStop').addEventListener('click', () => api('/api/deduce/stop', { method: 'POST' }).catch(() => {}));
 async function saveTrusted(domains) {
-  try { deduceSt = { ...deduceSt, ...(await api('/api/deduce/trusted', { method: 'POST', body: { domains } })) }; renderDeduce(); } catch (e) { toast(e.message); }
+  try {
+    const before = (deduceSt.trusted || []).length;
+    deduceSt = { ...deduceSt, ...(await api('/api/deduce/trusted', { method: 'POST', body: { domains } })) };
+    renderDeduce();
+    if (domains.length > before && deduceSt.trusted.length <= before) toast('Une messagerie publique (gmail.com, outlook.fr…) ne peut pas être de confiance : tout le monde peut écrire depuis', 4500);
+  } catch (e) { toast(e.message); }
 }
 $('#aiDeduceTrusted').addEventListener('click', (e) => {
   const b = e.target.closest('button[data-dom]');
@@ -3452,7 +3457,10 @@ async function aiAsk(text) {
           bot.querySelector('.ai-sources').innerHTML = ev.ids.map((id) => `<span data-note="${esc(id)}" title="${esc(prettyPath(id))}">${esc(id.split('/').pop())}</span>`).join('');
         } else if (ev.type === 'error') {
           if (['no-key', 'bad-key', 'login', 'no-cli'].includes(ev.code)) aiStatus().then(() => showAISetup(true));
-          bot.insertAdjacentHTML('beforeend', `<div class="ai-error">${esc(ev.message)}</div>`);
+          bot.insertAdjacentHTML('beforeend', `<div class="ai-error">${esc(ev.message)}${ev.code === 'update' ? ' <button class="ai-update">Mettre à jour Claude Code</button>' : ''}</div>`);
+          bot.querySelector('.ai-update')?.addEventListener('click', async () => {
+            try { const r = await api('/api/ai/update', { method: 'POST' }); await termRun(r.cmd); toast('Mise à jour lancée dans le terminal : repose ta question quand elle est finie', 4000); } catch (e) { toast(e.message); }
+          });
           if (docClaude) docClaudeEnd();
         } else if (ev.type === 'done') {
           if (docClaude) docClaudeEnd();

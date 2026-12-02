@@ -326,6 +326,12 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       const cmd = process.platform === 'win32' ? `& "${cli}" auth login` : `"${cli}" auth login`;
       return send(res, 200, { ok: true, cmd });
     }
+    if (p === '/api/ai/update' && m === 'POST') {
+      // run in the page's integrated terminal, like the sign-in, so the user sees the update happen
+      const cli = aiClaude.findClaude();
+      if (!cli) return send(res, 400, { error: 'Claude Code introuvable sur ce PC' });
+      return send(res, 200, { ok: true, cmd: process.platform === 'win32' ? `& "${cli}" update` : `"${cli}" update` });
+    }
     if (p === '/api/ai/logout' && m === 'POST') {
       await aiClaude.logout();
       return send(res, 200, { ok: true });
