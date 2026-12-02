@@ -3701,7 +3701,8 @@ async function toggleVaultMenu() {
   m.innerHTML = `<div class="vm-label">Vaults</div>${items}<div class="vm-sep"></div>
     <div class="vm-item" data-act="open">Ouvrir un dossier…</div>
     <div class="vm-item" data-act="add">Ajouter un dossier au cerveau…</div>
-    <div class="vm-item" data-act="manage">Gérer le cerveau…</div>`;
+    <div class="vm-item" data-act="manage">Gérer le cerveau…</div>
+    <div class="vm-item" data-act="remote">Accès à distance…</div>`;
   m.classList.remove('hidden');
 }
 $('#vaultBtn').addEventListener('click', toggleVaultMenu);
@@ -3714,7 +3715,37 @@ $('#vaultMenu').addEventListener('click', async (e) => {
   if (it.dataset.act === 'open') return chooseVaultFolder();
   if (it.dataset.act === 'add') return addFolderToBrain();
   if (it.dataset.act === 'manage') return openVaultManager();
+  if (it.dataset.act === 'remote') return openRemote();
 });
+
+// ---------- mode serveur : réglé depuis ce PC seulement ----------
+async function openRemote() {
+  $('#remoteBox').classList.remove('hidden');
+  try { renderRemote(await api('/api/remote')); } catch (e) { toast(e.message); }
+}
+function renderRemote(s) {
+  const st = $('#remoteState');
+  const remoteHere = Boolean(s.remote);
+  $('#remoteOn').checked = Boolean(s.enabled);
+  for (const id of ['#remoteOn', '#remotePw', '#remotePwSave']) $(id).disabled = remoteHere;
+  st.classList.toggle('warn', remoteHere || (s.enabled && !s.hasPassword) || s.enabled !== s.active);
+  st.textContent = remoteHere ? 'Tu es connecté à distance : ces réglages se changent sur le PC serveur.'
+    : !s.hasPassword ? "Aucun mot de passe Cortex : choisis-en un avant d'autoriser l'accès."
+    : s.enabled !== s.active ? 'Redémarre Cortex pour appliquer ce changement.'
+    : s.active ? `Accès à distance actif · ${s.sessions} appareil(s) connecté(s).` : "Accès à distance désactivé : Cortex ne répond qu'à ce PC.";
+}
+$('#remoteOn').addEventListener('change', async () => {
+  try { renderRemote({ ...(await api('/api/remote/enable', { method: 'POST', body: { enabled: $('#remoteOn').checked } })), remote: false }); } catch (e) { toast(e.message); }
+});
+$('#remotePwSave').addEventListener('click', async () => {
+  try {
+    await api('/api/remote/password', { method: 'POST', body: { password: $('#remotePw').value } });
+    $('#remotePw').value = '';
+    toast('Mot de passe Cortex enregistré (les autres appareils doivent se reconnecter)', 3500);
+    renderRemote(await api('/api/remote'));
+  } catch (e) { toast(e.message, 4000); }
+});
+$('#remoteClose').addEventListener('click', () => $('#remoteBox').classList.add('hidden'));
 document.addEventListener('mousedown', (e) => { if (!e.target.closest('#vaultMenu, #vaultBtn')) $('#vaultMenu').classList.add('hidden'); });
 
 function chooseVaultFolder() {
