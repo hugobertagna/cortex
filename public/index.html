@@ -169,19 +169,29 @@
         <div id="pdfPane" class="pdf-pane hidden">
           <div class="pdf-bar">
             <span id="pdfInfo" class="pdf-info"></span>
+            <button id="pdfHistory" class="btn-ghost small" title="Historique des versions (Ctrl+Shift+H)">Historique</button>
             <button id="pdfAsk" class="btn-ghost small">Demander à Claude sur ce PDF</button>
             <button id="pdfReveal" class="head-btn" title="Ouvrir le dossier du fichier"><svg viewBox="0 0 24 24"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2h8.5A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/></svg></button>
           </div>
           <iframe id="pdfFrame" title="PDF"></iframe>
         </div>
-        <!-- documents (Word, Excel, PowerPoint, LibreOffice, text): their text, read-only -->
+        <!-- documents: Word (.docx) in the editor, Excel and PowerPoint in a faithful preview (PDF), the others (LibreOffice, text) as text, read-only -->
         <div id="docPane" class="pdf-pane doc-pane hidden">
           <div class="pdf-bar">
             <span id="docInfo" class="pdf-info"></span>
+            <span id="docSave" class="doc-save"></span>
+            <button id="docHistory" class="btn-ghost small hidden" title="Historique des versions (Ctrl+Shift+H)">Historique</button>
+            <button id="docExport" class="btn-ghost small hidden">Exporter en PDF</button>
             <button id="docAsk" class="btn-ghost small">Demander à Claude</button>
             <button id="docOpen" class="btn-ghost small">Ouvrir</button>
             <button id="docReveal" class="head-btn" title="Ouvrir le dossier du fichier"><svg viewBox="0 0 24 24"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2h8.5A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/></svg></button>
           </div>
+          <div id="docBanner" class="doc-banner hidden">Claude modifie le document…</div>
+          <div id="docPreviewBanner" class="doc-banner hidden">Mise à jour de l'aperçu…</div>
+          <!-- Word editor (/vendor/docx-editor.js + .css, loaded the first time a .docx opens) -->
+          <div id="docEditor" class="doc-editor hidden"></div>
+          <!-- Excel / PowerPoint: the file converted to PDF on this PC (/api/office/preview) -->
+          <iframe id="docPreview" class="doc-preview hidden" title="Aperçu du document"></iframe>
           <div id="docBody" class="doc-body"></div>
         </div>
       </section>
@@ -299,6 +309,30 @@
             <button id="aiKeyClear" class="link-btn hidden">Supprimer la clé enregistrée</button>
             <a href="#" id="aiConsole" class="ai-hint">Créer une clé sur console.anthropic.com</a>
           </details>
+          <details class="ai-api" id="aiWebBox">
+            <summary>Recherche web</summary>
+            <label class="ai-web-toggle"><input type="checkbox" id="aiWebOn"> L'assistant peut chercher sur le web (compte Claude)</label>
+            <p>Il cherche librement, mais ne lit que les pages des sites ci-dessous : une page piégée ne peut pas lui faire envoyer tes infos ailleurs. N'ajoute que des sites de confiance (pas de forums ni de réseaux sociaux).</p>
+            <div id="aiWebSites" class="ai-web-sites"></div>
+            <div class="ai-key-row">
+              <input id="aiWebAdd" type="text" placeholder="exemple.fr" autocomplete="off" spellcheck="false">
+              <button id="aiWebAddBtn" class="btn-ghost">Ajouter</button>
+            </div>
+          </details>
+          <details class="ai-api" id="aiDeduceBox">
+            <summary>Apprendre de mes mails</summary>
+            <label class="ai-web-toggle"><input type="checkbox" id="aiDeduceOn"> Tirer de mes mails des faits sur moi (compte Claude)</label>
+            <p>Cortex trie tes mails sur ce PC, puis envoie à Claude (ton abonnement) uniquement les mails utiles (administratif, santé, logement, achats, clubs…) pour en tirer des faits sur toi. Les promotions et newsletters ne partent pas. Un fait n'est écrit sans ton clic que s'il vient d'un expéditeur de confiance ; le reste t'est proposé. À activer sur un seul PC.</p>
+            <div class="ai-deduce-run"><span id="aiDeduceState" class="ai-hint"></span><button id="aiDeduceGo" class="btn-ghost">Lancer maintenant</button><button id="aiDeduceStop" class="link-btn hidden">Arrêter</button></div>
+            <div class="ai-hint">Expéditeurs de confiance en plus (ta régie, ton club…) :</div>
+            <div id="aiDeduceTrusted" class="ai-web-sites"></div>
+            <div class="ai-key-row">
+              <input id="aiDeduceAdd" type="text" placeholder="maregie.fr" autocomplete="off" spellcheck="false">
+              <button id="aiDeduceAddBtn" class="btn-ghost">Ajouter</button>
+            </div>
+            <div class="ai-hint">Ajouté automatiquement à ton profil :</div>
+            <div id="aiDeduceJournal" class="ai-journal"></div>
+          </details>
           <div id="aiSetupMsg" class="ai-setup-msg"></div>
         </div>
         <div id="aiProfileSugg" class="ai-psugg hidden" aria-live="polite"></div>
@@ -386,6 +420,15 @@
     </div>
   </div>
 
+  <!-- Word document changed on the disk while edits were waiting to be saved -->
+  <div id="docConflict" class="modal hidden" data-sticky>
+    <div class="modal-box" role="dialog" aria-labelledby="docConflictHeading">
+      <h3 id="docConflictHeading">Document modifié ailleurs</h3>
+      <p class="doc-conflict-text"><b id="docConflictName"></b> a changé sur le disque (Word, OneDrive ou un autre PC) pendant que tu le modifiais. La version que tu ne gardes pas reste dans l'historique.</p>
+      <div class="modal-actions"><button type="button" class="link-btn" data-doc-keep="disk">Prendre celle du disque</button><button type="button" class="btn-primary" data-doc-keep="mine">Garder ma version</button></div>
+    </div>
+  </div>
+
   <!-- new note -->
   <div id="newModal" class="modal hidden">
     <form class="modal-box" id="newForm">
@@ -438,6 +481,7 @@
   </script>
   <script src="/vendor/3d-force-graph.js"></script>
   <script type="module" src="/brain3d.js"></script>
+  <script src="/safe-html.js"></script>
   <script src="/app.js"></script>
 </body>
 </html>

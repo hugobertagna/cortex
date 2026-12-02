@@ -3,7 +3,9 @@
 'use strict';
 const http = require('http');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
+const crypto = require('crypto');
 const { exec } = require('child_process');
 const { Vault } = require('./lib/vault');
 const { generateHubs } = require('./lib/hubs');
@@ -14,12 +16,19 @@ const { Semantic } = require('./lib/semantic'); // search by meaning (local embe
 const { isDoc, TYPE_LABEL } = require('./lib/docs'); // Word, Excel, PowerPoint, LibreOffice, .txt/.csv
 const { Profile, PROFILE_ID, SECTIONS } = require('./lib/profile'); // "Moi": the user's profile note
 const { Accounts } = require('./lib/accounts'); // mail and calendar accounts
-const { eventsBetween } = require('./lib/items');
+const { eventsBetween, dataDir } = require('./lib/items');
+const webSites = require('./lib/web-sites');
+const { Deducer } = require('./lib/deduce');
+const { Interviews } = require('./lib/interview');
 const places = require('./lib/places'); // "Mes volumes": OneDrive, Google Drive, disks, folders
 const machine = require('./lib/machine'); // several PCs: this PC's identity, portable sources
 const conflicts = require('./lib/conflicts'); // OneDrive conflict copies ("Note-NOMDUPC.md")
 const catalogue = require('./lib/catalogue'); // what each PC has on its own disks, seen from the others
 const term = require('./lib/term'); // integrated terminal
+const office = require('./lib/office'); // the assistant's right to edit the open Word, Excel or PowerPoint file
+const officePdf = require('./lib/office-pdf'); // Word, Excel, PowerPoint -> PDF with the Office program or LibreOffice
+const officePreview = require('./lib/office-preview'); // faithful preview of Excel and PowerPoint files (PDF cache of this PC)
+const { CloudCheck } = require('./lib/cloud');
 
 // Which engine answers: the Claude account when signed in, else an API key if one is set.
 async function aiEngines() {
@@ -38,6 +47,9 @@ const VENDOR = {
   'xterm.css': 'node_modules/@xterm/xterm/css/xterm.css',
   'addon-fit.js': 'node_modules/@xterm/addon-fit/lib/addon-fit.js',
   '3d-force-graph.js': 'node_modules/3d-force-graph/dist/3d-force-graph.min.js',
+  // built by scripts/build-editor.js (npm run build:editor), not shipped in git
+  'docx-editor.js': 'public/vendor-built/docx-editor.js',
+  'docx-editor.css': 'public/vendor-built/docx-editor.css',
 };
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
@@ -45,6 +57,12 @@ const MIME = {
   '.gif': 'image/gif', '.webp': 'image/webp', '.pdf': 'application/pdf', '.webmanifest': 'application/manifest+json',
 };
 const ASSET_EXT = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg', '.pdf']);
+// content type of an old version of an Office file (/api/history/file)
+const OFFICE_TYPES = {
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+};
 function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console.log } = {}) {
   const VAULT_DIR = path.resolve(vaultDir || path.join(__dirname, 'vault'));
   let PORT = Number(port);
@@ -56,6 +74,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   } catch { /* no config yet */ }
   try { machine.publishMachine(VAULT_DIR); } catch (e) { console.error('machine:', e.message); }
   const vault = new Vault(VAULT_DIR).scan();
+  const previews = new officePreview.PreviewCache(); // out of the vault: <data dir>/previews
   try { generateHubs(vault); } catch (e) { console.error('hubs:', e.message); }
   vault.exportBrain();
   setTimeout(() => { try { vault.search('cortex-warmup-index'); } catch { /* best effort */ } }, 1500); // build the search index before the first search
@@ -82,6 +101,20 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     onItems: (ids) => semantic.notesChanged(ids),
   });
   vault.profileSuggest = (args) => { const r = profile.suggest(args); profileChanged(); return r; };
+
+  // ---------- facts from the mails (off by default, per PC): lib/deduce.js ----------
+  const deducer = new Deducer(vault, profile, { dir: dataDir(VAULT_DIR), complete: (o) => aiClaude.complete(o) });
+  // the interview "Compléter mon profil": the only chats allowed to write the profile (lib/interview.js)
+  const interviews = new Interviews(profile);
+  const deduceChanged = () => broadcast({ type: 'deduce', ...deducer.status() });
+  const runDeduce = () => {
+    const tick = setInterval(deduceChanged, 2000);
+    deduceChanged();
+    return deducer.run()
+      .catch((e) => console.error('deduce:', e.message))
+      .finally(() => { clearInterval(tick); deduceChanged(); profileChanged(); });
+  };
+  accounts.onSynced = () => { if (deducer.dueAfterSync()) runDeduce(); };
 
   // ---------- shared catalogue: publish this PC's list, read the other PCs' ----------
   const publishCatalogue = () => {
@@ -133,6 +166,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
         if (before && fs.existsSync(f)) {
           try { if (fs.readFileSync(f, 'utf8') !== before.content) vault.history.snapshot(id, before.content, before.mtime, { force: true, reason: 'external' }); } catch { /* unreadable */ }
         }
+        if (/\.(docx|xlsx|pptx|pdf)$/i.test(f) && fs.existsSync(f)) { vault.snapshotExternal(id).catch(() => { /* unreadable */ }); }
         if (fs.existsSync(f)) vault._loadFile(f);
         else vault.notes.delete(id);
         ids.push(id);
@@ -296,22 +330,36 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       await aiClaude.logout();
       return send(res, 200, { ok: true });
     }
+    // the assistant on the web: on/off and the sites it may read (this PC's local data)
+    if (p === '/api/web' && m === 'GET') return send(res, 200, webSites.loadWeb(dataDir(VAULT_DIR)));
+    if (p === '/api/web' && m === 'POST') {
+      const b = await readBody(req, 64 * 1024);
+      return send(res, 200, webSites.saveWeb(dataDir(VAULT_DIR), { enabled: b.enabled, sites: b.sites }));
+    }
     if (p === '/api/ai/reset' && m === 'POST') {
       const { chatId } = await readBody(req);
       ai.resetChat(String(chatId || ''));
       aiClaude.resetChat(String(chatId || ''));
+      office.revoke(String(chatId || ''));
+      interviews.stop(String(chatId || ''));
       return send(res, 200, { ok: true });
     }
     if (p === '/api/ai/chat' && m === 'POST') {
-      const { chatId, text, context, model, effort, useProfile } = await readBody(req, 200 * 1024);
+      const { chatId, text, context, model, effort, useProfile, mode } = await readBody(req, 200 * 1024);
       if (!chatId || typeof text !== 'string' || !text.trim()) return send(res, 400, { error: 'chatId and text required' });
       res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive', 'X-Content-Type-Options': 'nosniff' });
       const ctrl = new AbortController();
       res.on('close', () => { if (!res.writableEnded) ctrl.abort(); });
       const emit = (ev) => { if (!res.writableEnded) res.write(`data: ${JSON.stringify(ev)}\n\n`); };
+      const ctxNote = typeof context?.note === 'string' ? vault.notes.get(context.note) : null;
+      // the right to edit follows the file open in Cortex: the .docx, .xlsx or .pptx sent with this message, otherwise none
+      if (ctxNote && ctxNote.kind === 'doc' && /\.(docx|xlsx|pptx)$/i.test(ctxNote.file)) office.grant(String(chatId), ctxNote.id);
+      else office.revoke(String(chatId));
       const { engine } = await aiEngines();
       const args = { vault, chatId: String(chatId), text: text.slice(0, 20000), context, emit, signal: ctrl.signal, model: models.getModel(model).id, effort: models.getEffort(effort), profile: useProfile === false ? null : profile.promptText() };
-      if (engine === 'account') await aiClaude.ask(args);
+      if (mode === 'interview') interviews.start(String(chatId)); // stays an interview until the chat is reset
+      const chatMode = interviews.has(String(chatId)) ? 'interview' : 'chat';
+      if (engine === 'account') await aiClaude.ask({ ...args, web: webSites.loadWeb(dataDir(VAULT_DIR)), mode: chatMode });
       else if (engine === 'api') await ai.ask(args);
       else emit({ type: 'error', code: 'login', message: 'Connecte-toi avec ton compte Claude pour utiliser l\'assistant.' });
       res.end();
@@ -443,6 +491,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     if (p === '/api/note' && m === 'GET') {
       const n = vault.read(q.get('id'));
       if (!n) return send(res, 404, { error: 'Note not found' });
+      if (n.kind === 'pdf') vault.trackFile(n.id); // opened in Cortex: its versions survive a regeneration outside (nothing for online-only files)
       const extra = n.kind === 'pdf' ? { numPages: n.numPages, textStatus: n.textStatus, textError: n.textError || null, size: n.size, fileUrl: '/api/file?id=' + encodeURIComponent(n.id), filePath: n.file }
         : n.kind === 'mail' ? { mail: n.mail } : n.kind === 'event' ? { event: n.event } : n.kind === 'remote' ? { remote: n.remote }
         : n.kind === 'doc' ? { docType: n.docType, typeLabel: TYPE_LABEL['.' + n.docType], textStatus: n.textStatus, textError: n.textError || null, size: n.size, filePath: n.file } : {};
@@ -484,17 +533,171 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       const n = vault.write(id, content);
       return send(res, 200, { ok: true, id: n.id, mtime: n.mtime });
     }
+    // ---------- Word, Excel and PowerPoint files ----------
+    const officeFail = (e) => send(res, e.status || (e.code === 'locked' ? 423 : 500), { error: e.message, ...(e.cloud ? { cloud: true } : {}), ...(e.code === 'locked' ? { code: 'locked' } : {}) });
+    if (p === '/api/office' && m === 'GET') {
+      const id = String(q.get('id') || '');
+      const n = vault.notes.get(id);
+      if (!n || n.kind !== 'doc' || !/\.docx$/i.test(n.file)) return send(res, 404, { error: 'Document introuvable' });
+      if (n.textStatus === 'pending') return send(res, 409, { error: 'Lecture du document en cours : réessaie dans quelques secondes', pending: true }); // the page waits for its 'change' event
+      if (n.textStatus === 'cloud') return send(res, 409, { error: "Ce document n'est pas encore lu (fichier en ligne) : ouvre-le d'abord", cloud: true });
+      vault.trackFile(id);
+      let buf, st;
+      try { const full = vault.safePath(id); buf = fs.readFileSync(full); st = fs.statSync(full); } catch { return send(res, 404, { error: 'Document introuvable' }); }
+      // X-Mtime: the page tells its own saves (same mtime as the PUT answer) from changes made elsewhere
+      res.writeHead(200, { 'Content-Type': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'X-Mtime': String(st.mtimeMs) });
+      return res.end(buf);
+    }
+    if (p === '/api/office' && m === 'PUT') {
+      // baseMtime: the mtime of the file the editor's bytes come from; changed since -> 409 conflict, nothing written
+      // fromDisk: the page puts back the disk's version it had set aside (« Prendre celle du disque »)
+      const { id, data, typing, baseMtime, fromDisk } = await readBody(req, 60 * 1024 * 1024); // base64 of up to 40 MB
+      if (!id || typeof data !== 'string' || !/\.docx$/i.test(String(id))) return send(res, 400, { error: 'id (.docx) and data required' });
+      if (baseMtime != null) {
+        let now = null;
+        try { now = fs.statSync(vault.safePath(String(id))).mtimeMs; } catch { /* gone: writeOffice says so */ }
+        if (now != null && now !== Number(baseMtime)) return send(res, 409, { error: 'Le document a changé sur le disque', conflict: true, mtime: now });
+      }
+      try {
+        const n = vault.writeOffice(String(id), Buffer.from(data, 'base64'), { reason: fromDisk ? 'external' : 'edit', typing: !!typing && !fromDisk });
+        return send(res, 200, { ok: true, mtime: n.mtime });
+      } catch (e) {
+        if (e.code === 'locked') return send(res, 423, { error: 'Le document est ouvert dans Word : ferme-le pour enregistrer depuis Cortex', code: 'locked' });
+        return send(res, 400, { error: e.message });
+      }
+    }
+    if (p === '/api/office/outline' && m === 'GET') {
+      const id = String(q.get('id') || '');
+      if (!office.allowed(String(q.get('chatId') || ''), id)) return send(res, 403, { error: 'Claude ne peut lire que le fichier ouvert dans cette conversation' });
+      // a workbook: the cells of one sheet (sheet), within a range (range)
+      const opts = { sheet: q.get('sheet') || undefined, range: q.get('range') || undefined };
+      try { return send(res, 200, office.outline(vault, id, opts)); } catch (e) { return officeFail(e); }
+    }
+    if (p === '/api/office/release' && m === 'POST') { // the page closed the file: Claude may no longer edit it
+      const { id } = await readBody(req);
+      office.release(String(id || ''));
+      return send(res, 200, { ok: true });
+    }
+    if (p === '/api/office/edit' && m === 'POST') {
+      const { chatId, id, ops } = await readBody(req);
+      try { return send(res, 200, office.edit(vault, String(chatId || ''), String(id || ''), ops)); } catch (e) { return officeFail(e); }
+    }
+    // A file that is online only is never read (that would download it): its attributes, or its text never read, say so.
+    const cloudOnly = async (n) => {
+      if (n.textStatus === 'cloud') return true;
+      vault.cloud = vault.cloud || new CloudCheck();
+      return vault.cloud.isCloudOnly(n.file);
+    };
+    // the faithful preview of a workbook or a deck (the current file, or a version of its history with ts): PDF bytes
+    if (p === '/api/office/preview' && m === 'GET') {
+      const id = String(q.get('id') || '');
+      const ts = q.get('ts');
+      const n = vault.notes.get(id);
+      if (!n || n.kind !== 'doc' || !/\.(xlsx|pptx)$/i.test(n.file)) return send(res, 404, { error: 'Document introuvable' });
+      try {
+        let got;
+        if (ts) {
+          const file = vault.history.getFilePath(id, ts);
+          const v = file && /\.(xlsx|pptx)$/i.test(file) ? vault.history.list(id).find((x) => x.ts === String(ts)) : null;
+          if (!v || !v.hash) return send(res, 404, { error: 'Version introuvable' });
+          if (await cloudOnly({ file })) return send(res, 409, { error: "Cette version n'est pas encore sur ce PC (fichier en ligne)", cloud: true }); // the history may be synced too
+          got = await previews.get(file, v.hash);
+        } else {
+          if (await cloudOnly(n)) return send(res, 409, { error: "Ce fichier n'est pas encore lu (fichier en ligne) : ouvre-le d'abord", cloud: true });
+          vault.trackFile(id, { local: true }); // a previewed file keeps its versions, even while its text is being read: local by its attributes (just above)
+          got = await officePreview.previewFile(previews, n.file);
+        }
+        const buf = fs.readFileSync(got.pdf);
+        res.writeHead(200, { 'Content-Type': 'application/pdf', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'X-Preview-Method': got.method });
+        return res.end(buf);
+      } catch (e) {
+        if (e.code === 'noconverter') return send(res, 501, { error: 'Aperçu fidèle : nécessite Microsoft Office ou LibreOffice sur ce PC', fallback: 'text' });
+        if (e.code === 'ENOENT') return send(res, 404, { error: 'Document introuvable' });
+        return send(res, 500, { error: e.message });
+      }
+    }
+    // « Exporter en PDF »: CV.docx -> CV.pdf next to it (same folder, same source); also Ventes.xlsx, Deck.pptx.
+    // The user's click allows replacing an online-only PDF.
+    const pdfIdOf = (id) => String(id).replace(/\.(docx|xlsx|pptx)$/i, '.pdf');
+    const exportable = async (id, exts = /\.docx$/i) => {
+      const n = vault.notes.get(id);
+      if (!exts.test(id) || !n || n.kind !== 'doc') throw Object.assign(new Error('Document introuvable'), { status: 404 });
+      if (await cloudOnly(n)) throw Object.assign(new Error("Ce document n'est pas encore lu (fichier en ligne) : ouvre-le d'abord"), { status: 409, cloud: true });
+      return n;
+    };
+    const putPdf = (pdfId, buf) => vault.replaceFile(pdfId, buf, { reason: 'export', allowCloud: true, create: true });
+    if (p === '/api/office/export-pdf' && m === 'POST') {
+      const { id } = await readBody(req);
+      let dir;
+      try {
+        const n = await exportable(String(id || ''), /\.(docx|xlsx|pptx)$/i);
+        dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cortex-pdf-'));
+        const src = path.join(dir, path.basename(n.file));
+        const dest = path.join(dir, 'export.pdf'); // a folder of Cortex: the converter deletes its destination first
+        fs.copyFileSync(n.file, src); // a stable copy: the editor, Claude or Office may write the original meanwhile
+        let method;
+        try { method = await officePdf.toPdf(src, dest); } catch (e) {
+          if (e.code !== 'noconverter') throw e;
+          // Word: Electron prints the editor instead; Excel and PowerPoint have no such fallback
+          if (/\.docx$/i.test(n.file)) return send(res, 501, { error: 'Ni Word ni LibreOffice ne sont installés : le PDF sera créé depuis l’aperçu de Cortex', fallback: 'print' });
+          return send(res, 501, { error: 'Nécessite Microsoft Office ou LibreOffice sur ce PC' });
+        }
+        const buf = fs.readFileSync(dest);
+        if (buf.slice(0, 5).toString('latin1') !== '%PDF-') throw new Error("Le PDF produit n'est pas valide");
+        const pdfId = pdfIdOf(n.id);
+        await putPdf(pdfId, buf);
+        return send(res, 200, { ok: true, pdfId, method });
+      } catch (e) {
+        return officeFail(e.code === 'locked' ? Object.assign(e, { message: 'Le PDF est ouvert dans une autre application : ferme-le pour le remplacer' }) : e.status ? e : Object.assign(e, { status: 500 }));
+      } finally { if (dir) officePdf.rmQuiet(dir); }
+    }
+    if (p === '/api/office/pdf' && m === 'PUT') { // the PDF made by Electron's printToPDF (no Word, no LibreOffice)
+      const { id, data } = await readBody(req, 60 * 1024 * 1024);
+      try {
+        const n = await exportable(String(id || ''));
+        const buf = Buffer.from(String(data || ''), 'base64');
+        if (buf.slice(0, 5).toString('latin1') !== '%PDF-') return send(res, 400, { error: "Le PDF produit n'est pas valide" });
+        const pdfId = pdfIdOf(n.id);
+        await putPdf(pdfId, buf);
+        return send(res, 200, { ok: true, pdfId });
+      } catch (e) { return officeFail(e.code === 'locked' ? Object.assign(e, { message: 'Le PDF est ouvert dans une autre application : ferme-le pour le remplacer' }) : e.status ? e : Object.assign(e, { status: 400 })); }
+    }
     // ---------- version history ----------
     if (p === '/api/history' && m === 'GET') {
       const id = vault.read(q.get('id'))?.id || q.get('id');
-      return send(res, 200, { id, versions: vault.history.list(id) });
+      const versions = vault.history.list(id);
+      // Word / PDF: hash of the file as it is now, to mark « version actuelle » (never read when online only)
+      let currentHash = null;
+      if (versions.some((v) => v.ext !== 'md')) {
+        const n = vault._versionable(id);
+        if (n) { try { currentHash = crypto.createHash('sha1').update(fs.readFileSync(n.file)).digest('hex'); } catch { /* unreadable */ } }
+      }
+      return send(res, 200, { id, versions, currentHash });
     }
     if (p === '/api/history/version' && m === 'GET') {
       const content = vault.history.get(q.get('id'), q.get('ts'));
       return content == null ? send(res, 404, { error: 'Version introuvable' }) : send(res, 200, { content });
     }
+    if (p === '/api/history/file' && m === 'GET') {
+      const f = vault.history.getFilePath(String(q.get('id') || ''), q.get('ts'));
+      if (!f) return send(res, 404, { error: 'Version introuvable' });
+      const type = /\.pdf$/i.test(f) ? 'application/pdf' : OFFICE_TYPES[(/\.(docx|xlsx|pptx)$/i.exec(f) || [])[1]?.toLowerCase()] || 'application/octet-stream';
+      res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }); // a PDF shows in the history's viewer
+      return res.end(fs.readFileSync(f));
+    }
     if (p === '/api/history/restore' && m === 'POST') {
       const { id, ts } = await readBody(req);
+      const bin = vault.history.getFilePath(id, ts);
+      if (bin) { // Word / Excel / PowerPoint / PDF: the current state is kept first (writeOffice / replaceFile snapshot it), then the version comes back
+        try {
+          const buf = fs.readFileSync(bin);
+          const n = /\.(docx|xlsx|pptx)$/i.test(String(id)) ? vault.writeOffice(id, buf, { reason: 'restore' }) : await vault.replaceFile(id, buf, { reason: 'restore' });
+          return send(res, 200, { ok: true, id: n.id, mtime: n.mtime });
+        } catch (e) {
+          if (e.code === 'locked') return send(res, 423, { error: `Le fichier est ouvert dans ${office.appOf(id) || 'une autre application'} : ferme-le pour restaurer`, code: 'locked' });
+          return send(res, 400, { error: e.message });
+        }
+      }
       const content = vault.history.get(id, ts);
       if (content == null) return send(res, 404, { error: 'Version introuvable' });
       const n = vault.write(id, content, { force: true, reason: 'restore' }); // the replaced version stays in the history
@@ -546,15 +749,39 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       const { id } = await readBody(req);
       try { vault.readCloudFile(String(id || '')); return send(res, 200, { ok: true }); } catch (e) { return send(res, 400, { error: e.message }); }
     }
-    if (p === '/api/profile' && m === 'GET') return send(res, 200, { id: PROFILE_ID, exists: Boolean(profile.note()), filled: Boolean(profile.promptText()), sections: SECTIONS, suggestions: profile.suggestions });
+    if (p === '/api/profile' && m === 'GET') return send(res, 200, { id: PROFILE_ID, exists: Boolean(profile.note()), filled: Boolean(profile.promptText()), sections: SECTIONS, suggestions: profile.suggestions, fiches: profile.fiches() });
     if (p === '/api/profile/create' && m === 'POST') { profile.create(); return send(res, 200, { ok: true, id: PROFILE_ID }); }
     if (p === '/api/profile/suggest' && m === 'POST') { // from the MCP server (Claude account engine)
       const b = await readBody(req, 64 * 1024);
-      try { return send(res, 200, vault.profileSuggest({ section: b.section, fact: b.fact, reason: b.reason })); } catch (e) { return send(res, 400, { error: e.message }); }
+      try { return send(res, 200, vault.profileSuggest({ section: b.section, fact: b.fact, reason: b.reason, fiche: b.fiche })); } catch (e) { return send(res, 400, { error: e.message }); }
     }
     if (p === '/api/profile/accept' && m === 'POST') {
       const { id, fact, section } = await readBody(req);
       try { const r = profile.accept(String(id || ''), { fact, section }); profileChanged(); return send(res, 200, r); } catch (e) { return send(res, 400, { error: e.message }); }
+    }
+    // facts written without a click (sure facts from mails, interview answers): list and undo
+    if (p === '/api/profile/journal' && m === 'GET') return send(res, 200, { journal: profile.journal });
+    if (p === '/api/deduce' && m === 'GET') return send(res, 200, { ...deducer.status(), journal: profile.journal });
+    if (p === '/api/profile/write' && m === 'POST') { // from the MCP server, during an interview only
+      const b = await readBody(req, 64 * 1024);
+      const r = interviews.write(String(req.headers['x-cortex-chat'] || ''), { fiche: b.fiche, section: b.section, fact: b.fact });
+      if (r.status === 200) profileChanged();
+      return send(res, r.status, r.body);
+    }
+    if (p === '/api/profile/edit' && m === 'POST') { // from the MCP server, during an interview only
+      const b = await readBody(req, 64 * 1024);
+      const r = interviews.edit(String(req.headers['x-cortex-chat'] || ''), { fiche: b.fiche, old: b.old, fact: b.fact });
+      if (r.status === 200) profileChanged();
+      return send(res, r.status, r.body);
+    }
+    if (p === '/api/deduce/enable' && m === 'POST') { const b = await readBody(req); deducer.setEnabled(b.enabled === true); deduceChanged(); return send(res, 200, deducer.status()); }
+    if (p === '/api/deduce/run' && m === 'POST') { if (!deducer.status().enabled) return send(res, 400, { error: "Active d'abord « Apprendre de mes mails »." }); runDeduce(); return send(res, 200, { ok: true }); }
+    if (p === '/api/deduce/stop' && m === 'POST') { deducer.stop(); return send(res, 200, { ok: true }); }
+    if (p === '/api/deduce/trusted' && m === 'POST') { const b = await readBody(req, 64 * 1024); deducer.setTrusted(b.domains); deduceChanged(); return send(res, 200, deducer.status()); }
+    if (p === '/api/profile/undo' && m === 'POST') {
+      const { id } = await readBody(req);
+      const r = profile.undo(String(id || '')); profileChanged();
+      return send(res, 200, r);
     }
     if (p === '/api/profile/dismiss' && m === 'POST') {
       const { id } = await readBody(req);
@@ -656,7 +883,9 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       }
       if (url.pathname.startsWith('/vendor/')) {
         const f = VENDOR[url.pathname.slice(8)];
-        return f ? serveFile(res, path.join(__dirname, f), { 'Cache-Control': 'max-age=86400' }) : send(res, 404, { error: 'Not found' });
+        // the Word editor is built from editor/ with Cortex: never an old bundle after an update
+        const cache = f && f.startsWith('public/vendor-built/') ? 'no-cache' : 'max-age=86400';
+        return f ? serveFile(res, path.join(__dirname, f), { 'Cache-Control': cache }) : send(res, 404, { error: 'Not found' });
       }
       if (url.pathname.startsWith('/file/')) {
         const rel = decodeURIComponent(url.pathname.slice(6));

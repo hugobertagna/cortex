@@ -9,6 +9,7 @@ const { Profile, SECTIONS } = require('./lib/profile');
 const { eventsBetween } = require('./lib/items');
 const { remoteItems } = require('./lib/catalogue');
 const { readMachines, thisMachine } = require('./lib/machine');
+const officeTools = require('./lib/office-tools');
 
 const args = process.argv.slice(2);
 const vi = args.indexOf('--vault');
@@ -54,11 +55,38 @@ const TOOLS = [
     inputSchema: {
       type: 'object',
       properties: {
-        section: { type: 'string', enum: SECTIONS },
+        section: { type: 'string', description: `For the summary note Moi: one of ${SECTIONS.join(', ')}; for a sheet: any heading` },
+        fiche: { type: 'string', description: 'Optional detailed sheet Moi/<name> (e.g. "Santé", "Logement", "Loisirs"); without it the fact goes to the summary' },
         fact: { type: 'string', description: 'One short factual sentence, in French' },
         reason: { type: 'string', description: 'Where you learned it, a few words' },
       },
       required: ['section', 'fact'],
+    },
+  },
+  {
+    name: 'write_profile',
+    description: 'Interview "Compléter mon profil" only: write one fact the user has just told you into their profile (the summary note Moi, or a detailed sheet Moi/<fiche>). Refused outside the interview. Needs the Cortex app to be open.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        fiche: { type: 'string', description: 'Optional detailed sheet (e.g. "Santé", "Logement", "Loisirs"); without it the fact goes to the summary Moi' },
+        section: { type: 'string', description: 'A short heading in the sheet (or a section of Moi)' },
+        fact: { type: 'string', description: 'One short factual sentence, in French, first person' },
+      },
+      required: ['section', 'fact'],
+    },
+  },
+  {
+    name: 'edit_profile',
+    description: 'Interview "Compléter mon profil" only: correct the profile when the user says a line is wrong or outdated. Replaces the ONE line that contains "old" with "fact", or deletes it when "fact" is empty. Answers "ambigu" (with the matching lines) or "introuvable" without writing anything. Refused outside the interview. Needs the Cortex app to be open.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        fiche: { type: 'string', description: 'The detailed sheet (e.g. "Vie quotidienne"); omit for the summary note Moi' },
+        old: { type: 'string', description: 'A distinctive extract (4+ letters) of the line to correct, as written in the profile' },
+        fact: { type: 'string', description: 'The new sentence, in French, first person; empty to delete the line' },
+      },
+      required: ['old'],
     },
   },
   {
@@ -115,6 +143,8 @@ const TOOLS = [
       required: ['id', 'content'],
     },
   },
+  // the open Word, Excel or PowerPoint file: docx_outline, docx_edit, xlsx_outline, xlsx_edit, pptx_outline, pptx_edit
+  ...officeTools.TOOLS.map((t) => ({ name: t.name, description: t.description + ' Needs the Cortex app to be open.', inputSchema: t.input_schema })),
   {
     name: 'list_tags',
     description: 'List all tags with their note counts.',
@@ -145,10 +175,43 @@ async function callTool(name, a = {}) {
       // the running Cortex app shows the proposal to the user
       const base = process.env.CORTEX_API_URL;
       if (!base) throw new Error('Proposing profile facts needs the Cortex app to be open.');
-      const r = await fetch(`${base}/api/profile/suggest`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Cortex': '1' }, body: JSON.stringify({ section: a.section, fact: a.fact, reason: a.reason }) });
+      const r = await fetch(`${base}/api/profile/suggest`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Cortex': '1' }, body: JSON.stringify({ section: a.section, fact: a.fact, reason: a.reason, fiche: a.fiche }) });
       const j = await r.json();
       if (!r.ok) throw new Error(j.error || 'propose_profile_update failed');
       return { ...j, note: 'The user accepts or ignores it in Cortex.' };
+    }
+    case 'write_profile': {
+      // the running Cortex app checks that this chat is an interview, and writes through the profile (history)
+      const base = process.env.CORTEX_API_URL;
+      if (!base) throw new Error('Writing the profile needs the Cortex app to be open.');
+      const r = await fetch(`${base}/api/profile/write`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Cortex': '1', 'X-Cortex-Chat': process.env.CORTEX_CHAT_ID || '' }, body: JSON.stringify({ fiche: a.fiche, section: a.section, fact: a.fact }) });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error || 'write_profile failed');
+      return j.added ? { ok: true, note: 'Written in the profile (the user can undo it in Cortex).' } : { ok: true, note: 'Already in the profile.' };
+    }
+    case 'edit_profile': {
+      const base = process.env.CORTEX_API_URL;
+      if (!base) throw new Error('Editing the profile needs the Cortex app to be open.');
+      const r = await fetch(`${base}/api/profile/edit`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Cortex': '1', 'X-Cortex-Chat': process.env.CORTEX_CHAT_ID || '' }, body: JSON.stringify({ fiche: a.fiche, old: a.old, fact: a.fact || '' }) });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error || 'edit_profile failed');
+      return j; // { status: 'remplacé' | 'supprimé' | 'ambigu' (lines) | 'introuvable' }
+    }
+    case 'docx_outline': case 'docx_edit': case 'xlsx_outline': case 'xlsx_edit': case 'pptx_outline': case 'pptx_edit': {
+      // the running Cortex app owns the right to edit (one file per chat) and the version history
+      const wrong = officeTools.wrongFormat(name, a.id);
+      if (wrong) throw new Error(wrong + '.');
+      const base = process.env.CORTEX_API_URL;
+      if (!base) throw new Error('Word, Excel and PowerPoint files need the Cortex app to be open.');
+      const chatId = process.env.CORTEX_CHAT_ID || '';
+      const q = new URLSearchParams({ id: String(a.id || ''), chatId });
+      for (const k of ['sheet', 'range']) if (a[k] != null && a[k] !== '') q.set(k, String(a[k])); // xlsx_outline
+      const r = name.endsWith('_outline')
+        ? await fetch(`${base}/api/office/outline?${q}`)
+        : await fetch(`${base}/api/office/edit`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Cortex': '1' }, body: JSON.stringify({ chatId, id: a.id, ops: a.operations }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || name + ' failed');
+      return j;
     }
     case 'search_by_meaning': {
       // the running Cortex app owns the model and the index: ask it

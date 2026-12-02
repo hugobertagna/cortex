@@ -27,7 +27,7 @@ gh pr create --base develop --fill
 
 - Messages de commit au format [Conventional Commits](https://www.conventionalcommits.org/fr/) : `feat(search): …`, `fix(accounts): …`, `docs: …`, `chore: …`.
 - Ajoute une ligne dans `CHANGELOG.md`, section **[Non publié]**.
-- Avant de fusionner, un coup de `npm run check` (syntaxe + démarrage du serveur sur un vault vide) évite les mauvaises surprises.
+- Avant de fusionner, `npm test` (les suites de tests, ~40 s) ou au moins `npm run check` (syntaxe + démarrage du serveur) évite les mauvaises surprises.
 - Fusionne toi-même : `gh pr merge --merge --delete-branch`.
 
 ## Une release
@@ -80,7 +80,25 @@ npm install
 npm run app      # appli Electron
 npm run serve    # serveur seul sur http://localhost:4747
 npm run check    # syntaxe + démarrage du serveur
+npm test         # toutes les suites de tests
 ```
+
+## Les tests
+
+`test/` contient une suite par fonctionnalité (recherche, historique, documents, mails, Outlook, agendas, volumes, plusieurs PC, comptes partagés, conflits, assistant…). Aucune ne touche un vrai service : faux serveurs IMAP, Microsoft, iCal, CalDAV et API Claude démarrés par le test lui-même.
+
+```powershell
+npm test                  # tout, sauf la recherche par le sens
+npm test -- --all         # + recherche par le sens (télécharge un modèle de ~280 Mo la première fois)
+npm test -- mail share    # seulement les suites dont le nom contient « mail » ou « share »
+node test/test_search.js  # une suite seule
+```
+
+- Chaque suite travaille dans un dossier temporaire : jamais dans ton vault ni dans `~/.cortex`.
+- Le faux serveur Gmail (`hoodiecrow-imap`) s'installe tout seul dans `test/.deps` au premier besoin. Il n'est pas dans `package.json`, car il est ancien et ne sert qu'aux tests.
+- Documents de test : `test/fixtures/docs`, générés par `test/fixtures/make_docs.py`.
+- Faux services pour essayer l'interface à la main : `test/fakes/gmail-and-ical.js` (IMAP sur 3993, iCal sur 3994) et `test/fakes/microsoft.js` (sur 3995, avec `CORTEX_MS_LOGIN` et `CORTEX_MS_GRAPH`).
+- Tout passe sous Windows et sous Linux. Hors Windows, le chiffrement est simulé et les chemins `C:\` ne sont pas testés.
 
 ## Réglage du dépôt (administrateur)
 

@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Aperçu pour impression</title>
+<link rel="stylesheet" href="/vendor/docx-editor.css">
+<style>
+  html, body { margin: 0; background: #fff; }
+  #host { min-height: 100vh; }
+  #msg { font: 14px system-ui, sans-serif; padding: 24px; color: #555; }
+  @media print {
+    @page { size: A4; margin: 0; }
+    html, body, #host, #host > div, #host > div > div, .docx-editor, .docx-editor > div, .docx-editor__scroll-container, .docx-content-mount, .docx-paginated-surface, .docx-pages { height: auto !important; max-height: none !important; overflow: visible !important; }
+    /* only the pages: no menus, toolbar, rulers, side panel or overlays of the editor */
+    .docx-editor > div:not(:has(.docx-pages)), .docx-menubar, .docx-toolbar, .docx-ruler-frame, .docx-vertical-ruler,
+    .docx-nav, .docx-table-furniture, .docx-table-select-layer, .docx-comment-overlay, .docx-bookmark-overlay,
+    .docx-text-highlight-overlay, .docx-dialog-mount { display: none !important; }
+    .docx-editor, .docx-editor__scroll-container, .docx-content-mount, .docx-paginated-surface, .docx-pages { display: block !important; position: static !important; margin: 0 !important; padding: 0 !important; background: #fff !important; box-shadow: none !important; transform: none !important; }
+    .docx-page { margin: 0 auto !important; box-shadow: none !important; break-after: page; break-inside: avoid; }
+    .docx-page:last-child { break-after: auto; }
+    #msg { display: none; }
+  }
+</style>
+</head>
+<body>
+<div id="msg">Préparation du PDF…</div>
+<div id="host"></div>
+<script type="module">
+// Fallback of « Exporter en PDF » when neither Word nor LibreOffice is installed: the document is shown read-only
+// by the same editor as in Cortex, and printed (Electron: printToPDF by the main process, which reads __printReady;
+// browser: ?print=1 opens the print dialog).
+const q = new URLSearchParams(location.search);
+const id = q.get('id') || '';
+window.__printReady = false;
+window.__printError = null;
+try {
+  const [, res] = await Promise.all([
+    import('/vendor/docx-editor.js'),
+    fetch('/api/office?id=' + encodeURIComponent(id), { cache: 'no-store' }),
+  ]);
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || res.statusText);
+  const bytes = await res.arrayBuffer();
+  document.getElementById('msg').remove();
+  window.CortexDocx.mount(document.getElementById('host'), bytes, { readOnly: true, colorMode: 'light', title: id.split('/').pop() });
+  await document.fonts.ready;
+  await new Promise((r) => setTimeout(r, 1500)); // the pages are laid out after the first paint
+  window.__printReady = true;
+  if (q.get('print') === '1') window.print();
+} catch (e) {
+  window.__printError = String((e && e.message) || e);
+  const m = document.getElementById('msg');
+  if (m) m.textContent = 'Impossible de préparer le PDF : ' + window.__printError;
+}
+</script>
+</body>
+</html>

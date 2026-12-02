@@ -57,6 +57,8 @@ Tout reste en fichiers `.md` (et `.pdf`) sur ton disque : aucun compte obligatoi
 | 💽 **Mes volumes** | Bouton dans l'explorateur : tes OneDrive (perso et travail/école), Google Drive, Dropbox, iCloud Drive, Documents, Bureau, Téléchargements et disques, détectés automatiquement ; une case à cocher par volume ou sous-dossier. Les fichiers restent en place, les fichiers « en ligne uniquement » ne sont pas téléchargés, les dossiers système sont ignorés et une source trop grosse est limitée (avertissement). |
 | 🖥 **Plusieurs PC** | Un même vault (par exemple dans OneDrive) sur tous tes PC. Les volumes sont enregistrés par ce qu'ils sont (« OneDrive personnel → Projets ») : branchés une fois, ils le sont sur chaque PC, même à un autre chemin ; le disque d'un seul PC apparaît « sur PC fixe » sur les autres. Chaque PC garde ses index et caches (`~/.cortex/data`), donc pas de conflits OneDrive. Comptes mail et agenda partagés entre tes PC, chiffrés par une phrase secrète tapée une fois par PC. Notes modifiées sur deux PC à la fois (copies `Note-NOMDUPC.md` de OneDrive) : comparaison côte à côte, garder une version ou fusionner. Catalogue partagé : chaque PC publie la liste de ses fichiers locaux, que les autres PC et l'assistant peuvent chercher (`type:pc`, « où est mon schéma de carte ? » → « sur ton PC fixe, dans D:\Projets\… »). |
 | 📎 **Documents** | Word (.docx), Excel (.xlsx), PowerPoint (.pptx), LibreOffice (.odt/.ods/.odp), .txt et .csv des sources sont lus comme les PDF : texte affiché, cherchable, lu par l'assistant, bouton « Ouvrir dans Word/Excel… ». Les fichiers OneDrive / Google Drive « en ligne uniquement » ne sont jamais téléchargés sans ton accord. |
+| 📝 **Éditeur Word** | Les .docx s'éditent dans Cortex (enregistrement automatique, gestion des conflits), l'assistant peut modifier le Word ouvert, historique des Word et PDF avec restauration, bouton « Exporter en PDF ». |
+| 📊 **Excel et PowerPoint** | Aperçu fidèle (le fichier converti en PDF sur ton PC par Excel, PowerPoint ou LibreOffice, gardé en cache hors du vault), l'assistant peut modifier le classeur ou la présentation ouverts (cellules, formules, mise en forme, feuilles ; texte, notes, diapos), historique avec aperçu et restauration, bouton « Exporter en PDF ». |
 | ≈ **Recherche par le sens** | Optionnelle et 100 % locale : retrouve une note par son sujet même avec d'autres mots (« où sont sauvegardés mes fichiers ? » → ta note sur restic). Un modèle multilingue (~280 Mo, téléchargé une fois) tourne sur ton PC ; l'assistant s'en sert aussi. |
 | ↺ **Historique des versions** | Chaque note garde ses versions précédentes (au plus une toutes les 10 min pendant la frappe, toujours avant une modif de l'IA ou hors de Cortex) : comparaison ligne à ligne et restauration en un clic. |
 | 📅 **Journal** | Calendrier des notes du jour : jours avec note, jours d'activité, « ce jour-là » (notes modifiées), création d'une note pour n'importe quelle date. |
@@ -154,7 +156,7 @@ Panneau de droite → **Assistant** (ou **Ctrl+Shift+A**). Claude répond **à p
 **1. Ton compte Claude (Pro / Max / Team)** — via Claude Code installé sur le PC.
 - Bouton **Se connecter avec Claude** : la connexion s'ouvre dans le terminal de Cortex (`claude auth login`).
 - Cortex a **sa propre connexion**, séparée de tout autre Claude Code du PC (`CLAUDE_CONFIG_DIR` dédié), avec **Se déconnecter**.
-- Claude Code tourne en mode headless avec seulement les outils de lecture du cerveau, plus l'outil `Read` limité au vault et à ses sources (pour les PDF scannés et les images). Pas de shell, pas d'écriture, pas de web ; tes réglages perso de Claude Code sont ignorés.
+- Claude Code tourne en mode headless avec seulement les outils de lecture du cerveau, plus l'outil `Read` limité au vault et à ses sources (pour les PDF scannés et les images), et le web décrit plus bas. Pas de shell, pas d'écriture ; tes réglages perso de Claude Code sont ignorés.
 - Consomme le quota de ton abonnement.
 
 > ⚠️ **Usage personnel uniquement.** Les conditions d'Anthropic n'autorisent pas une application tierce distribuée à proposer la connexion avec un compte claude.ai sans accord préalable. Si tu distribues Cortex, utilise le moteur API ci-dessous.
@@ -163,6 +165,13 @@ Panneau de droite → **Assistant** (ou **Ctrl+Shift+A**). Claude répond **à p
 - Modèle `claude-opus-5-5`, boucle d'outils locale (`lib/ai.js`), cache de prompt, repli automatique si une demande est déclinée.
 - La clé est chiffrée par Windows (DPAPI via Electron `safeStorage`) et n'est transmise qu'au serveur local. En mode navigateur : variable d'environnement `ANTHROPIC_API_KEY`.
 - Facturé à l'usage sur ton compte Anthropic.
+
+### Web, profil et déduction (moteur compte Claude)
+
+- **Le web** : l'assistant cherche librement (`WebSearch`) mais ne **lit que les pages des sites de confiance** (`WebFetch` limité : service-public, CAF, ameli, impôts, Doctolib, SNCF…). La liste se modifie dans ⚙ → Recherche web et reste sur le PC (`~/.cortex/data`, `lib/web-sites.js`). Une page ou un mail piégé ne peut donc pas lui faire ouvrir une adresse qui emporterait tes données. Aucune information personnelle dans une recherche.
+- **Le profil** : la note **Moi** est un résumé joint à chaque question ; les **fiches** `Moi/…` (logement, santé, loisirs…) sont listées et lues à la demande. Les propositions de l'assistant peuvent viser une fiche.
+- **Apprendre de mes mails** (⚙, **désactivé par défaut**, à activer sur un seul PC) : un tri local garde les mails utiles et écarte les promotions ; Claude ne lit que ceux-là, par lots plafonnés (12 mois au premier passage, puis au plus une fois par jour après la synchronisation). Un fait n'est écrit sans clic que s'il vient d'un **expéditeur de confiance**, vérifié sur l'adresse (CAF, ameli, Doctolib… et ceux que tu ajoutes) ; le reste t'est proposé. Chaque fait écrit est dans le journal, annulable (`lib/deduce.js`).
+- **Compléter mon profil** : un entretien où l'assistant pose une question à la fois sur ce qui manque et note tes réponses dans les fiches. Seule une conversation lancée par ce bouton peut écrire dans le profil (`write_profile`, `lib/interview.js`).
 
 ## Utiliser le cerveau depuis Claude Code (MCP)
 

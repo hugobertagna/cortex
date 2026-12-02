@@ -6,3 +6,11 @@ vault/Hubs/
 vault/Thèmes/
 vault/.cortex.json
 *.log
+test/.deps/
+public/vendor-built/
+
+# never commit personal exports, secrets or local Claude settings
+*.zip
+.env
+.env.*
+.claude/

@@ -1,0 +1,34 @@
+# Cortex — notes pour Claude
+
+Second cerveau local en Markdown : appli Electron + serveur Node, interface sans build (`public/`), serveur MCP (`mcp.js`). Windows d'abord. Réponds en **français**.
+
+## Git (voir CONTRIBUTING.md)
+- Git flow sans barrière : `main` = versions publiées, `develop` = la suite, `feature/*`, `release/X.Y.Z`, `hotfix/*`.
+- Pars de `develop`. On fusionne soi-même ses PR (`gh pr merge --merge --delete-branch`), pas de CI ni de relecture obligatoires.
+- Commits en Conventional Commits (`feat(search): …`). Ajoute une ligne à `CHANGELOG.md`, section [Non publié].
+- Release : `release/X.Y.Z` depuis develop → `npm version X.Y.Z --no-git-tag-version` + changelog daté → PR vers main → tag `vX.Y.Z` sur main → main fusionnée dans develop. Le tag lance `.github/workflows/release.yml`, qui construit l'installeur sur Windows et publie la release.
+
+## Vérifier
+- `npm test` : toutes les suites de `test/` (~40 s, Windows et Linux, faux serveurs, jamais de vrai service). `npm test -- --all` ajoute la recherche par le sens (modèle de ~280 Mo). `npm test -- <nom>` filtre.
+- Nouvelle fonctionnalité ou correctif : ajoute ou complète une suite `test/test_<sujet>.js` (modèle : `const [repo, scratch] = require('./env').args;`).
+- `npm run check` : syntaxe de tous les .js et démarrage du serveur sur un vault vide.
+- `npm run serve` puis http://localhost:4747 pour l'interface sans Electron.
+- Variables utiles pour les essais : `CORTEX_DATA_DIR` (données locales, sinon `~/.cortex/data`), `CORTEX_MODELS_DIR`, `CORTEX_CLOUD_ROOTS` (JSON `{"onedrive": "<chemin>"}` pour simuler les clouds d'un autre PC), `CORTEX_CATALOGUE_DELAY_MS`.
+- `CORTEX_TEST_WORD=1` / `CORTEX_TEST_SOFFICE=1` : lancent les vraies conversions PDF (Word, LibreOffice).
+- Hors Windows, ne se testent pas : DPAPI (`lib/secrets.js`), détection des volumes (`lib/places.js`), fichiers OneDrive « en ligne uniquement » (`lib/cloud.js`), l'export PDF par Word, Excel et PowerPoint (COM), le repli par impression Electron, l'appli Electron. Dis-le quand un changement y touche.
+
+## Repères dans le code
+- `lib/vault.js` : notes, PDF, documents, sources branchées (« volumes »), y compris imbriquées (un fichier appartient à la source la plus profonde).
+- `lib/machine.js`, `lib/share.js`, `lib/catalogue.js`, `lib/conflicts.js` : plusieurs PC sur un même vault synchronisé.
+- `lib/accounts.js`, `lib/mail.js`, `lib/microsoft.js`, `lib/calendar.js`, `lib/items.js` : mails et agendas.
+- `lib/search.js` (recherche), `lib/semantic.js` (recherche par le sens), `lib/history.js` (versions), `lib/profile.js` (note « Moi »).
+- `lib/office.js` (droit d'édition de l'assistant limité au Word, Excel ou PowerPoint ouvert), `lib/ooxml.js` (zip des .docx/.xlsx/.pptx), `lib/xml-tree.js` (arbre XML partagé par les moteurs), moteurs d'édition `lib/docx-edit.js`, `lib/xlsx-edit.js`, `lib/pptx-edit.js`, et `lib/office-tools.js` (les six outils de l'assistant).
+- `lib/office-pdf.js` (PDF par Word, Excel ou PowerPoint en COM, sinon LibreOffice, sinon impression de l'éditeur pour Word), `lib/office-preview.js` (aperçu fidèle des Excel et PowerPoint : PDF en cache hors du vault).
+- `editor/cortex-docx.jsx` : éditeur Word, empaqueté en ESM dans `public/vendor-built/` (non versionné) par `npm run build:editor` (aussi au `postinstall`).
+- `lib/ai.js` (clé API) et `lib/ai-claude.js` (compte Claude via Claude Code) : l'assistant et ses outils.
+- `lib/web-sites.js` (web de l'assistant : recherche libre, lecture limitée aux sites de confiance), `lib/deduce.js` (faits tirés des mails, désactivé par défaut), `lib/interview.js` (entretien « Compléter mon profil »). Profil : `lib/profile.js` (résumé `Moi`, fiches `Moi/…`, journal).
+
+## Règles du produit
+- Ne jamais télécharger un fichier cloud « en ligne uniquement » sans action de l'utilisateur.
+- Mails, caches et secrets restent hors du vault (`~/.cortex/data`) ; les secrets sont chiffrés (DPAPI, ou la phrase secrète pour les comptes partagés).
+- Tout ce que Cortex écrit dans le vault doit être identique d'un PC à l'autre (pas de chemin de PC), sinon OneDrive crée des conflits.

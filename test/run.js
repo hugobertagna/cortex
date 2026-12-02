@@ -1,0 +1,47 @@
+#!/usr/bin/env node
+// Runs the test suites, one process each, in a fresh temp folder.
+//   npm test                 every suite except the slow ones
+//   npm test -- --all        also search by meaning (downloads a ~280 MB model the first time)
+//   npm test -- mail share   only the suites whose name contains "mail" or "share"
+//   --keep                   keep the temp folders (to look at what a test wrote)
+'use strict';
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { spawnSync } = require('child_process');
+
+const SLOW = new Set(['semantic']);
+const args = process.argv.slice(2);
+const all = args.includes('--all');
+const keep = args.includes('--keep');
+const filters = args.filter((a) => !a.startsWith('--'));
+
+const suites = fs.readdirSync(__dirname)
+  .filter((f) => /^test_\w+\.js$/.test(f))
+  .map((f) => ({ file: f, name: f.slice(5, -3) }))
+  .filter((s) => (filters.length ? filters.some((x) => s.name.includes(x)) : all || !SLOW.has(s.name)));
+if (!suites.length) { console.error('Aucun test ne correspond.'); process.exit(2); }
+
+const base = fs.mkdtempSync(path.join(os.tmpdir(), 'cortex-tests-'));
+const results = [];
+for (const s of suites) {
+  const tmp = path.join(base, s.name);
+  fs.mkdirSync(tmp, { recursive: true });
+  const env = { ...process.env, CORTEX_TEST_TMP: tmp, CORTEX_DATA_DIR: path.join(tmp, 'data') };
+  const t0 = Date.now();
+  const r = spawnSync(process.execPath, [path.join(__dirname, s.file)], { env, encoding: 'utf8', timeout: 10 * 60 * 1000 });
+  const out = `${r.stdout || ''}${r.stderr || ''}`;
+  const lines = out.trim().split('\n').filter((l) => l.trim());
+  const last = lines.filter((l) => !/UV_HANDLE_CLOSING/.test(l)).pop() || '';
+  // Windows sometimes aborts a test process at exit while a server socket is still closing; the
+  // test has passed when its last line says so ("... OK")
+  const ok = r.status === 0 || (/\bOK\b/.test(last) && /UV_HANDLE_CLOSING/.test(out) && !/Error/.test(out));
+  results.push({ ...s, ok, ms: Date.now() - t0 });
+  console.log(`${ok ? '✓' : '✗'} ${s.name.padEnd(14)} ${String(Math.round((Date.now() - t0) / 100) / 10).padStart(5)} s  ${ok ? last.slice(0, 90) : ''}`);
+  if (!ok) console.log(out.split('\n').map((l) => '    ' + l).join('\n'));
+}
+if (!keep) fs.rmSync(base, { recursive: true, force: true });
+else console.log('Dossiers gardés : ' + base);
+const failed = results.filter((r) => !r.ok);
+console.log(`\n${results.length - failed.length}/${results.length} suites OK${failed.length ? ' · échecs : ' + failed.map((r) => r.name).join(', ') : ''}${!all && !filters.length ? ' (recherche par le sens : npm test -- --all)' : ''}`);
+process.exitCode = failed.length ? 1 : 0;
