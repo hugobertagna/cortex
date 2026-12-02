@@ -768,6 +768,12 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       if (r.status === 200) profileChanged();
       return send(res, r.status, r.body);
     }
+    if (p === '/api/profile/edit' && m === 'POST') { // from the MCP server, during an interview only
+      const b = await readBody(req, 64 * 1024);
+      const r = interviews.edit(String(req.headers['x-cortex-chat'] || ''), { fiche: b.fiche, old: b.old, fact: b.fact });
+      if (r.status === 200) profileChanged();
+      return send(res, r.status, r.body);
+    }
     if (p === '/api/deduce/enable' && m === 'POST') { const b = await readBody(req); deducer.setEnabled(b.enabled === true); deduceChanged(); return send(res, 200, deducer.status()); }
     if (p === '/api/deduce/run' && m === 'POST') { if (!deducer.status().enabled) return send(res, 400, { error: "Active d'abord « Apprendre de mes mails »." }); runDeduce(); return send(res, 200, { ok: true }); }
     if (p === '/api/deduce/stop' && m === 'POST') { deducer.stop(); return send(res, 200, { ok: true }); }

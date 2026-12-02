@@ -77,6 +77,19 @@ const TOOLS = [
     },
   },
   {
+    name: 'edit_profile',
+    description: 'Interview "Compléter mon profil" only: correct the profile when the user says a line is wrong or outdated. Replaces the ONE line that contains "old" with "fact", or deletes it when "fact" is empty. Answers "ambigu" (with the matching lines) or "introuvable" without writing anything. Refused outside the interview. Needs the Cortex app to be open.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        fiche: { type: 'string', description: 'The detailed sheet (e.g. "Vie quotidienne"); omit for the summary note Moi' },
+        old: { type: 'string', description: 'A distinctive extract (4+ letters) of the line to correct, as written in the profile' },
+        fact: { type: 'string', description: 'The new sentence, in French, first person; empty to delete the line' },
+      },
+      required: ['old'],
+    },
+  },
+  {
     name: 'search_by_meaning',
     description: 'Semantic search (by meaning, runs locally in Cortex): finds passages about the topic even when they use other words than the query (synonyms, paraphrases, other language). Best for "do I already have / have I done / what do I know about...". Returns the closest notes with the relevant passage. Needs the Cortex app to be open with "recherche par le sens" turned on; combine with search_notes for exact words.',
     inputSchema: {
@@ -175,6 +188,14 @@ async function callTool(name, a = {}) {
       const j = await r.json();
       if (!r.ok) throw new Error(j.error || 'write_profile failed');
       return j.added ? { ok: true, note: 'Written in the profile (the user can undo it in Cortex).' } : { ok: true, note: 'Already in the profile.' };
+    }
+    case 'edit_profile': {
+      const base = process.env.CORTEX_API_URL;
+      if (!base) throw new Error('Editing the profile needs the Cortex app to be open.');
+      const r = await fetch(`${base}/api/profile/edit`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Cortex': '1', 'X-Cortex-Chat': process.env.CORTEX_CHAT_ID || '' }, body: JSON.stringify({ fiche: a.fiche, old: a.old, fact: a.fact || '' }) });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error || 'edit_profile failed');
+      return j; // { status: 'remplacé' | 'supprimé' | 'ambigu' (lines) | 'introuvable' }
     }
     case 'docx_outline': case 'docx_edit': case 'xlsx_outline': case 'xlsx_edit': case 'pptx_outline': case 'pptx_edit': {
       // the running Cortex app owns the right to edit (one file per chat) and the version history
