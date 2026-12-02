@@ -1,0 +1,134 @@
+// Facts about the user drawn from their mails: local triage first, then Claude on the useful mails only.
+const fs = require('fs');
+const path = require('path');
+const assert = require('assert');
+const [repo, scratch] = require('./env').args;
+const { Vault } = require(repo + '/lib/vault');
+const { Profile } = require(repo + '/lib/profile');
+const { mailItem } = require(repo + '/lib/items');
+const { TRUSTED_SENDERS, senderDomain, isTrusted, triage, parseFacts, Deducer } = require(repo + '/lib/deduce');
+
+const now = Date.parse('2026-12-02T12:00:00Z');
+const day = 864e5;
+const acct = { id: 'a1', label: 'gmail' };
+let uid = 0;
+const mail = (from, subject, ageDays, text = 'Bonjour.') => mailItem({ uid: ++uid, date: new Date(now - ageDays * day).toISOString(), from, subject, text }, acct);
+
+// ---------- who to trust ----------
+assert.strictEqual(senderDomain('"CAF" <x@caf.fr.pirate.com>'), 'caf.fr.pirate.com');
+assert.strictEqual(senderDomain('CAF <NePasRepondre@Emailing.CAF.fr>'), 'emailing.caf.fr');
+assert.strictEqual(senderDomain('x@doctolib.fr'), 'doctolib.fr');
+assert.strictEqual(senderDomain('sans adresse'), null);
+assert.strictEqual(isTrusted('caf.fr.pirate.com', TRUSTED_SENDERS), false);
+assert.strictEqual(isTrusted('pirate-caf.fr', TRUSTED_SENDERS), false);
+assert.strictEqual(isTrusted('mail.caf.fr', TRUSTED_SENDERS), true);
+assert.strictEqual(isTrusted('caf.fr', TRUSTED_SENDERS), true);
+assert.strictEqual(isTrusted(null, TRUSTED_SENDERS), false);
+for (const d of TRUSTED_SENDERS) assert.ok(!/csim|edf|cpe|chartreux/i.test(d), 'nothing personal in the default list');
+
+// ---------- triage ----------
+const caf = mail({ name: 'CAF', address: 'nepasrepondre@emailing.caf.fr' }, 'Votre aide personnelle au logement', 10, 'Votre APL est versée.');
+const docto = mail({ name: 'Doctolib', address: 'no-reply@doctolib.fr' }, 'Votre rendez-vous est confirmé', 20, 'RDV chez le Dr Martin, ostéopathe.');
+const bail = mail({ name: 'Régie', address: 'regie@agence-x.fr' }, 'Avis d\'échéance décembre', 5, 'Loyer du studio.');
+const fake = mail({ name: 'CAF', address: 'x@caf.fr.pirate.com' }, 'Votre allocation', 3, 'Vous habitez à Paris.');
+const promo = mail({ name: 'Boutique', address: 'news@shop.fr' }, '-25% sur tout, dernière chance', 2);
+const promo2 = mail({ name: 'Boutique', address: 'hello@shop.fr' }, 'Votre commande : offre spéciale -50%', 2);
+const seen = mail({ name: 'CAF', address: 'x@caf.fr' }, 'Attestation de paiement', 30);
+const old = mail({ name: 'CAF', address: 'x@caf.fr' }, 'Attestation ancienne', 400);
+const chat = mail({ name: 'Ami', address: 'ami@gmail.com' }, 'On se voit samedi ?', 1);
+const all = [caf, docto, bail, fake, promo, promo2, seen, old, chat];
+const kept = triage(all, { seen: new Set([seen.id]), since: now - 365 * day }).map((i) => i.id);
+assert.deepStrictEqual(kept, [fake.id, bail.id, caf.id, docto.id], 'useful mails, newest first');
+
+// ---------- what Claude answers ----------
+assert.strictEqual(parseFacts('pas du json', [caf.id]), null);
+assert.strictEqual(parseFacts('', [caf.id]), null);
+assert.deepStrictEqual(parseFacts(`Voici : [{"fact":"x","fiche":"A","section":"S","source":"autre","confidence":"sûr"}]`, [caf.id]), [], 'a source outside the batch is ignored');
+const pf = parseFacts(`[{"fact":"Touche l'APL","fiche":"Logement","section":"Aides","source":${JSON.stringify(caf.id)},"confidence":"sûr"},{"fact":"","source":${JSON.stringify(caf.id)}},{"fact":"y","source":${JSON.stringify(caf.id)},"confidence":"bizarre"}]`, [caf.id]);
+assert.deepStrictEqual(pf, [
+  { fact: 'Touche l\'APL', fiche: 'Logement', section: 'Aides', source: caf.id, confidence: 'sûr' },
+  { fact: 'y', fiche: null, section: 'À retenir', source: caf.id, confidence: 'probable' },
+]);
+
+// ---------- the deduction ----------
+function setup(items) {
+  const root = fs.mkdtempSync(path.join(scratch, 'ded-'));
+  const v = new Vault(root).scan();
+  for (const it of items) v.items.set(it.id, it);
+  const profile = new Profile(v);
+  profile.create();
+  return { v, profile, dir: fs.mkdtempSync(path.join(scratch, 'dedata-')) };
+}
+
+(async () => {
+  const { v, profile, dir } = setup(all);
+  let prompts = [];
+  const answer = (ids) => JSON.stringify([
+    { fact: 'Touche l\'APL de la CAF', fiche: 'Logement', section: 'Aides', source: caf.id, confidence: 'sûr' },
+    { fact: 'Habite à Paris', fiche: 'Logement', section: 'Adresse', source: fake.id, confidence: 'sûr' },
+  ].filter((f) => ids.includes(f.source)));
+  const complete = async ({ prompt }) => { prompts.push(prompt); return answer([caf.id, fake.id].filter((id) => prompt.includes(id))); };
+
+  // off by default: nothing leaves the PC
+  const d = new Deducer(v, profile, { dir, complete, now: () => now });
+  assert.strictEqual(d.status().enabled, false);
+  assert.deepStrictEqual(await d.run(), { skipped: 'disabled', batches: 0, written: 0, suggested: 0 });
+  assert.strictEqual(prompts.length, 0);
+
+  d.setEnabled(true);
+  const [a, b] = await Promise.all([d.run(), d.run()]);
+  assert.strictEqual(b.skipped, 'running', 'one run at a time');
+  assert.strictEqual(a.batches, 1);
+  assert.strictEqual(a.written, 1, 'the CAF fact is written');
+  assert.strictEqual(a.suggested, 1, 'the spoofed sender only gives a suggestion');
+  assert.match(v.read('Moi/Logement').content, /Touche l'APL de la CAF \(source : /);
+  assert.strictEqual(profile.journal[0].source, caf.id);
+  assert.strictEqual(profile.journal[0].origin, 'deduction');
+  assert.ok(profile.suggestions.some((s) => /Paris/.test(s.fact) && s.fiche === 'Moi/Logement'));
+  // the prompt carries the instructions against injected orders, and no promotion
+  assert.ok(!prompts[0].includes(promo.id));
+  assert.ok(prompts[0].includes(docto.id));
+  // state outside the vault; a second run finds nothing new
+  const state = JSON.parse(fs.readFileSync(path.join(dir, 'deduce.json'), 'utf8'));
+  assert.ok(state.seen.includes(caf.id) && state.enabled === true && state.lastRun === now);
+  assert.ok(!fs.existsSync(path.join(v.root, 'deduce.json')));
+  prompts = [];
+  assert.strictEqual((await d.run()).batches, 0);
+  assert.strictEqual(prompts.length, 0);
+  assert.strictEqual(d.dueAfterSync(), false, 'ran less than 24 h ago');
+
+  // user's own trusted senders (their landlord) make its facts sure
+  d.setTrusted(['https://www.Agence-X.fr', 'pas un site']);
+  assert.deepStrictEqual(d.status().trusted, ['agence-x.fr']);
+
+  // a batch whose answer is not JSON is not marked seen: retried next time
+  const s2 = setup([caf]);
+  const d2 = new Deducer(s2.v, s2.profile, { dir: s2.dir, complete: async () => 'désolé', now: () => now });
+  d2.setEnabled(true);
+  await d2.run();
+  assert.ok(d2.status().error);
+  assert.deepStrictEqual(JSON.parse(fs.readFileSync(path.join(s2.dir, 'deduce.json'), 'utf8')).seen, []);
+  // Claude unreachable: same, no crash
+  const d2b = new Deducer(s2.v, s2.profile, { dir: s2.dir, complete: async () => { throw new Error('Connexion Claude requise'); }, now: () => now });
+  await d2b.run();
+  assert.match(d2b.status().error, /Connexion Claude requise/);
+
+  // caps: 45 kept mails, batchSize 10, maxBatches 3 -> exactly 3 calls; stop() after the 1st -> 1 call
+  const many = Array.from({ length: 45 }, (_, i) => mail({ name: 'CAF', address: 'x@caf.fr' }, `Attestation n°${i}`, i + 1));
+  const s3 = setup(many);
+  let calls = 0;
+  const d3 = new Deducer(s3.v, s3.profile, { dir: s3.dir, batchSize: 10, maxBatches: 3, complete: async () => { calls++; return '[]'; }, now: () => now });
+  d3.setEnabled(true);
+  assert.strictEqual(d3.dueAfterSync(), true, 'enabled, idle, never ran');
+  await d3.run();
+  assert.strictEqual(calls, 3);
+  const s4 = setup(many);
+  calls = 0;
+  const d4 = new Deducer(s4.v, s4.profile, { dir: s4.dir, batchSize: 10, maxBatches: 3, complete: async () => { calls++; d4.stop(); return '[]'; }, now: () => now });
+  d4.setEnabled(true);
+  await d4.run();
+  assert.strictEqual(calls, 1);
+  assert.strictEqual(d4.status().running, false);
+
+  console.log('deduce: OK');
+})().catch((e) => { console.error(e); process.exit(1); });
