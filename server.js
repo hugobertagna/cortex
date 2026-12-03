@@ -787,9 +787,22 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       return send(res, r.status, r.body);
     }
     // ---------- mode serveur (lib/remote.js): réglé depuis ce PC seulement (la porte d'entrée refuse ailleurs) ----------
-    if (p === '/api/remote' && m === 'GET') return send(res, 200, { ...remoteAuth.status(), active: REMOTE_ON, remote: req.cortexRemote });
+    if (p === '/api/remote' && m === 'GET') return send(res, 200, { ...remoteAuth.status(), active: REMOTE_ON, remote: req.cortexRemote, account: await accounts.shareStatus() });
+    // compte Cortex : UN mot de passe, qui chiffre les comptes partagés entre PC et ouvre l'accès à distance
     if (p === '/api/remote/password' && m === 'POST') {
-      try { await remoteAuth.setPassword((await readBody(req, 4096)).password); return send(res, 200, remoteAuth.status()); } catch (e) { return send(res, 400, { error: e.message }); }
+      const { password, reset } = await readBody(req, 4096);
+      const pw = String(password || '');
+      try {
+        if (pw.length < 8) throw new Error('Le mot de passe Cortex doit faire au moins 8 caractères.');
+        const st = await accounts.shareStatus();
+        if (reset || !st.enabled) await accounts.shareEnable(pw, { reset: Boolean(reset) });
+        else if (!st.unlocked) await accounts.shareUnlock(pw);
+        else {
+          try { accounts.shareVerify(pw); } catch { throw new Error("Ce n'est pas ton mot de passe Cortex (celui de tes comptes partagés). Oublié ? Repars de zéro depuis ce PC."); }
+        }
+        await remoteAuth.setPassword(pw);
+        return send(res, 200, { ...remoteAuth.status(), account: await accounts.shareStatus() });
+      } catch (e) { return send(res, 400, { error: e.message }); }
     }
     if (p === '/api/remote/enable' && m === 'POST') { remoteAuth.setEnabled((await readBody(req)).enabled === true); return send(res, 200, { ...remoteAuth.status(), active: REMOTE_ON, restart: remoteAuth.status().enabled !== REMOTE_ON }); }
     if (p === '/api/remote/logout' && m === 'POST') {
@@ -864,8 +877,10 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     if (p === '/api/accounts/share' && m === 'POST') {
       const { action, passphrase } = await readBody(req, 16 * 1024);
       try {
-        if (action === 'enable' || action === 'reset') return send(res, 200, await accounts.shareEnable(String(passphrase || ''), { reset: action === 'reset' }));
-        if (action === 'unlock') return send(res, 200, await accounts.shareUnlock(String(passphrase || '')));
+        // the passphrase is the Cortex password: it also opens this PC to the user's other devices
+        const sync = async (st) => { await remoteAuth.setPassword(String(passphrase || '')).catch(() => {}); return st; };
+        if (action === 'enable' || action === 'reset') return send(res, 200, await sync(await accounts.shareEnable(String(passphrase || ''), { reset: action === 'reset' })));
+        if (action === 'unlock') return send(res, 200, await sync(await accounts.shareUnlock(String(passphrase || ''))));
         if (action === 'forget') { accounts.shareForget(); return send(res, 200, await accounts.shareStatus()); }
         return send(res, 400, { error: 'Action inconnue' });
       } catch (e) { return send(res, 400, { error: e.message }); }

@@ -6,11 +6,14 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 ## [Non publié]
 
 ### Ajouté
+- **Compte Cortex** : un seul mot de passe pour tout. Il chiffre tes comptes mail et agenda partagés entre tes PC (l'ancienne « phrase secrète », qui devient ton mot de passe Cortex : rien à refaire) et ouvre Cortex depuis ton téléphone. Sur un nouveau PC, tu le tapes une fois et tout revient.
 - **Cortex sur téléphone** : une page mobile centrée sur l'assistant (ouverte d'office sur un téléphone), avec le **micro** pour lui parler (la question part dès que tu t'arrêtes), la **lecture à voix haute** des réponses (🔊) et les cartes d'action. « Ajouter à l'écran d'accueil » sur l'iPhone en fait une appli, avec son icône. À utiliser avec le mode serveur.
 - **Mode serveur** : ouvre ton Cortex depuis ton téléphone ou un autre PC (conseillé : Tailscale), après connexion avec un mot de passe Cortex réglé sur le PC serveur (menu du vault → Accès à distance). Sur le PC lui-même rien ne change ; le terminal reste bloqué à distance.
 - **L’assistant prépare des actions** (moteur compte Claude) : un rendez-vous ou un rappel devient une carte « Agenda » (Google Agenda ou fichier .ics), un mail devient un **brouillon** que tu relis et modifies, puis « Créer le brouillon » le range dans les Brouillons de ton Gmail. Rien n’est envoyé, réservé ni payé sans toi ; un destinataire jamais vu dans tes mails est signalé.
 
 ### Corrigé
+- **Historique Word, Excel, PowerPoint** : deux versions enregistrées dans la même milliseconde gardaient parfois le mauvais ordre (l’ancienne affichée comme la plus récente) ; la dernière écrite passe toujours devant.
+- **Tests** : deux suites (comptes partagés, plusieurs PC) n'attendent plus un délai fixe, qui échouait parfois sur un PC chargé.
 - **Profil sur plusieurs PC** : chaque PC écrit son propre journal (`_brain/profile-journal/<PC>.json`) et voit celui des autres ; plus de copie de conflit OneDrive quand deux PC complètent le profil ou lisent les mails. L’ancien journal reste lu.
 - **Profil** : « Annuler » un ajout retire exactement cette ligne, jamais une autre qui commence pareil ; une réponse de Claude qui cite un « [lien] » avant ses faits n’est plus perdue.
 - **Claude Code trop ancien** : l'erreur « does not support this model » devient un message clair en français avec un bouton « Mettre à jour Claude Code » (la mise à jour se fait dans le terminal de Cortex).
