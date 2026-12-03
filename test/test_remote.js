@@ -13,7 +13,7 @@ const { Remote } = require(repo + '/lib/remote');
   let t = 1_000_000;
   const r = new Remote({ dir, now: () => t });
   assert.deepStrictEqual(r.status(), { enabled: false, hasPassword: false, sessions: 0 });
-  assert.throws(() => r.setPassword('court'), /10 caractères/);
+  assert.throws(() => r.setPassword('court'), /8 caractères/);
   await r.setPassword('un mot de passe long');
   const file = fs.readFileSync(path.join(dir, 'remote.json'), 'utf8');
   assert.ok(!file.includes('un mot de passe long'), 'jamais en clair');
@@ -55,6 +55,20 @@ const { Remote } = require(repo + '/lib/remote');
   assert.strictEqual((await post('/api/remote/password', { password: 'mot de passe du serveur' })).status, 200);
   const st = await (await get('/api/remote')).json();
   assert.strictEqual(st.hasPassword, true);
+  // compte Cortex : ce mot de passe chiffre aussi les comptes partagés avec les autres PC (un seul mot de passe)
+  assert.ok(fs.existsSync(path.join(vaultDir, '_brain', 'accounts.shared.json')), 'les comptes sont partagés avec ce mot de passe');
+  assert.deepStrictEqual(st.account, { enabled: true, unlocked: true });
+  // un autre mot de passe ne remplace pas en douce celui du compte
+  const wrong = await post('/api/remote/password', { password: 'un autre mot de passe' });
+  assert.strictEqual(wrong.status, 400);
+  assert.match((await wrong.json()).error, /mot de passe Cortex/);
+  // la phrase secrète d'un autre PC (ancien nom) ouvre aussi l'accès à distance de ce PC
+  const share2 = await post('/api/accounts/share', { action: 'unlock', passphrase: 'mot de passe du serveur' });
+  assert.strictEqual(share2.status, 200);
+  // repartir de zéro (mot de passe oublié) change les deux
+  assert.strictEqual((await post('/api/remote/password', { password: 'tout nouveau mdp', reset: true })).status, 200);
+  assert.strictEqual((await post('/api/accounts/share', { action: 'unlock', passphrase: 'mot de passe du serveur' })).status, 400);
+  assert.strictEqual((await post('/api/remote/password', { password: 'mot de passe du serveur', reset: true })).status, 200);
 
   // à distance, sans session : l'API répond 401, la page renvoie vers la connexion
   assert.strictEqual((await get('/api/stats', far)).status, 401);

@@ -58,8 +58,11 @@ function startPc(tag, od) {
   const idsA = notesA.map((n) => n.id);
   assert.ok(idsA.includes('@Projets/Robot') && idsA.includes('@Photos/Voyage'), idsA.join(','));
   await A.api('/api/machines', { method: 'POST', body: { name: 'PC fixe' } });
-  await new Promise((r) => setTimeout(r, 800)); // the catalogue is published
-  const cardA = JSON.parse(fs.readFileSync(path.join(vaultDir, '_brain', 'machines', meA.id + '.json'), 'utf8'));
+  // the catalogue is published in the background: wait for it (a fixed delay failed on a busy PC)
+  const cardFile = path.join(vaultDir, '_brain', 'machines', meA.id + '.json');
+  const readCard = () => { try { return JSON.parse(fs.readFileSync(cardFile, 'utf8')); } catch { return null; } };
+  for (let i = 0; i < 200 && !(readCard()?.name === 'PC fixe' && readCard()?.catalogue?.files?.length); i++) await new Promise((r) => setTimeout(r, 50));
+  const cardA = readCard();
   assert.strictEqual(cardA.name, 'PC fixe');
   assert.deepStrictEqual(cardA.catalogue.sources.map((x) => x.name), ['@Photos'], 'only the PC-only source is published');
   assert.ok(cardA.catalogue.files.some((f) => f[1] === 'Voyage.md' && f[4].includes('Islande')));

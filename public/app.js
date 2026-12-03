@@ -3077,20 +3077,20 @@ async function renderShare() {
   const pass = (name, ph) => `<input type="password" name="${name}" placeholder="${ph}" autocomplete="new-password" required minlength="8">`;
   box.className = 'acc-share' + (st.unlocked ? ' ok' : st.enabled ? ' locked' : '');
   if (st.unlocked) {
-    box.innerHTML = `✓ <b>Comptes partagés avec tes autres PC</b>, chiffrés par ta phrase secrète. Ajouter ou retirer un compte ici le fait partout. <button class="link-btn" data-share="forget">Ne plus partager sur ce PC</button>`;
+    box.innerHTML = `✓ <b>Comptes partagés avec tes autres PC</b>, chiffrés par ton <b>mot de passe Cortex</b> (le même sert à ouvrir Cortex depuis ton téléphone). Ajouter ou retirer un compte ici le fait partout. <button class="link-btn" data-share="forget">Ne plus partager sur ce PC</button>`;
   } else if (st.enabled) {
-    box.innerHTML = `<b>Tes comptes sont déjà configurés sur un autre PC.</b> Entre ta phrase secrète pour les retrouver ici (chaque PC télécharge ensuite ses mails).
-      <form data-share-form="unlock">${pass('p1', 'Phrase secrète')}<button class="btn-primary small" type="submit">Retrouver mes comptes</button><span class="msg"></span></form>
-      <button class="link-btn" data-share="reset">Phrase oubliée ? Repartir des comptes de ce PC</button>`;
+    box.innerHTML = `<b>Tes comptes sont déjà configurés sur un autre PC.</b> Entre ton mot de passe Cortex pour les retrouver ici (chaque PC télécharge ensuite ses mails).
+      <form data-share-form="unlock">${pass('p1', 'Mot de passe Cortex')}<button class="btn-primary small" type="submit">Retrouver mes comptes</button><span class="msg"></span></form>
+      <button class="link-btn" data-share="reset">Mot de passe oublié ? Repartir des comptes de ce PC</button>`;
   } else {
-    box.innerHTML = `<b>Plusieurs PC ?</b> Retrouve ces comptes sur tes autres PC sans tout reconfigurer. <button class="link-btn" data-share="start">Partager mes comptes…</button>`;
+    box.innerHTML = `<b>Plusieurs PC ?</b> Crée ton <b>compte Cortex</b> : un mot de passe pour retrouver ces comptes sur tes autres PC et ouvrir Cortex depuis ton téléphone. <button class="link-btn" data-share="start">Créer mon compte Cortex…</button>`;
   }
 }
 function shareForm(kind) {
   const box = $('#accShare');
   const pass = (name, ph) => `<input type="password" name="${name}" placeholder="${ph}" autocomplete="new-password" required minlength="8">`;
-  box.innerHTML = `<b>${kind === 'reset' ? 'Nouvelle phrase secrète' : 'Choisis une phrase secrète'}</b> (8 caractères minimum, retiens-la : elle n'est enregistrée nulle part). Tu la taperas une fois sur chaque PC.${kind === 'reset' ? ' Tes autres PC te la redemanderont.' : ''}
-    <form data-share-form="${kind === 'reset' ? 'reset' : 'enable'}">${pass('p1', 'Phrase secrète')}${pass('p2', 'Encore une fois')}<button class="btn-primary small" type="submit">Partager</button><button class="link-btn" type="button" data-share="cancel">Annuler</button><span class="msg"></span></form>`;
+  box.innerHTML = `<b>${kind === 'reset' ? 'Nouveau mot de passe Cortex' : 'Choisis ton mot de passe Cortex'}</b> (8 caractères minimum, retiens-le : il n'est enregistré nulle part en clair). Tu le taperas une fois sur chaque PC, et pour ouvrir Cortex depuis ton téléphone.${kind === 'reset' ? ' Tes autres PC te le redemanderont.' : ''}
+    <form data-share-form="${kind === 'reset' ? 'reset' : 'enable'}">${pass('p1', 'Mot de passe Cortex')}${pass('p2', 'Encore une fois')}<button class="btn-primary small" type="submit">Valider</button><button class="link-btn" type="button" data-share="cancel">Annuler</button><span class="msg"></span></form>`;
   box.querySelector('input').focus();
 }
 $('#accShare').addEventListener('click', async (e) => {
@@ -3098,7 +3098,7 @@ $('#accShare').addEventListener('click', async (e) => {
   if (!b) return;
   const k = b.dataset.share;
   if (k === 'start') shareForm('enable');
-  else if (k === 'reset') { if (confirm('Repartir des comptes de ce PC avec une nouvelle phrase secrète ?\nTes autres PC te demanderont la nouvelle phrase.')) shareForm('reset'); }
+  else if (k === 'reset') { if (confirm('Repartir des comptes de ce PC avec un nouveau mot de passe Cortex ?\nTes autres PC et ton téléphone te demanderont le nouveau.')) shareForm('reset'); }
   else if (k === 'cancel') renderShare();
   else if (k === 'forget' && confirm('Ne plus partager les comptes sur ce PC ?\nLes comptes restent ici ; ce PC ne suit plus les changements faits ailleurs.')) {
     await api('/api/accounts/share', { method: 'POST', body: { action: 'forget' } }).catch((err) => toast(err.message));
@@ -3111,13 +3111,13 @@ $('#accShare').addEventListener('submit', async (e) => {
   const action = f.dataset.shareForm;
   const msg = f.querySelector('.msg');
   const p1 = f.elements.p1.value;
-  if (f.elements.p2 && f.elements.p2.value !== p1) { msg.className = 'msg err'; msg.textContent = 'Les deux phrases ne sont pas identiques'; return; }
+  if (f.elements.p2 && f.elements.p2.value !== p1) { msg.className = 'msg err'; msg.textContent = 'Les deux mots de passe ne sont pas identiques'; return; }
   msg.className = 'msg';
   msg.textContent = action === 'unlock' ? 'Vérification…' : 'Chiffrement…';
   f.querySelectorAll('button, input').forEach((x) => { x.disabled = true; });
   try {
     await api('/api/accounts/share', { method: 'POST', body: { action, passphrase: p1 } });
-    toast(action === 'unlock' ? 'Comptes retrouvés : synchronisation en cours' : 'Comptes partagés avec tes autres PC');
+    toast(action === 'unlock' ? 'Comptes retrouvés : synchronisation en cours' : 'Compte Cortex prêt : comptes partagés avec tes autres PC');
     accState.list = await api('/api/accounts').catch(() => accState.list);
     renderAccounts();
     renderShare();
@@ -3730,7 +3730,7 @@ function renderRemote(s) {
   for (const id of ['#remoteOn', '#remotePw', '#remotePwSave']) $(id).disabled = remoteHere;
   st.classList.toggle('warn', remoteHere || (s.enabled && !s.hasPassword) || s.enabled !== s.active);
   st.textContent = remoteHere ? 'Tu es connecté à distance : ces réglages se changent sur le PC serveur.'
-    : !s.hasPassword ? "Aucun mot de passe Cortex : choisis-en un avant d'autoriser l'accès."
+    : !s.hasPassword ? (s.account?.enabled ? 'Tape ton mot de passe Cortex (celui de tes comptes partagés) pour ouvrir ce PC à tes appareils.' : 'Pas encore de compte Cortex : le mot de passe que tu choisis ici le crée.')
     : s.enabled !== s.active ? 'Redémarre Cortex pour appliquer ce changement.'
     : s.active ? `Accès à distance actif · ${s.sessions} appareil(s) connecté(s).` : "Accès à distance désactivé : Cortex ne répond qu'à ce PC.";
 }
