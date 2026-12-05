@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Cortex · Connexion</title>
+<style>
+  :root { color-scheme: dark; --bg: #0b0b0f; --card: #15151c; --line: #2a2a35; --fg: #ececf1; --fg2: #a3a3b2; --accent: #c9c3ff; --err: #ff8a8a; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: var(--bg); color: var(--fg); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; padding: 16px; }
+  form { width: 100%; max-width: 340px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 28px 24px; }
+  h1 { margin: 0 0 4px; font-size: 22px; } h1 span { color: var(--accent); }
+  p { margin: 0 0 20px; color: var(--fg2); font-size: 13.5px; }
+  input { width: 100%; padding: 11px 12px; border-radius: 9px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); font: inherit; }
+  input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+  button { width: 100%; margin-top: 12px; padding: 11px; border: 0; border-radius: 9px; background: var(--accent); color: #111; font: inherit; font-weight: 600; cursor: pointer; }
+  button:disabled { opacity: .6; }
+  #err { min-height: 20px; margin-top: 10px; color: var(--err); font-size: 13px; }
+</style>
+</head>
+<body>
+<form id="f">
+  <h1><span>✦</span> Cortex</h1>
+  <p>Connecte-toi avec ton mot de passe Cortex.</p>
+  <input id="pw" type="password" autocomplete="current-password" placeholder="Mot de passe Cortex" required autofocus>
+  <button id="go" type="submit">Se connecter</button>
+  <div id="err" role="alert"></div>
+</form>
+<script>
+  document.getElementById('f').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const go = document.getElementById('go');
+    const err = document.getElementById('err');
+    go.disabled = true; err.textContent = '';
+    try {
+      const r = await fetch('/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Cortex': '1' }, body: JSON.stringify({ password: document.getElementById('pw').value }) });
+      if (r.ok) { location.replace('/'); return; }
+      err.textContent = (await r.json().catch(() => ({}))).error || 'Connexion impossible.';
+    } catch { err.textContent = 'Serveur Cortex injoignable.'; }
+    go.disabled = false;
+  });
+</script>
+</body>
+</html>

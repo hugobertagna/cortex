@@ -24,6 +24,7 @@ Gratuit · local-first · tes fichiers restent des fichiers
 - [Terminal intégré](#terminal-intégré)
 - [Raccourcis](#raccourcis)
 - [Architecture](#architecture)
+- [Mode serveur](#mode-serveur-accès-depuis-un-autre-appareil)
 - [Sécurité et vie privée](#sécurité-et-vie-privée)
 - [Développement](#développement)
 - [Licence](#licence)
@@ -55,7 +56,7 @@ Tout reste en fichiers `.md` (et `.pdf`) sur ton disque : aucun compte obligatoi
 | ✉ **Mails et agendas** | Gmail (toute la boîte, texte seulement, par mot de passe d'application), Google Agenda et calendrier Outlook (lien iCal privé), iCloud Calendrier (CalDAV, mot de passe pour app). Synchro en arrière-plan toutes les 15 min ; mails et événements trouvables par la recherche (`type:mail`, `type:agenda`) et l'assistant (« qu'est-ce que j'ai jeudi ? »), agenda dans le calendrier du journal. Stockés hors du vault (`~/.cortex/data`), secrets chiffrés par Windows. Outlook / Hotmail : mails et calendriers par la connexion officielle Microsoft (code à taper sur le site de Microsoft), après avoir inscrit Cortex une fois dans Microsoft Entra (guide dans la fenêtre Comptes). |
 | 👤 **Profil « Moi »** | Une note `Moi` (compétences, matériel, projets, objectifs, préférences) que l'assistant lit avant de répondre. Il **propose** des ajouts quand il apprend quelque chose de durable sur toi ; tu cliques Ajouter / Modifier / Ignorer. Boutons « Faire connaissance » et « Déduire de mes notes » pour la remplir. |
 | 💽 **Mes volumes** | Bouton dans l'explorateur : tes OneDrive (perso et travail/école), Google Drive, Dropbox, iCloud Drive, Documents, Bureau, Téléchargements et disques, détectés automatiquement ; une case à cocher par volume ou sous-dossier. Les fichiers restent en place, les fichiers « en ligne uniquement » ne sont pas téléchargés, les dossiers système sont ignorés et une source trop grosse est limitée (avertissement). |
-| 🖥 **Plusieurs PC** | Un même vault (par exemple dans OneDrive) sur tous tes PC. Les volumes sont enregistrés par ce qu'ils sont (« OneDrive personnel → Projets ») : branchés une fois, ils le sont sur chaque PC, même à un autre chemin ; le disque d'un seul PC apparaît « sur PC fixe » sur les autres. Chaque PC garde ses index et caches (`~/.cortex/data`), donc pas de conflits OneDrive. Comptes mail et agenda partagés entre tes PC, chiffrés par une phrase secrète tapée une fois par PC. Notes modifiées sur deux PC à la fois (copies `Note-NOMDUPC.md` de OneDrive) : comparaison côte à côte, garder une version ou fusionner. Catalogue partagé : chaque PC publie la liste de ses fichiers locaux, que les autres PC et l'assistant peuvent chercher (`type:pc`, « où est mon schéma de carte ? » → « sur ton PC fixe, dans D:\Projets\… »). |
+| 🖥 **Plusieurs PC** | Un même vault (par exemple dans OneDrive) sur tous tes PC. Les volumes sont enregistrés par ce qu'ils sont (« OneDrive personnel → Projets ») : branchés une fois, ils le sont sur chaque PC, même à un autre chemin ; le disque d'un seul PC apparaît « sur PC fixe » sur les autres. Chaque PC garde ses index et caches (`~/.cortex/data`), donc pas de conflits OneDrive. Comptes mail et agenda partagés entre tes PC, chiffrés par ton mot de passe Cortex, tapé une fois par PC (le même que pour l'accès à distance). Notes modifiées sur deux PC à la fois (copies `Note-NOMDUPC.md` de OneDrive) : comparaison côte à côte, garder une version ou fusionner. Catalogue partagé : chaque PC publie la liste de ses fichiers locaux, que les autres PC et l'assistant peuvent chercher (`type:pc`, « où est mon schéma de carte ? » → « sur ton PC fixe, dans D:\Projets\… »). |
 | 📎 **Documents** | Word (.docx), Excel (.xlsx), PowerPoint (.pptx), LibreOffice (.odt/.ods/.odp), .txt et .csv des sources sont lus comme les PDF : texte affiché, cherchable, lu par l'assistant, bouton « Ouvrir dans Word/Excel… ». Les fichiers OneDrive / Google Drive « en ligne uniquement » ne sont jamais téléchargés sans ton accord. |
 | 📝 **Éditeur Word** | Les .docx s'éditent dans Cortex (enregistrement automatique, gestion des conflits), l'assistant peut modifier le Word ouvert, historique des Word et PDF avec restauration, bouton « Exporter en PDF ». |
 | 📊 **Excel et PowerPoint** | Aperçu fidèle (le fichier converti en PDF sur ton PC par Excel, PowerPoint ou LibreOffice, gardé en cache hors du vault), l'assistant peut modifier le classeur ou la présentation ouverts (cellules, formules, mise en forme, feuilles ; texte, notes, diapos), historique avec aperçu et restauration, bouton « Exporter en PDF ». |
@@ -242,6 +243,18 @@ cortex/
 ```
 
 Dépendances principales : marked, DOMPurify, force-graph, 3d-force-graph / three.js, pdf.js, xterm.js, node-pty, @anthropic-ai/sdk, Electron.
+
+## Mode serveur (accès depuis un autre appareil)
+
+Un PC allumé en continu peut servir ton Cortex à ton téléphone ou à tes autres PC.
+
+1. Sur le PC serveur, menu du vault (en bas à gauche) → **Accès à distance…** : tape ton **mot de passe Cortex** (8 caractères minimum ; le même que celui de tes comptes partagés entre PC, ou il le crée s'il n'existe pas), coche « Autoriser l'accès depuis un autre appareil », puis redémarre Cortex. Sans l'appli : `CORTEX_REMOTE=1 npm run serve`.
+2. Installe [Tailscale](https://tailscale.com) sur le PC serveur et sur l'appareil, puis sur le serveur : `tailscale serve 4747` (HTTPS sur ton réseau privé, aucun port ouvert sur internet).
+3. Sur l'appareil, ouvre l'adresse https du PC serveur et connecte-toi avec le mot de passe Cortex.
+
+Sur un téléphone, Cortex ouvre une page faite pour lui : l'assistant, le micro 🎙 pour lui parler et 🔊 pour entendre les réponses. Dans Safari, Partager → « Sur l'écran d'accueil » en fait une appli. La dictée demande une connexion https (c'est le cas avec `tailscale serve`).
+
+Sécurité : Cortex n'écoute que sur ce PC (127.0.0.1) ; une requête qui arrive par un proxy ou d'un autre nom d'hôte est « distante » et doit avoir une session. Mot de passe et sessions sont hachés dans les données locales (jamais dans le vault), une session dure 30 jours, cinq essais ratés imposent une pause, changer le mot de passe déconnecte tous les appareils. Le terminal et ces réglages sont bloqués à distance.
 
 ## Sécurité et vie privée
 

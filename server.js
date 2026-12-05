@@ -20,6 +20,8 @@ const { eventsBetween, dataDir } = require('./lib/items');
 const webSites = require('./lib/web-sites');
 const { Deducer } = require('./lib/deduce');
 const { Interviews } = require('./lib/interview');
+const actionsLib = require('./lib/actions');
+const { Remote, sessionCookie, SESSION_DAYS } = require('./lib/remote');
 const places = require('./lib/places'); // "Mes volumes": OneDrive, Google Drive, disks, folders
 const machine = require('./lib/machine'); // several PCs: this PC's identity, portable sources
 const conflicts = require('./lib/conflicts'); // OneDrive conflict copies ("Note-NOMDUPC.md")
@@ -63,7 +65,7 @@ const OFFICE_TYPES = {
   xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
 };
-function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console.log } = {}) {
+function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console.log, remote = process.env.CORTEX_REMOTE === '1' } = {}) {
   const VAULT_DIR = path.resolve(vaultDir || path.join(__dirname, 'vault'));
   let PORT = Number(port);
   // sources saved as absolute paths (older Cortex) become portable: "OneDrive personnel → X" or "this PC: D:/X"
@@ -106,6 +108,10 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   const deducer = new Deducer(vault, profile, { dir: dataDir(VAULT_DIR), complete: (o) => aiClaude.complete(o) });
   // the interview "Compléter mon profil": the only chats allowed to write the profile (lib/interview.js)
   const interviews = new Interviews(profile);
+  const actions = new actionsLib.Actions();
+  // mode serveur: on with --remote / CORTEX_REMOTE=1, or switched on from the settings (after a restart)
+  const remoteAuth = new Remote({ dir: dataDir(VAULT_DIR) });
+  const REMOTE_ON = Boolean(remote) || remoteAuth.status().enabled;
   const deduceChanged = () => broadcast({ type: 'deduce', ...deducer.status() });
   const runDeduce = () => {
     const tick = setInterval(deduceChanged, 2000);
@@ -325,6 +331,12 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       if (!cli) return send(res, 400, { error: 'Claude Code introuvable sur ce PC' });
       const cmd = process.platform === 'win32' ? `& "${cli}" auth login` : `"${cli}" auth login`;
       return send(res, 200, { ok: true, cmd });
+    }
+    if (p === '/api/ai/update' && m === 'POST') {
+      // run in the page's integrated terminal, like the sign-in, so the user sees the update happen
+      const cli = aiClaude.findClaude();
+      if (!cli) return send(res, 400, { error: 'Claude Code introuvable sur ce PC' });
+      return send(res, 200, { ok: true, cmd: process.platform === 'win32' ? `& "${cli}" update` : `"${cli}" update` });
     }
     if (p === '/api/ai/logout' && m === 'POST') {
       await aiClaude.logout();
@@ -774,14 +786,78 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       if (r.status === 200) profileChanged();
       return send(res, r.status, r.body);
     }
+    // ---------- mode serveur (lib/remote.js): réglé depuis ce PC seulement (la porte d'entrée refuse ailleurs) ----------
+    if (p === '/api/remote' && m === 'GET') return send(res, 200, { ...remoteAuth.status(), active: REMOTE_ON, remote: req.cortexRemote, account: await accounts.shareStatus() });
+    // compte Cortex : UN mot de passe, qui chiffre les comptes partagés entre PC et ouvre l'accès à distance
+    if (p === '/api/remote/password' && m === 'POST') {
+      const { password, reset } = await readBody(req, 4096);
+      const pw = String(password || '');
+      try {
+        if (pw.length < 8) throw new Error('Le mot de passe Cortex doit faire au moins 8 caractères.');
+        const st = await accounts.shareStatus();
+        if (reset || !st.enabled) await accounts.shareEnable(pw, { reset: Boolean(reset) });
+        else if (!st.unlocked) await accounts.shareUnlock(pw);
+        else {
+          try { accounts.shareVerify(pw); } catch { throw new Error("Ce n'est pas ton mot de passe Cortex (celui de tes comptes partagés). Oublié ? Repars de zéro depuis ce PC."); }
+        }
+        await remoteAuth.setPassword(pw);
+        return send(res, 200, { ...remoteAuth.status(), account: await accounts.shareStatus() });
+      } catch (e) { return send(res, 400, { error: e.message }); }
+    }
+    if (p === '/api/remote/enable' && m === 'POST') { remoteAuth.setEnabled((await readBody(req)).enabled === true); return send(res, 200, { ...remoteAuth.status(), active: REMOTE_ON, restart: remoteAuth.status().enabled !== REMOTE_ON }); }
+    if (p === '/api/remote/logout' && m === 'POST') {
+      remoteAuth.logout(sessionCookie(req));
+      res.setHeader('Set-Cookie', 'cortex_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0');
+      return send(res, 200, { ok: true });
+    }
+    // ---------- actions prepared by the assistant (lib/actions.js): the user clicks, nothing is sent ----------
+    if (p === '/api/actions/propose' && m === 'POST') { // from the MCP server
+      const chat = String(req.headers['x-cortex-chat'] || '');
+      if (!chat || interviews.has(chat)) return send(res, 403, { error: "Pas d'action pendant l'entretien." });
+      try {
+        const a = actionsLib.cleanAction(await readBody(req, 64 * 1024));
+        let warning = null;
+        if (a.type === 'mail_draft') {
+          const gmail = accounts.list().filter((x) => x.type === 'gmail');
+          a.accountId = (gmail.find((x) => x.user && x.user.toLowerCase() === a.account.toLowerCase()) || gmail[0] || {}).id || null;
+          a.unknown = !actionsLib.knownAddress(vault, a.to);
+          if (a.unknown) warning = "Ce destinataire n'apparaît dans aucun de tes mails : la carte l'indique à l'utilisateur.";
+        } else a.google = actionsLib.googleLink(a);
+        const saved = actions.propose(chat, a);
+        broadcast({ type: 'actions', chatId: chat, actions: actions.list(chat) });
+        return send(res, 200, { ok: true, id: saved.id, warning });
+      } catch (e) { return send(res, 400, { error: e.message }); }
+    }
+    if (p === '/api/actions' && m === 'GET') return send(res, 200, { actions: actions.list(url.searchParams.get('chat')) });
+    if (p === '/api/actions/ics' && m === 'GET') {
+      const a = actions.get(url.searchParams.get('id'));
+      return a && a.type === 'event' ? send(res, 200, { ics: actionsLib.icsFor(a), name: a.title }) : send(res, 404, { error: 'Événement introuvable' });
+    }
+    if (p === '/api/actions/draft' && m === 'POST') {
+      const b = await readBody(req, 256 * 1024);
+      const a = actions.get(b.id);
+      if (!a || a.type !== 'mail_draft') return send(res, 404, { error: 'Brouillon introuvable' });
+      try {
+        // the user may have edited the card: checked again like the model's version
+        const c = actionsLib.cleanAction({ type: 'mail_draft', to: b.to ?? a.to, subject: b.subject ?? a.subject, body: b.body ?? a.body });
+        const r = await accounts.draft(String(b.accountId || a.accountId || ''), c);
+        actions.dismiss(a.id);
+        broadcast({ type: 'actions', chatId: a.chatId, actions: actions.list(a.chatId) });
+        return send(res, 200, { ok: true, box: r.box });
+      } catch (e) { return send(res, 400, { error: e.message }); }
+    }
+    if (p === '/api/actions/dismiss' && m === 'POST') {
+      const a = actions.get((await readBody(req)).id);
+      if (a) { actions.dismiss(a.id); broadcast({ type: 'actions', chatId: a.chatId, actions: actions.list(a.chatId) }); }
+      return send(res, 200, { ok: true });
+    }
     if (p === '/api/deduce/enable' && m === 'POST') { const b = await readBody(req); deducer.setEnabled(b.enabled === true); deduceChanged(); return send(res, 200, deducer.status()); }
     if (p === '/api/deduce/run' && m === 'POST') { if (!deducer.status().enabled) return send(res, 400, { error: "Active d'abord « Apprendre de mes mails »." }); runDeduce(); return send(res, 200, { ok: true }); }
     if (p === '/api/deduce/stop' && m === 'POST') { deducer.stop(); return send(res, 200, { ok: true }); }
     if (p === '/api/deduce/trusted' && m === 'POST') { const b = await readBody(req, 64 * 1024); deducer.setTrusted(b.domains); deduceChanged(); return send(res, 200, deducer.status()); }
     if (p === '/api/profile/undo' && m === 'POST') {
       const { id } = await readBody(req);
-      const r = profile.undo(String(id || '')); profileChanged();
-      return send(res, 200, r);
+      try { const r = profile.undo(String(id || '')); profileChanged(); return send(res, 200, r); } catch (e) { return send(res, 400, { error: e.message }); }
     }
     if (p === '/api/profile/dismiss' && m === 'POST') {
       const { id } = await readBody(req);
@@ -801,8 +877,10 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     if (p === '/api/accounts/share' && m === 'POST') {
       const { action, passphrase } = await readBody(req, 16 * 1024);
       try {
-        if (action === 'enable' || action === 'reset') return send(res, 200, await accounts.shareEnable(String(passphrase || ''), { reset: action === 'reset' }));
-        if (action === 'unlock') return send(res, 200, await accounts.shareUnlock(String(passphrase || '')));
+        // the passphrase is the Cortex password: it also opens this PC to the user's other devices
+        const sync = async (st) => { await remoteAuth.setPassword(String(passphrase || '')).catch(() => {}); return st; };
+        if (action === 'enable' || action === 'reset') return send(res, 200, await sync(await accounts.shareEnable(String(passphrase || ''), { reset: action === 'reset' })));
+        if (action === 'unlock') return send(res, 200, await sync(await accounts.shareUnlock(String(passphrase || ''))));
         if (action === 'forget') { accounts.shareForget(); return send(res, 200, await accounts.shareStatus()); }
         return send(res, 400, { error: 'Action inconnue' });
       } catch (e) { return send(res, 400, { error: e.message }); }
@@ -858,9 +936,40 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   }
 
   const server = http.createServer(async (req, res) => {
-    // Anti DNS-rebinding: only answer requests addressed to localhost.
-    if (!ALLOWED_HOSTS.has(String(req.headers.host).toLowerCase())) return send(res, 403, { error: 'Forbidden host' });
-    const url = new URL(req.url, `http://${req.headers.host}`);
+    // Local = this PC itself: loopback socket, addressed to localhost, not relayed by a proxy.
+    // Anything else is remote (Tailscale serve, a reverse proxy): mode serveur + Cortex password only.
+    const sock = String(req.socket.remoteAddress || '');
+    const loop = /^(::1$|127\.|::ffff:127\.)/.test(sock);
+    const proxied = Boolean(req.headers['x-forwarded-for'] || req.headers.forwarded || req.headers['tailscale-user-login']);
+    const local = loop && !proxied && ALLOWED_HOSTS.has(String(req.headers.host).toLowerCase());
+    req.cortexRemote = !local;
+    // Anti DNS-rebinding: on this PC, only requests addressed to localhost.
+    if (!local && loop && !proxied) return send(res, 403, { error: 'Forbidden host' });
+    const url = new URL(req.url, 'http://cortex.local');
+    if (!local) {
+      if (!REMOTE_ON) return send(res, 403, { error: 'Accès à distance désactivé sur ce PC.' });
+      if (!remoteAuth.status().hasPassword) return send(res, 403, { error: "Mot de passe Cortex pas encore défini sur le PC serveur." });
+      const ip = String(req.headers['x-forwarded-for'] || sock).split(',')[0].trim();
+      if (url.pathname === '/api/auth/login' && req.method === 'POST') {
+        if (req.headers['x-cortex'] !== '1') return send(res, 403, { error: 'Missing X-Cortex header' });
+        try {
+          const b = await readBody(req, 4096);
+          const token = await remoteAuth.login(b.password, ip, req.headers['user-agent'] || '');
+          if (!token) return send(res, 401, { error: 'Mot de passe incorrect.' });
+          const secure = String(req.headers['x-forwarded-proto'] || '').includes('https') ? '; Secure' : '';
+          res.setHeader('Set-Cookie', `cortex_session=${encodeURIComponent(token)}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${SESSION_DAYS * 86400}${secure}`);
+          return send(res, 200, { ok: true });
+        } catch (e) { return send(res, 429, { error: e.message }); }
+      }
+      const open = url.pathname === '/login.html';
+      if (!open && !remoteAuth.verify(sessionCookie(req))) {
+        if (url.pathname.startsWith('/api/')) return send(res, 401, { error: 'Connexion requise.' });
+        res.writeHead(302, { Location: '/login.html', 'Cache-Control': 'no-store' });
+        return res.end();
+      }
+      // never a shell, nor the password setting, from another device
+      if (url.pathname.startsWith('/api/term/') || url.pathname === '/api/remote/password' || url.pathname === '/api/remote/enable') return send(res, 403, { error: 'Pas depuis un autre appareil.' });
+    }
     try {
       if (url.pathname.startsWith('/api/')) {
         // Anti-CSRF: mutations need a custom header, which a cross-site page cannot send without a CORS preflight we never approve.

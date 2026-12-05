@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Cortex</title>
+  <script>/* téléphone : la page mobile de l'assistant (sauf si la version complète a été choisie) */ try { if (matchMedia('(pointer: coarse) and (max-width: 760px)').matches && localStorage.getItem('cortexFull') !== '1') location.replace('/m.html'); } catch (e) {}</script>
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
   <link rel="manifest" href="/manifest.webmanifest">
   <meta name="theme-color" content="#000000">
@@ -336,6 +337,7 @@
           <div id="aiSetupMsg" class="ai-setup-msg"></div>
         </div>
         <div id="aiProfileSugg" class="ai-psugg hidden" aria-live="polite"></div>
+        <div id="aiActions" class="ai-psugg hidden" aria-live="polite"></div>
         <div class="ai-compose" id="aiCompose">
           <div id="aiCtx" class="ai-ctx"></div>
           <div class="ai-input-wrap">
@@ -393,7 +395,7 @@
             <button data-acc="gmail">Gmail</button><button data-acc="outlook">Outlook / Hotmail</button><button data-acc="google">Agenda Google</button><button data-acc="icloud">iCloud Calendrier</button>
           </div>
           <form id="accForm" class="acc-form" autocomplete="off"></form>
-          <p class="acc-privacy">Mails et agendas sont téléchargés sur chaque PC, hors de ton vault : <code>%USERPROFILE%\.cortex\data</code>. Mots de passe et liens privés chiffrés par Windows ; partagés entre tes PC, ils ne sont lisibles qu'avec ta phrase secrète. Claude ne voit que ce que l'assistant lit pour te répondre.</p>
+          <p class="acc-privacy">Mails et agendas sont téléchargés sur chaque PC, hors de ton vault : <code>%USERPROFILE%\.cortex\data</code>. Mots de passe et liens privés chiffrés par Windows ; partagés entre tes PC, ils ne sont lisibles qu'avec ton mot de passe Cortex. Claude ne voit que ce que l'assistant lit pour te répondre.</p>
         </div>
       </div>
     </div>
@@ -441,6 +443,16 @@
   </div>
 
   <!-- vault manager (Obsidian "Manage vaults" style) -->
+  <div id="remoteBox" class="modal vm-modal hidden">
+    <div class="remote-box">
+      <h3>Accès à distance</h3>
+      <p class="remote-help">Ouvre ton Cortex depuis ton téléphone ou un autre PC, avec ton <b>mot de passe Cortex</b> (le même que pour retrouver tes comptes sur tes autres PC ; s'il n'existe pas encore, celui que tu tapes ici le crée). Conseillé : <b>Tailscale</b> sur ce PC et sur l'appareil, puis <code>tailscale serve 4747</code> ici ; tu ouvres ensuite l'adresse https de ce PC dans le navigateur. Le terminal reste bloqué à distance.</p>
+      <div id="remoteState" class="remote-state"></div>
+      <label class="remote-row"><input type="checkbox" id="remoteOn"> Autoriser l'accès depuis un autre appareil</label>
+      <div class="remote-row"><input type="password" id="remotePw" placeholder="Ton mot de passe Cortex" autocomplete="new-password"><button id="remotePwSave" class="btn-ghost small">Enregistrer</button></div>
+      <div class="remote-row end"><button id="remoteClose" class="btn-ghost small">Fermer</button></div>
+    </div>
+  </div>
   <div id="vaultManager" class="modal vm-modal hidden">
     <div class="vm-box">
       <div class="vm-left">

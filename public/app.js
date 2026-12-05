@@ -2637,6 +2637,7 @@ $('#aiLogout').addEventListener('click', async () => {
   if (!confirm('Déconnecter ce compte Claude de Cortex ?\n(Ça ne touche pas aux autres Claude Code de ce PC.)')) return;
   await api('/api/ai/logout', { method: 'POST' }).catch(() => {});
   aiState.chatId = newChatId();
+  aiActions = []; renderActions();
   await aiStatus();
   showAISetup(true);
   toast('Compte Claude déconnecté de Cortex');
@@ -2684,7 +2685,12 @@ $('#aiDeduceOn').addEventListener('change', async () => {
 $('#aiDeduceGo').addEventListener('click', async () => { try { await api('/api/deduce/run', { method: 'POST' }); } catch (e) { toast(e.message); } });
 $('#aiDeduceStop').addEventListener('click', () => api('/api/deduce/stop', { method: 'POST' }).catch(() => {}));
 async function saveTrusted(domains) {
-  try { deduceSt = { ...deduceSt, ...(await api('/api/deduce/trusted', { method: 'POST', body: { domains } })) }; renderDeduce(); } catch (e) { toast(e.message); }
+  try {
+    const before = (deduceSt.trusted || []).length;
+    deduceSt = { ...deduceSt, ...(await api('/api/deduce/trusted', { method: 'POST', body: { domains } })) };
+    renderDeduce();
+    if (domains.length > before && deduceSt.trusted.length <= before) toast('Une messagerie publique (gmail.com, outlook.fr…) ne peut pas être de confiance : tout le monde peut écrire depuis', 4500);
+  } catch (e) { toast(e.message); }
 }
 $('#aiDeduceTrusted').addEventListener('click', (e) => {
   const b = e.target.closest('button[data-dom]');
@@ -2903,6 +2909,51 @@ $('#aiProfile').addEventListener('click', async () => {
   if (!profileState.exists) { await api('/api/profile/create', { method: 'POST' }); await loadNotes(); profileState.exists = true; }
   openNote('Moi');
 });
+// ---------- actions prepared by the assistant (agenda event, mail draft): the user decides ----------
+let aiActions = [];
+function renderActions() {
+  const box = $('#aiActions');
+  box.classList.toggle('hidden', !aiActions.length);
+  const when = (a) => new Date(a.start).toLocaleString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  box.innerHTML = aiActions.map((a) => a.type === 'event'
+    ? `<div class="psugg" data-aid="${esc(a.id)}"><div class="psugg-head"><span>Agenda · ${esc(when(a))}</span></div>
+      <div class="psugg-fact"><b>${esc(a.title)}</b>${a.place ? ` · ${esc(a.place)}` : ''}</div>${a.notes ? `<div class="psugg-why">${esc(a.notes)}</div>` : ''}
+      <div class="psugg-actions"><button data-act="google">Google Agenda</button><button data-act="ics">Fichier .ics</button><button data-act="dismiss">Ignorer</button></div></div>`
+    : `<div class="psugg" data-aid="${esc(a.id)}"><div class="psugg-head"><span>Brouillon de mail</span></div>
+      <input data-f="to" value="${esc(a.to)}" aria-label="Destinataire"><input data-f="subject" value="${esc(a.subject)}" aria-label="Objet" style="margin-top:4px">
+      <textarea data-f="body" aria-label="Texte">${esc(a.body)}</textarea>
+      ${a.unknown ? '<div class="warn">⚠ Ce destinataire n\'apparaît dans aucun de tes mails : vérifie l\'adresse.</div>' : ''}
+      ${a.accountId ? '' : '<div class="warn">Aucun compte Gmail branché : copie le texte.</div>'}
+      <div class="psugg-actions">${a.accountId ? '<button data-act="draft">Créer le brouillon</button>' : ''}<button data-act="copy">Copier</button><button data-act="dismiss">Ignorer</button></div></div>`).join('');
+}
+function onActionsEvent(msg) { if (msg.chatId === aiState.chatId) { aiActions = msg.actions || []; renderActions(); } }
+$('#aiActions').addEventListener('click', async (e) => {
+  const b = e.target.closest('button[data-act]');
+  if (!b) return;
+  const card = b.closest('[data-aid]');
+  const a = aiActions.find((x) => x.id === card.dataset.aid);
+  if (!a) return;
+  const field = (f) => card.querySelector(`[data-f="${f}"]`)?.value;
+  try {
+    if (b.dataset.act === 'google') window.open(a.google, '_blank', 'noopener');
+    else if (b.dataset.act === 'ics') {
+      const r = await api('/api/actions/ics?id=' + encodeURIComponent(a.id));
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(new Blob([r.ics], { type: 'text/calendar' }));
+      link.download = (r.name || 'evenement').replace(/[\\/:*?"<>|]/g, '').slice(0, 60) + '.ics';
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 5000);
+    } else if (b.dataset.act === 'copy') {
+      await navigator.clipboard.writeText(`À : ${field('to')}\nObjet : ${field('subject')}\n\n${field('body')}`);
+      toast('Copié');
+    } else if (b.dataset.act === 'draft') {
+      b.disabled = true;
+      const r = await api('/api/actions/draft', { method: 'POST', body: { id: a.id, to: field('to'), subject: field('subject'), body: field('body') } });
+      toast(`Brouillon enregistré dans « ${r.box} » : relis-le et envoie-le depuis ta boîte mail`, 4500);
+    } else if (b.dataset.act === 'dismiss') await api('/api/actions/dismiss', { method: 'POST', body: { id: a.id } });
+  } catch (err) { b.disabled = false; toast(err.message, 4500); }
+});
+
 function onProfileEvent(suggestions) {
   const before = profileState.suggestions.length;
   profileState.suggestions = suggestions || [];
@@ -3026,20 +3077,20 @@ async function renderShare() {
   const pass = (name, ph) => `<input type="password" name="${name}" placeholder="${ph}" autocomplete="new-password" required minlength="8">`;
   box.className = 'acc-share' + (st.unlocked ? ' ok' : st.enabled ? ' locked' : '');
   if (st.unlocked) {
-    box.innerHTML = `✓ <b>Comptes partagés avec tes autres PC</b>, chiffrés par ta phrase secrète. Ajouter ou retirer un compte ici le fait partout. <button class="link-btn" data-share="forget">Ne plus partager sur ce PC</button>`;
+    box.innerHTML = `✓ <b>Comptes partagés avec tes autres PC</b>, chiffrés par ton <b>mot de passe Cortex</b> (le même sert à ouvrir Cortex depuis ton téléphone). Ajouter ou retirer un compte ici le fait partout. <button class="link-btn" data-share="forget">Ne plus partager sur ce PC</button>`;
   } else if (st.enabled) {
-    box.innerHTML = `<b>Tes comptes sont déjà configurés sur un autre PC.</b> Entre ta phrase secrète pour les retrouver ici (chaque PC télécharge ensuite ses mails).
-      <form data-share-form="unlock">${pass('p1', 'Phrase secrète')}<button class="btn-primary small" type="submit">Retrouver mes comptes</button><span class="msg"></span></form>
-      <button class="link-btn" data-share="reset">Phrase oubliée ? Repartir des comptes de ce PC</button>`;
+    box.innerHTML = `<b>Tes comptes sont déjà configurés sur un autre PC.</b> Entre ton mot de passe Cortex pour les retrouver ici (chaque PC télécharge ensuite ses mails).
+      <form data-share-form="unlock">${pass('p1', 'Mot de passe Cortex')}<button class="btn-primary small" type="submit">Retrouver mes comptes</button><span class="msg"></span></form>
+      <button class="link-btn" data-share="reset">Mot de passe oublié ? Repartir des comptes de ce PC</button>`;
   } else {
-    box.innerHTML = `<b>Plusieurs PC ?</b> Retrouve ces comptes sur tes autres PC sans tout reconfigurer. <button class="link-btn" data-share="start">Partager mes comptes…</button>`;
+    box.innerHTML = `<b>Plusieurs PC ?</b> Crée ton <b>compte Cortex</b> : un mot de passe pour retrouver ces comptes sur tes autres PC et ouvrir Cortex depuis ton téléphone. <button class="link-btn" data-share="start">Créer mon compte Cortex…</button>`;
   }
 }
 function shareForm(kind) {
   const box = $('#accShare');
   const pass = (name, ph) => `<input type="password" name="${name}" placeholder="${ph}" autocomplete="new-password" required minlength="8">`;
-  box.innerHTML = `<b>${kind === 'reset' ? 'Nouvelle phrase secrète' : 'Choisis une phrase secrète'}</b> (8 caractères minimum, retiens-la : elle n'est enregistrée nulle part). Tu la taperas une fois sur chaque PC.${kind === 'reset' ? ' Tes autres PC te la redemanderont.' : ''}
-    <form data-share-form="${kind === 'reset' ? 'reset' : 'enable'}">${pass('p1', 'Phrase secrète')}${pass('p2', 'Encore une fois')}<button class="btn-primary small" type="submit">Partager</button><button class="link-btn" type="button" data-share="cancel">Annuler</button><span class="msg"></span></form>`;
+  box.innerHTML = `<b>${kind === 'reset' ? 'Nouveau mot de passe Cortex' : 'Choisis ton mot de passe Cortex'}</b> (8 caractères minimum, retiens-le : il n'est enregistré nulle part en clair). Tu le taperas une fois sur chaque PC, et pour ouvrir Cortex depuis ton téléphone.${kind === 'reset' ? ' Tes autres PC te le redemanderont.' : ''}
+    <form data-share-form="${kind === 'reset' ? 'reset' : 'enable'}">${pass('p1', 'Mot de passe Cortex')}${pass('p2', 'Encore une fois')}<button class="btn-primary small" type="submit">Valider</button><button class="link-btn" type="button" data-share="cancel">Annuler</button><span class="msg"></span></form>`;
   box.querySelector('input').focus();
 }
 $('#accShare').addEventListener('click', async (e) => {
@@ -3047,7 +3098,7 @@ $('#accShare').addEventListener('click', async (e) => {
   if (!b) return;
   const k = b.dataset.share;
   if (k === 'start') shareForm('enable');
-  else if (k === 'reset') { if (confirm('Repartir des comptes de ce PC avec une nouvelle phrase secrète ?\nTes autres PC te demanderont la nouvelle phrase.')) shareForm('reset'); }
+  else if (k === 'reset') { if (confirm('Repartir des comptes de ce PC avec un nouveau mot de passe Cortex ?\nTes autres PC et ton téléphone te demanderont le nouveau.')) shareForm('reset'); }
   else if (k === 'cancel') renderShare();
   else if (k === 'forget' && confirm('Ne plus partager les comptes sur ce PC ?\nLes comptes restent ici ; ce PC ne suit plus les changements faits ailleurs.')) {
     await api('/api/accounts/share', { method: 'POST', body: { action: 'forget' } }).catch((err) => toast(err.message));
@@ -3060,13 +3111,13 @@ $('#accShare').addEventListener('submit', async (e) => {
   const action = f.dataset.shareForm;
   const msg = f.querySelector('.msg');
   const p1 = f.elements.p1.value;
-  if (f.elements.p2 && f.elements.p2.value !== p1) { msg.className = 'msg err'; msg.textContent = 'Les deux phrases ne sont pas identiques'; return; }
+  if (f.elements.p2 && f.elements.p2.value !== p1) { msg.className = 'msg err'; msg.textContent = 'Les deux mots de passe ne sont pas identiques'; return; }
   msg.className = 'msg';
   msg.textContent = action === 'unlock' ? 'Vérification…' : 'Chiffrement…';
   f.querySelectorAll('button, input').forEach((x) => { x.disabled = true; });
   try {
     await api('/api/accounts/share', { method: 'POST', body: { action, passphrase: p1 } });
-    toast(action === 'unlock' ? 'Comptes retrouvés : synchronisation en cours' : 'Comptes partagés avec tes autres PC');
+    toast(action === 'unlock' ? 'Comptes retrouvés : synchronisation en cours' : 'Compte Cortex prêt : comptes partagés avec tes autres PC');
     accState.list = await api('/api/accounts').catch(() => accState.list);
     renderAccounts();
     renderShare();
@@ -3335,6 +3386,7 @@ $('#aiNew').addEventListener('click', () => {
   if (aiState.busy) aiState.ctrl?.abort();
   api('/api/ai/reset', { method: 'POST', body: { chatId: aiState.chatId } }).catch(() => {});
   aiState.chatId = newChatId();
+  aiActions = []; renderActions();
   aiState.mode = 'chat';
   aiState.useNote = true;
   aiState.useScope = true;
@@ -3452,7 +3504,10 @@ async function aiAsk(text) {
           bot.querySelector('.ai-sources').innerHTML = ev.ids.map((id) => `<span data-note="${esc(id)}" title="${esc(prettyPath(id))}">${esc(id.split('/').pop())}</span>`).join('');
         } else if (ev.type === 'error') {
           if (['no-key', 'bad-key', 'login', 'no-cli'].includes(ev.code)) aiStatus().then(() => showAISetup(true));
-          bot.insertAdjacentHTML('beforeend', `<div class="ai-error">${esc(ev.message)}</div>`);
+          bot.insertAdjacentHTML('beforeend', `<div class="ai-error">${esc(ev.message)}${ev.code === 'update' ? ' <button class="ai-update">Mettre à jour Claude Code</button>' : ''}</div>`);
+          bot.querySelector('.ai-update')?.addEventListener('click', async () => {
+            try { const r = await api('/api/ai/update', { method: 'POST' }); await termRun(r.cmd); toast('Mise à jour lancée dans le terminal : repose ta question quand elle est finie', 4000); } catch (e) { toast(e.message); }
+          });
           if (docClaude) docClaudeEnd();
         } else if (ev.type === 'done') {
           if (docClaude) docClaudeEnd();
@@ -3646,7 +3701,8 @@ async function toggleVaultMenu() {
   m.innerHTML = `<div class="vm-label">Vaults</div>${items}<div class="vm-sep"></div>
     <div class="vm-item" data-act="open">Ouvrir un dossier…</div>
     <div class="vm-item" data-act="add">Ajouter un dossier au cerveau…</div>
-    <div class="vm-item" data-act="manage">Gérer le cerveau…</div>`;
+    <div class="vm-item" data-act="manage">Gérer le cerveau…</div>
+    <div class="vm-item" data-act="remote">Accès à distance…</div>`;
   m.classList.remove('hidden');
 }
 $('#vaultBtn').addEventListener('click', toggleVaultMenu);
@@ -3659,7 +3715,37 @@ $('#vaultMenu').addEventListener('click', async (e) => {
   if (it.dataset.act === 'open') return chooseVaultFolder();
   if (it.dataset.act === 'add') return addFolderToBrain();
   if (it.dataset.act === 'manage') return openVaultManager();
+  if (it.dataset.act === 'remote') return openRemote();
 });
+
+// ---------- mode serveur : réglé depuis ce PC seulement ----------
+async function openRemote() {
+  $('#remoteBox').classList.remove('hidden');
+  try { renderRemote(await api('/api/remote')); } catch (e) { toast(e.message); }
+}
+function renderRemote(s) {
+  const st = $('#remoteState');
+  const remoteHere = Boolean(s.remote);
+  $('#remoteOn').checked = Boolean(s.enabled);
+  for (const id of ['#remoteOn', '#remotePw', '#remotePwSave']) $(id).disabled = remoteHere;
+  st.classList.toggle('warn', remoteHere || (s.enabled && !s.hasPassword) || s.enabled !== s.active);
+  st.textContent = remoteHere ? 'Tu es connecté à distance : ces réglages se changent sur le PC serveur.'
+    : !s.hasPassword ? (s.account?.enabled ? 'Tape ton mot de passe Cortex (celui de tes comptes partagés) pour ouvrir ce PC à tes appareils.' : 'Pas encore de compte Cortex : le mot de passe que tu choisis ici le crée.')
+    : s.enabled !== s.active ? 'Redémarre Cortex pour appliquer ce changement.'
+    : s.active ? `Accès à distance actif · ${s.sessions} appareil(s) connecté(s).` : "Accès à distance désactivé : Cortex ne répond qu'à ce PC.";
+}
+$('#remoteOn').addEventListener('change', async () => {
+  try { renderRemote({ ...(await api('/api/remote/enable', { method: 'POST', body: { enabled: $('#remoteOn').checked } })), remote: false }); } catch (e) { toast(e.message); }
+});
+$('#remotePwSave').addEventListener('click', async () => {
+  try {
+    await api('/api/remote/password', { method: 'POST', body: { password: $('#remotePw').value } });
+    $('#remotePw').value = '';
+    toast('Mot de passe Cortex enregistré (les autres appareils doivent se reconnecter)', 3500);
+    renderRemote(await api('/api/remote'));
+  } catch (e) { toast(e.message, 4000); }
+});
+$('#remoteClose').addEventListener('click', () => $('#remoteBox').classList.add('hidden'));
 document.addEventListener('mousedown', (e) => { if (!e.target.closest('#vaultMenu, #vaultBtn')) $('#vaultMenu').classList.add('hidden'); });
 
 function chooseVaultFolder() {
@@ -3782,6 +3868,7 @@ function connectEvents() {
     const msg = JSON.parse(ev.data);
     if (msg.type === 'semantic') { onSemanticEvent(msg.status); return; }
     if (msg.type === 'profile') { onProfileEvent(msg.suggestions); return; }
+    if (msg.type === 'actions') { onActionsEvent(msg); return; }
     if (msg.type === 'deduce') { onDeduceEvent(msg); return; }
     if (msg.type === 'accounts') { onAccountsEvent(msg.accounts); return; }
     if (msg.type !== 'change') return;

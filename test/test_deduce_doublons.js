@@ -118,3 +118,11 @@ assert.match(DEDUCE_SYSTEM, /un seul fait par sujet/i);
 
   console.log('deduce doublons: OK');
 })().catch((e) => { console.error(e); process.exit(1); });
+
+// a "[" before the JSON array (a note, a link) does not hide the facts
+{
+  const m = mailItem({ uid: 999, date: new Date(now).toISOString(), from: { name: 'X', address: 'x@ameli.fr' }, subject: 'S', text: 'B' }, acct);
+  const r = parseFacts(`Voici [mes faits] : [{"fact":"A","source":${JSON.stringify(m.id)}}] [fin]`, [m.id]);
+  assert.strictEqual(r && r.length, 1);
+  assert.strictEqual(parseFacts('rien [ici]', [m.id]), null);
+}

@@ -55,8 +55,8 @@ function pc(tag) {
   // removed on A: removed on B
   const ecole = A.a.list().find((x) => x.label === 'Agenda école');
   A.a.remove(ecole.id);
-  await new Promise((r) => setTimeout(r, 50));
-  await B.a.pull();
+  // the removal is pushed in the background (encryption takes a moment): wait for it to arrive
+  for (let i = 0; i < 100; i++) { await B.a.pull(); if (B.a.list().length === 1) break; await new Promise((r) => setTimeout(r, 50)); }
   assert.deepStrictEqual(B.a.list().map((x) => x.label), ['Agenda perso']);
   // removed stays removed: A pushing again does not bring it back
   await A.a.push();

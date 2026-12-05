@@ -77,6 +77,26 @@ const TOOLS = [
     },
   },
   {
+    name: 'prepare_action',
+    description: 'Prepare an action for the user, shown as a card in Cortex: an agenda event (type "event": the user adds it to their calendar) or a mail draft (type "mail_draft": saved in their mailbox drafts when they click, never sent). Nothing happens without the user\'s click. Needs the Cortex app to be open.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        type: { type: 'string', enum: ['event', 'mail_draft'] },
+        title: { type: 'string', description: 'event: the title' },
+        start: { type: 'string', description: 'event: ISO 8601 with the time zone, e.g. 2026-12-10T14:30:00+01:00' },
+        end: { type: 'string', description: 'event: ISO 8601 (default: one hour after the start)' },
+        place: { type: 'string', description: 'event: address or place' },
+        notes: { type: 'string', description: 'event: details' },
+        to: { type: 'string', description: 'mail_draft: the recipient address, found in the user\'s mails or given by the user' },
+        subject: { type: 'string', description: 'mail_draft: the subject' },
+        body: { type: 'string', description: 'mail_draft: the text, in the user\'s name, signed with their first name' },
+        account: { type: 'string', description: 'mail_draft: the address to write from (one of the user\'s mail accounts), optional' },
+      },
+      required: ['type'],
+    },
+  },
+  {
     name: 'edit_profile',
     description: 'Interview "Compléter mon profil" only: correct the profile when the user says a line is wrong or outdated. Replaces the ONE line that contains "old" with "fact", or deletes it when "fact" is empty. Answers "ambigu" (with the matching lines) or "introuvable" without writing anything. Refused outside the interview. Needs the Cortex app to be open.',
     inputSchema: {
@@ -188,6 +208,14 @@ async function callTool(name, a = {}) {
       const j = await r.json();
       if (!r.ok) throw new Error(j.error || 'write_profile failed');
       return j.added ? { ok: true, note: 'Written in the profile (the user can undo it in Cortex).' } : { ok: true, note: 'Already in the profile.' };
+    }
+    case 'prepare_action': {
+      const base = process.env.CORTEX_API_URL;
+      if (!base) throw new Error('Preparing an action needs the Cortex app to be open.');
+      const r = await fetch(`${base}/api/actions/propose`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Cortex': '1', 'X-Cortex-Chat': process.env.CORTEX_CHAT_ID || '' }, body: JSON.stringify(a) });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error || 'prepare_action failed');
+      return { ok: true, note: 'Shown to the user as a card; they decide. Tell them in one line what you prepared.', ...(j.warning ? { warning: j.warning } : {}) };
     }
     case 'edit_profile': {
       const base = process.env.CORTEX_API_URL;
