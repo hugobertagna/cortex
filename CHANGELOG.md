@@ -5,6 +5,8 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 
 ## [Non publié]
 
+## [1.3.0] - 2026-12-05
+
 ### Ajouté
 - **Compte Cortex** : un seul mot de passe pour tout. Il chiffre tes comptes mail et agenda partagés entre tes PC (l'ancienne « phrase secrète », qui devient ton mot de passe Cortex : rien à refaire) et ouvre Cortex depuis ton téléphone. Sur un nouveau PC, tu le tapes une fois et tout revient.
 - **Cortex sur téléphone** : une page mobile centrée sur l'assistant (ouverte d'office sur un téléphone), avec le **micro** pour lui parler (la question part dès que tu t'arrêtes), la **lecture à voix haute** des réponses (🔊) et les cartes d'action. « Ajouter à l'écran d'accueil » sur l'iPhone en fait une appli, avec son icône. À utiliser avec le mode serveur.
