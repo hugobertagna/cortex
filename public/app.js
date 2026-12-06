@@ -1703,6 +1703,8 @@ function showDoc(note) {
   $('#docReveal').classList.remove('hidden');
   window.OfficeEdit?.toolbar(note);
   if (!doc) return;
+  $('#docView').textContent = pvState.view === 'pdf' ? 'Tableau' : 'Aperçu';
+  $('#docView').title = pvState.view === 'pdf' ? 'Revenir à la grille, pour modifier les cellules' : "Voir le classeur comme Excel l'imprimerait (graphiques, mise en page)";
   renderDocInfo(note);
   $('#docOpen').textContent = 'Ouvrir dans ' + (DOC_APP[note.docType] || 'son application');
   $('#docOpen').classList.toggle('hidden', !desktop?.openFile);
@@ -1717,10 +1719,12 @@ function showDoc(note) {
     openDocEditor(note);
     return;
   }
-  // Excel / PowerPoint: the faithful preview; online only: the text view and « Lire ce fichier », nothing is converted
+  // Excel: the grid, where cells are typed in (or the faithful preview, by « Aperçu »). PowerPoint: the faithful preview.
+  // Online only: the text view and « Lire ce fichier », nothing is converted
   if (PREVIEW_TYPES.includes(note.docType)) {
     pvState.id = note.id; // Claude may edit it while it is open: released when it is left
     if (window.OfficeEdit?.isOpen(note.id)) { OfficeEdit.onDiskChange(note); return; } // in its editor: it stays, and takes the disk's version if it can
+    if (note.textStatus !== 'cloud' && note.docType === 'xlsx' && pvState.view !== 'pdf' && window.SheetGrid) { showSheetGrid(note); return; }
     if (note.textStatus !== 'cloud') { showDocPreview(note); return; }
     pvState.gen++;
     Object.assign(pvState, { mtime: 0, mode: 'cloud', notice: '' });
@@ -1734,6 +1738,7 @@ function renderDocInfo(note) {
 // the text view (all documents but Word, Excel and PowerPoint, and those while they cannot be shown otherwise)
 function showDocText(html, note) {
   $('#docEditor').classList.add('hidden');
+  window.SheetGrid?.hide();
   $('#docBanner').classList.toggle('hidden', !(pvState.claudeBusy && note?.id === pvState.id)); // Claude may be editing the Excel / PowerPoint file shown as text
   hideDocPreviewFrame();
   const body = $('#docBody');
@@ -1745,10 +1750,30 @@ function showDocText(html, note) {
 
 // ---------------- Excel / PowerPoint: faithful preview (the file converted to PDF on this PC) ----------------
 // id: the .xlsx / .pptx shown (Claude may edit it); mtime: the state of the file previewed; gen: the latest load
-// mode: 'pdf' (the preview), 'text' (no converter: the text with a notice), 'cloud' (online only), null while loading
+// mode: 'grid' (a workbook in its grid, public/sheet-grid.js), 'pdf' (the preview), 'text' (no converter: the text with a notice),
+// 'cloud' (online only), null while loading; view: 'pdf' when the preview of a workbook was asked for instead of its grid
 // notice: why the text is shown; claudeBusy: the assistant is answering about it (reloaded when it is done)
 const PREVIEW_TYPES = ['xlsx', 'pptx'];
-const pvState = { id: null, mtime: 0, gen: 0, mode: null, notice: '', claudeBusy: false };
+const pvState = { id: null, mtime: 0, gen: 0, mode: null, view: null, notice: '', claudeBusy: false };
+// a workbook in its grid: the cells are typed in there, each one written to the file at once
+function showSheetGrid(note) {
+  pvState.gen++; // a preview being made is dropped
+  Object.assign(pvState, { mtime: 0, mode: 'grid', notice: '' });
+  $('#docEditor').classList.add('hidden');
+  $('#docBody').classList.add('hidden');
+  hideDocPreviewFrame();
+  $('#docBanner').classList.toggle('hidden', !pvState.claudeBusy);
+  SheetGrid.show(note);
+}
+// « Aperçu » / « Tableau »: the workbook as Excel would print it, or back to its grid
+$('#docView').addEventListener('click', async () => {
+  const id = pvState.id;
+  if (!id || state.current?.id !== id) return;
+  await window.SheetGrid?.settle(); // what was typed is in the file the preview is made from
+  if (pvState.id !== id || state.current?.id !== id) return;
+  pvState.view = pvState.view === 'pdf' ? 'grid' : 'pdf';
+  showDoc(state.current.data);
+});
 const previewUrl = (id, q) => '/api/office/preview?id=' + encodeURIComponent(id) + '&' + q;
 function hideDocPreviewFrame() {
   const f = $('#docPreview');
@@ -1763,6 +1788,7 @@ async function showDocPreview(note) {
   const same = pvState.id === note.id && pvState.mtime === note.mtime && pvState.mode !== 'cloud';
   if (same && pvState.mode === 'text') { showDocText(previewNotice(pvState.notice) + docHtml(note), note); return; } // its text may just have been read
   if (same) return; // shown or being made
+  window.SheetGrid?.hide();
   if (pvState.claudeBusy && pvState.mtime) return; // Claude is answering: reloaded once it is done
   const shown = pvState.mode; // a reload keeps what is shown under the banner meanwhile
   const gen = ++pvState.gen;
@@ -1805,9 +1831,10 @@ function closeDocPreview() {
   const id = pvState.id;
   if (!id) return;
   window.OfficeEdit?.drop(); // its editor goes with it (what it had to write was written by OfficeEdit.leave)
+  window.SheetGrid?.close(); // its grid too: what was typed in it is sent
   api('/api/office/release', { method: 'POST', body: { chatId: aiState.chatId, id } }).catch(() => {});
   pvState.gen++;
-  Object.assign(pvState, { id: null, mtime: 0, mode: null, notice: '', claudeBusy: false });
+  Object.assign(pvState, { id: null, mtime: 0, mode: null, view: null, notice: '', claudeBusy: false });
   hideDocPreviewFrame();
   $('#docBanner').classList.add('hidden');
 }
@@ -1948,6 +1975,7 @@ async function exportDocPdf() {
   btn.textContent = 'Conversion en PDF… (jusqu’à une minute)';
   try {
     if (window.OfficeEdit?.isOpen(id) && !await OfficeEdit.save()) { toast('Export annulé : le fichier n’a pas pu être enregistré', 4000); return; }
+    if (window.SheetGrid?.isOpen(id)) await SheetGrid.settle(); // the cell being typed in the grid is in the file
     if (word) { // the PDF shows what is on the screen (Excel / PowerPoint: the file, written just above if its editor is open)
       await flushDocSave();
       if (docState.dirty || docState.conflict) { toast('Export annulé : le document n’a pas pu être enregistré' + (docState.lastError ? ' (' + docState.lastError + ')' : ''), 4000); return; }
@@ -2078,6 +2106,7 @@ async function docClaudeStart(id) {
   if (id && window.OfficeEdit?.isOpen(id)) return OfficeEdit.claudeStart(); // in its editor: saved first, then read-only
   if (id && id === pvState.id) {
     if (pvState.mode === 'cloud') return false; // online only: Claude cannot edit it, no banner
+    if (pvState.mode === 'grid') { await SheetGrid.settle(); SheetGrid.readonly(true); } // what was typed is written first, then no typing
     pvState.claudeBusy = true;
     $('#docBanner').classList.remove('hidden');
     return true;
@@ -2107,6 +2136,7 @@ async function docClaudeEnd() {
 }
 async function previewClaudeEnd() {
   pvState.claudeBusy = false;
+  window.SheetGrid?.readonly(false);
   $('#docBanner').classList.add('hidden');
   const id = pvState.id;
   let fresh;

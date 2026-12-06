@@ -676,6 +676,20 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       const opts = { sheet: q.get('sheet') || undefined, range: q.get('range') || undefined };
       try { return send(res, 200, office.outline(vault, id, opts)); } catch (e) { return officeFail(e); }
     }
+    // the grid of a workbook (public/sheet-grid.js): one sheet's cells, and the cells the user types in it
+    if (p === '/api/office/grid' && (m === 'GET' || m === 'POST')) {
+      const body = m === 'POST' ? await readBody(req, 8 * 1024 * 1024) : null;
+      const id = String((body ? body.id : q.get('id')) || '');
+      const sheet = body ? body.sheet : q.get('sheet') || undefined;
+      const n = vault.notes.get(id);
+      if (!n || n.kind !== 'doc' || officeExt(n.file) !== 'xlsx') return send(res, 404, { error: 'Classeur introuvable' });
+      if (n.textStatus === 'pending') return send(res, 409, { error: 'Lecture du classeur en cours : réessaie dans quelques secondes', pending: true });
+      if (n.textStatus === 'cloud' || await cloudOnly(n)) return send(res, 409, { error: "Ce classeur n'est pas encore lu (fichier en ligne) : ouvre-le d'abord", cloud: true });
+      try {
+        if (!body) { vault.trackFile(id); return send(res, 200, office.grid(vault, id, sheet)); }
+        return send(res, 200, office.gridEdit(vault, id, sheet, body.edits));
+      } catch (e) { return officeFail(e); }
+    }
     if (p === '/api/office/release' && m === 'POST') { // the page closed the file: Claude may no longer edit it
       const { id } = await readBody(req);
       office.release(String(id || ''));

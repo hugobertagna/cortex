@@ -74,7 +74,10 @@
     const editing = here && st.id === note.id;
     const edit = $('#docEdit');
     edit.classList.toggle('hidden', !here || editing || note.textStatus === 'cloud' || st.info?.available === false);
-    edit.textContent = st.info?.installing ? `Installation de l'éditeur… ${st.info.percent || 0} %` : 'Modifier';
+    // a workbook is already typed in, in its grid: this button is its full editor (charts, formatting)
+    edit.textContent = st.info?.installing ? `Installation de l'éditeur… ${st.info.percent || 0} %` : here && note.docType === 'xlsx' ? 'Éditeur complet' : 'Modifier';
+    edit.title = here && note.docType === 'xlsx' ? "Ouvrir ce classeur dans l'éditeur complet : graphiques, mise en forme, lignes et colonnes" : 'Modifier ce fichier dans Cortex';
+    $('#docView').classList.toggle('hidden', !here || note.docType !== 'xlsx' || editing || note.textStatus === 'cloud');
     for (const sel of ['#docSaveNow', '#docEditDone', '#docEditAbout']) $(sel).classList.toggle('hidden', !editing);
     $('#docSaveNow').disabled = !editing || !st.opened || st.claudeBusy;
   }
@@ -90,6 +93,7 @@
   const refresh = async () => { st.info = await api('/api/onlyoffice'); return st.info; };
   async function start(note = state.current?.data) {
     if (!note || st.id || st.loading) return;
+    await window.SheetGrid?.settle(); // what was typed in the grid is in the file the editor opens
     let info;
     try { info = await refresh(); } catch (e) { toast("L'éditeur est indisponible : " + e.message, 4500); return; }
     toolbar();
@@ -101,6 +105,7 @@
     const gen = ++st.gen;
     Object.assign(st, { id: note.id, ext: note.docType, origin: new URL(info.editorUrl).origin, ready: false, loading: true, opened: false, dirty: false, edits: 0, mtime: 0, diskChanged: false, claudeBusy: false, pending: null });
     hideDocPreviewFrame();
+    window.SheetGrid?.hide();
     pvState.gen++; // the preview is made again when the editor closes
     Object.assign(pvState, { mtime: 0, mode: null, notice: '' });
     $('#docBody').classList.add('hidden');

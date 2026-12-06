@@ -186,6 +186,7 @@
           <div class="pdf-bar">
             <span id="docInfo" class="pdf-info"></span>
             <span id="docSave" class="doc-save"></span>
+            <button id="docView" class="btn-ghost small hidden" title="Voir le classeur comme Excel l'imprimerait (graphiques, mise en page)">Aperçu</button>
             <button id="docEdit" class="btn-ghost small hidden" title="Modifier ce fichier dans Cortex">Modifier</button>
             <button id="docSaveNow" class="btn-ghost small hidden" title="Enregistrer (Ctrl+S)">Enregistrer</button>
             <button id="docEditDone" class="btn-ghost small hidden" title="Enregistrer et revenir à l'aperçu">Fermer l'éditeur</button>
@@ -204,6 +205,26 @@
           <iframe id="docPreview" class="doc-preview hidden" title="Aperçu du document"></iframe>
           <!-- Excel / PowerPoint in the editor (ONLYOFFICE): a frame on its own origin, made by office-edit.js -->
           <div id="docOffice" class="doc-office hidden"></div>
+          <!-- Excel : la grille (sheet-grid.js). Une feuille, on tape dans une cellule, c'est écrit dans le fichier -->
+          <div id="docSheet" class="doc-sheet-grid hidden">
+            <div class="sg-bar">
+              <span id="sgName" class="sg-name" aria-live="polite">A1</span>
+              <span class="sg-fx" aria-hidden="true">fx</span>
+              <input id="sgFormula" class="sg-formula" type="text" spellcheck="false" autocomplete="off" aria-label="Contenu de la cellule">
+            </div>
+            <div id="sgNote" class="sg-note hidden"></div>
+            <div id="sgMsg" class="sg-msg hidden" role="status"></div>
+            <div id="sgScroll" class="sg-scroll" tabindex="0" aria-label="Feuille de calcul : les flèches déplacent la sélection, Entrée modifie la cellule">
+              <div class="sg-canvas">
+                <table id="sgTable" class="sg-table"><colgroup></colgroup><thead></thead><tbody></tbody></table>
+                <div id="sgRange" class="sg-range hidden"></div>
+                <div id="sgCursor" class="sg-cursor hidden"></div>
+                <input id="sgInput" class="sg-input hidden" type="text" spellcheck="false" autocomplete="off" aria-label="Modifier la cellule">
+              </div>
+              <button id="sgMore" class="sg-more hidden">Afficher plus de lignes</button>
+            </div>
+            <div id="sgTabs" class="sg-tabs" role="tablist" aria-label="Feuilles du classeur"></div>
+          </div>
           <div id="docBody" class="doc-body"></div>
         </div>
       </section>
@@ -648,8 +669,10 @@
   <script type="module" src="/brain3d.js"></script>
   <script src="/safe-html.js"></script>
   <script src="/task-parse.js"></script>
+  <script src="/sheet-calc.js"></script>
   <script src="/app.js"></script>
   <script src="/office-edit.js"></script>
+  <script src="/sheet-grid.js"></script>
   <script src="/dashboard.js"></script>
 </body>
 </html>
