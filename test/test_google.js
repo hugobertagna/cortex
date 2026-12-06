@@ -1,0 +1,341 @@
+// Google Drive through a fake Google (sign-in page, token, Drive API): the sign-in on Google's page with
+// its answer on 127.0.0.1, the files shared with the user and the folders they hold, the user's own files
+// when asked, the search done by Google, the text of one file read only on demand, the secret kept
+// encrypted, an access that expired, and the routes of the server. Never the real Google.
+const fs = require('fs');
+const path = require('path');
+const http = require('http');
+const crypto = require('crypto');
+const assert = require('assert');
+const { spawn } = require('child_process');
+const [repo, scratch] = require('./env').args;
+process.env.CORTEX_DATA_DIR = fs.mkdtempSync(path.join(scratch, 'gdata-'));
+
+const CLIENT = { installed: { client_id: '1234-abc.apps.googleusercontent.com', client_secret: 'SECRET-du-faux-client', redirect_uris: ['http://localhost'] } };
+const DOC = 'application/vnd.google-apps.document';
+const SHEET = 'application/vnd.google-apps.spreadsheet';
+const FOLDER = 'application/vnd.google-apps.folder';
+const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+const anne = { displayName: 'Anne Martin', emailAddress: 'anne@ex.fr' };
+const moi = { displayName: 'Moi', emailAddress: 'moi@gmail.com' };
+const file = (id, name, mimeType, more = {}) => ({ id, name, mimeType, modifiedTime: '2026-11-20T10:00:00.000Z', webViewLink: 'https://drive.google.com/file/d/' + id, ownedByMe: false, owners: [anne], sharingUser: anne, ...more });
+const SHARED = [
+  file('docA00001', 'Compte rendu de réunion', DOC),
+  file('pdfB00001', 'Facture 2026.pdf', 'application/pdf', { size: '52000' }),
+  file('foldF0001', 'Projet commun', FOLDER),
+  file('imgC00001', 'Photo de groupe.jpg', 'image/jpeg', { size: '900000' }),
+  file('shortS001', 'Raccourci', 'application/vnd.google-apps.shortcut'),
+];
+const IN_F1 = [file('sheetD001', 'Budget partagé', SHEET, { parents: ['foldF0001'] }), file('foldG0001', 'Annexes', FOLDER, { parents: ['foldF0001'] })];
+const IN_F2 = [file('textE0001', 'notes.txt', 'text/plain', { size: '30', parents: ['foldG0001'] }), file('wordW0001', 'Contrat.docx', DOCX, { size: '36952', parents: ['foldG0001'] })];
+const OWN = [
+  file('foldP0001', 'Perso', FOLDER, { ownedByMe: true, owners: [moi], sharingUser: undefined }),
+  file('ownH00001', 'Mes impôts', DOC, { ownedByMe: true, owners: [moi], sharingUser: undefined, parents: ['foldP0001'] }),
+  file('ownI00001', 'À la racine.txt', 'text/plain', { size: '12', ownedByMe: true, owners: [moi], sharingUser: undefined, parents: ['root0'] }),
+];
+const ALL = [...SHARED, ...IN_F1, ...IN_F2, ...OWN];
+const TEXTS = { docA00001: 'Décision : on garde le fournisseur actuel.', sheetD001: 'Poste,Montant\nLoyer,650\n', textE0001: 'Penser à rappeler Anne.', ownH00001: 'Déclaration 2026.', ownI00001: 'tout en haut' };
+
+const seen = { queries: [], content: [], grants: [], throttled: false, challenge: '', redirect: '' };
+let revoked = false; let atN = 0;
+const json = (res, code, o, h = {}) => { res.writeHead(code, { 'Content-Type': 'application/json', ...h }); res.end(JSON.stringify(o)); };
+const google = http.createServer((req, res) => {
+  let body = ''; req.on('data', (c) => (body += c)); req.on('end', () => {
+    const u = new URL(req.url, 'http://x');
+    if (u.pathname === '/token') {
+      const f = Object.fromEntries(new URLSearchParams(body));
+      seen.grants.push(f.grant_type);
+      if (f.client_id !== CLIENT.installed.client_id || f.client_secret !== CLIENT.installed.client_secret) return json(res, 401, { error: 'invalid_client' });
+      if (f.grant_type === 'authorization_code') {
+        if (f.code === 'sans-jeton-durable') return json(res, 200, { access_token: 'at0', expires_in: 3600 });
+        if (f.code !== 'code-ok') return json(res, 400, { error: 'invalid_grant' });
+        assert.strictEqual(f.redirect_uri, seen.redirect, 'the same redirect as on the sign-in page');
+        assert.strictEqual(crypto.createHash('sha256').update(f.code_verifier).digest('base64url'), seen.challenge, 'PKCE');
+        return json(res, 200, { access_token: 'at' + ++atN, refresh_token: 'rt1', expires_in: 3600 });
+      }
+      if (revoked || f.refresh_token !== 'rt1') return json(res, 400, { error: 'invalid_grant', error_description: 'Token has been expired or revoked.' });
+      return json(res, 200, { access_token: 'at' + ++atN, expires_in: 3600 }); // Google gives no new refresh token
+    }
+    if (!/^Bearer at\d+$/.test(req.headers.authorization || '')) return json(res, 401, { error: { message: 'Invalid Credentials' } });
+    const p = u.pathname.replace('/drive/v3', '');
+    if (p === '/about') return json(res, 200, { user: moi });
+    if (p === '/files') {
+      const q = u.searchParams.get('q');
+      seen.queries.push(q);
+      if (!seen.throttled) { seen.throttled = true; return json(res, 429, { error: { message: 'slow down' } }, { 'Retry-After': '1' }); }
+      if (q.startsWith('sharedWithMe')) { // two pages
+        return u.searchParams.get('pageToken') ? json(res, 200, { files: SHARED.slice(3) }) : json(res, 200, { files: SHARED.slice(0, 3), nextPageToken: 'p2' });
+      }
+      if (q.startsWith("'foldF0001' in parents")) return json(res, 200, { files: IN_F1 });
+      if (q.startsWith("'foldG0001' in parents")) return json(res, 200, { files: IN_F2 });
+      if (q.startsWith("'me' in owners")) return json(res, 200, { files: OWN });
+      if (q.startsWith('fullText contains')) {
+        const words = [...q.matchAll(/fullText contains '([^']*)'/g)].map((m) => m[1].toLowerCase());
+        const hay = (f) => (f.name + ' ' + (TEXTS[f.id] || '')).toLowerCase();
+        return json(res, 200, { files: [...ALL, file('ailleurs1', 'Fournisseur hors liste', DOC)].filter((f) => f.mimeType !== FOLDER && words.every((w) => hay(f).includes(w))) });
+      }
+      return json(res, 400, { error: { message: 'bad q ' + q } });
+    }
+    const m = /^\/files\/([\w-]+)(\/export)?$/.exec(p);
+    if (m) {
+      const f = ALL.find((x) => x.id === m[1]);
+      if (!f) return json(res, 404, { error: { message: 'File not found' } });
+      if (!m[2] && u.searchParams.get('alt') !== 'media') return json(res, 200, f);
+      seen.content.push(f.id + (m[2] ? ':' + u.searchParams.get('mimeType') : ':media'));
+      if (m[2]) { res.writeHead(200, { 'Content-Type': 'text/plain' }); return res.end('﻿' + TEXTS[f.id]); }
+      res.writeHead(200, { 'Content-Type': f.mimeType });
+      return res.end(f.mimeType === DOCX ? fs.readFileSync(path.join(repo, 'test', 'fixtures', 'docs', 'Contrat.docx')) : TEXTS[f.id]);
+    }
+    json(res, 404, { error: { message: 'not found ' + p } });
+  });
+});
+
+google.listen(0, '127.0.0.1', async () => {
+  const fake = `http://127.0.0.1:${google.address().port}`;
+  process.env.CORTEX_GOOGLE_LOGIN = fake + '/auth';
+  process.env.CORTEX_GOOGLE_TOKEN = fake + '/token';
+  process.env.CORTEX_GOOGLE_API = fake + '/drive/v3';
+  const { Vault } = require(repo + '/lib/vault');
+  const { Accounts } = require(repo + '/lib/accounts');
+  const G = require(repo + '/lib/google');
+  const secrets = require(repo + '/lib/secrets');
+  const { dataDir } = require(repo + '/lib/items');
+  const until = async (fn, ms = 30000) => { const t = Date.now(); while (!(await fn())) { if (Date.now() - t > ms) throw new Error('timeout'); await new Promise((r) => setTimeout(r, 50)); } };
+  // what the user's browser does once they said yes on Google's page
+  const browser = (flowUrl, code = 'code-ok', state) => {
+    const u = new URL(flowUrl);
+    seen.redirect = u.searchParams.get('redirect_uri'); seen.challenge = u.searchParams.get('code_challenge');
+    return fetch(`${seen.redirect}/?${new URLSearchParams({ code, state: state ?? u.searchParams.get('state') })}`);
+  };
+  let srv = null;
+  try {
+    // ---------- the file downloaded from the Google console ----------
+    assert.deepStrictEqual(G.parseClient(JSON.stringify(CLIENT)), { clientId: CLIENT.installed.client_id, clientSecret: CLIENT.installed.client_secret });
+    assert.throws(() => G.parseClient('pas du json'), /JSON illisible/);
+    assert.throws(() => G.parseClient(JSON.stringify({ web: CLIENT.installed })), /Application de bureau/);
+    assert.throws(() => G.parseClient(JSON.stringify({ installed: { client_id: 'x' } })), /client_id et client_secret/);
+    assert.match(G.searchQuery("l'été  budget"), /^fullText contains 'l été' and fullText contains 'budget' and trashed = false/);
+    assert.throws(() => G.searchQuery('  '), /chercher/);
+
+    // ---------- sign-in ----------
+    const root = fs.mkdtempSync(path.join(scratch, 'gv-'));
+    fs.writeFileSync(path.join(root, 'Note.md'), '# Note\nRien sur le budget ici.\n');
+    const vault = new Vault(root).scan();
+    const acc = new Accounts(vault);
+    await assert.rejects(() => acc.add({ type: 'google', label: 'x' }), /page de Google/);
+    await assert.rejects(() => acc.startGoogle({}), /Choisis le fichier/);
+    await assert.rejects(() => acc.driveSearch('budget'), /Aucun compte Google Drive/);
+    const flow = await acc.startGoogle({ client: JSON.stringify(CLIENT), label: 'Drive de Mathéo' });
+    const u = new URL(flow.url);
+    assert.ok(flow.url.startsWith(fake + '/auth?'));
+    assert.strictEqual(u.searchParams.get('scope'), 'https://www.googleapis.com/auth/drive.readonly', 'read only, nothing else');
+    assert.match(u.searchParams.get('redirect_uri'), /^http:\/\/127\.0\.0\.1:\d+$/);
+    assert.deepStrictEqual(['response_type', 'code_challenge_method', 'access_type', 'prompt'].map((k) => u.searchParams.get(k)), ['code', 'S256', 'offline', 'consent']);
+    assert.ok(!flow.url.includes(CLIENT.installed.client_secret), 'the secret never goes through the browser');
+    assert.strictEqual(acc.flowStatus(flow.flowId).status, 'waiting');
+    // an answer that is not the one of this sign-in changes nothing
+    assert.strictEqual((await browser(flow.url, 'code-ok', 'un-autre-state')).status, 400);
+    assert.strictEqual((await fetch(u.searchParams.get('redirect_uri') + '/favicon.ico')).status, 404);
+    assert.strictEqual(acc.flowStatus(flow.flowId).status, 'waiting');
+    const back = await browser(flow.url);
+    assert.strictEqual(back.status, 200);
+    assert.match(await back.text(), /Connexion réussie/);
+    await until(() => acc.flowStatus(flow.flowId).status !== 'waiting');
+    const st = acc.flowStatus(flow.flowId);
+    assert.strictEqual(st.status, 'done', st.error); assert.strictEqual(st.user, 'moi@gmail.com');
+    await assert.rejects(fetch(u.searchParams.get('redirect_uri') + '/?code=x&state=y'), 'the listener is closed once Google answered');
+    const id = st.accountId;
+
+    // ---------- the list of files: shared with me, and inside the shared folders ----------
+    await until(() => !acc.running.has(id) && acc.list().find((a) => a.id === id)?.lastSync);
+    let a = acc.list().find((x) => x.id === id);
+    assert.strictEqual(a.error, null);
+    assert.deepStrictEqual([a.typeLabel, a.label, a.user, a.files, a.mine], ['Google Drive', 'Drive de Mathéo', 'moi@gmail.com', 6, false]);
+    assert.ok(seen.throttled, 'a 429 was waited out');
+    assert.ok(!seen.queries.some((q) => q.startsWith("'me' in owners")), 'my own files were not asked for');
+    assert.deepStrictEqual(seen.content, [], 'no content is read by the synchronisation');
+    const drive = () => [...vault.items.values()].filter((i) => i.kind === 'drive');
+    assert.deepStrictEqual(drive().map((i) => i.title).sort(), ['Budget partagé', 'Compte rendu de réunion', 'Contrat.docx', 'Facture 2026.pdf', 'Photo de groupe.jpg', 'notes.txt']);
+    const budget = drive().find((i) => i.title === 'Budget partagé');
+    assert.match(budget.id, /^Drive\/Drive de Mathéo\/Budget partagé · [0-9a-f]{6}$/);
+    assert.deepStrictEqual([budget.drive.fileId, budget.drive.type, budget.drive.folder, budget.drive.shared, budget.drive.sharedBy], ['sheetD001', 'Google Sheets', 'Projet commun', true, 'Anne Martin <anne@ex.fr>']);
+    assert.strictEqual(drive().find((i) => i.title === 'notes.txt').drive.folder, 'Projet commun/Annexes');
+    assert.match(budget.content, /Partagé par : Anne Martin/);
+    assert.ok(!budget.content.includes('Loyer'), 'the content of the file is not in Cortex');
+    // kept outside the notes folder, the secret encrypted
+    const dir = dataDir(root);
+    assert.strictEqual(JSON.parse(fs.readFileSync(path.join(dir, 'drive', id + '.json'), 'utf8')).files.length, 6);
+    assert.deepStrictEqual(fs.readdirSync(root).filter((n) => !n.startsWith('.') && n !== '_brain'), ['Note.md'], 'nothing written in the notes folder');
+    const rawText = fs.readFileSync(path.join(dir, 'accounts.json'), 'utf8');
+    const raw = JSON.parse(rawText).find((x) => x.id === id);
+    assert.ok(raw.secret.startsWith(process.platform === 'win32' ? 'dpapi:' : 'plain:'), 'encrypted by Windows (plain only off Windows)');
+    assert.ok(!rawText.includes(CLIENT.installed.client_secret) && !rawText.includes('rt1'), 'neither the client secret nor the token in clear');
+    assert.deepStrictEqual(JSON.parse(await secrets.unprotect(raw.secret)), { refresh: 'rt1', clientSecret: CLIENT.installed.client_secret });
+    // found by name, with type:drive or in the search of the page; never mixed into the notes of the assistant
+    assert.strictEqual(vault.search('budget type:drive')[0].id, budget.id);
+    assert.ok(vault.search('budget').some((r) => r.id === budget.id));
+    assert.deepStrictEqual(vault.search('budget', { withItems: false }).map((r) => r.id), ['Note']);
+    assert.throws(() => vault.write(budget.id, 'x'), /ne se modifie pas/);
+    // loaded again from the cache at the next start, without asking Google
+    const before = seen.queries.length;
+    const vault2 = new Vault(root).scan();
+    require(repo + '/lib/items').loadItems(vault2);
+    assert.strictEqual([...vault2.items.values()].filter((i) => i.kind === 'drive').length, 6);
+    assert.strictEqual(seen.queries.length, before);
+
+    // ---------- search: Google looks into the files itself ----------
+    const found = await acc.driveSearch('fournisseur');
+    assert.deepStrictEqual(found.errors, []);
+    assert.deepStrictEqual(found.results.map((r) => [r.name, r.id, r.fileId]), [['Compte rendu de réunion', drive().find((i) => i.title === 'Compte rendu de réunion').id, 'docA00001'], ['Fournisseur hors liste', null, 'ailleurs1']]);
+    assert.strictEqual(found.results[0].account, id);
+    assert.deepStrictEqual(seen.content, [], 'searching reads no file');
+
+    // ---------- the text of one file, when asked ----------
+    const doc = await acc.driveRead({ id: found.results[0].id });
+    assert.deepStrictEqual([doc.name, doc.type, doc.text, doc.truncated, doc.note], ['Compte rendu de réunion', 'Google Docs', TEXTS.docA00001, undefined, undefined]);
+    const sheet = await acc.driveRead({ id: budget.id });
+    assert.match(sheet.text, /Loyer,650/); assert.match(sheet.note, /première feuille/);
+    assert.strictEqual((await acc.driveRead({ fileId: 'textE0001' })).text, TEXTS.textE0001);
+    assert.match((await acc.driveRead({ fileId: 'wordW0001', account: id })).text, /\S{3}/, 'a Word file is downloaded, read, then deleted');
+    assert.deepStrictEqual(fs.readdirSync(path.join(dir, 'drive', 'tmp')), [], 'no copy left');
+    const img = await acc.driveRead({ fileId: 'imgC00001' });
+    assert.strictEqual(img.text, ''); assert.match(img.note, /pas de texte lisible/);
+    assert.deepStrictEqual(seen.content, ['docA00001:text/plain', 'sheetD001:text/csv', 'textE0001:media', 'wordW0001:media'], 'an image is not downloaded');
+    await assert.rejects(() => acc.driveRead({ id: 'Note' }), /inconnu/);
+    await assert.rejects(() => acc.driveRead({ fileId: '../etc' }), /invalide/);
+    await assert.rejects(() => acc.driveRead({ fileId: 'inconnu999' }), /introuvable/);
+    assert.ok(!drive().some((i) => i.content.includes('Loyer')), 'what was read is not kept');
+
+    // ---------- my own files too: signing in again reuses the client kept with the account ----------
+    const flow2 = await acc.startGoogle({ mine: true });
+    await browser(flow2.url);
+    await until(() => acc.flowStatus(flow2.flowId).status !== 'waiting');
+    assert.strictEqual(acc.flowStatus(flow2.flowId).accountId, id, 'the same Google account, not a second one');
+    await until(() => !acc.running.has(id) && acc.list().find((x) => x.id === id).files === 8);
+    a = acc.list().find((x) => x.id === id);
+    assert.strictEqual(acc.list().filter((x) => x.type === 'google').length, 1); assert.strictEqual(a.mine, true);
+    const own = drive().find((i) => i.title === 'Mes impôts');
+    assert.deepStrictEqual([own.drive.shared, own.drive.folder], [false, 'Perso']);
+    assert.match(own.content, /Dans mon Drive/);
+
+    // ---------- the access token is renewed; a revoked access says what to do ----------
+    acc.gtok.clear();
+    seen.grants.length = 0;
+    await acc.sync(id);
+    assert.deepStrictEqual(seen.grants, ['refresh_token']);
+    assert.strictEqual(acc.list().find((x) => x.id === id).error, null);
+    revoked = true; acc.gtok.clear();
+    await acc.sync(id).catch(() => {});
+    assert.match(acc.list().find((x) => x.id === id).error, /reconnecte le compte/);
+    assert.strictEqual(drive().length, 8, 'the list already here stays');
+    await assert.rejects(() => acc.driveRead({ fileId: 'docA00001' }), /reconnecte le compte/);
+    revoked = false;
+
+    // ---------- giving up, a refusal, an answer without a durable access ----------
+    const flow3 = await acc.startGoogle({});
+    acc.cancelFlow(flow3.flowId);
+    await until(() => acc.flowStatus(flow3.flowId).status !== 'waiting');
+    assert.strictEqual(acc.flowStatus(flow3.flowId).status, 'cancelled');
+    await assert.rejects(fetch(new URL(flow3.url).searchParams.get('redirect_uri') + '/?code=x&state=y'));
+    const flow4 = await acc.startGoogle({});
+    const u4 = new URL(flow4.url);
+    await fetch(`${u4.searchParams.get('redirect_uri')}/?${new URLSearchParams({ error: 'access_denied', state: u4.searchParams.get('state') })}`);
+    await until(() => acc.flowStatus(flow4.flowId).status !== 'waiting');
+    assert.match(acc.flowStatus(flow4.flowId).error, /refusée sur la page Google/);
+    const flow5 = await acc.startGoogle({});
+    await browser(flow5.url, 'sans-jeton-durable');
+    await until(() => acc.flowStatus(flow5.flowId).status !== 'waiting');
+    assert.match(acc.flowStatus(flow5.flowId).error, /accès durable/);
+    assert.strictEqual(drive().length, 8);
+
+    // ---------- removed: nothing left ----------
+    acc.remove(id);
+    assert.strictEqual(drive().length, 0);
+    assert.ok(!fs.existsSync(path.join(dir, 'drive', id + '.json')));
+
+    // ---------- through the server: the page, the assistant (mcp.js) ----------
+    const vaultDir = fs.mkdtempSync(path.join(scratch, 'gsrv-'));
+    delete process.env.ANTHROPIC_API_KEY; delete process.env.ANTHROPIC_AUTH_TOKEN;
+    require(repo + '/lib/ai-claude').status = async () => ({ loggedIn: false });
+    srv = await require(repo + '/server').startServer({ vaultDir, port: 0, log: () => {}, remote: true });
+    const base = `http://127.0.0.1:${srv.port}`;
+    const get = (p, h = {}) => fetch(base + p, { headers: h });
+    const post = (p, body, h = {}) => fetch(base + p, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Cortex': '1', ...h }, body: JSON.stringify(body) });
+    let r = await post('/api/accounts/google', { client: 'n importe quoi' });
+    assert.strictEqual(r.status, 400); assert.match((await r.json()).error, /JSON illisible/);
+    assert.strictEqual((await get('/api/accounts/google?flow=inconnu')).status, 404);
+    r = await get('/api/drive/search?q=budget');
+    assert.strictEqual(r.status, 400); assert.match((await r.json()).error, /Aucun compte Google Drive/);
+    const f6 = await (await post('/api/accounts/google', { client: JSON.stringify(CLIENT), label: 'Drive', mine: false })).json();
+    assert.ok(f6.flowId && f6.url.startsWith(fake + '/auth?'));
+    await browser(f6.url);
+    let s6 = null;
+    await until(async () => (s6 = await (await get('/api/accounts/google?flow=' + f6.flowId)).json()).status !== 'waiting');
+    assert.strictEqual(s6.status, 'done', s6.error);
+    assert.ok(!('ctrl' in s6));
+    let mine6 = null;
+    await until(async () => (mine6 = (await (await get('/api/accounts')).json()).find((x) => x.id === s6.accountId)) && mine6.lastSync && !mine6.syncing);
+    assert.deepStrictEqual([mine6.type, mine6.files, mine6.mine], ['google', 6, false]);
+    assert.ok(!JSON.stringify(mine6).includes('SECRET'), 'the page never gets the secret back');
+    const hit = (await (await get('/api/search?q=' + encodeURIComponent('budget type:drive'))).json());
+    const hitId = (hit.results || hit)[0].id;
+    const note = await (await get('/api/note?id=' + encodeURIComponent(hitId))).json();
+    assert.deepStrictEqual([note.kind, note.drive.fileId, note.drive.account], ['drive', 'sheetD001', 'Drive']);
+    seen.content.length = 0;
+    const read = await (await post('/api/drive/read', { id: hitId })).json();
+    assert.match(read.text, /Loyer,650/);
+    assert.deepStrictEqual(seen.content, ['sheetD001:text/csv']);
+    r = await fetch(base + '/api/note', { method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-Cortex': '1' }, body: JSON.stringify({ id: hitId, content: 'x' }) });
+    assert.ok(!r.ok, 'read only'); assert.match((await r.json()).error, /ne se modifie pas/);
+    // from another device (server mode): the sign-in is refused, Google answers on the PC only
+    assert.strictEqual((await post('/api/remote/password', { password: 'mot de passe du serveur' })).status, 200);
+    const far = { 'X-Forwarded-For': '100.64.0.7', Host: 'cortex.tailnet.ts.net' };
+    const login = await post('/api/auth/login', { password: 'mot de passe du serveur' }, far);
+    const withC = { ...far, Cookie: login.headers.get('set-cookie').split(';')[0] };
+    r = await post('/api/accounts/google', { client: JSON.stringify(CLIENT) }, withC);
+    assert.strictEqual(r.status, 400); assert.match((await r.json()).error, /depuis le PC/);
+
+    // the assistant's two tools: with the app they go through it, without it they say so
+    const mcp = (env) => {
+      const child = spawn(process.execPath, [path.join(repo, 'mcp.js'), '--vault', vaultDir], { env: { ...process.env, CORTEX_CHAT_ID: '', ...env }, stdio: ['pipe', 'pipe', 'ignore'] });
+      let buf = ''; let n = 0;
+      child.stdout.on('data', (d) => { buf += d; });
+      const rpc = async (method, params) => {
+        const me = ++n;
+        child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: me, method, params }) + '\n');
+        for (let i = 0; i < 600; i++) {
+          const got = buf.split('\n').filter(Boolean).map((l) => JSON.parse(l)).find((x) => x.id === me);
+          if (got) return got.result;
+          await new Promise((ok) => setTimeout(ok, 25));
+        }
+        throw new Error('mcp: no reply to ' + method);
+      };
+      const call = async (name, args) => { const x = await rpc('tools/call', { name, arguments: args }); return x.isError ? { error: x.content[0].text } : JSON.parse(x.content[0].text); };
+      return { child, rpc, call };
+    };
+    const m1 = mcp({ CORTEX_API_URL: base });
+    const m2 = mcp({ CORTEX_API_URL: '' });
+    try {
+      const init = await m1.rpc('initialize', { protocolVersion: '2025-06-18' });
+      assert.ok(init.instructions.includes('search_drive') && init.instructions.includes('read_drive_file'));
+      const tools = (await m1.rpc('tools/list', {})).tools;
+      for (const t of ['search_drive', 'read_drive_file']) assert.ok(tools.some((x) => x.name === t), t);
+      const sd = await m1.call('search_drive', { query: 'fournisseur' });
+      assert.deepStrictEqual(sd.results.map((x) => x.fileId), ['docA00001', 'ailleurs1']);
+      assert.strictEqual((await m1.call('read_drive_file', { id: sd.results[0].id })).text, TEXTS.docA00001);
+      assert.strictEqual((await m1.call('read_drive_file', { fileId: 'ailleurs1' })).error.includes('introuvable'), true);
+      await m2.rpc('initialize', { protocolVersion: '2025-06-18' });
+      assert.match((await m2.call('search_drive', { query: 'budget' })).error, /application Cortex ouverte/);
+    } finally { m1.child.kill(); m2.child.kill(); }
+
+    // the two engines know the tools, as reading tools
+    const aiClaude = require(repo + '/lib/ai-claude');
+    for (const t of ['search_drive', 'read_drive_file']) assert.ok(aiClaude.READ_TOOLS.includes(t), t);
+    assert.ok(aiClaude.describe('mcp__cortex__read_drive_file', { id: hitId }).label);
+    for (const sys of [aiClaude.SYSTEM, require(repo + '/lib/ai').SYSTEM]) assert.ok(sys.includes('search_drive') && sys.includes('read_drive_file'));
+    console.log('google drive: OK');
+  } catch (e) { console.error(e); process.exitCode = 1; }
+  google.close(); google.closeAllConnections?.();
+  if (srv) { srv.close(); srv.server.closeAllConnections?.(); }
+  process.exit(process.exitCode || 0); // the server leaves background timers running
+});
