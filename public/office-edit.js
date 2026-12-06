@@ -166,6 +166,7 @@
     if (!st.opened || st.claudeBusy) return;
     if (!dirty) { if (!st.saving && !st.diskChanged) { st.dirty = false; setDocSave(''); } return; }
     st.dirty = true;
+    window.keepTab?.(st.id); // edited: its tab is no longer a preview
     st.edits++;
     setDocSave('dirty');
     clearTimeout(st.timer);

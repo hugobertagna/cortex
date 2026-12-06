@@ -244,6 +244,8 @@ Icône terminal ou **Ctrl+²**. PowerShell (ou ton shell sous Linux/macOS) dans 
 | Ctrl+Shift+E | Explorateur |
 | Ctrl+Alt+F | Filtrer l'explorateur |
 | Ctrl+G | Cerveau 3D |
+| Ctrl+W | Fermer l'onglet |
+| Ctrl+Tab / Ctrl+Maj+Tab | Onglet suivant / précédent |
 | Ctrl+Shift+A | Assistant Claude |
 | Ctrl+² | Terminal |
 | Ctrl+L | Panneau liens / assistant |
