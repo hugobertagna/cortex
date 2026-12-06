@@ -1047,9 +1047,9 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     if (p === '/api/accounts/microsoft/cancel' && m === 'POST') { const { flowId } = await readBody(req); accounts.cancelFlow(flowId); return send(res, 200, { ok: true }); }
     // Google Drive: the user signs in on Google's page, which answers to this PC (127.0.0.1): only from the PC itself
     if (p === '/api/accounts/google' && m === 'POST') {
-      if (req.cortexRemote) return send(res, 400, { error: 'Google Drive se connecte depuis le PC où Cortex tourne : Google y renvoie sa réponse.' });
-      const { client, label, mine, account } = await readBody(req, 64 * 1024);
-      try { return send(res, 200, await accounts.startGoogle({ client, label, mine: mine === undefined ? undefined : Boolean(mine), account: account ? String(account) : undefined })); } catch (e) { return send(res, 400, { error: e.message }); }
+      if (req.cortexRemote) return send(res, 400, { error: 'Un compte Google se connecte depuis le PC où Cortex tourne : Google y renvoie sa réponse.' });
+      const { client, label, mine, account, what } = await readBody(req, 64 * 1024);
+      try { return send(res, 200, await accounts.startGoogle({ client, label, mine: mine === undefined ? undefined : Boolean(mine), account: account ? String(account) : undefined, what: what === 'calendar' ? 'calendar' : 'drive' })); } catch (e) { return send(res, 400, { error: e.message }); }
     }
     if (p === '/api/accounts/google' && m === 'GET') {
       const f = accounts.flowStatus(q.get('flow'));

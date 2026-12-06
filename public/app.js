@@ -3390,7 +3390,12 @@ function renderActions() {
   box.classList.toggle('hidden', !aiActions.length);
   const keep = new Map([...box.querySelectorAll('[data-aid]')].filter((c) => busy.has(c.dataset.aid) && aiActions.some((a) => a.id === c.dataset.aid)).map((c) => [c.dataset.aid, c]));
   const next = document.createElement('div');
-  next.innerHTML = aiActions.map(actionCard).join('');
+  // several changes of the agenda (the times of a season's matches…): one click may validate them all
+  const ready = aiActions.filter((a) => a.type === 'event_update' && !a.blocked);
+  const allBar = ready.length > 1 ? `<div class="psugg"><div class="psugg-head"><span>Agenda · ${ready.length} changements prêts</span></div>
+    <div class="psugg-why">Vérifie les cartes ci-dessous, puis valide-les une par une ou toutes d'un coup.</div>
+    <div class="psugg-actions"><button data-act-all="event_update" class="go">Tout modifier (${ready.length})</button></div></div>` : '';
+  next.innerHTML = allBar + aiActions.map(actionCard).join('');
   for (const card of [...next.children]) if (keep.has(card.dataset.aid)) card.replaceWith(keep.get(card.dataset.aid));
   box.replaceChildren(...next.children);
 }
@@ -3424,6 +3429,17 @@ function sendMailCard(card, a, b, confirmUnknown = false) {
   }, 1000);
 }
 $('#aiActions').addEventListener('click', async (e) => {
+  const all = e.target.closest('button[data-act-all]');
+  if (all) {
+    all.disabled = true;
+    let done = 0;
+    const failed = [];
+    for (const a of aiActions.filter((x) => x.type === 'event_update' && !x.blocked)) {
+      try { await api('/api/actions/event', { method: 'POST', body: { id: a.id } }); done++; } catch (err) { failed.push(`« ${a.current.title} » : ${err.message}`); }
+    }
+    toast(failed.length ? `${done} modifié${done > 1 ? 's' : ''}, ${failed.length} en échec. ${failed[0]}` : `${done} événements modifiés`, failed.length ? 9000 : 3500);
+    return;
+  }
   const b = e.target.closest('button[data-act]');
   if (!b) return;
   const card = b.closest('[data-aid]');
@@ -3475,7 +3491,7 @@ function onProfileEvent(suggestions) {
 }
 
 // ---------------- connected accounts: Gmail, Google / Outlook / iCloud calendars ----------------
-const ACC_ICON = { gmail: icon('mail'), ics: icon('calendar'), caldav: icon('cloud'), outlook: icon('mail'), google: icon('folder') };
+const ACC_ICON = { gmail: icon('mail'), ics: icon('calendar'), caldav: icon('cloud'), outlook: icon('mail'), google: icon('folder'), gcal: icon('calendar') };
 const ACC_FORMS = {
   gmail: { type: 'gmail', html: `<ol>
       <li>Active la <b>validation en deux étapes</b> de ton compte Google (obligatoire pour l'étape suivante).</li>
@@ -3490,7 +3506,20 @@ const ACC_FORMS = {
       <li>À gauche, clique ton agenda, puis <b>Intégrer l'agenda</b>.</li>
       <li>Copie l'<b>adresse secrète au format iCal</b> (elle finit par <code>basic.ics</code>). Un lien par agenda.</li></ol>
     <label>Adresse secrète iCal<input name="url" required placeholder="https://calendar.google.com/calendar/ical/…/private-…/basic.ics"></label>
-    <label>Nom affiché<input name="label" value="Google Agenda"></label>` },
+    <label>Nom affiché<input name="label" value="Google Agenda"></label>
+    <div class="warn">Par ce lien, l'agenda est en lecture seule : l'assistant le lit mais ne peut rien y changer.</div>
+    <div class="alt">Pour que l'assistant puisse aussi <b>modifier</b> ton agenda : <a href="#" data-acc-switch="gcal">connexion officielle Google</a>.</div>` },
+  // Google Agenda with Google's own sign-in: read through the API, and changed when the user validates a card of the assistant
+  gcal: { type: 'google', what: 'calendar', html: `<div>Tes agendas Google avec la connexion officielle Google : tu te connectes sur le site de Google, Cortex ne voit jamais ton mot de passe. Cortex lit tes événements, et <b>l'assistant peut en ajouter, en déplacer ou en supprimer</b> : il te montre chaque changement sur une carte, et rien ne bouge dans ton agenda sans ton clic.</div>
+    <details id="gdGuide"><summary><b>Avant de te connecter : autoriser l'agenda chez Google</b> (≈ 2 min, une seule fois)</summary><ol>
+      <li>Si Cortex n'est pas encore inscrit chez Google, fais d'abord les étapes de <a href="#" data-acc-switch="gdrive">Google Drive</a> (projet, écran d'autorisation, client « Application de bureau »).</li>
+      <li>Dans ton projet, ouvre <a href="#" data-ext="https://console.cloud.google.com/apis/library/calendar-json.googleapis.com">la fiche « Google Calendar API »</a> et clique <b>Activer</b>.</li>
+      <li>Si l'agenda est sur une autre adresse Google que celle déjà connectée, ajoute cette adresse aux <b>utilisateurs de test</b> : <a href="#" data-ext="https://console.cloud.google.com/auth/audience">Google Auth Platform → Audience</a>.</li>
+      <li>Clique « Se connecter avec Google », choisis le compte de l'agenda et <b>laisse cochées les cases de l'agenda</b> sur la page Google.</li></ol></details>
+    <label id="gdFileRow">Fichier téléchargé chez Google (JSON)<input name="clientFile" type="file" accept=".json,application/json"></label>
+    <label>Nom affiché<input name="label" value="Google Agenda"></label>
+    <div class="warn">Si cet agenda est déjà branché par son lien iCal, retire l'ancien une fois connecté (bouton « Retirer » sur sa ligne) : sinon tes événements apparaîtront en double.</div>
+    <div class="alt"><a href="#" data-acc-switch="google">← Lecture seule, sans connexion Google : par le lien iCal de l'agenda</a></div>`, submit: 'Se connecter avec Google' },
   gdrive: { type: 'google', html: `<div>Les fichiers de ton Google Drive, <b>y compris ceux qu'on t'a partagés</b>, avec la connexion officielle Google : tu te connectes sur le site de Google, Cortex ne voit jamais ton mot de passe. <b>Lecture seule</b> : Cortex ne modifie et ne supprime rien dans ton Drive.</div>
     <details id="gdGuide"><summary><b>Première fois : inscrire Cortex chez Google</b> (≈ 10 min, une seule fois, gratuit)</summary><ol>
       <li>Ouvre <a href="#" data-ext="https://console.cloud.google.com/projectcreate">console.cloud.google.com</a> avec ton compte Google et crée un projet nommé <code>Cortex</code>.</li>
@@ -3547,7 +3576,7 @@ function renderAccounts() {
   }).join('') : '<div class="acc-empty">Aucun compte connecté. Branche tes mails et tes agendas : l\'assistant pourra répondre à « qu\'est-ce que j\'ai demain ? » ou « est-ce que j\'ai reçu la facture de… ».</div>';
 }
 function renderAccForm() {
-  $$('#accTypes [data-acc]').forEach((b) => b.classList.toggle('active', b.dataset.acc === accState.kind.replace('Ics', '')));
+  $$('#accTypes [data-acc]').forEach((b) => b.classList.toggle('active', b.dataset.acc === (accState.kind === 'gcal' ? 'google' : accState.kind.replace('Ics', ''))));
   const f = ACC_FORMS[accState.kind];
   $('#accForm').innerHTML = f.html + `<div class="row"><button class="btn-primary" type="submit">${f.submit || 'Vérifier et ajouter'}</button><span class="msg" id="accMsg"></span></div>`;
   if (accState.kind === 'outlook') {
@@ -3557,21 +3586,26 @@ function renderAccForm() {
       if (!s.msClientId) $('#msGuide')?.setAttribute('open', '');
     }).catch(() => {});
   }
-  if (accState.kind === 'gdrive') {
-    // already registered with Google: the file kept with the first account is used again
-    if (accState.list.some((a) => a.type === 'google')) $('#gdFileRow').firstChild.textContent = 'Fichier téléchargé chez Google (facultatif : celui du compte déjà connecté est repris)';
-    else { $('#gdGuide').setAttribute('open', ''); $('#accForm [name=clientFile]').required = true; }
+  if (accState.kind === 'gdrive' || accState.kind === 'gcal') {
+    // already registered with Google: the file kept with the first account (Drive or Agenda) is used again
+    const known = accState.list.some((a) => a.type === 'google' || a.type === 'gcal');
+    if (known) $('#gdFileRow').firstChild.textContent = 'Fichier téléchargé chez Google (facultatif : celui du compte déjà connecté est repris)';
+    else $('#accForm [name=clientFile]').required = true;
+    // the calendar needs one more step at Google the first time, even when the Drive is already connected
+    if (!known || (accState.kind === 'gcal' && !accState.list.some((a) => a.type === 'gcal'))) $('#gdGuide').setAttribute('open', '');
   }
 }
 // Google Drive: the sign-in happens on Google's page, which answers to Cortex on this PC
 // account: the one to sign in again (« Reconnecter »), with the client kept with it
-async function googleSignIn({ client, label, mine, account }) {
-  const flow = await api('/api/accounts/google', { method: 'POST', body: { client, label, mine, account } });
+// what: 'calendar' for a Google Agenda (read, and changed at the user's click), else the Drive (read only)
+async function googleSignIn({ client, label, mine, account, what }) {
+  const flow = await api('/api/accounts/google', { method: 'POST', body: { client, label, mine, account, what } });
+  const agenda = what === 'calendar';
   accState.flow = flow.flowId;
   const open = () => (desktop ? desktop.openExternal(flow.url) : window.open(flow.url, '_blank', 'noopener'));
   $('#accForm').innerHTML = `<div class="ms-code"><b>Connecte-toi sur la page Google</b>
     <div class="row" style="margin-top:12px"><button type="button" class="btn-primary" id="gdOpen">Ouvrir la page Google</button><button type="button" class="link-btn" id="gdCancel">Annuler</button></div>
-    <small>Choisis ton compte. Si Google affiche « Google n'a pas validé cette application », clique <b>Continuer</b> : c'est ta propre inscription. Puis autorise Cortex à consulter ton Drive. Cette fenêtre se met à jour toute seule.</small></div>`;
+    <small>Choisis ton compte. Si Google affiche « Google n'a pas validé cette application », clique <b>Continuer</b> : c'est ta propre inscription. Puis ${agenda ? 'laisse cochées les cases de l\'agenda et autorise Cortex' : 'autorise Cortex à consulter ton Drive'}. Cette fenêtre se met à jour toute seule.</small></div>`;
   $('#gdOpen').onclick = open;
   $('#gdCancel').onclick = () => { api('/api/accounts/google/cancel', { method: 'POST', body: { flowId: flow.flowId } }).catch(() => {}); accState.flow = null; renderAccForm(); };
   open();
@@ -3582,10 +3616,10 @@ async function googleSignIn({ client, label, mine, account }) {
     if (!st || st.status === 'waiting') continue;
     accState.flow = null;
     if (st.status === 'done') {
-      $('#accForm').innerHTML = `<div class="ms-code"><b>Connecté${st.user ? ' : ' + esc(st.user) : ''}</b><small>Cortex récupère la liste de tes fichiers Google Drive.</small></div>`;
+      $('#accForm').innerHTML = `<div class="ms-code"><b>Connecté${st.user ? ' : ' + esc(st.user) : ''}</b><small>${agenda ? 'Cortex récupère tes événements. Si cet agenda était déjà branché par un lien iCal, retire l\'ancien (bouton « Retirer ») pour ne pas voir tes événements en double.' : 'Cortex récupère la liste de tes fichiers Google Drive.'}</small></div>`;
       accState.list = await api('/api/accounts').catch(() => accState.list);
       renderAccounts();
-      setTimeout(renderAccForm, 4000);
+      setTimeout(renderAccForm, agenda ? 12000 : 4000);
     } else {
       renderAccForm();
       if (st.status === 'error') { $('#accMsg').className = 'msg err'; $('#accMsg').textContent = st.error; }
@@ -3779,7 +3813,7 @@ $('#accForm').addEventListener('submit', async (e) => {
     try {
       const file = form.get('clientFile'); // read here, sent once to Cortex on this PC, which keeps it encrypted
       if (file && file.size > 100 * 1024) throw new Error('Ce fichier est trop gros pour être celui de Google : choisis le JSON téléchargé à la création du client.');
-      await googleSignIn({ client: file && file.size ? await file.text() : '', label: body.label, mine: form.has('mine') });
+      await googleSignIn({ client: file && file.size ? await file.text() : '', label: body.label, mine: form.has('mine'), what: ACC_FORMS[accState.kind].what });
     } catch (err) { btn.disabled = false; $('#accMsg').className = 'msg err'; $('#accMsg').textContent = err.message; }
     return;
   }
@@ -3803,10 +3837,10 @@ $('#accList').addEventListener('click', async (e) => {
   if (b.dataset.aact === 'sync') await api('/api/accounts/sync', { method: 'POST', body: { id } }).catch((err) => toast(err.message));
   else if (b.dataset.aact === 'reconnect') {
     // Google ended the access: the same sign-in again, without choosing the file a second time
-    accState.kind = 'gdrive';
+    accState.kind = a?.type === 'gcal' ? 'gcal' : 'gdrive';
     renderAccForm();
     $('#accForm').scrollIntoView({ block: 'nearest' });
-    googleSignIn({ account: id }).catch((err) => { renderAccForm(); $('#accMsg').className = 'msg err'; $('#accMsg').textContent = err.message; });
+    googleSignIn({ account: id, what: a?.type === 'gcal' ? 'calendar' : undefined }).catch((err) => { renderAccForm(); $('#accMsg').className = 'msg err'; $('#accMsg').textContent = err.message; });
   } else if (confirm(a?.type === 'google' ? `Retirer « ${a.label} » ?\nLa liste de ses fichiers est effacée de Cortex (rien n'est touché dans Google Drive).`
     : `Retirer « ${a?.label} » ?\nSes mails / événements sont effacés de Cortex (rien n'est touché sur ${a?.type === 'gmail' ? 'Gmail' : 'l\'agenda'}).`)) {
     await api('/api/accounts?id=' + encodeURIComponent(id), { method: 'DELETE' }).catch((err) => toast(err.message));
