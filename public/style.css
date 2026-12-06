@@ -460,6 +460,7 @@ kbd { font: 10.5px var(--mono); color: var(--fg3); border: 1px solid var(--line2
 .acc-item .bar i { display: block; height: 100%; background: var(--accent); transition: width .4s; }
 .acc-item button { font-size: 11.5px; padding: 3px 9px; border-radius: 6px; border: 1px solid var(--line2); background: var(--bg2); color: var(--fg2); }
 .acc-item button:hover { color: var(--fg); }
+.acc-item button.go { background: var(--fg); border-color: var(--fg); color: #000; font-weight: 600; }
 .acc-empty { color: var(--fg3); font-size: 12.5px; padding: 4px 2px 8px; }
 .acc-add { margin-top: 16px; border-top: 1px solid var(--line); padding-top: 12px; }
 .acc-add-title { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--fg3); margin-bottom: 8px; }

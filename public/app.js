@@ -3541,7 +3541,7 @@ function renderAccounts() {
     return `<div class="acc-item" data-aid="${esc(a.id)}"><span class="ico">${ACC_ICON[a.type] || '•'}</span>
       <div class="main"><div class="name">${esc(a.label)}<small>${esc(a.typeLabel)}${a.user ? ' · ' + esc(a.user) : ''}</small></div>
       <div class="st ${a.error && !s ? 'err' : ''}">${esc(st)}</div>${s && s.total ? `<div class="bar"><i style="width:${Math.round((s.done / s.total) * 100)}%"></i></div>` : ''}</div>
-      <button data-aact="sync" ${s ? 'disabled' : ''}>Synchroniser</button><button data-aact="remove">Retirer</button></div>`;
+      ${a.relogin && !s ? '<button data-aact="reconnect" class="go">Reconnecter</button>' : ''}<button data-aact="sync" ${s ? 'disabled' : ''}>Synchroniser</button><button data-aact="remove">Retirer</button></div>`;
   }).join('') : '<div class="acc-empty">Aucun compte connecté. Branche tes mails et tes agendas : l\'assistant pourra répondre à « qu\'est-ce que j\'ai demain ? » ou « est-ce que j\'ai reçu la facture de… ».</div>';
 }
 function renderAccForm() {
@@ -3562,8 +3562,9 @@ function renderAccForm() {
   }
 }
 // Google Drive: the sign-in happens on Google's page, which answers to Cortex on this PC
-async function googleSignIn({ client, label, mine }) {
-  const flow = await api('/api/accounts/google', { method: 'POST', body: { client, label, mine } });
+// account: the one to sign in again (« Reconnecter »), with the client kept with it
+async function googleSignIn({ client, label, mine, account }) {
+  const flow = await api('/api/accounts/google', { method: 'POST', body: { client, label, mine, account } });
   accState.flow = flow.flowId;
   const open = () => (desktop ? desktop.openExternal(flow.url) : window.open(flow.url, '_blank', 'noopener'));
   $('#accForm').innerHTML = `<div class="ms-code"><b>Connecte-toi sur la page Google</b>
@@ -3798,7 +3799,13 @@ $('#accList').addEventListener('click', async (e) => {
   const id = b.closest('[data-aid]').dataset.aid;
   const a = accState.list.find((x) => x.id === id);
   if (b.dataset.aact === 'sync') await api('/api/accounts/sync', { method: 'POST', body: { id } }).catch((err) => toast(err.message));
-  else if (confirm(a?.type === 'google' ? `Retirer « ${a.label} » ?\nLa liste de ses fichiers est effacée de Cortex (rien n'est touché dans Google Drive).`
+  else if (b.dataset.aact === 'reconnect') {
+    // Google ended the access: the same sign-in again, without choosing the file a second time
+    accState.kind = 'gdrive';
+    renderAccForm();
+    $('#accForm').scrollIntoView({ block: 'nearest' });
+    googleSignIn({ account: id }).catch((err) => { renderAccForm(); $('#accMsg').className = 'msg err'; $('#accMsg').textContent = err.message; });
+  } else if (confirm(a?.type === 'google' ? `Retirer « ${a.label} » ?\nLa liste de ses fichiers est effacée de Cortex (rien n'est touché dans Google Drive).`
     : `Retirer « ${a?.label} » ?\nSes mails / événements sont effacés de Cortex (rien n'est touché sur ${a?.type === 'gmail' ? 'Gmail' : 'l\'agenda'}).`)) {
     await api('/api/accounts?id=' + encodeURIComponent(id), { method: 'DELETE' }).catch((err) => toast(err.message));
     accState.list = await api('/api/accounts').catch(() => []);
