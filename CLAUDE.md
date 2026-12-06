@@ -21,6 +21,7 @@ Second cerveau local en Markdown : appli Electron + serveur Node, interface sans
 
 ## Repères dans le code
 - `lib/vault.js` : notes, PDF, documents, sources branchées (« volumes »), y compris imbriquées (un fichier appartient à la source la plus profonde).
+- `lib/cloud.js` (fichiers « en ligne uniquement » : attributs Windows pour OneDrive ; sur le disque de Google Drive pour ordinateur, où aucun attribut ne les distingue, tout fichier l'est sauf ceux que l'utilisateur a demandé à lire ou que Cortex a écrits, retenus dans `cloud-read.json` des données locales tant qu'ils n'ont pas changé ; `onStreamDisk` de `lib/places.js` reconnaît ce disque). Testé par `test_cloud` sur un disque simulé : le vrai disque se vérifie à la main.
 - `lib/machine.js`, `lib/share.js`, `lib/catalogue.js`, `lib/conflicts.js` : plusieurs PC sur un même vault synchronisé.
 - `lib/accounts.js`, `lib/mail.js`, `lib/microsoft.js`, `lib/calendar.js`, `lib/items.js` : mails et agendas.
 - `lib/search.js` (recherche), `lib/semantic.js` (recherche par le sens), `lib/history.js` (versions), `lib/profile.js` (note « Moi »).

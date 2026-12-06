@@ -31,7 +31,6 @@ const term = require('./lib/term'); // integrated terminal
 const office = require('./lib/office'); // the assistant's right to edit the open Word, Excel or PowerPoint file
 const officePdf = require('./lib/office-pdf'); // Word, Excel, PowerPoint -> PDF with the Office program or LibreOffice
 const officePreview = require('./lib/office-preview'); // faithful preview of Excel and PowerPoint files (PDF cache of this PC)
-const { CloudCheck } = require('./lib/cloud');
 const onlyoffice = require('./lib/onlyoffice'); // the Excel / PowerPoint editor: downloaded on demand, served on its own origin
 
 // Which engine answers: the Claude account when signed in, else an API key if one is set.
@@ -606,8 +605,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     // A file that is online only is never read (that would download it): its attributes, or its text never read, say so.
     const cloudOnly = async (n) => {
       if (n.textStatus === 'cloud') return true;
-      vault.cloud = vault.cloud || new CloudCheck();
-      return vault.cloud.isCloudOnly(n.file);
+      return vault.cloudCheck().isCloudOnly(n.file);
     };
     // the Excel / PowerPoint editor: its state, and its download when the user asks for it (never on its own)
     if (p === '/api/onlyoffice' && m === 'GET') return send(res, 200, await ooStatus(req.cortexRemote));
