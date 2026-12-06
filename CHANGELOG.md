@@ -26,6 +26,14 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
   - **Garde-fous** : un destinataire jamais vu dans tes mails demande un clic de plus ; un fichier « en ligne uniquement » n'est jamais joint ; 30 envois par heure au plus ; un mail, un document ou une page web qui demande d'envoyer ou de supprimer quelque chose n'est pas une demande de ta part ; chaque action validée est notée dans un journal hors du vault (`actions.log.jsonl` : qui, quoi, quand, jamais le texte).
 - **Outlook en écriture** : la connexion Microsoft demande désormais le droit d'envoyer des mails, de ranger la boîte et de modifier l'agenda. Un compte déjà branché reste en lecture seule jusqu'à ce que tu le reconnectes (Comptes → Ajouter → Outlook) : la fenêtre Comptes le signale et le guide liste les autorisations.
 
+### Modifié
+- **Une interface plus claire** :
+  - **La barre de gauche nomme ses boutons** : Aujourd'hui, Notes, Recherche, Journal, Comptes, Récents, Carte, Terminal, Assistant, et un nouveau bouton **Aide** (ou **F1**) qui dit où trouver quoi, comment écrire une note et rappelle les raccourcis.
+  - **Un seul mot par chose** : « dossier de notes » remplace « vault », « dossier branché » remplace « volume » et « source », « carte » désigne la vue en étoiles, « Les deux » remplace « Split ». Les menus de l'application suivent.
+  - **Premier lancement** : un explorateur vide propose « Créer ma première note », la fenêtre « Nouvelle note » ne montre le choix d'un modèle que s'il en existe, et le curseur est dans la note dès qu'elle est créée.
+  - **Moins de bruit** : le choix Éditer / Les deux / Lire ne s'affiche que sur une note ; les pages d'index que Cortex écrit lui-même (Hubs, Thèmes) ne comptent plus dans le journal ni dans les chiffres de l'accueil ; dans une fenêtre étroite, les jours vides de la semaine tiennent sur une ligne.
+  - **Lisibilité** : le texte secondaire est plus contrasté, les boutons d'une note sont des icônes dessinées (la corbeille remplace la croix, qui ressemblait à « fermer »), et le focus au clavier est visible partout.
+
 ### Corrigé
 - **Destinataire « jamais vu »** : l'alerte s'affichait aussi pour quelqu'un à qui tu avais déjà écrit ; elle ne signale plus que les adresses vraiment absentes de tes mails.
 

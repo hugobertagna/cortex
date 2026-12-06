@@ -122,17 +122,17 @@ async function openVault(dir) {
 
 // VS Code "Open Folder…": the chosen folder becomes the vault
 async function chooseVault() {
-  return openVault(await pickFolder('Ouvrir un dossier comme vault'));
+  return openVault(await pickFolder('Ouvrir un autre dossier de notes'));
 }
 
 // VS Code "Add Folder to Workspace…": the folder is mounted into the current brain, files stay in place
 async function addFolder() {
   if (!srv) return;
-  const dir = await pickFolder('Ajouter un dossier au cerveau');
+  const dir = await pickFolder('Brancher un dossier au cerveau');
   if (!dir) return;
   const r = await fetch(srv.url + '/api/mounts', { method: 'POST', headers: { 'X-Cortex': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ path: dir }) })
     .then((x) => x.json()).catch((err) => ({ error: err.message }));
-  dialog.showMessageBox(win, { type: r.error ? 'error' : 'info', title: 'Cortex', message: r.error ? r.error : `« ${r.name} » ajouté au cerveau (${r.notes} notes)` });
+  dialog.showMessageBox(win, { type: r.error ? 'error' : 'info', title: 'Cortex', message: r.error ? r.error : `« ${r.name} » est branché au cerveau (${r.notes} notes)` });
 }
 
 // IPC for the page (only from our own local server page)
@@ -278,7 +278,7 @@ function buildMenu() {
         { label: 'Nouvelle note', accelerator: 'CmdOrCtrl+N', registerAccelerator: false, click: () => runInPage("document.querySelector('#btnNew').click()") },
         { label: 'Journal du jour', accelerator: 'CmdOrCtrl+J', registerAccelerator: false, click: () => runInPage("document.querySelector('#btnDaily').click()") },
         { type: 'separator' },
-        { label: 'Ouvrir un dossier…', accelerator: 'CmdOrCtrl+Shift+O', click: chooseVault },
+        { label: 'Ouvrir un autre dossier de notes…', accelerator: 'CmdOrCtrl+Shift+O', click: chooseVault },
         {
           label: 'Ouvrir récent',
           submenu: (() => {
@@ -288,10 +288,10 @@ function buildMenu() {
               : [{ label: 'Aucun', enabled: false }];
           })(),
         },
-        { label: 'Ajouter un dossier au cerveau…', click: addFolder },
-        { label: 'Gérer le cerveau…', accelerator: 'CmdOrCtrl+Shift+M', click: () => runInPage('openVaultManager()') },
+        { label: 'Brancher un dossier au cerveau…', click: addFolder },
+        { label: 'Gérer les dossiers…', accelerator: 'CmdOrCtrl+Shift+M', click: () => runInPage('openVaultManager()') },
         { type: 'separator' },
-        { label: 'Afficher le vault dans l\'Explorateur', click: () => shell.openPath(currentVault()) },
+        { label: 'Afficher le dossier de notes dans l\'Explorateur', click: () => shell.openPath(currentVault()) },
         { label: 'Exporter la note en PDF', accelerator: 'CmdOrCtrl+Shift+P', click: () => runInPage("document.querySelector('#btnPrint').click()") },
         { type: 'separator' },
         { role: 'quit', label: 'Quitter' },
@@ -307,7 +307,7 @@ function buildMenu() {
     {
       label: 'Affichage',
       submenu: [
-        { label: 'Graphe global', accelerator: 'CmdOrCtrl+G', registerAccelerator: false, click: () => runInPage("document.querySelector('#btnGraph').click()") },
+        { label: 'Carte du cerveau', accelerator: 'CmdOrCtrl+G', registerAccelerator: false, click: () => runInPage("document.querySelector('#btnGraph').click()") },
         { type: 'separator' },
         { role: 'reload', label: 'Recharger' },
         { role: 'toggleDevTools', label: 'Outils de développement' },
@@ -318,7 +318,7 @@ function buildMenu() {
       ],
     },
     {
-      label: 'IA',
+      label: 'Assistant',
       submenu: [
         {
           label: 'Copier la commande d\'installation MCP (Claude Code)',
@@ -340,8 +340,8 @@ function buildMenu() {
             });
           },
         },
-        { label: 'Sources branchées (.cortex.json)', click: () => shell.openPath(path.join(currentVault(), '.cortex.json')) },
-        { label: 'Ouvrir l\'index IA (_brain/INDEX.md)', click: () => shell.openPath(path.join(currentVault(), '_brain', 'INDEX.md')) },
+        { label: 'Dossiers branchés (.cortex.json)', click: () => shell.openPath(path.join(currentVault(), '.cortex.json')) },
+        { label: 'Ouvrir l\'index de l\'assistant (_brain/INDEX.md)', click: () => shell.openPath(path.join(currentVault(), '_brain', 'INDEX.md')) },
         { label: 'Ouvrir le journal de Cortex', click: () => shell.openPath(LOG) },
       ],
     },
