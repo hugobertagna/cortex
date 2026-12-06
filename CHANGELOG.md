@@ -5,6 +5,8 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 
 ## [Non publié]
 
+## [1.7.0] - 2026-12-07
+
 ### Ajouté
 - **Google Agenda modifiable par l'assistant.** Comptes → Agenda Google → « connexion officielle Google » : tu te connectes sur la page de Google (la même inscription que pour Google Drive, avec l'API « Google Calendar » activée dans ton projet), et Cortex lit tes agendas Google par l'API au lieu du lien iCal. L'assistant peut alors y ajouter, déplacer ou supprimer un événement, comme il le faisait déjà pour iCloud et Outlook : chaque changement arrive sur une carte, et rien ne bouge dans ton agenda sans ton clic. Un agenda qu'on t'a seulement partagé reste en lecture seule, et la carte le dit. Le lien iCal reste possible, en lecture seule.
 - **« Tout modifier ».** Quand l'assistant prépare plusieurs changements d'agenda d'un coup (les horaires de tous tes matchs, par exemple), un bouton les valide tous en un clic, après que tu as relu les cartes.
