@@ -37,6 +37,7 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 - **Outlook en écriture** : la connexion Microsoft demande désormais le droit d'envoyer des mails, de ranger la boîte et de modifier l'agenda. Un compte déjà branché reste en lecture seule jusqu'à ce que tu le reconnectes (Comptes → Ajouter → Outlook) : la fenêtre Comptes le signale et le guide liste les autorisations.
 
 ### Modifié
+- **L'assistant n'emprunte au compte Claude que son intelligence** : il ne travaille qu'avec ce que tu as connecté dans Cortex (tes notes, tes dossiers branchés, tes comptes de mail et d'agenda, le web si tu l'as activé). Les connecteurs du compte Claude lui-même (un Drive, une boîte mail, un agenda reliés sur claude.ai, peut-être ceux de quelqu'un d'autre quand le compte est partagé) ne sont plus jamais chargés, ni par l'assistant ni par Claude Code lancé dans le terminal de Cortex.
 - **Une interface plus claire** :
   - **La barre de gauche nomme ses boutons** : Aujourd'hui, Notes, Recherche, Journal, Comptes, Récents, Carte, Terminal, Assistant, et un nouveau bouton **Aide** (ou **F1**) qui dit où trouver quoi, comment écrire une note et rappelle les raccourcis.
   - **Un seul mot par chose** : « dossier de notes » remplace « vault », « dossier branché » remplace « volume » et « source », « carte » désigne la vue en étoiles, « Les deux » remplace « Split ». Les menus de l'application suivent.
