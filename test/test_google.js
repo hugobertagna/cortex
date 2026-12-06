@@ -37,7 +37,7 @@ const ALL = [...SHARED, ...IN_F1, ...IN_F2, ...OWN];
 const TEXTS = { docA00001: 'Décision : on garde le fournisseur actuel.', sheetD001: 'Poste,Montant\nLoyer,650\n', textE0001: 'Penser à rappeler Anne.', ownH00001: 'Déclaration 2026.', ownI00001: 'tout en haut' };
 
 const seen = { queries: [], content: [], grants: [], throttled: false, challenge: '', redirect: '' };
-let revoked = false; let atN = 0;
+let revoked = false; let atN = 0; let who = moi;
 const json = (res, code, o, h = {}) => { res.writeHead(code, { 'Content-Type': 'application/json', ...h }); res.end(JSON.stringify(o)); };
 const google = http.createServer((req, res) => {
   let body = ''; req.on('data', (c) => (body += c)); req.on('end', () => {
@@ -58,7 +58,7 @@ const google = http.createServer((req, res) => {
     }
     if (!/^Bearer at\d+$/.test(req.headers.authorization || '')) return json(res, 401, { error: { message: 'Invalid Credentials' } });
     const p = u.pathname.replace('/drive/v3', '');
-    if (p === '/about') return json(res, 200, { user: moi });
+    if (p === '/about') return json(res, 200, { user: who });
     if (p === '/files') {
       const q = u.searchParams.get('q');
       seen.queries.push(q);
@@ -224,12 +224,33 @@ google.listen(0, '127.0.0.1', async () => {
     await acc.sync(id);
     assert.deepStrictEqual(seen.grants, ['refresh_token']);
     assert.strictEqual(acc.list().find((x) => x.id === id).error, null);
+    assert.strictEqual(acc.list().find((x) => x.id === id).relogin, false);
     revoked = true; acc.gtok.clear();
+    // noticed while reading a file: said on the account at once, with « Reconnecter »
+    await assert.rejects(() => acc.driveRead({ fileId: 'docA00001' }), /reconnecte le compte/);
+    assert.deepStrictEqual([acc.list().find((x) => x.id === id).relogin, /Reconnecter/.test(acc.list().find((x) => x.id === id).error)], [true, true]);
     await acc.sync(id).catch(() => {});
     assert.match(acc.list().find((x) => x.id === id).error, /reconnecte le compte/);
+    assert.strictEqual(acc.list().find((x) => x.id === id).relogin, true);
     assert.strictEqual(drive().length, 8, 'the list already here stays');
-    await assert.rejects(() => acc.driveRead({ fileId: 'docA00001' }), /reconnecte le compte/);
     revoked = false;
+    // « Reconnecter » : the same account, its client and its choices, without the file
+    await assert.rejects(() => acc.startGoogle({ account: 'inconnu' }), /introuvable/);
+    who = anne; // signed in with someone else's Google account: refused, nothing changes
+    const flowW = await acc.startGoogle({ account: id });
+    await browser(flowW.url);
+    await until(() => acc.flowStatus(flowW.flowId).status !== 'waiting');
+    assert.match(acc.flowStatus(flowW.flowId).error, /anne@ex\.fr, pas avec moi@gmail\.com/);
+    assert.deepStrictEqual([acc.list().length, acc.list()[0].relogin, acc.list()[0].user], [1, true, 'moi@gmail.com']);
+    who = moi;
+    const flowR = await acc.startGoogle({ account: id });
+    await browser(flowR.url);
+    await until(() => acc.flowStatus(flowR.flowId).status !== 'waiting');
+    assert.deepStrictEqual([acc.flowStatus(flowR.flowId).status, acc.flowStatus(flowR.flowId).accountId], ['done', id]);
+    await until(() => !acc.running.has(id) && acc.list().find((x) => x.id === id).error === null);
+    a = acc.list().find((x) => x.id === id);
+    assert.deepStrictEqual([a.relogin, a.mine, a.files, a.label], [false, true, 8, 'Drive de Mathéo'], 'back, with my own files still asked for');
+    assert.ok(!fs.readFileSync(path.join(dir, 'accounts.json'), 'utf8').includes('relogin'), 'the mark is gone from the file');
 
     // ---------- giving up, a refusal, an answer without a durable access ----------
     const flow3 = await acc.startGoogle({});
