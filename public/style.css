@@ -117,6 +117,22 @@ kbd { font: 10.5px var(--mono); color: var(--fg3); border: 1px solid var(--line2
 .seg { display: flex; margin-right: 6px; }
 .layout:not([data-main="note"]) #modeSeg { display: none; }
 /* onglets de la zone centrale (public/tabs.js) : le trait de « Liens / Assistant » sous celui qui est à l'écran ; un aperçu a son nom en italique */
+/* la zone centrale : la vue de l'onglet et, à côté, une seconde note en lecture seule */
+.stage { flex: 1; min-height: 0; display: flex; }
+.stage > .note-view, .stage > .home { min-width: 0; }
+.side-view { flex: none; width: var(--side-w, 42%); min-width: 260px; max-width: 70%; position: relative; display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--line); }
+.side-grip { position: absolute; left: -3px; top: 0; bottom: 0; width: 6px; cursor: col-resize; z-index: 2; }
+.side-grip:hover, .stage.resizing .side-grip { background: var(--accent-dim); }
+.stage.resizing { user-select: none; cursor: col-resize; }
+.stage.resizing iframe { pointer-events: none; }
+.side-head { flex: none; display: flex; align-items: center; gap: 4px; padding: 10px 10px 8px 22px; border-bottom: 1px solid var(--line); }
+.side-titles { flex: 1; min-width: 0; }
+.side-titles .crumb { margin-left: 0; }
+.side-title { display: block; font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.side-body { flex: 1; min-height: 0; overflow: auto; padding: 16px 22px 30vh; }
+.side-body.fill { padding: 0; overflow: hidden; }
+.side-body iframe { display: block; width: 100%; height: 100%; border: 0; background: #1a1a1d; }
+.side-empty { color: var(--fg3); font-size: 12.5px; }
 .tabbar { flex: none; display: flex; align-items: stretch; height: 34px; border-bottom: 1px solid var(--line); }
 .tab-home { flex: none; width: 40px; display: grid; place-items: center; background: none; border: 0; border-right: 1px solid var(--line); border-bottom: 1.5px solid transparent; margin-bottom: -1px; color: var(--fg3); }
 .tab-home svg, .tab-x svg { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
@@ -136,6 +152,8 @@ kbd { font: 10.5px var(--mono); color: var(--fg3); border: 1px solid var(--line2
 .tab:hover .tab-x, .tab.active .tab-x, .tab:focus-visible .tab-x, .tab-x:focus-visible { opacity: 1; }
 .tab-x:hover { color: var(--fg); background: var(--bg3); }
 .tab:focus-visible, .tab-home:focus-visible { outline-offset: -2px; }
+.tab.drop-before { box-shadow: inset 2px 0 0 var(--accent); }
+.tab.drop-after { box-shadow: inset -2px 0 0 var(--accent); }
 .seg button { background: none; border: 0; padding: 3px 8px; color: var(--fg3); border-radius: 6px; font-size: 12.5px; }
 .seg button:hover { color: var(--fg2); }
 .seg button.active { color: var(--fg); background: var(--bg3); }
@@ -392,7 +410,7 @@ kbd { font: 10.5px var(--mono); color: var(--fg3); border: 1px solid var(--line2
 }
 
 /* brain (graph) */
-.graph-view { position: absolute; inset: 0; background: #000; z-index: 5; }
+.graph-view { position: absolute; inset: 80px 0 0; background: #000; z-index: 5; } /* 80px : la barre du haut et les onglets restent visibles (la carte est un onglet) */
 .graph-canvas { position: absolute; inset: 0; }
 .graph-controls { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); display: flex; gap: 6px; align-items: center; padding: 5px 6px 5px 10px; background: rgba(10,10,12,.72); backdrop-filter: blur(10px); border: 1px solid var(--line2); border-radius: 12px; }
 #graphFilter { background: transparent; border: 0; outline: none; width: 200px; color: var(--fg); }
@@ -477,7 +495,12 @@ kbd { font: 10.5px var(--mono); color: var(--fg3); border: 1px solid var(--line2
 .vol-row .exp.open { transform: rotate(90deg); }
 .vol-row .exp:disabled { visibility: hidden; }
 .vol-row input[type=checkbox] { width: 15px; height: 15px; accent-color: var(--accent); flex: none; }
-.vol-row .ico { width: 22px; text-align: center; flex: none; }
+.vol-row .ico { width: 22px; flex: none; display: grid; place-items: center; color: var(--fg2); }
+/* icônes dessinées (ICON_PATHS de app.js) : le trait de la barre de gauche */
+.i { width: 15px; height: 15px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; vertical-align: -3px; }
+.doc-cloud .big .i { width: 34px; height: 34px; stroke-width: 1.2; color: var(--fg2); }
+.tree .focus .i { width: 13px; height: 13px; display: block; }
+.cf-item > span .i { color: var(--fg2); }
 .vol-row .main { flex: 1; min-width: 0; }
 .vol-row .name { font-size: 13px; color: var(--fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .vol-row .sub { font-size: 11px; color: var(--fg3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -720,6 +743,10 @@ kbd { font: 10.5px var(--mono); color: var(--fg3); border: 1px solid var(--line2
 .sense-card { margin: 4px 12px 10px; padding: 12px; border: 1px solid var(--line2); border-radius: 10px; background: var(--bg2); font-size: 12px; line-height: 1.55; color: var(--fg2); }
 .sense-card b { color: var(--fg); font-weight: 600; display: block; margin-bottom: 4px; font-size: 12.5px; }
 .sense-card .btn-primary { margin-top: 10px; }
+.ai-sense { flex: none; margin: 0 12px 8px; }
+.ai-sense-acts { display: flex; align-items: center; gap: 4px; margin-top: 10px; }
+.ai-sense-acts .btn-primary { margin-top: 0; }
+.ai-sense .sense-bar { margin-top: 8px; }
 .sense-card small { display: block; color: var(--fg3); margin-top: 8px; font-size: 11px; }
 .sense-bar { height: 4px; border-radius: 2px; background: var(--bg3); overflow: hidden; margin-top: 8px; }
 .sense-bar i { display: block; height: 100%; background: var(--accent); transition: width .3s; }
@@ -1017,7 +1044,7 @@ body.drop-pdf::after { content: 'Dépose le PDF pour l\'ajouter au cerveau'; pos
   /* narrow window: the assistant floats over the note instead of disappearing */
   .layout.ai-wide:not(.no-panel) .sidebar.right { display: flex; position: fixed; right: 0; top: 0; bottom: 0; width: min(380px, 92vw); z-index: 30; box-shadow: -20px 0 60px rgba(0,0,0,.7); }
 }
-@media (max-width: 760px) { .layout, .layout.no-panel { grid-template-columns: 1fr; } .sidebar.left, .activity { display: none; } .panes { grid-template-columns: 1fr; } .seg { display: none; } }
+@media (max-width: 760px) { .layout, .layout.no-panel { grid-template-columns: 1fr; } .sidebar.left, .activity { display: none; } .panes { grid-template-columns: 1fr; } .panes.mode-split { grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); } .panes.mode-split .editor-wrap { border-right: 0; border-bottom: 1px solid var(--line); } .panes.mode-split #editor, .panes.mode-split .preview { padding-bottom: 28px; } /* la grande marge du bas ne tient pas dans une demi-hauteur : les deux volets se chevauchaient */ .seg { display: none; } .stage { flex-direction: column; } .side-view { width: auto; max-width: none; height: 45%; border-left: 0; border-top: 1px solid var(--line); } .side-grip { display: none; } }
 
 @media print {
   body * { visibility: hidden; }

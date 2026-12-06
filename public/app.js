@@ -8,6 +8,20 @@ const store = {
   set(k, v) { try { localStorage.setItem('cortex.' + k, JSON.stringify(v)); } catch { /* ignore */ } },
 };
 const IMG_EXT = /\.(png|jpe?g|gif|webp|svg)$/i;
+// Drawn icons, in the stroke of the rail: no emoji in what Cortex itself displays.
+const ICON_PATHS = {
+  cloud: 'M7 18.5h10a4 4 0 0 0 .6-7.96A5.5 5.5 0 0 0 7 9.6a4.5 4.5 0 0 0 0 8.9z',
+  folder: 'M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2h8.5A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z',
+  disk: 'M4 14.5h16v4a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1zM4 14.5 6.6 5.7a1 1 0 0 1 1-.7h8.8a1 1 0 0 1 1 .7L20 14.5M16.5 17h.01',
+  plug: 'M9 3v5M15 3v5M7 8h10v4a5 5 0 0 1-10 0zM12 17v4',
+  globe: 'M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0M3 12h18M12 3c2.4 2.6 3.5 5.6 3.5 9s-1.1 6.4-3.5 9c-2.4-2.6-3.5-5.6-3.5-9s1.1-6.4 3.5-9z',
+  pc: 'M4 5h16v11H4zM9 20h6M12 16v4',
+  mail: 'M4 6h16v12H4zM4 7l8 6 8-6',
+  calendar: 'M5 6h14v14H5zM5 10h14M9 3.5v4M15 3.5v4',
+  note: 'M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8zM14 3v5h5',
+  target: 'M4.5 12a7.5 7.5 0 1 0 15 0a7.5 7.5 0 1 0-15 0M9.5 12a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0',
+};
+const icon = (name) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON_PATHS[name]}"/></svg>`;
 
 const Tabs = window.CortexTabs; // the model of the tabs (public/tabs.js)
 let tabs = Tabs.create(); // what is open in the main area, and which one is on screen
@@ -179,7 +193,7 @@ function renderTree() {
       }
       const open = state.open.has(path);
       html += `<div class="folder ${open ? '' : 'collapsed'}" data-folder="${esc(path)}" style="--d:${depth}">
-        <div class="row"><span class="caret">›</span><span class="label">${esc(name)}</span><span class="focus" title="Afficher seulement ce dossier">◎</span></div>
+        <div class="row"><span class="caret">›</span><span class="label">${esc(name)}</span><span class="focus" title="Afficher seulement ce dossier">${icon('target')}</span></div>
         <div class="children">${open ? build(node.folders.get(name), path, depth + 1) : ''}</div></div>`;
     }
     for (const n of node.files.sort((a, b) => a.id.localeCompare(b.id))) {
@@ -202,7 +216,7 @@ function renderTree() {
         ? '<div class="tree-empty">Aucune note pour l\'instant.<button type="button" class="tree-empty-btn" data-first-note>Créer ma première note</button></div>'
         : '<div class="tree-empty">Ce dossier est vide.</div>') : '';
       return `<div class="folder root ${open ? '' : 'collapsed'}" data-folder="${esc(k)}" style="--d:0">
-        <div class="row"><span class="caret">›</span><i class="dot" style="background:${color};box-shadow:0 0 6px ${color}"></i><span class="label">${esc(spaceName(k))}</span><span class="focus" title="Afficher seulement ce dossier">◎</span></div>
+        <div class="row"><span class="caret">›</span><i class="dot" style="background:${color};box-shadow:0 0 6px ${color}"></i><span class="label">${esc(spaceName(k))}</span><span class="focus" title="Afficher seulement ce dossier">${icon('target')}</span></div>
         <div class="children">${inner}</div></div>`;
     };
     $('#tree').innerHTML = rootKeys().map(rootHtml).join('') + '<div class="tree-add" data-volumes>＋ Brancher un dossier (OneDrive, disque…)</div>';
@@ -319,6 +333,7 @@ $('#tree').addEventListener('click', (e) => {
     return;
   }
   const file = e.target.closest('.file');
+  if (file && (e.ctrlKey || e.metaKey)) return openSide(file.dataset.id); // Ctrl+click: beside the note of the tab
   if (file) return e.detail > 1 ? undefined : openNote(file.dataset.id); // the second click of a double-click only keeps the tab (below)
   const row = e.target.closest('.folder > .row');
   if (row && e.target.closest('.focus')) return setScope(row.parentElement.dataset.folder);
@@ -332,6 +347,7 @@ $('#tree').addEventListener('contextmenu', (e) => {
     const id = file.dataset.id;
     showCtx(e, [
       ['Ouvrir', () => openNote(id)],
+      ['Ouvrir à côté', () => openSide(id)],
       ['Renommer / déplacer', () => promptRename(id)],
       ['Copier le lien [[ ]]', () => navigator.clipboard.writeText(`[[${linkNameFor(id)}]]`).then(() => toast('Lien copié'))],
       ['Supprimer', () => deleteNote(id), 'danger'],
@@ -339,7 +355,7 @@ $('#tree').addEventListener('contextmenu', (e) => {
   } else {
     const path = folder?.dataset.folder || state.scope || '';
     showCtx(e, [
-      ...(path ? [['◎ Ne voir que ce dossier', () => setScope(path)], ['✦ Voir ce dossier sur la carte', () => { setScope(path); openGraph(); }]] : []),
+      ...(path ? [['Ne voir que ce dossier', () => setScope(path)], ['Voir ce dossier sur la carte', () => { setScope(path); openGraph(); }]] : []),
       ['Nouvelle note ici', () => openNewModal(path)],
       ['Nouveau sous-dossier', () => newFolder(path)],
     ]);
@@ -584,8 +600,39 @@ $('#searchResults').addEventListener('click', async (e) => {
   }
 });
 let senseRefresh = null;
+// The assistant finds more with the search by meaning. Offered in its panel, with what it costs (one
+// download) ; never switched on by Cortex itself, and « Plus tard » is remembered.
+function renderAiSense() {
+  const st = sense.status;
+  const box = $('#aiSense');
+  const off = st && (!st.enabled || st.state === 'off');
+  const busy = sense.fromAi && st && st.enabled && ['loading', 'indexing', 'error'].includes(st.state);
+  const ready = !$('#aiCompose').classList.contains('hidden'); // the assistant is connected and can be asked
+  const offer = off && ready && !store.get('senseLater', false);
+  box.classList.toggle('hidden', !(offer || busy));
+  if (offer) {
+    box.innerHTML = `<b>Mieux retrouver tes notes</b>Avec la recherche par le sens, l'assistant trouve une note par son sujet, même écrite avec d'autres mots.
+      <small>Un modèle (~${st.modelSizeMb} Mo) est téléchargé une seule fois depuis Hugging Face. Ensuite tout reste sur ton PC.</small>
+      <span class="ai-sense-acts"><button class="btn-primary" id="aiSenseOn">Activer</button><button class="link-btn" id="aiSenseLater">Plus tard</button></span>`;
+  } else if (busy && st.state === 'error') {
+    box.innerHTML = `<b>La recherche par le sens n'a pas démarré</b>${esc(st.error || '')}<span class="ai-sense-acts"><button class="btn-primary" id="aiSenseOn">Réessayer</button></span>`;
+  } else if (busy) {
+    const d = st.download;
+    const pct = st.state === 'indexing' ? (st.total ? Math.round((st.indexed / st.total) * 100) : 0) : d && d.total ? Math.round((d.loaded / d.total) * 100) : 15;
+    const what = st.state === 'indexing' ? `Analyse de tes notes : ${st.indexed} / ${st.total}` : d ? `Téléchargement du modèle : ${Math.round(d.loaded / 1048576)} / ${Math.round(d.total / 1048576)} Mo` : 'Chargement du modèle…';
+    box.innerHTML = `<b>${what}</b>Tu peux continuer à poser tes questions.<div class="sense-bar"><i style="width:${pct}%"></i></div>`;
+  }
+}
+$('#aiSense').addEventListener('click', async (e) => {
+  if (e.target.closest('#aiSenseLater')) { store.set('senseLater', true); renderAiSense(); return; }
+  if (!e.target.closest('#aiSenseOn')) return;
+  sense.fromAi = true;
+  sense.status = await api('/api/semantic/enable', { method: 'POST' }).catch(() => sense.status);
+  renderAiSense();
+});
 function onSemanticEvent(st) {
   sense.status = st;
+  renderAiSense();
   if (!sense.on || $('#viewSearch').classList.contains('hidden')) return;
   // live progress (download / indexing), without hammering the search
   clearTimeout(senseRefresh);
@@ -1048,7 +1095,7 @@ function fixLocalRefs(root, fromId) {
     if (!src || isExternal(src)) return;
     img.setAttribute('src', localFileUrl(fromId, src));
     img.loading = 'lazy';
-    img.onerror = () => { img.replaceWith(Object.assign(document.createElement('span'), { className: 'img-missing', textContent: '🖼 image introuvable : ' + src })); };
+    img.onerror = () => { img.replaceWith(Object.assign(document.createElement('span'), { className: 'img-missing', textContent: 'Image introuvable : ' + src })); };
   });
   root.querySelectorAll('a[href]').forEach((a) => {
     const href = a.getAttribute('href');
@@ -1064,7 +1111,12 @@ function renderPreview() {
   const el = $('#preview');
   el.innerHTML = renderMarkdown($('#editor').value);
   fixLocalRefs(el, state.current.id);
-  // transclusions ![[note]] (one level deep)
+  fillEmbeds(el);
+  renderOutline();
+  updateWordCount();
+}
+// transclusions ![[note]] (one level deep)
+function fillEmbeds(el) {
   el.querySelectorAll('.embed[data-embed]').forEach(async (box) => {
     try {
       const n = await api('/api/note?id=' + encodeURIComponent(box.dataset.embed));
@@ -1077,8 +1129,6 @@ function renderPreview() {
       fixLocalRefs(box, n.id);
     } catch { box.textContent = 'Note introuvable'; }
   });
-  renderOutline();
-  updateWordCount();
 }
 $('#preview').addEventListener('click', async (e) => {
   const wl = e.target.closest('.wikilink, .embed-title');
@@ -1086,7 +1136,8 @@ $('#preview').addEventListener('click', async (e) => {
     e.preventDefault();
     const target = wl.dataset.target;
     const id = state.byId.has(target) ? target : resolve(target);
-    if (id) openNote(id);
+    if (id && (e.ctrlKey || e.metaKey)) openSide(id); // Ctrl+click: beside this note
+    else if (id) openNote(id);
     else if (confirm(`Créer la note « ${target} » ?`)) createNote(target);
     return;
   }
@@ -1662,7 +1713,7 @@ function renderTabs() {
   list.innerHTML = rows.map((l) => {
     const where = l.id === Tabs.GRAPH ? 'Carte du cerveau' : Tabs.find(tabs, l.id).title || l.id;
     const tip = l.preview ? where + ' · aperçu : double-clic pour le garder ouvert' : where;
-    return `<div class="tab${l.active ? ' active' : ''}${l.preview ? ' tab-preview' : ''}" role="tab" aria-selected="${l.active}" tabindex="${l.active || l.id === stop ? 0 : -1}" data-id="${esc(l.id)}" title="${esc(tip)}">`
+    return `<div class="tab${l.active ? ' active' : ''}${l.preview ? ' tab-preview' : ''}" role="tab" aria-selected="${l.active}" tabindex="${l.active || l.id === stop ? 0 : -1}" data-id="${esc(l.id)}" title="${esc(tip)}" draggable="true">`
       + `<span class="tab-name">${esc(l.text)}</span>${l.hint ? `<span class="tab-hint">${esc(l.hint)}</span>` : ''}`
       + `<button class="tab-x" tabindex="-1" aria-label="Fermer ${esc(l.text)}" title="Fermer (Ctrl+W)">${TAB_X}</button></div>`;
   }).join('');
@@ -1701,12 +1752,12 @@ function landOn(next) {
   return openNote(next, { push: false });
 }
 // the tab goes away without a question: its note was deleted, or cannot be found
-function dropTab(id) {
+function dropTab(id, { gone = true } = {}) {
   if (!Tabs.has(tabs, id)) return;
   const shown = tabs.active === id;
   const loaded = state.current?.id === id;
   if (loaded) { closeDocPreview(); state.current = null; }
-  const next = Tabs.close(tabs, id);
+  const next = Tabs.close(tabs, id, { gone });
   if (shown) return landOn(next);
   if (loaded) { setHash(''); renderTree(); }
   renderTabs();
@@ -1714,7 +1765,13 @@ function dropTab(id) {
 async function closeTab(id) {
   if (!Tabs.has(tabs, id)) return;
   if (state.current?.id === id && !await leaveCurrent()) return; // edits that could not be written: it stays open
-  dropTab(id);
+  dropTab(id, { gone: false }); // closed by hand: Ctrl+Shift+T brings it back
+}
+function reopenTab() { // the last closed tab, back in its row (a kept one: it was asked for)
+  const id = Tabs.reopen(tabs);
+  if (id == null) return toast('Aucun onglet fermé à rouvrir');
+  if (id === Tabs.GRAPH) return openGraph();
+  return openNote(id, { pin: true });
 }
 function closeActiveTab() { if (tabs.active != null) closeTab(tabs.active); } // Ctrl+W, and the application's menu
 async function closeTabs(keep = null) { // all of them, or all but one
@@ -1744,8 +1801,10 @@ $('#tabList').addEventListener('contextmenu', (e) => {
   const id = tab.dataset.id;
   showCtx(e, [
     ...(Tabs.find(tabs, id)?.preview ? [['Garder ouvert', () => keepTab(id)]] : []),
+    ...(id !== Tabs.GRAPH ? [['Ouvrir à côté', () => openSide(id)]] : []),
     ['Fermer', () => closeTab(id)],
     ...(tabs.list.length > 1 ? [['Fermer les autres', () => closeTabs(id)], ['Tout fermer', () => closeTabs()]] : []),
+    ...(tabs.closed.length ? [['Rouvrir l\'onglet fermé', () => reopenTab()]] : []),
   ]);
 });
 $('#tabList').addEventListener('keydown', (e) => {
@@ -1756,12 +1815,140 @@ $('#tabList').addEventListener('keydown', (e) => {
   else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (tab.dataset.id !== tabs.active) activateTab(tab.dataset.id); }
   else if (e.key === 'Delete') { e.preventDefault(); closeTab(tab.dataset.id); }
 });
+// drag a tab to another place in the row: a line shows where it will land
+const tabDrag = { id: null };
+const tabDropSpot = (e) => { // the tab before which it lands (null: at the end)
+  const over = e.target.closest('.tab');
+  if (!over) return null;
+  const r = over.getBoundingClientRect();
+  return e.clientX < r.left + r.width / 2 ? over.dataset.id : over.nextElementSibling?.dataset.id ?? null;
+};
+const tabDropMark = (before) => {
+  const list = $('#tabList');
+  for (const x of list.children) x.classList.remove('drop-before', 'drop-after');
+  if (before === undefined) return;
+  const el = before == null ? list.lastElementChild : [...list.children].find((x) => x.dataset.id === before);
+  el?.classList.add(before == null ? 'drop-after' : 'drop-before');
+};
+$('#tabList').addEventListener('dragstart', (e) => {
+  const tab = e.target.closest('.tab');
+  if (!tab) return;
+  tabDrag.id = tab.dataset.id;
+  e.dataTransfer.effectAllowed = 'move';
+  e.dataTransfer.setData('text/plain', tab.querySelector('.tab-name').textContent);
+});
+$('#tabList').addEventListener('dragover', (e) => {
+  if (tabDrag.id == null) return;
+  e.preventDefault();
+  e.dataTransfer.dropEffect = 'move';
+  tabDropMark(tabDropSpot(e));
+});
+$('#tabList').addEventListener('dragleave', (e) => { if (!e.currentTarget.contains(e.relatedTarget)) tabDropMark(); });
+$('#tabList').addEventListener('drop', (e) => {
+  if (tabDrag.id == null) return;
+  e.preventDefault();
+  if (Tabs.move(tabs, tabDrag.id, tabDropSpot(e))) renderTabs(); else tabDropMark();
+});
+$('#tabList').addEventListener('dragend', () => { tabDrag.id = null; tabDropMark(); });
 $('#tabList').addEventListener('wheel', (e) => { // the wheel moves along the tabs
   const list = e.currentTarget;
   if (list.scrollWidth <= list.clientWidth || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
   e.preventDefault();
   list.scrollLeft += e.deltaY;
 }, { passive: false });
+
+// ---------------- a second note beside the first ----------------
+// Read-only: the note of the tab stays the one that is edited. Opened by Ctrl+click or « Ouvrir à côté »,
+// it stays there while the tabs change (a lesson to read, a PDF, while writing in another note).
+const sideState = { id: null, seq: 0 };
+async function openSide(id, { keep = false } = {}) {
+  const seq = ++sideState.seq;
+  let note;
+  try { note = await api('/api/note?id=' + encodeURIComponent(id)); }
+  catch {
+    if (seq !== sideState.seq) return;
+    if (sideState.id === id) closeSide(); else toast('Note introuvable : ' + id);
+    return;
+  }
+  if (seq !== sideState.seq) return; // another one was asked for meanwhile
+  const body = $('#sideBody');
+  const top = keep && sideState.id === note.id ? body.scrollTop : 0;
+  sideState.id = note.id;
+  const item = note.kind === 'mail' || note.kind === 'event' || note.kind === 'remote';
+  $('#sideTitle').textContent = item ? note.title : note.id.split('/').pop();
+  const parts = !item && note.folder ? note.folder.split('/') : [];
+  if (parts[0]?.startsWith('@')) parts[0] = spaceName(parts[0]);
+  $('#sideCrumb').textContent = parts.join(' / ');
+  const pdf = note.kind === 'pdf';
+  body.className = 'side-body' + (pdf ? ' fill' : ' markdown');
+  if (pdf) body.innerHTML = `<iframe src="${esc(note.fileUrl)}#view=FitH" title="PDF"></iframe>`;
+  else if (note.kind === 'doc') {
+    body.innerHTML = docHtml(note);
+    body.querySelector('[data-cloud-read]')?.replaceWith('Ouvre-le dans un onglet pour le lire.'); // never downloaded from here
+  } else {
+    body.innerHTML = renderMarkdown(note.content || '') || '<div class="side-empty">Note vide.</div>';
+    fixLocalRefs(body, note.id);
+    fillEmbeds(body);
+  }
+  body.querySelectorAll('input[type=checkbox]').forEach((c) => { c.disabled = true; }); // ticked in its own tab
+  $('#sideView').classList.remove('hidden');
+  body.scrollTop = top;
+  store.set('side', { vault: state.vaultPath, id: note.id });
+}
+function closeSide() {
+  sideState.seq++;
+  sideState.id = null;
+  $('#sideView').classList.add('hidden');
+  $('#sideBody').innerHTML = '';
+  store.set('side', null);
+}
+$('#sideClose').addEventListener('click', closeSide);
+$('#sideSwap').addEventListener('click', async () => { // it becomes the note of the tab, the other one comes beside
+  const side = sideState.id;
+  const main = state.current?.id;
+  if (!side) return;
+  await openNote(side, { pin: true });
+  if (state.current?.id !== side) return; // the one on the left could not be left
+  if (main && main !== side) openSide(main); else closeSide();
+});
+$('#sideBody').addEventListener('click', (e) => {
+  const beside = e.ctrlKey || e.metaKey; // Ctrl+click: the link opens here, beside
+  const wl = e.target.closest('.wikilink, .embed-title');
+  if (wl) {
+    e.preventDefault();
+    const id = state.byId.has(wl.dataset.target) ? wl.dataset.target : resolve(wl.dataset.target);
+    if (!id) toast('Note introuvable : ' + wl.dataset.target); else if (beside) openSide(id); else openNote(id);
+    return;
+  }
+  const local = e.target.closest('a[data-local-href]');
+  if (local) {
+    e.preventDefault();
+    const href = decodeURIComponent(local.dataset.localHref.split('#')[0]);
+    const id = IMG_EXT.test(href) ? null : resolve(href.replace(/^\.?\//, '')) || resolve(href.split('/').pop());
+    if (!id) toast('Ce lien s\'ouvre depuis l\'onglet de la note'); else if (beside) openSide(id); else openNote(id);
+    return;
+  }
+  const tag = e.target.closest('.tag');
+  if (tag) searchFor('#' + tag.dataset.tag);
+});
+$('#sideGrip').addEventListener('mousedown', (e) => { // drag the edge: the width of the note beside
+  e.preventDefault();
+  const side = $('#sideView');
+  const stage = side.parentElement;
+  stage.classList.add('resizing');
+  const move = (ev) => {
+    const r = stage.getBoundingClientRect();
+    side.style.setProperty('--side-w', Math.round(Math.min(Math.max(r.right - ev.clientX, 260), r.width * 0.7)) + 'px');
+  };
+  const up = () => {
+    removeEventListener('mousemove', move);
+    removeEventListener('mouseup', up);
+    stage.classList.remove('resizing');
+    store.set('sideW', side.style.getPropertyValue('--side-w'));
+  };
+  addEventListener('mousemove', move);
+  addEventListener('mouseup', up);
+});
 
 // ---------------- views & modes ----------------
 function showView(v) {
@@ -1832,7 +2019,7 @@ $('#pdfReveal').addEventListener('click', () => {
 const DOC_APP = { docx: 'Word', xlsx: 'Excel', pptx: 'PowerPoint', odt: 'LibreOffice', ods: 'LibreOffice', odp: 'LibreOffice', txt: 'le bloc-notes', csv: 'Excel' };
 function docHtml(note) {
   if (note.textStatus === 'cloud') {
-    return `<div class="doc-cloud"><div class="big">☁</div><b>Fichier en ligne uniquement</b>
+    return `<div class="doc-cloud"><div class="big">${icon('cloud')}</div><b>Fichier en ligne uniquement</b>
       Il est dans ton OneDrive / Google Drive mais pas sur ce PC. Cortex ne télécharge rien sans te le demander.
       <br><button class="btn-primary" data-cloud-read>Lire ce fichier (le télécharger)</button>
       <small>Pour tout un dossier : clic droit dessus dans l'Explorateur Windows → « Toujours conserver sur cet appareil ». Cortex le lira tout seul.</small></div>`;
@@ -2455,6 +2642,7 @@ async function renameNote(from, to) {
     const r = await api('/api/rename', { method: 'POST', body: { from, to } });
     toast(`Renommé${r.updated.length ? ` · ${r.updated.length} lien(s) mis à jour` : ''}`);
     Tabs.rename(tabs, from, to); // its tab follows it
+    if (sideState.id === from) openSide(to);
     await loadNotes();
     if (state.current?.id === from) openNote(to, { push: true }); else renderTabs();
   } catch (e) { toast('Erreur : ' + e.message); }
@@ -2479,6 +2667,7 @@ async function deleteNote(id) {
   if (docState.id === id) dropDocEditor(); // nothing more to save into a deleted document
   if (pvState.id === id) closeDocPreview();
   dropTab(id); // its tab goes with it: the next one comes on screen, or the dashboard
+  if (sideState.id === id) closeSide();
   await loadNotes();
   toast('Note supprimée');
 }
@@ -2860,6 +3049,7 @@ function showAISetup(on) {
   $('#aiSetup').classList.toggle('hidden', !on);
   $('#aiLog').classList.toggle('hidden', on);
   $('#aiCompose').classList.toggle('hidden', on);
+  renderAiSense(); // offered once the assistant is connected, not during its set-up
   if (!on) { clearInterval(aiState.poll); return; }
   $('#aiSetupMsg').textContent = '';
   $('#aiSetupMsg').className = 'ai-setup-msg';
@@ -3255,7 +3445,7 @@ function onProfileEvent(suggestions) {
 }
 
 // ---------------- connected accounts: Gmail, Google / Outlook / iCloud calendars ----------------
-const ACC_ICON = { gmail: '✉', ics: '📅', caldav: '☁', outlook: '✉' };
+const ACC_ICON = { gmail: icon('mail'), ics: icon('calendar'), caldav: icon('cloud'), outlook: icon('mail') };
 const ACC_FORMS = {
   gmail: { type: 'gmail', html: `<ol>
       <li>Active la <b>validation en deux étapes</b> de ton compte Google (obligatoire pour l'étape suivante).</li>
@@ -3435,7 +3625,7 @@ function renderConflictList() {
   cfState.open = null;
   const when = (ms) => new Date(ms).toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' });
   $('#cfBody').innerHTML = cfState.list.length ? `<p class="cf-intro">OneDrive a gardé deux versions de ces notes, modifiées sur deux PC avant d'avoir pu se synchroniser. Rien n'est perdu : la version écartée reste dans l'historique de la note.</p>
-    <div class="cf-list">${cfState.list.map((c) => `<div class="cf-item" data-cf="${esc(c.id)}"><span>📝</span><div><div>${esc(c.original)}</div>
+    <div class="cf-list">${cfState.list.map((c) => `<div class="cf-item" data-cf="${esc(c.id)}"><span>${icon('note')}</span><div><div>${esc(c.original)}</div>
       <div class="sub">copie de « ${esc(c.machine)} » · ${when(c.mtime)}${c.same ? ' · identique à l\'originale' : ''}</div></div></div>`).join('')}</div>`
     : '<p class="cf-intro">Aucun conflit : tout est synchronisé.</p>';
 }
@@ -3542,14 +3732,14 @@ function onAccountsEvent(list) {
 }
 
 // ---------------- "Dossiers branchés": pick the OneDrive, disks and folders the brain can read ----------------
-const VOL_ICON = { onedrive: '☁', gdrive: '☁', dropbox: '☁', icloud: '☁', folder: '📁', picked: '📁', disk: '💽', removable: '🔌', network: '🌐' };
+const VOL_ICON = { onedrive: icon('cloud'), gdrive: icon('cloud'), dropbox: icon('cloud'), icloud: icon('cloud'), folder: icon('folder'), picked: icon('folder'), disk: icon('disk'), removable: icon('plug'), network: icon('globe') };
 const VOL_GROUPS = [['Cloud', ['onedrive', 'gdrive', 'dropbox', 'icloud']], ['Dossiers', ['folder']], ['Disques', ['disk', 'removable', 'network']], ['Dossiers choisis', ['picked']], ['Pas sur ce PC', ['away']]];
 // a source saved by another PC (its disk), or in a cloud drive this PC does not have
 function volAwayRow(p) {
   const why = p.status === 'other-pc' ? `sur « ${esc(p.machine || 'un autre PC')} » · ${esc(p.detail)}`
     : p.status === 'no-cloud' ? `${esc(p.detail)} · ce cloud n'est pas connecté sur ce PC`
       : `introuvable sur ce PC · ${esc(p.detail)}`;
-  return `<div class="vol-node"><div class="vol-row away"><span class="exp"></span><span class="ico">${p.status === 'other-pc' ? '🖥' : '☁'}</span>
+  return `<div class="vol-node"><div class="vol-row away"><span class="exp"></span><span class="ico">${icon(p.status === 'other-pc' ? 'pc' : 'cloud')}</span>
     <div class="main"><div class="name">${esc(p.label)}</div><div class="sub">${why}</div></div>
     <button class="rm" data-vrm="${esc(p.name)}" title="Débrancher sur tous mes PC">✕</button></div></div>`;
 }
@@ -3576,7 +3766,7 @@ function volRow(p, lvl = 0) {
   return `<div class="vol-node" data-path="${esc(p.path)}" data-mounted="${esc(p.mounted || '')}"><div class="vol-row" style="--lvl:${lvl}">
     <button class="exp" data-vexp title="Voir les sous-dossiers">▸</button>
     <input type="checkbox" data-vchk ${p.mounted ? 'checked' : ''} aria-label="Brancher ${esc(p.label || p.name)}">
-    <span class="ico">${VOL_ICON[p.kind] || '📁'}</span>
+    <span class="ico">${VOL_ICON[p.kind] || icon('folder')}</span>
     <div class="main"><div class="name">${esc(p.label || p.name)}</div><div class="sub">${volSub(p)}</div></div></div>
     <div class="vol-children"></div></div>`;
 }
@@ -4080,7 +4270,7 @@ async function renderVaultManager() {
       <i style="background:${hashColor(m.name)};box-shadow:0 0 6px ${hashColor(m.name)}"></i>
       <div><b>${esc(m.label || spaceName(m.name))}</b><small title="${esc(m.path)}">${esc(m.where || m.path)}${m.exists ? '' : m.machine ? ` · sur « ${esc(m.machine)} »` : ' · pas sur ce PC'}</small></div>
       <span class="count">${m.notes} notes</span>
-      <button class="head-btn" data-view-space="${esc(m.name)}" title="Afficher dans l'explorateur">◎</button>
+      <button class="head-btn" data-view-space="${esc(m.name)}" title="Afficher dans l'explorateur">${icon('target')}</button>
       ${desktop && m.exists ? `<button class="head-btn" data-reveal="${esc(m.path)}" title="Ouvrir dans l'Explorateur Windows">↗</button>` : ''}
       <button class="head-btn" data-unmount="${esc(m.name)}" title="Débrancher (les fichiers restent)">✕</button>
     </div>`).join('') : '<div class="vm-hint">Aucun dossier branché pour l\'instant.</div>';
@@ -4147,6 +4337,7 @@ document.addEventListener('keydown', (e) => {
     l: () => setPanel(!state.panel),
   };
   if (k === 'w' && !e.shiftKey && !e.altKey) { e.preventDefault(); closeActiveTab(); return; }
+  if (k === 't' && e.shiftKey && !e.altKey) { e.preventDefault(); reopenTab(); return; }
   if (e.key === 'Tab' && !e.altKey) { e.preventDefault(); const id = Tabs.next(tabs, e.shiftKey ? -1 : 1); if (id != null && id !== tabs.active) activateTab(id); return; }
   if (e.shiftKey && k === 'f') { e.preventDefault(); switchView('search'); return; }
   if (e.shiftKey && k === 'e') { e.preventDefault(); switchView('files'); return; }
@@ -4202,6 +4393,7 @@ function connectEvents() {
     cfState.timer = setTimeout(refreshConflicts, 1500); // OneDrive may just have dropped a conflict copy
     if (msg.ids.includes('Moi')) loadProfile(); // the profile note was edited
     refreshGraph();
+    if (sideState.id && msg.ids.includes(sideState.id)) openSide(sideState.id, { keep: true }); // the note beside changed on the disk
     const cur = state.current;
     if (!cur) return;
     if (msg.ids.includes(cur.id)) {
@@ -4252,9 +4444,13 @@ function connectEvents() {
   tabs = Tabs.restore(savedTabs?.vault === info.vault ? savedTabs.list : [], (id) => state.byId.has(id));
   tabState.ready = true;
   renderTabs();
+  const savedSide = store.get('side', null); // the note that was beside, and its width
+  if (store.get('sideW', '')) $('#sideView').style.setProperty('--side-w', store.get('sideW', ''));
+  if (savedSide?.vault === info.vault && state.byId.has(savedSide.id)) openSide(savedSide.id);
   switchView(store.get('view', 'files'));
   setRightTab(store.get('rpTab', 'links'));
   connectEvents();
+  senseStatus().then(renderAiSense); // the invitation of the assistant's panel
   route();
   refreshConflicts();
 })();
