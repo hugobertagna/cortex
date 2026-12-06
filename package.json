@@ -29,6 +29,7 @@
     "ical.js": "2.2.1",
     "imapflow": "2.11.0",
     "marked": "^18.2.1",
+    "nodemailer": "^7.0.13",
     "pdfjs-dist": "^6.5.438",
     "three": "^0.187.0"
   },

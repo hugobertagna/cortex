@@ -87,6 +87,7 @@ assert.ok(!ev.some((e) => e.summary === 'Réunion annulée'), 'cancelled');
 assert.ok(!ev.some((e) => e.summary === 'Très vieux'), 'outside the window');
 
 // iCal link + fake iCloud CalDAV
+const store = new Map(); let rev = 0; let staleEtag = false; // what the fake iCloud holds: path -> { etag, data }
 const srv = http.createServer((req, res) => {
   let body = ''; req.on('data', (c) => (body += c)); req.on('end', () => {
     const port = srv.address().port;
@@ -100,6 +101,27 @@ const srv = http.createServer((req, res) => {
       <response><href>/123/calendars/</href><propstat><prop><resourcetype><collection/></resourcetype></prop></propstat></response>
       <response><href>/123/calendars/home/</href><propstat><prop><resourcetype><collection/><calendar xmlns="urn:ietf:params:xml:ns:caldav"/></resourcetype><displayname>Maison</displayname><C:supported-calendar-component-set xmlns:C="urn:ietf:params:xml:ns:caldav"><C:comp name="VEVENT"/></C:supported-calendar-component-set></prop></propstat></response>
       <response><href>/123/calendars/tasks/</href><propstat><prop><resourcetype><collection/><calendar xmlns="urn:ietf:params:xml:ns:caldav"/></resourcetype><displayname>Rappels</displayname><C:supported-calendar-component-set xmlns:C="urn:ietf:params:xml:ns:caldav"><C:comp name="VTODO"/></C:supported-calendar-component-set></prop></propstat></response>`);
+    if (req.url.startsWith('/123/calendars/home/') && req.url.endsWith('.ics')) {
+      const cur = store.get(req.url);
+      const refuse = () => { res.writeHead(412); res.end(); };
+      if (req.method === 'PUT') {
+        if (req.headers['if-none-match'] === '*' && cur) return refuse();
+        if (req.headers['if-match'] && (!cur || cur.etag !== req.headers['if-match'])) return refuse();
+        assert.match(req.headers['content-type'], /text\/calendar/);
+        store.set(req.url, { etag: `"v${++rev}"`, data: body });
+        res.writeHead(cur ? 204 : 201); return res.end();
+      }
+      if (req.method === 'DELETE') {
+        if (!cur) { res.writeHead(404); return res.end(); }
+        if (req.headers['if-match'] && cur.etag !== req.headers['if-match']) return refuse();
+        store.delete(req.url); res.writeHead(204); return res.end();
+      }
+    }
+    if (req.method === 'REPORT' && req.url === '/123/calendars/home/' && /text-match/.test(body)) {
+      const uid = body.match(/<c:text-match[^>]*>([^<]*)</)[1].replace(/&amp;/g, '&');
+      const hit = [...store].find(([, r]) => r.data.includes(`UID:${uid}\r\n`));
+      return ms(hit ? `<response><href>${hit[0]}</href><propstat><prop><getetag>${staleEtag ? '"old"' : hit[1].etag}</getetag><C:calendar-data xmlns:C="urn:ietf:params:xml:ns:caldav">${hit[1].data.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</C:calendar-data></prop></propstat></response>` : '');
+    }
     if (req.method === 'REPORT' && req.url === '/123/calendars/home/') {
       assert.match(body, /time-range start="\d{8}T\d{6}Z"/);
       const one = `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:x@icloud\r\nDTSTART:20261210T090000Z\r\nDTEND:20261210T100000Z\r\nSUMMARY:Rendez-vous banque &amp; assurance\r\nEND:VEVENT\r\nEND:VCALENDAR`;
@@ -120,6 +142,55 @@ srv.listen(0, '127.0.0.1', async () => {
   assert.strictEqual(dv.events[0].summary, 'Rendez-vous banque & assurance');
   assert.strictEqual(dv.events[0].calendar, 'Maison');
   await assert.rejects(() => syncCalDav({ server: base + '/', user: 'moi@icloud.com', password: 'faux', range }), /Accès refusé/);
+
+  // ---------- writing, always after the user's click on a card: create, change, delete (by UID) ----------
+  const { calDavCreate, calDavUpdate, calDavDelete } = require(repo + '/lib/calendar');
+  const { icsFor, RECURRING } = require(repo + '/lib/actions');
+  const who = { server: base + '/', user: 'moi@icloud.com', password: 'abcd-efgh-ijkl-mnop' };
+  const fresh = { title: 'Dentiste & co', start: '2026-12-10T13:30:00.000Z', end: '2026-12-10T14:00:00.000Z', place: 'Lyon', notes: '' };
+  assert.deepStrictEqual(await calDavCreate({ ...who, calendar: 'maison', uid: 'n1@cortex', ics: icsFor(fresh, 'n1@cortex') }), { calendar: 'Maison' });
+  const at = (uid) => store.get(`/123/calendars/home/${encodeURIComponent(uid)}.ics`);
+  assert.match(at('n1@cortex').data, /SUMMARY:Dentiste & co\r\n/);
+  assert.deepStrictEqual(await calDavCreate({ ...who, calendar: 'Inconnu', uid: 'n2@cortex', ics: icsFor(fresh, 'n2@cortex') }), { calendar: 'Maison' }, 'an unknown calendar: the first one');
+  await assert.rejects(calDavCreate({ ...who, uid: 'n1@cortex', ics: icsFor(fresh, 'n1@cortex') }), /412/, 'never over an existing event');
+  await assert.rejects(calDavCreate({ ...who, password: 'faux', uid: 'n3@cortex', ics: 'x' }), /Accès refusé/);
+  // only the given fields change; the event keeps its UID and its other lines
+  await calDavUpdate({ ...who, uid: 'n1@cortex', changes: { title: 'Orthodontiste', start: '2026-12-11T09:00:00.000Z', end: '2026-12-11T09:30:00.000Z' } });
+  const changed = at('n1@cortex').data;
+  for (const re of [/UID:n1@cortex\r\n/, /SUMMARY:Orthodontiste\r\n/, /DTSTART:20261211T090000Z\r\n/, /DTEND:20261211T093000Z\r\n/, /LOCATION:Lyon\r\n/, /SEQUENCE:1\r\n/, /LAST-MODIFIED:/]) assert.match(changed, re);
+  const again = parseIcs(changed, 'Maison', range);
+  assert.deepStrictEqual([again.length, again[0].summary, again[0].start, again[0].uid], [1, 'Orthodontiste', '2026-12-11T09:00:00.000Z', 'n1@cortex']);
+  await calDavUpdate({ ...who, uid: 'n1@cortex', changes: { place: '', notes: 'Carte Vitale' } });
+  assert.match(at('n1@cortex').data, /SEQUENCE:2\r\n/);
+  assert.match(at('n1@cortex').data, /DESCRIPTION:Carte Vitale\r\n/);
+  assert.match(at('n1@cortex').data, /DTSTART:20261211T090000Z\r\n/, 'the time did not move');
+  // an event written with a time zone, a length, or as a whole day: the new time replaces them cleanly
+  const put = (uid, lines) => store.set(`/123/calendars/home/${uid}.ics`, { etag: `"v${++rev}"`, data: ['BEGIN:VCALENDAR', 'VERSION:2.0', 'BEGIN:VEVENT', `UID:${uid}`, ...lines, 'END:VEVENT', 'END:VCALENDAR', ''].join('\r\n') });
+  put('tz', ['DTSTART;TZID=Europe/Paris:20261210T143000', 'DURATION:PT45M', 'SUMMARY:Coiffeur']);
+  await calDavUpdate({ ...who, uid: 'tz', changes: { start: '2026-12-12T08:00:00.000Z', end: '2026-12-12T08:45:00.000Z' } });
+  assert.match(at('tz').data, /DTSTART:20261212T080000Z\r\n/);
+  assert.match(at('tz').data, /DTEND:20261212T084500Z\r\n/);
+  assert.ok(!/TZID|DURATION/.test(at('tz').data));
+  put('jour', ['DTSTART;VALUE=DATE:20261210', 'DTEND;VALUE=DATE:20261211', 'SUMMARY:Congé']);
+  await calDavUpdate({ ...who, uid: 'jour', changes: { start: '2026-12-10T09:00:00.000Z', end: '2026-12-10T10:00:00.000Z' } });
+  assert.match(at('jour').data, /DTSTART:20261210T090000Z\r\n/);
+  assert.ok(!/VALUE=DATE/.test(at('jour').data));
+  // a series is never touched: this time, or all of them? The user decides in the agenda
+  put('serie', ['DTSTART:20261201T170000Z', 'DTEND:20261201T180000Z', 'RRULE:FREQ=WEEKLY', 'SUMMARY:Sport']);
+  const before = at('serie').data;
+  await assert.rejects(calDavUpdate({ ...who, uid: 'serie', changes: { title: 'X' } }), (e) => e.message === RECURRING);
+  await assert.rejects(calDavDelete({ ...who, uid: 'serie' }), (e) => e.message === RECURRING);
+  assert.strictEqual(at('serie').data, before);
+  // changed elsewhere in the meantime: nothing is overwritten
+  staleEtag = true;
+  await assert.rejects(calDavUpdate({ ...who, uid: 'tz', changes: { title: 'X' } }), /a changé entre-temps/);
+  await assert.rejects(calDavDelete({ ...who, uid: 'tz' }), /a changé entre-temps/);
+  staleEtag = false;
+  assert.match(at('tz').data, /SUMMARY:Coiffeur/);
+  await calDavDelete({ ...who, uid: 'n1@cortex' });
+  assert.strictEqual(at('n1@cortex'), undefined);
+  await assert.rejects(calDavDelete({ ...who, uid: 'n1@cortex' }), /Événement introuvable/);
+  await assert.rejects(calDavUpdate({ ...who, uid: 'jamais', changes: { title: 'X' } }), /Événement introuvable/);
   console.log('calendar tests OK');
   srv.close();
 });

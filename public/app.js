@@ -2909,24 +2909,86 @@ $('#aiProfile').addEventListener('click', async () => {
   if (!profileState.exists) { await api('/api/profile/create', { method: 'POST' }); await loadNotes(); profileState.exists = true; }
   openNote('Moi');
 });
-// ---------- actions prepared by the assistant (agenda event, mail draft): the user decides ----------
+// ---------- actions prepared by the assistant (a mail, mails to tidy, an agenda event): the user decides ----------
 let aiActions = [];
+const SEND_DELAY = 5; // seconds to change one's mind after « Envoyer »
+const TIDY_LABEL = { read: 'Marquer comme lus', archive: 'Archiver', trash: 'Mettre à la corbeille' };
+const actWhen = (iso) => new Date(iso).toLocaleString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const actBlocked = (a) => (a.blocked ? `<div class="warn">${esc(a.blocked)}</div>` : '');
+function actionCard(a) {
+  const open = `<div class="psugg" data-aid="${esc(a.id)}">`;
+  const ignore = '<button data-act="dismiss">Ignorer</button>';
+  if (a.type === 'event') {
+    return `${open}<div class="psugg-head"><span>Agenda · ${esc(actWhen(a.start))}</span></div>
+      <div class="psugg-fact"><b>${esc(a.title)}</b>${a.place ? ` · ${esc(a.place)}` : ''}</div>${a.notes ? `<div class="psugg-why">${esc(a.notes)}</div>` : ''}
+      <div class="psugg-actions">${(a.targets || []).map((t) => `<button data-act="cal" data-acct="${esc(t.id)}" class="go">Ajouter à ${esc(t.label)}</button>`).join('')}<button data-act="google">Google Agenda</button><button data-act="ics">Fichier .ics</button>${ignore}</div></div>`;
+  }
+  if (a.type === 'event_update' || a.type === 'event_delete') {
+    const del = a.type === 'event_delete';
+    const row = (label, from, to) => (to === undefined || to === from ? '' : `<div class="psugg-change"><span>${label}</span><s>${esc(from || '—')}</s> → <b>${esc(to || '—')}</b></div>`);
+    const changes = del ? '' : row('Titre', a.current.title, a.title) + row('Début', actWhen(a.current.start), a.start && actWhen(a.start))
+      + row('Fin', a.current.end ? actWhen(a.current.end) : '', a.end && actWhen(a.end)) + row('Lieu', a.current.place, a.place) + (a.notes !== undefined ? row('Notes', '…', a.notes) : '');
+    return `${open}<div class="psugg-head"><span>${del ? 'Supprimer de l\'agenda' : 'Modifier l\'agenda'} · ${esc(a.current.calendar)}</span></div>
+      <div class="psugg-fact"><b>${esc(a.current.title)}</b> · ${esc(actWhen(a.current.start))}</div>${changes}${actBlocked(a)}
+      <div class="psugg-actions">${a.blocked ? '' : `<button data-act="event" class="${del ? 'danger' : 'go'}">${del ? 'Supprimer' : 'Modifier'}</button>`}${ignore}</div></div>`;
+  }
+  if (a.type === 'mail_tidy') {
+    const who = (f) => String(f || '').replace(/<[^>]*>/, '').trim() || f;
+    return `${open}<div class="psugg-head"><span>${TIDY_LABEL[a.op]} · ${a.items.length} mail${a.items.length > 1 ? 's' : ''}</span></div>
+      <div class="psugg-list">${a.items.map((it) => `<label><input type="checkbox" data-mid="${esc(it.id)}" checked><span><b>${esc(who(it.from))}</b> ${esc(it.subject)}</span><time>${esc(new Date(it.date).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }))}</time></label>`).join('')}</div>
+      ${a.op === 'trash' ? '<div class="psugg-why">La corbeille de ta boîte mail garde ces mails 30 jours.</div>' : ''}${actBlocked(a)}
+      <div class="psugg-actions">${a.blocked ? '' : `<button data-act="tidy" class="${a.op === 'trash' ? 'danger' : 'go'}">${TIDY_LABEL[a.op]}</button>`}${ignore}</div></div>`;
+  }
+  return `${open}<div class="psugg-head"><span>${a.reply ? 'Réponse' : 'Mail'}${a.from ? ` · depuis ${esc(a.from)}` : ''}</span></div>
+      ${a.reply ? `<div class="psugg-why">En réponse à ${esc(a.reply.from)} : « ${esc(a.reply.subject)} » (cité sous ton texte)</div>` : ''}
+      <input data-f="to" value="${esc(a.to)}" aria-label="Destinataire" placeholder="Destinataire">
+      ${a.cc ? `<input data-f="cc" value="${esc(a.cc)}" aria-label="Copie" placeholder="Copie" style="margin-top:4px">` : ''}
+      <input data-f="subject" value="${esc(a.subject)}" aria-label="Objet" placeholder="Objet" style="margin-top:4px">
+      <textarea data-f="body" aria-label="Texte">${esc(a.body)}</textarea>
+      ${a.files?.length ? `<div class="psugg-files">${a.files.map((f) => `<span>Joint : ${esc(f.name)} · ${fmtSize(f.size)}</span>`).join('')}</div>` : ''}
+      ${a.unknown?.length ? `<div class="warn">⚠ Jamais vu dans tes mails : ${esc(a.unknown.join(', '))}. Vérifie l'adresse.</div>` : ''}${actBlocked(a)}
+      <div class="psugg-actions">${a.canSend ? '<button data-act="send" class="go">Envoyer</button><button data-act="draft">Brouillon</button>' : ''}<button data-act="copy">Copier</button>${ignore}</div></div>`;
+}
 function renderActions() {
   const box = $('#aiActions');
+  // a card being edited or counting down before sending is never redrawn under the user's hands
+  const busy = new Set([...box.querySelectorAll('[data-aid]')].filter((c) => c.dataset.sending || c.contains(document.activeElement)).map((c) => c.dataset.aid));
   box.classList.toggle('hidden', !aiActions.length);
-  const when = (a) => new Date(a.start).toLocaleString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-  box.innerHTML = aiActions.map((a) => a.type === 'event'
-    ? `<div class="psugg" data-aid="${esc(a.id)}"><div class="psugg-head"><span>Agenda · ${esc(when(a))}</span></div>
-      <div class="psugg-fact"><b>${esc(a.title)}</b>${a.place ? ` · ${esc(a.place)}` : ''}</div>${a.notes ? `<div class="psugg-why">${esc(a.notes)}</div>` : ''}
-      <div class="psugg-actions"><button data-act="google">Google Agenda</button><button data-act="ics">Fichier .ics</button><button data-act="dismiss">Ignorer</button></div></div>`
-    : `<div class="psugg" data-aid="${esc(a.id)}"><div class="psugg-head"><span>Brouillon de mail</span></div>
-      <input data-f="to" value="${esc(a.to)}" aria-label="Destinataire"><input data-f="subject" value="${esc(a.subject)}" aria-label="Objet" style="margin-top:4px">
-      <textarea data-f="body" aria-label="Texte">${esc(a.body)}</textarea>
-      ${a.unknown ? '<div class="warn">⚠ Ce destinataire n\'apparaît dans aucun de tes mails : vérifie l\'adresse.</div>' : ''}
-      ${a.accountId ? '' : '<div class="warn">Aucun compte Gmail branché : copie le texte.</div>'}
-      <div class="psugg-actions">${a.accountId ? '<button data-act="draft">Créer le brouillon</button>' : ''}<button data-act="copy">Copier</button><button data-act="dismiss">Ignorer</button></div></div>`).join('');
+  const keep = new Map([...box.querySelectorAll('[data-aid]')].filter((c) => busy.has(c.dataset.aid) && aiActions.some((a) => a.id === c.dataset.aid)).map((c) => [c.dataset.aid, c]));
+  const next = document.createElement('div');
+  next.innerHTML = aiActions.map(actionCard).join('');
+  for (const card of [...next.children]) if (keep.has(card.dataset.aid)) card.replaceWith(keep.get(card.dataset.aid));
+  box.replaceChildren(...next.children);
 }
 function onActionsEvent(msg) { if (msg.chatId === aiState.chatId) { aiActions = msg.actions || []; renderActions(); } }
+// « Envoyer » leaves a few seconds to cancel, then sends; a recipient never seen asks for one more click
+function sendMailCard(card, a, b, confirmUnknown = false) {
+  const field = (f) => card.querySelector(`[data-f="${f}"]`)?.value;
+  const reset = () => { clearInterval(card._tick); delete card.dataset.sending; b.textContent = 'Envoyer'; b.classList.remove('wait'); };
+  if (card.dataset.sending) { reset(); return; }
+  let left = SEND_DELAY;
+  card.dataset.sending = '1';
+  b.classList.add('wait');
+  const show = () => { b.textContent = `Annuler (${left} s)`; };
+  show();
+  card._tick = setInterval(async () => {
+    if (--left > 0) return show();
+    clearInterval(card._tick);
+    b.textContent = 'Envoi…';
+    b.disabled = true;
+    try {
+      const r = await api('/api/actions/send', { method: 'POST', body: { id: a.id, to: field('to'), cc: field('cc'), subject: field('subject'), body: field('body'), confirmUnknown } });
+      delete card.dataset.sending;
+      toast(`Mail envoyé à ${r.to}`, 4000);
+      renderActions();
+    } catch (err) {
+      b.disabled = false;
+      reset();
+      if (err.status === 409) { b.textContent = 'Confirmer l\'envoi'; b.dataset.confirm = '1'; }
+      toast(err.message, 6000);
+    }
+  }, 1000);
+}
 $('#aiActions').addEventListener('click', async (e) => {
   const b = e.target.closest('button[data-act]');
   if (!b) return;
@@ -2934,24 +2996,41 @@ $('#aiActions').addEventListener('click', async (e) => {
   const a = aiActions.find((x) => x.id === card.dataset.aid);
   if (!a) return;
   const field = (f) => card.querySelector(`[data-f="${f}"]`)?.value;
+  const act = b.dataset.act;
+  // « Brouillon » or « Ignorer » during the countdown: the mail must not leave afterwards
+  if (card.dataset.sending && (act === 'draft' || act === 'dismiss')) { clearInterval(card._tick); delete card.dataset.sending; }
   try {
-    if (b.dataset.act === 'google') window.open(a.google, '_blank', 'noopener');
-    else if (b.dataset.act === 'ics') {
+    if (act === 'google') window.open(a.google, '_blank', 'noopener');
+    else if (act === 'ics') {
       const r = await api('/api/actions/ics?id=' + encodeURIComponent(a.id));
       const link = document.createElement('a');
       link.href = URL.createObjectURL(new Blob([r.ics], { type: 'text/calendar' }));
       link.download = (r.name || 'evenement').replace(/[\\/:*?"<>|]/g, '').slice(0, 60) + '.ics';
       link.click();
       setTimeout(() => URL.revokeObjectURL(link.href), 5000);
-    } else if (b.dataset.act === 'copy') {
+    } else if (act === 'copy') {
       await navigator.clipboard.writeText(`À : ${field('to')}\nObjet : ${field('subject')}\n\n${field('body')}`);
       toast('Copié');
-    } else if (b.dataset.act === 'draft') {
+    } else if (act === 'send') sendMailCard(card, a, b, b.dataset.confirm === '1');
+    else if (act === 'draft') {
       b.disabled = true;
-      const r = await api('/api/actions/draft', { method: 'POST', body: { id: a.id, to: field('to'), subject: field('subject'), body: field('body') } });
-      toast(`Brouillon enregistré dans « ${r.box} » : relis-le et envoie-le depuis ta boîte mail`, 4500);
-    } else if (b.dataset.act === 'dismiss') await api('/api/actions/dismiss', { method: 'POST', body: { id: a.id } });
-  } catch (err) { b.disabled = false; toast(err.message, 4500); }
+      const r = await api('/api/actions/draft', { method: 'POST', body: { id: a.id, to: field('to'), cc: field('cc'), subject: field('subject'), body: field('body') } });
+      toast(`Brouillon enregistré dans « ${r.box} » : il t'attend dans ta boîte mail`, 4500);
+    } else if (act === 'tidy') {
+      b.disabled = true;
+      const only = [...card.querySelectorAll('input[data-mid]:checked')].map((i) => i.dataset.mid);
+      const r = await api('/api/actions/tidy', { method: 'POST', body: { id: a.id, only } });
+      toast(`${TIDY_LABEL[a.op]} : ${r.done} mail${r.done > 1 ? 's' : ''}`, 4000);
+    } else if (act === 'cal' || act === 'event') {
+      b.disabled = true;
+      await api('/api/actions/event', { method: 'POST', body: { id: a.id, accountId: b.dataset.acct } });
+      toast(a.type === 'event' ? 'Ajouté à ton agenda' : a.type === 'event_delete' ? 'Événement supprimé' : 'Événement modifié', 3500);
+    } else if (act === 'dismiss') {
+      clearInterval(card._tick);
+      delete card.dataset.sending;
+      await api('/api/actions/dismiss', { method: 'POST', body: { id: a.id } });
+    }
+  } catch (err) { b.disabled = false; toast(err.message, 5000); }
 });
 
 function onProfileEvent(suggestions) {
@@ -2984,7 +3063,7 @@ const ACC_FORMS = {
       <li>Ouvre <a href="#" data-ext="https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade">entra.microsoft.com → Inscriptions d'applications</a> → <b>Nouvelle inscription</b>.</li>
       <li>Nom : <code>Cortex</code>. Types de comptes : <b>Comptes Microsoft personnels uniquement</b>. URI de redirection : plateforme <b>Client public/natif (mobile et bureau)</b>, valeur <code>https://login.microsoftonline.com/common/oauth2/nativeclient</code>. Clique <b>Inscrire</b>.</li>
       <li>Menu <b>Authentification</b> : « Autoriser les flux de clients publics » → <b>Oui</b> → Enregistrer.</li>
-      <li>Menu <b>Autorisations d'API</b> → Ajouter → Microsoft Graph → Autorisations déléguées : <code>Mail.Read</code>, <code>Calendars.Read</code>, <code>User.Read</code>, <code>offline_access</code>.</li>
+      <li>Menu <b>Autorisations d'API</b> → Ajouter → Microsoft Graph → Autorisations déléguées : <code>Mail.ReadWrite</code>, <code>Mail.Send</code>, <code>Calendars.ReadWrite</code>, <code>User.Read</code>, <code>offline_access</code> (lire, et, seulement quand tu valides une carte de l'assistant, envoyer un mail, ranger ta boîte ou modifier ton agenda).</li>
       <li>Menu <b>Vue d'ensemble</b> : copie l'<b>ID d'application (client)</b> et colle-le ci-dessous.</li></ol></details>
     <label>ID d'application (client)<input name="clientId" required placeholder="00000000-0000-0000-0000-000000000000" pattern="[0-9a-fA-F-]{36}"></label>
     <label>Nom affiché<input name="label" value="Outlook"></label>
@@ -3014,7 +3093,7 @@ function renderAccounts() {
     const what = a.type === 'gmail' ? 'mails' : 'événements';
     const counts = a.type === 'outlook' && a.mails != null ? `${n(a.mails, 'mail')}, ${n(a.events, 'événement')}` : n(a.count, what.slice(0, -1));
     const st = s ? `Synchronisation… ${s.total ? `${s.done.toLocaleString('fr-FR')} / ${s.total.toLocaleString('fr-FR')} nouveaux ${what}` : 'connexion'}`
-      : a.error ? `⚠ ${a.error}` : a.lastSync ? `À jour · ${counts} · ${ago(a.lastSync)}` : 'En attente de la première synchro';
+      : a.error ? `⚠ ${a.error}` : a.lastSync ? `À jour · ${counts} · ${ago(a.lastSync)}${a.type === 'outlook' && !a.write ? ' · lecture seule : reconnecte ce compte (Ajouter → Outlook) pour envoyer des mails et modifier l\'agenda' : ''}` : 'En attente de la première synchro';
     return `<div class="acc-item" data-aid="${esc(a.id)}"><span class="ico">${ACC_ICON[a.type] || '•'}</span>
       <div class="main"><div class="name">${esc(a.label)}<small>${esc(a.typeLabel)}${a.user ? ' · ' + esc(a.user) : ''}</small></div>
       <div class="st ${a.error && !s ? 'err' : ''}">${esc(st)}</div>${s && s.total ? `<div class="bar"><i style="width:${Math.round((s.done / s.total) * 100)}%"></i></div>` : ''}</div>

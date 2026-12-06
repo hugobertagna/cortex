@@ -158,44 +158,111 @@ async function send(text) {
   }
 }
 
-// ---------- cartes d'action (rendez-vous, brouillon de mail) ----------
-function renderActions() {
-  log.querySelectorAll('.card').forEach((c) => c.remove());
-  for (const a of state.actions) {
-    const when = a.start ? new Date(a.start).toLocaleString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
-    log.insertAdjacentHTML('beforeend', a.type === 'event'
-      ? `<div class="card" data-aid="${esc(a.id)}"><div class="k">Agenda · ${esc(when)}</div><b>${esc(a.title)}</b>${a.place ? ` · ${esc(a.place)}` : ''}
-          <div class="row"><a href="${esc(a.google)}" target="_blank" rel="noopener">Google Agenda</a><button data-act="ics">Fichier .ics</button><button data-act="dismiss">Ignorer</button></div></div>`
-      : `<div class="card" data-aid="${esc(a.id)}"><div class="k">Brouillon de mail</div>À : ${esc(a.to)}<br><b>${esc(a.subject)}</b><div style="white-space:pre-wrap;margin-top:4px">${esc(a.body)}</div>
-          ${a.unknown ? '<div class="warn">⚠ Destinataire jamais vu dans tes mails : vérifie l\'adresse.</div>' : ''}
-          <div class="row">${a.accountId ? '<button data-act="draft">Créer le brouillon</button>' : ''}<button data-act="copy">Copier</button><button data-act="dismiss">Ignorer</button></div></div>`);
+// ---------- cartes d'action (mail, rangement de mails, agenda) : rien ne se fait sans ton doigt ----------
+const TIDY = { read: 'Marquer comme lus', archive: 'Archiver', trash: 'Mettre à la corbeille' };
+const SEND_DELAY = 5; // secondes pour changer d'avis après « Envoyer »
+const when = (iso) => (iso ? new Date(iso).toLocaleString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '');
+function cardHtml(a) {
+  const open = `<div class="card" data-aid="${esc(a.id)}">`;
+  const ignore = '<button data-act="dismiss">Ignorer</button>';
+  const blocked = a.blocked ? `<div class="warn">${esc(a.blocked)}</div>` : '';
+  if (a.type === 'event') {
+    return `${open}<div class="k">Agenda · ${esc(when(a.start))}</div><b>${esc(a.title)}</b>${a.place ? ` · ${esc(a.place)}` : ''}
+      <div class="row">${(a.targets || []).map((t) => `<button data-act="cal" data-acct="${esc(t.id)}" class="go">Ajouter à ${esc(t.label)}</button>`).join('')}<a href="${esc(a.google)}" target="_blank" rel="noopener">Google Agenda</a><button data-act="ics">Fichier .ics</button>${ignore}</div></div>`;
   }
+  if (a.type === 'event_update' || a.type === 'event_delete') {
+    const del = a.type === 'event_delete';
+    const moved = !del && a.start ? `<div>Nouveau début : <b>${esc(when(a.start))}</b></div>` : '';
+    const renamed = !del && a.title ? `<div>Nouveau titre : <b>${esc(a.title)}</b></div>` : '';
+    const place = !del && a.place !== undefined ? `<div>Nouveau lieu : <b>${esc(a.place || '—')}</b></div>` : '';
+    return `${open}<div class="k">${del ? 'Supprimer de l\'agenda' : 'Modifier l\'agenda'}</div><b>${esc(a.current.title)}</b> · ${esc(when(a.current.start))}${renamed}${moved}${place}${blocked}
+      <div class="row">${a.blocked ? '' : `<button data-act="event" class="${del ? 'danger' : 'go'}">${del ? 'Supprimer' : 'Modifier'}</button>`}${ignore}</div></div>`;
+  }
+  if (a.type === 'mail_tidy') {
+    return `${open}<div class="k">${TIDY[a.op]} · ${a.items.length} mail${a.items.length > 1 ? 's' : ''}</div>
+      <div class="list">${a.items.slice(0, 30).map((it) => `<div><b>${esc(String(it.from || '').replace(/<[^>]*>/, '').trim())}</b> ${esc(it.subject)}</div>`).join('')}${a.items.length > 30 ? `<div>… et ${a.items.length - 30} autres</div>` : ''}</div>${blocked}
+      <div class="row">${a.blocked ? '' : `<button data-act="tidy" class="${a.op === 'trash' ? 'danger' : 'go'}">${TIDY[a.op]}</button>`}${ignore}</div></div>`;
+  }
+  return `${open}<div class="k">${a.reply ? 'Réponse' : 'Mail'}${a.from ? ` · depuis ${esc(a.from)}` : ''}</div>À : ${esc(a.to)}${a.cc ? `<br>Copie : ${esc(a.cc)}` : ''}<br><b>${esc(a.subject)}</b><div style="white-space:pre-wrap;margin-top:4px">${esc(a.body)}</div>
+      ${a.files && a.files.length ? `<div class="k" style="margin-top:6px">Joint : ${a.files.map((f) => esc(f.name)).join(', ')}</div>` : ''}
+      ${a.unknown && a.unknown.length ? `<div class="warn">⚠ Jamais vu dans tes mails : ${esc(a.unknown.join(', '))}. Vérifie l'adresse.</div>` : ''}${blocked}
+      <div class="row">${a.canSend ? '<button data-act="send" class="go">Envoyer</button><button data-act="draft">Brouillon</button>' : ''}<button data-act="copy">Copier</button>${ignore}</div></div>`;
+}
+function renderActions() {
+  // une carte en train de compter avant l'envoi reste en place
+  const counting = new Map([...log.querySelectorAll('.card[data-sending]')].map((c) => [c.dataset.aid, c]));
+  log.querySelectorAll('.card').forEach((c) => { if (!counting.has(c.dataset.aid) || !state.actions.some((a) => a.id === c.dataset.aid)) c.remove(); });
+  for (const a of state.actions) if (!counting.has(a.id)) log.insertAdjacentHTML('beforeend', cardHtml(a));
   stick(true);
+}
+const post = (url, body) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Cortex': '1' }, body: JSON.stringify(body) }).then(async (r) => { const j = await r.json().catch(() => ({})); if (!r.ok) throw Object.assign(new Error(j.error || r.statusText), { status: r.status }); return j; });
+// « Envoyer » laisse quelques secondes pour annuler ; un destinataire jamais vu demande un second appui
+function sendCard(card, a, b) {
+  const reset = () => { clearInterval(card._tick); delete card.dataset.sending; b.textContent = 'Envoyer'; b.classList.remove('wait'); };
+  if (card.dataset.sending) return reset();
+  let left = SEND_DELAY;
+  card.dataset.sending = '1';
+  b.classList.add('wait');
+  const show = () => { b.textContent = `Annuler (${left} s)`; };
+  show();
+  card._tick = setInterval(async () => {
+    if (--left > 0) return show();
+    clearInterval(card._tick);
+    b.textContent = 'Envoi…';
+    b.disabled = true;
+    try {
+      const r = await post('/api/actions/send', { id: a.id, confirmUnknown: b.dataset.confirm === '1' });
+      delete card.dataset.sending;
+      toast(`Mail envoyé à ${r.to}`, 4000);
+      renderActions();
+    } catch (err) {
+      b.disabled = false;
+      reset();
+      if (err.status === 409) { b.textContent = 'Confirmer l\'envoi'; b.dataset.confirm = '1'; }
+      toast(err.message, 6000);
+    }
+  }, 1000);
 }
 log.addEventListener('click', async (e) => {
   const chip = e.target.closest('[data-q]');
   if (chip) return send(chip.dataset.q);
   const b = e.target.closest('button[data-act]');
   if (!b) return;
-  const a = state.actions.find((x) => x.id === b.closest('[data-aid]').dataset.aid);
+  const card = b.closest('[data-aid]');
+  const a = state.actions.find((x) => x.id === card.dataset.aid);
   if (!a) return;
-  const post = (url, body) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Cortex': '1' }, body: JSON.stringify(body) }).then(async (r) => { const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || r.statusText); return j; });
+  const act = b.dataset.act;
+  // « Brouillon » or « Ignorer » during the countdown: the mail must not leave afterwards
+  if (card.dataset.sending && (act === 'draft' || act === 'dismiss')) { clearInterval(card._tick); delete card.dataset.sending; }
   try {
-    if (b.dataset.act === 'ics') {
+    if (act === 'ics') {
       const r = await fetch('/api/actions/ics?id=' + encodeURIComponent(a.id)).then((x) => x.json());
       const link = document.createElement('a');
       link.href = URL.createObjectURL(new Blob([r.ics], { type: 'text/calendar' }));
       link.download = 'evenement.ics';
       link.click();
-    } else if (b.dataset.act === 'copy') {
+    } else if (act === 'copy') {
       await navigator.clipboard.writeText(`À : ${a.to}\nObjet : ${a.subject}\n\n${a.body}`);
       toast('Copié');
-    } else if (b.dataset.act === 'draft') {
+    } else if (act === 'send') sendCard(card, a, b);
+    else if (act === 'draft') {
       b.disabled = true;
       const r = await post('/api/actions/draft', { id: a.id });
       toast(`Brouillon enregistré dans « ${r.box} »`, 3500);
-    } else if (b.dataset.act === 'dismiss') await post('/api/actions/dismiss', { id: a.id });
-  } catch (err) { b.disabled = false; toast(err.message, 4000); }
+    } else if (act === 'tidy') {
+      b.disabled = true;
+      const r = await post('/api/actions/tidy', { id: a.id });
+      toast(`${TIDY[a.op]} : ${r.done} mail${r.done > 1 ? 's' : ''}`, 3500);
+    } else if (act === 'cal' || act === 'event') {
+      b.disabled = true;
+      await post('/api/actions/event', { id: a.id, accountId: b.dataset.acct });
+      toast(a.type === 'event' ? 'Ajouté à ton agenda' : a.type === 'event_delete' ? 'Événement supprimé' : 'Événement modifié', 3500);
+    } else if (act === 'dismiss') {
+      clearInterval(card._tick);
+      delete card.dataset.sending;
+      await post('/api/actions/dismiss', { id: a.id });
+    }
+  } catch (err) { b.disabled = false; toast(err.message, 5000); }
 });
 function listen() {
   const es = new EventSource('/api/events');
