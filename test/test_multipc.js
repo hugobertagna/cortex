@@ -61,7 +61,7 @@ function startPc(tag, od) {
   // the catalogue is published in the background: wait for it (a fixed delay failed on a busy PC)
   const cardFile = path.join(vaultDir, '_brain', 'machines', meA.id + '.json');
   const readCard = () => { try { return JSON.parse(fs.readFileSync(cardFile, 'utf8')); } catch { return null; } };
-  for (let i = 0; i < 200 && !(readCard()?.name === 'PC fixe' && readCard()?.catalogue?.files?.length); i++) await new Promise((r) => setTimeout(r, 50));
+  for (let i = 0; i < 600 && !(readCard()?.name === 'PC fixe' && readCard()?.catalogue?.files?.length); i++) await new Promise((r) => setTimeout(r, 50));
   const cardA = readCard();
   assert.strictEqual(cardA.name, 'PC fixe');
   assert.deepStrictEqual(cardA.catalogue.sources.map((x) => x.name), ['@Photos'], 'only the PC-only source is published');

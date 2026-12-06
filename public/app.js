@@ -673,7 +673,7 @@ async function runSearch() {
     return parts.length > 1 ? `${top} · ${parts[parts.length - 1]}` : top;
   };
   box.innerHTML = res.length
-    ? res.map((r) => `<div class="result" data-id="${esc(r.id)}" title="${esc(r.id)}"><span class="r-title">${hlName(r.kind === 'mail' || r.kind === 'event' || r.kind === 'remote' ? r.title : r.id.split('/').pop(), r.terms)}${r.kind === 'pdf' || r.kind === 'doc' ? `<span class="r-kind">${esc(r.id.split('.').pop().toUpperCase())}</span>` : r.kind === 'mail' ? '<span class="r-kind">MAIL</span>' : r.kind === 'event' ? '<span class="r-kind">AGENDA</span>' : r.kind === 'remote' ? '<span class="r-kind">AUTRE PC</span>' : ''}</span><span class="r-where">${esc(hint(r.id))}</span>${snip(r.hits?.[0])}</div>`).join('')
+    ? res.map((r) => `<div class="result" data-id="${esc(r.id)}" title="${esc(r.id)}"><span class="r-title">${hlName(r.kind === 'mail' || r.kind === 'event' || r.kind === 'remote' || r.kind === 'drive' ? r.title : r.id.split('/').pop(), r.terms)}${r.kind === 'pdf' || r.kind === 'doc' ? `<span class="r-kind">${esc(r.id.split('.').pop().toUpperCase())}</span>` : r.kind === 'mail' ? '<span class="r-kind">MAIL</span>' : r.kind === 'event' ? '<span class="r-kind">AGENDA</span>' : r.kind === 'remote' ? '<span class="r-kind">AUTRE PC</span>' : r.kind === 'drive' ? '<span class="r-kind">DRIVE</span>' : ''}</span><span class="r-where">${esc(hint(r.id))}</span>${snip(r.hits?.[0])}</div>`).join('')
     : '<div class="empty">Aucun résultat<br><small>Astuce : vérifie le dossier sélectionné, ou retire un filtre.</small></div>';
 }
 const SEARCH_HELP = `<div class="search-help"><b>Chercher dans tes notes</b><br>
@@ -748,7 +748,7 @@ async function openNote(id, { push = true, pin = false } = {}) {
   }
   if (seq !== openSeq) return; // another one was asked for meanwhile: the last click wins
   state.current = { id: note.id, saved: note.content, dirty: false, data: note };
-  const item = note.kind === 'mail' || note.kind === 'event' || note.kind === 'remote';
+  const item = note.kind === 'mail' || note.kind === 'event' || note.kind === 'remote' || note.kind === 'drive';
   Tabs.open(tabs, note.id, { pin, title: item ? note.title : '' });
   if (tabState.keep === note.id) Tabs.pin(tabs, note.id); // double-clicked while it was opening: it took the preview's place, and stays
   tabState.keep = null;
@@ -759,7 +759,7 @@ async function openNote(id, { push = true, pin = false } = {}) {
   showView('note');
   showPdf(note);
   $('#editor').value = note.content;
-  $('#title').value = note.id.split('/').pop();
+  $('#title').value = item ? note.title : note.id.split('/').pop(); // a mail, an event, a Drive file: its own title, not the technical id
   const crumbParts = note.folder ? note.folder.split('/') : [];
   if (crumbParts[0]?.startsWith('@')) crumbParts[0] = spaceName(crumbParts[0]);
   $('#crumb').textContent = crumbParts.join(' / ');
@@ -770,7 +770,7 @@ async function openNote(id, { push = true, pin = false } = {}) {
   renderSidePanels(note);
   renderTree();
   renderRecent();
-  document.title = note.id.split('/').pop() + ' — Cortex';
+  document.title = (item ? note.title : note.id.split('/').pop()) + ' — Cortex';
   aiState.useNote = true;
   renderAiCtx();
 }
@@ -1874,7 +1874,7 @@ async function openSide(id, { keep = false } = {}) {
   const body = $('#sideBody');
   const top = keep && sideState.id === note.id ? body.scrollTop : 0;
   sideState.id = note.id;
-  const item = note.kind === 'mail' || note.kind === 'event' || note.kind === 'remote';
+  const item = note.kind === 'mail' || note.kind === 'event' || note.kind === 'remote' || note.kind === 'drive';
   $('#sideTitle').textContent = item ? note.title : note.id.split('/').pop();
   const parts = !item && note.folder ? note.folder.split('/') : [];
   if (parts[0]?.startsWith('@')) parts[0] = spaceName(parts[0]);
@@ -1965,7 +1965,7 @@ function showView(v) {
 function setMode(m) {
   state.mode = m;
   store.set('mode', m);
-  const pdf = ['pdf', 'doc', 'mail', 'event', 'remote'].includes(state.current?.data?.kind);
+  const pdf = ['pdf', 'doc', 'mail', 'event', 'remote', 'drive'].includes(state.current?.data?.kind);
   $('#panes').className = 'panes mode-' + m + (pdf ? ' hidden' : '');
   $$('#modeSeg button').forEach((b) => b.classList.toggle('active', b.dataset.mode === m));
   $('#modeSeg').classList.toggle('hidden', pdf); // a PDF, a document, a mail: nothing to switch
@@ -1976,8 +1976,8 @@ function setMode(m) {
 const fmtSize = (b) => (b > 1048576 ? (b / 1048576).toFixed(1) + ' Mo' : Math.max(1, Math.round(b / 1024)) + ' Ko');
 function showPdf(note) {
   const pdf = note.kind === 'pdf';
-  const file = pdf || ['doc', 'mail', 'event', 'remote'].includes(note.kind);
-  const item = note.kind === 'mail' || note.kind === 'event' || note.kind === 'remote'; // read-only, not a file of the vault
+  const file = pdf || ['doc', 'mail', 'event', 'remote', 'drive'].includes(note.kind);
+  const item = note.kind === 'mail' || note.kind === 'event' || note.kind === 'remote' || note.kind === 'drive'; // read-only, not a file of the vault
   $('#title').readOnly = item;
   if (item) $('#title').value = note.title; // the subject / event title, not the technical id
   $('#btnDelete').classList.toggle('hidden', item);
@@ -2040,7 +2040,7 @@ function docHtml(note) {
 }
 function showDoc(note) {
   if (pvState.id && pvState.id !== note.id) closeDocPreview(); // another note: the Excel / PowerPoint file is left
-  if (note.kind === 'mail' || note.kind === 'event' || note.kind === 'remote') return showItem(note);
+  if (note.kind === 'mail' || note.kind === 'event' || note.kind === 'remote' || note.kind === 'drive') return showItem(note);
   const doc = note.kind === 'doc';
   $('#docPane').classList.toggle('hidden', !doc);
   $('#docReveal').classList.remove('hidden');
@@ -2490,6 +2490,7 @@ async function previewClaudeEnd() {
   showDoc(fresh); // a new mtime: the preview of the new state (the same: nothing to do)
 }
 // a mail or a calendar event: header + text, read-only
+const driveTexts = new Map(); // id → what « Lire le contenu » returned, for this session only
 function showItem(note) {
   $('#docPane').classList.remove('hidden');
   $('#docHistory').classList.add('hidden');
@@ -2508,6 +2509,32 @@ function showItem(note) {
     const text = note.content.split('\n\n').slice(1).join('\n\n');
     body.innerHTML = `<dl class="mail-head">${row('PC', r.machine)}${row('Chemin', r.path)}${row('Modifié', note.mtime ? new Date(note.mtime).toLocaleDateString('fr-FR', { dateStyle: 'long' }) : '')}${row('Liste publiée', r.seen ? new Date(r.seen).toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' }) : '')}</dl>
       <div class="mail-body">${text ? esc(text) + '…' : `<i>Ce fichier n'est pas sur ce PC. Ouvre-le depuis « ${esc(r.machine || 'l\'autre PC')} ».</i>`}</div>`;
+  } else if (note.kind === 'drive') {
+    const d = { ...note.drive };
+    if (!/^https:\/\/(drive|docs)\.google\.com\//.test(d.link || '')) d.link = '';
+    $('#docInfo').innerHTML = `<b>Google Drive</b> · ${esc(d.account || '')}${d.shared ? ' · partagé avec toi' : ''}`;
+    body.innerHTML = `<dl class="mail-head">${row('Type', d.type)}${row('Propriétaire', d.owner)}${row('Partagé par', d.shared ? d.sharedBy : '')}${row('Dossier', d.folder)}${row('Modifié', d.modified ? new Date(d.modified).toLocaleString('fr-FR', { dateStyle: 'full', timeStyle: 'short' }) : '')}${row('Taille', d.size ? fmtSize(d.size) : '')}</dl>
+      <div class="drive-act"><button type="button" class="btn-primary" id="driveRead">Lire le contenu</button>${d.link ? '<button type="button" class="btn-ghost" id="driveOpen">Ouvrir dans Google Drive</button>' : ''}</div>
+      <div class="mail-body" id="driveText"><i>Le contenu de ce fichier n'est pas dans Cortex : il se lit chez Google, quand tu le demandes.</i></div>`;
+    const show = (r) => {
+      $('#driveText').innerHTML = (r.note ? `<i>${esc(r.note)}</i>\n\n` : '') + (esc(r.text) || (r.note ? '' : '<i>(aucun texte dans ce fichier)</i>')) + (r.truncated ? '\n\n<i>Texte coupé : la suite se lit dans Google Drive.</i>' : '');
+      $('#driveRead').textContent = 'Relire';
+    };
+    if (driveTexts.has(note.id)) show(driveTexts.get(note.id)); // read earlier in this session: kept in memory only
+    if (d.link) $('#driveOpen').onclick = () => (desktop ? desktop.openExternal(d.link) : window.open(d.link, '_blank', 'noopener'));
+    $('#driveRead').onclick = async () => {
+      const btn = $('#driveRead');
+      btn.disabled = true;
+      btn.textContent = 'Lecture…';
+      try {
+        const r = await api('/api/drive/read', { method: 'POST', body: { id: note.id } });
+        driveTexts.set(note.id, r);
+        if (driveTexts.size > 20) driveTexts.delete(driveTexts.keys().next().value);
+        if (state.current?.id === note.id && $('#driveText')) show(r);
+      } catch (err) {
+        if (state.current?.id === note.id && $('#driveText')) { $('#driveText').innerHTML = `<i>${esc(err.message)}</i>`; btn.textContent = 'Lire le contenu'; }
+      } finally { btn.disabled = false; }
+    };
   } else if (note.kind === 'mail') {
     const m = note.mail || {};
     $('#docInfo').innerHTML = `<b>Mail</b> · ${esc(m.account || '')} · ${esc(new Date(m.date).toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' }))}`;
@@ -2653,9 +2680,10 @@ function promptRename(id) {
 }
 $('#title').addEventListener('keydown', (e) => {
   if (e.key === 'Enter') { e.preventDefault(); $('#title').blur(); }
-  if (e.key === 'Escape') { $('#title').value = state.current.id.split('/').pop(); $('#title').blur(); }
+  if (e.key === 'Escape') { if (!$('#title').readOnly) $('#title').value = state.current.id.split('/').pop(); $('#title').blur(); }
 });
 $('#title').addEventListener('blur', () => {
+  if ($('#title').readOnly) return; // a mail, an event, a Drive file: nothing to rename
   const cur = state.current;
   const name = $('#title').value.trim().replace(/[\\/:*?"<>|]/g, '-');
   if (!cur || !name || name === cur.id.split('/').pop()) { if (cur) $('#title').value = cur.id.split('/').pop(); return; }
@@ -3445,7 +3473,7 @@ function onProfileEvent(suggestions) {
 }
 
 // ---------------- connected accounts: Gmail, Google / Outlook / iCloud calendars ----------------
-const ACC_ICON = { gmail: icon('mail'), ics: icon('calendar'), caldav: icon('cloud'), outlook: icon('mail') };
+const ACC_ICON = { gmail: icon('mail'), ics: icon('calendar'), caldav: icon('cloud'), outlook: icon('mail'), google: icon('folder') };
 const ACC_FORMS = {
   gmail: { type: 'gmail', html: `<ol>
       <li>Active la <b>validation en deux étapes</b> de ton compte Google (obligatoire pour l'étape suivante).</li>
@@ -3461,6 +3489,17 @@ const ACC_FORMS = {
       <li>Copie l'<b>adresse secrète au format iCal</b> (elle finit par <code>basic.ics</code>). Un lien par agenda.</li></ol>
     <label>Adresse secrète iCal<input name="url" required placeholder="https://calendar.google.com/calendar/ical/…/private-…/basic.ics"></label>
     <label>Nom affiché<input name="label" value="Google Agenda"></label>` },
+  gdrive: { type: 'google', html: `<div>Les fichiers de ton Google Drive, <b>y compris ceux qu'on t'a partagés</b>, avec la connexion officielle Google : tu te connectes sur le site de Google, Cortex ne voit jamais ton mot de passe. <b>Lecture seule</b> : Cortex ne modifie et ne supprime rien dans ton Drive.</div>
+    <details id="gdGuide"><summary><b>Première fois : inscrire Cortex chez Google</b> (≈ 10 min, une seule fois, gratuit)</summary><ol>
+      <li>Ouvre <a href="#" data-ext="https://console.cloud.google.com/projectcreate">console.cloud.google.com</a> avec ton compte Google et crée un projet nommé <code>Cortex</code>.</li>
+      <li>Dans ce projet, ouvre <a href="#" data-ext="https://console.cloud.google.com/apis/library/drive.googleapis.com">la fiche « Google Drive API »</a> et clique <b>Activer</b>.</li>
+      <li>Ouvre <a href="#" data-ext="https://console.cloud.google.com/auth/overview">Google Auth Platform</a> → <b>Premiers pas</b> : nom <code>Cortex</code>, ton adresse, type d'utilisateurs <b>Externe</b>. Puis, dans <b>Audience</b>, ajoute ta propre adresse aux <b>utilisateurs de test</b>.</li>
+      <li>Dans <b>Clients</b> → <b>Créer un client</b> : type <b>Application de bureau</b>, nom au choix. Clique <b>Télécharger au format JSON</b> et garde ce fichier pour toi.</li>
+      <li>Choisis ce fichier ci-dessous.</li></ol></details>
+    <label id="gdFileRow">Fichier téléchargé chez Google (JSON)<input name="clientFile" type="file" accept=".json,application/json"></label>
+    <label>Nom affiché<input name="label" value="Google Drive"></label>
+    <label class="check"><input name="mine" type="checkbox"> Aussi mes propres fichiers (sans cette case : seulement ceux qu'on m'a partagés)</label>
+    <div class="warn">Cortex garde la liste des fichiers (nom, propriétaire, date), pas leur contenu : un fichier n'est lu chez Google que quand tu cliques « Lire le contenu », ou quand l'assistant en a besoin pour te répondre.</div>`, submit: 'Se connecter avec Google' },
   outlook: { type: 'microsoft', html: `<div>Mails <b>et</b> calendriers Outlook.com / Hotmail / Live, avec la connexion officielle Microsoft : tu te connectes sur le site de Microsoft, Cortex ne voit jamais ton mot de passe.</div>
     <details id="msGuide"><summary><b>Première fois : inscrire Cortex chez Microsoft</b> (≈ 15 min, une seule fois, gratuit)</summary><ol>
       <li><b>Un annuaire Microsoft est nécessaire</b> (un compte Outlook seul ne peut pas inscrire d'application) : crée un <a href="#" data-ext="https://azure.microsoft.com/free">compte Azure gratuit</a> avec ton compte Outlook. Microsoft demande une carte bancaire pour vérifier ton identité, sans la débiter ; rien n'est payant ici.</li>
@@ -3494,8 +3533,9 @@ function renderAccounts() {
   $('#accList').innerHTML = list.length ? list.map((a) => {
     const s = a.syncing;
     const n = (k, word) => `${k.toLocaleString('fr-FR')} ${word}${k > 1 ? 's' : ''}`;
-    const what = a.type === 'gmail' ? 'mails' : 'événements';
-    const counts = a.type === 'outlook' && a.mails != null ? `${n(a.mails, 'mail')}, ${n(a.events, 'événement')}` : n(a.count, what.slice(0, -1));
+    const what = a.type === 'gmail' ? 'mails' : a.type === 'google' ? 'fichiers' : 'événements';
+    const counts = a.type === 'outlook' && a.mails != null ? `${n(a.mails, 'mail')}, ${n(a.events, 'événement')}`
+      : a.type === 'google' ? `${n(a.files ?? a.count, 'fichier')}${a.mine ? '' : ' partagés avec toi'}${a.truncated ? ' (liste coupée : le Drive en contient davantage)' : ''}` : n(a.count, what.slice(0, -1));
     const st = s ? `Synchronisation… ${s.total ? `${s.done.toLocaleString('fr-FR')} / ${s.total.toLocaleString('fr-FR')} nouveaux ${what}` : 'connexion'}`
       : a.error ? `⚠ ${a.error}` : a.lastSync ? `À jour · ${counts} · ${ago(a.lastSync)}${a.type === 'outlook' && !a.write ? ' · lecture seule : reconnecte ce compte (Ajouter → Outlook) pour envoyer des mails et modifier l\'agenda' : ''}` : 'En attente de la première synchro';
     return `<div class="acc-item" data-aid="${esc(a.id)}"><span class="ico">${ACC_ICON[a.type] || '•'}</span>
@@ -3514,6 +3554,40 @@ function renderAccForm() {
       if (inp && s.msClientId && !inp.value) inp.value = s.msClientId; // registered once, reused
       if (!s.msClientId) $('#msGuide')?.setAttribute('open', '');
     }).catch(() => {});
+  }
+  if (accState.kind === 'gdrive') {
+    // already registered with Google: the file kept with the first account is used again
+    if (accState.list.some((a) => a.type === 'google')) $('#gdFileRow').firstChild.textContent = 'Fichier téléchargé chez Google (facultatif : celui du compte déjà connecté est repris)';
+    else { $('#gdGuide').setAttribute('open', ''); $('#accForm [name=clientFile]').required = true; }
+  }
+}
+// Google Drive: the sign-in happens on Google's page, which answers to Cortex on this PC
+async function googleSignIn({ client, label, mine }) {
+  const flow = await api('/api/accounts/google', { method: 'POST', body: { client, label, mine } });
+  accState.flow = flow.flowId;
+  const open = () => (desktop ? desktop.openExternal(flow.url) : window.open(flow.url, '_blank', 'noopener'));
+  $('#accForm').innerHTML = `<div class="ms-code"><b>Connecte-toi sur la page Google</b>
+    <div class="row" style="margin-top:12px"><button type="button" class="btn-primary" id="gdOpen">Ouvrir la page Google</button><button type="button" class="link-btn" id="gdCancel">Annuler</button></div>
+    <small>Choisis ton compte. Si Google affiche « Google n'a pas validé cette application », clique <b>Continuer</b> : c'est ta propre inscription. Puis autorise Cortex à consulter ton Drive. Cette fenêtre se met à jour toute seule.</small></div>`;
+  $('#gdOpen').onclick = open;
+  $('#gdCancel').onclick = () => { api('/api/accounts/google/cancel', { method: 'POST', body: { flowId: flow.flowId } }).catch(() => {}); accState.flow = null; renderAccForm(); };
+  open();
+  while (accState.flow === flow.flowId) {
+    await new Promise((r) => setTimeout(r, 2000));
+    if (accState.flow !== flow.flowId) return;
+    const st = await api('/api/accounts/google?flow=' + flow.flowId).catch(() => null);
+    if (!st || st.status === 'waiting') continue;
+    accState.flow = null;
+    if (st.status === 'done') {
+      $('#accForm').innerHTML = `<div class="ms-code"><b>Connecté${st.user ? ' : ' + esc(st.user) : ''}</b><small>Cortex récupère la liste de tes fichiers Google Drive.</small></div>`;
+      accState.list = await api('/api/accounts').catch(() => accState.list);
+      renderAccounts();
+      setTimeout(renderAccForm, 4000);
+    } else {
+      renderAccForm();
+      if (st.status === 'error') { $('#accMsg').className = 'msg err'; $('#accMsg').textContent = st.error; }
+    }
+    return;
   }
 }
 // Outlook: show the code to type on Microsoft's page, then wait for the sign-in
@@ -3698,6 +3772,14 @@ $('#accForm').addEventListener('submit', async (e) => {
     try { await microsoftSignIn(body); } catch (err) { btn.disabled = false; $('#accMsg').className = 'msg err'; $('#accMsg').textContent = err.message; }
     return;
   }
+  if (body.type === 'google') {
+    try {
+      const file = form.get('clientFile'); // read here, sent once to Cortex on this PC, which keeps it encrypted
+      if (file && file.size > 100 * 1024) throw new Error('Ce fichier est trop gros pour être celui de Google : choisis le JSON téléchargé à la création du client.');
+      await googleSignIn({ client: file && file.size ? await file.text() : '', label: body.label, mine: form.has('mine') });
+    } catch (err) { btn.disabled = false; $('#accMsg').className = 'msg err'; $('#accMsg').textContent = err.message; }
+    return;
+  }
   try {
     await api('/api/accounts', { method: 'POST', body });
     $('#accMsg').className = 'msg ok';
@@ -3716,7 +3798,8 @@ $('#accList').addEventListener('click', async (e) => {
   const id = b.closest('[data-aid]').dataset.aid;
   const a = accState.list.find((x) => x.id === id);
   if (b.dataset.aact === 'sync') await api('/api/accounts/sync', { method: 'POST', body: { id } }).catch((err) => toast(err.message));
-  else if (confirm(`Retirer « ${a?.label} » ?\nSes mails / événements sont effacés de Cortex (rien n'est touché sur ${a?.type === 'gmail' ? 'Gmail' : 'l\'agenda'}).`)) {
+  else if (confirm(a?.type === 'google' ? `Retirer « ${a.label} » ?\nLa liste de ses fichiers est effacée de Cortex (rien n'est touché dans Google Drive).`
+    : `Retirer « ${a?.label} » ?\nSes mails / événements sont effacés de Cortex (rien n'est touché sur ${a?.type === 'gmail' ? 'Gmail' : 'l\'agenda'}).`)) {
     await api('/api/accounts?id=' + encodeURIComponent(id), { method: 'DELETE' }).catch((err) => toast(err.message));
     accState.list = await api('/api/accounts').catch(() => []);
     renderAccounts();

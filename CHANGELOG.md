@@ -5,6 +5,18 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 
 ## [Non publié]
 
+## [1.5.0] - 2026-12-06
+
+### Ajouté
+- **Google Drive, avec ce qu'on t'a partagé** : dans Comptes → Ajouter → **Google Drive**, tu te connectes sur la page de Google (Cortex ne voit jamais ton mot de passe) et Cortex connaît les fichiers **partagés avec toi**, y compris ceux rangés dans les dossiers partagés, sans avoir à créer un raccourci pour chacun. Une case ajoute tes propres fichiers.
+  - **Lecture seule** : Cortex ne demande à Google que le droit de consulter. Rien n'est modifié, déplacé ni supprimé dans ton Drive.
+  - **Le contenu reste chez Google** : Cortex garde la liste (nom, propriétaire, qui l'a partagé, date), pas les fichiers. Un fichier n'est lu que quand tu cliques « Lire le contenu », ou quand l'assistant en a besoin pour te répondre ; ce texte n'est pas enregistré dans tes notes.
+  - **Dans la recherche et l'assistant** : `type:drive` dans la recherche ; l'assistant cherche dans ton Drive (Google cherche aussi dans le texte des fichiers) et lit un Google Docs, Sheets, Slides, PDF, Word, Excel ou PowerPoint pour te répondre.
+  - **Une inscription à faire une fois** : Google demande que tu inscrives Cortex dans ton propre projet Google Cloud (gratuit, environ 10 minutes, guide dans la fenêtre). Tant que cette inscription reste en mode « Test », Google redemande la connexion tous les 7 jours. La connexion se fait depuis le PC où Cortex tourne, pas depuis le téléphone.
+
+### Corrigé
+- Un mail ou un événement ouvert dans un onglet affiche son objet en titre, plus son identifiant technique.
+
 ## [1.4.1] - 2026-12-06
 
 ### Corrigé

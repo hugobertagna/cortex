@@ -62,4 +62,14 @@ for (const id of ['btnBrain', 'btnHistory', 'btnCopy', 'btnPrint', 'btnDelete', 
 assert.ok(!read('lib/hubs.js').includes('menu IA'), 'lib/hubs.js parle encore du menu « IA »');
 assert.ok(read('electron/main.js').includes("label: 'Assistant',"), 'le menu Assistant existe');
 
+// the application only opens in the browser the addresses of its own list: every link of a guide of the
+// page, Google's sign-in page and a Drive file are in it (else the button does nothing in the application)
+const allowed = [...read('electron/main.js').split('const EXTERNAL_OK = [')[1].split('];')[0].matchAll(/'(https:[^']+)'/g)].map((m) => m[1]);
+assert.ok(allowed.length > 10, 'liste EXTERNAL_OK introuvable dans electron/main.js');
+const opens = (u) => allowed.some((p) => u.startsWith(p));
+for (const [f, js] of scripts) for (const m of js.matchAll(/data-ext="(https:[^"$]+)"/g)) assert.ok(opens(m[1]), `${f} : le lien ${m[1]} ne s'ouvrirait pas dans l'application (EXTERNAL_OK)`);
+for (const u of ['https://accounts.google.com/o/oauth2/v2/auth?client_id=x', 'https://drive.google.com/file/d/x/view', 'https://docs.google.com/document/d/x/edit', 'https://www.microsoft.com/link']) assert.ok(opens(u), u);
+assert.ok(read('lib/google.js').includes("'https://accounts.google.com/o/oauth2/v2/auth'"), 'la page de connexion Google a changé : mets EXTERNAL_OK à jour');
+assert.ok(!opens('https://accounts.google.com/signin') && !opens('https://evil.example/'), 'la liste reste fermée');
+
 console.log('interface : OK');
