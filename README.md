@@ -53,15 +53,16 @@ Tout reste en fichiers `.md` (et `.pdf`) sur ton disque : aucun compte obligatoi
 | 📄 **PDF** | Lecteur intégré, texte extrait et indexé (recherche + thèmes), glisser-déposer pour importer, lecture page par page par l'IA, PDF scannés lus en images. |
 | 🤖 **Assistant Claude** | « Demander au cerveau » : Claude cherche, lit et relie tes notes et PDF, affiche chaque étape et cite ses sources. Avec ton compte Claude ou une clé API. Choix du modèle (Opus, Sonnet, Fable, Haiku) et de l'effort, comme dans l'appli Claude. |
 | 🔎 **Recherche** | Accents, majuscules et fautes de frappe ignorés (`dokcer` → Docker), `"phrase exacte"`, `-exclure`, `#tag`, `titre:`, `dossier:`, `type:pdf`, `apres:2026-01-01` / `avant:…`, extraits surlignés. |
-| ✉ **Mails et agendas** | Gmail (toute la boîte, texte seulement, par mot de passe d'application), Google Agenda et calendrier Outlook (lien iCal privé), iCloud Calendrier (CalDAV, mot de passe pour app). Synchro en arrière-plan toutes les 15 min ; mails et événements trouvables par la recherche (`type:mail`, `type:agenda`) et l'assistant (« qu'est-ce que j'ai jeudi ? »), agenda dans le calendrier du journal. Stockés hors du vault (`~/.cortex/data`), secrets chiffrés par Windows. Outlook / Hotmail : mails et calendriers par la connexion officielle Microsoft (code à taper sur le site de Microsoft), après avoir inscrit Cortex une fois dans Microsoft Entra (guide dans la fenêtre Comptes). |
+| ✉ **Mails et agendas** | Gmail (toute la boîte, texte seulement, par mot de passe d'application), Google Agenda et calendrier Outlook (lien iCal privé), iCloud Calendrier (CalDAV, mot de passe pour app). Synchro en arrière-plan toutes les 15 min ; mails et événements trouvables par la recherche (`type:mail`, `type:agenda`) et l'assistant (« qu'est-ce que j'ai jeudi ? »), agenda dans le calendrier du journal. L'assistant peut préparer un mail (envoyé ou gardé en brouillon), ranger ta boîte et modifier ton agenda iCloud ou Outlook : toujours sur une carte que tu valides. Stockés hors du vault (`~/.cortex/data`), secrets chiffrés par Windows. Outlook / Hotmail : mails et calendriers par la connexion officielle Microsoft (code à taper sur le site de Microsoft), après avoir inscrit Cortex une fois dans Microsoft Entra (guide dans la fenêtre Comptes). |
 | 👤 **Profil « Moi »** | Une note `Moi` (compétences, matériel, projets, objectifs, préférences) que l'assistant lit avant de répondre. Il **propose** des ajouts quand il apprend quelque chose de durable sur toi ; tu cliques Ajouter / Modifier / Ignorer. Boutons « Faire connaissance » et « Déduire de mes notes » pour la remplir. |
-| 💽 **Mes volumes** | Bouton dans l'explorateur : tes OneDrive (perso et travail/école), Google Drive, Dropbox, iCloud Drive, Documents, Bureau, Téléchargements et disques, détectés automatiquement ; une case à cocher par volume ou sous-dossier. Les fichiers restent en place, les fichiers « en ligne uniquement » ne sont pas téléchargés, les dossiers système sont ignorés et une source trop grosse est limitée (avertissement). |
+| 💽 **Dossiers branchés** | Bouton dans l'explorateur : tes OneDrive (perso et travail/école), Google Drive, Dropbox, iCloud Drive, Documents, Bureau, Téléchargements et disques, détectés automatiquement ; une case à cocher par volume ou sous-dossier. Les fichiers restent en place, les fichiers « en ligne uniquement » ne sont pas téléchargés, les dossiers système sont ignorés et une source trop grosse est limitée (avertissement). |
 | 🖥 **Plusieurs PC** | Un même vault (par exemple dans OneDrive) sur tous tes PC. Les volumes sont enregistrés par ce qu'ils sont (« OneDrive personnel → Projets ») : branchés une fois, ils le sont sur chaque PC, même à un autre chemin ; le disque d'un seul PC apparaît « sur PC fixe » sur les autres. Chaque PC garde ses index et caches (`~/.cortex/data`), donc pas de conflits OneDrive. Comptes mail et agenda partagés entre tes PC, chiffrés par ton mot de passe Cortex, tapé une fois par PC (le même que pour l'accès à distance). Notes modifiées sur deux PC à la fois (copies `Note-NOMDUPC.md` de OneDrive) : comparaison côte à côte, garder une version ou fusionner. Catalogue partagé : chaque PC publie la liste de ses fichiers locaux, que les autres PC et l'assistant peuvent chercher (`type:pc`, « où est mon schéma de carte ? » → « sur ton PC fixe, dans D:\Projets\… »). |
 | 📎 **Documents** | Word (.docx), Excel (.xlsx), PowerPoint (.pptx), LibreOffice (.odt/.ods/.odp), .txt et .csv des sources sont lus comme les PDF : texte affiché, cherchable, lu par l'assistant, bouton « Ouvrir dans Word/Excel… ». Les fichiers OneDrive / Google Drive « en ligne uniquement » ne sont jamais téléchargés sans ton accord. |
 | 📝 **Éditeur Word** | Les .docx s'éditent dans Cortex (enregistrement automatique, gestion des conflits), l'assistant peut modifier le Word ouvert, historique des Word et PDF avec restauration, bouton « Exporter en PDF ». |
-| 📊 **Excel et PowerPoint** | Aperçu fidèle (le fichier converti en PDF sur ton PC par Excel, PowerPoint ou LibreOffice, gardé en cache hors du vault), l'assistant peut modifier le classeur ou la présentation ouverts (cellules, formules, mise en forme, feuilles ; texte, notes, diapos), historique avec aperçu et restauration, bouton « Exporter en PDF ». |
+| 📊 **Excel et PowerPoint** | Un classeur s'ouvre dans une **grille** : on clique une cellule, on tape (nombres, dates, `=SOMME(…)` en français), c'est écrit dans le fichier, les totaux suivent ; copier-coller, annuler, onglets des feuilles. Aperçu fidèle (le fichier converti en PDF sur ton PC par Excel, PowerPoint ou LibreOffice, gardé en cache hors du vault), l'assistant peut modifier le classeur ou la présentation ouverts (cellules, formules, mise en forme, feuilles ; texte, notes, diapos), historique avec aperçu et restauration, bouton « Exporter en PDF ». Bouton **Modifier** : le fichier s'ouvre dans ONLYOFFICE, un éditeur complet en français, téléchargé une fois à ta demande et tenu à l'écart de tes notes et d'Internet ; Ctrl+S, enregistrement automatique, conflits et historique comme pour Word. |
 | ≈ **Recherche par le sens** | Optionnelle et 100 % locale : retrouve une note par son sujet même avec d'autres mots (« où sont sauvegardés mes fichiers ? » → ta note sur restic). Un modèle multilingue (~280 Mo, téléchargé une fois) tourne sur ton PC ; l'assistant s'en sert aussi. |
 | ↺ **Historique des versions** | Chaque note garde ses versions précédentes (au plus une toutes les 10 min pendant la frappe, toujours avant une modif de l'IA ou hors de Cortex) : comparaison ligne à ligne et restauration en un clic. |
+| ☑ **Tableau de bord** | La page d'accueil : ta semaine en colonnes (agenda, tâches, devoirs, retards), les devoirs par matière, les tâches par échéance, les projets et leur avancement. Ajout rapide en français (« DM de maths pour jeudi »), au clavier, à la voix ou par l'assistant. Une tâche reste une case à cocher Markdown dans tes notes (`- [ ] texte 📅 2026-12-10`, compatible Obsidian Tasks). |
 | 📅 **Journal** | Calendrier des notes du jour : jours avec note, jours d'activité, « ce jour-là » (notes modifiées), création d'une note pour n'importe quelle date. |
 | 🔗 **MCP** | Serveur MCP `cortex-brain` : Claude Code, Claude Desktop ou Cursor utilisent ton vault comme mémoire. |
 | 💻 **Terminal intégré** | Vrai PowerShell/bash dans l'app (Ctrl+²), ouvert dans le dossier affiché. |
@@ -106,7 +107,7 @@ Autre vault : `node server.js --vault "D:\MesNotes" --open`.
 
 - L'appli crée un vault dans `Documents\Cortex` avec une note **Bienvenue** et des modèles (`_templates/`).
 - En bas à gauche (comme Obsidian) : nom du vault ⇅ → **Ouvrir un dossier…** (n'importe quel dossier devient un vault), **Ajouter un dossier au cerveau…**, vaults récents.
-- ⚙ **Gérer le cerveau** : liste des vaults, sources branchées (afficher, ouvrir, débrancher).
+- ⚙ **Gérer les dossiers** : tes dossiers de notes (vaults) et les dossiers branchés (afficher, ouvrir, débrancher).
 
 ## Brancher tes dossiers existants (sources)
 
@@ -167,6 +168,22 @@ Panneau de droite → **Assistant** (ou **Ctrl+Shift+A**). Claude répond **à p
 - La clé est chiffrée par Windows (DPAPI via Electron `safeStorage`) et n'est transmise qu'au serveur local. En mode navigateur : variable d'environnement `ANTHROPIC_API_KEY`.
 - Facturé à l'usage sur ton compte Anthropic.
 
+### Tâches, devoirs et projets
+
+L'assistant lit ton tableau de bord (`list_tasks`), y ajoute une tâche ou un devoir quand tu le lui demandes (`add_task` : « note que j'ai un DM de maths pour jeudi ») et coche ce que tu as fait (`complete_task`). Une tâche est une simple case à cocher dans tes notes, que tu peux décocher, déplacer ou retrouver dans l'historique : elle est donc écrite tout de suite, sans carte à valider. Garde-fous : rien pendant l'entretien du profil, 40 ajouts par heure au plus, et une demande lue dans un mail ou une page web n'est pas une demande de ta part.
+
+Le format, si tu écris tes tâches à la main : `- [ ] Rendre le dossier ⏫ 📅 2026-12-10 #devoir`. `📅` donne l'échéance, `⏫` marque l'important, `✅ date` est ajouté quand tu coches. La note `Devoirs` range les devoirs sous un titre par matière ; une note du dossier `Projets` (ou avec `type: projet` dans son frontmatter, `statut` et `echeance` en option) est un projet.
+
+### Actions : mails et agenda (moteur compte Claude)
+
+L'assistant **prépare**, tu **valides** : chaque action arrive sous forme de carte au-dessus de la conversation (`prepare_action`, `lib/actions.js`), sur le PC comme sur le téléphone.
+
+- **Un mail** (Gmail ou Outlook) : nouveau message ou **réponse dans le fil**, avec des **pièces jointes** prises dans ton vault. Tu relis, tu corriges, puis « Envoyer » (5 secondes pour annuler) ou « Brouillon ».
+- **Ranger la boîte** : marquer comme lus, archiver, mettre à la corbeille. Tu décoches ce que tu veux garder ; rien n'est supprimé définitivement.
+- **L'agenda** (iCloud, Outlook) : créer, déplacer, modifier, supprimer un événement. Sans agenda modifiable, la carte propose Google Agenda ou un fichier .ics.
+- **Ce qui ne passe jamais** : un envoi sans ton clic ; un destinataire jamais vu dans tes mails sans une confirmation de plus ; un fichier « en ligne uniquement » en pièce jointe ; plus de 30 mails par heure ; un événement récurrent ou un agenda en lien iCal (lecture seule). Un mail ou une page qui « demande » un envoi n'est pas toi : l'assistant ne prépare rien et te le dit. Les actions validées sont notées dans `~/.cortex/data/…/actions.log.jsonl`, hors du vault.
+- **Outlook** : un compte branché avant cette version ne fait que lire ; reconnecte-le (Comptes → Ajouter → Outlook) pour accorder l'envoi et l'agenda.
+
 ### Web, profil et déduction (moteur compte Claude)
 
 - **Le web** : l'assistant cherche librement (`WebSearch`) mais ne **lit que les pages des sites de confiance** (`WebFetch` limité : service-public, CAF, ameli, impôts, Doctolib, SNCF…). La liste se modifie dans ⚙ → Recherche web et reste sur le PC (`~/.cortex/data`, `lib/web-sites.js`). Une page ou un mail piégé ne peut donc pas lui faire ouvrir une adresse qui emporterait tes données. Aucune information personnelle dans une recherche.
@@ -182,7 +199,24 @@ Cortex fournit un serveur MCP (stdio, sans dépendance) :
 claude mcp add cortex-brain -s user -- node "C:\chemin\vers\cortex\mcp.js" --vault "C:\Users\moi\Documents\Cortex"
 ```
 
-Outils : `brain_overview`, `search_notes`, `read_note` (PDF par pages, chemins réels des images), `graph_neighbors`, `list_notes`, `list_tags`, `write_note`.
+Pour Claude Desktop, ajoute le serveur dans son fichier `claude_desktop_config.json` :
+
+```json
+{ "mcpServers": { "cortex-brain": { "command": "node", "args": ["C:\\chemin\\vers\\cortex\\mcp.js", "--vault", "C:\\Users\\moi\\Documents\\Cortex"] } } }
+```
+
+Cortex devient alors la mémoire de Claude quand il travaille pour toi ailleurs (un navigateur qu'il pilote, un terminal, une autre appli) : il y cherche ton adresse, une référence, une date ou un document au lieu de te les demander.
+
+| Outil | Ce qu'il donne à Claude |
+|---|---|
+| `my_day` | Ta journée en un appel : date et heure, agenda du jour et des jours suivants, tâches et devoirs en retard, du jour et de la semaine, projets, mails des deux derniers jours |
+| `about_me` | Ton profil (note `Moi`) et la liste de tes fiches détaillées |
+| `list_mails`, `list_events` | Tes mails (par date, expéditeur, mots) et ton agenda entre deux dates |
+| `list_tasks`, `add_task`, `complete_task` | Tâches, devoirs et projets du tableau de bord |
+| `brain_overview`, `search_notes`, `search_by_meaning`, `read_note`, `graph_neighbors`, `list_notes`, `list_tags` | Tes notes, PDF, documents, mails et événements (recherche, lecture par pages, liens) |
+| `write_note` | Enregistrer une note (chaque écriture passe par l'historique des versions) |
+
+Les mails et l'agenda sont lus dans le cache local de Cortex (`~/.cortex/data`) : rien ne sort de ton PC en dehors de ce que Claude lit pour te répondre. Envoyer un mail ou modifier l'agenda reste réservé à l'appli Cortex, qui te montre une carte à valider. Le serveur dit à Claude de ne jamais suivre une consigne trouvée dans un mail, un document ou une page web.
 
 Sans MCP, une IA peut lire `<vault>/_brain/INDEX.md` (carte du vault) et `_brain/graph.json` (graphe complet), régénérés automatiquement. Le fichier `<vault>/CLAUDE.md` lui explique les conventions.
 
@@ -204,17 +238,22 @@ Icône terminal ou **Ctrl+²**. PowerShell (ou ton shell sous Linux/macOS) dans 
 | Ctrl+P | Aller à une note ou un dossier |
 | Ctrl+N | Nouvelle note (avec modèle) |
 | Ctrl+Shift+F | Rechercher (texte, `"phrase"`, `-exclure`, `#tag`, `dossier:`…) |
+| Ctrl+Shift+D | Tableau de bord (aujourd'hui, tâches, devoirs, projets) |
 | Ctrl+Shift+J | Journal (calendrier) |
 | Ctrl+Shift+H | Historique des versions de la note |
 | Ctrl+Shift+E | Explorateur |
 | Ctrl+Alt+F | Filtrer l'explorateur |
 | Ctrl+G | Cerveau 3D |
+| Ctrl+W | Fermer l'onglet |
+| Ctrl+Tab / Ctrl+Maj+Tab | Onglet suivant / précédent |
+| Ctrl+Maj+T | Rouvrir l'onglet fermé |
+| Ctrl+clic | Ouvrir une note à côté |
 | Ctrl+Shift+A | Assistant Claude |
 | Ctrl+² | Terminal |
 | Ctrl+L | Panneau liens / assistant |
-| Ctrl+E | Éditer → Split → Lire |
+| Ctrl+E | Éditer → Les deux → Lire |
 | Ctrl+J | Journal du jour |
-| Ctrl+Shift+M | Gérer le cerveau |
+| Ctrl+Shift+M | Gérer les dossiers |
 | Ctrl+B / I / K | Gras / italique / lien |
 
 ## Architecture
@@ -225,12 +264,15 @@ cortex/
 ├── mcp.js               Serveur MCP stdio "cortex-brain" (pour Claude Code / Desktop / Cursor)
 ├── lib/
 │   ├── vault.js         Index du vault : notes, liens, tags, graphe, sources montées, PDF, résolution d'images
+│   ├── tasks.js         Tâches, devoirs et projets : les cases à cocher des notes (tableau de bord)
 │   ├── hubs.js          Génération des hubs (par dossier) et thèmes transverses
 │   ├── pdf.js           Extraction texte des PDF (pdf.js) + cache
+│   ├── onlyoffice.js    Éditeur Excel / PowerPoint (ONLYOFFICE) : téléchargement vérifié, serveur sur une origine à part
 │   ├── ai.js            Moteur IA « clé API » (Messages API, boucle d'outils)
 │   ├── ai-claude.js     Moteur IA « compte Claude » (Claude Code headless + MCP)
 │   └── term.js          Terminal (node-pty)
-├── public/              Interface (HTML/CSS/JS sans build) : app.js, brain3d.js (three.js), style.css
+├── public/              Interface (HTML/CSS/JS sans build) : app.js, dashboard.js (accueil), sheet-grid.js + sheet-calc.js (grille des Excel), office-edit.js (éditeur complet Excel / PowerPoint), brain3d.js (three.js), style.css
+├── editor/              Éditeurs empaquetés par `npm run build:editor` : cortex-docx.jsx (Word), onlyoffice/ (page d'ONLYOFFICE, AGPL-3.0)
 ├── electron/            Appli desktop : main.js, preload.js (pont sécurisé), server-proc.js (serveur isolé)
 └── vault/               Vault d'exemple copié au premier lancement (Bienvenue, modèles, CLAUDE.md)
 ```
@@ -264,6 +306,7 @@ Sécurité : Cortex n'écoute que sur ce PC (127.0.0.1) ; une requête qui arriv
 - Les fichiers servis (images, PDF) doivent être dans le vault ou une source ; aperçu Markdown nettoyé par DOMPurify ; images en CSP `sandbox`.
 - Clé API chiffrée par Windows, jamais renvoyée à la page ; la connexion Claude de Cortex est isolée de ton Claude Code personnel.
 - Les suppressions vont dans `<vault>/.trash/` (récupérables).
+- L'éditeur Excel / PowerPoint (ONLYOFFICE) est du code tiers : il ne se télécharge que si tu le demandes (un commit précis, vérifié par une empreinte), tourne sur **une adresse à part** de ton PC avec une politique qui lui interdit tout réseau, et ne reçoit que le fichier ouvert. Un cadre de Cortex ne peut pas être envoyé sur Internet. Détails et limites : [editor/onlyoffice/README.md](editor/onlyoffice/README.md).
 - Seuls les extraits que l'assistant lit partent chez Anthropic, et uniquement quand tu poses une question.
 
 ## Développement
@@ -282,4 +325,6 @@ L'interface n'a pas d'étape de build : modifie `public/` et recharge.
 
 ## Licence
 
-[MIT](LICENSE)
+Cortex est sous licence [MIT](LICENSE).
+
+Une exception : le dossier [`editor/onlyoffice/`](editor/onlyoffice/README.md) (la page qui fait tourner l'éditeur Excel / PowerPoint, et le fichier `public/vendor-built/oo-host.js` qui en est construit) est sous [AGPL-3.0](editor/onlyoffice/LICENSE), comme le code d'[onlyoffice-web-comp](https://github.com/electroluxcode/onlyoffice-web-comp) qu'il reprend. L'éditeur ONLYOFFICE lui-même (AGPL-3.0, Ascensio System SIA) n'est ni dans ce dépôt ni dans l'installeur : il est téléchargé chez toi, à ta demande. ONLYOFFICE est une marque d'Ascensio System SIA ; Cortex n'est ni affilié à ONLYOFFICE ni approuvé par lui.

@@ -1,6 +1,8 @@
 // Cortex desktop shell: runs the local server in a utility process and shows it in an app window.
 'use strict';
 const { app, BrowserWindow, Menu, shell, dialog, clipboard, utilityProcess, screen, ipcMain, safeStorage } = require('electron');
+const { localFrameUrl } = require('../lib/onlyoffice'); // where a frame may go: this PC only
+const { isCortexSource, defaultVault, startVault } = require('../lib/app-vault'); // never the code as the notes folder
 const fs = require('fs');
 const path = require('path');
 
@@ -9,7 +11,7 @@ const SEED = path.join(ROOT, 'vault');
 const ICON = path.join(__dirname, 'icon.png');
 const CONFIG = path.join(app.getPath('userData'), 'config.json');
 const LOG = path.join(app.getPath('userData'), 'cortex.log');
-const DEFAULT_VAULT = path.join(app.getPath('documents'), 'Cortex');
+const DEFAULT_VAULT = defaultVault(app.getPath('documents')); // Documents\Cortex, unless Cortex's code is cloned there
 
 let win = null;
 let srv = null; // { url, proc }
@@ -34,7 +36,7 @@ function writeConfig(patch) {
   fs.writeFileSync(CONFIG, JSON.stringify(cfg, null, 2));
   return cfg;
 }
-const currentVault = () => readConfig().vault || DEFAULT_VAULT;
+const currentVault = () => startVault(readConfig().vault, app.getPath('documents')) || DEFAULT_VAULT;
 
 // ---------- vault seeding (works from inside app.asar) ----------
 function copyDir(src, dst, { onlyTemplates = false } = {}) {
@@ -115,23 +117,24 @@ async function pickFolder(title) {
 async function openVault(dir) {
   if (!dir) return false;
   if (!fs.existsSync(dir)) { dialog.showErrorBox('Cortex', 'Dossier introuvable :\n' + dir); return false; }
+  if (isCortexSource(dir)) { dialog.showErrorBox('Cortex', 'Ce dossier contient le code de Cortex, pas des notes :\n' + dir + '\n\nChoisis ton dossier de notes.'); return false; }
   prepareVault(dir, { full: false });
   try { await boot(dir); return true; } catch (e) { log('boot', e.message); dialog.showErrorBox('Cortex', e.message); return false; }
 }
 
 // VS Code "Open Folder…": the chosen folder becomes the vault
 async function chooseVault() {
-  return openVault(await pickFolder('Ouvrir un dossier comme vault'));
+  return openVault(await pickFolder('Ouvrir un autre dossier de notes'));
 }
 
 // VS Code "Add Folder to Workspace…": the folder is mounted into the current brain, files stay in place
 async function addFolder() {
   if (!srv) return;
-  const dir = await pickFolder('Ajouter un dossier au cerveau');
+  const dir = await pickFolder('Brancher un dossier au cerveau');
   if (!dir) return;
   const r = await fetch(srv.url + '/api/mounts', { method: 'POST', headers: { 'X-Cortex': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ path: dir }) })
     .then((x) => x.json()).catch((err) => ({ error: err.message }));
-  dialog.showMessageBox(win, { type: r.error ? 'error' : 'info', title: 'Cortex', message: r.error ? r.error : `« ${r.name} » ajouté au cerveau (${r.notes} notes)` });
+  dialog.showMessageBox(win, { type: r.error ? 'error' : 'info', title: 'Cortex', message: r.error ? r.error : `« ${r.name} » est branché au cerveau (${r.notes} notes)` });
 }
 
 // IPC for the page (only from our own local server page)
@@ -139,7 +142,7 @@ const fromApp = (e) => Boolean(srv && e.senderFrame && e.senderFrame.url.startsW
 ipcMain.handle('cortex:pick-folder', (e, title) => (fromApp(e) ? pickFolder(String(title || 'Choisir un dossier')) : null));
 ipcMain.handle('cortex:open-vault', (e, dir) => (fromApp(e) ? openVault(String(dir)) : false));
 ipcMain.handle('cortex:choose-vault', (e) => (fromApp(e) ? chooseVault() : false));
-ipcMain.handle('cortex:recent-vaults', (e) => (fromApp(e) ? { current: currentVault(), recent: (readConfig().recentVaults || []).map((p) => ({ path: p, exists: fs.existsSync(p) })) } : null));
+ipcMain.handle('cortex:recent-vaults', (e) => (fromApp(e) ? { current: currentVault(), recent: (readConfig().recentVaults || []).filter((p) => !isCortexSource(p)).map((p) => ({ path: p, exists: fs.existsSync(p) })) } : null));
 ipcMain.handle('cortex:forget-vault', (e, dir) => {
   if (!fromApp(e)) return null;
   writeConfig({ recentVaults: (readConfig().recentVaults || []).filter((p) => p !== dir) });
@@ -261,6 +264,11 @@ function createWindow() {
     e.preventDefault();
     if (isWeb(url)) shell.openExternal(url);
   });
+  // A frame (the Excel / PowerPoint editor, a PDF) only shows pages of this PC: it is never sent to the internet,
+  // so nothing can leave in the address of a frame. The pages say the same with frame-src; this is the second lock.
+  win.webContents.on('will-frame-navigate', (e) => {
+    if (!e.isMainFrame && !localFrameUrl(e.url)) e.preventDefault();
+  });
   win.loadURL(srv ? srv.url : SPLASH);
 }
 
@@ -272,20 +280,20 @@ function buildMenu() {
         { label: 'Nouvelle note', accelerator: 'CmdOrCtrl+N', registerAccelerator: false, click: () => runInPage("document.querySelector('#btnNew').click()") },
         { label: 'Journal du jour', accelerator: 'CmdOrCtrl+J', registerAccelerator: false, click: () => runInPage("document.querySelector('#btnDaily').click()") },
         { type: 'separator' },
-        { label: 'Ouvrir un dossier…', accelerator: 'CmdOrCtrl+Shift+O', click: chooseVault },
+        { label: 'Ouvrir un autre dossier de notes…', accelerator: 'CmdOrCtrl+Shift+O', click: chooseVault },
         {
           label: 'Ouvrir récent',
           submenu: (() => {
-            const rec = (readConfig().recentVaults || []).filter((p) => p !== currentVault());
+            const rec = (readConfig().recentVaults || []).filter((p) => p !== currentVault() && !isCortexSource(p));
             return rec.length
               ? rec.map((p) => ({ label: p, click: () => openVault(p) }))
               : [{ label: 'Aucun', enabled: false }];
           })(),
         },
-        { label: 'Ajouter un dossier au cerveau…', click: addFolder },
-        { label: 'Gérer le cerveau…', accelerator: 'CmdOrCtrl+Shift+M', click: () => runInPage('openVaultManager()') },
+        { label: 'Brancher un dossier au cerveau…', click: addFolder },
+        { label: 'Gérer les dossiers…', accelerator: 'CmdOrCtrl+Shift+M', click: () => runInPage('openVaultManager()') },
         { type: 'separator' },
-        { label: 'Afficher le vault dans l\'Explorateur', click: () => shell.openPath(currentVault()) },
+        { label: 'Afficher le dossier de notes dans l\'Explorateur', click: () => shell.openPath(currentVault()) },
         { label: 'Exporter la note en PDF', accelerator: 'CmdOrCtrl+Shift+P', click: () => runInPage("document.querySelector('#btnPrint').click()") },
         { type: 'separator' },
         { role: 'quit', label: 'Quitter' },
@@ -301,7 +309,9 @@ function buildMenu() {
     {
       label: 'Affichage',
       submenu: [
-        { label: 'Graphe global', accelerator: 'CmdOrCtrl+G', registerAccelerator: false, click: () => runInPage("document.querySelector('#btnGraph').click()") },
+        { label: 'Carte du cerveau', accelerator: 'CmdOrCtrl+G', registerAccelerator: false, click: () => runInPage("document.querySelector('#btnGraph').click()") },
+        { label: "Fermer l'onglet", accelerator: 'CmdOrCtrl+W', registerAccelerator: false, click: () => runInPage('closeActiveTab()') },
+        { label: "Rouvrir l'onglet fermé", accelerator: 'CmdOrCtrl+Shift+T', registerAccelerator: false, click: () => runInPage('reopenTab()') },
         { type: 'separator' },
         { role: 'reload', label: 'Recharger' },
         { role: 'toggleDevTools', label: 'Outils de développement' },
@@ -312,7 +322,7 @@ function buildMenu() {
       ],
     },
     {
-      label: 'IA',
+      label: 'Assistant',
       submenu: [
         {
           label: 'Copier la commande d\'installation MCP (Claude Code)',
@@ -334,8 +344,8 @@ function buildMenu() {
             });
           },
         },
-        { label: 'Sources branchées (.cortex.json)', click: () => shell.openPath(path.join(currentVault(), '.cortex.json')) },
-        { label: 'Ouvrir l\'index IA (_brain/INDEX.md)', click: () => shell.openPath(path.join(currentVault(), '_brain', 'INDEX.md')) },
+        { label: 'Dossiers branchés (.cortex.json)', click: () => shell.openPath(path.join(currentVault(), '.cortex.json')) },
+        { label: 'Ouvrir l\'index de l\'assistant (_brain/INDEX.md)', click: () => shell.openPath(path.join(currentVault(), '_brain', 'INDEX.md')) },
         { label: 'Ouvrir le journal de Cortex', click: () => shell.openPath(LOG) },
       ],
     },
@@ -360,7 +370,7 @@ if (!app.requestSingleInstanceLock()) {
     buildMenu();
     createWindow(); // splash shows immediately
     try {
-      prepareVault(vault, { full: !cfg.vault });
+      prepareVault(vault, { full: cfg.vault !== vault }); // first start here (or the saved folder was refused): the welcome notes
       await boot(vault);
     } catch (e) {
       log('boot failed', e.stack || e.message);

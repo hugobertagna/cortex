@@ -69,9 +69,10 @@ function pc(tag) {
   await A.a.push();
   await B.a.pull();
   await B.a.sync('ol1'); // rotates r0 -> r0+
-  await A.a.pull();
-  const olA = A.a._all().find((x) => x.id === 'ol1');
-  assert.strictEqual(JSON.parse(await A.a.deps.secrets.unprotect(olA.secret)).refresh, 'r0+', 'newest token on A');
+  // the new token is pushed in the background: wait for it to arrive
+  const tokenOnA = async () => JSON.parse(await A.a.deps.secrets.unprotect(A.a._all().find((x) => x.id === 'ol1').secret)).refresh;
+  for (let i = 0; i < 100; i++) { await A.a.pull(); if (await tokenOnA() !== 'r0') break; await new Promise((r) => setTimeout(r, 50)); }
+  assert.strictEqual(await tokenOnA(), 'r0+', 'newest token on A');
 
   // PC C had added the same calendar on its own before sharing: one account after unlocking, cache kept
   const C = pc('C');

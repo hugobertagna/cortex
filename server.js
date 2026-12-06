@@ -16,11 +16,12 @@ const { Semantic } = require('./lib/semantic'); // search by meaning (local embe
 const { isDoc, TYPE_LABEL } = require('./lib/docs'); // Word, Excel, PowerPoint, LibreOffice, .txt/.csv
 const { Profile, PROFILE_ID, SECTIONS } = require('./lib/profile'); // "Moi": the user's profile note
 const { Accounts } = require('./lib/accounts'); // mail and calendar accounts
-const { eventsBetween, dataDir } = require('./lib/items');
+const { eventsBetween, dataDir, hasCalendar } = require('./lib/items');
 const webSites = require('./lib/web-sites');
 const { Deducer } = require('./lib/deduce');
 const { Interviews } = require('./lib/interview');
 const actionsLib = require('./lib/actions');
+const tasksLib = require('./lib/tasks');
 const { Remote, sessionCookie, SESSION_DAYS } = require('./lib/remote');
 const places = require('./lib/places'); // "Mes volumes": OneDrive, Google Drive, disks, folders
 const machine = require('./lib/machine'); // several PCs: this PC's identity, portable sources
@@ -31,6 +32,7 @@ const office = require('./lib/office'); // the assistant's right to edit the ope
 const officePdf = require('./lib/office-pdf'); // Word, Excel, PowerPoint -> PDF with the Office program or LibreOffice
 const officePreview = require('./lib/office-preview'); // faithful preview of Excel and PowerPoint files (PDF cache of this PC)
 const { CloudCheck } = require('./lib/cloud');
+const onlyoffice = require('./lib/onlyoffice'); // the Excel / PowerPoint editor: downloaded on demand, served on its own origin
 
 // Which engine answers: the Claude account when signed in, else an API key if one is set.
 async function aiEngines() {
@@ -109,6 +111,37 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   // the interview "Compléter mon profil": the only chats allowed to write the profile (lib/interview.js)
   const interviews = new Interviews(profile);
   const actions = new actionsLib.Actions();
+  // tasks added by the assistant: a brake, so that a runaway (or tricked) one cannot flood the list
+  const tasksAdded = [];
+  const tasksBrake = (now = Date.now(), max = 40) => {
+    while (tasksAdded.length && now - tasksAdded[0] > 36e5) tasksAdded.shift();
+    return tasksAdded.length < max;
+  };
+  // what the assistant may do with tasks (mcp.js through the routes, lib/ai.js directly): add one, tick one. Never in the interview.
+  vault.assistantTasks = {
+    add(t, chat) {
+      if (chat && interviews.has(chat)) throw new Error("Pas de tâche pendant l'entretien.");
+      if (!tasksBrake()) throw new Error("Beaucoup de tâches ajoutées en une heure : l'utilisateur ajoutera les suivantes lui-même.");
+      const task = tasksLib.addTask(vault, t);
+      tasksAdded.push(Date.now()); // only what was really written counts
+      broadcast({ type: 'tasks' });
+      return task;
+    },
+    toggle(id, done, chat) {
+      if (chat && interviews.has(chat)) throw new Error("Pas de tâche pendant l'entretien.");
+      const ref = tasksLib.byId(vault, id);
+      const out = tasksLib.toggleTask(vault, { ...ref, done });
+      broadcast({ type: 'tasks' });
+      return { ...out, text: ref.text };
+    },
+  };
+  // what the user let Cortex do (a mail sent, an event changed...): a plain journal, out of the vault
+  const actionsLog = (entry) => {
+    try {
+      fs.mkdirSync(dataDir(VAULT_DIR), { recursive: true });
+      fs.appendFileSync(path.join(dataDir(VAULT_DIR), 'actions.log.jsonl'), JSON.stringify({ at: new Date().toISOString(), ...entry }) + '\n');
+    } catch (e) { console.error('actions log:', e.message); }
+  };
   // mode serveur: on with --remote / CORTEX_REMOTE=1, or switched on from the settings (after a restart)
   const remoteAuth = new Remote({ dir: dataDir(VAULT_DIR) });
   const REMOTE_ON = Boolean(remote) || remoteAuth.status().enabled;
@@ -310,6 +343,30 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     return serveFile(res, full, headers);
   }
 
+  // ---------- the Excel / PowerPoint editor (ONLYOFFICE): its own origin on this PC, never in mode serveur ----------
+  let ooEditor = null; // the promise of its server, started the first time the page asks for the editor
+  const ooStart = () => {
+    if (!ooEditor) {
+      ooEditor = onlyoffice.startEditorServer({ allowedParents: [`http://127.0.0.1:${PORT}`, `http://localhost:${PORT}`] })
+        .catch((e) => { ooEditor = null; throw e; });
+    }
+    return ooEditor;
+  };
+  const ooStatus = async (fromAfar = false) => {
+    const st = onlyoffice.status();
+    if (fromAfar) return { ...st, available: false, reason: "L'éditeur Excel et PowerPoint ne s'ouvre que sur le PC où Cortex tourne, pas à distance." };
+    if (!st.installed) return { ...st, available: true, editorUrl: null };
+    try { return { ...st, available: true, editorUrl: (await ooStart()).url }; }
+    catch (e) { return { ...st, available: false, reason: "L'éditeur n'a pas pu démarrer : " + e.message }; }
+  };
+  const OFFICE_MIME = {
+    docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  };
+  const OFFICE_APP = { docx: 'Word', xlsx: 'Excel', pptx: 'PowerPoint' };
+  const officeExt = (id) => (/\.(docx|xlsx|pptx)$/i.exec(String(id)) || [])[1]?.toLowerCase() || null;
+
   // ---------- API ----------
   async function api(req, res, url) {
     const p = url.pathname;
@@ -460,7 +517,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
         if ((full === base || full.startsWith(base + path.sep)) && fs.existsSync(full) && fs.statSync(full).isDirectory()) cwd = full;
       }
       try {
-        const r = term.start({ cwd, cols, rows, env: { CLAUDE_CONFIG_DIR: aiClaude.configDir() } });
+        const r = term.start({ cwd, cols, rows, env: aiClaude.termEnv() });
         return send(res, 200, { ...r, cwd });
       } catch (e) { return send(res, 500, { error: e.message }); }
     }
@@ -546,35 +603,69 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       return send(res, 200, { ok: true, id: n.id, mtime: n.mtime });
     }
     // ---------- Word, Excel and PowerPoint files ----------
+    // A file that is online only is never read (that would download it): its attributes, or its text never read, say so.
+    const cloudOnly = async (n) => {
+      if (n.textStatus === 'cloud') return true;
+      vault.cloud = vault.cloud || new CloudCheck();
+      return vault.cloud.isCloudOnly(n.file);
+    };
+    // the Excel / PowerPoint editor: its state, and its download when the user asks for it (never on its own)
+    if (p === '/api/onlyoffice' && m === 'GET') return send(res, 200, await ooStatus(req.cortexRemote));
+    if (p === '/api/onlyoffice/install' && m === 'POST') {
+      if (req.cortexRemote) return send(res, 400, { error: (await ooStatus(true)).reason });
+      if (!onlyoffice.isInstalled() && !onlyoffice.status().installing) {
+        let last = 0;
+        const tell = async (extra = {}) => broadcast({ type: 'onlyoffice', ...(await ooStatus()), ...extra });
+        onlyoffice.install({ onProgress: (pr) => { const now = Date.now(); if (now - last > 300) { last = now; broadcast({ type: 'onlyoffice', installing: true, installed: false, step: pr.step, percent: pr.percent }); } } })
+          .then(() => tell(), (e) => tell(e.message === 'Annulé' ? { cancelled: true } : { error: e.message }));
+      }
+      return send(res, 200, await ooStatus());
+    }
+    if (p.startsWith('/api/onlyoffice/') && req.cortexRemote) return send(res, 400, { error: (await ooStatus(true)).reason });
+    if (p === '/api/onlyoffice/cancel' && m === 'POST') { onlyoffice.cancel(); return send(res, 200, { ok: true }); }
+    if (p === '/api/onlyoffice/remove' && m === 'POST') {
+      try { await onlyoffice.remove(); } catch (e) { return send(res, 400, { error: e.message }); }
+      return send(res, 200, await ooStatus());
+    }
     const officeFail = (e) => send(res, e.status || (e.code === 'locked' ? 423 : 500), { error: e.message, ...(e.cloud ? { cloud: true } : {}), ...(e.code === 'locked' ? { code: 'locked' } : {}) });
     if (p === '/api/office' && m === 'GET') {
       const id = String(q.get('id') || '');
       const n = vault.notes.get(id);
-      if (!n || n.kind !== 'doc' || !/\.docx$/i.test(n.file)) return send(res, 404, { error: 'Document introuvable' });
+      const ext = n && n.kind === 'doc' ? officeExt(n.file) : null;
+      if (!ext) return send(res, 404, { error: 'Document introuvable' });
       if (n.textStatus === 'pending') return send(res, 409, { error: 'Lecture du document en cours : réessaie dans quelques secondes', pending: true }); // the page waits for its 'change' event
-      if (n.textStatus === 'cloud') return send(res, 409, { error: "Ce document n'est pas encore lu (fichier en ligne) : ouvre-le d'abord", cloud: true });
+      if (n.textStatus === 'cloud' || (ext !== 'docx' && await cloudOnly(n))) return send(res, 409, { error: "Ce document n'est pas encore lu (fichier en ligne) : ouvre-le d'abord", cloud: true });
       vault.trackFile(id);
       let buf, st;
       try { const full = vault.safePath(id); buf = fs.readFileSync(full); st = fs.statSync(full); } catch { return send(res, 404, { error: 'Document introuvable' }); }
       // X-Mtime: the page tells its own saves (same mtime as the PUT answer) from changes made elsewhere
-      res.writeHead(200, { 'Content-Type': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'X-Mtime': String(st.mtimeMs) });
+      res.writeHead(200, { 'Content-Type': OFFICE_MIME[ext], 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'X-Mtime': String(st.mtimeMs) });
       return res.end(buf);
     }
     if (p === '/api/office' && m === 'PUT') {
       // baseMtime: the mtime of the file the editor's bytes come from; changed since -> 409 conflict, nothing written
       // fromDisk: the page puts back the disk's version it had set aside (« Prendre celle du disque »)
       const { id, data, typing, baseMtime, fromDisk } = await readBody(req, 60 * 1024 * 1024); // base64 of up to 40 MB
-      if (!id || typeof data !== 'string' || !/\.docx$/i.test(String(id))) return send(res, 400, { error: 'id (.docx) and data required' });
+      const ext = officeExt(id);
+      if (!id || typeof data !== 'string' || !ext) return send(res, 400, { error: 'id (.docx, .xlsx, .pptx) and data required' });
+      const buf = Buffer.from(data, 'base64');
+      // what the Excel / PowerPoint editor gives back is checked before it replaces the file: a zip with its main part
+      if (ext !== 'docx') {
+        const main = { xlsx: 'xl/workbook.xml', pptx: 'ppt/presentation.xml' }[ext];
+        let ok = false;
+        try { ok = require('./lib/ooxml').readZip(buf).names.includes(main); } catch { /* not a zip */ }
+        if (!ok) return send(res, 400, { error: "Le fichier rendu par l'éditeur n'est pas un " + OFFICE_APP[ext] + ' valide : rien n\'a été écrit' });
+      }
       if (baseMtime != null) {
         let now = null;
         try { now = fs.statSync(vault.safePath(String(id))).mtimeMs; } catch { /* gone: writeOffice says so */ }
         if (now != null && now !== Number(baseMtime)) return send(res, 409, { error: 'Le document a changé sur le disque', conflict: true, mtime: now });
       }
       try {
-        const n = vault.writeOffice(String(id), Buffer.from(data, 'base64'), { reason: fromDisk ? 'external' : 'edit', typing: !!typing && !fromDisk });
+        const n = vault.writeOffice(String(id), buf, { reason: fromDisk ? 'external' : 'edit', typing: !!typing && !fromDisk });
         return send(res, 200, { ok: true, mtime: n.mtime });
       } catch (e) {
-        if (e.code === 'locked') return send(res, 423, { error: 'Le document est ouvert dans Word : ferme-le pour enregistrer depuis Cortex', code: 'locked' });
+        if (e.code === 'locked') return send(res, 423, { error: 'Le document est ouvert dans ' + OFFICE_APP[ext] + ' : ferme-le pour enregistrer depuis Cortex', code: 'locked' });
         return send(res, 400, { error: e.message });
       }
     }
@@ -585,6 +676,20 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       const opts = { sheet: q.get('sheet') || undefined, range: q.get('range') || undefined };
       try { return send(res, 200, office.outline(vault, id, opts)); } catch (e) { return officeFail(e); }
     }
+    // the grid of a workbook (public/sheet-grid.js): one sheet's cells, and the cells the user types in it
+    if (p === '/api/office/grid' && (m === 'GET' || m === 'POST')) {
+      const body = m === 'POST' ? await readBody(req, 8 * 1024 * 1024) : null;
+      const id = String((body ? body.id : q.get('id')) || '');
+      const sheet = body ? body.sheet : q.get('sheet') || undefined;
+      const n = vault.notes.get(id);
+      if (!n || n.kind !== 'doc' || officeExt(n.file) !== 'xlsx') return send(res, 404, { error: 'Classeur introuvable' });
+      if (n.textStatus === 'pending') return send(res, 409, { error: 'Lecture du classeur en cours : réessaie dans quelques secondes', pending: true });
+      if (n.textStatus === 'cloud' || await cloudOnly(n)) return send(res, 409, { error: "Ce classeur n'est pas encore lu (fichier en ligne) : ouvre-le d'abord", cloud: true });
+      try {
+        if (!body) { vault.trackFile(id); return send(res, 200, office.grid(vault, id, sheet)); }
+        return send(res, 200, office.gridEdit(vault, id, sheet, body.edits));
+      } catch (e) { return officeFail(e); }
+    }
     if (p === '/api/office/release' && m === 'POST') { // the page closed the file: Claude may no longer edit it
       const { id } = await readBody(req);
       office.release(String(id || ''));
@@ -594,12 +699,6 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       const { chatId, id, ops } = await readBody(req);
       try { return send(res, 200, office.edit(vault, String(chatId || ''), String(id || ''), ops)); } catch (e) { return officeFail(e); }
     }
-    // A file that is online only is never read (that would download it): its attributes, or its text never read, say so.
-    const cloudOnly = async (n) => {
-      if (n.textStatus === 'cloud') return true;
-      vault.cloud = vault.cloud || new CloudCheck();
-      return vault.cloud.isCloudOnly(n.file);
-    };
     // the faithful preview of a workbook or a deck (the current file, or a version of its history with ts): PDF bytes
     if (p === '/api/office/preview' && m === 'GET') {
       const id = String(q.get('id') || '');
@@ -810,19 +909,23 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       res.setHeader('Set-Cookie', 'cortex_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0');
       return send(res, 200, { ok: true });
     }
-    // ---------- actions prepared by the assistant (lib/actions.js): the user clicks, nothing is sent ----------
+    // ---------- actions prepared by the assistant (lib/actions.js) ----------
+    // The assistant only proposes (first route, called by the MCP server). Everything that sends,
+    // changes or removes something is one of the other routes, called by the page on the user's click.
+    const actionCtx = () => ({ vault, accounts: accounts.list(), cloudOnly });
+    const actionDone = (a, what) => {
+      actions.dismiss(a.id);
+      broadcast({ type: 'actions', chatId: a.chatId, actions: actions.list(a.chatId) });
+      actionsLog(what);
+    };
     if (p === '/api/actions/propose' && m === 'POST') { // from the MCP server
       const chat = String(req.headers['x-cortex-chat'] || '');
       if (!chat || interviews.has(chat)) return send(res, 403, { error: "Pas d'action pendant l'entretien." });
       try {
-        const a = actionsLib.cleanAction(await readBody(req, 64 * 1024));
-        let warning = null;
-        if (a.type === 'mail_draft') {
-          const gmail = accounts.list().filter((x) => x.type === 'gmail');
-          a.accountId = (gmail.find((x) => x.user && x.user.toLowerCase() === a.account.toLowerCase()) || gmail[0] || {}).id || null;
-          a.unknown = !actionsLib.knownAddress(vault, a.to);
-          if (a.unknown) warning = "Ce destinataire n'apparaît dans aucun de tes mails : la carte l'indique à l'utilisateur.";
-        } else a.google = actionsLib.googleLink(a);
+        const a = await actionsLib.resolveAction(actionsLib.cleanAction(await readBody(req, 64 * 1024)), actionCtx());
+        const warning = a.blocked ? `La carte est affichée, mais l'utilisateur ne pourra pas valider tel quel : ${a.blocked}`
+          : a.unknown?.length ? `Destinataire jamais vu dans ses mails (${a.unknown.join(', ')}) : la carte le signale à l'utilisateur.`
+            : a.missing ? `${a.missing} mail(s) introuvable(s), laissé(s) de côté.` : null;
         const saved = actions.propose(chat, a);
         broadcast({ type: 'actions', chatId: chat, actions: actions.list(chat) });
         return send(res, 200, { ok: true, id: saved.id, warning });
@@ -833,17 +936,64 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       const a = actions.get(url.searchParams.get('id'));
       return a && a.type === 'event' ? send(res, 200, { ics: actionsLib.icsFor(a), name: a.title }) : send(res, 404, { error: 'Événement introuvable' });
     }
-    if (p === '/api/actions/draft' && m === 'POST') {
+    // a mail: sent (/send) or left in the mailbox's drafts (/draft)
+    if ((p === '/api/actions/send' || p === '/api/actions/draft') && m === 'POST') {
       const b = await readBody(req, 256 * 1024);
       const a = actions.get(b.id);
-      if (!a || a.type !== 'mail_draft') return send(res, 404, { error: 'Brouillon introuvable' });
+      if (!a || a.type !== 'mail') return send(res, 404, { error: 'Mail introuvable : redemande-le à l\'assistant.' });
+      const sending = p.endsWith('/send');
       try {
-        // the user may have edited the card: checked again like the model's version
-        const c = actionsLib.cleanAction({ type: 'mail_draft', to: b.to ?? a.to, subject: b.subject ?? a.subject, body: b.body ?? a.body });
-        const r = await accounts.draft(String(b.accountId || a.accountId || ''), c);
-        actions.dismiss(a.id);
-        broadcast({ type: 'actions', chatId: a.chatId, actions: actions.list(a.chatId) });
-        return send(res, 200, { ok: true, box: r.box });
+        // the user may have edited the card, a file may have moved: checked again like the model's version
+        const c = await actionsLib.resolveAction(actionsLib.cleanAction({
+          type: 'mail', to: b.to ?? a.to, cc: b.cc ?? a.cc, subject: b.subject ?? a.subject, body: b.body ?? a.body,
+          account: a.from, reply_to: a.replyTo, reply_all: a.replyAll, attachments: a.attachments,
+        }), actionCtx());
+        if (c.blocked) throw new Error(c.blocked);
+        // a recipient never seen in the mails: one more click, with the address under the user's eyes
+        if (sending && c.unknown.length && b.confirmUnknown !== true) return send(res, 409, { error: `Jamais vu dans tes mails : ${c.unknown.join(', ')}. Vérifie l'adresse, puis confirme l'envoi.`, unknown: c.unknown });
+        if (sending && !actions.allowSend()) throw new Error('Beaucoup de mails envoyés en une heure : par prudence, envoie les suivants depuis ta boîte mail ou réessaie plus tard.');
+        const r = await accounts.mail(c.accountId, actionsLib.outgoing(c, vault), { send: sending });
+        actionDone(a, { what: sending ? 'mail envoyé' : 'brouillon', from: c.from, to: c.to, cc: c.cc, subject: c.subject, files: c.files.map((f) => f.name) });
+        return send(res, 200, { ok: true, sent: sending, box: r.box || null, to: c.to });
+      } catch (e) { return send(res, 400, { error: e.message }); }
+    }
+    // mails marked as read, archived or moved to the trash (never deleted for good)
+    if (p === '/api/actions/tidy' && m === 'POST') {
+      const b = await readBody(req, 256 * 1024);
+      const a = actions.get(b.id);
+      if (!a || a.type !== 'mail_tidy') return send(res, 404, { error: 'Liste introuvable : redemande-la à l\'assistant.' });
+      try {
+        if (a.blocked) throw new Error(a.blocked);
+        const only = Array.isArray(b.only) ? new Set(b.only.map(String)) : null; // the mails the user left ticked
+        const items = a.items.filter((x) => !only || only.has(x.id)).map((x) => vault.items.get(x.id)).filter((it) => it && it.kind === 'mail');
+        if (!items.length) throw new Error('Aucun mail à traiter.');
+        let done = 0;
+        for (const id of new Set(items.map((it) => it.source))) done += (await accounts.tidy(id, a.op, items.filter((it) => it.source === id))).done;
+        actionDone(a, { what: `mails : ${a.op}`, count: done });
+        return send(res, 200, { ok: true, done });
+      } catch (e) { return send(res, 400, { error: e.message }); }
+    }
+    // an agenda event created (in the calendar the user picked), changed or deleted
+    if (p === '/api/actions/event' && m === 'POST') {
+      const b = await readBody(req);
+      const a = actions.get(b.id);
+      if (!a || !['event', 'event_update', 'event_delete'].includes(a.type)) return send(res, 404, { error: 'Événement introuvable : redemande-le à l\'assistant.' });
+      try {
+        if (a.blocked) throw new Error(a.blocked);
+        if (a.type === 'event') {
+          if (!a.targets.some((t) => t.id === b.accountId)) throw new Error('Agenda inconnu.');
+          await accounts.eventWrite(String(b.accountId), 'create', { ev: a });
+          actionDone(a, { what: 'événement créé', title: a.title, start: a.start });
+        } else if (a.type === 'event_update') {
+          const changes = {};
+          for (const k of ['title', 'start', 'end', 'place', 'notes']) if (a[k] !== undefined) changes[k] = a[k];
+          await accounts.eventWrite(a.accountId, 'update', { uid: a.uid, changes });
+          actionDone(a, { what: 'événement modifié', title: a.current.title, start: a.start || a.current.start });
+        } else {
+          await accounts.eventWrite(a.accountId, 'delete', { uid: a.uid });
+          actionDone(a, { what: 'événement supprimé', title: a.current.title, start: a.current.start });
+        }
+        return send(res, 200, { ok: true });
       } catch (e) { return send(res, 400, { error: e.message }); }
     }
     if (p === '/api/actions/dismiss' && m === 'POST') {
@@ -914,6 +1064,41 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       if (!ASSET_EXT.has(ext)) return send(res, 400, { error: 'Unsupported file type' });
       const rel = vault.saveAsset(name, Buffer.from(String(data).replace(/^data:[^,]+,/, ''), 'base64'));
       return send(res, 200, { ok: true, path: rel });
+    }
+    // ---------- dashboard: tasks, homework and projects are the checkboxes of the notes (lib/tasks.js) ----------
+    if (p === '/api/dashboard' && m === 'GET') {
+      const from = /^\d{4}-\d{2}-\d{2}$/.test(q.get('from') || '') ? q.get('from') : today();
+      const days = Math.min(Math.max(Number(q.get('days')) || 7, 1), 42);
+      const start = new Date(from + 'T12:00:00');
+      const to = localDate(new Date(start.getFullYear(), start.getMonth(), start.getDate() + days - 1));
+      let events = [];
+      try { events = eventsBetween(vault, from, to); } catch { /* no agenda */ }
+      return send(res, 200, { ...tasksLib.dashboard(vault), from, days, events, calendars: accounts.list().filter(hasCalendar).length });
+    }
+    if (p.startsWith('/api/tasks') || p === '/api/projects') {
+      if (p === '/api/tasks' && m === 'GET') { // what the assistant lists (mcp.js list_tasks)
+        return send(res, 200, tasksLib.forAssistant(vault, { scope: q.get('scope') || 'open', kind: q.get('kind') || '', subject: q.get('subject') || '', project: q.get('project') || '', query: q.get('q') || '' }));
+      }
+      if (m !== 'POST') return send(res, 405, { error: 'POST attendu' });
+      const b = await readBody(req, 16 * 1024);
+      const chat = String(req.headers['x-cortex-chat'] || ''); // set when the assistant asks (mcp.js), never by the page
+      try {
+        let out;
+        if (p === '/api/tasks') {
+          const t = { quick: b.quick, text: b.text, due: b.due, kind: b.kind, subject: b.subject, project: b.project, important: b.important };
+          if (chat) return send(res, 200, { ok: true, task: vault.assistantTasks.add(t, chat) });
+          out = { task: tasksLib.addTask(vault, t) };
+        } else if (p === '/api/tasks/toggle') {
+          if (b.id) return send(res, 200, { ok: true, ...vault.assistantTasks.toggle(b.id, b.done !== false, chat) }); // from the assistant (complete_task)
+          out = tasksLib.toggleTask(vault, { note: b.note, line: b.line, raw: b.raw, done: b.done !== false });
+        }
+        else if (p === '/api/tasks/due') out = tasksLib.setTaskDue(vault, { note: b.note, line: b.line, raw: b.raw, due: b.due || null });
+        else if (p === '/api/tasks/remove') out = tasksLib.removeTask(vault, { note: b.note, line: b.line, raw: b.raw });
+        else if (p === '/api/projects') out = { project: tasksLib.addProject(vault, b.name) };
+        else return send(res, 404, { error: 'Unknown endpoint' });
+        broadcast({ type: 'tasks' });
+        return send(res, 200, { ok: true, ...out });
+      } catch (e) { return send(res, e.status || 400, { error: e.message }); }
     }
     if (p === '/api/daily' && m === 'POST') {
       // optional { date: "YYYY-MM-DD" } from the calendar; default = today (local time)
@@ -1005,7 +1190,9 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       const rel = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
       const full = path.resolve(PUBLIC, rel);
       if (!full.startsWith(PUBLIC + path.sep)) return send(res, 404, { error: 'Not found' });
-      return serveFile(res, full, { 'Cache-Control': 'no-cache' });
+      // frames: Cortex's own (PDF, previews) and this PC's (the Excel / PowerPoint editor, on its own port); a frame can never be sent to the internet
+      const frames = /\.html$/i.test(full) ? { 'Content-Security-Policy': "frame-src 'self' blob: data: http://127.0.0.1:*" } : {};
+      return serveFile(res, full, { 'Cache-Control': 'no-cache', ...frames });
     } catch (e) {
       return send(res, 500, { error: e.message });
     }
@@ -1020,7 +1207,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
         accounts.start();
         const url = `http://localhost:${PORT}`;
         log(`Cortex prêt → ${url} | Vault: ${VAULT_DIR} | Notes: ${vault.notes.size}`);
-        resolve({ server, url, port: PORT, vault, close: () => { term.killAll(); watcher.close(); server.close(); } });
+        resolve({ server, url, port: PORT, vault, accounts, actions, close: () => { term.killAll(); watcher.close(); server.close(); if (ooEditor) ooEditor.then((e) => e.close(), () => {}); } });
       };
       server.once('error', (err) => {
         if (err.code === 'EADDRINUSE' && fallbackPort) { server.listen(0, '127.0.0.1', onListening); }

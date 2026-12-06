@@ -58,9 +58,14 @@ imap.listen(0, '127.0.0.1', () => web.listen(0, '127.0.0.1', async () => {
     const st = acc.list().find((a) => a.id === gid);
     assert.strictEqual(st.count, 2); assert.strictEqual(st.error, null);
     // a mail draft prepared by the assistant lands in the Drafts folder, never sent
-    const { appendDraft } = require(repo + '/lib/actions');
-    acc.deps.appendDraft = (o) => appendDraft({ ...o, acct: { ...o.acct, user: 'testuser', host: '127.0.0.1', port, secure: false } });
-    const dr = await acc.draft(gid, { to: 'secretariat@cabinet.fr', subject: 'Rendez-vous', body: 'Bonjour' });
+    const outbox = require(repo + '/lib/outbox');
+    const smtp = []; const tidied = [];
+    acc.deps.outbox = { ...outbox,
+      appendDraft: (o) => outbox.appendDraft({ ...o, acct: { ...o.acct, user: 'testuser', host: '127.0.0.1', port, secure: false } }),
+      sendSmtp: async (o) => { smtp.push(o); return { messageId: '<x@gmail.com>' }; },
+      tidyImap: async (o) => { tidied.push(o); return { done: o.uids.length }; } };
+    const letter = { to: ['secretariat@cabinet.fr'], cc: [], subject: 'Rendez-vous', body: 'Bonjour', reply: null, files: [] };
+    const dr = await acc.mail(gid, letter);
     assert.strictEqual(dr.box, '[Gmail]/Brouillons');
     {
       const { ImapFlow } = require('imapflow');
@@ -70,7 +75,11 @@ imap.listen(0, '127.0.0.1', () => web.listen(0, '127.0.0.1', async () => {
       await c.logout();
       assert.strictEqual(s.messages, 1, 'one draft saved');
     }
-    await assert.rejects(() => acc.draft('nope', { to: 'a@b.fr', subject: 's', body: 'b' }), /introuvable/);
+    assert.strictEqual(smtp.length, 0, 'a draft sends nothing');
+    await assert.rejects(() => acc.mail('nope', letter), /introuvable/);
+    // sent only when asked to (the user's click on the card), with the account's own password
+    assert.deepStrictEqual(await acc.mail(gid, letter, { send: true }), { sent: true });
+    assert.deepStrictEqual([smtp.length, smtp[0].acct.user, smtp[0].password, smtp[0].msg], [1, 'moi@gmail.com', 'testpass', letter]);
     // the secret is stored encrypted, never in clear, never sent to the page
     const cfg = fs.readFileSync(path.join(dataDir(root), 'accounts.json'), 'utf8');
     assert.ok(!cfg.includes('testpass') && (process.platform === 'win32' ? /dpapi:/ : /plain:/).test(cfg));
@@ -96,6 +105,28 @@ imap.listen(0, '127.0.0.1', () => web.listen(0, '127.0.0.1', async () => {
     const v2 = new Vault(root).scan();
     assert.strictEqual([...v2.items.values()].filter((i) => i.kind === 'mail').length, 2);
     assert.strictEqual([...v2.items.values()].filter((i) => i.kind === 'event').length, 1);
+    // an agenda branched by its iCal link is read-only; a calendar account sends no mail
+    await assert.rejects(() => acc.eventWrite(cal.id, 'create', { ev: { title: 'X' } }), /lecture seule/);
+    await assert.rejects(() => acc.mail(cal.id, letter, { send: true }), /ne permet pas d'écrire/);
+    await assert.rejects(() => acc.tidy(cal.id, 'trash', []), /ne permet pas de ranger/);
+    // tidying: marked as read changes nothing here; the trash takes the mail out of Cortex (cache included)
+    const mails = () => [...vault.items.values()].filter((i) => i.kind === 'mail');
+    const [pi, free] = [mails().find((i) => /Raspberry/.test(i.title)), mails().find((i) => /Facture/.test(i.title))];
+    const state = JSON.parse(fs.readFileSync(path.join(dataDir(root), 'mail', gid + '.state.json'), 'utf8'));
+    assert.deepStrictEqual(await acc.tidy(gid, 'read', [pi, free]), { done: 2 });
+    assert.deepStrictEqual([tidied[0].op, tidied[0].uids, tidied[0].box, tidied[0].uidValidity, tidied[0].password], ['read', [pi.mail.uid, free.mail.uid], state.box, state.uidValidity, 'testpass']);
+    assert.strictEqual(mails().length, 2);
+    assert.deepStrictEqual(await acc.tidy(gid, 'archive', [pi]), { done: 1 });
+    assert.strictEqual(mails().length, 2, 'an archived mail stays searchable');
+    changes.length = 0;
+    assert.deepStrictEqual(await acc.tidy(gid, 'trash', [free]), { done: 1 });
+    assert.deepStrictEqual(mails().map((i) => i.id), [pi.id]);
+    assert.deepStrictEqual(changes, [free.id], 'search by meaning told');
+    assert.strictEqual(vault.search('montant type:mail').length, 0);
+    assert.strictEqual([...new Vault(root).scan().items.values()].filter((i) => i.kind === 'mail').length, 1, 'gone from the cache too');
+    acc.running.set(gid, {});
+    await assert.rejects(() => acc.tidy(gid, 'trash', [pi]), /en cours de synchronisation/);
+    acc.running.delete(gid);
     // remove
     acc.remove(gid);
     assert.strictEqual(vault.search('raspberry').length, 0);

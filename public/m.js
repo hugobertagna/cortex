@@ -7,7 +7,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const newId = () => 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch { /* navigation privée */ } } };
 
-const state = { chatId: newId(), busy: false, ctrl: null, speak: store.get('cortexSpeak') === '1', actions: [] };
+const state = { chatId: newId(), busy: false, ctrl: null, speak: store.get('cortexSpeak') === '1', actions: [], view: store.get('cortexView') === 'day' ? 'day' : 'chat' };
 const log = $('#log');
 const q = $('#q');
 
@@ -83,7 +83,7 @@ function startMic() {
   rec.onend = () => {
     rec = null;
     $('#mic').classList.remove('live');
-    if (heard.trim() && q.value.trim()) send(q.value); // parlé = envoyé, comme un assistant vocal
+    if (heard.trim() && q.value.trim()) submit(q.value); // parlé = envoyé, comme un assistant vocal
   };
   $('#mic').classList.add('live');
   rec.start();
@@ -158,58 +158,230 @@ async function send(text) {
   }
 }
 
-// ---------- cartes d'action (rendez-vous, brouillon de mail) ----------
-function renderActions() {
-  log.querySelectorAll('.card').forEach((c) => c.remove());
-  for (const a of state.actions) {
-    const when = a.start ? new Date(a.start).toLocaleString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
-    log.insertAdjacentHTML('beforeend', a.type === 'event'
-      ? `<div class="card" data-aid="${esc(a.id)}"><div class="k">Agenda · ${esc(when)}</div><b>${esc(a.title)}</b>${a.place ? ` · ${esc(a.place)}` : ''}
-          <div class="row"><a href="${esc(a.google)}" target="_blank" rel="noopener">Google Agenda</a><button data-act="ics">Fichier .ics</button><button data-act="dismiss">Ignorer</button></div></div>`
-      : `<div class="card" data-aid="${esc(a.id)}"><div class="k">Brouillon de mail</div>À : ${esc(a.to)}<br><b>${esc(a.subject)}</b><div style="white-space:pre-wrap;margin-top:4px">${esc(a.body)}</div>
-          ${a.unknown ? '<div class="warn">⚠ Destinataire jamais vu dans tes mails : vérifie l\'adresse.</div>' : ''}
-          <div class="row">${a.accountId ? '<button data-act="draft">Créer le brouillon</button>' : ''}<button data-act="copy">Copier</button><button data-act="dismiss">Ignorer</button></div></div>`);
+// ---------- cartes d'action (mail, rangement de mails, agenda) : rien ne se fait sans ton doigt ----------
+const TIDY = { read: 'Marquer comme lus', archive: 'Archiver', trash: 'Mettre à la corbeille' };
+const SEND_DELAY = 5; // secondes pour changer d'avis après « Envoyer »
+const when = (iso) => (iso ? new Date(iso).toLocaleString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '');
+function cardHtml(a) {
+  const open = `<div class="card" data-aid="${esc(a.id)}">`;
+  const ignore = '<button data-act="dismiss">Ignorer</button>';
+  const blocked = a.blocked ? `<div class="warn">${esc(a.blocked)}</div>` : '';
+  if (a.type === 'event') {
+    return `${open}<div class="k">Agenda · ${esc(when(a.start))}</div><b>${esc(a.title)}</b>${a.place ? ` · ${esc(a.place)}` : ''}
+      <div class="row">${(a.targets || []).map((t) => `<button data-act="cal" data-acct="${esc(t.id)}" class="go">Ajouter à ${esc(t.label)}</button>`).join('')}<a href="${esc(a.google)}" target="_blank" rel="noopener">Google Agenda</a><button data-act="ics">Fichier .ics</button>${ignore}</div></div>`;
   }
+  if (a.type === 'event_update' || a.type === 'event_delete') {
+    const del = a.type === 'event_delete';
+    const moved = !del && a.start ? `<div>Nouveau début : <b>${esc(when(a.start))}</b></div>` : '';
+    const renamed = !del && a.title ? `<div>Nouveau titre : <b>${esc(a.title)}</b></div>` : '';
+    const place = !del && a.place !== undefined ? `<div>Nouveau lieu : <b>${esc(a.place || '—')}</b></div>` : '';
+    return `${open}<div class="k">${del ? 'Supprimer de l\'agenda' : 'Modifier l\'agenda'}</div><b>${esc(a.current.title)}</b> · ${esc(when(a.current.start))}${renamed}${moved}${place}${blocked}
+      <div class="row">${a.blocked ? '' : `<button data-act="event" class="${del ? 'danger' : 'go'}">${del ? 'Supprimer' : 'Modifier'}</button>`}${ignore}</div></div>`;
+  }
+  if (a.type === 'mail_tidy') {
+    return `${open}<div class="k">${TIDY[a.op]} · ${a.items.length} mail${a.items.length > 1 ? 's' : ''}</div>
+      <div class="list">${a.items.slice(0, 30).map((it) => `<div><b>${esc(String(it.from || '').replace(/<[^>]*>/, '').trim())}</b> ${esc(it.subject)}</div>`).join('')}${a.items.length > 30 ? `<div>… et ${a.items.length - 30} autres</div>` : ''}</div>${blocked}
+      <div class="row">${a.blocked ? '' : `<button data-act="tidy" class="${a.op === 'trash' ? 'danger' : 'go'}">${TIDY[a.op]}</button>`}${ignore}</div></div>`;
+  }
+  return `${open}<div class="k">${a.reply ? 'Réponse' : 'Mail'}${a.from ? ` · depuis ${esc(a.from)}` : ''}</div>À : ${esc(a.to)}${a.cc ? `<br>Copie : ${esc(a.cc)}` : ''}<br><b>${esc(a.subject)}</b><div style="white-space:pre-wrap;margin-top:4px">${esc(a.body)}</div>
+      ${a.files && a.files.length ? `<div class="k" style="margin-top:6px">Joint : ${a.files.map((f) => esc(f.name)).join(', ')}</div>` : ''}
+      ${a.unknown && a.unknown.length ? `<div class="warn">⚠ Jamais vu dans tes mails : ${esc(a.unknown.join(', '))}. Vérifie l'adresse.</div>` : ''}${blocked}
+      <div class="row">${a.canSend ? '<button data-act="send" class="go">Envoyer</button><button data-act="draft">Brouillon</button>' : ''}<button data-act="copy">Copier</button>${ignore}</div></div>`;
+}
+function renderActions() {
+  // une carte en train de compter avant l'envoi reste en place
+  const counting = new Map([...log.querySelectorAll('.card[data-sending]')].map((c) => [c.dataset.aid, c]));
+  log.querySelectorAll('.card').forEach((c) => { if (!counting.has(c.dataset.aid) || !state.actions.some((a) => a.id === c.dataset.aid)) c.remove(); });
+  for (const a of state.actions) if (!counting.has(a.id)) log.insertAdjacentHTML('beforeend', cardHtml(a));
   stick(true);
+}
+const post = (url, body) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Cortex': '1' }, body: JSON.stringify(body) }).then(async (r) => { const j = await r.json().catch(() => ({})); if (!r.ok) throw Object.assign(new Error(j.error || r.statusText), { status: r.status }); return j; });
+// « Envoyer » laisse quelques secondes pour annuler ; un destinataire jamais vu demande un second appui
+function sendCard(card, a, b) {
+  const reset = () => { clearInterval(card._tick); delete card.dataset.sending; b.textContent = 'Envoyer'; b.classList.remove('wait'); };
+  if (card.dataset.sending) return reset();
+  let left = SEND_DELAY;
+  card.dataset.sending = '1';
+  b.classList.add('wait');
+  const show = () => { b.textContent = `Annuler (${left} s)`; };
+  show();
+  card._tick = setInterval(async () => {
+    if (--left > 0) return show();
+    clearInterval(card._tick);
+    b.textContent = 'Envoi…';
+    b.disabled = true;
+    try {
+      const r = await post('/api/actions/send', { id: a.id, confirmUnknown: b.dataset.confirm === '1' });
+      delete card.dataset.sending;
+      toast(`Mail envoyé à ${r.to}`, 4000);
+      renderActions();
+    } catch (err) {
+      b.disabled = false;
+      reset();
+      if (err.status === 409) { b.textContent = 'Confirmer l\'envoi'; b.dataset.confirm = '1'; }
+      toast(err.message, 6000);
+    }
+  }, 1000);
 }
 log.addEventListener('click', async (e) => {
   const chip = e.target.closest('[data-q]');
   if (chip) return send(chip.dataset.q);
   const b = e.target.closest('button[data-act]');
   if (!b) return;
-  const a = state.actions.find((x) => x.id === b.closest('[data-aid]').dataset.aid);
+  const card = b.closest('[data-aid]');
+  const a = state.actions.find((x) => x.id === card.dataset.aid);
   if (!a) return;
-  const post = (url, body) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Cortex': '1' }, body: JSON.stringify(body) }).then(async (r) => { const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || r.statusText); return j; });
+  const act = b.dataset.act;
+  // « Brouillon » or « Ignorer » during the countdown: the mail must not leave afterwards
+  if (card.dataset.sending && (act === 'draft' || act === 'dismiss')) { clearInterval(card._tick); delete card.dataset.sending; }
   try {
-    if (b.dataset.act === 'ics') {
+    if (act === 'ics') {
       const r = await fetch('/api/actions/ics?id=' + encodeURIComponent(a.id)).then((x) => x.json());
       const link = document.createElement('a');
       link.href = URL.createObjectURL(new Blob([r.ics], { type: 'text/calendar' }));
       link.download = 'evenement.ics';
       link.click();
-    } else if (b.dataset.act === 'copy') {
+    } else if (act === 'copy') {
       await navigator.clipboard.writeText(`À : ${a.to}\nObjet : ${a.subject}\n\n${a.body}`);
       toast('Copié');
-    } else if (b.dataset.act === 'draft') {
+    } else if (act === 'send') sendCard(card, a, b);
+    else if (act === 'draft') {
       b.disabled = true;
       const r = await post('/api/actions/draft', { id: a.id });
       toast(`Brouillon enregistré dans « ${r.box} »`, 3500);
-    } else if (b.dataset.act === 'dismiss') await post('/api/actions/dismiss', { id: a.id });
-  } catch (err) { b.disabled = false; toast(err.message, 4000); }
+    } else if (act === 'tidy') {
+      b.disabled = true;
+      const r = await post('/api/actions/tidy', { id: a.id });
+      toast(`${TIDY[a.op]} : ${r.done} mail${r.done > 1 ? 's' : ''}`, 3500);
+    } else if (act === 'cal' || act === 'event') {
+      b.disabled = true;
+      await post('/api/actions/event', { id: a.id, accountId: b.dataset.acct });
+      toast(a.type === 'event' ? 'Ajouté à ton agenda' : a.type === 'event_delete' ? 'Événement supprimé' : 'Événement modifié', 3500);
+    } else if (act === 'dismiss') {
+      clearInterval(card._tick);
+      delete card.dataset.sending;
+      await post('/api/actions/dismiss', { id: a.id });
+    }
+  } catch (err) { b.disabled = false; toast(err.message, 5000); }
 });
+// ---------- Aujourd'hui : tâches, devoirs et agenda (les cases à cocher des notes, lib/tasks.js) ----------
+const T = window.CortexTasks;
+const day = $('#day');
+let dayRows = [];
+const submit = (text) => (state.view === 'day' ? addTask(text) : send(text));
+function setView(v) {
+  state.view = v === 'day' ? 'day' : 'chat';
+  store.set('cortexView', state.view);
+  const on = state.view === 'day';
+  day.hidden = !on;
+  log.hidden = on;
+  $('#today').classList.toggle('on', on);
+  $('#today').setAttribute('aria-pressed', String(on));
+  q.placeholder = on ? 'Ajouter une tâche…' : 'Demande à ton cerveau…';
+  q.setAttribute('aria-label', on ? 'Nouvelle tâche' : 'Ta question');
+  $('#send').textContent = on ? '＋' : '↑';
+  $('#send').setAttribute('aria-label', on ? 'Ajouter la tâche' : 'Envoyer');
+  $('#mic').setAttribute('aria-label', on ? 'Dicter une tâche' : 'Dicter ta question');
+  if (on) { if (!day.innerHTML) day.innerHTML = '<p class="dnote">Chargement…</p>'; loadDay(); }
+}
+const hueOf = (name) => { let h = 7; for (const c of T.plain(name || '')) h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
+const hm = (iso) => new Date(iso).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+function eventDays(e) { // les jours (heure du téléphone) que couvre un événement
+  const s = new Date(e.start);
+  let end = new Date(e.end || e.start);
+  if (e.allDay && end > s) end = new Date(end - 1);
+  const out = [];
+  for (let d = new Date(s.getFullYear(), s.getMonth(), s.getDate()); d <= end && out.length < 60; d.setDate(d.getDate() + 1)) out.push(T.ymd(d));
+  return out;
+}
+async function loadDay() {
+  const td = T.ymd(new Date());
+  let d;
+  try {
+    const r = await fetch('/api/dashboard?days=7&from=' + td, { headers: { 'X-Cortex': '1' } });
+    d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || 'erreur ' + r.status);
+  } catch (e) {
+    day.innerHTML = `<p class="dnote">Tes tâches ne se chargent pas (${esc(e.message)}). <button type="button" data-retry>Réessayer</button></p>`;
+    return;
+  }
+  const now = new Date();
+  dayRows = [];
+  const task = (t, { due = false } = {}) => {
+    const i = dayRows.push(t) - 1;
+    const label = due && t.due ? `<small class="${t.due < td && !t.done ? 'late' : ''}">${esc(T.dueLabel(t.due))}</small>` : '';
+    return `<label class="drow${t.done ? ' done' : ''}"><input type="checkbox" data-i="${i}"${t.done ? ' checked' : ''}><span class="tx">${t.subject ? `<b style="--h:${hueOf(t.subject)}">${esc(t.subject)}</b>` : ''}${esc(t.text)}${t.project ? `<small>${esc(t.project)}</small>` : ''}${label}</span></label>`;
+  };
+  const event = (e, ymd) => {
+    const past = ymd === td && !e.allDay && new Date(e.end || e.start) < now;
+    return `<div class="drow${past ? ' past' : ''}"><span class="tm">${e.allDay ? 'jour' : T.ymd(new Date(e.start)) === ymd ? hm(e.start) : 'suite'}</span><span class="tx">${esc(e.title)}${e.location ? `<small>${esc(e.location)}</small>` : ''}</span></div>`;
+  };
+  const tasks = d.tasks || [];
+  const open = tasks.filter((t) => !t.done);
+  const late = open.filter((t) => t.due && t.due < td);
+  const byDay = new Map();
+  for (const e of d.events || []) for (const k of eventDays(e)) { if (!byDay.has(k)) byDay.set(k, []); byDay.get(k).push(e); }
+  let html = `<h2>${esc(now.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }))}</h2>`;
+  const dueToday = open.filter((t) => t.due === td).length;
+  html += `<p class="sum">${[late.length ? `${late.length} en retard` : '', dueToday ? `${dueToday} à faire aujourd'hui` : ''].filter(Boolean).join(' · ') || (open.length ? `${open.length} tâche${open.length > 1 ? 's' : ''} en attente` : 'Rien à faire pour l\'instant')}</p>`;
+  if (late.length) html += '<h3 class="late">En retard</h3>' + late.map((t) => task(t, { due: true })).join('');
+  let last = td;
+  for (let i = 0; i < 7; i++) {
+    const date = T.addDays(now, i);
+    const ymd = T.ymd(date);
+    last = ymd;
+    const evs = (byDay.get(ymd) || []).slice().sort((a, b) => (a.allDay === b.allDay ? a.start.localeCompare(b.start) : a.allDay ? -1 : 1));
+    const mine = tasks.filter((t) => t.due === ymd).sort((a, b) => Number(a.done) - Number(b.done));
+    if (!evs.length && !mine.length && i) continue;
+    html += `<h3${i ? '' : ' class="now"'}>${i === 0 ? "Aujourd'hui" : i === 1 ? 'Demain' : esc(date.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric' }))}</h3>`;
+    html += evs.map((e) => event(e, ymd)).join('') + mine.map((t) => task(t)).join('');
+    if (!evs.length && !mine.length) html += '<p class="dnote" style="margin-top:4px">Rien de prévu.</p>';
+  }
+  const later = open.filter((t) => t.due && t.due > last);
+  const undated = open.filter((t) => !t.due);
+  if (later.length) html += '<h3>Plus tard</h3>' + later.slice(0, 12).map((t) => task(t, { due: true })).join('') + (later.length > 12 ? `<p class="dnote">et ${later.length - 12} de plus</p>` : '');
+  if (undated.length) html += '<h3>Sans date</h3>' + undated.slice(0, 12).map((t) => task(t)).join('') + (undated.length > 12 ? `<p class="dnote">et ${undated.length - 12} de plus</p>` : '');
+  if (!tasks.length && !(d.events || []).length) html += '<p class="dnote">Écris ou dicte ta première tâche en bas : « DM de maths pour jeudi », « appeler mamie demain ».</p>';
+  const top = day.scrollTop;
+  day.innerHTML = html;
+  day.scrollTop = top;
+}
+async function addTask(text) {
+  text = String(text || '').trim();
+  if (!text || state.adding) return;
+  state.adding = true;
+  try {
+    const { task } = await post('/api/tasks', { quick: text });
+    q.value = ''; grow();
+    toast(`Ajouté dans ${task.noteTitle || task.note}${task.subject ? ' · ' + task.subject : ''}${task.due ? ' · ' + T.dueLabel(task.due).toLowerCase() : ''}`, 3200);
+    loadDay();
+  } catch (e) { toast(e.message, 5000); }
+  state.adding = false;
+}
+day.addEventListener('change', async (e) => {
+  const t = dayRows[e.target.dataset?.i];
+  if (!t) return;
+  e.target.closest('.drow').classList.toggle('done', e.target.checked);
+  try { await post('/api/tasks/toggle', { note: t.note, line: t.line, raw: t.raw, done: e.target.checked }); } catch (err) { toast(err.message, 4000); }
+  loadDay();
+});
+day.addEventListener('click', (e) => { if (e.target.closest('[data-retry]')) loadDay(); });
+
 function listen() {
   const es = new EventSource('/api/events');
   es.onmessage = (m) => {
     let ev;
     try { ev = JSON.parse(m.data); } catch { return; }
     if (ev.type === 'actions' && ev.chatId === state.chatId) { state.actions = ev.actions || []; renderActions(); }
+    if ((ev.type === 'tasks' || ev.type === 'change' || ev.type === 'accounts') && state.view === 'day') { clearTimeout(listen.t); listen.t = setTimeout(loadDay, 300); }
   };
 }
 
 // ---------- boutons ----------
-$('#f').addEventListener('submit', (e) => { e.preventDefault(); send(q.value); });
+$('#f').addEventListener('submit', (e) => { e.preventDefault(); submit(q.value); });
 q.addEventListener('input', grow);
-q.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !('ontouchstart' in window)) { e.preventDefault(); send(q.value); } });
+q.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !('ontouchstart' in window)) { e.preventDefault(); submit(q.value); } });
+$('#today').addEventListener('click', () => setView(state.view === 'day' ? 'chat' : 'day'));
 $('#mic').addEventListener('click', startMic);
 $('#speak').addEventListener('click', () => { unlockVoice(); setSpeak(!state.speak); toast(state.speak ? 'Les réponses seront lues à voix haute' : 'Lecture à voix haute coupée'); });
 $('#new').addEventListener('click', () => {
@@ -224,4 +396,5 @@ $('#full').addEventListener('click', () => { store.set('cortexFull', '1'); locat
 if (!Rec) $('#mic').title = 'Dictée : utilise le micro du clavier';
 setSpeak(state.speak);
 empty();
+setView(state.view);
 listen();

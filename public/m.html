@@ -38,6 +38,12 @@
   .card { border: 1px solid rgba(201,195,255,.3); background: rgba(201,195,255,.07); border-radius: 12px; padding: 10px 12px; font-size: 14.5px; }
   .card .k { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--accent); }
   .card .warn { color: var(--warn); font-size: 12.5px; margin-top: 4px; }
+  .card .list { max-height: 180px; overflow-y: auto; margin-top: 4px; font-size: 13.5px; color: var(--fg2, var(--fg)); }
+  .card .list div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 2px 0; }
+  .card .row button.go { background: var(--fg); color: var(--bg); border-color: var(--fg); font-weight: 600; }
+  .card .row button.danger { color: var(--err); border-color: var(--err); }
+  .card .row button.wait { border-color: var(--accent); font-variant-numeric: tabular-nums; }
+  .card .row button:disabled { opacity: .55; }
   .card .row { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
   .card .row a, .card .row button { padding: 7px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--fg); font: inherit; font-size: 14px; text-decoration: none; }
   form { display: flex; align-items: flex-end; gap: 8px; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--bg); }
@@ -50,16 +56,40 @@
   #send:disabled { opacity: .5; }
   #toast { position: fixed; left: 50%; bottom: calc(80px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: #2b2f3a; color: var(--fg); padding: 8px 14px; border-radius: 10px; font-size: 14px; max-width: 90vw; opacity: 0; transition: opacity .2s; pointer-events: none; }
   #toast.show { opacity: 1; }
+  [hidden] { display: none !important; }
+  .icon svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  #day { flex: 1; overflow-y: auto; padding: 14px 14px 24px; -webkit-overflow-scrolling: touch; }
+  #day h2 { margin: 0 0 2px; font-size: 21px; letter-spacing: -.01em; } #day h2::first-letter { text-transform: uppercase; }
+  #day .sum { color: var(--fg2); font-size: 14.5px; margin: 0 0 6px; }
+  #day h3 { margin: 18px 0 2px; font-size: 13px; font-weight: 600; color: var(--fg2); } #day h3::first-letter { text-transform: uppercase; }
+  #day h3.late { color: var(--err); } #day h3.now { color: var(--accent); }
+  .drow { display: flex; align-items: flex-start; gap: 12px; min-height: 44px; padding: 10px 2px; border-bottom: 1px solid var(--line); }
+  .drow:last-child { border-bottom: 0; }
+  .drow input { appearance: none; -webkit-appearance: none; flex: none; width: 22px; height: 22px; margin: 1px 0 0; border: 1.5px solid #5a5f6e; border-radius: 7px; display: grid; place-items: center; }
+  .drow input:checked { background: var(--accent); border-color: var(--accent); }
+  .drow input:checked::after { content: ''; width: 10px; height: 5px; border-left: 2px solid #111; border-bottom: 2px solid #111; transform: translateY(-1px) rotate(-45deg); }
+  .drow input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .drow .tx { flex: 1; min-width: 0; word-wrap: break-word; }
+  .drow .tx b { font-weight: 600; color: oklch(0.82 0.11 var(--h, 280)); margin-right: 6px; font-size: 14px; }
+  .drow .tx small { display: block; color: var(--fg3); font-size: 13px; }
+  .drow .tx small.late { color: var(--err); }
+  .drow.done .tx { color: var(--fg3); text-decoration: line-through; }
+  .drow .tm { flex: none; width: 46px; color: #7fe0b8; font-variant-numeric: tabular-nums; font-size: 14.5px; }
+  .drow.past, .drow.past .tm { color: var(--fg3); }
+  .dnote { color: var(--fg2); font-size: 14.5px; margin: 14px 0 0; }
+  .dnote button { background: none; border: 0; padding: 0; color: var(--accent); font: inherit; text-decoration: underline; }
 </style>
 </head>
 <body>
 <header>
   <h1><span>✦</span> Cortex</h1>
+  <button class="icon" id="today" title="Aujourd'hui : tâches, devoirs et agenda" aria-label="Aujourd'hui : tâches, devoirs et agenda" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="m8.5 12.5 2.5 2.5 4.5-5.5"/></svg></button>
   <button class="icon" id="speak" title="Lire les réponses à voix haute" aria-label="Lecture à voix haute" aria-pressed="false">🔈</button>
   <button class="icon" id="new" title="Nouvelle conversation" aria-label="Nouvelle conversation">＋</button>
   <button class="icon" id="full" title="Version complète" aria-label="Version complète">⤢</button>
 </header>
 <main id="log" aria-live="polite"></main>
+<section id="day" aria-label="Aujourd'hui" hidden></section>
 <form id="f">
   <button type="button" class="icon" id="mic" title="Parler" aria-label="Dicter ta question">🎙</button>
   <textarea id="q" rows="1" placeholder="Demande à ton cerveau…" aria-label="Ta question"></textarea>
@@ -70,6 +100,7 @@
 <script src="/vendor/purify.js"></script>
 <script src="/safe-html.js"></script>
 <script src="/voice.js"></script>
+<script src="/task-parse.js"></script>
 <script src="/m.js"></script>
 </body>
 </html>
