@@ -183,6 +183,10 @@
           <div class="pdf-bar">
             <span id="docInfo" class="pdf-info"></span>
             <span id="docSave" class="doc-save"></span>
+            <button id="docEdit" class="btn-ghost small hidden" title="Modifier ce fichier dans Cortex">Modifier</button>
+            <button id="docSaveNow" class="btn-ghost small hidden" title="Enregistrer (Ctrl+S)">Enregistrer</button>
+            <button id="docEditDone" class="btn-ghost small hidden" title="Enregistrer et revenir à l'aperçu">Fermer l'éditeur</button>
+            <button id="docEditAbout" class="head-btn hidden" title="À propos de l'éditeur" aria-label="À propos de l'éditeur"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.6v.2"/></svg></button>
             <button id="docHistory" class="btn-ghost small hidden" title="Historique des versions (Ctrl+Shift+H)">Historique</button>
             <button id="docExport" class="btn-ghost small hidden">Exporter en PDF</button>
             <button id="docAsk" class="btn-ghost small">Demander à Claude</button>
@@ -195,6 +199,8 @@
           <div id="docEditor" class="doc-editor hidden"></div>
           <!-- Excel / PowerPoint: the file converted to PDF on this PC (/api/office/preview) -->
           <iframe id="docPreview" class="doc-preview hidden" title="Aperçu du document"></iframe>
+          <!-- Excel / PowerPoint in the editor (ONLYOFFICE): a frame on its own origin, made by office-edit.js -->
+          <div id="docOffice" class="doc-office hidden"></div>
           <div id="docBody" class="doc-body"></div>
         </div>
       </section>
@@ -507,6 +513,28 @@
     </div>
   </div>
 
+  <!-- the Excel / PowerPoint editor: not part of Cortex, downloaded once when the user asks for it -->
+  <div id="ooModal" class="modal hidden" data-sticky>
+    <div class="modal-box oo-box" role="dialog" aria-labelledby="ooHeading">
+      <h3 id="ooHeading">Modifier les Excel et PowerPoint dans Cortex</h3>
+      <p id="ooIntro" class="doc-conflict-text">Cortex peut ouvrir ces fichiers dans <b>ONLYOFFICE</b>, un éditeur complet qui tourne entièrement sur ce PC. Il n'est pas livré avec Cortex : il se télécharge une seule fois (<span id="ooSize">735 Mo</span>, puis <span id="ooDisk">545 Mo</span> sur le disque).</p>
+      <ul class="oo-facts">
+        <li>Il vient d'un projet indépendant, <b id="ooSource">onlyoffice-web-comp</b> (licence <span id="ooLicense">AGPL-3.0</span>), et non de l'éditeur officiel d'ONLYOFFICE. Cortex télécharge une version précise et vérifie chaque fichier reçu.</li>
+        <li>Il tourne à part : il ne voit ni tes notes, ni tes mails, ni Internet. Il ne reçoit que le fichier que tu ouvres, et Cortex garde chaque version dans l'historique.</li>
+        <li>Sans lui, rien ne change : l'aperçu et « Ouvrir dans Excel ou PowerPoint » restent là. Tu peux le supprimer quand tu veux.</li>
+      </ul>
+      <p class="oo-page">Source : <span id="ooPage"></span></p>
+      <div id="ooProgress" class="oo-progress hidden" role="progressbar" aria-label="Installation de l'éditeur" aria-valuemin="0" aria-valuemax="100"><div id="ooBar"></div></div>
+      <div id="ooStep" class="oo-step" role="status"></div>
+      <div class="modal-actions">
+        <button type="button" class="link-btn oo-left hidden" id="ooRemove">Supprimer de ce PC</button>
+        <button type="button" class="link-btn" id="ooCancel">Plus tard</button>
+        <button type="button" class="btn-ghost hidden" id="ooHide">Continuer en arrière-plan</button>
+        <button type="button" class="btn-primary" id="ooGo">Télécharger et installer</button>
+      </div>
+    </div>
+  </div>
+
   <!-- new note -->
   <div id="newModal" class="modal hidden">
     <form class="modal-box" id="newForm">
@@ -572,6 +600,7 @@
   <script src="/safe-html.js"></script>
   <script src="/task-parse.js"></script>
   <script src="/app.js"></script>
+  <script src="/office-edit.js"></script>
   <script src="/dashboard.js"></script>
 </body>
 </html>
