@@ -31,6 +31,19 @@ assert.match(app, /n'est pas dans la liste \?/);
 assert.match(app, /pas les fichiers du Drive/);
 assert.ok(!/Recherche de tes volumes/.test(app), '« volume » ne s\'affiche plus pendant la recherche');
 
+// l'assistant invite à activer la recherche par le sens, sans jamais l'activer lui-même
+assert.match(html, /id="aiSense" class="sense-card ai-sense hidden"/, 'l\'invitation est dans le panneau de l\'assistant, masquée au départ');
+assert.match(app, /id="aiSenseOn">Activer<\/button><button class="link-btn" id="aiSenseLater">Plus tard/, 'deux réponses : activer, ou plus tard');
+assert.match(app, /téléchargé une seule fois depuis Hugging Face/, 'elle dit ce que l\'activation télécharge');
+assert.match(app, /store\.set\('senseLater', true\)/, '« Plus tard » est retenu');
+assert.strictEqual((app.match(/\/api\/semantic\/enable/g) || []).length, 2, 'l\'activation ne part que de deux boutons (recherche, assistant)');
+
+// des icônes dessinées, plus d'émoji dans ce que Cortex affiche lui-même (les encadrés des notes gardent les leurs)
+const own = app.replace(/const CALLOUT_ICONS[^\n]*/, '').replace(/^\s*\/\/.*$/gm, '');
+assert.ok(!/[\u{1F300}-\u{1FAFF}☁✉⚙]/u.test(own + html), 'plus d\'émoji dans l\'interface');
+assert.ok(!/\['[◎✦] /.test(app), 'les menus du clic droit n\'ont plus de glyphe devant leur libellé');
+assert.match(app, /const VOL_ICON = \{ onedrive: icon\('cloud'\)/, 'les dossiers branchés ont des icônes dessinées');
+
 // compte Claude : l'outil de recherche par le sens n'est proposé que si elle est activée
 const arg = (args, flag) => args[args.indexOf(flag) + 1];
 const tool = 'mcp__cortex__search_by_meaning';

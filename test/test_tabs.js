@@ -114,7 +114,41 @@ r = T.restore([{ id: 'A', preview: true }, { id: 'A' }, { id: 'B', preview: true
 ok(ids(r) === '~A ' + T.GRAPH, 'ni doublon, ni second aperçu, ni entrée abîmée, ni carte en aperçu : ' + ids(r));
 ok(!T.restore(null).list.length && !T.restore({ list: 1 }).list.length, 'une sauvegarde illisible : aucun onglet');
 
+// --- glisser un onglet ailleurs dans la rangée
+t = T.create();
+for (const id of ['A', 'B', 'C', 'D']) T.open(t, id, { pin: true });
+ok(T.move(t, 'D', 'A') === true && ids(t) === 'D A B C', 'posé avant le premier : ' + ids(t));
+ok(T.move(t, 'D', null) === true && ids(t) === 'A B C D', 'posé au bout : ' + ids(t));
+ok(T.move(t, 'A', 'C') === true && ids(t) === 'B A C D', 'posé avant un onglet plus loin : ' + ids(t));
+ok(T.move(t, 'A', 'C') === false && T.move(t, 'A', 'A') === false && T.move(t, 'Z', 'A') === false, 'posé où il est déjà, sur lui-même, ou onglet absent : rien ne change');
+ok(t.active === 'D', 'déplacer ne change pas l\'onglet à l\'écran');
+
+// --- rouvrir le dernier onglet fermé
+t = T.create();
+for (const id of ['A', 'B', 'C']) T.open(t, id, { pin: true });
+T.close(t, 'A'); T.close(t, 'B');
+ok(T.reopen(t) === 'B' && T.reopen(t) === 'A' && T.reopen(t) === null, 'du plus récent au plus ancien, puis plus rien');
+T.close(t, 'C');
+T.open(t, 'C');
+ok(T.reopen(t) === null, 'un onglet rouvert à la main n\'est plus à rouvrir');
+T.close(t, 'C', { gone: true });
+ok(T.reopen(t) === null, 'une note supprimée ne se rouvre pas');
+for (const id of ['A', 'B', 'C']) T.open(t, id, { pin: true });
+T.closeOthers(t, 'B');
+ok(T.reopen(t) === 'C' && T.reopen(t) === 'A', '« Fermer les autres » se rattrape aussi');
+T.open(t, 'Vieux', { pin: true }); T.close(t, 'Vieux');
+T.rename(t, 'Vieux', 'Neuf');
+ok(T.reopen(t) === 'Neuf', 'un onglet fermé suit le renommage de sa note');
+t = T.create();
+for (let i = 0; i < 30; i++) { T.open(t, 'N' + i, { pin: true }); T.close(t, 'N' + i); }
+ok(t.closed.length === 20 && T.reopen(t) === 'N29', 'on ne se souvient que des 20 derniers');
+ok(Array.isArray(T.restore([{ id: 'A' }]).closed), 'une session restaurée peut fermer et rouvrir');
+
 // --- la page est branchée
+const css = fs.readFileSync(path.join(repo, 'public', 'style.css'), 'utf8');
+ok(/draggable="true"/.test(fs.readFileSync(path.join(repo, 'public', 'app.js'), 'utf8')) && /Tabs\.move\(tabs, tabDrag\.id/.test(fs.readFileSync(path.join(repo, 'public', 'app.js'), 'utf8')), 'un onglet se glisse à la souris');
+ok(/\.graph-view \{ position: absolute; inset: 80px 0 0;/.test(css), 'la carte laisse voir la barre du haut et les onglets');
+ok(/\.panes\.mode-split #editor, \.panes\.mode-split \.preview \{ padding-bottom: 28px; \}/.test(css), 'fenêtre étroite : les deux volets ne se chevauchent plus');
 const app = fs.readFileSync(path.join(repo, 'public', 'app.js'), 'utf8');
 const html = fs.readFileSync(path.join(repo, 'public', 'index.html'), 'utf8');
 ok(html.indexOf('src="/tabs.js"') > 0 && html.indexOf('src="/tabs.js"') < html.indexOf('src="/app.js"'), 'tabs.js est chargé avant app.js');
@@ -128,5 +162,14 @@ ok(/k === 'w'[^\n]*closeActiveTab\(\)/.test(app) && /closeActiveTab\(\)/.test(fs
 ok(/function closeGraph\(\) \{ return closeTab\(Tabs\.GRAPH\); \}/.test(app), 'fermer la carte ferme son onglet');
 ok(!/closeGraph\(\);\s*(await )?openNote/.test(app), 'ouvrir une note depuis la carte ne ferme plus la carte');
 ok(/Ctrl<\/kbd> <kbd>W<\/kbd>/.test(html), 'l\'aide annonce Ctrl+W');
+ok(/k === 't' && e\.shiftKey[^\n]*reopenTab\(\)/.test(app) && /reopenTab\(\)/.test(fs.readFileSync(path.join(repo, 'electron', 'main.js'), 'utf8')), 'Ctrl+Maj+T rouvre l\'onglet fermé, dans la page et dans le menu');
+
+// --- une seconde note à côté, en lecture seule
+ok(/<div class="stage">/.test(html) && /id="sideView"[^>]*aria-label="Note affichée à côté"/.test(html), 'la zone centrale a sa vue « à côté »');
+ok(html.indexOf('id="noteView"') < html.indexOf('id="sideView"') && html.indexOf('id="sideView"') < html.indexOf('id="graphView"'), 'elle est à droite de la note et du tableau de bord');
+ok(/\['Ouvrir à côté', \(\) => openSide\(id\)\]/.test(app), 'clic droit → « Ouvrir à côté »');
+ok(/if \(file && \(e\.ctrlKey \|\| e\.metaKey\)\) return openSide\(file\.dataset\.id\)/.test(app), 'Ctrl+clic dans l\'arbre ouvre à côté');
+ok(/c\.disabled = true/.test(app) && /\[data-cloud-read\]'\)\?\.replaceWith/.test(app), 'à côté : rien ne se coche, rien ne se télécharge');
+ok(/sideState\.id && msg\.ids\.includes\(sideState\.id\)/.test(app), 'la note à côté suit ce qui change sur le disque');
 
 console.log(`OK onglets (${n} vérifications)`);

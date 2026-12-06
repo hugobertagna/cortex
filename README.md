@@ -246,6 +246,8 @@ Icône terminal ou **Ctrl+²**. PowerShell (ou ton shell sous Linux/macOS) dans 
 | Ctrl+G | Cerveau 3D |
 | Ctrl+W | Fermer l'onglet |
 | Ctrl+Tab / Ctrl+Maj+Tab | Onglet suivant / précédent |
+| Ctrl+Maj+T | Rouvrir l'onglet fermé |
+| Ctrl+clic | Ouvrir une note à côté |
 | Ctrl+Shift+A | Assistant Claude |
 | Ctrl+² | Terminal |
 | Ctrl+L | Panneau liens / assistant |
