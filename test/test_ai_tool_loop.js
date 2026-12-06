@@ -53,6 +53,12 @@ srv.listen(0, '127.0.0.1', async () => {
   requests.length = 0;
   await ai.ask({ vault: { notes: new Map() }, chatId: 'c2', text: 'x', emit: () => {}, model: 'claude-opus-5-5' });
   assert.strictEqual(requests[1].messages.at(-1).content[0].is_error, true);
+  // switched off by the user: the tool is not offered at all, and the instructions say so
+  requests.length = 0;
+  await ai.ask({ vault: { notes: new Map(), semantic: { enabled: false, search: async () => { throw new Error('désactivée'); } } }, chatId: 'c3', text: 'x', emit: () => {}, model: 'claude-opus-5-5' });
+  assert.ok(!requests[0].tools.some((t) => t.name === 'search_by_meaning'), 'search_by_meaning is not offered when the semantic search is off');
+  assert.ok(requests[0].tools.some((t) => t.name === 'search_notes'));
+  assert.match(JSON.stringify(requests[0].system), /recherche par le sens est désactivée/);
   console.log('assistant tool loop OK:', events.map((e) => e.type + (e.label ? `(${e.label})` : '')).join(' → '));
   srv.close();
 });
