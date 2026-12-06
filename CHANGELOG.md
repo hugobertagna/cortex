@@ -5,6 +5,18 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 
 ## [Non publié]
 
+## [1.7.0] - 2026-12-07
+
+### Ajouté
+- **Google Agenda modifiable par l'assistant.** Comptes → Agenda Google → « connexion officielle Google » : tu te connectes sur la page de Google (la même inscription que pour Google Drive, avec l'API « Google Calendar » activée dans ton projet), et Cortex lit tes agendas Google par l'API au lieu du lien iCal. L'assistant peut alors y ajouter, déplacer ou supprimer un événement, comme il le faisait déjà pour iCloud et Outlook : chaque changement arrive sur une carte, et rien ne bouge dans ton agenda sans ton clic. Un agenda qu'on t'a seulement partagé reste en lecture seule, et la carte le dit. Le lien iCal reste possible, en lecture seule.
+- **« Tout modifier ».** Quand l'assistant prépare plusieurs changements d'agenda d'un coup (les horaires de tous tes matchs, par exemple), un bouton les valide tous en un clic, après que tu as relu les cartes.
+- **L'assistant sait mettre à jour une série d'événements.** Sa consigne : retrouver les événements, lire chaque nouvel horaire à la source (une page d'un site que tu as autorisé, un mail, un document), ne préparer une carte que pour ce qui change vraiment, et finir par un tableau de ce qu'il a changé et de ce qu'il n'a pas pu vérifier.
+- **L'assistant cherche partout dès la première recherche.** Quand un compte Google Drive est connecté, sa recherche dans le cerveau interroge aussi Google, qui regarde **dans** les fichiers du Drive (les tiens et ceux qu'on t'a partagés) : un document partagé qui répond à la question remonte tout de suite, à côté des notes, des mails et de l'agenda, sans que tu aies à dire « c'était dans mon Drive ». Sa consigne change avec : regarder les notes, les mails, l'agenda et le Drive avant de conclure, recommencer avec d'autres mots si rien ne sort, et quand deux sources se contredisent, le dire et retenir la plus récente.
+- **Recherche dans Google Drive plus souple.** Les petits mots (« le », « de », « mon »…) ne comptent plus, et quand peu de fichiers contiennent tous les mots, ceux qui n'en contiennent qu'une partie suivent : « caution chèque Orcières » trouve le compte rendu qui parle de chèques de caution sans nommer la station.
+- **Un long document du Drive se lit par passages.** L'assistant peut demander seulement ce qui entoure les mots qu'il cherche, ou lire le texte par parties : il ne reçoit plus d'un coup un texte trop long pour lui. Le texte reste en mémoire quelques minutes pour les parties suivantes, jamais sur le disque.
+- **« Déduire de mon cerveau ».** Le bouton qui complétait ton profil à partir de tes notes relit maintenant tout ce que tu as connecté : notes, dossiers branchés, mails de chaque boîte, agenda et Google Drive. Il reste là une fois le profil rempli, à côté de « Compléter mon profil ». Comme avant, l'assistant ne fait que proposer : tu acceptes ou non chaque ligne.
+- **L'assistant propose de corriger ton profil.** Quand une source contredit une ligne de ta note « Moi » ou d'une fiche, il ne te dit plus « pense à corriger » : il propose la nouvelle ligne à la place de l'ancienne, et tu cliques sur « Remplacer ».
+
 ## [1.6.0] - 2026-12-06
 
 ### Ajouté
