@@ -37,7 +37,12 @@ const get = async (u) => { const r = await fetch(`http://127.0.0.1:${port}${u}`)
   let up = false;
   for (let i = 0; i < 300 && !up; i++) { try { await get('/api/info'); up = true; } catch { await new Promise((r) => setTimeout(r, 200)); } }
   if (!up) throw new Error('le serveur ne démarre pas');
-  const { notes } = await get('/api/notes');
+  let notes = [];
+  for (let i = 0; i < 25; i++) { // the server answers before the first scan is over: give it 5 s
+    ({ notes } = await get('/api/notes'));
+    if (notes.some((n) => n.id === 'Projet')) break;
+    await new Promise((r) => setTimeout(r, 200));
+  }
   if (!notes.some((n) => n.id === 'Projet')) throw new Error('notes absentes');
   const hits = await get('/api/search?q=projet');
   if (!hits.some((h) => h.id === 'Projet')) throw new Error('recherche vide');
