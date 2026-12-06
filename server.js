@@ -517,7 +517,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
         if ((full === base || full.startsWith(base + path.sep)) && fs.existsSync(full) && fs.statSync(full).isDirectory()) cwd = full;
       }
       try {
-        const r = term.start({ cwd, cols, rows, env: { CLAUDE_CONFIG_DIR: aiClaude.configDir() } });
+        const r = term.start({ cwd, cols, rows, env: aiClaude.termEnv() });
         return send(res, 200, { ...r, cwd });
       } catch (e) { return send(res, 500, { error: e.message }); }
     }
