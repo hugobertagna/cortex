@@ -2022,7 +2022,7 @@ function docHtml(note) {
     return `<div class="doc-cloud"><div class="big">${icon('cloud')}</div><b>Fichier en ligne uniquement</b>
       Il est dans ton OneDrive / Google Drive mais pas sur ce PC. Cortex ne télécharge rien sans te le demander.
       <br><button class="btn-primary" data-cloud-read>Lire ce fichier (le télécharger)</button>
-      <small>Pour tout un dossier : clic droit dessus dans l'Explorateur Windows → « Toujours conserver sur cet appareil ». Cortex le lira tout seul.</small></div>`;
+      <small>Pour tout un dossier OneDrive : clic droit dessus dans l'Explorateur Windows → « Toujours conserver sur cet appareil ». Cortex le lira tout seul. Sur Google Drive, Cortex lit les fichiers un par un, quand tu le demandes ici.</small></div>`;
   }
   if (note.textStatus === 'pending') return '<div class="doc-cloud"><b>Lecture du document…</b>Quelques secondes.</div>';
   if (note.textStatus === 'error') return `<div class="doc-cloud"><b>Document illisible</b>${esc(note.textError || '')}</div>`;
