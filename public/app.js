@@ -1605,7 +1605,9 @@ function showView(v) {
   $('#emptyView').classList.toggle('hidden', v !== 'empty');
   $('#graphView').classList.toggle('hidden', v !== 'graph');
   $('#btnGraph').classList.toggle('active', v === 'graph');
+  $('#actHome').classList.toggle('active', v === 'empty');
   if (v === 'empty') renderStats();
+  window.Dashboard?.shown(v === 'empty'); // the home page is the dashboard (public/dashboard.js)
 }
 function setMode(m) {
   state.mode = m;
@@ -2191,7 +2193,7 @@ document.addEventListener('drop', (e) => {
 $$('#modeSeg button').forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode)));
 async function renderStats() {
   const s = await api('/api/stats');
-  $('#stats').innerHTML = `<div><b>${s.notes}</b><span>notes</span></div><div><b>${s.links}</b><span>liens</span></div><div><b>${s.tags.length}</b><span>tags</span></div>`;
+  $('#stats').innerHTML = `<span><b>${s.notes}</b> notes</span><span><b>${s.links}</b> liens</span><span><b>${s.tags.length}</b> tags</span>`;
 }
 
 // sync scroll editor -> preview in split mode
@@ -3922,12 +3924,19 @@ document.addEventListener('keydown', (e) => {
   if (e.shiftKey && k === 'f') { e.preventDefault(); switchView('search'); return; }
   if (e.shiftKey && k === 'e') { e.preventDefault(); switchView('files'); return; }
   if (e.shiftKey && k === 'j') { e.preventDefault(); switchView('journal'); return; }
+  if (e.shiftKey && k === 'd') { e.preventDefault(); goHome(); return; }
   if (e.altKey && k === 'f') { e.preventDefault(); openFind(); return; }
   if (e.shiftKey && k === 'm') { e.preventDefault(); openVaultManager(); return; }
   if (e.shiftKey && k === 'a') { e.preventDefault(); setPanel(true); setRightTab('ai'); return; }
   if (map[k] && !e.shiftKey && !e.altKey) { e.preventDefault(); map[k](); }
 });
 window.addEventListener('popstate', route);
+// back to the dashboard: the open note is left like with the browser's Back
+function goHome() {
+  if (!$('#graphView').classList.contains('hidden')) $('#gClose').click();
+  if (location.hash.replace(/^#\/?/, '')) { history.pushState(null, '', '#/'); route(); } else showView('empty');
+}
+$('#actHome').addEventListener('click', goHome);
 async function route() {
   const id = decodeURI(location.hash.replace(/^#\/?/, ''));
   if (id) openNote(id, { push: false });
@@ -3949,8 +3958,10 @@ function connectEvents() {
     if (msg.type === 'profile') { onProfileEvent(msg.suggestions); return; }
     if (msg.type === 'actions') { onActionsEvent(msg); return; }
     if (msg.type === 'deduce') { onDeduceEvent(msg); return; }
-    if (msg.type === 'accounts') { onAccountsEvent(msg.accounts); return; }
+    if (msg.type === 'accounts') { onAccountsEvent(msg.accounts); window.Dashboard?.changed(); return; }
+    if (msg.type === 'tasks') { window.Dashboard?.changed(); return; }
     if (msg.type !== 'change') return;
+    window.Dashboard?.changed();
     await loadNotes();
     clearTimeout(cfState.timer);
     cfState.timer = setTimeout(refreshConflicts, 1500); // OneDrive may just have dropped a conflict copy

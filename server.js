@@ -16,11 +16,12 @@ const { Semantic } = require('./lib/semantic'); // search by meaning (local embe
 const { isDoc, TYPE_LABEL } = require('./lib/docs'); // Word, Excel, PowerPoint, LibreOffice, .txt/.csv
 const { Profile, PROFILE_ID, SECTIONS } = require('./lib/profile'); // "Moi": the user's profile note
 const { Accounts } = require('./lib/accounts'); // mail and calendar accounts
-const { eventsBetween, dataDir } = require('./lib/items');
+const { eventsBetween, dataDir, hasCalendar } = require('./lib/items');
 const webSites = require('./lib/web-sites');
 const { Deducer } = require('./lib/deduce');
 const { Interviews } = require('./lib/interview');
 const actionsLib = require('./lib/actions');
+const tasksLib = require('./lib/tasks');
 const { Remote, sessionCookie, SESSION_DAYS } = require('./lib/remote');
 const places = require('./lib/places'); // "Mes volumes": OneDrive, Google Drive, disks, folders
 const machine = require('./lib/machine'); // several PCs: this PC's identity, portable sources
@@ -109,6 +110,30 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   // the interview "Compléter mon profil": the only chats allowed to write the profile (lib/interview.js)
   const interviews = new Interviews(profile);
   const actions = new actionsLib.Actions();
+  // tasks added by the assistant: a brake, so that a runaway (or tricked) one cannot flood the list
+  const tasksAdded = [];
+  const tasksBrake = (now = Date.now(), max = 40) => {
+    while (tasksAdded.length && now - tasksAdded[0] > 36e5) tasksAdded.shift();
+    return tasksAdded.length < max;
+  };
+  // what the assistant may do with tasks (mcp.js through the routes, lib/ai.js directly): add one, tick one. Never in the interview.
+  vault.assistantTasks = {
+    add(t, chat) {
+      if (chat && interviews.has(chat)) throw new Error("Pas de tâche pendant l'entretien.");
+      if (!tasksBrake()) throw new Error("Beaucoup de tâches ajoutées en une heure : l'utilisateur ajoutera les suivantes lui-même.");
+      const task = tasksLib.addTask(vault, t);
+      tasksAdded.push(Date.now()); // only what was really written counts
+      broadcast({ type: 'tasks' });
+      return task;
+    },
+    toggle(id, done, chat) {
+      if (chat && interviews.has(chat)) throw new Error("Pas de tâche pendant l'entretien.");
+      const ref = tasksLib.byId(vault, id);
+      const out = tasksLib.toggleTask(vault, { ...ref, done });
+      broadcast({ type: 'tasks' });
+      return { ...out, text: ref.text };
+    },
+  };
   // what the user let Cortex do (a mail sent, an event changed...): a plain journal, out of the vault
   const actionsLog = (entry) => {
     try {
@@ -972,6 +997,41 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       if (!ASSET_EXT.has(ext)) return send(res, 400, { error: 'Unsupported file type' });
       const rel = vault.saveAsset(name, Buffer.from(String(data).replace(/^data:[^,]+,/, ''), 'base64'));
       return send(res, 200, { ok: true, path: rel });
+    }
+    // ---------- dashboard: tasks, homework and projects are the checkboxes of the notes (lib/tasks.js) ----------
+    if (p === '/api/dashboard' && m === 'GET') {
+      const from = /^\d{4}-\d{2}-\d{2}$/.test(q.get('from') || '') ? q.get('from') : today();
+      const days = Math.min(Math.max(Number(q.get('days')) || 7, 1), 42);
+      const start = new Date(from + 'T12:00:00');
+      const to = localDate(new Date(start.getFullYear(), start.getMonth(), start.getDate() + days - 1));
+      let events = [];
+      try { events = eventsBetween(vault, from, to); } catch { /* no agenda */ }
+      return send(res, 200, { ...tasksLib.dashboard(vault), from, days, events, calendars: accounts.list().filter(hasCalendar).length });
+    }
+    if (p.startsWith('/api/tasks') || p === '/api/projects') {
+      if (p === '/api/tasks' && m === 'GET') { // what the assistant lists (mcp.js list_tasks)
+        return send(res, 200, tasksLib.forAssistant(vault, { scope: q.get('scope') || 'open', kind: q.get('kind') || '', subject: q.get('subject') || '', project: q.get('project') || '', query: q.get('q') || '' }));
+      }
+      if (m !== 'POST') return send(res, 405, { error: 'POST attendu' });
+      const b = await readBody(req, 16 * 1024);
+      const chat = String(req.headers['x-cortex-chat'] || ''); // set when the assistant asks (mcp.js), never by the page
+      try {
+        let out;
+        if (p === '/api/tasks') {
+          const t = { quick: b.quick, text: b.text, due: b.due, kind: b.kind, subject: b.subject, project: b.project, important: b.important };
+          if (chat) return send(res, 200, { ok: true, task: vault.assistantTasks.add(t, chat) });
+          out = { task: tasksLib.addTask(vault, t) };
+        } else if (p === '/api/tasks/toggle') {
+          if (b.id) return send(res, 200, { ok: true, ...vault.assistantTasks.toggle(b.id, b.done !== false, chat) }); // from the assistant (complete_task)
+          out = tasksLib.toggleTask(vault, { note: b.note, line: b.line, raw: b.raw, done: b.done !== false });
+        }
+        else if (p === '/api/tasks/due') out = tasksLib.setTaskDue(vault, { note: b.note, line: b.line, raw: b.raw, due: b.due || null });
+        else if (p === '/api/tasks/remove') out = tasksLib.removeTask(vault, { note: b.note, line: b.line, raw: b.raw });
+        else if (p === '/api/projects') out = { project: tasksLib.addProject(vault, b.name) };
+        else return send(res, 404, { error: 'Unknown endpoint' });
+        broadcast({ type: 'tasks' });
+        return send(res, 200, { ok: true, ...out });
+      } catch (e) { return send(res, e.status || 400, { error: e.message }); }
     }
     if (p === '/api/daily' && m === 'POST') {
       // optional { date: "YYYY-MM-DD" } from the calendar; default = today (local time)

@@ -15,7 +15,9 @@
   <div class="layout" id="layout">
     <!-- activity bar (VS Code style) -->
     <nav class="activity">
-      <div class="act-logo" title="Cortex"><span class="dot"></span></div>
+      <button class="act act-home" id="actHome" title="Aujourd'hui : tâches, devoirs, agenda, projets (Ctrl+Shift+D)" aria-label="Aujourd'hui">
+        <span class="dot"></span>
+      </button>
       <button class="act active" data-view="files" title="Explorateur (Ctrl+Shift+E)">
         <svg viewBox="0 0 24 24"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5"/></svg>
       </button>
@@ -197,16 +199,90 @@
         </div>
       </section>
 
-      <section id="emptyView" class="empty-view">
-        <div class="empty-mark">✦</div>
-        <h1>Cortex</h1>
-        <p>Ton cerveau en Markdown local.</p>
-        <div class="empty-actions">
-          <button class="link-btn" data-action="graph">Ouvrir le cerveau</button>
-          <button class="link-btn" data-action="new">Nouvelle note</button>
-          <button class="link-btn" data-action="daily">Journal du jour</button>
+      <!-- l'accueil : le tableau de bord (public/dashboard.js). Les tâches sont les cases à cocher des notes. -->
+      <section id="emptyView" class="home">
+        <div class="dash" id="dash">
+          <header class="dash-head">
+            <div class="dash-title">
+              <h1 id="dashDate">Aujourd'hui</h1>
+              <p id="dashSummary" class="dash-sum">&nbsp;</p>
+            </div>
+            <div class="dash-links">
+              <button class="link-btn" data-action="new">Nouvelle note</button>
+              <button class="link-btn" data-action="daily">Journal du jour</button>
+              <button class="link-btn" data-action="graph">Ouvrir le cerveau</button>
+            </div>
+          </header>
+
+          <form id="dashAdd" class="dash-add" autocomplete="off">
+            <div class="dash-add-row">
+              <svg class="dash-add-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+              <input id="dashInput" type="text" maxlength="300" placeholder="Ajouter : « DM de maths pour jeudi », « appeler mamie demain »…" aria-label="Nouvelle tâche">
+              <button type="submit" class="btn-primary" id="dashSubmit" disabled>Ajouter</button>
+            </div>
+            <div class="dash-add-opts">
+              <div class="seg" id="dashKind" role="group" aria-label="Type">
+                <button type="button" data-kind="task" class="active">Tâche</button>
+                <button type="button" data-kind="devoir">Devoir</button>
+              </div>
+              <button type="button" class="dchip" id="dashWhen" aria-haspopup="dialog">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 9.5h17M8 3v4M16 3v4"/></svg><span>Sans date</span>
+              </button>
+              <label class="dchip select hidden" id="dashSubjectWrap"><span class="sr">Matière</span><select id="dashSubject"></select></label>
+              <label class="dchip select hidden" id="dashProjectWrap"><span class="sr">Projet</span><select id="dashProject"></select></label>
+              <button type="button" class="dchip toggle" id="dashImportant" aria-pressed="false">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21V4M6 4h10l-2 4 2 4H6"/></svg><span>Important</span>
+              </button>
+              <span class="dash-hint">Entrée pour ajouter · <kbd>Win</kbd> <kbd>H</kbd> pour dicter</span>
+            </div>
+          </form>
+
+          <section class="dash-block" aria-labelledby="dashWeekTitle">
+            <div class="dash-block-head">
+              <h2 id="dashWeekTitle">Les 7 prochains jours</h2>
+              <div class="dash-nav">
+                <button type="button" class="icon-btn small" id="dashPrev" title="Semaine précédente" aria-label="Semaine précédente"><svg viewBox="0 0 24 24"><path d="m14.5 6-6 6 6 6"/></svg></button>
+                <button type="button" class="link-btn small" id="dashToday">Aujourd'hui</button>
+                <button type="button" class="icon-btn small" id="dashNext" title="Semaine suivante" aria-label="Semaine suivante"><svg viewBox="0 0 24 24"><path d="m9.5 6 6 6-6 6"/></svg></button>
+              </div>
+            </div>
+  
+            <div id="dashWeek" class="week" aria-busy="true"></div>
+          </section>
+
+          <div class="dash-cols">
+            <section class="dash-block" aria-labelledby="dashHwTitle">
+              <div class="dash-block-head"><h2 id="dashHwTitle">Devoirs</h2><span class="dash-count" id="dashHwCount"></span></div>
+              <div id="dashHomework"></div>
+            </section>
+            <section class="dash-block" aria-labelledby="dashTasksTitle">
+              <div class="dash-block-head"><h2 id="dashTasksTitle">Tâches</h2><span class="dash-count" id="dashTasksCount"></span></div>
+              <div id="dashTasks"></div>
+            </section>
+            <section class="dash-block" aria-labelledby="dashProjTitle">
+              <div class="dash-block-head"><h2 id="dashProjTitle">Projets</h2><button type="button" class="link-btn small" id="dashNewProject">Nouveau projet</button></div>
+              <form id="dashProjectForm" class="dash-inline hidden" autocomplete="off">
+                <input id="dashProjectName" type="text" maxlength="80" placeholder="Nom du projet" aria-label="Nom du projet">
+                <button type="submit" class="btn-primary">Créer</button>
+              </form>
+              <div id="dashProjects"></div>
+            </section>
+          </div>
+
+          <footer id="stats" class="dash-stats"></footer>
         </div>
-        <div id="stats" class="stats"></div>
+        <!-- changer l'échéance d'une tâche -->
+        <div id="dashPop" class="dash-pop" popover>
+          <div class="dash-pop-quick">
+            <button type="button" data-due="today">Aujourd'hui</button>
+            <button type="button" data-due="tomorrow">Demain</button>
+            <button type="button" data-due="saturday">Samedi</button>
+            <button type="button" data-due="monday">Lundi</button>
+          </div>
+          <label class="dash-pop-date"><span>Autre date</span><input type="date" id="dashPopDate"></label>
+          <button type="button" class="dash-pop-line" data-due="none">Sans date</button>
+          <button type="button" class="dash-pop-line danger" data-due="remove" id="dashPopRemove">Supprimer la tâche</button>
+        </div>
       </section>
 
       <section id="graphView" class="graph-view hidden">
@@ -229,11 +305,11 @@
         </aside>
         <div class="graph-controls">
           <input id="graphFilter" placeholder="Chercher une étoile…" autocomplete="off">
-          <label class="chip"><input type="checkbox" id="gTags"><span>Tags</span></label>
-          <label class="chip"><input type="checkbox" id="gGhosts"><span>Fantômes</span></label>
-          <label class="chip"><input type="checkbox" id="gOrphans" checked><span>Isolées</span></label>
-          <label class="chip"><input type="checkbox" id="gHubs" checked><span>Hubs</span></label>
-          <label class="chip"><input type="checkbox" id="g3d" checked><span>3D</span></label>
+          <label class="dchip"><input type="checkbox" id="gTags"><span>Tags</span></label>
+          <label class="dchip"><input type="checkbox" id="gGhosts"><span>Fantômes</span></label>
+          <label class="dchip"><input type="checkbox" id="gOrphans" checked><span>Isolées</span></label>
+          <label class="dchip"><input type="checkbox" id="gHubs" checked><span>Hubs</span></label>
+          <label class="dchip"><input type="checkbox" id="g3d" checked><span>3D</span></label>
           <select id="gColor" class="hidden"><option value="folder">dossier</option></select>
           <button id="gFit" class="icon-btn small" title="Recentrer">⊙</button>
           <button id="gClose" class="icon-btn small" title="Fermer (Échap)">✕</button>
@@ -494,6 +570,8 @@
   <script src="/vendor/3d-force-graph.js"></script>
   <script type="module" src="/brain3d.js"></script>
   <script src="/safe-html.js"></script>
+  <script src="/task-parse.js"></script>
   <script src="/app.js"></script>
+  <script src="/dashboard.js"></script>
 </body>
 </html>
