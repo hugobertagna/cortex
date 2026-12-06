@@ -199,7 +199,24 @@ Cortex fournit un serveur MCP (stdio, sans dépendance) :
 claude mcp add cortex-brain -s user -- node "C:\chemin\vers\cortex\mcp.js" --vault "C:\Users\moi\Documents\Cortex"
 ```
 
-Outils : `brain_overview`, `search_notes`, `read_note` (PDF par pages, chemins réels des images), `graph_neighbors`, `list_notes`, `list_tags`, `write_note`, `list_events` (agenda), `list_tasks`, `add_task` et `complete_task` (tâches, devoirs et projets du tableau de bord).
+Pour Claude Desktop, ajoute le serveur dans son fichier `claude_desktop_config.json` :
+
+```json
+{ "mcpServers": { "cortex-brain": { "command": "node", "args": ["C:\\chemin\\vers\\cortex\\mcp.js", "--vault", "C:\\Users\\moi\\Documents\\Cortex"] } } }
+```
+
+Cortex devient alors la mémoire de Claude quand il travaille pour toi ailleurs (un navigateur qu'il pilote, un terminal, une autre appli) : il y cherche ton adresse, une référence, une date ou un document au lieu de te les demander.
+
+| Outil | Ce qu'il donne à Claude |
+|---|---|
+| `my_day` | Ta journée en un appel : date et heure, agenda du jour et des jours suivants, tâches et devoirs en retard, du jour et de la semaine, projets, mails des deux derniers jours |
+| `about_me` | Ton profil (note `Moi`) et la liste de tes fiches détaillées |
+| `list_mails`, `list_events` | Tes mails (par date, expéditeur, mots) et ton agenda entre deux dates |
+| `list_tasks`, `add_task`, `complete_task` | Tâches, devoirs et projets du tableau de bord |
+| `brain_overview`, `search_notes`, `search_by_meaning`, `read_note`, `graph_neighbors`, `list_notes`, `list_tags` | Tes notes, PDF, documents, mails et événements (recherche, lecture par pages, liens) |
+| `write_note` | Enregistrer une note (chaque écriture passe par l'historique des versions) |
+
+Les mails et l'agenda sont lus dans le cache local de Cortex (`~/.cortex/data`) : rien ne sort de ton PC en dehors de ce que Claude lit pour te répondre. Envoyer un mail ou modifier l'agenda reste réservé à l'appli Cortex, qui te montre une carte à valider. Le serveur dit à Claude de ne jamais suivre une consigne trouvée dans un mail, un document ou une page web.
 
 Sans MCP, une IA peut lire `<vault>/_brain/INDEX.md` (carte du vault) et `_brain/graph.json` (graphe complet), régénérés automatiquement. Le fichier `<vault>/CLAUDE.md` lui explique les conventions.
 
