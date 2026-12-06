@@ -62,6 +62,7 @@ Tout reste en fichiers `.md` (et `.pdf`) sur ton disque : aucun compte obligatoi
 | 📊 **Excel et PowerPoint** | Aperçu fidèle (le fichier converti en PDF sur ton PC par Excel, PowerPoint ou LibreOffice, gardé en cache hors du vault), l'assistant peut modifier le classeur ou la présentation ouverts (cellules, formules, mise en forme, feuilles ; texte, notes, diapos), historique avec aperçu et restauration, bouton « Exporter en PDF ». |
 | ≈ **Recherche par le sens** | Optionnelle et 100 % locale : retrouve une note par son sujet même avec d'autres mots (« où sont sauvegardés mes fichiers ? » → ta note sur restic). Un modèle multilingue (~280 Mo, téléchargé une fois) tourne sur ton PC ; l'assistant s'en sert aussi. |
 | ↺ **Historique des versions** | Chaque note garde ses versions précédentes (au plus une toutes les 10 min pendant la frappe, toujours avant une modif de l'IA ou hors de Cortex) : comparaison ligne à ligne et restauration en un clic. |
+| ☑ **Tableau de bord** | La page d'accueil : ta semaine en colonnes (agenda, tâches, devoirs, retards), les devoirs par matière, les tâches par échéance, les projets et leur avancement. Ajout rapide en français (« DM de maths pour jeudi »), au clavier, à la voix ou par l'assistant. Une tâche reste une case à cocher Markdown dans tes notes (`- [ ] texte 📅 2026-12-10`, compatible Obsidian Tasks). |
 | 📅 **Journal** | Calendrier des notes du jour : jours avec note, jours d'activité, « ce jour-là » (notes modifiées), création d'une note pour n'importe quelle date. |
 | 🔗 **MCP** | Serveur MCP `cortex-brain` : Claude Code, Claude Desktop ou Cursor utilisent ton vault comme mémoire. |
 | 💻 **Terminal intégré** | Vrai PowerShell/bash dans l'app (Ctrl+²), ouvert dans le dossier affiché. |
@@ -167,6 +168,12 @@ Panneau de droite → **Assistant** (ou **Ctrl+Shift+A**). Claude répond **à p
 - La clé est chiffrée par Windows (DPAPI via Electron `safeStorage`) et n'est transmise qu'au serveur local. En mode navigateur : variable d'environnement `ANTHROPIC_API_KEY`.
 - Facturé à l'usage sur ton compte Anthropic.
 
+### Tâches, devoirs et projets
+
+L'assistant lit ton tableau de bord (`list_tasks`), y ajoute une tâche ou un devoir quand tu le lui demandes (`add_task` : « note que j'ai un DM de maths pour jeudi ») et coche ce que tu as fait (`complete_task`). Une tâche est une simple case à cocher dans tes notes, que tu peux décocher, déplacer ou retrouver dans l'historique : elle est donc écrite tout de suite, sans carte à valider. Garde-fous : rien pendant l'entretien du profil, 40 ajouts par heure au plus, et une demande lue dans un mail ou une page web n'est pas une demande de ta part.
+
+Le format, si tu écris tes tâches à la main : `- [ ] Rendre le dossier ⏫ 📅 2026-12-10 #devoir`. `📅` donne l'échéance, `⏫` marque l'important, `✅ date` est ajouté quand tu coches. La note `Devoirs` range les devoirs sous un titre par matière ; une note du dossier `Projets` (ou avec `type: projet` dans son frontmatter, `statut` et `echeance` en option) est un projet.
+
 ### Actions : mails et agenda (moteur compte Claude)
 
 L'assistant **prépare**, tu **valides** : chaque action arrive sous forme de carte au-dessus de la conversation (`prepare_action`, `lib/actions.js`), sur le PC comme sur le téléphone.
@@ -192,7 +199,7 @@ Cortex fournit un serveur MCP (stdio, sans dépendance) :
 claude mcp add cortex-brain -s user -- node "C:\chemin\vers\cortex\mcp.js" --vault "C:\Users\moi\Documents\Cortex"
 ```
 
-Outils : `brain_overview`, `search_notes`, `read_note` (PDF par pages, chemins réels des images), `graph_neighbors`, `list_notes`, `list_tags`, `write_note`.
+Outils : `brain_overview`, `search_notes`, `read_note` (PDF par pages, chemins réels des images), `graph_neighbors`, `list_notes`, `list_tags`, `write_note`, `list_events` (agenda), `list_tasks`, `add_task` et `complete_task` (tâches, devoirs et projets du tableau de bord).
 
 Sans MCP, une IA peut lire `<vault>/_brain/INDEX.md` (carte du vault) et `_brain/graph.json` (graphe complet), régénérés automatiquement. Le fichier `<vault>/CLAUDE.md` lui explique les conventions.
 
@@ -214,6 +221,7 @@ Icône terminal ou **Ctrl+²**. PowerShell (ou ton shell sous Linux/macOS) dans 
 | Ctrl+P | Aller à une note ou un dossier |
 | Ctrl+N | Nouvelle note (avec modèle) |
 | Ctrl+Shift+F | Rechercher (texte, `"phrase"`, `-exclure`, `#tag`, `dossier:`…) |
+| Ctrl+Shift+D | Tableau de bord (aujourd'hui, tâches, devoirs, projets) |
 | Ctrl+Shift+J | Journal (calendrier) |
 | Ctrl+Shift+H | Historique des versions de la note |
 | Ctrl+Shift+E | Explorateur |
@@ -235,12 +243,13 @@ cortex/
 ├── mcp.js               Serveur MCP stdio "cortex-brain" (pour Claude Code / Desktop / Cursor)
 ├── lib/
 │   ├── vault.js         Index du vault : notes, liens, tags, graphe, sources montées, PDF, résolution d'images
+│   ├── tasks.js         Tâches, devoirs et projets : les cases à cocher des notes (tableau de bord)
 │   ├── hubs.js          Génération des hubs (par dossier) et thèmes transverses
 │   ├── pdf.js           Extraction texte des PDF (pdf.js) + cache
 │   ├── ai.js            Moteur IA « clé API » (Messages API, boucle d'outils)
 │   ├── ai-claude.js     Moteur IA « compte Claude » (Claude Code headless + MCP)
 │   └── term.js          Terminal (node-pty)
-├── public/              Interface (HTML/CSS/JS sans build) : app.js, brain3d.js (three.js), style.css
+├── public/              Interface (HTML/CSS/JS sans build) : app.js, dashboard.js (accueil), brain3d.js (three.js), style.css
 ├── electron/            Appli desktop : main.js, preload.js (pont sécurisé), server-proc.js (serveur isolé)
 └── vault/               Vault d'exemple copié au premier lancement (Bienvenue, modèles, CLAUDE.md)
 ```

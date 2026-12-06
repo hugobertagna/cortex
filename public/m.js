@@ -7,7 +7,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const newId = () => 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch { /* navigation privée */ } } };
 
-const state = { chatId: newId(), busy: false, ctrl: null, speak: store.get('cortexSpeak') === '1', actions: [] };
+const state = { chatId: newId(), busy: false, ctrl: null, speak: store.get('cortexSpeak') === '1', actions: [], view: store.get('cortexView') === 'day' ? 'day' : 'chat' };
 const log = $('#log');
 const q = $('#q');
 
@@ -83,7 +83,7 @@ function startMic() {
   rec.onend = () => {
     rec = null;
     $('#mic').classList.remove('live');
-    if (heard.trim() && q.value.trim()) send(q.value); // parlé = envoyé, comme un assistant vocal
+    if (heard.trim() && q.value.trim()) submit(q.value); // parlé = envoyé, comme un assistant vocal
   };
   $('#mic').classList.add('live');
   rec.start();
@@ -264,19 +264,124 @@ log.addEventListener('click', async (e) => {
     }
   } catch (err) { b.disabled = false; toast(err.message, 5000); }
 });
+// ---------- Aujourd'hui : tâches, devoirs et agenda (les cases à cocher des notes, lib/tasks.js) ----------
+const T = window.CortexTasks;
+const day = $('#day');
+let dayRows = [];
+const submit = (text) => (state.view === 'day' ? addTask(text) : send(text));
+function setView(v) {
+  state.view = v === 'day' ? 'day' : 'chat';
+  store.set('cortexView', state.view);
+  const on = state.view === 'day';
+  day.hidden = !on;
+  log.hidden = on;
+  $('#today').classList.toggle('on', on);
+  $('#today').setAttribute('aria-pressed', String(on));
+  q.placeholder = on ? 'Ajouter une tâche…' : 'Demande à ton cerveau…';
+  q.setAttribute('aria-label', on ? 'Nouvelle tâche' : 'Ta question');
+  $('#send').textContent = on ? '＋' : '↑';
+  $('#send').setAttribute('aria-label', on ? 'Ajouter la tâche' : 'Envoyer');
+  $('#mic').setAttribute('aria-label', on ? 'Dicter une tâche' : 'Dicter ta question');
+  if (on) { if (!day.innerHTML) day.innerHTML = '<p class="dnote">Chargement…</p>'; loadDay(); }
+}
+const hueOf = (name) => { let h = 7; for (const c of T.plain(name || '')) h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
+const hm = (iso) => new Date(iso).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+function eventDays(e) { // les jours (heure du téléphone) que couvre un événement
+  const s = new Date(e.start);
+  let end = new Date(e.end || e.start);
+  if (e.allDay && end > s) end = new Date(end - 1);
+  const out = [];
+  for (let d = new Date(s.getFullYear(), s.getMonth(), s.getDate()); d <= end && out.length < 60; d.setDate(d.getDate() + 1)) out.push(T.ymd(d));
+  return out;
+}
+async function loadDay() {
+  const td = T.ymd(new Date());
+  let d;
+  try {
+    const r = await fetch('/api/dashboard?days=7&from=' + td, { headers: { 'X-Cortex': '1' } });
+    d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || 'erreur ' + r.status);
+  } catch (e) {
+    day.innerHTML = `<p class="dnote">Tes tâches ne se chargent pas (${esc(e.message)}). <button type="button" data-retry>Réessayer</button></p>`;
+    return;
+  }
+  const now = new Date();
+  dayRows = [];
+  const task = (t, { due = false } = {}) => {
+    const i = dayRows.push(t) - 1;
+    const label = due && t.due ? `<small class="${t.due < td && !t.done ? 'late' : ''}">${esc(T.dueLabel(t.due))}</small>` : '';
+    return `<label class="drow${t.done ? ' done' : ''}"><input type="checkbox" data-i="${i}"${t.done ? ' checked' : ''}><span class="tx">${t.subject ? `<b style="--h:${hueOf(t.subject)}">${esc(t.subject)}</b>` : ''}${esc(t.text)}${t.project ? `<small>${esc(t.project)}</small>` : ''}${label}</span></label>`;
+  };
+  const event = (e, ymd) => {
+    const past = ymd === td && !e.allDay && new Date(e.end || e.start) < now;
+    return `<div class="drow${past ? ' past' : ''}"><span class="tm">${e.allDay ? 'jour' : T.ymd(new Date(e.start)) === ymd ? hm(e.start) : 'suite'}</span><span class="tx">${esc(e.title)}${e.location ? `<small>${esc(e.location)}</small>` : ''}</span></div>`;
+  };
+  const tasks = d.tasks || [];
+  const open = tasks.filter((t) => !t.done);
+  const late = open.filter((t) => t.due && t.due < td);
+  const byDay = new Map();
+  for (const e of d.events || []) for (const k of eventDays(e)) { if (!byDay.has(k)) byDay.set(k, []); byDay.get(k).push(e); }
+  let html = `<h2>${esc(now.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }))}</h2>`;
+  const dueToday = open.filter((t) => t.due === td).length;
+  html += `<p class="sum">${[late.length ? `${late.length} en retard` : '', dueToday ? `${dueToday} à faire aujourd'hui` : ''].filter(Boolean).join(' · ') || (open.length ? `${open.length} tâche${open.length > 1 ? 's' : ''} en attente` : 'Rien à faire pour l\'instant')}</p>`;
+  if (late.length) html += '<h3 class="late">En retard</h3>' + late.map((t) => task(t, { due: true })).join('');
+  let last = td;
+  for (let i = 0; i < 7; i++) {
+    const date = T.addDays(now, i);
+    const ymd = T.ymd(date);
+    last = ymd;
+    const evs = (byDay.get(ymd) || []).slice().sort((a, b) => (a.allDay === b.allDay ? a.start.localeCompare(b.start) : a.allDay ? -1 : 1));
+    const mine = tasks.filter((t) => t.due === ymd).sort((a, b) => Number(a.done) - Number(b.done));
+    if (!evs.length && !mine.length && i) continue;
+    html += `<h3${i ? '' : ' class="now"'}>${i === 0 ? "Aujourd'hui" : i === 1 ? 'Demain' : esc(date.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric' }))}</h3>`;
+    html += evs.map((e) => event(e, ymd)).join('') + mine.map((t) => task(t)).join('');
+    if (!evs.length && !mine.length) html += '<p class="dnote" style="margin-top:4px">Rien de prévu.</p>';
+  }
+  const later = open.filter((t) => t.due && t.due > last);
+  const undated = open.filter((t) => !t.due);
+  if (later.length) html += '<h3>Plus tard</h3>' + later.slice(0, 12).map((t) => task(t, { due: true })).join('') + (later.length > 12 ? `<p class="dnote">et ${later.length - 12} de plus</p>` : '');
+  if (undated.length) html += '<h3>Sans date</h3>' + undated.slice(0, 12).map((t) => task(t)).join('') + (undated.length > 12 ? `<p class="dnote">et ${undated.length - 12} de plus</p>` : '');
+  if (!tasks.length && !(d.events || []).length) html += '<p class="dnote">Écris ou dicte ta première tâche en bas : « DM de maths pour jeudi », « appeler mamie demain ».</p>';
+  const top = day.scrollTop;
+  day.innerHTML = html;
+  day.scrollTop = top;
+}
+async function addTask(text) {
+  text = String(text || '').trim();
+  if (!text || state.adding) return;
+  state.adding = true;
+  try {
+    const { task } = await post('/api/tasks', { quick: text });
+    q.value = ''; grow();
+    toast(`Ajouté dans ${task.noteTitle || task.note}${task.subject ? ' · ' + task.subject : ''}${task.due ? ' · ' + T.dueLabel(task.due).toLowerCase() : ''}`, 3200);
+    loadDay();
+  } catch (e) { toast(e.message, 5000); }
+  state.adding = false;
+}
+day.addEventListener('change', async (e) => {
+  const t = dayRows[e.target.dataset?.i];
+  if (!t) return;
+  e.target.closest('.drow').classList.toggle('done', e.target.checked);
+  try { await post('/api/tasks/toggle', { note: t.note, line: t.line, raw: t.raw, done: e.target.checked }); } catch (err) { toast(err.message, 4000); }
+  loadDay();
+});
+day.addEventListener('click', (e) => { if (e.target.closest('[data-retry]')) loadDay(); });
+
 function listen() {
   const es = new EventSource('/api/events');
   es.onmessage = (m) => {
     let ev;
     try { ev = JSON.parse(m.data); } catch { return; }
     if (ev.type === 'actions' && ev.chatId === state.chatId) { state.actions = ev.actions || []; renderActions(); }
+    if ((ev.type === 'tasks' || ev.type === 'change' || ev.type === 'accounts') && state.view === 'day') { clearTimeout(listen.t); listen.t = setTimeout(loadDay, 300); }
   };
 }
 
 // ---------- boutons ----------
-$('#f').addEventListener('submit', (e) => { e.preventDefault(); send(q.value); });
+$('#f').addEventListener('submit', (e) => { e.preventDefault(); submit(q.value); });
 q.addEventListener('input', grow);
-q.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !('ontouchstart' in window)) { e.preventDefault(); send(q.value); } });
+q.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !('ontouchstart' in window)) { e.preventDefault(); submit(q.value); } });
+$('#today').addEventListener('click', () => setView(state.view === 'day' ? 'chat' : 'day'));
 $('#mic').addEventListener('click', startMic);
 $('#speak').addEventListener('click', () => { unlockVoice(); setSpeak(!state.speak); toast(state.speak ? 'Les réponses seront lues à voix haute' : 'Lecture à voix haute coupée'); });
 $('#new').addEventListener('click', () => {
@@ -291,4 +396,5 @@ $('#full').addEventListener('click', () => { store.set('cortexFull', '1'); locat
 if (!Rec) $('#mic').title = 'Dictée : utilise le micro du clavier';
 setSpeak(state.speak);
 empty();
+setView(state.view);
 listen();

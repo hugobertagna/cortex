@@ -1,0 +1,375 @@
+/* Cortex: the home page. Today, the week, homework, tasks and projects.
+   A task is a checkbox of a note (lib/tasks.js); this page only reads /api/dashboard and calls the task routes.
+   Uses the globals of app.js: $, $$, esc, api, toast, openNote, openAccounts, evDays. */
+(() => {
+  const T = window.CortexTasks;
+  const st = {
+    data: null, error: null, seq: 0, visible: false, stale: true,
+    from: null, // first day shown (AAAA-MM-JJ); null: today
+    rows: [], // the tasks on screen, by data-i
+    allTasks: false, allLate: false,
+    add: {}, // what the user forced in the quick add: { kind, due, subject, project, important }
+    pop: null, // { mode: 'task' | 'add', task }
+  };
+  const today = () => T.ymd(new Date());
+  const dayOf = (ymd) => T.fromYmd(ymd);
+  const fmt = (d, o) => d.toLocaleDateString('fr-FR', o);
+  const hhmm = (iso) => new Date(iso).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+  const plural = (n, one, many = one + 's') => `${n} ${n > 1 ? many : one}`;
+  const hue = (name) => { let h = 7; for (const c of T.plain(name || '')) h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
+  const ICON_DATE = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 9.5h17M8 3v4M16 3v4"/></svg>';
+  const ICON_FLAG = '<svg class="tflag" viewBox="0 0 24 24" role="img" aria-label="Important"><path d="M6 21V4M6 4h10l-2 4 2 4H6"/></svg>';
+
+  // ---------- loading ----------
+  async function load() {
+    const seq = ++st.seq;
+    st.stale = false;
+    if (!st.data) skeleton();
+    try {
+      const d = await api(`/api/dashboard?from=${st.from || today()}&days=7`);
+      if (seq !== st.seq) return;
+      st.data = d; st.error = null;
+    } catch (e) {
+      if (seq !== st.seq) return;
+      st.error = e.message || 'Erreur';
+    }
+    render();
+  }
+  let soon = 0;
+  const reload = () => { clearTimeout(soon); soon = setTimeout(load, 200); };
+
+  function skeleton() {
+    const lines = (n) => Array.from({ length: n }, (_, i) => `<div class="skel" style="width:${[72, 54, 86, 61][i % 4]}%"></div>`).join('');
+    $('#dashWeek').innerHTML = Array.from({ length: 7 }, (_, i) => `<div class="day">${lines(i % 3 + 1)}</div>`).join('');
+    $('#dashWeek').setAttribute('aria-busy', 'true');
+    for (const id of ['#dashHomework', '#dashTasks', '#dashProjects']) $(id).innerHTML = lines(4);
+  }
+
+  // ---------- rows ----------
+  function dueChip(t, td) {
+    if (t.done) return '';
+    if (!t.due) return `<button type="button" class="tdue none" data-due-of title="Donner une date" aria-label="Donner une date">${ICON_DATE}</button>`;
+    const cls = t.due < td ? 'late' : t.due === td ? 'soon' : '';
+    return `<button type="button" class="tdue ${cls}" data-due-of title="Changer la date">${esc(T.dueLabel(t.due))}</button>`;
+  }
+  // where: 'week' (the column says the day), 'list'
+  function row(t, td, { where = 'list', meta = '', due = true, subject = false } = {}) {
+    const i = st.rows.push(t) - 1;
+    const subj = subject && t.subject ? `<span class="subj" style="--h:${hue(t.subject)}">${esc(t.subject)}</span>` : '';
+    return `<div class="trow${t.done ? ' done' : ''}" data-i="${i}">`
+      + `<input type="checkbox" class="tcheck"${t.done ? ' checked' : ''} aria-label="${esc((t.done ? 'Rouvrir : ' : 'Terminer : ') + t.text)}">`
+      + '<div class="tbody">'
+      + `<button type="button" class="ttext" title="Ouvrir ${esc(t.noteTitle || t.note)}"><span>${subj}${t.important && !t.done ? ICON_FLAG : ''}${esc(t.text)}</span></button>`
+      + (meta && where === 'list' ? `<span class="tmeta">${esc(meta)}</span>` : '')
+      + (due ? dueChip(t, td) : '')
+      + '</div></div>';
+  }
+  const empty = (html) => `<p class="dash-empty">${html}</p>`;
+
+  // ---------- render ----------
+  function render() {
+    if (st.error && !st.data) {
+      $('#dashWeek').removeAttribute('aria-busy');
+      $('#dashWeek').innerHTML = `<div class="day" style="grid-column:1/-1;min-height:0">${empty(`Le tableau de bord ne se charge pas (${esc(st.error)}). <button type="button" data-retry>Réessayer</button>`)}</div>`;
+      for (const id of ['#dashHomework', '#dashTasks', '#dashProjects']) $(id).innerHTML = '';
+      return;
+    }
+    const d = st.data;
+    if (!d) return;
+    const td = today();
+    const now = new Date();
+    st.rows = [];
+    const tasks = d.tasks || [];
+    const open = tasks.filter((t) => !t.done);
+    const late = open.filter((t) => t.due && t.due < td);
+    const dueToday = open.filter((t) => t.due === td);
+    const fresh = (t) => !t.done || t.doneAt === td; // a task ticked today stays in sight, to untick it
+
+    // header
+    $('#dashDate').textContent = fmt(now, { weekday: 'long', day: 'numeric', month: 'long' });
+    const evToday = (d.from === td ? d.events : []).filter((e) => evDays(e).includes(td));
+    const next = evToday.find((e) => !e.allDay && new Date(e.end || e.start) > now);
+    const sum = [];
+    if (late.length) sum.push(`<span class="late"><b>${late.length}</b> en retard</span>`);
+    if (dueToday.length) sum.push(`<b>${dueToday.length}</b> à faire aujourd'hui`);
+    if (next) sum.push(`${esc(next.title)} à <b>${hhmm(next.start)}</b>`);
+    else if (evToday.some((e) => e.allDay)) sum.push(esc(evToday.find((e) => e.allDay).title));
+    $('#dashSummary').innerHTML = sum.length ? sum.join(' · ')
+      : d.open ? `Rien pour aujourd'hui. ${plural(d.open, 'tâche')} en attente.`
+        : 'Rien à faire pour l\'instant. Écris ta première tâche juste en dessous.';
+
+    renderWeek(d, td, now, late);
+    renderHomework(tasks.filter((t) => t.kind === 'devoir' && fresh(t)), td);
+    renderTasks(tasks.filter((t) => t.kind !== 'devoir' && fresh(t)), td);
+    renderProjects(d.projects || [], td);
+    syncAdd();
+  }
+
+  function renderWeek(d, td, now, late) {
+    const first = dayOf(d.from);
+    const isNow = d.from === td;
+    const last = T.addDays(first, 6);
+    $('#dashWeekTitle').textContent = isNow ? 'Les 7 prochains jours'
+      : `Du ${first.getMonth() === last.getMonth() ? first.getDate() : fmt(first, { day: 'numeric', month: 'long' })} au ${fmt(last, { day: 'numeric', month: 'long' })}`;
+    $('#dashToday').classList.toggle('hidden', isNow);
+    const byDay = new Map();
+    for (const e of d.events || []) for (const day of evDays(e)) { if (!byDay.has(day)) byDay.set(day, []); byDay.get(day).push(e); }
+    const cols = [];
+    for (let i = 0; i < 7; i++) {
+      const date = T.addDays(first, i);
+      const ymd = T.ymd(date);
+      const isToday = ymd === td;
+      const evs = (byDay.get(ymd) || []).slice().sort((a, b) => (a.allDay === b.allDay ? a.start.localeCompare(b.start) : a.allDay ? -1 : 1));
+      let body = '';
+      let line = isToday; // the "now" line goes before the first event still to come
+      for (const e of evs) {
+        const starts = T.ymd(new Date(e.start)) === ymd;
+        const over = isToday && !e.allDay && new Date(e.end || e.start) < now;
+        if (line && !e.allDay && !over && evs.some((x) => !x.allDay)) { body += `<div class="nowline">${hhmm(now)}</div>`; line = false; }
+        body += `<button type="button" class="ev${over ? ' over' : ''}" data-ev="${esc(e.id)}"><span class="t">${e.allDay ? 'jour' : starts ? hhmm(e.start) : 'suite'}</span>`
+          + `<span class="w">${esc(e.title)}${e.location ? `<small>${esc(e.location)}</small>` : ''}</span></button>`;
+      }
+      if (line && evs.some((e) => !e.allDay)) body += `<div class="nowline">${hhmm(now)}</div>`;
+      const mine = (d.tasks || []).filter((t) => t.due === ymd).sort((a, b) => Number(a.done) - Number(b.done));
+      const lateHere = isToday ? late : [];
+      if (evs.length && (mine.length || lateHere.length)) body += '<div class="day-sep"></div>';
+      if (lateHere.length) {
+        const shown = st.allLate ? lateHere : lateHere.slice(0, 6);
+        body += '<div class="day-label">En retard</div>' + shown.map((t) => row(t, td, { where: 'week', subject: true })).join('');
+        if (lateHere.length > shown.length) body += `<button type="button" class="dash-more" data-more="late">+ ${plural(lateHere.length - shown.length, 'autre')}</button>`;
+        if (mine.length) body += '<div class="day-sep"></div>';
+      }
+      body += mine.map((t) => row(t, td, { where: 'week', due: false, subject: true })).join('');
+      if (!body && isToday) body = '<div class="day-free">Rien de prévu</div>';
+      const cls = ['day', isToday && 'today', ymd < td && 'past', [0, 6].includes(date.getDay()) && 'weekend'].filter(Boolean).join(' ');
+      cols.push(`<div class="${cls}" data-day="${ymd}"><div class="day-head"><span class="dnum">${date.getDate()}</span><span>${isToday ? "aujourd'hui" : fmt(date, { weekday: 'short' })}</span></div><div class="day-body">${body}</div></div>`);
+    }
+    const week = $('#dashWeek');
+    week.classList.toggle('shifted', !isNow);
+    week.removeAttribute('aria-busy');
+    week.innerHTML = cols.join('');
+    let hint = $('#dashNoCal');
+    if (!d.calendars && !(d.events || []).length) {
+      if (!hint) { hint = document.createElement('p'); hint.id = 'dashNoCal'; hint.className = 'dash-empty'; hint.style.marginTop = '8px'; week.after(hint); }
+      hint.innerHTML = 'Aucun agenda connecté : tes rendez-vous Google, Outlook ou iCloud s\'afficheront ici. <button type="button" data-accounts>Connecter un agenda</button>';
+    } else hint?.remove();
+  }
+
+  function renderHomework(list, td) {
+    const todo = list.filter((t) => !t.done).length;
+    $('#dashHwCount').textContent = todo ? `${todo} à faire` : '';
+    if (!list.length) {
+      $('#dashHomework').innerHTML = empty('Aucun devoir en attente. Écris par exemple <code>Maths : exercices 12 à 15 pour jeudi</code> dans la barre du haut, ou demande-le à l\'assistant.');
+      return;
+    }
+    const groups = new Map();
+    for (const t of list) { const k = t.subject || 'Autres'; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(t); }
+    $('#dashHomework').innerHTML = [...groups].map(([name, ts]) => {
+      const left = ts.filter((t) => !t.done).length;
+      return `<div class="hw-group"><div class="hw-head"><i style="--h:${hue(name)}"></i>${esc(name)}<span>${left || ''}</span></div>${ts.map((t) => row(t, td)).join('')}</div>`;
+    }).join('');
+  }
+
+  function renderTasks(list, td) {
+    const todo = list.filter((t) => !t.done).length;
+    $('#dashTasksCount').textContent = todo ? `${todo} à faire` : '';
+    if (!list.length) {
+      $('#dashTasks').innerHTML = empty('Rien à faire. Toute case à cocher de tes notes (<code>- [ ] appeler le garage</code>) apparaît ici, où qu\'elle soit.');
+      return;
+    }
+    const shown = st.allTasks ? list : list.slice(0, 10);
+    const inbox = T.plain('Tâches');
+    $('#dashTasks').innerHTML = shown.map((t) => row(t, td, { meta: t.project || (T.plain(t.noteTitle || '') === inbox ? '' : t.noteTitle || '') })).join('')
+      + (list.length > shown.length ? `<button type="button" class="dash-more" data-more="tasks">Afficher les ${list.length - shown.length} autres</button>` : '');
+  }
+
+  function renderProjects(list, td) {
+    const live = list.filter((p) => !p.archived);
+    if (!live.length) {
+      $('#dashProjects').innerHTML = empty(list.length ? 'Tous tes projets sont terminés.' : 'Un projet est une note du dossier <code>Projets</code>, avec ses tâches. Crée le premier avec « Nouveau projet ».');
+      return;
+    }
+    $('#dashProjects').innerHTML = live.map((p) => {
+      const pct = p.total ? Math.round((p.done / p.total) * 100) : 0;
+      const nextDue = p.next?.due ? ` · <span class="${p.next.due < td ? 'late' : ''}">${esc(T.dueLabel(p.next.due))}</span>` : '';
+      const next = p.next ? `Ensuite : ${esc(p.next.text)}${nextDue}` : p.total ? 'Toutes les tâches sont faites' : 'Pas encore de tâche';
+      const due = p.due ? `<span class="${p.due < td ? 'late' : ''}">pour ${esc(T.dueLabel(p.due).toLowerCase())}</span>${p.total ? ' · ' : ''}` : '';
+      return `<div class="prow"><button type="button" class="pname" data-note="${esc(p.note)}">${esc(p.name)}</button>`
+        + `<span class="pcount">${due}${p.total ? `${p.done}/${p.total}` : ''}</span>`
+        + (p.total ? `<div class="pbar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}" aria-label="Avancement de ${esc(p.name)}"><i style="width:${pct}%"></i></div>` : '')
+        + `<div class="pnext">${next}</div></div>`;
+    }).join('');
+  }
+
+  // ---------- quick add ----------
+  function draft() {
+    const raw = $('#dashInput').value;
+    const q = T.parseQuick(raw, new Date(), { subjects: st.data?.subjects || [] });
+    const f = st.add;
+    const kind = f.kind || q.kind;
+    let text = q.text || T.oneLine(raw, 300);
+    if (kind === 'task' && q.kind === 'devoir' && q.subject && !f.subject) text = `${q.subject} : ${text}`; // forced back to a task: keep the word
+    return {
+      text, kind,
+      due: 'due' in f ? f.due : q.due,
+      subject: kind === 'devoir' ? ('subject' in f ? f.subject : q.subject) || null : null,
+      project: kind === 'task' ? f.project || null : null,
+      important: 'important' in f ? f.important : Boolean(q.important),
+    };
+  }
+  function syncAdd() {
+    const d = draft();
+    const has = Boolean($('#dashInput').value.trim());
+    $('#dashSubmit').disabled = !has || st.adding;
+    $$('#dashKind button').forEach((b) => { const on = b.dataset.kind === d.kind; b.classList.toggle('active', on); b.setAttribute('aria-pressed', on); });
+    const when = $('#dashWhen');
+    when.classList.toggle('on', Boolean(d.due));
+    $('span', when).textContent = d.due ? T.dueLabel(d.due) : 'Sans date';
+    $('#dashImportant').setAttribute('aria-pressed', d.important);
+    const subjects = st.data?.subjects || T.SUBJECTS;
+    const sw = $('#dashSubjectWrap');
+    sw.classList.toggle('hidden', d.kind !== 'devoir');
+    sw.classList.toggle('on', Boolean(d.subject));
+    fill($('#dashSubject'), [['', 'Matière'], ...[...new Set([...(d.subject ? [d.subject] : []), ...subjects])].map((s) => [s, s])], d.subject || '');
+    const projects = (st.data?.projects || []).filter((p) => !p.archived);
+    const pw = $('#dashProjectWrap');
+    pw.classList.toggle('hidden', d.kind !== 'task' || !projects.length);
+    pw.classList.toggle('on', Boolean(d.project));
+    fill($('#dashProject'), [['', 'Aucun projet'], ...projects.map((p) => [p.name, p.name])], d.project || '');
+  }
+  function fill(sel, options, value) {
+    const sig = JSON.stringify(options);
+    if (sel._sig !== sig) { sel._sig = sig; sel.innerHTML = options.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join(''); }
+    if (document.activeElement !== sel) sel.value = value;
+  }
+  async function submitAdd(e) {
+    e.preventDefault();
+    const d = draft();
+    if (!d.text.trim() || st.adding) return;
+    st.adding = true; syncAdd();
+    try {
+      const { task } = await api('/api/tasks', { method: 'POST', body: d });
+      $('#dashInput').value = '';
+      st.add = {};
+      toast(`Ajouté dans ${task.noteTitle || task.note}${task.subject ? ' · ' + task.subject : ''}${task.due ? ' · ' + T.dueLabel(task.due).toLowerCase() : ''}`);
+      load();
+    } catch (err) { toast(err.message, 4000); }
+    st.adding = false; syncAdd();
+    $('#dashInput').focus();
+  }
+
+  // ---------- writing ----------
+  const ref = (t) => ({ note: t.note, line: t.line, raw: t.raw });
+  async function write(path, body) {
+    try { await api(path, { method: 'POST', body }); } catch (e) {
+      toast(e.status === 409 ? 'Cette note a changé entre-temps : liste mise à jour.' : e.message, 3500);
+    }
+    load();
+  }
+  function toggle(box) {
+    const el = box.closest('.trow');
+    const t = st.rows[el.dataset.i];
+    if (!t) return;
+    el.classList.toggle('done', box.checked); // at once; the list is reloaded when the note is written
+    write('/api/tasks/toggle', { ...ref(t), done: box.checked });
+  }
+
+  // ---------- the date popover ----------
+  const pop = $('#dashPop');
+  function openPop(anchor, state) {
+    st.pop = state;
+    const rm = $('#dashPopRemove');
+    rm.classList.toggle('hidden', state.mode !== 'task');
+    rm.textContent = 'Supprimer la tâche'; delete rm.dataset.sure;
+    $('#dashPopDate').value = (state.mode === 'task' ? state.task.due : draft().due) || '';
+    $('#dashPopDate').min = '';
+    pop.showPopover();
+    const r = anchor.getBoundingClientRect();
+    const w = pop.offsetWidth; const h = pop.offsetHeight;
+    pop.style.left = Math.max(8, Math.min(r.left, innerWidth - w - 8)) + 'px';
+    pop.style.top = (r.bottom + 6 + h > innerHeight - 8 ? Math.max(8, r.top - h - 6) : r.bottom + 6) + 'px';
+    $('button', pop).focus();
+  }
+  function nextDow(dow) { const n = new Date(); let add = (dow - n.getDay() + 7) % 7; if (!add) add = 7; return T.ymd(T.addDays(n, add)); }
+  function pickDue(due) {
+    const s = st.pop;
+    pop.hidePopover();
+    if (!s) return;
+    if (s.mode === 'add') { st.add.due = due; syncAdd(); $('#dashInput').focus(); return; }
+    if ((s.task.due || null) !== due) write('/api/tasks/due', { ...ref(s.task), due });
+  }
+  pop.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-due]');
+    if (!b) return;
+    const k = b.dataset.due;
+    if (k === 'remove') {
+      if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'Confirmer la suppression'; return; }
+      const s = st.pop; pop.hidePopover();
+      if (s?.task) write('/api/tasks/remove', ref(s.task));
+      return;
+    }
+    pickDue(k === 'today' ? today() : k === 'tomorrow' ? T.ymd(T.addDays(new Date(), 1)) : k === 'saturday' ? nextDow(6) : k === 'monday' ? nextDow(1) : null);
+  });
+  $('#dashPopDate').addEventListener('change', (e) => { if (/^\d{4}-\d{2}-\d{2}$/.test(e.target.value)) pickDue(e.target.value); });
+
+  // ---------- events ----------
+  const dash = $('#dash');
+  dash.addEventListener('change', (e) => { if (e.target.classList.contains('tcheck')) toggle(e.target); });
+  dash.addEventListener('click', (e) => {
+    const t = e.target;
+    const rowEl = t.closest('.trow');
+    if (rowEl && t.closest('.ttext')) return openNote(st.rows[rowEl.dataset.i].note);
+    if (rowEl && t.closest('[data-due-of]')) return openPop(t.closest('[data-due-of]'), { mode: 'task', task: st.rows[rowEl.dataset.i] });
+    const ev = t.closest('[data-ev]'); if (ev) return openNote(ev.dataset.ev);
+    const note = t.closest('[data-note]'); if (note) return openNote(note.dataset.note);
+    const more = t.closest('[data-more]');
+    if (more) { if (more.dataset.more === 'late') st.allLate = true; else st.allTasks = true; return render(); }
+    if (t.closest('[data-retry]')) { st.error = null; return load(); }
+    if (t.closest('[data-accounts]')) return openAccounts();
+  });
+  $('#dashAdd').addEventListener('submit', submitAdd);
+  $('#dashInput').addEventListener('input', syncAdd);
+  $('#dashInput').addEventListener('keydown', (e) => { if (e.key === 'Escape' && e.target.value) { e.target.value = ''; st.add = {}; syncAdd(); e.stopPropagation(); } });
+  $('#dashKind').addEventListener('click', (e) => { const b = e.target.closest('[data-kind]'); if (!b) return; st.add.kind = b.dataset.kind; syncAdd(); $('#dashInput').focus(); });
+  $('#dashWhen').addEventListener('click', (e) => openPop(e.currentTarget, { mode: 'add' }));
+  $('#dashImportant').addEventListener('click', () => { st.add.important = !draft().important; syncAdd(); });
+  $('#dashSubject').addEventListener('change', (e) => { st.add.subject = e.target.value || null; syncAdd(); });
+  $('#dashProject').addEventListener('change', (e) => { st.add.project = e.target.value || null; syncAdd(); });
+  const move = (days) => { st.from = days === null ? null : T.ymd(T.addDays(dayOf(st.from || today()), days)); if (st.from === today()) st.from = null; load(); };
+  $('#dashPrev').addEventListener('click', () => move(-7));
+  $('#dashNext').addEventListener('click', () => move(7));
+  $('#dashToday').addEventListener('click', () => move(null));
+
+  // a new project
+  const pform = $('#dashProjectForm');
+  $('#dashNewProject').addEventListener('click', () => { const open = pform.classList.toggle('hidden'); if (!open) $('#dashProjectName').focus(); });
+  $('#dashProjectName').addEventListener('keydown', (e) => { if (e.key === 'Escape') { pform.classList.add('hidden'); $('#dashNewProject').focus(); e.stopPropagation(); } });
+  pform.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const name = $('#dashProjectName').value.trim();
+    if (!name) return;
+    try {
+      const { project } = await api('/api/projects', { method: 'POST', body: { name } });
+      $('#dashProjectName').value = ''; pform.classList.add('hidden');
+      toast(`Projet « ${project.name} » créé`);
+      load();
+    } catch (err) { toast(err.message, 4000); }
+  });
+
+  // the clock: the "now" line moves, and at midnight the week slides
+  let lastDay = today();
+  setInterval(() => {
+    if (!st.visible || document.hidden) return;
+    if (pop.matches(':popover-open')) return;
+    if (today() !== lastDay) { lastDay = today(); return load(); }
+    if (st.data) render();
+  }, 60000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && st.visible) load(); });
+
+  window.Dashboard = {
+    shown(visible) { st.visible = visible; if (visible) load(); },
+    changed() { if (st.visible) reload(); else st.stale = true; },
+  };
+  syncAdd();
+  if (!$('#emptyView').classList.contains('hidden')) window.Dashboard.shown(true);
+})();
