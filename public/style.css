@@ -116,6 +116,26 @@ kbd { font: 10.5px var(--mono); color: var(--fg3); border: 1px solid var(--line2
 .top-actions { display: flex; gap: 4px; align-items: center; }
 .seg { display: flex; margin-right: 6px; }
 .layout:not([data-main="note"]) #modeSeg { display: none; }
+/* onglets de la zone centrale (public/tabs.js) : le trait de « Liens / Assistant » sous celui qui est à l'écran ; un aperçu a son nom en italique */
+.tabbar { flex: none; display: flex; align-items: stretch; height: 34px; border-bottom: 1px solid var(--line); }
+.tab-home { flex: none; width: 40px; display: grid; place-items: center; background: none; border: 0; border-right: 1px solid var(--line); border-bottom: 1.5px solid transparent; margin-bottom: -1px; color: var(--fg3); }
+.tab-home svg, .tab-x svg { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+.tab-home svg { width: 15px; height: 15px; }
+.tab-home:hover { color: var(--fg2); }
+.tab-home.active { color: var(--fg); border-bottom-color: var(--fg); }
+.tabs { flex: 1; min-width: 0; display: flex; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; margin-bottom: -1px; }
+.tabs::-webkit-scrollbar { display: none; }
+.tab { flex: none; max-width: 220px; display: flex; align-items: center; gap: 6px; padding: 0 6px 0 12px; color: var(--fg3); font-size: 12.5px; border-right: 1px solid var(--line); border-bottom: 1.5px solid transparent; cursor: pointer; user-select: none; }
+.tab:hover { color: var(--fg2); background: var(--bg1); }
+.tab.active { color: var(--fg); border-bottom-color: var(--fg); }
+.tab-preview .tab-name { font-style: italic; }
+.tab-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-right: 2px; } /* 2px : la dernière lettre en italique n'est pas rognée */
+.tab-hint { flex: none; max-width: 90px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; color: var(--fg3); }
+.tab-x { flex: none; width: 20px; height: 20px; display: grid; place-items: center; padding: 0; background: none; border: 0; border-radius: 5px; color: var(--fg3); opacity: 0; }
+.tab-x svg { width: 12px; height: 12px; }
+.tab:hover .tab-x, .tab.active .tab-x, .tab:focus-visible .tab-x, .tab-x:focus-visible { opacity: 1; }
+.tab-x:hover { color: var(--fg); background: var(--bg3); }
+.tab:focus-visible, .tab-home:focus-visible { outline-offset: -2px; }
 .seg button { background: none; border: 0; padding: 3px 8px; color: var(--fg3); border-radius: 6px; font-size: 12.5px; }
 .seg button:hover { color: var(--fg2); }
 .seg button.active { color: var(--fg); background: var(--bg3); }
@@ -464,6 +484,10 @@ kbd { font: 10.5px var(--mono); color: var(--fg3); border: 1px solid var(--line2
 .vol-row .sub .on { color: var(--ok); } .vol-row .sub .warn { color: var(--med); }
 .vol-row.inc { opacity: .6; }
 .vol-children:empty { display: none; }
+.vol-help { margin-top: 14px; font-size: 12px; line-height: 1.55; color: var(--fg2); }
+.vol-help summary { cursor: pointer; color: var(--fg2); }
+.vol-help summary:hover { color: var(--fg); }
+.vol-help p { margin: 6px 0 0; max-width: 70ch; }
 .vol-foot { display: flex; align-items: center; gap: 10px; margin-top: 14px; border-top: 1px solid var(--line); padding-top: 12px; }
 .vol-busy { font-size: 12px; color: var(--fg3); }
 .spaces .space.add { color: var(--fg3); font-size: 12.5px; }

@@ -9,6 +9,9 @@ const store = {
 };
 const IMG_EXT = /\.(png|jpe?g|gif|webp|svg)$/i;
 
+const Tabs = window.CortexTabs; // the model of the tabs (public/tabs.js)
+let tabs = Tabs.create(); // what is open in the main area, and which one is on screen
+const tabState = { ready: false, keep: null, scroll: new Map() }; // keep: a tab to keep as soon as it opens ; scroll: where each tab was left
 const state = {
   notes: [], folders: [], byId: new Map(), byName: new Map(),
   current: null, // { id, saved, dirty }
@@ -316,7 +319,7 @@ $('#tree').addEventListener('click', (e) => {
     return;
   }
   const file = e.target.closest('.file');
-  if (file) return openNote(file.dataset.id);
+  if (file) return e.detail > 1 ? undefined : openNote(file.dataset.id); // the second click of a double-click only keeps the tab (below)
   const row = e.target.closest('.folder > .row');
   if (row && e.target.closest('.focus')) return setScope(row.parentElement.dataset.folder);
   if (row) toggleFolder(row.parentElement.dataset.folder);
@@ -661,26 +664,47 @@ function setScope(path) {
   if ($('#search').value.trim()) runSearch();
   refreshGraph(true);
 }
-$('#tree').addEventListener('dblclick', (e) => { const row = e.target.closest('.folder > .row'); if (row) setScope(row.parentElement.dataset.folder); });
+$('#tree').addEventListener('dblclick', (e) => {
+  const file = e.target.closest('.file');
+  if (file) return keepTab(file.dataset.id, { later: true }); // double-click: the tab is no longer a preview
+  const row = e.target.closest('.folder > .row');
+  if (row) setScope(row.parentElement.dataset.folder);
+});
 $('#searchResults').addEventListener('click', (e) => { const r = e.target.closest('.result'); if (r) openNote(r.dataset.id); });
 
 // ---------------- open / save ----------------
-async function openNote(id, { push = true } = {}) {
+// What is on screen is saved and its editors are closed. False when the user stays on it: a Word, Excel
+// or PowerPoint document whose edits could not be written (the address goes back to it).
+async function leaveCurrent(nextId = null) {
+  rememberScroll();
   if (state.current?.dirty) await save();
-  if (!await closeDocEditor()) { // a Word document being left: its edits are saved first, or the user stays on it
-    const back = '#/' + encodeURI(docState.id);
-    if (location.hash !== back) history.replaceState(null, '', back);
-    return;
-  }
-  if (window.OfficeEdit && OfficeEdit.current() !== id && !await OfficeEdit.leave()) { // the same for an Excel / PowerPoint file in its editor
-    const back = '#/' + encodeURI(OfficeEdit.current());
-    if (location.hash !== back) history.replaceState(null, '', back);
-    return;
-  }
+  let stay = null;
+  if (!await closeDocEditor()) stay = docState.id; // a Word document being left: its edits are saved first
+  else if (window.OfficeEdit && OfficeEdit.current() !== nextId && !await OfficeEdit.leave()) stay = OfficeEdit.current(); // the same for an Excel / PowerPoint file in its editor
+  if (stay == null) return true;
+  const back = '#/' + encodeURI(stay);
+  if (location.hash !== back) history.replaceState(null, '', back);
+  return false;
+}
+let openSeq = 0;
+// `pin`: the tab stays (a note just created, picked by name, double-clicked); otherwise it opens as a
+// preview, replaced by the next one until it is edited or kept.
+async function openNote(id, { push = true, pin = false } = {}) {
+  const seq = ++openSeq;
+  if (!await leaveCurrent(id)) return;
   let note;
   try { note = await api('/api/note?id=' + encodeURIComponent(id)); }
-  catch { toast('Note introuvable : ' + id); return; }
+  catch {
+    toast('Note introuvable : ' + id);
+    if (seq === openSeq) dropTab(id); // a tab that leads nowhere goes away
+    return;
+  }
+  if (seq !== openSeq) return; // another one was asked for meanwhile: the last click wins
   state.current = { id: note.id, saved: note.content, dirty: false, data: note };
+  const item = note.kind === 'mail' || note.kind === 'event' || note.kind === 'remote';
+  Tabs.open(tabs, note.id, { pin, title: item ? note.title : '' });
+  if (tabState.keep === note.id) Tabs.pin(tabs, note.id); // double-clicked while it was opening: it took the preview's place, and stays
+  tabState.keep = null;
   if (push && location.hash !== '#/' + encodeURI(note.id)) history.pushState(null, '', '#/' + encodeURI(note.id));
   state.recent = [note.id, ...state.recent.filter((x) => x !== note.id)].slice(0, 20);
   if (state.scope && inScope(note.id, state.scope)) revealInTree(note.id);
@@ -688,14 +712,14 @@ async function openNote(id, { push = true } = {}) {
   showView('note');
   showPdf(note);
   $('#editor').value = note.content;
-  $('#editor').scrollTop = 0;
-  $('#preview').scrollTop = 0;
   $('#title').value = note.id.split('/').pop();
   const crumbParts = note.folder ? note.folder.split('/') : [];
   if (crumbParts[0]?.startsWith('@')) crumbParts[0] = spaceName(crumbParts[0]);
   $('#crumb').textContent = crumbParts.join(' / ');
   setSaveState('saved');
   renderPreview();
+  restoreScroll(note.id); // back on a tab: where it was left ; a new one: the top
+  renderTabs();
   renderSidePanels(note);
   renderTree();
   renderRecent();
@@ -714,6 +738,7 @@ async function save() {
   clearTimeout(saveTimer);
   const cur = state.current;
   if (!cur || !cur.dirty) return;
+  keepTab(cur.id); // whatever changed it (typing, a ticked box, the toolbar): no longer a preview
   const content = $('#editor').value;
   setSaveState('saving');
   try {
@@ -727,6 +752,7 @@ let previewTimer;
 $('#editor').addEventListener('input', () => {
   if (!state.current) return;
   state.current.dirty = true;
+  keepTab(state.current.id); // edited: no longer a preview
   setSaveState('dirty');
   clearTimeout(saveTimer);
   saveTimer = setTimeout(save, 700);
@@ -1337,8 +1363,12 @@ function webglOk() {
 const use3d = () => $('#g3d').checked && Boolean(window.Brain3D) && webglOk();
 const sourceLabel = (k) => (!k ? 'Mes notes' : k.startsWith('@') ? spaceName(k) : k);
 
-async function openGraph() {
+async function openGraph() { // the map is a tab like the others (never a preview)
+  rememberScroll();
+  Tabs.open(tabs, Tabs.GRAPH, { pin: true });
   showView('graph');
+  renderTabs();
+  document.title = 'Carte — Cortex';
   await refreshGraph(true);
 }
 
@@ -1375,9 +1405,9 @@ async function brainNote(n) {
   const links = $('.bn-links', box);
   const isNote = n.type === 'note';
   $('.bn-open', box).textContent = isNote ? 'Ouvrir la note' : n.type === 'tag' ? 'Chercher ce tag' : 'Créer la note';
-  $('.bn-open', box).onclick = () => { closeGraph(); if (isNote) openNote(n.id); else if (n.type === 'tag') searchFor(n.title); else createNote(n.title); };
+  $('.bn-open', box).onclick = () => { if (isNote) openNote(n.id); else if (n.type === 'tag') searchFor(n.title); else createNote(n.title); };
   $('.bn-ask', box).classList.toggle('hidden', !isNote);
-  $('.bn-ask', box).onclick = async () => { closeGraph(); await openNote(n.id); setPanel(true); setRightTab('ai'); };
+  $('.bn-ask', box).onclick = async () => { await openNote(n.id); setPanel(true); setRightTab('ai'); };
   if (!isNote) { links.innerHTML = ''; body.innerHTML = `<div class="bn-empty">${n.type === 'tag' ? 'Les notes qui portent ce tag sont reliées à cette étoile.' : 'Cette note est citée mais n\'existe pas encore.'}</div>`; return; }
   body.innerHTML = '<div class="bn-empty">Chargement…</div>';
   links.innerHTML = '';
@@ -1401,8 +1431,7 @@ async function brainNote(n) {
 // links inside the panel fly to the linked star (or open the note if it's not in the brain)
 function brainGoTo(id) {
   if (state.graph3d && state.graph3d.select(id, { fly: true })) return;
-  closeGraph();
-  openNote(id);
+  openNote(id); // in its own tab: the map stays open beside it
 }
 $('#brainNote').addEventListener('click', (e) => {
   if (e.target.closest('.bn-close')) { state.graph3d?.select(null); return; }
@@ -1416,7 +1445,7 @@ $('#brainNote').addEventListener('click', (e) => {
     return;
   }
   const tag = e.target.closest('.tag');
-  if (tag) { closeGraph(); searchFor('#' + tag.dataset.tag); }
+  if (tag) searchFor('#' + tag.dataset.tag);
 });
 
 // "✦" in a note's header: show that note in the brain
@@ -1585,12 +1614,12 @@ $('#g3d').addEventListener('change', () => { store.set('graph3d', $('#g3d').chec
 window.addEventListener('brain3d-ready', () => { if (!$('#graphView').classList.contains('hidden')) refreshGraph(true); });
 $('#gFit').addEventListener('click', () => (use3d() ? state.graph3d?.fit() : state.graph?.zoomToFit(500, 80)));
 $('#gClose').addEventListener('click', closeGraph);
-function closeGraph() {
+function closeGraph() { return closeTab(Tabs.GRAPH); }
+function pauseGraph() { // the map is no longer on screen: it stops moving
   state.graph?.pauseAnimation?.();
   state.graph3d?.pause();
   $('#brainCard').classList.add('hidden');
   $('#brainNote').classList.add('hidden');
-  if (state.current) showView('note'); else showView('empty');
 }
 
 async function renderLocalGraph() {
@@ -1608,8 +1637,135 @@ async function renderLocalGraph() {
 }
 $('#localDepth').addEventListener('change', renderLocalGraph);
 
+// ---------------- tabs ----------------
+// What is open in the main area ; public/tabs.js holds the model. One content is loaded at a time:
+// going to a tab opens its note again, where it was left. No tab on screen: the dashboard.
+const TAB_X = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg>';
+function rememberScroll() {
+  const cur = state.current;
+  if (!cur || $('#noteView').classList.contains('hidden')) return;
+  tabState.scroll.set(cur.id, { ed: $('#editor').scrollTop, pv: $('#preview').scrollTop });
+}
+function restoreScroll(id) {
+  const s = tabState.scroll.get(id);
+  $('#editor').scrollTop = s?.ed || 0;
+  $('#preview').scrollTop = s?.pv || 0;
+}
+function renderTabs() {
+  for (const id of [...tabState.scroll.keys()]) if (!Tabs.has(tabs, id)) tabState.scroll.delete(id);
+  const list = $('#tabList');
+  const focused = list.contains(document.activeElement) ? document.activeElement.closest('.tab')?.dataset.id : null;
+  const rows = Tabs.labels(tabs);
+  const stop = rows.some((l) => l.active) ? null : rows[0]?.id; // the keyboard always reaches one tab
+  $('#tabBar').classList.toggle('hidden', !rows.length);
+  $('#tabHome').classList.toggle('active', tabs.active == null);
+  list.innerHTML = rows.map((l) => {
+    const where = l.id === Tabs.GRAPH ? 'Carte du cerveau' : Tabs.find(tabs, l.id).title || l.id;
+    const tip = l.preview ? where + ' · aperçu : double-clic pour le garder ouvert' : where;
+    return `<div class="tab${l.active ? ' active' : ''}${l.preview ? ' tab-preview' : ''}" role="tab" aria-selected="${l.active}" tabindex="${l.active || l.id === stop ? 0 : -1}" data-id="${esc(l.id)}" title="${esc(tip)}">`
+      + `<span class="tab-name">${esc(l.text)}</span>${l.hint ? `<span class="tab-hint">${esc(l.hint)}</span>` : ''}`
+      + `<button class="tab-x" tabindex="-1" aria-label="Fermer ${esc(l.text)}" title="Fermer (Ctrl+W)">${TAB_X}</button></div>`;
+  }).join('');
+  const el = (id) => [...list.children].find((x) => x.dataset.id === id);
+  el(tabs.active)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  if (focused != null) (el(focused) || el(tabs.active) || list.firstElementChild)?.focus();
+  if (tabState.ready) store.set('tabs', { vault: state.vaultPath, list: Tabs.serialize(tabs) });
+}
+// the preview becomes a tab that stays (edited, double-clicked). `later`: asked while it is still opening
+function keepTab(id, { later = false } = {}) {
+  if (Tabs.pin(tabs, id)) renderTabs();
+  else if (later && !Tabs.has(tabs, id)) tabState.keep = id;
+}
+function activateTab(id) {
+  if (id === Tabs.GRAPH) return openGraph();
+  if (id !== state.current?.id) return openNote(id);
+  Tabs.open(tabs, id); // still loaded under the map: shown as it was
+  showView('note');
+  restoreScroll(id);
+  renderTabs();
+  document.title = id.split('/').pop() + ' — Cortex';
+}
+function showHome() { // the dashboard ; the tabs stay open, none is on screen
+  tabs.active = null;
+  showView('empty');
+  renderTabs();
+  document.title = 'Cortex';
+}
+const setHash = (id) => { const h = '#/' + encodeURI(id || ''); if (location.hash !== h && (id || location.hash.replace(/^#\/?/, ''))) history.replaceState(null, '', h); };
+// after a tab went away: its neighbour comes on screen, or the dashboard when nothing is left
+function landOn(next) {
+  if (next == null) { setHash(''); showHome(); renderTree(); return; }
+  if (next === Tabs.GRAPH) { if (!state.current) { setHash(''); renderTree(); } return openGraph(); }
+  if (next === state.current?.id) return activateTab(next);
+  setHash(next); // in the place of the closed one, so that Back does not open it again
+  return openNote(next, { push: false });
+}
+// the tab goes away without a question: its note was deleted, or cannot be found
+function dropTab(id) {
+  if (!Tabs.has(tabs, id)) return;
+  const shown = tabs.active === id;
+  const loaded = state.current?.id === id;
+  if (loaded) { closeDocPreview(); state.current = null; }
+  const next = Tabs.close(tabs, id);
+  if (shown) return landOn(next);
+  if (loaded) { setHash(''); renderTree(); }
+  renderTabs();
+}
+async function closeTab(id) {
+  if (!Tabs.has(tabs, id)) return;
+  if (state.current?.id === id && !await leaveCurrent()) return; // edits that could not be written: it stays open
+  dropTab(id);
+}
+function closeActiveTab() { if (tabs.active != null) closeTab(tabs.active); } // Ctrl+W, and the application's menu
+async function closeTabs(keep = null) { // all of them, or all but one
+  const cur = state.current?.id;
+  if (cur && cur !== keep) {
+    if (!await leaveCurrent()) return;
+    closeDocPreview();
+    state.current = null;
+  }
+  if (keep == null) Tabs.closeAll(tabs); else Tabs.closeOthers(tabs, keep);
+  landOn(keep);
+}
+$('#tabHome').addEventListener('click', () => goHome());
+$('#tabList').addEventListener('click', (e) => {
+  const tab = e.target.closest('.tab');
+  if (!tab) return;
+  if (e.target.closest('.tab-x')) return closeTab(tab.dataset.id);
+  if (tab.dataset.id !== tabs.active) activateTab(tab.dataset.id);
+});
+$('#tabList').addEventListener('dblclick', (e) => { const tab = e.target.closest('.tab'); if (tab && !e.target.closest('.tab-x')) keepTab(tab.dataset.id); });
+$('#tabList').addEventListener('mousedown', (e) => { if (e.button === 1 && e.target.closest('.tab')) e.preventDefault(); }); // the wheel click closes, it does not scroll
+$('#tabList').addEventListener('auxclick', (e) => { const tab = e.target.closest('.tab'); if (tab && e.button === 1) closeTab(tab.dataset.id); });
+$('#tabList').addEventListener('contextmenu', (e) => {
+  const tab = e.target.closest('.tab');
+  if (!tab) return;
+  e.preventDefault();
+  const id = tab.dataset.id;
+  showCtx(e, [
+    ...(Tabs.find(tabs, id)?.preview ? [['Garder ouvert', () => keepTab(id)]] : []),
+    ['Fermer', () => closeTab(id)],
+    ...(tabs.list.length > 1 ? [['Fermer les autres', () => closeTabs(id)], ['Tout fermer', () => closeTabs()]] : []),
+  ]);
+});
+$('#tabList').addEventListener('keydown', (e) => {
+  const tab = e.target.closest('.tab');
+  if (!tab || e.ctrlKey || e.metaKey || e.altKey) return;
+  const go = { ArrowRight: tab.nextElementSibling, ArrowLeft: tab.previousElementSibling, Home: tab.parentElement.firstElementChild, End: tab.parentElement.lastElementChild }[e.key];
+  if (go) { e.preventDefault(); go.focus(); }
+  else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (tab.dataset.id !== tabs.active) activateTab(tab.dataset.id); }
+  else if (e.key === 'Delete') { e.preventDefault(); closeTab(tab.dataset.id); }
+});
+$('#tabList').addEventListener('wheel', (e) => { // the wheel moves along the tabs
+  const list = e.currentTarget;
+  if (list.scrollWidth <= list.clientWidth || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+  e.preventDefault();
+  list.scrollLeft += e.deltaY;
+}, { passive: false });
+
 // ---------------- views & modes ----------------
 function showView(v) {
+  if (v !== 'graph' && $('#layout').dataset.main === 'graph') pauseGraph();
   $('#noteView').classList.toggle('hidden', v !== 'note');
   $('#emptyView').classList.toggle('hidden', v !== 'empty');
   $('#graphView').classList.toggle('hidden', v !== 'graph');
@@ -1949,6 +2105,7 @@ function dropDocEditor() {
 function onDocEdit() {
   if (!docState.handle || docState.claudeBusy) return;
   docState.dirty = true;
+  keepTab(docState.id);
   docState.edits++;
   setDocSave('dirty');
   clearTimeout(docState.timer);
@@ -2263,7 +2420,7 @@ async function createNote(name, { folder = null, template = null } = {}) {
     if (!/existe/.test(e.message)) return toast(e.message);
   }
   await loadNotes();
-  await openNote(id);
+  await openNote(id, { pin: true });
   const ed = $('#editor');
   if (state.current?.id === id && state.mode !== 'read' && ed.offsetParent) { // a new note: the caret is in it, ready to type
     ed.focus();
@@ -2297,8 +2454,9 @@ async function renameNote(from, to) {
     }
     const r = await api('/api/rename', { method: 'POST', body: { from, to } });
     toast(`Renommé${r.updated.length ? ` · ${r.updated.length} lien(s) mis à jour` : ''}`);
+    Tabs.rename(tabs, from, to); // its tab follows it
     await loadNotes();
-    if (state.current?.id === from) openNote(to, { push: true });
+    if (state.current?.id === from) openNote(to, { push: true }); else renderTabs();
   } catch (e) { toast('Erreur : ' + e.message); }
 }
 function promptRename(id) {
@@ -2320,7 +2478,7 @@ async function deleteNote(id) {
   await api('/api/note?id=' + encodeURIComponent(id), { method: 'DELETE' });
   if (docState.id === id) dropDocEditor(); // nothing more to save into a deleted document
   if (pvState.id === id) closeDocPreview();
-  if (state.current?.id === id) { state.current = null; history.pushState(null, '', '#/'); showView('empty'); }
+  dropTab(id); // its tab goes with it: the next one comes on screen, or the dashboard
   await loadNotes();
   toast('Note supprimée');
 }
@@ -2613,7 +2771,7 @@ function pickSwitcher(i) {
   if (!it) return;
   if (it.create) createNote(it.create, { folder: state.current?.data?.folder });
   else if (it.folder) { switchView('files'); setScope(it.folder); }
-  else openNote(it.id);
+  else openNote(it.id, { pin: true }); // picked by name: a tab that stays
 }
 $('#switcherInput').addEventListener('input', renderSwitcher);
 $('#switcherInput').addEventListener('keydown', (e) => {
@@ -3423,15 +3581,26 @@ function volRow(p, lvl = 0) {
     <div class="vol-children"></div></div>`;
 }
 const volState = { list: [], busy: false };
+// a cloud this PC does not synchronise is not in the list: say why, and what to do (a mail account gives no access to its files)
+const VOL_CLOUDS = { onedrive: 'OneDrive', gdrive: 'Google Drive', dropbox: 'Dropbox', icloud: 'iCloud Drive' };
+function volCloudHelp(list) {
+  const missing = Object.keys(VOL_CLOUDS).filter((k) => !list.some((p) => p.kind === k)).map((k) => VOL_CLOUDS[k]);
+  if (!missing.length) return '';
+  const names = missing.length > 1 ? missing.slice(0, -1).join(', ') + ' ou ' + missing[missing.length - 1] : missing[0];
+  return `<details class="vol-help"><summary>${esc(names)} n'est pas dans la liste ?</summary>
+    <p>Cortex lit les fichiers qui sont sur ce PC. Installe l'application du cloud (« Google Drive pour ordinateur », OneDrive, Dropbox, iCloud pour Windows) et connecte-toi : son dossier apparaît dans l'Explorateur de fichiers. Rouvre ensuite cette fenêtre et coche-le.</p>
+    <p>Une adresse Gmail ou Outlook ajoutée dans Comptes donne les mails et l'agenda, pas les fichiers du Drive.</p></details>`;
+}
 async function openVolumes(fresh = false) {
   $('#volModal').classList.remove('hidden');
-  $('#volList').innerHTML = '<div class="acc-empty">Recherche de tes volumes…</div>';
+  $('#volList').innerHTML = '<div class="acc-empty">Recherche de tes disques et de tes clouds…</div>';
   volMachines();
   volState.list = await api('/api/places' + (fresh ? '?fresh=1' : '')).catch(() => []);
   $('#volList').innerHTML = VOL_GROUPS.map(([title, kinds]) => {
     const items = volState.list.filter((p) => kinds.includes(p.kind));
     return items.length ? `<div class="vol-group">${title}</div>` + items.map((p) => (p.kind === 'away' ? volAwayRow(p) : volRow(p))).join('') : '';
   }).join('') || '<div class="acc-empty">Aucun disque ni cloud trouvé : utilise « Choisir un autre dossier… ».</div>';
+  $('#volList').insertAdjacentHTML('beforeend', volCloudHelp(volState.list));
 }
 async function volExpand(node, force = false) {
   const box = node.querySelector(':scope > .vol-children');
@@ -3934,7 +4103,7 @@ $('#vmMounts').addEventListener('click', (e) => {
 });
 
 // ---------------- global shortcuts & buttons ----------------
-async function openDaily() { const { id } = await api('/api/daily', { method: 'POST' }); await loadNotes(); openNote(id); }
+async function openDaily() { const { id } = await api('/api/daily', { method: 'POST' }); await loadNotes(); openNote(id, { pin: true }); }
 $('#btnSwitcher').addEventListener('click', openSwitcher);
 $('#btnNew').addEventListener('click', () => openNewModal());
 $('#btnDaily').addEventListener('click', openDaily);
@@ -3977,6 +4146,8 @@ document.addEventListener('keydown', (e) => {
     e: () => setMode(state.mode === 'edit' ? 'split' : state.mode === 'split' ? 'read' : 'edit'),
     l: () => setPanel(!state.panel),
   };
+  if (k === 'w' && !e.shiftKey && !e.altKey) { e.preventDefault(); closeActiveTab(); return; }
+  if (e.key === 'Tab' && !e.altKey) { e.preventDefault(); const id = Tabs.next(tabs, e.shiftKey ? -1 : 1); if (id != null && id !== tabs.active) activateTab(id); return; }
   if (e.shiftKey && k === 'f') { e.preventDefault(); switchView('search'); return; }
   if (e.shiftKey && k === 'e') { e.preventDefault(); switchView('files'); return; }
   if (e.shiftKey && k === 'j') { e.preventDefault(); switchView('journal'); return; }
@@ -3995,20 +4166,18 @@ function toggleHelp(on = $('#helpModal').classList.contains('hidden')) {
 $('#actHelp').addEventListener('click', () => toggleHelp());
 $('#helpModal').addEventListener('click', (e) => { if (e.target.id === 'helpModal') toggleHelp(false); });
 document.addEventListener('keydown', (e) => { if (e.key === 'F1') { e.preventDefault(); toggleHelp(); } });
-// back to the dashboard: the open note is left like with the browser's Back
+// back to the dashboard: the open note is left like with the browser's Back, the tabs stay
 function goHome() {
-  if (!$('#graphView').classList.contains('hidden')) $('#gClose').click();
-  if (location.hash.replace(/^#\/?/, '')) { history.pushState(null, '', '#/'); route(); } else showView('empty');
+  if (location.hash.replace(/^#\/?/, '')) { history.pushState(null, '', '#/'); route(); } else showHome();
 }
 $('#actHome').addEventListener('click', goHome);
 async function route() {
   const id = decodeURI(location.hash.replace(/^#\/?/, ''));
   if (id) openNote(id, { push: false });
   else {
-    if (!await closeDocEditor()) { history.replaceState(null, '', '#/' + encodeURI(docState.id)); return; }
-    if (window.OfficeEdit && !await OfficeEdit.leave()) { history.replaceState(null, '', '#/' + encodeURI(OfficeEdit.current())); return; }
+    if (!await leaveCurrent()) return;
     closeDocPreview();
-    state.current = null; showView('empty'); renderTree();
+    state.current = null; showHome(); renderTree();
   }
 }
 
@@ -4079,6 +4248,10 @@ function connectEvents() {
   $('#vaultName').textContent = baseName(info.vault);
   $('#vaultBtn').title = info.vault;
   await loadNotes();
+  const savedTabs = store.get('tabs', null); // the tabs of last time, for this folder of notes only
+  tabs = Tabs.restore(savedTabs?.vault === info.vault ? savedTabs.list : [], (id) => state.byId.has(id));
+  tabState.ready = true;
+  renderTabs();
   switchView(store.get('view', 'files'));
   setRightTab(store.get('rpTab', 'links'));
   connectEvents();

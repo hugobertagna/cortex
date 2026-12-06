@@ -359,6 +359,7 @@
     }
     for (const e of edits) applyLocal(e);
     st.dirty = true;
+    window.keepTab?.(id); // modifié : l'onglet n'est plus un aperçu
     render();
     st.pending++;
     setDocSave('saving');

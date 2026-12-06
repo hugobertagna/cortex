@@ -130,6 +130,10 @@
           <button id="btnTheme" class="hidden"></button>
         </div>
       </header>
+      <div class="tabbar hidden" id="tabBar">
+        <button class="tab-home" id="tabHome" title="Aujourd'hui (Ctrl+Shift+D)" aria-label="Aujourd'hui"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 7.5 8 2.8l5.5 4.7"/><path d="M4 6.6v6.4h8V6.6"/></svg></button>
+        <div class="tabs" id="tabList" role="tablist" aria-label="Onglets ouverts"></div>
+      </div>
 
       <section id="noteView" class="note-view hidden">
         <div class="note-head">
@@ -615,6 +619,8 @@
           <dt><kbd>Ctrl</kbd> <kbd>E</kbd></dt><dd>Écrire, lire, ou les deux</dd>
           <dt><kbd>Ctrl</kbd> <kbd>L</kbd></dt><dd>Liens et assistant</dd>
           <dt><kbd>Ctrl</kbd> <kbd>G</kbd></dt><dd>Carte du cerveau</dd>
+          <dt><kbd>Ctrl</kbd> <kbd>W</kbd></dt><dd>Fermer l'onglet</dd>
+          <dt><kbd>Ctrl</kbd> <kbd>Tab</kbd></dt><dd>Onglet suivant</dd>
           <dt><kbd>Ctrl</kbd> <kbd>Maj</kbd> <kbd>D</kbd></dt><dd>Aujourd'hui</dd>
           <dt><kbd>Ctrl</kbd> <kbd>Maj</kbd> <kbd>E</kbd></dt><dd>Notes</dd>
           <dt><kbd>Ctrl</kbd> <kbd>Maj</kbd> <kbd>F</kbd></dt><dd>Recherche</dd>
@@ -670,6 +676,7 @@
   <script src="/safe-html.js"></script>
   <script src="/task-parse.js"></script>
   <script src="/sheet-calc.js"></script>
+  <script src="/tabs.js"></script>
   <script src="/app.js"></script>
   <script src="/office-edit.js"></script>
   <script src="/sheet-grid.js"></script>

@@ -310,6 +310,7 @@ function buildMenu() {
       label: 'Affichage',
       submenu: [
         { label: 'Carte du cerveau', accelerator: 'CmdOrCtrl+G', registerAccelerator: false, click: () => runInPage("document.querySelector('#btnGraph').click()") },
+        { label: "Fermer l'onglet", accelerator: 'CmdOrCtrl+W', registerAccelerator: false, click: () => runInPage('closeActiveTab()') },
         { type: 'separator' },
         { role: 'reload', label: 'Recharger' },
         { role: 'toggleDevTools', label: 'Outils de développement' },
