@@ -85,7 +85,7 @@ const SPACE_NAMES = { '~': 'Mes notes' };
 const spaceName = (key) => SPACE_NAMES[key] || key.replace(/^@/, '').replace(/-/g, ' ');
 const spaceOf = (scope) => (!scope ? '' : scope === LOCAL ? LOCAL : scope.startsWith('@') ? scope.split('/')[0] : LOCAL);
 const isLocalId = (id) => !id.startsWith('@') && !HIDDEN_LOCAL.has(id.split('/')[0]);
-const scopeTitle = (scope) => (!scope ? 'Explorateur' : scope === LOCAL || (scope.startsWith('@') && !scope.includes('/')) ? spaceName(spaceOf(scope)) : scope.split('/').pop());
+const scopeTitle = (scope) => (!scope ? 'Notes' : scope === LOCAL || (scope.startsWith('@') && !scope.includes('/')) ? spaceName(spaceOf(scope)) : scope.split('/').pop());
 function parentScope(scope) {
   if (!scope || scope === LOCAL) return '';
   if (scope.includes('/')) return scope.slice(0, scope.lastIndexOf('/'));
@@ -97,7 +97,7 @@ function renderSpaces() {
   $('#spaces').innerHTML = keys.map((k) => {
     const color = k === LOCAL ? '#ffffff' : hashColor(k);
     return `<div class="space" data-space="${esc(k)}"><i style="background:${color};box-shadow:0 0 6px ${color}"></i>${esc(spaceName(k))}<span class="go">›</span></div>`;
-  }).join('') + '<div class="space add" data-volumes>＋ Brancher des volumes (OneDrive, disques…)</div>';
+  }).join('') + '<div class="space add" data-volumes>＋ Brancher un dossier (OneDrive, disque…)</div>';
 }
 
 // header: "Explorateur" at home, otherwise a clickable path (VS Code breadcrumbs), last 2 levels + "…"
@@ -105,7 +105,7 @@ function renderCrumbs() {
   const scope = state.scope;
   const el = $('#spaceTitle');
   el.title = scope && scope !== LOCAL ? prettyPath(scope) : '';
-  if (!scope) { el.className = 'view-title'; el.textContent = 'Explorateur'; return; }
+  if (!scope) { el.className = 'view-title'; el.textContent = 'Notes'; return; }
   const segs = [];
   if (scope === LOCAL || !scope.startsWith('@')) segs.push({ label: spaceName(LOCAL), path: LOCAL });
   if (scope !== LOCAL) {
@@ -171,7 +171,7 @@ function renderTree() {
       const path = prefix ? prefix + '/' + name : name;
       if (links.has(path)) {
         const to = links.get(path);
-        html += `<div class="file vol-link" data-goto="${esc(to)}" title="Volume branché à part : « ${esc(spaceName(to))} »" style="--d:${depth}"><span class="caret">↪</span>${esc(name)}<span class="meta">${esc(spaceName(to))}</span></div>`;
+        html += `<div class="file vol-link" data-goto="${esc(to)}" title="Dossier branché à part : « ${esc(spaceName(to))} »" style="--d:${depth}"><span class="caret">↪</span>${esc(name)}<span class="meta">${esc(spaceName(to))}</span></div>`;
         continue;
       }
       const open = state.open.has(path);
@@ -195,12 +195,14 @@ function renderTree() {
       const node = isLocal ? root : root.folders.get(k) || { folders: new Map(), files: [] };
       const open = state.open.has(k);
       const color = isLocal ? '#ffffff' : hashColor(k);
-      const inner = open ? build(node, isLocal ? '' : k, 1) || '<div class="muted">Vide pour l\'instant</div>' : '';
+      const inner = open ? build(node, isLocal ? '' : k, 1) || (isLocal
+        ? '<div class="tree-empty">Aucune note pour l\'instant.<button type="button" class="tree-empty-btn" data-first-note>Créer ma première note</button></div>'
+        : '<div class="tree-empty">Ce dossier est vide.</div>') : '';
       return `<div class="folder root ${open ? '' : 'collapsed'}" data-folder="${esc(k)}" style="--d:0">
-        <div class="row"><span class="caret">›</span><i class="dot" style="background:${color};box-shadow:0 0 6px ${color}"></i><span class="label">${esc(spaceName(k))}</span><span class="focus" title="Afficher seulement ce volume">◎</span></div>
+        <div class="row"><span class="caret">›</span><i class="dot" style="background:${color};box-shadow:0 0 6px ${color}"></i><span class="label">${esc(spaceName(k))}</span><span class="focus" title="Afficher seulement ce dossier">◎</span></div>
         <div class="children">${inner}</div></div>`;
     };
-    $('#tree').innerHTML = rootKeys().map(rootHtml).join('') + '<div class="tree-add" data-volumes>＋ Brancher des volumes (OneDrive, disques…)</div>';
+    $('#tree').innerHTML = rootKeys().map(rootHtml).join('') + '<div class="tree-add" data-volumes>＋ Brancher un dossier (OneDrive, disque…)</div>';
     return;
   }
   let start = root;
@@ -334,7 +336,7 @@ $('#tree').addEventListener('contextmenu', (e) => {
   } else {
     const path = folder?.dataset.folder || state.scope || '';
     showCtx(e, [
-      ...(path ? [['◎ Ne voir que ce dossier', () => setScope(path)], ['✦ Voir ce dossier dans le cerveau', () => { setScope(path); openGraph(); }]] : []),
+      ...(path ? [['◎ Ne voir que ce dossier', () => setScope(path)], ['✦ Voir ce dossier sur la carte', () => { setScope(path); openGraph(); }]] : []),
       ['Nouvelle note ici', () => openNewModal(path)],
       ['Nouveau sous-dossier', () => newFolder(path)],
     ]);
@@ -397,7 +399,7 @@ function dailyIndex() {
   const notes = new Map();
   const activity = new Map();
   for (const n of state.notes) {
-    if (n.isTemplate || n.id.startsWith('_templates/')) continue;
+    if (n.isTemplate || HIDDEN_LOCAL.has(n.id.split('/')[0])) continue; // templates, and the index pages Cortex writes
     const m = n.id.match(DAILY_RE);
     if (m && (!notes.has(m[1]) || n.id.startsWith('Journal/'))) notes.set(m[1], n.id);
     if (n.mtime) { const d = ymd(new Date(n.mtime)); if (!activity.has(d)) activity.set(d, []); activity.get(d).push(n); }
@@ -498,9 +500,10 @@ $('#calNext').addEventListener('click', () => calShift(1));
 $('#calToday').addEventListener('click', () => { const t = new Date(); calState.month = new Date(t.getFullYear(), t.getMonth(), 1); calState.sel = ymd(t); renderJournal(); });
 function renderRecent() {
   state.recent = state.recent.filter((id) => state.byId.has(id));
-  $('#recentList').innerHTML = state.recent.map((id) => `<div class="file ${state.current?.id === id ? 'active' : ''}" data-id="${esc(id)}" title="${esc(id)}">${esc(id.split('/').pop())}</div>`).join('') || '<div class="muted">Rien encore</div>';
+  $('#recentList').innerHTML = state.recent.map((id) => `<div class="file ${state.current?.id === id ? 'active' : ''}" data-id="${esc(id)}" title="${esc(id)}">${esc(id.split('/').pop())}</div>`).join('') || '<div class="muted">Les notes que tu ouvres apparaîtront ici.</div>';
 }
 $('#recentList').addEventListener('click', (e) => { const f = e.target.closest('.file'); if (f) openNote(f.dataset.id); });
+document.addEventListener('click', (e) => { if (e.target.closest('[data-first-note]')) $('#btnNew').click(); });
 
 // ---------------- search (syntax: lib/search.js) ----------------
 let searchTimer;
@@ -827,7 +830,7 @@ async function openHistory() {
     }[bin];
     $('#histPreview').innerHTML = bin
       ? `<div class="hist-empty">Pas encore d'ancienne version.<br>Cortex garde une copie de ce ${bin === 'pdf' ? 'PDF' : 'document'} dès qu'il l'ouvre, puis à chaque changement : ${changes}.</div>`
-      : '<div class="hist-empty">Pas encore d\'ancienne version.<br>Cortex garde automatiquement la version précédente d\'une note quand tu la modifies (au plus une toutes les 10 minutes pendant que tu écris), quand l\'IA la modifie ou quand elle change hors de Cortex.</div>';
+      : '<div class="hist-empty">Pas encore d\'ancienne version.<br>Cortex garde automatiquement la version précédente d\'une note quand tu la modifies (au plus une toutes les 10 minutes pendant que tu écris), quand l\'assistant la modifie ou quand elle change hors de Cortex.</div>';
     $('#histRestore').disabled = true;
     $('#histLegend').textContent = '';
   }
@@ -1525,7 +1528,7 @@ async function refreshGraph(fit = false) {
     if (state.pendingBrainId) { // "✦" from a note: fly to it once the galaxies are in place
       const id = state.pendingBrainId;
       state.pendingBrainId = null;
-      setTimeout(() => { if (!g3.select(id, { fly: true })) toast('Cette note n\'est pas dans la vue actuelle du cerveau'); }, state.g3fresh ? 2500 : 60);
+      setTimeout(() => { if (!g3.select(id, { fly: true })) toast('Cette note n\'est pas affichée sur la carte en ce moment'); }, state.g3fresh ? 2500 : 60);
     }
     return;
   }
@@ -1612,6 +1615,7 @@ function showView(v) {
   $('#graphView').classList.toggle('hidden', v !== 'graph');
   $('#btnGraph').classList.toggle('active', v === 'graph');
   $('#actHome').classList.toggle('active', v === 'empty');
+  $('#layout').dataset.main = v; // style.css hides the write / read switch outside a note
   if (v === 'empty') renderStats();
   window.Dashboard?.shown(v === 'empty'); // the home page is the dashboard (public/dashboard.js)
 }
@@ -1621,6 +1625,7 @@ function setMode(m) {
   const pdf = ['pdf', 'doc', 'mail', 'event', 'remote'].includes(state.current?.data?.kind);
   $('#panes').className = 'panes mode-' + m + (pdf ? ' hidden' : '');
   $$('#modeSeg button').forEach((b) => b.classList.toggle('active', b.dataset.mode === m));
+  $('#modeSeg').classList.toggle('hidden', pdf); // a PDF, a document, a mail: nothing to switch
   $('#toolbar').classList.toggle('hidden', pdf || m === 'read' || !state.format);
 }
 
@@ -2205,7 +2210,8 @@ document.addEventListener('drop', (e) => {
 $$('#modeSeg button').forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode)));
 async function renderStats() {
   const s = await api('/api/stats');
-  $('#stats').innerHTML = `<span><b>${s.notes}</b> notes</span><span><b>${s.links}</b> liens</span><span><b>${s.tags.length}</b> tags</span>`;
+  const mine = state.notes.filter((n) => !n.isTemplate && !HIDDEN_LOCAL.has(n.id.split('/')[0])).length; // without the index pages Cortex writes
+  $('#stats').innerHTML = mine ? `<span><b>${mine}</b> note${mine > 1 ? 's' : ''}</span><span><b>${s.links}</b> lien${s.links > 1 ? 's' : ''}</span><span><b>${s.tags.length}</b> tag${s.tags.length > 1 ? 's' : ''}</span>` : '';
 }
 
 // sync scroll editor -> preview in split mode
@@ -2227,13 +2233,19 @@ async function createNote(name, { folder = null, template = null } = {}) {
     if (!/existe/.test(e.message)) return toast(e.message);
   }
   await loadNotes();
-  openNote(id);
+  await openNote(id);
+  const ed = $('#editor');
+  if (state.current?.id === id && state.mode !== 'read' && ed.offsetParent) { // a new note: the caret is in it, ready to type
+    ed.focus();
+    ed.setSelectionRange(ed.value.length, ed.value.length);
+  }
 }
 async function openNewModal(folder) {
   state.templates = await api('/api/templates');
   const curFolder = folder ?? state.current?.data?.folder ?? '';
-  $('#newFolder').innerHTML = ['', ...state.folders.filter((f) => !f.startsWith('_'))].map((f) => `<option value="${esc(f)}" ${f === curFolder ? 'selected' : ''}>${f ? esc(f) : '/ (racine)'}</option>`).join('');
+  $('#newFolder').innerHTML = ['', ...state.folders.filter((f) => !f.startsWith('_'))].map((f) => `<option value="${esc(f)}" ${f === curFolder ? 'selected' : ''}>${f ? esc(f) : 'Mes notes (sans dossier)'}</option>`).join('');
   $('#newTemplate').innerHTML = '<option value="">— Aucun —</option>' + state.templates.map((t) => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('');
+  $('#newTemplate').closest('label').classList.toggle('hidden', !state.templates.length); // no template yet: one field less
   $('#newName').value = '';
   $('#newModal').classList.remove('hidden');
   $('#newName').focus();
@@ -2274,7 +2286,7 @@ $('#title').addEventListener('blur', () => {
   renameNote(cur.id, (cur.data.folder ? cur.data.folder + '/' : '') + name);
 });
 async function deleteNote(id) {
-  if (!confirm(`Supprimer « ${id} » ? (déplacée dans .trash du vault, récupérable)`)) return;
+  if (!confirm(`Supprimer « ${id} » ?\nLa note va dans la corbeille (dossier .trash) : tu peux la récupérer.`)) return;
   await api('/api/note?id=' + encodeURIComponent(id), { method: 'DELETE' });
   if (docState.id === id) dropDocEditor(); // nothing more to save into a deleted document
   if (pvState.id === id) closeDocPreview();
@@ -3339,7 +3351,7 @@ function onAccountsEvent(list) {
   if (!$('#viewJournal').classList.contains('hidden')) renderJournal();
 }
 
-// ---------------- "Mes volumes": pick the OneDrive, disks and folders the brain can read ----------------
+// ---------------- "Dossiers branchés": pick the OneDrive, disks and folders the brain can read ----------------
 const VOL_ICON = { onedrive: '☁', gdrive: '☁', dropbox: '☁', icloud: '☁', folder: '📁', picked: '📁', disk: '💽', removable: '🔌', network: '🌐' };
 const VOL_GROUPS = [['Cloud', ['onedrive', 'gdrive', 'dropbox', 'icloud']], ['Dossiers', ['folder']], ['Disques', ['disk', 'removable', 'network']], ['Dossiers choisis', ['picked']], ['Pas sur ce PC', ['away']]];
 // a source saved by another PC (its disk), or in a cloud drive this PC does not have
@@ -3356,7 +3368,7 @@ async function volMachines() {
   if (!r) return;
   $('#volPcName').textContent = r.me.name;
   const others = r.machines.filter((x) => !x.me);
-  $('#volPcOthers').textContent = others.length ? 'Mes autres PC : ' + others.map((x) => x.name).join(', ') : 'Ouvre Cortex sur tes autres PC (même vault) : ils apparaîtront ici.';
+  $('#volPcOthers').textContent = others.length ? 'Mes autres PC : ' + others.map((x) => x.name).join(', ') : 'Ouvre Cortex sur tes autres PC (même dossier de notes) : ils apparaîtront ici.';
 }
 function volSub(p) {
   const bits = [];
@@ -3364,8 +3376,8 @@ function volSub(p) {
     const n = state.notes.filter((x) => x.id.startsWith(p.mounted + '/')).length;
     bits.push(`<span class="on">branché · ${n.toLocaleString('fr-FR')} élément${n > 1 ? 's' : ''}</span>`);
     if (p.stats?.truncated) bits.push('<span class="warn">trop gros : lecture limitée, choisis des dossiers plus précis</span>');
-  } else if (p.includedIn) bits.push(`dans « ${esc(p.includedIn)} » · coche pour l'avoir aussi comme volume à part`);
-  if (p.hasVault) bits.push('contient ton vault (ses notes restent à part)');
+  } else if (p.includedIn) bits.push(`dans « ${esc(p.includedIn)} » · coche pour l'avoir aussi comme dossier à part`);
+  if (p.hasVault) bits.push('contient ton dossier de notes (ses notes restent à part)');
   if (p.contains?.length) bits.push(`contient ${p.contains.map((c) => '« ' + esc(c) + ' »').join(', ')}, affiché${p.contains.length > 1 ? 's' : ''} à part`);
   bits.push(esc(p.detail || p.path));
   return bits.join(' · ');
@@ -3387,7 +3399,7 @@ async function openVolumes(fresh = false) {
   $('#volList').innerHTML = VOL_GROUPS.map(([title, kinds]) => {
     const items = volState.list.filter((p) => kinds.includes(p.kind));
     return items.length ? `<div class="vol-group">${title}</div>` + items.map((p) => (p.kind === 'away' ? volAwayRow(p) : volRow(p))).join('') : '';
-  }).join('') || '<div class="acc-empty">Aucun volume trouvé : utilise « Choisir un autre dossier… ».</div>';
+  }).join('') || '<div class="acc-empty">Aucun disque ni cloud trouvé : utilise « Choisir un autre dossier… ».</div>';
 }
 async function volExpand(node, force = false) {
   const box = node.querySelector(':scope > .vol-children');
@@ -3430,7 +3442,7 @@ $('#volPcRename').addEventListener('click', async () => {
 $('#volList').addEventListener('click', async (e) => {
   const rm = e.target.closest('[data-vrm]');
   if (rm) {
-    if (!confirm('Débrancher cette source sur tous tes PC ?\nLes fichiers ne sont pas touchés.')) return;
+    if (!confirm('Débrancher ce dossier sur tous tes PC ?\nLes fichiers ne sont pas touchés.')) return;
     await api('/api/mounts?name=' + encodeURIComponent(rm.dataset.vrm), { method: 'DELETE' }).catch((err) => toast(err.message));
     await loadNotes();
     return openVolumes();
@@ -3764,8 +3776,8 @@ const baseName = (p) => String(p || '').replace(/[\\/]+$/, '').split(/[\\/]/).po
 
 async function addFolderToBrain() {
   let dir = null;
-  if (desktop) dir = await desktop.pickFolder('Ajouter un dossier au cerveau');
-  else dir = prompt('Chemin complet du dossier à ajouter au cerveau :');
+  if (desktop) dir = await desktop.pickFolder('Brancher un dossier au cerveau');
+  else dir = prompt('Chemin complet du dossier à brancher au cerveau :');
   if (!dir) return;
   try {
     const r = await api('/api/mounts', { method: 'POST', body: { path: dir.trim() } });
@@ -3781,7 +3793,7 @@ async function removeSource(name) {
     if (spaceOf(state.scope) === name) setScope('');
     await loadNotes();
     renderVaultManager();
-    toast('Source débranchée');
+    toast('Dossier débranché');
   } catch (e) { toast('Impossible : ' + e.message, 3500); }
 }
 
@@ -3791,10 +3803,10 @@ async function toggleVaultMenu() {
   let rec = { current: state.vaultPath, recent: [{ path: state.vaultPath, exists: true }] };
   if (desktop) rec = (await desktop.recentVaults()) || rec;
   const items = rec.recent.slice(0, 6).map((v) => `<div class="vm-item ${v.path === rec.current ? 'current' : ''}" data-open="${esc(v.path)}" title="${esc(v.path)}">${esc(baseName(v.path))}</div>`).join('');
-  m.innerHTML = `<div class="vm-label">Vaults</div>${items}<div class="vm-sep"></div>
-    <div class="vm-item" data-act="open">Ouvrir un dossier…</div>
-    <div class="vm-item" data-act="add">Ajouter un dossier au cerveau…</div>
-    <div class="vm-item" data-act="manage">Gérer le cerveau…</div>
+  m.innerHTML = `<div class="vm-label">Dossiers de notes</div>${items}<div class="vm-sep"></div>
+    <div class="vm-item" data-act="open">Ouvrir un autre dossier de notes…</div>
+    <div class="vm-item" data-act="add">Brancher un dossier…</div>
+    <div class="vm-item" data-act="manage">Gérer les dossiers…</div>
     <div class="vm-item" data-act="remote">Accès à distance…</div>`;
   m.classList.remove('hidden');
 }
@@ -3843,7 +3855,7 @@ document.addEventListener('mousedown', (e) => { if (!e.target.closest('#vaultMen
 
 function chooseVaultFolder() {
   if (desktop) return desktop.chooseVault();
-  toast("Ouvrir un autre dossier : disponible dans l'appli desktop (ou relance avec --vault)", 3500);
+  toast("Ouvrir un autre dossier de notes : disponible dans l'application Cortex, pas dans le navigateur", 3500);
 }
 
 function openVaultManager() {
@@ -3870,8 +3882,8 @@ async function renderVaultManager() {
       <button class="head-btn" data-view-space="${esc(m.name)}" title="Afficher dans l'explorateur">◎</button>
       ${desktop && m.exists ? `<button class="head-btn" data-reveal="${esc(m.path)}" title="Ouvrir dans l'Explorateur Windows">↗</button>` : ''}
       <button class="head-btn" data-unmount="${esc(m.name)}" title="Débrancher (les fichiers restent)">✕</button>
-    </div>`).join('') : '<div class="vm-hint">Aucune source. Ajoute un dossier pour le brancher au cerveau.</div>';
-  $('#vmHint').textContent = desktop ? '' : 'Mode navigateur : « Ouvrir un dossier » est disponible dans l\'appli desktop.';
+    </div>`).join('') : '<div class="vm-hint">Aucun dossier branché pour l\'instant.</div>';
+  $('#vmHint').textContent = desktop ? '' : 'Dans le navigateur, « Ouvrir un autre dossier de notes » n\'est pas disponible : passe par l\'application Cortex.';
 }
 $('#vmOpen').addEventListener('click', () => { chooseVaultFolder(); });
 $('#vmAdd').addEventListener('click', addFolderToBrain);
@@ -3943,6 +3955,14 @@ document.addEventListener('keydown', (e) => {
   if (map[k] && !e.shiftKey && !e.altKey) { e.preventDefault(); map[k](); }
 });
 window.addEventListener('popstate', route);
+// help: rail button and F1 (Escape and the cross close it like every other window)
+function toggleHelp(on = $('#helpModal').classList.contains('hidden')) {
+  $('#helpModal').classList.toggle('hidden', !on);
+  if (on) $('#helpModal [data-close]').focus();
+}
+$('#actHelp').addEventListener('click', () => toggleHelp());
+$('#helpModal').addEventListener('click', (e) => { if (e.target.id === 'helpModal') toggleHelp(false); });
+document.addEventListener('keydown', (e) => { if (e.key === 'F1') { e.preventDefault(); toggleHelp(); } });
 // back to the dashboard: the open note is left like with the browser's Back
 function goHome() {
   if (!$('#graphView').classList.contains('hidden')) $('#gClose').click();

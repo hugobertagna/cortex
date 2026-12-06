@@ -140,8 +140,9 @@
         if (mine.length) body += '<div class="day-sep"></div>';
       }
       body += mine.map((t) => row(t, td, { where: 'week', due: false, subject: true })).join('');
-      if (!body && isToday) body = '<div class="day-free">Rien de prévu</div>';
-      const cls = ['day', isToday && 'today', ymd < td && 'past', [0, 6].includes(date.getDay()) && 'weekend'].filter(Boolean).join(' ');
+      const free = !body;
+      if (free && isToday) body = '<div class="day-free">Rien de prévu</div>';
+      const cls = ['day', isToday && 'today', free && !isToday && 'free', ymd < td && 'past', [0, 6].includes(date.getDay()) && 'weekend'].filter(Boolean).join(' ');
       cols.push(`<div class="${cls}" data-day="${ymd}"><div class="day-head"><span class="dnum">${date.getDate()}</span><span>${isToday ? "aujourd'hui" : fmt(date, { weekday: 'short' })}</span></div><div class="day-body">${body}</div></div>`);
     }
     const week = $('#dashWeek');
