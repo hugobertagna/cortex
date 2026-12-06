@@ -1,7 +1,8 @@
 // Google Drive through a fake Google (sign-in page, token, Drive API): the sign-in on Google's page with
 // its answer on 127.0.0.1, the files shared with the user and the folders they hold, the user's own files
-// when asked, the search done by Google, the text of one file read only on demand, the secret kept
-// encrypted, an access that expired, and the routes of the server. Never the real Google.
+// when asked, the search done by Google (every word, then any of them), the text of one file read only on
+// demand (whole, in parts or only the passages around some words), what the assistant's notes search adds
+// from the Drive, the secret kept encrypted, an access that expired, and the routes of the server. Never the real Google.
 const fs = require('fs');
 const path = require('path');
 const http = require('http');
@@ -34,7 +35,10 @@ const OWN = [
   file('ownI00001', 'À la racine.txt', 'text/plain', { size: '12', ownedByMe: true, owners: [moi], sharingUser: undefined, parents: ['root0'] }),
 ];
 const ALL = [...SHARED, ...IN_F1, ...IN_F2, ...OWN];
-const TEXTS = { docA00001: 'Décision : on garde le fournisseur actuel.', sheetD001: 'Poste,Montant\nLoyer,650\n', textE0001: 'Penser à rappeler Anne.', ownH00001: 'Déclaration 2026.', ownI00001: 'tout en haut' };
+// a long shared document Cortex did not list: only Google's own search finds what it says
+const LONG = file('longL0001', "Réunion d'organisation : vacances au ski", DOC);
+const LONG_TEXT = 'Ordre du jour. ' + 'Point divers sans rapport. '.repeat(2500) + 'Chèques de caution : 200 € pour le ménage et 1000 € pour le matériel. ' + 'Suite du compte rendu. '.repeat(1000);
+const TEXTS = { longL0001: LONG_TEXT, docA00001: 'Décision : on garde le fournisseur actuel.', sheetD001: 'Poste,Montant\nLoyer,650\n', textE0001: 'Penser à rappeler Anne.', ownH00001: 'Déclaration 2026.', ownI00001: 'tout en haut' };
 
 const seen = { queries: [], content: [], grants: [], throttled: false, challenge: '', redirect: '' };
 let revoked = false; let atN = 0; let who = moi;
@@ -69,16 +73,17 @@ const google = http.createServer((req, res) => {
       if (q.startsWith("'foldF0001' in parents")) return json(res, 200, { files: IN_F1 });
       if (q.startsWith("'foldG0001' in parents")) return json(res, 200, { files: IN_F2 });
       if (q.startsWith("'me' in owners")) return json(res, 200, { files: OWN });
-      if (q.startsWith('fullText contains')) {
-        const words = [...q.matchAll(/fullText contains '([^']*)'/g)].map((m) => m[1].toLowerCase());
+      if (/^\(?fullText contains/.test(q)) { // every word, or (any of them)
+        const words = [...q.matchAll(/fullText contains '([^']*)'/g)].map((m) => m[1].toLowerCase().replace(/"/g, ''));
         const hay = (f) => (f.name + ' ' + (TEXTS[f.id] || '')).toLowerCase();
-        return json(res, 200, { files: [...ALL, file('ailleurs1', 'Fournisseur hors liste', DOC)].filter((f) => f.mimeType !== FOLDER && words.every((w) => hay(f).includes(w))) });
+        const match = (f) => (q.startsWith('(') ? words.some((w) => hay(f).includes(w)) : words.every((w) => hay(f).includes(w)));
+        return json(res, 200, { files: [...ALL, file('ailleurs1', 'Fournisseur hors liste', DOC), LONG].filter((f) => f.mimeType !== FOLDER && match(f)) });
       }
       return json(res, 400, { error: { message: 'bad q ' + q } });
     }
     const m = /^\/files\/([\w-]+)(\/export)?$/.exec(p);
     if (m) {
-      const f = ALL.find((x) => x.id === m[1]);
+      const f = [...ALL, LONG].find((x) => x.id === m[1]);
       if (!f) return json(res, 404, { error: { message: 'File not found' } });
       if (!m[2] && u.searchParams.get('alt') !== 'media') return json(res, 200, f);
       seen.content.push(f.id + (m[2] ? ':' + u.searchParams.get('mimeType') : ':media'));
@@ -114,7 +119,8 @@ google.listen(0, '127.0.0.1', async () => {
     assert.throws(() => G.parseClient('pas du json'), /JSON illisible/);
     assert.throws(() => G.parseClient(JSON.stringify({ web: CLIENT.installed })), /Application de bureau/);
     assert.throws(() => G.parseClient(JSON.stringify({ installed: { client_id: 'x' } })), /client_id et client_secret/);
-    assert.match(G.searchQuery("l'été  budget"), /^fullText contains 'l été' and fullText contains 'budget' and trashed = false/);
+    assert.match(G.searchQuery("l'été  budget"), /^fullText contains 'été' and fullText contains 'budget' and trashed = false/);
+    assert.ok(G.searchTerms(`x' or name contains 'y" z\\`).every((x) => !/['"\\]/.test(x.t)), 'nothing typed can close the quotes of the query');
     assert.throws(() => G.searchQuery('  '), /chercher/);
 
     // ---------- sign-in ----------
@@ -204,6 +210,74 @@ google.listen(0, '127.0.0.1', async () => {
     await assert.rejects(() => acc.driveRead({ id: 'Note' }), /inconnu/);
     await assert.rejects(() => acc.driveRead({ fileId: '../etc' }), /invalide/);
     await assert.rejects(() => acc.driveRead({ fileId: 'inconnu999' }), /introuvable/);
+
+    // ---------- a softer search: empty words left out, every word first, then any of them ----------
+    assert.deepStrictEqual(G.searchTerms('le chèque de caution d\'Orcières "vacances au ski"').map((x) => x.t), ['chèque', 'caution', 'Orcières', 'vacances au ski']);
+    assert.deepStrictEqual(G.searchTerms('le de').map((x) => x.t), ['le', 'de'], 'only empty words: kept, rather than nothing to search');
+    assert.throws(() => G.searchQuery('  '), /Que faut-il chercher/);
+    let q0 = seen.queries.length;
+    // no file holds the three words: the one that holds two of them is still found, marked partial
+    const soft = await acc.driveSearch('caution chèque Orcières');
+    assert.deepStrictEqual(soft.results.map((r) => [r.fileId, r.partial]), [['longL0001', true]]);
+    assert.deepStrictEqual(seen.queries.slice(q0).map((q) => q.startsWith('(')), [false, true], 'every word, then any of them');
+    const both = await acc.driveSearch('réunion caution');
+    assert.deepStrictEqual(both.results.map((r) => [r.fileId, r.partial]), [['longL0001', undefined], ['docA00001', true]], 'the files holding every word first');
+    q0 = seen.queries.length;
+    await acc.driveSearch('fournisseur');
+    assert.strictEqual(seen.queries.length - q0, 1, 'one word: one question to Google');
+
+    // ---------- a long file: whole for the page, in parts or by passages for the assistant, kept in memory only ----------
+    const c0 = seen.content.length;
+    const whole = await acc.driveRead({ fileId: 'longL0001' });
+    assert.deepStrictEqual([whole.text.length, whole.total, whole.truncated, whole.next_offset], [LONG_TEXT.length, LONG_TEXT.length, undefined, undefined]);
+    const p1 = await acc.driveRead({ fileId: 'longL0001', max: 40000 });
+    assert.deepStrictEqual([p1.text.length, p1.offset, p1.next_offset, p1.truncated, p1.total], [40000, undefined, 40000, true, LONG_TEXT.length]);
+    const p2 = await acc.driveRead({ fileId: 'longL0001', max: 40000, offset: p1.next_offset });
+    assert.deepStrictEqual([p2.text, p2.offset, p2.next_offset], [LONG_TEXT.slice(40000, 80000), 40000, 80000]);
+    const p3 = await acc.driveRead({ fileId: 'longL0001', max: 40000, offset: p2.next_offset });
+    assert.deepStrictEqual([p3.text, p3.next_offset, p3.truncated], [LONG_TEXT.slice(80000), undefined, undefined]);
+    const ex = await acc.driveRead({ fileId: 'longL0001', query: 'combien de chèques de caution pour le ménage', max: 40000 });
+    assert.strictEqual(ex.text, undefined);
+    assert.strictEqual(ex.passages.length, 1);
+    assert.match(ex.passages[0].text, /200 € pour le ménage et 1000 € pour le matériel/);
+    assert.ok(ex.passages[0].text.length < 2000 && ex.passages[0].offset > 60000, 'only what surrounds the words, with where it is');
+    assert.deepStrictEqual(ex.missing, undefined);
+    assert.deepStrictEqual((await acc.driveRead({ fileId: 'longL0001', query: 'caution Orcières' })).missing, ['orcieres']);
+    const none = await acc.driveRead({ fileId: 'longL0001', query: 'motabsent' });
+    assert.deepStrictEqual([none.passages, none.text.length, none.next_offset], [[], 3000, 3000]);
+    assert.match(none.note, /Aucun de ces mots/);
+    assert.strictEqual(seen.content.length - c0, 1, 'asked from Google once: the parts and the passages come from memory');
+    assert.deepStrictEqual(fs.readdirSync(path.join(dir, 'drive')).sort(), [id + '.json', 'tmp'], 'what was read is not kept on the disk');
+    assert.deepStrictEqual(fs.readdirSync(path.join(dir, 'drive', 'tmp')), []);
+    for (let i = 0; i < 6; i++) await acc.driveRead({ fileId: ['docA00001', 'sheetD001', 'textE0001', 'ownH00001', 'ownI00001', 'longL0001'][i] }).catch(() => {});
+    assert.ok(acc.dtext.size <= 4, 'a few files at most stay in memory');
+
+    // ---------- what the assistant's notes search adds: Google looks inside the files ----------
+    const also = await acc.driveAlso('combien de chèques de caution');
+    assert.deepStrictEqual(also.map((x) => [x.kind, x.fileId, x.id, x.title, x.partial]), [['drive', 'longL0001', null, LONG.name, undefined]]);
+    assert.match(also[0].snippets[0], /read_drive_file/); assert.match(also[0].from, /partagé par Anne Martin/);
+    for (const restricted of ['caution type:mail', '#ski caution', 'caution dossier:Projets', '-caution', 'le de la']) assert.deepStrictEqual(await acc.driveAlso(restricted), [], restricted);
+    assert.deepStrictEqual(await acc.driveAlso('caution', { folder: '@Cours' }), [], 'a search limited to a folder of the notes');
+    assert.strictEqual((await acc.driveAlso('caution type:drive')).length, 1);
+    assert.deepStrictEqual(await acc.driveAlso('caution apres:2027-01-01'), [], 'the dates of the query are kept');
+    // the search of the API-key engine: the notes, then the Drive; a file known by its name is given once
+    const S = require(repo + '/lib/search');
+    vault.assistantDrive = { also: (q, o) => acc.driveAlso(q, o) };
+    const { runTool } = require(repo + '/lib/ai');
+    const viaTool = await runTool(vault, 'search_notes', { query: 'réunion' });
+    const docId = drive().find((i) => i.title === 'Compte rendu de réunion').id;
+    assert.deepStrictEqual(viaTool.filter((r) => r.id === docId).map((r) => r.kind), ['drive'], 'once, as Google gives it');
+    assert.ok(viaTool.some((r) => r.fileId === 'longL0001'));
+    assert.deepStrictEqual(S.withDrive([{ id: 'a' }, { id: 'b' }], [{ id: 'b', kind: 'drive' }, { id: null, kind: 'drive' }]), [{ id: 'a' }, { id: 'b', kind: 'drive' }, { id: null, kind: 'drive' }]);
+    assert.deepStrictEqual(S.withDrive([{ id: 'a' }], []), [{ id: 'a' }]);
+    // Google does not answer in time: the notes are still searched, and the assistant is told the Drive was not
+    const realSearch = acc.deps.google.search;
+    acc.deps.google.search = (t, w, { signal }) => new Promise((ok, ko) => signal.addEventListener('abort', () => ko(new Error('aborted'))));
+    const slow = await acc.driveAlso('caution', { timeoutMs: 80 });
+    assert.deepStrictEqual([slow.length, slow[0].id, slow[0].title], [1, null, 'Google Drive non consulté']);
+    assert.match(slow[0].snippets[0], /pas répondu à temps/);
+    acc.deps.google.search = realSearch;
+    delete vault.assistantDrive;
     assert.ok(!drive().some((i) => i.content.includes('Loyer')), 'what was read is not kept');
 
     // ---------- my own files too: signing in again reuses the client kept with the account ----------
@@ -225,7 +299,7 @@ google.listen(0, '127.0.0.1', async () => {
     assert.deepStrictEqual(seen.grants, ['refresh_token']);
     assert.strictEqual(acc.list().find((x) => x.id === id).error, null);
     assert.strictEqual(acc.list().find((x) => x.id === id).relogin, false);
-    revoked = true; acc.gtok.clear();
+    revoked = true; acc.gtok.clear(); acc.dtext.clear();
     // noticed while reading a file: said on the account at once, with « Reconnecter »
     await assert.rejects(() => acc.driveRead({ fileId: 'docA00001' }), /reconnecte le compte/);
     assert.deepStrictEqual([acc.list().find((x) => x.id === id).relogin, /Reconnecter/.test(acc.list().find((x) => x.id === id).error)], [true, true]);
@@ -345,15 +419,35 @@ google.listen(0, '127.0.0.1', async () => {
       assert.deepStrictEqual(sd.results.map((x) => x.fileId), ['docA00001', 'ailleurs1']);
       assert.strictEqual((await m1.call('read_drive_file', { id: sd.results[0].id })).text, TEXTS.docA00001);
       assert.strictEqual((await m1.call('read_drive_file', { fileId: 'ailleurs1' })).error.includes('introuvable'), true);
+      // the notes search of the assistant also asks Google, which looks inside the files
+      const sn = await m1.call('search_notes', { query: 'caution ménage' });
+      assert.deepStrictEqual(sn.filter((x) => x.kind === 'drive').map((x) => x.fileId), ['longL0001']);
+      assert.deepStrictEqual((await m1.call('search_notes', { query: 'caution type:mail' })).filter((x) => x.kind === 'drive'), []);
+      const part = await m1.call('read_drive_file', { fileId: 'longL0001' });
+      assert.deepStrictEqual([part.text.length, part.next_offset, part.total], [40000, 40000, LONG_TEXT.length], 'never more than one part at a time');
+      assert.strictEqual((await m1.call('read_drive_file', { fileId: 'longL0001', offset: 80000 })).text, LONG_TEXT.slice(80000));
+      const found2 = await m1.call('read_drive_file', { fileId: 'longL0001', query: 'caution' });
+      assert.match(found2.passages[0].text, /200 € pour le ménage/); assert.strictEqual(found2.text, undefined);
+      assert.ok(init.instructions.includes('Look everywhere'));
+      assert.ok(tools.find((x) => x.name === 'propose_profile_update').inputSchema.properties.replaces, 'a correction of the profile can be proposed');
+      for (const k of ['query', 'offset']) assert.ok(tools.find((x) => x.name === 'read_drive_file').inputSchema.properties[k], k);
+      // a line of the profile corrected by the assistant: proposed with the line it replaces, written only when accepted
+      const prop = await m1.call('propose_profile_update', { section: 'Projets', fact: 'Vacances au ski : deux chèques de caution', reason: 'document partagé du Drive', replaces: 'un chèque de caution' });
+      assert.strictEqual(prop.status, 'proposé'); assert.strictEqual(prop.suggestion.replaces, 'un chèque de caution');
       await m2.rpc('initialize', { protocolVersion: '2025-06-18' });
       assert.match((await m2.call('search_drive', { query: 'budget' })).error, /application Cortex ouverte/);
+      assert.ok(Array.isArray(await m2.call('search_notes', { query: 'caution' })), 'without the app the notes are still searched');
     } finally { m1.child.kill(); m2.child.kill(); }
 
     // the two engines know the tools, as reading tools
     const aiClaude = require(repo + '/lib/ai-claude');
     for (const t of ['search_drive', 'read_drive_file']) assert.ok(aiClaude.READ_TOOLS.includes(t), t);
     assert.ok(aiClaude.describe('mcp__cortex__read_drive_file', { id: hitId }).label);
-    for (const sys of [aiClaude.SYSTEM, require(repo + '/lib/ai').SYSTEM]) assert.ok(sys.includes('search_drive') && sys.includes('read_drive_file'));
+    for (const sys of [aiClaude.SYSTEM, require(repo + '/lib/ai').SYSTEM]) {
+      assert.ok(sys.includes('search_drive') && sys.includes('read_drive_file'));
+      assert.ok(sys.includes('Cherche partout avant de conclure') && sys.includes('replaces'), 'look everywhere, and correct the profile');
+    }
+    assert.match(aiClaude.describe('mcp__cortex__read_drive_file', { id: hitId, query: 'caution' }).label, /caution/);
     console.log('google drive: OK');
   } catch (e) { console.error(e); process.exitCode = 1; }
   google.close(); google.closeAllConnections?.();

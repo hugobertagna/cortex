@@ -104,7 +104,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     onItems: (ids) => semantic.notesChanged(ids),
   });
   // Google Drive for the assistant (mcp.js through the routes, lib/ai.js directly): search, and the text of one file. Read only.
-  vault.assistantDrive = { search: (query, opts) => accounts.driveSearch(query, opts), read: (ref) => accounts.driveRead(ref) };
+  vault.assistantDrive = { search: (query, opts) => accounts.driveSearch(query, opts), read: (ref) => accounts.driveRead(ref), also: (query, opts) => accounts.driveAlso(query, opts) };
   vault.profileSuggest = (args) => { const r = profile.suggest(args); profileChanged(); return r; };
 
   // ---------- facts from the mails (off by default, per PC): lib/deduce.js ----------
@@ -864,7 +864,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     if (p === '/api/profile/create' && m === 'POST') { profile.create(); return send(res, 200, { ok: true, id: PROFILE_ID }); }
     if (p === '/api/profile/suggest' && m === 'POST') { // from the MCP server (Claude account engine)
       const b = await readBody(req, 64 * 1024);
-      try { return send(res, 200, vault.profileSuggest({ section: b.section, fact: b.fact, reason: b.reason, fiche: b.fiche })); } catch (e) { return send(res, 400, { error: e.message }); }
+      try { return send(res, 200, vault.profileSuggest({ section: b.section, fact: b.fact, reason: b.reason, fiche: b.fiche, replaces: b.replaces })); } catch (e) { return send(res, 400, { error: e.message }); }
     }
     if (p === '/api/profile/accept' && m === 'POST') {
       const { id, fact, section } = await readBody(req);
@@ -1060,9 +1060,12 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     if (p === '/api/drive/search' && m === 'GET') {
       try { return send(res, 200, await accounts.driveSearch(q.get('q') || '', { limit: Number(q.get('limit')) || 20 })); } catch (e) { return send(res, 400, { error: e.message }); }
     }
+    if (p === '/api/drive/also' && m === 'GET') { // what the assistant's search adds from Google Drive: never an error
+      return send(res, 200, { results: await accounts.driveAlso(q.get('q') || '', { folder: q.get('folder') || null, limit: Number(q.get('limit')) || 8 }) });
+    }
     if (p === '/api/drive/read' && m === 'POST') {
-      const { id, fileId, account } = await readBody(req);
-      try { return send(res, 200, await accounts.driveRead({ id, fileId, account })); } catch (e) { return send(res, 400, { error: e.message }); }
+      const { id, fileId, account, offset, max, query } = await readBody(req);
+      try { return send(res, 200, await accounts.driveRead({ id, fileId, account, offset, max, query })); } catch (e) { return send(res, 400, { error: e.message }); }
     }
     if (p === '/api/accounts/sync' && m === 'POST') {
       const { id } = await readBody(req);

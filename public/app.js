@@ -3290,8 +3290,10 @@ document.addEventListener('click', () => { if (!$('#aiModelMenu').classList.cont
 // ---------- "Moi": the user's profile note; the assistant proposes facts, the user decides ----------
 const PROFILE_PROMPTS = {
   interview: "Complète mon profil : regarde ce que tu sais déjà de moi et pose-moi une question à la fois sur ce qui manque.",
-  notes: "Parcours mes notes (vue d'ensemble, recherches, lectures ciblées) et propose avec propose_profile_update les faits durables sur moi que tu y trouves : compétences, matériel et outils, projets en cours, objectifs, préférences. Au plus 10 propositions, les plus sûres d'abord, chacune avec sa source. Termine par un court résumé de ce que tu as proposé.",
+  // everything Cortex knows, not only the notes: the mailboxes, calendars and Drive connected since the profile was written
+  brain: "Complète mon profil avec tout ce que tu peux lire de moi, source par source : 1) mes notes et mes dossiers branchés (vue d'ensemble, recherches, lectures ciblées) ; 2) mes mails, boîte par boîte (list_mails, puis search_notes avec type:mail sur les sujets qui reviennent : inscriptions, abonnements, école, clubs, achats) ; 3) mon agenda (list_events sur les trois derniers mois et les trois prochains : ce qui revient chaque semaine, clubs, cours, engagements) ; 4) mon Google Drive s'il est connecté (search_drive sur mes études, mes projets, mes activités, puis read_drive_file avec query sur les documents utiles). Le profil joint te dit ce qui est déjà noté : ne propose rien en double. Propose avec propose_profile_update les faits durables que tu trouves (études et compétences, matériel et outils, projets en cours, objectifs, activités et clubs, logement, habitudes, préférences), chacun avec sa source dans reason ; quand une source récente contredit une ligne du profil, propose la correction avec replaces. Au plus 15 propositions, les plus sûres d'abord, rien sur d'autres personnes. Termine par un court résumé : ce que tu as proposé, d'où ça vient, et ce que tu n'as pas pu lire.",
 };
+const DEDUCE_TIP = "L'assistant relit tes notes, tes mails, ton agenda et ton Google Drive, et propose ce qu'il y apprend sur toi : tu acceptes ou non chaque ligne";
 async function loadProfile() {
   const p = await api('/api/profile').catch(() => null);
   if (!p) return;
@@ -3949,9 +3951,9 @@ function renderAiEmpty() {
     ? ['Résume cette note en 5 points', 'Quelles notes sont liées à celle-ci et pourquoi ?', 'Quelles pistes restent à tester ici ?']
     : ["Qu'est-ce que je sais sur OAuth ? Cite mes notes", 'Quels findings ai-je confirmés, par programme ?', 'Quels liens entre mes cours et mes hunts ?'];
   const intro = profileState.filled
-    ? '<div class="ai-profile-intro"><div class="row"><button class="btn-ghost small" data-interview="1" title="L\'assistant te pose des questions sur ce qui manque à ton profil et note tes réponses">Compléter mon profil</button></div></div>'
+    ? `<div class="ai-profile-intro"><div class="row"><button class="btn-ghost small" data-interview="1" title="L'assistant te pose des questions sur ce qui manque à ton profil et note tes réponses">Compléter mon profil</button><button class="btn-ghost small" data-q="${esc(PROFILE_PROMPTS.brain)}" title="${DEDUCE_TIP}">Déduire de mon cerveau</button></div></div>`
     : `<div class="ai-profile-intro"><b>Apprends-lui qui tu es</b>Ta note « Moi » dit à l'assistant ce que tu sais faire, ce que tu as, tes projets et tes objectifs : il s'en sert pour te répondre. Il propose des ajouts, tu décides.
-      <div class="row"><button class="btn-ghost small" data-interview="1">Compléter mon profil</button><button class="btn-ghost small" data-q="${esc(PROFILE_PROMPTS.notes)}">Déduire de mes notes</button></div></div>`;
+      <div class="row"><button class="btn-ghost small" data-interview="1">Compléter mon profil</button><button class="btn-ghost small" data-q="${esc(PROFILE_PROMPTS.brain)}" title="${DEDUCE_TIP}">Déduire de mon cerveau</button></div></div>`;
   $('#aiLog').innerHTML = `<div class="ai-empty"><b>Demande à ton cerveau</b>Claude cherche dans tes notes, les lit et répond en citant ses sources.
     <div class="ai-sugg">${sugg.map((s) => `<button data-q="${esc(s)}">${esc(s)}</button>`).join('')}</div>${intro}</div>`;
 }
