@@ -32,6 +32,7 @@ const office = require('./lib/office'); // the assistant's right to edit the ope
 const officePdf = require('./lib/office-pdf'); // Word, Excel, PowerPoint -> PDF with the Office program or LibreOffice
 const officePreview = require('./lib/office-preview'); // faithful preview of Excel and PowerPoint files (PDF cache of this PC)
 const { CloudCheck } = require('./lib/cloud');
+const onlyoffice = require('./lib/onlyoffice'); // the Excel / PowerPoint editor: downloaded on demand, served on its own origin
 
 // Which engine answers: the Claude account when signed in, else an API key if one is set.
 async function aiEngines() {
@@ -342,6 +343,30 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     return serveFile(res, full, headers);
   }
 
+  // ---------- the Excel / PowerPoint editor (ONLYOFFICE): its own origin on this PC, never in mode serveur ----------
+  let ooEditor = null; // the promise of its server, started the first time the page asks for the editor
+  const ooStart = () => {
+    if (!ooEditor) {
+      ooEditor = onlyoffice.startEditorServer({ allowedParents: [`http://127.0.0.1:${PORT}`, `http://localhost:${PORT}`] })
+        .catch((e) => { ooEditor = null; throw e; });
+    }
+    return ooEditor;
+  };
+  const ooStatus = async (fromAfar = false) => {
+    const st = onlyoffice.status();
+    if (fromAfar) return { ...st, available: false, reason: "L'éditeur Excel et PowerPoint ne s'ouvre que sur le PC où Cortex tourne, pas à distance." };
+    if (!st.installed) return { ...st, available: true, editorUrl: null };
+    try { return { ...st, available: true, editorUrl: (await ooStart()).url }; }
+    catch (e) { return { ...st, available: false, reason: "L'éditeur n'a pas pu démarrer : " + e.message }; }
+  };
+  const OFFICE_MIME = {
+    docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  };
+  const OFFICE_APP = { docx: 'Word', xlsx: 'Excel', pptx: 'PowerPoint' };
+  const officeExt = (id) => (/\.(docx|xlsx|pptx)$/i.exec(String(id)) || [])[1]?.toLowerCase() || null;
+
   // ---------- API ----------
   async function api(req, res, url) {
     const p = url.pathname;
@@ -578,35 +603,69 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       return send(res, 200, { ok: true, id: n.id, mtime: n.mtime });
     }
     // ---------- Word, Excel and PowerPoint files ----------
+    // A file that is online only is never read (that would download it): its attributes, or its text never read, say so.
+    const cloudOnly = async (n) => {
+      if (n.textStatus === 'cloud') return true;
+      vault.cloud = vault.cloud || new CloudCheck();
+      return vault.cloud.isCloudOnly(n.file);
+    };
+    // the Excel / PowerPoint editor: its state, and its download when the user asks for it (never on its own)
+    if (p === '/api/onlyoffice' && m === 'GET') return send(res, 200, await ooStatus(req.cortexRemote));
+    if (p === '/api/onlyoffice/install' && m === 'POST') {
+      if (req.cortexRemote) return send(res, 400, { error: (await ooStatus(true)).reason });
+      if (!onlyoffice.isInstalled() && !onlyoffice.status().installing) {
+        let last = 0;
+        const tell = async (extra = {}) => broadcast({ type: 'onlyoffice', ...(await ooStatus()), ...extra });
+        onlyoffice.install({ onProgress: (pr) => { const now = Date.now(); if (now - last > 300) { last = now; broadcast({ type: 'onlyoffice', installing: true, installed: false, step: pr.step, percent: pr.percent }); } } })
+          .then(() => tell(), (e) => tell(e.message === 'Annulé' ? { cancelled: true } : { error: e.message }));
+      }
+      return send(res, 200, await ooStatus());
+    }
+    if (p.startsWith('/api/onlyoffice/') && req.cortexRemote) return send(res, 400, { error: (await ooStatus(true)).reason });
+    if (p === '/api/onlyoffice/cancel' && m === 'POST') { onlyoffice.cancel(); return send(res, 200, { ok: true }); }
+    if (p === '/api/onlyoffice/remove' && m === 'POST') {
+      try { await onlyoffice.remove(); } catch (e) { return send(res, 400, { error: e.message }); }
+      return send(res, 200, await ooStatus());
+    }
     const officeFail = (e) => send(res, e.status || (e.code === 'locked' ? 423 : 500), { error: e.message, ...(e.cloud ? { cloud: true } : {}), ...(e.code === 'locked' ? { code: 'locked' } : {}) });
     if (p === '/api/office' && m === 'GET') {
       const id = String(q.get('id') || '');
       const n = vault.notes.get(id);
-      if (!n || n.kind !== 'doc' || !/\.docx$/i.test(n.file)) return send(res, 404, { error: 'Document introuvable' });
+      const ext = n && n.kind === 'doc' ? officeExt(n.file) : null;
+      if (!ext) return send(res, 404, { error: 'Document introuvable' });
       if (n.textStatus === 'pending') return send(res, 409, { error: 'Lecture du document en cours : réessaie dans quelques secondes', pending: true }); // the page waits for its 'change' event
-      if (n.textStatus === 'cloud') return send(res, 409, { error: "Ce document n'est pas encore lu (fichier en ligne) : ouvre-le d'abord", cloud: true });
+      if (n.textStatus === 'cloud' || (ext !== 'docx' && await cloudOnly(n))) return send(res, 409, { error: "Ce document n'est pas encore lu (fichier en ligne) : ouvre-le d'abord", cloud: true });
       vault.trackFile(id);
       let buf, st;
       try { const full = vault.safePath(id); buf = fs.readFileSync(full); st = fs.statSync(full); } catch { return send(res, 404, { error: 'Document introuvable' }); }
       // X-Mtime: the page tells its own saves (same mtime as the PUT answer) from changes made elsewhere
-      res.writeHead(200, { 'Content-Type': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'X-Mtime': String(st.mtimeMs) });
+      res.writeHead(200, { 'Content-Type': OFFICE_MIME[ext], 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'X-Mtime': String(st.mtimeMs) });
       return res.end(buf);
     }
     if (p === '/api/office' && m === 'PUT') {
       // baseMtime: the mtime of the file the editor's bytes come from; changed since -> 409 conflict, nothing written
       // fromDisk: the page puts back the disk's version it had set aside (« Prendre celle du disque »)
       const { id, data, typing, baseMtime, fromDisk } = await readBody(req, 60 * 1024 * 1024); // base64 of up to 40 MB
-      if (!id || typeof data !== 'string' || !/\.docx$/i.test(String(id))) return send(res, 400, { error: 'id (.docx) and data required' });
+      const ext = officeExt(id);
+      if (!id || typeof data !== 'string' || !ext) return send(res, 400, { error: 'id (.docx, .xlsx, .pptx) and data required' });
+      const buf = Buffer.from(data, 'base64');
+      // what the Excel / PowerPoint editor gives back is checked before it replaces the file: a zip with its main part
+      if (ext !== 'docx') {
+        const main = { xlsx: 'xl/workbook.xml', pptx: 'ppt/presentation.xml' }[ext];
+        let ok = false;
+        try { ok = require('./lib/ooxml').readZip(buf).names.includes(main); } catch { /* not a zip */ }
+        if (!ok) return send(res, 400, { error: "Le fichier rendu par l'éditeur n'est pas un " + OFFICE_APP[ext] + ' valide : rien n\'a été écrit' });
+      }
       if (baseMtime != null) {
         let now = null;
         try { now = fs.statSync(vault.safePath(String(id))).mtimeMs; } catch { /* gone: writeOffice says so */ }
         if (now != null && now !== Number(baseMtime)) return send(res, 409, { error: 'Le document a changé sur le disque', conflict: true, mtime: now });
       }
       try {
-        const n = vault.writeOffice(String(id), Buffer.from(data, 'base64'), { reason: fromDisk ? 'external' : 'edit', typing: !!typing && !fromDisk });
+        const n = vault.writeOffice(String(id), buf, { reason: fromDisk ? 'external' : 'edit', typing: !!typing && !fromDisk });
         return send(res, 200, { ok: true, mtime: n.mtime });
       } catch (e) {
-        if (e.code === 'locked') return send(res, 423, { error: 'Le document est ouvert dans Word : ferme-le pour enregistrer depuis Cortex', code: 'locked' });
+        if (e.code === 'locked') return send(res, 423, { error: 'Le document est ouvert dans ' + OFFICE_APP[ext] + ' : ferme-le pour enregistrer depuis Cortex', code: 'locked' });
         return send(res, 400, { error: e.message });
       }
     }
@@ -626,12 +685,6 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       const { chatId, id, ops } = await readBody(req);
       try { return send(res, 200, office.edit(vault, String(chatId || ''), String(id || ''), ops)); } catch (e) { return officeFail(e); }
     }
-    // A file that is online only is never read (that would download it): its attributes, or its text never read, say so.
-    const cloudOnly = async (n) => {
-      if (n.textStatus === 'cloud') return true;
-      vault.cloud = vault.cloud || new CloudCheck();
-      return vault.cloud.isCloudOnly(n.file);
-    };
     // the faithful preview of a workbook or a deck (the current file, or a version of its history with ts): PDF bytes
     if (p === '/api/office/preview' && m === 'GET') {
       const id = String(q.get('id') || '');
@@ -1123,7 +1176,9 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       const rel = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
       const full = path.resolve(PUBLIC, rel);
       if (!full.startsWith(PUBLIC + path.sep)) return send(res, 404, { error: 'Not found' });
-      return serveFile(res, full, { 'Cache-Control': 'no-cache' });
+      // frames: Cortex's own (PDF, previews) and this PC's (the Excel / PowerPoint editor, on its own port); a frame can never be sent to the internet
+      const frames = /\.html$/i.test(full) ? { 'Content-Security-Policy': "frame-src 'self' blob: data: http://127.0.0.1:*" } : {};
+      return serveFile(res, full, { 'Cache-Control': 'no-cache', ...frames });
     } catch (e) {
       return send(res, 500, { error: e.message });
     }
@@ -1138,7 +1193,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
         accounts.start();
         const url = `http://localhost:${PORT}`;
         log(`Cortex prêt → ${url} | Vault: ${VAULT_DIR} | Notes: ${vault.notes.size}`);
-        resolve({ server, url, port: PORT, vault, accounts, actions, close: () => { term.killAll(); watcher.close(); server.close(); } });
+        resolve({ server, url, port: PORT, vault, accounts, actions, close: () => { term.killAll(); watcher.close(); server.close(); if (ooEditor) ooEditor.then((e) => e.close(), () => {}); } });
       };
       server.once('error', (err) => {
         if (err.code === 'EADDRINUSE' && fallbackPort) { server.listen(0, '127.0.0.1', onListening); }

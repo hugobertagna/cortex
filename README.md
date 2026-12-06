@@ -59,7 +59,7 @@ Tout reste en fichiers `.md` (et `.pdf`) sur ton disque : aucun compte obligatoi
 | 🖥 **Plusieurs PC** | Un même vault (par exemple dans OneDrive) sur tous tes PC. Les volumes sont enregistrés par ce qu'ils sont (« OneDrive personnel → Projets ») : branchés une fois, ils le sont sur chaque PC, même à un autre chemin ; le disque d'un seul PC apparaît « sur PC fixe » sur les autres. Chaque PC garde ses index et caches (`~/.cortex/data`), donc pas de conflits OneDrive. Comptes mail et agenda partagés entre tes PC, chiffrés par ton mot de passe Cortex, tapé une fois par PC (le même que pour l'accès à distance). Notes modifiées sur deux PC à la fois (copies `Note-NOMDUPC.md` de OneDrive) : comparaison côte à côte, garder une version ou fusionner. Catalogue partagé : chaque PC publie la liste de ses fichiers locaux, que les autres PC et l'assistant peuvent chercher (`type:pc`, « où est mon schéma de carte ? » → « sur ton PC fixe, dans D:\Projets\… »). |
 | 📎 **Documents** | Word (.docx), Excel (.xlsx), PowerPoint (.pptx), LibreOffice (.odt/.ods/.odp), .txt et .csv des sources sont lus comme les PDF : texte affiché, cherchable, lu par l'assistant, bouton « Ouvrir dans Word/Excel… ». Les fichiers OneDrive / Google Drive « en ligne uniquement » ne sont jamais téléchargés sans ton accord. |
 | 📝 **Éditeur Word** | Les .docx s'éditent dans Cortex (enregistrement automatique, gestion des conflits), l'assistant peut modifier le Word ouvert, historique des Word et PDF avec restauration, bouton « Exporter en PDF ». |
-| 📊 **Excel et PowerPoint** | Aperçu fidèle (le fichier converti en PDF sur ton PC par Excel, PowerPoint ou LibreOffice, gardé en cache hors du vault), l'assistant peut modifier le classeur ou la présentation ouverts (cellules, formules, mise en forme, feuilles ; texte, notes, diapos), historique avec aperçu et restauration, bouton « Exporter en PDF ». |
+| 📊 **Excel et PowerPoint** | Aperçu fidèle (le fichier converti en PDF sur ton PC par Excel, PowerPoint ou LibreOffice, gardé en cache hors du vault), l'assistant peut modifier le classeur ou la présentation ouverts (cellules, formules, mise en forme, feuilles ; texte, notes, diapos), historique avec aperçu et restauration, bouton « Exporter en PDF ». Bouton **Modifier** : le fichier s'ouvre dans ONLYOFFICE, un éditeur complet en français, téléchargé une fois à ta demande et tenu à l'écart de tes notes et d'Internet ; Ctrl+S, enregistrement automatique, conflits et historique comme pour Word. |
 | ≈ **Recherche par le sens** | Optionnelle et 100 % locale : retrouve une note par son sujet même avec d'autres mots (« où sont sauvegardés mes fichiers ? » → ta note sur restic). Un modèle multilingue (~280 Mo, téléchargé une fois) tourne sur ton PC ; l'assistant s'en sert aussi. |
 | ↺ **Historique des versions** | Chaque note garde ses versions précédentes (au plus une toutes les 10 min pendant la frappe, toujours avant une modif de l'IA ou hors de Cortex) : comparaison ligne à ligne et restauration en un clic. |
 | ☑ **Tableau de bord** | La page d'accueil : ta semaine en colonnes (agenda, tâches, devoirs, retards), les devoirs par matière, les tâches par échéance, les projets et leur avancement. Ajout rapide en français (« DM de maths pour jeudi »), au clavier, à la voix ou par l'assistant. Une tâche reste une case à cocher Markdown dans tes notes (`- [ ] texte 📅 2026-12-10`, compatible Obsidian Tasks). |
@@ -263,10 +263,12 @@ cortex/
 │   ├── tasks.js         Tâches, devoirs et projets : les cases à cocher des notes (tableau de bord)
 │   ├── hubs.js          Génération des hubs (par dossier) et thèmes transverses
 │   ├── pdf.js           Extraction texte des PDF (pdf.js) + cache
+│   ├── onlyoffice.js    Éditeur Excel / PowerPoint (ONLYOFFICE) : téléchargement vérifié, serveur sur une origine à part
 │   ├── ai.js            Moteur IA « clé API » (Messages API, boucle d'outils)
 │   ├── ai-claude.js     Moteur IA « compte Claude » (Claude Code headless + MCP)
 │   └── term.js          Terminal (node-pty)
-├── public/              Interface (HTML/CSS/JS sans build) : app.js, dashboard.js (accueil), brain3d.js (three.js), style.css
+├── public/              Interface (HTML/CSS/JS sans build) : app.js, dashboard.js (accueil), office-edit.js (Excel / PowerPoint), brain3d.js (three.js), style.css
+├── editor/              Éditeurs empaquetés par `npm run build:editor` : cortex-docx.jsx (Word), onlyoffice/ (page d'ONLYOFFICE, AGPL-3.0)
 ├── electron/            Appli desktop : main.js, preload.js (pont sécurisé), server-proc.js (serveur isolé)
 └── vault/               Vault d'exemple copié au premier lancement (Bienvenue, modèles, CLAUDE.md)
 ```
@@ -300,6 +302,7 @@ Sécurité : Cortex n'écoute que sur ce PC (127.0.0.1) ; une requête qui arriv
 - Les fichiers servis (images, PDF) doivent être dans le vault ou une source ; aperçu Markdown nettoyé par DOMPurify ; images en CSP `sandbox`.
 - Clé API chiffrée par Windows, jamais renvoyée à la page ; la connexion Claude de Cortex est isolée de ton Claude Code personnel.
 - Les suppressions vont dans `<vault>/.trash/` (récupérables).
+- L'éditeur Excel / PowerPoint (ONLYOFFICE) est du code tiers : il ne se télécharge que si tu le demandes (un commit précis, vérifié par une empreinte), tourne sur **une adresse à part** de ton PC avec une politique qui lui interdit tout réseau, et ne reçoit que le fichier ouvert. Un cadre de Cortex ne peut pas être envoyé sur Internet. Détails et limites : [editor/onlyoffice/README.md](editor/onlyoffice/README.md).
 - Seuls les extraits que l'assistant lit partent chez Anthropic, et uniquement quand tu poses une question.
 
 ## Développement
@@ -318,4 +321,6 @@ L'interface n'a pas d'étape de build : modifie `public/` et recharge.
 
 ## Licence
 
-[MIT](LICENSE)
+Cortex est sous licence [MIT](LICENSE).
+
+Une exception : le dossier [`editor/onlyoffice/`](editor/onlyoffice/README.md) (la page qui fait tourner l'éditeur Excel / PowerPoint, et le fichier `public/vendor-built/oo-host.js` qui en est construit) est sous [AGPL-3.0](editor/onlyoffice/LICENSE), comme le code d'[onlyoffice-web-comp](https://github.com/electroluxcode/onlyoffice-web-comp) qu'il reprend. L'éditeur ONLYOFFICE lui-même (AGPL-3.0, Ascensio System SIA) n'est ni dans ce dépôt ni dans l'installeur : il est téléchargé chez toi, à ta demande. ONLYOFFICE est une marque d'Ascensio System SIA ; Cortex n'est ni affilié à ONLYOFFICE ni approuvé par lui.

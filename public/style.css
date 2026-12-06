@@ -1008,3 +1008,21 @@ body.drop-pdf::after { content: 'Dépose le PDF pour l\'ajouter au cerveau'; pos
 .remote-row { display: flex; gap: 8px; align-items: center; margin-top: 10px; font-size: 13px; }
 .remote-row input[type=password] { flex: 1; background: var(--bg); border: 1px solid var(--line2); border-radius: 6px; padding: 6px 8px; color: var(--fg); font: inherit; }
 .remote-row.end { justify-content: flex-end; }
+
+/* ---------- Excel / PowerPoint in the editor (ONLYOFFICE, a frame on its own origin) ---------- */
+.doc-office { flex: 1; min-height: 0; position: relative; border-top: 1px solid var(--line); background: var(--bg1); }
+.oo-frame { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.oo-wait { position: absolute; inset: 0; z-index: 1; display: grid; place-items: center; background: var(--bg1); color: var(--fg2); font-size: 13px; }
+#docSaveNow:disabled { opacity: .45; cursor: default; }
+.oo-box { width: 540px; max-width: calc(100vw - 32px); }
+.oo-facts { margin: 0; padding: 0 0 0 18px; display: flex; flex-direction: column; gap: 7px; font-size: 12.5px; line-height: 1.55; color: var(--fg2); }
+.oo-facts b { color: var(--fg); font-weight: 600; }
+.oo-page { margin: 0; font-size: 11.5px; color: var(--fg3); overflow-wrap: anywhere; user-select: text; }
+.oo-page:has(#ooPage:empty) { display: none; }
+.oo-progress { height: 6px; border-radius: 3px; background: var(--bg3); overflow: hidden; }
+.oo-progress > div { width: 0; height: 100%; border-radius: 3px; background: var(--accent); transition: width .3s cubic-bezier(.16, 1, .3, 1); }
+.oo-step { min-height: 17px; font-size: 12px; color: var(--fg2); font-variant-numeric: tabular-nums; }
+.oo-step.error { color: var(--crit); }
+.oo-step:empty { display: none; }
+.oo-left { margin-right: auto; }
+@media (prefers-reduced-motion: reduce) { .oo-progress > div { transition: none; } }

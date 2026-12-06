@@ -1,6 +1,7 @@
 // Cortex desktop shell: runs the local server in a utility process and shows it in an app window.
 'use strict';
 const { app, BrowserWindow, Menu, shell, dialog, clipboard, utilityProcess, screen, ipcMain, safeStorage } = require('electron');
+const { localFrameUrl } = require('../lib/onlyoffice'); // where a frame may go: this PC only
 const fs = require('fs');
 const path = require('path');
 
@@ -260,6 +261,11 @@ function createWindow() {
     if (isApp(url)) return;
     e.preventDefault();
     if (isWeb(url)) shell.openExternal(url);
+  });
+  // A frame (the Excel / PowerPoint editor, a PDF) only shows pages of this PC: it is never sent to the internet,
+  // so nothing can leave in the address of a frame. The pages say the same with frame-src; this is the second lock.
+  win.webContents.on('will-frame-navigate', (e) => {
+    if (!e.isMainFrame && !localFrameUrl(e.url)) e.preventDefault();
   });
   win.loadURL(srv ? srv.url : SPLASH);
 }

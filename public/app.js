@@ -669,6 +669,11 @@ async function openNote(id, { push = true } = {}) {
     if (location.hash !== back) history.replaceState(null, '', back);
     return;
   }
+  if (window.OfficeEdit && OfficeEdit.current() !== id && !await OfficeEdit.leave()) { // the same for an Excel / PowerPoint file in its editor
+    const back = '#/' + encodeURI(OfficeEdit.current());
+    if (location.hash !== back) history.replaceState(null, '', back);
+    return;
+  }
   let note;
   try { note = await api('/api/note?id=' + encodeURIComponent(id)); }
   catch { toast('Note introuvable : ' + id); return; }
@@ -730,6 +735,7 @@ $('#editor').addEventListener('input', () => {
 window.addEventListener('beforeunload', (e) => {
   if (state.current?.dirty) { save(); e.preventDefault(); }
   if (docState.dirty || docState.saving) { flushDocSave(); e.preventDefault(); }
+  if (window.OfficeEdit?.isDirty()) { OfficeEdit.save(); e.preventDefault(); }
 });
 
 async function refreshCurrentMeta() {
@@ -1690,6 +1696,7 @@ function showDoc(note) {
   const doc = note.kind === 'doc';
   $('#docPane').classList.toggle('hidden', !doc);
   $('#docReveal').classList.remove('hidden');
+  window.OfficeEdit?.toolbar(note);
   if (!doc) return;
   renderDocInfo(note);
   $('#docOpen').textContent = 'Ouvrir dans ' + (DOC_APP[note.docType] || 'son application');
@@ -1708,6 +1715,7 @@ function showDoc(note) {
   // Excel / PowerPoint: the faithful preview; online only: the text view and « Lire ce fichier », nothing is converted
   if (PREVIEW_TYPES.includes(note.docType)) {
     pvState.id = note.id; // Claude may edit it while it is open: released when it is left
+    if (window.OfficeEdit?.isOpen(note.id)) { OfficeEdit.onDiskChange(note); return; } // in its editor: it stays, and takes the disk's version if it can
     if (note.textStatus !== 'cloud') { showDocPreview(note); return; }
     pvState.gen++;
     Object.assign(pvState, { mtime: 0, mode: 'cloud', notice: '' });
@@ -1791,6 +1799,7 @@ async function showDocPreview(note) {
 function closeDocPreview() {
   const id = pvState.id;
   if (!id) return;
+  window.OfficeEdit?.drop(); // its editor goes with it (what it had to write was written by OfficeEdit.leave)
   api('/api/office/release', { method: 'POST', body: { chatId: aiState.chatId, id } }).catch(() => {});
   pvState.gen++;
   Object.assign(pvState, { id: null, mtime: 0, mode: null, notice: '', claudeBusy: false });
@@ -1933,7 +1942,8 @@ async function exportDocPdf() {
   const label = btn.textContent;
   btn.textContent = 'Conversion en PDF… (jusqu’à une minute)';
   try {
-    if (word) { // the PDF shows what is on the screen (Excel / PowerPoint: nothing to save, the file is what is shown)
+    if (window.OfficeEdit?.isOpen(id) && !await OfficeEdit.save()) { toast('Export annulé : le fichier n’a pas pu être enregistré', 4000); return; }
+    if (word) { // the PDF shows what is on the screen (Excel / PowerPoint: the file, written just above if its editor is open)
       await flushDocSave();
       if (docState.dirty || docState.conflict) { toast('Export annulé : le document n’a pas pu être enregistré' + (docState.lastError ? ' (' + docState.lastError + ')' : ''), 4000); return; }
     }
@@ -2060,6 +2070,7 @@ $('#docConflict').addEventListener('click', async (e) => {
 // Claude edits the open file (id: the note sent with the message). Word: edits saved first, read-only with a banner,
 // reloaded when it is done. Excel / PowerPoint: nothing to save, the banner, then the preview of the new state
 async function docClaudeStart(id) {
+  if (id && window.OfficeEdit?.isOpen(id)) return OfficeEdit.claudeStart(); // in its editor: saved first, then read-only
   if (id && id === pvState.id) {
     if (pvState.mode === 'cloud') return false; // online only: Claude cannot edit it, no banner
     pvState.claudeBusy = true;
@@ -2075,6 +2086,7 @@ async function docClaudeStart(id) {
   return true;
 }
 async function docClaudeEnd() {
+  if (window.OfficeEdit?.isClaudeBusy()) return OfficeEdit.claudeEnd();
   if (pvState.claudeBusy) return previewClaudeEnd();
   if (!docState.claudeBusy) return;
   docState.claudeBusy = false;
@@ -3942,6 +3954,7 @@ async function route() {
   if (id) openNote(id, { push: false });
   else {
     if (!await closeDocEditor()) { history.replaceState(null, '', '#/' + encodeURI(docState.id)); return; }
+    if (window.OfficeEdit && !await OfficeEdit.leave()) { history.replaceState(null, '', '#/' + encodeURI(OfficeEdit.current())); return; }
     closeDocPreview();
     state.current = null; showView('empty'); renderTree();
   }
@@ -3960,6 +3973,7 @@ function connectEvents() {
     if (msg.type === 'deduce') { onDeduceEvent(msg); return; }
     if (msg.type === 'accounts') { onAccountsEvent(msg.accounts); window.Dashboard?.changed(); return; }
     if (msg.type === 'tasks') { window.Dashboard?.changed(); return; }
+    if (msg.type === 'onlyoffice') { window.OfficeEdit?.onEvent(msg); return; }
     if (msg.type !== 'change') return;
     window.Dashboard?.changed();
     await loadNotes();
