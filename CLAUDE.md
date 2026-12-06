@@ -16,6 +16,7 @@ Second cerveau local en Markdown : appli Electron + serveur Node, interface sans
 - Variables utiles pour les essais : `CORTEX_DATA_DIR` (données locales, sinon `~/.cortex/data`), `CORTEX_MODELS_DIR`, `CORTEX_CLOUD_ROOTS` (JSON `{"onedrive": "<chemin>"}` pour simuler les clouds d'un autre PC), `CORTEX_CATALOGUE_DELAY_MS`.
 - `CORTEX_TEST_WORD=1` / `CORTEX_TEST_SOFFICE=1` : lancent les vraies conversions PDF (Word, LibreOffice).
 - Hors Windows, ne se testent pas : DPAPI (`lib/secrets.js`), détection des volumes (`lib/places.js`), fichiers OneDrive « en ligne uniquement » (`lib/cloud.js`), l'export PDF par Word, Excel et PowerPoint (COM), le repli par impression Electron, l'appli Electron. Dis-le quand un changement y touche.
+- Les suites n'écrivent jamais dans une vraie boîte ni un vrai agenda (faux SMTP, IMAP, Graph, CalDAV) : l'envoi par Gmail, l'écriture Outlook et iCloud réels se vérifient à la main.
 
 ## Repères dans le code
 - `lib/vault.js` : notes, PDF, documents, sources branchées (« volumes »), y compris imbriquées (un fichier appartient à la source la plus profonde).
@@ -28,10 +29,11 @@ Second cerveau local en Markdown : appli Electron + serveur Node, interface sans
 - `lib/ai.js` (clé API) et `lib/ai-claude.js` (compte Claude via Claude Code) : l'assistant et ses outils.
 - `lib/remote.js` (mode serveur : mot de passe Cortex haché, sessions, freinage des essais ; la porte d'entrée est dans `server.js`, page `public/login.html`, `CORTEX_REMOTE=1`).
 - `public/m.html` + `public/m.js` (page mobile de l'assistant, ouverte d'office sur un téléphone), `public/voice.js` (flux, texte à lire, voix française ; testé par require).
-- `lib/actions.js` (actions préparées par l’assistant : événement .ics ou Google Agenda, brouillon Gmail par IMAP, jamais envoyé ; outil MCP `prepare_action`, routes `/api/actions/*`).
+- `lib/actions.js` (actions préparées par l’assistant : mail envoyé ou en brouillon, réponse dans le fil, pièces jointes, rangement de la boîte, événement créé, modifié ou supprimé ; outil MCP `prepare_action`, routes `/api/actions/*`, journal `actions.log.jsonl` hors du vault), `lib/outbox.js` (Gmail : envoi SMTP par nodemailer, brouillon et rangement par IMAP). L'écriture Outlook est dans `lib/microsoft.js` (Graph), celle d'iCloud dans `lib/calendar.js` (CalDAV), le tout appelé par `lib/accounts.js` (`mail`, `tidy`, `eventWrite`).
 - `lib/web-sites.js` (web de l'assistant : recherche libre, lecture limitée aux sites de confiance), `lib/deduce.js` (faits tirés des mails, désactivé par défaut), `lib/interview.js` (entretien « Compléter mon profil »). Profil : `lib/profile.js` (résumé `Moi`, fiches `Moi/…`, journal).
 
 ## Règles du produit
 - Ne jamais télécharger un fichier cloud « en ligne uniquement » sans action de l'utilisateur.
+- L'assistant ne fait que proposer une action (`/api/actions/propose`) : un mail ne part, une boîte n'est rangée, un agenda n'est modifié que par une route appelée par la page, au clic de l'utilisateur. Jamais de suppression définitive, jamais d'envoi depuis un outil du modèle.
 - Mails, caches et secrets restent hors du vault (`~/.cortex/data`) ; les secrets sont chiffrés (DPAPI, ou la phrase secrète pour les comptes partagés).
 - Tout ce que Cortex écrit dans le vault doit être identique d'un PC à l'autre (pas de chemin de PC), sinon OneDrive crée des conflits.

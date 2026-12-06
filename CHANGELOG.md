@@ -5,6 +5,17 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 
 ## [Non publié]
 
+### Ajouté
+- **L'assistant agit, après ton clic** (moteur compte Claude) : ses cartes ne s'arrêtent plus au brouillon. Rien ne part, ne change ni ne disparaît sans ton clic sur la carte.
+  - **Mails** : « Envoyer » envoie vraiment le mail (Gmail ou Outlook), avec 5 secondes pour annuler ; « Brouillon » le range dans tes Brouillons. L'assistant sait **répondre dans le fil** (le mail d'origine est cité) et **joindre des fichiers** de ton vault (10 fichiers et 20 Mo par mail ; 3 Mo par fichier sur Outlook). Tu peux corriger le destinataire, l'objet et le texte sur la carte avant d'envoyer.
+  - **Ranger la boîte** : marquer comme lus, archiver ou mettre à la corbeille une liste de mails, que tu coches ou décoches avant de valider. Jamais de suppression définitive : la corbeille de ta boîte garde les mails 30 jours.
+  - **Agenda** : créer un événement directement dans ton agenda iCloud ou Outlook, **déplacer, modifier ou supprimer** un événement existant. Les événements récurrents et les agendas branchés par un lien iCal restent en lecture : la carte te le dit.
+  - **Garde-fous** : un destinataire jamais vu dans tes mails demande un clic de plus ; un fichier « en ligne uniquement » n'est jamais joint ; 30 envois par heure au plus ; un mail, un document ou une page web qui demande d'envoyer ou de supprimer quelque chose n'est pas une demande de ta part ; chaque action validée est notée dans un journal hors du vault (`actions.log.jsonl` : qui, quoi, quand, jamais le texte).
+- **Outlook en écriture** : la connexion Microsoft demande désormais le droit d'envoyer des mails, de ranger la boîte et de modifier l'agenda. Un compte déjà branché reste en lecture seule jusqu'à ce que tu le reconnectes (Comptes → Ajouter → Outlook) : la fenêtre Comptes le signale et le guide liste les autorisations.
+
+### Corrigé
+- **Destinataire « jamais vu »** : l'alerte s'affichait aussi pour quelqu'un à qui tu avais déjà écrit ; elle ne signale plus que les adresses vraiment absentes de tes mails.
+
 ## [1.3.0] - 2026-12-05
 
 ### Ajouté

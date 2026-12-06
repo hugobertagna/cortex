@@ -109,6 +109,13 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   // the interview "Compléter mon profil": the only chats allowed to write the profile (lib/interview.js)
   const interviews = new Interviews(profile);
   const actions = new actionsLib.Actions();
+  // what the user let Cortex do (a mail sent, an event changed...): a plain journal, out of the vault
+  const actionsLog = (entry) => {
+    try {
+      fs.mkdirSync(dataDir(VAULT_DIR), { recursive: true });
+      fs.appendFileSync(path.join(dataDir(VAULT_DIR), 'actions.log.jsonl'), JSON.stringify({ at: new Date().toISOString(), ...entry }) + '\n');
+    } catch (e) { console.error('actions log:', e.message); }
+  };
   // mode serveur: on with --remote / CORTEX_REMOTE=1, or switched on from the settings (after a restart)
   const remoteAuth = new Remote({ dir: dataDir(VAULT_DIR) });
   const REMOTE_ON = Boolean(remote) || remoteAuth.status().enabled;
@@ -810,19 +817,23 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       res.setHeader('Set-Cookie', 'cortex_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0');
       return send(res, 200, { ok: true });
     }
-    // ---------- actions prepared by the assistant (lib/actions.js): the user clicks, nothing is sent ----------
+    // ---------- actions prepared by the assistant (lib/actions.js) ----------
+    // The assistant only proposes (first route, called by the MCP server). Everything that sends,
+    // changes or removes something is one of the other routes, called by the page on the user's click.
+    const actionCtx = () => ({ vault, accounts: accounts.list(), cloudOnly });
+    const actionDone = (a, what) => {
+      actions.dismiss(a.id);
+      broadcast({ type: 'actions', chatId: a.chatId, actions: actions.list(a.chatId) });
+      actionsLog(what);
+    };
     if (p === '/api/actions/propose' && m === 'POST') { // from the MCP server
       const chat = String(req.headers['x-cortex-chat'] || '');
       if (!chat || interviews.has(chat)) return send(res, 403, { error: "Pas d'action pendant l'entretien." });
       try {
-        const a = actionsLib.cleanAction(await readBody(req, 64 * 1024));
-        let warning = null;
-        if (a.type === 'mail_draft') {
-          const gmail = accounts.list().filter((x) => x.type === 'gmail');
-          a.accountId = (gmail.find((x) => x.user && x.user.toLowerCase() === a.account.toLowerCase()) || gmail[0] || {}).id || null;
-          a.unknown = !actionsLib.knownAddress(vault, a.to);
-          if (a.unknown) warning = "Ce destinataire n'apparaît dans aucun de tes mails : la carte l'indique à l'utilisateur.";
-        } else a.google = actionsLib.googleLink(a);
+        const a = await actionsLib.resolveAction(actionsLib.cleanAction(await readBody(req, 64 * 1024)), actionCtx());
+        const warning = a.blocked ? `La carte est affichée, mais l'utilisateur ne pourra pas valider tel quel : ${a.blocked}`
+          : a.unknown?.length ? `Destinataire jamais vu dans ses mails (${a.unknown.join(', ')}) : la carte le signale à l'utilisateur.`
+            : a.missing ? `${a.missing} mail(s) introuvable(s), laissé(s) de côté.` : null;
         const saved = actions.propose(chat, a);
         broadcast({ type: 'actions', chatId: chat, actions: actions.list(chat) });
         return send(res, 200, { ok: true, id: saved.id, warning });
@@ -833,17 +844,64 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       const a = actions.get(url.searchParams.get('id'));
       return a && a.type === 'event' ? send(res, 200, { ics: actionsLib.icsFor(a), name: a.title }) : send(res, 404, { error: 'Événement introuvable' });
     }
-    if (p === '/api/actions/draft' && m === 'POST') {
+    // a mail: sent (/send) or left in the mailbox's drafts (/draft)
+    if ((p === '/api/actions/send' || p === '/api/actions/draft') && m === 'POST') {
       const b = await readBody(req, 256 * 1024);
       const a = actions.get(b.id);
-      if (!a || a.type !== 'mail_draft') return send(res, 404, { error: 'Brouillon introuvable' });
+      if (!a || a.type !== 'mail') return send(res, 404, { error: 'Mail introuvable : redemande-le à l\'assistant.' });
+      const sending = p.endsWith('/send');
       try {
-        // the user may have edited the card: checked again like the model's version
-        const c = actionsLib.cleanAction({ type: 'mail_draft', to: b.to ?? a.to, subject: b.subject ?? a.subject, body: b.body ?? a.body });
-        const r = await accounts.draft(String(b.accountId || a.accountId || ''), c);
-        actions.dismiss(a.id);
-        broadcast({ type: 'actions', chatId: a.chatId, actions: actions.list(a.chatId) });
-        return send(res, 200, { ok: true, box: r.box });
+        // the user may have edited the card, a file may have moved: checked again like the model's version
+        const c = await actionsLib.resolveAction(actionsLib.cleanAction({
+          type: 'mail', to: b.to ?? a.to, cc: b.cc ?? a.cc, subject: b.subject ?? a.subject, body: b.body ?? a.body,
+          account: a.from, reply_to: a.replyTo, reply_all: a.replyAll, attachments: a.attachments,
+        }), actionCtx());
+        if (c.blocked) throw new Error(c.blocked);
+        // a recipient never seen in the mails: one more click, with the address under the user's eyes
+        if (sending && c.unknown.length && b.confirmUnknown !== true) return send(res, 409, { error: `Jamais vu dans tes mails : ${c.unknown.join(', ')}. Vérifie l'adresse, puis confirme l'envoi.`, unknown: c.unknown });
+        if (sending && !actions.allowSend()) throw new Error('Beaucoup de mails envoyés en une heure : par prudence, envoie les suivants depuis ta boîte mail ou réessaie plus tard.');
+        const r = await accounts.mail(c.accountId, actionsLib.outgoing(c, vault), { send: sending });
+        actionDone(a, { what: sending ? 'mail envoyé' : 'brouillon', from: c.from, to: c.to, cc: c.cc, subject: c.subject, files: c.files.map((f) => f.name) });
+        return send(res, 200, { ok: true, sent: sending, box: r.box || null, to: c.to });
+      } catch (e) { return send(res, 400, { error: e.message }); }
+    }
+    // mails marked as read, archived or moved to the trash (never deleted for good)
+    if (p === '/api/actions/tidy' && m === 'POST') {
+      const b = await readBody(req, 256 * 1024);
+      const a = actions.get(b.id);
+      if (!a || a.type !== 'mail_tidy') return send(res, 404, { error: 'Liste introuvable : redemande-la à l\'assistant.' });
+      try {
+        if (a.blocked) throw new Error(a.blocked);
+        const only = Array.isArray(b.only) ? new Set(b.only.map(String)) : null; // the mails the user left ticked
+        const items = a.items.filter((x) => !only || only.has(x.id)).map((x) => vault.items.get(x.id)).filter((it) => it && it.kind === 'mail');
+        if (!items.length) throw new Error('Aucun mail à traiter.');
+        let done = 0;
+        for (const id of new Set(items.map((it) => it.source))) done += (await accounts.tidy(id, a.op, items.filter((it) => it.source === id))).done;
+        actionDone(a, { what: `mails : ${a.op}`, count: done });
+        return send(res, 200, { ok: true, done });
+      } catch (e) { return send(res, 400, { error: e.message }); }
+    }
+    // an agenda event created (in the calendar the user picked), changed or deleted
+    if (p === '/api/actions/event' && m === 'POST') {
+      const b = await readBody(req);
+      const a = actions.get(b.id);
+      if (!a || !['event', 'event_update', 'event_delete'].includes(a.type)) return send(res, 404, { error: 'Événement introuvable : redemande-le à l\'assistant.' });
+      try {
+        if (a.blocked) throw new Error(a.blocked);
+        if (a.type === 'event') {
+          if (!a.targets.some((t) => t.id === b.accountId)) throw new Error('Agenda inconnu.');
+          await accounts.eventWrite(String(b.accountId), 'create', { ev: a });
+          actionDone(a, { what: 'événement créé', title: a.title, start: a.start });
+        } else if (a.type === 'event_update') {
+          const changes = {};
+          for (const k of ['title', 'start', 'end', 'place', 'notes']) if (a[k] !== undefined) changes[k] = a[k];
+          await accounts.eventWrite(a.accountId, 'update', { uid: a.uid, changes });
+          actionDone(a, { what: 'événement modifié', title: a.current.title, start: a.start || a.current.start });
+        } else {
+          await accounts.eventWrite(a.accountId, 'delete', { uid: a.uid });
+          actionDone(a, { what: 'événement supprimé', title: a.current.title, start: a.current.start });
+        }
+        return send(res, 200, { ok: true });
       } catch (e) { return send(res, 400, { error: e.message }); }
     }
     if (p === '/api/actions/dismiss' && m === 'POST') {
@@ -1020,7 +1078,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
         accounts.start();
         const url = `http://localhost:${PORT}`;
         log(`Cortex prêt → ${url} | Vault: ${VAULT_DIR} | Notes: ${vault.notes.size}`);
-        resolve({ server, url, port: PORT, vault, close: () => { term.killAll(); watcher.close(); server.close(); } });
+        resolve({ server, url, port: PORT, vault, accounts, actions, close: () => { term.killAll(); watcher.close(); server.close(); } });
       };
       server.once('error', (err) => {
         if (err.code === 'EADDRINUSE' && fallbackPort) { server.listen(0, '127.0.0.1', onListening); }
