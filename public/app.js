@@ -2510,7 +2510,8 @@ function showItem(note) {
     body.innerHTML = `<dl class="mail-head">${row('PC', r.machine)}${row('Chemin', r.path)}${row('Modifié', note.mtime ? new Date(note.mtime).toLocaleDateString('fr-FR', { dateStyle: 'long' }) : '')}${row('Liste publiée', r.seen ? new Date(r.seen).toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' }) : '')}</dl>
       <div class="mail-body">${text ? esc(text) + '…' : `<i>Ce fichier n'est pas sur ce PC. Ouvre-le depuis « ${esc(r.machine || 'l\'autre PC')} ».</i>`}</div>`;
   } else if (note.kind === 'drive') {
-    const d = note.drive || {};
+    const d = { ...note.drive };
+    if (!/^https:\/\/(drive|docs)\.google\.com\//.test(d.link || '')) d.link = '';
     $('#docInfo').innerHTML = `<b>Google Drive</b> · ${esc(d.account || '')}${d.shared ? ' · partagé avec toi' : ''}`;
     body.innerHTML = `<dl class="mail-head">${row('Type', d.type)}${row('Propriétaire', d.owner)}${row('Partagé par', d.shared ? d.sharedBy : '')}${row('Dossier', d.folder)}${row('Modifié', d.modified ? new Date(d.modified).toLocaleString('fr-FR', { dateStyle: 'full', timeStyle: 'short' }) : '')}${row('Taille', d.size ? fmtSize(d.size) : '')}</dl>
       <div class="drive-act"><button type="button" class="btn-primary" id="driveRead">Lire le contenu</button>${d.link ? '<button type="button" class="btn-ghost" id="driveOpen">Ouvrir dans Google Drive</button>' : ''}</div>
