@@ -5,6 +5,8 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 
 ## [Non publié]
 
+## [1.5.0] - 2026-12-06
+
 ### Ajouté
 - **Google Drive, avec ce qu'on t'a partagé** : dans Comptes → Ajouter → **Google Drive**, tu te connectes sur la page de Google (Cortex ne voit jamais ton mot de passe) et Cortex connaît les fichiers **partagés avec toi**, y compris ceux rangés dans les dossiers partagés, sans avoir à créer un raccourci pour chacun. Une case ajoute tes propres fichiers.
   - **Lecture seule** : Cortex ne demande à Google que le droit de consulter. Rien n'est modifié, déplacé ni supprimé dans ton Drive.
