@@ -58,4 +58,8 @@ for (const id of ['btnBrain', 'btnHistory', 'btnCopy', 'btnPrint', 'btnDelete', 
   assert.ok(tag && /aria-label="[^"]+"/.test(tag[0]), `#${id} sans aria-label`);
 }
 
+// the notes Cortex writes name the menu as the application shows it
+assert.ok(!read('lib/hubs.js').includes('menu IA'), 'lib/hubs.js parle encore du menu « IA »');
+assert.ok(read('electron/main.js').includes("label: 'Assistant',"), 'le menu Assistant existe');
+
 console.log('interface : OK');
