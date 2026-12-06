@@ -2,6 +2,7 @@
 'use strict';
 const { app, BrowserWindow, Menu, shell, dialog, clipboard, utilityProcess, screen, ipcMain, safeStorage } = require('electron');
 const { localFrameUrl } = require('../lib/onlyoffice'); // where a frame may go: this PC only
+const { isCortexSource, defaultVault, startVault } = require('../lib/app-vault'); // never the code as the notes folder
 const fs = require('fs');
 const path = require('path');
 
@@ -10,7 +11,7 @@ const SEED = path.join(ROOT, 'vault');
 const ICON = path.join(__dirname, 'icon.png');
 const CONFIG = path.join(app.getPath('userData'), 'config.json');
 const LOG = path.join(app.getPath('userData'), 'cortex.log');
-const DEFAULT_VAULT = path.join(app.getPath('documents'), 'Cortex');
+const DEFAULT_VAULT = defaultVault(app.getPath('documents')); // Documents\Cortex, unless Cortex's code is cloned there
 
 let win = null;
 let srv = null; // { url, proc }
@@ -35,7 +36,7 @@ function writeConfig(patch) {
   fs.writeFileSync(CONFIG, JSON.stringify(cfg, null, 2));
   return cfg;
 }
-const currentVault = () => readConfig().vault || DEFAULT_VAULT;
+const currentVault = () => startVault(readConfig().vault, app.getPath('documents')) || DEFAULT_VAULT;
 
 // ---------- vault seeding (works from inside app.asar) ----------
 function copyDir(src, dst, { onlyTemplates = false } = {}) {
@@ -116,6 +117,7 @@ async function pickFolder(title) {
 async function openVault(dir) {
   if (!dir) return false;
   if (!fs.existsSync(dir)) { dialog.showErrorBox('Cortex', 'Dossier introuvable :\n' + dir); return false; }
+  if (isCortexSource(dir)) { dialog.showErrorBox('Cortex', 'Ce dossier contient le code de Cortex, pas des notes :\n' + dir + '\n\nChoisis ton dossier de notes.'); return false; }
   prepareVault(dir, { full: false });
   try { await boot(dir); return true; } catch (e) { log('boot', e.message); dialog.showErrorBox('Cortex', e.message); return false; }
 }
@@ -140,7 +142,7 @@ const fromApp = (e) => Boolean(srv && e.senderFrame && e.senderFrame.url.startsW
 ipcMain.handle('cortex:pick-folder', (e, title) => (fromApp(e) ? pickFolder(String(title || 'Choisir un dossier')) : null));
 ipcMain.handle('cortex:open-vault', (e, dir) => (fromApp(e) ? openVault(String(dir)) : false));
 ipcMain.handle('cortex:choose-vault', (e) => (fromApp(e) ? chooseVault() : false));
-ipcMain.handle('cortex:recent-vaults', (e) => (fromApp(e) ? { current: currentVault(), recent: (readConfig().recentVaults || []).map((p) => ({ path: p, exists: fs.existsSync(p) })) } : null));
+ipcMain.handle('cortex:recent-vaults', (e) => (fromApp(e) ? { current: currentVault(), recent: (readConfig().recentVaults || []).filter((p) => !isCortexSource(p)).map((p) => ({ path: p, exists: fs.existsSync(p) })) } : null));
 ipcMain.handle('cortex:forget-vault', (e, dir) => {
   if (!fromApp(e)) return null;
   writeConfig({ recentVaults: (readConfig().recentVaults || []).filter((p) => p !== dir) });
@@ -282,7 +284,7 @@ function buildMenu() {
         {
           label: 'Ouvrir récent',
           submenu: (() => {
-            const rec = (readConfig().recentVaults || []).filter((p) => p !== currentVault());
+            const rec = (readConfig().recentVaults || []).filter((p) => p !== currentVault() && !isCortexSource(p));
             return rec.length
               ? rec.map((p) => ({ label: p, click: () => openVault(p) }))
               : [{ label: 'Aucun', enabled: false }];
@@ -366,7 +368,7 @@ if (!app.requestSingleInstanceLock()) {
     buildMenu();
     createWindow(); // splash shows immediately
     try {
-      prepareVault(vault, { full: !cfg.vault });
+      prepareVault(vault, { full: cfg.vault !== vault }); // first start here (or the saved folder was refused): the welcome notes
       await boot(vault);
     } catch (e) {
       log('boot failed', e.stack || e.message);

@@ -35,6 +35,8 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
   - **Lisibilité** : le texte secondaire est plus contrasté, les boutons d'une note sont des icônes dessinées (la corbeille remplace la croix, qui ressemblait à « fermer »), et le focus au clavier est visible partout.
 
 ### Corrigé
+- **Le code de Cortex pris pour le dossier de notes** : sur un PC où le code de Cortex est rangé dans `DocumentsCortex` (le dossier de notes par défaut), l'application ouvrait ce code comme s'il s'agissait de tes notes, y écrivait ses pages d'index, et ne retrouvait ni tes notes ni ton compte Cortex. Elle ne prend plus jamais ce dossier : elle ouvre `DocumentsCortex Vault` à la place, et refuse de l'ouvrir si on le lui désigne.
+- **Compte Cortex introuvable** : quand le dossier de notes ouvert ne contient pas de compte Cortex, la fenêtre « Comptes » ne proposait que d'en créer un. Elle explique maintenant que le compte est rangé avec les notes et propose d'ouvrir le bon dossier.
 - **Destinataire « jamais vu »** : l'alerte s'affichait aussi pour quelqu'un à qui tu avais déjà écrit ; elle ne signale plus que les adresses vraiment absentes de tes mails.
 
 ## [1.3.0] - 2026-12-05
