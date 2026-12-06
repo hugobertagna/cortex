@@ -1035,6 +1035,48 @@ body.drop-pdf::after { content: 'Dépose le PDF pour l\'ajouter au cerveau'; pos
 .remote-row input[type=password] { flex: 1; background: var(--bg); border: 1px solid var(--line2); border-radius: 6px; padding: 6px 8px; color: var(--fg); font: inherit; }
 .remote-row.end { justify-content: flex-end; }
 
+/* ---------- Excel: the grid (public/sheet-grid.js). The bars are Cortex's, the sheet is light like the file ---------- */
+.doc-sheet-grid { flex: 1; min-height: 0; display: flex; flex-direction: column; border-top: 1px solid var(--line); background: var(--bg1);
+  --sg-ink: #1c1c20; --sg-line: #e2e2e8; --sg-head: #ededf1; --sg-head-line: #cfcfd7; --sg-head-ink: #5a5a66; --sg-pick: #5b4fe0; }
+.sg-bar { flex: none; display: flex; align-items: stretch; height: 32px; border-bottom: 1px solid var(--line); }
+.sg-bar.off { visibility: hidden; }
+.sg-name { flex: none; min-width: 72px; padding: 0 10px; display: grid; place-items: center; font: 500 12px var(--mono); color: var(--fg); border-right: 1px solid var(--line); }
+.sg-fx { flex: none; display: grid; place-items: center; padding: 0 10px 0 12px; font: italic 12.5px Georgia, "Times New Roman", serif; color: var(--fg3); }
+.sg-formula { flex: 1; min-width: 0; background: none; border: 0; outline: 0; padding: 0 14px 0 0; font: 12.5px var(--mono); color: var(--fg); }
+.sg-bar:focus-within { box-shadow: inset 0 -1px 0 var(--accent); }
+.sg-note { flex: none; padding: 5px 14px; font-size: 12px; color: var(--fg2); border-bottom: 1px solid var(--line); }
+.sg-msg { flex: 1; display: grid; place-items: center; padding: 40px; text-align: center; font-size: 13px; color: var(--fg2); }
+.sg-scroll { flex: 1; min-height: 0; overflow: auto; background: #f4f4f7; outline: 0; scrollbar-color: #b9b9c4 #f4f4f7; }
+.sg-scroll:focus-visible { outline: 0; }
+.sg-canvas { position: relative; width: max-content; }
+.sg-table { border-collapse: separate; border-spacing: 0; table-layout: fixed; background: #fff; color: var(--sg-ink); font: 12.5px/1.25 "Segoe UI", Calibri, var(--sans); font-variant-numeric: tabular-nums; user-select: none; }
+.sg-table th { height: 22px; padding: 0; background: var(--sg-head); color: var(--sg-head-ink); font: 500 11px var(--sans); text-align: center; border-right: 1px solid var(--sg-head-line); border-bottom: 1px solid var(--sg-head-line); cursor: default; }
+.sg-table thead th { position: sticky; top: 0; z-index: 3; }
+.sg-table tbody th { position: sticky; left: 0; z-index: 2; }
+.sg-table thead .sg-corner { left: 0; z-index: 4; }
+.sg-table th.on { background: #dcd9fb; color: #2b2670; }
+.sg-table td { height: 22px; padding: 0 5px; border-right: 1px solid var(--sg-line); border-bottom: 1px solid var(--sg-line); white-space: nowrap; overflow: hidden; cursor: cell; }
+.sg-table td.spill { overflow: visible; }
+.sg-table td.r { text-align: right; }
+.sg-table td.c { text-align: center; }
+.sg-table td.b { font-weight: 600; }
+.sg-table td.i { font-style: italic; }
+.sg-table td.err { color: #b3261e; }
+.sg-table td.stale { color: #777783; font-style: italic; }
+.sg-cursor, .sg-range { position: absolute; z-index: 1; pointer-events: none; box-sizing: border-box; }
+.sg-cursor { border: 2px solid var(--sg-pick); }
+.sg-range { background: rgba(91, 79, 224, .1); border: 1px solid rgba(91, 79, 224, .55); }
+.sg-scroll:not(:focus-within) .sg-cursor { border-color: #9a94d8; }
+.sg-input { position: absolute; z-index: 5; box-sizing: border-box; margin: 0; padding: 0 4px; border: 2px solid var(--sg-pick); outline: 0; background: #fff; color: var(--sg-ink); font: 12.5px/1.25 "Segoe UI", Calibri, var(--sans); box-shadow: 0 3px 12px rgba(0, 0, 0, .28); }
+.sg-more { display: block; margin: 10px 0 24px 44px; padding: 5px 12px; background: #fff; border: 1px solid var(--sg-head-line); border-radius: 7px; color: var(--sg-ink); font-size: 12px; }
+.sg-more:hover { border-color: #9c9ca8; }
+.sg-tabs { flex: none; display: flex; gap: 2px; padding: 4px 10px; border-top: 1px solid var(--line); overflow-x: auto; }
+.sg-tabs:empty { display: none; }
+.sg-tab { flex: none; background: none; border: 0; border-radius: 6px; padding: 4px 12px; font-size: 12px; color: var(--fg2); white-space: nowrap; }
+.sg-tab:hover { background: var(--bg3); color: var(--fg); }
+.sg-tab[aria-selected="true"] { background: var(--bg3); color: var(--fg); font-weight: 500; }
+.doc-sheet-grid.readonly .sg-table td { cursor: default; }
+
 /* ---------- Excel / PowerPoint in the editor (ONLYOFFICE, a frame on its own origin) ---------- */
 .doc-office { flex: 1; min-height: 0; position: relative; border-top: 1px solid var(--line); background: var(--bg1); }
 .oo-frame { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }

@@ -6,6 +6,11 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 ## [Non publié]
 
 ### Ajouté
+- **Une grille pour les Excel** : un classeur s'ouvre maintenant comme un tableau, sans rien installer. Tu cliques une cellule, tu tapes, c'est enregistré dans le fichier (et gardé dans l'historique).
+  - **Comme dans Excel** : flèches, Tab et Entrée pour se déplacer, F2 ou double-clic pour modifier, Échap pour abandonner, Suppr pour vider, Ctrl+Z / Ctrl+Y pour annuler et rétablir, Ctrl+C / Ctrl+X / Ctrl+V (aussi depuis ou vers Excel), sélection à la souris ou avec Maj, onglets des feuilles en bas, barre de formule en haut.
+  - **Tu écris en français** : `=SOMME(B2:B10)`, `=SI(A1>1,5;"oui";"non")`, `12,5`, `15 %`, `3 €`, `06/12/2026`, `vrai`. Les totaux qui dépendent d'une cellule changée se mettent à jour tout de suite (somme, moyenne, min, max, nb, nb.si, somme.si, si, arrondi, texte, dates…). Une formule que Cortex ne sait pas calculer garde son dernier résultat, en gris, et Excel la recalcule à l'ouverture.
+  - **Aperçu** et **Éditeur complet** restent dans la barre : l'aperçu montre le classeur comme Excel l'imprimerait (graphiques, mise en page) ; l'éditeur complet (ONLYOFFICE, à télécharger) sert aux graphiques, à la mise en forme, aux lignes et colonnes à insérer.
+  - **Garde-fous** : un titre de colonne de tableau, une cellule sous une fusion ou une formule mal écrite sont refusés avec la raison ; un classeur ouvert dans Excel n'est pas écrasé ; pendant que l'assistant modifie le classeur, la saisie attend.
 - **Modifier les Excel et PowerPoint dans Cortex** : un bouton **Modifier** ouvre le classeur ou la présentation dans ONLYOFFICE, un éditeur complet (formules, graphiques, tableaux, mise en forme, diapositives, notes, animations), en français, sans quitter Cortex.
   - **Enregistrement** : Ctrl+S ou « Enregistrer », et tout seul 30 secondes après une modification et quand tu quittes le fichier. Chaque version reste dans l'historique. Si le fichier a changé ailleurs entre-temps (Excel, OneDrive, un autre PC), Cortex te demande quelle version garder au lieu d'écraser.
   - **Avec l'assistant** : quand Claude modifie le fichier ouvert, tes changements sont enregistrés d'abord, l'éditeur passe en lecture seule le temps qu'il travaille, puis affiche le résultat.
@@ -35,6 +40,7 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
   - **Lisibilité** : le texte secondaire est plus contrasté, les boutons d'une note sont des icônes dessinées (la corbeille remplace la croix, qui ressemblait à « fermer »), et le focus au clavier est visible partout.
 
 ### Corrigé
+- **« Claude Code n'est pas installé » alors qu'il l'est** : Cortex ne cherchait Claude Code que dans le dossier de son installeur et dans le PATH. Il trouve maintenant aussi celui qui est livré avec l'application Claude (installée par le Microsoft Store ou par son installeur), en prenant la version la plus récente. Il suffit ensuite de cliquer sur « Se connecter avec Claude » dans le panneau de l'assistant.
 - **Le code de Cortex pris pour le dossier de notes** : sur un PC où le code de Cortex est rangé dans `DocumentsCortex` (le dossier de notes par défaut), l'application ouvrait ce code comme s'il s'agissait de tes notes, y écrivait ses pages d'index, et ne retrouvait ni tes notes ni ton compte Cortex. Elle ne prend plus jamais ce dossier : elle ouvre `DocumentsCortex Vault` à la place, et refuse de l'ouvrir si on le lui désigne.
 - **Compte Cortex introuvable** : quand le dossier de notes ouvert ne contient pas de compte Cortex, la fenêtre « Comptes » ne proposait que d'en créer un. Elle explique maintenant que le compte est rangé avec les notes et propose d'ouvrir le bon dossier.
 - **Destinataire « jamais vu »** : l'alerte s'affichait aussi pour quelqu'un à qui tu avais déjà écrit ; elle ne signale plus que les adresses vraiment absentes de tes mails.

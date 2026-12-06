@@ -7,7 +7,7 @@ const [repo] = require('./env').args;
 
 const read = (f) => fs.readFileSync(path.join(repo, f), 'utf8');
 const html = read('public/index.html');
-const scripts = ['public/app.js', 'public/dashboard.js', 'public/office-edit.js'].map((f) => [f, read(f)]);
+const scripts = ['public/app.js', 'public/dashboard.js', 'public/office-edit.js', 'public/sheet-grid.js'].map((f) => [f, read(f)]);
 
 // --- ids: unique in the page, and every $('#id') of a script is in the page or made by a script
 const ids = [...html.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]);
@@ -47,7 +47,7 @@ for (const w of words) assert.ok(!banned.test(w), `terme à éviter dans l'inter
 
 // the same labels built by the scripts and by the Electron menu
 const old = ['Brancher des volumes', 'Mes volumes', 'Gérer le cerveau', 'Ouvrir le cerveau', 'comme vault', 'Sources branchées', 'Graphe global', 'Source débranchée'];
-for (const f of ['public/app.js', 'public/dashboard.js', 'electron/main.js']) {
+for (const f of ['public/app.js', 'public/dashboard.js', 'public/sheet-grid.js', 'electron/main.js']) {
   const js = read(f);
   for (const o of old) assert.ok(!js.includes(o), `${f} garde l'ancien libellé « ${o} »`);
 }
