@@ -103,6 +103,8 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     onChange: () => broadcast({ type: 'accounts', accounts: accounts.list() }),
     onItems: (ids) => semantic.notesChanged(ids),
   });
+  // Google Drive for the assistant (mcp.js through the routes, lib/ai.js directly): search, and the text of one file. Read only.
+  vault.assistantDrive = { search: (query, opts) => accounts.driveSearch(query, opts), read: (ref) => accounts.driveRead(ref) };
   vault.profileSuggest = (args) => { const r = profile.suggest(args); profileChanged(); return r; };
 
   // ---------- facts from the mails (off by default, per PC): lib/deduce.js ----------
@@ -561,7 +563,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       if (!n) return send(res, 404, { error: 'Note not found' });
       if (n.kind === 'pdf') vault.trackFile(n.id); // opened in Cortex: its versions survive a regeneration outside (nothing for online-only files)
       const extra = n.kind === 'pdf' ? { numPages: n.numPages, textStatus: n.textStatus, textError: n.textError || null, size: n.size, fileUrl: '/api/file?id=' + encodeURIComponent(n.id), filePath: n.file }
-        : n.kind === 'mail' ? { mail: n.mail } : n.kind === 'event' ? { event: n.event } : n.kind === 'remote' ? { remote: n.remote }
+        : n.kind === 'mail' ? { mail: n.mail } : n.kind === 'event' ? { event: n.event } : n.kind === 'remote' ? { remote: n.remote } : n.kind === 'drive' ? { drive: n.drive }
         : n.kind === 'doc' ? { docType: n.docType, typeLabel: TYPE_LABEL['.' + n.docType], textStatus: n.textStatus, textError: n.textError || null, size: n.size, filePath: n.file } : {};
       return send(res, 200, { ...noteSummary(n), ...extra, frontmatter: n.frontmatter, content: n.kind === 'pdf' ? '' : n.content, outgoing: vault.outgoing(n.id), backlinks: vault.backlinks(n.id) });
     }
@@ -1043,6 +1045,25 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       return f ? send(res, 200, f) : send(res, 404, { error: 'Connexion introuvable' });
     }
     if (p === '/api/accounts/microsoft/cancel' && m === 'POST') { const { flowId } = await readBody(req); accounts.cancelFlow(flowId); return send(res, 200, { ok: true }); }
+    // Google Drive: the user signs in on Google's page, which answers to this PC (127.0.0.1): only from the PC itself
+    if (p === '/api/accounts/google' && m === 'POST') {
+      if (req.cortexRemote) return send(res, 400, { error: 'Google Drive se connecte depuis le PC où Cortex tourne : Google y renvoie sa réponse.' });
+      const { client, label, mine } = await readBody(req, 64 * 1024);
+      try { return send(res, 200, await accounts.startGoogle({ client, label, mine: Boolean(mine) })); } catch (e) { return send(res, 400, { error: e.message }); }
+    }
+    if (p === '/api/accounts/google' && m === 'GET') {
+      const f = accounts.flowStatus(q.get('flow'));
+      return f ? send(res, 200, f) : send(res, 404, { error: 'Connexion introuvable' });
+    }
+    if (p === '/api/accounts/google/cancel' && m === 'POST') { const { flowId } = await readBody(req); accounts.cancelFlow(flowId); return send(res, 200, { ok: true }); }
+    // Google searches its own index; the text of a file is fetched only when someone asks for that file
+    if (p === '/api/drive/search' && m === 'GET') {
+      try { return send(res, 200, await accounts.driveSearch(q.get('q') || '', { limit: Number(q.get('limit')) || 20 })); } catch (e) { return send(res, 400, { error: e.message }); }
+    }
+    if (p === '/api/drive/read' && m === 'POST') {
+      const { id, fileId, account } = await readBody(req);
+      try { return send(res, 200, await accounts.driveRead({ id, fileId, account })); } catch (e) { return send(res, 400, { error: e.message }); }
+    }
     if (p === '/api/accounts/sync' && m === 'POST') {
       const { id } = await readBody(req);
       accounts.sync(String(id || '')).catch(() => {});
