@@ -5,6 +5,8 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 
 ## [Non publié]
 
+## [1.4.0] - 2026-12-06
+
 ### Ajouté
 - **Des onglets, comme dans un éditeur de code** : ce que tu ouvres à gauche (note, PDF, Word, Excel, mail, la carte) s'ouvre dans un onglet en haut de la page, que tu fermes par sa croix, un clic de molette ou **Ctrl+W**.
   - **Aperçu** : un simple clic ouvre un aperçu, au nom en italique, que le clic suivant remplace : on feuillette sans empiler les onglets. Il reste ouvert dès que tu le modifies, que tu double-cliques le fichier ou l'onglet, ou par clic droit → « Garder ouvert ». Une note créée, le journal du jour et une note choisie par Ctrl+P restent ouverts d'office.
