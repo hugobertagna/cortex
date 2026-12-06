@@ -153,6 +153,8 @@ const EXTERNAL_OK = ['https://console.anthropic.com/', 'https://platform.claude.
   // help pages of the Accounts window (app passwords, calendar links, Microsoft app registration)
   'https://myaccount.google.com/apppasswords', 'https://calendar.google.com/calendar/', 'https://outlook.live.com/calendar/', 'https://account.apple.com/',
   'https://azure.microsoft.com/free', 'https://entra.microsoft.com/',
+  // Google Drive: the guide (the user's own Google Cloud project), Google's sign-in page, a file opened in Drive
+  'https://console.cloud.google.com/', 'https://accounts.google.com/o/oauth2/v2/auth?', 'https://drive.google.com/', 'https://docs.google.com/',
   // where Microsoft asks to type the sign-in code (device code flow)
   'https://www.microsoft.com/link', 'https://microsoft.com/devicelogin', 'https://www.microsoft.com/devicelogin', 'https://login.microsoft.com/device'];
 ipcMain.handle('cortex:open-external', (e, url) => (fromApp(e) && EXTERNAL_OK.some((p) => String(url).startsWith(p)) ? shell.openExternal(String(url)) : null));
