@@ -5,6 +5,8 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 
 ## [Non publié]
 
+## [1.6.0] - 2026-12-06
+
 ### Ajouté
 - **Google Drive : « Reconnecter » en un clic.** Quand Google met fin à l'accès (tous les 7 jours tant que ton inscription Google reste en mode « Test »), la ligne du compte le dit et montre un bouton **Reconnecter** : la page Google s'ouvre, tu autorises, et c'est reparti, sans rechoisir le fichier ni refaire tes réglages. Cortex le signale dès qu'il s'en aperçoit, même en lisant un fichier, et refuse une reconnexion faite avec un autre compte Google.
 
