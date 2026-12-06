@@ -5,6 +5,9 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 
 ## [Non publié]
 
+### Corrigé
+- **Google Drive : plus rien n'est téléchargé à ton insu.** Les fichiers de « Google Drive pour ordinateur » ne portent pas la marque « en ligne uniquement » que pose OneDrive : en branchant le disque, Cortex les aurait tous lus, donc téléchargés. Sur ce disque, chaque fichier compte maintenant comme « en ligne uniquement » : il se trouve par son nom, et n'est lu que quand tu cliques « Lire ce fichier ». Cortex retient sur ce PC ce que tu lui as demandé de lire (et ce qu'il a écrit lui-même), tant que le fichier n'a pas changé. Si la vérification échoue, un fichier Google Drive n'est pas lu pour autant.
+
 ## [1.4.0] - 2026-12-06
 
 ### Ajouté
