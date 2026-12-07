@@ -6,6 +6,7 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 ## [Non publié]
 
 ### Ajouté
+- **Des fiches de révision qui reviennent au bon moment.** Écris `Question::Réponse` dans une note qui porte `#flashcards` (ou `#flashcards/maths` pour un paquet par matière), et le bloc **Révisions** de l'accueil te dit combien de fiches t'attendent aujourd'hui. « Réviser » les montre une à une : Espace pour voir la réponse, puis 1 à 4 (À revoir, Difficile, Bien, Facile), chaque bouton disant quand la fiche reviendra. Le planning est écrit dans ta note, au format de l'extension Obsidian *Spaced Repetition* : il te suit sur tous tes PC, et Obsidian lit les mêmes fiches. Sur le téléphone, la vue Aujourd'hui a le même bloc. « Créer des fiches » sur un contrôle demande à l'assistant de les préparer depuis tes cours, sur une carte « Note » que tu enregistres d'un clic.
 - **Une fenêtre Réglages** (menu du dossier de notes → **Réglages…**, ou Ctrl+,) rassemble les réglages de ce PC : l'apparence, les rappels et les mises à jour.
 - **Tests automatiques** : à chaque push, les suites de tests tournent sur Windows et sur Linux (GitHub Actions), pour voir tout de suite ce qu'un changement a cassé.
 

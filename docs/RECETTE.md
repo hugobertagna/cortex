@@ -57,3 +57,5 @@ Avec des comptes d'essai. Rien de ceci ne tourne dans les suites (faux serveurs 
 ## Fonctionnalités de la version
 
 Ajoute ici, à chaque release, les vérifications à la main des nouveautés (chaque PR de fonctionnalité les liste).
+
+- [ ] **Fiches de révision** : dans l'application Windows, une note `#flashcards/maths` avec des fiches `Q::R` et une multiligne → bloc Révisions de l'accueil, « Réviser », Espace, 1 à 4, fin ; la note ne change qu'aux commentaires `<!--SR:…-->` et s'ouvre dans Obsidian (extension *Spaced Repetition*) avec les mêmes dates ; un paquet dans OneDrive « en ligne uniquement » n'est pas téléchargé ; un second PC voit le même planning ; le téléphone (mode serveur) révise au toucher ; « Créer des fiches » sur un contrôle → carte « Note » de l'assistant (compte Claude), puis la note enregistrée apparaît dans Révisions.
