@@ -78,6 +78,13 @@ Ajoute ici, à chaque release, les vérifications à la main des nouveautés (ch
   - « Lire » un PDF, un Word, un Excel ; « Ranger dans mes notes » un PDF et un docx : le fichier arrive dans `Pièces jointes/` et Word l'ouvre en mode protégé ;
   - archiver le mail dans Outlook, puis « Lire » dans Cortex : la pièce est retrouvée ; un PDF « inline » envoyé d'Apple Mail est listé ; une pièce de plus de 30 Mo est refusée proprement ;
   - l'assistant lit une pièce jointe Outlook (compte Claude et clé API).
+- [ ] **Thème clair** (application Windows) :
+  - Réglages → Apparence → « Clair » : toute la fenêtre passe en clair sans recharger, **barre de titre, barres de défilement et menus natifs** (clic droit dans un champ, menu de l'application) compris ; retour à « Sombre » de même ;
+  - quitter et relancer Cortex en « Clair » : **pas de flash sombre** au démarrage (fenêtre, écran « Chargement du cerveau… », page) ; idem en « Sombre » sans flash clair ;
+  - « Comme le système », puis Paramètres de Windows → Personnalisation → Couleurs → mode clair / sombre : Cortex suit **en direct**, barre de titre comprise ; relancer Cortex dans chaque mode : la bonne couleur dès l'ouverture ;
+  - **impression** d'une note (« Exporter la note en PDF », Ctrl+Maj+P) en « Sombre » et en « Comme le système » : le PDF est clair, puis la fenêtre revient au thème choisi ;
+  - un Word, un Excel (grille et ONLYOFFICE), un PDF, la carte 2D et 3D, le terminal et l'assistant en « Clair » : rien d'illisible ;
+  - téléphone (mode serveur) en thème clair puis sombre : la page suit, barre d'état comprise ; la page de connexion aussi.
 - [ ] **Rappels** (application Windows) :
   - Réglages → Rappels → « Essayer » : notification Windows sans demande de permission, aussi depuis la version portable ;
   - un rendez-vous dans 20 minutes d'un vrai agenda : la notification arrive 15 minutes avant, une seule fois, même après Ctrl+R ; un événement répété : une par occurrence ; un événement toute la journée : aucune ;
