@@ -1,9 +1,14 @@
 /* Cortex: the home page. Today, the week, homework, tasks and projects.
    A task is a checkbox of a note (lib/tasks.js); this page only reads /api/dashboard and calls the task routes.
-   Uses the globals of app.js: $, $$, esc, api, toast, openNote, openAccounts, evDays. */
+   School (public/school.js, lib/school.js): public holidays under the days, the lessons of a timetable grouped,
+   the tests to come with « Prévoir les révisions » and « Interroge-moi ».
+   Uses the globals of app.js: $, $$, esc, api, toast, toastError, openNote, openAccounts, evDays, askAssistant. */
 (() => {
   const T = window.CortexTasks;
+  const S = window.CortexSchool;
   const st = {
+    lessonsOpen: new Set(), // the days whose lessons are shown one by one
+    exams: [], // the tests on screen, by data-x
     data: null, error: null, seq: 0, visible: false, stale: true,
     from: null, // first day shown (AAAA-MM-JJ); null: today
     rows: [], // the tasks on screen, by data-i
@@ -90,20 +95,76 @@
     const evToday = (d.from === td ? d.events : []).filter((e) => evDays(e).includes(td));
     const next = evToday.find((e) => !e.allDay && new Date(e.end || e.start) > now);
     const sum = [];
+    const holiday = (d.holidays || []).find((h) => h.date === td);
     if (late.length) sum.push(`<span class="late"><b>${late.length}</b> en retard</span>`);
     if (dueToday.length) sum.push(`<b>${dueToday.length}</b> à faire aujourd'hui`);
     if (next) sum.push(`${esc(next.title)} à <b>${hhmm(next.start)}</b>`);
     else if (evToday.some((e) => e.allDay)) sum.push(esc(evToday.find((e) => e.allDay).title));
-    $('#dashSummary').innerHTML = sum.length ? sum.join(' · ')
+    const rest = sum.length ? sum.join(' · ')
       : d.open ? `Rien pour aujourd'hui. ${plural(d.open, 'tâche')} en attente.`
         : 'Rien à faire pour l\'instant. Écris ta première tâche juste en dessous.';
+    $('#dashSummary').innerHTML = holiday ? `<span class="ferie">Férié · ${esc(holiday.name)}</span> · ${rest}` : rest;
 
+    renderExams(d.exams || [], td);
     renderWeek(d, td, now, late);
     renderHomework(tasks.filter((t) => t.kind === 'devoir' && fresh(t)), td);
     renderTasks(tasks.filter((t) => t.kind !== 'devoir' && fresh(t)), td);
     renderProjects(d.projects || [], td);
     syncAdd();
   }
+
+  // ---------- school: the lessons of a timetable (Pronote) in one line per day, the tests to come ----------
+  // a test written in the timetable (« DS Maths ») stays on its own line: it must be seen
+  const isLesson = (e) => e.lesson && !e.allDay && !S.isExam(e.title, { lesson: true });
+  function lessonsGrouped(evs, ymd) {
+    const lessons = evs.filter(isLesson).sort((a, b) => a.start.localeCompare(b.start));
+    if (lessons.length < 2 || st.lessonsOpen.has(ymd)) return evs;
+    const end = lessons.reduce((m, x) => (new Date(x.end || x.start) > new Date(m) ? x.end || x.start : m), lessons[0].end || lessons[0].start);
+    return [...evs.filter((e) => !isLesson(e)), { lessons, allDay: false, start: lessons[0].start, end }];
+  }
+  function lessonsButton(g, ymd, isToday, now, over) {
+    const list = g.lessons;
+    const at = (x) => new Date(x.start) <= now && new Date(x.end || x.start) > now;
+    const cur = isToday ? list.find(at) : null;
+    const nextOne = isToday && !cur ? list.find((x) => new Date(x.start) > now) : null;
+    const names = [...new Set(list.map((x) => x.title))];
+    const small = cur ? `Maintenant : ${cur.title}${cur.location ? ` (${cur.location})` : ''}`
+      : nextOne ? `Ensuite : ${nextOne.title} à ${hhmm(nextOne.start)}`
+        : names.slice(0, 4).join(', ') + (names.length > 4 ? '…' : '');
+    return `<button type="button" class="ev lessons${over ? ' over' : ''}" data-lessons="${ymd}" aria-expanded="false" title="Afficher les ${list.length} cours de la journée">`
+      + `<span class="t">${hhmm(g.start)}</span><span class="w"><b>${list.length} cours</b> jusqu'à ${hhmm(g.end)}<small>${esc(small)}</small></span></button>`;
+  }
+
+  // the tests of the next three weeks (lib/school.js examsAhead): when, and what to do about them
+  function renderExams(list, td) {
+    const box = $('#dashExams');
+    $('#dashExamsBlock').classList.toggle('hidden', !list.length);
+    $('#dashExamsCount').textContent = list.length ? `${list.length} dans les 3 semaines` : '';
+    st.exams = list;
+    box.innerHTML = list.map((x, i) => {
+      const soon = x.date === td ? 'now' : x.revisions.length && x.revisions[0] === td ? 'soon' : '';
+      const subj = x.subject ? `<span class="subj" style="--h:${hue(x.subject)}">${esc(x.subject)}</span>` : '';
+      const when = fmt(dayOf(x.date), { weekday: 'short', day: 'numeric', month: 'short' }) + (x.time ? ` · ${hhmm(x.time)}` : '');
+      const todo = x.revisions.filter((d) => !x.planned.includes(d));
+      const days = (ds) => ds.map((d) => T.dueLabel(d).toLowerCase()).join(' et ');
+      const plan = !x.revisions.length ? ''
+        : todo.length ? `<button type="button" class="btn-ghost small" data-x-plan title="Ajoute « ${esc(S.revisionText(x.title))} » ${esc(days(todo))} dans tes devoirs">Prévoir les révisions</button>`
+          : `<span class="xok" title="${esc(`Révisions ${days(x.planned)}`)}">Révisions prévues</span>`;
+      return `<div class="xrow" data-x="${i}"><span class="xwhen ${soon}">${esc(x.countdown)}</span>`
+        + `<div class="xbody"><button type="button" class="xtitle" title="Ouvrir">${subj}${esc(x.title)}</button><span class="xdate">${esc(when)}</span></div>`
+        + `<div class="xacts">${plan}<button type="button" class="btn-ghost small" data-x-quiz title="L'assistant te pose des questions sur ce chapitre, à partir de tes cours">Interroge-moi</button></div></div>`;
+    }).join('');
+  }
+  async function planRevisions(btn, x) {
+    btn.disabled = true;
+    btn.textContent = 'Ajout…';
+    try {
+      const r = await api('/api/school/revisions', { method: 'POST', body: { key: x.key } });
+      toast(r.added ? `${r.added > 1 ? `${r.added} révisions ajoutées` : 'Révision ajoutée'} dans tes devoirs : ${r.days.map((d) => T.dueLabel(d).toLowerCase()).join(' et ')}` : 'Les révisions étaient déjà prévues.', 4000);
+    } catch (err) { toastError(err); }
+    load();
+  }
+  const quiz = (x) => askAssistant(S.quizPrompt(x, today()));
 
   function renderWeek(d, td, now, late) {
     const first = dayOf(d.from);
@@ -114,18 +175,26 @@
     $('#dashToday').classList.toggle('hidden', isNow);
     const byDay = new Map();
     for (const e of d.events || []) for (const day of evDays(e)) { if (!byDay.has(day)) byDay.set(day, []); byDay.get(day).push(e); }
+    const holidays = new Map((d.holidays || []).map((h) => [h.date, h.name]));
     const cols = [];
     for (let i = 0; i < 7; i++) {
       const date = T.addDays(first, i);
       const ymd = T.ymd(date);
       const isToday = ymd === td;
-      const evs = (byDay.get(ymd) || []).slice().sort((a, b) => (a.allDay === b.allDay ? a.start.localeCompare(b.start) : a.allDay ? -1 : 1));
+      const evs = lessonsGrouped((byDay.get(ymd) || []).slice(), ymd)
+        .sort((a, b) => (a.allDay === b.allDay ? a.start.localeCompare(b.start) : a.allDay ? -1 : 1));
       let body = '';
       let line = isToday; // the "now" line goes before the first event still to come
+      // the lessons shown one by one: « Regrouper » stays where the grouped button was, before them (the focus lands there)
+      let regroup = st.lessonsOpen.has(ymd) && (byDay.get(ymd) || []).filter(isLesson).length > 1;
       for (const e of evs) {
         const starts = T.ymd(new Date(e.start)) === ymd;
         const over = isToday && !e.allDay && new Date(e.end || e.start) < now;
-        if (line && !e.allDay && !over && evs.some((x) => !x.allDay)) { body += `<div class="nowline">${hhmm(now)}</div>`; line = false; }
+        // the lessons of a day already begun: the line comes after them (their line says the one going on)
+        const ahead = e.lessons ? new Date(e.start) > now : !over;
+        if (line && !e.allDay && ahead && evs.some((x) => !x.allDay)) { body += `<div class="nowline">${hhmm(now)}</div>`; line = false; }
+        if (e.lessons) { body += lessonsButton(e, ymd, isToday, now, over); continue; }
+        if (regroup && isLesson(e)) { body += `<button type="button" class="dash-more" data-lessons="${ymd}" aria-expanded="true">Regrouper les cours</button>`; regroup = false; }
         body += `<button type="button" class="ev${over ? ' over' : ''}" data-ev="${esc(e.id)}"><span class="t">${e.allDay ? 'jour' : starts ? hhmm(e.start) : 'suite'}</span>`
           + `<span class="w">${esc(e.title)}${e.location ? `<small>${esc(e.location)}</small>` : ''}</span></button>`;
       }
@@ -142,8 +211,11 @@
       body += mine.map((t) => row(t, td, { where: 'week', due: false, subject: true })).join('');
       const free = !body;
       if (free && isToday) body = '<div class="day-free">Rien de prévu</div>';
-      const cls = ['day', isToday && 'today', free && !isToday && 'free', ymd < td && 'past', [0, 6].includes(date.getDay()) && 'weekend'].filter(Boolean).join(' ');
-      cols.push(`<div class="${cls}" data-day="${ymd}"><div class="day-head"><span class="dnum">${date.getDate()}</span><span>${isToday ? "aujourd'hui" : fmt(date, { weekday: 'short' })}</span></div><div class="day-body">${body}</div></div>`);
+      const ferie = holidays.get(ymd);
+      const cls = ['day', isToday && 'today', free && !isToday && 'free', ymd < td && 'past', [0, 6].includes(date.getDay()) && 'weekend', ferie && 'ferie'].filter(Boolean).join(' ');
+      const head = `<span class="dnum">${date.getDate()}</span><span>${isToday ? "aujourd'hui" : fmt(date, { weekday: 'short' })}</span>`
+        + (ferie ? `<span class="dferie" title="Jour férié : ${esc(ferie)}">${esc(ferie)}</span>` : '');
+      cols.push(`<div class="${cls}" data-day="${ymd}"><div class="day-head">${head}</div><div class="day-body">${body}</div></div>`);
     }
     const week = $('#dashWeek');
     week.classList.toggle('shifted', !isNow);
@@ -464,6 +536,22 @@
     const rowEl = t.closest('.trow');
     if (rowEl && t.closest('.ttext')) return openNote(st.rows[rowEl.dataset.i].note);
     if (rowEl && t.closest('[data-due-of]')) return openPop(t.closest('[data-due-of]'), { mode: 'task', task: st.rows[rowEl.dataset.i] });
+    const les = t.closest('[data-lessons]');
+    if (les) {
+      const day = les.dataset.lessons;
+      if (st.lessonsOpen.has(day)) st.lessonsOpen.delete(day); else st.lessonsOpen.add(day);
+      render();
+      return $(`#dashWeek [data-lessons="${day}"]`)?.focus();
+    }
+    const xr = t.closest('.xrow');
+    if (xr) {
+      const x = st.exams[xr.dataset.x];
+      if (!x) return;
+      if (t.closest('[data-x-plan]')) return planRevisions(t.closest('[data-x-plan]'), x);
+      if (t.closest('[data-x-quiz]')) return quiz(x);
+      if (t.closest('.xtitle')) return openNote(x.note || x.event);
+      return;
+    }
     const ev = t.closest('[data-ev]'); if (ev) return e.ctrlKey || e.metaKey ? openNote(ev.dataset.ev) : openEvent(ev);
     const note = t.closest('[data-note]'); if (note) return openNote(note.dataset.note);
     const more = t.closest('[data-more]');

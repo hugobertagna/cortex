@@ -84,6 +84,16 @@
   .drow.done .tx { color: var(--fg3); text-decoration: line-through; }
   .drow .tm { flex: none; width: 46px; color: #7fe0b8; font-variant-numeric: tabular-nums; font-size: 14.5px; }
   .drow.past, .drow.past .tm { color: var(--fg3); }
+  /* school: a public holiday, the lessons of a timetable in one line that opens, the tests to come */
+  #day .hol { color: #f2cf63; font-weight: 600; }
+  .dles > summary { list-style: none; cursor: pointer; } .dles > summary::-webkit-details-marker { display: none; }
+  .dles > summary .tx::after { content: ' ›'; color: var(--fg3); } .dles[open] > summary .tx::after { content: ' ⌄'; }
+  .dles > .drow { padding-left: 16px; }
+  .drow.xm .tm.x { width: auto; min-width: 78px; color: var(--accent); font-size: 13.5px; font-weight: 600; } .drow.xm .tm.now { color: var(--err); }
+  .drow.xm { flex-wrap: wrap; row-gap: 8px; }
+  .drow .xb { flex-basis: 100%; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .drow .xb small { color: var(--fg3); font-size: 13px; }
+  .drow .xb button { min-height: 36px; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--fg); font: inherit; font-size: 14px; }
   .dnote { color: var(--fg2); font-size: 14.5px; margin: 14px 0 0; }
   .dnote button { background: none; border: 0; padding: 0; color: var(--accent); font: inherit; text-decoration: underline; }
 </style>
@@ -110,6 +120,7 @@
 <script src="/voice.js"></script>
 <script src="/errors.js"></script>
 <script src="/task-parse.js"></script>
+<script src="/school.js"></script>
 <script src="/m.js"></script>
 </body>
 </html>

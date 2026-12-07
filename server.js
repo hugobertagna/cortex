@@ -22,6 +22,8 @@ const { Deducer } = require('./lib/deduce');
 const { Interviews } = require('./lib/interview');
 const actionsLib = require('./lib/actions');
 const tasksLib = require('./lib/tasks');
+const schoolLib = require('./lib/school');
+const School = require('./public/school');
 const { Remote, sessionCookie, SESSION_DAYS } = require('./lib/remote');
 const places = require('./lib/places'); // "Mes volumes": OneDrive, Google Drive, disks, folders
 const machine = require('./lib/machine'); // several PCs: this PC's identity, portable sources
@@ -1193,13 +1195,41 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       let events = [];
       try { events = eventsBetween(vault, from, to); } catch { /* no agenda */ }
       const list = accounts.list();
+      const lessons = schoolLib.timetableIds(list);
       // each event says whether the page may move or delete it (else why not), and where a new one may go
       for (const e of events) {
         const it = vault.items.get(e.id);
         e.blocked = it ? actionsLib.eventBlocked(it, list.find((x) => x.id === it.source)) : 'Événement introuvable.';
         e.recurring = Boolean(it?.event.recurring);
+        if (it && lessons.has(it.source)) e.lesson = true; // a lesson of a timetable (Pronote): grouped in the day
       }
-      return send(res, 200, { ...tasksLib.dashboard(vault), from, days, events, calendars: list.filter(hasCalendar).length, writable: actionsLib.writableCalendars(list) });
+      // school: the public holidays of these days (computed here), the tests of the next three weeks
+      const school = { holidays: schoolLib.holidays(vault, from, to), exams: schoolLib.examsAhead(vault, { today: today(), accounts: list }) };
+      return send(res, 200, { ...tasksLib.dashboard(vault), from, days, events, ...school, calendars: list.filter(hasCalendar).length, writable: actionsLib.writableCalendars(list) });
+    }
+    // ---------- school: which public holidays, and the revisions of a test (the user's click) ----------
+    if (p === '/api/school' && m === 'GET') {
+      return send(res, 200, { holidays: schoolLib.regionOf(vault), regions: School.REGIONS, zones: School.ZONES });
+    }
+    if (p === '/api/school' && m === 'POST') {
+      if (req.headers['x-cortex-chat']) return send(res, 403, { error: "Seul l'utilisateur choisit ses jours fériés." });
+      const b = await readBody(req, 4 * 1024);
+      if (!Object.prototype.hasOwnProperty.call(School.REGIONS, String(b.holidays))) return send(res, 400, { error: 'Choix des jours fériés inconnu.' });
+      accounts._setSetting('holidays', String(b.holidays));
+      broadcast({ type: 'tasks' }); // the home pages read the week again
+      return send(res, 200, { ok: true, holidays: String(b.holidays) });
+    }
+    if (p === '/api/school/revisions' && m === 'POST') {
+      // the assistant adds its own tasks (add_task); this button belongs to the home page
+      if (req.headers['x-cortex-chat']) return send(res, 403, { error: 'Les révisions se prévoient depuis l\'accueil.' });
+      const b = await readBody(req, 8 * 1024);
+      if (eventBusy.has('rev:' + b.key)) return send(res, 409, { error: 'Révisions déjà en cours d\'ajout.' });
+      eventBusy.add('rev:' + b.key);
+      try {
+        const out = schoolLib.planRevisions(vault, b.key, { today: today(), accounts: accounts.list() });
+        broadcast({ type: 'tasks' });
+        return send(res, 200, { ok: true, ...out });
+      } catch (e) { return send(res, e.status || 400, { error: e.message }); } finally { eventBusy.delete('rev:' + b.key); }
     }
     if (p.startsWith('/api/tasks') || p === '/api/projects') {
       if (p === '/api/tasks' && m === 'GET') { // what the assistant lists (mcp.js list_tasks)

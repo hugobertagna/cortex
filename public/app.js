@@ -3795,6 +3795,21 @@ const ACC_FORMS = {
     <label>Lien ICS<input name="url" required placeholder="https://outlook.live.com/owa/calendar/…/calendar.ics"></label>
     <label>Nom affiché<input name="label" value="Outlook"></label>
     <div class="alt"><a href="#" data-acc-switch="outlook">← Mails et calendriers avec la connexion Microsoft</a></div>` },
+  // school: the holidays of a zone (the official calendar, public), the public holidays (computed by Cortex), a timetable
+  school: { type: 'ics', html: `<div>Les <b>vacances scolaires</b> de ta zone, tirées du calendrier officiel de l'Éducation nationale : un fichier public, le même pour tous, Cortex n'envoie rien sur toi. Elles s'affichent sur l'accueil et l'assistant les connaît.</div>
+    <label>Ta zone<select name="zone" required>${Object.entries(window.CortexSchool.ZONES).map(([z, l]) => `<option value="${z}">${esc(l)}</option>`).join('')}</select></label>
+    <label>Jours fériés sur l'accueil<select id="accHolidays" aria-describedby="accHolidaysWhy">${Object.entries(window.CortexSchool.REGIONS).map(([r, l]) => `<option value="${r}">${esc(l)}</option>`).join('')}</select></label>
+    <div class="psugg-why" id="accHolidaysWhy">Calculés par Cortex sur ce PC (Pâques, Ascension, Pentecôte…), sans rien demander à Internet. Ce choix s'enregistre tout de suite.</div>
+    <div class="alt">Ton emploi du temps : <a href="#" data-acc-switch="pronote">Pronote, par son lien iCal</a></div>`, submit: 'Ajouter les vacances' },
+  pronote: { type: 'ics', html: `<ol>
+      <li>Ouvre Pronote sur ordinateur, puis ton <b>emploi du temps</b>.</li>
+      <li>Clique l'icône d'<b>export iCal</b> (en haut de l'emploi du temps) et copie le lien proposé.</li>
+      <li>Colle-le ci-dessous. Ce lien suffit : Cortex ne te demande jamais ton mot de passe Pronote ni celui de l'ENT.</li></ol>
+    <label>Lien iCal de Pronote<input name="url" required placeholder="https://….index-education.net/pronote/ical/…"></label>
+    <label>Nom affiché<input name="label" value="Pronote"></label>
+    <input type="hidden" name="timetable" value="1">
+    <div class="warn">Pas d'icône d'export ? Ton établissement ne l'a pas activé : Cortex ne peut alors pas lire ton emploi du temps. Tes cours apparaissent regroupés sur l'accueil (« 6 cours jusqu'à 16:30 ») ; un contrôle écrit dans l'emploi du temps (« DS Maths ») reste en vue.</div>
+    <div class="alt"><a href="#" data-acc-switch="school">← Vacances scolaires et jours fériés</a></div>` },
   icloud: { type: 'caldav', html: `<ol>
       <li>Va sur <a href="#" data-ext="https://account.apple.com/account/manage">ton compte Apple</a> → <b>Connexion et sécurité</b> → <b>Mots de passe pour app</b>.</li>
       <li>Génère un mot de passe nommé « Cortex » et colle-le ci-dessous.</li></ol>
@@ -3822,9 +3837,26 @@ function renderAccounts() {
   }).join('') : '<div class="acc-empty">Aucun compte connecté. Branche tes mails et tes agendas : l\'assistant pourra répondre à « qu\'est-ce que j\'ai demain ? » ou « est-ce que j\'ai reçu la facture de… ».</div>';
 }
 function renderAccForm() {
-  $$('#accTypes [data-acc]').forEach((b) => b.classList.toggle('active', b.dataset.acc === (accState.kind === 'gcal' ? 'google' : accState.kind.replace('Ics', ''))));
+  const tab = { gcal: 'google', outlookIcs: 'outlook', pronote: 'school' }[accState.kind] || accState.kind;
+  $$('#accTypes [data-acc]').forEach((b) => b.classList.toggle('active', b.dataset.acc === tab));
   const f = ACC_FORMS[accState.kind];
   $('#accForm').innerHTML = f.html + `<div class="row"><button class="btn-primary" type="submit">${f.submit || 'Vérifier et ajouter'}</button><span class="msg" id="accMsg"></span></div>`;
+  if (accState.kind === 'school') {
+    // the zones already added are not offered again; the public holidays: this PC's choice, saved at once
+    const have = new Set(accState.list.map((a) => a.zone).filter(Boolean));
+    $$('#accForm [name=zone] option').forEach((o) => { if (have.has(o.value)) { o.disabled = true; o.textContent += ' (déjà ajoutée)'; } });
+    const free = $$('#accForm [name=zone] option').find((o) => !o.disabled);
+    if (free) $('#accForm [name=zone]').value = free.value;
+    else { $('#accForm [type=submit]').disabled = true; $('#accMsg').textContent = 'Toutes les zones sont déjà branchées.'; }
+    api('/api/school').then((s) => { $('#accHolidays').value = s.holidays; }).catch(() => {});
+    $('#accHolidays').addEventListener('change', async (e) => {
+      try {
+        await api('/api/school', { method: 'POST', body: { holidays: e.target.value } });
+        toast(e.target.value === 'none' ? 'Les jours fériés ne s\'affichent plus sur l\'accueil' : `Jours fériés : ${window.CortexSchool.REGIONS[e.target.value]}`, 2500);
+        window.Dashboard?.changed();
+      } catch (err) { toastError(err); }
+    });
+  }
   if (accState.kind === 'outlook') {
     api('/api/accounts/settings').then((s) => {
       const inp = $('#accForm [name=clientId]');
@@ -4371,8 +4403,43 @@ function aiSubmit() {
   if (!text || aiState.busy) return;
   aiInput.value = '';
   aiInput.style.height = 'auto';
+  aiState.waiting = null;
   aiAsk(text);
 }
+// a question asked from elsewhere in the page (« Interroge-moi » of a test, on the home page): the assistant opens
+// and answers, without touching what the user is typing in its box; not set up yet, or busy, the question waits in
+// the box (aiState.waiting) when it is empty or holds an older question put there the same way
+async function askAssistant(text) {
+  setPanel(true);
+  setRightTab('ai');
+  const s = aiState.configured === null ? await aiStatus() : aiState.status || {};
+  if (aiState.busy && text === aiState.asked) return; // the second click of a double click: already being answered
+  if (aiState.mode === 'interview') { // never inside the profile interview, even while it answers (stopped then)
+    $('#aiNew').click();
+    for (let i = 0; aiState.busy && i < 250; i++) await new Promise((r) => setTimeout(r, 20));
+  }
+  const draft = aiInput.value.trim();
+  const mine = Boolean(draft) && draft !== text && draft !== aiState.waiting; // typed by the user: never touched
+  const clear = () => { aiInput.value = ''; aiInput.dispatchEvent(new Event('input')); };
+  if (s.engine && !aiState.busy) {
+    if (draft && !mine) clear(); // the question that waited goes now: out of the box, Entrée would send it again
+    aiState.waiting = null;
+    aiState.asked = text;
+    aiAsk(text);
+    return;
+  }
+  if (mine) {
+    toast(!s.engine ? "Connecte d'abord l'assistant, puis redemande : ta question en cours est restée dans sa case."
+      : "L'assistant répond encore et ta question en cours est dans sa case : redemande quand il aura fini.", 4500);
+    return;
+  }
+  aiInput.value = text;
+  aiState.waiting = text;
+  aiInput.dispatchEvent(new Event('input'));
+  if (!s.engine) toast("Connecte d'abord l'assistant : ta demande t'attendra dans sa case.", 4000);
+  else toast("L'assistant répond encore : ta demande t'attend dans sa case.", 3500);
+}
+window.askAssistant = askAssistant;
 
 // what the assistant read, under its answer: a click opens it (a note or an item here, a page in the browser)
 const SOURCE_KIND = {
@@ -4480,6 +4547,7 @@ async function aiAsk(text) {
     clearTimeout(renderTimer);
     if (answer) renderAnswer(); else body.querySelector('.ai-thinking')?.remove();
     aiState.busy = false;
+    aiState.asked = null; // the double-click guard of askAssistant holds only while that question is answered
     aiState.ctrl = null;
     if (docClaude) docClaudeEnd(); // stopped, or the stream ended without 'done'
     $('#aiSend').classList.remove('stop');
