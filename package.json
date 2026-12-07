@@ -13,6 +13,7 @@
     "app": "electron .",
     "dist": "electron-builder --win",
     "check": "node scripts/check.js",
+    "lint": "eslint .",
     "test": "node test/run.js",
     "postinstall": "node scripts/build-editor.js",
     "build:editor": "node scripts/build-editor.js"
@@ -39,9 +40,13 @@
     "@docx-editor.dev/core": "2.41.1",
     "@docx-editor.dev/i18n": "2.41.1",
     "@docx-editor.dev/react": "2.41.1",
+    "@eslint/js": "^9.39.5",
     "electron": "^45.4.1",
     "electron-builder": "^26.18.0",
     "esbuild": "0.28.2",
+    "eslint": "^9.39.5",
+    "espree": "^10.4.0",
+    "globals": "^17.15.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "sharp": "^0.35.5"
