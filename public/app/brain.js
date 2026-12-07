@@ -254,8 +254,12 @@ async function brainNote(n) {
   } else if (note.kind === 'doc') {
     body.innerHTML = docHtml(note);
   } else {
-    body.innerHTML = renderMarkdown(note.content || '') || '<div class="bn-empty">Note vide.</div>';
-    fixLocalRefs(body, note.id);
+    const draw = () => {
+      body.innerHTML = renderMarkdown(note.content || '', { note: note.id }) || '<div class="bn-empty">Note vide.</div>';
+      fixLocalRefs(body, note.id);
+    };
+    draw();
+    onWebImagesShown(body, () => { if (seq === brainNoteSeq) draw(); });
   }
   body.scrollTop = 0;
 }

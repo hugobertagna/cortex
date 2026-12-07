@@ -78,8 +78,9 @@ assert.strictEqual(neutralizeRemote('<img src="/api/file?from=Moi&amp;src=a.png"
 // the page works on an answer in an inert document (public/app/markdown.js): an <img> parsed in the page's own
 // document, even off screen, loads before neutralizeRemote runs (seen in Chromium)
 const { pageText } = require('./env');
-const render = /function renderMarkdown\([\s\S]*?\n}/.exec(pageText())[0];
+const render = /function noteFragment\([\s\S]*?\n}/.exec(pageText())[0];
 assert.ok(/const tpl = document\.createElement\('template'\);\s*tpl\.innerHTML = html;/.test(render), 'renderMarkdown parses in an inert document');
+assert.ok(/noteFragment\(/.test(/function renderMarkdown\([\s\S]*?\n}/.exec(pageText())[0]), 'renderMarkdown goes through noteFragment');
 assert.ok(!/document\.createElement\('div'\);\s*tpl\.innerHTML/.test(render));
 
 // ---------- in Chromium (where Playwright is installed): the answer of the PC's assistant and the HTML above load nothing ----------
