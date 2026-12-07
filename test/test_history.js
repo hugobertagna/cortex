@@ -1,6 +1,5 @@
 const fs = require('fs');
 const path = require('path');
-const os = require('os');
 const assert = require('assert');
 const { Vault } = require(require('./env').args[0] + '/lib/vault');
 

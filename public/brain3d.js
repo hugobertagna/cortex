@@ -5,20 +5,6 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 
 // ---------- textures ----------
-function radialTexture(stops, size = 128) {
-  const c = document.createElement('canvas');
-  c.width = c.height = size;
-  const x = c.getContext('2d');
-  const g = x.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
-  for (const [o, col] of stops) g.addColorStop(o, col);
-  x.fillStyle = g;
-  x.fillRect(0, 0, size, size);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
-}
-const HALO = radialTexture([[0, 'rgba(255,255,255,1)'], [0.12, 'rgba(255,255,255,0.85)'], [0.3, 'rgba(255,255,255,0.25)'], [0.6, 'rgba(255,255,255,0.05)'], [1, 'rgba(255,255,255,0)']]);
-const CORE = radialTexture([[0, 'rgba(255,255,255,1)'], [0.35, 'rgba(255,255,255,0.95)'], [0.6, 'rgba(255,255,255,0.2)'], [1, 'rgba(255,255,255,0)']], 64);
 function cloudTexture(rgb) {
   const size = 256;
   const c = document.createElement('canvas');
@@ -467,10 +453,6 @@ function create(el, { colorOf, onOpen, onSelect }) {
     select(id, opts) { const n = id ? G.graphData().nodes.find((x) => x.id === id) : null; select(n, opts); return Boolean(n); },
     selected() { return state.selected; },
   };
-}
-
-function escapeHtml(s) {
-  return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
 window.Brain3D = { create, ready: true };

@@ -20,7 +20,6 @@ fs.writeFileSync(path.join(vaultDir, '.cortex.json'), JSON.stringify({ mounts: [
 const wait = (v) => new Promise((r) => { const t = setInterval(() => { if (!v.pdfWorking) { clearInterval(t); r(); } }, 20); });
 (async () => {
   const v = new Vault(vaultDir);
-  const reads = [];
   v.cloud = { isCloudOnly: async (f) => path.basename(f).startsWith('cloud-') };
   v.scan();
   // the vault inside the source: its notes keep their own ids, never duplicated as @OneDrive/Documents/Cortex/...

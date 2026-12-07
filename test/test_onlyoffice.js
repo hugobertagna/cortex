@@ -99,9 +99,7 @@ const leftovers = (dir) => fs.readdirSync(dir).filter((n) => /\.part$/.test(n));
   assert.notStrictEqual((await oo.treeDigest(ref)).digest, good.digest, "un octet changé change l'empreinte");
 
   let stall = null; // a response left open (the cancel test)
-  let hits = 0;
   const fake = http.createServer((req, res) => {
-    hits++;
     if (req.url === '/zip') { res.writeHead(200, { 'Content-Type': 'application/zip', 'Content-Length': archive.length }); return res.end(archive); }
     if (req.url === '/moved') { res.writeHead(302, { Location: '/zip' }); return res.end(); }
     if (req.url === '/away') { res.writeHead(302, { Location: 'http://example.invalid/zip' }); return res.end(); }

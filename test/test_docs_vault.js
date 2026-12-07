@@ -14,9 +14,7 @@ fs.writeFileSync(path.join(root, '.cortex.json'), JSON.stringify({ mounts: [{ na
 const wait = (v) => new Promise((resolve) => { const t = setInterval(() => { if (!v.pdfWorking) { clearInterval(t); resolve(); } }, 20); });
 (async () => {
   const v = new Vault(root);
-  const readFiles = [];
   v.cloud = { isCloudOnly: async (f) => path.basename(f).startsWith('cloud-') }; // simulated OneDrive placeholder
-  const realExtract = require(repo + '/lib/docs').extractDoc;
   v.scan();
   await wait(v);
   const ids = [...v.notes.keys()].filter((id) => id.startsWith('@Drive/')).sort();
