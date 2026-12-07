@@ -178,6 +178,7 @@ const fake = http.createServer((req, res) => {
     assert.deepStrictEqual(revs.map((t) => [t.text, t.due, t.subject]), [['Réviser : Contrôle de SVT chapitre 4', ymd(at(2)), 'SVT'], ['Réviser : Contrôle de SVT chapitre 4', ymd(at(4)), 'SVT']]);
     ex = (await api('/api/dashboard?days=7')).exams;
     assert.deepStrictEqual(ex.find((x) => /SVT/.test(x.title)).planned, [ymd(at(2)), ymd(at(4))]);
+    assert.deepStrictEqual([svt.unticked, ex.find((x) => /SVT/.test(x.title)).unticked], [0, 2], 'its revisions not ticked yet (the eve\'s reminder)');
     assert.strictEqual(ex.length, 3, 'a revision is not a test');
     const now = ex.find((x) => x.title === 'Interro anglais');
     assert.deepStrictEqual([now.countdown, now.revisions], ["aujourd'hui", []]);

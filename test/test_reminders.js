@@ -136,13 +136,14 @@ const task = (text, dueDay, x = {}) => ({ text, due: dueDay, done: false, kind: 
 // the eve of a test: « Demain : contrôle de maths », with the revisions not ticked
 {
   const now = T(2026, 12, 9, 12, 0);
-  const exams = [{ key: 'task:Devoirs#5:0123456789', note: 'Devoirs', title: 'Contrôle de maths', date: '2026-12-10', time: null, subject: 'Maths', planned: ['2026-12-07', '2026-12-09'] }];
+  const exam = { key: 'task:Devoirs#5:0123456789', note: 'Devoirs', title: 'Contrôle de maths', date: '2026-12-10', time: null, subject: 'Maths', planned: ['2026-12-07', '2026-12-09'] };
+  const exams = [{ ...exam, unticked: 1 }]; // examsAhead's count of its revisions not ticked
   const rev = (d, done) => task('Réviser : Contrôle de maths', d, { kind: 'devoir', subject: 'Maths', note: 'Devoirs', done });
   let list = kinds(due({ now, exams, tasks: [rev('2026-12-07', true), rev('2026-12-09', false)] }), 'eve');
   assert.strictEqual(list.length, 1);
   assert.deepStrictEqual([list[0].id, list[0].title, list[0].body, list[0].at, list[0].until], ['eve:2026-12-09', 'Demain : contrôle de maths', 'Réviser : 1 révision pas encore cochée', iso(T(2026, 12, 9, 18, 0)), iso(T(2026, 12, 9, 18, 10))]);
   assert.deepStrictEqual(list[0].target, { note: 'Devoirs' }, 'a homework: its note');
-  list = kinds(due({ now, exams, tasks: [rev('2026-12-07', true), rev('2026-12-09', true)] }), 'eve');
+  list = kinds(due({ now, exams: [{ ...exam, unticked: 0 }], tasks: [rev('2026-12-07', true), rev('2026-12-09', true)] }), 'eve');
   assert.strictEqual(list[0].body, '', 'all revised: no « Réviser »');
   assert.strictEqual(kinds(due({ now, exams, settings: { eveAt: '20:15' } }), 'eve')[0].at, iso(T(2026, 12, 9, 20, 15)));
   // two tests of the agenda: their hours; the home page
@@ -153,6 +154,24 @@ const task = (text, dueDay, x = {}) => ({ text, due: dueDay, done: false, kind: 
   // missed by more than 10 minutes: gone; a test the day after tomorrow: not tonight
   assert.deepStrictEqual(kinds(due({ now: T(2026, 12, 9, 18, 11), exams }), 'eve'), []);
   assert.deepStrictEqual(kinds(due({ now: T(2026, 12, 8, 12, 0), exams }), 'eve'), []);
+}
+
+// the revisions of the eve: those examsAhead ties to the test of tomorrow, never one of another test of the same
+// subject due the same day (forVault on a folder of notes: the real tie of lib/school.js)
+{
+  const { Vault } = require(repo + '/lib/vault');
+  const eveOf = (lines) => {
+    const root = fs.mkdtempSync(path.join(scratch, 'rem-eve-'));
+    fs.writeFileSync(path.join(root, 'Devoirs.md'), '# Devoirs\n\n' + lines.join('\n') + '\n');
+    const vault = new Vault(root).scan();
+    return R.forVault(vault, { accounts: [], settings: { morning: false, before: 0 }, now: T(2026, 12, 9, 12, 0) }).filter((r) => r.kind === 'eve');
+  };
+  const tests = ['- [ ] Contrôle de géométrie #devoir #maths 📅 2026-12-10', '- [ ] Interro de calcul #devoir #maths 📅 2026-12-11'];
+  const other = '- [ ] Réviser : Interro de calcul #devoir #maths 📅 2026-12-09';
+  let e = eveOf([...tests, '- [x] Réviser : Contrôle de géométrie #devoir #maths 📅 2026-12-09 ✅ 2026-12-09', other]);
+  assert.deepStrictEqual(e.map((r) => [r.title, r.body]), [['Demain : contrôle de géométrie', '']], 'the revision of the Interro is not for tomorrow\'s test');
+  e = eveOf([...tests, '- [ ] Réviser : Contrôle de géométrie #devoir #maths 📅 2026-12-07', '- [ ] Réviser : Contrôle de géométrie #devoir #maths 📅 2026-12-09', other]);
+  assert.deepStrictEqual(e.map((r) => r.body), ['Réviser : 2 révisions pas encore cochées']);
 }
 
 // the settings switched off
