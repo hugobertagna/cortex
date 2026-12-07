@@ -32,8 +32,8 @@ http.createServer((req, res) => {
     if (p === '/me/messages') {
       if (u.searchParams.get('$count')) return json(res, 200, { '@odata.count': 2, value: [] });
       const mid = (flt.match(/internetMessageId eq '(.*)'$/) || [])[1];
-      if (mid) return json(res, 200, { value: msgs.filter((m) => m.internetMessageId === mid).map((m) => ({ id: m.id })) });
-      if (/hasAttachments eq true/.test(flt)) return json(res, 200, { value: msgs.filter((m) => m.hasAttachments).map((m) => ({ id: m.id, receivedDateTime: m.receivedDateTime, internetMessageId: m.internetMessageId })) });
+      if (mid) return json(res, 200, { value: msgs.filter((m) => m.internetMessageId === mid).map((m) => ({ id: m.id, parentFolderId: m.parentFolderId, receivedDateTime: m.receivedDateTime })) });
+      if (/hasAttachments eq true/.test(flt)) return json(res, 200, { value: msgs.filter((m) => m.hasAttachments).map((m) => ({ id: m.id, receivedDateTime: m.receivedDateTime, internetMessageId: m.internetMessageId, parentFolderId: m.parentFolderId })) });
       return json(res, 200, { value: flt ? [] : msgs.map(({ attachments, ...m }) => m) });
     }
     let m = p.match(/^\/me\/messages\/([^/]+)\/attachments$/);

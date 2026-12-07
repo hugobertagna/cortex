@@ -63,6 +63,7 @@ let msgs = [
   msg('AAMk-junk', '<spam@x.fr>', 'Gagnez', '2026-11-05T18:00:00Z', [file('AT-junk', 'virus.pdf', 'application/pdf', PDF)], { parentFolderId: 'JUNK' }),
 ];
 const calls = []; let sentBytes = false; const failing = new Set(); // mails whose attachments the fake fails to list
+const dropping = new Set(); // ... or whose connection it cuts (Graph out of reach)
 const json = (res, code, o) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
 const pick = (o, sel) => (sel ? Object.fromEntries(Object.entries(o).filter(([k]) => k === '@odata.type' || sel.split(',').includes(k))) : o);
 const srvMs = http.createServer((req, res) => {
@@ -94,6 +95,7 @@ const srvMs = http.createServer((req, res) => {
     if (m) {
       const x = msgs.find((y) => y.id === m[1]);
       if (failing.has(m[1])) return json(res, 500, { error: { message: 'Internal error' } });
+      if (dropping.has(m[1])) return req.socket.destroy();
       if (!x) return json(res, 404, { error: { message: 'The specified object was not found in the store.' } });
       const sel = u.searchParams.get('$select');
       if (!sel || sel.includes('contentBytes')) sentBytes = true;
@@ -126,11 +128,11 @@ srvMs.listen(0, '127.0.0.1', async () => {
     assert.deepStrictEqual(MS.attachmentsOfGraph([
       { '@odata.type': FILE, id: 'a', name: '../../C:/x?.pdf', contentType: 'Application/PDF', size: 1000, isInline: false },
       { '@odata.type': FILE, id: 'b', name: 'logo.png', contentType: 'image/png', size: 10, isInline: true },
-      { '@odata.type': FILE, id: 'c', name: 'Facture.pdf', contentType: 'application/pdf', size: 10, isInline: true }, // sent inline by some mail apps: still a file
+      { '@odata.type': FILE, id: 'c', name: 'Facture.pdf', contentType: 'application/pdf', size: 10, isInline: true }, // inline, whatever it is: Graph's hasAttachments does not count it either
       { '@odata.type': '#microsoft.graph.itemAttachment', id: 'd', name: 'Re: plan', size: 50 },
       { '@odata.type': '#microsoft.graph.referenceAttachment', id: 'e', name: 'Lien', size: 0 },
       { '@odata.type': FILE, id: 'f', name: '', contentType: 'text/csv', size: 3 },
-    ]), [{ part: 'a', name: '_.._C_x_.pdf', type: 'application/pdf', size: 1000 }, { part: 'c', name: 'Facture.pdf', type: 'application/pdf', size: 10 }, { part: 'f', name: 'pièce jointe.csv', type: 'text/csv', size: 3 }]);
+    ]), [{ part: 'a', name: '_.._C_x_.pdf', type: 'application/pdf', size: 1000 }, { part: 'f', name: 'pièce jointe.csv', type: 'text/csv', size: 3 }]);
     assert.strictEqual(MS.attachmentsOfGraph(Array.from({ length: 40 }, (_, i) => ({ '@odata.type': FILE, id: 'x' + i, name: i + '.txt', contentType: 'text/plain', size: 1 }))).length, 30, 'as many per mail as Gmail');
 
     // ---------- the sync lists them, fetches none ----------
@@ -217,7 +219,8 @@ srvMs.listen(0, '127.0.0.1', async () => {
     const lies = side[dos.uid].find((a) => a.name === 'menteur.txt');
     calls.length = 0;
     await assert.rejects(() => MS.fetchOutlookAttachment({ token: 'at', uid: dos.uid, messageId: dos.messageId, att: lies, max: 1000 }), /trop grosse/, 'stopped while it comes');
-    await assert.rejects(() => MS.fetchOutlookAttachment({ token: 'at', uid: dos.uid, messageId: null, att: lies }), /plus dans ta boîte Outlook/);
+    // a mail without a Message-ID: never found again, and not said deleted
+    await assert.rejects(() => MS.fetchOutlookAttachment({ token: 'at', uid: dos.uid, messageId: null, att: lies }), (e) => /ne peut pas retrouver ce mail chez Microsoft/.test(e.message) && !/supprimé|synchronisation/.test(e.message));
 
     // ---------- the app: « Lire », « Ranger dans mes notes », the assistant ----------
     const secret = await require(repo + '/lib/secrets').protect(JSON.stringify({ refresh: 'rt' }));
@@ -291,7 +294,9 @@ srvMs.listen(0, '127.0.0.1', async () => {
     assert.match((await call('/api/mail/attachment/save', { id, n: 0 })).error, /plus dans le mail/);
     // deleted from the mailbox
     msgs = msgs.filter((x) => x.id !== 'AAMk-conv-archive');
-    assert.match((await call('/api/mail/attachment/save', { id, n: 0 })).error, /plus dans ta boîte Outlook/);
+    r = await call('/api/mail/attachment/save', { id, n: 0 });
+    assert.match(r.error, /plus dans ta boîte Outlook/);
+    assert.doesNotMatch(r.error, /relance la synchronisation/, 'a sync never takes a deleted mail out of the cache: no use asking for one');
     assert.match((await call('/api/mail/attachment/read', { id: dosId, name: 'film.mp4' })).note, /pas de texte lisible/);
 
     // the assistant: the engine with an API key (in the app), and the MCP server (Claude account)
@@ -321,6 +326,80 @@ srvMs.listen(0, '127.0.0.1', async () => {
     // a Gmail-only refusal is gone, other accounts still refused
     srv.vault.items.set('Mail/x', { ...srv.vault.items.get(ctr), id: 'Mail/x', source: 'nobody' });
     assert.match((await call('/api/mail/attachment/read', { id: 'Mail/x', n: 0 })).error, /Gmail ou Outlook/);
+
+    // ---------- a copy carrying the same Message-ID (junk, deleted items, or a mail sent by someone who knows it) ----------
+    // never taken for the cached mail: neither by the listing of older mails nor when a file is fetched
+    const own = (acctId, list, extra = {}) => { // a cache made by an older Cortex: these mails, without « att »
+      const mailDir = path.join(dir, 'mail');
+      fs.writeFileSync(path.join(mailDir, acctId + '.jsonl'), list.map(([gid, m]) => JSON.stringify({ uid: MS.uidOf(gid), date: m.receivedDateTime, from: { name: '', address: 'x@y.fr' }, to: [], cc: [], subject: m.subject, labels: [], messageId: m.internetMessageId, text: '' })).join('\n') + '\n');
+      fs.writeFileSync(path.join(mailDir, acctId + '.state.json'), JSON.stringify({ complete: Date.now(), newest: '2026-12-06T00:00:00Z', recent: [], cached: list.length, ...extra }));
+      try { fs.unlinkSync(path.join(mailDir, acctId + '.att.json')); } catch { /* none */ }
+    };
+    const sideOf = (acctId) => { try { return JSON.parse(fs.readFileSync(path.join(dir, 'mail', acctId + '.att.json'), 'utf8')); } catch { return {}; } };
+    const stateOf = (acctId) => JSON.parse(fs.readFileSync(path.join(dir, 'mail', acctId + '.state.json'), 'utf8'));
+    const real = msg('AAMk-real', '<x@mairie.fr>', 'Convocation', '2026-12-01T10:00:00Z', [file('AT-real', 'Convocation.pdf', 'application/pdf', pdfWith('GOOD'))]);
+    msgs = [
+      msg('AAMk-spam', '<x@mairie.fr>', 'Convocation', '2026-12-05T10:00:00Z', [file('AT-spam', 'Convocation.pdf', 'application/pdf', pdfWith('EVIL'))], { parentFolderId: 'JUNK' }),
+      msg('AAMk-bin', '<x@mairie.fr>', 'Convocation', '2026-12-01T10:00:00Z', [file('AT-bin', 'Convocation.pdf', 'application/pdf', pdfWith('BIN'))], { parentFolderId: 'DEL' }),
+      msg('AAMk-spoof', '<x@mairie.fr>', 'Convocation', '2026-12-03T10:00:00Z', [file('AT-spoof', 'Convocation.pdf', 'application/pdf', pdfWith('SPOOF'))]),
+      real,
+    ];
+    own('ol2', [['AAMk-real-before-move', real]]); // cached before it was archived: its id then is gone
+    const uid2 = MS.uidOf('AAMk-real-before-move');
+    calls.length = 0;
+    await MS.syncOutlookMail({ dir, acct: { ...acct, id: 'ol2' }, token: 'at' });
+    assert.deepStrictEqual(sideOf('ol2')[uid2], [{ part: 'AT-real', name: 'Convocation.pdf', type: 'application/pdf', size: real.attachments[0].bytes.length + 200 }], 'the real mail, moved, not a copy');
+    assert.deepStrictEqual(calls.filter((c) => /\/attachments/.test(c)).map((c) => c.split('?')[0]), ['/me/messages/AAMk-real/attachments'], 'no copy looked at');
+    assert.ok(stateOf('ol2').attDone);
+    const fetch2 = (extra = {}) => MS.fetchOutlookAttachment({ token: 'at', uid: uid2, messageId: '<x@mairie.fr>', date: '2026-12-01T10:00:00.000Z', att: sideOf('ol2')[uid2][0], ...extra });
+    assert.ok((await fetch2()).equals(real.attachments[0].bytes), 'the file of the real mail');
+    // another copy at the very same time, outside the junk: Cortex cannot tell which one it is
+    msgs.push(msg('AAMk-twin', '<x@mairie.fr>', 'Convocation', '2026-12-01T10:00:00Z', [file('AT-twin', 'Convocation.pdf', 'application/pdf', pdfWith('TWIN'))]));
+    await assert.rejects(fetch2, /Plusieurs mails/);
+    msgs = msgs.filter((x) => x.id !== 'AAMk-twin');
+    // the real one deleted: the junk copy, the one in the deleted items and a later one are never taken in its place
+    msgs = msgs.filter((x) => x !== real);
+    await assert.rejects(fetch2, /plus dans ta boîte Outlook/);
+    assert.ok(!calls.some((c) => /AT-(spam|bin|spoof)/.test(c)), 'never a file of a copy');
+
+    // ---------- a new mail whose list fails while older mails are being listed: listed in the end ----------
+    const old = (n, at) => msg('AAMk-o' + n, `<o${n}@x.fr>`, 'Ancien ' + n, at, [file('AT-o' + n, `o${n}.txt`, 'text/plain', Buffer.from('ancien ' + n))]);
+    msgs = [old(1, '2026-10-03T10:00:00Z'), old(2, '2026-10-02T10:00:00Z'), old(3, '2026-10-01T10:00:00Z')];
+    own('ol3', msgs.map((m) => [m.id, m]), { newest: '2026-11-01T00:00:00Z' });
+    const acct3 = { ...acct, id: 'ol3' };
+    await MS.syncOutlookMail({ dir, acct: acct3, token: 'at', attPerSync: 1 });
+    assert.ok(stateOf('ol3').attBelow, 'half done');
+    msgs.unshift(msg('AAMk-n1', '<n1@x.fr>', 'Nouveau', '2026-12-01T10:00:00Z', [file('AT-n1', 'n1.txt', 'text/plain', Buffer.from('nouveau'))]));
+    failing.add('AAMk-n1');
+    await MS.syncOutlookMail({ dir, acct: acct3, token: 'at', attPerSync: 1 });
+    failing.clear();
+    for (let i = 0; i < 5 && !stateOf('ol3').attDone; i++) await MS.syncOutlookMail({ dir, acct: acct3, token: 'at', attPerSync: 1 });
+    assert.ok(stateOf('ol3').attDone);
+    assert.deepStrictEqual(Object.values(sideOf('ol3')).map((a) => a.map((x) => x.name)).flat().sort(), ['n1.txt', 'o1.txt', 'o2.txt', 'o3.txt'], 'the new mail too, never lost');
+
+    // ---------- an older mail whose list always fails: the others are listed, and kept as they are ----------
+    msgs = [old(1, '2026-10-04T10:00:00Z'), old(2, '2026-10-03T10:00:00Z'), old(3, '2026-10-02T10:00:00Z'), old(4, '2026-10-01T10:00:00Z')];
+    own('ol4', msgs.map((m) => [m.id, m]), { newest: '2026-11-01T00:00:00Z' });
+    const acct4 = { ...acct, id: 'ol4' };
+    const names4 = () => Object.values(sideOf('ol4')).map((a) => a.map((x) => x.name)).flat().sort();
+    failing.add('AAMk-o2'); dropping.add('AAMk-o3'); // o3: Graph out of reach this time only
+    await MS.syncOutlookMail({ dir, acct: acct4, token: 'at' });
+    assert.deepStrictEqual(names4(), ['o1.txt'], 'what was done is kept');
+    assert.strictEqual(stateOf('ol4').attBelow, '2026-10-02T10:00:00Z', 'goes on from the mail out of reach');
+    dropping.clear();
+    await MS.syncOutlookMail({ dir, acct: acct4, token: 'at' });
+    assert.deepStrictEqual(names4(), ['o1.txt', 'o3.txt', 'o4.txt'], 'past the one that fails');
+    assert.ok(!stateOf('ol4').attDone && !stateOf('ol4').attBelow, 'another pass for the one left behind');
+    for (let i = 0; i < 5 && !stateOf('ol4').attDone; i++) {
+      calls.length = 0;
+      await MS.syncOutlookMail({ dir, acct: acct4, token: 'at' });
+      assert.deepStrictEqual(calls.filter((c) => /\/attachments/.test(c)).map((c) => c.split('?')[0]), ['/me/messages/AAMk-o2/attachments'], 'only it is asked again');
+    }
+    assert.ok(stateOf('ol4').attDone, 'given up in the end');
+    calls.length = 0;
+    await MS.syncOutlookMail({ dir, acct: acct4, token: 'at' });
+    assert.ok(!calls.some((c) => /\/attachments|hasAttachments%20eq/.test(c)), 'not asked at every sync');
+    failing.clear();
     console.log('outlook attachments: OK');
   } catch (err) { console.error(err); process.exitCode = 1; }
   for (const k of kids) k.kill();
