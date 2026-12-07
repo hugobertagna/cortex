@@ -1,5 +1,6 @@
-# A tag vX.Y.Z pushed on main: build the Windows installer + portable exe, publish the GitHub release
-# with the notes of that version from CHANGELOG.md. See CONTRIBUTING.md.
+# A tag vX.Y.Z pushed on main: build the Windows installer + portable exe (signed when a certificate is in the
+# secrets), publish the GitHub release with the notes of that version from CHANGELOG.md, with latest.yml and the
+# .blockmap that the installed application reads to update itself (lib/updates.js). See CONTRIBUTING.md.
 name: Release
 
 on:
@@ -25,18 +26,43 @@ jobs:
           if [ "$v" != "$GITHUB_REF_NAME" ]; then echo "Le tag $GITHUB_REF_NAME ne correspond pas à package.json ($v)"; exit 1; fi
       - run: npm ci
       - run: npm run check
+      # --signed (certificate in the secrets, the same condition as the build below): no « L'exe n'est pas signé »
       - name: Notes de version
         shell: bash
-        run: node scripts/release-notes.js "$GITHUB_REF_NAME" > release-notes.md
+        run: node scripts/release-notes.js "$GITHUB_REF_NAME" ${{ secrets.CSC_LINK != '' && '--signed' || '' }} > release-notes.md
+      # Signature : avec les secrets CSC_LINK (le certificat .pfx en base64) et CSC_KEY_PASSWORD, electron-builder
+      # signe l'installeur, la version portable et Cortex.exe ; sans eux, rien n'est signé. Voir CONTRIBUTING.md.
       - name: Installeur et version portable
-        run: npm run dist -- --publish never
+        shell: bash
         env:
-          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+        run: |
+          if [ -n "$CSC_LINK" ]; then
+            echo "Certificat présent : les exe sont signés"
+          else
+            unset CSC_LINK CSC_KEY_PASSWORD
+            export CSC_IDENTITY_AUTO_DISCOVERY=false
+            echo "Pas de certificat (secret CSC_LINK) : les exe ne sont pas signés"
+          fi
+          npm run dist -- --publish never
+      # La mise à jour de l'application installée (electron-updater) lit latest.yml dans la dernière release, puis
+      # télécharge l'installeur qu'il désigne (empreinte sha512 vérifiée) ; le .blockmap permettra à la version
+      # suivante de ne télécharger que ce qui a changé.
+      - name: Fichiers de mise à jour
+        shell: bash
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          test -f "dist/Cortex-Setup-$v.exe.blockmap" || { echo "dist/Cortex-Setup-$v.exe.blockmap manquant"; exit 1; }
+          grep -qx "version: $v" dist/latest.yml || { echo "latest.yml ne parle pas de la version $v"; cat dist/latest.yml; exit 1; }
+          grep -qx "path: Cortex-Setup-$v.exe" dist/latest.yml || { echo "latest.yml ne désigne pas Cortex-Setup-$v.exe"; cat dist/latest.yml; exit 1; }
       - name: Publier la release
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           v="${GITHUB_REF_NAME#v}"
-          gh release create "$GITHUB_REF_NAME" "dist/Cortex-Setup-$v.exe" "dist/Cortex-portable-$v.exe" \
-            --title "Cortex $v" --notes-file release-notes.md --verify-tag
+          # a pre-release (v1.9.0-beta.1) is marked so: GitHub's « latest », that the installed copies follow, stays the last stable one
+          pre=(); case "$v" in *-*) pre=(--prerelease);; esac
+          gh release create "$GITHUB_REF_NAME" "dist/Cortex-Setup-$v.exe" "dist/Cortex-Setup-$v.exe.blockmap" dist/latest.yml "dist/Cortex-portable-$v.exe" \
+            --title "Cortex $v" --notes-file release-notes.md --verify-tag "${pre[@]}"

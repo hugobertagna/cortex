@@ -28,6 +28,20 @@ Note le résultat dans la PR de release (copie la liste, coche ce qui passe, éc
 - [ ] **Aperçu fidèle** d'un Excel et d'un PowerPoint (conversion en PDF sur le PC).
 - [ ] **Fichier téléchargé** : une pièce jointe rangée dans les notes porte la marque « provient d'Internet » (Propriétés → Débloquer).
 
+## Mises à jour de l'application
+
+À faire quand la version touche `lib/updates.js`, `electron/main.js`, `package.json` (`build`) ou `release.yml`, et à la première release signée. Il faut deux versions publiées (l'ancienne installée, la nouvelle sur GitHub) ; pour un essai à part, un dépôt de test et `build.publish` pointé dessus.
+
+- [ ] La release contient `Cortex-Setup-X.Y.Z.exe`, `Cortex-Setup-X.Y.Z.exe.blockmap`, `latest.yml` (sa ligne `path:` désigne l'installeur) et la version portable.
+- [ ] L'ancienne version installée : 30 s après le démarrage, la bande « Cortex X.Y.Z est disponible » ; « Nouveautés » montre les notes en texte ; « Plus tard » la cache jusqu'au redémarrage ; Réglages → Mises à jour garde « Mettre à jour », et « Chercher maintenant » fait revenir la bande.
+- [ ] « Mettre à jour » : la progression avance ; puis « Redémarrer pour installer » : une note en cours d'écriture est enregistrée, Cortex se ferme, s'installe sans question au même endroit, redémarre en X.Y.Z sur le même dossier de notes ; Réglages → Mises à jour dit « à jour ».
+- [ ] « Mettre à jour » cliqué pendant une vérification (Réglages → « Chercher maintenant » juste avant) : le téléchargement part quand elle se termine. Un document Word qui ne s'enregistre pas (ouvert dans Word) : « Redémarrer pour installer » → Annuler, le message dit de l'enregistrer puis de recliquer, rien ne redémarre ; « Rester » dans la question de fermeture : le bouton revient.
+- [ ] Téléchargée sans redémarrer, puis Cortex quitté : la nouvelle version est installée au lancement suivant.
+- [ ] Sans réseau : pas de bande ni de fenêtre ; Réglages → Mises à jour dit « Pas de connexion à GitHub ». Case décochée : plus de vérification au démarrage suivant (`checkUpdates: false` dans `%APPDATA%\Cortex\config.json`).
+- [ ] La version portable : « Une nouvelle version est disponible », « Voir la page des versions » ouvre la release dans le navigateur ; rien n'est téléchargé.
+- [ ] Lancée depuis le code (`npm run app`) : Réglages → Mises à jour dit « lancé depuis son code », aucune requête vers GitHub.
+- [ ] Release signée (secrets `CSC_LINK` / `CSC_KEY_PASSWORD`) : *Propriétés → Signatures numériques* de l'installeur ; `resources\app-update.yml` de l'installation contient `publisherName` ; la mise à jour depuis la version non signée passe, et la suivante (signée elle aussi) aussi.
+
 ## Éditeurs
 
 - [ ] **Word** : ouvrir un .docx, taper, attendre l'enregistrement automatique ; modifier le fichier dans Word pendant qu'il est ouvert : le conflit est proposé.

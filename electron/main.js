@@ -1,8 +1,9 @@
 // Cortex desktop shell: runs the local server in a utility process and shows it in an app window.
 'use strict';
-const { app, BrowserWindow, Menu, shell, dialog, clipboard, utilityProcess, screen, ipcMain, safeStorage } = require('electron');
+const { app, BrowserWindow, Menu, shell, dialog, clipboard, utilityProcess, screen, ipcMain, safeStorage, session } = require('electron');
 const { localFrameUrl } = require('../lib/onlyoffice'); // where a frame may go: this PC only
 const { isCortexSource, defaultVault, startVault } = require('../lib/app-vault'); // never the code as the notes folder
+const updates = require('../lib/updates'); // what the updates decide (tested without Electron)
 const fs = require('fs');
 const path = require('path');
 
@@ -156,7 +157,9 @@ const EXTERNAL_OK = ['https://console.anthropic.com/', 'https://platform.claude.
   // Google Drive: the guide (the user's own Google Cloud project), Google's sign-in page, a file opened in Drive
   'https://console.cloud.google.com/', 'https://accounts.google.com/o/oauth2/v2/auth?', 'https://drive.google.com/', 'https://docs.google.com/',
   // where Microsoft asks to type the sign-in code (device code flow)
-  'https://www.microsoft.com/link', 'https://microsoft.com/devicelogin', 'https://www.microsoft.com/devicelogin', 'https://login.microsoft.com/device'];
+  'https://www.microsoft.com/link', 'https://microsoft.com/devicelogin', 'https://www.microsoft.com/devicelogin', 'https://login.microsoft.com/device',
+  // the releases of Cortex (the portable copy downloads a new version there itself): updates.RELEASES_PAGE
+  'https://github.com/hugobertagna/cortex/releases'];
 ipcMain.handle('cortex:open-external', (e, url) => (fromApp(e) && EXTERNAL_OK.some((p) => String(url).startsWith(p)) ? shell.openExternal(String(url)) : null));
 // a click on a reminder's notification: Cortex comes back in front, restored if it was minimized
 ipcMain.handle('cortex:show-window', (e) => {
@@ -216,6 +219,104 @@ ipcMain.handle('cortex:print-docx', async (e, id) => {
   } finally { if (!w.isDestroyed()) w.destroy(); }
 });
 
+// ---------- updates (lib/updates.js): the GitHub releases of Cortex, never downloaded without a click ----------
+// Installed copy: electron-updater, from the app-update.yml that electron-builder writes from build.publish, with
+// autoDownload off: the page shows a band, « Mettre à jour » downloads (sha512 of latest.yml checked), then
+// « Redémarrer pour installer », or it installs when Cortex quits. Portable copy: GitHub's API says whether a newer
+// version exists, the page links to the releases page. Run from the code: nothing. A check 30 s after the start,
+// then every 6 h, unless turned off in Réglages (checkUpdates in config.json). An error only shows in Réglages.
+let upd = null; // the state (lib/updates.js)
+let updater = null; // electron-updater's autoUpdater, in the installed copy only
+let installing = false; // « Redémarrer pour installer »: the window closes first, so that the page writes what waits
+let checking = null; // the check under way (a promise): « Mettre à jour » clicked meanwhile waits for its end
+function setUpd(ev) {
+  const before = upd;
+  upd = updates.next(upd, ev);
+  if (upd !== before) sendUpd();
+}
+function sendUpd() {
+  if (win && !win.isDestroyed() && isApp(win.webContents.getURL())) win.webContents.send('cortex:updates', updates.view(upd));
+}
+function checkUpdates({ manual = false } = {}) {
+  if (!upd || !updates.shouldCheck(upd, { manual })) return checking || Promise.resolve();
+  checking = runCheck(manual).finally(() => { checking = null; });
+  return checking;
+}
+async function runCheck(manual) {
+  setUpd({ type: 'checking', manual }); // manual: « Chercher maintenant » shows again a version hidden by « Plus tard »
+  if (updater) {
+    try { await updater.checkForUpdates(); } catch { /* said by the 'error' event */ }
+    if (upd.phase === 'checking') setUpd({ type: 'error', error: new Error('no answer from electron-updater') }); // never stuck on « Recherche… »
+    return;
+  }
+  try {
+    const ses = session.fromPartition('cortex-updates', { cache: false }); // no cookie nor cache shared with the window
+    const r = await ses.fetch(updates.LATEST_API, { headers: updates.API_HEADERS, signal: AbortSignal.timeout(20000) });
+    if (r.status === 404) { setUpd({ type: 'none' }); return; } // nothing published yet
+    if (!r.ok) throw Object.assign(new Error('GitHub ' + r.status), { statusCode: r.status });
+    const rel = updates.portableRelease(await r.json(), upd.current);
+    setUpd(rel ? { type: 'available', ...rel } : { type: 'none' });
+  } catch (err) {
+    log('update check', err.message);
+    setUpd({ type: 'error', error: err });
+  }
+}
+function startUpdates() {
+  let mode = updates.updateMode({ packaged: app.isPackaged, portableDir: process.env.PORTABLE_EXECUTABLE_DIR, platform: process.platform });
+  if (mode === 'installed') {
+    try { updater = require('electron-updater').autoUpdater; } catch (err) { log('updater', err.message); mode = 'portable'; }
+  }
+  upd = updates.initial({ mode, enabled: readConfig().checkUpdates !== false, current: app.getVersion() });
+  if (mode === 'source') return;
+  if (updater) {
+    updater.autoDownload = false; // only « Mettre à jour » downloads
+    updater.autoInstallOnAppQuit = true; // once downloaded: installed when Cortex quits, if not restarted before
+    updater.allowDowngrade = false;
+    updater.requestHeaders = { ...updates.UPDATER_HEADERS }; // nothing that tells this PC from another
+    updater.logger = { info: () => {}, debug: () => {}, warn: (m) => log('update', m), error: () => {} }; // errors: the 'error' event
+    updater.on('checking-for-update', () => setUpd({ type: 'checking' }));
+    updater.on('update-available', (info) => setUpd({ type: 'available', version: info.version, notes: info.releaseNotes, url: `${updates.RELEASES_PAGE}/tag/v${info.version}` }));
+    updater.on('update-not-available', () => setUpd({ type: 'none' }));
+    updater.on('download-progress', (p) => setUpd({ type: 'progress', percent: p.percent }));
+    updater.on('update-downloaded', (info) => { log('update downloaded', info.version); setUpd({ type: 'downloaded', version: info.version }); });
+    updater.on('error', (err) => { log('update', (err && (err.stack || err.message)) || String(err)); setUpd({ type: 'error', error: err }); });
+  }
+  setTimeout(() => checkUpdates(), updates.FIRST_CHECK_MS);
+  setInterval(() => checkUpdates(), updates.EVERY_MS);
+}
+ipcMain.handle('cortex:updates-state', (e) => (fromApp(e) && upd ? updates.view(upd) : null));
+ipcMain.handle('cortex:updates-check', async (e) => {
+  if (!fromApp(e) || !upd) return null;
+  await checkUpdates({ manual: true });
+  return updates.view(upd);
+});
+ipcMain.handle('cortex:updates-enable', (e, on) => {
+  if (!fromApp(e) || !upd) return null;
+  writeConfig({ checkUpdates: Boolean(on) });
+  setUpd({ type: 'enabled', on: Boolean(on) });
+  return updates.view(upd);
+});
+ipcMain.handle('cortex:updates-later', (e) => {
+  if (!fromApp(e) || !upd) return null;
+  setUpd({ type: 'later' });
+  return updates.view(upd);
+});
+ipcMain.handle('cortex:updates-download', async (e) => {
+  if (!fromApp(e) || !updater || !upd || !updates.canDownload(upd)) return false;
+  if (upd.phase === 'checking') await checking; // a check every 6 h is under way: the click waits for its answer
+  if (upd.phase !== 'available') return false; // nothing newer after all, or already downloading (a second click)
+  setUpd({ type: 'download' });
+  try { await updater.downloadUpdate(); } catch (err) { if (upd.phase === 'downloading') setUpd({ type: 'error', error: err }); }
+  return true;
+});
+ipcMain.handle('cortex:updates-install', (e) => {
+  if (!fromApp(e) || !updater || upd.phase !== 'downloaded') return false;
+  installing = true;
+  if (win) win.close(); // the page writes what waits; « Rester » keeps Cortex open and installs nothing
+  else updater.quitAndInstall(true, true);
+  return true;
+});
+
 function mcpCommand() {
   const mcp = app.isPackaged
     ? path.join(process.resourcesPath, 'app.asar.unpacked', 'mcp.js')
@@ -262,6 +363,7 @@ function createWindow() {
       buttons: ['Rester', 'Quitter sans enregistrer'],
     });
     if (choice === 1) e.preventDefault(); // here preventDefault means: ignore beforeunload and close
+    else if (installing) { installing = false; sendUpd(); } // « Rester »: no update installed now (it still installs when Cortex quits); the band's button comes back
   });
 
   // External links -> default browser; never navigate the app window away.
@@ -382,6 +484,7 @@ if (!app.requestSingleInstanceLock()) {
     log('start', app.getVersion(), 'vault', vault);
     buildMenu();
     createWindow(); // splash shows immediately
+    startUpdates(); // the first check in 30 s
     try {
       prepareVault(vault, { full: cfg.vault !== vault }); // first start here (or the saved folder was refused): the welcome notes
       await boot(vault);
@@ -393,6 +496,12 @@ if (!app.requestSingleInstanceLock()) {
   });
   app.on('window-all-closed', () => {
     if (srv && srv.proc) srv.proc.kill();
+    if (installing && updater) {
+      installing = false;
+      updater.quitAndInstall(true, true); // the installer, silent, in the same folder, then Cortex starts again
+      setTimeout(() => app.quit(), 3000); // the installer could not start: Cortex still quits (it tries again then)
+      return;
+    }
     app.quit();
   });
 }

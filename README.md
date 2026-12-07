@@ -74,7 +74,7 @@ Tout reste en fichiers `.md` (et `.pdf`) sur ton disque : aucun compte obligatoi
 | 🔗 **MCP** | Serveur MCP `cortex-brain` : Claude Code, Claude Desktop ou Cursor utilisent ton cerveau comme mémoire. |
 | 💻 **Terminal intégré** | Vrai PowerShell/bash dans l'app (Ctrl+²), ouvert dans le dossier affiché. |
 | 🛡️ **Rapports** | Bouton « Copier pour plateforme » (Markdown propre pour HackerOne / YesWeHack / Intigriti) et export PDF. |
-| 🖥️ **Appli Windows** | Installeur `.exe` + version portable, plusieurs dossiers de notes (ouvrir un autre dossier, récents), comme les coffres d'Obsidian. |
+| 🖥️ **Appli Windows** | Installeur `.exe` + version portable, plusieurs dossiers de notes (ouvrir un autre dossier, récents), comme les coffres d'Obsidian. **Mises à jour** : une bande « Cortex X.Y.Z est disponible » quand une version sort, « Mettre à jour » puis « Redémarrer pour installer » ; rien n'est téléchargé sans ton clic (Réglages → Mises à jour pour les couper). |
 
 ## Installation
 
@@ -83,6 +83,8 @@ Tout reste en fichiers `.md` (et `.pdf`) sur ton disque : aucun compte obligatoi
 Page [**Releases**](https://github.com/hugobertagna/cortex/releases/latest) → télécharge **Cortex-Setup-X.Y.Z.exe** (installeur) ou **Cortex-portable-X.Y.Z.exe** (sans installation), où X.Y.Z est le numéro de la dernière version.
 
 > L'exe n'est pas signé : au premier lancement, Windows SmartScreen affiche « Informations complémentaires → Exécuter quand même ».
+
+**Mises à jour.** L'application installée regarde sur GitHub, 30 secondes après le démarrage puis toutes les 6 heures, si une nouvelle version est sortie. Une bande en haut de la fenêtre le dit, avec les nouveautés : **Mettre à jour** la télécharge (la progression s'affiche), puis **Redémarrer pour installer** ; sans ce clic, elle s'installe quand tu quittes Cortex. **Plus tard** la cache jusqu'au prochain démarrage (ou jusqu'à « Chercher maintenant ») ; Réglages garde alors le bouton **Mettre à jour** (ou **Voir la page des versions**). La version portable ne télécharge rien : elle te prévient et ouvre la page des versions. Réglages (menu du dossier de notes, Ctrl+,) → **Mises à jour** : ta version, la case « Chercher les mises à jour », le bouton « Chercher maintenant » et le résultat de la dernière vérification (une erreur, comme l'absence de réseau, n'apparaît que là).
 
 ### Option 2 — Compiler l'appli Windows soi-même
 
@@ -362,6 +364,7 @@ Sécurité : Cortex n'écoute que sur ce PC (127.0.0.1) ; une requête qui arriv
 - Les rappels ne font que lire ton agenda et tes tâches, sur le PC : ils sont calculés et affichés là, sans service de notifications ni rien envoyé ailleurs (c'est pourquoi le téléphone n'en reçoit pas).
 - Les fiches de révision et leur planning sont dans tes notes ; la révision ne fait rien partir du PC. Seul le compteur des nouvelles fiches du jour reste dans les données locales.
 - Les vacances scolaires viennent d'un fichier public, le même pour tous les élèves d'une zone : Cortex n'envoie rien pour l'obtenir. Les jours fériés sont calculés sur le PC.
+- Les mises à jour ne contactent que GitHub, où Cortex est publié. Une vérification de l'application installée lit sur `github.com/hugobertagna/cortex` la liste des versions, puis le petit fichier `latest.yml` de la dernière, servi par les serveurs de fichiers de GitHub (`objects.githubusercontent.com` ou `release-assets.githubusercontent.com`, vers lesquels `github.com` renvoie) ; la version portable demande seulement à l'API `api.github.com`. Au clic **Mettre à jour**, l'installeur vient des mêmes serveurs de fichiers. Une vérification n'envoie rien sur toi : ni compte, ni identifiant de ton PC (celui qu'electron-updater enverrait est remplacé par le même pour tout le monde), ni contenu ; seulement ce que reçoit tout site visité (ton adresse IP). Une mise à jour n'est téléchargée que quand tu cliques **Mettre à jour**, son empreinte (sha512 publiée avec la version) est vérifiée avant l'installation. Décoche « Chercher les mises à jour » et Cortex ne contacte plus GitHub tant que tu ne cliques pas « Chercher maintenant ». L'application lancée depuis le code (`npm run app`) et la page dans un navigateur ne cherchent rien.
 
 ## Développement
 

@@ -61,6 +61,56 @@ git push
 
 Le tag déclenche `.github/workflows/release.yml` : il vérifie que le tag correspond à `package.json` et que le serveur démarre, construit l'installeur et la version portable sur Windows, puis publie la release GitHub avec les notes tirées de `CHANGELOG.md`. Elle empêche de publier un exe qui ne démarre pas.
 
+La release reçoit aussi `latest.yml` et `Cortex-Setup-X.Y.Z.exe.blockmap` : c'est ce que lit l'application installée pour se mettre à jour (`lib/updates.js`, electron-updater). Dans les 6 heures (ou à son prochain démarrage), chaque Cortex installé affiche « Cortex X.Y.Z est disponible » ; rien n'est téléchargé sans un clic. La version portable, elle, affiche seulement un lien vers la page des releases. Le workflow vérifie, avant de publier, que `latest.yml` désigne bien l'installeur envoyé. Un tag de préversion (`v1.9.0-beta.1`) est publié comme préversion : les copies installées ne suivent que la dernière version stable (celle que GitHub marque « Latest »). Ne supprime pas l'installeur ni le `.blockmap` d'une ancienne release : la mise à jour suivante s'en sert pour ne télécharger que ce qui a changé.
+
+## Signer l'installeur
+
+Aujourd'hui l'installeur n'est pas signé : au premier lancement, Windows SmartScreen affiche « Windows a protégé votre ordinateur » (il faut cliquer « Informations complémentaires » → « Exécuter quand même ») et l'éditeur apparaît comme « Éditeur inconnu ». Le workflow est prêt à signer : il suffit d'ajouter un certificat dans les secrets du dépôt.
+
+### Ce que la signature change
+
+- L'éditeur affiché devient le nom du certificat, et Windows garantit que l'exe n'a pas été modifié depuis sa signature.
+- SmartScreen se fie à la **réputation** de l'éditeur, qui se construit au fil des téléchargements : avec un certificat neuf (même EV, depuis 2024), l'avertissement peut rester quelques semaines, puis disparaît. Sans signature, chaque nouvelle version repart de zéro.
+- Les mises à jour : dès qu'une version signée est installée, electron-updater refuse toute mise à jour qui n'est pas signée par le même éditeur (voir plus bas).
+
+### Avec un certificat de signature de code (secrets `CSC_LINK` et `CSC_KEY_PASSWORD`)
+
+Il faut un certificat de signature de code (« code signing », OV ou EV) d'une autorité reconnue (Sectigo, DigiCert, SSL.com, Certum…), au format `.pfx` (PKCS#12) avec son mot de passe. Attention : depuis juin 2023, la clé d'un certificat neuf doit rester sur un matériel (clé USB ou HSM en ligne) ; un `.pfx` exportable n'est souvent plus délivré, et un HSM en ligne demande son propre outil de signature. Dans ce cas, Azure Trusted Signing (ci-dessous) est plus simple.
+
+1. Encode le fichier en base64 (PowerShell) :
+   ```powershell
+   [Convert]::ToBase64String([IO.File]::ReadAllBytes("C:\chemin\cortex.pfx")) | Set-Content cortex.pfx.b64
+   ```
+2. Ajoute deux secrets au dépôt (GitHub → *Settings* → *Secrets and variables* → *Actions*, ou en ligne de commande) :
+   ```powershell
+   gh secret set CSC_LINK < cortex.pfx.b64
+   gh secret set CSC_KEY_PASSWORD   # tape le mot de passe du .pfx
+   Remove-Item cortex.pfx.b64
+   ```
+3. Au tag suivant, l'étape « Installeur et version portable » affiche « Certificat présent : les exe sont signés » : electron-builder lit `CSC_LINK` et `CSC_KEY_PASSWORD` et signe `Cortex.exe`, l'installeur et la version portable. Sans ces secrets, elle garde `CSC_IDENTITY_AUTO_DISCOVERY=false` et ne signe rien. Vérifie sur un PC : clic droit sur l'installeur → *Propriétés* → *Signatures numériques*.
+4. Les notes de la release (étape « Notes de version ») perdent d'elles-mêmes l'avertissement « L'exe n'est pas signé » : `release.yml` passe `--signed` à `scripts/release-notes.js` dès que `CSC_LINK` existe. Le README, lui, ne change pas tout seul : une fois la première version signée publiée, retire son paragraphe « L'exe n'est pas signé… » sous « Option 1 — Télécharger » (celui de « Option 2 — Compiler » reste vrai : un exe construit chez soi n'est pas signé).
+
+Ne mets jamais le `.pfx` ni son mot de passe dans le dépôt.
+
+### Avec Azure Trusted Signing
+
+Le service de signature de Microsoft : pas de matériel, un abonnement mensuel, une vérification d'identité (entreprise, ou particulier selon les pays). Une fois le compte Trusted Signing et son profil de certificat (« Public Trust ») créés dans Azure, avec une application Entra qui a le rôle *Trusted Signing Certificate Profile Signer* :
+
+1. Dans `package.json`, `build.win.azureSignOptions` : `publisherName` (le nom exact du certificat), `endpoint` (ex. `https://weu.codesigning.azure.net`), `codeSigningAccountName`, `certificateProfileName`.
+2. Secrets du dépôt `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`, passés en `env` à l'étape « Installeur et version portable » de `release.yml` (electron-builder les lit).
+3. Dans ce cas, `CSC_LINK` reste vide : l'étape garde `CSC_IDENTITY_AUTO_DISCOVERY=false`, et electron-builder signe par Azure.
+4. Toujours parce que `CSC_LINK` est vide, l'étape « Notes de version » ne sait pas que les exe sont signés : remplace sa condition par `secrets.AZURE_CLIENT_ID != ''`, et retire du README le paragraphe « L'exe n'est pas signé… » de « Option 1 — Télécharger ».
+
+### Pourquoi pas de `publisherName` aujourd'hui
+
+electron-updater ne vérifie la signature d'une mise à jour que si le fichier `app-update.yml` de l'application installée contient un `publisherName`. Si on l'écrivait dans `package.json` (`build.win.signtoolOptions.publisherName`) sans certificat, toutes les mises à jour, non signées, seraient refusées (« not signed by the application owner ») : la mise à jour automatique ne marcherait plus. Il n'y a donc rien à écrire : dès qu'un certificat signe la release, electron-builder met lui-même le nom du certificat dans `app-update.yml` (avec Azure, c'est le `publisherName` de `azureSignOptions`).
+
+Conséquences, une fois la première version signée publiée :
+
+- toutes les versions suivantes doivent être signées, avec un certificat au **même nom** ; sinon les Cortex installés refusent la mise à jour (l'erreur apparaît dans Réglages → Mises à jour) ;
+- pour changer de nom (nouveau certificat, passage à Azure), publie d'abord une version dont `build.win.signtoolOptions.publisherName` liste l'ancien **et** le nouveau nom ;
+- les versions installées avant la signature ne vérifient rien et acceptent la version signée.
+
 ## Les tests automatiques
 
 À chaque push, sur n'importe quelle branche, `.github/workflows/test.yml` lance `npm run check` puis `npm test` sur Windows et sur Linux (onglet **Actions** du dépôt, ou la coche à côté du commit). Rien n'est bloqué par un échec : c'est un signal, à regarder avant de fusionner dans `develop` et avant une release.

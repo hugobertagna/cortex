@@ -163,6 +163,7 @@ function connectEvents() {
   setRightTab(store.get('rpTab', 'links'));
   connectEvents();
   startReminders(); // the notifications of this PC (public/app/reminders.js)
+  startUpdates(); // the application only: a new version of Cortex (public/app/updates.js)
   api('/api/accounts').then(onAccountsEvent, () => {}); // an account to repair: the dot on « Comptes », the line on the home page
   senseStatus().then(renderAiSense); // the invitation of the assistant's panel
   route();

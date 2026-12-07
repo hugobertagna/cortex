@@ -16,4 +16,14 @@ contextBridge.exposeInMainWorld('cortexApp', {
   clearApiKey: () => ipcRenderer.invoke('cortex:clear-api-key'),
   openExternal: (url) => ipcRenderer.invoke('cortex:open-external', url),
   showWindow: () => ipcRenderer.invoke('cortex:show-window'), // a click on a reminder (public/app/reminders.js)
+  // updates of the application (lib/updates.js): what the page shows comes ready from the main process
+  updates: {
+    state: () => ipcRenderer.invoke('cortex:updates-state'),
+    check: () => ipcRenderer.invoke('cortex:updates-check'),
+    download: () => ipcRenderer.invoke('cortex:updates-download'),
+    install: () => ipcRenderer.invoke('cortex:updates-install'),
+    later: () => ipcRenderer.invoke('cortex:updates-later'),
+    setEnabled: (on) => ipcRenderer.invoke('cortex:updates-enable', Boolean(on)),
+    onChange: (cb) => { ipcRenderer.on('cortex:updates', (_e, view) => cb(view)); },
+  },
 });
