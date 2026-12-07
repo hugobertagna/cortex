@@ -249,7 +249,7 @@
             </div>
           </header>
 
-          <form id="dashAdd" class="dash-add" autocomplete="off">
+          <form id="dashAdd" class="dash-add" autocomplete="off" novalidate>
             <div class="dash-add-row">
               <svg class="dash-add-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
               <input id="dashInput" type="text" maxlength="300" placeholder="Ajouter : « DM de maths pour jeudi », « appeler mamie demain »…" aria-label="Nouvelle tâche">
@@ -259,10 +259,16 @@
               <div class="seg" id="dashKind" role="group" aria-label="Type">
                 <button type="button" data-kind="task" class="active">Tâche</button>
                 <button type="button" data-kind="devoir">Devoir</button>
+                <button type="button" data-kind="rdv" class="hidden" id="dashKindRdv">Rendez-vous</button>
               </div>
               <button type="button" class="dchip" id="dashWhen" aria-haspopup="dialog">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 9.5h17M8 3v4M16 3v4"/></svg><span>Sans date</span>
               </button>
+              <span class="dchip times hidden" id="dashTimeWrap">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>
+                <label><span class="sr">Début</span><input type="time" id="dashStart" step="300"></label><span aria-hidden="true">–</span><label><span class="sr">Fin</span><input type="time" id="dashEnd" step="300"></label>
+              </span>
+              <label class="dchip select hidden" id="dashCalWrap"><span class="sr">Agenda</span><select id="dashCal"></select></label>
               <label class="dchip select hidden" id="dashSubjectWrap"><span class="sr">Matière</span><select id="dashSubject"></select></label>
               <label class="dchip select hidden" id="dashProjectWrap"><span class="sr">Projet</span><select id="dashProject"></select></label>
               <button type="button" class="dchip toggle" id="dashImportant" aria-pressed="false">
@@ -318,6 +324,24 @@
           <button type="button" class="dash-pop-line" data-due="none">Sans date</button>
           <button type="button" class="dash-pop-line danger" data-due="remove" id="dashPopRemove">Supprimer la tâche</button>
         </div>
+        <!-- un événement de la semaine : le déplacer ou le supprimer, sans passer par l'assistant -->
+        <form id="evPop" class="dash-pop ev-pop" popover autocomplete="off" novalidate>
+          <div class="ev-pop-head"><b id="evPopTitle"></b><span id="evPopWhere"></span></div>
+          <p id="evPopNote" class="ev-pop-note hidden"></p>
+          <div id="evPopEdit" class="ev-pop-edit">
+            <label><span>Titre</span><input id="evPopName" maxlength="200"></label>
+            <div class="ev-pop-row">
+              <label><span>Jour</span><input type="date" id="evPopDay"></label>
+              <label><span>Début</span><input type="time" id="evPopStart" step="300"></label>
+              <label><span>Fin</span><input type="time" id="evPopEnd" step="300"></label>
+            </div>
+          </div>
+          <div class="ev-pop-actions">
+            <button type="button" class="link-btn" id="evPopOpen">Ouvrir</button>
+            <button type="button" class="link-btn danger" id="evPopDelete">Supprimer</button>
+            <button type="submit" class="btn-primary" id="evPopSave">Enregistrer</button>
+          </div>
+        </form>
       </section>
       <!-- une seconde note à côté de celle de l'onglet, en lecture seule (Ctrl+clic, « Ouvrir à côté ») -->
       <aside id="sideView" class="side-view hidden" aria-label="Note affichée à côté">

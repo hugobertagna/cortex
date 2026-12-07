@@ -181,6 +181,50 @@ srv.listen(0, '127.0.0.1', async () => {
   await assert.rejects(calDavUpdate({ ...who, uid: 'serie', changes: { title: 'X' } }), (e) => e.message === RECURRING);
   await assert.rejects(calDavDelete({ ...who, uid: 'serie' }), (e) => e.message === RECURRING);
   assert.strictEqual(at('serie').data, before);
+  // ...but one time of it can: an exception is written next to the series, the other times stay
+  const times = (uid) => parseIcs(at(uid).data, 'Maison', range).filter((e) => e.start < '2027-01-01');
+  const tuesday = times('serie').find((e) => e.start === '2026-12-08T17:00:00.000Z');
+  assert.deepStrictEqual([tuesday.recurring, tuesday.recurrenceId], [true, '2026-12-08T17:00:00.000Z'], 'parseIcs says which time of the series it is');
+  await calDavUpdate({ ...who, uid: 'serie', recurrenceId: tuesday.recurrenceId, changes: { title: 'Sport (gymnase B)', start: '2026-12-08T18:00:00.000Z', end: '2026-12-08T19:00:00.000Z' } });
+  for (const re of [/RRULE:FREQ=WEEKLY\r\n/, /RECURRENCE-ID:20261208T170000Z\r\n/, /SUMMARY:Sport \(gymnase B\)\r\n/, /DTSTART:20261208T180000Z\r\n/]) assert.match(at('serie').data, re);
+  let week = times('serie');
+  assert.ok(!week.some((e) => e.start === '2026-12-08T17:00:00.000Z'), 'its old time is gone');
+  assert.deepStrictEqual(week.filter((e) => e.summary !== 'Sport').map((e) => [e.summary, e.start, e.recurrenceId]), [['Sport (gymnase B)', '2026-12-08T18:00:00.000Z', '2026-12-08T17:00:00.000Z']]);
+  assert.ok(week.some((e) => e.summary === 'Sport' && e.start === '2026-12-15T17:00:00.000Z'), 'the next time is as it was');
+  await calDavUpdate({ ...who, uid: 'serie', recurrenceId: tuesday.recurrenceId, changes: { place: 'Gymnase B' } });
+  assert.strictEqual(at('serie').data.match(/RECURRENCE-ID/g).length, 1, 'changed again: the same exception');
+  assert.match(at('serie').data, /LOCATION:Gymnase B\r\n/);
+  await assert.rejects(calDavUpdate({ ...who, uid: 'serie', recurrenceId: '2026-12-09T17:00:00.000Z', changes: { title: 'X' } }), /introuvable/, 'not a time of the series');
+  // deleting one time: an EXDATE in the series (and its exception goes), never a DELETE of the series
+  await calDavDelete({ ...who, uid: 'serie', recurrenceId: '2026-12-15T17:00:00.000Z' });
+  assert.match(at('serie').data, /EXDATE:20261215T170000Z\r\n/);
+  await calDavDelete({ ...who, uid: 'serie', recurrenceId: tuesday.recurrenceId });
+  assert.ok(!/RECURRENCE-ID/.test(at('serie').data), 'the exception went with it');
+  week = times('serie');
+  assert.ok(!week.some((e) => /^2026-12-(08|15)/.test(e.start)) && week.some((e) => e.start === '2026-12-22T17:00:00.000Z') && week.every((e) => e.summary === 'Sport'));
+  // a series kept in its own time zone: the EXDATE says it in the same zone
+  put('serieTz', ['DTSTART;TZID=Europe/Paris:20261202T190000', 'DTEND;TZID=Europe/Paris:20261202T200000', 'RRULE:FREQ=WEEKLY;COUNT=4', 'SUMMARY:Escalade']);
+  const second = times('serieTz')[1];
+  await calDavDelete({ ...who, uid: 'serieTz', recurrenceId: second.recurrenceId });
+  assert.match(at('serieTz').data, /EXDATE;TZID=Europe\/Paris:20261209T190000\r\n/);
+  assert.strictEqual(times('serieTz').length, 3);
+  // a series in a zone Cortex has no definition of (no VTIMEZONE): the exception keeps that zone
+  put('serieTokyo', ['DTSTART;TZID=Asia/Tokyo:20261201T190000', 'DTEND;TZID=Asia/Tokyo:20261201T200000', 'RRULE:FREQ=WEEKLY', 'SUMMARY:Cours en ligne']);
+  await calDavUpdate({ ...who, uid: 'serieTokyo', recurrenceId: times('serieTokyo')[1].recurrenceId, changes: { title: 'Cours en ligne (rattrapage)' } });
+  for (const re of [/RECURRENCE-ID;TZID=Asia\/Tokyo:20261208T190000\r\n/, /DTSTART;TZID=Asia\/Tokyo:20261208T190000\r\n/, /DTEND;TZID=Asia\/Tokyo:20261208T200000\r\n/]) assert.match(at('serieTokyo').data, re);
+  // a time added by RDATE in its own zone: the EXDATE names that time, in that zone; a UTC one gets no TZID
+  const NY = ['BEGIN:VTIMEZONE', 'TZID:America/New_York', 'BEGIN:STANDARD', 'DTSTART:19701101T020000', 'TZOFFSETFROM:-0400', 'TZOFFSETTO:-0500', 'RRULE:FREQ=YEARLY;BYMONTH=11;BYDAY=1SU', 'END:STANDARD',
+    'BEGIN:DAYLIGHT', 'DTSTART:19700308T020000', 'TZOFFSETFROM:-0500', 'TZOFFSETTO:-0400', 'RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=2SU', 'END:DAYLIGHT', 'END:VTIMEZONE'];
+  store.set('/123/calendars/home/rdate.ics', { etag: `"v${++rev}"`, data: ['BEGIN:VCALENDAR', 'VERSION:2.0', ...TZ.split(/\r?\n/), ...NY, 'BEGIN:VEVENT', 'UID:rdate',
+    'DTSTART;TZID=Europe/Paris:20261015T190000', 'DTEND;TZID=Europe/Paris:20261015T200000', 'RRULE:FREQ=WEEKLY;COUNT=2', 'RDATE;TZID=America/New_York:20261210T120000', 'RDATE:20261211T120000Z',
+    'SUMMARY:Visio', 'END:VEVENT', 'END:VCALENDAR', ''].join('\r\n') });
+  const ny = times('rdate').find((e) => e.start === '2026-12-10T17:00:00.000Z');
+  await calDavDelete({ ...who, uid: 'rdate', recurrenceId: ny.recurrenceId });
+  assert.match(at('rdate').data, /EXDATE;TZID=America\/New_York:20261210T120000\r\n/);
+  const utc = times('rdate').find((e) => e.start === '2026-12-11T12:00:00.000Z');
+  await calDavDelete({ ...who, uid: 'rdate', recurrenceId: utc.recurrenceId });
+  assert.match(at('rdate').data, /EXDATE:20261211T120000Z\r\n/);
+  assert.deepStrictEqual(times('rdate').map((e) => e.start), ['2026-10-15T17:00:00.000Z', '2026-10-22T17:00:00.000Z'], 'both times gone, the series stays');
   // changed elsewhere in the meantime: nothing is overwritten
   staleEtag = true;
   await assert.rejects(calDavUpdate({ ...who, uid: 'tz', changes: { title: 'X' } }), /a changé entre-temps/);

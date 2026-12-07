@@ -112,6 +112,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   // the interview "Compléter mon profil": the only chats allowed to write the profile (lib/interview.js)
   const interviews = new Interviews(profile);
   const actions = new actionsLib.Actions();
+  const eventBusy = new Set(); // cards being written: a double click never writes the same event twice
   // tasks added by the assistant: a brake, so that a runaway (or tricked) one cannot flood the list
   const tasksAdded = [];
   const tasksBrake = (now = Date.now(), max = 40) => {
@@ -978,6 +979,8 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       const b = await readBody(req);
       const a = actions.get(b.id);
       if (!a || !['event', 'event_update', 'event_delete'].includes(a.type)) return send(res, 404, { error: 'Événement introuvable : redemande-le à l\'assistant.' });
+      if (eventBusy.has(a.id)) return send(res, 409, { error: 'Cette carte est déjà en cours.' });
+      eventBusy.add(a.id);
       try {
         if (a.blocked) throw new Error(a.blocked);
         if (a.type === 'event') {
@@ -987,12 +990,43 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
         } else if (a.type === 'event_update') {
           const changes = {};
           for (const k of ['title', 'start', 'end', 'place', 'notes']) if (a[k] !== undefined) changes[k] = a[k];
-          await accounts.eventWrite(a.accountId, 'update', { uid: a.uid, changes });
+          await accounts.eventWrite(a.accountId, 'update', { uid: a.uid, ref: a.ref, recurrenceId: a.recurrenceId, changes });
           actionDone(a, { what: 'événement modifié', title: a.current.title, start: a.start || a.current.start });
         } else {
-          await accounts.eventWrite(a.accountId, 'delete', { uid: a.uid });
+          await accounts.eventWrite(a.accountId, 'delete', { uid: a.uid, ref: a.ref, recurrenceId: a.recurrenceId });
           actionDone(a, { what: 'événement supprimé', title: a.current.title, start: a.current.start });
         }
+        return send(res, 200, { ok: true });
+      } catch (e) { return send(res, 400, { error: e.message }); } finally { eventBusy.delete(a.id); }
+    }
+    // an event the user creates, moves or deletes himself, from the home page: no assistant, no card.
+    // Checked like the assistant's (lib/actions.js): a read-only agenda or a recurring event stays as it is.
+    if (p === '/api/calendar/event' && m === 'POST') {
+      if (req.headers['x-cortex-chat']) return send(res, 403, { error: "L'assistant propose une carte (prepare_action) : c'est l'utilisateur qui valide." });
+      const b = await readBody(req, 16 * 1024);
+      try {
+        if (b.op === 'create') {
+          const ev = actionsLib.cleanAction({ type: 'event', title: b.title, start: b.start, end: b.end, place: b.place, calendar: b.calendar });
+          const acct = accounts.list().find((x) => x.id === String(b.accountId || ''));
+          if (!acct || !actionsLib.canWriteCalendar(acct)) throw new Error('Choisis un agenda que Cortex peut modifier.');
+          const calendarId = acct.type === 'gcal' && b.calendarId ? String(b.calendarId) : null; // two Google calendars may share a name
+          if (acct.type === 'gcal' && (calendarId || ev.calendar) && !(acct.calendars || []).some((c) => c.write && (calendarId ? c.id === calendarId : c.name === ev.calendar))) throw new Error('Cet agenda Google est en lecture seule pour toi.');
+          await accounts.eventWrite(acct.id, 'create', { ev, calendarId });
+          actionsLog({ what: 'événement créé (accueil)', title: ev.title, start: ev.start });
+          return send(res, 200, { ok: true });
+        }
+        const del = b.op === 'delete';
+        const a = await actionsLib.resolveAction(actionsLib.cleanAction(del ? { type: 'event_delete', event: b.event }
+          : { type: 'event_update', event: b.event, title: b.title, start: b.start, end: b.end }), actionCtx());
+        if (a.blocked) throw new Error(a.blocked);
+        const which = { uid: a.uid, ref: a.ref, recurrenceId: a.recurrenceId };
+        if (del) await accounts.eventWrite(a.accountId, 'delete', which);
+        else {
+          const changes = {};
+          for (const k of ['title', 'start', 'end']) if (a[k] !== undefined) changes[k] = a[k];
+          await accounts.eventWrite(a.accountId, 'update', { ...which, changes });
+        }
+        actionsLog({ what: del ? 'événement supprimé (accueil)' : 'événement modifié (accueil)', title: a.current.title, start: a.start || a.current.start });
         return send(res, 200, { ok: true });
       } catch (e) { return send(res, 400, { error: e.message }); }
     }
@@ -1095,7 +1129,14 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       const to = localDate(new Date(start.getFullYear(), start.getMonth(), start.getDate() + days - 1));
       let events = [];
       try { events = eventsBetween(vault, from, to); } catch { /* no agenda */ }
-      return send(res, 200, { ...tasksLib.dashboard(vault), from, days, events, calendars: accounts.list().filter(hasCalendar).length });
+      const list = accounts.list();
+      // each event says whether the page may move or delete it (else why not), and where a new one may go
+      for (const e of events) {
+        const it = vault.items.get(e.id);
+        e.blocked = it ? actionsLib.eventBlocked(it, list.find((x) => x.id === it.source)) : 'Événement introuvable.';
+        e.recurring = Boolean(it?.event.recurring);
+      }
+      return send(res, 200, { ...tasksLib.dashboard(vault), from, days, events, calendars: list.filter(hasCalendar).length, writable: actionsLib.writableCalendars(list) });
     }
     if (p.startsWith('/api/tasks') || p === '/api/projects') {
       if (p === '/api/tasks' && m === 'GET') { // what the assistant lists (mcp.js list_tasks)

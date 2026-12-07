@@ -376,6 +376,30 @@ kbd { font: 10.5px var(--mono); color: var(--fg3); border: 1px solid var(--line2
 .dash-pop-line { display: block; width: 100%; color: var(--fg2) !important; }
 .dash-pop-line.danger { color: var(--crit) !important; border-top: 1px solid var(--line); border-radius: 0 0 6px 6px; margin-top: 4px; padding-top: 8px; }
 
+/* an appointment typed in the quick add: its hours */
+.dchip.times { gap: 4px; padding: 0 8px; }
+.dchip.times svg { flex: none; }
+.dchip.times input { background: none; border: 0; color: inherit; font: inherit; font-variant-numeric: tabular-nums; color-scheme: dark; padding: 0; width: 64px; }
+.dchip.times input::-webkit-calendar-picker-indicator { display: none; }
+
+/* an event of the week: moved or deleted without the assistant */
+.ev-pop { width: 300px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+.ev-pop-head b { display: block; font-weight: 600; font-size: 13.5px; overflow-wrap: anywhere; }
+.ev-pop-head span { display: block; color: var(--fg3); font-size: 12px; margin-top: 2px; }
+.ev-pop-note { margin: 0; color: var(--fg2); font-size: 12px; line-height: 1.45; }
+.ev-pop-edit { display: flex; flex-direction: column; gap: 8px; }
+.ev-pop-edit label { display: flex; flex-direction: column; gap: 3px; color: var(--fg3); font-size: 11.5px; min-width: 0; }
+.ev-pop-edit input { background: var(--bg); border: 1px solid var(--line2); border-radius: 6px; padding: 5px 7px; color: var(--fg); color-scheme: dark; font-size: 12.5px; min-width: 0; }
+.ev-pop-edit input:focus { border-color: var(--fg3); outline: none; }
+.ev-pop-row { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 6px; }
+.ev-pop-actions { display: flex; align-items: center; gap: 6px; border-top: 1px solid var(--line); padding-top: 10px; }
+.ev-pop-actions .btn-primary { margin-left: auto; padding: 6px 12px; text-align: center; background: var(--fg); color: #000; }
+.ev-pop-actions .btn-primary:hover { background: var(--fg); opacity: .9; }
+.ev-pop-actions .btn-primary:disabled { opacity: .5; }
+.ev-pop-actions .link-btn { color: var(--fg2); padding: 6px 8px; }
+.ev-pop .link-btn.danger { color: var(--crit); }
+.ev-pop .link-btn.danger[data-sure] { font-weight: 600; }
+
 .act-home .dot { width: 9px; height: 9px; border-radius: 50%; background: #fff; box-shadow: 0 0 10px 2px rgba(201,195,255,.7); transition: box-shadow .15s; }
 .act-home:hover .dot, .act-home.active .dot { box-shadow: 0 0 12px 4px rgba(201,195,255,.95); }
 .act-home.active::before { display: none; }

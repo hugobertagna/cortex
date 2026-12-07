@@ -203,11 +203,33 @@
   }
 
   // ---------- quick add ----------
+  // the calendars Cortex may write to (/api/dashboard: writable); the one picked last is remembered
+  const writable = () => st.data?.writable || [];
+  const calKey = (c) => `${c.account}|${c.id || c.calendar}`;
+  function calIndex() {
+    const list = writable();
+    if ('cal' in st.add) return st.add.cal;
+    let saved = null;
+    try { saved = localStorage.getItem('cortexRdvCal'); } catch { /* private mode */ }
+    const i = list.findIndex((c) => calKey(c) === saved);
+    return i >= 0 ? i : Math.max(0, list.findIndex((c) => c.primary));
+  }
+  const plusHour = (t) => { if (!t) return ''; const [h, m] = t.split(':').map(Number); return h >= 23 ? '23:59' : `${String(h + 1).padStart(2, '0')}:${String(m).padStart(2, '0')}`; };
   function draft() {
     const raw = $('#dashInput').value;
     const q = T.parseQuick(raw, new Date(), { subjects: st.data?.subjects || [] });
     const f = st.add;
-    const kind = f.kind || q.kind;
+    let kind = f.kind || (q.event && writable().length ? 'rdv' : q.kind);
+    if (kind === 'rdv' && !writable().length) kind = q.kind;
+    if (kind === 'rdv') { // an appointment: written in an agenda, not in a note
+      const ev = q.event;
+      const start = 'start' in f ? f.start : ev?.start || '';
+      return {
+        kind, text: ev?.title || q.text || T.oneLine(raw, 200),
+        due: ('due' in f ? f.due : ev?.date || q.due) || today(),
+        start, end: 'end' in f ? f.end : ev?.end || plusHour(start), cal: calIndex(), important: false,
+      };
+    }
     let text = q.text || T.oneLine(raw, 300);
     if (kind === 'task' && q.kind === 'devoir' && q.subject && !f.subject) text = `${q.subject} : ${text}`; // forced back to a task: keep the word
     return {
@@ -223,9 +245,22 @@
     const has = Boolean($('#dashInput').value.trim());
     $('#dashSubmit').disabled = !has || st.adding;
     $$('#dashKind button').forEach((b) => { const on = b.dataset.kind === d.kind; b.classList.toggle('active', on); b.setAttribute('aria-pressed', on); });
+    const cals = writable();
+    $('#dashKindRdv').classList.toggle('hidden', !cals.length);
+    $('#dashInput').placeholder = cals.length ? 'Ajouter : « DM de maths pour jeudi », « match samedi 15h30 »…' : 'Ajouter : « DM de maths pour jeudi », « appeler mamie demain »…';
+    const rdv = d.kind === 'rdv';
     const when = $('#dashWhen');
     when.classList.toggle('on', Boolean(d.due));
     $('span', when).textContent = d.due ? T.dueLabel(d.due) : 'Sans date';
+    $('#dashTimeWrap').classList.toggle('hidden', !rdv);
+    $('#dashTimeWrap').classList.toggle('on', rdv && Boolean(d.start));
+    $('#dashCalWrap').classList.toggle('hidden', !rdv);
+    $('#dashImportant').classList.toggle('hidden', rdv);
+    if (rdv) {
+      for (const [id, v] of [['#dashStart', d.start], ['#dashEnd', d.end]]) if (document.activeElement !== $(id)) $(id).value = v || '';
+      const accounts = new Set(cals.map((c) => c.account));
+      fill($('#dashCal'), cals.map((c, i) => [String(i), accounts.size > 1 && c.label !== c.of ? `${c.label} · ${c.of}` : c.label]), String(d.cal));
+    }
     $('#dashImportant').setAttribute('aria-pressed', d.important);
     const subjects = st.data?.subjects || T.SUBJECTS;
     const sw = $('#dashSubjectWrap');
@@ -243,11 +278,35 @@
     if (sel._sig !== sig) { sel._sig = sig; sel.innerHTML = options.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join(''); }
     if (document.activeElement !== sel) sel.value = value;
   }
+  // an appointment: straight into the agenda picked (the user's own click, no card)
+  async function addAppointment(d) {
+    const at = (hm) => new Date(`${d.due}T${hm}:00`);
+    if (!d.start) { toast("Donne l'heure du début du rendez-vous.", 3500); $('#dashStart').focus(); return false; }
+    const start = at(d.start);
+    const end = d.end ? at(d.end) : new Date(start.getTime() + 36e5);
+    if (isNaN(start) || isNaN(end)) { toast('Date ou heure illisible.', 3500); return false; }
+    if (end <= start) { toast('La fin doit être après le début.', 3500); $('#dashEnd').focus(); return false; }
+    const cal = writable()[d.cal];
+    if (!cal) { toast('Choisis un agenda.', 3500); return false; }
+    await api('/api/calendar/event', { method: 'POST', body: { op: 'create', accountId: cal.account, calendar: cal.calendar, calendarId: cal.id || undefined, title: d.text, start: start.toISOString(), end: end.toISOString() } });
+    try { localStorage.setItem('cortexRdvCal', calKey(cal)); } catch { /* private mode */ }
+    toast(`Rendez-vous ajouté à ${cal.label} : ${T.dueLabel(d.due).toLowerCase()} à ${d.start}`, 3500);
+    setTimeout(load, 2500); // the agenda is read again after the write
+    return true;
+  }
   async function submitAdd(e) {
     e.preventDefault();
     const d = draft();
     if (!d.text.trim() || st.adding) return;
     st.adding = true; syncAdd();
+    if (d.kind === 'rdv') {
+      try {
+        if (await addAppointment(d)) { $('#dashInput').value = ''; st.add = {}; load(); }
+      } catch (err) { toast(err.message, 6000); }
+      st.adding = false; syncAdd();
+      $('#dashInput').focus();
+      return;
+    }
     try {
       const { task } = await api('/api/tasks', { method: 'POST', body: d });
       $('#dashInput').value = '';
@@ -277,6 +336,12 @@
 
   // ---------- the date popover ----------
   const pop = $('#dashPop');
+  function placeUnder(el, anchor) { // under the anchor, or above it when the window ends
+    const r = anchor.getBoundingClientRect();
+    const w = el.offsetWidth; const h = el.offsetHeight;
+    el.style.left = Math.max(8, Math.min(r.left, innerWidth - w - 8)) + 'px';
+    el.style.top = (r.bottom + 6 + h > innerHeight - 8 ? Math.max(8, r.top - h - 6) : r.bottom + 6) + 'px';
+  }
   function openPop(anchor, state) {
     st.pop = state;
     const rm = $('#dashPopRemove');
@@ -285,10 +350,7 @@
     $('#dashPopDate').value = (state.mode === 'task' ? state.task.due : draft().due) || '';
     $('#dashPopDate').min = '';
     pop.showPopover();
-    const r = anchor.getBoundingClientRect();
-    const w = pop.offsetWidth; const h = pop.offsetHeight;
-    pop.style.left = Math.max(8, Math.min(r.left, innerWidth - w - 8)) + 'px';
-    pop.style.top = (r.bottom + 6 + h > innerHeight - 8 ? Math.max(8, r.top - h - 6) : r.bottom + 6) + 'px';
+    placeUnder(pop, anchor);
     $('button', pop).focus();
   }
   function nextDow(dow) { const n = new Date(); let add = (dow - n.getDay() + 7) % 7; if (!add) add = 7; return T.ymd(T.addDays(n, add)); }
@@ -313,6 +375,87 @@
   });
   $('#dashPopDate').addEventListener('change', (e) => { if (/^\d{4}-\d{2}-\d{2}$/.test(e.target.value)) pickDue(e.target.value); });
 
+  // ---------- an event of the week: moved, renamed or deleted from here ----------
+  const evPop = $('#evPop');
+  let evCur = null;
+  let evSeq = 0; // one per opening of the window: a write ending later never closes or unlocks another event's
+  const hmOf = (iso) => { const d = new Date(iso); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+  function openEvent(anchor) {
+    const e = (st.data?.events || []).find((x) => x.id === anchor.dataset.ev);
+    if (!e) return openNote(anchor.dataset.ev);
+    evCur = e;
+    evSeq++;
+    const s = new Date(e.start);
+    const several = !e.allDay && e.end && T.ymd(new Date(new Date(e.end) - 1)) !== T.ymd(s); // over several days: the hours stay in the agenda
+    $('#evPopTitle').textContent = e.title;
+    $('#evPopWhere').textContent = [fmt(s, { weekday: 'long', day: 'numeric', month: 'long' }) + (e.allDay ? ' · journée entière' : ` · ${hhmm(e.start)}${e.end ? '–' + hhmm(e.end) : ''}`), e.location, e.calendar].filter(Boolean).join(' · ');
+    const can = !e.blocked;
+    const note = e.blocked || (e.recurring ? 'Cet événement se répète : seule cette fois sera changée.' : '')
+      || (e.allDay || several ? 'Ici, seul son titre se change ; son jour et ses heures, dans ton agenda.' : '');
+    $('#evPopNote').textContent = note;
+    $('#evPopNote').classList.toggle('hidden', !note);
+    for (const id of ['#evPopEdit', '#evPopDelete', '#evPopSave']) $(id).classList.toggle('hidden', !can);
+    $('.ev-pop-row', evPop).classList.toggle('hidden', e.allDay || several);
+    $('#evPopName').value = e.title;
+    $('#evPopDay').value = T.ymd(s);
+    $('#evPopStart').value = hmOf(e.start);
+    $('#evPopEnd').value = e.end ? hmOf(e.end) : plusHour(hmOf(e.start));
+    const del = $('#evPopDelete');
+    delete del.dataset.sure; del.textContent = 'Supprimer';
+    $('#evPopSave').disabled = false; del.disabled = false;
+    evPop.showPopover();
+    placeUnder(evPop, anchor);
+    (can ? $('#evPopName') : $('#evPopOpen')).focus();
+  }
+  async function writeEvent(body, done) {
+    const seq = evSeq;
+    const title = evCur?.title;
+    const btns = [$('#evPopSave'), $('#evPopDelete')];
+    btns.forEach((b) => { b.disabled = true; });
+    try {
+      await api('/api/calendar/event', { method: 'POST', body });
+      if (seq === evSeq) evPop.hidePopover();
+      toast(done, 3000);
+      setTimeout(load, 2500); // the agenda is read again after the write
+    } catch (err) { toast(seq === evSeq ? err.message : `« ${title} » : ${err.message}`, 6000); }
+    if (seq === evSeq) btns.forEach((b) => { b.disabled = false; });
+  }
+  evPop.addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    const e = evCur;
+    if (!e || e.blocked) return;
+    const body = { op: 'update', event: e.id };
+    const title = $('#evPopName').value.trim();
+    if (!title) { toast('Le titre ne peut pas être vide.', 3000); return $('#evPopName').focus(); }
+    if (title !== e.title) body.title = title;
+    if (!$('.ev-pop-row', evPop).classList.contains('hidden')) {
+      const day = $('#evPopDay').value;
+      const start = new Date(`${day}T${$('#evPopStart').value}:00`);
+      const end = new Date(`${day}T${$('#evPopEnd').value}:00`);
+      if (isNaN(start) || isNaN(end)) { toast('Jour ou heure illisible.', 3000); return; }
+      if (end <= start) { toast('La fin doit être après le début.', 3000); return $('#evPopEnd').focus(); }
+      if (start.getTime() !== new Date(e.start).getTime()) body.start = start.toISOString();
+      if (!e.end || end.getTime() !== new Date(e.end).getTime()) body.end = end.toISOString();
+    }
+    if (Object.keys(body).length === 2) { evPop.hidePopover(); return; } // nothing changed
+    writeEvent(body, body.start ? `Déplacé : ${T.dueLabel(T.ymd(new Date(body.start))).toLowerCase()} à ${hhmm(body.start)}` : 'Événement modifié');
+  });
+  $('#evPopDelete').addEventListener('click', (ev) => {
+    const b = ev.currentTarget;
+    if (!evCur || evCur.blocked) return;
+    if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'Confirmer la suppression'; return; }
+    writeEvent({ op: 'delete', event: evCur.id }, `« ${evCur.title} » supprimé de ton agenda`);
+  });
+  $('#evPopOpen').addEventListener('click', () => { evPop.hidePopover(); if (evCur) openNote(evCur.id); });
+  $('#evPopStart').addEventListener('change', (ev) => { // the event keeps its length
+    const e = evCur;
+    if (!e || !ev.target.value) return;
+    const len = e.end ? new Date(e.end) - new Date(e.start) : 36e5;
+    const s = new Date(`2000-01-01T${ev.target.value}:00`);
+    const end = new Date(s.getTime() + len);
+    if (end.getDate() === s.getDate()) $('#evPopEnd').value = hmOf(end.toISOString());
+  });
+
   // ---------- events ----------
   const dash = $('#dash');
   dash.addEventListener('change', (e) => { if (e.target.classList.contains('tcheck')) toggle(e.target); });
@@ -321,7 +464,7 @@
     const rowEl = t.closest('.trow');
     if (rowEl && t.closest('.ttext')) return openNote(st.rows[rowEl.dataset.i].note);
     if (rowEl && t.closest('[data-due-of]')) return openPop(t.closest('[data-due-of]'), { mode: 'task', task: st.rows[rowEl.dataset.i] });
-    const ev = t.closest('[data-ev]'); if (ev) return openNote(ev.dataset.ev);
+    const ev = t.closest('[data-ev]'); if (ev) return e.ctrlKey || e.metaKey ? openNote(ev.dataset.ev) : openEvent(ev);
     const note = t.closest('[data-note]'); if (note) return openNote(note.dataset.note);
     const more = t.closest('[data-more]');
     if (more) { if (more.dataset.more === 'late') st.allLate = true; else st.allTasks = true; return render(); }
@@ -336,6 +479,20 @@
   $('#dashImportant').addEventListener('click', () => { st.add.important = !draft().important; syncAdd(); });
   $('#dashSubject').addEventListener('change', (e) => { st.add.subject = e.target.value || null; syncAdd(); });
   $('#dashProject').addEventListener('change', (e) => { st.add.project = e.target.value || null; syncAdd(); });
+  $('#dashCal').addEventListener('change', (e) => { st.add.cal = Number(e.target.value) || 0; syncAdd(); });
+  const minutes = (t) => { const [h, m] = String(t || '').split(':').map(Number); return Number.isFinite(h) && Number.isFinite(m) ? h * 60 + m : null; };
+  $('#dashStart').addEventListener('change', (e) => { // the end follows and the length stays, unless the user typed the end
+    const d = draft();
+    if (!('len' in st.add)) st.add.len = minutes(d.end) - minutes(d.start) > 0 ? minutes(d.end) - minutes(d.start) : 60; // once: an end held at 23:59 would shorten it
+    const len = st.add.len;
+    st.add.start = e.target.value;
+    if (!st.add.endSet) {
+      const end = minutes(e.target.value) === null ? null : Math.min(minutes(e.target.value) + len, 23 * 60 + 59);
+      st.add.end = end === null ? '' : `${String(Math.floor(end / 60)).padStart(2, '0')}:${String(end % 60).padStart(2, '0')}`;
+    }
+    syncAdd();
+  });
+  $('#dashEnd').addEventListener('change', (e) => { st.add.end = e.target.value; st.add.endSet = Boolean(e.target.value); delete st.add.len; syncAdd(); });
   const move = (days) => { st.from = days === null ? null : T.ymd(T.addDays(dayOf(st.from || today()), days)); if (st.from === today()) st.from = null; load(); };
   $('#dashPrev').addEventListener('click', () => move(-7));
   $('#dashNext').addEventListener('click', () => move(7));
@@ -361,7 +518,7 @@
   let lastDay = today();
   setInterval(() => {
     if (!st.visible || document.hidden) return;
-    if (pop.matches(':popover-open')) return;
+    if (pop.matches(':popover-open') || evPop.matches(':popover-open')) return;
     if (today() !== lastDay) { lastDay = today(); return load(); }
     if (st.data) render();
   }, 60000);

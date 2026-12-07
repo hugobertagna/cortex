@@ -29,7 +29,7 @@ const { dataDir } = require(repo + '/lib/items');
   fs.writeFileSync(path.join(dir, 'mail', 'g1.state.json'), JSON.stringify({ box: '[Gmail]/Tous les messages', uidValidity: '42', complete: 1 }));
   let agenda = [
     { uid: 'u1@icloud', start: '2026-12-10T13:30:00.000Z', end: '2026-12-10T14:15:00.000Z', summary: 'Dentiste', location: 'Lyon', calendar: 'Maison' },
-    { uid: 'u3', start: '2026-12-08T17:00:00.000Z', end: '2026-12-08T18:00:00.000Z', summary: 'Sport', calendar: 'Maison', recurring: true },
+    { uid: 'u3', start: '2026-12-08T17:00:00.000Z', end: '2026-12-08T18:00:00.000Z', summary: 'Sport', calendar: 'Maison', recurring: true, recurrenceId: '2026-12-08T17:00:00.000Z' },
   ];
   fs.writeFileSync(path.join(dir, 'calendar', 'c1.json'), JSON.stringify({ synced: 1, events: agenda }));
 
@@ -153,15 +153,35 @@ const { dataDir } = require(repo + '/lib/items');
     assert.deepStrictEqual((await cards())[0].current.title, 'Dentiste');
     assert.strictEqual((await api('/api/actions/event', 'POST', { id: u.id })).status, 200);
     assert.deepStrictEqual([out.cal[1][0], out.cal[1][1].uid, out.cal[1][1].changes], ['update', 'u1@icloud', { start: '2026-12-11T09:00:00.000Z', end: '2026-12-11T09:45:00.000Z' }], 'only what changes, the length kept');
-    // a series is shown, but cannot be validated: the user changes it in the agenda
+    // a time of a series: only this time goes (the agenda is told which one)
     const serie = await propose({ type: 'event_delete', event: items('event').find((i) => i.title === 'Sport').id });
-    assert.match(serie.warning, /récurrent/);
-    assert.match((await api('/api/actions/event', 'POST', { id: serie.id })).error, /récurrent/);
+    assert.strictEqual(serie.warning, null);
+    assert.strictEqual((await cards()).find((c) => c.id === serie.id).current.recurring, true);
+    assert.strictEqual((await api('/api/actions/event', 'POST', { id: serie.id })).status, 200);
+    assert.deepStrictEqual([out.cal[2][0], out.cal[2][1].uid, out.cal[2][1].recurrenceId], ['delete', 'u3', '2026-12-08T17:00:00.000Z']);
     const del = await propose({ type: 'event_delete', event: dentiste });
     assert.strictEqual((await api('/api/actions/event', 'POST', { id: del.id })).status, 200);
-    assert.deepStrictEqual([out.cal[2][0], out.cal[2][1].uid, out.cal.length], ['delete', 'u1@icloud', 3]);
+    assert.deepStrictEqual([out.cal[3][0], out.cal[3][1].uid, out.cal.length], ['delete', 'u1@icloud', 4]);
     await until(() => !items('event').some((i) => i.title === 'Dentiste'));
-    assert.deepStrictEqual(log().slice(-3).map((l) => l.what), ['événement créé', 'événement modifié', 'événement supprimé']);
+    assert.deepStrictEqual(log().slice(-4).map((l) => l.what), ['événement créé', 'événement modifié', 'événement supprimé', 'événement supprimé']);
+
+    // ---------- the home page: an appointment created, moved, deleted by the user himself (no card) ----------
+    const dash = await api('/api/dashboard?from=2026-12-14&days=7');
+    assert.deepStrictEqual(dash.writable.map((c) => [c.account, c.label]), [['c1', 'iCloud']], 'where a new appointment may go');
+    const cdc = dash.events.find((e) => e.title === 'Conseil de classe');
+    assert.deepStrictEqual([cdc.blocked, cdc.recurring], [null, false], 'each event says whether the page may change it');
+    const home = (b, headers) => api('/api/calendar/event', 'POST', b, headers);
+    assert.strictEqual((await home({ op: 'create', accountId: 'c1', title: 'Match à Voiron', start: '2026-12-19T14:30:00.000Z', end: '2026-12-19T16:00:00.000Z' })).status, 200);
+    assert.strictEqual(out.cal[4][0], 'create');
+    assert.match(out.cal[4][1].ics, /DTSTART:20261219T143000Z\r\nDTEND:20261219T160000Z\r\nSUMMARY:Match à Voiron/);
+    assert.strictEqual((await home({ op: 'update', event: cdc.id, start: '2026-12-15T18:00:00.000Z' })).status, 200);
+    assert.deepStrictEqual([out.cal[5][0], out.cal[5][1].changes], ['update', { start: '2026-12-15T18:00:00.000Z', end: '2026-12-15T19:00:00.000Z' }], 'moved, its length kept');
+    assert.match((await home({ op: 'create', accountId: 'g1', title: 'x', start: '2026-12-19T14:30:00.000Z' })).error, /agenda que Cortex peut modifier/);
+    assert.match((await home({ op: 'update', event: cdc.id, start: '2026-12-15T18:00:00.000Z', end: '2026-12-15T17:00:00.000Z' })).error, /fin/);
+    assert.strictEqual((await home({ op: 'delete', event: cdc.id }, { 'X-Cortex-Chat': 'c1' })).status, 403, 'the assistant goes through a card');
+    assert.strictEqual(out.cal.length, 6, 'nothing written for the refused ones');
+    assert.strictEqual((await home({ op: 'delete', event: cdc.id })).status, 200);
+    assert.deepStrictEqual(log().slice(-3).map((l) => l.what), ['événement créé (accueil)', 'événement modifié (accueil)', 'événement supprimé (accueil)']);
     assert.strictEqual((await api('/api/actions/tidy', 'POST', { id: serie.id })).status, 404, 'each card to its own route');
 
     // ---------- the interview never prepares an action ----------

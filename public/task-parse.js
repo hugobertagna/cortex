@@ -130,6 +130,16 @@
     [re(`${B}${LEAD}(?:(?:ce|le)\\s+)?week-?end${E}`), (m, now) => ({ date: now.getDay() === 6 || now.getDay() === 0 ? addDays(now, 0) : nextWeekday(now, 6) })],
     [re(`${B}${LEAD}(?:la\\s+)?fin de (?:la\\s+)?semaine${E}`), (m, now) => ({ date: now.getDay() === 5 ? addDays(now, 0) : nextWeekday(now, 5) })],
     [re(`${B}${LEAD}(?:la\\s+)?fin du mois${E}`), (m, now) => ({ date: new Date(now.getFullYear(), now.getMonth() + 1, 0) })],
+    // « samedi 19 » : the 19th, this month or the next, when it is a Saturday; otherwise not a date (« samedi 3 exercices »).
+    // The number must end the date: then the end, a punctuation, an hour or a linking word (never « 4 exercices »)
+    [re(`${B}${LEAD}(?:le\\s+)?(${DAYS.join('|')})\\s+(\\d{1,2})(?:er)?${PART}${E}(?!\\s*(?:h(?!\\p{L})|heures?\\b|/|€|%)|:\\d)(?=\\s*(?:$|[,.;:!?)–-]|(?:[aà]|vers|d[eè]s|pour|de|entre|contre|chez|avec|au|aux)(?!\\p{L})|\\d))`), (m, now) => {
+      const wd = DAYS.indexOf(m[1].toLowerCase());
+      for (let k = 0; k < 2; k++) {
+        const d = new Date(now.getFullYear(), now.getMonth() + k, +m[2]);
+        if (d.getDate() === +m[2] && d >= addDays(now, 0) && d.getDay() === wd) return { date: d, part: m[3] };
+      }
+      return null;
+    }],
     [re(`${B}${LEAD}(?:ce\\s+|le\\s+)?(${DAYS.join('|')})(\\s+prochain|\\s+en huit)?${PART}${E}`), (m, now) => ({ date: addDays(nextWeekday(now, DAYS.indexOf(m[1].toLowerCase())), /huit/i.test(m[2] || '') ? 7 : 0), part: m[3] })],
     [re(`${B}(?:pour|avant|d['’]ici|jusqu['’]au)\\s+le\\s+(\\d{1,2})(?:er)?${E}(?!\\s*(?:h|heures?|:|€|%|e\\b|[eè]me))`), (m, now) => {
       const d = +m[1];
@@ -139,9 +149,48 @@
     }],
   ];
 
+  // ---------- une heure : « 15h30 », « 9h », « 14:00 », « de 14h à 16h » ----------
+  const HOUR = '(?:(\\d{1,2})\\s*h(?:eures?)?\\s*(\\d{2})?|(\\d{1,2}):(\\d{2}))';
+  const hm = (h, m) => { h = +h; m = +(m || 0); return h < 24 && m < 60 ? `${pad(h)}:${pad(m)}` : null; };
+  const hourAt = (m, i) => hm(m[i] ?? m[i + 2], m[i + 1] ?? m[i + 3]);
+  const TIMES = [
+    [re(`${B}(?:de\\s+|entre\\s+)?${HOUR}\\s*(?:-|–|[aà]|et|jusqu['’][aà])\\s*${HOUR}${E}`), (m) => ({ start: hourAt(m, 1), end: hourAt(m, 5) })],
+    [re(`${B}(?:de|entre)\\s+(\\d{1,2})\\s*(?:-|–|[aà]|et)\\s*${HOUR}${E}`), (m) => ({ start: hm(m[1]), end: hourAt(m, 2) })], // « de 14 à 15h »
+    [re(`${B}(?:[aà]|vers|d[eè]s|pour)\\s+${HOUR}${E}`), (m) => ({ start: hourAt(m, 1), loose: /^pour/i.test(m[0]) })],
+    [re(`${B}${HOUR}${E}`), (m) => ({ start: hourAt(m, 1), bare: true })], // seulement juste après la date : « 3h de révision » est une durée
+    [re(`${B}[aà]\\s+midi${E}`), () => ({ start: '12:00' })], // après l'heure écrite : « jeudi midi 12h30 »
+  ];
+  // l'heure d'un rendez-vous dans le texte (la date déjà retirée, à la place [at, to]) -> { index, length, start, end }
+  function findTime(text, at, to) {
+    for (const [rx, read] of TIMES) {
+      const g = new RegExp(rx.source, 'giu');
+      for (let m; (m = g.exec(text));) {
+        const r = read(m);
+        if (!r.start || (r.end === null)) continue;
+        if (r.bare && (at === null || m.index < to || !/^\s*$/.test(text.slice(to, m.index)))) continue; // « samedi 15h30 », not « réviser 3h demain »
+        // « demain 2h », « lundi 3h de révision », « pour 2h », « lundi 1h30 de piano », « pour 2h30 » : a length, not an hour
+        // (with its minutes and nothing around, « samedi 2h30 » stays an hour: a flight, a night train)
+        const after = /^\s*d(?:e\s|['’])/i.test(text.slice(m.index + m[0].length));
+        if ((r.bare || r.loose) && m[3] === undefined && (m[2] ? +m[1] < 7 && (r.loose || after) : +m[1] < 7 || after)) continue;
+        // « entre 1 et 2h », « 1h-2h », « 2 à 3h » : night hours in a range (or the end of one) are a length too
+        if ((r.end || /\d\s*h?\s*$/.test(text.slice(0, m.index))) && /^0[0-6]:00$/.test(r.start)) continue;
+        // « réviser 2h demain à 14h », « contrôle de 2h demain à 10h » : the range would run across the date taken out;
+        // a length, then the hour (« rdv de 14h demain à 16h » is a range)
+        if (r.end && at !== null && m.index < at && m.index + m[0].trimEnd().length > at && !(/^(?:de|entre)\s/i.test(m[0]) && r.start >= '07:00')) continue;
+        if (r.end && r.end <= r.start) r.end = undefined; // « de 22h à 2h » : the start is right, the end falls the next day
+        return { index: m.index, length: m[0].length, start: r.start, end: r.end || null };
+      }
+    }
+    return null;
+  }
+  const clean = (text) => text.replace(/\s+/g, ' ').replace(/\s+([,.;:!?])/g, '$1').replace(/^[\s,;:.-]+|[\s,;:-]+$/g, '').replace(/\s+(?:pour|avant|le|ce|d['’]ici|[aà]|de)$/i, '').trim();
+  const upper = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s);
+
   /**
    * « Rendre le DM de maths pour jeudi !! » -> { text: 'Rendre le DM de maths', due: '2026-12-10',
-   * kind: 'devoir', subject: 'Maths', important: true }. La date quitte le texte ; le reste est gardé tel quel.
+   * kind: 'devoir', subject: 'Maths', important: true, event: null }. La date quitte le texte ; le reste est gardé tel quel.
+   * Avec une heure, `event` propose un rendez-vous : « Match à Voiron samedi 15h30 » -> event { title: 'Match à Voiron',
+   * date: '2026-12-12', start: '15:30', end: null } (le texte de la tâche, lui, garde l'heure).
    * opts.subjects : matières déjà utilisées par l'utilisateur.
    */
   function parseQuick(input, now = new Date(), { subjects = [] } = {}) {
@@ -151,17 +200,38 @@
     text = text.replace(/\s*!{2,}\s*$/, '');
     if (/^(?:urgent|important)\s*[:!-]\s*/i.test(text)) { important = true; text = text.replace(/^(?:urgent|important)\s*[:!-]\s*/i, ''); }
     let due = null;
+    let at = null; let to = null; let said = null; // where the date was, and the words put in its place
     for (const [rx, read] of WHEN) {
       const m = rx.exec(text);
       if (!m) continue;
       const r = read(m, now);
       if (!r || !r.date) continue;
       due = ymd(r.date);
+      at = m.index;
       if (!r.keep) {
         const part = r.part ? PART_TEXT[plain(r.part)] : '';
-        text = (text.slice(0, m.index) + (part ? ` ${part} ` : ' ') + text.slice(m.index + m[0].length));
-      }
+        said = part ? ` ${part} ` : ' ';
+        text = (text.slice(0, m.index) + said + text.slice(m.index + m[0].length));
+        to = at + said.length;
+      } else to = at + m[0].length;
       break;
+    }
+    let event = null;
+    // « le 15 à 14h », « 12/12 à 20h », « samedi 20 à 15h » (not a Saturday): a day Cortex could not read is not
+    // guessed (the sentence stays a task)
+    const dayLeft = (!due && /(?<![\p{L}\d])\d{1,2}\/\d{1,2}(?![\p{L}\d])/u.test(text)) || /(?<![\p{L}\d])le\s+\d{1,2}(?:er)?(?![\p{L}\d])/iu.test(text)
+      || (to !== null && /^\s*\d{1,2}(?:er)?(?![\p{L}\d]|\s*(?:h(?!\p{L})|heures?(?![\p{L}\d]))|:\d)/iu.test(text.slice(to)));
+    const time = dayLeft ? null : findTime(text, at, to);
+    if (time) {
+      let title = text.slice(0, time.index) + ' ' + text.slice(time.index + time.length);
+      if (said && said.trim()) title = title.replace(said.trim(), ' '); // « demain soir 20h » : the hour says it all
+      let date = due;
+      if (!date) { // no day: today if the hour is still to come, else tomorrow
+        const [h, mi] = time.start.split(':').map(Number);
+        date = ymd(now.getHours() * 60 + now.getMinutes() < h * 60 + mi ? now : addDays(now, 1));
+      }
+      event = { title: upper(clean(title)), date, start: time.start, end: time.end };
+      if (!event.title) event = null;
     }
     text = text.replace(/\s+/g, ' ').replace(/\s+([,.;:!?])/g, '$1').replace(/^[\s,;:.-]+|[\s,;:-]+$/g, '').replace(/\s+(?:pour|avant|le|ce|d['’]ici)$/i, '').trim();
     let kind = 'task'; let subject = null;
@@ -174,7 +244,7 @@
     }
     if (kind === 'devoir' && /^devoirs?\s*:/i.test(text)) text = text.replace(lead, '');
     if (text) text = text[0].toUpperCase() + text.slice(1);
-    return { text, due, kind, subject, important };
+    return { text, due, kind, subject, important, event };
   }
 
   // « jeu. 10 déc. », « Aujourd'hui », « Demain », « Hier » ; { late } pour une date passée

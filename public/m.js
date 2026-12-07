@@ -175,8 +175,9 @@ function cardHtml(a) {
     const moved = !del && a.start ? `<div>Nouveau début : <b>${esc(when(a.start))}</b></div>` : '';
     const renamed = !del && a.title ? `<div>Nouveau titre : <b>${esc(a.title)}</b></div>` : '';
     const place = !del && a.place !== undefined ? `<div>Nouveau lieu : <b>${esc(a.place || '—')}</b></div>` : '';
-    return `${open}<div class="k">${del ? 'Supprimer de l\'agenda' : 'Modifier l\'agenda'}</div><b>${esc(a.current.title)}</b> · ${esc(when(a.current.start))}${renamed}${moved}${place}${blocked}
-      <div class="row">${a.blocked ? '' : `<button data-act="event" class="${del ? 'danger' : 'go'}">${del ? 'Supprimer' : 'Modifier'}</button>`}${ignore}</div></div>`;
+    const once = a.current.recurring && !a.blocked;
+    return `${open}<div class="k">${del ? 'Supprimer de l\'agenda' : 'Modifier l\'agenda'}</div><b>${esc(a.current.title)}</b> · ${esc(when(a.current.start))}${renamed}${moved}${place}${once ? '<div>Il se répète : seule cette fois change.</div>' : ''}${blocked}
+      <div class="row">${a.blocked ? '' : `<button data-act="event" class="${del ? 'danger' : 'go'}">${del ? (once ? 'Supprimer cette fois' : 'Supprimer') : (once ? 'Modifier cette fois' : 'Modifier')}</button>`}${ignore}</div></div>`;
   }
   if (a.type === 'mail_tidy') {
     return `${open}<div class="k">${TIDY[a.op]} · ${a.items.length} mail${a.items.length > 1 ? 's' : ''}</div>
@@ -188,10 +189,21 @@ function cardHtml(a) {
       ${a.unknown && a.unknown.length ? `<div class="warn">⚠ Jamais vu dans tes mails : ${esc(a.unknown.join(', '))}. Vérifie l'adresse.</div>` : ''}${blocked}
       <div class="row">${a.canSend ? '<button data-act="send" class="go">Envoyer</button><button data-act="draft">Brouillon</button>' : ''}<button data-act="copy">Copier</button>${ignore}</div></div>`;
 }
+// plusieurs changements d'agenda (les horaires des matchs d'une saison…) : un appui les valide tous
+const readyUpdates = () => state.actions.filter((a) => a.type === 'event_update' && !a.blocked);
+let allBusy = false; // « Tout modifier » under way: the bar, redrawn meanwhile, stays disabled
+const eventSent = new Set(); // cards already posted to /api/actions/event (released if it fails)
+function allBarHtml() {
+  const ready = readyUpdates();
+  if (ready.length < 2 && !allBusy) return '';
+  return `<div class="card" data-aid="all"><div class="k">Agenda · ${allBusy ? 'modification en cours' : `${ready.length} changements prêts`}</div>Relis les cartes ci-dessous, puis valide-les une par une ou toutes d'un coup.
+      <div class="row"><button data-act-all="event_update" class="go"${allBusy ? ' disabled' : ''}>${allBusy ? 'Modification…' : `Tout modifier (${ready.length})`}</button></div></div>`;
+}
 function renderActions() {
   // une carte en train de compter avant l'envoi reste en place
   const counting = new Map([...log.querySelectorAll('.card[data-sending]')].map((c) => [c.dataset.aid, c]));
   log.querySelectorAll('.card').forEach((c) => { if (!counting.has(c.dataset.aid) || !state.actions.some((a) => a.id === c.dataset.aid)) c.remove(); });
+  log.insertAdjacentHTML('beforeend', allBarHtml());
   for (const a of state.actions) if (!counting.has(a.id)) log.insertAdjacentHTML('beforeend', cardHtml(a));
   stick(true);
 }
@@ -226,12 +238,32 @@ function sendCard(card, a, b) {
 log.addEventListener('click', async (e) => {
   const chip = e.target.closest('[data-q]');
   if (chip) return send(chip.dataset.q);
+  const all = e.target.closest('button[data-act-all]');
+  if (all) {
+    if (allBusy) return;
+    allBusy = true;
+    all.disabled = true;
+    all.textContent = 'Modification…';
+    let done = 0;
+    const failed = [];
+    try {
+      for (const a of readyUpdates()) {
+        if (eventSent.has(a.id)) continue; // already sent by its own button
+        eventSent.add(a.id);
+        try { await post('/api/actions/event', { id: a.id }); done++; } catch (err) { eventSent.delete(a.id); failed.push(`« ${a.current.title} » : ${err.message}`); }
+      }
+    } finally { allBusy = false; }
+    toast(failed.length ? `${done} modifié${done > 1 ? 's' : ''}, ${failed.length} en échec. ${failed[0]}` : `${done} événement${done > 1 ? 's' : ''} modifié${done > 1 ? 's' : ''}`, failed.length ? 9000 : 3500);
+    renderActions(); // what failed is still there, with the bar to try again
+    return;
+  }
   const b = e.target.closest('button[data-act]');
   if (!b) return;
   const card = b.closest('[data-aid]');
   const a = state.actions.find((x) => x.id === card.dataset.aid);
   if (!a) return;
   const act = b.dataset.act;
+  if (allBusy && a.type === 'event_update') return; // « Tout modifier » is already writing it
   // « Brouillon » or « Ignorer » during the countdown: the mail must not leave afterwards
   if (card.dataset.sending && (act === 'draft' || act === 'dismiss')) { clearInterval(card._tick); delete card.dataset.sending; }
   try {
@@ -254,7 +286,9 @@ log.addEventListener('click', async (e) => {
       const r = await post('/api/actions/tidy', { id: a.id });
       toast(`${TIDY[a.op]} : ${r.done} mail${r.done > 1 ? 's' : ''}`, 3500);
     } else if (act === 'cal' || act === 'event') {
+      if (eventSent.has(a.id)) return;
       b.disabled = true;
+      eventSent.add(a.id);
       await post('/api/actions/event', { id: a.id, accountId: b.dataset.acct });
       toast(a.type === 'event' ? 'Ajouté à ton agenda' : a.type === 'event_delete' ? 'Événement supprimé' : 'Événement modifié', 3500);
     } else if (act === 'dismiss') {
@@ -262,7 +296,7 @@ log.addEventListener('click', async (e) => {
       delete card.dataset.sending;
       await post('/api/actions/dismiss', { id: a.id });
     }
-  } catch (err) { b.disabled = false; toast(err.message, 5000); }
+  } catch (err) { eventSent.delete(a.id); b.disabled = false; toast(err.message, 5000); }
 });
 // ---------- Aujourd'hui : tâches, devoirs et agenda (les cases à cocher des notes, lib/tasks.js) ----------
 const T = window.CortexTasks;
