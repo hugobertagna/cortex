@@ -97,6 +97,32 @@ Mois;Montant
 Novembre;29,99
 --f1--
 `);
+// a PDF whose name has no extension (its type says it), and a « .xlsx » that is an old binary Office file
+const dossier = raw(`From: Mairie <accueil@mairie.fr>
+To: moi@example.com
+Subject: Dossier
+Date: ${date('2026-11-20T09:00:00Z')}
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="d1"
+
+--d1
+Content-Type: text/plain; charset=utf-8
+
+Voici les pièces.
+--d1
+Content-Type: application/pdf; name="Convocation M. Dupont"
+Content-Disposition: attachment; filename="Convocation M. Dupont"
+Content-Transfer-Encoding: base64
+
+${b64(pdfWith('Dossier de M. Dupont'))}
+--d1
+Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet; name="budget.xlsx"
+Content-Disposition: attachment; filename="budget.xlsx"
+Content-Transfer-Encoding: base64
+
+0M8R4KGxGuEAAAAAAAAAAAAAAAAAAAAAPgADAP7/CQAGAAAAAAAAAAAAAAABAAAA
+--d1--
+`);
 const simple = raw(`From: Marie <marie@example.com>
 To: moi@example.com
 Subject: Week-end
@@ -107,7 +133,7 @@ On part samedi.
 `);
 const server = hoodiecrow({ plugins: ['SPECIAL-USE', 'X-GM-EXT-1', 'ID', 'UIDPLUS'], storage: {
   INBOX: { messages: [] },
-  '': { separator: '/', folders: { '[Gmail]': { flags: ['\\Noselect'], folders: { 'All Mail': { 'special-use': '\\All', messages: [{ raw: facture }, { raw: simple }, { raw: convocation }] } } } } },
+  '': { separator: '/', folders: { '[Gmail]': { flags: ['\\Noselect'], folders: { 'All Mail': { 'special-use': '\\All', messages: [{ raw: facture }, { raw: dossier }, { raw: simple }, { raw: convocation }] } } } } },
 } });
 
 server.listen(0, '127.0.0.1', async () => {
@@ -123,6 +149,18 @@ server.listen(0, '127.0.0.1', async () => {
       { part: '2', type: 'application/pdf', disposition: 'attachment', dispositionParameters: { filename: '../../C:/x?.pdf' }, encoding: 'base64', size: 1000 },
       { part: '3', type: 'message/rfc822', size: 50, envelope: { subject: 'Re: plan' }, childNodes: [{ part: '3.1', type: 'text/plain' }] },
     ] }), [{ part: '2', name: '_.._C_x_.pdf', type: 'application/pdf', size: 740 }, { part: '3', name: 'Re_ plan.eml', type: 'message/rfc822', size: 50 }]);
+    // one rule for the kind of a file, on the server and the page; and do the bytes hold what the name says?
+    const docs = require(repo + '/lib/docs');
+    assert.deepStrictEqual([['Convocation M. Dupont', 'application/pdf'], ['notes.TXT', 'application/octet-stream'], ['setup.exe', 'application/pdf'], ['image.png', 'image/png'], ['data', 'application/json']].map(([n, t]) => docs.attachmentExt(n, t)), ['.pdf', '.txt', '.pdf', '.png', '.json']);
+    const appJs = fs.readFileSync(path.join(repo, 'public', 'app.js'), 'utf8');
+    assert.ok(appJs.includes("'application/json': '.json'") && appJs.includes('return ATT_KNOWN.test(e) ? e : ATT_MIME['), 'the page follows the same rule');
+    const OLE = Buffer.from('d0cf11e0a1b11ae1000000', 'hex');
+    const ZIP = Buffer.from('504b0304140000000800', 'hex');
+    assert.deepStrictEqual([
+      docs.looksLike(PDF, '.pdf'), docs.looksLike(ZIP, '.docx'), docs.looksLike(Buffer.from('a;b\n1;2'), '.csv'), docs.looksLike(Buffer.from('﻿bonjour', 'utf16le'), '.txt'),
+      docs.looksLike(OLE, '.xlsx'), docs.looksLike(OLE, '.pdf'), docs.looksLike(Buffer.from('MZ\x90\x00%PDF-1.4'), '.pdf'), docs.looksLike(ZIP, '.pdf'),
+      docs.looksLike(PDF, '.docx'), docs.looksLike(ZIP, '.txt'), docs.looksLike(Buffer.from('a\0b'), '.md'), docs.looksLike(PDF, '.exe'),
+    ], [true, true, true, true, false, false, false, false, false, false, false, false]);
 
     // ---------- the sync lists them, fetches none ----------
     const root = path.join(base, 'vault');
@@ -151,9 +189,9 @@ server.listen(0, '127.0.0.1', async () => {
     fs.writeFileSync(stateFile, JSON.stringify(st));
     const later = [];
     assert.strictEqual((await mail.syncMail({ dir, acct, password: 'testpass', ImapFlow, onBatch: (r) => later.push(...r) })).added, 0);
-    assert.deepStrictEqual(later.map((r) => [r.subject, r.att.map((a) => a.name)]).sort(), [['Convocation match', ['Convocation été.pdf', 'notes.txt', 'setup.exe']], ['Facture novembre', ['facture.csv']]]);
+    assert.deepStrictEqual(later.map((r) => [r.subject, r.att.map((a) => a.name)]).sort(), [['Convocation match', ['Convocation été.pdf', 'notes.txt', 'setup.exe']], ['Dossier', ['Convocation M. Dupont', 'budget.xlsx']], ['Facture novembre', ['facture.csv']]]);
     const side = JSON.parse(fs.readFileSync(path.join(dir, 'mail', 'gm1.att.json'), 'utf8'));
-    assert.deepStrictEqual(Object.values(side).map((l) => l.map((a) => a.name)).sort(), [['Convocation été.pdf', 'notes.txt', 'setup.exe'], ['facture.csv']]);
+    assert.deepStrictEqual(Object.values(side).map((l) => l.map((a) => a.name)).sort(), [['Convocation M. Dupont', 'budget.xlsx'], ['Convocation été.pdf', 'notes.txt', 'setup.exe'], ['facture.csv']]);
     assert.ok(JSON.parse(fs.readFileSync(stateFile, 'utf8')).attDone, 'done once');
     later.length = 0;
     await mail.syncMail({ dir, acct, password: 'testpass', ImapFlow, onBatch: (r) => later.push(...r) });
@@ -211,6 +249,30 @@ server.listen(0, '127.0.0.1', async () => {
     assert.deepStrictEqual([r.id, r.renamed], ['Pièces jointes/Convocation été (2).pdf', true], 'a file there is kept');
     assert.match((await call('/api/mail/attachment/save', { id, n: 2 })).error, /Seuls les PDF/);
     assert.ok(!fs.existsSync(path.join(root, 'Pièces jointes', 'setup.exe')));
+    // marked as come from the Internet, as a browser does (Word, Excel… open it in protected view)
+    if (process.platform === 'win32') assert.match(fs.readFileSync(path.join(root, 'Pièces jointes', 'Convocation été.pdf:Zone.Identifier'), 'utf8'), /ZoneId=3/);
+    // the name says nothing, the type says PDF: read and saved as a PDF, as the page shows it
+    const dos = (await search('dossier')).find((x) => x.id.startsWith('Mail/')).id;
+    r = await call('/api/mail/attachment/read', { id: dos, n: 0 });
+    assert.match(r.text, /Dossier de M\. Dupont/);
+    r = await call('/api/mail/attachment/save', { id: dos, n: 0 });
+    assert.deepStrictEqual([r.status, r.id], [200, 'Pièces jointes/Convocation M. Dupont.pdf'], r.error);
+    // a « .xlsx » that is not one (an old binary Office file, macros) stays out of the notes
+    r = await call('/api/mail/attachment/save', { id: dos, name: 'budget.xlsx' });
+    assert.deepStrictEqual([r.status, /pas un vrai XLSX/.test(r.error)], [400, true], r.error);
+    assert.ok(!fs.existsSync(path.join(root, 'Pièces jointes', 'budget.xlsx')));
+
+    // an older mail archived (its attachments in the file aside) keeps them, now in its own record
+    srv.accounts.deps.outbox = { ...srv.accounts.deps.outbox, tidyImap: async (o) => ({ done: o.uids.length }) };
+    await srv.accounts.tidy('gm1', 'archive', [srv.vault.items.get(fac.id)]);
+    assert.deepStrictEqual(srv.vault.items.get(fac.id).mail.att.map((a) => a.name), ['facture.csv'], 'still there after archiving');
+    assert.deepStrictEqual(recs().find((x) => x.subject === 'Facture novembre').att.map((a) => a.name), ['facture.csv']);
+    assert.ok(!('att' in recs().find((x) => x.subject === 'Week-end')), 'a mail not archived is left as it was');
+    assert.strictEqual((await call('/api/mail/attachment/read', { id: fac.id, n: 0 })).status, 200);
+    // the same account added on this PC before sharing: its files follow the shared id, the list aside included
+    for (const f of ['x1.jsonl', 'x1.state.json', 'x1.att.json']) fs.writeFileSync(path.join(dir, 'mail', f), '{}');
+    srv.accounts._adopt({ id: 'x1' }, 'shared9');
+    assert.deepStrictEqual(['x1.jsonl', 'x1.state.json', 'x1.att.json', 'shared9.jsonl', 'shared9.state.json', 'shared9.att.json'].map((f) => fs.existsSync(path.join(dir, 'mail', f))), [false, false, false, true, true, true]);
 
     // the assistant: through the MCP server (the app open), and the two engines know the tool
     const mcp = (env) => {

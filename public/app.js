@@ -2528,12 +2528,17 @@ const ATT_MIME = {
   'application/pdf': '.pdf', 'text/plain': '.txt', 'text/csv': '.csv', 'text/html': '.html', 'text/markdown': '.md',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document': '.docx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': '.xlsx',
   'application/vnd.openxmlformats-officedocument.presentationml.presentation': '.pptx', 'application/vnd.oasis.opendocument.text': '.odt',
-  'application/vnd.oasis.opendocument.spreadsheet': '.ods', 'application/vnd.oasis.opendocument.presentation': '.odp',
+  'application/vnd.oasis.opendocument.spreadsheet': '.ods', 'application/vnd.oasis.opendocument.presentation': '.odp', 'application/json': '.json',
 };
-const attExt = (a) => ((/\.[a-z0-9]{1,6}$/i.exec(a.name) || [])[0] || ATT_MIME[a.type] || '').toLowerCase();
+const ATT_KNOWN = /^\.(pdf|docx|xlsx|pptx|odt|ods|odp|txt|csv|md|json|html?)$/; // as lib/docs.js READABLE_EXT
+// the same rule as lib/docs.js attachmentExt: the end of the name when Cortex knows it, else the MIME type
+const attExt = (a) => {
+  const e = ((/\.[^./\\]+$/.exec(a.name) || [])[0] || '').toLowerCase();
+  return ATT_KNOWN.test(e) ? e : ATT_MIME[String(a.type || '').toLowerCase()] || e;
+};
 const ATT_KINDS = { '.pdf': 'PDF', '.docx': 'Word', '.xlsx': 'Excel', '.pptx': 'PowerPoint', '.odt': 'LibreOffice', '.ods': 'LibreOffice', '.odp': 'LibreOffice', '.txt': 'Texte', '.csv': 'CSV', '.md': 'Markdown', '.zip': 'Archive', '.ics': 'Invitation' };
-const attKind = (a) => ATT_KINDS[attExt(a)] || (/^image\//.test(a.type) ? 'Image' : attExt(a).slice(1).toUpperCase() || 'Fichier');
-const canReadAtt = (a) => /^\.(pdf|docx|xlsx|pptx|odt|ods|odp|txt|csv|md|json|html?)$/.test(attExt(a)) || /^text\//.test(a.type); // as lib/docs.js READABLE_EXT
+const attKind = (a) => ATT_KINDS[attExt(a)] || (/^image\//.test(a.type) ? 'Image' : /^\.[a-z0-9]{1,6}$/.test(attExt(a)) ? attExt(a).slice(1).toUpperCase() : 'Fichier');
+const canReadAtt = (a) => ATT_KNOWN.test(attExt(a)) || /^text\//.test(a.type);
 const canKeepAtt = (a) => /^\.(pdf|docx|xlsx|pptx|odt|ods|odp|txt|csv|md)$/.test(attExt(a)); // as lib/accounts.js attachmentSave
 const attTexts = new Map(); // « mail id|n » → what « Lire » returned, for this session only (never on the disk)
 function wireAttachments(note) {

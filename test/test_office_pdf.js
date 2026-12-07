@@ -65,6 +65,10 @@ const pdf = (n) => Buffer.from('%PDF-1.4\n%' + n + '\n%' + '%EOF');
       assert.ok(quitLine.includes('.' + files + '.Count -eq 0'), kind + ': the emptiness guard is on the Quit line');
       assert.ok(s.indexOf('$doc.Close') < s.indexOf('Quit'), kind + ': its own file is closed first');
       assert.ok(/finally/.test(s), kind + ': cleanup always runs');
+      // never a macro in a conversion: ForceDisable before Open, the instance's setting given back in the cleanup
+      const sec = s.indexOf('.AutomationSecurity = 3');
+      assert.ok(sec > 0 && sec < s.indexOf('.Open($src'), kind + ': macros off before Open');
+      assert.ok(s.indexOf('.AutomationSecurity = $sec') > s.indexOf('finally'), kind + ': given back afterwards');
     }
     assert.throws(() => officePdf.appScript('access'));
     await assert.rejects(() => officePdf.officeToPdf(path.join(scratch, 'x.odt'), path.join(scratch, 'x.pdf')), /format/);
