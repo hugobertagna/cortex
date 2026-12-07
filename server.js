@@ -8,7 +8,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { exec } = require('child_process');
 const { Vault } = require('./lib/vault');
-const { generateHubs } = require('./lib/hubs');
+const { generateHubs, GEN_TAG } = require('./lib/hubs');
 const ai = require('./lib/ai'); // engine 2: Anthropic API key
 const aiClaude = require('./lib/ai-claude'); // engine 1 (preferred): the user's Claude sign-in via Claude Code
 const models = require('./lib/models'); // model + effort picker of the assistant
@@ -23,6 +23,7 @@ const { Interviews } = require('./lib/interview');
 const { Chats, historyText } = require('./lib/chats');
 const actionsLib = require('./lib/actions');
 const tasksLib = require('./lib/tasks');
+const captureLib = require('./lib/capture'); // « Note rapide » of the phone: a line in today's journal
 const schoolLib = require('./lib/school');
 const remindersLib = require('./lib/reminders');
 const School = require('./public/school');
@@ -354,6 +355,12 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     .replace(/\{\{\s*date\s*\}\}/g, date)
     .replace(/\{\{\s*time\s*\}\}/g, new Date().toTimeString().slice(0, 5));
 
+  // a new daily note Journal/AAAA-MM-JJ: the template _templates/Journal when there is one (« Note du jour », « Note rapide »)
+  const dailyBody = (date) => {
+    const t = vault.read('_templates/Journal');
+    return t && !t.textStatus ? fillTemplate(t.content, date, date) : `# ${date}\n\n`;
+  };
+
   const noteSummary = (n) => ({ id: n.id, title: n.title, folder: n.folder, tags: n.tags, mtime: n.mtime, isTemplate: n.isTemplate, words: n.words, kind: n.kind || 'md', ...(n.docType ? { docType: n.docType } : {}) });
 
   // ---------- files next to notes (images, PDFs) ----------
@@ -616,6 +623,13 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     }
     if (p === '/api/term/resize' && m === 'POST') { const { id, cols, rows } = await readBody(req); term.resize(id, cols, rows); return send(res, 200, { ok: true }); }
     if (p === '/api/term/kill' && m === 'POST') { const { id } = await readBody(req); term.kill(id); return send(res, 200, { ok: true }); }
+    if (p === '/api/notes' && m === 'GET' && q.get('recent')) { // the phone's « Notes » before a search: the notes changed last
+      const max = Math.min(Math.max(Number(q.get('recent')) || 30, 1), 100);
+      // Markdown notes the user writes: no template, no hub or theme rewritten by Cortex (lib/hubs.js)
+      const recent = [...vault.notes.values()].filter((n) => (n.kind || 'md') === 'md' && !n.isTemplate && n.frontmatter?.generated !== GEN_TAG)
+        .sort((a, b) => b.mtime - a.mtime).slice(0, max);
+      return send(res, 200, { notes: recent.map(noteSummary) });
+    }
     if (p === '/api/notes' && m === 'GET') {
       const list = [...vault.notes.values()].map(noteSummary).sort((a, b) => a.id.localeCompare(b.id));
       const folders = new Set();
@@ -648,11 +662,18 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     if (p === '/api/note' && m === 'GET') {
       const n = vault.read(q.get('id'));
       if (!n) return send(res, 404, { error: 'Note not found' });
-      if (n.kind === 'pdf') vault.trackFile(n.id); // opened in Cortex: its versions survive a regeneration outside (nothing for online-only files)
+      // text=1 (the phone): only the text Cortex has already read, a PDF's too; never the file itself (online only or not)
+      const textOnly = q.get('text') === '1';
+      if (n.kind === 'pdf' && !textOnly) vault.trackFile(n.id); // opened in Cortex: its versions survive a regeneration outside (nothing for online-only files)
       const extra = n.kind === 'pdf' ? { numPages: n.numPages, textStatus: n.textStatus, textError: n.textError || null, size: n.size, fileUrl: '/api/file?id=' + encodeURIComponent(n.id), filePath: n.file }
         : n.kind === 'mail' ? { mail: n.mail } : n.kind === 'event' ? { event: n.event } : n.kind === 'remote' ? { remote: n.remote } : n.kind === 'drive' ? { drive: n.drive }
-        : n.kind === 'doc' ? { docType: n.docType, typeLabel: TYPE_LABEL['.' + n.docType], textStatus: n.textStatus, textError: n.textError || null, size: n.size, filePath: n.file } : {};
-      return send(res, 200, { ...noteSummary(n), ...extra, frontmatter: n.frontmatter, content: n.kind === 'pdf' ? '' : n.content, outgoing: vault.outgoing(n.id), backlinks: vault.backlinks(n.id) });
+        : n.kind === 'doc' ? { docType: n.docType, typeLabel: TYPE_LABEL['.' + n.docType], textStatus: n.textStatus, textError: n.textError || null, size: n.size, filePath: n.file }
+          : n.textStatus ? { textStatus: n.textStatus } : {}; // a note of a cloud folder, online only or being checked
+      let content = n.kind === 'pdf' && !textOnly ? '' : n.content;
+      const cut = textOnly && typeof content === 'string' && content.length > 300000;
+      if (cut) content = content.slice(0, 300000);
+      // tasks: its checkboxes are the user's to tick (lib/tasks.js: a note of the folder of notes, not of a plugged folder)
+      return send(res, 200, { ...noteSummary(n), ...extra, frontmatter: n.frontmatter, content, ...(cut ? { truncated: true } : {}), tasks: tasksLib.isOwnNote(n), outgoing: vault.outgoing(n.id), backlinks: vault.backlinks(n.id) });
     }
     // a file of the vault: by note id (PDF) or relative to a note (images/PDFs referenced in Markdown)
     if (p === '/api/file') {
@@ -1355,11 +1376,20 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
         date = d;
       }
       const id = 'Journal/' + date;
-      if (!vault.exists(id)) {
-        const t = vault.read('_templates/Journal');
-        vault.write(id, t ? fillTemplate(t.content, date, date) : `# ${date}\n\n`);
-      }
+      if (!vault.exists(id)) vault.write(id, dailyBody(date));
       return send(res, 200, { ok: true, id });
+    }
+    // « Note rapide » (the phone, typed or dictated): a line « - HH:MM texte » under « ## Notes rapides » of today's
+    // note (this PC's clock), nothing else touched; the user's own words only, never the assistant
+    // where it goes: today's note of this PC (« Journal du jour » of the phone), nothing created
+    if (p === '/api/capture' && m === 'GET') { const id = captureLib.todayId(); return send(res, 200, { id, exists: vault.exists(id) }); }
+    if (p === '/api/capture' && m === 'POST') {
+      if (req.headers['x-cortex-chat']) return send(res, 403, { error: "L'assistant n'écrit pas de note rapide : il propose une note sur une carte." });
+      const b = await readBody(req, 64 * 1024);
+      try {
+        const r = await captureLib.capture(vault, b.text, { newNote: dailyBody });
+        return send(res, 200, { ok: true, ...r });
+      } catch (e) { return send(res, e.status || 400, { error: e.message }); }
     }
     return send(res, 404, { error: 'Unknown endpoint' });
   }
