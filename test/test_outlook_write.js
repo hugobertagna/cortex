@@ -12,6 +12,7 @@ process.env.CORTEX_DATA_DIR = fs.mkdtempSync(path.join(scratch, 'mswdata-'));
 const CLIENT = '11111111-2222-3333-4444-555555555555';
 const scopes = []; const calls = [];
 let n = 0; let forbidden = false;
+const cancelled = new Set(); const occEdits = {}; // what was done to one time of a series
 const inbox = [
   { id: 'G1', internetMessageId: '<d1@lycee.fr>', subject: 'Devoir de maths', receivedDateTime: '2026-12-02T10:00:00Z', from: { emailAddress: { name: 'M. Durand', address: 'prof@lycee.fr' } }, toRecipients: [{ emailAddress: { address: 'moi@outlook.fr' } }], body: { content: 'Pour lundi : exercices 4 à 7.' }, parentFolderId: 'INBOX', categories: [] },
   { id: 'G2', internetMessageId: '<pub@shop.fr>', subject: 'Promo', receivedDateTime: '2026-12-01T10:00:00Z', from: { emailAddress: { address: 'pub@shop.fr' } }, toRecipients: [{ emailAddress: { address: 'moi@outlook.fr' } }], body: { content: 'Soldes' }, parentFolderId: 'INBOX', categories: [] },
@@ -46,9 +47,16 @@ const srv = http.createServer((req, res) => {
     if (/^\/me\/messages\/[^/]+\/move$/.test(p)) { const i = inbox.findIndex((m) => m.id === p.split('/')[3]); if (i >= 0) inbox.splice(i, 1); return json(res, 201, { id: 'moved' }); }
     if (/^\/me\/messages\/[^/]+(\/attachments|\/send)?$/.test(p)) return json(res, p.endsWith('/send') ? 202 : 200, {});
     if (p === '/me/calendars') return json(res, 200, { value: [{ id: 'c1', name: 'Calendrier' }] });
-    if (p === '/me/calendars/c1/calendarView') return json(res, 200, { value: events });
+    // like Graph: a series is seen as its times, each with its own id (the master is never listed)
+    if (p === '/me/calendars/c1/calendarView') return json(res, 200, { value: events.flatMap((e) => (e.type !== 'seriesMaster' ? [e] : [{ ...e, id: e.id + '_occ1', type: 'occurrence', seriesMasterId: e.id, ...occEdits[e.id + '_occ1'] }].filter((o) => !cancelled.has(o.id)))) });
     if (p === '/me/events' && req.method === 'GET') { const uid = (flt.match(/iCalUId eq '(.*)'$/) || [])[1]; return json(res, 200, { value: events.filter((e) => e.iCalUId === uid).map((e) => ({ id: e.id, type: e.type })) }); }
     if (p === '/me/events' && req.method === 'POST') { events.push({ id: 'E' + (events.length + 1), iCalUId: 'new', type: 'singleInstance', subject: b.subject, start: b.start, end: b.end, isAllDay: false, location: b.location }); return json(res, 201, { id: 'E3' }); }
+    if (/^\/me\/events\/E\d_occ1$/.test(p)) { // one time: Graph makes it an exception, the series stays
+      const oid = p.split('/').pop();
+      if (cancelled.has(oid)) return json(res, 404, { error: { message: 'The specified object was not found in the store.' } });
+      if (req.method === 'DELETE') { cancelled.add(oid); res.writeHead(204); return res.end(); }
+      occEdits[oid] = { ...occEdits[oid], ...b }; return json(res, 200, { id: oid });
+    }
     if (/^\/me\/events\/E\d$/.test(p)) {
       const e = events.find((x) => x.id === p.split('/').pop());
       if (req.method === 'DELETE') { events.splice(events.indexOf(e), 1); res.writeHead(204); return res.end(); }
@@ -163,10 +171,22 @@ srv.listen(0, '127.0.0.1', async () => {
     await assert.rejects(() => acc.eventWrite(id, 'delete', { uid: 'u2' }), (e) => e.message === RECURRING);
     await assert.rejects(() => acc.eventWrite(id, 'delete', { uid: 'jamais' }), /Événement introuvable dans Outlook/);
     assert.deepStrictEqual(made(), [], 'a series, or an event that is gone: nothing is written');
+    // one time of the series, by the id Outlook gave it: only this time changes or goes
+    const sport = [...vault.items.values()].find((i) => i.kind === 'event' && i.event.summary === 'Sport');
+    assert.strictEqual(sport.event.ref, 'E2_occ1', 'the time the user sees, by its own id');
+    await acc.eventWrite(id, 'update', { uid: 'u2', ref: sport.event.ref, changes: { title: 'Sport (gymnase B)' } });
+    assert.deepStrictEqual(calls[0], ['PATCH', '/me/events/E2_occ1', { subject: 'Sport (gymnase B)' }], 'this time only, never the series');
+    await until(() => agenda().includes('Sport (gymnase B)')); await settled(); made();
+    await acc.eventWrite(id, 'delete', { uid: 'u2', ref: 'E2_occ1' });
+    assert.deepStrictEqual(made(), ['DELETE /me/events/E2_occ1']);
+    await until(() => !agenda().includes('Sport (gymnase B)')); await settled();
+    await assert.rejects(() => acc.eventWrite(id, 'delete', { uid: 'u2', ref: 'E2_occ1' }), /Événement introuvable dans Outlook/, 'already gone');
+    made();
+    assert.ok(events.some((e) => e.id === 'E2'), 'the series itself is never deleted');
     await acc.eventWrite(id, 'delete', { uid: 'u1' });
     assert.deepStrictEqual(made(), ['DELETE /me/events/E1']);
     await until(() => !agenda().includes('Orthodontiste')); await settled();
-    assert.deepStrictEqual(agenda(), ['Conseil de classe', 'Sport']);
+    assert.deepStrictEqual(agenda(), ['Conseil de classe']);
     console.log('outlook write OK');
   } catch (e) { console.error(e); process.exitCode = 1; }
   srv.close();

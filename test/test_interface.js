@@ -24,6 +24,13 @@ for (const [file, js] of scripts) {
   }
 }
 
+// --- no prompt(): the application (Electron) does not show it, the button would seem dead; askText() asks instead
+for (const f of fs.readdirSync(path.join(repo, 'public')).filter((n) => n.endsWith('.js'))) {
+  const js = read('public/' + f).replace(/\/\/[^\n]*/g, '');
+  assert.ok(!/(?<![\w$.])prompt\s*\(|window\.prompt\s*\(/.test(js), `public/${f} appelle prompt(), que l'application n'affiche pas : utilise askText()`);
+}
+assert.ok(html.includes('id="askModal"') && /function askText\(/.test(read('public/app.js')), 'la fenêtre askText existe');
+
 // --- the rail: every button says what it is, in words
 const rail = html.slice(html.indexOf('<nav class="activity">'), html.indexOf('</nav>'));
 const buttons = rail.split('<button').slice(1);

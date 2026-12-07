@@ -202,8 +202,9 @@ google.listen(0, '127.0.0.1', async () => {
     const sheet = await acc.driveRead({ id: budget.id });
     assert.match(sheet.text, /Loyer,650/); assert.match(sheet.note, /première feuille/);
     assert.strictEqual((await acc.driveRead({ fileId: 'textE0001' })).text, TEXTS.textE0001);
-    assert.match((await acc.driveRead({ fileId: 'wordW0001', account: id })).text, /\S{3}/, 'a Word file is downloaded, read, then deleted');
-    assert.deepStrictEqual(fs.readdirSync(path.join(dir, 'drive', 'tmp')), [], 'no copy left');
+    assert.match((await acc.driveRead({ fileId: 'wordW0001', account: id })).text, /\S{3}/, 'a Word file is downloaded and read in memory');
+    const tmp = path.join(dir, 'drive', 'tmp');
+    assert.ok(!fs.existsSync(tmp) || fs.readdirSync(tmp).length === 0, 'no copy left');
     const img = await acc.driveRead({ fileId: 'imgC00001' });
     assert.strictEqual(img.text, ''); assert.match(img.note, /pas de texte lisible/);
     assert.deepStrictEqual(seen.content, ['docA00001:text/plain', 'sheetD001:text/csv', 'textE0001:media', 'wordW0001:media'], 'an image is not downloaded');
@@ -247,8 +248,8 @@ google.listen(0, '127.0.0.1', async () => {
     assert.deepStrictEqual([none.passages, none.text.length, none.next_offset], [[], 3000, 3000]);
     assert.match(none.note, /Aucun de ces mots/);
     assert.strictEqual(seen.content.length - c0, 1, 'asked from Google once: the parts and the passages come from memory');
-    assert.deepStrictEqual(fs.readdirSync(path.join(dir, 'drive')).sort(), [id + '.json', 'tmp'], 'what was read is not kept on the disk');
-    assert.deepStrictEqual(fs.readdirSync(path.join(dir, 'drive', 'tmp')), []);
+    assert.deepStrictEqual(fs.readdirSync(path.join(dir, 'drive')).filter((f) => f !== 'tmp'), [id + '.json'], 'what was read is not kept on the disk');
+    assert.ok(!fs.existsSync(tmp) || fs.readdirSync(tmp).length === 0);
     for (let i = 0; i < 6; i++) await acc.driveRead({ fileId: ['docA00001', 'sheetD001', 'textE0001', 'ownH00001', 'ownI00001', 'longL0001'][i] }).catch(() => {});
     assert.ok(acc.dtext.size <= 4, 'a few files at most stay in memory');
 

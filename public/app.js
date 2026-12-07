@@ -20,6 +20,9 @@ const ICON_PATHS = {
   calendar: 'M5 6h14v14H5zM5 10h14M9 3.5v4M15 3.5v4',
   note: 'M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8zM14 3v5h5',
   target: 'M4.5 12a7.5 7.5 0 1 0 15 0a7.5 7.5 0 1 0-15 0M9.5 12a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0',
+  trash: 'M4.5 7h15M9.5 7V5.2a1.2 1.2 0 0 1 1.2-1.2h2.6a1.2 1.2 0 0 1 1.2 1.2V7M6.5 7l.8 11.1a1.6 1.6 0 0 0 1.6 1.4h6.2a1.6 1.6 0 0 0 1.6-1.4L17.5 7',
+  restore: 'M4 9h10.5a5 5 0 0 1 0 10H8M4 9l4-4M4 9l4 4',
+  clip: 'M19.5 11.6l-7.4 7.4a4.6 4.6 0 0 1-6.5-6.5l7.8-7.8a3 3 0 0 1 4.3 4.3l-7.8 7.8a1.5 1.5 0 0 1-2.2-2.2l7.1-7.1',
 };
 const icon = (name) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON_PATHS[name]}"/></svg>`;
 
@@ -40,21 +43,48 @@ const state = {
 
 // ---------------- API ----------------
 async function api(path, opts = {}) {
-  const res = await fetch(path, {
-    method: opts.method || 'GET',
-    headers: { 'Content-Type': 'application/json', 'X-Cortex': '1' },
-    body: opts.body ? JSON.stringify(opts.body) : undefined,
-  });
+  let res;
+  try {
+    res = await fetch(path, {
+      method: opts.method || 'GET',
+      headers: { 'Content-Type': 'application/json', 'X-Cortex': '1' },
+      body: opts.body ? JSON.stringify(opts.body) : undefined,
+    });
+  } catch (e) { // Cortex itself did not answer (« Failed to fetch »): said in French, worth trying again
+    throw Object.assign(new Error(CortexErrors.explain(e, { where: 'page' }).message), { status: 0, retry: true });
+  }
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw Object.assign(new Error(data.error || res.statusText), { status: res.status, data });
+  if (!res.ok) throw Object.assign(new Error(data.error || res.statusText), { status: res.status, data, retry: Boolean(data.retry) });
   return data;
 }
-function toast(msg, ms = 2200) {
+// a short message at the bottom. It stays long enough to be read (longer for a longer text, paused under the
+// mouse); action: { label, run } adds a button (« Réessayer », « Annuler »)
+function toast(msg, ms = 2200, action = null) {
   const t = $('#toast');
-  t.textContent = msg;
+  const text = String(msg ?? '');
+  t.textContent = text;
+  if (action) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'toast-act';
+    b.textContent = action.label;
+    b.addEventListener('click', () => { t.classList.add('hidden'); clearTimeout(toast._t); action.run(); });
+    t.append(b);
+  }
+  t.classList.toggle('with-act', Boolean(action));
   t.classList.remove('hidden');
-  clearTimeout(toast._t);
-  toast._t = setTimeout(() => t.classList.add('hidden'), ms);
+  const wait = Math.min(Math.max(ms, 1200 + text.length * 45, action ? 6000 : 0), 12000);
+  const hide = (after) => { clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.add('hidden'), after); };
+  t.onmouseenter = () => clearTimeout(toast._t);
+  t.onmouseleave = () => hide(2000);
+  hide(wait);
+}
+// an error, in French (public/errors.js), shown at least 5 s; retry: what « Réessayer » does, offered when trying
+// again may work (no network, a busy service…)
+function toastError(e, retry = null, prefix = '') {
+  const x = CortexErrors.explain(e, { where: 'page' });
+  const again = retry && (x.retry || e?.retry);
+  toast(prefix + x.message, 5000, again ? { label: 'Réessayer', run: retry } : null);
 }
 
 // ---------------- notes index ----------------
@@ -358,6 +388,7 @@ $('#tree').addEventListener('contextmenu', (e) => {
       ...(path ? [['Ne voir que ce dossier', () => setScope(path)], ['Voir ce dossier sur la carte', () => { setScope(path); openGraph(); }]] : []),
       ['Nouvelle note ici', () => openNewModal(path)],
       ['Nouveau sous-dossier', () => newFolder(path)],
+      ['Corbeille…', () => openTrash()],
     ]);
   }
 });
@@ -793,7 +824,7 @@ async function save() {
     cur.saved = content;
     cur.dirty = $('#editor').value !== content;
     setSaveState(cur.dirty ? 'dirty' : 'saved');
-  } catch (e) { toast('Erreur sauvegarde : ' + e.message); setSaveState('dirty'); }
+  } catch (e) { setSaveState('dirty'); toastError(e, () => { if (state.current === cur) save(); }, 'Note pas encore enregistrée : '); }
 }
 let previewTimer;
 $('#editor').addEventListener('input', () => {
@@ -2368,7 +2399,7 @@ async function putDoc({ typing, base = docState.mtime }) {
     }
     setDocSave('error');
     if (e.status === 423) { // open in Word: the edits stay here, saved again at the next edit or every 10 s
-      toast(e.message, 5000);
+      toastError(e);
       if (!docState.retry) docState.retry = setInterval(() => { if (docState.dirty && !docState.claudeBusy) flushDocSave(); }, 10000);
     } else toast('Erreur d\'enregistrement : ' + e.message, 4000);
     return false;
@@ -2491,6 +2522,76 @@ async function previewClaudeEnd() {
 }
 // a mail or a calendar event: header + text, read-only
 const driveTexts = new Map(); // id → what « Lire le contenu » returned, for this session only
+
+// ---------- a mail's attachments: listed by the sync, fetched from the mailbox at the click ----------
+const ATT_MIME = {
+  'application/pdf': '.pdf', 'text/plain': '.txt', 'text/csv': '.csv', 'text/html': '.html', 'text/markdown': '.md',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': '.docx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': '.xlsx',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation': '.pptx', 'application/vnd.oasis.opendocument.text': '.odt',
+  'application/vnd.oasis.opendocument.spreadsheet': '.ods', 'application/vnd.oasis.opendocument.presentation': '.odp', 'application/json': '.json',
+};
+const ATT_KNOWN = /^\.(pdf|docx|xlsx|pptx|odt|ods|odp|txt|csv|md|json|html?)$/; // as lib/docs.js READABLE_EXT
+// the same rule as lib/docs.js attachmentExt: the end of the name when Cortex knows it, else the MIME type
+const attExt = (a) => {
+  const e = ((/\.[^./\\]+$/.exec(a.name) || [])[0] || '').toLowerCase();
+  return ATT_KNOWN.test(e) ? e : ATT_MIME[String(a.type || '').toLowerCase()] || e;
+};
+const ATT_KINDS = { '.pdf': 'PDF', '.docx': 'Word', '.xlsx': 'Excel', '.pptx': 'PowerPoint', '.odt': 'LibreOffice', '.ods': 'LibreOffice', '.odp': 'LibreOffice', '.txt': 'Texte', '.csv': 'CSV', '.md': 'Markdown', '.zip': 'Archive', '.ics': 'Invitation' };
+const attKind = (a) => ATT_KINDS[attExt(a)] || (/^image\//.test(a.type) ? 'Image' : /^\.[a-z0-9]{1,6}$/.test(attExt(a)) ? attExt(a).slice(1).toUpperCase() : 'Fichier');
+const canReadAtt = (a) => ATT_KNOWN.test(attExt(a)) || /^text\//.test(a.type);
+const canKeepAtt = (a) => /^\.(pdf|docx|xlsx|pptx|odt|ods|odp|txt|csv|md)$/.test(attExt(a)); // as lib/accounts.js attachmentSave
+const attTexts = new Map(); // « mail id|n » → what « Lire » returned, for this session only (never on the disk)
+function wireAttachments(note) {
+  const list = $('#docBody .mail-att');
+  const out = $('#attText');
+  const here = () => state.current?.id === note.id && out.isConnected;
+  const show = (n, r) => {
+    out.classList.remove('hidden');
+    out.innerHTML = `<div class="mail-att-title">${icon('clip')}<b>${esc(r.name)}</b><button type="button" class="btn-ghost small" data-att-close>Fermer</button></div>`
+      + (r.note ? `<i>${esc(r.note)}</i>\n\n` : '') + esc(r.text || '') + (r.truncated ? '\n\n<i>Texte coupé ici : la fin est trop longue pour être affichée.</i>' : '');
+    list.querySelectorAll('.mail-att-row').forEach((row) => row.classList.toggle('on', row.dataset.n === String(n)));
+  };
+  out.addEventListener('click', (e) => {
+    if (!e.target.closest('[data-att-close]')) return;
+    out.classList.add('hidden');
+    list.querySelectorAll('.mail-att-row.on').forEach((row) => row.classList.remove('on'));
+  });
+  list.addEventListener('click', async (e) => {
+    const row = e.target.closest('.mail-att-row');
+    const btn = e.target.closest('button');
+    if (!row || !btn || btn.disabled) return;
+    const n = Number(row.dataset.n);
+    const att = note.mail.att[n];
+    const label = btn.innerHTML;
+    if (btn.matches('[data-att-read]')) {
+      const key = note.id + '|' + n;
+      if (attTexts.has(key)) return show(n, attTexts.get(key));
+      btn.disabled = true;
+      btn.textContent = 'Lecture…';
+      try {
+        const r = await api('/api/mail/attachment/read', { method: 'POST', body: { id: note.id, n } });
+        attTexts.set(key, r);
+        if (attTexts.size > 20) attTexts.delete(attTexts.keys().next().value);
+        if (here()) show(n, r);
+      } catch (err) {
+        if (here()) show(n, { name: att.name, note: err.message });
+      } finally { btn.disabled = false; btn.innerHTML = label; }
+    } else if (btn.matches('[data-att-save]')) {
+      btn.disabled = true;
+      btn.textContent = 'Rangement…';
+      try {
+        const r = await api('/api/mail/attachment/save', { method: 'POST', body: { id: note.id, n } });
+        await loadNotes();
+        const name = r.id.split('/').pop();
+        toast(`« ${name} » est rangée dans ${r.folder}${r.renamed ? ' (sous ce nom : le sien était déjà pris)' : ''}.`, 7000, { label: 'Ouvrir', run: () => openNote(r.id, { pin: true }) });
+        btn.textContent = 'Rangée dans tes notes';
+      } catch (err) {
+        toastError(err, null, 'Pas rangée : ');
+        btn.disabled = false; btn.innerHTML = label;
+      }
+    }
+  });
+}
 function showItem(note) {
   $('#docPane').classList.remove('hidden');
   $('#docHistory').classList.add('hidden');
@@ -2539,7 +2640,13 @@ function showItem(note) {
     const m = note.mail || {};
     $('#docInfo').innerHTML = `<b>Mail</b> · ${esc(m.account || '')} · ${esc(new Date(m.date).toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' }))}`;
     const text = note.content.split('\n\n').slice(1).join('\n\n'); // after the header lines
-    body.innerHTML = `<dl class="mail-head">${row('De', m.from)}${row('À', m.to)}${row('Date', new Date(m.date).toLocaleString('fr-FR', { dateStyle: 'full', timeStyle: 'short' }))}${row('Libellés', (m.labels || []).join(', '))}</dl><div class="mail-body">${esc(text) || '<i>(pas de texte)</i>'}</div>`;
+    const att = m.att || [];
+    body.innerHTML = `<dl class="mail-head">${row('De', m.from)}${row('À', m.to)}${row('Date', new Date(m.date).toLocaleString('fr-FR', { dateStyle: 'full', timeStyle: 'short' }))}${row('Libellés', (m.labels || []).join(', '))}</dl>
+      ${att.length ? `<div class="mail-att" aria-label="Pièces jointes">${att.map((a, n) => `<div class="mail-att-row" data-n="${n}">${icon('clip')}<div class="mail-att-text"><b title="${esc(a.name)}">${esc(a.name)}</b><small>${esc(attKind(a))} · ${fmtSize(a.size || 0)}</small></div>
+        ${canReadAtt(a) ? '<button type="button" class="btn-ghost small" data-att-read>Lire</button>' : ''}${canKeepAtt(a) ? `<button type="button" class="btn-ghost small" data-att-save>${icon('note')}Ranger dans mes notes</button>` : ''}</div>`).join('')}</div>
+      <div class="mail-body mail-att-body hidden" id="attText"></div>` : ''}
+      <div class="mail-body">${esc(text) || '<i>(pas de texte)</i>'}</div>`;
+    if (att.length) wireAttachments(note);
   } else {
     const ev = note.event || {};
     $('#docInfo').innerHTML = `<b>Événement</b> · ${esc(ev.calendar || '')}`;
@@ -2571,7 +2678,7 @@ $('#docReveal').addEventListener('click', () => {
   if (desktop) desktop.reveal(dir); else toast(dir, 4000);
 });
 async function readCloudFile(id) {
-  try { await api('/api/cloud-read', { method: 'POST', body: { id } }); } catch (e) { toast(e.message); return; }
+  try { await api('/api/cloud-read', { method: 'POST', body: { id } }); } catch (e) { toastError(e); return; }
   toast('Téléchargement et lecture en cours… (le texte arrive tout seul)', 3000);
 }
 document.addEventListener('click', (e) => {
@@ -2631,7 +2738,7 @@ async function createNote(name, { folder = null, template = null } = {}) {
   try {
     await api('/api/note', { method: 'POST', body: { id, template } });
   } catch (e) {
-    if (!/existe/.test(e.message)) return toast(e.message);
+    if (!/existe/.test(e.message)) return toastError(e);
   }
   await loadNotes();
   await openNote(id, { pin: true });
@@ -2659,6 +2766,46 @@ $('#newForm').addEventListener('submit', async (e) => {
 $$('[data-close]').forEach((b) => b.addEventListener('click', () => b.closest('.modal').classList.add('hidden')));
 $$('.modal:not([data-sticky])').forEach((m) => m.addEventListener('mousedown', (e) => { if (e.target === m) m.classList.add('hidden'); })); // data-sticky: a choice is required
 
+// A name to type. The application (Electron) shows no prompt(): it returns nothing and the button seems dead,
+// so the page asks itself. Resolves to the trimmed text, or null (Annuler, Échap, click beside).
+let askDone = null;
+// type: 'password' for a secret (emptied when the window closes), 'url'
+function askText({ title, label = '', value = '', ok = 'OK', hint = '', placeholder = '', type = 'text' }) {
+  if (askDone) askDone(null); // one question at a time
+  $('#askHeading').textContent = title;
+  $('#askLabel').textContent = label;
+  $('#askLabel').classList.toggle('hidden', !label);
+  $('#askHint').textContent = hint;
+  $('#askHint').classList.toggle('hidden', !hint);
+  $('#askOk').textContent = ok;
+  const input = $('#askInput');
+  input.type = type;
+  input.autocomplete = type === 'password' ? 'new-password' : 'off';
+  input.value = value;
+  input.placeholder = placeholder;
+  const back = document.activeElement;
+  $('#askModal').classList.remove('hidden');
+  input.focus();
+  // the name is selected, not the folder before it nor an extension after it
+  const start = value.lastIndexOf('/') + 1;
+  const ext = /\.[A-Za-z0-9]{2,5}$/.exec(value.slice(start));
+  if (type !== 'url') input.setSelectionRange(start, value.length - (ext ? ext[0].length : 0)); // (a url field has no selection)
+  return new Promise((resolve) => {
+    askDone = (v) => {
+      askDone = null;
+      $('#askModal').classList.add('hidden');
+      input.value = ''; // a password typed here does not stay in the page
+      input.type = 'text';
+      if (back && back !== document.body && document.contains(back)) back.focus();
+      resolve(v);
+    };
+  });
+}
+$('#askForm').addEventListener('submit', (e) => { e.preventDefault(); askDone?.($('#askInput').value.trim() || null); });
+$('#askCancel').addEventListener('click', () => askDone?.(null));
+$('#askModal').addEventListener('mousedown', (e) => { if (e.target.id === 'askModal') askDone?.(null); });
+$('#askModal').addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); askDone?.(null); } }); // the window behind stays open
+
 async function renameNote(from, to) {
   try {
     if (state.current?.id === from && state.current.dirty) await save();
@@ -2674,9 +2821,9 @@ async function renameNote(from, to) {
     if (state.current?.id === from) openNote(to, { push: true }); else renderTabs();
   } catch (e) { toast('Erreur : ' + e.message); }
 }
-function promptRename(id) {
-  const to = prompt('Nouveau chemin (dossier/nom) :', id);
-  if (to && to.trim() && to.trim() !== id) renameNote(id, to.trim().replace(/\.md$/i, ''));
+async function promptRename(id) {
+  const to = await askText({ title: 'Renommer ou déplacer', label: 'Dossier et nom', value: id, ok: 'Renommer', hint: 'Pour la déplacer, écris le dossier devant son nom : « Cours/Maths/Exercices ».' });
+  if (to && to !== id) renameNote(id, to.replace(/\.md$/i, ''));
 }
 $('#title').addEventListener('keydown', (e) => {
   if (e.key === 'Enter') { e.preventDefault(); $('#title').blur(); }
@@ -2689,21 +2836,85 @@ $('#title').addEventListener('blur', () => {
   if (!cur || !name || name === cur.id.split('/').pop()) { if (cur) $('#title').value = cur.id.split('/').pop(); return; }
   renameNote(cur.id, (cur.data.folder ? cur.data.folder + '/' : '') + name);
 });
+// to the trash at once, without a question: « Annuler » in the message puts it back, and so does the trash
+// (menu of the folder of notes → Corbeille)
 async function deleteNote(id) {
-  if (!confirm(`Supprimer « ${id} » ?\nLa note va dans la corbeille (dossier .trash) : tu peux la récupérer.`)) return;
-  await api('/api/note?id=' + encodeURIComponent(id), { method: 'DELETE' });
+  // what was typed and not written yet goes into the file first: the trash and « Annuler » give it back
+  let unsaved = false;
+  if (state.current?.id === id && state.current.dirty) { await save(); unsaved = Boolean(state.current?.dirty); }
+  if (docState.id === id) { await flushDocSave(); unsaved ||= Boolean(docState.dirty); }
+  if (window.OfficeEdit?.isOpen(id) && OfficeEdit.isDirty()) unsaved ||= !(await OfficeEdit.save());
+  if (pvState.id === id) await window.SheetGrid?.settle();
+  if (unsaved && !confirm(`« ${id.split('/').pop()} » n'a pas pu être enregistré. Le mettre quand même à la corbeille ? Tes dernières modifications seront perdues, même avec « Annuler ».`)) return;
+  let r;
+  try { r = await api('/api/note?id=' + encodeURIComponent(id), { method: 'DELETE' }); } catch (e) { toastError(e, null, 'Pas supprimée : '); return; }
   if (docState.id === id) dropDocEditor(); // nothing more to save into a deleted document
   if (pvState.id === id) closeDocPreview();
   dropTab(id); // its tab goes with it: the next one comes on screen, or the dashboard
   if (sideState.id === id) closeSide();
   await loadNotes();
-  toast('Note supprimée');
+  toast(`« ${id.split('/').pop()} » est dans la corbeille.`, 8000, r.key ? { label: 'Annuler', run: () => restoreFromTrash(r.key) } : null);
 }
+async function restoreFromTrash(key) {
+  try {
+    const r = await api('/api/trash/restore', { method: 'POST', body: { key } });
+    await loadNotes();
+    if (!$('#trashModal').classList.contains('hidden')) renderTrash();
+    const name = r.id.split('/').pop();
+    const where = r.id.includes('/') ? ` dans ${prettyPath(r.id.slice(0, r.id.lastIndexOf('/')))}` : '';
+    toast(r.renamed ? `Remise${where} sous le nom « ${name} » (le nom était repris).` : `« ${name} » est revenue à sa place${where}.`, 6000, { label: 'Ouvrir', run: () => openNote(r.id) });
+  } catch (e) { toastError(e); }
+}
+
+// ---------- the trash ----------
+async function openTrash() {
+  $('#trashModal').classList.remove('hidden');
+  await renderTrash();
+  $('#trashModal [data-close]').focus();
+}
+async function renderTrash() {
+  const list = $('#trashList');
+  let items;
+  try { items = (await api('/api/trash')).items; } catch (e) { list.innerHTML = `<p class="trash-empty">${esc(e.message)}</p>`; return; }
+  $('#trashCount').textContent = items.length ? `${items.length} élément${items.length > 1 ? 's' : ''}` : '';
+  $('#trashEmpty').hidden = !items.length;
+  if (!items.length) { list.innerHTML = '<p class="trash-empty">La corbeille est vide.</p>'; return; }
+  list.innerHTML = items.map((it) => {
+    const where = it.placeKnown ? (it.folder ? `dans ${esc(prettyPath(it.folder))}` : 'dans tes notes') : "à la racine (dossier d'origine inconnu)";
+    const kind = it.ext && it.ext !== '.md' ? ` · ${esc(it.ext.slice(1).toUpperCase())}` : '';
+    return `<div class="trash-row" data-key="${esc(it.key)}">
+      ${icon('note')}
+      <div class="trash-text"><b title="${esc(it.id)}">${esc(it.name)}</b><small>${ago(it.deleted)} · ${where}${kind}</small></div>
+      <button type="button" class="btn-ghost small" data-restore>${icon('restore')}Remettre à sa place</button>
+      <button type="button" class="icon-btn small danger" data-forever title="Supprimer définitivement" aria-label="Supprimer définitivement « ${esc(it.name)} »">${icon('trash')}</button>
+    </div>`;
+  }).join('');
+}
+$('#trashList').addEventListener('click', async (e) => {
+  const row = e.target.closest('.trash-row');
+  if (!row) return;
+  const key = row.dataset.key;
+  if (e.target.closest('[data-restore]')) return restoreFromTrash(key);
+  if (e.target.closest('[data-forever]')) {
+    const name = row.querySelector('b').textContent;
+    if (!confirm(`Supprimer définitivement « ${name} » ?\nCe n'est pas annulable.`)) return;
+    try { await api('/api/trash/delete', { method: 'POST', body: { key } }); } catch (err) { toastError(err); }
+    renderTrash();
+  }
+});
+$('#trashEmpty').addEventListener('click', async () => {
+  const n = $$('#trashList .trash-row').length;
+  if (!confirm(`Vider la corbeille ?\n${n > 1 ? `Les ${n} éléments seront supprimés` : "L'élément sera supprimé"} définitivement. Ce n'est pas annulable.`)) return;
+  try { const r = await api('/api/trash/delete', { method: 'POST', body: { all: true } }); toast(`Corbeille vidée (${r.deleted} élément${r.deleted > 1 ? 's' : ''}).`); } catch (err) { toastError(err); }
+  renderTrash();
+});
 async function newFolder(parent = '') {
-  const name = prompt('Nom du dossier :', parent ? parent + '/' : '');
-  if (!name) return;
-  await api('/api/folder', { method: 'POST', body: { path: name } });
+  const name = await askText({ title: parent ? `Nouveau dossier dans « ${parent.split('/').pop()} »` : 'Nouveau dossier', label: 'Nom du dossier', value: parent ? parent + '/' : '', ok: 'Créer', placeholder: 'ex : Cours/Maths' });
+  const path = name && name.replace(/\/+$/, '');
+  if (!path || path === parent) return;
+  try { await api('/api/folder', { method: 'POST', body: { path } }); } catch (e) { toast('Impossible : ' + e.message, 4000); return; }
   await loadNotes();
+  toast(`Dossier « ${path.split('/').pop()} » créé`);
 }
 $('#btnNewFolder').addEventListener('click', () => newFolder());
 $('#btnDelete').addEventListener('click', () => state.current && deleteNote(state.current.id));
@@ -3004,6 +3215,7 @@ $('#switcherList').addEventListener('click', (e) => { const it = e.target.closes
 
 // ---------------- right panel tabs + AI chat ("Demander au cerveau") ----------------
 const aiState = { chatId: newChatId(), mode: 'chat', busy: false, ctrl: null, useNote: true, useScope: true, useProfile: true, configured: null };
+const chatsState = { open: false, timer: null, del: null }; // the list of the conversations kept
 const profileState = { exists: false, filled: false, suggestions: [] };
 function newChatId() { return 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
 
@@ -3039,7 +3251,10 @@ async function openAI() {
   const s = await aiStatus();
   showAISetup(!s.engine);
   renderAiCtx();
-  if (!$('#aiLog').children.length) renderAiEmpty();
+  if (!$('#aiLog').children.length) {
+    renderAiEmpty();
+    if (s.engine) restoreLastChat();
+  }
   if (s.engine) setTimeout(() => $('#aiInput').focus(), 0);
 }
 function renderAccountBox() {
@@ -3074,6 +3289,7 @@ $('#aiLogout').addEventListener('click', async () => {
   toast('Compte Claude déconnecté de Cortex');
 });
 function showAISetup(on) {
+  if (on) closeChats();
   $('#aiSetup').classList.toggle('hidden', !on);
   $('#aiLog').classList.toggle('hidden', on);
   $('#aiCompose').classList.toggle('hidden', on);
@@ -3112,9 +3328,9 @@ function renderDeduce() {
 }
 function onDeduceEvent(st) { deduceSt = { ...deduceSt, ...st }; if (!st.running) loadDeduce(); else renderDeduce(); }
 $('#aiDeduceOn').addEventListener('change', async () => {
-  try { deduceSt = { ...deduceSt, ...(await api('/api/deduce/enable', { method: 'POST', body: { enabled: $('#aiDeduceOn').checked } })) }; renderDeduce(); } catch (e) { toast(e.message); }
+  try { deduceSt = { ...deduceSt, ...(await api('/api/deduce/enable', { method: 'POST', body: { enabled: $('#aiDeduceOn').checked } })) }; renderDeduce(); } catch (e) { toastError(e); }
 });
-$('#aiDeduceGo').addEventListener('click', async () => { try { await api('/api/deduce/run', { method: 'POST' }); } catch (e) { toast(e.message); } });
+$('#aiDeduceGo').addEventListener('click', async () => { try { await api('/api/deduce/run', { method: 'POST' }); } catch (e) { toastError(e); } });
 $('#aiDeduceStop').addEventListener('click', () => api('/api/deduce/stop', { method: 'POST' }).catch(() => {}));
 async function saveTrusted(domains) {
   try {
@@ -3122,7 +3338,7 @@ async function saveTrusted(domains) {
     deduceSt = { ...deduceSt, ...(await api('/api/deduce/trusted', { method: 'POST', body: { domains } })) };
     renderDeduce();
     if (domains.length > before && deduceSt.trusted.length <= before) toast('Une messagerie publique (gmail.com, outlook.fr…) ne peut pas être de confiance : tout le monde peut écrire depuis', 4500);
-  } catch (e) { toast(e.message); }
+  } catch (e) { toastError(e); }
 }
 $('#aiDeduceTrusted').addEventListener('click', (e) => {
   const b = e.target.closest('button[data-dom]');
@@ -3143,7 +3359,7 @@ $('#aiDeduceJournal').addEventListener('click', async (e) => {
   const u = e.target.closest('[data-undo]');
   if (!u) return;
   u.disabled = true;
-  try { const r = await api('/api/profile/undo', { method: 'POST', body: { id: u.dataset.undo } }); toast(r.removed ? 'Retiré de ton profil' : 'Déjà retiré'); } catch (err) { toast(err.message); }
+  try { const r = await api('/api/profile/undo', { method: 'POST', body: { id: u.dataset.undo } }); toast(r.removed ? 'Retiré de ton profil' : 'Déjà retiré'); } catch (err) { toastError(err); }
   loadDeduce();
 });
 
@@ -3158,7 +3374,7 @@ function renderWebSettings() {
   $('#aiWebSites').innerHTML = webCfg.sites.map((s) => `<span class="ai-web-site">${esc(s)}<button data-site="${esc(s)}" title="Retirer ce site">✕</button></span>`).join('') || '<span class="ai-hint">Aucun site : l\'assistant ne lira aucune page.</span>';
 }
 async function saveWebSettings(next) {
-  try { webCfg = await api('/api/web', { method: 'POST', body: next }); renderWebSettings(); } catch (e) { toast(e.message); }
+  try { webCfg = await api('/api/web', { method: 'POST', body: next }); renderWebSettings(); } catch (e) { toastError(e); }
 }
 $('#aiWebOn').addEventListener('change', () => saveWebSettings({ ...webCfg, enabled: $('#aiWebOn').checked }));
 $('#aiWebSites').addEventListener('click', (e) => {
@@ -3176,13 +3392,14 @@ $('#aiWebAddBtn').addEventListener('click', async () => {
 $('#aiWebAdd').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#aiWebAddBtn').click(); });
 $('#aiLogin').addEventListener('click', async () => {
   const mode = $('#aiLogin').dataset.mode;
-  if (mode === 'ready') { showAISetup(false); renderAiEmpty(); $('#aiInput').focus(); return; }
+  // back to the conversation on screen (its id is kept: emptied, its next questions would go on in it unseen)
+  if (mode === 'ready') { showAISetup(false); if (!$('#aiLog .ai-msg')) renderAiEmpty(); $('#aiInput').focus(); return; }
   if (mode === 'install') {
     if (desktop) desktop.openExternal('https://claude.ai/download'); else window.open('https://claude.ai/download', '_blank', 'noopener');
     return;
   }
   let r;
-  try { r = await api('/api/ai/login', { method: 'POST' }); } catch (e) { toast(e.message); return; }
+  try { r = await api('/api/ai/login', { method: 'POST' }); } catch (e) { toastError(e); return; }
   await termRun(r.cmd); // sign-in runs in Cortex's terminal, saved in Cortex's own Claude config
   $('#aiAccountState').className = 'ai-account-state wait';
   $('#aiAccountState').innerHTML = '<i></i>Connexion en cours dans le terminal… (suis le lien dans le navigateur)';
@@ -3190,7 +3407,7 @@ $('#aiLogin').addEventListener('click', async () => {
   let tries = 0;
   aiState.poll = setInterval(async () => {
     const s = await aiStatus();
-    if (s.account?.loggedIn) { clearInterval(aiState.poll); showAISetup(false); renderAiEmpty(); toast('Connecté avec ton compte Claude'); }
+    if (s.account?.loggedIn) { clearInterval(aiState.poll); showAISetup(false); if (!$('#aiLog .ai-msg')) renderAiEmpty(); toast('Connecté avec ton compte Claude'); }
     else if (++tries > 100) { clearInterval(aiState.poll); renderAccountBox(); }
   }, 3000);
 });
@@ -3335,7 +3552,7 @@ $('#aiProfileSugg').addEventListener('click', async (e) => {
     } else {
       await api('/api/profile/dismiss', { method: 'POST', body: { id } });
     }
-  } catch (err) { toast(err.message); }
+  } catch (err) { toastError(err); }
   profileState.suggestions = profileState.suggestions.filter((s) => s.id !== id);
   renderProfileSuggestions();
 });
@@ -3343,8 +3560,10 @@ $('#aiProfile').addEventListener('click', async () => {
   if (!profileState.exists) { await api('/api/profile/create', { method: 'POST' }); await loadNotes(); profileState.exists = true; }
   openNote('Moi');
 });
-// ---------- actions prepared by the assistant (a mail, mails to tidy, an agenda event): the user decides ----------
+// ---------- actions prepared by the assistant (a mail, mails to tidy, an agenda event, a note): the user decides ----------
 let aiActions = [];
+let aiAllBusy = false; // « Tout modifier » under way: the bar, redrawn meanwhile, stays disabled
+const eventSent = new Set(); // cards already posted to /api/actions/event (released if it fails)
 const SEND_DELAY = 5; // seconds to change one's mind after « Envoyer »
 const TIDY_LABEL = { read: 'Marquer comme lus', archive: 'Archiver', trash: 'Mettre à la corbeille' };
 const actWhen = (iso) => new Date(iso).toLocaleString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -3363,8 +3582,17 @@ function actionCard(a) {
     const changes = del ? '' : row('Titre', a.current.title, a.title) + row('Début', actWhen(a.current.start), a.start && actWhen(a.start))
       + row('Fin', a.current.end ? actWhen(a.current.end) : '', a.end && actWhen(a.end)) + row('Lieu', a.current.place, a.place) + (a.notes !== undefined ? row('Notes', '…', a.notes) : '');
     return `${open}<div class="psugg-head"><span>${del ? 'Supprimer de l\'agenda' : 'Modifier l\'agenda'} · ${esc(a.current.calendar)}</span></div>
-      <div class="psugg-fact"><b>${esc(a.current.title)}</b> · ${esc(actWhen(a.current.start))}</div>${changes}${actBlocked(a)}
-      <div class="psugg-actions">${a.blocked ? '' : `<button data-act="event" class="${del ? 'danger' : 'go'}">${del ? 'Supprimer' : 'Modifier'}</button>`}${ignore}</div></div>`;
+      <div class="psugg-fact"><b>${esc(a.current.title)}</b> · ${esc(actWhen(a.current.start))}</div>${changes}
+      ${a.current.recurring && !a.blocked ? '<div class="psugg-why">Il se répète : seule cette fois change, pas les autres.</div>' : ''}${actBlocked(a)}
+      <div class="psugg-actions">${a.blocked ? '' : `<button data-act="event" class="${del ? 'danger' : 'go'}">${del ? (a.current.recurring ? 'Supprimer cette fois' : 'Supprimer') : (a.current.recurring ? 'Modifier cette fois' : 'Modifier')}</button>`}${ignore}</div></div>`;
+  }
+  if (a.type === 'note') {
+    const where = a.folder ? `${prettyPath(a.folder)}${a.newFolder ? ' (nouveau dossier)' : ''}` : 'dossier de notes';
+    return `${open}<div class="psugg-head"><span>Note · ${esc(where)}</span></div>
+      <input data-f="title" value="${esc(a.title)}" aria-label="Nom de la note" placeholder="Nom de la note">
+      <textarea data-f="body" class="psugg-note" aria-label="Texte de la note">${esc(a.body)}</textarea>
+      ${a.renamed ? `<div class="psugg-why">Une note porte déjà ce nom : celle-ci s'appellera « ${esc(a.target.split('/').pop())} », l'autre ne change pas.</div>` : ''}
+      <div class="psugg-actions"><button data-act="note" class="go">Enregistrer dans mes notes</button><button data-act="copy-note">Copier</button>${ignore}</div></div>`;
   }
   if (a.type === 'mail_tidy') {
     const who = (f) => String(f || '').replace(/<[^>]*>/, '').trim() || f;
@@ -3385,16 +3613,19 @@ function actionCard(a) {
 }
 function renderActions() {
   const box = $('#aiActions');
-  // a card being edited or counting down before sending is never redrawn under the user's hands
-  const busy = new Set([...box.querySelectorAll('[data-aid]')].filter((c) => c.dataset.sending || c.contains(document.activeElement)).map((c) => c.dataset.aid));
+  // a card being edited or counting down before sending is never redrawn under the user's hands, nor one
+  // they changed and left (a click on another card would put the assistant's text back)
+  const touched = (c) => [...c.querySelectorAll('[data-f]')].some((f) => f.value !== f.defaultValue)
+    || [...c.querySelectorAll('input[type=checkbox]')].some((x) => x.checked !== x.defaultChecked);
+  const busy = new Set([...box.querySelectorAll('[data-aid]')].filter((c) => c.dataset.sending || c.contains(document.activeElement) || touched(c)).map((c) => c.dataset.aid));
   box.classList.toggle('hidden', !aiActions.length);
   const keep = new Map([...box.querySelectorAll('[data-aid]')].filter((c) => busy.has(c.dataset.aid) && aiActions.some((a) => a.id === c.dataset.aid)).map((c) => [c.dataset.aid, c]));
   const next = document.createElement('div');
   // several changes of the agenda (the times of a season's matches…): one click may validate them all
   const ready = aiActions.filter((a) => a.type === 'event_update' && !a.blocked);
-  const allBar = ready.length > 1 ? `<div class="psugg"><div class="psugg-head"><span>Agenda · ${ready.length} changements prêts</span></div>
+  const allBar = ready.length > 1 || aiAllBusy ? `<div class="psugg"><div class="psugg-head"><span>Agenda · ${aiAllBusy ? 'modification en cours' : `${ready.length} changements prêts`}</span></div>
     <div class="psugg-why">Vérifie les cartes ci-dessous, puis valide-les une par une ou toutes d'un coup.</div>
-    <div class="psugg-actions"><button data-act-all="event_update" class="go">Tout modifier (${ready.length})</button></div></div>` : '';
+    <div class="psugg-actions"><button data-act-all="event_update" class="go"${aiAllBusy ? ' disabled' : ''}>${aiAllBusy ? 'Modification…' : `Tout modifier (${ready.length})`}</button></div></div>` : '';
   next.innerHTML = allBar + aiActions.map(actionCard).join('');
   for (const card of [...next.children]) if (keep.has(card.dataset.aid)) card.replaceWith(keep.get(card.dataset.aid));
   box.replaceChildren(...next.children);
@@ -3424,20 +3655,28 @@ function sendMailCard(card, a, b, confirmUnknown = false) {
       b.disabled = false;
       reset();
       if (err.status === 409) { b.textContent = 'Confirmer l\'envoi'; b.dataset.confirm = '1'; }
-      toast(err.message, 6000);
+      toastError(err);
     }
   }, 1000);
 }
 $('#aiActions').addEventListener('click', async (e) => {
   const all = e.target.closest('button[data-act-all]');
   if (all) {
+    if (aiAllBusy) return;
+    aiAllBusy = true;
     all.disabled = true;
+    all.textContent = 'Modification…';
     let done = 0;
     const failed = [];
-    for (const a of aiActions.filter((x) => x.type === 'event_update' && !x.blocked)) {
-      try { await api('/api/actions/event', { method: 'POST', body: { id: a.id } }); done++; } catch (err) { failed.push(`« ${a.current.title} » : ${err.message}`); }
-    }
-    toast(failed.length ? `${done} modifié${done > 1 ? 's' : ''}, ${failed.length} en échec. ${failed[0]}` : `${done} événements modifiés`, failed.length ? 9000 : 3500);
+    try {
+      for (const a of aiActions.filter((x) => x.type === 'event_update' && !x.blocked)) {
+        if (eventSent.has(a.id)) continue; // already sent by its own button
+        eventSent.add(a.id);
+        try { await api('/api/actions/event', { method: 'POST', body: { id: a.id } }); done++; } catch (err) { eventSent.delete(a.id); failed.push(`« ${a.current.title} » : ${err.message}`); }
+      }
+    } finally { aiAllBusy = false; }
+    toast(failed.length ? `${done} modifié${done > 1 ? 's' : ''}, ${failed.length} en échec. ${failed[0]}` : `${done} événement${done > 1 ? 's' : ''} modifié${done > 1 ? 's' : ''}`, failed.length ? 9000 : 3500);
+    renderActions(); // what failed is still there, with the bar to try again
     return;
   }
   const b = e.target.closest('button[data-act]');
@@ -3447,6 +3686,7 @@ $('#aiActions').addEventListener('click', async (e) => {
   if (!a) return;
   const field = (f) => card.querySelector(`[data-f="${f}"]`)?.value;
   const act = b.dataset.act;
+  if (aiAllBusy && a.type === 'event_update') return; // « Tout modifier » is already writing it
   // « Brouillon » or « Ignorer » during the countdown: the mail must not leave afterwards
   if (card.dataset.sending && (act === 'draft' || act === 'dismiss')) { clearInterval(card._tick); delete card.dataset.sending; }
   try {
@@ -3462,7 +3702,16 @@ $('#aiActions').addEventListener('click', async (e) => {
       await navigator.clipboard.writeText(`À : ${field('to')}\nObjet : ${field('subject')}\n\n${field('body')}`);
       toast('Copié');
     } else if (act === 'send') sendMailCard(card, a, b, b.dataset.confirm === '1');
-    else if (act === 'draft') {
+    else if (act === 'note') {
+      b.disabled = true;
+      const r = await api('/api/actions/note', { method: 'POST', body: { id: a.id, title: field('title'), body: field('body') } });
+      await loadNotes();
+      const name = r.id.split('/').pop();
+      toast(`Note « ${name} » enregistrée${r.renamed ? ' (sous ce nom : le sien était déjà pris)' : ''}.`, 7000, { label: 'Ouvrir', run: () => openNote(r.id, { pin: true }) });
+    } else if (act === 'copy-note') {
+      await navigator.clipboard.writeText(field('body'));
+      toast('Copié');
+    } else if (act === 'draft') {
       b.disabled = true;
       const r = await api('/api/actions/draft', { method: 'POST', body: { id: a.id, to: field('to'), cc: field('cc'), subject: field('subject'), body: field('body') } });
       toast(`Brouillon enregistré dans « ${r.box} » : il t'attend dans ta boîte mail`, 4500);
@@ -3472,7 +3721,9 @@ $('#aiActions').addEventListener('click', async (e) => {
       const r = await api('/api/actions/tidy', { method: 'POST', body: { id: a.id, only } });
       toast(`${TIDY_LABEL[a.op]} : ${r.done} mail${r.done > 1 ? 's' : ''}`, 4000);
     } else if (act === 'cal' || act === 'event') {
+      if (eventSent.has(a.id)) return;
       b.disabled = true;
+      eventSent.add(a.id);
       await api('/api/actions/event', { method: 'POST', body: { id: a.id, accountId: b.dataset.acct } });
       toast(a.type === 'event' ? 'Ajouté à ton agenda' : a.type === 'event_delete' ? 'Événement supprimé' : 'Événement modifié', 3500);
     } else if (act === 'dismiss') {
@@ -3480,7 +3731,7 @@ $('#aiActions').addEventListener('click', async (e) => {
       delete card.dataset.sending;
       await api('/api/actions/dismiss', { method: 'POST', body: { id: a.id } });
     }
-  } catch (err) { b.disabled = false; toast(err.message, 5000); }
+  } catch (err) { eventSent.delete(a.id); b.disabled = false; toastError(err); }
 });
 
 function onProfileEvent(suggestions) {
@@ -3518,7 +3769,7 @@ const ACC_FORMS = {
       <li>Clique « Se connecter avec Google », choisis le compte de l'agenda et <b>laisse cochées les cases de l'agenda</b> sur la page Google.</li></ol></details>
     <label id="gdFileRow">Fichier téléchargé chez Google (JSON)<input name="clientFile" type="file" accept=".json,application/json"></label>
     <label>Nom affiché<input name="label" value="Google Agenda"></label>
-    <div class="warn">Si cet agenda est déjà branché par son lien iCal, retire l'ancien une fois connecté (bouton « Retirer » sur sa ligne) : sinon tes événements apparaîtront en double.</div>
+    <div class="psugg-why">Déjà branché par son lien iCal ? Cortex ne montrera ses événements qu'une fois, par la connexion Google ; tu pourras retirer l'ancien lien.</div>
     <div class="alt"><a href="#" data-acc-switch="google">← Lecture seule, sans connexion Google : par le lien iCal de l'agenda</a></div>`, submit: 'Se connecter avec Google' },
   gdrive: { type: 'google', html: `<div>Les fichiers de ton Google Drive, <b>y compris ceux qu'on t'a partagés</b>, avec la connexion officielle Google : tu te connectes sur le site de Google, Cortex ne voit jamais ton mot de passe. <b>Lecture seule</b> : Cortex ne modifie et ne supprime rien dans ton Drive.</div>
     <details id="gdGuide"><summary><b>Première fois : inscrire Cortex chez Google</b> (≈ 10 min, une seule fois, gratuit)</summary><ol>
@@ -3550,6 +3801,21 @@ const ACC_FORMS = {
     <label>Lien ICS<input name="url" required placeholder="https://outlook.live.com/owa/calendar/…/calendar.ics"></label>
     <label>Nom affiché<input name="label" value="Outlook"></label>
     <div class="alt"><a href="#" data-acc-switch="outlook">← Mails et calendriers avec la connexion Microsoft</a></div>` },
+  // school: the holidays of a zone (the official calendar, public), the public holidays (computed by Cortex), a timetable
+  school: { type: 'ics', html: `<div>Les <b>vacances scolaires</b> de ta zone, tirées du calendrier officiel de l'Éducation nationale : un fichier public, le même pour tous, Cortex n'envoie rien sur toi. Elles s'affichent sur l'accueil et l'assistant les connaît.</div>
+    <label>Ta zone<select name="zone" required>${Object.entries(window.CortexSchool.ZONES).map(([z, l]) => `<option value="${z}">${esc(l)}</option>`).join('')}</select></label>
+    <label>Jours fériés sur l'accueil<select id="accHolidays" aria-describedby="accHolidaysWhy">${Object.entries(window.CortexSchool.REGIONS).map(([r, l]) => `<option value="${r}">${esc(l)}</option>`).join('')}</select></label>
+    <div class="psugg-why" id="accHolidaysWhy">Calculés par Cortex sur ce PC (Pâques, Ascension, Pentecôte…), sans rien demander à Internet. Ce choix s'enregistre tout de suite.</div>
+    <div class="alt">Ton emploi du temps : <a href="#" data-acc-switch="pronote">Pronote, par son lien iCal</a></div>`, submit: 'Ajouter les vacances' },
+  pronote: { type: 'ics', html: `<ol>
+      <li>Ouvre Pronote sur ordinateur, puis ton <b>emploi du temps</b>.</li>
+      <li>Clique l'icône d'<b>export iCal</b> (en haut de l'emploi du temps) et copie le lien proposé.</li>
+      <li>Colle-le ci-dessous. Ce lien suffit : Cortex ne te demande jamais ton mot de passe Pronote ni celui de l'ENT.</li></ol>
+    <label>Lien iCal de Pronote<input name="url" required placeholder="https://….index-education.net/pronote/ical/…"></label>
+    <label>Nom affiché<input name="label" value="Pronote"></label>
+    <input type="hidden" name="timetable" value="1">
+    <div class="warn">Pas d'icône d'export ? Ton établissement ne l'a pas activé : Cortex ne peut alors pas lire ton emploi du temps. Tes cours apparaissent regroupés sur l'accueil (« 6 cours jusqu'à 16:30 ») ; un contrôle écrit dans l'emploi du temps (« DS Maths ») reste en vue.</div>
+    <div class="alt"><a href="#" data-acc-switch="school">← Vacances scolaires et jours fériés</a></div>` },
   icloud: { type: 'caldav', html: `<ol>
       <li>Va sur <a href="#" data-ext="https://account.apple.com/account/manage">ton compte Apple</a> → <b>Connexion et sécurité</b> → <b>Mots de passe pour app</b>.</li>
       <li>Génère un mot de passe nommé « Cortex » et colle-le ci-dessous.</li></ol>
@@ -3568,17 +3834,35 @@ function renderAccounts() {
     const counts = a.type === 'outlook' && a.mails != null ? `${n(a.mails, 'mail')}, ${n(a.events, 'événement')}`
       : a.type === 'google' ? `${n(a.files ?? a.count, 'fichier')}${a.mine ? '' : ' partagés avec toi'}${a.truncated ? ' (liste coupée : le Drive en contient davantage)' : ''}` : n(a.count, what.slice(0, -1));
     const st = s ? `Synchronisation… ${s.total ? `${s.done.toLocaleString('fr-FR')} / ${s.total.toLocaleString('fr-FR')} nouveaux ${what}` : 'connexion'}`
-      : a.error ? `⚠ ${a.error}` : a.lastSync ? `À jour · ${counts} · ${ago(a.lastSync)}${a.type === 'outlook' && !a.write ? ' · lecture seule : reconnecte ce compte (Ajouter → Outlook) pour envoyer des mails et modifier l\'agenda' : ''}` : 'En attente de la première synchro';
+      : a.error ? `⚠ ${a.error}` : a.shownBy ? `Cet agenda est aussi connecté par Google (« ${a.shownBy} ») : ses événements ne sont montrés qu'une fois, par la connexion Google. Tu peux retirer ce lien.`
+        : a.lastSync ? `À jour · ${counts} · ${ago(a.lastSync)}${a.type === 'outlook' && !a.write ? ' · lecture seule : reconnecte ce compte (Ajouter → Outlook) pour envoyer des mails et modifier l\'agenda' : ''}` : 'En attente de la première synchro';
     return `<div class="acc-item" data-aid="${esc(a.id)}"><span class="ico">${ACC_ICON[a.type] || '•'}</span>
       <div class="main"><div class="name">${esc(a.label)}<small>${esc(a.typeLabel)}${a.user ? ' · ' + esc(a.user) : ''}</small></div>
       <div class="st ${a.error && !s ? 'err' : ''}">${esc(st)}</div>${s && s.total ? `<div class="bar"><i style="width:${Math.round((s.done / s.total) * 100)}%"></i></div>` : ''}</div>
-      ${a.relogin && !s ? '<button data-aact="reconnect" class="go">Reconnecter</button>' : ''}<button data-aact="sync" ${s ? 'disabled' : ''}>Synchroniser</button><button data-aact="remove">Retirer</button></div>`;
+      ${a.relogin && !s ? '<button data-aact="reconnect" class="go">Reconnecter</button>' : ''}${a.renewable && a.error && !s ? `<button data-aact="renew"${a.renew ? ' class="go"' : ''}>${a.renewable === 'url' ? 'Changer le lien' : 'Changer le mot de passe'}</button>` : ''}<button data-aact="sync" ${s ? 'disabled' : ''}>Synchroniser</button><button data-aact="remove">Retirer</button></div>`;
   }).join('') : '<div class="acc-empty">Aucun compte connecté. Branche tes mails et tes agendas : l\'assistant pourra répondre à « qu\'est-ce que j\'ai demain ? » ou « est-ce que j\'ai reçu la facture de… ».</div>';
 }
 function renderAccForm() {
-  $$('#accTypes [data-acc]').forEach((b) => b.classList.toggle('active', b.dataset.acc === (accState.kind === 'gcal' ? 'google' : accState.kind.replace('Ics', ''))));
+  const tab = { gcal: 'google', outlookIcs: 'outlook', pronote: 'school' }[accState.kind] || accState.kind;
+  $$('#accTypes [data-acc]').forEach((b) => b.classList.toggle('active', b.dataset.acc === tab));
   const f = ACC_FORMS[accState.kind];
   $('#accForm').innerHTML = f.html + `<div class="row"><button class="btn-primary" type="submit">${f.submit || 'Vérifier et ajouter'}</button><span class="msg" id="accMsg"></span></div>`;
+  if (accState.kind === 'school') {
+    // the zones already added are not offered again; the public holidays: this PC's choice, saved at once
+    const have = new Set(accState.list.map((a) => a.zone).filter(Boolean));
+    $$('#accForm [name=zone] option').forEach((o) => { if (have.has(o.value)) { o.disabled = true; o.textContent += ' (déjà ajoutée)'; } });
+    const free = $$('#accForm [name=zone] option').find((o) => !o.disabled);
+    if (free) $('#accForm [name=zone]').value = free.value;
+    else { $('#accForm [type=submit]').disabled = true; $('#accMsg').textContent = 'Toutes les zones sont déjà branchées.'; }
+    api('/api/school').then((s) => { $('#accHolidays').value = s.holidays; }).catch(() => {});
+    $('#accHolidays').addEventListener('change', async (e) => {
+      try {
+        await api('/api/school', { method: 'POST', body: { holidays: e.target.value } });
+        toast(e.target.value === 'none' ? 'Les jours fériés ne s\'affichent plus sur l\'accueil' : `Jours fériés : ${window.CortexSchool.REGIONS[e.target.value]}`, 2500);
+        window.Dashboard?.changed();
+      } catch (err) { toastError(err); }
+    });
+  }
   if (accState.kind === 'outlook') {
     api('/api/accounts/settings').then((s) => {
       const inp = $('#accForm [name=clientId]');
@@ -3616,7 +3900,7 @@ async function googleSignIn({ client, label, mine, account, what }) {
     if (!st || st.status === 'waiting') continue;
     accState.flow = null;
     if (st.status === 'done') {
-      $('#accForm').innerHTML = `<div class="ms-code"><b>Connecté${st.user ? ' : ' + esc(st.user) : ''}</b><small>${agenda ? 'Cortex récupère tes événements. Si cet agenda était déjà branché par un lien iCal, retire l\'ancien (bouton « Retirer ») pour ne pas voir tes événements en double.' : 'Cortex récupère la liste de tes fichiers Google Drive.'}</small></div>`;
+      $('#accForm').innerHTML = `<div class="ms-code"><b>Connecté${st.user ? ' : ' + esc(st.user) : ''}</b><small>${agenda ? 'Cortex récupère tes événements. S\'il était déjà branché par un lien iCal, ses événements ne seront montrés qu\'une fois : tu peux retirer l\'ancien lien.' : 'Cortex récupère la liste de tes fichiers Google Drive.'}</small></div>`;
       accState.list = await api('/api/accounts').catch(() => accState.list);
       renderAccounts();
       setTimeout(renderAccForm, agenda ? 12000 : 4000);
@@ -3697,7 +3981,7 @@ $('#accShare').addEventListener('click', async (e) => {
   else if (k === 'reset') { if (confirm('Repartir des comptes de ce PC avec un nouveau mot de passe Cortex ?\nTes autres PC et ton téléphone te demanderont le nouveau.')) shareForm('reset'); }
   else if (k === 'cancel') renderShare();
   else if (k === 'forget' && confirm('Ne plus partager les comptes sur ce PC ?\nLes comptes restent ici ; ce PC ne suit plus les changements faits ailleurs.')) {
-    await api('/api/accounts/share', { method: 'POST', body: { action: 'forget' } }).catch((err) => toast(err.message));
+    await api('/api/accounts/share', { method: 'POST', body: { action: 'forget' } }).catch((err) => toastError(err));
     renderShare();
   }
 });
@@ -3747,7 +4031,7 @@ function cfPre(text, other) {
 }
 async function openConflict(id) {
   let c;
-  try { c = await api('/api/conflicts/one?id=' + encodeURIComponent(id)); } catch (e) { toast(e.message); return refreshConflicts(); }
+  try { c = await api('/api/conflicts/one?id=' + encodeURIComponent(id)); } catch (e) { toastError(e); return refreshConflicts(); }
   cfState.open = c;
   const when = (ms) => new Date(ms).toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' });
   $('#cfBody').innerHTML = `<button class="link-btn" data-cfback>‹ Tous les conflits</button>
@@ -3764,7 +4048,7 @@ async function resolveConflict(keep) {
   try {
     await api('/api/conflicts/resolve', { method: 'POST', body });
     toast(keep === 'merged' ? 'Versions fusionnées' : 'Version gardée · l\'autre est dans l\'historique');
-  } catch (e) { toast(e.message); }
+  } catch (e) { toastError(e); }
   cfState.open = null;
   await refreshConflicts();
   renderConflictList();
@@ -3834,16 +4118,12 @@ $('#accList').addEventListener('click', async (e) => {
   if (!b) return;
   const id = b.closest('[data-aid]').dataset.aid;
   const a = accState.list.find((x) => x.id === id);
-  if (b.dataset.aact === 'sync') await api('/api/accounts/sync', { method: 'POST', body: { id } }).catch((err) => toast(err.message));
-  else if (b.dataset.aact === 'reconnect') {
-    // Google ended the access: the same sign-in again, without choosing the file a second time
-    accState.kind = a?.type === 'gcal' ? 'gcal' : 'gdrive';
-    renderAccForm();
-    $('#accForm').scrollIntoView({ block: 'nearest' });
-    googleSignIn({ account: id, what: a?.type === 'gcal' ? 'calendar' : undefined }).catch((err) => { renderAccForm(); $('#accMsg').className = 'msg err'; $('#accMsg').textContent = err.message; });
-  } else if (confirm(a?.type === 'google' ? `Retirer « ${a.label} » ?\nLa liste de ses fichiers est effacée de Cortex (rien n'est touché dans Google Drive).`
+  if (b.dataset.aact === 'sync') await api('/api/accounts/sync', { method: 'POST', body: { id } }).catch((err) => toastError(err));
+  else if (b.dataset.aact === 'reconnect') reconnectAccount(id); // Google or Microsoft ended the access
+  else if (b.dataset.aact === 'renew') renewAccount(id); // a new app password or link
+  else if (confirm(a?.type === 'google' ? `Retirer « ${a.label} » ?\nLa liste de ses fichiers est effacée de Cortex (rien n'est touché dans Google Drive).`
     : `Retirer « ${a?.label} » ?\nSes mails / événements sont effacés de Cortex (rien n'est touché sur ${a?.type === 'gmail' ? 'Gmail' : 'l\'agenda'}).`)) {
-    await api('/api/accounts?id=' + encodeURIComponent(id), { method: 'DELETE' }).catch((err) => toast(err.message));
+    await api('/api/accounts?id=' + encodeURIComponent(id), { method: 'DELETE' }).catch((err) => toastError(err));
     accState.list = await api('/api/accounts').catch(() => []);
     renderAccounts();
   }
@@ -3853,8 +4133,60 @@ $('#accModal').addEventListener('click', (e) => { if (e.target.id === 'accModal'
 function onAccountsEvent(list) {
   accState.list = list || [];
   if (!$('#accModal').classList.contains('hidden')) renderAccounts();
+  renderHealth();
   calEvents.at = 0; // new events: the journal reloads its month
   if (!$('#viewJournal').classList.contains('hidden')) renderJournal();
+}
+
+// ---------- accounts that need the user (public/errors.js troubles): a dot on « Comptes », a line on the home page ----------
+function renderHealth() {
+  const list = CortexErrors.troubles(accState.list);
+  const btn = $('#actAccounts');
+  btn.classList.toggle('alert', list.length > 0);
+  btn.title = list.length ? `Comptes : ${list.length > 1 ? `${list.length} comptes ont besoin de toi` : 'un compte a besoin de toi'}` : 'Comptes : mails et agendas';
+  if (list.length) btn.setAttribute('aria-label', btn.title); else btn.removeAttribute('aria-label');
+  window.Dashboard?.health(list);
+}
+// Google or Microsoft ended Cortex's access: the same sign-in again, in the Accounts window
+async function reconnectAccount(id) {
+  if ($('#accModal').classList.contains('hidden')) await openAccounts();
+  const a = accState.list.find((x) => x.id === id);
+  if (!a) return;
+  const failed = (err) => { renderAccForm(); $('#accMsg').className = 'msg err'; $('#accMsg').textContent = err.message; };
+  if (a.type === 'outlook') {
+    accState.kind = 'outlook';
+    renderAccForm();
+    $('#accForm').scrollIntoView({ block: 'nearest' });
+    const s = await api('/api/accounts/settings').catch(() => ({}));
+    if (s.msClientId) microsoftSignIn({ clientId: s.msClientId, label: a.label }).catch(failed); // else the form asks for the app id
+    return;
+  }
+  // the file chosen the first time is kept with the account: not asked again
+  accState.kind = a.type === 'gcal' ? 'gcal' : 'gdrive';
+  renderAccForm();
+  $('#accForm').scrollIntoView({ block: 'nearest' });
+  googleSignIn({ account: id, what: a.type === 'gcal' ? 'calendar' : undefined }).catch(failed);
+}
+// a new app password (Gmail, iCloud) or link (iCal) for an account whose old one is refused
+async function renewAccount(id) {
+  const a = accState.list.find((x) => x.id === id);
+  if (!a || !a.renewable) return;
+  const url = a.renewable === 'url';
+  const value = await askText({
+    title: url ? `Nouveau lien pour « ${a.label} »` : `Nouveau mot de passe pour « ${a.label} »`,
+    label: url ? 'Lien de l\'agenda (iCal)' : a.type === 'gmail' ? `Mot de passe d'application de ${a.user || 'ce compte'}` : `Mot de passe pour app de ${a.user || 'ce compte'}`,
+    hint: url ? 'Copie le lien secret au format iCal depuis les réglages de ton agenda.'
+      : a.type === 'gmail' ? 'Crée-le sur ton compte Google → Sécurité → Mots de passe des applications (16 lettres). Pas ton mot de passe Google habituel.'
+        : 'Crée-le sur ton compte Apple → Connexion et sécurité → Mots de passe pour app.',
+    placeholder: url ? 'https://…/basic.ics' : a.type === 'gmail' ? 'abcd efgh ijkl mnop' : 'abcd-efgh-ijkl-mnop',
+    ok: 'Vérifier et enregistrer', type: url ? 'url' : 'password',
+  });
+  if (!value) return;
+  toast('Vérification…', 8000);
+  try {
+    await api('/api/accounts/renew', { method: 'POST', body: { id, value } });
+    toast(`« ${a.label} » est réparé : synchronisation en cours.`, 4000);
+  } catch (e) { toast(CortexErrors.explain(e, { where: 'page' }).message, 6000, { label: 'Recommencer', run: () => renewAccount(id) }); } // typed again
 }
 
 // ---------------- "Dossiers branchés": pick the OneDrive, disks and folders the brain can read ----------------
@@ -3925,7 +4257,7 @@ async function volExpand(node, force = false) {
   btn.classList.add('open');
   const lvl = Number(node.querySelector(':scope > .vol-row').style.getPropertyValue('--lvl') || 0) + 1;
   let kids;
-  try { kids = await api('/api/places/children?path=' + encodeURIComponent(node.dataset.path)); } catch (e) { toast(e.message); return; }
+  try { kids = await api('/api/places/children?path=' + encodeURIComponent(node.dataset.path)); } catch (e) { toastError(e); return; }
   box.innerHTML = kids.length ? kids.map((k) => volRow({ ...k, kind: 'folder', label: k.name, detail: ' ' }, lvl)).join('') : `<div class="vol-row" style="--lvl:${lvl}"><span class="sub">Pas de sous-dossier</span></div>`;
 }
 async function volToggle(input) {
@@ -3935,7 +4267,7 @@ async function volToggle(input) {
   const mounted = node.dataset.mounted; // name of the source when this row is plugged in
   if (!input.checked) {
     if (!mounted || !confirm(`Débrancher « ${label} » ?\nSes notes et documents sortent du cerveau ; les fichiers ne sont pas touchés.`)) { input.checked = true; return; }
-    await api('/api/mounts?name=' + encodeURIComponent(mounted), { method: 'DELETE' }).catch((e) => toast(e.message));
+    await api('/api/mounts?name=' + encodeURIComponent(mounted), { method: 'DELETE' }).catch((e) => toastError(e));
   } else {
     if (/^[A-Za-z]:[\\/]?$/.test(dir) && !confirm(`Brancher tout le disque ${dir} ?\nCortex lira tes notes, PDF et documents de tout le disque (hors dossiers système). Ça peut prendre un moment ; un dossier plus précis est souvent plus utile.`)) { input.checked = false; return; }
     $('#volBusy').textContent = `Lecture de « ${label} »…`;
@@ -3952,15 +4284,15 @@ async function volToggle(input) {
 $('#btnVolumes').addEventListener('click', () => openVolumes());
 $('#spaces').addEventListener('click', (e) => { if (e.target.closest('[data-volumes]')) { e.stopPropagation(); openVolumes(); } }, true);
 $('#volPcRename').addEventListener('click', async () => {
-  const name = prompt('Nom de ce PC (affiché sur tes autres PC) :', $('#volPcName').textContent);
+  const name = await askText({ title: 'Nom de ce PC', label: 'Affiché sur tes autres PC', value: $('#volPcName').textContent, ok: 'Enregistrer' });
   if (!name) return;
-  try { await api('/api/machines', { method: 'POST', body: { name } }); volMachines(); } catch (e) { toast(e.message); }
+  try { await api('/api/machines', { method: 'POST', body: { name } }); volMachines(); } catch (e) { toastError(e); }
 });
 $('#volList').addEventListener('click', async (e) => {
   const rm = e.target.closest('[data-vrm]');
   if (rm) {
     if (!confirm('Débrancher ce dossier sur tous tes PC ?\nLes fichiers ne sont pas touchés.')) return;
-    await api('/api/mounts?name=' + encodeURIComponent(rm.dataset.vrm), { method: 'DELETE' }).catch((err) => toast(err.message));
+    await api('/api/mounts?name=' + encodeURIComponent(rm.dataset.vrm), { method: 'DELETE' }).catch((err) => toastError(err));
     await loadNotes();
     return openVolumes();
   }
@@ -3969,7 +4301,7 @@ $('#volList').addEventListener('click', async (e) => {
 });
 $('#volList').addEventListener('change', (e) => { const c = e.target.closest('[data-vchk]'); if (c) volToggle(c); });
 $('#volPick').addEventListener('click', async () => {
-  const dir = desktop ? await desktop.pickFolder('Brancher un dossier au cerveau') : prompt('Chemin complet du dossier :');
+  const dir = desktop ? await desktop.pickFolder('Brancher un dossier au cerveau') : await askText({ title: 'Brancher un dossier', label: 'Chemin complet du dossier', ok: 'Brancher', placeholder: 'ex : D:\\Cours' });
   if (!dir) return;
   $('#volBusy').textContent = 'Lecture du dossier…';
   try { const r = await api('/api/mounts', { method: 'POST', body: { path: dir.trim() } }); toast(`Branché · ${r.notes} éléments`); } catch (err) { toast('Impossible : ' + err.message, 4000); }
@@ -4013,10 +4345,134 @@ $('#aiNew').addEventListener('click', () => {
   aiState.useNote = true;
   aiState.useScope = true;
   aiState.useProfile = true;
+  store.set(lastChatKey(), null); // the one left stays in « Conversations »
+  closeChats();
   renderAiEmpty();
   renderAiCtx();
   $('#aiInput').focus();
 });
+
+// ---------- the conversations kept (lib/chats.js): the list, one reopened, the last one back after a restart ----------
+const CHAT_BACK_MS = 6 * 3600e3; // reopened by itself when the page comes back within this time
+// one per folder of notes, like `tabs` and `side`: its conversations are kept with its local data
+const lastChatKey = () => 'lastChat:' + (state.vaultPath || '');
+function rememberChat() { store.set(lastChatKey(), { id: aiState.chatId, at: Date.now() }); }
+const chatWhen = (t) => {
+  const d = new Date(t);
+  const day = new Date(t).setHours(0, 0, 0, 0);
+  const today = new Date().setHours(0, 0, 0, 0);
+  const hour = d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+  if (day === today) return `aujourd'hui à ${hour}`;
+  if (today - day <= 864e5 + 3600e3) return `hier à ${hour}`; // a change of hour in between
+  return 'le ' + d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', ...(d.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}) }) + ` à ${hour}`;
+};
+function turnHtml(t) {
+  const steps = (t.steps || []).map((s) => (s.err
+    ? `<div class="ai-step err"><i></i>${esc(s.label)} — ${esc(s.err)}</div>`
+    : `<div class="ai-step" ${s.id ? `data-note="${esc(s.id)}"` : ''}><i></i>${esc(s.label)}</div>`)).join('');
+  return `<div class="ai-msg user">${esc(t.q)}</div><div class="ai-msg bot"><div class="ai-steps">${steps}</div><div class="ai-body markdown" data-answer="1"></div>`
+    + `<div class="ai-sources">${(t.sources || []).map(sourceChip).join('')}</div>${t.error ? `<div class="ai-error">${esc(t.error)}</div>` : t.stopped && !t.a ? '<div class="ai-error">Réponse arrêtée.</div>' : ''}</div>`;
+}
+function renderChatTurns(c) {
+  const log = $('#aiLog');
+  log.innerHTML = `<div class="ai-resumed">Conversation commencée ${esc(chatWhen(c.created || c.updated))}</div>` + c.turns.map(turnHtml).join('');
+  const bodies = log.querySelectorAll('[data-answer]');
+  c.turns.forEach((t, i) => { if (bodies[i]) fillAnswer(bodies[i], t.a || ''); });
+  log.scrollTop = log.scrollHeight;
+}
+async function openChat(id, { quiet = false } = {}) {
+  // the one on screen: only back to it, its answer still coming, its cards and what was left out untouched
+  if (!quiet && id === aiState.chatId && $('#aiLog .ai-msg')) { closeChats(); return true; }
+  let c;
+  try { c = await api('/api/ai/chat?id=' + encodeURIComponent(id)); } catch (e) {
+    if (quiet) store.set(lastChatKey(), null); else toastError(e);
+    return false;
+  }
+  if (!c?.turns?.length) return false;
+  // brought back by itself: never over a question asked meanwhile (« Interroge-moi » opens the assistant too)
+  if (quiet && (aiState.busy || $('#aiLog .ai-msg') || aiState.mode !== 'chat')) return false;
+  if (aiState.busy) aiState.ctrl?.abort();
+  if (aiState.chatId !== id) api('/api/ai/reset', { method: 'POST', body: { chatId: aiState.chatId } }).catch(() => {});
+  aiState.chatId = id;
+  aiState.mode = 'chat'; // never the profile interview: it is not kept
+  aiState.useNote = true;
+  aiState.useScope = true;
+  aiState.useProfile = true;
+  aiActions = []; renderActions();
+  // the cards it prepared and not yet validated, while this run of Cortex keeps them
+  api('/api/actions?chat=' + encodeURIComponent(id)).then((r) => { if (aiState.chatId === id) { aiActions = r.actions || []; renderActions(); } }).catch(() => {});
+  closeChats();
+  renderChatTurns(c);
+  renderAiCtx();
+  rememberChat();
+  return true;
+}
+function closeChats() {
+  if (!chatsState.open) return;
+  chatsState.open = false;
+  $('#aiChats').classList.add('hidden');
+  $('#rpAI').classList.remove('listing');
+  $('#aiConvs').setAttribute('aria-expanded', 'false');
+}
+async function renderChats() {
+  const q = $('#aiChatsQ').value.trim();
+  const list = $('#aiChatsList');
+  let r;
+  try { r = await api('/api/ai/chats?q=' + encodeURIComponent(q)); } catch (e) { list.innerHTML = `<div class="ai-chats-empty">${esc(CortexErrors.explain(e, { where: 'page' }).message)}</div>`; return; }
+  if ($('#aiChatsQ').value.trim() !== q) return; // typed more meanwhile
+  const chats = r.chats || [];
+  list.innerHTML = chats.length ? chats.map((c) => `<div class="ai-chat-item${c.id === aiState.chatId ? ' on' : ''}">`
+    + `<button type="button" class="ai-chat-open" data-open="${esc(c.id)}"><b>${esc(c.title)}</b><small>${esc(chatWhen(c.updated))} · ${c.turns} ${c.turns > 1 ? 'questions' : 'question'}</small><span>${esc(c.preview)}</span></button>`
+    + `<button type="button" class="ai-chat-del" data-del="${esc(c.id)}" title="Supprimer cette conversation" aria-label="Supprimer la conversation « ${esc(c.title)} »">${icon('trash')}</button></div>`).join('')
+    : `<div class="ai-chats-empty">${q ? 'Aucune conversation ne contient ces mots.' : 'Pas encore de conversation gardée : tes échanges avec l\'assistant apparaîtront ici.'}</div>`;
+}
+$('#aiConvs').addEventListener('click', () => {
+  if (chatsState.open) { closeChats(); return; }
+  if (!$('#aiSetup').classList.contains('hidden')) { toast("Connecte d'abord l'assistant pour rouvrir une conversation.", 3500); return; }
+  chatsState.open = true;
+  chatsState.del = null;
+  $('#aiChats').classList.remove('hidden');
+  $('#rpAI').classList.add('listing'); // the conversation, its cards and the box step aside (style.css)
+  $('#aiConvs').setAttribute('aria-expanded', 'true');
+  $('#aiChatsQ').value = '';
+  renderChats();
+  $('#aiChatsQ').focus();
+});
+$('#aiChatsClose').addEventListener('click', () => { closeChats(); $('#aiConvs').focus(); });
+$('#aiChatsQ').addEventListener('input', () => { clearTimeout(chatsState.timer); chatsState.timer = setTimeout(renderChats, 200); });
+$('#aiChats').addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); closeChats(); $('#aiConvs').focus(); } });
+$('#aiChatsList').addEventListener('click', async (e) => {
+  const open = e.target.closest('[data-open]');
+  if (open) { if (await openChat(open.dataset.open)) $('#aiInput').focus(); return; }
+  const del = e.target.closest('[data-del]');
+  if (!del) return;
+  // a second click confirms: deleted for good, from this PC (never in the folder of notes)
+  if (chatsState.del !== del.dataset.del) {
+    chatsState.del = del.dataset.del;
+    del.classList.add('sure');
+    del.innerHTML = 'Supprimer ?';
+    setTimeout(() => { if (chatsState.del === del.dataset.del) { chatsState.del = null; del.classList.remove('sure'); del.innerHTML = icon('trash'); } }, 4000);
+    return;
+  }
+  chatsState.del = null;
+  try {
+    // the one on screen still answering: stopped first (the server drops it too, never kept after the deletion)
+    if (del.dataset.del === aiState.chatId && aiState.busy) aiState.ctrl?.abort();
+    await api('/api/ai/chat?id=' + encodeURIComponent(del.dataset.del), { method: 'DELETE' });
+    if (del.dataset.del === aiState.chatId) { // the one on screen: a new one starts
+      aiState.chatId = newChatId(); aiActions = []; renderActions(); store.set(lastChatKey(), null); renderAiEmpty();
+    }
+    toast('Conversation supprimée');
+    renderChats();
+  } catch (err) { toastError(err); }
+});
+// the page reopened (Cortex restarted, the window reloaded): the last conversation comes back if it is recent
+async function restoreLastChat() {
+  const last = store.get(lastChatKey(), null);
+  if (!last?.id || Date.now() - (last.at || 0) > CHAT_BACK_MS) return;
+  if ($('#aiLog .ai-msg')) return; // something asked meanwhile
+  await openChat(last.id, { quiet: true });
+}
 
 const aiInput = $('#aiInput');
 aiInput.addEventListener('input', () => { aiInput.style.height = 'auto'; aiInput.style.height = Math.min(aiInput.scrollHeight, 160) + 'px'; });
@@ -4025,30 +4481,129 @@ aiInput.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); aiSubmit(); }
 });
 $('#aiSend').addEventListener('click', () => (aiState.busy ? aiState.ctrl?.abort() : aiSubmit()));
+$('#aiLog').addEventListener('keydown', (e) => { // a source is opened with Enter too
+  if (e.key === 'Enter' && e.target.matches('.ai-sources [role="link"]')) { e.preventDefault(); e.target.click(); }
+});
 $('#aiLog').addEventListener('click', (e) => {
-  if (e.target.closest('[data-interview]')) { aiState.mode = 'interview'; aiInput.value = PROFILE_PROMPTS.interview; aiSubmit(); return; }
+  if (e.target.closest('[data-interview]')) {
+    if (aiState.busy) return;
+    // on a new id, never on a kept conversation's: the interview is not kept, and its rights stay with it
+    api('/api/ai/reset', { method: 'POST', body: { chatId: aiState.chatId } }).catch(() => {});
+    aiState.chatId = newChatId(); aiActions = []; renderActions();
+    aiState.mode = 'interview'; aiInput.value = PROFILE_PROMPTS.interview; aiSubmit(); return;
+  }
   const q = e.target.closest('[data-q]');
   if (q) { aiInput.value = q.dataset.q; aiSubmit(); return; }
+  const page = e.target.closest('.ai-sources [data-url]');
+  if (page) { window.open(page.dataset.url, '_blank', 'noopener'); return; } // the app opens it in the browser
   const link = e.target.closest('.wikilink, [data-note]');
   if (link) {
     e.preventDefault();
     const target = link.dataset.note || link.dataset.target;
     const id = state.byId.has(target) ? target : resolve(target);
-    if (id) openNote(id); else if (/^(Mail|Agenda)\//.test(target)) openNote(target); else toast('Note introuvable : ' + target);
+    if (id) openNote(id); else if (/^(Mail|Agenda|Drive)\//.test(target)) openNote(target); else toast('Note introuvable : ' + target);
   }
   const tag = e.target.closest('.tag');
   if (tag) searchFor('#' + tag.dataset.tag);
 });
+
+// an answer that failed: what happened, in French, and the way out (« Réessayer » asks the same question again)
+function aiShowError(bot, message, { update = false, again = null } = {}) {
+  const box = document.createElement('div');
+  box.className = 'ai-error';
+  box.textContent = message;
+  if (update) {
+    const b = Object.assign(document.createElement('button'), { type: 'button', className: 'ai-update', textContent: 'Mettre à jour Claude Code' });
+    b.addEventListener('click', async () => {
+      try { const r = await api('/api/ai/update', { method: 'POST' }); await termRun(r.cmd); toast('Mise à jour lancée dans le terminal : repose ta question quand elle est finie', 4000); } catch (e) { toastError(e); }
+    });
+    box.append(' ', b);
+  }
+  if (again) {
+    const b = Object.assign(document.createElement('button'), { type: 'button', className: 'ai-retry', textContent: 'Réessayer' });
+    b.addEventListener('click', () => {
+      if (aiState.busy) { toast('Attends la fin de la réponse en cours, ou arrête-la.'); return; }
+      // the failed question and its answer go: the same question is asked again in their place
+      const mine = bot.previousElementSibling;
+      if (mine?.classList.contains('user')) mine.remove();
+      bot.remove();
+      aiAsk(again, { retry: true }); // the server replaces the failed answer it kept, as here
+    });
+    box.append(' ', b);
+  }
+  bot.append(box);
+}
 
 function aiSubmit() {
   const text = aiInput.value.trim();
   if (!text || aiState.busy) return;
   aiInput.value = '';
   aiInput.style.height = 'auto';
+  aiState.waiting = null;
   aiAsk(text);
 }
+// a question asked from elsewhere in the page (« Interroge-moi » of a test, on the home page): the assistant opens
+// and answers, without touching what the user is typing in its box; not set up yet, or busy, the question waits in
+// the box (aiState.waiting) when it is empty or holds an older question put there the same way
+async function askAssistant(text) {
+  setPanel(true);
+  setRightTab('ai');
+  closeChats(); // the list of conversations steps aside: the question, its answer and the box must show
+  const s = aiState.configured === null ? await aiStatus() : aiState.status || {};
+  if (aiState.busy && text === aiState.asked) return; // the second click of a double click: already being answered
+  if (aiState.mode === 'interview') { // never inside the profile interview, even while it answers (stopped then)
+    $('#aiNew').click();
+    for (let i = 0; aiState.busy && i < 250; i++) await new Promise((r) => setTimeout(r, 20));
+  }
+  const draft = aiInput.value.trim();
+  const mine = Boolean(draft) && draft !== text && draft !== aiState.waiting; // typed by the user: never touched
+  const clear = () => { aiInput.value = ''; aiInput.dispatchEvent(new Event('input')); };
+  if (s.engine && !aiState.busy) {
+    if (draft && !mine) clear(); // the question that waited goes now: out of the box, Entrée would send it again
+    aiState.waiting = null;
+    aiState.asked = text;
+    aiAsk(text);
+    return;
+  }
+  if (mine) {
+    toast(!s.engine ? "Connecte d'abord l'assistant, puis redemande : ta question en cours est restée dans sa case."
+      : "L'assistant répond encore et ta question en cours est dans sa case : redemande quand il aura fini.", 4500);
+    return;
+  }
+  aiInput.value = text;
+  aiState.waiting = text;
+  aiInput.dispatchEvent(new Event('input'));
+  if (!s.engine) toast("Connecte d'abord l'assistant : ta demande t'attendra dans sa case.", 4000);
+  else toast("L'assistant répond encore : ta demande t'attend dans sa case.", 3500);
+}
+window.askAssistant = askAssistant;
 
-async function aiAsk(text) {
+// what the assistant read, under its answer: a click opens it (a note or an item here, a page in the browser)
+const SOURCE_KIND = {
+  note: ['note', 'Note'], mail: ['mail', 'Mail'], event: ['calendar', 'Agenda'], drive: ['folder', 'Google Drive'],
+  attachment: ['clip', 'Pièce jointe'], web: ['globe', 'Page web'],
+};
+function sourceChip(s) {
+  const [ic, what] = SOURCE_KIND[s.kind] || SOURCE_KIND.note;
+  const tip = s.url ? `${what} · ${s.url}` : s.kind === 'attachment' ? `${what} du mail « ${s.of || ''} »` : s.kind === 'note' ? prettyPath(s.id) : `${what} · ${s.label}`;
+  const open = s.url ? `data-url="${esc(s.url)}"` : `data-note="${esc(s.id)}"`;
+  return `<span ${open} class="src-${esc(s.kind)}" title="${esc(tip)}" role="link" tabindex="0">${icon(ic)}<span>${esc(s.label)}</span></span>`;
+}
+
+// an answer of the assistant, written in Markdown: nothing loads from the internet by itself (public/safe-html.js),
+// note names shown rather than full paths (the path stays in the tooltip)
+function fillAnswer(body, answer) {
+  body.innerHTML = neutralizeRemote(renderMarkdown(answer));
+  body.querySelectorAll('.wikilink').forEach((a) => {
+    if (a.textContent.includes('/') && a.textContent === a.dataset.target) {
+      a.title = prettyPath(a.textContent);
+      a.textContent = a.textContent.split('/').pop();
+    }
+  });
+}
+
+async function aiAsk(text, { retry = false } = {}) {
+  const chatId = aiState.chatId;
   const log = $('#aiLog');
   if (log.querySelector('.ai-empty')) log.innerHTML = '';
   log.insertAdjacentHTML('beforeend', `<div class="ai-msg user">${esc(text)}</div>`);
@@ -4063,17 +4618,11 @@ async function aiAsk(text) {
 
   let answer = '';
   let needBreak = false; // text written after a tool call starts a new paragraph
+  let wrote = false; // a task added or a card prepared by this answer: no « Réessayer » (it would be done twice)
   let renderTimer = null;
   const renderAnswer = () => {
     renderTimer = null;
-    body.innerHTML = neutralizeRemote(renderMarkdown(answer)); // nothing loads from the internet by itself (public/safe-html.js)
-    // show note names, not full paths; the path stays in the tooltip
-    body.querySelectorAll('.wikilink').forEach((a) => {
-      if (a.textContent.includes('/') && a.textContent === a.dataset.target) {
-        a.title = prettyPath(a.textContent);
-        a.textContent = a.textContent.split('/').pop();
-      }
-    });
+    fillAnswer(body, answer);
     stick();
   };
   const context = {
@@ -4083,6 +4632,8 @@ async function aiAsk(text) {
 
   aiState.busy = true;
   aiState.ctrl = new AbortController();
+  // known before its answer: the window reloaded meanwhile finds it again (the server keeps the turn, even cut)
+  if (aiState.mode === 'chat') rememberChat();
   $('#aiSend').classList.add('stop');
   $('#aiSend').title = 'Arrêter';
   // the open Word, Excel or PowerPoint file goes with the message: Claude may edit it. Word is saved, then read-only
@@ -4093,7 +4644,7 @@ async function aiAsk(text) {
     const res = await fetch('/api/ai/chat', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Cortex': '1' },
-      body: JSON.stringify({ chatId: aiState.chatId, text, context, model: aiCurrentModel()?.id, effort: aiCurrentEffort()?.id, useProfile: aiState.useProfile, mode: aiState.mode }),
+      body: JSON.stringify({ chatId: aiState.chatId, text, context, model: aiCurrentModel()?.id, effort: aiCurrentEffort()?.id, useProfile: aiState.useProfile, mode: aiState.mode, retry }),
       signal: aiState.ctrl.signal,
     });
     if (!res.ok || !res.body) throw new Error((await res.json().catch(() => ({}))).error || res.statusText);
@@ -4118,18 +4669,16 @@ async function aiAsk(text) {
           if (!renderTimer) renderTimer = setTimeout(renderAnswer, 60);
         } else if (ev.type === 'tool') {
           needBreak = true;
+          if (ev.write) wrote = true;
           steps.insertAdjacentHTML('beforeend', `<div class="ai-step" ${ev.id ? `data-note="${esc(ev.id)}"` : ''}><i></i>${esc(ev.label)}</div>`);
           stick();
         } else if (ev.type === 'tool_error') {
-          steps.insertAdjacentHTML('beforeend', `<div class="ai-step err"><i></i>${esc(ev.label)} — ${esc(ev.message)}</div>`);
+          steps.insertAdjacentHTML('beforeend', `<div class="ai-step err"><i></i>${esc(ev.label)} — ${esc(ev.message)}</div>`); // said in French by Cortex
         } else if (ev.type === 'sources') {
-          bot.querySelector('.ai-sources').innerHTML = ev.ids.map((id) => `<span data-note="${esc(id)}" title="${esc(prettyPath(id))}">${esc(id.split('/').pop())}</span>`).join('');
+          bot.querySelector('.ai-sources').innerHTML = (ev.items || ev.ids.map((id) => ({ kind: 'note', id, label: id.split('/').pop() }))).map(sourceChip).join('');
         } else if (ev.type === 'error') {
           if (['no-key', 'bad-key', 'login', 'no-cli'].includes(ev.code)) aiStatus().then(() => showAISetup(true));
-          bot.insertAdjacentHTML('beforeend', `<div class="ai-error">${esc(ev.message)}${ev.code === 'update' ? ' <button class="ai-update">Mettre à jour Claude Code</button>' : ''}</div>`);
-          bot.querySelector('.ai-update')?.addEventListener('click', async () => {
-            try { const r = await api('/api/ai/update', { method: 'POST' }); await termRun(r.cmd); toast('Mise à jour lancée dans le terminal : repose ta question quand elle est finie', 4000); } catch (e) { toast(e.message); }
-          });
+          aiShowError(bot, ev.message, { update: ev.code === 'update', again: ev.retry ? text : null }); // already said in French by Cortex
           if (docClaude) docClaudeEnd();
         } else if (ev.type === 'done') {
           if (docClaude) docClaudeEnd();
@@ -4137,12 +4686,15 @@ async function aiAsk(text) {
       }
     }
   } catch (e) {
-    if (e.name !== 'AbortError') bot.insertAdjacentHTML('beforeend', `<div class="ai-error">${esc(e.message)}</div>`);
+    // cut off: asked again only if nothing was written yet (a task added twice otherwise)
+    if (e.name !== 'AbortError') aiShowError(bot, CortexErrors.explain(e, { where: 'page' }).message + (wrote ? ' ' + CortexErrors.WROTE : ''), { again: wrote ? null : text });
   } finally {
     clearTimeout(renderTimer);
     if (answer) renderAnswer(); else body.querySelector('.ai-thinking')?.remove();
     aiState.busy = false;
+    aiState.asked = null; // the double-click guard of askAssistant holds only while that question is answered
     aiState.ctrl = null;
+    if (aiState.mode === 'chat' && aiState.chatId === chatId) rememberChat(); // kept by the server (lib/chats.js): back after a restart
     if (docClaude) docClaudeEnd(); // stopped, or the stream ended without 'done'
     $('#aiSend').classList.remove('stop');
     $('#aiSend').title = 'Envoyer (Entrée)';
@@ -4294,7 +4846,7 @@ const baseName = (p) => String(p || '').replace(/[\\/]+$/, '').split(/[\\/]/).po
 async function addFolderToBrain() {
   let dir = null;
   if (desktop) dir = await desktop.pickFolder('Brancher un dossier au cerveau');
-  else dir = prompt('Chemin complet du dossier à brancher au cerveau :');
+  else dir = await askText({ title: 'Brancher un dossier au cerveau', label: 'Chemin complet du dossier', ok: 'Brancher', placeholder: 'ex : D:\\Cours' });
   if (!dir) return;
   try {
     const r = await api('/api/mounts', { method: 'POST', body: { path: dir.trim() } });
@@ -4324,6 +4876,7 @@ async function toggleVaultMenu() {
     <div class="vm-item" data-act="open">Ouvrir un autre dossier de notes…</div>
     <div class="vm-item" data-act="add">Brancher un dossier…</div>
     <div class="vm-item" data-act="manage">Gérer les dossiers…</div>
+    <div class="vm-item" data-act="trash">Corbeille…</div>
     <div class="vm-item" data-act="remote">Accès à distance…</div>`;
   m.classList.remove('hidden');
 }
@@ -4337,13 +4890,14 @@ $('#vaultMenu').addEventListener('click', async (e) => {
   if (it.dataset.act === 'open') return chooseVaultFolder();
   if (it.dataset.act === 'add') return addFolderToBrain();
   if (it.dataset.act === 'manage') return openVaultManager();
+  if (it.dataset.act === 'trash') return openTrash();
   if (it.dataset.act === 'remote') return openRemote();
 });
 
 // ---------- mode serveur : réglé depuis ce PC seulement ----------
 async function openRemote() {
   $('#remoteBox').classList.remove('hidden');
-  try { renderRemote(await api('/api/remote')); } catch (e) { toast(e.message); }
+  try { renderRemote(await api('/api/remote')); } catch (e) { toastError(e); }
 }
 function renderRemote(s) {
   const st = $('#remoteState');
@@ -4357,7 +4911,7 @@ function renderRemote(s) {
     : s.active ? `Accès à distance actif · ${s.sessions} appareil(s) connecté(s).` : "Accès à distance désactivé : Cortex ne répond qu'à ce PC.";
 }
 $('#remoteOn').addEventListener('change', async () => {
-  try { renderRemote({ ...(await api('/api/remote/enable', { method: 'POST', body: { enabled: $('#remoteOn').checked } })), remote: false }); } catch (e) { toast(e.message); }
+  try { renderRemote({ ...(await api('/api/remote/enable', { method: 'POST', body: { enabled: $('#remoteOn').checked } })), remote: false }); } catch (e) { toastError(e); }
 });
 $('#remotePwSave').addEventListener('click', async () => {
   try {
@@ -4365,7 +4919,7 @@ $('#remotePwSave').addEventListener('click', async () => {
     $('#remotePw').value = '';
     toast('Mot de passe Cortex enregistré (les autres appareils doivent se reconnecter)', 3500);
     renderRemote(await api('/api/remote'));
-  } catch (e) { toast(e.message, 4000); }
+  } catch (e) { toastError(e); }
 });
 $('#remoteClose').addEventListener('click', () => $('#remoteBox').classList.add('hidden'));
 document.addEventListener('mousedown', (e) => { if (!e.target.closest('#vaultMenu, #vaultBtn')) $('#vaultMenu').classList.add('hidden'); });
@@ -4576,6 +5130,7 @@ function connectEvents() {
   switchView(store.get('view', 'files'));
   setRightTab(store.get('rpTab', 'links'));
   connectEvents();
+  api('/api/accounts').then(onAccountsEvent, () => {}); // an account to repair: the dot on « Comptes », the line on the home page
   senseStatus().then(renderAiSense); // the invitation of the assistant's panel
   route();
   refreshConflicts();

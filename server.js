@@ -20,8 +20,11 @@ const { eventsBetween, dataDir, hasCalendar } = require('./lib/items');
 const webSites = require('./lib/web-sites');
 const { Deducer } = require('./lib/deduce');
 const { Interviews } = require('./lib/interview');
+const { Chats, historyText } = require('./lib/chats');
 const actionsLib = require('./lib/actions');
 const tasksLib = require('./lib/tasks');
+const schoolLib = require('./lib/school');
+const School = require('./public/school');
 const { Remote, sessionCookie, SESSION_DAYS } = require('./lib/remote');
 const places = require('./lib/places'); // "Mes volumes": OneDrive, Google Drive, disks, folders
 const machine = require('./lib/machine'); // several PCs: this PC's identity, portable sources
@@ -32,6 +35,7 @@ const office = require('./lib/office'); // the assistant's right to edit the ope
 const officePdf = require('./lib/office-pdf'); // Word, Excel, PowerPoint -> PDF with the Office program or LibreOffice
 const officePreview = require('./lib/office-preview'); // faithful preview of Excel and PowerPoint files (PDF cache of this PC)
 const onlyoffice = require('./lib/onlyoffice'); // the Excel / PowerPoint editor: downloaded on demand, served on its own origin
+const { explain: explainError } = require('./public/errors.js'); // « fetch failed » -> a sentence in French
 
 // Which engine answers: the Claude account when signed in, else an API key if one is set.
 async function aiEngines() {
@@ -105,13 +109,20 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   });
   // Google Drive for the assistant (mcp.js through the routes, lib/ai.js directly): search, and the text of one file. Read only.
   vault.assistantDrive = { search: (query, opts) => accounts.driveSearch(query, opts), read: (ref) => accounts.driveRead(ref), also: (query, opts) => accounts.driveAlso(query, opts) };
+  // the text of a mail's attachment, for lib/ai.js (mcp.js goes through /api/mail/attachment/read). Read only.
+  vault.assistantMail = { readAttachment: (ref) => accounts.attachmentRead(ref) };
   vault.profileSuggest = (args) => { const r = profile.suggest(args); profileChanged(); return r; };
 
   // ---------- facts from the mails (off by default, per PC): lib/deduce.js ----------
   const deducer = new Deducer(vault, profile, { dir: dataDir(VAULT_DIR), complete: (o) => aiClaude.complete(o) });
   // the interview "Compléter mon profil": the only chats allowed to write the profile (lib/interview.js)
   const interviews = new Interviews(profile);
+  // the conversations with the assistant, kept in the local data to be reopened (lib/chats.js)
+  const chats = new Chats(dataDir(VAULT_DIR));
+  const chatGen = new Map(); // chatId -> deletions: an answer that ends after its conversation was deleted is not kept
+  const chatRuns = new Map(); // chatId -> answers being written (AbortController), stopped by a deletion
   const actions = new actionsLib.Actions();
+  const eventBusy = new Set(); // cards being written: a double click never writes the same event (or note) twice
   // tasks added by the assistant: a brake, so that a runaway (or tricked) one cannot flood the list
   const tasksAdded = [];
   const tasksBrake = (now = Date.now(), max = 40) => {
@@ -302,14 +313,28 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
 
   // ---------- helpers ----------
   const send = (res, code, body, type = 'application/json') => {
+    // an error from a service or the disk (« fetch failed », « EBUSY… ») reaches the page in French
+    if (type === 'application/json' && code >= 400 && body && typeof body.error === 'string') {
+      const x = explainError(body.error);
+      if (x.kind) body = { ...body, error: x.message, ...(x.retry ? { retry: true } : {}) };
+    }
     res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
     res.end(type === 'application/json' ? JSON.stringify(body) : body);
   };
+  // too long: the rest is read and dropped, then a 413 the page and the assistant can read (a socket cut
+  // before answering is only « fetch failed »); far too long, the connection is cut
   const readBody = (req, limit = 25 * 1024 * 1024) => new Promise((resolve, reject) => {
     const chunks = [];
     let size = 0;
-    req.on('data', (c) => { size += c.length; if (size > limit) { reject(new Error('Body too large')); req.destroy(); } else chunks.push(c); });
-    req.on('end', () => { try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}')); } catch (e) { reject(e); } });
+    req.on('data', (c) => {
+      size += c.length;
+      if (size <= limit) chunks.push(c);
+      else if (size > limit + 16 * 1024 * 1024) { reject(Object.assign(new Error('Body too large'), { tooBig: true })); req.destroy(); }
+    });
+    req.on('end', () => {
+      if (size > limit) return reject(Object.assign(new Error('Body too large'), { tooBig: true }));
+      try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}')); } catch (e) { reject(e); }
+    });
     req.on('error', reject);
   });
   const serveFile = (res, file, extraHeaders = {}) => {
@@ -415,25 +440,84 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       return send(res, 200, { ok: true });
     }
     if (p === '/api/ai/chat' && m === 'POST') {
-      const { chatId, text, context, model, effort, useProfile, mode } = await readBody(req, 200 * 1024);
+      const { chatId, text, context, model, effort, useProfile, mode, retry } = await readBody(req, 200 * 1024);
       if (!chatId || typeof text !== 'string' || !text.trim()) return send(res, 400, { error: 'chatId and text required' });
       res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive', 'X-Content-Type-Options': 'nosniff' });
       const ctrl = new AbortController();
       res.on('close', () => { if (!res.writableEnded) ctrl.abort(); });
-      const emit = (ev) => { if (!res.writableEnded) res.write(`data: ${JSON.stringify(ev)}\n\n`); };
-      const ctxNote = typeof context?.note === 'string' ? vault.notes.get(context.note) : null;
-      // the right to edit follows the file open in Cortex: the .docx, .xlsx or .pptx sent with this message, otherwise none
-      if (ctxNote && ctxNote.kind === 'doc' && /\.(docx|xlsx|pptx)$/i.test(ctxNote.file)) office.grant(String(chatId), ctxNote.id);
-      else office.revoke(String(chatId));
-      const { engine } = await aiEngines();
-      const args = { vault, chatId: String(chatId), text: text.slice(0, 20000), context, emit, signal: ctrl.signal, model: models.getModel(model).id, effort: models.getEffort(effort), profile: useProfile === false ? null : profile.promptText() };
-      if (mode === 'interview') interviews.start(String(chatId)); // stays an interview until the chat is reset
-      const chatMode = interviews.has(String(chatId)) ? 'interview' : 'chat';
-      if (engine === 'account') await aiClaude.ask({ ...args, web: webSites.loadWeb(dataDir(VAULT_DIR)), mode: chatMode });
-      else if (engine === 'api') await ai.ask(args);
-      else emit({ type: 'error', code: 'login', message: 'Connecte-toi avec ton compte Claude pour utiliser l\'assistant.' });
+      const id = String(chatId);
+      // deleted while this answer is written (DELETE below): it is stopped and never brings the conversation back
+      const gen = chatGen.get(id) || 0;
+      if (!chatRuns.has(id)) chatRuns.set(id, new Set());
+      chatRuns.get(id).add(ctrl);
+      try {
+        // the turn as the page shows it, kept with the conversation (lib/chats.js): the text (a new paragraph after a
+        // step, like public/app.js), the steps, what was read, the error said in French
+        const turn = { q: text.slice(0, 20000), a: '', steps: [], sources: [], error: null, stopped: false, wrote: false };
+        let brk = false;
+        const emit = (ev) => {
+          if (ev.type === 'text' && ev.delta) {
+            if (brk && turn.a.trim()) turn.a = turn.a.replace(/\s*$/, '\n\n');
+            brk = false;
+            turn.a += ev.delta;
+          } else if (ev.type === 'tool') {
+            brk = true;
+            if (ev.write) turn.wrote = true;
+            turn.steps.push({ label: ev.label, ...(ev.id ? { id: ev.id } : {}) });
+          } else if (ev.type === 'tool_error') turn.steps.push({ label: ev.label, err: ev.message });
+          else if (ev.type === 'sources') turn.sources = ev.items || (ev.ids || []).map((x) => ({ kind: 'note', id: x, label: String(x).split('/').pop() }));
+          else if (ev.type === 'error') turn.error = ev.message;
+          else if (ev.type === 'done' && ev.aborted) turn.stopped = true;
+          if (!res.writableEnded) res.write(`data: ${JSON.stringify(ev)}\n\n`);
+        };
+        const ctxNote = typeof context?.note === 'string' ? vault.notes.get(context.note) : null;
+        // the right to edit follows the file open in Cortex: the .docx, .xlsx or .pptx sent with this message, otherwise none
+        if (ctxNote && ctxNote.kind === 'doc' && /\.(docx|xlsx|pptx)$/i.test(ctxNote.file)) office.grant(id, ctxNote.id);
+        else office.revoke(id);
+        const { engine } = await aiEngines();
+        // an interview lasts as long as the page asks in its mode: a question sent as a plain chat (a kept conversation
+        // reopened, the phone) only ever drops its rights, never gets them
+        if (mode === 'interview') interviews.start(id);
+        else interviews.stop(id);
+        const chatMode = interviews.has(id) ? 'interview' : 'chat';
+        // a conversation reopened (or Cortex restarted since): each engine gets it back from the disk; never the interview
+        const kept = chatMode === 'chat' ? chats.history(id) : [];
+        const args = { vault, chatId: id, text: text.slice(0, 20000), context, emit, signal: ctrl.signal, model: models.getModel(model).id, effort: models.getEffort(effort), profile: useProfile === false ? null : profile.promptText() };
+        if (engine === 'account') await aiClaude.ask({ ...args, web: webSites.loadWeb(dataDir(VAULT_DIR)), mode: chatMode, resume: chatMode === 'chat' ? chats.session(id) : null, history: historyText(kept) });
+        else if (engine === 'api') await ai.ask({ ...args, history: kept });
+        else emit({ type: 'error', code: 'login', message: 'Connecte-toi avec ton compte Claude pour utiliser l\'assistant.' });
+        if ((chatGen.get(id) || 0) !== gen) { ai.resetChat(id); aiClaude.resetChat(id); } // deleted meanwhile: nothing comes back
+        else if (engine && chatMode === 'chat') {
+          // « Réessayer » (retry): the failed answer to the same question is replaced, as on the page
+          try { chats.record(id, turn, { session: engine === 'account' ? aiClaude.sessionOf(id) : null, retry: retry === true }); } catch (e) { console.error('[chats]', e.message); }
+        }
+      } finally {
+        chatRuns.get(id)?.delete(ctrl);
+        if (!chatRuns.get(id)?.size) chatRuns.delete(id);
+      }
       res.end();
       return;
+    }
+    // the conversations kept (lib/chats.js): listed, reopened, deleted by the user only
+    if (p === '/api/ai/chats' && m === 'GET') {
+      if (req.headers['x-cortex-chat']) return send(res, 403, { error: "L'assistant ne relit pas les conversations." });
+      return send(res, 200, { chats: chats.list({ q: String(q.get('q') || '').slice(0, 200), limit: Number(q.get('limit')) || 60 }) });
+    }
+    if (p === '/api/ai/chat' && m === 'GET') {
+      if (req.headers['x-cortex-chat']) return send(res, 403, { error: "L'assistant ne relit pas les conversations." });
+      const c = chats.get(String(q.get('id') || ''));
+      if (!c) return send(res, 404, { error: 'Conversation introuvable : elle a peut-être été supprimée.' });
+      const { session, ...shown } = c; // the Claude session id stays on the server
+      return send(res, 200, shown);
+    }
+    if (p === '/api/ai/chat' && m === 'DELETE') {
+      if (req.headers['x-cortex-chat']) return send(res, 403, { error: "Seul l'utilisateur supprime une conversation." });
+      const id = String(q.get('id') || '');
+      // an answer still being written for it stops, and is not kept when it ends (POST above)
+      chatGen.set(id, (chatGen.get(id) || 0) + 1);
+      for (const c of chatRuns.get(id) || []) c.abort();
+      ai.resetChat(id); aiClaude.resetChat(id); office.revoke(id); interviews.stop(id);
+      return send(res, 200, { ok: true, removed: chats.remove(id) });
     }
     if (p === '/api/mounts' && m === 'GET') return send(res, 200, listMounts());
     // this PC and the others sharing the vault
@@ -828,8 +912,19 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       return send(res, 200, { ok: true, id: n.id });
     }
     if (p === '/api/note' && m === 'DELETE') {
-      vault.remove(q.get('id'));
-      return send(res, 200, { ok: true });
+      if (req.headers['x-cortex-chat']) return send(res, 403, { error: "L'assistant ne supprime pas de note." });
+      try { return send(res, 200, { ok: true, ...vault.remove(q.get('id')) }); } catch (e) { return send(res, 400, { error: e.message }); }
+    }
+    // the trash: what was deleted, put back in its place, or deleted for good (the user's click only)
+    if (p === '/api/trash' && m === 'GET') return send(res, 200, { items: vault.trashList() });
+    if (p === '/api/trash/restore' && m === 'POST') {
+      const { key } = await readBody(req, 16 * 1024);
+      try { return send(res, 200, { ok: true, ...vault.restore(String(key || '')) }); } catch (e) { return send(res, 400, { error: e.message }); }
+    }
+    if (p === '/api/trash/delete' && m === 'POST') {
+      if (req.headers['x-cortex-chat']) return send(res, 403, { error: "Seul l'utilisateur supprime définitivement." });
+      const { key, all } = await readBody(req, 16 * 1024);
+      try { return send(res, 200, { ok: true, ...vault.deleteForever(all === true ? '*' : String(key || '')) }); } catch (e) { return send(res, 400, { error: e.message }); }
     }
     if (p === '/api/folder' && m === 'POST') {
       const { path: folder } = await readBody(req);
@@ -922,10 +1017,12 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       const chat = String(req.headers['x-cortex-chat'] || '');
       if (!chat || interviews.has(chat)) return send(res, 403, { error: "Pas d'action pendant l'entretien." });
       try {
-        const a = await actionsLib.resolveAction(actionsLib.cleanAction(await readBody(req, 64 * 1024)), actionCtx());
+        // room for a note of MAX_NOTE characters, accents and escaped line breaks included
+        const a = await actionsLib.resolveAction(actionsLib.cleanAction(await readBody(req, 512 * 1024)), actionCtx());
         const warning = a.blocked ? `La carte est affichée, mais l'utilisateur ne pourra pas valider tel quel : ${a.blocked}`
           : a.unknown?.length ? `Destinataire jamais vu dans ses mails (${a.unknown.join(', ')}) : la carte le signale à l'utilisateur.`
-            : a.missing ? `${a.missing} mail(s) introuvable(s), laissé(s) de côté.` : null;
+            : a.missing ? `${a.missing} mail(s) introuvable(s), laissé(s) de côté.`
+              : a.renamed ? `Une note porte déjà ce nom : celle-ci sera enregistrée sous « ${a.target} », sans toucher à l'autre.` : null;
         const saved = actions.propose(chat, a);
         broadcast({ type: 'actions', chatId: chat, actions: actions.list(chat) });
         return send(res, 200, { ok: true, id: saved.id, warning });
@@ -978,6 +1075,8 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       const b = await readBody(req);
       const a = actions.get(b.id);
       if (!a || !['event', 'event_update', 'event_delete'].includes(a.type)) return send(res, 404, { error: 'Événement introuvable : redemande-le à l\'assistant.' });
+      if (eventBusy.has(a.id)) return send(res, 409, { error: 'Cette carte est déjà en cours.' });
+      eventBusy.add(a.id);
       try {
         if (a.blocked) throw new Error(a.blocked);
         if (a.type === 'event') {
@@ -987,14 +1086,61 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
         } else if (a.type === 'event_update') {
           const changes = {};
           for (const k of ['title', 'start', 'end', 'place', 'notes']) if (a[k] !== undefined) changes[k] = a[k];
-          await accounts.eventWrite(a.accountId, 'update', { uid: a.uid, changes });
+          await accounts.eventWrite(a.accountId, 'update', { uid: a.uid, ref: a.ref, recurrenceId: a.recurrenceId, changes });
           actionDone(a, { what: 'événement modifié', title: a.current.title, start: a.start || a.current.start });
         } else {
-          await accounts.eventWrite(a.accountId, 'delete', { uid: a.uid });
+          await accounts.eventWrite(a.accountId, 'delete', { uid: a.uid, ref: a.ref, recurrenceId: a.recurrenceId });
           actionDone(a, { what: 'événement supprimé', title: a.current.title, start: a.current.start });
         }
         return send(res, 200, { ok: true });
-      } catch (e) { return send(res, 400, { error: e.message }); }
+      } catch (e) { return send(res, 400, { error: e.message, retry: e.code === 'busy' || undefined }); } finally { eventBusy.delete(a.id); } // busy: nothing written
+    }
+    // an event the user creates, moves or deletes himself, from the home page: no assistant, no card.
+    // Checked like the assistant's (lib/actions.js): a read-only agenda or a recurring event stays as it is.
+    if (p === '/api/calendar/event' && m === 'POST') {
+      if (req.headers['x-cortex-chat']) return send(res, 403, { error: "L'assistant propose une carte (prepare_action) : c'est l'utilisateur qui valide." });
+      const b = await readBody(req, 16 * 1024);
+      try {
+        if (b.op === 'create') {
+          const ev = actionsLib.cleanAction({ type: 'event', title: b.title, start: b.start, end: b.end, place: b.place, calendar: b.calendar });
+          const acct = accounts.list().find((x) => x.id === String(b.accountId || ''));
+          if (!acct || !actionsLib.canWriteCalendar(acct)) throw new Error('Choisis un agenda que Cortex peut modifier.');
+          const calendarId = acct.type === 'gcal' && b.calendarId ? String(b.calendarId) : null; // two Google calendars may share a name
+          if (acct.type === 'gcal' && (calendarId || ev.calendar) && !(acct.calendars || []).some((c) => c.write && (calendarId ? c.id === calendarId : c.name === ev.calendar))) throw new Error('Cet agenda Google est en lecture seule pour toi.');
+          await accounts.eventWrite(acct.id, 'create', { ev, calendarId });
+          actionsLog({ what: 'événement créé (accueil)', title: ev.title, start: ev.start });
+          return send(res, 200, { ok: true });
+        }
+        const del = b.op === 'delete';
+        const a = await actionsLib.resolveAction(actionsLib.cleanAction(del ? { type: 'event_delete', event: b.event }
+          : { type: 'event_update', event: b.event, title: b.title, start: b.start, end: b.end }), actionCtx());
+        if (a.blocked) throw new Error(a.blocked);
+        const which = { uid: a.uid, ref: a.ref, recurrenceId: a.recurrenceId };
+        if (del) await accounts.eventWrite(a.accountId, 'delete', which);
+        else {
+          const changes = {};
+          for (const k of ['title', 'start', 'end']) if (a[k] !== undefined) changes[k] = a[k];
+          await accounts.eventWrite(a.accountId, 'update', { ...which, changes });
+        }
+        actionsLog({ what: del ? 'événement supprimé (accueil)' : 'événement modifié (accueil)', title: a.current.title, start: a.start || a.current.start });
+        return send(res, 200, { ok: true });
+      } catch (e) { return send(res, 400, { error: e.message, retry: e.code === 'busy' || undefined }); } // busy: nothing written, try again
+    }
+    // a note the assistant prepared, as the user left it on the card: written in the folder of notes, never over
+    // another note (« Titre (2) »). Only the page saves it: the assistant proposes.
+    if (p === '/api/actions/note' && m === 'POST') {
+      if (req.headers['x-cortex-chat']) return send(res, 403, { error: "L'assistant propose la note sur une carte : c'est l'utilisateur qui l'enregistre." });
+      const b = await readBody(req, 512 * 1024);
+      const a = actions.get(b.id);
+      if (!a || a.type !== 'note') return send(res, 404, { error: 'Note introuvable : redemande-la à l\'assistant.' });
+      if (eventBusy.has(a.id)) return send(res, 409, { error: 'Cette carte est déjà en cours.' });
+      eventBusy.add(a.id);
+      try {
+        const c = await actionsLib.resolveAction(actionsLib.cleanAction({ type: 'note', title: b.title ?? a.title, body: b.body ?? a.body, folder: a.folder }), actionCtx());
+        const n = vault.write(c.target, actionsLib.noteContent(c));
+        actionDone(a, { what: 'note créée', id: n.id });
+        return send(res, 200, { ok: true, id: n.id, renamed: c.renamed });
+      } catch (e) { return send(res, 400, { error: e.message }); } finally { eventBusy.delete(a.id); }
     }
     if (p === '/api/actions/dismiss' && m === 'POST') {
       const a = actions.get((await readBody(req)).id);
@@ -1021,6 +1167,12 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       try { return send(res, 200, await accounts.add(b)); } catch (e) { return send(res, 400, { error: e.message }); }
     }
     if (p === '/api/accounts' && m === 'DELETE') return send(res, 200, { ok: accounts.remove(q.get('id')) });
+    // a new app password (Gmail, iCloud) or iCal link for an account that no longer syncs, typed by the user
+    if (p === '/api/accounts/renew' && m === 'POST') {
+      if (req.headers['x-cortex-chat']) return send(res, 403, { error: "Seul l'utilisateur change le mot de passe ou le lien d'un compte." });
+      const { id, value } = await readBody(req, 64 * 1024);
+      try { return send(res, 200, await accounts.renew(String(id || ''), value)); } catch (e) { return send(res, 400, { error: e.message }); }
+    }
     if (p === '/api/accounts/settings' && m === 'GET') return send(res, 200, accounts.settings());
     // the same accounts on every PC: encrypted in the vault with the user's passphrase
     if (p === '/api/accounts/share' && m === 'GET') return send(res, 200, await accounts.shareStatus());
@@ -1067,6 +1219,17 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       const { id, fileId, account, offset, max, query } = await readBody(req);
       try { return send(res, 200, await accounts.driveRead({ id, fileId, account, offset, max, query })); } catch (e) { return send(res, 400, { error: e.message }); }
     }
+    // a mail's attachment, fetched from the mailbox when someone asks for it: its text (the page, the assistant),
+    // or the file put in the notes (the user's click only)
+    if (p === '/api/mail/attachment/read' && m === 'POST') {
+      const { id, n, name, offset, max, query } = await readBody(req);
+      try { return send(res, 200, await accounts.attachmentRead({ id, n, name, offset, max, query })); } catch (e) { return send(res, 400, { error: e.message }); }
+    }
+    if (p === '/api/mail/attachment/save' && m === 'POST') {
+      if (req.headers['x-cortex-chat']) return send(res, 403, { error: "L'assistant ne range pas de fichier dans les notes : il le propose à l'utilisateur." });
+      const { id, n, name } = await readBody(req);
+      try { return send(res, 200, await accounts.attachmentSave({ id, n, name })); } catch (e) { return send(res, 400, { error: e.message }); }
+    }
     if (p === '/api/accounts/sync' && m === 'POST') {
       const { id } = await readBody(req);
       accounts.sync(String(id || '')).catch(() => {});
@@ -1095,7 +1258,42 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       const to = localDate(new Date(start.getFullYear(), start.getMonth(), start.getDate() + days - 1));
       let events = [];
       try { events = eventsBetween(vault, from, to); } catch { /* no agenda */ }
-      return send(res, 200, { ...tasksLib.dashboard(vault), from, days, events, calendars: accounts.list().filter(hasCalendar).length });
+      const list = accounts.list();
+      const lessons = schoolLib.timetableIds(list);
+      // each event says whether the page may move or delete it (else why not), and where a new one may go
+      for (const e of events) {
+        const it = vault.items.get(e.id);
+        e.blocked = it ? actionsLib.eventBlocked(it, list.find((x) => x.id === it.source)) : 'Événement introuvable.';
+        e.recurring = Boolean(it?.event.recurring);
+        if (it && lessons.has(it.source)) e.lesson = true; // a lesson of a timetable (Pronote): grouped in the day
+      }
+      // school: the public holidays of these days (computed here), the tests of the next three weeks
+      const school = { holidays: schoolLib.holidays(vault, from, to), exams: schoolLib.examsAhead(vault, { today: today(), accounts: list }) };
+      return send(res, 200, { ...tasksLib.dashboard(vault), from, days, events, ...school, calendars: list.filter(hasCalendar).length, writable: actionsLib.writableCalendars(list) });
+    }
+    // ---------- school: which public holidays, and the revisions of a test (the user's click) ----------
+    if (p === '/api/school' && m === 'GET') {
+      return send(res, 200, { holidays: schoolLib.regionOf(vault), regions: School.REGIONS, zones: School.ZONES });
+    }
+    if (p === '/api/school' && m === 'POST') {
+      if (req.headers['x-cortex-chat']) return send(res, 403, { error: "Seul l'utilisateur choisit ses jours fériés." });
+      const b = await readBody(req, 4 * 1024);
+      if (!Object.prototype.hasOwnProperty.call(School.REGIONS, String(b.holidays))) return send(res, 400, { error: 'Choix des jours fériés inconnu.' });
+      accounts._setSetting('holidays', String(b.holidays));
+      broadcast({ type: 'tasks' }); // the home pages read the week again
+      return send(res, 200, { ok: true, holidays: String(b.holidays) });
+    }
+    if (p === '/api/school/revisions' && m === 'POST') {
+      // the assistant adds its own tasks (add_task); this button belongs to the home page
+      if (req.headers['x-cortex-chat']) return send(res, 403, { error: 'Les révisions se prévoient depuis l\'accueil.' });
+      const b = await readBody(req, 8 * 1024);
+      if (eventBusy.has('rev:' + b.key)) return send(res, 409, { error: 'Révisions déjà en cours d\'ajout.' });
+      eventBusy.add('rev:' + b.key);
+      try {
+        const out = schoolLib.planRevisions(vault, b.key, { today: today(), accounts: accounts.list() });
+        broadcast({ type: 'tasks' });
+        return send(res, 200, { ok: true, ...out });
+      } catch (e) { return send(res, e.status || 400, { error: e.message }); } finally { eventBusy.delete('rev:' + b.key); }
     }
     if (p.startsWith('/api/tasks') || p === '/api/projects') {
       if (p === '/api/tasks' && m === 'GET') { // what the assistant lists (mcp.js list_tasks)
@@ -1216,7 +1414,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       const frames = /\.html$/i.test(full) ? { 'Content-Security-Policy': "frame-src 'self' blob: data: http://127.0.0.1:*" } : {};
       return serveFile(res, full, { 'Cache-Control': 'no-cache', ...frames });
     } catch (e) {
-      return send(res, 500, { error: e.message });
+      return send(res, e.tooBig ? 413 : 500, { error: e.message });
     }
   });
 

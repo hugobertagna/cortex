@@ -125,7 +125,7 @@ google.listen(0, '127.0.0.1', async () => {
     await until(() => !acc.running.has(id) && acc.list().find((a) => a.id === id)?.lastSync);
     let a = acc.list().find((x) => x.id === id);
     assert.deepStrictEqual([a.type, a.typeLabel, a.label, a.user, a.error, a.write, a.events], ['gcal', 'Google Agenda', 'Google Agenda', ME, null, true, 5]);
-    assert.deepStrictEqual(a.calendars, [{ name: 'Mon agenda', primary: true, write: true }, { name: 'Club de basket', primary: false, write: false }], 'a hidden calendar is left out');
+    assert.deepStrictEqual(a.calendars, [{ id: ME, name: 'Mon agenda', primary: true, write: true }, { id: CLUB, name: 'Club de basket', primary: false, write: false }], 'a hidden calendar is left out');
     assert.ok(!JSON.stringify(a).includes('SECRET') && !fs.readFileSync(path.join(dir, 'accounts.json'), 'utf8').includes('SECRET'), 'the secret is neither shown nor kept in clear');
 
     // ---------- the events: every calendar, all-day, recurring, cancelled, two pages ----------
@@ -150,7 +150,13 @@ google.listen(0, '127.0.0.1', async () => {
     assert.deepStrictEqual([move.blocked, move.accountId, move.uid], [null, id, `match001@${ME}`]);
     assert.strictEqual(new Date(move.end) - new Date(move.start), 2 * 36e5, 'moved: the match keeps its length');
     assert.match((await card({ type: 'event_update', event: events().find((i) => i.title === 'Assemblée du club').id, title: 'x' })).blocked, /lecture seule pour toi/);
-    assert.match((await card({ type: 'event_update', event: events().find((i) => i.title === 'Entraînement').id, title: 'x' })).blocked, /récurrent/);
+    // a time of a series: Google names it by its own id, so only this time changes
+    const once = await card({ type: 'event_update', event: events().find((i) => i.title === 'Entraînement').id, title: 'Entraînement (gymnase B)' });
+    assert.deepStrictEqual([once.blocked, once.uid, once.current.recurring], [null, `serie001_20270105T180000Z@${ME}`, true]);
+    await acc.eventWrite(id, 'update', { uid: once.uid, changes: { title: once.title } });
+    const onceW = seen.writes.pop();
+    assert.deepStrictEqual([onceW[0], onceW[1], onceW[2], onceW[3].summary, onceW[3].recurringEventId], ['PUT', ME, 'serie001_20270105T180000Z', 'Entraînement (gymnase B)', 'serie001'], 'the time itself, still part of its series');
+    await until(() => !acc.running.has(id));
     const fresh = await card({ type: 'event', title: 'Match amical', start: at(20, '15:00') });
     assert.deepStrictEqual(fresh.targets, [{ id, label: 'Google Agenda' }], 'a new event may go to the Google calendar');
 
@@ -165,14 +171,14 @@ google.listen(0, '127.0.0.1', async () => {
     // an all-day event given a time: the date is taken away
     await acc.eventWrite(id, 'update', { uid: tournoi.event.uid, changes: { start: at(9, '09:00'), end: at(9, '17:00') } });
     assert.deepStrictEqual(EVENTS[ME].find((e) => e.id === 'jour0001').start, { dateTime: new Date(at(9, '09:00')).toISOString() });
-    await acc.eventWrite(id, 'create', { ev: { title: 'Match amical', start: new Date(at(20, '15:00')).toISOString(), end: new Date(at(20, '17:00')).toISOString(), place: '', notes: 'Horaire FFBB', calendar: 'Club de basket' } });
+    await acc.eventWrite(id, 'create', { ev: { title: 'Match amical', start: new Date(at(20, '15:00')).toISOString(), end: new Date(at(20, '17:00')).toISOString(), place: '', notes: 'Horaire FFBB', calendar: 'Club de basket' }, calendarId: CLUB });
     const made = seen.writes.pop();
     assert.deepStrictEqual([made[0], made[1], made[2].summary, made[2].description, made[2].start], ['POST', ME, 'Match amical', 'Horaire FFBB', { dateTime: new Date(at(20, '15:00')).toISOString() }], 'a calendar the user cannot write to is never the target');
     await acc.eventWrite(id, 'delete', { uid: `page2001@${ME}` });
     assert.deepStrictEqual(seen.writes.pop(), ['DELETE', ME, 'page2001', null]);
     await until(() => !acc.running.has(id));
     await acc.sync(id);
-    assert.deepStrictEqual(events().map((i) => i.title).sort(), ['Assemblée du club', 'Entraînement', 'Match U20 à Gap', 'Match amical', 'Tournoi']);
+    assert.deepStrictEqual(events().map((i) => i.title).sort(), ['Assemblée du club', 'Entraînement (gymnase B)', 'Match U20 à Gap', 'Match amical', 'Tournoi']);
     await assert.rejects(() => acc.eventWrite(id, 'delete', { uid: `parti999@${ME}` }), /introuvable dans Google Agenda/);
     await assert.rejects(() => acc.eventWrite(id, 'update', { uid: `club0001@${CLUB}`, changes: { title: 'x' } }), /lecture seule pour toi/);
     assert.strictEqual(acc.list().find((x) => x.id === id).relogin, false, 'a refusal on one calendar is not an access that ended');
@@ -203,6 +209,57 @@ google.listen(0, '127.0.0.1', async () => {
     const drive = await acc.startGoogle({});
     assert.strictEqual(new URL(drive.url).searchParams.get('scope'), G.SCOPE, 'the Drive sign-in never asks for the calendar');
     acc.cancelFlow(drive.flowId);
+    await acc.sync(id); // read again: the connection is fine
+    assert.strictEqual(acc.list().find((x) => x.id === id).relogin, false);
+
+    // ---------- the same calendar by its iCal link too: shown once, through the connection ----------
+    const { parseIcs } = require(repo + '/lib/calendar');
+    const { googleIcsCalendar, eventsBetween } = require(repo + '/lib/items');
+    const LINK = 'https://calendar.google.com/calendar/ical/moi%40gmail.com/private-0123abcd/basic.ics';
+    assert.strictEqual(googleIcsCalendar(LINK), ME);
+    assert.strictEqual(googleIcsCalendar('webcal://calendar.google.com/calendar/ical/fr.french%23holiday%40group.v.calendar.google.com/public/basic.ics'), 'fr.french#holiday@group.v.calendar.google.com');
+    for (const other of ['https://outlook.live.com/owa/calendar/x/y/calendar.ics', 'https://calendar.google.com/calendar/embed?src=moi%40gmail.com', 'pas une adresse', '']) assert.strictEqual(googleIcsCalendar(other), null, other);
+    const icsStamp = (iso) => new Date(iso).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+    const ICS = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'BEGIN:VEVENT', 'UID:match001@google.com', 'DTSTART:' + icsStamp(at(6, '20:30')), 'DTEND:' + icsStamp(at(6, '22:30')), 'SUMMARY:Match U20 à Gap', 'END:VEVENT', 'END:VCALENDAR', ''].join('\r\n');
+    acc.deps.calendar = { ...acc.deps.calendar, syncIcs: async ({ label }) => parseIcs(ICS, label) };
+    const viaLink = await acc.add({ type: 'ics', label: 'Google (lien)', url: LINK });
+    await until(() => !acc.running.has(viaLink.id) && acc.list().find((x) => x.id === viaLink.id)?.lastSync);
+    const twice = acc.list().find((x) => x.id === viaLink.id);
+    assert.deepStrictEqual([twice.shownBy, twice.events], ['Google Agenda', 1], 'counted, and shown through the connection');
+    assert.ok(!events().some((i) => i.source === viaLink.id), 'no event of the link in Cortex');
+    assert.strictEqual(eventsBetween(vault, day(0), day(30)).filter((e) => e.title === 'Match U20 à Gap').length, 1, 'the match once');
+    const stored = fs.readFileSync(path.join(dir, 'accounts.json'), 'utf8');
+    assert.ok(JSON.parse(stored).find((x) => x.id === viaLink.id).googleCalendar === ME && !stored.includes('private-0123abcd'), 'which calendar it reads, never its private key in clear');
+    assert.ok(fs.existsSync(path.join(dir, 'calendar', viaLink.id + '.json')), 'its events are kept, for when the connection goes');
+    // the connection's access ends (« Reconnecter »): the link shows again, until the connection is back
+    mode = 'revoked'; acc.gtok.clear();
+    await acc.sync(id);
+    assert.ok(events().some((i) => i.source === viaLink.id) && acc.list().find((x) => x.id === viaLink.id).shownBy === undefined, 'the access ended: the link shows again');
+    const matches = () => events().filter((i) => i.title === 'Match U20 à Gap').map((i) => i.source);
+    assert.deepStrictEqual(matches(), [viaLink.id], '...and the connection\'s copy of that calendar waits: never twice');
+    assert.ok(events().some((i) => i.source === id && i.title === 'Assemblée du club'), 'a calendar the link does not read stays');
+    assert.deepStrictEqual([...new Vault(root).scan().items.values()].filter((i) => i.title === 'Match U20 à Gap').map((i) => i.source), [viaLink.id], 'the same from the caches');
+    mode = 'ok';
+    await acc.sync(id);
+    assert.ok(!events().some((i) => i.source === viaLink.id) && acc.list().find((x) => x.id === viaLink.id).shownBy === 'Google Agenda', 'back: shown once');
+    assert.deepStrictEqual(matches(), [id], 'by the connection again');
+    const { icsShownByGoogle } = require(repo + '/lib/items');
+    const hidden = (more, cal = {}, now = 2000) => icsShownByGoogle([{ id: 'g', type: 'gcal', lastSync: 1000, calendars: [{ id: 'Club@group.calendar.google.com', ...cal }], ...more }, { id: 'l', type: 'ics', googleCalendar: 'club@group.calendar.google.com' }], now).has('l');
+    assert.deepStrictEqual([hidden({}), hidden({ relogin: true }), hidden({ error: 'réseau' }), hidden({ error: 'réseau' }, {}, 1000 + 3 * 3600e3), hidden({}, { unread: true }), hidden({}, { busyOnly: true }), hidden({ lastSync: null })],
+      [true, false, true, false, false, false, false], 'hidden only behind a connection that reads that calendar now');
+    const { gcalShownByIcs } = require(repo + '/lib/items');
+    const waits = (link) => gcalShownByIcs([{ id: 'g', type: 'gcal', lastSync: 1000, relogin: true, calendars: [{ id: 'Club@group.calendar.google.com' }] }, { id: 'l', type: 'ics', googleCalendar: 'club@group.calendar.google.com', ...link }], 2000).has('g');
+    assert.deepStrictEqual([waits({ lastSync: 1500 }), waits({}), waits({ lastSync: 1500, error: '404' })], [true, false, false], 'the connection\'s copy gives way only to a link that reads the calendar now');
+    const holidays = await acc.add({ type: 'ics', label: 'Vacances', url: 'https://calendar.google.com/calendar/ical/fr.french%23holiday%40group.v.calendar.google.com/public/basic.ics' });
+    await until(() => !acc.running.has(holidays.id) && acc.list().find((x) => x.id === holidays.id)?.lastSync);
+    assert.strictEqual(acc.list().find((x) => x.id === holidays.id).shownBy, undefined, 'a calendar the connection does not read stays');
+    assert.ok(events().some((i) => i.source === holidays.id));
+    const fresh2 = new Vault(root).scan(); // what the MCP server reads from the same caches
+    assert.ok(![...fresh2.items.values()].some((i) => i.source === viaLink.id) && [...fresh2.items.values()].some((i) => i.source === holidays.id));
+    acc.remove(id); // the connection goes: the link's events are back at once
+    assert.ok(events().some((i) => i.source === viaLink.id && i.title === 'Match U20 à Gap'));
+    assert.strictEqual(acc.list().find((x) => x.id === viaLink.id).shownBy, undefined);
+    assert.ok([...new Vault(root).scan().items.values()].some((i) => i.source === viaLink.id));
 
     // ---------- the routes: sign-in from the page, a card validated by the user ----------
     require(repo + '/lib/ai-claude').status = async () => ({ loggedIn: false });
