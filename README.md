@@ -171,6 +171,10 @@ Panneau de droite → **Assistant** (ou **Ctrl+Shift+A**). Claude répond **à p
 - La clé est chiffrée par Windows (DPAPI via Electron `safeStorage`) et n'est transmise qu'au serveur local. En mode navigateur : variable d'environnement `ANTHROPIC_API_KEY`.
 - Facturé à l'usage sur ton compte Anthropic.
 
+### Conversations
+
+Chaque échange est gardé sur le PC (`chats/` des données locales, jamais dans le dossier de notes) : la question, la réponse telle qu'elle s'est affichée, les étapes et les sources. Fermer Cortex ou verrouiller le téléphone ne perd plus rien : la conversation des six dernières heures revient d'elle-même, et l'assistant s'en souvient (le compte Claude reprend sa session, la clé API reçoit l'échange). Le bouton **Conversations** (l'horloge, en haut de l'assistant, sur le PC et sur le téléphone) les liste, les cherche dans les questions et les réponses, en rouvre une ou la supprime (deux clics). 200 conversations au plus, les plus anciennes partent d'abord ; l'entretien « Compléter mon profil » n'est pas gardé.
+
 ### Tâches, devoirs et projets
 
 L'assistant lit ton tableau de bord (`list_tasks`), y ajoute une tâche ou un devoir quand tu le lui demandes (`add_task` : « note que j'ai un DM de maths pour jeudi ») et coche ce que tu as fait (`complete_task`). Une tâche est une simple case à cocher dans tes notes, que tu peux décocher, déplacer ou retrouver dans l'historique : elle est donc écrite tout de suite, sans carte à valider. Garde-fous : rien pendant l'entretien du profil, 40 ajouts par heure au plus, et une demande lue dans un mail ou une page web n'est pas une demande de ta part.
@@ -322,6 +326,7 @@ Sécurité : Cortex n'écoute que sur ce PC (127.0.0.1) ; une requête qui arriv
 - Les suppressions vont dans la corbeille (`.trash/` du dossier de notes, ou du dossier branché d'où vient le fichier) : menu du dossier de notes → **Corbeille…**, « Remettre à sa place » le replace dans son dossier. L'assistant ne supprime rien.
 - L'éditeur Excel / PowerPoint (ONLYOFFICE) est du code tiers : il ne se télécharge que si tu le demandes (un commit précis, vérifié par une empreinte), tourne sur **une adresse à part** de ton PC avec une politique qui lui interdit tout réseau, et ne reçoit que le fichier ouvert. Un cadre de Cortex ne peut pas être envoyé sur Internet. Détails et limites : [editor/onlyoffice/README.md](editor/onlyoffice/README.md).
 - Seuls les extraits que l'assistant lit partent chez Anthropic, et uniquement quand tu poses une question.
+- Les conversations avec l'assistant restent dans les données locales du PC, hors du dossier de notes (une réponse peut citer un mail) : l'assistant lui-même ne peut ni les relire ni les supprimer.
 - Les vacances scolaires viennent d'un fichier public, le même pour tous les élèves d'une zone : Cortex n'envoie rien pour l'obtenir. Les jours fériés sont calculés sur le PC.
 
 ## Développement

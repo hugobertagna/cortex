@@ -20,6 +20,7 @@ const { eventsBetween, dataDir, hasCalendar } = require('./lib/items');
 const webSites = require('./lib/web-sites');
 const { Deducer } = require('./lib/deduce');
 const { Interviews } = require('./lib/interview');
+const { Chats, historyText } = require('./lib/chats');
 const actionsLib = require('./lib/actions');
 const tasksLib = require('./lib/tasks');
 const schoolLib = require('./lib/school');
@@ -116,6 +117,10 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   const deducer = new Deducer(vault, profile, { dir: dataDir(VAULT_DIR), complete: (o) => aiClaude.complete(o) });
   // the interview "Compléter mon profil": the only chats allowed to write the profile (lib/interview.js)
   const interviews = new Interviews(profile);
+  // the conversations with the assistant, kept in the local data to be reopened (lib/chats.js)
+  const chats = new Chats(dataDir(VAULT_DIR));
+  const chatGen = new Map(); // chatId -> deletions: an answer that ends after its conversation was deleted is not kept
+  const chatRuns = new Map(); // chatId -> answers being written (AbortController), stopped by a deletion
   const actions = new actionsLib.Actions();
   const eventBusy = new Set(); // cards being written: a double click never writes the same event (or note) twice
   // tasks added by the assistant: a brake, so that a runaway (or tricked) one cannot flood the list
@@ -435,25 +440,84 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       return send(res, 200, { ok: true });
     }
     if (p === '/api/ai/chat' && m === 'POST') {
-      const { chatId, text, context, model, effort, useProfile, mode } = await readBody(req, 200 * 1024);
+      const { chatId, text, context, model, effort, useProfile, mode, retry } = await readBody(req, 200 * 1024);
       if (!chatId || typeof text !== 'string' || !text.trim()) return send(res, 400, { error: 'chatId and text required' });
       res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive', 'X-Content-Type-Options': 'nosniff' });
       const ctrl = new AbortController();
       res.on('close', () => { if (!res.writableEnded) ctrl.abort(); });
-      const emit = (ev) => { if (!res.writableEnded) res.write(`data: ${JSON.stringify(ev)}\n\n`); };
-      const ctxNote = typeof context?.note === 'string' ? vault.notes.get(context.note) : null;
-      // the right to edit follows the file open in Cortex: the .docx, .xlsx or .pptx sent with this message, otherwise none
-      if (ctxNote && ctxNote.kind === 'doc' && /\.(docx|xlsx|pptx)$/i.test(ctxNote.file)) office.grant(String(chatId), ctxNote.id);
-      else office.revoke(String(chatId));
-      const { engine } = await aiEngines();
-      const args = { vault, chatId: String(chatId), text: text.slice(0, 20000), context, emit, signal: ctrl.signal, model: models.getModel(model).id, effort: models.getEffort(effort), profile: useProfile === false ? null : profile.promptText() };
-      if (mode === 'interview') interviews.start(String(chatId)); // stays an interview until the chat is reset
-      const chatMode = interviews.has(String(chatId)) ? 'interview' : 'chat';
-      if (engine === 'account') await aiClaude.ask({ ...args, web: webSites.loadWeb(dataDir(VAULT_DIR)), mode: chatMode });
-      else if (engine === 'api') await ai.ask(args);
-      else emit({ type: 'error', code: 'login', message: 'Connecte-toi avec ton compte Claude pour utiliser l\'assistant.' });
+      const id = String(chatId);
+      // deleted while this answer is written (DELETE below): it is stopped and never brings the conversation back
+      const gen = chatGen.get(id) || 0;
+      if (!chatRuns.has(id)) chatRuns.set(id, new Set());
+      chatRuns.get(id).add(ctrl);
+      try {
+        // the turn as the page shows it, kept with the conversation (lib/chats.js): the text (a new paragraph after a
+        // step, like public/app.js), the steps, what was read, the error said in French
+        const turn = { q: text.slice(0, 20000), a: '', steps: [], sources: [], error: null, stopped: false, wrote: false };
+        let brk = false;
+        const emit = (ev) => {
+          if (ev.type === 'text' && ev.delta) {
+            if (brk && turn.a.trim()) turn.a = turn.a.replace(/\s*$/, '\n\n');
+            brk = false;
+            turn.a += ev.delta;
+          } else if (ev.type === 'tool') {
+            brk = true;
+            if (ev.write) turn.wrote = true;
+            turn.steps.push({ label: ev.label, ...(ev.id ? { id: ev.id } : {}) });
+          } else if (ev.type === 'tool_error') turn.steps.push({ label: ev.label, err: ev.message });
+          else if (ev.type === 'sources') turn.sources = ev.items || (ev.ids || []).map((x) => ({ kind: 'note', id: x, label: String(x).split('/').pop() }));
+          else if (ev.type === 'error') turn.error = ev.message;
+          else if (ev.type === 'done' && ev.aborted) turn.stopped = true;
+          if (!res.writableEnded) res.write(`data: ${JSON.stringify(ev)}\n\n`);
+        };
+        const ctxNote = typeof context?.note === 'string' ? vault.notes.get(context.note) : null;
+        // the right to edit follows the file open in Cortex: the .docx, .xlsx or .pptx sent with this message, otherwise none
+        if (ctxNote && ctxNote.kind === 'doc' && /\.(docx|xlsx|pptx)$/i.test(ctxNote.file)) office.grant(id, ctxNote.id);
+        else office.revoke(id);
+        const { engine } = await aiEngines();
+        // an interview lasts as long as the page asks in its mode: a question sent as a plain chat (a kept conversation
+        // reopened, the phone) only ever drops its rights, never gets them
+        if (mode === 'interview') interviews.start(id);
+        else interviews.stop(id);
+        const chatMode = interviews.has(id) ? 'interview' : 'chat';
+        // a conversation reopened (or Cortex restarted since): each engine gets it back from the disk; never the interview
+        const kept = chatMode === 'chat' ? chats.history(id) : [];
+        const args = { vault, chatId: id, text: text.slice(0, 20000), context, emit, signal: ctrl.signal, model: models.getModel(model).id, effort: models.getEffort(effort), profile: useProfile === false ? null : profile.promptText() };
+        if (engine === 'account') await aiClaude.ask({ ...args, web: webSites.loadWeb(dataDir(VAULT_DIR)), mode: chatMode, resume: chatMode === 'chat' ? chats.session(id) : null, history: historyText(kept) });
+        else if (engine === 'api') await ai.ask({ ...args, history: kept });
+        else emit({ type: 'error', code: 'login', message: 'Connecte-toi avec ton compte Claude pour utiliser l\'assistant.' });
+        if ((chatGen.get(id) || 0) !== gen) { ai.resetChat(id); aiClaude.resetChat(id); } // deleted meanwhile: nothing comes back
+        else if (engine && chatMode === 'chat') {
+          // « Réessayer » (retry): the failed answer to the same question is replaced, as on the page
+          try { chats.record(id, turn, { session: engine === 'account' ? aiClaude.sessionOf(id) : null, retry: retry === true }); } catch (e) { console.error('[chats]', e.message); }
+        }
+      } finally {
+        chatRuns.get(id)?.delete(ctrl);
+        if (!chatRuns.get(id)?.size) chatRuns.delete(id);
+      }
       res.end();
       return;
+    }
+    // the conversations kept (lib/chats.js): listed, reopened, deleted by the user only
+    if (p === '/api/ai/chats' && m === 'GET') {
+      if (req.headers['x-cortex-chat']) return send(res, 403, { error: "L'assistant ne relit pas les conversations." });
+      return send(res, 200, { chats: chats.list({ q: String(q.get('q') || '').slice(0, 200), limit: Number(q.get('limit')) || 60 }) });
+    }
+    if (p === '/api/ai/chat' && m === 'GET') {
+      if (req.headers['x-cortex-chat']) return send(res, 403, { error: "L'assistant ne relit pas les conversations." });
+      const c = chats.get(String(q.get('id') || ''));
+      if (!c) return send(res, 404, { error: 'Conversation introuvable : elle a peut-être été supprimée.' });
+      const { session, ...shown } = c; // the Claude session id stays on the server
+      return send(res, 200, shown);
+    }
+    if (p === '/api/ai/chat' && m === 'DELETE') {
+      if (req.headers['x-cortex-chat']) return send(res, 403, { error: "Seul l'utilisateur supprime une conversation." });
+      const id = String(q.get('id') || '');
+      // an answer still being written for it stops, and is not kept when it ends (POST above)
+      chatGen.set(id, (chatGen.get(id) || 0) + 1);
+      for (const c of chatRuns.get(id) || []) c.abort();
+      ai.resetChat(id); aiClaude.resetChat(id); office.revoke(id); interviews.stop(id);
+      return send(res, 200, { ok: true, removed: chats.remove(id) });
     }
     if (p === '/api/mounts' && m === 'GET') return send(res, 200, listMounts());
     // this PC and the others sharing the vault

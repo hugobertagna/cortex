@@ -439,8 +439,17 @@
           <span class="ai-title">Demander au cerveau</span>
           <span id="aiEngine" class="ai-engine"></span>
           <button id="aiProfile" class="head-btn" title="Mon profil : ce que l'assistant sait de moi (note Moi)"><svg viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.6"/><path d="M5 19.5c1.2-3.4 4-5 7-5s5.8 1.6 7 5"/></svg></button>
+          <button id="aiConvs" class="head-btn" title="Conversations : rouvrir ou chercher un échange" aria-label="Conversations" aria-expanded="false" aria-controls="aiChats"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4.5v3.3h3.3M12 8v4.2l2.8 1.8"/></svg></button>
           <button id="aiNew" class="head-btn" title="Nouvelle conversation">＋</button>
           <button id="aiSettings" class="head-btn" title="Clé API Anthropic" aria-label="Clé API Anthropic"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5"/></svg></button>
+        </div>
+        <div id="aiChats" class="ai-chats hidden" role="region" aria-label="Conversations">
+          <div class="ai-chats-head">
+            <input id="aiChatsQ" type="search" placeholder="Chercher dans mes conversations" aria-label="Chercher dans mes conversations" autocomplete="off">
+            <button id="aiChatsClose" class="head-btn" title="Revenir à la conversation" aria-label="Fermer la liste">✕</button>
+          </div>
+          <div id="aiChatsList" class="ai-chats-list"></div>
+          <p class="ai-chats-note">Gardées sur ce PC, hors du dossier de notes.</p>
         </div>
         <div id="aiLog" class="ai-log"></div>
         <div id="aiSetup" class="ai-setup hidden">
