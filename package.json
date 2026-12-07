@@ -33,6 +33,7 @@
     "marked": "^18.2.1",
     "nodemailer": "^10.6.4",
     "pdfjs-dist": "^6.5.438",
+    "sharp": "^0.35.5",
     "three": "^0.187.0"
   },
   "private": true,
@@ -48,8 +49,7 @@
     "espree": "^10.4.0",
     "globals": "^17.15.0",
     "react": "19.3.1",
-    "react-dom": "19.3.1",
-    "sharp": "^0.35.5"
+    "react-dom": "19.3.1"
   },
   "author": "Cortex",
   "build": {

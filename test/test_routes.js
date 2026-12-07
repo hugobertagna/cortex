@@ -30,6 +30,7 @@ const REFUSED = [
   ['POST', '/api/reminders/settings', { on: false }, "Seul l'utilisateur règle ses rappels."],
   ['POST', '/api/flashcards/review', { note: 'Idées', key: 'x', grade: 'easy' }, "Seul l'utilisateur révise ses fiches : l'assistant en prépare sur une carte « Note »."],
   ['POST', '/api/capture', { text: 'écrit par le modèle' }, "L'assistant n'écrit pas de note rapide : il propose une note sur une carte."],
+  ['POST', '/api/capture/photo', { data: 'iVBORw0KGgo=' }, "L'assistant n'ajoute pas de photo au journal : seul l'utilisateur en prend une."],
 ];
 
 // the guarded routes, as the code has them: `if (p === '…' && m === '…') {` then (after comments) the refusal
