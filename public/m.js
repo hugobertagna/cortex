@@ -366,6 +366,7 @@ function setView(v) {
   $('#send').textContent = btn;
   $('#send').setAttribute('aria-label', btnName);
   $('#mic').setAttribute('aria-label', mic);
+  $('#cam').hidden = $('#gal').hidden = state.view !== 'notes'; // a photo goes to the journal, like a quick note
   sendState();
   if (state.view === 'day') { if (!day.innerHTML) day.innerHTML = '<p class="dnote">Chargement…</p>'; loadDay(); }
   if (state.view === 'notes') notesShown();
@@ -847,16 +848,34 @@ function notesChanged(ids) {
 
 // ---------- a note, rendered like the assistant's answers (marked + DOMPurify + no remote content) ----------
 const info = (title, text, extra = '') => `<div class="ninfo"><b>${esc(title)}</b>${esc(text)}${extra}</div>`;
-// [[wiki links]] open in this view; an image (![[x.png]], ![](x)) is only named, never loaded
+// [[wiki links]] open in this view; an image of the brain (![[x.png]], ![](img/x.png)) is named here, then shown by
+// noteImages through /api/note-image (never a file online only); an image of the internet is only named
+const localImage = (src) => IMG.test(src) && !/\.svg$/i.test(src) && !/^[a-z][\w+.-]*:|^\/\/|\\/i.test(src);
 function wikify(text) {
   return text.split(/(`[^`\n]*`)/).map((part, i) => (i % 2 ? part : part
     .replace(/(!?)\[\[([^\]|#\n]+)(#[^\]|\n]*)?(\|[^\]\n]*)?\]\]/g, (_, bang, target, anchor, alias) => {
       target = target.trim();
-      if (bang && IMG.test(target)) return `<span class="nimg">Image : ${esc(target)}</span>`;
+      if (bang && IMG.test(target)) return `<span class="nimg"${localImage(target) ? ` data-img="${esc(target)}"` : ''}>Image : ${esc(target.split('/').pop())}</span>`;
       const label = alias ? alias.slice(1).trim() : target + (anchor || '');
       return `<a href="#" class="wl" data-wl="${esc(target)}">${bang ? '↳ ' : ''}${esc(label)}</a>`;
     })
-    .replace(/!\[([^\]\n]*)\]\([^)\n]*\)/g, (_, alt) => `<span class="nimg">Image${alt.trim() ? ' : ' + esc(alt.trim()) : ''}</span>`))).join('');
+    .replace(/!\[([^\]\n]*)\]\(\s*<?([^)\s>]*)[^)\n]*\)/g, (_, alt, src) => `<span class="nimg"${localImage(src) ? ` data-img="${esc(src)}"` : ''}>Image${alt.trim() ? ' : ' + esc(alt.trim()) : ''}</span>`))).join('');
+}
+// the images named by wikify, in the inert copy of the note: a picture that opens at full screen on a tap
+function noteImages(box, id) {
+  const own = box.ownerDocument;
+  box.querySelectorAll('.nimg[data-img]').forEach((s) => {
+    const b = own.createElement('button');
+    b.type = 'button';
+    b.className = 'nphoto';
+    b.setAttribute('aria-label', 'Agrandir : ' + s.textContent);
+    const img = own.createElement('img');
+    img.alt = s.textContent;
+    img.loading = 'lazy';
+    img.src = '/api/note-image?from=' + encodeURIComponent(id) + '&src=' + encodeURIComponent(s.dataset.img);
+    b.appendChild(img);
+    s.replaceWith(b);
+  });
 }
 // no tag or attribute that would fetch something by itself (a file of the brain by the routes that read files, which would
 // download it if it is « en ligne uniquement », or an address of the internet): <table background>, <input src>…
@@ -885,6 +904,7 @@ function noteHtml(n) {
   tpl.innerHTML = neutralizeRemote(DOMPurify.sanitize(marked.parse(out.join('\n')), NOTE_FORBID));
   const box = tpl.content;
   const own = box.ownerDocument;
+  if (n.id) noteImages(box, n.id);
   box.querySelectorAll('input').forEach((cb) => {
     if (cb.type !== 'checkbox') { cb.remove(); return; }
     const t = cb.nextSibling;
@@ -980,6 +1000,8 @@ async function openNoteView(id, { push = true, quiet = false, absent = false } =
 }
 // a link of the note: the note it points to, as Cortex resolved it from the note's own folder (else asked by its name)
 nbody.addEventListener('click', (e) => {
+  const ph = e.target.closest('.nphoto');
+  if (ph) { showPhoto(ph.querySelector('img')); return; }
   const a = e.target.closest('a.wl');
   if (a) {
     e.preventDefault();
@@ -1057,10 +1079,7 @@ async function capture(text) {
     q.value = '';
     grow();
     toast(`Noté à ${r.time} dans ton journal du jour`, 3000);
-    nstate.today = r.id;
-    if (history.state?.note === r.id && history.state.absent) { const { absent, ...was } = history.state; history.replaceState(was, ''); } // it exists now
-    if (reading() && nbody.dataset.id === r.id) openNoteView(r.id, { push: false, quiet: true }); // its journal on screen, created a moment ago or not
-    else if (!reading() && !nq.value.trim()) findNotes();
+    journalWritten(r.id);
   } catch (e) {
     if (e.status === 401) { location.replace('/login.html'); return; }
     toast(said(e).message, 7000); // the text stays in the box
@@ -1069,6 +1088,143 @@ async function capture(text) {
     sendState();
   }
 }
+// a quick note or a photo just written: the journal on screen drawn again (created a moment ago or not), or the list
+function journalWritten(id) {
+  nstate.today = id;
+  if (history.state?.note === id && history.state.absent) { const { absent, ...was } = history.state; history.replaceState(was, ''); } // it exists now
+  if (reading() && nbody.dataset.id === id) openNoteView(id, { push: false, quiet: true });
+  else if (!reading() && !nq.value.trim()) findNotes();
+}
+
+// ---------- Photo : un tableau, un polycopié, rangé avec le journal du jour (POST /api/capture/photo, lib/capture-photo.js) ----------
+// Made smaller here first (2560 px, JPEG): fast on mobile data. Drawn on a canvas, turned upright by its EXIF
+// orientation, and sent without any of its metadata (place, phone). The PC encodes it again anyway.
+const PHOTO_SIDE = 2560;
+const MAX_PHOTO = 15 * 1024 * 1024; // lib/capture-photo.js
+const photos = { queue: [], busy: false, done: 0, total: 0 };
+async function shrinkPhoto(file) {
+  let pic = null;
+  let url = null;
+  try { pic = await createImageBitmap(file, { imageOrientation: 'from-image' }); } catch {
+    url = URL.createObjectURL(file); // a browser without this option: an <img> applies the orientation itself
+    const img = new Image();
+    img.src = url;
+    try { await img.decode(); pic = img; } catch { pic = null; }
+  }
+  try {
+    if (!pic) return file; // a format this browser does not draw (HEIC outside Safari): sent as it is, the PC says
+    const w = pic.naturalWidth || pic.width;
+    const h = pic.naturalHeight || pic.height;
+    const k = Math.min(1, PHOTO_SIDE / Math.max(w, h));
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(w * k));
+    c.height = Math.max(1, Math.round(h * k));
+    const g = c.getContext('2d');
+    g.fillStyle = '#fff'; // a transparent PNG: white, not black, in a JPEG
+    g.fillRect(0, 0, c.width, c.height);
+    g.drawImage(pic, 0, 0, c.width, c.height);
+    const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.85));
+    return blob && blob.size ? blob : file;
+  } finally {
+    pic?.close?.();
+    if (url) URL.revokeObjectURL(url);
+  }
+}
+const dataUrl = (blob) => new Promise((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(r.result); r.onerror = () => reject(r.error); r.readAsDataURL(blob); });
+// XMLHttpRequest, not fetch: the upload's progress
+function uploadPhoto(data, caption, progress) {
+  return new Promise((resolve, reject) => {
+    const x = new XMLHttpRequest();
+    x.open('POST', '/api/capture/photo');
+    x.setRequestHeader('Content-Type', 'application/json');
+    x.setRequestHeader('X-Cortex', '1');
+    x.upload.onprogress = (e) => { if (e.lengthComputable) progress(e.loaded / e.total); };
+    x.onload = () => {
+      let j = {};
+      try { j = JSON.parse(x.responseText); } catch { /* not JSON */ }
+      if (x.status >= 200 && x.status < 300) resolve(j);
+      else reject(Object.assign(new Error(j.error || `Erreur ${x.status}`), { status: x.status }));
+    };
+    x.onerror = () => reject(new TypeError('Failed to fetch')); // said by CortexErrors: no network, the PC off
+    x.send(JSON.stringify({ data, caption }));
+  });
+}
+function photoStatus(text, part) {
+  const box = $('#pup');
+  box.hidden = !text;
+  if (!text) return;
+  $('#pupText').textContent = text;
+  const bar = $('#pupBar');
+  if (part == null) bar.removeAttribute('value'); else bar.value = Math.round(part * 100);
+}
+// the photos chosen (one from the camera, or several from the gallery): sent one after the other; the text of the box
+// is the caption of the first one
+function addPhotos(files) {
+  const list = [...(files || [])];
+  if (!list.length) return;
+  const caption = q.value.trim();
+  const kept = caption.replace(/\r\n?/g, '\n').split('\n').map((l) => l.replace(/[\t ]+/g, ' ').trim()).filter(Boolean).join('\n');
+  if (kept.length > MAX_CAPTURE) { toast(`Légende trop longue : ${MAX_CAPTURE} caractères au plus (${kept.length} ici).`, 6000); return; }
+  if (caption) { q.value = ''; grow(); }
+  list.forEach((file, i) => photos.queue.push({ file, caption: i ? '' : caption }));
+  photos.total += list.length;
+  pumpPhotos();
+}
+async function pumpPhotos() {
+  if (photos.busy) return;
+  photos.busy = true;
+  let item;
+  while ((item = photos.queue.shift())) {
+    const which = photos.total > 1 ? ` ${photos.done + 1} sur ${photos.total}` : '';
+    try {
+      photoStatus(`Préparation de la photo${which}…`, null);
+      const blob = await shrinkPhoto(item.file);
+      if (blob.size > MAX_PHOTO) throw new Error(`Photo trop lourde : ${MAX_PHOTO / 1048576} Mo au plus.`);
+      const data = await dataUrl(blob);
+      photoStatus(`Envoi de la photo${which}…`, 0);
+      const r = await uploadPhoto(data, item.caption, (part) => photoStatus(`Envoi de la photo${which}… ${Math.round(part * 100)} %`, part));
+      photos.done++;
+      toast(photos.total > 1 ? `Photo ${photos.done} sur ${photos.total} ajoutée au journal du jour` : 'Photo ajoutée au journal du jour', 3000);
+      journalWritten(r.id);
+    } catch (e) {
+      if (e.status === 401) { location.replace('/login.html'); return; }
+      const left = photos.queue.length;
+      photos.queue = [];
+      if (item.caption && !q.value.trim()) { q.value = item.caption; grow(); } // the caption is not lost
+      toast(said(e).message + (left ? ` ${left} autre${left > 1 ? 's' : ''} photo${left > 1 ? 's' : ''} non envoyée${left > 1 ? 's' : ''}.` : ''), 8000);
+    }
+  }
+  photos.busy = false;
+  photos.done = 0;
+  photos.total = 0;
+  photoStatus('');
+}
+for (const id of ['#camIn', '#galIn']) {
+  $(id).addEventListener('change', (e) => { addPhotos(e.target.files); e.target.value = ''; }); // the same photo may be chosen again
+}
+$('#cam').addEventListener('click', () => $('#camIn').click());
+$('#gal').addEventListener('click', () => $('#galIn').click());
+// a photo of a note at full screen; a tap, « Fermer » or Échap closes it
+function showPhoto(img) {
+  if (!img || !img.complete || !img.naturalWidth) return; // not shown (online only, gone): nothing to enlarge
+  const box = $('#nphoto');
+  $('#nphotoImg').src = img.currentSrc || img.src;
+  $('#nphotoImg').alt = img.alt;
+  box.hidden = false;
+  $('#nphotoClose').focus();
+}
+function closePhoto() { $('#nphoto').hidden = true; $('#nphotoImg').removeAttribute('src'); }
+$('#nphoto').addEventListener('click', closePhoto);
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#nphoto').hidden) closePhoto(); });
+// an image the PC does not give (online only, not found): named, as before
+nbody.addEventListener('error', (e) => {
+  const img = e.target;
+  if (!(img instanceof HTMLImageElement) || !img.closest('.nphoto')) return;
+  const s = document.createElement('span');
+  s.className = 'nimg';
+  s.textContent = img.alt;
+  img.closest('.nphoto').replaceWith(s);
+}, true);
 
 // ---------- boutons ----------
 $('#f').addEventListener('submit', (e) => { e.preventDefault(); submit(q.value); });
