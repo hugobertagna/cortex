@@ -113,4 +113,14 @@ assert.strictEqual(fuses.runAsNode, true, 'RunAsNode stays on: mcp.js needs it')
 assert.strictEqual(fuses.enableNodeCliInspectArguments, false);
 assert.ok(/ELECTRON_RUN_AS_NODE/.test(fs.readFileSync(path.join(repo, 'lib', 'ai-claude.js'), 'utf8')), 'if mcp.js no longer needs it, turn RunAsNode off');
 
+// ---------- Windows programs by their full path in System32 (lib/win-tools.js), never by a name looked up ----------
+const WT = require(path.join(repo, 'lib', 'win-tools'));
+assert.strictEqual(WT.powershell({ SystemRoot: 'C:\\Windows' }), 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe');
+assert.strictEqual(WT.system32('reg.exe', { windir: 'D:\\WIN' }), 'D:\\WIN\\System32\\reg.exe');
+assert.strictEqual(WT.powershell({}), 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe');
+for (const f of ['secrets.js', 'cloud.js', 'office-pdf.js', 'term.js']) {
+  const src = fs.readFileSync(path.join(repo, 'lib', f), 'utf8');
+  assert.ok(!/(execFile|run|spawn)\(\s*'(powershell(\.exe)?|reg(\.exe)?)'/.test(src) && !/file: 'powershell\.exe'/.test(src), `${f} : PowerShell et reg par leur chemin complet`);
+}
+
 console.log('electron security OK');

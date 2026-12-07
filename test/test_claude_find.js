@@ -38,4 +38,21 @@ assert.strictEqual(bundledClaude([path.join(base, 'store')], 'claude'), null);
 fs.mkdirSync(path.join(base, 'faux', 'claude-code', '1.0.0', exe), { recursive: true });
 assert.strictEqual(bundledClaude([path.join(base, 'faux')], exe), null);
 
+// findClaude: a relative folder of the PATH (« . », « bin ») is never searched (it would run a claude of the current
+// folder); a folder given in full is. In a child process: findClaude keeps what it found.
+{
+  const { execFileSync } = require('child_process');
+  const work = path.join(base, 'cwd');
+  const home = path.join(base, 'home');
+  fs.mkdirSync(home, { recursive: true });
+  const name = process.platform === 'win32' ? 'claude.exe' : 'claude';
+  put('cwd', name);
+  put('cwd', 'bin', name);
+  const real = put('real', name);
+  const find = (PATH) => execFileSync(process.execPath, ['-e', `process.stdout.write(String(require(${JSON.stringify(repo + '/lib/ai-claude')}).findClaude()))`],
+    { cwd: work, encoding: 'utf8', env: { PATH, HOME: home, USERPROFILE: home, LOCALAPPDATA: home, APPDATA: home, XDG_CONFIG_HOME: home, SystemRoot: process.env.SystemRoot || '' } });
+  assert.strictEqual(find(['.', 'bin'].join(path.delimiter)), 'null', 'relative folders of the PATH: never searched');
+  assert.strictEqual(find(['.', path.join(base, 'real')].join(path.delimiter)), real, 'a folder given in full: found');
+}
+
 console.log('claude find: OK');
