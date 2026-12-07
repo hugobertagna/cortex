@@ -271,6 +271,7 @@ Icône terminal ou **Ctrl+²**. PowerShell (ou ton shell sous Linux/macOS) dans 
 | Ctrl+E | Éditer → Les deux → Lire |
 | Ctrl+J | Journal du jour |
 | Ctrl+Shift+M | Gérer les dossiers |
+| Ctrl+, | Réglages (apparence, rappels, mises à jour) |
 | Ctrl+B / I / K | Gras / italique / lien |
 
 ## Architecture

@@ -39,7 +39,8 @@ async function toggleVaultMenu() {
     <div class="vm-item" data-act="add">Brancher un dossier…</div>
     <div class="vm-item" data-act="manage">Gérer les dossiers…</div>
     <div class="vm-item" data-act="trash">Corbeille…</div>
-    <div class="vm-item" data-act="remote">Accès à distance…</div>`;
+    <div class="vm-item" data-act="remote">Accès à distance…</div>
+    <div class="vm-item" data-act="prefs">Réglages…</div>`;
   m.classList.remove('hidden');
 }
 $('#vaultBtn').addEventListener('click', toggleVaultMenu);
@@ -54,6 +55,7 @@ $('#vaultMenu').addEventListener('click', async (e) => {
   if (it.dataset.act === 'manage') return openVaultManager();
   if (it.dataset.act === 'trash') return openTrash();
   if (it.dataset.act === 'remote') return openRemote();
+  if (it.dataset.act === 'prefs') return openPrefs();
 });
 
 // ---------- mode serveur : réglé depuis ce PC seulement ----------

@@ -6,6 +6,7 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 ## [Non publié]
 
 ### Ajouté
+- **Une fenêtre Réglages** (menu du dossier de notes → **Réglages…**, ou Ctrl+,) rassemble les réglages de ce PC : l'apparence, les rappels et les mises à jour.
 - **Tests automatiques** : à chaque push, les suites de tests tournent sur Windows et sur Linux (GitHub Actions), pour voir tout de suite ce qu'un changement a cassé.
 
 ### Modifié

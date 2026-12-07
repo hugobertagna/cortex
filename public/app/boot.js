@@ -44,6 +44,7 @@ document.addEventListener('keydown', (e) => {
     s: () => { save(); flushDocSave(); }, p: openSwitcher, o: openSwitcher, n: () => openNewModal(), g: () => $('#btnGraph').click(), j: openDaily,
     e: () => setMode(state.mode === 'edit' ? 'split' : state.mode === 'split' ? 'read' : 'edit'),
     l: () => setPanel(!state.panel),
+    ',': () => openPrefs(),
   };
   if (k === 'w' && !e.shiftKey && !e.altKey) { e.preventDefault(); closeActiveTab(); return; }
   if (k === 't' && e.shiftKey && !e.altKey) { e.preventDefault(); reopenTab(); return; }

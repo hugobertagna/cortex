@@ -507,6 +507,14 @@ kbd { font: 10.5px var(--mono); color: var(--fg3); border: 1px solid var(--line2
 .acc-modal { padding-top: 6vh; }
 /* the trash: one line per deleted file, « Remettre à sa place » first */
 .acc-box.trash-box { width: min(620px, calc(100vw - 32px)); }
+.acc-box.prefs-box { width: min(620px, calc(100vw - 32px)); }
+.prefs-help { margin: 0 0 12px; color: var(--fg3); font-size: 12.5px; line-height: 1.5; text-wrap: pretty; }
+.prefs-sec { padding: 12px 0; border-top: 1px solid var(--line); }
+.prefs-sec h4 { margin: 0 0 8px; font-size: 13px; font-weight: 600; color: var(--fg); }
+.prefs-sec p { margin: 0 0 8px; color: var(--fg2); font-size: 12.5px; line-height: 1.5; }
+.prefs-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 4px 0; color: var(--fg2); }
+.prefs-row label { display: inline-flex; align-items: center; gap: 6px; }
+.prefs-row select, .prefs-row input[type="time"], .prefs-row input[type="number"] { background: var(--bg3); border: 1px solid var(--line2); border-radius: 6px; padding: 3px 6px; color: var(--fg); }
 .trash-help { margin: 0 0 12px; color: var(--fg3); font-size: 12.5px; line-height: 1.5; text-wrap: pretty; }
 .trash-list { display: flex; flex-direction: column; gap: 2px; }
 .trash-row { display: flex; align-items: center; gap: 10px; padding: 7px 6px 7px 8px; border-radius: 8px; color: var(--fg3); }
