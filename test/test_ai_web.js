@@ -17,6 +17,14 @@ assert.strictEqual(W.normalizeSite('https://www.Doctolib.fr/abc?x=1'), 'doctolib
 assert.strictEqual(W.normalizeSite('pas un site'), null);
 assert.strictEqual(W.normalizeSite('localhost'), null);
 assert.strictEqual(W.normalizeSite(''), null);
+// never an address nor a name of this PC or of a local network: Cortex's own server, a box, a NAS
+for (const s of ['127.0.0.1', 'http://127.0.0.1:4747/api/notes', '192.168.1.1', '127.1', '0x7f.0x1', '[::1]', 'http://[::1]:4747/', '2001:db8::1', 'https://a@127.0.0.1/',
+  'localhost', 'http://localhost:4747', 'cortex.localhost', 'nas.local', 'intranet.internal', 'box.lan', 'x.home.arpa', 'intranet', '127.0.0.1.nip.io', '10-0-0-1.sslip.io']) {
+  assert.strictEqual(W.normalizeSite(s), null, s);
+}
+for (const s of ['caf.fr', 'fr.wikipedia.org', 'service-public.fr', 'sncf-connect.com', 'xn--caf-dma.fr']) assert.strictEqual(W.normalizeSite(s), s);
+assert.deepStrictEqual(W.saveWeb(path.join(scratch, 'web-local'), { sites: ['caf.fr', '127.0.0.1', 'localhost:4747', 'nas.local'] }).sites, ['caf.fr'], 'the list keeps public sites only');
+assert.ok(W.DEFAULT_SITES.every((s) => W.normalizeSite(s) === s), 'the default list is clean');
 
 // saving normalizes, drops duplicates and invalid entries, keeps the order
 const saved = W.saveWeb(dir, { enabled: true, sites: ['caf.fr', 'CAF.fr', 'https://exemple.org/x', 'n importe quoi'] });
