@@ -120,6 +120,8 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   const interviews = new Interviews(profile);
   // the conversations with the assistant, kept in the local data to be reopened (lib/chats.js)
   const chats = new Chats(dataDir(VAULT_DIR));
+  // the reminders already shown, for every page of this PC (lib/reminders.js Shown)
+  const remShown = new remindersLib.Shown(dataDir(VAULT_DIR));
   const chatGen = new Map(); // chatId -> deletions: an answer that ends after its conversation was deleted is not kept
   const chatRuns = new Map(); // chatId -> answers being written (AbortController), stopped by a deletion
   const actions = new actionsLib.Actions();
@@ -1300,7 +1302,13 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     if (p === '/api/reminders' && m === 'GET') {
       const settings = remindersLib.settingsOf(accounts.settings().reminders);
       if (req.cortexRemote) return send(res, 200, { remote: true, settings, reminders: [] }); // no notification without a push service
-      return send(res, 200, { settings, reminders: remindersLib.forVault(vault, { accounts: accounts.list(), settings }), now: new Date().toISOString() });
+      return send(res, 200, { settings, reminders: remindersLib.unshown(remindersLib.forVault(vault, { accounts: accounts.list(), settings }), remShown), now: new Date().toISOString() });
+    }
+    // a page is about to show one: first: false when another page (the application, a browser, another port) did
+    if (p === '/api/reminders/shown' && m === 'POST') {
+      if (req.headers['x-cortex-chat']) return send(res, 403, { error: "Seule la page montre les rappels." });
+      if (req.cortexRemote) return send(res, 403, { error: 'Les rappels ne s\'affichent que sur le PC.' });
+      try { return send(res, 200, { first: remShown.claim((await readBody(req, 1024))?.id) }); } catch (e) { return send(res, 400, { error: e.status ? e.message : 'Rappel inconnu.' }); }
     }
     if (p === '/api/reminders/settings' && m === 'POST') {
       if (req.headers['x-cortex-chat']) return send(res, 403, { error: "Seul l'utilisateur règle ses rappels." });
@@ -1309,7 +1317,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       try { settings = remindersLib.validate(await readBody(req, 4 * 1024), accounts.settings().reminders); } catch (e) { return send(res, 400, { error: e.message }); }
       accounts._setSetting('reminders', settings);
       broadcast({ type: 'reminders' }); // the other pages of this PC read them again
-      return send(res, 200, { ok: true, settings, reminders: remindersLib.forVault(vault, { accounts: accounts.list(), settings }) });
+      return send(res, 200, { ok: true, settings, reminders: remindersLib.unshown(remindersLib.forVault(vault, { accounts: accounts.list(), settings }), remShown) });
     }
     if (p.startsWith('/api/tasks') || p === '/api/projects') {
       if (p === '/api/tasks' && m === 'GET') { // what the assistant lists (mcp.js list_tasks)

@@ -1,22 +1,17 @@
 /* Rappels (lib/reminders.js): an appointment that comes, the summary of the morning, the eve of a test, shown as
    notifications of this PC while Cortex is open (even minimized). The server says which ones are due (GET
    /api/reminders: the next 24 hours, read again every 5 minutes and when the home page changes); the page keeps one
-   timer per reminder and shows each one once: the ids shown stay 48 h in localStorage, shared by the tabs, and a
-   Web Lock keeps two tabs from showing the same one. In the application (Electron) a notification needs no
-   permission; in a browser, it is asked only by the button « Activer » of Réglages, never by itself. Refused or
-   impossible: a discreet toast while the page is on screen. A click brings Cortex to the front and opens the home
+   timer per reminder and shows each one once: before showing it, the page asks the server (POST /api/reminders/shown,
+   ids kept 48 h in the local data of this folder of notes), which answers first: false when another page showed it
+   (another tab, the application and a browser together, a page on another port); the page also keeps its own ids
+   in memory (Cortex not answering: shown here rather than missed, never twice here). In the application (Electron)
+   a notification needs no permission; in a browser, it is asked only by the button « Activer » of Réglages, never
+   by itself. Refused or impossible: a discreet toast while the page is on screen. A click brings Cortex to the front and opens the home
    page, or the note of the homework. Settings: section #prefsReminders of Réglages (settings.json of this PC). */
 'use strict';
-const REM_KEEP = 48 * 3600e3; // how long an id shown is remembered
-const remState = { list: [], settings: null, remote: false, timers: [], poll: null, again: null, toasts: [] };
+// shown: the ids this page showed (or another page did, said by the server), never shown again by this page
+const remState = { list: [], settings: null, remote: false, timers: [], poll: null, again: null, toasts: [], shown: new Set() };
 const canNotify = () => typeof Notification === 'function' && Notification.permission === 'granted';
-
-// the ids already shown (here or in another tab), those of the last 48 hours
-function remShown() {
-  const now = Date.now();
-  return Object.fromEntries(Object.entries(store.get('remShown', {}) || {}).filter(([, t]) => typeof t === 'number' && now - t < REM_KEEP));
-}
-function remMark(id) { store.set('remShown', { ...remShown(), [id]: Date.now() }); }
 
 async function loadReminders() {
   let r;
@@ -32,20 +27,20 @@ function refreshReminders() { clearTimeout(remState.again); remState.again = set
 function scheduleReminders() {
   remState.timers.forEach(clearTimeout);
   remState.timers = [];
-  const shown = remShown();
   for (const r of remState.list) {
-    if (shown[r.id]) continue;
+    if (remState.shown.has(r.id)) continue;
     remState.timers.push(setTimeout(() => fireReminder(r), Math.max(0, Date.parse(r.at) - Date.now())));
   }
 }
 async function fireReminder(r) {
   // missed by more than 10 minutes (the PC was asleep), or the morning is over: not any more
-  if (Date.now() > Date.parse(r.until)) return;
-  const once = () => {
-    if (remShown()[r.id]) return; // another tab showed it
-    if (showReminder(r)) remMark(r.id); // else shown nowhere: tried again when the page comes back on screen
-  };
-  try { if (navigator.locks) await navigator.locks.request('cortex-reminders', once); else once(); } catch { /* the page is closing */ }
+  if (Date.now() > Date.parse(r.until) || remState.shown.has(r.id)) return;
+  // nowhere to show it now (no notification, the page hidden): tried again when the page comes back on screen
+  if (!canNotify() && document.visibilityState !== 'visible') return;
+  remState.shown.add(r.id); // before the request: two rounds of this page never both show it
+  let first = true;
+  try { first = (await api('/api/reminders/shown', { method: 'POST', body: { id: r.id } })).first !== false; } catch { /* Cortex does not answer: shown here rather than missed */ }
+  if (first) showReminder(r); // else another page of this PC showed it
 }
 // a notification of the system, else a toast while the page is on screen; false: shown nowhere
 function showReminder(r) {

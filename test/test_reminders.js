@@ -308,8 +308,53 @@ const fake = http.createServer((req, res) => {
     assert.deepStrictEqual((await api('/api/reminders')).reminders, []);
     await api('/api/reminders/settings', 'POST', { ...R.DEFAULTS });
     assert.deepStrictEqual((await api('/api/reminders')).settings, R.DEFAULTS);
+
+    // shown once for every page of this PC: the server keeps the ids (another tab, the application and a browser)
+    const before = (await api('/api/reminders')).reminders;
+    const dent = before.find((r) => r.title === 'Dentiste');
+    const shownAt = (id, h = {}) => api('/api/reminders/shown', 'POST', { id }, h);
+    assert.strictEqual((await shownAt(dent.id, { 'X-Cortex-Chat': 'c1' })).status, 403, 'never the assistant');
+    for (const bad of [undefined, 'ev:zz', 'Dentiste', 'morning:demain', 'ev:0123456789/..', ['ev:0123456789'], 'x'.repeat(2000)]) assert.strictEqual((await shownAt(bad)).status, 400, JSON.stringify(bad));
+    assert.strictEqual((await fetch(srv.url + '/api/reminders/shown', { method: 'POST', body: JSON.stringify({ id: dent.id }) })).status, 403, 'no X-Cortex: refused');
+    assert.deepStrictEqual(await shownAt(dent.id), { status: 200, first: true }, 'the first page shows it');
+    assert.deepStrictEqual(await shownAt(dent.id), { status: 200, first: false }, 'another page: not twice');
+    assert.deepStrictEqual((await api('/api/reminders')).reminders.map((r) => r.id), before.filter((r) => r !== dent).map((r) => r.id), 'a page reloaded does not get it back');
+    assert.strictEqual((await shownAt('morning:' + td)).first, true);
+    const kept = JSON.parse(fs.readFileSync(path.join(require(repo + '/lib/items').dataDir(root), 'reminders-shown.json'), 'utf8'));
+    assert.deepStrictEqual(Object.keys(kept).sort(), [dent.id, 'morning:' + td].sort(), 'in the local data of this PC');
+    assert.ok(!fs.readdirSync(root).some((f) => /remind/i.test(f)), 'never in the folder of notes');
   } finally {
     await srv.close?.();
+  }
+
+  // Cortex started again on another port (4747 taken: the page has another origin, another localStorage): the
+  // reminders shown before stay shown
+  {
+    const again = await require(repo + '/server').startServer({ vaultDir: root, port: 0, log: () => {} });
+    try {
+      const shown = JSON.parse(fs.readFileSync(path.join(require(repo + '/lib/items').dataDir(root), 'reminders-shown.json'), 'utf8'));
+      const ids = (await (await fetch(again.url + '/api/reminders')).json()).reminders.map((r) => r.id);
+      assert.ok(ids.length && !ids.some((id) => shown[id]), 'not given again');
+      const r = await fetch(again.url + '/api/reminders/shown', { method: 'POST', headers: { 'X-Cortex': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ id: Object.keys(shown)[0] }) });
+      assert.strictEqual((await r.json()).first, false, 'not shown twice');
+    } finally {
+      await again.close?.();
+    }
+  }
+  // the ids shown: per folder of notes (its own local data), 48 hours, shared by two Cortex of the same folder
+  {
+    const { dataDir } = require(repo + '/lib/items');
+    const t = Date.parse('2026-12-07T07:30:00Z');
+    const a = new R.Shown(dataDir(path.join(scratch, 'rem-a')));
+    const b = new R.Shown(dataDir(path.join(scratch, 'rem-a')));
+    const other = new R.Shown(dataDir(path.join(scratch, 'rem-b')));
+    assert.deepStrictEqual([a.claim('morning:2026-12-07', t), b.claim('morning:2026-12-07', t + 1000), other.claim('morning:2026-12-07', t + 2000)], [true, false, true], 'the same folder: once; another folder: its own morning');
+    assert.strictEqual(a.claim('morning:2026-12-07', t + R.KEEP - 1000), false);
+    assert.strictEqual(a.claim('morning:2026-12-07', t + R.KEEP + 1000), true, 'forgotten after 48 hours');
+    assert.strictEqual(R.KEEP, 48 * 3600e3);
+    const mem = new R.Shown(null); // the local data cannot be written: kept in memory
+    assert.deepStrictEqual([mem.claim('eve:2026-12-07', t), mem.claim('eve:2026-12-07', t)], [true, false]);
+    assert.deepStrictEqual(R.unshown([{ id: 'eve:2026-12-07' }, { id: 'eve:2026-12-08' }], mem).map((r) => r.id), ['eve:2026-12-08']);
   }
 
   // ---------- mode serveur: a phone has no reminders, and does not set them ----------
@@ -326,6 +371,7 @@ const fake = http.createServer((req, res) => {
     const r = await (await fetch(rbase + '/api/reminders', { headers: { ...far, Cookie: cookie } })).json();
     assert.deepStrictEqual([r.remote, r.reminders], [true, []]);
     assert.strictEqual((await post('/api/reminders/settings', { on: false }, { ...far, Cookie: cookie })).status, 403);
+    assert.strictEqual((await post('/api/reminders/shown', { id: 'morning:2026-12-07' }, { ...far, Cookie: cookie })).status, 403);
     assert.strictEqual((await (await fetch(rbase + '/api/reminders')).json()).remote, undefined, 'on the PC itself: its reminders');
   } finally {
     await rsrv.close?.();
@@ -343,7 +389,10 @@ const fake = http.createServer((req, res) => {
   assert.strictEqual(page.match(/requestPermission/g).length, 1);
   assert.match(page, /\$\('#remAllow'\)\.addEventListener\('click', async \(\) => \{\n\s+try \{ await Notification\.requestPermission\(\)/);
   assert.match(page, /tag: r\.id/, 'tag = id: the system shows it once too');
-  assert.match(page, /REM_KEEP = 48 \* 3600e3/);
+  // shown once: the server is asked first (every page of this PC), the page keeps its own ids in memory too
+  assert.match(page, /api\('\/api\/reminders\/shown', \{ method: 'POST', body: \{ id: r\.id \} \}\)/);
+  assert.match(page, /if \(remState\.shown\.has\(r\.id\)\) continue;/);
+  assert.ok(page.indexOf('remState.shown.add(r.id)') < page.indexOf("api('/api/reminders/shown'"), 'marked here before the request');
   assert.ok(!/#[0-9a-f]{3,6}\b|rgba?\(/i.test(page), 'no colour written here');
   assert.match(read('public/app/boot.js'), /startReminders\(\)/);
   assert.match(read('electron/preload.js'), /showWindow: \(\) => ipcRenderer\.invoke\('cortex:show-window'\)/);
