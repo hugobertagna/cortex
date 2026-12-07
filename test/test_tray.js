@@ -4,6 +4,7 @@
 // text: Electron does not run here), the section of Réglages, then the capture page in Chromium in both themes: a
 // task through the route of the home bar, a quick note in the journal of the day.
 'use strict';
+/* global document, getComputedStyle -- dans page.evaluate, côté page */
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
