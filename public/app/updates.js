@@ -26,19 +26,32 @@ function renderUpdates(v) {
   }
   renderUpdPrefs();
 }
-$('#updActs').addEventListener('click', async (e) => {
-  const act = e.target.closest('[data-upd]')?.dataset.upd;
+// an action of the band or of Réglages (btn: the button clicked, disabled while it runs)
+async function updDo(act, btn) {
   if (!act || !updApi) return;
   const v = updState.view;
   if (act === 'notes') { updState.notes = !updState.notes; renderUpdates(v); return; }
-  if (act === 'open') { window.cortexApp.openExternal(v?.band?.url || v?.releases); return; }
+  if (act === 'open') { window.cortexApp.openExternal(v?.latest?.url || v?.releases); return; }
   if (act === 'later') { updState.notes = false; renderUpdates(await updApi.later()); return; }
-  if (act === 'download') { e.target.disabled = true; updApi.download(); return; } // the progress comes through onChange
+  if (btn) btn.disabled = true; // never twice
+  if (act === 'download') {
+    // the progress comes through onChange; refused (nothing newer after all, already downloading): the state as it is
+    if (!await updApi.download()) renderUpdates(await updApi.state());
+    return;
+  }
   if (act === 'install') {
     // what waits is written first (a note, a Word document…); a document that could not be: nothing is installed now
-    if (!await leaveCurrent()) { toast('Le document ouvert n\'est pas encore enregistré : Cortex redémarrera après.', 4000); return; }
-    updApi.install();
+    if (!await leaveCurrent()) {
+      toast('Le document ouvert n\'a pas pu être enregistré : enregistre-le, puis clique à nouveau sur « Redémarrer pour installer ».', 6000);
+      if (btn) btn.disabled = false;
+      return;
+    }
+    if (!await updApi.install()) renderUpdates(await updApi.state());
   }
+}
+$('#updActs').addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-upd]');
+  if (btn && !btn.disabled) updDo(btn.dataset.upd, btn);
 });
 
 // ---------- Réglages → Mises à jour ----------
@@ -49,6 +62,10 @@ function renderUpdPrefs() {
   $('#updAuto').checked = v.enabled;
   $('#updAuto').disabled = v.mode === 'source';
   $('#updCheck').disabled = !v.canCheck;
+  $('#updGo').hidden = !v.action; // the band's action, even when « Plus tard » hid it
+  $('#updGo').textContent = v.action?.label || '';
+  $('#updGo').dataset.upd = v.action?.act || '';
+  $('#updGo').disabled = false;
   $('#updState').textContent = v.status;
   $('#updState').classList.toggle('warn', Boolean(v.error));
   $('#updHow').textContent = v.how;
@@ -58,11 +75,12 @@ if (updApi) {
   onPrefsOpen('#prefsUpdates', async (section) => {
     section.innerHTML = `<h4 id="updTitle">Mises à jour</h4>
       <div class="prefs-row">Version actuelle : <b id="updVersion"></b></div>
-      <div class="prefs-row"><label><input type="checkbox" id="updAuto"> Chercher les mises à jour</label><button type="button" class="btn-ghost small" id="updCheck">Chercher maintenant</button></div>
+      <div class="prefs-row"><label><input type="checkbox" id="updAuto"> Chercher les mises à jour</label><button type="button" class="btn-ghost small" id="updCheck">Chercher maintenant</button><button type="button" class="upd-go" id="updGo" hidden></button></div>
       <p class="prefs-help" id="updState" role="status"></p>
       <p class="prefs-help" id="updHow"></p>
       <p class="prefs-help">Cortex ne demande qu'à GitHub, où il est publié, s'il existe une version plus récente, sans rien envoyer sur toi.</p>`;
     $('#updAuto').addEventListener('change', async () => renderUpdates(await updApi.setEnabled($('#updAuto').checked)));
+    $('#updGo').addEventListener('click', (e) => updDo(e.currentTarget.dataset.upd, e.currentTarget));
     $('#updCheck').addEventListener('click', async () => {
       $('#updCheck').disabled = true;
       $('#updState').textContent = 'Recherche d\'une nouvelle version…';

@@ -220,6 +220,7 @@ ipcMain.handle('cortex:print-docx', async (e, id) => {
 let upd = null; // the state (lib/updates.js)
 let updater = null; // electron-updater's autoUpdater, in the installed copy only
 let installing = false; // « Redémarrer pour installer »: the window closes first, so that the page writes what waits
+let checking = null; // the check under way (a promise): « Mettre à jour » clicked meanwhile waits for its end
 function setUpd(ev) {
   const before = upd;
   upd = updates.next(upd, ev);
@@ -228,13 +229,18 @@ function setUpd(ev) {
 function sendUpd() {
   if (win && !win.isDestroyed() && isApp(win.webContents.getURL())) win.webContents.send('cortex:updates', updates.view(upd));
 }
-async function checkUpdates({ manual = false } = {}) {
-  if (!upd || !updates.shouldCheck(upd, { manual })) return;
+function checkUpdates({ manual = false } = {}) {
+  if (!upd || !updates.shouldCheck(upd, { manual })) return checking || Promise.resolve();
+  checking = runCheck(manual).finally(() => { checking = null; });
+  return checking;
+}
+async function runCheck(manual) {
+  setUpd({ type: 'checking', manual }); // manual: « Chercher maintenant » shows again a version hidden by « Plus tard »
   if (updater) {
     try { await updater.checkForUpdates(); } catch { /* said by the 'error' event */ }
+    if (upd.phase === 'checking') setUpd({ type: 'error', error: new Error('no answer from electron-updater') }); // never stuck on « Recherche… »
     return;
   }
-  setUpd({ type: 'checking' });
   try {
     const ses = session.fromPartition('cortex-updates', { cache: false }); // no cookie nor cache shared with the window
     const r = await ses.fetch(updates.LATEST_API, { headers: updates.API_HEADERS, signal: AbortSignal.timeout(20000) });
@@ -288,7 +294,9 @@ ipcMain.handle('cortex:updates-later', (e) => {
   return updates.view(upd);
 });
 ipcMain.handle('cortex:updates-download', async (e) => {
-  if (!fromApp(e) || !updater || upd.phase !== 'available') return false;
+  if (!fromApp(e) || !updater || !upd || !updates.canDownload(upd)) return false;
+  if (upd.phase === 'checking') await checking; // a check every 6 h is under way: the click waits for its answer
+  if (upd.phase !== 'available') return false; // nothing newer after all, or already downloading (a second click)
   setUpd({ type: 'download' });
   try { await updater.downloadUpdate(); } catch (err) { if (upd.phase === 'downloading') setUpd({ type: 'error', error: err }); }
   return true;
@@ -347,7 +355,7 @@ function createWindow() {
       buttons: ['Rester', 'Quitter sans enregistrer'],
     });
     if (choice === 1) e.preventDefault(); // here preventDefault means: ignore beforeunload and close
-    else installing = false; // « Rester »: no update installed now (it still installs when Cortex quits)
+    else if (installing) { installing = false; sendUpd(); } // « Rester »: no update installed now (it still installs when Cortex quits); the band's button comes back
   });
 
   // External links -> default browser; never navigate the app window away.

@@ -110,11 +110,24 @@ assert.deepStrictEqual(band.actions, [{ act: 'download', label: 'Mettre à jour'
 assert.strictEqual(band.notes, nt, 'les notes, en texte');
 assert.strictEqual(U.statusOf(s, T0), 'Cortex 1.9.0 est disponible.');
 assert.strictEqual(U.shouldCheck(s), true, 'une version plus récente encore peut sortir');
+assert.deepStrictEqual(U.view(s, T0).action, { act: 'download', label: 'Mettre à jour' }, 'Réglages a aussi le bouton');
 // « Plus tard »: the band goes, for this version
 const later = U.next(s, { type: 'later' });
 assert.strictEqual(U.bandOf(later), null);
-assert.strictEqual(U.bandOf(U.next(later, { type: 'available', version: '1.9.0', notes: '' }, T0)), null, 'la même version reste cachée');
+assert.strictEqual(U.bandOf(U.next(U.next(later, { type: 'checking' }), { type: 'available', version: '1.9.0', notes: '' }, T0)), null, 'la vérification des 6 h ne la remontre pas');
 assert.ok(U.bandOf(U.next(later, { type: 'available', version: '1.9.1', notes: '' }, T0)), 'une version plus récente revient');
+// … but the user may change their mind: Réglages keeps « Mettre à jour », « Chercher maintenant » brings the band back
+assert.deepStrictEqual(U.view(later, T0).action, { act: 'download', label: 'Mettre à jour' }, 'Réglages garde « Mettre à jour » après « Plus tard »');
+const again = U.next(U.next(later, { type: 'checking', manual: true }), { type: 'available', version: '1.9.0', notes: '' }, T0);
+assert.deepStrictEqual(U.bandOf(again).actions[0], { act: 'download', label: 'Mettre à jour' }, '« Chercher maintenant » remontre la bande');
+assert.strictEqual(U.next(later, { type: 'download' }).later, null, 'Mettre à jour depuis Réglages : la progression dans la bande');
+// « Mettre à jour » clicked while the check of every 6 h runs: the band keeps its button, main.js waits for the check
+const recheck = U.next(s, { type: 'checking' });
+assert.strictEqual(U.bandOf(recheck).actions[0].act, 'download');
+assert.strictEqual(U.canDownload(recheck), true, 'un clic pendant une vérification n\'est pas perdu');
+assert.strictEqual(U.canDownload(s), true);
+assert.strictEqual(U.canDownload(U.initial({ mode: 'installed', current: '1.8.0' })), false, 'rien de connu');
+assert.strictEqual(U.canDownload({ ...s, mode: 'portable' }), false, 'la portable ne télécharge rien');
 // a later check fails while a version waits: the band stays, the error goes to Réglages only
 let failed = U.next(s, { type: 'checking' });
 failed = U.next(failed, { type: 'error', error: new Error('net::ERR_INTERNET_DISCONNECTED') }, T0);
@@ -142,12 +155,18 @@ assert.strictEqual(U.bandOf(dlErr).text, 'Cortex 1.9.0 est disponible · le tél
 assert.deepStrictEqual(U.bandOf(dlErr).actions[0], { act: 'download', label: 'Réessayer' });
 assert.match(U.statusOf(dlErr, T0), /Le téléchargement n'a pas abouti : Pas de connexion/);
 assert.strictEqual(U.next(dlErr, { type: 'download' }).phase, 'downloading', 'réessayer');
+assert.strictEqual(U.view(dlErr, T0).action.act, 'download');
+assert.strictEqual(U.view(s, T0).action, null, 'pendant le téléchargement : la progression, pas de bouton');
 // downloaded: « Redémarrer pour installer »
 s = U.next(s, { type: 'downloaded', version: '1.9.0' });
 assert.strictEqual(s.phase, 'downloaded');
 band = U.bandOf(s);
-assert.strictEqual(band.text, 'Cortex 1.9.0 est prêt. Sinon, il s\'installera quand tu quitteras Cortex.');
+assert.strictEqual(band.text, 'Cortex 1.9.0 est prêt : il s\'installera au redémarrage');
+assert.ok(band.text.length <= 60, 'court : la bande tient à 760 px avec ses boutons');
 assert.deepStrictEqual(band.actions, [{ act: 'install', label: 'Redémarrer pour installer' }, { act: 'later', label: 'Plus tard' }]);
+assert.strictEqual(U.canDownload(s), false, 'téléchargée : plus de téléchargement');
+assert.strictEqual(U.bandOf(U.next(s, { type: 'later' })), null);
+assert.deepStrictEqual(U.view(U.next(s, { type: 'later' }), T0).action, { act: 'install', label: 'Redémarrer pour installer' }, 'après « Plus tard », Réglages garde l\'installation');
 assert.strictEqual(U.shouldCheck(s, { manual: true }), false, 'téléchargée : plus de vérification');
 assert.strictEqual(U.next(s, { type: 'none' }), s, 'une vérification tardive n\'efface pas ce qui est téléchargé');
 assert.strictEqual(U.next(s, { type: 'checking' }), s);
@@ -170,6 +189,26 @@ assert.strictEqual(U.statusOf(o, T0), 'Dernière vérification impossible (à 14
 assert.strictEqual(U.view(o, T0).error, 'Pas de connexion à GitHub (pas de réseau ?).');
 assert.strictEqual(U.shouldCheck(o), true, 'la suivante a lieu');
 assert.strictEqual(U.next(o, { type: 'unknown' }), o);
+
+// every band that offers « Mettre à jour » is one that main.js accepts (canDownload), whatever happened before
+{
+  const evs = [{ type: 'checking' }, { type: 'checking', manual: true }, { type: 'available', version: '1.9.0' }, { type: 'none' }, { type: 'download' },
+    { type: 'progress', percent: 50 }, { type: 'downloaded', version: '1.9.0' }, { type: 'error', error: new Error('x') }, { type: 'later' }];
+  const seen = new Set();
+  let todo = [U.initial({ mode: 'installed', current: '1.8.0' })];
+  while (todo.length) { // every state reachable from the start (the checked time does not change: T0)
+    const st = todo.pop();
+    const b = U.bandOf(st), a = U.prefsActionOf(st);
+    if (b?.actions.some((x) => x.act === 'download') || a?.act === 'download') assert.ok(U.canDownload(st), 'bouton sans effet : ' + JSON.stringify(st));
+    if (b?.actions.some((x) => x.act === 'install') || a?.act === 'install') assert.strictEqual(st.phase, 'downloaded');
+    for (const ev of evs) {
+      const n = U.next(st, ev, T0);
+      const k = JSON.stringify(n);
+      if (!seen.has(k)) { seen.add(k); todo.push(n); }
+    }
+  }
+  assert.ok(seen.size > 20);
+}
 
 // --- turned off: no automatic check, « Chercher maintenant » still checks once
 let off = U.initial({ mode: 'installed', enabled: false, current: '1.8.0' });
@@ -199,6 +238,10 @@ assert.strictEqual(band.notes, '• Nouveau : truc');
 assert.strictEqual(U.next(p, { type: 'download' }), p, 'la version portable ne télécharge rien');
 assert.match(U.statusOf(p, T0), /page des versions/);
 const pv = U.view(p, T0);
+assert.deepStrictEqual(pv.action, { act: 'open', label: 'Voir la page des versions', url: U.RELEASES_PAGE + '/tag/v1.9.0' }, 'Réglages : le lien, même après « Plus tard »');
+assert.deepStrictEqual(U.view(U.next(p, { type: 'later' }), T0).action, pv.action);
+assert.strictEqual(U.view(U.initial({ mode: 'portable', current: '1.8.0' }), T0).action, null);
+assert.strictEqual(U.view(src).action, null);
 assert.strictEqual(pv.modeLabel, 'version portable');
 assert.match(pv.how, /tu la télécharges toi-même/);
 assert.strictEqual(pv.releases, U.RELEASES_PAGE);
@@ -243,6 +286,23 @@ assert.ok(dumped.split('\n').includes('path: Cortex-Setup-1.9.0.exe') && dumped.
 // --- CONTRIBUTING.md: how to sign, and why no publisherName yet
 const contrib = read('CONTRIBUTING.md');
 for (const w of ['CSC_LINK', 'CSC_KEY_PASSWORD', 'Trusted Signing', 'SmartScreen', 'publisherName']) assert.ok(contrib.includes(w), `CONTRIBUTING.md parle de ${w}`);
+const signSection = contrib.slice(contrib.indexOf('## Signer l\'installeur'), contrib.indexOf('## Les tests automatiques'));
+assert.ok(signSection.includes('scripts/release-notes.js') && /retire[^.]*README/.test(signSection), 'une fois signé : les notes de version et le README ne disent plus « pas signé »');
+
+// --- the release notes (also the « Nouveautés » of the band): « pas signé » only without a certificate
+const { execFileSync } = require('child_process');
+const notesOf = (...a) => execFileSync(process.execPath, [path.join(repo, 'scripts', 'release-notes.js'), ...a], { encoding: 'utf8' });
+const lastVersion = /^## \[(\d+\.\d+\.\d+)\]/m.exec(read('CHANGELOG.md'))[1];
+assert.match(notesOf(lastVersion), /L'exe n'est pas signé/);
+assert.doesNotMatch(notesOf(lastVersion, '--signed'), /pas signé|SmartScreen/, 'signé : plus d\'avertissement');
+assert.match(notesOf('--signed', 'v' + lastVersion), /Cortex-Setup-/);
+assert.ok(yml.includes('node scripts/release-notes.js "$GITHUB_REF_NAME" ${{ secrets.CSC_LINK != \'\' && \'--signed\' || \'\' }}'), 'release.yml : --signed avec le certificat');
+
+// --- README: what a check contacts, said exactly (latest.yml comes from GitHub's file servers)
+const readme = read('README.md');
+const privacy = readme.slice(readme.indexOf('Les mises à jour ne contactent que GitHub'));
+assert.ok(/latest\.yml/.test(privacy.split('\n')[0]) && /githubusercontent\.com/.test(privacy.split('\n')[0]), 'README : une vérification lit latest.yml sur les serveurs de fichiers de GitHub');
+assert.ok(!/au téléchargement, les serveurs de fichiers/.test(readme));
 
 // --- electron/main.js and preload.js: what the page may call, and how
 const main = read('electron/main.js');
@@ -270,7 +330,11 @@ assert.ok(allowed.some((a) => (U.RELEASES_PAGE + '/tag/v1.9.0').startsWith(a)));
 assert.ok(!allowed.some((a) => 'https://github.com/hugobertagna/cortex/issues'.startsWith(a)));
 // « Redémarrer pour installer »: the window closes first; « Rester » keeps Cortex open and installs nothing
 assert.ok(/installing = true;\s*\n\s*if \(win\) win\.close\(\)/.test(main));
-assert.ok(/else installing = false;/.test(main));
+assert.ok(/else if \(installing\) \{ installing = false; sendUpd\(\); \}/.test(main), '« Rester » : le bouton de la bande revient');
+// « Mettre à jour » during a check: accepted (canDownload), after the check
+const dl = main.slice(main.indexOf("ipcMain.handle('cortex:updates-download'"));
+assert.ok(/!updates\.canDownload\(upd\)\) return false;[^\n]*\n\s*if \(upd\.phase === 'checking'\) await checking;[^\n]*\n\s*if \(upd\.phase !== 'available'\) return false;/.test(dl), 'un clic pendant une vérification attend sa fin');
+assert.ok(/setUpd\(\{ type: 'checking', manual \}\)/.test(main), '« Chercher maintenant » est une vérification manuelle');
 assert.ok(/if \(installing && updater\) \{[\s\S]*?updater\.quitAndInstall\(true, true\)/.test(main));
 
 // --- the page: its ids, its place in index.html, text only
@@ -286,9 +350,15 @@ assert.ok(/function startUpdates\(\) \{\s*\n\s*if \(!updApi\) return;/.test(page
 assert.ok(read('public/app/boot.js').includes('startUpdates();'));
 assert.ok(page.includes("$('#updText').textContent = b.text") && page.includes("$('#updNotes').textContent = b.notes"), 'texte et notes en texte');
 assert.ok(!/innerHTML = [^;]*b\.(text|notes)/.test(page), 'jamais les notes en HTML');
-assert.ok(/await leaveCurrent\(\)[\s\S]{0,200}updApi\.install\(\)/.test(page), 'ce qui attend est écrit avant de redémarrer');
+assert.ok(/await leaveCurrent\(\)[\s\S]{0,300}updApi\.install\(\)/.test(page), 'ce qui attend est écrit avant de redémarrer');
+assert.ok(/if \(btn\) btn\.disabled = true;[\s\S]*await leaveCurrent\(\)/.test(page), '« Redémarrer pour installer » désactivé pendant l\'enregistrement (pas deux fois)');
+assert.ok(!/redémarrera après/.test(page), 'pas de redémarrage promis qui n\'aurait pas lieu');
+assert.ok(/clique à nouveau sur « Redémarrer pour installer »/.test(page));
+assert.ok(/if \(!await updApi\.download\(\)\) renderUpdates\(await updApi\.state\(\)\)/.test(page), 'un téléchargement refusé : le bouton revient');
+assert.ok(page.includes('id="updGo"') && /\$\('#updGo'\)\.hidden = !v\.action/.test(page), 'Réglages : le bouton de la version qui attend');
 const css = read('public/style.css').split('\n').filter((l) => /^\.upd-|^\.prefs-sec p\.warn/.test(l));
 assert.ok(css.length >= 8);
 for (const l of css) assert.ok(!/#[0-9a-f]{3,8}\b|rgba?\(/i.test(l), 'pas de couleur écrite en dur : ' + l);
+assert.ok(!/ellipsis|nowrap/.test(css.find((l) => l.startsWith('.upd-text'))), 'le texte de la bande passe à la ligne, jamais coupé (fenêtre étroite)');
 
 console.log('updates: OK');

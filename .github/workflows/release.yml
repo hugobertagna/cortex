@@ -26,9 +26,10 @@ jobs:
           if [ "$v" != "$GITHUB_REF_NAME" ]; then echo "Le tag $GITHUB_REF_NAME ne correspond pas à package.json ($v)"; exit 1; fi
       - run: npm ci
       - run: npm run check
+      # --signed (certificate in the secrets, the same condition as the build below): no « L'exe n'est pas signé »
       - name: Notes de version
         shell: bash
-        run: node scripts/release-notes.js "$GITHUB_REF_NAME" > release-notes.md
+        run: node scripts/release-notes.js "$GITHUB_REF_NAME" ${{ secrets.CSC_LINK != '' && '--signed' || '' }} > release-notes.md
       # Signature : avec les secrets CSC_LINK (le certificat .pfx en base64) et CSC_KEY_PASSWORD, electron-builder
       # signe l'installeur, la version portable et Cortex.exe ; sans eux, rien n'est signé. Voir CONTRIBUTING.md.
       - name: Installeur et version portable

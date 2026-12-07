@@ -88,6 +88,7 @@ Il faut un certificat de signature de code (« code signing », OV ou EV) d'une 
    Remove-Item cortex.pfx.b64
    ```
 3. Au tag suivant, l'étape « Installeur et version portable » affiche « Certificat présent : les exe sont signés » : electron-builder lit `CSC_LINK` et `CSC_KEY_PASSWORD` et signe `Cortex.exe`, l'installeur et la version portable. Sans ces secrets, elle garde `CSC_IDENTITY_AUTO_DISCOVERY=false` et ne signe rien. Vérifie sur un PC : clic droit sur l'installeur → *Propriétés* → *Signatures numériques*.
+4. Les notes de la release (étape « Notes de version ») perdent d'elles-mêmes l'avertissement « L'exe n'est pas signé » : `release.yml` passe `--signed` à `scripts/release-notes.js` dès que `CSC_LINK` existe. Le README, lui, ne change pas tout seul : une fois la première version signée publiée, retire son paragraphe « L'exe n'est pas signé… » sous « Option 1 — Télécharger » (celui de « Option 2 — Compiler » reste vrai : un exe construit chez soi n'est pas signé).
 
 Ne mets jamais le `.pfx` ni son mot de passe dans le dépôt.
 
@@ -98,6 +99,7 @@ Le service de signature de Microsoft : pas de matériel, un abonnement mensuel, 
 1. Dans `package.json`, `build.win.azureSignOptions` : `publisherName` (le nom exact du certificat), `endpoint` (ex. `https://weu.codesigning.azure.net`), `codeSigningAccountName`, `certificateProfileName`.
 2. Secrets du dépôt `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`, passés en `env` à l'étape « Installeur et version portable » de `release.yml` (electron-builder les lit).
 3. Dans ce cas, `CSC_LINK` reste vide : l'étape garde `CSC_IDENTITY_AUTO_DISCOVERY=false`, et electron-builder signe par Azure.
+4. Toujours parce que `CSC_LINK` est vide, l'étape « Notes de version » ne sait pas que les exe sont signés : remplace sa condition par `secrets.AZURE_CLIENT_ID != ''`, et retire du README le paragraphe « L'exe n'est pas signé… » de « Option 1 — Télécharger ».
 
 ### Pourquoi pas de `publisherName` aujourd'hui
 
