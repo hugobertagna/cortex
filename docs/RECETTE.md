@@ -53,6 +53,7 @@ Avec des comptes d'essai. Rien de ceci ne tourne dans les suites (faux serveurs 
 - [ ] **Deux PC sur un même dossier de notes OneDrive** : un dossier branché sur l'un apparaît sur l'autre ; une note modifiée sur les deux à la fois → comparaison côte à côte et fusion ; aucune copie « -NOMDUPC » créée par Cortex lui-même.
 - [ ] **Comptes partagés** : le mot de passe Cortex tapé sur le second PC donne accès aux comptes du premier.
 - [ ] **Mode serveur** : Accès à distance activé, `tailscale serve 4747`, connexion depuis le téléphone : l'assistant, la dictée, la vue Aujourd'hui, les cartes d'action.
+- [ ] **Notes sur le téléphone** (Safari iPhone et Chrome Android) : bouton Notes, recherche, ouvrir une note, suivre un `[[lien]]`, revenir par le geste retour, cocher une case (vérifier la note sur le PC) ; une note rapide tapée puis une dictée s'ajoutent à `Journal/<aujourd'hui>` sous « ## Notes rapides » ; un PDF montre son texte ; un fichier OneDrive « en ligne uniquement » affiche « Ouvre-le sur le PC » et l'icône nuage reste sur le PC.
 
 ## Fonctionnalités de la version
 
