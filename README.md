@@ -200,7 +200,8 @@ Cortex te prévient sans que tu ouvres l'accueil, par les notifications de Windo
 
 - **un rendez-vous** de ton agenda, 15 minutes avant (ou 5, 10, 30, 60, ou aucun rappel) ; une fois pour chaque fois d'un rendez-vous répété, jamais pour un événement d'une journée entière. Les cours de l'emploi du temps Pronote n'ont pas de rappel, sauf si tu coches « aussi pour chaque cours » (un contrôle écrit dans l'emploi du temps a toujours le sien) ;
 - **le résumé du matin** (7:30 par défaut) : une seule notification, par exemple « Aujourd'hui : 3 rendez-vous, 2 devoirs à rendre, contrôle de maths », avec les tâches en retard et le jour férié ; rien si la journée est vide ;
-- **la veille d'un contrôle** (18:00 par défaut) : « Demain : contrôle de maths », et « Réviser » s'il reste des révisions pas encore cochées.
+- **la veille d'un contrôle** (18:00 par défaut) : « Demain : contrôle de maths », et « Réviser » s'il reste des révisions pas encore cochées ;
+- **le bilan de la semaine**, le dimanche (18:00 par défaut), seulement si tu coches sa case : son clic ouvre le bilan.
 
 Tout se règle dans **Réglages → Rappels** (menu du dossier de notes, ou Ctrl+,), pour ce PC seulement ; « Essayer » montre une notification d'essai. Un clic sur une notification ramène Cortex au premier plan et ouvre l'accueil, ou la note du devoir. Un rappel ne s'affiche qu'une fois sur le PC, même après un rechargement, dans un autre onglet ou si l'application et un navigateur sont ouverts ensemble ; celui manqué de plus de 10 minutes (PC en veille) ne revient pas, sauf le résumé du matin tant que c'est la matinée. Dans un navigateur, Cortex ne demande l'autorisation d'afficher des notifications que quand tu cliques « Activer » ; sans elle, le rappel apparaît en bas de la page quand elle est à l'écran. Le téléphone (mode serveur) n'en reçoit pas : il faudrait un service de notifications push, qui ferait sortir tes rendez-vous du PC.
 ### Fiches de révision
@@ -215,6 +216,17 @@ Le bloc **Révisions** de l'accueil (et de la vue Aujourd'hui du téléphone) n'
 Le planning est un commentaire `<!--SR:!2026-12-10,3,250-->` écrit dans la note, à côté de la fiche, comme le fait l'extension Obsidian *Spaced Repetition* : il est synchronisé avec tes notes, identique sur tous tes PC, et Obsidian révise les mêmes fiches. Seul ce commentaire change dans le fichier, et la note garde son historique. Les dossiers branchés, `_brain`, `Moi` et `_templates` ne sont jamais lus pour cela.
 
 Sur un contrôle de l'accueil, « Créer des fiches » demande à l'assistant de chercher le chapitre dans tes cours et de préparer une note « Fiches - Maths - Fonctions » sur une carte « Note » (avec le moteur clé API, il les donne dans un bloc à copier) : rien n'est écrit sans ton clic, et l'assistant ne touche jamais au planning.
+
+### Bilan de la semaine
+
+Le dimanche, et le lundi jusqu'à midi, l'accueil montre une ligne discrète **Bilan de ta semaine** ; n'importe quel jour, il s'ouvre par le lien **Bilan de la semaine** en haut de l'accueil ou par Ctrl+P (« bilan »). Les flèches passent d'une semaine à l'autre (du lundi au dimanche, à l'heure de ton PC ; le lundi matin, c'est la semaine qui vient de finir).
+
+- **Fait cette semaine** : les tâches et devoirs cochés (la date `✅` que Cortex écrit en cochant ; une case cochée sans date n'est pas comptée), les rendez-vous passés, les cours de l'emploi du temps en un nombre ;
+- **Encore ouvert** : les tâches en retard, ce qui est prévu la semaine suivante ;
+- **La semaine prochaine** : les contrôles et l'état de leurs révisions, les rendez-vous, les projets qui ont des tâches ouvertes ;
+- tes **fiches** à réviser, et les **notes** écrites dans la semaine.
+
+Le brouillon est une carte « Note » : nom, dossier (`Journal/Bilans` par défaut, jamais `_brain`, `Moi` ni un dossier branché) et texte se modifient, et seul « Enregistrer dans mes notes » l'écrit. Il n'a pas de case à cocher (elles deviendraient des tâches en double) ; ses liens `[[…]]` mènent aux notes d'où viennent les tâches, et le titre d'un événement y est cité entre « » comme une information. « Demander à l'assistant » lui donne la semaine et ses chiffres : il relit le bilan (outil `weekly_review`), le commente en quelques phrases et propose tes priorités sur une carte (avec la clé API, dans un bloc à copier). Un rappel le dimanche, désactivé par défaut, se règle dans **Réglages → Rappels**. Sur le téléphone, la vue Aujourd'hui du dimanche a un bouton « Voir » : le bilan arrive en lecture sur une carte de la conversation, avec « Enregistrer dans mes notes ».
 
 ### Actions : mails et agenda (moteur compte Claude)
 
