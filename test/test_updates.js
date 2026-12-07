@@ -276,6 +276,13 @@ assert.ok(/CSC_LINK: \$\{\{ secrets\.CSC_LINK \}\}/.test(yml) && /CSC_KEY_PASSWO
 const build = yml.slice(yml.indexOf('- name: Installeur et version portable'), yml.indexOf('- name: Fichiers de mise à jour'));
 assert.ok(/if \[ -n "\$CSC_LINK" \]; then[\s\S]*else[\s\S]*unset CSC_LINK CSC_KEY_PASSWORD[\s\S]*export CSC_IDENTITY_AUTO_DISCOVERY=false[\s\S]*fi[\s\S]*npm run dist/.test(build), 'sans certificat : CSC_IDENTITY_AUTO_DISCOVERY=false, rien de signé');
 assert.ok(!/^\s+CSC_IDENTITY_AUTO_DISCOVERY: 'false'/m.test(yml), 'plus désactivée d\'office');
+// only a commit of main is published, checked before anything runs; actions pinned to a commit; least permissions
+const onMain = yml.indexOf('git merge-base --is-ancestor "$GITHUB_SHA" origin/main');
+assert.ok(onMain > 0 && onMain < yml.indexOf('npm ci') && /fetch-depth: 0/.test(yml), 'release.yml : le tag doit être sur main, vérifié avant npm ci');
+assert.ok(/^permissions: \{\}$/m.test(yml) && /permissions:\n\s+contents: write/.test(yml), 'release.yml : droits du job seulement');
+for (const f of ['release.yml', 'test.yml']) {
+  for (const m of read('.github/workflows/' + f).matchAll(/uses:\s*(\S+)/g)) assert.match(m[1], /@[0-9a-f]{40}$/, `${f} : ${m[1]} épinglée par son commit`);
+}
 // the real latest.yml that electron-builder writes, checked the same way as in release.yml
 const sample = 'version: 1.9.0\nfiles:\n  - url: Cortex-Setup-1.9.0.exe\n    sha512: abc\n    size: 10\npath: Cortex-Setup-1.9.0.exe\nsha512: abc\nreleaseDate: \'2026-12-07T10:00:00.000Z\'\n';
 const builderUtil = require(path.join(repo, 'node_modules', 'builder-util'));
