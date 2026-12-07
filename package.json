@@ -1,6 +1,6 @@
 {
   "name": "cortex",
-  "version": "1.7.0",
+  "version": "1.8.0",
   "description": "Cortex: local Markdown second brain with a 3D knowledge graph, PDFs, integrated terminal and a Claude assistant that reads your notes (MCP).",
   "engines": {
     "node": ">=20"
