@@ -587,6 +587,16 @@
     </form>
   </div>
 
+  <!-- a name to type (rename, new folder, name of this PC): the application shows no prompt() -->
+  <div id="askModal" class="modal hidden" data-sticky>
+    <form class="modal-box" id="askForm" role="dialog" aria-labelledby="askHeading">
+      <h3 id="askHeading"></h3>
+      <label><span id="askLabel"></span><input id="askInput" autocomplete="off" spellcheck="false"></label>
+      <p id="askHint" class="ask-hint hidden"></p>
+      <div class="modal-actions"><button type="button" class="link-btn" id="askCancel">Annuler</button><button class="btn-primary" id="askOk">OK</button></div>
+    </form>
+  </div>
+
   <!-- vault manager (Obsidian "Manage vaults" style) -->
   <div id="remoteBox" class="modal vm-modal hidden">
     <div class="remote-box">

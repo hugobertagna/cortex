@@ -2659,6 +2659,41 @@ $('#newForm').addEventListener('submit', async (e) => {
 $$('[data-close]').forEach((b) => b.addEventListener('click', () => b.closest('.modal').classList.add('hidden')));
 $$('.modal:not([data-sticky])').forEach((m) => m.addEventListener('mousedown', (e) => { if (e.target === m) m.classList.add('hidden'); })); // data-sticky: a choice is required
 
+// A name to type. The application (Electron) shows no prompt(): it returns nothing and the button seems dead,
+// so the page asks itself. Resolves to the trimmed text, or null (Annuler, Échap, click beside).
+let askDone = null;
+function askText({ title, label = '', value = '', ok = 'OK', hint = '', placeholder = '' }) {
+  if (askDone) askDone(null); // one question at a time
+  $('#askHeading').textContent = title;
+  $('#askLabel').textContent = label;
+  $('#askLabel').classList.toggle('hidden', !label);
+  $('#askHint').textContent = hint;
+  $('#askHint').classList.toggle('hidden', !hint);
+  $('#askOk').textContent = ok;
+  const input = $('#askInput');
+  input.value = value;
+  input.placeholder = placeholder;
+  const back = document.activeElement;
+  $('#askModal').classList.remove('hidden');
+  input.focus();
+  // the name is selected, not the folder before it nor an extension after it
+  const start = value.lastIndexOf('/') + 1;
+  const ext = /\.[A-Za-z0-9]{2,5}$/.exec(value.slice(start));
+  input.setSelectionRange(start, value.length - (ext ? ext[0].length : 0));
+  return new Promise((resolve) => {
+    askDone = (v) => {
+      askDone = null;
+      $('#askModal').classList.add('hidden');
+      if (back && back !== document.body && document.contains(back)) back.focus();
+      resolve(v);
+    };
+  });
+}
+$('#askForm').addEventListener('submit', (e) => { e.preventDefault(); askDone?.($('#askInput').value.trim() || null); });
+$('#askCancel').addEventListener('click', () => askDone?.(null));
+$('#askModal').addEventListener('mousedown', (e) => { if (e.target.id === 'askModal') askDone?.(null); });
+$('#askModal').addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); askDone?.(null); } }); // the window behind stays open
+
 async function renameNote(from, to) {
   try {
     if (state.current?.id === from && state.current.dirty) await save();
@@ -2674,9 +2709,9 @@ async function renameNote(from, to) {
     if (state.current?.id === from) openNote(to, { push: true }); else renderTabs();
   } catch (e) { toast('Erreur : ' + e.message); }
 }
-function promptRename(id) {
-  const to = prompt('Nouveau chemin (dossier/nom) :', id);
-  if (to && to.trim() && to.trim() !== id) renameNote(id, to.trim().replace(/\.md$/i, ''));
+async function promptRename(id) {
+  const to = await askText({ title: 'Renommer ou déplacer', label: 'Dossier et nom', value: id, ok: 'Renommer', hint: 'Pour la déplacer, écris le dossier devant son nom : « Cours/Maths/Exercices ».' });
+  if (to && to !== id) renameNote(id, to.replace(/\.md$/i, ''));
 }
 $('#title').addEventListener('keydown', (e) => {
   if (e.key === 'Enter') { e.preventDefault(); $('#title').blur(); }
@@ -2700,10 +2735,12 @@ async function deleteNote(id) {
   toast('Note supprimée');
 }
 async function newFolder(parent = '') {
-  const name = prompt('Nom du dossier :', parent ? parent + '/' : '');
-  if (!name) return;
-  await api('/api/folder', { method: 'POST', body: { path: name } });
+  const name = await askText({ title: parent ? `Nouveau dossier dans « ${parent.split('/').pop()} »` : 'Nouveau dossier', label: 'Nom du dossier', value: parent ? parent + '/' : '', ok: 'Créer', placeholder: 'ex : Cours/Maths' });
+  const path = name && name.replace(/\/+$/, '');
+  if (!path || path === parent) return;
+  try { await api('/api/folder', { method: 'POST', body: { path } }); } catch (e) { toast('Impossible : ' + e.message, 4000); return; }
   await loadNotes();
+  toast(`Dossier « ${path.split('/').pop()} » créé`);
 }
 $('#btnNewFolder').addEventListener('click', () => newFolder());
 $('#btnDelete').addEventListener('click', () => state.current && deleteNote(state.current.id));
@@ -3952,7 +3989,7 @@ async function volToggle(input) {
 $('#btnVolumes').addEventListener('click', () => openVolumes());
 $('#spaces').addEventListener('click', (e) => { if (e.target.closest('[data-volumes]')) { e.stopPropagation(); openVolumes(); } }, true);
 $('#volPcRename').addEventListener('click', async () => {
-  const name = prompt('Nom de ce PC (affiché sur tes autres PC) :', $('#volPcName').textContent);
+  const name = await askText({ title: 'Nom de ce PC', label: 'Affiché sur tes autres PC', value: $('#volPcName').textContent, ok: 'Enregistrer' });
   if (!name) return;
   try { await api('/api/machines', { method: 'POST', body: { name } }); volMachines(); } catch (e) { toast(e.message); }
 });
@@ -3969,7 +4006,7 @@ $('#volList').addEventListener('click', async (e) => {
 });
 $('#volList').addEventListener('change', (e) => { const c = e.target.closest('[data-vchk]'); if (c) volToggle(c); });
 $('#volPick').addEventListener('click', async () => {
-  const dir = desktop ? await desktop.pickFolder('Brancher un dossier au cerveau') : prompt('Chemin complet du dossier :');
+  const dir = desktop ? await desktop.pickFolder('Brancher un dossier au cerveau') : await askText({ title: 'Brancher un dossier', label: 'Chemin complet du dossier', ok: 'Brancher', placeholder: 'ex : D:\\Cours' });
   if (!dir) return;
   $('#volBusy').textContent = 'Lecture du dossier…';
   try { const r = await api('/api/mounts', { method: 'POST', body: { path: dir.trim() } }); toast(`Branché · ${r.notes} éléments`); } catch (err) { toast('Impossible : ' + err.message, 4000); }
@@ -4294,7 +4331,7 @@ const baseName = (p) => String(p || '').replace(/[\\/]+$/, '').split(/[\\/]/).po
 async function addFolderToBrain() {
   let dir = null;
   if (desktop) dir = await desktop.pickFolder('Brancher un dossier au cerveau');
-  else dir = prompt('Chemin complet du dossier à brancher au cerveau :');
+  else dir = await askText({ title: 'Brancher un dossier au cerveau', label: 'Chemin complet du dossier', ok: 'Brancher', placeholder: 'ex : D:\\Cours' });
   if (!dir) return;
   try {
     const r = await api('/api/mounts', { method: 'POST', body: { path: dir.trim() } });

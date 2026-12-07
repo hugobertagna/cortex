@@ -5,6 +5,9 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 
 ## [Non publié]
 
+### Corrigé
+- **« Nouveau dossier », « Renommer / déplacer » et le nom du PC marchent dans l'application.** Ils ouvraient la boîte de saisie du navigateur, que l'application Windows n'affiche pas : rien ne se passait. Une petite fenêtre de Cortex demande maintenant le nom, avec le nom actuel déjà sélectionné.
+
 ## [1.7.0] - 2026-12-07
 
 ### Ajouté
