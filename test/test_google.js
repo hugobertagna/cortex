@@ -418,15 +418,18 @@ google.listen(0, '127.0.0.1', async () => {
       for (const t of ['search_drive', 'read_drive_file']) assert.ok(tools.some((x) => x.name === t), t);
       const sd = await m1.call('search_drive', { query: 'fournisseur' });
       assert.deepStrictEqual(sd.results.map((x) => x.fileId), ['docA00001', 'ailleurs1']);
-      assert.strictEqual((await m1.call('read_drive_file', { id: sd.results[0].id })).text, TEXTS.docA00001);
+      const { unframe } = require(repo + '/lib/third-party');
+      const readA = (await m1.call('read_drive_file', { id: sd.results[0].id })).text;
+      assert.match(readA, /^<contenu_tiers source="drive"[^>]* nom="Compte rendu de réunion">\n/, 'a Drive file is framed as a third party\'s text');
+      assert.strictEqual(unframe(readA), TEXTS.docA00001);
       assert.strictEqual((await m1.call('read_drive_file', { fileId: 'ailleurs1' })).error.includes('introuvable'), true);
       // the notes search of the assistant also asks Google, which looks inside the files
       const sn = await m1.call('search_notes', { query: 'caution ménage' });
       assert.deepStrictEqual(sn.filter((x) => x.kind === 'drive').map((x) => x.fileId), ['longL0001']);
       assert.deepStrictEqual((await m1.call('search_notes', { query: 'caution type:mail' })).filter((x) => x.kind === 'drive'), []);
       const part = await m1.call('read_drive_file', { fileId: 'longL0001' });
-      assert.deepStrictEqual([part.text.length, part.next_offset, part.total], [40000, 40000, LONG_TEXT.length], 'never more than one part at a time');
-      assert.strictEqual((await m1.call('read_drive_file', { fileId: 'longL0001', offset: 80000 })).text, LONG_TEXT.slice(80000));
+      assert.deepStrictEqual([unframe(part.text).length, part.next_offset, part.total], [40000, 40000, LONG_TEXT.length], 'never more than one part at a time');
+      assert.strictEqual(unframe((await m1.call('read_drive_file', { fileId: 'longL0001', offset: 80000 })).text), LONG_TEXT.slice(80000));
       const found2 = await m1.call('read_drive_file', { fileId: 'longL0001', query: 'caution' });
       assert.match(found2.passages[0].text, /200 € pour le ménage/); assert.strictEqual(found2.text, undefined);
       assert.ok(init.instructions.includes('Look everywhere'));
