@@ -56,7 +56,7 @@ function parentScope(scope) {
 function renderSpaces() {
   const keys = [LOCAL, ...new Set(state.notes.map((n) => n.id.split('/')[0]).filter((k) => k.startsWith('@') && !HIDDEN_SPACES.has(k)))];
   $('#spaces').innerHTML = keys.map((k) => {
-    const color = k === LOCAL ? '#ffffff' : hashColor(k);
+    const color = k === LOCAL ? 'var(--dot)' : hashColor(k);
     return `<div class="space" data-space="${esc(k)}"><i style="background:${color};box-shadow:0 0 6px ${color}"></i>${esc(spaceName(k))}<span class="go">›</span></div>`;
   }).join('') + '<div class="space add" data-volumes>＋ Brancher un dossier (OneDrive, disque…)</div>';
 }
@@ -155,7 +155,7 @@ function renderTree() {
       const isLocal = k === LOCAL;
       const node = isLocal ? root : root.folders.get(k) || { folders: new Map(), files: [] };
       const open = state.open.has(k);
-      const color = isLocal ? '#ffffff' : hashColor(k);
+      const color = isLocal ? 'var(--dot)' : hashColor(k);
       const inner = open ? build(node, isLocal ? '' : k, 1) || (isLocal
         ? '<div class="tree-empty">Aucune note pour l\'instant.<button type="button" class="tree-empty-btn" data-first-note>Créer ma première note</button></div>'
         : '<div class="tree-empty">Ce dossier est vide.</div>') : '';

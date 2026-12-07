@@ -3,19 +3,39 @@
 'use strict';
 // ---------------- brain: starfield graph ----------------
 // Notes are stars, links are constellation lines, the background is a twinkling sky.
-const STAR_TINTS = ['#c9c3ff', '#9fd4ff', '#ffd6a5', '#b9f5e1', '#ffc2d6', '#e3d9ff', '#a8c5ff', '#fff1b8', '#c2f0ff', '#ffcfb0'];
-const hashColor = (s) => { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return STAR_TINTS[h % STAR_TINTS.length]; };
+// The colors come from the palette of the theme (public/style.css): a folder has one of the ten --tint-N, written
+// var(--tint-N) in the page, read as a color for the canvas (mapPalette). The 3D map stays dark (#graph3d is .keep-dark).
+const TINTS = 10;
+const tintOf = (s) => { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h % TINTS; };
+const hashColor = (s) => `var(--tint-${tintOf(s)})`;
+const mapPalettes = new Map(); // element → its colors, read again when the theme changes
+function mapPalette(el) {
+  let p = mapPalettes.get(el);
+  if (!p) {
+    const cs = getComputedStyle(el);
+    const v = (name) => cs.getPropertyValue('--' + name).trim();
+    p = {
+      bg: v('map-bg'), sky: v('map-sky'), skyA: Number(v('map-sky-a')) || 1, core: v('map-core'), label: v('map-label'),
+      ghost: v('map-ghost'), ghostCore: v('map-ghost-core'), plain: v('map-plain'), pdf: v('map-pdf'), doc: v('map-doc'),
+      tag: v('tag'), fg: v('fg'), link: v('map-link'), linkTag: v('map-link-tag'), linkOn: v('map-link-on'), linkOff: v('map-link-off'),
+      tints: Array.from({ length: TINTS }, (_, i) => v('tint-' + i)),
+    };
+    mapPalettes.set(el, p);
+  }
+  return p;
+}
+window.addEventListener('cortex-theme', () => mapPalettes.clear()); // the canvas draws every frame: the next one has the new colors
 const hexA = (hex, a) => { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`; };
 const sourceKey = (n) => (n.id.startsWith('Hubs/') ? n.id.split('/')[1] || 'Hubs' : n.id.startsWith('Thèmes/') ? 'Thèmes' : (n.folder || '').split('/')[0]);
 
-function starColor(n) {
-  if (n.type === 'ghost') return '#56565f';
-  if (n.type === 'tag') return '#8fd8c0';
-  if (n.id.startsWith('Thèmes/')) return '#ffffff';
-  if (n.kind === 'pdf') return '#ffb38a'; // PDFs: warm stars
-  if (n.kind === 'doc') return '#9cc8ff'; // documents: cool blue stars
+function starColor(n, pal) {
+  if (n.type === 'ghost') return pal.ghost;
+  if (n.type === 'tag') return pal.tag;
+  if (n.id.startsWith('Thèmes/')) return pal.plain;
+  if (n.kind === 'pdf') return pal.pdf; // PDFs: warm stars
+  if (n.kind === 'doc') return pal.doc; // documents: cool blue stars
   const key = sourceKey(n);
-  return key ? hashColor(key) : '#e8e8ea';
+  return key ? pal.tints[tintOf(key)] : pal.fg;
 }
 
 const glowCache = new Map();
@@ -46,15 +66,15 @@ function makeSky(count) {
   }));
 }
 
-function drawSky(g, ctx, sky, t, nebula) {
+function drawSky(g, ctx, sky, t, nebula, pal) {
   const w = ctx.canvas.width;
   const h = ctx.canvas.height;
   const dpr = window.devicePixelRatio || 1;
   ctx.save();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.fillStyle = '#000';
+  ctx.fillStyle = pal.bg;
   ctx.fillRect(0, 0, w, h);
-  if (nebula) {
+  if (nebula) { // faint colored clouds: the same on the dark sky and on the light one
     const neb = (cx, cy, rad, col) => {
       const gr = ctx.createRadialGradient(cx, cy, 0, cx, cy, rad);
       gr.addColorStop(0, col);
@@ -68,11 +88,11 @@ function drawSky(g, ctx, sky, t, nebula) {
     neb(w * 0.6, h * 0.15, m * 0.3, 'rgba(150,60,120,0.05)');
   }
   const c = g._center || { x: 0, y: 0 };
-  ctx.fillStyle = '#fff';
+  ctx.fillStyle = pal.sky;
   for (const s of sky) {
     const px = (((s.x * w - c.x * s.depth * dpr) % w) + w) % w;
     const py = (((s.y * h - c.y * s.depth * dpr) % h) + h) % h;
-    ctx.globalAlpha = s.a * (0.6 + 0.4 * Math.sin(t * 0.001 * s.sp + s.ph));
+    ctx.globalAlpha = pal.skyA * s.a * (0.6 + 0.4 * Math.sin(t * 0.001 * s.sp + s.ph));
     ctx.beginPath();
     ctx.arc(px, py, s.r * dpr, 0, Math.PI * 2);
     ctx.fill();
@@ -87,6 +107,7 @@ function makeGraph(el, { onClick, small = false, getHighlightCenter = () => null
   let neighbors = new Set();
   let linksOn = new Set();
   let now = 0;
+  const pal = () => mapPalette(el);
   const computeHighlight = (node) => {
     neighbors = new Set();
     linksOn = new Set();
@@ -102,16 +123,16 @@ function makeGraph(el, { onClick, small = false, getHighlightCenter = () => null
     .autoPauseRedraw(false) // keep the sky twinkling
     .nodeId('id')
     .nodeLabel((n) => `${esc(n.title)}${n.type === 'note' ? ` <span style="opacity:.5">· ${n.degree}</span>` : ''}`)
-    .linkColor((l) => (hover ? (linksOn.has(l) ? 'rgba(220,215,255,0.65)' : 'rgba(160,170,255,0.025)') : l.kind === 'tag' ? 'rgba(143,216,192,0.10)' : 'rgba(170,180,255,0.085)'))
+    .linkColor((l) => { const p = pal(); return hover ? (linksOn.has(l) ? p.linkOn : p.linkOff) : l.kind === 'tag' ? p.linkTag : p.link; })
     .linkWidth((l) => (linksOn.has(l) ? 1.1 : 0.5))
     .linkDirectionalParticles((l) => (linksOn.has(l) ? 2 : 0))
     .linkDirectionalParticleWidth(1.6)
-    .linkDirectionalParticleColor(() => '#ffffff')
+    .linkDirectionalParticleColor(() => pal().core)
     .linkDirectionalParticleSpeed(0.006)
     .cooldownTicks(small ? 80 : 140)
     .minZoom(0.15)
     .maxZoom(small ? 3 : 6)
-    .onRenderFramePre((ctx) => { now = performance.now(); g._center = g.centerAt(); drawSky(g, ctx, sky, now, !small); })
+    .onRenderFramePre((ctx) => { now = performance.now(); g._center = g.centerAt(); drawSky(g, ctx, sky, now, !small, pal()); })
     .onEngineStop(() => { if (g._fitPending) { g._fitPending = false; g.zoomToFit(500, small ? 20 : 80); } })
     .onNodeHover((n) => { hover = n; computeHighlight(n); el.style.cursor = n ? 'pointer' : 'grab'; })
     .onNodeClick((n) => onClick(n))
@@ -122,16 +143,17 @@ function makeGraph(el, { onClick, small = false, getHighlightCenter = () => null
       const dim = (hover && !neighbors.has(n.id)) || (g._filter && !n._match);
       const twinkle = 0.82 + 0.18 * Math.sin(now * 0.0018 + n._ph);
       ctx.globalAlpha = (dim ? 0.1 : 1) * twinkle;
-      const color = starColor(n);
+      const p = pal();
+      const color = starColor(n, p);
       const glow = core * (n.type === 'ghost' ? 3 : 5.5 + Math.min(deg, 60) * 0.06) * (hover === n ? 1.6 : 1);
       ctx.drawImage(glowSprite(color), n.x - glow, n.y - glow, glow * 2, glow * 2);
-      ctx.fillStyle = n.type === 'ghost' ? '#77777f' : '#ffffff';
+      ctx.fillStyle = n.type === 'ghost' ? p.ghostCore : p.core;
       ctx.beginPath();
       ctx.arc(n.x, n.y, core * 0.5, 0, Math.PI * 2);
       ctx.fill();
       if (n.id === getHighlightCenter() || n.id === state.current?.id) {
         ctx.globalAlpha = 0.7;
-        ctx.strokeStyle = '#ffffff';
+        ctx.strokeStyle = p.core;
         ctx.lineWidth = 0.8 / scale;
         ctx.beginPath();
         ctx.arc(n.x, n.y, core * 2.6, 0, Math.PI * 2);
@@ -143,7 +165,7 @@ function makeGraph(el, { onClick, small = false, getHighlightCenter = () => null
         ctx.font = `${(small ? 9.5 : 11) / scale}px Inter, Segoe UI, sans-serif`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'top';
-        ctx.fillStyle = '#e6e6ee';
+        ctx.fillStyle = p.label;
         const t = n.title.length > 34 ? n.title.slice(0, 32) + '…' : n.title;
         ctx.fillText(t, n.x, n.y + core * 1.6 + 2 / scale);
       }
@@ -270,7 +292,7 @@ function ensure3d() {
   const el = $('#graph3d');
   if (!state.graph3d) {
     state.graph3d = window.Brain3D.create(el, {
-      colorOf: (n) => starColor(n),
+      colorOf: (n) => starColor(n, mapPalette(el)), // #graph3d is .keep-dark: the dark palette in both themes
       onOpen: (n) => {
         if (n.type === 'note') openNote(n.id);
         else if (n.type === 'tag') searchFor(n.title);
@@ -296,6 +318,9 @@ async function refreshGraph(fit = false) {
   $('#graphCanvas').classList.toggle('hidden', three);
   $('#graph3d').classList.toggle('hidden', !three);
   if (!three) $('#brainCard').classList.add('hidden');
+  // the 3D map is a dark sky in both themes: its controls and legend take the dark palette with it
+  $('#graphView').classList.toggle('keep-dark', three);
+  mapPalettes.clear();
   if (three) state.graph?.pauseAnimation?.(); else state.graph3d?.pause();
 
   const data = await api(`/api/graph?tags=${$('#gTags').checked ? 1 : 0}&ghosts=${$('#gGhosts').checked ? 1 : 0}`);
@@ -345,7 +370,7 @@ async function refreshGraph(fit = false) {
         return {
           source: l.source, target: l.target, kind: l.kind,
           sourceSrc: a?.source, targetSrc: b?.source,
-          color: cross || a?.isHub || b?.isHub ? '#2c2858' : dim(starColor(a || {}), 0.55),
+          color: cross || a?.isHub || b?.isHub ? '#2c2858' : dim(starColor(a || {}, mapPalette($('#graph3d'))), 0.55),
         };
       });
       // permanent labels: one per galaxy only (its "✦" core when it has one, else its brightest star);
@@ -407,7 +432,7 @@ function renderLegend(nodes) {
   $('#graphLegend').innerHTML = [...keys].sort((a, b) => b[1] - a[1]).slice(0, 12).map(([k, c]) => {
     const s = state.scope;
     const folder = k === '·' ? '' : !s || s === LOCAL ? k : s + '/' + k;
-    const color = s ? '#c9c3ff' : k === '·' ? '#e8e8ea' : hashColor(k);
+    const color = s ? 'var(--accent)' : k === '·' ? 'var(--fg)' : hashColor(k);
     const label = k === '·' ? '(racine)' : k.startsWith('@') ? spaceName(k) : k;
     return `<div data-scope="${esc(folder)}" title="Ne voir que ce dossier"><i style="background:${color};box-shadow:0 0 6px ${color}"></i>${esc(label)} <span>${c}</span></div>`;
   }).join('');

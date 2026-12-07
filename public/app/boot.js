@@ -138,7 +138,6 @@ function connectEvents() {
 
 // ---------------- boot ----------------
 (async function boot() {
-  document.documentElement.dataset.theme = 'dark';
   state.format = store.get('format', false);
   $('#btnFormat').classList.toggle('active', state.format);
   setMode(state.mode);
