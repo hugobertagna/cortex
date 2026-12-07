@@ -9,6 +9,7 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 - **Tests automatiques** : à chaque push, les suites de tests tournent sur Windows et sur Linux (GitHub Actions), pour voir tout de suite ce qu'un changement a cassé.
 
 ### Corrigé
+- **README à jour** : les noms de l'installeur, les menus et les boutons sont ceux de l'application, avec ses mots (« dossier de notes », « dossier branché »).
 - **Sécurité** : DOMPurify (qui nettoie l'aperçu des notes et les réponses de l'assistant) passe en 3.5 et nodemailer (l'envoi des mails Gmail) en 10.6, qui corrigent des failles connues.
 - **Tests** : la suite des cartes d'action (`actions_api`) ne dépend plus de la lenteur de Windows pour marquer un fichier « en ligne uniquement » ; elle passait sous Windows mais échouait toujours sous Linux.
 
