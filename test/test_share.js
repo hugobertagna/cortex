@@ -30,7 +30,8 @@ function pc(tag) {
   const A = pc('A');
   await A.a.add({ type: 'ics', label: 'Agenda perso', url: 'https://example.com/private.ics' });
   assert.deepStrictEqual(await A.a.shareStatus(), { enabled: false, unlocked: false, encrypted: ENC });
-  await assert.rejects(A.a.shareEnable('court'), /trop courte/);
+  await assert.rejects(A.a.shareEnable('court'), /trop court/);
+  await assert.rejects(A.a.shareEnable('onze carac.'), /12 caractères minimum/, 'a new passphrase: 12 characters at least');
   assert.deepStrictEqual(await A.a.shareEnable('ma phrase secrète'), { enabled: true, unlocked: true, encrypted: ENC });
   // the local data that holds secrets: this user only (Windows: the rights of the profile)
   if (process.platform !== 'win32') {
@@ -111,5 +112,23 @@ function pc(tag) {
   A.a.shareForget();
   assert.deepStrictEqual(await A.a.shareStatus(), { enabled: true, unlocked: false, encrypted: ENC });
   assert.strictEqual(A.a.list().length, 2, 'local accounts stay');
+
+  // ---------- scrypt: today's cost for a new file, an old file still opens and is rewritten on unlock ----------
+  const share = require(repo + '/lib/share');
+  const crypto = require('crypto');
+  assert.strictEqual(share.read(root).kdf.N, 1 << 17, 'new file: N = 2^17');
+  const oldRoot = path.join(base, 'old-vault');
+  fs.mkdirSync(path.join(oldRoot, '_brain'), { recursive: true });
+  const kdf = { N: 1 << 15, r: 8, p: 1, salt: crypto.randomBytes(16).toString('base64') };
+  const oldKey = crypto.scryptSync('ancienne phrase', Buffer.from(kdf.salt, 'base64'), 32, { N: kdf.N, r: kdf.r, p: kdf.p, maxmem: 256 * 1024 * 1024 });
+  const seal = (obj) => { const iv = crypto.randomBytes(12); const c = crypto.createCipheriv('aes-256-gcm', oldKey, iv); const d = Buffer.concat([c.update(JSON.stringify(obj)), c.final()]); return { iv: iv.toString('base64'), tag: c.getAuthTag().toString('base64'), data: d.toString('base64') }; };
+  fs.writeFileSync(share.file(oldRoot), JSON.stringify({ v: 1, kdf, check: seal({ ok: 'cortex' }), data: seal({ accounts: [{ id: 'x', type: 'ics', secret: 'https://e.example/a.ics' }], removed: [] }), updated: '2026-01-01' }));
+  assert.ok(share.unlock(oldRoot, 'ancienne phrase').equals(oldKey), 'an old file (N = 2^15, 15 characters) still opens');
+  assert.strictEqual(share.read(oldRoot).kdf.N, 1 << 15, 'without upgrade: unchanged (the passphrase check of the remote password)');
+  const newKey = share.unlock(oldRoot, 'ancienne phrase', { upgrade: true });
+  assert.strictEqual(share.read(oldRoot).kdf.N, 1 << 17, 'rewritten with today\'s scrypt');
+  assert.ok(!newKey.equals(oldKey) && share.check(oldRoot, newKey) && !share.check(oldRoot, oldKey), 'a new key: the other PCs ask once more');
+  assert.deepStrictEqual(share.load(oldRoot, newKey).accounts.map((x) => x.id), ['x'], 'the accounts are kept');
+  assert.ok(share.unlock(oldRoot, 'ancienne phrase', { upgrade: true }).equals(newKey), 'upgraded once');
   console.log('shared accounts OK');
 })().catch((e) => { console.error(e); process.exit(1); });
