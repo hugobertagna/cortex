@@ -18,6 +18,7 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 ### Modifié
 - **Recette avant chaque release** : `docs/RECETTE.md` liste ce que les tests ne voient pas (Windows, l'application, les vrais comptes, plusieurs PC, le téléphone), à cocher sur un PC avant de publier.
 - **Code de la page** : `public/app.js` est découpé en scripts par domaine dans `public/app/` (de `core.js` à `boot.js`, chargés dans l'ordre de `index.html`), sans changement de comportement.
+- **Filets de sécurité du code** : `npm run lint` (ESLint, qui connaît les noms partagés par les scripts de la page), `test_load_order` (un nom utilisé au chargement d'un script avant d'exister) et `test_page` (la page et celle du téléphone parcourues dans Chromium, sans erreur ni requête vers Internet), lancés par la CI sur Linux. Corrigé au passage : le chemin d'exemple « D:\Projets\… » des consignes de l'assistant perdait ses barres obliques inverses.
 
 ### Corrigé
 - **Rien d'Internet dans une réponse de l'assistant** : une image écrite avec des barres obliques inverses (`https:\\site\…`), sans barres (`https:site`), dans un `<svg>`, en fond de tableau ou par une feuille de style pouvait encore se charger toute seule, sur le PC comme sur le téléphone, et faire sortir ce que l'adresse contenait. Elles sont maintenant bloquées, et la réponse est préparée dans un document inerte avant d'entrer dans la page.

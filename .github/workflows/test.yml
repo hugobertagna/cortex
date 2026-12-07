@@ -1,6 +1,8 @@
 # Every push to a branch: the test suites (npm test) on Windows and on Linux, the syntax of every file
 # and the start of the server on an empty notes folder (npm run check). Fake servers only, never a real
-# service. See CONTRIBUTING.md. Nothing is required to merge: it only says what broke, and where.
+# service. On Linux also ESLint (npm run lint) and the page in Chromium (test_page, the browser part of
+# test_safe_html and test_mobile_notes): Playwright is installed there for the run only, never in package.json.
+# See CONTRIBUTING.md. Nothing is required to merge: it only says what broke, and where.
 name: Tests
 
 on:
@@ -25,6 +27,9 @@ jobs:
     timeout-minutes: 30
     env:
       ELECTRON_SKIP_BINARY_DOWNLOAD: '1' # the suites never start Electron
+      PLAYWRIGHT_VERSION: '1.65.2'
+      # Linux: a missing browser fails test_page and test_safe_html instead of skipping them
+      CORTEX_TEST_BROWSER: ${{ matrix.os == 'ubuntu-latest' && '1' || '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -33,4 +38,23 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run check
+      - name: ESLint
+        if: runner.os == 'Linux'
+        run: npm run lint
+      - name: Playwright (for this run only)
+        if: runner.os == 'Linux'
+        run: npm i --no-save --no-audit --no-fund playwright@${{ env.PLAYWRIGHT_VERSION }}
+      - name: Chromium cache
+        if: runner.os == 'Linux'
+        id: chromium
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ms-playwright-${{ runner.os }}-${{ env.PLAYWRIGHT_VERSION }}
+      - name: Chromium
+        if: runner.os == 'Linux' && steps.chromium.outputs.cache-hit != 'true'
+        run: npx playwright install --with-deps chromium
+      - name: Chromium system libraries
+        if: runner.os == 'Linux' && steps.chromium.outputs.cache-hit == 'true'
+        run: npx playwright install-deps chromium
       - run: npm test

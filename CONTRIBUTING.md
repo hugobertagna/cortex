@@ -113,7 +113,7 @@ Conséquences, une fois la première version signée publiée :
 
 ## Les tests automatiques
 
-À chaque push, sur n'importe quelle branche, `.github/workflows/test.yml` lance `npm run check` puis `npm test` sur Windows et sur Linux (onglet **Actions** du dépôt, ou la coche à côté du commit). Rien n'est bloqué par un échec : c'est un signal, à regarder avant de fusionner dans `develop` et avant une release.
+À chaque push, sur n'importe quelle branche, `.github/workflows/test.yml` lance `npm run check` puis `npm test` sur Windows et sur Linux (onglet **Actions** du dépôt, ou la coche à côté du commit). Sur Linux, il lance aussi `npm run lint` (ESLint) et installe pour la durée du test Playwright et Chromium (jamais dans `package.json`), avec `CORTEX_TEST_BROWSER=1` : `test_page` y parcourt la page et celle du téléphone dans le navigateur, et `test_safe_html` y vérifie qu'une réponse de l'assistant ne charge rien d'Internet. Sous Windows, ces parties dans le navigateur sont sautées. Rien n'est bloqué par un échec : c'est un signal, à regarder avant de fusionner dans `develop` et avant une release.
 
 ## Un correctif urgent
 

@@ -9,10 +9,13 @@ const { execFileSync, spawn } = require('child_process');
 
 const ROOT = path.join(__dirname, '..');
 const files = [];
+// not Cortex's own code: dependencies, built bundles, the vendored ONLYOFFICE editor, and hidden folders
+// (.git, .claude and its worktrees: other copies of the repo)
+const SKIP = new Set(['node_modules', 'dist', 'vault', path.join('public', 'vendor-built'), path.join('editor', 'onlyoffice')]);
 const walk = (dir) => {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-    if (['node_modules', 'dist', '.git', 'vault', 'vendor-built'].includes(e.name)) continue;
     const full = path.join(dir, e.name);
+    if (e.name.startsWith('.') || SKIP.has(e.name) || SKIP.has(path.relative(ROOT, full))) continue;
     if (e.isDirectory()) walk(full); else if (e.name.endsWith('.js')) files.push(full);
   }
 };
