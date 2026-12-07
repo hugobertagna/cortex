@@ -106,6 +106,8 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   });
   // Google Drive for the assistant (mcp.js through the routes, lib/ai.js directly): search, and the text of one file. Read only.
   vault.assistantDrive = { search: (query, opts) => accounts.driveSearch(query, opts), read: (ref) => accounts.driveRead(ref), also: (query, opts) => accounts.driveAlso(query, opts) };
+  // the text of a mail's attachment, for lib/ai.js (mcp.js goes through /api/mail/attachment/read). Read only.
+  vault.assistantMail = { readAttachment: (ref) => accounts.attachmentRead(ref) };
   vault.profileSuggest = (args) => { const r = profile.suggest(args); profileChanged(); return r; };
 
   // ---------- facts from the mails (off by default, per PC): lib/deduce.js ----------
@@ -1123,6 +1125,17 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     if (p === '/api/drive/read' && m === 'POST') {
       const { id, fileId, account, offset, max, query } = await readBody(req);
       try { return send(res, 200, await accounts.driveRead({ id, fileId, account, offset, max, query })); } catch (e) { return send(res, 400, { error: e.message }); }
+    }
+    // a mail's attachment, fetched from the mailbox when someone asks for it: its text (the page, the assistant),
+    // or the file put in the notes (the user's click only)
+    if (p === '/api/mail/attachment/read' && m === 'POST') {
+      const { id, n, name, offset, max, query } = await readBody(req);
+      try { return send(res, 200, await accounts.attachmentRead({ id, n, name, offset, max, query })); } catch (e) { return send(res, 400, { error: e.message }); }
+    }
+    if (p === '/api/mail/attachment/save' && m === 'POST') {
+      if (req.headers['x-cortex-chat']) return send(res, 403, { error: "L'assistant ne range pas de fichier dans les notes : il le propose à l'utilisateur." });
+      const { id, n, name } = await readBody(req);
+      try { return send(res, 200, await accounts.attachmentSave({ id, n, name })); } catch (e) { return send(res, 400, { error: e.message }); }
     }
     if (p === '/api/accounts/sync' && m === 'POST') {
       const { id } = await readBody(req);

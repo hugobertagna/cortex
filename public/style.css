@@ -610,6 +610,19 @@ kbd { font: 10.5px var(--mono); color: var(--fg3); border: 1px solid var(--line2
 .mail-head { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; font-size: 12.5px; padding-bottom: 12px; margin-bottom: 14px; border-bottom: 1px solid var(--line); }
 .mail-head dt { color: var(--fg3); } .mail-head dd { margin: 0; color: var(--fg2); word-break: break-word; }
 .mail-body { white-space: pre-wrap; font-size: 13.5px; line-height: 1.6; color: var(--fg); max-width: 760px; word-break: break-word; }
+/* a mail's attachments: one line each (name, kind and size), « Lire » shows its text above the mail's own */
+.mail-att { display: flex; flex-direction: column; gap: 2px; max-width: 760px; margin: -6px 0 14px; }
+.mail-att-row { display: flex; align-items: center; gap: 10px; padding: 6px 6px 6px 8px; border-radius: 8px; color: var(--fg3); border: 1px solid transparent; }
+.mail-att-row:hover { background: var(--bg3); }
+.mail-att-row.on { border-color: var(--line); background: var(--accent-dim); }
+.mail-att-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.mail-att-text b { color: var(--fg); font-weight: 500; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mail-att-text small { color: var(--fg3); font-size: 11.5px; }
+.mail-att-row .btn-ghost { display: inline-flex; align-items: center; gap: 6px; flex: none; }
+.mail-att-row .btn-ghost .i { width: 13px; height: 13px; }
+.mail-att-body { padding: 12px 14px; margin-bottom: 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg2); max-height: 60vh; overflow: auto; }
+.mail-att-title { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; white-space: normal; }
+.mail-att-title b { flex: 1; min-width: 0; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* agenda in the journal */
 .cal-grid button.has-event::before { content: ''; position: absolute; right: 4px; top: 4px; width: 4px; height: 4px; border-radius: 50%; background: var(--ok); }
 .cal-legend i.has-event { background: var(--ok); }
