@@ -430,6 +430,15 @@
             <button id="termHide" class="head-btn" title="Masquer (Ctrl+²)"><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
           </div>
         </div>
+        <div id="termWarn" class="term-warn hidden" role="alertdialog" aria-labelledby="termWarnTitle">
+          <b id="termWarnTitle">Ce dossier contient des réglages pour Claude Code</b>
+          <p>Si tu lances Claude Code dans ce terminal, il obéira à ces fichiers : ils peuvent lui faire exécuter des programmes sur ce PC. Dans un dossier synchronisé ou partagé, quelqu'un d'autre a pu les écrire.</p>
+          <ul id="termWarnFiles"></ul>
+          <div class="term-warn-actions">
+            <button id="termWarnNeutral" class="btn-primary">Ouvrir dans un dossier neutre</button>
+            <button id="termWarnOpen" class="btn-ghost">Ouvrir quand même</button>
+          </div>
+        </div>
         <div id="termHost" class="term-host"></div>
       </section>
     </main>

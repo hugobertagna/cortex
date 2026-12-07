@@ -1255,6 +1255,12 @@ body.drop-pdf::after { content: 'Dépose le PDF pour l\'ajouter au cerveau'; pos
 .term-host .xterm-viewport { background: var(--bg) !important; }
 .term-host .xterm-viewport::-webkit-scrollbar-thumb { background: var(--scroll); }
 .term-msg { color: var(--fg3); font-size: 12.5px; padding: 10px 2px; }
+/* files Claude Code would obey in the folder of the terminal (public/app/terminal.js) */
+.term-warn { flex: none; margin: 6px 14px 10px; padding: 12px 14px; font-size: 13px; color: var(--fg); background: var(--bg3); border: 1px solid color-mix(in srgb, var(--warn, #f2cf63) 55%, transparent); border-radius: 8px; overflow: auto; }
+.term-warn p { margin: 6px 0; color: var(--fg2); line-height: 1.45; }
+.term-warn ul { margin: 6px 0 10px; padding-left: 18px; font: 12px var(--mono); color: var(--fg2); }
+.term-warn-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.term-warn:not(.hidden) + .term-host { display: none; }
 
 /* breadcrumbs in the explorer header */
 .crumbs { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; font-size: 12.5px; white-space: nowrap; overflow: hidden; }
