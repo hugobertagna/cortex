@@ -94,9 +94,10 @@ function startMic() {
 // ---------- discussion ----------
 function grow() { q.style.height = 'auto'; q.style.height = Math.min(q.scrollHeight, 140) + 'px'; }
 
-async function send(text) {
+async function send(text, { retry = false } = {}) {
   text = String(text || '').trim();
   if (!text || state.busy) return;
+  const chatId = state.chatId;
   unlockVoice();
   stopSpeaking();
   if (log.querySelector('.empty')) log.innerHTML = '';
@@ -116,11 +117,12 @@ async function send(text) {
   state.busy = true;
   $('#send').disabled = true;
   state.ctrl = new AbortController();
+  remember(); // known before its answer: a page discarded meanwhile (phone locked) finds it again
   try {
     const res = await fetch('/api/ai/chat', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Cortex': '1' },
-      body: JSON.stringify({ chatId: state.chatId, text, context: {}, useProfile: true, mode: 'chat' }),
+      body: JSON.stringify({ chatId: state.chatId, text, context: {}, useProfile: true, mode: 'chat', retry }),
       signal: state.ctrl.signal,
     });
     if (res.status === 401) { location.replace('/login.html'); return; }
@@ -165,13 +167,14 @@ async function send(text) {
     state.busy = false;
     $('#send').disabled = false;
     stick();
+    if (state.chatId === chatId) remember(); // kept on the PC (lib/chats.js): back when the phone wakes up
   }
   // « Réessayer » : the failed question and its answer go, the same question is asked again in their place
   bot.querySelector('.again')?.addEventListener('click', () => {
     if (state.busy) { toast('Attends la fin de la réponse en cours.'); return; }
     if (bot.previousElementSibling?.classList.contains('me')) bot.previousElementSibling.remove();
     bot.remove();
-    send(text);
+    send(text, { retry: true }); // the PC replaces the failed answer it kept, as here
   });
 }
 
@@ -335,6 +338,7 @@ let dayExams = []; // the tests on screen, by data-plan / data-quiz
 const lessonsOpen = new Set(); // the days whose lessons are shown, kept when the view is drawn again
 const submit = (text) => (state.view === 'day' ? addTask(text) : send(text));
 function setView(v) {
+  closeConvs();
   state.view = v === 'day' ? 'day' : 'chat';
   store.set('cortexView', state.view);
   const on = state.view === 'day';
@@ -509,6 +513,122 @@ function listen() {
   };
 }
 
+// ---------- conversations kept on the PC (lib/chats.js): the last one back when the page comes back, the list ----------
+const BACK_MS = 6 * 3600e3; // a locked phone may reload the page: the conversation of the last hours comes back
+const convs = $('#convs');
+function remember() { store.set('cortexChat', JSON.stringify({ id: state.chatId, at: Date.now() })); }
+const lastChat = () => { try { return JSON.parse(store.get('cortexChat') || 'null'); } catch { return null; } };
+const TRASH = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 7h15M9.5 7V4.8h5V7M6.5 7l.9 12.2a1 1 0 0 0 1 .8h7.2a1 1 0 0 0 1-.8L17.5 7M10 11v5.5M14 11v5.5"/></svg>';
+function turnHtml(t) {
+  const steps = (t.steps || []).map((s) => `<div class="step${s.err ? ' err' : ''}">· ${esc(s.label)}${s.err ? ` : ${esc(s.err)}` : ''}</div>`).join('');
+  const srcs = t.sources?.length ? `<div class="srcs">${t.sources.map((s) => (s.url ? `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.label)}</a>` : `<span>${esc(s.label)}</span>`)).join('')}</div>` : '';
+  const err = t.error ? `<div class="error">${esc(t.error)}</div>` : t.stopped && !t.a ? '<div class="error">Réponse arrêtée.</div>' : '';
+  return `<div class="me">${esc(t.q)}</div><div class="bot"><div class="steps">${steps}</div><div class="body">${t.a ? render(t.a) : ''}${err}</div>${srcs}</div>`;
+}
+const dayTime = (t) => new Date(t).toLocaleString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const getJson = async (url, opts) => {
+  const r = await fetch(url, opts);
+  if (r.status === 401) { location.replace('/login.html'); throw Object.assign(new Error('login'), { name: 'AbortError' }); }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(j.error || r.statusText), { status: r.status });
+  return j;
+};
+async function openChat(id, { quiet = false } = {}) {
+  // the one on screen: only back to it, its answer still coming and its cards untouched
+  if (!quiet && id === state.chatId && log.querySelector('.me')) { if (state.view === 'day') setView('chat'); else closeConvs(); return true; }
+  const was = state.chatId;
+  let c;
+  try { c = await getJson('/api/ai/chat?id=' + encodeURIComponent(id)); } catch (e) {
+    if (quiet) store.set('cortexChat', ''); else if (e.name !== 'AbortError') toast(said(e).message, 4000);
+    return false;
+  }
+  if (!c?.turns?.length) return false;
+  // brought back by itself: never over what was done meanwhile (a question, ＋, the list opened)
+  if (quiet && (state.busy || convState.open || state.chatId !== was || log.querySelector('.me'))) return false;
+  if (state.ctrl) state.ctrl.abort();
+  stopSpeaking();
+  if (state.chatId !== id) post('/api/ai/reset', { chatId: state.chatId }).catch(() => {});
+  state.chatId = id;
+  state.actions = [];
+  renderActions();
+  // the cards it prepared and not yet validated, while Cortex keeps them
+  getJson('/api/actions?chat=' + encodeURIComponent(id)).then((r) => { if (state.chatId === id) { state.actions = r.actions || []; renderActions(); } }).catch(() => {});
+  // brought back by itself, the view stays as chosen (« Aujourd'hui » too): the conversation waits behind it
+  if (!quiet) { if (state.view === 'day') setView('chat'); else closeConvs(); }
+  log.setAttribute('aria-live', 'off'); // an old conversation is shown, not read aloud by a screen reader
+  log.innerHTML = `<div class="resumed">Conversation commencée le ${esc(dayTime(c.created || c.updated))}</div>` + c.turns.map(turnHtml).join('');
+  setTimeout(() => log.setAttribute('aria-live', 'polite'), 1000); // the next answers are read again
+  stick(true);
+  remember();
+  return true;
+}
+const convState = { open: false, timer: null, del: null };
+function closeConvs() {
+  if (!convState.open) return;
+  convState.open = false;
+  convs.hidden = true;
+  $('#f').hidden = false;
+  $('#chats').classList.remove('on');
+  $('#chats').setAttribute('aria-pressed', 'false');
+  log.hidden = state.view === 'day';
+  day.hidden = state.view !== 'day';
+}
+async function loadConvs() {
+  const text = $('#cq').value.trim();
+  const list = $('#clist');
+  let r;
+  try { r = await getJson('/api/ai/chats?q=' + encodeURIComponent(text)); } catch (e) { if (e.name !== 'AbortError') list.innerHTML = `<p class="dnote">${esc(said(e).message)}</p>`; return; }
+  if ($('#cq').value.trim() !== text) return;
+  const all = r.chats || [];
+  list.innerHTML = all.length ? all.map((c) => `<div class="citem${c.id === state.chatId ? ' on' : ''}"><button type="button" class="open" data-open="${esc(c.id)}"><b>${esc(c.title)}</b>`
+    + `<small>${esc(dayTime(c.updated))} · ${c.turns} ${c.turns > 1 ? 'questions' : 'question'}</small><span>${esc(c.preview)}</span></button>`
+    + `<button type="button" class="del" data-del="${esc(c.id)}" aria-label="Supprimer la conversation « ${esc(c.title)} »">${TRASH}</button></div>`).join('')
+    : `<p class="dnote">${text ? 'Aucune conversation ne contient ces mots.' : 'Pas encore de conversation gardée : tes échanges avec l\'assistant apparaîtront ici.'}</p>`;
+}
+function showConvs() {
+  convState.open = true;
+  convState.del = null;
+  log.hidden = true;
+  day.hidden = true;
+  $('#f').hidden = true; // a question goes in a conversation: chosen first, or « ＋ »
+  convs.hidden = false;
+  $('#chats').classList.add('on');
+  $('#chats').setAttribute('aria-pressed', 'true');
+  $('#cq').value = '';
+  $('#clist').innerHTML = '<p class="dnote">Chargement…</p>';
+  loadConvs();
+}
+$('#chats').addEventListener('click', () => (convState.open ? closeConvs() : showConvs()));
+$('#cq').addEventListener('input', () => { clearTimeout(convState.timer); convState.timer = setTimeout(loadConvs, 250); });
+$('#clist').addEventListener('click', async (e) => {
+  const open = e.target.closest('[data-open]');
+  if (open) { await openChat(open.dataset.open); return; }
+  const del = e.target.closest('[data-del]');
+  if (!del) return;
+  // a second tap confirms: deleted for good, on the PC (never in the folder of notes)
+  if (convState.del !== del.dataset.del) {
+    convState.del = del.dataset.del;
+    del.classList.add('sure');
+    del.textContent = 'Supprimer ?';
+    setTimeout(() => { if (convState.del === del.dataset.del) { convState.del = null; del.classList.remove('sure'); del.innerHTML = TRASH; } }, 4000);
+    return;
+  }
+  convState.del = null;
+  try {
+    // the one on screen still answering: stopped first, and not read aloud (the PC drops it too)
+    if (del.dataset.del === state.chatId && state.busy) { state.ctrl?.abort(); stopSpeaking(); }
+    await getJson('/api/ai/chat?id=' + encodeURIComponent(del.dataset.del), { method: 'DELETE', headers: { 'X-Cortex': '1' } });
+    if (del.dataset.del === state.chatId) { state.chatId = newId(); state.actions = []; renderActions(); store.set('cortexChat', ''); empty(); }
+    toast('Conversation supprimée');
+    loadConvs();
+  } catch (err) { if (err.name !== 'AbortError') toast(said(err).message, 4000); }
+});
+async function restoreChat() {
+  const last = lastChat();
+  if (!last?.id || Date.now() - (last.at || 0) > BACK_MS) return;
+  await openChat(last.id, { quiet: true });
+}
+
 // ---------- boutons ----------
 $('#f').addEventListener('submit', (e) => { e.preventDefault(); submit(q.value); });
 q.addEventListener('input', grow);
@@ -522,6 +642,9 @@ $('#new').addEventListener('click', () => {
   fetch('/api/ai/reset', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Cortex': '1' }, body: JSON.stringify({ chatId: state.chatId }) }).catch(() => {});
   state.chatId = newId();
   state.actions = [];
+  renderActions();
+  store.set('cortexChat', ''); // the one left stays in « Conversations »
+  if (state.view === 'day') setView('chat'); else closeConvs();
   empty();
 });
 $('#full').addEventListener('click', () => { store.set('cortexFull', '1'); location.href = '/'; });
@@ -530,3 +653,4 @@ setSpeak(state.speak);
 empty();
 setView(state.view);
 listen();
+restoreChat();

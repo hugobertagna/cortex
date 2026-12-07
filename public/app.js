@@ -3215,6 +3215,7 @@ $('#switcherList').addEventListener('click', (e) => { const it = e.target.closes
 
 // ---------------- right panel tabs + AI chat ("Demander au cerveau") ----------------
 const aiState = { chatId: newChatId(), mode: 'chat', busy: false, ctrl: null, useNote: true, useScope: true, useProfile: true, configured: null };
+const chatsState = { open: false, timer: null, del: null }; // the list of the conversations kept
 const profileState = { exists: false, filled: false, suggestions: [] };
 function newChatId() { return 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
 
@@ -3250,7 +3251,10 @@ async function openAI() {
   const s = await aiStatus();
   showAISetup(!s.engine);
   renderAiCtx();
-  if (!$('#aiLog').children.length) renderAiEmpty();
+  if (!$('#aiLog').children.length) {
+    renderAiEmpty();
+    if (s.engine) restoreLastChat();
+  }
   if (s.engine) setTimeout(() => $('#aiInput').focus(), 0);
 }
 function renderAccountBox() {
@@ -3285,6 +3289,7 @@ $('#aiLogout').addEventListener('click', async () => {
   toast('Compte Claude déconnecté de Cortex');
 });
 function showAISetup(on) {
+  if (on) closeChats();
   $('#aiSetup').classList.toggle('hidden', !on);
   $('#aiLog').classList.toggle('hidden', on);
   $('#aiCompose').classList.toggle('hidden', on);
@@ -3387,7 +3392,8 @@ $('#aiWebAddBtn').addEventListener('click', async () => {
 $('#aiWebAdd').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#aiWebAddBtn').click(); });
 $('#aiLogin').addEventListener('click', async () => {
   const mode = $('#aiLogin').dataset.mode;
-  if (mode === 'ready') { showAISetup(false); renderAiEmpty(); $('#aiInput').focus(); return; }
+  // back to the conversation on screen (its id is kept: emptied, its next questions would go on in it unseen)
+  if (mode === 'ready') { showAISetup(false); if (!$('#aiLog .ai-msg')) renderAiEmpty(); $('#aiInput').focus(); return; }
   if (mode === 'install') {
     if (desktop) desktop.openExternal('https://claude.ai/download'); else window.open('https://claude.ai/download', '_blank', 'noopener');
     return;
@@ -3401,7 +3407,7 @@ $('#aiLogin').addEventListener('click', async () => {
   let tries = 0;
   aiState.poll = setInterval(async () => {
     const s = await aiStatus();
-    if (s.account?.loggedIn) { clearInterval(aiState.poll); showAISetup(false); renderAiEmpty(); toast('Connecté avec ton compte Claude'); }
+    if (s.account?.loggedIn) { clearInterval(aiState.poll); showAISetup(false); if (!$('#aiLog .ai-msg')) renderAiEmpty(); toast('Connecté avec ton compte Claude'); }
     else if (++tries > 100) { clearInterval(aiState.poll); renderAccountBox(); }
   }, 3000);
 });
@@ -4339,10 +4345,134 @@ $('#aiNew').addEventListener('click', () => {
   aiState.useNote = true;
   aiState.useScope = true;
   aiState.useProfile = true;
+  store.set(lastChatKey(), null); // the one left stays in « Conversations »
+  closeChats();
   renderAiEmpty();
   renderAiCtx();
   $('#aiInput').focus();
 });
+
+// ---------- the conversations kept (lib/chats.js): the list, one reopened, the last one back after a restart ----------
+const CHAT_BACK_MS = 6 * 3600e3; // reopened by itself when the page comes back within this time
+// one per folder of notes, like `tabs` and `side`: its conversations are kept with its local data
+const lastChatKey = () => 'lastChat:' + (state.vaultPath || '');
+function rememberChat() { store.set(lastChatKey(), { id: aiState.chatId, at: Date.now() }); }
+const chatWhen = (t) => {
+  const d = new Date(t);
+  const day = new Date(t).setHours(0, 0, 0, 0);
+  const today = new Date().setHours(0, 0, 0, 0);
+  const hour = d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+  if (day === today) return `aujourd'hui à ${hour}`;
+  if (today - day <= 864e5 + 3600e3) return `hier à ${hour}`; // a change of hour in between
+  return 'le ' + d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', ...(d.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}) }) + ` à ${hour}`;
+};
+function turnHtml(t) {
+  const steps = (t.steps || []).map((s) => (s.err
+    ? `<div class="ai-step err"><i></i>${esc(s.label)} — ${esc(s.err)}</div>`
+    : `<div class="ai-step" ${s.id ? `data-note="${esc(s.id)}"` : ''}><i></i>${esc(s.label)}</div>`)).join('');
+  return `<div class="ai-msg user">${esc(t.q)}</div><div class="ai-msg bot"><div class="ai-steps">${steps}</div><div class="ai-body markdown" data-answer="1"></div>`
+    + `<div class="ai-sources">${(t.sources || []).map(sourceChip).join('')}</div>${t.error ? `<div class="ai-error">${esc(t.error)}</div>` : t.stopped && !t.a ? '<div class="ai-error">Réponse arrêtée.</div>' : ''}</div>`;
+}
+function renderChatTurns(c) {
+  const log = $('#aiLog');
+  log.innerHTML = `<div class="ai-resumed">Conversation commencée ${esc(chatWhen(c.created || c.updated))}</div>` + c.turns.map(turnHtml).join('');
+  const bodies = log.querySelectorAll('[data-answer]');
+  c.turns.forEach((t, i) => { if (bodies[i]) fillAnswer(bodies[i], t.a || ''); });
+  log.scrollTop = log.scrollHeight;
+}
+async function openChat(id, { quiet = false } = {}) {
+  // the one on screen: only back to it, its answer still coming, its cards and what was left out untouched
+  if (!quiet && id === aiState.chatId && $('#aiLog .ai-msg')) { closeChats(); return true; }
+  let c;
+  try { c = await api('/api/ai/chat?id=' + encodeURIComponent(id)); } catch (e) {
+    if (quiet) store.set(lastChatKey(), null); else toastError(e);
+    return false;
+  }
+  if (!c?.turns?.length) return false;
+  // brought back by itself: never over a question asked meanwhile (« Interroge-moi » opens the assistant too)
+  if (quiet && (aiState.busy || $('#aiLog .ai-msg') || aiState.mode !== 'chat')) return false;
+  if (aiState.busy) aiState.ctrl?.abort();
+  if (aiState.chatId !== id) api('/api/ai/reset', { method: 'POST', body: { chatId: aiState.chatId } }).catch(() => {});
+  aiState.chatId = id;
+  aiState.mode = 'chat'; // never the profile interview: it is not kept
+  aiState.useNote = true;
+  aiState.useScope = true;
+  aiState.useProfile = true;
+  aiActions = []; renderActions();
+  // the cards it prepared and not yet validated, while this run of Cortex keeps them
+  api('/api/actions?chat=' + encodeURIComponent(id)).then((r) => { if (aiState.chatId === id) { aiActions = r.actions || []; renderActions(); } }).catch(() => {});
+  closeChats();
+  renderChatTurns(c);
+  renderAiCtx();
+  rememberChat();
+  return true;
+}
+function closeChats() {
+  if (!chatsState.open) return;
+  chatsState.open = false;
+  $('#aiChats').classList.add('hidden');
+  $('#rpAI').classList.remove('listing');
+  $('#aiConvs').setAttribute('aria-expanded', 'false');
+}
+async function renderChats() {
+  const q = $('#aiChatsQ').value.trim();
+  const list = $('#aiChatsList');
+  let r;
+  try { r = await api('/api/ai/chats?q=' + encodeURIComponent(q)); } catch (e) { list.innerHTML = `<div class="ai-chats-empty">${esc(CortexErrors.explain(e, { where: 'page' }).message)}</div>`; return; }
+  if ($('#aiChatsQ').value.trim() !== q) return; // typed more meanwhile
+  const chats = r.chats || [];
+  list.innerHTML = chats.length ? chats.map((c) => `<div class="ai-chat-item${c.id === aiState.chatId ? ' on' : ''}">`
+    + `<button type="button" class="ai-chat-open" data-open="${esc(c.id)}"><b>${esc(c.title)}</b><small>${esc(chatWhen(c.updated))} · ${c.turns} ${c.turns > 1 ? 'questions' : 'question'}</small><span>${esc(c.preview)}</span></button>`
+    + `<button type="button" class="ai-chat-del" data-del="${esc(c.id)}" title="Supprimer cette conversation" aria-label="Supprimer la conversation « ${esc(c.title)} »">${icon('trash')}</button></div>`).join('')
+    : `<div class="ai-chats-empty">${q ? 'Aucune conversation ne contient ces mots.' : 'Pas encore de conversation gardée : tes échanges avec l\'assistant apparaîtront ici.'}</div>`;
+}
+$('#aiConvs').addEventListener('click', () => {
+  if (chatsState.open) { closeChats(); return; }
+  if (!$('#aiSetup').classList.contains('hidden')) { toast("Connecte d'abord l'assistant pour rouvrir une conversation.", 3500); return; }
+  chatsState.open = true;
+  chatsState.del = null;
+  $('#aiChats').classList.remove('hidden');
+  $('#rpAI').classList.add('listing'); // the conversation, its cards and the box step aside (style.css)
+  $('#aiConvs').setAttribute('aria-expanded', 'true');
+  $('#aiChatsQ').value = '';
+  renderChats();
+  $('#aiChatsQ').focus();
+});
+$('#aiChatsClose').addEventListener('click', () => { closeChats(); $('#aiConvs').focus(); });
+$('#aiChatsQ').addEventListener('input', () => { clearTimeout(chatsState.timer); chatsState.timer = setTimeout(renderChats, 200); });
+$('#aiChats').addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); closeChats(); $('#aiConvs').focus(); } });
+$('#aiChatsList').addEventListener('click', async (e) => {
+  const open = e.target.closest('[data-open]');
+  if (open) { if (await openChat(open.dataset.open)) $('#aiInput').focus(); return; }
+  const del = e.target.closest('[data-del]');
+  if (!del) return;
+  // a second click confirms: deleted for good, from this PC (never in the folder of notes)
+  if (chatsState.del !== del.dataset.del) {
+    chatsState.del = del.dataset.del;
+    del.classList.add('sure');
+    del.innerHTML = 'Supprimer ?';
+    setTimeout(() => { if (chatsState.del === del.dataset.del) { chatsState.del = null; del.classList.remove('sure'); del.innerHTML = icon('trash'); } }, 4000);
+    return;
+  }
+  chatsState.del = null;
+  try {
+    // the one on screen still answering: stopped first (the server drops it too, never kept after the deletion)
+    if (del.dataset.del === aiState.chatId && aiState.busy) aiState.ctrl?.abort();
+    await api('/api/ai/chat?id=' + encodeURIComponent(del.dataset.del), { method: 'DELETE' });
+    if (del.dataset.del === aiState.chatId) { // the one on screen: a new one starts
+      aiState.chatId = newChatId(); aiActions = []; renderActions(); store.set(lastChatKey(), null); renderAiEmpty();
+    }
+    toast('Conversation supprimée');
+    renderChats();
+  } catch (err) { toastError(err); }
+});
+// the page reopened (Cortex restarted, the window reloaded): the last conversation comes back if it is recent
+async function restoreLastChat() {
+  const last = store.get(lastChatKey(), null);
+  if (!last?.id || Date.now() - (last.at || 0) > CHAT_BACK_MS) return;
+  if ($('#aiLog .ai-msg')) return; // something asked meanwhile
+  await openChat(last.id, { quiet: true });
+}
 
 const aiInput = $('#aiInput');
 aiInput.addEventListener('input', () => { aiInput.style.height = 'auto'; aiInput.style.height = Math.min(aiInput.scrollHeight, 160) + 'px'; });
@@ -4355,7 +4485,13 @@ $('#aiLog').addEventListener('keydown', (e) => { // a source is opened with Ente
   if (e.key === 'Enter' && e.target.matches('.ai-sources [role="link"]')) { e.preventDefault(); e.target.click(); }
 });
 $('#aiLog').addEventListener('click', (e) => {
-  if (e.target.closest('[data-interview]')) { aiState.mode = 'interview'; aiInput.value = PROFILE_PROMPTS.interview; aiSubmit(); return; }
+  if (e.target.closest('[data-interview]')) {
+    if (aiState.busy) return;
+    // on a new id, never on a kept conversation's: the interview is not kept, and its rights stay with it
+    api('/api/ai/reset', { method: 'POST', body: { chatId: aiState.chatId } }).catch(() => {});
+    aiState.chatId = newChatId(); aiActions = []; renderActions();
+    aiState.mode = 'interview'; aiInput.value = PROFILE_PROMPTS.interview; aiSubmit(); return;
+  }
   const q = e.target.closest('[data-q]');
   if (q) { aiInput.value = q.dataset.q; aiSubmit(); return; }
   const page = e.target.closest('.ai-sources [data-url]');
@@ -4391,7 +4527,7 @@ function aiShowError(bot, message, { update = false, again = null } = {}) {
       const mine = bot.previousElementSibling;
       if (mine?.classList.contains('user')) mine.remove();
       bot.remove();
-      aiAsk(again);
+      aiAsk(again, { retry: true }); // the server replaces the failed answer it kept, as here
     });
     box.append(' ', b);
   }
@@ -4412,6 +4548,7 @@ function aiSubmit() {
 async function askAssistant(text) {
   setPanel(true);
   setRightTab('ai');
+  closeChats(); // the list of conversations steps aside: the question, its answer and the box must show
   const s = aiState.configured === null ? await aiStatus() : aiState.status || {};
   if (aiState.busy && text === aiState.asked) return; // the second click of a double click: already being answered
   if (aiState.mode === 'interview') { // never inside the profile interview, even while it answers (stopped then)
@@ -4453,7 +4590,20 @@ function sourceChip(s) {
   return `<span ${open} class="src-${esc(s.kind)}" title="${esc(tip)}" role="link" tabindex="0">${icon(ic)}<span>${esc(s.label)}</span></span>`;
 }
 
-async function aiAsk(text) {
+// an answer of the assistant, written in Markdown: nothing loads from the internet by itself (public/safe-html.js),
+// note names shown rather than full paths (the path stays in the tooltip)
+function fillAnswer(body, answer) {
+  body.innerHTML = neutralizeRemote(renderMarkdown(answer));
+  body.querySelectorAll('.wikilink').forEach((a) => {
+    if (a.textContent.includes('/') && a.textContent === a.dataset.target) {
+      a.title = prettyPath(a.textContent);
+      a.textContent = a.textContent.split('/').pop();
+    }
+  });
+}
+
+async function aiAsk(text, { retry = false } = {}) {
+  const chatId = aiState.chatId;
   const log = $('#aiLog');
   if (log.querySelector('.ai-empty')) log.innerHTML = '';
   log.insertAdjacentHTML('beforeend', `<div class="ai-msg user">${esc(text)}</div>`);
@@ -4472,14 +4622,7 @@ async function aiAsk(text) {
   let renderTimer = null;
   const renderAnswer = () => {
     renderTimer = null;
-    body.innerHTML = neutralizeRemote(renderMarkdown(answer)); // nothing loads from the internet by itself (public/safe-html.js)
-    // show note names, not full paths; the path stays in the tooltip
-    body.querySelectorAll('.wikilink').forEach((a) => {
-      if (a.textContent.includes('/') && a.textContent === a.dataset.target) {
-        a.title = prettyPath(a.textContent);
-        a.textContent = a.textContent.split('/').pop();
-      }
-    });
+    fillAnswer(body, answer);
     stick();
   };
   const context = {
@@ -4489,6 +4632,8 @@ async function aiAsk(text) {
 
   aiState.busy = true;
   aiState.ctrl = new AbortController();
+  // known before its answer: the window reloaded meanwhile finds it again (the server keeps the turn, even cut)
+  if (aiState.mode === 'chat') rememberChat();
   $('#aiSend').classList.add('stop');
   $('#aiSend').title = 'Arrêter';
   // the open Word, Excel or PowerPoint file goes with the message: Claude may edit it. Word is saved, then read-only
@@ -4499,7 +4644,7 @@ async function aiAsk(text) {
     const res = await fetch('/api/ai/chat', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Cortex': '1' },
-      body: JSON.stringify({ chatId: aiState.chatId, text, context, model: aiCurrentModel()?.id, effort: aiCurrentEffort()?.id, useProfile: aiState.useProfile, mode: aiState.mode }),
+      body: JSON.stringify({ chatId: aiState.chatId, text, context, model: aiCurrentModel()?.id, effort: aiCurrentEffort()?.id, useProfile: aiState.useProfile, mode: aiState.mode, retry }),
       signal: aiState.ctrl.signal,
     });
     if (!res.ok || !res.body) throw new Error((await res.json().catch(() => ({}))).error || res.statusText);
@@ -4549,6 +4694,7 @@ async function aiAsk(text) {
     aiState.busy = false;
     aiState.asked = null; // the double-click guard of askAssistant holds only while that question is answered
     aiState.ctrl = null;
+    if (aiState.mode === 'chat' && aiState.chatId === chatId) rememberChat(); // kept by the server (lib/chats.js): back after a restart
     if (docClaude) docClaudeEnd(); // stopped, or the stream ended without 'done'
     $('#aiSend').classList.remove('stop');
     $('#aiSend').title = 'Envoyer (Entrée)';
