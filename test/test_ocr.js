@@ -172,7 +172,7 @@ const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) =
   await sharp(svg([''])).png().toFile(path.join(root, 'Photos', 'chat.png'));
   await sharp(svg(['Plan du stage'])).png().toFile(path.join(plugged, 'en-ligne.png'));
   await sharp(svg(['Facture'])).webp().toFile(path.join(plugged, 'facture.webp'));
-  fs.writeFileSync(path.join(root, '.cortex.json'), JSON.stringify({ mounts: [{ name: '@Branché', path: plugged }] }));
+  fs.writeFileSync(path.join(root, '.cortex.json'), JSON.stringify({ mounts: [{ name: '@Branché', path: plugged }] })); require('./env').trustMounts(root);
 
   const TEXT = {
     'tableau.jpg': 'Révisions : théorème de Pythagore, exercice 4',

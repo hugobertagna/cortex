@@ -16,7 +16,7 @@ w(path.join(root, 'Cours', 'Maths', 'Fonctions.md'), '# Fonctions\n');
 w(path.join(root, 'Idées.md'), '# Idées\n');
 w(path.join(root, 'Docs', 'Liste.txt'), 'lait\n');
 w(path.join(plugged, 'Physique', 'Ondes.md'), '# Ondes\n');
-w(path.join(root, '.cortex.json'), JSON.stringify({ mounts: [{ name: '@Cours', path: plugged }] }));
+w(path.join(root, '.cortex.json'), JSON.stringify({ mounts: [{ name: '@Cours', path: plugged }] })); require('./env').trustMounts(root);
 w(path.join(root, '.trash', '1700000000000_Ancienne.md'), '# Ancienne\n'); // deleted by an older Cortex: no « .trash.json »
 const { Vault } = require(repo + '/lib/vault');
 const v = new Vault(root).scan();
@@ -98,14 +98,14 @@ const other = path.join(base, 'Autre');
 w(path.join(other, 'x.md'), '# x\n');
 w(path.join(plugged, 'Physique', 'Ondes.md'), '# Ondes\n');
 const rp = v.remove('@Cours/Physique/Ondes');
-w(path.join(root, '.cortex.json'), JSON.stringify({ mounts: [{ name: '@Cours', path: other }, { name: '@Cours-2', path: plugged }] }));
+w(path.join(root, '.cortex.json'), JSON.stringify({ mounts: [{ name: '@Cours', path: other }, { name: '@Cours-2', path: plugged }] })); require('./env').trustMounts(root);
 v.loadConfig();
 const moved = v.trashList().find((x) => x.key.endsWith(rp.key.split('/').pop()));
 assert.deepStrictEqual([moved.key, moved.id, moved.placeKnown], ['@Cours-2/' + rp.key.split('/').pop(), '@Cours-2/Physique/Ondes', true]);
 assert.deepStrictEqual(v.restore(moved.key), { id: '@Cours-2/Physique/Ondes', renamed: false });
 assert.ok(fs.existsSync(path.join(plugged, 'Physique', 'Ondes.md')));
 assert.ok(!fs.existsSync(path.join(other, 'Physique')) && !fs.existsSync(path.join(root, '@Cours')), 'nowhere else');
-w(path.join(root, '.cortex.json'), JSON.stringify({ mounts: [{ name: '@Cours', path: plugged }] }));
+w(path.join(root, '.cortex.json'), JSON.stringify({ mounts: [{ name: '@Cours', path: plugged }] })); require('./env').trustMounts(root);
 v.loadConfig();
 
 // older items: only Cortex's own « <time>_ » is taken off (not a Zettelkasten id, not an ISBN); a « .trash.json »

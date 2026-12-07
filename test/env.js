@@ -57,4 +57,18 @@ function serverScripts() {
 }
 const serverText = () => serverScripts().map((s) => s.text).join('\n');
 
-module.exports = { args: [repo, scratch], repo, scratch, modelsDir, hoodiecrow, pageScripts, pageText, serverScripts, serverText };
+// a .cortex.json written by a test stands for folders this PC's user plugged in: confirmed in the data of this PC
+// (lib/machine.js), as « Dossiers branchés » would. dataDir: the CORTEX_DATA_DIR of the server the test starts.
+function trustMounts(vaultDir, dataDir = process.env.CORTEX_DATA_DIR) {
+  const before = process.env.CORTEX_DATA_DIR;
+  process.env.CORTEX_DATA_DIR = dataDir;
+  try {
+    const machine = require(path.join(repo, 'lib', 'machine'));
+    const cfg = JSON.parse(fs.readFileSync(path.join(vaultDir, '.cortex.json'), 'utf8'));
+    const me = machine.thisMachine().id;
+    const pairs = (cfg.mounts || []).map((m) => [m.name, !m.at ? m.path : m.at.machine === me ? m.at.path : null]).filter(([, p]) => p).map(([n, p]) => [n, path.resolve(p)]);
+    machine.confirmMounts(vaultDir, pairs);
+  } finally { process.env.CORTEX_DATA_DIR = before; }
+}
+
+module.exports = { args: [repo, scratch], repo, scratch, modelsDir, hoodiecrow, pageScripts, pageText, serverScripts, serverText, trustMounts };

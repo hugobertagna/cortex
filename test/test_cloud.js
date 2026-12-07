@@ -83,7 +83,7 @@ const wait = (v) => new Promise((r) => { const t = setInterval(() => { if (!v.pd
   w(path.join(vaultDir, 'Ma note.md'), '# Ma note');
   w(path.join(drive, 'Cours', 'Réseau.md'), '# Réseau\nVLAN confidentiel');
   w(path.join(drive, 'Cours', 'Liste.txt'), 'pommes poires');
-  fs.writeFileSync(path.join(vaultDir, '.cortex.json'), JSON.stringify({ mounts: [{ name: '@Drive', path: drive }] }));
+  fs.writeFileSync(path.join(vaultDir, '.cortex.json'), JSON.stringify({ mounts: [{ name: '@Drive', path: drive }] })); require('./env').trustMounts(vaultDir);
   const vstore = path.join(base, 'data', 'vault-cloud.json');
   const open = async () => { const v = new Vault(vaultDir); v.cloud = new CloudCheck({ store: vstore, check, streams: onDrive }); v.scan(); await wait(v); return v; };
   let v = await open();

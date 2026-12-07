@@ -6,6 +6,15 @@ const VOL_ICON = { onedrive: icon('cloud'), gdrive: icon('cloud'), dropbox: icon
 const VOL_GROUPS = [['Cloud', ['onedrive', 'gdrive', 'dropbox', 'icloud']], ['Dossiers', ['folder']], ['Disques', ['disk', 'removable', 'network']], ['Dossiers choisis', ['picked']], ['Pas sur ce PC', ['away']]];
 // a source saved by another PC (its disk), or in a cloud drive this PC does not have
 function volAwayRow(p) {
+  // a folder of this PC written in the folder of notes (another PC, someone the folder is shared with), never read
+  // before this PC's user says so: « Brancher » plugs it in as one of theirs, « Ignorer » takes it out of the list
+  if (p.status === 'proposed' || p.status === 'refused') {
+    const sub = p.status === 'proposed' ? `Dossier proposé par le dossier de notes : ${esc(p.detail)}` : `Refusé (${esc(p.reason || 'chemin non sûr')}) : ${esc(p.detail)}`;
+    return `<div class="vol-node"><div class="vol-row away"><span class="exp"></span><span class="ico">${icon('folder')}</span>
+    <div class="main"><div class="name">${esc(p.label)}</div><div class="sub">${sub}</div></div>
+    ${p.status === 'proposed' ? `<button class="btn-ghost small" data-vprop="${esc(p.name)}" data-path="${esc(p.detail)}">Brancher</button>` : ''}
+    <button class="btn-ghost small" data-vign="${esc(p.name)}">Ignorer</button></div></div>`;
+  }
   const why = p.status === 'other-pc' ? `sur « ${esc(p.machine || 'un autre PC')} » · ${esc(p.detail)}`
     : p.status === 'no-cloud' ? `${esc(p.detail)} · ce cloud n'est pas connecté sur ce PC`
       : `introuvable sur ce PC · ${esc(p.detail)}`;
@@ -105,6 +114,19 @@ $('#volList').addEventListener('click', async (e) => {
   if (rm) {
     if (!confirm('Débrancher ce dossier sur tous tes PC ?\nLes fichiers ne sont pas touchés.')) return;
     await api('/api/mounts?name=' + encodeURIComponent(rm.dataset.vrm), { method: 'DELETE' }).catch((err) => toastError(err));
+    await loadNotes();
+    return openVolumes();
+  }
+  const prop = e.target.closest('[data-vprop]');
+  const ign = e.target.closest('[data-vign]');
+  if (prop || ign) {
+    const name = (prop || ign).dataset.vprop || (prop || ign).dataset.vign;
+    if (ign && !confirm('Retirer ce dossier de la liste ?\nIl n\'est pas lu, et ses fichiers ne sont pas touchés.')) return;
+    if (prop && !confirm(`Brancher « ${prop.dataset.path} » ?\nCortex lira les notes, PDF et documents de ce dossier de ce PC.`)) return;
+    try {
+      await api('/api/mounts?name=' + encodeURIComponent(name), { method: 'DELETE' });
+      if (prop) await api('/api/mounts', { method: 'POST', body: { path: prop.dataset.path, name: name.replace(/^@/, '') } });
+    } catch (err) { toastError(err); }
     await loadNotes();
     return openVolumes();
   }
