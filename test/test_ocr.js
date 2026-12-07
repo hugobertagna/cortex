@@ -79,15 +79,33 @@ const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) =
   const probe = await new Promise((resolve, reject) => {
     const w = new Worker(`
       const { parentPort } = require('worker_threads');
-      require(${JSON.stringify(repo + '/lib/ocr-guard')}).noNetwork();
+      const allowed = ${JSON.stringify(path.join(repo, 'lib', 'ocr-tess-worker.js'))};
+      require(${JSON.stringify(repo + '/lib/ocr-guard')}).noNetwork({ workers: [allowed] });
+      const cb = (f) => new Promise((resolve, reject) => { try { f((e) => (e ? reject(e) : resolve())); } catch (e) { reject(e); } });
+      const dns = require('dns');
       const tries = { fetch: () => fetch('https://example.com/'), http: () => require('http').get('http://example.com/'), https: () => require('https').request('https://example.com/'),
-        net: () => require('net').connect(80, 'example.com'), socket: () => new (require('net').Socket)().connect(80, '127.0.0.1') };
-      (async () => { const out = {}; for (const [k, f] of Object.entries(tries)) { try { await f(); out[k] = 'parti'; } catch (e) { out[k] = e.message; } } parentPort.postMessage(out); })();
+        net: () => require('net').connect(80, 'example.com'), socket: () => new (require('net').Socket)().connect(80, '127.0.0.1'),
+        tls: () => require('tls').connect(443, 'example.com'), http2: () => require('http2').connect('https://example.com'),
+        udp: () => require('dgram').createSocket('udp4'), dnsLookup: () => cb((done) => dns.lookup('example.com', done)), dnsResolve: () => cb((done) => dns.resolve4('example.com', done)),
+        dnsResolveAny: () => cb((done) => dns.resolveAny('example.com', done)), dnsReverse: () => cb((done) => dns.reverse('1.1.1.1', done)),
+        dnsResolver: () => cb((done) => new dns.Resolver().resolve4('example.com', done)), dnsPromises: () => dns.promises.lookup('example.com'),
+        dnsPromisesResolve: () => dns.promises.resolveTxt('example.com'), dnsPromisesResolver: () => new dns.promises.Resolver().resolve4('example.com'),
+        spawn: () => require('child_process').spawn('curl', ['https://example.com/']), execSync: () => require('child_process').execSync('curl https://example.com/'),
+        fork: () => require('child_process').fork(__filename), workerEval: () => new (require('worker_threads').Worker)('fetch("https://example.com/")', { eval: true }),
+        workerOther: () => { const { Worker } = require('worker_threads'); return new Worker(${JSON.stringify(path.join(repo, 'lib', 'ocr-worker.js'))}); } };
+      (async () => { const out = {}; for (const [k, f] of Object.entries(tries)) { try { await f(); out[k] = 'parti'; } catch (e) { out[k] = e.message; } }
+        // the thread of Tesseract (it closes the network itself) is still allowed
+        try { const w = new (require('worker_threads').Worker)(allowed); out.tessThread = 'ok'; await w.terminate(); } catch (e) { out.tessThread = e.message; }
+        parentPort.postMessage(out); })();
     `, { eval: true });
     w.once('message', (m) => { w.terminate(); resolve(m); });
     w.once('error', reject);
   });
+  assert.strictEqual(probe.tessThread, 'ok', 'the Tesseract thread may start');
+  delete probe.tessThread;
+  assert.strictEqual(Object.keys(probe).length, 21);
   for (const [k, v] of Object.entries(probe)) assert.match(v, /Pas de réseau/, 'réseau fermé : ' + k);
+  assert.match(fs.readFileSync(path.join(repo, 'lib', 'ocr-worker.js'), 'utf8'), /noNetwork\(\{ workers: \[path\.join\(__dirname, 'ocr-tess-worker\.js'\)\] \}\)/, 'the recognition thread may only start Tesseract\'s');
   const tessThread = fs.readFileSync(path.join(repo, 'lib', 'ocr-tess-worker.js'), 'utf8');
   assert.ok(tessThread.indexOf('noNetwork()') < tessThread.indexOf('require(script)'), 'le thread de Tesseract ferme le réseau avant de charger tesseract.js');
   const workerSrc = fs.readFileSync(path.join(repo, 'lib', 'ocr-worker.js'), 'utf8');
