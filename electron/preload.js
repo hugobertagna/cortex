@@ -17,6 +17,11 @@ contextBridge.exposeInMainWorld('cortexApp', {
   openExternal: (url) => ipcRenderer.invoke('cortex:open-external', url),
   showWindow: () => ipcRenderer.invoke('cortex:show-window'), // a click on a reminder (public/app/reminders.js)
   setTheme: (choice) => ipcRenderer.invoke('cortex:set-theme', choice), // 'dark' | 'light' | 'system' (public/theme.js)
+  // the icon near the clock, the start with Windows and the shortcut of the quick capture (lib/tray.js)
+  tray: {
+    state: () => ipcRenderer.invoke('cortex:tray-state'),
+    set: (patch) => ipcRenderer.invoke('cortex:tray-set', patch),
+  },
   // updates of the application (lib/updates.js): what the page shows comes ready from the main process
   updates: {
     state: () => ipcRenderer.invoke('cortex:updates-state'),

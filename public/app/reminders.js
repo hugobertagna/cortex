@@ -82,7 +82,7 @@ function startReminders() {
 const REM_BEFORE = [[0, 'aucun rappel'], [5, '5 min avant'], [10, '10 min avant'], [15, '15 min avant'], [30, '30 min avant'], [60, '1 h avant']];
 function remPermText() {
   if (remState.remote) return { text: 'Les rappels ne s\'affichent que sur le PC où Cortex tourne : un téléphone ne les reçoit pas.' };
-  if (window.cortexApp) return { text: 'Les rappels s\'affichent dans les notifications de Windows, tant que Cortex est ouvert (même réduit).' };
+  if (window.cortexApp) return { text: 'Les rappels s\'affichent dans les notifications de Windows, tant que Cortex tourne : fenêtre ouverte, réduite, ou fermée avec son icône près de l\'horloge.' };
   if (typeof Notification !== 'function') return { text: 'Ce navigateur n\'affiche pas de notifications : les rappels apparaissent en bas de la page quand elle est à l\'écran.' };
   if (Notification.permission === 'granted') return { text: 'Notifications autorisées dans ce navigateur, tant que la page de Cortex est ouverte.' };
   if (Notification.permission === 'denied') return { text: 'Ce navigateur bloque les notifications de Cortex : autorise-les dans les réglages du site (à gauche de l\'adresse). En attendant, les rappels apparaissent en bas de la page.' };

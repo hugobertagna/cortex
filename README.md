@@ -197,13 +197,21 @@ Le format, si tu écris tes tâches à la main : `- [ ] Rendre le dossier ⏫ �
 
 ### Rappels
 
-Cortex te prévient sans que tu ouvres l'accueil, par les notifications de Windows (ou du navigateur), tant qu'il est ouvert, même réduit :
+Cortex te prévient sans que tu ouvres l'accueil, par les notifications de Windows (ou du navigateur), tant qu'il tourne : fenêtre ouverte, réduite, ou fermée avec son icône près de l'horloge (voir plus bas) :
 
 - **un rendez-vous** de ton agenda, 15 minutes avant (ou 5, 10, 30, 60, ou aucun rappel) ; une fois pour chaque fois d'un rendez-vous répété, jamais pour un événement d'une journée entière. Les cours de l'emploi du temps Pronote n'ont pas de rappel, sauf si tu coches « aussi pour chaque cours » (un contrôle écrit dans l'emploi du temps a toujours le sien) ;
 - **le résumé du matin** (7:30 par défaut) : une seule notification, par exemple « Aujourd'hui : 3 rendez-vous, 2 devoirs à rendre, contrôle de maths », avec les tâches en retard et le jour férié ; rien si la journée est vide ;
 - **la veille d'un contrôle** (18:00 par défaut) : « Demain : contrôle de maths », et « Réviser » s'il reste des révisions pas encore cochées.
 
 Tout se règle dans **Réglages → Rappels** (menu du dossier de notes, ou Ctrl+,), pour ce PC seulement ; « Essayer » montre une notification d'essai. Un clic sur une notification ramène Cortex au premier plan et ouvre l'accueil, ou la note du devoir. Un rappel ne s'affiche qu'une fois sur le PC, même après un rechargement, dans un autre onglet ou si l'application et un navigateur sont ouverts ensemble ; celui manqué de plus de 10 minutes (PC en veille) ne revient pas, sauf le résumé du matin tant que c'est la matinée. Dans un navigateur, Cortex ne demande l'autorisation d'afficher des notifications que quand tu cliques « Activer » ; sans elle, le rappel apparaît en bas de la page quand elle est à l'écran. Le téléphone (mode serveur) n'en reçoit pas : il faudrait un service de notifications push, qui ferait sortir tes rendez-vous du PC.
+### Près de l'horloge et saisie rapide
+
+Dans l'application Windows, fermer la fenêtre ne quitte pas Cortex : il reste dans la zone de notification, près de l'horloge, pour que tes rappels arrivent (une notification le dit la première fois). Un clic sur l'icône ramène la fenêtre ; clic droit : **Ouvrir Cortex**, **Saisie rapide…**, **Nouvelle note**, **Rappels activés** (coche ou décoche tous les rappels) et **Quitter Cortex**, qui le ferme vraiment (Fichier → Quitter aussi).
+
+**Ctrl+Alt+Espace**, depuis n'importe quelle application, ouvre la **saisie rapide** : une petite fenêtre toujours devant, au milieu de l'écran. En mode **Tâche**, la phrase est lue comme sur la barre de l'accueil (« Appeler Paul demain », « DM de maths pour jeudi !! ») ; en mode **Note rapide**, elle s'ajoute au journal du jour sous « ## Notes rapides », avec l'heure. **Tab** change de mode, **Entrée** ajoute et ferme, **Échap** ferme.
+
+Réglages → **Près de l'horloge** : « Garder Cortex près de l'horloge quand je ferme la fenêtre » (oui par défaut ; décoché, fermer la fenêtre quitte Cortex), « Lancer Cortex au démarrage de Windows (fenêtre cachée) » (non par défaut ; la version portable ne le propose pas : elle tourne depuis une copie dans un dossier temporaire), et le raccourci : Ctrl+Alt+Espace, Ctrl+Alt+N, Ctrl+Alt+K, Ctrl+Maj+Alt+Espace ou aucun. Si une autre application a déjà pris le raccourci, Réglages le dit : choisis-en un autre.
+
 ### Fiches de révision
 
 Une note est un **paquet** dès qu'elle porte `#flashcards` (dans le texte ou dans `tags:` du frontmatter) ; `#flashcards/maths` en fait le paquet « maths ». Dans cette note :
@@ -300,7 +308,8 @@ Icône terminal ou **Ctrl+²**. PowerShell (ou ton shell sous Linux/macOS) dans 
 | Ctrl+E | Éditer → Les deux → Lire |
 | Ctrl+J | Journal du jour |
 | Ctrl+Shift+M | Gérer les dossiers |
-| Ctrl+, | Réglages (apparence, rappels, mises à jour) |
+| Ctrl+, | Réglages (apparence, rappels, près de l'horloge, mises à jour) |
+| Ctrl+Alt+Espace | Saisie rapide, depuis n'importe quelle application (application Windows, modifiable dans Réglages) |
 | Ctrl+B / I / K | Gras / italique / lien |
 
 ## Architecture
