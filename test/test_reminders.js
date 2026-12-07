@@ -51,6 +51,13 @@ const kinds = (list, k) => list.filter((r) => r.kind === k);
 {
   const now = T(2026, 12, 7, 6, 0);
   assert.deepStrictEqual(due({ now, settings: { morning: false }, events: [ev('Anniversaire de Léa', T(2026, 12, 7), T(2026, 12, 8), { allDay: true })] }), []);
+  // one of tomorrow, the evening before: its « 15 min before » (23:45) would be still to come, never given; an
+  // appointment of tomorrow at 00:10 is
+  const eve = T(2026, 12, 7, 23, 0);
+  const birthday = ev('Anniversaire', T(2026, 12, 8), T(2026, 12, 9), { allDay: true });
+  assert.deepStrictEqual(kinds(due({ now: eve, settings: { morning: false }, events: [birthday] }), 'event'), [], 'a whole day of tomorrow: none');
+  assert.deepStrictEqual(kinds(due({ now: eve, settings: { morning: false, before: 60 }, events: [birthday] }), 'event'), [], 'one hour before either');
+  assert.deepStrictEqual(kinds(due({ now: eve, settings: { morning: false }, events: [birthday, ev('Garde', T(2026, 12, 8, 0, 10))] }), 'event').map((r) => r.title), ['Garde']);
 }
 
 // a series: one reminder per occurrence, never twice the same occurrence (the same event in two calendars)
@@ -112,6 +119,11 @@ const task = (text, dueDay, x = {}) => ({ text, due: dueDay, done: false, kind: 
   // a long list is cut
   const many = Array.from({ length: 6 }, (_, i) => task('Devoir ' + i, DAY, { kind: 'devoir' }));
   assert.strictEqual(due({ now, tasks: many }).find((r) => r.kind === 'morning').body, 'À rendre : Devoir 0, Devoir 1, Devoir 2…');
+  // the same appointment in two calendars: one reminder, and counted once in the morning
+  const copy = (cal) => ev('Dentiste', T(2026, 12, 8, 9, 0), null, { uid: 'dentiste@cal', id: `Agenda/${cal}/x`, calendar: cal });
+  const both = due({ now: T(2026, 12, 8, 7, 0), events: [copy('Perso'), copy('Travail'), ev('Banque', T(2026, 12, 8, 11, 0))] });
+  assert.deepStrictEqual(kinds(both, 'event').map((r) => r.title), ['Dentiste', 'Banque']);
+  assert.deepStrictEqual(kinds(both, 'morning').map((r) => [r.title, r.body]), [["Aujourd'hui : 2 rendez-vous", '09:00 Dentiste, 11:00 Banque']]);
 }
 // an empty day: nothing (no task, events of other days, a done task)
 {
