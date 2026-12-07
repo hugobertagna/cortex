@@ -7,7 +7,7 @@
    in memory (Cortex not answering: shown here rather than missed, never twice here). In the application (Electron)
    a notification needs no permission; in a browser, it is asked only by the button « Activer » of Réglages, never
    by itself. Refused or impossible: a discreet toast while the page is on screen. A click brings Cortex to the front and opens the home
-   page, or the note of the homework. Settings: section #prefsReminders of Réglages (settings.json of this PC). */
+   page, or the note of the homework, or the weekly review. Settings: section #prefsReminders of Réglages (settings.json of this PC). */
 'use strict';
 // shown: the ids this page showed (or another page did, said by the server), never shown again by this page
 const remState = { list: [], settings: null, remote: false, timers: [], poll: null, again: null, toasts: [], shown: new Set() };
@@ -69,6 +69,7 @@ function openReminder(target) {
   window.focus();
   if (target?.note && state.byId.has(target.note)) openNote(target.note, { pin: true });
   else goHome();
+  if (target?.weekly) openWeekly(target.weekly); // the weekly review of Sunday, over the home page
 }
 function startReminders() {
   loadReminders();
@@ -92,23 +93,25 @@ onPrefsOpen('#prefsReminders', async (section) => {
   const r = await api('/api/reminders');
   remState.settings = r.settings; remState.remote = Boolean(r.remote);
   section.innerHTML = `<h4 id="remTitle">Rappels</h4>
-    <p class="prefs-help">Cortex te prévient sans que tu ouvres l'accueil : un rendez-vous qui approche, ta journée chaque matin, la veille d'un contrôle. Il ne fait que lire ton agenda et tes tâches ; rien ne quitte ce PC.</p>
+    <p class="prefs-help">Cortex te prévient sans que tu ouvres l'accueil : un rendez-vous qui approche, ta journée chaque matin, la veille d'un contrôle, le bilan de ta semaine. Il ne fait que lire ton agenda et tes tâches ; rien ne quitte ce PC.</p>
     <div class="prefs-row"><label><input type="checkbox" id="remOn"> Me prévenir</label></div>
     <div id="remOpts">
       <div class="prefs-row"><label>Rendez-vous de l'agenda <select id="remBefore">${REM_BEFORE.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select></label>
         <label title="Un contrôle écrit dans l'emploi du temps a toujours son rappel"><input type="checkbox" id="remLessons"> aussi pour chaque cours de l'emploi du temps</label></div>
       <div class="prefs-row"><label><input type="checkbox" id="remMorning"> Le résumé de ma journée, à</label><input type="time" id="remMorningAt" aria-label="Heure du résumé du matin"></div>
       <div class="prefs-row"><label><input type="checkbox" id="remEve"> La veille d'un contrôle, à</label><input type="time" id="remEveAt" aria-label="Heure du rappel de la veille d'un contrôle"></div>
+      <div class="prefs-row"><label><input type="checkbox" id="remWeekly"> Le bilan de la semaine, le dimanche à</label><input type="time" id="remWeeklyAt" aria-label="Heure du rappel du bilan de la semaine"></div>
     </div>
     <div class="prefs-row"><button type="button" class="btn-ghost small" id="remTry">Essayer</button><button type="button" class="btn-ghost small hidden" id="remAllow">Activer</button></div>
     <p class="prefs-help" id="remPerm"></p>`;
   const fill = (s) => {
     $('#remOn').checked = s.on; $('#remBefore').value = String(s.before); $('#remLessons').checked = s.lessons;
     $('#remMorning').checked = s.morning; $('#remMorningAt').value = s.morningAt; $('#remEve').checked = s.eve; $('#remEveAt').value = s.eveAt;
+    $('#remWeekly').checked = s.weekly; $('#remWeeklyAt').value = s.weeklyAt;
     const off = remState.remote || !s.on;
     $('#remOn').disabled = remState.remote;
     for (const el of $$('#remOpts input, #remOpts select')) el.disabled = off;
-    if (!off) { $('#remLessons').disabled = !s.before; $('#remMorningAt').disabled = !s.morning; $('#remEveAt').disabled = !s.eve; }
+    if (!off) { $('#remLessons').disabled = !s.before; $('#remMorningAt').disabled = !s.morning; $('#remEveAt').disabled = !s.eve; $('#remWeeklyAt').disabled = !s.weekly; }
     const p = remPermText();
     $('#remPerm').textContent = p.text;
     $('#remAllow').classList.toggle('hidden', !p.allow);
@@ -119,6 +122,7 @@ onPrefsOpen('#prefsReminders', async (section) => {
       on: $('#remOn').checked, before: Number($('#remBefore').value), lessons: $('#remLessons').checked,
       morning: $('#remMorning').checked, morningAt: $('#remMorningAt').value || remState.settings.morningAt,
       eve: $('#remEve').checked, eveAt: $('#remEveAt').value || remState.settings.eveAt,
+      weekly: $('#remWeekly').checked, weeklyAt: $('#remWeeklyAt').value || remState.settings.weeklyAt,
     };
     try {
       const out = await api('/api/reminders/settings', { method: 'POST', body: want });

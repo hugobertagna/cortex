@@ -253,11 +253,18 @@
               <button class="link-btn" data-action="new">Nouvelle note</button>
               <button class="link-btn" data-action="daily">Journal du jour</button>
               <button class="link-btn" data-action="graph">Carte du cerveau</button>
+              <button class="link-btn" data-action="weekly">Bilan de la semaine</button>
             </div>
           </header>
 
           <!-- un compte qui ne se met plus à jour : ce qui se passe et le bouton pour réparer (public/errors.js troubles) -->
           <div id="dashHealth" class="dash-health" hidden></div>
+
+          <!-- le dimanche et le lundi matin : le bilan de la semaine (public/app/weekly.js, lib/weekly.js) -->
+          <div id="dashWeekly" class="dash-weekly" hidden>
+            <p id="dashWeeklyText" class="dw-text"></p>
+            <button type="button" class="btn-ghost small" id="dashWeeklyOpen">Voir le bilan</button>
+          </div>
 
           <form id="dashAdd" class="dash-add" autocomplete="off" novalidate>
             <div class="dash-add-row">
@@ -692,6 +699,29 @@
       <div class="trash-foot"><span id="trashCount"></span><button type="button" id="trashEmpty" class="btn-ghost small danger">Vider la corbeille</button></div>
     </div>
   </div>
+  <!-- le bilan de la semaine (public/app/weekly.js) : un brouillon sur une carte « Note », enregistré au clic de l'utilisateur -->
+  <div id="weeklyModal" class="modal acc-modal hidden">
+    <div class="acc-box weekly-box" role="dialog" aria-labelledby="weeklyHeading">
+      <div class="hist-head"><h3 id="weeklyHeading">Bilan de la semaine</h3>
+        <div class="weekly-nav">
+          <button type="button" class="icon-btn small" id="weeklyPrev" title="Semaine précédente" aria-label="Semaine précédente"><svg viewBox="0 0 24 24"><path d="m14.5 6-6 6 6 6"/></svg></button>
+          <span id="weeklyWeek" aria-live="polite"></span>
+          <button type="button" class="icon-btn small" id="weeklyNext" title="Semaine suivante" aria-label="Semaine suivante"><svg viewBox="0 0 24 24"><path d="m9.5 6 6 6-6 6"/></svg></button>
+        </div>
+        <button class="icon-btn small" data-close title="Fermer (Échap)" aria-label="Fermer">✕</button></div>
+      <div class="acc-body weekly-body">
+        <div id="weeklyPreview" class="weekly-preview markdown"></div>
+        <div id="weeklyCard" class="psugg weekly-card" hidden>
+          <div class="psugg-head"><span>Note · rien n'est enregistré sans toi</span></div>
+          <label class="weekly-field"><span>Nom</span><input id="weeklyTitle" type="text" maxlength="120" aria-label="Nom de la note"></label>
+          <label class="weekly-field"><span>Dossier</span><input id="weeklyFolder" type="text" maxlength="200" placeholder="vide : à la racine du dossier de notes" aria-label="Dossier de la note"></label>
+          <div id="weeklyWhy" class="psugg-why" hidden></div>
+          <details class="weekly-edit"><summary>Modifier le texte</summary><textarea id="weeklyText" class="psugg-note" aria-label="Texte du bilan"></textarea></details>
+          <div class="psugg-actions"><button type="button" id="weeklySave" class="go">Enregistrer dans mes notes</button><button type="button" id="weeklyCopy">Copier</button><button type="button" id="weeklyAsk" title="L'assistant relit ta semaine, la commente et propose tes priorités sur une carte : rien n'est enregistré sans toi">Demander à l'assistant</button></div>
+        </div>
+      </div>
+    </div>
+  </div>
   <!-- help: where things are, how to write a note, shortcuts (rail button « Aide », F1) -->
   <div id="prefsModal" class="modal acc-modal hidden">
     <div class="acc-box prefs-box" role="dialog" aria-labelledby="prefsHeading">
@@ -838,6 +868,7 @@
   <script src="/app/terminal.js"></script>
   <script src="/app/vaults.js"></script>
   <script src="/app/flashcards.js"></script>
+  <script src="/app/weekly.js"></script>
   <script src="/app/prefs.js"></script>
   <script src="/app/appearance.js"></script>
   <script src="/app/reminders.js"></script>

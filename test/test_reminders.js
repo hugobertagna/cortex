@@ -216,7 +216,7 @@ const task = (text, dueDay, x = {}) => ({ text, due: dueDay, done: false, kind: 
 
 // the settings: checked one by one
 {
-  assert.deepStrictEqual(R.settingsOf(undefined), { on: true, before: 15, lessons: false, morning: true, morningAt: '07:30', eve: true, eveAt: '18:00' });
+  assert.deepStrictEqual(R.settingsOf(undefined), { on: true, before: 15, lessons: false, morning: true, morningAt: '07:30', eve: true, eveAt: '18:00', weekly: false, weeklyAt: '18:00' });
   assert.deepStrictEqual(R.settingsOf({ before: 30, eveAt: '19:45', on: 'oui', __proto__: { on: false } }), { ...R.DEFAULTS, before: 30, eveAt: '19:45' });
   assert.deepStrictEqual(R.validate({ before: 60, lessons: true }, { morningAt: '06:00' }), { ...R.DEFAULTS, before: 60, lessons: true, morningAt: '06:00' }, 'a change keeps the rest');
   for (const bad of [{ before: 7 }, { before: '15' }, { morningAt: '7:30' }, { morningAt: '24:00' }, { eveAt: '18:60' }, { on: 'oui' }, { lessons: 1 }, { volume: 3 }, { constructor: 1 }, [], null, 'on'])
@@ -384,7 +384,7 @@ const fake = http.createServer((req, res) => {
   assert.ok(order.indexOf('prefs') < order.indexOf('reminders') && order.indexOf('reminders') < order.indexOf('boot'), 'reminders.js after prefs.js (onPrefsOpen), before boot.js');
   assert.ok(html.includes('id="prefsReminders"'), 'its section of Réglages');
   const page = read('public/app/reminders.js');
-  for (const id of ['remOn', 'remBefore', 'remLessons', 'remMorning', 'remMorningAt', 'remEve', 'remEveAt', 'remTry', 'remAllow', 'remPerm', 'remTitle']) assert.ok(page.includes(`id="${id}"`), id);
+  for (const id of ['remOn', 'remBefore', 'remLessons', 'remMorning', 'remMorningAt', 'remEve', 'remEveAt', 'remWeekly', 'remWeeklyAt', 'remTry', 'remAllow', 'remPerm', 'remTitle']) assert.ok(page.includes(`id="${id}"`), id);
   // the permission of a browser: asked by the button « Activer » only, never by the page itself
   assert.strictEqual(page.match(/requestPermission/g).length, 1);
   assert.match(page, /\$\('#remAllow'\)\.addEventListener\('click', async \(\) => \{\n\s+try \{ await Notification\.requestPermission\(\)/);

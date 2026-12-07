@@ -3,7 +3,8 @@
    School (public/school.js, lib/school.js): public holidays under the days, the lessons of a timetable grouped,
    the tests to come with « Prévoir les révisions », « Interroge-moi » and « Créer des fiches ».
    Flashcards (lib/flashcards.js, public/flashcards.js): the decks and what waits today, « Réviser » opens the review.
-   Uses the globals of the page (public/app/, loaded before): $, $$, esc, api, toast, toastError, openNote, openAccounts, evDays, askAssistant, openReview. */
+   Uses the globals of the page (public/app/, loaded before): $, $$, esc, api, toast, toastError, openNote, openAccounts, evDays, askAssistant, openReview,
+   openWeekly, weeklyTime, weeklyDefault. */
 (() => {
   const T = window.CortexTasks;
   const S = window.CortexSchool;
@@ -42,8 +43,29 @@
       st.error = e.message || 'Erreur';
     }
     render();
+    weeklyLine();
   }
   let soon = 0;
+
+  // ---------- the weekly review (public/app/weekly.js): a discreet line on Sunday and Monday morning ----------
+  let weeklySeq = 0;
+  async function weeklyLine() {
+    const box = $('#dashWeekly');
+    const seq = ++weeklySeq;
+    if (!weeklyTime()) { box.hidden = true; return; }
+    let r;
+    try { r = await api('/api/weekly?week=' + weeklyDefault()); } catch { box.hidden = true; return; }
+    if (seq !== weeklySeq) return;
+    const sum = [
+      r.done.tasks.length && plural(r.done.tasks.length, 'tâche cochée', 'tâches cochées'),
+      r.done.homework.length && plural(r.done.homework.length, 'devoir fait', 'devoirs faits'),
+      r.next.exams.length && plural(r.next.exams.length, 'contrôle', 'contrôles') + ' la semaine prochaine',
+    ].filter(Boolean).join(', ');
+    $('#dashWeeklyText').innerHTML = `<b>Bilan de ta ${esc(r.week.label)}</b>${sum ? ` · ${esc(sum)}` : ' · une semaine calme'}`;
+    box.dataset.week = r.week.start;
+    box.hidden = false;
+  }
+  $('#dashWeeklyOpen').addEventListener('click', () => openWeekly($('#dashWeekly').dataset.week || undefined));
   const reload = () => { clearTimeout(soon); soon = setTimeout(load, 200); };
 
   function skeleton() {
