@@ -1,0 +1,36 @@
+# Every push to a branch: the test suites (npm test) on Windows and on Linux, the syntax of every file
+# and the start of the server on an empty notes folder (npm run check). Fake servers only, never a real
+# service. See CONTRIBUTING.md. Nothing is required to merge: it only says what broke, and where.
+name: Tests
+
+on:
+  push:
+    branches: ['**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1' # the suites never start Electron
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - run: npm test

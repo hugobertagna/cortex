@@ -4,7 +4,7 @@ Second cerveau local en Markdown : appli Electron + serveur Node, interface sans
 
 ## Git (voir CONTRIBUTING.md)
 - Git flow sans barrière : `main` = versions publiées, `develop` = la suite, `feature/*`, `release/X.Y.Z`, `hotfix/*`.
-- Pars de `develop`. On fusionne soi-même ses PR (`gh pr merge --merge --delete-branch`), pas de CI ni de relecture obligatoires.
+- Pars de `develop`. On fusionne soi-même ses PR (`gh pr merge --merge --delete-branch`), pas de relecture obligatoire. `.github/workflows/test.yml` lance `npm run check` et `npm test` sur Windows et Linux à chaque push (signal, ne bloque rien).
 - Commits en Conventional Commits (`feat(search): …`). Ajoute une ligne à `CHANGELOG.md`, section [Non publié].
 - Release : `release/X.Y.Z` depuis develop → `npm version X.Y.Z --no-git-tag-version` + changelog daté → PR vers main → tag `vX.Y.Z` sur main → main fusionnée dans develop. Le tag lance `.github/workflows/release.yml`, qui construit l'installeur sur Windows et publie la release.
 
