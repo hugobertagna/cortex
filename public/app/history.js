@@ -15,7 +15,7 @@ const fmtWhen = (ms) => {
   if (day(ms) === day(Date.now() - 864e5)) return `hier ${hm}`;
   return d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: d.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' }) + ' ' + hm;
 };
-const HIST_WHY = { ai: 'modifiée par l\'IA', restore: 'avant restauration', links: 'avant renommage d\'un lien', external: 'modifiée hors de Cortex' };
+const HIST_WHY = { ai: 'modifiée par l\'IA', restore: 'avant restauration', capture: 'avant une note rapide', links: 'avant renommage d\'un lien', external: 'modifiée hors de Cortex' };
 // Word / Excel / PowerPoint / PDF: a version is a state of the file, labelled by what produced it
 const HIST_WHY_FILE = { open: 'à l\'ouverture dans Cortex', edit: 'modifié dans Cortex', ai: 'modifié par Claude', external: 'modifié hors de Cortex', restore: 'restauré', export: 'exporté en PDF' };
 

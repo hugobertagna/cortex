@@ -6,6 +6,7 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 ## [Non publié]
 
 ### Ajouté
+- **Tes notes sur le téléphone.** Sur la page du téléphone (mode serveur), le bouton **Notes** cherche dans ton cerveau au fil de la frappe (notes, PDF, documents, mails, agenda), montre les notes modifiées en dernier, ouvre une note mise en page : ses `[[liens]]` s'ouvrent au doigt, le geste retour revient en arrière, ses cases se cochent. D'un PDF ou d'un Word, tu lis le texte ; un fichier « en ligne uniquement » reste sur OneDrive (ouvre-le sur le PC). Et une **note rapide**, tapée ou dictée au micro, s'ajoute à ton journal du jour sous « ## Notes rapides », avec l'heure.
 - **Une fenêtre Réglages** (menu du dossier de notes → **Réglages…**, ou Ctrl+,) rassemble les réglages de ce PC : l'apparence, les rappels et les mises à jour.
 - **Tests automatiques** : à chaque push, les suites de tests tournent sur Windows et sur Linux (GitHub Actions), pour voir tout de suite ce qu'un changement a cassé.
 
