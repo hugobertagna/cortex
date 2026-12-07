@@ -505,6 +505,47 @@ kbd { font: 10.5px var(--mono); color: var(--fg3); border: 1px solid var(--line2
 .hist-modal { padding-top: 6vh; }
 /* ---------- accounts ---------- */
 .acc-modal { padding-top: 6vh; }
+/* flashcards: the decks on the home page, the review window (one card, its answer, four answers) */
+.fcrow .xtitle { cursor: default; font-weight: 500; }
+.fcrow .xtitle:hover { text-decoration: none; }
+.fcrow .btn-ghost:disabled { opacity: .45; cursor: default; }
+.acc-box.fc-box { width: min(680px, calc(100vw - 32px)); }
+.fc-box .hist-head { gap: 10px; }
+.fc-box .hist-head h3 { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fc-progress { color: var(--fg3); font-size: 12px; font-variant-numeric: tabular-nums; }
+.fc-body { padding: 18px 22px 8px; }
+.fc-card { display: flex; flex-direction: column; gap: 14px; min-height: 200px; cursor: default; }
+.fc-meta { color: var(--fg3); font-size: 11.5px; }
+.fc-meta .fc-new { color: var(--accent); }
+.fc-note { background: none; border: 0; padding: 0; color: var(--fg3); font-size: inherit; }
+.fc-note:hover { color: var(--fg); text-decoration: underline; text-underline-offset: 3px; }
+.fc-side { font-size: 17px; line-height: 1.55; color: var(--fg); overflow-wrap: anywhere; }
+.fc-side > :first-child { margin-top: 0; } .fc-side > :last-child { margin-bottom: 0; }
+.fc-side code { font: .85em var(--mono); background: var(--bg3); border-radius: 4px; padding: 1px 5px; }
+.fc-side pre { background: var(--code-bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px; overflow-x: auto; font-size: 13px; }
+.fc-side mark { background: var(--accent-dim); color: var(--accent); border-radius: 3px; padding: 0 2px; }
+.fc-side img { max-width: 100%; }
+.fc-answer { padding-top: 14px; border-top: 1px dashed var(--line2); color: var(--fg); }
+.fc-wait { color: var(--fg3); font-size: 13px; }
+.fc-end { padding: 26px 0 18px; text-align: center; color: var(--fg2); }
+.fc-end b { display: block; color: var(--fg); font-size: 16px; margin-bottom: 6px; }
+.fc-end p { margin: 0 auto 8px; max-width: 46ch; line-height: 1.55; }
+.fc-end code { font: 11.5px var(--mono); color: var(--fg); background: var(--bg3); border-radius: 4px; padding: 1px 5px; }
+.fc-help { color: var(--fg3); font-size: 12.5px; }
+.fc-foot { display: flex; justify-content: center; padding: 12px 16px 16px; border-top: 1px solid var(--line); }
+.fc-foot kbd { margin-left: 8px; }
+.fc-grades { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; width: 100%; outline: none; }
+.fc-grade { display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto auto; align-items: center; column-gap: 6px; text-align: left; padding: 8px 10px; border-radius: 9px; border: 1px solid var(--line2); background: var(--bg3); color: var(--fg); }
+.fc-grade:hover:not(:disabled) { border-color: var(--fg3); }
+.fc-grade:disabled { opacity: .5; cursor: default; }
+.fc-grade b { font-weight: 600; font-size: 13px; }
+.fc-grade small { grid-column: 1; color: var(--fg3); font-size: 11.5px; }
+.fc-grade kbd { grid-row: 1 / span 2; grid-column: 2; }
+.fc-grade.fc-again b { color: var(--crit); }
+.fc-grade.fc-hard b { color: var(--med); }
+.fc-grade.fc-good b { color: var(--ok); }
+.fc-grade.fc-easy b { color: var(--accent); }
+@media (max-width: 560px) { .fc-grades { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 /* the trash: one line per deleted file, « Remettre à sa place » first */
 .acc-box.trash-box { width: min(620px, calc(100vw - 32px)); }
 .acc-box.prefs-box { width: min(620px, calc(100vw - 32px)); }

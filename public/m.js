@@ -334,11 +334,13 @@ log.addEventListener('click', async (e) => {
 const T = window.CortexTasks;
 const day = $('#day');
 let dayRows = [];
-let dayExams = []; // the tests on screen, by data-plan / data-quiz
+let dayExams = []; // the tests on screen, by data-plan / data-quiz / data-cards
+let dayDecks = []; // the decks of flashcards on screen, by data-deck
 const lessonsOpen = new Set(); // the days whose lessons are shown, kept when the view is drawn again
 const submit = (text) => (state.view === 'day' ? addTask(text) : send(text));
 function setView(v) {
   closeConvs();
+  closeReview();
   state.view = v === 'day' ? 'day' : 'chat';
   store.set('cortexView', state.view);
   const on = state.view === 'day';
@@ -419,8 +421,15 @@ async function loadDay() {
     html += '<h3>Contrôles</h3>' + dayExams.map((x, i) => {
       const todo = x.revisions.filter((k) => !x.planned.includes(k));
       return `<div class="drow xm"><span class="tm x${x.date === td ? ' now' : ''}">${esc(x.countdown)}</span><span class="tx">${x.subject ? `<b style="--h:${hueOf(x.subject)}">${esc(x.subject)}</b>` : ''}${esc(x.title)}<small>${esc(new Date(x.date + 'T12:00:00').toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' }))}${x.time ? ' · ' + hm(x.time) : ''}</small></span>`
-        + `<span class="xb">${todo.length ? `<button type="button" data-plan="${i}">Prévoir les révisions</button>` : x.revisions.length ? '<small>Révisions prévues</small>' : ''}<button type="button" data-quiz="${i}">Interroge-moi</button></span></div>`;
+        + `<span class="xb">${todo.length ? `<button type="button" data-plan="${i}">Prévoir les révisions</button>` : x.revisions.length ? '<small>Révisions prévues</small>' : ''}<button type="button" data-quiz="${i}">Interroge-moi</button><button type="button" data-cards="${i}">Créer des fiches</button></span></div>`;
     }).join('');
+  }
+  // the flashcards of the notes (#flashcards, lib/flashcards.js): what waits today, deck by deck
+  const fc = d.flashcards;
+  dayDecks = fc?.decks || [];
+  if (dayDecks.length) {
+    html += `<h3>Révisions</h3><p class="dnote fcsum">${esc(F.countText(fc.due + fc.fresh))}</p>` + dayDecks.map((k, i) => `<div class="drow fcd"><span class="tx">${esc(k.name)}<small>${esc(F.deckLine(k))} · ${k.total} en tout</small></span>`
+      + `<button type="button" data-deck="${i}"${k.due + k.fresh ? '' : ' disabled'}>Réviser</button></div>`).join('');
   }
   if (late.length) html += '<h3 class="late">En retard</h3>' + late.map((t) => task(t, { due: true })).join('');
   let last = td;
@@ -485,9 +494,13 @@ day.addEventListener('click', async (e) => {
     loadDay();
     return;
   }
-  const quiz = e.target.closest('[data-quiz]');
+  const deck = e.target.closest('[data-deck]');
+  if (deck) { const k = dayDecks[deck.dataset.deck]; if (k) openReview(k.key, k.name); return; }
+  const quiz = e.target.closest('[data-quiz], [data-cards]');
   if (quiz) {
-    const text = window.CortexSchool.quizPrompt(dayExams[quiz.dataset.quiz], T.ymd(new Date()));
+    const S = window.CortexSchool;
+    const x = dayExams[quiz.dataset.quiz ?? quiz.dataset.cards];
+    const text = quiz.dataset.quiz ? S.quizPrompt(x, T.ymd(new Date())) : S.cardsPrompt(x, T.ymd(new Date()));
     if (q.value.trim() && q.value.trim() !== text) { toast(state.view === 'day' ? 'Ajoute d\'abord la tâche en cours, ou efface-la.' : 'Envoie d\'abord ta question en cours, ou efface-la.', 3500); return; }
     setView('chat');
     // the assistant still answers: the question waits in the box (send() would drop it)
@@ -502,6 +515,102 @@ day.addEventListener('click', async (e) => {
     try { await post('/api/accounts/sync', { id: s.dataset.sync }); } catch (err) { toast(said(err).message, 5000); s.disabled = false; s.textContent = 'Réessayer'; }
   }
 });
+
+// ---------- fiches de révision : la même révision que sur le PC (public/app/flashcards.js), au doigt ----------
+// each answer is written in its note at once (POST /api/flashcards/review): leaving loses nothing
+const F = window.CortexFlash;
+const rv = { seq: 0, deck: null, name: '', cards: [], i: 0, shown: false, busy: false, counts: {}, error: null, loading: false };
+const review = $('#review');
+async function openReview(deck, name) {
+  const seq = ++rv.seq;
+  Object.assign(rv, { deck, name, cards: [], i: 0, shown: false, busy: false, counts: {}, error: null });
+  closeConvs();
+  log.hidden = true; day.hidden = true; $('#f').hidden = true;
+  review.hidden = false;
+  $('#rtitle').textContent = name ? `Révision · ${name}` : 'Révision';
+  await loadReview(seq);
+}
+async function loadReview(seq = rv.seq) {
+  rv.loading = true;
+  renderReview();
+  try {
+    const r = await getJson('/api/flashcards/session' + (rv.deck === null ? '' : '?deck=' + encodeURIComponent(rv.deck)), { headers: { 'X-Cortex': '1' } });
+    if (seq !== rv.seq) return;
+    Object.assign(rv, { cards: r.cards || [], i: 0, shown: false, error: null });
+  } catch (e) {
+    if (seq !== rv.seq || e.name === 'AbortError') return;
+    rv.error = said(e).message;
+  }
+  rv.loading = false;
+  renderReview();
+}
+function closeReview() {
+  if (review.hidden) return;
+  rv.seq++;
+  review.hidden = true;
+  $('#f').hidden = false;
+  log.hidden = state.view === 'day';
+  day.hidden = state.view !== 'day';
+  if (state.view === 'day') loadDay();
+}
+function renderReview() {
+  const c = rv.loading || rv.error ? null : rv.cards[rv.i];
+  const end = !c && !rv.loading;
+  $('#rcard').hidden = end;
+  $('#rend').hidden = !end;
+  $('#rshow').hidden = !c || rv.shown;
+  $('#rgrades').hidden = !c || !rv.shown;
+  $('#rprog').textContent = c ? `${rv.i + 1} / ${rv.cards.length}` : '';
+  if (rv.loading) { $('#rmeta').textContent = ''; $('#rq').innerHTML = '<p class="dnote">Chargement des fiches…</p>'; $('#ra').hidden = true; return; }
+  if (end) {
+    const done = Object.values(rv.counts).reduce((s, n) => s + n, 0);
+    $('#rend').innerHTML = rv.error ? `<p>Les fiches ne se chargent pas : ${esc(rv.error)}</p><button type="button" data-rretry>Réessayer</button>`
+      : done ? `<b>Terminé</b><p>${esc(F.summary(rv.counts))}</p><p class="dnote">Chaque fiche reviendra au bon moment : plus tôt celles que tu as trouvées difficiles.</p><button type="button" data-rdone>Retour à aujourd'hui</button>`
+        : `<b>Rien à revoir</b><p class="dnote">Aucune fiche n'attend aujourd'hui${rv.name ? ' dans ce paquet' : ''}. Reviens demain !</p><button type="button" data-rdone>Retour à aujourd'hui</button>`;
+    return;
+  }
+  $('#rmeta').innerHTML = `${esc(c.deckName || '')}${c.isNew ? ' · <span class="rnew">nouvelle</span>' : ''} · ${esc(c.note.split('/').pop())}`;
+  $('#rq').innerHTML = F.toHtml(c.question);
+  $('#ra').innerHTML = rv.shown ? F.toHtml(c.answer) : '';
+  $('#ra').hidden = !rv.shown;
+  $('#rgrades').innerHTML = F.GRADES.map((g) => `<button type="button" class="g-${g.id}" data-grade="${g.id}"${rv.busy ? ' disabled' : ''}><b>${esc(g.label)}</b><small>${esc(F.inDays(c.next[g.id]))}</small></button>`).join('');
+}
+function revealCard() {
+  if (!rv.cards[rv.i] || rv.shown || rv.loading) return;
+  rv.shown = true;
+  renderReview();
+}
+async function answerCard(grade) {
+  const c = rv.cards[rv.i];
+  if (!c || !rv.shown || rv.busy) return;
+  const seq = rv.seq;
+  rv.busy = true;
+  review.querySelectorAll('#rgrades button').forEach((b) => { b.disabled = true; });
+  try {
+    await post('/api/flashcards/review', { note: c.note, key: c.key, grade });
+    if (seq !== rv.seq) return;
+    rv.counts[grade] = (rv.counts[grade] || 0) + 1;
+    rv.i++;
+    rv.shown = false;
+  } catch (err) {
+    if (seq !== rv.seq) return;
+    rv.busy = false;
+    if (err.status === 409 && /en ligne/.test(err.message)) { toast(err.message, 5000); rv.i++; rv.shown = false; } // this card waits for its note
+    else if (err.status === 409 || err.status === 404) { toast('Une fiche a changé entre-temps : les fiches du jour sont relues.', 4000); return loadReview(seq); }
+    else toast(said(err).message, 5000);
+  }
+  rv.busy = false;
+  renderReview();
+}
+$('#rcard').addEventListener('click', revealCard);
+$('#rcard').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); revealCard(); } });
+$('#rshow').addEventListener('click', revealCard);
+$('#rgrades').addEventListener('click', (e) => { const b = e.target.closest('[data-grade]'); if (b) answerCard(b.dataset.grade); });
+$('#rend').addEventListener('click', (e) => {
+  if (e.target.closest('[data-rretry]')) loadReview();
+  if (e.target.closest('[data-rdone]')) closeReview();
+});
+$('#rclose').addEventListener('click', closeReview);
 
 function listen() {
   const es = new EventSource('/api/events');
@@ -586,6 +695,7 @@ async function loadConvs() {
     : `<p class="dnote">${text ? 'Aucune conversation ne contient ces mots.' : 'Pas encore de conversation gardée : tes échanges avec l\'assistant apparaîtront ici.'}</p>`;
 }
 function showConvs() {
+  closeReview();
   convState.open = true;
   convState.del = null;
   log.hidden = true;

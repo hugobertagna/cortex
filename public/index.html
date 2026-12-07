@@ -287,6 +287,11 @@
             <div id="dashExams" class="dash-exams"></div>
           </section>
 
+          <section class="dash-block hidden" id="dashCardsBlock" aria-labelledby="dashCardsTitle">
+            <div class="dash-block-head"><h2 id="dashCardsTitle">Révisions</h2><span class="dash-count" id="dashCardsCount"></span><button type="button" class="link-btn small" id="dashCardsAll">Tout réviser</button></div>
+            <div id="dashCards" class="dash-exams"></div>
+          </section>
+
           <section class="dash-block" aria-labelledby="dashWeekTitle">
             <div class="dash-block-head">
               <h2 id="dashWeekTitle">Les 7 prochains jours</h2>
@@ -650,6 +655,25 @@
       <div class="remote-row end"><button id="remoteClose" class="btn-ghost small">Fermer</button></div>
     </div>
   </div>
+  <!-- flashcards: a review, one card at a time, the answer then « À revoir / Difficile / Bien / Facile » (public/app/flashcards.js) -->
+  <div id="fcModal" class="modal acc-modal hidden">
+    <div class="acc-box fc-box" role="dialog" aria-labelledby="fcHeading">
+      <div class="hist-head"><h3 id="fcHeading">Révision</h3><span id="fcProgress" class="fc-progress" aria-live="polite"></span><button class="icon-btn small" data-close title="Fermer (Échap)" aria-label="Fermer">✕</button></div>
+      <div class="acc-body fc-body">
+        <div id="fcCard" class="fc-card">
+          <div id="fcMeta" class="fc-meta"></div>
+          <div id="fcQuestion" class="fc-side"></div>
+          <div id="fcAnswer" class="fc-side fc-answer hidden"></div>
+        </div>
+        <div id="fcEnd" class="fc-end hidden" role="status"></div>
+      </div>
+      <div class="fc-foot">
+        <button type="button" class="btn-primary" id="fcShow">Voir la réponse <kbd>Espace</kbd></button>
+        <div id="fcGrades" class="fc-grades hidden" role="group" aria-label="Ta réponse" tabindex="-1"></div>
+        <button type="button" class="btn-ghost hidden" id="fcClose">Fermer</button>
+      </div>
+    </div>
+  </div>
   <!-- the trash: what was deleted, « Remettre à sa place » (menu of the folder of notes, toast « Annuler ») -->
   <div id="trashModal" class="modal acc-modal hidden">
     <div class="acc-box trash-box" role="dialog" aria-labelledby="trashHeading">
@@ -775,6 +799,7 @@
   <script src="/errors.js"></script>
   <script src="/task-parse.js"></script>
   <script src="/school.js"></script>
+  <script src="/flashcards.js"></script>
   <script src="/sheet-calc.js"></script>
   <script src="/tabs.js"></script>
   <script src="/app/core.js"></script>
@@ -802,6 +827,7 @@
   <script src="/app/assistant.js"></script>
   <script src="/app/terminal.js"></script>
   <script src="/app/vaults.js"></script>
+  <script src="/app/flashcards.js"></script>
   <script src="/app/prefs.js"></script>
   <script src="/app/boot.js"></script>
   <script src="/office-edit.js"></script>
