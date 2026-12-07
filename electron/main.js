@@ -1,9 +1,10 @@
 // Cortex desktop shell: runs the local server in a utility process and shows it in an app window.
 'use strict';
-const { app, BrowserWindow, Menu, shell, dialog, clipboard, utilityProcess, screen, ipcMain, safeStorage, session, nativeTheme } = require('electron');
+const { app, BrowserWindow, Menu, Tray, Notification, globalShortcut, nativeImage, shell, dialog, clipboard, utilityProcess, screen, ipcMain, safeStorage, session, nativeTheme } = require('electron');
 const { localFrameUrl } = require('../lib/onlyoffice'); // where a frame may go: this PC only
 const { isCortexSource, defaultVault, startVault } = require('../lib/app-vault'); // never the code as the notes folder
 const updates = require('../lib/updates'); // what the updates decide (tested without Electron)
+const TrayLogic = require('../lib/tray'); // the icon near the clock and the quick capture: what they decide (tested without Electron)
 const Theme = require('../public/theme.js'); // the choices of « Apparence » and the background of each theme
 const fs = require('fs');
 const path = require('path');
@@ -11,12 +12,18 @@ const path = require('path');
 const ROOT = path.join(__dirname, '..');
 const SEED = path.join(ROOT, 'vault');
 const ICON = path.join(__dirname, 'icon.png');
+const TRAY_ICON = path.join(__dirname, process.platform === 'win32' ? 'tray.ico' : 'icon.png'); // 16 to 64 px: crisp at 100 % to 400 %
 const CONFIG = path.join(app.getPath('userData'), 'config.json');
 const LOG = path.join(app.getPath('userData'), 'cortex.log');
 const DEFAULT_VAULT = defaultVault(app.getPath('documents')); // Documents\Cortex, unless Cortex's code is cloned there
 
 let win = null;
 let srv = null; // { url, proc }
+let tray = null; // the icon near the clock (null: none, closing the window quits)
+let capWin = null; // the quick capture window, made once (hidden) and shown again
+let quitting = false; // « Quitter », app.quit(), an update that installs: the window really closes
+let ending = false; // Windows logs off or shuts down
+let shortcutOk = false; // the global shortcut accepted by Windows
 
 function log(...a) {
   try { fs.appendFileSync(LOG, new Date().toISOString() + ' ' + a.join(' ') + '\n'); } catch { /* ignore */ }
@@ -97,6 +104,9 @@ function boot(vaultDir) {
           win.loadURL(srv.url);
           win.setTitle('Cortex — ' + path.basename(vaultDir));
         }
+        // the quick capture, made now and hidden: it opens at once; made again on the server's new address
+        if (capWin && !capWin.isDestroyed()) capWin.loadURL(srv.url + CAPTURE_PAGE);
+        else if (win) makeCapture();
         resolve(srv);
       } else if (msg.type === 'error') {
         clearTimeout(timer);
@@ -143,7 +153,7 @@ async function addFolder() {
 }
 
 // IPC for the page (only from our own local server page)
-const fromApp = (e) => Boolean(srv && e.senderFrame && e.senderFrame.url.startsWith(srv.url));
+const fromApp = (e) => Boolean(srv && e.senderFrame && e.senderFrame.url.startsWith(srv.url) && !(capWin && !capWin.isDestroyed() && e.sender === capWin.webContents)); // never the quick capture
 ipcMain.handle('cortex:pick-folder', (e, title) => (fromApp(e) ? pickFolder(String(title || 'Choisir un dossier')) : null));
 ipcMain.handle('cortex:open-vault', (e, dir) => (fromApp(e) ? openVault(String(dir)) : false));
 ipcMain.handle('cortex:choose-vault', (e) => (fromApp(e) ? chooseVault() : false));
@@ -329,6 +339,142 @@ ipcMain.handle('cortex:updates-install', (e) => {
   return true;
 });
 
+// ---------- the icon near the clock and the quick capture (lib/tray.js decides, tested without Electron) ----------
+// Closing the window hides it: the server, the reminders of the page and the shortcut go on, until « Quitter Cortex »
+// (menu of the icon, or Fichier → Quitter). The settings live in config.json (key tray), beside the theme.
+const CAPTURE_PAGE = '/capture.html';
+const traySettings = () => TrayLogic.settingsOf(readConfig().tray);
+const writeTray = (patch) => writeConfig({ tray: { ...(readConfig().tray || {}), ...patch } });
+const appMode = () => updates.updateMode({ packaged: app.isPackaged, portableDir: process.env.PORTABLE_EXECUTABLE_DIR, platform: process.platform });
+
+// Cortex in front: restored if minimized, shown if hidden near the clock (made again if it was closed)
+function showMain() {
+  if (!win) { createWindow(); return; }
+  if (win.isMinimized()) win.restore();
+  win.show();
+  win.focus();
+}
+// a request of the main process to the local server, like the page's (X-Cortex)
+async function srvApi(p, body) {
+  if (!srv) throw new Error('Cortex démarre');
+  const r = await fetch(srv.url + p, body === undefined ? { headers: { 'X-Cortex': '1' } }
+    : { method: 'POST', headers: { 'X-Cortex': '1', 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const out = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(out.error || r.statusText);
+  return out;
+}
+
+function createTray() {
+  try {
+    let img = nativeImage.createFromPath(TRAY_ICON);
+    if (process.platform !== 'win32') img = img.resize({ width: 22, height: 22 });
+    tray = new Tray(img);
+  } catch (err) { log('tray', err.message); tray = null; return; }
+  tray.setToolTip('Cortex');
+  tray.on('click', showMain);
+  tray.on('double-click', showMain);
+  // the menu is made at each right click: the state of the reminders as the server has it now
+  tray.on('right-click', async () => {
+    let remindersOn = null;
+    try { remindersOn = Boolean((await srvApi('/api/reminders')).settings.on); } catch { /* the server starts: the line is left out */ }
+    if (tray) tray.popUpContextMenu(trayMenu(remindersOn));
+  });
+}
+function trayMenu(remindersOn) {
+  const run = {
+    open: showMain,
+    capture: openCapture,
+    'new-note': () => { showMain(); runInPage("document.querySelector('#btnNew').click()"); },
+    reminders: (item) => srvApi('/api/reminders/settings', { on: item.checked }).catch((err) => log('reminders', err.message)),
+    quit: () => { quitting = true; app.quit(); },
+  };
+  return Menu.buildFromTemplate(TrayLogic.menuTemplate({ shortcut: shortcutOk ? traySettings().shortcut : '', remindersOn, ready: Boolean(srv) })
+    .map((it) => (it.id ? { ...it, click: (item) => run[it.id](item) } : it)));
+}
+
+// the global shortcut: registered again at each change; false when another application has it
+function applyShortcut() {
+  globalShortcut.unregisterAll();
+  shortcutOk = false;
+  const accel = traySettings().shortcut;
+  if (!accel) return;
+  try { shortcutOk = globalShortcut.register(accel, toggleCapture); } catch (err) { log('shortcut', err.message); }
+  if (!shortcutOk) log('shortcut taken', accel);
+}
+
+// the quick capture window: made once, hidden, shown again by the shortcut or the menu of the icon
+const CAPTURE_SIZE = { width: 560, height: 132 };
+function makeCapture() {
+  if (capWin && !capWin.isDestroyed()) return capWin;
+  capWin = new BrowserWindow({
+    ...CAPTURE_SIZE, show: false, frame: false, resizable: false, minimizable: false, maximizable: false, fullscreenable: false,
+    alwaysOnTop: true, skipTaskbar: true, title: 'Saisie rapide — Cortex', icon: ICON, backgroundColor: Theme.BG[themeNow()],
+    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: true, preload: path.join(__dirname, 'capture-preload.js') },
+  });
+  capWin.setMenu(null);
+  capWin.on('close', (e) => { if (!quitting && !ending) { e.preventDefault(); capWin.hide(); } }); // Alt+F4: hidden, kept for next time
+  capWin.on('blur', () => { if (capWin && !capWin.isDestroyed() && capWin.isVisible()) capWin.hide(); }); // clicked elsewhere: put away, the text stays
+  capWin.on('closed', () => { capWin = null; });
+  capWin.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  capWin.webContents.on('will-navigate', (e) => e.preventDefault());
+  capWin.webContents.on('will-frame-navigate', (e) => { if (!e.isMainFrame) e.preventDefault(); });
+  if (srv) capWin.loadURL(srv.url + CAPTURE_PAGE);
+  return capWin;
+}
+function openCapture() {
+  if (!srv) { showMain(); return; } // Cortex starts: its window says so
+  const w = makeCapture();
+  if (!w.webContents.getURL().startsWith(srv.url)) w.loadURL(srv.url + CAPTURE_PAGE);
+  const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
+  w.setBounds(TrayLogic.capturePosition(area, CAPTURE_SIZE));
+  w.setBackgroundColor(Theme.BG[themeNow()]);
+  w.show();
+  w.focus();
+  w.webContents.send('cortex:capture-open', {});
+}
+function toggleCapture() {
+  if (capWin && !capWin.isDestroyed() && capWin.isVisible() && capWin.isFocused()) capWin.hide();
+  else openCapture();
+}
+// only the capture page of the capture window
+const fromCapture = (e) => Boolean(srv && capWin && !capWin.isDestroyed() && e.sender === capWin.webContents && e.senderFrame && e.senderFrame.url.startsWith(srv.url + CAPTURE_PAGE));
+ipcMain.handle('cortex:capture-close', (e) => {
+  if (!fromCapture(e)) return false;
+  capWin.hide();
+  return true;
+});
+// saved: the window goes away; the main window, if on screen, says it in a toast
+ipcMain.handle('cortex:capture-done', (e, message) => {
+  if (!fromCapture(e)) return false;
+  capWin.hide();
+  if (win && win.isVisible() && typeof message === 'string' && message) runInPage(`typeof toast === 'function' && toast(${JSON.stringify(message.slice(0, 300))})`);
+  return true;
+});
+
+// Réglages → « Près de l'horloge » (public/app/tray.js): the state, and a change checked by lib/tray.js
+function trayView() {
+  const mode = appMode();
+  let loginState = null;
+  if (TrayLogic.loginOffered({ mode, platform: process.platform })) {
+    try { loginState = app.getLoginItemSettings({ path: process.execPath, args: [TrayLogic.HIDDEN_ARG] }); } catch { /* unknown */ }
+  }
+  return TrayLogic.view(traySettings(), { registered: shortcutOk, trayReady: Boolean(tray), mode, platform: process.platform, loginState });
+}
+ipcMain.handle('cortex:tray-state', (e) => (fromApp(e) ? trayView() : null));
+ipcMain.handle('cortex:tray-set', (e, patch) => {
+  if (!fromApp(e)) return null;
+  let next;
+  try { next = TrayLogic.validate(patch, readConfig().tray); } catch (err) { return { ...trayView(), error: err.message }; }
+  const before = traySettings();
+  writeTray({ keep: next.keep, login: next.login, shortcut: next.shortcut });
+  if (next.shortcut !== before.shortcut) applyShortcut();
+  if (next.login !== before.login) {
+    const item = TrayLogic.loginItem({ login: next.login, mode: appMode(), platform: process.platform, exe: process.execPath });
+    if (item) { try { app.setLoginItemSettings(item); } catch (err) { log('login item', err.message); } }
+  }
+  return trayView();
+});
+
 function mcpCommand() {
   const mcp = app.isPackaged
     ? path.join(process.resourcesPath, 'app.asar.unpacked', 'mcp.js')
@@ -341,7 +487,7 @@ const isApp = (url) => Boolean(srv && url.startsWith(srv.url));
 const isWeb = (url) => url.startsWith('http://') || url.startsWith('https://');
 
 // ---------- window ----------
-function createWindow() {
+function createWindow({ hidden = false } = {}) {
   const cfg = readConfig();
   const b = { width: 1440, height: 900, ...(cfg.bounds || {}) };
   // saved position on a monitor that is gone -> let Windows place the window
@@ -359,12 +505,28 @@ function createWindow() {
     show: false,
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false, plugins: true, preload: path.join(__dirname, 'preload.js') }, // plugins: built-in PDF viewer
   });
-  if (cfg.maximized) win.maximize();
-  win.once('ready-to-show', () => win.show());
+  if (cfg.maximized && !hidden) win.maximize();
+  if (!hidden) win.once('ready-to-show', () => win.show()); // started with Windows: only the icon, the page loads behind
   const saveBounds = () => { if (win) writeConfig({ bounds: win.getNormalBounds(), maximized: win.isMaximized() }); };
   win.on('resize', saveBounds);
   win.on('move', saveBounds);
-  win.on('closed', () => { win = null; });
+  // closed: hidden near the clock (the server, the reminders and the shortcut go on), or really closed (lib/tray.js)
+  win.on('close', (e) => {
+    if (TrayLogic.closeAction({ keep: traySettings().keep, trayReady: Boolean(tray), quitting, installing, ending }) !== 'hide') return;
+    e.preventDefault();
+    win.hide();
+    if (TrayLogic.needsNotice(traySettings())) {
+      writeTray({ noticeShown: true });
+      try { new Notification({ title: 'Cortex', body: TrayLogic.NOTICE, icon: ICON }).show(); } catch (err) { log('notice', err.message); }
+    }
+  });
+  win.on('query-session-end', () => { ending = true; }); // Windows logs off: never kept open (it would hold the session)
+  win.on('session-end', () => { ending = true; });
+  win.on('closed', () => {
+    win = null;
+    if (capWin && !capWin.isDestroyed()) capWin.destroy(); // then window-all-closed: Cortex quits (or installs the update)
+    capWin = null;
+  });
   // the page refuses to unload while edits are not written (beforeunload, e.g. a Word document open in Word):
   // ask instead of a window that silently stays open
   win.webContents.on('will-prevent-unload', (e) => {
@@ -376,6 +538,7 @@ function createWindow() {
     });
     if (choice === 1) e.preventDefault(); // here preventDefault means: ignore beforeunload and close
     else if (installing) { installing = false; sendUpd(); } // « Rester »: no update installed now (it still installs when Cortex quits); the band's button comes back
+    if (choice !== 1) quitting = false; // « Rester »: Cortex stays, and the next close hides the window again
   });
 
   // External links -> default browser; never navigate the app window away.
@@ -484,20 +647,22 @@ if (process.platform === 'win32') app.setAppUserModelId('app.cortex.notes');
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  app.on('second-instance', () => {
-    if (!win) { createWindow(); return; }
-    if (win.isMinimized()) win.restore();
-    win.show();
-    win.focus();
-  });
+  app.on('second-instance', showMain); // Cortex started again (its shortcut, the Start menu): the window already there, in front
+  app.on('before-quit', () => { quitting = true; }); // « Quitter », the menu, quitAndInstall: the window closes for real
+  app.on('will-quit', () => globalShortcut.unregisterAll());
   app.whenReady().then(async () => {
     const cfg = readConfig();
     const vault = currentVault();
     log('start', app.getVersion(), 'vault', vault);
     nativeTheme.themeSource = Theme.norm(cfg.theme); // the last choice of Réglages, « Sombre » until one is made
-    nativeTheme.on('updated', () => { if (win) win.setBackgroundColor(Theme.BG[themeNow()]); }); // « Comme le système »
+    nativeTheme.on('updated', () => { // « Comme le système »
+      if (win) win.setBackgroundColor(Theme.BG[themeNow()]);
+      if (capWin && !capWin.isDestroyed()) capWin.setBackgroundColor(Theme.BG[themeNow()]);
+    });
     buildMenu();
-    createWindow(); // splash shows immediately
+    createTray(); // the icon near the clock: closing the window hides it
+    applyShortcut(); // Ctrl+Alt+Espace (Réglages): the quick capture from any application
+    createWindow({ hidden: TrayLogic.startHidden(process.argv, { trayReady: Boolean(tray) }) }); // splash shows immediately, unless started with Windows
     startUpdates(); // the first check in 30 s
     try {
       prepareVault(vault, { full: cfg.vault !== vault }); // first start here (or the saved folder was refused): the welcome notes
