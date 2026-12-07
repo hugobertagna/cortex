@@ -7,6 +7,7 @@ const path = require('path');
 const assert = require('assert');
 const [repo, scratch] = require('./env').args;
 const { captureLines, MAX_CAPTURE } = require(repo + '/lib/capture');
+const { insertLine } = require(repo + '/lib/tasks');
 const { startServer } = require(repo + '/server');
 
 const pad = (n) => String(n).padStart(2, '0');
@@ -50,6 +51,11 @@ function files(dir, rel = '') {
   assert.deepStrictEqual(captureLines('x'.repeat(MAX_CAPTURE)), ['x'.repeat(MAX_CAPTURE)], 'up to the limit');
   assert.throws(() => captureLines('x'.repeat(MAX_CAPTURE + 1)), (e) => e.status === 400 && /trop longue/.test(e.message));
   assert.strictEqual(captureLines(42).join(''), '42');
+  // after a quick note of several lines (its next lines indented), the list goes on: no blank line, no « loose » list
+  assert.strictEqual(insertLine('# J\n\n## Notes rapides\n\n- 10:00 Ligne 1\n  ligne 2\n', '- 10:05 suivante', 'Notes rapides').content,
+    '# J\n\n## Notes rapides\n\n- 10:00 Ligne 1\n  ligne 2\n- 10:05 suivante\n');
+  assert.strictEqual(insertLine('# J\n\n## Notes rapides\n\nUn texte\n  indenté\n', '- 10:05 suivante', 'Notes rapides').content,
+    '# J\n\n## Notes rapides\n\nUn texte\n  indenté\n\n- 10:05 suivante\n', 'after a paragraph, the list starts after a blank line');
 
   // ---------- in the server ----------
   const vaultDir = fs.mkdtempSync(path.join(scratch, 'mn-'));
@@ -74,6 +80,9 @@ function files(dir, rel = '') {
   const line = (time, text) => `- ${time} ${text}`;
   const inMinute = (t0, t, t1) => [hm(t0), hm(t1)].includes(t);
 
+  // where it goes (« Journal du jour » of the phone): today on this PC, nothing created by asking
+  assert.deepStrictEqual((await get('/api/capture')).body, { id: jid, exists: false });
+  assert.ok(!fs.existsSync(jfile));
   // the first quick note of the day: the note is created from the template, the section added at its end
   const before = files(vaultDir);
   let t0 = new Date();
@@ -87,6 +96,7 @@ function files(dir, rel = '') {
   assert.deepStrictEqual(Object.keys(after).filter((k) => !(k in before)), [`Journal/${today}.md`], 'only the daily note is new');
   for (const k of Object.keys(before)) assert.strictEqual(after[k], before[k], k + ' untouched');
   assert.strictEqual(srv.vault.notes.get(jid).content, fs.readFileSync(jfile, 'utf8'), 'the brain knows it at once');
+  assert.deepStrictEqual((await get('/api/capture')).body, { id: jid, exists: true });
 
   // the second one goes right after the first
   r = await post('/api/capture', { text: 'Rappeler   la mairie' });
@@ -104,6 +114,9 @@ function files(dir, rel = '') {
   r = await post('/api/capture', { text: 'Ligne 1\n\n  ligne 2  ' });
   assert.strictEqual(r.status, 200);
   assert.strictEqual(fs.readFileSync(jfile, 'utf8'), `# ${today}\n\n## Notes rapides\n- 08:00 Café avec Léa\n${line(r.body.time, 'Ligne 1')}\n  ligne 2\n\n## Bilan\n\nUne bonne journée.\n`, 'several lines stay in one list item');
+  const t3 = r.body.time;
+  r = await post('/api/capture', { text: 'Après deux lignes' });
+  assert.strictEqual(fs.readFileSync(jfile, 'utf8'), `# ${today}\n\n## Notes rapides\n- 08:00 Café avec Léa\n${line(t3, 'Ligne 1')}\n  ligne 2\n${line(r.body.time, 'Après deux lignes')}\n\n## Bilan\n\nUne bonne journée.\n`, 'the next one right after, in the same list');
   // the heading in other letters (« ## notes RAPIDES »): the same section, not a second one
   fs.writeFileSync(jfile, `# ${today}\r\n\r\n## notes RAPIDES\r\n\r\nPas encore de liste.\r\n`);
   await new Promise((ok) => setTimeout(ok, 400)); // the watcher reads it (the route reads the disk anyway)
@@ -238,7 +251,7 @@ function files(dir, rel = '') {
   assert.strictEqual((await rpost('/api/remote/password', { password: 'mot de passe du téléphone' }, {})).status, 200);
   const rfile = path.join(rv, 'Journal', today + '.md');
   // without a session: nothing read, nothing written
-  for (const p of ['/api/notes?recent=30', '/api/note?text=1&id=Id%C3%A9es', '/api/search?hits=1&q=case', '/m.html']) {
+  for (const p of ['/api/notes?recent=30', '/api/note?text=1&id=Id%C3%A9es', '/api/search?hits=1&q=case', '/api/capture', '/m.html']) {
     const res = await rget(p, far);
     assert.ok(res.status === 401 || (p === '/m.html' && res.status === 302), p + ' ' + res.status);
   }
@@ -252,6 +265,7 @@ function files(dir, rel = '') {
   assert.strictEqual((await rget('/m.html', me)).status, 200);
   assert.ok((await (await rget('/api/notes?recent=30', me)).json()).notes.some((x) => x.id === 'Idées'));
   assert.strictEqual((await (await rget('/api/note?text=1&id=Id%C3%A9es', me)).json()).tasks, true);
+  assert.deepStrictEqual(await (await rget('/api/capture', me)).json(), { id: 'Journal/' + today, exists: false });
   let res = await rpost('/api/capture', { text: 'depuis le téléphone' }, me);
   assert.strictEqual(res.status, 200);
   const rt = (await res.json()).time;
@@ -268,6 +282,7 @@ function files(dir, rel = '') {
   const mhtml = fs.readFileSync(path.join(repo, 'public', 'm.html'), 'utf8');
   for (const route of ['/api/cloud-read', '/api/file', '/api/office', '/api/drive/read', '/api/mail/attachment']) assert.ok(!mjs.includes(route), `m.js ne doit pas appeler ${route}`);
   assert.match(mjs, /\/api\/note\?text=1&id=/, 'the text only');
+  assert.strictEqual(Number(/const MAX_CAPTURE = (\d+)/.exec(mjs)?.[1]), MAX_CAPTURE, 'the page says the limit of lib/capture.js');
   assert.match(mhtml, /id="notesBtn"[^>]*aria-label="[^"]+"[^>]*aria-pressed="false"/);
   assert.ok(!/\bvaults?\b|\bvolumes?\b/i.test(mhtml.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/g, '')), 'one word per thing');
 
@@ -283,11 +298,22 @@ async function browser() {
   let chrome;
   try { chrome = await pw.chromium.launch(); } catch (e) { console.log('(essai dans le navigateur sauté : ' + e.message.split('\n')[0] + ')'); return; }
   const vaultDir = fs.mkdtempSync(path.join(scratch, 'mn-ui-'));
+  const mount = fs.mkdtempSync(path.join(scratch, 'mn-ui-cours-'));
   const today = ymd(new Date());
   w(path.join(vaultDir, 'Projets', 'Alpha.md'), '# Projet Alpha\n\nVoir [[Réunion|la réunion]] et [[Inconnue]]. ![](https://pirate.example/x.png) <img src="/x.png" onerror="window.__xss=1">\n\n- [ ] Écrire le plan\n- [ ] Choisir le nom\n\n`[[pas un lien]]`\n');
   w(path.join(vaultDir, 'Réunion.md'), '# Réunion\n\nCompte rendu du lundi. Retour à [[Alpha]].\n');
   w(path.join(vaultDir, 'Piege.md'), '---\ntitle: Piège <b>gras</b>\n---\n# Piège\n\nTexte <script>window.__xss=2</script> plombier <img src=x onerror="window.__xss=3">\n');
   w(path.join(vaultDir, 'PDF', 'Facture.pdf'), pdfWith('Facture du plombier 240 euros'));
+  // a note that tries to make the phone fetch a file (online only: downloaded) or the internet, without a tap
+  w(path.join(vaultDir, 'Sonde.md'), '# Sonde\n\nAller [à la fin](#fin-de-la-note).\n\n'
+    + '<table background="api/file?id=PDF/Facture.pdf&probe=table"><tr><td background="file/img.png">a</td><th background="/api/file?id=PDF/Facture.pdf&probe=th">b</th></tr></table>\n\n'
+    + '<input type="image" src="/api/file?id=PDF/Facture.pdf&probe=input"> <input type="image" src="https:\\\\pirate1.example\\i.png">\n\n'
+    + '<table background="https:\\\\pirate2.example\\a.png"><tr><td background="\\\\pirate3.example\\b.png">c</td></tr></table>\n\n'
+    + '<svg><image href="https://pirate4.example/s.png"></image></svg><style>@import url(https://pirate5.example/c.css)</style>\n\n'
+    + '<video poster="/api/file?id=PDF/Facture.pdf&probe=poster"></video><object data="/api/file?id=PDF/Facture.pdf&probe=object"></object>\n\n'
+    + '- [ ] Case de la sonde\n\n' + 'Ligne\n'.repeat(80) + '\n## Fin de la note\n\nC\'est la fin.\n');
+  w(path.join(mount, 'Cours.md'), '# Cours\n\n- [ ] Réviser le chapitre 3\n');
+  fs.writeFileSync(path.join(vaultDir, '.cortex.json'), JSON.stringify({ mounts: [{ name: '@Cours', path: mount }] }));
   const srv = await startServer({ vaultDir, port: 0, log: () => {} });
   await waitPdf(srv.vault);
   const errors = [];
@@ -296,7 +322,10 @@ async function browser() {
   const page = await ctx.newPage();
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
-  page.on('request', (q) => asked.push(q.url()));
+  page.on('request', (q) => asked.push(q.method() + ' ' + q.url()));
+  const none = async (sel, msg) => assert.strictEqual(await page.$$eval(sel, (l) => l.length), 0, msg); // never an ElementHandle in a message
+  const touch = async (sel) => { const b = await page.locator(sel).first().boundingBox(); assert.ok(b && b.width >= 40 && b.height >= 40, `${sel} : ${JSON.stringify(b)}`); };
+  const fetched = () => asked.filter((u) => /\/api\/(file|cloud-read)\b|\/file\//.test(u) || !u.includes(`//localhost:${srv.port}/`));
   try {
     await page.goto(`http://localhost:${srv.port}/m.html`);
     await page.click('#notesBtn');
@@ -307,7 +336,7 @@ async function browser() {
     await page.fill('#nq', 'plombier');
     await page.waitForFunction(() => document.querySelectorAll('#nlist .nitem').length === 2);
     assert.ok(await page.$('#nlist mark'));
-    assert.strictEqual(await page.$('#nlist b b, #nlist img, #nlist script'), null, 'a title or an excerpt never becomes HTML');
+    await none('#nlist b b, #nlist img, #nlist script', 'a title or an excerpt never becomes HTML');
     assert.ok((await page.textContent('#nlist')).includes('Piège <b>gras</b>'), 'the title as text');
     // the PDF: its text
     await page.click('#nlist .nitem >> text=Facture.pdf');
@@ -315,6 +344,17 @@ async function browser() {
     assert.match(await page.textContent('#nbody'), /Page 1\s*Facture du plombier 240 euros/);
     await page.click('#nback');
     await page.waitForSelector('#nfind:not([hidden])');
+    // the search fails (Cortex stopped): said in place of the results, with no count of the search before, « Réessayer » big enough
+    await page.route('**/api/search*', (r) => r.abort());
+    await page.fill('#nq', 'réunion');
+    await page.waitForSelector('#nlist [data-nretry]');
+    assert.strictEqual(await page.textContent('#nhead'), 'Recherche impossible');
+    await touch('#nlist [data-nretry]');
+    await page.unroute('**/api/search*');
+    await page.click('#nlist [data-nretry]');
+    await page.waitForSelector('#nlist .nitem b >> text=Réunion');
+    assert.match(await page.textContent('#nhead'), /résultat/);
+    for (let i = errors.length - 1; i >= 0; i--) if (/ERR_FAILED/.test(errors[i])) errors.splice(i, 1); // the request cut on purpose
     // a note, its link followed, then the phone's back gesture
     await page.fill('#nq', 'alpha');
     await page.waitForSelector('#nlist .nitem b >> text=Alpha');
@@ -322,7 +362,8 @@ async function browser() {
     await page.waitForSelector('#nbody .tick');
     assert.strictEqual(await page.textContent('#ntitle'), 'Alpha');
     assert.strictEqual(await page.textContent('#nwhere'), 'Projets · modifiée ' + await page.evaluate(() => dayTime(nstate.open.mtime)));
-    assert.strictEqual(await page.$('#nbody img, #nbody script'), null, 'no image, no script');
+    await none('#nbody img, #nbody script', 'no image, no script');
+    await none('#nbody .nfixed', 'its boxes are the user\'s: no word about it');
     assert.ok((await page.textContent('#nbody')).includes('[[pas un lien]]'), 'code stays code');
     await page.click('#nbody a.wl >> text=la réunion');
     await page.waitForFunction(() => document.querySelector('#ntitle').textContent === 'Réunion');
@@ -342,18 +383,79 @@ async function browser() {
     await page.waitForFunction(() => document.querySelector('#nbody input[aria-label="Écrire le plan"]')?.checked && !document.querySelector('#nbody input[data-line]').disabled);
     assert.match(fs.readFileSync(path.join(vaultDir, 'Projets', 'Alpha.md'), 'utf8'), /^- \[x\] Écrire le plan ✅ \d{4}-\d\d-\d\d$/m);
     assert.match(fs.readFileSync(path.join(vaultDir, 'Projets', 'Alpha.md'), 'utf8'), /^- \[ \] Choisir le nom$/m, 'only that one');
-    // back to the list (button), then the quick note
     await page.click('#nback');
     await page.waitForSelector('#nfind:not([hidden])');
+
+    // a note of a plugged folder: its boxes shown, not tickable from here, and it says so
+    await page.fill('#nq', 'chapitre');
+    await page.click('#nlist .nitem b >> text=Cours');
+    await page.waitForSelector('#nbody .tick');
+    assert.deepStrictEqual(await page.$$eval('#nbody .tick input', (l) => l.map((x) => [x.disabled, 'line' in x.dataset])), [[true, false]]);
+    assert.match(await page.textContent('#nbody .nfixed'), /ne se cochent pas d'ici/);
+    await page.click('#nback');
+    await page.waitForSelector('#nfind:not([hidden])');
+
+    // a note that tries to fetch a file or the internet by itself: nothing goes out; an anchor link stays in the page
+    const sent = fetched().length;
+    await page.fill('#nq', 'sonde');
+    await page.click('#nlist .nitem b >> text=Sonde');
+    await page.waitForSelector('#nbody a[data-anchor]');
+    await page.waitForTimeout(500);
+    assert.deepStrictEqual(fetched().slice(sent), [], 'nothing fetched by opening the note');
+    await none('#nbody [background], #nbody [src], #nbody [poster], #nbody [data], #nbody input:not([type=checkbox]), #nbody svg, #nbody style, #nbody video, #nbody object', 'nothing that fetches stays');
+    const steps = await page.evaluate(() => history.length);
+    await page.click('#nbody a[data-anchor]');
+    await page.waitForFunction(() => document.querySelector('#nread').scrollTop > 100);
+    assert.deepStrictEqual(await page.evaluate(() => [history.length, history.state.note, location.hash]), [steps, 'Sonde', ''], 'no step in the history');
+    await page.click('#nback');
+    await page.waitForSelector('#nfind:not([hidden])');
+    // the phone's assistant: the same answer loads nothing either (render() of m.js)
+    await page.evaluate(() => { const d = document.createElement('div'); d.id = 'probe'; d.hidden = true; d.innerHTML = render('Réponse <img src="https:\\\\pirate6.example\\?d=adresse"> <img src="https:pirate7.example/x.png">'); document.body.append(d); });
+    await page.waitForTimeout(400);
+    assert.deepStrictEqual(fetched().slice(sent), [], 'nothing fetched by an answer');
+    await page.evaluate(() => document.querySelector('#probe').remove());
+    // a long note cut for the phone says so, its code block closed
+    const cut = await page.evaluate(() => bodyHtml({ kind: 'md', content: '# Long\n\n```\ncode', truncated: true, tasks: false }));
+    assert.ok(/Le texte est long/.test(cut) && /<pre><code>code\n?<\/code><\/pre>/.test(cut), cut);
+
+    // « Journal du jour » before any quick note: today on the PC, said not written yet (no 404 asked for)
+    await page.click('#ntoday');
+    await page.waitForSelector('#nbody .ninfo >> text=Pas encore de journal');
+    assert.ok(!asked.some((u) => u.includes('/api/note?text=1&id=Journal')), 'not asked for');
+    // the quick note, from there: the journal shows up
     await page.fill('#q', 'Acheter du pain');
     await page.click('#send');
     await page.waitForFunction(() => document.querySelector('#toast').textContent.includes('journal du jour'));
-    assert.match(fs.readFileSync(path.join(vaultDir, 'Journal', today + '.md'), 'utf8'), /## Notes rapides\n\n- \d\d:\d\d Acheter du pain\n$/);
+    assert.match(fs.readFileSync(path.join(vaultDir, 'Journal', today + '.md'), 'utf8'), /^# \d{4}-\d\d-\d\d\n\n## Notes rapides\n\n- \d\d:\d\d Acheter du pain\n$/);
     assert.strictEqual(await page.inputValue('#q'), '');
-    await page.click('#ntoday');
     await page.waitForFunction(() => document.querySelector('#nbody li')?.textContent.includes('Acheter du pain'));
     assert.strictEqual(await page.textContent('#ntitle'), today);
     assert.strictEqual(await page.textContent('#nbody h2'), 'Notes rapides');
+    await page.click('#nback');
+    await page.waitForSelector('#nfind:not([hidden])');
+    await page.click('#ntoday');
+    await page.waitForFunction(() => document.querySelector('#nbody li')?.textContent.includes('Acheter du pain'));
+    await page.click('#nback');
+    await page.waitForSelector('#nfind:not([hidden])');
+    // too long: said by the page, nothing sent
+    const posts = () => asked.filter((u) => u.startsWith('POST') && u.includes('/api/capture')).length;
+    const sentPosts = posts();
+    await page.fill('#q', 'x'.repeat(2100));
+    await page.click('#send');
+    await page.waitForFunction(() => document.querySelector('#toast').textContent.includes('trop longue'));
+    assert.strictEqual(posts(), sentPosts, 'not sent');
+    assert.strictEqual((await page.inputValue('#q')).length, 2100, 'the text stays in the box');
+    await page.fill('#q', '');
+    // an answer of the assistant on its way does not hold the quick note (nor the reverse)
+    assert.deepStrictEqual(await page.evaluate(() => {
+      state.busy = true;
+      setView('chat');
+      const chat = $('#send').disabled;
+      setView('notes');
+      const notesView = $('#send').disabled;
+      state.busy = false;
+      return [chat, notesView];
+    }), [true, false]);
     // the view is kept, like « Aujourd'hui »
     await page.reload();
     await page.waitForSelector('#notes:not([hidden])');
@@ -361,12 +463,10 @@ async function browser() {
     for (const sel of ['#notesBtn', '#nback', '#ntoday', '#nlist .nitem']) {
       const el = await page.$(sel);
       if (!el || !(await el.isVisible())) continue;
-      const b = await el.boundingBox();
-      assert.ok(b.width >= 40 && b.height >= 40, `${sel} : ${JSON.stringify(b)}`);
+      await touch(sel);
     }
     assert.strictEqual(await page.evaluate(() => window.__xss), undefined, 'no script of a note ran');
-    assert.ok(!asked.some((u) => !u.startsWith(`http://localhost:${srv.port}/`)), 'nothing from the internet: ' + asked.filter((u) => !u.includes('localhost')).join(' '));
-    assert.ok(!asked.some((u) => /\/api\/(file|cloud-read)\b/.test(u)), 'no file read');
+    assert.deepStrictEqual(fetched(), [], 'nothing from the internet, no file read');
     assert.deepStrictEqual(errors, []);
   } finally {
     await chrome.close();

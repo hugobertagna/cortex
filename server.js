@@ -1357,6 +1357,8 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     }
     // « Note rapide » (the phone, typed or dictated): a line « - HH:MM texte » under « ## Notes rapides » of today's
     // note (this PC's clock), nothing else touched; the user's own words only, never the assistant
+    // where it goes: today's note of this PC (« Journal du jour » of the phone), nothing created
+    if (p === '/api/capture' && m === 'GET') { const id = captureLib.todayId(); return send(res, 200, { id, exists: vault.exists(id) }); }
     if (p === '/api/capture' && m === 'POST') {
       if (req.headers['x-cortex-chat']) return send(res, 403, { error: "L'assistant n'écrit pas de note rapide : il propose une note sur une carte." });
       const b = await readBody(req, 64 * 1024);
