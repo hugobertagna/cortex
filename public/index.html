@@ -486,7 +486,7 @@
 
           <details class="ai-api">
             <summary>Utiliser une clé API à la place</summary>
-            <p>Facturé à l'usage sur console.anthropic.com. La clé est chiffrée par Windows et reste sur ce PC.</p>
+            <p>Facturé à l'usage sur console.anthropic.com. La clé est chiffrée par le système (Windows) et reste sur ce PC.</p>
             <div class="ai-key-row">
               <input id="aiKey" type="password" placeholder="sk-ant-…" autocomplete="off" spellcheck="false">
               <button id="aiKeySave" class="btn-ghost">Enregistrer</button>
@@ -580,7 +580,7 @@
             <button data-acc="gmail">Gmail</button><button data-acc="outlook">Outlook / Hotmail</button><button data-acc="google">Agenda Google</button><button data-acc="gdrive">Google Drive</button><button data-acc="icloud">iCloud Calendrier</button><button data-acc="school">École</button>
           </div>
           <form id="accForm" class="acc-form" autocomplete="off"></form>
-          <p class="acc-privacy">Mails et agendas sont téléchargés sur chaque PC, hors de ton dossier de notes : <code>%USERPROFILE%\.cortex\data</code>. Mots de passe et liens privés chiffrés par Windows ; partagés entre tes PC, ils ne sont lisibles qu'avec ton mot de passe Cortex. Dans un agenda, rien ne change sans ton clic sur une carte de l'assistant. De Google Drive, seule la liste des fichiers est gardée : leur contenu reste chez Google. Claude ne voit que ce que l'assistant lit pour te répondre.</p>
+          <p class="acc-privacy">Mails et agendas sont téléchargés sur chaque PC, hors de ton dossier de notes : <code id="accDataDir">%USERPROFILE%\.cortex\data</code>. <span id="accSecrets">Mots de passe et liens privés chiffrés par Windows</span> ; partagés entre tes PC, ils ne sont lisibles qu'avec ton mot de passe Cortex. Dans un agenda, rien ne change sans ton clic sur une carte de l'assistant. De Google Drive, seule la liste des fichiers est gardée : leur contenu reste chez Google. Claude ne voit que ce que l'assistant lit pour te répondre.</p>
         </div>
       </div>
     </div>

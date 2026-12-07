@@ -78,6 +78,8 @@ function getApiKey() {
 }
 function setApiKey(key) {
   if (!safeStorage.isEncryptionAvailable()) throw new Error('Chiffrement système indisponible : clé non enregistrée');
+  // Linux without a keyring: safeStorage « encrypts » with a key known to everyone; refused rather than said encrypted
+  if (process.platform === 'linux' && ['basic_text', 'unknown'].includes(safeStorage.getSelectedStorageBackend())) throw new Error('Pas de trousseau de clés sur ce système : clé non enregistrée');
   writeConfig({ aiKey: safeStorage.encryptString(key).toString('base64') });
 }
 

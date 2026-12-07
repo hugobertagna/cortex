@@ -7,6 +7,7 @@ const base = fs.mkdtempSync(path.join(scratch, 'share-'));
 const root = path.join(base, 'vault');
 fs.mkdirSync(root, { recursive: true });
 const { Accounts } = require(repo + '/lib/accounts');
+const ENC = require(repo + '/lib/secrets').encrypted; // Windows: DPAPI; elsewhere the Accounts window warns
 
 // each PC: its own data folder and its own "Windows encryption" (a fake bound to the PC)
 function pc(tag) {
@@ -28,15 +29,26 @@ function pc(tag) {
 (async () => {
   const A = pc('A');
   await A.a.add({ type: 'ics', label: 'Agenda perso', url: 'https://example.com/private.ics' });
-  assert.deepStrictEqual(await A.a.shareStatus(), { enabled: false, unlocked: false });
+  assert.deepStrictEqual(await A.a.shareStatus(), { enabled: false, unlocked: false, encrypted: ENC });
   await assert.rejects(A.a.shareEnable('court'), /trop courte/);
-  assert.deepStrictEqual(await A.a.shareEnable('ma phrase secrète'), { enabled: true, unlocked: true });
+  assert.deepStrictEqual(await A.a.shareEnable('ma phrase secrète'), { enabled: true, unlocked: true, encrypted: ENC });
+  // the local data that holds secrets: this user only (Windows: the rights of the profile)
+  if (process.platform !== 'win32') {
+    const mode = (f) => fs.statSync(f).mode & 0o777;
+    assert.strictEqual(mode(A.a.dir), 0o700, 'folder of the local data: 0700');
+    assert.strictEqual(mode(path.join(A.a.dir, 'accounts.json')), 0o600, 'accounts.json: 0600');
+    assert.strictEqual(mode(path.join(A.a.dir, 'share-key')), 0o600, 'share-key: 0600');
+    // a folder made before (0755) is tightened when Cortex starts
+    fs.chmodSync(A.a.dir, 0o755);
+    new Accounts({ root, items: new Map() }); // eslint-disable-line no-new
+    assert.strictEqual(mode(A.a.dir), 0o700);
+  }
   const raw = fs.readFileSync(path.join(root, '_brain', 'accounts.shared.json'), 'utf8');
   assert.ok(!raw.includes('private.ics') && !raw.includes('Agenda perso'), 'nothing readable in the vault');
 
   // PC B: sees that accounts exist, wrong passphrase refused, right one brings them
   const B = pc('B');
-  assert.deepStrictEqual(await B.a.shareStatus(), { enabled: true, unlocked: false });
+  assert.deepStrictEqual(await B.a.shareStatus(), { enabled: true, unlocked: false, encrypted: ENC });
   await assert.rejects(B.a.shareUnlock('mauvaise phrase'), /incorrecte/);
   await assert.rejects(B.a.shareEnable('autre phrase !'), /déjà partagés/);
   await B.a.shareUnlock('ma phrase secrète');
@@ -94,10 +106,10 @@ function pc(tag) {
   // forgotten passphrase: start again from a PC (the others need the new one)
   await A.a.shareEnable('nouvelle phrase longue', { reset: true });
   B.a.key = undefined;
-  assert.deepStrictEqual(await B.a.shareStatus(), { enabled: true, unlocked: false }, 'B asks for the new phrase');
+  assert.deepStrictEqual(await B.a.shareStatus(), { enabled: true, unlocked: false, encrypted: ENC }, 'B asks for the new phrase');
   // forget on this PC
   A.a.shareForget();
-  assert.deepStrictEqual(await A.a.shareStatus(), { enabled: true, unlocked: false });
+  assert.deepStrictEqual(await A.a.shareStatus(), { enabled: true, unlocked: false, encrypted: ENC });
   assert.strictEqual(A.a.list().length, 2, 'local accounts stay');
   console.log('shared accounts OK');
 })().catch((e) => { console.error(e); process.exit(1); });

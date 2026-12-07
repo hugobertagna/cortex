@@ -212,6 +212,7 @@ async function renderShare() {
   const st = await api('/api/accounts/share').catch(() => null);
   const box = $('#accShare');
   if (!st) { box.innerHTML = ''; return; }
+  secretsNote(st.encrypted !== false);
   const pass = (name, ph) => `<input type="password" name="${name}" placeholder="${ph}" autocomplete="new-password" required minlength="8">`;
   box.className = 'acc-share' + (st.unlocked ? ' ok' : st.enabled ? ' locked' : '');
   if (st.unlocked) {
@@ -224,6 +225,15 @@ async function renderShare() {
     box.innerHTML = `<b>Plusieurs PC ?</b> Crée ton <b>compte Cortex</b> : un mot de passe pour retrouver ces comptes sur tes autres PC et ouvrir Cortex depuis ton téléphone. <button class="link-btn" data-share="start">Créer mon compte Cortex…</button>
       <div class="acc-share-have"><b>Tu as déjà un compte Cortex ?</b> Il est enregistré avec tes notes, et le dossier ouvert ici (« ${esc(baseName(state.vaultPath || ''))} ») n'en contient pas. Ouvre ton dossier de notes habituel : Cortex te demandera ton mot de passe. ${desktop ? '<button class="link-btn" data-share="vault">Ouvrir mon dossier de notes…</button>' : ''}</div>`;
   }
+}
+// what protects the passwords on this PC, said truly: Windows encrypts them; elsewhere (macOS, Linux) they are
+// written unencrypted in the local data, readable by this user account only (lib/secrets.js)
+function secretsNote(encrypted) {
+  $('#accDataDir').textContent = encrypted ? '%USERPROFILE%\\.cortex\\data' : '~/.cortex/data';
+  const el = $('#accSecrets');
+  el.classList.toggle('warn', !encrypted);
+  el.textContent = encrypted ? 'Mots de passe et liens privés chiffrés par Windows'
+    : 'Attention : sur ce système, les mots de passe et liens privés ne sont pas chiffrés ; ils restent sur ce PC, lisibles seulement par ton compte utilisateur';
 }
 function shareForm(kind) {
   const box = $('#accShare');
