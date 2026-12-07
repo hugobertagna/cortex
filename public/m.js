@@ -194,11 +194,12 @@ function cardHtml(a) {
   }
   if (a.type === 'event_update' || a.type === 'event_delete') {
     const del = a.type === 'event_delete';
-    const moved = !del && a.start ? `<div>Nouveau début : <b>${esc(when(a.start))}</b></div>` : '';
-    const renamed = !del && a.title ? `<div>Nouveau titre : <b>${esc(a.title)}</b></div>` : '';
-    const place = !del && a.place !== undefined ? `<div>Nouveau lieu : <b>${esc(a.place || '—')}</b></div>` : '';
+    // every change, as on the PC's card: what was there, what it becomes (a new end or new notes included)
+    const row = (label, from, to) => (to === undefined || to === from ? '' : `<div class="chg">${label} : <s>${esc(from || '—')}</s> → <b>${esc(to || '—')}</b></div>`);
+    const changes = del ? '' : row('Titre', a.current.title, a.title) + row('Début', when(a.current.start), a.start && when(a.start))
+      + row('Fin', when(a.current.end), a.end && when(a.end)) + row('Lieu', a.current.place, a.place) + (a.notes !== undefined ? row('Notes', '…', a.notes) : '');
     const once = a.current.recurring && !a.blocked;
-    return `${open}<div class="k">${del ? 'Supprimer de l\'agenda' : 'Modifier l\'agenda'}</div><b>${esc(a.current.title)}</b> · ${esc(when(a.current.start))}${renamed}${moved}${place}${once ? '<div>Il se répète : seule cette fois change.</div>' : ''}${blocked}
+    return `${open}<div class="k">${del ? 'Supprimer de l\'agenda' : 'Modifier l\'agenda'}${a.current.calendar ? ` · ${esc(a.current.calendar)}` : ''}</div><b>${esc(a.current.title)}</b> · ${esc(when(a.current.start))}${changes}${once ? '<div>Il se répète : seule cette fois change.</div>' : ''}${blocked}
       <div class="row">${a.blocked ? '' : `<button data-act="event" class="${del ? 'danger' : 'go'}">${del ? (once ? 'Supprimer cette fois' : 'Supprimer') : (once ? 'Modifier cette fois' : 'Modifier')}</button>`}${ignore}</div></div>`;
   }
   if (a.type === 'note') {
