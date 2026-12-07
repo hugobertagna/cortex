@@ -73,4 +73,17 @@ Avec des comptes d'essai. Rien de ceci ne tourne dans les suites (faux serveurs 
 
 Ajoute ici, à chaque release, les vérifications à la main des nouveautés (chaque PR de fonctionnalité les liste).
 
+- [ ] **Pièces jointes Outlook / Hotmail** (vrai compte, déjà connecté avant la mise à jour) :
+  - après une ou deux synchros, les mails avec pièces jointes, anciens compris, montrent la ligne « Pièces jointes » (sans logo ni image de signature) ; `mail/<compte>.jsonl` et `<compte>.att.json` ne contiennent aucun contenu de fichier ;
+  - « Lire » un PDF, un Word, un Excel ; « Ranger dans mes notes » un PDF et un docx : le fichier arrive dans `Pièces jointes/` et Word l'ouvre en mode protégé ;
+  - archiver le mail dans Outlook, puis « Lire » dans Cortex : la pièce est retrouvée ; un PDF « inline » envoyé d'Apple Mail est listé ; une pièce de plus de 30 Mo est refusée proprement ;
+  - l'assistant lit une pièce jointe Outlook (compte Claude et clé API).
+- [ ] **Rappels** (application Windows) :
+  - Réglages → Rappels → « Essayer » : notification Windows sans demande de permission, aussi depuis la version portable ;
+  - un rendez-vous dans 20 minutes d'un vrai agenda : la notification arrive 15 minutes avant, une seule fois, même après Ctrl+R ; un événement répété : une par occurrence ; un événement toute la journée : aucune ;
+  - cliquer la notification avec la fenêtre réduite : Cortex revient au premier plan sur l'accueil (ou sur la note Devoirs pour la veille d'un contrôle) ;
+  - résumé du matin et veille d'un contrôle réglés sur l'heure qui vient : une notification chacun ; journée vide : rien ;
+  - PC en veille au moment d'un rappel, réveillé 10 minutes plus tard : pas de rappel en retard ;
+  - navigateur (`npm run serve`) : aucune demande de permission au chargement, « Activer » la demande, refusée → toast en bas de la page ; téléphone : aucune notification.
+
 - [ ] **Fiches de révision** : dans l'application Windows, une note `#flashcards/maths` avec des fiches `Q::R` et une multiligne → bloc Révisions de l'accueil, « Réviser », Espace, 1 à 4, fin ; la note ne change qu'aux commentaires `<!--SR:…-->` et s'ouvre dans Obsidian (extension *Spaced Repetition*) avec les mêmes dates ; un paquet dans OneDrive « en ligne uniquement » n'est pas téléchargé ; un second PC voit le même planning ; le téléphone (mode serveur) révise au toucher ; « Créer des fiches » sur un contrôle → carte « Note » de l'assistant (compte Claude), puis la note enregistrée apparaît dans Révisions.
