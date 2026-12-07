@@ -835,8 +835,19 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       return send(res, 200, { ok: true, id: n.id });
     }
     if (p === '/api/note' && m === 'DELETE') {
-      vault.remove(q.get('id'));
-      return send(res, 200, { ok: true });
+      if (req.headers['x-cortex-chat']) return send(res, 403, { error: "L'assistant ne supprime pas de note." });
+      try { return send(res, 200, { ok: true, ...vault.remove(q.get('id')) }); } catch (e) { return send(res, 400, { error: e.message }); }
+    }
+    // the trash: what was deleted, put back in its place, or deleted for good (the user's click only)
+    if (p === '/api/trash' && m === 'GET') return send(res, 200, { items: vault.trashList() });
+    if (p === '/api/trash/restore' && m === 'POST') {
+      const { key } = await readBody(req, 16 * 1024);
+      try { return send(res, 200, { ok: true, ...vault.restore(String(key || '')) }); } catch (e) { return send(res, 400, { error: e.message }); }
+    }
+    if (p === '/api/trash/delete' && m === 'POST') {
+      if (req.headers['x-cortex-chat']) return send(res, 403, { error: "Seul l'utilisateur supprime définitivement." });
+      const { key, all } = await readBody(req, 16 * 1024);
+      try { return send(res, 200, { ok: true, ...vault.deleteForever(all === true ? '*' : String(key || '')) }); } catch (e) { return send(res, 400, { error: e.message }); }
     }
     if (p === '/api/folder' && m === 'POST') {
       const { path: folder } = await readBody(req);

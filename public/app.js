@@ -20,6 +20,8 @@ const ICON_PATHS = {
   calendar: 'M5 6h14v14H5zM5 10h14M9 3.5v4M15 3.5v4',
   note: 'M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8zM14 3v5h5',
   target: 'M4.5 12a7.5 7.5 0 1 0 15 0a7.5 7.5 0 1 0-15 0M9.5 12a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0',
+  trash: 'M4.5 7h15M9.5 7V5.2a1.2 1.2 0 0 1 1.2-1.2h2.6a1.2 1.2 0 0 1 1.2 1.2V7M6.5 7l.8 11.1a1.6 1.6 0 0 0 1.6 1.4h6.2a1.6 1.6 0 0 0 1.6-1.4L17.5 7',
+  restore: 'M4 9h10.5a5 5 0 0 1 0 10H8M4 9l4-4M4 9l4 4',
 };
 const icon = (name) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON_PATHS[name]}"/></svg>`;
 
@@ -385,6 +387,7 @@ $('#tree').addEventListener('contextmenu', (e) => {
       ...(path ? [['Ne voir que ce dossier', () => setScope(path)], ['Voir ce dossier sur la carte', () => { setScope(path); openGraph(); }]] : []),
       ['Nouvelle note ici', () => openNewModal(path)],
       ['Nouveau sous-dossier', () => newFolder(path)],
+      ['Corbeille…', () => openTrash()],
     ]);
   }
 });
@@ -2756,16 +2759,78 @@ $('#title').addEventListener('blur', () => {
   if (!cur || !name || name === cur.id.split('/').pop()) { if (cur) $('#title').value = cur.id.split('/').pop(); return; }
   renameNote(cur.id, (cur.data.folder ? cur.data.folder + '/' : '') + name);
 });
+// to the trash at once, without a question: « Annuler » in the message puts it back, and so does the trash
+// (menu of the folder of notes → Corbeille)
 async function deleteNote(id) {
-  if (!confirm(`Supprimer « ${id} » ?\nLa note va dans la corbeille (dossier .trash) : tu peux la récupérer.`)) return;
-  await api('/api/note?id=' + encodeURIComponent(id), { method: 'DELETE' });
+  // what was typed and not written yet goes into the file first: the trash and « Annuler » give it back
+  let unsaved = false;
+  if (state.current?.id === id && state.current.dirty) { await save(); unsaved = Boolean(state.current?.dirty); }
+  if (docState.id === id) { await flushDocSave(); unsaved ||= Boolean(docState.dirty); }
+  if (window.OfficeEdit?.isOpen(id) && OfficeEdit.isDirty()) unsaved ||= !(await OfficeEdit.save());
+  if (pvState.id === id) await window.SheetGrid?.settle();
+  if (unsaved && !confirm(`« ${id.split('/').pop()} » n'a pas pu être enregistré. Le mettre quand même à la corbeille ? Tes dernières modifications seront perdues, même avec « Annuler ».`)) return;
+  let r;
+  try { r = await api('/api/note?id=' + encodeURIComponent(id), { method: 'DELETE' }); } catch (e) { toastError(e, null, 'Pas supprimée : '); return; }
   if (docState.id === id) dropDocEditor(); // nothing more to save into a deleted document
   if (pvState.id === id) closeDocPreview();
   dropTab(id); // its tab goes with it: the next one comes on screen, or the dashboard
   if (sideState.id === id) closeSide();
   await loadNotes();
-  toast('Note supprimée');
+  toast(`« ${id.split('/').pop()} » est dans la corbeille.`, 8000, r.key ? { label: 'Annuler', run: () => restoreFromTrash(r.key) } : null);
 }
+async function restoreFromTrash(key) {
+  try {
+    const r = await api('/api/trash/restore', { method: 'POST', body: { key } });
+    await loadNotes();
+    if (!$('#trashModal').classList.contains('hidden')) renderTrash();
+    const name = r.id.split('/').pop();
+    const where = r.id.includes('/') ? ` dans ${prettyPath(r.id.slice(0, r.id.lastIndexOf('/')))}` : '';
+    toast(r.renamed ? `Remise${where} sous le nom « ${name} » (le nom était repris).` : `« ${name} » est revenue à sa place${where}.`, 6000, { label: 'Ouvrir', run: () => openNote(r.id) });
+  } catch (e) { toastError(e); }
+}
+
+// ---------- the trash ----------
+async function openTrash() {
+  $('#trashModal').classList.remove('hidden');
+  await renderTrash();
+  $('#trashModal [data-close]').focus();
+}
+async function renderTrash() {
+  const list = $('#trashList');
+  let items;
+  try { items = (await api('/api/trash')).items; } catch (e) { list.innerHTML = `<p class="trash-empty">${esc(e.message)}</p>`; return; }
+  $('#trashCount').textContent = items.length ? `${items.length} élément${items.length > 1 ? 's' : ''}` : '';
+  $('#trashEmpty').hidden = !items.length;
+  if (!items.length) { list.innerHTML = '<p class="trash-empty">La corbeille est vide.</p>'; return; }
+  list.innerHTML = items.map((it) => {
+    const where = it.placeKnown ? (it.folder ? `dans ${esc(prettyPath(it.folder))}` : 'dans tes notes') : "à la racine (dossier d'origine inconnu)";
+    const kind = it.ext && it.ext !== '.md' ? ` · ${esc(it.ext.slice(1).toUpperCase())}` : '';
+    return `<div class="trash-row" data-key="${esc(it.key)}">
+      ${icon('note')}
+      <div class="trash-text"><b title="${esc(it.id)}">${esc(it.name)}</b><small>${ago(it.deleted)} · ${where}${kind}</small></div>
+      <button type="button" class="btn-ghost small" data-restore>${icon('restore')}Remettre à sa place</button>
+      <button type="button" class="icon-btn small danger" data-forever title="Supprimer définitivement" aria-label="Supprimer définitivement « ${esc(it.name)} »">${icon('trash')}</button>
+    </div>`;
+  }).join('');
+}
+$('#trashList').addEventListener('click', async (e) => {
+  const row = e.target.closest('.trash-row');
+  if (!row) return;
+  const key = row.dataset.key;
+  if (e.target.closest('[data-restore]')) return restoreFromTrash(key);
+  if (e.target.closest('[data-forever]')) {
+    const name = row.querySelector('b').textContent;
+    if (!confirm(`Supprimer définitivement « ${name} » ?\nCe n'est pas annulable.`)) return;
+    try { await api('/api/trash/delete', { method: 'POST', body: { key } }); } catch (err) { toastError(err); }
+    renderTrash();
+  }
+});
+$('#trashEmpty').addEventListener('click', async () => {
+  const n = $$('#trashList .trash-row').length;
+  if (!confirm(`Vider la corbeille ?\n${n > 1 ? `Les ${n} éléments seront supprimés` : "L'élément sera supprimé"} définitivement. Ce n'est pas annulable.`)) return;
+  try { const r = await api('/api/trash/delete', { method: 'POST', body: { all: true } }); toast(`Corbeille vidée (${r.deleted} élément${r.deleted > 1 ? 's' : ''}).`); } catch (err) { toastError(err); }
+  renderTrash();
+});
 async function newFolder(parent = '') {
   const name = await askText({ title: parent ? `Nouveau dossier dans « ${parent.split('/').pop()} »` : 'Nouveau dossier', label: 'Nom du dossier', value: parent ? parent + '/' : '', ok: 'Créer', placeholder: 'ex : Cours/Maths' });
   const path = name && name.replace(/\/+$/, '');
@@ -4483,6 +4548,7 @@ async function toggleVaultMenu() {
     <div class="vm-item" data-act="open">Ouvrir un autre dossier de notes…</div>
     <div class="vm-item" data-act="add">Brancher un dossier…</div>
     <div class="vm-item" data-act="manage">Gérer les dossiers…</div>
+    <div class="vm-item" data-act="trash">Corbeille…</div>
     <div class="vm-item" data-act="remote">Accès à distance…</div>`;
   m.classList.remove('hidden');
 }
@@ -4496,6 +4562,7 @@ $('#vaultMenu').addEventListener('click', async (e) => {
   if (it.dataset.act === 'open') return chooseVaultFolder();
   if (it.dataset.act === 'add') return addFolderToBrain();
   if (it.dataset.act === 'manage') return openVaultManager();
+  if (it.dataset.act === 'trash') return openTrash();
   if (it.dataset.act === 'remote') return openRemote();
 });
 

@@ -485,6 +485,21 @@ kbd { font: 10.5px var(--mono); color: var(--fg3); border: 1px solid var(--line2
 .hist-modal { padding-top: 6vh; }
 /* ---------- accounts ---------- */
 .acc-modal { padding-top: 6vh; }
+/* the trash: one line per deleted file, « Remettre à sa place » first */
+.acc-box.trash-box { width: min(620px, calc(100vw - 32px)); }
+.trash-help { margin: 0 0 12px; color: var(--fg3); font-size: 12.5px; line-height: 1.5; text-wrap: pretty; }
+.trash-list { display: flex; flex-direction: column; gap: 2px; }
+.trash-row { display: flex; align-items: center; gap: 10px; padding: 7px 6px 7px 8px; border-radius: 8px; color: var(--fg3); }
+.trash-row:hover { background: var(--bg3); }
+.trash-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.trash-text b { color: var(--fg); font-weight: 500; font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trash-text small { color: var(--fg3); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trash-row .btn-ghost { display: inline-flex; align-items: center; gap: 6px; flex: none; }
+.trash-row .btn-ghost .i { width: 13px; height: 13px; }
+.trash-empty { margin: 18px 0; text-align: center; color: var(--fg3); font-size: 13px; }
+.trash-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px; border-top: 1px solid var(--line); color: var(--fg3); font-size: 12px; }
+.trash-foot .danger { color: var(--crit); }
+.trash-foot [hidden] { display: none; }
 .acc-box { width: min(720px, calc(100vw - 32px)); max-height: 88vh; background: var(--bg2); border: 1px solid var(--line2); border-radius: 12px; box-shadow: var(--shadow); display: flex; flex-direction: column; overflow: hidden; }
 .acc-body { overflow-y: auto; padding: 12px 16px 16px; }
 .acc-list { display: flex; flex-direction: column; gap: 6px; }

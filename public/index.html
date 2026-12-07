@@ -635,6 +635,17 @@
       <div class="remote-row end"><button id="remoteClose" class="btn-ghost small">Fermer</button></div>
     </div>
   </div>
+  <!-- the trash: what was deleted, « Remettre à sa place » (menu of the folder of notes, toast « Annuler ») -->
+  <div id="trashModal" class="modal acc-modal hidden">
+    <div class="acc-box trash-box" role="dialog" aria-labelledby="trashHeading">
+      <div class="hist-head"><h3 id="trashHeading">Corbeille</h3><button class="icon-btn small" data-close title="Fermer (Échap)" aria-label="Fermer">✕</button></div>
+      <div class="acc-body">
+        <p class="trash-help">Ce que tu supprimes arrive ici, dans le dossier de notes ou le dossier branché d'où il vient. « Remettre à sa place » le replace dans son dossier.</p>
+        <div id="trashList" class="trash-list"></div>
+      </div>
+      <div class="trash-foot"><span id="trashCount"></span><button type="button" id="trashEmpty" class="btn-ghost small danger">Vider la corbeille</button></div>
+    </div>
+  </div>
   <!-- help: where things are, how to write a note, shortcuts (rail button « Aide », F1) -->
   <div id="helpModal" class="modal acc-modal hidden">
     <div class="acc-box" role="dialog" aria-labelledby="helpHeading">
@@ -651,6 +662,7 @@
             <li><b>Récents</b> : les dernières notes ouvertes.</li>
             <li><b>Carte</b> : tes notes comme des étoiles, reliées par leurs liens.</li>
             <li><b>Assistant</b> : pose une question à tes notes. Il propose, c'est toi qui valides.</li>
+            <li><b>Corbeille</b> (menu du dossier de notes, en bas à gauche) : ce que tu as supprimé, avec « Remettre à sa place ».</li>
           </ul>
           <h4>Écrire une note</h4>
           <ul class="help-list">
