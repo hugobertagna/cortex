@@ -128,4 +128,21 @@ const { shellEnv } = require(path.join(repo, 'lib', 'term'));
 const env = shellEnv({ PATH: '/bin', ANTHROPIC_API_KEY: 'sk-ant-x', anthropic_auth_token: 't', ELECTRON_RUN_AS_NODE: '1', CORTEX_CHAT_ID: 'c', HOME: '/h' }, { CLAUDE_CONFIG_DIR: '/c', ANTHROPIC_API_KEY: 'again' });
 assert.deepStrictEqual(Object.keys(env).sort(), ['CLAUDE_CONFIG_DIR', 'COLORTERM', 'HOME', 'PATH', 'TERM_PROGRAM']);
 
+// ---------- the assistant's MCP config: in this PC's local data, this user only, never in the shared temp folder ----------
+{
+  const [, scratch] = require('./env').args;
+  const vaultDir = fs.mkdtempSync(path.join(scratch, 'mcpcfg-'));
+  const { dataDir } = require(path.join(repo, 'lib', 'items'));
+  const f = require(path.join(repo, 'lib', 'ai-claude')).mcpConfig(vaultDir, 'chat-1');
+  assert.strictEqual(path.dirname(f), path.join(dataDir(vaultDir), 'mcp'));
+  assert.ok(!path.basename(f).includes('chat-1'));
+  assert.strictEqual(JSON.parse(fs.readFileSync(f, 'utf8')).mcpServers.cortex.env.CORTEX_CHAT_ID, 'chat-1');
+  assert.strictEqual(require(path.join(repo, 'lib', 'ai-claude')).mcpConfig(vaultDir, 'chat-1'), f, 'one file per chat, rewritten');
+  assert.deepStrictEqual(fs.readdirSync(path.dirname(f)), [path.basename(f)], 'no temporary file left');
+  if (process.platform !== 'win32') {
+    assert.strictEqual(fs.statSync(f).mode & 0o777, 0o600);
+    assert.strictEqual(fs.statSync(path.dirname(f)).mode & 0o777, 0o700);
+  }
+}
+
 console.log('electron security OK');

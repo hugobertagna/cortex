@@ -41,6 +41,7 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 - **Sécurité : la reconnaissance du texte n'a vraiment aucun réseau.** Les fils qui lisent les images bloquaient déjà les connexions web ; ils bloquent maintenant aussi les autres chemins vers le réseau (UDP, toutes les questions DNS, HTTP/2, le lancement d'un programme, un nouveau fil qui n'aurait pas fermé le réseau lui-même).
 - **Sécurité : les programmes de Windows par leur chemin complet.** PowerShell (chiffrement des mots de passe, fichiers « en ligne uniquement », export PDF par Office, terminal) et `reg` sont lancés depuis `System32`, jamais par leur seul nom ; Claude Code n'est plus cherché dans un dossier relatif du PATH (comme « . ») où un faux `claude` aurait pu être lancé.
 - **Sécurité : le mot de passe d'un agenda CalDAV (iCloud) ne part que vers son serveur.** Le serveur doit être en `https://`, et le mot de passe n'est plus envoyé à un autre site qu'un serveur désignerait dans sa réponse ou par une redirection (les serveurs d'agenda d'iCloud, sur d'autres adresses d'`icloud.com`, restent permis). Le terminal intégré n'hérite plus non plus du jeton de connexion d'Anthropic, comme déjà de la clé API.
+- **Sécurité : la configuration des outils de l'assistant (compte Claude) n'est plus dans le dossier temporaire commun**, où un autre compte du PC pouvait la préparer à l'avance sous le nom attendu : elle est écrite dans les données locales de Cortex, lisible par toi seul.
 
 ## [1.8.0] - 2026-12-07
 
