@@ -45,4 +45,15 @@ function pageScripts(prefix = '/') {
 // their text, one after the other in that order
 const pageText = (prefix) => pageScripts(prefix).map((s) => s.text).join('\n');
 
-module.exports = { args: [repo, scratch], repo, scratch, modelsDir, hoodiecrow, pageScripts, pageText };
+// the server's code: server.js, then its route modules in the order lib/routes/index.js asks them (read from it):
+// [{ file: 'lib/routes/notes.js', text }]
+function serverScripts() {
+  const read = (rel) => fs.readFileSync(path.join(repo, ...rel.split('/')), 'utf8').replace(/\r\n/g, '\n');
+  const index = read('lib/routes/index.js');
+  const mods = [...index.matchAll(/require\('\.\/([\w-]+)'\)/g)].map((m) => `lib/routes/${m[1]}.js`);
+  if (!mods.length) throw new Error('aucune route dans lib/routes/index.js');
+  return ['server.js', ...mods].map((file) => ({ file, text: read(file) }));
+}
+const serverText = () => serverScripts().map((s) => s.text).join('\n');
+
+module.exports = { args: [repo, scratch], repo, scratch, modelsDir, hoodiecrow, pageScripts, pageText, serverScripts, serverText };

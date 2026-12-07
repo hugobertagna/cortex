@@ -18,6 +18,7 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 ### Modifié
 - **Recette avant chaque release** : `docs/RECETTE.md` liste ce que les tests ne voient pas (Windows, l'application, les vrais comptes, plusieurs PC, le téléphone), à cocher sur un PC avant de publier.
 - **Code de la page** : `public/app.js` est découpé en scripts par domaine dans `public/app/` (de `core.js` à `boot.js`, chargés dans l'ordre de `index.html`), sans changement de comportement.
+- **Code du serveur** : les routes de l'API quittent `server.js` pour des modules par domaine dans `lib/routes/` (de `app.js` à `capture.js`, interrogés dans l'ordre de `lib/routes/index.js`), sans changement de comportement ; `test_routes` vérifie que chaque route réservée à l'utilisateur refuse toujours l'assistant.
 
 ### Corrigé
 - **Rien d'Internet dans une réponse de l'assistant** : une image écrite avec des barres obliques inverses (`https:\\site\…`), sans barres (`https:site`), dans un `<svg>`, en fond de tableau ou par une feuille de style pouvait encore se charger toute seule, sur le PC comme sur le téléphone, et faire sortir ce que l'adresse contenait. Elles sont maintenant bloquées, et la réponse est préparée dans un document inerte avant d'entrer dans la page.
