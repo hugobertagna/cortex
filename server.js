@@ -26,6 +26,7 @@ const tasksLib = require('./lib/tasks');
 const captureLib = require('./lib/capture'); // « Note rapide » of the phone: a line in today's journal
 const schoolLib = require('./lib/school');
 const remindersLib = require('./lib/reminders');
+const flashLib = require('./lib/flashcards');
 const School = require('./public/school');
 const { Remote, sessionCookie, SESSION_DAYS } = require('./lib/remote');
 const places = require('./lib/places'); // "Mes volumes": OneDrive, Google Drive, disks, folders
@@ -1293,7 +1294,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       }
       // school: the public holidays of these days (computed here), the tests of the next three weeks
       const school = { holidays: schoolLib.holidays(vault, from, to), exams: schoolLib.examsAhead(vault, { today: today(), accounts: list }) };
-      return send(res, 200, { ...tasksLib.dashboard(vault), from, days, events, ...school, calendars: list.filter(hasCalendar).length, writable: actionsLib.writableCalendars(list) });
+      return send(res, 200, { ...tasksLib.dashboard(vault), from, days, events, ...school, flashcards: flashLib.due(vault, today()), calendars: list.filter(hasCalendar).length, writable: actionsLib.writableCalendars(list) });
     }
     // ---------- school: which public holidays, and the revisions of a test (the user's click) ----------
     if (p === '/api/school' && m === 'GET') {
@@ -1339,6 +1340,30 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       accounts._setSetting('reminders', settings);
       broadcast({ type: 'reminders' }); // the other pages of this PC read them again
       return send(res, 200, { ok: true, settings, reminders: remindersLib.unshown(remindersLib.forVault(vault, { accounts: accounts.list(), settings }), remShown) });
+    }
+    // ---------- flashcards (lib/flashcards.js): the decks, the cards of the day, the user's answer to one ----------
+    if (p === '/api/flashcards' && m === 'GET') return send(res, 200, flashLib.due(vault, today()));
+    if (p === '/api/flashcards/session' && m === 'GET') { // no deck: all of them; deck= (empty): the cards of #flashcards alone
+      return send(res, 200, flashLib.session(vault, today(), q.has('deck') ? String(q.get('deck')).toLowerCase() : null));
+    }
+    if (p === '/api/flashcards/review' && m === 'POST') {
+      // the planning is written by the user's review only; the assistant prepares cards on a « Note » card
+      if (req.headers['x-cortex-chat']) return send(res, 403, { error: "Seul l'utilisateur révise ses fiches : l'assistant en prépare sur une carte « Note »." });
+      const b = await readBody(req, 8 * 1024);
+      const n = vault.notes.get(String(b.note || ''));
+      // a note with a textStatus waits for the user (online only, checked in the background); the others were read by
+      // the vault itself (on a Google Drive disk too): only a placeholder attribute set since then keeps them away
+      let online = Boolean(n?.textStatus);
+      if (n && !online) {
+        const cc = vault.cloudCheck();
+        try { online = await (cc.isPlaceholder ? cc.isPlaceholder(vault.safePath(n.id)) : cc.isCloudOnly(vault.safePath(n.id))); } catch { online = true; }
+      }
+      if (online) return send(res, 409, { error: "Cette note est « en ligne uniquement » : ouvre-la d'abord pour qu'elle soit sur ce PC.", cloud: true });
+      try { // a second click on the same card finds its planning changed: 409, never written twice
+        const out = flashLib.review(vault, { note: b.note, key: b.key, grade: b.grade }, today());
+        broadcast({ type: 'tasks' }); // the home pages count again
+        return send(res, 200, { ok: true, ...out });
+      } catch (e) { return send(res, e.status || 400, { error: e.message }); }
     }
     if (p.startsWith('/api/tasks') || p === '/api/projects') {
       if (p === '/api/tasks' && m === 'GET') { // what the assistant lists (mcp.js list_tasks)

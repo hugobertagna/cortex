@@ -8,6 +8,8 @@
 // data…, href and xlink:href off an <a>: <svg><image>, <use>) unless it is a plain path of this site, without a
 // scheme (« https:hôte » is read as https://hôte), « // » or « \ » (browsers read « https:\\hôte\x » and « \\hôte »
 // as addresses of another site); any attribute with a CSS url() or image-set(), a style with a CSS escape (« u\rl( »).
+// What stays as well, since it loads nothing: an image written in the page itself (src="data:image/…"), and a
+// reference inside the same drawing (filter="url(#f)").
 (function (root) {
   'use strict';
   const FETCHES = new Set(['src', 'srcset', 'poster', 'background', 'data', 'lowsrc', 'dynsrc', 'action', 'formaction', 'ping', 'codebase', 'cite', 'longdesc', 'manifest', 'icon', 'profile', 'archive', 'classid', 'usemap']);
@@ -19,11 +21,14 @@
     .replace(/&([a-z]+);/gi, (m, n) => ENTITY[n.toLowerCase()] ?? m)
     .replace(/[\t\n\r]/g, '');
   // an address another site could answer: a scheme, « // », a backslash; srcset: any of its candidates
-  const remote = (v) => {
+  const remote = (v, many) => {
     const u = decode(v).replace(/^[\u0000- ]+|[\u0000- ]+$/g, '');
+    if (!many && /^data:image\/[\w.+-]+[;,]/i.test(u)) return false; // the bytes are in the value: nothing to fetch
     return /\\|\/\/|(^|,)\s*[a-z][\w+.-]*:/i.test(u);
   };
-  const CSS_FETCH = /url\s*\(|image-set\s*\(|@import/i;
+  // url() of anything but an element of the same drawing (« url(#f) »), image-set(), @import
+  const CSS_FETCH = { test: (v) => /image-set\s*\(|@import/i.test(v) || [...v.matchAll(/url\s*\(\s*(['"]?)\s*([^'")]*)/gi)].some((u) => !/^#[\w.:-]*$/.test(u[2].trim())) };
+  const LINKS = new Set(['a', 'area']); // their href needs a click
   const ATTR = /(\s+)([^\s"'>/=]+)(?:(\s*=\s*)("[^"]*"|'[^']*'|[^\s"'=<>`]+))?/g;
   const TAG = /<([a-zA-Z][\w:-]*)((?:\s+[^\s"'>/=]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*)(\s*\/?)>/g;
   function attrs(tag, list) {
@@ -35,7 +40,7 @@
       if (n === 'style') return CSS_FETCH.test(val) || val.includes('\\') ? '' : m;
       if (CSS_FETCH.test(val)) return ''; // fill="url(https://…)", filter, mask…
       const link = n === 'href' || n === 'xlink:href';
-      if ((FETCHES.has(n) || (link && tag !== 'a')) && remote(v)) return `${sp}data-blocked-${n.replace(/[^a-z0-9-]/g, '-')}=""`;
+      if ((FETCHES.has(n) || (link && !LINKS.has(tag))) && remote(v, n === 'srcset')) return `${sp}data-blocked-${n.replace(/[^a-z0-9-]/g, '-')}=""`;
       return m;
     });
   }

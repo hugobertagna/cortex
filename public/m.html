@@ -109,6 +109,31 @@
   .drow .xb small { color: var(--fg3); font-size: 13px; }
   .drow .xb button { min-height: 36px; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--fg); font: inherit; font-size: 14px; }
   .dnote { color: var(--fg2); font-size: 14.5px; margin: 14px 0 0; }
+  /* flashcards: the decks in « Aujourd'hui », the review at full screen, the four answers under the thumb */
+  #day .fcsum { margin: 2px 0 0; }
+  .drow.fcd { align-items: center; }
+  .drow.fcd button { flex: none; min-height: 40px; padding: 6px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--fg); font: inherit; font-size: 14px; }
+  .drow.fcd button:disabled { opacity: .45; }
+  #review { flex: 1; display: flex; flex-direction: column; min-height: 0; padding: 0 14px calc(12px + env(safe-area-inset-bottom)); }
+  .rhead { display: flex; align-items: center; gap: 10px; padding: 12px 0 8px; }
+  .rhead b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; }
+  .rhead span { color: var(--fg3); font-size: 13px; font-variant-numeric: tabular-nums; }
+  .rhead button, .rend button { min-height: 40px; padding: 6px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--fg); font: inherit; font-size: 14px; }
+  .rcard { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 16px; padding: 18px 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); -webkit-overflow-scrolling: touch; }
+  .rmeta { color: var(--fg3); font-size: 12.5px; } .rmeta .rnew { color: var(--accent); }
+  .rside { font-size: 19px; line-height: 1.5; overflow-wrap: anywhere; } .rside > :first-child { margin-top: 0; } .rside > :last-child { margin-bottom: 0; }
+  .rside pre { overflow-x: auto; font-size: 13px; } .rside img { max-width: 100%; }
+  .rside.ra { padding-top: 16px; border-top: 1px dashed var(--line); }
+  .rend { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; text-align: center; color: var(--fg2); padding: 0 12px; }
+  .rend b { color: var(--fg); font-size: 19px; } .rend p { margin: 4px 0; }
+  .rend button { margin-top: 12px; }
+  .rfoot { padding-top: 12px; }
+  .rshow { width: 100%; min-height: 52px; border-radius: 12px; border: 0; background: var(--accent); color: var(--bg); font: inherit; font-weight: 600; font-size: 16px; }
+  .rgrades { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .rgrades button { min-height: 56px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); color: var(--fg); font: inherit; }
+  .rgrades button b { font-size: 15.5px; font-weight: 600; } .rgrades button small { color: var(--fg3); font-size: 12.5px; }
+  .rgrades button:disabled { opacity: .5; }
+  .rgrades .g-again b { color: var(--err); } .rgrades .g-hard b { color: var(--warn); } .rgrades .g-easy b { color: var(--accent); }
   .dnote button { background: none; border: 0; padding: 0; color: var(--accent); font: inherit; text-decoration: underline; }
   /* notes: search, the notes changed last, a note read here (its boxes ticked), the quick note goes in the box below */
   #notes { flex: 1; min-height: 0; display: flex; flex-direction: column; }
@@ -183,6 +208,12 @@
     <div id="nbody" class="nbody"></div>
   </article>
 </section>
+<section id="review" aria-label="Révision des fiches" hidden>
+  <div class="rhead"><b id="rtitle">Révision</b><span id="rprog" aria-live="polite"></span><button type="button" id="rclose">Fermer</button></div>
+  <div id="rcard" class="rcard"><div id="rmeta" class="rmeta"></div><div id="rq" class="rside"></div><div id="ra" class="rside ra" hidden></div></div>
+  <div id="rend" class="rend" role="status" hidden></div>
+  <div class="rfoot"><button type="button" id="rshow" class="rshow">Voir la réponse</button><div id="rgrades" class="rgrades" role="group" aria-label="Ta réponse" hidden></div></div>
+</section>
 <section id="convs" aria-label="Conversations" hidden>
   <input id="cq" type="search" placeholder="Chercher dans mes conversations" aria-label="Chercher dans mes conversations" autocomplete="off">
   <div id="clist" class="clist"></div>
@@ -201,6 +232,7 @@
 <script src="/errors.js"></script>
 <script src="/task-parse.js"></script>
 <script src="/school.js"></script>
+<script src="/flashcards.js"></script>
 <script src="/m.js"></script>
 </body>
 </html>

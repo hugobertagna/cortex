@@ -67,6 +67,8 @@ Tout reste en fichiers `.md` (et `.pdf`) sur ton disque : aucun compte obligatoi
 | ☑ **Tableau de bord** | La page d'accueil : ta semaine en colonnes (agenda, tâches, devoirs, retards), les devoirs par matière, les tâches par échéance, les projets et leur avancement. Ajout rapide en français (« DM de maths pour jeudi »), au clavier, à la voix ou par l'assistant. Une tâche reste une case à cocher Markdown dans tes notes (`- [ ] texte 📅 2026-12-10`, compatible Obsidian Tasks). Si un compte (Gmail, agenda, Drive) ne se met plus à jour, une ligne le dit avec le bouton qui répare : Reconnecter, Changer le mot de passe, Changer le lien ou Réessayer. |
 | 🔔 **Rappels** | Une notification sur le PC avant un rendez-vous (15 min par défaut, réglable), le résumé de ta journée le matin (rendez-vous, devoirs, tâches en retard, contrôles, jour férié) et la veille d'un contrôle. Réglages → Rappels ; un clic sur la notification ouvre l'accueil ou la note du devoir. Rien ne quitte le PC. |
 | 🎒 **École** | Les contrôles des trois semaines à venir sur l'accueil, avec « Prévoir les révisions » et « Interroge-moi » ; les vacances scolaires de ta zone, les jours fériés, l'emploi du temps Pronote (lien iCal) dont les cours sont regroupés en une ligne par jour. |
+| 🎒 **École** | Les contrôles des trois semaines à venir sur l'accueil, avec « Prévoir les révisions », « Interroge-moi » et « Créer des fiches » ; les vacances scolaires de ta zone, les jours fériés, l'emploi du temps Pronote (lien iCal) dont les cours sont regroupés en une ligne par jour. |
+| ⇄ **Fiches de révision** | `Question::Réponse` (ou question, `?`, réponse sur plusieurs lignes) dans une note `#flashcards` : l'accueil et le téléphone disent combien de fiches revoir aujourd'hui, la révision les montre une à une avec quatre réponses (À revoir, Difficile, Bien, Facile). Répétition espacée, planning écrit dans la note au format de l'extension Obsidian *Spaced Repetition*. « Créer des fiches » sur un contrôle les fait préparer par l'assistant. |
 | 📅 **Journal** | Calendrier des notes du jour : jours avec note, jours d'activité, « ce jour-là » (notes modifiées), création d'une note pour n'importe quelle date. |
 | 📱 **Téléphone** | Par le mode serveur, une page faite pour le téléphone : l'assistant (à l'écrit ou à la voix), la vue Aujourd'hui, les conversations et tes **notes** : chercher au fil de la frappe (notes, PDF, documents, mails, agenda), lire une note, suivre ses `[[liens]]`, cocher ses cases, et une **note rapide** tapée ou dictée qui s'ajoute à ton journal du jour. |
 | 🔗 **MCP** | Serveur MCP `cortex-brain` : Claude Code, Claude Desktop ou Cursor utilisent ton cerveau comme mémoire. |
@@ -185,7 +187,7 @@ Le format, si tu écris tes tâches à la main : `- [ ] Rendre le dossier ⏫ �
 
 ### École : contrôles, vacances, Pronote
 
-- **Contrôles** : un devoir ou un événement appelé « Contrôle », « DS », « Interro », « Évaluation », « Bac blanc »… est repris sur l'accueil pendant les trois semaines qui le précèdent. « Prévoir les révisions » ajoute deux devoirs « Réviser : … » (trois jours avant et la veille) ; « Interroge-moi » demande à l'assistant de te faire réviser à partir de tes notes. L'outil `my_day` les donne aussi à un assistant branché par MCP.
+- **Contrôles** : un devoir ou un événement appelé « Contrôle », « DS », « Interro », « Évaluation », « Bac blanc »… est repris sur l'accueil pendant les trois semaines qui le précèdent. « Prévoir les révisions » ajoute deux devoirs « Réviser : … » (trois jours avant et la veille) ; « Interroge-moi » demande à l'assistant de te faire réviser à partir de tes notes, « Créer des fiches » de préparer des fiches de révision. L'outil `my_day` les donne aussi à un assistant branché par MCP.
 - **Vacances scolaires** : Comptes → **École**, ta zone. Cortex lit le fichier public du calendrier scolaire de l'Éducation nationale (jeu de données de `data.education.gouv.fr`, servi par Opendatasoft), qui ne contient rien sur toi.
 - **Jours fériés** : calculés sur le PC (métropole, ou Alsace-Moselle avec le Vendredi saint et le 26 décembre), à cacher depuis le même formulaire.
 - **Pronote** : par le lien iCal de l'emploi du temps (icône d'export de Pronote, si l'établissement l'a activée). Jamais le mot de passe de Pronote ni de l'ENT. Les cours d'une journée sont regroupés sur l'accueil et sur le téléphone.
@@ -199,6 +201,18 @@ Cortex te prévient sans que tu ouvres l'accueil, par les notifications de Windo
 - **la veille d'un contrôle** (18:00 par défaut) : « Demain : contrôle de maths », et « Réviser » s'il reste des révisions pas encore cochées.
 
 Tout se règle dans **Réglages → Rappels** (menu du dossier de notes, ou Ctrl+,), pour ce PC seulement ; « Essayer » montre une notification d'essai. Un clic sur une notification ramène Cortex au premier plan et ouvre l'accueil, ou la note du devoir. Un rappel ne s'affiche qu'une fois sur le PC, même après un rechargement, dans un autre onglet ou si l'application et un navigateur sont ouverts ensemble ; celui manqué de plus de 10 minutes (PC en veille) ne revient pas, sauf le résumé du matin tant que c'est la matinée. Dans un navigateur, Cortex ne demande l'autorisation d'afficher des notifications que quand tu cliques « Activer » ; sans elle, le rappel apparaît en bas de la page quand elle est à l'écran. Le téléphone (mode serveur) n'en reçoit pas : il faudrait un service de notifications push, qui ferait sortir tes rendez-vous du PC.
+### Fiches de révision
+
+Une note est un **paquet** dès qu'elle porte `#flashcards` (dans le texte ou dans `tags:` du frontmatter) ; `#flashcards/maths` en fait le paquet « maths ». Dans cette note :
+
+- **une fiche sur une ligne** : `Dérivée de x²::2x` ;
+- **une fiche sur plusieurs lignes** : la question, une ligne `?` seule, puis la réponse jusqu'à la ligne vide.
+
+Le bloc **Révisions** de l'accueil (et de la vue Aujourd'hui du téléphone) n'apparaît que si tu as au moins un paquet : combien de fiches t'attendent, paquet par paquet, et « Réviser ». La fiche s'affiche, Espace (ou un toucher) montre la réponse, puis 1 à 4 : **À revoir** (demain), **Difficile**, **Bien**, **Facile**, chaque bouton disant quand elle reviendra (« dans 3 j »). Au plus 20 nouvelles fiches par jour et par PC : « Tout réviser » les prend tour à tour dans chaque paquet, et le « Réviser » d'un paquet peut prendre tout ce qui reste.
+
+Le planning est un commentaire `<!--SR:!2026-12-10,3,250-->` écrit dans la note, à côté de la fiche, comme le fait l'extension Obsidian *Spaced Repetition* : il est synchronisé avec tes notes, identique sur tous tes PC, et Obsidian révise les mêmes fiches. Seul ce commentaire change dans le fichier, et la note garde son historique. Les dossiers branchés, `_brain`, `Moi` et `_templates` ne sont jamais lus pour cela.
+
+Sur un contrôle de l'accueil, « Créer des fiches » demande à l'assistant de chercher le chapitre dans tes cours et de préparer une note « Fiches - Maths - Fonctions » sur une carte « Note » (avec le moteur clé API, il les donne dans un bloc à copier) : rien n'est écrit sans ton clic, et l'assistant ne touche jamais au planning.
 
 ### Actions : mails et agenda (moteur compte Claude)
 
@@ -346,6 +360,7 @@ Sécurité : Cortex n'écoute que sur ce PC (127.0.0.1) ; une requête qui arriv
 - Le téléphone ne lit que ce que le PC a déjà lu (texte d'une note, d'un PDF, d'un document) : il ne fait jamais télécharger un fichier « en ligne uniquement », ni ne charge d'image ou de contenu d'Internet dans une note. Sa note rapide n'écrit qu'une ligne dans la note du jour ; l'assistant ne peut pas s'en servir.
 - Les conversations avec l'assistant restent dans les données locales du PC, hors du dossier de notes (une réponse peut citer un mail) : l'assistant lui-même ne peut ni les relire ni les supprimer.
 - Les rappels ne font que lire ton agenda et tes tâches, sur le PC : ils sont calculés et affichés là, sans service de notifications ni rien envoyé ailleurs (c'est pourquoi le téléphone n'en reçoit pas).
+- Les fiches de révision et leur planning sont dans tes notes ; la révision ne fait rien partir du PC. Seul le compteur des nouvelles fiches du jour reste dans les données locales.
 - Les vacances scolaires viennent d'un fichier public, le même pour tous les élèves d'une zone : Cortex n'envoie rien pour l'obtenir. Les jours fériés sont calculés sur le PC.
 
 ## Développement
