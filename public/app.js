@@ -3554,7 +3554,7 @@ $('#aiProfile').addEventListener('click', async () => {
   if (!profileState.exists) { await api('/api/profile/create', { method: 'POST' }); await loadNotes(); profileState.exists = true; }
   openNote('Moi');
 });
-// ---------- actions prepared by the assistant (a mail, mails to tidy, an agenda event): the user decides ----------
+// ---------- actions prepared by the assistant (a mail, mails to tidy, an agenda event, a note): the user decides ----------
 let aiActions = [];
 let aiAllBusy = false; // « Tout modifier » under way: the bar, redrawn meanwhile, stays disabled
 const eventSent = new Set(); // cards already posted to /api/actions/event (released if it fails)
@@ -3580,6 +3580,14 @@ function actionCard(a) {
       ${a.current.recurring && !a.blocked ? '<div class="psugg-why">Il se répète : seule cette fois change, pas les autres.</div>' : ''}${actBlocked(a)}
       <div class="psugg-actions">${a.blocked ? '' : `<button data-act="event" class="${del ? 'danger' : 'go'}">${del ? (a.current.recurring ? 'Supprimer cette fois' : 'Supprimer') : (a.current.recurring ? 'Modifier cette fois' : 'Modifier')}</button>`}${ignore}</div></div>`;
   }
+  if (a.type === 'note') {
+    const where = a.folder ? `${prettyPath(a.folder)}${a.newFolder ? ' (nouveau dossier)' : ''}` : 'dossier de notes';
+    return `${open}<div class="psugg-head"><span>Note · ${esc(where)}</span></div>
+      <input data-f="title" value="${esc(a.title)}" aria-label="Nom de la note" placeholder="Nom de la note">
+      <textarea data-f="body" class="psugg-note" aria-label="Texte de la note">${esc(a.body)}</textarea>
+      ${a.renamed ? `<div class="psugg-why">Une note porte déjà ce nom : celle-ci s'appellera « ${esc(a.target.split('/').pop())} », l'autre ne change pas.</div>` : ''}
+      <div class="psugg-actions"><button data-act="note" class="go">Enregistrer dans mes notes</button><button data-act="copy-note">Copier</button>${ignore}</div></div>`;
+  }
   if (a.type === 'mail_tidy') {
     const who = (f) => String(f || '').replace(/<[^>]*>/, '').trim() || f;
     return `${open}<div class="psugg-head"><span>${TIDY_LABEL[a.op]} · ${a.items.length} mail${a.items.length > 1 ? 's' : ''}</span></div>
@@ -3599,8 +3607,11 @@ function actionCard(a) {
 }
 function renderActions() {
   const box = $('#aiActions');
-  // a card being edited or counting down before sending is never redrawn under the user's hands
-  const busy = new Set([...box.querySelectorAll('[data-aid]')].filter((c) => c.dataset.sending || c.contains(document.activeElement)).map((c) => c.dataset.aid));
+  // a card being edited or counting down before sending is never redrawn under the user's hands, nor one
+  // they changed and left (a click on another card would put the assistant's text back)
+  const touched = (c) => [...c.querySelectorAll('[data-f]')].some((f) => f.value !== f.defaultValue)
+    || [...c.querySelectorAll('input[type=checkbox]')].some((x) => x.checked !== x.defaultChecked);
+  const busy = new Set([...box.querySelectorAll('[data-aid]')].filter((c) => c.dataset.sending || c.contains(document.activeElement) || touched(c)).map((c) => c.dataset.aid));
   box.classList.toggle('hidden', !aiActions.length);
   const keep = new Map([...box.querySelectorAll('[data-aid]')].filter((c) => busy.has(c.dataset.aid) && aiActions.some((a) => a.id === c.dataset.aid)).map((c) => [c.dataset.aid, c]));
   const next = document.createElement('div');
@@ -3685,7 +3696,16 @@ $('#aiActions').addEventListener('click', async (e) => {
       await navigator.clipboard.writeText(`À : ${field('to')}\nObjet : ${field('subject')}\n\n${field('body')}`);
       toast('Copié');
     } else if (act === 'send') sendMailCard(card, a, b, b.dataset.confirm === '1');
-    else if (act === 'draft') {
+    else if (act === 'note') {
+      b.disabled = true;
+      const r = await api('/api/actions/note', { method: 'POST', body: { id: a.id, title: field('title'), body: field('body') } });
+      await loadNotes();
+      const name = r.id.split('/').pop();
+      toast(`Note « ${name} » enregistrée${r.renamed ? ' (sous ce nom : le sien était déjà pris)' : ''}.`, 7000, { label: 'Ouvrir', run: () => openNote(r.id, { pin: true }) });
+    } else if (act === 'copy-note') {
+      await navigator.clipboard.writeText(field('body'));
+      toast('Copié');
+    } else if (act === 'draft') {
       b.disabled = true;
       const r = await api('/api/actions/draft', { method: 'POST', body: { id: a.id, to: field('to'), cc: field('cc'), subject: field('subject'), body: field('body') } });
       toast(`Brouillon enregistré dans « ${r.box} » : il t'attend dans ta boîte mail`, 4500);
@@ -4299,16 +4319,21 @@ aiInput.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); aiSubmit(); }
 });
 $('#aiSend').addEventListener('click', () => (aiState.busy ? aiState.ctrl?.abort() : aiSubmit()));
+$('#aiLog').addEventListener('keydown', (e) => { // a source is opened with Enter too
+  if (e.key === 'Enter' && e.target.matches('.ai-sources [role="link"]')) { e.preventDefault(); e.target.click(); }
+});
 $('#aiLog').addEventListener('click', (e) => {
   if (e.target.closest('[data-interview]')) { aiState.mode = 'interview'; aiInput.value = PROFILE_PROMPTS.interview; aiSubmit(); return; }
   const q = e.target.closest('[data-q]');
   if (q) { aiInput.value = q.dataset.q; aiSubmit(); return; }
+  const page = e.target.closest('.ai-sources [data-url]');
+  if (page) { window.open(page.dataset.url, '_blank', 'noopener'); return; } // the app opens it in the browser
   const link = e.target.closest('.wikilink, [data-note]');
   if (link) {
     e.preventDefault();
     const target = link.dataset.note || link.dataset.target;
     const id = state.byId.has(target) ? target : resolve(target);
-    if (id) openNote(id); else if (/^(Mail|Agenda)\//.test(target)) openNote(target); else toast('Note introuvable : ' + target);
+    if (id) openNote(id); else if (/^(Mail|Agenda|Drive)\//.test(target)) openNote(target); else toast('Note introuvable : ' + target);
   }
   const tag = e.target.closest('.tag');
   if (tag) searchFor('#' + tag.dataset.tag);
@@ -4347,6 +4372,18 @@ function aiSubmit() {
   aiInput.value = '';
   aiInput.style.height = 'auto';
   aiAsk(text);
+}
+
+// what the assistant read, under its answer: a click opens it (a note or an item here, a page in the browser)
+const SOURCE_KIND = {
+  note: ['note', 'Note'], mail: ['mail', 'Mail'], event: ['calendar', 'Agenda'], drive: ['folder', 'Google Drive'],
+  attachment: ['clip', 'Pièce jointe'], web: ['globe', 'Page web'],
+};
+function sourceChip(s) {
+  const [ic, what] = SOURCE_KIND[s.kind] || SOURCE_KIND.note;
+  const tip = s.url ? `${what} · ${s.url}` : s.kind === 'attachment' ? `${what} du mail « ${s.of || ''} »` : s.kind === 'note' ? prettyPath(s.id) : `${what} · ${s.label}`;
+  const open = s.url ? `data-url="${esc(s.url)}"` : `data-note="${esc(s.id)}"`;
+  return `<span ${open} class="src-${esc(s.kind)}" title="${esc(tip)}" role="link" tabindex="0">${icon(ic)}<span>${esc(s.label)}</span></span>`;
 }
 
 async function aiAsk(text) {
@@ -4426,7 +4463,7 @@ async function aiAsk(text) {
         } else if (ev.type === 'tool_error') {
           steps.insertAdjacentHTML('beforeend', `<div class="ai-step err"><i></i>${esc(ev.label)} — ${esc(ev.message)}</div>`); // said in French by Cortex
         } else if (ev.type === 'sources') {
-          bot.querySelector('.ai-sources').innerHTML = ev.ids.map((id) => `<span data-note="${esc(id)}" title="${esc(prettyPath(id))}">${esc(id.split('/').pop())}</span>`).join('');
+          bot.querySelector('.ai-sources').innerHTML = (ev.items || ev.ids.map((id) => ({ kind: 'note', id, label: id.split('/').pop() }))).map(sourceChip).join('');
         } else if (ev.type === 'error') {
           if (['no-key', 'bad-key', 'login', 'no-cli'].includes(ev.code)) aiStatus().then(() => showAISetup(true));
           aiShowError(bot, ev.message, { update: ev.code === 'update', again: ev.retry ? text : null }); // already said in French by Cortex

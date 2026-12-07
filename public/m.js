@@ -145,6 +145,10 @@ async function send(text) {
           steps.insertAdjacentHTML('beforeend', `<div class="step">· ${esc(ev.label)}</div>`);
         } else if (ev.type === 'tool_error') {
           steps.insertAdjacentHTML('beforeend', `<div class="step err">· ${esc(ev.label)} : ${esc(ev.message)}</div>`); // said in French by Cortex
+        } else if (ev.type === 'sources' && Array.isArray(ev.items)) {
+          // what it read: a web page or a Drive file opens in the browser; the rest is in Cortex on the PC
+          bot.querySelector('.srcs')?.remove();
+          bot.insertAdjacentHTML('beforeend', `<div class="srcs">${ev.items.map((s) => (s.url ? `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.label)}</a>` : `<span>${esc(s.label)}</span>`)).join('')}</div>`);
         } else if (ev.type === 'error') {
           // already said in French by Cortex: not translated again
           body.insertAdjacentHTML('beforeend', `<div class="error">${esc(ev.message)}${ev.retry ? ' <button type="button" class="again">Réessayer</button>' : ''}</div>`);
@@ -191,6 +195,11 @@ function cardHtml(a) {
     const once = a.current.recurring && !a.blocked;
     return `${open}<div class="k">${del ? 'Supprimer de l\'agenda' : 'Modifier l\'agenda'}</div><b>${esc(a.current.title)}</b> · ${esc(when(a.current.start))}${renamed}${moved}${place}${once ? '<div>Il se répète : seule cette fois change.</div>' : ''}${blocked}
       <div class="row">${a.blocked ? '' : `<button data-act="event" class="${del ? 'danger' : 'go'}">${del ? (once ? 'Supprimer cette fois' : 'Supprimer') : (once ? 'Modifier cette fois' : 'Modifier')}</button>`}${ignore}</div></div>`;
+  }
+  if (a.type === 'note') {
+    return `${open}<div class="k">Note · ${esc(a.folder || 'dossier de notes')}</div><b>${esc(a.renamed ? a.target.split('/').pop() : a.title)}</b>
+      <div class="note-text">${esc(a.body)}</div>${a.renamed ? '<div>Une note porte déjà ce nom : l\'autre ne change pas.</div>' : ''}
+      <div class="row"><button data-act="note" class="go">Enregistrer dans mes notes</button><button data-act="copy-note">Copier</button>${ignore}</div></div>`;
   }
   if (a.type === 'mail_tidy') {
     return `${open}<div class="k">${TIDY[a.op]} · ${a.items.length} mail${a.items.length > 1 ? 's' : ''}</div>
@@ -290,7 +299,14 @@ log.addEventListener('click', async (e) => {
       await navigator.clipboard.writeText(`À : ${a.to}\nObjet : ${a.subject}\n\n${a.body}`);
       toast('Copié');
     } else if (act === 'send') sendCard(card, a, b);
-    else if (act === 'draft') {
+    else if (act === 'note') {
+      b.disabled = true;
+      const r = await post('/api/actions/note', { id: a.id });
+      toast(`Note « ${r.id.split('/').pop()} » enregistrée`, 3500);
+    } else if (act === 'copy-note') {
+      await navigator.clipboard.writeText(a.body);
+      toast('Copié');
+    } else if (act === 'draft') {
       b.disabled = true;
       const r = await post('/api/actions/draft', { id: a.id });
       toast(`Brouillon enregistré dans « ${r.box} »`, 3500);

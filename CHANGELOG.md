@@ -6,6 +6,8 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 ## [Non publié]
 
 ### Ajouté
+- **L'assistant prépare une note, tu l'enregistres d'un clic.** Demande « fais-moi la liste d'affaires pour Orcières » : la note arrive sur une carte, tu la relis, tu changes son nom ou son texte, puis « Enregistrer dans mes notes ». Fini le copier-coller. Elle va dans ton dossier de notes, jamais dans un dossier branché, et ne remplace jamais une note du même nom (elle devient « Liste (2) »).
+- **Les sources de l'assistant s'ouvrent d'un clic.** Sous chaque réponse, les notes, mails, événements, fichiers Google Drive, pièces jointes et pages web qu'il a lus, chacun avec son icône : un clic l'ouvre dans Cortex, ou dans le navigateur pour une page web. Sur le téléphone, les pages web et les fichiers du Drive s'ouvrent aussi.
 - **Un rendez-vous s'ajoute depuis l'accueil.** Écris « match à Voiron samedi 15h30 » ou « dentiste mardi de 14h à 14h30 » dans la barre d'ajout : Cortex comprend que c'est un rendez-vous, montre le jour, l'heure de début et de fin, et l'agenda où il ira (le dernier choisi). « Ajouter » l'écrit tout de suite dans ton agenda Google, Outlook ou iCloud, sans passer par l'assistant. Une phrase sans heure reste une tâche.
 - **Déplacer ou supprimer un événement d'un clic.** Sur l'accueil, un clic sur un événement de la semaine ouvre une petite fenêtre : changer son titre, son jour ou ses heures (la durée suit le début), l'ouvrir, ou le supprimer (deux clics). Ctrl+clic l'ouvre comme avant. Un agenda en lecture seule le dit au lieu de proposer les boutons.
 - **Un événement qui se répète se modifie une fois.** Pour un entraînement chaque mardi, déplacer ou supprimer celui de cette semaine ne touche que cette fois, jamais la série : sur l'accueil comme sur les cartes de l'assistant (« Modifier cette fois », « Supprimer cette fois »), pour Google, Outlook et iCloud.
@@ -23,6 +25,7 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 - **Un double clic sur une carte d'agenda n'écrit jamais deux fois le même événement.**
 - **« Nouveau dossier », « Renommer / déplacer » et le nom du PC marchent dans l'application.** Ils ouvraient la boîte de saisie du navigateur, que l'application Windows n'affiche pas : rien ne se passait. Une petite fenêtre de Cortex demande maintenant le nom, avec le nom actuel déjà sélectionné.
 - **Les erreurs s'affichent en français**, avec ce qu'il faut faire : « Pas de connexion à Internet » au lieu de « fetch failed », « Cortex ne répond pas » au lieu de « Failed to fetch », l'heure de retour quand la limite du compte Claude est atteinte, un fichier occupé par un autre programme, un PDF protégé par un mot de passe… Les messages restent affichés assez longtemps pour être lus (plus longtemps s'ils sont longs, et pas pendant que la souris est dessus), et proposent « Réessayer » quand cela peut marcher. Une note pas encore enregistrée le dit avec le bouton.
+- **Un texte trop long envoyé à Cortex donne un message clair** (« C'est trop gros pour être envoyé à Cortex en une fois ») au lieu d'une erreur de connexion.
 - **Un compte Google ou Outlook à reconnecter le reste**, même si une coupure d'Internet a suivi : « Reconnecter » ne disparaissait plus seulement après une vraie connexion.
 
 ## [1.7.0] - 2026-12-07
