@@ -56,6 +56,10 @@
   "build": {
     "appId": "app.cortex.notes",
     "productName": "Cortex",
+    "electronFuses": {
+      "runAsNode": true,
+      "enableNodeCliInspectArguments": false
+    },
     "directories": {
       "output": "dist",
       "buildResources": "build"

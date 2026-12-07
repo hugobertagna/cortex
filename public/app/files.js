@@ -17,8 +17,8 @@ $('#docOpen').addEventListener('click', () => { const f = state.current?.data?.f
 $('#docReveal').addEventListener('click', () => {
   const f = state.current?.data?.filePath;
   if (!f) return;
-  const dir = f.replace(/[\\/][^\\/]+$/, '');
-  if (desktop) desktop.reveal(dir); else toast(dir, 4000);
+  if (desktop) desktop.reveal(f); // Explorer opens on its folder, the file selected
+  else toast(f.replace(/[\\/][^\\/]+$/, ''), 4000);
 });
 async function readCloudFile(id) {
   try { await api('/api/cloud-read', { method: 'POST', body: { id } }); } catch (e) { toastError(e); return; }
