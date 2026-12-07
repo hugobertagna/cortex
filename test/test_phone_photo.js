@@ -6,6 +6,7 @@
 // légende, vignette, plein écran).
 const fs = require('fs');
 const path = require('path');
+/* global document, nbody, noteHtml -- dans page.evaluate, côté page */
 const assert = require('assert');
 const [repo, scratch] = require('./env').args;
 const sharp = require(repo + '/node_modules/sharp');
