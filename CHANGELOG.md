@@ -10,6 +10,7 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 - **Tests automatiques** : à chaque push, les suites de tests tournent sur Windows et sur Linux (GitHub Actions), pour voir tout de suite ce qu'un changement a cassé.
 
 ### Modifié
+- **Recette avant chaque release** : `docs/RECETTE.md` liste ce que les tests ne voient pas (Windows, l'application, les vrais comptes, plusieurs PC, le téléphone), à cocher sur un PC avant de publier.
 - **Code de la page** : `public/app.js` est découpé en scripts par domaine dans `public/app/` (de `core.js` à `boot.js`, chargés dans l'ordre de `index.html`), sans changement de comportement.
 
 ### Corrigé

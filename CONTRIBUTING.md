@@ -45,6 +45,8 @@ git push -u origin release/1.1.0
 gh pr create --base main --title "Release 1.1.0" --fill
 ```
 
+Avant de la fusionner, fais la recette de [docs/RECETTE.md](docs/RECETTE.md) sur un PC Windows avec l'installeur de cette version (les sections que la version touche, plus le tronc commun) et note le résultat dans la PR : c'est tout ce que les tests ne voient pas (Windows, Electron, vrais comptes, plusieurs PC).
+
 Fusionne-la (`gh pr merge --merge`), puis :
 
 ```powershell
