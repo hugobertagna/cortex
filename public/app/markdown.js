@@ -42,10 +42,12 @@ function renderMarkdown(src) {
   const { fm, body } = splitFrontmatter(src);
   let html = marked.parse(preprocess(body));
   html = DOMPurify.sanitize(html, { ADD_ATTR: ['data-target', 'data-tag', 'data-embed', 'data-anchor', 'data-local'] });
-  const tpl = document.createElement('div');
+  // parsed in an inert document (a <template>): nothing loads before neutralizeRemote of an assistant answer
+  const tpl = document.createElement('template');
   tpl.innerHTML = html;
+  const root = tpl.content;
   // callouts: > [!type] Title
-  for (const bq of tpl.querySelectorAll('blockquote')) {
+  for (const bq of root.querySelectorAll('blockquote')) {
     const p = bq.querySelector('p');
     const m = p && p.innerHTML.match(/^\[!(\w+)\]([+-]?)\s*([^\n<]*)(?:\n|<br>)?/);
     if (!m) continue;
@@ -59,10 +61,10 @@ function renderMarkdown(src) {
     while (bq.firstChild) div.appendChild(bq.firstChild);
     bq.replaceWith(div);
   }
-  tpl.querySelectorAll('input[type=checkbox]').forEach((cb, i) => { cb.removeAttribute('disabled'); cb.dataset.task = i; });
-  tpl.querySelectorAll('pre').forEach((pre) => pre.insertAdjacentHTML('beforeend', '<button class="btn copy">copier</button>'));
-  tpl.querySelectorAll('a[href]').forEach((a) => { if (/^https?:/i.test(a.getAttribute('href'))) { a.target = '_blank'; a.rel = 'noopener noreferrer'; } });
-  tpl.querySelectorAll('h1,h2,h3,h4,h5,h6').forEach((h) => { h.id = 'h-' + slug(h.textContent); });
+  root.querySelectorAll('input[type=checkbox]').forEach((cb, i) => { cb.removeAttribute('disabled'); cb.dataset.task = i; });
+  root.querySelectorAll('pre').forEach((pre) => pre.insertAdjacentHTML('beforeend', '<button class="btn copy">copier</button>'));
+  root.querySelectorAll('a[href]').forEach((a) => { if (/^https?:/i.test(a.getAttribute('href'))) { a.target = '_blank'; a.rel = 'noopener noreferrer'; } });
+  root.querySelectorAll('h1,h2,h3,h4,h5,h6').forEach((h) => { h.id = 'h-' + slug(h.textContent); });
   let props = '';
   if (fm && fm.length) props = `<table class="props-table">${fm.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(v.replace(/^\[|\]$/g, ''))}</td></tr>`).join('')}</table>`;
   return props + tpl.innerHTML;
