@@ -245,6 +245,8 @@ function sendCard(card, a, b) {
   const show = () => { b.textContent = `Annuler (${left} s)`; };
   show();
   card._tick = setInterval(async () => {
+    // the card gone from the screen (another conversation, redrawn without it): nothing leaves
+    if (!card.isConnected || !card.getClientRects().length) { reset(); return; }
     if (--left > 0) return show();
     clearInterval(card._tick);
     b.textContent = 'Envoi…';
