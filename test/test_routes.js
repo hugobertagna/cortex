@@ -9,6 +9,7 @@ const env = require('./env');
 const [repo, scratch] = env.args;
 const base = fs.mkdtempSync(path.join(scratch, 'routes-'));
 process.env.CORTEX_DATA_DIR = path.join(base, 'data');
+process.env.CORTEX_OCR_BASE = 'http://127.0.0.1:9'; // the user's own install below (no X-Cortex-Chat) never reaches GitHub
 const root = path.join(base, 'vault');
 fs.mkdirSync(root, { recursive: true });
 fs.writeFileSync(path.join(root, 'Idées.md'), '# Idées\n');
@@ -30,6 +31,11 @@ const REFUSED = [
   ['POST', '/api/reminders/settings', { on: false }, "Seul l'utilisateur règle ses rappels."],
   ['POST', '/api/flashcards/review', { note: 'Idées', key: 'x', grade: 'easy' }, "Seul l'utilisateur révise ses fiches : l'assistant en prépare sur une carte « Note »."],
   ['POST', '/api/capture', { text: 'écrit par le modèle' }, "L'assistant n'écrit pas de note rapide : il propose une note sur une carte."],
+  ['POST', '/api/ocr/install', {}, "Seul l'utilisateur installe la reconnaissance du texte."],
+  ['POST', '/api/ocr/cancel', {}, "Seul l'utilisateur arrête l'installation."],
+  ['POST', '/api/ocr/remove', {}, "Seul l'utilisateur retire la reconnaissance du texte."],
+  ['POST', '/api/ocr/settings', { auto: false }, "Seul l'utilisateur règle la reconnaissance du texte."],
+  ['POST', '/api/ocr/recognize', { id: 'Idées' }, "L'assistant ne lance pas la reconnaissance : l'utilisateur la demande sur le fichier."],
 ];
 
 // the guarded routes, as the code has them: `if (p === '…' && m === '…') {` then (after comments) the refusal
