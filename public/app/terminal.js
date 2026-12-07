@@ -14,6 +14,8 @@ function ensureXterm() {
     cursorBlink: true,
     scrollback: 5000,
     allowTransparency: false,
+    // dark in both themes (#termPanel is .keep-dark): the programs run here (Claude Code, git…) pick their colors
+    // for a dark terminal, and a light background would make some of them unreadable
     theme: {
       background: '#000000', foreground: '#d6d6da', cursor: '#c9c3ff', cursorAccent: '#000000', selectionBackground: 'rgba(201,195,255,0.3)',
       black: '#1c1c21', brightBlack: '#5c5c64', red: '#ff5c7a', brightRed: '#ff7a92', green: '#8fd8c0', brightGreen: '#a9e6d2',

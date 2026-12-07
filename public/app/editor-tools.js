@@ -17,9 +17,7 @@ $('#btnPrint').addEventListener('click', () => {
   renderPreview();
   setTimeout(() => window.print(), 150);
 });
-let themeBeforePrint = null;
-window.addEventListener('beforeprint', () => { themeBeforePrint = document.documentElement.dataset.theme; document.documentElement.dataset.theme = 'light'; });
-window.addEventListener('afterprint', () => { if (themeBeforePrint) document.documentElement.dataset.theme = themeBeforePrint; });
+// printing takes the light theme, then gives the user's own back: public/theme.js
 
 // ---------------- editor helpers ----------------
 function wrapSel(before, after = before, placeholder = '') {

@@ -1,9 +1,10 @@
 // Cortex desktop shell: runs the local server in a utility process and shows it in an app window.
 'use strict';
-const { app, BrowserWindow, Menu, shell, dialog, clipboard, utilityProcess, screen, ipcMain, safeStorage, session } = require('electron');
+const { app, BrowserWindow, Menu, shell, dialog, clipboard, utilityProcess, screen, ipcMain, safeStorage, session, nativeTheme } = require('electron');
 const { localFrameUrl } = require('../lib/onlyoffice'); // where a frame may go: this PC only
 const { isCortexSource, defaultVault, startVault } = require('../lib/app-vault'); // never the code as the notes folder
 const updates = require('../lib/updates'); // what the updates decide (tested without Electron)
+const Theme = require('../public/theme.js'); // the choices of « Apparence » and the background of each theme
 const fs = require('fs');
 const path = require('path');
 
@@ -22,10 +23,13 @@ function log(...a) {
 }
 process.on('uncaughtException', (e) => log('uncaught', e.stack || e.message));
 
-const SPLASH = 'data:text/html;charset=utf-8,' + encodeURIComponent(`<!doctype html><meta charset="utf-8">
-<body style="margin:0;height:100vh;display:grid;place-items:center;background:#0f1115;color:#a3abb9;font:15px Segoe UI,sans-serif">
-<div style="text-align:center"><div style="font-size:34px;font-weight:700;color:#b3a8ff;margin-bottom:10px">Cortex</div>
-Chargement du cerveau… (scan des notes et des sources)</div></body>`);
+// the theme chosen in Réglages (public/theme.js), kept here too: the window and the splash have its colors at start
+const themeNow = () => (nativeTheme.shouldUseDarkColors ? 'dark' : 'light');
+const SPLASH_INK = { dark: ['#a3abb9', '#b3a8ff'], light: ['#55555f', '#5b4fd6'] };
+const splash = () => { const t = themeNow(); const [ink, title] = SPLASH_INK[t]; return 'data:text/html;charset=utf-8,' + encodeURIComponent(`<!doctype html><meta charset="utf-8">
+<body style="margin:0;height:100vh;display:grid;place-items:center;background:${Theme.BG[t]};color:${ink};font:15px Segoe UI,sans-serif">
+<div style="text-align:center"><div style="font-size:34px;font-weight:700;color:${title};margin-bottom:10px">Cortex</div>
+Chargement du cerveau… (scan des notes et des sources)</div></body>`); };
 
 // ---------- config ----------
 function readConfig() {
@@ -72,7 +76,7 @@ function setApiKey(key) {
 function boot(vaultDir) {
   if (srv && srv.proc) srv.proc.kill();
   srv = null;
-  if (win) win.loadURL(SPLASH);
+  if (win) win.loadURL(splash());
   return new Promise((resolve, reject) => {
     const key = getApiKey();
     const env = { ...process.env };
@@ -162,6 +166,14 @@ const EXTERNAL_OK = ['https://console.anthropic.com/', 'https://platform.claude.
   'https://github.com/hugobertagna/cortex/releases'];
 ipcMain.handle('cortex:open-external', (e, url) => (fromApp(e) && EXTERNAL_OK.some((p) => String(url).startsWith(p)) ? shell.openExternal(String(url)) : null));
 // a click on a reminder's notification: Cortex comes back in front, restored if it was minimized
+// « Apparence » of Réglages: the title bar, the scrollbars and the native menus follow; kept for the next start
+ipcMain.handle('cortex:set-theme', (e, choice) => {
+  if (!fromApp(e) || !Theme.CHOICES.includes(choice)) return false;
+  nativeTheme.themeSource = choice;
+  if (readConfig().theme !== choice) writeConfig({ theme: choice });
+  if (win) win.setBackgroundColor(Theme.BG[themeNow()]);
+  return true;
+});
 ipcMain.handle('cortex:show-window', (e) => {
   if (!fromApp(e) || !win) return false;
   if (win.isMinimized()) win.restore();
@@ -342,7 +354,7 @@ function createWindow() {
     minHeight: 500,
     title: 'Cortex',
     icon: ICON,
-    backgroundColor: '#0f1115',
+    backgroundColor: Theme.BG[themeNow()],
     autoHideMenuBar: true,
     show: false,
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false, plugins: true, preload: path.join(__dirname, 'preload.js') }, // plugins: built-in PDF viewer
@@ -381,7 +393,7 @@ function createWindow() {
   win.webContents.on('will-frame-navigate', (e) => {
     if (!e.isMainFrame && !localFrameUrl(e.url)) e.preventDefault();
   });
-  win.loadURL(srv ? srv.url : SPLASH);
+  win.loadURL(srv ? srv.url : splash());
 }
 
 function buildMenu() {
@@ -482,6 +494,8 @@ if (!app.requestSingleInstanceLock()) {
     const cfg = readConfig();
     const vault = currentVault();
     log('start', app.getVersion(), 'vault', vault);
+    nativeTheme.themeSource = Theme.norm(cfg.theme); // the last choice of Réglages, « Sombre » until one is made
+    nativeTheme.on('updated', () => { if (win) win.setBackgroundColor(Theme.BG[themeNow()]); }); // « Comme le système »
     buildMenu();
     createWindow(); // splash shows immediately
     startUpdates(); // the first check in 30 s

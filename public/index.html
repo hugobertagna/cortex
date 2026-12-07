@@ -8,6 +8,7 @@
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
   <link rel="manifest" href="/manifest.webmanifest">
   <meta name="theme-color" content="#000000">
+  <script src="/theme.js"></script><!-- thème choisi dans Réglages, avant le premier affichage -->
   <link rel="stylesheet" href="/vendor/xterm.css">
   <link rel="stylesheet" href="/style.css">
 </head>
@@ -377,7 +378,7 @@
 
       <section id="graphView" class="graph-view hidden">
         <div id="graphCanvas" class="graph-canvas"></div>
-        <div id="graph3d" class="graph-canvas hidden"></div>
+        <div id="graph3d" class="graph-canvas keep-dark hidden"></div>
         <div id="brainCard" class="hidden"></div>
         <!-- note panel of the selected star (3D): read the note without leaving the brain -->
         <aside id="brainNote" class="brain-note hidden">
@@ -409,7 +410,7 @@
       </section>
 
       <!-- integrated terminal (VS Code-like bottom panel) -->
-      <section id="termPanel" class="term-panel hidden">
+      <section id="termPanel" class="term-panel keep-dark hidden">
         <div id="termResize" class="term-resize" title="Glisser pour redimensionner"></div>
         <div class="term-head">
           <span class="term-title">Terminal</span>
@@ -835,6 +836,7 @@
   <script src="/app/vaults.js"></script>
   <script src="/app/flashcards.js"></script>
   <script src="/app/prefs.js"></script>
+  <script src="/app/appearance.js"></script>
   <script src="/app/reminders.js"></script>
   <script src="/app/updates.js"></script>
   <script src="/app/boot.js"></script>

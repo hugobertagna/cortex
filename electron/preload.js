@@ -16,6 +16,7 @@ contextBridge.exposeInMainWorld('cortexApp', {
   clearApiKey: () => ipcRenderer.invoke('cortex:clear-api-key'),
   openExternal: (url) => ipcRenderer.invoke('cortex:open-external', url),
   showWindow: () => ipcRenderer.invoke('cortex:show-window'), // a click on a reminder (public/app/reminders.js)
+  setTheme: (choice) => ipcRenderer.invoke('cortex:set-theme', choice), // 'dark' | 'light' | 'system' (public/theme.js)
   // updates of the application (lib/updates.js): what the page shows comes ready from the main process
   updates: {
     state: () => ipcRenderer.invoke('cortex:updates-state'),
