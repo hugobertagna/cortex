@@ -116,6 +116,19 @@ kbd { font: 10.5px var(--mono); color: var(--fg3); border: 1px solid var(--line2
 .top-actions { display: flex; gap: 4px; align-items: center; }
 .seg { display: flex; margin-right: 6px; }
 .layout:not([data-main="note"]) #modeSeg { display: none; }
+/* une nouvelle version de l'application (public/app/updates.js) : une bande discrète sous la barre du haut */
+.upd-bar { flex: none; position: relative; border-bottom: 1px solid var(--line); background: var(--bg2); }
+.upd-line { display: flex; align-items: center; gap: 10px; min-height: 34px; padding: 4px 14px; font-size: 12.5px; color: var(--fg2); }
+.upd-ico { display: grid; place-items: center; color: var(--accent); }
+.upd-ico .i { width: 14px; height: 14px; }
+.upd-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg); }
+.upd-acts { flex: none; display: flex; align-items: center; gap: 4px; }
+.upd-go { background: var(--accent-dim); color: var(--accent); border: 1px solid var(--accent); border-radius: 7px; padding: 3px 10px; font-size: 12px; }
+.upd-go:hover { background: var(--accent); color: var(--bg); }
+.upd-go:disabled { opacity: .5; cursor: default; }
+.upd-notes { max-height: 140px; overflow: auto; padding: 0 14px 8px 38px; font-size: 12.5px; line-height: 1.5; color: var(--fg2); white-space: pre-line; }
+.upd-progress { position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: var(--line2); }
+.upd-progress i { display: block; width: 0; height: 100%; background: var(--accent); transition: width .3s; }
 /* onglets de la zone centrale (public/tabs.js) : le trait de « Liens / Assistant » sous celui qui est à l'écran ; un aperçu a son nom en italique */
 /* la zone centrale : la vue de l'onglet et, à côté, une seconde note en lecture seule */
 .stage { flex: 1; min-height: 0; display: flex; }
@@ -512,6 +525,7 @@ kbd { font: 10.5px var(--mono); color: var(--fg3); border: 1px solid var(--line2
 .prefs-sec { padding: 12px 0; border-top: 1px solid var(--line); }
 .prefs-sec h4 { margin: 0 0 8px; font-size: 13px; font-weight: 600; color: var(--fg); }
 .prefs-sec p { margin: 0 0 8px; color: var(--fg2); font-size: 12.5px; line-height: 1.5; }
+.prefs-sec p.warn { color: var(--high); }
 .prefs-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 4px 0; color: var(--fg2); }
 .prefs-row label { display: inline-flex; align-items: center; gap: 6px; }
 .prefs-row select, .prefs-row input[type="time"], .prefs-row input[type="number"] { background: var(--bg3); border: 1px solid var(--line2); border-radius: 6px; padding: 3px 6px; color: var(--fg); }

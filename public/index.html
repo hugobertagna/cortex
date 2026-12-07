@@ -130,6 +130,12 @@
           <button id="btnTheme" class="hidden"></button>
         </div>
       </header>
+      <!-- a new version of the application (public/app/updates.js): in the application only, never in a browser -->
+      <div id="updBar" class="upd-bar hidden" role="status" aria-live="polite">
+        <div class="upd-line"><span id="updIcon" class="upd-ico"></span><span id="updText" class="upd-text"></span><span id="updActs" class="upd-acts"></span></div>
+        <div id="updNotes" class="upd-notes hidden"></div>
+        <div id="updProgress" class="upd-progress hidden"><i></i></div>
+      </div>
       <div class="tabbar hidden" id="tabBar">
         <button class="tab-home" id="tabHome" title="Aujourd'hui (Ctrl+Shift+D)" aria-label="Aujourd'hui"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 7.5 8 2.8l5.5 4.7"/><path d="M4 6.6v6.4h8V6.6"/></svg></button>
         <div class="tabs" id="tabList" role="tablist" aria-label="Onglets ouverts"></div>
@@ -803,6 +809,7 @@
   <script src="/app/terminal.js"></script>
   <script src="/app/vaults.js"></script>
   <script src="/app/prefs.js"></script>
+  <script src="/app/updates.js"></script>
   <script src="/app/boot.js"></script>
   <script src="/office-edit.js"></script>
   <script src="/sheet-grid.js"></script>

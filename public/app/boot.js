@@ -160,6 +160,7 @@ function connectEvents() {
   switchView(store.get('view', 'files'));
   setRightTab(store.get('rpTab', 'links'));
   connectEvents();
+  startUpdates(); // the application only: a new version of Cortex (public/app/updates.js)
   api('/api/accounts').then(onAccountsEvent, () => {}); // an account to repair: the dot on « Comptes », the line on the home page
   senseStatus().then(renderAiSense); // the invitation of the assistant's panel
   route();
