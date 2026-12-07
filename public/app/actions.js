@@ -1,0 +1,239 @@
+/* Cortex page — what the assistant proposes: the profile « Moi », action cards.
+   A classic script of public/index.html, sharing its globals with the others (see public/app/core.js). */
+'use strict';
+// ---------- "Moi": the user's profile note; the assistant proposes facts, the user decides ----------
+const PROFILE_PROMPTS = {
+  interview: "Complète mon profil : regarde ce que tu sais déjà de moi et pose-moi une question à la fois sur ce qui manque.",
+  // everything Cortex knows, not only the notes: the mailboxes, calendars and Drive connected since the profile was written
+  brain: "Complète mon profil avec tout ce que tu peux lire de moi, source par source : 1) mes notes et mes dossiers branchés (vue d'ensemble, recherches, lectures ciblées) ; 2) mes mails, boîte par boîte (list_mails, puis search_notes avec type:mail sur les sujets qui reviennent : inscriptions, abonnements, école, clubs, achats) ; 3) mon agenda (list_events sur les trois derniers mois et les trois prochains : ce qui revient chaque semaine, clubs, cours, engagements) ; 4) mon Google Drive s'il est connecté (search_drive sur mes études, mes projets, mes activités, puis read_drive_file avec query sur les documents utiles). Le profil joint te dit ce qui est déjà noté : ne propose rien en double. Propose avec propose_profile_update les faits durables que tu trouves (études et compétences, matériel et outils, projets en cours, objectifs, activités et clubs, logement, habitudes, préférences), chacun avec sa source dans reason ; quand une source récente contredit une ligne du profil, propose la correction avec replaces. Au plus 15 propositions, les plus sûres d'abord, rien sur d'autres personnes. Termine par un court résumé : ce que tu as proposé, d'où ça vient, et ce que tu n'as pas pu lire.",
+};
+const DEDUCE_TIP = "L'assistant relit tes notes, tes mails, ton agenda et ton Google Drive, et propose ce qu'il y apprend sur toi : tu acceptes ou non chaque ligne";
+async function loadProfile() {
+  const p = await api('/api/profile').catch(() => null);
+  if (!p) return;
+  Object.assign(profileState, { exists: p.exists, filled: p.filled, suggestions: p.suggestions || [] });
+  renderProfileSuggestions();
+}
+function renderProfileSuggestions() {
+  const box = $('#aiProfileSugg');
+  const list = profileState.suggestions;
+  box.classList.toggle('hidden', !list.length);
+  box.innerHTML = list.map((s) => `<div class="psugg" data-sid="${esc(s.id)}">
+    <div class="psugg-head"><span>${s.replaces ? 'Mettre à jour' : 'Ajouter à'} ton profil · ${s.fiche ? esc(s.fiche.slice(4)) + ' · ' : ''}${esc(s.section)}</span></div>
+    <div class="psugg-fact">${esc(s.fact)}</div>${s.replaces ? `<div class="psugg-why">Remplace la ligne : « ${esc(s.replaces)} »</div>` : ''}${s.reason ? `<div class="psugg-why">${esc(s.reason)}</div>` : ''}
+    <div class="psugg-actions"><button data-pact="accept">${s.replaces ? 'Remplacer' : 'Ajouter'}</button><button data-pact="edit">Modifier</button><button data-pact="dismiss">Ignorer</button></div></div>`).join('');
+}
+$('#aiProfileSugg').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-pact]');
+  if (!b) return;
+  const card = b.closest('.psugg');
+  const id = card.dataset.sid;
+  if (b.dataset.pact === 'edit') {
+    const fact = card.querySelector('.psugg-fact');
+    if (!fact.querySelector('input')) {
+      fact.innerHTML = `<input value="${esc(fact.textContent)}" aria-label="Fait à ajouter">`;
+      const inp = fact.querySelector('input');
+      inp.focus(); inp.select();
+      inp.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') card.querySelector('[data-pact="accept"]').click(); if (ev.key === 'Escape') renderProfileSuggestions(); });
+    }
+    return;
+  }
+  card.querySelectorAll('button').forEach((x) => { x.disabled = true; });
+  try {
+    if (b.dataset.pact === 'accept') {
+      const edited = card.querySelector('.psugg-fact input')?.value.trim();
+      const r = await api('/api/profile/accept', { method: 'POST', body: { id, fact: edited || undefined } });
+      toast(r.added ? `Ajouté à ton profil (${r.section})` : 'Déjà dans ton profil');
+      profileState.exists = profileState.filled = true;
+      renderAiCtx();
+    } else {
+      await api('/api/profile/dismiss', { method: 'POST', body: { id } });
+    }
+  } catch (err) { toastError(err); }
+  profileState.suggestions = profileState.suggestions.filter((s) => s.id !== id);
+  renderProfileSuggestions();
+});
+$('#aiProfile').addEventListener('click', async () => {
+  if (!profileState.exists) { await api('/api/profile/create', { method: 'POST' }); await loadNotes(); profileState.exists = true; }
+  openNote('Moi');
+});
+// ---------- actions prepared by the assistant (a mail, mails to tidy, an agenda event, a note): the user decides ----------
+let aiActions = [];
+let aiAllBusy = false; // « Tout modifier » under way: the bar, redrawn meanwhile, stays disabled
+const eventSent = new Set(); // cards already posted to /api/actions/event (released if it fails)
+const SEND_DELAY = 5; // seconds to change one's mind after « Envoyer »
+const TIDY_LABEL = { read: 'Marquer comme lus', archive: 'Archiver', trash: 'Mettre à la corbeille' };
+const actWhen = (iso) => new Date(iso).toLocaleString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const actBlocked = (a) => (a.blocked ? `<div class="warn">${esc(a.blocked)}</div>` : '');
+function actionCard(a) {
+  const open = `<div class="psugg" data-aid="${esc(a.id)}">`;
+  const ignore = '<button data-act="dismiss">Ignorer</button>';
+  if (a.type === 'event') {
+    return `${open}<div class="psugg-head"><span>Agenda · ${esc(actWhen(a.start))}</span></div>
+      <div class="psugg-fact"><b>${esc(a.title)}</b>${a.place ? ` · ${esc(a.place)}` : ''}</div>${a.notes ? `<div class="psugg-why">${esc(a.notes)}</div>` : ''}
+      <div class="psugg-actions">${(a.targets || []).map((t) => `<button data-act="cal" data-acct="${esc(t.id)}" class="go">Ajouter à ${esc(t.label)}</button>`).join('')}<button data-act="google">Google Agenda</button><button data-act="ics">Fichier .ics</button>${ignore}</div></div>`;
+  }
+  if (a.type === 'event_update' || a.type === 'event_delete') {
+    const del = a.type === 'event_delete';
+    const row = (label, from, to) => (to === undefined || to === from ? '' : `<div class="psugg-change"><span>${label}</span><s>${esc(from || '—')}</s> → <b>${esc(to || '—')}</b></div>`);
+    const changes = del ? '' : row('Titre', a.current.title, a.title) + row('Début', actWhen(a.current.start), a.start && actWhen(a.start))
+      + row('Fin', a.current.end ? actWhen(a.current.end) : '', a.end && actWhen(a.end)) + row('Lieu', a.current.place, a.place) + (a.notes !== undefined ? row('Notes', '…', a.notes) : '');
+    return `${open}<div class="psugg-head"><span>${del ? 'Supprimer de l\'agenda' : 'Modifier l\'agenda'} · ${esc(a.current.calendar)}</span></div>
+      <div class="psugg-fact"><b>${esc(a.current.title)}</b> · ${esc(actWhen(a.current.start))}</div>${changes}
+      ${a.current.recurring && !a.blocked ? '<div class="psugg-why">Il se répète : seule cette fois change, pas les autres.</div>' : ''}${actBlocked(a)}
+      <div class="psugg-actions">${a.blocked ? '' : `<button data-act="event" class="${del ? 'danger' : 'go'}">${del ? (a.current.recurring ? 'Supprimer cette fois' : 'Supprimer') : (a.current.recurring ? 'Modifier cette fois' : 'Modifier')}</button>`}${ignore}</div></div>`;
+  }
+  if (a.type === 'note') {
+    const where = a.folder ? `${prettyPath(a.folder)}${a.newFolder ? ' (nouveau dossier)' : ''}` : 'dossier de notes';
+    return `${open}<div class="psugg-head"><span>Note · ${esc(where)}</span></div>
+      <input data-f="title" value="${esc(a.title)}" aria-label="Nom de la note" placeholder="Nom de la note">
+      <textarea data-f="body" class="psugg-note" aria-label="Texte de la note">${esc(a.body)}</textarea>
+      ${a.renamed ? `<div class="psugg-why">Une note porte déjà ce nom : celle-ci s'appellera « ${esc(a.target.split('/').pop())} », l'autre ne change pas.</div>` : ''}
+      <div class="psugg-actions"><button data-act="note" class="go">Enregistrer dans mes notes</button><button data-act="copy-note">Copier</button>${ignore}</div></div>`;
+  }
+  if (a.type === 'mail_tidy') {
+    const who = (f) => String(f || '').replace(/<[^>]*>/, '').trim() || f;
+    return `${open}<div class="psugg-head"><span>${TIDY_LABEL[a.op]} · ${a.items.length} mail${a.items.length > 1 ? 's' : ''}</span></div>
+      <div class="psugg-list">${a.items.map((it) => `<label><input type="checkbox" data-mid="${esc(it.id)}" checked><span><b>${esc(who(it.from))}</b> ${esc(it.subject)}</span><time>${esc(new Date(it.date).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }))}</time></label>`).join('')}</div>
+      ${a.op === 'trash' ? '<div class="psugg-why">La corbeille de ta boîte mail garde ces mails 30 jours.</div>' : ''}${actBlocked(a)}
+      <div class="psugg-actions">${a.blocked ? '' : `<button data-act="tidy" class="${a.op === 'trash' ? 'danger' : 'go'}">${TIDY_LABEL[a.op]}</button>`}${ignore}</div></div>`;
+  }
+  return `${open}<div class="psugg-head"><span>${a.reply ? 'Réponse' : 'Mail'}${a.from ? ` · depuis ${esc(a.from)}` : ''}</span></div>
+      ${a.reply ? `<div class="psugg-why">En réponse à ${esc(a.reply.from)} : « ${esc(a.reply.subject)} » (cité sous ton texte)</div>` : ''}
+      <input data-f="to" value="${esc(a.to)}" aria-label="Destinataire" placeholder="Destinataire">
+      ${a.cc ? `<input data-f="cc" value="${esc(a.cc)}" aria-label="Copie" placeholder="Copie" style="margin-top:4px">` : ''}
+      <input data-f="subject" value="${esc(a.subject)}" aria-label="Objet" placeholder="Objet" style="margin-top:4px">
+      <textarea data-f="body" aria-label="Texte">${esc(a.body)}</textarea>
+      ${a.files?.length ? `<div class="psugg-files">${a.files.map((f) => `<span>Joint : ${esc(f.name)} · ${fmtSize(f.size)}</span>`).join('')}</div>` : ''}
+      ${a.unknown?.length ? `<div class="warn">⚠ Jamais vu dans tes mails : ${esc(a.unknown.join(', '))}. Vérifie l'adresse.</div>` : ''}${actBlocked(a)}
+      <div class="psugg-actions">${a.canSend ? '<button data-act="send" class="go">Envoyer</button><button data-act="draft">Brouillon</button>' : ''}<button data-act="copy">Copier</button>${ignore}</div></div>`;
+}
+function renderActions() {
+  const box = $('#aiActions');
+  // a card being edited or counting down before sending is never redrawn under the user's hands, nor one
+  // they changed and left (a click on another card would put the assistant's text back)
+  const touched = (c) => [...c.querySelectorAll('[data-f]')].some((f) => f.value !== f.defaultValue)
+    || [...c.querySelectorAll('input[type=checkbox]')].some((x) => x.checked !== x.defaultChecked);
+  const busy = new Set([...box.querySelectorAll('[data-aid]')].filter((c) => c.dataset.sending || c.contains(document.activeElement) || touched(c)).map((c) => c.dataset.aid));
+  box.classList.toggle('hidden', !aiActions.length);
+  const keep = new Map([...box.querySelectorAll('[data-aid]')].filter((c) => busy.has(c.dataset.aid) && aiActions.some((a) => a.id === c.dataset.aid)).map((c) => [c.dataset.aid, c]));
+  const next = document.createElement('div');
+  // several changes of the agenda (the times of a season's matches…): one click may validate them all
+  const ready = aiActions.filter((a) => a.type === 'event_update' && !a.blocked);
+  const allBar = ready.length > 1 || aiAllBusy ? `<div class="psugg"><div class="psugg-head"><span>Agenda · ${aiAllBusy ? 'modification en cours' : `${ready.length} changements prêts`}</span></div>
+    <div class="psugg-why">Vérifie les cartes ci-dessous, puis valide-les une par une ou toutes d'un coup.</div>
+    <div class="psugg-actions"><button data-act-all="event_update" class="go"${aiAllBusy ? ' disabled' : ''}>${aiAllBusy ? 'Modification…' : `Tout modifier (${ready.length})`}</button></div></div>` : '';
+  next.innerHTML = allBar + aiActions.map(actionCard).join('');
+  for (const card of [...next.children]) if (keep.has(card.dataset.aid)) card.replaceWith(keep.get(card.dataset.aid));
+  box.replaceChildren(...next.children);
+}
+function onActionsEvent(msg) { if (msg.chatId === aiState.chatId) { aiActions = msg.actions || []; renderActions(); } }
+// « Envoyer » leaves a few seconds to cancel, then sends; a recipient never seen asks for one more click
+function sendMailCard(card, a, b, confirmUnknown = false) {
+  const field = (f) => card.querySelector(`[data-f="${f}"]`)?.value;
+  const reset = () => { clearInterval(card._tick); delete card.dataset.sending; b.textContent = 'Envoyer'; b.classList.remove('wait'); };
+  if (card.dataset.sending) { reset(); return; }
+  let left = SEND_DELAY;
+  card.dataset.sending = '1';
+  b.classList.add('wait');
+  const show = () => { b.textContent = `Annuler (${left} s)`; };
+  show();
+  card._tick = setInterval(async () => {
+    if (--left > 0) return show();
+    clearInterval(card._tick);
+    b.textContent = 'Envoi…';
+    b.disabled = true;
+    try {
+      const r = await api('/api/actions/send', { method: 'POST', body: { id: a.id, to: field('to'), cc: field('cc'), subject: field('subject'), body: field('body'), confirmUnknown } });
+      delete card.dataset.sending;
+      toast(`Mail envoyé à ${r.to}`, 4000);
+      renderActions();
+    } catch (err) {
+      b.disabled = false;
+      reset();
+      if (err.status === 409) { b.textContent = 'Confirmer l\'envoi'; b.dataset.confirm = '1'; }
+      toastError(err);
+    }
+  }, 1000);
+}
+$('#aiActions').addEventListener('click', async (e) => {
+  const all = e.target.closest('button[data-act-all]');
+  if (all) {
+    if (aiAllBusy) return;
+    aiAllBusy = true;
+    all.disabled = true;
+    all.textContent = 'Modification…';
+    let done = 0;
+    const failed = [];
+    try {
+      for (const a of aiActions.filter((x) => x.type === 'event_update' && !x.blocked)) {
+        if (eventSent.has(a.id)) continue; // already sent by its own button
+        eventSent.add(a.id);
+        try { await api('/api/actions/event', { method: 'POST', body: { id: a.id } }); done++; } catch (err) { eventSent.delete(a.id); failed.push(`« ${a.current.title} » : ${err.message}`); }
+      }
+    } finally { aiAllBusy = false; }
+    toast(failed.length ? `${done} modifié${done > 1 ? 's' : ''}, ${failed.length} en échec. ${failed[0]}` : `${done} événement${done > 1 ? 's' : ''} modifié${done > 1 ? 's' : ''}`, failed.length ? 9000 : 3500);
+    renderActions(); // what failed is still there, with the bar to try again
+    return;
+  }
+  const b = e.target.closest('button[data-act]');
+  if (!b) return;
+  const card = b.closest('[data-aid]');
+  const a = aiActions.find((x) => x.id === card.dataset.aid);
+  if (!a) return;
+  const field = (f) => card.querySelector(`[data-f="${f}"]`)?.value;
+  const act = b.dataset.act;
+  if (aiAllBusy && a.type === 'event_update') return; // « Tout modifier » is already writing it
+  // « Brouillon » or « Ignorer » during the countdown: the mail must not leave afterwards
+  if (card.dataset.sending && (act === 'draft' || act === 'dismiss')) { clearInterval(card._tick); delete card.dataset.sending; }
+  try {
+    if (act === 'google') window.open(a.google, '_blank', 'noopener');
+    else if (act === 'ics') {
+      const r = await api('/api/actions/ics?id=' + encodeURIComponent(a.id));
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(new Blob([r.ics], { type: 'text/calendar' }));
+      link.download = (r.name || 'evenement').replace(/[\\/:*?"<>|]/g, '').slice(0, 60) + '.ics';
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 5000);
+    } else if (act === 'copy') {
+      await navigator.clipboard.writeText(`À : ${field('to')}\nObjet : ${field('subject')}\n\n${field('body')}`);
+      toast('Copié');
+    } else if (act === 'send') sendMailCard(card, a, b, b.dataset.confirm === '1');
+    else if (act === 'note') {
+      b.disabled = true;
+      const r = await api('/api/actions/note', { method: 'POST', body: { id: a.id, title: field('title'), body: field('body') } });
+      await loadNotes();
+      const name = r.id.split('/').pop();
+      toast(`Note « ${name} » enregistrée${r.renamed ? ' (sous ce nom : le sien était déjà pris)' : ''}.`, 7000, { label: 'Ouvrir', run: () => openNote(r.id, { pin: true }) });
+    } else if (act === 'copy-note') {
+      await navigator.clipboard.writeText(field('body'));
+      toast('Copié');
+    } else if (act === 'draft') {
+      b.disabled = true;
+      const r = await api('/api/actions/draft', { method: 'POST', body: { id: a.id, to: field('to'), cc: field('cc'), subject: field('subject'), body: field('body') } });
+      toast(`Brouillon enregistré dans « ${r.box} » : il t'attend dans ta boîte mail`, 4500);
+    } else if (act === 'tidy') {
+      b.disabled = true;
+      const only = [...card.querySelectorAll('input[data-mid]:checked')].map((i) => i.dataset.mid);
+      const r = await api('/api/actions/tidy', { method: 'POST', body: { id: a.id, only } });
+      toast(`${TIDY_LABEL[a.op]} : ${r.done} mail${r.done > 1 ? 's' : ''}`, 4000);
+    } else if (act === 'cal' || act === 'event') {
+      if (eventSent.has(a.id)) return;
+      b.disabled = true;
+      eventSent.add(a.id);
+      await api('/api/actions/event', { method: 'POST', body: { id: a.id, accountId: b.dataset.acct } });
+      toast(a.type === 'event' ? 'Ajouté à ton agenda' : a.type === 'event_delete' ? 'Événement supprimé' : 'Événement modifié', 3500);
+    } else if (act === 'dismiss') {
+      clearInterval(card._tick);
+      delete card.dataset.sending;
+      await api('/api/actions/dismiss', { method: 'POST', body: { id: a.id } });
+    }
+  } catch (err) { eventSent.delete(a.id); b.disabled = false; toastError(err); }
+});
+
+function onProfileEvent(suggestions) {
+  const before = profileState.suggestions.length;
+  profileState.suggestions = suggestions || [];
+  renderProfileSuggestions();
+  if (profileState.suggestions.length > before && $('#rpAI').classList.contains('hidden')) toast("Claude propose d'ajouter quelque chose à ton profil (panneau Assistant)", 3500);
+}

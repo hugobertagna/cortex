@@ -1,0 +1,59 @@
+# Recette avant une release
+
+Ce que `npm test` et la CI ne peuvent pas vérifier : Windows lui-même, l'application Electron, les vrais services (Gmail, Outlook, iCloud, Google) et plusieurs PC. À faire sur un PC Windows avec l'installeur de la release candidate (`npm run dist`, ou l'artefact de la branche `release/X.Y.Z`), **sur un dossier de notes d'essai** et des comptes d'essai quand c'est possible.
+
+Inutile de tout refaire à chaque version : coche d'abord les sections que les changements de la version touchent (voir `CHANGELOG.md`, section de la version), puis le **tronc commun**. Une case qui échoue = un ticket, ou un correctif sur la branche de release.
+
+Note le résultat dans la PR de release (copie la liste, coche ce qui passe, écris ce qui échoue).
+
+## Tronc commun (à chaque release)
+
+- [ ] L'installeur s'installe par-dessus la version précédente ; Cortex démarre, rouvre le même dossier de notes et ses onglets.
+- [ ] La version portable démarre.
+- [ ] L'accueil s'affiche : semaine, tâches, devoirs, projets ; une tâche ajoutée depuis la barre apparaît et se coche.
+- [ ] Ouvrir, modifier et enregistrer une note ; l'historique (Ctrl+Shift+H) montre la version précédente et la restaure.
+- [ ] Recherche (Ctrl+Shift+F), Ctrl+P, carte (Ctrl+G) en 3D puis 2D.
+- [ ] L'assistant répond à une question sur les notes (compte Claude), avec ses étapes et ses sources cliquables.
+- [ ] Supprimer une note, la retrouver dans la Corbeille, « Remettre à sa place ».
+- [ ] Le terminal (Ctrl+²) s'ouvre dans le dossier affiché.
+- [ ] Aucune fenêtre d'erreur, et rien d'inquiétant dans `%APPDATA%\Cortex\cortex.log`.
+
+## Windows seulement
+
+- [ ] **Secrets (DPAPI)** : ajouter un compte, redémarrer Cortex : le compte marche toujours ; `accounts.json` des données locales ne contient aucun mot de passe en clair.
+- [ ] **Dossiers branchés** : la fenêtre « Dossiers branchés » détecte OneDrive (perso et école), Google Drive, les disques ; brancher un sous-dossier puis le débrancher.
+- [ ] **OneDrive « en ligne uniquement »** : un fichier marqué « Libérer de l'espace » n'est pas téléchargé par Cortex (l'icône nuage reste) tant qu'on ne clique pas « Ouvrir » ; après le clic, il est lu.
+- [ ] **Google Drive pour ordinateur** : même essai sur le disque Google Drive (G:), où aucun attribut ne distingue les fichiers.
+- [ ] **Export PDF par Office (COM)** : « Exporter en PDF » d'un Word, d'un Excel et d'un PowerPoint, avec Office installé ; sans Office, LibreOffice ; sans les deux, le repli par impression pour un Word.
+- [ ] **Aperçu fidèle** d'un Excel et d'un PowerPoint (conversion en PDF sur le PC).
+- [ ] **Fichier téléchargé** : une pièce jointe rangée dans les notes porte la marque « provient d'Internet » (Propriétés → Débloquer).
+
+## Éditeurs
+
+- [ ] **Word** : ouvrir un .docx, taper, attendre l'enregistrement automatique ; modifier le fichier dans Word pendant qu'il est ouvert : le conflit est proposé.
+- [ ] **Grille Excel** : saisir un nombre, une date, `=SOMME(…)` ; rouvrir dans Excel : pas de message de réparation, les totaux sont recalculés.
+- [ ] **ONLYOFFICE** (après un changement dans `editor/onlyoffice/`, `lib/onlyoffice.js` ou `public/office-edit.js`) : « Modifier » télécharge l'éditeur au clic ; ouvrir un vrai .xlsx et un vrai .pptx, modifier, Ctrl+S, fermer ; rouvrir dans Office sans réparation.
+
+## Comptes et vrais services
+
+Avec des comptes d'essai. Rien de ceci ne tourne dans les suites (faux serveurs seulement).
+
+- [ ] **Gmail** : synchronisation ; une carte « mail » de l'assistant envoyée (5 secondes pour annuler), une autre gardée en brouillon (visible dans Gmail), un rangement (archiver, marquer lu, corbeille).
+- [ ] **Gmail, pièces jointes** : « Lire » un PDF et un Word joints ; « Ranger dans mes notes » ; l'assistant lit une pièce jointe.
+- [ ] **Outlook / Hotmail** : connexion par code, synchronisation, envoi, brouillon, rangement ; créer, déplacer et supprimer un événement ; une seule occurrence d'un événement répété.
+- [ ] **iCloud Calendrier (CalDAV)** : créer, déplacer, supprimer un événement ; une occurrence d'une série.
+- [ ] **Google Agenda (connexion)** : créer, déplacer, supprimer ; « Tout modifier » sur plusieurs cartes ; agenda partagé en lecture seule refusé.
+- [ ] **Google Drive** : connexion, liste des fichiers partagés, « Lire le contenu », recherche de l'assistant dans le Drive ; « Reconnecter » après expiration.
+- [ ] **Changer le mot de passe / le lien** d'un compte sans le retirer.
+- [ ] **Compte Claude** : connexion, réponse, fermeture de Cortex puis réouverture : la conversation revient et l'assistant s'en souvient (reprise de session).
+- [ ] **Clé API** : une réponse avec la clé API, puis retour au compte Claude.
+
+## Plusieurs PC et téléphone
+
+- [ ] **Deux PC sur un même dossier de notes OneDrive** : un dossier branché sur l'un apparaît sur l'autre ; une note modifiée sur les deux à la fois → comparaison côte à côte et fusion ; aucune copie « -NOMDUPC » créée par Cortex lui-même.
+- [ ] **Comptes partagés** : le mot de passe Cortex tapé sur le second PC donne accès aux comptes du premier.
+- [ ] **Mode serveur** : Accès à distance activé, `tailscale serve 4747`, connexion depuis le téléphone : l'assistant, la dictée, la vue Aujourd'hui, les cartes d'action.
+
+## Fonctionnalités de la version
+
+Ajoute ici, à chaque release, les vérifications à la main des nouveautés (chaque PR de fonctionnalité les liste).

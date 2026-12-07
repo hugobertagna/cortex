@@ -1,9 +1,9 @@
 // Les onglets de la zone centrale (public/tabs.js) : aperçu remplacé au clic suivant, onglet gardé,
 // fermeture vers le voisin puis vers le tableau de bord, renommage, restauration d'une session.
-// La page (public/app.js) n'y ajoute que l'affichage : on vérifie aussi qu'elle est bien branchée.
+// La page (scripts de public/app/) n'y ajoute que l'affichage : on vérifie aussi qu'elle est bien branchée.
 const fs = require('fs');
 const path = require('path');
-const [repo] = require('./env').args;
+const { args: [repo], pageScripts, pageText } = require('./env');
 const T = require(path.join(repo, 'public', 'tabs.js'));
 
 let n = 0;
@@ -146,12 +146,12 @@ ok(Array.isArray(T.restore([{ id: 'A' }]).closed), 'une session restaurée peut 
 
 // --- la page est branchée
 const css = fs.readFileSync(path.join(repo, 'public', 'style.css'), 'utf8');
-ok(/draggable="true"/.test(fs.readFileSync(path.join(repo, 'public', 'app.js'), 'utf8')) && /Tabs\.move\(tabs, tabDrag\.id/.test(fs.readFileSync(path.join(repo, 'public', 'app.js'), 'utf8')), 'un onglet se glisse à la souris');
+const app = pageText('/app/');
+ok(/draggable="true"/.test(app) && /Tabs\.move\(tabs, tabDrag\.id/.test(app), 'un onglet se glisse à la souris');
 ok(/\.graph-view \{ position: absolute; inset: 80px 0 0;/.test(css), 'la carte laisse voir la barre du haut et les onglets');
 ok(/\.panes\.mode-split #editor, \.panes\.mode-split \.preview \{ padding-bottom: 28px; \}/.test(css), 'fenêtre étroite : les deux volets ne se chevauchent plus');
-const app = fs.readFileSync(path.join(repo, 'public', 'app.js'), 'utf8');
 const html = fs.readFileSync(path.join(repo, 'public', 'index.html'), 'utf8');
-ok(html.indexOf('src="/tabs.js"') > 0 && html.indexOf('src="/tabs.js"') < html.indexOf('src="/app.js"'), 'tabs.js est chargé avant app.js');
+ok(html.indexOf('src="/tabs.js"') > 0 && html.indexOf('src="/tabs.js"') < html.indexOf(`src="${pageScripts('/app/')[0].src}"`), 'tabs.js est chargé avant les scripts de la page');
 ok(/id="tabBar"/.test(html) && /id="tabList"[^>]*role="tablist"/.test(html) && /id="tabHome"[^>]*aria-label="Aujourd'hui"/.test(html), 'la bande d\'onglets est dans la page, avec le retour à « Aujourd\'hui »');
 ok(/Tabs\.open\(tabs, note\.id/.test(app), 'ouvrir une note ouvre son onglet');
 ok(/if \(file\) return keepTab\(file\.dataset\.id, \{ later: true \}\)/.test(app), 'double-clic dans l\'arbre : l\'onglet est gardé');

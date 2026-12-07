@@ -452,7 +452,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       chatRuns.get(id).add(ctrl);
       try {
         // the turn as the page shows it, kept with the conversation (lib/chats.js): the text (a new paragraph after a
-        // step, like public/app.js), the steps, what was read, the error said in French
+        // step, like public/app/assistant.js), the steps, what was read, the error said in French
         const turn = { q: text.slice(0, 20000), a: '', steps: [], sources: [], error: null, stopped: false, wrote: false };
         let brk = false;
         const emit = (ev) => {

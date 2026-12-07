@@ -12,7 +12,7 @@ Le dépôt suit **git flow** : deux branches permanentes, des branches courtes p
 | `release/X.Y.Z` | Préparer une version : numéro, changelog, derniers correctifs. Pas de nouvelle fonctionnalité. | `develop` | `main` **et** `develop` |
 | `hotfix/X.Y.Z` | Corriger en urgence une version publiée. | `main` | `main` **et** `develop` |
 
-Pas de barrière : chacun peut fusionner ses propres pull requests, sans relecture ni CI obligatoires. La pull request sert surtout de trace (ce qui a changé et pourquoi). Pour un petit changement, un commit direct sur `develop` suffit.
+Pas de barrière : chacun peut fusionner ses propres pull requests, sans relecture obligatoire ; les tests tournent tout seuls à chaque push (voir plus bas) mais ne bloquent rien. La pull request sert surtout de trace (ce qui a changé et pourquoi). Pour un petit changement, un commit direct sur `develop` suffit.
 
 ## Une fonctionnalité
 
@@ -45,6 +45,8 @@ git push -u origin release/1.1.0
 gh pr create --base main --title "Release 1.1.0" --fill
 ```
 
+Avant de la fusionner, fais la recette de [docs/RECETTE.md](docs/RECETTE.md) sur un PC Windows avec l'installeur de cette version (les sections que la version touche, plus le tronc commun) et note le résultat dans la PR : c'est tout ce que les tests ne voient pas (Windows, Electron, vrais comptes, plusieurs PC).
+
 Fusionne-la (`gh pr merge --merge`), puis :
 
 ```powershell
@@ -57,7 +59,11 @@ git merge main          # ramène le numéro de version et le changelog dans dev
 git push
 ```
 
-Le tag déclenche `.github/workflows/release.yml` : il vérifie que le tag correspond à `package.json` et que le serveur démarre, construit l'installeur et la version portable sur Windows, puis publie la release GitHub avec les notes tirées de `CHANGELOG.md`. C'est la seule vérification automatique : elle empêche juste de publier un exe qui ne démarre pas.
+Le tag déclenche `.github/workflows/release.yml` : il vérifie que le tag correspond à `package.json` et que le serveur démarre, construit l'installeur et la version portable sur Windows, puis publie la release GitHub avec les notes tirées de `CHANGELOG.md`. Elle empêche de publier un exe qui ne démarre pas.
+
+## Les tests automatiques
+
+À chaque push, sur n'importe quelle branche, `.github/workflows/test.yml` lance `npm run check` puis `npm test` sur Windows et sur Linux (onglet **Actions** du dépôt, ou la coche à côté du commit). Rien n'est bloqué par un échec : c'est un signal, à regarder avant de fusionner dans `develop` et avant une release.
 
 ## Un correctif urgent
 

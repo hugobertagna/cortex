@@ -2,7 +2,7 @@
    The editor is not Cortex's code. It is downloaded once, when the user asks for it (lib/onlyoffice.js), and runs in a
    frame on another origin of this PC that sees neither the notes nor the network. This page gives it the bytes of the
    open file and takes them back to save: PUT /api/office keeps the versions and refuses a file changed on the disk.
-   Uses the globals of app.js: $, api, toast, state, pvState, bufToB64, fetchDocBytes, setDocSave, showDoc, hideDocPreviewFrame. */
+   Uses the globals of the page (public/app/, loaded before): $, api, toast, state, pvState, bufToB64, fetchDocBytes, setDocSave, showDoc, hideDocPreviewFrame. */
 (() => {
   const TAG = 'cortex-oo-1'; // the messages of editor/onlyoffice/cortex-oo.mjs
   const TYPES = ['xlsx', 'pptx'];

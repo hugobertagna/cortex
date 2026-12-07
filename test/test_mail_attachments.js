@@ -152,7 +152,7 @@ server.listen(0, '127.0.0.1', async () => {
     // one rule for the kind of a file, on the server and the page; and do the bytes hold what the name says?
     const docs = require(repo + '/lib/docs');
     assert.deepStrictEqual([['Convocation M. Dupont', 'application/pdf'], ['notes.TXT', 'application/octet-stream'], ['setup.exe', 'application/pdf'], ['image.png', 'image/png'], ['data', 'application/json']].map(([n, t]) => docs.attachmentExt(n, t)), ['.pdf', '.txt', '.pdf', '.png', '.json']);
-    const appJs = fs.readFileSync(path.join(repo, 'public', 'app.js'), 'utf8');
+    const appJs = require('./env').pageText('/app/');
     assert.ok(appJs.includes("'application/json': '.json'") && appJs.includes('return ATT_KNOWN.test(e) ? e : ATT_MIME['), 'the page follows the same rule');
     const OLE = Buffer.from('d0cf11e0a1b11ae1000000', 'hex');
     const ZIP = Buffer.from('504b0304140000000800', 'hex');

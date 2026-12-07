@@ -1,0 +1,293 @@
+/* Cortex page — right panel tabs, the assistant's state, login, learn from my mails, web, model picker.
+   A classic script of public/index.html, sharing its globals with the others (see public/app/core.js). */
+'use strict';
+// ---------------- right panel tabs + AI chat ("Demander au cerveau") ----------------
+const aiState = { chatId: newChatId(), mode: 'chat', busy: false, ctrl: null, useNote: true, useScope: true, useProfile: true, configured: null };
+const chatsState = { open: false, timer: null, del: null }; // the list of the conversations kept
+const profileState = { exists: false, filled: false, suggestions: [] };
+function newChatId() { return 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
+
+function setRightTab(tab) {
+  store.set('rpTab', tab);
+  $$('.rp-tabs [data-rp]').forEach((b) => b.classList.toggle('active', b.dataset.rp === tab));
+  $('#rpLinks').classList.toggle('hidden', tab !== 'links');
+  $('#rpAI').classList.toggle('hidden', tab !== 'ai');
+  $('#layout').classList.toggle('ai-wide', tab === 'ai');
+  $('#actAI').classList.toggle('active', tab === 'ai' && state.panel);
+  if (tab === 'ai') openAI();
+  else if (state.current) renderLocalGraph();
+}
+$$('.rp-tabs [data-rp]').forEach((b) => b.addEventListener('click', () => setRightTab(b.dataset.rp)));
+$('#actAI').addEventListener('click', () => {
+  const onAI = store.get('rpTab', 'links') === 'ai';
+  if (state.panel && onAI) { setPanel(false); $('#actAI').classList.remove('active'); return; }
+  setPanel(true);
+  setRightTab('ai');
+});
+
+async function aiStatus() {
+  const s = await api('/api/ai/status').catch(() => ({ engine: null, account: {}, api: {} }));
+  aiState.configured = Boolean(s.engine);
+  aiState.status = s;
+  const plan = s.account?.plan ? ' · ' + s.account.plan.charAt(0).toUpperCase() + s.account.plan.slice(1) : '';
+  $('#aiEngine').textContent = s.engine === 'account' ? 'compte Claude' + plan : s.engine === 'api' ? 'clé API' : '';
+  renderModelBtn();
+  return s;
+}
+async function openAI() {
+  await loadProfile();
+  const s = await aiStatus();
+  showAISetup(!s.engine);
+  renderAiCtx();
+  if (!$('#aiLog').children.length) {
+    renderAiEmpty();
+    if (s.engine) restoreLastChat();
+  }
+  if (s.engine) setTimeout(() => $('#aiInput').focus(), 0);
+}
+function renderAccountBox() {
+  const a = aiState.status?.account || {};
+  const el = $('#aiAccountState');
+  if (!a.installed) {
+    el.className = 'ai-account-state';
+    el.innerHTML = '<i></i>Claude Code n\'est pas installé sur ce PC.';
+    $('#aiLogin').textContent = 'Installer Claude Code';
+    $('#aiLogin').dataset.mode = 'install';
+  } else if (a.loggedIn) {
+    el.className = 'ai-account-state ok';
+    el.innerHTML = `<i></i>Connecté${a.email ? ' : ' + esc(a.email) : ''}${a.plan ? ' (' + esc(a.plan) + ')' : ''}`;
+    $('#aiLogin').textContent = 'Utiliser l\'assistant';
+    $('#aiLogin').dataset.mode = 'ready';
+  } else {
+    el.className = 'ai-account-state';
+    el.innerHTML = '<i></i>Aucun compte Claude connecté à Cortex';
+    $('#aiLogin').textContent = 'Se connecter avec Claude';
+    $('#aiLogin').dataset.mode = 'login';
+  }
+  $('#aiLogout').classList.toggle('hidden', !a.loggedIn);
+  $('#aiLoginHint').classList.toggle('hidden', Boolean(a.loggedIn) || !a.installed);
+}
+$('#aiLogout').addEventListener('click', async () => {
+  if (!confirm('Déconnecter ce compte Claude de Cortex ?\n(Ça ne touche pas aux autres Claude Code de ce PC.)')) return;
+  await api('/api/ai/logout', { method: 'POST' }).catch(() => {});
+  aiState.chatId = newChatId();
+  aiActions = []; renderActions();
+  await aiStatus();
+  showAISetup(true);
+  toast('Compte Claude déconnecté de Cortex');
+});
+function showAISetup(on) {
+  if (on) closeChats();
+  $('#aiSetup').classList.toggle('hidden', !on);
+  $('#aiLog').classList.toggle('hidden', on);
+  $('#aiCompose').classList.toggle('hidden', on);
+  renderAiSense(); // offered once the assistant is connected, not during its set-up
+  if (!on) { clearInterval(aiState.poll); return; }
+  $('#aiSetupMsg').textContent = '';
+  $('#aiSetupMsg').className = 'ai-setup-msg';
+  renderAccountBox();
+  const browserMode = !desktop;
+  $('.ai-key-row').classList.toggle('hidden', browserMode);
+  if (!browserMode) desktop.hasApiKey().then((has) => $('#aiKeyClear').classList.toggle('hidden', !has));
+  loadWebSettings();
+  loadDeduce();
+}
+
+// ---------- learn from my mails (off by default, one PC): status, trusted senders, journal ----------
+let deduceSt = { enabled: false, running: false, done: 0, total: 0, lastRun: 0, error: null, trusted: [], journal: [] };
+async function loadDeduce() {
+  const s = await api('/api/deduce').catch(() => null);
+  if (s) { deduceSt = s; renderDeduce(); }
+}
+function renderDeduce() {
+  const s = deduceSt;
+  $('#aiDeduceOn').checked = s.enabled;
+  $('#aiDeduceGo').disabled = !s.enabled || s.running;
+  $('#aiDeduceStop').classList.toggle('hidden', !s.running);
+  $('#aiDeduceState').textContent = s.running ? `Lecture en cours : ${s.done}/${s.total} mails…`
+    : s.error ? `Dernier passage : ${s.error}`
+      : s.lastRun ? `Dernier passage : ${new Date(s.lastRun).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}` : (s.enabled ? 'Pas encore lancé' : 'Désactivé');
+  $('#aiDeduceTrusted').innerHTML = s.trusted.map((d) => `<span class="ai-web-site">${esc(d)}<button data-dom="${esc(d)}" title="Retirer">✕</button></span>`).join('') || '<span class="ai-hint">Aucun pour l\'instant.</span>';
+  const j = s.journal || [];
+  $('#aiDeduceJournal').innerHTML = j.slice(0, 50).map((e) => `<div class="ai-jline" data-jid="${esc(e.id)}">
+    <span class="ai-jwhen">${esc(new Date(e.at).toLocaleDateString('fr-FR'))}</span>
+    <span class="ai-jfact"><a href="#" data-open="${esc(e.target)}">${esc(e.target.replace(/^Moi\//, ''))}</a> · ${e.kind ? `<i>${esc(e.kind)}</i> ` : ''}${esc(e.fact)}${e.source ? ` <a href="#" data-open="${esc(e.source)}" title="Mail source">↗</a>` : ''}</span>
+    <button data-undo="${esc(e.id)}" class="link-btn">Annuler</button></div>`).join('') || '<span class="ai-hint">Rien pour l\'instant.</span>';
+}
+function onDeduceEvent(st) { deduceSt = { ...deduceSt, ...st }; if (!st.running) loadDeduce(); else renderDeduce(); }
+$('#aiDeduceOn').addEventListener('change', async () => {
+  try { deduceSt = { ...deduceSt, ...(await api('/api/deduce/enable', { method: 'POST', body: { enabled: $('#aiDeduceOn').checked } })) }; renderDeduce(); } catch (e) { toastError(e); }
+});
+$('#aiDeduceGo').addEventListener('click', async () => { try { await api('/api/deduce/run', { method: 'POST' }); } catch (e) { toastError(e); } });
+$('#aiDeduceStop').addEventListener('click', () => api('/api/deduce/stop', { method: 'POST' }).catch(() => {}));
+async function saveTrusted(domains) {
+  try {
+    const before = (deduceSt.trusted || []).length;
+    deduceSt = { ...deduceSt, ...(await api('/api/deduce/trusted', { method: 'POST', body: { domains } })) };
+    renderDeduce();
+    if (domains.length > before && deduceSt.trusted.length <= before) toast('Une messagerie publique (gmail.com, outlook.fr…) ne peut pas être de confiance : tout le monde peut écrire depuis', 4500);
+  } catch (e) { toastError(e); }
+}
+$('#aiDeduceTrusted').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-dom]');
+  if (b) saveTrusted(deduceSt.trusted.filter((d) => d !== b.dataset.dom));
+});
+$('#aiDeduceAddBtn').addEventListener('click', async () => {
+  const v = $('#aiDeduceAdd').value.trim();
+  if (!v) return;
+  const before = deduceSt.trusted.length;
+  await saveTrusted([...deduceSt.trusted, v]);
+  if (deduceSt.trusted.length === before) toast('Ce n\'est pas un nom de domaine valide (ex. maregie.fr), ou il est déjà dans la liste');
+  else $('#aiDeduceAdd').value = '';
+});
+$('#aiDeduceAdd').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#aiDeduceAddBtn').click(); });
+$('#aiDeduceJournal').addEventListener('click', async (e) => {
+  const o = e.target.closest('[data-open]');
+  if (o) { e.preventDefault(); openNote(o.dataset.open); return; }
+  const u = e.target.closest('[data-undo]');
+  if (!u) return;
+  u.disabled = true;
+  try { const r = await api('/api/profile/undo', { method: 'POST', body: { id: u.dataset.undo } }); toast(r.removed ? 'Retiré de ton profil' : 'Déjà retiré'); } catch (err) { toastError(err); }
+  loadDeduce();
+});
+
+// ---------- the assistant on the web: on/off + sites it may read ----------
+let webCfg = { enabled: true, sites: [] };
+async function loadWebSettings() {
+  webCfg = await api('/api/web').catch(() => webCfg);
+  renderWebSettings();
+}
+function renderWebSettings() {
+  $('#aiWebOn').checked = webCfg.enabled;
+  $('#aiWebSites').innerHTML = webCfg.sites.map((s) => `<span class="ai-web-site">${esc(s)}<button data-site="${esc(s)}" title="Retirer ce site">✕</button></span>`).join('') || '<span class="ai-hint">Aucun site : l\'assistant ne lira aucune page.</span>';
+}
+async function saveWebSettings(next) {
+  try { webCfg = await api('/api/web', { method: 'POST', body: next }); renderWebSettings(); } catch (e) { toastError(e); }
+}
+$('#aiWebOn').addEventListener('change', () => saveWebSettings({ ...webCfg, enabled: $('#aiWebOn').checked }));
+$('#aiWebSites').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-site]');
+  if (b) saveWebSettings({ ...webCfg, sites: webCfg.sites.filter((s) => s !== b.dataset.site) });
+});
+$('#aiWebAddBtn').addEventListener('click', async () => {
+  const v = $('#aiWebAdd').value.trim();
+  if (!v) return;
+  const before = webCfg.sites.length;
+  await saveWebSettings({ ...webCfg, sites: [...webCfg.sites, v] });
+  if (webCfg.sites.length === before) toast('Ce n\'est pas un nom de site valide (ex. exemple.fr), ou il est déjà dans la liste');
+  else $('#aiWebAdd').value = '';
+});
+$('#aiWebAdd').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#aiWebAddBtn').click(); });
+$('#aiLogin').addEventListener('click', async () => {
+  const mode = $('#aiLogin').dataset.mode;
+  // back to the conversation on screen (its id is kept: emptied, its next questions would go on in it unseen)
+  if (mode === 'ready') { showAISetup(false); if (!$('#aiLog .ai-msg')) renderAiEmpty(); $('#aiInput').focus(); return; }
+  if (mode === 'install') {
+    if (desktop) desktop.openExternal('https://claude.ai/download'); else window.open('https://claude.ai/download', '_blank', 'noopener');
+    return;
+  }
+  let r;
+  try { r = await api('/api/ai/login', { method: 'POST' }); } catch (e) { toastError(e); return; }
+  await termRun(r.cmd); // sign-in runs in Cortex's terminal, saved in Cortex's own Claude config
+  $('#aiAccountState').className = 'ai-account-state wait';
+  $('#aiAccountState').innerHTML = '<i></i>Connexion en cours dans le terminal… (suis le lien dans le navigateur)';
+  clearInterval(aiState.poll);
+  let tries = 0;
+  aiState.poll = setInterval(async () => {
+    const s = await aiStatus();
+    if (s.account?.loggedIn) { clearInterval(aiState.poll); showAISetup(false); if (!$('#aiLog .ai-msg')) renderAiEmpty(); toast('Connecté avec ton compte Claude'); }
+    else if (++tries > 100) { clearInterval(aiState.poll); renderAccountBox(); }
+  }, 3000);
+});
+$('#aiSettings').addEventListener('click', () => showAISetup($('#aiSetup').classList.contains('hidden')));
+$('#aiConsole').addEventListener('click', (e) => {
+  e.preventDefault();
+  if (desktop) desktop.openExternal('https://console.anthropic.com/settings/keys');
+  else window.open('https://console.anthropic.com/settings/keys', '_blank', 'noopener');
+});
+$('#aiKeySave').addEventListener('click', async () => {
+  const key = $('#aiKey').value.trim();
+  if (!key) return;
+  const msg = $('#aiSetupMsg');
+  const r = await desktop.setApiKey(key);
+  $('#aiKey').value = '';
+  msg.className = 'ai-setup-msg ' + (r.ok ? 'ok' : 'err');
+  msg.textContent = r.ok ? 'Clé enregistrée (chiffrée). Redémarrage du cerveau…' : r.error;
+});
+$('#aiKey').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#aiKeySave').click(); });
+$('#aiKeyClear').addEventListener('click', async () => {
+  if (!confirm('Supprimer la clé API enregistrée sur ce PC ?')) return;
+  await desktop.clearApiKey();
+});
+
+// ---------- model + effort picker (same feel as the Claude app) ----------
+const aiPick = { model: store.get('aiModel', null), effort: store.get('aiEffort', null), effortOpen: false };
+const aiModels = () => aiState.status?.models || [];
+const aiEfforts = () => aiState.status?.efforts || [];
+function aiCurrentModel() {
+  const list = aiModels();
+  return list.find((m) => m.id === aiPick.model) || list.find((m) => m.isDefault) || list[0] || null;
+}
+function aiCurrentEffort() {
+  const list = aiEfforts();
+  return list.find((e) => e.id === aiPick.effort) || list.find((e) => e.id === aiState.status?.defaults?.effort) || list[0] || null;
+}
+function renderModelBtn() {
+  const m = aiCurrentModel();
+  const e = aiCurrentEffort();
+  $('#aiModelBtn').classList.toggle('hidden', !m);
+  $('#aiModelName').textContent = m ? m.label : '';
+  $('#aiEffortName').textContent = e ? e.label : '';
+}
+function renderModelMenu() {
+  const cur = aiCurrentModel();
+  const eff = aiCurrentEffort();
+  const engine = aiState.status?.engine;
+  const chev = '<svg class="mi-chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>';
+  const models = aiModels().map((m, i) => {
+    const badge = m.badge?.[engine];
+    return `<button class="mi" role="menuitemradio" aria-checked="${m.id === cur?.id}" data-model="${esc(m.id)}">
+      <span class="mi-main"><span>${esc(m.label)}${m.isDefault ? '<span class="mi-def">Par défaut</span>' : ''}</span>
+      ${badge ? `<span class="mi-badge">ⓘ ${esc(badge)}</span>` : `<span class="mi-hint">${esc(m.hint || '')}</span>`}</span>
+      <span class="mi-check">${m.id === cur?.id ? '✓' : ''}</span><span class="mi-key">${i + 1}</span></button>`;
+  }).join('');
+  const efforts = aiPick.effortOpen ? `<div class="mi-sub" role="group" aria-label="Effort">${aiEfforts().map((e) => `
+      <button class="mi" role="menuitemradio" aria-checked="${e.id === eff?.id}" data-effort="${esc(e.id)}">
+      <span class="mi-main">${esc(e.label)}</span><span class="mi-check">${e.id === eff?.id ? '✓' : ''}</span></button>`).join('')}</div>` : '';
+  $('#aiModelMenu').innerHTML = `${models}<div class="mi-sep"></div>
+    <button class="mi${aiPick.effortOpen ? ' open' : ''}" data-toggle="effort" aria-expanded="${aiPick.effortOpen}"><span class="mi-main">Effort</span><span class="mi-val">${esc(eff?.label || '')}</span>${chev}</button>${efforts}
+    <div class="mi-sep"></div><div class="mi-hint" style="padding:4px 10px 2px">Plus d'effort : réponse plus réfléchie, plus lente et plus chère.</div>`;
+}
+function setModelMenu(open) {
+  $('#aiModelMenu').classList.toggle('hidden', !open);
+  $('#aiModelBtn').setAttribute('aria-expanded', String(open));
+  if (open) { aiPick.effortOpen = false; renderModelMenu(); $('#aiModelMenu .mi[aria-checked="true"]')?.focus(); }
+}
+function pickModel(id) {
+  aiPick.model = id; store.set('aiModel', id);
+  renderModelBtn(); setModelMenu(false); $('#aiInput').focus();
+}
+$('#aiModelBtn').addEventListener('click', (e) => { e.stopPropagation(); setModelMenu($('#aiModelMenu').classList.contains('hidden')); });
+$('#aiModelMenu').addEventListener('click', (e) => {
+  e.stopPropagation();
+  const b = e.target.closest('.mi');
+  if (!b) return;
+  if (b.dataset.model) pickModel(b.dataset.model);
+  else if (b.dataset.toggle === 'effort') { aiPick.effortOpen = !aiPick.effortOpen; renderModelMenu(); $('#aiModelMenu [data-toggle="effort"]').focus(); }
+  else if (b.dataset.effort) {
+    aiPick.effort = b.dataset.effort; store.set('aiEffort', b.dataset.effort);
+    renderModelBtn(); renderModelMenu(); $(`#aiModelMenu [data-effort="${b.dataset.effort}"]`)?.focus();
+  }
+});
+$('#aiModelMenu').addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') { e.preventDefault(); setModelMenu(false); $('#aiModelBtn').focus(); return; }
+  const n = Number(e.key);
+  if (n >= 1 && n <= aiModels().length && !e.ctrlKey && !e.altKey) { e.preventDefault(); pickModel(aiModels()[n - 1].id); return; }
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    const items = $$('#aiModelMenu .mi');
+    const i = items.indexOf(document.activeElement);
+    items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus();
+  }
+});
+document.addEventListener('click', () => { if (!$('#aiModelMenu').classList.contains('hidden')) setModelMenu(false); });

@@ -294,7 +294,7 @@ const fake = http.createServer((req, res) => {
 
     // ---------- the pages load the shared rules first ----------
     const page = fs.readFileSync(path.join(repo, 'public', 'index.html'), 'utf8');
-    assert.ok(page.indexOf('/school.js') > 0 && page.indexOf('/school.js') < page.indexOf('/app.js'), 'before the page scripts');
+    assert.ok(page.indexOf('/school.js') > 0 && page.indexOf('/school.js') < page.indexOf(`"${require('./env').pageScripts('/app/')[0].src}"`), 'before the page scripts');
     assert.match(fs.readFileSync(path.join(repo, 'public', 'm.html'), 'utf8'), /<script src="\/school\.js"><\/script>/);
     console.log('school: OK');
   } catch (err) { console.error(err); process.exitCode = 1; }

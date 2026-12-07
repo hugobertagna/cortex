@@ -7,6 +7,18 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 
 ### Ajouté
 - **Les pièces jointes Outlook / Hotmail se lisent et se rangent, comme celles de Gmail.** Sous un mail Outlook, chaque pièce jointe a sa ligne (nom, type, taille) : « Lire » affiche le texte d'un PDF, Word, Excel, PowerPoint ou texte, demandé à ta boîte à ce moment-là ; « Ranger dans mes notes » met le fichier dans le dossier « Pièces jointes » de tes notes. La recherche trouve un mail par le nom de ses pièces jointes et l'assistant les lit. Les logos et images dans le texte du mail, les mails joints et les liens OneDrive ne sont pas listés. Les mails déjà synchronisés ont leurs pièces jointes relevées en arrière-plan, sans rien télécharger, et un mail archivé ou déplacé depuis est retrouvé. Rien à faire : ta connexion Microsoft actuelle suffit.
+- **Une fenêtre Réglages** (menu du dossier de notes → **Réglages…**, ou Ctrl+,) rassemble les réglages de ce PC : l'apparence, les rappels et les mises à jour.
+- **Tests automatiques** : à chaque push, les suites de tests tournent sur Windows et sur Linux (GitHub Actions), pour voir tout de suite ce qu'un changement a cassé.
+
+### Modifié
+- **Recette avant chaque release** : `docs/RECETTE.md` liste ce que les tests ne voient pas (Windows, l'application, les vrais comptes, plusieurs PC, le téléphone), à cocher sur un PC avant de publier.
+- **Code de la page** : `public/app.js` est découpé en scripts par domaine dans `public/app/` (de `core.js` à `boot.js`, chargés dans l'ordre de `index.html`), sans changement de comportement.
+
+### Corrigé
+- **Historique des Word, Excel et PowerPoint** : deux versions enregistrées coup sur coup pouvaient encore s'afficher dans le mauvais ordre (l'ancienne en premier), quand l'heure de la précédente tombait à une fraction de milliseconde près.
+- **README à jour** : les noms de l'installeur, les menus et les boutons sont ceux de l'application, avec ses mots (« dossier de notes », « dossier branché »).
+- **Sécurité** : DOMPurify (qui nettoie l'aperçu des notes et les réponses de l'assistant) passe en 3.5 et nodemailer (l'envoi des mails Gmail) en 10.6, qui corrigent des failles connues.
+- **Tests** : la suite des cartes d'action (`actions_api`) ne dépend plus de la lenteur de Windows pour marquer un fichier « en ligne uniquement » ; elle passait sous Windows mais échouait toujours sous Linux.
 
 ## [1.8.0] - 2026-12-07
 

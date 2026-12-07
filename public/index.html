@@ -662,6 +662,25 @@
     </div>
   </div>
   <!-- help: where things are, how to write a note, shortcuts (rail button « Aide », F1) -->
+  <div id="prefsModal" class="modal acc-modal hidden">
+    <div class="acc-box prefs-box" role="dialog" aria-labelledby="prefsHeading">
+      <div class="hist-head"><h3 id="prefsHeading">Réglages</h3><button class="icon-btn small" data-close title="Fermer (Échap)" aria-label="Fermer">✕</button></div>
+      <div class="acc-body" id="prefsBody">
+        <p class="prefs-help">Les réglages de ce PC. Ceux de l'assistant sont dans son panneau, ceux des comptes dans Comptes.</p>
+
+        <!-- Apparence : thème clair ou sombre -->
+        <section class="prefs-sec" id="prefsAppearance" hidden></section>
+
+        <!-- Rappels : notifications de ce PC -->
+        <section class="prefs-sec" id="prefsReminders" hidden></section>
+
+        <!-- Mises à jour de l'application -->
+        <section class="prefs-sec" id="prefsUpdates" hidden></section>
+
+        <p class="prefs-help" id="prefsEmpty">Rien à régler pour l'instant.</p>
+      </div>
+    </div>
+  </div>
   <div id="helpModal" class="modal acc-modal hidden">
     <div class="acc-box" role="dialog" aria-labelledby="helpHeading">
       <div class="hist-head"><h3 id="helpHeading">Aide</h3><button class="icon-btn small" data-close title="Fermer (Échap)" aria-label="Fermer">✕</button></div>
@@ -758,7 +777,33 @@
   <script src="/school.js"></script>
   <script src="/sheet-calc.js"></script>
   <script src="/tabs.js"></script>
-  <script src="/app.js"></script>
+  <script src="/app/core.js"></script>
+  <script src="/app/explorer.js"></script>
+  <script src="/app/journal.js"></script>
+  <script src="/app/search.js"></script>
+  <script src="/app/editor.js"></script>
+  <script src="/app/history.js"></script>
+  <script src="/app/markdown.js"></script>
+  <script src="/app/brain.js"></script>
+  <script src="/app/tabs-view.js"></script>
+  <script src="/app/side-view.js"></script>
+  <script src="/app/documents.js"></script>
+  <script src="/app/word.js"></script>
+  <script src="/app/mail-attachments.js"></script>
+  <script src="/app/files.js"></script>
+  <script src="/app/editor-tools.js"></script>
+  <script src="/app/switcher.js"></script>
+  <script src="/app/ai-settings.js"></script>
+  <script src="/app/actions.js"></script>
+  <script src="/app/accounts.js"></script>
+  <script src="/app/conflicts.js"></script>
+  <script src="/app/places.js"></script>
+  <script src="/app/chats.js"></script>
+  <script src="/app/assistant.js"></script>
+  <script src="/app/terminal.js"></script>
+  <script src="/app/vaults.js"></script>
+  <script src="/app/prefs.js"></script>
+  <script src="/app/boot.js"></script>
   <script src="/office-edit.js"></script>
   <script src="/sheet-grid.js"></script>
   <script src="/dashboard.js"></script>
