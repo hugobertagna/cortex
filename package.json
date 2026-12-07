@@ -34,6 +34,7 @@
     "nodemailer": "^10.6.4",
     "pdfjs-dist": "^6.5.438",
     "sharp": "^0.35.5",
+    "tesseract.js": "7.0.0",
     "three": "^0.187.0"
   },
   "private": true,
@@ -83,7 +84,9 @@
       "!node_modules/onnxruntime-node/bin/napi-v*/darwin/**",
       "!node_modules/onnxruntime-node/bin/napi-v*/linux/**",
       "!node_modules/onnxruntime-node/bin/napi-v*/win32/arm64/**",
-      "!node_modules/onnxruntime-web/**"
+      "!node_modules/onnxruntime-web/**",
+      "!node_modules/tesseract.js-core/*.wasm.js",
+      "!node_modules/tesseract.js-core/tesseract-core{,-simd,-relaxedsimd}.{js,wasm}"
     ],
     "asarUnpack": [
       "mcp.js",
@@ -92,7 +95,19 @@
       "node_modules/pdfjs-dist/**",
       "node_modules/onnxruntime-node/**",
       "node_modules/sharp/**",
-      "node_modules/@img/**"
+      "node_modules/@img/**",
+      "node_modules/tesseract.js/**",
+      "node_modules/tesseract.js-core/**",
+      "node_modules/wasm-feature-detect/**",
+      "node_modules/is-url/**",
+      "node_modules/regenerator-runtime/**",
+      "node_modules/bmp-js/**",
+      "node_modules/zlibjs/**",
+      "node_modules/node-fetch/**",
+      "node_modules/whatwg-url/**",
+      "node_modules/tr46/**",
+      "node_modules/webidl-conversions/**",
+      "node_modules/idb-keyval/**"
     ],
     "win": {
       "target": [

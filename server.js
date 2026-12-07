@@ -25,6 +25,7 @@ const catalogue = require('./lib/catalogue'); // what each PC has on its own dis
 const term = require('./lib/term'); // integrated terminal
 const officePreview = require('./lib/office-preview'); // faithful preview of Excel and PowerPoint files (PDF cache of this PC)
 const onlyoffice = require('./lib/onlyoffice'); // the Excel / PowerPoint editor: downloaded on demand, served on its own origin
+const ocr = require('./lib/ocr'); // text recognition of scans and pictures: languages downloaded on demand, text kept on this PC
 const { explain: explainError } = require('./public/errors.js'); // « fetch failed » -> a sentence in French
 const { ROUTES, NEXT } = require('./lib/routes'); // the API, by domain
 
@@ -74,6 +75,9 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   // ---------- search by meaning (off until the user turns it on) ----------
   const semantic = new Semantic(vault, { onChange: () => broadcast({ type: 'semantic', status: semantic.status() }) });
   vault.semantic = semantic; // the assistant's search_by_meaning tool goes through the vault
+
+  // ---------- text recognition (off until the user installs it; one file at a time, after startup) ----------
+  const ocrQueue = new ocr.OcrQueue(vault, { onChange: (st) => broadcast({ type: 'ocr', ...st }) });
 
   // ---------- "Moi": profile note + facts proposed by the assistant, accepted by the user ----------
   const profile = new Profile(vault);
@@ -176,7 +180,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   let flushTimer = null;
   let brainTimer = null;
   const onFsEvent = (base) => (_type, file) => {
-    if (!file || !(/\.(md|pdf)$/i.test(file) || isDoc(file))) return;
+    if (!file || !(/\.(md|pdf)$/i.test(file) || isDoc(file) || ocr.isImage(file))) return;
     const full = path.join(base, file);
     if (base === VAULT_DIR) {
       const rel = file.split(path.sep).join('/');
@@ -192,15 +196,17 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
         const mnt = vault._mountFor(f);
         if (isPdf && mnt && !mnt.pdf) continue; // PDFs turned off for that source
         if (isDoc(f) && mnt && !mnt.docs) continue; // documents turned off for that source
+        if (ocr.isImage(f) && mnt && !mnt.images) continue; // pictures turned off for that source
         const before = /\.md$/i.test(f) ? vault.notes.get(id) : null;
         if (before && fs.existsSync(f)) {
           try { if (fs.readFileSync(f, 'utf8') !== before.content) vault.history.snapshot(id, before.content, before.mtime, { force: true, reason: 'external' }); } catch { /* unreadable */ }
         }
         if (/\.(docx|xlsx|pptx|pdf)$/i.test(f) && fs.existsSync(f)) { vault.snapshotExternal(id).catch(() => { /* unreadable */ }); }
         if (fs.existsSync(f)) vault._loadFile(f);
-        else vault.notes.delete(id);
+        else { vault.notes.delete(id); vault.ocrImages?.delete(f); }
         ids.push(id);
       }
+      if (ocrStarted) ocrQueue.kick(); // a new scan or picture: read when the pass gets to it
       pending = new Set();
       broadcast({ type: 'change', ids });
       semantic.notesChanged(ids);
@@ -220,7 +226,9 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   vault.onPdfBatchDone = () => {
     try { generateHubs(vault); vault.exportBrain(); } catch (e) { console.error('pdf batch:', e.message); }
     broadcast({ type: 'change', ids: [] });
+    if (ocrStarted) ocrQueue.kick(); // scanned PDFs found: their turn comes
   };
+  let ocrStarted = false; // the pass never runs at startup: it waits for the PDFs' text and a quiet moment
 
   // Watch the vault and every mounted folder (files stay in place, edits show up live).
   let watchers = [];
@@ -251,6 +259,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     vault.exportBrain();
     rewatch();
     broadcast({ type: 'change', ids: [] });
+    if (ocrStarted) ocrQueue.kick();
   }
   function addMount(dir, wantedName, wantedLabel) {
     const full = path.resolve(String(dir || ''));
@@ -384,7 +393,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     profileChanged, accounts, deducer, deduceChanged, runDeduce, interviews, chats, remShown,
     chatGen, chatRuns, actions, eventBusy, actionsLog, remoteAuth, listMounts, addMount,
     removeMount, machineName, send, readBody, serveVaultFile, allowedFile, resolveFile, localDate,
-    today, fillTemplate, dailyBody, noteSummary, ooStatus, cloudOnly, ASSET_EXT,
+    today, fillTemplate, dailyBody, noteSummary, ooStatus, cloudOnly, ASSET_EXT, ocrQueue,
   };
   async function api(req, res, url) {
     const ctx = { ...shared, req, res, url, p: url.pathname, q: url.searchParams, m: req.method, NEXT };
@@ -477,9 +486,11 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
         process.env.CORTEX_API_URL = `http://127.0.0.1:${PORT}`; // the MCP server (Claude account engine) asks us for search by meaning
         if (semantic.enabled) semantic.start();
         accounts.start();
+        const ocrTimer = setTimeout(() => { ocrStarted = true; ocrQueue.kick(); }, Number(process.env.CORTEX_OCR_DELAY_MS) || 30000);
+        ocrTimer.unref?.();
         const url = `http://localhost:${PORT}`;
         log(`Cortex prêt → ${url} | Vault: ${VAULT_DIR} | Notes: ${vault.notes.size}`);
-        resolve({ server, url, port: PORT, vault, accounts, actions, close: () => { term.killAll(); watcher.close(); server.close(); if (ooEditor) ooEditor.then((e) => e.close(), () => {}); } });
+        resolve({ server, url, port: PORT, vault, accounts, actions, close: () => { term.killAll(); watcher.close(); server.close(); ocrQueue.stop(); ocr.store.flush(); if (ooEditor) ooEditor.then((e) => e.close(), () => {}); } });
       };
       server.once('error', (err) => {
         if (err.code === 'EADDRINUSE' && fallbackPort) { server.listen(0, '127.0.0.1', onListening); }

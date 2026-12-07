@@ -97,6 +97,7 @@ function connectEvents() {
     if (msg.type === 'tasks') { window.Dashboard?.changed(); refreshReminders(); return; }
     if (msg.type === 'reminders') { refreshReminders(); return; } // set from another page of this PC
     if (msg.type === 'onlyoffice') { window.OfficeEdit?.onEvent(msg); return; }
+    if (msg.type === 'ocr') { onOcrEvent(msg); return; } // text recognition: its download, the file being read (public/app/ocr.js)
     if (msg.type !== 'change') return;
     window.Dashboard?.changed();
     refreshReminders(); // a task written by hand in a note

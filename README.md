@@ -50,7 +50,7 @@ Tout reste en fichiers `.md` (et `.pdf`) sur ton disque : aucun compte obligatoi
 | 🔌 **Dossiers branchés** | Branche un vault Obsidian, un dossier de cours, tes projets… Les fichiers restent où ils sont, Cortex les indexe en direct. Les images relatives et les `![[image.png]]` d'Obsidian s'affichent. |
 | ✦ **Cerveau 3D** | Galaxies par dossier branché, étoiles lumineuses (bloom), nébuleuses, fond étoilé, vol de caméra vers une note, fiche d'étoile. Vue 2D disponible. |
 | 🧠 **Hubs & thèmes** | Un hub par dossier et des notes « thèmes » transverses (Linux, OAuth, Docker…) générées automatiquement pour relier les dossiers branchés entre eux. |
-| 📄 **PDF** | Lecteur intégré, texte extrait et indexé (recherche + thèmes), glisser-déposer pour importer, lecture page par page par l'IA, PDF scannés lus en images. |
+| 📄 **PDF** | Lecteur intégré, texte extrait et indexé (recherche + thèmes), glisser-déposer pour importer, lecture page par page par l'IA. **Reconnaissance du texte** des PDF scannés et des photos (tableau, polycopié), sur le PC, à ta demande. |
 | 🤖 **Assistant Claude** | « Demander au cerveau » : Claude cherche, lit et relie tes notes et PDF, affiche chaque étape et cite ses sources. Avec ton compte Claude ou une clé API. Choix du modèle (Opus, Sonnet, Fable, Haiku) et de l'effort, comme dans l'appli Claude. |
 | 🔎 **Recherche** | Accents, majuscules et fautes de frappe ignorés (`dokcer` → Docker), `"phrase exacte"`, `-exclure`, `#tag`, `titre:`, `dossier:`, `type:pdf`, `apres:2026-01-01` / `avant:…`, extraits surlignés. |
 | ✉ **Mails et agendas** | Gmail (toute la boîte, texte seulement, par mot de passe d'application) et Outlook / Hotmail ; les **pièces jointes** des deux sont listées sous le mail sans être téléchargées : « Lire » affiche le texte d'un PDF, Word, Excel ou PowerPoint, « Ranger dans mes notes » le met dans le dossier `Pièces jointes`, et l'assistant peut les lire. Google Agenda et calendrier Outlook (lien iCal privé), iCloud Calendrier (CalDAV, mot de passe pour app). Synchro en arrière-plan toutes les 15 min ; mails et événements trouvables par la recherche (`type:mail`, `type:agenda`) et l'assistant (« qu'est-ce que j'ai jeudi ? »), agenda dans le calendrier du journal. L'assistant peut préparer un mail (envoyé ou gardé en brouillon), ranger ta boîte et modifier ton agenda iCloud ou Outlook : toujours sur une carte que tu valides. Stockés hors du dossier de notes (`~/.cortex/data`), secrets chiffrés par Windows. Outlook / Hotmail : mails et calendriers par la connexion officielle Microsoft (code à taper sur le site de Microsoft), après avoir inscrit Cortex une fois dans Microsoft Entra (guide dans la fenêtre Comptes). |
@@ -293,6 +293,16 @@ Sans MCP, une IA peut lire `<dossier de notes>/_brain/INDEX.md` (carte du dossie
 - **Glisser-déposer** un PDF dans Cortex → importé dans le dossier affiché (sinon `PDF/`).
 - **Demander à Claude sur ce PDF** : lecture page par page, citations « p. 12 ». PDF scannés (sans texte) : lus en images.
 
+### Reconnaissance du texte (PDF scannés et photos)
+
+Un PDF scanné n'a pas de texte : la recherche ne le trouve pas. Clique **Reconnaître le texte (sur ce PC)** dans sa barre. La première fois, Réglages → **Reconnaissance du texte** propose **Installer (5 Mo)** : les données de langue (français et anglais) sont téléchargées une fois depuis [tessdata_fast](https://github.com/tesseract-ocr/tessdata_fast), d'un commit précis, et vérifiées par une empreinte.
+
+Ensuite Cortex lit, en arrière-plan et un fichier à la fois :
+- les pages sans texte des PDF (60 pages au plus par PDF) ;
+- les images du dossier de notes et des dossiers branchés (png, jpg, webp : photo d'un tableau, polycopié, capture d'écran ; 30 Mo au plus). Une image où il y a du texte rejoint le cerveau : elle s'ouvre dans Cortex, avec le texte reconnu en dessous ; une photo sans texte reste dehors.
+
+La recherche trouve ce texte et l'assistant le lit, en sachant qu'il peut contenir des erreurs. Tout se fait sur ton PC avec [Tesseract](https://github.com/naptha/tesseract.js) : rien n'est envoyé. Le texte reconnu reste dans les données locales du PC (`~/.cortex/data/ocr`), jamais dans le dossier de notes : tes autres PC et OneDrive ne voient rien changer, et chaque PC reconnaît ses fichiers de son côté. Un fichier renommé ou déplacé garde son texte. Un fichier « en ligne uniquement » (OneDrive, Google Drive) n'est jamais téléchargé pour ça : ouvre-le et clique « Lire ce fichier », puis « Reconnaître le texte ». Dans Réglages, décoche « Lire les nouveaux scans et images en arrière-plan » pour ne lire que ce que tu demandes ; « Retirer les données de langue » garde le texte déjà reconnu. Compte quelques secondes par page.
+
 ## Terminal intégré
 
 Icône terminal ou **Ctrl+²**. PowerShell (ou ton shell sous Linux/macOS) dans le dossier affiché, redimensionnable, Ctrl+C copie la sélection et Ctrl+V colle. Dans ce terminal, `claude` utilise la connexion Claude de Cortex.
@@ -338,6 +348,7 @@ cortex/
 │   ├── hubs.js          Génération des hubs (par dossier) et thèmes transverses
 │   ├── pdf.js           Extraction texte des PDF (pdf.js) + cache
 │   ├── onlyoffice.js    Éditeur Excel / PowerPoint (ONLYOFFICE) : téléchargement vérifié, serveur sur une origine à part
+│   ├── ocr.js           Reconnaissance du texte (Tesseract) : langues téléchargées à la demande, file d'attente, texte gardé hors du dossier de notes
 │   ├── ai.js            Moteur IA « clé API » (Messages API, boucle d'outils)
 │   ├── ai-claude.js     Moteur IA « compte Claude » (Claude Code headless + MCP)
 │   └── term.js          Terminal (node-pty)
@@ -354,7 +365,7 @@ cortex/
                                                      └─ ai-claude.js ─► Claude Code -p ─► mcp.js ─► vault
 ```
 
-Dépendances principales : marked, DOMPurify, force-graph, 3d-force-graph / three.js, pdf.js, xterm.js, node-pty, @anthropic-ai/sdk, Electron.
+Dépendances principales : marked, DOMPurify, force-graph, 3d-force-graph / three.js, pdf.js, tesseract.js, sharp, xterm.js, node-pty, @anthropic-ai/sdk, Electron.
 
 ## Mode serveur (accès depuis un autre appareil)
 
@@ -383,6 +394,7 @@ Sécurité : Cortex n'écoute que sur ce PC (127.0.0.1) ; une requête qui arriv
 - Une pièce jointe (Gmail ou Outlook) n'est demandée à ta boîte mail que quand tu cliques « Lire » ou « Ranger dans mes notes », ou quand l'assistant la lit : son texte reste quelques minutes en mémoire, jamais sur le disque, et seul ton clic la range dans tes notes (jamais un programme, seulement PDF, documents et textes).
 - Les suppressions vont dans la corbeille (`.trash/` du dossier de notes, ou du dossier branché d'où vient le fichier) : menu du dossier de notes → **Corbeille…**, « Remettre à sa place » le replace dans son dossier. L'assistant ne supprime rien.
 - L'éditeur Excel / PowerPoint (ONLYOFFICE) est du code tiers : il ne se télécharge que si tu le demandes (un commit précis, vérifié par une empreinte), tourne sur **une adresse à part** de ton PC avec une politique qui lui interdit tout réseau, et ne reçoit que le fichier ouvert. Un cadre de Cortex ne peut pas être envoyé sur Internet. Détails et limites : [editor/onlyoffice/README.md](editor/onlyoffice/README.md).
+- La reconnaissance du texte (PDF scannés, images) tourne sur le PC, dans des fils d'exécution sans accès au réseau : ses données de langue ne se téléchargent que si tu le demandes (un commit précis de tessdata_fast, vérifié par une empreinte), et le texte reconnu reste dans les données locales, hors du dossier de notes.
 - Seuls les extraits que l'assistant lit partent chez Anthropic, et uniquement quand tu poses une question.
 - Le téléphone ne lit que ce que le PC a déjà lu (texte d'une note, d'un PDF, d'un document) : il ne fait jamais télécharger un fichier « en ligne uniquement » (une image d'une note non plus), ni ne charge de contenu d'Internet dans une note. Sa note rapide n'écrit qu'une ligne dans la note du jour, sa photo un fichier de `Journal/Photos/` sans métadonnées (ni GPS ni appareil) et sa ligne ; l'assistant ne peut s'en servir.
 - Les conversations avec l'assistant restent dans les données locales du PC, hors du dossier de notes (une réponse peut citer un mail) : l'assistant lui-même ne peut ni les relire ni les supprimer.
@@ -410,3 +422,5 @@ L'interface n'a pas d'étape de build : modifie `public/` et recharge.
 Cortex est sous licence [MIT](LICENSE).
 
 Une exception : le dossier [`editor/onlyoffice/`](editor/onlyoffice/README.md) (la page qui fait tourner l'éditeur Excel / PowerPoint, et le fichier `public/vendor-built/oo-host.js` qui en est construit) est sous [AGPL-3.0](editor/onlyoffice/LICENSE), comme le code d'[onlyoffice-web-comp](https://github.com/electroluxcode/onlyoffice-web-comp) qu'il reprend. L'éditeur ONLYOFFICE lui-même (AGPL-3.0, Ascensio System SIA) n'est ni dans ce dépôt ni dans l'installeur : il est téléchargé chez toi, à ta demande. ONLYOFFICE est une marque d'Ascensio System SIA ; Cortex n'est ni affilié à ONLYOFFICE ni approuvé par lui.
+
+La reconnaissance du texte utilise [tesseract.js](https://github.com/naptha/tesseract.js) et son moteur [tesseract.js-core](https://github.com/naptha/tesseract.js-core) (Apache-2.0, livrés avec l'installeur), et les données de langue [tessdata_fast](https://github.com/tesseract-ocr/tessdata_fast) (Apache-2.0), qui ne sont pas dans l'installeur : elles sont téléchargées chez toi, à ta demande.

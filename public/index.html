@@ -187,6 +187,7 @@
         <div id="pdfPane" class="pdf-pane hidden">
           <div class="pdf-bar">
             <span id="pdfInfo" class="pdf-info"></span>
+            <button id="pdfOcr" class="btn-ghost small hidden" title="Lire le texte des pages scannées, sur ce PC : rien n'est envoyé">Reconnaître le texte (sur ce PC)</button>
             <button id="pdfHistory" class="btn-ghost small" title="Historique des versions (Ctrl+Shift+H)">Historique</button>
             <button id="pdfAsk" class="btn-ghost small">Demander à Claude sur ce PDF</button>
             <button id="pdfReveal" class="head-btn" title="Ouvrir le dossier du fichier"><svg viewBox="0 0 24 24"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2h8.5A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/></svg></button>
@@ -741,6 +742,9 @@
         <!-- Mises à jour de l'application -->
         <section class="prefs-sec" id="prefsUpdates" hidden></section>
 
+        <!-- Reconnaissance du texte : PDF scannés et images (public/app/ocr.js) -->
+        <section class="prefs-sec" id="prefsOcr" hidden></section>
+
         <p class="prefs-help" id="prefsEmpty">Rien à régler pour l'instant.</p>
       </div>
     </div>
@@ -874,6 +878,7 @@
   <script src="/app/reminders.js"></script>
   <script src="/app/updates.js"></script>
   <script src="/app/tray.js"></script>
+  <script src="/app/ocr.js"></script>
   <script src="/app/boot.js"></script>
   <script src="/office-edit.js"></script>
   <script src="/sheet-grid.js"></script>

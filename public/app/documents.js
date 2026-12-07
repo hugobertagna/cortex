@@ -26,7 +26,11 @@ function renderPdfInfo(note) {
     empty: '<span class="warn">PDF scanné : Claude le lira en images</span>',
     error: '<span class="warn">texte illisible</span>',
   }[note.textStatus] || '';
-  $('#pdfInfo').innerHTML = `<b>${note.numPages ? note.numPages + ' pages' : 'PDF'}</b> · ${fmtSize(note.size || 0)} · ${status}`;
+  // text recognition (public/app/ocr.js): pages read on this PC, or « Reconnaître le texte » for a scan
+  const ocr = ocrPdfInfo(note);
+  $('#pdfInfo').innerHTML = `<b>${note.numPages ? note.numPages + ' pages' : 'PDF'}</b> · ${fmtSize(note.size || 0)} · ${ocr.status || status}`;
+  $('#pdfOcr').classList.toggle('hidden', !ocr.button);
+  if (ocr.button) $('#pdfOcr').textContent = ocr.button;
   $('#sbWords').textContent = '';
 }
 $('#pdfAsk').addEventListener('click', () => {
@@ -55,6 +59,7 @@ function docHtml(note) {
   }
   if (note.textStatus === 'pending') return '<div class="doc-cloud"><b>Lecture du document…</b>Quelques secondes.</div>';
   if (note.textStatus === 'error') return `<div class="doc-cloud"><b>Document illisible</b>${esc(note.textError || '')}</div>`;
+  if (note.ocr?.image) return ocrImageHtml(note); // a picture: itself, then the text recognized on this PC (public/app/ocr.js)
   if (note.textStatus === 'empty' || !note.content) return '<div class="doc-cloud"><b>Aucun texte dans ce document</b>(images seulement ?)</div>';
   const t = note.docType;
   if (t === 'xlsx' || t === 'ods' || t === 'csv' || t === 'txt') {
@@ -105,7 +110,8 @@ function showDoc(note) {
 }
 function renderDocInfo(note) {
   const status = { ok: 'texte lisible par Claude', pending: '<span class="warn">lecture en cours…</span>', cloud: '<span class="warn">en ligne uniquement</span>', error: '<span class="warn">illisible</span>', empty: '<span class="warn">pas de texte</span>' }[note.textStatus] || '';
-  $('#docInfo').innerHTML = `<b>${esc(note.typeLabel || note.docType)}</b> · ${fmtSize(note.size || 0)}${note.words ? ' · ' + note.words + ' mots' : ''} · ${status}`;
+  const said = note.ocr?.image ? '<span class="warn">texte reconnu sur ce PC, peut contenir des erreurs</span>' : status;
+  $('#docInfo').innerHTML = `<b>${esc(note.typeLabel || note.docType)}</b> · ${fmtSize(note.size || 0)}${note.words ? ' · ' + note.words + ' mots' : ''} · ${said}`;
 }
 // the text view (all documents but Word, Excel and PowerPoint, and those while they cannot be shown otherwise)
 function showDocText(html, note) {
