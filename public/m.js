@@ -11,13 +11,15 @@ const state = { chatId: newId(), busy: false, ctrl: null, speak: store.get('cort
 const log = $('#log');
 const q = $('#q');
 
+// a longer text stays longer: long enough to be read
 function toast(text, ms = 2600) {
   const t = $('#toast');
   t.textContent = text;
   t.classList.add('show');
   clearTimeout(toast.timer);
-  toast.timer = setTimeout(() => t.classList.remove('show'), ms);
+  toast.timer = setTimeout(() => t.classList.remove('show'), Math.min(Math.max(ms, 1200 + String(text).length * 45), 12000));
 }
+const said = (e) => window.CortexErrors.explain(e, { where: 'phone' }); // « Failed to fetch » -> what to do, in French
 const atBottom = () => log.scrollHeight - log.scrollTop - log.clientHeight < 80;
 const stick = (force) => { if (force || atBottom()) log.scrollTop = log.scrollHeight; };
 const render = (md) => neutralizeRemote(DOMPurify.sanitize(marked.parse(String(md || ''))));
@@ -110,6 +112,7 @@ async function send(text) {
   const body = bot.querySelector('.body');
   let answer = '';
   let needBreak = false;
+  let wrote = false; // a task added or a card prepared by this answer: no « Réessayer » (it would be done twice)
   state.busy = true;
   $('#send').disabled = true;
   state.ctrl = new AbortController();
@@ -138,11 +141,13 @@ async function send(text) {
           body.innerHTML = render(answer);
         } else if (ev.type === 'tool') {
           needBreak = true;
+          if (ev.write) wrote = true;
           steps.insertAdjacentHTML('beforeend', `<div class="step">· ${esc(ev.label)}</div>`);
         } else if (ev.type === 'tool_error') {
-          steps.insertAdjacentHTML('beforeend', `<div class="step err">· ${esc(ev.label)} : ${esc(ev.message)}</div>`);
+          steps.insertAdjacentHTML('beforeend', `<div class="step err">· ${esc(ev.label)} : ${esc(ev.message)}</div>`); // said in French by Cortex
         } else if (ev.type === 'error') {
-          body.insertAdjacentHTML('beforeend', `<div class="error">${esc(ev.message)}</div>`);
+          // already said in French by Cortex: not translated again
+          body.insertAdjacentHTML('beforeend', `<div class="error">${esc(ev.message)}${ev.retry ? ' <button type="button" class="again">Réessayer</button>' : ''}</div>`);
         }
         stick();
       }
@@ -150,12 +155,20 @@ async function send(text) {
     if (!answer.trim() && !body.querySelector('.error')) body.innerHTML = '<span class="typing">(pas de réponse)</span>';
     say(answer);
   } catch (e) {
-    if (e.name !== 'AbortError') body.innerHTML = `<div class="error">${esc(e.message || 'Serveur Cortex injoignable.')}</div>`;
+    // cut off: asked again only if nothing was written yet
+    if (e.name !== 'AbortError') body.innerHTML = `<div class="error">${esc(said(e).message)}${wrote ? ' ' + esc(window.CortexErrors.WROTE) : ' <button type="button" class="again">Réessayer</button>'}</div>`;
   } finally {
     state.busy = false;
     $('#send').disabled = false;
     stick();
   }
+  // « Réessayer » : the failed question and its answer go, the same question is asked again in their place
+  bot.querySelector('.again')?.addEventListener('click', () => {
+    if (state.busy) { toast('Attends la fin de la réponse en cours.'); return; }
+    if (bot.previousElementSibling?.classList.contains('me')) bot.previousElementSibling.remove();
+    bot.remove();
+    send(text);
+  });
 }
 
 // ---------- cartes d'action (mail, rangement de mails, agenda) : rien ne se fait sans ton doigt ----------
@@ -231,7 +244,7 @@ function sendCard(card, a, b) {
       b.disabled = false;
       reset();
       if (err.status === 409) { b.textContent = 'Confirmer l\'envoi'; b.dataset.confirm = '1'; }
-      toast(err.message, 6000);
+      toast(said(err).message, 6000);
     }
   }, 1000);
 }
@@ -296,7 +309,7 @@ log.addEventListener('click', async (e) => {
       delete card.dataset.sending;
       await post('/api/actions/dismiss', { id: a.id });
     }
-  } catch (err) { eventSent.delete(a.id); b.disabled = false; toast(err.message, 5000); }
+  } catch (err) { eventSent.delete(a.id); b.disabled = false; toast(said(err).message, 5000); }
 });
 // ---------- Aujourd'hui : tâches, devoirs et agenda (les cases à cocher des notes, lib/tasks.js) ----------
 const T = window.CortexTasks;
@@ -328,15 +341,22 @@ function eventDays(e) { // les jours (heure du téléphone) que couvre un évén
   for (let d = new Date(s.getFullYear(), s.getMonth(), s.getDate()); d <= end && out.length < 60; d.setDate(d.getDate() + 1)) out.push(T.ymd(d));
   return out;
 }
+// an account that no longer updates (public/errors.js troubles): said here; a new sign-in or password is given on the PC
+function warnings(list) {
+  return window.CortexErrors.troubles(list).map((t) => `<div class="dwarn"><div><b>${esc(t.label)}</b> ${esc(t.text)}`
+    + (t.action === 'sync' ? `<button type="button" data-sync="${esc(t.id)}">Réessayer</button>` : '<small style="display:block;margin-top:4px;color:var(--fg3)">À réparer dans Cortex sur ton PC (fenêtre Comptes).</small>')
+    + '</div></div>').join('');
+}
 async function loadDay() {
   const td = T.ymd(new Date());
   let d;
+  const accounts = fetch('/api/accounts', { headers: { 'X-Cortex': '1' } }).then((r) => (r.ok ? r.json() : [])).catch(() => []);
   try {
     const r = await fetch('/api/dashboard?days=7&from=' + td, { headers: { 'X-Cortex': '1' } });
     d = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(d.error || 'erreur ' + r.status);
   } catch (e) {
-    day.innerHTML = `<p class="dnote">Tes tâches ne se chargent pas (${esc(e.message)}). <button type="button" data-retry>Réessayer</button></p>`;
+    day.innerHTML = `<p class="dnote">Tes tâches ne se chargent pas. ${esc(said(e).message)} <button type="button" data-retry>Réessayer</button></p>`;
     return;
   }
   const now = new Date();
@@ -358,6 +378,7 @@ async function loadDay() {
   let html = `<h2>${esc(now.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }))}</h2>`;
   const dueToday = open.filter((t) => t.due === td).length;
   html += `<p class="sum">${[late.length ? `${late.length} en retard` : '', dueToday ? `${dueToday} à faire aujourd'hui` : ''].filter(Boolean).join(' · ') || (open.length ? `${open.length} tâche${open.length > 1 ? 's' : ''} en attente` : 'Rien à faire pour l\'instant')}</p>`;
+  html += warnings(await accounts);
   if (late.length) html += '<h3 class="late">En retard</h3>' + late.map((t) => task(t, { due: true })).join('');
   let last = td;
   for (let i = 0; i < 7; i++) {
@@ -389,17 +410,25 @@ async function addTask(text) {
     q.value = ''; grow();
     toast(`Ajouté dans ${task.noteTitle || task.note}${task.subject ? ' · ' + task.subject : ''}${task.due ? ' · ' + T.dueLabel(task.due).toLowerCase() : ''}`, 3200);
     loadDay();
-  } catch (e) { toast(e.message, 5000); }
+  } catch (e) { toast(said(e).message, 5000); }
   state.adding = false;
 }
 day.addEventListener('change', async (e) => {
   const t = dayRows[e.target.dataset?.i];
   if (!t) return;
   e.target.closest('.drow').classList.toggle('done', e.target.checked);
-  try { await post('/api/tasks/toggle', { note: t.note, line: t.line, raw: t.raw, done: e.target.checked }); } catch (err) { toast(err.message, 4000); }
+  try { await post('/api/tasks/toggle', { note: t.note, line: t.line, raw: t.raw, done: e.target.checked }); } catch (err) { toast(said(err).message, 4000); }
   loadDay();
 });
-day.addEventListener('click', (e) => { if (e.target.closest('[data-retry]')) loadDay(); });
+day.addEventListener('click', async (e) => {
+  if (e.target.closest('[data-retry]')) loadDay();
+  const s = e.target.closest('[data-sync]');
+  if (s) {
+    s.disabled = true;
+    s.textContent = 'Synchronisation…';
+    try { await post('/api/accounts/sync', { id: s.dataset.sync }); } catch (err) { toast(said(err).message, 5000); s.disabled = false; s.textContent = 'Réessayer'; }
+  }
+});
 
 function listen() {
   const es = new EventSource('/api/events');

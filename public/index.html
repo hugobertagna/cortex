@@ -249,6 +249,9 @@
             </div>
           </header>
 
+          <!-- un compte qui ne se met plus à jour : ce qui se passe et le bouton pour réparer (public/errors.js troubles) -->
+          <div id="dashHealth" class="dash-health" hidden></div>
+
           <form id="dashAdd" class="dash-add" autocomplete="off" novalidate>
             <div class="dash-add-row">
               <svg class="dash-add-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
@@ -710,7 +713,7 @@
 
   <div id="autocomplete" class="autocomplete hidden"></div>
   <div id="ctxMenu" class="ctx hidden"></div>
-  <div id="toast" class="toast hidden"></div>
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
   <script src="/vendor/marked.js"></script>
   <script src="/vendor/purify.js"></script>
@@ -723,6 +726,7 @@
   <script src="/vendor/3d-force-graph.js"></script>
   <script type="module" src="/brain3d.js"></script>
   <script src="/safe-html.js"></script>
+  <script src="/errors.js"></script>
   <script src="/task-parse.js"></script>
   <script src="/sheet-calc.js"></script>
   <script src="/tabs.js"></script>
