@@ -3,6 +3,7 @@
 // PC (localStorage, applied before the first paint, « Comme le système » live, printing in the light theme), the
 // application is told (preload), the phone page and the login page follow the system. Then the page in Chromium.
 'use strict';
+/* global document, window, getComputedStyle, CortexTheme, openNote, openPrefs, setPanel, setRightTab -- dans page.evaluate, côté page */
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');

@@ -139,9 +139,4 @@ module.exports = [
     languageOptions: { sourceType: 'module', parserOptions: { ecmaFeatures: { jsx: true } }, globals: browser },
     rules: { 'no-unused-vars': ['error', { args: 'none', caughtErrors: 'none', ignoreRestSiblings: true, varsIgnorePattern: '^[A-Z]' }] },
   },
-  {
-    // TEMPORAIRE, à corriger après la fusion des branches en cours : un \[ inutile (sans effet) dans une regex
-    files: ['public/app/editor-tools.js'],
-    rules: { 'no-useless-escape': 'off' },
-  },
 ];

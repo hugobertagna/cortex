@@ -136,7 +136,7 @@ function updateAutocomplete() {
   const ed = $('#editor');
   const pos = ed.selectionStart;
   const before = ed.value.slice(Math.max(0, pos - 200), pos);
-  let m = before.match(/\[\[([^\]\[\n|#]*)$/);
+  let m = before.match(/\[\[([^\][\n|#]*)$/);
   if (m) {
     const q = m[1].toLowerCase();
     let items = state.notes.filter((n) => !n.isTemplate && (n.id.toLowerCase().includes(q))).sort((a, b) => {
