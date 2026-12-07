@@ -32,14 +32,15 @@ function hoodiecrow() {
 }
 
 // the page's own scripts, in the order public/index.html loads them (read from it, never a list kept here):
-// [{ src: '/app/core.js', file: 'public/app/core.js', text }]. prefix: only the addresses that start with it,
+// [{ src: '/app/core.js', file: 'public/app/core.js', text, module }]. prefix: only the addresses that start with it,
 // '/app/' = the scripts of the page itself (public/app/, what public/app.js used to be). Not the /vendor/ ones.
-function pageScripts(prefix = '/') {
-  const html = fs.readFileSync(path.join(repo, 'public', 'index.html'), 'utf8');
-  const list = [...html.matchAll(/<script\b[^>]*\ssrc="(\/[^"]+\.m?js)"/g)].map((m) => m[1])
-    .filter((src) => src.startsWith(prefix) && !src.startsWith('/vendor/'))
-    .map((src) => ({ src, file: 'public' + src, text: fs.readFileSync(path.join(repo, 'public', ...src.slice(1).split('/')), 'utf8').replace(/\r\n/g, '\n') }));
-  if (!list.length) throw new Error(`aucun script ${prefix}… dans public/index.html`);
+// module: a <script type="module"> (run after the others, with its own scope). page: 'm.html' for the phone's page.
+function pageScripts(prefix = '/', page = 'index.html') {
+  const html = fs.readFileSync(path.join(repo, 'public', page), 'utf8');
+  const list = [...html.matchAll(/<script\b([^>]*)\ssrc="(\/[^"]+\.m?js)"/g)].map((m) => ({ src: m[2], module: /\btype="module"/.test(m[1]) }))
+    .filter(({ src }) => src.startsWith(prefix) && !src.startsWith('/vendor/'))
+    .map(({ src, module }) => ({ src, file: 'public' + src, text: fs.readFileSync(path.join(repo, 'public', ...src.slice(1).split('/')), 'utf8').replace(/\r\n/g, '\n'), module }));
+  if (!list.length) throw new Error(`aucun script ${prefix}… dans public/${page}`);
   return list;
 }
 // their text, one after the other in that order
