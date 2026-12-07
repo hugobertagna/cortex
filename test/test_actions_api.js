@@ -49,7 +49,10 @@ const { dataDir } = require(repo + '/lib/items');
     calDavCreate: async (o) => { out.cal.push(['create', o]); agenda = [...agenda, { uid: o.uid, start: '2026-12-15T17:00:00.000Z', end: '2026-12-15T18:00:00.000Z', summary: 'Conseil de classe', calendar: 'Maison' }]; },
     calDavUpdate: async (o) => { out.cal.push(['update', o]); },
     calDavDelete: async (o) => { out.cal.push(['delete', o]); agenda = agenda.filter((e) => e.uid !== o.uid); } };
-  srv.vault.notes.get('Nuage.txt').textStatus = 'cloud'; // a OneDrive file that is online only
+  // a OneDrive file that is online only: marked once the reading of the files at startup is over,
+  // which would otherwise mark it back as read (at once where no attribute is checked, as on Linux)
+  await new Promise((r) => { const t = setInterval(() => { if (!srv.vault.pdfWorking) { clearInterval(t); r(); } }, 20); });
+  srv.vault.notes.get('Nuage.txt').textStatus = 'cloud';
 
   const api = async (p, method = 'GET', body, headers = {}) => {
     const r = await fetch(srv.url + p, { method, headers: method === 'GET' ? {} : { 'X-Cortex': '1', 'Content-Type': 'application/json', ...headers }, body: body ? JSON.stringify(body) : undefined });

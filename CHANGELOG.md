@@ -5,6 +5,9 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 
 ## [Non publié]
 
+### Corrigé
+- **Tests** : la suite des cartes d'action (`actions_api`) ne dépend plus de la lenteur de Windows pour marquer un fichier « en ligne uniquement » ; elle passait sous Windows mais échouait toujours sous Linux.
+
 ## [1.8.0] - 2026-12-07
 
 ### Ajouté
