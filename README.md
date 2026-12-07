@@ -65,6 +65,7 @@ Tout reste en fichiers `.md` (et `.pdf`) sur ton disque : aucun compte obligatoi
 | ≈ **Recherche par le sens** | Optionnelle et 100 % locale : retrouve une note par son sujet même avec d'autres mots (« où sont sauvegardés mes fichiers ? » → ta note sur restic). Un modèle multilingue (~280 Mo, téléchargé une fois) tourne sur ton PC ; l'assistant s'en sert aussi. |
 | ↺ **Historique des versions** | Chaque note garde ses versions précédentes (au plus une toutes les 10 min pendant la frappe, toujours avant une modif de l'IA ou hors de Cortex) : comparaison ligne à ligne et restauration en un clic. |
 | ☑ **Tableau de bord** | La page d'accueil : ta semaine en colonnes (agenda, tâches, devoirs, retards), les devoirs par matière, les tâches par échéance, les projets et leur avancement. Ajout rapide en français (« DM de maths pour jeudi »), au clavier, à la voix ou par l'assistant. Une tâche reste une case à cocher Markdown dans tes notes (`- [ ] texte 📅 2026-12-10`, compatible Obsidian Tasks). Si un compte (Gmail, agenda, Drive) ne se met plus à jour, une ligne le dit avec le bouton qui répare : Reconnecter, Changer le mot de passe, Changer le lien ou Réessayer. |
+| 🎒 **École** | Les contrôles des trois semaines à venir sur l'accueil, avec « Prévoir les révisions » et « Interroge-moi » ; les vacances scolaires de ta zone, les jours fériés, l'emploi du temps Pronote (lien iCal) dont les cours sont regroupés en une ligne par jour. |
 | 📅 **Journal** | Calendrier des notes du jour : jours avec note, jours d'activité, « ce jour-là » (notes modifiées), création d'une note pour n'importe quelle date. |
 | 🔗 **MCP** | Serveur MCP `cortex-brain` : Claude Code, Claude Desktop ou Cursor utilisent ton vault comme mémoire. |
 | 💻 **Terminal intégré** | Vrai PowerShell/bash dans l'app (Ctrl+²), ouvert dans le dossier affiché. |
@@ -175,6 +176,13 @@ Panneau de droite → **Assistant** (ou **Ctrl+Shift+A**). Claude répond **à p
 L'assistant lit ton tableau de bord (`list_tasks`), y ajoute une tâche ou un devoir quand tu le lui demandes (`add_task` : « note que j'ai un DM de maths pour jeudi ») et coche ce que tu as fait (`complete_task`). Une tâche est une simple case à cocher dans tes notes, que tu peux décocher, déplacer ou retrouver dans l'historique : elle est donc écrite tout de suite, sans carte à valider. Garde-fous : rien pendant l'entretien du profil, 40 ajouts par heure au plus, et une demande lue dans un mail ou une page web n'est pas une demande de ta part.
 
 Le format, si tu écris tes tâches à la main : `- [ ] Rendre le dossier ⏫ 📅 2026-12-10 #devoir`. `📅` donne l'échéance, `⏫` marque l'important, `✅ date` est ajouté quand tu coches. La note `Devoirs` range les devoirs sous un titre par matière ; une note du dossier `Projets` (ou avec `type: projet` dans son frontmatter, `statut` et `echeance` en option) est un projet.
+
+### École : contrôles, vacances, Pronote
+
+- **Contrôles** : un devoir ou un événement appelé « Contrôle », « DS », « Interro », « Évaluation », « Bac blanc »… est repris sur l'accueil pendant les trois semaines qui le précèdent. « Prévoir les révisions » ajoute deux devoirs « Réviser : … » (trois jours avant et la veille) ; « Interroge-moi » demande à l'assistant de te faire réviser à partir de tes notes. L'outil `my_day` les donne aussi à un assistant branché par MCP.
+- **Vacances scolaires** : Comptes → **École**, ta zone. Cortex lit le fichier public du calendrier scolaire de l'Éducation nationale (jeu de données de `data.education.gouv.fr`, servi par Opendatasoft), qui ne contient rien sur toi.
+- **Jours fériés** : calculés sur le PC (métropole, ou Alsace-Moselle avec le Vendredi saint et le 26 décembre), à cacher depuis le même formulaire.
+- **Pronote** : par le lien iCal de l'emploi du temps (icône d'export de Pronote, si l'établissement l'a activée). Jamais le mot de passe de Pronote ni de l'ENT. Les cours d'une journée sont regroupés sur l'accueil et sur le téléphone.
 
 ### Actions : mails et agenda (moteur compte Claude)
 
@@ -314,6 +322,7 @@ Sécurité : Cortex n'écoute que sur ce PC (127.0.0.1) ; une requête qui arriv
 - Les suppressions vont dans la corbeille (`.trash/` du dossier de notes, ou du dossier branché d'où vient le fichier) : menu du dossier de notes → **Corbeille…**, « Remettre à sa place » le replace dans son dossier. L'assistant ne supprime rien.
 - L'éditeur Excel / PowerPoint (ONLYOFFICE) est du code tiers : il ne se télécharge que si tu le demandes (un commit précis, vérifié par une empreinte), tourne sur **une adresse à part** de ton PC avec une politique qui lui interdit tout réseau, et ne reçoit que le fichier ouvert. Un cadre de Cortex ne peut pas être envoyé sur Internet. Détails et limites : [editor/onlyoffice/README.md](editor/onlyoffice/README.md).
 - Seuls les extraits que l'assistant lit partent chez Anthropic, et uniquement quand tu poses une question.
+- Les vacances scolaires viennent d'un fichier public, le même pour tous les élèves d'une zone : Cortex n'envoie rien pour l'obtenir. Les jours fériés sont calculés sur le PC.
 
 ## Développement
 

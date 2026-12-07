@@ -67,7 +67,7 @@ const TOOLS = [
   },
   {
     name: 'my_day',
-    description: "The user's day in ONE call, for anything about their schedule or what they have to do: today's date and time, today's agenda, the events of the next days, the tasks and homework that are late, due today and due this week, their projects, and the mails received in the last two days. Start here for \"qu'est-ce que j'ai aujourd'hui ?\", a morning brief, planning the week, or before proposing a date.",
+    description: "The user's day in ONE call, for anything about their schedule or what they have to do: today's date and time, today's agenda, the events of the next days, the tasks and homework that are late, due today and due this week, the French public holidays of these days, the tests (contrôles) of the next three weeks, their projects, and the mails received in the last two days. Start here for \"qu'est-ce que j'ai aujourd'hui ?\", a morning brief, planning the week, or before proposing a date.",
     inputSchema: {
       type: 'object',
       properties: {

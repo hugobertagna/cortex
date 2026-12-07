@@ -325,6 +325,26 @@ kbd { font: 10.5px var(--mono); color: var(--fg3); border: 1px solid var(--line2
 .nowline::after { content: ''; flex: 1; height: 1px; background: rgba(201,195,255,.45); }
 .day-sep { height: 1px; background: var(--line2); margin: 5px 0 3px; }
 
+/* school: a public holiday under the day, the lessons of a timetable grouped, the tests to come */
+.day-head .dferie { margin-left: auto; color: var(--med); font-size: 10.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.dash-sum .ferie { color: var(--med); font-weight: 600; }
+.ev.lessons .w { color: var(--fg2); }
+.ev.lessons .w b { color: var(--fg); font-weight: 600; }
+.ev.lessons.over .w b { color: var(--muted); }
+.dash-exams { display: flex; flex-direction: column; gap: 2px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg1); padding: 4px; }
+.xrow { display: grid; grid-template-columns: 104px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 5px 6px 5px 10px; border-radius: 8px; }
+.xrow:hover { background: var(--bg2); }
+.xwhen { font-size: 12.5px; font-weight: 600; color: var(--fg2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.xwhen.soon { color: var(--accent); }
+.xwhen.now { color: var(--late); }
+.xbody { min-width: 0; display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.xtitle { background: none; border: 0; padding: 0; color: var(--fg); font-size: 13px; text-align: left; min-width: 0; overflow-wrap: anywhere; }
+.xtitle:hover { text-decoration: underline; text-underline-offset: 3px; }
+.xdate { color: var(--muted); font-size: 11.5px; white-space: nowrap; }
+.xacts { display: flex; align-items: center; gap: 4px; }
+.xok { color: var(--fg3); font-size: 12px; padding: 0 8px; white-space: nowrap; }
+@container dash (max-width: 640px) { .xrow { grid-template-columns: 1fr; gap: 4px; } .xacts { margin-left: -8px; } }
+
 /* a task row */
 .trow { display: flex; align-items: flex-start; gap: 9px; padding: 4px 4px; border-radius: 7px; min-width: 0; }
 .trow:hover { background: var(--bg2); }
@@ -523,8 +543,10 @@ kbd { font: 10.5px var(--mono); color: var(--fg3); border: 1px solid var(--line2
 .acc-form ol { margin: 0; padding-left: 18px; line-height: 1.65; }
 .acc-form a { color: var(--link); }
 .acc-form label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--fg3); }
-.acc-form input { background: var(--bg); border: 1px solid var(--line2); border-radius: 7px; padding: 7px 9px; outline: none; color: var(--fg); font: inherit; }
-.acc-form input:focus { border-color: var(--fg3); }
+.acc-form input, .acc-form select { background: var(--bg); border: 1px solid var(--line2); border-radius: 7px; padding: 7px 9px; outline: none; color: var(--fg); font: inherit; }
+.acc-form select { cursor: pointer; text-overflow: ellipsis; }
+.acc-form select option { background: var(--bg2); color: var(--fg); }
+.acc-form input:focus, .acc-form select:focus { border-color: var(--fg3); }
 .acc-form .row { display: flex; gap: 8px; align-items: center; }
 .acc-form .msg { font-size: 12px; }
 .acc-form .msg.err { color: var(--crit); } .acc-form .msg.ok { color: var(--ok); }

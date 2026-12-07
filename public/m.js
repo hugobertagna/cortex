@@ -331,6 +331,8 @@ log.addEventListener('click', async (e) => {
 const T = window.CortexTasks;
 const day = $('#day');
 let dayRows = [];
+let dayExams = []; // the tests on screen, by data-plan / data-quiz
+const lessonsOpen = new Set(); // the days whose lessons are shown, kept when the view is drawn again
 const submit = (text) => (state.view === 'day' ? addTask(text) : send(text));
 function setView(v) {
   state.view = v === 'day' ? 'day' : 'chat';
@@ -391,10 +393,31 @@ async function loadDay() {
   const late = open.filter((t) => t.due && t.due < td);
   const byDay = new Map();
   for (const e of d.events || []) for (const k of eventDays(e)) { if (!byDay.has(k)) byDay.set(k, []); byDay.get(k).push(e); }
+  const holidays = new Map((d.holidays || []).map((h) => [h.date, h.name]));
+  // the lessons of a timetable (Pronote) in one line that opens; a test written there stays on its own
+  const S = window.CortexSchool;
+  const isLesson = (e) => e.lesson && !e.allDay && !S.isExam(e.title, { lesson: true });
+  const lessons = (list, ymd) => {
+    if (list.length < 2) return list.map((e) => event(e, ymd)).join('');
+    const end = list.reduce((m, x) => (new Date(x.end || x.start) > new Date(m) ? x.end || x.start : m), list[0].end || list[0].start);
+    const names = [...new Set(list.map((x) => x.title))];
+    return `<details class="dles" data-day="${ymd}"${lessonsOpen.has(ymd) ? ' open' : ''}><summary class="drow"><span class="tm">${hm(list[0].start)}</span><span class="tx">${list.length} cours jusqu'à ${hm(end)}<small>${esc(names.slice(0, 4).join(', ') + (names.length > 4 ? '…' : ''))}</small></span></summary>`
+      + list.map((e) => event(e, ymd)).join('') + '</details>';
+  };
   let html = `<h2>${esc(now.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }))}</h2>`;
   const dueToday = open.filter((t) => t.due === td).length;
-  html += `<p class="sum">${[late.length ? `${late.length} en retard` : '', dueToday ? `${dueToday} à faire aujourd'hui` : ''].filter(Boolean).join(' · ') || (open.length ? `${open.length} tâche${open.length > 1 ? 's' : ''} en attente` : 'Rien à faire pour l\'instant')}</p>`;
+  const ferie = holidays.get(td);
+  html += `<p class="sum">${ferie ? `<span class="hol">Férié · ${esc(ferie)}</span> · ` : ''}${[late.length ? `${late.length} en retard` : '', dueToday ? `${dueToday} à faire aujourd'hui` : ''].filter(Boolean).join(' · ') || (open.length ? `${open.length} tâche${open.length > 1 ? 's' : ''} en attente` : 'Rien à faire pour l\'instant')}</p>`;
   html += warnings(await accounts);
+  // the tests of the next three weeks (lib/school.js): when, revisions, « Interroge-moi »
+  dayExams = d.exams || [];
+  if (dayExams.length) {
+    html += '<h3>Contrôles</h3>' + dayExams.map((x, i) => {
+      const todo = x.revisions.filter((k) => !x.planned.includes(k));
+      return `<div class="drow xm"><span class="tm x${x.date === td ? ' now' : ''}">${esc(x.countdown)}</span><span class="tx">${x.subject ? `<b style="--h:${hueOf(x.subject)}">${esc(x.subject)}</b>` : ''}${esc(x.title)}<small>${esc(new Date(x.date + 'T12:00:00').toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' }))}${x.time ? ' · ' + hm(x.time) : ''}</small></span>`
+        + `<span class="xb">${todo.length ? `<button type="button" data-plan="${i}">Prévoir les révisions</button>` : x.revisions.length ? '<small>Révisions prévues</small>' : ''}<button type="button" data-quiz="${i}">Interroge-moi</button></span></div>`;
+    }).join('');
+  }
   if (late.length) html += '<h3 class="late">En retard</h3>' + late.map((t) => task(t, { due: true })).join('');
   let last = td;
   for (let i = 0; i < 7; i++) {
@@ -403,9 +426,12 @@ async function loadDay() {
     last = ymd;
     const evs = (byDay.get(ymd) || []).slice().sort((a, b) => (a.allDay === b.allDay ? a.start.localeCompare(b.start) : a.allDay ? -1 : 1));
     const mine = tasks.filter((t) => t.due === ymd).sort((a, b) => Number(a.done) - Number(b.done));
-    if (!evs.length && !mine.length && i) continue;
-    html += `<h3${i ? '' : ' class="now"'}>${i === 0 ? "Aujourd'hui" : i === 1 ? 'Demain' : esc(date.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric' }))}</h3>`;
-    html += evs.map((e) => event(e, ymd)).join('') + mine.map((t) => task(t)).join('');
+    const hol = holidays.get(ymd);
+    if (!evs.length && !mine.length && !hol && i) continue;
+    html += `<h3${i ? '' : ' class="now"'}>${i === 0 ? "Aujourd'hui" : i === 1 ? 'Demain' : esc(date.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric' }))}${hol ? ` <span class="hol">· ${esc(hol)}, férié</span>` : ''}</h3>`;
+    const les = evs.filter(isLesson);
+    const at = les.length ? evs.indexOf(les[0]) : -1;
+    html += evs.map((e, k) => (isLesson(e) ? (k === at ? lessons(les, ymd) : '') : event(e, ymd))).join('') + mine.map((t) => task(t)).join('');
     if (!evs.length && !mine.length) html += '<p class="dnote" style="margin-top:4px">Rien de prévu.</p>';
   }
   const later = open.filter((t) => t.due && t.due > last);
@@ -436,8 +462,35 @@ day.addEventListener('change', async (e) => {
   try { await post('/api/tasks/toggle', { note: t.note, line: t.line, raw: t.raw, done: e.target.checked }); } catch (err) { toast(said(err).message, 4000); }
   loadDay();
 });
+// the lessons of a day stay shown when the view is drawn again (a task ticked, a sync): 'toggle' does not bubble
+day.addEventListener('toggle', (e) => {
+  const d = e.target;
+  if (!d.matches?.('details.dles')) return;
+  if (d.open) lessonsOpen.add(d.dataset.day); else lessonsOpen.delete(d.dataset.day);
+}, true);
 day.addEventListener('click', async (e) => {
   if (e.target.closest('[data-retry]')) loadDay();
+  const plan = e.target.closest('[data-plan]');
+  if (plan) {
+    const x = dayExams[plan.dataset.plan];
+    plan.disabled = true;
+    try {
+      const r = await post('/api/school/revisions', { key: x.key });
+      toast(r.added ? `Révisions ajoutées : ${r.days.map((k) => T.dueLabel(k).toLowerCase()).join(' et ')}` : 'Les révisions étaient déjà prévues.', 3500);
+    } catch (err) { toast(said(err).message, 5000); }
+    loadDay();
+    return;
+  }
+  const quiz = e.target.closest('[data-quiz]');
+  if (quiz) {
+    const text = window.CortexSchool.quizPrompt(dayExams[quiz.dataset.quiz], T.ymd(new Date()));
+    if (q.value.trim() && q.value.trim() !== text) { toast(state.view === 'day' ? 'Ajoute d\'abord la tâche en cours, ou efface-la.' : 'Envoie d\'abord ta question en cours, ou efface-la.', 3500); return; }
+    setView('chat');
+    // the assistant still answers: the question waits in the box (send() would drop it)
+    if (state.busy) { q.value = text; grow(); toast("L'assistant répond encore : ta demande t'attend dans la case.", 3500); return; }
+    send(text);
+    return;
+  }
   const s = e.target.closest('[data-sync]');
   if (s) {
     s.disabled = true;
