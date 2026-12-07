@@ -286,7 +286,7 @@ assert.throws(() => T.addProject(vault, ' / '), /Donne un nom/);
     const arg = (args, name) => args[args.indexOf(name) + 1];
     const tools = (mode) => arg(aiClaude.buildArgs({ vault: srv.vault, chatId: 'c', mode }), '--allowedTools').split(',');
     for (const t of ['list_tasks', 'add_task', 'complete_task']) assert.ok(tools('chat').includes('mcp__cortex__' + t), t);
-    assert.ok(tools('interview').includes('mcp__cortex__list_tasks'));
+    assert.ok(!tools('interview').includes('mcp__cortex__list_tasks'), 'the interview reads the profile only');
     assert.ok(!tools('interview').includes('mcp__cortex__add_task') && !tools('interview').includes('mcp__cortex__complete_task'));
     assert.ok(arg(aiClaude.buildArgs({ vault: srv.vault, chatId: 'c', mode: 'interview' }), '--disallowedTools').includes('mcp__cortex__add_task'));
     assert.match(arg(aiClaude.buildArgs({ vault: srv.vault, chatId: 'c' }), '--system-prompt'), /add_task l'écrit tout de suite/);

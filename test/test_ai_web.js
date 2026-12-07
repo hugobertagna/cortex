@@ -84,7 +84,7 @@ assert.ok(!/une seule question à la fois/.test(arg(ch, '--system-prompt')));
 assert.deepStrictEqual(W.fetchRules(['caf.fr']), ['WebFetch(domain:caf.fr)', 'WebFetch(domain:*.caf.fr)']);
 // review I3: no web during the interview (a page must never be able to write the profile)
 const ivw = buildArgs({ vault, chatId: 'c', mode: 'interview', web: { enabled: true, sites: ['caf.fr'] } });
-assert.strictEqual(arg(ivw, '--tools'), 'Read');
+assert.strictEqual(arg(ivw, '--tools'), '', 'not even the files: the interview reads the profile only');
 assert.ok(!ivw.join(' ').includes('WebSearch'));
 
 console.log('ai web: OK');

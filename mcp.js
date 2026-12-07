@@ -34,6 +34,20 @@ async function driveAlso(query, folder) {
   } catch { return []; }
 }
 
+// the interview « Compléter mon profil » writes the profile without a click: read_note then reads Moi and its
+// fiches only (lib/ai-claude.js allows no other tool). Asked to the running app; when it cannot answer for a
+// conversation of Cortex, the interview is assumed (closed rather than open).
+async function inInterview() {
+  const chat = process.env.CORTEX_CHAT_ID;
+  const base = process.env.CORTEX_API_URL;
+  if (!chat || !base) return false; // another MCP client (Claude Desktop, Cursor…): no interview there
+  try {
+    const r = await fetch(`${base}/api/ai/interview`, { headers: { 'X-Cortex': '1', 'X-Cortex-Chat': chat }, signal: AbortSignal.timeout(5000) });
+    return r.ok ? (await r.json()).interview !== false : true;
+  } catch { return true; }
+}
+const isProfileNote = (id) => id === 'Moi' || String(id).startsWith('Moi/');
+
 const TOOLS = [
   {
     name: 'brain_overview',
@@ -492,6 +506,7 @@ async function callTool(name, a = {}) {
       return withDrive(vault.search(a.query, { limit: a.limit || 20, folder: a.folder }), await driveAlso(a.query, a.folder));
     case 'read_note': {
       const n = vault.read(a.id);
+      if ((!n || !isProfileNote(n.id)) && await inInterview()) throw new Error("Pendant l'entretien, read_note ne lit que la note Moi et ses fiches « Moi/… ».");
       if (!n) {
         const sugg = vault.search(String(a.id).split('/').pop(), { limit: 5 }).map((s) => s.id);
         throw new Error(`Note "${a.id}" not found.${sugg.length ? ' Did you mean: ' + sugg.join(', ') : ''}`);

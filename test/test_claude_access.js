@@ -31,7 +31,7 @@ for (const mode of ['chat', 'interview']) {
   assert.ok(args.includes('--strict-mcp-config'), mode + ' : seul le serveur MCP de Cortex');
   assert.strictEqual(arg(args, '--permission-mode'), 'dontAsk', mode + ' : ce qui n\'est pas listé est refusé');
   assert.strictEqual(arg(args, '--setting-sources'), '', mode + ' : aucun réglage du PC');
-  assert.strictEqual(arg(args, '--tools'), 'Read', mode + ' : un seul outil intégré, la lecture');
+  assert.strictEqual(arg(args, '--tools'), mode === 'chat' ? 'Read' : '', mode + ' : un seul outil intégré, la lecture (aucun pendant l\'entretien)');
   const allowed = arg(args, '--allowedTools').split(',');
   assert.deepStrictEqual(allowed.filter((t) => !own(t)), [], mode + ' : rien d\'autre que les outils de Cortex et la lecture du dossier de notes');
   const servers = Object.keys(JSON.parse(fs.readFileSync(arg(args, '--mcp-config'), 'utf8')).mcpServers);
