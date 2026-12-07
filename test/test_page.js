@@ -129,8 +129,12 @@ const until = async (fn, what, ms = 5000) => {
     await page.click('#aiConvs');
     await page.waitForTimeout(300);
     if (await shown('#aiChatsClose')) await page.click('#aiChatsClose');
-    await page.fill('#aiInput', 'Rien ne part : la question n\'est jamais envoyée.');
-    await page.fill('#aiInput', '');
+    // without an engine (no Claude account nor key, as in the CI) the list of conversations has no close button
+    if (!(await shown('#aiInput'))) { await page.click('#aiConvs'); await page.waitForTimeout(200); } // the list again
+    if (await shown('#aiInput')) {
+      await page.fill('#aiInput', 'Rien ne part : la question n\'est jamais envoyée.');
+      await page.fill('#aiInput', '');
+    }
 
     step = 'comptes';
     await page.click('#actAccounts');

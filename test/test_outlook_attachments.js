@@ -269,6 +269,8 @@ srvMs.listen(0, '127.0.0.1', async () => {
     r = await call('/api/mail/attachment/save', { id: ctr, n: 0 });
     assert.deepStrictEqual([r.status, r.id], [200, 'Pièces jointes/Contrat.docx'], r.error);
     assert.ok(fs.readFileSync(path.join(root, 'Pièces jointes', 'Contrat.docx')).equals(DOCX));
+    // the text of a document is read by the vault's queue, after the answer (slower on Windows)
+    for (let i = 0; i < 100 && !srv.vault.search('audit de sécurité').some((x) => x.id === 'Pièces jointes/Contrat.docx'); i++) await new Promise((r) => setTimeout(r, 50));
     assert.ok(srv.vault.search('audit de sécurité').some((x) => x.id === 'Pièces jointes/Contrat.docx'), 'it joins the brain');
     assert.match((await call('/api/mail/attachment/save', { id, n: 2 })).error, /Seuls les PDF/);
     assert.ok(!fs.existsSync(path.join(root, 'Pièces jointes', 'setup.exe')));
