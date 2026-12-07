@@ -60,14 +60,24 @@ const prettyPath = (path) => {
 const FOLDER_ICON = '<svg class="ico" viewBox="0 0 24 24"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2h8.5A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/></svg>';
 const NOTE_ICON = '<svg class="ico" viewBox="0 0 24 24"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5"/></svg>';
 
+// the commands the switcher also offers, found by one of their words (typed from the start: « bil », « semaine »)
+const SW_COMMANDS = [
+  { label: 'Bilan de la semaine', words: ['bilan', 'semaine', 'revue', 'hebdo'], run: () => openWeekly() },
+];
+const swCommands = (q) => {
+  const w = q.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').split(/\s+/).filter(Boolean);
+  return w.length && w[0].length >= 3 ? SW_COMMANDS.filter((c) => w.every((x) => c.words.some((k) => k.startsWith(x)))).map((c) => ({ cmd: c })) : [];
+};
 function renderSwitcher() {
   const q = $('#switcherInput').value.trim();
   let items;
   if (!q) items = state.recent.filter((id) => state.byId.has(id)).slice(0, 15).map((id) => ({ id }));
-  else items = findEntries(q, '', 40);
+  else items = [...swCommands(q), ...findEntries(q, '', 40)];
   if (q && !resolve(q)) items.push({ create: q });
   sw.items = items; sw.sel = 0;
-  $('#switcherList').innerHTML = (!q ? '<div class="sw-hint">Récents · tape pour chercher notes et dossiers</div>' : '') + items.map((it, i) => it.create
+  $('#switcherList').innerHTML = (!q ? '<div class="sw-hint">Récents · tape pour chercher notes et dossiers</div>' : '') + items.map((it, i) => it.cmd
+    ? `<div class="sw-item cmd ${i === 0 ? 'sel' : ''}" data-i="${i}">${icon('calendar')}${esc(it.cmd.label)}<small>Commande</small></div>`
+    : it.create
     ? `<div class="sw-item create ${i === 0 ? 'sel' : ''}" data-i="${i}">+ Créer la note « ${esc(it.create)} »</div>`
     : it.folder
       ? `<div class="sw-item ${i === 0 ? 'sel' : ''}" data-i="${i}">${FOLDER_ICON}${esc(it.folder.split('/').pop())}<small>${esc(prettyPath(it.folder.split('/').slice(0, -1).join('/')))}</small></div>`
@@ -77,7 +87,8 @@ function pickSwitcher(i) {
   const it = sw.items[i];
   $('#switcher').classList.add('hidden');
   if (!it) return;
-  if (it.create) createNote(it.create, { folder: state.current?.data?.folder });
+  if (it.cmd) it.cmd.run();
+  else if (it.create) createNote(it.create, { folder: state.current?.data?.folder });
   else if (it.folder) { switchView('files'); setScope(it.folder); }
   else openNote(it.id, { pin: true }); // picked by name: a tab that stays
 }

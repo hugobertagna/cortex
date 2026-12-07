@@ -87,6 +87,7 @@ function actionCard(a) {
     const where = a.folder ? `${prettyPath(a.folder)}${a.newFolder ? ' (nouveau dossier)' : ''}` : 'dossier de notes';
     return `${open}<div class="psugg-head"><span>Note · ${esc(where)}</span></div>
       <input data-f="title" value="${esc(a.title)}" aria-label="Nom de la note" placeholder="Nom de la note">
+      <input data-f="folder" value="${esc(a.folder)}" aria-label="Dossier de la note" placeholder="Dossier (vide : à la racine du dossier de notes)" style="margin-top:4px">
       <textarea data-f="body" class="psugg-note" aria-label="Texte de la note">${esc(a.body)}</textarea>
       ${a.renamed ? `<div class="psugg-why">Une note porte déjà ce nom : celle-ci s'appellera « ${esc(a.target.split('/').pop())} », l'autre ne change pas.</div>` : ''}
       <div class="psugg-actions"><button data-act="note" class="go">Enregistrer dans mes notes</button><button data-act="copy-note">Copier</button>${ignore}</div></div>`;
@@ -201,7 +202,7 @@ $('#aiActions').addEventListener('click', async (e) => {
     } else if (act === 'send') sendMailCard(card, a, b, b.dataset.confirm === '1');
     else if (act === 'note') {
       b.disabled = true;
-      const r = await api('/api/actions/note', { method: 'POST', body: { id: a.id, title: field('title'), body: field('body') } });
+      const r = await api('/api/actions/note', { method: 'POST', body: { id: a.id, title: field('title'), folder: field('folder'), body: field('body') } });
       await loadNotes();
       const name = r.id.split('/').pop();
       toast(`Note « ${name} » enregistrée${r.renamed ? ' (sous ce nom : le sien était déjà pris)' : ''}.`, 7000, { label: 'Ouvrir', run: () => openNote(r.id, { pin: true }) });

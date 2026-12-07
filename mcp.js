@@ -12,6 +12,7 @@ const { readMachines, thisMachine } = require('./lib/machine');
 const officeTools = require('./lib/office-tools');
 const tasksLib = require('./lib/tasks');
 const brief = require('./lib/brief');
+const weekly = require('./lib/weekly');
 const { withDrive } = require('./lib/search');
 
 const args = process.argv.slice(2);
@@ -73,6 +74,16 @@ const TOOLS = [
       properties: {
         date: { type: 'string', description: 'YYYY-MM-DD: the day to look at (default: today)' },
         days: { type: 'number', description: 'How many days ahead, from that day (default 7, max 31)' },
+      },
+    },
+  },
+  {
+    name: 'weekly_review',
+    description: "The review of one week (« bilan de la semaine », Monday to Sunday, local time), read only: the tasks and homework ticked that week, the events that took place, the tasks still late, what is due the week after, the next week's events, tests (with their revisions) and projects with open tasks, the flashcards to review, the notes written that week, and a Markdown draft of the review. For « fais mon bilan », a weekly review, or planning the next week. To save it, prepare a note card (prepare_action, type \"note\", folder \"Journal/Bilans\"): the user saves it.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        week: { type: 'string', description: 'YYYY-MM-DD: any day of the week (default: this week; on Monday morning, the week that just ended)' },
       },
     },
   },
@@ -335,6 +346,7 @@ async function callTool(name, a = {}) {
       return { count: list.length, events: list.slice(0, 150).map((e) => ({ ...e, start: new Date(e.start).toLocaleString('fr-FR'), end: e.end ? new Date(e.end).toLocaleString('fr-FR') : null })) };
     }
     case 'my_day': return brief.myDay(vault, a);
+    case 'weekly_review': return weekly.forVault(vault, { week: a.week || '' });
     case 'about_me': return brief.aboutMe(vault, a);
     case 'list_mails': return brief.listMails(vault, a);
     case 'search_drive':
@@ -550,7 +562,7 @@ function handle(msg) {
         serverInfo: { name: 'cortex-brain', version: '1.0.0' },
         instructions: [
           "Cortex is the user's local second brain: their Markdown notes linked with [[wikilinks]], their documents (PDF, Word, Excel, PowerPoint), their mails and calendars (ids starting with Mail/ and Agenda/), the Google Drive files shared with them when that account is connected (ids starting with Drive/: names only, search_drive and read_drive_file for the contents), their tasks, homework and projects, and their profile. The user writes in French: answer in French.",
-          'Where to start: my_day for their schedule, tasks and recent mails; about_me for who they are (before personal advice, forms, or writing in their name); brain_overview then search_notes / search_by_meaning / read_note / graph_neighbors for what they know and keep.',
+          'Where to start: my_day for their schedule, tasks and recent mails; weekly_review for the review of a week; about_me for who they are (before personal advice, forms, or writing in their name); brain_overview then search_notes / search_by_meaning / read_note / graph_neighbors for what they know and keep.',
           'Look everywhere before you conclude: search_notes covers the notes, the mails, the calendar and, with the app open, the contents of the Google Drive files (results of kind "drive", read with read_drive_file, even when a mail already seems to answer). A mail\'s attachments (its line « Pièces jointes ») are read with read_mail_attachment: a convocation, a timetable or an invoice is often there rather than in the mail\'s text. When a search returns nothing clear, try fewer or other words. What several people organise together is often in a shared Drive document. When two sources disagree, say so and prefer the most recent and most detailed one; when a source contradicts the profile, propose the correction (propose_profile_update with replaces).',
           'When you work for them elsewhere (a browser, a terminal, another app), look in Cortex first for the facts you need (an address, a reference number, a date, a document) instead of asking or guessing.',
           'Writing: add_task and complete_task for their to-do list; write_note to save knowledge (link new notes to existing ones with [[wikilinks]], add #tags). Mails and calendar changes are only prepared (prepare_action, with the Cortex app open): the user validates them in Cortex. Calendars that can be changed: iCloud, Outlook and Google Agenda connected with the Google sign-in (a calendar connected by an iCal link is read only: the card says so). For several events at once, prepare one event_update per event that really changes, each new time read from its source.',

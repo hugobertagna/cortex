@@ -430,6 +430,10 @@ async function loadDay() {
   const ferie = holidays.get(td);
   html += `<p class="sum">${ferie ? `<span class="hol">Férié · ${esc(ferie)}</span> · ` : ''}${[late.length ? `${late.length} en retard` : '', dueToday ? `${dueToday} à faire aujourd'hui` : ''].filter(Boolean).join(' · ') || (open.length ? `${open.length} tâche${open.length > 1 ? 's' : ''} en attente` : 'Rien à faire pour l\'instant')}</p>`;
   html += warnings(await accounts);
+  // Sunday and Monday morning: the weekly review (lib/weekly.js), shown in the conversation on a « Note » card
+  if (now.getDay() === 0 || (now.getDay() === 1 && now.getHours() < 12)) {
+    html += '<div class="drow fcd"><span class="tx">Bilan de la semaine<small>Ce que tu as fait, ce qui reste, ce qui vient</small></span><button type="button" data-weekly>Voir</button></div>';
+  }
   // the tests of the next three weeks (lib/school.js): when, revisions, « Interroge-moi »
   dayExams = d.exams || [];
   if (dayExams.length) {
@@ -511,6 +515,21 @@ day.addEventListener('click', async (e) => {
   }
   const deck = e.target.closest('[data-deck]');
   if (deck) { const k = dayDecks[deck.dataset.deck]; if (k) openReview(k.key, k.name); return; }
+  const weekly = e.target.closest('[data-weekly]');
+  if (weekly) {
+    // the week that ends (Monday morning: the one before), on a card of this conversation: read here, saved by its button
+    const n = new Date();
+    const week = T.ymd(T.addDays(n, n.getDay() === 1 && n.getHours() < 12 ? -7 : 0));
+    weekly.disabled = true;
+    try {
+      const r = await post('/api/weekly/card', { week, chat: state.chatId });
+      if (!state.actions.some((a) => a.id === r.action.id)) state.actions = [r.action, ...state.actions];
+      setView('chat');
+      renderActions();
+    } catch (err) { toast(said(err).message, 5000); }
+    weekly.disabled = false;
+    return;
+  }
   const quiz = e.target.closest('[data-quiz], [data-cards]');
   if (quiz) {
     const S = window.CortexSchool;
