@@ -7,6 +7,8 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 
 ### Ajouté
 - **Une fenêtre Réglages** (menu du dossier de notes → **Réglages…**, ou Ctrl+,) rassemble les réglages de ce PC : l'apparence, les rappels et les mises à jour.
+- **Cortex se met à jour tout seul, quand tu le décides.** L'application installée regarde sur GitHub, 30 secondes après le démarrage puis toutes les 6 heures, si une nouvelle version est sortie ; une bande discrète en haut le dit (« Cortex 1.9.0 est disponible », avec les nouveautés). « Mettre à jour » la télécharge, avec la progression, puis « Redémarrer pour installer » (ou elle s'installe quand tu quittes Cortex) ; « Plus tard » la cache jusqu'au prochain démarrage. Rien n'est téléchargé sans ton clic, et une vérification n'envoie rien sur toi. La version portable te prévient seulement, avec un lien vers la page des versions. Réglages → **Mises à jour** : ta version, la case « Chercher les mises à jour », « Chercher maintenant » et le résultat de la dernière vérification. Depuis une version plus ancienne, installe celle-ci une dernière fois à la main.
+- **Installeur prêt à être signé** : la release signe l'installeur dès qu'un certificat de signature de code est ajouté aux secrets du dépôt (`CSC_LINK`, `CSC_KEY_PASSWORD`), sinon rien ne change ; `CONTRIBUTING.md` explique comment, avec Azure Trusted Signing en option, et ce que ça change pour SmartScreen.
 - **Tests automatiques** : à chaque push, les suites de tests tournent sur Windows et sur Linux (GitHub Actions), pour voir tout de suite ce qu'un changement a cassé.
 
 ### Modifié
