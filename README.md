@@ -65,6 +65,7 @@ Tout reste en fichiers `.md` (et `.pdf`) sur ton disque : aucun compte obligatoi
 | ≈ **Recherche par le sens** | Optionnelle et 100 % locale : retrouve une note par son sujet même avec d'autres mots (« où sont sauvegardés mes fichiers ? » → ta note sur restic). Un modèle multilingue (~280 Mo, téléchargé une fois) tourne sur ton PC ; l'assistant s'en sert aussi. |
 | ↺ **Historique des versions** | Chaque note garde ses versions précédentes (au plus une toutes les 10 min pendant la frappe, toujours avant une modif de l'IA ou hors de Cortex) : comparaison ligne à ligne et restauration en un clic. |
 | ☑ **Tableau de bord** | La page d'accueil : ta semaine en colonnes (agenda, tâches, devoirs, retards), les devoirs par matière, les tâches par échéance, les projets et leur avancement. Ajout rapide en français (« DM de maths pour jeudi »), au clavier, à la voix ou par l'assistant. Une tâche reste une case à cocher Markdown dans tes notes (`- [ ] texte 📅 2026-12-10`, compatible Obsidian Tasks). Si un compte (Gmail, agenda, Drive) ne se met plus à jour, une ligne le dit avec le bouton qui répare : Reconnecter, Changer le mot de passe, Changer le lien ou Réessayer. |
+| 🔔 **Rappels** | Une notification sur le PC avant un rendez-vous (15 min par défaut, réglable), le résumé de ta journée le matin (rendez-vous, devoirs, tâches en retard, contrôles, jour férié) et la veille d'un contrôle. Réglages → Rappels ; un clic sur la notification ouvre l'accueil ou la note du devoir. Rien ne quitte le PC. |
 | 🎒 **École** | Les contrôles des trois semaines à venir sur l'accueil, avec « Prévoir les révisions » et « Interroge-moi » ; les vacances scolaires de ta zone, les jours fériés, l'emploi du temps Pronote (lien iCal) dont les cours sont regroupés en une ligne par jour. |
 | 📅 **Journal** | Calendrier des notes du jour : jours avec note, jours d'activité, « ce jour-là » (notes modifiées), création d'une note pour n'importe quelle date. |
 | 🔗 **MCP** | Serveur MCP `cortex-brain` : Claude Code, Claude Desktop ou Cursor utilisent ton cerveau comme mémoire. |
@@ -188,6 +189,16 @@ Le format, si tu écris tes tâches à la main : `- [ ] Rendre le dossier ⏫ �
 - **Jours fériés** : calculés sur le PC (métropole, ou Alsace-Moselle avec le Vendredi saint et le 26 décembre), à cacher depuis le même formulaire.
 - **Pronote** : par le lien iCal de l'emploi du temps (icône d'export de Pronote, si l'établissement l'a activée). Jamais le mot de passe de Pronote ni de l'ENT. Les cours d'une journée sont regroupés sur l'accueil et sur le téléphone.
 
+### Rappels
+
+Cortex te prévient sans que tu ouvres l'accueil, par les notifications de Windows (ou du navigateur), tant qu'il est ouvert, même réduit :
+
+- **un rendez-vous** de ton agenda, 15 minutes avant (ou 5, 10, 30, 60, ou aucun rappel) ; une fois pour chaque fois d'un rendez-vous répété, jamais pour un événement d'une journée entière. Les cours de l'emploi du temps Pronote n'ont pas de rappel, sauf si tu coches « aussi pour chaque cours » (un contrôle écrit dans l'emploi du temps a toujours le sien) ;
+- **le résumé du matin** (7:30 par défaut) : une seule notification, par exemple « Aujourd'hui : 3 rendez-vous, 2 devoirs à rendre, contrôle de maths », avec les tâches en retard et le jour férié ; rien si la journée est vide ;
+- **la veille d'un contrôle** (18:00 par défaut) : « Demain : contrôle de maths », et « Réviser » s'il reste des révisions pas encore cochées.
+
+Tout se règle dans **Réglages → Rappels** (menu du dossier de notes, ou Ctrl+,), pour ce PC seulement ; « Essayer » montre une notification d'essai. Un clic sur une notification ramène Cortex au premier plan et ouvre l'accueil, ou la note du devoir. Un rappel ne s'affiche qu'une fois, même après un rechargement ou dans un autre onglet ; celui manqué de plus de 10 minutes (PC en veille) ne revient pas, sauf le résumé du matin tant que c'est la matinée. Dans un navigateur, Cortex ne demande l'autorisation d'afficher des notifications que quand tu cliques « Activer » ; sans elle, le rappel apparaît en bas de la page quand elle est à l'écran. Le téléphone (mode serveur) n'en reçoit pas : il faudrait un service de notifications push, qui ferait sortir tes rendez-vous du PC.
+
 ### Actions : mails et agenda (moteur compte Claude)
 
 L'assistant **prépare**, tu **valides** : chaque action arrive sous forme de carte au-dessus de la conversation (`prepare_action`, `lib/actions.js`), sur le PC comme sur le téléphone.
@@ -283,6 +294,7 @@ cortex/
 ├── lib/
 │   ├── vault.js         Index du dossier de notes : notes, liens, tags, graphe, dossiers branchés, PDF, résolution d'images
 │   ├── tasks.js         Tâches, devoirs et projets : les cases à cocher des notes (tableau de bord)
+│   ├── reminders.js     Rappels du PC : rendez-vous, résumé du matin, veille d'un contrôle (lecture seule)
 │   ├── hubs.js          Génération des hubs (par dossier) et thèmes transverses
 │   ├── pdf.js           Extraction texte des PDF (pdf.js) + cache
 │   ├── onlyoffice.js    Éditeur Excel / PowerPoint (ONLYOFFICE) : téléchargement vérifié, serveur sur une origine à part
@@ -314,6 +326,8 @@ Un PC allumé en continu peut servir ton Cortex à ton téléphone ou à tes aut
 
 Sur un téléphone, Cortex ouvre une page faite pour lui : l'assistant, le micro 🎙 pour lui parler et 🔊 pour entendre les réponses. Dans Safari, Partager → « Sur l'écran d'accueil » en fait une appli. La dictée demande une connexion https (c'est le cas avec `tailscale serve`).
 
+Le téléphone ne reçoit pas les [rappels](#rappels) : une notification sur un téléphone dont la page est fermée demande un service de notifications push, par lequel tes rendez-vous sortiraient du PC. Les rappels restent sur le PC où Cortex tourne.
+
 Sécurité : Cortex n'écoute que sur ce PC (127.0.0.1) ; une requête qui arrive par un proxy ou d'un autre nom d'hôte est « distante » et doit avoir une session. Mot de passe et sessions sont hachés dans les données locales (jamais dans le dossier de notes), une session dure 30 jours, cinq essais ratés imposent une pause, changer le mot de passe déconnecte tous les appareils. Le terminal et ces réglages sont bloqués à distance.
 
 ## Sécurité et vie privée
@@ -328,6 +342,7 @@ Sécurité : Cortex n'écoute que sur ce PC (127.0.0.1) ; une requête qui arriv
 - L'éditeur Excel / PowerPoint (ONLYOFFICE) est du code tiers : il ne se télécharge que si tu le demandes (un commit précis, vérifié par une empreinte), tourne sur **une adresse à part** de ton PC avec une politique qui lui interdit tout réseau, et ne reçoit que le fichier ouvert. Un cadre de Cortex ne peut pas être envoyé sur Internet. Détails et limites : [editor/onlyoffice/README.md](editor/onlyoffice/README.md).
 - Seuls les extraits que l'assistant lit partent chez Anthropic, et uniquement quand tu poses une question.
 - Les conversations avec l'assistant restent dans les données locales du PC, hors du dossier de notes (une réponse peut citer un mail) : l'assistant lui-même ne peut ni les relire ni les supprimer.
+- Les rappels ne font que lire ton agenda et tes tâches, sur le PC : ils sont calculés et affichés là, sans service de notifications ni rien envoyé ailleurs (c'est pourquoi le téléphone n'en reçoit pas).
 - Les vacances scolaires viennent d'un fichier public, le même pour tous les élèves d'une zone : Cortex n'envoie rien pour l'obtenir. Les jours fériés sont calculés sur le PC.
 
 ## Développement
