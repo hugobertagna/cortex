@@ -196,7 +196,7 @@ Une note est un **paquet** dès qu'elle porte `#flashcards` (dans le texte ou da
 - **une fiche sur une ligne** : `Dérivée de x²::2x` ;
 - **une fiche sur plusieurs lignes** : la question, une ligne `?` seule, puis la réponse jusqu'à la ligne vide.
 
-Le bloc **Révisions** de l'accueil (et de la vue Aujourd'hui du téléphone) n'apparaît que si tu as au moins un paquet : combien de fiches t'attendent, paquet par paquet, et « Réviser ». La fiche s'affiche, Espace (ou un toucher) montre la réponse, puis 1 à 4 : **À revoir** (demain), **Difficile**, **Bien**, **Facile**, chaque bouton disant quand elle reviendra (« dans 3 j »). Au plus 20 nouvelles fiches par jour et par PC.
+Le bloc **Révisions** de l'accueil (et de la vue Aujourd'hui du téléphone) n'apparaît que si tu as au moins un paquet : combien de fiches t'attendent, paquet par paquet, et « Réviser ». La fiche s'affiche, Espace (ou un toucher) montre la réponse, puis 1 à 4 : **À revoir** (demain), **Difficile**, **Bien**, **Facile**, chaque bouton disant quand elle reviendra (« dans 3 j »). Au plus 20 nouvelles fiches par jour et par PC : « Tout réviser » les prend tour à tour dans chaque paquet, et le « Réviser » d'un paquet peut prendre tout ce qui reste.
 
 Le planning est un commentaire `<!--SR:!2026-12-10,3,250-->` écrit dans la note, à côté de la fiche, comme le fait l'extension Obsidian *Spaced Repetition* : il est synchronisé avec tes notes, identique sur tous tes PC, et Obsidian révise les mêmes fiches. Seul ce commentaire change dans le fichier, et la note garde son historique. Les dossiers branchés, `_brain`, `Moi` et `_templates` ne sont jamais lus pour cela.
 

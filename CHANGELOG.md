@@ -6,7 +6,7 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 ## [Non publié]
 
 ### Ajouté
-- **Des fiches de révision qui reviennent au bon moment.** Écris `Question::Réponse` dans une note qui porte `#flashcards` (ou `#flashcards/maths` pour un paquet par matière), et le bloc **Révisions** de l'accueil te dit combien de fiches t'attendent aujourd'hui. « Réviser » les montre une à une : Espace pour voir la réponse, puis 1 à 4 (À revoir, Difficile, Bien, Facile), chaque bouton disant quand la fiche reviendra. Le planning est écrit dans ta note, au format de l'extension Obsidian *Spaced Repetition* : il te suit sur tous tes PC, et Obsidian lit les mêmes fiches. Sur le téléphone, la vue Aujourd'hui a le même bloc. « Créer des fiches » sur un contrôle demande à l'assistant de les préparer depuis tes cours, sur une carte « Note » que tu enregistres d'un clic.
+- **Des fiches de révision qui reviennent au bon moment.** Écris `Question::Réponse` dans une note qui porte `#flashcards` (ou `#flashcards/maths` pour un paquet par matière), et le bloc **Révisions** de l'accueil te dit combien de fiches t'attendent aujourd'hui. « Réviser » les montre une à une : Espace pour voir la réponse, puis 1 à 4 (À revoir, Difficile, Bien, Facile), chaque bouton disant quand la fiche reviendra. Le planning est écrit dans ta note, au format de l'extension Obsidian *Spaced Repetition* : il te suit sur tous tes PC, et Obsidian lit les mêmes fiches. Sur le téléphone, la vue Aujourd'hui a le même bloc. « Créer des fiches » sur un contrôle demande à l'assistant de les préparer depuis tes cours, sur une carte « Note » que tu enregistres d'un clic (avec la clé API, qui n'a pas de cartes : dans un bloc à coller dans une nouvelle note).
 - **Une fenêtre Réglages** (menu du dossier de notes → **Réglages…**, ou Ctrl+,) rassemble les réglages de ce PC : l'apparence, les rappels et les mises à jour.
 - **Tests automatiques** : à chaque push, les suites de tests tournent sur Windows et sur Linux (GitHub Actions), pour voir tout de suite ce qu'un changement a cassé.
 
@@ -15,6 +15,7 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 - **Code de la page** : `public/app.js` est découpé en scripts par domaine dans `public/app/` (de `core.js` à `boot.js`, chargés dans l'ordre de `index.html`), sans changement de comportement.
 
 ### Corrigé
+- **Sécurité** : une réponse de l'assistant ne charge plus rien d'Internet par une image SVG, un attribut SVG (`fill="url(…)"`), un style (`<style>`, `image-set()`, `\75rl(`) ou une adresse écrite sans `//` (`https:hote`, `\\hote`), ni par une image Markdown, que la page commençait à charger avant de la nettoyer : un document piégé ne peut pas lui faire laisser partir des données sans clic.
 - **Historique des Word, Excel et PowerPoint** : deux versions enregistrées coup sur coup pouvaient encore s'afficher dans le mauvais ordre (l'ancienne en premier), quand l'heure de la précédente tombait à une fraction de milliseconde près.
 - **README à jour** : les noms de l'installeur, les menus et les boutons sont ceux de l'application, avec ses mots (« dossier de notes », « dossier branché »).
 - **Sécurité** : DOMPurify (qui nettoie l'aperçu des notes et les réponses de l'assistant) passe en 3.5 et nodemailer (l'envoi des mails Gmail) en 10.6, qui corrigent des failles connues.

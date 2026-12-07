@@ -166,9 +166,9 @@
     const tag = subj && deckTag(subj) ? `#flashcards/${deckTag(subj)}` : '#flashcards';
     return `Prépare-moi des fiches de révision pour ${what}`
       + 'Cherche d\'abord ce que mes notes, mes dossiers branchés et mes documents disent de ce chapitre. '
-      + `Puis prépare une carte « Note » intitulée « Fiches - ${subj ? subj + ' - ' : ''}<le chapitre> », dans le dossier Fiches, `
-      + `qui commence par la ligne ${tag} et contient de 10 à 20 fiches tirées de mes cours, une par ligne, au format Question::Réponse. `
-      + 'Je l\'enregistrerai d\'un clic, puis je les réviserai depuis l\'accueil.';
+      + `Puis prépare la note « Fiches - ${subj ? subj + ' - ' : ''}<le chapitre> », dans le dossier Fiches, `
+      + `qui commence par la ligne ${tag} et contient de 10 à 20 fiches tirées de mes cours, une par ligne, au format Question::Réponse : `
+      + 'sur une carte « Note » si tu peux en préparer une, sinon dans un bloc à copier. Je les réviserai depuis l\'accueil.';
   }
 
   // the official file of a zone also has the teachers' days (« Vacances d'Été(prérentrée Enseignants) »): not the pupils'

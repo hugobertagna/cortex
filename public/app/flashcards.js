@@ -109,6 +109,8 @@ document.addEventListener('keydown', (e) => {
     fcReveal();
     return;
   }
-  const g = window.CortexFlash.GRADES.find((x) => x.key === e.key);
+  // the key's place, not its character: on an AZERTY keyboard the row of figures gives « & é " ' » without Maj
+  const place = /^(?:Digit|Numpad)([1-4])$/.exec(e.code || '');
+  const g = window.CortexFlash.GRADES.find((x) => x.key === (place ? place[1] : e.key));
   if (g && fcState.shown) { e.preventDefault(); fcAnswer(g.id); }
 });

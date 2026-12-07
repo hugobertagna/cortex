@@ -23,11 +23,15 @@
   const plural = (n, one, many = one + 's') => `${n} ${n > 1 ? many : one}`;
   // the line of the home page: what is waiting today (the due ones and the new ones of the day)
   const countText = (n) => (n ? `${plural(n, 'fiche')} à revoir aujourd'hui` : "Rien à revoir aujourd'hui");
+  // (new cards left for tomorrow: the day's limit of new cards is reached)
   function deckLine(d) {
     const parts = [];
     if (d.due) parts.push(`${d.due} à revoir`);
     if (d.fresh) parts.push(plural(d.fresh, 'nouvelle'));
-    return parts.join(' · ') || `${plural(d.total, 'fiche')}, rien aujourd'hui`;
+    if (!d.fresh && d.unseen) parts.push(`${plural(d.unseen, 'nouvelle')} dès demain`);
+    if (!parts.length) parts.push("rien aujourd'hui");
+    parts.push(`${plural(d.total, 'fiche')} en tout`);
+    return parts.join(' · ');
   }
   // the end of a review: { again, hard, good, easy } counted → « 12 fiches revues : 8 Bien, 1 À revoir »
   function summary(counts) {
@@ -37,16 +41,22 @@
     return `${plural(total, 'fiche revue', 'fiches revues')} : ${parts.join(', ')}.`;
   }
   // a side of a card, in Markdown, made safe: no script, nothing loaded from the internet (safe-html.js), the
-  // [[links]] and ==highlights== of Obsidian as text; without marked (the tests) the text only
+  // [[links]] and ==highlights== of Obsidian as text; without marked (the tests) the text only. A card may come from a
+  // shared folder of notes, or from a « Note » card the assistant prepared out of a trapped document: HTML only (no
+  // SVG nor MathML, whose <image href> would load), no style, no picture nor media.
   function toHtml(md) {
     const text = String(md || '')
       .replace(/!\[\[[^\]]*\]\]/g, '')
       .replace(/\[\[([^\]|]*)\|([^\]]*)\]\]/g, '$2').replace(/\[\[([^\]]*)\]\]/g, '$1')
       .replace(/==([^=\n]+)==/g, '<mark>$1</mark>');
-    if (!root.marked || !root.DOMPurify) return esc(text).replace(/\n/g, '<br>');
+    if (!root.marked || !root.DOMPurify || !root.neutralizeRemote) return esc(text).replace(/\n/g, '<br>');
     // no picture nor media: a relative one would be asked from Cortex's own server, a remote one would leave the PC
-    const html = root.DOMPurify.sanitize(root.marked.parse(text, { breaks: true }), { FORBID_TAGS: ['img', 'picture', 'source', 'video', 'audio', 'iframe', 'object', 'embed'] });
-    return root.neutralizeRemote ? root.neutralizeRemote(html) : html;
+    const html = root.DOMPurify.sanitize(root.marked.parse(text, { breaks: true }), {
+      USE_PROFILES: { html: true },
+      FORBID_TAGS: ['img', 'picture', 'source', 'video', 'audio', 'track', 'iframe', 'object', 'embed', 'style', 'link', 'input', 'svg', 'math'],
+      FORBID_ATTR: ['style', 'background', 'poster', 'srcset'],
+    });
+    return root.neutralizeRemote(html);
   }
   const api = { GRADES, inDays, countText, deckLine, summary, toHtml };
   if (typeof module === 'object' && module.exports) module.exports = api;

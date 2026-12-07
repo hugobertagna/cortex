@@ -157,7 +157,7 @@
       return `<div class="xrow" data-x="${i}"><span class="xwhen ${soon}">${esc(x.countdown)}</span>`
         + `<div class="xbody"><button type="button" class="xtitle" title="Ouvrir">${subj}${esc(x.title)}</button><span class="xdate">${esc(when)}</span></div>`
         + `<div class="xacts">${plan}<button type="button" class="btn-ghost small" data-x-quiz title="L'assistant te pose des questions sur ce chapitre, à partir de tes cours">Interroge-moi</button>`
-        + '<button type="button" class="btn-ghost small" data-x-cards title="L\'assistant prépare une note de fiches de révision tirées de tes cours : tu la relis et l\'enregistres d\'un clic">Créer des fiches</button></div></div>';
+        + '<button type="button" class="btn-ghost small" data-x-cards title="L\'assistant prépare une note de fiches de révision tirées de tes cours : rien n\'est enregistré sans toi">Créer des fiches</button></div></div>';
     }).join('');
   }
   async function planRevisions(btn, x) {
@@ -184,7 +184,7 @@
     $('#dashCards').innerHTML = decks.map((d, i) => {
       const n = d.due + d.fresh;
       return `<div class="xrow fcrow" data-deck="${i}"><span class="xwhen${n ? ' soon' : ''}">${n ? `${n} aujourd'hui` : 'à jour'}</span>`
-        + `<div class="xbody"><span class="xtitle">${esc(d.name)}</span><span class="xdate">${esc(F.deckLine(d))} · ${d.total} en tout</span></div>`
+        + `<div class="xbody"><span class="xtitle">${esc(d.name)}</span><span class="xdate">${esc(F.deckLine(d))}</span></div>`
         + `<div class="xacts"><button type="button" class="btn-ghost small" data-fc-go${n ? '' : ' disabled'}>Réviser</button></div></div>`;
     }).join('');
   }

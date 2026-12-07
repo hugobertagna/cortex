@@ -1306,8 +1306,13 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       if (req.headers['x-cortex-chat']) return send(res, 403, { error: "Seul l'utilisateur révise ses fiches : l'assistant en prépare sur une carte « Note »." });
       const b = await readBody(req, 8 * 1024);
       const n = vault.notes.get(String(b.note || ''));
+      // a note with a textStatus waits for the user (online only, checked in the background); the others were read by
+      // the vault itself (on a Google Drive disk too): only a placeholder attribute set since then keeps them away
       let online = Boolean(n?.textStatus);
-      if (n && !online) { try { online = await vault.cloudCheck().isCloudOnly(vault.safePath(n.id)); } catch { online = true; } }
+      if (n && !online) {
+        const cc = vault.cloudCheck();
+        try { online = await (cc.isPlaceholder ? cc.isPlaceholder(vault.safePath(n.id)) : cc.isCloudOnly(vault.safePath(n.id))); } catch { online = true; }
+      }
       if (online) return send(res, 409, { error: "Cette note est « en ligne uniquement » : ouvre-la d'abord pour qu'elle soit sur ce PC.", cloud: true });
       try { // a second click on the same card finds its planning changed: 409, never written twice
         const out = flashLib.review(vault, { note: b.note, key: b.key, grade: b.grade }, today());

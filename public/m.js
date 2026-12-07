@@ -428,7 +428,7 @@ async function loadDay() {
   const fc = d.flashcards;
   dayDecks = fc?.decks || [];
   if (dayDecks.length) {
-    html += `<h3>Révisions</h3><p class="dnote fcsum">${esc(F.countText(fc.due + fc.fresh))}</p>` + dayDecks.map((k, i) => `<div class="drow fcd"><span class="tx">${esc(k.name)}<small>${esc(F.deckLine(k))} · ${k.total} en tout</small></span>`
+    html += `<h3>Révisions</h3><p class="dnote fcsum">${esc(F.countText(fc.due + fc.fresh))}</p>` + dayDecks.map((k, i) => `<div class="drow fcd"><span class="tx">${esc(k.name)}<small>${esc(F.deckLine(k))}</small></span>`
       + `<button type="button" data-deck="${i}"${k.due + k.fresh ? '' : ' disabled'}>Réviser</button></div>`).join('');
   }
   if (late.length) html += '<h3 class="late">En retard</h3>' + late.map((t) => task(t, { due: true })).join('');
@@ -602,8 +602,18 @@ async function answerCard(grade) {
   rv.busy = false;
   renderReview();
 }
-$('#rcard').addEventListener('click', revealCard);
-$('#rcard').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); revealCard(); } });
+// a touch on the card shows the answer too (the button « Voir la réponse » is what a screen reader says); a link of a
+// card opens in another tab, never in place of the review
+$('#rcard').addEventListener('click', (e) => {
+  const a = e.target.closest('a');
+  if (a) {
+    e.preventDefault();
+    const href = a.getAttribute('href') || '';
+    if (/^https?:\/\//i.test(href)) window.open(href, '_blank', 'noopener');
+    return;
+  }
+  if (!e.target.closest('button')) revealCard();
+});
 $('#rshow').addEventListener('click', revealCard);
 $('#rgrades').addEventListener('click', (e) => { const b = e.target.closest('[data-grade]'); if (b) answerCard(b.dataset.grade); });
 $('#rend').addEventListener('click', (e) => {
