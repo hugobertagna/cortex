@@ -5,7 +5,17 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 
 ## [Non publié]
 
+### Ajouté
+- **Un rendez-vous s'ajoute depuis l'accueil.** Écris « match à Voiron samedi 15h30 » ou « dentiste mardi de 14h à 14h30 » dans la barre d'ajout : Cortex comprend que c'est un rendez-vous, montre le jour, l'heure de début et de fin, et l'agenda où il ira (le dernier choisi). « Ajouter » l'écrit tout de suite dans ton agenda Google, Outlook ou iCloud, sans passer par l'assistant. Une phrase sans heure reste une tâche.
+- **Déplacer ou supprimer un événement d'un clic.** Sur l'accueil, un clic sur un événement de la semaine ouvre une petite fenêtre : changer son titre, son jour ou ses heures (la durée suit le début), l'ouvrir, ou le supprimer (deux clics). Ctrl+clic l'ouvre comme avant. Un agenda en lecture seule le dit au lieu de proposer les boutons.
+- **Un événement qui se répète se modifie une fois.** Pour un entraînement chaque mardi, déplacer ou supprimer celui de cette semaine ne touche que cette fois, jamais la série : sur l'accueil comme sur les cartes de l'assistant (« Modifier cette fois », « Supprimer cette fois »), pour Google, Outlook et iCloud.
+- **« Tout modifier » sur le téléphone.** La page mobile de l'assistant a maintenant le bouton qui valide d'un coup tous les changements d'agenda préparés, après relecture des cartes.
+
 ### Corrigé
+- **Un agenda Google connecté deux fois n'affiche plus chaque événement en double.** Quand le même agenda est branché par son lien iCal et par la connexion Google, Cortex ne montre que les événements de la connexion Google et le dit dans la fenêtre Comptes. Retirer la connexion fait réapparaître ceux du lien.
+- **Une modification d'agenda se voit tout de suite**, même si une synchronisation était déjà en cours au moment du clic : une autre suit.
+- **« samedi 19 » donne le samedi 19**, et non plus le samedi qui vient avec un « 19 » laissé dans le texte. Si ce jour n'est pas un samedi, Cortex garde le samedi qui vient et ne propose pas de rendez-vous à une date devinée.
+- **Un double clic sur une carte d'agenda n'écrit jamais deux fois le même événement.**
 - **« Nouveau dossier », « Renommer / déplacer » et le nom du PC marchent dans l'application.** Ils ouvraient la boîte de saisie du navigateur, que l'application Windows n'affiche pas : rien ne se passait. Une petite fenêtre de Cortex demande maintenant le nom, avec le nom actuel déjà sélectionné.
 
 ## [1.7.0] - 2026-12-07

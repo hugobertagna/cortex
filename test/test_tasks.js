@@ -38,6 +38,44 @@ assert.deepStrictEqual(q('Fiche de spé maths pour mardi', ['Spé maths']).slice
 assert.deepStrictEqual(q('lundi')[1], '2026-12-07');
 assert.deepStrictEqual(P.parseQuick('dimanche', now).due, '2026-12-13', 'the day itself means next week');
 
+// ---------- an hour: the sentence may be an appointment (the task's text keeps the hour) ----------
+const ev = (s) => P.parseQuick(s, now).event;
+assert.deepStrictEqual(ev('Match à Voiron samedi 15h30'), { title: 'Match à Voiron', date: '2026-12-12', start: '15:30', end: null });
+assert.strictEqual(P.parseQuick('Match à Voiron samedi 15h30', now).text, 'Match à Voiron 15h30', 'as a task, nothing is lost');
+assert.deepStrictEqual(ev('dentiste mardi à 9h'), { title: 'Dentiste', date: '2026-12-08', start: '09:00', end: null });
+assert.deepStrictEqual(ev('Réunion parents-profs le 10/12 de 18h à 19h30'), { title: 'Réunion parents-profs', date: '2026-12-10', start: '18:00', end: '19:30' });
+assert.deepStrictEqual(ev('entraînement demain 18h-20h'), { title: 'Entraînement', date: '2026-12-07', start: '18:00', end: '20:00' });
+assert.deepStrictEqual(ev('Appeler mamie demain soir à 20h'), { title: 'Appeler mamie', date: '2026-12-07', start: '20:00', end: null }, '« le soir » goes, the hour says it');
+assert.deepStrictEqual(ev('appeler le garage à 17h'), { title: 'Appeler le garage', date: '2026-12-06', start: '17:00', end: null }, 'no day: today, the hour is to come');
+assert.deepStrictEqual(ev('rappeler Paul à 8h'), { title: 'Rappeler Paul', date: '2026-12-07', start: '08:00', end: null }, 'no day and the hour is past: tomorrow');
+assert.deepStrictEqual(ev('déjeuner avec Léa jeudi à midi'), { title: 'Déjeuner avec Léa', date: '2026-12-10', start: '12:00', end: null });
+assert.strictEqual(ev('réviser 3h demain'), null, 'a length, not an hour');
+assert.strictEqual(ev('Maths : exercices 4 à 7 pour jeudi'), null, 'numbers of exercises');
+assert.strictEqual(ev('acheter du pain'), null);
+assert.strictEqual(ev('le train de 25h demain'), null, 'no such hour');
+for (const s of ['réviser demain 2h', 'lundi 3h de révision', 'réviser pour 2h']) assert.strictEqual(ev(s), null, s + ': a length');
+assert.deepStrictEqual(ev('dentiste mardi de 14 à 15h'), { title: 'Dentiste', date: '2026-12-08', start: '14:00', end: '15:00' }, 'the first hour without its « h »');
+assert.deepStrictEqual(ev('cours entre 14 et 16h mardi'), { title: 'Cours', date: '2026-12-08', start: '14:00', end: '16:00' });
+assert.deepStrictEqual(ev('soirée samedi de 22h à 2h'), { title: 'Soirée', date: '2026-12-12', start: '22:00', end: null }, 'over midnight: the start, not the end');
+assert.deepStrictEqual(ev('réviser 2h demain à 14h'), { title: 'Réviser 2h', date: '2026-12-07', start: '14:00', end: null }, 'a length, then the hour');
+assert.deepStrictEqual(ev('rdv de 14h demain à 16h'), { title: 'Rdv', date: '2026-12-07', start: '14:00', end: '16:00' });
+for (const s of ['rdv dentiste le 15 à 14h', 'concert 12/12 à 20h']) assert.strictEqual(ev(s), null, s + ': a day Cortex cannot read is not guessed');
+assert.deepStrictEqual(ev('samedi 2h30 avion'), { title: 'Avion', date: '2026-12-12', start: '02:30', end: null }, 'with its minutes, an hour');
+for (const s of ['réviser entre 1 et 2h', 'prévoir de 2 à 3h de révision', 'lecture 1h-2h demain', 'réviser 2 à 3h demain', 'lundi 1h30 de révision', "samedi 1h15 d'entraînement", 'réviser pour 2h30']) assert.strictEqual(ev(s), null, s + ': a length');
+assert.deepStrictEqual(ev('contrôle de 2h demain à 10h'), { title: 'Contrôle de 2h', date: '2026-12-07', start: '10:00', end: null }, 'the length of the test, then its hour');
+assert.deepStrictEqual(ev('rdv jeudi midi 12h30'), { title: 'Rdv', date: '2026-12-10', start: '12:30', end: null }, 'the hour written beats « midi »');
+// « samedi 19 » : the 19th when it is a Saturday; otherwise not guessed
+assert.deepStrictEqual([q('match samedi 19 à 15h')[1], ev('match samedi 19 à 15h')], ['2026-12-19', { title: 'Match', date: '2026-12-19', start: '15:00', end: null }]);
+assert.deepStrictEqual(q('DM pour samedi 19').slice(0, 2), ['DM', '2026-12-19']);
+assert.deepStrictEqual([q('samedi 3 exercices de maths')[1], ev('samedi 3 exercices de maths')], ['2026-12-12', null], 'the 3rd is no Saturday: a number of exercises');
+assert.strictEqual(ev('match samedi 20 à 15h'), null, 'the 20th is a Sunday: no appointment on a guessed day');
+assert.strictEqual(ev('demain : prendre rdv pour le 15 à 14h'), null);
+assert.deepStrictEqual(q('lundi 4 exercices').slice(0, 2), ['4 exercices', '2026-12-07'], 'the 4th of January is a Monday, yet 4 counts exercises');
+assert.deepStrictEqual([q('samedi 2 matchs à 14h')[1], ev('samedi 2 matchs à 14h')], ['2026-12-12', null], 'nor a match on the 2nd of January');
+assert.deepStrictEqual(q('Contrôle lundi 21 : salle B à 14h')[1], '2026-12-21', 'the French space before « : »');
+for (const s of ['samedi 20 : match à 15h', 'contrôle lundi 22 histoire à 10h', 'rdv lundi 22 hôpital à 10h']) assert.strictEqual(ev(s), null, s + ': a day Cortex cannot read is not guessed');
+assert.deepStrictEqual(ev('samedi 19:30 dîner'), { title: 'Dîner', date: '2026-12-12', start: '19:30', end: null }, '19:30 is an hour');
+
 // ---------- a line of a note ----------
 const line = '  - [ ] Lire **Candide** [[Fiche|la fiche]] ⏫ 📅 2026-12-14 #devoir #français';
 assert.deepStrictEqual(P.parseLine(line), { done: false, text: 'Lire Candide la fiche', due: '2026-12-14', doneAt: null, tags: ['devoir', 'français'], important: true, indent: 2 });

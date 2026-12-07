@@ -3382,6 +3382,8 @@ $('#aiProfile').addEventListener('click', async () => {
 });
 // ---------- actions prepared by the assistant (a mail, mails to tidy, an agenda event): the user decides ----------
 let aiActions = [];
+let aiAllBusy = false; // « Tout modifier » under way: the bar, redrawn meanwhile, stays disabled
+const eventSent = new Set(); // cards already posted to /api/actions/event (released if it fails)
 const SEND_DELAY = 5; // seconds to change one's mind after « Envoyer »
 const TIDY_LABEL = { read: 'Marquer comme lus', archive: 'Archiver', trash: 'Mettre à la corbeille' };
 const actWhen = (iso) => new Date(iso).toLocaleString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -3400,8 +3402,9 @@ function actionCard(a) {
     const changes = del ? '' : row('Titre', a.current.title, a.title) + row('Début', actWhen(a.current.start), a.start && actWhen(a.start))
       + row('Fin', a.current.end ? actWhen(a.current.end) : '', a.end && actWhen(a.end)) + row('Lieu', a.current.place, a.place) + (a.notes !== undefined ? row('Notes', '…', a.notes) : '');
     return `${open}<div class="psugg-head"><span>${del ? 'Supprimer de l\'agenda' : 'Modifier l\'agenda'} · ${esc(a.current.calendar)}</span></div>
-      <div class="psugg-fact"><b>${esc(a.current.title)}</b> · ${esc(actWhen(a.current.start))}</div>${changes}${actBlocked(a)}
-      <div class="psugg-actions">${a.blocked ? '' : `<button data-act="event" class="${del ? 'danger' : 'go'}">${del ? 'Supprimer' : 'Modifier'}</button>`}${ignore}</div></div>`;
+      <div class="psugg-fact"><b>${esc(a.current.title)}</b> · ${esc(actWhen(a.current.start))}</div>${changes}
+      ${a.current.recurring && !a.blocked ? '<div class="psugg-why">Il se répète : seule cette fois change, pas les autres.</div>' : ''}${actBlocked(a)}
+      <div class="psugg-actions">${a.blocked ? '' : `<button data-act="event" class="${del ? 'danger' : 'go'}">${del ? (a.current.recurring ? 'Supprimer cette fois' : 'Supprimer') : (a.current.recurring ? 'Modifier cette fois' : 'Modifier')}</button>`}${ignore}</div></div>`;
   }
   if (a.type === 'mail_tidy') {
     const who = (f) => String(f || '').replace(/<[^>]*>/, '').trim() || f;
@@ -3429,9 +3432,9 @@ function renderActions() {
   const next = document.createElement('div');
   // several changes of the agenda (the times of a season's matches…): one click may validate them all
   const ready = aiActions.filter((a) => a.type === 'event_update' && !a.blocked);
-  const allBar = ready.length > 1 ? `<div class="psugg"><div class="psugg-head"><span>Agenda · ${ready.length} changements prêts</span></div>
+  const allBar = ready.length > 1 || aiAllBusy ? `<div class="psugg"><div class="psugg-head"><span>Agenda · ${aiAllBusy ? 'modification en cours' : `${ready.length} changements prêts`}</span></div>
     <div class="psugg-why">Vérifie les cartes ci-dessous, puis valide-les une par une ou toutes d'un coup.</div>
-    <div class="psugg-actions"><button data-act-all="event_update" class="go">Tout modifier (${ready.length})</button></div></div>` : '';
+    <div class="psugg-actions"><button data-act-all="event_update" class="go"${aiAllBusy ? ' disabled' : ''}>${aiAllBusy ? 'Modification…' : `Tout modifier (${ready.length})`}</button></div></div>` : '';
   next.innerHTML = allBar + aiActions.map(actionCard).join('');
   for (const card of [...next.children]) if (keep.has(card.dataset.aid)) card.replaceWith(keep.get(card.dataset.aid));
   box.replaceChildren(...next.children);
@@ -3468,13 +3471,21 @@ function sendMailCard(card, a, b, confirmUnknown = false) {
 $('#aiActions').addEventListener('click', async (e) => {
   const all = e.target.closest('button[data-act-all]');
   if (all) {
+    if (aiAllBusy) return;
+    aiAllBusy = true;
     all.disabled = true;
+    all.textContent = 'Modification…';
     let done = 0;
     const failed = [];
-    for (const a of aiActions.filter((x) => x.type === 'event_update' && !x.blocked)) {
-      try { await api('/api/actions/event', { method: 'POST', body: { id: a.id } }); done++; } catch (err) { failed.push(`« ${a.current.title} » : ${err.message}`); }
-    }
-    toast(failed.length ? `${done} modifié${done > 1 ? 's' : ''}, ${failed.length} en échec. ${failed[0]}` : `${done} événements modifiés`, failed.length ? 9000 : 3500);
+    try {
+      for (const a of aiActions.filter((x) => x.type === 'event_update' && !x.blocked)) {
+        if (eventSent.has(a.id)) continue; // already sent by its own button
+        eventSent.add(a.id);
+        try { await api('/api/actions/event', { method: 'POST', body: { id: a.id } }); done++; } catch (err) { eventSent.delete(a.id); failed.push(`« ${a.current.title} » : ${err.message}`); }
+      }
+    } finally { aiAllBusy = false; }
+    toast(failed.length ? `${done} modifié${done > 1 ? 's' : ''}, ${failed.length} en échec. ${failed[0]}` : `${done} événement${done > 1 ? 's' : ''} modifié${done > 1 ? 's' : ''}`, failed.length ? 9000 : 3500);
+    renderActions(); // what failed is still there, with the bar to try again
     return;
   }
   const b = e.target.closest('button[data-act]');
@@ -3484,6 +3495,7 @@ $('#aiActions').addEventListener('click', async (e) => {
   if (!a) return;
   const field = (f) => card.querySelector(`[data-f="${f}"]`)?.value;
   const act = b.dataset.act;
+  if (aiAllBusy && a.type === 'event_update') return; // « Tout modifier » is already writing it
   // « Brouillon » or « Ignorer » during the countdown: the mail must not leave afterwards
   if (card.dataset.sending && (act === 'draft' || act === 'dismiss')) { clearInterval(card._tick); delete card.dataset.sending; }
   try {
@@ -3509,7 +3521,9 @@ $('#aiActions').addEventListener('click', async (e) => {
       const r = await api('/api/actions/tidy', { method: 'POST', body: { id: a.id, only } });
       toast(`${TIDY_LABEL[a.op]} : ${r.done} mail${r.done > 1 ? 's' : ''}`, 4000);
     } else if (act === 'cal' || act === 'event') {
+      if (eventSent.has(a.id)) return;
       b.disabled = true;
+      eventSent.add(a.id);
       await api('/api/actions/event', { method: 'POST', body: { id: a.id, accountId: b.dataset.acct } });
       toast(a.type === 'event' ? 'Ajouté à ton agenda' : a.type === 'event_delete' ? 'Événement supprimé' : 'Événement modifié', 3500);
     } else if (act === 'dismiss') {
@@ -3517,7 +3531,7 @@ $('#aiActions').addEventListener('click', async (e) => {
       delete card.dataset.sending;
       await api('/api/actions/dismiss', { method: 'POST', body: { id: a.id } });
     }
-  } catch (err) { b.disabled = false; toast(err.message, 5000); }
+  } catch (err) { eventSent.delete(a.id); b.disabled = false; toast(err.message, 5000); }
 });
 
 function onProfileEvent(suggestions) {
@@ -3555,7 +3569,7 @@ const ACC_FORMS = {
       <li>Clique « Se connecter avec Google », choisis le compte de l'agenda et <b>laisse cochées les cases de l'agenda</b> sur la page Google.</li></ol></details>
     <label id="gdFileRow">Fichier téléchargé chez Google (JSON)<input name="clientFile" type="file" accept=".json,application/json"></label>
     <label>Nom affiché<input name="label" value="Google Agenda"></label>
-    <div class="warn">Si cet agenda est déjà branché par son lien iCal, retire l'ancien une fois connecté (bouton « Retirer » sur sa ligne) : sinon tes événements apparaîtront en double.</div>
+    <div class="psugg-why">Déjà branché par son lien iCal ? Cortex ne montrera ses événements qu'une fois, par la connexion Google ; tu pourras retirer l'ancien lien.</div>
     <div class="alt"><a href="#" data-acc-switch="google">← Lecture seule, sans connexion Google : par le lien iCal de l'agenda</a></div>`, submit: 'Se connecter avec Google' },
   gdrive: { type: 'google', html: `<div>Les fichiers de ton Google Drive, <b>y compris ceux qu'on t'a partagés</b>, avec la connexion officielle Google : tu te connectes sur le site de Google, Cortex ne voit jamais ton mot de passe. <b>Lecture seule</b> : Cortex ne modifie et ne supprime rien dans ton Drive.</div>
     <details id="gdGuide"><summary><b>Première fois : inscrire Cortex chez Google</b> (≈ 10 min, une seule fois, gratuit)</summary><ol>
@@ -3605,7 +3619,8 @@ function renderAccounts() {
     const counts = a.type === 'outlook' && a.mails != null ? `${n(a.mails, 'mail')}, ${n(a.events, 'événement')}`
       : a.type === 'google' ? `${n(a.files ?? a.count, 'fichier')}${a.mine ? '' : ' partagés avec toi'}${a.truncated ? ' (liste coupée : le Drive en contient davantage)' : ''}` : n(a.count, what.slice(0, -1));
     const st = s ? `Synchronisation… ${s.total ? `${s.done.toLocaleString('fr-FR')} / ${s.total.toLocaleString('fr-FR')} nouveaux ${what}` : 'connexion'}`
-      : a.error ? `⚠ ${a.error}` : a.lastSync ? `À jour · ${counts} · ${ago(a.lastSync)}${a.type === 'outlook' && !a.write ? ' · lecture seule : reconnecte ce compte (Ajouter → Outlook) pour envoyer des mails et modifier l\'agenda' : ''}` : 'En attente de la première synchro';
+      : a.error ? `⚠ ${a.error}` : a.shownBy ? `Cet agenda est aussi connecté par Google (« ${a.shownBy} ») : ses événements ne sont montrés qu'une fois, par la connexion Google. Tu peux retirer ce lien.`
+        : a.lastSync ? `À jour · ${counts} · ${ago(a.lastSync)}${a.type === 'outlook' && !a.write ? ' · lecture seule : reconnecte ce compte (Ajouter → Outlook) pour envoyer des mails et modifier l\'agenda' : ''}` : 'En attente de la première synchro';
     return `<div class="acc-item" data-aid="${esc(a.id)}"><span class="ico">${ACC_ICON[a.type] || '•'}</span>
       <div class="main"><div class="name">${esc(a.label)}<small>${esc(a.typeLabel)}${a.user ? ' · ' + esc(a.user) : ''}</small></div>
       <div class="st ${a.error && !s ? 'err' : ''}">${esc(st)}</div>${s && s.total ? `<div class="bar"><i style="width:${Math.round((s.done / s.total) * 100)}%"></i></div>` : ''}</div>
@@ -3653,7 +3668,7 @@ async function googleSignIn({ client, label, mine, account, what }) {
     if (!st || st.status === 'waiting') continue;
     accState.flow = null;
     if (st.status === 'done') {
-      $('#accForm').innerHTML = `<div class="ms-code"><b>Connecté${st.user ? ' : ' + esc(st.user) : ''}</b><small>${agenda ? 'Cortex récupère tes événements. Si cet agenda était déjà branché par un lien iCal, retire l\'ancien (bouton « Retirer ») pour ne pas voir tes événements en double.' : 'Cortex récupère la liste de tes fichiers Google Drive.'}</small></div>`;
+      $('#accForm').innerHTML = `<div class="ms-code"><b>Connecté${st.user ? ' : ' + esc(st.user) : ''}</b><small>${agenda ? 'Cortex récupère tes événements. S\'il était déjà branché par un lien iCal, ses événements ne seront montrés qu\'une fois : tu peux retirer l\'ancien lien.' : 'Cortex récupère la liste de tes fichiers Google Drive.'}</small></div>`;
       accState.list = await api('/api/accounts').catch(() => accState.list);
       renderAccounts();
       setTimeout(renderAccForm, agenda ? 12000 : 4000);

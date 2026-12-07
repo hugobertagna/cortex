@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const assert = require('assert');
 const [repo, scratch] = require('./env').args;
-const { cleanAction, resolveAction, outgoing, icsFor, googleLink, Actions, knownAddress, RECONNECT, RECURRING } = require(repo + '/lib/actions');
+const { cleanAction, resolveAction, outgoing, icsFor, googleLink, Actions, knownAddress, eventBlocked, writableCalendars, RECONNECT, RESYNC_SERIES } = require(repo + '/lib/actions');
 const { buildMime, sendSmtp, appendDraft, tidyImap, quote } = require(repo + '/lib/outbox');
 const { mailItem, eventItem } = require(repo + '/lib/items');
 
@@ -84,8 +84,10 @@ assert.strictEqual(g.searchParams.get('text'), 'Dentiste');
   const ev3 = event({ uid: 'u3', summary: 'Sport', recurring: true }, icloud);
   const ev4 = event({ uid: null, summary: 'Ancien' }, icloud);
   const ev5 = event({ uid: 'u5', summary: 'Conseil de classe' }, outlookRo);
+  const ev6 = event({ uid: 'u3', summary: 'Sport', start: '2026-12-17T13:30:00Z', recurring: true, recurrenceId: '2026-12-17T13:30:00.000Z' }, icloud);
+  const ev7 = event({ uid: 'u7', summary: 'Réunion', recurring: true, ref: 'AAMkOcc7' }, outlookRo);
   const vault = {
-    items: new Map([mail1, mail2, mail3, ev1, ev2, ev3, ev4, ev5].map((it) => [it.id, it])),
+    items: new Map([mail1, mail2, mail3, ev1, ev2, ev3, ev4, ev5, ev6, ev7].map((it) => [it.id, it])),
     notes: new Map(Object.keys(files).map((id) => [id, { id }])),
     realPath: (id) => files[id] || null,
   };
@@ -145,7 +147,19 @@ assert.strictEqual(g.searchParams.get('text'), 'Dentiste');
   assert.deepStrictEqual(moved.current, { title: 'Dentiste', start: '2026-12-10T13:30:00.000Z', end: '2026-12-10T14:15:00.000Z', place: 'Lyon', calendar: 'Maison', allDay: false });
   assert.strictEqual((await prep({ type: 'event_update', event: ev1.id, title: 'Orthodontiste' })).end, undefined);
   assert.match((await prep({ type: 'event_delete', event: ev2.id })).blocked, /lecture seule/);
-  assert.strictEqual((await prep({ type: 'event_delete', event: ev3.id })).blocked, RECURRING);
+  // a time of a series: only this time changes; an old sync that did not keep which time it is asks for a new one
+  assert.strictEqual((await prep({ type: 'event_delete', event: ev3.id })).blocked, RESYNC_SERIES);
+  const once = await prep({ type: 'event_update', event: ev6.id, title: 'Sport annulé' });
+  assert.deepStrictEqual([once.blocked, once.recurrenceId, once.current.recurring, once.uid], [null, '2026-12-17T13:30:00.000Z', true, 'u3']);
+  const occ = await resolveAction(cleanAction({ type: 'event_delete', event: ev7.id }), { ...ctx, accounts: [{ ...outlookRo, write: true }] });
+  assert.deepStrictEqual([occ.blocked, occ.ref], [null, 'AAMkOcc7'], 'Outlook: the id of this time');
+  const gcal = { id: 'gc', type: 'gcal', label: 'Google Agenda', calendars: [{ id: 'moi@gmail.com', name: 'Maison', write: true, primary: true }, { id: 'club@group', name: 'Club', write: false }] };
+  const gev = event({ uid: 'serie_20261210T133000Z@moi@gmail.com', summary: 'Entraînement', recurring: true }, gcal);
+  assert.strictEqual(eventBlocked(gev, gcal), null, 'Google: the uid already names this time');
+  assert.match(eventBlocked(event({ uid: 'x@club', calendar: 'Club' }, gcal), gcal), /lecture seule pour toi/);
+  // where the home page may write a new event: each own calendar of Google, else the account
+  assert.deepStrictEqual(writableCalendars([gmail, outlookRo, icloud, link, gcal]).map((c) => [c.account, c.calendar, c.id, c.label, c.primary]),
+    [['c1', '', '', 'iCloud', false], ['gc', 'Maison', 'moi@gmail.com', 'Maison', true]], 'a Google calendar by its id: two may share a name');
   assert.match((await prep({ type: 'event_delete', event: ev4.id })).blocked, /Relance la synchronisation/);
   assert.strictEqual((await prep({ type: 'event_delete', event: ev5.id })).blocked, RECONNECT);
   assert.match((await resolveAction(cleanAction({ type: 'event_delete', event: ev1.id }), { ...ctx, accounts: [gmail] })).blocked, /plus branché/);
