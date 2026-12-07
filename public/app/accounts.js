@@ -212,6 +212,7 @@ async function renderShare() {
   const st = await api('/api/accounts/share').catch(() => null);
   const box = $('#accShare');
   if (!st) { box.innerHTML = ''; return; }
+  secretsNote(st.encrypted !== false);
   const pass = (name, ph) => `<input type="password" name="${name}" placeholder="${ph}" autocomplete="new-password" required minlength="8">`;
   box.className = 'acc-share' + (st.unlocked ? ' ok' : st.enabled ? ' locked' : '');
   if (st.unlocked) {
@@ -225,10 +226,19 @@ async function renderShare() {
       <div class="acc-share-have"><b>Tu as déjà un compte Cortex ?</b> Il est enregistré avec tes notes, et le dossier ouvert ici (« ${esc(baseName(state.vaultPath || ''))} ») n'en contient pas. Ouvre ton dossier de notes habituel : Cortex te demandera ton mot de passe. ${desktop ? '<button class="link-btn" data-share="vault">Ouvrir mon dossier de notes…</button>' : ''}</div>`;
   }
 }
+// what protects the passwords on this PC, said truly: Windows encrypts them; elsewhere (macOS, Linux) they are
+// written unencrypted in the local data, readable by this user account only (lib/secrets.js)
+function secretsNote(encrypted) {
+  $('#accDataDir').textContent = encrypted ? '%USERPROFILE%\\.cortex\\data' : '~/.cortex/data';
+  const el = $('#accSecrets');
+  el.classList.toggle('warn', !encrypted);
+  el.textContent = encrypted ? 'Mots de passe et liens privés chiffrés par Windows'
+    : 'Attention : sur ce système, les mots de passe et liens privés ne sont pas chiffrés ; ils restent sur ce PC, lisibles seulement par ton compte utilisateur';
+}
 function shareForm(kind) {
   const box = $('#accShare');
-  const pass = (name, ph) => `<input type="password" name="${name}" placeholder="${ph}" autocomplete="new-password" required minlength="8">`;
-  box.innerHTML = `<b>${kind === 'reset' ? 'Nouveau mot de passe Cortex' : 'Choisis ton mot de passe Cortex'}</b> (8 caractères minimum, retiens-le : il n'est enregistré nulle part en clair). Tu le taperas une fois sur chaque PC, et pour ouvrir Cortex depuis ton téléphone.${kind === 'reset' ? ' Tes autres PC te le redemanderont.' : ''}
+  const pass = (name, ph) => `<input type="password" name="${name}" placeholder="${ph}" autocomplete="new-password" required minlength="12">`; // MIN_PASSPHRASE of lib/share.js
+  box.innerHTML = `<b>${kind === 'reset' ? 'Nouveau mot de passe Cortex' : 'Choisis ton mot de passe Cortex'}</b> (12 caractères minimum, retiens-le : il n'est enregistré nulle part en clair). Tu le taperas une fois sur chaque PC, et pour ouvrir Cortex depuis ton téléphone.${kind === 'reset' ? ' Tes autres PC te le redemanderont.' : ''}
     <form data-share-form="${kind === 'reset' ? 'reset' : 'enable'}">${pass('p1', 'Mot de passe Cortex')}${pass('p2', 'Encore une fois')}<button class="btn-primary small" type="submit">Valider</button><button class="link-btn" type="button" data-share="cancel">Annuler</button><span class="msg"></span></form>`;
   box.querySelector('input').focus();
 }

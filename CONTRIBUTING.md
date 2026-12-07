@@ -159,3 +159,13 @@ node test/test_search.js  # une suite seule
 ## Réglage du dépôt (administrateur)
 
 Dans *Settings* → *Branches* sur GitHub : `develop` comme branche par défaut, pour que les pull requests la visent sans y penser. Aucune protection de branche : personne n'est bloqué.
+
+### Protéger les releases
+
+Chaque Cortex installé télécharge ce que la dernière release désigne : celui qui publie une release choisit ce qui s'installe sur tous les PC. Ce qui le garde :
+
+- **Le tag doit être sur `main`** : l'étape « Le tag est sur main » de `release.yml` refuse de construire quoi que ce soit si le commit du tag n'est pas dans l'historique de `main` (un tag poussé depuis une autre branche, ou sur un commit jamais fusionné). Une préversion (`v1.9.0-beta.1`) se tague donc aussi sur un commit de `main`.
+- **Protection des tags (à régler à la main sur GitHub)** : *Settings* → *Rules* → *Rulesets* → *New tag ruleset*, cible `v*`, cocher *Restrict creations*, *Restrict updates* et *Restrict deletions*, en n'autorisant (*Bypass list*) que l'administrateur du dépôt. Sans elle, toute personne qui peut pousser peut créer, déplacer ou supprimer un tag de version.
+- **Actions épinglées** : `release.yml` et `test.yml` n'utilisent les actions de GitHub que par l'empreinte complète d'un commit (la version est en commentaire), pour qu'un tag déplacé chez elles ne change pas ce qui construit l'installeur. Pour les mettre à jour : `git ls-remote https://github.com/actions/checkout refs/tags/v4` (de même pour `setup-node` et `cache`), puis remplacer l'empreinte et le commentaire.
+- **Droits minimaux** : `release.yml` n'a aucun droit par défaut ; son job n'a que `contents: write` (publier la release), et `actions/checkout` ne garde pas le jeton (`persist-credentials: false`).
+- **Signature** : tant que l'installeur n'est pas signé, la mise à jour vérifie seulement l'empreinte sha512 de `latest.yml`, qui vient de la même release. Dès qu'un certificat signe la release (`CSC_LINK`, voir « Signer l'installeur »), electron-builder écrit son nom (`publisherName`) dans `app-update.yml` et electron-updater refuse toute mise à jour qui n'est pas signée par ce même éditeur. Rien à écrire dans `package.json` pour cela (voir « Pourquoi pas de `publisherName` aujourd'hui »).

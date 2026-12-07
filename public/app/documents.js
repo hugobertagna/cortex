@@ -44,8 +44,8 @@ $('#pdfAsk').addEventListener('click', () => {
 $('#pdfReveal').addEventListener('click', () => {
   const f = state.current?.data?.filePath;
   if (!f) return;
-  const dir = f.replace(/[\\/][^\\/]+$/, '');
-  if (desktop) desktop.reveal(dir); else toast(dir, 4000);
+  if (desktop) desktop.reveal(f); // Explorer opens on its folder, the file selected
+  else toast(f.replace(/[\\/][^\\/]+$/, ''), 4000);
 });
 
 // ---------------- documents: Word, Excel, PowerPoint, LibreOffice, text (read-only) ----------------

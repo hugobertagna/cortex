@@ -7,15 +7,30 @@ on:
   push:
     tags: ['v*.*.*']
 
-permissions:
-  contents: write
+# nothing by default; the job below only gets what publishing a release needs
+permissions: {}
 
 jobs:
   release:
     runs-on: windows-latest
+    permissions:
+      contents: write # publish the release (last step)
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      # third-party actions pinned to a commit (a moved tag cannot change what builds the installer)
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0 # every branch with its history: origin/main, for the check below
+          persist-credentials: false
+      # An installer is only built from what was merged into main (a tag pushed on another branch, or on a commit
+      # that is not in main, is refused before anything runs). See CONTRIBUTING.md, « Protéger les releases ».
+      - name: Le tag est sur main
+        shell: bash
+        run: |
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "Le tag $GITHUB_REF_NAME ($GITHUB_SHA) n'est pas sur main : rien n'est publié."
+            exit 1
+          fi
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm

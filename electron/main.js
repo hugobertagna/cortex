@@ -6,6 +6,7 @@ const { isCortexSource, defaultVault, startVault } = require('../lib/app-vault')
 const updates = require('../lib/updates'); // what the updates decide (tested without Electron)
 const TrayLogic = require('../lib/tray'); // the icon near the clock and the quick capture: what they decide (tested without Electron)
 const Theme = require('../public/theme.js'); // the choices of « Apparence » and the background of each theme
+const AppOrigin = require('../lib/app-origin'); // what is Cortex's page, where a link goes, which permission (tested without Electron)
 const fs = require('fs');
 const path = require('path');
 
@@ -44,8 +45,9 @@ function readConfig() {
 }
 function writeConfig(patch) {
   const cfg = { ...readConfig(), ...patch };
-  fs.mkdirSync(path.dirname(CONFIG), { recursive: true });
-  fs.writeFileSync(CONFIG, JSON.stringify(cfg, null, 2));
+  fs.mkdirSync(path.dirname(CONFIG), { recursive: true, mode: 0o700 });
+  fs.writeFileSync(CONFIG, JSON.stringify(cfg, null, 2), { mode: 0o600 }); // the API key is in it (encrypted)
+  if (process.platform !== 'win32') try { fs.chmodSync(CONFIG, 0o600); } catch { /* not ours */ }
   return cfg;
 }
 const currentVault = () => startVault(readConfig().vault, app.getPath('documents')) || DEFAULT_VAULT;
@@ -76,6 +78,8 @@ function getApiKey() {
 }
 function setApiKey(key) {
   if (!safeStorage.isEncryptionAvailable()) throw new Error('Chiffrement système indisponible : clé non enregistrée');
+  // Linux without a keyring: safeStorage « encrypts » with a key known to everyone; refused rather than said encrypted
+  if (process.platform === 'linux' && ['basic_text', 'unknown'].includes(safeStorage.getSelectedStorageBackend())) throw new Error('Pas de trousseau de clés sur ce système : clé non enregistrée');
   writeConfig({ aiKey: safeStorage.encryptString(key).toString('base64') });
 }
 
@@ -152,8 +156,8 @@ async function addFolder() {
   dialog.showMessageBox(win, { type: r.error ? 'error' : 'info', title: 'Cortex', message: r.error ? r.error : `« ${r.name} » est branché au cerveau (${r.notes} notes)` });
 }
 
-// IPC for the page (only from our own local server page)
-const fromApp = (e) => Boolean(srv && e.senderFrame && e.senderFrame.url.startsWith(srv.url) && !(capWin && !capWin.isDestroyed() && e.sender === capWin.webContents)); // never the quick capture
+// IPC for the page (only from our own local server page: the same origin exactly, lib/app-origin.js)
+const fromApp = (e) => Boolean(srv && e.senderFrame && AppOrigin.isApp(e.senderFrame.url, srv.url) && !(capWin && !capWin.isDestroyed() && e.sender === capWin.webContents)); // never the quick capture
 ipcMain.handle('cortex:pick-folder', (e, title) => (fromApp(e) ? pickFolder(String(title || 'Choisir un dossier')) : null));
 ipcMain.handle('cortex:open-vault', (e, dir) => (fromApp(e) ? openVault(String(dir)) : false));
 ipcMain.handle('cortex:choose-vault', (e) => (fromApp(e) ? chooseVault() : false));
@@ -207,12 +211,24 @@ ipcMain.handle('cortex:clear-api-key', async (e) => {
   boot(currentVault()).catch((err) => log('boot', err.message));
   return { ok: true };
 });
-ipcMain.handle('cortex:reveal', (e, dir) => (fromApp(e) && fs.existsSync(String(dir)) ? shell.openPath(String(dir)) : null));
-// open a document of the brain in its own application (Word, Excel...): documents only, never a program
-const OPENABLE = /\.(pdf|docx|xlsx|pptx|odt|ods|odp|txt|csv)$/i;
-ipcMain.handle('cortex:open-file', (e, file) => {
+// the folders the page may show or open a file of: the notes folder and the folders branched to it (this PC's)
+async function brainRoots() {
+  const roots = [currentVault()];
+  try { for (const m of await srvApi('/api/mounts')) if (m && m.path && m.exists !== false) roots.push(String(m.path)); } catch { /* the server starts: the notes folder only */ }
+  return roots;
+}
+// « Afficher dans l'explorateur »: Explorer opens on the folder that holds it, the item selected; never opened, never run
+ipcMain.handle('cortex:reveal', async (e, target) => {
+  const p = String(target || '');
+  if (!fromApp(e) || !AppOrigin.revealable(p, await brainRoots()) || !fs.existsSync(p)) return null;
+  shell.showItemInFolder(p);
+  return true;
+});
+// open a document of the brain in its own application (Word, Excel...): documents only, never a program, never
+// outside the notes folder and the branched folders (a network path only inside a branched network folder)
+ipcMain.handle('cortex:open-file', async (e, file) => {
   const f = String(file || '');
-  if (!fromApp(e) || !OPENABLE.test(f) || !path.isAbsolute(f)) return null;
+  if (!fromApp(e) || !AppOrigin.openable(f, await brainRoots())) return null;
   try { if (!fs.statSync(f).isFile()) return null; } catch { return null; }
   return shell.openPath(f);
 });
@@ -222,7 +238,9 @@ ipcMain.handle('cortex:open-file', (e, file) => {
 ipcMain.handle('cortex:print-docx', async (e, id) => {
   const docId = String(id || '');
   if (!fromApp(e) || !/\.docx$/i.test(docId)) return { ok: false, error: 'Export refusé' };
-  const w = new BrowserWindow({ show: false, width: 900, height: 1200, webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true } });
+  const w = new BrowserWindow({ show: false, width: 900, height: 1200, webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, devTools: devToolsOn() } });
+  w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  w.webContents.on('will-navigate', (ev) => ev.preventDefault());
   try {
     await w.loadURL(srv.url + '/print-docx.html?id=' + encodeURIComponent(docId));
     for (let i = 0; ; i++) {
@@ -409,7 +427,7 @@ function makeCapture() {
   capWin = new BrowserWindow({
     ...CAPTURE_SIZE, show: false, frame: false, resizable: false, minimizable: false, maximizable: false, fullscreenable: false,
     alwaysOnTop: true, skipTaskbar: true, title: 'Saisie rapide — Cortex', icon: ICON, backgroundColor: Theme.BG[themeNow()],
-    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: true, preload: path.join(__dirname, 'capture-preload.js') },
+    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: true, devTools: devToolsOn(), preload: path.join(__dirname, 'capture-preload.js') },
   });
   capWin.setMenu(null);
   capWin.on('close', (e) => { if (!quitting && !ending) { e.preventDefault(); capWin.hide(); } }); // Alt+F4: hidden, kept for next time
@@ -424,7 +442,7 @@ function makeCapture() {
 function openCapture() {
   if (!srv) { showMain(); return; } // Cortex starts: its window says so
   const w = makeCapture();
-  if (!w.webContents.getURL().startsWith(srv.url)) w.loadURL(srv.url + CAPTURE_PAGE);
+  if (!AppOrigin.isPage(w.webContents.getURL(), srv.url, CAPTURE_PAGE)) w.loadURL(srv.url + CAPTURE_PAGE);
   const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
   w.setBounds(TrayLogic.capturePosition(area, CAPTURE_SIZE));
   w.setBackgroundColor(Theme.BG[themeNow()]);
@@ -437,7 +455,7 @@ function toggleCapture() {
   else openCapture();
 }
 // only the capture page of the capture window
-const fromCapture = (e) => Boolean(srv && capWin && !capWin.isDestroyed() && e.sender === capWin.webContents && e.senderFrame && e.senderFrame.url.startsWith(srv.url + CAPTURE_PAGE));
+const fromCapture = (e) => Boolean(srv && capWin && !capWin.isDestroyed() && e.sender === capWin.webContents && e.senderFrame && AppOrigin.isPage(e.senderFrame.url, srv.url, CAPTURE_PAGE));
 ipcMain.handle('cortex:capture-close', (e) => {
   if (!fromCapture(e)) return false;
   capWin.hide();
@@ -483,8 +501,20 @@ function mcpCommand() {
 }
 
 const runInPage = (js) => win && srv && win.webContents.executeJavaScript(js).catch(() => {});
-const isApp = (url) => Boolean(srv && url.startsWith(srv.url));
-const isWeb = (url) => url.startsWith('http://') || url.startsWith('https://');
+const isApp = (url) => Boolean(srv && AppOrigin.isApp(url, srv.url));
+// the developer tools: when Cortex runs from its code, or in the installed copy with "devTools": true in config.json
+const devToolsOn = () => !app.isPackaged || readConfig().devTools === true;
+
+// the pages' permissions: only what Cortex uses, only for its own page (lib/app-origin.js); the rest is refused
+function guardSession(ses) {
+  ses.setPermissionRequestHandler((wc, permission, callback, details) => {
+    callback(Boolean(srv) && AppOrigin.permissionAllowed({ permission, requestingUrl: details.requestingUrl, topUrl: wc ? wc.getURL() : '', appUrl: srv.url, mediaTypes: details.mediaTypes }));
+  });
+  ses.setPermissionCheckHandler((wc, permission, requestingOrigin, details) => Boolean(srv) && AppOrigin.permissionAllowed({
+    permission, requestingUrl: (details && details.requestingUrl) || requestingOrigin, topUrl: wc ? wc.getURL() : (details && details.embeddingOrigin) || '', appUrl: srv.url,
+    mediaTypes: details && details.mediaType ? [details.mediaType] : [],
+  }));
+}
 
 // ---------- window ----------
 function createWindow({ hidden = false } = {}) {
@@ -503,7 +533,7 @@ function createWindow({ hidden = false } = {}) {
     backgroundColor: Theme.BG[themeNow()],
     autoHideMenuBar: true,
     show: false,
-    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false, plugins: true, preload: path.join(__dirname, 'preload.js') }, // plugins: built-in PDF viewer
+    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false, plugins: true, devTools: devToolsOn(), preload: path.join(__dirname, 'preload.js') }, // plugins: built-in PDF viewer
   });
   if (cfg.maximized && !hidden) win.maximize();
   if (!hidden) win.once('ready-to-show', () => win.show()); // started with Windows: only the icon, the page loads behind
@@ -541,16 +571,19 @@ function createWindow({ hidden = false } = {}) {
     if (choice !== 1) quitting = false; // « Rester »: Cortex stays, and the next close hides the window again
   });
 
-  // External links -> default browser; never navigate the app window away.
+  // External links -> default browser; never navigate the app window away (the same origin exactly, lib/app-origin.js):
+  // a page elsewhere would get the bridge of preload.js. Anything that is not http(s) is refused.
   win.webContents.setWindowOpenHandler(({ url }) => {
-    if (isWeb(url) && !isApp(url)) shell.openExternal(url);
+    if (srv && AppOrigin.navigation(url, srv.url) === 'external') shell.openExternal(url);
     return { action: 'deny' };
   });
   win.webContents.on('will-navigate', (e, url) => {
     if (isApp(url)) return;
     e.preventDefault();
-    if (isWeb(url)) shell.openExternal(url);
+    if (srv && AppOrigin.navigation(url, srv.url) === 'external') shell.openExternal(url);
   });
+  // a redirect of the window's own page never leaves Cortex either
+  win.webContents.on('will-redirect', (e) => { if (e.isMainFrame && !isApp(e.url)) e.preventDefault(); });
   // A frame (the Excel / PowerPoint editor, a PDF) only shows pages of this PC: it is never sent to the internet,
   // so nothing can leave in the address of a frame. The pages say the same with frame-src; this is the second lock.
   win.webContents.on('will-frame-navigate', (e) => {
@@ -601,7 +634,7 @@ function buildMenu() {
         { label: "Rouvrir l'onglet fermé", accelerator: 'CmdOrCtrl+Shift+T', registerAccelerator: false, click: () => runInPage('reopenTab()') },
         { type: 'separator' },
         { role: 'reload', label: 'Recharger' },
-        { role: 'toggleDevTools', label: 'Outils de développement' },
+        ...(devToolsOn() ? [{ role: 'toggleDevTools', label: 'Outils de développement' }] : []), // the installed copy: none
         { type: 'separator' },
         { role: 'resetZoom', label: 'Taille réelle' }, { role: 'zoomIn', label: 'Zoom avant' }, { role: 'zoomOut', label: 'Zoom arrière' },
         { type: 'separator' },
@@ -650,7 +683,13 @@ if (!app.requestSingleInstanceLock()) {
   app.on('second-instance', showMain); // Cortex started again (its shortcut, the Start menu): the window already there, in front
   app.on('before-quit', () => { quitting = true; }); // « Quitter », the menu, quitAndInstall: the window closes for real
   app.on('will-quit', () => globalShortcut.unregisterAll());
+  // every page of the application: no <webview>, no new window unless its own handler says so (set after this)
+  app.on('web-contents-created', (_e, wc) => {
+    wc.on('will-attach-webview', (ev) => ev.preventDefault());
+    wc.setWindowOpenHandler(() => ({ action: 'deny' }));
+  });
   app.whenReady().then(async () => {
+    guardSession(session.defaultSession); // the main window, the quick capture and the PDF export share it
     const cfg = readConfig();
     const vault = currentVault();
     log('start', app.getVersion(), 'vault', vault);

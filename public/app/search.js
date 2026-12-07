@@ -30,6 +30,12 @@ $('#searchSense').addEventListener('click', async () => {
 function senseCard(st) {
   if (!st) return '<div class="sense-card">Recherche par le sens indisponible.</div>';
   const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
+  if (st.enabled && st.here === false) { // turned on from another PC of this notes folder: never downloaded here without a click
+    return `<div class="sense-card"><b>Chercher par le sens</b>
+      La recherche par le sens est activée sur un autre de tes PC. Pour t'en servir sur celui-ci, il faut d'abord y télécharger le modèle d'IA.
+      <small>~${st.modelSizeMb} Mo, une seule fois, depuis Hugging Face ; ensuite tes notes sont analysées en arrière-plan, sur ce PC.</small>
+      <button class="btn-primary" id="senseEnable">Activer ici</button></div>`;
+  }
   if (!st.enabled || st.state === 'off') {
     return `<div class="sense-card"><b>Chercher par le sens</b>
       Retrouve une note par son sujet, même si elle utilise d'autres mots : « est-ce que j'ai déjà parlé de sauvegarde ? » trouve ta note sur restic et ton NAS.
@@ -90,7 +96,7 @@ function renderAiSense() {
   if (offer) {
     box.innerHTML = `<b>Mieux retrouver tes notes</b>Avec la recherche par le sens, l'assistant trouve une note par son sujet, même écrite avec d'autres mots.
       <small>Un modèle (~${st.modelSizeMb} Mo) est téléchargé une seule fois depuis Hugging Face. Ensuite tout reste sur ton PC.</small>
-      <span class="ai-sense-acts"><button class="btn-primary" id="aiSenseOn">Activer</button><button class="link-btn" id="aiSenseLater">Plus tard</button></span>`;
+      <span class="ai-sense-acts"><button class="btn-primary" id="aiSenseOn">${st.enabled && st.here === false ? 'Activer ici' : 'Activer'}</button><button class="link-btn" id="aiSenseLater">Plus tard</button></span>`;
   } else if (busy && st.state === 'error') {
     box.innerHTML = `<b>La recherche par le sens n'a pas démarré</b>${esc(st.error || '')}<span class="ai-sense-acts"><button class="btn-primary" id="aiSenseOn">Réessayer</button></span>`;
   } else if (busy) {

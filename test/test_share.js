@@ -7,6 +7,7 @@ const base = fs.mkdtempSync(path.join(scratch, 'share-'));
 const root = path.join(base, 'vault');
 fs.mkdirSync(root, { recursive: true });
 const { Accounts } = require(repo + '/lib/accounts');
+const ENC = require(repo + '/lib/secrets').encrypted; // Windows: DPAPI; elsewhere the Accounts window warns
 
 // each PC: its own data folder and its own "Windows encryption" (a fake bound to the PC)
 function pc(tag) {
@@ -28,15 +29,27 @@ function pc(tag) {
 (async () => {
   const A = pc('A');
   await A.a.add({ type: 'ics', label: 'Agenda perso', url: 'https://example.com/private.ics' });
-  assert.deepStrictEqual(await A.a.shareStatus(), { enabled: false, unlocked: false });
-  await assert.rejects(A.a.shareEnable('court'), /trop courte/);
-  assert.deepStrictEqual(await A.a.shareEnable('ma phrase secrète'), { enabled: true, unlocked: true });
+  assert.deepStrictEqual(await A.a.shareStatus(), { enabled: false, unlocked: false, encrypted: ENC });
+  await assert.rejects(A.a.shareEnable('court'), /trop court/);
+  await assert.rejects(A.a.shareEnable('onze carac.'), /12 caractères minimum/, 'a new passphrase: 12 characters at least');
+  assert.deepStrictEqual(await A.a.shareEnable('ma phrase secrète'), { enabled: true, unlocked: true, encrypted: ENC });
+  // the local data that holds secrets: this user only (Windows: the rights of the profile)
+  if (process.platform !== 'win32') {
+    const mode = (f) => fs.statSync(f).mode & 0o777;
+    assert.strictEqual(mode(A.a.dir), 0o700, 'folder of the local data: 0700');
+    assert.strictEqual(mode(path.join(A.a.dir, 'accounts.json')), 0o600, 'accounts.json: 0600');
+    assert.strictEqual(mode(path.join(A.a.dir, 'share-key')), 0o600, 'share-key: 0600');
+    // a folder made before (0755) is tightened when Cortex starts
+    fs.chmodSync(A.a.dir, 0o755);
+    new Accounts({ root, items: new Map() }); // eslint-disable-line no-new
+    assert.strictEqual(mode(A.a.dir), 0o700);
+  }
   const raw = fs.readFileSync(path.join(root, '_brain', 'accounts.shared.json'), 'utf8');
   assert.ok(!raw.includes('private.ics') && !raw.includes('Agenda perso'), 'nothing readable in the vault');
 
   // PC B: sees that accounts exist, wrong passphrase refused, right one brings them
   const B = pc('B');
-  assert.deepStrictEqual(await B.a.shareStatus(), { enabled: true, unlocked: false });
+  assert.deepStrictEqual(await B.a.shareStatus(), { enabled: true, unlocked: false, encrypted: ENC });
   await assert.rejects(B.a.shareUnlock('mauvaise phrase'), /incorrecte/);
   await assert.rejects(B.a.shareEnable('autre phrase !'), /déjà partagés/);
   await B.a.shareUnlock('ma phrase secrète');
@@ -94,10 +107,28 @@ function pc(tag) {
   // forgotten passphrase: start again from a PC (the others need the new one)
   await A.a.shareEnable('nouvelle phrase longue', { reset: true });
   B.a.key = undefined;
-  assert.deepStrictEqual(await B.a.shareStatus(), { enabled: true, unlocked: false }, 'B asks for the new phrase');
+  assert.deepStrictEqual(await B.a.shareStatus(), { enabled: true, unlocked: false, encrypted: ENC }, 'B asks for the new phrase');
   // forget on this PC
   A.a.shareForget();
-  assert.deepStrictEqual(await A.a.shareStatus(), { enabled: true, unlocked: false });
+  assert.deepStrictEqual(await A.a.shareStatus(), { enabled: true, unlocked: false, encrypted: ENC });
   assert.strictEqual(A.a.list().length, 2, 'local accounts stay');
+
+  // ---------- scrypt: today's cost for a new file, an old file still opens and is rewritten on unlock ----------
+  const share = require(repo + '/lib/share');
+  const crypto = require('crypto');
+  assert.strictEqual(share.read(root).kdf.N, 1 << 17, 'new file: N = 2^17');
+  const oldRoot = path.join(base, 'old-vault');
+  fs.mkdirSync(path.join(oldRoot, '_brain'), { recursive: true });
+  const kdf = { N: 1 << 15, r: 8, p: 1, salt: crypto.randomBytes(16).toString('base64') };
+  const oldKey = crypto.scryptSync('ancienne phrase', Buffer.from(kdf.salt, 'base64'), 32, { N: kdf.N, r: kdf.r, p: kdf.p, maxmem: 256 * 1024 * 1024 });
+  const seal = (obj) => { const iv = crypto.randomBytes(12); const c = crypto.createCipheriv('aes-256-gcm', oldKey, iv); const d = Buffer.concat([c.update(JSON.stringify(obj)), c.final()]); return { iv: iv.toString('base64'), tag: c.getAuthTag().toString('base64'), data: d.toString('base64') }; };
+  fs.writeFileSync(share.file(oldRoot), JSON.stringify({ v: 1, kdf, check: seal({ ok: 'cortex' }), data: seal({ accounts: [{ id: 'x', type: 'ics', secret: 'https://e.example/a.ics' }], removed: [] }), updated: '2026-01-01' }));
+  assert.ok(share.unlock(oldRoot, 'ancienne phrase').equals(oldKey), 'an old file (N = 2^15, 15 characters) still opens');
+  assert.strictEqual(share.read(oldRoot).kdf.N, 1 << 15, 'without upgrade: unchanged (the passphrase check of the remote password)');
+  const newKey = share.unlock(oldRoot, 'ancienne phrase', { upgrade: true });
+  assert.strictEqual(share.read(oldRoot).kdf.N, 1 << 17, 'rewritten with today\'s scrypt');
+  assert.ok(!newKey.equals(oldKey) && share.check(oldRoot, newKey) && !share.check(oldRoot, oldKey), 'a new key: the other PCs ask once more');
+  assert.deepStrictEqual(share.load(oldRoot, newKey).accounts.map((x) => x.id), ['x'], 'the accounts are kept');
+  assert.ok(share.unlock(oldRoot, 'ancienne phrase', { upgrade: true }).equals(newKey), 'upgraded once');
   console.log('shared accounts OK');
 })().catch((e) => { console.error(e); process.exit(1); });
