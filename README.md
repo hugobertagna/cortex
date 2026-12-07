@@ -306,9 +306,10 @@ Icône terminal ou **Ctrl+²**. PowerShell (ou ton shell sous Linux/macOS) dans 
 
 ```
 cortex/
-├── server.js            Serveur HTTP local (127.0.0.1) : API, fichiers, SSE temps réel, terminal
+├── server.js            Serveur HTTP local (127.0.0.1) : démarrage, porte d'entrée, fichiers, SSE temps réel
 ├── mcp.js               Serveur MCP stdio "cortex-brain" (pour Claude Code / Desktop / Cursor)
 ├── lib/
+│   ├── routes/          Les routes de l'API par domaine (notes, office, assistant, comptes, tâches…), dans l'ordre de index.js
 │   ├── vault.js         Index du dossier de notes : notes, liens, tags, graphe, dossiers branchés, PDF, résolution d'images
 │   ├── tasks.js         Tâches, devoirs et projets : les cases à cocher des notes (tableau de bord)
 │   ├── reminders.js     Rappels du PC : rendez-vous, résumé du matin, veille d'un contrôle (lecture seule)

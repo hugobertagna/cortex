@@ -47,8 +47,8 @@ const plain = claude.completeArgs({ system: 's' });
 assert.strictEqual(arg(plain, '--tools'), '');
 assert.ok(plain.includes('--strict-mcp-config') && !plain.includes('--mcp-config') && !plain.includes('--allowedTools'));
 
-// le serveur donne bien cet environnement au terminal intégré
-const server = fs.readFileSync(path.join(repo, 'server.js'), 'utf8');
+// le serveur donne bien cet environnement au terminal intégré (server.js et ses routes, lib/routes/)
+const server = require('./env').serverText();
 assert.match(server, /term\.start\(\{ cwd, cols, rows, env: aiClaude\.termEnv\(\) \}\)/);
 
 console.log('claude access OK');
