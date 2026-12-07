@@ -5,6 +5,8 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 
 ## [Non publié]
 
+## [1.8.0] - 2026-12-07
+
 ### Ajouté
 - **Tes conversations avec l'assistant se retrouvent.** Fermer Cortex, recharger la page ou verrouiller le téléphone n'efface plus l'échange : la conversation des dernières heures revient telle quelle, et l'assistant s'en souvient. Le bouton **Conversations** (l'horloge, en haut de l'assistant, sur le PC comme sur le téléphone) les liste toutes, les plus récentes en premier, avec une recherche dans les questions et les réponses ; un clic en rouvre une pour la continuer, deux clics sur la corbeille la suppriment. Elles restent sur ton PC, hors du dossier de notes (une réponse peut citer un mail), et l'entretien « Compléter mon profil » n'y est pas gardé.
 - **Les contrôles à venir sur l'accueil.** Un devoir ou un cours qui s'appelle « Contrôle », « DS », « Interro », « Évaluation », « Bac blanc »… apparaît dans le bloc **Contrôles** des trois semaines à venir, avec le compte à rebours (« dans 2 jours ») et la date. « Prévoir les révisions » ajoute deux devoirs « Réviser : … » trois jours et la veille avant ; « Interroge-moi » ouvre l'assistant, qui cherche dans tes cours et te pose une question à la fois. Le même bloc est dans la vue Aujourd'hui du téléphone, et l'assistant en parle quand tu lui demandes ta journée.

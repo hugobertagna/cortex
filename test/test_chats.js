@@ -218,17 +218,18 @@ const fakeApi = http.createServer((req, res) => {
     assert.match(mobile, /id="chats"[^>]*aria-label="Conversations"/);
     // the scripts: the one on screen clicked in the list is only brought back (its answer goes on), « Réessayer »
     // says so, the last conversation is remembered per folder of notes and as soon as it is asked
-    const appJs = fs.readFileSync(path.join(repo, 'public', 'app.js'), 'utf8');
-    const mJs = fs.readFileSync(path.join(repo, 'public', 'm.js'), 'utf8');
+    const lf = (f) => fs.readFileSync(path.join(repo, 'public', f), 'utf8').replace(/\r\n/g, '\n'); // as checked out on Windows or Linux
+    const appJs = lf('app.js');
+    const mJs = lf('m.js');
     assert.match(appJs, /async function openChat\(id, \{ quiet = false \} = \{\}\) \{\n\s*\/\/[^\n]*\n\s*if \(!quiet && id === aiState\.chatId[^\n]*closeChats\(\); return true; \}/);
-    assert.match(mJs, /async function openChat\(id, \{ quiet = false \} = \{\}\) \{\r?\n\s*\/\/[^\n]*\n\s*if \(!quiet && id === state\.chatId[^\n]*return true; \}/);
+    assert.match(mJs, /async function openChat\(id, \{ quiet = false \} = \{\}\) \{\n\s*\/\/[^\n]*\n\s*if \(!quiet && id === state\.chatId[^\n]*return true; \}/);
     assert.match(appJs, /aiAsk\(again, \{ retry: true \}\)/);
     assert.match(mJs, /send\(text, \{ retry: true \}\)/);
     assert.match(appJs, /const lastChatKey = \(\) => 'lastChat:' \+ \(state\.vaultPath/);
     assert.ok(!/'lastChat'/.test(appJs), 'never one key for every folder of notes');
     assert.match(appJs, /setRightTab\('ai'\);\n\s*closeChats\(\);/, '« Interroge-moi » closes the list');
     assert.match(appJs, /aiState\.ctrl = new AbortController\(\);\n[^\n]*\n\s*if \(aiState\.mode === 'chat'\) rememberChat\(\);/);
-    assert.match(mJs, /state\.ctrl = new AbortController\(\);\r?\n\s*remember\(\);/);
+    assert.match(mJs, /state\.ctrl = new AbortController\(\);\n\s*remember\(\);/);
     console.log('chats: OK');
   } catch (err) { console.error(err); process.exitCode = 1; }
   srv.close(); srv.server.closeAllConnections?.();
