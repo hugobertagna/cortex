@@ -106,7 +106,7 @@ function actionCard(a) {
       <input data-f="subject" value="${esc(a.subject)}" aria-label="Objet" placeholder="Objet" style="margin-top:4px">
       <textarea data-f="body" aria-label="Texte">${esc(a.body)}</textarea>
       ${a.files?.length ? `<div class="psugg-files">${a.files.map((f) => `<span>Joint : ${esc(f.name)} · ${fmtSize(f.size)}</span>`).join('')}</div>` : ''}
-      ${a.unknown?.length ? `<div class="warn">⚠ Jamais vu dans tes mails : ${esc(a.unknown.join(', '))}. Vérifie l'adresse.</div>` : ''}${actBlocked(a)}
+      ${a.unknown?.length ? `<div class="warn">⚠ Tu n'as jamais écrit à ${esc(a.unknown.join(', '))}. Vérifie l'adresse.</div>` : ''}${actBlocked(a)}
       <div class="psugg-actions">${a.canSend ? '<button data-act="send" class="go">Envoyer</button><button data-act="draft">Brouillon</button>' : ''}<button data-act="copy">Copier</button>${ignore}</div></div>`;
 }
 function renderActions() {

@@ -78,6 +78,8 @@ assert.strictEqual(g.searchParams.get('text'), 'Dentiste');
   const mail1 = mailItem({ uid: 7, date: '2026-12-01T09:00:00Z', from: { name: 'Cabinet Martin', address: 'Secretariat@Cabinet.fr' }, to: [{ address: 'moi@gmail.com' }, { address: 'associe@cabinet.fr' }], cc: [{ address: 'compta@cabinet.fr' }], subject: 'Votre rendez-vous', text: 'Bonjour,\n\nPouvez-vous confirmer ?', messageId: '<abc@cabinet.fr>' }, gmail);
   const mail2 = mailItem({ uid: 8, date: '2026-12-02T09:00:00Z', from: { address: 'moi@gmail.com' }, to: [{ address: 'moi@gmail.com' }], subject: 'Re: note à moi', text: 'x' }, gmail);
   const mail3 = mailItem({ uid: 'AAMk1', date: '2026-12-02T10:00:00Z', from: { address: 'prof@lycee.fr' }, to: [{ address: 'moi@outlook.fr' }], subject: 'Devoir', text: 'Pour lundi', messageId: '<d1@lycee.fr>' }, outlookRo);
+  // a mail the user sent (« Envoyés »): the secretariat has already been written to
+  const sentMail = mailItem({ uid: 6, date: '2026-11-30T09:00:00Z', from: { address: 'moi@gmail.com' }, to: [{ address: 'secretariat@cabinet.fr' }], subject: 'Rendez-vous', labels: ['Envoyés'], text: 'Bonjour' }, gmail);
   const event = (rec, acct) => eventItem({ start: '2026-12-10T13:30:00Z', end: '2026-12-10T14:15:00Z', summary: 'Dentiste', location: 'Lyon', calendar: 'Maison', ...rec }, acct);
   const ev1 = event({ uid: 'u1@icloud' }, icloud);
   const ev2 = event({ uid: 'u2', summary: 'Cours' }, link);
@@ -87,17 +89,21 @@ assert.strictEqual(g.searchParams.get('text'), 'Dentiste');
   const ev6 = event({ uid: 'u3', summary: 'Sport', start: '2026-12-17T13:30:00Z', recurring: true, recurrenceId: '2026-12-17T13:30:00.000Z' }, icloud);
   const ev7 = event({ uid: 'u7', summary: 'Réunion', recurring: true, ref: 'AAMkOcc7' }, outlookRo);
   const vault = {
-    items: new Map([mail1, mail2, mail3, ev1, ev2, ev3, ev4, ev5, ev6, ev7].map((it) => [it.id, it])),
+    items: new Map([sentMail, mail1, mail2, mail3, ev1, ev2, ev3, ev4, ev5, ev6, ev7].map((it) => [it.id, it])),
     notes: new Map(Object.keys(files).map((id) => [id, { id }])),
     realPath: (id) => files[id] || null,
   };
   const ctx = { vault, accounts, cloudOnly: async (n) => n.id === 'Nuage.docx' };
   const prep = (a) => resolveAction(cleanAction(a), ctx);
 
-  // a recipient never seen in the mails is flagged; one who wrote, or was written to, is not
-  assert.strictEqual(knownAddress(vault, 'secretariat@cabinet.fr'), true);
-  assert.strictEqual(knownAddress(vault, 'Compta@Cabinet.fr'), true, 'someone in copy of a mail is known too');
-  assert.strictEqual(knownAddress(vault, 'inconnu@pirate.io'), false);
+  // known: an address the user has written to (To or Cc of a mail they sent); a mail received proves nothing, since
+  // anyone can write and put any address in Cc
+  const own = new Set(['moi@gmail.com', 'moi@outlook.fr']);
+  assert.strictEqual(knownAddress(vault, 'secretariat@cabinet.fr', own), true);
+  assert.strictEqual(knownAddress(vault, 'Compta@Cabinet.fr', own), false, 'in copy of a mail received: not known');
+  assert.strictEqual(knownAddress(vault, 'prof@lycee.fr', own), false, 'wrote to the user: not known');
+  assert.strictEqual(knownAddress(vault, 'inconnu@pirate.io', own), false);
+  assert.strictEqual(knownAddress({ items: new Map([[mail1.id, mailItem({ uid: 70, date: '2026-12-01T09:00:00Z', from: { address: 'moi@gmail.com' }, to: [{ address: 'x@y.fr' }], subject: 'S', text: '' }, gmail)]]) }, 'x@y.fr', own), true, 'sent from one of the user\'s boxes');
   const fresh = await prep({ type: 'mail', to: 'inconnu@pirate.io, secretariat@cabinet.fr', cc: 'moi@outlook.fr', subject: 'S', body: 'B' });
   assert.deepStrictEqual(fresh.unknown, ['inconnu@pirate.io'], 'the user\'s own addresses are never "unknown"');
   assert.deepStrictEqual([fresh.accountId, fresh.from, fresh.canSend, fresh.blocked], ['g1', 'moi@gmail.com', true, null], 'the first mailbox by default');
@@ -109,6 +115,12 @@ assert.strictEqual(g.searchParams.get('text'), 'Dentiste');
   // an answer: to the sender (to everyone with reply_all, never to oneself), in the mailbox that got the mail
   const answer = await prep({ type: 'mail', reply_to: mail1.id, body: 'Je confirme.' });
   assert.deepStrictEqual([answer.to, answer.subject, answer.accountId, answer.unknown.length], ['secretariat@cabinet.fr', 'Re: Votre rendez-vous', 'g1', 0]);
+  // answering the sender needs no more click; the others in copy of the mail received, never written to, do
+  assert.deepStrictEqual((await prep({ type: 'mail', reply_to: mail3.id, body: 'Ok' })).unknown, [], 'a plain answer to who wrote');
+  assert.deepStrictEqual((await prep({ type: 'mail', reply_to: mail1.id, reply_all: true, body: 'Ok' })).unknown, ['associe@cabinet.fr', 'compta@cabinet.fr']);
+  // with a file: only to an address already written to, even in answer to a mail (a hidden order may ask for it)
+  assert.deepStrictEqual((await prep({ type: 'mail', reply_to: mail3.id, body: 'Ci-joint', attachments: ['Devis.pdf'] })).unknown, ['prof@lycee.fr']);
+  assert.deepStrictEqual((await prep({ type: 'mail', reply_to: mail1.id, body: 'Ci-joint', attachments: ['Devis.pdf'] })).unknown, [], 'the secretariat was written to');
   assert.deepStrictEqual(answer.reply, { id: mail1.id, from: 'Cabinet Martin <Secretariat@Cabinet.fr>', subject: 'Votre rendez-vous', date: '2026-12-01T09:00:00.000Z' });
   assert.strictEqual((await prep({ type: 'mail', reply_to: mail1.id, reply_all: true, body: 'Ok' })).to, 'secretariat@cabinet.fr, associe@cabinet.fr, compta@cabinet.fr');
   assert.strictEqual((await prep({ type: 'mail', reply_to: mail2.id, to: 'a@b.fr', body: 'Ok' })).subject, 'Re: note à moi', 'no "Re: Re:"');
