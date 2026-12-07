@@ -12,6 +12,7 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 - **Code de la page** : `public/app.js` est découpé en scripts par domaine dans `public/app/` (de `core.js` à `boot.js`, chargés dans l'ordre de `index.html`), sans changement de comportement.
 
 ### Corrigé
+- **Historique des Word, Excel et PowerPoint** : deux versions enregistrées coup sur coup pouvaient encore s'afficher dans le mauvais ordre (l'ancienne en premier), quand l'heure de la précédente tombait à une fraction de milliseconde près.
 - **README à jour** : les noms de l'installeur, les menus et les boutons sont ceux de l'application, avec ses mots (« dossier de notes », « dossier branché »).
 - **Sécurité** : DOMPurify (qui nettoie l'aperçu des notes et les réponses de l'assistant) passe en 3.5 et nodemailer (l'envoi des mails Gmail) en 10.6, qui corrigent des failles connues.
 - **Tests** : la suite des cartes d'action (`actions_api`) ne dépend plus de la lenteur de Windows pour marquer un fichier « en ligne uniquement » ; elle passait sous Windows mais échouait toujours sous Linux.
