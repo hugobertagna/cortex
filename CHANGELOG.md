@@ -8,6 +8,9 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 ### Ajouté
 - **Tests automatiques** : à chaque push, les suites de tests tournent sur Windows et sur Linux (GitHub Actions), pour voir tout de suite ce qu'un changement a cassé.
 
+### Modifié
+- **Code de la page** : `public/app.js` est découpé en scripts par domaine dans `public/app/` (de `core.js` à `boot.js`, chargés dans l'ordre de `index.html`), sans changement de comportement.
+
 ### Corrigé
 - **README à jour** : les noms de l'installeur, les menus et les boutons sont ceux de l'application, avec ses mots (« dossier de notes », « dossier branché »).
 - **Sécurité** : DOMPurify (qui nettoie l'aperçu des notes et les réponses de l'assistant) passe en 3.5 et nodemailer (l'envoi des mails Gmail) en 10.6, qui corrigent des failles connues.

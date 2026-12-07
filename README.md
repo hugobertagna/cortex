@@ -288,7 +288,7 @@ cortex/
 │   ├── ai.js            Moteur IA « clé API » (Messages API, boucle d'outils)
 │   ├── ai-claude.js     Moteur IA « compte Claude » (Claude Code headless + MCP)
 │   └── term.js          Terminal (node-pty)
-├── public/              Interface (HTML/CSS/JS sans build) : app.js, dashboard.js (accueil), sheet-grid.js + sheet-calc.js (grille des Excel), office-edit.js (éditeur complet Excel / PowerPoint), brain3d.js (three.js), style.css
+├── public/              Interface (HTML/CSS/JS sans build) : app/ (la page, en scripts par domaine chargés dans l'ordre de index.html, de core.js à boot.js), dashboard.js (accueil), sheet-grid.js + sheet-calc.js (grille des Excel), office-edit.js (éditeur complet Excel / PowerPoint), brain3d.js (three.js), style.css
 ├── editor/              Éditeurs empaquetés par `npm run build:editor` : cortex-docx.jsx (Word), onlyoffice/ (page d'ONLYOFFICE, AGPL-3.0)
 ├── electron/            Appli desktop : main.js, preload.js (pont sécurisé), server-proc.js (serveur isolé)
 └── vault/               Dossier de notes d'exemple copié au premier lancement (Bienvenue, modèles, CLAUDE.md)

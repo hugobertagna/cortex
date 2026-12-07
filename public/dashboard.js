@@ -2,7 +2,7 @@
    A task is a checkbox of a note (lib/tasks.js); this page only reads /api/dashboard and calls the task routes.
    School (public/school.js, lib/school.js): public holidays under the days, the lessons of a timetable grouped,
    the tests to come with « Prévoir les révisions » and « Interroge-moi ».
-   Uses the globals of app.js: $, $$, esc, api, toast, toastError, openNote, openAccounts, evDays, askAssistant. */
+   Uses the globals of the page (public/app/, loaded before): $, $$, esc, api, toast, toastError, openNote, openAccounts, evDays, askAssistant. */
 (() => {
   const T = window.CortexTasks;
   const S = window.CortexSchool;

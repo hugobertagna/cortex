@@ -22,7 +22,7 @@ for (const [name, sys] of [['clé API', api.SYSTEM], ['compte Claude', claude.SY
 }
 
 // le bouton nommé par les consignes existe bien dans la page
-const app = fs.readFileSync(path.join(repo, 'public', 'app.js'), 'utf8');
+const app = require('./env').pageText('/app/');
 const html = fs.readFileSync(path.join(repo, 'public', 'index.html'), 'utf8');
 assert.ok(/Brancher un dossier/.test(app + html), 'la page a bien « Brancher un dossier »');
 // la fenêtre des dossiers branchés explique un cloud absent

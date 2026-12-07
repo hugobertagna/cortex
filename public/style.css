@@ -578,7 +578,7 @@ kbd { font: 10.5px var(--mono); color: var(--fg3); border: 1px solid var(--line2
 .vol-row .exp:disabled { visibility: hidden; }
 .vol-row input[type=checkbox] { width: 15px; height: 15px; accent-color: var(--accent); flex: none; }
 .vol-row .ico { width: 22px; flex: none; display: grid; place-items: center; color: var(--fg2); }
-/* icônes dessinées (ICON_PATHS de app.js) : le trait de la barre de gauche */
+/* icônes dessinées (ICON_PATHS de public/app/core.js) : le trait de la barre de gauche */
 .i { width: 15px; height: 15px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; vertical-align: -3px; }
 .doc-cloud .big .i { width: 34px; height: 34px; stroke-width: 1.2; color: var(--fg2); }
 .tree .focus .i { width: 13px; height: 13px; display: block; }
@@ -1180,7 +1180,7 @@ body.drop-pdf::after { content: 'Dépose le PDF pour l\'ajouter au cerveau'; pos
 }
 .psugg textarea { width: 100%; min-height: 90px; background: var(--bg); border: 1px solid var(--line2); border-radius: 6px; padding: 5px 7px; color: var(--fg); font: inherit; resize: vertical; margin-top: 4px; }
 .psugg .warn { color: #f0b15a; font-size: 11px; margin-top: 3px; }
-/* action cards (public/app.js actionCard): the button that does something stands out, a removal is red */
+/* action cards (actionCard of public/app/actions.js): the button that does something stands out, a removal is red */
 .psugg-actions { flex-wrap: wrap; }
 .psugg-actions button.go { background: var(--fg); color: #000; border-color: var(--fg); }
 .psugg-actions button.danger { background: transparent; color: #ff8f8f; border-color: rgba(255,143,143,.5); }
