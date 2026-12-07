@@ -115,7 +115,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   // the interview "Compléter mon profil": the only chats allowed to write the profile (lib/interview.js)
   const interviews = new Interviews(profile);
   const actions = new actionsLib.Actions();
-  const eventBusy = new Set(); // cards being written: a double click never writes the same event twice
+  const eventBusy = new Set(); // cards being written: a double click never writes the same event (or note) twice
   // tasks added by the assistant: a brake, so that a runaway (or tricked) one cannot flood the list
   const tasksAdded = [];
   const tasksBrake = (now = Date.now(), max = 40) => {
@@ -314,11 +314,20 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
     res.end(type === 'application/json' ? JSON.stringify(body) : body);
   };
+  // too long: the rest is read and dropped, then a 413 the page and the assistant can read (a socket cut
+  // before answering is only « fetch failed »); far too long, the connection is cut
   const readBody = (req, limit = 25 * 1024 * 1024) => new Promise((resolve, reject) => {
     const chunks = [];
     let size = 0;
-    req.on('data', (c) => { size += c.length; if (size > limit) { reject(new Error('Body too large')); req.destroy(); } else chunks.push(c); });
-    req.on('end', () => { try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}')); } catch (e) { reject(e); } });
+    req.on('data', (c) => {
+      size += c.length;
+      if (size <= limit) chunks.push(c);
+      else if (size > limit + 16 * 1024 * 1024) { reject(Object.assign(new Error('Body too large'), { tooBig: true })); req.destroy(); }
+    });
+    req.on('end', () => {
+      if (size > limit) return reject(Object.assign(new Error('Body too large'), { tooBig: true }));
+      try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}')); } catch (e) { reject(e); }
+    });
     req.on('error', reject);
   });
   const serveFile = (res, file, extraHeaders = {}) => {
@@ -942,10 +951,12 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       const chat = String(req.headers['x-cortex-chat'] || '');
       if (!chat || interviews.has(chat)) return send(res, 403, { error: "Pas d'action pendant l'entretien." });
       try {
-        const a = await actionsLib.resolveAction(actionsLib.cleanAction(await readBody(req, 64 * 1024)), actionCtx());
+        // room for a note of MAX_NOTE characters, accents and escaped line breaks included
+        const a = await actionsLib.resolveAction(actionsLib.cleanAction(await readBody(req, 512 * 1024)), actionCtx());
         const warning = a.blocked ? `La carte est affichée, mais l'utilisateur ne pourra pas valider tel quel : ${a.blocked}`
           : a.unknown?.length ? `Destinataire jamais vu dans ses mails (${a.unknown.join(', ')}) : la carte le signale à l'utilisateur.`
-            : a.missing ? `${a.missing} mail(s) introuvable(s), laissé(s) de côté.` : null;
+            : a.missing ? `${a.missing} mail(s) introuvable(s), laissé(s) de côté.`
+              : a.renamed ? `Une note porte déjà ce nom : celle-ci sera enregistrée sous « ${a.target} », sans toucher à l'autre.` : null;
         const saved = actions.propose(chat, a);
         broadcast({ type: 'actions', chatId: chat, actions: actions.list(chat) });
         return send(res, 200, { ok: true, id: saved.id, warning });
@@ -1048,6 +1059,22 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
         actionsLog({ what: del ? 'événement supprimé (accueil)' : 'événement modifié (accueil)', title: a.current.title, start: a.start || a.current.start });
         return send(res, 200, { ok: true });
       } catch (e) { return send(res, 400, { error: e.message, retry: e.code === 'busy' || undefined }); } // busy: nothing written, try again
+    }
+    // a note the assistant prepared, as the user left it on the card: written in the folder of notes, never over
+    // another note (« Titre (2) »). Only the page saves it: the assistant proposes.
+    if (p === '/api/actions/note' && m === 'POST') {
+      if (req.headers['x-cortex-chat']) return send(res, 403, { error: "L'assistant propose la note sur une carte : c'est l'utilisateur qui l'enregistre." });
+      const b = await readBody(req, 512 * 1024);
+      const a = actions.get(b.id);
+      if (!a || a.type !== 'note') return send(res, 404, { error: 'Note introuvable : redemande-la à l\'assistant.' });
+      if (eventBusy.has(a.id)) return send(res, 409, { error: 'Cette carte est déjà en cours.' });
+      eventBusy.add(a.id);
+      try {
+        const c = await actionsLib.resolveAction(actionsLib.cleanAction({ type: 'note', title: b.title ?? a.title, body: b.body ?? a.body, folder: a.folder }), actionCtx());
+        const n = vault.write(c.target, actionsLib.noteContent(c));
+        actionDone(a, { what: 'note créée', id: n.id });
+        return send(res, 200, { ok: true, id: n.id, renamed: c.renamed });
+      } catch (e) { return send(res, 400, { error: e.message }); } finally { eventBusy.delete(a.id); }
     }
     if (p === '/api/actions/dismiss' && m === 'POST') {
       const a = actions.get((await readBody(req)).id);
@@ -1293,7 +1320,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       const frames = /\.html$/i.test(full) ? { 'Content-Security-Policy': "frame-src 'self' blob: data: http://127.0.0.1:*" } : {};
       return serveFile(res, full, { 'Cache-Control': 'no-cache', ...frames });
     } catch (e) {
-      return send(res, 500, { error: e.message });
+      return send(res, e.tooBig ? 413 : 500, { error: e.message });
     }
   });
 

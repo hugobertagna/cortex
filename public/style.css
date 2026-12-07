@@ -913,8 +913,10 @@ kbd { font: 10.5px var(--mono); color: var(--fg3); border: 1px solid var(--line2
 .ai-thinking span:nth-child(2) { animation-delay: .15s; } .ai-thinking span:nth-child(3) { animation-delay: .3s; }
 @keyframes aiPulse { 0%, 80%, 100% { opacity: .2; transform: scale(.8); } 40% { opacity: 1; transform: scale(1); } }
 .ai-sources { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
-.ai-sources span { font-size: 11px; color: var(--fg2); background: var(--bg2); border: 1px solid var(--line); border-radius: 10px; padding: 1px 8px; cursor: pointer; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ai-sources span:hover { color: var(--fg); border-color: var(--line2); }
+.ai-sources > span { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: var(--fg2); background: var(--bg2); border: 1px solid var(--line); border-radius: 10px; padding: 1px 8px; cursor: pointer; max-width: 100%; white-space: nowrap; }
+.ai-sources > span > span { overflow: hidden; text-overflow: ellipsis; }
+.ai-sources > span .i { width: 11px; height: 11px; flex: none; opacity: .75; }
+.ai-sources > span:hover, .ai-sources > span:focus-visible { color: var(--fg); border-color: var(--line2); outline: none; }
 .ai-error { font-size: 12.5px; color: var(--crit); border-left: 2px solid var(--crit); padding: 4px 10px; background: rgba(255,92,122,.06); border-radius: 0 6px 6px 0; }
 .ai-compose { flex: none; padding: 8px 10px 10px; border-top: 1px solid var(--line); }
 .ai-ctx { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 6px; }
@@ -1151,6 +1153,7 @@ body.drop-pdf::after { content: 'Dépose le PDF pour l\'ajouter au cerveau'; pos
 .psugg-change { font-size: 11.5px; color: var(--fg2); margin-top: 3px; }
 .psugg-change span { display: inline-block; min-width: 42px; color: var(--fg3); }
 .psugg-change s { color: var(--fg3); }
+.psugg textarea.psugg-note { min-height: 170px; max-height: 55vh; line-height: 1.45; }
 .psugg-files { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 5px; }
 .psugg-files span { font-size: 11px; color: var(--fg2); border: 1px solid var(--line2); border-radius: 5px; padding: 1px 6px; }
 .ai-update, .ai-retry { margin-left: 6px; font-size: 11.5px; padding: 2px 9px; border-radius: 6px; border: 1px solid var(--line2); background: var(--bg2); color: var(--fg); }
