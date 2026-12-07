@@ -6,6 +6,7 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 ## [Non publié]
 
 ### Ajouté
+- **Les pièces jointes Outlook / Hotmail se lisent et se rangent, comme celles de Gmail.** Sous un mail Outlook, chaque pièce jointe a sa ligne (nom, type, taille) : « Lire » affiche le texte d'un PDF, Word, Excel, PowerPoint ou texte, demandé à ta boîte à ce moment-là ; « Ranger dans mes notes » met le fichier dans le dossier « Pièces jointes » de tes notes. La recherche trouve un mail par le nom de ses pièces jointes et l'assistant les lit. Les fichiers affichés dans le texte du mail (logos, images, parfois un PDF : Outlook ne les compte pas comme pièces jointes), les mails joints et les liens OneDrive ne sont pas listés, et une copie du mail rangée dans les indésirables ou les éléments supprimés n'est jamais prise pour le vrai. Les mails déjà synchronisés ont leurs pièces jointes relevées en arrière-plan, sans rien télécharger, et un mail archivé ou déplacé depuis est retrouvé. Rien à faire : ta connexion Microsoft actuelle suffit.
 - **Une fenêtre Réglages** (menu du dossier de notes → **Réglages…**, ou Ctrl+,) rassemble les réglages de ce PC : l'apparence, les rappels et les mises à jour.
 - **Tests automatiques** : à chaque push, les suites de tests tournent sur Windows et sur Linux (GitHub Actions), pour voir tout de suite ce qu'un changement a cassé.
 
