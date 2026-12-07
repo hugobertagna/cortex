@@ -158,6 +158,14 @@ const EXTERNAL_OK = ['https://console.anthropic.com/', 'https://platform.claude.
   // where Microsoft asks to type the sign-in code (device code flow)
   'https://www.microsoft.com/link', 'https://microsoft.com/devicelogin', 'https://www.microsoft.com/devicelogin', 'https://login.microsoft.com/device'];
 ipcMain.handle('cortex:open-external', (e, url) => (fromApp(e) && EXTERNAL_OK.some((p) => String(url).startsWith(p)) ? shell.openExternal(String(url)) : null));
+// a click on a reminder's notification: Cortex comes back in front, restored if it was minimized
+ipcMain.handle('cortex:show-window', (e) => {
+  if (!fromApp(e) || !win) return false;
+  if (win.isMinimized()) win.restore();
+  win.show();
+  win.focus();
+  return true;
+});
 ipcMain.handle('cortex:has-api-key', (e) => (fromApp(e) ? Boolean(getApiKey()) : null));
 ipcMain.handle('cortex:set-api-key', async (e, key) => {
   if (!fromApp(e)) return { ok: false };
@@ -356,6 +364,9 @@ function buildMenu() {
 }
 
 // ---------- lifecycle ----------
+// Windows shows the notifications of an application only under its id (the installer's appId, package.json build):
+// set here too, for the reminders of a Cortex started without the installer (npm run app, the portable version)
+if (process.platform === 'win32') app.setAppUserModelId('app.cortex.notes');
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {

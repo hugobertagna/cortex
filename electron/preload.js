@@ -15,4 +15,5 @@ contextBridge.exposeInMainWorld('cortexApp', {
   setApiKey: (key) => ipcRenderer.invoke('cortex:set-api-key', key),
   clearApiKey: () => ipcRenderer.invoke('cortex:clear-api-key'),
   openExternal: (url) => ipcRenderer.invoke('cortex:open-external', url),
+  showWindow: () => ipcRenderer.invoke('cortex:show-window'), // a click on a reminder (public/app/reminders.js)
 });

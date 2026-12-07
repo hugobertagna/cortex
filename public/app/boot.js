@@ -93,11 +93,13 @@ function connectEvents() {
     if (msg.type === 'profile') { onProfileEvent(msg.suggestions); return; }
     if (msg.type === 'actions') { onActionsEvent(msg); return; }
     if (msg.type === 'deduce') { onDeduceEvent(msg); return; }
-    if (msg.type === 'accounts') { onAccountsEvent(msg.accounts); window.Dashboard?.changed(); return; }
-    if (msg.type === 'tasks') { window.Dashboard?.changed(); return; }
+    if (msg.type === 'accounts') { onAccountsEvent(msg.accounts); window.Dashboard?.changed(); refreshReminders(); return; }
+    if (msg.type === 'tasks') { window.Dashboard?.changed(); refreshReminders(); return; }
+    if (msg.type === 'reminders') { refreshReminders(); return; } // set from another page of this PC
     if (msg.type === 'onlyoffice') { window.OfficeEdit?.onEvent(msg); return; }
     if (msg.type !== 'change') return;
     window.Dashboard?.changed();
+    refreshReminders(); // a task written by hand in a note
     await loadNotes();
     clearTimeout(cfState.timer);
     cfState.timer = setTimeout(refreshConflicts, 1500); // OneDrive may just have dropped a conflict copy
@@ -160,6 +162,7 @@ function connectEvents() {
   switchView(store.get('view', 'files'));
   setRightTab(store.get('rpTab', 'links'));
   connectEvents();
+  startReminders(); // the notifications of this PC (public/app/reminders.js)
   api('/api/accounts').then(onAccountsEvent, () => {}); // an account to repair: the dot on « Comptes », the line on the home page
   senseStatus().then(renderAiSense); // the invitation of the assistant's panel
   route();
