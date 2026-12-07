@@ -38,7 +38,8 @@ const start = (msgs) => new Promise((resolve) => {
   let server = await start(messages);
   const acct = { id: 'gm1', label: 'Gmail', user: 'testuser', host: '127.0.0.1', port: server.address().port, secure: false };
   // wrong password
-  await assert.rejects(() => syncMail({ dir, acct, password: 'nope', ImapFlow }), /Identifiants refusés/);
+  await assert.rejects(() => syncMail({ dir, acct, password: 'nope', ImapFlow }), (e) => /Identifiants refusés/.test(e.message) && e.code === 'auth'); // a new app password repairs it
+
   // first sync: newest first, text only
   const batches = [];
   const progress = [];

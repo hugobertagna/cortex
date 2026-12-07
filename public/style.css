@@ -252,6 +252,19 @@ kbd { font: 10.5px var(--mono); color: var(--fg3); border: 1px solid var(--line2
 .dash-sum .late { color: var(--late); }
 .dash-links { display: flex; gap: 2px; margin-right: -10px; }
 
+/* an account that no longer updates: what happened, and the button that repairs it */
+.dash-health { display: flex; flex-direction: column; gap: 6px; margin-top: -12px; }
+.dash-health[hidden] { display: none; }
+.dh-row { display: flex; align-items: center; gap: 12px; padding: 7px 7px 7px 14px; border: 1px solid rgba(255,154,92,.26); background: rgba(255,154,92,.045); border-radius: 10px; }
+.dh-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--high); flex: none; }
+.dh-text { flex: 1; min-width: 0; color: var(--fg2); font-size: 13px; line-height: 1.45; text-wrap: pretty; }
+.dh-text b { color: var(--fg); font-weight: 600; }
+.dh-acts { display: flex; align-items: center; gap: 2px; flex: none; }
+.dh-go { background: var(--fg); color: #000; border: 0; border-radius: 7px; padding: 4px 11px; font-size: 12.5px; font-weight: 600; margin-right: 2px; }
+.dh-go:disabled { background: var(--bg3); color: var(--muted); }
+.dh-hide { color: var(--muted); }
+@container dash (max-width: 640px) { .dh-row { flex-wrap: wrap; } .dh-acts { margin-left: 20px; } }
+
 /* quick add */
 .dash-add { border: 1px solid var(--line2); border-radius: 12px; background: var(--bg1); transition: border-color .15s, background .15s; }
 .dash-add:focus-within { border-color: rgba(201,195,255,.45); background: var(--bg2); }
@@ -629,7 +642,10 @@ kbd { font: 10.5px var(--mono); color: var(--fg3); border: 1px solid var(--line2
 .ctx div { padding: 5px 10px; border-radius: 6px; cursor: pointer; font-size: 13px; color: var(--fg2); }
 .ctx div:hover { background: var(--bg3); color: var(--fg); }
 .ctx div.danger:hover { color: var(--crit); }
-.toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: var(--bg2); border: 1px solid var(--line2); color: var(--fg); padding: 7px 14px; border-radius: 9px; box-shadow: var(--shadow); z-index: 80; font-size: 12.5px; }
+.toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: var(--bg2); border: 1px solid var(--line2); color: var(--fg); padding: 7px 14px; border-radius: 9px; box-shadow: var(--shadow); z-index: 80; font-size: 12.5px; line-height: 1.45; width: max-content; max-width: min(560px, calc(100vw - 40px)); text-wrap: pretty; }
+.toast.with-act { padding-right: 8px; }
+.toast-act { margin-left: 12px; background: none; border: 1px solid var(--line2); color: var(--fg); border-radius: 6px; padding: 2px 9px; font: inherit; font-weight: 600; white-space: nowrap; }
+.toast-act:hover { background: var(--bg3); }
 
 ::-webkit-scrollbar { width: 8px; height: 8px; }
 ::-webkit-scrollbar-thumb { background: #1d1d21; border-radius: 6px; }
@@ -650,6 +666,8 @@ kbd { font: 10.5px var(--mono); color: var(--fg3); border: 1px solid var(--line2
 .act.active::before { content: ''; position: absolute; left: 0; top: 10px; bottom: 10px; width: 2px; background: var(--fg); border-radius: 0 2px 2px 0; }
 .act:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; border-radius: 8px; }
 .act-spacer { flex: 1; min-height: 8px; }
+/* « Comptes » when an account no longer updates (public/errors.js troubles) */
+.act.alert::after { content: ''; position: absolute; top: 9px; left: calc(50% + 7px); width: 8px; height: 8px; border-radius: 50%; background: var(--high); box-shadow: 0 0 0 2px #000; }
 .help-cols { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 8px 32px; padding: 16px 18px 20px; }
 .help-cols h4 { margin: 0 0 9px; font-size: 13px; font-weight: 600; color: var(--fg); }
 .help-cols ul + h4 { margin-top: 22px; }
@@ -1107,7 +1125,8 @@ body.drop-pdf::after { content: 'Dépose le PDF pour l\'ajouter au cerveau'; pos
 .psugg-change s { color: var(--fg3); }
 .psugg-files { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 5px; }
 .psugg-files span { font-size: 11px; color: var(--fg2); border: 1px solid var(--line2); border-radius: 5px; padding: 1px 6px; }
-.ai-update { margin-left: 6px; font-size: 11.5px; padding: 2px 9px; border-radius: 6px; border: 1px solid var(--line2); background: var(--bg2); color: var(--fg); }
+.ai-update, .ai-retry { margin-left: 6px; font-size: 11.5px; padding: 2px 9px; border-radius: 6px; border: 1px solid var(--line2); background: var(--bg2); color: var(--fg); }
+.ai-update:hover, .ai-retry:hover { background: var(--bg3); }
 .remote-box { width: min(460px, calc(100vw - 32px)); background: var(--bg2); border: 1px solid var(--line2); border-radius: 12px; padding: 18px 20px; }
 .remote-box h3 { margin: 0 0 6px; font-size: 16px; }
 .remote-help { color: var(--fg2); font-size: 12.5px; line-height: 1.5; margin: 0 0 12px; }

@@ -40,21 +40,48 @@ const state = {
 
 // ---------------- API ----------------
 async function api(path, opts = {}) {
-  const res = await fetch(path, {
-    method: opts.method || 'GET',
-    headers: { 'Content-Type': 'application/json', 'X-Cortex': '1' },
-    body: opts.body ? JSON.stringify(opts.body) : undefined,
-  });
+  let res;
+  try {
+    res = await fetch(path, {
+      method: opts.method || 'GET',
+      headers: { 'Content-Type': 'application/json', 'X-Cortex': '1' },
+      body: opts.body ? JSON.stringify(opts.body) : undefined,
+    });
+  } catch (e) { // Cortex itself did not answer (« Failed to fetch »): said in French, worth trying again
+    throw Object.assign(new Error(CortexErrors.explain(e, { where: 'page' }).message), { status: 0, retry: true });
+  }
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw Object.assign(new Error(data.error || res.statusText), { status: res.status, data });
+  if (!res.ok) throw Object.assign(new Error(data.error || res.statusText), { status: res.status, data, retry: Boolean(data.retry) });
   return data;
 }
-function toast(msg, ms = 2200) {
+// a short message at the bottom. It stays long enough to be read (longer for a longer text, paused under the
+// mouse); action: { label, run } adds a button (« Réessayer », « Annuler »)
+function toast(msg, ms = 2200, action = null) {
   const t = $('#toast');
-  t.textContent = msg;
+  const text = String(msg ?? '');
+  t.textContent = text;
+  if (action) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'toast-act';
+    b.textContent = action.label;
+    b.addEventListener('click', () => { t.classList.add('hidden'); clearTimeout(toast._t); action.run(); });
+    t.append(b);
+  }
+  t.classList.toggle('with-act', Boolean(action));
   t.classList.remove('hidden');
-  clearTimeout(toast._t);
-  toast._t = setTimeout(() => t.classList.add('hidden'), ms);
+  const wait = Math.min(Math.max(ms, 1200 + text.length * 45, action ? 6000 : 0), 12000);
+  const hide = (after) => { clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.add('hidden'), after); };
+  t.onmouseenter = () => clearTimeout(toast._t);
+  t.onmouseleave = () => hide(2000);
+  hide(wait);
+}
+// an error, in French (public/errors.js), shown at least 5 s; retry: what « Réessayer » does, offered when trying
+// again may work (no network, a busy service…)
+function toastError(e, retry = null, prefix = '') {
+  const x = CortexErrors.explain(e, { where: 'page' });
+  const again = retry && (x.retry || e?.retry);
+  toast(prefix + x.message, 5000, again ? { label: 'Réessayer', run: retry } : null);
 }
 
 // ---------------- notes index ----------------
@@ -793,7 +820,7 @@ async function save() {
     cur.saved = content;
     cur.dirty = $('#editor').value !== content;
     setSaveState(cur.dirty ? 'dirty' : 'saved');
-  } catch (e) { toast('Erreur sauvegarde : ' + e.message); setSaveState('dirty'); }
+  } catch (e) { setSaveState('dirty'); toastError(e, () => { if (state.current === cur) save(); }, 'Note pas encore enregistrée : '); }
 }
 let previewTimer;
 $('#editor').addEventListener('input', () => {
@@ -2368,7 +2395,7 @@ async function putDoc({ typing, base = docState.mtime }) {
     }
     setDocSave('error');
     if (e.status === 423) { // open in Word: the edits stay here, saved again at the next edit or every 10 s
-      toast(e.message, 5000);
+      toastError(e);
       if (!docState.retry) docState.retry = setInterval(() => { if (docState.dirty && !docState.claudeBusy) flushDocSave(); }, 10000);
     } else toast('Erreur d\'enregistrement : ' + e.message, 4000);
     return false;
@@ -2571,7 +2598,7 @@ $('#docReveal').addEventListener('click', () => {
   if (desktop) desktop.reveal(dir); else toast(dir, 4000);
 });
 async function readCloudFile(id) {
-  try { await api('/api/cloud-read', { method: 'POST', body: { id } }); } catch (e) { toast(e.message); return; }
+  try { await api('/api/cloud-read', { method: 'POST', body: { id } }); } catch (e) { toastError(e); return; }
   toast('Téléchargement et lecture en cours… (le texte arrive tout seul)', 3000);
 }
 document.addEventListener('click', (e) => {
@@ -2631,7 +2658,7 @@ async function createNote(name, { folder = null, template = null } = {}) {
   try {
     await api('/api/note', { method: 'POST', body: { id, template } });
   } catch (e) {
-    if (!/existe/.test(e.message)) return toast(e.message);
+    if (!/existe/.test(e.message)) return toastError(e);
   }
   await loadNotes();
   await openNote(id, { pin: true });
@@ -2662,7 +2689,8 @@ $$('.modal:not([data-sticky])').forEach((m) => m.addEventListener('mousedown', (
 // A name to type. The application (Electron) shows no prompt(): it returns nothing and the button seems dead,
 // so the page asks itself. Resolves to the trimmed text, or null (Annuler, Échap, click beside).
 let askDone = null;
-function askText({ title, label = '', value = '', ok = 'OK', hint = '', placeholder = '' }) {
+// type: 'password' for a secret (emptied when the window closes), 'url'
+function askText({ title, label = '', value = '', ok = 'OK', hint = '', placeholder = '', type = 'text' }) {
   if (askDone) askDone(null); // one question at a time
   $('#askHeading').textContent = title;
   $('#askLabel').textContent = label;
@@ -2671,6 +2699,8 @@ function askText({ title, label = '', value = '', ok = 'OK', hint = '', placehol
   $('#askHint').classList.toggle('hidden', !hint);
   $('#askOk').textContent = ok;
   const input = $('#askInput');
+  input.type = type;
+  input.autocomplete = type === 'password' ? 'new-password' : 'off';
   input.value = value;
   input.placeholder = placeholder;
   const back = document.activeElement;
@@ -2679,11 +2709,13 @@ function askText({ title, label = '', value = '', ok = 'OK', hint = '', placehol
   // the name is selected, not the folder before it nor an extension after it
   const start = value.lastIndexOf('/') + 1;
   const ext = /\.[A-Za-z0-9]{2,5}$/.exec(value.slice(start));
-  input.setSelectionRange(start, value.length - (ext ? ext[0].length : 0));
+  if (type !== 'url') input.setSelectionRange(start, value.length - (ext ? ext[0].length : 0)); // (a url field has no selection)
   return new Promise((resolve) => {
     askDone = (v) => {
       askDone = null;
       $('#askModal').classList.add('hidden');
+      input.value = ''; // a password typed here does not stay in the page
+      input.type = 'text';
       if (back && back !== document.body && document.contains(back)) back.focus();
       resolve(v);
     };
@@ -3149,9 +3181,9 @@ function renderDeduce() {
 }
 function onDeduceEvent(st) { deduceSt = { ...deduceSt, ...st }; if (!st.running) loadDeduce(); else renderDeduce(); }
 $('#aiDeduceOn').addEventListener('change', async () => {
-  try { deduceSt = { ...deduceSt, ...(await api('/api/deduce/enable', { method: 'POST', body: { enabled: $('#aiDeduceOn').checked } })) }; renderDeduce(); } catch (e) { toast(e.message); }
+  try { deduceSt = { ...deduceSt, ...(await api('/api/deduce/enable', { method: 'POST', body: { enabled: $('#aiDeduceOn').checked } })) }; renderDeduce(); } catch (e) { toastError(e); }
 });
-$('#aiDeduceGo').addEventListener('click', async () => { try { await api('/api/deduce/run', { method: 'POST' }); } catch (e) { toast(e.message); } });
+$('#aiDeduceGo').addEventListener('click', async () => { try { await api('/api/deduce/run', { method: 'POST' }); } catch (e) { toastError(e); } });
 $('#aiDeduceStop').addEventListener('click', () => api('/api/deduce/stop', { method: 'POST' }).catch(() => {}));
 async function saveTrusted(domains) {
   try {
@@ -3159,7 +3191,7 @@ async function saveTrusted(domains) {
     deduceSt = { ...deduceSt, ...(await api('/api/deduce/trusted', { method: 'POST', body: { domains } })) };
     renderDeduce();
     if (domains.length > before && deduceSt.trusted.length <= before) toast('Une messagerie publique (gmail.com, outlook.fr…) ne peut pas être de confiance : tout le monde peut écrire depuis', 4500);
-  } catch (e) { toast(e.message); }
+  } catch (e) { toastError(e); }
 }
 $('#aiDeduceTrusted').addEventListener('click', (e) => {
   const b = e.target.closest('button[data-dom]');
@@ -3180,7 +3212,7 @@ $('#aiDeduceJournal').addEventListener('click', async (e) => {
   const u = e.target.closest('[data-undo]');
   if (!u) return;
   u.disabled = true;
-  try { const r = await api('/api/profile/undo', { method: 'POST', body: { id: u.dataset.undo } }); toast(r.removed ? 'Retiré de ton profil' : 'Déjà retiré'); } catch (err) { toast(err.message); }
+  try { const r = await api('/api/profile/undo', { method: 'POST', body: { id: u.dataset.undo } }); toast(r.removed ? 'Retiré de ton profil' : 'Déjà retiré'); } catch (err) { toastError(err); }
   loadDeduce();
 });
 
@@ -3195,7 +3227,7 @@ function renderWebSettings() {
   $('#aiWebSites').innerHTML = webCfg.sites.map((s) => `<span class="ai-web-site">${esc(s)}<button data-site="${esc(s)}" title="Retirer ce site">✕</button></span>`).join('') || '<span class="ai-hint">Aucun site : l\'assistant ne lira aucune page.</span>';
 }
 async function saveWebSettings(next) {
-  try { webCfg = await api('/api/web', { method: 'POST', body: next }); renderWebSettings(); } catch (e) { toast(e.message); }
+  try { webCfg = await api('/api/web', { method: 'POST', body: next }); renderWebSettings(); } catch (e) { toastError(e); }
 }
 $('#aiWebOn').addEventListener('change', () => saveWebSettings({ ...webCfg, enabled: $('#aiWebOn').checked }));
 $('#aiWebSites').addEventListener('click', (e) => {
@@ -3219,7 +3251,7 @@ $('#aiLogin').addEventListener('click', async () => {
     return;
   }
   let r;
-  try { r = await api('/api/ai/login', { method: 'POST' }); } catch (e) { toast(e.message); return; }
+  try { r = await api('/api/ai/login', { method: 'POST' }); } catch (e) { toastError(e); return; }
   await termRun(r.cmd); // sign-in runs in Cortex's terminal, saved in Cortex's own Claude config
   $('#aiAccountState').className = 'ai-account-state wait';
   $('#aiAccountState').innerHTML = '<i></i>Connexion en cours dans le terminal… (suis le lien dans le navigateur)';
@@ -3372,7 +3404,7 @@ $('#aiProfileSugg').addEventListener('click', async (e) => {
     } else {
       await api('/api/profile/dismiss', { method: 'POST', body: { id } });
     }
-  } catch (err) { toast(err.message); }
+  } catch (err) { toastError(err); }
   profileState.suggestions = profileState.suggestions.filter((s) => s.id !== id);
   renderProfileSuggestions();
 });
@@ -3464,7 +3496,7 @@ function sendMailCard(card, a, b, confirmUnknown = false) {
       b.disabled = false;
       reset();
       if (err.status === 409) { b.textContent = 'Confirmer l\'envoi'; b.dataset.confirm = '1'; }
-      toast(err.message, 6000);
+      toastError(err);
     }
   }, 1000);
 }
@@ -3531,7 +3563,7 @@ $('#aiActions').addEventListener('click', async (e) => {
       delete card.dataset.sending;
       await api('/api/actions/dismiss', { method: 'POST', body: { id: a.id } });
     }
-  } catch (err) { eventSent.delete(a.id); b.disabled = false; toast(err.message, 5000); }
+  } catch (err) { eventSent.delete(a.id); b.disabled = false; toastError(err); }
 });
 
 function onProfileEvent(suggestions) {
@@ -3624,7 +3656,7 @@ function renderAccounts() {
     return `<div class="acc-item" data-aid="${esc(a.id)}"><span class="ico">${ACC_ICON[a.type] || '•'}</span>
       <div class="main"><div class="name">${esc(a.label)}<small>${esc(a.typeLabel)}${a.user ? ' · ' + esc(a.user) : ''}</small></div>
       <div class="st ${a.error && !s ? 'err' : ''}">${esc(st)}</div>${s && s.total ? `<div class="bar"><i style="width:${Math.round((s.done / s.total) * 100)}%"></i></div>` : ''}</div>
-      ${a.relogin && !s ? '<button data-aact="reconnect" class="go">Reconnecter</button>' : ''}<button data-aact="sync" ${s ? 'disabled' : ''}>Synchroniser</button><button data-aact="remove">Retirer</button></div>`;
+      ${a.relogin && !s ? '<button data-aact="reconnect" class="go">Reconnecter</button>' : ''}${a.renewable && a.error && !s ? `<button data-aact="renew"${a.renew ? ' class="go"' : ''}>${a.renewable === 'url' ? 'Changer le lien' : 'Changer le mot de passe'}</button>` : ''}<button data-aact="sync" ${s ? 'disabled' : ''}>Synchroniser</button><button data-aact="remove">Retirer</button></div>`;
   }).join('') : '<div class="acc-empty">Aucun compte connecté. Branche tes mails et tes agendas : l\'assistant pourra répondre à « qu\'est-ce que j\'ai demain ? » ou « est-ce que j\'ai reçu la facture de… ».</div>';
 }
 function renderAccForm() {
@@ -3749,7 +3781,7 @@ $('#accShare').addEventListener('click', async (e) => {
   else if (k === 'reset') { if (confirm('Repartir des comptes de ce PC avec un nouveau mot de passe Cortex ?\nTes autres PC et ton téléphone te demanderont le nouveau.')) shareForm('reset'); }
   else if (k === 'cancel') renderShare();
   else if (k === 'forget' && confirm('Ne plus partager les comptes sur ce PC ?\nLes comptes restent ici ; ce PC ne suit plus les changements faits ailleurs.')) {
-    await api('/api/accounts/share', { method: 'POST', body: { action: 'forget' } }).catch((err) => toast(err.message));
+    await api('/api/accounts/share', { method: 'POST', body: { action: 'forget' } }).catch((err) => toastError(err));
     renderShare();
   }
 });
@@ -3799,7 +3831,7 @@ function cfPre(text, other) {
 }
 async function openConflict(id) {
   let c;
-  try { c = await api('/api/conflicts/one?id=' + encodeURIComponent(id)); } catch (e) { toast(e.message); return refreshConflicts(); }
+  try { c = await api('/api/conflicts/one?id=' + encodeURIComponent(id)); } catch (e) { toastError(e); return refreshConflicts(); }
   cfState.open = c;
   const when = (ms) => new Date(ms).toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' });
   $('#cfBody').innerHTML = `<button class="link-btn" data-cfback>‹ Tous les conflits</button>
@@ -3816,7 +3848,7 @@ async function resolveConflict(keep) {
   try {
     await api('/api/conflicts/resolve', { method: 'POST', body });
     toast(keep === 'merged' ? 'Versions fusionnées' : 'Version gardée · l\'autre est dans l\'historique');
-  } catch (e) { toast(e.message); }
+  } catch (e) { toastError(e); }
   cfState.open = null;
   await refreshConflicts();
   renderConflictList();
@@ -3886,16 +3918,12 @@ $('#accList').addEventListener('click', async (e) => {
   if (!b) return;
   const id = b.closest('[data-aid]').dataset.aid;
   const a = accState.list.find((x) => x.id === id);
-  if (b.dataset.aact === 'sync') await api('/api/accounts/sync', { method: 'POST', body: { id } }).catch((err) => toast(err.message));
-  else if (b.dataset.aact === 'reconnect') {
-    // Google ended the access: the same sign-in again, without choosing the file a second time
-    accState.kind = a?.type === 'gcal' ? 'gcal' : 'gdrive';
-    renderAccForm();
-    $('#accForm').scrollIntoView({ block: 'nearest' });
-    googleSignIn({ account: id, what: a?.type === 'gcal' ? 'calendar' : undefined }).catch((err) => { renderAccForm(); $('#accMsg').className = 'msg err'; $('#accMsg').textContent = err.message; });
-  } else if (confirm(a?.type === 'google' ? `Retirer « ${a.label} » ?\nLa liste de ses fichiers est effacée de Cortex (rien n'est touché dans Google Drive).`
+  if (b.dataset.aact === 'sync') await api('/api/accounts/sync', { method: 'POST', body: { id } }).catch((err) => toastError(err));
+  else if (b.dataset.aact === 'reconnect') reconnectAccount(id); // Google or Microsoft ended the access
+  else if (b.dataset.aact === 'renew') renewAccount(id); // a new app password or link
+  else if (confirm(a?.type === 'google' ? `Retirer « ${a.label} » ?\nLa liste de ses fichiers est effacée de Cortex (rien n'est touché dans Google Drive).`
     : `Retirer « ${a?.label} » ?\nSes mails / événements sont effacés de Cortex (rien n'est touché sur ${a?.type === 'gmail' ? 'Gmail' : 'l\'agenda'}).`)) {
-    await api('/api/accounts?id=' + encodeURIComponent(id), { method: 'DELETE' }).catch((err) => toast(err.message));
+    await api('/api/accounts?id=' + encodeURIComponent(id), { method: 'DELETE' }).catch((err) => toastError(err));
     accState.list = await api('/api/accounts').catch(() => []);
     renderAccounts();
   }
@@ -3905,8 +3933,60 @@ $('#accModal').addEventListener('click', (e) => { if (e.target.id === 'accModal'
 function onAccountsEvent(list) {
   accState.list = list || [];
   if (!$('#accModal').classList.contains('hidden')) renderAccounts();
+  renderHealth();
   calEvents.at = 0; // new events: the journal reloads its month
   if (!$('#viewJournal').classList.contains('hidden')) renderJournal();
+}
+
+// ---------- accounts that need the user (public/errors.js troubles): a dot on « Comptes », a line on the home page ----------
+function renderHealth() {
+  const list = CortexErrors.troubles(accState.list);
+  const btn = $('#actAccounts');
+  btn.classList.toggle('alert', list.length > 0);
+  btn.title = list.length ? `Comptes : ${list.length > 1 ? `${list.length} comptes ont besoin de toi` : 'un compte a besoin de toi'}` : 'Comptes : mails et agendas';
+  if (list.length) btn.setAttribute('aria-label', btn.title); else btn.removeAttribute('aria-label');
+  window.Dashboard?.health(list);
+}
+// Google or Microsoft ended Cortex's access: the same sign-in again, in the Accounts window
+async function reconnectAccount(id) {
+  if ($('#accModal').classList.contains('hidden')) await openAccounts();
+  const a = accState.list.find((x) => x.id === id);
+  if (!a) return;
+  const failed = (err) => { renderAccForm(); $('#accMsg').className = 'msg err'; $('#accMsg').textContent = err.message; };
+  if (a.type === 'outlook') {
+    accState.kind = 'outlook';
+    renderAccForm();
+    $('#accForm').scrollIntoView({ block: 'nearest' });
+    const s = await api('/api/accounts/settings').catch(() => ({}));
+    if (s.msClientId) microsoftSignIn({ clientId: s.msClientId, label: a.label }).catch(failed); // else the form asks for the app id
+    return;
+  }
+  // the file chosen the first time is kept with the account: not asked again
+  accState.kind = a.type === 'gcal' ? 'gcal' : 'gdrive';
+  renderAccForm();
+  $('#accForm').scrollIntoView({ block: 'nearest' });
+  googleSignIn({ account: id, what: a.type === 'gcal' ? 'calendar' : undefined }).catch(failed);
+}
+// a new app password (Gmail, iCloud) or link (iCal) for an account whose old one is refused
+async function renewAccount(id) {
+  const a = accState.list.find((x) => x.id === id);
+  if (!a || !a.renewable) return;
+  const url = a.renewable === 'url';
+  const value = await askText({
+    title: url ? `Nouveau lien pour « ${a.label} »` : `Nouveau mot de passe pour « ${a.label} »`,
+    label: url ? 'Lien de l\'agenda (iCal)' : a.type === 'gmail' ? `Mot de passe d'application de ${a.user || 'ce compte'}` : `Mot de passe pour app de ${a.user || 'ce compte'}`,
+    hint: url ? 'Copie le lien secret au format iCal depuis les réglages de ton agenda.'
+      : a.type === 'gmail' ? 'Crée-le sur ton compte Google → Sécurité → Mots de passe des applications (16 lettres). Pas ton mot de passe Google habituel.'
+        : 'Crée-le sur ton compte Apple → Connexion et sécurité → Mots de passe pour app.',
+    placeholder: url ? 'https://…/basic.ics' : a.type === 'gmail' ? 'abcd efgh ijkl mnop' : 'abcd-efgh-ijkl-mnop',
+    ok: 'Vérifier et enregistrer', type: url ? 'url' : 'password',
+  });
+  if (!value) return;
+  toast('Vérification…', 8000);
+  try {
+    await api('/api/accounts/renew', { method: 'POST', body: { id, value } });
+    toast(`« ${a.label} » est réparé : synchronisation en cours.`, 4000);
+  } catch (e) { toast(CortexErrors.explain(e, { where: 'page' }).message, 6000, { label: 'Recommencer', run: () => renewAccount(id) }); } // typed again
 }
 
 // ---------------- "Dossiers branchés": pick the OneDrive, disks and folders the brain can read ----------------
@@ -3977,7 +4057,7 @@ async function volExpand(node, force = false) {
   btn.classList.add('open');
   const lvl = Number(node.querySelector(':scope > .vol-row').style.getPropertyValue('--lvl') || 0) + 1;
   let kids;
-  try { kids = await api('/api/places/children?path=' + encodeURIComponent(node.dataset.path)); } catch (e) { toast(e.message); return; }
+  try { kids = await api('/api/places/children?path=' + encodeURIComponent(node.dataset.path)); } catch (e) { toastError(e); return; }
   box.innerHTML = kids.length ? kids.map((k) => volRow({ ...k, kind: 'folder', label: k.name, detail: ' ' }, lvl)).join('') : `<div class="vol-row" style="--lvl:${lvl}"><span class="sub">Pas de sous-dossier</span></div>`;
 }
 async function volToggle(input) {
@@ -3987,7 +4067,7 @@ async function volToggle(input) {
   const mounted = node.dataset.mounted; // name of the source when this row is plugged in
   if (!input.checked) {
     if (!mounted || !confirm(`Débrancher « ${label} » ?\nSes notes et documents sortent du cerveau ; les fichiers ne sont pas touchés.`)) { input.checked = true; return; }
-    await api('/api/mounts?name=' + encodeURIComponent(mounted), { method: 'DELETE' }).catch((e) => toast(e.message));
+    await api('/api/mounts?name=' + encodeURIComponent(mounted), { method: 'DELETE' }).catch((e) => toastError(e));
   } else {
     if (/^[A-Za-z]:[\\/]?$/.test(dir) && !confirm(`Brancher tout le disque ${dir} ?\nCortex lira tes notes, PDF et documents de tout le disque (hors dossiers système). Ça peut prendre un moment ; un dossier plus précis est souvent plus utile.`)) { input.checked = false; return; }
     $('#volBusy').textContent = `Lecture de « ${label} »…`;
@@ -4006,13 +4086,13 @@ $('#spaces').addEventListener('click', (e) => { if (e.target.closest('[data-volu
 $('#volPcRename').addEventListener('click', async () => {
   const name = await askText({ title: 'Nom de ce PC', label: 'Affiché sur tes autres PC', value: $('#volPcName').textContent, ok: 'Enregistrer' });
   if (!name) return;
-  try { await api('/api/machines', { method: 'POST', body: { name } }); volMachines(); } catch (e) { toast(e.message); }
+  try { await api('/api/machines', { method: 'POST', body: { name } }); volMachines(); } catch (e) { toastError(e); }
 });
 $('#volList').addEventListener('click', async (e) => {
   const rm = e.target.closest('[data-vrm]');
   if (rm) {
     if (!confirm('Débrancher ce dossier sur tous tes PC ?\nLes fichiers ne sont pas touchés.')) return;
-    await api('/api/mounts?name=' + encodeURIComponent(rm.dataset.vrm), { method: 'DELETE' }).catch((err) => toast(err.message));
+    await api('/api/mounts?name=' + encodeURIComponent(rm.dataset.vrm), { method: 'DELETE' }).catch((err) => toastError(err));
     await loadNotes();
     return openVolumes();
   }
@@ -4092,6 +4172,33 @@ $('#aiLog').addEventListener('click', (e) => {
   if (tag) searchFor('#' + tag.dataset.tag);
 });
 
+// an answer that failed: what happened, in French, and the way out (« Réessayer » asks the same question again)
+function aiShowError(bot, message, { update = false, again = null } = {}) {
+  const box = document.createElement('div');
+  box.className = 'ai-error';
+  box.textContent = message;
+  if (update) {
+    const b = Object.assign(document.createElement('button'), { type: 'button', className: 'ai-update', textContent: 'Mettre à jour Claude Code' });
+    b.addEventListener('click', async () => {
+      try { const r = await api('/api/ai/update', { method: 'POST' }); await termRun(r.cmd); toast('Mise à jour lancée dans le terminal : repose ta question quand elle est finie', 4000); } catch (e) { toastError(e); }
+    });
+    box.append(' ', b);
+  }
+  if (again) {
+    const b = Object.assign(document.createElement('button'), { type: 'button', className: 'ai-retry', textContent: 'Réessayer' });
+    b.addEventListener('click', () => {
+      if (aiState.busy) { toast('Attends la fin de la réponse en cours, ou arrête-la.'); return; }
+      // the failed question and its answer go: the same question is asked again in their place
+      const mine = bot.previousElementSibling;
+      if (mine?.classList.contains('user')) mine.remove();
+      bot.remove();
+      aiAsk(again);
+    });
+    box.append(' ', b);
+  }
+  bot.append(box);
+}
+
 function aiSubmit() {
   const text = aiInput.value.trim();
   if (!text || aiState.busy) return;
@@ -4115,6 +4222,7 @@ async function aiAsk(text) {
 
   let answer = '';
   let needBreak = false; // text written after a tool call starts a new paragraph
+  let wrote = false; // a task added or a card prepared by this answer: no « Réessayer » (it would be done twice)
   let renderTimer = null;
   const renderAnswer = () => {
     renderTimer = null;
@@ -4170,18 +4278,16 @@ async function aiAsk(text) {
           if (!renderTimer) renderTimer = setTimeout(renderAnswer, 60);
         } else if (ev.type === 'tool') {
           needBreak = true;
+          if (ev.write) wrote = true;
           steps.insertAdjacentHTML('beforeend', `<div class="ai-step" ${ev.id ? `data-note="${esc(ev.id)}"` : ''}><i></i>${esc(ev.label)}</div>`);
           stick();
         } else if (ev.type === 'tool_error') {
-          steps.insertAdjacentHTML('beforeend', `<div class="ai-step err"><i></i>${esc(ev.label)} — ${esc(ev.message)}</div>`);
+          steps.insertAdjacentHTML('beforeend', `<div class="ai-step err"><i></i>${esc(ev.label)} — ${esc(ev.message)}</div>`); // said in French by Cortex
         } else if (ev.type === 'sources') {
           bot.querySelector('.ai-sources').innerHTML = ev.ids.map((id) => `<span data-note="${esc(id)}" title="${esc(prettyPath(id))}">${esc(id.split('/').pop())}</span>`).join('');
         } else if (ev.type === 'error') {
           if (['no-key', 'bad-key', 'login', 'no-cli'].includes(ev.code)) aiStatus().then(() => showAISetup(true));
-          bot.insertAdjacentHTML('beforeend', `<div class="ai-error">${esc(ev.message)}${ev.code === 'update' ? ' <button class="ai-update">Mettre à jour Claude Code</button>' : ''}</div>`);
-          bot.querySelector('.ai-update')?.addEventListener('click', async () => {
-            try { const r = await api('/api/ai/update', { method: 'POST' }); await termRun(r.cmd); toast('Mise à jour lancée dans le terminal : repose ta question quand elle est finie', 4000); } catch (e) { toast(e.message); }
-          });
+          aiShowError(bot, ev.message, { update: ev.code === 'update', again: ev.retry ? text : null }); // already said in French by Cortex
           if (docClaude) docClaudeEnd();
         } else if (ev.type === 'done') {
           if (docClaude) docClaudeEnd();
@@ -4189,7 +4295,8 @@ async function aiAsk(text) {
       }
     }
   } catch (e) {
-    if (e.name !== 'AbortError') bot.insertAdjacentHTML('beforeend', `<div class="ai-error">${esc(e.message)}</div>`);
+    // cut off: asked again only if nothing was written yet (a task added twice otherwise)
+    if (e.name !== 'AbortError') aiShowError(bot, CortexErrors.explain(e, { where: 'page' }).message + (wrote ? ' ' + CortexErrors.WROTE : ''), { again: wrote ? null : text });
   } finally {
     clearTimeout(renderTimer);
     if (answer) renderAnswer(); else body.querySelector('.ai-thinking')?.remove();
@@ -4395,7 +4502,7 @@ $('#vaultMenu').addEventListener('click', async (e) => {
 // ---------- mode serveur : réglé depuis ce PC seulement ----------
 async function openRemote() {
   $('#remoteBox').classList.remove('hidden');
-  try { renderRemote(await api('/api/remote')); } catch (e) { toast(e.message); }
+  try { renderRemote(await api('/api/remote')); } catch (e) { toastError(e); }
 }
 function renderRemote(s) {
   const st = $('#remoteState');
@@ -4409,7 +4516,7 @@ function renderRemote(s) {
     : s.active ? `Accès à distance actif · ${s.sessions} appareil(s) connecté(s).` : "Accès à distance désactivé : Cortex ne répond qu'à ce PC.";
 }
 $('#remoteOn').addEventListener('change', async () => {
-  try { renderRemote({ ...(await api('/api/remote/enable', { method: 'POST', body: { enabled: $('#remoteOn').checked } })), remote: false }); } catch (e) { toast(e.message); }
+  try { renderRemote({ ...(await api('/api/remote/enable', { method: 'POST', body: { enabled: $('#remoteOn').checked } })), remote: false }); } catch (e) { toastError(e); }
 });
 $('#remotePwSave').addEventListener('click', async () => {
   try {
@@ -4417,7 +4524,7 @@ $('#remotePwSave').addEventListener('click', async () => {
     $('#remotePw').value = '';
     toast('Mot de passe Cortex enregistré (les autres appareils doivent se reconnecter)', 3500);
     renderRemote(await api('/api/remote'));
-  } catch (e) { toast(e.message, 4000); }
+  } catch (e) { toastError(e); }
 });
 $('#remoteClose').addEventListener('click', () => $('#remoteBox').classList.add('hidden'));
 document.addEventListener('mousedown', (e) => { if (!e.target.closest('#vaultMenu, #vaultBtn')) $('#vaultMenu').classList.add('hidden'); });
@@ -4628,6 +4735,7 @@ function connectEvents() {
   switchView(store.get('view', 'files'));
   setRightTab(store.get('rpTab', 'links'));
   connectEvents();
+  api('/api/accounts').then(onAccountsEvent, () => {}); // an account to repair: the dot on « Comptes », the line on the home page
   senseStatus().then(renderAiSense); // the invitation of the assistant's panel
   route();
   refreshConflicts();

@@ -302,7 +302,7 @@
     if (d.kind === 'rdv') {
       try {
         if (await addAppointment(d)) { $('#dashInput').value = ''; st.add = {}; load(); }
-      } catch (err) { toast(err.message, 6000); }
+      } catch (err) { toastError(err); }
       st.adding = false; syncAdd();
       $('#dashInput').focus();
       return;
@@ -313,7 +313,7 @@
       st.add = {};
       toast(`Ajouté dans ${task.noteTitle || task.note}${task.subject ? ' · ' + task.subject : ''}${task.due ? ' · ' + T.dueLabel(task.due).toLowerCase() : ''}`);
       load();
-    } catch (err) { toast(err.message, 4000); }
+    } catch (err) { toastError(err); }
     st.adding = false; syncAdd();
     $('#dashInput').focus();
   }
@@ -511,7 +511,7 @@
       $('#dashProjectName').value = ''; pform.classList.add('hidden');
       toast(`Projet « ${project.name} » créé`);
       load();
-    } catch (err) { toast(err.message, 4000); }
+    } catch (err) { toastError(err); }
   });
 
   // the clock: the "now" line moves, and at midnight the week slides
@@ -524,9 +524,54 @@
   }, 60000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden && st.visible) load(); });
 
+  // ---------- accounts that no longer update (public/errors.js troubles): what happened and the button that repairs ----------
+  // « × » hides a line until its problem changes (kept in the page's storage); the dot on « Comptes » stays
+  const HIDDEN = 'cortexHealthHidden';
+  const hiddenLines = () => { try { return JSON.parse(localStorage.getItem(HIDDEN) || '{}'); } catch { return {}; } };
+  const REPAIR = { reconnect: 'Reconnecter', sync: 'Réessayer' };
+  let troubles = [];
+  function renderHealth() {
+    const box = $('#dashHealth');
+    const hidden = hiddenLines();
+    const shown = troubles.filter((t) => hidden[t.id] !== t.key);
+    box.hidden = !shown.length;
+    box.innerHTML = shown.map((t) => {
+      const label = t.action === 'renew' ? (t.type === 'ics' ? 'Changer le lien' : 'Changer le mot de passe') : REPAIR[t.action];
+      return `<div class="dh-row" data-aid="${esc(t.id)}"><span class="dh-dot" aria-hidden="true"></span>`
+        + `<p class="dh-text"><b>${esc(t.label)}</b> ${esc(t.text)}</p>`
+        + `<div class="dh-acts"><button type="button" class="dh-go" data-dh="${esc(t.action)}">${esc(label)}</button>`
+        + `<button type="button" class="link-btn small" data-dh="open">Comptes</button>`
+        + `<button type="button" class="icon-btn small dh-hide" data-dh="hide" title="Masquer cet avertissement" aria-label="Masquer cet avertissement"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div></div>`;
+    }).join('');
+  }
+  $('#dashHealth').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-dh]');
+    if (!b) return;
+    const id = b.closest('[data-aid]').dataset.aid;
+    const t = troubles.find((x) => x.id === id);
+    const act = b.dataset.dh;
+    if (act === 'reconnect') return reconnectAccount(id);
+    if (act === 'renew') return renewAccount(id);
+    if (act === 'open') return openAccounts();
+    if (act === 'hide') {
+      // one entry per account, replaced at each « × »: an old one cannot match again (its key holds the last good
+      // sync), and an account being synced (out of troubles for a moment) keeps its line hidden
+      const h = { ...hiddenLines() };
+      if (t) h[id] = t.key;
+      try { localStorage.setItem(HIDDEN, JSON.stringify(h)); } catch { /* private mode */ }
+      return renderHealth();
+    }
+    if (act === 'sync') {
+      b.disabled = true;
+      b.textContent = 'Synchronisation…';
+      try { await api('/api/accounts/sync', { method: 'POST', body: { id } }); } catch (err) { toastError(err); b.disabled = false; b.textContent = REPAIR.sync; }
+    }
+  });
+
   window.Dashboard = {
     shown(visible) { st.visible = visible; if (visible) load(); },
     changed() { if (st.visible) reload(); else st.stale = true; },
+    health(list) { troubles = list || []; renderHealth(); },
   };
   syncAdd();
   if (!$('#emptyView').classList.contains('hidden')) window.Dashboard.shown(true);

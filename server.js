@@ -32,6 +32,7 @@ const office = require('./lib/office'); // the assistant's right to edit the ope
 const officePdf = require('./lib/office-pdf'); // Word, Excel, PowerPoint -> PDF with the Office program or LibreOffice
 const officePreview = require('./lib/office-preview'); // faithful preview of Excel and PowerPoint files (PDF cache of this PC)
 const onlyoffice = require('./lib/onlyoffice'); // the Excel / PowerPoint editor: downloaded on demand, served on its own origin
+const { explain: explainError } = require('./public/errors.js'); // « fetch failed » -> a sentence in French
 
 // Which engine answers: the Claude account when signed in, else an API key if one is set.
 async function aiEngines() {
@@ -303,6 +304,11 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
 
   // ---------- helpers ----------
   const send = (res, code, body, type = 'application/json') => {
+    // an error from a service or the disk (« fetch failed », « EBUSY… ») reaches the page in French
+    if (type === 'application/json' && code >= 400 && body && typeof body.error === 'string') {
+      const x = explainError(body.error);
+      if (x.kind) body = { ...body, error: x.message, ...(x.retry ? { retry: true } : {}) };
+    }
     res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
     res.end(type === 'application/json' ? JSON.stringify(body) : body);
   };
@@ -997,7 +1003,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
           actionDone(a, { what: 'événement supprimé', title: a.current.title, start: a.current.start });
         }
         return send(res, 200, { ok: true });
-      } catch (e) { return send(res, 400, { error: e.message }); } finally { eventBusy.delete(a.id); }
+      } catch (e) { return send(res, 400, { error: e.message, retry: e.code === 'busy' || undefined }); } finally { eventBusy.delete(a.id); } // busy: nothing written
     }
     // an event the user creates, moves or deletes himself, from the home page: no assistant, no card.
     // Checked like the assistant's (lib/actions.js): a read-only agenda or a recurring event stays as it is.
@@ -1028,7 +1034,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
         }
         actionsLog({ what: del ? 'événement supprimé (accueil)' : 'événement modifié (accueil)', title: a.current.title, start: a.start || a.current.start });
         return send(res, 200, { ok: true });
-      } catch (e) { return send(res, 400, { error: e.message }); }
+      } catch (e) { return send(res, 400, { error: e.message, retry: e.code === 'busy' || undefined }); } // busy: nothing written, try again
     }
     if (p === '/api/actions/dismiss' && m === 'POST') {
       const a = actions.get((await readBody(req)).id);
@@ -1055,6 +1061,12 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       try { return send(res, 200, await accounts.add(b)); } catch (e) { return send(res, 400, { error: e.message }); }
     }
     if (p === '/api/accounts' && m === 'DELETE') return send(res, 200, { ok: accounts.remove(q.get('id')) });
+    // a new app password (Gmail, iCloud) or iCal link for an account that no longer syncs, typed by the user
+    if (p === '/api/accounts/renew' && m === 'POST') {
+      if (req.headers['x-cortex-chat']) return send(res, 403, { error: "Seul l'utilisateur change le mot de passe ou le lien d'un compte." });
+      const { id, value } = await readBody(req, 64 * 1024);
+      try { return send(res, 200, await accounts.renew(String(id || ''), value)); } catch (e) { return send(res, 400, { error: e.message }); }
+    }
     if (p === '/api/accounts/settings' && m === 'GET') return send(res, 200, accounts.settings());
     // the same accounts on every PC: encrypted in the vault with the user's passphrase
     if (p === '/api/accounts/share' && m === 'GET') return send(res, 200, await accounts.shareStatus());
