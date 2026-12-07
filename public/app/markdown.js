@@ -42,7 +42,9 @@ function renderMarkdown(src) {
   const { fm, body } = splitFrontmatter(src);
   let html = marked.parse(preprocess(body));
   html = DOMPurify.sanitize(html, { ADD_ATTR: ['data-target', 'data-tag', 'data-embed', 'data-anchor', 'data-local'] });
-  const tpl = document.createElement('div');
+  // worked on in a document without a window: an <img> (or an SVG <image>) of the page's own document starts loading
+  // as soon as it is parsed, even off screen, which would leave the PC before safe-html.js sees an assistant answer
+  const tpl = document.implementation.createHTMLDocument('').createElement('div');
   tpl.innerHTML = html;
   // callouts: > [!type] Title
   for (const bq of tpl.querySelectorAll('blockquote')) {
