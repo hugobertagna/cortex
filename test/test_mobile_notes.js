@@ -2,6 +2,7 @@
 // sous « ## Notes rapides » de la note du jour, les notes récentes (/api/notes?recent=), le texte d'une note, d'un PDF
 // ou d'un document sans jamais lire un fichier « en ligne uniquement » (/api/note?text=1), la porte du mode serveur,
 // et, si Playwright est là, un essai dans Chromium en téléphone (recherche, lien, retour, case, note rapide).
+/* global window, document, history, location, $, state, nstate, render, bodyHtml, setView, dayTime -- dans page.evaluate, côté page */
 const fs = require('fs');
 const path = require('path');
 const assert = require('assert');
@@ -46,7 +47,7 @@ function files(dir, rel = '') {
 
 (async () => {
   // ---------- the text kept ----------
-  for (const bad of ['', '   ', '\n\n \t', null, undefined, 42 && '']) assert.throws(() => captureLines(bad), (e) => e.status === 400 && /Écris ou dicte/.test(e.message));
+  for (const bad of ['', '   ', '\n\n \t', null, undefined]) assert.throws(() => captureLines(bad), (e) => e.status === 400 && /Écris ou dicte/.test(e.message));
   assert.deepStrictEqual(captureLines('  Appeler   Paul \r\n\r\n  demain  '), ['Appeler Paul', 'demain'], 'outer spaces, empty lines and CRLF dropped');
   assert.deepStrictEqual(captureLines('x'.repeat(MAX_CAPTURE)), ['x'.repeat(MAX_CAPTURE)], 'up to the limit');
   assert.throws(() => captureLines('x'.repeat(MAX_CAPTURE + 1)), (e) => e.status === 400 && /trop longue/.test(e.message));

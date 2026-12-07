@@ -45,7 +45,7 @@ const TOOLS = [
     inputSchema: {
       type: 'object',
       properties: {
-        query: { type: 'string', description: 'e.g. "ssrf #finding", "\"reverse proxy\" -nginx", "docker dossier:Projets apres:2026-01-01"' },
+        query: { type: 'string', description: 'e.g. "ssrf #finding", "\\"reverse proxy\\" -nginx", "docker dossier:Projets apres:2026-01-01"' },
         limit: { type: 'number', description: 'Max results (default 20)' },
         folder: { type: 'string', description: 'Restrict to notes whose id starts with this folder' },
       },
@@ -314,12 +314,6 @@ const TOOLS = [
     inputSchema: { type: 'object', properties: {} },
   },
 ];
-
-function folders() {
-  const set = new Set();
-  for (const n of vault.notes.values()) if (n.folder) set.add(n.folder);
-  return [...set].sort();
-}
 
 let lastScan = 0;
 async function callTool(name, a = {}) {
