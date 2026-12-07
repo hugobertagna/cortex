@@ -123,4 +123,9 @@ for (const f of ['secrets.js', 'cloud.js', 'office-pdf.js', 'term.js']) {
   assert.ok(!/(execFile|run|spawn)\(\s*'(powershell(\.exe)?|reg(\.exe)?)'/.test(src) && !/file: 'powershell\.exe'/.test(src), `${f} : PowerShell et reg par leur chemin complet`);
 }
 
+// ---------- the integrated terminal never inherits what Cortex was given to work (lib/term.js) ----------
+const { shellEnv } = require(path.join(repo, 'lib', 'term'));
+const env = shellEnv({ PATH: '/bin', ANTHROPIC_API_KEY: 'sk-ant-x', anthropic_auth_token: 't', ELECTRON_RUN_AS_NODE: '1', CORTEX_CHAT_ID: 'c', HOME: '/h' }, { CLAUDE_CONFIG_DIR: '/c', ANTHROPIC_API_KEY: 'again' });
+assert.deepStrictEqual(Object.keys(env).sort(), ['CLAUDE_CONFIG_DIR', 'COLORTERM', 'HOME', 'PATH', 'TERM_PROGRAM']);
+
 console.log('electron security OK');
