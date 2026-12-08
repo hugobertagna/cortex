@@ -73,6 +73,12 @@ Avec des comptes d'essai. Rien de ceci ne tourne dans les suites (faux serveurs 
 
 Ajoute ici, à chaque release, les vérifications à la main des nouveautés (chaque PR de fonctionnalité les liste).
 
+- [ ] **Sécurité des fichiers** (Windows) :
+  - une jonction (`mklink /J Lien C:\Windows`) dans un dossier branché : ses fichiers ne sont ni listés ni ouverts dans Cortex ; idem un lien `mklink /D` dans le dossier de notes ;
+  - un mail Gmail avec une pièce jointe `CON.pdf` (et `nul.docx`) : « Ranger dans mes notes » crée `_CON.pdf` dans `Pièces jointes/`, qui s'ouvre et se supprime normalement ;
+  - deux PC sur le même dossier de notes OneDrive, à jour tous les deux : le PC A branche un dossier local ; le PC B le voit comme avant (dossier d'un autre PC, sans chemin), A le garde branché après redémarrage ; un dossier branché avant la mise à jour reste branché sans rien faire ;
+  - sur le PC B, ajouter à la main dans `.cortex.json` une entrée `{ "name": "@Piège", "at": { "machine": "<id du PC B>", "path": "C:/Users/<moi>/Documents" } }` : après redémarrage, rien n'est branché, « Dossiers branchés » montre « Dossier proposé par le dossier de notes » avec « Brancher » / « Ignorer » ; `\\serveur\partage` ou `C:/` y apparaît refusé ;
+  - un gros PDF scanné (200 pages et plus) et un PDF de texte de 50 Mo : le texte est lu, l'interface reste fluide pendant la lecture.
 - [ ] **Pièces jointes Outlook / Hotmail** (vrai compte, déjà connecté avant la mise à jour) :
   - après une ou deux synchros, les mails avec pièces jointes, anciens compris, montrent la ligne « Pièces jointes » (sans logo ni image de signature) ; `mail/<compte>.jsonl` et `<compte>.att.json` ne contiennent aucun contenu de fichier ;
   - « Lire » un PDF, un Word, un Excel ; « Ranger dans mes notes » un PDF et un docx : le fichier arrive dans `Pièces jointes/` et Word l'ouvre en mode protégé ;
