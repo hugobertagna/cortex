@@ -66,7 +66,7 @@ function files(dir, rel = '') {
   w(path.join(vaultDir, 'Réunion.md'), '# Réunion\n\nCompte rendu du lundi.\n');
   w(path.join(vaultDir, 'PDF', 'Facture.pdf'), pdfWith('Facture du plombier 240 euros'));
   w(path.join(mount, 'Cours.md'), '# Cours\n\n- [ ] Réviser le chapitre 3\n');
-  fs.writeFileSync(path.join(vaultDir, '.cortex.json'), JSON.stringify({ mounts: [{ name: '@Cours', path: mount }] }));
+  fs.writeFileSync(path.join(vaultDir, '.cortex.json'), JSON.stringify({ mounts: [{ name: '@Cours', path: mount }] })); require('./env').trustMounts(vaultDir);
   const srv = await startServer({ vaultDir, port: 0, log: () => {} });
   const base = `http://127.0.0.1:${srv.port}`;
   const get = async (p, h = {}) => { const r = await fetch(base + p, { headers: h }); return { status: r.status, body: await r.json().catch(() => null) }; };
@@ -314,7 +314,7 @@ async function browser() {
     + '<video poster="/api/file?id=PDF/Facture.pdf&probe=poster"></video><object data="/api/file?id=PDF/Facture.pdf&probe=object"></object>\n\n'
     + '- [ ] Case de la sonde\n\n' + 'Ligne\n'.repeat(80) + '\n## Fin de la note\n\nC\'est la fin.\n');
   w(path.join(mount, 'Cours.md'), '# Cours\n\n- [ ] Réviser le chapitre 3\n');
-  fs.writeFileSync(path.join(vaultDir, '.cortex.json'), JSON.stringify({ mounts: [{ name: '@Cours', path: mount }] }));
+  fs.writeFileSync(path.join(vaultDir, '.cortex.json'), JSON.stringify({ mounts: [{ name: '@Cours', path: mount }] })); require('./env').trustMounts(vaultDir);
   const srv = await startServer({ vaultDir, port: 0, log: () => {} });
   await waitPdf(srv.vault);
   const errors = [];

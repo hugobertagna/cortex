@@ -7,7 +7,7 @@ const assert = require('assert');
 const [repo, scratch] = require('./env').args;
 const { listZip, extractZip, safeTarget } = require(repo + '/lib/zip-extract');
 
-// a small zip writer for the test: entries [{ name, data, store, unixMode, flags }]
+// a small zip writer for the test: entries [{ name, data, store, unixMode, flags, declared }] (declared: the size it says)
 const crcTable = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
 const crc32 = (buf) => { let c = 0xffffffff; for (const b of buf) c = crcTable[(c ^ b) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
 function makeZip(entries, comment = '') {
@@ -18,11 +18,11 @@ function makeZip(entries, comment = '') {
     const body = e.store ? data : zlib.deflateRawSync(data);
     const local = Buffer.alloc(30);
     local.writeUInt32LE(0x04034b50, 0); local.writeUInt16LE(20, 4); local.writeUInt16LE(e.flags || 0, 6); local.writeUInt16LE(e.store ? 0 : 8, 8);
-    local.writeUInt32LE(crc32(data), 14); local.writeUInt32LE(body.length, 18); local.writeUInt32LE(data.length, 22); local.writeUInt16LE(name.length, 26);
+    local.writeUInt32LE(crc32(data), 14); local.writeUInt32LE(body.length, 18); local.writeUInt32LE(e.declared ?? data.length, 22); local.writeUInt16LE(name.length, 26);
     parts.push(local, name, body);
     const cen = Buffer.alloc(46);
     cen.writeUInt32LE(0x02014b50, 0); cen.writeUInt16LE(e.unixMode ? 0x0314 : 20, 4); cen.writeUInt16LE(20, 6); cen.writeUInt16LE(e.flags || 0, 8); cen.writeUInt16LE(e.store ? 0 : 8, 10);
-    cen.writeUInt32LE(crc32(data), 16); cen.writeUInt32LE(body.length, 20); cen.writeUInt32LE(data.length, 24); cen.writeUInt16LE(name.length, 28);
+    cen.writeUInt32LE(crc32(data), 16); cen.writeUInt32LE(body.length, 20); cen.writeUInt32LE(e.declared ?? data.length, 24); cen.writeUInt16LE(name.length, 28);
     cen.writeUInt32LE(((e.unixMode || 0) << 16) >>> 0, 38); cen.writeUInt32LE(offset, 42);
     central.push(cen, name);
     offset += 30 + name.length + body.length;
@@ -80,6 +80,12 @@ function makeZip(entries, comment = '') {
   // cut in the middle of the central directory
   fs.writeFileSync(path.join(dir, 'cut.zip'), fs.readFileSync(zip).subarray(0, 200));
   await assert.rejects(extractZip(path.join(dir, 'cut.zip'), path.join(dir, 'c')), /zip|tronquée|abîmée/);
+  // a zip bomb: an entry that inflates past the size it declares is stopped there, a total over the limit refused
+  await assert.rejects(extractZip((() => { const z = path.join(dir, 'liar.zip'); fs.writeFileSync(z, makeZip([{ name: 'x.txt', data: Buffer.alloc(8 * 1024 * 1024), declared: 1000 }])); return z; })(), path.join(dir, 'liar-out')), /plus gros que ce que l'archive annonce/);
+  assert.ok(!fs.existsSync(path.join(dir, 'liar-out', 'x.txt')) || fs.statSync(path.join(dir, 'liar-out', 'x.txt')).size <= 1024 * 1024, 'stopped early');
+  await refuse([{ name: 'a.txt', data: 'abc' }, { name: 'b.txt', data: 'defg' }], /trop volumineuse/, { maxBytes: 5 });
+  // a device name of Windows
+  await refuse([{ name: 'web/CON.js', data: 'x' }], /Chemin refusé/);
   // stopped by the caller
   const ctl = new AbortController(); ctl.abort();
   await assert.rejects(extractZip(zip, path.join(dir, 'stop'), { signal: ctl.signal }), /Annulé/);

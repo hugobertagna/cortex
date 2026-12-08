@@ -119,7 +119,7 @@ assert.strictEqual(noteContent({ title: 'Plan', body: '---\n\n- a' }), '# Plan\n
   fs.writeFileSync(path.join(root, 'Liste.md'), '# Liste\n\nà moi\n');
   fs.mkdirSync(path.join(root, 'Sport'));
   // « Ecole » is plugged on another PC: not here today
-  fs.writeFileSync(path.join(root, '.cortex.json'), JSON.stringify({ mounts: [{ name: '@Cours', path: plugged }, { name: 'Ecole', path: path.join(scratch, 'pas-sur-ce-pc') }] }));
+  fs.writeFileSync(path.join(root, '.cortex.json'), JSON.stringify({ mounts: [{ name: '@Cours', path: plugged }, { name: 'Ecole', path: path.join(scratch, 'pas-sur-ce-pc') }] })); require('./env').trustMounts(root);
   delete process.env.ANTHROPIC_API_KEY; delete process.env.ANTHROPIC_AUTH_TOKEN;
   require(repo + '/lib/ai-claude').status = async () => ({ loggedIn: false });
   const srv = await require(repo + '/server').startServer({ vaultDir: root, port: 0, log: () => {} });
