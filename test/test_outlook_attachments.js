@@ -323,7 +323,7 @@ srvMs.listen(0, '127.0.0.1', async () => {
     await rpc('initialize', { protocolVersion: '2025-06-18' });
     const lm = await tool('list_mails', { query: 'emploi du temps' });
     assert.deepStrictEqual(lm.mails[0].attachments, ['EDT.txt']);
-    assert.strictEqual((await tool('read_mail_attachment', { id: lm.mails[0].id, name: 'EDT.txt' })).text.trim(), 'Lundi : maths');
+    assert.strictEqual(require(repo + '/lib/third-party').unframe((await tool('read_mail_attachment', { id: lm.mails[0].id, name: 'EDT.txt' })).text).trim(), 'Lundi : maths');
 
     // a Gmail-only refusal is gone, other accounts still refused
     srv.vault.items.set('Mail/x', { ...srv.vault.items.get(ctr), id: 'Mail/x', source: 'nobody' });

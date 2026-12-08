@@ -13,7 +13,9 @@ const now = Date.parse('2026-12-02T12:00:00Z');
 const day = 864e5;
 const acct = { id: 'a1', label: 'gmail' };
 let uid = 0;
-const mail = (address, subject, ageDays) => mailItem({ uid: ++uid, date: new Date(now - ageDays * day).toISOString(), from: { name: 'X', address }, subject, text: 'Bonjour.' }, acct);
+// the trusted sender's mails are signed by its domain, as the user's mail server saw it (lib/deduce.js authenticated)
+const signed = (address) => (/@ameli\.fr$/.test(address) ? 'mx.google.com; dkim=pass header.d=ameli.fr; dmarc=pass header.from=ameli.fr' : undefined);
+const mail = (address, subject, ageDays) => mailItem({ uid: ++uid, date: new Date(now - ageDays * day).toISOString(), from: { name: 'X', address }, subject, text: 'Bonjour.', authResults: signed(address) }, acct);
 
 function setup(items) {
   const root = fs.mkdtempSync(path.join(scratch, 'dd-'));

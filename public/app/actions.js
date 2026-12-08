@@ -106,7 +106,7 @@ function actionCard(a) {
       <input data-f="subject" value="${esc(a.subject)}" aria-label="Objet" placeholder="Objet" style="margin-top:4px">
       <textarea data-f="body" aria-label="Texte">${esc(a.body)}</textarea>
       ${a.files?.length ? `<div class="psugg-files">${a.files.map((f) => `<span>Joint : ${esc(f.name)} · ${fmtSize(f.size)}</span>`).join('')}</div>` : ''}
-      ${a.unknown?.length ? `<div class="warn">⚠ Jamais vu dans tes mails : ${esc(a.unknown.join(', '))}. Vérifie l'adresse.</div>` : ''}${actBlocked(a)}
+      ${a.unknown?.length ? `<div class="warn">⚠ Tu n'as jamais écrit à ${esc(a.unknown.join(', '))}. Vérifie l'adresse.</div>` : ''}${actBlocked(a)}
       <div class="psugg-actions">${a.canSend ? '<button data-act="send" class="go">Envoyer</button><button data-act="draft">Brouillon</button>' : ''}<button data-act="copy">Copier</button>${ignore}</div></div>`;
 }
 function renderActions() {
@@ -126,10 +126,16 @@ function renderActions() {
     <div class="psugg-actions"><button data-act-all="event_update" class="go"${aiAllBusy ? ' disabled' : ''}>${aiAllBusy ? 'Modification…' : `Tout modifier (${ready.length})`}</button></div></div>` : '';
   next.innerHTML = allBar + aiActions.map(actionCard).join('');
   for (const card of [...next.children]) if (keep.has(card.dataset.aid)) card.replaceWith(keep.get(card.dataset.aid));
+  // a card that goes away (another conversation, a new one, the card done elsewhere) never sends afterwards
+  for (const card of box.querySelectorAll('[data-aid]')) if (![...keep.values()].includes(card)) stopSending(card);
   box.replaceChildren(...next.children);
 }
 function onActionsEvent(msg) { if (msg.chatId === aiState.chatId) { aiActions = msg.actions || []; renderActions(); } }
-// « Envoyer » leaves a few seconds to cancel, then sends; a recipient never seen asks for one more click
+// a countdown stopped: nothing leaves
+function stopSending(card) { clearInterval(card._tick); delete card.dataset.sending; }
+// « Envoyer » leaves a few seconds to cancel, then sends; a recipient never written to asks for one more click.
+// The mail leaves only while its card is still on screen: gone (another conversation opened, the panel closed),
+// the countdown stops and nothing is sent.
 function sendMailCard(card, a, b, confirmUnknown = false) {
   const field = (f) => card.querySelector(`[data-f="${f}"]`)?.value;
   const reset = () => { clearInterval(card._tick); delete card.dataset.sending; b.textContent = 'Envoyer'; b.classList.remove('wait'); };
@@ -140,6 +146,7 @@ function sendMailCard(card, a, b, confirmUnknown = false) {
   const show = () => { b.textContent = `Annuler (${left} s)`; };
   show();
   card._tick = setInterval(async () => {
+    if (!card.isConnected || !card.getClientRects().length) { reset(); return; }
     if (--left > 0) return show();
     clearInterval(card._tick);
     b.textContent = 'Envoi…';

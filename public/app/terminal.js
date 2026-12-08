@@ -65,15 +65,29 @@ function currentFolder() {
   if (state.scope && state.scope !== '~') return state.scope;
   return state.current?.data?.folder || '';
 }
-async function termStart(folder = '') {
+// trust: '' = the server warns first when the folder holds files Claude Code would obey (.claude/, .mcp.json,
+// CLAUDE.md…, maybe written by someone else in a synced folder); 'open' = there all the same; 'neutral' = an
+// empty folder of Cortex's own. Answers true once a shell runs, false otherwise (the warning shown, an error).
+async function termStart(folder = '', trust = '') {
   const t = ensureXterm();
   if (!t) return false;
   if (termState.id) termKill();
+  $('#termWarn').classList.add('hidden');
   termFit();
   t.reset();
   let r;
-  try { r = await api('/api/term/start', { method: 'POST', body: { folder, cols: t.cols, rows: t.rows } }); }
+  try { r = await api('/api/term/start', { method: 'POST', body: { folder, cols: t.cols, rows: t.rows, ...(trust ? { trust } : {}) } }); }
   catch (e) { t.write('\x1b[31m' + e.message + '\x1b[0m\r\n'); return false; }
+  if (r.warn) {
+    $('#termCwd').textContent = r.cwd;
+    $('#termCwd').title = r.cwd;
+    $('#termWarnFiles').innerHTML = r.files.map((f) => `<li>${esc(f)}</li>`).join('');
+    $('#termWarnOpen').onclick = () => termStart(folder, 'open');
+    $('#termWarnNeutral').onclick = () => termStart(folder, 'neutral');
+    $('#termWarn').classList.remove('hidden');
+    $('#termWarnNeutral').focus();
+    return false;
+  }
   termState.id = r.id;
   $('#termCwd').textContent = r.cwd;
   $('#termCwd').title = r.cwd;

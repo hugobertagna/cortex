@@ -1,0 +1,80 @@
+// « Envoyer » sur une carte de mail laisse 5 secondes pour annuler. Si la carte disparaît pendant ce temps (nouvelle
+// conversation, autre conversation ouverte, carte redessinée sans elle, panneau fermé), le mail ne part pas : jamais
+// un envoi dont l'utilisateur ne voit plus la carte. Dans Chromium, sur la vraie page (envoi remplacé par un relevé).
+/* global document, window, renderActions, setPanel, setRightTab -- dans page.evaluate, côté page */
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+const [repo, scratch] = require('./env').args;
+
+const page = fs.readFileSync(path.join(repo, 'public', 'app', 'actions.js'), 'utf8');
+assert.match(page, /if \(!card\.isConnected \|\| !card\.getClientRects\(\)\.length\) \{ reset\(\); return; \}/, 'le compte à rebours vérifie que la carte est encore là');
+assert.match(page, /stopSending\(card\)/, 'une carte retirée arrête son compte à rebours');
+
+const skip = (why) => {
+  if (process.env.CORTEX_TEST_BROWSER === '1') { console.error('ÉCHEC : navigateur exigé (CORTEX_TEST_BROWSER=1) : ' + why); process.exitCode = 1; return; }
+  console.log('send countdown: OK (navigateur sauté : ' + why + ')');
+};
+(async () => {
+  let pw;
+  try { pw = require('playwright'); } catch { return skip('Playwright absent'); }
+  let chrome;
+  try { chrome = await pw.chromium.launch(); } catch (e) { return skip(e.message.split('\n')[0]); }
+  const vaultDir = path.join(scratch, 'countdown-vault');
+  fs.mkdirSync(vaultDir, { recursive: true });
+  fs.writeFileSync(path.join(vaultDir, 'Accueil.md'), '# Accueil\n');
+  const { startServer } = require(path.join(repo, 'server'));
+  const srv = await startServer({ vaultDir, port: 0, fallbackPort: false, log: () => {} });
+  try {
+    const ctx = await chrome.newContext({ viewport: { width: 1300, height: 850 } });
+    await ctx.addInitScript(() => { try { localStorage.setItem('cortex.graph3d', 'false'); } catch { /* */ } });
+    const p = await ctx.newPage();
+    await p.goto(`http://127.0.0.1:${srv.port}/`, { waitUntil: 'load' });
+    await p.waitForFunction(() => typeof renderActions === 'function' && document.querySelector('#aiActions'));
+    // l'envoi est relevé, jamais fait ; le panneau de l'assistant est ouvert
+    await p.evaluate(() => {
+      window.__sent = [];
+      const real = window.api;
+      window.api = async (url, opts) => { if (String(url).startsWith('/api/actions/send')) { window.__sent.push(opts.body); return { to: opts.body.to }; } return real(url, opts); };
+      setPanel(true);
+      setRightTab('ai');
+    });
+    const card = (id) => ({ id, type: 'mail', to: 'ami@exemple.fr', cc: '', subject: 'Bonjour', body: 'Texte', from: 'moi@gmail.com', canSend: true, unknown: [], files: [] });
+    // eslint-disable-next-line no-undef -- aiActions : un « let » de public/app/actions.js, côté page
+    const show = (list) => p.evaluate((l) => { aiActions = l; renderActions(); }, list);
+    const sent = () => p.evaluate(() => window.__sent.map((b) => b.id));
+
+    // la carte reste : le mail part après 5 secondes (le relevé fonctionne)
+    await show([card('a1')]);
+    await p.click('[data-aid="a1"] button[data-act="send"]');
+    await p.waitForTimeout(6200);
+    assert.deepStrictEqual(await sent(), ['a1']);
+
+    // une nouvelle conversation pendant le compte à rebours : rien ne part
+    await show([card('a2')]);
+    await p.click('[data-aid="a2"] button[data-act="send"]');
+    await p.waitForTimeout(1500);
+    await show([]); // ce que font « Nouvelle conversation » et l'ouverture d'une autre conversation
+    await p.waitForTimeout(5500);
+    assert.deepStrictEqual(await sent(), ['a1'], 'la carte disparue n\'envoie rien');
+
+    // la carte redessinée sans elle, une autre à sa place : rien ne part non plus
+    await show([card('a3')]);
+    await p.click('[data-aid="a3"] button[data-act="send"]');
+    await p.waitForTimeout(1200);
+    await show([card('a4')]);
+    await p.waitForTimeout(5500);
+    assert.deepStrictEqual(await sent(), ['a1']);
+
+    // le panneau fermé : la carte n'est plus à l'écran, rien ne part
+    await show([card('a5')]);
+    await p.click('[data-aid="a5"] button[data-act="send"]');
+    await p.waitForTimeout(1200);
+    await p.evaluate(() => setPanel(false));
+    await p.waitForTimeout(5500);
+    assert.deepStrictEqual(await sent(), ['a1'], 'panneau fermé : rien ne part');
+    await ctx.close();
+  } finally { await chrome.close(); srv.close(); srv.server.closeAllConnections?.(); }
+  console.log('send countdown: OK');
+  process.exit(process.exitCode || 0);
+})().catch((e) => { console.error(e); process.exit(1); });

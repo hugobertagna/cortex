@@ -31,7 +31,7 @@ for (const mode of ['chat', 'interview']) {
   assert.ok(args.includes('--strict-mcp-config'), mode + ' : seul le serveur MCP de Cortex');
   assert.strictEqual(arg(args, '--permission-mode'), 'dontAsk', mode + ' : ce qui n\'est pas listé est refusé');
   assert.strictEqual(arg(args, '--setting-sources'), '', mode + ' : aucun réglage du PC');
-  assert.strictEqual(arg(args, '--tools'), 'Read', mode + ' : un seul outil intégré, la lecture');
+  assert.strictEqual(arg(args, '--tools'), mode === 'chat' ? 'Read' : '', mode + ' : un seul outil intégré, la lecture (aucun pendant l\'entretien)');
   const allowed = arg(args, '--allowedTools').split(',');
   assert.deepStrictEqual(allowed.filter((t) => !own(t)), [], mode + ' : rien d\'autre que les outils de Cortex et la lecture du dossier de notes');
   const servers = Object.keys(JSON.parse(fs.readFileSync(arg(args, '--mcp-config'), 'utf8')).mcpServers);
@@ -41,6 +41,43 @@ for (const mode of ['chat', 'interview']) {
 const web = claude.buildArgs({ vault, chatId: 'c', web: { enabled: true, sites: ['caf.fr'] } });
 assert.strictEqual(arg(web, '--tools'), 'Read,WebSearch,WebFetch');
 assert.deepStrictEqual(arg(web, '--allowedTools').split(',').filter((t) => !own(t) && t !== 'WebSearch' && !/^WebFetch\(domain:[a-z0-9.*-]+\)$/.test(t)), [], 'avec le web : la recherche et les sites choisis, rien de plus');
+
+// --- la lecture des fichiers : le dossier de notes et les dossiers branchés, jamais les données de Cortex ni les
+// secrets du PC, même quand tout le dossier personnel est branché (les refus l'emportent sur les lectures permises)
+assert.strictEqual(claude.rulePath('/home/moi/Notes'), '//home/moi/Notes', 'hors Windows : « //chemin », jamais « ///chemin »');
+assert.strictEqual(claude.rulePath('C:\\Users\\Moi\\Notes'), '//c/Users/Moi/Notes', 'Windows : « //c/… »');
+{
+  const os = require('os');
+  const guard = require(path.join(repo, 'lib', 'mount-guard'));
+  const home0 = process.env.HOME;
+  const home = path.join(scratch, 'maison');
+  process.env.HOME = home; // os.homedir() hors Windows
+  try {
+    for (const d of ['.cortex/data', '.ssh', 'Documents', 'Library/Keychains', 'Library/CloudStorage/GoogleDrive', 'Library/Mail']) fs.mkdirSync(path.join(home, d), { recursive: true });
+    fs.writeFileSync(path.join(home, 'Library', 'cookies.db'), 'x');
+    assert.strictEqual(os.homedir(), home);
+    const deny = (mounts) => arg(claude.buildArgs({ vault: { ...vault, mounts }, chatId: 'c' }), '--disallowedTools').split(',');
+    const all = deny([{ name: '@Maison', path: home }]);
+    const r = (p) => `Read(${claude.rulePath(path.join(home, p))}/**)`;
+    for (const p of ['.cortex', '.claude', '.ssh', '.aws', '.config', '.gnupg', 'AppData', 'Library']) assert.ok(all.includes(r(p)), p + ' refusé');
+    assert.ok(all.includes(`Read(${claude.rulePath(path.join(home, '.claude.json'))})`), 'la connexion de Claude Code');
+    for (const p of [process.env.CORTEX_DATA_DIR, process.env.CORTEX_CLAUDE_DIR]) assert.ok(all.includes(`Read(${claude.rulePath(p)}/**)`), p);
+    assert.ok(arg(claude.buildArgs({ vault: { ...vault, mounts: [{ name: '@Maison', path: home }] }, chatId: 'c' }), '--allowedTools').split(',').includes(`Read(${claude.rulePath(home)}/**)`), 'le dossier branché reste lisible');
+    // sans dossier branché aussi
+    assert.ok(deny([]).includes(r('.ssh')));
+    // un cloud rangé dans ~/Library (iCloud, Google Drive sur macOS) reste lisible, le reste de Library non
+    const lib = deny([{ name: '@Drive', path: path.join(home, 'Library', 'CloudStorage', 'GoogleDrive') }]);
+    assert.ok(!lib.includes(r('Library')) && !lib.includes(r('Library/CloudStorage')), 'le dossier du cloud reste ouvert');
+    assert.ok(lib.includes(r('Library/Keychains')) && lib.includes(r('Library/Mail')) && lib.includes(`Read(${claude.rulePath(path.join(home, 'Library', 'cookies.db'))})`), 'tout le reste de Library est fermé');
+    // brancher les données de Cortex ou un dossier de secrets : refusé ; le dossier personnel : permis (les refus ci-dessus le gardent)
+    assert.match(guard.mountRefusal(path.join(home, '.cortex', 'data')), /ne se branche pas/);
+    assert.match(guard.mountRefusal(path.join(home, '.ssh')), /ne se branche pas/);
+    assert.match(guard.mountRefusal(process.env.CORTEX_DATA_DIR), /ne se branche pas/);
+    assert.strictEqual(guard.mountRefusal(home), null);
+    assert.strictEqual(guard.mountRefusal(path.join(home, 'Documents')), null);
+  } finally { process.env.HOME = home0; }
+  assert.match(require('./env').serverText(), /const refused = mountRefusal\(dir\);\s*if \(refused\) return send\(res, 400/, 'la route de branchement refuse');
+}
 
 // les résumés sans outil (faits tirés des mails) : aucun outil, aucun serveur
 const plain = claude.completeArgs({ system: 's' });

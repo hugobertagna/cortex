@@ -1235,6 +1235,11 @@ iframe.hist-file { display: block; border: 0; background: var(--frame-bg); }
 .hist-item .hist-cur { margin-left: 6px; font-size: 10px; color: var(--ok); border: 1px solid color-mix(in srgb, var(--ok) 45%, transparent); border-radius: 4px; padding: 0 4px; vertical-align: 1px; }
 .tree .file.pdf::before { content: 'PDF'; width: auto; font-size: 8.5px; font-weight: 700; letter-spacing: .3px; color: var(--doc-pdf); border: 1px solid color-mix(in srgb, var(--doc-pdf) 45%, transparent); border-radius: 3px; padding: 0 3px; margin-right: 2px; line-height: 13px; }
 .img-missing { display: inline-block; font-size: 12px; color: var(--fg3); border: 1px dashed var(--line2); border-radius: 6px; padding: 4px 8px; }
+/* a web image of a note, not loaded (public/app/markdown.js, noteFragment) */
+.web-img-off { display: inline-block; font-size: 12px; color: var(--fg3); border: 1px dashed var(--line2); border-radius: 6px; padding: 4px 8px; }
+.web-img-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 12px; padding: 8px 10px; font-size: 12.5px; color: var(--fg2); background: var(--bg3); border: 1px solid var(--line2); border-radius: 8px; }
+.web-img-bar span { flex: 1 1 240px; }
+.web-img-bar .btn { background: var(--bg); color: var(--fg); border: 1px solid var(--line2); border-radius: 7px; padding: 4px 10px; font-size: 12px; }
 body.drop-pdf::after { content: 'Dépose le PDF pour l\'ajouter au cerveau'; position: fixed; inset: 12px; border: 2px dashed color-mix(in srgb, var(--accent) 60%, transparent); border-radius: 14px; background: var(--overlay-strong); color: var(--fg); display: grid; place-items: center; font-size: 16px; z-index: 90; pointer-events: none; }
 
 /* ---------- integrated terminal ---------- */
@@ -1251,6 +1256,12 @@ body.drop-pdf::after { content: 'Dépose le PDF pour l\'ajouter au cerveau'; pos
 .term-host .xterm-viewport { background: var(--bg) !important; }
 .term-host .xterm-viewport::-webkit-scrollbar-thumb { background: var(--scroll); }
 .term-msg { color: var(--fg3); font-size: 12.5px; padding: 10px 2px; }
+/* files Claude Code would obey in the folder of the terminal (public/app/terminal.js) */
+.term-warn { flex: none; margin: 6px 14px 10px; padding: 12px 14px; font-size: 13px; color: var(--fg); background: var(--bg3); border: 1px solid color-mix(in srgb, var(--warn) 55%, transparent); border-radius: 8px; overflow: auto; }
+.term-warn p { margin: 6px 0; color: var(--fg2); line-height: 1.45; }
+.term-warn ul { margin: 6px 0 10px; padding-left: 18px; font: 12px var(--mono); color: var(--fg2); }
+.term-warn-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.term-warn:not(.hidden) + .term-host { display: none; }
 
 /* breadcrumbs in the explorer header */
 .crumbs { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; font-size: 12.5px; white-space: nowrap; overflow: hidden; }

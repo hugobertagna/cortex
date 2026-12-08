@@ -194,11 +194,12 @@ function cardHtml(a) {
   }
   if (a.type === 'event_update' || a.type === 'event_delete') {
     const del = a.type === 'event_delete';
-    const moved = !del && a.start ? `<div>Nouveau début : <b>${esc(when(a.start))}</b></div>` : '';
-    const renamed = !del && a.title ? `<div>Nouveau titre : <b>${esc(a.title)}</b></div>` : '';
-    const place = !del && a.place !== undefined ? `<div>Nouveau lieu : <b>${esc(a.place || '—')}</b></div>` : '';
+    // every change, as on the PC's card: what was there, what it becomes (a new end or new notes included)
+    const row = (label, from, to) => (to === undefined || to === from ? '' : `<div class="chg">${label} : <s>${esc(from || '—')}</s> → <b>${esc(to || '—')}</b></div>`);
+    const changes = del ? '' : row('Titre', a.current.title, a.title) + row('Début', when(a.current.start), a.start && when(a.start))
+      + row('Fin', when(a.current.end), a.end && when(a.end)) + row('Lieu', a.current.place, a.place) + (a.notes !== undefined ? row('Notes', '…', a.notes) : '');
     const once = a.current.recurring && !a.blocked;
-    return `${open}<div class="k">${del ? 'Supprimer de l\'agenda' : 'Modifier l\'agenda'}</div><b>${esc(a.current.title)}</b> · ${esc(when(a.current.start))}${renamed}${moved}${place}${once ? '<div>Il se répète : seule cette fois change.</div>' : ''}${blocked}
+    return `${open}<div class="k">${del ? 'Supprimer de l\'agenda' : 'Modifier l\'agenda'}${a.current.calendar ? ` · ${esc(a.current.calendar)}` : ''}</div><b>${esc(a.current.title)}</b> · ${esc(when(a.current.start))}${changes}${once ? '<div>Il se répète : seule cette fois change.</div>' : ''}${blocked}
       <div class="row">${a.blocked ? '' : `<button data-act="event" class="${del ? 'danger' : 'go'}">${del ? (once ? 'Supprimer cette fois' : 'Supprimer') : (once ? 'Modifier cette fois' : 'Modifier')}</button>`}${ignore}</div></div>`;
   }
   if (a.type === 'note') {
@@ -213,7 +214,7 @@ function cardHtml(a) {
   }
   return `${open}<div class="k">${a.reply ? 'Réponse' : 'Mail'}${a.from ? ` · depuis ${esc(a.from)}` : ''}</div>À : ${esc(a.to)}${a.cc ? `<br>Copie : ${esc(a.cc)}` : ''}<br><b>${esc(a.subject)}</b><div style="white-space:pre-wrap;margin-top:4px">${esc(a.body)}</div>
       ${a.files && a.files.length ? `<div class="k" style="margin-top:6px">Joint : ${a.files.map((f) => esc(f.name)).join(', ')}</div>` : ''}
-      ${a.unknown && a.unknown.length ? `<div class="warn">⚠ Jamais vu dans tes mails : ${esc(a.unknown.join(', '))}. Vérifie l'adresse.</div>` : ''}${blocked}
+      ${a.unknown && a.unknown.length ? `<div class="warn">⚠ Tu n'as jamais écrit à ${esc(a.unknown.join(', '))}. Vérifie l'adresse.</div>` : ''}${blocked}
       <div class="row">${a.canSend ? '<button data-act="send" class="go">Envoyer</button><button data-act="draft">Brouillon</button>' : ''}<button data-act="copy">Copier</button>${ignore}</div></div>`;
 }
 // plusieurs changements d'agenda (les horaires des matchs d'une saison…) : un appui les valide tous
@@ -235,7 +236,7 @@ function renderActions() {
   stick(true);
 }
 const post = (url, body) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Cortex': '1' }, body: JSON.stringify(body) }).then(async (r) => { const j = await r.json().catch(() => ({})); if (!r.ok) throw Object.assign(new Error(j.error || r.statusText), { status: r.status }); return j; });
-// « Envoyer » laisse quelques secondes pour annuler ; un destinataire jamais vu demande un second appui
+// « Envoyer » laisse quelques secondes pour annuler ; un destinataire à qui l'on n'a jamais écrit demande un second appui
 function sendCard(card, a, b) {
   const reset = () => { clearInterval(card._tick); delete card.dataset.sending; b.textContent = 'Envoyer'; b.classList.remove('wait'); };
   if (card.dataset.sending) return reset();
@@ -245,6 +246,8 @@ function sendCard(card, a, b) {
   const show = () => { b.textContent = `Annuler (${left} s)`; };
   show();
   card._tick = setInterval(async () => {
+    // the card gone from the screen (another conversation, redrawn without it): nothing leaves
+    if (!card.isConnected || !card.getClientRects().length) { reset(); return; }
     if (--left > 0) return show();
     clearInterval(card._tick);
     b.textContent = 'Envoi…';

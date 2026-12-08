@@ -30,7 +30,8 @@ async function openSide(id, { keep = false } = {}) {
     body.innerHTML = docHtml(note);
     body.querySelector('[data-cloud-read]')?.replaceWith('Ouvre-le dans un onglet pour le lire.'); // never downloaded from here
   } else {
-    body.innerHTML = renderMarkdown(note.content || '') || '<div class="side-empty">Note vide.</div>';
+    body.innerHTML = renderMarkdown(note.content || '', { note: note.id }) || '<div class="side-empty">Note vide.</div>';
+    onWebImagesShown(body, () => openSide(note.id, { keep: true }));
     fixLocalRefs(body, note.id);
     fillEmbeds(body);
   }
