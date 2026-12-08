@@ -337,11 +337,12 @@ assert.ok(xlsxOutline(big, { sheet: 'Résumé' }).sheets[1].truncated, 'the outl
 
   // ---------- the page ----------
   const html = fs.readFileSync(path.join(repo, 'public', 'index.html'), 'utf8');
-  const order = ['/sheet-calc.js', '/app.js', '/sheet-grid.js'].map((s) => html.indexOf(`<script src="${s}"></script>`));
-  assert.ok(order.every((i) => i > 0) && order[0] < order[1] && order[1] < order[2], 'sheet-calc before the page, the grid after');
+  const page = require('./env').pageScripts('/app/'); // the scripts of the page, public/app/
+  const order = ['/sheet-calc.js', page[0].src, page[page.length - 1].src, '/sheet-grid.js'].map((s) => html.indexOf(`<script src="${s}"></script>`));
+  assert.ok(order.every((i) => i > 0) && order[0] < order[1] && order[1] < order[2] && order[2] < order[3], 'sheet-calc before the page, the grid after');
   const grid = fs.readFileSync(path.join(repo, 'public', 'sheet-grid.js'), 'utf8');
   assert.ok(!/\bfetch\(/.test(grid.replace(/api\(/g, '')), 'the grid talks to the server through api() only');
-  const app = fs.readFileSync(path.join(repo, 'public', 'app.js'), 'utf8');
+  const app = page.map((s) => s.text).join('\n');
   assert.match(app, /note\.docType === 'xlsx' && pvState\.view !== 'pdf' && window\.SheetGrid\) \{ showSheetGrid\(note\)/, 'a workbook opens in its grid');
   console.log('test_sheet_grid OK');
 })().catch((e) => { console.error(e); process.exit(1); });

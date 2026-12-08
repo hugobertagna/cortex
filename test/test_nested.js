@@ -15,6 +15,7 @@ w(path.join(disk, 'Users', 'alex', 'GNS3', 'lab.md'), '# lab');
 w(path.join(od, 'Cours', 'Réseau.md'), '# Réseau');
 w(path.join(od, 'Documents', 'CV.md'), '# CV');
 const port = 4931;
+require('./env').trustDataDir(path.join(base, 'data')); // its secret (lib/local-auth.js), sent by fetch()
 const env = { ...process.env, CORTEX_DATA_DIR: path.join(base, 'data'), CORTEX_CLOUD_ROOTS: JSON.stringify({ onedrive: od }) };
 const proc = spawn(process.execPath, [path.join(repo, 'server.js'), '--vault', vaultDir, '--port', String(port)], { env, stdio: 'ignore' });
 const api = async (u, opt = {}) => {

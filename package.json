@@ -13,6 +13,7 @@
     "app": "electron .",
     "dist": "electron-builder --win",
     "check": "node scripts/check.js",
+    "lint": "eslint .",
     "test": "node test/run.js",
     "postinstall": "node scripts/build-editor.js",
     "build:editor": "node scripts/build-editor.js"
@@ -24,13 +25,16 @@
     "@xterm/addon-fit": "^0.11.0",
     "@xterm/xterm": "^6.0.0",
     "3d-force-graph": "^1.80.2",
-    "dompurify": "^3.4.18",
+    "dompurify": "^3.5.1",
+    "electron-updater": "^6.8.11",
     "force-graph": "^1.52.0",
     "ical.js": "2.2.1",
     "imapflow": "2.11.0",
     "marked": "^18.2.1",
-    "nodemailer": "^7.0.13",
+    "nodemailer": "^10.6.4",
     "pdfjs-dist": "^6.5.438",
+    "sharp": "^0.35.5",
+    "tesseract.js": "7.0.0",
     "three": "^0.187.0"
   },
   "private": true,
@@ -38,21 +42,35 @@
     "@docx-editor.dev/core": "2.41.1",
     "@docx-editor.dev/i18n": "2.41.1",
     "@docx-editor.dev/react": "2.41.1",
+    "@eslint/js": "^9.39.5",
     "electron": "^45.4.1",
     "electron-builder": "^26.18.0",
     "esbuild": "0.28.2",
+    "eslint": "^9.39.5",
+    "espree": "^10.4.0",
+    "globals": "^17.15.0",
     "react": "19.3.1",
-    "react-dom": "19.3.1",
-    "sharp": "^0.35.5"
+    "react-dom": "19.3.1"
   },
   "author": "Cortex",
   "build": {
     "appId": "app.cortex.notes",
     "productName": "Cortex",
+    "electronFuses": {
+      "runAsNode": true,
+      "enableNodeCliInspectArguments": false
+    },
     "directories": {
       "output": "dist",
       "buildResources": "build"
     },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "hugobertagna",
+        "repo": "cortex"
+      }
+    ],
     "files": [
       "electron/**",
       "server.js",
@@ -70,7 +88,9 @@
       "!node_modules/onnxruntime-node/bin/napi-v*/darwin/**",
       "!node_modules/onnxruntime-node/bin/napi-v*/linux/**",
       "!node_modules/onnxruntime-node/bin/napi-v*/win32/arm64/**",
-      "!node_modules/onnxruntime-web/**"
+      "!node_modules/onnxruntime-web/**",
+      "!node_modules/tesseract.js-core/*.wasm.js",
+      "!node_modules/tesseract.js-core/tesseract-core{,-simd,-relaxedsimd}.{js,wasm}"
     ],
     "asarUnpack": [
       "mcp.js",
@@ -79,7 +99,19 @@
       "node_modules/pdfjs-dist/**",
       "node_modules/onnxruntime-node/**",
       "node_modules/sharp/**",
-      "node_modules/@img/**"
+      "node_modules/@img/**",
+      "node_modules/tesseract.js/**",
+      "node_modules/tesseract.js-core/**",
+      "node_modules/wasm-feature-detect/**",
+      "node_modules/is-url/**",
+      "node_modules/regenerator-runtime/**",
+      "node_modules/bmp-js/**",
+      "node_modules/zlibjs/**",
+      "node_modules/node-fetch/**",
+      "node_modules/whatwg-url/**",
+      "node_modules/tr46/**",
+      "node_modules/webidl-conversions/**",
+      "node_modules/idb-keyval/**"
     ],
     "win": {
       "target": [

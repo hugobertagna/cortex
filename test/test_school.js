@@ -178,6 +178,7 @@ const fake = http.createServer((req, res) => {
     assert.deepStrictEqual(revs.map((t) => [t.text, t.due, t.subject]), [['Réviser : Contrôle de SVT chapitre 4', ymd(at(2)), 'SVT'], ['Réviser : Contrôle de SVT chapitre 4', ymd(at(4)), 'SVT']]);
     ex = (await api('/api/dashboard?days=7')).exams;
     assert.deepStrictEqual(ex.find((x) => /SVT/.test(x.title)).planned, [ymd(at(2)), ymd(at(4))]);
+    assert.deepStrictEqual([svt.unticked, ex.find((x) => /SVT/.test(x.title)).unticked], [0, 2], 'its revisions not ticked yet (the eve\'s reminder)');
     assert.strictEqual(ex.length, 3, 'a revision is not a test');
     const now = ex.find((x) => x.title === 'Interro anglais');
     assert.deepStrictEqual([now.countdown, now.revisions], ["aujourd'hui", []]);
@@ -294,7 +295,7 @@ const fake = http.createServer((req, res) => {
 
     // ---------- the pages load the shared rules first ----------
     const page = fs.readFileSync(path.join(repo, 'public', 'index.html'), 'utf8');
-    assert.ok(page.indexOf('/school.js') > 0 && page.indexOf('/school.js') < page.indexOf('/app.js'), 'before the page scripts');
+    assert.ok(page.indexOf('/school.js') > 0 && page.indexOf('/school.js') < page.indexOf(`"${require('./env').pageScripts('/app/')[0].src}"`), 'before the page scripts');
     assert.match(fs.readFileSync(path.join(repo, 'public', 'm.html'), 'utf8'), /<script src="\/school\.js"><\/script>/);
     console.log('school: OK');
   } catch (err) { console.error(err); process.exitCode = 1; }

@@ -15,12 +15,11 @@ w(path.join(od, 'Cours', 'Cours réseau.md'), '# Cours réseau\nVLAN et routage.
 w(path.join(od, 'Cours', 'cloud-Examen.md'), '# Examen\nSujet secret'); // will be "online only"
 w(path.join(od, 'AppData', 'x.md'), 'jamais'); // system folder name: skipped
 w(path.join(od, 'Desktop', '.cache', 'y.md'), 'jamais');
-fs.writeFileSync(path.join(vaultDir, '.cortex.json'), JSON.stringify({ mounts: [{ name: '@OneDrive', path: od }] }));
+fs.writeFileSync(path.join(vaultDir, '.cortex.json'), JSON.stringify({ mounts: [{ name: '@OneDrive', path: od }] })); require('./env').trustMounts(vaultDir);
 
 const wait = (v) => new Promise((r) => { const t = setInterval(() => { if (!v.pdfWorking) { clearInterval(t); r(); } }, 20); });
 (async () => {
   const v = new Vault(vaultDir);
-  const reads = [];
   v.cloud = { isCloudOnly: async (f) => path.basename(f).startsWith('cloud-') };
   v.scan();
   // the vault inside the source: its notes keep their own ids, never duplicated as @OneDrive/Documents/Cortex/...
@@ -55,7 +54,7 @@ const wait = (v) => new Promise((r) => { const t = setInterval(() => { if (!v.pd
   // limits: a source stops at the note cap and says so
   const big = path.join(base, 'Gros');
   for (let i = 0; i < 80; i++) w(path.join(big, `d${i % 7}`, `n${i}.md`), '# n' + i);
-  fs.writeFileSync(path.join(vaultDir, '.cortex.json'), JSON.stringify({ mounts: [{ name: '@Gros', path: big }] }));
+  fs.writeFileSync(path.join(vaultDir, '.cortex.json'), JSON.stringify({ mounts: [{ name: '@Gros', path: big }] })); require('./env').trustMounts(vaultDir);
   const v2 = new Vault(vaultDir).scan();
   assert.strictEqual(v2.mountStats['@Gros'].truncated, true);
   assert.strictEqual([...v2.notes.keys()].filter((k) => k.startsWith('@Gros/')).length, 50);

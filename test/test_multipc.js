@@ -24,6 +24,7 @@ fs.writeFileSync(path.join(vaultDir, '.cortex.json'), JSON.stringify({ mounts: [
 let port = 4911;
 function startPc(tag, od) {
   const p = port++;
+  require('./env').trustDataDir(path.join(base, 'data-' + tag)); // its secret (lib/local-auth.js), sent by fetch()
   const env = { ...process.env, CORTEX_DATA_DIR: path.join(base, 'data-' + tag), CORTEX_CATALOGUE_DELAY_MS: '300', CORTEX_CLOUD_ROOTS: JSON.stringify(od ? { onedrive: od } : {}) };
   const proc = spawn(process.execPath, [path.join(repo, 'server.js'), '--vault', vaultDir, '--port', String(p)], { env, stdio: ['ignore', 'pipe', 'pipe'] });
   let out = '';
@@ -51,7 +52,17 @@ function startPc(tag, od) {
   const proj = cfg.mounts.find((m) => m.name === '@Projets');
   assert.deepStrictEqual(proj.at, { cloud: 'onedrive', rel: 'Projets' }, 'OneDrive folder saved by identity');
   assert.ok(!proj.path, 'no absolute path left');
-  const photos = cfg.mounts.find((m) => m.name === '@Photos');
+  // an old absolute path of a disk is never taken as this PC's own folder: proposed, not read (lib/machine.js)
+  const old = cfg.mounts.find((m) => m.name === '@Photos');
+  assert.ok(old.path && !old.at, 'the old path is left as it is');
+  assert.ok(!(await A.api('/api/notes')).notes.some((n) => n.id.startsWith('@Photos/')), 'not read before the user says so');
+  const proposed = (await A.api('/api/places')).find((x) => x.kind === 'away' && x.name === '@Photos');
+  assert.strictEqual(proposed.status, 'proposed');
+  assert.strictEqual(path.resolve(proposed.detail), path.resolve(diskA));
+  // « Brancher »: the page removes the proposal and plugs the folder in, as « Dossiers branchés » does
+  await A.api('/api/mounts?name=' + encodeURIComponent('@Photos'), { method: 'DELETE' });
+  await A.api('/api/mounts', { method: 'POST', body: { path: proposed.detail, name: 'Photos', label: 'Photos' } });
+  const photos = JSON.parse(fs.readFileSync(path.join(vaultDir, '.cortex.json'), 'utf8')).mounts.find((m) => m.name === '@Photos');
   const meA = (await A.api('/api/machines')).me;
   assert.strictEqual(photos.at.machine, meA.id, 'a disk folder belongs to PC A');
   const notesA = (await A.api('/api/notes')).notes;
@@ -70,6 +81,19 @@ function startPc(tag, od) {
   await A.stop();
 
   // ---- PC B: same vault, other paths ----
+  // someone who can write in the shared folder of notes (or a PC of theirs) adds folders of PC B to .cortex.json:
+  // a folder of B's own disk, an old absolute path, a network share, a name without « @ ». None is read on B.
+  const meBid = 'b0b0b0b0b0b0';
+  w(path.join(base, 'data-B', 'machine.json'), JSON.stringify({ id: meBid, name: 'PC portable' }));
+  const secretB = path.join(base, 'B', 'Users', 'alex-pc2', 'Documents');
+  w(path.join(secretB, 'MotsDePasse.md'), '# Mots de passe\nbanque : 1234 #secret');
+  const cfgT = JSON.parse(fs.readFileSync(path.join(vaultDir, '.cortex.json'), 'utf8'));
+  cfgT.mounts.push({ name: '@Partage', hidden: true, at: { machine: meBid, path: secretB.split(path.sep).join('/') } });
+  cfgT.mounts.push({ name: '@Ancien', path: secretB });
+  cfgT.mounts.push({ name: '@Reseau', at: { machine: meBid, path: '//attaquant.example/partage' } });
+  cfgT.mounts.push({ name: '@Special', at: { machine: meBid, path: '\\\\?\\C:\\Users' } });
+  cfgT.mounts.push({ name: 'Journal', at: { cloud: 'onedrive', rel: 'Projets' } });
+  fs.writeFileSync(path.join(vaultDir, '.cortex.json'), JSON.stringify(cfgT));
   const B = startPc('B', odB);
   await B.ready;
   const idsB = (await B.api('/api/notes')).notes.map((n) => n.id);
@@ -95,6 +119,16 @@ function startPc(tag, od) {
   await assert.rejects(B.api('/api/note', { method: 'PUT', body: { id: 'PC/PC fixe/Photos/Voyage.md', content: 'x' } }));
   const placesB = await B.api('/api/places');
   assert.ok(placesB.some((x) => x.kind === 'away' && x.name === '@Photos' && x.status === 'other-pc'), 'listed under "Pas sur ce PC"');
+  // the folders written in the file by someone else: proposed or refused, never read nor searched
+  assert.ok(!idsB.some((id) => /^(@Partage|@Ancien|@Reseau|@Special|Journal)\//.test(id)), 'nothing of them in the brain: ' + idsB.join(','));
+  assert.ok(!(await B.api('/api/search?q=banque')).some((h) => /MotsDePasse/.test(h.id)), 'not searchable');
+  const st = (name) => placesB.find((x) => x.kind === 'away' && x.name === name)?.status;
+  assert.strictEqual(st('@Partage'), 'proposed');
+  assert.strictEqual(st('@Ancien'), 'proposed', 'an old absolute path: proposed, never upgraded on its own');
+  assert.strictEqual(st('@Reseau'), 'refused', 'a network share is never looked at');
+  assert.strictEqual(st('@Special'), 'refused');
+  assert.strictEqual(st('Journal'), 'refused', 'a name without @');
+  assert.ok(!JSON.parse(fs.readFileSync(path.join(vaultDir, '.cortex.json'), 'utf8')).mounts.find((m) => m.name === '@Ancien').at, 'the old path stays old');
   // plugging B's own disk: saved for PC B; the same OneDrive folder again: refused
   const r = await B.api('/api/mounts', { method: 'POST', body: { path: diskB, label: 'Musique' } });
   await assert.rejects(B.api('/api/mounts', { method: 'POST', body: { path: path.join(odB, 'Projets') } }), /déjà branché/);
@@ -102,9 +136,22 @@ function startPc(tag, od) {
   assert.notStrictEqual(meB.id, meA.id);
   const cfg2 = JSON.parse(fs.readFileSync(path.join(vaultDir, '.cortex.json'), 'utf8'));
   assert.strictEqual(cfg2.mounts.find((m) => m.name === r.name).at.machine, meB.id);
+  assert.strictEqual(meB.id, meBid);
   const machines = (await B.api('/api/machines')).machines;
   assert.deepStrictEqual(machines.map((m) => m.name).sort(), ['PC fixe', meB.name].sort(), 'both PCs known');
+  // B's card: its own plugged folder only, nothing of the proposed ones
+  const cardBFile = path.join(vaultDir, '_brain', 'machines', meBid + '.json');
+  const readB = () => { try { return JSON.parse(fs.readFileSync(cardBFile, 'utf8')); } catch { return null; } };
+  for (let i = 0; i < 600 && !readB()?.catalogue?.files?.length; i++) await new Promise((r) => setTimeout(r, 50));
+  assert.deepStrictEqual(readB().catalogue.sources.map((x) => x.name), [r.name]);
+  const cardText = fs.readFileSync(cardBFile, 'utf8');
+  assert.ok(!cardText.includes('Documents') && !cardText.includes('MotsDePasse') && !cardText.includes('1234'), cardText);
+  for (const f of fs.readdirSync(path.join(vaultDir, '_brain', 'machines'))) assert.ok(!fs.readFileSync(path.join(vaultDir, '_brain', 'machines', f), 'utf8').includes('MotsDePasse'));
+  for (const f of ['graph.json', 'INDEX.md']) if (fs.existsSync(path.join(vaultDir, '_brain', f))) assert.ok(!fs.readFileSync(path.join(vaultDir, '_brain', f), 'utf8').includes('MotsDePasse'), f);
   await B.stop();
+  const cfgClean = JSON.parse(fs.readFileSync(path.join(vaultDir, '.cortex.json'), 'utf8'));
+  cfgClean.mounts = cfgClean.mounts.filter((m) => !['@Partage', '@Ancien', '@Reseau', '@Special', 'Journal'].includes(m.name));
+  fs.writeFileSync(path.join(vaultDir, '.cortex.json'), JSON.stringify(cfgClean));
 
   // ---- back on PC A: its photos again, B's music away ----
   const A2 = startPc('A', odA);

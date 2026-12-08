@@ -40,7 +40,8 @@ for (const s of suites) {
   console.log(`${ok ? '✓' : '✗'} ${s.name.padEnd(14)} ${String(Math.round((Date.now() - t0) / 100) / 10).padStart(5)} s  ${ok ? last.slice(0, 90) : ''}`);
   if (!ok) console.log(out.split('\n').map((l) => '    ' + l).join('\n'));
 }
-if (!keep) fs.rmSync(base, { recursive: true, force: true });
+// a shell of a suite may still hold its folder for a moment under Windows (EBUSY): retried, then left in the temp folder
+if (!keep) { try { fs.rmSync(base, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch (e) { console.error(`(dossier d'essai laissé : ${e.code || e.message})`); } }
 else console.log('Dossiers gardés : ' + base);
 const failed = results.filter((r) => !r.ok);
 console.log(`\n${results.length - failed.length}/${results.length} suites OK${failed.length ? ' · échecs : ' + failed.map((r) => r.name).join(', ') : ''}${!all && !filters.length ? ' (recherche par le sens : npm test -- --all)' : ''}`);

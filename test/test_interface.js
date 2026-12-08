@@ -3,11 +3,12 @@
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
-const [repo] = require('./env').args;
+const { args: [repo], pageScripts, pageText } = require('./env');
 
 const read = (f) => fs.readFileSync(path.join(repo, f), 'utf8');
 const html = read('public/index.html');
-const scripts = ['public/app.js', 'public/dashboard.js', 'public/office-edit.js', 'public/sheet-grid.js'].map((f) => [f, read(f)]);
+const scripts = pageScripts().map((s) => [s.file, s.text]); // every script of the page (public/app/, dashboard.js, office-edit.js, sheet-grid.js…)
+for (const f of ['public/app/core.js', 'public/app/boot.js', 'public/dashboard.js', 'public/office-edit.js', 'public/sheet-grid.js']) assert.ok(scripts.some(([s]) => s === f), `${f} est un script de la page`);
 
 // --- ids: unique in the page, and every $('#id') of a script is in the page or made by a script
 const ids = [...html.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]);
@@ -24,12 +25,23 @@ for (const [file, js] of scripts) {
   }
 }
 
+// --- the phone's page (public/m.html + public/m.js): unique ids, and every $('#id') / getElementById of m.js is in the page
+const mhtml = read('public/m.html');
+const mjs = read('public/m.js');
+const mids = [...mhtml.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]);
+assert.strictEqual(new Set(mids).size, mids.length, 'id en double dans m.html');
+const mlooked = [...mjs.matchAll(/\$\('#([A-Za-z][\w-]*)'\)|getElementById\(\s*'([^']+)'\s*\)/g)].map((m) => m[1] || m[2]);
+assert.ok(mlooked.length > 20, 'les recherches d\'éléments de m.js sont trouvées');
+for (const id of mlooked) assert.ok(mids.includes(id), `public/m.js cherche #${id}, absent de m.html`);
+// its icon buttons say what they are
+for (const b of mhtml.match(/<button[^>]*class="icon"[^>]*>/g) || []) assert.ok(/aria-label="[^"]+"/.test(b), 'bouton sans aria-label dans m.html : ' + b);
+
 // --- no prompt(): the application (Electron) does not show it, the button would seem dead; askText() asks instead
-for (const f of fs.readdirSync(path.join(repo, 'public')).filter((n) => n.endsWith('.js'))) {
+for (const f of [...fs.readdirSync(path.join(repo, 'public')).filter((n) => n.endsWith('.js')), ...fs.readdirSync(path.join(repo, 'public', 'app')).filter((n) => n.endsWith('.js')).map((n) => 'app/' + n)]) {
   const js = read('public/' + f).replace(/\/\/[^\n]*/g, '');
   assert.ok(!/(?<![\w$.])prompt\s*\(|window\.prompt\s*\(/.test(js), `public/${f} appelle prompt(), que l'application n'affiche pas : utilise askText()`);
 }
-assert.ok(html.includes('id="askModal"') && /function askText\(/.test(read('public/app.js')), 'la fenêtre askText existe');
+assert.ok(html.includes('id="askModal"') && /function askText\(/.test(pageText('/app/')), 'la fenêtre askText existe');
 
 // --- the rail: every button says what it is, in words
 const rail = html.slice(html.indexOf('<nav class="activity">'), html.indexOf('</nav>'));
@@ -54,7 +66,7 @@ for (const w of words) assert.ok(!banned.test(w), `terme à éviter dans l'inter
 
 // the same labels built by the scripts and by the Electron menu
 const old = ['Brancher des volumes', 'Mes volumes', 'Gérer le cerveau', 'Ouvrir le cerveau', 'comme vault', 'Sources branchées', 'Graphe global', 'Source débranchée'];
-for (const f of ['public/app.js', 'public/dashboard.js', 'public/sheet-grid.js', 'electron/main.js']) {
+for (const f of [...pageScripts('/app/').map((s) => s.file), 'public/dashboard.js', 'public/sheet-grid.js', 'electron/main.js']) {
   const js = read(f);
   for (const o of old) assert.ok(!js.includes(o), `${f} garde l'ancien libellé « ${o} »`);
 }

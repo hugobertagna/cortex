@@ -22,7 +22,7 @@ for (const [name, sys] of [['clé API', api.SYSTEM], ['compte Claude', claude.SY
 }
 
 // le bouton nommé par les consignes existe bien dans la page
-const app = fs.readFileSync(path.join(repo, 'public', 'app.js'), 'utf8');
+const app = require('./env').pageText('/app/');
 const html = fs.readFileSync(path.join(repo, 'public', 'index.html'), 'utf8');
 assert.ok(/Brancher un dossier/.test(app + html), 'la page a bien « Brancher un dossier »');
 // la fenêtre des dossiers branchés explique un cloud absent
@@ -33,7 +33,7 @@ assert.ok(!/Recherche de tes volumes/.test(app), '« volume » ne s\'affiche plu
 
 // l'assistant invite à activer la recherche par le sens, sans jamais l'activer lui-même
 assert.match(html, /id="aiSense" class="sense-card ai-sense hidden"/, 'l\'invitation est dans le panneau de l\'assistant, masquée au départ');
-assert.match(app, /id="aiSenseOn">Activer<\/button><button class="link-btn" id="aiSenseLater">Plus tard/, 'deux réponses : activer, ou plus tard');
+assert.match(app, /id="aiSenseOn">\$\{st\.enabled && st\.here === false \? 'Activer ici' : 'Activer'\}<\/button><button class="link-btn" id="aiSenseLater">Plus tard/, 'deux réponses : activer (ici, si un autre PC l\'a activée), ou plus tard');
 assert.match(app, /téléchargé une seule fois depuis Hugging Face/, 'elle dit ce que l\'activation télécharge');
 assert.match(app, /store\.set\('senseLater', true\)/, '« Plus tard » est retenu');
 assert.strictEqual((app.match(/\/api\/semantic\/enable/g) || []).length, 2, 'l\'activation ne part que de deux boutons (recherche, assistant)');

@@ -12,7 +12,9 @@ const now = Date.parse('2026-12-02T12:00:00Z');
 const day = 864e5;
 const acct = { id: 'a1', label: 'gmail' };
 let uid = 0;
-const mail = (from, subject, ageDays, text = 'Bonjour.') => mailItem({ uid: ++uid, date: new Date(now - ageDays * day).toISOString(), from, subject, text }, acct);
+// authResults: the Authentication-Results the user's mail server wrote, as the sync keeps it
+const mail = (from, subject, ageDays, text = 'Bonjour.', authResults) => mailItem({ uid: ++uid, date: new Date(now - ageDays * day).toISOString(), from, subject, text, authResults }, acct);
+const SIGNED_CAF = 'mx.google.com; dkim=pass header.i=@emailing.caf.fr header.s=s1 header.b=abc; spf=pass smtp.mailfrom=emailing.caf.fr; dmarc=pass (p=REJECT) header.from=emailing.caf.fr';
 
 // ---------- who to trust ----------
 assert.strictEqual(senderDomain('"CAF" <x@caf.fr.pirate.com>'), 'caf.fr.pirate.com');
@@ -27,7 +29,7 @@ assert.strictEqual(isTrusted(null, TRUSTED_SENDERS), false);
 for (const d of TRUSTED_SENDERS) assert.ok(!/csim|edf|cpe|chartreux/i.test(d), 'nothing personal in the default list');
 
 // ---------- triage ----------
-const caf = mail({ name: 'CAF', address: 'nepasrepondre@emailing.caf.fr' }, 'Votre aide personnelle au logement', 10, 'Votre APL est versée.');
+const caf = mail({ name: 'CAF', address: 'nepasrepondre@emailing.caf.fr' }, 'Votre aide personnelle au logement', 10, 'Votre APL est versée.', SIGNED_CAF);
 const docto = mail({ name: 'Doctolib', address: 'no-reply@doctolib.fr' }, 'Votre rendez-vous est confirmé', 20, 'RDV chez le Dr Martin, ostéopathe.');
 const bail = mail({ name: 'Régie', address: 'regie@agence-x.fr' }, 'Avis d\'échéance décembre', 5, 'Loyer du studio.');
 const fake = mail({ name: 'CAF', address: 'x@caf.fr.pirate.com' }, 'Votre allocation', 3, 'Vous habitez à Paris.');
@@ -147,6 +149,32 @@ function setup(items) {
   const r5 = await d5.run();
   assert.strictEqual(r5.written, 0, 'spoofed display name: not written');
   assert.strictEqual(r5.suggested, 1);
+
+  // a trusted sender's address is not a proof: without the mail's own authentication (dmarc or dkim pass for its
+  // domain, as the user's mail server saw it), a sure fact is only a proposal, and never replaces a line by itself
+  const { authenticated } = require(repo + '/lib/deduce');
+  assert.strictEqual(authenticated(caf), true);
+  const unsigned = mail({ name: 'CAF', address: 'x@caf.fr' }, 'Votre allocation logement', 1, 'Vous habitez à Lyon.');
+  assert.strictEqual(authenticated(unsigned), false, 'nothing kept by the sync: not proved');
+  for (const ar of [
+    'mx.google.com; dkim=fail header.i=@caf.fr; dmarc=fail header.from=caf.fr',
+    'mx.google.com; dkim=pass header.i=@pirate.com; dmarc=pass header.from=pirate.com', // signed, but by someone else
+    'mx.google.com; dkim=pass header.d=fr', // a « parent » that is not a domain
+    'mx.google.com; spf=pass smtp.mailfrom=caf.fr', // SPF alone proves nothing about the From line
+  ]) assert.strictEqual(authenticated(mail({ name: 'CAF', address: 'x@caf.fr' }, 'Allocation', 1, 'x', ar)), false, ar);
+  assert.strictEqual(authenticated(mail({ name: 'CAF', address: 'x@mail.caf.fr' }, 'Allocation', 1, 'x', 'mx; dkim=pass header.d=caf.fr')), true, 'signed by the parent domain');
+  const sU = setup([unsigned]);
+  sU.profile.writeFact({ fiche: 'Logement', section: 'Adresse', fact: 'J\'habite à Paris', source: 'moi', origin: 'interview' });
+  const dU = new Deducer(sU.v, sU.profile, { dir: sU.dir, complete: async () => JSON.stringify([
+    { fact: 'J\'habite à Lyon', fiche: 'Logement', section: 'Adresse', source: unsigned.id, confidence: 'sûr', replaces: 'habite à Paris' },
+    { fact: 'Je touche l\'APL', fiche: 'Logement', section: 'Aides', source: unsigned.id, confidence: 'sûr' },
+  ]), now: () => now });
+  dU.setEnabled(true);
+  const rU = await dU.run();
+  assert.deepStrictEqual([rU.written, rU.suggested], [0, 2], 'not proved: two proposals');
+  assert.match(sU.v.read('Moi/Logement').content, /J'habite à Paris/, 'the line is not replaced without a click');
+  assert.ok(!/Lyon|APL/.test(sU.v.read('Moi/Logement').content));
+  assert.ok(sU.profile.suggestions.some((x) => /Lyon/.test(x.fact) && /Paris/.test(x.replaces || '')), 'the correction waits for the user\'s click');
 
   // review I1: trusted and untrusted mails never share a batch, so a mail cannot borrow a trusted id
   const s6 = setup([caf, docto, bail, fake]);

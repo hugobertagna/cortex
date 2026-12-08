@@ -20,7 +20,7 @@ const { Semantic } = require(repo + '/lib/semantic');
 const { generateHubs } = require(repo + '/lib/hubs');
 const { thisMachine } = require(repo + '/lib/machine');
 
-fs.writeFileSync(path.join(root, '.cortex.json'), JSON.stringify({ mounts: [{ name: '@Cours', at: { cloud: 'onedrive', rel: 'Cours' } }, { name: '@Disk', at: { machine: thisMachine().id, path: path.join(base, 'disk') } }] }));
+fs.writeFileSync(path.join(root, '.cortex.json'), JSON.stringify({ mounts: [{ name: '@Cours', at: { cloud: 'onedrive', rel: 'Cours' } }, { name: '@Disk', at: { machine: thisMachine().id, path: path.join(base, 'disk') } }] })); require('./env').trustMounts(root);
 const v = new Vault(root).scan();
 // old caches moved out of the vault
 v._loadPdf; new (require(repo + '/lib/pdf').PdfCache)(root, 'pdf');

@@ -21,6 +21,7 @@ const { dataDir } = require(repo + '/lib/items');
     { id: 'c1', type: 'caldav', label: 'iCloud', user: 'moi@icloud.com', server: 'http://127.0.0.1:9/', secret: plain('abcd') },
   ]));
   const recs = [
+    { uid: 6, date: '2026-11-30T09:00:00Z', from: { address: 'moi@gmail.com' }, to: [{ address: 'secretariat@cabinet.fr' }], subject: 'Prise de rendez-vous', labels: ['Envoyés'], text: 'Bonjour' },
     { uid: 7, date: '2026-12-01T09:00:00Z', from: { name: 'Cabinet', address: 'secretariat@cabinet.fr' }, to: [{ address: 'moi@gmail.com' }], subject: 'Votre rendez-vous', labels: ['Boîte de réception'], text: 'Pouvez-vous confirmer ?', messageId: '<abc@cabinet.fr>' },
     { uid: 8, date: '2026-12-02T09:00:00Z', from: { address: 'pub@shop.fr' }, to: [{ address: 'moi@gmail.com' }], subject: 'Promo', labels: ['Boîte de réception'], text: 'Soldes' },
     { uid: 9, date: '2026-12-03T09:00:00Z', from: { address: 'pub@shop.fr' }, to: [{ address: 'moi@gmail.com' }], subject: 'Promo 2', labels: ['Boîte de réception'], text: 'Encore' },
@@ -49,7 +50,10 @@ const { dataDir } = require(repo + '/lib/items');
     calDavCreate: async (o) => { out.cal.push(['create', o]); agenda = [...agenda, { uid: o.uid, start: '2026-12-15T17:00:00.000Z', end: '2026-12-15T18:00:00.000Z', summary: 'Conseil de classe', calendar: 'Maison' }]; },
     calDavUpdate: async (o) => { out.cal.push(['update', o]); },
     calDavDelete: async (o) => { out.cal.push(['delete', o]); agenda = agenda.filter((e) => e.uid !== o.uid); } };
-  srv.vault.notes.get('Nuage.txt').textStatus = 'cloud'; // a OneDrive file that is online only
+  // a OneDrive file that is online only: marked once the reading of the files at startup is over,
+  // which would otherwise mark it back as read (at once where no attribute is checked, as on Linux)
+  await new Promise((r) => { const t = setInterval(() => { if (!srv.vault.pdfWorking) { clearInterval(t); r(); } }, 20); });
+  srv.vault.notes.get('Nuage.txt').textStatus = 'cloud';
 
   const api = async (p, method = 'GET', body, headers = {}) => {
     const r = await fetch(srv.url + p, { method, headers: method === 'GET' ? {} : { 'X-Cortex': '1', 'Content-Type': 'application/json', ...headers }, body: body ? JSON.stringify(body) : undefined });
@@ -62,7 +66,7 @@ const { dataDir } = require(repo + '/lib/items');
   const log = () => { try { return fs.readFileSync(path.join(dir, 'actions.log.jsonl'), 'utf8').trim().split('\n').map(JSON.parse); } catch { return []; } };
   const until = async (fn) => { for (let i = 0; i < 200; i++) { if (await fn()) return; await new Promise((r) => setTimeout(r, 25)); } throw new Error('délai dépassé'); };
   try {
-    assert.strictEqual(items('mail').length, 3); assert.strictEqual(items('event').length, 2);
+    assert.strictEqual(items('mail').length, 4); assert.strictEqual(items('event').length, 2);
 
     // ---------- proposing: only from a conversation, and nothing happens ----------
     assert.strictEqual((await api('/api/actions/propose', 'POST', { type: 'mail', to: 'a@b.fr', subject: 'S', body: 'B' })).status, 403, 'no conversation: no card');
@@ -96,13 +100,19 @@ const { dataDir } = require(repo + '/lib/items');
 
     // a recipient never seen in the mails: one more click, with the address under the user's eyes
     const p3 = await propose({ type: 'mail', to: 'inconnu@pirate.io', subject: 'Bonjour', body: 'B' });
-    assert.match(p3.warning, /jamais vu.*inconnu@pirate\.io/i);
+    assert.match(p3.warning, /jamais écrit.*inconnu@pirate\.io/i);
     const refused = await api('/api/actions/send', 'POST', { id: p3.id });
     assert.deepStrictEqual([refused.status, refused.unknown], [409, ['inconnu@pirate.io']]);
     assert.strictEqual(out.smtp.length, 1, 'not sent');
     assert.strictEqual((await cards()).length, 1, 'the card waits');
     assert.strictEqual((await api('/api/actions/send', 'POST', { id: p3.id, confirmUnknown: true })).status, 200);
     assert.deepStrictEqual(out.smtp[1].msg.to, ['inconnu@pirate.io']);
+    // a file to an address the user never wrote to, even in answer to its mail: one more click (a mail may ask for it)
+    const pj = await propose({ type: 'mail', reply_to: mailId('Promo'), body: 'Ci-joint', attachments: ['Liste.txt'] });
+    assert.match(pj.warning, /jamais écrit.*pub@shop\.fr/i);
+    assert.strictEqual((await api('/api/actions/send', 'POST', { id: pj.id })).status, 409);
+    assert.strictEqual(out.smtp.length, 2, 'not sent');
+    await api('/api/actions/dismiss', 'POST', { id: pj.id });
     // what the user types on the card is checked like the assistant's version
     const p4 = await propose({ type: 'mail', to: 'secretariat@cabinet.fr', subject: 'S', body: 'B' });
     assert.match((await api('/api/actions/send', 'POST', { id: p4.id, to: 'n\'importe quoi' })).error, /destinataire/);
@@ -128,7 +138,7 @@ const { dataDir } = require(repo + '/lib/items');
     const done = await api('/api/actions/tidy', 'POST', { id: t.id, only: [mailId('Promo 2')] });
     assert.deepStrictEqual([done.status, done.done], [200, 1]);
     assert.deepStrictEqual([out.tidy[0].op, out.tidy[0].uids, out.tidy[0].box, out.tidy[0].uidValidity], ['trash', [9], '[Gmail]/Tous les messages', '42']);
-    assert.deepStrictEqual(items('mail').map((i) => i.title).sort(), ['Promo', 'Votre rendez-vous']);
+    assert.deepStrictEqual(items('mail').map((i) => i.title).sort(), ['Prise de rendez-vous', 'Promo', 'Votre rendez-vous']);
     const a = await propose({ type: 'mail_tidy', op: 'archive', mails: [mailId('Promo')] });
     assert.strictEqual((await api('/api/actions/tidy', 'POST', { id: a.id })).done, 1);
     assert.deepStrictEqual(items('mail').find((i) => i.title === 'Promo').mail.labels, [], 'archived: out of the inbox, still in Cortex');

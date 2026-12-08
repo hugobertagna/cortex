@@ -1,7 +1,7 @@
 // Onglets de la zone centrale : ce qui est ouvert, dans quel ordre, lequel est à l'écran, et lequel
 // n'est qu'un aperçu (titre en italique : le prochain clic le remplace tant qu'on ne l'a ni modifié ni
 // gardé). Le tableau de bord n'est pas un onglet : c'est ce qu'on voit quand aucun n'est à l'écran.
-// Sans dépendance au navigateur : partagé par la page (public/app.js) et les tests (require).
+// Sans dépendance au navigateur : partagé par la page (public/app/tabs-view.js) et les tests (require).
 (function (root) {
   'use strict';
   const GRAPH = ':carte'; // la carte du cerveau ; « : » ne peut figurer dans aucun nom de fichier

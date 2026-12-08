@@ -99,9 +99,7 @@ const leftovers = (dir) => fs.readdirSync(dir).filter((n) => /\.part$/.test(n));
   assert.notStrictEqual((await oo.treeDigest(ref)).digest, good.digest, "un octet changé change l'empreinte");
 
   let stall = null; // a response left open (the cancel test)
-  let hits = 0;
   const fake = http.createServer((req, res) => {
-    hits++;
     if (req.url === '/zip') { res.writeHead(200, { 'Content-Type': 'application/zip', 'Content-Length': archive.length }); return res.end(archive); }
     if (req.url === '/moved') { res.writeHead(302, { Location: '/zip' }); return res.end(); }
     if (req.url === '/away') { res.writeHead(302, { Location: 'http://example.invalid/zip' }); return res.end(); }
@@ -257,7 +255,7 @@ const leftovers = (dir) => fs.readdirSync(dir).filter((n) => /\.part$/.test(n));
   assert.strictEqual((await post('/api/onlyoffice/cancel')).status, 200);
   assert.strictEqual((await fetch(srv.url + '/api/onlyoffice/install', { method: 'POST' })).status, 403);
   // the pages of Cortex only frame this PC
-  assert.strictEqual((await get('/')).headers.get('content-security-policy'), "frame-src 'self' blob: data: http://127.0.0.1:*");
+  assert.match((await get('/')).headers.get('content-security-policy'), /(^|; )frame-src 'self' blob: data: http:\/\/127\.0\.0\.1:\*(;|$)/);
 
   // the bytes of an Excel and of a PowerPoint file
   const x = await read('Docs/Ventes.xlsx');

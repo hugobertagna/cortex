@@ -1,14 +1,18 @@
 /* Cortex: the home page. Today, the week, homework, tasks and projects.
    A task is a checkbox of a note (lib/tasks.js); this page only reads /api/dashboard and calls the task routes.
    School (public/school.js, lib/school.js): public holidays under the days, the lessons of a timetable grouped,
-   the tests to come with « Prévoir les révisions » and « Interroge-moi ».
-   Uses the globals of app.js: $, $$, esc, api, toast, toastError, openNote, openAccounts, evDays, askAssistant. */
+   the tests to come with « Prévoir les révisions », « Interroge-moi » and « Créer des fiches ».
+   Flashcards (lib/flashcards.js, public/flashcards.js): the decks and what waits today, « Réviser » opens the review.
+   Uses the globals of the page (public/app/, loaded before): $, $$, esc, api, toast, toastError, openNote, openAccounts, evDays, askAssistant, openReview,
+   openWeekly, weeklyTime, weeklyDefault. */
 (() => {
   const T = window.CortexTasks;
   const S = window.CortexSchool;
+  const F = window.CortexFlash;
   const st = {
     lessonsOpen: new Set(), // the days whose lessons are shown one by one
     exams: [], // the tests on screen, by data-x
+    decks: [], // the decks of flashcards on screen, by data-deck
     data: null, error: null, seq: 0, visible: false, stale: true,
     from: null, // first day shown (AAAA-MM-JJ); null: today
     rows: [], // the tasks on screen, by data-i
@@ -39,8 +43,29 @@
       st.error = e.message || 'Erreur';
     }
     render();
+    weeklyLine();
   }
   let soon = 0;
+
+  // ---------- the weekly review (public/app/weekly.js): a discreet line on Sunday and Monday morning ----------
+  let weeklySeq = 0;
+  async function weeklyLine() {
+    const box = $('#dashWeekly');
+    const seq = ++weeklySeq;
+    if (!weeklyTime()) { box.hidden = true; return; }
+    let r;
+    try { r = await api('/api/weekly?week=' + weeklyDefault()); } catch { box.hidden = true; return; }
+    if (seq !== weeklySeq) return;
+    const sum = [
+      r.done.tasks.length && plural(r.done.tasks.length, 'tâche cochée', 'tâches cochées'),
+      r.done.homework.length && plural(r.done.homework.length, 'devoir fait', 'devoirs faits'),
+      r.next.exams.length && plural(r.next.exams.length, 'contrôle', 'contrôles') + ' la semaine prochaine',
+    ].filter(Boolean).join(', ');
+    $('#dashWeeklyText').innerHTML = `<b>Bilan de ta ${esc(r.week.label)}</b>${sum ? ` · ${esc(sum)}` : ' · une semaine calme'}`;
+    box.dataset.week = r.week.start;
+    box.hidden = false;
+  }
+  $('#dashWeeklyOpen').addEventListener('click', () => openWeekly($('#dashWeekly').dataset.week || undefined));
   const reload = () => { clearTimeout(soon); soon = setTimeout(load, 200); };
 
   function skeleton() {
@@ -106,6 +131,7 @@
     $('#dashSummary').innerHTML = holiday ? `<span class="ferie">Férié · ${esc(holiday.name)}</span> · ${rest}` : rest;
 
     renderExams(d.exams || [], td);
+    renderCards(d.flashcards);
     renderWeek(d, td, now, late);
     renderHomework(tasks.filter((t) => t.kind === 'devoir' && fresh(t)), td);
     renderTasks(tasks.filter((t) => t.kind !== 'devoir' && fresh(t)), td);
@@ -152,7 +178,8 @@
           : `<span class="xok" title="${esc(`Révisions ${days(x.planned)}`)}">Révisions prévues</span>`;
       return `<div class="xrow" data-x="${i}"><span class="xwhen ${soon}">${esc(x.countdown)}</span>`
         + `<div class="xbody"><button type="button" class="xtitle" title="Ouvrir">${subj}${esc(x.title)}</button><span class="xdate">${esc(when)}</span></div>`
-        + `<div class="xacts">${plan}<button type="button" class="btn-ghost small" data-x-quiz title="L'assistant te pose des questions sur ce chapitre, à partir de tes cours">Interroge-moi</button></div></div>`;
+        + `<div class="xacts">${plan}<button type="button" class="btn-ghost small" data-x-quiz title="L'assistant te pose des questions sur ce chapitre, à partir de tes cours">Interroge-moi</button>`
+        + '<button type="button" class="btn-ghost small" data-x-cards title="L\'assistant prépare une note de fiches de révision tirées de tes cours : rien n\'est enregistré sans toi">Créer des fiches</button></div></div>';
     }).join('');
   }
   async function planRevisions(btn, x) {
@@ -165,6 +192,24 @@
     load();
   }
   const quiz = (x) => askAssistant(S.quizPrompt(x, today()));
+  const makeCards = (x) => askAssistant(S.cardsPrompt(x, today()));
+
+  // ---------- flashcards: the decks of the notes (#flashcards), what waits today, « Réviser » ----------
+  function renderCards(f) {
+    const decks = f?.decks || [];
+    $('#dashCardsBlock').classList.toggle('hidden', !decks.length);
+    st.decks = decks;
+    if (!decks.length) return;
+    const waiting = f.due + f.fresh;
+    $('#dashCardsCount').textContent = F.countText(waiting);
+    $('#dashCardsAll').classList.toggle('hidden', !waiting || decks.length < 2);
+    $('#dashCards').innerHTML = decks.map((d, i) => {
+      const n = d.due + d.fresh;
+      return `<div class="xrow fcrow" data-deck="${i}"><span class="xwhen${n ? ' soon' : ''}">${n ? `${n} aujourd'hui` : 'à jour'}</span>`
+        + `<div class="xbody"><span class="xtitle">${esc(d.name)}</span><span class="xdate">${esc(F.deckLine(d))}</span></div>`
+        + `<div class="xacts"><button type="button" class="btn-ghost small" data-fc-go${n ? '' : ' disabled'}>Réviser</button></div></div>`;
+    }).join('');
+  }
 
   function renderWeek(d, td, now, late) {
     const first = dayOf(d.from);
@@ -543,15 +588,19 @@
       render();
       return $(`#dashWeek [data-lessons="${day}"]`)?.focus();
     }
-    const xr = t.closest('.xrow');
+    const xr = t.closest('.xrow[data-x]');
     if (xr) {
       const x = st.exams[xr.dataset.x];
       if (!x) return;
       if (t.closest('[data-x-plan]')) return planRevisions(t.closest('[data-x-plan]'), x);
       if (t.closest('[data-x-quiz]')) return quiz(x);
+      if (t.closest('[data-x-cards]')) return makeCards(x);
       if (t.closest('.xtitle')) return openNote(x.note || x.event);
       return;
     }
+    const go = t.closest('[data-fc-go]');
+    if (go) { const d = st.decks[go.closest('[data-deck]').dataset.deck]; return d && openReview(d.key, d.name); }
+    if (t.closest('#dashCardsAll')) return openReview(null, '');
     const ev = t.closest('[data-ev]'); if (ev) return e.ctrlKey || e.metaKey ? openNote(ev.dataset.ev) : openEvent(ev);
     const note = t.closest('[data-note]'); if (note) return openNote(note.dataset.note);
     const more = t.closest('[data-more]');

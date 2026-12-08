@@ -9,14 +9,12 @@ const src = fs.mkdtempSync(path.join(scratch, 'dsrc-'));
 for (const f of fs.readdirSync(path.join(__dirname, 'fixtures', 'docs'))) fs.copyFileSync(path.join(__dirname, 'fixtures', 'docs', f), path.join(src, f));
 fs.copyFileSync(path.join(src, 'Contrat.docx'), path.join(src, 'cloud-Contrat.docx')); // will be "online-only"
 fs.writeFileSync(path.join(src, 'vieux.doc'), 'binaire'); // old format: ignored
-fs.writeFileSync(path.join(root, '.cortex.json'), JSON.stringify({ mounts: [{ name: '@Drive', path: src }] }));
+fs.writeFileSync(path.join(root, '.cortex.json'), JSON.stringify({ mounts: [{ name: '@Drive', path: src }] })); require('./env').trustMounts(root);
 
 const wait = (v) => new Promise((resolve) => { const t = setInterval(() => { if (!v.pdfWorking) { clearInterval(t); resolve(); } }, 20); });
 (async () => {
   const v = new Vault(root);
-  const readFiles = [];
   v.cloud = { isCloudOnly: async (f) => path.basename(f).startsWith('cloud-') }; // simulated OneDrive placeholder
-  const realExtract = require(repo + '/lib/docs').extractDoc;
   v.scan();
   await wait(v);
   const ids = [...v.notes.keys()].filter((id) => id.startsWith('@Drive/')).sort();
@@ -57,7 +55,7 @@ const wait = (v) => new Promise((resolve) => { const t = setInterval(() => { if 
   await wait(v);
   assert.strictEqual(v.notes.get('@Drive/Inventaire.ods').textStatus, 'ok');
   // "docs": false keeps a source's documents out
-  fs.writeFileSync(path.join(root, '.cortex.json'), JSON.stringify({ mounts: [{ name: '@Drive', path: src, docs: false }] }));
+  fs.writeFileSync(path.join(root, '.cortex.json'), JSON.stringify({ mounts: [{ name: '@Drive', path: src, docs: false }] })); require('./env').trustMounts(root);
   const v3 = new Vault(root); v3.cloud = v.cloud; v3.scan();
   assert.ok(![...v3.notes.values()].some((n) => n.kind === 'doc'));
   console.log('documents in the vault OK');

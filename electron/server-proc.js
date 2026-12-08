@@ -11,7 +11,8 @@ process.parentPort.on('message', async (e) => {
   if (msg.type !== 'start') return;
   try {
     srv = await startServer({ vaultDir: msg.vaultDir, port: msg.port || 4747, fallbackPort: true, log: () => {} });
-    process.parentPort.postMessage({ type: 'ready', url: srv.url, notes: srv.vault.notes.size });
+    // token: the secret of this launch (lib/local-auth.js), set as the window's cookie by main.js
+    process.parentPort.postMessage({ type: 'ready', url: srv.url, token: srv.token, notes: srv.vault.notes.size });
   } catch (err) {
     process.parentPort.postMessage({ type: 'error', message: err.stack || err.message });
   }

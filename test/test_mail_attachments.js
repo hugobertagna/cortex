@@ -152,7 +152,7 @@ server.listen(0, '127.0.0.1', async () => {
     // one rule for the kind of a file, on the server and the page; and do the bytes hold what the name says?
     const docs = require(repo + '/lib/docs');
     assert.deepStrictEqual([['Convocation M. Dupont', 'application/pdf'], ['notes.TXT', 'application/octet-stream'], ['setup.exe', 'application/pdf'], ['image.png', 'image/png'], ['data', 'application/json']].map(([n, t]) => docs.attachmentExt(n, t)), ['.pdf', '.txt', '.pdf', '.png', '.json']);
-    const appJs = fs.readFileSync(path.join(repo, 'public', 'app.js'), 'utf8');
+    const appJs = require('./env').pageText('/app/');
     assert.ok(appJs.includes("'application/json': '.json'") && appJs.includes('return ATT_KNOWN.test(e) ? e : ATT_MIME['), 'the page follows the same rule');
     const OLE = Buffer.from('d0cf11e0a1b11ae1000000', 'hex');
     const ZIP = Buffer.from('504b0304140000000800', 'hex');
@@ -300,7 +300,9 @@ server.listen(0, '127.0.0.1', async () => {
     const lm = await m1.tool('list_mails', { query: 'convocation' });
     assert.deepStrictEqual(lm.mails[0].attachments, ['Convocation été.pdf', 'notes.txt', 'setup.exe']);
     const viaMcp = await m1.tool('read_mail_attachment', { id: lm.mails[0].id, name: 'notes.txt' });
-    assert.strictEqual(viaMcp.text.trim(), 'Rendez-vous à 14h, salle B.');
+    assert.match(viaMcp.text, /^<contenu_tiers source="pièce jointe" de="Club ‹club@basket\.fr›" nom="notes\.txt">\n/, 'framed: the text of a third party');
+    assert.strictEqual(require(repo + '/lib/third-party').unframe(viaMcp.text).trim(), 'Rendez-vous à 14h, salle B.');
+    assert.match(lm.mails[0].preview, /^<contenu_tiers source="mail"/, 'a preview too');
     assert.strictEqual((await m1.tool('read_mail_attachment', { id: lm.mails[0].id, index: 1, query: 'janvier' })).passages.length > 0, true);
     const m2 = mcp({ CORTEX_API_URL: '' });
     await m2.rpc('initialize', { protocolVersion: '2025-06-18' });

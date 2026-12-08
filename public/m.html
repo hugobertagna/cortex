@@ -8,17 +8,26 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Cortex">
-<meta name="theme-color" content="#0f1115">
+<meta name="theme-color" content="#0f1115" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f6f6f9" media="(prefers-color-scheme: light)">
 <link rel="apple-touch-icon" href="/icon-180.png">
 <link rel="manifest" href="/manifest.webmanifest">
 <title>Cortex</title>
 <style>
-  :root { color-scheme: dark; --bg: #0f1115; --card: #171a21; --line: #272b35; --fg: #ececf1; --fg2: #a3a3b2; --fg3: #737384; --accent: #c9c3ff; --err: #ff8a8a; --warn: #f0b15a; }
+  /* the colors follow the theme of the phone (light or dark); every color of the page is one of these variables */
+  :root { color-scheme: dark; --bg: #0f1115; --card: #171a21; --line: #272b35; --fg: #ececf1; --fg2: #a3a3b2; --fg3: #737384; --accent: #c9c3ff; --err: #ff8a8a; --warn: #f0b15a; --mark: rgba(201,195,255,.26); --tick: #8d92a3;
+    --on-accent: #111; --me: #2a2650; --toast: #2b2f3a; --time: #7fe0b8; --hol: #f2cf63; --sub-l: 0.82; --sub-c: 0.11;
+    --scrim: rgba(0,0,0,.92); --on-scrim: #fff; }
+  @media (prefers-color-scheme: light) {
+    :root { color-scheme: light; --bg: #f6f6f9; --card: #ffffff; --line: #dcdce4; --fg: #1b1b20; --fg2: #55555f; --fg3: #6b6b75; --accent: #5b4fd6; --err: #c42347; --warn: #9a5b00; --mark: rgba(245,190,30,.34); --tick: #8e8e98;
+      --on-accent: #fff; --me: #e6e3fb; --toast: #e4e4ec; --time: #157a5e; --hol: #8f6c00; --sub-l: 0.48; --sub-c: 0.14;
+      --scrim: rgba(0,0,0,.92); --on-scrim: #fff; }
+  }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
   body { display: flex; flex-direction: column; height: 100dvh; padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); }
-  header { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--line); }
-  header h1 { flex: 1; margin: 0; font-size: 17px; } header h1 span { color: var(--accent); }
+  header { display: flex; align-items: center; gap: 6px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+  header h1 { flex: 1; min-width: 0; margin: 0; font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } header h1 span { color: var(--accent); }
   .icon { width: 40px; height: 40px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--fg2); font-size: 18px; display: grid; place-items: center; cursor: pointer; }
   .icon.on { color: var(--accent); border-color: var(--accent); }
   #log { flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 12px; -webkit-overflow-scrolling: touch; }
@@ -26,7 +35,7 @@
   .empty b { display: block; color: var(--fg); font-size: 19px; margin-bottom: 6px; }
   .chips { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; }
   .chips button { text-align: left; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--fg); font: inherit; font-size: 14.5px; }
-  .me { align-self: flex-end; max-width: 85%; background: #2a2650; border-radius: 14px 14px 4px 14px; padding: 8px 12px; white-space: pre-wrap; word-wrap: break-word; }
+  .me { align-self: flex-end; max-width: 85%; background: var(--me); border-radius: 14px 14px 4px 14px; padding: 8px 12px; white-space: pre-wrap; word-wrap: break-word; }
   .bot { max-width: 100%; word-wrap: break-word; }
   .bot .steps { display: flex; flex-direction: column; gap: 2px; margin-bottom: 4px; }
   .bot .step { color: var(--fg3); font-size: 12.5px; } .bot .step.err { color: var(--err); }
@@ -38,13 +47,14 @@
   .bot .body table { border-collapse: collapse; font-size: 13.5px; display: block; overflow-x: auto; } .bot .body td, .bot .body th { border: 1px solid var(--line); padding: 4px 6px; }
   .bot .error { color: var(--err); font-size: 14px; }
   .bot .error .again, .dwarn button { margin-left: 4px; padding: 5px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--fg); font: inherit; font-size: 14px; }
-  .dwarn { display: flex; gap: 10px; align-items: flex-start; margin: 10px 0 4px; padding: 10px 12px; border: 1px solid rgba(240,177,90,.35); background: rgba(240,177,90,.07); border-radius: 12px; font-size: 14px; color: var(--fg2); }
+  .dwarn { display: flex; gap: 10px; align-items: flex-start; margin: 10px 0 4px; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--warn) 35%, transparent); background: color-mix(in srgb, var(--warn) 7%, transparent); border-radius: 12px; font-size: 14px; color: var(--fg2); }
   .dwarn::before { content: ''; flex: none; width: 8px; height: 8px; margin-top: 7px; border-radius: 50%; background: var(--warn); }
   .dwarn b { color: var(--fg); } .dwarn div { flex: 1; min-width: 0; } .dwarn button { margin: 6px 0 0; display: block; }
   .typing { color: var(--fg3); font-size: 14px; }
-  .card { border: 1px solid rgba(201,195,255,.3); background: rgba(201,195,255,.07); border-radius: 12px; padding: 10px 12px; font-size: 14.5px; }
+  .card { border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent); background: color-mix(in srgb, var(--accent) 7%, transparent); border-radius: 12px; padding: 10px 12px; font-size: 14.5px; }
   .card .k { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--accent); }
   .card .warn { color: var(--warn); font-size: 12.5px; margin-top: 4px; }
+  .card .chg { font-size: 13px; margin-top: 3px; white-space: pre-wrap; overflow-wrap: anywhere; } .card .chg s { opacity: .7; }
   .card .list { max-height: 180px; overflow-y: auto; margin-top: 4px; font-size: 13.5px; color: var(--fg2, var(--fg)); }
   .card .list div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 2px 0; }
   .card .note-text { white-space: pre-wrap; max-height: 220px; overflow-y: auto; margin-top: 4px; font-size: 13.5px; }
@@ -58,11 +68,11 @@
   textarea { flex: 1; min-height: 44px; max-height: 140px; resize: none; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); color: var(--fg); font: inherit; }
   textarea:focus { outline: 2px solid var(--accent); outline-offset: 0; }
   #mic { width: 48px; height: 44px; font-size: 20px; }
-  #mic.live { background: var(--accent); color: #111; border-color: var(--accent); animation: pulse 1.2s infinite; }
+  #mic.live { background: var(--accent); color: var(--on-accent); border-color: var(--accent); animation: pulse 1.2s infinite; }
   @keyframes pulse { 50% { opacity: .65; } }
-  #send { width: 48px; height: 44px; border-radius: 12px; border: 0; background: var(--accent); color: #111; font-size: 20px; }
+  #send { width: 48px; height: 44px; border-radius: 12px; border: 0; background: var(--accent); color: var(--on-accent); font-size: 20px; }
   #send:disabled { opacity: .5; }
-  #toast { position: fixed; left: 50%; bottom: calc(80px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: #2b2f3a; color: var(--fg); padding: 8px 14px; border-radius: 10px; font-size: 14px; max-width: 90vw; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  #toast { position: fixed; left: 50%; bottom: calc(80px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: var(--toast); color: var(--fg); padding: 8px 14px; border-radius: 10px; font-size: 14px; max-width: 90vw; opacity: 0; transition: opacity .2s; pointer-events: none; }
   #toast.show { opacity: 1; }
   [hidden] { display: none !important; }
   .icon svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
@@ -72,7 +82,7 @@
   #convs input:focus { outline: 2px solid var(--accent); outline-offset: 0; }
   .clist { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
   .citem { display: flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
-  .citem.on { border-color: rgba(201,195,255,.45); }
+  .citem.on { border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
   .citem .open { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; text-align: left; padding: 10px 6px 10px 12px; background: none; border: 0; color: var(--fg); font: inherit; }
   .citem .open b { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .citem .open small { color: var(--fg3); font-size: 12.5px; }
@@ -87,19 +97,19 @@
   #day h3.late { color: var(--err); } #day h3.now { color: var(--accent); }
   .drow { display: flex; align-items: flex-start; gap: 12px; min-height: 44px; padding: 10px 2px; border-bottom: 1px solid var(--line); }
   .drow:last-child { border-bottom: 0; }
-  .drow input { appearance: none; -webkit-appearance: none; flex: none; width: 22px; height: 22px; margin: 1px 0 0; border: 1.5px solid #5a5f6e; border-radius: 7px; display: grid; place-items: center; }
+  .drow input { appearance: none; -webkit-appearance: none; flex: none; width: 22px; height: 22px; margin: 1px 0 0; border: 1.5px solid var(--tick); border-radius: 7px; display: grid; place-items: center; }
   .drow input:checked { background: var(--accent); border-color: var(--accent); }
-  .drow input:checked::after { content: ''; width: 10px; height: 5px; border-left: 2px solid #111; border-bottom: 2px solid #111; transform: translateY(-1px) rotate(-45deg); }
+  .drow input:checked::after { content: ''; width: 10px; height: 5px; border-left: 2px solid var(--on-accent); border-bottom: 2px solid var(--on-accent); transform: translateY(-1px) rotate(-45deg); }
   .drow input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .drow .tx { flex: 1; min-width: 0; word-wrap: break-word; }
-  .drow .tx b { font-weight: 600; color: oklch(0.82 0.11 var(--h, 280)); margin-right: 6px; font-size: 14px; }
+  .drow .tx b { font-weight: 600; color: oklch(var(--sub-l) var(--sub-c) var(--h, 280)); margin-right: 6px; font-size: 14px; }
   .drow .tx small { display: block; color: var(--fg3); font-size: 13px; }
   .drow .tx small.late { color: var(--err); }
   .drow.done .tx { color: var(--fg3); text-decoration: line-through; }
-  .drow .tm { flex: none; width: 46px; color: #7fe0b8; font-variant-numeric: tabular-nums; font-size: 14.5px; }
+  .drow .tm { flex: none; width: 46px; color: var(--time); font-variant-numeric: tabular-nums; font-size: 14.5px; }
   .drow.past, .drow.past .tm { color: var(--fg3); }
   /* school: a public holiday, the lessons of a timetable in one line that opens, the tests to come */
-  #day .hol { color: #f2cf63; font-weight: 600; }
+  #day .hol { color: var(--hol); font-weight: 600; }
   .dles > summary { list-style: none; cursor: pointer; } .dles > summary::-webkit-details-marker { display: none; }
   .dles > summary .tx::after { content: ' ›'; color: var(--fg3); } .dles[open] > summary .tx::after { content: ' ⌄'; }
   .dles > .drow { padding-left: 16px; }
@@ -109,13 +119,96 @@
   .drow .xb small { color: var(--fg3); font-size: 13px; }
   .drow .xb button { min-height: 36px; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--fg); font: inherit; font-size: 14px; }
   .dnote { color: var(--fg2); font-size: 14.5px; margin: 14px 0 0; }
+  /* flashcards: the decks in « Aujourd'hui », the review at full screen, the four answers under the thumb */
+  #day .fcsum { margin: 2px 0 0; }
+  .drow.fcd { align-items: center; }
+  .drow.fcd button { flex: none; min-height: 40px; padding: 6px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--fg); font: inherit; font-size: 14px; }
+  .drow.fcd button:disabled { opacity: .45; }
+  #review { flex: 1; display: flex; flex-direction: column; min-height: 0; padding: 0 14px calc(12px + env(safe-area-inset-bottom)); }
+  .rhead { display: flex; align-items: center; gap: 10px; padding: 12px 0 8px; }
+  .rhead b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; }
+  .rhead span { color: var(--fg3); font-size: 13px; font-variant-numeric: tabular-nums; }
+  .rhead button, .rend button { min-height: 40px; padding: 6px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--fg); font: inherit; font-size: 14px; }
+  .rcard { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 16px; padding: 18px 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); -webkit-overflow-scrolling: touch; }
+  .rmeta { color: var(--fg3); font-size: 12.5px; } .rmeta .rnew { color: var(--accent); }
+  .rside { font-size: 19px; line-height: 1.5; overflow-wrap: anywhere; } .rside > :first-child { margin-top: 0; } .rside > :last-child { margin-bottom: 0; }
+  .rside pre { overflow-x: auto; font-size: 13px; } .rside img { max-width: 100%; }
+  .rside.ra { padding-top: 16px; border-top: 1px dashed var(--line); }
+  .rend { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; text-align: center; color: var(--fg2); padding: 0 12px; }
+  .rend b { color: var(--fg); font-size: 19px; } .rend p { margin: 4px 0; }
+  .rend button { margin-top: 12px; }
+  .rfoot { padding-top: 12px; }
+  .rshow { width: 100%; min-height: 52px; border-radius: 12px; border: 0; background: var(--accent); color: var(--bg); font: inherit; font-weight: 600; font-size: 16px; }
+  .rgrades { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .rgrades button { min-height: 56px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); color: var(--fg); font: inherit; }
+  .rgrades button b { font-size: 15.5px; font-weight: 600; } .rgrades button small { color: var(--fg3); font-size: 12.5px; }
+  .rgrades button:disabled { opacity: .5; }
+  .rgrades .g-again b { color: var(--err); } .rgrades .g-hard b { color: var(--warn); } .rgrades .g-easy b { color: var(--accent); }
   .dnote button { background: none; border: 0; padding: 0; color: var(--accent); font: inherit; text-decoration: underline; }
+  /* notes: search, the notes changed last, a note read here (its boxes ticked), the quick note goes in the box below */
+  #notes { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  #nfind, #nread { flex: 1; overflow-y: auto; padding: 14px 14px 24px; -webkit-overflow-scrolling: touch; }
+  #nq { width: 100%; min-height: 44px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); color: var(--fg); font: inherit; }
+  #nq:focus { outline: 2px solid var(--accent); outline-offset: 0; }
+  .nrow { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 12px 0 4px; }
+  .nhead { margin: 0; font-size: 13px; font-weight: 600; color: var(--fg2); }
+  .nrow button { min-height: 40px; padding: 6px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--fg); font: inherit; font-size: 14px; }
+  .nlist { display: flex; flex-direction: column; gap: 8px; }
+  .nitem { display: flex; flex-direction: column; gap: 2px; width: 100%; min-height: 48px; text-align: left; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); color: var(--fg); font: inherit; }
+  .nitem b { font-size: 15px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .nitem small { color: var(--fg2); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .nitem span { color: var(--fg2); font-size: 13.5px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+  .nitem mark, .nbody mark { background: var(--mark); color: var(--fg); border-radius: 3px; padding: 0 1px; }
+  .nitem:focus-visible, .nrow button:focus-visible, #nback:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  #nread { padding-top: 8px; }
+  .nbar { position: sticky; top: -8px; z-index: 1; display: flex; align-items: flex-start; gap: 10px; margin: 0 -14px 6px; padding: 8px 14px; background: var(--bg); border-bottom: 1px solid var(--line); }
+  #nback { flex: none; width: 44px; height: 44px; }
+  .nwho { flex: 1; min-width: 0; }
+  .nwho h2 { margin: 0; font-size: 18px; line-height: 1.3; overflow-wrap: anywhere; } .nwho h2:focus { outline: none; }
+  .nwho small { display: block; color: var(--fg2); font-size: 13px; overflow-wrap: anywhere; }
+  .nbody { overflow-wrap: anywhere; }
+  .nbody p { margin: 0 0 10px; } .nbody ul, .nbody ol { margin: 0 0 10px; padding-left: 22px; } .nbody li { margin: 2px 0; }
+  .nbody h1, .nbody h2, .nbody h3, .nbody h4 { margin: 18px 0 6px; line-height: 1.3; scroll-margin-top: 72px; } .nbody h1 { font-size: 21px; } .nbody h2 { font-size: 18px; } .nbody h3, .nbody h4 { font-size: 16px; }
+  .nbody a { color: var(--accent); } .nbody a.wl { text-decoration-style: dotted; } .nbody a.wl.miss { color: var(--fg2); text-decoration-style: dashed; }
+  .nbody blockquote { margin: 0 0 10px; padding: 2px 12px; border-left: 3px solid var(--line); color: var(--fg2); }
+  .nbody pre { overflow-x: auto; background: var(--card); padding: 8px; border-radius: 8px; font-size: 13px; } .nbody code { font-size: 13.5px; }
+  .nbody table { border-collapse: collapse; font-size: 13.5px; display: block; overflow-x: auto; } .nbody td, .nbody th { border: 1px solid var(--line); padding: 4px 6px; }
+  .nbody hr { border: 0; border-top: 1px solid var(--line); margin: 14px 0; }
+  .nbody li:has(> .tick), .nbody li:has(> p > .tick) { list-style: none; margin-left: -22px; }
+  .tick { display: inline-grid; place-items: center; width: 40px; height: 40px; margin: -9px 0 -9px -9px; vertical-align: middle; cursor: pointer; }
+  .tick input { appearance: none; -webkit-appearance: none; width: 22px; height: 22px; margin: 0; border: 1.5px solid var(--tick); border-radius: 7px; display: grid; place-items: center; cursor: pointer; }
+  .tick input:checked { background: var(--accent); border-color: var(--accent); }
+  .tick input:checked::after { content: ''; width: 10px; height: 5px; border-left: 2px solid var(--bg); border-bottom: 2px solid var(--bg); transform: translateY(-1px) rotate(-45deg); }
+  .tick input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .tick input:disabled { opacity: .6; cursor: default; } .tick.off { cursor: default; }
+  .nbody li:has(> .tick input:checked), .nbody li:has(> p > .tick input:checked) { color: var(--fg2); }
+  .nimg { display: inline-block; color: var(--fg2); font-size: 13.5px; border: 1px dashed var(--line); border-radius: 8px; padding: 1px 8px; }
+  .ntext { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 15px; }
+  .npage { margin: 16px 0 4px; font-size: 13px; color: var(--fg2); font-weight: 600; }
+  .ninfo { margin: 14px 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--fg2); font-size: 14.5px; }
+  .ninfo b { display: block; color: var(--fg); margin-bottom: 4px; }
+  .ninfo button { margin-top: 8px; min-height: 40px; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); font: inherit; font-size: 14px; }
+  .nout { display: inline-block; padding: 10px 0; }
+  /* photos: taken from the box at the bottom, shown in the note, at full screen on a tap (--scrim: black in both themes) */
+  #cam, #gal { width: 44px; height: 44px; flex: none; }
+  .pup { display: flex; flex-direction: column; gap: 6px; padding: 8px 14px; border-top: 1px solid var(--line); background: var(--card); color: var(--fg2); font-size: 14px; }
+  .pup progress { width: 100%; height: 6px; appearance: none; -webkit-appearance: none; border: 0; border-radius: 3px; background: var(--line); overflow: hidden; accent-color: var(--accent); }
+  .pup progress::-webkit-progress-bar { background: var(--line); border-radius: 3px; }
+  .pup progress::-webkit-progress-value { background: var(--accent); border-radius: 3px; }
+  .pup progress::-moz-progress-bar { background: var(--accent); }
+  .nphoto { display: block; max-width: 100%; margin: 6px 0; padding: 0; border: 1px solid var(--line); border-radius: 10px; background: var(--card); overflow: hidden; cursor: zoom-in; }
+  .nphoto img { display: block; max-width: 100%; max-height: 60vh; height: auto; }
+  .nphoto:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .nphoto-full { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); background: var(--scrim); }
+  .nphoto-full img { max-width: 100vw; max-height: 100dvh; object-fit: contain; }
+  #nphotoClose { position: absolute; top: calc(10px + env(safe-area-inset-top)); right: calc(10px + env(safe-area-inset-right)); width: 44px; height: 44px; background: var(--scrim); color: var(--on-scrim); border-color: color-mix(in srgb, var(--on-scrim) 35%, transparent); }
 </style>
 </head>
 <body>
 <header>
   <h1><span>✦</span> Cortex</h1>
   <button class="icon" id="today" title="Aujourd'hui : tâches, devoirs et agenda" aria-label="Aujourd'hui : tâches, devoirs et agenda" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="m8.5 12.5 2.5 2.5 4.5-5.5"/></svg></button>
+  <button class="icon" id="notesBtn" title="Notes : chercher, lire, note rapide" aria-label="Notes : chercher, lire, note rapide" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3.5H7.5A1.5 1.5 0 0 0 6 5v14a1.5 1.5 0 0 0 1.5 1.5h9A1.5 1.5 0 0 0 18 19V7.5zM14 3.5v4h4M9 12h6M9 15.5h4"/></svg></button>
   <button class="icon" id="chats" title="Conversations : rouvrir ou chercher un échange" aria-label="Conversations" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4.5v3.3h3.3M12 8v4.2l2.8 1.8"/></svg></button>
   <button class="icon" id="speak" title="Lire les réponses à voix haute" aria-label="Lecture à voix haute" aria-pressed="false">🔈</button>
   <button class="icon" id="new" title="Nouvelle conversation" aria-label="Nouvelle conversation">＋</button>
@@ -123,16 +216,46 @@
 </header>
 <main id="log" aria-live="polite"></main>
 <section id="day" aria-label="Aujourd'hui" hidden></section>
+<section id="notes" aria-label="Notes" hidden>
+  <div id="nfind">
+    <input id="nq" type="search" placeholder="Chercher dans mes notes" aria-label="Chercher dans mes notes, mails et agenda" autocomplete="off" enterkeyhint="search">
+    <div class="nrow"><h2 id="nhead" class="nhead" aria-live="polite">Modifiées récemment</h2><button type="button" id="ntoday">Journal du jour</button></div>
+    <div id="nlist" class="nlist"></div>
+    <p class="dnote">La case du bas ajoute une note rapide à ton journal du jour, à l'écrit, au micro ou en photo (un tableau, un polycopié : le texte de la case en devient la légende).</p>
+  </div>
+  <article id="nread" aria-labelledby="ntitle" hidden>
+    <div class="nbar">
+      <button type="button" class="icon" id="nback" title="Retour" aria-label="Retour"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg></button>
+      <div class="nwho"><h2 id="ntitle" tabindex="-1"></h2><small id="nwhere"></small></div>
+    </div>
+    <div id="nbody" class="nbody"></div>
+  </article>
+</section>
+<section id="review" aria-label="Révision des fiches" hidden>
+  <div class="rhead"><b id="rtitle">Révision</b><span id="rprog" aria-live="polite"></span><button type="button" id="rclose">Fermer</button></div>
+  <div id="rcard" class="rcard"><div id="rmeta" class="rmeta"></div><div id="rq" class="rside"></div><div id="ra" class="rside ra" hidden></div></div>
+  <div id="rend" class="rend" role="status" hidden></div>
+  <div class="rfoot"><button type="button" id="rshow" class="rshow">Voir la réponse</button><div id="rgrades" class="rgrades" role="group" aria-label="Ta réponse" hidden></div></div>
+</section>
 <section id="convs" aria-label="Conversations" hidden>
   <input id="cq" type="search" placeholder="Chercher dans mes conversations" aria-label="Chercher dans mes conversations" autocomplete="off">
   <div id="clist" class="clist"></div>
   <p class="dnote">Gardées sur le PC qui fait tourner Cortex, hors du dossier de notes.</p>
 </section>
+<div id="pup" class="pup" role="status" aria-live="polite" hidden><span id="pupText"></span><progress id="pupBar" max="100"></progress></div>
 <form id="f">
   <button type="button" class="icon" id="mic" title="Parler" aria-label="Dicter ta question">🎙</button>
+  <button type="button" class="icon" id="cam" title="Prendre une photo pour le journal du jour (le texte de la case en devient la légende)" aria-label="Prendre une photo" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h2.2l1.6-2.2h5.4L16.3 7h2.2A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z"/><circle cx="12" cy="12.6" r="3.4"/></svg></button>
+  <button type="button" class="icon" id="gal" title="Choisir des photos dans la galerie" aria-label="Choisir une photo dans la galerie" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="2"/><circle cx="9.5" cy="10" r="1.6"/><path d="m20 15.5-4.5-4.5L7 19"/></svg></button>
+  <input type="file" id="camIn" accept="image/*" capture="environment" hidden>
+  <input type="file" id="galIn" accept="image/*" multiple hidden>
   <textarea id="q" rows="1" placeholder="Demande à ton cerveau…" aria-label="Ta question"></textarea>
   <button id="send" type="submit" aria-label="Envoyer">↑</button>
 </form>
+<div id="nphoto" class="nphoto-full" role="dialog" aria-modal="true" aria-label="Photo" hidden>
+  <img id="nphotoImg" alt="">
+  <button type="button" class="icon" id="nphotoClose" title="Fermer" aria-label="Fermer la photo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+</div>
 <div id="toast" role="status"></div>
 <script src="/vendor/marked.js"></script>
 <script src="/vendor/purify.js"></script>
@@ -141,6 +264,7 @@
 <script src="/errors.js"></script>
 <script src="/task-parse.js"></script>
 <script src="/school.js"></script>
+<script src="/flashcards.js"></script>
 <script src="/m.js"></script>
 </body>
 </html>

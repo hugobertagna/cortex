@@ -15,4 +15,21 @@ contextBridge.exposeInMainWorld('cortexApp', {
   setApiKey: (key) => ipcRenderer.invoke('cortex:set-api-key', key),
   clearApiKey: () => ipcRenderer.invoke('cortex:clear-api-key'),
   openExternal: (url) => ipcRenderer.invoke('cortex:open-external', url),
+  showWindow: () => ipcRenderer.invoke('cortex:show-window'), // a click on a reminder (public/app/reminders.js)
+  setTheme: (choice) => ipcRenderer.invoke('cortex:set-theme', choice), // 'dark' | 'light' | 'system' (public/theme.js)
+  // the icon near the clock, the start with Windows and the shortcut of the quick capture (lib/tray.js)
+  tray: {
+    state: () => ipcRenderer.invoke('cortex:tray-state'),
+    set: (patch) => ipcRenderer.invoke('cortex:tray-set', patch),
+  },
+  // updates of the application (lib/updates.js): what the page shows comes ready from the main process
+  updates: {
+    state: () => ipcRenderer.invoke('cortex:updates-state'),
+    check: () => ipcRenderer.invoke('cortex:updates-check'),
+    download: () => ipcRenderer.invoke('cortex:updates-download'),
+    install: () => ipcRenderer.invoke('cortex:updates-install'),
+    later: () => ipcRenderer.invoke('cortex:updates-later'),
+    setEnabled: (on) => ipcRenderer.invoke('cortex:updates-enable', Boolean(on)),
+    onChange: (cb) => { ipcRenderer.on('cortex:updates', (_e, view) => cb(view)); },
+  },
 });

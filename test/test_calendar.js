@@ -143,6 +143,41 @@ srv.listen(0, '127.0.0.1', async () => {
   assert.strictEqual(dv.events[0].calendar, 'Maison');
   await assert.rejects(() => syncCalDav({ server: base + '/', user: 'moi@icloud.com', password: 'faux', range }), /Accès refusé/);
 
+  // ---------- the CalDAV password: https only, never to another site (an href or a redirect of the server) ----------
+  {
+    const { davServer, siteOf, authOk } = require(repo + '/lib/calendar');
+    assert.throws(() => davServer('http://caldav.example.com/'), /https/, 'never in clear on the network');
+    assert.throws(() => davServer('https://moi:pw@caldav.example.com/'), /invalide/);
+    assert.strictEqual(davServer('http://127.0.0.1:8080/').host, '127.0.0.1:8080', 'http on this PC only (the tests)');
+    await assert.rejects(() => syncCalDav({ server: 'http://caldav.example.com/', user: 'u', password: 'p', range }), /https/);
+    assert.strictEqual(siteOf('p42-caldav.icloud.com'), 'icloud.com');
+    assert.strictEqual(siteOf('caldav.icloud.com'), 'icloud.com');
+    assert.strictEqual(siteOf('dav.example.co.uk'), 'example.co.uk');
+    const auth = { header: 'Basic x', origin: 'https://caldav.icloud.com', site: 'icloud.com' };
+    assert.ok(authOk('https://caldav.icloud.com/123/', auth));
+    assert.ok(authOk('https://p42-caldav.icloud.com:443/123/calendars/', auth), 'iCloud: its calendars on another of its hosts');
+    assert.ok(!authOk('https://evil.example/123/', auth));
+    assert.ok(!authOk('https://icloud.com.evil.example/', auth));
+    assert.ok(!authOk('http://p42-caldav.icloud.com/', auth), 'another host only in https');
+    assert.ok(!authOk('https://caldav.icloud.com@evil.example/', auth));
+    // a fake server that sends Cortex elsewhere: the other site never receives the password
+    const seen = [];
+    const evil = http.createServer((req, res) => { seen.push(req.headers.authorization || null); res.writeHead(207); res.end('<multistatus xmlns="DAV:"/>'); });
+    await new Promise((r) => evil.listen(0, 'localhost', r));
+    const away = `http://localhost:${evil.address().port}`; // another origin than 127.0.0.1, in http: another site
+    const trap = http.createServer((req, res) => {
+      if (req.url === '/redirect/') { res.writeHead(307, { Location: away + '/' }); return res.end(); }
+      res.writeHead(207, { 'Content-Type': 'application/xml' });
+      res.end(`<?xml version="1.0"?><multistatus xmlns="DAV:"><response><href>/</href><propstat><prop><current-user-principal><href>${away}/123/principal/</href></current-user-principal></prop></propstat></response></multistatus>`);
+    });
+    await new Promise((r) => trap.listen(0, '127.0.0.1', r));
+    const tb = `http://127.0.0.1:${trap.address().port}`;
+    await assert.rejects(() => syncCalDav({ server: tb + '/redirect/', user: 'moi', password: 'secret', range }), /autre site/, 'a redirect to another site');
+    await assert.rejects(() => syncCalDav({ server: tb + '/', user: 'moi', password: 'secret', range }), /autre site/, 'an href on another site');
+    assert.deepStrictEqual(seen, [], 'the other site never got a request with the password');
+    trap.close(); evil.close();
+  }
+
   // ---------- writing, always after the user's click on a card: create, change, delete (by UID) ----------
   const { calDavCreate, calDavUpdate, calDavDelete } = require(repo + '/lib/calendar');
   const { icsFor, RECURRING } = require(repo + '/lib/actions');

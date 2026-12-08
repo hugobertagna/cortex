@@ -108,7 +108,7 @@ assert.strictEqual(noteContent({ title: 'Plan', body: '---\n\n- a' }), '# Plan\n
   assert.match(mcp, /enum: \['mail', 'mail_tidy', 'event', 'event_update', 'event_delete', 'note'\]/);
   assert.match(mcp, /folder: \{ type: 'string'/);
   // a card the user changed and left is not redrawn when another card changes (its text would be lost)
-  const page = fs.readFileSync(path.join(repo, 'public', 'app.js'), 'utf8');
+  const page = require('./env').pageText('/app/');
   assert.match(page, /const touched = \(c\) => \[\.\.\.c\.querySelectorAll\('\[data-f\]'\)\]\.some\(\(f\) => f\.value !== f\.defaultValue\)/);
   assert.match(page, /c\.dataset\.sending \|\| c\.contains\(document\.activeElement\) \|\| touched\(c\)/);
 }
@@ -119,7 +119,7 @@ assert.strictEqual(noteContent({ title: 'Plan', body: '---\n\n- a' }), '# Plan\n
   fs.writeFileSync(path.join(root, 'Liste.md'), '# Liste\n\nà moi\n');
   fs.mkdirSync(path.join(root, 'Sport'));
   // « Ecole » is plugged on another PC: not here today
-  fs.writeFileSync(path.join(root, '.cortex.json'), JSON.stringify({ mounts: [{ name: '@Cours', path: plugged }, { name: 'Ecole', path: path.join(scratch, 'pas-sur-ce-pc') }] }));
+  fs.writeFileSync(path.join(root, '.cortex.json'), JSON.stringify({ mounts: [{ name: '@Cours', path: plugged }, { name: 'Ecole', path: path.join(scratch, 'pas-sur-ce-pc') }] })); require('./env').trustMounts(root);
   delete process.env.ANTHROPIC_API_KEY; delete process.env.ANTHROPIC_AUTH_TOKEN;
   require(repo + '/lib/ai-claude').status = async () => ({ loggedIn: false });
   const srv = await require(repo + '/server').startServer({ vaultDir: root, port: 0, log: () => {} });

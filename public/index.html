@@ -4,10 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Cortex</title>
-  <script>/* téléphone : la page mobile de l'assistant (sauf si la version complète a été choisie) */ try { if (matchMedia('(pointer: coarse) and (max-width: 760px)').matches && localStorage.getItem('cortexFull') !== '1') location.replace('/m.html'); } catch (e) {}</script>
+  <script src="/phone-redirect.js"></script><!-- téléphone : la page mobile de l'assistant, avant tout affichage -->
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
   <link rel="manifest" href="/manifest.webmanifest">
   <meta name="theme-color" content="#000000">
+  <script src="/theme.js"></script><!-- thème choisi dans Réglages, avant le premier affichage -->
   <link rel="stylesheet" href="/vendor/xterm.css">
   <link rel="stylesheet" href="/style.css">
 </head>
@@ -130,6 +131,12 @@
           <button id="btnTheme" class="hidden"></button>
         </div>
       </header>
+      <!-- a new version of the application (public/app/updates.js): in the application only, never in a browser -->
+      <div id="updBar" class="upd-bar hidden" role="status" aria-live="polite">
+        <div class="upd-line"><span id="updIcon" class="upd-ico"></span><span id="updText" class="upd-text"></span><span id="updActs" class="upd-acts"></span></div>
+        <div id="updNotes" class="upd-notes hidden"></div>
+        <div id="updProgress" class="upd-progress hidden"><i></i></div>
+      </div>
       <div class="tabbar hidden" id="tabBar">
         <button class="tab-home" id="tabHome" title="Aujourd'hui (Ctrl+Shift+D)" aria-label="Aujourd'hui"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 7.5 8 2.8l5.5 4.7"/><path d="M4 6.6v6.4h8V6.6"/></svg></button>
         <div class="tabs" id="tabList" role="tablist" aria-label="Onglets ouverts"></div>
@@ -180,11 +187,13 @@
         <div id="pdfPane" class="pdf-pane hidden">
           <div class="pdf-bar">
             <span id="pdfInfo" class="pdf-info"></span>
+            <button id="pdfOcr" class="btn-ghost small hidden" title="Lire le texte des pages scannées, sur ce PC : rien n'est envoyé">Reconnaître le texte (sur ce PC)</button>
             <button id="pdfHistory" class="btn-ghost small" title="Historique des versions (Ctrl+Shift+H)">Historique</button>
             <button id="pdfAsk" class="btn-ghost small">Demander à Claude sur ce PDF</button>
             <button id="pdfReveal" class="head-btn" title="Ouvrir le dossier du fichier"><svg viewBox="0 0 24 24"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2h8.5A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/></svg></button>
           </div>
           <iframe id="pdfFrame" title="PDF"></iframe>
+          <div id="pdfCloud" class="doc-body hidden"></div><!-- a PDF « en ligne uniquement »: « Lire ce fichier », never loaded by itself -->
         </div>
         <!-- documents: Word (.docx) in the editor, Excel and PowerPoint in a faithful preview (PDF), the others (LibreOffice, text) as text, read-only -->
         <div id="docPane" class="pdf-pane doc-pane hidden">
@@ -246,11 +255,18 @@
               <button class="link-btn" data-action="new">Nouvelle note</button>
               <button class="link-btn" data-action="daily">Journal du jour</button>
               <button class="link-btn" data-action="graph">Carte du cerveau</button>
+              <button class="link-btn" data-action="weekly">Bilan de la semaine</button>
             </div>
           </header>
 
           <!-- un compte qui ne se met plus à jour : ce qui se passe et le bouton pour réparer (public/errors.js troubles) -->
           <div id="dashHealth" class="dash-health" hidden></div>
+
+          <!-- le dimanche et le lundi matin : le bilan de la semaine (public/app/weekly.js, lib/weekly.js) -->
+          <div id="dashWeekly" class="dash-weekly" hidden>
+            <p id="dashWeeklyText" class="dw-text"></p>
+            <button type="button" class="btn-ghost small" id="dashWeeklyOpen">Voir le bilan</button>
+          </div>
 
           <form id="dashAdd" class="dash-add" autocomplete="off" novalidate>
             <div class="dash-add-row">
@@ -285,6 +301,11 @@
           <section class="dash-block hidden" id="dashExamsBlock" aria-labelledby="dashExamsTitle">
             <div class="dash-block-head"><h2 id="dashExamsTitle">Contrôles</h2><span class="dash-count" id="dashExamsCount"></span></div>
             <div id="dashExams" class="dash-exams"></div>
+          </section>
+
+          <section class="dash-block hidden" id="dashCardsBlock" aria-labelledby="dashCardsTitle">
+            <div class="dash-block-head"><h2 id="dashCardsTitle">Révisions</h2><span class="dash-count" id="dashCardsCount"></span><button type="button" class="link-btn small" id="dashCardsAll">Tout réviser</button></div>
+            <div id="dashCards" class="dash-exams"></div>
           </section>
 
           <section class="dash-block" aria-labelledby="dashWeekTitle">
@@ -366,7 +387,7 @@
 
       <section id="graphView" class="graph-view hidden">
         <div id="graphCanvas" class="graph-canvas"></div>
-        <div id="graph3d" class="graph-canvas hidden"></div>
+        <div id="graph3d" class="graph-canvas keep-dark hidden"></div>
         <div id="brainCard" class="hidden"></div>
         <!-- note panel of the selected star (3D): read the note without leaving the brain -->
         <aside id="brainNote" class="brain-note hidden">
@@ -398,7 +419,7 @@
       </section>
 
       <!-- integrated terminal (VS Code-like bottom panel) -->
-      <section id="termPanel" class="term-panel hidden">
+      <section id="termPanel" class="term-panel keep-dark hidden">
         <div id="termResize" class="term-resize" title="Glisser pour redimensionner"></div>
         <div class="term-head">
           <span class="term-title">Terminal</span>
@@ -408,6 +429,15 @@
             <button id="termNew" class="head-btn" title="Nouveau terminal"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
             <button id="termKill" class="head-btn" title="Fermer ce terminal"><svg viewBox="0 0 24 24"><path d="M5 7h14M9 7V5h6v2M7 7l1 12h8l1-12"/></svg></button>
             <button id="termHide" class="head-btn" title="Masquer (Ctrl+²)"><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+          </div>
+        </div>
+        <div id="termWarn" class="term-warn hidden" role="alertdialog" aria-labelledby="termWarnTitle">
+          <b id="termWarnTitle">Ce dossier contient des réglages pour Claude Code</b>
+          <p>Si tu lances Claude Code dans ce terminal, il obéira à ces fichiers : ils peuvent lui faire exécuter des programmes sur ce PC. Dans un dossier synchronisé ou partagé, quelqu'un d'autre a pu les écrire.</p>
+          <ul id="termWarnFiles"></ul>
+          <div class="term-warn-actions">
+            <button id="termWarnNeutral" class="btn-primary">Ouvrir dans un dossier neutre</button>
+            <button id="termWarnOpen" class="btn-ghost">Ouvrir quand même</button>
           </div>
         </div>
         <div id="termHost" class="term-host"></div>
@@ -466,7 +496,7 @@
 
           <details class="ai-api">
             <summary>Utiliser une clé API à la place</summary>
-            <p>Facturé à l'usage sur console.anthropic.com. La clé est chiffrée par Windows et reste sur ce PC.</p>
+            <p>Facturé à l'usage sur console.anthropic.com. La clé est chiffrée par le système (Windows) et reste sur ce PC.</p>
             <div class="ai-key-row">
               <input id="aiKey" type="password" placeholder="sk-ant-…" autocomplete="off" spellcheck="false">
               <button id="aiKeySave" class="btn-ghost">Enregistrer</button>
@@ -487,7 +517,7 @@
           <details class="ai-api" id="aiDeduceBox">
             <summary>Apprendre de mes mails</summary>
             <label class="ai-web-toggle"><input type="checkbox" id="aiDeduceOn"> Tirer de mes mails des faits sur moi (compte Claude)</label>
-            <p>Cortex trie tes mails sur ce PC, puis envoie à Claude (ton abonnement) uniquement les mails utiles (administratif, santé, logement, achats, clubs…) pour en tirer des faits sur toi. Les promotions et newsletters ne partent pas. Un fait n'est écrit sans ton clic que s'il vient d'un expéditeur de confiance ; le reste t'est proposé. À activer sur un seul PC.</p>
+            <p>Cortex trie tes mails sur ce PC, puis envoie à Claude (ton abonnement) uniquement les mails utiles (administratif, santé, logement, achats, clubs…) pour en tirer des faits sur toi. Les promotions et newsletters ne partent pas. Un fait n'est écrit sans ton clic que s'il vient d'un expéditeur de confiance et que le mail prouve qu'il vient bien de lui (signature vérifiée par ta boîte mail) ; le reste t'est proposé, à accepter d'un clic. À activer sur un seul PC.</p>
             <div class="ai-deduce-run"><span id="aiDeduceState" class="ai-hint"></span><button id="aiDeduceGo" class="btn-ghost">Lancer maintenant</button><button id="aiDeduceStop" class="link-btn hidden">Arrêter</button></div>
             <div class="ai-hint">Expéditeurs de confiance en plus (ta régie, ton club…) :</div>
             <div id="aiDeduceTrusted" class="ai-web-sites"></div>
@@ -560,7 +590,7 @@
             <button data-acc="gmail">Gmail</button><button data-acc="outlook">Outlook / Hotmail</button><button data-acc="google">Agenda Google</button><button data-acc="gdrive">Google Drive</button><button data-acc="icloud">iCloud Calendrier</button><button data-acc="school">École</button>
           </div>
           <form id="accForm" class="acc-form" autocomplete="off"></form>
-          <p class="acc-privacy">Mails et agendas sont téléchargés sur chaque PC, hors de ton dossier de notes : <code>%USERPROFILE%\.cortex\data</code>. Mots de passe et liens privés chiffrés par Windows ; partagés entre tes PC, ils ne sont lisibles qu'avec ton mot de passe Cortex. Dans un agenda, rien ne change sans ton clic sur une carte de l'assistant. De Google Drive, seule la liste des fichiers est gardée : leur contenu reste chez Google. Claude ne voit que ce que l'assistant lit pour te répondre.</p>
+          <p class="acc-privacy">Mails et agendas sont téléchargés sur chaque PC, hors de ton dossier de notes : <code id="accDataDir">%USERPROFILE%\.cortex\data</code>. <span id="accSecrets">Mots de passe et liens privés chiffrés par Windows</span> ; partagés entre tes PC, ils ne sont lisibles qu'avec ton mot de passe Cortex. Dans un agenda, rien ne change sans ton clic sur une carte de l'assistant. De Google Drive, seule la liste des fichiers est gardée : leur contenu reste chez Google. Claude ne voit que ce que l'assistant lit pour te répondre.</p>
         </div>
       </div>
     </div>
@@ -650,6 +680,25 @@
       <div class="remote-row end"><button id="remoteClose" class="btn-ghost small">Fermer</button></div>
     </div>
   </div>
+  <!-- flashcards: a review, one card at a time, the answer then « À revoir / Difficile / Bien / Facile » (public/app/flashcards.js) -->
+  <div id="fcModal" class="modal acc-modal hidden">
+    <div class="acc-box fc-box" role="dialog" aria-labelledby="fcHeading">
+      <div class="hist-head"><h3 id="fcHeading">Révision</h3><span id="fcProgress" class="fc-progress" aria-live="polite"></span><button class="icon-btn small" data-close title="Fermer (Échap)" aria-label="Fermer">✕</button></div>
+      <div class="acc-body fc-body">
+        <div id="fcCard" class="fc-card">
+          <div id="fcMeta" class="fc-meta"></div>
+          <div id="fcQuestion" class="fc-side"></div>
+          <div id="fcAnswer" class="fc-side fc-answer hidden"></div>
+        </div>
+        <div id="fcEnd" class="fc-end hidden" role="status"></div>
+      </div>
+      <div class="fc-foot">
+        <button type="button" class="btn-primary" id="fcShow">Voir la réponse <kbd>Espace</kbd></button>
+        <div id="fcGrades" class="fc-grades hidden" role="group" aria-label="Ta réponse" tabindex="-1"></div>
+        <button type="button" class="btn-ghost hidden" id="fcClose">Fermer</button>
+      </div>
+    </div>
+  </div>
   <!-- the trash: what was deleted, « Remettre à sa place » (menu of the folder of notes, toast « Annuler ») -->
   <div id="trashModal" class="modal acc-modal hidden">
     <div class="acc-box trash-box" role="dialog" aria-labelledby="trashHeading">
@@ -661,7 +710,55 @@
       <div class="trash-foot"><span id="trashCount"></span><button type="button" id="trashEmpty" class="btn-ghost small danger">Vider la corbeille</button></div>
     </div>
   </div>
+  <!-- le bilan de la semaine (public/app/weekly.js) : un brouillon sur une carte « Note », enregistré au clic de l'utilisateur -->
+  <div id="weeklyModal" class="modal acc-modal hidden">
+    <div class="acc-box weekly-box" role="dialog" aria-labelledby="weeklyHeading">
+      <div class="hist-head"><h3 id="weeklyHeading">Bilan de la semaine</h3>
+        <div class="weekly-nav">
+          <button type="button" class="icon-btn small" id="weeklyPrev" title="Semaine précédente" aria-label="Semaine précédente"><svg viewBox="0 0 24 24"><path d="m14.5 6-6 6 6 6"/></svg></button>
+          <span id="weeklyWeek" aria-live="polite"></span>
+          <button type="button" class="icon-btn small" id="weeklyNext" title="Semaine suivante" aria-label="Semaine suivante"><svg viewBox="0 0 24 24"><path d="m9.5 6 6 6-6 6"/></svg></button>
+        </div>
+        <button class="icon-btn small" data-close title="Fermer (Échap)" aria-label="Fermer">✕</button></div>
+      <div class="acc-body weekly-body">
+        <div id="weeklyPreview" class="weekly-preview markdown"></div>
+        <div id="weeklyCard" class="psugg weekly-card" hidden>
+          <div class="psugg-head"><span>Note · rien n'est enregistré sans toi</span></div>
+          <label class="weekly-field"><span>Nom</span><input id="weeklyTitle" type="text" maxlength="120" aria-label="Nom de la note"></label>
+          <label class="weekly-field"><span>Dossier</span><input id="weeklyFolder" type="text" maxlength="200" placeholder="vide : à la racine du dossier de notes" aria-label="Dossier de la note"></label>
+          <div id="weeklyWhy" class="psugg-why" hidden></div>
+          <details class="weekly-edit"><summary>Modifier le texte</summary><textarea id="weeklyText" class="psugg-note" aria-label="Texte du bilan"></textarea></details>
+          <div class="psugg-actions"><button type="button" id="weeklySave" class="go">Enregistrer dans mes notes</button><button type="button" id="weeklyCopy">Copier</button><button type="button" id="weeklyAsk" title="L'assistant relit ta semaine, la commente et propose tes priorités sur une carte : rien n'est enregistré sans toi">Demander à l'assistant</button></div>
+        </div>
+      </div>
+    </div>
+  </div>
   <!-- help: where things are, how to write a note, shortcuts (rail button « Aide », F1) -->
+  <div id="prefsModal" class="modal acc-modal hidden">
+    <div class="acc-box prefs-box" role="dialog" aria-labelledby="prefsHeading">
+      <div class="hist-head"><h3 id="prefsHeading">Réglages</h3><button class="icon-btn small" data-close title="Fermer (Échap)" aria-label="Fermer">✕</button></div>
+      <div class="acc-body" id="prefsBody">
+        <p class="prefs-help">Les réglages de ce PC. Ceux de l'assistant sont dans son panneau, ceux des comptes dans Comptes.</p>
+
+        <!-- Apparence : thème clair ou sombre -->
+        <section class="prefs-sec" id="prefsAppearance" hidden></section>
+
+        <!-- Rappels : notifications de ce PC -->
+        <section class="prefs-sec" id="prefsReminders" hidden></section>
+
+        <!-- Près de l'horloge : icône, démarrage avec Windows, raccourci de la saisie rapide (application seulement) -->
+        <section class="prefs-sec" id="prefsTray" hidden></section>
+
+        <!-- Mises à jour de l'application -->
+        <section class="prefs-sec" id="prefsUpdates" hidden></section>
+
+        <!-- Reconnaissance du texte : PDF scannés et images (public/app/ocr.js) -->
+        <section class="prefs-sec" id="prefsOcr" hidden></section>
+
+        <p class="prefs-help" id="prefsEmpty">Rien à régler pour l'instant.</p>
+      </div>
+    </div>
+  </div>
   <div id="helpModal" class="modal acc-modal hidden">
     <div class="acc-box" role="dialog" aria-labelledby="helpHeading">
       <div class="hist-head"><h3 id="helpHeading">Aide</h3><button class="icon-btn small" data-close title="Fermer (Échap)" aria-label="Fermer">✕</button></div>
@@ -756,9 +853,43 @@
   <script src="/errors.js"></script>
   <script src="/task-parse.js"></script>
   <script src="/school.js"></script>
+  <script src="/flashcards.js"></script>
   <script src="/sheet-calc.js"></script>
   <script src="/tabs.js"></script>
-  <script src="/app.js"></script>
+  <script src="/app/core.js"></script>
+  <script src="/app/explorer.js"></script>
+  <script src="/app/journal.js"></script>
+  <script src="/app/search.js"></script>
+  <script src="/app/editor.js"></script>
+  <script src="/app/history.js"></script>
+  <script src="/app/markdown.js"></script>
+  <script src="/app/brain.js"></script>
+  <script src="/app/tabs-view.js"></script>
+  <script src="/app/side-view.js"></script>
+  <script src="/app/documents.js"></script>
+  <script src="/app/word.js"></script>
+  <script src="/app/mail-attachments.js"></script>
+  <script src="/app/files.js"></script>
+  <script src="/app/editor-tools.js"></script>
+  <script src="/app/switcher.js"></script>
+  <script src="/app/ai-settings.js"></script>
+  <script src="/app/actions.js"></script>
+  <script src="/app/accounts.js"></script>
+  <script src="/app/conflicts.js"></script>
+  <script src="/app/places.js"></script>
+  <script src="/app/chats.js"></script>
+  <script src="/app/assistant.js"></script>
+  <script src="/app/terminal.js"></script>
+  <script src="/app/vaults.js"></script>
+  <script src="/app/flashcards.js"></script>
+  <script src="/app/weekly.js"></script>
+  <script src="/app/prefs.js"></script>
+  <script src="/app/appearance.js"></script>
+  <script src="/app/reminders.js"></script>
+  <script src="/app/updates.js"></script>
+  <script src="/app/tray.js"></script>
+  <script src="/app/ocr.js"></script>
+  <script src="/app/boot.js"></script>
   <script src="/office-edit.js"></script>
   <script src="/sheet-grid.js"></script>
   <script src="/dashboard.js"></script>

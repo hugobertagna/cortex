@@ -1,0 +1,90 @@
+// The routes of server.js, now in lib/routes/ by domain: what only the user does is still refused to the assistant.
+// Its tools call the same routes with the header X-Cortex-Chat (mcp.js); each route below answers it 403, before
+// reading anything, with its own sentence, and nothing is written. Over HTTP, on a started server. The list is also
+// read from the code: a route that loses its guard, or a new guarded route left out of this list, fails here.
+const fs = require('fs');
+const path = require('path');
+const assert = require('assert');
+const env = require('./env');
+const [repo, scratch] = env.args;
+const base = fs.mkdtempSync(path.join(scratch, 'routes-'));
+process.env.CORTEX_DATA_DIR = path.join(base, 'data');
+process.env.CORTEX_OCR_BASE = 'http://127.0.0.1:9'; // the user's own install below (no X-Cortex-Chat) never reaches GitHub
+const root = path.join(base, 'vault');
+fs.mkdirSync(root, { recursive: true });
+fs.writeFileSync(path.join(root, 'Idées.md'), '# Idées\n');
+
+// [method, path, body, the assistant's refusal]
+const REFUSED = [
+  ['GET', '/api/ai/chats', null, "L'assistant ne relit pas les conversations."],
+  ['GET', '/api/ai/chat?id=c1', null, "L'assistant ne relit pas les conversations."],
+  ['DELETE', '/api/ai/chat?id=c1', null, "Seul l'utilisateur supprime une conversation."],
+  ['DELETE', '/api/note?id=' + encodeURIComponent('Idées'), null, "L'assistant ne supprime pas de note."],
+  ['POST', '/api/trash/delete', { all: true }, "Seul l'utilisateur supprime définitivement."],
+  ['POST', '/api/trash/restore', { key: 'x' }, "Seul l'utilisateur remet un fichier de la corbeille."],
+  ['POST', '/api/calendar/event', { op: 'create', title: 'x' }, "L'assistant propose une carte (prepare_action) : c'est l'utilisateur qui valide."],
+  ['POST', '/api/actions/note', { id: 'x' }, "L'assistant propose la note sur une carte : c'est l'utilisateur qui l'enregistre."],
+  ['POST', '/api/accounts/renew', { id: 'x', value: 'y' }, "Seul l'utilisateur change le mot de passe ou le lien d'un compte."],
+  ['POST', '/api/mail/attachment/save', { id: 'x', n: 0 }, "L'assistant ne range pas de fichier dans les notes : il le propose à l'utilisateur."],
+  ['POST', '/api/school', { holidays: 'alsace' }, "Seul l'utilisateur choisit ses jours fériés."],
+  ['POST', '/api/school/revisions', { key: 'x' }, "Les révisions se prévoient depuis l'accueil."],
+  ['POST', '/api/reminders/shown', { id: 'x' }, 'Seule la page montre les rappels.'],
+  ['POST', '/api/reminders/settings', { on: false }, "Seul l'utilisateur règle ses rappels."],
+  ['POST', '/api/flashcards/review', { note: 'Idées', key: 'x', grade: 'easy' }, "Seul l'utilisateur révise ses fiches : l'assistant en prépare sur une carte « Note »."],
+  ['POST', '/api/capture', { text: 'écrit par le modèle' }, "L'assistant n'écrit pas de note rapide : il propose une note sur une carte."],
+  ['POST', '/api/capture/photo', { data: 'iVBORw0KGgo=' }, "L'assistant n'ajoute pas de photo au journal : seul l'utilisateur en prend une."],
+  ['POST', '/api/weekly/card', { week: '2026-12-07' }, "L'assistant lit le bilan (weekly_review) et propose sa note sur une carte : c'est l'utilisateur qui l'enregistre."],
+  ['POST', '/api/ocr/install', {}, "Seul l'utilisateur installe la reconnaissance du texte."],
+  ['POST', '/api/ocr/cancel', {}, "Seul l'utilisateur arrête l'installation."],
+  ['POST', '/api/ocr/remove', {}, "Seul l'utilisateur retire la reconnaissance du texte."],
+  ['POST', '/api/ocr/settings', { auto: false }, "Seul l'utilisateur règle la reconnaissance du texte."],
+  ['POST', '/api/ocr/recognize', { id: 'Idées' }, "L'assistant ne lance pas la reconnaissance : l'utilisateur la demande sur le fichier."],
+];
+
+// the guarded routes, as the code has them: `if (p === '…' && m === '…') {` then (after comments) the refusal
+const code = env.serverText();
+const guarded = [...code.matchAll(/if \(p === '([^']+)' && m === '([A-Z]+)'\) \{\n(?:\s*\/\/.*\n)*\s*if \(req\.headers\['x-cortex-chat'\]\) return send\(res, 403, \{ error: ("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*') \}\);/g)]
+  .map((x) => `${x[2]} ${x[1]} ${eval(x[3])}`).sort(); // eslint-disable-line no-eval
+const listed = REFUSED.map(([mm, p, , err]) => `${mm} ${p.split('?')[0]} ${err}`).filter((x, i, a) => a.indexOf(x) === i).sort();
+assert.deepStrictEqual(guarded, listed, 'the routes refused to the assistant, in lib/routes/ and in this list');
+assert.strictEqual((code.match(/x-cortex-chat'\]\) return send\(res, 403/g) || []).length, REFUSED.length, 'every refusal of the code is tested');
+
+// every module of lib/routes/ is asked by server.js (lib/routes/index.js)
+const asked = env.serverScripts().map((s) => s.file).filter((f) => f.startsWith('lib/routes/'));
+const onDisk = fs.readdirSync(path.join(repo, 'lib', 'routes')).filter((f) => f !== 'index.js' && f.endsWith('.js')).map((f) => 'lib/routes/' + f);
+assert.deepStrictEqual([...asked].sort(), onDisk.sort(), 'a module of lib/routes/ missing from lib/routes/index.js');
+
+(async () => {
+  const srv = await require(repo + '/server').startServer({ vaultDir: root, port: 0, log: () => {} });
+  const call = async (method, p, body, headers = {}) => {
+    const r = await fetch(srv.url + p, { method, headers: { 'X-Cortex': '1', 'Content-Type': 'application/json', ...headers }, body: body ? JSON.stringify(body) : undefined });
+    return { status: r.status, body: await r.json().catch(() => null) };
+  };
+  try {
+    const journal = () => fs.existsSync(path.join(root, 'Journal'));
+    for (const [method, p, body, err] of REFUSED) {
+      const r = await call(method, p, body, { 'X-Cortex-Chat': 'c1' });
+      assert.deepStrictEqual([r.status, r.body], [403, { error: err }], `${method} ${p}`);
+    }
+    // nothing written: the note is still there, nothing in the trash, no journal, no reminder setting
+    assert.ok(fs.existsSync(path.join(root, 'Idées.md')), 'the note was not deleted');
+    assert.ok(!fs.existsSync(path.join(root, '.trash')), 'nothing in the trash');
+    assert.ok(!journal(), 'no quick note');
+    // the page itself (no X-Cortex-Chat) is not refused by these guards: what answers is the route
+    for (const [method, p] of REFUSED) {
+      if (p.startsWith('/api/note')) continue; // would really delete the note
+      const r = await call(method, p, method === 'POST' ? {} : null);
+      assert.notStrictEqual(r.status, 403, `${method} ${p} without X-Cortex-Chat`);
+    }
+    const del = await call('DELETE', '/api/note?id=' + encodeURIComponent('Idées'));
+    assert.strictEqual(del.status, 200, 'the user deletes it');
+    assert.ok(!fs.existsSync(path.join(root, 'Idées.md')));
+    // the anti-CSRF header and the unknown routes, unchanged by the split
+    assert.strictEqual((await fetch(srv.url + '/api/capture', { method: 'POST', body: '{}' })).status, 403, 'Missing X-Cortex header');
+    const unknown = await call('GET', '/api/nothing-here');
+    assert.deepStrictEqual([unknown.status, unknown.body], [404, { error: 'Unknown endpoint' }]);
+  } finally {
+    srv.close(); srv.server.closeAllConnections?.();
+  }
+  console.log('routes OK');
+})().catch((e) => { console.error(e); process.exit(1); });
