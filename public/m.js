@@ -797,6 +797,8 @@ const notes = $('#notes');
 const nq = $('#nq');
 const nlist = $('#nlist');
 const nbody = $('#nbody');
+const Review = window.CortexReview; // « Réviser ce document » (public/review.js)
+const nrev = { st: null }; // where the note on screen stands for it (lib/review.js)
 const nstate = { timer: null, seq: 0, read: 0, open: null, lines: [], busy: false, live: null, today: null };
 const KIND = { pdf: 'PDF', mail: 'Mail', event: 'Agenda', drive: 'Google Drive', remote: 'Sur ton autre PC' };
 const DOC_KIND = { docx: 'Word', doc: 'Word', odt: 'Texte', rtf: 'Texte', xlsx: 'Excel', xls: 'Excel', ods: 'Tableur', pptx: 'PowerPoint', ppt: 'PowerPoint', odp: 'Présentation', txt: 'Texte', csv: 'Tableau', png: 'Image', jpg: 'Image', jpeg: 'Image', webp: 'Image' }; // a picture: its text recognized on the PC (lib/ocr.js)
@@ -994,6 +996,7 @@ async function openNoteView(id, { push = true, quiet = false, absent = false } =
   const seq = ++nstate.read;
   $('#nfind').hidden = true;
   $('#nread').hidden = false;
+  if (!quiet || absent) { $('#nrev').hidden = true; $('#nrevNote').hidden = true; nrev.st = null; } // « Réviser » comes back with this note's state
   if (!quiet) {
     $('#ntitle').textContent = String(id).split('/').pop();
     $('#nwhere').textContent = '';
@@ -1006,6 +1009,7 @@ async function openNoteView(id, { push = true, quiet = false, absent = false } =
     if (seq !== nstate.read || e.name === 'AbortError') return;
     nstate.open = null;
     nbody.dataset.id = id;
+    $('#nrev').hidden = true; $('#nrevNote').hidden = true; nrev.st = null;
     nbody.innerHTML = e.status === 404 ? (id === nstate.today ? NO_JOURNAL : missing(id)) : info('Cette note ne se charge pas', said(e).message, ' <button type="button" data-nreload>Réessayer</button>');
     return;
   }
@@ -1017,9 +1021,36 @@ async function openNoteView(id, { push = true, quiet = false, absent = false } =
   $('#ntitle').textContent = n.title || n.id.split('/').pop();
   $('#nwhere').textContent = [kindLabel(n.kind || 'md', n.id), folderOf(n.id) || 'dossier de notes', n.mtime && n.kind !== 'event' && n.kind !== 'mail' ? 'modifiée ' + dayTime(n.mtime) : ''].filter(Boolean).join(' · ');
   nbody.innerHTML = bodyHtml(n);
+  phoneReview(n, seq);
   if (quiet) $('#nread').scrollTop = top; // drawn again in place (a box ticked, a change on the PC)
   else { $('#nread').scrollTop = 0; $('#ntitle').focus({ preventScroll: true }); }
 }
+// « Réviser ce document », « Interroge-moi » (public/review.js): only when the PC already has its text (lib/review.js
+// says where it stands); the recognition of a scan and « Lire ce fichier » are done on the PC, never from here
+async function phoneReview(n, seq) {
+  const hide = () => { nrev.st = null; $('#nrev').hidden = true; $('#nrevNote').hidden = true; };
+  if (!['md', 'pdf', 'doc'].includes(n.kind || 'md')) { hide(); return; }
+  let st = null;
+  try { st = await getJson('/api/flashcards/document?id=' + encodeURIComponent(n.id)); } catch { /* no button */ }
+  if (seq !== nstate.read) return; // another note meanwhile
+  if (!st) { hide(); return; }
+  nrev.st = st;
+  $('#nrev').hidden = st.state !== 'ready';
+  const say = Review.phoneNote(st);
+  $('#nrevNote').hidden = !say;
+  $('#nrevNote').textContent = say;
+}
+$('#nrev').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  const st = nrev.st;
+  if (!b || !st || st.state !== 'ready') return;
+  const text = b.id === 'nquiz' ? Review.quizPrompt(st) : Review.reviewPrompt(st);
+  if (q.value.trim() && q.value.trim() !== text) { toast('Envoie d\'abord ta question en cours, ou efface-la.', 3500); return; }
+  setView('chat');
+  // the assistant still answers: the request waits in the box (send() would drop it)
+  if (state.busy) { q.value = text; grow(); toast("L'assistant répond encore : ta demande t'attend dans la case.", 3500); return; }
+  send(text);
+});
 // a link of the note: the note it points to, as Cortex resolved it from the note's own folder (else asked by its name)
 nbody.addEventListener('click', (e) => {
   const ph = e.target.closest('.nphoto');

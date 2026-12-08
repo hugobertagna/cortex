@@ -152,6 +152,8 @@
           <div class="note-actions">
             <span id="sbWords" class="words"></span>
             <span id="saveState" class="save-state"></span>
+            <button id="btnReview" class="btn-ghost small review-btn hidden" title="Réviser ce document : un résumé, puis des fiches de révision préparées par l'assistant">Réviser</button>
+            <button id="btnQuiz" class="btn-ghost small review-btn hidden" title="L'assistant te pose 5 questions sur ce document">Interroge-moi</button>
             <button id="btnBrain" class="icon-btn small" title="Voir cette note sur la carte" aria-label="Voir cette note sur la carte"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="7" r="1.6"/><circle cx="17" cy="5" r="1.6"/><circle cx="12" cy="13" r="2.2"/><circle cx="19" cy="17.5" r="1.6"/><path d="M7.2 8.2l3.2 3.3M16 6.4l-2.7 4.7M14 14.1l3.5 2.4"/></svg></button>
             <button id="btnHistory" class="icon-btn small" title="Historique des versions (Ctrl+Shift+H)" aria-label="Historique des versions"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.5-5.8L4 8.5"/><path d="M4 4.2v4.3h4.3"/><path d="M12 8v4.2l2.8 1.8"/></svg></button>
             <button id="btnFormat" class="icon-btn small" title="Barre de mise en forme" aria-label="Barre de mise en forme">Aa</button>
@@ -854,6 +856,7 @@
   <script src="/task-parse.js"></script>
   <script src="/school.js"></script>
   <script src="/flashcards.js"></script>
+  <script src="/review.js"></script>
   <script src="/sheet-calc.js"></script>
   <script src="/tabs.js"></script>
   <script src="/app/core.js"></script>
@@ -889,6 +892,7 @@
   <script src="/app/updates.js"></script>
   <script src="/app/tray.js"></script>
   <script src="/app/ocr.js"></script>
+  <script src="/app/review.js"></script>
   <script src="/app/boot.js"></script>
   <script src="/office-edit.js"></script>
   <script src="/sheet-grid.js"></script>

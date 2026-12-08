@@ -4,6 +4,7 @@
 // ---------------- PDF notes ----------------
 const fmtSize = (b) => (b > 1048576 ? (b / 1048576).toFixed(1) + ' Mo' : Math.max(1, Math.round(b / 1024)) + ' Ko');
 function showPdf(note) {
+  renderReview(note); // « Réviser ce document » (public/app/review.js)
   const pdf = note.kind === 'pdf';
   const file = pdf || ['doc', 'mail', 'event', 'remote', 'drive'].includes(note.kind);
   const item = note.kind === 'mail' || note.kind === 'event' || note.kind === 'remote' || note.kind === 'drive'; // read-only, not a file of the vault

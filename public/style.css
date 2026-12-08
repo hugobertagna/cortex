@@ -232,6 +232,7 @@ kbd { font: 10.5px var(--mono); color: var(--fg3); border: 1px solid var(--line2
 .title { width: 100%; font-size: 24px; font-weight: 650; letter-spacing: -.2px; background: none; border: 0; padding: 0; outline: none; color: var(--fg); }
 .note-actions { display: flex; gap: 2px; align-items: center; opacity: .55; transition: opacity .15s; }
 .note-head:hover .note-actions, .note-actions:focus-within { opacity: 1; }
+.note-actions .review-btn { margin-left: 4px; white-space: nowrap; } /* « Réviser ce document », « Interroge-moi » (public/app/review.js) */
 .words, .save-state { font-size: 11px; color: var(--fg3); margin-right: 6px; white-space: nowrap; }
 .save-state.dirty { color: var(--med); }
 .toolbar { display: flex; gap: 2px; padding: 0 28px 8px; flex-wrap: wrap; }
