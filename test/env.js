@@ -15,6 +15,28 @@ fs.mkdirSync(scratch, { recursive: true });
 // never touch the real ~/.cortex of the machine running the tests
 if (!process.env.CORTEX_DATA_DIR) process.env.CORTEX_DATA_DIR = path.join(scratch, 'data');
 
+// a server started by a test answers only with the secret of its launch (lib/local-auth.js): fetch() sends it to
+// every 127.0.0.1 / localhost address whose port has its file in CORTEX_DATA_DIR, as mcp.js does (startServer also
+// gives it: srv.token). A server.js spawned with another CORTEX_DATA_DIR: trustDataDir(that folder). rawFetch: without
+// the secret, to check what is refused.
+const localAuth = require(path.join(repo, 'lib', 'local-auth'));
+const rawFetch = globalThis.fetch;
+const dataDirs = new Set();
+const trustDataDir = (dir) => dataDirs.add(dir);
+const tokenFor = (u) => {
+  const m = /^http:\/\/(?:127\.0\.0\.1|localhost):(\d+)\//.exec(u);
+  if (!m) return null;
+  for (const dir of [process.env.CORTEX_DATA_DIR, ...dataDirs]) {
+    try { return fs.readFileSync(path.join(dir, 'local-auth', m[1] + '.token'), 'utf8').trim(); } catch { /* not this one */ }
+  }
+  return null;
+};
+globalThis.fetch = localAuth.authFetch(rawFetch, tokenFor);
+// a browser context of Playwright opening a test server: its cookie, as the application sets it (electron/main.js)
+const browserTrust = (ctx, srv) => ctx.addCookies(['127.0.0.1', 'localhost'].map((host) => ({
+  name: localAuth.cookieName(srv.port), value: srv.token, url: `http://${host}:${srv.port}`, httpOnly: true, sameSite: 'Strict',
+})));
+
 // the search-by-meaning model (~280 MB, downloaded once): shared with the app's own cache
 const modelsDir = process.env.CORTEX_MODELS_DIR || path.join(os.homedir(), '.cortex', 'models');
 
@@ -57,4 +79,4 @@ function serverScripts() {
 }
 const serverText = () => serverScripts().map((s) => s.text).join('\n');
 
-module.exports = { args: [repo, scratch], repo, scratch, modelsDir, hoodiecrow, pageScripts, pageText, serverScripts, serverText };
+module.exports = { args: [repo, scratch], repo, scratch, modelsDir, hoodiecrow, pageScripts, pageText, serverScripts, serverText, rawFetch, trustDataDir, tokenFor, browserTrust };

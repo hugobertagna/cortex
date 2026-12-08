@@ -194,6 +194,7 @@ for (const f of ['public/m.html', 'public/login.html']) {
   const errors = [];
   try {
     const ctx = await chrome.newContext({ viewport: { width: 1300, height: 850 }, colorScheme: 'dark' });
+    await require('./env').browserTrust(ctx, srv); // the secret of the test server (lib/local-auth.js)
     const page = await ctx.newPage();
     page.on('pageerror', (e) => errors.push(e.message));
     const now = () => page.evaluate(() => ({
@@ -286,6 +287,7 @@ for (const f of ['public/m.html', 'public/login.html']) {
     // the phone page follows the system
     for (const scheme of ['dark', 'light']) {
       const c2 = await chrome.newContext({ viewport: { width: 390, height: 800 }, colorScheme: scheme });
+      await require('./env').browserTrust(c2, srv); // the secret of the test server (lib/local-auth.js)
       const p2 = await c2.newPage();
       await p2.goto(base + '/m.html');
       const bg = await p2.evaluate(() => getComputedStyle(document.body).backgroundColor);

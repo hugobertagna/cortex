@@ -202,6 +202,7 @@ async function browser() {
   const jfile = path.join(vaultDir, 'Journal', today + '.md');
   const errors = [];
   const ctx = await chrome.newContext({ ...pw.devices['Pixel 7'] });
+  await require('./env').browserTrust(ctx, srv); // the secret of the test server (lib/local-auth.js)
   const page = await ctx.newPage();
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()); });

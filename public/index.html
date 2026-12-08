@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Cortex</title>
-  <script>/* téléphone : la page mobile de l'assistant (sauf si la version complète a été choisie) */ try { if (matchMedia('(pointer: coarse) and (max-width: 760px)').matches && localStorage.getItem('cortexFull') !== '1') location.replace('/m.html'); } catch (e) {}</script>
+  <script src="/phone-redirect.js"></script><!-- téléphone : la page mobile de l'assistant, avant tout affichage -->
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
   <link rel="manifest" href="/manifest.webmanifest">
   <meta name="theme-color" content="#000000">
@@ -193,6 +193,7 @@
             <button id="pdfReveal" class="head-btn" title="Ouvrir le dossier du fichier"><svg viewBox="0 0 24 24"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2h8.5A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/></svg></button>
           </div>
           <iframe id="pdfFrame" title="PDF"></iframe>
+          <div id="pdfCloud" class="doc-body hidden"></div><!-- a PDF « en ligne uniquement »: « Lire ce fichier », never loaded by itself -->
         </div>
         <!-- documents: Word (.docx) in the editor, Excel and PowerPoint in a faithful preview (PDF), the others (LibreOffice, text) as text, read-only -->
         <div id="docPane" class="pdf-pane doc-pane hidden">

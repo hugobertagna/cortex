@@ -129,7 +129,7 @@ module.exports = [
       'no-unused-vars': ['error', { vars: 'local', args: 'none', caughtErrors: 'none', ignoreRestSiblings: true }],
     },
   },
-  { files: ['public/brain3d.js'], languageOptions: { sourceType: 'module' } },
+  { files: ['public/brain3d.js', 'public/print-docx.js'], languageOptions: { sourceType: 'module' } },
   { files: shared, languageOptions: { globals: { ...browser, ...globals.commonjs } } },
   ...pageConfigs,
   {

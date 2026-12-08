@@ -320,6 +320,7 @@ async function browser() {
   const errors = [];
   const asked = [];
   const ctx = await chrome.newContext({ ...pw.devices['iPhone 13'] });
+  await require('./env').browserTrust(ctx, srv); // the secret of the test server (lib/local-auth.js)
   const page = await ctx.newPage();
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
@@ -468,7 +469,9 @@ async function browser() {
     }
     assert.strictEqual(await page.evaluate(() => window.__xss), undefined, 'no script of a note ran');
     assert.deepStrictEqual(fetched(), [], 'nothing from the internet, no file read');
-    assert.deepStrictEqual(errors, []);
+    // the notes of the test carry onerror="…" on purpose: DOMPurify parses them in an inert document that has the page's
+    // Content-Security-Policy, and Chromium reports the handler it refuses to compile there (window.__xss says nothing ran)
+    assert.deepStrictEqual(errors.filter((e) => !/^console: Executing inline event handler violates the following Content Security Policy/.test(e)), []);
   } finally {
     await chrome.close();
     srv.close(); srv.server.closeAllConnections?.();

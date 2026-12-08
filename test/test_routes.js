@@ -21,6 +21,7 @@ const REFUSED = [
   ['DELETE', '/api/ai/chat?id=c1', null, "Seul l'utilisateur supprime une conversation."],
   ['DELETE', '/api/note?id=' + encodeURIComponent('Idées'), null, "L'assistant ne supprime pas de note."],
   ['POST', '/api/trash/delete', { all: true }, "Seul l'utilisateur supprime définitivement."],
+  ['POST', '/api/trash/restore', { key: 'x' }, "Seul l'utilisateur remet un fichier de la corbeille."],
   ['POST', '/api/calendar/event', { op: 'create', title: 'x' }, "L'assistant propose une carte (prepare_action) : c'est l'utilisateur qui valide."],
   ['POST', '/api/actions/note', { id: 'x' }, "L'assistant propose la note sur une carte : c'est l'utilisateur qui l'enregistre."],
   ['POST', '/api/accounts/renew', { id: 'x', value: 'y' }, "Seul l'utilisateur change le mot de passe ou le lien d'un compte."],

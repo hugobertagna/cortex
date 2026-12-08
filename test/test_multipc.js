@@ -24,6 +24,7 @@ fs.writeFileSync(path.join(vaultDir, '.cortex.json'), JSON.stringify({ mounts: [
 let port = 4911;
 function startPc(tag, od) {
   const p = port++;
+  require('./env').trustDataDir(path.join(base, 'data-' + tag)); // its secret (lib/local-auth.js), sent by fetch()
   const env = { ...process.env, CORTEX_DATA_DIR: path.join(base, 'data-' + tag), CORTEX_CATALOGUE_DELAY_MS: '300', CORTEX_CLOUD_ROOTS: JSON.stringify(od ? { onedrive: od } : {}) };
   const proc = spawn(process.execPath, [path.join(repo, 'server.js'), '--vault', vaultDir, '--port', String(p)], { env, stdio: ['ignore', 'pipe', 'pipe'] });
   let out = '';
