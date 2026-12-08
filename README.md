@@ -387,7 +387,10 @@ Sécurité : Cortex n'écoute que sur ce PC (127.0.0.1) ; une requête qui arriv
 ## Sécurité et vie privée
 
 - Le serveur n'écoute que sur **127.0.0.1** et vérifie l'en-tête `Host` (anti DNS-rebinding).
-- Toute écriture exige l'en-tête `X-Cortex` (anti-CSRF : une page web tierce ne peut pas l'envoyer).
+- **Un secret par lancement** : sur le PC, les données et le terminal ne répondent qu'avec ce secret, que l'application pose dans sa fenêtre (cookie `HttpOnly`, `SameSite=Strict`). Un autre compte Windows ou un autre programme du PC n'a donc rien. `npm run serve` affiche une adresse d'ouverture à usage unique (`/?k=…`) ; `mcp.js` lit le secret dans `~/.cortex/data/local-auth/<port>.token` (réservé à l'utilisateur), réécrit à chaque lancement.
+- Toute écriture exige l'en-tête `X-Cortex` (anti-CSRF : une page web tierce ne peut pas l'envoyer), et une demande venue d'un autre site (`Sec-Fetch-Site`) est refusée.
+- Les pages : `Content-Security-Policy` (scripts de Cortex seulement, pas de cadre d'un autre site, pas d'`<object>`), `X-Frame-Options`, `Referrer-Policy: no-referrer`.
+- Mode serveur : un mot de passe Cortex freiné (un essai à la fois par appareil, quelques-uns pour tout le PC, pause après 5 échecs) ; certaines choses ne se font que sur le PC lui-même, jamais depuis un autre appareil ni par l'assistant (liste `PC_ONLY` de `server.js` : terminal, mot de passe, comptes partagés, disques et dossiers branchés, connexion Claude) ; une session fermée ferme ses flux ouverts.
 - Le terminal ne se crée que par POST protégé, son flux exige un **jeton aléatoire par lancement**, son dossier de départ est limité au dossier de notes et aux dossiers branchés.
 - Les fichiers servis (images, PDF) doivent être dans le dossier de notes ou un dossier branché ; aperçu Markdown nettoyé par DOMPurify ; images en CSP `sandbox`.
 - Clé API chiffrée par Windows, jamais renvoyée à la page ; la connexion Claude de Cortex est isolée de ton Claude Code personnel.

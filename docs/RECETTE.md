@@ -73,6 +73,15 @@ Avec des comptes d'essai. Rien de ceci ne tourne dans les suites (faux serveurs 
 
 Ajoute ici, à chaque release, les vérifications à la main des nouveautés (chaque PR de fonctionnalité les liste).
 
+- [ ] **Secret local et porte d'entrée** (Windows) :
+  - l'application installée et la portable s'ouvrent normalement (accueil, note, PDF, Word, Excel ONLYOFFICE, terminal, assistant compte Claude et clé API, saisie rapide Ctrl+Alt+Espace, « Exporter en PDF » d'un Word sans Word ni LibreOffice, « Brancher un dossier… » du menu, « Reconstruire les thèmes ») ;
+  - **un second compte Windows** du même PC (session ouverte en parallèle, changement rapide d'utilisateur) : `curl http://127.0.0.1:4747/api/info` et `/api/notes` répondent 401, la page `http://localhost:4747` n'affiche que « Ouvre Cortex par son application » ; il ne lit pas `%USERPROFILE%\.cortex\data\local-auth\4747.token` du premier compte ;
+  - `npm run serve` : la console affiche l'adresse d'ouverture `http://localhost:4747/?k=…` ; elle ouvre Cortex une fois, la suivante s'affiche ; `npm start` ouvre le navigateur directement dans Cortex ; Chrome ou Edge déjà ouvert sur une autre page de `localhost` : rien ne casse ;
+  - un **client MCP externe** (Claude Desktop ou Claude Code configuré avec `node mcp.js --vault …` et `CORTEX_API_URL=http://127.0.0.1:4747`) : `search_notes`, `list_tasks` et `search_drive` marchent avec l'application ouverte ; sans elle, les outils locaux marchent encore ;
+  - **téléphone en mode serveur** (Tailscale) : connexion, notes, note rapide, photo, assistant ; se déconnecter : la page revient à la connexion ; un nouveau mot de passe réglé sur le PC déconnecte le téléphone ; dix mauvais mots de passe tapés vite : « Trop d'essais » ;
+  - un PDF et une image d'une note sur OneDrive « en ligne uniquement » : ni l'ouverture du PDF, ni la note, ni la carte, ni la vue à côté ne les téléchargent (l'icône OneDrive reste un nuage) ; « Lire ce fichier » télécharge le PDF et l'affiche ;
+  - Dossiers branchés : `C:\` est refusé avec son explication, `D:\` ou une clé USB se branchent ; un lecteur réseau par sa lettre se branche, `\\serveur\partage` tapé non.
+
 - [ ] **Pièces jointes Outlook / Hotmail** (vrai compte, déjà connecté avant la mise à jour) :
   - après une ou deux synchros, les mails avec pièces jointes, anciens compris, montrent la ligne « Pièces jointes » (sans logo ni image de signature) ; `mail/<compte>.jsonl` et `<compte>.att.json` ne contiennent aucun contenu de fichier ;
   - « Lire » un PDF, un Word, un Excel ; « Ranger dans mes notes » un PDF et un docx : le fichier arrive dans `Pièces jointes/` et Word l'ouvre en mode protégé ;
