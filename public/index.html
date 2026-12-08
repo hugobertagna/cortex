@@ -256,6 +256,7 @@
               <button class="link-btn" data-action="daily">Journal du jour</button>
               <button class="link-btn" data-action="graph">Carte du cerveau</button>
               <button class="link-btn" data-action="weekly">Bilan de la semaine</button>
+              <button class="link-btn" data-action="read-later">Lire plus tard…</button>
             </div>
           </header>
 
@@ -339,6 +340,12 @@
               <div id="dashProjects"></div>
             </section>
           </div>
+
+          <!-- les pages gardées pour plus tard (lib/read-later.js) : les 5 plus récentes de « Lire plus tard/ » -->
+          <section class="dash-block hidden" id="dashReadBlock" aria-labelledby="dashReadTitle">
+            <div class="dash-block-head"><h2 id="dashReadTitle">À lire</h2><button type="button" class="link-btn small" data-action="read-later">Garder une page…</button></div>
+            <div id="dashRead" class="dash-exams"></div>
+          </section>
 
           <footer id="stats" class="dash-stats"></footer>
         </div>
@@ -883,6 +890,7 @@
   <script src="/app/vaults.js"></script>
   <script src="/app/flashcards.js"></script>
   <script src="/app/weekly.js"></script>
+  <script src="/app/read-later.js"></script>
   <script src="/app/prefs.js"></script>
   <script src="/app/appearance.js"></script>
   <script src="/app/reminders.js"></script>

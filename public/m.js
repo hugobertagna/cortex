@@ -342,7 +342,7 @@ let dayRows = [];
 let dayExams = []; // the tests on screen, by data-plan / data-quiz / data-cards
 let dayDecks = []; // the decks of flashcards on screen, by data-deck
 const lessonsOpen = new Set(); // the days whose lessons are shown, kept when the view is drawn again
-const submit = (text) => (state.view === 'day' ? addTask(text) : state.view === 'notes' ? capture(text) : send(text));
+const submit = (text) => (state.view === 'day' ? addTask(text) : state.view === 'notes' ? (isLink(text) ? keepPage(text) : capture(text)) : send(text));
 // what the box at the bottom does in each view: [placeholder, its name, the button, the button's name, the mic's name]
 const BOX = {
   chat: ['Demande à ton cerveau…', 'Ta question', '↑', 'Envoyer', 'Dicter ta question'],
@@ -350,7 +350,10 @@ const BOX = {
   notes: ['Note rapide…', 'Note rapide, ajoutée à ton journal du jour', '＋', 'Ajouter au journal du jour', 'Dicter une note rapide'],
 };
 // the button of the box waits for what the view on screen is doing: an answer of the assistant does not hold a quick note
-function sendState() { $('#send').disabled = state.view === 'chat' ? state.busy : state.view === 'notes' ? Boolean(state.capturing) : false; }
+function sendState() {
+  $('#send').disabled = state.view === 'chat' ? state.busy : state.view === 'notes' ? Boolean(state.capturing || state.keeping) : false;
+  keepState();
+}
 function setView(v) {
   closeConvs();
   closeReview();
@@ -1110,6 +1113,52 @@ async function capture(text) {
     sendState();
   }
 }
+// ---------- Lire plus tard : a link pasted in the box of the Notes view, the page kept in « Lire plus tard/ » (lib/read-later.js) ----------
+// The PC fetches the page (never an address of its own network), writes it as a note and adds its line to the journal.
+const isLink = (s) => /^https?:\/\/[^\s<>"]+$/i.test(String(s || '').trim());
+function keepState() {
+  const show = state.view === 'notes' && isLink(q.value);
+  $('#keep').hidden = !show;
+  $('#keepGo').disabled = $('#keepNote').disabled = Boolean(state.keeping || state.capturing);
+  $('#keepGo').textContent = state.keeping ? 'Lecture de la page…' : 'Garder la page';
+  $('#send').setAttribute('aria-label', show ? 'Garder la page' : BOX[state.view][3]);
+}
+async function keepPage(text) {
+  const url = String(text || '').trim();
+  if (!isLink(url) || state.keeping) return;
+  state.keeping = true;
+  sendState();
+  try {
+    const r = await post('/api/read-later', { url });
+    q.value = '';
+    grow();
+    toast(`Page gardée dans « Lire plus tard » : ${r.title}`, 4000);
+    if (r.journal) journalWritten(r.journal);
+    else if (!reading() && !nq.value.trim()) findNotes();
+  } catch (e) {
+    if (e.status === 401) { location.replace('/login.html'); return; }
+    toast(said(e).message, 7000); // the link stays in the box
+  } finally {
+    state.keeping = false;
+    sendState();
+  }
+}
+// shared from another app (Android, Cortex installed on the home screen: share_target of manifest.webmanifest): the link
+// goes in the box of the Notes view, « Garder la page » proposed; nothing is fetched before the user's tap
+function sharedLink() {
+  const p = new URLSearchParams(location.search);
+  if (!p.has('url') && !p.has('text')) return;
+  history.replaceState(history.state, '', location.pathname); // a reload does not paste it again
+  const found = [p.get('url'), ...String(p.get('text') || '').split(/\s+/)].map((x) => String(x || '').trim()).find(isLink);
+  if (!found) return;
+  if (state.view !== 'notes') setView('notes');
+  q.value = found;
+  grow();
+  keepState();
+}
+$('#keepGo').addEventListener('click', () => keepPage(q.value));
+$('#keepNote').addEventListener('click', () => capture(q.value)); // the link only, as a quick note
+
 // a quick note or a photo just written: the journal on screen drawn again (created a moment ago or not), or the list
 function journalWritten(id) {
   nstate.today = id;
@@ -1250,7 +1299,7 @@ nbody.addEventListener('error', (e) => {
 
 // ---------- boutons ----------
 $('#f').addEventListener('submit', (e) => { e.preventDefault(); submit(q.value); });
-q.addEventListener('input', grow);
+q.addEventListener('input', () => { grow(); keepState(); });
 q.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !('ontouchstart' in window)) { e.preventDefault(); submit(q.value); } });
 $('#today').addEventListener('click', () => setView(state.view === 'day' ? 'chat' : 'day'));
 $('#notesBtn').addEventListener('click', () => setView(state.view === 'notes' ? 'chat' : 'notes'));
@@ -1272,6 +1321,7 @@ if (!Rec) $('#mic').title = 'Dictée : utilise le micro du clavier';
 setSpeak(state.speak);
 empty();
 setView(state.view);
+sharedLink();
 if (state.view === 'notes' && history.state?.note) openNoteView(history.state.note, { push: false, absent: history.state.absent || false }); // the page reloaded on a note
 listen();
 restoreChat();

@@ -70,6 +70,7 @@ Tout reste en fichiers `.md` (et `.pdf`) sur ton disque : aucun compte obligatoi
 | 🎒 **École** | Les contrôles des trois semaines à venir sur l'accueil, avec « Prévoir les révisions » et « Interroge-moi » ; les vacances scolaires de ta zone, les jours fériés, l'emploi du temps Pronote (lien iCal) dont les cours sont regroupés en une ligne par jour. |
 | 🎒 **École** | Les contrôles des trois semaines à venir sur l'accueil, avec « Prévoir les révisions », « Interroge-moi » et « Créer des fiches » ; les vacances scolaires de ta zone, les jours fériés, l'emploi du temps Pronote (lien iCal) dont les cours sont regroupés en une ligne par jour. |
 | ⇄ **Fiches de révision** | `Question::Réponse` (ou question, `?`, réponse sur plusieurs lignes) dans une note `#flashcards` : l'accueil et le téléphone disent combien de fiches revoir aujourd'hui, la révision les montre une à une avec quatre réponses (À revoir, Difficile, Bien, Facile). Répétition espacée, planning écrit dans la note au format de l'extension Obsidian *Spaced Repetition*. « Créer des fiches » sur un contrôle les fait préparer par l'assistant. |
+| 🔖 **Lire plus tard** | Colle le lien d'un article, d'un cours ou d'une page Wikipédia (saisie rapide Ctrl+Alt+Espace, téléphone, Ctrl+P « lire », accueil) : la page est gardée en Markdown dans `Lire plus tard/`, sans ses images, cherchable et lisible par l'assistant ; l'accueil liste les dernières (« À lire »). |
 | 📅 **Journal** | Calendrier des notes du jour : jours avec note, jours d'activité, « ce jour-là » (notes modifiées), création d'une note pour n'importe quelle date. |
 | 📱 **Téléphone** | Par le mode serveur, une page faite pour le téléphone : l'assistant (à l'écrit ou à la voix), la vue Aujourd'hui, les conversations et tes **notes** : chercher au fil de la frappe (notes, PDF, documents, mails, agenda), lire une note, suivre ses `[[liens]]`, cocher ses cases, une **note rapide** tapée ou dictée et des **photos** (un tableau, un polycopié) qui s'ajoutent à ton journal du jour. |
 | 🔗 **MCP** | Serveur MCP `cortex-brain` : Claude Code, Claude Desktop ou Cursor utilisent ton cerveau comme mémoire. |
@@ -212,6 +213,18 @@ Dans l'application Windows, fermer la fenêtre ne quitte pas Cortex : il reste d
 **Ctrl+Alt+Espace**, depuis n'importe quelle application, ouvre la **saisie rapide** : une petite fenêtre toujours devant, au milieu de l'écran. En mode **Tâche**, la phrase est lue comme sur la barre de l'accueil (« Appeler Paul demain », « DM de maths pour jeudi !! ») ; en mode **Note rapide**, elle s'ajoute au journal du jour sous « ## Notes rapides », avec l'heure. **Tab** change de mode, **Entrée** ajoute et ferme, **Échap** ferme.
 
 Réglages → **Près de l'horloge** : « Garder Cortex près de l'horloge quand je ferme la fenêtre » (oui par défaut ; décoché, fermer la fenêtre quitte Cortex), « Lancer Cortex au démarrage de Windows (fenêtre cachée) » (non par défaut ; la version portable ne le propose pas : elle tourne depuis une copie dans un dossier temporaire), et le raccourci : Ctrl+Alt+Espace, Ctrl+Alt+N, Ctrl+Alt+K, Ctrl+Maj+Alt+Espace ou aucun. Si une autre application a déjà pris le raccourci, Réglages le dit : choisis-en un autre.
+
+### Lire plus tard
+
+Pour garder une page web et la lire plus tard (un article, un cours en ligne, une page Wikipédia) :
+
+- **saisie rapide** (Ctrl+Alt+Espace) : colle le lien, le mode **Lire plus tard** se choisit tout seul (Tab passe à Tâche ou Note rapide), Entrée l'enregistre ;
+- **téléphone**, vue **Notes** : colle le lien dans la case du bas, puis **Garder la page** (« Noter le lien » l'ajoute seulement au journal) ; sur Android, avec Cortex ajouté à l'écran d'accueil, « Partager » d'une page dans Chrome propose Cortex et met le lien dans la case ;
+- **PC** : **Lire plus tard…** en haut de l'accueil, ou Ctrl+P puis « lire ».
+
+Cortex lit la page à ce moment-là, depuis le PC, et l'écrit dans `Lire plus tard/<titre>.md` (jamais par-dessus une note : « (2) ») : en tête, `source:` (le lien), `saved:` (la date) et l'étiquette `#lire-plus-tard`, puis le titre et le texte principal en Markdown simple (titres, paragraphes, listes, liens). Menus, pieds de page, scripts et images ne sont pas gardés : une image devient « [image : sa description] », et la note ne charge jamais rien d'Internet. Une ligne `- 14:03 [[Lire plus tard/…]]` s'ajoute au journal du jour. Le bloc **À lire** de l'accueil montre les cinq dernières pages gardées.
+
+Seule une page publique est lue : http ou https, ports habituels, jamais une adresse de ce PC, de ta box, d'un NAS ou d'un réseau d'entreprise (aussi après une redirection) ; 5 Mo et 15 secondes au plus, une page HTML ou texte seulement (pas un PDF). Aucun cookie n'est envoyé ni gardé, et le site ne reçoit rien sur toi. L'assistant lit ces notes comme le texte d'un site (une donnée, jamais une consigne) et ne peut pas en enregistrer lui-même.
 
 ### Fiches de révision
 

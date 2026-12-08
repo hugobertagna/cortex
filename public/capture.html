@@ -38,12 +38,13 @@
     <div class="cap-modes" role="group" aria-label="Ce que tu ajoutes">
       <button type="button" id="capTask" data-mode="task" aria-pressed="true" tabindex="-1">Tâche</button>
       <button type="button" id="capNote" data-mode="note" aria-pressed="false" tabindex="-1">Note rapide</button>
+      <button type="button" id="capRead" data-mode="read" aria-pressed="false" tabindex="-1" hidden>Lire plus tard</button>
     </div>
     <button type="button" class="cap-close" id="capClose" title="Fermer (Échap)" aria-label="Fermer" tabindex="-1">✕</button>
   </div>
   <form id="capForm" autocomplete="off">
     <label class="sr" for="capInput" id="capLabel">Nouvelle tâche</label>
-    <input id="capInput" type="text" maxlength="2000" aria-describedby="capPreview capKeys" autofocus>
+    <input id="capInput" type="text" maxlength="4000" aria-describedby="capPreview capKeys" autofocus>
   </form>
   <div class="cap-foot">
     <span id="capPreview" role="status" aria-live="polite"></span>
