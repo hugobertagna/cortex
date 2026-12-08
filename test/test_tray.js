@@ -192,6 +192,7 @@ assert.ok(!/X-Cortex-Chat/i.test(capJs), 'jamais l\'en-tête de l\'assistant');
     const colors = {};
     for (const scheme of ['dark', 'light']) {
       const ctx = await chrome.newContext({ viewport: { width: 560, height: 132 }, colorScheme: scheme });
+      await require('./env').browserTrust(ctx, srv); // the secret of the test server (lib/local-auth.js)
       await ctx.addInitScript(() => { try { localStorage.setItem('cortexTheme', 'system'); } catch { /* */ } });
       const page = await ctx.newPage();
       page.on('pageerror', (e) => errors.push(scheme + ' : ' + e.message));

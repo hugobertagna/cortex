@@ -34,12 +34,16 @@ const srv = spawn(process.execPath, [path.join(ROOT, 'server.js'), '--vault', va
 let log = '';
 srv.stdout.on('data', (d) => { log += d; });
 srv.stderr.on('data', (d) => { log += d; });
-const get = async (u) => { const r = await fetch(`http://127.0.0.1:${port}${u}`); if (!r.ok) throw new Error(`${u} → ${r.status}`); return r.json(); };
+// the secret of this launch (lib/local-auth.js), in the local data of the server started here
+const secret = () => { try { return fs.readFileSync(path.join(env.CORTEX_DATA_DIR, 'local-auth', port + '.token'), 'utf8').trim(); } catch { return ''; } };
+const get = async (u) => { const r = await fetch(`http://127.0.0.1:${port}${u}`, { headers: { 'X-Cortex-Token': secret() } }); if (!r.ok) throw new Error(`${u} → ${r.status}`); return r.json(); };
 
 (async () => {
   let up = false;
   for (let i = 0; i < 300 && !up; i++) { try { await get('/api/info'); up = true; } catch { await new Promise((r) => setTimeout(r, 200)); } }
   if (!up) throw new Error('le serveur ne démarre pas');
+  // without the secret of this launch: refused (another account or program of this PC)
+  if ((await fetch(`http://127.0.0.1:${port}/api/info`)).status !== 401) throw new Error('/api/info répond sans le secret local');
   let notes = [];
   for (let i = 0; i < 25; i++) { // the server answers before the first scan is over: give it 5 s
     ({ notes } = await get('/api/notes'));
@@ -58,7 +62,7 @@ const get = async (u) => { const r = await fetch(`http://127.0.0.1:${port}${u}`)
     const r = await fetch(`http://127.0.0.1:${port}/vendor/${f}`);
     if (!r.ok) throw new Error(`/vendor/${f} → ${r.status} (npm run build:editor)`);
   }
-  console.log('serveur OK (démarrage, notes, recherche, graphe, sources, éditeur Word)');
+  console.log('serveur OK (démarrage, secret local, notes, recherche, graphe, sources, éditeur Word)');
 })().then(() => 0, (e) => { console.error('ÉCHEC :', e.message, '\n' + log); return 1; }).then((code) => {
   // let the server process end before this one does (Windows aborts on a pipe still closing)
   process.exitCode = code;

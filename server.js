@@ -2,7 +2,9 @@
 // Cortex web server: local-only HTTP API + UI for the Markdown vault.
 'use strict';
 const http = require('http');
+const crypto = require('crypto');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { exec } = require('child_process');
 const { Vault } = require('./lib/vault');
@@ -19,7 +21,8 @@ const { Chats } = require('./lib/chats');
 const actionsLib = require('./lib/actions');
 const tasksLib = require('./lib/tasks');
 const remindersLib = require('./lib/reminders');
-const { Remote, sessionCookie, SESSION_DAYS } = require('./lib/remote');
+const { Remote, sessionCookie, clientKey, SESSION_DAYS } = require('./lib/remote');
+const localAuth = require('./lib/local-auth'); // the secret of this launch, asked of every request of this PC
 const machine = require('./lib/machine'); // several PCs: this PC's identity, portable sources
 const catalogue = require('./lib/catalogue'); // what each PC has on its own disks, seen from the others
 const term = require('./lib/term'); // integrated terminal
@@ -48,6 +51,47 @@ const MIME = {
   '.gif': 'image/gif', '.webp': 'image/webp', '.pdf': 'application/pdf', '.webmanifest': 'application/manifest+json',
 };
 const ASSET_EXT = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg', '.pdf']);
+
+// « PC seulement » : ce qui ne se fait que sur le PC où Cortex tourne, par l'utilisateur lui-même. La porte d'entrée
+// le refuse à un autre appareil (mode serveur) et à l'assistant (X-Cortex-Chat), avant toute route. Testé entrée par
+// entrée par test/test_gate.js. [méthode ('*' = toutes), chemin, true = ce chemin et tout ce qui est dessous]
+const PC_ONLY = [
+  ['*', '/api/term', true], // le terminal intégré : un shell
+  ['*', '/api/remote/password'], // le mot de passe Cortex
+  ['*', '/api/remote/enable'], // le mode serveur lui-même
+  ['*', '/api/accounts/share'], // la phrase secrète des comptes partagés : c'est aussi le mot de passe Cortex
+  ['*', '/api/places', true], // les disques et dossiers de ce PC
+  ['POST', '/api/mounts'], // brancher un dossier de ce PC
+  ['DELETE', '/api/mounts'],
+  ['POST', '/api/hubs'],
+  ['POST', '/api/ai/login'], // la connexion au compte Claude de ce PC (dans son terminal intégré)
+  ['POST', '/api/ai/update'],
+  ['POST', '/api/ai/logout'],
+];
+const pcOnly = (p, m) => PC_ONLY.some(([mm, pp, tree]) => (mm === '*' || mm === m) && (p === pp || (tree && p.startsWith(pp + '/'))));
+
+// the pages: no frame but Cortex's own, scripts of Cortex only (no inline script; WebAssembly for the Word editor),
+// frames of Cortex and of this PC (the Excel / PowerPoint editor, on its own port), never sent to the internet
+const PAGE_HEADERS = {
+  'Content-Security-Policy': "script-src 'self' 'wasm-unsafe-eval'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'; frame-src 'self' blob: data: http://127.0.0.1:*",
+  'X-Frame-Options': 'SAMEORIGIN',
+  'Referrer-Policy': 'no-referrer',
+};
+// a page's import map (three.js of the 3D map) is the only script written in a page: allowed by its own hash
+const pageHeaders = (html) => {
+  const maps = [...html.matchAll(/<script type="importmap">([\s\S]*?)<\/script>/g)].map((m) => `'sha256-${crypto.createHash('sha256').update(m[1]).digest('base64')}'`);
+  if (!maps.length) return PAGE_HEADERS;
+  return { ...PAGE_HEADERS, 'Content-Security-Policy': PAGE_HEADERS['Content-Security-Policy'].replace("script-src 'self'", `script-src 'self' ${maps.join(' ')}`) };
+};
+// a browser of this PC that does not have the secret of this launch: how to open Cortex
+const HOW_TO_OPEN = (port) => `<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Cortex</title>
+<style>body{font:16px/1.5 system-ui,sans-serif;max-width:36em;margin:12vh auto;padding:0 1.2em;color:#222}code{background:#eee;padding:.1em .3em;border-radius:4px}</style></head>
+<body><h1>Ouvre Cortex par son application</h1>
+<p>Cortex tourne sur ce PC, mais cette fenêtre n'a pas sa clé : il ne s'ouvre que depuis son application (menu Démarrer, ou l'icône près de l'horloge).</p>
+<p>Lancé par <code>npm run serve</code> ? Ouvre l'adresse d'ouverture affichée dans la fenêtre de commande (elle commence par <code>http://localhost:${port}/?k=</code>). Elle ne sert qu'une fois : la suivante s'y affiche aussitôt.</p>
+</body></html>`;
+
 function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console.log, remote = process.env.CORTEX_REMOTE === '1' } = {}) {
   const VAULT_DIR = path.resolve(vaultDir || path.join(__dirname, 'vault'));
   let PORT = Number(port);
@@ -140,6 +184,29 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   // mode serveur: on with --remote / CORTEX_REMOTE=1, or switched on from the settings (after a restart)
   const remoteAuth = new Remote({ dir: dataDir(VAULT_DIR) });
   const REMOTE_ON = Boolean(remote) || remoteAuth.status().enabled;
+  // what a session of another device keeps open (live updates, an answer of the assistant): closed when the
+  // session ends (sign-out, new Cortex password, expiry), never left running for a device signed out
+  const sessionStreams = new Map(); // session id -> Set(res)
+  const holdStream = (sid, res) => {
+    if (!sessionStreams.has(sid)) sessionStreams.set(sid, new Set());
+    sessionStreams.get(sid).add(res);
+    res.on('close', () => { sessionStreams.get(sid)?.delete(res); if (!sessionStreams.get(sid)?.size) sessionStreams.delete(sid); });
+  };
+  const closeStreams = (sid) => setImmediate(() => { // after the answer of the request that ended it (sign-out)
+    for (const [id, set] of sessionStreams) {
+      if (sid && id !== sid) continue;
+      for (const r of set) if (!r.writableEnded) r.destroy();
+    }
+  });
+  remoteAuth.onRevoke = closeStreams;
+  const expiryTimer = setInterval(() => { for (const id of sessionStreams.keys()) if (!remoteAuth.alive(id)) closeStreams(id); }, 60000);
+  expiryTimer.unref?.();
+  // the secret of this launch (lib/local-auth.js): asked of every request of this PC to /api/ and /file/; the
+  // application sets it as a cookie, `npm run serve` prints an address that sets it once (/?k=…), mcp.js reads it
+  // in a file of the local data
+  const LOCAL_TOKEN = localAuth.newSecret();
+  let bootCode = localAuth.newSecret();
+  const bootUrl = () => `http://localhost:${PORT}/?k=${bootCode}`;
   const deduceChanged = () => broadcast({ type: 'deduce', ...deducer.status() });
   const runDeduce = () => {
     const tick = setInterval(deduceChanged, 2000);
@@ -262,7 +329,22 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     if (ocrStarted) ocrQueue.kick();
   }
   function addMount(dir, wantedName, wantedLabel) {
-    const full = path.resolve(String(dir || ''));
+    const asked = String(dir || '');
+    // a network share (\\serveur\partage, //serveur, \\?\...): never by its address (Windows would send this
+    // account's identity there); a mapped drive letter (Z:) stays possible
+    if (/^[\\/]{2}/.test(asked)) throw new Error("Un dossier réseau ne se branche pas par son adresse (\\\\serveur\\partage) : branche-le par sa lettre de lecteur.");
+    const full = path.resolve(asked);
+    const lc = (x) => path.resolve(x).toLowerCase();
+    const within = (a, b) => lc(a) === lc(b) || lc(a).startsWith(lc(b).endsWith(path.sep) ? lc(b) : lc(b) + path.sep);
+    // the disk of the system and of this account (C:\, /) whole: Windows, the programs and every profile; a folder in it, yes
+    if (lc(full) === lc(path.parse(full).root) && (process.platform !== 'win32' || lc(full) === lc(path.parse(os.homedir()).root))) {
+      throw new Error(`Le disque ${full} entier ne se branche pas : choisis un dossier dedans (Documents, Bureau…).`);
+    }
+    // Cortex's own: its local data (mails, secrets, conversations) and its code
+    const data = process.env.CORTEX_DATA_DIR || path.join(os.homedir(), '.cortex', 'data');
+    const hiddenOnTheWay = (outer, inner) => path.relative(outer, inner).split(path.sep).some((s) => s.startsWith('.')); // skipped by the scan
+    if (within(full, data) || within(full, path.join(os.homedir(), '.cortex')) || (within(data, full) && !hiddenOnTheWay(full, data))) throw new Error('Ce dossier contient les données locales de Cortex : il ne se branche pas.');
+    if (within(full, __dirname)) throw new Error('Ce dossier est celui du programme Cortex : il ne se branche pas.');
     let st;
     try { st = fs.statSync(full); } catch { throw new Error('Dossier introuvable : ' + full); }
     if (!st.isDirectory()) throw new Error("Ce n'est pas un dossier");
@@ -357,8 +439,8 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     const isPdf = /\.pdf$/i.test(full);
     // PDFs open in the browser's PDF viewer (it cannot run sandboxed); images stay locked down
     const headers = isPdf
-      ? { 'Content-Disposition': 'inline', 'Content-Security-Policy': "frame-ancestors 'self'", 'X-Frame-Options': 'SAMEORIGIN', 'Cache-Control': 'no-cache' }
-      : { 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox", 'Cache-Control': 'max-age=300' };
+      ? { 'Content-Disposition': 'inline', 'Content-Security-Policy': "frame-ancestors 'self'", 'X-Frame-Options': 'SAMEORIGIN', 'Cache-Control': 'private, no-store' }
+      : { 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox", 'Cache-Control': 'private, no-store' };
     return serveFile(res, full, headers);
   }
 
@@ -384,6 +466,9 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     if (n.textStatus === 'cloud') return true;
     return vault.cloudCheck().isCloudOnly(n.file);
   };
+  // a file served as it is (/file/, /api/file): never one online only (the page offers « Lire ce fichier »)
+  const fileCloudOnly = (full) => vault.cloudCheck().isCloudOnly(full);
+  const CLOUD_FILE = 'Fichier « en ligne uniquement » : Cortex ne le télécharge que si tu le demandes (« Lire ce fichier »).';
 
   // ---------- API: the routes are in lib/routes/, by domain, asked in turn (lib/routes/index.js) ----------
   // what the routes share (their ctx): the state of this server and its helpers. PORT is read at each request.
@@ -393,7 +478,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     profileChanged, accounts, deducer, deduceChanged, runDeduce, interviews, chats, remShown,
     chatGen, chatRuns, actions, eventBusy, actionsLog, remoteAuth, listMounts, addMount,
     removeMount, machineName, send, readBody, serveVaultFile, allowedFile, resolveFile, localDate,
-    today, fillTemplate, dailyBody, noteSummary, ooStatus, cloudOnly, ASSET_EXT, ocrQueue,
+    today, fillTemplate, dailyBody, noteSummary, ooStatus, cloudOnly, fileCloudOnly, CLOUD_FILE, ASSET_EXT, ocrQueue,
   };
   async function api(req, res, url) {
     const ctx = { ...shared, req, res, url, p: url.pathname, q: url.searchParams, m: req.method, NEXT };
@@ -412,30 +497,56 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     // Anti DNS-rebinding: on this PC, only requests addressed to localhost.
     if (!local && loop && !proxied) return send(res, 403, { error: 'Forbidden host' });
     const url = new URL(req.url, 'http://cortex.local');
-    if (!local) {
+    const p = url.pathname;
+    const guarded = p.startsWith('/api/') || p.startsWith('/file/'); // the data: never without the secret or a session
+    const isPage = p === '/' || /\.html$/i.test(p);
+    // Anti cross-site: what another site (or another port of this PC: same-site) asks is refused; no header = an
+    // older client or mcp.js
+    const site = String(req.headers['sec-fetch-site'] || '');
+    if (guarded && (site === 'cross-site' || site === 'same-site')) return send(res, 403, { error: "Demande venue d'un autre site : refusée." });
+    if (local) {
+      // the address that `npm run serve` printed: sets the secret of this launch, once, and goes to the page
+      if (p === '/' && url.searchParams.has('k')) {
+        if (!localAuth.same(url.searchParams.get('k'), bootCode)) {
+          res.writeHead(401, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', ...PAGE_HEADERS });
+          return res.end(HOW_TO_OPEN(PORT));
+        }
+        bootCode = localAuth.newSecret(); // used: the next one is printed
+        log(`Adresse d'ouverture suivante (une seule fois) → ${bootUrl()}`);
+        res.writeHead(302, { Location: '/', 'Set-Cookie': localAuth.setCookie(PORT, LOCAL_TOKEN), 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
+        return res.end();
+      }
+      if ((guarded || isPage) && !localAuth.verify(req, PORT, LOCAL_TOKEN)) {
+        if (guarded) return send(res, 401, { error: "Cortex ne répond qu'à son application : ouvre-le depuis elle, ou par l'adresse d'ouverture de « npm run serve »." });
+        res.writeHead(401, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', ...PAGE_HEADERS });
+        return res.end(HOW_TO_OPEN(PORT));
+      }
+    } else {
       if (!REMOTE_ON) return send(res, 403, { error: 'Accès à distance désactivé sur ce PC.' });
       if (!remoteAuth.status().hasPassword) return send(res, 403, { error: "Mot de passe Cortex pas encore défini sur le PC serveur." });
-      const ip = String(req.headers['x-forwarded-for'] || sock).split(',')[0].trim();
-      if (url.pathname === '/api/auth/login' && req.method === 'POST') {
+      if (p === '/api/auth/login' && req.method === 'POST') {
         if (req.headers['x-cortex'] !== '1') return send(res, 403, { error: 'Missing X-Cortex header' });
         try {
           const b = await readBody(req, 4096);
-          const token = await remoteAuth.login(b.password, ip, req.headers['user-agent'] || '');
+          const token = await remoteAuth.login(b.password, clientKey(req), req.headers['user-agent'] || '');
           if (!token) return send(res, 401, { error: 'Mot de passe incorrect.' });
           const secure = String(req.headers['x-forwarded-proto'] || '').includes('https') ? '; Secure' : '';
           res.setHeader('Set-Cookie', `cortex_session=${encodeURIComponent(token)}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${SESSION_DAYS * 86400}${secure}`);
           return send(res, 200, { ok: true });
-        } catch (e) { return send(res, 429, { error: e.message }); }
+        } catch (e) { return send(res, e.status || 429, { error: e.message }); }
       }
-      const open = url.pathname === '/login.html';
-      if (!open && !remoteAuth.verify(sessionCookie(req))) {
-        if (url.pathname.startsWith('/api/')) return send(res, 401, { error: 'Connexion requise.' });
+      const sid = p === '/login.html' ? null : remoteAuth.session(sessionCookie(req));
+      if (p !== '/login.html' && !sid) {
+        if (p.startsWith('/api/')) return send(res, 401, { error: 'Connexion requise.' });
         res.writeHead(302, { Location: '/login.html', 'Cache-Control': 'no-store' });
         return res.end();
       }
-      // never a shell, nor the password setting, from another device
-      if (url.pathname.startsWith('/api/term/') || url.pathname === '/api/remote/password' || url.pathname === '/api/remote/enable') return send(res, 403, { error: 'Pas depuis un autre appareil.' });
+      if (sid) holdStream(sid, res);
+      // never a shell, the password, the disks of this PC... from another device (PC_ONLY)
+      if (pcOnly(p, req.method)) return send(res, 403, { error: 'Pas depuis un autre appareil : seulement sur le PC où Cortex tourne.' });
     }
+    // nor for the assistant: what is « PC seulement » is the user's, at this PC
+    if (req.headers['x-cortex-chat'] && pcOnly(p, req.method)) return send(res, 403, { error: "Réservé à l'utilisateur, sur le PC où Cortex tourne." });
     try {
       if (url.pathname.startsWith('/api/')) {
         // Anti-CSRF: mutations need a custom header, which a cross-site page cannot send without a CORS preflight we never approve.
@@ -466,14 +577,20 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
         const rel = decodeURIComponent(url.pathname.slice(6));
         const full = path.resolve(VAULT_DIR, rel);
         if (!full.startsWith(VAULT_DIR + path.sep) || !ASSET_EXT.has(path.extname(full).toLowerCase())) return send(res, 404, { error: 'Not found' });
+        if (await fileCloudOnly(full)) return send(res, 409, { error: CLOUD_FILE });
         return serveVaultFile(res, full);
       }
       const rel = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
       const full = path.resolve(PUBLIC, rel);
       if (!full.startsWith(PUBLIC + path.sep)) return send(res, 404, { error: 'Not found' });
-      // frames: Cortex's own (PDF, previews) and this PC's (the Excel / PowerPoint editor, on its own port); a frame can never be sent to the internet
-      const frames = /\.html$/i.test(full) ? { 'Content-Security-Policy': "frame-src 'self' blob: data: http://127.0.0.1:*" } : {};
-      return serveFile(res, full, { 'Cache-Control': 'no-cache', ...frames });
+      if (/\.html$/i.test(full)) {
+        return fs.readFile(full, 'utf8', (err, html) => {
+          if (err) return send(res, 404, { error: 'Not found' });
+          res.writeHead(200, { 'Content-Type': MIME['.html'], 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-cache', ...pageHeaders(html) });
+          res.end(html);
+        });
+      }
+      return serveFile(res, full, { 'Cache-Control': 'no-cache' });
     } catch (e) {
       return send(res, e.tooBig ? 413 : 500, { error: e.message });
     }
@@ -488,9 +605,17 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
         accounts.start();
         const ocrTimer = setTimeout(() => { ocrStarted = true; ocrQueue.kick(); }, Number(process.env.CORTEX_OCR_DELAY_MS) || 30000);
         ocrTimer.unref?.();
+        // the secret, for mcp.js (the assistant, or an MCP client of the user): a file only this user reads
+        try { localAuth.writeToken(PORT, LOCAL_TOKEN); } catch (e) { console.error('local secret:', e.message); }
         const url = `http://localhost:${PORT}`;
         log(`Cortex prêt → ${url} | Vault: ${VAULT_DIR} | Notes: ${vault.notes.size}`);
-        resolve({ server, url, port: PORT, vault, accounts, actions, close: () => { term.killAll(); watcher.close(); server.close(); ocrQueue.stop(); ocr.store.flush(); if (ooEditor) ooEditor.then((e) => e.close(), () => {}); } });
+        log(`Pour ouvrir Cortex dans un navigateur de ce PC (adresse à usage unique) → ${bootUrl()}`);
+        resolve({
+          server, url, port: PORT, vault, accounts, actions,
+          token: LOCAL_TOKEN, // the application sets it as its cookie (electron/main.js); the tests send it
+          bootUrl, // the address that sets it once in a browser (npm run serve, --open)
+          close: () => { term.killAll(); watcher.close(); server.close(); clearInterval(expiryTimer); localAuth.removeToken(PORT, LOCAL_TOKEN); ocrQueue.stop(); ocr.store.flush(); if (ooEditor) ooEditor.then((e) => e.close(), () => {}); },
+        });
       };
       server.once('error', (err) => {
         if (err.code === 'EADDRINUSE' && fallbackPort) { server.listen(0, '127.0.0.1', onListening); }
@@ -500,7 +625,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     });
 }
 
-module.exports = { startServer };
+module.exports = { startServer, PC_ONLY, pcOnly, PAGE_HEADERS };
 
 if (require.main === module) {
   const args = process.argv.slice(2);
@@ -512,7 +637,8 @@ if (require.main === module) {
     vaultDir: arg('vault', process.env.CORTEX_VAULT),
     port: Number(arg('port', process.env.CORTEX_PORT || 4747)),
     fallbackPort: false,
-  }).then(({ url }) => {
-    if (args.includes('--open')) exec(process.platform === 'win32' ? `start "" "${url}"` : process.platform === 'darwin' ? `open ${url}` : `xdg-open ${url}`);
+  }).then(({ bootUrl }) => {
+    // npm start: the browser opens on the address that sets the secret (used, the next one is printed)
+    if (args.includes('--open')) { const u = bootUrl(); exec(process.platform === 'win32' ? `start "" "${u}"` : process.platform === 'darwin' ? `open "${u}"` : `xdg-open "${u}"`); }
   }).catch((e) => { console.error(e.message); process.exit(1); });
 }

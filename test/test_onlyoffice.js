@@ -255,7 +255,7 @@ const leftovers = (dir) => fs.readdirSync(dir).filter((n) => /\.part$/.test(n));
   assert.strictEqual((await post('/api/onlyoffice/cancel')).status, 200);
   assert.strictEqual((await fetch(srv.url + '/api/onlyoffice/install', { method: 'POST' })).status, 403);
   // the pages of Cortex only frame this PC
-  assert.strictEqual((await get('/')).headers.get('content-security-policy'), "frame-src 'self' blob: data: http://127.0.0.1:*");
+  assert.match((await get('/')).headers.get('content-security-policy'), /(^|; )frame-src 'self' blob: data: http:\/\/127\.0\.0\.1:\*(;|$)/);
 
   // the bytes of an Excel and of a PowerPoint file
   const x = await read('Docs/Ventes.xlsx');

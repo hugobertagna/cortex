@@ -43,7 +43,8 @@ assert.strictEqual(pickVoice([{ lang: 'en-US', name: 'S' }]), null);
   assert.strictEqual(png.slice(1, 4).toString(), 'PNG');
   assert.strictEqual(png.readUInt32BE(16), 180, 'icône 180 px');
   // un téléphone qui ouvre Cortex est envoyé vers la page mobile (sauf s'il a choisi la version complète)
-  assert.match(await (await fetch(base + '/')).text(), /m\.html/);
+  assert.match(await (await fetch(base + '/')).text(), /<script src="\/phone-redirect\.js"><\/script>/);
+  assert.match(await (await fetch(base + '/phone-redirect.js')).text(), /location\.replace\('\/m\.html'\)/);
   srv.close();
   console.log('voice: OK');
 })().catch((e) => { console.error(e); process.exit(1); });

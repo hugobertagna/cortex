@@ -15,6 +15,14 @@ const brief = require('./lib/brief');
 const weekly = require('./lib/weekly');
 const { withDrive } = require('./lib/search');
 const thirdParty = require('./lib/third-party'); // a mail's or a document's text: framed, data only
+const localAuth = require('./lib/local-auth');
+
+// the running app (CORTEX_API_URL) answers only with the secret of its launch (lib/local-auth.js): read from its
+// file in the local data of this PC at each call (the app may have restarted), sent as X-Cortex-Token
+globalThis.fetch = localAuth.authFetch(globalThis.fetch, (u) => {
+  const base = process.env.CORTEX_API_URL;
+  return base && u.startsWith(base + '/') ? localAuth.readToken(base) : null;
+});
 
 const args = process.argv.slice(2);
 const vi = args.indexOf('--vault');

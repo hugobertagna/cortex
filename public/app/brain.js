@@ -250,7 +250,8 @@ async function brainNote(n) {
   const ins = (note.backlinks || []).map((b) => b.id);
   links.innerHTML = [...ins.slice(0, 20).map((id) => chip(id, 'in')), ...outs.slice(0, 20).map((id) => chip(id, 'out'))].join('');
   if (note.kind === 'pdf') {
-    body.innerHTML = `<iframe src="${esc(note.fileUrl)}#view=FitH&toolbar=0" title="PDF"></iframe>`;
+    // online only: no address to load (the server never sends it), opened in a tab to be read
+    body.innerHTML = note.fileUrl ? `<iframe src="${esc(note.fileUrl)}#view=FitH&toolbar=0" title="PDF"></iframe>` : '<div class="bn-empty">PDF « en ligne uniquement » : ouvre-le pour le lire.</div>';
   } else if (note.kind === 'doc') {
     body.innerHTML = docHtml(note);
   } else {

@@ -25,7 +25,8 @@ async function openSide(id, { keep = false } = {}) {
   $('#sideCrumb').textContent = parts.join(' / ');
   const pdf = note.kind === 'pdf';
   body.className = 'side-body' + (pdf ? ' fill' : ' markdown');
-  if (pdf) body.innerHTML = `<iframe src="${esc(note.fileUrl)}#view=FitH" title="PDF"></iframe>`;
+  if (pdf && note.fileUrl) body.innerHTML = `<iframe src="${esc(note.fileUrl)}#view=FitH" title="PDF"></iframe>`;
+  else if (pdf) body.innerHTML = '<div class="side-empty">PDF « en ligne uniquement » : ouvre-le dans un onglet pour le lire.</div>'; // never downloaded from here
   else if (note.kind === 'doc') {
     body.innerHTML = docHtml(note);
     body.querySelector('[data-cloud-read]')?.replaceWith('Ouvre-le dans un onglet pour le lire.'); // never downloaded from here

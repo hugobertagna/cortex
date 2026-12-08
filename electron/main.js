@@ -83,6 +83,20 @@ function setApiKey(key) {
   writeConfig({ aiKey: safeStorage.encryptString(key).toString('base64') });
 }
 
+// ---------- the secret of this launch (lib/local-auth.js): the server answers only its page and this process ----------
+// the window and the quick capture share the default session: a cookie for the server's exact address (HttpOnly,
+// SameSite=Strict, this launch only); this process's own fetch() calls to the server send it as a header
+const localAuth = require('../lib/local-auth');
+let localServer = { url: null, token: null };
+globalThis.fetch = localAuth.authFetch(globalThis.fetch, (u) => (localServer.token && u.startsWith(localServer.url + '/') ? localServer.token : null));
+async function trustServer(url, token) {
+  localServer = { url, token };
+  const { port } = new URL(url);
+  for (const host of ['localhost', '127.0.0.1']) {
+    await session.defaultSession.cookies.set({ url: `http://${host}:${port}`, name: localAuth.cookieName(port), value: token, path: '/', httpOnly: true, sameSite: 'strict' });
+  }
+}
+
 // ---------- server (utility process: the vault scan never freezes the window) ----------
 function boot(vaultDir) {
   if (srv && srv.proc) srv.proc.kill();
@@ -96,9 +110,10 @@ function boot(vaultDir) {
     const proc = utilityProcess.fork(path.join(__dirname, 'server-proc.js'), [], { serviceName: 'Cortex server', stdio: 'pipe', env });
     if (proc.stderr) proc.stderr.on('data', (d) => log('server:', String(d).trim()));
     const timer = setTimeout(() => reject(new Error('Le serveur local ne répond pas (timeout 120 s)')), 120000);
-    proc.on('message', (msg) => {
+    proc.on('message', async (msg) => {
       if (msg.type === 'ready') {
         clearTimeout(timer);
+        await trustServer(msg.url, msg.token).catch((e) => log('local secret:', e.message)); // before the window loads the page
         srv = { url: msg.url, proc };
         log('ready', msg.url, msg.notes + ' notes', vaultDir);
         const recent = [vaultDir, ...(readConfig().recentVaults || []).filter((p) => p !== vaultDir)].slice(0, 10);

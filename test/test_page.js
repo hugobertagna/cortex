@@ -5,7 +5,7 @@
 // d'essai : rien ne part sur Internet.
 // Playwright n'est pas une dépendance de Cortex : sans lui ou sans navigateur, la suite est sautée, sauf avec
 // CORTEX_TEST_BROWSER=1 (la CI sur Linux), où c'est un échec.
-/* global document, state -- dans page.evaluate, côté page */
+/* global document, state, openNote -- dans page.evaluate, côté page */
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -24,6 +24,14 @@ const vaultDir = path.join(scratch, 'page-vault');
 w(path.join(vaultDir, 'Alpha.md'), '# Alpha\n\nVoir [[Beta]] et [[Projets/Delta]]. #idee\n\n- [ ] Écrire le plan\n');
 w(path.join(vaultDir, 'Beta.md'), '---\ntags: [cours]\n---\n# Beta\n\nRetour vers [[Alpha]], puis [[Gamma]].\n\n## Partie\n\nUn lien de plus.\n');
 w(path.join(vaultDir, 'Gamma.md'), '# Gamma\n\nUne note de lien vers [[Beta]].\n');
+// « en ligne uniquement » (simulated below): a PDF and the image of a note, never loaded without a click
+const pdfObjs = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>', '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] >>'];
+let pdfText = '%PDF-1.4\n';
+const pdfOffs = pdfObjs.map((o, i) => { const at = pdfText.length; pdfText += `${i + 1} 0 obj\n${o}\nendobj\n`; return at; });
+pdfText += `xref\n0 ${pdfObjs.length + 1}\n0000000000 65535 f \n${pdfOffs.map((o) => String(o).padStart(10, '0') + ' 00000 n \n').join('')}trailer\n<< /Size ${pdfObjs.length + 1} /Root 1 0 R >>\nstartxref\n${pdfText.length}\n%%EOF\n`;
+w(path.join(vaultDir, 'Nuage', 'Cours.pdf'), pdfText);
+w(path.join(vaultDir, 'Nuage', 'Photo.md'), '# Photo\n\n![](n.png)\n');
+w(path.join(vaultDir, 'Nuage', 'n.png'), 'png');
 w(path.join(vaultDir, 'Projets', 'Delta.md'), '# Delta\n\nProjet lié à [[Alpha]]. #projet\n\n- [ ] Finir Delta 📅 2030-01-15\n');
 
 const t0 = Date.now();
@@ -74,6 +82,21 @@ const until = async (fn, what, ms = 5000) => {
     const esc = async () => { await page.keyboard.press('Escape'); await page.waitForTimeout(150); };
     const current = () => page.evaluate(() => state.current?.id);
     const tabCount = () => page.$$eval('#tabList .tab', (t) => t.length);
+
+    // without the secret of this launch: the page only says how to open Cortex (lib/local-auth.js)
+    step = 'sans le secret local';
+    const bare = await page.goto(origin + '/', { waitUntil: 'load' });
+    assert.strictEqual(bare.status(), 401);
+    assert.match(await page.textContent('h1'), /Ouvre Cortex/);
+    errors.splice(0, errors.length, ...errors.filter((e) => !/^sans le secret local : console : .*401/.test(e))); // the 401 itself, expected
+    // the address that `npm run serve` prints: sets the cookie (HttpOnly) and goes to the page; used once
+    step = 'adresse d\'ouverture';
+    const boot = origin + '/?k=' + new URL(srv.bootUrl()).searchParams.get('k');
+    await page.goto(boot, { waitUntil: 'load' });
+    assert.strictEqual(new URL(page.url()).pathname + new URL(page.url()).search, '/', 'redirected to the page');
+    const cookie = (await ctx.cookies(origin)).find((c) => c.name === 'cortex_local_' + srv.port);
+    assert.ok(cookie && cookie.httpOnly && cookie.sameSite === 'Strict' && cookie.value === srv.token, 'the cookie of the secret');
+    assert.strictEqual((await (await chrome.newContext()).newPage().then((p) => p.goto(boot))).status(), 401, 'the address works once');
 
     step = 'accueil';
     await page.goto(origin + '/', { waitUntil: 'load' });
@@ -177,11 +200,28 @@ const until = async (fn, what, ms = 5000) => {
     step = 'rechargement';
     await page.reload({ waitUntil: 'load' });
     await until(async () => (await tabCount()) === before, 'les onglets gardés après rechargement');
+
+    // a PDF and an image « en ligne uniquement »: « Lire ce fichier » and a placeholder, the server never asked for them
+    step = 'en ligne uniquement';
+    const realCloud = srv.vault.cloud;
+    srv.vault.cloud = { isCloudOnly: async (f) => /Cours\.pdf$|n\.png$/.test(f) };
+    const served = [];
+    page.on('response', (r) => { if (/\/api\/file\?|\/file\//.test(r.url())) served.push(r.status()); });
+    await page.evaluate(() => openNote('Nuage/Cours.pdf'));
+    await until(() => shown('#pdfCloud [data-cloud-read]'), '« Lire ce fichier » du PDF');
+    assert.ok(!(await shown('#pdfFrame')), 'no viewer loaded');
+    await page.evaluate(() => openNote('Nuage/Photo'));
+    await page.click('#modeSeg button[data-mode="read"]');
+    await until(() => page.$('.img-cloud'), 'the place of the image says so');
+    assert.ok(served.every((st) => st === 409), 'nothing served: ' + served);
+    errors.splice(0, errors.length, ...errors.filter((e) => !/^en ligne uniquement : console : .*409/.test(e))); // the refusal itself
+    srv.vault.cloud = realCloud;
     await ctx.close();
 
     // ---------- the phone: / sends it to /m.html ----------
     step = 'téléphone';
     const phone = await chrome.newContext({ ...pw.devices['Pixel 7'] });
+    await require('./env').browserTrust(phone, srv);
     await watch(phone);
     const m = await phone.newPage();
     m.setDefaultTimeout(5000);
