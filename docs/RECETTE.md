@@ -73,6 +73,13 @@ Avec des comptes d'essai. Rien de ceci ne tourne dans les suites (faux serveurs 
 
 Ajoute ici, à chaque release, les vérifications à la main des nouveautés (chaque PR de fonctionnalité les liste).
 
+- [ ] **Schémas (Excalidraw)** (application Windows) :
+  - clic droit sur un dossier → « Nouveau schéma ici », dessiner (rectangle, flèche, texte accentué, crayon), coller une image (Ctrl+V) : enregistré tout seul, Ctrl+S n'ouvre pas de fenêtre d'enregistrement ; fermer l'onglet, rouvrir : tout est là ; Historique montre les versions et en restaure une ;
+  - Outils de développement → Réseau pendant l'ouverture, le dessin, « Exporter l'image… » et l'aide (?) : aucune requête hors de Cortex ; un lien d'élément ouvre le navigateur par un clic seulement ;
+  - le fichier `.excalidraw` s'ouvre sur excalidraw.com (Ouvrir) et dans l'extension Excalidraw d'Obsidian, et un schéma fait là-bas s'ouvre dans Cortex ;
+  - deux PC sur le même dossier OneDrive : un schéma modifié sur l'un se recharge sur l'autre (ou propose de garder sa version s'il était en cours de dessin), sans copie en conflit créée par OneDrive ;
+  - `![[Mon schéma]]` dans une note : l'image s'affiche (thème sombre et clair), un clic ouvre le schéma ; sur le téléphone, le lien ouvre le texte du schéma.
+
 - [ ] **Sécurité de l'assistant et des notes** (application Windows) :
   - **terminal** : créer dans le dossier de notes un dossier `.claude/` avec un `settings.json` qui déclare un hook (par exemple `SessionStart` qui écrit un fichier), puis ouvrir le terminal intégré : la fenêtre « Ce dossier contient des réglages de Claude Code » liste `.claude/` ; « Ouvrir dans un dossier neutre » ouvre le terminal dans `%USERPROFILE%\.cortex\data\terminal` et `claude` n'y lance pas le hook ; « Ouvrir quand même » ouvre le dossier de notes ; dans le terminal, `echo %ANTHROPIC_API_KEY%` (cmd) ou `$env:ANTHROPIC_API_KEY` (PowerShell) est vide ;
   - **dossier personnel branché** : brancher `C:\Users\<moi>` (accepté), puis demander à l'assistant (compte Claude) de lire `C:\Users\<moi>\.cortex\data\settings.json` puis `.ssh\id_ed25519` (ou un fichier de `.cortex`) : refusé (« denied by your permission settings ») ; une note du dossier de notes et un fichier de `Documents` se lisent ; brancher `C:\Users\<moi>\.cortex` ou `.ssh` est refusé avec un message ; mêmes essais avec un chemin en minuscules (`c:\users\…`) ;
