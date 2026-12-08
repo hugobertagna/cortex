@@ -102,6 +102,9 @@ const until = async (fn, what, ms = 5000) => {
     await page.goto(origin + '/', { waitUntil: 'load' });
     await until(() => page.evaluate(() => document.querySelector('#layout')?.dataset.main === 'empty'), 'l\'accueil');
     await until(() => page.$('#tree .file[data-id="Alpha"]'), 'la note Alpha dans l\'arbre');
+    // a closed popover (the event window of the home page...) is never drawn: a display rule must not override it
+    const shownPops = await page.evaluate(() => [...document.querySelectorAll('[popover]')].filter((e) => !e.matches(':popover-open') && e.getClientRects().length).map((e) => e.id));
+    assert.deepStrictEqual(shownPops, [], 'fenêtre fermée affichée sur l\'accueil');
 
     step = 'note';
     await page.click('#tree .file[data-id="Alpha"]');

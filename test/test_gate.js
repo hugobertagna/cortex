@@ -200,7 +200,7 @@ const ask = (port, p, { method = 'GET', headers = {}, body } = {}) => new Promis
     // ---------- the folders that never plug in ----------
     const mount = async (dir) => (await raw(origin + '/api/mounts', { method: 'POST', headers: { ...T, 'X-Cortex': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ path: dir }) }));
     for (const [dir, why] of [
-      [process.env.CORTEX_DATA_DIR, /données locales/], [path.join(process.env.CORTEX_DATA_DIR, 'x'), /données locales/], [base, /données locales/],
+      [process.env.CORTEX_DATA_DIR, /données (locales|de Cortex)/], [path.join(process.env.CORTEX_DATA_DIR, 'x'), /données (locales|de Cortex)/], [base, /données (locales|de Cortex)/],
       [repo, /programme Cortex/], [path.join(repo, 'lib'), /programme Cortex/],
       ['\\\\serveur\\partage', /réseau/], ['//serveur/partage', /réseau/], ['\\\\?\\C:\\', /réseau/],
       [path.parse(os.homedir()).root, /entier ne se branche pas/],

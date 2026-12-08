@@ -577,6 +577,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
         const rel = decodeURIComponent(url.pathname.slice(6));
         const full = path.resolve(VAULT_DIR, rel);
         if (!full.startsWith(VAULT_DIR + path.sep) || !ASSET_EXT.has(path.extname(full).toLowerCase())) return send(res, 404, { error: 'Not found' });
+        if (!vault.containedReal(full)) return send(res, 404, { error: 'Not found' }); // a link or a junction leading out of the folder
         if (await fileCloudOnly(full)) return send(res, 409, { error: CLOUD_FILE });
         return serveVaultFile(res, full);
       }

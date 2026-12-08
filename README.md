@@ -371,7 +371,7 @@ Dépendances principales : marked, DOMPurify, force-graph, 3d-force-graph / thre
 
 Un PC allumé en continu peut servir ton Cortex à ton téléphone ou à tes autres PC.
 
-1. Sur le PC serveur, menu du dossier de notes (en bas à gauche) → **Accès à distance…** : tape ton **mot de passe Cortex** (8 caractères minimum ; le même que celui de tes comptes partagés entre PC, ou il le crée s'il n'existe pas), coche « Autoriser l'accès depuis un autre appareil », puis redémarre Cortex. Sans l'appli : `CORTEX_REMOTE=1 npm run serve`.
+1. Sur le PC serveur, menu du dossier de notes (en bas à gauche) → **Accès à distance…** : tape ton **mot de passe Cortex** (12 caractères minimum ; le même que celui de tes comptes partagés entre PC, ou il le crée s'il n'existe pas), coche « Autoriser l'accès depuis un autre appareil », puis redémarre Cortex. Sans l'appli : `CORTEX_REMOTE=1 npm run serve`.
 2. Installe [Tailscale](https://tailscale.com) sur le PC serveur et sur l'appareil, puis sur le serveur : `tailscale serve 4747` (HTTPS sur ton réseau privé, aucun port ouvert sur internet).
 3. Sur l'appareil, ouvre l'adresse https du PC serveur et connecte-toi avec le mot de passe Cortex.
 

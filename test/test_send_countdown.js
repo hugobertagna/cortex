@@ -5,7 +5,7 @@
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
-const [repo, scratch] = require('./env').args;
+const { args: [repo, scratch], browserTrust } = require('./env');
 
 const page = fs.readFileSync(path.join(repo, 'public', 'app', 'actions.js'), 'utf8');
 assert.match(page, /if \(!card\.isConnected \|\| !card\.getClientRects\(\)\.length\) \{ reset\(\); return; \}/, 'le compte à rebours vérifie que la carte est encore là');
@@ -27,6 +27,7 @@ const skip = (why) => {
   const srv = await startServer({ vaultDir, port: 0, fallbackPort: false, log: () => {} });
   try {
     const ctx = await chrome.newContext({ viewport: { width: 1300, height: 850 } });
+    await browserTrust(ctx, srv); // the secret of this launch (lib/local-auth.js), as the app's window has it
     await ctx.addInitScript(() => { try { localStorage.setItem('cortex.graph3d', 'false'); } catch { /* */ } });
     const p = await ctx.newPage();
     await p.goto(`http://127.0.0.1:${srv.port}/`, { waitUntil: 'load' });
