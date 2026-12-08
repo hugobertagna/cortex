@@ -172,9 +172,82 @@ function renderPreview() {
   onWebImagesShown(el, renderPreview);
   fixLocalRefs(el, state.current.id);
   fillEmbeds(el);
+  fillQueries(el, state.current.id);
   renderOutline();
   updateWordCount();
 }
+// ---------------- automatic lists: ```dataview and ```tasks blocks (lib/query.js) ----------------
+// The block stays text in the note (the editor, the file, read_note of the assistant); the preview shows what it
+// asks for, computed by the server (POST /api/query) and drawn by public/query-view.js (every text escaped there).
+// Results are kept until the notes or the tasks change (SSE change / tasks: refreshQueries), so typing in the
+// editor redraws them without asking again. readOnly: the note beside, a card of the map (ticked in its own tab).
+const queryState = { cache: new Map(), timer: null };
+function fillQueries(root, from, { readOnly = false } = {}) {
+  root.querySelectorAll('pre > code').forEach((code) => {
+    const lang = [...code.classList].map((c) => /^language-(\w+)$/.exec(c)?.[1]).find((l) => CortexQuery.LANGS.includes(l));
+    if (!lang) return;
+    const box = document.createElement('div');
+    box.className = 'qbox';
+    box.dataset.qlang = lang;
+    box.dataset.qfrom = from || '';
+    if (readOnly) box.dataset.qreadonly = '1';
+    box.qsource = code.textContent;
+    code.parentElement.replaceWith(box);
+    drawQuery(box);
+  });
+}
+function paintQuery(box, r) {
+  box.qresult = r;
+  box.innerHTML = CortexQuery.html(r, { tick: !box.dataset.qreadonly, today: CortexTasks.ymd(new Date()) });
+}
+function drawQuery(box) {
+  const key = [box.dataset.qlang, box.dataset.qfrom, box.qsource].join('\u0000');
+  const hit = queryState.cache.get(key);
+  if (hit && !(hit instanceof Promise)) { paintQuery(box, hit); return; }
+  if (!box.qresult) paintQuery(box, null);
+  setTimeout(() => { // a block being typed: asked once the typing pauses
+    if (!box.isConnected) return;
+    let ask = queryState.cache.get(key);
+    if (!(ask instanceof Promise)) {
+      if (queryState.cache.size > 200) queryState.cache.clear();
+      ask = api('/api/query', { method: 'POST', body: { lang: box.dataset.qlang, source: box.qsource, from: box.dataset.qfrom } })
+        .catch((e) => ({ ok: false, message: e.message, failed: true }));
+      queryState.cache.set(key, ask);
+      ask.then((r) => { if (queryState.cache.get(key) === ask) { if (r.failed) queryState.cache.delete(key); else queryState.cache.set(key, r); } });
+    }
+    ask.then((r) => { if (box.isConnected) paintQuery(box, r); });
+  }, hit ? 0 : 250);
+}
+// the notes or the tasks changed: every list on screen is asked again (the old result stays until the new one)
+function refreshQueries() {
+  clearTimeout(queryState.timer);
+  queryState.timer = setTimeout(() => {
+    queryState.cache.clear();
+    document.querySelectorAll('.qbox').forEach(drawQuery);
+  }, 150);
+}
+document.addEventListener('click', (e) => {
+  const a = e.target.closest('.qbox [data-qnote]');
+  if (!a) return;
+  e.preventDefault();
+  if (e.ctrlKey || e.metaKey) openSide(a.dataset.qnote); else openNote(a.dataset.qnote);
+});
+// a box of the list: the task ticked in its own note (the route of the home page, which checks the line)
+document.addEventListener('change', async (e) => {
+  const cb = e.target.closest('.qbox input[data-qtask]');
+  if (!cb) return;
+  const box = cb.closest('.qbox');
+  const t = CortexQuery.tasksOf(box.qresult)[Number(cb.dataset.qtask)];
+  if (!t || box.dataset.qreadonly) return;
+  box.querySelectorAll('input[data-qtask]').forEach((x) => { x.disabled = true; });
+  try {
+    if (state.current?.id === t.note && state.current.dirty) await save(); // what is typed in that note first
+    await api('/api/tasks/toggle', { method: 'POST', body: { note: t.note, line: t.line, raw: t.raw, done: cb.checked } });
+    toast(cb.checked ? 'Tâche cochée' : 'Tâche décochée');
+  } catch (err) { toastError(err); }
+  refreshQueries();
+});
+
 // transclusions ![[note]] (one level deep)
 function fillEmbeds(el) {
   el.querySelectorAll('.embed[data-embed]').forEach(async (box) => {

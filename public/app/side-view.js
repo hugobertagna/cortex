@@ -35,6 +35,7 @@ async function openSide(id, { keep = false } = {}) {
     onWebImagesShown(body, () => openSide(note.id, { keep: true }));
     fixLocalRefs(body, note.id);
     fillEmbeds(body);
+    fillQueries(body, note.id, { readOnly: true }); // its boxes are ticked in its own tab
   }
   body.querySelectorAll('input[type=checkbox]').forEach((c) => { c.disabled = true; }); // ticked in its own tab
   $('#sideView').classList.remove('hidden');

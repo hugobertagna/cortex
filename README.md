@@ -255,6 +255,39 @@ Le dimanche, et le lundi jusqu'à midi, l'accueil montre une ligne discrète **B
 
 Le brouillon est une carte « Note » : nom, dossier (`Journal/Bilans` par défaut, jamais `_brain`, `Moi` ni un dossier branché) et texte se modifient, et seul « Enregistrer dans mes notes » l'écrit. Il n'a pas de case à cocher (elles deviendraient des tâches en double) ; ses liens `[[…]]` mènent aux notes d'où viennent les tâches, et le titre d'un événement y est cité entre « » comme une information. « Demander à l'assistant » lui donne la semaine et ses chiffres : il relit le bilan (outil `weekly_review`), le commente en quelques phrases et propose tes priorités sur une carte (avec la clé API, dans un bloc à copier). Un rappel le dimanche, désactivé par défaut, se règle dans **Réglages → Rappels**. Sur le téléphone, la vue Aujourd'hui du dimanche a un bouton « Voir » : le bilan arrive en lecture sur une carte de la conversation, avec « Enregistrer dans mes notes ».
 
+### Listes automatiques (Dataview, Tasks)
+
+Un bloc de code ```` ```dataview ```` ou ```` ```tasks ```` dans une note s'affiche, en lecture, comme la liste qu'il demande, toujours à jour : les notes trouvées sont des liens, les tâches ont leur case (cochée, elle l'est dans sa note d'origine, indiquée à droite) et leur échéance. Le bloc reste du texte dans le fichier, et c'est le langage des extensions Obsidian *Dataview* et *Tasks* (une partie) : la même note marche dans Obsidian. Le bouton **Liste auto** de la barre d'édition en insère un exemple.
+
+````markdown
+```tasks
+not done
+tag includes #maths
+```
+
+```tasks
+not done
+due before friday
+sort by due
+```
+
+```dataview
+LIST FROM "Cours" WHERE file.mtime >= date(today) - dur(7 days) SORT file.mtime DESC
+```
+
+```dataview
+TABLE statut AS "État", échéance FROM "Projets" AND -#archive SORT échéance ASC
+```
+
+```dataview
+TASK FROM #maths WHERE !completed AND due <= date(today) + dur(3 days)
+```
+````
+
+- **dataview** : `LIST`, `TASK`, `TABLE a, b AS "Titre"` (et `WITHOUT ID`) ; `FROM #étiquette` ou `FROM "Dossier"`, avec `and`, `or` et `-` pour exclure ; `WHERE` avec `=`, `!=`, `<`, `>`, `<=`, `>=`, `and`, `or`, `!`, `contains(champ, "x")` ; les champs `file.name`, `file.folder`, `file.path`, `file.mtime`, `file.ctime`, `file.tags`, `file.day` (date du nom de la note du jour), ceux du frontmatter et, pour une tâche, `completed`, `text`, `due`, `tags` ; `date(today)`, `date(tomorrow)`, `date(2026-12-10)`, `dur(7 days)` ; `SORT champ DESC`, `LIMIT 10`, `GROUP BY champ`.
+- **tasks** : une condition par ligne, toutes doivent être vraies : `not done`, `done`, `due today`, `due before …`, `due after …`, `no due date`, `has due date`, `tag includes #x`, `path includes x`, `description includes x`, `priority is high` (⏫), `sort by due`, `limit 10` ; les `hide …` sont ignorés. Dates : `today`, `tomorrow`, `yesterday`, `2026-12-10`, `in 7 days`, `next week`, `friday`.
+- Une instruction que Cortex ne connaît pas est dite dans le bloc (« Ligne 2, « blah » : instruction inconnue. ») ; un bloc `dataviewjs` n'est jamais exécuté. 500 résultats au plus. Les listes ne lisent ni `_brain`, ni `Moi`, ni `_templates`, ni les pages générées (Hubs, Thèmes) ; un dossier branché seulement quand `FROM` le nomme (`FROM "@Cours"`), et les tâches viennent toujours de ton dossier de notes. Sur le téléphone, la note s'affiche de même et ses cases se cochent.
+
 ### Actions : mails et agenda (moteur compte Claude)
 
 L'assistant **prépare**, tu **valides** : chaque action arrive sous forme de carte au-dessus de la conversation (`prepare_action`, `lib/actions.js`), sur le PC comme sur le téléphone.
