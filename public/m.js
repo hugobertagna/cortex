@@ -797,7 +797,7 @@ const notes = $('#notes');
 const nq = $('#nq');
 const nlist = $('#nlist');
 const nbody = $('#nbody');
-const nstate = { timer: null, seq: 0, read: 0, open: null, lines: [], busy: false, live: null, today: null };
+const nstate = { timer: null, seq: 0, read: 0, open: null, lines: [], busy: false, live: null, today: null, queries: [], qcache: new Map() };
 const KIND = { pdf: 'PDF', mail: 'Mail', event: 'Agenda', drive: 'Google Drive', remote: 'Sur ton autre PC' };
 const DOC_KIND = { docx: 'Word', doc: 'Word', odt: 'Texte', rtf: 'Texte', xlsx: 'Excel', xls: 'Excel', ods: 'Tableur', pptx: 'PowerPoint', ppt: 'PowerPoint', odp: 'Présentation', txt: 'Texte', csv: 'Tableau', png: 'Image', jpg: 'Image', jpeg: 'Image', webp: 'Image' }; // a picture: its text recognized on the PC (lib/ocr.js)
 const kindLabel = (kind, id) => (kind === 'doc' ? DOC_KIND[(/\.(\w+)$/.exec(id) || [])[1]?.toLowerCase()] || 'Document' : KIND[kind] || '');
@@ -806,6 +806,8 @@ const IMG = /\.(png|jpe?g|gif|webp|svg|bmp|avif)$/i;
 const TICK = ''; // a task line's number travels through Markdown between these two private characters
 const TICK_END = '';
 const TICK_RE = new RegExp(`${TICK}(\\d+)${TICK_END}`);
+const QMARK = '\uE002'; // an automatic list of the note: its number, alone on a line, between these two
+const QMARK_END = '\uE003';
 
 // an excerpt of the search, its words highlighted: every piece of text escaped, only <mark> is ours
 function hiHtml(h) {
@@ -864,7 +866,8 @@ function notesChanged(ids) {
   clearTimeout(nstate.live);
   nstate.live = setTimeout(() => {
     if (!reading()) { if (!nq.value.trim()) findNotes(); return; }
-    if (nstate.open && !nstate.busy && (!ids || !ids.length || ids.includes(nstate.open.id))) openNoteView(nstate.open.id, { push: false, quiet: true });
+    nstate.qcache.clear(); // the automatic lists are asked again
+    if (nstate.open && !nstate.busy && (!ids || !ids.length || ids.includes(nstate.open.id) || nstate.queries.length)) openNoteView(nstate.open.id, { push: false, quiet: true });
   }, 400);
 }
 
@@ -910,10 +913,19 @@ function noteHtml(n) {
   let start = 0;
   if (lines[0] === '---') { const end = lines.indexOf('---', 1); if (end > 0) start = end + 1; } // the properties are not shown
   const out = [];
+  const queries = []; // the automatic lists (```dataview, ```tasks): a mark here, drawn by fillQueries
   let fence = ''; // the code block open: its fence
   for (let i = start; i < lines.length; i++) {
     let l = lines[i];
     const f = /^\s*(`{3,}|~{3,})/.exec(l);
+    const lang = f && !fence ? /^\s*(?:`{3,}|~{3,})\s*(\w+)\s*$/.exec(l)?.[1] : null;
+    const close = lang && CortexQuery.LANGS.includes(lang) ? lines.findIndex((x, j) => j > i && x.trim().startsWith(f[1])) : -1;
+    if (close > 0) {
+      queries.push({ lang, source: lines.slice(i + 1, close).join('\n') });
+      out.push('', `${QMARK}${queries.length - 1}${QMARK_END}`, '');
+      i = close;
+      continue;
+    }
     if (f && (!fence || f[1].startsWith(fence))) { fence = fence ? '' : f[1]; out.push(l); continue; }
     if (fence) { out.push(l); continue; }
     // a task the user may tick (lib/tasks.js: a note of the folder of notes): its line number goes with it
@@ -927,6 +939,16 @@ function noteHtml(n) {
   const box = tpl.content;
   const own = box.ownerDocument;
   if (n.id) noteImages(box, n.id);
+  box.querySelectorAll('p').forEach((para) => {
+    const m = new RegExp(`^${QMARK}(\\d+)${QMARK_END}$`).exec(para.textContent.trim());
+    if (!m || !queries[Number(m[1])]) return;
+    const q = own.createElement('div');
+    q.className = 'qbox';
+    q.dataset.q = m[1];
+    q.innerHTML = CortexQuery.html(null);
+    para.replaceWith(q);
+  });
+  nstate.queries = queries;
   box.querySelectorAll('input').forEach((cb) => {
     if (cb.type !== 'checkbox') { cb.remove(); return; }
     const t = cb.nextSibling;
@@ -1016,7 +1038,9 @@ async function openNoteView(id, { push = true, quiet = false, absent = false } =
   nbody.dataset.id = n.id;
   $('#ntitle').textContent = n.title || n.id.split('/').pop();
   $('#nwhere').textContent = [kindLabel(n.kind || 'md', n.id), folderOf(n.id) || 'dossier de notes', n.mtime && n.kind !== 'event' && n.kind !== 'mail' ? 'modifiée ' + dayTime(n.mtime) : ''].filter(Boolean).join(' · ');
+  nstate.queries = [];
   nbody.innerHTML = bodyHtml(n);
+  fillQueries(n.id);
   if (quiet) $('#nread').scrollTop = top; // drawn again in place (a box ticked, a change on the PC)
   else { $('#nread').scrollTop = 0; $('#ntitle').focus({ preventScroll: true }); }
 }
@@ -1024,6 +1048,8 @@ async function openNoteView(id, { push = true, quiet = false, absent = false } =
 nbody.addEventListener('click', (e) => {
   const ph = e.target.closest('.nphoto');
   if (ph) { showPhoto(ph.querySelector('img')); return; }
+  const qa = e.target.closest('.qbox [data-qnote]');
+  if (qa) { e.preventDefault(); openNoteView(qa.dataset.qnote); return; }
   const a = e.target.closest('a.wl');
   if (a) {
     e.preventDefault();
@@ -1043,8 +1069,30 @@ nbody.addEventListener('click', (e) => {
   }
   if (e.target.closest('[data-nreload]')) openNoteView(nbody.dataset.id, { push: false });
 });
+// the automatic lists of the note (```dataview, ```tasks: lib/query.js), computed on the PC (POST /api/query: the
+// notes it has already read) and drawn by public/query-view.js; kept until a change on the PC (notesChanged)
+function fillQueries(from) {
+  const seq = nstate.read;
+  nbody.querySelectorAll('.qbox[data-q]').forEach(async (box) => {
+    const q = nstate.queries[Number(box.dataset.q)];
+    if (!q) return;
+    const key = [q.lang, from, q.source].join('\u0000');
+    let r = nstate.qcache.get(key);
+    if (!r) {
+      try { r = await post('/api/query', { lang: q.lang, source: q.source, from }); nstate.qcache.set(key, r); } catch (e) {
+        if (e.status === 401) { location.replace('/login.html'); return; }
+        r = { ok: false, message: said(e).message };
+      }
+    }
+    if (seq !== nstate.read || !box.isConnected) return;
+    box.qresult = r;
+    box.innerHTML = CortexQuery.html(r, { tick: true, today: T.ymd(new Date()) });
+  });
+}
 // a box ticked: the same route as « Aujourd'hui » (lib/tasks.js checks that the line has not changed meanwhile)
 nbody.addEventListener('change', async (e) => {
+  const qcb = e.target.closest('.qbox input[data-qtask]');
+  if (qcb) { tickQuery(qcb); return; }
   const cb = e.target.closest('input[data-line]');
   const n = nstate.open;
   if (!cb || !n || nstate.busy) return;
@@ -1061,6 +1109,25 @@ nbody.addEventListener('change', async (e) => {
   nstate.busy = false;
   openNoteView(n.id, { push: false, quiet: true }); // the line as written now (its ✅ date), or as it is after a change on the PC
 });
+// a task of an automatic list: ticked in its own note
+async function tickQuery(cb) {
+  const box = cb.closest('.qbox');
+  const t = CortexQuery.tasksOf(box.qresult)[Number(cb.dataset.qtask)];
+  const n = nstate.open;
+  if (!t || !n || nstate.busy) return;
+  nstate.busy = true;
+  nbody.querySelectorAll('input[data-line], input[data-qtask]').forEach((x) => { x.disabled = true; });
+  try {
+    await post('/api/tasks/toggle', { note: t.note, line: t.line, raw: t.raw, done: cb.checked });
+    toast(cb.checked ? 'Tâche cochée' : 'Tâche décochée', 1200);
+  } catch (err) {
+    if (err.status === 401) { location.replace('/login.html'); return; }
+    toast(said(err).message, 5000);
+  }
+  nstate.busy = false;
+  nstate.qcache.clear();
+  openNoteView(n.id, { push: false, quiet: true });
+}
 nlist.addEventListener('click', (e) => {
   const it = e.target.closest('[data-nid]');
   if (it) { openNoteView(it.dataset.nid); return; }

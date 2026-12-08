@@ -94,13 +94,14 @@ function connectEvents() {
     if (msg.type === 'actions') { onActionsEvent(msg); return; }
     if (msg.type === 'deduce') { onDeduceEvent(msg); return; }
     if (msg.type === 'accounts') { onAccountsEvent(msg.accounts); window.Dashboard?.changed(); refreshReminders(); return; }
-    if (msg.type === 'tasks') { window.Dashboard?.changed(); refreshReminders(); return; }
+    if (msg.type === 'tasks') { window.Dashboard?.changed(); refreshReminders(); refreshQueries(); return; }
     if (msg.type === 'reminders') { refreshReminders(); return; } // set from another page of this PC
     if (msg.type === 'onlyoffice') { window.OfficeEdit?.onEvent(msg); return; }
     if (msg.type === 'ocr') { onOcrEvent(msg); return; } // text recognition: its download, the file being read (public/app/ocr.js)
     if (msg.type !== 'change') return;
     window.Dashboard?.changed();
     refreshReminders(); // a task written by hand in a note
+    refreshQueries(); // the automatic lists on screen (public/app/markdown.js)
     await loadNotes();
     clearTimeout(cfState.timer);
     cfState.timer = setTimeout(refreshConflicts, 1500); // OneDrive may just have dropped a conflict copy
