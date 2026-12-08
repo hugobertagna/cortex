@@ -18,6 +18,10 @@ async function loadNotes() {
     const k = n.id.split('/').pop().toLowerCase();
     if (!state.byName.has(k) || n.id.length < state.byName.get(k).id.length) state.byName.set(k, n);
   }
+  for (const n of notes) { // a drawing is also found by its name without « .excalidraw » (![[Schéma]]), after a note of that name
+    const k = /\.excalidraw$/i.test(n.id) ? n.id.split('/').pop().toLowerCase().replace(/\.excalidraw$/, '') : '';
+    if (k && !state.byName.has(k)) state.byName.set(k, n);
+  }
   renderTree();
   renderTags();
   renderRecent();
@@ -301,6 +305,7 @@ $('#tree').addEventListener('contextmenu', (e) => {
     showCtx(e, [
       ...(path ? [['Ne voir que ce dossier', () => setScope(path)], ['Voir ce dossier sur la carte', () => { setScope(path); openGraph(); }]] : []),
       ['Nouvelle note ici', () => openNewModal(path)],
+      ['Nouveau schéma ici', () => newDrawing(path)],
       ['Nouveau sous-dossier', () => newFolder(path)],
       ['Corbeille…', () => openTrash()],
     ]);

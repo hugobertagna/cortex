@@ -37,6 +37,109 @@ esbuild.build({
     process.exit(process.env.npm_lifecycle_event === 'postinstall' ? 0 : 1);
   });
 
+// The drawing editor (editor/cortex-draw.jsx + @excalidraw/excalidraw, MIT) -> public/vendor-built/excalidraw/,
+// served at /vendor/excalidraw/. ESM split in chunks: the French texts only are loaded (each language is a chunk),
+// and the worker that cuts the fonts for an export stays a file of its own (the package requires it).
+// Nothing may be fetched from elsewhere: the package falls back on a CDN (esm.sh) for its fonts, cut here; its
+// fonts are copied next to the bundle (window.EXCALIDRAW_ASSET_PATH = /vendor/excalidraw/, set by the page), but
+// not Xiaolai (13 MB of Chinese letters: without it, such letters take a font of the system).
+const fsX = require('fs');
+const XDIR = path.join(OUT, 'excalidraw');
+let xPkg = null;
+try { xPkg = path.join(path.dirname(require.resolve('@excalidraw/excalidraw', { paths: [ROOT] })), '..', '..'); } catch { /* not installed */ }
+// Each change: the files that hold `marker` must hold `re` (else the package changed: the build stops), replaced by `to`.
+const X_PATCHES = [
+  // createUrls of the fonts: [the asset path given by the page, then the CDN] -> the asset path only
+  { what: 'le repli sur le CDN des polices', marker: 'ASSETS_FALLBACK_URL', re: /(\w+)\.push\(new URL\((\w+),(\w+)\.ASSETS_FALLBACK_URL\)\),\1\}/, to: '$1}' },
+  { what: "l'adresse du CDN", marker: 'https://esm.sh/', re: /https:\/\/esm\.sh\//g, to: 'about:blank#' },
+  // an « unload » listener (Chrome refuses them now and says so in the console): the page is going anyway
+  { what: 'son écouteur « unload »', marker: 'window,"unload"', re: /\w+\(window,"unload",this\.onUnload,!1\),/, to: '' },
+  // the « more tools » menu: no web embed (YouTube, Figma…: a page of the internet in the drawing), no « Generate »
+  // (Mermaid is not bundled, below)
+  { what: "l'outil « Intégration Web »", marker: 'setActiveTool({type:"embeddable"})', re: /\w+\(\w+\.Item,\{onSelect:\(\)=>\w+\.setActiveTool\(\{type:"embeddable"\}\),icon:\w+,"data-testid":"toolbar-embeddable",selected:\w+,children:\w+\("toolBar\.embeddable"\)\}\),/, to: '' },
+  { what: 'le titre « Generate »', marker: 'children:"Generate"', re: /\w+\("div",\{style:\{margin:"6px 0",fontSize:14,fontWeight:600\},children:"Generate"\}\),/, to: '' },
+  { what: "l'entrée Mermaid", marker: 'toolBar.mermaidToExcalidraw")}', re: /\w+\(\w+\.Item,\{onSelect:\(\)=>\w+\.setOpenDialog\(\{name:"ttd",tab:"mermaid"\}\),icon:\w+,"data-testid":"toolbar-embeddable",children:\w+\("toolBar\.mermaidToExcalidraw"\)\}\),/, to: '' },
+];
+const xApplied = new Set();
+const patchX = {
+  name: 'cortex-excalidraw',
+  setup(build) {
+    build.onLoad({ filter: /[\\/]@excalidraw[\\/]excalidraw[\\/]dist[\\/]prod[\\/][^\\/]+\.js$/ }, async (args) => {
+      let code = await fsX.promises.readFile(args.path, 'utf8');
+      for (const x of X_PATCHES) {
+        if (!code.includes(x.marker)) continue;
+        x.re.lastIndex = 0;
+        if (!x.re.test(code)) throw new Error('build-editor : Excalidraw a changé, ' + x.what + ' introuvable');
+        x.re.lastIndex = 0;
+        code = code.replace(x.re, x.to);
+        xApplied.add(x.what);
+      }
+      return { contents: code, loader: 'js' };
+    });
+    build.onEnd((result) => {
+      const missed = X_PATCHES.filter((x) => !xApplied.has(x.what)).map((x) => x.what);
+      if (missed.length && !result.errors.length) result.errors.push({ text: 'Excalidraw a changé, introuvable : ' + missed.join(', ') });
+    });
+    // the « text to diagram » dialog (Mermaid, several MB) is never offered (aiEnabled: false, entry removed above):
+    // never bundled
+    build.onResolve({ filter: /^@excalidraw\/mermaid-to-excalidraw$/ }, () => ({ path: 'no-mermaid', namespace: 'cortex-stub' }));
+    build.onLoad({ filter: /.*/, namespace: 'cortex-stub' }, () => ({ contents: 'export const parseMermaidToExcalidraw = async () => { throw new Error("Mermaid indisponible dans Cortex"); };', loader: 'js' }));
+  },
+};
+// the package ships no licence file: its MIT text, shipped next to the bundle
+const XLICENSE = `Excalidraw - https://github.com/excalidraw/excalidraw
+
+MIT License
+
+Copyright (c) 2020 Excalidraw
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+`;
+if (xPkg && fsX.existsSync(path.join(ROOT, 'editor', 'cortex-draw.jsx'))) {
+  fsX.rmSync(XDIR, { recursive: true, force: true });
+  esbuild.build({
+    entryPoints: { 'draw-editor': path.join(ROOT, 'editor', 'cortex-draw.jsx') },
+    outdir: XDIR,
+    bundle: true,
+    splitting: true,
+    format: 'esm',
+    minify: true,
+    jsx: 'automatic',
+    platform: 'browser',
+    target: 'chrome120',
+    logLevel: 'warning',
+    chunkNames: 'chunk-[hash]',
+    conditions: ['production'], // the package's exports: its built files (dist/prod)
+    plugins: [patchX],
+    define: { 'process.env.NODE_ENV': '"production"', 'import.meta.env': '{"PROD":true,"DEV":false,"MODE":"production"}' },
+    loader: { '.woff2': 'file', '.png': 'dataurl', '.svg': 'dataurl' },
+  }).then(async () => {
+    const from = path.join(xPkg, 'dist', 'prod', 'fonts');
+    await fsX.promises.cp(from, path.join(XDIR, 'fonts'), { recursive: true, filter: (src) => !/[\\/]Xiaolai([\\/]|$)/.test(src) });
+    await fsX.promises.writeFile(path.join(XDIR, 'LICENSE.txt'), XLICENSE);
+    console.log('build-editor : public/vendor-built/excalidraw/ prêt');
+  }).catch((e) => {
+    console.error('build-editor : échec du bundle Excalidraw :', e.message);
+    process.exit(process.env.npm_lifecycle_event === 'postinstall' ? 0 : 1);
+  });
+}
+
 // The page that hosts the Excel / PowerPoint editor (editor/onlyoffice, AGPL-3.0): its script and the worker of
 // the format converter. The vendored code stays untouched: the two things Cortex changes are replaced here.
 //   - the converter's worker is a file next to the bundle (the original relies on the Next.js loader);

@@ -215,6 +215,8 @@
           <div id="docPreviewBanner" class="doc-banner hidden">Mise à jour de l'aperçu…</div>
           <!-- Word editor (/vendor/docx-editor.js + .css, loaded the first time a .docx opens) -->
           <div id="docEditor" class="doc-editor hidden"></div>
+          <!-- a drawing (.excalidraw): Excalidraw, /vendor/excalidraw/, loaded the first time one opens (app/drawing.js) -->
+          <div id="drawHost" class="doc-editor draw-host hidden"></div>
           <!-- Excel / PowerPoint: the file converted to PDF on this PC (/api/office/preview) -->
           <iframe id="docPreview" class="doc-preview hidden" title="Aperçu du document"></iframe>
           <!-- Excel / PowerPoint in the editor (ONLYOFFICE): a frame on its own origin, made by office-edit.js -->
@@ -868,6 +870,7 @@
   <script src="/app/side-view.js"></script>
   <script src="/app/documents.js"></script>
   <script src="/app/word.js"></script>
+  <script src="/app/drawing.js"></script>
   <script src="/app/mail-attachments.js"></script>
   <script src="/app/files.js"></script>
   <script src="/app/editor-tools.js"></script>
