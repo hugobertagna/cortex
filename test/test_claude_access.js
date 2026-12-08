@@ -50,8 +50,10 @@ assert.strictEqual(claude.rulePath('C:\\Users\\Moi\\Notes'), '//c/Users/Moi/Note
   const os = require('os');
   const guard = require(path.join(repo, 'lib', 'mount-guard'));
   const home0 = process.env.HOME;
+  const profile0 = process.env.USERPROFILE;
   const home = path.join(scratch, 'maison');
   process.env.HOME = home; // os.homedir() hors Windows
+  if (process.platform === 'win32') process.env.USERPROFILE = home; // et sous Windows
   try {
     for (const d of ['.cortex/data', '.ssh', 'Documents', 'Library/Keychains', 'Library/CloudStorage/GoogleDrive', 'Library/Mail']) fs.mkdirSync(path.join(home, d), { recursive: true });
     fs.writeFileSync(path.join(home, 'Library', 'cookies.db'), 'x');
@@ -75,7 +77,7 @@ assert.strictEqual(claude.rulePath('C:\\Users\\Moi\\Notes'), '//c/Users/Moi/Note
     assert.match(guard.mountRefusal(process.env.CORTEX_DATA_DIR), /ne se branche pas/);
     assert.strictEqual(guard.mountRefusal(home), null);
     assert.strictEqual(guard.mountRefusal(path.join(home, 'Documents')), null);
-  } finally { process.env.HOME = home0; }
+  } finally { process.env.HOME = home0; if (process.platform === 'win32') process.env.USERPROFILE = profile0; }
   assert.match(require('./env').serverText(), /const refused = mountRefusal\(dir\);\s*if \(refused\) return send\(res, 400/, 'la route de branchement refuse');
 }
 

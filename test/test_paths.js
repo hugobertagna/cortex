@@ -17,7 +17,8 @@ for (const bad of ['\\\\attaquant.example\\partage', '//attaquant.example/partag
 }
 const outside = path.join(base, 'ailleurs');
 fs.mkdirSync(path.join(outside, 'Sous'), { recursive: true });
-if (!path.resolve(outside).startsWith(os.homedir() + path.sep)) assert.throws(() => places.children(outside), /refusé/, 'a folder this PC never showed');
+// under Windows every drive letter is a root (« Disques »): a temp folder is under C:\
+if (process.platform !== 'win32' && !path.resolve(outside).startsWith(os.homedir() + path.sep)) assert.throws(() => places.children(outside), /refusé/, 'a folder this PC never showed');
 // a folder plugged in (Vault.loadConfig tells lib/places.js), and the given roots
 places.allowRoots([outside]);
 assert.deepStrictEqual(places.children(outside).map((c) => c.name), ['Sous']);

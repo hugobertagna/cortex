@@ -6,7 +6,7 @@ const path = require('path');
 const vm = require('vm');
 const [repo] = require('./env').args;
 
-const read = (f) => fs.readFileSync(path.join(repo, 'public', ...f.split('/')), 'utf8');
+const read = (f) => fs.readFileSync(path.join(repo, 'public', ...f.split('/')), 'utf8').replace(/\r\n/g, '\n'); // a Windows checkout: CRLF
 const grab = (text, start) => { const i = text.indexOf(start); assert.ok(i >= 0, start); const j = text.indexOf('\n}\n', i); return text.slice(i, j + 2); };
 const line = (text, start) => { const i = text.indexOf(start); assert.ok(i >= 0, start); return text.slice(i, text.indexOf('\n', i)); };
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
