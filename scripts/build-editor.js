@@ -60,6 +60,8 @@ const X_PATCHES = [
   { what: 'le titre « Generate »', marker: 'children:"Generate"', re: /\w+\("div",\{style:\{margin:"6px 0",fontSize:14,fontWeight:600\},children:"Generate"\}\),/, to: '' },
   { what: "l'entrée Mermaid", marker: 'toolBar.mermaidToExcalidraw")}', re: /\w+\(\w+\.Item,\{onSelect:\(\)=>\w+\.setOpenDialog\(\{name:"ttd",tab:"mermaid"\}\),icon:\w+,"data-testid":"toolbar-embeddable",children:\w+\("toolBar\.mermaidToExcalidraw"\)\}\),/, to: '' },
 ];
+// browser-fs-access (the files of Excalidraw): « supported » stays false, see the plugin below
+const X_FILES_API = { what: "son choix de l'API des fichiers", re: /else if\("showOpenFilePicker"in self\)return"showOpenFilePicker";/ };
 const xApplied = new Set();
 const patchX = {
   name: 'cortex-excalidraw',
@@ -76,8 +78,18 @@ const patchX = {
       }
       return { contents: code, loader: 'js' };
     });
+    // « Exporter l'image… » and the image tool go through browser-fs-access, which takes the File System Access API
+    // when the page has it (showSaveFilePicker, then createWritable): a permission the application refuses
+    // (lib/app-origin.js), so the export ended on « Failed to execute 'createWritable' ». Its other way everywhere
+    // instead: a download (the save window of the application, the downloads of a browser) and an <input type="file">.
+    build.onLoad({ filter: /[\\/]browser-fs-access[\\/]dist[\\/]index\.[cm]?js$/ }, async (args) => {
+      const code = await fsX.promises.readFile(args.path, 'utf8');
+      if (!X_FILES_API.re.test(code)) throw new Error('build-editor : browser-fs-access a changé, ' + X_FILES_API.what + ' introuvable');
+      xApplied.add(X_FILES_API.what);
+      return { contents: code.replace(X_FILES_API.re, ''), loader: 'js' };
+    });
     build.onEnd((result) => {
-      const missed = X_PATCHES.filter((x) => !xApplied.has(x.what)).map((x) => x.what);
+      const missed = [...X_PATCHES, X_FILES_API].filter((x) => !xApplied.has(x.what)).map((x) => x.what);
       if (missed.length && !result.errors.length) result.errors.push({ text: 'Excalidraw a changé, introuvable : ' + missed.join(', ') });
     });
     // the « text to diagram » dialog (Mermaid, several MB) is never offered (aiEnabled: false, entry removed above):
