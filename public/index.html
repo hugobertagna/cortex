@@ -85,12 +85,13 @@
         </div>
         <div class="cal">
           <div class="cal-nav">
-            <button id="calPrev" class="head-btn" title="Mois précédent">‹</button>
-            <span id="calMonth" class="cal-month"></span>
-            <button id="calNext" class="head-btn" title="Mois suivant">›</button>
+            <button id="calPrev" class="head-btn" title="Mois précédent" aria-label="Mois précédent">‹</button>
+            <span id="calMonth" class="cal-month" aria-live="polite"></span>
+            <button id="calNext" class="head-btn" title="Mois suivant" aria-label="Mois suivant">›</button>
           </div>
-          <div id="calGrid" class="cal-grid" role="grid"></div>
-          <div class="cal-legend"><span><i class="has-note"></i>note du jour</span><span><i class="has-activity"></i>modifiées</span><span><i class="has-event"></i>agenda</span></div>
+          <div id="calGrid" class="cal-grid" role="group" aria-label="Calendrier des notes du jour : les flèches changent de jour, Page précédente et Page suivante de mois, Ctrl+clic ouvre à côté"></div>
+          <div id="calAsk" class="cal-ask hidden" role="alertdialog" aria-labelledby="calAskText"><span id="calAskText"></span><span class="cal-ask-btns"><button type="button" class="link-btn" id="calAskNo">Annuler</button><button type="button" class="btn-primary" id="calAskYes">Créer</button></span></div>
+          <div class="cal-legend"><span><i class="has-note"></i>note du jour</span><span><i class="has-activity"></i>modifiées</span><span><i class="has-event"></i>agenda</span><span><i class="hw"></i>devoir</span><span><i class="ex"></i>contrôle</span><span><i class="off"></i>férié, vacances</span></div>
         </div>
         <div class="cal-day">
           <div class="cal-day-head"><span id="calDayTitle"></span><button id="calOpenDay" class="link-btn"></button></div>
@@ -859,6 +860,7 @@
   <script src="/review.js"></script>
   <script src="/sheet-calc.js"></script>
   <script src="/tabs.js"></script>
+  <script src="/journal-cal.js"></script>
   <script src="/app/core.js"></script>
   <script src="/app/explorer.js"></script>
   <script src="/app/journal.js"></script>

@@ -347,7 +347,7 @@ function onAccountsEvent(list) {
   accState.list = list || [];
   if (!$('#accModal').classList.contains('hidden')) renderAccounts();
   renderHealth();
-  calEvents.at = 0; // new events: the journal reloads its month
+  calEvents.at = 0; calSchool.at = 0; // new events (a test, the school holidays): the journal reloads its month
   if (!$('#viewJournal').classList.contains('hidden')) renderJournal();
 }
 

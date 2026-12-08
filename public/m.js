@@ -390,6 +390,33 @@ function warnings(list) {
     + (t.action === 'sync' ? `<button type="button" data-sync="${esc(t.id)}">Réessayer</button>` : '<small style="display:block;margin-top:4px;color:var(--fg3)">À réparer dans Cortex sur ton PC (fenêtre Comptes).</small>')
     + '</div></div>').join('');
 }
+// « Mois »: the calendar of the daily notes (public/journal-cal.js, GET /api/journal/month), read only: a day with a note
+// opens it in the view Notes; the phone never creates the note of another day (it writes one line in today's)
+const monthView = { open: false, month: null, days: null };
+function monthHtml() {
+  if (!monthView.open) return '';
+  const C = window.CortexCal;
+  const m = monthView.month;
+  return `<div class="dmonth" id="dmonth"><div class="dmnav"><button type="button" data-mshift="-1" aria-label="Mois précédent">‹</button>`
+    + `<b aria-live="polite">${esc(C.monthLabel(m))}</b><button type="button" data-mshift="1" aria-label="Mois suivant">›</button></div>`
+    + (monthView.days ? `<div class="dmgrid" role="group" aria-label="Notes du jour de ${esc(C.monthLabel(m))}">${C.gridHtml({ month: m, days: monthView.days, today: T.ymd(new Date()) })}</div>`
+      : `<p class="dnote">${monthView.error ? esc(monthView.error) : 'Chargement…'}</p>`)
+    + '<p class="dmlegend"><i class="nd"></i>note du jour <i class="hw"></i>devoir <i class="ex"></i>contrôle <i class="off"></i>férié, vacances</p></div>';
+}
+const drawMonth = () => { const box = day.querySelector('.dmonth'); if (box) box.outerHTML = monthHtml(); };
+async function loadMonth() {
+  const m = monthView.month;
+  try {
+    const r = await getJson('/api/journal/month?month=' + m, { headers: { 'X-Cortex': '1' } });
+    if (monthView.month !== m) return;
+    monthView.days = r.days || {};
+    monthView.error = '';
+  } catch (e) {
+    if (e.name === 'AbortError' || monthView.month !== m) return;
+    monthView.error = said(e).message;
+  }
+  drawMonth();
+}
 async function loadDay() {
   const td = T.ymd(new Date());
   let d;
@@ -429,7 +456,8 @@ async function loadDay() {
     return `<details class="dles" data-day="${ymd}"${lessonsOpen.has(ymd) ? ' open' : ''}><summary class="drow"><span class="tm">${hm(list[0].start)}</span><span class="tx">${list.length} cours jusqu'à ${hm(end)}<small>${esc(names.slice(0, 4).join(', ') + (names.length > 4 ? '…' : ''))}</small></span></summary>`
       + list.map((e) => event(e, ymd)).join('') + '</details>';
   };
-  let html = `<h2>${esc(now.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }))}</h2>`;
+  let html = `<div class="dhead"><h2>${esc(now.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }))}</h2>`
+    + `<button type="button" class="dmbtn" data-month aria-expanded="${monthView.open}" aria-controls="dmonth">Mois</button></div>${monthHtml()}`;
   const dueToday = open.filter((t) => t.due === td).length;
   const ferie = holidays.get(td);
   html += `<p class="sum">${ferie ? `<span class="hol">Férié · ${esc(ferie)}</span> · ` : ''}${[late.length ? `${late.length} en retard` : '', dueToday ? `${dueToday} à faire aujourd'hui` : ''].filter(Boolean).join(' · ') || (open.length ? `${open.length} tâche${open.length > 1 ? 's' : ''} en attente` : 'Rien à faire pour l\'instant')}</p>`;
@@ -506,6 +534,32 @@ day.addEventListener('toggle', (e) => {
 }, true);
 day.addEventListener('click', async (e) => {
   if (e.target.closest('[data-retry]')) loadDay();
+  if (e.target.closest('[data-month]')) {
+    monthView.open = !monthView.open;
+    e.target.closest('[data-month]').setAttribute('aria-expanded', String(monthView.open));
+    if (monthView.open && !monthView.month) monthView.month = window.CortexCal.monthOf(new Date());
+    const box = day.querySelector('.dmonth');
+    if (box) box.remove(); else e.target.closest('.dhead').insertAdjacentHTML('afterend', monthHtml());
+    if (monthView.open) loadMonth();
+    return;
+  }
+  const shift = e.target.closest('[data-mshift]');
+  if (shift) {
+    monthView.month = window.CortexCal.shiftMonth(monthView.month, Number(shift.dataset.mshift));
+    monthView.days = null;
+    drawMonth();
+    loadMonth();
+    return;
+  }
+  const md = e.target.closest('.dmgrid [data-day]');
+  if (md) {
+    const d = md.dataset.day;
+    const id = monthView.days?.[d]?.note;
+    if (id) { setView('notes'); openNoteView(id); return; }
+    if (d === T.ymd(new Date())) { setView('notes'); $('#ntoday').click(); return; } // today: « Pas encore de journal », a quick note begins it
+    toast(`Pas de note du jour le ${window.CortexCal.dayShort(d)}.`, 2500);
+    return;
+  }
   const plan = e.target.closest('[data-plan]');
   if (plan) {
     const x = dayExams[plan.dataset.plan];

@@ -21,7 +21,7 @@ async function loadNotes() {
   renderTree();
   renderTags();
   renderRecent();
-  if (!$('#viewJournal').classList.contains('hidden')) renderJournal();
+  journalChanged(); // the calendar of the journal, once the changes stop (public/app/journal.js)
 }
 function resolve(target) {
   if (!target) return null;
