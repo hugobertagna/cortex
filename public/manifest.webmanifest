@@ -6,6 +6,11 @@
   "display": "standalone",
   "background_color": "#0f1115",
   "theme_color": "#0f1115",
+  "share_target": {
+    "action": "/m.html",
+    "method": "GET",
+    "params": { "title": "title", "text": "text", "url": "url" }
+  },
   "icons": [
     {
       "src": "/icon.svg",

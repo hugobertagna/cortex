@@ -233,6 +233,13 @@
   /* photos: taken from the box at the bottom, shown in the note, at full screen on a tap (--scrim: black in both themes) */
   #cam, #gal { width: 44px; height: 44px; flex: none; }
   .pup { display: flex; flex-direction: column; gap: 6px; padding: 8px 14px; border-top: 1px solid var(--line); background: var(--card); color: var(--fg2); font-size: 14px; }
+  /* « Lire plus tard » : a link in the box of the Notes view, the page kept (POST /api/read-later) */
+  .keep { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px 14px; border-top: 1px solid var(--line); background: var(--card); color: var(--fg2); font-size: 14px; }
+  .keep span { flex: 1 1 100%; }
+  .keep #keepNote { margin-left: auto; }
+  .keep button { min-height: 40px; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); font: inherit; font-size: 14px; }
+  .keep #keepGo { border-color: var(--accent); background: var(--accent); color: var(--on-accent); font-weight: 600; }
+  .keep button:disabled { opacity: .6; }
   .pup progress { width: 100%; height: 6px; appearance: none; -webkit-appearance: none; border: 0; border-radius: 3px; background: var(--line); overflow: hidden; accent-color: var(--accent); }
   .pup progress::-webkit-progress-bar { background: var(--line); border-radius: 3px; }
   .pup progress::-webkit-progress-value { background: var(--accent); border-radius: 3px; }
@@ -262,7 +269,7 @@
     <input id="nq" type="search" placeholder="Chercher dans mes notes" aria-label="Chercher dans mes notes, mails et agenda" autocomplete="off" enterkeyhint="search">
     <div class="nrow"><h2 id="nhead" class="nhead" aria-live="polite">Modifiées récemment</h2><button type="button" id="ntoday">Journal du jour</button></div>
     <div id="nlist" class="nlist"></div>
-    <p class="dnote">La case du bas ajoute une note rapide à ton journal du jour, à l'écrit, au micro ou en photo (un tableau, un polycopié : le texte de la case en devient la légende).</p>
+    <p class="dnote">La case du bas ajoute une note rapide à ton journal du jour, à l'écrit, au micro ou en photo (un tableau, un polycopié : le texte de la case en devient la légende). Un lien collé garde la page pour la lire plus tard.</p>
   </div>
   <article id="nread" aria-labelledby="ntitle" hidden>
     <div class="nbar">
@@ -286,6 +293,7 @@
   <p class="dnote">Gardées sur le PC qui fait tourner Cortex, hors du dossier de notes.</p>
 </section>
 <div id="pup" class="pup" role="status" aria-live="polite" hidden><span id="pupText"></span><progress id="pupBar" max="100"></progress></div>
+<div id="keep" class="keep" hidden><span id="keepText">Un lien : Cortex peut garder la page dans tes notes, pour la lire plus tard.</span><button type="button" id="keepNote">Noter le lien</button><button type="button" id="keepGo">Garder la page</button></div>
 <form id="f">
   <button type="button" class="icon" id="mic" title="Parler" aria-label="Dicter ta question">🎙</button>
   <button type="button" class="icon" id="cam" title="Prendre une photo pour le journal du jour (le texte de la case en devient la légende)" aria-label="Prendre une photo" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h2.2l1.6-2.2h5.4L16.3 7h2.2A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z"/><circle cx="12" cy="12.6" r="3.4"/></svg></button>

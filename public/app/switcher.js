@@ -63,6 +63,7 @@ const NOTE_ICON = '<svg class="ico" viewBox="0 0 24 24"><path d="M14 3H6a1 1 0 0
 // the commands the switcher also offers, found by one of their words (typed from the start: « bil », « semaine »)
 const SW_COMMANDS = [
   { label: 'Bilan de la semaine', words: ['bilan', 'semaine', 'revue', 'hebdo'], run: () => openWeekly() },
+  { label: 'Lire plus tard…', words: ['lire', 'plus', 'tard', 'page', 'web', 'lien', 'article', 'garder'], icon: 'globe', run: () => openReadLater() },
 ];
 const swCommands = (q) => {
   const w = q.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').split(/\s+/).filter(Boolean);
@@ -76,7 +77,7 @@ function renderSwitcher() {
   if (q && !resolve(q)) items.push({ create: q });
   sw.items = items; sw.sel = 0;
   $('#switcherList').innerHTML = (!q ? '<div class="sw-hint">Récents · tape pour chercher notes et dossiers</div>' : '') + items.map((it, i) => it.cmd
-    ? `<div class="sw-item cmd ${i === 0 ? 'sel' : ''}" data-i="${i}">${icon('calendar')}${esc(it.cmd.label)}<small>Commande</small></div>`
+    ? `<div class="sw-item cmd ${i === 0 ? 'sel' : ''}" data-i="${i}">${icon(it.cmd.icon || 'calendar')}${esc(it.cmd.label)}<small>Commande</small></div>`
     : it.create
     ? `<div class="sw-item create ${i === 0 ? 'sel' : ''}" data-i="${i}">+ Créer la note « ${esc(it.create)} »</div>`
     : it.folder

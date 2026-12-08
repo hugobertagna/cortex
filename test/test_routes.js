@@ -34,6 +34,7 @@ const REFUSED = [
   ['POST', '/api/daily', { date: '2026-12-25' }, "L'assistant ne crée pas de note du jour : il propose une note sur une carte."],
   ['POST', '/api/capture', { text: 'écrit par le modèle' }, "L'assistant n'écrit pas de note rapide : il propose une note sur une carte."],
   ['POST', '/api/capture/photo', { data: 'iVBORw0KGgo=' }, "L'assistant n'ajoute pas de photo au journal : seul l'utilisateur en prend une."],
+  ['POST', '/api/read-later', { url: 'https://exemple.fr/' }, "L'assistant ne garde pas de page web dans les notes : seul l'utilisateur en enregistre une."],
   ['POST', '/api/weekly/card', { week: '2026-12-07' }, "L'assistant lit le bilan (weekly_review) et propose sa note sur une carte : c'est l'utilisateur qui l'enregistre."],
   ['POST', '/api/ocr/install', {}, "Seul l'utilisateur installe la reconnaissance du texte."],
   ['POST', '/api/ocr/cancel', {}, "Seul l'utilisateur arrête l'installation."],

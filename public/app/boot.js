@@ -9,7 +9,7 @@ $('#btnDaily').addEventListener('click', openDaily);
 $('#btnGraph').addEventListener('click', () => ($('#graphView').classList.contains('hidden') ? openGraph() : $('#gClose').click()));
 $('#emptyView').addEventListener('click', (e) => {
   const a = e.target.closest('[data-action]')?.dataset.action;
-  if (a === 'new') openNewModal(); else if (a === 'graph') openGraph(); else if (a === 'daily') openDaily(); else if (a === 'weekly') openWeekly();
+  if (a === 'new') openNewModal(); else if (a === 'graph') openGraph(); else if (a === 'daily') openDaily(); else if (a === 'weekly') openWeekly(); else if (a === 'read-later') openReadLater();
 });
 function setPanel(on) {
   state.panel = on;
