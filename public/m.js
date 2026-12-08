@@ -342,7 +342,7 @@ let dayRows = [];
 let dayExams = []; // the tests on screen, by data-plan / data-quiz / data-cards
 let dayDecks = []; // the decks of flashcards on screen, by data-deck
 const lessonsOpen = new Set(); // the days whose lessons are shown, kept when the view is drawn again
-const submit = (text) => (state.view === 'day' ? addTask(text) : state.view === 'notes' ? capture(text) : send(text));
+const submit = (text) => (state.view === 'day' ? addTask(text) : state.view === 'notes' ? (isLink(text) ? keepPage(text) : capture(text)) : send(text));
 // what the box at the bottom does in each view: [placeholder, its name, the button, the button's name, the mic's name]
 const BOX = {
   chat: ['Demande à ton cerveau…', 'Ta question', '↑', 'Envoyer', 'Dicter ta question'],
@@ -350,7 +350,10 @@ const BOX = {
   notes: ['Note rapide…', 'Note rapide, ajoutée à ton journal du jour', '＋', 'Ajouter au journal du jour', 'Dicter une note rapide'],
 };
 // the button of the box waits for what the view on screen is doing: an answer of the assistant does not hold a quick note
-function sendState() { $('#send').disabled = state.view === 'chat' ? state.busy : state.view === 'notes' ? Boolean(state.capturing) : false; }
+function sendState() {
+  $('#send').disabled = state.view === 'chat' ? state.busy : state.view === 'notes' ? Boolean(state.capturing || state.keeping) : false;
+  keepState();
+}
 function setView(v) {
   closeConvs();
   closeReview();
@@ -389,6 +392,33 @@ function warnings(list) {
   return window.CortexErrors.troubles(list).map((t) => `<div class="dwarn"><div><b>${esc(t.label)}</b> ${esc(t.text)}`
     + (t.action === 'sync' ? `<button type="button" data-sync="${esc(t.id)}">Réessayer</button>` : '<small style="display:block;margin-top:4px;color:var(--fg3)">À réparer dans Cortex sur ton PC (fenêtre Comptes).</small>')
     + '</div></div>').join('');
+}
+// « Mois »: the calendar of the daily notes (public/journal-cal.js, GET /api/journal/month), read only: a day with a note
+// opens it in the view Notes; the phone never creates the note of another day (it writes one line in today's)
+const monthView = { open: false, month: null, days: null };
+function monthHtml() {
+  if (!monthView.open) return '';
+  const C = window.CortexCal;
+  const m = monthView.month;
+  return `<div class="dmonth" id="dmonth"><div class="dmnav"><button type="button" data-mshift="-1" aria-label="Mois précédent">‹</button>`
+    + `<b aria-live="polite">${esc(C.monthLabel(m))}</b><button type="button" data-mshift="1" aria-label="Mois suivant">›</button></div>`
+    + (monthView.days ? `<div class="dmgrid" role="group" aria-label="Notes du jour de ${esc(C.monthLabel(m))}">${C.gridHtml({ month: m, days: monthView.days, today: T.ymd(new Date()) })}</div>`
+      : `<p class="dnote">${monthView.error ? esc(monthView.error) : 'Chargement…'}</p>`)
+    + '<p class="dmlegend"><i class="nd"></i>note du jour <i class="hw"></i>devoir <i class="ex"></i>contrôle <i class="off"></i>férié, vacances</p></div>';
+}
+const drawMonth = () => { const box = day.querySelector('.dmonth'); if (box) box.outerHTML = monthHtml(); };
+async function loadMonth() {
+  const m = monthView.month;
+  try {
+    const r = await getJson('/api/journal/month?month=' + m, { headers: { 'X-Cortex': '1' } });
+    if (monthView.month !== m) return;
+    monthView.days = r.days || {};
+    monthView.error = '';
+  } catch (e) {
+    if (e.name === 'AbortError' || monthView.month !== m) return;
+    monthView.error = said(e).message;
+  }
+  drawMonth();
 }
 async function loadDay() {
   const td = T.ymd(new Date());
@@ -429,7 +459,8 @@ async function loadDay() {
     return `<details class="dles" data-day="${ymd}"${lessonsOpen.has(ymd) ? ' open' : ''}><summary class="drow"><span class="tm">${hm(list[0].start)}</span><span class="tx">${list.length} cours jusqu'à ${hm(end)}<small>${esc(names.slice(0, 4).join(', ') + (names.length > 4 ? '…' : ''))}</small></span></summary>`
       + list.map((e) => event(e, ymd)).join('') + '</details>';
   };
-  let html = `<h2>${esc(now.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }))}</h2>`;
+  let html = `<div class="dhead"><h2>${esc(now.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }))}</h2>`
+    + `<button type="button" class="dmbtn" data-month aria-expanded="${monthView.open}" aria-controls="dmonth">Mois</button></div>${monthHtml()}`;
   const dueToday = open.filter((t) => t.due === td).length;
   const ferie = holidays.get(td);
   html += `<p class="sum">${ferie ? `<span class="hol">Férié · ${esc(ferie)}</span> · ` : ''}${[late.length ? `${late.length} en retard` : '', dueToday ? `${dueToday} à faire aujourd'hui` : ''].filter(Boolean).join(' · ') || (open.length ? `${open.length} tâche${open.length > 1 ? 's' : ''} en attente` : 'Rien à faire pour l\'instant')}</p>`;
@@ -506,6 +537,32 @@ day.addEventListener('toggle', (e) => {
 }, true);
 day.addEventListener('click', async (e) => {
   if (e.target.closest('[data-retry]')) loadDay();
+  if (e.target.closest('[data-month]')) {
+    monthView.open = !monthView.open;
+    e.target.closest('[data-month]').setAttribute('aria-expanded', String(monthView.open));
+    if (monthView.open && !monthView.month) monthView.month = window.CortexCal.monthOf(new Date());
+    const box = day.querySelector('.dmonth');
+    if (box) box.remove(); else e.target.closest('.dhead').insertAdjacentHTML('afterend', monthHtml());
+    if (monthView.open) loadMonth();
+    return;
+  }
+  const shift = e.target.closest('[data-mshift]');
+  if (shift) {
+    monthView.month = window.CortexCal.shiftMonth(monthView.month, Number(shift.dataset.mshift));
+    monthView.days = null;
+    drawMonth();
+    loadMonth();
+    return;
+  }
+  const md = e.target.closest('.dmgrid [data-day]');
+  if (md) {
+    const d = md.dataset.day;
+    const id = monthView.days?.[d]?.note;
+    if (id) { setView('notes'); openNoteView(id); return; }
+    if (d === T.ymd(new Date())) { setView('notes'); $('#ntoday').click(); return; } // today: « Pas encore de journal », a quick note begins it
+    toast(`Pas de note du jour le ${window.CortexCal.dayShort(d)}.`, 2500);
+    return;
+  }
   const plan = e.target.closest('[data-plan]');
   if (plan) {
     const x = dayExams[plan.dataset.plan];
@@ -797,7 +854,9 @@ const notes = $('#notes');
 const nq = $('#nq');
 const nlist = $('#nlist');
 const nbody = $('#nbody');
-const nstate = { timer: null, seq: 0, read: 0, open: null, lines: [], busy: false, live: null, today: null };
+const Review = window.CortexReview; // « Réviser ce document » (public/review.js)
+const nrev = { st: null }; // where the note on screen stands for it (lib/review.js)
+const nstate = { timer: null, seq: 0, read: 0, open: null, lines: [], busy: false, live: null, today: null, queries: [], qcache: new Map() };
 const KIND = { pdf: 'PDF', mail: 'Mail', event: 'Agenda', drive: 'Google Drive', remote: 'Sur ton autre PC' };
 const DOC_KIND = { docx: 'Word', doc: 'Word', odt: 'Texte', rtf: 'Texte', xlsx: 'Excel', xls: 'Excel', ods: 'Tableur', pptx: 'PowerPoint', ppt: 'PowerPoint', odp: 'Présentation', txt: 'Texte', csv: 'Tableau', png: 'Image', jpg: 'Image', jpeg: 'Image', webp: 'Image' }; // a picture: its text recognized on the PC (lib/ocr.js)
 const kindLabel = (kind, id) => (kind === 'doc' ? DOC_KIND[(/\.(\w+)$/.exec(id) || [])[1]?.toLowerCase()] || 'Document' : KIND[kind] || '');
@@ -806,6 +865,8 @@ const IMG = /\.(png|jpe?g|gif|webp|svg|bmp|avif)$/i;
 const TICK = ''; // a task line's number travels through Markdown between these two private characters
 const TICK_END = '';
 const TICK_RE = new RegExp(`${TICK}(\\d+)${TICK_END}`);
+const QMARK = '\uE002'; // an automatic list of the note: its number, alone on a line, between these two
+const QMARK_END = '\uE003';
 
 // an excerpt of the search, its words highlighted: every piece of text escaped, only <mark> is ours
 function hiHtml(h) {
@@ -864,7 +925,8 @@ function notesChanged(ids) {
   clearTimeout(nstate.live);
   nstate.live = setTimeout(() => {
     if (!reading()) { if (!nq.value.trim()) findNotes(); return; }
-    if (nstate.open && !nstate.busy && (!ids || !ids.length || ids.includes(nstate.open.id))) openNoteView(nstate.open.id, { push: false, quiet: true });
+    nstate.qcache.clear(); // the automatic lists are asked again
+    if (nstate.open && !nstate.busy && (!ids || !ids.length || ids.includes(nstate.open.id) || nstate.queries.length)) openNoteView(nstate.open.id, { push: false, quiet: true });
   }, 400);
 }
 
@@ -910,10 +972,19 @@ function noteHtml(n) {
   let start = 0;
   if (lines[0] === '---') { const end = lines.indexOf('---', 1); if (end > 0) start = end + 1; } // the properties are not shown
   const out = [];
+  const queries = []; // the automatic lists (```dataview, ```tasks): a mark here, drawn by fillQueries
   let fence = ''; // the code block open: its fence
   for (let i = start; i < lines.length; i++) {
     let l = lines[i];
     const f = /^\s*(`{3,}|~{3,})/.exec(l);
+    const lang = f && !fence ? /^\s*(?:`{3,}|~{3,})\s*(\w+)\s*$/.exec(l)?.[1] : null;
+    const close = lang && CortexQuery.LANGS.includes(lang) ? lines.findIndex((x, j) => j > i && x.trim().startsWith(f[1])) : -1;
+    if (close > 0) {
+      queries.push({ lang, source: lines.slice(i + 1, close).join('\n') });
+      out.push('', `${QMARK}${queries.length - 1}${QMARK_END}`, '');
+      i = close;
+      continue;
+    }
     if (f && (!fence || f[1].startsWith(fence))) { fence = fence ? '' : f[1]; out.push(l); continue; }
     if (fence) { out.push(l); continue; }
     // a task the user may tick (lib/tasks.js: a note of the folder of notes): its line number goes with it
@@ -927,6 +998,16 @@ function noteHtml(n) {
   const box = tpl.content;
   const own = box.ownerDocument;
   if (n.id) noteImages(box, n.id);
+  box.querySelectorAll('p').forEach((para) => {
+    const m = new RegExp(`^${QMARK}(\\d+)${QMARK_END}$`).exec(para.textContent.trim());
+    if (!m || !queries[Number(m[1])]) return;
+    const q = own.createElement('div');
+    q.className = 'qbox';
+    q.dataset.q = m[1];
+    q.innerHTML = CortexQuery.html(null);
+    para.replaceWith(q);
+  });
+  nstate.queries = queries;
   box.querySelectorAll('input').forEach((cb) => {
     if (cb.type !== 'checkbox') { cb.remove(); return; }
     const t = cb.nextSibling;
@@ -994,6 +1075,7 @@ async function openNoteView(id, { push = true, quiet = false, absent = false } =
   const seq = ++nstate.read;
   $('#nfind').hidden = true;
   $('#nread').hidden = false;
+  if (!quiet || absent) { $('#nrev').hidden = true; $('#nrevNote').hidden = true; nrev.st = null; } // « Réviser » comes back with this note's state
   if (!quiet) {
     $('#ntitle').textContent = String(id).split('/').pop();
     $('#nwhere').textContent = '';
@@ -1006,6 +1088,7 @@ async function openNoteView(id, { push = true, quiet = false, absent = false } =
     if (seq !== nstate.read || e.name === 'AbortError') return;
     nstate.open = null;
     nbody.dataset.id = id;
+    $('#nrev').hidden = true; $('#nrevNote').hidden = true; nrev.st = null;
     nbody.innerHTML = e.status === 404 ? (id === nstate.today ? NO_JOURNAL : missing(id)) : info('Cette note ne se charge pas', said(e).message, ' <button type="button" data-nreload>Réessayer</button>');
     return;
   }
@@ -1016,14 +1099,45 @@ async function openNoteView(id, { push = true, quiet = false, absent = false } =
   nbody.dataset.id = n.id;
   $('#ntitle').textContent = n.title || n.id.split('/').pop();
   $('#nwhere').textContent = [kindLabel(n.kind || 'md', n.id), folderOf(n.id) || 'dossier de notes', n.mtime && n.kind !== 'event' && n.kind !== 'mail' ? 'modifiée ' + dayTime(n.mtime) : ''].filter(Boolean).join(' · ');
+  nstate.queries = [];
   nbody.innerHTML = bodyHtml(n);
+  phoneReview(n, seq);
+  fillQueries(n.id);
   if (quiet) $('#nread').scrollTop = top; // drawn again in place (a box ticked, a change on the PC)
   else { $('#nread').scrollTop = 0; $('#ntitle').focus({ preventScroll: true }); }
 }
+// « Réviser ce document », « Interroge-moi » (public/review.js): only when the PC already has its text (lib/review.js
+// says where it stands); the recognition of a scan and « Lire ce fichier » are done on the PC, never from here
+async function phoneReview(n, seq) {
+  const hide = () => { nrev.st = null; $('#nrev').hidden = true; $('#nrevNote').hidden = true; };
+  if (!['md', 'pdf', 'doc'].includes(n.kind || 'md')) { hide(); return; }
+  let st = null;
+  try { st = await getJson('/api/flashcards/document?id=' + encodeURIComponent(n.id)); } catch { /* no button */ }
+  if (seq !== nstate.read) return; // another note meanwhile
+  if (!st) { hide(); return; }
+  nrev.st = st;
+  $('#nrev').hidden = st.state !== 'ready';
+  const say = Review.phoneNote(st);
+  $('#nrevNote').hidden = !say;
+  $('#nrevNote').textContent = say;
+}
+$('#nrev').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  const st = nrev.st;
+  if (!b || !st || st.state !== 'ready') return;
+  const text = b.id === 'nquiz' ? Review.quizPrompt(st) : Review.reviewPrompt(st);
+  if (q.value.trim() && q.value.trim() !== text) { toast('Envoie d\'abord ta question en cours, ou efface-la.', 3500); return; }
+  setView('chat');
+  // the assistant still answers: the request waits in the box (send() would drop it)
+  if (state.busy) { q.value = text; grow(); toast("L'assistant répond encore : ta demande t'attend dans la case.", 3500); return; }
+  send(text);
+});
 // a link of the note: the note it points to, as Cortex resolved it from the note's own folder (else asked by its name)
 nbody.addEventListener('click', (e) => {
   const ph = e.target.closest('.nphoto');
   if (ph) { showPhoto(ph.querySelector('img')); return; }
+  const qa = e.target.closest('.qbox [data-qnote]');
+  if (qa) { e.preventDefault(); openNoteView(qa.dataset.qnote); return; }
   const a = e.target.closest('a.wl');
   if (a) {
     e.preventDefault();
@@ -1043,8 +1157,30 @@ nbody.addEventListener('click', (e) => {
   }
   if (e.target.closest('[data-nreload]')) openNoteView(nbody.dataset.id, { push: false });
 });
+// the automatic lists of the note (```dataview, ```tasks: lib/query.js), computed on the PC (POST /api/query: the
+// notes it has already read) and drawn by public/query-view.js; kept until a change on the PC (notesChanged)
+function fillQueries(from) {
+  const seq = nstate.read;
+  nbody.querySelectorAll('.qbox[data-q]').forEach(async (box) => {
+    const q = nstate.queries[Number(box.dataset.q)];
+    if (!q) return;
+    const key = [q.lang, from, q.source].join('\u0000');
+    let r = nstate.qcache.get(key);
+    if (!r) {
+      try { r = await post('/api/query', { lang: q.lang, source: q.source, from }); nstate.qcache.set(key, r); } catch (e) {
+        if (e.status === 401) { location.replace('/login.html'); return; }
+        r = { ok: false, message: said(e).message };
+      }
+    }
+    if (seq !== nstate.read || !box.isConnected) return;
+    box.qresult = r;
+    box.innerHTML = CortexQuery.html(r, { tick: true, today: T.ymd(new Date()) });
+  });
+}
 // a box ticked: the same route as « Aujourd'hui » (lib/tasks.js checks that the line has not changed meanwhile)
 nbody.addEventListener('change', async (e) => {
+  const qcb = e.target.closest('.qbox input[data-qtask]');
+  if (qcb) { tickQuery(qcb); return; }
   const cb = e.target.closest('input[data-line]');
   const n = nstate.open;
   if (!cb || !n || nstate.busy) return;
@@ -1061,6 +1197,25 @@ nbody.addEventListener('change', async (e) => {
   nstate.busy = false;
   openNoteView(n.id, { push: false, quiet: true }); // the line as written now (its ✅ date), or as it is after a change on the PC
 });
+// a task of an automatic list: ticked in its own note
+async function tickQuery(cb) {
+  const box = cb.closest('.qbox');
+  const t = CortexQuery.tasksOf(box.qresult)[Number(cb.dataset.qtask)];
+  const n = nstate.open;
+  if (!t || !n || nstate.busy) return;
+  nstate.busy = true;
+  nbody.querySelectorAll('input[data-line], input[data-qtask]').forEach((x) => { x.disabled = true; });
+  try {
+    await post('/api/tasks/toggle', { note: t.note, line: t.line, raw: t.raw, done: cb.checked });
+    toast(cb.checked ? 'Tâche cochée' : 'Tâche décochée', 1200);
+  } catch (err) {
+    if (err.status === 401) { location.replace('/login.html'); return; }
+    toast(said(err).message, 5000);
+  }
+  nstate.busy = false;
+  nstate.qcache.clear();
+  openNoteView(n.id, { push: false, quiet: true });
+}
 nlist.addEventListener('click', (e) => {
   const it = e.target.closest('[data-nid]');
   if (it) { openNoteView(it.dataset.nid); return; }
@@ -1110,6 +1265,52 @@ async function capture(text) {
     sendState();
   }
 }
+// ---------- Lire plus tard : a link pasted in the box of the Notes view, the page kept in « Lire plus tard/ » (lib/read-later.js) ----------
+// The PC fetches the page (never an address of its own network), writes it as a note and adds its line to the journal.
+const isLink = (s) => /^https?:\/\/[^\s<>"]+$/i.test(String(s || '').trim());
+function keepState() {
+  const show = state.view === 'notes' && isLink(q.value);
+  $('#keep').hidden = !show;
+  $('#keepGo').disabled = $('#keepNote').disabled = Boolean(state.keeping || state.capturing);
+  $('#keepGo').textContent = state.keeping ? 'Lecture de la page…' : 'Garder la page';
+  $('#send').setAttribute('aria-label', show ? 'Garder la page' : BOX[state.view][3]);
+}
+async function keepPage(text) {
+  const url = String(text || '').trim();
+  if (!isLink(url) || state.keeping) return;
+  state.keeping = true;
+  sendState();
+  try {
+    const r = await post('/api/read-later', { url });
+    q.value = '';
+    grow();
+    toast(`Page gardée dans « Lire plus tard » : ${r.title}`, 4000);
+    if (r.journal) journalWritten(r.journal);
+    else if (!reading() && !nq.value.trim()) findNotes();
+  } catch (e) {
+    if (e.status === 401) { location.replace('/login.html'); return; }
+    toast(said(e).message, 7000); // the link stays in the box
+  } finally {
+    state.keeping = false;
+    sendState();
+  }
+}
+// shared from another app (Android, Cortex installed on the home screen: share_target of manifest.webmanifest): the link
+// goes in the box of the Notes view, « Garder la page » proposed; nothing is fetched before the user's tap
+function sharedLink() {
+  const p = new URLSearchParams(location.search);
+  if (!p.has('url') && !p.has('text')) return;
+  history.replaceState(history.state, '', location.pathname); // a reload does not paste it again
+  const found = [p.get('url'), ...String(p.get('text') || '').split(/\s+/)].map((x) => String(x || '').trim()).find(isLink);
+  if (!found) return;
+  if (state.view !== 'notes') setView('notes');
+  q.value = found;
+  grow();
+  keepState();
+}
+$('#keepGo').addEventListener('click', () => keepPage(q.value));
+$('#keepNote').addEventListener('click', () => capture(q.value)); // the link only, as a quick note
+
 // a quick note or a photo just written: the journal on screen drawn again (created a moment ago or not), or the list
 function journalWritten(id) {
   nstate.today = id;
@@ -1250,7 +1451,7 @@ nbody.addEventListener('error', (e) => {
 
 // ---------- boutons ----------
 $('#f').addEventListener('submit', (e) => { e.preventDefault(); submit(q.value); });
-q.addEventListener('input', grow);
+q.addEventListener('input', () => { grow(); keepState(); });
 q.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !('ontouchstart' in window)) { e.preventDefault(); submit(q.value); } });
 $('#today').addEventListener('click', () => setView(state.view === 'day' ? 'chat' : 'day'));
 $('#notesBtn').addEventListener('click', () => setView(state.view === 'notes' ? 'chat' : 'notes'));
@@ -1272,6 +1473,7 @@ if (!Rec) $('#mic').title = 'Dictée : utilise le micro du clavier';
 setSpeak(state.speak);
 empty();
 setView(state.view);
+sharedLink();
 if (state.view === 'notes' && history.state?.note) openNoteView(history.state.note, { push: false, absent: history.state.absent || false }); // the page reloaded on a note
 listen();
 restoreChat();

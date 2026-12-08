@@ -4,7 +4,8 @@
    the tests to come with « Prévoir les révisions », « Interroge-moi » and « Créer des fiches ».
    Flashcards (lib/flashcards.js, public/flashcards.js): the decks and what waits today, « Réviser » opens the review.
    Uses the globals of the page (public/app/, loaded before): $, $$, esc, api, toast, toastError, openNote, openAccounts, evDays, askAssistant, openReview,
-   openWeekly, weeklyTime, weeklyDefault. */
+   openWeekly, weeklyTime, weeklyDefault.
+   « À lire » : the pages kept by « Lire plus tard » (lib/read-later.js recent, in /api/dashboard), opened as notes. */
 (() => {
   const T = window.CortexTasks;
   const S = window.CortexSchool;
@@ -132,6 +133,7 @@
 
     renderExams(d.exams || [], td);
     renderCards(d.flashcards);
+    renderRead(d.readLater || []);
     renderWeek(d, td, now, late);
     renderHomework(tasks.filter((t) => t.kind === 'devoir' && fresh(t)), td);
     renderTasks(tasks.filter((t) => t.kind !== 'devoir' && fresh(t)), td);
@@ -209,6 +211,13 @@
         + `<div class="xbody"><span class="xtitle">${esc(d.name)}</span><span class="xdate">${esc(F.deckLine(d))}</span></div>`
         + `<div class="xacts"><button type="button" class="btn-ghost small" data-fc-go${n ? '' : ' disabled'}>Réviser</button></div></div>`;
     }).join('');
+  }
+
+  // ---------- « À lire » : the 5 pages kept last (« Lire plus tard/ »), a click opens the note ----------
+  function renderRead(list) {
+    $('#dashReadBlock').classList.toggle('hidden', !list.length);
+    $('#dashRead').innerHTML = list.map((r) => `<div class="xrow"><span class="xwhen">${r.saved ? esc(fmt(dayOf(r.saved), { day: 'numeric', month: 'short' })) : ''}</span>`
+      + `<div class="xbody"><button type="button" class="xtitle" data-note="${esc(r.id)}">${esc(r.title)}</button>${r.site ? `<span class="xdate">${esc(r.site)}</span>` : ''}</div><div class="xacts"></div></div>`).join('');
   }
 
   function renderWeek(d, td, now, late) {

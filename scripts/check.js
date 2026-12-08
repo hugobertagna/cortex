@@ -58,11 +58,12 @@ const get = async (u) => { const r = await fetch(`http://127.0.0.1:${port}${u}`,
   await get('/api/machines');
   await get('/api/conflicts');
   // the Word editor bundle is built by `npm run build:editor` (postinstall); without it the editor cannot open
-  for (const f of ['docx-editor.js', 'docx-editor.css']) {
+  // and the drawing editor's (Excalidraw), with a font of its own (never fetched from the internet)
+  for (const f of ['docx-editor.js', 'docx-editor.css', 'excalidraw/draw-editor.js', 'excalidraw/draw-editor.css']) {
     const r = await fetch(`http://127.0.0.1:${port}/vendor/${f}`);
     if (!r.ok) throw new Error(`/vendor/${f} → ${r.status} (npm run build:editor)`);
   }
-  console.log('serveur OK (démarrage, secret local, notes, recherche, graphe, sources, éditeur Word)');
+  console.log('serveur OK (démarrage, secret local, notes, recherche, graphe, sources, éditeurs Word et schémas)');
 })().then(() => 0, (e) => { console.error('ÉCHEC :', e.message, '\n' + log); return 1; }).then((code) => {
   // let the server process end before this one does (Windows aborts on a pipe still closing)
   process.exitCode = code;

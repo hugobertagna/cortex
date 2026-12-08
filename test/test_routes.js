@@ -31,14 +31,18 @@ const REFUSED = [
   ['POST', '/api/reminders/shown', { id: 'x' }, 'Seule la page montre les rappels.'],
   ['POST', '/api/reminders/settings', { on: false }, "Seul l'utilisateur règle ses rappels."],
   ['POST', '/api/flashcards/review', { note: 'Idées', key: 'x', grade: 'easy' }, "Seul l'utilisateur révise ses fiches : l'assistant en prépare sur une carte « Note »."],
+  ['POST', '/api/daily', { date: '2026-12-25' }, "L'assistant ne crée pas de note du jour : il propose une note sur une carte."],
   ['POST', '/api/capture', { text: 'écrit par le modèle' }, "L'assistant n'écrit pas de note rapide : il propose une note sur une carte."],
   ['POST', '/api/capture/photo', { data: 'iVBORw0KGgo=' }, "L'assistant n'ajoute pas de photo au journal : seul l'utilisateur en prend une."],
+  ['POST', '/api/read-later', { url: 'https://exemple.fr/' }, "L'assistant ne garde pas de page web dans les notes : seul l'utilisateur en enregistre une."],
   ['POST', '/api/weekly/card', { week: '2026-12-07' }, "L'assistant lit le bilan (weekly_review) et propose sa note sur une carte : c'est l'utilisateur qui l'enregistre."],
   ['POST', '/api/ocr/install', {}, "Seul l'utilisateur installe la reconnaissance du texte."],
   ['POST', '/api/ocr/cancel', {}, "Seul l'utilisateur arrête l'installation."],
   ['POST', '/api/ocr/remove', {}, "Seul l'utilisateur retire la reconnaissance du texte."],
   ['POST', '/api/ocr/settings', { auto: false }, "Seul l'utilisateur règle la reconnaissance du texte."],
   ['POST', '/api/ocr/recognize', { id: 'Idées' }, "L'assistant ne lance pas la reconnaissance : l'utilisateur la demande sur le fichier."],
+  ['PUT', '/api/drawing', { id: 'Idées.excalidraw', scene: { type: 'excalidraw', elements: [] } }, "L'assistant ne dessine pas dans les schémas : c'est l'utilisateur qui les modifie."],
+  ['POST', '/api/drawing/new', { name: 'Schéma' }, "L'assistant ne crée pas de schéma : c'est l'utilisateur qui le fait."],
 ];
 
 // the guarded routes, as the code has them: `if (p === '…' && m === '…') {` then (after comments) the refusal

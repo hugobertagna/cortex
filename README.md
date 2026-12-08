@@ -62,6 +62,7 @@ Tout reste en fichiers `.md` (et `.pdf`) sur ton disque : aucun compte obligatoi
 | 📎 **Documents** | Word (.docx), Excel (.xlsx), PowerPoint (.pptx), LibreOffice (.odt/.ods/.odp), .txt et .csv des dossiers branchés sont lus comme les PDF : texte affiché, cherchable, lu par l'assistant, bouton « Ouvrir dans Word/Excel… ». Les fichiers OneDrive / Google Drive « en ligne uniquement » ne sont jamais téléchargés sans ton accord. |
 | 📝 **Éditeur Word** | Les .docx s'éditent dans Cortex (enregistrement automatique, gestion des conflits), l'assistant peut modifier le Word ouvert, historique des Word et PDF avec restauration, bouton « Exporter en PDF ». |
 | 📊 **Excel et PowerPoint** | Un classeur s'ouvre dans une **grille** : on clique une cellule, on tape (nombres, dates, `=SOMME(…)` en français), c'est écrit dans le fichier, les totaux suivent ; copier-coller, annuler, onglets des feuilles. Aperçu fidèle (le fichier converti en PDF sur ton PC par Excel, PowerPoint ou LibreOffice, gardé en cache hors du dossier de notes), l'assistant peut modifier le classeur ou la présentation ouverts (cellules, formules, mise en forme, feuilles ; texte, notes, diapos), historique avec aperçu et restauration, bouton « Exporter en PDF ». Bouton **Modifier** : le fichier s'ouvre dans ONLYOFFICE, un éditeur complet en français, téléchargé une fois à ta demande et tenu à l'écart de tes notes et d'Internet ; Ctrl+S, enregistrement automatique, conflits et historique comme pour Word. |
+| ✏️ **Schémas** | Clic droit sur un dossier → **Nouveau schéma ici** (ou Ctrl+P → « Nouveau schéma ») : un schéma de SVT, de physique ou une carte mentale se dessine dans Cortex avec [Excalidraw](https://excalidraw.com) (formes, flèches, texte, crayon, images collées), enregistré tout seul (Ctrl+S aussi), avec ses versions. C'est un fichier `.excalidraw` du dossier de notes, qui s'ouvre aussi sur excalidraw.com et dans l'extension Excalidraw d'Obsidian. `![[Mon schéma]]` dans une note l'affiche en image ; un clic l'ouvre. Le texte écrit dans un schéma se retrouve par la recherche et l'assistant le lit. Rien n'est chargé d'Internet : ni police, ni bibliothèque en ligne, ni partage. |
 | ≈ **Recherche par le sens** | Optionnelle et 100 % locale : retrouve une note par son sujet même avec d'autres mots (« où sont sauvegardés mes fichiers ? » → ta note sur restic). Un modèle multilingue (~280 Mo, téléchargé une fois) tourne sur ton PC ; l'assistant s'en sert aussi. |
 | ↺ **Historique des versions** | Chaque note garde ses versions précédentes (au plus une toutes les 10 min pendant la frappe, toujours avant une modif de l'IA ou hors de Cortex) : comparaison ligne à ligne et restauration en un clic. |
 | ☑ **Tableau de bord** | La page d'accueil : ta semaine en colonnes (agenda, tâches, devoirs, retards), les devoirs par matière, les tâches par échéance, les projets et leur avancement. Ajout rapide en français (« DM de maths pour jeudi »), au clavier, à la voix ou par l'assistant. Une tâche reste une case à cocher Markdown dans tes notes (`- [ ] texte 📅 2026-12-10`, compatible Obsidian Tasks). Si un compte (Gmail, agenda, Drive) ne se met plus à jour, une ligne le dit avec le bouton qui répare : Reconnecter, Changer le mot de passe, Changer le lien ou Réessayer. |
@@ -69,8 +70,12 @@ Tout reste en fichiers `.md` (et `.pdf`) sur ton disque : aucun compte obligatoi
 | 🔔 **Rappels** | Une notification sur le PC avant un rendez-vous (15 min par défaut, réglable), le résumé de ta journée le matin (rendez-vous, devoirs, tâches en retard, contrôles, jour férié) et la veille d'un contrôle. Réglages → Rappels ; un clic sur la notification ouvre l'accueil ou la note du devoir. Rien ne quitte le PC. |
 | 🎒 **École** | Les contrôles des trois semaines à venir sur l'accueil, avec « Prévoir les révisions » et « Interroge-moi » ; les vacances scolaires de ta zone, les jours fériés, l'emploi du temps Pronote (lien iCal) dont les cours sont regroupés en une ligne par jour. |
 | 🎒 **École** | Les contrôles des trois semaines à venir sur l'accueil, avec « Prévoir les révisions », « Interroge-moi » et « Créer des fiches » ; les vacances scolaires de ta zone, les jours fériés, l'emploi du temps Pronote (lien iCal) dont les cours sont regroupés en une ligne par jour. |
+| ⇄ **Fiches de révision** | `Question::Réponse` (ou question, `?`, réponse sur plusieurs lignes) dans une note `#flashcards` : l'accueil et le téléphone disent combien de fiches revoir aujourd'hui, la révision les montre une à une avec quatre réponses (À revoir, Difficile, Bien, Facile). Répétition espacée, planning écrit dans la note au format de l'extension Obsidian *Spaced Repetition*. « Créer des fiches » sur un contrôle les fait préparer par l'assistant, et **Réviser** sur un cours (PDF, Word, photo d'un polycopié, note) en fait un résumé et des fiches. |
 | ⇄ **Fiches de révision** | `Question::Réponse` (ou question, `?`, réponse sur plusieurs lignes) dans une note `#flashcards` : l'accueil et le téléphone disent combien de fiches revoir aujourd'hui, la révision les montre une à une avec quatre réponses (À revoir, Difficile, Bien, Facile). Répétition espacée, planning écrit dans la note au format de l'extension Obsidian *Spaced Repetition*. « Créer des fiches » sur un contrôle les fait préparer par l'assistant. |
+| 🔖 **Lire plus tard** | Colle le lien d'un article, d'un cours ou d'une page Wikipédia (saisie rapide Ctrl+Alt+Espace, téléphone, Ctrl+P « lire », accueil) : la page est gardée en Markdown dans `Lire plus tard/`, sans ses images, cherchable et lisible par l'assistant ; l'accueil liste les dernières (« À lire »). |
 | 📅 **Journal** | Calendrier des notes du jour : jours avec note, jours d'activité, « ce jour-là » (notes modifiées), création d'une note pour n'importe quelle date. |
+| ⇄ **Fiches de révision** | `Question::Réponse` (ou question, `?`, réponse sur plusieurs lignes) dans une note `#flashcards` : l'accueil et le téléphone disent combien de fiches revoir aujourd'hui, la révision les montre une à une avec quatre réponses (À revoir, Difficile, Bien, Facile). Répétition espacée, planning écrit dans la note au format de l'extension Obsidian *Spaced Repetition*. « Créer des fiches » sur un contrôle les fait préparer par l'assistant. |
+| 📅 **Journal** | Calendrier des notes du jour : jours avec note (point selon la longueur), devoirs, contrôles, fériés et vacances, « ce jour-là » (notes modifiées), création d'une note pour n'importe quelle date (demandée avant). |
 | 📱 **Téléphone** | Par le mode serveur, une page faite pour le téléphone : l'assistant (à l'écrit ou à la voix), la vue Aujourd'hui, les conversations et tes **notes** : chercher au fil de la frappe (notes, PDF, documents, mails, agenda), lire une note, suivre ses `[[liens]]`, cocher ses cases, une **note rapide** tapée ou dictée et des **photos** (un tableau, un polycopié) qui s'ajoutent à ton journal du jour. |
 | 🔗 **MCP** | Serveur MCP `cortex-brain` : Claude Code, Claude Desktop ou Cursor utilisent ton cerveau comme mémoire. |
 | 💻 **Terminal intégré** | Vrai PowerShell/bash dans l'app (Ctrl+²), ouvert dans le dossier affiché. |
@@ -188,6 +193,12 @@ L'assistant lit ton tableau de bord (`list_tasks`), y ajoute une tâche ou un de
 
 Le format, si tu écris tes tâches à la main : `- [ ] Rendre le dossier ⏫ 📅 2026-12-10 #devoir`. `📅` donne l'échéance, `⏫` marque l'important, `✅ date` est ajouté quand tu coches. La note `Devoirs` range les devoirs sous un titre par matière ; une note du dossier `Projets` (ou avec `type: projet` dans son frontmatter, `statut` et `echeance` en option) est un projet.
 
+### Calendrier du journal
+
+Le panneau **Journal** (Ctrl+Maj+J) commence par le mois en cours, semaine du lundi au dimanche. Un point sous un jour dit qu'il a sa note du jour (`Journal/AAAA-MM-JJ`, ou une note nommée `AAAA-MM-JJ` dans un autre dossier, celui d'Obsidian par exemple) : petit pour une note courte, plus gros au-delà de 100 puis de 400 mots. En haut à gauche d'un jour, un repère jaune pour un devoir à rendre (pas encore coché), orange pour un contrôle ; en haut à droite, vert pour l'agenda ; les jours fériés et les vacances scolaires de ta zone sont grisés. Le survol résume le jour : « 3 devoirs · 1 contrôle · note de 240 mots ».
+
+Un clic ouvre la note du jour. Si elle n'existe pas, celle d'aujourd'hui est créée tout de suite (comme **Journal du jour**, avec ton modèle `_templates/Journal`), mais pour un autre jour Cortex demande d'abord « Créer la note du 14 décembre ? ». Ctrl+clic ouvre la note à côté. Au clavier : Tab entre dans la grille, les flèches changent de jour (de semaine en haut et en bas), Début et Fin vont au lundi et au dimanche, Page précédente et Page suivante changent de mois, Entrée ouvre. Sous la grille, le jour choisi liste son agenda et les notes modifiées ce jour-là. Sur le téléphone, le bouton **Mois** de la vue Aujourd'hui montre la même grille ; un toucher ouvre la note du jour dans la vue Notes, et le téléphone ne crée jamais la note d'un autre jour. L'assistant peut lire le mois (`GET /api/journal/month`), pas créer de note du jour.
+
 ### École : contrôles, vacances, Pronote
 
 - **Contrôles** : un devoir ou un événement appelé « Contrôle », « DS », « Interro », « Évaluation », « Bac blanc »… est repris sur l'accueil pendant les trois semaines qui le précèdent. « Prévoir les révisions » ajoute deux devoirs « Réviser : … » (trois jours avant et la veille) ; « Interroge-moi » demande à l'assistant de te faire réviser à partir de tes notes, « Créer des fiches » de préparer des fiches de révision. L'outil `my_day` les donne aussi à un assistant branché par MCP.
@@ -213,6 +224,18 @@ Dans l'application Windows, fermer la fenêtre ne quitte pas Cortex : il reste d
 
 Réglages → **Près de l'horloge** : « Garder Cortex près de l'horloge quand je ferme la fenêtre » (oui par défaut ; décoché, fermer la fenêtre quitte Cortex), « Lancer Cortex au démarrage de Windows (fenêtre cachée) » (non par défaut ; la version portable ne le propose pas : elle tourne depuis une copie dans un dossier temporaire), et le raccourci : Ctrl+Alt+Espace, Ctrl+Alt+N, Ctrl+Alt+K, Ctrl+Maj+Alt+Espace ou aucun. Si une autre application a déjà pris le raccourci, Réglages le dit : choisis-en un autre.
 
+### Lire plus tard
+
+Pour garder une page web et la lire plus tard (un article, un cours en ligne, une page Wikipédia) :
+
+- **saisie rapide** (Ctrl+Alt+Espace) : colle le lien, le mode **Lire plus tard** se choisit tout seul (Tab passe à Tâche ou Note rapide), Entrée l'enregistre ;
+- **téléphone**, vue **Notes** : colle le lien dans la case du bas, puis **Garder la page** (« Noter le lien » l'ajoute seulement au journal) ; sur Android, avec Cortex ajouté à l'écran d'accueil, « Partager » d'une page dans Chrome propose Cortex et met le lien dans la case ;
+- **PC** : **Lire plus tard…** en haut de l'accueil, ou Ctrl+P puis « lire ».
+
+Cortex lit la page à ce moment-là, depuis le PC, et l'écrit dans `Lire plus tard/<titre>.md` (jamais par-dessus une note : « (2) ») : en tête, `source:` (le lien), `saved:` (la date) et l'étiquette `#lire-plus-tard`, puis le titre et le texte principal en Markdown simple (titres, paragraphes, listes, liens). Menus, pieds de page, scripts et images ne sont pas gardés : une image devient « [image : sa description] », et la note ne charge jamais rien d'Internet. Une ligne `- 14:03 [[Lire plus tard/…]]` s'ajoute au journal du jour. Le bloc **À lire** de l'accueil montre les cinq dernières pages gardées.
+
+Seule une page publique est lue : http ou https, ports habituels, jamais une adresse de ce PC, de ta box, d'un NAS ou d'un réseau d'entreprise (aussi après une redirection) ; 5 Mo et 15 secondes au plus, une page HTML ou texte seulement (pas un PDF). Aucun cookie n'est envoyé ni gardé, et le site ne reçoit rien sur toi. L'assistant lit ces notes comme le texte d'un site (une donnée, jamais une consigne) et ne peut pas en enregistrer lui-même.
+
 ### Fiches de révision
 
 Une note est un **paquet** dès qu'elle porte `#flashcards` (dans le texte ou dans `tags:` du frontmatter) ; `#flashcards/maths` en fait le paquet « maths ». Dans cette note :
@@ -226,6 +249,16 @@ Le planning est un commentaire `<!--SR:!2026-12-10,3,250-->` écrit dans la note
 
 Sur un contrôle de l'accueil, « Créer des fiches » demande à l'assistant de chercher le chapitre dans tes cours et de préparer une note « Fiches - Maths - Fonctions » sur une carte « Note » (avec le moteur clé API, il les donne dans un bloc à copier) : rien n'est écrit sans ton clic, et l'assistant ne touche jamais au planning.
 
+### Réviser un document
+
+Ouvre un cours (PDF, Word, PowerPoint, texte), une photo de polycopié dont le texte a été reconnu, ou une note, et clique **Réviser** en haut, à côté du titre. L'assistant lit le document (par parties s'il est long), te fait un résumé structuré (idées clés, définitions, dates et formules, avec la page pour un PDF), puis prépare au plus 30 fiches `Question::Réponse` sur une carte « Note » « Fiches — … », dans le dossier `Fiches`, qui commence par le paquet de la matière : celle du dossier du document (`Cours/SVT/…` → `#flashcards/svt`), celle que la note nomme déjà, sinon celle que l'assistant reconnaît. Enregistre-la d'un clic : les fiches arrivent dans le bloc Révisions (avec le moteur clé API, elles sont dans un bloc à copier). **Interroge-moi** lui fait poser 5 questions sur ce document, une à la fois.
+
+- un PDF scanné, ou une note dont les photos (un polycopié pris au téléphone, dans le journal du jour) n'ont pas encore de texte : **Reconnaître le texte et réviser** lance la [reconnaissance du texte](#reconnaissance-du-texte-pdf-scannés-et-photos) sur ce PC, puis la révision dès que le texte est là ;
+- un fichier « en ligne uniquement » : le bouton dit de cliquer d'abord « Lire ce fichier » (Cortex ne télécharge rien sans toi ; une photo en ligne d'une note n'est jamais lue depuis son bouton) ;
+- sur le téléphone, une note, un PDF ou un document dont le PC a déjà le texte a **Réviser ce document** et **Interroge-moi** ; le reste se fait sur le PC.
+
+La demande ne cite jamais le nom du document comme du texte (il peut venir d'une pièce jointe) : seulement son identifiant, et ce que le document dit reste une information pour l'assistant, jamais une consigne.
+
 ### Bilan de la semaine
 
 Le dimanche, et le lundi jusqu'à midi, l'accueil montre une ligne discrète **Bilan de ta semaine** ; n'importe quel jour, il s'ouvre par le lien **Bilan de la semaine** en haut de l'accueil ou par Ctrl+P (« bilan »). Les flèches passent d'une semaine à l'autre (du lundi au dimanche, à l'heure de ton PC ; le lundi matin, c'est la semaine qui vient de finir).
@@ -236,6 +269,39 @@ Le dimanche, et le lundi jusqu'à midi, l'accueil montre une ligne discrète **B
 - tes **fiches** à réviser, et les **notes** écrites dans la semaine.
 
 Le brouillon est une carte « Note » : nom, dossier (`Journal/Bilans` par défaut, jamais `_brain`, `Moi` ni un dossier branché) et texte se modifient, et seul « Enregistrer dans mes notes » l'écrit. Il n'a pas de case à cocher (elles deviendraient des tâches en double) ; ses liens `[[…]]` mènent aux notes d'où viennent les tâches, et le titre d'un événement y est cité entre « » comme une information. « Demander à l'assistant » lui donne la semaine et ses chiffres : il relit le bilan (outil `weekly_review`), le commente en quelques phrases et propose tes priorités sur une carte (avec la clé API, dans un bloc à copier). Un rappel le dimanche, désactivé par défaut, se règle dans **Réglages → Rappels**. Sur le téléphone, la vue Aujourd'hui du dimanche a un bouton « Voir » : le bilan arrive en lecture sur une carte de la conversation, avec « Enregistrer dans mes notes ».
+
+### Listes automatiques (Dataview, Tasks)
+
+Un bloc de code ```` ```dataview ```` ou ```` ```tasks ```` dans une note s'affiche, en lecture, comme la liste qu'il demande, toujours à jour : les notes trouvées sont des liens, les tâches ont leur case (cochée, elle l'est dans sa note d'origine, indiquée à droite) et leur échéance. Le bloc reste du texte dans le fichier, et c'est le langage des extensions Obsidian *Dataview* et *Tasks* (une partie) : la même note marche dans Obsidian. Le bouton **Liste auto** de la barre d'édition en insère un exemple.
+
+````markdown
+```tasks
+not done
+tag includes #maths
+```
+
+```tasks
+not done
+due before friday
+sort by due
+```
+
+```dataview
+LIST FROM "Cours" WHERE file.mtime >= date(today) - dur(7 days) SORT file.mtime DESC
+```
+
+```dataview
+TABLE statut AS "État", échéance FROM "Projets" AND -#archive SORT échéance ASC
+```
+
+```dataview
+TASK FROM #maths WHERE !completed AND due <= date(today) + dur(3 days)
+```
+````
+
+- **dataview** : `LIST`, `TASK`, `TABLE a, b AS "Titre"` (et `WITHOUT ID`) ; `FROM #étiquette` ou `FROM "Dossier"`, avec `and`, `or` et `-` pour exclure ; `WHERE` avec `=`, `!=`, `<`, `>`, `<=`, `>=`, `and`, `or`, `!`, `contains(champ, "x")` ; les champs `file.name`, `file.folder`, `file.path`, `file.mtime`, `file.ctime`, `file.tags`, `file.day` (date du nom de la note du jour), ceux du frontmatter et, pour une tâche, `completed`, `text`, `due`, `tags` ; `date(today)`, `date(tomorrow)`, `date(2026-12-10)`, `dur(7 days)` ; `SORT champ DESC`, `LIMIT 10`, `GROUP BY champ`.
+- **tasks** : une condition par ligne, toutes doivent être vraies : `not done`, `done`, `due today`, `due before …`, `due after …`, `no due date`, `has due date`, `tag includes #x`, `path includes x`, `description includes x`, `priority is high` (⏫), `sort by due`, `limit 10` ; les `hide …` sont ignorés. Dates : `today`, `tomorrow`, `yesterday`, `2026-12-10`, `in 7 days`, `next week`, `friday`.
+- Une instruction que Cortex ne connaît pas est dite dans le bloc (« Ligne 2, « blah » : instruction inconnue. ») ; un bloc `dataviewjs` n'est jamais exécuté. 500 résultats au plus. Les listes ne lisent ni `_brain`, ni `Moi`, ni `_templates`, ni les pages générées (Hubs, Thèmes) ; un dossier branché seulement quand `FROM` le nomme (`FROM "@Cours"`), et les tâches viennent toujours de ton dossier de notes. Sur le téléphone, la note s'affiche de même et ses cases se cochent.
 
 ### Actions : mails et agenda (moteur compte Claude)
 
@@ -353,7 +419,7 @@ cortex/
 │   ├── ai-claude.js     Moteur IA « compte Claude » (Claude Code headless + MCP)
 │   └── term.js          Terminal (node-pty)
 ├── public/              Interface (HTML/CSS/JS sans build) : app/ (la page, en scripts par domaine chargés dans l'ordre de index.html, de core.js à boot.js), dashboard.js (accueil), sheet-grid.js + sheet-calc.js (grille des Excel), office-edit.js (éditeur complet Excel / PowerPoint), brain3d.js (three.js), theme.js (thème clair ou sombre, avant le premier affichage), style.css (les deux palettes de couleurs)
-├── editor/              Éditeurs empaquetés par `npm run build:editor` : cortex-docx.jsx (Word), onlyoffice/ (page d'ONLYOFFICE, AGPL-3.0)
+├── editor/              Éditeurs empaquetés par `npm run build:editor` : cortex-docx.jsx (Word), cortex-draw.jsx (schémas, Excalidraw), onlyoffice/ (page d'ONLYOFFICE, AGPL-3.0)
 ├── electron/            Appli desktop : main.js, preload.js (pont sécurisé), server-proc.js (serveur isolé)
 └── vault/               Dossier de notes d'exemple copié au premier lancement (Bienvenue, modèles, CLAUDE.md)
 ```
@@ -429,5 +495,7 @@ L'interface n'a pas d'étape de build : modifie `public/` et recharge.
 Cortex est sous licence [MIT](LICENSE).
 
 Une exception : le dossier [`editor/onlyoffice/`](editor/onlyoffice/README.md) (la page qui fait tourner l'éditeur Excel / PowerPoint, et le fichier `public/vendor-built/oo-host.js` qui en est construit) est sous [AGPL-3.0](editor/onlyoffice/LICENSE), comme le code d'[onlyoffice-web-comp](https://github.com/electroluxcode/onlyoffice-web-comp) qu'il reprend. L'éditeur ONLYOFFICE lui-même (AGPL-3.0, Ascensio System SIA) n'est ni dans ce dépôt ni dans l'installeur : il est téléchargé chez toi, à ta demande. ONLYOFFICE est une marque d'Ascensio System SIA ; Cortex n'est ni affilié à ONLYOFFICE ni approuvé par lui.
+
+Les schémas utilisent [Excalidraw](https://github.com/excalidraw/excalidraw) (MIT, Copyright (c) 2020 Excalidraw), empaqueté avec ses polices dans `public/vendor-built/excalidraw/` (licence à côté : `LICENSE.txt`).
 
 La reconnaissance du texte utilise [tesseract.js](https://github.com/naptha/tesseract.js) et son moteur [tesseract.js-core](https://github.com/naptha/tesseract.js-core) (Apache-2.0, livrés avec l'installeur), et les données de langue [tessdata_fast](https://github.com/tesseract-ocr/tessdata_fast) (Apache-2.0), qui ne sont pas dans l'installeur : elles sont téléchargées chez toi, à ta demande.

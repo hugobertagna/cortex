@@ -85,12 +85,13 @@
         </div>
         <div class="cal">
           <div class="cal-nav">
-            <button id="calPrev" class="head-btn" title="Mois précédent">‹</button>
-            <span id="calMonth" class="cal-month"></span>
-            <button id="calNext" class="head-btn" title="Mois suivant">›</button>
+            <button id="calPrev" class="head-btn" title="Mois précédent" aria-label="Mois précédent">‹</button>
+            <span id="calMonth" class="cal-month" aria-live="polite"></span>
+            <button id="calNext" class="head-btn" title="Mois suivant" aria-label="Mois suivant">›</button>
           </div>
-          <div id="calGrid" class="cal-grid" role="grid"></div>
-          <div class="cal-legend"><span><i class="has-note"></i>note du jour</span><span><i class="has-activity"></i>modifiées</span><span><i class="has-event"></i>agenda</span></div>
+          <div id="calGrid" class="cal-grid" role="group" aria-label="Calendrier des notes du jour : les flèches changent de jour, Page précédente et Page suivante de mois, Ctrl+clic ouvre à côté"></div>
+          <div id="calAsk" class="cal-ask hidden" role="alertdialog" aria-labelledby="calAskText"><span id="calAskText"></span><span class="cal-ask-btns"><button type="button" class="link-btn" id="calAskNo">Annuler</button><button type="button" class="btn-primary" id="calAskYes">Créer</button></span></div>
+          <div class="cal-legend"><span><i class="has-note"></i>note du jour</span><span><i class="has-activity"></i>modifiées</span><span><i class="has-event"></i>agenda</span><span><i class="hw"></i>devoir</span><span><i class="ex"></i>contrôle</span><span><i class="off"></i>férié, vacances</span></div>
         </div>
         <div class="cal-day">
           <div class="cal-day-head"><span id="calDayTitle"></span><button id="calOpenDay" class="link-btn"></button></div>
@@ -152,6 +153,8 @@
           <div class="note-actions">
             <span id="sbWords" class="words"></span>
             <span id="saveState" class="save-state"></span>
+            <button id="btnReview" class="btn-ghost small review-btn hidden" title="Réviser ce document : un résumé, puis des fiches de révision préparées par l'assistant">Réviser</button>
+            <button id="btnQuiz" class="btn-ghost small review-btn hidden" title="L'assistant te pose 5 questions sur ce document">Interroge-moi</button>
             <button id="btnBrain" class="icon-btn small" title="Voir cette note sur la carte" aria-label="Voir cette note sur la carte"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="7" r="1.6"/><circle cx="17" cy="5" r="1.6"/><circle cx="12" cy="13" r="2.2"/><circle cx="19" cy="17.5" r="1.6"/><path d="M7.2 8.2l3.2 3.3M16 6.4l-2.7 4.7M14 14.1l3.5 2.4"/></svg></button>
             <button id="btnHistory" class="icon-btn small" title="Historique des versions (Ctrl+Shift+H)" aria-label="Historique des versions"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.5-5.8L4 8.5"/><path d="M4 4.2v4.3h4.3"/><path d="M12 8v4.2l2.8 1.8"/></svg></button>
             <button id="btnFormat" class="icon-btn small" title="Barre de mise en forme" aria-label="Barre de mise en forme">Aa</button>
@@ -169,6 +172,7 @@
           <button data-fmt="link" title="Lien (Ctrl+K)">[[ ]]</button>
           <button data-fmt="task" title="Case à cocher">☐</button>
           <button data-fmt="table" title="Tableau">▦</button>
+          <button data-fmt="query" title="Liste automatique : un bloc qui montre, à jour, les tâches pas faites, les notes d'un dossier… (voir l'aide du README)">Liste auto</button>
           <span class="sep"></span>
           <button data-fmt="callout:note" title="Encadré note">Note</button>
           <button data-fmt="callout:warning" title="Attention">⚠</button>
@@ -215,6 +219,8 @@
           <div id="docPreviewBanner" class="doc-banner hidden">Mise à jour de l'aperçu…</div>
           <!-- Word editor (/vendor/docx-editor.js + .css, loaded the first time a .docx opens) -->
           <div id="docEditor" class="doc-editor hidden"></div>
+          <!-- a drawing (.excalidraw): Excalidraw, /vendor/excalidraw/, loaded the first time one opens (app/drawing.js) -->
+          <div id="drawHost" class="doc-editor draw-host hidden"></div>
           <!-- Excel / PowerPoint: the file converted to PDF on this PC (/api/office/preview) -->
           <iframe id="docPreview" class="doc-preview hidden" title="Aperçu du document"></iframe>
           <!-- Excel / PowerPoint in the editor (ONLYOFFICE): a frame on its own origin, made by office-edit.js -->
@@ -256,6 +262,7 @@
               <button class="link-btn" data-action="daily">Journal du jour</button>
               <button class="link-btn" data-action="graph">Carte du cerveau</button>
               <button class="link-btn" data-action="weekly">Bilan de la semaine</button>
+              <button class="link-btn" data-action="read-later">Lire plus tard…</button>
             </div>
           </header>
 
@@ -339,6 +346,12 @@
               <div id="dashProjects"></div>
             </section>
           </div>
+
+          <!-- les pages gardées pour plus tard (lib/read-later.js) : les 5 plus récentes de « Lire plus tard/ » -->
+          <section class="dash-block hidden" id="dashReadBlock" aria-labelledby="dashReadTitle">
+            <div class="dash-block-head"><h2 id="dashReadTitle">À lire</h2><button type="button" class="link-btn small" data-action="read-later">Garder une page…</button></div>
+            <div id="dashRead" class="dash-exams"></div>
+          </section>
 
           <footer id="stats" class="dash-stats"></footer>
         </div>
@@ -854,8 +867,11 @@
   <script src="/task-parse.js"></script>
   <script src="/school.js"></script>
   <script src="/flashcards.js"></script>
+  <script src="/review.js"></script>
+  <script src="/query-view.js"></script>
   <script src="/sheet-calc.js"></script>
   <script src="/tabs.js"></script>
+  <script src="/journal-cal.js"></script>
   <script src="/app/core.js"></script>
   <script src="/app/explorer.js"></script>
   <script src="/app/journal.js"></script>
@@ -868,6 +884,7 @@
   <script src="/app/side-view.js"></script>
   <script src="/app/documents.js"></script>
   <script src="/app/word.js"></script>
+  <script src="/app/drawing.js"></script>
   <script src="/app/mail-attachments.js"></script>
   <script src="/app/files.js"></script>
   <script src="/app/editor-tools.js"></script>
@@ -883,12 +900,14 @@
   <script src="/app/vaults.js"></script>
   <script src="/app/flashcards.js"></script>
   <script src="/app/weekly.js"></script>
+  <script src="/app/read-later.js"></script>
   <script src="/app/prefs.js"></script>
   <script src="/app/appearance.js"></script>
   <script src="/app/reminders.js"></script>
   <script src="/app/updates.js"></script>
   <script src="/app/tray.js"></script>
   <script src="/app/ocr.js"></script>
+  <script src="/app/review.js"></script>
   <script src="/app/boot.js"></script>
   <script src="/office-edit.js"></script>
   <script src="/sheet-grid.js"></script>

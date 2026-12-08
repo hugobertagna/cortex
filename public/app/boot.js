@@ -9,7 +9,7 @@ $('#btnDaily').addEventListener('click', openDaily);
 $('#btnGraph').addEventListener('click', () => ($('#graphView').classList.contains('hidden') ? openGraph() : $('#gClose').click()));
 $('#emptyView').addEventListener('click', (e) => {
   const a = e.target.closest('[data-action]')?.dataset.action;
-  if (a === 'new') openNewModal(); else if (a === 'graph') openGraph(); else if (a === 'daily') openDaily(); else if (a === 'weekly') openWeekly();
+  if (a === 'new') openNewModal(); else if (a === 'graph') openGraph(); else if (a === 'daily') openDaily(); else if (a === 'weekly') openWeekly(); else if (a === 'read-later') openReadLater();
 });
 function setPanel(on) {
   state.panel = on;
@@ -94,13 +94,14 @@ function connectEvents() {
     if (msg.type === 'actions') { onActionsEvent(msg); return; }
     if (msg.type === 'deduce') { onDeduceEvent(msg); return; }
     if (msg.type === 'accounts') { onAccountsEvent(msg.accounts); window.Dashboard?.changed(); refreshReminders(); return; }
-    if (msg.type === 'tasks') { window.Dashboard?.changed(); refreshReminders(); return; }
+    if (msg.type === 'tasks') { window.Dashboard?.changed(); refreshReminders(); journalChanged({ school: true }); refreshQueries(); return; }
     if (msg.type === 'reminders') { refreshReminders(); return; } // set from another page of this PC
     if (msg.type === 'onlyoffice') { window.OfficeEdit?.onEvent(msg); return; }
-    if (msg.type === 'ocr') { onOcrEvent(msg); return; } // text recognition: its download, the file being read (public/app/ocr.js)
+    if (msg.type === 'ocr') { onOcrEvent(msg); reviewOnOcr(msg); return; } // text recognition: its download, the file being read (public/app/ocr.js)
     if (msg.type !== 'change') return;
     window.Dashboard?.changed();
     refreshReminders(); // a task written by hand in a note
+    refreshQueries(); // the automatic lists on screen (public/app/markdown.js)
     await loadNotes();
     clearTimeout(cfState.timer);
     cfState.timer = setTimeout(refreshConflicts, 1500); // OneDrive may just have dropped a conflict copy
@@ -118,6 +119,11 @@ function connectEvents() {
         if (docState.handle) onDocDiskChange(note);
         else if (docState.loading) docState.recheck = true; // its bytes are being asked for: ask again if the answer is « pending »
         else showPdf(note); // was waiting for its text to be read: opens in the editor now
+        return;
+      }
+      if (note.kind === 'doc' && drawState.id === cur.id) { // the drawing in its editor (public/app/drawing.js)
+        cur.data = note;
+        if (drawState.handle) onDrawDiskChange(note); else if (!drawState.loading) showPdf(note);
         return;
       }
       if (note.kind === 'doc' || note.kind === 'pdf') { cur.data = note; showPdf(note); return; }

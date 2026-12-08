@@ -258,6 +258,7 @@ async function brainNote(n) {
     const draw = () => {
       body.innerHTML = renderMarkdown(note.content || '', { note: note.id }) || '<div class="bn-empty">Note vide.</div>';
       fixLocalRefs(body, note.id);
+      fillQueries(body, note.id, { readOnly: true });
     };
     draw();
     onWebImagesShown(body, () => { if (seq === brainNoteSeq) draw(); });

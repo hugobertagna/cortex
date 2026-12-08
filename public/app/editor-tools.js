@@ -53,6 +53,8 @@ const FORMATS = {
   link: () => { wrapSel('[[', ']]', ''); updateAutocomplete(); },
   task: () => linePrefix('- [ ] '),
   table: () => insertBlock('| Colonne | Colonne |\n| --- | --- |\n|  |  |\n'),
+  // an automatic list (lib/query.js): the open tasks due within a week, as the Tasks plugin of Obsidian writes it
+  query: () => insertBlock('```tasks\nnot done\ndue before next week\nsort by due\n```\n'),
 };
 $('#toolbar').addEventListener('click', (e) => {
   const b = e.target.closest('[data-fmt]');
