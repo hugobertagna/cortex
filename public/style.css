@@ -911,7 +911,7 @@ kbd { font: 10.5px var(--mono); color: var(--fg3); border: 1px solid var(--line2
 .view-head { height: 35px; flex: none; display: flex; align-items: center; gap: 2px; padding: 0 6px 0 14px; }
 .view-title { flex: 1; min-width: 0; font-size: 11px; font-weight: 600; letter-spacing: .9px; text-transform: uppercase; color: var(--fg2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .view-actions { display: none; gap: 0; flex: none; }
-.view-head:hover .view-actions, .view-head:focus-within .view-actions { display: flex; }
+.view-head:hover .view-actions, .view-head:focus-within .view-actions, .view-actions.shown { display: flex; }
 .head-btn { background: none; border: 0; color: var(--fg3); width: 24px; height: 24px; border-radius: 5px; display: grid; place-items: center; font-size: 17px; line-height: 1; padding: 0; }
 .head-btn svg { width: 16px; height: 16px; }
 .head-btn:hover { color: var(--fg); background: var(--bg3); }

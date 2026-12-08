@@ -96,6 +96,9 @@ function renderJournal() {
   // the selected day: its daily note + every note modified that day
   const { notes, activity } = dailyIndex();
   const todayKey = ymd(now);
+  // « Aujourd'hui » stays in sight once the calendar has left today (another day picked, another month shown);
+  // on today it is only shown on hover, like the actions of the other panels
+  $('#calToday').parentElement.classList.toggle('shown', calState.sel !== todayKey || month !== CortexCal.monthOf(now));
   $('#calDayTitle').textContent = CortexCal.dayName(calState.sel);
   $('#calOpenDay').textContent = notes.has(calState.sel) ? 'Ouvrir la note du jour' : (calState.sel > todayKey ? 'Préparer la note de ce jour' : 'Créer la note de ce jour');
   const list = (activity.get(calState.sel) || []).filter((n) => n.id !== notes.get(calState.sel)).sort((a, b) => b.mtime - a.mtime);
