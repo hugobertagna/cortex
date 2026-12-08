@@ -16,7 +16,14 @@ function showPdf(note) {
   ['#btnCopy', '#btnPrint', '#btnFormat', '#btnHistory'].forEach((s) => $(s).classList.toggle('hidden', file));
   setMode(state.mode); // hides the editor panes for a PDF
   if (!pdf) { if ($('#pdfFrame').getAttribute('src')) $('#pdfFrame').setAttribute('src', 'about:blank'); return; }
-  $('#pdfFrame').setAttribute('src', note.fileUrl + '#view=FitH');
+  // online only: the server gives no address to load; « Lire ce fichier » downloads it when the user asks
+  const cloud = !note.fileUrl;
+  $('#pdfFrame').classList.toggle('hidden', cloud);
+  $('#pdfCloud').classList.toggle('hidden', !cloud);
+  if (cloud) {
+    if ($('#pdfFrame').getAttribute('src')) $('#pdfFrame').setAttribute('src', 'about:blank');
+    $('#pdfCloud').innerHTML = docHtml({ ...note, textStatus: 'cloud' });
+  } else $('#pdfFrame').setAttribute('src', note.fileUrl + '#view=FitH');
   renderPdfInfo(note);
 }
 function renderPdfInfo(note) {
@@ -25,7 +32,8 @@ function renderPdfInfo(note) {
     pending: '<span class="warn">extraction du texte en cours…</span>',
     empty: '<span class="warn">PDF scanné : Claude le lira en images</span>',
     error: '<span class="warn">texte illisible</span>',
-  }[note.textStatus] || '';
+    cloud: '<span class="warn">en ligne uniquement</span>',
+  }[note.textStatus] || (note.fileUrl ? '' : '<span class="warn">en ligne uniquement</span>');
   // text recognition (public/app/ocr.js): pages read on this PC, or « Reconnaître le texte » for a scan
   const ocr = ocrPdfInfo(note);
   $('#pdfInfo').innerHTML = `<b>${note.numPages ? note.numPages + ' pages' : 'PDF'}</b> · ${fmtSize(note.size || 0)} · ${ocr.status || status}`;

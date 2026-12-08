@@ -24,6 +24,22 @@ async function readCloudFile(id) {
   try { await api('/api/cloud-read', { method: 'POST', body: { id } }); } catch (e) { toastError(e); return; }
   toast('Téléchargement et lecture en cours… (le texte arrive tout seul)', 3000);
 }
+// an image of a note that is « en ligne uniquement »: the server refuses it (409, nothing downloaded), its place says so
+document.addEventListener('error', async (e) => {
+  const img = e.target;
+  if (!(img instanceof HTMLImageElement) || !/^\/api\/file\?/.test(img.getAttribute('src') || '') || img.dataset.cloudChecked) return;
+  img.dataset.cloudChecked = '1';
+  const mark = document.createComment(''); // its place, even once the renderer has put « Image introuvable » there
+  img.before(mark);
+  const r = await fetch(img.getAttribute('src')).catch(() => null);
+  const there = img.isConnected ? img : mark.nextSibling;
+  mark.remove();
+  if (r?.status !== 409 || !there) return;
+  const span = document.createElement('span');
+  span.className = 'img-cloud';
+  span.textContent = `Image « en ligne uniquement » (${decodeURIComponent((img.getAttribute('src').match(/[?&]src=([^&]*)/) || [])[1] || '').split('/').pop() || 'image'}) : ouvre son dossier pour la télécharger.`;
+  there.replaceWith(span);
+}, true);
 document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-cloud-read]');
   if (b && state.current) { b.disabled = true; b.textContent = 'Téléchargement…'; readCloudFile(state.current.id); }

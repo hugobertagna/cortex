@@ -198,6 +198,7 @@ kbd { font: 10.5px var(--mono); color: var(--fg3); border: 1px solid var(--line2
 .side-body.fill { padding: 0; overflow: hidden; }
 .side-body iframe { display: block; width: 100%; height: 100%; border: 0; background: var(--frame-bg); }
 .side-empty { color: var(--fg3); font-size: 12.5px; }
+.img-cloud { display: inline-block; padding: 6px 10px; border: 1px dashed var(--line2); border-radius: 6px; color: var(--fg3); font-size: 12.5px; }
 .tabbar { flex: none; display: flex; align-items: stretch; height: 34px; border-bottom: 1px solid var(--line); }
 .tab-home { flex: none; width: 40px; display: grid; place-items: center; background: none; border: 0; border-right: 1px solid var(--line); border-bottom: 1.5px solid transparent; margin-bottom: -1px; color: var(--fg3); }
 .tab-home svg, .tab-x svg { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
