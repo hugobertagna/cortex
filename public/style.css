@@ -992,6 +992,22 @@ kbd { font: 10.5px var(--mono); color: var(--fg3); border: 1px solid var(--line2
 .cal-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 8px; font-size: 10.5px; color: var(--fg3); white-space: nowrap; }
 .cal-legend i { display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin-right: 5px; vertical-align: 1px; }
 .cal-legend i.has-note { background: var(--accent); } .cal-legend i.has-activity { background: var(--fg3); }
+/* the length of a daily note (public/journal-cal.js dotSize), the homework and tests of the day, holidays */
+.cal-grid button.has-note.w2::after { width: 6px; height: 6px; margin-left: -3px; bottom: 2px; }
+.cal-grid button.has-note.w3::after { width: 8px; height: 8px; margin-left: -4px; bottom: 1px; }
+.cal-grid .mks { position: absolute; left: 4px; top: 4px; display: flex; gap: 2px; pointer-events: none; }
+.cal-grid .mk, .cal-legend i.hw, .cal-legend i.ex { display: block; width: 4px; height: 4px; border-radius: 50%; }
+.cal-grid .mk.hw, .cal-legend i.hw { background: var(--med); }
+.cal-grid .mk.ex, .cal-legend i.ex { background: var(--high); border-radius: 1px; width: 5px; }
+.cal-grid button.off, .cal-grid button.vac, .cal-legend i.off { background: color-mix(in srgb, var(--fg3) 13%, transparent); }
+.cal-grid button.off, .cal-grid button.vac { color: var(--fg3); }
+.cal-legend i.off { border-radius: 2px; }
+.cal-grid button.off.has-note, .cal-grid button.vac.has-note { color: var(--fg2); }
+.cal-grid button.sel.off, .cal-grid button.sel.vac { background: var(--accent-dim); }
+.cal-grid button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.cal-ask { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; margin-top: 8px; padding: 8px 10px; border: 1px solid var(--line2); border-radius: 8px; background: var(--bg2); font-size: 12.5px; color: var(--fg); }
+.cal-ask-btns { display: flex; gap: 8px; margin-left: auto; }
+.cal-ask .btn-primary { padding: 4px 12px; }
 .cal-day { border-top: 1px solid var(--line); padding-top: 6px; min-height: 0; overflow-y: auto; flex: 1; }
 .cal-day-head { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 2px 14px 8px; font-size: 12.5px; color: var(--fg); }
 .cal-day-head span::first-letter { text-transform: uppercase; }
