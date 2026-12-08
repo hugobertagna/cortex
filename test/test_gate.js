@@ -215,9 +215,11 @@ const ask = (port, p, { method = 'GET', headers = {}, body } = {}) => new Promis
     // the sub-folders: only under the places of this PC and the folders plugged, never a network address
     const kids = (dir) => raw(origin + '/api/places/children?path=' + encodeURIComponent(dir), { headers: T });
     assert.strictEqual((await kids(okDir)).status, 200, 'a plugged folder');
-    assert.strictEqual((await kids(os.homedir())).status, process.platform === 'win32' ? 400 : 200, 'the home folder (a place of this PC on Linux)');
+    assert.strictEqual((await kids(os.homedir())).status, 200, 'the home folder (a place of this PC)');
+    // under Windows a drive letter is a place of this PC (« Disques »): only browsed from the PC itself (PC_ONLY)
     for (const dir of ['\\\\attaquant\\x', '//attaquant/x', '/proc/self', path.parse(os.homedir()).root]) {
-      if (dir === path.parse(os.homedir()).root && process.platform !== 'win32' && os.homedir() === '/') continue;
+      if (dir === path.parse(os.homedir()).root && (process.platform === 'win32' || os.homedir() === '/')) continue;
+      if (dir === '/proc/self' && process.platform === 'win32') continue;
       assert.strictEqual((await kids(dir)).status, 400, dir);
     }
     fs.rmSync(okDir, { recursive: true, force: true });
