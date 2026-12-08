@@ -49,6 +49,7 @@ const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
   '.gif': 'image/gif', '.webp': 'image/webp', '.pdf': 'application/pdf', '.webmanifest': 'application/manifest+json',
+  '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8',
 };
 const ASSET_EXT = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg', '.pdf']);
 
@@ -566,6 +567,13 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
           if (alt.startsWith(path.join(process.resourcesPath, 'three-jsm') + path.sep)) return serveFile(res, alt, { 'Cache-Control': 'max-age=86400' });
         }
         return serveFile(res, full, { 'Cache-Control': 'max-age=86400' });
+      }
+      // the drawing editor (Excalidraw), built by scripts/build-editor.js: its chunks, its style, its fonts, its licence
+      if (url.pathname.startsWith('/vendor/excalidraw/')) {
+        const base = path.join(PUBLIC, 'vendor-built', 'excalidraw');
+        const full = path.resolve(base, decodeURIComponent(url.pathname.slice('/vendor/excalidraw/'.length)));
+        if (!full.startsWith(base + path.sep) || !['.js', '.css', '.woff2', '.txt'].includes(path.extname(full).toLowerCase())) return send(res, 404, { error: 'Not found' });
+        return serveFile(res, full, { 'Cache-Control': 'no-cache' });
       }
       if (url.pathname.startsWith('/vendor/')) {
         const f = VENDOR[url.pathname.slice(8)];

@@ -253,6 +253,7 @@ function fillEmbeds(el) {
   el.querySelectorAll('.embed[data-embed]').forEach(async (box) => {
     try {
       const n = await api('/api/note?id=' + encodeURIComponent(box.dataset.embed));
+      if (n.kind === 'doc' && n.docType === 'excalidraw') { fillDrawingEmbed(box, n); return; } // a drawing: its picture (public/app/drawing.js)
       if (n.kind === 'pdf') {
         box.innerHTML = `<div class="embed-title" data-target="${esc(n.id)}">↳ ${esc(n.id.split('/').pop())}</div><iframe class="pdf-embed" src="${esc(n.fileUrl)}#view=FitH"></iframe>`;
         return;
@@ -264,7 +265,7 @@ function fillEmbeds(el) {
   });
 }
 $('#preview').addEventListener('click', async (e) => {
-  const wl = e.target.closest('.wikilink, .embed-title');
+  const wl = e.target.closest('.wikilink, .embed-title, .draw-embed');
   if (wl) {
     e.preventDefault();
     const target = wl.dataset.target;

@@ -93,12 +93,19 @@ function showDoc(note) {
   $('#docView').title = pvState.view === 'pdf' ? 'Revenir à la grille, pour modifier les cellules' : "Voir le classeur comme Excel l'imprimerait (graphiques, mise en page)";
   renderDocInfo(note);
   $('#docOpen').textContent = 'Ouvrir dans ' + (DOC_APP[note.docType] || 'son application');
-  $('#docOpen').classList.toggle('hidden', !desktop?.openFile);
+  $('#docOpen').classList.toggle('hidden', !desktop?.openFile || note.docType === 'excalidraw'); // a drawing: drawn here
   const word = note.docType === 'docx';
   const office = word || PREVIEW_TYPES.includes(note.docType); // versions kept, PDF export
-  $('#docHistory').classList.toggle('hidden', !office);
+  const drawn = note.docType === 'excalidraw'; // a drawing: versions kept, no PDF
+  $('#docHistory').classList.toggle('hidden', !office && !drawn);
   $('#docExport').classList.toggle('hidden', !office || note.textStatus === 'cloud');
   $('#sbWords').textContent = '';
+  // a drawing: in its editor (public/app/drawing.js), except a file still online only (« Lire ce fichier »)
+  if (drawn && note.textStatus !== 'cloud') {
+    if (drawState.id === note.id && (drawState.handle || drawState.loading)) return; // already open (or opening)
+    openDrawing(note);
+    return;
+  }
   // Word: in the editor, except a file still online only (its text view and « Lire ce fichier »)
   if (word && note.textStatus !== 'cloud') {
     if (docState.id === note.id && (docState.handle || docState.loading)) return; // already open (or opening)
@@ -125,6 +132,7 @@ function renderDocInfo(note) {
 // the text view (all documents but Word, Excel and PowerPoint, and those while they cannot be shown otherwise)
 function showDocText(html, note) {
   $('#docEditor').classList.add('hidden');
+  $('#drawHost').classList.add('hidden');
   window.SheetGrid?.hide();
   $('#docBanner').classList.toggle('hidden', !(pvState.claudeBusy && note?.id === pvState.id)); // Claude may be editing the Excel / PowerPoint file shown as text
   hideDocPreviewFrame();

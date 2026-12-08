@@ -41,6 +41,8 @@ const REFUSED = [
   ['POST', '/api/ocr/remove', {}, "Seul l'utilisateur retire la reconnaissance du texte."],
   ['POST', '/api/ocr/settings', { auto: false }, "Seul l'utilisateur règle la reconnaissance du texte."],
   ['POST', '/api/ocr/recognize', { id: 'Idées' }, "L'assistant ne lance pas la reconnaissance : l'utilisateur la demande sur le fichier."],
+  ['PUT', '/api/drawing', { id: 'Idées.excalidraw', scene: { type: 'excalidraw', elements: [] } }, "L'assistant ne dessine pas dans les schémas : c'est l'utilisateur qui les modifie."],
+  ['POST', '/api/drawing/new', { name: 'Schéma' }, "L'assistant ne crée pas de schéma : c'est l'utilisateur qui le fait."],
 ];
 
 // the guarded routes, as the code has them: `if (p === '…' && m === '…') {` then (after comments) the refusal

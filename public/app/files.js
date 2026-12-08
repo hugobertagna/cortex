@@ -172,6 +172,10 @@ async function renameNote(from, to) {
       await flushDocSave();
       if (docState.dirty) { toast('Renommage annulé : le document n\'a pas pu être enregistré' + (docState.lastError ? ' (' + docState.lastError + ')' : ''), 4000); return; }
     }
+    if (drawState.id === from) { // a drawing: the same, then its editor goes (it reopens under its new name)
+      await flushDrawSave();
+      if (drawState.dirty) { toast('Renommage annulé : le schéma n\'a pas pu être enregistré' + (drawState.lastError ? ' (' + drawState.lastError + ')' : ''), 4000); return; }
+    }
     const r = await api('/api/rename', { method: 'POST', body: { from, to } });
     toast(`Renommé${r.updated.length ? ` · ${r.updated.length} lien(s) mis à jour` : ''}`);
     Tabs.rename(tabs, from, to); // its tab follows it
@@ -202,12 +206,14 @@ async function deleteNote(id) {
   let unsaved = false;
   if (state.current?.id === id && state.current.dirty) { await save(); unsaved = Boolean(state.current?.dirty); }
   if (docState.id === id) { await flushDocSave(); unsaved ||= Boolean(docState.dirty); }
+  if (drawState.id === id) { await flushDrawSave(); unsaved ||= Boolean(drawState.dirty); } // a drawing (public/app/drawing.js)
   if (window.OfficeEdit?.isOpen(id) && OfficeEdit.isDirty()) unsaved ||= !(await OfficeEdit.save());
   if (pvState.id === id) await window.SheetGrid?.settle();
   if (unsaved && !confirm(`« ${id.split('/').pop()} » n'a pas pu être enregistré. Le mettre quand même à la corbeille ? Tes dernières modifications seront perdues, même avec « Annuler ».`)) return;
   let r;
   try { r = await api('/api/note?id=' + encodeURIComponent(id), { method: 'DELETE' }); } catch (e) { toastError(e, null, 'Pas supprimée : '); return; }
   if (docState.id === id) dropDocEditor(); // nothing more to save into a deleted document
+  if (drawState.id === id) dropDrawing();
   if (pvState.id === id) closeDocPreview();
   dropTab(id); // its tab goes with it: the next one comes on screen, or the dashboard
   if (sideState.id === id) closeSide();

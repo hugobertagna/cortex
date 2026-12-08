@@ -121,6 +121,11 @@ function connectEvents() {
         else showPdf(note); // was waiting for its text to be read: opens in the editor now
         return;
       }
+      if (note.kind === 'doc' && drawState.id === cur.id) { // the drawing in its editor (public/app/drawing.js)
+        cur.data = note;
+        if (drawState.handle) onDrawDiskChange(note); else if (!drawState.loading) showPdf(note);
+        return;
+      }
       if (note.kind === 'doc' || note.kind === 'pdf') { cur.data = note; showPdf(note); return; }
       if (note.content !== $('#editor').value && note.content !== cur.saved) {
         if (!cur.dirty) {

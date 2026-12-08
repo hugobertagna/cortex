@@ -9,6 +9,7 @@ async function leaveCurrent(nextId = null) {
   if (state.current?.dirty) await save();
   let stay = null;
   if (!await closeDocEditor()) stay = docState.id; // a Word document being left: its edits are saved first
+  else if (drawState.id && drawState.id !== nextId && !await closeDrawing()) stay = drawState.id; // a drawing: the same
   else if (window.OfficeEdit && OfficeEdit.current() !== nextId && !await OfficeEdit.leave()) stay = OfficeEdit.current(); // the same for an Excel / PowerPoint file in its editor
   if (stay == null) return true;
   const back = '#/' + encodeURI(stay);

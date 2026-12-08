@@ -56,10 +56,11 @@ async function openHistory() {
   const cur = state.current;
   if (!cur) return;
   const d = cur.data || {};
-  const bin = d.kind === 'pdf' ? 'pdf' : d.kind === 'doc' && ['docx', 'xlsx', 'pptx'].includes(d.docType) ? d.docType : null;
+  const bin = d.kind === 'pdf' ? 'pdf' : d.kind === 'doc' && ['docx', 'xlsx', 'pptx', 'excalidraw'].includes(d.docType) ? d.docType : null;
   if (d.kind === 'doc' && !bin) return; // LibreOffice, text...: no versions kept
   if (cur.dirty) await save();
   if (bin === 'docx') await flushDocSave(); // the edits in the editor become the current version
+  if (bin === 'excalidraw' && drawState.id === cur.id) await flushDrawSave(); // the same for a drawing
   const r = await api('/api/history?id=' + encodeURIComponent(cur.id)).catch(() => ({ versions: [] }));
   closeHistView();
   const versions = (r.versions || []).filter((v) => !bin || v.ext !== 'md');
@@ -78,9 +79,10 @@ async function openHistory() {
       docx: 'enregistrement (au plus une version toutes les 10 minutes pendant que tu écris), Claude, Word ou une restauration',
       xlsx: 'Claude, Excel ou une restauration',
       pptx: 'Claude, PowerPoint ou une restauration',
+      excalidraw: 'enregistrement (au plus une version toutes les 10 minutes pendant que tu dessines), un autre PC ou une restauration',
     }[bin];
     $('#histPreview').innerHTML = bin
-      ? `<div class="hist-empty">Pas encore d'ancienne version.<br>Cortex garde une copie de ce ${bin === 'pdf' ? 'PDF' : 'document'} dès qu'il l'ouvre, puis à chaque changement : ${changes}.</div>`
+      ? `<div class="hist-empty">Pas encore d'ancienne version.<br>Cortex garde une copie de ce ${bin === 'pdf' ? 'PDF' : bin === 'excalidraw' ? 'schéma' : 'document'} dès qu'il l'ouvre, puis à chaque changement : ${changes}.</div>`
       : '<div class="hist-empty">Pas encore d\'ancienne version.<br>Cortex garde automatiquement la version précédente d\'une note quand tu la modifies (au plus une toutes les 10 minutes pendant que tu écris), quand l\'assistant la modifie ou quand elle change hors de Cortex.</div>';
     $('#histRestore').disabled = true;
     $('#histLegend').textContent = '';
@@ -122,6 +124,7 @@ async function showFileVersion(ts) {
   const box = $('#histPreview');
   if (histState.bin === 'pdf') { box.innerHTML = `<iframe class="hist-file" title="Version du PDF" src="${esc(url)}#view=FitH"></iframe>`; return; }
   if (PREVIEW_TYPES.includes(histState.bin)) return showPreviewVersion(ts, current);
+  if (histState.bin === 'excalidraw') return showDrawingVersion(ts, url);
   box.innerHTML = '<div class="hist-empty">Chargement de la version…</div>';
   try {
     const [lib, res] = await Promise.all([loadDocxEditor(), fetch(url, { cache: 'no-store' })]);
@@ -151,6 +154,20 @@ async function showPreviewVersion(ts, current) {
   const why = data.error || (res ? res.statusText : '') || 'erreur inconnue';
   box.innerHTML = `<div class="hist-empty">Pas d'aperçu pour cette version.<br>${esc(why)}${current ? '' : '<br>Tu peux quand même la restaurer.'}</div>`;
 }
+// a version of a drawing: its picture, made and cleaned as in a note (public/app/drawing.js)
+async function showDrawingVersion(ts, url) {
+  const box = $('#histPreview');
+  box.innerHTML = '<div class="hist-empty">Chargement de la version…</div>';
+  try {
+    const res = await fetch(url, { cache: 'no-store' });
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || res.statusText);
+    const scene = JSON.parse(await res.text());
+    const lib = await loadDrawEditor();
+    const svg = cleanSvg(await lib.toSvg(scene, { theme: drawTheme() }));
+    if (histState.sel !== ts || $('#histModal').classList.contains('hidden')) return; // another version was chosen meanwhile
+    box.innerHTML = `<div class="hist-file draw-version">${svg || '<div class="hist-empty">Schéma vide</div>'}</div>`;
+  } catch (e) { if (histState.sel === ts) box.innerHTML = `<div class="hist-empty">${esc(e.message)}</div>`; }
+}
 function closeHistView() {
   if (!histState.view) return;
   try { histState.view.destroy(); } catch { /* already gone */ }
@@ -174,6 +191,11 @@ $('#histList').addEventListener('click', (e) => { const b = e.target.closest('[d
 $('#histMode').addEventListener('click', (e) => { const b = e.target.closest('[data-hm]'); if (b) { histState.mode = b.dataset.hm; renderHistPreview(); } });
 $('#histRestore').addEventListener('click', async () => {
   if (!histState.sel || histState.id !== state.current?.id) return;
+  if (histState.bin === 'excalidraw' && drawState.id === histState.id) { // the same for a drawing
+    await flushDrawSave();
+    if (drawState.dirty) { toast('Restauration annulée : le schéma n\'a pas pu être enregistré' + (drawState.lastError ? ' (' + drawState.lastError + ')' : ''), 4000); return; }
+    drawState.dirty = false;
+  }
   if (histState.bin === 'docx' && docState.id === histState.id) { // the state being replaced is kept with its last edits
     await flushDocSave();
     if (docState.dirty || docState.conflict) { toast('Restauration annulée : le document n\'a pas pu être enregistré' + (docState.lastError ? ' (' + docState.lastError + ')' : ''), 4000); return; }

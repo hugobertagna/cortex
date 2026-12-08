@@ -64,6 +64,7 @@ const NOTE_ICON = '<svg class="ico" viewBox="0 0 24 24"><path d="M14 3H6a1 1 0 0
 const SW_COMMANDS = [
   { label: 'Bilan de la semaine', words: ['bilan', 'semaine', 'revue', 'hebdo'], run: () => openWeekly() },
   { label: 'Lire plus tard…', words: ['lire', 'plus', 'tard', 'page', 'web', 'lien', 'article', 'garder'], icon: 'globe', run: () => openReadLater() },
+  { label: 'Nouveau schéma', words: ['nouveau', 'schema', 'dessin', 'dessiner', 'croquis', 'excalidraw', 'carte mentale'], run: () => newDrawing(), icon: 'draw' },
 ];
 const swCommands = (q) => {
   const w = q.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').split(/\s+/).filter(Boolean);

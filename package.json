@@ -43,6 +43,7 @@
     "@docx-editor.dev/i18n": "2.41.1",
     "@docx-editor.dev/react": "2.41.1",
     "@eslint/js": "^9.39.5",
+    "@excalidraw/excalidraw": "0.18.1",
     "electron": "^45.4.1",
     "electron-builder": "^26.18.0",
     "esbuild": "0.28.2",
