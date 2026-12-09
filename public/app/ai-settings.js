@@ -107,15 +107,44 @@ function deduceDone(s) {
   if (!l) return all;
   if (!l.read) return `rien de nouveau à lire, ${all}`;
   return `${n(l.read, 'mail lu', 'mails lus')}, ${n(l.written, 'fait ajouté', 'faits ajoutés')}, ${n(l.suggested, 'proposition', 'propositions')}`
-    + (l.left ? ` · encore ${n(l.left, 'mail', 'mails')} à lire : « Lancer maintenant » continue` : '');
+    + (l.left ? ` · encore ${n(l.left, 'mail', 'mails')} à lire (200 par heure tout seul, ou tous d'un clic sur « Lancer maintenant »)` : ' · tout est lu');
 }
+// what there is to read, per mailbox: synced, sent to Claude, left, set aside (and why)
+function deduceScope(o) {
+  if (!o) return '';
+  const f = (k) => (k || 0).toLocaleString('fr-FR');
+  if (!o.mails) return '<p>Aucun mail sur ce PC : branche une boîte mail dans <b>Comptes</b>.</p>';
+  const aside = (b) => b.promos + b.other + b.older;
+  const why = (b) => `${f(b.promos)} pubs et newsletters, ${f(b.other)} perso ou sans mot administratif${b.older ? `, ${f(b.older)} de plus de ${o.monthsBack} mois` : ''}`;
+  return `<p>Cortex lit seulement tes <b>mails</b> (pas les fichiers du Drive, de OneDrive ni tes notes). Sur ce PC : <b>${f(o.mails)}</b> mails dans ${o.boxes.length > 1 ? `${o.boxes.length} boîtes` : '1 boîte'}.
+    <b>${f(o.read)}</b> déjà lus par Claude, <b>${f(o.left)}</b> encore à lire, ${f(aside(o))} jamais envoyés (${why(o)}).</p>
+    <table><thead><tr><th>Boîte</th><th>Mails</th><th>Lus</th><th>À lire</th><th title="Jamais envoyés à Claude">Écartés</th></tr></thead><tbody>
+    ${o.boxes.map((b) => `<tr><td>${esc(b.account)}</td><td>${f(b.mails)}</td><td>${f(b.read)}</td><td>${f(b.left)}</td><td title="${esc(why(b))}">${f(aside(b))}</td></tr>`).join('')}
+    </tbody></table>`;
+}
+async function loadReadMails() {
+  const box = $('#aiDeduceRead');
+  try {
+    const r = await api('/api/deduce/read');
+    box.innerHTML = r.mails.map((m) => `<div class="ai-jline"><span class="ai-jwhen">${esc(new Date(m.date).toLocaleDateString('fr-FR'))}</span>
+      <span class="ai-jfact"><a href="#" data-open="${esc(m.id)}">${esc(m.subject)}</a> · ${esc(m.from)}</span></div>`).join('')
+      + (r.total > r.mails.length ? `<span class="ai-hint">… et ${(r.total - r.mails.length).toLocaleString('fr-FR')} plus anciens.</span>` : '')
+      || '<span class="ai-hint">Aucun mail lu pour l\'instant.</span>';
+  } catch (e) { box.innerHTML = `<span class="ai-hint">${esc(e.message)}</span>`; }
+}
+$('#aiDeduceReadBox').addEventListener('toggle', () => { if ($('#aiDeduceReadBox').open) loadReadMails(); });
+$('#aiDeduceRead').addEventListener('click', (e) => {
+  const o = e.target.closest('[data-open]');
+  if (o) { e.preventDefault(); openNote(o.dataset.open); }
+});
 function renderDeduce() {
   const s = deduceSt;
   $('#aiDeduceOn').checked = s.enabled;
   $('#aiDeduceAll').checked = s.monthsBack === 0;
   $('#aiDeduceGo').disabled = !s.enabled || s.running;
   $('#aiDeduceStop').classList.toggle('hidden', !s.running);
-  $('#aiDeduceState').textContent = s.running ? `Lecture en cours : ${s.done}/${s.total} mails…`
+  if (!s.running) $('#aiDeduceScope').innerHTML = deduceScope(s.overview);
+  $('#aiDeduceState').textContent = s.running ? `Lecture en cours : ${s.done.toLocaleString('fr-FR')} / ${s.total.toLocaleString('fr-FR')} mails utiles…`
     : s.error ? `Dernier passage : ${s.error}`
       : s.lastRun ? `Dernier passage : ${new Date(s.lastRun).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })} · ${deduceDone(s)}` : (s.enabled ? 'Pas encore lancé' : 'Désactivé');
   $('#aiDeduceTrusted').innerHTML = s.trusted.map((d) => `<span class="ai-web-site">${esc(d)}<button data-dom="${esc(d)}" title="Retirer">✕</button></span>`).join('') || '<span class="ai-hint">Aucun pour l\'instant.</span>';
@@ -125,12 +154,17 @@ function renderDeduce() {
     <span class="ai-jfact"><a href="#" data-open="${esc(e.target)}">${esc(e.target.replace(/^Moi\//, ''))}</a> · ${e.kind ? `<i>${esc(e.kind)}</i> ` : ''}${esc(e.fact)}${e.source ? ` <a href="#" data-open="${esc(e.source)}" title="Mail source">↗</a>` : ''}</span>
     <button data-undo="${esc(e.id)}" class="link-btn">Annuler</button></div>`).join('') || '<span class="ai-hint">Rien pour l\'instant.</span>';
 }
-function onDeduceEvent(st) { deduceSt = { ...deduceSt, ...st }; if (!st.running) loadDeduce(); else renderDeduce(); }
+function onDeduceEvent(st) {
+  deduceSt = { ...deduceSt, ...st };
+  if (st.running) return renderDeduce();
+  loadDeduce();
+  if ($('#aiDeduceReadBox').open) loadReadMails();
+}
 $('#aiDeduceOn').addEventListener('change', async () => {
   try { deduceSt = { ...deduceSt, ...(await api('/api/deduce/enable', { method: 'POST', body: { enabled: $('#aiDeduceOn').checked } })) }; renderDeduce(); } catch (e) { toastError(e); }
 });
 $('#aiDeduceAll').addEventListener('change', async () => {
-  try { deduceSt = { ...deduceSt, ...(await api('/api/deduce/history', { method: 'POST', body: { all: $('#aiDeduceAll').checked } })) }; renderDeduce(); } catch (e) { toastError(e); }
+  try { deduceSt = { ...deduceSt, ...(await api('/api/deduce/history', { method: 'POST', body: { all: $('#aiDeduceAll').checked } })) }; renderDeduce(); loadDeduce(); } catch (e) { toastError(e); }
 });
 $('#aiDeduceGo').addEventListener('click', async () => { try { await api('/api/deduce/run', { method: 'POST' }); } catch (e) { toastError(e); } });
 $('#aiDeduceStop').addEventListener('click', () => api('/api/deduce/stop', { method: 'POST' }).catch(() => {}));

@@ -533,6 +533,8 @@
             <p>Cortex trie tes mails sur ce PC, puis envoie à Claude (ton abonnement) uniquement les mails utiles (administratif, santé, logement, achats, clubs…) pour en tirer des faits sur toi. Les promotions et newsletters ne partent pas. Un fait n'est écrit sans ton clic que s'il vient d'un expéditeur de confiance et que le mail prouve qu'il vient bien de lui (signature vérifiée par ta boîte mail) ; le reste t'est proposé, à accepter d'un clic. À activer sur un seul PC.</p>
             <label class="ai-web-toggle"><input type="checkbox" id="aiDeduceAll"> Lire tout l'historique de mes mails, pas seulement les 12 derniers mois</label>
             <div class="ai-deduce-run"><span id="aiDeduceState" class="ai-hint"></span><button id="aiDeduceGo" class="btn-ghost">Lancer maintenant</button><button id="aiDeduceStop" class="link-btn hidden">Arrêter</button></div>
+            <div id="aiDeduceScope" class="ai-deduce-scope"></div>
+            <details id="aiDeduceReadBox" class="ai-deduce-read"><summary>Voir les mails déjà lus</summary><div id="aiDeduceRead" class="ai-journal"></div></details>
             <div class="ai-hint">Expéditeurs de confiance en plus (ta régie, ton club…) :</div>
             <div id="aiDeduceTrusted" class="ai-web-sites"></div>
             <div class="ai-key-row">

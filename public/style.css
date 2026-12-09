@@ -1163,6 +1163,13 @@ kbd { font: 10.5px var(--mono); color: var(--fg3); border: 1px solid var(--line2
 .ai-web-site button:hover { color: var(--crit); }
 .ai-deduce-run { display: flex; align-items: center; gap: 8px; margin: 6px 0 10px; }
 .ai-deduce-run .ai-hint { flex: 1; }
+.ai-deduce-scope { font-size: 11.5px; color: var(--fg2); margin: 0 0 10px; }
+.ai-deduce-scope p { margin: 0 0 6px; }
+.ai-deduce-scope table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.ai-deduce-scope th, .ai-deduce-scope td { padding: 2px 4px; text-align: right; border-bottom: 1px solid var(--line); }
+.ai-deduce-scope th { color: var(--fg3); font-weight: 500; }
+.ai-deduce-scope th:first-child, .ai-deduce-scope td:first-child { text-align: left; overflow-wrap: anywhere; }
+.ai-deduce-read { margin: 0 0 10px; font-size: 11.5px; }
 .ai-journal { display: flex; flex-direction: column; gap: 3px; max-height: 220px; overflow: auto; margin-top: 4px; }
 .ai-jline { display: flex; align-items: baseline; gap: 6px; font-size: 11.5px; color: var(--fg2); }
 .ai-jwhen { color: var(--fg3); font-family: var(--mono); font-size: 10.5px; flex: none; }

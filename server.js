@@ -209,10 +209,10 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   let bootCode = localAuth.newSecret();
   const bootUrl = () => `http://localhost:${PORT}/?k=${bootCode}`;
   const deduceChanged = () => broadcast({ type: 'deduce', ...deducer.status() });
-  const runDeduce = () => {
+  const runDeduce = (opts) => { // opts.untilDone: the user's click reads every mail left (lib/deduce.js)
     const tick = setInterval(deduceChanged, 2000);
     deduceChanged();
-    return deducer.run()
+    return deducer.run(opts)
       .catch((e) => console.error('deduce:', e.message))
       .finally(() => { clearInterval(tick); deduceChanged(); profileChanged(); });
   };

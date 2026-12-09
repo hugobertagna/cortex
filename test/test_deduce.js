@@ -78,6 +78,11 @@ function setup(items) {
   assert.strictEqual(prompts.length, 0);
 
   d.setEnabled(true);
+  // what there is to read, before anything: each mail counted once (promotions, personal, older, useful)
+  assert.deepStrictEqual(d.overview(), {
+    mails: 9, read: 0, older: 1, promos: 2, other: 1, left: 5, monthsBack: 12,
+    boxes: [{ account: 'gmail', mails: 9, read: 0, older: 1, promos: 2, other: 1, left: 5 }],
+  });
   const [a, b] = await Promise.all([d.run(), d.run()]);
   assert.strictEqual(b.skipped, 'running', 'one run at a time');
   assert.strictEqual(a.batches, 2, 'trusted senders and the others in separate batches');
@@ -154,6 +159,18 @@ function setup(items) {
   t3 = now + 61 * 60e3;
   assert.strictEqual(d3.dueAfterSync(), true, 'an hour later');
   t3 = now;
+  const o3 = d3.overview();
+  assert.deepStrictEqual([o3.mails, o3.read, o3.left], [45, 30, 15]);
+  assert.strictEqual(d3.readMails().total, 30);
+  const r3 = d3.readMails(5).mails;
+  assert.strictEqual(r3.length, 5);
+  assert.ok(r3[0].date > r3[4].date && r3[0].subject && r3[0].account === 'gmail', 'newest first, with subject and mailbox');
+  // the user's click (« Lancer maintenant »): every mail left in one go, past the cap of the passes after a sync
+  calls = 0;
+  await d3.run({ untilDone: true });
+  assert.strictEqual(calls, 2, '15 mails left, batches of 10');
+  assert.strictEqual(d3.status().last.left, 0);
+  assert.deepStrictEqual([d3.overview().read, d3.overview().left], [45, 0]);
   const s4 = setup(many);
   calls = 0;
   const d4 = new Deducer(s4.v, s4.profile, { dir: s4.dir, batchSize: 10, maxBatches: 3, complete: async () => { calls++; d4.stop(); return '[]'; }, now: () => now });
