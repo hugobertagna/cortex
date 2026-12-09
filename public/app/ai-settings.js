@@ -218,7 +218,15 @@ function renderLearn() {
   const n = (k, one, many) => `${f(k)} ${k > 1 ? many : one}`;
   // the home page: the volumes never asked, one line each
   const ask = s.ask || [];
-  $('#dashLearnBlock').classList.toggle('hidden', !ask.length);
+  // while a pass runs: its progress on the home page too, with a bar (« Tout lire » clicked, the rows are gone)
+  const pct = s.total ? Math.min(100, Math.round((s.done / s.total) * 100)) : 0;
+  $('#dashLearnBlock').classList.toggle('hidden', !ask.length && !s.running);
+  $('#dashLearnRun').classList.toggle('hidden', !s.running);
+  $('#dashLearnRun').innerHTML = s.running ? `<div class="head"><span>Lecture de tes documents : <b>${f(s.done)}</b> / ${f(s.total)} (${pct} %)</span><button type="button" class="link-btn" data-learn-stop>Arrêter</button></div>
+    <div class="learn-bar"><i style="width:${pct}%"></i></div>` : '';
+  $('#dashLearnHint').classList.toggle('hidden', !ask.length);
+  $('#aiLearnBar').classList.toggle('hidden', !s.running);
+  $('#aiLearnBar i').style.width = pct + '%';
   $('#dashLearnCount').textContent = ask.length > 1 ? f(ask.length) : '';
   $('#dashLearnAll').classList.toggle('hidden', ask.length < 2);
   $('#dashLearn').innerHTML = ask.map((v) => `<div class="dash-learn-row"><span class="tx">${esc(v.label)}<small>${esc(n(v.docs, 'document', 'documents'))}</small></span>
@@ -259,6 +267,7 @@ $('#dashLearn').addEventListener('click', (e) => {
   if (yes) { yes.disabled = true; setLearnVolume(yes.dataset.learnYes, true).then(() => toast('Lecture lancée : suis-la dans Réglages de l\'assistant → Apprendre de mes documents', 4000)); }
   if (no) { no.disabled = true; setLearnVolume(no.dataset.learnNo, false); }
 });
+$('#dashLearnRun').addEventListener('click', (e) => { if (e.target.closest('[data-learn-stop]')) api('/api/learn/stop', { method: 'POST' }).catch(() => {}); });
 $('#dashLearnAll').addEventListener('click', async () => {
   for (const v of learnSt.ask || []) await api('/api/learn/volume', { method: 'POST', body: { name: v.name, on: true } }).catch((e) => toastError(e));
   loadLearn();
