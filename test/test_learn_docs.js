@@ -50,7 +50,7 @@ function setup() {
   // nothing read before a yes: every volume with documents is proposed, the profile itself is not a document
   const ov = Object.fromEntries(L.overview().map((x) => [x.name, x]));
   assert.deepStrictEqual(Object.keys(ov), [NOTES, '@Docs', '@Vide']);
-  assert.deepStrictEqual({ ...ov['@Docs'] }, { name: '@Docs', label: 'Mes documents', on: null, docs: 5, read: 0, left: 2, cloud: 1, pending: 1, empty: 1 });
+  assert.deepStrictEqual({ ...ov['@Docs'] }, { name: '@Docs', label: 'Mes documents', on: null, docs: 5, read: 0, left: 2, cloud: 1, pending: 1, empty: 1, cloudBytes: 0 });
   assert.strictEqual(ov[NOTES].docs, 1, 'Journal.md, not the notes « Moi »');
   assert.deepStrictEqual(L.ask().map((x) => x.name), [NOTES, '@Docs'], 'an empty volume is not proposed');
   assert.strictEqual(L.status().on, false);
@@ -115,6 +115,34 @@ function setup() {
   assert.notStrictEqual(JSON.parse(fs.readFileSync(path.join(s.dir, 'learn-docs.json'), 'utf8')).seen[s.cv.id], now);
   L.schedule(50);
   assert.ok(L.timerAt >= now + 5000 - 1, 'waits for retryMs');
+  L.stop();
+
+  // the files online only: never downloaded before the user ticks it, then each asked of Windows once
+  fail = false;
+  L.error = null;
+  const fetched = [];
+  s.v.readCloudFile = (id) => { fetched.push(id); const n = s.v.notes.get(id); n.textStatus = 'pending'; return n; };
+  Object.assign(s.cloud, { size: 3 * 1024 ** 2 });
+  assert.strictEqual(L.overview().find((x) => x.name === '@Docs').cloudBytes, 3 * 1024 ** 2, 'its size, shown before');
+  L.changed([s.cloud.id]);
+  assert.deepStrictEqual(fetched, [], 'not ticked: not downloaded');
+  L.stop();
+  L.setCloud(true);
+  assert.deepStrictEqual(fetched, [s.cloud.id], 'ticked: asked at once');
+  assert.strictEqual(L.status().cloud, true);
+  L.changed([s.cloud.id]);
+  assert.strictEqual(fetched.length, 1, 'never twice');
+  L.stop();
+  // its text arrives (Windows downloaded it): read like the others
+  Object.assign(s.cloud, { textStatus: 'ok', content: `Bail du studio de Hugo Bertagna à Lyon. ${words(20)}`, words: 28 });
+  prompts = [];
+  await L.run();
+  assert.ok(prompts.some((p) => p.includes(s.cloud.id)), 'the downloaded file is read');
+  // a volume off: its files online only are never downloaded
+  const other = { id: 'Journal-cloud.md', name: 'Journal-cloud.md', kind: 'md', source: null, mtime: now, textStatus: 'cloud', content: '', size: 10 };
+  s.v.notes.set(other.id, other);
+  L.changed([other.id]);
+  assert.ok(!fetched.includes(other.id), 'the notes folder is off');
   L.stop();
 
   // off again: never read, even changed

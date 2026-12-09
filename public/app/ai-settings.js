@@ -206,6 +206,8 @@ async function loadLearn() {
   const s = await api('/api/learn').catch(() => null);
   if (s) { learnSt = s; renderLearn(); }
 }
+// « 820 Mo », « 3,4 Go »: what downloading the files online only would take
+const sizeText = (b) => (b >= 1024 ** 3 ? `${(b / 1024 ** 3).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} Go` : `${Math.max(1, Math.round(b / 1024 ** 2)).toLocaleString('fr-FR')} Mo`);
 // the button of the toast « … branché » : learn from that volume at once (it is also proposed on the home page)
 const learnOffer = (name) => (name ? { label: 'Lire pour mon profil', run: () => setLearnVolume(name, true) } : null);
 async function setLearnVolume(name, on) {
@@ -236,6 +238,13 @@ function renderLearn() {
   $('#aiLearnVolumes').innerHTML = vols.length ? `<table><thead><tr><th>Dossier</th><th>Lire</th><th>Documents</th><th>Lus</th><th>À lire</th><th title="Fichiers « en ligne uniquement » : lus une fois gardés sur ce PC">Pas sur ce PC</th></tr></thead><tbody>
     ${vols.map((v) => `<tr><td>${esc(v.label)}</td><td><input type="checkbox" data-learn-vol="${esc(v.name)}" ${v.on ? 'checked' : ''} aria-label="Lire ${esc(v.label)}"></td><td>${f(v.docs)}</td><td>${f(v.read)}</td><td title="${v.pending ? esc(`dont ${f(v.pending)} dont le texte n'est pas encore extrait`) : ''}">${f(v.left + v.pending)}</td><td>${f(v.cloud)}</td></tr>`).join('')}
     </tbody></table>` : '';
+  // the files online only of the volumes read: how many, how heavy, and what is being downloaded
+  const read = vols.filter((v) => v.on);
+  const cloudN = read.reduce((a, v) => a + v.cloud, 0);
+  const pendingN = read.reduce((a, v) => a + v.pending, 0);
+  $('#aiLearnCloud').checked = Boolean(s.cloud);
+  $('#aiLearnCloudSize').textContent = s.cloud && pendingN ? `(${f(pendingN)} en cours de téléchargement ou de lecture)`
+    : cloudN ? `(${n(cloudN, 'fichier', 'fichiers')}, ${sizeText(read.reduce((a, v) => a + v.cloudBytes, 0))}, qui restent ensuite sur ce PC)` : '';
   const l = s.last;
   $('#aiLearnGo').disabled = !s.on || s.running;
   $('#aiLearnStop').classList.toggle('hidden', !s.running);
@@ -276,6 +285,15 @@ $('#dashLearnAll').addEventListener('click', async () => {
 $('#aiLearnVolumes').addEventListener('change', (e) => {
   const c = e.target.closest('[data-learn-vol]');
   if (c) setLearnVolume(c.dataset.learnVol, c.checked);
+});
+$('#aiLearnCloud').addEventListener('change', async () => {
+  const box = $('#aiLearnCloud');
+  const read = (learnSt.volumes || []).filter((v) => v.on);
+  const count = read.reduce((a, v) => a + v.cloud, 0);
+  const bytes = read.reduce((a, v) => a + v.cloudBytes, 0);
+  if (box.checked && count && !confirm(`Télécharger ${count.toLocaleString('fr-FR')} fichier${count > 1 ? 's' : ''} « en ligne uniquement » (${sizeText(bytes)}) pour que Cortex les lise ?\nIls restent ensuite sur ce PC : pour libérer la place plus tard, clic droit sur le dossier → « Libérer de l'espace ».`)) { box.checked = false; return; }
+  try { await api('/api/learn/cloud', { method: 'POST', body: { on: box.checked } }); } catch (e) { toastError(e); }
+  loadLearn();
 });
 $('#aiLearnGo').addEventListener('click', async () => { try { await api('/api/learn/run', { method: 'POST' }); } catch (e) { toastError(e); } });
 $('#aiLearnStop').addEventListener('click', () => api('/api/learn/stop', { method: 'POST' }).catch(() => {}));
