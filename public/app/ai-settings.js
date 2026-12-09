@@ -242,6 +242,10 @@ function renderLearn() {
   const read = vols.filter((v) => v.on);
   const cloudN = read.reduce((a, v) => a + v.cloud, 0);
   const pendingN = read.reduce((a, v) => a + v.pending, 0);
+  const scanN = read.reduce((a, v) => a + (v.scan || 0), 0);
+  $('#aiLearnScans').textContent = !scanN ? ''
+    : s.ocr ? `${n(scanN, 'PDF scanné', 'PDF scannés')} : leur texte est reconnu sur ce PC, puis ils sont lus.`
+      : `${n(scanN, 'PDF scanné', 'PDF scannés')} sans texte (carte grise, relevés…) : installe la reconnaissance du texte (Réglages → Reconnaissance du texte) pour qu'ils soient lus.`;
   $('#aiLearnCloud').checked = Boolean(s.cloud);
   $('#aiLearnCloudSize').textContent = s.cloud && pendingN ? `(${f(pendingN)} en cours de téléchargement ou de lecture)`
     : cloudN ? `(${n(cloudN, 'fichier', 'fichiers')}, ${sizeText(read.reduce((a, v) => a + v.cloudBytes, 0))}, qui restent ensuite sur ce PC)` : '';

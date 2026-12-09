@@ -50,7 +50,7 @@ function setup() {
   // nothing read before a yes: every volume with documents is proposed, the profile itself is not a document
   const ov = Object.fromEntries(L.overview().map((x) => [x.name, x]));
   assert.deepStrictEqual(Object.keys(ov), [NOTES, '@Docs', '@Vide']);
-  assert.deepStrictEqual({ ...ov['@Docs'] }, { name: '@Docs', label: 'Mes documents', on: null, docs: 5, read: 0, left: 2, cloud: 1, pending: 1, empty: 1, cloudBytes: 0 });
+  assert.deepStrictEqual({ ...ov['@Docs'] }, { name: '@Docs', label: 'Mes documents', on: null, docs: 5, read: 0, left: 2, cloud: 1, pending: 1, scan: 0, empty: 1, cloudBytes: 0 });
   assert.strictEqual(ov[NOTES].docs, 1, 'Journal.md, not the notes « Moi »');
   assert.deepStrictEqual(L.ask().map((x) => x.name), [NOTES, '@Docs'], 'an empty volume is not proposed');
   assert.strictEqual(L.status().on, false);
@@ -144,6 +144,36 @@ function setup() {
   L.changed([other.id]);
   assert.ok(!fetched.includes(other.id), 'the notes folder is off');
   L.stop();
+
+  // a scanned PDF of a volume read: its text recognized once the recognition is installed, then read
+  const scan = { id: '@Docs/Carte grise.pdf', name: 'Carte grise.pdf', kind: 'pdf', source: MNT, mtime: now, textStatus: 'empty', content: '', words: 0, pages: [''] };
+  s.v.notes.set(scan.id, scan);
+  let installed = false;
+  const recognized = [];
+  const L3 = new DocLearner(s.v, s.profile, { dir: fs.mkdtempSync(path.join(scratch, 'learndata3-')), complete, ocr: { installed: () => installed, recognize: (id) => recognized.push(id) } });
+  L3.state.volumes['@Docs'] = true;
+  assert.strictEqual(L3.overview().find((x) => x.name === '@Docs').scan, 1);
+  L3.changed([scan.id]);
+  assert.deepStrictEqual(recognized, [], 'not installed: nothing asked');
+  assert.strictEqual(L3.status().ocr, false);
+  installed = true;
+  L3.changed([scan.id]);
+  L3.changed([scan.id]);
+  assert.deepStrictEqual(recognized, [scan.id], 'asked once');
+  L3.stop();
+  s.v.notes.delete(scan.id);
+
+  // the documents of code are never documents about the user: a git repository, test data, a README
+  const repo = path.join(scratch, 'learn-repo');
+  fs.mkdirSync(path.join(repo, '.git'), { recursive: true });
+  fs.mkdirSync(path.join(repo, 'docs'), { recursive: true });
+  const L2 = new DocLearner(s.v, s.profile, { dir: fs.mkdtempSync(path.join(scratch, 'learndata2-')), complete });
+  const code = (id, file) => ({ id, name: id.split('/').pop(), kind: 'pdf', source: MNT, file, mtime: now, textStatus: 'ok', content: words(40), words: 40 });
+  assert.strictEqual(L2._isDoc(code('@Docs/projet/docs/guide.pdf', path.join(repo, 'docs', 'guide.pdf'))), false, 'in a git repository');
+  assert.strictEqual(L2._isDoc(code('@Docs/app/vendor/lib/manual.pdf', null)), false, 'vendor');
+  assert.strictEqual(L2._isDoc(code('@Docs/app/test/fixtures/x.pdf', null)), false, 'fixtures');
+  assert.strictEqual(L2._isDoc(code('@Docs/README.md', null)), false, 'a README');
+  assert.strictEqual(L2._isDoc(code('@Docs/Papiers/Attestation.pdf', path.join(scratch, 'learn-mnt', 'Papiers', 'Attestation.pdf'))), true, 'a paper of the user');
 
   // off again: never read, even changed
   L.setVolume('@Docs', false);
