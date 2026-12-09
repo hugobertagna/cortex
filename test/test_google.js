@@ -70,6 +70,8 @@ const google = http.createServer((req, res) => {
       if (q.startsWith('sharedWithMe')) { // two pages
         return u.searchParams.get('pageToken') ? json(res, 200, { files: SHARED.slice(3) }) : json(res, 200, { files: SHARED.slice(0, 3), nextPageToken: 'p2' });
       }
+      // one answer cut (a network that drops, a request that times out): asked again, the sync goes on
+      if (q.startsWith("'foldF0001' in parents") && !seen.cut) { seen.cut = true; return req.socket.destroy(); }
       if (q.startsWith("'foldF0001' in parents")) return json(res, 200, { files: IN_F1 });
       if (q.startsWith("'foldG0001' in parents")) return json(res, 200, { files: IN_F2 });
       if (q.startsWith("'me' in owners")) return json(res, 200, { files: OWN });
@@ -158,6 +160,7 @@ google.listen(0, '127.0.0.1', async () => {
     assert.strictEqual(a.error, null);
     assert.deepStrictEqual([a.typeLabel, a.label, a.user, a.files, a.mine], ['Google Drive', 'Drive de Mathéo', 'moi@gmail.com', 6, false]);
     assert.ok(seen.throttled, 'a 429 was waited out');
+    assert.ok(seen.cut, 'a cut answer was asked again instead of failing the sync');
     assert.ok(!seen.queries.some((q) => q.startsWith("'me' in owners")), 'my own files were not asked for');
     assert.deepStrictEqual(seen.content, [], 'no content is read by the synchronisation');
     const drive = () => [...vault.items.values()].filter((i) => i.kind === 'drive');
