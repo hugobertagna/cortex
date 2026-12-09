@@ -141,7 +141,11 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   vault.profileSuggest = (args) => { const r = profile.suggest(args); profileChanged(); return r; };
 
   // ---------- facts from the mails (off by default, per PC): lib/deduce.js ----------
-  const deducer = new Deducer(vault, profile, { dir: dataDir(VAULT_DIR), complete: (o) => aiClaude.complete(o) });
+  const deducer = new Deducer(vault, profile, {
+    dir: dataDir(VAULT_DIR), complete: (o) => aiClaude.complete(o),
+    // the papers of the mails (rent notices, invoices…), fetched from the mailbox, never kept (lib/accounts.js)
+    attachmentText: async (it, att) => (await accounts.attachmentRead({ id: it.id, name: att.name, max: 4000 })).text,
+  });
   // ---------- facts from the documents of the volumes, each one only once the user said yes: lib/learn-docs.js ----------
   const learner = new DocLearner(vault, profile, { dir: dataDir(VAULT_DIR), complete: (o) => aiClaude.complete(o), ...(process.env.CORTEX_LEARN_DELAY_MS ? { delayMs: Number(process.env.CORTEX_LEARN_DELAY_MS) } : {}) });
   // the interview "Compléter mon profil": the only chats allowed to write the profile (lib/interview.js)

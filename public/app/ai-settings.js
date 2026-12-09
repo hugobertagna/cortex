@@ -115,8 +115,8 @@ function deduceScope(o) {
   if (!o) return '';
   const f = (k) => (k || 0).toLocaleString('fr-FR');
   if (!o.mails) return '<p>Aucun mail sur ce PC : branche une boîte mail dans <b>Comptes</b>.</p>';
-  const aside = (b) => b.promos + b.other + b.older;
-  const why = (b) => `${f(b.promos)} pubs et newsletters, ${f(b.other)} perso ou sans mot administratif${b.older ? `, ${f(b.older)} de plus de ${o.monthsBack} mois` : ''}`;
+  const aside = (b) => b.promos + b.other + b.older + (b.dupes || 0);
+  const why = (b) => `${f(b.promos)} pubs et newsletters, ${f(b.other)} perso ou sans mot administratif${b.dupes ? `, ${f(b.dupes)} transferts d'un mail déjà compté` : ''}${b.older ? `, ${f(b.older)} de plus de ${o.monthsBack} mois` : ''}`;
   return `<p>Cortex lit seulement tes <b>mails</b> (pas les fichiers du Drive, de OneDrive ni tes notes). Sur ce PC : <b>${f(o.mails)}</b> mails dans ${o.boxes.length > 1 ? `${o.boxes.length} boîtes` : '1 boîte'}.
     <b>${f(o.read)}</b> déjà lus par Claude, <b>${f(o.left)}</b> encore à lire, ${f(aside(o))} jamais envoyés (${why(o)}).</p>
     <table><thead><tr><th>Boîte</th><th>Mails</th><th>Lus</th><th>À lire</th><th title="Jamais envoyés à Claude">Écartés</th></tr></thead><tbody>

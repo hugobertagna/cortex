@@ -80,8 +80,8 @@ function setup(items) {
   d.setEnabled(true);
   // what there is to read, before anything: each mail counted once (promotions, personal, older, useful)
   assert.deepStrictEqual(d.overview(), {
-    mails: 9, read: 0, older: 1, promos: 2, other: 1, left: 5, monthsBack: 12,
-    boxes: [{ account: 'gmail', mails: 9, read: 0, older: 1, promos: 2, other: 1, left: 5 }],
+    mails: 9, read: 0, older: 1, promos: 2, other: 1, dupes: 0, left: 5, monthsBack: 12,
+    boxes: [{ account: 'gmail', mails: 9, read: 0, older: 1, promos: 2, other: 1, dupes: 0, left: 5 }],
   });
   const [a, b] = await Promise.all([d.run(), d.run()]);
   assert.strictEqual(b.skipped, 'running', 'one run at a time');
