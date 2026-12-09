@@ -1,0 +1,129 @@
+// Facts about the user drawn from the documents of the volumes (lib/learn-docs.js): each volume only once the user
+// said yes, every document once (and again when it changes), never a file online only.
+const fs = require('fs');
+const path = require('path');
+const assert = require('assert');
+const [repo, scratch] = require('./env').args;
+const { Vault } = require(repo + '/lib/vault');
+const { Profile } = require(repo + '/lib/profile');
+const { DocLearner, NOTES } = require(repo + '/lib/learn-docs');
+
+const words = (k) => Array.from({ length: k }, (_, i) => `mot${i}`).join(' ');
+const now = Date.parse('2026-12-09T20:00:00Z');
+const MNT = path.join(scratch, 'learn-mnt');
+
+function setup() {
+  const root = fs.mkdtempSync(path.join(scratch, 'learn-'));
+  fs.writeFileSync(path.join(root, 'Journal.md'), '# Journal\n' + words(40));
+  const v = new Vault(root).scan();
+  const profile = new Profile(v);
+  profile.create();
+  v.mounts = [{ name: '@Docs', path: MNT, label: 'Mes documents' }, { name: '@Vide', path: path.join(scratch, 'learn-vide'), label: 'Vide' }];
+  const doc = (name, o = {}) => {
+    const n = { id: '@Docs/' + name, name, kind: 'pdf', source: MNT, mtime: now - 864e5, textStatus: 'ok', content: o.content ?? `Hugo Bertagna. ${words(30)}`, ...o };
+    n.words = n.content.split(/\s+/).filter(Boolean).length;
+    v.notes.set(n.id, n);
+    return n;
+  };
+  const cv = doc('CV_Hugo.pdf', { mtime: now - 90 * 864e5 });
+  const cours = doc('Cours réseau.pdf', { kind: 'doc', docType: 'docx' });
+  const cloud = doc('Bail.pdf', { textStatus: 'cloud', content: '' });
+  const pending = doc('Scan.pdf', { textStatus: 'pending', content: '' });
+  const short = doc('Titre.docx', { kind: 'doc', content: 'Juste un titre' });
+  return { v, profile, dir: fs.mkdtempSync(path.join(scratch, 'learndata-')), cv, cours, cloud, pending, short };
+}
+
+(async () => {
+  const s = setup();
+  let prompts = [];
+  let fail = false;
+  const complete = async ({ prompt }) => {
+    prompts.push(prompt);
+    if (fail) throw new Error('Connexion Claude requise');
+    return JSON.stringify([
+      { fact: 'Je suis en 4ICS au CPE Lyon', fiche: 'Études', section: 'Parcours', source: s.cv.id, confidence: 'sûr' },
+      { fact: "Je m'intéresse aux réseaux", fiche: 'Études', section: 'Centres d’intérêt', source: s.cours.id, confidence: 'probable' },
+    ].filter((f) => prompt.includes(f.source)));
+  };
+  const L = new DocLearner(s.v, s.profile, { dir: s.dir, complete, batchSize: 2, delayMs: 50, retryMs: 5000, now: () => now });
+
+  // nothing read before a yes: every volume with documents is proposed, the profile itself is not a document
+  const ov = Object.fromEntries(L.overview().map((x) => [x.name, x]));
+  assert.deepStrictEqual(Object.keys(ov), [NOTES, '@Docs', '@Vide']);
+  assert.deepStrictEqual({ ...ov['@Docs'] }, { name: '@Docs', label: 'Mes documents', on: null, docs: 5, read: 0, left: 2, cloud: 1, pending: 1, empty: 1 });
+  assert.strictEqual(ov[NOTES].docs, 1, 'Journal.md, not the notes « Moi »');
+  assert.deepStrictEqual(L.ask().map((x) => x.name), [NOTES, '@Docs'], 'an empty volume is not proposed');
+  assert.strictEqual(L.status().on, false);
+  assert.deepStrictEqual(await L.run(), { batches: 0, read: 0, written: 0, suggested: 0 });
+  assert.strictEqual(prompts.length, 0, 'no volume on: nothing leaves the PC');
+  assert.throws(() => L.setVolume('@Inconnu', true), /Dossier inconnu/);
+
+  // « Pas celui-là »: never proposed again, never read
+  L.setVolume(NOTES, false);
+  assert.deepStrictEqual(L.ask().map((x) => x.name), ['@Docs']);
+  // « Lire ce dossier »: a pass at once
+  L.setVolume('@Docs', true);
+  assert.ok(L.timer, 'a pass is planned');
+  L.stop();
+  const r = await L.run();
+  assert.deepStrictEqual(r, { batches: 1, read: 2, written: 1, suggested: 1 });
+  assert.strictEqual(prompts.length, 1);
+  assert.ok(prompts[0].indexOf(s.cv.id) < prompts[0].indexOf(s.cours.id), 'a CV before a course');
+  for (const n of [s.cloud, s.pending, s.short]) assert.ok(!prompts[0].includes(n.id), `${n.name} not sent`);
+  assert.ok(!prompts[0].includes('Journal.md'), 'the folder refused is not read');
+  assert.ok(!prompts[0].includes('----- id : Moi'), 'the profile is never a document');
+  // a sure fact is written and undoable, the other proposed
+  const j = s.profile.journal.find((e) => e.origin === 'document');
+  assert.ok(j && /4ICS/.test(j.fact) && j.source === s.cv.id);
+  assert.ok(s.profile.suggestions.some((x) => /réseaux/.test(x.fact) && /Cours réseau/.test(x.reason)));
+  assert.deepStrictEqual(L.status().last, { read: 2, written: 1, suggested: 1, left: 0 });
+  assert.deepStrictEqual(L.readDocs().docs.map((d) => d.name), ['Cours réseau.pdf', 'CV_Hugo.pdf'], 'newest first');
+  assert.strictEqual(L.readDocs().docs[0].volume, 'Mes documents');
+  // kept with this PC, outside the vault
+  const st = JSON.parse(fs.readFileSync(path.join(s.dir, 'learn-docs.json'), 'utf8'));
+  assert.deepStrictEqual(st.volumes, { [NOTES]: false, '@Docs': true });
+  assert.strictEqual(st.seen[s.cv.id], s.cv.mtime);
+  assert.ok(!fs.existsSync(path.join(s.v.root, 'learn-docs.json')));
+  assert.strictEqual(new DocLearner(s.v, s.profile, { dir: s.dir, complete }).overview().find((x) => x.name === '@Docs').read, 2, 'kept after a restart');
+
+  // nothing new: no pass, no question to Claude
+  prompts = [];
+  assert.strictEqual((await L.run()).batches, 0);
+  assert.strictEqual(prompts.length, 0);
+
+  // the watcher: a document of a volume off, or one already read, plans nothing
+  L.changed(['Journal.md', s.cv.id]);
+  assert.strictEqual(L.timer, null);
+  // a scan whose text arrives, a document changed: read a moment later
+  Object.assign(s.pending, { textStatus: 'ok', content: `Attestation de scolarité. ${words(20)}`, words: 22 });
+  L.changed([s.pending.id]);
+  assert.ok(L.timer, 'planned');
+  await new Promise((ok) => setTimeout(ok, 150));
+  assert.ok(prompts.some((p) => p.includes(s.pending.id)), 'read by the planned pass');
+  assert.strictEqual(L.overview().find((x) => x.name === '@Docs').read, 3);
+  s.cv.mtime = now;
+  L.changed([s.cv.id]);
+  assert.ok(L.timer, 'a changed document is read again');
+  L.stop();
+
+  // Claude unreachable: stopped at once, nothing marked read, no pass of its own before retryMs
+  fail = true;
+  prompts = [];
+  await L.run();
+  assert.match(L.status().error, /Connexion Claude requise/);
+  assert.strictEqual(prompts.length, 1);
+  assert.notStrictEqual(JSON.parse(fs.readFileSync(path.join(s.dir, 'learn-docs.json'), 'utf8')).seen[s.cv.id], now);
+  L.schedule(50);
+  assert.ok(L.timerAt >= now + 5000 - 1, 'waits for retryMs');
+  L.stop();
+
+  // off again: never read, even changed
+  L.setVolume('@Docs', false);
+  L.stop();
+  fail = false;
+  prompts = [];
+  assert.strictEqual((await L.run()).batches, 0);
+  assert.strictEqual(L.status().on, false);
+
+  console.log('learn docs: OK');
+})().catch((e) => { console.error(e); process.exit(1); });

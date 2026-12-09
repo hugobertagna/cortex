@@ -304,6 +304,13 @@
             </div>
           </form>
 
+          <!-- les dossiers branchés dont Cortex peut apprendre (lib/learn-docs.js) : proposés une fois, à lire ou non -->
+          <section class="dash-block hidden" id="dashLearnBlock" aria-labelledby="dashLearnTitle">
+            <div class="dash-block-head"><h2 id="dashLearnTitle">Apprendre de tes dossiers</h2><span class="dash-count" id="dashLearnCount"></span><button type="button" class="link-btn small" id="dashLearnAll">Tout lire</button></div>
+            <p class="dash-learn-hint">Cortex peut lire les documents de ces dossiers pour compléter ton profil (compte Claude). Les fichiers « en ligne uniquement » ne sont pas téléchargés.</p>
+            <div id="dashLearn" class="dash-learn"></div>
+          </section>
+
           <!-- les contrôles des trois semaines à venir, repérés dans les devoirs et l'agenda (lib/school.js) -->
           <section class="dash-block hidden" id="dashExamsBlock" aria-labelledby="dashExamsTitle">
             <div class="dash-block-head"><h2 id="dashExamsTitle">Contrôles</h2><span class="dash-count" id="dashExamsCount"></span></div>
@@ -543,6 +550,13 @@
             </div>
             <div class="ai-hint">Ajouté automatiquement à ton profil :</div>
             <div id="aiDeduceJournal" class="ai-journal"></div>
+          </details>
+          <details class="ai-api" id="aiLearnBox">
+            <summary>Apprendre de mes documents</summary>
+            <p>Cortex lit les notes, PDF, Word, tableurs, présentations et photos de texte des dossiers que tu coches, et envoie leur texte à Claude (ton abonnement) pour en tirer des faits sur toi. Chaque document est lu une fois, puis de nouveau s'il change ; un document ajouté plus tard est lu tout seul. Un fait certain (ton CV, une attestation à ton nom) est ajouté à ton profil et s'annule d'un clic ; le reste t'est proposé. Un fichier « en ligne uniquement » n'est jamais téléchargé pour ça : garde-le sur ce PC (« Toujours conserver sur cet appareil ») pour qu'il soit lu.</p>
+            <div id="aiLearnVolumes" class="ai-deduce-scope"></div>
+            <div class="ai-deduce-run"><span id="aiLearnState" class="ai-hint"></span><button id="aiLearnGo" class="btn-ghost">Lancer maintenant</button><button id="aiLearnStop" class="link-btn hidden">Arrêter</button></div>
+            <details id="aiLearnReadBox" class="ai-deduce-read"><summary>Voir les documents déjà lus</summary><div id="aiLearnRead" class="ai-journal"></div></details>
           </details>
           <div id="aiSetupMsg" class="ai-setup-msg"></div>
         </div>

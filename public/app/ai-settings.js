@@ -91,6 +91,7 @@ function showAISetup(on) {
   if (!browserMode) desktop.hasApiKey().then((has) => $('#aiKeyClear').classList.toggle('hidden', !has));
   loadWebSettings();
   loadDeduce();
+  loadLearn();
 }
 
 // ---------- learn from my mails (off by default, one PC): status, trusted senders, journal ----------
@@ -197,6 +198,82 @@ $('#aiDeduceJournal').addEventListener('click', async (e) => {
   u.disabled = true;
   try { const r = await api('/api/profile/undo', { method: 'POST', body: { id: u.dataset.undo } }); toast(r.removed ? 'Retiré de ton profil' : 'Déjà retiré'); } catch (err) { toastError(err); }
   loadDeduce();
+});
+
+// ---------- learn from my documents (lib/learn-docs.js): the volumes, proposed on the home page, ticked here ----------
+let learnSt = { running: false, done: 0, total: 0, error: null, last: null, lastRun: 0, on: false, volumes: [], ask: [] };
+async function loadLearn() {
+  const s = await api('/api/learn').catch(() => null);
+  if (s) { learnSt = s; renderLearn(); }
+}
+// the button of the toast « … branché » : learn from that volume at once (it is also proposed on the home page)
+const learnOffer = (name) => (name ? { label: 'Lire pour mon profil', run: () => setLearnVolume(name, true) } : null);
+async function setLearnVolume(name, on) {
+  try { await api('/api/learn/volume', { method: 'POST', body: { name, on } }); } catch (e) { toastError(e); }
+  loadLearn();
+}
+function renderLearn() {
+  const s = learnSt;
+  const f = (k) => (k || 0).toLocaleString('fr-FR');
+  const n = (k, one, many) => `${f(k)} ${k > 1 ? many : one}`;
+  // the home page: the volumes never asked, one line each
+  const ask = s.ask || [];
+  $('#dashLearnBlock').classList.toggle('hidden', !ask.length);
+  $('#dashLearnCount').textContent = ask.length > 1 ? f(ask.length) : '';
+  $('#dashLearnAll').classList.toggle('hidden', ask.length < 2);
+  $('#dashLearn').innerHTML = ask.map((v) => `<div class="dash-learn-row"><span class="tx">${esc(v.label)}<small>${esc(n(v.docs, 'document', 'documents'))}</small></span>
+    <button type="button" class="btn-ghost" data-learn-yes="${esc(v.name)}">Lire ce dossier</button><button type="button" class="link-btn" data-learn-no="${esc(v.name)}">Pas celui-là</button></div>`).join('');
+  // the settings: every volume, ticked or not, and what there is to read
+  const vols = s.volumes || [];
+  $('#aiLearnVolumes').innerHTML = vols.length ? `<table><thead><tr><th>Dossier</th><th>Lire</th><th>Documents</th><th>Lus</th><th>À lire</th><th title="Fichiers « en ligne uniquement » : lus une fois gardés sur ce PC">Pas sur ce PC</th></tr></thead><tbody>
+    ${vols.map((v) => `<tr><td>${esc(v.label)}</td><td><input type="checkbox" data-learn-vol="${esc(v.name)}" ${v.on ? 'checked' : ''} aria-label="Lire ${esc(v.label)}"></td><td>${f(v.docs)}</td><td>${f(v.read)}</td><td title="${v.pending ? esc(`dont ${f(v.pending)} dont le texte n'est pas encore extrait`) : ''}">${f(v.left + v.pending)}</td><td>${f(v.cloud)}</td></tr>`).join('')}
+    </tbody></table>` : '';
+  const l = s.last;
+  $('#aiLearnGo').disabled = !s.on || s.running;
+  $('#aiLearnStop').classList.toggle('hidden', !s.running);
+  $('#aiLearnState').textContent = s.running ? `Lecture en cours : ${f(s.done)} / ${f(s.total)} documents…`
+    : s.error ? `Dernier passage : ${s.error}`
+      : !s.on ? 'Coche un dossier pour commencer'
+        : l ? `Dernier passage : ${new Date(s.lastRun).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })} · ${n(l.read, 'document lu', 'documents lus')}, ${n(l.written, 'fait ajouté', 'faits ajoutés')}, ${n(l.suggested, 'proposition', 'propositions')}${l.left ? ` · encore ${f(l.left)} à lire` : ''}`
+          : 'En attente du premier passage';
+}
+function onLearnEvent(st) {
+  learnSt = { ...learnSt, ...st };
+  if (st.running) return renderLearn();
+  loadLearn();
+  if ($('#aiLearnReadBox').open) loadReadDocs();
+}
+async function loadReadDocs() {
+  const box = $('#aiLearnRead');
+  try {
+    const r = await api('/api/learn/read');
+    box.innerHTML = r.docs.map((d) => `<div class="ai-jline"><span class="ai-jwhen">${esc(new Date(d.date).toLocaleDateString('fr-FR'))}</span>
+      <span class="ai-jfact"><a href="#" data-open="${esc(d.id)}">${esc(d.name)}</a> · ${esc(d.volume)}</span></div>`).join('')
+      + (r.total > r.docs.length ? `<span class="ai-hint">… et ${(r.total - r.docs.length).toLocaleString('fr-FR')} plus anciens.</span>` : '')
+      || '<span class="ai-hint">Aucun document lu pour l\'instant.</span>';
+  } catch (e) { box.innerHTML = `<span class="ai-hint">${esc(e.message)}</span>`; }
+}
+$('#dashLearn').addEventListener('click', (e) => {
+  const yes = e.target.closest('[data-learn-yes]');
+  const no = e.target.closest('[data-learn-no]');
+  if (yes) { yes.disabled = true; setLearnVolume(yes.dataset.learnYes, true).then(() => toast('Lecture lancée : suis-la dans Réglages de l\'assistant → Apprendre de mes documents', 4000)); }
+  if (no) { no.disabled = true; setLearnVolume(no.dataset.learnNo, false); }
+});
+$('#dashLearnAll').addEventListener('click', async () => {
+  for (const v of learnSt.ask || []) await api('/api/learn/volume', { method: 'POST', body: { name: v.name, on: true } }).catch((e) => toastError(e));
+  loadLearn();
+  toast('Lecture lancée : suis-la dans Réglages de l\'assistant → Apprendre de mes documents', 4000);
+});
+$('#aiLearnVolumes').addEventListener('change', (e) => {
+  const c = e.target.closest('[data-learn-vol]');
+  if (c) setLearnVolume(c.dataset.learnVol, c.checked);
+});
+$('#aiLearnGo').addEventListener('click', async () => { try { await api('/api/learn/run', { method: 'POST' }); } catch (e) { toastError(e); } });
+$('#aiLearnStop').addEventListener('click', () => api('/api/learn/stop', { method: 'POST' }).catch(() => {}));
+$('#aiLearnReadBox').addEventListener('toggle', () => { if ($('#aiLearnReadBox').open) loadReadDocs(); });
+$('#aiLearnRead').addEventListener('click', (e) => {
+  const o = e.target.closest('[data-open]');
+  if (o) { e.preventDefault(); openNote(o.dataset.open); }
 });
 
 // ---------- the assistant on the web: on/off + sites it may read ----------

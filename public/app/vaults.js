@@ -12,7 +12,7 @@ async function addFolderToBrain() {
   if (!dir) return;
   try {
     const r = await api('/api/mounts', { method: 'POST', body: { path: dir.trim() } });
-    toast(`« ${spaceName(r.name)} » ajouté · ${r.notes} notes`);
+    toast(`« ${spaceName(r.name)} » ajouté · ${r.notes} notes`, 8000, learnOffer(r.name));
     await loadNotes();
     if (!$('#vaultManager').classList.contains('hidden')) renderVaultManager();
   } catch (e) { toast('Impossible : ' + e.message, 3500); }

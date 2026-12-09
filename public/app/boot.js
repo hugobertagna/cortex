@@ -93,6 +93,7 @@ function connectEvents() {
     if (msg.type === 'profile') { onProfileEvent(msg.suggestions); return; }
     if (msg.type === 'actions') { onActionsEvent(msg); return; }
     if (msg.type === 'deduce') { onDeduceEvent(msg); return; }
+    if (msg.type === 'learn') { onLearnEvent(msg); return; }
     if (msg.type === 'accounts') { onAccountsEvent(msg.accounts); window.Dashboard?.changed(); refreshReminders(); return; }
     if (msg.type === 'tasks') { window.Dashboard?.changed(); refreshReminders(); journalChanged({ school: true }); refreshQueries(); return; }
     if (msg.type === 'reminders') { refreshReminders(); return; } // set from another page of this PC
@@ -152,6 +153,7 @@ function connectEvents() {
   const info = await api('/api/info');
   if (info.title) { const was = state.appName; state.appName = info.title; if (document.title.endsWith(was)) document.title = document.title.slice(0, -was.length) + info.title; }
   state.vaultPath = info.vault;
+  loadLearn(); // the volumes Cortex may learn from: proposed on the home page (public/app/ai-settings.js)
   state.termToken = info.termToken;
   if (!info.terminal) $('#actTerm').classList.add('hidden');
   const savedTermH = store.get('termH', '');

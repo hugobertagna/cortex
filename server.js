@@ -16,6 +16,7 @@ const { Profile } = require('./lib/profile'); // "Moi": the user's profile note
 const { Accounts } = require('./lib/accounts'); // mail and calendar accounts
 const { dataDir } = require('./lib/items');
 const { Deducer } = require('./lib/deduce');
+const { DocLearner } = require('./lib/learn-docs');
 const { Interviews } = require('./lib/interview');
 const { Chats } = require('./lib/chats');
 const actionsLib = require('./lib/actions');
@@ -141,6 +142,8 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
 
   // ---------- facts from the mails (off by default, per PC): lib/deduce.js ----------
   const deducer = new Deducer(vault, profile, { dir: dataDir(VAULT_DIR), complete: (o) => aiClaude.complete(o) });
+  // ---------- facts from the documents of the volumes, each one only once the user said yes: lib/learn-docs.js ----------
+  const learner = new DocLearner(vault, profile, { dir: dataDir(VAULT_DIR), complete: (o) => aiClaude.complete(o), ...(process.env.CORTEX_LEARN_DELAY_MS ? { delayMs: Number(process.env.CORTEX_LEARN_DELAY_MS) } : {}) });
   // the interview "Compléter mon profil": the only chats allowed to write the profile (lib/interview.js)
   const interviews = new Interviews(profile);
   // the conversations with the assistant, kept in the local data to be reopened (lib/chats.js)
@@ -217,6 +220,17 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       .finally(() => { clearInterval(tick); deduceChanged(); profileChanged(); });
   };
   accounts.onSynced = () => { if (deducer.dueAfterSync()) runDeduce(); };
+  // the documents of the volumes the user chose to scan (lib/learn-docs.js): every change is a page update, the end
+  // of a pass a profile update too
+  let learnBusy = false;
+  const learnChanged = () => broadcast({ type: 'learn', ...learner.status() });
+  learner.onChange = () => {
+    learnChanged();
+    if (learnBusy && !learner.running) profileChanged();
+    learnBusy = learner.running;
+  };
+  // what was added while Cortex was closed: a pass once the start is over (the PDF text read again meanwhile)
+  if (learner.status().on) learner.schedule(Number(process.env.CORTEX_LEARN_START_MS) || 120e3);
 
   // ---------- shared catalogue: publish this PC's list, read the other PCs' ----------
   const publishCatalogue = () => {
@@ -278,6 +292,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       pending = new Set();
       broadcast({ type: 'change', ids });
       semantic.notesChanged(ids);
+      learner.changed(ids); // a document added or changed in a volume being learnt from: read a moment later
       clearTimeout(brainTimer);
       brainTimer = setTimeout(() => { try { vault.exportBrain(); } catch (e) { console.error(e); } }, 1500);
     }, 150);
@@ -288,6 +303,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   vault.onPdfText = (id) => {
     pdfDone.add(id);
     semantic.notesChanged([id]);
+    learner.changed([id]); // its text is there: it can be learnt from
     clearTimeout(pdfTimer);
     pdfTimer = setTimeout(() => { broadcast({ type: 'change', ids: [...pdfDone] }); pdfDone.clear(); }, 800);
   };
@@ -371,6 +387,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     writeCfg(cfg);
     reloadAll();
     setTimeout(publishCatalogue, 5000);
+    learnChanged(); // a new volume: the page proposes to learn from it
     return { name, notes: countMd(name), replaced, truncated: Boolean(vault.mountStats?.[name]?.truncated) };
   }
   function removeMount(name) {
@@ -476,7 +493,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   const shared = {
     get PORT() { return PORT; },
     VAULT_DIR, REMOTE_ON, vault, previews, clients, broadcast, semantic, profile,
-    profileChanged, accounts, deducer, deduceChanged, runDeduce, interviews, chats, remShown,
+    profileChanged, accounts, deducer, deduceChanged, runDeduce, learner, learnChanged, interviews, chats, remShown,
     chatGen, chatRuns, actions, eventBusy, actionsLog, remoteAuth, listMounts, addMount,
     removeMount, machineName, send, readBody, serveVaultFile, allowedFile, resolveFile, localDate,
     today, fillTemplate, dailyBody, noteSummary, ooStatus, cloudOnly, fileCloudOnly, CLOUD_FILE, ASSET_EXT, ocrQueue,

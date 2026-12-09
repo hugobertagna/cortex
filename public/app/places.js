@@ -95,7 +95,7 @@ async function volToggle(input) {
     $$('#volList input').forEach((x) => { x.disabled = true; });
     try {
       const r = await api('/api/mounts', { method: 'POST', body: { path: dir, label } });
-      toast(`« ${label} » branché · ${r.notes} élément${r.notes > 1 ? 's' : ''}${r.replaced?.length ? ' (remplace ' + r.replaced.map((n) => spaceName(n)).join(', ') + ')' : ''}${r.truncated ? ' · trop gros, lecture limitée' : ''}`, 4000);
+      toast(`« ${label} » branché · ${r.notes} élément${r.notes > 1 ? 's' : ''}${r.replaced?.length ? ' (remplace ' + r.replaced.map((n) => spaceName(n)).join(', ') + ')' : ''}${r.truncated ? ' · trop gros, lecture limitée' : ''}`, 8000, learnOffer(r.name));
     } catch (e) { toast('Impossible : ' + e.message, 4000); }
   }
   $('#volBusy').textContent = '';
@@ -138,7 +138,7 @@ $('#volPick').addEventListener('click', async () => {
   const dir = desktop ? await desktop.pickFolder('Brancher un dossier au cerveau') : await askText({ title: 'Brancher un dossier', label: 'Chemin complet du dossier', ok: 'Brancher', placeholder: 'ex : D:\\Cours' });
   if (!dir) return;
   $('#volBusy').textContent = 'Lecture du dossier…';
-  try { const r = await api('/api/mounts', { method: 'POST', body: { path: dir.trim() } }); toast(`Branché · ${r.notes} éléments`); } catch (err) { toast('Impossible : ' + err.message, 4000); }
+  try { const r = await api('/api/mounts', { method: 'POST', body: { path: dir.trim() } }); toast(`Branché · ${r.notes} éléments`, 8000, learnOffer(r.name)); } catch (err) { toast('Impossible : ' + err.message, 4000); }
   $('#volBusy').textContent = '';
   await loadNotes();
   openVolumes();
