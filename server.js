@@ -147,7 +147,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     attachmentText: async (it, att) => (await accounts.attachmentRead({ id: it.id, name: att.name, max: 4000 })).text,
   });
   // ---------- facts from the documents of the volumes, each one only once the user said yes: lib/learn-docs.js ----------
-  const learner = new DocLearner(vault, profile, { dir: dataDir(VAULT_DIR), complete: (o) => aiClaude.complete(o), ocr: { installed: () => ocr.isInstalled(), recognize: (id) => ocrQueue.recognize(id) }, ...(process.env.CORTEX_LEARN_DELAY_MS ? { delayMs: Number(process.env.CORTEX_LEARN_DELAY_MS) } : {}) });
+  const learner = new DocLearner(vault, profile, { dir: dataDir(VAULT_DIR), complete: (o) => aiClaude.complete(o), ocr: { installed: () => ocr.isInstalled(), recognize: (id) => ocrQueue.recognize(id) }, driveText: async (it) => (await accounts.driveRead({ id: it.id, max: 8000 })).text, ...(process.env.CORTEX_LEARN_DELAY_MS ? { delayMs: Number(process.env.CORTEX_LEARN_DELAY_MS) } : {}) });
   // the interview "Compléter mon profil": the only chats allowed to write the profile (lib/interview.js)
   const interviews = new Interviews(profile);
   // the conversations with the assistant, kept in the local data to be reopened (lib/chats.js)
@@ -223,7 +223,11 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       .catch((e) => console.error('deduce:', e.message))
       .finally(() => { clearInterval(tick); deduceChanged(); profileChanged(); });
   };
-  accounts.onSynced = () => { if (deducer.dueAfterSync()) runDeduce(); };
+  accounts.onSynced = () => {
+    if (deducer.dueAfterSync()) runDeduce();
+    // a file added or changed in a connected Google Drive the user chose to learn from
+    learner.changed([...vault.items.values()].filter((it) => it.kind === 'drive').map((it) => it.id));
+  };
   // the documents of the volumes the user chose to scan (lib/learn-docs.js): every change is a page update, the end
   // of a pass a profile update too
   let learnBusy = false;

@@ -163,6 +163,45 @@ function setup() {
   L3.stop();
   s.v.notes.delete(scan.id);
 
+  // a connected Google Drive: one more volume, its files' text fetched when read, a file shared by someone only proposed
+  const drv = (id, name, mime, extra = {}) => ({ id, kind: 'drive', source: 'g1', name, title: name, mtime: now, content: 'Fichier Google Drive', drive: { fileId: id, mime, account: 'moi@gmail.com', shared: false, ...extra } });
+  const dItems = [
+    drv('Drive/moi/Bail · a1', 'Bail', 'application/vnd.google-apps.document'),
+    drv('Drive/moi/Photo · a2', 'Photo', 'image/jpeg'),
+    drv('Drive/moi/Vide · a3', 'Vide', 'application/pdf'),
+    drv('Drive/moi/Planning · a4', 'Planning', 'application/vnd.google-apps.spreadsheet', { shared: true, sharedBy: 'Paul' }),
+    drv('Drive/moi/Panne · a5', 'Panne', 'application/pdf'),
+  ];
+  for (const it of dItems) s.v.items.set(it.id, it);
+  let driveDown = true;
+  const dPrompts = [];
+  const L4 = new DocLearner(s.v, s.profile, {
+    dir: fs.mkdtempSync(path.join(scratch, 'learndata4-')),
+    driveText: async (it) => {
+      if (it.name === 'Panne' && driveDown) throw new Error('hors ligne');
+      return it.name === 'Vide' ? 'page' : `${it.name} : ${words(30)} loyer 625 euros au nom de Mathéo`;
+    },
+    complete: async ({ prompt }) => { dPrompts.push(prompt); return JSON.stringify(['Drive/moi/Bail · a1', 'Drive/moi/Planning · a4'].filter((id) => prompt.includes(id)).map((id) => ({ fact: `Fait tiré de ${id}`, fiche: 'Logement', section: 'Drive', source: id, confidence: 'sûr' }))); },
+  });
+  assert.ok(L4.volumes().some((v) => v.name === 'drive:g1' && v.label === 'Google Drive (moi@gmail.com)'));
+  assert.strictEqual(L4.overview().find((v) => v.name === 'drive:g1').docs, 4, 'a picture is not a document');
+  L4.setVolume('drive:g1', true);
+  L4.stop();
+  const dr = await L4.run();
+  const sent = dPrompts.join('\n');
+  assert.ok(sent.includes('Bail : ') && sent.includes('(Fichier partagé par Paul)'), 'the text fetched, the sharer said');
+  assert.ok(!sent.includes('Drive/moi/Vide'), 'no text: not sent');
+  assert.strictEqual(L4.state.seen['Drive/moi/Vide · a3'], now, 'no text: read');
+  assert.strictEqual(L4.state.seen['Drive/moi/Panne · a5'], undefined, 'unreachable: left for the next pass');
+  assert.strictEqual(dr.written, 1, 'my own file: written');
+  assert.strictEqual(dr.suggested, 1, 'a shared file: proposed');
+  driveDown = false;
+  await L4.run();
+  assert.strictEqual(L4.state.seen['Drive/moi/Panne · a5'], now);
+  // without the Drive read (no account connected), no such volume
+  assert.ok(!new DocLearner(s.v, s.profile, { dir: fs.mkdtempSync(path.join(scratch, 'learndata5-')), complete }).volumes().some((v) => v.name.startsWith('drive:')));
+  for (const it of dItems) s.v.items.delete(it.id);
+
   // the documents of code are never documents about the user: a git repository, test data, a README
   const repo = path.join(scratch, 'learn-repo');
   fs.mkdirSync(path.join(repo, '.git'), { recursive: true });
