@@ -352,8 +352,11 @@ const fake = http.createServer((req, res) => {
     assert.strictEqual(a.claim('morning:2026-12-07', t + R.KEEP - 1000), false);
     assert.strictEqual(a.claim('morning:2026-12-07', t + R.KEEP + 1000), true, 'forgotten after 48 hours');
     assert.strictEqual(R.KEEP, 48 * 3600e3);
-    const mem = new R.Shown(null); // the local data cannot be written: kept in memory
-    assert.deepStrictEqual([mem.claim('eve:2026-12-07', t), mem.claim('eve:2026-12-07', t)], [true, false]);
+    // the local data cannot be written: kept in memory. Claimed now, since unshown reads the clock: a fixed date
+    // would be forgotten 48 hours after it (the test failed from 2026-12-09 on)
+    const mem = new R.Shown(null);
+    const now = Date.now();
+    assert.deepStrictEqual([mem.claim('eve:2026-12-07', now), mem.claim('eve:2026-12-07', now)], [true, false]);
     assert.deepStrictEqual(R.unshown([{ id: 'eve:2026-12-07' }, { id: 'eve:2026-12-08' }], mem).map((r) => r.id), ['eve:2026-12-08']);
   }
 
