@@ -17,6 +17,7 @@ const { Accounts } = require('./lib/accounts'); // mail and calendar accounts
 const { dataDir } = require('./lib/items');
 const { Deducer } = require('./lib/deduce');
 const { DocLearner } = require('./lib/learn-docs');
+const { checkProfile } = require('./lib/profile-check'); // « Vérifier mon profil »: corrections proposed, one by one
 const { Interviews } = require('./lib/interview');
 const { Chats } = require('./lib/chats');
 const actionsLib = require('./lib/actions');
@@ -503,6 +504,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     get PORT() { return PORT; },
     VAULT_DIR, REMOTE_ON, vault, previews, clients, broadcast, semantic, profile,
     profileChanged, accounts, deducer, deduceChanged, runDeduce, learner, learnChanged, interviews, chats, remShown,
+    checkProfile: () => checkProfile(profile, (o) => aiClaude.complete(o)),
     chatGen, chatRuns, actions, eventBusy, actionsLog, remoteAuth, listMounts, addMount,
     removeMount, machineName, send, readBody, serveVaultFile, allowedFile, resolveFile, localDate,
     today, fillTemplate, dailyBody, noteSummary, ooStatus, cloudOnly, fileCloudOnly, CLOUD_FILE, ASSET_EXT, ocrQueue,

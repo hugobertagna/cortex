@@ -18,10 +18,26 @@ function renderProfileSuggestions() {
   const box = $('#aiProfileSugg');
   const list = profileState.suggestions;
   box.classList.toggle('hidden', !list.length);
-  box.innerHTML = list.map((s) => `<div class="psugg" data-sid="${esc(s.id)}">
+  box.innerHTML = list.map((s) => s.remove ? `<div class="psugg" data-sid="${esc(s.id)}">
+    <div class="psugg-head"><span>Retirer de ton profil · ${s.fiche ? esc(s.fiche.slice(4)) : 'Moi'}</span></div>
+    <div class="psugg-fact psugg-removed">${esc(s.fact)}</div>${s.reason ? `<div class="psugg-why">${esc(s.reason)}</div>` : ''}
+    <div class="psugg-actions"><button data-pact="accept">Retirer</button><button data-pact="dismiss">Garder</button></div></div>` : `<div class="psugg" data-sid="${esc(s.id)}">
     <div class="psugg-head"><span>${s.replaces ? 'Mettre à jour' : 'Ajouter à'} ton profil · ${s.fiche ? esc(s.fiche.slice(4)) + ' · ' : ''}${esc(s.section)}</span></div>
     <div class="psugg-fact">${esc(s.fact)}</div>${s.replaces ? `<div class="psugg-why">Remplace la ligne : « ${esc(s.replaces)} »</div>` : ''}${s.reason ? `<div class="psugg-why">${esc(s.reason)}</div>` : ''}
     <div class="psugg-actions"><button data-pact="accept">${s.replaces ? 'Remplacer' : 'Ajouter'}</button><button data-pact="edit">Modifier</button><button data-pact="dismiss">Ignorer</button></div></div>`).join('');
+}
+// « Vérifier mon profil »: Claude rereads Moi and its sheets, each correction comes as a card above
+async function checkMyProfile(btn) {
+  btn.disabled = true;
+  const label = btn.textContent;
+  btn.textContent = 'Vérification…';
+  try {
+    const r = await api('/api/profile/check', { method: 'POST' });
+    await loadProfile();
+    toast(!r.checked ? 'Ton profil est encore vide' : r.proposed ? `${r.proposed} correction${r.proposed > 1 ? 's' : ''} proposée${r.proposed > 1 ? 's' : ''} : accepte ou ignore chacune` : 'Rien à corriger : ton profil est propre', 4000);
+  } catch (err) { toastError(err); }
+  btn.disabled = false;
+  btn.textContent = label;
 }
 $('#aiProfileSugg').addEventListener('click', async (e) => {
   const b = e.target.closest('[data-pact]');
@@ -43,7 +59,7 @@ $('#aiProfileSugg').addEventListener('click', async (e) => {
     if (b.dataset.pact === 'accept') {
       const edited = card.querySelector('.psugg-fact input')?.value.trim();
       const r = await api('/api/profile/accept', { method: 'POST', body: { id, fact: edited || undefined } });
-      toast(r.added ? `Ajouté à ton profil (${r.section})` : 'Déjà dans ton profil');
+      toast(r.removed ? 'Ligne retirée de ton profil' : r.status === 'introuvable' ? 'Cette ligne n\'est plus dans ton profil' : r.added ? `Ajouté à ton profil (${r.section})` : 'Déjà dans ton profil');
       profileState.exists = profileState.filled = true;
       renderAiCtx();
     } else {

@@ -6,7 +6,7 @@ function renderAiEmpty() {
     ? ['Résume cette note en 5 points', 'Quelles notes sont liées à celle-ci et pourquoi ?', 'Quelles pistes restent à tester ici ?']
     : ["Qu'est-ce que je sais sur OAuth ? Cite mes notes", 'Quels findings ai-je confirmés, par programme ?', 'Quels liens entre mes cours et mes hunts ?'];
   const intro = profileState.filled
-    ? `<div class="ai-profile-intro"><div class="row"><button class="btn-ghost small" data-interview="1" title="L'assistant te pose des questions sur ce qui manque à ton profil et note tes réponses">Compléter mon profil</button><button class="btn-ghost small" data-q="${esc(PROFILE_PROMPTS.brain)}" title="${DEDUCE_TIP}">Déduire de mon cerveau</button></div></div>`
+    ? `<div class="ai-profile-intro"><div class="row"><button class="btn-ghost small" data-interview="1" title="L'assistant te pose des questions sur ce qui manque à ton profil et note tes réponses">Compléter mon profil</button><button class="btn-ghost small" data-q="${esc(PROFILE_PROMPTS.brain)}" title="${DEDUCE_TIP}">Déduire de mon cerveau</button><button class="btn-ghost small" data-pcheck="1" title="Claude relit ton profil et ses fiches : doublons, contradictions, lignes dépassées. Il propose chaque correction, tu acceptes ou non.">Vérifier mon profil</button></div></div>`
     : `<div class="ai-profile-intro"><b>Apprends-lui qui tu es</b>Ta note « Moi » dit à l'assistant ce que tu sais faire, ce que tu as, tes projets et tes objectifs : il s'en sert pour te répondre. Il propose des ajouts, tu décides.
       <div class="row"><button class="btn-ghost small" data-interview="1">Compléter mon profil</button><button class="btn-ghost small" data-q="${esc(PROFILE_PROMPTS.brain)}" title="${DEDUCE_TIP}">Déduire de mon cerveau</button></div></div>`;
   $('#aiLog').innerHTML = `<div class="ai-empty"><b>Demande à ton cerveau</b>Claude cherche dans tes notes, les lit et répond en citant ses sources.
@@ -59,6 +59,8 @@ $('#aiLog').addEventListener('click', (e) => {
     aiState.chatId = newChatId(); aiActions = []; renderActions();
     aiState.mode = 'interview'; aiInput.value = PROFILE_PROMPTS.interview; aiSubmit(); return;
   }
+  const chk = e.target.closest('[data-pcheck]');
+  if (chk) { checkMyProfile(chk); return; }
   const q = e.target.closest('[data-q]');
   if (q) { aiInput.value = q.dataset.q; aiSubmit(); return; }
   const page = e.target.closest('.ai-sources [data-url]');

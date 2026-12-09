@@ -44,6 +44,7 @@ const REFUSED = [
   ['PUT', '/api/drawing', { id: 'Idées.excalidraw', scene: { type: 'excalidraw', elements: [] } }, "L'assistant ne dessine pas dans les schémas : c'est l'utilisateur qui les modifie."],
   ['POST', '/api/drawing/new', { name: 'Schéma' }, "L'assistant ne crée pas de schéma : c'est l'utilisateur qui le fait."],
   ['POST', '/api/learn/cloud', { on: true }, "Seul l'utilisateur choisit de télécharger les fichiers en ligne."],
+  ['POST', '/api/profile/check', {}, "Seul l'utilisateur lance la vérification de son profil."],
   ['POST', '/api/learn/volume', { name: '', on: true }, "Seul l'utilisateur choisit les dossiers dont Cortex apprend."],
   ['POST', '/api/deduce/history', { all: true }, "Seul l'utilisateur choisit quels mails Cortex lit pour apprendre."],
 ];
