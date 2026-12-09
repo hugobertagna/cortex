@@ -99,6 +99,16 @@ async function loadDeduce() {
   const s = await api('/api/deduce').catch(() => null);
   if (s) { deduceSt = s; renderDeduce(); }
 }
+// what the last run did: « rien de nouveau » too, so that a click on « Lancer maintenant » always says something
+function deduceDone(s) {
+  const n = (k, one, many) => `${(k || 0).toLocaleString('fr-FR')} ${k > 1 ? many : one}`;
+  const all = `${n(s.seen, 'mail utile lu', 'mails utiles lus')} en tout (${s.monthsBack || 12} derniers mois)`;
+  const l = s.last;
+  if (!l) return all;
+  if (!l.read) return `rien de nouveau à lire, ${all}`;
+  return `${n(l.read, 'mail lu', 'mails lus')}, ${n(l.written, 'fait ajouté', 'faits ajoutés')}, ${n(l.suggested, 'proposition', 'propositions')}`
+    + (l.left ? ` · encore ${n(l.left, 'mail', 'mails')} à lire : « Lancer maintenant » continue` : '');
+}
 function renderDeduce() {
   const s = deduceSt;
   $('#aiDeduceOn').checked = s.enabled;
@@ -106,7 +116,7 @@ function renderDeduce() {
   $('#aiDeduceStop').classList.toggle('hidden', !s.running);
   $('#aiDeduceState').textContent = s.running ? `Lecture en cours : ${s.done}/${s.total} mails…`
     : s.error ? `Dernier passage : ${s.error}`
-      : s.lastRun ? `Dernier passage : ${new Date(s.lastRun).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}` : (s.enabled ? 'Pas encore lancé' : 'Désactivé');
+      : s.lastRun ? `Dernier passage : ${new Date(s.lastRun).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })} · ${deduceDone(s)}` : (s.enabled ? 'Pas encore lancé' : 'Désactivé');
   $('#aiDeduceTrusted').innerHTML = s.trusted.map((d) => `<span class="ai-web-site">${esc(d)}<button data-dom="${esc(d)}" title="Retirer">✕</button></span>`).join('') || '<span class="ai-hint">Aucun pour l\'instant.</span>';
   const j = s.journal || [];
   $('#aiDeduceJournal').innerHTML = j.slice(0, 50).map((e) => `<div class="ai-jline" data-jid="${esc(e.id)}">

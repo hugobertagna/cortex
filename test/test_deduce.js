@@ -94,9 +94,14 @@ function setup(items) {
   const state = JSON.parse(fs.readFileSync(path.join(dir, 'deduce.json'), 'utf8'));
   assert.ok(state.seen.includes(caf.id) && state.enabled === true && state.lastRun === now);
   assert.ok(!fs.existsSync(path.join(v.root, 'deduce.json')));
+  // what the run did, for the page (« 3 mails lus, 1 fait ajouté… »)
+  assert.deepStrictEqual(d.status().last, { read: state.seen.length, written: 1, suggested: 1, left: 0 });
+  assert.strictEqual(d.status().seen, state.seen.length);
   prompts = [];
   assert.strictEqual((await d.run()).batches, 0);
   assert.strictEqual(prompts.length, 0);
+  // nothing new: the run still says so (read 0), so that « Lancer maintenant » never looks like it did nothing
+  assert.deepStrictEqual(d.status().last, { read: 0, written: 0, suggested: 0, left: 0 });
   assert.strictEqual(d.dueAfterSync(), false, 'ran less than 24 h ago');
 
   // user's own trusted senders (their landlord) make its facts sure
