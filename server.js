@@ -18,6 +18,7 @@ const { dataDir } = require('./lib/items');
 const { Deducer } = require('./lib/deduce');
 const { DocLearner } = require('./lib/learn-docs');
 const { checkProfile } = require('./lib/profile-check'); // « Vérifier mon profil »: corrections proposed, one by one
+const { Expenses } = require('./lib/expenses'); // « Mes dépenses récurrentes »: the bills found in the mails
 const { Interviews } = require('./lib/interview');
 const { Chats } = require('./lib/chats');
 const actionsLib = require('./lib/actions');
@@ -150,6 +151,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   // ---------- facts from the documents of the volumes, each one only once the user said yes: lib/learn-docs.js ----------
   const learner = new DocLearner(vault, profile, { dir: dataDir(VAULT_DIR), complete: (o) => aiClaude.complete(o), ocr: { installed: () => ocr.isInstalled(), recognize: (id) => ocrQueue.recognize(id) }, driveText: async (it) => (await accounts.driveRead({ id: it.id, max: 8000 })).text, ...(process.env.CORTEX_LEARN_DELAY_MS ? { delayMs: Number(process.env.CORTEX_LEARN_DELAY_MS) } : {}) });
   // the interview "Compléter mon profil": the only chats allowed to write the profile (lib/interview.js)
+  const expenses = new Expenses(vault, { dir: dataDir(VAULT_DIR), attachmentText: async (it, att) => (await accounts.attachmentRead({ id: it.id, name: att.name, max: 4000 })).text });
   // the interview may look in the papers (mails and their attachments, documents): what it finds is only proposed
   const interviews = new Interviews(profile, { vault, attachmentText: async (it, att) => (await accounts.attachmentRead({ id: it.id, name: att.name, max: 4000 })).text });
   // the conversations with the assistant, kept in the local data to be reopened (lib/chats.js)
@@ -504,7 +506,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     get PORT() { return PORT; },
     VAULT_DIR, REMOTE_ON, vault, previews, clients, broadcast, semantic, profile,
     profileChanged, accounts, deducer, deduceChanged, runDeduce, learner, learnChanged, interviews, chats, remShown,
-    checkProfile: () => checkProfile(profile, (o) => aiClaude.complete(o)),
+    checkProfile: () => checkProfile(profile, (o) => aiClaude.complete(o)), expenses,
     chatGen, chatRuns, actions, eventBusy, actionsLog, remoteAuth, listMounts, addMount,
     removeMount, machineName, send, readBody, serveVaultFile, allowedFile, resolveFile, localDate,
     today, fillTemplate, dailyBody, noteSummary, ooStatus, cloudOnly, fileCloudOnly, CLOUD_FILE, ASSET_EXT, ocrQueue,

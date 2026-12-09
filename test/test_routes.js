@@ -45,6 +45,7 @@ const REFUSED = [
   ['POST', '/api/drawing/new', { name: 'Schéma' }, "L'assistant ne crée pas de schéma : c'est l'utilisateur qui le fait."],
   ['POST', '/api/learn/cloud', { on: true }, "Seul l'utilisateur choisit de télécharger les fichiers en ligne."],
   ['POST', '/api/profile/check', {}, "Seul l'utilisateur lance la vérification de son profil."],
+  ['POST', '/api/expenses/read', {}, "Seul l'utilisateur fait lire les pièces jointes de ses factures."],
   ['POST', '/api/learn/volume', { name: '', on: true }, "Seul l'utilisateur choisit les dossiers dont Cortex apprend."],
   ['POST', '/api/deduce/history', { all: true }, "Seul l'utilisateur choisit quels mails Cortex lit pour apprendre."],
 ];

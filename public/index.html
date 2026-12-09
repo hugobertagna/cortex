@@ -361,6 +361,13 @@
             <div id="dashRead" class="dash-exams"></div>
           </section>
 
+          <!-- les factures qui reviennent, trouvées dans les mails (lib/expenses.js) -->
+          <section class="dash-block hidden" id="dashExpBlock" aria-labelledby="dashExpTitle">
+            <div class="dash-block-head"><h2 id="dashExpTitle">Mes dépenses récurrentes</h2><span class="dash-count" id="dashExpCount"></span><button type="button" class="link-btn small hidden" id="dashExpRead" title="Cortex lit dans ta boîte mail les PDF joints (avis de loyer…) pour en tirer le montant ; rien d'autre n'est gardé">Lire les montants des PDF</button></div>
+            <div id="dashExp" class="dash-exams"></div>
+            <div class="ai-hint">Trouvées dans tes mails sur ce PC : factures et reçus qui reviennent chaque mois, trimestre ou année.</div>
+          </section>
+
           <footer id="stats" class="dash-stats"></footer>
         </div>
         <!-- changer l'échéance d'une tâche -->

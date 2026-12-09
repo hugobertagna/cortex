@@ -45,8 +45,43 @@
     }
     render();
     weeklyLine();
+    expensesBlock();
   }
   let soon = 0;
+
+  // ---------- « Mes dépenses récurrentes » (lib/expenses.js): the bills that come back, an increase in red ----------
+  const euro = (v) => v == null ? '—' : v.toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' });
+  const PACE = { mensuel: '/mois', trimestriel: '/trimestre', annuel: '/an' };
+  function renderExpenses(r) {
+    const list = r?.list || [];
+    $('#dashExpBlock').classList.toggle('hidden', !list.length);
+    if (!list.length) return;
+    const missing = list.reduce((s, x) => s + x.missing, 0);
+    $('#dashExpCount').textContent = `≈ ${euro(r.total)} par mois`;
+    $('#dashExpRead').classList.toggle('hidden', !missing || !r.canRead);
+    $('#dashExp').innerHTML = list.map((x) => {
+      const up = x.increase ? `<span class="exp-up" title="Avant : ${esc(euro(x.previous))}">+${esc(euro(Math.round((x.last - x.previous) * 100) / 100))} depuis ${esc(fmt(new Date(x.since), { month: 'long', year: 'numeric' }))}</span>` : '';
+      const amount = x.last != null ? `${euro(x.last)}${PACE[x.pace] || ''}` : x.missing ? 'montant dans le PDF' : '—';
+      return `<div class="xrow"><span class="xwhen${x.increase ? ' soon' : ''}">${esc(amount)}</span>`
+        + `<div class="xbody"><button type="button" class="xtitle" data-note="${esc(x.mail)}" title="Ouvrir la dernière : ${esc(x.label)}">${esc(x.name)}</button>`
+        + `<span class="xdate">${esc(x.pace)} · dernière le ${esc(fmt(dayOf(x.lastDate), { day: 'numeric', month: 'short' }))}${up ? ' · ' : ''}${up}</span></div><div class="xacts"></div></div>`;
+    }).join('');
+  }
+  async function expensesBlock() {
+    try { renderExpenses(await api('/api/expenses')); } catch { $('#dashExpBlock').classList.add('hidden'); }
+  }
+  $('#dashExpRead').addEventListener('click', async (e) => {
+    const b = e.currentTarget;
+    b.disabled = true;
+    b.textContent = 'Lecture…';
+    try {
+      const r = await api('/api/expenses/read', { method: 'POST' });
+      renderExpenses(r);
+      toast(r.failed ? `${r.read} PDF lus, ${r.failed} injoignables (boîte mail hors ligne ?)` : `${r.read} PDF lus`, 3500);
+    } catch (err) { toastError(err); }
+    b.disabled = false;
+    b.textContent = 'Lire les montants des PDF';
+  });
 
   // ---------- the weekly review (public/app/weekly.js): a discreet line on Sunday and Monday morning ----------
   let weeklySeq = 0;
