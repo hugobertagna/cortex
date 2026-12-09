@@ -75,7 +75,19 @@ const { Remote } = require(repo + '/lib/remote');
   const home = await get('/', far);
   assert.strictEqual(home.status, 302);
   assert.strictEqual(home.headers.get('location'), '/login.html');
-  assert.strictEqual((await get('/login.html', far)).status, 200);
+  const loginPage = await get('/login.html', far);
+  assert.strictEqual(loginPage.status, 200);
+  // avant la connexion : tout ce que la page de connexion charge, puis le manifeste et ses icônes (un navigateur
+  // les demande sans le cookie de session pour installer Cortex sur l'écran d'accueil), et rien d'autre
+  const asked = [...(await loginPage.text()).matchAll(/\b(?:src|href)="(\/[^"]*)"/g)].map((m) => m[1]);
+  assert.ok(asked.includes('/login.js'), 'la page de connexion charge /login.js');
+  const manifest = JSON.parse(fs.readFileSync(path.join(repo, 'public', 'manifest.webmanifest'), 'utf8'));
+  for (const f of new Set([...asked, '/manifest.webmanifest', ...manifest.icons.map((i) => i.src)])) {
+    assert.strictEqual((await get(f, far)).status, 200, `${f} doit se charger avant la connexion`);
+  }
+  for (const f of ['/m.html', '/m.js', '/app/core.js', '/style.css', '/vendor/marked.js', '/capture.html']) {
+    assert.strictEqual((await get(f, far)).status, 302, `${f} ne se charge pas sans session`);
+  }
   assert.strictEqual((await post('/api/auth/login', { password: 'faux' }, far)).status, 401);
   const ok = await post('/api/auth/login', { password: 'mot de passe du serveur' }, far);
   assert.strictEqual(ok.status, 200);

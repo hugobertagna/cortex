@@ -56,6 +56,9 @@ const MIME = {
 };
 const ASSET_EXT = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg', '.pdf']);
 
+// Mode serveur : les seuls fichiers servis à un autre appareil avant sa connexion (testé par test_remote)
+const REMOTE_OPEN = new Set(['/login.html', '/login.js', '/manifest.webmanifest', '/icon.svg', '/icon-180.png']);
+
 // « PC seulement » : ce qui ne se fait que sur le PC où Cortex tourne, par l'utilisateur lui-même. La porte d'entrée
 // le refuse à un autre appareil (mode serveur) et à l'assistant (X-Cortex-Chat), avant toute route. Testé entrée par
 // entrée par test/test_gate.js. [méthode ('*' = toutes), chemin, true = ce chemin et tout ce qui est dessous]
@@ -566,8 +569,11 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
           return send(res, 200, { ok: true });
         } catch (e) { return send(res, e.status || 429, { error: e.message }); }
       }
-      const sid = p === '/login.html' ? null : remoteAuth.session(sessionCookie(req));
-      if (p !== '/login.html' && !sid) {
+      // before the password: the login page, its script, and what a browser asks without the session cookie to
+      // install Cortex on the home screen (the manifest and its icons). Nothing of the user in them.
+      const open = REMOTE_OPEN.has(p);
+      const sid = open ? null : remoteAuth.session(sessionCookie(req));
+      if (!open && !sid) {
         if (p.startsWith('/api/')) return send(res, 401, { error: 'Connexion requise.' });
         res.writeHead(302, { Location: '/login.html', 'Cache-Control': 'no-store' });
         return res.end();
