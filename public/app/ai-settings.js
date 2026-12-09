@@ -102,7 +102,7 @@ async function loadDeduce() {
 // what the last run did: « rien de nouveau » too, so that a click on « Lancer maintenant » always says something
 function deduceDone(s) {
   const n = (k, one, many) => `${(k || 0).toLocaleString('fr-FR')} ${k > 1 ? many : one}`;
-  const all = `${n(s.seen, 'mail utile lu', 'mails utiles lus')} en tout (${s.monthsBack || 12} derniers mois)`;
+  const all = `${n(s.seen, 'mail utile lu', 'mails utiles lus')} en tout (${s.monthsBack ? `${s.monthsBack} derniers mois` : 'tout l\'historique'})`;
   const l = s.last;
   if (!l) return all;
   if (!l.read) return `rien de nouveau à lire, ${all}`;
@@ -112,6 +112,7 @@ function deduceDone(s) {
 function renderDeduce() {
   const s = deduceSt;
   $('#aiDeduceOn').checked = s.enabled;
+  $('#aiDeduceAll').checked = s.monthsBack === 0;
   $('#aiDeduceGo').disabled = !s.enabled || s.running;
   $('#aiDeduceStop').classList.toggle('hidden', !s.running);
   $('#aiDeduceState').textContent = s.running ? `Lecture en cours : ${s.done}/${s.total} mails…`
@@ -127,6 +128,9 @@ function renderDeduce() {
 function onDeduceEvent(st) { deduceSt = { ...deduceSt, ...st }; if (!st.running) loadDeduce(); else renderDeduce(); }
 $('#aiDeduceOn').addEventListener('change', async () => {
   try { deduceSt = { ...deduceSt, ...(await api('/api/deduce/enable', { method: 'POST', body: { enabled: $('#aiDeduceOn').checked } })) }; renderDeduce(); } catch (e) { toastError(e); }
+});
+$('#aiDeduceAll').addEventListener('change', async () => {
+  try { deduceSt = { ...deduceSt, ...(await api('/api/deduce/history', { method: 'POST', body: { all: $('#aiDeduceAll').checked } })) }; renderDeduce(); } catch (e) { toastError(e); }
 });
 $('#aiDeduceGo').addEventListener('click', async () => { try { await api('/api/deduce/run', { method: 'POST' }); } catch (e) { toastError(e); } });
 $('#aiDeduceStop').addEventListener('click', () => api('/api/deduce/stop', { method: 'POST' }).catch(() => {}));

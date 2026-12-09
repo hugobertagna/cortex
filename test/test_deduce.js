@@ -103,6 +103,17 @@ function setup(items) {
   // nothing new: the run still says so (read 0), so that « Lancer maintenant » never looks like it did nothing
   assert.deepStrictEqual(d.status().last, { read: 0, written: 0, suggested: 0, left: 0 });
   assert.strictEqual(d.dueAfterSync(), false, 'ran less than 24 h ago');
+  // « tout l'historique »: the mail of 400 days ago is read too, and the choice is kept with this PC
+  assert.strictEqual(d.status().monthsBack, 12);
+  d.setAllHistory(true);
+  assert.strictEqual(d.status().monthsBack, 0);
+  prompts = [];
+  await d.run();
+  assert.ok(prompts.length === 1 && prompts[0].includes(old.id), 'the old mail is read');
+  assert.strictEqual(d.status().last.read, 1);
+  assert.strictEqual(JSON.parse(fs.readFileSync(path.join(dir, 'deduce.json'), 'utf8')).allHistory, true);
+  assert.strictEqual(new Deducer(v, profile, { dir, complete, now: () => now }).status().monthsBack, 0, 'kept after a restart');
+  d.setAllHistory(false);
 
   // user's own trusted senders (their landlord) make its facts sure
   d.setTrusted(['https://www.Agence-X.fr', 'pas un site']);
@@ -130,11 +141,19 @@ function setup(items) {
   const many = Array.from({ length: 45 }, (_, i) => mail({ name: 'CAF', address: 'x@caf.fr' }, `Attestation n°${i}`, i + 1));
   const s3 = setup(many);
   let calls = 0;
-  const d3 = new Deducer(s3.v, s3.profile, { dir: s3.dir, batchSize: 10, maxBatches: 3, complete: async () => { calls++; return '[]'; }, now: () => now });
+  let t3 = now;
+  const d3 = new Deducer(s3.v, s3.profile, { dir: s3.dir, batchSize: 10, maxBatches: 3, complete: async () => { calls++; return '[]'; }, now: () => t3 });
   d3.setEnabled(true);
   assert.strictEqual(d3.dueAfterSync(), true, 'enabled, idle, never ran');
   await d3.run();
   assert.strictEqual(calls, 3);
+  // 15 mails left to read: the next run comes after an hour, not a day (a PC left on reads a long history)
+  assert.strictEqual(d3.status().last.left, 15);
+  t3 = now + 30 * 60e3;
+  assert.strictEqual(d3.dueAfterSync(), false, 'not within the hour');
+  t3 = now + 61 * 60e3;
+  assert.strictEqual(d3.dueAfterSync(), true, 'an hour later');
+  t3 = now;
   const s4 = setup(many);
   calls = 0;
   const d4 = new Deducer(s4.v, s4.profile, { dir: s4.dir, batchSize: 10, maxBatches: 3, complete: async () => { calls++; d4.stop(); return '[]'; }, now: () => now });
