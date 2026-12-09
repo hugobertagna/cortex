@@ -47,13 +47,13 @@ function activateTab(id) {
   showView('note');
   restoreScroll(id);
   renderTabs();
-  document.title = id.split('/').pop() + ' — Cortex';
+  setTitle(id.split('/').pop());
 }
 function showHome() { // the dashboard ; the tabs stay open, none is on screen
   tabs.active = null;
   showView('empty');
   renderTabs();
-  document.title = 'Cortex';
+  setTitle();
 }
 const setHash = (id) => { const h = '#/' + encodeURI(id || ''); if (location.hash !== h && (id || location.hash.replace(/^#\/?/, ''))) history.replaceState(null, '', h); };
 // after a tab went away: its neighbour comes on screen, or the dashboard when nothing is left

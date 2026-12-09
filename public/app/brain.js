@@ -199,7 +199,7 @@ async function openGraph() { // the map is a tab like the others (never a previe
   Tabs.open(tabs, Tabs.GRAPH, { pin: true });
   showView('graph');
   renderTabs();
-  document.title = 'Carte — Cortex';
+  setTitle('Carte');
   await refreshGraph(true);
 }
 

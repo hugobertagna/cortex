@@ -150,6 +150,7 @@ function connectEvents() {
   setMode(state.mode);
   setPanel(state.panel);
   const info = await api('/api/info');
+  if (info.title) { const was = state.appName; state.appName = info.title; if (document.title.endsWith(was)) document.title = document.title.slice(0, -was.length) + info.title; }
   state.vaultPath = info.vault;
   state.termToken = info.termToken;
   if (!info.terminal) $('#actTerm').classList.add('hidden');

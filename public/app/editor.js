@@ -53,7 +53,7 @@ async function openNote(id, { push = true, pin = false } = {}) {
   renderSidePanels(note);
   renderTree();
   renderRecent();
-  document.title = (item ? note.title : note.id.split('/').pop()) + ' — Cortex';
+  setTitle(item ? note.title : note.id.split('/').pop());
   aiState.useNote = true;
   renderAiCtx();
 }
