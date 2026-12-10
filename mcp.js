@@ -13,7 +13,7 @@ const officeTools = require('./lib/office-tools');
 const tasksLib = require('./lib/tasks');
 const brief = require('./lib/brief');
 const weekly = require('./lib/weekly');
-const { withDrive } = require('./lib/search');
+const { withDrive, looseSearch } = require('./lib/search');
 const thirdParty = require('./lib/third-party'); // a mail's or a document's text: framed, data only
 const localAuth = require('./lib/local-auth');
 
@@ -65,7 +65,7 @@ const TOOLS = [
   },
   {
     name: 'search_notes',
-    description: 'Full-text search across the whole brain: notes, connected folders, documents, mails, calendar (title + content), accent/case-insensitive with typo tolerance. When a Google Drive account is connected and the Cortex app is open, Google also searches INSIDE the Drive files with the same words: those results have kind "drive" and are read with read_drive_file. Query syntax: words, "exact phrase", -word to exclude, #tag or -#tag, titre:word (title only), dossier:name (folder), type:pdf, type:note, type:mail, type:agenda or type:drive, apres:YYYY-MM-DD / avant:YYYY-MM-DD (modified date). Every word must match: when nothing clear comes back, search again with fewer or other words before concluding. Returns ids, tags and matching snippets.',
+    description: 'Full-text search across the whole brain: notes, connected folders, documents, mails, calendar (title + content), accent/case-insensitive with typo tolerance. When a Google Drive account is connected and the Cortex app is open, Google also searches INSIDE the Drive files with the same words: those results have kind "drive" and are read with read_drive_file. Query syntax: words, "exact phrase", -word to exclude, #tag or -#tag, titre:word (title only), dossier:name (folder), type:pdf, type:note, type:mail, type:agenda or type:drive, apres:YYYY-MM-DD / avant:YYYY-MM-DD (modified date). Every word must match; when almost nothing holds them all, a few results marked partial: true are added, which hold only some of the words (missing = the absent words): they are not exact matches, read them before relying on them. When nothing clear comes back, search again with fewer or other words before concluding. Returns ids, tags and matching snippets.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -541,7 +541,7 @@ async function callToolBare(name, a = {}) {
       };
     }
     case 'search_notes':
-      return withDrive(vault.search(a.query, { limit: a.limit || 20, folder: a.folder }), await driveAlso(a.query, a.folder));
+      return withDrive(looseSearch(vault, a.query, { limit: a.limit || 20, folder: a.folder }), await driveAlso(a.query, a.folder));
     case 'read_note': {
       const n = vault.read(a.id);
       if ((!n || !isProfileNote(n.id)) && await inInterview()) throw new Error("Pendant l'entretien, read_note ne lit que la note Moi et ses fiches « Moi/… ».");

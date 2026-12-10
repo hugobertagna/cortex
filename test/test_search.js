@@ -52,4 +52,34 @@ const late = v.notes.get('Projets/Appli mobile');
 assert.deepStrictEqual(ids('kangourou'), []); // caches the note's index
 late.content += ' kangourou'; v._ver++;
 assert.deepStrictEqual(ids('kangourou'), ['Projets/Appli mobile']);
+
+// ---------- the assistant's search: one word too many no longer gives nothing ----------
+const { looseSearch } = require(require('./env').args[0] + '/lib/search');
+const loose = (q, o) => looseSearch(v, q, o).map((r) => (r.partial ? `${r.id} ~${r.missing.join(',')}` : r.id));
+// the exact search finds nothing: the notes with the most words, marked partial, with what they lack
+assert.deepStrictEqual(ids('docker nextcloud résumé'), []);
+assert.deepStrictEqual(loose('docker nextcloud résumé'), ['Projets/Serveur maison ~resume', 'Cours/Réseau/TP 3 ~nextcloud,resume']);
+// the words that say nothing (le, de, mon…) are neither counted nor reported as missing
+assert.deepStrictEqual(loose('le résumé de mon docker nextcloud'), ['Projets/Serveur maison ~resume', 'Cours/Réseau/TP 3 ~resume,nextcloud']);
+// enough exact results: nothing added. A single word: nothing to relax
+w('A.md', 'docker un'); w('B.md', 'docker deux'); w('C.md', 'docker trois kiwi');
+v.scan();
+assert.ok(loose('docker').every((x) => !x.includes('~')) && loose('docker').length >= 3);
+assert.deepStrictEqual(loose('zzzzzz'), []);
+assert.deepStrictEqual(loose('zzzzzz yyyyyy'), [], 'no word found anywhere: still nothing');
+// exact results first, never twice; the filters of the query still hold for the partial ones
+const three = loose('docker kiwi caddy');
+assert.deepStrictEqual(three.slice(0, 2).sort(), ['C ~caddy', 'Projets/Serveur maison ~kiwi'], 'the notes with the most words first');
+assert.deepStrictEqual(three.slice(2).sort(), ['A ~kiwi,caddy', 'B ~kiwi,caddy', 'Cours/Réseau/TP 3 ~kiwi,caddy']);
+const two = loose('docker kiwi');
+assert.strictEqual(two[0], 'C', 'the exact result first');
+assert.deepStrictEqual(two.slice(1).sort(), ['A ~kiwi', 'B ~kiwi', 'Cours/Réseau/TP 3 ~kiwi', 'Projets/Serveur maison ~kiwi']);
+assert.deepStrictEqual(loose('docker kiwi caddy -bridge dossier:projets'), ['Projets/Serveur maison ~kiwi']);
+assert.deepStrictEqual(loose('docker kiwi caddy', { folder: 'Cours' }), ['Cours/Réseau/TP 3 ~kiwi,caddy']);
+assert.deepStrictEqual(loose('#homelab flutter caddy'), ['Projets/Serveur maison ~flutter']);
+// the plain search is unchanged: every word, no `missing`
+assert.ok(!('missing' in v.search('docker')[0]));
+// both engines use it and tell the model what a partial result is
+const read = (f) => fs.readFileSync(path.join(require('./env').args[0], f), 'utf8');
+for (const f of ['lib/ai.js', 'mcp.js']) { assert.match(read(f), /looseSearch\(vault/); assert.match(read(f), /partial: true/); }
 console.log('search tests OK');
