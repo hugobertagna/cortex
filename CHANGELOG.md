@@ -35,6 +35,7 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 - **Tests automatiques** : à chaque push, les suites de tests tournent sur Windows et sur Linux (GitHub Actions), pour voir tout de suite ce qu'un changement a cassé.
 
 ### Modifié
+- **Vue Aujourd'hui du téléphone** : ce qui est à faire aujourd'hui vient en premier, puis « En retard », avant le bilan, les contrôles et les fiches (il fallait descendre deux écrans). La vue se relit quand tu reviens sur la page (téléphone déverrouillé) ou que le jour a changé ; si le PC ne répond pas, ce qui était affiché reste, marqué « Pas à jour », au lieu d'une page vide. Une case cochée par erreur se reprend : « Cochée · Annuler » pendant cinq secondes.
 - L'apprentissage par les documents ignore la documentation des programmes : dépôts git, dossiers vendor, fixtures, xampp, scoop, fichiers README ou LICENSE (ils restent trouvables par la recherche).
 - **Les images d'Internet dans une note attendent ton clic.** Une note, une note intégrée ou la fiche d'une étoile ne chargent plus d'image `https://…` d'elles-mêmes (une note reçue ou d'un dossier branché pouvait ainsi signaler que tu l'avais ouverte) : à la place, « Image distante bloquée » et le bouton **Afficher les images distantes de cette note**, valable pour cette note jusqu'à la fermeture de Cortex.
 - **Recette avant chaque release** : `docs/RECETTE.md` liste ce que les tests ne voient pas (Windows, l'application, les vrais comptes, plusieurs PC, le téléphone), à cocher sur un PC avant de publier.

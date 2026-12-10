@@ -16,12 +16,20 @@ const log = $('#log');
 const q = $('#q');
 
 // a longer text stays longer: long enough to be read
-function toast(text, ms = 2600) {
+function toast(text, ms = 2600, act = null) {
   const t = $('#toast');
   t.textContent = text;
+  t.classList.toggle('act', Boolean(act));
+  if (act) { // « Cochée · Annuler » : the one button of a toast
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = act.label;
+    b.addEventListener('click', () => { clearTimeout(toast.timer); t.classList.remove('show', 'act'); act.run(); });
+    t.append(' ', b);
+  }
   t.classList.add('show');
   clearTimeout(toast.timer);
-  toast.timer = setTimeout(() => t.classList.remove('show'), Math.min(Math.max(ms, 1200 + String(text).length * 45), 12000));
+  toast.timer = setTimeout(() => t.classList.remove('show', 'act'), Math.min(Math.max(ms, 1200 + String(text).length * 45), 12000));
 }
 const said = (e) => window.CortexErrors.explain(e, { where: 'phone' }); // « Failed to fetch » -> what to do, in French
 const atBottom = () => log.scrollHeight - log.scrollTop - log.clientHeight < 80;
@@ -423,6 +431,15 @@ async function loadMonth() {
   }
   drawMonth();
 }
+// when the view was last read: read again when the page comes back (phone unlocked) or the day has changed
+let dayLoaded = { ymd: '', at: 0 };
+function dayFresh(maxAge) {
+  if (state.view !== 'day' || document.hidden) return;
+  if (dayLoaded.ymd !== T.ymd(new Date()) || Date.now() - dayLoaded.at > maxAge) loadDay();
+}
+document.addEventListener('visibilitychange', () => dayFresh(60e3));
+window.addEventListener('pageshow', () => dayFresh(60e3));
+setInterval(() => dayFresh(600e3), 60e3);
 async function loadDay() {
   const td = T.ymd(new Date());
   let d;
@@ -432,9 +449,16 @@ async function loadDay() {
     d = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(d.error || 'erreur ' + r.status);
   } catch (e) {
-    day.innerHTML = `<p class="dnote">Tes tâches ne se chargent pas. ${esc(said(e).message)} <button type="button" data-retry>Réessayer</button></p>`;
+    const why = `${esc(said(e).message)} <button type="button" data-retry>Réessayer</button>`;
+    // what was read before stays on the screen, said out of date: a bad network does not empty the day
+    if (dayLoaded.at && day.querySelector('.dhead')) {
+      day.querySelector('.dstale')?.remove();
+      const since = new Date(dayLoaded.at).toLocaleString('fr-FR', dayLoaded.ymd === td ? { hour: '2-digit', minute: '2-digit' } : { weekday: 'long', hour: '2-digit', minute: '2-digit' });
+      day.insertAdjacentHTML('afterbegin', `<p class="dnote dstale" role="status">Pas à jour : ce que tu vois date de ${esc(since)}. ${why}</p>`);
+    } else day.innerHTML = `<p class="dnote">Tes tâches ne se chargent pas. ${why}</p>`;
     return;
   }
+  dayLoaded = { ymd: td, at: Date.now() };
   const now = new Date();
   dayRows = [];
   const task = (t, { due = false } = {}) => {
@@ -468,14 +492,16 @@ async function loadDay() {
   const ferie = holidays.get(td);
   html += `<p class="sum">${ferie ? `<span class="hol">Férié · ${esc(ferie)}</span> · ` : ''}${[late.length ? `${late.length} en retard` : '', dueToday ? `${dueToday} à faire aujourd'hui` : ''].filter(Boolean).join(' · ') || (open.length ? `${open.length} tâche${open.length > 1 ? 's' : ''} en attente` : 'Rien à faire pour l\'instant')}</p>`;
   html += warnings(await accounts);
+  // today comes first, then what is late; the rest of the school (review, tests, flashcards) after them
+  let mid = '';
   // Sunday and Monday morning: the weekly review (lib/weekly.js), shown in the conversation on a « Note » card
   if (now.getDay() === 0 || (now.getDay() === 1 && now.getHours() < 12)) {
-    html += '<div class="drow fcd"><span class="tx">Bilan de la semaine<small>Ce que tu as fait, ce qui reste, ce qui vient</small></span><button type="button" data-weekly>Voir</button></div>';
+    mid += '<div class="drow fcd"><span class="tx">Bilan de la semaine<small>Ce que tu as fait, ce qui reste, ce qui vient</small></span><button type="button" data-weekly>Voir</button></div>';
   }
   // the tests of the next three weeks (lib/school.js): when, revisions, « Interroge-moi »
   dayExams = d.exams || [];
   if (dayExams.length) {
-    html += '<h3>Contrôles</h3>' + dayExams.map((x, i) => {
+    mid += '<h3>Contrôles</h3>' + dayExams.map((x, i) => {
       const todo = x.revisions.filter((k) => !x.planned.includes(k));
       return `<div class="drow xm"><span class="tm x${x.date === td ? ' now' : ''}">${esc(x.countdown)}</span><span class="tx">${x.subject ? `<b style="--h:${hueOf(x.subject)}">${esc(x.subject)}</b>` : ''}${esc(x.title)}<small>${esc(new Date(x.date + 'T12:00:00').toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' }))}${x.time ? ' · ' + hm(x.time) : ''}</small></span>`
         + `<span class="xb">${todo.length ? `<button type="button" data-plan="${i}">Prévoir les révisions</button>` : x.revisions.length ? '<small>Révisions prévues</small>' : ''}<button type="button" data-quiz="${i}">Interroge-moi</button><button type="button" data-cards="${i}">Créer des fiches</button></span></div>`;
@@ -485,10 +511,9 @@ async function loadDay() {
   const fc = d.flashcards;
   dayDecks = fc?.decks || [];
   if (dayDecks.length) {
-    html += `<h3>Révisions</h3><p class="dnote fcsum">${esc(F.countText(fc.due + fc.fresh))}</p>` + dayDecks.map((k, i) => `<div class="drow fcd"><span class="tx">${esc(k.name)}<small>${esc(F.deckLine(k))}</small></span>`
+    mid += `<h3>Révisions</h3><p class="dnote fcsum">${esc(F.countText(fc.due + fc.fresh))}</p>` + dayDecks.map((k, i) => `<div class="drow fcd"><span class="tx">${esc(k.name)}<small>${esc(F.deckLine(k))}</small></span>`
       + `<button type="button" data-deck="${i}"${k.due + k.fresh ? '' : ' disabled'}>Réviser</button></div>`).join('');
   }
-  if (late.length) html += '<h3 class="late">En retard</h3>' + late.map((t) => task(t, { due: true })).join('');
   let last = td;
   for (let i = 0; i < 7; i++) {
     const date = T.addDays(now, i);
@@ -503,6 +528,7 @@ async function loadDay() {
     const at = les.length ? evs.indexOf(les[0]) : -1;
     html += evs.map((e, k) => (isLesson(e) ? (k === at ? lessons(les, ymd) : '') : event(e, ymd))).join('') + mine.map((t) => task(t)).join('');
     if (!evs.length && !mine.length) html += '<p class="dnote" style="margin-top:4px">Rien de prévu.</p>';
+    if (i === 0) html += (late.length ? '<h3 class="late">En retard</h3>' + late.map((t) => task(t, { due: true })).join('') : '') + mid;
   }
   const later = open.filter((t) => t.due && t.due > last);
   const undated = open.filter((t) => !t.due);
@@ -528,8 +554,18 @@ async function addTask(text) {
 day.addEventListener('change', async (e) => {
   const t = dayRows[e.target.dataset?.i];
   if (!t) return;
-  e.target.closest('.drow').classList.toggle('done', e.target.checked);
-  try { await post('/api/tasks/toggle', { note: t.note, line: t.line, raw: t.raw, done: e.target.checked }); } catch (err) { toast(said(err).message, 4000); }
+  const done = e.target.checked;
+  e.target.closest('.drow').classList.toggle('done', done);
+  try {
+    const r = await post('/api/tasks/toggle', { note: t.note, line: t.line, raw: t.raw, done });
+    // a task ticked by mistake may leave the screen at once (« En retard ») : five seconds to take it back
+    if (done && typeof r.raw === 'string') {
+      toast('Cochée', 5000, { label: 'Annuler', run: async () => {
+        try { await post('/api/tasks/toggle', { note: r.note, line: r.line, raw: r.raw, done: false }); } catch (err) { toast(said(err).message, 4000); }
+        loadDay();
+      } });
+    }
+  } catch (err) { toast(said(err).message, 4000); }
   loadDay();
 });
 // the lessons of a day stay shown when the view is drawn again (a task ticked, a sync): 'toggle' does not bubble
