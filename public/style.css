@@ -813,6 +813,10 @@ kbd { font: 10.5px var(--mono); color: var(--fg3); border: 1px solid var(--line2
 .ctx div:hover { background: var(--bg3); color: var(--fg); }
 .ctx div.danger:hover { color: var(--crit); }
 .toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: var(--bg2); border: 1px solid var(--line2); color: var(--fg); padding: 7px 14px; border-radius: 9px; box-shadow: var(--shadow); z-index: 80; font-size: 12.5px; line-height: 1.45; width: max-content; max-width: min(560px, calc(100vw - 40px)); text-wrap: pretty; }
+/* the way back to the phone page after « Version complète »: only on a touch screen the size of a phone */
+.to-phone { display: none; }
+@media (pointer: coarse) and (max-width: 760px), (pointer: coarse) and (max-height: 500px) { .to-phone { display: block; position: fixed; right: 10px; bottom: 10px; z-index: 70; background: var(--bg2); border: 1px solid var(--line2); color: var(--fg); padding: 9px 14px; border-radius: 999px; box-shadow: var(--shadow); font-size: 13px; font-weight: 600; text-decoration: none; } }
+@media print { .to-phone { display: none !important; } }
 .toast.with-act { padding-right: 8px; }
 .toast-act { margin-left: 12px; background: none; border: 1px solid var(--line2); color: var(--fg); border-radius: 6px; padding: 2px 9px; font: inherit; font-weight: 600; white-space: nowrap; }
 .toast-act:hover { background: var(--bg3); }

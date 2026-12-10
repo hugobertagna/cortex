@@ -256,6 +256,16 @@ const until = async (fn, what, ms = 5000) => {
     await m.click('#full');
     await until(() => new URL(m.url()).pathname === '/', 'la version complète');
     await until(() => m.$('#layout'), 'la page du PC');
+    // the full page keeps a way back, and the phone page is the default again once it is reopened
+    step = 'téléphone : retour à la version téléphone';
+    await m.reload({ waitUntil: 'load' });
+    assert.strictEqual(new URL(m.url()).pathname, '/', 'la version complète reste choisie tant qu\'on y est');
+    await until(() => m.evaluate(() => document.querySelector('#toPhone').offsetParent !== null || document.querySelector('#toPhone').getClientRects().length > 0), 'le lien « Version téléphone »');
+    await m.click('#toPhone');
+    await until(() => new URL(m.url()).pathname === '/m.html', 'le retour à la page du téléphone');
+    await m.waitForSelector('#q');
+    await m.goto(origin + '/', { waitUntil: 'load' });
+    await until(() => new URL(m.url()).pathname === '/m.html', 'la page du téléphone redevenue celle d\'office');
     await phone.close();
   } catch (e) {
     errors.unshift(`${step} : ${e.message.split('\n')[0]}`);

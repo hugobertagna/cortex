@@ -6,7 +6,9 @@ const { parseEvents, speakable, pickVoice } = window.CortexVoice;
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const newId = () => 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch { /* navigation privée */ } } };
+const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch { /* navigation privée */ } }, del(k) { try { localStorage.removeItem(k); } catch { /* navigation privée */ } } };
+// « Version complète » vaut jusqu'au retour ici : rouvrir cette page (lien « Version téléphone », icône de l'écran d'accueil) rend la page du téléphone
+store.del('cortexFull');
 
 const VIEWS = ['chat', 'day', 'notes'];
 const state = { chatId: newId(), busy: false, ctrl: null, speak: store.get('cortexSpeak') === '1', actions: [], view: VIEWS.includes(store.get('cortexView')) ? store.get('cortexView') : 'chat' };
