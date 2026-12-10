@@ -66,6 +66,7 @@ const PC_ONLY = [
   ['*', '/api/term', true], // le terminal intégré : un shell
   ['*', '/api/remote/password'], // le mot de passe Cortex
   ['*', '/api/remote/enable'], // le mode serveur lui-même
+  ['*', '/api/remote/revoke'], // déconnecter un appareil
   ['*', '/api/accounts/share'], // la phrase secrète des comptes partagés : c'est aussi le mot de passe Cortex
   ['*', '/api/places', true], // les disques et dossiers de ce PC
   ['POST', '/api/mounts'], // brancher un dossier de ce PC

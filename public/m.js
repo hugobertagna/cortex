@@ -1474,6 +1474,15 @@ $('#new').addEventListener('click', () => {
   empty();
 });
 $('#full').addEventListener('click', () => { store.set('cortexFull', '1'); location.href = '/'; });
+// connected from afar (mode serveur): the way out, at the bottom of the conversations
+fetch('/api/info', { headers: { 'X-Cortex': '1' } }).then((r) => (r.ok ? r.json() : {})).then((i) => { $('#signout').hidden = !i.remote; }).catch(() => {});
+$('#logout').addEventListener('click', async () => {
+  try {
+    const r = await fetch('/api/remote/logout', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Cortex': '1' }, body: '{}' });
+    if (!r.ok) throw new Error('refus');
+    location.replace('/login.html');
+  } catch { $('#signout').firstChild.textContent = 'La déconnexion n\'a pas pu se faire (le PC ne répond pas). '; }
+});
 if (!Rec) $('#mic').title = 'Dictée : utilise le micro du clavier';
 setSpeak(state.speak);
 empty();

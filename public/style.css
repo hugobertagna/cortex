@@ -1395,6 +1395,11 @@ body.drop-pdf::after { content: 'Dépose le PDF pour l\'ajouter au cerveau'; pos
 .remote-row { display: flex; gap: 8px; align-items: center; margin-top: 10px; font-size: 13px; }
 .remote-row input[type=password] { flex: 1; background: var(--bg); border: 1px solid var(--line2); border-radius: 6px; padding: 6px 8px; color: var(--fg); font: inherit; }
 .remote-row.end { justify-content: flex-end; }
+.remote-devices { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 10px; font-size: 13px; }
+.remote-devices h4 { margin: 0 0 6px; font-size: 12px; font-weight: 600; color: var(--fg3); display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.remote-dev { display: flex; align-items: center; gap: 10px; padding: 5px 0; }
+.remote-dev > span { flex: 1; min-width: 0; }
+.remote-dev small { display: block; color: var(--fg3); font-size: 11.5px; }
 
 /* ---------- Excel: the grid (public/sheet-grid.js). The bars are Cortex's, the sheet is light like the file ----------
    couleur fixe : the sheet is a document, white in both themes, like the file in Excel */

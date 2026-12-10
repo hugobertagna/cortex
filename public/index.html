@@ -719,7 +719,8 @@
       <div id="remoteState" class="remote-state"></div>
       <label class="remote-row"><input type="checkbox" id="remoteOn"> Autoriser l'accès depuis un autre appareil</label>
       <div class="remote-row"><input type="password" id="remotePw" placeholder="Ton mot de passe Cortex" autocomplete="new-password"><button id="remotePwSave" class="btn-ghost small">Enregistrer</button></div>
-      <div class="remote-row end"><button id="remoteClose" class="btn-ghost small">Fermer</button></div>
+      <div id="remoteDevices" class="remote-devices" hidden></div>
+      <div class="remote-row end"><button id="remoteLogout" class="btn-ghost small" hidden>Se déconnecter de ce PC</button><button id="remoteClose" class="btn-ghost small">Fermer</button></div>
     </div>
   </div>
   <!-- flashcards: a review, one card at a time, the answer then « À revoir / Difficile / Bien / Facile » (public/app/flashcards.js) -->

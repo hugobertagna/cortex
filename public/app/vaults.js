@@ -73,7 +73,32 @@ function renderRemote(s) {
     : !s.hasPassword ? (s.account?.enabled ? 'Tape ton mot de passe Cortex (celui de tes comptes partagés) pour ouvrir ce PC à tes appareils.' : 'Pas encore de compte Cortex : le mot de passe que tu choisis ici le crée.')
     : s.enabled !== s.active ? 'Redémarre Cortex pour appliquer ce changement.'
     : s.active ? `Accès à distance actif · ${s.sessions} appareil(s) connecté(s).` : "Accès à distance désactivé : Cortex ne répond qu'à ce PC.";
+  $('#remoteLogout').hidden = !remoteHere;
+  // the devices that hold a session, on this PC only: a lost phone is signed out from here
+  const devs = remoteHere ? [] : s.devices || [];
+  const box = $('#remoteDevices');
+  box.hidden = !devs.length;
+  const day = (t) => new Date(t).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' });
+  box.innerHTML = devs.length ? `<h4><span>Appareils connectés</span>${devs.length > 1 ? '<button type="button" class="btn-ghost small" data-revoke-all>Tout déconnecter</button>' : ''}</h4>`
+    + devs.map((d) => `<div class="remote-dev"><span>${esc(d.device)}<small>Connecté le ${esc(day(d.created))}${d.seen ? ` · vu ${esc(remoteAgo(d.seen))}` : ''} · jusqu'au ${esc(day(d.expires))}</small></span><button type="button" class="btn-ghost small" data-revoke="${esc(d.key)}">Déconnecter</button></div>`).join('') : '';
 }
+function remoteAgo(t) {
+  const min = Math.max(0, Math.round((Date.now() - t) / 60000));
+  return min < 2 ? "à l'instant" : min < 60 ? `il y a ${min} min` : min < 1440 ? `il y a ${Math.round(min / 60)} h` : `il y a ${Math.round(min / 1440)} j`;
+}
+$('#remoteDevices').addEventListener('click', async (e) => {
+  const one = e.target.closest('[data-revoke]');
+  const all = e.target.closest('[data-revoke-all]');
+  if (!one && !all) return;
+  try {
+    renderRemote(await api('/api/remote/revoke', { method: 'POST', body: all ? { all: true } : { key: one.dataset.revoke } }));
+    toast(all ? 'Tous les appareils sont déconnectés' : 'Appareil déconnecté', 2500);
+  } catch (err) { toastError(err); try { renderRemote(await api('/api/remote')); } catch { /* la liste reste */ } }
+});
+// from another device: end its own session, back to the sign-in page
+$('#remoteLogout').addEventListener('click', async () => {
+  try { await api('/api/remote/logout', { method: 'POST' }); location.replace('/login.html'); } catch (e) { toastError(e); }
+});
 $('#remoteOn').addEventListener('change', async () => {
   try { renderRemote({ ...(await api('/api/remote/enable', { method: 'POST', body: { enabled: $('#remoteOn').checked } })), remote: false }); } catch (e) { toastError(e); }
 });
