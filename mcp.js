@@ -69,7 +69,7 @@ const TOOLS = [
     inputSchema: {
       type: 'object',
       properties: {
-        query: { type: 'string', description: 'e.g. "ssrf #finding", "\\"reverse proxy\\" -nginx", "docker dossier:Projets apres:2026-01-01"' },
+        query: { type: 'string', description: 'e.g. "dérivée #cours", "\\"théorème de Pythagore\\" -exercice", "exposé dossier:Histoire apres:2026-01-01"' },
         limit: { type: 'number', description: 'Max results (default 20)' },
         folder: { type: 'string', description: 'Restrict to notes whose id starts with this folder' },
       },
@@ -313,7 +313,7 @@ const TOOLS = [
   },
   {
     name: 'read_note',
-    description: 'Read a note by id (path without .md, e.g. "Findings/SSRF webhook") or by its name. Returns full Markdown plus outgoing links and backlinks. PDFs are notes too (id ends with ".pdf"): their text is returned page by page; use page_from/page_to for big PDFs.',
+    description: 'Read a note by id (path without .md, e.g. "Cours/Maths/Dérivées") or by its name. Returns full Markdown plus outgoing links and backlinks. PDFs are notes too (id ends with ".pdf"): their text is returned page by page; use page_from/page_to for big PDFs.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -345,7 +345,7 @@ const TOOLS = [
     inputSchema: {
       type: 'object',
       properties: {
-        id: { type: 'string', description: 'Path without .md, e.g. "Findings/IDOR invoices"' },
+        id: { type: 'string', description: 'Path without .md, e.g. "Cours/Histoire/Révolution française"' },
         content: { type: 'string', description: 'Markdown content' },
         mode: { type: 'string', enum: ['create', 'overwrite', 'append'], description: 'default: create' },
       },

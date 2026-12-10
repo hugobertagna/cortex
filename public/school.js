@@ -174,7 +174,26 @@
   // the official file of a zone also has the teachers' days (« Vacances d'Été(prérentrée Enseignants) »): not the pupils'
   const pupilsOnly = (events) => (events || []).filter((e) => !/enseignants?/i.test(plain(e.summary || e.title || '')));
 
-  const api = { quizPrompt, cardsPrompt, deckTag, pupilsOnly, lineSafe, easter, REGIONS, region, publicHolidays, holidaysBetween, ZONES, zoneUrl, zoneLabel, isTimetable, isExam, isRevision, revisionDays, revisionText, countdown };
+  // What the empty assistant offers to ask (PC and phone): made from the figures of the day (/api/dashboard) and the
+  // name of one of the user's own subjects, never from a title (an event's title may come from someone else).
+  const ASK_NOTE = ['Résume cette note en 5 points', 'Explique-moi cette note simplement, avec un exemple', 'Quelles notes sont liées à celle-ci et pourquoi ?'];
+  const ASK_ALWAYS = ["Qu'est-ce que j'ai de prévu cette semaine ?", 'Sur quoi ai-je travaillé ces derniers jours ? Cite mes notes', 'Prépare un mail pour décaler mon prochain rendez-vous'];
+  const SAFE_SUBJECT = /^[\p{L}\p{N}][\p{L}\p{N} '’.-]{0,29}$/u;
+  function suggestions(d, { note = false, today = '' } = {}) {
+    if (note) return ASK_NOTE.slice();
+    const out = [];
+    const x = (d && Array.isArray(d.exams) ? d.exams : [])[0];
+    if (x) {
+      const s = typeof x.subject === 'string' && SAFE_SUBJECT.test(x.subject) ? x.subject : '';
+      out.push(s ? `Aide-moi à réviser mon contrôle ${/^[aeiouyhàâéèêëîïôöûü]/i.test(s) ? "d'" : 'de '}${s}` : 'Aide-moi à préparer mon prochain contrôle');
+    }
+    const late = (d && Array.isArray(d.tasks) ? d.tasks : []).filter((t) => t && !t.done && t.due && today && t.due < today).length;
+    if (late) out.push(late > 1 ? `J'ai ${late} tâches en retard : par quoi je commence ?` : "J'ai une tâche en retard : comment je m'organise ?");
+    for (const s of ASK_ALWAYS) if (out.length < 3) out.push(s);
+    return out;
+  }
+
+  const api = { suggestions, quizPrompt, cardsPrompt, deckTag, pupilsOnly, lineSafe, easter, REGIONS, region, publicHolidays, holidaysBetween, ZONES, zoneUrl, zoneLabel, isTimetable, isExam, isRevision, revisionDays, revisionText, countdown };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.CortexSchool = api;
 })(typeof window !== 'undefined' ? window : globalThis);

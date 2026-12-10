@@ -1,16 +1,26 @@
 /* Cortex page — the assistant: context chips, new conversation, the question, the answer and its sources.
    A classic script of public/index.html, sharing its globals with the others (see public/app/core.js). */
 'use strict';
+const aiSuggestions = () => window.CortexSchool.suggestions(aiState.day, { note: Boolean(state.current), today: window.CortexTasks.ymd(new Date()) });
+const aiSuggHtml = (list) => list.map((s) => `<button data-q="${esc(s)}">${esc(s)}</button>`).join('');
+// the figures of the day, read at most every five minutes; the suggestions on screen follow when they arrive
+async function aiDayFresh() {
+  if (aiState.dayAt && Date.now() - aiState.dayAt < 300e3) return;
+  aiState.dayAt = Date.now();
+  try { aiState.day = await api(`/api/dashboard?from=${window.CortexTasks.ymd(new Date())}&days=7`); } catch { return; }
+  const box = $('#aiLog .ai-sugg');
+  if (box && !state.current) box.innerHTML = aiSuggHtml(aiSuggestions());
+}
 function renderAiEmpty() {
-  const sugg = state.current
-    ? ['Résume cette note en 5 points', 'Quelles notes sont liées à celle-ci et pourquoi ?', 'Quelles pistes restent à tester ici ?']
-    : ["Qu'est-ce que je sais sur OAuth ? Cite mes notes", 'Quels findings ai-je confirmés, par programme ?', 'Quels liens entre mes cours et mes hunts ?'];
+  // from the day of the user (a test soon, late tasks), never a title: CortexSchool.suggestions
+  const sugg = aiSuggestions();
+  if (!state.current) aiDayFresh();
   const intro = profileState.filled
     ? `<div class="ai-profile-intro"><div class="row"><button class="btn-ghost small" data-interview="1" title="L'assistant te pose des questions sur ce qui manque à ton profil et note tes réponses">Compléter mon profil</button><button class="btn-ghost small" data-q="${esc(PROFILE_PROMPTS.brain)}" title="${DEDUCE_TIP}">Déduire de mon cerveau</button><button class="btn-ghost small" data-pcheck="1" title="Claude relit ton profil et ses fiches : doublons, contradictions, lignes dépassées. Il propose chaque correction, tu acceptes ou non.">Vérifier mon profil</button></div></div>`
     : `<div class="ai-profile-intro"><b>Apprends-lui qui tu es</b>Ta note « Moi » dit à l'assistant ce que tu sais faire, ce que tu as, tes projets et tes objectifs : il s'en sert pour te répondre. Il propose des ajouts, tu décides.
       <div class="row"><button class="btn-ghost small" data-interview="1">Compléter mon profil</button><button class="btn-ghost small" data-q="${esc(PROFILE_PROMPTS.brain)}" title="${DEDUCE_TIP}">Déduire de mon cerveau</button></div></div>`;
   $('#aiLog').innerHTML = `<div class="ai-empty"><b>Demande à ton cerveau</b>Claude cherche dans tes notes, les lit et répond en citant ses sources.
-    <div class="ai-sugg">${sugg.map((s) => `<button data-q="${esc(s)}">${esc(s)}</button>`).join('')}</div>${intro}</div>`;
+    <div class="ai-sugg">${aiSuggHtml(sugg)}</div>${intro}</div>`;
 }
 function renderAiCtx() {
   const chips = [];

@@ -37,13 +37,20 @@ const stick = (force) => { if (force || atBottom()) log.scrollTop = log.scrollHe
 // a formula of an answer ($…$, \\(…\\)) is set aside before Markdown and drawn by KaTeX (math.js)
 const render = (md) => CortexMath.markHtml(neutralizeRemote(DOMPurify.sanitize(marked.parse(CortexMath.protect(md, { brackets: true })))));
 
+// what the empty conversation offers to ask: from the day of the user (a test soon, late tasks), never a title
+const asks = { day: null, at: 0 };
+const askChips = () => window.CortexSchool.suggestions(asks.day, { today: window.CortexTasks.ymd(new Date()) }).map((s) => `<button data-q="${esc(s)}">${esc(s)}</button>`).join('');
 function empty() {
   log.innerHTML = `<div class="empty"><b>Demande à ton cerveau</b>Écris ou appuie sur 🎙 pour parler.
-    <div class="chips">
-      <button data-q="Qu'est-ce que j'ai de prévu cette semaine ?">Qu'est-ce que j'ai de prévu cette semaine ?</button>
-      <button data-q="Suis-je éligible à une aide pour mon logement ?">Suis-je éligible à une aide pour mon logement ?</button>
-      <button data-q="Prépare un mail pour décaler mon prochain rendez-vous">Prépare un mail pour décaler mon prochain rendez-vous</button>
-    </div></div>`;
+    <div class="chips">${askChips()}</div></div>`;
+  if (Date.now() - asks.at < 300e3) return;
+  asks.at = Date.now();
+  fetch('/api/dashboard?days=7&from=' + window.CortexTasks.ymd(new Date()), { headers: { 'X-Cortex': '1' } }).then((r) => (r.ok ? r.json() : null)).then((d) => {
+    if (!d) return;
+    asks.day = d;
+    const box = log.querySelector('.empty .chips');
+    if (box) box.innerHTML = askChips();
+  }).catch(() => {});
 }
 
 // ---------- voix : lecture des réponses ----------
