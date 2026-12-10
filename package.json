@@ -30,6 +30,7 @@
     "force-graph": "^1.52.0",
     "ical.js": "2.2.1",
     "imapflow": "2.11.0",
+    "katex": "0.16.47",
     "marked": "^18.2.1",
     "nodemailer": "^10.6.4",
     "pdfjs-dist": "^6.5.438",
@@ -90,6 +91,10 @@
       "!node_modules/onnxruntime-node/bin/napi-v*/linux/**",
       "!node_modules/onnxruntime-node/bin/napi-v*/win32/arm64/**",
       "!node_modules/onnxruntime-web/**",
+      "!node_modules/katex/src/**",
+      "!node_modules/katex/contrib/**",
+      "!node_modules/katex/dist/contrib/**",
+      "!node_modules/katex/dist/fonts/*.{ttf,woff}",
       "!node_modules/tesseract.js-core/*.wasm.js",
       "!node_modules/tesseract.js-core/tesseract-core{,-simd,-relaxedsimd}.{js,wasm}"
     ],

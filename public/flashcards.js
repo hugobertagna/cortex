@@ -45,18 +45,20 @@
   // shared folder of notes, or from a « Note » card the assistant prepared out of a trapped document: HTML only (no
   // SVG nor MathML, whose <image href> would load), no style, no picture nor media.
   function toHtml(md) {
-    const text = String(md || '')
+    // a formula ($…$) is set aside before Markdown reads it (math.js), and drawn by KaTeX once the card is shown
+    const math = root.CortexMath;
+    const text = (math ? math.protect(md) : String(md || ''))
       .replace(/!\[\[[^\]]*\]\]/g, '')
       .replace(/\[\[([^\]|]*)\|([^\]]*)\]\]/g, '$2').replace(/\[\[([^\]]*)\]\]/g, '$1')
       .replace(/==([^=\n]+)==/g, '<mark>$1</mark>');
-    if (!root.marked || !root.DOMPurify || !root.neutralizeRemote) return esc(text).replace(/\n/g, '<br>');
+    if (!root.marked || !root.DOMPurify || !root.neutralizeRemote) return esc(math ? math.restore(text) : text).replace(/\n/g, '<br>');
     // no picture nor media: a relative one would be asked from Cortex's own server, a remote one would leave the PC
     const html = root.DOMPurify.sanitize(root.marked.parse(text, { breaks: true }), {
       USE_PROFILES: { html: true },
       FORBID_TAGS: ['img', 'picture', 'source', 'video', 'audio', 'track', 'iframe', 'object', 'embed', 'style', 'link', 'input', 'svg', 'math'],
       FORBID_ATTR: ['style', 'background', 'poster', 'srcset'],
     });
-    return root.neutralizeRemote(html);
+    return math ? math.markHtml(root.neutralizeRemote(html)) : root.neutralizeRemote(html);
   }
   const api = { GRADES, inDays, countText, deckLine, summary, toHtml };
   if (typeof module === 'object' && module.exports) module.exports = api;

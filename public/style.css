@@ -1279,6 +1279,13 @@ iframe.hist-file { display: block; border: 0; background: var(--frame-bg); }
 .tree .file.pdf::before { content: 'PDF'; width: auto; font-size: 8.5px; font-weight: 700; letter-spacing: .3px; color: var(--doc-pdf); border: 1px solid color-mix(in srgb, var(--doc-pdf) 45%, transparent); border-radius: 3px; padding: 0 3px; margin-right: 2px; line-height: 13px; }
 .img-missing { display: inline-block; font-size: 12px; color: var(--fg3); border: 1px dashed var(--line2); border-radius: 6px; padding: 4px 8px; }
 /* a web image of a note, not loaded (public/app/markdown.js, noteFragment) */
+/* formulas of a note (public/math.js): drawn by KaTeX, whose own style comes with it; until then, and for a formula
+   it cannot read, the source as written */
+.math-block { display: block; margin: .9em 0; text-align: center; overflow-x: auto; overflow-y: hidden; }
+.math-block .katex-display { margin: 0; }
+.math .katex { font-size: 1.12em; }
+.math:not(.math-done), .math.math-error { font-family: var(--mono); font-size: .92em; color: var(--fg2); }
+.math .katex-error, .math.math-error { color: var(--danger) !important; }
 .web-img-off { display: inline-block; font-size: 12px; color: var(--fg3); border: 1px dashed var(--line2); border-radius: 6px; padding: 4px 8px; }
 .web-img-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 12px; padding: 8px 10px; font-size: 12.5px; color: var(--fg2); background: var(--bg3); border: 1px solid var(--line2); border-radius: 8px; }
 .web-img-bar span { flex: 1 1 240px; }

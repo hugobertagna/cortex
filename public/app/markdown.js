@@ -14,7 +14,10 @@ function splitFrontmatter(src) {
   }
   return { fm, body: src.slice(m[0].length) };
 }
-function preprocess(body) {
+// tex: an answer of the assistant, where a formula may also be written \(…\) or \[…\]
+function preprocess(body, { tex = false } = {}) {
+  // a formula ($…$, $$…$$) becomes one opaque word (public/math.js), before Markdown, the links and the tags read it
+  body = CortexMath.protect(body, { brackets: tex });
   // protect code from wikilink / tag substitution
   const stash = [];
   const keep = (s) => { stash.push(s); return `\u0000${stash.length - 1}\u0000`; };
@@ -94,6 +97,7 @@ function noteFragment(html, note = null) {
   root.querySelectorAll('a[href], area[href]').forEach((a) => {
     if (/^https?:/i.test(a.getAttribute('href'))) { a.target = '_blank'; a.rel = 'noopener noreferrer'; } else if (a.localName === 'area') a.removeAttribute('href');
   });
+  CortexMath.mark(root); // the formulas: a span each, drawn by KaTeX once in the page
   if (blocked && note !== null) {
     const bar = document.createElement('div');
     bar.className = 'web-img-bar';
@@ -114,9 +118,9 @@ document.addEventListener('click', (e) => {
 });
 // note: the id of the note shown (its web images may then be allowed by a click); null for anything else
 // (an answer of the assistant, a card, a draft): web images always blocked
-function renderMarkdown(src, { note = null } = {}) {
+function renderMarkdown(src, { note = null, tex = false } = {}) {
   const { fm, body } = splitFrontmatter(src);
-  const tpl = noteFragment(DOMPurify.sanitize(marked.parse(preprocess(body)), NOTE_PURIFY), note);
+  const tpl = noteFragment(DOMPurify.sanitize(marked.parse(preprocess(body, { tex })), NOTE_PURIFY), note);
   const root = tpl.content;
   // callouts: > [!type] Title
   for (const bq of root.querySelectorAll('blockquote')) {

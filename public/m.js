@@ -24,7 +24,8 @@ function toast(text, ms = 2600) {
 const said = (e) => window.CortexErrors.explain(e, { where: 'phone' }); // « Failed to fetch » -> what to do, in French
 const atBottom = () => log.scrollHeight - log.scrollTop - log.clientHeight < 80;
 const stick = (force) => { if (force || atBottom()) log.scrollTop = log.scrollHeight; };
-const render = (md) => neutralizeRemote(DOMPurify.sanitize(marked.parse(String(md || ''))));
+// a formula of an answer ($…$, \\(…\\)) is set aside before Markdown and drawn by KaTeX (math.js)
+const render = (md) => CortexMath.markHtml(neutralizeRemote(DOMPurify.sanitize(marked.parse(CortexMath.protect(md, { brackets: true })))));
 
 function empty() {
   log.innerHTML = `<div class="empty"><b>Demande à ton cerveau</b>Écris ou appuie sur 🎙 pour parler.
@@ -968,7 +969,8 @@ const NOTE_FORBID = {
   FORBID_ATTR: ['style', 'background', 'src', 'srcset', 'poster', 'data', 'action', 'formaction', 'ping', 'lowsrc', 'dynsrc', 'longdesc', 'usemap'],
 };
 function noteHtml(n) {
-  const lines = String(n.content || '').split(/\r?\n/);
+  // the formulas first ($…$, $$…$$ on several lines): one word each, the lines keeping their numbers (the ticks)
+  const lines = CortexMath.protect(n.content, { lines: true }).split(/\r?\n/);
   let start = 0;
   if (lines[0] === '---') { const end = lines.indexOf('---', 1); if (end > 0) start = end + 1; } // the properties are not shown
   const out = [];
@@ -997,6 +999,7 @@ function noteHtml(n) {
   tpl.innerHTML = neutralizeRemote(DOMPurify.sanitize(marked.parse(out.join('\n')), NOTE_FORBID));
   const box = tpl.content;
   const own = box.ownerDocument;
+  CortexMath.mark(box);
   if (n.id) noteImages(box, n.id);
   box.querySelectorAll('p').forEach((para) => {
     const m = new RegExp(`^${QMARK}(\\d+)${QMARK_END}$`).exec(para.textContent.trim());
@@ -1013,7 +1016,7 @@ function noteHtml(n) {
     const t = cb.nextSibling;
     const m = t && t.nodeType === 3 && TICK_RE.exec(t.data);
     const line = m ? Number(m[1]) : -1;
-    const task = line >= 0 ? T.parseLine(lines[line]) : null;
+    const task = line >= 0 ? T.parseLine(CortexMath.restore(lines[line])) : null;
     const tick = own.createElement('label'); // the box's touch area: 40 px around a 22 px square
     tick.className = 'tick';
     cb.replaceWith(tick);

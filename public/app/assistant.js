@@ -162,7 +162,7 @@ function sourceChip(s) {
 // an answer of the assistant, written in Markdown: nothing loads from the internet by itself (public/safe-html.js),
 // note names shown rather than full paths (the path stays in the tooltip)
 function fillAnswer(body, answer) {
-  body.innerHTML = neutralizeRemote(renderMarkdown(answer));
+  body.innerHTML = neutralizeRemote(renderMarkdown(answer, { tex: true }));
   body.querySelectorAll('.wikilink').forEach((a) => {
     if (a.textContent.includes('/') && a.textContent === a.dataset.target) {
       a.title = prettyPath(a.textContent);

@@ -40,7 +40,7 @@ const skip = (why) => {
     page.on('request', (r) => asked.push(r.url()));
     await page.route('**/*', (r) => (r.request().url().startsWith('http://cortex.test/') ? r.fulfill({ body: '<!doctype html><body></body>', contentType: 'text/html' }) : r.abort()));
     await page.goto('http://cortex.test/');
-    for (const f of ['node_modules/marked/lib/marked.umd.js', 'node_modules/dompurify/dist/purify.min.js', 'public/safe-html.js']) await page.addScriptTag({ content: fs.readFileSync(path.join(repo, f), 'utf8') });
+    for (const f of ['node_modules/marked/lib/marked.umd.js', 'node_modules/dompurify/dist/purify.min.js', 'public/safe-html.js', 'public/math.js']) await page.addScriptTag({ content: fs.readFileSync(path.join(repo, f), 'utf8') });
     await page.addScriptTag({ content: "const $ = () => ({ addEventListener() {} }); const IMG_EXT = /\\.(png|jpe?g|gif|webp|svg)$/i; const esc = (s) => String(s).replace(/[&<>\"']/g, (c) => '&#' + c.charCodeAt(0) + ';'); const resolve = () => null;" });
     await page.addScriptTag({ content: md });
     const outside = () => asked.filter((u) => !u.startsWith('http://cortex.test/'));
