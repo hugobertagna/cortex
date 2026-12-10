@@ -99,6 +99,7 @@ const FIXED = [
   [/^#graph3d$|^\.b3-|^\.scene-tooltip$|^\.brain-card$|^\.bc-|^\.brain-note$|^\.bn-/, 'la carte 3D : un ciel sombre dans les deux thèmes (#graphView prend .keep-dark)'],
   [/^@media print #preview/, 'l\'impression : du noir sur le papier blanc'],
   [/^\.doc-sheet-grid$|^\.sg-/, 'la feuille Excel : un document, blanc comme dans Excel'],
+  [/^\.qr-(?:bg|fg)$/, 'le QR code de « Accès à distance » : sombre sur clair, sinon un téléphone ne le lit pas'],
 ];
 const COLOR = /#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch)\(|\b(?:white|black|red|green|blue|gray|grey|silver|yellow|orange|purple|pink)\b(?!-)/g;
 const colorsIn = (body) => body.replace(/url\([^)]*\)/g, '').replace(/\b\w+\(\s*var\(--/g, 'var(--').match(COLOR);

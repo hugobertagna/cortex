@@ -34,6 +34,7 @@
     "marked": "^18.2.1",
     "nodemailer": "^10.6.4",
     "pdfjs-dist": "^6.5.438",
+    "qrcode-generator": "2.0.4",
     "sharp": "^0.35.5",
     "tesseract.js": "7.0.0",
     "three": "^0.187.0"
@@ -91,6 +92,8 @@
       "!node_modules/onnxruntime-node/bin/napi-v*/linux/**",
       "!node_modules/onnxruntime-node/bin/napi-v*/win32/arm64/**",
       "!node_modules/onnxruntime-web/**",
+      "!node_modules/qrcode-generator/{experiment,test}/**",
+      "!node_modules/qrcode-generator/dist/*{SJIS,UTF8}*",
       "!node_modules/katex/src/**",
       "!node_modules/katex/contrib/**",
       "!node_modules/katex/dist/contrib/**",

@@ -1390,7 +1390,7 @@ body.drop-pdf::after { content: 'Dépose le PDF pour l\'ajouter au cerveau'; pos
 .psugg-files span { font-size: 11px; color: var(--fg2); border: 1px solid var(--line2); border-radius: 5px; padding: 1px 6px; }
 .ai-update, .ai-retry { margin-left: 6px; font-size: 11.5px; padding: 2px 9px; border-radius: 6px; border: 1px solid var(--line2); background: var(--bg2); color: var(--fg); }
 .ai-update:hover, .ai-retry:hover { background: var(--bg3); }
-.remote-box { width: min(460px, calc(100vw - 32px)); background: var(--bg2); border: 1px solid var(--line2); border-radius: 12px; padding: 18px 20px; }
+.remote-box { width: min(460px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow-y: auto; background: var(--bg2); border: 1px solid var(--line2); border-radius: 12px; padding: 18px 20px; }
 .remote-box h3 { margin: 0 0 6px; font-size: 16px; }
 .remote-help { color: var(--fg2); font-size: 12.5px; line-height: 1.5; margin: 0 0 12px; }
 .remote-help code { font-size: 12px; }
@@ -1399,6 +1399,22 @@ body.drop-pdf::after { content: 'Dépose le PDF pour l\'ajouter au cerveau'; pos
 .remote-row { display: flex; gap: 8px; align-items: center; margin-top: 10px; font-size: 13px; }
 .remote-row input[type=password] { flex: 1; background: var(--bg); border: 1px solid var(--line2); border-radius: 6px; padding: 6px 8px; color: var(--fg); font: inherit; }
 .remote-row.end { justify-content: flex-end; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.remote-steps { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 10px; font-size: 13px; }
+.remote-steps h4 { margin: 0 0 6px; font-size: 12px; font-weight: 600; color: var(--fg3); display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.remote-steps ol { list-style: none; margin: 0; padding: 0; }
+.remote-steps li { display: flex; gap: 9px; padding: 5px 0; align-items: flex-start; }
+.remote-steps li > i { flex: none; width: 16px; height: 16px; margin-top: 1px; border: 1px solid var(--line2); border-radius: 50%; display: grid; place-items: center; color: var(--ok); }
+.remote-steps li.ok > i { border-color: var(--ok); background: var(--ok); }
+.remote-steps li.ok > i::after { content: ''; width: 4px; height: 7px; border: solid var(--bg); border-width: 0 2px 2px 0; transform: translateY(-1px) rotate(45deg); }
+.remote-steps li small { display: block; color: var(--fg3); font-size: 12px; margin-top: 2px; line-height: 1.5; }
+.remote-steps code { font-family: var(--mono); font-size: 12px; background: var(--code-bg); padding: 1px 5px; border-radius: 4px; color: var(--fg); }
+.remote-url { color: var(--link); word-break: break-all; }
+.remote-qr { display: flex; gap: 14px; align-items: center; margin-top: 8px; }
+.remote-qr p { margin: 0; color: var(--fg3); font-size: 12px; line-height: 1.5; }
+.qr { flex: none; width: 148px; height: 148px; border-radius: 6px; }
+.qr-bg { fill: #fff; } /* couleur fixe : un QR code se lit sombre sur clair, quel que soit le thème */
+.qr-fg { fill: #000; } /* couleur fixe : un QR code se lit sombre sur clair, quel que soit le thème */
 .remote-devices { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 10px; font-size: 13px; }
 .remote-devices h4 { margin: 0 0 6px; font-size: 12px; font-weight: 600; color: var(--fg3); display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .remote-dev { display: flex; align-items: center; gap: 10px; padding: 5px 0; }

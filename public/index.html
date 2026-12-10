@@ -716,10 +716,11 @@
   <div id="remoteBox" class="modal vm-modal hidden">
     <div class="remote-box">
       <h3>Accès à distance</h3>
-      <p class="remote-help">Ouvre ton Cortex depuis ton téléphone ou un autre PC, avec ton <b>mot de passe Cortex</b> (le même que pour retrouver tes comptes sur tes autres PC ; s'il n'existe pas encore, celui que tu tapes ici le crée). Conseillé : <b>Tailscale</b> sur ce PC et sur l'appareil, puis <code>tailscale serve 4747</code> ici ; tu ouvres ensuite l'adresse https de ce PC dans le navigateur. Le terminal reste bloqué à distance.</p>
+      <p class="remote-help">Ouvre ton Cortex depuis ton téléphone ou un autre PC, avec ton <b>mot de passe Cortex</b> (le même que pour retrouver tes comptes sur tes autres PC ; s'il n'existe pas encore, celui que tu tapes ici le crée). Le terminal reste bloqué à distance.</p>
       <div id="remoteState" class="remote-state"></div>
       <label class="remote-row"><input type="checkbox" id="remoteOn"> Autoriser l'accès depuis un autre appareil</label>
       <div class="remote-row"><input type="password" id="remotePw" placeholder="Ton mot de passe Cortex" autocomplete="new-password"><button id="remotePwSave" class="btn-ghost small">Enregistrer</button></div>
+      <div id="remoteSteps" class="remote-steps" hidden></div>
       <div id="remoteDevices" class="remote-devices" hidden></div>
       <div class="remote-row end"><button id="remoteLogout" class="btn-ghost small" hidden>Se déconnecter de ce PC</button><button id="remoteClose" class="btn-ghost small">Fermer</button></div>
     </div>

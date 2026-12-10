@@ -56,6 +56,10 @@ const MIME = {
 };
 const ASSET_EXT = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg', '.pdf']);
 
+// Mode serveur fermé : ce qu'un téléphone voit en ouvrant l'adresse du PC (une page, pas du JSON brut). Aucun script.
+const REMOTE_CLOSED = (why) => `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Cortex</title>
+<style>body{font:16px/1.5 system-ui,sans-serif;margin:0;padding:32px 22px;background:#0f1115;color:#ececf1}main{max-width:460px;margin:0 auto}h1{font-size:20px}p{color:#a3a3b2}@media (prefers-color-scheme: light){body{background:#f6f6f9;color:#1b1b20}p{color:#55555f}}</style></head>
+<body><main><h1>Cortex n'est pas ouvert à cet appareil</h1><p>${why}</p><p>Sur le PC où Cortex tourne : menu du dossier de notes, « Accès à distance », puis suis les étapes (mot de passe Cortex, « Autoriser l'accès depuis un autre appareil »). Recharge ensuite cette page.</p></main></body></html>`;
 // Mode serveur : les seuls fichiers servis à un autre appareil avant sa connexion (testé par test_remote)
 const REMOTE_OPEN = new Set(['/login.html', '/login.js', '/manifest.webmanifest', '/icon.svg', '/icon-180.png']);
 
@@ -67,6 +71,7 @@ const PC_ONLY = [
   ['*', '/api/remote/password'], // le mot de passe Cortex
   ['*', '/api/remote/enable'], // le mode serveur lui-même
   ['*', '/api/remote/revoke'], // déconnecter un appareil
+  ['*', '/api/remote/setup'], // les étapes pour le téléphone : l'état de Tailscale sur ce PC
   ['*', '/api/accounts/share'], // la phrase secrète des comptes partagés : c'est aussi le mot de passe Cortex
   ['*', '/api/places', true], // les disques et dossiers de ce PC
   ['POST', '/api/mounts'], // brancher un dossier de ce PC
@@ -197,9 +202,10 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       fs.appendFileSync(path.join(dataDir(VAULT_DIR), 'actions.log.jsonl'), JSON.stringify({ at: new Date().toISOString(), ...entry }) + '\n');
     } catch (e) { console.error('actions log:', e.message); }
   };
-  // mode serveur: on with --remote / CORTEX_REMOTE=1, or switched on from the settings (after a restart)
+  // mode serveur: on with --remote / CORTEX_REMOTE=1, or switched on from « Accès à distance » of this PC. Read at
+  // each request: the switch takes effect at once, without a restart.
   const remoteAuth = new Remote({ dir: dataDir(VAULT_DIR) });
-  const REMOTE_ON = Boolean(remote) || remoteAuth.status().enabled;
+  const remoteOn = () => Boolean(remote) || remoteAuth.status().enabled;
   // what a session of another device keeps open (live updates, an answer of the assistant): closed when the
   // session ends (sign-out, new Cortex password, expiry), never left running for a device signed out
   const sessionStreams = new Map(); // session id -> Set(res)
@@ -508,7 +514,8 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   // what the routes share (their ctx): the state of this server and its helpers. PORT is read at each request.
   const shared = {
     get PORT() { return PORT; },
-    VAULT_DIR, REMOTE_ON, vault, previews, clients, broadcast, semantic, profile,
+    get REMOTE_ON() { return remoteOn(); }, remoteOn, // REMOTE_ON: as the request came in; remoteOn(): now (after a switch)
+    VAULT_DIR, vault, previews, clients, broadcast, semantic, profile,
     profileChanged, accounts, deducer, deduceChanged, runDeduce, learner, learnChanged, interviews, chats, remShown,
     checkProfile: () => checkProfile(profile, (o) => aiClaude.complete(o)), expenses,
     chatGen, chatRuns, actions, eventBusy, actionsLog, remoteAuth, listMounts, addMount,
@@ -557,8 +564,13 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
         return res.end(HOW_TO_OPEN(PORT));
       }
     } else {
-      if (!REMOTE_ON) return send(res, 403, { error: 'Accès à distance désactivé sur ce PC.' });
-      if (!remoteAuth.status().hasPassword) return send(res, 403, { error: "Mot de passe Cortex pas encore défini sur le PC serveur." });
+      // closed: a page says so in French (a phone opening the address), the data routes answer in JSON
+      const closed = !remoteOn() ? 'Accès à distance désactivé sur ce PC.' : !remoteAuth.status().hasPassword ? 'Mot de passe Cortex pas encore défini sur le PC serveur.' : null;
+      if (closed && !guarded) {
+        res.writeHead(403, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', ...PAGE_HEADERS });
+        return res.end(REMOTE_CLOSED(closed));
+      }
+      if (closed) return send(res, 403, { error: closed });
       if (p === '/api/auth/login' && req.method === 'POST') {
         if (req.headers['x-cortex'] !== '1') return send(res, 403, { error: 'Missing X-Cortex header' });
         try {

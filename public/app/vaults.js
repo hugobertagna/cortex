@@ -63,17 +63,50 @@ async function openRemote() {
   $('#remoteBox').classList.remove('hidden');
   try { renderRemote(await api('/api/remote')); } catch (e) { toastError(e); }
 }
+// ---------- « sur mon téléphone » : the steps, with what this PC already has (lib/phone-setup.js) ----------
+// asked on this PC only, when the window opens, after a change, and by « Revérifier »
+async function loadRemoteSteps() {
+  const box = $('#remoteSteps');
+  let s;
+  try { s = await api('/api/remote/setup'); } catch { box.hidden = true; return; }
+  if ($('#remoteBox').classList.contains('hidden')) return;
+  const ts = s.tailscale || {};
+  const step = (ok, title, more = '') => `<li class="${ok ? 'ok' : ''}"><i aria-hidden="true"></i><span class="sr-only">${ok ? 'Fait : ' : 'À faire : '}</span><span><b>${title}</b>${more ? `<small>${more}</small>` : ''}</span></li>`;
+  const cmd = `<code>${esc(s.command)}</code> <button type="button" class="btn-ghost small" data-copy="${esc(s.command)}">Copier</button>`;
+  box.innerHTML = '<h4><span>Sur mon téléphone, pas à pas</span><button type="button" class="btn-ghost small" data-steps-again>Revérifier</button></h4><ol>'
+    + step(s.password, 'Un mot de passe Cortex', s.password ? '' : 'Tape-le dans la case ci-dessus, puis « Enregistrer ».')
+    + step(s.enabled, 'L\'accès autorisé', s.enabled ? '' : 'Coche « Autoriser l\'accès depuis un autre appareil » : c\'est pris en compte tout de suite.')
+    + step(ts.running && ts.name, 'Tailscale sur ce PC', !ts.installed ? 'Pas trouvé sur ce PC. Installe Tailscale ici et sur ton téléphone, avec le même compte : il relie tes appareils sans ouvrir ta box.'
+      : !ts.running ? 'Installé, mais pas connecté : ouvre Tailscale et connecte-toi.' : !ts.name ? 'Connecté, mais ce PC n\'a pas encore de nom en .ts.net (active MagicDNS et HTTPS dans le site de Tailscale).' : esc(ts.name))
+    + step(ts.serving === true, 'Tailscale renvoie vers Cortex', ts.serving === true ? '' : `${ts.serving === false ? 'Pas encore.' : 'À faire une fois.'} Dans le terminal de ce PC : ${cmd}`)
+    + step(s.ready, 'Ouvrir l\'adresse sur le téléphone', s.url ? `<a class="remote-url">${esc(s.url)}</a> <button type="button" class="btn-ghost small" data-copy="${esc(s.url)}">Copier</button>` : 'Elle s\'affichera ici, avec son QR code, quand les étapes du dessus seront faites.')
+    + '</ol>' + (s.qr ? `<div class="remote-qr">${qrSvg(s.qr)}<p>Vise ce code avec l'appareil photo du téléphone (Tailscale allumé dessus), puis tape ton mot de passe Cortex. Le code ne contient que l'adresse.</p></div>` : '');
+  box.hidden = false;
+}
+// a QR code as one SVG path: dark squares on white, whatever the theme (a phone reads nothing else)
+function qrSvg({ size, rows }) {
+  let d = '';
+  rows.forEach((row, y) => { for (let x = 0; x < size; x++) if (row[x] === '1') d += `M${x + 2} ${y + 2}h1v1h-1z`; });
+  const n = size + 4;
+  return `<svg class="qr" viewBox="0 0 ${n} ${n}" role="img" aria-label="QR code de l'adresse de ce PC" shape-rendering="crispEdges"><rect class="qr-bg" width="${n}" height="${n}"/><path class="qr-fg" d="${d}"/></svg>`;
+}
+$('#remoteSteps').addEventListener('click', async (e) => {
+  if (e.target.closest('[data-steps-again]')) return loadRemoteSteps();
+  const c = e.target.closest('[data-copy]');
+  if (!c) return;
+  try { await navigator.clipboard.writeText(c.dataset.copy); toast('Copié', 1500); } catch { toast('La copie n\'a pas marché : sélectionne le texte à la main.', 4000); }
+});
 function renderRemote(s) {
   const st = $('#remoteState');
   const remoteHere = Boolean(s.remote);
   $('#remoteOn').checked = Boolean(s.enabled);
   for (const id of ['#remoteOn', '#remotePw', '#remotePwSave']) $(id).disabled = remoteHere;
-  st.classList.toggle('warn', remoteHere || (s.enabled && !s.hasPassword) || s.enabled !== s.active);
+  st.classList.toggle('warn', remoteHere || (s.enabled && !s.hasPassword));
   st.textContent = remoteHere ? 'Tu es connecté à distance : ces réglages se changent sur le PC serveur.'
     : !s.hasPassword ? (s.account?.enabled ? 'Tape ton mot de passe Cortex (celui de tes comptes partagés) pour ouvrir ce PC à tes appareils.' : 'Pas encore de compte Cortex : le mot de passe que tu choisis ici le crée.')
-    : s.enabled !== s.active ? 'Redémarre Cortex pour appliquer ce changement.'
     : s.active ? `Accès à distance actif · ${s.sessions} appareil(s) connecté(s).` : "Accès à distance désactivé : Cortex ne répond qu'à ce PC.";
   $('#remoteLogout').hidden = !remoteHere;
+  if (remoteHere) $('#remoteSteps').hidden = true; else loadRemoteSteps();
   // the devices that hold a session, on this PC only: a lost phone is signed out from here
   const devs = remoteHere ? [] : s.devices || [];
   const box = $('#remoteDevices');
