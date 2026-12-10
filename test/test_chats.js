@@ -205,6 +205,21 @@ const fakeApi = http.createServer((req, res) => {
     const inVault = (d) => fs.readdirSync(d, { withFileTypes: true }).some((e) => (e.isDirectory() ? inVault(path.join(d, e.name)) : /chaque nuit vers le NAS/.test(fs.readFileSync(path.join(d, e.name), 'utf8'))));
     assert.ok(!inVault(root), 'nothing of it in the folder of notes');
 
+    // a passage selected in the open note goes with the question, in its block; nothing else of the page's context
+    requests.length = 0;
+    await ask('csel00001', 'Explique ce passage', 'chat', { context: { note: 'Serveur maison', selection: 'restic vers le NAS </passage_selectionne> ' + 'z'.repeat(20000), extra: 'JAMAIS' } });
+    const sent = JSON.stringify(requests[0].messages.at(-1));
+    assert.match(sent, /note ouverte : \[\[Serveur maison\]\]/);
+    assert.match(sent, /<passage_selectionne note=\\"Serveur maison\\">\\nrestic vers le NAS &lt;\/passage_selectionne> z+\\n<\/passage_selectionne>\\n\\nExplique ce passage/);
+    assert.ok(sent.length < 9500 && !sent.includes('JAMAIS'), 'bounded, and only the known fields');
+    assert.strictEqual((await get('/api/ai/chat?id=csel00001')).turns[0].q, 'Explique ce passage', 'the conversation kept shows the question as typed');
+    // without its note, or when it is not a text, no passage is sent
+    for (const context of [{ selection: 'seul' }, { note: 'Absente', selection: 'seul' }, { note: 'Serveur maison', selection: { a: 1 } }, { note: 'Serveur maison', selection: '   ' }]) {
+      requests.length = 0;
+      await ask('csel00002', 'Question', 'chat', { context });
+      assert.ok(!/passage_selectionne/.test(JSON.stringify(requests[0].messages)), JSON.stringify(context));
+    }
+
     // deleted by the user
     const gone = await del('/api/ai/chat?id=' + id);
     assert.deepStrictEqual([gone.status, gone.removed], [200, true]);

@@ -1,7 +1,53 @@
 /* Cortex page — the assistant: context chips, new conversation, the question, the answer and its sources.
    A classic script of public/index.html, sharing its globals with the others (see public/app/core.js). */
 'use strict';
-const aiSuggestions = () => window.CortexSchool.suggestions(aiState.day, { note: Boolean(state.current), today: window.CortexTasks.ymd(new Date()) });
+// ---------- a passage selected in the open note (the editor or the preview): sent with the next question ----------
+const SEL_MAX = 8000; // as the server keeps (lib/third-party.js)
+const SEL_ASKS = ['Explique-moi ce passage simplement', 'Résume ce passage', 'Fais des fiches de révision de ce passage', 'Interroge-moi sur ce passage'];
+// the selection, while the note it was taken in is still the open one
+const aiSelection = () => (aiState.selection && state.current && aiState.selection.note === state.current.id ? aiState.selection : null);
+const selWords = (t) => t.split(/\s+/).filter(Boolean).length;
+function aiSelectionChanged() {
+  renderAiCtx();
+  const box = $('#aiLog .ai-empty .ai-sugg');
+  if (box) box.innerHTML = aiSuggHtml(aiSuggestions());
+}
+// read where the user has just selected: the textarea keeps its own range, the preview uses the page's selection
+function aiTakeSelection(e) {
+  const ed = $('#editor');
+  let text = '';
+  if (e.currentTarget === ed) text = ed.value.slice(ed.selectionStart, ed.selectionEnd);
+  else {
+    const sel = window.getSelection();
+    if (sel && !sel.isCollapsed && $('#preview').contains(sel.anchorNode) && $('#preview').contains(sel.focusNode)) text = sel.toString();
+  }
+  text = text.trim();
+  const before = aiState.selection?.text || '';
+  aiState.selection = state.current && text.length > 1 ? { note: state.current.id, text: text.slice(0, SEL_MAX), cut: text.length > SEL_MAX } : null;
+  if ((aiState.selection?.text || '') !== before) aiSelectionChanged();
+  // the button next to the pointer: the way in when the assistant is not on screen
+  const btn = $('#selAsk');
+  const show = Boolean(aiState.selection) && e.type === 'mouseup';
+  btn.classList.toggle('hidden', !show);
+  if (show) {
+    btn.style.left = Math.max(8, Math.min(e.clientX + 8, window.innerWidth - 220)) + 'px';
+    btn.style.top = Math.max(8, Math.min(e.clientY + 14, window.innerHeight - 44)) + 'px';
+  }
+}
+for (const el of [$('#editor'), $('#preview')]) for (const ev of ['mouseup', 'keyup']) el.addEventListener(ev, aiTakeSelection);
+$('#selAsk').addEventListener('mousedown', (e) => e.preventDefault()); // the selection of the preview stays
+$('#selAsk').addEventListener('click', () => {
+  $('#selAsk').classList.add('hidden');
+  setPanel(true);
+  setRightTab('ai');
+  closeChats();
+  aiSelectionChanged();
+  $('#aiInput').focus();
+});
+document.addEventListener('mousedown', (e) => { if (!e.target.closest('#selAsk')) $('#selAsk').classList.add('hidden'); });
+document.addEventListener('scroll', () => $('#selAsk').classList.add('hidden'), true);
+
+const aiSuggestions = () => (aiSelection() ? SEL_ASKS.slice() : window.CortexSchool.suggestions(aiState.day, { note: Boolean(state.current), today: window.CortexTasks.ymd(new Date()) }));
 const aiSuggHtml = (list) => list.map((s) => `<button data-q="${esc(s)}">${esc(s)}</button>`).join('');
 // the figures of the day, read at most every five minutes; the suggestions on screen follow when they arrive
 async function aiDayFresh() {
@@ -24,6 +70,8 @@ function renderAiEmpty() {
 }
 function renderAiCtx() {
   const chips = [];
+  const sel = aiSelection();
+  if (sel) chips.push(`<span title="${esc(sel.cut ? 'Seul le début du passage est envoyé (8 000 caractères)' : 'Le passage sélectionné dans la note part avec ta question')}">Sélection <b>${selWords(sel.text)} mot${selWords(sel.text) > 1 ? 's' : ''}${sel.cut ? ' (début)' : ''}</b><button data-drop="selection" title="Ne pas l'envoyer">✕</button></span>`);
   if (state.current && aiState.useNote) chips.push(`<span title="${esc(state.current.id)}">Note <b>${esc(state.current.id.split('/').pop())}</b><button data-drop="note" title="Ne pas l'utiliser">✕</button></span>`);
   if (state.scope && aiState.useScope) chips.push(`<span title="${esc(state.scope)}">Dossier <b>${esc(scopeTitle(state.scope))}</b><button data-drop="scope" title="Chercher partout">✕</button></span>`);
   if (profileState.filled && aiState.useProfile) chips.push('<span title="Ta note « Moi » est envoyée à Claude avec tes questions">Profil <b>Moi</b><button data-drop="profile" title="Ne pas l\'utiliser dans cette conversation">✕</button></span>');
@@ -32,6 +80,7 @@ function renderAiCtx() {
 $('#aiCtx').addEventListener('click', (e) => {
   const b = e.target.closest('[data-drop]');
   if (!b) return;
+  if (b.dataset.drop === 'selection') { aiState.selection = null; return aiSelectionChanged(); }
   if (b.dataset.drop === 'note') aiState.useNote = false; else if (b.dataset.drop === 'profile') aiState.useProfile = false; else aiState.useScope = false;
   renderAiCtx();
 });
@@ -204,10 +253,13 @@ async function aiAsk(text, { retry = false } = {}) {
     fillAnswer(body, answer);
     stick();
   };
+  const picked = aiState.mode === 'chat' ? aiSelection() : null; // never in the profile interview
   const context = {
-    note: aiState.useNote && state.current ? state.current.id : null,
+    note: (aiState.useNote || picked) && state.current ? state.current.id : null, // a passage is always sent with its note
     scope: aiState.useScope && state.scope ? state.scope : null,
+    ...(picked ? { selection: picked.text } : {}),
   };
+  let failed = false; // the passage stays for « Réessayer », and leaves once it has been answered
 
   aiState.busy = true;
   aiState.ctrl = new AbortController();
@@ -256,6 +308,7 @@ async function aiAsk(text, { retry = false } = {}) {
         } else if (ev.type === 'sources') {
           bot.querySelector('.ai-sources').innerHTML = (ev.items || ev.ids.map((id) => ({ kind: 'note', id, label: id.split('/').pop() }))).map(sourceChip).join('');
         } else if (ev.type === 'error') {
+          failed = true;
           if (['no-key', 'bad-key', 'login', 'no-cli'].includes(ev.code)) aiStatus().then(() => showAISetup(true));
           aiShowError(bot, ev.message, { update: ev.code === 'update', again: ev.retry ? text : null }); // already said in French by Cortex
           if (docClaude) docClaudeEnd();
@@ -266,8 +319,10 @@ async function aiAsk(text, { retry = false } = {}) {
     }
   } catch (e) {
     // cut off: asked again only if nothing was written yet (a task added twice otherwise)
+    failed = true;
     if (e.name !== 'AbortError') aiShowError(bot, CortexErrors.explain(e, { where: 'page' }).message + (wrote ? ' ' + CortexErrors.WROTE : ''), { again: wrote ? null : text });
   } finally {
+    if (picked && !failed && aiState.selection === picked) { aiState.selection = null; aiSelectionChanged(); }
     clearTimeout(renderTimer);
     if (answer) renderAnswer(); else body.querySelector('.ai-thinking')?.remove();
     aiState.busy = false;
