@@ -26,6 +26,8 @@ const { MailActions, route: mailRoute } = require('./lib/mail-actions');
 const tasksLib = require('./lib/tasks');
 const remindersLib = require('./lib/reminders');
 const { Remote, sessionCookie, clientKey, SESSION_DAYS } = require('./lib/remote');
+const { MasterKey } = require('./lib/master-key');
+const passkeys = require('./lib/passkeys');
 const localAuth = require('./lib/local-auth'); // the secret of this launch, asked of every request of this PC
 const machine = require('./lib/machine'); // several PCs: this PC's identity, portable sources
 const catalogue = require('./lib/catalogue'); // what each PC has on its own disks, seen from the others
@@ -64,6 +66,9 @@ const PC_ONLY = [
   ['*', '/api/term', true], // le terminal intégré : un shell
   ['*', '/api/remote/password'], // le mot de passe Cortex
   ['*', '/api/remote/enable'], // le mode serveur lui-même
+  ['*', '/api/remote/user'], // l'identifiant de connexion
+  ['*', '/api/remote/unlock'], // déverrouiller les secrets du serveur
+  ['*', '/api/remote/totp'], // le code à 6 chiffres et les codes de récupération
   ['*', '/api/accounts/share'], // la phrase secrète des comptes partagés : c'est aussi le mot de passe Cortex
   ['*', '/api/places', true], // les disques et dossiers de ce PC
   ['POST', '/api/mounts'], // brancher un dossier de ce PC
@@ -111,6 +116,9 @@ const HOW_TO_OPEN = (port) => `<!DOCTYPE html>
 
 function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console.log, remote = process.env.CORTEX_REMOTE === '1', server: serverMode = process.env.CORTEX_SERVER === '1' } = {}) {
   const VAULT_DIR = path.resolve(vaultDir || path.join(__dirname, 'vault'));
+  // mode serveur : les secrets des comptes sous la clé maîtresse (lib/master-key.js), verrouillée jusqu'à la connexion
+  const masterKey = serverMode ? new MasterKey({ dir: dataDir(VAULT_DIR) }) : null;
+  if (masterKey) require('./lib/secrets').useMasterKey(masterKey);
   let PORT = Number(port);
   // sources saved as absolute paths (older Cortex) become portable: "OneDrive personnel → X" or "this PC: D:/X"
   try {
@@ -224,7 +232,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     } catch (e) { console.error('actions log:', e.message); }
   };
   // mode serveur: on with --remote / CORTEX_REMOTE=1, or switched on from the settings (after a restart)
-  const remoteAuth = new Remote({ dir: dataDir(VAULT_DIR) });
+  const remoteAuth = new Remote({ dir: dataDir(VAULT_DIR), requireSecond: serverMode });
   const REMOTE_ON = Boolean(remote) || remoteAuth.status().enabled;
   // what a session of another device keeps open (live updates, an answer of the assistant): closed when the
   // session ends (sign-out, new Cortex password, expiry), never left running for a device signed out
@@ -549,7 +557,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     VAULT_DIR, REMOTE_ON, vault, previews, clients, broadcast, semantic, profile,
     profileChanged, accounts, mailActions, deducer, deduceChanged, runDeduce, learner, learnChanged, interviews, chats, remShown,
     checkProfile: () => checkProfile(profile, (o) => aiClaude.complete(o)), expenses,
-    chatGen, chatRuns, actions, eventBusy, actionsLog, remoteAuth, listMounts, addMount,
+    chatGen, chatRuns, actions, eventBusy, actionsLog, remoteAuth, masterKey, listMounts, addMount,
     removeMount, machineName, send, readBody, serveVaultFile, allowedFile, resolveFile, localDate,
     today, fillTemplate, dailyBody, noteSummary, ooStatus, cloudOnly, fileCloudOnly, CLOUD_FILE, ASSET_EXT, ocrQueue,
   };
@@ -597,15 +605,40 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     } else {
       if (!REMOTE_ON) return send(res, 403, { error: 'Accès à distance désactivé sur ce PC.' });
       if (!remoteAuth.status().hasPassword) return send(res, 403, { error: "Mot de passe Cortex pas encore défini sur le PC serveur." });
+      const signedIn = (token) => {
+        const secure = String(req.headers['x-forwarded-proto'] || '').includes('https') ? '; Secure' : '';
+        res.setHeader('Set-Cookie', `cortex_session=${encodeURIComponent(token)}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${SESSION_DAYS * 86400}${secure}`);
+        return send(res, 200, { ok: true });
+      };
       if (p === '/api/auth/login' && req.method === 'POST') {
         if (req.headers['x-cortex'] !== '1') return send(res, 403, { error: 'Missing X-Cortex header' });
         try {
           const b = await readBody(req, 4096);
-          const token = await remoteAuth.login(b.password, clientKey(req), req.headers['user-agent'] || '');
-          if (!token) return send(res, 401, { error: 'Mot de passe incorrect.' });
-          const secure = String(req.headers['x-forwarded-proto'] || '').includes('https') ? '; Secure' : '';
-          res.setHeader('Set-Cookie', `cortex_session=${encodeURIComponent(token)}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${SESSION_DAYS * 86400}${secure}`);
-          return send(res, 200, { ok: true });
+          const token = await remoteAuth.login(b.password, clientKey(req), req.headers['user-agent'] || '', { user: b.user });
+          if (!token) return send(res, 401, { error: 'Identifiant ou mot de passe incorrect.' });
+          if (masterKey && !masterKey.unlocked) {
+            await masterKey.unlock(b.password); // le mot de passe vient d'être vérifié
+            accounts.syncAll().catch(() => {}); // les relevés mis de côté pendant le verrouillage repartent
+          }
+          // un second facteur est réglé : pas encore de session, un ticket pour l'étape 2
+          if (typeof token === 'object') return send(res, 200, { ...token, options: token.passkeys.length ? passkeys.authenticationOptions(token, req) : undefined });
+          return signedIn(token);
+        } catch (e) { return send(res, e.status || 429, { error: e.message }); }
+      }
+      if (p === '/api/auth/second' && req.method === 'POST') {
+        if (req.headers['x-cortex'] !== '1') return send(res, 403, { error: 'Missing X-Cortex header' });
+        try {
+          const b = await readBody(req, 16384);
+          let proof = { totp: b.totp, recovery: b.recovery };
+          if (b.passkey) {
+            const challenge = remoteAuth.ticketChallenge(b.ticket);
+            const k = challenge && remoteAuth.passkey(b.passkey.id);
+            proof = { passkey: k ? await passkeys.verifyAuthentication(b.passkey, k, challenge, req) : null };
+            if (!proof.passkey) proof = {};
+          }
+          const token = await remoteAuth.secondFactor(b.ticket, proof, clientKey(req));
+          if (!token) return send(res, 401, { error: 'Code incorrect ou expiré : recommence la connexion.' });
+          return signedIn(token);
         } catch (e) { return send(res, e.status || 429, { error: e.message }); }
       }
       const sid = p === '/login.html' ? null : remoteAuth.session(sessionCookie(req));
