@@ -1,0 +1,13 @@
+[Unit]
+Description=Vue de l'écran du Chrome de Cortex (x11vnc, local seulement)
+After=cortex-display.service
+Requires=cortex-display.service
+
+[Service]
+User=cortex
+ExecStart=/usr/bin/x11vnc -display :20 -localhost -rfbport 5900 -forever -shared -rfbauth /home/cortex/.cortex/vnc.passwd -quiet
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

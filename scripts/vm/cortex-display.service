@@ -1,0 +1,10 @@
+[Unit]
+Description=Écran virtuel du Chrome de Cortex (Xvfb :20)
+
+[Service]
+User=cortex
+ExecStart=/usr/bin/Xvfb :20 -screen 0 1440x900x24 -nolisten tcp
+Restart=always
+
+[Install]
+WantedBy=multi-user.target

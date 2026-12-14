@@ -1,0 +1,14 @@
+[Unit]
+Description=Chrome de l'assistant Cortex (sessions des sites, extension Claude)
+After=cortex-display.service
+Requires=cortex-display.service
+
+[Service]
+User=cortex
+Environment=DISPLAY=:20
+ExecStart=/usr/bin/google-chrome --no-first-run --no-default-browser-check --window-position=0,0 --window-size=1440,900 --restore-last-session
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

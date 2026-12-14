@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+# Prépare la VM Oracle (Ubuntu 24.04 ARM64) pour Cortex en mode serveur. Idempotent : se relance sans casse.
+#   ssh oracle-vm 'sudo bash -s' < scripts/vm/setup.sh
+# Ce qu'il fait : Node 22, rclone, Tailscale, Chrome, Xvfb + x11vnc (écran virtuel du Chrome de l'assistant),
+# l'utilisateur « cortex » (sans sudo), le dépôt (branche develop) et les services systemd. Aucun port public :
+# Cortex sur 127.0.0.1:4747, x11vnc sur 127.0.0.1:5900, xrdp sur 127.0.0.1:3389.
+set -euo pipefail
+export DEBIAN_FRONTEND=noninteractive
+[ "$(uname -m)" = aarch64 ] || { echo "VM ARM64 attendue"; exit 1; }
+BRANCH="${CORTEX_BRANCH:-develop}"
+REPO="https://github.com/hugobertagna/cortex.git"
+
+apt-get update -qq
+apt-get install -y -qq ca-certificates curl gnupg git xvfb x11vnc xrdp dbus-x11 fonts-noto-color-emoji rclone >/dev/null
+
+# Node 22 (NodeSource, arm64)
+if ! node -v 2>/dev/null | grep -q '^v22'; then
+  curl -fsSL https://deb.nodesource.com/setup_22.x | bash - >/dev/null
+  apt-get install -y -qq nodejs >/dev/null
+fi
+
+# Google Chrome stable (arm64)
+if ! command -v google-chrome >/dev/null; then
+  curl -fsSL https://dl.google.com/linux/linux_signing_key.pub | gpg --dearmor --yes -o /usr/share/keyrings/google-chrome.gpg
+  echo "deb [arch=arm64 signed-by=/usr/share/keyrings/google-chrome.gpg] https://dl.google.com/linux/chrome/deb/ stable main" > /etc/apt/sources.list.d/google-chrome.list
+  apt-get update -qq && apt-get install -y -qq google-chrome-stable >/dev/null
+fi
+
+# Tailscale (la connexion au compte se fait ensuite à la main : sudo tailscale up)
+command -v tailscale >/dev/null || curl -fsSL https://tailscale.com/install.sh | sh >/dev/null
+
+# xrdp seulement en local (tunnel SSH), et une entrée pour voir l'écran du Chrome de l'assistant (x11vnc)
+sed -i 's/^port=3389$/port=tcp:\/\/127.0.0.1:3389/' /etc/xrdp/xrdp.ini
+grep -q '^\[cortex-chrome\]' /etc/xrdp/xrdp.ini || cat >> /etc/xrdp/xrdp.ini <<'INI'
+
+[cortex-chrome]
+name=Chrome de Cortex
+lib=libvnc.so
+ip=127.0.0.1
+port=5900
+username=na
+password=ask
+INI
+systemctl restart xrdp
+
+# l'utilisateur cortex, sans sudo
+id cortex >/dev/null 2>&1 || useradd -m -s /bin/bash cortex
+chmod 700 /home/cortex
+sudo -u cortex mkdir -p /home/cortex/notes /home/cortex/.cortex
+if [ -d /home/cortex/cortex/.git ]; then
+  sudo -u cortex git -C /home/cortex/cortex fetch -q origin "$BRANCH"
+  sudo -u cortex git -C /home/cortex/cortex checkout -q "$BRANCH"
+  sudo -u cortex git -C /home/cortex/cortex reset -q --hard "origin/$BRANCH"
+else
+  sudo -u cortex git clone -q -b "$BRANCH" "$REPO" /home/cortex/cortex
+fi
+sudo -u cortex bash -c 'cd ~/cortex && npm ci --omit=dev --no-audit --no-fund >/dev/null'
+# Claude Code pour cortex (connexion au compte ensuite : voir README.md)
+sudo -u cortex bash -c 'command -v ~/.local/bin/claude >/dev/null || curl -fsSL https://claude.ai/install.sh | bash >/dev/null 2>&1'
+
+# mot de passe VNC local (x11vnc n'écoute que sur 127.0.0.1, mais un mot de passe en plus ne coûte rien)
+if [ ! -f /home/cortex/.cortex/vncpass ]; then
+  sudo -u cortex bash -c 'head -c 12 /dev/urandom | base64 | tr -d "/+=" | head -c 8 > ~/.cortex/vncpass && x11vnc -storepasswd "$(cat ~/.cortex/vncpass)" ~/.cortex/vnc.passwd >/dev/null && chmod 600 ~/.cortex/vncpass ~/.cortex/vnc.passwd'
+fi
+
+install -m 644 /home/cortex/cortex/scripts/vm/cortex.service /home/cortex/cortex/scripts/vm/cortex-display.service \
+  /home/cortex/cortex/scripts/vm/cortex-chrome.service /home/cortex/cortex/scripts/vm/cortex-vnc.service /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable --now cortex-display cortex-vnc cortex-chrome cortex >/dev/null
+sleep 3
+systemctl is-active cortex-display cortex-vnc cortex-chrome cortex
+ss -tlnp | awk 'NR>1 {print $4}' | sort -u

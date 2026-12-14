@@ -1,0 +1,21 @@
+[Unit]
+Description=Cortex (mode serveur)
+After=network-online.target cortex-display.service
+Wants=network-online.target
+
+[Service]
+User=cortex
+WorkingDirectory=/home/cortex/cortex
+Environment=CORTEX_SERVER=1 CORTEX_REMOTE=1 CORTEX_VAULT=/home/cortex/notes CORTEX_PORT=4747 DISPLAY=:20 NODE_ENV=production
+Environment=PATH=/home/cortex/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/usr/bin/node server.js
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/home/cortex
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
