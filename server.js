@@ -235,7 +235,16 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   const LOCAL_TOKEN = localAuth.newSecret();
   let bootCode = localAuth.newSecret();
   const bootUrl = () => `http://localhost:${PORT}/?k=${bootCode}`;
-  const deduceChanged = () => broadcast({ type: 'deduce', ...deducer.status() });
+  // the mails seen as they arrive (lib/mail-watch.js), only while « Apprendre de mes mails » is on (one PC): a new mail
+  // syncs its box, then is read at once, without waiting for the hour of dueAfterSync
+  let watching = null;
+  const watchMails = () => {
+    const on = deducer.status().enabled;
+    if (on) accounts.watchMail(() => { if (!deducer.running) runDeduce(); });
+    else if (watching) accounts.stopWatch();
+    watching = on;
+  };
+  const deduceChanged = () => { broadcast({ type: 'deduce', ...deducer.status() }); if (watching !== null && watching !== deducer.status().enabled) watchMails(); };
   const runDeduce = (opts) => { // opts.untilDone: the user's click reads every mail left (lib/deduce.js)
     const tick = setInterval(deduceChanged, 2000);
     deduceChanged();
@@ -245,6 +254,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   };
   accounts.onSynced = () => {
     if (deducer.dueAfterSync()) runDeduce();
+    if (watching !== null) watchMails(); // a Gmail box added since is watched too
     // a file added or changed in a connected Google Drive the user chose to learn from
     learner.changed([...vault.items.values()].filter((it) => it.kind === 'drive').map((it) => it.id));
   };
@@ -658,6 +668,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
         process.env.CORTEX_API_URL = `http://127.0.0.1:${PORT}`; // the MCP server (Claude account engine) asks us for search by meaning
         if (semantic.enabled) semantic.start();
         accounts.start();
+        setTimeout(watchMails, 30000).unref?.(); // after the first sync
         const ocrTimer = setTimeout(() => { ocrStarted = true; ocrQueue.kick(); }, Number(process.env.CORTEX_OCR_DELAY_MS) || 30000);
         ocrTimer.unref?.();
         // the secret, for mcp.js (the assistant, or an MCP client of the user): a file only this user reads
