@@ -257,11 +257,11 @@ const TOOLS = [
   },
   {
     name: 'prepare_action',
-    description: 'Prepare an action for the user, shown as a card in Cortex. Nothing is sent, changed or removed without the user\'s click on the card. Types: "mail" (a mail the user sends or saves as a draft; with reply_to it answers a mail in its thread; attachments are files of the vault), "mail_tidy" (mark as read, archive or move to the trash a list of mails), "event" (a new agenda event), "event_update" and "event_delete" (change or remove an existing event), "note" (a new note the user asked you to prepare: a list, a summary, a plan; they read it on the card and save it in their notes with one click, never over an existing note). The result may carry a warning to pass on to the user. Needs the Cortex app to be open.',
+    description: 'Prepare an action for the user, shown as a card in Cortex. Nothing is sent, changed or removed without the user\'s click on the card. Types: "mail" (a mail the user sends or saves as a draft; with reply_to it answers a mail in its thread; attachments are files of the vault), "mail_tidy" (mark as read, archive or move to the trash a list of mails), "event" (a new agenda event), "event_update" and "event_delete" (change or remove an existing event), "note" (a new note the user asked you to prepare: a list, a summary, a plan; they read it on the card and save it in their notes with one click, never over an existing note), "web_booking" (server browser only: a booking to validate before you click the final button; the validation comes back to you as a message), "site_login" (server browser only: a site asks to sign in; the user does it, you never type a password). The result may carry a warning to pass on to the user. Needs the Cortex app to be open.',
     inputSchema: {
       type: 'object',
       properties: {
-        type: { type: 'string', enum: ['mail', 'mail_tidy', 'event', 'event_update', 'event_delete', 'note'] },
+        type: { type: 'string', enum: ['mail', 'mail_tidy', 'event', 'event_update', 'event_delete', 'note', 'web_booking', 'site_login'] },
         to: { type: 'string', description: 'mail: the recipient address(es), comma-separated, found in the user\'s mails or given by the user. Optional with reply_to (the sender of the answered mail)' },
         cc: { type: 'string', description: 'mail: addresses in copy, comma-separated, optional' },
         subject: { type: 'string', description: 'mail: the subject. Optional with reply_to ("Re: ...")' },
@@ -280,6 +280,12 @@ const TOOLS = [
         notes: { type: 'string', description: 'event, event_update: details' },
         calendar: { type: 'string', description: 'event: the name of the calendar to prefer, optional' },
         event: { type: 'string', description: 'event_update, event_delete: the id of the event (as list_events returns it, "Agenda/...")' },
+        site: { type: 'string', description: 'web_booking: the place and site ("Planity · Salon Lina"); site_login: the site to sign in to' },
+        what: { type: 'string', description: 'web_booking: what is booked ("Coupe homme", "Table pour 2")' },
+        when: { type: 'string', description: 'web_booking: ISO 8601 with the time zone' },
+        details: { type: 'string', description: 'web_booking: price, person, anything the user should check before validating' },
+        url: { type: 'string', description: 'web_booking: the booking page; site_login: the sign-in page (https)' },
+        reason: { type: 'string', description: 'site_login: why you need this site, in one sentence for the user' },
       },
       required: ['type'],
     },

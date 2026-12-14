@@ -99,6 +99,17 @@ function actionCard(a) {
       ${a.current.recurring && !a.blocked ? '<div class="psugg-why">Il se répète : seule cette fois change, pas les autres.</div>' : ''}${actBlocked(a)}
       <div class="psugg-actions">${a.blocked ? '' : `<button data-act="event" class="${del ? 'danger' : 'go'}">${del ? (a.current.recurring ? 'Supprimer cette fois' : 'Supprimer') : (a.current.recurring ? 'Modifier cette fois' : 'Modifier')}</button>`}${ignore}</div></div>`;
   }
+  // le navigateur du serveur (Cortex sur la VM) : une réservation à valider, un site où te connecter toi-même
+  if (a.type === 'web_booking') {
+    return `${open}<div class="psugg-head"><span>Réservation · ${esc(a.site)}</span></div><b>${esc(a.what)}</b> · ${esc(new Date(a.when).toLocaleString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }))}
+      ${a.details ? `<div class="psugg-why">${esc(a.details)}</div>` : ''}
+      <div class="psugg-actions"><button data-act="web" class="go">Oui, réserve</button>${a.url ? `<a href="${esc(a.url)}" target="_blank" rel="noopener noreferrer">Voir la page</a>` : ''}${ignore}</div></div>`;
+  }
+  if (a.type === 'site_login') {
+    return `${open}<div class="psugg-head"><span>Connexion · ${esc(a.site)}</span></div><b>${esc(a.site)} : connecte-toi pour que je continue.</b>${a.reason ? `<div class="psugg-why">${esc(a.reason)}</div>` : ''}
+      <div class="psugg-why">Je ne tape jamais tes mots de passe : connecte-toi dans le navigateur du serveur (Bitwarden peut remplir), puis clique « C'est fait ».</div>
+      <div class="psugg-actions"><a class="go" href="/bureau${a.url ? '?url=' + encodeURIComponent(a.url) : ''}" target="_blank" rel="noopener">Ouvrir le navigateur du serveur</a><button data-act="web">C'est fait</button>${ignore}</div></div>`;
+  }
   if (a.type === 'note') {
     const where = a.folder ? `${prettyPath(a.folder)}${a.newFolder ? ' (nouveau dossier)' : ''}` : 'dossier de notes';
     return `${open}<div class="psugg-head"><span>Note · ${esc(where)}</span></div>
@@ -247,6 +258,10 @@ $('#aiActions').addEventListener('click', async (e) => {
       eventSent.add(a.id);
       await api('/api/actions/event', { method: 'POST', body: { id: a.id, accountId: b.dataset.acct } });
       toast(a.type === 'event' ? 'Ajouté à ton agenda' : a.type === 'event_delete' ? 'Événement supprimé' : 'Événement modifié', 3500);
+    } else if (act === 'web') { // réservation validée, connexion faite : l'assistant reprend
+      b.disabled = true;
+      const r = await api('/api/actions/web', { method: 'POST', body: { id: a.id } });
+      if (r.resume) askAssistant(r.resume);
     } else if (act === 'dismiss') {
       clearInterval(card._tick);
       delete card.dataset.sending;

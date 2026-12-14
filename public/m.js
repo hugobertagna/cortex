@@ -202,6 +202,16 @@ function cardHtml(a) {
     return `${open}<div class="k">${del ? 'Supprimer de l\'agenda' : 'Modifier l\'agenda'}${a.current.calendar ? ` · ${esc(a.current.calendar)}` : ''}</div><b>${esc(a.current.title)}</b> · ${esc(when(a.current.start))}${changes}${once ? '<div>Il se répète : seule cette fois change.</div>' : ''}${blocked}
       <div class="row">${a.blocked ? '' : `<button data-act="event" class="${del ? 'danger' : 'go'}">${del ? (once ? 'Supprimer cette fois' : 'Supprimer') : (once ? 'Modifier cette fois' : 'Modifier')}</button>`}${ignore}</div></div>`;
   }
+  // le navigateur du serveur : une réservation à valider, un site où te connecter toi-même
+  if (a.type === 'web_booking') {
+    return `${open}<div class="k">Réservation · ${esc(a.site)}</div><b>${esc(a.what)}</b> · ${esc(when(a.when))}${a.details ? `<div style="white-space:pre-wrap;margin-top:4px">${esc(a.details)}</div>` : ''}
+      <div class="row"><button data-act="web" class="go">Oui, réserve</button>${a.url ? `<a href="${esc(a.url)}" target="_blank" rel="noopener noreferrer">Voir la page</a>` : ''}${ignore}</div></div>`;
+  }
+  if (a.type === 'site_login') {
+    return `${open}<div class="k">Connexion · ${esc(a.site)}</div><b>${esc(a.site)} : connecte-toi pour que je continue.</b>${a.reason ? `<div>${esc(a.reason)}</div>` : ''}
+      <div>Je ne tape jamais tes mots de passe : connecte-toi dans le navigateur du serveur (Bitwarden peut remplir), puis touche « C'est fait ».</div>
+      <div class="row"><a class="go" href="/bureau${a.url ? '?url=' + encodeURIComponent(a.url) : ''}" target="_blank" rel="noopener">Ouvrir le navigateur du serveur</a><button data-act="web">C'est fait</button>${ignore}</div></div>`;
+  }
   if (a.type === 'note') {
     return `${open}<div class="k">Note · ${esc(a.folder || 'dossier de notes')}</div><b>${esc(a.renamed ? a.target.split('/').pop() : a.title)}</b>
       <div class="note-text">${esc(a.body)}</div>${a.renamed ? '<div>Une note porte déjà ce nom : l\'autre ne change pas.</div>' : ''}
@@ -328,6 +338,10 @@ log.addEventListener('click', async (e) => {
       eventSent.add(a.id);
       await post('/api/actions/event', { id: a.id, accountId: b.dataset.acct });
       toast(a.type === 'event' ? 'Ajouté à ton agenda' : a.type === 'event_delete' ? 'Événement supprimé' : 'Événement modifié', 3500);
+    } else if (act === 'web') { // réservation validée, connexion faite : l'assistant reprend
+      b.disabled = true;
+      const r = await post('/api/actions/web', { id: a.id });
+      if (r.resume) send(r.resume);
     } else if (act === 'dismiss') {
       clearInterval(card._tick);
       delete card.dataset.sending;
