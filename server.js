@@ -153,9 +153,11 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     // appointments, tasks, expenses of the mails: to their place, or a card (lib/mail-actions.js)
     onActions: async (acts) => {
       const calendar = actionsLib.pickCalendar(actionsLib.writableCalendars(accounts.list()), accounts.favoriteCalendar());
-      const events = [...vault.items.values()].filter((it) => it.kind === 'event' && it.event).map((it) => it.event);
+      const agendaNow = () => [...vault.items.values()].filter((it) => it.kind === 'event' && it.event).map((it) => it.event);
+      // the agendas read again first: Gmail may just have added the ticket itself to Google Agenda
+      const freshEvents = async () => { for (const a of accounts.list()) if (['gcal', 'ics', 'caldav', 'outlook'].includes(a.type)) await accounts.sync(a.id).catch(() => {}); return agendaNow(); };
       const r = await mailRoute(acts, {
-        store: mailActions, calendar, events, now: Date.now(),
+        store: mailActions, calendar, events: agendaNow(), freshEvents, now: Date.now(),
         subjectOf: (id) => vault.items.get(id)?.mail?.subject || '',
         write: (cal, ev) => accounts.eventWrite(cal.account, 'create', { ev: actionsLib.cleanAction({ type: 'event', ...ev }), calendarId: cal.id || null }),
         addTask: async (t) => { const r = tasksLib.addTask(vault, t); return { ref: { note: r.note, line: r.line, raw: r.raw } }; },
@@ -238,9 +240,11 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   // the mails seen as they arrive (lib/mail-watch.js), only while « Apprendre de mes mails » is on (one PC): a new mail
   // syncs its box, then is read at once, without waiting for the hour of dueAfterSync
   let watching = null;
+  // a mail during a pass is read right after it (lib/mail-watch.js coalesce), never an hour later
+  const readNewMails = require('./lib/mail-watch').coalesce(() => runDeduce());
   const watchMails = () => {
     const on = deducer.status().enabled;
-    if (on) accounts.watchMail(() => { if (!deducer.running) runDeduce(); });
+    if (on) accounts.watchMail(readNewMails);
     else if (watching) accounts.stopWatch();
     watching = on;
   };

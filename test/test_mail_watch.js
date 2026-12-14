@@ -2,7 +2,8 @@
 'use strict';
 const assert = require('assert');
 const { EventEmitter } = require('events');
-const { watchMailbox } = require('../lib/mail-watch');
+const { getEventListeners } = require('events');
+const { watchMailbox, coalesce } = require('../lib/mail-watch');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 function fakeServer({ failFirst = 0 } = {}) {
@@ -53,5 +54,25 @@ function fakeServer({ failFirst = 0 } = {}) {
   assert.strictEqual(srv.st.opened.length, 1, 'connected in the end');
   ctrl.abort();
   await w2;
+
+  // review: a night of dropped connections leaves no listener behind on the signal
+  srv = fakeServer({ failFirst: 3 });
+  ctrl = new AbortController();
+  const w3 = watchMailbox({ acct: {}, password: 'x', connect: srv.connect, onNew: () => {}, signal: ctrl.signal, debounceMs: 10, retry: { first: 5, max: 5 } });
+  await sleep(60);
+  for (let i = 0; i < 5; i++) { srv.st.clients.at(-1).emit('close'); await sleep(30); }
+  assert.ok(getEventListeners(ctrl.signal, 'abort').length <= 1, 'listeners: ' + getEventListeners(ctrl.signal, 'abort').length);
+  ctrl.abort();
+  await w3;
+
+  // review: a mail while a pass runs is read right after it, not an hour later; a burst of calls makes one more pass
+  let runs = 0; let release;
+  const pass = coalesce(async () => { runs++; await new Promise((r) => { release = r; }); });
+  pass(); pass(); pass();
+  assert.strictEqual(runs, 1);
+  release(); await sleep(10);
+  assert.strictEqual(runs, 2, 'one more pass for the calls made meanwhile');
+  release(); await sleep(10);
+  assert.strictEqual(runs, 2);
   console.log('mail-watch: OK');
 })().catch((e) => { console.error(e); process.exit(1); });
