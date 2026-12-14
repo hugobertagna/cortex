@@ -29,6 +29,7 @@ const { Remote, sessionCookie, clientKey, SESSION_DAYS } = require('./lib/remote
 const { MasterKey } = require('./lib/master-key');
 const passkeys = require('./lib/passkeys');
 const { OneDriveSync } = require('./lib/onedrive-sync');
+const { attachDesktop } = require('./lib/desktop-view');
 const localAuth = require('./lib/local-auth'); // the secret of this launch, asked of every request of this PC
 const machine = require('./lib/machine'); // several PCs: this PC's identity, portable sources
 const catalogue = require('./lib/catalogue'); // what each PC has on its own disks, seen from the others
@@ -688,6 +689,14 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
         }
         return serveFile(res, full, { 'Cache-Control': 'max-age=86400' });
       }
+      // noVNC (la vue du Chrome du serveur, /bureau) : ses modules seulement
+      if (url.pathname.startsWith('/vendor/novnc/') && serverMode) {
+        const root = path.join(__dirname, 'node_modules', '@novnc', 'novnc');
+        const full = path.resolve(root, decodeURIComponent(url.pathname.slice('/vendor/novnc/'.length)));
+        if (![path.join(root, 'core'), path.join(root, 'vendor')].some((d) => full.startsWith(d + path.sep)) || path.extname(full) !== '.js') return send(res, 404, { error: 'Not found' });
+        return serveFile(res, full, { 'Cache-Control': 'max-age=86400' });
+      }
+      if (p === '/bureau' && serverMode) return serveFile(res, path.join(PUBLIC, 'bureau.html'), { ...PAGE_HEADERS, 'Cache-Control': 'no-store' });
       // the drawing editor (Excalidraw), built by scripts/build-editor.js: its chunks, its style, its fonts, its licence
       if (url.pathname.startsWith('/vendor/excalidraw/')) {
         const base = path.join(PUBLIC, 'vendor-built', 'excalidraw');
@@ -747,6 +756,22 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
           close: () => { term.killAll(); watcher.close(); accounts.stopWatch(); onedrive?.stop(); server.close(); clearInterval(expiryTimer); localAuth.removeToken(PORT, LOCAL_TOKEN); ocrQueue.stop(); ocr.store.flush(); if (ooEditor) ooEditor.then((e) => e.close(), () => {}); },
         });
       };
+      // mode serveur : la vue du Chrome du serveur (lib/desktop-view.js), même porte d'entrée que le reste
+      attachDesktop(server, {
+        authorize: (req) => {
+          if (!serverMode) return 404;
+          if (req.headers['x-cortex-chat']) return 403;
+          const host = String(req.headers.host || '').toLowerCase();
+          let from = null;
+          try { from = new URL(String(req.headers.origin)).host.toLowerCase(); } catch { /* pas d'origine */ }
+          if (from !== host) return 403; // une page d'un autre site ne l'ouvre pas
+          const loop = /^(::1$|127\.|::ffff:127\.)/.test(String(req.socket.remoteAddress || ''));
+          const proxied = Boolean(req.headers['x-forwarded-for'] || req.headers.forwarded || req.headers['tailscale-user-login']);
+          if (loop && !proxied && ALLOWED_HOSTS.has(host)) return localAuth.verify(req, PORT, LOCAL_TOKEN) ? 0 : 401;
+          if (!REMOTE_ON) return 403;
+          return remoteAuth.session(sessionCookie(req)) ? 0 : 401;
+        },
+      });
       server.once('error', (err) => {
         if (err.code === 'EADDRINUSE' && fallbackPort) { server.listen(0, '127.0.0.1', onListening); }
         else reject(err);

@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Cortex · Navigateur du serveur</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0b0b0f; color: #ececf1; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  header { display: flex; gap: 8px; align-items: center; padding: 6px 10px; border-bottom: 1px solid #2a2a35; }
+  header b { flex: 1; } header span { color: #a3a3b2; font-size: 12px; }
+  button { padding: 7px 12px; border: 0; border-radius: 8px; background: #c9c3ff; color: #111; font: inherit; font-weight: 600; }
+  #screen { position: absolute; top: 44px; left: 0; right: 0; bottom: 0; }
+</style>
+</head>
+<body>
+<header><b>Navigateur du serveur</b><span id="state">Connexion…</span><button id="kbd" type="button">Clavier</button><button id="done" type="button">Fermer</button></header>
+<div id="screen"></div>
+<script type="module" src="/bureau.js"></script>
+</body>
+</html>
