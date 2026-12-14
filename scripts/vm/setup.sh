@@ -32,14 +32,19 @@ if ! command -v google-chrome >/dev/null; then
   apt-get update -qq && apt-get install -y -qq google-chrome-stable >/dev/null
 fi
 # le Chrome de l'assistant ne lit aucun fichier du serveur et n'atteint ni le serveur lui-même, ni le tailnet, ni
-# l'adresse des métadonnées d'Oracle ; aucun téléchargement, aucune boîte de choix de fichier (politique imposée)
+# l'adresse des métadonnées d'Oracle ; aucun téléchargement, aucune boîte de choix de fichier (politique imposée) ;
+# les téléchargements bloqués empêchent aussi le Web Store : Claude in Chrome et Bitwarden sont installés par la politique
 mkdir -p /etc/opt/chrome/policies/managed
 cat > /etc/opt/chrome/policies/managed/cortex.json <<'JSON'
 {
   "URLBlocklist": ["file://*", "localhost", "127.0.0.1", "[::1]", "0.0.0.0", "169.254.169.254", "100.100.100.100", "ts.net", "vm-app"],
   "AllowFileSelectionDialogs": false,
   "DownloadRestrictions": 3,
-  "PasswordManagerEnabled": false
+  "PasswordManagerEnabled": false,
+  "ExtensionInstallForcelist": [
+    "fcoeoabgfenejglbffodgkkbkcdhcgfn;https://clients2.google.com/service/update2/crx",
+    "nngceckbapebfimnlniiiahkandclblb;https://clients2.google.com/service/update2/crx"
+  ]
 }
 JSON
 
