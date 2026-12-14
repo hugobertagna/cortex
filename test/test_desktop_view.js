@@ -91,6 +91,28 @@ const open = (port, headers) => new Promise((ok) => {
     assert.strictEqual((await open(pc.port, { Host: `localhost:${pc.port}`, Origin: `http://localhost:${pc.port}` })).status, 404);
   } finally { pc.close(); pc.server.closeAllConnections?.(); }
   vnc.close();
+
+  // ---------- la saisie depuis le téléphone (public/bureau-keys.js) ----------
+  // le champ du bas reçoit le clavier du téléphone et le remplissage de Bitwarden ; ce qui change est retapé à
+  // distance : les caractères ajoutés, des retours arrière pour ce qui est effacé
+  const keys = await import(require('url').pathToFileURL(path.join(repo, 'public', 'bureau-keys.js')).href);
+  assert.deepStrictEqual(keys.typed('', 'abc'), { back: 0, add: 'abc' });
+  assert.deepStrictEqual(keys.typed('abc', 'abd'), { back: 1, add: 'd' });
+  assert.deepStrictEqual(keys.typed('abc', ''), { back: 3, add: '' });
+  assert.deepStrictEqual(keys.typed('mot', 'mot de passe rempli'), { back: 0, add: ' de passe rempli' }, 'un remplissage d\'un coup');
+  assert.deepStrictEqual(keys.typed('é', 'éè'), { back: 0, add: 'è' });
+  assert.deepStrictEqual(keys.typed('a😀', 'a'), { back: 1, add: '' }, 'un emoji compte pour un caractère');
+  const look = { lookup: (u) => (u < 0x100 ? u : 0x1000000 | u) };
+  assert.deepStrictEqual(keys.keysFor('aé\n', look), [0x61, 0xe9, 0xff0d], 'retour à la ligne = Entrée');
+  // la page : un vrai champ (clavier, Bitwarden), les touches utiles, l'ajustement ou le zoom
+  const html = fs.readFileSync(path.join(repo, 'public', 'bureau.html'), 'utf8');
+  assert.match(html, /<input[^>]*id="txt"[^>]*autocomplete="username"/);
+  for (const id of ['pw', 'enter', 'tab', 'back', 'esc', 'zoom']) assert.match(html, new RegExp(`id="${id}"`), id);
+  assert.match(html, /interactive-widget=resizes-content/, 'le clavier réduit la page au lieu de la couvrir');
+  const bjs = fs.readFileSync(path.join(repo, 'public', 'bureau.js'), 'utf8');
+  assert.match(bjs, /current-password/);
+  assert.match(bjs, /sendKey/);
+  assert.match(bjs, /dragViewport/);
   console.log('desktop view: OK');
   process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });
