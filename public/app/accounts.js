@@ -89,7 +89,7 @@ const ago = (ms) => { const m = Math.round((Date.now() - ms) / 60000); return m 
 // the accounts change, not at every sync progress
 let favKey = null;
 async function renderFavorite() {
-  const key = accState.list.map((a) => a.id + (a.write ? '+' : '')).join(',');
+  const key = accState.list.map((a) => a.id + (a.write ? '+' : '') + (a.calendars || []).map((c) => c.id + (c.write ? '+' : '')).join('|')).join(',');
   if (key === favKey) return;
   favKey = key;
   const box = $('#accFav');
