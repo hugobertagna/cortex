@@ -28,6 +28,7 @@ const remindersLib = require('./lib/reminders');
 const { Remote, sessionCookie, clientKey, SESSION_DAYS } = require('./lib/remote');
 const { MasterKey } = require('./lib/master-key');
 const passkeys = require('./lib/passkeys');
+const { OneDriveSync } = require('./lib/onedrive-sync');
 const localAuth = require('./lib/local-auth'); // the secret of this launch, asked of every request of this PC
 const machine = require('./lib/machine'); // several PCs: this PC's identity, portable sources
 const catalogue = require('./lib/catalogue'); // what each PC has on its own disks, seen from the others
@@ -68,6 +69,7 @@ const PC_ONLY = [
   ['*', '/api/remote/enable'], // le mode serveur lui-même
   ['*', '/api/remote/user'], // l'identifiant de connexion
   ['*', '/api/remote/unlock'], // déverrouiller les secrets du serveur
+  ['POST', '/api/onedrive-sync'], // le jeton OneDrive du serveur
   ['*', '/api/remote/totp'], // le code à 6 chiffres et les codes de récupération
   ['*', '/api/accounts/share'], // la phrase secrète des comptes partagés : c'est aussi le mot de passe Cortex
   ['*', '/api/places', true], // les disques et dossiers de ce PC
@@ -233,6 +235,17 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   };
   // mode serveur: on with --remote / CORTEX_REMOTE=1, or switched on from the settings (after a restart)
   const remoteAuth = new Remote({ dir: dataDir(VAULT_DIR), requireSecond: serverMode });
+  // mode serveur : les notes synchronisées avec OneDrive (lib/onedrive-sync.js), jeton chiffré par la clé maîtresse
+  const odFile = path.join(dataDir(VAULT_DIR), 'onedrive-sync.json');
+  const odRead = () => { try { return JSON.parse(fs.readFileSync(odFile, 'utf8')); } catch { return null; } };
+  const S = require('./lib/secrets');
+  const onedrive = serverMode ? new OneDriveSync({
+    notesDir: VAULT_DIR, remotePath: '', stateDir: path.join(dataDir(VAULT_DIR), 'onedrive'),
+    getConfig: async () => { const j = odRead(); return j ? { ...JSON.parse(await S.unprotect(j.secret)), remotePath: j.remotePath } : null; },
+    saveToken: async (token) => { const j = odRead(); if (!j) return; const c = JSON.parse(await S.unprotect(j.secret)); S.writePrivate(odFile, JSON.stringify({ ...j, secret: await S.protect(JSON.stringify({ ...c, token })) })); },
+    onChange: () => broadcast({ type: 'onedrive', status: onedrive.status() }),
+  }) : null;
+  if (onedrive) onedrive.start();
   const REMOTE_ON = Boolean(remote) || remoteAuth.status().enabled;
   // what a session of another device keeps open (live updates, an answer of the assistant): closed when the
   // session ends (sign-out, new Cortex password, expiry), never left running for a device signed out
@@ -557,7 +570,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     VAULT_DIR, REMOTE_ON, vault, previews, clients, broadcast, semantic, profile,
     profileChanged, accounts, mailActions, deducer, deduceChanged, runDeduce, learner, learnChanged, interviews, chats, remShown,
     checkProfile: () => checkProfile(profile, (o) => aiClaude.complete(o)), expenses,
-    chatGen, chatRuns, actions, eventBusy, actionsLog, remoteAuth, masterKey, listMounts, addMount,
+    chatGen, chatRuns, actions, eventBusy, actionsLog, remoteAuth, masterKey, onedrive, odFile, odRead, listMounts, addMount,
     removeMount, machineName, send, readBody, serveVaultFile, allowedFile, resolveFile, localDate,
     today, fillTemplate, dailyBody, noteSummary, ooStatus, cloudOnly, fileCloudOnly, CLOUD_FILE, ASSET_EXT, ocrQueue,
   };
@@ -619,6 +632,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
           if (masterKey && !masterKey.unlocked) {
             await masterKey.unlock(b.password); // le mot de passe vient d'être vérifié
             accounts.syncAll().catch(() => {}); // les relevés mis de côté pendant le verrouillage repartent
+            onedrive?.runOnce().catch(() => {});
           }
           // un second facteur est réglé : pas encore de session, un ticket pour l'étape 2
           if (typeof token === 'object') return send(res, 200, { ...token, options: token.passkeys.length ? passkeys.authenticationOptions(token, req) : undefined });
@@ -730,7 +744,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
           server, url, port: PORT, vault, accounts, actions,
           token: LOCAL_TOKEN, // the application sets it as its cookie (electron/main.js); the tests send it
           bootUrl, // the address that sets it once in a browser (npm run serve, --open)
-          close: () => { term.killAll(); watcher.close(); accounts.stopWatch(); server.close(); clearInterval(expiryTimer); localAuth.removeToken(PORT, LOCAL_TOKEN); ocrQueue.stop(); ocr.store.flush(); if (ooEditor) ooEditor.then((e) => e.close(), () => {}); },
+          close: () => { term.killAll(); watcher.close(); accounts.stopWatch(); onedrive?.stop(); server.close(); clearInterval(expiryTimer); localAuth.removeToken(PORT, LOCAL_TOKEN); ocrQueue.stop(); ocr.store.flush(); if (ooEditor) ooEditor.then((e) => e.close(), () => {}); },
         });
       };
       server.once('error', (err) => {

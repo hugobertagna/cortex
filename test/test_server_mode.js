@@ -119,6 +119,18 @@ fs.writeFileSync(path.join(vaultDir, 'Idées.md'), '# Idées\n');
   const byKey = await post('/api/auth/second', { ticket: step2.ticket, passkey: phone.sign(step2.options.challenge) }, { ...far, 'X-Forwarded-Proto': 'https' });
   assert.strictEqual(byKey.status, 200, byKey.body);
   assert.ok(String(byKey.headers['set-cookie']).includes('cortex_session='));
+
+  // la synchro OneDrive : réglée depuis le serveur lui-même, jeton chiffré, jamais depuis un autre appareil
+  const tok = '{"access_token":"a","token_type":"Bearer","refresh_token":"secret-refresh-xyz","expiry":"2026-12-14T19:00:00Z"}';
+  assert.strictEqual((await post('/api/onedrive-sync', { token: tok, driveId: 'd1', remotePath: 'Cortex' })).status, 403, 'pas depuis le téléphone');
+  assert.strictEqual((await local('/api/onedrive-sync', { token: 'pas du json', driveId: 'd1', remotePath: 'Cortex' })).status, 400);
+  const od = await local('/api/onedrive-sync', { token: tok, driveId: 'd1', driveType: 'personal', remotePath: 'Documents/Cortex' });
+  assert.strictEqual(od.status, 200);
+  const ods = await (await fetch(origin + '/api/onedrive-sync')).json();
+  assert.strictEqual(ods.configured, true);
+  assert.strictEqual(ods.remotePath, 'Documents/Cortex');
+  const dataFiles = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? dataFiles(path.join(d, e.name)) : [path.join(d, e.name)]));
+  for (const file of dataFiles(path.join(base, 'data'))) assert.ok(!fs.readFileSync(file, 'latin1').includes('secret-refresh-xyz'), 'jeton en clair dans ' + file);
   srv.close(); srv.server.closeAllConnections?.();
 
   const off = await one(false);
