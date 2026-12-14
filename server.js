@@ -73,7 +73,19 @@ const PC_ONLY = [
   ['POST', '/api/ai/update'],
   ['POST', '/api/ai/logout'],
 ];
-const pcOnly = (p, m) => PC_ONLY.some(([mm, pp, tree]) => (mm === '*' || mm === m) && (p === pp || (tree && p.startsWith(pp + '/'))));
+const matches = (list) => (p, m) => list.some(([mm, pp, tree]) => (mm === '*' || mm === m) && (p === pp || (tree && p.startsWith(pp + '/'))));
+const pcOnly = matches(PC_ONLY);
+// « mode serveur » (CORTEX_SERVER=1 : Cortex sur la VM Linux, sans écran ni Office) : ce qui n'a de sens que sur un
+// PC Windows répond 404 à tout le monde, même avec le secret local. Testé par test/test_server_mode.js.
+const SERVER_OFF = [
+  ['*', '/api/term', true], // pas de shell sur le serveur
+  ['*', '/api/places', true], // ses disques ne sont pas les tiens
+  ['POST', '/api/mounts'],
+  ['DELETE', '/api/mounts'],
+  ['*', '/api/onlyoffice', true], // l'éditeur Excel / PowerPoint reste sur les PC
+  ['POST', '/api/ai/update'],
+];
+const serverOff = matches(SERVER_OFF);
 
 // the pages: no frame but Cortex's own, scripts of Cortex only (no inline script; WebAssembly for the Word editor),
 // frames of Cortex and of this PC (the Excel / PowerPoint editor, on its own port), never sent to the internet
@@ -97,7 +109,7 @@ const HOW_TO_OPEN = (port) => `<!DOCTYPE html>
 <p>Lancé par <code>npm run serve</code> ? Ouvre l'adresse d'ouverture affichée dans la fenêtre de commande (elle commence par <code>http://localhost:${port}/?k=</code>). Elle ne sert qu'une fois : la suivante s'y affiche aussitôt.</p>
 </body></html>`;
 
-function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console.log, remote = process.env.CORTEX_REMOTE === '1' } = {}) {
+function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console.log, remote = process.env.CORTEX_REMOTE === '1', server: serverMode = process.env.CORTEX_SERVER === '1' } = {}) {
   const VAULT_DIR = path.resolve(vaultDir || path.join(__dirname, 'vault'));
   let PORT = Number(port);
   // sources saved as absolute paths (older Cortex) become portable: "OneDrive personnel → X" or "this PC: D:/X"
@@ -606,6 +618,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       // never a shell, the password, the disks of this PC... from another device (PC_ONLY)
       if (pcOnly(p, req.method)) return send(res, 403, { error: 'Pas depuis un autre appareil : seulement sur le PC où Cortex tourne.' });
     }
+    if (serverMode && serverOff(p, req.method)) return send(res, 404, { error: 'Indisponible sur le serveur' });
     // nor for the assistant: what is « PC seulement » is the user's, at this PC
     if (req.headers['x-cortex-chat'] && pcOnly(p, req.method)) return send(res, 403, { error: "Réservé à l'utilisateur, sur le PC où Cortex tourne." });
     try {
@@ -695,7 +708,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     });
 }
 
-module.exports = { startServer, PC_ONLY, pcOnly, PAGE_HEADERS };
+module.exports = { startServer, PC_ONLY, pcOnly, SERVER_OFF, serverOff, PAGE_HEADERS };
 
 if (require.main === module) {
   const args = process.argv.slice(2);
