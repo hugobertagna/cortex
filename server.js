@@ -660,9 +660,11 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       // mode serveur redémarré : la clé des secrets n'est qu'en mémoire, une session d'avant ne suffit plus (sinon
       // rien ne la rouvrirait et les synchros resteraient en pause sans le dire) : on se reconnecte
       const restarted = Boolean(masterKey && !masterKey.unlocked);
-      const known = p === '/login.html' ? null : remoteAuth.session(sessionCookie(req));
+      // la page de connexion et son script : les seuls fichiers servis sans session
+      const open = p === '/login.html' || p === '/login.js';
+      const known = open ? null : remoteAuth.session(sessionCookie(req));
       const sid = restarted ? null : known;
-      if (p !== '/login.html' && !sid) {
+      if (!open && !sid) {
         if (p.startsWith('/api/')) return send(res, 401, { error: restarted ? 'Cortex a redémarré : reconnecte-toi.' : 'Connexion requise.' });
         res.writeHead(302, { Location: restarted && known ? '/login.html?verrou=1' : '/login.html', 'Cache-Control': 'no-store' });
         return res.end();

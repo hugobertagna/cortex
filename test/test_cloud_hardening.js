@@ -171,6 +171,11 @@ const post = (port, p, headers, obj) => ask(port, p, { method: 'POST', headers: 
   // redémarrage : verrouillé, la session du téléphone ne suffit plus, la page de connexion le dit
   srv = await start();
   assert.strictEqual((await ask(srv.port, '/api/notes', { headers: { ...far, Cookie: cookie } })).status, 401, 'verrouillé : reconnexion');
+  // la page de connexion et son script s'ouvrent sans session (sinon le formulaire ne fait rien sur le téléphone)
+  assert.strictEqual((await ask(srv.port, '/login.html', { headers: far })).status, 200);
+  const lj = await ask(srv.port, '/login.js', { headers: far });
+  assert.strictEqual(lj.status, 200, 'le script de la page de connexion');
+  assert.match(lj.body, /api\/auth\/login/);
   const page = await ask(srv.port, '/', { headers: { ...far, Cookie: cookie } });
   assert.strictEqual(page.status, 302);
   assert.strictEqual(page.headers.location, '/login.html?verrou=1');
