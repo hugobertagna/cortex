@@ -22,6 +22,7 @@ const { Expenses } = require('./lib/expenses'); // « Mes dépenses récurrentes
 const { Interviews } = require('./lib/interview');
 const { Chats } = require('./lib/chats');
 const actionsLib = require('./lib/actions');
+const { MailActions, route: mailRoute } = require('./lib/mail-actions');
 const tasksLib = require('./lib/tasks');
 const remindersLib = require('./lib/reminders');
 const { Remote, sessionCookie, clientKey, SESSION_DAYS } = require('./lib/remote');
@@ -142,11 +143,26 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   vault.assistantMail = { readAttachment: (ref) => accounts.attachmentRead(ref) };
   vault.profileSuggest = (args) => { const r = profile.suggest(args); profileChanged(); return r; };
 
+  // the cards, expenses and history of what the mails held besides facts (lib/mail-actions.js)
+  const mailActions = new MailActions({ dir: dataDir(VAULT_DIR) });
   // ---------- facts from the mails (off by default, per PC): lib/deduce.js ----------
   const deducer = new Deducer(vault, profile, {
     dir: dataDir(VAULT_DIR), complete: (o) => aiClaude.complete(o),
     // the papers of the mails (rent notices, invoices…), fetched from the mailbox, never kept (lib/accounts.js)
     attachmentText: async (it, att) => (await accounts.attachmentRead({ id: it.id, name: att.name, max: 4000 })).text,
+    // appointments, tasks, expenses of the mails: to their place, or a card (lib/mail-actions.js)
+    onActions: async (acts) => {
+      const calendar = actionsLib.pickCalendar(actionsLib.writableCalendars(accounts.list()), accounts.favoriteCalendar());
+      const events = [...vault.items.values()].filter((it) => it.kind === 'event' && it.event).map((it) => it.event);
+      const r = await mailRoute(acts, {
+        store: mailActions, calendar, events, now: Date.now(),
+        subjectOf: (id) => vault.items.get(id)?.mail?.subject || '',
+        write: (cal, ev) => accounts.eventWrite(cal.account, 'create', { ev: actionsLib.cleanAction({ type: 'event', ...ev }), calendarId: cal.id || null }),
+        addTask: async (t) => { const r = tasksLib.addTask(vault, t); return { ref: { note: r.note, line: r.line, raw: r.raw } }; },
+      });
+      broadcast({ type: 'mail-actions', pending: mailActions.list(), added: r.added });
+      return r;
+    },
   });
   // ---------- facts from the documents of the volumes, each one only once the user said yes: lib/learn-docs.js ----------
   const learner = new DocLearner(vault, profile, { dir: dataDir(VAULT_DIR), complete: (o) => aiClaude.complete(o), ocr: { installed: () => ocr.isInstalled(), recognize: (id) => ocrQueue.recognize(id) }, driveText: async (it) => (await accounts.driveRead({ id: it.id, max: 8000 })).text, ...(process.env.CORTEX_LEARN_DELAY_MS ? { delayMs: Number(process.env.CORTEX_LEARN_DELAY_MS) } : {}) });

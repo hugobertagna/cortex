@@ -242,5 +242,19 @@ function setup(items) {
   assert.strictEqual(d7.status().lastRun, 0);
   assert.strictEqual(d7.dueAfterSync(), true);
 
+  // the appointments of a batch go to onActions: sure as Claude says, whoever sent the mail; an onActions that
+  // throws does not stop the pass (the mails stay read)
+  const trip = mail({ name: 'Copain', address: 'ami@exemple.fr' }, 'Confirmation de ton billet', 1);
+  const s8 = setup([trip]);
+  const got = [];
+  const d8 = new Deducer(s8.v, s8.profile, { dir: s8.dir, now: () => now,
+    complete: async () => JSON.stringify([{ type: 'event', title: 'Train', start: new Date(now + 3 * day).toISOString(), source: trip.id, confidence: 'sûr' },
+      { type: 'task', text: 'Imprimer le billet', due: null, source: trip.id, confidence: 'probable' }]),
+    onActions: async (acts, batch) => { got.push(...acts.map((a) => [a.type, a.sure, batch.length])); throw new Error('agenda en panne'); } });
+  d8.setEnabled(true);
+  await d8.run();
+  assert.deepStrictEqual(got, [['event', true, 1], ['task', false, 1]]);
+  assert.ok(d8.state.seen.includes(trip.id));
+
   console.log('deduce: OK');
 })().catch((e) => { console.error(e); process.exit(1); });

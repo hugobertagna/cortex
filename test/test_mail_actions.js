@@ -30,5 +30,49 @@ const train = { type: 'event', title: 'Train Lyon → Saint-Vallier', start: '20
   assert.strictEqual(again.history().length, 200);
   assert.strictEqual(again.history()[0].label, 't204', 'newest first');
 
+  // route: what Claude found goes to its place
+  const icloud = { account: 'ic', calendar: '', id: '', label: 'iCloud', of: 'iCloud' };
+  const mk = () => {
+    const calls = { write: [], tasks: [] };
+    const store = new MailActions({ dir: fs.mkdtempSync(path.join(os.tmpdir(), 'route-')), now: () => now });
+    const deps = (more = {}) => ({ store, calendar: icloud, events: [], now, subjectOf: () => 'Votre voyage',
+      write: async (cal, ev) => { calls.write.push([cal.account, ev.title]); return { uid: 'u1' }; },
+      addTask: async (t) => { calls.tasks.push(t.text); return { id: 'T1' }; }, ...more });
+    return { calls, store, deps };
+  };
+  const sureTrain = { ...train, confidence: 'sûr', sure: true };
+  let k = mk();
+  let r = await route([sureTrain], k.deps());
+  assert.deepStrictEqual(k.calls.write, [['ic', 'Train Lyon → Saint-Vallier']], 'sure: written in the favorite');
+  assert.strictEqual(r.added.length, 1);
+  assert.deepStrictEqual(k.store.history()[0].undo, { kind: 'event', account: 'ic', uid: 'u1' });
+  r = await route([sureTrain], k.deps());
+  assert.strictEqual(k.calls.write.length, 1, 'the same mail read again: nothing twice');
+  // already in the agenda (Gmail adds the tickets itself)
+  k = mk();
+  await route([sureTrain], k.deps({ events: [{ start: '2026-12-20T16:00:00.000Z', end: '2026-12-20T17:05:00.000Z', summary: 'TER Lyon Saint-Vallier' }] }));
+  assert.deepStrictEqual(k.calls.write, []);
+  assert.match(k.store.history()[0].label, /déjà dans ton agenda/);
+  assert.strictEqual(k.store.list().length, 0);
+  // not sure, all day, no calendar: a card each, nothing written
+  k = mk();
+  r = await route([{ ...train, sure: false }, { ...sureTrain, title: 'Dentiste', start: '2026-12-22', end: null, allDay: true, source: 'm2' }], k.deps());
+  assert.deepStrictEqual(k.calls.write, []);
+  assert.deepStrictEqual(k.store.list().map((c) => c.why), ["Claude n'est pas sûr", "pas d'heure"]);
+  k = mk();
+  await route([sureTrain], k.deps({ calendar: null }));
+  assert.deepStrictEqual(k.store.list().map((c) => c.why), ['aucun agenda choisi']);
+  // a sure task is added, a probable one proposed; an expense is kept on the PC
+  k = mk();
+  r = await route([{ type: 'task', text: 'Payer EDF', due: '2026-12-20', source: 'm4', sure: true }, { type: 'task', text: 'Rappeler', due: null, source: 'm5', sure: false },
+    { type: 'expense', amount: 9.99, merchant: 'Netflix', date: '2026-12-01', category: null, source: 'm6' }], k.deps());
+  assert.deepStrictEqual(k.calls.tasks, ['Payer EDF']);
+  assert.deepStrictEqual(k.store.list().map((c) => c.text), ['Rappeler']);
+  assert.deepStrictEqual(k.store.expenses().map((e) => e.merchant), ['Netflix']);
+  // a write that fails (agenda unreachable): a card, never lost
+  k = mk();
+  await route([sureTrain], k.deps({ write: async () => { throw new Error('réseau'); } }));
+  assert.deepStrictEqual(k.store.list().map((c) => c.why), ["l'agenda n'a pas répondu : réseau"]);
+
   console.log('mail-actions: OK');
 })().catch((e) => { console.error(e); process.exit(1); });
