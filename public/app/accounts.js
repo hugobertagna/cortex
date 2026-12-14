@@ -85,6 +85,30 @@ const ACC_FORMS = {
 };
 const accState = { kind: 'gmail', list: [] };
 const ago = (ms) => { const m = Math.round((Date.now() - ms) / 60000); return m < 1 ? "à l'instant" : m < 60 ? `il y a ${m} min` : m < 1440 ? `il y a ${Math.round(m / 60)} h` : new Date(ms).toLocaleDateString('fr-FR'); };
+// the calendar where Cortex adds the appointments found in the mails (lib/mail-actions.js): asked again only when
+// the accounts change, not at every sync progress
+let favKey = null;
+async function renderFavorite() {
+  const key = accState.list.map((a) => a.id + (a.write ? '+' : '')).join(',');
+  if (key === favKey) return;
+  favKey = key;
+  const box = $('#accFav');
+  try {
+    const { favorite, chosen, writable } = await api('/api/calendar/favorite');
+    box.classList.remove('hidden');
+    const name = (c) => (c.label === c.of ? c.label : `${c.label} (${c.of})`);
+    if (!writable.length) { box.textContent = 'Aucun agenda modifiable : connecte iCloud, Agenda Google ou Outlook pour que Cortex y ajoute les rendez-vous de tes mails.'; return; }
+    if (writable.length === 1) { box.innerHTML = `Cortex ajoute les rendez-vous trouvés dans tes mails dans « <b>${esc(name(writable[0]))}</b> ».`; return; }
+    const same = (c, f) => f && c.account === f.account && (f.id ? c.id === f.id : c.calendar === f.calendar);
+    box.innerHTML = `<label>Agenda où Cortex ajoute les rendez-vous de tes mails :
+      <select id="accFavSel">${chosen ? '' : '<option value="">Choisis un agenda…</option>'}${writable.map((c, i) => `<option value="${i}"${same(c, chosen || favorite) ? ' selected' : ''}>${esc(name(c))}</option>`).join('')}</select></label>`;
+    $('#accFavSel').onchange = async (e) => {
+      const c = writable[Number(e.target.value)];
+      if (!c) return;
+      try { await api('/api/calendar/favorite', { method: 'POST', body: { account: c.account, id: c.id, calendar: c.calendar } }); toast(`Les rendez-vous de tes mails iront dans « ${name(c)} »`, 3500); } catch (err) { toastError(err); }
+    };
+  } catch { box.classList.add('hidden'); favKey = null; }
+}
 function renderAccounts() {
   const list = accState.list;
   $('#accList').innerHTML = list.length ? list.map((a) => {
@@ -102,6 +126,7 @@ function renderAccounts() {
       <div class="st ${a.error && !s ? 'err' : ''}">${esc(st)}</div>${s && s.total ? `<div class="bar"><i style="width:${Math.round((s.done / s.total) * 100)}%"></i></div>` : ''}</div>
       ${a.relogin && !s ? '<button data-aact="reconnect" class="go">Reconnecter</button>' : ''}${a.renewable && a.error && !s ? `<button data-aact="renew"${a.renew ? ' class="go"' : ''}>${a.renewable === 'url' ? 'Changer le lien' : 'Changer le mot de passe'}</button>` : ''}<button data-aact="sync" ${s ? 'disabled' : ''}>Synchroniser</button><button data-aact="remove">Retirer</button></div>`;
   }).join('') : '<div class="acc-empty">Aucun compte connecté. Branche tes mails et tes agendas : l\'assistant pourra répondre à « qu\'est-ce que j\'ai demain ? » ou « est-ce que j\'ai reçu la facture de… ».</div>';
+  renderFavorite();
 }
 function renderAccForm() {
   const tab = { gcal: 'google', outlookIcs: 'outlook', pronote: 'school' }[accState.kind] || accState.kind;
