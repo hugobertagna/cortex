@@ -31,6 +31,11 @@ Services : `cortex` (Cortex), `cortex-display` (écran virtuel `:20`), `cortex-c
    Installe l'extension **Claude in Chrome** et connecte-la à ton compte Claude. Si tu y mets **Bitwarden** :
    Paramètres → Sécurité → délai d'expiration « Immédiatement », action « Verrouiller », déverrouillage par code PIN.
    L'assistant ne doit jamais trouver un coffre ouvert.
+   Les extensions Claude in Chrome et Bitwarden sont installées par la politique de Chrome (les téléchargements sont
+   bloqués, le Web Store aussi). **Fixer le navigateur** : ton compte Claude voit aussi le Chrome de tes PC ; Cortex
+   ne navigue que si le Chrome du serveur est fixé. Son identifiant (« isLocal: true ») se lit avec
+   `list_connected_browsers` ; puis
+   `ssh oracle-vm "sudo mkdir -p /etc/systemd/system/cortex.service.d && printf '[Service]\nEnvironment=CLAUDE_CHROME_PAIRED_DEVICE_ID=<id>\n' | sudo tee /etc/systemd/system/cortex.service.d/chrome.conf && sudo systemctl daemon-reload && sudo systemctl restart cortex"`.
 5. **Notes (OneDrive)** : sur ton PC, `rclone authorize "onedrive"` (connexion Microsoft), copie la ligne `{…}`, puis
    `ssh -t oracle-vm sudo -u cortex node /home/cortex/cortex/scripts/onedrive-setup.js` et colle-la.
 6. **Siri** : app Raccourcis → « Ouvrir l'URL » `https://<…>.ts.net/m.html?dicter=1`, nommé « Cortex ».

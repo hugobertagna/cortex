@@ -117,6 +117,15 @@ const post = (port, p, headers, obj) => ask(port, p, { method: 'POST', headers: 
   for (const t of ['javascript_tool', 'file_upload', 'upload_image']) {
     assert.ok(!allowed.includes('mcp__claude-in-chrome__' + t) && denied.includes('mcp__claude-in-chrome__' + t), t);
   }
+  // jamais un autre navigateur du compte Claude (le Chrome du PC de l'utilisateur) : choisir ou changer est interdit,
+  // et sans navigateur du serveur fixé (CLAUDE_CHROME_PAIRED_DEVICE_ID), pas de navigation du tout
+  for (const t of ['select_browser', 'switch_browser', 'list_connected_browsers']) {
+    assert.ok(!allowed.includes('mcp__claude-in-chrome__' + t) && denied.includes('mcp__claude-in-chrome__' + t), t);
+  }
+  const { serverBrowser } = require(repo + '/lib/ai-claude');
+  assert.strictEqual(serverBrowser({ CORTEX_SERVER: '1', CORTEX_BROWSER: 'chrome' }), false, 'sans navigateur fixé');
+  assert.strictEqual(serverBrowser({ CORTEX_SERVER: '1', CORTEX_BROWSER: 'chrome', CLAUDE_CHROME_PAIRED_DEVICE_ID: '5116503f-714b-4c5a-b6a2-9a20aa12a9f5' }), true);
+  assert.strictEqual(serverBrowser({ CORTEX_BROWSER: 'chrome', CLAUDE_CHROME_PAIRED_DEVICE_ID: 'x' }), false, 'jamais hors mode serveur');
   const setup = fs.readFileSync(path.join(repo, 'scripts', 'vm', 'setup.sh'), 'utf8');
   assert.match(setup, /URLBlocklist/);
   for (const u of ['file://*', 'localhost', '127.0.0.1', 'ts.net']) assert.ok(setup.includes(`"${u}"`), u);
