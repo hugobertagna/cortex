@@ -263,7 +263,7 @@ function onProfileEvent(suggestions) {
 }
 
 // ---------- what the mails held besides facts (lib/mail-actions.js): appointments and tasks to add ----------
-const mailCards = { pending: [] };
+const mailCards = { pending: [], writable: [], chosen: null };
 const localInput = (iso) => { const d = new Date(iso); return new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 16); };
 function mailWhen(c) {
   if (c.type === 'task') return c.due ? 'avant le ' + new Date(c.due + 'T12:00:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }) : 'sans date';
@@ -279,10 +279,11 @@ function renderMailCards() {
     <div class="psugg-head"><span>${c.type === 'task' ? 'Ajouter à tes tâches' : 'Ajouter à ton agenda'}${c.why ? ' · ' + esc(c.why) : ''}</span></div>
     <div class="psugg-fact"><b>${esc(c.title || c.text)}</b><br>${esc(mailWhen(c))}${c.place ? ' · ' + esc(c.place) : ''}</div>
     ${c.subject ? `<div class="psugg-why">tiré du mail « ${esc(c.subject)} »</div>` : ''}
+    ${c.type === 'event' && !mailCards.chosen && mailCards.writable.length > 1 ? `<label class="psugg-why">Agenda : <select data-mcal>${mailCards.writable.map((w, i) => `<option value="${i}">${esc(w.label === w.of ? w.label : `${w.label} (${w.of})`)}</option>`).join('')}</select></label>` : ''}
     <div class="psugg-actions"><button data-mact="accept">Ajouter</button><button data-mact="edit">Modifier</button><button data-mact="dismiss">Ignorer</button></div></div>`).join('');
 }
 async function loadMailCards() {
-  try { mailCards.pending = (await api('/api/mail-actions')).pending || []; renderMailCards(); } catch { /* older server */ }
+  try { const r = await api('/api/mail-actions'); Object.assign(mailCards, { pending: r.pending || [], writable: r.writable || [], chosen: r.chosen || null }); renderMailCards(); } catch { /* older server */ }
 }
 async function onMailActionsEvent(msg) {
   const before = mailCards.pending.length;
@@ -317,7 +318,9 @@ $('#aiMailSugg').addEventListener('click', async (e) => {
     if (b.dataset.mact === 'dismiss') { await api('/api/mail-actions/dismiss', { method: 'POST', body: { id: c.id } }); return; }
     const changes = {};
     card.querySelectorAll('[data-f]').forEach((i) => { changes[i.dataset.f] = i.value; });
-    const r = await api('/api/mail-actions/accept', { method: 'POST', body: { id: c.id, changes } });
+    const pick = card.querySelector('[data-mcal]');
+    const w = pick ? mailCards.writable[Number(pick.value)] : null;
+    const r = await api('/api/mail-actions/accept', { method: 'POST', body: { id: c.id, changes, ...(w ? { accountId: w.account, calendarId: w.id } : {}) } });
     toast(r.done.label, 4000, r.done.undo ? { label: 'Annuler', run: () => api('/api/mail-actions/undo', { method: 'POST', body: { id: r.done.id } }).then(() => toast('Annulé', 2500), toastError) } : null);
   } catch (err) { b.disabled = false; toastError(err); }
 });

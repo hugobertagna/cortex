@@ -684,7 +684,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
           server, url, port: PORT, vault, accounts, actions,
           token: LOCAL_TOKEN, // the application sets it as its cookie (electron/main.js); the tests send it
           bootUrl, // the address that sets it once in a browser (npm run serve, --open)
-          close: () => { term.killAll(); watcher.close(); server.close(); clearInterval(expiryTimer); localAuth.removeToken(PORT, LOCAL_TOKEN); ocrQueue.stop(); ocr.store.flush(); if (ooEditor) ooEditor.then((e) => e.close(), () => {}); },
+          close: () => { term.killAll(); watcher.close(); accounts.stopWatch(); server.close(); clearInterval(expiryTimer); localAuth.removeToken(PORT, LOCAL_TOKEN); ocrQueue.stop(); ocr.store.flush(); if (ooEditor) ooEditor.then((e) => e.close(), () => {}); },
         });
       };
       server.once('error', (err) => {

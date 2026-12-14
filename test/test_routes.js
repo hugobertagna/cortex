@@ -24,6 +24,7 @@ const REFUSED = [
   ['POST', '/api/trash/restore', { key: 'x' }, "Seul l'utilisateur remet un fichier de la corbeille."],
   ['POST', '/api/calendar/event', { op: 'create', title: 'x' }, "L'assistant propose une carte (prepare_action) : c'est l'utilisateur qui valide."],
   ['POST', '/api/mail-actions/accept', { id: 'x' }, "Ces cartes se valident d'un clic, pas par l'assistant."],
+  ['POST', '/api/calendar/favorite', { account: 'x' }, "Seul l'utilisateur choisit l'agenda où Cortex ajoute les rendez-vous."],
   ['POST', '/api/mail-actions/dismiss', { id: 'x' }, "Ces cartes se valident d'un clic, pas par l'assistant."],
   ['POST', '/api/mail-actions/undo', { id: 'x' }, "Ces cartes se valident d'un clic, pas par l'assistant."],
   ['POST', '/api/actions/note', { id: 'x' }, "L'assistant propose la note sur une carte : c'est l'utilisateur qui l'enregistre."],

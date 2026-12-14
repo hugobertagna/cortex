@@ -65,6 +65,18 @@ function fakeServer({ failFirst = 0 } = {}) {
   ctrl.abort();
   await w3;
 
+  // a server that drops the connection right after opening it: the wait keeps growing, no reconnection every 5 s
+  srv = fakeServer();
+  const conn = srv.connect;
+  srv.connect = async () => { const c = await conn(); const open = c.mailboxOpen; c.mailboxOpen = async (b) => { await open(b); setTimeout(() => c.emit('close'), 1); }; return c; };
+  ctrl = new AbortController();
+  const w4 = watchMailbox({ acct: {}, password: 'x', connect: srv.connect, onNew: () => {}, signal: ctrl.signal, debounceMs: 10, retry: { first: 40, max: 1000, healthy: 1000 } });
+  await sleep(700);
+  const g4 = srv.st.times.slice(1).map((t, i) => t - srv.st.times[i]);
+  assert.ok(g4.length >= 3 && g4[2] >= 130, 'doubled although it connected: ' + g4);
+  ctrl.abort();
+  await w4;
+
   // review: a mail while a pass runs is read right after it, not an hour later; a burst of calls makes one more pass
   let runs = 0; let release;
   const pass = coalesce(async () => { runs++; await new Promise((r) => { release = r; }); });

@@ -89,6 +89,22 @@ const train = { type: 'event', title: 'Train Lyon → Saint-Vallier', start: '20
   await route([{ type: 'expense', amount: 1, merchant: 'X', date: '2026-12-01', source: 'e1' }], k.deps({ freshEvents: async () => { asked++; return []; } }));
   assert.strictEqual(asked, 0, 'no appointment: the agenda is not read');
 
+  // an all-day appointment the agenda has already (a hotel stay): no useless card
+  k = mk();
+  await route([{ ...sureTrain, title: 'Hôtel Orcières', start: '2026-12-26', end: null, allDay: true, source: 'h1' }],
+    k.deps({ events: [{ start: '2026-12-25T23:00:00.000Z', end: '2026-12-27T23:00:00.000Z', allDay: true, summary: 'Séjour Orcières' }] }));
+  assert.deepStrictEqual([k.store.list().length, k.calls.write.length], [0, 0]);
+  assert.match(k.store.history()[0].label, /déjà dans ton agenda/);
+  // Outlook gives the event's id (ref), not a uid: still undoable
+  k = mk();
+  await route([sureTrain], k.deps({ write: async () => ({ ref: 'R1' }) }));
+  const ol = k.store.history()[0];
+  assert.deepStrictEqual(ol.undo, { kind: 'event', account: 'ic', uid: null, ref: 'R1' });
+  const del = [];
+  const u = await undoDone(ol.id, { store: k.store, eventDelete: async (...x) => del.push(x), removeTask: async () => {} });
+  assert.deepStrictEqual(del, [['ic', null, 'R1']]);
+  assert.match(u.label, /Train Lyon/, 'the label, for the log');
+
   // a card accepted by a click, and what was added undone
   k = mk();
   await route([{ ...train, sure: false }, { type: 'task', text: 'Rappeler', due: null, source: 'm5', sure: false }], k.deps());
