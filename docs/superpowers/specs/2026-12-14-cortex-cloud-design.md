@@ -105,6 +105,17 @@ Sur la VM : XFCE + xrdp local, Chrome stable, Claude Code. L'utilisateur se conn
 Claude in Chrome et se connecte à Claude ; on vérifie que `claude --chrome` sur la VM pilote ce Chrome. Le résultat
 décide entre l'approche A et le repli B de la navigation.
 
+**Résultat (14/12/2026) : l'approche A fonctionne.** Chrome 159 ARM64 + extension Claude in Chrome sur le bureau XFCE
+(session xrdp `:10`), Claude Code 2.1.346 connecté au compte Claude (Team). `claude -p --chrome --allowedTools
+"mcp__claude-in-chrome__*"` a ouvert planity.com, lu le titre et repéré le champ de recherche, et s'est arrêté
+de lui-même devant le bandeau des cookies (consentement laissé à l'utilisateur). Points appris :
+- le premier `--chrome` installe l'hôte natif (`~/.config/google-chrome/NativeMessagingHosts`) : Chrome doit être
+  relancé ensuite ;
+- Chrome doit tourner dans une session graphique ouverte (xrdp) : Cortex devra garder une session XFCE vivante
+  au démarrage de la VM (connexion automatique de l'utilisateur `cortex` à un écran virtuel) ;
+- les bandeaux de cookies et l'acceptation de conditions demandent une règle : refus des cookies non essentiels
+  par défaut, ou carte de validation.
+
 ## Laissé au constructeur
 - Ordre exact des étapes, noms des réglages, découpage des modules.
 - Choix de la bibliothèque WebAuthn (sans dépendance réseau).
