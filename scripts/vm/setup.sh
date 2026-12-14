@@ -10,6 +10,7 @@ export DEBIAN_FRONTEND=noninteractive
 BRANCH="${CORTEX_BRANCH:-develop}"
 REPO="https://github.com/hugobertagna/cortex.git"
 
+timedatectl set-timezone Europe/Paris   # l'agenda et les rappels à l'heure de Paris
 apt-get update -qq
 apt-get install -y -qq ca-certificates curl gnupg git xvfb x11vnc xrdp dbus-x11 fonts-noto-color-emoji unzip >/dev/null
 # rclone officiel (celui d'Ubuntu, 1.60, n'a pas les options de bisync dont Cortex a besoin : 1.66 au moins)

@@ -131,6 +131,10 @@ const post = (port, p, headers, obj) => ask(port, p, { method: 'POST', headers: 
   for (const u of ['file://*', 'localhost', '127.0.0.1', 'ts.net']) assert.ok(setup.includes(`"${u}"`), u);
   assert.match(setup, /"AllowFileSelectionDialogs": false/);
 
+  // ---------- l'heure de Paris sur le serveur (sinon l'agenda est lu avec une heure de décalage) ----------
+  assert.match(fs.readFileSync(path.join(repo, 'scripts/vm/cortex.service'), 'utf8'), /^Environment=TZ=Europe\/Paris$/m);
+  assert.match(fs.readFileSync(path.join(repo, 'scripts/vm/setup.sh'), 'utf8'), /timedatectl set-timezone Europe\/Paris/);
+
   // ---------- le serveur ne crée jamais le fichier des comptes partagés ----------
   // (sinon, réglé avant que la synchro OneDrive n'apporte celui des PC, il en crée un vide qui remplace le leur)
   {
