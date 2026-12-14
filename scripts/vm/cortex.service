@@ -8,6 +8,7 @@ User=cortex
 WorkingDirectory=/home/cortex/cortex
 Environment=CORTEX_SERVER=1 CORTEX_REMOTE=1 CORTEX_BROWSER=chrome CORTEX_VAULT=/home/cortex/notes CORTEX_PORT=4747 DISPLAY=:20 NODE_ENV=production
 Environment=PATH=/home/cortex/.local/bin:/usr/local/bin:/usr/bin:/bin
+Environment=TZ=Europe/Paris
 ExecStart=/usr/bin/node server.js
 Restart=always
 RestartSec=5
