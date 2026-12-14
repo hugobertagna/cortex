@@ -620,7 +620,8 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       if (!REMOTE_ON) return send(res, 403, { error: 'Accès à distance désactivé sur ce PC.' });
       if (!remoteAuth.status().hasPassword) return send(res, 403, { error: "Mot de passe Cortex pas encore défini sur le PC serveur." });
       const signedIn = (token) => {
-        const secure = String(req.headers['x-forwarded-proto'] || '').includes('https') ? '; Secure' : '';
+        const viaTs = String(req.headers.host || '').toLowerCase().split(':')[0].endsWith('.ts.net'); // tailscale serve : HTTPS
+        const secure = String(req.headers['x-forwarded-proto'] || '').includes('https') || viaTs ? '; Secure' : '';
         res.setHeader('Set-Cookie', `cortex_session=${encodeURIComponent(token)}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${SESSION_DAYS * 86400}${secure}`);
         return send(res, 200, { ok: true });
       };
@@ -638,7 +639,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
           // un second facteur est réglé : pas encore de session, un ticket pour l'étape 2
           if (typeof token === 'object') return send(res, 200, { ...token, options: token.passkeys.length ? passkeys.authenticationOptions(token, req) : undefined });
           return signedIn(token);
-        } catch (e) { return send(res, e.status || 429, { error: e.message }); }
+        } catch (e) { return send(res, e.status || 500, { error: e.message }); }
       }
       if (p === '/api/auth/second' && req.method === 'POST') {
         if (req.headers['x-cortex'] !== '1') return send(res, 403, { error: 'Missing X-Cortex header' });
@@ -654,12 +655,16 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
           const token = await remoteAuth.secondFactor(b.ticket, proof, clientKey(req));
           if (!token) return send(res, 401, { error: 'Code incorrect ou expiré : recommence la connexion.' });
           return signedIn(token);
-        } catch (e) { return send(res, e.status || 429, { error: e.message }); }
+        } catch (e) { return send(res, e.status || 500, { error: e.message }); }
       }
-      const sid = p === '/login.html' ? null : remoteAuth.session(sessionCookie(req));
+      // mode serveur redémarré : la clé des secrets n'est qu'en mémoire, une session d'avant ne suffit plus (sinon
+      // rien ne la rouvrirait et les synchros resteraient en pause sans le dire) : on se reconnecte
+      const restarted = Boolean(masterKey && !masterKey.unlocked);
+      const known = p === '/login.html' ? null : remoteAuth.session(sessionCookie(req));
+      const sid = restarted ? null : known;
       if (p !== '/login.html' && !sid) {
-        if (p.startsWith('/api/')) return send(res, 401, { error: 'Connexion requise.' });
-        res.writeHead(302, { Location: '/login.html', 'Cache-Control': 'no-store' });
+        if (p.startsWith('/api/')) return send(res, 401, { error: restarted ? 'Cortex a redémarré : reconnecte-toi.' : 'Connexion requise.' });
+        res.writeHead(302, { Location: restarted && known ? '/login.html?verrou=1' : '/login.html', 'Cache-Control': 'no-store' });
         return res.end();
       }
       if (sid) holdStream(sid, res);
@@ -758,6 +763,11 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       };
       // mode serveur : la vue du Chrome du serveur (lib/desktop-view.js), même porte d'entrée que le reste
       attachDesktop(server, {
+        // fermée avec sa session (déconnexion, nouveau mot de passe, expiration), comme les flux ouverts
+        onOpen: (ws, sid) => {
+          if (!sid) return;
+          holdStream(sid, { writableEnded: false, destroy: () => ws.terminate(), on: (ev, fn) => ws.on(ev, fn) });
+        },
         authorize: (req) => {
           if (!serverMode) return 404;
           if (req.headers['x-cortex-chat']) return 403;
@@ -767,9 +777,14 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
           if (from !== host) return 403; // une page d'un autre site ne l'ouvre pas
           const loop = /^(::1$|127\.|::ffff:127\.)/.test(String(req.socket.remoteAddress || ''));
           const proxied = Boolean(req.headers['x-forwarded-for'] || req.headers.forwarded || req.headers['tailscale-user-login']);
-          if (loop && !proxied && ALLOWED_HOSTS.has(host)) return localAuth.verify(req, PORT, LOCAL_TOKEN) ? 0 : 401;
+          if (loop && !proxied) {
+            if (!ALLOWED_HOSTS.has(host)) return 403; // comme la porte HTTP : un autre hôte en local est refusé
+            return localAuth.verify(req, PORT, LOCAL_TOKEN) ? 0 : 401;
+          }
           if (!REMOTE_ON) return 403;
-          return remoteAuth.session(sessionCookie(req)) ? 0 : 401;
+          if (masterKey && !masterKey.unlocked) return 401; // redémarré : reconnexion d'abord
+          const sid = remoteAuth.session(sessionCookie(req));
+          return sid ? { sid } : 401;
         },
       });
       server.once('error', (err) => {

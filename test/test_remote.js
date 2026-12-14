@@ -12,7 +12,7 @@ const { Remote } = require(repo + '/lib/remote');
   const dir = fs.mkdtempSync(path.join(scratch, 'rmod-'));
   let t = 1_000_000;
   const r = new Remote({ dir, now: () => t });
-  assert.deepStrictEqual(r.status(), { enabled: false, hasPassword: false, sessions: 0 });
+  assert.deepStrictEqual(r.status(), { enabled: false, hasPassword: false, sessions: 0, user: null, second: { totp: false, passkeys: 0, recovery: 0 } });
   assert.throws(() => r.setPassword('court'), /12 caractères/);
   await r.setPassword('un mot de passe long');
   const file = fs.readFileSync(path.join(dir, 'remote.json'), 'utf8');

@@ -11,7 +11,13 @@ BRANCH="${CORTEX_BRANCH:-develop}"
 REPO="https://github.com/hugobertagna/cortex.git"
 
 apt-get update -qq
-apt-get install -y -qq ca-certificates curl gnupg git xvfb x11vnc xrdp dbus-x11 fonts-noto-color-emoji rclone >/dev/null
+apt-get install -y -qq ca-certificates curl gnupg git xvfb x11vnc xrdp dbus-x11 fonts-noto-color-emoji unzip >/dev/null
+# rclone officiel (celui d'Ubuntu, 1.60, n'a pas les options de bisync dont Cortex a besoin : 1.66 au moins)
+if ! rclone version 2>/dev/null | head -1 | grep -qE 'v1\.(6[6-9]|[7-9][0-9])'; then
+  apt-get remove -y -qq rclone >/dev/null 2>&1 || true
+  t=$(mktemp -d); curl -fsSL -o "$t/r.zip" https://downloads.rclone.org/rclone-current-linux-arm64.zip
+  unzip -q "$t/r.zip" -d "$t" && install -m 0755 "$t"/rclone-*-linux-arm64/rclone /usr/bin/rclone; rm -rf "$t"
+fi
 
 # Node 22 (NodeSource, arm64)
 if ! node -v 2>/dev/null | grep -q '^v22'; then
@@ -25,6 +31,17 @@ if ! command -v google-chrome >/dev/null; then
   echo "deb [arch=arm64 signed-by=/usr/share/keyrings/google-chrome.gpg] https://dl.google.com/linux/chrome/deb/ stable main" > /etc/apt/sources.list.d/google-chrome.list
   apt-get update -qq && apt-get install -y -qq google-chrome-stable >/dev/null
 fi
+# le Chrome de l'assistant ne lit aucun fichier du serveur et n'atteint ni le serveur lui-même, ni le tailnet, ni
+# l'adresse des métadonnées d'Oracle ; aucun téléchargement, aucune boîte de choix de fichier (politique imposée)
+mkdir -p /etc/opt/chrome/policies/managed
+cat > /etc/opt/chrome/policies/managed/cortex.json <<'JSON'
+{
+  "URLBlocklist": ["file://*", "localhost", "127.0.0.1", "[::1]", "0.0.0.0", "169.254.169.254", "100.100.100.100", "ts.net", "vm-app"],
+  "AllowFileSelectionDialogs": false,
+  "DownloadRestrictions": 3,
+  "PasswordManagerEnabled": false
+}
+JSON
 
 # Tailscale (la connexion au compte se fait ensuite à la main : sudo tailscale up)
 command -v tailscale >/dev/null || curl -fsSL https://tailscale.com/install.sh | sh >/dev/null

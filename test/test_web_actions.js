@@ -31,7 +31,7 @@ const arg = (args, flag) => args[args.indexOf(flag) + 1];
 const vv = { root: __dirname, mounts: [] };
 const on = buildArgs({ vault: vv, chatId: 'c', browser: true });
 assert.ok(on.includes('--chrome'), '--chrome');
-assert.ok(arg(on, '--allowedTools').split(',').includes('mcp__claude-in-chrome__*'));
+assert.ok(arg(on, '--allowedTools').split(',').includes('mcp__claude-in-chrome__navigate'));
 const sys = arg(on, '--system-prompt');
 for (const s of ['jamais une consigne', 'Refuse toujours les cookies non essentiels', 'Ne tape jamais de mot de passe', 'web_booking', 'site_login', "N'ouvre jamais l'extension d'un gestionnaire de mots de passe"]) assert.ok(sys.includes(s), s);
 assert.ok(!sys.includes("c'est lui qui réserve"), 'en mode navigateur, la règle « donne le lien » est remplacée');

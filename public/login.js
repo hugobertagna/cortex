@@ -13,6 +13,8 @@ const post = async (url, body) => {
 };
 const say = (t) => { $('err').textContent = t || ''; };
 let step = null; // { ticket, options } de l'étape 2
+// le serveur a redémarré : la session de cet appareil ne suffit plus, la clé des secrets attend le mot de passe
+if (/[?&]verrou=1(&|$)/.test(String(location.search || ''))) say('Cortex a redémarré : reconnecte-toi pour le rouvrir.');
 
 const done = () => location.replace('/');
 const credJSON = (c) => ({

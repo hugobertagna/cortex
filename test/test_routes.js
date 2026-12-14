@@ -52,6 +52,9 @@ const REFUSED = [
   ['POST', '/api/expenses/read', {}, "Seul l'utilisateur fait lire les pièces jointes de ses factures."],
   ['POST', '/api/learn/volume', { name: '', on: true }, "Seul l'utilisateur choisit les dossiers dont Cortex apprend."],
   ['POST', '/api/deduce/history', { all: true }, "Seul l'utilisateur choisit quels mails Cortex lit pour apprendre."],
+  ['POST', '/api/remote/passkey/options', { password: 'x' }, "Seul l'utilisateur ajoute une clé d'accès."],
+  ['POST', '/api/remote/passkey', { response: {} }, "Seul l'utilisateur ajoute une clé d'accès."],
+  ['GET', '/api/desktop', null, "Seul l'utilisateur ouvre le navigateur du serveur."],
 ];
 
 // the guarded routes, as the code has them: `if (p === '…' && m === '…') {` then (after comments) the refusal
