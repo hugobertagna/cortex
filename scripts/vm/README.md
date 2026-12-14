@@ -1,0 +1,42 @@
+# Cortex sur la VM Oracle (mode serveur)
+
+Une VM Ubuntu 24.04 ARM64 (Oracle Free Tier) fait tourner Cortex en continu pour le téléphone et l'assistant.
+Les PC Windows gardent leur Cortex complet ; la VM n'en a que la partie « serveur ».
+
+**Aucun port public** : Cortex écoute sur `127.0.0.1:4747`, la vue du Chrome (x11vnc) sur `127.0.0.1:5900`,
+le bureau à distance (xrdp) sur `127.0.0.1:3389`. On y accède par Tailscale (`tailscale serve`) ou par un tunnel SSH.
+
+## Installer ou mettre à jour
+
+```
+ssh oracle-vm 'sudo bash -s' < scripts/vm/setup.sh
+ssh oracle-vm 'sudo systemctl restart cortex'
+```
+
+Services : `cortex` (Cortex), `cortex-display` (écran virtuel `:20`), `cortex-chrome` (le Chrome de l'assistant),
+`cortex-vnc` (sa vue). Journal : `sudo journalctl -u cortex -f`.
+
+## Réglages à faire une fois (par toi)
+
+1. **Tailscale** : `ssh -t oracle-vm sudo tailscale up` (connexion à ton compte), puis
+   `ssh oracle-vm sudo tailscale serve --bg 4747`. Installe Tailscale sur ton téléphone (connexion permanente).
+   L'adresse de Cortex est `https://<nom-de-la-vm>.<ton-tailnet>.ts.net`.
+2. **Connexion Cortex** : `ssh -t oracle-vm sudo -u cortex node /home/cortex/cortex/scripts/remote-2fa.js`
+   — mot de passe Cortex, identifiant, code à 6 chiffres (ajoute-le dans Bitwarden), codes de récupération.
+   Puis, sur le téléphone, connecte-toi à l'adresse ts.net : Cortex propose d'ajouter une clé d'accès (Face ID).
+   Après un redémarrage de la VM, Cortex est verrouillé jusqu'à ta prochaine connexion (ou relance ce script).
+3. **Claude** : `ssh -t oracle-vm "sudo -u cortex env CLAUDE_CONFIG_DIR=/home/cortex/.cortex/claude /home/cortex/.local/bin/claude auth login"`.
+4. **Chrome de l'assistant** : tunnel `ssh -N -L 13389:127.0.0.1:3389 oracle-vm`, puis `mstsc /v:localhost:13389`,
+   session « Chrome de Cortex », mot de passe : `ssh oracle-vm sudo cat /home/cortex/.cortex/vncpass`.
+   Installe l'extension **Claude in Chrome** et connecte-la à ton compte Claude. Si tu y mets **Bitwarden** :
+   Paramètres → Sécurité → délai d'expiration « Immédiatement », action « Verrouiller », déverrouillage par code PIN.
+   L'assistant ne doit jamais trouver un coffre ouvert.
+5. **Notes (OneDrive)** : sur ton PC, `rclone authorize "onedrive"` (connexion Microsoft), copie la ligne `{…}`, puis
+   `ssh -t oracle-vm sudo -u cortex node /home/cortex/cortex/scripts/onedrive-setup.js` et colle-la.
+6. **Siri** : app Raccourcis → « Ouvrir l'URL » `https://<…>.ts.net/m.html?dicter=1`, nommé « Cortex ».
+
+## Connexions aux sites
+
+L'assistant ne tape jamais de mot de passe. Quand un site lui demande une connexion, il t'envoie une carte
+« connecte-toi » : « Ouvrir le navigateur du serveur » montre ce Chrome dans Cortex (page `/bureau`), tu te connectes
+(Bitwarden remplit après ton PIN), puis « C'est fait » le fait reprendre. Chaque réservation passe par une carte à valider.

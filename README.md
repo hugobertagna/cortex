@@ -438,6 +438,8 @@ Dépendances principales : marked, DOMPurify, force-graph, 3d-force-graph / thre
 
 ## Mode serveur (accès depuis un autre appareil)
 
+> **Cortex sur un serveur Linux (VM Oracle, ARM64)** : `scripts/vm/setup.sh` installe tout (utilisateur `cortex`, services, Chrome de l'assistant sur un écran virtuel), voir [scripts/vm/README.md](scripts/vm/README.md). La connexion demande un identifiant, le mot de passe Cortex puis une clé d'accès (Face ID) ou un code à 6 chiffres ; les secrets des comptes y sont chiffrés par une clé tirée du mot de passe ; les notes suivent OneDrive (rclone) ; l'assistant navigue dans le Chrome du serveur et te fait valider chaque réservation. **« Dis Siri, Cortex »** : dans l'app Raccourcis, nouveau raccourci « Ouvrir l'URL » `https://<ton-serveur>.ts.net/m.html?dicter=1`, nommé « Cortex » : la page s'ouvre et écoute.
+
 Un PC allumé en continu peut servir ton Cortex à ton téléphone ou à tes autres PC.
 
 1. Sur le PC serveur, menu du dossier de notes (en bas à gauche) → **Accès à distance…** : tape ton **mot de passe Cortex** (12 caractères minimum ; le même que celui de tes comptes partagés entre PC, ou il le crée s'il n'existe pas), coche « Autoriser l'accès depuis un autre appareil », puis redémarre Cortex. Sans l'appli : `CORTEX_REMOTE=1 npm run serve`.

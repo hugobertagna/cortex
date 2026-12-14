@@ -67,6 +67,7 @@ function unlockVoice() {
 // ---------- voix : dictée ----------
 const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
 let rec = null;
+let autoMic = false; // ouverte par le raccourci Siri, sans geste : un refus du navigateur demande juste de toucher le micro
 function startMic() {
   unlockVoice();
   stopSpeaking();
@@ -83,9 +84,13 @@ function startMic() {
     q.value = before + heard;
     grow();
   };
-  rec.onerror = (e) => { if (e.error === 'not-allowed' || e.error === 'service-not-allowed') toast("Autorise le micro pour Cortex dans les réglages du navigateur."); };
+  rec.onerror = (e) => {
+    if (e.error !== 'not-allowed' && e.error !== 'service-not-allowed') return;
+    toast(autoMic ? 'Touche le micro pour parler.' : "Autorise le micro pour Cortex dans les réglages du navigateur.", 4000);
+  };
   rec.onend = () => {
     rec = null;
+    autoMic = false;
     $('#mic').classList.remove('live');
     if (heard.trim() && q.value.trim()) submit(q.value); // parlé = envoyé, comme un assistant vocal
   };
@@ -1491,3 +1496,12 @@ sharedLink();
 if (state.view === 'notes' && history.state?.note) openNoteView(history.state.note, { push: false, absent: history.state.absent || false }); // the page reloaded on a note
 listen();
 restoreChat();
+// « Dis Siri, Cortex » : le raccourci iPhone ouvre /m.html?dicter=1 → la dictée démarre une fois, dans une
+// conversation neuve ; l'adresse perd le paramètre (un rechargement ne la relance pas)
+if (new URLSearchParams(location.search).get('dicter') === '1') {
+  history.replaceState(history.state, '', location.pathname);
+  $('#new')?.click();
+  if (state.view !== 'chat') setView('chat');
+  autoMic = true;
+  try { startMic(); } catch { autoMic = false; toast('Touche le micro pour parler.', 4000); }
+}
