@@ -76,6 +76,7 @@ const PW = 'bon mot de passe 12';
   const r = await acc.sync(id);
   assert.deepStrictEqual(r, { skipped: 'locked' });
   assert.strictEqual(acc.lastPatch, undefined, "aucune erreur écrite sur le compte");
+  assert.strictEqual(synced, 0, 'rien relevé tant que verrouillé');
   console.log('master key: OK');
   process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });

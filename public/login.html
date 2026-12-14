@@ -22,15 +22,29 @@
   input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
   button { width: 100%; margin-top: 12px; padding: 11px; border: 0; border-radius: 9px; background: var(--accent); color: var(--on-accent); font: inherit; font-weight: 600; cursor: pointer; }
   button:disabled { opacity: .6; }
+  .link { background: none; color: var(--accent); font-weight: 500; padding: 6px; }
+  .note { margin: 14px 0 0; }
   #err { min-height: 20px; margin-top: 10px; color: var(--err); font-size: 13px; }
 </style>
 </head>
 <body>
 <form id="f">
   <h1><span>✦</span> Cortex</h1>
-  <p>Connecte-toi avec ton mot de passe Cortex.</p>
-  <input id="pw" type="password" autocomplete="current-password" placeholder="Mot de passe Cortex" required autofocus>
-  <button id="go" type="submit">Se connecter</button>
+  <p>Connecte-toi avec ton identifiant et ton mot de passe Cortex.</p>
+  <input id="user" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="Identifiant" autofocus>
+  <input id="pw" type="password" autocomplete="current-password" placeholder="Mot de passe Cortex" required style="margin-top:10px">
+  <button id="go" type="submit">Continuer</button>
+  <div id="second" hidden>
+    <p class="note">Deuxième étape : ta clé d'accès, ou le code à 6 chiffres de ton appli d'authentification.</p>
+    <button id="usekey" type="button">Utiliser ma clé d'accès</button>
+    <input id="code" type="text" inputmode="numeric" autocomplete="one-time-code" placeholder="Code à 6 chiffres ou code de récupération" style="margin-top:12px">
+    <button id="sendcode" type="button">Valider le code</button>
+  </div>
+  <div id="addkey" hidden>
+    <p class="note">Connecté. Ajouter une clé d'accès sur cet appareil ? La prochaine fois, Face ID ou ton empreinte suffiront après le mot de passe.</p>
+    <button id="addyes" type="button">Ajouter une clé d'accès</button>
+    <button id="addno" class="link" type="button">Plus tard</button>
+  </div>
   <div id="err" role="alert"></div>
 </form>
 <script src="/login.js"></script>

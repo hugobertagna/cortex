@@ -99,6 +99,26 @@ fs.writeFileSync(path.join(vaultDir, 'Idées.md'), '# Idées\n');
   assert.ok(String(done.headers['set-cookie']).includes('cortex_session='));
   assert.strictEqual((await (await fetch(origin + '/api/remote')).json()).locked, false, 'la connexion déverrouille');
   assert.strictEqual((await second({ ticket: b.ticket, totp: totp.code(secret) })).status, 401, 'un ticket ne sert qu\'une fois');
+
+  // une clé d'accès, ajoutée depuis le téléphone connecté (mot de passe redemandé), puis utilisée pour se connecter
+  const { authenticator } = require('./fakes/authenticator');
+  const phone = authenticator({ rpId: 'vm.tailnet.ts.net', origin: 'https://vm.tailnet.ts.net' });
+  const cookie = String(done.headers['set-cookie']).split(';')[0];
+  const https = { ...far, 'X-Forwarded-Proto': 'https', Cookie: cookie };
+  const post = (p, body, h = https) => ask(srv.port, p, { method: 'POST', headers: h, body: JSON.stringify(body) });
+  assert.strictEqual((await post('/api/remote/passkey/options', { password: 'faux mot de passe' })).status, 401, 'mot de passe redemandé');
+  assert.strictEqual((await post('/api/remote/passkey/options', { password: PW }, { ...https, 'X-Cortex-Chat': 'c1' })).status, 403, "jamais par l'assistant");
+  const { Cookie: _c, ...noSession } = https;
+  assert.strictEqual((await post('/api/remote/passkey/options', { password: PW }, noSession)).status, 401, 'session exigée');
+  const ro = JSON.parse((await post('/api/remote/passkey/options', { password: PW })).body);
+  assert.strictEqual(ro.rp.id, 'vm.tailnet.ts.net');
+  assert.strictEqual((await post('/api/remote/passkey', { response: phone.register(ro), name: 'iPhone' })).status, 200);
+  assert.strictEqual((await post('/api/remote/passkey', { response: phone.register(ro), name: 'iPhone' })).status, 400, 'un défi ne sert qu\'une fois');
+  const step2 = JSON.parse((await ask(srv.port, '/api/auth/login', { method: 'POST', headers: { ...far, 'X-Forwarded-Proto': 'https' }, body: JSON.stringify({ user: 'hugo', password: PW }) })).body);
+  assert.deepStrictEqual(step2.options.allowCredentials, [{ id: phone.id, type: 'public-key' }]);
+  const byKey = await post('/api/auth/second', { ticket: step2.ticket, passkey: phone.sign(step2.options.challenge) }, { ...far, 'X-Forwarded-Proto': 'https' });
+  assert.strictEqual(byKey.status, 200, byKey.body);
+  assert.ok(String(byKey.headers['set-cookie']).includes('cortex_session='));
   srv.close(); srv.server.closeAllConnections?.();
 
   const off = await one(false);
