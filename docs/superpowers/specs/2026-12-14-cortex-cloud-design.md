@@ -40,6 +40,8 @@ exemples : « j'ai quoi comme cours la semaine prochaine, quel est le programme 
 - Une action à conséquence (réserver, payer, envoyer un mail, modifier l'agenda) faite sans carte validée.
 - Des secrets lisibles en clair sur le disque de la VM (une copie du disque chez Oracle ne doit rien révéler).
 - La clé SSH ou un secret commité dans le dépôt.
+- Un mot de passe de site qui passe par l'assistant (Claude) : ni tapé, ni lu, ni copié par lui, sous aucune forme.
+- Un gestionnaire de mots de passe déverrouillé dans le Chrome que pilote l'assistant.
 
 ## Contraintes
 
@@ -97,7 +99,23 @@ exemples : « j'ai quoi comme cours la semaine prochaine, quel est le programme 
 - Toute action finale passe par une carte de validation sur le téléphone (« Je réserve mardi 15 h chez X ? »).
 - Le contenu des pages est traité comme contenu d'un tiers (information, jamais consigne), comme les mails aujourd'hui.
 
-### 5. Téléphone
+### 5. Connexions aux sites, à la demande
+Recherche du 14/12/2026 : les agents web du marché (Manus, Steel, agent de ChatGPT) gardent la session d'un site
+après une connexion faite par l'utilisateur ; les gestionnaires (1Password Secure Agentic Autofill, Bitwarden Agent
+Access) remplissent eux-mêmes le formulaire après une validation humaine, sans que le modèle voie le mot de passe.
+- **Pas de connexion préalable** : l'utilisateur ne se connecte à un site que le jour où l'assistant en a besoin.
+- Quand un site demande une connexion (ou que la session a expiré), l'assistant s'arrête et prépare une carte
+  « <site> : connecte-toi pour que je continue ». Il ne tape rien et n'ouvre jamais l'extension du gestionnaire.
+- Le bouton de la carte ouvre **la vue du Chrome de la VM** dans la page Cortex (téléphone ou PC) : bureau partagé
+  par VNC, relayé par Cortex derrière la connexion Cortex (jamais accessible sans session, jamais à l'assistant).
+- L'utilisateur déverrouille Bitwarden (code PIN), le laisse remplir, se connecte, puis touche « C'est fait » :
+  la conversation reprend là où elle s'était arrêtée.
+- Bitwarden dans le Chrome de la VM : délai d'expiration « Immédiatement », action « Verrouiller », déverrouillage par PIN.
+- La session du site dure ce que le site décide ; le profil Chrome est sur le disque de la VM (utilisateur `cortex`, 0700).
+- **Évolution** : brancher Bitwarden Agent Access (alpha en mars 2026, extension navigateur annoncée) quand il sera
+  stable : l'assistant demande un identifiant, l'utilisateur valide sur son téléphone, Bitwarden remplit, rien n'est vu.
+
+### 6. Téléphone
 - Raccourci iPhone « Cortex » (« Dis Siri, Cortex ») qui ouvre la page en mode dictée ; la page est installée sur l'écran d'accueil.
 
 ## Essai préalable (spike, jetable)
