@@ -107,7 +107,9 @@ function setup(items) {
   assert.strictEqual(prompts.length, 0);
   // nothing new: the run still says so (read 0), so that « Lancer maintenant » never looks like it did nothing
   assert.deepStrictEqual(d.status().last, { read: 0, written: 0, suggested: 0, left: 0 });
-  assert.strictEqual(d.dueAfterSync(), false, 'ran less than 24 h ago');
+  assert.strictEqual(d.dueAfterSync(), false, 'ran less than an hour ago');
+  // Cortex opened again: its first sync reads the mails that came while it was closed, even a few minutes later
+  assert.strictEqual(new Deducer(v, profile, { dir, complete: async () => '[]', now: () => now }).dueAfterSync(), true, 'a new launch');
   // « tout l'historique »: the mail of 400 days ago is read too, and the choice is kept with this PC
   assert.strictEqual(d.status().monthsBack, 12);
   d.setAllHistory(true);
