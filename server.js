@@ -633,6 +633,8 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
           if (!token) return send(res, 401, { error: 'Identifiant ou mot de passe incorrect.' });
           if (masterKey && !masterKey.unlocked) {
             await masterKey.unlock(b.password); // le mot de passe vient d'être vérifié
+            // le fichier des comptes partagés arrivé des PC depuis : ouvert avec ce même mot de passe
+            try { const sh = await accounts.shareStatus(); if (sh.enabled && !sh.unlocked) await accounts.shareUnlock(b.password); } catch { /* autre mot de passe sur les PC */ }
             accounts.syncAll().catch(() => {}); // les relevés mis de côté pendant le verrouillage repartent
             onedrive?.runOnce().catch(() => {});
           }

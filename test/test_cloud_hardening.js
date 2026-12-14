@@ -131,6 +131,18 @@ const post = (port, p, headers, obj) => ask(port, p, { method: 'POST', headers: 
   for (const u of ['file://*', 'localhost', '127.0.0.1', 'ts.net']) assert.ok(setup.includes(`"${u}"`), u);
   assert.match(setup, /"AllowFileSelectionDialogs": false/);
 
+  // ---------- le serveur ne crée jamais le fichier des comptes partagés ----------
+  // (sinon, réglé avant que la synchro OneDrive n'apporte celui des PC, il en crée un vide qui remplace le leur)
+  {
+    const v0 = path.join(base, 'vault0');
+    fs.mkdirSync(v0, { recursive: true });
+    const s0 = await require(repo + '/server').startServer({ vaultDir: v0, port: 0, log: () => {}, server: true, remote: true });
+    const r0 = await post(s0.port, '/api/remote/password', { Host: `localhost:${s0.port}`, [localAuth.HEADER]: s0.token }, { password: PW });
+    assert.strictEqual(r0.status, 200, r0.body);
+    assert.ok(!share.read(v0), 'aucun fichier de comptes partagés créé par le serveur');
+    s0.close(); s0.server.closeAllConnections?.();
+  }
+
   // ---------- le serveur ----------
   const vaultDir = path.join(base, 'vault');
   fs.mkdirSync(vaultDir, { recursive: true });
