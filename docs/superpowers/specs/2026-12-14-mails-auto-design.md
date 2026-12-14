@@ -22,9 +22,11 @@ Un billet SNCF ou une confirmation Doctolib n'ajoute rien à l'agenda.
    - **rendez-vous / trajet** : titre, début, fin (ou durée), lieu ;
    - **tâche à échéance** : « payer avant le 20 », « rendre le dossier lundi » ;
    - **dépense** : montant, marchand, date, catégorie si évidente.
-4. **Ajout direct** quand le mail vient d'un expéditeur de confiance **et** que sa signature le prouve
-   (la règle existante : `isTrusted` + `authenticated`). Sinon, une **carte à valider** (Ajouter / Modifier / Ignorer),
-   comme « Ajouter à ton profil ».
+4. **Ajout direct des rendez-vous et des tâches** dès que Claude est sûr (date et heure écrites noir sur blanc,
+   le rendez-vous concerne l'utilisateur : `confidence: 'sûr'`), quel que soit l'expéditeur : décision de l'utilisateur
+   du 14/12/2026 (« je veux que ça ajoute les événements tout seul, des cartes quand tu n'es pas sûr »).
+   Sinon, une **carte à valider** (Ajouter / Modifier / Ignorer), comme « Ajouter à ton profil ».
+   Les faits de profil gardent la règle existante (expéditeur de confiance + signature prouvée).
 5. **Agenda favori** : l'utilisateur choisit l'agenda où Cortex écrit (compte + calendrier de ce compte).
    S'il n'a qu'un seul agenda modifiable, c'est celui-là, sans rien demander. Pour l'utilisateur : son iCloud.
 6. **Trace** : une notification courte (« 1 mail lu : trajet du 20/12 ajouté à iCloud »), et chaque ajout
@@ -43,7 +45,8 @@ Un billet SNCF ou une confirmation Doctolib n'ajoute rien à l'agenda.
 
 - Un rendez-vous en double : le même mail lu deux fois, ou un événement que l'agenda a déjà
   (Gmail/Google ajoutent souvent les billets et réservations eux-mêmes ; un mail transféré du même rendez-vous).
-- Un événement créé à partir d'un mail imité (phishing) sans clic de l'utilisateur.
+- Un événement d'un mail imité ajouté sans que l'utilisateur le voie : risque accepté (un événement, pas une écriture
+  de profil ni un envoi), mais chaque ajout sans clic est notifié avec « Annuler ».
 - Une facture Claude qui explose : un mail ne part jamais deux fois à Claude, un passage sans mail nouveau n'appelle pas Claude.
 - Un rendez-vous passé ajouté (un mail ancien relu, un rappel d'un rendez-vous d'hier).
 
@@ -71,7 +74,8 @@ L'utilisateur a validé la proposition construite sur l'approche 1.
 
 - Agenda favori : réglage dans la fenêtre Comptes (choix compte + calendrier parmi les agendas modifiables) ;
   un seul agenda modifiable → choisi d'office ; aucun → les rendez-vous restent des cartes avec « Choisis un agenda ».
-- Expéditeur de confiance signé → ajout direct ; sinon → carte. Même règle pour les trois nouvelles sortes.
+- Rendez-vous et tâches : Claude sûr → ajout direct ; pas sûr → carte. Dépenses : gardées sur le PC sans clic.
+  Faits de profil : règle existante inchangée.
 - Dépenses : gardées dans Cortex, pas encore envoyées ailleurs.
 
 ## Laissé au constructeur (ses choix, à signaler)

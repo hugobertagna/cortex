@@ -13,7 +13,7 @@
 ## Global Constraints
 
 - Tout texte visible en français, tutoiement, comme le reste de l'app.
-- Ajout sans clic seulement si `isTrusted(mailDomain(src), trusted) && authenticated(src)` (règle existante de `lib/deduce.js`) ; sinon carte.
+- Rendez-vous et tâches ajoutés sans clic quand Claude répond `confidence: 'sûr'` (quel que soit l'expéditeur, choix de l'utilisateur) ; sinon carte. Les faits de profil gardent `isTrusted(mailDomain(src), trusted) && authenticated(src)`.
 - Un mail n'est jamais envoyé deux fois à Claude (`state.seen`) ; une passe sans mail nouveau n'appelle pas Claude.
 - La réception immédiate ne tourne que si « Apprendre de mes mails » est activé sur ce PC (`deducer.state.enabled`).
 - Données locales au PC (dossier `dataDir(VAULT_DIR)`), jamais dans le coffre, comme `deduce.json`.
@@ -26,7 +26,7 @@
 2. Un rendez-vous dont la date est passée, ou sans heure → jamais ajouté seul ; sans heure = carte « journée entière ». Test dans la tâche 4.
 3. Aucun agenda modifiable (que des liens iCal) → l'événement reste en carte avec « Choisis un agenda dans Comptes », rien ne plante. Test dans la tâche 3 et 4.
 4. Une rafale de mails (10 en 5 s) ou la connexion IDLE coupée (veille du PC, réseau) → une seule passe groupée, reconnexion avec attente croissante plafonnée. Test dans la tâche 6.
-5. Un mail imité (From « @sncf.fr », pas de DKIM/DMARC) → carte, jamais d'écriture. Test dans la tâche 4.
+5. Claude « probable » (rendez-vous d'un tiers, date floue) → carte, jamais d'écriture. Test dans la tâche 4.
 
 ---
 
