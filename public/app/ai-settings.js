@@ -36,6 +36,7 @@ async function aiStatus() {
 }
 async function openAI() {
   await loadProfile();
+  loadMailCards();
   const s = await aiStatus();
   showAISetup(!s.engine);
   renderAiCtx();

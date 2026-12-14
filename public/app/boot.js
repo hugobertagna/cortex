@@ -91,6 +91,7 @@ function connectEvents() {
     const msg = JSON.parse(ev.data);
     if (msg.type === 'semantic') { onSemanticEvent(msg.status); return; }
     if (msg.type === 'profile') { onProfileEvent(msg.suggestions); return; }
+    if (msg.type === 'mail-actions') { onMailActionsEvent(msg); return; }
     if (msg.type === 'actions') { onActionsEvent(msg); return; }
     if (msg.type === 'deduce') { onDeduceEvent(msg); return; }
     if (msg.type === 'learn') { onLearnEvent(msg); return; }

@@ -261,3 +261,64 @@ function onProfileEvent(suggestions) {
   renderProfileSuggestions();
   if (profileState.suggestions.length > before && $('#rpAI').classList.contains('hidden')) toast("Claude propose d'ajouter quelque chose à ton profil (panneau Assistant)", 3500);
 }
+
+// ---------- what the mails held besides facts (lib/mail-actions.js): appointments and tasks to add ----------
+const mailCards = { pending: [] };
+const localInput = (iso) => { const d = new Date(iso); return new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 16); };
+function mailWhen(c) {
+  if (c.type === 'task') return c.due ? 'avant le ' + new Date(c.due + 'T12:00:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }) : 'sans date';
+  if (c.allDay) return new Date(c.start + 'T12:00:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }) + " · pas d'heure dans le mail (9 h par défaut)";
+  const s = new Date(c.start); const e = c.end ? new Date(c.end) : null;
+  return s.toLocaleString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) + (e ? ' → ' + e.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : '');
+}
+function renderMailCards() {
+  const box = $('#aiMailSugg');
+  const list = mailCards.pending;
+  box.classList.toggle('hidden', !list.length);
+  box.innerHTML = list.map((c) => `<div class="psugg" data-mcid="${esc(c.id)}">
+    <div class="psugg-head"><span>${c.type === 'task' ? 'Ajouter à tes tâches' : 'Ajouter à ton agenda'}${c.why ? ' · ' + esc(c.why) : ''}</span></div>
+    <div class="psugg-fact"><b>${esc(c.title || c.text)}</b><br>${esc(mailWhen(c))}${c.place ? ' · ' + esc(c.place) : ''}</div>
+    ${c.subject ? `<div class="psugg-why">tiré du mail « ${esc(c.subject)} »</div>` : ''}
+    <div class="psugg-actions"><button data-mact="accept">Ajouter</button><button data-mact="edit">Modifier</button><button data-mact="dismiss">Ignorer</button></div></div>`).join('');
+}
+async function loadMailCards() {
+  try { mailCards.pending = (await api('/api/mail-actions')).pending || []; renderMailCards(); } catch { /* older server */ }
+}
+async function onMailActionsEvent(msg) {
+  const before = mailCards.pending.length;
+  mailCards.pending = msg.pending || [];
+  renderMailCards();
+  if (msg.added && msg.added.length) {
+    const { history } = await api('/api/mail-actions').catch(() => ({ history: [] }));
+    for (const label of msg.added) {
+      const d = (history || []).find((x) => x.label === label);
+      toast(`Lu dans un mail : ${label}`, 8000, d && d.undo ? { label: 'Annuler', run: async () => { try { await api('/api/mail-actions/undo', { method: 'POST', body: { id: d.id } }); toast('Annulé', 2500); } catch (err) { toastError(err); } } } : null);
+    }
+  }
+  if (mailCards.pending.length > before && $('#rpAI').classList.contains('hidden')) toast('Cortex a trouvé un rendez-vous ou une tâche dans tes mails (panneau Assistant)', 4000);
+}
+$('#aiMailSugg').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-mact]');
+  if (!b) return;
+  const card = b.closest('.psugg');
+  const c = mailCards.pending.find((x) => x.id === card.dataset.mcid);
+  if (!c) return;
+  if (b.dataset.mact === 'edit') {
+    const box = card.querySelector('.psugg-fact');
+    if (box.querySelector('input')) return;
+    box.innerHTML = c.type === 'task'
+      ? `<input data-f="text" value="${esc(c.text)}" aria-label="Tâche"><input data-f="due" type="date" value="${esc(c.due || '')}" aria-label="Échéance">`
+      : `<input data-f="title" value="${esc(c.title)}" aria-label="Titre"><input data-f="start" type="datetime-local" value="${c.allDay ? c.start + 'T09:00' : localInput(c.start)}" aria-label="Début"><input data-f="end" type="datetime-local" value="${c.allDay ? c.start + 'T10:00' : c.end ? localInput(c.end) : ''}" aria-label="Fin"><input data-f="place" value="${esc(c.place || '')}" aria-label="Lieu" placeholder="Lieu">`;
+    box.querySelector('input').focus();
+    return;
+  }
+  b.disabled = true;
+  try {
+    if (b.dataset.mact === 'dismiss') { await api('/api/mail-actions/dismiss', { method: 'POST', body: { id: c.id } }); return; }
+    const changes = {};
+    card.querySelectorAll('[data-f]').forEach((i) => { changes[i.dataset.f] = i.value; });
+    const r = await api('/api/mail-actions/accept', { method: 'POST', body: { id: c.id, changes } });
+    toast(r.done.label, 4000, r.done.undo ? { label: 'Annuler', run: () => api('/api/mail-actions/undo', { method: 'POST', body: { id: r.done.id } }).then(() => toast('Annulé', 2500), toastError) } : null);
+  } catch (err) { b.disabled = false; toastError(err); }
+});
+setTimeout(loadMailCards, 0);

@@ -4,7 +4,7 @@ const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { MailActions, route } = require('../lib/mail-actions');
+const { MailActions, route, acceptCard, undoDone } = require('../lib/mail-actions');
 
 const now = Date.parse('2026-12-14T12:00:00+01:00');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mailact-'));
@@ -73,6 +73,31 @@ const train = { type: 'event', title: 'Train Lyon → Saint-Vallier', start: '20
   k = mk();
   await route([sureTrain], k.deps({ write: async () => { throw new Error('réseau'); } }));
   assert.deepStrictEqual(k.store.list().map((c) => c.why), ["l'agenda n'a pas répondu : réseau"]);
+
+  // a card accepted by a click, and what was added undone
+  k = mk();
+  await route([{ ...train, sure: false }, { type: 'task', text: 'Rappeler', due: null, source: 'm5', sure: false }], k.deps());
+  const [evCard, taskCard] = k.store.list();
+  await assert.rejects(acceptCard(evCard.id, { ...k.deps({ calendar: null }) }), /Choisis un agenda que Cortex peut modifier/);
+  assert.strictEqual(k.store.list().length, 2, 'refused: the card stays');
+  const done = await acceptCard(evCard.id, { ...k.deps(), changes: { title: 'Train pour Saint-Vallier' } });
+  assert.deepStrictEqual(k.calls.write.at(-1), ['ic', 'Train pour Saint-Vallier']);
+  assert.deepStrictEqual(done.undo, { kind: 'event', account: 'ic', uid: 'u1' });
+  await acceptCard(taskCard.id, k.deps());
+  assert.deepStrictEqual(k.calls.tasks, ['Rappeler']);
+  assert.strictEqual(k.store.list().length, 0);
+  // all day: put at 9 h, one hour, unless the user gave a time
+  k = mk();
+  await route([{ ...train, title: 'Dentiste', start: '2026-12-22', end: null, allDay: true, source: 'm9', sure: true }], k.deps());
+  let written;
+  await acceptCard(k.store.list()[0].id, k.deps({ write: async (cal, ev) => { written = ev; return { uid: 'u2' }; } }));
+  assert.strictEqual(new Date(written.start).getHours(), 9);
+  assert.strictEqual(Date.parse(written.end) - Date.parse(written.start), 3600e3);
+  const undone = [];
+  await undoDone(k.store.history()[0].id, { store: k.store, eventDelete: async (account, uid) => undone.push([account, uid]), removeTask: async () => {} });
+  assert.deepStrictEqual(undone, [['ic', 'u2']]);
+  assert.strictEqual(k.store.history().length, 0);
+  await assert.rejects(undoDone('nope', { store: k.store }), /Déjà annulé/);
 
   console.log('mail-actions: OK');
 })().catch((e) => { console.error(e); process.exit(1); });
