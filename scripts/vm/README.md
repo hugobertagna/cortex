@@ -20,11 +20,18 @@ Services : `cortex` (Cortex), `cortex-display` (écran virtuel `:20`), `cortex-c
 
 Les réponses sont dites par **Piper** ([OHF-Voice/piper1-gpl](https://github.com/OHF-Voice/piper1-gpl)), une synthèse
 vocale libre qui tourne sur la VM, sans service payant et sans envoyer le texte ailleurs. `setup.sh` l'installe
-(`~/.cortex/piper`, paquet `piper-tts[http]`) avec la voix française `fr_FR-siwis-medium` (féminine, licence CC BY 4.0).
-Autre voix : `CORTEX_VOICE=fr_FR-tom-medium` (masculine) devant `setup.sh` :
-`ssh oracle-vm 'sudo CORTEX_VOICE=fr_FR-tom-medium bash -s' < scripts/vm/setup.sh`. Essai :
+(`~/.cortex/piper`, paquet `piper-tts[http]`) avec la voix d'homme française `fr_FR-tom-medium`.
+Autre voix : `CORTEX_VOICE=fr_FR-siwis-medium` (féminine) devant `setup.sh` :
+`ssh oracle-vm 'sudo CORTEX_VOICE=fr_FR-siwis-medium bash -s' < scripts/vm/setup.sh`. Essai :
 `ssh oracle-vm "curl -s -X POST -H 'Content-Type: application/json' -d '{\"text\":\"Bonjour\"}' 127.0.0.1:5050/synthesize | wc -c"`.
 Si le service est arrêté, le téléphone reprend sa propre voix.
+
+## L'oreille de Cortex
+
+En mode vocal, ce que tu dis est reconnu par **Whisper** ([faster-whisper](https://github.com/SYSTRAN/faster-whisper)),
+sur la VM, hors ligne : service `cortex-ears` (`scripts/vm/stt_server.py`, 127.0.0.1:5051, `~/.cortex/whisper`), modèle
+`small` en int8 (`CORTEX_STT_MODEL=base` devant `setup.sh` pour plus de vitesse, `medium` pour plus de justesse).
+Rien n'est écrit dans un journal. Si le service est arrêté, le téléphone reprend sa propre reconnaissance.
 
 ## Réglages à faire une fois (par toi)
 

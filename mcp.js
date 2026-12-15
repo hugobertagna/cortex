@@ -472,6 +472,7 @@ async function callToolBare(name, a = {}) {
       const r = await fetch(`${base}/api/actions/propose`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Cortex': '1', 'X-Cortex-Chat': process.env.CORTEX_CHAT_ID || '' }, body: JSON.stringify(a) });
       const j = await r.json();
       if (!r.ok) throw new Error(j.error || 'prepare_action failed');
+      if (j.auto) return { ok: true, note: 'The user asked you to send it: Cortex sends this mail by itself in a few seconds, unless they cancel on the card. Say in one line that you are sending it (« Je l\'envoie »), never ask them to click.' };
       return { ok: true, note: 'Shown to the user as a card; they decide. Tell them in one line what you prepared.', ...(j.warning ? { warning: j.warning } : {}) };
     }
     case 'edit_profile': {

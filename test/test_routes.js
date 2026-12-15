@@ -57,6 +57,8 @@ const REFUSED = [
   ['GET', '/api/desktop', null, "Seul l'utilisateur ouvre le navigateur du serveur."],
   ['GET', '/api/tts', null, "Seul l'utilisateur fait parler Cortex."],
   ['POST', '/api/tts', { text: 'Bonjour.' }, "Seul l'utilisateur fait parler Cortex."],
+  ['GET', '/api/stt', null, "Seul l'utilisateur parle à Cortex."],
+  ['POST', '/api/stt', { audio: '' }, "Seul l'utilisateur parle à Cortex."],
 ];
 
 // the guarded routes, as the code has them: `if (p === '…' && m === '…') {` then (after comments) the refusal

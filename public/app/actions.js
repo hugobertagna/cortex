@@ -133,9 +133,11 @@ function actionCard(a) {
       <input data-f="subject" value="${esc(a.subject)}" aria-label="Objet" placeholder="Objet" style="margin-top:4px">
       <textarea data-f="body" aria-label="Texte">${esc(a.body)}</textarea>
       ${a.files?.length ? `<div class="psugg-files">${a.files.map((f) => `<span>Joint : ${esc(f.name)} · ${fmtSize(f.size)}</span>`).join('')}</div>` : ''}
-      ${a.unknown?.length ? `<div class="warn">⚠ Tu n'as jamais écrit à ${esc(a.unknown.join(', '))}. Vérifie l'adresse.</div>` : ''}${actBlocked(a)}
-      <div class="psugg-actions">${a.canSend ? '<button data-act="send" class="go">Envoyer</button><button data-act="draft">Brouillon</button>' : ''}<button data-act="copy">Copier</button>${ignore}</div></div>`;
+      ${a.unknown?.length ? `<div class="warn">⚠ Tu n'as jamais écrit à ${esc(a.unknown.join(', '))}. Vérifie l'adresse.</div>` : ''}${actBlocked(a)}${a.autoAt ? `<div class="warn">Envoi demandé : il part dans <b data-left="${a.autoAt}">${Math.max(0, Math.ceil((a.autoAt - Date.now()) / 1000))}</b> s.</div>` : ''}${a.autoError ? `<div class="warn">L'envoi direct a échoué : ${esc(a.autoError)}</div>` : ''}
+      <div class="psugg-actions">${a.autoAt ? '<button data-act="cancel-auto" class="go">Annuler l\'envoi</button>' : a.canSend ? '<button data-act="send" class="go">Envoyer</button><button data-act="draft">Brouillon</button>' : ''}<button data-act="copy">Copier</button>${ignore}</div></div>`;
 }
+// le compte à rebours d'un envoi direct (data-left = l'heure du départ)
+setInterval(() => { for (const el of document.querySelectorAll('[data-left]')) el.textContent = String(Math.max(0, Math.ceil((Number(el.dataset.left) - Date.now()) / 1000))); }, 500);
 function renderActions() {
   const box = $('#aiActions');
   // a card being edited or counting down before sending is never redrawn under the user's hands, nor one
@@ -234,7 +236,11 @@ $('#aiActions').addEventListener('click', async (e) => {
       await navigator.clipboard.writeText(`À : ${field('to')}\nObjet : ${field('subject')}\n\n${field('body')}`);
       toast('Copié');
     } else if (act === 'send') sendMailCard(card, a, b, b.dataset.confirm === '1');
-    else if (act === 'note') {
+    else if (act === 'cancel-auto') { // l'envoi direct arrêté : la carte reste, à valider au doigt
+      b.disabled = true;
+      await api('/api/actions/cancel-send', { method: 'POST', body: { id: a.id } });
+      toast('Envoi annulé : le mail attend sur la carte.');
+    } else if (act === 'note') {
       b.disabled = true;
       const r = await api('/api/actions/note', { method: 'POST', body: { id: a.id, title: field('title'), folder: field('folder'), body: field('body') } });
       await loadNotes();

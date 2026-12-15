@@ -3,7 +3,7 @@
 #   ssh oracle-vm 'sudo bash -s' < scripts/vm/setup.sh
 # Ce qu'il fait : Node 22, rclone, Tailscale, Chrome, Xvfb + x11vnc (écran virtuel du Chrome de l'assistant),
 # l'utilisateur « cortex » (sans sudo), le dépôt (branche develop) et les services systemd. Aucun port public :
-# Cortex sur 127.0.0.1:4747, x11vnc sur 127.0.0.1:5900, xrdp sur 127.0.0.1:3389, la voix (Piper) sur 127.0.0.1:5050.
+# Cortex sur 127.0.0.1:4747, x11vnc sur 127.0.0.1:5900, xrdp sur 127.0.0.1:3389, la voix (Piper) sur 127.0.0.1:5050, l'oreille (Whisper) sur 127.0.0.1:5051.
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
 [ "$(uname -m)" = aarch64 ] || { echo "VM ARM64 attendue"; exit 1; }
@@ -88,17 +88,25 @@ fi
 
 # la voix de Cortex : Piper (synthèse vocale libre, hors ligne, paquet ARM64 officiel) et une voix française,
 # servis sur 127.0.0.1:5050 (service cortex-voice) ; Cortex s'en sert par lib/tts.js
-VOICE="${CORTEX_VOICE:-fr_FR-siwis-medium}"
+VOICE="${CORTEX_VOICE:-fr_FR-tom-medium}" # une voix d'homme ; fr_FR-siwis-medium pour une voix de femme
 sudo -u cortex bash -c "mkdir -p ~/.cortex/piper/voices && cd ~/.cortex/piper && { [ -x venv/bin/python ] || python3 -m venv venv; } \
   && venv/bin/pip install -q --upgrade 'piper-tts[http]' \
   && { [ -f voices/$VOICE.onnx ] || venv/bin/python -m piper_tts.download_voices --download-dir voices $VOICE; }"
 sed "s/-m fr_FR-siwis-medium/-m $VOICE/" /home/cortex/cortex/scripts/vm/cortex-voice.service > /etc/systemd/system/cortex-voice.service
 
+# l'oreille de Cortex : la reconnaissance de la parole Whisper (faster-whisper), hors ligne, servie sur 127.0.0.1:5051
+# (service cortex-ears, scripts/vm/stt_server.py) ; le modèle (CORTEX_STT_MODEL, « small » par défaut) est téléchargé ici
+STT_MODEL="${CORTEX_STT_MODEL:-small}"
+sudo -u cortex bash -c "mkdir -p ~/.cortex/whisper/models && cd ~/.cortex/whisper && { [ -x venv/bin/python ] || python3 -m venv venv; } \
+  && venv/bin/pip install -q --upgrade faster-whisper \
+  && venv/bin/python -c \"from faster_whisper import WhisperModel; WhisperModel('$STT_MODEL', device='cpu', compute_type='int8', download_root='models')\""
+sed "s/CORTEX_STT_MODEL=small/CORTEX_STT_MODEL=$STT_MODEL/" /home/cortex/cortex/scripts/vm/cortex-ears.service > /etc/systemd/system/cortex-ears.service
+
 install -m 644 /home/cortex/cortex/scripts/vm/cortex.service /home/cortex/cortex/scripts/vm/cortex-display.service \
   /home/cortex/cortex/scripts/vm/cortex-chrome.service /home/cortex/cortex/scripts/vm/cortex-vnc.service /etc/systemd/system/
 systemctl daemon-reload
-systemctl enable --now cortex-display cortex-vnc cortex-chrome cortex-voice cortex >/dev/null
-systemctl restart cortex-voice
+systemctl enable --now cortex-display cortex-vnc cortex-chrome cortex-voice cortex-ears cortex >/dev/null
+systemctl restart cortex-voice cortex-ears
 sleep 3
-systemctl is-active cortex-display cortex-vnc cortex-chrome cortex-voice cortex
+systemctl is-active cortex-display cortex-vnc cortex-chrome cortex-voice cortex-ears cortex
 ss -tlnp | awk 'NR>1 {print $4}' | sort -u

@@ -56,7 +56,18 @@ function empty() {
       <button data-q="Qu'est-ce que j'ai de prévu cette semaine ?">Qu'est-ce que j'ai de prévu cette semaine ?</button>
       <button data-q="Suis-je éligible à une aide pour mon logement ?">Suis-je éligible à une aide pour mon logement ?</button>
       <button data-q="Prépare un mail pour décaler mon prochain rendez-vous">Prépare un mail pour décaler mon prochain rendez-vous</button>
-    </div></div>`;
+    </div><div class="recent" hidden></div></div>`;
+  recentChats();
+}
+// the last conversations, under the welcome of the assistant: one tap opens one again (all in « Conversations »)
+async function recentChats() {
+  let r;
+  try { r = await fetch('/api/ai/chats?q=').then((x) => (x.ok ? x.json() : null)); } catch { return; }
+  const box = log.querySelector('.empty .recent');
+  const list = (r?.chats || []).slice(0, 4);
+  if (!box || !list.length) return;
+  box.innerHTML = `<h2>Reprendre une conversation</h2>${list.map((c) => `<button type="button" data-open="${esc(c.id)}"><b>${esc(c.title)}</b><small>${esc(dayTime(c.updated))}</small></button>`).join('')}<button type="button" class="all" data-allchats>Toutes les conversations</button>`;
+  box.hidden = false;
 }
 
 // ---------- voix : lecture des réponses ----------
@@ -73,6 +84,8 @@ function setSpeak(on) {
 const vout = { piper: null, queue: [], playing: false, gen: 0, audio: new Audio() };
 async function checkPiper() {
   try { const r = await fetch('/api/tts'); vout.piper = r.ok && (await r.json()).available === true; } catch { vout.piper = false; }
+  // l'oreille de Cortex (Whisper sur le serveur) : bien plus fiable que la reconnaissance du téléphone
+  try { const r = await fetch('/api/stt'); vout.stt = r.ok && (await r.json()).available === true; } catch { vout.stt = false; }
   return vout.piper;
 }
 function synthSpeak(text) {
@@ -321,8 +334,8 @@ function cardHtml(a) {
   }
   return `${open}<div class="k">${a.reply ? 'Réponse' : 'Mail'}${a.from ? ` · depuis ${esc(a.from)}` : ''}</div>À : ${esc(a.to)}${a.cc ? `<br>Copie : ${esc(a.cc)}` : ''}<br><b>${esc(a.subject)}</b><div style="white-space:pre-wrap;margin-top:4px">${esc(a.body)}</div>
       ${a.files && a.files.length ? `<div class="k" style="margin-top:6px">Joint : ${a.files.map((f) => esc(f.name)).join(', ')}</div>` : ''}
-      ${a.unknown && a.unknown.length ? `<div class="warn">⚠ Tu n'as jamais écrit à ${esc(a.unknown.join(', '))}. Vérifie l'adresse.</div>` : ''}${blocked}
-      <div class="row">${a.canSend ? '<button data-act="send" class="go">Envoyer</button><button data-act="draft">Brouillon</button>' : ''}<button data-act="copy">Copier</button>${ignore}</div></div>`;
+      ${a.unknown && a.unknown.length ? `<div class="warn">⚠ Tu n'as jamais écrit à ${esc(a.unknown.join(', '))}. Vérifie l'adresse.</div>` : ''}${blocked}${a.autoAt ? `<div class="warn">Envoi demandé : il part dans <b data-left="${a.autoAt}">${Math.max(0, Math.ceil((a.autoAt - Date.now()) / 1000))}</b> s.</div>` : ''}${a.autoError ? `<div class="warn">L'envoi direct a échoué : ${esc(a.autoError)}</div>` : ''}
+      <div class="row">${a.autoAt ? '<button data-act="cancel-auto" class="go">Annuler l\'envoi</button>' : a.canSend ? '<button data-act="send" class="go">Envoyer</button><button data-act="draft">Brouillon</button>' : ''}<button data-act="copy">Copier</button>${ignore}</div></div>`;
 }
 // plusieurs changements d'agenda (les horaires des matchs d'une saison…) : un appui les valide tous
 const readyUpdates = () => state.actions.filter((a) => a.type === 'event_update' && !a.blocked);
@@ -334,6 +347,8 @@ function allBarHtml() {
   return `<div class="card" data-aid="all"><div class="k">Agenda · ${allBusy ? 'modification en cours' : `${ready.length} changements prêts`}</div>Relis les cartes ci-dessous, puis valide-les une par une ou toutes d'un coup.
       <div class="row"><button data-act-all="event_update" class="go"${allBusy ? ' disabled' : ''}>${allBusy ? 'Modification…' : `Tout modifier (${ready.length})`}</button></div></div>`;
 }
+// le compte à rebours d'un envoi direct (data-left = l'heure du départ)
+setInterval(() => { for (const el of document.querySelectorAll('[data-left]')) el.textContent = String(Math.max(0, Math.ceil((Number(el.dataset.left) - Date.now()) / 1000))); }, 500);
 function renderActions() {
   // une carte en train de compter avant l'envoi reste en place
   const counting = new Map([...log.querySelectorAll('.card[data-sending]')].map((c) => [c.dataset.aid, c]));
@@ -376,6 +391,9 @@ log.addEventListener('click', async (e) => {
   const chip = e.target.closest('[data-q]');
   if (chip) return send(chip.dataset.q);
   if (e.target.closest('[data-voice]')) return openVoice();
+  const old = e.target.closest('.recent [data-open]');
+  if (old) return openChat(old.dataset.open);
+  if (e.target.closest('[data-allchats]')) return showConvs();
   const all = e.target.closest('button[data-act-all]');
   if (all) {
     if (allBusy) return;
@@ -415,6 +433,11 @@ log.addEventListener('click', async (e) => {
       await navigator.clipboard.writeText(`À : ${a.to}\nObjet : ${a.subject}\n\n${a.body}`);
       toast('Copié');
     } else if (act === 'send') sendCard(card, a, b);
+    else if (act === 'cancel-auto') { // l'envoi direct arrêté : la carte reste, à valider au doigt
+      b.disabled = true;
+      await post('/api/actions/cancel-send', { id: a.id });
+      toast("Envoi annulé : le mail attend sur la carte.");
+    }
     else if (act === 'note') {
       b.disabled = true;
       const r = await post('/api/actions/note', { id: a.id });
@@ -466,7 +489,7 @@ function sendState() {
   $('#send').disabled = state.view === 'chat' ? state.busy : state.view === 'notes' ? Boolean(state.capturing || state.keeping) : false;
   keepState();
 }
-// the tabs at the bottom: the one on screen lit (« Historique » while the list of conversations is open)
+// the tabs at the bottom: the one on screen lit (« Conversations » while the list of conversations is open)
 function markTabs() {
   const on = convState.open ? 'chats' : { chat: 'chatTab', day: 'today', notes: 'notesBtn' }[state.view];
   for (const id of ['chatTab', 'today', 'notesBtn', 'chats']) {
@@ -1609,7 +1632,7 @@ document.addEventListener('focusout', () => setTimeout(() => { if (!typing(docum
 // Tu parles, Cortex envoie dès que tu te tais, lit sa réponse phrase par phrase pendant qu'elle arrive, puis réécoute.
 // Toucher la bulle : t'écouter tout de suite (et couper la parole à Cortex), ou envoyer ce que tu as dit. Les
 // échanges restent dans la conversation à l'écrit ; une carte préparée (mail, agenda…) attend ton doigt, jamais ta voix.
-const vo = { open: false, rec: null, heard: '', misses: 0, gen: 0, spoken: 0, until: 0, lock: null, watch: null, hands: store.get('cortexHands') !== '0' };
+const vo = { open: false, cap: null, tick: 0, rec: null, heard: '', misses: 0, gen: 0, spoken: 0, until: 0, lock: null, watch: null, hands: store.get('cortexHands') !== '0' };
 const vEl = $('#voice');
 const PHASE = { idle: 'Touche pour parler', listen: "Je t'écoute…", think: 'Je réfléchis…', speak: 'Je réponds… touche pour me couper' };
 const ORB = { idle: 'Parler', listen: "J'ai fini de parler", think: 'Annuler la question', speak: 'Couper la parole et parler' };
@@ -1626,8 +1649,9 @@ function vHands(on) {
   $('#vmode').textContent = on ? 'Mains libres : je réécoute après chaque réponse' : 'Touche la bulle pour chaque question';
 }
 function vLock() { if (vo.open && navigator.wakeLock && document.visibilityState === 'visible') navigator.wakeLock.request('screen').then((l) => { vo.lock = l; }).catch(() => {}); }
+const micOk = () => Boolean(vout.stt && window.MediaRecorder && navigator.mediaDevices?.getUserMedia);
 function openVoice() {
-  if (!Rec) { toast('Le mode vocal a besoin de la reconnaissance de la parole : Chrome sur Android, Safari sur iPhone.', 5000); return; }
+  if (!Rec && !micOk()) { toast('Le mode vocal a besoin de la reconnaissance de la parole : Chrome sur Android, Safari sur iPhone.', 5000); return; }
   if (vo.open) return;
   closeMenu();
   unlockVoice();
@@ -1649,6 +1673,8 @@ function closeVoice() {
   vo.gen++;
   clearInterval(vo.watch);
   if (vo.rec) { vo.rec.onend = null; try { vo.rec.abort(); } catch { /* déjà arrêtée */ } vo.rec = null; }
+  capStop(false);
+  micClose();
   stopSpeaking();
   vo.lock?.release().catch(() => {});
   vo.lock = null;
@@ -1656,11 +1682,114 @@ function closeVoice() {
   dropLayer('voice');
   stick(true);
 }
+// ----- l'écoute par Whisper : le micro reste ouvert toute la conversation, la page repère quand tu parles puis quand
+// tu te tais, et envoie l'enregistrement au serveur (lib/stt.js). Pendant que Cortex parle, rien n'est enregistré.
+const mic = { stream: null, ctx: null, an: null, buf: null };
+async function micOpen() {
+  if (mic.stream?.active) { mic.ctx?.resume?.(); return; }
+  mic.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+  const AC = window.AudioContext || window.webkitAudioContext;
+  mic.ctx = new AC();
+  mic.an = mic.ctx.createAnalyser();
+  mic.an.fftSize = 1024;
+  mic.ctx.createMediaStreamSource(mic.stream).connect(mic.an);
+  mic.buf = new Float32Array(mic.an.fftSize);
+  mic.ctx.resume?.();
+}
+function micClose() {
+  for (const t of mic.stream?.getTracks() || []) t.stop();
+  mic.ctx?.close?.().catch(() => {});
+  Object.assign(mic, { stream: null, ctx: null, an: null, buf: null });
+}
+function micLevel() {
+  if (!mic.an) return 0;
+  mic.an.getFloatTimeDomainData(mic.buf);
+  let sum = 0;
+  for (const v of mic.buf) sum += v * v;
+  return Math.sqrt(sum / mic.buf.length);
+}
+// arrêter l'enregistrement en cours : keep = l'envoyer pour la transcription, sinon le jeter
+function capStop(keep) {
+  clearInterval(vo.tick);
+  $('#vorb').style.removeProperty('--lvl');
+  const c = vo.cap;
+  if (!c) return;
+  vo.cap = null;
+  c.keep = keep;
+  try { c.rec.stop(); } catch { /* déjà arrêté */ }
+}
+const blobB64 = (blob) => new Promise((resolve, reject) => {
+  const fr = new FileReader();
+  fr.onload = () => resolve(String(fr.result).split(',')[1] || '');
+  fr.onerror = () => reject(fr.error);
+  fr.readAsDataURL(blob);
+});
+function vMiss(text) {
+  if (vo.hands && ++vo.misses < 3) vListen(); else vPhase('idle', text);
+}
+async function vListenMic(gen) {
+  try { await micOpen(); } catch (err) {
+    if (gen !== vo.gen) return;
+    vPhase('idle', err?.name === 'NotAllowedError' ? 'Autorise le micro pour Cortex (réglages du navigateur), puis touche la bulle.' : 'Micro indisponible. Touche pour réessayer.');
+    return;
+  }
+  if (gen !== vo.gen || !vo.open || vo.cap) return;
+  const type = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm', 'audio/ogg;codecs=opus'].find((t) => MediaRecorder.isTypeSupported?.(t)) || '';
+  let rec;
+  try { rec = new MediaRecorder(mic.stream, type ? { mimeType: type } : undefined); } catch { vPhase('idle', "Le téléphone refuse d'enregistrer. Touche pour réessayer."); return; }
+  const chunks = [];
+  const cap = { rec, keep: false, speech: false };
+  vo.cap = cap;
+  rec.ondataavailable = (e) => { if (e.data?.size) chunks.push(e.data); };
+  rec.onstop = async () => {
+    if (!cap.keep || gen !== vo.gen || !vo.open) return;
+    if (!cap.speech) { vMiss("Je n'ai rien entendu. Touche pour parler."); return; }
+    vPhase('think', 'Je t\'ai entendu, je transcris…');
+    let text = '';
+    try {
+      const audio = await blobB64(new Blob(chunks, { type: rec.mimeType || type || 'audio/webm' }));
+      text = (await post('/api/stt', { audio })).text || '';
+    } catch (err) {
+      if (gen !== vo.gen) return;
+      if (err.status === 503) { vout.stt = false; vPhase('idle', 'Reconnaissance du serveur indisponible : je passe à celle du téléphone. Touche pour parler.'); return; }
+      vPhase('idle', `${said(err).message} Touche pour réessayer.`);
+      return;
+    }
+    if (gen !== vo.gen || !vo.open) return;
+    if (!text.trim()) { vMiss("Je n'ai pas compris. Touche pour répéter."); return; }
+    $('#vyou').textContent = text;
+    vAsk(text.trim());
+  };
+  rec.start(250);
+  vPhase('listen');
+  $('#vyou').textContent = '';
+  // le bruit de fond mesuré au début, puis : la parole = au-dessus du bruit plus de ~150 ms ; la fin = 1,2 s de silence
+  const t0 = Date.now();
+  let noise = 0;
+  let samples = 0;
+  let loud = 0;
+  let last = 0;
+  vo.tick = setInterval(() => {
+    if (vo.cap !== cap) { clearInterval(vo.tick); return; }
+    const lvl = micLevel();
+    const now = Date.now();
+    $('#vorb').style.setProperty('--lvl', String(Math.min(1, lvl * 12).toFixed(2)));
+    if (!cap.speech && (now - t0 < 400 || lvl < noise * 1.5)) { noise = (noise * samples + lvl) / (samples + 1); samples = Math.min(samples + 1, 40); }
+    const over = lvl > Math.max(0.012, noise * 2.6);
+    if (over) { loud++; last = now; } else loud = 0;
+    if (!cap.speech && loud >= 3 && now - t0 > 300) { cap.speech = true; vPhase('listen', "Je t'écoute… (je réponds quand tu te tais)"); }
+    if (cap.speech && now - last > 1200) capStop(true);
+    else if (!cap.speech && now - t0 > 20000) capStop(true); // personne ne parle : on s'arrête
+    else if (now - t0 > 60000) capStop(true);
+  }, 50);
+}
 function vListen() {
   if (!vo.open) return;
   stopSpeaking();
   clearInterval(vo.watch);
-  vo.gen++;
+  const gen = ++vo.gen;
+  if (micOk()) { if (!vo.cap) vListenMic(gen); return; }
+  if (!Rec) { vPhase('idle', 'Reconnaissance de la parole indisponible.'); return; }
   if (vo.rec) return;
   const r = new Rec();
   vo.rec = r;
@@ -1710,7 +1839,8 @@ async function vAsk(text) {
   const gen = ++vo.gen;
   vo.spoken = 0;
   vo.until = 0;
-  const cards = state.actions.length;
+  const toValidate = () => state.actions.filter((a) => !a.autoAt).length; // un mail qui part seul n'attend pas ton doigt
+  const cards = toValidate();
   $('#vbot').innerHTML = '';
   $('#vcards').hidden = true;
   vPhase('think');
@@ -1729,20 +1859,24 @@ async function vAsk(text) {
     quiet = busy ? 0 : quiet + 1;
     if (quiet < 2) return;
     clearInterval(vo.watch);
-    const added = state.actions.length - cards;
+    const added = toValidate() - cards;
     if (added > 0) {
       // une carte à valider : elle se valide au doigt, on s'arrête là
       $('#vcardsText').textContent = added > 1 ? `${added} cartes attendent ta validation.` : 'Une carte attend ta validation.';
       $('#vcards').hidden = false;
       vPhase('idle', 'Touche pour continuer à parler');
-    } else if (vo.hands && !r.error) vListen();
+    } else if (vo.hands && !r.error) setTimeout(() => { if (gen === vo.gen && vo.open) vListen(); }, 350); // le haut-parleur libéré d'abord
     else vPhase('idle');
   }, 350);
 }
 $('#vorb').addEventListener('click', () => {
   unlockVoice();
   const p = vEl.dataset.phase;
-  if (p === 'listen') { try { vo.rec?.stop(); } catch { /* déjà arrêtée */ } return; } // envoyé tel quel
+  if (p === 'listen') { // envoyé tel quel
+    if (vo.cap) { vo.cap.speech = true; capStop(true); return; }
+    try { vo.rec?.stop(); } catch { /* déjà arrêtée */ }
+    return;
+  }
   if (p === 'think' && state.busy) state.ctrl?.abort();
   vo.misses = 0;
   vListen();

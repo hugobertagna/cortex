@@ -1,0 +1,16 @@
+[Unit]
+Description=L'oreille de Cortex (reconnaissance de la parole Whisper, local seulement)
+After=network.target
+
+[Service]
+User=cortex
+WorkingDirectory=/home/cortex/.cortex/whisper
+# 127.0.0.1:5051 seulement ; Cortex lui parle par lib/stt.js (CORTEX_STT_URL). Modèle : CORTEX_STT_MODEL
+Environment=CORTEX_STT_MODEL=small CORTEX_STT_DIR=/home/cortex/.cortex/whisper/models HF_HUB_OFFLINE=1
+ExecStart=/home/cortex/.cortex/whisper/venv/bin/python /home/cortex/cortex/scripts/vm/stt_server.py
+Restart=always
+RestartSec=5
+Nice=-2
+
+[Install]
+WantedBy=multi-user.target
