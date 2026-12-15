@@ -63,6 +63,30 @@ const cal = { account: 'icloud', calendar: 'Travail', label: 'Travail', id: null
   assert.strictEqual(r3.proposed, 1);
   assert.strictEqual(store.list().at(-1).why, "c'est toi qui l'as écrit");
 
+  // ---------- avant de créer : tous les agendas regardés (findSame) ----------
+  const fs1 = future(30, 14); const fe1 = future(30, 15);
+  const agenda = [{ uid: 'g1', calendar: 'Google', start: fs1, end: fe1, summary: 'Coupe homme', location: 'Salon Emotif' }];
+  assert.ok(L.findSame({ title: 'Coiffeur Emotif', start: fs1, end: fe1 }, agenda).same, 'un mot du lieu suffit');
+  assert.ok(L.findSame({ title: 'Rendez-vous', start: future(30, 14, 2), end: future(30, 15, 1) }, agenda).same, 'mêmes heures, titres différents : le même');
+  assert.ok(L.findSame({ title: 'Banque', start: fs1, end: future(30, 14, 30) }, agenda).clash, 'autre chose à la même heure : à décider');
+  assert.deepStrictEqual(L.findSame({ title: 'Banque', start: future(30, 16), end: future(30, 17) }, agenda), {});
+  assert.ok(L.findSame({ title: 'Anniversaire Lionel', start: future(30, 0).slice(0, 10), allDay: true }, [{ start: future(30, 0).slice(0, 10), allDay: true, summary: 'Anniv Lionel' }]).same, 'journée entière');
+  assert.match(L.sameLabel(agenda[0]), /^déjà dans l'agenda « Google » : « Coupe homme »/);
+  // le routage : le même → rien d'écrit ; autre chose à la même heure → une carte
+  const w0 = written.length;
+  const fresh = { ...deps, freshEvents: async () => agenda };
+  await L.route([{ type: 'event', title: 'Coiffeur Emotif', start: fs1, end: fe1, source: 'n1', sure: true }], fresh);
+  assert.strictEqual(written.length, w0, 'déjà dans Google : pas recréé');
+  assert.match(store.history()[0].label, /déjà dans l'agenda « Google »/);
+  const rc = await L.route([{ type: 'event', title: 'Banque', start: fs1, end: future(30, 14, 30), source: 'n2', sure: true }], fresh);
+  assert.strictEqual(written.length, w0);
+  assert.strictEqual(rc.proposed, 1);
+  assert.match(store.list().at(-1).why, /il y a déjà « Coupe homme » à cette heure dans l'agenda « Google »/);
+  // la carte validée par l'utilisateur : regardée aussi, rien d'écrit quand c'est déjà là
+  const cardId = store.list().at(-1).id;
+  const acc = await L.acceptCard(cardId, { store, calendar: deps.calendar, write: deps.write, addTask: deps.addTask, changes: { start: fs1, end: fe1, title: 'Coupe Emotif' }, freshEvents: async () => agenda });
+  assert.ok(acc.already && written.length === w0, 'carte acceptée mais déjà là : rien de créé');
+
   // ---------- la lecture des mails : l'annulation est comprise ----------
   const when = future(9, 18, 30).slice(0, 16);
   const got = D.parseActions(JSON.stringify([{ type: 'cancel', title: 'Annulation rdv Emotif', start: when, source: 'x' }, { type: 'cancel', title: '', start: when, source: 'x' }]), ['x']);
@@ -71,5 +95,14 @@ const cal = { account: 'icloud', calendar: 'Travail', label: 'Travail', id: null
   const srv = fs.readFileSync(path.join(repo, 'server.js'), 'utf8');
   assert.ok(/mailDedupe\(\{ store: mailActions, events: agendaEvents\(\), remove: removeAdded \}\)/.test(srv));
   assert.ok(/fromMe: mailFromMe, remove: removeAdded/.test(srv));
+  // une seule lecture des mails : le serveur la signale dans .cortex.json, les PC s'abstiennent
+  assert.ok(/if \(!serverMode\) deducer.readsElsewhere = mailOnServer;/.test(srv));
+  assert.ok(/freshEvents: freshAgenda/.test(srv), 'le routage relit tous les agendas avant de créer');
+  const dd = new D.Deducer({ items: new Map(), notes: new Map(), root: dir }, { promptText: () => '', fichesText: () => '' }, { dir, complete: async () => '[]' });
+  dd.setEnabled(true);
+  dd.readsElsewhere = () => true;
+  assert.strictEqual(dd.dueAfterSync(), false, 'le serveur lit : ce PC ne lance rien');
+  assert.deepStrictEqual((await dd.run()).skipped, 'elsewhere');
+  assert.strictEqual(dd.status().elsewhere, true);
   console.log('mail dedupe: OK');
 })().catch((e) => { console.error(e); process.exit(1); }).finally(() => fs.rmSync(dir, { recursive: true, force: true }));

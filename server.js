@@ -121,6 +121,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   const VAULT_DIR = path.resolve(vaultDir || path.join(__dirname, 'vault'));
   // mode serveur : les secrets des comptes sous la clé maîtresse (lib/master-key.js), verrouillée jusqu'à la connexion
   const masterKey = serverMode ? new MasterKey({ dir: dataDir(VAULT_DIR) }) : null;
+  if (masterKey?.unlockFromKeep()) log('Clé des secrets relue (« rester déverrouillé » choisi) : comptes et mails repartent sans connexion.');
   if (masterKey) require('./lib/secrets').useMasterKey(masterKey);
   let PORT = Number(port);
   // sources saved as absolute paths (older Cortex) become portable: "OneDrive personnel → X" or "this PC: D:/X"
@@ -177,12 +178,39 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   const removeAdded = (undo) => accounts.eventWrite(undo.account, 'delete', { uid: undo.uid, ref: undo.ref || null });
   // Google Agenda shows Gmail's bookings late: a copy Cortex wrote meanwhile is removed (lib/mail-actions.js dedupe)
   const agendaEvents = () => [...vault.items.values()].filter((it) => it.kind === 'event' && it.event).map((it) => it.event);
+  // every agenda read again now (Gmail may just have added a booking to Google Agenda itself), then all their
+  // events: what is looked at before Cortex creates an appointment (lib/mail-actions.js findSame). Two calls at
+  // once share the same reading
+  let agendaRead = null;
+  const freshAgenda = () => {
+    if (!agendaRead) {
+      agendaRead = (async () => {
+        for (const a of accounts.list()) if (['gcal', 'ics', 'caldav', 'outlook'].includes(a.type)) await accounts.sync(a.id).catch(() => {});
+        return agendaEvents();
+      })().finally(() => { agendaRead = null; });
+    }
+    return agendaRead;
+  };
   setInterval(async () => {
     try {
       const gone = await mailDedupe({ store: mailActions, events: agendaEvents(), remove: removeAdded });
       if (gone.length) broadcast({ type: 'mail-actions', pending: mailActions.list(), added: gone.map((t) => `doublon retiré : « ${t} »`) });
     } catch (e) { console.error('mail actions, doublons:', e.message); }
   }, 10 * 60e3).unref();
+  // ---------- who reads the mails: the user's server when it does (always on), else each PC that has it on ----------
+  // The server, its reading on, writes « mailReader: "server" » in the folder of notes' .cortex.json (synced): the
+  // PCs then never read the mails themselves (nothing found, added or proposed twice). Its reading off, it removes it.
+  const cfgPath = path.join(VAULT_DIR, '.cortex.json');
+  const cfgRead = () => { try { return JSON.parse(fs.readFileSync(cfgPath, 'utf8')); } catch { return {}; } };
+  const mailOnServer = () => cfgRead().mailReader === 'server';
+  const markMailReader = () => {
+    if (!serverMode) return;
+    const on = deducer.status().enabled;
+    const cfg = cfgRead();
+    if (on === (cfg.mailReader === 'server')) return;
+    if (on) cfg.mailReader = 'server'; else delete cfg.mailReader;
+    try { fs.writeFileSync(cfgPath, JSON.stringify(cfg, null, 2) + '\n'); } catch (e) { console.error('lecture des mails, réglage:', e.message); }
+  };
   // ---------- facts from the mails (off by default, per PC): lib/deduce.js ----------
   const deducer = new Deducer(vault, profile, {
     dir: dataDir(VAULT_DIR), complete: (o) => aiClaude.complete(o),
@@ -191,11 +219,8 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     // appointments, tasks, expenses of the mails: to their place, or a card (lib/mail-actions.js)
     onActions: async (acts) => {
       const calendar = actionsLib.pickCalendar(actionsLib.writableCalendars(accounts.list()), accounts.favoriteCalendar());
-      const agendaNow = () => [...vault.items.values()].filter((it) => it.kind === 'event' && it.event).map((it) => it.event);
-      // the agendas read again first: Gmail may just have added the ticket itself to Google Agenda
-      const freshEvents = async () => { for (const a of accounts.list()) if (['gcal', 'ics', 'caldav', 'outlook'].includes(a.type)) await accounts.sync(a.id).catch(() => {}); return agendaNow(); };
       const r = await mailRoute(acts, {
-        store: mailActions, calendar, events: agendaNow(), freshEvents, now: Date.now(),
+        store: mailActions, calendar, events: agendaEvents(), freshEvents: freshAgenda, now: Date.now(),
         subjectOf: (id) => vault.items.get(id)?.mail?.subject || '',
         fromMe: mailFromMe, remove: removeAdded,
         write: (cal, ev) => accounts.eventWrite(cal.account, 'create', { ev: actionsLib.cleanAction({ type: 'event', ...ev }), calendarId: cal.id || null }),
@@ -205,6 +230,8 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       return r;
     },
   });
+  if (!serverMode) deducer.readsElsewhere = mailOnServer;
+  markMailReader();
   // ---------- facts from the documents of the volumes, each one only once the user said yes: lib/learn-docs.js ----------
   const learner = new DocLearner(vault, profile, { dir: dataDir(VAULT_DIR), complete: (o) => aiClaude.complete(o), ocr: { installed: () => ocr.isInstalled(), recognize: (id) => ocrQueue.recognize(id) }, driveText: async (it) => (await accounts.driveRead({ id: it.id, max: 8000 })).text, ...(process.env.CORTEX_LEARN_DELAY_MS ? { delayMs: Number(process.env.CORTEX_LEARN_DELAY_MS) } : {}) });
   // the interview "Compléter mon profil": the only chats allowed to write the profile (lib/interview.js)
@@ -293,12 +320,12 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   // a mail during a pass is read right after it (lib/mail-watch.js coalesce), never an hour later
   const readNewMails = require('./lib/mail-watch').coalesce(() => runDeduce());
   const watchMails = () => {
-    const on = deducer.status().enabled;
+    const on = deducer.status().enabled && !deducer.elsewhere();
     if (on) accounts.watchMail(readNewMails);
     else if (watching) accounts.stopWatch();
     watching = on;
   };
-  const deduceChanged = () => { broadcast({ type: 'deduce', ...deducer.status() }); if (watching !== null && watching !== deducer.status().enabled) watchMails(); };
+  const deduceChanged = () => { markMailReader(); broadcast({ type: 'deduce', ...deducer.status() }); if (watching !== null && watching !== (deducer.status().enabled && !deducer.elsewhere())) watchMails(); };
   const runDeduce = (opts) => { // opts.untilDone: the user's click reads every mail left (lib/deduce.js)
     const tick = setInterval(deduceChanged, 2000);
     deduceChanged();
@@ -587,7 +614,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     VAULT_DIR, REMOTE_ON, vault, previews, clients, broadcast, semantic, profile,
     profileChanged, accounts, mailActions, deducer, deduceChanged, runDeduce, learner, learnChanged, interviews, chats, remShown,
     checkProfile: () => checkProfile(profile, (o) => aiClaude.complete(o)), expenses,
-    chatGen, chatRuns, actions, eventBusy, actionsLog, remoteAuth, masterKey, onedrive, odFile, odRead, listMounts, addMount,
+    chatGen, chatRuns, actions, eventBusy, actionsLog, remoteAuth, masterKey, onedrive, odFile, odRead, listMounts, addMount, freshAgenda,
     removeMount, machineName, send, readBody, serveVaultFile, allowedFile, resolveFile, localDate,
     today, fillTemplate, dailyBody, noteSummary, ooStatus, cloudOnly, fileCloudOnly, CLOUD_FILE, ASSET_EXT, ocrQueue,
   };

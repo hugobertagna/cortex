@@ -86,6 +86,10 @@
   .icon.talk { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
   .lockbar { margin: 8px 10px 0; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--warn); background: color-mix(in srgb, var(--warn) 14%, transparent); font-size: 14px; }
   .lockbar[hidden] { display: none; }
+  .lockbar .keep { flex-basis: 100%; display: flex; gap: 8px; align-items: center; font-size: 13px; }
+  .lockbar .keep input { flex: 0 0 auto; min-height: 0; width: 20px; height: 20px; }
+  .seen .toggle { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  .seen .toggle button { flex: 0 0 auto; min-height: 38px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg2); color: var(--fg); font: inherit; font-size: 13px; }
   .lockbar form { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
   .lockbar input { flex: 1 1 140px; min-height: 42px; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); font: inherit; }
   .lockbar button { min-height: 42px; padding: 0 14px; border-radius: 10px; border: 0; background: var(--accent); color: var(--on-accent); font: inherit; }
@@ -337,7 +341,7 @@
     <button type="button" id="full" role="menuitem"><span class="mi" aria-hidden="true">⤢</span><span>Version complète</span></button>
   </div>
 </header>
-<div id="lockbar" class="lockbar" role="alert" hidden><b>Cortex a redémarré et attend ton mot de passe</b> : tant qu'il est verrouillé, tes mails et tes agendas ne se mettent plus à jour.<form id="lockForm"><input id="lockUser" autocomplete="username" placeholder="Identifiant" aria-label="Identifiant"><input id="lockPw" type="password" autocomplete="current-password" placeholder="Mot de passe Cortex" aria-label="Mot de passe Cortex"><button type="submit">Déverrouiller</button></form><div class="err" id="lockErr"></div></div>
+<div id="lockbar" class="lockbar" role="alert" hidden><b>Cortex a redémarré et attend ton mot de passe</b> : tant qu'il est verrouillé, tes mails et tes agendas ne se mettent plus à jour.<form id="lockForm"><input id="lockUser" autocomplete="username" placeholder="Identifiant" aria-label="Identifiant"><input id="lockPw" type="password" autocomplete="current-password" placeholder="Mot de passe Cortex" aria-label="Mot de passe Cortex"><button type="submit">Déverrouiller</button><label class="keep"><input type="checkbox" id="lockKeep" checked> Rester déverrouillé après les redémarrages</label></form><div class="err" id="lockErr"></div></div>
 <main id="log" aria-live="polite"></main>
 <section id="day" aria-label="Aujourd'hui" hidden></section>
 <section id="notes" aria-label="Notes" hidden>

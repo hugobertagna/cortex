@@ -143,10 +143,11 @@ function renderDeduce() {
   const s = deduceSt;
   $('#aiDeduceOn').checked = s.enabled;
   $('#aiDeduceAll').checked = s.monthsBack === 0;
-  $('#aiDeduceGo').disabled = !s.enabled || s.running;
+  $('#aiDeduceGo').disabled = !s.enabled || s.running || Boolean(s.elsewhere);
   $('#aiDeduceStop').classList.toggle('hidden', !s.running);
   if (!s.running) $('#aiDeduceScope').innerHTML = deduceScope(s.overview);
-  $('#aiDeduceState').textContent = s.running ? `Lecture en cours : ${s.done.toLocaleString('fr-FR')} / ${s.total.toLocaleString('fr-FR')} mails utiles…`
+  $('#aiDeduceState').textContent = s.elsewhere ? "C'est ton serveur qui lit tes mails (il est toujours allumé) : ce PC ne les lit pas en plus, rien n'est ajouté deux fois."
+    : s.running ? `Lecture en cours : ${s.done.toLocaleString('fr-FR')} / ${s.total.toLocaleString('fr-FR')} mails utiles…`
     : s.error ? `Dernier passage : ${s.error}`
       : s.lastRun ? `Dernier passage : ${new Date(s.lastRun).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })} · ${deduceDone(s)}` : (s.enabled ? 'Pas encore lancé' : 'Désactivé');
   $('#aiDeduceTrusted').innerHTML = s.trusted.map((d) => `<span class="ai-web-site">${esc(d)}<button data-dom="${esc(d)}" title="Retirer">✕</button></span>`).join('') || '<span class="ai-hint">Aucun pour l\'instant.</span>';

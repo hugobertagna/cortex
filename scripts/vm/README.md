@@ -53,7 +53,11 @@ Rien n'est écrit dans un journal. Si le service est arrêté, le téléphone re
 2. **Connexion Cortex** : `ssh -t oracle-vm sudo -u cortex node /home/cortex/cortex/scripts/remote-2fa.js`
    — mot de passe Cortex, identifiant, code à 6 chiffres (ajoute-le dans Bitwarden), codes de récupération.
    Puis, sur le téléphone, connecte-toi à l'adresse ts.net : Cortex propose d'ajouter une clé d'accès (Face ID).
-   Après un redémarrage de la VM, Cortex est verrouillé jusqu'à ta prochaine connexion (ou relance ce script).
+   Après un redémarrage de la VM, Cortex est verrouillé jusqu'à ta prochaine connexion (ou relance ce script), et le
+   téléphone l'affiche dans un bandeau. Pour un vrai serveur qui repart seul, coche **Rester déverrouillé après les
+   redémarrages** (bandeau, ou menu ⋯ → Ce que voit Cortex) : la clé des secrets est alors gardée dans
+   `master-key.keep` (0600, utilisateur `cortex`) ; une copie du disque de la VM donnerait les secrets. Décoche pour l'effacer.
+   La lecture des mails peut aussi être confiée au serveur (Ce que voit Cortex → Confier au serveur) : tes PC arrêtent alors de les lire.
 3. **Claude** : `ssh -t oracle-vm "sudo -u cortex env CLAUDE_CONFIG_DIR=/home/cortex/.cortex/claude /home/cortex/.local/bin/claude auth login"`.
 4. **Chrome de l'assistant** : tunnel `ssh -N -L 13389:127.0.0.1:3389 oracle-vm`, puis `mstsc /v:localhost:13389`,
    session « Chrome de Cortex », mot de passe : `ssh oracle-vm sudo cat /home/cortex/.cortex/vncpass`.

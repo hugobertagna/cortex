@@ -1941,6 +1941,7 @@ $('#lockForm').addEventListener('submit', async (e) => {
   try {
     await post('/api/auth/login', { user: $('#lockUser').value.trim(), password: $('#lockPw').value });
     $('#lockPw').value = '';
+    if ($('#lockKeep').checked) await post('/api/remote/keep', { on: true }).catch(() => {});
     await checkLock();
     if ($('#lockbar').hidden) toast('Cortex est déverrouillé : tes mails et agendas reprennent.');
   } catch (err) { $('#lockErr').textContent = said(err).message; }
@@ -1971,8 +1972,24 @@ async function seenShow() {
     <h3>Notes</h3><ul>${li('', `${r.notes} notes`, r.onedrive ? `copiées depuis OneDrive ${ago(r.onedrive.lastSync)}${r.onedrive.error ? ` · ⚠ ${esc(r.onedrive.error)}` : ''}` : '')}</ul>
     <h3>Comptes</h3><ul>${accs || li('', 'Aucun compte branché')}</ul>
     <h3>Dossiers branchés</h3><ul>${here.map((x) => li('', esc(x.label), `${x.files} fichiers lus ici`)).join('')}${away.map((x) => li('away', esc(x.label), `sur ${esc(x.machine || 'un autre PC')} seulement : ${r.server ? 'le serveur ne le voit pas' : 'pas sur ce PC'}`)).join('') || (here.length ? '' : li('', 'Aucun'))}</ul>
-    <h3>Lecture des mails (rendez-vous, tâches, dépenses)</h3><ul>${li('', r.mailReading?.enabled ? 'Activée ici' : `Pas ici${r.server ? ' : c\'est le Cortex de ton PC qui lit tes mails' : ''}`, r.mailReading?.enabled ? `dernière lecture ${ago(r.mailReading.lastRun)}` : '')}</ul>`;
+    <h3>Lecture des mails (rendez-vous, tâches, dépenses)</h3><ul>${r.mailReading ? `<li class="toggle${r.mailReading.error ? ' bad' : ''}"><span>${
+  r.mailReading.elsewhere ? "Faite par ton serveur, pas par ce PC" : r.mailReading.enabled ? `Faite ${r.server ? 'par ton serveur, toujours allumé' : 'par ce PC'}` : `Pas faite ${r.server ? 'par le serveur' : 'ici'}`}<small>${
+  r.mailReading.enabled && !r.mailReading.elsewhere ? `dernière lecture ${ago(r.mailReading.lastRun)} · ${r.mailReading.seen} mails utiles lus${r.mailReading.error ? ` · ⚠ ${esc(r.mailReading.error)}` : ''}` : r.server ? 'Le serveur lira tes nouveaux mails, et tes PC arrêteront de le faire' : ''}</small></span>${
+  r.server ? `<button type="button" data-mail="${r.mailReading.enabled ? 'off' : 'on'}">${r.mailReading.enabled ? 'Arrêter' : 'Confier au serveur'}</button>` : ''}</li>` : ''}</ul>
+    ${r.keep !== undefined ? `<h3>Redémarrages du serveur</h3><ul><li class="toggle"><span>${r.keep ? 'Reste déverrouillé' : 'Se verrouille à chaque redémarrage'}<small>${r.keep
+      ? 'Après une mise à jour ou une panne, tes comptes et mails repartent tout seuls. La clé des secrets est gardée sur le disque de la VM.'
+      : 'Il faut ton mot de passe après chaque redémarrage, sinon mails et agendas s\'arrêtent. Plus sûr si quelqu\'un copiait le disque de la VM.'}</small></span><button type="button" data-keep="${r.keep ? 'off' : 'on'}">${r.keep ? 'Verrouiller' : 'Rester ouvert'}</button></li></ul>` : ''}`;
 }
+$('#seenBody').addEventListener('click', async (e) => {
+  const b = e.target.closest('button[data-mail], button[data-keep]');
+  if (!b) return;
+  b.disabled = true;
+  try {
+    if (b.dataset.mail) await post('/api/deduce/enable', { enabled: b.dataset.mail === 'on' });
+    else await post('/api/remote/keep', { on: b.dataset.keep === 'on' });
+  } catch (err) { toast(said(err).message, 4000); }
+  seenShow();
+});
 function seenOpen() { closeMenu(); seen.hidden = false; openLayer('seen', seenClose); seenShow(); }
 function seenClose() { if (seen.hidden) return; seen.hidden = true; dropLayer('seen'); }
 $('#seeing').addEventListener('click', seenOpen);
@@ -2014,7 +2031,7 @@ $('#vsetPiper').addEventListener('click', async () => {
   try { await post('/api/voice', { key: '' }); toast('Retour à la voix du serveur.'); await vsetShow(); sample(); } catch (err) { $('#vsetErr').textContent = said(err).message; }
 });
 
-$('#full').addEventListener('click', () => { closeMenu(); store.set('cortexFull', '1'); location.href = '/'; });
+$('#full').addEventListener('click', () => { closeMenu(); try { sessionStorage.setItem('cortexFull', '1'); } catch { /* sans stockage : la page complète renverra ici */ } location.href = '/'; });
 if (!Rec) $('#mic').title = 'Dictée : utilise le micro du clavier';
 setSpeak(state.speak);
 checkPiper();
