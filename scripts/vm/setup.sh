@@ -12,7 +12,7 @@ REPO="https://github.com/hugobertagna/cortex.git"
 
 timedatectl set-timezone Europe/Paris   # l'agenda et les rappels à l'heure de Paris
 apt-get update -qq
-apt-get install -y -qq ca-certificates curl gnupg git xvfb x11vnc xrdp dbus-x11 fonts-noto-color-emoji unzip python3-venv >/dev/null
+apt-get install -y -qq ca-certificates curl gnupg git xvfb x11vnc xrdp dbus-x11 fonts-noto-color-emoji unzip python3-venv ffmpeg >/dev/null
 # rclone officiel (celui d'Ubuntu, 1.60, n'a pas les options de bisync dont Cortex a besoin : 1.66 au moins)
 if ! rclone version 2>/dev/null | head -1 | grep -qE 'v1\.(6[6-9]|[7-9][0-9])'; then
   apt-get remove -y -qq rclone >/dev/null 2>&1 || true

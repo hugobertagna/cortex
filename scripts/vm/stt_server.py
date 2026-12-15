@@ -4,13 +4,14 @@
 #   GET  /health      → {"ok": true, "model": "small"}
 #   POST /transcribe  → le son enregistré par le téléphone (webm/opus, mp4/aac, ogg, wav), réponse {"text": "..."}
 # Rien ne part sur internet : le modèle est téléchargé une fois à l'installation.
-import io
 import json
 import os
 import re
+import subprocess
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+import numpy as np
 from faster_whisper import WhisperModel
 
 MODEL = os.environ.get('CORTEX_STT_MODEL', 'small')
@@ -24,9 +25,17 @@ model = WhisperModel(MODEL, device='cpu', compute_type='int8', cpu_threads=os.cp
 lock = threading.Lock()  # un seul calcul à la fois : deux processeurs, mieux vaut finir vite l'un puis l'autre
 
 
+def decode(data):
+    # ffmpeg (paquet du système) : n'importe quel son du téléphone → 16 kHz mono ; PyAV n'a pas de version ARM utilisable
+    out = subprocess.run(['ffmpeg', '-nostdin', '-loglevel', 'error', '-i', 'pipe:0', '-f', 's16le', '-ac', '1', '-ar', '16000', 'pipe:1'],
+                         input=data, capture_output=True, timeout=60, check=True).stdout
+    return np.frombuffer(out, np.int16).astype(np.float32) / 32768.0
+
+
 def transcribe(data):
+    audio = decode(data)
     with lock:
-        segments, info = model.transcribe(io.BytesIO(data), language='fr', beam_size=1, vad_filter=True,
+        segments, info = model.transcribe(audio, language='fr', beam_size=1, vad_filter=True,
                                           condition_on_previous_text=False,
                                           initial_prompt="Conversation en français avec Cortex, mon assistant.")
         parts = [s.text.strip() for s in segments if s.no_speech_prob < 0.7]
