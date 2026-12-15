@@ -135,6 +135,22 @@ assert.strictEqual(fresh(undefined).usable, true, 'par défaut : 127.0.0.1:5050'
       assert.strictEqual((await t2.speak('Et là ?')).type, 'audio/wav', 'sans réessayer à chaque phrase');
       t2.resetEleven();
       assert.strictEqual((await t2.speak('Et là ?')).type, 'audio/mpeg');
+      // la clé réglée depuis le téléphone : essayée avant d'être gardée, une clé refusée ne change rien
+      delete process.env.CORTEX_ELEVENLABS_KEY;
+      assert.strictEqual(t2.elevenOn(), false);
+      assert.ok((await t2.tryKey('cle-du-telephone')).length > 0, 'une phrase dite');
+      assert.strictEqual(t2.elevenOn(), false, 'essayée, pas encore gardée');
+      t2.setKey('cle-du-telephone');
+      assert.strictEqual(t2.elevenOn(), true);
+      assert.strictEqual(asked.filter((a) => a[0] === 'eleven').pop()[3], 'cle-du-telephone');
+      mp3 = false;
+      await assert.rejects(t2.tryKey('mauvaise'), (e) => e.status === 400 && /refuse cette clé/.test(e.message));
+      mp3 = true;
+      t2.setKey('');
+      assert.strictEqual(t2.elevenOn(), false, 'retour à Piper');
+      const r2 = read('lib/routes/ai.js');
+      assert.ok(/secrets\.protect\(key\)/.test(r2) && /await tts\.tryKey\(key\);/.test(r2), 'gardée chiffrée, après essai');
+      assert.ok(read('public/m.js').includes("post('/api/voice', { key })"));
     } finally { elv.close(); delete process.env.CORTEX_ELEVENLABS_URL; delete process.env.CORTEX_ELEVENLABS_KEY; }
   } finally { piper.close(); delete process.env.CORTEX_TTS_URL; }
   // la route : pour la page seulement, jamais pour l'assistant ; la page s'en sert et garde la voix du téléphone en secours

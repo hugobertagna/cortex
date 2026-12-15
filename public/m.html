@@ -84,6 +84,18 @@
   #f[hidden] + #tabs { padding-top: 2px; }
   header { position: relative; }
   .icon.talk { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+  .vset { position: fixed; inset: 0; z-index: 45; display: flex; align-items: flex-end; justify-content: center; background: color-mix(in srgb, var(--scrim) 55%, transparent); }
+  .vset[hidden] { display: none; }
+  .vset .sheet { width: min(560px, 100%); max-height: 92dvh; overflow: auto; padding: 18px 16px calc(18px + env(safe-area-inset-bottom)); border-radius: 18px 18px 0 0; background: var(--card); border: 1px solid var(--line); }
+  .vset h2 { margin: 0 0 6px; font-size: 18px; }
+  .vset p { margin: 6px 0; color: var(--fg2); font-size: 14px; line-height: 1.45; }
+  .vset .now { margin: 10px 0; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--accent) 12%, transparent); font-size: 14px; }
+  .vset input { width: 100%; box-sizing: border-box; min-height: 46px; margin: 8px 0; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); font: inherit; }
+  .vset .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  .vset button { min-height: 44px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); color: var(--fg); font: inherit; cursor: pointer; }
+  .vset button.go { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+  .vset a { color: var(--accent); }
+  .vset .err { color: var(--err); font-size: 14px; }
   .menu { position: absolute; z-index: 20; top: calc(100% - 4px); right: 10px; min-width: 250px; padding: 6px; border-radius: 14px; border: 1px solid var(--line); background: var(--card); box-shadow: 0 10px 30px color-mix(in srgb, var(--scrim) 40%, transparent); }
   .menu button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 46px; padding: 0 12px; border: 0; border-radius: 10px; background: none; color: var(--fg); font: inherit; font-size: 15px; text-align: left; cursor: pointer; }
   .menu button:active, .menu button:hover { background: var(--line); }
@@ -310,6 +322,7 @@
   <button class="icon" id="more" title="Plus" aria-label="Plus d'options" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5.5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="18.5" cy="12" r="1.3"/></svg></button>
   <div id="menu" class="menu" role="menu" aria-label="Options" hidden>
     <button type="button" id="speak" role="menuitemcheckbox" aria-checked="false"><span class="mi" aria-hidden="true">🔈</span><span>Lire les réponses à voix haute</span></button>
+    <button type="button" id="voiceset" role="menuitem"><span class="mi" aria-hidden="true">🎙</span><span>Voix de Cortex</span></button>
     <button type="button" id="full" role="menuitem"><span class="mi" aria-hidden="true">⤢</span><span>Version complète</span></button>
   </div>
 </header>
@@ -360,6 +373,21 @@
   <button type="button" class="tab" id="notesBtn" aria-label="Notes : chercher, lire, note rapide" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3.5H7.5A1.5 1.5 0 0 0 6 5v14a1.5 1.5 0 0 0 1.5 1.5h9A1.5 1.5 0 0 0 18 19V7.5zM14 3.5v4h4M9 12h6M9 15.5h4"/></svg><span>Notes</span></button>
   <button type="button" class="tab" id="chats" aria-label="Rouvrir ou chercher dans mes conversations" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4.5v3.3h3.3M12 8v4.2l2.8 1.8"/></svg><span>Conversations</span></button>
 </nav>
+<div id="vsetBox" class="vset" hidden role="dialog" aria-modal="true" aria-labelledby="vsetTitle">
+  <div class="sheet">
+    <h2 id="vsetTitle">Voix de Cortex</h2>
+    <div class="now" id="vsetNow">…</div>
+    <p><b>Voix « narrateur » des vidéos IA</b> (Brian, ElevenLabs) : crée un compte sur <a href="https://elevenlabs.io/app/settings/api-keys" target="_blank" rel="noopener">elevenlabs.io</a>, puis Profil → <i>API Keys</i> → <i>Create</i>, et colle la clé ici. Le texte des réponses part alors chez ElevenLabs ; l'offre gratuite donne quelques minutes par mois.</p>
+    <input id="vsetKey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Clé API ElevenLabs (sk_…)" aria-label="Clé API ElevenLabs">
+    <div class="err" id="vsetErr" role="alert"></div>
+    <div class="row">
+      <button type="button" class="go" id="vsetSave">Essayer et garder</button>
+      <button type="button" id="vsetPiper">Revenir à la voix du serveur</button>
+      <button type="button" id="vsetHear">Écouter</button>
+      <button type="button" id="vsetClose">Fermer</button>
+    </div>
+  </div>
+</div>
 <section id="voice" class="voice" role="dialog" aria-modal="true" aria-label="Conversation vocale avec Cortex" hidden>
   <div class="vtop"><span id="vmode" class="vmode">Mains libres</span><button type="button" class="icon" id="vclose" title="Terminer" aria-label="Terminer la conversation vocale"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
   <div class="vmid">

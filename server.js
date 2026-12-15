@@ -22,7 +22,7 @@ const { Expenses } = require('./lib/expenses'); // « Mes dépenses récurrentes
 const { Interviews } = require('./lib/interview');
 const { Chats } = require('./lib/chats');
 const actionsLib = require('./lib/actions');
-const { MailActions, route: mailRoute } = require('./lib/mail-actions');
+const { MailActions, route: mailRoute, dedupe: mailDedupe } = require('./lib/mail-actions');
 const tasksLib = require('./lib/tasks');
 const remindersLib = require('./lib/reminders');
 const { Remote, sessionCookie, clientKey, SESSION_DAYS } = require('./lib/remote');
@@ -168,6 +168,21 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
 
   // the cards, expenses and history of what the mails held besides facts (lib/mail-actions.js)
   const mailActions = new MailActions({ dir: dataDir(VAULT_DIR) });
+  // the user's own addresses (their boxes): a mail they wrote never adds an appointment by itself
+  const ownAddresses = () => new Set(accounts.list().flatMap((a) => [a.user, ...(String(a.label || '').match(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g) || [])]).filter(Boolean).map((x) => String(x).toLowerCase()));
+  const mailFromMe = (id) => {
+    const m = vault.items.get(id)?.mail;
+    return Boolean(m) && (ownAddresses().has(String(m.fromAddress || '').toLowerCase()) || (m.labels || []).some((l) => /^(envoyés|sent|sent items|éléments envoyés)$/i.test(l)));
+  };
+  const removeAdded = (undo) => accounts.eventWrite(undo.account, 'delete', { uid: undo.uid, ref: undo.ref || null });
+  // Google Agenda shows Gmail's bookings late: a copy Cortex wrote meanwhile is removed (lib/mail-actions.js dedupe)
+  const agendaEvents = () => [...vault.items.values()].filter((it) => it.kind === 'event' && it.event).map((it) => it.event);
+  setInterval(async () => {
+    try {
+      const gone = await mailDedupe({ store: mailActions, events: agendaEvents(), remove: removeAdded });
+      if (gone.length) broadcast({ type: 'mail-actions', pending: mailActions.list(), added: gone.map((t) => `doublon retiré : « ${t} »`) });
+    } catch (e) { console.error('mail actions, doublons:', e.message); }
+  }, 10 * 60e3).unref();
   // ---------- facts from the mails (off by default, per PC): lib/deduce.js ----------
   const deducer = new Deducer(vault, profile, {
     dir: dataDir(VAULT_DIR), complete: (o) => aiClaude.complete(o),
@@ -182,6 +197,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       const r = await mailRoute(acts, {
         store: mailActions, calendar, events: agendaNow(), freshEvents, now: Date.now(),
         subjectOf: (id) => vault.items.get(id)?.mail?.subject || '',
+        fromMe: mailFromMe, remove: removeAdded,
         write: (cal, ev) => accounts.eventWrite(cal.account, 'create', { ev: actionsLib.cleanAction({ type: 'event', ...ev }), calendarId: cal.id || null }),
         addTask: async (t) => { const r = tasksLib.addTask(vault, t); return { ref: { note: r.note, line: r.line, raw: r.raw } }; },
       });

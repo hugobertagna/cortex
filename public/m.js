@@ -1925,6 +1925,41 @@ $('#new').addEventListener('click', () => {
   if (state.view !== 'chat') setView('chat'); else closeConvs();
   empty();
 });
+// ---------- la voix de Cortex : la voix du serveur (Piper) ou la voix « narrateur » (ElevenLabs, ta clé) ----------
+const vset = $('#vsetBox');
+async function vsetShow() {
+  $('#vsetErr').textContent = '';
+  $('#vsetKey').value = '';
+  let r = null;
+  try { r = await getJson('/api/voice'); } catch { /* serveur ancien */ }
+  $('#vsetNow').textContent = r?.voice === 'elevenlabs' ? 'Voix actuelle : Brian (ElevenLabs).' : 'Voix actuelle : la voix d\'homme du serveur (Piper, rien ne sort de ton serveur).';
+  $('#vsetPiper').hidden = r?.voice !== 'elevenlabs' || r?.fromEnv;
+}
+function vsetOpen() { closeMenu(); vset.hidden = false; openLayer('voiceset', vsetClose); vsetShow(); }
+function vsetClose() { if (vset.hidden) return; vset.hidden = true; dropLayer('voiceset'); }
+const sample = () => { unlockVoice(); stopSpeaking(); checkPiper().then(() => speakText("Salut, c'est Cortex. Voilà comment je parle.")); };
+$('#voiceset').addEventListener('click', vsetOpen);
+$('#vsetClose').addEventListener('click', vsetClose);
+vset.addEventListener('click', (e) => { if (e.target === vset) vsetClose(); });
+$('#vsetHear').addEventListener('click', sample);
+$('#vsetSave').addEventListener('click', async () => {
+  const key = $('#vsetKey').value.trim();
+  if (!key) { $('#vsetErr').textContent = 'Colle d\'abord ta clé ElevenLabs.'; return; }
+  const b = $('#vsetSave');
+  b.disabled = true;
+  b.textContent = 'J\'essaie…';
+  try {
+    await post('/api/voice', { key });
+    $('#vsetKey').value = '';
+    toast('Voix « narrateur » activée.');
+    await vsetShow();
+    sample();
+  } catch (err) { $('#vsetErr').textContent = said(err).message; } finally { b.disabled = false; b.textContent = 'Essayer et garder'; }
+});
+$('#vsetPiper').addEventListener('click', async () => {
+  try { await post('/api/voice', { key: '' }); toast('Retour à la voix du serveur.'); await vsetShow(); sample(); } catch (err) { $('#vsetErr').textContent = said(err).message; }
+});
+
 $('#full').addEventListener('click', () => { closeMenu(); store.set('cortexFull', '1'); location.href = '/'; });
 if (!Rec) $('#mic').title = 'Dictée : utilise le micro du clavier';
 setSpeak(state.speak);
