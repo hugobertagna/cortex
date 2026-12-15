@@ -121,3 +121,24 @@ enveloppée par le mot de passe). Restaurer sur une VM neuve, Cortex arrêté :
     sudo systemctl stop cortex
     sudo -u cortex node /home/cortex/cortex/scripts/restore-backup.js "/home/cortex/notes/.cortex-serveur/sauvegardes/AAAA-MM-JJ.cortexbak"
     sudo systemctl start cortex
+
+## Accueillir d'autres personnes sur le même serveur
+
+Chaque personne a **son propre Cortex** : son utilisateur Linux (`cx-<nom>`), son dossier de notes, ses comptes,
+sa clé des secrets (personne d'autre ne peut ouvrir ses comptes, pas même le propriétaire de la VM), son port.
+Un aiguillage (`cortex-hub`, lib/hub.js) prend l'adresse que sert Tailscale et envoie chaque appareil vers le Cortex
+choisi (« Quel est ton Cortex ? », une fois par appareil ; menu ⋯ → Changer de personne).
+
+    sudo bash /home/cortex/cortex/scripts/vm/add-user.sh --owner matheo lea   # la première fois
+    sudo bash /home/cortex/cortex/scripts/vm/add-user.sh paul                 # les suivantes
+    sudo bash /home/cortex/cortex/scripts/vm/add-user.sh --invite lea         # un nouveau lien
+
+Le script affiche un lien `https://<serveur>/bienvenue.html#…` à envoyer à la personne (valable 7 jours, une
+fois) : elle y choisit son identifiant, son mot de passe et son code à 6 chiffres, puis branche ses comptes depuis
+« Ce que voit Cortex ». La personne doit être dans ton réseau Tailscale (Tailscale → Partager la machine, ou
+l'inviter dans ton réseau). La première fois, ton Cortex passe du port 4747 au port 4750 (l'aiguillage prend 4747).
+
+Ce que les autres personnes n'ont pas (partagé avec le propriétaire, donc jamais) : le navigateur du serveur pour
+se connecter aux sites, le OneDrive monté. Leurs notes se synchronisent avec leur OneDrive comme les tiennes.
+Une mise à jour redémarre tous les Cortex ; ceux qui n'ont pas choisi « Rester ouvert » attendent la connexion de
+leur personne.

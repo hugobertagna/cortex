@@ -6,6 +6,7 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 ## [Non publié]
 
 ### Ajouté
+- **Plusieurs personnes sur le même serveur** : chacune son Cortex (notes, comptes, clé des secrets à elle), un aiguillage qui demande « Quel est ton Cortex ? » une fois par appareil, et un lien d'invitation à usage unique où la personne choisit elle-même identifiant, mot de passe et code à 6 chiffres, depuis son téléphone ou son PC. `scripts/vm/add-user.sh` (rien ne change tant qu'il n'est pas lancé).
 - **Ton serveur voit tout ton OneDrive** (lecture seule, dans `~/OneDrive`) : il télécharge un document au moment de l'analyser, avec un cache de 5 Go au plus. Les dossiers « OneDrive personnel », « Documents » et « Bureau » de tes PC y apparaissent donc aussi. Le montage est fait par un service à part (`cortex-onedrive`).
 - **Brancher Google Drive ou Google Agenda depuis le téléphone** : Google renvoie sa réponse à ton serveur (`/oauth/google`). Il faut une fois un identifiant de type « Application Web » ; le guide donne l'adresse exacte à coller. Ce que voit Cortex → **Ajouter ou reconnecter un compte**.
 - **L'appli Windows ouvre la page de ton serveur**, le seul cerveau : mêmes conversations, mêmes cartes que sur le téléphone. Le PC ne relève plus tes comptes et ne lit plus tes mails ; il garde ses notes et la capture rapide. Serveur injoignable : le Cortex du PC s'ouvre à la place. Fichier → **Utiliser le Cortex du serveur** pour choisir.

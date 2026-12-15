@@ -70,7 +70,7 @@ Règle : **le serveur fait tout ce qu'il peut faire seul ; le PC ne fait que ce 
    - Envisagé : le PC garde son propre Cortex mais délègue (deux cerveaux à garder d'accord).
    - Retenu : **l'appli du PC ouvre la page du serveur**, et garde ses fonctions Windows (éditeurs, terminal).
 
-## Étapes (chacune livrée, testée et déployée avant la suivante)
+## Étapes (chacune livrée, testée et déployée avant la suivante) — toutes faites le 15 décembre
 
 1. **OneDrive vu par le serveur** (délai mesuré le 15 décembre : un fichier créé sur le PC arrive sur la VM en 1 min 51, validé par Mathéo) : `rclone mount` (service systemd, cache plafonné) des dossiers OneDrive perso,
    Documents et Bureau, branchés comme volumes du serveur ; apprentissage des documents sur le serveur.
@@ -85,12 +85,19 @@ Règle : **le serveur fait tout ce qu'il peut faire seul ; le PC ne fait que ce 
    vers OneDrive) ; notifications sur le téléphone (serveur verrouillé, compte qui ne se relève plus, rendez-vous
    ajouté).
 
-## Plus tard : Cortex pour d'autres personnes
+## Cortex pour d'autres personnes (fait le 15 décembre, pas encore activé)
 
-Mathéo veut qu'une autre personne puisse créer un compte depuis un téléphone ou un PC, brancher une fois ses
-mails, agendas et Drive, et avoir son Cortex. À concevoir après les étapes ci-dessus. Question ouverte : une
-instance par personne (une VM ou un conteneur chacun, données séparées par construction) ou plusieurs comptes
-sur le même serveur (tout le code à rendre multi-utilisateur).
+Mathéo veut qu'une autre personne puisse avoir son Cortex, brancher une fois ses mails, agendas et Drive, depuis
+un téléphone ou un PC. Choisi (décision prise la nuit du 15 décembre, Mathéo ayant délégué) : **un Cortex par
+personne sur la même VM**, plutôt que tout le code rendu multi-utilisateur.
+- Chaque personne : son utilisateur Linux, ses notes, ses comptes, sa clé des secrets, son port (`cortex@<nom>`).
+  Données séparées par construction ; le code de Cortex ne change pas.
+- Un aiguillage (`cortex-hub`) prend l'adresse servie par Tailscale et envoie chaque appareil au Cortex choisi
+  (cookie) ; la liste des personnes n'est jamais affichée.
+- La personne s'inscrit elle-même par un lien d'invitation à usage unique (identifiant, mot de passe, code à
+  6 chiffres). Créer son Cortex reste un geste du propriétaire (`scripts/vm/add-user.sh`) : une inscription libre
+  depuis le web demanderait des droits d'administrateur au serveur web.
+- Non partagés : le navigateur du serveur et le OneDrive monté (ceux du propriétaire).
 
 ## Laissé au constructeur
 

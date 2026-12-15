@@ -711,7 +711,12 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       // une personne invitée sur ce serveur (lib/invite.js) : sa page de bienvenue et ses réglages, sans session,
       // tant que le lien est valable (chaque appel vérifie le jeton)
       const invitePath = Boolean(invite?.pending) && (p === '/bienvenue.html' || p === '/bienvenue.js' || p.startsWith('/api/invite/'));
-      if (!remoteAuth.status().hasPassword && !invitePath) return send(res, 403, { error: "Mot de passe Cortex pas encore défini sur le PC serveur." });
+      if (!remoteAuth.status().hasPassword && !invitePath) {
+        if (!isPage) return send(res, 403, { error: "Mot de passe Cortex pas encore défini sur le PC serveur." });
+        // une personne invitée qui arrive sans son lien : le dire en clair, pas en JSON
+        res.writeHead(403, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', ...PAGE_HEADERS });
+        return res.end(require('./lib/google').PAGE('Cortex pas encore prêt', invite?.pending ? "Ouvre le lien d'invitation que tu as reçu : il te fera choisir ton identifiant et ton mot de passe." : "Ce Cortex n'a pas encore de mot de passe. Demande un lien d'invitation à la personne qui gère le serveur."));
+      }
       const signedIn = (token) => {
         const viaTs = String(req.headers.host || '').toLowerCase().split(':')[0].endsWith('.ts.net'); // tailscale serve : HTTPS
         const secure = String(req.headers['x-forwarded-proto'] || '').includes('https') || viaTs ? '; Secure' : '';
