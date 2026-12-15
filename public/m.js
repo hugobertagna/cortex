@@ -1760,7 +1760,12 @@ async function vListenMic(gen) {
     $('#vyou').textContent = text;
     vAsk(text.trim());
   };
-  rec.start(250);
+  try { rec.start(250); } catch {
+    vo.cap = null;
+    micClose(); // un micro coupé entre-temps : rouvert au prochain toucher
+    vPhase('idle', 'Le micro s\'est coupé. Touche pour parler.');
+    return;
+  }
   vPhase('listen');
   $('#vyou').textContent = '';
   // le bruit de fond mesuré au début, puis : la parole = au-dessus du bruit plus de ~150 ms ; la fin = 1,2 s de silence

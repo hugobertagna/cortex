@@ -37,6 +37,8 @@
   const CLAUDE_RULES = [
     ['toolong', /prompt is too long|context (?:length|window)|maximum context|too many tokens|input is too long/i,
       'La conversation est devenue trop longue pour Claude : commence une nouvelle conversation.', false],
+    ['subscription', /can't use your Claude subscription|payment is past due/i,
+      "Ton abonnement Claude a un paiement en retard : règle-le sur claude.ai (Réglages → Facturation), puis réessaie.", false],
     ['credit', /credit balance|insufficient (?:credit|fund)|billing/i,
       "Plus de crédit sur la clé API Anthropic : recharge-la sur console.anthropic.com, ou utilise ton compte Claude dans les réglages de l'assistant.", false],
     ['overloaded', /overloaded|\b529\b/i,

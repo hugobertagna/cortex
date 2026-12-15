@@ -19,6 +19,7 @@ assert.strictEqual(k('API Error: 500 {"type":"error","error":{"type":"api_error"
 assert.strictEqual(k('502 Bad Gateway'), 'server');
 assert.strictEqual(k('Request timed out.'), 'timeout');
 assert.strictEqual(k('The operation was aborted due to timeout'), 'timeout');
+assert.strictEqual(k("Claude Code can't use your Claude subscription, usually because a payment is past due · Pay or renew at https://claude.ai/settings/billing", C), 'subscription', 'un abonnement impayé, pas une clé API');
 assert.strictEqual(k('Prompt is too long', C), 'toolong');
 assert.strictEqual(k('400 {"type":"error","error":{"type":"invalid_request_error","message":"prompt is too long: 210000 tokens > 200000 maximum"}}', C), 'toolong', 'read inside the JSON');
 assert.strictEqual(k('Credit balance is too low to access the Anthropic API.', C), 'credit');
