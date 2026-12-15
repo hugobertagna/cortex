@@ -99,3 +99,25 @@ vérifier l'application suffit (Google affiche un avertissement à la connexion,
    Enregistrer.
 2. Google Auth Platform → **Audience** → **Publier l'application** → Confirmer (état « En production »).
 3. Reconnecter une fois chaque compte Google (bouton Reconnecter) : le nouvel accès ne s'arrête plus au bout de 7 jours.
+
+## OneDrive vu par le serveur
+
+Le service `cortex-onedrive` monte tout le OneDrive en lecture seule dans `/home/cortex/OneDrive` (rclone mount,
+cache de 5 Go dans `~/.cortex/onedrive-mount/cache`). Cortex écrit sa configuration (le jeton de la synchro des
+notes) une fois déverrouillé ; d'ici là, le service réessaie toutes les 30 secondes. Le dossier de notes en est
+exclu (il est copié à part, en lecture-écriture). État : `systemctl status cortex-onedrive`.
+
+## Mises à jour automatiques
+
+`cortex-update.timer` lance `scripts/vm/update.sh` toutes les 15 minutes : nouvelle version de la branche suivie →
+modules réinstallés si besoin → Cortex redémarré → retour à la version d'avant s'il ne répond pas en une minute.
+Rien ne se fait tant que le serveur se verrouillerait au redémarrage. Journal : `journalctl -u cortex-update`.
+
+## Sauvegardes
+
+Chaque jour, `<notes>/.cortex-serveur/sauvegardes/AAAA-MM-JJ.cortexbak` (chiffré) et `master-key.json` (la clé,
+enveloppée par le mot de passe). Restaurer sur une VM neuve, Cortex arrêté :
+
+    sudo systemctl stop cortex
+    sudo -u cortex node /home/cortex/cortex/scripts/restore-backup.js "/home/cortex/notes/.cortex-serveur/sauvegardes/AAAA-MM-JJ.cortexbak"
+    sudo systemctl start cortex
