@@ -1970,6 +1970,7 @@ async function seenShow() {
   box.innerHTML = `
     ${r.locked ? '<div class="now">⚠ Verrouillé depuis son redémarrage : entre ton mot de passe dans le bandeau en haut pour que les comptes reprennent.</div>' : `<div class="now">${r.server ? 'Ton serveur' : 'Ce PC'} est ouvert et à jour.</div>`}
     <h3>Notes</h3><ul>${li('', `${r.notes} notes`, r.onedrive ? `copiées depuis OneDrive ${ago(r.onedrive.lastSync)}${r.onedrive.error ? ` · ⚠ ${esc(r.onedrive.error)}` : ''}` : '')}</ul>
+    ${r.onedriveMount ? `<h3>Ton OneDrive</h3><ul>${li(r.onedriveMount.error ? 'bad' : '', r.onedriveMount.mounted ? 'Branché sur le serveur, en lecture seule' : 'Pas encore branché', r.onedriveMount.mounted ? `depuis ${ago(r.onedriveMount.since).replace('il y a ', '')} · un document est téléchargé quand Cortex le lit` : r.onedriveMount.error ? `⚠ ${esc(r.onedriveMount.error)}` : 'en attente du déverrouillage')}</ul>` : ''}
     <h3>Comptes</h3><ul>${accs || li('', 'Aucun compte branché')}</ul>
     <h3>Dossiers branchés</h3><ul>${here.map((x) => li('', esc(x.label), `${x.files} fichiers lus ici`)).join('')}${away.map((x) => li('away', esc(x.label), `sur ${esc(x.machine || 'un autre PC')} seulement : ${r.server ? 'le serveur ne le voit pas' : 'pas sur ce PC'}`)).join('') || (here.length ? '' : li('', 'Aucun'))}</ul>
     <h3>Lecture des mails (rendez-vous, tâches, dépenses)</h3><ul>${r.mailReading ? `<li class="toggle${r.mailReading.error ? ' bad' : ''}"><span>${

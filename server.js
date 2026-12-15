@@ -29,6 +29,7 @@ const { Remote, sessionCookie, clientKey, SESSION_DAYS } = require('./lib/remote
 const { MasterKey } = require('./lib/master-key');
 const passkeys = require('./lib/passkeys');
 const { OneDriveSync } = require('./lib/onedrive-sync');
+const { OneDriveMount } = require('./lib/onedrive-mount');
 const { attachDesktop } = require('./lib/desktop-view');
 const localAuth = require('./lib/local-auth'); // the secret of this launch, asked of every request of this PC
 const machine = require('./lib/machine'); // several PCs: this PC's identity, portable sources
@@ -290,6 +291,23 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     onChange: () => broadcast({ type: 'onedrive', status: onedrive.status() }),
   }) : null;
   if (onedrive) onedrive.start();
+  // mode serveur (Linux) : tout le OneDrive vu comme ~/OneDrive, en lecture seule (lib/onedrive-mount.js) ; les
+  // dossiers « OneDrive personnel », « Documents », « Bureau » de .cortex.json y sont trouvés comme sur un PC
+  const odMountPoint = path.join(os.homedir(), 'OneDrive');
+  const odMount = serverMode && process.platform === 'linux' && process.env.CORTEX_ONEDRIVE_MOUNT !== '0' ? new OneDriveMount({
+    mountPoint: odMountPoint, stateDir: path.join(dataDir(VAULT_DIR), 'onedrive-mount'),
+    getConfig: async () => { const j = odRead(); return j ? { ...JSON.parse(await S.unprotect(j.secret)), remotePath: j.remotePath } : null; },
+    saveToken: async (token) => { const j = odRead(); if (!j) return; const c = JSON.parse(await S.unprotect(j.secret)); S.writePrivate(odFile, JSON.stringify({ ...j, secret: await S.protect(JSON.stringify({ ...c, token })) })); },
+    onReady: () => { machine.cloudRoots({ fresh: true }); reloadAll(); },
+    onChange: () => broadcast({ type: 'onedrive', status: onedrive?.status(), mount: odMount?.status() }),
+  }) : null;
+  if (odMount) {
+    odMount.start();
+    // les changements faits ailleurs (un PC, le site OneDrive) : relus tous les quarts d'heure (pas de surveillance
+    // fichier par fichier sur un dossier distant)
+    setInterval(() => { if (odMount.status().mounted) reloadAll(); }, 15 * 60e3).unref();
+    process.once('exit', () => odMount.stop());
+  }
   const REMOTE_ON = Boolean(remote) || remoteAuth.status().enabled;
   // what a session of another device keeps open (live updates, an answer of the assistant): closed when the
   // session ends (sign-out, new Cortex password, expiry), never left running for a device signed out
@@ -437,7 +455,8 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   let watchers = [];
   const rewatch = () => {
     watchers.forEach((w) => { try { w.close(); } catch { /* ignore */ } });
-    watchers = [VAULT_DIR, ...vault.mounts.map((m) => m.path)].map((dir) => {
+    const remote = (dir) => typeof odMountPoint === 'string' && (dir === odMountPoint || String(dir).startsWith(odMountPoint + path.sep));
+    watchers = [VAULT_DIR, ...vault.mounts.map((m) => m.path).filter((d) => !remote(d))].map((dir) => {
       try { return fs.watch(dir, { recursive: true }, onFsEvent(dir)); } catch { return null; }
     }).filter(Boolean);
   };
@@ -614,7 +633,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     VAULT_DIR, REMOTE_ON, vault, previews, clients, broadcast, semantic, profile,
     profileChanged, accounts, mailActions, deducer, deduceChanged, runDeduce, learner, learnChanged, interviews, chats, remShown,
     checkProfile: () => checkProfile(profile, (o) => aiClaude.complete(o)), expenses,
-    chatGen, chatRuns, actions, eventBusy, actionsLog, remoteAuth, masterKey, onedrive, odFile, odRead, listMounts, addMount, freshAgenda,
+    chatGen, chatRuns, actions, eventBusy, actionsLog, remoteAuth, masterKey, onedrive, odMount, odFile, odRead, listMounts, addMount, freshAgenda,
     removeMount, machineName, send, readBody, serveVaultFile, allowedFile, resolveFile, localDate,
     today, fillTemplate, dailyBody, noteSummary, ooStatus, cloudOnly, fileCloudOnly, CLOUD_FILE, ASSET_EXT, ocrQueue,
   };
