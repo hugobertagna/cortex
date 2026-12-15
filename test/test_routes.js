@@ -28,6 +28,7 @@ const REFUSED = [
   ['POST', '/api/mail-actions/dismiss', { id: 'x' }, "Ces cartes se valident d'un clic, pas par l'assistant."],
   ['POST', '/api/mail-actions/undo', { id: 'x' }, "Ces cartes se valident d'un clic, pas par l'assistant."],
   ['POST', '/api/actions/note', { id: 'x' }, "L'assistant propose la note sur une carte : c'est l'utilisateur qui l'enregistre."],
+  ['POST', '/api/accounts/google', { client: '' }, "Seul l'utilisateur branche un compte."],
   ['POST', '/api/accounts/renew', { id: 'x', value: 'y' }, "Seul l'utilisateur change le mot de passe ou le lien d'un compte."],
   ['POST', '/api/mail/attachment/save', { id: 'x', n: 0 }, "L'assistant ne range pas de fichier dans les notes : il le propose à l'utilisateur."],
   ['POST', '/api/school', { holidays: 'alsace' }, "Seul l'utilisateur choisit ses jours fériés."],
