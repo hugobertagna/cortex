@@ -127,6 +127,11 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   // les sauvegardes du serveur (lib/backup.js) : chaque jour, chiffrées, dans le coffre (donc dans OneDrive)
   const backup = serverMode ? new (require('./lib/backup').Backup)({ dataDir: dataDir(VAULT_DIR), destDir: path.join(VAULT_DIR, '.cortex-serveur', 'sauvegardes'), masterKey }) : null;
   if (backup && process.env.CORTEX_BACKUP !== '0') backup.start();
+  // les notifications du téléphone (lib/push.js) : le serveur, toujours allumé, prévient
+  const push = serverMode ? new (require('./lib/push').Push)({ dir: dataDir(VAULT_DIR), contact: () => { try { return JSON.parse(fs.readFileSync(path.join(VAULT_DIR, '.cortex.json'), 'utf8')).serverUrl || null; } catch { return null; } } }) : null;
+  const notify = (m) => { if (push) push.notify(m).catch((e) => console.error('notification :', e.message)); };
+  // redémarré et verrouillé : le téléphone le dit (son service worker n'a pas de session et affiche « déverrouille »)
+  if (push && masterKey && !masterKey.unlocked) setTimeout(() => notify({ title: 'Cortex attend ton mot de passe', body: 'Il a redémarré : ouvre-le pour le déverrouiller.', tag: 'locked' }), 20000).unref?.();
   let PORT = Number(port);
   // sources saved as absolute paths (older Cortex) become portable: "OneDrive personnel → X" or "this PC: D:/X"
   try {
@@ -231,6 +236,8 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
         addTask: async (t) => { const r = tasksLib.addTask(vault, t); return { ref: { note: r.note, line: r.line, raw: r.raw } }; },
       });
       broadcast({ type: 'mail-actions', pending: mailActions.list(), added: r.added });
+      if (r.added?.length) notify({ title: r.added.length > 1 ? `Cortex a ajouté ${r.added.length} choses` : 'Ajouté par Cortex', body: r.added.join('\n'), url: '/m.html#jour', tag: null });
+      if (r.proposed) notify({ title: r.proposed > 1 ? `${r.proposed} cartes à valider` : 'Une carte à valider', body: 'Cortex a lu un mail et attend ton avis.', url: '/m.html', tag: 'cards' });
       return r;
     },
   });
@@ -653,7 +660,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     VAULT_DIR, REMOTE_ON, vault, previews, clients, broadcast, semantic, profile,
     profileChanged, accounts, mailActions, deducer, deduceChanged, runDeduce, learner, learnChanged, interviews, chats, remShown,
     checkProfile: () => checkProfile(profile, (o) => aiClaude.complete(o)), expenses,
-    chatGen, chatRuns, actions, eventBusy, actionsLog, remoteAuth, masterKey, onedrive, odMount, backup, odFile, odRead, listMounts, addMount, freshAgenda,
+    chatGen, chatRuns, actions, eventBusy, actionsLog, remoteAuth, masterKey, onedrive, odMount, backup, push, odFile, odRead, listMounts, addMount, freshAgenda,
     removeMount, machineName, send, readBody, serveVaultFile, allowedFile, resolveFile, localDate,
     today, fillTemplate, dailyBody, noteSummary, ooStatus, cloudOnly, fileCloudOnly, CLOUD_FILE, ASSET_EXT, ocrQueue,
   };
@@ -752,7 +759,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
         res.writeHead(r.status, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
         return res.end(require('./lib/google').PAGE(r.title, `${r.text}<br><br><a href="/m.html" style="color:#a99cff">Revenir à Cortex</a>`));
       }
-      const open = p === '/login.html' || p === '/login.js';
+      const open = p === '/login.html' || p === '/login.js' || p === '/sw.js';
       const known = open ? null : remoteAuth.session(sessionCookie(req));
       const sid = restarted ? null : known;
       if (!open && !sid) {
@@ -838,6 +845,16 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
         ALLOWED_HOSTS = new Set([`127.0.0.1:${PORT}`, `localhost:${PORT}`]);
         process.env.CORTEX_API_URL = `http://127.0.0.1:${PORT}`; // the MCP server (Claude account engine) asks us for search by meaning
         if (semantic.enabled) semantic.start();
+        // un compte qui se met en erreur : le téléphone prévenu, une fois (pas l'attente du verrouillage)
+        if (push) {
+          let errs = new Set();
+          setInterval(() => {
+            const now = new Set(accounts.list().filter((a) => a.error && !/verrouill/i.test(a.error)).map((a) => a.label));
+            const fresh = [...now].filter((x) => !errs.has(x));
+            errs = now;
+            if (fresh.length) notify({ title: 'Un compte ne se met plus à jour', body: `${fresh.join(', ')} : ouvre Ce que voit Cortex pour voir pourquoi.`, tag: 'accounts' });
+          }, 10 * 60e3).unref();
+        }
         if (!sensor) {
           accounts.start();
           setTimeout(watchMails, 30000).unref?.(); // after the first sync

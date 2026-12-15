@@ -64,6 +64,12 @@ const REFUSED = [
   ['POST', '/api/voice', { key: '' }, "Seul l'utilisateur choisit la voix de Cortex."],
   ['GET', '/api/sources', null, "Seul l'utilisateur regarde l'état de Cortex."],
   ['POST', '/api/remote/keep', { on: true }, "Seul l'utilisateur choisit si son serveur reste déverrouillé."],
+  ['GET', '/api/push', null, "Seul l'utilisateur règle les notifications."],
+  ['POST', '/api/push/subscribe', {}, "Seul l'utilisateur règle les notifications."],
+  ['POST', '/api/push/unsubscribe', {}, "Seul l'utilisateur règle les notifications."],
+  ['POST', '/api/push/state', {}, "Seul l'utilisateur règle les notifications."],
+  ['POST', '/api/push/pending', {}, "Seul l'utilisateur règle les notifications."],
+  ['POST', '/api/push/test', {}, "Seul l'utilisateur règle les notifications."],
 ];
 
 // the guarded routes, as the code has them: `if (p === '…' && m === '…') {` then (after comments) the refusal

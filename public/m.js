@@ -1981,10 +1981,50 @@ async function seenShow() {
     ${r.keep !== undefined ? `<h3>Redémarrages du serveur</h3><ul><li class="toggle"><span>${r.keep ? 'Reste déverrouillé' : 'Se verrouille à chaque redémarrage'}<small>${r.keep
       ? 'Après une mise à jour ou une panne, tes comptes et mails repartent tout seuls. La clé des secrets est gardée sur le disque de la VM.'
       : 'Il faut ton mot de passe après chaque redémarrage, sinon mails et agendas s\'arrêtent. Les mises à jour automatiques attendent aussi. Plus sûr si quelqu\'un copiait le disque de la VM.'}</small></span><button type="button" data-keep="${r.keep ? 'off' : 'on'}">${r.keep ? 'Verrouiller' : 'Rester ouvert'}</button></li></ul>` : ''}
+    ${r.server ? `<h3>Notifications</h3><ul><li class="toggle"><span id="pushState">…</span><button type="button" data-push hidden></button></li></ul>` : ''}
     ${r.backup ? `<h3>Sauvegardes</h3><ul>${li(r.backup.error ? 'bad' : r.backup.latest ? '' : 'off', r.backup.latest ? `Dernière : ${esc(r.backup.latest)} · ${r.backup.count} gardée${r.backup.count > 1 ? 's' : ''}` : 'Pas encore de sauvegarde',
     r.backup.error ? `⚠ ${esc(r.backup.error)}` : 'Chaque jour, chiffrée, dans ton OneDrive (dossier de notes, .cortex-serveur)')}</ul>` : ''}`;
+  renderPush();
+}
+// les notifications du serveur (lib/push.js, public/sw.js) : ce téléphone abonné ou non
+const pushOk = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+async function pushSub() { const reg = await navigator.serviceWorker.register('/sw.js'); return { reg, sub: await reg.pushManager.getSubscription() }; }
+async function renderPush() {
+  const st = $('#pushState'); const btn = $('#seenBody [data-push]');
+  if (!st || !btn) return;
+  if (!pushOk()) {
+    const ios = /iPhone|iPad/.test(navigator.userAgent);
+    st.innerHTML = `Pas disponibles dans ce navigateur<small>${ios ? 'Sur iPhone : Partager → « Sur l\'écran d\'accueil », puis ouvre Cortex depuis son icône et reviens ici.' : 'Ouvre Cortex dans Chrome ou installe-le sur l\'écran d\'accueil.'}</small>`;
+    return;
+  }
+  let on = false;
+  try { const { sub } = await pushSub(); on = Boolean(sub) && (await post('/api/push/state', { endpoint: sub.endpoint })).on; } catch { /* */ }
+  st.innerHTML = on ? 'Activées sur ce téléphone<small>Rendez-vous ajoutés, cartes à valider, serveur verrouillé, compte en panne</small>'
+    : `Désactivées<small>${Notification.permission === 'denied' ? 'Refusées dans les réglages du téléphone : autorise-les pour Cortex.' : 'Le serveur te prévient même quand Cortex est fermé'}</small>`;
+  btn.hidden = false; btn.dataset.push = on ? 'off' : 'on'; btn.textContent = on ? 'Désactiver' : 'Activer';
+}
+async function setPush(on) {
+  const { reg, sub } = await pushSub();
+  if (!on) {
+    if (sub) { await post('/api/push/unsubscribe', { endpoint: sub.endpoint }).catch(() => {}); await sub.unsubscribe().catch(() => {}); }
+    return;
+  }
+  if ((await Notification.requestPermission()) !== 'granted') throw new Error('Notifications refusées : autorise-les pour Cortex dans les réglages.');
+  const { key } = await getJson('/api/push');
+  const raw = Uint8Array.from(atob(key.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+  const s = sub || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: raw });
+  await post('/api/push/subscribe', { subscription: s.toJSON(), label: /iPhone|iPad/.test(navigator.userAgent) ? 'iPhone' : /Android/.test(navigator.userAgent) ? 'Android' : 'navigateur' });
+  await post('/api/push/test', {}).catch(() => {});
 }
 $('#seenBody').addEventListener('click', async (e) => {
+  const pb = e.target.closest('button[data-push]');
+  if (pb) {
+    pb.disabled = true;
+    try { await setPush(pb.dataset.push === 'on'); } catch (err) { toast(err.message); }
+    pb.disabled = false;
+    renderPush();
+    return;
+  }
   if (e.target.closest('[data-accounts]')) { try { sessionStorage.setItem('cortexFull', '1'); } catch { /* */ } location.href = '/#comptes'; return; }
   const b = e.target.closest('button[data-mail], button[data-keep]');
   if (!b) return;
