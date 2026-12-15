@@ -1990,7 +1990,7 @@ async function seenShow() {
 const pushOk = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 async function pushSub() { const reg = await navigator.serviceWorker.register('/sw.js'); return { reg, sub: await reg.pushManager.getSubscription() }; }
 async function renderPush() {
-  const st = $('#pushState'); const btn = $('#seenBody [data-push]');
+  const st = $('#seenBody').querySelector('#pushState'); const btn = $('#seenBody').querySelector('[data-push]');
   if (!st || !btn) return;
   if (!pushOk()) {
     const ios = /iPhone|iPad/.test(navigator.userAgent);
