@@ -29,7 +29,8 @@ Si le service est arrêté, le téléphone reprend sa propre voix.
 **La voix « narrateur » des vidéos IA (facultatif)** : avec une clé [ElevenLabs](https://elevenlabs.io) (compte à
 créer par toi ; l'offre gratuite donne quelques minutes par mois), Cortex parle avec **Brian**, la voix grave de
 narrateur très utilisée sur TikTok et YouTube, en français (modèle `eleven_multilingual_v2`). Le texte des réponses
-part alors chez ElevenLabs. La clé se met une fois, sans qu'elle reste dans l'historique de ton terminal :
+part alors chez ElevenLabs. Le plus simple : depuis le téléphone, menu ⋯ → **Voix de Cortex**, colle la clé (essayée,
+puis gardée chiffrée dans les données de Cortex). Ou, depuis un terminal :
 
     ssh -t oracle-vm 'read -rsp "Clé ElevenLabs : " k; echo; sudo mkdir -p /etc/cortex; echo "CORTEX_ELEVENLABS_KEY=$k" | sudo tee /etc/cortex/cortex.env >/dev/null; sudo chmod 600 /etc/cortex/cortex.env; sudo systemctl restart cortex'
 
