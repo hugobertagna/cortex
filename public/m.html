@@ -84,6 +84,16 @@
   #f[hidden] + #tabs { padding-top: 2px; }
   header { position: relative; }
   .icon.talk { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+  .lockbar { margin: 8px 10px 0; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--warn); background: color-mix(in srgb, var(--warn) 14%, transparent); font-size: 14px; }
+  .lockbar[hidden] { display: none; }
+  .lockbar form { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .lockbar input { flex: 1 1 140px; min-height: 42px; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); font: inherit; }
+  .lockbar button { min-height: 42px; padding: 0 14px; border-radius: 10px; border: 0; background: var(--accent); color: var(--on-accent); font: inherit; }
+  .seen ul { list-style: none; margin: 8px 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+  .seen li { padding: 9px 12px; border-radius: 12px; border: 1px solid var(--line); font-size: 14px; line-height: 1.4; }
+  .seen li small { display: block; color: var(--fg3); }
+  .seen li.bad { border-color: var(--err); } .seen li.away { opacity: .8; border-style: dashed; }
+  .seen h3 { margin: 14px 0 4px; font-size: 14px; color: var(--fg2); }
   .vset { position: fixed; inset: 0; z-index: 45; display: flex; align-items: flex-end; justify-content: center; background: color-mix(in srgb, var(--scrim) 55%, transparent); }
   .vset[hidden] { display: none; }
   .vset .sheet { width: min(560px, 100%); max-height: 92dvh; overflow: auto; padding: 18px 16px calc(18px + env(safe-area-inset-bottom)); border-radius: 18px 18px 0 0; background: var(--card); border: 1px solid var(--line); }
@@ -322,10 +332,12 @@
   <button class="icon" id="more" title="Plus" aria-label="Plus d'options" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5.5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="18.5" cy="12" r="1.3"/></svg></button>
   <div id="menu" class="menu" role="menu" aria-label="Options" hidden>
     <button type="button" id="speak" role="menuitemcheckbox" aria-checked="false"><span class="mi" aria-hidden="true">🔈</span><span>Lire les réponses à voix haute</span></button>
+    <button type="button" id="seeing" role="menuitem"><span class="mi" aria-hidden="true">🔎</span><span>Ce que voit Cortex</span></button>
     <button type="button" id="voiceset" role="menuitem"><span class="mi" aria-hidden="true">🎙</span><span>Voix de Cortex</span></button>
     <button type="button" id="full" role="menuitem"><span class="mi" aria-hidden="true">⤢</span><span>Version complète</span></button>
   </div>
 </header>
+<div id="lockbar" class="lockbar" role="alert" hidden><b>Cortex a redémarré et attend ton mot de passe</b> : tant qu'il est verrouillé, tes mails et tes agendas ne se mettent plus à jour.<form id="lockForm"><input id="lockUser" autocomplete="username" placeholder="Identifiant" aria-label="Identifiant"><input id="lockPw" type="password" autocomplete="current-password" placeholder="Mot de passe Cortex" aria-label="Mot de passe Cortex"><button type="submit">Déverrouiller</button></form><div class="err" id="lockErr"></div></div>
 <main id="log" aria-live="polite"></main>
 <section id="day" aria-label="Aujourd'hui" hidden></section>
 <section id="notes" aria-label="Notes" hidden>
@@ -373,6 +385,13 @@
   <button type="button" class="tab" id="notesBtn" aria-label="Notes : chercher, lire, note rapide" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3.5H7.5A1.5 1.5 0 0 0 6 5v14a1.5 1.5 0 0 0 1.5 1.5h9A1.5 1.5 0 0 0 18 19V7.5zM14 3.5v4h4M9 12h6M9 15.5h4"/></svg><span>Notes</span></button>
   <button type="button" class="tab" id="chats" aria-label="Rouvrir ou chercher dans mes conversations" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4.5v3.3h3.3M12 8v4.2l2.8 1.8"/></svg><span>Conversations</span></button>
 </nav>
+<div id="seenBox" class="vset seen" hidden role="dialog" aria-modal="true" aria-labelledby="seenTitle">
+  <div class="sheet">
+    <h2 id="seenTitle">Ce que voit Cortex</h2>
+    <div id="seenBody">…</div>
+    <div class="row"><button type="button" id="seenClose">Fermer</button></div>
+  </div>
+</div>
 <div id="vsetBox" class="vset" hidden role="dialog" aria-modal="true" aria-labelledby="vsetTitle">
   <div class="sheet">
     <h2 id="vsetTitle">Voix de Cortex</h2>

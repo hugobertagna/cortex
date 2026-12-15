@@ -367,6 +367,15 @@ async function browser() {
     await none('#nbody img, #nbody script', 'no image, no script');
     await none('#nbody .nfixed', 'its boxes are the user\'s: no word about it');
     assert.ok((await page.textContent('#nbody')).includes('[[pas un lien]]'), 'code stays code');
+    // un écran ouvert depuis le menu ⋯ : Retour le ferme, sans quitter la page (le menu fermé juste avant ne l'emporte pas)
+    for (const [item, box] of [['#seeing', '#seenBox'], ['#voiceset', '#vsetBox']]) {
+      await page.click('#more');
+      await page.click(item);
+      await page.waitForFunction((b) => !document.querySelector(b).hidden && history.state?.layer, box);
+      await page.goBack();
+      await page.waitForFunction((b) => document.querySelector(b).hidden, box);
+      assert.ok(page.url().includes('m.html') && await page.$('#ntitle'), 'toujours dans Cortex');
+    }
     await page.click('#nbody a.wl >> text=la réunion');
     await page.waitForFunction(() => document.querySelector('#ntitle').textContent === 'Réunion');
     await page.goBack();

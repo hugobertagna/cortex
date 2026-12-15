@@ -19,6 +19,9 @@ const q = $('#q');
 // chaque ouverture a son numéro (tok) : une vieille entrée du même nom, laissée derrière, n'est jamais prise pour elle
 const layers = new Map(); // nom -> { close, tok }, dans l'ordre d'ouverture
 let quietPop = 0; // les retours en arrière faits par la page elle-même, à ne pas traiter
+// une entrée ajoutée pendant qu'un de ces retours est en route (fermer le menu, puis ouvrir ce qu'il propose) : le retour,
+// asynchrone, l'enlèverait aussitôt ; elle est ajoutée une fois le retour fait
+const afterPop = [];
 const newTok = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 function openLayer(name, close) {
   const known = layers.get(name);
@@ -27,7 +30,8 @@ function openLayer(name, close) {
   if (history.state?.layer === name && history.state.tok) { layers.set(name, { close, tok: history.state.tok }); return; }
   const tok = newTok();
   layers.set(name, { close, tok });
-  history.pushState({ layer: name, tok, depth: (history.state?.depth || 0) + 1 }, '');
+  const push = () => { if (layers.get(name)?.tok === tok) history.pushState({ layer: name, tok, depth: (history.state?.depth || 0) + 1 }, ''); };
+  if (quietPop) afterPop.push(push); else push();
 }
 function dropLayer(name) {
   const l = layers.get(name);
@@ -1383,7 +1387,7 @@ $('#ntoday').addEventListener('click', async () => {
 // « ‹ » and the phone's own back gesture do the same: the page before (a note, the list)
 $('#nback').addEventListener('click', () => { if (history.state?.note) history.back(); else showList(); });
 window.addEventListener('popstate', (e) => {
-  if (quietPop) { quietPop--; return; }
+  if (quietPop) { quietPop--; if (!quietPop) afterPop.splice(0).forEach((f) => f()); return; }
   // ce qui a été ouvert après l'entrée où l'on revient se ferme (le menu, la photo, le mode vocal, une vue…)
   const keep = e.state?.tok || e.state?.under; // a note read is inside the view « Notes » it was opened in
   const wasNotes = state.view === 'notes';
@@ -1925,6 +1929,56 @@ $('#new').addEventListener('click', () => {
   if (state.view !== 'chat') setView('chat'); else closeConvs();
   empty();
 });
+// ---------- le serveur verrouillé (redémarré) : ses comptes attendent le mot de passe, la session seule ne suffit pas ----------
+async function checkLock() {
+  let r = null;
+  try { r = await getJson('/api/remote'); } catch { return; }
+  $('#lockbar').hidden = r?.locked !== true;
+}
+$('#lockForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  $('#lockErr').textContent = '';
+  try {
+    await post('/api/auth/login', { user: $('#lockUser').value.trim(), password: $('#lockPw').value });
+    $('#lockPw').value = '';
+    await checkLock();
+    if ($('#lockbar').hidden) toast('Cortex est déverrouillé : tes mails et agendas reprennent.');
+  } catch (err) { $('#lockErr').textContent = said(err).message; }
+});
+checkLock();
+setInterval(checkLock, 120000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkLock(); });
+
+// ---------- ce que voit Cortex : notes, comptes, dossiers, synchronisations ----------
+const seen = $('#seenBox');
+const ago = (t) => {
+  if (!t) return 'jamais';
+  const m = Math.round((Date.now() - new Date(t).getTime()) / 60000);
+  return m < 1 ? "à l'instant" : m < 60 ? `il y a ${m} min` : m < 1440 ? `il y a ${Math.round(m / 60)} h` : `il y a ${Math.round(m / 1440)} j`;
+};
+async function seenShow() {
+  const box = $('#seenBody');
+  let r;
+  try { r = await getJson('/api/sources'); } catch (err) { box.textContent = said(err).message; return; }
+  const li = (cls, title, sub) => `<li class="${cls}">${title}${sub ? `<small>${sub}</small>` : ''}</li>`;
+  const accs = r.accounts.map((a) => {
+    const what = [a.mails != null ? `${a.mails} mails` : '', a.events != null ? `${a.events} événements` : '', a.files != null ? `${a.files} fichiers` : ''].filter(Boolean).join(' · ');
+    return li(a.error ? 'bad' : '', `${esc(a.label)} <small>${esc(a.kind || '')}</small>`, `${what ? what + ' · ' : ''}mis à jour ${ago(a.lastSync)}${a.error ? ` · ⚠ ${esc(a.error)}` : ''}`);
+  }).join('');
+  const here = r.mounts.filter((x) => x.here); const away = r.mounts.filter((x) => !x.here);
+  box.innerHTML = `
+    ${r.locked ? '<div class="now">⚠ Verrouillé depuis son redémarrage : entre ton mot de passe dans le bandeau en haut pour que les comptes reprennent.</div>' : `<div class="now">${r.server ? 'Ton serveur' : 'Ce PC'} est ouvert et à jour.</div>`}
+    <h3>Notes</h3><ul>${li('', `${r.notes} notes`, r.onedrive ? `copiées depuis OneDrive ${ago(r.onedrive.lastSync)}${r.onedrive.error ? ` · ⚠ ${esc(r.onedrive.error)}` : ''}` : '')}</ul>
+    <h3>Comptes</h3><ul>${accs || li('', 'Aucun compte branché')}</ul>
+    <h3>Dossiers branchés</h3><ul>${here.map((x) => li('', esc(x.label), `${x.files} fichiers lus ici`)).join('')}${away.map((x) => li('away', esc(x.label), `sur ${esc(x.machine || 'un autre PC')} seulement : ${r.server ? 'le serveur ne le voit pas' : 'pas sur ce PC'}`)).join('') || (here.length ? '' : li('', 'Aucun'))}</ul>
+    <h3>Lecture des mails (rendez-vous, tâches, dépenses)</h3><ul>${li('', r.mailReading?.enabled ? 'Activée ici' : `Pas ici${r.server ? ' : c\'est le Cortex de ton PC qui lit tes mails' : ''}`, r.mailReading?.enabled ? `dernière lecture ${ago(r.mailReading.lastRun)}` : '')}</ul>`;
+}
+function seenOpen() { closeMenu(); seen.hidden = false; openLayer('seen', seenClose); seenShow(); }
+function seenClose() { if (seen.hidden) return; seen.hidden = true; dropLayer('seen'); }
+$('#seeing').addEventListener('click', seenOpen);
+$('#seenClose').addEventListener('click', seenClose);
+seen.addEventListener('click', (e) => { if (e.target === seen) seenClose(); });
+
 // ---------- la voix de Cortex : la voix du serveur (Piper) ou la voix « narrateur » (ElevenLabs, ta clé) ----------
 const vset = $('#vsetBox');
 async function vsetShow() {

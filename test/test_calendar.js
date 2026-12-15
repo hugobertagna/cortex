@@ -87,7 +87,7 @@ assert.ok(!ev.some((e) => e.summary === 'Réunion annulée'), 'cancelled');
 assert.ok(!ev.some((e) => e.summary === 'Très vieux'), 'outside the window');
 
 // iCal link + fake iCloud CalDAV
-const store = new Map(); let rev = 0; let staleEtag = false; // what the fake iCloud holds: path -> { etag, data }
+const store = new Map(); let rev = 0; let staleEtag = false; let noUid = false; // noUid: like the real iCloud, nothing for a search by UID. What the fake iCloud holds: path -> { etag, data }
 const srv = http.createServer((req, res) => {
   let body = ''; req.on('data', (c) => (body += c)); req.on('end', () => {
     const port = srv.address().port;
@@ -116,6 +116,11 @@ const srv = http.createServer((req, res) => {
         if (req.headers['if-match'] && cur.etag !== req.headers['if-match']) return refuse();
         store.delete(req.url); res.writeHead(204); return res.end();
       }
+    }
+    if (req.method === 'REPORT' && req.url === '/123/calendars/home/' && /text-match/.test(body) && noUid) return ms('');
+    if (req.method === 'REPORT' && req.url === '/123/calendars/home/' && noUid && /getetag/.test(body)) {
+      assert.match(body, /time-range start="\d{8}T\d{6}Z"/);
+      return ms([...store].map(([href, r]) => `<response><href>${href}</href><propstat><prop><getetag>${r.etag}</getetag><C:calendar-data xmlns:C="urn:ietf:params:xml:ns:caldav">${r.data.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</C:calendar-data></prop></propstat></response>`).join(''));
     }
     if (req.method === 'REPORT' && req.url === '/123/calendars/home/' && /text-match/.test(body)) {
       const uid = body.match(/<c:text-match[^>]*>([^<]*)</)[1].replace(/&amp;/g, '&');
@@ -269,6 +274,15 @@ srv.listen(0, '127.0.0.1', async () => {
   await calDavDelete({ ...who, uid: 'n1@cortex' });
   assert.strictEqual(at('n1@cortex'), undefined);
   await assert.rejects(calDavDelete({ ...who, uid: 'n1@cortex' }), /Événement introuvable/);
+  // iCloud ne trouve rien par UID : trouvé quand même en lisant le calendrier par dates, puis supprimé
+  await calDavCreate({ ...who, calendar: 'maison', uid: 'n3@cortex', ics: icsFor(fresh, 'n3@cortex') });
+  noUid = true;
+  await calDavUpdate({ ...who, uid: 'n3@cortex', changes: { title: 'Coiffeur déplacé' } });
+  assert.match(at('n3@cortex').data, /SUMMARY:Coiffeur déplacé/);
+  await calDavDelete({ ...who, uid: 'n3@cortex' });
+  assert.strictEqual(at('n3@cortex'), undefined, 'supprimé malgré iCloud');
+  await assert.rejects(calDavDelete({ ...who, uid: 'n3@cortex' }), /Événement introuvable/);
+  noUid = false;
   await assert.rejects(calDavUpdate({ ...who, uid: 'jamais', changes: { title: 'X' } }), /Événement introuvable/);
   console.log('calendar tests OK');
   srv.close();
