@@ -45,7 +45,30 @@
     return list.find((v) => /^fr[-_]FR/i.test(v.lang)) || list.find((v) => /^fr/i.test(v.lang)) || null;
   }
 
-  const api = { parseEvents, speakable, pickVoice };
+  // le mode vocal lit la réponse pendant qu'elle arrive : combien de caractères du reste non lu sont bons à dire
+  // maintenant (jusqu'à la dernière phrase finie, jamais au milieu d'un bloc de code) ; à la fin, tout le reste
+  function speechCut(rest, final) {
+    rest = String(rest || '');
+    if (final) return rest.length;
+    const m = /^[\s\S]*(?:[.!?…:;](?=\s)|\n)/.exec(rest);
+    if (!m) return 0;
+    return (m[0].match(/```/g) || []).length % 2 ? 0 : m[0].length;
+  }
+
+  // un texte à dire en morceaux de quelques phrases (la voix du serveur commence vite, sans attendre tout le texte)
+  function chunks(text, max = 280) {
+    const out = [];
+    let cur = '';
+    for (const part of String(text || '').split(/(?<=[.!?…;:])\s+/)) {
+      if (!part) continue;
+      if (cur && (cur + ' ' + part).length > max) { out.push(cur); cur = part; } else cur = cur ? cur + ' ' + part : part;
+      while (cur.length > max * 2) { const i = cur.lastIndexOf(' ', max) > 0 ? cur.lastIndexOf(' ', max) : max; out.push(cur.slice(0, i)); cur = cur.slice(i).trim(); }
+    }
+    if (cur) out.push(cur);
+    return out;
+  }
+
+  const api = { parseEvents, speakable, pickVoice, speechCut, chunks };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.CortexVoice = api;
 })(typeof self !== 'undefined' ? self : this);

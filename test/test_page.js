@@ -248,11 +248,19 @@ const until = async (fn, what, ms = 5000) => {
     await until(() => m.evaluate(() => !document.querySelector('#convs').hidden), 'les conversations');
     await m.click('#chats');
     step = 'téléphone : assistant';
-    await m.click('#notesBtn');
+    await m.click('#chatTab');
     await until(async () => (await view()) === 'log', 'la vue de l\'assistant');
+    // le bouton Retour du téléphone ferme la vue ouverte au lieu de quitter Cortex
+    step = 'téléphone : retour';
+    await m.click('#today');
+    await until(async () => (await view()) === 'day', 'la vue Aujourd\'hui (retour)');
+    await m.goBack();
+    await until(async () => (await view()) === 'log', 'Retour ramène à l\'assistant');
+    assert.strictEqual(new URL(m.url()).pathname, '/m.html', 'toujours dans Cortex');
     await m.reload({ waitUntil: 'load' });
     await until(async () => (await view()) === 'log', 'la vue gardée');
     step = 'téléphone : version complète';
+    await m.click('#more');
     await m.click('#full');
     await until(() => new URL(m.url()).pathname === '/', 'la version complète');
     await until(() => m.$('#layout'), 'la page du PC');

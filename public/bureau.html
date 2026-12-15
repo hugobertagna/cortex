@@ -2,40 +2,59 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#0b0b0f">
 <title>Cortex · Navigateur du serveur</title>
 <style>
-  * { box-sizing: border-box; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; height: 100%; height: 100dvh; background: #0b0b0f; color: #ececf1; font: 15px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
-  body { display: flex; flex-direction: column; overflow: hidden; }
+  body { display: flex; flex-direction: column; overflow: hidden; padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left); }
   header, footer { flex: none; display: flex; gap: 6px; align-items: center; padding: 6px 8px; background: #14141b; }
   header { border-bottom: 1px solid #2a2a35; padding-top: max(6px, env(safe-area-inset-top)); }
   footer { flex-direction: column; align-items: stretch; border-top: 1px solid #2a2a35; padding-bottom: max(6px, env(safe-area-inset-bottom)); }
-  header b { flex: 1; font-size: 14px; } #state { color: #a3a3b2; font-size: 12px; }
-  button { min-height: 40px; padding: 0 12px; border: 1px solid #34344a; border-radius: 10px; background: #1f1f2b; color: #ececf1; font: inherit; }
+  button { min-height: 42px; min-width: 42px; padding: 0 12px; border: 1px solid #34344a; border-radius: 10px; background: #1f1f2b; color: #ececf1; font: inherit; cursor: pointer; }
+  button.ic { padding: 0; width: 42px; display: grid; place-items: center; }
+  button svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
   button.on { background: #c9c3ff; color: #111; border-color: #c9c3ff; }
+  button.go { background: #c9c3ff; color: #111; border-color: #c9c3ff; font-weight: 600; }
   button:active { filter: brightness(1.3); }
+  .grow { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; }
+  /* l'état : un point vert (connecté), orange (connexion), rouge (coupé) */
+  #state { display: flex; align-items: center; gap: 6px; min-width: 0; color: #a3a3b2; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #state::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; background: #f0b15a; }
+  #state.ok::before { background: #7fe0b8; } #state.ko::before { background: #ff8a8a; }
   #screen { flex: 1; min-height: 0; position: relative; touch-action: none; }
+  #veil { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; padding: 24px; color: #a3a3b2; pointer-events: none; }
+  #veil[hidden] { display: none; }
   .row { display: flex; gap: 6px; }
-  .row button { flex: 1; padding: 0 6px; }
+  .keys button { flex: 1; padding: 0 4px; min-width: 0; }
   /* 16 px au moins : Safari ne zoome pas la page quand le champ prend le clavier */
-  #txt { flex: 1; min-width: 0; min-height: 42px; padding: 0 12px; border: 1px solid #34344a; border-radius: 10px; background: #0f0f15; color: #ececf1; font: 16px/1.2 inherit; }
+  #txt { flex: 1; min-width: 0; min-height: 44px; padding: 0 12px; border: 1px solid #34344a; border-radius: 10px; background: #0f0f15; color: #ececf1; font: 16px/1.2 inherit; }
   #txt:focus { outline: 2px solid #c9c3ff; }
-  #hint { color: #a3a3b2; font-size: 12px; margin: 0 2px; }
+  #hint { display: flex; gap: 8px; align-items: flex-start; color: #c8c8d4; font-size: 13px; margin: 0; padding: 8px 10px; border-radius: 10px; background: #1b1b26; }
+  #hint[hidden] { display: none; }
+  #hint span { flex: 1; } #hint button { min-height: 32px; min-width: 32px; padding: 0 8px; }
 </style>
 </head>
 <body>
-<header><b>Navigateur du serveur</b><span id="state">Connexion…</span><button id="zoom" type="button" title="Ajuster à l'écran ou zoomer (glisse pour te déplacer)">Zoom</button><button id="done" type="button">Fermer</button></header>
-<div id="screen"></div>
+<header>
+  <button id="goBack" class="ic" type="button" title="Page précédente" aria-label="Page précédente"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg></button>
+  <button id="reload" class="ic" type="button" title="Recharger la page" aria-label="Recharger la page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 4.5v4h-4"/></svg></button>
+  <button id="addr" class="ic" type="button" title="Taper une adresse (elle s'écrit dans le champ du bas)" aria-label="Taper une adresse"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M4 12h16M12 4c2.4 2.3 3.5 5 3.5 8s-1.1 5.7-3.5 8c-2.4-2.3-3.5-5-3.5-8s1.1-5.7 3.5-8"/></svg></button>
+  <div class="grow"><span id="state" role="status">Connexion…</span></div>
+  <button id="zoom" class="ic" type="button" title="Zoom 1:1 (glisse pour te déplacer) ou ajusté à l'écran" aria-label="Zoom" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.4-4.4M11 8v6M8 11h6"/></svg></button>
+  <button id="done" type="button">Fermer</button>
+</header>
+<div id="screen"><div id="veil" hidden></div></div>
 <footer>
+  <p id="hint" hidden><span>Touche un champ dans la page : le clavier s'ouvre et ce que tu écris y est tapé. Glisse un doigt pour faire défiler, pince pour agrandir le site. 🔒 : mot de passe, que Bitwarden propose au-dessus du clavier.</span><button id="hintOk" type="button" aria-label="Compris, ne plus afficher">OK</button></p>
   <div class="row">
     <input id="txt" type="text" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="send" placeholder="Touche un champ là-haut, puis écris ici" aria-label="Texte à taper dans le navigateur du serveur">
-    <button id="pw" type="button" title="Mot de passe : masqué, Bitwarden peut le remplir" aria-pressed="false">🔒</button>
+    <button id="pw" class="ic" type="button" title="Mot de passe : masqué, Bitwarden peut le remplir" aria-label="Mode mot de passe" aria-pressed="false">🔒</button>
+    <button id="paste" type="button" title="Coller ce que tu as copié (un code reçu par SMS…)">Coller</button>
   </div>
-  <div class="row"><button id="enter" type="button">Entrée</button><button id="tab" type="button">Tab</button><button id="back" type="button" aria-label="Effacer">⌫</button><button id="esc" type="button">Échap</button></div>
-  <p id="hint">Ce que tu écris ici est tapé dans le champ sélectionné du serveur. 🔒 : mode mot de passe (Bitwarden te le propose au-dessus du clavier).</p>
+  <div class="row keys"><button id="enter" type="button">Entrée</button><button id="tab" type="button">Tab</button><button id="back" type="button" aria-label="Effacer">⌫</button><button id="esc" type="button">Échap</button><button id="kbd" type="button" title="Ouvrir le clavier à chaque toucher dans la page" aria-pressed="true" aria-label="Clavier automatique">⌨</button></div>
 </footer>
 <script type="module" src="/bureau.js"></script>
 </body>

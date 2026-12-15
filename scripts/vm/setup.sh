@@ -3,7 +3,7 @@
 #   ssh oracle-vm 'sudo bash -s' < scripts/vm/setup.sh
 # Ce qu'il fait : Node 22, rclone, Tailscale, Chrome, Xvfb + x11vnc (écran virtuel du Chrome de l'assistant),
 # l'utilisateur « cortex » (sans sudo), le dépôt (branche develop) et les services systemd. Aucun port public :
-# Cortex sur 127.0.0.1:4747, x11vnc sur 127.0.0.1:5900, xrdp sur 127.0.0.1:3389.
+# Cortex sur 127.0.0.1:4747, x11vnc sur 127.0.0.1:5900, xrdp sur 127.0.0.1:3389, la voix (Piper) sur 127.0.0.1:5050.
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
 [ "$(uname -m)" = aarch64 ] || { echo "VM ARM64 attendue"; exit 1; }
@@ -12,7 +12,7 @@ REPO="https://github.com/hugobertagna/cortex.git"
 
 timedatectl set-timezone Europe/Paris   # l'agenda et les rappels à l'heure de Paris
 apt-get update -qq
-apt-get install -y -qq ca-certificates curl gnupg git xvfb x11vnc xrdp dbus-x11 fonts-noto-color-emoji unzip >/dev/null
+apt-get install -y -qq ca-certificates curl gnupg git xvfb x11vnc xrdp dbus-x11 fonts-noto-color-emoji unzip python3-venv >/dev/null
 # rclone officiel (celui d'Ubuntu, 1.60, n'a pas les options de bisync dont Cortex a besoin : 1.66 au moins)
 if ! rclone version 2>/dev/null | head -1 | grep -qE 'v1\.(6[6-9]|[7-9][0-9])'; then
   apt-get remove -y -qq rclone >/dev/null 2>&1 || true
@@ -86,10 +86,19 @@ if [ ! -f /home/cortex/.cortex/vncpass ]; then
   sudo -u cortex bash -c 'head -c 12 /dev/urandom | base64 | tr -d "/+=" | head -c 8 > ~/.cortex/vncpass && x11vnc -storepasswd "$(cat ~/.cortex/vncpass)" ~/.cortex/vnc.passwd >/dev/null && chmod 600 ~/.cortex/vncpass ~/.cortex/vnc.passwd'
 fi
 
+# la voix de Cortex : Piper (synthèse vocale libre, hors ligne, paquet ARM64 officiel) et une voix française,
+# servis sur 127.0.0.1:5050 (service cortex-voice) ; Cortex s'en sert par lib/tts.js
+VOICE="${CORTEX_VOICE:-fr_FR-siwis-medium}"
+sudo -u cortex bash -c "mkdir -p ~/.cortex/piper/voices && cd ~/.cortex/piper && { [ -x venv/bin/python ] || python3 -m venv venv; } \
+  && venv/bin/pip install -q --upgrade 'piper-tts[http]' \
+  && { [ -f voices/$VOICE.onnx ] || venv/bin/python -m piper_tts.download_voices --download-dir voices $VOICE; }"
+sed "s/-m fr_FR-siwis-medium/-m $VOICE/" /home/cortex/cortex/scripts/vm/cortex-voice.service > /etc/systemd/system/cortex-voice.service
+
 install -m 644 /home/cortex/cortex/scripts/vm/cortex.service /home/cortex/cortex/scripts/vm/cortex-display.service \
   /home/cortex/cortex/scripts/vm/cortex-chrome.service /home/cortex/cortex/scripts/vm/cortex-vnc.service /etc/systemd/system/
 systemctl daemon-reload
-systemctl enable --now cortex-display cortex-vnc cortex-chrome cortex >/dev/null
+systemctl enable --now cortex-display cortex-vnc cortex-chrome cortex-voice cortex >/dev/null
+systemctl restart cortex-voice
 sleep 3
-systemctl is-active cortex-display cortex-vnc cortex-chrome cortex
+systemctl is-active cortex-display cortex-vnc cortex-chrome cortex-voice cortex
 ss -tlnp | awk 'NR>1 {print $4}' | sort -u

@@ -16,3 +16,27 @@ const RETURN = 0xff0d;
 export function keysFor(text, keysymdef) {
   return [...String(text)].map((ch) => (ch === '\n' ? RETURN : keysymdef.lookup(ch.codePointAt(0))));
 }
+
+// le retour vers la conversation depuis la vue : /m.html, avec la carte à valider et la conversation si elles sont
+// connues (des identifiants courts, lettres, chiffres, - et _ ; autre chose est ignoré, jamais une autre adresse)
+const ID = /^[\w-]{1,80}$/;
+export function backTo(search) {
+  const p = new URLSearchParams(String(search || ''));
+  const a = p.get('a');
+  const c = p.get('c');
+  const out = new URLSearchParams();
+  if (a && ID.test(a)) out.set('web', a);
+  if (c && ID.test(c)) out.set('c', c);
+  const s = out.toString();
+  return '/m.html' + (s ? '?' + s : '');
+}
+
+// un doigt qui glisse fait défiler la page (comme deux doigts dans noVNC) : le geste « drag » devient « twodrag »,
+// avec le déplacement depuis le début du geste comme ampleur, à l'endroit où il a commencé
+export function asScroll(type, detail, start) {
+  const s = start || { x: detail.clientX, y: detail.clientY };
+  return {
+    type,
+    detail: { type: 'twodrag', clientX: s.x, clientY: s.y, magnitudeX: (detail.clientX - s.x) * 1.5, magnitudeY: (detail.clientY - s.y) * 1.5 },
+  };
+}

@@ -4,7 +4,7 @@ Une VM Ubuntu 24.04 ARM64 (Oracle Free Tier) fait tourner Cortex en continu pour
 Les PC Windows gardent leur Cortex complet ; la VM n'en a que la partie « serveur ».
 
 **Aucun port public** : Cortex écoute sur `127.0.0.1:4747`, la vue du Chrome (x11vnc) sur `127.0.0.1:5900`,
-le bureau à distance (xrdp) sur `127.0.0.1:3389`. On y accède par Tailscale (`tailscale serve`) ou par un tunnel SSH.
+le bureau à distance (xrdp) sur `127.0.0.1:3389`, la voix de Cortex (Piper) sur `127.0.0.1:5050`. On y accède par Tailscale (`tailscale serve`) ou par un tunnel SSH.
 
 ## Installer ou mettre à jour
 
@@ -14,7 +14,17 @@ ssh oracle-vm 'sudo systemctl restart cortex'
 ```
 
 Services : `cortex` (Cortex), `cortex-display` (écran virtuel `:20`), `cortex-chrome` (le Chrome de l'assistant),
-`cortex-vnc` (sa vue). Journal : `sudo journalctl -u cortex -f`.
+`cortex-vnc` (sa vue), `cortex-voice` (la voix de Cortex). Journal : `sudo journalctl -u cortex -f`.
+
+## La voix de Cortex
+
+Les réponses sont dites par **Piper** ([OHF-Voice/piper1-gpl](https://github.com/OHF-Voice/piper1-gpl)), une synthèse
+vocale libre qui tourne sur la VM, sans service payant et sans envoyer le texte ailleurs. `setup.sh` l'installe
+(`~/.cortex/piper`, paquet `piper-tts[http]`) avec la voix française `fr_FR-siwis-medium` (féminine, licence CC BY 4.0).
+Autre voix : `CORTEX_VOICE=fr_FR-tom-medium` (masculine) devant `setup.sh` :
+`ssh oracle-vm 'sudo CORTEX_VOICE=fr_FR-tom-medium bash -s' < scripts/vm/setup.sh`. Essai :
+`ssh oracle-vm "curl -s -X POST -H 'Content-Type: application/json' -d '{\"text\":\"Bonjour\"}' 127.0.0.1:5050/synthesize | wc -c"`.
+Si le service est arrêté, le téléphone reprend sa propre voix.
 
 ## Réglages à faire une fois (par toi)
 
@@ -38,10 +48,12 @@ Services : `cortex` (Cortex), `cortex-display` (écran virtuel `:20`), `cortex-c
    `ssh oracle-vm "sudo mkdir -p /etc/systemd/system/cortex.service.d && printf '[Service]\nEnvironment=CLAUDE_CHROME_PAIRED_DEVICE_ID=<id>\n' | sudo tee /etc/systemd/system/cortex.service.d/chrome.conf && sudo systemctl daemon-reload && sudo systemctl restart cortex"`.
 5. **Notes (OneDrive)** : sur ton PC, `rclone authorize "onedrive"` (connexion Microsoft), copie la ligne `{…}`, puis
    `ssh -t oracle-vm sudo -u cortex node /home/cortex/cortex/scripts/onedrive-setup.js` et colle-la.
-6. **Siri** : app Raccourcis → « Ouvrir l'URL » `https://<…>.ts.net/m.html?dicter=1`, nommé « Cortex ».
+6. **Siri** : app Raccourcis → « Ouvrir l'URL » `https://<…>.ts.net/m.html?dicter=1`, nommé « Cortex » (une dictée),
+   ou `https://<…>.ts.net/m.html?vocal=1`, nommé « Parle à Cortex » (le mode vocal, mains libres).
 
 ## Connexions aux sites
 
 L'assistant ne tape jamais de mot de passe. Quand un site lui demande une connexion, il t'envoie une carte
-« connecte-toi » : « Ouvrir le navigateur du serveur » montre ce Chrome dans Cortex (page `/bureau`), tu te connectes
-(Bitwarden remplit après ton PIN), puis « C'est fait » le fait reprendre. Chaque réservation passe par une carte à valider.
+« connecte-toi » : « Ouvrir le navigateur du serveur » montre ce Chrome en plein écran dans Cortex (page `/bureau` : un
+doigt fait défiler, pincer agrandit, ← ⟳ 🌐, Coller), tu te connectes (Bitwarden remplit après ton PIN), puis
+« C'est fait » en haut te ramène à la conversation, qui reprend seule. Chaque réservation passe par une carte à valider.

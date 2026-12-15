@@ -55,6 +55,8 @@ const REFUSED = [
   ['POST', '/api/remote/passkey/options', { password: 'x' }, "Seul l'utilisateur ajoute une clé d'accès."],
   ['POST', '/api/remote/passkey', { response: {} }, "Seul l'utilisateur ajoute une clé d'accès."],
   ['GET', '/api/desktop', null, "Seul l'utilisateur ouvre le navigateur du serveur."],
+  ['GET', '/api/tts', null, "Seul l'utilisateur fait parler Cortex."],
+  ['POST', '/api/tts', { text: 'Bonjour.' }, "Seul l'utilisateur fait parler Cortex."],
 ];
 
 // the guarded routes, as the code has them: `if (p === '…' && m === '…') {` then (after comments) the refusal

@@ -2,7 +2,7 @@
 // la vue « Aujourd'hui », les notes (chercher, lire, cocher, note rapide) et les conversations. Même serveur, même
 // assistant et mêmes cartes d'action que la version complète.
 'use strict';
-const { parseEvents, speakable, pickVoice } = window.CortexVoice;
+const { parseEvents, speakable, pickVoice, speechCut, chunks } = window.CortexVoice;
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const newId = () => 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -12,6 +12,29 @@ const VIEWS = ['chat', 'day', 'notes'];
 const state = { chatId: newId(), busy: false, ctrl: null, speak: store.get('cortexSpeak') === '1', actions: [], view: VIEWS.includes(store.get('cortexView')) ? store.get('cortexView') : 'chat' };
 const log = $('#log');
 const q = $('#q');
+
+// ---------- le geste ou le bouton Retour du téléphone : il ferme ce qui est ouvert au lieu de quitter Cortex ----------
+// chaque « couche » (une vue au-dessus de l'assistant, l'historique, la révision, le menu, une photo, le mode vocal)
+// ajoute une entrée à l'historique ; Retour la ferme. Fermée par un bouton de la page, son entrée part aussi.
+// chaque ouverture a son numéro (tok) : une vieille entrée du même nom, laissée derrière, n'est jamais prise pour elle
+const layers = new Map(); // nom -> { close, tok }, dans l'ordre d'ouverture
+let quietPop = 0; // les retours en arrière faits par la page elle-même, à ne pas traiter
+const newTok = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+function openLayer(name, close) {
+  const known = layers.get(name);
+  if (known) { known.close = close; return; }
+  // already on top (the page reloaded on it): its entry is kept, not doubled
+  if (history.state?.layer === name && history.state.tok) { layers.set(name, { close, tok: history.state.tok }); return; }
+  const tok = newTok();
+  layers.set(name, { close, tok });
+  history.pushState({ layer: name, tok, depth: (history.state?.depth || 0) + 1 }, '');
+}
+function dropLayer(name) {
+  const l = layers.get(name);
+  if (!l) return;
+  layers.delete(name);
+  if (history.state?.tok === l.tok) { quietPop++; history.back(); }
+}
 
 // a longer text stays longer: long enough to be read
 function toast(text, ms = 2600) {
@@ -27,7 +50,8 @@ const stick = (force) => { if (force || atBottom()) log.scrollTop = log.scrollHe
 const render = (md) => neutralizeRemote(DOMPurify.sanitize(marked.parse(String(md || ''))));
 
 function empty() {
-  log.innerHTML = `<div class="empty"><b>Demande à ton cerveau</b>Écris ou appuie sur 🎙 pour parler.
+  log.innerHTML = `<div class="empty"><b>Demande à ton cerveau</b>Écris, dicte avec 🎙, ou parle-lui comme à quelqu'un :
+    <button type="button" class="vgo" data-voice>Parler avec Cortex</button>
     <div class="chips">
       <button data-q="Qu'est-ce que j'ai de prévu cette semaine ?">Qu'est-ce que j'ai de prévu cette semaine ?</button>
       <button data-q="Suis-je éligible à une aide pour mon logement ?">Suis-je éligible à une aide pour mon logement ?</button>
@@ -39,29 +63,95 @@ function empty() {
 function setSpeak(on) {
   state.speak = on;
   store.set('cortexSpeak', on ? '1' : '0');
-  $('#speak').classList.toggle('on', on);
-  $('#speak').textContent = on ? '🔊' : '🔈';
-  $('#speak').setAttribute('aria-pressed', String(on));
+  $('#speak .mi').textContent = on ? '🔊' : '🔈';
+  $('#speak').setAttribute('aria-checked', String(on));
   if (!on) stopSpeaking();
 }
-function stopSpeaking() { try { speechSynthesis.cancel(); } catch { /* pas de synthèse */ } }
-function say(md) {
-  if (!state.speak || !('speechSynthesis' in window)) return;
-  const text = speakable(md);
-  if (!text) return;
+// ---------- la voix de Cortex : Piper sur le serveur (lib/tts.js) si elle est là, sinon la voix du téléphone ----------
+// Chaque morceau est demandé au serveur tout de suite (le suivant se prépare pendant que l'autre est lu) et joué dans
+// l'ordre. Une erreur du serveur : ce morceau et les suivants passent à la voix du téléphone.
+const vout = { piper: null, queue: [], playing: false, gen: 0, audio: new Audio() };
+async function checkPiper() {
+  try { const r = await fetch('/api/tts'); vout.piper = r.ok && (await r.json()).available === true; } catch { vout.piper = false; }
+  return vout.piper;
+}
+function synthSpeak(text) {
+  if (!text || !('speechSynthesis' in window)) return;
   const u = new SpeechSynthesisUtterance(text);
   u.lang = 'fr-FR';
   const v = pickVoice(speechSynthesis.getVoices());
   if (v) u.voice = v;
-  stopSpeaking();
+  u.rate = 1.05;
   speechSynthesis.speak(u);
 }
-// iOS ne parle qu'après un geste de l'utilisateur : un énoncé vide au premier appui débloque la voix
+function speakText(text) {
+  for (const piece of chunks(text)) {
+    if (!vout.piper) { synthSpeak(piece); continue; }
+    const wav = fetch('/api/tts', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Cortex': '1' }, body: JSON.stringify({ text: piece }) })
+      .then((r) => (r.ok ? r.blob() : Promise.reject(new Error('voix ' + r.status))));
+    wav.catch(() => {}); // lue plus tard, dans pump
+    vout.queue.push({ text: piece, wav });
+  }
+  pump();
+}
+function playWav(blob) {
+  return new Promise((resolve) => {
+    const a = vout.audio;
+    const url = URL.createObjectURL(blob);
+    const end = () => { a.onended = a.onerror = null; URL.revokeObjectURL(url); resolve(); };
+    a.onended = end;
+    a.onerror = end;
+    a.src = url;
+    a.play().catch(end);
+  });
+}
+async function pump() {
+  if (vout.playing || !vout.queue.length) return;
+  const gen = vout.gen;
+  const job = vout.queue.shift();
+  vout.playing = true;
+  try {
+    const blob = await job.wav;
+    if (gen === vout.gen) await playWav(blob);
+  } catch {
+    if (gen === vout.gen) { vout.piper = false; synthSpeak(job.text); for (const j of vout.queue.splice(0)) synthSpeak(j.text); }
+  }
+  if (gen !== vout.gen) return;
+  vout.playing = false;
+  pump();
+}
+const talking = () => vout.playing || vout.queue.length > 0 || ('speechSynthesis' in window && (speechSynthesis.speaking || speechSynthesis.pending));
+function stopSpeaking() {
+  vout.gen++;
+  vout.queue = [];
+  vout.playing = false;
+  try { vout.audio.pause(); } catch { /* rien à couper */ }
+  try { speechSynthesis.cancel(); } catch { /* pas de synthèse */ }
+}
+function say(md) {
+  if (!state.speak) return;
+  const text = speakable(md);
+  if (!text) return;
+  stopSpeaking();
+  speakText(text);
+}
+// iOS ne joue un son qu'après un geste de l'utilisateur : au premier appui, un énoncé vide et un son muet débloquent
+// la voix du téléphone et le lecteur de la voix du serveur
 let unlocked = false;
+function silentWav() {
+  const n = 800;
+  const b = new DataView(new ArrayBuffer(44 + n));
+  const w = (o, t) => [...t].forEach((c, i) => b.setUint8(o + i, c.charCodeAt(0)));
+  w(0, 'RIFF'); b.setUint32(4, 36 + n, true); w(8, 'WAVEfmt '); b.setUint32(16, 16, true); b.setUint16(20, 1, true); b.setUint16(22, 1, true);
+  b.setUint32(24, 8000, true); b.setUint32(28, 8000, true); b.setUint16(32, 1, true); b.setUint16(34, 8, true); w(36, 'data'); b.setUint32(40, n, true);
+  for (let i = 0; i < n; i++) b.setUint8(44 + i, 128);
+  return URL.createObjectURL(new Blob([b.buffer], { type: 'audio/wav' }));
+}
 function unlockVoice() {
-  if (unlocked || !('speechSynthesis' in window)) return;
+  if (unlocked) return;
   unlocked = true;
-  try { speechSynthesis.speak(new SpeechSynthesisUtterance('')); } catch { /* rien */ }
+  try { if ('speechSynthesis' in window) speechSynthesis.speak(new SpeechSynthesisUtterance('')); } catch { /* rien */ }
+  try { vout.audio.src = silentWav(); vout.audio.play().catch(() => {}); } catch { /* rien */ }
 }
 
 // ---------- voix : dictée ----------
@@ -101,9 +191,9 @@ function startMic() {
 // ---------- discussion ----------
 function grow() { q.style.height = 'auto'; q.style.height = Math.min(q.scrollHeight, 140) + 'px'; }
 
-async function send(text, { retry = false } = {}) {
+async function send(text, { retry = false, voice = null } = {}) {
   text = String(text || '').trim();
-  if (!text || state.busy) return;
+  if (!text || state.busy) return null;
   const chatId = state.chatId;
   unlockVoice();
   stopSpeaking();
@@ -129,10 +219,10 @@ async function send(text, { retry = false } = {}) {
     const res = await fetch('/api/ai/chat', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Cortex': '1' },
-      body: JSON.stringify({ chatId: state.chatId, text, context: {}, useProfile: true, mode: 'chat', retry }),
+      body: JSON.stringify({ chatId: state.chatId, text, context: voice ? { voice: true } : {}, useProfile: true, mode: 'chat', retry }),
       signal: state.ctrl.signal,
     });
-    if (res.status === 401) { location.replace('/login.html'); return; }
+    if (res.status === 401) { location.replace('/login.html'); return null; }
     if (!res.ok || !res.body) throw new Error((await res.json().catch(() => ({}))).error || res.statusText);
     const reader = res.body.getReader();
     const dec = new TextDecoder();
@@ -148,6 +238,7 @@ async function send(text, { retry = false } = {}) {
           needBreak = false;
           answer += ev.delta;
           body.innerHTML = render(answer);
+          voice?.onText(answer);
         } else if (ev.type === 'tool') {
           needBreak = true;
           if (ev.write) wrote = true;
@@ -166,7 +257,7 @@ async function send(text, { retry = false } = {}) {
       }
     }
     if (!answer.trim() && !body.querySelector('.error')) body.innerHTML = '<span class="typing">(pas de réponse)</span>';
-    say(answer);
+    if (!voice) say(answer); // le mode vocal lit lui-même, phrase par phrase
   } catch (e) {
     // cut off: asked again only if nothing was written yet
     if (e.name !== 'AbortError') body.innerHTML = `<div class="error">${esc(said(e).message)}${wrote ? ' ' + esc(window.CortexErrors.WROTE) : ' <button type="button" class="again">Réessayer</button>'}</div>`;
@@ -183,6 +274,7 @@ async function send(text, { retry = false } = {}) {
     bot.remove();
     send(text, { retry: true }); // the PC replaces the failed answer it kept, as here
   });
+  return { answer, error: body.querySelector('.error')?.textContent.replace(/\s*Réessayer$/, '') || '' };
 }
 
 // ---------- cartes d'action (mail, rangement de mails, agenda) : rien ne se fait sans ton doigt ----------
@@ -214,8 +306,8 @@ function cardHtml(a) {
   }
   if (a.type === 'site_login') {
     return `${open}<div class="k">Connexion · ${esc(a.site)}</div><b>${esc(a.site)} : connecte-toi pour que je continue.</b>${a.reason ? `<div>${esc(a.reason)}</div>` : ''}
-      <div>Je ne tape jamais tes mots de passe : connecte-toi dans le navigateur du serveur (Bitwarden peut remplir), puis touche « C'est fait ».</div>
-      <div class="row"><a class="go" href="/bureau${a.url ? '?url=' + encodeURIComponent(a.url) : ''}" target="_blank" rel="noopener">Ouvrir le navigateur du serveur</a><button data-act="web">C'est fait</button>${ignore}</div></div>`;
+      <div>Je ne tape jamais tes mots de passe : connecte-toi dans le navigateur du serveur (Bitwarden peut remplir), puis touche « C'est fait » : je reprends tout seul.</div>
+      <div class="row"><a class="go" href="/bureau?a=${encodeURIComponent(a.id)}&amp;c=${encodeURIComponent(state.chatId)}" data-desk>Ouvrir le navigateur du serveur</a><button data-act="web">C'est fait</button>${ignore}</div></div>`;
   }
   if (a.type === 'note') {
     return `${open}<div class="k">Note · ${esc(a.folder || 'dossier de notes')}</div><b>${esc(a.renamed ? a.target.split('/').pop() : a.title)}</b>
@@ -283,6 +375,7 @@ function sendCard(card, a, b) {
 log.addEventListener('click', async (e) => {
   const chip = e.target.closest('[data-q]');
   if (chip) return send(chip.dataset.q);
+  if (e.target.closest('[data-voice]')) return openVoice();
   const all = e.target.closest('button[data-act-all]');
   if (all) {
     if (allBusy) return;
@@ -373,18 +466,25 @@ function sendState() {
   $('#send').disabled = state.view === 'chat' ? state.busy : state.view === 'notes' ? Boolean(state.capturing || state.keeping) : false;
   keepState();
 }
+// the tabs at the bottom: the one on screen lit (« Historique » while the list of conversations is open)
+function markTabs() {
+  const on = convState.open ? 'chats' : { chat: 'chatTab', day: 'today', notes: 'notesBtn' }[state.view];
+  for (const id of ['chatTab', 'today', 'notesBtn', 'chats']) {
+    $('#' + id).classList.toggle('on', id === on);
+    $('#' + id).setAttribute('aria-pressed', String(id === on));
+  }
+}
 function setView(v) {
   closeConvs();
   closeReview();
   state.view = VIEWS.includes(v) ? v : 'chat';
   store.set('cortexView', state.view);
+  // « Aujourd'hui » and « Notes » sit above the assistant: the phone's back gesture comes back to it
+  if (state.view === 'chat') dropLayer('view'); else openLayer('view', () => setView('chat'));
   day.hidden = state.view !== 'day';
   log.hidden = state.view !== 'chat';
   notes.hidden = state.view !== 'notes';
-  for (const [b, k] of [['#today', 'day'], ['#notesBtn', 'notes']]) {
-    $(b).classList.toggle('on', state.view === k);
-    $(b).setAttribute('aria-pressed', String(state.view === k));
-  }
+  markTabs();
   const [ph, name, btn, btnName, mic] = BOX[state.view];
   q.placeholder = ph;
   q.setAttribute('aria-label', name);
@@ -545,6 +645,7 @@ day.addEventListener('change', async (e) => {
   const t = dayRows[e.target.dataset?.i];
   if (!t) return;
   e.target.closest('.drow').classList.toggle('done', e.target.checked);
+  if (e.target.checked) navigator.vibrate?.(18); // un petit retour sous le doigt, sur Android
   try { await post('/api/tasks/toggle', { note: t.note, line: t.line, raw: t.raw, done: e.target.checked }); } catch (err) { toast(said(err).message, 4000); }
   loadDay();
 });
@@ -639,8 +740,9 @@ async function openReview(deck, name) {
   const seq = ++rv.seq;
   Object.assign(rv, { deck, name, cards: [], i: 0, shown: false, busy: false, counts: {}, error: null });
   closeConvs();
-  log.hidden = true; day.hidden = true; $('#f').hidden = true;
+  log.hidden = true; day.hidden = true; notes.hidden = true; $('#f').hidden = true;
   review.hidden = false;
+  openLayer('review', closeReview);
   $('#rtitle').textContent = name ? `Révision · ${name}` : 'Révision';
   await loadReview(seq);
 }
@@ -662,9 +764,11 @@ function closeReview() {
   if (review.hidden) return;
   rv.seq++;
   review.hidden = true;
+  dropLayer('review');
   $('#f').hidden = false;
-  log.hidden = state.view === 'day';
+  log.hidden = state.view !== 'chat';
   day.hidden = state.view !== 'day';
+  notes.hidden = state.view !== 'notes';
   if (state.view === 'day') loadDay();
 }
 function renderReview() {
@@ -801,9 +905,9 @@ function closeConvs() {
   if (!convState.open) return;
   convState.open = false;
   convs.hidden = true;
+  dropLayer('convs');
   $('#f').hidden = false;
-  $('#chats').classList.remove('on');
-  $('#chats').setAttribute('aria-pressed', 'false');
+  markTabs();
   log.hidden = state.view !== 'chat';
   day.hidden = state.view !== 'day';
   notes.hidden = state.view !== 'notes';
@@ -829,8 +933,8 @@ function showConvs() {
   notes.hidden = true;
   $('#f').hidden = true; // a question goes in a conversation: chosen first, or « ＋ »
   convs.hidden = false;
-  $('#chats').classList.add('on');
-  $('#chats').setAttribute('aria-pressed', 'true');
+  openLayer('convs', closeConvs);
+  markTabs();
   $('#cq').value = '';
   $('#clist').innerHTML = '<p class="dnote">Chargement…</p>';
   loadConvs();
@@ -1090,7 +1194,7 @@ const slug = (s) => String(s).toLowerCase().trim().replace(/[^\p{L}\p{N}]+/gu, '
 const NO_JOURNAL = info('Pas encore de journal aujourd\'hui', 'Écris une note rapide dans la case du bas : elle crée ta note du jour.');
 const missing = (id) => info('Note introuvable', `« ${id} » n'existe pas (encore) dans ton cerveau, ou elle a été déplacée.`);
 async function openNoteView(id, { push = true, quiet = false, absent = false } = {}) {
-  if (push) history.pushState({ note: id, depth: (history.state?.depth || 0) + 1, ...(absent ? { absent } : {}) }, '');
+  if (push) history.pushState({ note: id, under: layers.get('view')?.tok, depth: (history.state?.depth || 0) + 1, ...(absent ? { absent } : {}) }, '');
   const seq = ++nstate.read;
   $('#nfind').hidden = true;
   $('#nread').hidden = false;
@@ -1254,9 +1358,17 @@ $('#ntoday').addEventListener('click', async () => {
   openNoteView(r.id, { absent: r.exists ? false : 'today' }); // not written yet: said, not asked for
 });
 // « ‹ » and the phone's own back gesture do the same: the page before (a note, the list)
-$('#nback').addEventListener('click', () => { if (history.state?.depth > 0) history.back(); else showList(); });
+$('#nback').addEventListener('click', () => { if (history.state?.note) history.back(); else showList(); });
 window.addEventListener('popstate', (e) => {
+  if (quietPop) { quietPop--; return; }
+  // ce qui a été ouvert après l'entrée où l'on revient se ferme (le menu, la photo, le mode vocal, une vue…)
+  const keep = e.state?.tok || e.state?.under; // a note read is inside the view « Notes » it was opened in
+  const wasNotes = state.view === 'notes';
+  for (const [name, l] of [...layers].reverse()) { if (l.tok === keep) break; layers.delete(name); l.close(); }
   const id = e.state?.note;
+  // an entry left behind (a note read before going elsewhere, a view closed by its tab): skipped, one more step back
+  const open = (tok) => [...layers.values()].some((l) => l.tok === tok);
+  if ((id && (!wasNotes || (e.state.under && !open(e.state.under)))) || (e.state?.tok && !open(e.state.tok))) { history.back(); return; }
   if (id) { if (state.view !== 'notes') setView('notes'); openNoteView(id, { push: false, absent: e.state.absent || false }); } else if (reading()) showList();
 });
 if (!history.state) history.replaceState({ depth: 0 }, '');
@@ -1453,9 +1565,10 @@ function showPhoto(img) {
   $('#nphotoImg').src = img.currentSrc || img.src;
   $('#nphotoImg').alt = img.alt;
   box.hidden = false;
+  openLayer('photo', closePhoto);
   $('#nphotoClose').focus();
 }
-function closePhoto() { $('#nphoto').hidden = true; $('#nphotoImg').removeAttribute('src'); }
+function closePhoto() { $('#nphoto').hidden = true; $('#nphotoImg').removeAttribute('src'); dropLayer('photo'); }
 $('#nphoto').addEventListener('click', closePhoto);
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#nphoto').hidden) closePhoto(); });
 // an image the PC does not give (online only, not found): named, as before
@@ -1468,14 +1581,200 @@ nbody.addEventListener('error', (e) => {
   img.closest('.nphoto').replaceWith(s);
 }, true);
 
+// ---------- le menu ⋯ : lecture à voix haute, version complète ----------
+const menu = $('#menu');
+function closeMenu() {
+  if (menu.hidden) return;
+  menu.hidden = true;
+  $('#more').setAttribute('aria-expanded', 'false');
+  dropLayer('menu');
+}
+$('#more').addEventListener('click', (e) => {
+  e.stopPropagation();
+  if (!menu.hidden) { closeMenu(); return; }
+  menu.hidden = false;
+  $('#more').setAttribute('aria-expanded', 'true');
+  openLayer('menu', closeMenu);
+  menu.querySelector('button').focus();
+});
+document.addEventListener('click', (e) => { if (!menu.hidden && !menu.contains(e.target)) closeMenu(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenu(); });
+
+// ---------- le clavier ouvert : la barre d'onglets se cache, la case reste au-dessus du clavier ----------
+const typing = (el) => el && (el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && /^(text|search)$/.test(el.type)));
+document.addEventListener('focusin', (e) => { if (typing(e.target)) document.body.classList.add('kbd'); });
+document.addEventListener('focusout', () => setTimeout(() => { if (!typing(document.activeElement)) document.body.classList.remove('kbd'); }, 120));
+
+// ---------- mode vocal : une vraie conversation à voix haute, mains libres ----------
+// Tu parles, Cortex envoie dès que tu te tais, lit sa réponse phrase par phrase pendant qu'elle arrive, puis réécoute.
+// Toucher la bulle : t'écouter tout de suite (et couper la parole à Cortex), ou envoyer ce que tu as dit. Les
+// échanges restent dans la conversation à l'écrit ; une carte préparée (mail, agenda…) attend ton doigt, jamais ta voix.
+const vo = { open: false, rec: null, heard: '', misses: 0, gen: 0, spoken: 0, until: 0, lock: null, watch: null, hands: store.get('cortexHands') !== '0' };
+const vEl = $('#voice');
+const PHASE = { idle: 'Touche pour parler', listen: "Je t'écoute…", think: 'Je réfléchis…', speak: 'Je réponds… touche pour me couper' };
+const ORB = { idle: 'Parler', listen: "J'ai fini de parler", think: 'Annuler la question', speak: 'Couper la parole et parler' };
+function vPhase(p, text) {
+  vEl.dataset.phase = p;
+  $('#vstate').textContent = text || PHASE[p];
+  $('#vorb').setAttribute('aria-label', ORB[p]);
+}
+function vHands(on) {
+  vo.hands = on;
+  store.set('cortexHands', on ? '1' : '0');
+  $('#vhands').setAttribute('aria-pressed', String(on));
+  $('#vhands').textContent = on ? 'Mains libres : oui' : 'Mains libres : non';
+  $('#vmode').textContent = on ? 'Mains libres : je réécoute après chaque réponse' : 'Touche la bulle pour chaque question';
+}
+function vLock() { if (vo.open && navigator.wakeLock && document.visibilityState === 'visible') navigator.wakeLock.request('screen').then((l) => { vo.lock = l; }).catch(() => {}); }
+function openVoice() {
+  if (!Rec) { toast('Le mode vocal a besoin de la reconnaissance de la parole : Chrome sur Android, Safari sur iPhone.', 5000); return; }
+  if (vo.open) return;
+  closeMenu();
+  unlockVoice();
+  if (state.view !== 'chat') setView('chat'); else closeConvs();
+  vo.open = true;
+  vo.misses = 0;
+  vEl.hidden = false;
+  openLayer('voice', closeVoice);
+  $('#vyou').textContent = '';
+  $('#vbot').innerHTML = '';
+  $('#vcards').hidden = true;
+  vLock();
+  if (state.busy) { vPhase('think', 'Je finis la réponse en cours…'); return; }
+  vListen();
+}
+function closeVoice() {
+  if (!vo.open) return;
+  vo.open = false;
+  vo.gen++;
+  clearInterval(vo.watch);
+  if (vo.rec) { vo.rec.onend = null; try { vo.rec.abort(); } catch { /* déjà arrêtée */ } vo.rec = null; }
+  stopSpeaking();
+  vo.lock?.release().catch(() => {});
+  vo.lock = null;
+  vEl.hidden = true;
+  dropLayer('voice');
+  stick(true);
+}
+function vListen() {
+  if (!vo.open) return;
+  stopSpeaking();
+  clearInterval(vo.watch);
+  vo.gen++;
+  if (vo.rec) return;
+  const r = new Rec();
+  vo.rec = r;
+  r.lang = 'fr-FR';
+  r.interimResults = true;
+  r.continuous = false;
+  vo.heard = '';
+  let refused = false;
+  r.onresult = (e) => {
+    vo.heard = Array.from(e.results).map((x) => x[0].transcript).join('');
+    $('#vyou').textContent = vo.heard;
+  };
+  r.onerror = (e) => {
+    if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { refused = true; vPhase('idle', 'Touche la bulle pour parler (autorise le micro si le téléphone le demande).'); }
+    else if (e.error === 'network') { refused = true; vPhase('idle', 'La reconnaissance de la parole a besoin d\'internet. Touche pour réessayer.'); }
+  };
+  r.onend = () => {
+    vo.rec = null;
+    if (!vo.open || refused) return;
+    const text = vo.heard.trim();
+    if (text) { vAsk(text); return; }
+    // rien entendu : une seconde chance en mains libres, puis on attend un toucher
+    if (vo.hands && ++vo.misses < 2) vListen(); else vPhase('idle', "Je n'ai rien entendu. Touche pour parler.");
+  };
+  vPhase('listen');
+  $('#vyou').textContent = '';
+  try { r.start(); } catch { vo.rec = null; vPhase('idle'); }
+}
+// la réponse lue pendant qu'elle arrive : chaque phrase finie part dans la file de la synthèse vocale
+function vFeed(answer, final) {
+  const rest = answer.slice(vo.spoken);
+  const cut = speechCut(rest, final);
+  if (!cut) return;
+  vo.spoken += cut;
+  vSay(speakable(rest.slice(0, cut)));
+}
+function vSay(text) {
+  if (!text) return;
+  // la durée attendue (~14 caractères par seconde, plus la préparation par le serveur) : une voix bloquée ne fige
+  // pas la conversation
+  vo.until = Math.max(vo.until || 0, Date.now()) + (vout.piper ? 4000 : 1500) + text.length * 72;
+  speakText(text);
+  if (vEl.dataset.phase === 'think') vPhase('speak');
+}
+async function vAsk(text) {
+  vo.misses = 0;
+  const gen = ++vo.gen;
+  vo.spoken = 0;
+  vo.until = 0;
+  const cards = state.actions.length;
+  $('#vbot').innerHTML = '';
+  $('#vcards').hidden = true;
+  vPhase('think');
+  const r = await send(text, { voice: { onText: (a) => { if (gen !== vo.gen) return; $('#vbot').innerHTML = render(a); $('#vbot').scrollTop = $('#vbot').scrollHeight; vFeed(a, false); } } });
+  if (gen !== vo.gen || !vo.open) return;
+  if (r?.answer) vFeed(r.answer, true);
+  if (r?.error) { $('#vbot').textContent = r.error; vSay(r.error); }
+  if (!r) { vPhase('idle', 'Une réponse est déjà en cours. Touche pour parler.'); return; }
+  // la voix finie (vérifié à intervalles : la fin d'un énoncé n'est pas toujours signalée sur Android)
+  let quiet = 0;
+  clearInterval(vo.watch);
+  vo.watch = setInterval(() => {
+    if (gen !== vo.gen || !vo.open) { clearInterval(vo.watch); return; }
+    let busy = talking();
+    if (busy && Date.now() > (vo.until || 0) + 4000) { stopSpeaking(); busy = false; } // bloquée : on passe
+    quiet = busy ? 0 : quiet + 1;
+    if (quiet < 2) return;
+    clearInterval(vo.watch);
+    const added = state.actions.length - cards;
+    if (added > 0) {
+      // une carte à valider : elle se valide au doigt, on s'arrête là
+      $('#vcardsText').textContent = added > 1 ? `${added} cartes attendent ta validation.` : 'Une carte attend ta validation.';
+      $('#vcards').hidden = false;
+      vPhase('idle', 'Touche pour continuer à parler');
+    } else if (vo.hands && !r.error) vListen();
+    else vPhase('idle');
+  }, 350);
+}
+$('#vorb').addEventListener('click', () => {
+  unlockVoice();
+  const p = vEl.dataset.phase;
+  if (p === 'listen') { try { vo.rec?.stop(); } catch { /* déjà arrêtée */ } return; } // envoyé tel quel
+  if (p === 'think' && state.busy) state.ctrl?.abort();
+  vo.misses = 0;
+  vListen();
+});
+$('#vclose').addEventListener('click', closeVoice);
+$('#vhands').addEventListener('click', () => vHands(!vo.hands));
+$('#vtype').addEventListener('click', () => { closeVoice(); if (state.view !== 'chat') setView('chat'); q.focus(); });
+$('#vcardsGo').addEventListener('click', closeVoice);
+$('#talk').addEventListener('click', openVoice);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') vLock(); });
+vHands(vo.hands);
+
+// ---------- le navigateur du serveur, ouvert depuis une carte « Connexion » : au retour, la conversation reprend ----------
+log.addEventListener('click', (e) => { if (e.target.closest('a[data-desk]')) { stopSpeaking(); remember(); } });
+async function deskBack(aid, chat) {
+  if (chat) await openChat(chat, { quiet: true });
+  try {
+    const r = await post('/api/actions/web', { id: aid });
+    if (r.resume) send(r.resume);
+  } catch (err) { toast(said(err).message, 5000); }
+}
+
 // ---------- boutons ----------
 $('#f').addEventListener('submit', (e) => { e.preventDefault(); submit(q.value); });
 q.addEventListener('input', () => { grow(); keepState(); });
 q.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !('ontouchstart' in window)) { e.preventDefault(); submit(q.value); } });
-$('#today').addEventListener('click', () => setView(state.view === 'day' ? 'chat' : 'day'));
-$('#notesBtn').addEventListener('click', () => setView(state.view === 'notes' ? 'chat' : 'notes'));
+$('#chatTab').addEventListener('click', () => { if (state.view !== 'chat') setView('chat'); else { closeConvs(); closeReview(); stick(true); } });
+$('#today').addEventListener('click', () => { if (state.view !== 'day' || convState.open || !review.hidden) setView('day'); else day.scrollTo({ top: 0, behavior: 'smooth' }); });
+// « Notes » again while a note is read: back to the list
+$('#notesBtn').addEventListener('click', () => { if (state.view !== 'notes' || convState.open || !review.hidden) setView('notes'); else if (reading()) $('#nback').click(); });
 $('#mic').addEventListener('click', startMic);
-$('#speak').addEventListener('click', () => { unlockVoice(); setSpeak(!state.speak); toast(state.speak ? 'Les réponses seront lues à voix haute' : 'Lecture à voix haute coupée'); });
+$('#speak').addEventListener('click', () => { closeMenu(); unlockVoice(); setSpeak(!state.speak); toast(state.speak ? 'Les réponses seront lues à voix haute' : 'Lecture à voix haute coupée'); });
 $('#new').addEventListener('click', () => {
   if (state.ctrl) state.ctrl.abort();
   stopSpeaking();
@@ -1487,15 +1786,28 @@ $('#new').addEventListener('click', () => {
   if (state.view !== 'chat') setView('chat'); else closeConvs();
   empty();
 });
-$('#full').addEventListener('click', () => { store.set('cortexFull', '1'); location.href = '/'; });
+$('#full').addEventListener('click', () => { closeMenu(); store.set('cortexFull', '1'); location.href = '/'; });
 if (!Rec) $('#mic').title = 'Dictée : utilise le micro du clavier';
 setSpeak(state.speak);
+checkPiper();
 empty();
 setView(state.view);
 sharedLink();
 if (state.view === 'notes' && history.state?.note) openNoteView(history.state.note, { push: false, absent: history.state.absent || false }); // the page reloaded on a note
 listen();
 restoreChat();
+const startParams = new URLSearchParams(location.search);
+// retour du navigateur du serveur (« C'est fait ») : la carte validée, l'assistant reprend dans sa conversation
+if (startParams.get('web')) {
+  history.replaceState(history.state, '', location.pathname);
+  if (state.view !== 'chat') setView('chat');
+  deskBack(startParams.get('web'), startParams.get('c'));
+}
+// « Dis Siri, parle à Cortex » : /m.html?vocal=1 ouvre le mode vocal (un toucher le lance si le navigateur l'exige)
+if (startParams.get('vocal') === '1') {
+  history.replaceState(history.state, '', location.pathname);
+  openVoice();
+}
 // « Dis Siri, Cortex » : le raccourci iPhone ouvre /m.html?dicter=1 → la dictée démarre une fois, dans une
 // conversation neuve ; l'adresse perd le paramètre (un rechargement ne la relance pas)
 if (new URLSearchParams(location.search).get('dicter') === '1') {

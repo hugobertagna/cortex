@@ -104,15 +104,27 @@ const open = (port, headers) => new Promise((ok) => {
   assert.deepStrictEqual(keys.typed('a😀', 'a'), { back: 1, add: '' }, 'un emoji compte pour un caractère');
   const look = { lookup: (u) => (u < 0x100 ? u : 0x1000000 | u) };
   assert.deepStrictEqual(keys.keysFor('aé\n', look), [0x61, 0xe9, 0xff0d], 'retour à la ligne = Entrée');
+  // « C'est fait » : retour à la conversation avec la carte et son id, jamais vers une autre adresse
+  assert.strictEqual(keys.backTo('?a=abc_1&c=m42x'), '/m.html?web=abc_1&c=m42x');
+  assert.strictEqual(keys.backTo(''), '/m.html');
+  assert.strictEqual(keys.backTo('?a=//evil.example/x&c=<b>'), '/m.html', 'un id bizarre est ignoré');
+  // un doigt qui glisse fait défiler : le geste devient celui de deux doigts, depuis le point de départ
+  const sc = keys.asScroll('gesturemove', { type: 'drag', clientX: 100, clientY: 160 }, { x: 100, y: 200 });
+  assert.deepStrictEqual(sc, { type: 'gesturemove', detail: { type: 'twodrag', clientX: 100, clientY: 200, magnitudeX: 0, magnitudeY: -60 } });
+  assert.strictEqual(keys.asScroll('gesturestart', { type: 'drag', clientX: 5, clientY: 9 }).detail.magnitudeY, 0, 'au départ, rien ne défile');
   // la page : un vrai champ (clavier, Bitwarden), les touches utiles, l'ajustement ou le zoom
   const html = fs.readFileSync(path.join(repo, 'public', 'bureau.html'), 'utf8');
   assert.match(html, /<input[^>]*id="txt"[^>]*autocomplete="username"/);
-  for (const id of ['pw', 'enter', 'tab', 'back', 'esc', 'zoom']) assert.match(html, new RegExp(`id="${id}"`), id);
+  for (const id of ['pw', 'enter', 'tab', 'back', 'esc', 'zoom', 'goBack', 'reload', 'addr', 'paste', 'kbd', 'done', 'hint']) assert.match(html, new RegExp(`id="${id}"`), id);
   assert.match(html, /interactive-widget=resizes-content/, 'le clavier réduit la page au lieu de la couvrir');
   const bjs = fs.readFileSync(path.join(repo, 'public', 'bureau.js'), 'utf8');
   assert.match(bjs, /current-password/);
   assert.match(bjs, /sendKey/);
   assert.match(bjs, /dragViewport/);
+  assert.match(bjs, /_handleGesture/, 'un doigt fait défiler');
+  assert.match(bjs, /clipboard\.readText/, 'Coller');
+  assert.match(bjs, /visibilitychange/, 'reconnexion au retour sur la page');
+  assert.match(bjs, /location\.replace\(backTo/, "« C'est fait » ramène à la conversation");
   console.log('desktop view: OK');
   process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });

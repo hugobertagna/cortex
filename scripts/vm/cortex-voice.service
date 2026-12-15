@@ -1,0 +1,14 @@
+[Unit]
+Description=La voix de Cortex (synthèse vocale Piper, local seulement)
+After=network.target
+
+[Service]
+User=cortex
+WorkingDirectory=/home/cortex/.cortex/piper
+# 127.0.0.1 seulement (Piper écoute partout par défaut) ; Cortex lui parle par lib/tts.js (CORTEX_TTS_URL)
+ExecStart=/home/cortex/.cortex/piper/venv/bin/python -m piper_tts.http_server --host 127.0.0.1 --port 5050 --data-dir /home/cortex/.cortex/piper/voices -m fr_FR-siwis-medium
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
