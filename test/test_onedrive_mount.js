@@ -52,6 +52,20 @@ const wait = async (f, ms = 5000) => { const t = Date.now(); while (!f()) { if (
   m.stop();
   await new Promise((r) => setTimeout(r, 300));
   assert.ok(!fs.existsSync(m.conf), 'config effacée à l\'arrêt');
+  // le montage fait par le service systemd (external) : Cortex écrit la config et le dossier exclu, ne lance rien
+  const st2 = path.join(dir, 'state2'); const mp2 = path.join(dir, 'OD2'); let mounted2 = false; let ready2 = 0;
+  const calls = fs.readFileSync(path.join(dir, 'calls.log'), 'utf8').split('\n').filter(Boolean).length;
+  const ext = new OneDriveMount({ external: true, rclone: [process.execPath, fake], mountPoint: mp2, stateDir: st2, isMounted: () => mounted2,
+    getConfig: async () => ({ token: '{"access_token":"t2"}', driveId: 'abc123', remotePath: '/Documents/Cortex Vault/' }), onReady: () => { ready2++; } });
+  ext.start();
+  await wait(() => fs.existsSync(path.join(st2, 'exclude.txt')));
+  assert.strictEqual(fs.readFileSync(path.join(st2, 'exclude.txt'), 'utf8'), '/Documents/Cortex Vault/**\n');
+  assert.match(fs.readFileSync(path.join(st2, 'mount.conf'), 'utf8'), /token = \{"access_token":"t2"\}/);
+  mounted2 = true;
+  await wait(() => ready2 === 1, 8000);
+  assert.strictEqual(fs.readFileSync(path.join(dir, 'calls.log'), 'utf8').split('\n').filter(Boolean).length, calls, 'rien lancé : le service monte');
+  ext.stop();
+  assert.ok(fs.existsSync(path.join(st2, 'mount.conf')), 'Cortex arrêté : le service garde sa config');
   console.log('onedrive mount: OK');
   process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); }).finally(() => { try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* */ } });

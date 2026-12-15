@@ -1,0 +1,26 @@
+# Le OneDrive de l'utilisateur vu comme ~/OneDrive sur le serveur, en lecture seule (lib/onedrive-mount.js).
+# Un service à part : Cortex garde NoNewPrivileges (un montage FUSE passe par fusermount3, setuid). Cortex écrit
+# la config (jeton) dans ~/.cortex/onedrive-mount une fois déverrouillé ; sans elle, ce service réessaie plus tard.
+[Unit]
+Description=Cortex : OneDrive en lecture seule (rclone mount)
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=notify
+User=cortex
+Environment=D=/home/cortex/.cortex/onedrive-mount
+ExecStartPre=/bin/sh -c 'test -s "$D/mount.conf"'
+ExecStartPre=-/usr/bin/fusermount3 -uz /home/cortex/OneDrive
+ExecStartPre=/bin/mkdir -p /home/cortex/OneDrive
+ExecStart=/usr/bin/rclone mount onedrive: /home/cortex/OneDrive --config ${D}/mount.conf --read-only \
+  --vfs-cache-mode full --vfs-cache-max-size 5G --vfs-cache-max-age 168h --cache-dir ${D}/cache \
+  --dir-cache-time 1000h --poll-interval 1m --attr-timeout 10s --exclude-from ${D}/exclude.txt --log-level NOTICE
+ExecStop=/usr/bin/fusermount3 -uz /home/cortex/OneDrive
+Restart=always
+RestartSec=30
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

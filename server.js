@@ -295,7 +295,8 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   // dossiers « OneDrive personnel », « Documents », « Bureau » de .cortex.json y sont trouvés comme sur un PC
   const odMountPoint = path.join(os.homedir(), 'OneDrive');
   const odMount = serverMode && process.platform === 'linux' && process.env.CORTEX_ONEDRIVE_MOUNT !== '0' ? new OneDriveMount({
-    mountPoint: odMountPoint, stateDir: path.join(dataDir(VAULT_DIR), 'onedrive-mount'),
+    mountPoint: odMountPoint, external: process.env.CORTEX_ONEDRIVE_MOUNT === 'unit',
+    stateDir: process.env.CORTEX_ONEDRIVE_MOUNT === 'unit' ? path.join(os.homedir(), '.cortex', 'onedrive-mount') : path.join(dataDir(VAULT_DIR), 'onedrive-mount'),
     getConfig: async () => { const j = odRead(); return j ? { ...JSON.parse(await S.unprotect(j.secret)), remotePath: j.remotePath } : null; },
     saveToken: async (token) => { const j = odRead(); if (!j) return; const c = JSON.parse(await S.unprotect(j.secret)); S.writePrivate(odFile, JSON.stringify({ ...j, secret: await S.protect(JSON.stringify({ ...c, token })) })); },
     onReady: () => { machine.cloudRoots({ fresh: true }); reloadAll(); },
