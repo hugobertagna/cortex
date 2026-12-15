@@ -158,8 +158,12 @@ function renderAccForm() {
   }
   if (accState.kind === 'gdrive' || accState.kind === 'gcal') {
     // already registered with Google: the file kept with the first account (Drive or Agenda) is used again
-    const known = accState.list.some((a) => a.type === 'google' || a.type === 'gcal');
+    const known = accState.list.some((a) => (a.type === 'google' || a.type === 'gcal') && (a.clientKind || 'desktop') === (accState.remote ? 'web' : 'desktop'));
     if (known) $('#gdFileRow').classList.add('hidden'); // the file of the account already connected is used again: nothing to choose
+    if (accState.remote) { // depuis le téléphone : un identifiant « Application Web » qui renvoie à ce serveur
+      const ret = `${location.origin}/oauth/google`;
+      $('#gdFileRow').insertAdjacentHTML('beforebegin', `<div class="psugg-why"><b>Depuis le téléphone</b>, Google renvoie sa réponse à ton serveur. ${known ? "L'identifiant web déjà utilisé est repris : clique « Se connecter avec Google »." : `Une seule fois : dans ton projet Google, <a href="#" data-ext="https://console.cloud.google.com/auth/clients/create">Clients → Créer un client</a>, type <b>Application Web</b>, et dans <b>URI de redirection autorisés</b> colle exactement :<br><code style="user-select:all">${esc(ret)}</code><br>Crée, télécharge le fichier JSON, puis choisis-le ci-dessous.`}</div>`);
+    }
     else $('#accForm [name=clientFile]').required = true;
     // the calendar needs one more step at Google the first time, even when the Drive is already connected
     if (!known || (accState.kind === 'gcal' && !accState.list.some((a) => a.type === 'gcal'))) $('#gdGuide').setAttribute('open', '');
@@ -307,11 +311,15 @@ $('#accShare').addEventListener('submit', async (e) => {
 async function openAccounts() {
   $('#accModal').classList.remove('hidden');
   renderShare();
+  // ouverte depuis un autre appareil (le téléphone, sur le serveur) : Google y renvoie au serveur (identifiant web)
+  if (accState.remote === undefined) accState.remote = await api('/api/remote').then((r) => Boolean(r.remote)).catch(() => false);
   accState.list = await api('/api/accounts').catch(() => []);
   renderAccounts();
   renderAccForm();
 }
 $('#actAccounts').addEventListener('click', openAccounts);
+// le téléphone (« Ce que voit Cortex » → Ajouter ou reconnecter un compte) ouvre la page complète sur les comptes
+if (location.hash === '#comptes') { history.replaceState(null, '', location.pathname); setTimeout(openAccounts, 300); }
 $('#accTypes').addEventListener('click', (e) => { const b = e.target.closest('[data-acc]'); if (b) { accState.kind = b.dataset.acc; renderAccForm(); } });
 $('#accForm').addEventListener('click', (e) => {
   const a = e.target.closest('[data-ext]');

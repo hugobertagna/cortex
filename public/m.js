@@ -1972,6 +1972,7 @@ async function seenShow() {
     <h3>Notes</h3><ul>${li('', `${r.notes} notes`, r.onedrive ? `copiées depuis OneDrive ${ago(r.onedrive.lastSync)}${r.onedrive.error ? ` · ⚠ ${esc(r.onedrive.error)}` : ''}` : '')}</ul>
     ${r.onedriveMount ? `<h3>Ton OneDrive</h3><ul>${li(r.onedriveMount.error ? 'bad' : '', r.onedriveMount.mounted ? 'Branché sur le serveur, en lecture seule' : 'Pas encore branché', r.onedriveMount.mounted ? `depuis ${ago(r.onedriveMount.since).replace('il y a ', '')} · un document est téléchargé quand Cortex le lit` : r.onedriveMount.error ? `⚠ ${esc(r.onedriveMount.error)}` : 'en attente du déverrouillage')}</ul>` : ''}
     <h3>Comptes</h3><ul>${accs || li('', 'Aucun compte branché')}</ul>
+    <button type="button" class="seenlink" data-accounts>Ajouter ou reconnecter un compte (Gmail, Google, Outlook, iCloud)</button>
     <h3>Dossiers branchés</h3><ul>${here.map((x) => li('', esc(x.label), `${x.files} fichiers lus ici`)).join('')}${away.map((x) => li('away', esc(x.label), `sur ${esc(x.machine || 'un autre PC')} seulement : ${r.server ? 'le serveur ne le voit pas' : 'pas sur ce PC'}`)).join('') || (here.length ? '' : li('', 'Aucun'))}</ul>
     <h3>Lecture des mails (rendez-vous, tâches, dépenses)</h3><ul>${r.mailReading ? `<li class="toggle${r.mailReading.error ? ' bad' : ''}"><span>${
   r.mailReading.elsewhere ? "Faite par ton serveur, pas par ce PC" : r.mailReading.enabled ? `Faite ${r.server ? 'par ton serveur, toujours allumé' : 'par ce PC'}` : `Pas faite ${r.server ? 'par le serveur' : 'ici'}`}<small>${
@@ -1982,6 +1983,7 @@ async function seenShow() {
       : 'Il faut ton mot de passe après chaque redémarrage, sinon mails et agendas s\'arrêtent. Plus sûr si quelqu\'un copiait le disque de la VM.'}</small></span><button type="button" data-keep="${r.keep ? 'off' : 'on'}">${r.keep ? 'Verrouiller' : 'Rester ouvert'}</button></li></ul>` : ''}`;
 }
 $('#seenBody').addEventListener('click', async (e) => {
+  if (e.target.closest('[data-accounts]')) { try { sessionStorage.setItem('cortexFull', '1'); } catch { /* */ } location.href = '/#comptes'; return; }
   const b = e.target.closest('button[data-mail], button[data-keep]');
   if (!b) return;
   b.disabled = true;

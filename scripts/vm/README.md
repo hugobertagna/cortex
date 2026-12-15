@@ -80,3 +80,22 @@ L'assistant ne tape jamais de mot de passe. Quand un site lui demande une connex
 « connecte-toi » : « Ouvrir le navigateur du serveur » montre ce Chrome en plein écran dans Cortex (page `/bureau` : un
 doigt fait défiler, pincer agrandit, ← ⟳ 🌐, Coller), tu te connectes (Bitwarden remplit après ton PIN), puis
 « C'est fait » en haut te ramène à la conversation, qui reprend seule. Chaque réservation passe par une carte à valider.
+
+## Brancher un compte depuis le téléphone
+
+Menu ⋯ → Ce que voit Cortex → **Ajouter ou reconnecter un compte** ouvre la page complète sur les comptes.
+- **Gmail, iCloud** : mot de passe pour application, comme sur le PC.
+- **Outlook / Microsoft** : un code à taper sur microsoft.com/devicelogin (marche de partout).
+- **Google Drive / Google Agenda** : Google renvoie sa réponse au serveur, `https://vm-app.tail53f795.ts.net/oauth/google`.
+  Une seule fois, dans le projet Google « Cortex » : Clients → Créer un client → **Application Web**, URI de
+  redirection autorisée = cette adresse exacte ; télécharger le JSON et le choisir dans le formulaire. Les fois
+  suivantes, l'identifiant gardé est repris.
+
+## Ne plus être coupé de Google tous les 7 jours
+
+En mode « Test », Google coupe l'accès de Cortex au bout de 7 jours. Pour un usage personnel, publier sans faire
+vérifier l'application suffit (Google affiche un avertissement à la connexion, 100 utilisateurs au plus) :
+1. Google Auth Platform → **Branding** : nom « Cortex », adresse d'assistance et adresse du développeur (la tienne).
+   Enregistrer.
+2. Google Auth Platform → **Audience** → **Publier l'application** → Confirmer (état « En production »).
+3. Reconnecter une fois chaque compte Google (bouton Reconnecter) : le nouvel accès ne s'arrête plus au bout de 7 jours.

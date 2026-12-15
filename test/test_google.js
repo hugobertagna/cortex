@@ -117,9 +117,9 @@ google.listen(0, '127.0.0.1', async () => {
   let srv = null;
   try {
     // ---------- the file downloaded from the Google console ----------
-    assert.deepStrictEqual(G.parseClient(JSON.stringify(CLIENT)), { clientId: CLIENT.installed.client_id, clientSecret: CLIENT.installed.client_secret });
+    assert.deepStrictEqual(G.parseClient(JSON.stringify(CLIENT)), { clientId: CLIENT.installed.client_id, clientSecret: CLIENT.installed.client_secret, kind: 'desktop', redirectUris: undefined });
     assert.throws(() => G.parseClient('pas du json'), /JSON illisible/);
-    assert.throws(() => G.parseClient(JSON.stringify({ web: CLIENT.installed })), /Application de bureau/);
+    assert.strictEqual(G.parseClient(JSON.stringify({ web: CLIENT.installed })).kind, 'web', 'un identifiant « Application Web » : pour le téléphone');
     assert.throws(() => G.parseClient(JSON.stringify({ installed: { client_id: 'x' } })), /client_id et client_secret/);
     assert.match(G.searchQuery("l'été  budget"), /^fullText contains 'été' and fullText contains 'budget' and trashed = false/);
     assert.ok(G.searchTerms(`x' or name contains 'y" z\\`).every((x) => !/['"\\]/.test(x.t)), 'nothing typed can close the quotes of the query');
@@ -153,6 +153,32 @@ google.listen(0, '127.0.0.1', async () => {
     assert.strictEqual(st.status, 'done', st.error); assert.strictEqual(st.user, 'moi@gmail.com');
     await assert.rejects(fetch(u.searchParams.get('redirect_uri') + '/?code=x&state=y'), 'the listener is closed once Google answered');
     const id = st.accountId;
+
+    // ---------- depuis le téléphone (mode serveur) : Google renvoie au serveur, identifiant « Application Web » ----------
+    const ret = 'https://serveur.test/oauth/google';
+    const root2 = fs.mkdtempSync(path.join(scratch, 'gw-'));
+    const acc2 = new Accounts(new Vault(root2).scan());
+    await assert.rejects(() => acc2.startGoogle({ client: JSON.stringify(CLIENT), redirectUri: ret }), /Application Web.*https:\/\/serveur\.test\/oauth\/google/s, 'un identifiant de bureau ne sert pas au téléphone');
+    await assert.rejects(() => acc2.startGoogle({ client: JSON.stringify({ web: { ...CLIENT.installed, redirect_uris: ['https://ailleurs.test/cb'] } }), redirectUri: ret }), /URI de redirection autorisée est https:\/\/serveur\.test/);
+    const wf = await acc2.startGoogle({ client: JSON.stringify({ web: { ...CLIENT.installed, redirect_uris: [ret] } }), redirectUri: ret, label: 'Drive (téléphone)' });
+    const wu = new URL(wf.url);
+    assert.strictEqual(wu.searchParams.get('redirect_uri'), ret);
+    seen.redirect = ret; seen.challenge = wu.searchParams.get('code_challenge');
+    assert.strictEqual((await G.webCallback(new URLSearchParams({ state: 'faux', code: 'code-ok' }))).status, 400, 'une réponse inconnue est refusée');
+    const okPage = await G.webCallback(new URLSearchParams({ state: wu.searchParams.get('state'), code: 'code-ok' }));
+    assert.match(okPage.title, /réussie/);
+    assert.strictEqual((await G.webCallback(new URLSearchParams({ state: wu.searchParams.get('state'), code: 'code-ok' }))).status, 400, 'une seule fois');
+    await until(() => acc2.flowStatus(wf.flowId).status !== 'waiting');
+    assert.strictEqual(acc2.flowStatus(wf.flowId).status, 'done', acc2.flowStatus(wf.flowId).error);
+    const wacc = acc2._all().find((x) => x.id === acc2.flowStatus(wf.flowId).accountId);
+    assert.strictEqual(wacc.clientKind, 'web');
+    // reconnecter depuis le téléphone : l'identifiant web gardé est repris, sans fichier
+    const again = await acc2.startGoogle({ account: wacc.id, redirectUri: ret });
+    assert.strictEqual(new URL(again.url).searchParams.get('redirect_uri'), ret);
+    acc2.cancelFlow(again.flowId);
+    // sur le PC, le même compte web ne sert pas d'identifiant de bureau
+    await assert.rejects(() => acc2.startGoogle({ what: 'drive' }), /Application de bureau/);
+    acc2.stop?.();
 
     // ---------- the list of files: shared with me, and inside the shared folders ----------
     await until(() => !acc.running.has(id) && acc.list().find((a) => a.id === id)?.lastSync);
@@ -386,13 +412,16 @@ google.listen(0, '127.0.0.1', async () => {
     assert.deepStrictEqual(seen.content, ['sheetD001:text/csv']);
     r = await fetch(base + '/api/note', { method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-Cortex': '1' }, body: JSON.stringify({ id: hitId, content: 'x' }) });
     assert.ok(!r.ok, 'read only'); assert.match((await r.json()).error, /ne se modifie pas/);
-    // from another device (server mode): the sign-in is refused, Google answers on the PC only
+    // from another device (server mode): Google answers to the server itself, a desktop client is refused with the way to do it
     assert.strictEqual((await post('/api/remote/password', { password: 'mot de passe du serveur' })).status, 200);
     const far = { 'X-Forwarded-For': '100.64.0.7', Host: 'cortex.tailnet.ts.net' };
     const login = await post('/api/auth/login', { password: 'mot de passe du serveur' }, far);
     const withC = { ...far, Cookie: login.headers.get('set-cookie').split(';')[0] };
     r = await post('/api/accounts/google', { client: JSON.stringify(CLIENT) }, withC);
-    assert.strictEqual(r.status, 400); assert.match((await r.json()).error, /depuis le PC/);
+    assert.strictEqual(r.status, 400); assert.match((await r.json()).error, /Application Web.*https:\/\/[^ ]+\/oauth\/google/s);
+    // la réponse de Google arrive sans session : refusée sans connexion en cours, jamais une donnée
+    const cb = await fetch(srv.url + '/oauth/google?state=inconnu&code=x', { headers: far, redirect: 'manual' });
+    assert.strictEqual(cb.status, 400); assert.match(await cb.text(), /connexion en cours/);
 
     // the assistant's two tools: with the app they go through it, without it they say so
     const mcp = (env) => {

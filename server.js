@@ -726,6 +726,13 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       // rien ne la rouvrirait et les synchros resteraient en pause sans le dire) : on se reconnecte
       const restarted = Boolean(masterKey && !masterKey.unlocked);
       // la page de connexion et son script : les seuls fichiers servis sans session
+      // la réponse de Google à une connexion lancée du téléphone : sans session (le navigateur ne l'envoie pas au
+      // retour de Google), acceptée seulement pour une connexion en cours (lib/google.js webCallback)
+      if (p === '/oauth/google' && req.method === 'GET') {
+        const r = await require('./lib/google').webCallback(url.searchParams);
+        res.writeHead(r.status, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
+        return res.end(require('./lib/google').PAGE(r.title, `${r.text}<br><br><a href="/m.html" style="color:#a99cff">Revenir à Cortex</a>`));
+      }
       const open = p === '/login.html' || p === '/login.js';
       const known = open ? null : remoteAuth.session(sessionCookie(req));
       const sid = restarted ? null : known;
