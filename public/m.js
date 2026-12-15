@@ -2038,6 +2038,14 @@ $('#seenBody').addEventListener('click', async (e) => {
 function seenOpen() { closeMenu(); seen.hidden = false; openLayer('seen', seenClose); seenShow(); }
 function seenClose() { if (seen.hidden) return; seen.hidden = true; dropLayer('seen'); }
 $('#seeing').addEventListener('click', seenOpen);
+// plusieurs personnes sur ce serveur (lib/hub.js) : qui est connecté, et changer
+fetch('/hub/me').then((r) => (r.status === 200 ? r.json() : null)).then((me) => {
+  if (!me) return;
+  const b = $('#hubSwitch');
+  b.hidden = false;
+  b.lastElementChild.textContent = `Changer de personne (${me.label})`;
+  b.addEventListener('click', () => { location.href = '/hub/switch'; });
+}).catch(() => {});
 $('#seenClose').addEventListener('click', seenClose);
 seen.addEventListener('click', (e) => { if (e.target === seen) seenClose(); });
 

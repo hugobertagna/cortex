@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>Cortex · Bienvenue</title>
+<style>
+  /* the colors follow the theme of the device (light or dark) */
+  :root { color-scheme: dark; --bg: #0b0b0f; --card: #15151c; --line: #2a2a35; --fg: #ececf1; --fg2: #a3a3b2; --accent: #c9c3ff; --err: #ff8a8a; --on-accent: #111; }
+  @media (prefers-color-scheme: light) {
+    :root { color-scheme: light; --bg: #f6f6f9; --card: #ffffff; --line: #dcdce4; --fg: #1b1b20; --fg2: #55555f; --accent: #5b4fd6; --err: #c42347; --on-accent: #fff; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: var(--bg); color: var(--fg); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; padding: 16px; }
+  form { width: 100%; max-width: 340px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 28px 24px; }
+  h1 { margin: 0 0 4px; font-size: 22px; } h1 span { color: var(--accent); }
+  p { margin: 0 0 20px; color: var(--fg2); font-size: 13.5px; }
+  input { width: 100%; padding: 11px 12px; border-radius: 9px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); font: inherit; }
+  input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+  button { width: 100%; margin-top: 12px; padding: 11px; border: 0; border-radius: 9px; background: var(--accent); color: var(--on-accent); font: inherit; font-weight: 600; cursor: pointer; }
+  button:disabled { opacity: .6; }
+  .link { background: none; color: var(--accent); font-weight: 500; padding: 6px; }
+  .note { margin: 14px 0 0; }
+  .step[hidden] { display: none; }
+  code { display: block; word-break: break-all; padding: 10px; border-radius: 8px; background: var(--bg); border: 1px solid var(--line); font-size: 13px; user-select: all; }
+  ol { margin: 0 0 14px; padding-left: 18px; color: var(--fg2); font-size: 13.5px; }
+  a.btn { display: block; text-align: center; margin-top: 10px; padding: 11px; border-radius: 9px; border: 1px solid var(--accent); color: var(--accent); text-decoration: none; font-weight: 600; }
+  #err { min-height: 20px; margin-top: 10px; color: var(--err); font-size: 13px; }
+</style>
+</head>
+<body>
+<form id="f" autocomplete="off">
+  <h1><span>✦</span> Cortex</h1>
+  <div class="step" id="s0"><p>Vérification du lien…</p></div>
+  <div class="step" id="s1" hidden>
+    <p>Bienvenue ! Ce Cortex est à toi. Choisis comment tu te connecteras.</p>
+    <input id="user" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="Identifiant (ton prénom, par exemple)">
+    <input id="pw" type="password" autocomplete="new-password" placeholder="Mot de passe (12 caractères ou plus)" style="margin-top:10px">
+    <input id="pw2" type="password" autocomplete="new-password" placeholder="Le même mot de passe" style="margin-top:10px">
+    <p class="note">Ce mot de passe chiffre tes comptes (mails, agendas…) : personne d'autre ne peut les ouvrir, pas même la personne qui gère le serveur. Ne l'oublie pas.</p>
+    <button id="go1" type="button">Continuer</button>
+  </div>
+  <div class="step" id="s2" hidden>
+    <p>Dernière étape : un code à 6 chiffres, en plus du mot de passe.</p>
+    <ol><li>Installe une appli d'authentification (Google Authenticator, Microsoft Authenticator, ou celle de ton téléphone).</li><li>Touche le bouton ci-dessous, ou copie la clé dans l'appli.</li><li>Tape le code à 6 chiffres qu'elle affiche.</li></ol>
+    <a class="btn" id="otp" href="#">Ajouter à mon appli d'authentification</a>
+    <code id="secret" style="margin-top:10px"></code>
+    <input id="code" type="text" inputmode="numeric" autocomplete="one-time-code" placeholder="Code à 6 chiffres" style="margin-top:12px">
+    <button id="go2" type="button">Terminer</button>
+  </div>
+  <div class="step" id="s3" hidden>
+    <p>C'est prêt. Garde ces codes de secours dans un endroit sûr : chacun remplace une fois le code à 6 chiffres si tu perds ton téléphone. Ils ne seront plus affichés.</p>
+    <code id="recovery"></code>
+    <a class="btn" href="/login.html">Me connecter</a>
+  </div>
+  <div id="err" role="alert"></div>
+</form>
+<script src="/bienvenue.js"></script>
+</body>
+</html>

@@ -306,6 +306,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   };
   // mode serveur: on with --remote / CORTEX_REMOTE=1, or switched on from the settings (after a restart)
   const remoteAuth = new Remote({ dir: dataDir(VAULT_DIR), requireSecond: serverMode });
+  const invite = serverMode ? new (require('./lib/invite').Invite)({ dir: dataDir(VAULT_DIR) }) : null;
   // mode serveur : les notes synchronisées avec OneDrive (lib/onedrive-sync.js), jeton chiffré par la clé maîtresse
   const odFile = path.join(dataDir(VAULT_DIR), 'onedrive-sync.json');
   const odRead = () => { try { return JSON.parse(fs.readFileSync(odFile, 'utf8')); } catch { return null; } };
@@ -660,7 +661,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     VAULT_DIR, REMOTE_ON, vault, previews, clients, broadcast, semantic, profile,
     profileChanged, accounts, mailActions, deducer, deduceChanged, runDeduce, learner, learnChanged, interviews, chats, remShown,
     checkProfile: () => checkProfile(profile, (o) => aiClaude.complete(o)), expenses,
-    chatGen, chatRuns, actions, eventBusy, actionsLog, remoteAuth, masterKey, onedrive, odMount, backup, push, odFile, odRead, listMounts, addMount, freshAgenda,
+    chatGen, chatRuns, actions, eventBusy, actionsLog, remoteAuth, masterKey, onedrive, odMount, backup, push, invite, odFile, odRead, listMounts, addMount, freshAgenda,
     removeMount, machineName, send, readBody, serveVaultFile, allowedFile, resolveFile, localDate,
     today, fillTemplate, dailyBody, noteSummary, ooStatus, cloudOnly, fileCloudOnly, CLOUD_FILE, ASSET_EXT, ocrQueue,
   };
@@ -707,7 +708,10 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       }
     } else {
       if (!REMOTE_ON) return send(res, 403, { error: 'Accès à distance désactivé sur ce PC.' });
-      if (!remoteAuth.status().hasPassword) return send(res, 403, { error: "Mot de passe Cortex pas encore défini sur le PC serveur." });
+      // une personne invitée sur ce serveur (lib/invite.js) : sa page de bienvenue et ses réglages, sans session,
+      // tant que le lien est valable (chaque appel vérifie le jeton)
+      const invitePath = Boolean(invite?.pending) && (p === '/bienvenue.html' || p === '/bienvenue.js' || p.startsWith('/api/invite/'));
+      if (!remoteAuth.status().hasPassword && !invitePath) return send(res, 403, { error: "Mot de passe Cortex pas encore défini sur le PC serveur." });
       const signedIn = (token) => {
         const viaTs = String(req.headers.host || '').toLowerCase().split(':')[0].endsWith('.ts.net'); // tailscale serve : HTTPS
         const secure = String(req.headers['x-forwarded-proto'] || '').includes('https') || viaTs ? '; Secure' : '';
@@ -759,7 +763,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
         res.writeHead(r.status, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
         return res.end(require('./lib/google').PAGE(r.title, `${r.text}<br><br><a href="/m.html" style="color:#a99cff">Revenir à Cortex</a>`));
       }
-      const open = p === '/login.html' || p === '/login.js' || p === '/sw.js';
+      const open = p === '/login.html' || p === '/login.js' || p === '/sw.js' || invitePath;
       const known = open ? null : remoteAuth.session(sessionCookie(req));
       const sid = restarted ? null : known;
       if (!open && !sid) {
@@ -772,6 +776,8 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       if (pcOnly(p, req.method)) return send(res, 403, { error: 'Pas depuis un autre appareil : seulement sur le PC où Cortex tourne.' });
     }
     if (serverMode && serverOff(p, req.method)) return send(res, 404, { error: 'Indisponible sur le serveur' });
+    // pas d'aiguillage entre plusieurs personnes devant ce Cortex (lib/hub.js répond lui-même à /hub/me) : rien à dire
+    if (p === '/hub/me') { res.writeHead(204, { 'Cache-Control': 'no-store' }); return res.end(); }
     // nor for the assistant: what is « PC seulement » is the user's, at this PC
     if (req.headers['x-cortex-chat'] && pcOnly(p, req.method)) return send(res, 403, { error: "Réservé à l'utilisateur, sur le PC où Cortex tourne." });
     try {

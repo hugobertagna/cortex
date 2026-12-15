@@ -1,0 +1,28 @@
+# Le Cortex d'une autre personne du serveur (scripts/vm/add-user.sh) : son utilisateur Linux cx-<nom>, ses notes,
+# ses comptes, sa clé des secrets ; le code est celui de /home/cortex/cortex (lecture seule). Pas de navigateur du
+# serveur ni de OneDrive monté pour elle (partagés avec le propriétaire : jamais).
+[Unit]
+Description=Cortex de %i
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=cx-%i
+WorkingDirectory=/home/cortex/cortex
+Environment=CORTEX_SERVER=1 CORTEX_REMOTE=1 NODE_ENV=production CORTEX_ONEDRIVE_MOUNT=0
+Environment=PATH=/usr/local/bin:/usr/bin:/bin
+Environment=TZ=Europe/Paris
+# CORTEX_PORT, CORTEX_VAULT
+EnvironmentFile=/etc/cortex/users/%i.env
+ExecStart=/usr/bin/node server.js
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/home/cx-%i
+InaccessiblePaths=-/home/cortex/.cortex -/home/cortex/notes -/home/cortex/OneDrive
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,19 @@
+# L'aiguillage entre les Cortex de plusieurs personnes (lib/hub.js) : installé par add-user.sh à la 2e personne
+[Unit]
+Description=Cortex : aiguillage entre les personnes du serveur
+After=network-online.target
+
+[Service]
+User=cortex
+WorkingDirectory=/home/cortex/cortex
+ExecStart=/usr/bin/node scripts/vm/cortex-hub.js
+Environment=NODE_ENV=production CORTEX_HUB_PORT=4747
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+
+[Install]
+WantedBy=multi-user.target

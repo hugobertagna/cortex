@@ -18,24 +18,29 @@ if [ -z "$DATA" ] || [ ! -f "$DATA/master-key.keep" ]; then
 fi
 echo "mise à jour $OLD -> $NEW"
 as git -C "$APP" reset -q --hard "$NEW"
+[ -f /etc/cortex/hub.json ] && chmod -R a+rX "$APP"
 if ! as git -C "$APP" diff --quiet "$OLD" "$NEW" -- package-lock.json; then
   as bash -c "cd $APP && npm ci --omit=dev --no-audit --no-fund >/dev/null" || { echo "npm ci a échoué : retour à $OLD"; as git -C "$APP" reset -q --hard "$OLD"; as bash -c "cd $APP && npm ci --omit=dev --no-audit --no-fund >/dev/null"; exit 1; }
 fi
 # les services ont changé : réinstallés (ceux que setup.sh installe tels quels)
-for u in cortex cortex-display cortex-chrome cortex-vnc cortex-onedrive cortex-update; do
+for u in cortex cortex-display cortex-chrome cortex-vnc cortex-onedrive cortex-update cortex-hub cortex@; do
   for ext in service timer; do
     f="$APP/scripts/vm/$u.$ext"
     [ -f "$f" ] && ! cmp -s "$f" "/etc/systemd/system/$u.$ext" && install -m 644 "$f" /etc/systemd/system/ && RELOAD=1
   done
 done
 [ -n "${RELOAD:-}" ] && systemctl daemon-reload
-systemctl restart cortex
+# les autres personnes du serveur (add-user.sh) et l'aiguillage : le même code
+others() { systemctl list-units --type=service --state=active --plain --no-legend 'cortex@*' 'cortex-hub.service' | awk '{print $1}'; }
+systemctl restart cortex $(others)
+# le port de Cortex (4750 derrière l'aiguillage, 4747 sinon)
+PORT=$(systemctl show cortex -p Environment --value | tr ' ' '\n' | grep '^CORTEX_PORT=' | tail -1 | cut -d= -f2)
 for i in $(seq 1 20); do
   sleep 3
-  curl -s -o /dev/null -m 3 http://127.0.0.1:4747/login.html && { echo "Cortex reparti en $NEW"; exit 0; }
+  [ "$(curl -s -o /dev/null -w '%{http_code}' -m 3 "http://127.0.0.1:${PORT:-4747}/login.html")" = 200 ] && { echo "Cortex reparti en $NEW"; exit 0; }
 done
 echo "Cortex ne repart pas en $NEW : retour à $OLD"
 as git -C "$APP" reset -q --hard "$OLD"
 as git -C "$APP" diff --quiet "$OLD" "$NEW" -- package-lock.json || as bash -c "cd $APP && npm ci --omit=dev --no-audit --no-fund >/dev/null"
-systemctl restart cortex
+systemctl restart cortex $(others)
 exit 1
