@@ -124,6 +124,9 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   const masterKey = serverMode ? new MasterKey({ dir: dataDir(VAULT_DIR) }) : null;
   if (masterKey?.unlockFromKeep()) log('Clé des secrets relue (« rester déverrouillé » choisi) : comptes et mails repartent sans connexion.');
   if (masterKey) require('./lib/secrets').useMasterKey(masterKey);
+  // les sauvegardes du serveur (lib/backup.js) : chaque jour, chiffrées, dans le coffre (donc dans OneDrive)
+  const backup = serverMode ? new (require('./lib/backup').Backup)({ dataDir: dataDir(VAULT_DIR), destDir: path.join(VAULT_DIR, '.cortex-serveur', 'sauvegardes'), masterKey }) : null;
+  if (backup && process.env.CORTEX_BACKUP !== '0') backup.start();
   let PORT = Number(port);
   // sources saved as absolute paths (older Cortex) become portable: "OneDrive personnel → X" or "this PC: D:/X"
   try {
@@ -650,7 +653,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     VAULT_DIR, REMOTE_ON, vault, previews, clients, broadcast, semantic, profile,
     profileChanged, accounts, mailActions, deducer, deduceChanged, runDeduce, learner, learnChanged, interviews, chats, remShown,
     checkProfile: () => checkProfile(profile, (o) => aiClaude.complete(o)), expenses,
-    chatGen, chatRuns, actions, eventBusy, actionsLog, remoteAuth, masterKey, onedrive, odMount, odFile, odRead, listMounts, addMount, freshAgenda,
+    chatGen, chatRuns, actions, eventBusy, actionsLog, remoteAuth, masterKey, onedrive, odMount, backup, odFile, odRead, listMounts, addMount, freshAgenda,
     removeMount, machineName, send, readBody, serveVaultFile, allowedFile, resolveFile, localDate,
     today, fillTemplate, dailyBody, noteSummary, ooStatus, cloudOnly, fileCloudOnly, CLOUD_FILE, ASSET_EXT, ocrQueue,
   };

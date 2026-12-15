@@ -1,0 +1,9 @@
+# Mise à jour automatique de Cortex (scripts/vm/update.sh), lancée par cortex-update.timer
+[Unit]
+Description=Cortex : mise à jour automatique
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /home/cortex/cortex/scripts/vm/update.sh

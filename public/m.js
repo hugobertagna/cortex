@@ -1980,7 +1980,9 @@ async function seenShow() {
   r.server ? `<button type="button" data-mail="${r.mailReading.enabled ? 'off' : 'on'}">${r.mailReading.enabled ? 'Arrêter' : 'Confier au serveur'}</button>` : ''}</li>` : ''}</ul>
     ${r.keep !== undefined ? `<h3>Redémarrages du serveur</h3><ul><li class="toggle"><span>${r.keep ? 'Reste déverrouillé' : 'Se verrouille à chaque redémarrage'}<small>${r.keep
       ? 'Après une mise à jour ou une panne, tes comptes et mails repartent tout seuls. La clé des secrets est gardée sur le disque de la VM.'
-      : 'Il faut ton mot de passe après chaque redémarrage, sinon mails et agendas s\'arrêtent. Plus sûr si quelqu\'un copiait le disque de la VM.'}</small></span><button type="button" data-keep="${r.keep ? 'off' : 'on'}">${r.keep ? 'Verrouiller' : 'Rester ouvert'}</button></li></ul>` : ''}`;
+      : 'Il faut ton mot de passe après chaque redémarrage, sinon mails et agendas s\'arrêtent. Les mises à jour automatiques attendent aussi. Plus sûr si quelqu\'un copiait le disque de la VM.'}</small></span><button type="button" data-keep="${r.keep ? 'off' : 'on'}">${r.keep ? 'Verrouiller' : 'Rester ouvert'}</button></li></ul>` : ''}
+    ${r.backup ? `<h3>Sauvegardes</h3><ul>${li(r.backup.error ? 'bad' : r.backup.latest ? '' : 'off', r.backup.latest ? `Dernière : ${esc(r.backup.latest)} · ${r.backup.count} gardée${r.backup.count > 1 ? 's' : ''}` : 'Pas encore de sauvegarde',
+    r.backup.error ? `⚠ ${esc(r.backup.error)}` : 'Chaque jour, chiffrée, dans ton OneDrive (dossier de notes, .cortex-serveur)')}</ul>` : ''}`;
 }
 $('#seenBody').addEventListener('click', async (e) => {
   if (e.target.closest('[data-accounts]')) { try { sessionStorage.setItem('cortexFull', '1'); } catch { /* */ } location.href = '/#comptes'; return; }

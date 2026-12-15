@@ -1,0 +1,41 @@
+#!/bin/bash
+# Mise à jour automatique de Cortex sur le serveur (lancée par cortex-update.timer, toutes les 15 minutes) :
+# si la branche suivie a avancé, prend le nouveau code, réinstalle les modules si la liste a changé, redémarre
+# Cortex, et revient à la version d'avant s'il ne repart pas. Rien ne se fait tant que Cortex se verrouillerait au
+# redémarrage (« Rester ouvert » non choisi) : la lecture des mails s'arrêterait jusqu'à la prochaine connexion.
+set -u
+APP=/home/cortex/cortex
+DATA=$(ls -d /home/cortex/.cortex/data/*/ 2>/dev/null | head -1)
+as() { sudo -u cortex "$@"; }
+BRANCH=$(as git -C "$APP" rev-parse --abbrev-ref HEAD)
+as git -C "$APP" fetch -q origin "$BRANCH" || { echo "fetch impossible"; exit 0; }
+OLD=$(as git -C "$APP" rev-parse HEAD)
+NEW=$(as git -C "$APP" rev-parse "origin/$BRANCH")
+[ "$OLD" = "$NEW" ] && exit 0
+if [ -z "$DATA" ] || [ ! -f "$DATA/master-key.keep" ]; then
+  echo "nouvelle version $NEW en attente : Cortex se verrouillerait au redémarrage (choisir « Rester ouvert »)"
+  exit 0
+fi
+echo "mise à jour $OLD -> $NEW"
+as git -C "$APP" reset -q --hard "$NEW"
+if ! as git -C "$APP" diff --quiet "$OLD" "$NEW" -- package-lock.json; then
+  as bash -c "cd $APP && npm ci --omit=dev --no-audit --no-fund >/dev/null" || { echo "npm ci a échoué : retour à $OLD"; as git -C "$APP" reset -q --hard "$OLD"; as bash -c "cd $APP && npm ci --omit=dev --no-audit --no-fund >/dev/null"; exit 1; }
+fi
+# les services ont changé : réinstallés (ceux que setup.sh installe tels quels)
+for u in cortex cortex-display cortex-chrome cortex-vnc cortex-onedrive cortex-update; do
+  for ext in service timer; do
+    f="$APP/scripts/vm/$u.$ext"
+    [ -f "$f" ] && ! cmp -s "$f" "/etc/systemd/system/$u.$ext" && install -m 644 "$f" /etc/systemd/system/ && RELOAD=1
+  done
+done
+[ -n "${RELOAD:-}" ] && systemctl daemon-reload
+systemctl restart cortex
+for i in $(seq 1 20); do
+  sleep 3
+  curl -s -o /dev/null -m 3 http://127.0.0.1:4747/login.html && { echo "Cortex reparti en $NEW"; exit 0; }
+done
+echo "Cortex ne repart pas en $NEW : retour à $OLD"
+as git -C "$APP" reset -q --hard "$OLD"
+as git -C "$APP" diff --quiet "$OLD" "$NEW" -- package-lock.json || as bash -c "cd $APP && npm ci --omit=dev --no-audit --no-fund >/dev/null"
+systemctl restart cortex
+exit 1

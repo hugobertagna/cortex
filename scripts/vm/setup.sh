@@ -104,11 +104,14 @@ sed "s/CORTEX_STT_MODEL=base/CORTEX_STT_MODEL=$STT_MODEL/" /home/cortex/cortex/s
 
 install -m 644 /home/cortex/cortex/scripts/vm/cortex.service /home/cortex/cortex/scripts/vm/cortex-display.service \
   /home/cortex/cortex/scripts/vm/cortex-chrome.service /home/cortex/cortex/scripts/vm/cortex-vnc.service \
-  /home/cortex/cortex/scripts/vm/cortex-onedrive.service /etc/systemd/system/
+  /home/cortex/cortex/scripts/vm/cortex-onedrive.service /home/cortex/cortex/scripts/vm/cortex-update.service \
+  /home/cortex/cortex/scripts/vm/cortex-update.timer /etc/systemd/system/
 # le OneDrive en lecture seule (~/OneDrive) : attend la config que Cortex écrit une fois déverrouillé
 sudo -u cortex mkdir -p -m 700 /home/cortex/.cortex/onedrive-mount
 systemctl daemon-reload
 systemctl enable --now cortex-display cortex-vnc cortex-chrome cortex-voice cortex-ears cortex cortex-onedrive >/dev/null
+# mises à jour automatiques depuis la branche suivie (scripts/vm/update.sh)
+systemctl enable --now cortex-update.timer >/dev/null
 systemctl restart cortex-voice cortex-ears
 sleep 3
 systemctl is-active cortex-display cortex-vnc cortex-chrome cortex-voice cortex-ears cortex
