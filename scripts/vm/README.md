@@ -26,6 +26,17 @@ Autre voix : `CORTEX_VOICE=fr_FR-siwis-medium` (féminine) devant `setup.sh` :
 `ssh oracle-vm "curl -s -X POST -H 'Content-Type: application/json' -d '{\"text\":\"Bonjour\"}' 127.0.0.1:5050/synthesize | wc -c"`.
 Si le service est arrêté, le téléphone reprend sa propre voix.
 
+**La voix « narrateur » des vidéos IA (facultatif)** : avec une clé [ElevenLabs](https://elevenlabs.io) (compte à
+créer par toi ; l'offre gratuite donne quelques minutes par mois), Cortex parle avec **Brian**, la voix grave de
+narrateur très utilisée sur TikTok et YouTube, en français (modèle `eleven_multilingual_v2`). Le texte des réponses
+part alors chez ElevenLabs. La clé se met une fois, sans qu'elle reste dans l'historique de ton terminal :
+
+    ssh -t oracle-vm 'read -rsp "Clé ElevenLabs : " k; echo; sudo mkdir -p /etc/cortex; echo "CORTEX_ELEVENLABS_KEY=$k" | sudo tee /etc/cortex/cortex.env >/dev/null; sudo chmod 600 /etc/cortex/cortex.env; sudo systemctl restart cortex'
+
+Autre voix : ajoute `CORTEX_ELEVENLABS_VOICE=<identifiant>` dans `/etc/cortex/cortex.env` (identifiant copié depuis la
+bibliothèque de voix d'ElevenLabs). Pour revenir à Piper : `ssh oracle-vm 'sudo rm /etc/cortex/cortex.env && sudo systemctl restart cortex'`.
+Si ElevenLabs refuse (crédit épuisé, réseau), Piper reprend la parole pendant 10 minutes, sans couper la conversation.
+
 ## L'oreille de Cortex
 
 En mode vocal, ce que tu dis est reconnu par **Whisper** ([faster-whisper](https://github.com/SYSTRAN/faster-whisper)),

@@ -99,11 +99,48 @@ assert.strictEqual(fresh(undefined).usable, true, 'par défaut : 127.0.0.1:5050'
     const none = fresh('http://127.0.0.1:1');
     assert.strictEqual(await none.available(), false);
     await assert.rejects(none.synthesize('Bonjour.'), (e) => e.status === 503);
+    // la voix « narrateur » (ElevenLabs) : seulement avec la clé de l'utilisateur, jamais vers une autre adresse,
+    // et Piper prend le relais si elle échoue
+    let mp3 = true;
+    const elv = http.createServer((req, res) => {
+      let b = '';
+      req.on('data', (d) => (b += d));
+      req.on('end', () => {
+        asked.push(['eleven', req.url, b, req.headers['xi-api-key']]);
+        if (!mp3) { res.writeHead(401, { 'Content-Type': 'application/json' }); res.end('{"detail":"quota"}'); return; }
+        res.writeHead(200, { 'Content-Type': 'audio/mpeg' });
+        res.end(Buffer.from('ID3-son'));
+      });
+    });
+    await new Promise((r) => elv.listen(0, '127.0.0.1', r));
+    try {
+      const t2 = fresh(`http://127.0.0.1:${piper.address().port}`);
+      wav = true;
+      assert.strictEqual(t2.elevenOn(), false, 'sans clé : Piper');
+      assert.strictEqual((await t2.speak('Bonjour.')).type, 'audio/wav');
+      process.env.CORTEX_ELEVENLABS_URL = 'https://ailleurs.example.com';
+      process.env.CORTEX_ELEVENLABS_KEY = 'cle-essai';
+      assert.strictEqual(t2.elevenOn(), false, 'jamais vers une autre adresse');
+      process.env.CORTEX_ELEVENLABS_URL = `http://127.0.0.1:${elv.address().port}`;
+      assert.strictEqual(t2.elevenOn(), true);
+      const out = await t2.speak('Salut, moi c\'est Cortex.');
+      assert.strictEqual(out.type, 'audio/mpeg');
+      const call = asked.filter((a) => a[0] === 'eleven').pop();
+      assert.match(call[1], /^\/v1\/text-to-speech\/nPczCjzI2devNBz1zQrb\?/, 'Brian par défaut');
+      assert.strictEqual(call[3], 'cle-essai');
+      assert.strictEqual(JSON.parse(call[2]).model_id, 'eleven_multilingual_v2', 'le modèle qui parle français');
+      mp3 = false;
+      assert.strictEqual((await t2.speak('Encore.')).type, 'audio/wav', 'crédit épuisé : Piper prend le relais');
+      mp3 = true;
+      assert.strictEqual((await t2.speak('Et là ?')).type, 'audio/wav', 'sans réessayer à chaque phrase');
+      t2.resetEleven();
+      assert.strictEqual((await t2.speak('Et là ?')).type, 'audio/mpeg');
+    } finally { elv.close(); delete process.env.CORTEX_ELEVENLABS_URL; delete process.env.CORTEX_ELEVENLABS_KEY; }
   } finally { piper.close(); delete process.env.CORTEX_TTS_URL; }
   // la route : pour la page seulement, jamais pour l'assistant ; la page s'en sert et garde la voix du téléphone en secours
   const routes = read('lib/routes/ai.js');
   assert.match(routes, /p === '\/api\/tts' && m === 'POST'\) \{\r?\n\s*if \(req\.headers\['x-cortex-chat'\]\) return send\(res, 403/);
-  assert.match(routes, /'Content-Type': 'audio\/wav'/);
+  assert.match(routes, /'Content-Type': out\.type/);
   assert.ok(mjs.includes("fetch('/api/tts'") && mjs.includes('synthSpeak(job.text)'), 'la voix du téléphone en secours');
   // les morceaux à dire : courts, sans rien perdre
   const long = 'Phrase un. '.repeat(60).trim();
