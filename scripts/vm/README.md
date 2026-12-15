@@ -30,7 +30,7 @@ Si le service est arrêté, le téléphone reprend sa propre voix.
 
 En mode vocal, ce que tu dis est reconnu par **Whisper** ([faster-whisper](https://github.com/SYSTRAN/faster-whisper)),
 sur la VM, hors ligne : service `cortex-ears` (`scripts/vm/stt_server.py`, 127.0.0.1:5051, `~/.cortex/whisper`), modèle
-`small` en int8 (`CORTEX_STT_MODEL=base` devant `setup.sh` pour plus de vitesse, `medium` pour plus de justesse).
+`base` en int8 (1,5 s pour une phrase de 5 s ; `CORTEX_STT_MODEL=small` devant `setup.sh` pour plus de justesse, ~4,6 s).
 Rien n'est écrit dans un journal. Si le service est arrêté, le téléphone reprend sa propre reconnaissance.
 
 ## Réglages à faire une fois (par toi)

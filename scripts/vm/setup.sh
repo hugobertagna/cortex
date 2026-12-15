@@ -95,12 +95,12 @@ sudo -u cortex bash -c "mkdir -p ~/.cortex/piper/voices && cd ~/.cortex/piper &&
 sed "s/-m fr_FR-siwis-medium/-m $VOICE/" /home/cortex/cortex/scripts/vm/cortex-voice.service > /etc/systemd/system/cortex-voice.service
 
 # l'oreille de Cortex : la reconnaissance de la parole Whisper (faster-whisper), hors ligne, servie sur 127.0.0.1:5051
-# (service cortex-ears, scripts/vm/stt_server.py) ; le modèle (CORTEX_STT_MODEL, « small » par défaut) est téléchargé ici
-STT_MODEL="${CORTEX_STT_MODEL:-small}"
+# (service cortex-ears, scripts/vm/stt_server.py) ; le modèle (CORTEX_STT_MODEL, « base » par défaut : 1,5 s pour une phrase sur la VM) est téléchargé ici
+STT_MODEL="${CORTEX_STT_MODEL:-base}"
 sudo -u cortex bash -c "mkdir -p ~/.cortex/whisper/models && cd ~/.cortex/whisper && { [ -x venv/bin/python ] || python3 -m venv venv; } \
   && venv/bin/pip install -q --upgrade faster-whisper \
   && venv/bin/python -c \"from faster_whisper import WhisperModel; WhisperModel('$STT_MODEL', device='cpu', compute_type='int8', download_root='models')\""
-sed "s/CORTEX_STT_MODEL=small/CORTEX_STT_MODEL=$STT_MODEL/" /home/cortex/cortex/scripts/vm/cortex-ears.service > /etc/systemd/system/cortex-ears.service
+sed "s/CORTEX_STT_MODEL=base/CORTEX_STT_MODEL=$STT_MODEL/" /home/cortex/cortex/scripts/vm/cortex-ears.service > /etc/systemd/system/cortex-ears.service
 
 install -m 644 /home/cortex/cortex/scripts/vm/cortex.service /home/cortex/cortex/scripts/vm/cortex-display.service \
   /home/cortex/cortex/scripts/vm/cortex-chrome.service /home/cortex/cortex/scripts/vm/cortex-vnc.service /etc/systemd/system/

@@ -14,7 +14,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import numpy as np
 from faster_whisper import WhisperModel
 
-MODEL = os.environ.get('CORTEX_STT_MODEL', 'small')
+MODEL = os.environ.get('CORTEX_STT_MODEL', 'base')
 PORT = int(os.environ.get('CORTEX_STT_PORT', '5051'))
 MAX = 10 * 1024 * 1024
 # ce que Whisper « entend » parfois dans un silence ou un bruit (sous-titres de vidéos de son apprentissage)
