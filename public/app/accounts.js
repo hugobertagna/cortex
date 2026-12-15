@@ -12,21 +12,21 @@ const ACC_FORMS = {
     <label>Mot de passe d'application<input name="password" type="password" required placeholder="abcd efgh ijkl mnop"></label>
     <label>Nom affiché<input name="label" value="Gmail"></label>
     <div class="warn">Toute la boîte est récupérée en arrière-plan, les plus récents d'abord (pièces jointes ignorées). Une grosse boîte peut prendre une heure ou plus la première fois.</div>` },
-  google: { type: 'ics', html: `<ol>
+  google: { type: 'ics', html: `<div class="psugg-why"><b>Conseillé : la <a href="#" data-acc-switch="gcal">connexion officielle Google</a></b>. Par le lien iCal, Google montre tes nouveaux rendez-vous à Cortex avec <b>plusieurs heures de retard</b> : Cortex peut alors croire qu'un rendez-vous n'est pas encore dans ton agenda (et le mettre ailleurs).</div><ol>
       <li>Ouvre <a href="#" data-ext="https://calendar.google.com/calendar/r/settings">Google Agenda → Paramètres</a> sur ordinateur.</li>
       <li>À gauche, clique ton agenda, puis <b>Intégrer l'agenda</b>.</li>
       <li>Copie l'<b>adresse secrète au format iCal</b> (elle finit par <code>basic.ics</code>). Un lien par agenda.</li></ol>
     <label>Adresse secrète iCal<input name="url" required placeholder="https://calendar.google.com/calendar/ical/…/private-…/basic.ics"></label>
     <label>Nom affiché<input name="label" value="Google Agenda"></label>
     <div class="warn">Par ce lien, l'agenda est en lecture seule : l'assistant le lit mais ne peut rien y changer.</div>
-    <div class="alt">Pour que l'assistant puisse aussi <b>modifier</b> ton agenda : <a href="#" data-acc-switch="gcal">connexion officielle Google</a>.</div>` },
+    <div class="alt">Pour un agenda à jour tout de suite, et que l'assistant puisse aussi le <b>modifier</b> : <a href="#" data-acc-switch="gcal">connexion officielle Google</a>.</div>` },
   // Google Agenda with Google's own sign-in: read through the API, and changed when the user validates a card of the assistant
-  gcal: { type: 'google', what: 'calendar', html: `<div>Tes agendas Google avec la connexion officielle Google : tu te connectes sur le site de Google, Cortex ne voit jamais ton mot de passe. Cortex lit tes événements, et <b>l'assistant peut en ajouter, en déplacer ou en supprimer</b> : il te montre chaque changement sur une carte, et rien ne bouge dans ton agenda sans ton clic.</div>
-    <details id="gdGuide"><summary><b>Avant de te connecter : autoriser l'agenda chez Google</b> (≈ 2 min, une seule fois)</summary><ol>
-      <li>Si Cortex n'est pas encore inscrit chez Google, fais d'abord les étapes de <a href="#" data-acc-switch="gdrive">Google Drive</a> (projet, écran d'autorisation, client « Application de bureau »).</li>
-      <li>Dans ton projet, ouvre <a href="#" data-ext="https://console.cloud.google.com/apis/library/calendar-json.googleapis.com">la fiche « Google Calendar API »</a> et clique <b>Activer</b>.</li>
-      <li>Si l'agenda est sur une autre adresse Google que celle déjà connectée, ajoute cette adresse aux <b>utilisateurs de test</b> : <a href="#" data-ext="https://console.cloud.google.com/auth/audience">Google Auth Platform → Audience</a>.</li>
-      <li>Clique « Se connecter avec Google », choisis le compte de l'agenda et <b>laisse cochées les cases de l'agenda</b> sur la page Google.</li></ol></details>
+  gcal: { type: 'google', what: 'calendar', html: `<div>Tes agendas Google <b>à jour à la minute</b> (un rendez-vous que Gmail ajoute est vu tout de suite), par la connexion officielle : tu te connectes sur le site de Google, Cortex ne voit jamais ton mot de passe. L'assistant peut aussi y ajouter, déplacer ou supprimer un rendez-vous, toujours après ton clic sur une carte.</div>
+    <details id="gdGuide"><summary><b>Étape 1, chez Google (une seule fois, ≈ 2 min)</b> : autoriser l'agenda dans ton projet « Cortex »</summary><ol>
+      <li>Pas encore de projet Google pour Cortex ? Fais d'abord les étapes de <a href="#" data-acc-switch="gdrive">Google Drive</a> (projet, écran d'autorisation, client « Application de bureau »). Ton Google Drive est déjà branché : passe à la suite.</li>
+      <li>Ouvre <a href="#" data-ext="https://console.cloud.google.com/apis/library/calendar-json.googleapis.com">la fiche « Google Calendar API »</a> et clique <b>Activer</b>. Si la page dit « API activée » ou montre « Désactiver l'API », c'est déjà fait.</li>
+      <li>Ouvre <a href="#" data-ext="https://console.cloud.google.com/auth/audience">Google Auth Platform → Audience</a>, descends à <b>Utilisateurs tests</b> : l'adresse Gmail de chaque agenda à brancher doit y être (sinon <b>Add users</b>).</li></ol></details>
+    <div class="psugg-why"><b>Étape 2, ici</b> : clique <b>« Se connecter avec Google »</b> tout en bas. Sur la page Google : choisis le compte de l'agenda ; « Google n'a pas validé cette application » → <b>Paramètres avancés → Accéder à Cortex</b> (normal : c'est ton projet, en test) ; <b>laisse toutes les cases cochées</b> ; Continuer.<br><b>Étape 3</b> : quand la ligne « Google Agenda » (sans « lien iCal ») montre ses événements, clique <b>Retirer</b> sur l'ancienne ligne « (lien iCal) » du même agenda.<br>En mode test, Google coupe l'accès au bout de 7 jours : un bouton <b>Reconnecter</b> apparaît alors sur la ligne.</div>
     <label id="gdFileRow">Fichier téléchargé chez Google (JSON)<input name="clientFile" type="file" accept=".json,application/json"></label>
     <label>Nom affiché<input name="label" value="Google Agenda"></label>
     <div class="psugg-why">Déjà branché par son lien iCal ? Cortex ne montrera ses événements qu'une fois, par la connexion Google ; tu pourras retirer l'ancien lien.</div>
@@ -159,7 +159,7 @@ function renderAccForm() {
   if (accState.kind === 'gdrive' || accState.kind === 'gcal') {
     // already registered with Google: the file kept with the first account (Drive or Agenda) is used again
     const known = accState.list.some((a) => a.type === 'google' || a.type === 'gcal');
-    if (known) $('#gdFileRow').firstChild.textContent = 'Fichier téléchargé chez Google (facultatif : celui du compte déjà connecté est repris)';
+    if (known) $('#gdFileRow').classList.add('hidden'); // the file of the account already connected is used again: nothing to choose
     else $('#accForm [name=clientFile]').required = true;
     // the calendar needs one more step at Google the first time, even when the Drive is already connected
     if (!known || (accState.kind === 'gcal' && !accState.list.some((a) => a.type === 'gcal'))) $('#gdGuide').setAttribute('open', '');
