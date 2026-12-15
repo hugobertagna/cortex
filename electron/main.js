@@ -106,6 +106,7 @@ function boot(vaultDir) {
     const key = getApiKey();
     const env = { ...process.env };
     if (key) env.ANTHROPIC_API_KEY = key; // only the local server process gets it
+    if (brainUrl(vaultDir)) env.CORTEX_SENSOR = '1'; // the server's page in the window: accounts and mails left to it
     env.CORTEX_CLAUDE_DIR = path.join(app.getPath('userData'), 'claude'); // Cortex's own Claude sign-in
     const proc = utilityProcess.fork(path.join(__dirname, 'server-proc.js'), [], { serviceName: 'Cortex server', stdio: 'pipe', env });
     if (proc.stderr) proc.stderr.on('data', (d) => log('server:', String(d).trim()));
@@ -120,7 +121,7 @@ function boot(vaultDir) {
         writeConfig({ vault: vaultDir, recentVaults: recent });
         buildMenu(); // refresh "Ouvrir récent"
         if (win) {
-          win.loadURL(srv.url);
+          loadMain();
           win.setTitle('Cortex — ' + path.basename(vaultDir));
         }
         // the quick capture, made now and hidden: it opens at once; made again on the server's new address
@@ -517,6 +518,25 @@ function mcpCommand() {
 
 const runInPage = (js) => win && srv && win.webContents.executeJavaScript(js).catch(() => {});
 const isApp = (url) => Boolean(srv && AppOrigin.isApp(url, srv.url));
+
+// ---------- the server's page (the only brain), opened in the window instead of this PC's ----------
+// its address: config.json brainServer (a string), else the one the server noted in the vault (.cortex.json serverUrl,
+// server.js noteServerUrl); brainServer false: this PC's own page. https only, the origin alone.
+const serverKnown = (vaultDir = currentVault()) => {
+  const cfg = readConfig();
+  let u = typeof cfg.brainServer === 'string' ? cfg.brainServer : null;
+  if (!u) { try { u = JSON.parse(fs.readFileSync(path.join(vaultDir, '.cortex.json'), 'utf8')).serverUrl; } catch { /* none */ } }
+  try { const x = new URL(String(u)); return x.protocol === 'https:' ? x.origin : null; } catch { return null; }
+};
+const brainUrl = (vaultDir) => (readConfig().brainServer === false ? null : serverKnown(vaultDir));
+let brainOn = null; // the origin of the server page shown in the window
+const isBrain = (url) => { try { return Boolean(brainOn) && new URL(url).origin === brainOn; } catch { return false; } };
+const inWindow = (url) => isApp(url) || isBrain(url);
+function loadMain() {
+  if (!win || !srv) return;
+  brainOn = brainUrl();
+  win.loadURL(brainOn ? brainOn + '/' : srv.url);
+}
 // the developer tools: when Cortex runs from its code, or in the installed copy with "devTools": true in config.json
 const devToolsOn = () => !app.isPackaged || readConfig().devTools === true;
 
@@ -593,18 +613,26 @@ function createWindow({ hidden = false } = {}) {
     return { action: 'deny' };
   });
   win.webContents.on('will-navigate', (e, url) => {
-    if (isApp(url)) return;
+    if (inWindow(url)) return;
     e.preventDefault();
     if (srv && AppOrigin.navigation(url, srv.url) === 'external') shell.openExternal(url);
   });
   // a redirect of the window's own page never leaves Cortex either
-  win.webContents.on('will-redirect', (e) => { if (e.isMainFrame && !isApp(e.url)) e.preventDefault(); });
+  win.webContents.on('will-redirect', (e) => { if (e.isMainFrame && !inWindow(e.url)) e.preventDefault(); });
+  // the server out of reach (no internet, Tailscale off): this PC's own Cortex instead, said once
+  win.webContents.on('did-fail-load', (e, code, desc, url, isMain) => {
+    if (!isMain || code === -3 || !isBrain(url) || !srv) return; // -3: a load replaced by another
+    log('server page:', code, desc);
+    brainOn = null;
+    win.loadURL(srv.url);
+    try { new Notification({ title: 'Cortex', body: 'Le serveur ne répond pas : Cortex de ce PC ouvert à la place. Fichier → Utiliser le Cortex du serveur pour réessayer.', icon: ICON }).show(); } catch (err) { log('notice', err.message); }
+  });
   // A frame (the Excel / PowerPoint editor, a PDF) only shows pages of this PC: it is never sent to the internet,
   // so nothing can leave in the address of a frame. The pages say the same with frame-src; this is the second lock.
   win.webContents.on('will-frame-navigate', (e) => {
     if (!e.isMainFrame && !localFrameUrl(e.url)) e.preventDefault();
   });
-  win.loadURL(srv ? srv.url : splash());
+  if (srv) loadMain(); else win.loadURL(splash());
 }
 
 function buildMenu() {
@@ -624,6 +652,10 @@ function buildMenu() {
               ? rec.map((p) => ({ label: p, click: () => openVault(p) }))
               : [{ label: 'Aucun', enabled: false }];
           })(),
+        },
+        {
+          label: 'Utiliser le Cortex du serveur', type: 'checkbox', checked: Boolean(brainUrl()), enabled: Boolean(serverKnown()),
+          click: (item) => { writeConfig({ brainServer: item.checked ? null : false }); openVault(currentVault()); },
         },
         { label: 'Brancher un dossier au cerveau…', click: addFolder },
         { label: 'Gérer les dossiers…', accelerator: 'CmdOrCtrl+Shift+M', click: () => runInPage('openVaultManager()') },

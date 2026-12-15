@@ -2,7 +2,11 @@
 'use strict';
 const { contextBridge, ipcRenderer } = require('electron');
 
-contextBridge.exposeInMainWorld('cortexApp', {
+// only for the page of this PC's Cortex: the page of the server (opened in the window, electron/main.js brainUrl)
+// works like on a phone, without the bridge (main.js refuses its calls anyway)
+const local = /^(localhost|127\.0\.0\.1)$/.test((globalThis.location && globalThis.location.hostname) || '');
+const expose = local ? (name, api) => contextBridge.exposeInMainWorld(name, api) : () => {};
+expose('cortexApp', {
   pickFolder: (title) => ipcRenderer.invoke('cortex:pick-folder', title),
   openVault: (dir) => ipcRenderer.invoke('cortex:open-vault', dir),
   chooseVault: () => ipcRenderer.invoke('cortex:choose-vault'),

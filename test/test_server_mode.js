@@ -131,6 +131,9 @@ fs.writeFileSync(path.join(vaultDir, 'Idées.md'), '# Idées\n');
   assert.strictEqual(ods.remotePath, 'Documents/Cortex');
   const dataFiles = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? dataFiles(path.join(d, e.name)) : [path.join(d, e.name)]));
   for (const file of dataFiles(path.join(base, 'data'))) assert.ok(!fs.readFileSync(file, 'latin1').includes('secret-refresh-xyz'), 'jeton en clair dans ' + file);
+  // l'adresse du serveur, notée dans le dossier de notes à la première visite connectée (l'appli des PC l'ouvre)
+  await ask(srv.port, '/api/remote', { headers: { ...far, Cookie: cookie } });
+  assert.strictEqual(JSON.parse(fs.readFileSync(path.join(vaultDir, '.cortex.json'), 'utf8')).serverUrl, 'https://vm.tailnet.ts.net');
   srv.close(); srv.server.closeAllConnections?.();
 
   const off = await one(false);

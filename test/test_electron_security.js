@@ -146,3 +146,18 @@ assert.deepStrictEqual(Object.keys(env).sort(), ['CLAUDE_CONFIG_DIR', 'COLORTERM
 }
 
 console.log('electron security OK');
+
+// the server's page opened in the window (main.js brainUrl): without the bridge of preload.js, and back to this PC's
+// own page when the server does not answer
+{
+  const fs = require('fs');
+  const path = require('path');
+  const pre = fs.readFileSync(path.join(__dirname, '..', 'electron', 'preload.js'), 'utf8');
+  assert.ok(pre.includes("const local = /^(localhost|127\\.0\\.0\\.1)$/.test("), 'the bridge only for a page of this PC');
+  assert.ok(!/contextBridge\.exposeInMainWorld\('cortexApp'/.test(pre), 'never exposed without the check');
+  const main = fs.readFileSync(path.join(__dirname, '..', 'electron', 'main.js'), 'utf8');
+  assert.match(main, /x\.protocol === 'https:' \? x\.origin : null/, 'the server only in https');
+  assert.match(main, /did-fail-load[\s\S]{0,200}isBrain\(url\)[\s\S]{0,120}win\.loadURL\(srv\.url\)/, 'server out of reach: this PC\'s page');
+  assert.match(main, /if \(brainUrl\(vaultDir\)\) env\.CORTEX_SENSOR = '1'/);
+  console.log('electron brain page OK');
+}

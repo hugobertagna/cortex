@@ -232,6 +232,22 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     },
   });
   if (!serverMode) deducer.readsElsewhere = mailOnServer;
+  // l'adresse du serveur (vue dans la première visite connectée par Tailscale), notée dans le dossier de notes : l'appli
+  // des PC (electron/main.js) s'en sert pour ouvrir la page du serveur, le seul cerveau
+  let serverUrlNoted = false;
+  const noteServerUrl = (req) => {
+    if (!serverMode || serverUrlNoted) return;
+    const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim().toLowerCase();
+    if (!/^[a-z0-9-]+(\.[a-z0-9-]+)*\.ts\.net$/.test(host)) return;
+    serverUrlNoted = true;
+    const cfg = cfgRead();
+    if (cfg.serverUrl === `https://${host}`) return;
+    cfg.serverUrl = `https://${host}`;
+    try { fs.writeFileSync(cfgPath, JSON.stringify(cfg, null, 2) + '\n'); } catch (e) { console.error('adresse du serveur:', e.message); }
+  };
+  // un PC qui ouvre la page du serveur (CORTEX_SENSOR=1, mis par electron/main.js) : ni relevé des comptes ni
+  // lecture des mails, que le serveur fait déjà ; il garde ses notes, la capture rapide, ses éditeurs
+  const sensor = !serverMode && process.env.CORTEX_SENSOR === '1';
   markMailReader();
   // ---------- facts from the documents of the volumes, each one only once the user said yes: lib/learn-docs.js ----------
   const learner = new DocLearner(vault, profile, { dir: dataDir(VAULT_DIR), complete: (o) => aiClaude.complete(o), ocr: { installed: () => ocr.isInstalled(), recognize: (id) => ocrQueue.recognize(id) }, driveText: async (it) => (await accounts.driveRead({ id: it.id, max: 8000 })).text, ...(process.env.CORTEX_LEARN_DELAY_MS ? { delayMs: Number(process.env.CORTEX_LEARN_DELAY_MS) } : {}) });
@@ -741,7 +757,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
         res.writeHead(302, { Location: restarted && known ? '/login.html?verrou=1' : '/login.html', 'Cache-Control': 'no-store' });
         return res.end();
       }
-      if (sid) holdStream(sid, res);
+      if (sid) { holdStream(sid, res); noteServerUrl(req); }
       // never a shell, the password, the disks of this PC... from another device (PC_ONLY)
       if (pcOnly(p, req.method)) return send(res, 403, { error: 'Pas depuis un autre appareil : seulement sur le PC où Cortex tourne.' });
     }
@@ -819,8 +835,10 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
         ALLOWED_HOSTS = new Set([`127.0.0.1:${PORT}`, `localhost:${PORT}`]);
         process.env.CORTEX_API_URL = `http://127.0.0.1:${PORT}`; // the MCP server (Claude account engine) asks us for search by meaning
         if (semantic.enabled) semantic.start();
-        accounts.start();
-        setTimeout(watchMails, 30000).unref?.(); // after the first sync
+        if (!sensor) {
+          accounts.start();
+          setTimeout(watchMails, 30000).unref?.(); // after the first sync
+        } else log('Ce PC ouvre la page du serveur : relevés des comptes et lecture des mails laissés au serveur.');
         const ocrTimer = setTimeout(() => { ocrStarted = true; ocrQueue.kick(); }, Number(process.env.CORTEX_OCR_DELAY_MS) || 30000);
         ocrTimer.unref?.();
         // the secret, for mcp.js (the assistant, or an MCP client of the user): a file only this user reads
