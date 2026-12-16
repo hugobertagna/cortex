@@ -9,6 +9,10 @@ const env = require('./env');
 const [repo, scratch] = env.args;
 const health = require(repo + '/lib/health');
 
+const skip = (why) => {
+  if (process.env.CORTEX_TEST_BROWSER === '1') { console.error('ÉCHEC : navigateur exigé (CORTEX_TEST_BROWSER=1) : ' + why); process.exitCode = 1; return; }
+  console.log('Chromium sauté : ' + why);
+};
 const H = 3600e3;
 const now = Date.parse('2026-12-16T10:00:00Z');
 const by = (items, id) => items.find((i) => i.id === id);
@@ -122,6 +126,22 @@ const by = (items, id) => items.find((i) => i.id === id);
     assert.ok(d.total > 0 && d.free >= 0 && d.free <= d.total, 'place sur le disque lue');
   }
 
+  // ---------- l'affichage partagé (public/health-view.js) ----------
+  {
+    const V = require(repo + '/public/health-view.js');
+    const out = V.html([
+      { id: 'disk', label: 'Disque', level: 'ok', last: null, text: '50 % libres', action: null },
+      { id: 'account:x', label: '<img src=x onerror=alert(1)>', level: 'bad', last: now - 3 * H, text: '"<b>"', action: 'reconnect' },
+    ], now);
+    assert.ok(!out.includes('<img') && !out.includes('<b>"'), 'tout est échappé');
+    assert.ok(out.indexOf('health-bad') < out.indexOf('health-ok'), 'rouge avant vert');
+    assert.match(out, /il y a 3 h/);
+    assert.match(out, /data-health-act="reconnect" data-id="account:x">Reconnecter</);
+    assert.match(V.html([], now), /Rien à surveiller/);
+    assert.strictEqual(V.summary([{ level: 'bad' }, { level: 'bad' }, { level: 'warn' }]), '2 choses à réparer');
+    assert.strictEqual(V.summary([{ level: 'ok' }]), 'Tout marche');
+  }
+
   // ---------- la route ----------
   {
     const root = fs.mkdtempSync(path.join(scratch, 'health-vault-'));
@@ -131,6 +151,7 @@ const by = (items, id) => items.find((i) => i.id === id);
     process.env.CORTEX_RELAY_DIR = relays;
     process.env.CORTEX_UPDATE_STATE = path.join(relays, 'absent.json');
     delete process.env.CORTEX_OWNER;
+    require(repo + '/lib/ai-claude').status = async () => ({ installed: true, loggedIn: false });
     const srv = await require(repo + '/server').startServer({ vaultDir: root, port: 0, fallbackPort: false, log: () => {} });
     const url = `http://127.0.0.1:${srv.port}/api/health`;
     try {
@@ -146,6 +167,59 @@ const by = (items, id) => items.find((i) => i.id === id);
       assert.ok(by(j.items, 'disk'), 'propriétaire : le disque');
       r = await fetch(url, { headers: { 'X-Cortex-Chat': 'c1' } });
       assert.strictEqual(r.status, 403, "refusé à l'assistant");
+
+      // ---------- la page, dans Chromium : PC (sombre et clair) et téléphone ----------
+      let pw = null;
+      try { pw = require('playwright'); } catch { skip('Playwright absent'); }
+      let chrome = null;
+      if (pw) try { chrome = await pw.chromium.launch(); } catch (e) { skip(e.message.split('\n')[0]); }
+      if (chrome) {
+        try {
+          const watch = (page, errors) => {
+            page.on('pageerror', (e) => errors.push('pageerror : ' + e.message));
+            page.on('console', (m) => { if (m.type() === 'error') errors.push('console : ' + m.text()); });
+            page.on('request', (q) => { if (!q.url().startsWith(srv.url) && !q.url().startsWith('data:')) errors.push('requête : ' + q.url()); });
+          };
+          for (const theme of ['dark', 'light']) {
+            const ctx = await chrome.newContext({ viewport: { width: 1300, height: 850 }, deviceScaleFactor: 1 });
+            await env.browserTrust(ctx, srv);
+            await ctx.addInitScript((t) => { try { localStorage.setItem('cortex.graph3d', 'false'); localStorage.setItem('cortexTheme', t); } catch { /* */ } }, theme);
+            const page = await ctx.newPage();
+            const errors = [];
+            watch(page, errors);
+            await page.goto(srv.url + '/', { waitUntil: 'load' });
+            await page.waitForFunction(() => typeof openHealth === 'function');
+            await page.click('#actHealth');
+            await page.waitForSelector('#healthModal:not(.hidden) .health-row');
+            const rows = await page.$$eval('#healthList .health-row', (els) => els.map((e) => e.dataset.hid));
+            const want = (await (await fetch(url)).json()).items.map((i) => i.id);
+            assert.deepStrictEqual(rows.slice().sort(), want.slice().sort(), `${theme} : une ligne par élément de la route`);
+            assert.ok(rows.includes('relay:ecole'), `${theme} : le relais du PC`);
+            assert.ok((await page.textContent('#healthSummary')).length > 0, 'la phrase du haut');
+            assert.ok(await page.isVisible('#actHealth .act-label'), 'le bouton porte un libellé');
+            await page.click('#healthModal [data-close]');
+            await page.waitForSelector('#healthModal.hidden', { state: 'attached' });
+            assert.deepStrictEqual(errors, [], `${theme} : aucune erreur de la page`);
+            await ctx.close();
+          }
+          const phone = await chrome.newContext({ ...pw.devices['iPhone 13'], deviceScaleFactor: 1 });
+          await env.browserTrust(phone, srv);
+          const m = await phone.newPage();
+          const errors = [];
+          watch(m, errors);
+          await m.goto(srv.url + '/m.html', { waitUntil: 'load' });
+          await m.click('#more');
+          await m.click('#healthBtn');
+          await m.waitForSelector('#healthBox:not([hidden]) .health-row');
+          assert.ok(await m.isVisible('#healthList [data-hid="relay:ecole"]'), 'téléphone : le relais');
+          await m.goBack();
+          await m.waitForSelector('#healthBox[hidden]', { state: 'attached' });
+          await m.goto(srv.url + '/m.html#sante', { waitUntil: 'load' });
+          await m.waitForSelector('#healthBox:not([hidden]) .health-row');
+          assert.deepStrictEqual(errors, [], 'téléphone : aucune erreur de la page');
+          await phone.close();
+        } finally { await chrome.close(); }
+      }
     } finally {
       delete process.env.CORTEX_OWNER; delete process.env.CORTEX_RELAY_DIR; delete process.env.CORTEX_UPDATE_STATE;
       srv.close(); srv.server.closeAllConnections?.();
@@ -153,5 +227,5 @@ const by = (items, id) => items.find((i) => i.id === id);
   }
 
   console.log('test_health OK');
-  process.exit(0); // le serveur d'essai garde des minuteries (synchro, OCR) : inutile de les attendre
+  process.exit(process.exitCode || 0); // le serveur d'essai garde des minuteries (synchro, OCR) : inutile de les attendre
 })().catch((e) => { console.error(e); process.exit(1); });

@@ -15,11 +15,11 @@
 <title>Cortex</title>
 <style>
   /* the colors follow the theme of the phone (light or dark); every color of the page is one of these variables */
-  :root { color-scheme: dark; --bg: #0f1115; --card: #171a21; --line: #272b35; --fg: #ececf1; --fg2: #a3a3b2; --fg3: #737384; --accent: #c9c3ff; --err: #ff8a8a; --warn: #f0b15a; --mark: rgba(201,195,255,.26); --tick: #8d92a3;
+  :root { color-scheme: dark; --bg: #0f1115; --card: #171a21; --line: #272b35; --fg: #ececf1; --fg2: #a3a3b2; --fg3: #737384; --accent: #c9c3ff; --err: #ff8a8a; --warn: #f0b15a; --ok: #8fd8c0; --mark: rgba(201,195,255,.26); --tick: #8d92a3;
     --on-accent: #111; --me: #2a2650; --toast: #2b2f3a; --time: #7fe0b8; --hol: #f2cf63; --sub-l: 0.82; --sub-c: 0.11;
     --scrim: rgba(0,0,0,.92); --on-scrim: #fff; }
   @media (prefers-color-scheme: light) {
-    :root { color-scheme: light; --bg: #f6f6f9; --card: #ffffff; --line: #dcdce4; --fg: #1b1b20; --fg2: #55555f; --fg3: #6b6b75; --accent: #5b4fd6; --err: #c42347; --warn: #9a5b00; --mark: rgba(245,190,30,.34); --tick: #8e8e98;
+    :root { color-scheme: light; --bg: #f6f6f9; --card: #ffffff; --line: #dcdce4; --fg: #1b1b20; --fg2: #55555f; --fg3: #6b6b75; --accent: #5b4fd6; --err: #c42347; --warn: #9a5b00; --ok: #157a5e; --mark: rgba(245,190,30,.34); --tick: #8e8e98;
       --on-accent: #fff; --me: #e6e3fb; --toast: #e4e4ec; --time: #157a5e; --hol: #8f6c00; --sub-l: 0.48; --sub-c: 0.14;
       --scrim: rgba(0,0,0,.92); --on-scrim: #fff; }
   }
@@ -101,6 +101,16 @@
   .seen h3 { margin: 14px 0 4px; font-size: 14px; color: var(--fg2); }
   .vset { position: fixed; inset: 0; z-index: 45; display: flex; align-items: flex-end; justify-content: center; background: color-mix(in srgb, var(--scrim) 55%, transparent); }
   .vset[hidden] { display: none; }
+  .hsum { margin: 4px 0 10px; font-weight: 600; color: var(--fg); }
+  .health-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+  .health-row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; font-size: 14px; color: var(--fg2); }
+  .health-dot { flex: none; width: 9px; height: 9px; margin-top: 6px; border-radius: 50%; background: var(--ok); }
+  .health-warn .health-dot { background: var(--warn); }
+  .health-bad { border-color: color-mix(in srgb, var(--err) 40%, transparent); background: color-mix(in srgb, var(--err) 6%, transparent); }
+  .health-bad .health-dot { background: var(--err); }
+  .health-text { flex: 1; min-width: 0; line-height: 1.45; } .health-text b { color: var(--fg); } .health-text small { color: var(--fg3); }
+  .health-row button { margin-left: 19px; padding: 5px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--fg); font: inherit; font-size: 14px; }
+  .health-empty { color: var(--fg2); }
   .vset .sheet { width: min(560px, 100%); max-height: 92dvh; overflow: auto; padding: 18px 16px calc(18px + env(safe-area-inset-bottom)); border-radius: 18px 18px 0 0; background: var(--card); border: 1px solid var(--line); }
   .vset h2 { margin: 0 0 6px; font-size: 18px; }
   .vset p { margin: 6px 0; color: var(--fg2); font-size: 14px; line-height: 1.45; }
@@ -338,6 +348,7 @@
   <div id="menu" class="menu" role="menu" aria-label="Options" hidden>
     <button type="button" id="speak" role="menuitemcheckbox" aria-checked="false"><span class="mi" aria-hidden="true">🔈</span><span>Lire les réponses à voix haute</span></button>
     <button type="button" id="seeing" role="menuitem"><span class="mi" aria-hidden="true">🔎</span><span>Ce que voit Cortex</span></button>
+    <button type="button" id="healthBtn" role="menuitem"><span class="mi" aria-hidden="true">🩺</span><span>Santé de Cortex</span></button>
     <button type="button" id="voiceset" role="menuitem"><span class="mi" aria-hidden="true">🎙</span><span>Voix de Cortex</span></button>
     <button type="button" id="hubSwitch" role="menuitem" hidden><span class="mi" aria-hidden="true">👤</span><span>Changer de personne</span></button>
     <button type="button" id="full" role="menuitem"><span class="mi" aria-hidden="true">⤢</span><span>Version complète</span></button>
@@ -413,6 +424,14 @@
     </div>
   </div>
 </div>
+<div id="healthBox" class="vset" hidden role="dialog" aria-modal="true" aria-labelledby="healthTitle">
+  <div class="sheet">
+    <h2 id="healthTitle">Santé de Cortex</h2>
+    <p id="healthSum" class="hsum" aria-live="polite"></p>
+    <div id="healthList"></div>
+    <div class="row"><button type="button" id="healthClose">Fermer</button></div>
+  </div>
+</div>
 <section id="voice" class="voice" role="dialog" aria-modal="true" aria-label="Conversation vocale avec Cortex" hidden>
   <div class="vtop"><span id="vmode" class="vmode">Mains libres</span><button type="button" class="icon" id="vclose" title="Terminer" aria-label="Terminer la conversation vocale"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
   <div class="vmid">
@@ -440,6 +459,7 @@
 <script src="/review.js"></script>
 <script src="/journal-cal.js"></script>
 <script src="/query-view.js"></script>
+<script src="/health-view.js"></script>
 <script src="/m.js"></script>
 </body>
 </html>
