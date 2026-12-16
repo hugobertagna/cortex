@@ -87,5 +87,71 @@ const by = (items, id) => items.find((i) => i.id === id);
     assert.ok(!health.evaluate({ owner: false, relays: health.readRelays(dir) }, now).length, 'invité : aucun relais');
   }
 
+  // ---------- alertes : une fois par panne, gardées après un redémarrage ----------
+  {
+    const red = { id: 'backup', label: 'Sauvegarde de la nuit', scope: 'own', level: 'bad', last: now - 40 * H, text: 'x', action: null, cause: 'old' };
+    let r = health.alertsFor([red], new Set());
+    assert.strictEqual(r.send.length, 1, 'premier rouge : envoyé');
+    r = health.alertsFor([red], r.sent);
+    assert.strictEqual(r.send.length, 0, 'même panne : pas deux fois');
+    const after = health.alertsFor([{ ...red, level: 'ok', cause: 'ok' }], r.sent);
+    assert.strictEqual(after.send.length, 0, 'retour au vert : rien');
+    assert.strictEqual(after.sent.size, 0, 'la panne réparée est oubliée');
+    assert.strictEqual(health.alertsFor([{ ...red, last: now - 1 * H }], after.sent).send.length, 1, 'une nouvelle panne : envoyée');
+    assert.strictEqual(health.alertsFor([{ ...red, level: 'warn' }], new Set()).send.length, 0, 'orange : jamais de push');
+
+    const file = path.join(fs.mkdtempSync(path.join(scratch, 'alerts-')), 'health-alerts.json');
+    const mem = new health.AlertMemory(file);
+    const first = mem.check([red]);
+    assert.strictEqual(first.length, 1);
+    assert.strictEqual(new health.AlertMemory(file).check([red]).length, 0, 'après un redémarrage : pas de second push');
+    fs.writeFileSync(file, 'pas du json');
+    assert.strictEqual(new health.AlertMemory(file).check([red]).length, 1, 'fichier abîmé : on repart de zéro');
+  }
+
+  // ---------- mise à jour et disque ----------
+  {
+    const dir = fs.mkdtempSync(path.join(scratch, 'update-'));
+    const f = path.join(dir, 'update.json');
+    assert.strictEqual(health.readUpdate(f), null);
+    fs.writeFileSync(f, JSON.stringify({ at: now, result: 'rollback', from: 'aaaaaaa', to: 'bbbbbbb' }));
+    assert.deepStrictEqual(health.readUpdate(f), { at: now, result: 'rollback', from: 'aaaaaaa', to: 'bbbbbbb' });
+    fs.writeFileSync(f, '{');
+    assert.strictEqual(health.readUpdate(f), null, 'illisible : pas de ligne');
+    const d = await health.diskOf(scratch);
+    assert.ok(d.total > 0 && d.free >= 0 && d.free <= d.total, 'place sur le disque lue');
+  }
+
+  // ---------- la route ----------
+  {
+    const root = fs.mkdtempSync(path.join(scratch, 'health-vault-'));
+    fs.writeFileSync(path.join(root, 'Idées.md'), '# Idées\n');
+    const relays = fs.mkdtempSync(path.join(scratch, 'health-relays-'));
+    fs.writeFileSync(path.join(relays, 'ecole.json'), JSON.stringify({ at: Date.now(), pc: 'PC', ok: true, detail: '' }));
+    process.env.CORTEX_RELAY_DIR = relays;
+    process.env.CORTEX_UPDATE_STATE = path.join(relays, 'absent.json');
+    delete process.env.CORTEX_OWNER;
+    const srv = await require(repo + '/server').startServer({ vaultDir: root, port: 0, fallbackPort: false, log: () => {} });
+    const url = `http://127.0.0.1:${srv.port}/api/health`;
+    try {
+      let r = await fetch(url);
+      assert.strictEqual(r.status, 200);
+      let j = await r.json();
+      assert.strictEqual(j.owner, false);
+      assert.ok(!j.items.some((i) => i.scope === 'server'), 'sans CORTEX_OWNER : aucune ligne du serveur, même avec des signaux');
+      process.env.CORTEX_OWNER = '1';
+      j = await (await fetch(url)).json();
+      assert.strictEqual(j.owner, true);
+      assert.strictEqual(by(j.items, 'relay:ecole').level, 'ok', 'propriétaire : le relais');
+      assert.ok(by(j.items, 'disk'), 'propriétaire : le disque');
+      r = await fetch(url, { headers: { 'X-Cortex-Chat': 'c1' } });
+      assert.strictEqual(r.status, 403, "refusé à l'assistant");
+    } finally {
+      delete process.env.CORTEX_OWNER; delete process.env.CORTEX_RELAY_DIR; delete process.env.CORTEX_UPDATE_STATE;
+      srv.close(); srv.server.closeAllConnections?.();
+    }
+  }
+
   console.log('test_health OK');
+  process.exit(0); // le serveur d'essai garde des minuteries (synchro, OCR) : inutile de les attendre
 })().catch((e) => { console.error(e); process.exit(1); });

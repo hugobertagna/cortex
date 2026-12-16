@@ -11,6 +11,8 @@ Environment=PATH=/home/cortex/.local/bin:/usr/local/bin:/usr/bin:/bin
 Environment=TZ=Europe/Paris
 # le OneDrive est monté par le service cortex-onedrive (Cortex garde NoNewPrivileges) : Cortex n'écrit que sa config
 Environment=CORTEX_ONEDRIVE_MOUNT=unit
+# le propriétaire de la VM : le carnet de santé lui montre aussi le serveur (disque, mises à jour, relais du PC)
+Environment=CORTEX_OWNER=1
 # réglages privés de l'utilisateur (la clé ElevenLabs de la voix « narrateur ») : facultatif, lisible par root seul
 EnvironmentFile=-/etc/cortex/cortex.env
 ExecStart=/usr/bin/node server.js
