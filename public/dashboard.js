@@ -46,6 +46,7 @@
     render();
     weeklyLine();
     expensesBlock();
+    spendingBlock(); // public/app/spending.js : les dépenses des mails pour Mes Dépenses
   }
   let soon = 0;
 

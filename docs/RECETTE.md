@@ -73,6 +73,13 @@ Avec des comptes d'essai. Rien de ceci ne tourne dans les suites (faux serveurs 
 
 Ajoute ici, à chaque release, les vérifications à la main des nouveautés (chaque PR de fonctionnalité les liste).
 
+- [ ] **Mes Dépenses** (Cortex de la VM qui lit les mails, puis le téléphone ; la vraie appli, à son adresse) :
+  - dans Mes Dépenses, 🔑 → créer une clé `cortex` en **lecture** : Comptes → Mes Dépenses la refuse (« lecture seule ») ; une clé en **écriture** : branchée, Comptes montre son début seulement ; `mes-depenses.json` des données locales ne contient pas la clé en clair ;
+  - accueil → « Dépenses trouvées dans tes mails » : une vraie commande Amazon (confirmation + facture) = une carte ; un achat payé par PayPal = une carte « Payé par PayPal » ; une commande annulée n'apparaît pas ; une quittance en PDF : « Lire le montant dans la facture PDF » le remplit ;
+  - modifier nom, montant, catégorie (la ligne du budget change), événement, partagée ÷2 avec « Léa », note, puis **Ajouter à Mes Dépenses** : la dépense est dans l'appli avec tous ces champs, la note finit par « réf. cortex … » ; une photo de reçu jointe au mail apparaît (📎) ;
+  - une dépense saisie à la main dans l'appli (même montant, quelques jours d'écart) : la carte est sous « Probablement déjà dans Mes Dépenses » ; « C'est la même » la retire sans rien envoyer ;
+  - **Relire mes mails** : rien d'envoyé ou d'ignoré ne revient ; le même compte branché sur un PC aussi : aucune dépense envoyée deux fois ;
+  - téléphone, Aujourd'hui → « Dépenses à ajouter » : saisir, ÷3, Ajouter, Ignorer ; révoquer la clé dans l'appli : l'accueil et Comptes disent « n'accepte plus cette clé ».
 - [ ] **Santé de Cortex** (Cortex de la VM, PC Windows, téléphone) :
   - après `setup.sh` (ou, sur la VM déjà installée, `sudo install -d -o ubuntu -g cortex -m 2750 /srv/cortex-ecole/status && sudo install -d -m 0755 /var/lib/cortex`) : `/srv/cortex-ecole/status` et `/var/lib/cortex` existent ; `systemctl show cortex -p Environment` contient `CORTEX_OWNER=1` ; un Cortex invité (`cortex@…`) ne montre ni disque, ni mises à jour, ni relais ;
   - sur le PC, lancer à la main les tâches « Cortex - OneDrive ecole » et « Cortex - Outlook du PC » : `ls -l /srv/cortex-ecole/status` montre `ecole.json` et `outlook.json` récents ; la page Santé les met en vert ; Outlook fermé → « Outlook est fermé » en orange ; renommer le dossier de l'école → rouge et une notification « Cortex a besoin de toi » sur le téléphone, une seule ; remettre le dossier → vert ;

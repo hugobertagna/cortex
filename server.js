@@ -19,6 +19,8 @@ const { Deducer } = require('./lib/deduce');
 const { DocLearner } = require('./lib/learn-docs');
 const { checkProfile } = require('./lib/profile-check'); // « Vérifier mon profil »: corrections proposed, one by one
 const { Expenses } = require('./lib/expenses'); // « Mes dépenses récurrentes »: the bills found in the mails
+const { Spending } = require('./lib/spending'); // the expenses of the mails, sent to the user's Mes Dépenses at a click
+const { MesDepenses } = require('./lib/mes-depenses'); // the user's budget app (its API key, encrypted)
 const { Interviews } = require('./lib/interview');
 const { Chats } = require('./lib/chats');
 const actionsLib = require('./lib/actions');
@@ -265,6 +267,14 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   const learner = new DocLearner(vault, profile, { dir: dataDir(VAULT_DIR), complete: (o) => aiClaude.complete(o), ocr: { installed: () => ocr.isInstalled(), recognize: (id) => ocrQueue.recognize(id) }, driveText: async (it) => (await accounts.driveRead({ id: it.id, max: 8000 })).text, ...(process.env.CORTEX_LEARN_DELAY_MS ? { delayMs: Number(process.env.CORTEX_LEARN_DELAY_MS) } : {}) });
   // the interview "Compléter mon profil": the only chats allowed to write the profile (lib/interview.js)
   const expenses = new Expenses(vault, { dir: dataDir(VAULT_DIR), attachmentText: async (it, att) => (await accounts.attachmentRead({ id: it.id, name: att.name, max: 4000 })).text });
+  // Mes Dépenses (the user's budget app): its key (Accounts window) and the expenses found in the mails, each one
+  // sent at the user's click on its card (lib/spending.js, lib/routes/spending.js)
+  const mesDepenses = new MesDepenses({ dir: dataDir(VAULT_DIR) });
+  const spending = new Spending(vault, {
+    dir: dataDir(VAULT_DIR), client: mesDepenses, found: () => mailActions.expenses(), own: ownAddresses,
+    attachmentText: async (id, name) => (await accounts.attachmentRead({ id, name, max: 8000 })).text,
+    attachmentBytes: (id, name) => accounts.attachmentBytes({ id, name }),
+  });
   // the interview may look in the papers (mails and their attachments, documents): what it finds is only proposed
   const interviews = new Interviews(profile, { vault, attachmentText: async (it, att) => (await accounts.attachmentRead({ id: it.id, name: att.name, max: 4000 })).text });
   // the conversations with the assistant, kept in the local data to be reopened (lib/chats.js)
@@ -662,7 +672,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     get PORT() { return PORT; },
     VAULT_DIR, REMOTE_ON, vault, previews, clients, broadcast, semantic, profile,
     profileChanged, accounts, mailActions, deducer, deduceChanged, runDeduce, learner, learnChanged, interviews, chats, remShown,
-    checkProfile: () => checkProfile(profile, (o) => aiClaude.complete(o)), expenses,
+    checkProfile: () => checkProfile(profile, (o) => aiClaude.complete(o)), expenses, spending, mesDepenses,
     chatGen, chatRuns, actions, eventBusy, actionsLog, remoteAuth, masterKey, onedrive, odMount, backup, push, invite, odFile, odRead, listMounts, addMount, freshAgenda,
     removeMount, machineName, send, readBody, serveVaultFile, allowedFile, resolveFile, localDate,
     today, fillTemplate, dailyBody, noteSummary, ooStatus, cloudOnly, fileCloudOnly, CLOUD_FILE, ASSET_EXT, ocrQueue,
