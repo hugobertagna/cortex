@@ -4,7 +4,20 @@
 // ---------------- connected accounts: Gmail, Google / Outlook / iCloud calendars ----------------
 const ACC_ICON = { gmail: icon('mail'), ics: icon('calendar'), caldav: icon('cloud'), outlook: icon('mail'), google: icon('folder'), gcal: icon('calendar') };
 const ACC_FORMS = {
-  gmail: { type: 'gmail', html: `<ol>
+  gall: { type: 'google', html: `<div><b>Un seul passage sur la page Google</b> branche tout ton compte : tes <b>mails</b> (lus et envoyés sans mot de passe d'application), tes <b>agendas</b> (à jour à la minute, modifiés seulement après ton clic sur une carte) et ton <b>Google Drive</b> (lecture seule). Cortex ne voit jamais ton mot de passe Google.</div>
+    <fieldset class="acc-parts" style="border:0;padding:0;margin:10px 0;display:flex;gap:16px;flex-wrap:wrap">
+      <label class="check" style="display:flex;gap:6px;align-items:center;margin:0"><input type="checkbox" name="part" value="mail" checked style="width:auto">Mails</label>
+      <label class="check" style="display:flex;gap:6px;align-items:center;margin:0"><input type="checkbox" name="part" value="calendar" checked style="width:auto">Agenda</label>
+      <label class="check" style="display:flex;gap:6px;align-items:center;margin:0"><input type="checkbox" name="part" value="drive" checked style="width:auto">Google Drive</label></fieldset>
+    <details id="gdGuide"><summary><b>Première fois : inscrire Cortex chez Google</b> (≈ 10 min, une seule fois, gratuit)</summary><ol>
+      <li>Ouvre <a href="#" data-ext="https://console.cloud.google.com/projectcreate">console.cloud.google.com</a> et crée un projet nommé <code>Cortex</code> (déjà fait si ton Drive ou ton agenda est branché).</li>
+      <li>Active <a href="#" data-ext="https://console.cloud.google.com/apis/library/drive.googleapis.com">Google Drive API</a> et <a href="#" data-ext="https://console.cloud.google.com/apis/library/calendar-json.googleapis.com">Google Calendar API</a> (bouton <b>Activer</b>). Les mails n'ont besoin d'aucune API.</li>
+      <li><a href="#" data-ext="https://console.cloud.google.com/auth/overview">Google Auth Platform</a> : nom <code>Cortex</code>, ton adresse, type <b>Externe</b>.</li>
+      <li><b>Clients → Créer un client</b> : <b>Application de bureau</b> sur le PC (ou <b>Application Web</b> depuis le téléphone, voir plus bas), puis <b>Télécharger au format JSON</b>.</li></ol></details>
+    <div class="psugg-why">Sur la page Google : choisis ton compte ; « Google n'a pas validé cette application » → <b>Paramètres avancés → Accéder à Cortex</b> (normal : c'est ta propre inscription) ; <b>laisse toutes les cases cochées</b>. Une case décochée = cette partie n'est pas branchée.<br>Déjà branché par un mot de passe d'application ou un lien iCal ? La boîte Gmail devient la même ligne (ses mails gardés) ; l'agenda par lien iCal n'est plus montré qu'une fois, tu pourras retirer ce lien.</div>
+    <label id="gdFileRow">Fichier téléchargé chez Google (JSON)<input name="clientFile" type="file" accept=".json,application/json"></label>
+    <label class="check" style="display:flex;gap:6px;align-items:center"><input type="checkbox" name="mine" style="width:auto">Drive : seulement mes fichiers (pas ceux qu'on m'a partagés)</label>`, submit: 'Se connecter avec Google' },
+  gmail: { type: 'gmail', html: `<div class="psugg-why"><b>Conseillé : la <a href="#" data-acc-switch="gall">connexion Google</a></b> (mails, agenda et Drive en une fois, sans mot de passe d'application). Sinon, par mot de passe d'application :</div><ol>
       <li>Active la <b>validation en deux étapes</b> de ton compte Google (obligatoire pour l'étape suivante).</li>
       <li>Crée un <b>mot de passe d'application</b> nommé « Cortex » : <a href="#" data-ext="https://myaccount.google.com/apppasswords">myaccount.google.com/apppasswords</a></li>
       <li>Colle-le ci-dessous (16 lettres). Ce n'est pas ton mot de passe Google : tu peux le révoquer à tout moment.</li></ol>
@@ -129,7 +142,7 @@ function renderAccounts() {
   renderFavorite();
 }
 function renderAccForm() {
-  const tab = { google: 'gcal', outlookIcs: 'outlook', pronote: 'school' }[accState.kind] || accState.kind;
+  const tab = { google: 'gall', gcal: 'gall', gdrive: 'gall', outlookIcs: 'outlook', pronote: 'school' }[accState.kind] || accState.kind;
   $$('#accTypes [data-acc]').forEach((b) => b.classList.toggle('active', b.dataset.acc === tab));
   const f = ACC_FORMS[accState.kind];
   $('#accForm').innerHTML = f.html + `<div class="row"><button class="btn-primary" type="submit">${f.submit || 'Vérifier et ajouter'}</button><span class="msg" id="accMsg"></span></div>`;
@@ -156,9 +169,9 @@ function renderAccForm() {
       if (!s.msClientId) $('#msGuide')?.setAttribute('open', '');
     }).catch(() => {});
   }
-  if (accState.kind === 'gdrive' || accState.kind === 'gcal') {
+  if (accState.kind === 'gdrive' || accState.kind === 'gcal' || accState.kind === 'gall') {
     // already registered with Google: the file kept with the first account (Drive or Agenda) is used again
-    const known = accState.list.some((a) => (a.type === 'google' || a.type === 'gcal') && (a.clientKind || 'desktop') === (accState.remote ? 'web' : 'desktop'));
+    const known = accState.list.some((a) => a.clientKind && a.clientKind === (accState.remote ? 'web' : 'desktop')); // clientKind: the accounts signed in on Google's page
     if (known) $('#gdFileRow').classList.add('hidden'); // the file of the account already connected is used again: nothing to choose
     if (accState.remote) { // depuis le téléphone : un identifiant « Application Web » qui renvoie à ce serveur
       const ret = `${location.origin}/oauth/google`;
@@ -175,11 +188,12 @@ function renderAccForm() {
 async function googleSignIn({ client, label, mine, account, what }) {
   const flow = await api('/api/accounts/google', { method: 'POST', body: { client, label, mine, account, what } });
   const agenda = what === 'calendar';
+  const several = !agenda && what && what !== 'drive'; // the whole Google account (or a « Reconnecter » of it)
   accState.flow = flow.flowId;
   const open = () => (desktop ? desktop.openExternal(flow.url) : window.open(flow.url, '_blank', 'noopener'));
   $('#accForm').innerHTML = `<div class="ms-code"><b>Connecte-toi sur la page Google</b>
     <div class="row" style="margin-top:12px"><button type="button" class="btn-primary" id="gdOpen">Ouvrir la page Google</button><button type="button" class="link-btn" id="gdCancel">Annuler</button></div>
-    <small>Choisis ton compte. Si Google affiche « Google n'a pas validé cette application », clique <b>Continuer</b> : c'est ta propre inscription. Puis ${agenda ? 'laisse cochées les cases de l\'agenda et autorise Cortex' : 'autorise Cortex à consulter ton Drive'}. Cette fenêtre se met à jour toute seule.</small></div>`;
+    <small>Choisis ton compte. Si Google affiche « Google n'a pas validé cette application », clique <b>Continuer</b> : c'est ta propre inscription. Puis ${agenda || several || account ? 'laisse toutes les cases cochées et autorise Cortex' : 'autorise Cortex à consulter ton Drive'}. Cette fenêtre se met à jour toute seule.</small></div>`;
   $('#gdOpen').onclick = open;
   $('#gdCancel').onclick = () => { api('/api/accounts/google/cancel', { method: 'POST', body: { flowId: flow.flowId } }).catch(() => {}); accState.flow = null; renderAccForm(); };
   open();
@@ -190,7 +204,7 @@ async function googleSignIn({ client, label, mine, account, what }) {
     if (!st || st.status === 'waiting') continue;
     accState.flow = null;
     if (st.status === 'done') {
-      $('#accForm').innerHTML = `<div class="ms-code"><b>Connecté${st.user ? ' : ' + esc(st.user) : ''}</b><small>${agenda ? 'Cortex récupère tes événements. S\'il était déjà branché par un lien iCal, ses événements ne seront montrés qu\'une fois : tu peux retirer l\'ancien lien.' : 'Cortex récupère la liste de tes fichiers Google Drive.'}</small></div>`;
+      $('#accForm').innerHTML = `<div class="ms-code"><b>Connecté${st.user ? ' : ' + esc(st.user) : ''}</b><small>${several || (st.accountIds || []).length > 1 ? `Cortex récupère ${(st.accountIds || []).length > 1 ? 'tes mails, ton agenda et ton Drive (ce que tu as laissé coché)' : 'ce que tu as laissé coché'}. Les anciennes lignes par lien iCal du même agenda peuvent être retirées.` : agenda ? 'Cortex récupère tes événements. S\'il était déjà branché par un lien iCal, ses événements ne seront montrés qu\'une fois : tu peux retirer l\'ancien lien.' : 'Cortex récupère la liste de tes fichiers Google Drive.'}</small></div>`;
       accState.list = await api('/api/accounts').catch(() => accState.list);
       renderAccounts();
       setTimeout(renderAccForm, agenda ? 12000 : 4000);
@@ -344,7 +358,9 @@ $('#accForm').addEventListener('submit', async (e) => {
     try {
       const file = form.get('clientFile'); // read here, sent once to Cortex on this PC, which keeps it encrypted
       if (file && file.size > 100 * 1024) throw new Error('Ce fichier est trop gros pour être celui de Google : choisis le JSON téléchargé à la création du client.');
-      await googleSignIn({ client: file && file.size ? await file.text() : '', label: body.label, mine: form.has('mine'), what: ACC_FORMS[accState.kind].what });
+      const what = accState.kind === 'gall' ? form.getAll('part').join(',') : ACC_FORMS[accState.kind].what;
+      if (accState.kind === 'gall' && !what) throw new Error('Coche au moins une case : mails, agenda ou Drive.');
+      await googleSignIn({ client: file && file.size ? await file.text() : '', label: accState.kind === 'gall' ? undefined : body.label, mine: form.has('mine'), what });
     } catch (err) { btn.disabled = false; $('#accMsg').className = 'msg err'; $('#accMsg').textContent = err.message; }
     return;
   }
@@ -409,10 +425,11 @@ async function reconnectAccount(id) {
     return;
   }
   // the file chosen the first time is kept with the account: not asked again
-  accState.kind = a.type === 'gcal' ? 'gcal' : 'gdrive';
+  // one sign-in brings back every part of that Google address (mails, agenda, Drive)
+  accState.kind = 'gall';
   renderAccForm();
   $('#accForm').scrollIntoView({ block: 'nearest' });
-  googleSignIn({ account: id, what: a.type === 'gcal' ? 'calendar' : undefined }).catch(failed);
+  googleSignIn({ account: id, what: a.type === 'gcal' ? 'calendar' : a.type === 'gmail' ? 'mail' : undefined }).catch(failed);
 }
 // a new app password (Gmail, iCloud) or link (iCal) for an account whose old one is refused
 async function renewAccount(id) {
