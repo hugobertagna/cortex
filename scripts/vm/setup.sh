@@ -108,6 +108,10 @@ install -m 644 /home/cortex/cortex/scripts/vm/cortex.service /home/cortex/cortex
   /home/cortex/cortex/scripts/vm/cortex-update.timer /etc/systemd/system/
 # le OneDrive en lecture seule (~/OneDrive) : attend la config que Cortex écrit une fois déverrouillé
 sudo -u cortex mkdir -p -m 700 /home/cortex/.cortex/onedrive-mount
+# le signal des relais du PC (scripts/*.ps1, par ssh en ubuntu) que lit le carnet de santé (lib/health.js) ; Cortex ne fait qu'y lire
+install -d -o ubuntu -g cortex -m 2750 /srv/cortex-ecole /srv/cortex-ecole/status
+# le résultat des mises à jour automatiques (scripts/vm/update.sh, en root), lisible par Cortex
+install -d -m 0755 /var/lib/cortex
 systemctl daemon-reload
 systemctl enable --now cortex-display cortex-vnc cortex-chrome cortex-voice cortex-ears cortex cortex-onedrive >/dev/null
 # mises à jour automatiques depuis la branche suivie (scripts/vm/update.sh)

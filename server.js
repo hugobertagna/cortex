@@ -857,14 +857,17 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
         ALLOWED_HOSTS = new Set([`127.0.0.1:${PORT}`, `localhost:${PORT}`]);
         process.env.CORTEX_API_URL = `http://127.0.0.1:${PORT}`; // the MCP server (Claude account engine) asks us for search by meaning
         if (semantic.enabled) semantic.start();
-        // un compte qui se met en erreur : le téléphone prévenu, une fois (pas l'attente du verrouillage)
+        // le carnet de santé (lib/health.js) : un élément qui passe au rouge (compte, sauvegarde, relais du PC…),
+        // le téléphone prévenu une fois par panne, même après un redémarrage ; pas pendant l'attente du verrouillage
         if (push) {
-          let errs = new Set();
-          setInterval(() => {
-            const now = new Set(accounts.list().filter((a) => a.error && !/verrouill/i.test(a.error)).map((a) => a.label));
-            const fresh = [...now].filter((x) => !errs.has(x));
-            errs = now;
-            if (fresh.length) notify({ title: 'Un compte ne se met plus à jour', body: `${fresh.join(', ')} : ouvre Ce que voit Cortex pour voir pourquoi.`, tag: 'accounts' });
+          const alerts = new (require('./lib/health').AlertMemory)(path.join(dataDir(VAULT_DIR), 'health-alerts.json'));
+          setInterval(async () => {
+            if (masterKey && !masterKey.unlocked) return;
+            try {
+              for (const i of alerts.check(await require('./lib/routes/health').collect(shared))) {
+                notify({ title: 'Cortex a besoin de toi', body: `${i.label} : ${i.text}`, url: '/m.html#sante', tag: 'health:' + i.id });
+              }
+            } catch (e) { console.error('santé :', e.message); }
           }, 10 * 60e3).unref();
         }
         if (!sensor) {

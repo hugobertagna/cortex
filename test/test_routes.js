@@ -63,6 +63,7 @@ const REFUSED = [
   ['GET', '/api/voice', null, "Seul l'utilisateur choisit la voix de Cortex."],
   ['POST', '/api/voice', { key: '' }, "Seul l'utilisateur choisit la voix de Cortex."],
   ['GET', '/api/sources', null, "Seul l'utilisateur regarde l'état de Cortex."],
+  ['GET', '/api/health', null, "Seul l'utilisateur regarde la santé de Cortex."],
   ['POST', '/api/remote/keep', { on: true }, "Seul l'utilisateur choisit si son serveur reste déverrouillé."],
   ['GET', '/api/push', null, "Seul l'utilisateur règle les notifications."],
   ['POST', '/api/push/subscribe', {}, "Seul l'utilisateur règle les notifications."],

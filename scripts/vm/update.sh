@@ -7,20 +7,25 @@ set -u
 APP=/home/cortex/cortex
 DATA=$(ls -d /home/cortex/.cortex/data/*/ 2>/dev/null | head -1)
 as() { sudo -u cortex "$@"; }
+# le résultat de chaque passage, lu par le carnet de santé de Cortex (lib/health.js readUpdate)
+STATE=/var/lib/cortex/update.json
+state() { mkdir -p "$(dirname "$STATE")" && printf '{"at":%s,"result":"%s","from":"%s","to":"%s"}\n' "$(date +%s%3N)" "$1" "${OLD:0:7}" "${NEW:0:7}" > "$STATE.tmp" && chmod 644 "$STATE.tmp" && mv -f "$STATE.tmp" "$STATE"; }
+OLD=; NEW=
 BRANCH=$(as git -C "$APP" rev-parse --abbrev-ref HEAD)
-as git -C "$APP" fetch -q origin "$BRANCH" || { echo "fetch impossible"; exit 0; }
+as git -C "$APP" fetch -q origin "$BRANCH" || { echo "fetch impossible"; state fetch-failed; exit 0; }
 OLD=$(as git -C "$APP" rev-parse HEAD)
 NEW=$(as git -C "$APP" rev-parse "origin/$BRANCH")
-[ "$OLD" = "$NEW" ] && exit 0
+[ "$OLD" = "$NEW" ] && { state ok; exit 0; }
 if [ -z "$DATA" ] || [ ! -f "$DATA/master-key.keep" ]; then
   echo "nouvelle version $NEW en attente : Cortex se verrouillerait au redémarrage (choisir « Rester ouvert »)"
+  state waiting
   exit 0
 fi
 echo "mise à jour $OLD -> $NEW"
 as git -C "$APP" reset -q --hard "$NEW"
 [ -f /etc/cortex/hub.json ] && chmod -R a+rX "$APP"
 if ! as git -C "$APP" diff --quiet "$OLD" "$NEW" -- package-lock.json; then
-  as bash -c "cd $APP && npm ci --omit=dev --no-audit --no-fund >/dev/null" || { echo "npm ci a échoué : retour à $OLD"; as git -C "$APP" reset -q --hard "$OLD"; as bash -c "cd $APP && npm ci --omit=dev --no-audit --no-fund >/dev/null"; exit 1; }
+  as bash -c "cd $APP && npm ci --omit=dev --no-audit --no-fund >/dev/null" || { echo "npm ci a échoué : retour à $OLD"; as git -C "$APP" reset -q --hard "$OLD"; as bash -c "cd $APP && npm ci --omit=dev --no-audit --no-fund >/dev/null"; state rollback; exit 1; }
 fi
 # les services ont changé : réinstallés (ceux que setup.sh installe tels quels)
 for u in cortex cortex-display cortex-chrome cortex-vnc cortex-onedrive cortex-update cortex-hub cortex@; do
@@ -37,10 +42,11 @@ systemctl restart cortex $(others)
 PORT=$(systemctl show cortex -p Environment --value | tr ' ' '\n' | grep '^CORTEX_PORT=' | tail -1 | cut -d= -f2)
 for i in $(seq 1 20); do
   sleep 3
-  [ "$(curl -s -o /dev/null -w '%{http_code}' -m 3 "http://127.0.0.1:${PORT:-4747}/login.html")" = 200 ] && { echo "Cortex reparti en $NEW"; exit 0; }
+  [ "$(curl -s -o /dev/null -w '%{http_code}' -m 3 "http://127.0.0.1:${PORT:-4747}/login.html")" = 200 ] && { echo "Cortex reparti en $NEW"; OLD=$NEW; state ok; exit 0; }
 done
 echo "Cortex ne repart pas en $NEW : retour à $OLD"
 as git -C "$APP" reset -q --hard "$OLD"
 as git -C "$APP" diff --quiet "$OLD" "$NEW" -- package-lock.json || as bash -c "cd $APP && npm ci --omit=dev --no-audit --no-fund >/dev/null"
 systemctl restart cortex $(others)
+state rollback
 exit 1
