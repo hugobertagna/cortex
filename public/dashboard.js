@@ -188,6 +188,7 @@
     if (!d) return;
     const td = today();
     const now = new Date();
+    const keep = keepFocus(); // the focus and the scroll of the opened day, before the rows are drawn again
     st.rows = [];
     const tasks = d.tasks || [];
     const open = tasks.filter((t) => !t.done);
@@ -217,8 +218,9 @@
     renderCards(d.flashcards);
     renderRead(d.readLater || []);
     renderWeek(d, td, now, late);
-    // the rows were drawn again: the opened day too, unless its week is no longer the one shown
-    if (st.openDay) { if (st.openDay >= d.from && st.openDay <= T.ymd(T.addDays(dayOf(d.from), 6))) drawDay(st.openDay); else closeDay({ focus: false }); }
+    // the rows were drawn again: the opened day too (left alone when nothing changed), unless its week is no longer the one shown
+    if (st.openDay) { if (st.openDay >= d.from && st.openDay <= T.ymd(T.addDays(dayOf(d.from), 6))) drawDay(st.openDay, { keep }); else closeDay({ focus: false }); }
+    if (keep.head && !document.activeElement?.closest?.('#dashWeek, #dashDayOpen')) $(`#dashWeek .day-head[data-open-day="${keep.head}"]`)?.focus();
     renderHomework(tasks.filter((t) => t.kind === 'devoir' && fresh(t)), td);
     renderTasks(tasks.filter((t) => t.kind !== 'devoir' && fresh(t)), td);
     renderProjects(d.projects || [], td);
@@ -477,7 +479,36 @@
 
   // ---------- a day opened in the week tile: its events by the hour (CortexDashTime.frieze), and what is to do ----------
   // an event title or place comes from a calendar: escaped, never markup
-  function drawDay(ymd, { origin = null, fresh = false } = {}) {
+  // what to give back after a redraw: the head of a day, the control of the panel that had the focus, its scroll
+  function keepFocus() {
+    const a = document.activeElement;
+    const box = $('#dashDayOpen');
+    const out = { head: a?.matches?.('#dashWeek .day-head') ? a.dataset.openDay : null };
+    if (!st.openDay) return out;
+    const todo = $('.dopen-todo', box);
+    out.scroll = todo ? todo.scrollTop : 0;
+    if (a && box.contains(a)) {
+      const r = a.closest('.trow');
+      const t = r && st.rows[r.dataset.i];
+      out.focus = { close: a.id === 'dashDayClose', ev: a.closest('[data-ev]')?.dataset.ev || null, task: t ? { note: t.note, line: t.line } : null, check: a.matches('.tcheck') };
+    }
+    return out;
+  }
+  function restoreFocus(keep) {
+    const box = $('#dashDayOpen');
+    const todo = $('.dopen-todo', box);
+    if (todo && keep.scroll) todo.scrollTop = keep.scroll;
+    const f = keep.focus;
+    if (!f) return;
+    let el = null;
+    if (f.close) el = $('#dashDayClose');
+    else if (f.task) {
+      const r = $$('.trow', box).find((x) => { const t = st.rows[x.dataset.i]; return t && t.note === f.task.note && t.line === f.task.line; });
+      el = r && $(f.check ? '.tcheck' : '.ttext', r);
+    } else if (f.ev) el = $$('[data-ev]', box).find((x) => x.dataset.ev === f.ev);
+    (el || $('#dashDayClose'))?.focus();
+  }
+  function drawDay(ymd, { origin = null, fresh = false, keep = null } = {}) {
     const D = window.CortexDashTime;
     const box = $('#dashDayOpen');
     const td = today();
@@ -489,7 +520,8 @@
     const at = (h) => Math.round(((h - range.from) / span) * 10000) / 100;
     const nowH = D.hoursOf(new Date().toISOString(), ymd);
     const hours = [];
-    for (let h = range.from; h < range.to; h++) hours.push(`<div class="hr" style="top:${at(h)}%"><span>${h} h</span></div>`);
+    const labelled = new Set(D.ticks(range)); // a line every hour, a label every two hours
+    for (let h = range.from; h < range.to; h++) hours.push(`<div class="hr" style="top:${at(h)}%">${labelled.has(h) ? `<span>${h} h</span>` : ''}</div>`);
     const blocks = D.frieze(items, range).map((l, i) => {
       const e = l.ev;
       const ph = ymd === td ? D.phase(items[i], nowH) : ymd < td ? 'past' : '';
@@ -500,13 +532,18 @@
     const allDay = evs.filter((e) => e.allDay).map((e) => `<button type="button" class="dtag" data-ev="${esc(e.id)}">${esc(e.title)}</button>`).join('');
     const mine = (st.data?.tasks || []).filter((t) => t.due === ymd).sort((a, b) => Number(a.done) - Number(b.done));
     const todo = mine.length ? mine.map((t) => row(t, td, { where: 'week', due: false, subject: true })).join('') : empty('Rien à faire ce jour-là.');
-    box.hidden = false;
-    box.classList.toggle('fresh', fresh);
-    if (origin !== null) box.style.transformOrigin = `${origin}px 0`;
-    box.innerHTML = `<div class="dopen-head"><span class="dnum">${date.getDate()}</span><span class="dname">${esc(fmt(date, { weekday: 'long', month: 'long' }))}</span>`
+    const weekday = fmt(date, { weekday: 'long' });
+    const html = `<div class="dopen-head"><span class="dname">${esc(weekday.charAt(0).toUpperCase() + weekday.slice(1))} <span>${esc(fmt(date, { day: 'numeric', month: 'long' }))}</span></span>`
       + `<span class="dtags">${allDay}</span><button type="button" class="link-btn" id="dashDayClose" data-day-close>Fermer</button></div>`
       + `<div class="dopen-body"><div class="frise" role="group" aria-label="${esc(`Frise du ${fmt(date, { weekday: 'long', day: 'numeric', month: 'long' })}, de ${range.from} h à ${range.to} h`)}">${hours.join('')}${blocks.join('')}${line}</div>`
       + `<div class="dopen-todo"><div class="day-label">À faire ce jour</div>${todo}</div></div>`;
+    box.hidden = false;
+    if (origin !== null) box.style.transformOrigin = `${origin}px 0`;
+    if (html === st.dayHtml && !fresh) return; // nothing changed: the focus and the scroll stay where they are
+    st.dayHtml = html;
+    box.classList.toggle('fresh', fresh);
+    box.innerHTML = html;
+    if (keep) restoreFocus(keep);
   }
   function openDay(ymd, head) {
     const tile = $('#dashWeek').closest('.tile');
@@ -522,7 +559,7 @@
   function closeDay({ focus = true } = {}) {
     const ymd = st.openDay;
     if (!ymd) return;
-    st.openDay = null;
+    st.openDay = null; st.dayHtml = '';
     const box = $('#dashDayOpen');
     box.hidden = true;
     box.innerHTML = '';

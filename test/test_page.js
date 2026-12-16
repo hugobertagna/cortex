@@ -237,12 +237,13 @@ const until = async (fn, what, ms = 5000) => {
     early.setDefaultTimeout(5000);
     await early.clock.setFixedTime(new Date(`${ymdNow()}T06:30:00`));
     const at = (hm) => new Date(`${ymdNow()}T${hm}:00`).toISOString();
+    const openTask = { text: 'Tâche du jour ouvert', note: 'Tâches', line: 99, raw: '- [ ] Tâche du jour ouvert', due: ymdNow(), done: false, kind: 'task' };
     const evs = [
       { id: 'ev-long', title: 'Cours long', start: at('10:00'), end: at('12:00'), location: 'Salle 3' },
       { id: 'ev-court', title: 'Appel court', start: at('10:00'), end: at('10:30') },
       { id: 'ev-milieu', title: 'Réunion', start: at('11:00'), end: at('13:00') },
     ];
-    await early.route('**/api/dashboard*', async (r) => { const resp = await r.fetch(); const j = await resp.json(); j.events = evs; j.calendars = 1; return r.fulfill({ response: resp, json: j }); });
+    await early.route('**/api/dashboard*', async (r) => { const resp = await r.fetch(); const j = await resp.json(); j.events = evs; j.calendars = 1; j.tasks = [...(j.tasks || []), openTask]; return r.fulfill({ response: resp, json: j }); });
     await early.goto(origin + '/', { waitUntil: 'load' });
     await until(() => early.evaluate(() => document.querySelectorAll('#dashRibbon .rb').length === 3), 'trois blocs dans le ruban');
     const hits = await early.evaluate(() => [...document.querySelectorAll('#dashRibbon .rb')].map((b) => {
@@ -270,7 +271,9 @@ const until = async (fn, what, ms = 5000) => {
     await until(() => early.isVisible('#dashDayOpen .frise'), 'le jour s\'ouvre');
     assert.ok(await early.evaluate(() => document.activeElement.id === 'dashDayClose'), 'le focus sur Fermer');
     assert.strictEqual(await early.getAttribute('#dashWeek .today .day-head', 'aria-expanded'), 'true');
-    await early.waitForTimeout(900); // the blocks have come in
+    await early.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => null)))); // the blocks have come in
+    assert.match(await early.textContent('#dashDayOpen .dname'), /^[A-ZÉ][a-zéû]+ \d{1,2} [a-zéû]+$/, 'Mercredi 16 décembre, pas 16 Décembre Mercredi');
+    assert.deepStrictEqual(await early.$$eval('#dashDayOpen .frise .hr span', (s) => s.map((x) => x.textContent)), ['8 h', '10 h', '12 h', '14 h', '16 h', '18 h', '20 h'], 'une graduation toutes les 2 h');
     const open = await early.evaluate(() => [...document.querySelectorAll('#dashDayOpen .frise .blk')].map((b) => {
       const r = b.getBoundingClientRect();
       const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
@@ -281,6 +284,24 @@ const until = async (fn, what, ms = 5000) => {
     const html = await early.evaluate(() => { const b = document.querySelector('#dashDayOpen .blk[data-ev="ev-html"]'); return { text: b.textContent, tags: b.querySelectorAll('.bw *:not(.btt):not(small)').length }; });
     assert.ok(html.text.includes('Réunion <b>gras</b>') && html.text.includes('Salle <i>4</i>') && html.tags === 0, 'titre et lieu en texte : ' + html.text);
     assert.ok(await early.isVisible('#dashDayOpen .dopen-todo'), 'à faire ce jour');
+    // a task ticked in the opened day: the same row of the week ticked, the ring moves; a refresh keeps the panel and the focus
+    await early.route('**/api/tasks/toggle', (r) => r.fulfill({ json: { ok: true } }));
+    const ringBefore = Number(await early.textContent('#dashRingDone'));
+    await early.click('#dashDayOpen .trow:has-text("Tâche du jour ouvert") .tcheck');
+    await until(() => early.evaluate(() => [...document.querySelectorAll('#dashWeek .trow')].filter((r) => r.textContent.includes('Tâche du jour ouvert')).every((r) => r.classList.contains('done'))), 'cochée aussi dans la semaine');
+    assert.strictEqual(Number(await early.textContent('#dashRingDone')), ringBefore + 1, 'l\'anneau avance');
+    const reloaded = early.waitForResponse((r) => r.url().includes('/api/dashboard'));
+    await early.evaluate(() => window.Dashboard.changed());
+    await reloaded;
+    await early.waitForTimeout(300);
+    assert.ok(await early.isVisible('#dashDayOpen .frise'), 'le jour reste ouvert après un rafraîchissement');
+    assert.ok(await early.evaluate(() => document.activeElement.matches('#dashDayOpen .trow .tcheck')), 'le focus reste sur la case : ' + await early.evaluate(() => document.activeElement.outerHTML.slice(0, 80)));
+    await early.focus('#dashDayClose');
+    const again = early.waitForResponse((r) => r.url().includes('/api/dashboard'));
+    await early.evaluate(() => window.Dashboard.changed());
+    await again;
+    await early.waitForTimeout(300);
+    assert.ok(await early.evaluate(() => document.activeElement.id === 'dashDayClose'), 'le focus reste sur Fermer');
     await early.keyboard.press('Escape');
     await until(() => early.isHidden('#dashDayOpen'), 'Échap le referme');
     assert.ok(await early.evaluate(() => document.activeElement.matches('.day-head[data-open-day]')), 'le focus revient au jour');
@@ -289,6 +310,22 @@ const until = async (fn, what, ms = 5000) => {
     await until(() => early.isVisible('#dashDayOpen .frise'), 'le jour s\'ouvre au clic');
     await early.click('#dashDayClose');
     await until(() => early.isHidden('#dashDayOpen'), 'Fermer le referme');
+    // a narrow window and a short one: the panel lies inside the window and its Fermer button is the one under the mouse
+    for (const [w, h] of [[800, 700], [1300, 600]]) {
+      await early.setViewportSize({ width: w, height: h });
+      await early.click('#dashWeek .today .day-head[data-open-day]');
+      await until(() => early.isVisible('#dashDayOpen .frise'), `le jour s'ouvre à ${w} × ${h}`);
+      await early.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => null))));
+      const fit = await early.evaluate(() => {
+        const r = document.querySelector('#dashDayOpen').getBoundingClientRect();
+        const c = document.querySelector('#dashDayClose').getBoundingClientRect();
+        return { inside: r.left >= 0 && r.top >= 0 && r.right <= window.innerWidth && r.bottom <= window.innerHeight, r: [r.left, r.top, r.right, r.bottom].map(Math.round), hit: document.elementFromPoint(c.left + c.width / 2, c.top + c.height / 2)?.id };
+      });
+      assert.ok(fit.inside, `le panneau tient dans la fenêtre à ${w} × ${h} : ${fit.r}`);
+      assert.strictEqual(fit.hit, 'dashDayClose', `Fermer sous la souris à ${w} × ${h}`);
+      await early.click('#dashDayClose');
+      await until(() => early.isHidden('#dashDayOpen'), 'refermé');
+    }
     await early.close();
 
     step = 'cadre';
