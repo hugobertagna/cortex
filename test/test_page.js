@@ -286,11 +286,13 @@ const until = async (fn, what, ms = 5000) => {
     assert.ok(html.text.includes('Réunion <b>gras</b>') && html.text.includes('Salle <i>4</i>') && html.tags === 0, 'titre et lieu en texte : ' + html.text);
     assert.ok(await early.isVisible('#dashDayOpen .dopen-todo'), 'à faire ce jour');
     // a task ticked in the opened day: the same row of the week ticked, the ring moves; a refresh keeps the panel and the focus
-    await early.route('**/api/tasks/toggle', (r) => r.fulfill({ json: { ok: true } }));
+    let answerToggle; const toggleHeld = new Promise((r) => { answerToggle = r; }); // the answer waits: the page reloads (and puts the task back) only once it comes
+    await early.route('**/api/tasks/toggle', async (r) => { await toggleHeld; await r.fulfill({ json: { ok: true } }).catch(() => {}); });
     const ringBefore = Number(await early.textContent('#dashRingDone'));
     await early.click('#dashDayOpen .trow:has-text("Tâche du jour ouvert") .tcheck');
     await until(() => early.evaluate(() => [...document.querySelectorAll('#dashWeek .trow')].filter((r) => r.textContent.includes('Tâche du jour ouvert')).every((r) => r.classList.contains('done'))), 'cochée aussi dans la semaine');
     assert.strictEqual(Number(await early.textContent('#dashRingDone')), ringBefore + 1, 'l\'anneau avance ' + ringBefore);
+    answerToggle();
     const reloaded = early.waitForResponse((r) => r.url().includes('/api/dashboard'));
     await early.evaluate(() => window.Dashboard.changed());
     await reloaded;
