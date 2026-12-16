@@ -1,7 +1,6 @@
 // Les relais des PC (lib/relay.js, lib/routes/relay.js, lib/relay-client.js) : un PC envoie par l'appli la copie du
 // OneDrive de l'école et les mails de son Outlook, avec un jeton qui n'ouvre que /api/relay ; le plus récent gagne,
 // un fichier n'est supprimé que par le PC qui l'avait vu, un mail écrit par Cortex n'est donné qu'à un seul PC.
-/* global document, window -- dans page.evaluate, côté page */
 'use strict';
 const assert = require('assert');
 const fs = require('fs');
@@ -102,6 +101,67 @@ const status = async (fn) => { try { await fn(); return 200; } catch (e) { retur
     r.oneDriveDone({ id: 'pc1aaa', org, ok: true, detail: '', files: 2, bytes: 16, skipped: 0 });
     const pc = r.pcs().find((x) => x.id === 'pc1aaa');
     assert.strictEqual(pc.onedrive.ECOLE.ok, true); assert.strictEqual(pc.onedrive.ECOLE.at, t0); assert.strictEqual(pc.onedrive.ECOLE.files, 2);
+  }
+
+  // ---------- mails : lots reçus, boîte d'envoi donnée à un seul PC ----------
+  {
+    const pcmail = require(repo + '/lib/pcmail');
+    const inbox = path.join(scratch, 'm5', 'mail'); const outbox = path.join(scratch, 'm5', 'outbox');
+    let clock = t0;
+    const r = new Relay({ root: path.join(scratch, 'r5'), dir: path.join(scratch, 'd5'), inbox, outbox, now: () => clock });
+    const acct = { id: 'acc1', user: 'a@ecole.fr' };
+    const mail = (subject) => pcmail.queue({ acct, msg: { to: ['x@y.fr'], subject, body: 'b' }, send: true, outbox }).file;
+    const n1 = mail('Premier <b>x</b>');
+    assert.strictEqual(r.outboxTake({ id: 'pc2bbb', addresses: ['b@ecole.fr'] }).length, 0, "ce PC n'a pas la boîte");
+    const got = r.outboxTake({ id: 'pc1aaa', addresses: ['A@Ecole.fr'] });
+    assert.strictEqual(got.length, 1); assert.strictEqual(got[0].name, n1); assert.strictEqual(got[0].job.subject, 'Premier <b>x</b>');
+    assert.deepStrictEqual(fs.readdirSync(outbox).filter((f) => f.endsWith('.json')), [], "retiré de la boîte d'envoi");
+    assert.strictEqual(r.outboxTake({ id: 'pc2bbb', addresses: ['a@ecole.fr'] }).length, 0, 'donné à un seul PC');
+    assert.strictEqual(r.outboxTake({ id: 'pc1aaa', addresses: ['a@ecole.fr'] })[0].name, n1, "redonné au même PC tant qu'il n'a pas confirmé");
+    assert.strictEqual(r.unsent(clock).length, 0, "pris à l'instant : pas encore un souci");
+    clock += 61 * 60 * S;
+    const late = r.unsent(clock);
+    assert.strictEqual(late.length, 1); assert.strictEqual(late[0].state, 'unconfirmed'); assert.strictEqual(late[0].pc, 'pc1aaa'); assert.strictEqual(late[0].subject, 'Premier <b>x</b>');
+    r.outboxDone({ id: 'pc1aaa', name: n1, ok: true });
+    assert.strictEqual(r.outboxTake({ id: 'pc1aaa', addresses: ['a@ecole.fr'] }).length, 0); assert.strictEqual(r.unsent(clock).length, 0);
+    // un échec : gardé, listé, réessayé ou abandonné au clic
+    const n2 = mail('Second');
+    r.outboxTake({ id: 'pc1aaa', addresses: ['a@ecole.fr'] }); r.outboxDone({ id: 'pc1aaa', name: n2, ok: false, detail: 'compte absent' });
+    const failed = r.unsent(clock);
+    assert.strictEqual(failed.length, 1); assert.strictEqual(failed[0].state, 'failed'); assert.strictEqual(failed[0].detail, 'compte absent'); assert.strictEqual(failed[0].at, clock);
+    assert.strictEqual(r.outboxTake({ id: 'pc1aaa', addresses: ['a@ecole.fr'] }).length, 0, "un échec n'est pas redonné tout seul");
+    r.mailRetry(n2);
+    assert.strictEqual(r.unsent(clock).length, 0); assert.strictEqual(r.outboxTake({ id: 'pc2bbb', addresses: ['a@ecole.fr'] })[0].name, n2, "remis dans la boîte d'envoi");
+    r.outboxDone({ id: 'pc2bbb', name: n2, ok: false, detail: 'x' }); r.mailDrop(n2);
+    assert.strictEqual(r.unsent(clock).length, 0); assert.deepStrictEqual(walk(path.join(scratch, 'd5', 'failed')), []);
+    assert.throws(() => r.outboxDone({ id: 'pc1aaa', name: '../relay.json', ok: true })); assert.throws(() => r.mailRetry('../x.json')); assert.throws(() => r.mailDrop('nope.json'));
+    // un autre PC ne confirme pas le mail d'un autre
+    const n3 = mail('Troisième'); r.outboxTake({ id: 'pc1aaa', addresses: ['a@ecole.fr'] });
+    assert.throws(() => r.outboxDone({ id: 'pc2bbb', name: n3, ok: true })); assert.strictEqual(r.outboxTake({ id: 'pc1aaa', addresses: ['a@ecole.fr'] }).length, 1);
+
+    // les lots de mails
+    const line = (key, messageId, subject) => JSON.stringify({ key, date: '2026-12-16T09:00:00Z', subject, messageId, from: { name: 'P', address: 'p@e.fr' }, text: 't' });
+    assert.deepStrictEqual(r.mailBatch({ id: 'pc1aaa', address: 'A@ecole.fr', name: '20261216-1.jsonl', lines: line('k1', '<m1@e>', 'Un') + '\n' }), { written: true });
+    assert.deepStrictEqual(r.mailBatch({ id: 'pc1aaa', address: 'a@ecole.fr', name: '20261216-1.jsonl', lines: 'autre' }), { written: false }, 'même nom : jamais réécrit');
+    r.mailBatch({ id: 'pc2bbb', address: 'a@ecole.fr', name: '20261216-2.jsonl', lines: line('k2', '<m1@e>', 'Un (vu par un autre PC)') + '\n' + line('k3', '<m3@e>', 'Trois') + '\n' });
+    assert.strictEqual(fs.readFileSync(path.join(inbox, 'a@ecole.fr', '20261216-1.jsonl'), 'utf8').includes('"k1"'), true);
+    for (const bad of [{ address: 'pas une adresse' }, { address: '../x@y.fr' }, { name: '../x.jsonl' }, { name: 'x.txt' }, { name: 'a/b.jsonl' }, { lines: 5 }]) assert.strictEqual(await status(() => r.mailBatch({ id: 'pc1aaa', address: 'a@ecole.fr', name: 'ok.jsonl', lines: 'x', ...bad })), 400, JSON.stringify(bad));
+    assert.strictEqual(await status(() => r.mailBatch({ id: 'pc1aaa', address: 'a@ecole.fr', name: 'gros.jsonl', lines: 'x'.repeat(5 * 1024 * 1024 + 1) })), 413);
+    // deux PC lisent la même boîte : un même Message-ID n'est gardé qu'une fois
+    const data = path.join(scratch, 'd5', 'acc'); const seen = [];
+    const res = await pcmail.syncPcMail({ dir: data, acct, inbox, onBatch: (recs) => seen.push(...recs) });
+    assert.strictEqual(res.added, 2); assert.deepStrictEqual(seen.map((x) => x.subject), ['Un', 'Trois']);
+    r.mailBatch({ id: 'pc2bbb', address: 'a@ecole.fr', name: '20261216-3.jsonl', lines: line('k9', '<m3@e>', 'Trois encore') + '\n' });
+    assert.strictEqual((await pcmail.syncPcMail({ dir: data, acct, inbox })).added, 0, 'aussi après un redémarrage (état gardé)');
+
+    r.outlookDone({ id: 'pc1aaa', ok: true, detail: 'Outlook fermé' });
+    assert.strictEqual(r.pcs().find((x) => x.id === 'pc1aaa').outlook.detail, 'Outlook fermé');
+    // les dossiers par défaut : réglés par le serveur, sinon rien hors serveur
+    const keep = [process.env.CORTEX_PCMAIL_DIR, process.env.CORTEX_SERVER]; delete process.env.CORTEX_PCMAIL_DIR; delete process.env.CORTEX_SERVER;
+    assert.strictEqual(pcmail.inboxDir(), null); pcmail.setRelayDirs({ inbox: 'I', outbox: 'O' });
+    assert.strictEqual(pcmail.inboxDir(), 'I'); assert.strictEqual(pcmail.outboxDir(), 'O'); pcmail.setRelayDirs({});
+    assert.strictEqual(pcmail.inboxDir(), null);
+    if (keep[0]) process.env.CORTEX_PCMAIL_DIR = keep[0]; if (keep[1]) process.env.CORTEX_SERVER = keep[1];
   }
 
   console.log('test_relay OK');
