@@ -1803,3 +1803,59 @@ button.day-head:hover .dnum { color: var(--accent); }
   .t-week .week, .t-week .week.shifted { grid-template-columns: minmax(0, 1fr); gap: 6px; }
   .t-week .day { padding: 8px 12px; }
 }
+
+/* the motion (public/dash-motion.js, and st-enter of public/dashboard.js: once each time the home page comes on screen).
+   Springs: cubic-bezier(.3, 1.6, .5, 1) for small things, cubic-bezier(.2, .9, .25, 1.12) for the entrances. */
+@keyframes st-slide { from { opacity: 0; transform: translateX(14px); } to { opacity: 1; transform: none; } }
+@keyframes st-grow { from { opacity: 0; transform: scaleY(.15); } to { opacity: 1; transform: none; } }
+@keyframes st-draw { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
+.st-enter .tile { animation: st-in .55s cubic-bezier(.2, .9, .25, 1.12) backwards; }
+.st-enter .t-exams { animation-delay: 60ms; }
+.st-enter .t-ring { animation-delay: 120ms; }
+.st-enter .t-cards { animation-delay: 180ms; }
+.st-enter .t-week { animation-delay: 240ms; }
+.st-enter .t-lists { animation-delay: 300ms; }
+.st-enter .t-more { animation-delay: 360ms; }
+.st-enter .week > .day { animation: st-in .5s cubic-bezier(.2, .9, .25, 1.12) backwards; animation-delay: calc(300ms + var(--k, 0) * 40ms); }
+.st-enter .week > .day:nth-child(2) { --k: 1; } .st-enter .week > .day:nth-child(3) { --k: 2; } .st-enter .week > .day:nth-child(4) { --k: 3; }
+.st-enter .week > .day:nth-child(5) { --k: 4; } .st-enter .week > .day:nth-child(6) { --k: 5; } .st-enter .week > .day:nth-child(7) { --k: 6; }
+.st-enter .rb { transform-origin: bottom; animation: st-grow .5s cubic-bezier(.3, 1.6, .5, 1) backwards; animation-delay: 350ms; }
+.st-enter .pbar i { animation: st-grow .6s cubic-bezier(.2, .9, .25, 1.12) backwards; animation-delay: 450ms; transform-origin: left; }
+
+/* the glare under the mouse, and the tilt: the strength is set by dash-motion.js; back to flat with a spring */
+.tile { transition: transform .45s cubic-bezier(.3, 1.6, .5, 1); }
+.tile.tilting { transition: transform .12s ease-out; }
+.tile:has(> .day-open:not([hidden])) { transform: none !important; transition: none; } /* the open day is fixed to the window in a narrow one: a transformed tile would hold it */
+.tile::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity .25s;
+  background: radial-gradient(circle at var(--mx, 50%) var(--my, 50%), var(--st-glare), transparent 55%); }
+.tile.tilting::after { opacity: 1; }
+
+/* the check is drawn and the box bounces (class set for a moment by dash-motion.js on the box just ticked) */
+.tcheck.ticked:checked { animation: st-pop .35s cubic-bezier(.3, 1.6, .5, 1); }
+.tcheck.ticked:checked::after { animation: st-draw .3s ease-out .08s backwards; }
+
+/* the buttons and pills sink at the click and come back with a spring */
+.t-hero .link-btn, .tile-tabs button, .t-cards-acts button, .xacts button, .dash-more { transition: transform .3s cubic-bezier(.3, 1.6, .5, 1), background .12s, color .12s; }
+.t-hero .link-btn:active, .tile-tabs button:active, .t-cards-acts button:active, .xacts button:active, .dash-more:active { transform: scale(.92); }
+
+/* the options of « Ajouter… » come down over the tiles, with a spring */
+.dash-add-opts { opacity: 0; transform: translateY(-10px) scale(.97); transform-origin: top; transition: transform .4s cubic-bezier(.3, 1.6, .5, 1), opacity .2s, visibility 0s .4s; }
+.dash-add:focus-within .dash-add-opts, .dash-add.pick .dash-add-opts { opacity: 1; transform: none; transition-delay: 0s; }
+
+/* a tab of a tile: its panel slides in from the side */
+.tile-panes > [data-pane]:not([hidden]) { animation: st-slide .3s cubic-bezier(.2, .9, .25, 1.12); }
+
+/* what pulses: the alert dot, the hour line of the ribbon; a star in the accent tile turns very slowly */
+.dh-dot { color: var(--high); animation: st-ping 2.2s ease-out infinite; }
+.rnow::before { content: ''; position: absolute; left: 50%; top: 0; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: currentColor; animation: st-ping 2.2s ease-out infinite; }
+.t-hero { isolation: isolate; }
+.t-hero::before { content: ''; position: absolute; z-index: -1; right: 44px; top: 14px; width: 150px; height: 150px; background: currentColor; opacity: .07; pointer-events: none; animation: st-spin 50s linear infinite;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath d='M50 2 L61 38 L98 38 L68 60 L79 96 L50 74 L21 96 L32 60 L2 38 L39 38 Z'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath d='M50 2 L61 38 L98 38 L68 60 L79 96 L50 74 L21 96 L32 60 L2 38 L39 38 Z'/%3E%3C/svg%3E") center / contain no-repeat; }
+@media (prefers-reduced-motion: reduce) {
+  .tile, .tile.tilting, .tile::after, .dash-add-opts, .t-hero .link-btn, .tile-tabs button, .t-cards-acts button, .xacts button, .dash-more { transition: none; }
+  .tile { transform: none !important; }
+  .t-hero .link-btn:active, .tile-tabs button:active, .t-cards-acts button:active, .xacts button:active, .dash-more:active { transform: none; }
+  .st-enter .tile, .st-enter .week > .day, .st-enter .rb, .st-enter .pbar i, .tcheck.ticked:checked, .tcheck.ticked:checked::after,
+  .tile-panes > [data-pane]:not([hidden]), .dh-dot, .rnow::before, .t-hero::before { animation: none; }
+}

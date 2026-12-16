@@ -112,6 +112,7 @@ const until = async (fn, what, ms = 5000) => {
     // the Studio grid on one screen at 1440 × 900, with a loaded day (15 tasks late): only today's column scrolls
     await page.setViewportSize({ width: 1440, height: 900 });
     await until(() => page.evaluate(() => !document.querySelector('#dashWeek').hasAttribute('aria-busy') && document.querySelector('#dashWeek .today .trow')), 'la semaine remplie');
+    await until(() => page.evaluate(() => !document.querySelector('#dash').classList.contains('st-enter')), 'l\'entrée des tuiles finie'); // measures are taken once the tiles have landed
     const home = await page.evaluate(() => ({
       pageScroll: document.documentElement.scrollHeight - innerHeight,
       tiles: [...document.querySelectorAll('#dash .tile')].filter((t) => t.offsetParent).map((t) => t.className),
@@ -271,7 +272,7 @@ const until = async (fn, what, ms = 5000) => {
     await until(() => early.isVisible('#dashDayOpen .frise'), 'le jour s\'ouvre');
     assert.ok(await early.evaluate(() => document.activeElement.id === 'dashDayClose'), 'le focus sur Fermer');
     assert.strictEqual(await early.getAttribute('#dashWeek .today .day-head', 'aria-expanded'), 'true');
-    await early.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => null)))); // the blocks have come in
+    await early.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => null)))); // the blocks have come in
     assert.match(await early.textContent('#dashDayOpen .dname'), /^[A-ZÉ][a-zéû]+ \d{1,2} [a-zéû]+$/, 'Mercredi 16 décembre, pas 16 Décembre Mercredi');
     assert.deepStrictEqual(await early.$$eval('#dashDayOpen .frise .hr span', (s) => s.map((x) => x.textContent)), ['8 h', '10 h', '12 h', '14 h', '16 h', '18 h', '20 h'], 'une graduation toutes les 2 h');
     const open = await early.evaluate(() => [...document.querySelectorAll('#dashDayOpen .frise .blk')].map((b) => {
@@ -289,7 +290,7 @@ const until = async (fn, what, ms = 5000) => {
     const ringBefore = Number(await early.textContent('#dashRingDone'));
     await early.click('#dashDayOpen .trow:has-text("Tâche du jour ouvert") .tcheck');
     await until(() => early.evaluate(() => [...document.querySelectorAll('#dashWeek .trow')].filter((r) => r.textContent.includes('Tâche du jour ouvert')).every((r) => r.classList.contains('done'))), 'cochée aussi dans la semaine');
-    assert.strictEqual(Number(await early.textContent('#dashRingDone')), ringBefore + 1, 'l\'anneau avance');
+    assert.strictEqual(Number(await early.textContent('#dashRingDone')), ringBefore + 1, 'l\'anneau avance ' + ringBefore);
     const reloaded = early.waitForResponse((r) => r.url().includes('/api/dashboard'));
     await early.evaluate(() => window.Dashboard.changed());
     await reloaded;
@@ -315,7 +316,7 @@ const until = async (fn, what, ms = 5000) => {
       await early.setViewportSize({ width: w, height: h });
       await early.click('#dashWeek .today .day-head[data-open-day]');
       await until(() => early.isVisible('#dashDayOpen .frise'), `le jour s'ouvre à ${w} × ${h}`);
-      await early.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => null))));
+      await early.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => null))));
       const fit = await early.evaluate(() => {
         const r = document.querySelector('#dashDayOpen').getBoundingClientRect();
         const c = document.querySelector('#dashDayClose').getBoundingClientRect();
@@ -327,6 +328,67 @@ const until = async (fn, what, ms = 5000) => {
       await until(() => early.isHidden('#dashDayOpen'), 'refermé');
     }
     await early.close();
+
+    // the motion: the entrance once per display, the tilt of the small tiles under the mouse, all cut under reduced motion
+    step = 'mouvement';
+    const motionPage = async (reducedMotion) => {
+      const p = await ctx.newPage();
+      p.setDefaultTimeout(5000);
+      await p.emulateMedia({ reducedMotion });
+      await p.addInitScript(() => { // counts the times #dash gets st-enter
+        window.__enters = 0;
+        new window.MutationObserver((list) => { for (const m of list) { const el = m.target; if (el.id === 'dash' && el.classList.contains('st-enter') && !String(m.oldValue || '').split(' ').includes('st-enter')) window.__enters++; } })
+          .observe(document, { attributes: true, attributeFilter: ['class'], attributeOldValue: true, subtree: true });
+      });
+      await p.setViewportSize({ width: 1440, height: 900 });
+      await p.goto(origin + '/', { waitUntil: 'load' });
+      await until(() => p.evaluate(() => document.querySelector('#dashWeek .today .trow') && !document.querySelector('#dashWeek').hasAttribute('aria-busy')), 'l\'accueil rempli (mouvement)');
+      return p;
+    };
+    const tilt = (p, sel) => p.evaluate((s) => getComputedStyle(document.querySelector(s)).transform, sel);
+    const flat = (t) => t === 'none' || t === 'matrix(1, 0, 0, 1, 0, 0)';
+    const calm = await motionPage('reduce');
+    await calm.hover('#dashRing');
+    await calm.mouse.move(700, 450);
+    await calm.hover('#dashRing');
+    await calm.waitForTimeout(500);
+    assert.ok(flat(await tilt(calm, '#dashRing')), 'sans mouvement : la tuile ne s\'incline pas');
+    const calmState = await calm.evaluate(() => ({ enters: window.__enters, tiles: [...document.querySelectorAll('#dash .tile')].map((t) => getComputedStyle(t).transform), anims: document.querySelector('#dash').getAnimations({ subtree: true }).filter((a) => a.animationName === 'st-in').length }));
+    assert.strictEqual(calmState.enters, 0, 'sans mouvement : jamais st-enter');
+    assert.ok(calmState.tiles.every(flat), 'sans mouvement : aucune tuile transformée : ' + calmState.tiles);
+    assert.strictEqual(calmState.anims, 0, 'sans mouvement : aucune animation d\'entrée');
+    await calm.close();
+
+    const lively = await motionPage('no-preference');
+    await until(() => lively.evaluate(() => window.__enters >= 1), 'l\'entrée en cascade');
+    await lively.waitForTimeout(1500);
+    assert.ok(await lively.evaluate(() => !document.querySelector('#dash').classList.contains('st-enter')), 'st-enter retirée après 1,2 s');
+    await lively.evaluate(() => window.Dashboard.changed()); // a redraw (live update) plays no entrance
+    await lively.waitForTimeout(900);
+    assert.strictEqual(await lively.evaluate(() => window.__enters), 1, 'un redessin ne rejoue pas l\'entrée');
+    const mid = await lively.evaluate(() => { const r = document.querySelector('#dashRing').getBoundingClientRect(); return { x: r.left + r.width * .85, y: r.top + r.height * .2 }; });
+    await lively.mouse.move(mid.x - 3, mid.y);
+    await lively.mouse.move(mid.x, mid.y);
+    await lively.waitForTimeout(600);
+    assert.ok(!flat(await tilt(lively, '#dashRing')), 'la petite tuile s\'incline sous la souris');
+    const weekTilt = await lively.evaluate(() => { const t = document.querySelector('.t-week'); const m = getComputedStyle(t).transform.match(/matrix3d\((.*)\)/); return m ? m[1].split(',').map(Number) : null; });
+    assert.strictEqual(weekTilt, null, 'la grande tuile Semaine ne bouge pas encore');
+    // the tilt never makes a click miss: the buttons of the tilted tile are under their own centre
+    await lively.hover('#dashListsTile .tile-tabs button');
+    await lively.waitForTimeout(600);
+    assert.ok(!flat(await tilt(lively, '#dashListsTile')), 'la tuile des listes s\'incline');
+    const missed = await lively.evaluate(() => [...document.querySelectorAll('#dashListsTile button, #dashListsTile input')].filter((b) => b.getClientRects().length && !b.closest('[hidden]')).filter((b) => { // the ones in view (a long list scrolls inside its tile)
+      const r = b.getBoundingClientRect(); const box = (b.closest('.tile-scroll') || b.closest('.tile')).getBoundingClientRect();
+      return r.top >= box.top && r.bottom <= box.bottom && r.left >= box.left && r.right <= box.right;
+    }).map((b) => {
+      const r = b.getBoundingClientRect(); const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return hit === b || b.contains(hit) ? '' : (b.className || b.id || b.tagName);
+    }).filter(Boolean));
+    assert.deepStrictEqual(missed, [], 'clic manqué sur une tuile inclinée : ' + missed);
+    await lively.mouse.move(5, 5);
+    await lively.waitForTimeout(900);
+    assert.ok(flat(await tilt(lively, '#dashRing')) && flat(await tilt(lively, '#dashListsTile')), 'les tuiles reviennent à plat quand la souris part');
+    await lively.close();
 
     step = 'cadre';
     // no label of the left bar is clipped by its button

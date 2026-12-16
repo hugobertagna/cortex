@@ -1076,8 +1076,19 @@
   tabs('dashListsTile', 'lists');
   const syncMoreTabs = tabs('dashMoreTile', 'more');
 
+  // the entrance of the tiles: once each time the home page comes on screen (never for a redraw), not under reduced motion
+  let enterTimer = 0;
+  function enter() {
+    const dash = $('#dash');
+    clearTimeout(enterTimer);
+    if (dash.classList.contains('st-enter')) { dash.classList.remove('st-enter'); void dash.offsetWidth; } // restarts the animations when it plays again
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    dash.classList.add('st-enter');
+    enterTimer = setTimeout(() => dash.classList.remove('st-enter'), 1200);
+  }
+
   window.Dashboard = {
-    shown(visible) { st.visible = visible; if (visible) load(); },
+    shown(visible) { if (visible && !st.visible) enter(); st.visible = visible; if (visible) load(); },
     changed() { if (st.visible) reload(); else st.stale = true; },
     health(list) { troubles = list || []; renderHealth(); },
     moneyChanged, // public/app/spending.js, after each drawing of #dashSpendBlock
