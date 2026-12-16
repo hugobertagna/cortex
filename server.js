@@ -773,7 +773,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       const sid = restarted ? null : known;
       if (!open && !sid) {
         if (p.startsWith('/api/')) return send(res, 401, { error: restarted ? 'Cortex a redémarré : reconnecte-toi.' : 'Connexion requise.' });
-        res.writeHead(302, { Location: restarted && known ? '/login.html?verrou=1' : '/login.html', 'Cache-Control': 'no-store' });
+        res.writeHead(302, { Location: restarted ? '/login.html?verrou=1' : '/login.html', 'Cache-Control': 'no-store' });
         return res.end();
       }
       if (sid) { holdStream(sid, res); noteServerUrl(req); }

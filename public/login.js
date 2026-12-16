@@ -14,9 +14,14 @@ const post = async (url, body) => {
 const say = (t) => { $('err').textContent = t || ''; };
 let step = null; // { ticket, options } de l'étape 2
 // le serveur a redémarré : la session de cet appareil ne suffit plus, la clé des secrets attend le mot de passe
-if (/[?&]verrou=1(&|$)/.test(String(location.search || ''))) say('Cortex a redémarré : reconnecte-toi pour le rouvrir.');
+const restarted = /[?&]verrou=1(&|$)/.test(String(location.search || ''));
+if (restarted) { say('Cortex a redémarré : reconnecte-toi pour le rouvrir.'); $('keepRow').hidden = false; }
 
-const done = () => location.replace('/');
+// « Rester déverrouillé » coché (serveur redémarré) : choisi dès la connexion, avant d'ouvrir Cortex
+const done = async () => {
+  if (restarted && $('keep').checked) { try { await post('/api/remote/keep', { on: true }); } catch { /* réglable ensuite dans Ce que voit Cortex */ } }
+  location.replace('/');
+};
 const credJSON = (c) => ({
   id: c.id, rawId: toB64u(c.rawId), type: c.type, clientExtensionResults: c.getClientExtensionResults ? c.getClientExtensionResults() : {},
   response: Object.fromEntries(['clientDataJSON', 'authenticatorData', 'signature', 'userHandle', 'attestationObject']
