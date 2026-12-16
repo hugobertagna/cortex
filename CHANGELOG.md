@@ -6,6 +6,7 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 ## [Non publié]
 
 ### Ajouté
+- **Le OneDrive de l'école sur le serveur** : l'école bloque les applications extérieures, alors le PC copie son dossier « OneDrive – INSTITUTION CHARTREUX » vers le serveur toutes les 15 minutes (dans un seul sens, par Tailscale) ; le serveur le lit comme les autres dossiers, sans jamais y écrire. `scripts/onedrive-ecole-sync.ps1`.
 - **Fenêtre Comptes plus claire** : une carte par adresse Google avec ce qui est branché (✓ Mails, Agenda, Drive) et ce qui manque (＋ Ajouter, un clic), un point vert / orange / rouge, un seul bouton visible (celui qui répare, sinon Synchroniser), le reste dans ⋯. « Ajouter un compte » et les explications sont repliés ; l'agenda où vont les rendez-vous des mails est signalé tant qu'il n'est pas choisi.
 - **Une seule connexion Google pour tout ton compte** : Comptes → **Google (mails, agenda, Drive)**, trois cases cochées, un seul passage sur la page Google. Les mails sont lus et envoyés avec cette connexion (IMAP/SMTP XOAUTH2), sans mot de passe d'application ; une boîte Gmail déjà branchée par mot de passe devient la même ligne, ses mails gardés. Une case décochée chez Google : cette partie n'est pas branchée. **Reconnecter** sur une ligne ramène les trois.
 - **Mettre à jour** sur une ligne Gmail ou Google : ajoute à cette adresse ses mails, son agenda ou son Drive par une seule connexion Google ; ce qui est déjà branché reste.

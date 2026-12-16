@@ -107,6 +107,20 @@ cache de 5 Go dans `~/.cortex/onedrive-mount/cache`). Cortex écrit sa configura
 notes) une fois déverrouillé ; d'ici là, le service réessaie toutes les 30 secondes. Le dossier de notes en est
 exclu (il est copié à part, en lecture-écriture). État : `systemctl status cortex-onedrive`.
 
+### Le OneDrive d'une école (copié depuis le PC)
+
+Une école bloque souvent les applications extérieures (« Approbation administrateur requise ») : le serveur ne
+peut pas se connecter lui-même à son OneDrive. Le PC, qui le synchronise déjà avec l'appli OneDrive de Windows,
+le copie alors vers le serveur, **dans un seul sens** (PC → serveur), toutes les 15 minutes quand il est allumé :
+
+- sur le serveur, une fois : `sudo mkdir -p /srv/cortex-ecole/OneDrive && sudo chown -R ubuntu:cortex /srv/cortex-ecole
+  && sudo chmod 2750 /srv/cortex-ecole /srv/cortex-ecole/OneDrive`, puis le lien
+  `sudo -u cortex ln -sfn /srv/cortex-ecole/OneDrive "/home/cortex/OneDrive - <ÉCOLE>"` (même nom que sur le PC :
+  Cortex y retrouve tout seul le dossier branché « OneDrive – <ÉCOLE> ») ; Cortex ne peut qu'y lire ;
+- sur le PC : `rclone` (`winget install Rclone.Rclone`), puis la tâche planifiée « Cortex - OneDrive ecole » qui
+  lance `scripts/onedrive-ecole-sync.ps1` toutes les 15 minutes et à l'ouverture de session (par SSH, Tailscale).
+  Journal : `%USERPROFILE%\.cortex\ecole-sync.log`. Pour arrêter : supprimer la tâche dans le Planificateur.
+
 ## Mises à jour automatiques
 
 `cortex-update.timer` lance `scripts/vm/update.sh` toutes les 15 minutes : nouvelle version de la branche suivie →
