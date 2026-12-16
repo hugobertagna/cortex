@@ -136,6 +136,23 @@ Dossiers, une fois : `sudo install -d -o ubuntu -g cortex -m 2750 /srv/cortex-ec
 `sudo install -d -o cortex -g ubuntu -m 2770 /srv/cortex-ecole/outbox`. Journal du PC :
 `%USERPROFILE%\.cortex\outlook-pc\sync.log` ; un envoi impossible est mis de côté dans `...\outlook-pc\echecs`.
 
+## Santé de Cortex
+
+La page **Santé** (bouton « Santé » du PC, menu ⋯ → Santé de Cortex du téléphone, `GET /api/health`, `lib/health.js`)
+dit ce qui marche et ce qui est à réparer. Le Cortex de `cortex.service` est le **propriétaire** (`CORTEX_OWNER=1`) :
+il voit aussi le OneDrive monté, les relais du PC, les mises à jour et la place sur le disque ; un Cortex invité ne
+voit que ses comptes, sa synchro, sa connexion Claude et sa sauvegarde. Un élément qui passe au rouge envoie une
+notification « Cortex a besoin de toi », une fois par panne (pannes déjà dites : `health-alerts.json` des données).
+
+- les relais du PC écrivent à chaque passage `/srv/cortex-ecole/status/ecole.json` et `outlook.json`
+  (`{ at, pc, ok, detail }`, par `ssh`) : sans nouvelles depuis un jour → « PC éteint ou hors ligne » (orange) ;
+- `scripts/vm/update.sh` écrit `/var/lib/cortex/update.json` (`ok`, `rollback`, `waiting`, `fetch-failed`).
+
+Ces deux dossiers sont créés par `setup.sh`. Sur une VM déjà installée, une fois :
+`sudo install -d -o ubuntu -g cortex -m 2750 /srv/cortex-ecole/status && sudo install -d -m 0755 /var/lib/cortex`
+(sans le premier, les relais du PC n'apparaissent pas : leur `ssh` échoue, noté seulement dans le journal du PC).
+Pour essayer ailleurs : `CORTEX_RELAY_DIR`, `CORTEX_UPDATE_STATE`.
+
 ## Mises à jour automatiques
 
 `cortex-update.timer` lance `scripts/vm/update.sh` toutes les 15 minutes : nouvelle version de la branche suivie →

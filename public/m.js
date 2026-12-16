@@ -2101,6 +2101,41 @@ fetch('/hub/me').then((r) => (r.status === 200 ? r.json() : null)).then((me) => 
 $('#seenClose').addEventListener('click', seenClose);
 seen.addEventListener('click', (e) => { if (e.target === seen) seenClose(); });
 
+// ---------- le carnet de santé (GET /api/health, lib/health.js, public/health-view.js) : ce qui marche, ce qui est
+// à réparer ; ouvert aussi par la notification « Cortex a besoin de toi » (/m.html#sante). Un compte se répare sur la
+// page complète (comme « Ajouter ou reconnecter un compte ») ; « Réessayer » relance sa synchro d'ici.
+const healthBox = $('#healthBox');
+async function healthShow() {
+  $('#healthList').innerHTML = '<p class="health-empty">Chargement…</p>';
+  try {
+    const r = await getJson('/api/health');
+    $('#healthSum').textContent = window.CortexHealth.summary(r.items);
+    $('#healthList').innerHTML = window.CortexHealth.html(r.items);
+  } catch (e) { $('#healthSum').textContent = ''; $('#healthList').innerHTML = `<p class="health-empty">${esc(e.message)}</p>`; }
+}
+function healthOpen() { closeMenu(); healthBox.hidden = false; openLayer('health', healthClose); healthShow(); }
+function healthClose() { if (healthBox.hidden) return; healthBox.hidden = true; dropLayer('health'); }
+$('#healthBtn').addEventListener('click', healthOpen);
+$('#healthClose').addEventListener('click', healthClose);
+healthBox.addEventListener('click', async (e) => {
+  if (e.target === healthBox) return healthClose();
+  const b = e.target.closest('[data-health-act]');
+  if (!b) return;
+  const act = b.dataset.healthAct;
+  if (act === 'claude') return toast('Reconnecte Claude depuis ton PC (panneau de l\'assistant).', 4000);
+  if (act === 'sync') {
+    b.disabled = true;
+    try { await post('/api/accounts/sync', { id: b.dataset.id.replace(/^account:/, '') }); await healthShow(); } catch (err) { toast(err.message); b.disabled = false; }
+    return;
+  }
+  try { sessionStorage.setItem('cortexFull', '1'); } catch { /* */ }
+  location.href = '/#comptes';
+});
+// la page déjà ouverte reçoit #sante sans se recharger (notification touchée) : hashchange
+function healthFromHash() { if (location.hash !== '#sante') return; history.replaceState(history.state, '', location.pathname + location.search); healthOpen(); }
+healthFromHash();
+window.addEventListener('hashchange', healthFromHash);
+
 // ---------- la voix de Cortex : la voix du serveur (Piper) ou la voix « narrateur » (ElevenLabs, ta clé) ----------
 const vset = $('#vsetBox');
 async function vsetShow() {

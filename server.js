@@ -105,9 +105,11 @@ const PAGE_HEADERS = {
   'X-Frame-Options': 'SAMEORIGIN',
   'Referrer-Policy': 'no-referrer',
 };
-// a page's import map (three.js of the 3D map) is the only script written in a page: allowed by its own hash
+// a page's import map (three.js of the 3D map) is the only script written in a page: allowed by its own hash.
+// The browser hashes the script as parsed, line ends turned into \n: a page checked out with CRLF (Git on Windows,
+// core.autocrlf) must be hashed the same way, or the import map is refused and the 3D map does not load
 const pageHeaders = (html) => {
-  const maps = [...html.matchAll(/<script type="importmap">([\s\S]*?)<\/script>/g)].map((m) => `'sha256-${crypto.createHash('sha256').update(m[1]).digest('base64')}'`);
+  const maps = [...html.matchAll(/<script type="importmap">([\s\S]*?)<\/script>/g)].map((m) => `'sha256-${crypto.createHash('sha256').update(m[1].replace(/\r\n?/g, '\n')).digest('base64')}'`);
   if (!maps.length) return PAGE_HEADERS;
   return { ...PAGE_HEADERS, 'Content-Security-Policy': PAGE_HEADERS['Content-Security-Policy'].replace("script-src 'self'", `script-src 'self' ${maps.join(' ')}`) };
 };
@@ -867,14 +869,17 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
         ALLOWED_HOSTS = new Set([`127.0.0.1:${PORT}`, `localhost:${PORT}`]);
         process.env.CORTEX_API_URL = `http://127.0.0.1:${PORT}`; // the MCP server (Claude account engine) asks us for search by meaning
         if (semantic.enabled) semantic.start();
-        // un compte qui se met en erreur : le téléphone prévenu, une fois (pas l'attente du verrouillage)
+        // le carnet de santé (lib/health.js) : un élément qui passe au rouge (compte, sauvegarde, relais du PC…),
+        // le téléphone prévenu une fois par panne, même après un redémarrage ; pas pendant l'attente du verrouillage
         if (push) {
-          let errs = new Set();
-          setInterval(() => {
-            const now = new Set(accounts.list().filter((a) => a.error && !/verrouill/i.test(a.error)).map((a) => a.label));
-            const fresh = [...now].filter((x) => !errs.has(x));
-            errs = now;
-            if (fresh.length) notify({ title: 'Un compte ne se met plus à jour', body: `${fresh.join(', ')} : ouvre Ce que voit Cortex pour voir pourquoi.`, tag: 'accounts' });
+          const alerts = new (require('./lib/health').AlertMemory)(path.join(dataDir(VAULT_DIR), 'health-alerts.json'));
+          setInterval(async () => {
+            if (masterKey && !masterKey.unlocked) return;
+            try {
+              for (const i of alerts.check(await require('./lib/routes/health').collect(shared))) {
+                notify({ title: 'Cortex a besoin de toi', body: `${i.label} : ${i.text}`, url: '/m.html#sante', tag: 'health:' + i.id });
+              }
+            } catch (e) { console.error('santé :', e.message); }
           }, 10 * 60e3).unref();
         }
         if (!sensor) {
