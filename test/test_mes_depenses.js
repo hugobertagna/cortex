@@ -117,6 +117,69 @@ const m1 = S.matchRemote({ ref: 'aa', amount: 56.78, date: '2026-12-09' }, [{ id
 assert.deepStrictEqual(m1.maybe.map((x) => x.id), ['r1'], 'même montant à ±10 jours');
 assert.strictEqual(S.matchRemote({ ref: 'abcdef12', amount: 1, date: '2026-12-09' }, [{ id: 'r9', note: 'x · réf. cortex abcdef12' }]).sent.id, 'r9');
 
+// ---------- 1 bis. le montant d'un mail : le total payé, jamais un prix unitaire ni des chiffres collés ----------
+// (mises en page relevées sur de vrais mails : le mot « Total » sur une ligne, le montant sur la suivante)
+const amt = (t) => S.mailAmount(t);
+// boutique PrestaShop : la taille « 42-46 » collée au prix, le total sous son libellé
+assert.deepStrictEqual(amt('RÉFÉRENCE\nPRODUIT\nPRIX UNITAIRE\nQUANTITÉ\nPRIX TOTAL\nFZ3075-100Chaussettes - Tailles : 42-4620,00 €120,00 €\nPRODUITS\n20,00 €\nRÉDUCTIONS\n0,00 €\nLIVRAISON\n0,00 €\nTVA TOTALE\n3,33 €\nTOTAL PAYÉ\n20,00 €\nTRANSPORTEUR : Retrait'), { amount: 20, sure: true });
+// boutique Shopify : un prix au litre plus gros que le total
+assert.deepStrictEqual(amt('Sirops × 1\n5x5 cl\n13,20€\n52,80€/l\nSous-total\n13,20€\nExpédition\n6,90€\nTaxes\n1,84€\nTotal\n20,10€ EUR\nInformations client'), { amount: 20.1, sure: true });
+// le signe avant le nombre, un sous-total avant les frais
+assert.deepStrictEqual(amt('1x Tacos - 15,90 €\nSous-total €15.90\nFrais de service €1.75\nFrais de livraison €2.79\nPourboire €0.00\nCrédit -€0.00\nTotal €20.44'), { amount: 20.44, sure: true });
+// « Total HT » n'est pas le total ; « Carte de crédit : 26,00€ » n'est pas un crédit
+assert.deepStrictEqual(amt('10%\n2,36€\n23,64€\n26,00€\nTotal :\nTotal HT : 23,64€\nMontant TVA : 2,36€\nTotal TTC : 26,00€\nMoyens de paiement :\nCarte de crédit : 26,00€'), { amount: 26, sure: true });
+assert.deepStrictEqual(amt('Sous total (HT)\n658,17 €\nSous-total 789,80 €\nFrais de port 0,00 €\nTVA et autres taxes 131,63 €\nMontant total (TVA incluse) 790,80 €'), { amount: 790.8, sure: true });
+// ce qui est payé l'emporte sur le total (une réduction après le total), où qu'il soit dans le mail
+assert.deepStrictEqual(amt('Montant payé\n31,30 €\nArticle\n25,00 €\nFrais de port\n4,35 €\nFrais\n1,95 €'), { amount: 31.3, sure: true });
+assert.deepStrictEqual(amt('Total 50,00 €\nRemise -5,00 €\nNet à payer 45,00 €'), { amount: 45, sure: true });
+assert.deepStrictEqual(amt('Total articles\n50,00 €\nCode promo\n-5,00 €\nTotal\n45,00 €'), { amount: 45, sure: true }, 'deux « total » : le dernier');
+assert.deepStrictEqual(amt('Montant des billets : 1 x 12€ + 1 x 12€\nMontant payé : 24,00€'), { amount: 24, sure: true });
+assert.deepStrictEqual(amt('Total\n805,49 €Vos offres débloquées'), { amount: 805.49, sure: true }, 'du texte collé après le montant');
+assert.deepStrictEqual(amt('Votre facture du 02/12/2026 d\'un montant de 24,99 € est disponible.'), { amount: 24.99, sure: true });
+assert.deepStrictEqual(amt('N° de facture : R261265020\n32.17 € TTC\n- parrainer votre entourage et obtenir 20€...'), { amount: 32.17, sure: true });
+assert.deepStrictEqual(amt('Numero de commande : 1711513\nMontant : 65,00&euro;'), { amount: 65, sure: true });
+assert.deepStrictEqual(amt('Total14,92 €\nPaiements\nApple Pay Visa ••••093514,92 €'), { amount: 14.92, sure: true });
+assert.deepStrictEqual(amt('Total : 1 234,56 €'), { amount: 1234.56, sure: true });
+assert.deepStrictEqual(amt('Price:\n€46.99\nMontant du produit\n46.99 EUR\nFrais d\'expédition\n5.99 EUR\nMontant total\n52.98 EUR'), { amount: 52.98, sure: true }, '« montant du produit » n\'est pas « montant dû »');
+assert.deepStrictEqual(amt('TVA 5,5 %\n169,00 €\nCashless (crédité : 19€ (1€ frais))\n20,00 €\n378,00 €TOTAL TTC'), { amount: 378, sure: true }, 'le libellé collé après le montant');
+assert.deepStrictEqual(amt('Veuillez trouver la facture n°LS19 de 34,00 € concernant :\nLoyer maximum charges comprises : 700 €'), { amount: 34, sure: true });
+assert.deepStrictEqual(amt('TARIF ABONNÉ15,00 €Catégorie : 14 - Place : 198Frais de gestion :0,00 €Montant total :5,00 €'), { amount: 5, sure: true });
+assert.deepStrictEqual(amt('Quantité : 1\n127€43\nÉco-part incluse\n129€99'), { amount: 129.99, sure: false }, '129€99');
+// sans libellé de total : le plus gros montant, et la carte le dit « à vérifier »
+assert.deepStrictEqual(amt('Renouv. le 8 janvier 2027\n0,99 €\nDont TVA à 20 %\n0,16 €\nSous-total\n0,83 €\nVisa •••• 2315 (Apple Pay)\n0,99 €'), { amount: 0.99, sure: false });
+assert.deepStrictEqual(amt('Abonnement à 3,99€/mois'), { amount: null, sure: false }, 'un prix par mois n\'est pas une dépense');
+assert.deepStrictEqual(amt('Bonjour, votre colis est parti.'), { amount: null, sure: false });
+
+// le mail du marchand et celui de sa banque (PayPlug, Monetico…) : une carte ; le mail sans montant du même jour aussi
+{
+  const list = new Map();
+  let n = 0;
+  const put = (o) => { const it = mailItem({ uid: 900 + ++n, to: [{ address: 'moi@gmail.com' }], messageId: `<g${n}@x>`, ...o, date: new Date(o.date).toISOString() }, acct); list.set(it.id, it); return it; };
+  const b1 = put({ from: { name: 'Baskets', address: 'no-reply@baskets-shop.com' }, subject: '[Baskets] Confirmation de commande', text: 'PRIX TOTAL\nAB12-100Chaussettes - Tailles : 42-4620,00 €120,00 €\nTOTAL PAYÉ\n20,00 €', date: '2026-12-10T21:59:00+01:00' });
+  const b2 = put({ from: { name: 'PayPlug', address: 'noreply@payplug.com' }, subject: 'baskets - Paiement de 20,00 € accepté', text: 'Votre paiement de 20,00 € a été accepté.', date: '2026-12-10T22:00:00+01:00' });
+  const b3 = put({ from: { name: 'Baskets', address: 'no-reply@baskets-shop.com' }, subject: '[Baskets] Paiement accepté', text: 'Votre paiement est accepté.', att: [{ part: '2', name: 'FA1003.pdf', type: 'application/pdf', size: 30000 }], date: '2026-12-10T22:01:00+01:00' });
+  const t1 = put({ from: { name: 'Monetico', address: 'ne-pas-repondre@gateway.monetico-retail.com' }, subject: '[Confirmation de paiement] Transports – Commande 1938651 validée', text: 'Montant : 26,00 EUR', date: '2026-12-01T08:00:00+01:00' });
+  const t2 = put({ from: { name: 'Transports', address: 'boutique@transports-ville.fr' }, subject: 'Votre reçu de vente', text: 'Total HT : 23,64€\nTotal TTC : 26,00€', date: '2026-12-01T08:01:00+01:00' });
+  put({ from: { name: 'Journal', address: 'offres@email.journal.fr' }, subject: '⏳ Dernières heures : l\'abonnement à 3,99€/mois', text: 'Puis 10,99 € par mois', date: '2026-12-08T08:00:00+01:00' });
+  // ni un avis de suivi, ni un paiement refusé, ni un chiffre dans un mail qui n'est pas un reçu
+  put({ from: { name: 'Baskets', address: 'no-reply@baskets-shop.com' }, subject: '[Baskets] Votre commande est disponible en boutique', text: 'TOTAL PAYÉ\n20,00 €', date: '2026-12-15T10:00:00+01:00' });
+  put({ from: { name: 'Modèle', address: 'billing@mail.modele.com' }, subject: '€21.60 payment to Modèle was unsuccessful', text: 'Amount due €21.60', date: '2026-12-10T10:00:00+01:00' });
+  put({ from: { name: 'Miles', address: 'info@info-miles.com' }, subject: 'Nouveau : votre nouvelle option de paiement en ligne', text: 'Dès 10 € dépensés', date: '2026-12-09T10:00:00+01:00' });
+  put({ from: { name: 'Cashback', address: 'hello@mail.cashback.fr' }, subject: 'Récupère ton cashback instantanément grâce aux bons d\'achat', text: 'Total 179,56 €', date: '2026-12-08T08:00:00+01:00' });
+  const out = S.findSpending({ items: list.values(), own: new Set(['moi@gmail.com']) });
+  assert.strictEqual(out.length, 2, JSON.stringify(out.map((c) => [c.merchant, c.amount, c.mails.length])));
+  const bk = out.find((c) => c.mails.includes(b1.id));
+  assert.deepStrictEqual([bk.amount, bk.unsure, bk.merchant, bk.mails.length, bk.mails.includes(b2.id), bk.mails.includes(b3.id), bk.needsRead], [20, false, 'Baskets', 3, true, true, false]);
+  const tc = out.find((c) => c.mails.includes(t1.id));
+  assert.deepStrictEqual([tc.amount, tc.merchant, tc.mails.includes(t2.id)], [26, 'Transports', true]);
+}
+{
+  const it = mailItem({ uid: 990, to: [{ address: 'moi@gmail.com' }], messageId: '<u@x>', from: { name: 'Pomme', address: 'no_reply@email.pomme.com' }, subject: 'Votre reçu', text: 'Renouv. le 8 janvier\n0,99 €\nVisa •••• 2315\n0,99 €', date: new Date('2026-12-08T10:00:00+01:00').toISOString() }, acct);
+  const [c] = S.findSpending({ items: [it], own: new Set() });
+  assert.deepStrictEqual([c.amount, c.unsure], [0.99, true]);
+  assert.ok(/à vérifier/.test(View.cardHtml({ ...c, desc: 'Pomme', note: '', category: 'Autre', maybe: [] }, { categories: [{ name: 'Autre' }], events: [], spent: {} })), 'la carte dit que le montant est à vérifier');
+}
+
 // ---------- 2. les cartes : tout est échappé ----------
 const evil = { key: 'k"><img src=x>', ref: 'r', mails: ['Mail/<b>'], amount: 1, date: '2026-12-01', merchant: '<script>alert(1)</script>', desc: '"><svg onload=1>', note: '</textarea><img src=x onerror=1>', category: 'Autre', subject: '<i>objet</i>', maybe: [{ id: '"x', desc: '<b>d</b>', amount: 1, date: '2026-12-01', category: '<u>' }] };
 const html = View.cardHtml(evil, { categories: [{ name: 'Autre', icon: '<i>' }], events: [{ id: '"e', name: '<b>' }] });
@@ -152,13 +215,17 @@ assert.match(View.budgetLine({ categories: [{ name: 'Loisirs', icon: '', budget:
     app.db.expenses.push({ id: 'old', desc: 'Courses', note: '', amount: 56.78, category: 'Alimentation', date: '2026-12-08' }); // saisie à la main
     const vault = { items };
     const texts = [];
+    const now = () => Date.parse('2026-12-16T12:00:00+01:00'); // les mails de l'essai sont de décembre 2026
+    const oldBuy = add({ from: { name: 'Librairie', address: 'commande@librairie-du-coin.fr' }, subject: 'Confirmation de commande', text: 'Total : 12,00 €', date: '2026-09-01T10:00:00+02:00' });
     const sp = new S.Spending(vault, {
-      dir, client: md, found: () => found, own: () => own,
+      dir, client: md, found: () => found, own: () => own, now,
       attachmentText: async (id, name) => { texts.push([id, name]); return 'Quittance\nTotal à payer 625,00 €'; },
       attachmentBytes: async () => require('sharp')({ create: { width: 900, height: 600, channels: 3, background: '#fff' } }).png().toBuffer(),
     });
     let l = await sp.list();
     assert.strictEqual(l.cards.length, 5, JSON.stringify(l.cards.map((c) => c.merchant)));
+    assert.strictEqual(l.older, 1, 'une dépense de plus de deux mois : comptée, montrée au clic');
+    assert.ok((await sp.list({ all: true })).cards.some((c) => c.mails.includes(oldBuy.id)));
     assert.deepStrictEqual(l.likely.map((c) => c.merchant), ['Carrefour'], 'déjà saisie à la main : à part');
     assert.deepStrictEqual(l.likely[0].maybe.map((x) => x.id), ['old']);
     const cAz = l.cards.find((c) => c.merchant === 'Amazon');
@@ -192,7 +259,7 @@ assert.match(View.budgetLine({ categories: [{ name: 'Loisirs', icon: '', budget:
     const dir2 = fs.mkdtempSync(path.join(scratch, 'mesdep2-'));
     const md2 = new MesDepenses({ dir: dir2 });
     await md2.connect({ url: app.url, key: WRITE });
-    const sp2 = new S.Spending(vault, { dir: dir2, client: md2, found: () => found, own: () => own });
+    const sp2 = new S.Spending(vault, { dir: dir2, client: md2, found: () => found, own: () => own, now });
     const l2 = await sp2.list();
     assert.ok(!l2.cards.some((c) => c.key === cAz.key), 'reconnue par sa référence');
     assert.strictEqual(JSON.parse(fs.readFileSync(path.join(dir2, 'spending.json'), 'utf8')).mails[amazon1.id].status, 'sent');
@@ -232,7 +299,7 @@ assert.match(View.budgetLine({ categories: [{ name: 'Loisirs', icon: '', budget:
     conf.key = await require(repo + '/lib/secrets').protect('md_' + 'q'.repeat(43));
     fs.writeFileSync(path.join(dir, 'mes-depenses.json'), JSON.stringify(conf));
     const md3 = new MesDepenses({ dir });
-    const sp3 = new S.Spending(vault, { dir, client: md3, found: () => found, own: () => own });
+    const sp3 = new S.Spending(vault, { dir, client: md3, found: () => found, own: () => own, now });
     const l3 = await sp3.list({ fresh: true });
     assert.match(l3.error, /n'accepte plus cette clé/);
     assert.strictEqual(md3.status().errorCode, 'auth');
