@@ -31,6 +31,7 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 - **Se connecter à un site depuis le téléphone, sans jongler** : « Ouvrir le navigateur du serveur » s'ouvre en plein écran dans Cortex, et **C'est fait** te ramène à la conversation, qui reprend seule. Un doigt fait défiler la page, pincer agrandit le site, toucher un champ ouvre le clavier ; ← Précédent, ⟳ Recharger, 🌐 adresse, **Coller** (un code reçu par SMS) ; reconnexion automatique si la connexion coupe.
 
 ### Corrigé
+- **Santé de Cortex** : deux comptes du même nom (deux « Google Agenda », deux « Google Drive ») portent leur adresse, dans la page comme dans la notification, pour savoir lequel est en panne.
 - **Mises à jour automatiques du serveur** : le script croyait que Cortex ne repartait pas (il attendait un « 200 » de la page de connexion, alors que Cortex répond « 401 » à une demande locale sans son secret) et revenait à l'ancienne version toutes les 15 minutes, en redémarrant Cortex deux fois. Toute réponse de Cortex compte maintenant. `scripts/vm/update.sh`.
 - **Carte 3D sur un dépôt extrait sous Windows** (fins de ligne CRLF) : l'empreinte de l'import map est calculée comme le navigateur la calcule, la carte se charge.
 - **Téléphone : le raccourci ou l'icône ouvraient la version PC** après un passage par « Version complète », retenu pour toujours. Ce choix ne vaut plus que jusqu'à la fermeture de l'appli.
