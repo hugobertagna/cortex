@@ -70,7 +70,7 @@
 :root {
   --mono: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
   --sans: "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
-  --rail: 64px;
+  --rail: 72px;
   --st-r: 22px;
 }
 * { box-sizing: border-box; }
@@ -1593,18 +1593,20 @@ body.drop-pdf::after { content: 'Dépose le PDF pour l\'ajouter au cerveau'; pos
 
 /* ---------- Studio ---------- */
 /* the frame of the app: tiles on --st-app with a 12px gap; the home page itself is styled further down */
-.layout { background: var(--st-app); gap: 12px; padding: 12px; }
+.layout { background: var(--st-app); gap: 0; padding: 12px; } /* no grid gap: a 0px column (assistant closed) would leave a strip; the 12px are margins of the panels */
+.activity, .sidebar.left { margin-right: 12px; }
+.sidebar.right { margin-left: 12px; }
 .activity { background: var(--st-tile); border: 1px solid var(--st-line); border-radius: var(--st-r); padding: 10px 0; }
-.act { border-radius: 14px; width: calc(var(--rail) - 14px); transition: color .12s, background .2s, transform .3s cubic-bezier(.3, 1.6, .5, 1); }
+.act { border-radius: 14px; width: calc(var(--rail) - 10px); transition: color .12s, background .2s, transform .3s cubic-bezier(.3, 1.6, .5, 1); }
 .act:hover { transform: scale(1.08); }
 .act:active { transform: scale(.94); }
-.act.active { background: var(--accent); color: var(--on-accent); }
+.act.active { background: var(--st-well); color: var(--fg); } /* a panel that is open */
+#actHome.active { background: var(--accent); color: var(--on-accent); } /* the only accent pill: the main view */
 .act.active::before { display: none; }
 .act.active.alert::after, .act.alert::after { box-shadow: 0 0 0 2px var(--st-tile); }
 .act:focus-visible { outline-offset: 0; border-radius: 14px; }
 .sidebar.left { background: var(--st-tile); border: 1px solid var(--st-line); border-radius: var(--st-r); }
 .sidebar.right { border-radius: var(--st-r); }
-.layout.no-panel { grid-template-columns: var(--rail) 240px minmax(0, 1fr); } /* the hidden 4th column would leave one more gap */
 .tabbar { border-bottom: 0; height: 40px; align-items: center; gap: 6px; padding: 0 2px 6px; }
 .tab-home { border: 1px solid var(--st-line); border-radius: 999px; background: var(--st-tile); margin: 0; height: 30px; width: 34px; }
 .tab-home.active { background: var(--fg); color: var(--bg); border-color: var(--fg); }

@@ -106,6 +106,19 @@ const until = async (fn, what, ms = 5000) => {
     const shownPops = await page.evaluate(() => [...document.querySelectorAll('[popover]')].filter((e) => !e.matches(':popover-open') && e.getClientRects().length).map((e) => e.id));
     assert.deepStrictEqual(shownPops, [], 'fenêtre fermée affichée sur l\'accueil');
 
+    step = 'cadre';
+    // no label of the left bar is clipped by its button
+    const clipped = await page.evaluate(() => [...document.querySelectorAll('.act')].filter((a) => a.offsetParent && a.scrollWidth > a.clientWidth).map((a) => a.id || a.textContent.trim()));
+    assert.deepStrictEqual(clipped, [], 'libellés rognés dans la barre de gauche');
+    // a narrow window: the responsive rules win, the main view is not squeezed into the rail column
+    await page.setViewportSize({ width: 700, height: 800 });
+    const mainW = await page.evaluate(() => document.querySelector('.layout > .main').getBoundingClientRect().width);
+    assert.ok(mainW >= 600, 'vue principale écrasée à 700 px : ' + mainW);
+    await page.setViewportSize({ width: 1000, height: 800 });
+    const strip = await page.evaluate(() => { const m = document.querySelector('.layout > .main').getBoundingClientRect(); return window.innerWidth - m.right; });
+    assert.ok(strip <= 13, 'bande vide à droite à 1000 px : ' + strip);
+    await page.setViewportSize({ width: 1300, height: 850 });
+
     step = 'note';
     await page.click('#tree .file[data-id="Alpha"]');
     await until(async () => (await current()) === 'Alpha', 'Alpha ouverte');
