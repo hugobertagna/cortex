@@ -40,7 +40,7 @@ async function toggleVaultMenu() {
     <div class="vm-item" data-act="manage">Gérer les dossiers…</div>
     <div class="vm-item" data-act="trash">Corbeille…</div>
     <div class="vm-item" data-act="remote">Accès à distance…</div>
-    <div class="vm-item" data-act="prefs">Réglages…</div>`;
+    <div class="vm-item" data-act="prefs">Réglages…</div>${state.selfUpdate ? '<div class="vm-item" data-act="self-update">Mise à jour…</div>' : ''}`;
   m.classList.remove('hidden');
 }
 $('#vaultBtn').addEventListener('click', toggleVaultMenu);
@@ -56,6 +56,7 @@ $('#vaultMenu').addEventListener('click', async (e) => {
   if (it.dataset.act === 'trash') return openTrash();
   if (it.dataset.act === 'remote') return openRemote();
   if (it.dataset.act === 'prefs') return openPrefs();
+  if (it.dataset.act === 'self-update') return openSelfUpdate(); // seulement lancé depuis le code (public/app/self-update.js)
 });
 
 // ---------- mode serveur : réglé depuis ce PC seulement ----------
