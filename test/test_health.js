@@ -152,6 +152,13 @@ const by = (items, id) => items.find((i) => i.id === id);
     assert.ok(d.total > 0 && d.free >= 0 && d.free <= d.total, 'place sur le disque lue');
   }
 
+  // ---------- update.sh : Cortex qui répond 401 (porte d'entrée sans le secret local) est bien reparti ----------
+  {
+    const sh = fs.readFileSync(path.join(repo, 'scripts', 'vm', 'update.sh'), 'utf8');
+    assert.ok(!/login\.html"\)" = 200 \]/.test(sh), "update.sh n'exige plus un 200 de /login.html (la porte d'entrée répond 401 sans le secret local)");
+    assert.match(sh, /"\$CODE" != 000/, 'tout code HTTP dit que Cortex répond');
+  }
+
   // ---------- l'affichage partagé (public/health-view.js) ----------
   {
     const V = require(repo + '/public/health-view.js');
