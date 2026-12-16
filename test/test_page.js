@@ -110,6 +110,17 @@ const until = async (fn, what, ms = 5000) => {
     // no label of the left bar is clipped by its button
     const clipped = await page.evaluate(() => [...document.querySelectorAll('.act')].filter((a) => a.offsetParent && a.scrollWidth > a.clientWidth).map((a) => a.id || a.textContent.trim()));
     assert.deepStrictEqual(clipped, [], 'libellés rognés dans la barre de gauche');
+    // each button lies inside the dock (nothing cut by its edge), at two sizes
+    const dockCheck = () => page.evaluate(() => {
+      const d = document.querySelector('.activity'); const r = d.getBoundingClientRect(); const out = [];
+      if (d.scrollWidth > d.clientWidth) out.push('dock défile à l\'horizontale');
+      for (const a of d.querySelectorAll('.act')) { if (!a.offsetParent) continue; const b = a.getBoundingClientRect(); if (b.left < r.left + 1 || b.right > r.right - 1) out.push((a.id || a.textContent.trim()) + ' sort du dock'); }
+      return out;
+    });
+    for (const [w, h] of [[1440, 900], [1000, 800]]) {
+      await page.setViewportSize({ width: w, height: h });
+      assert.deepStrictEqual(await dockCheck(), [], 'boutons coupés par le dock à ' + w);
+    }
     // a narrow window: the responsive rules win, the main view is not squeezed into the rail column
     await page.setViewportSize({ width: 700, height: 800 });
     const mainW = await page.evaluate(() => document.querySelector('.layout > .main').getBoundingClientRect().width);

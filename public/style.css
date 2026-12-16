@@ -70,7 +70,7 @@
 :root {
   --mono: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
   --sans: "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
-  --rail: 72px;
+  --rail: 84px; /* the dock (72px) and its 12px margin */
   --st-r: 22px;
 }
 * { box-sizing: border-box; }
@@ -1597,7 +1597,7 @@ body.drop-pdf::after { content: 'Dépose le PDF pour l\'ajouter au cerveau'; pos
 .activity, .sidebar.left { margin-right: 12px; }
 .sidebar.right { margin-left: 12px; }
 .activity { background: var(--st-tile); border: 1px solid var(--st-line); border-radius: var(--st-r); padding: 10px 0; }
-.act { border-radius: 14px; width: calc(var(--rail) - 10px); transition: color .12s, background .2s, transform .3s cubic-bezier(.3, 1.6, .5, 1); }
+.act { border-radius: 14px; width: calc(var(--rail) - 22px); transition: color .12s, background .2s, transform .3s cubic-bezier(.3, 1.6, .5, 1); }
 .act:hover { transform: scale(1.08); }
 .act:active { transform: scale(.94); }
 .act.active { background: var(--st-well); color: var(--fg); } /* a panel that is open */
