@@ -262,6 +262,17 @@ const until = async (fn, what, ms = 5000) => {
     const mark = await early.evaluate(() => { const l = document.querySelector('#dashRibbon .rnow'); const t = document.querySelector('#dashRibbon .rtrack').getBoundingClientRect(); const r = l.getBoundingClientRect(); return { shown: Boolean(l.getClientRects().length) && !l.hidden, left: l.style.left, x: Math.round(r.left + r.width / 2 - t.left) }; });
     assert.deepStrictEqual([mark.shown, mark.left], [true, '0%'], 'avant 8 h, le repère attend au début de la bande');
     assert.ok(Math.abs(mark.x) <= 1, 'au bord de la bande : ' + mark.x);
+    // the next event to start today pulses (the ribbon block and its row of the week); one already over or going on does not
+    await early.clock.setFixedTime(new Date(`${ymdNow()}T10:45:00`)); // Appel court is over, Cours long goes on, Réunion comes
+    await early.reload({ waitUntil: 'load' });
+    await until(() => early.evaluate(() => document.querySelectorAll('#dashRibbon .rb').length === 3 && document.querySelector('#dashWeek .today .ev')), 'le ruban de 10 h 45');
+    const marks = await early.evaluate(() => ({
+      rb: [...document.querySelectorAll('#dashRibbon .rb.next')].map((b) => b.dataset.ev),
+      ev: [...document.querySelectorAll('#dashWeek .today .ev.next')].map((b) => b.dataset.ev),
+      past: document.querySelector('#dashRibbon .rb[data-ev="ev-court"]').classList.contains('past'),
+    }));
+    assert.deepStrictEqual([marks.rb, marks.ev, marks.past], [['ev-milieu'], ['ev-milieu'], true], 'seul le prochain événement porte le repère : ' + JSON.stringify(marks));
+    await early.clock.setFixedTime(new Date(`${ymdNow()}T06:30:00`));
     // a day that opens: the frieze (two events at once both reachable, a title with markup shown as text), what is to do
     step = 'jour ouvert';
     evs.push({ id: 'ev-html', title: 'Réunion <b>gras</b>', start: at('10:15'), end: at('11:15'), location: 'Salle <i>4</i>' });
@@ -368,6 +379,23 @@ const until = async (fn, what, ms = 5000) => {
     await lively.evaluate(() => window.Dashboard.changed()); // a redraw (live update) plays no entrance
     await lively.waitForTimeout(900);
     assert.strictEqual(await lively.evaluate(() => window.__enters), 1, 'un redessin ne rejoue pas l\'entrée');
+    // one read of the box per entry into a tile, whatever the number of moves (a spy on getBoundingClientRect)
+    const reads = await lively.evaluate(async () => {
+      const ring = document.querySelector('#dashRing'); const r = ring.getBoundingClientRect();
+      let n = 0; const orig = window.Element.prototype.getBoundingClientRect;
+      window.Element.prototype.getBoundingClientRect = function () { if (this === ring) n++; return orig.call(this); };
+      const fire = (type, x, y) => ring.dispatchEvent(new window.PointerEvent(type, { bubbles: true, clientX: x, clientY: y, pointerType: 'mouse' }));
+      document.querySelector('#dash .t-hero').dispatchEvent(new window.PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' }));
+      fire('pointerover', r.left + 5, r.top + 5);
+      for (let i = 0; i < 20; i++) { fire('pointermove', r.left + 5 + i, r.top + 5 + i); if (i % 5 === 4) await new Promise((f) => window.requestAnimationFrame(f)); }
+      await new Promise((f) => window.requestAnimationFrame(() => window.requestAnimationFrame(f)));
+      window.Element.prototype.getBoundingClientRect = orig;
+      return n;
+    });
+    assert.ok(reads <= 1, '20 déplacements sur une tuile : ' + reads + ' lectures de sa boîte');
+    // a tile drawn again while hovered: the state is dropped, no error, and the next tile tilts
+    await lively.evaluate(() => { const t = document.querySelector('#dashRing'); const c = t.cloneNode(true); t.replaceWith(c); });
+    await lively.mouse.move(5, 5);
     const mid = await lively.evaluate(() => { const r = document.querySelector('#dashRing').getBoundingClientRect(); return { x: r.left + r.width * .85, y: r.top + r.height * .2 }; });
     await lively.mouse.move(mid.x - 3, mid.y);
     await lively.mouse.move(mid.x, mid.y);

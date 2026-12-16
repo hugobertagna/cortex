@@ -263,6 +263,12 @@
   // hour. Under it, the summary, or the hours, the title and the place of the block hovered or focused.
   const RING = 251.33; // 2π × 40, the circle of #dashRing
   const evTip = (e) => [e.end ? `${hhmm(e.start)}–${hhmm(e.end)}` : hhmm(e.start), e.title, e.location].filter(Boolean).join(' · ');
+  // the event of the day that starts first after now (never an all-day one): marked in the ribbon and in the week
+  function nextEventId(events, now) {
+    let best = null;
+    for (const e of events) if (!e.allDay && new Date(e.start) > now && (!best || new Date(e.start) < new Date(best.start))) best = e;
+    return best ? best.id : null;
+  }
   function renderRibbon(events, now) {
     const D = window.CortexDashTime;
     const td = today();
@@ -283,7 +289,8 @@
       box.innerHTML = `<div class="rtrack" style="--lanes:${height}" role="group" aria-label="${esc(`Ta journée, de ${range.from} h à ${range.to} h`)}">${blocks.join('')}<i class="rnow" aria-hidden="true"></i></div>`
         + `<div class="rticks" aria-hidden="true">${D.ticks(range).map((h) => `<span style="left:${at(h)}%">${h} h</span>`).join('')}</div>`;
     }
-    $$('.rb', box).forEach((b, i) => { const ph = D.phase(items[i], nowH); b.classList.toggle('past', ph === 'past'); b.classList.toggle('cur', ph === 'cur'); });
+    const nextId = nextEventId(events, now); // the next one to start today: its block pulses
+    $$('.rb', box).forEach((b, i) => { const ph = D.phase(items[i], nowH); b.classList.toggle('past', ph === 'past'); b.classList.toggle('cur', ph === 'cur'); b.classList.toggle('next', b.dataset.ev === nextId); });
     const line = $('.rnow', box);
     line.classList.toggle('out', nowH < range.from || nowH > range.to); // before or after the band: pinned to its edge
     line.style.left = `${at(Math.min(range.to, Math.max(range.from, nowH)))}%`;
@@ -431,6 +438,7 @@
       const evs = lessonsGrouped((byDay.get(ymd) || []).slice(), ymd)
         .sort((a, b) => (a.allDay === b.allDay ? a.start.localeCompare(b.start) : a.allDay ? -1 : 1));
       let body = '';
+      const nextId = isToday ? nextEventId(byDay.get(ymd) || [], now) : null;
       let line = isToday; // the "now" line goes before the first event still to come
       // the lessons shown one by one: « Regrouper » stays where the grouped button was, before them (the focus lands there)
       let regroup = st.lessonsOpen.has(ymd) && (byDay.get(ymd) || []).filter(isLesson).length > 1;
@@ -444,7 +452,7 @@
         if (line && !e.allDay && ahead && evs.some((x) => !x.allDay)) { body += `<div class="nowline">${hhmm(now)}</div>`; line = false; }
         if (e.lessons) { body += lessonsButton(e, ymd, isToday, now, over); continue; }
         if (regroup && isLesson(e)) { body += `<button type="button" class="dash-more" data-lessons="${ymd}" aria-expanded="true">Regrouper les cours</button>`; regroup = false; }
-        body += `<button type="button" class="ev${over ? ' past' : cur ? ' cur' : ''}" data-ev="${esc(e.id)}"><span class="t">${e.allDay ? 'jour' : starts ? hhmm(e.start) : 'suite'}</span>`
+        body += `<button type="button" class="ev${over ? ' past' : cur ? ' cur' : ''}${e.id === nextId ? ' next' : ''}" data-ev="${esc(e.id)}"><span class="t">${e.allDay ? 'jour' : starts ? hhmm(e.start) : 'suite'}</span>`
           + `<span class="w"><span class="tt">${esc(e.title)}</span>${e.location ? `<small>${esc(e.location)}</small>` : ''}</span></button>`;
       }
       if (line && evs.some((e) => !e.allDay)) body += `<div class="nowline">${hhmm(now)}</div>`;

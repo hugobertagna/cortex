@@ -1798,7 +1798,7 @@ button.day-head:hover .dnum { color: var(--accent); }
   .day-open { position: fixed; inset: 8px; z-index: 20; top: 8px !important; }
   .dopen-body { grid-template-columns: minmax(0, 1fr); overflow-y: auto; }
   .frise { min-height: 520px; }
-  .tile.tilting { transform: none !important; } /* one column that scrolls: a tilted tile would widen it (the page would scroll sideways) */
+  .tile.tilting { transform: none !important; transition: none; } /* one column that scrolls: a tilted tile would widen it (the page would scroll sideways) */
 }
 @container dash (max-width: 900px) {
   .t-week .week, .t-week .week.shifted { grid-template-columns: minmax(0, 1fr); gap: 6px; }
@@ -1849,6 +1849,10 @@ button.day-head:hover .dnum { color: var(--accent); }
 /* what pulses: the alert dot, the hour line of the ribbon; a star in the accent tile turns very slowly */
 .dh-dot { color: var(--high); animation: st-ping 2.2s ease-out infinite; }
 .rnow::before { content: ''; position: absolute; left: 50%; top: 0; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: currentColor; animation: st-ping 2.2s ease-out infinite; }
+.rb.next, .st-enter .rb.next { animation-name: st-ping; animation-duration: 2.2s; animation-timing-function: ease-out; animation-iteration-count: infinite; animation-delay: 0s; }
+.st-enter .rb.next { animation-name: st-grow, st-ping; animation-duration: .5s, 2.2s; animation-timing-function: cubic-bezier(.3, 1.6, .5, 1), ease-out; animation-iteration-count: 1, infinite; animation-delay: 350ms, .85s; }
+.t-week .ev.next { position: relative; }
+.t-week .ev.next::after { content: ''; position: absolute; right: 6px; top: 50%; width: 6px; height: 6px; margin-top: -3px; border-radius: 50%; background: var(--ev); color: var(--ev); animation: st-ping 2.2s ease-out infinite; }
 .t-hero { isolation: isolate; }
 .t-hero::before { content: ''; position: absolute; z-index: -1; right: 44px; top: 14px; width: 150px; height: 150px; background: currentColor; opacity: .07; pointer-events: none; animation: st-spin 50s linear infinite;
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath d='M50 2 L61 38 L98 38 L68 60 L79 96 L50 74 L21 96 L32 60 L2 38 L39 38 Z'/%3E%3C/svg%3E") center / contain no-repeat;
@@ -1858,5 +1862,5 @@ button.day-head:hover .dnum { color: var(--accent); }
   .tile { transform: none !important; }
   .t-hero .link-btn:active, .tile-tabs button:active, .t-cards-acts button:active, .xacts button:active, .dash-more:active { transform: none; }
   .st-enter .tile, .st-enter .week > .day, .st-enter .rb, .st-enter .pbar i, .tcheck.ticked:checked, .tcheck.ticked:checked::after,
-  .tile-panes > [data-pane]:not([hidden]), .dh-dot, .rnow::before, .t-hero::before { animation: none; }
+  .tile-panes > [data-pane]:not([hidden]), .dh-dot, .rnow::before, .t-hero::before, .rb.next, .st-enter .rb.next, .t-week .ev.next::after { animation: none; }
 }
