@@ -164,6 +164,57 @@ const status = async (fn) => { try { await fn(); return 200; } catch (e) { retur
     if (keep[0]) process.env.CORTEX_PCMAIL_DIR = keep[0]; if (keep[1]) process.env.CORTEX_SERVER = keep[1];
   }
 
+  // ---------- les routes (HTTP), comme un PC de ce réseau ----------
+  {
+    const base = path.join(scratch, 'http');
+    const vaultDir = path.join(base, 'vault'); fs.mkdirSync(vaultDir, { recursive: true }); fs.writeFileSync(path.join(vaultDir, 'Note.md'), '# Note\n');
+    const env = { CORTEX_RELAY_ROOT: path.join(base, 'home'), CORTEX_PCMAIL_LEGACY: '' };
+    const before = Object.fromEntries(Object.keys(env).map((k) => [k, process.env[k]])); Object.assign(process.env, env);
+    const srv = await require(repo + '/server').startServer({ vaultDir, port: 0, fallbackPort: false, log: () => {} });
+    const origin = `http://127.0.0.1:${srv.port}`;
+    const call = async (method, p, { json, body, query } = {}) => {
+      const u = origin + p + (query ? '?' + new URLSearchParams(query) : '');
+      const r = await fetch(u, { method, headers: { 'X-Cortex': '1', ...(json ? { 'Content-Type': 'application/json' } : {}) }, body: json ? JSON.stringify(json) : body, duplex: body ? 'half' : undefined });
+      let j = null; try { j = await r.json(); } catch { /* vide */ }
+      return { status: r.status, json: j };
+    };
+    try {
+      const id = 'pchttp1';
+      assert.strictEqual((await call('POST', '/api/relay/enroll', { json: { id, name: 'PC-MAISON' } })).json.token.length > 30, true);
+      assert.deepStrictEqual((await call('POST', '/api/relay/pass', { json: { id, name: 'PC-MAISON', onedrive: ['ECOLE'], outlook: { addresses: ['a@ecole.fr'] } } })).json, { stop: false });
+      const data = Buffer.from('contenu du fichier'); const mtime = t0 - 9 * S;
+      const plan = await call('POST', '/api/relay/onedrive/plan', { json: { id, org: 'ECOLE', files: [{ rel: 'cours/a.txt', size: data.length, mtime, cloud: false }] } });
+      assert.deepStrictEqual(plan.json, { need: ['cours/a.txt'], deleted: 0 });
+      const q = { id, org: 'ECOLE', rel: 'cours/a.txt', size: data.length, mtime };
+      assert.deepStrictEqual((await call('PUT', '/api/relay/onedrive/file', { query: { ...q, offset: 0 }, body: data.subarray(0, 5) })).json, { received: 5, done: false });
+      const again = await call('PUT', '/api/relay/onedrive/file', { query: { ...q, offset: 0 }, body: data.subarray(0, 5) });
+      assert.strictEqual(again.status, 409); assert.strictEqual(again.json.received, 5);
+      assert.deepStrictEqual((await call('PUT', '/api/relay/onedrive/file', { query: { ...q, offset: 5 }, body: data.subarray(5) })).json, { received: data.length, done: true });
+      assert.strictEqual(fs.readFileSync(path.join(base, 'home', 'OneDrive - ECOLE', 'cours', 'a.txt'), 'utf8'), 'contenu du fichier');
+      assert.strictEqual((await call('PUT', '/api/relay/onedrive/file', { query: { ...q, rel: '../x', offset: 0 }, body: data })).status, 400);
+      assert.strictEqual((await call('POST', '/api/relay/onedrive/done', { json: { id, org: 'ECOLE', ok: true, files: 1, bytes: data.length, skipped: 0 } })).status, 200);
+      assert.strictEqual((await call('POST', '/api/relay/mail', { json: { id, address: 'a@ecole.fr', name: '1.jsonl', lines: '{}\n' } })).json.written, true);
+      assert.ok(fs.existsSync(path.join(require(repo + '/lib/items').dataDir(vaultDir), 'relay', 'mail', 'a@ecole.fr', '1.jsonl')), 'dans les données locales, jamais dans le dossier de notes');
+      assert.deepStrictEqual((await call('POST', '/api/relay/outbox/take', { json: { id, addresses: ['a@ecole.fr'] } })).json, { mails: [] });
+      assert.strictEqual((await call('POST', '/api/relay/outlook/done', { json: { id, ok: true, detail: 'Outlook fermé' } })).status, 200);
+      const pcs = (await call('GET', '/api/relay/pcs')).json;
+      assert.strictEqual(pcs.pcs.length, 1); assert.strictEqual(pcs.pcs[0].name, 'PC-MAISON'); assert.strictEqual(pcs.pcs[0].onedrive.ECOLE.files, 1); assert.deepStrictEqual(pcs.unsent, []);
+      assert.strictEqual((await call('POST', '/api/relay/stop', { json: { id, stopped: true } })).status, 200);
+      assert.deepStrictEqual((await call('POST', '/api/relay/pass', { json: { id, name: 'PC-MAISON', onedrive: [], outlook: null } })).json, { stop: true });
+      assert.strictEqual((await call('POST', '/api/relay/forget', { json: { id } })).status, 200);
+      assert.strictEqual((await call('GET', '/api/relay/pcs')).json.pcs.length, 0);
+      assert.strictEqual((await call('POST', '/api/relay/mail/drop', { json: { name: '123456-ab.json' } })).status, 404);
+      assert.strictEqual((await call('GET', '/api/relay/inconnu')).status, 404);
+    } finally { srv.close(); srv.server.closeAllConnections?.(); for (const [k, v] of Object.entries(before)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; } }
+    // un Cortex qui ne reçoit pas de relais : 404
+    const srv2 = await require(repo + '/server').startServer({ vaultDir, port: 0, fallbackPort: false, log: () => {} });
+    try {
+      const r = await fetch(`http://127.0.0.1:${srv2.port}/api/relay/pass`, { method: 'POST', headers: { 'X-Cortex': '1', 'Content-Type': 'application/json' }, body: '{"id":"pchttp1"}' });
+      assert.strictEqual(r.status, 404);
+      assert.strictEqual((await fetch(`http://127.0.0.1:${srv2.port}/api/relay/pcs`)).status, 404);
+    } finally { srv2.close(); srv2.server.closeAllConnections?.(); }
+  }
+
   console.log('test_relay OK');
   process.exit(process.exitCode || 0);
 })().catch((e) => { console.error(e); process.exit(1); });
