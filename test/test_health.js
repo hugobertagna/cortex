@@ -58,5 +58,34 @@ const by = (items, id) => items.find((i) => i.id === id);
     for (const i of mix) for (const k of ['id', 'label', 'scope', 'level', 'text', 'cause']) assert.ok(k in i, `champ ${k}`);
   }
 
+  // ---------- relais du PC ----------
+  {
+    const dir = fs.mkdtempSync(path.join(scratch, 'relays-'));
+    const f = path.join(dir, 'ecole.json');
+    assert.strictEqual(health.readRelay(f), null, 'fichier absent : null');
+    assert.ok(!by(health.evaluate({ owner: true, relays: health.readRelays(dir) }, now), 'relay:ecole'), 'pas de signal : pas de ligne');
+
+    fs.writeFileSync(f, '{"at":');
+    const half = health.readRelay(f);
+    assert.strictEqual(half.ok, null); assert.strictEqual(half.detail, 'signal illisible');
+    const t = fs.statSync(f).mtimeMs;
+    assert.strictEqual(health.relayItem('ecole', 'x', half, t + 1 * H).level, 'ok', 'illisible mais récent');
+    assert.match(health.relayItem('ecole', 'x', half, t + 25 * H).text, /éteint ou hors ligne/);
+
+    const it = (r) => health.relayItem('outlook', 'Outlook du PC', r, now);
+    const ahead = it({ at: now + 3 * H, ok: true, detail: '' });
+    assert.strictEqual(ahead.last, now, 'horloge du PC en avance : ramenée à maintenant'); assert.strictEqual(ahead.level, 'ok');
+    const old = it({ at: now - 25 * H, ok: true, detail: '' });
+    assert.strictEqual(old.level, 'warn'); assert.match(old.text, /éteint ou hors ligne/);
+    const closed = it({ at: now - 600e3, ok: true, detail: 'Outlook fermé' });
+    assert.strictEqual(closed.level, 'warn'); assert.match(closed.text, /Outlook est fermé/);
+    assert.strictEqual(it({ at: now - 600e3, ok: false, detail: 'code 3' }).level, 'bad');
+
+    fs.writeFileSync(path.join(dir, 'outlook.json'), JSON.stringify({ at: now - 60e3, pc: 'PC-MATHEO', ok: true, detail: '' }));
+    const items = health.evaluate({ owner: true, relays: health.readRelays(dir) }, now);
+    assert.strictEqual(by(items, 'relay:outlook').level, 'ok');
+    assert.ok(!health.evaluate({ owner: false, relays: health.readRelays(dir) }, now).length, 'invité : aucun relais');
+  }
+
   console.log('test_health OK');
 })().catch((e) => { console.error(e); process.exit(1); });
