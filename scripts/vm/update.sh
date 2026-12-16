@@ -42,7 +42,10 @@ systemctl restart cortex $(others)
 PORT=$(systemctl show cortex -p Environment --value | tr ' ' '\n' | grep '^CORTEX_PORT=' | tail -1 | cut -d= -f2)
 for i in $(seq 1 20); do
   sleep 3
-  [ "$(curl -s -o /dev/null -w '%{http_code}' -m 3 "http://127.0.0.1:${PORT:-4747}/login.html")" = 200 ] && { echo "Cortex reparti en $NEW"; OLD=$NEW; state ok; exit 0; }
+  # Cortex répond (n'importe quel code HTTP) : la porte d'entrée refuse une page sans le secret local (401), mais
+  # c'est bien la nouvelle version qui répond. 000 = rien n'écoute encore.
+  CODE=$(curl -s -o /dev/null -w '%{http_code}' -m 3 "http://127.0.0.1:${PORT:-4747}/login.html")
+  [ "$CODE" != 000 ] && [ "${CODE:0:1}" != 5 ] && systemctl is-active -q cortex && { echo "Cortex reparti en $NEW (HTTP $CODE)"; OLD=$NEW; state ok; exit 0; }
 done
 echo "Cortex ne repart pas en $NEW : retour à $OLD"
 as git -C "$APP" reset -q --hard "$OLD"

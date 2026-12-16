@@ -103,9 +103,11 @@ const PAGE_HEADERS = {
   'X-Frame-Options': 'SAMEORIGIN',
   'Referrer-Policy': 'no-referrer',
 };
-// a page's import map (three.js of the 3D map) is the only script written in a page: allowed by its own hash
+// a page's import map (three.js of the 3D map) is the only script written in a page: allowed by its own hash.
+// The browser hashes the script as parsed, line ends turned into \n: a page checked out with CRLF (Git on Windows,
+// core.autocrlf) must be hashed the same way, or the import map is refused and the 3D map does not load
 const pageHeaders = (html) => {
-  const maps = [...html.matchAll(/<script type="importmap">([\s\S]*?)<\/script>/g)].map((m) => `'sha256-${crypto.createHash('sha256').update(m[1]).digest('base64')}'`);
+  const maps = [...html.matchAll(/<script type="importmap">([\s\S]*?)<\/script>/g)].map((m) => `'sha256-${crypto.createHash('sha256').update(m[1].replace(/\r\n?/g, '\n')).digest('base64')}'`);
   if (!maps.length) return PAGE_HEADERS;
   return { ...PAGE_HEADERS, 'Content-Security-Policy': PAGE_HEADERS['Content-Security-Policy'].replace("script-src 'self'", `script-src 'self' ${maps.join(' ')}`) };
 };
