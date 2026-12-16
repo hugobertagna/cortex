@@ -124,7 +124,7 @@ function renderAccounts() {
     return `<div class="acc-item" data-aid="${esc(a.id)}"><span class="ico">${ACC_ICON[a.type] || '•'}</span>
       <div class="main"><div class="name">${esc(a.label)}<small>${esc(a.typeLabel)}${a.user ? ' · ' + esc(a.user) : ''}</small></div>
       <div class="st ${a.error && !s ? 'err' : ''}">${esc(st)}</div>${s && s.total ? `<div class="bar"><i style="width:${Math.round((s.done / s.total) * 100)}%"></i></div>` : ''}</div>
-      ${a.relogin && !s ? '<button data-aact="reconnect" class="go">Reconnecter</button>' : ''}${a.renewable && a.error && !s ? `<button data-aact="renew"${a.renew ? ' class="go"' : ''}>${a.renewable === 'url' ? 'Changer le lien' : 'Changer le mot de passe'}</button>` : ''}<button data-aact="sync" ${s ? 'disabled' : ''}>Synchroniser</button><button data-aact="remove">Retirer</button></div>`;
+      ${a.relogin !== undefined && !s ? `<button data-aact="reconnect"${a.relogin ? ' class="go"' : ''}>Reconnecter</button>` : ''}${a.renewable && a.error && !s ? `<button data-aact="renew"${a.renew ? ' class="go"' : ''}>${a.renewable === 'url' ? 'Changer le lien' : 'Changer le mot de passe'}</button>` : ''}<button data-aact="sync" ${s ? 'disabled' : ''}>Synchroniser</button><button data-aact="remove">Retirer</button></div>`;
   }).join('') : '<div class="acc-empty">Aucun compte connecté. Branche tes mails et tes agendas : l\'assistant pourra répondre à « qu\'est-ce que j\'ai demain ? » ou « est-ce que j\'ai reçu la facture de… ».</div>';
   renderFavorite();
 }
