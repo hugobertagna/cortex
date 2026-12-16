@@ -1651,13 +1651,13 @@ body.drop-pdf::after { content: 'Dépose le PDF pour l\'ajouter au cerveau'; pos
 .dash-weekno:empty { display: none; }
 /* the ribbon of the day: blocks at their place on a band, a line at the hour, graduations under it */
 .dash-ribbon { flex: none; }
-.rtrack { position: relative; height: 26px; border-radius: 9px; background: color-mix(in srgb, currentColor 14%, transparent); }
-.rb { position: absolute; top: 4px; bottom: 4px; min-width: 6px; padding: 0; border: 0; border-radius: 6px; background: var(--st-pill); transition: transform .3s cubic-bezier(.3, 1.6, .5, 1), opacity .2s; }
+.rtrack { position: relative; height: max(26px, calc(6px + 12px * var(--lanes, 1))); border-radius: 9px; background: color-mix(in srgb, currentColor 14%, transparent); }
+.rb { position: absolute; top: calc(3px + (100% - 6px) * var(--c, 0) / var(--n, 1) + 1px); height: calc((100% - 6px) / var(--n, 1) - 2px); min-width: 6px; padding: 0; border: 0; border-radius: 6px; background: var(--st-pill); transition: transform .3s cubic-bezier(.3, 1.6, .5, 1), opacity .2s; }
 .rb:hover, .rb:focus-visible { transform: scaleY(1.3); z-index: 1; }
 .rb.past { opacity: .4; }
 .rb.cur { box-shadow: 0 0 0 2px var(--accent), 0 0 0 4px currentColor; }
 .rnow { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; border-radius: 1px; background: currentColor; pointer-events: none; z-index: 2; transition: left .6s cubic-bezier(.2, .9, .25, 1.12); }
-.rnow[hidden] { display: none; }
+.rnow.out { opacity: .55; } /* now is before or after the band: the line waits at its edge */
 .rticks { position: relative; height: 15px; font-size: 10.5px; line-height: 1; font-variant-numeric: tabular-nums; }
 .rticks span { position: absolute; top: 4px; transform: translateX(-50%); white-space: nowrap; }
 .dash-tip > [hidden] { display: none; }

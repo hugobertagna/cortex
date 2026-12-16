@@ -230,6 +230,38 @@ const until = async (fn, what, ms = 5000) => {
     assert.strictEqual(await page.$$eval('#dashHealth .dh-row', (r) => r.length), 2, 'deux comptes : une ligne chacun');
     await page.evaluate(() => { window.Dashboard.health([]); localStorage.removeItem('cortexHealthHidden'); });
 
+    // the ribbon at 6:30 with three events at the same time: each block whole under the mouse, the line of the hour
+    // waiting at the start of the band (8 h to 21 h)
+    step = 'ruban';
+    const early = await ctx.newPage();
+    early.setDefaultTimeout(5000);
+    await early.clock.setFixedTime(new Date(`${ymdNow()}T06:30:00`));
+    const at = (hm) => new Date(`${ymdNow()}T${hm}:00`).toISOString();
+    const evs = [
+      { id: 'ev-long', title: 'Cours long', start: at('10:00'), end: at('12:00'), location: 'Salle 3' },
+      { id: 'ev-court', title: 'Appel court', start: at('10:00'), end: at('10:30') },
+      { id: 'ev-milieu', title: 'Réunion', start: at('11:00'), end: at('13:00') },
+    ];
+    await early.route('**/api/dashboard*', async (r) => { const resp = await r.fetch(); const j = await resp.json(); j.events = evs; j.calendars = 1; return r.fulfill({ response: resp, json: j }); });
+    await early.goto(origin + '/', { waitUntil: 'load' });
+    await until(() => early.evaluate(() => document.querySelectorAll('#dashRibbon .rb').length === 3), 'trois blocs dans le ruban');
+    const hits = await early.evaluate(() => [...document.querySelectorAll('#dashRibbon .rb')].map((b) => {
+      const r = b.getBoundingClientRect();
+      return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === b ? b.dataset.ev : 'caché : ' + b.dataset.ev;
+    }));
+    assert.deepStrictEqual(hits.sort(), ['ev-court', 'ev-long', 'ev-milieu'], 'chaque bloc sous la souris');
+    for (const ev of evs) {
+      await early.click(`#dashRibbon .rb[data-ev="${ev.id}"]`);
+      await until(() => early.evaluate((t) => document.querySelector('#evPop').matches(':popover-open') && document.querySelector('#evPopTitle').textContent === t, ev.title), 'la fenêtre de ' + ev.title);
+      await early.keyboard.press('Escape');
+    }
+    await early.hover('#dashRibbon .rb[data-ev="ev-long"]');
+    assert.strictEqual(await early.textContent('#dashRibbonEv'), '10:00–12:00 · Cours long · Salle 3', 'l\'horaire, le titre et le lieu sous le ruban');
+    const mark = await early.evaluate(() => { const l = document.querySelector('#dashRibbon .rnow'); const t = document.querySelector('#dashRibbon .rtrack').getBoundingClientRect(); const r = l.getBoundingClientRect(); return { shown: Boolean(l.getClientRects().length) && !l.hidden, left: l.style.left, x: Math.round(r.left + r.width / 2 - t.left) }; });
+    assert.deepStrictEqual([mark.shown, mark.left], [true, '0%'], 'avant 8 h, le repère attend au début de la bande');
+    assert.ok(Math.abs(mark.x) <= 1, 'au bord de la bande : ' + mark.x);
+    await early.close();
+
     step = 'cadre';
     // no label of the left bar is clipped by its button
     const clipped = await page.evaluate(() => [...document.querySelectorAll('.act')].filter((a) => a.offsetParent && a.scrollWidth > a.clientWidth).map((a) => a.id || a.textContent.trim()));

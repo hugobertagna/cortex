@@ -240,7 +240,8 @@
     const slide = topSeen && st.visible && grid.dataset.top !== top && typeof document.startViewTransition === 'function'
       && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     topSeen = true;
-    if (slide) document.startViewTransition(apply); else apply();
+    if (slide) document.startViewTransition(apply).finished.catch(() => {}); // a transition skipped is no error of the page
+    else apply();
   }
 
   // the ISO week of a day (Monday first, week 1 holds the 4th of January)
@@ -265,17 +266,21 @@
     const span = range.to - range.from;
     const nowH = D.hoursOf(now.toISOString(), td);
     const at = (h) => Math.round(((h - range.from) / span) * 10000) / 100;
-    const blocks = D.ribbon(items, range).map((p) => `<button type="button" class="rb" data-ev="${esc(p.ev.id)}" data-tip="${esc(evTip(p.ev))}" aria-label="${esc(evTip(p.ev))}" style="left:${p.left}%;width:${p.width}%"></button>`);
+    // events at the same time share the height of the band in lanes (the columns of CortexDashTime.frieze): each block
+    // stays whole, under the mouse and the click
+    const lanes = D.frieze(items, range);
+    const blocks = D.ribbon(items, range).map((p, i) => `<button type="button" class="rb" data-ev="${esc(p.ev.id)}" data-tip="${esc(evTip(p.ev))}" aria-label="${esc(evTip(p.ev))}" style="left:${p.left}%;width:${p.width}%;--c:${lanes[i].col};--n:${lanes[i].cols}"></button>`);
+    const height = Math.max(1, ...lanes.map((l) => l.cols));
     const sig = `${range.from}-${range.to}|${blocks.join('')}`;
     const box = $('#dashRibbon');
     if (sig !== st.ribbonSig) { // the same blocks: only their state and the line of the hour move (a focused block keeps its focus)
       st.ribbonSig = sig;
-      box.innerHTML = `<div class="rtrack" role="group" aria-label="${esc(`Ta journée, de ${range.from} h à ${range.to} h`)}">${blocks.join('')}<i class="rnow" aria-hidden="true"></i></div>`
+      box.innerHTML = `<div class="rtrack" style="--lanes:${height}" role="group" aria-label="${esc(`Ta journée, de ${range.from} h à ${range.to} h`)}">${blocks.join('')}<i class="rnow" aria-hidden="true"></i></div>`
         + `<div class="rticks" aria-hidden="true">${D.ticks(range).map((h) => `<span style="left:${at(h)}%">${h} h</span>`).join('')}</div>`;
     }
     $$('.rb', box).forEach((b, i) => { const ph = D.phase(items[i], nowH); b.classList.toggle('past', ph === 'past'); b.classList.toggle('cur', ph === 'cur'); });
     const line = $('.rnow', box);
-    line.hidden = nowH < range.from || nowH > range.to;
+    line.classList.toggle('out', nowH < range.from || nowH > range.to); // before or after the band: pinned to its edge
     line.style.left = `${at(Math.min(range.to, Math.max(range.from, nowH)))}%`;
     ribbonTip($$('.rb', box).find((b) => b.dataset.ev === st.ribbonTip) || null);
   }
