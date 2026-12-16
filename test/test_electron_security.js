@@ -103,7 +103,7 @@ assert.ok(/showItemInFolder/.test(main));
 assert.ok(/\.\.\.\(devToolsOn\(\) \? \[\{ role: 'toggleDevTools'/.test(main), 'the developer tools only from the code');
 for (const m of main.matchAll(/ipcMain\.handle\('([^']+)', (?:async )?\(e[^)]*\) => ([^\n]*)/g)) {
   const body = m[2] + main.slice(m.index + m[0].length, m.index + m[0].length + 200);
-  assert.ok(/from(App|Capture)\(e\)/.test(body), `${m[1]} checks who asks`);
+  assert.ok(/from(App|Capture|Relay)\(e\)/.test(body), `${m[1]} checks who asks`);
 }
 
 // ---------- Electron's fuses (package.json build): the debugger flags off; ELECTRON_RUN_AS_NODE kept, the
