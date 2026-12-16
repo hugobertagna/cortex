@@ -260,6 +260,35 @@ const until = async (fn, what, ms = 5000) => {
     const mark = await early.evaluate(() => { const l = document.querySelector('#dashRibbon .rnow'); const t = document.querySelector('#dashRibbon .rtrack').getBoundingClientRect(); const r = l.getBoundingClientRect(); return { shown: Boolean(l.getClientRects().length) && !l.hidden, left: l.style.left, x: Math.round(r.left + r.width / 2 - t.left) }; });
     assert.deepStrictEqual([mark.shown, mark.left], [true, '0%'], 'avant 8 h, le repère attend au début de la bande');
     assert.ok(Math.abs(mark.x) <= 1, 'au bord de la bande : ' + mark.x);
+    // a day that opens: the frieze (two events at once both reachable, a title with markup shown as text), what is to do
+    step = 'jour ouvert';
+    evs.push({ id: 'ev-html', title: 'Réunion <b>gras</b>', start: at('10:15'), end: at('11:15'), location: 'Salle <i>4</i>' });
+    await early.reload({ waitUntil: 'load' });
+    await until(() => early.evaluate(() => document.querySelectorAll('#dashWeek .today .day-head[data-open-day]').length === 1), 'l\'en-tête du jour est un bouton');
+    await early.focus('#dashWeek .today .day-head[data-open-day]');
+    await early.keyboard.press('Enter'); // by the keyboard
+    await until(() => early.isVisible('#dashDayOpen .frise'), 'le jour s\'ouvre');
+    assert.ok(await early.evaluate(() => document.activeElement.id === 'dashDayClose'), 'le focus sur Fermer');
+    assert.strictEqual(await early.getAttribute('#dashWeek .today .day-head', 'aria-expanded'), 'true');
+    await early.waitForTimeout(900); // the blocks have come in
+    const open = await early.evaluate(() => [...document.querySelectorAll('#dashDayOpen .frise .blk')].map((b) => {
+      const r = b.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return { ev: b.dataset.ev, ok: hit === b || b.contains(hit), w: Math.round(r.width) };
+    }));
+    assert.deepStrictEqual(open.map((o) => o.ev).sort(), ['ev-court', 'ev-html', 'ev-long', 'ev-milieu'], 'un bloc par événement');
+    assert.deepStrictEqual(open.filter((o) => !o.ok).map((o) => o.ev), [], 'chaque bloc atteignable au centre');
+    const html = await early.evaluate(() => { const b = document.querySelector('#dashDayOpen .blk[data-ev="ev-html"]'); return { text: b.textContent, tags: b.querySelectorAll('.bw *:not(.btt):not(small)').length }; });
+    assert.ok(html.text.includes('Réunion <b>gras</b>') && html.text.includes('Salle <i>4</i>') && html.tags === 0, 'titre et lieu en texte : ' + html.text);
+    assert.ok(await early.isVisible('#dashDayOpen .dopen-todo'), 'à faire ce jour');
+    await early.keyboard.press('Escape');
+    await until(() => early.isHidden('#dashDayOpen'), 'Échap le referme');
+    assert.ok(await early.evaluate(() => document.activeElement.matches('.day-head[data-open-day]')), 'le focus revient au jour');
+    assert.strictEqual(await early.getAttribute('#dashWeek .today .day-head', 'aria-expanded'), 'false');
+    await early.click('#dashWeek .day-head[data-open-day]');
+    await until(() => early.isVisible('#dashDayOpen .frise'), 'le jour s\'ouvre au clic');
+    await early.click('#dashDayClose');
+    await until(() => early.isHidden('#dashDayOpen'), 'Fermer le referme');
     await early.close();
 
     step = 'cadre';

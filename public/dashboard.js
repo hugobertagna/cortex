@@ -27,6 +27,7 @@
     todayEvents: [], // the events that touch today, from the last load of the current week
     expenses: null, // the last answer of /api/expenses
     health: [], // the accounts in trouble on screen
+    openDay: null, // the day opened in the week tile (AAAA-MM-JJ)
     ribbonSig: '', ribbonTip: null, // the blocks of the ribbon drawn, the one whose text is under it
   };
   const today = () => T.ymd(new Date());
@@ -216,6 +217,8 @@
     renderCards(d.flashcards);
     renderRead(d.readLater || []);
     renderWeek(d, td, now, late);
+    // the rows were drawn again: the opened day too, unless its week is no longer the one shown
+    if (st.openDay) { if (st.openDay >= d.from && st.openDay <= T.ymd(T.addDays(dayOf(d.from), 6))) drawDay(st.openDay); else closeDay({ focus: false }); }
     renderHomework(tasks.filter((t) => t.kind === 'devoir' && fresh(t)), td);
     renderTasks(tasks.filter((t) => t.kind !== 'devoir' && fresh(t)), td);
     renderProjects(d.projects || [], td);
@@ -459,7 +462,7 @@
       const cls = ['day', isToday && 'today', free && !isToday && 'free', ymd < td && 'past', [0, 6].includes(date.getDay()) && 'weekend', ferie && 'ferie'].filter(Boolean).join(' ');
       const head = `<span class="dnum">${date.getDate()}</span><span>${isToday ? "aujourd'hui" : fmt(date, { weekday: 'short' })}</span>`
         + (ferie ? `<span class="dferie" title="Jour férié : ${esc(ferie)}">${esc(ferie)}</span>` : '');
-      cols.push(`<div class="${cls}" data-day="${ymd}"><div class="day-head">${head}</div><div class="day-body">${body}</div></div>`);
+      cols.push(`<div class="${cls}" data-day="${ymd}"><button type="button" class="day-head" data-open-day="${ymd}" aria-expanded="${st.openDay === ymd}" title="Ouvrir ce jour">${head}</button><div class="day-body">${body}</div></div>`);
     }
     const week = $('#dashWeek');
     week.classList.toggle('shifted', !isNow);
@@ -470,6 +473,61 @@
       if (!hint) { hint = document.createElement('p'); hint.id = 'dashNoCal'; hint.className = 'dash-empty'; hint.style.marginTop = '8px'; week.after(hint); }
       hint.innerHTML = 'Aucun agenda connecté : tes rendez-vous Google, Outlook ou iCloud s\'afficheront ici. <button type="button" data-accounts>Connecter un agenda</button>';
     } else hint?.remove();
+  }
+
+  // ---------- a day opened in the week tile: its events by the hour (CortexDashTime.frieze), and what is to do ----------
+  // an event title or place comes from a calendar: escaped, never markup
+  function drawDay(ymd, { origin = null, fresh = false } = {}) {
+    const D = window.CortexDashTime;
+    const box = $('#dashDayOpen');
+    const td = today();
+    const date = dayOf(ymd);
+    const evs = (st.data?.events || []).filter((e) => evDays(e).includes(ymd)); // each lesson on its own
+    const items = D.timed(evs, ymd);
+    const range = D.dayRange(items);
+    const span = range.to - range.from;
+    const at = (h) => Math.round(((h - range.from) / span) * 10000) / 100;
+    const nowH = D.hoursOf(new Date().toISOString(), ymd);
+    const hours = [];
+    for (let h = range.from; h < range.to; h++) hours.push(`<div class="hr" style="top:${at(h)}%"><span>${h} h</span></div>`);
+    const blocks = D.frieze(items, range).map((l, i) => {
+      const e = l.ev;
+      const ph = ymd === td ? D.phase(items[i], nowH) : ymd < td ? 'past' : '';
+      return `<button type="button" class="blk${ph ? ' ' + ph : ''}" data-ev="${esc(e.id)}" style="top:${l.top}%;height:${l.height}%;--c:${l.col};--n:${l.cols};--i:${i}" title="${esc(evTip(e))}">`
+        + `<span class="bt">${esc(hhmm(e.start))}</span><span class="bw"><b class="btt">${esc(e.title)}</b>${e.location ? `<small>${esc(e.location)}</small>` : ''}</span></button>`;
+    });
+    const line = ymd === td && nowH >= range.from && nowH <= range.to ? `<i class="fnow" style="top:${at(nowH)}%" aria-hidden="true"></i>` : '';
+    const allDay = evs.filter((e) => e.allDay).map((e) => `<button type="button" class="dtag" data-ev="${esc(e.id)}">${esc(e.title)}</button>`).join('');
+    const mine = (st.data?.tasks || []).filter((t) => t.due === ymd).sort((a, b) => Number(a.done) - Number(b.done));
+    const todo = mine.length ? mine.map((t) => row(t, td, { where: 'week', due: false, subject: true })).join('') : empty('Rien à faire ce jour-là.');
+    box.hidden = false;
+    box.classList.toggle('fresh', fresh);
+    if (origin !== null) box.style.transformOrigin = `${origin}px 0`;
+    box.innerHTML = `<div class="dopen-head"><span class="dnum">${date.getDate()}</span><span class="dname">${esc(fmt(date, { weekday: 'long', month: 'long' }))}</span>`
+      + `<span class="dtags">${allDay}</span><button type="button" class="link-btn" id="dashDayClose" data-day-close>Fermer</button></div>`
+      + `<div class="dopen-body"><div class="frise" role="group" aria-label="${esc(`Frise du ${fmt(date, { weekday: 'long', day: 'numeric', month: 'long' })}, de ${range.from} h à ${range.to} h`)}">${hours.join('')}${blocks.join('')}${line}</div>`
+      + `<div class="dopen-todo"><div class="day-label">À faire ce jour</div>${todo}</div></div>`;
+  }
+  function openDay(ymd, head) {
+    const tile = $('#dashWeek').closest('.tile');
+    const t = tile.getBoundingClientRect();
+    const h = head.getBoundingClientRect();
+    const col = head.closest('.day').getBoundingClientRect();
+    $('#dashDayOpen').style.top = `${Math.round(h.bottom - t.top + 8)}px`; // under the heads of the days, which stay to click
+    st.openDay = ymd;
+    for (const b of $$('#dashWeek .day-head')) b.setAttribute('aria-expanded', String(b === head));
+    drawDay(ymd, { origin: Math.round(col.left + col.width / 2 - t.left - 16), fresh: true });
+    $('#dashDayClose').focus();
+  }
+  function closeDay({ focus = true } = {}) {
+    const ymd = st.openDay;
+    if (!ymd) return;
+    st.openDay = null;
+    const box = $('#dashDayOpen');
+    box.hidden = true;
+    box.innerHTML = '';
+    for (const b of $$('#dashWeek .day-head')) b.setAttribute('aria-expanded', 'false');
+    if (focus) $(`#dashWeek .day-head[data-open-day="${ymd}"]`)?.focus();
   }
 
   function renderHomework(list, td) {
@@ -798,6 +856,9 @@
     const rowEl = t.closest('.trow');
     if (rowEl && t.closest('.ttext')) return openNote(st.rows[rowEl.dataset.i].note);
     if (rowEl && t.closest('[data-due-of]')) return openPop(t.closest('[data-due-of]'), { mode: 'task', task: st.rows[rowEl.dataset.i] });
+    if (t.closest('[data-day-close]')) return closeDay();
+    const dh = t.closest('[data-open-day]');
+    if (dh) return st.openDay === dh.dataset.openDay ? closeDay() : openDay(dh.dataset.openDay, dh);
     const les = t.closest('[data-lessons]');
     if (les) {
       const day = les.dataset.lessons;
@@ -829,6 +890,7 @@
     if (t.closest('[data-retry]')) { st.error = null; return load(); }
     if (t.closest('[data-accounts]')) return openAccounts();
   });
+  dash.addEventListener('keydown', (e) => { if (e.key === 'Escape' && st.openDay && !e.defaultPrevented) { e.stopPropagation(); closeDay(); } });
   $('#dashAdd').addEventListener('submit', submitAdd);
   $('#dashInput').addEventListener('input', syncAdd);
   $('#dashInput').addEventListener('keydown', (e) => { if (e.key === 'Escape' && e.target.value) { e.target.value = ''; st.add = {}; syncAdd(); e.stopPropagation(); } });
@@ -851,7 +913,7 @@
     syncAdd();
   });
   $('#dashEnd').addEventListener('change', (e) => { st.add.end = e.target.value; st.add.endSet = Boolean(e.target.value); delete st.add.len; syncAdd(); });
-  const move = (days) => { st.from = days === null ? null : T.ymd(T.addDays(dayOf(st.from || today()), days)); if (st.from === today()) st.from = null; load(); };
+  const move = (days) => { closeDay({ focus: false }); st.from = days === null ? null : T.ymd(T.addDays(dayOf(st.from || today()), days)); if (st.from === today()) st.from = null; load(); };
   $('#dashPrev').addEventListener('click', () => move(-7));
   $('#dashNext').addEventListener('click', () => move(7));
   $('#dashToday').addEventListener('click', () => move(null));
