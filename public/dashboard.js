@@ -81,8 +81,8 @@
   }
   const moneyModal = $('#dashMoneyModal');
   $('#dashMoneyOpen').addEventListener('click', () => { moneyModal.classList.remove('hidden'); $('[data-close]', moneyModal).focus(); });
-  moneyModal.addEventListener('click', (e) => { // the bill of a recurring expense: its last mail
-    const note = e.target.closest('#dashExp [data-note]');
+  moneyModal.addEventListener('click', (e) => { // a mail of the window (a bill, the source of a card): the window closes, the mail opens
+    const note = e.target.closest('[data-note]');
     if (note) { moneyModal.classList.add('hidden'); openNote(note.dataset.note); }
   });
   $('#dashExpRead').addEventListener('click', async (e) => {

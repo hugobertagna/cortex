@@ -5,7 +5,7 @@
 // d'essai : rien ne part sur Internet.
 // Playwright n'est pas une dépendance de Cortex : sans lui ou sans navigateur, la suite est sautée, sauf avec
 // CORTEX_TEST_BROWSER=1 (la CI sur Linux), où c'est un échec.
-/* global document, state, openNote, innerHeight, innerWidth -- dans page.evaluate, côté page */
+/* global document, state, openNote, innerHeight, getComputedStyle, window -- dans page.evaluate, côté page */
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -118,6 +118,35 @@ const until = async (fn, what, ms = 5000) => {
     assert.ok(home.tiles.some((c) => c.includes('t-hero')) && home.tiles.some((c) => c.includes('t-week')), 'tuiles violette et semaine : ' + home.tiles);
     const dashScroll = () => page.evaluate(() => { const d = document.querySelector('#dash'); return d.scrollHeight - d.clientHeight; });
     assert.ok(await dashScroll() <= 1, 'l\'accueil ne défile pas à 1440 × 900 : ' + await dashScroll());
+    // nothing crushed nor cut: the week keeps its height, the fixed tiles (and the head of the tests) show all they hold,
+    // with every top row (the test vault has no test nor deck: both tiles are shown here for the measure, then hidden)
+    const fit = () => page.evaluate(() => {
+      const out = [];
+      const week = document.querySelector('.t-week').getBoundingClientRect().height;
+      if (week < 300) out.push('semaine écrasée : ' + Math.round(week) + ' px');
+      for (const sel of ['.t-hero', '.t-ring', '.t-cards', '.t-exams']) {
+        const t = document.querySelector(sel); const r = t.getBoundingClientRect();
+        // what is in the flow of the tile (not its scrolling list, not the options of the quick add, over the tiles)
+        for (const c of t.querySelectorAll(':scope > :not(.tile-scroll, .sr), :scope > * > *, #dashAdd > .dash-add-row')) {
+          if (c.closest('.tile-scroll, .dash-add-opts, .sr') || getComputedStyle(c).position === 'absolute') continue;
+          const b = c.getBoundingClientRect();
+          if (b.bottom > r.bottom + 1 || b.right > r.right + 1) out.push(`${sel} coupe ${c.id || c.getAttribute('class') || c.tagName} (${Math.round(b.bottom - r.bottom)} px en bas, ${Math.round(b.right - r.right)} px à droite)`);
+        }
+      }
+      return out;
+    });
+    for (const top of ['xc', 'x', 'c', 'none']) {
+      await page.evaluate((v) => {
+        document.querySelector('#dashExamsBlock').classList.toggle('hidden', !v.includes('x'));
+        document.querySelector('#dashCardsBlock').classList.toggle('hidden', !v.includes('c'));
+        document.querySelector('#dashExamsCount').textContent = '2 dans les 3 semaines';
+        document.querySelector('#dashCardsCount').textContent = '12 fiches à revoir aujourd\'hui';
+        document.querySelector('.dash-grid').dataset.top = v;
+      }, top);
+      const bad = await fit();
+      assert.deepStrictEqual(bad, [], `tuiles coupées à 1440 × 900, rangée du haut ${top} : ${bad.join(' ; ')}`);
+    }
+    await page.evaluate(() => { for (const id of ['#dashExamsBlock', '#dashCardsBlock']) document.querySelector(id).classList.add('hidden'); document.querySelector('.dash-grid').dataset.top = 'none'; });
     // all of them shown (« + 9 autres »): the column of the day gets longer than the tile, the page does not
     step = 'jour chargé';
     await page.click('#dashWeek .today [data-more="late"]');
@@ -129,8 +158,24 @@ const until = async (fn, what, ms = 5000) => {
     step = 'petite fenêtre';
     await page.setViewportSize({ width: 1000, height: 600 });
     await until(async () => (await dashScroll()) > 0, 'l\'accueil défile en une colonne');
-    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'pas de débordement à l\'horizontale');
+    assert.ok(await page.evaluate(() => { const d = document.querySelector('#dash'); return d.scrollWidth <= d.clientWidth; }), 'pas de débordement à l\'horizontale');
     await page.setViewportSize({ width: 1440, height: 900 });
+    // the expenses moved to a window (outside #dash): the source of a card still opens its mail, and the window closes
+    step = 'fenêtre des dépenses';
+    await page.evaluate(() => {
+      const card = { key: 'k1', mails: ['Alpha'], subject: 'Votre commande', merchant: 'Boutique', date: '2026-12-10', desc: 'Commande', amount: 12, category: '', maybe: [] };
+      document.querySelector('#dashSpend').innerHTML = window.CortexSpending.cardHtml(card, { categories: [], events: [] });
+      document.querySelector('#dashSpendBlock').classList.remove('hidden');
+      window.Dashboard.moneyChanged();
+    });
+    await page.click('#dashMoreTile [data-tab="money"]');
+    await page.click('#dashMoneyOpen');
+    await until(() => shown('#dashMoneyModal'), 'la fenêtre des dépenses');
+    await page.click('#dashSpend .sp-src');
+    await until(async () => (await current()) === 'Alpha', 'le mail de la carte ouvert');
+    assert.ok(!(await shown('#dashMoneyModal')), 'la fenêtre fermée');
+    await page.keyboard.press('Control+Shift+D');
+    await until(() => page.evaluate(() => document.querySelector('#layout')?.dataset.main === 'empty'), 'retour à l\'accueil');
 
     step = 'cadre';
     // no label of the left bar is clipped by its button
