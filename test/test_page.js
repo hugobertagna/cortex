@@ -115,7 +115,7 @@ const until = async (fn, what, ms = 5000) => {
     const mainW = await page.evaluate(() => document.querySelector('.layout > .main').getBoundingClientRect().width);
     assert.ok(mainW >= 600, 'vue principale écrasée à 700 px : ' + mainW);
     await page.setViewportSize({ width: 1000, height: 800 });
-    const strip = await page.evaluate(() => { const m = document.querySelector('.layout > .main').getBoundingClientRect(); return window.innerWidth - m.right; });
+    const strip = await page.evaluate(() => { const m = document.querySelector('.layout > .main').getBoundingClientRect(); return document.documentElement.clientWidth - m.right; });
     assert.ok(strip <= 13, 'bande vide à droite à 1000 px : ' + strip);
     await page.setViewportSize({ width: 1300, height: 850 });
 
