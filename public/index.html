@@ -365,6 +365,16 @@
             <div id="dashRead" class="dash-exams"></div>
           </section>
 
+          <!-- les dépenses des mails, ajoutées à l'appli Mes Dépenses au clic (lib/spending.js, public/spending-view.js) -->
+          <section class="dash-block hidden" id="dashSpendBlock" aria-labelledby="dashSpendTitle">
+            <div class="dash-block-head"><h2 id="dashSpendTitle">Dépenses trouvées dans tes mails</h2><span class="dash-count" id="dashSpendCount"></span><button type="button" class="link-btn small" id="dashSpendScan" title="Relire tous les mails et Mes Dépenses : ce que tu as ignoré reste ignoré">Relire mes mails</button></div>
+            <div id="dashSpendErr" class="ai-hint hidden"></div>
+            <div id="dashSpend" class="sp-list"></div>
+            <button type="button" class="link-btn small hidden" id="dashSpendMore"></button>
+            <details id="dashSpendLikely" class="sp-likely hidden"><summary></summary><div class="sp-list" id="dashSpendLikelyList"></div></details>
+            <div class="ai-hint">Commandes, factures et reçus de tes mails. Rien ne part dans Mes Dépenses sans ton clic ; une dépense déjà là (même montant à 10 jours près) est mise à part.</div>
+          </section>
+
           <!-- les factures qui reviennent, trouvées dans les mails (lib/expenses.js) -->
           <section class="dash-block hidden" id="dashExpBlock" aria-labelledby="dashExpTitle">
             <div class="dash-block-head"><h2 id="dashExpTitle">Mes dépenses récurrentes</h2><span class="dash-count" id="dashExpCount"></span><button type="button" class="link-btn small hidden" id="dashExpRead" title="Cortex lit dans ta boîte mail les PDF joints (avis de loyer…) pour en tirer le montant ; rien d'autre n'est gardé">Lire les montants des PDF</button></div>
@@ -631,6 +641,7 @@
         <div id="accShare" class="acc-share"></div>
         <div id="accList" class="acc-list"></div>
         <div id="accFav" class="acc-share acc-fav hidden"></div>
+        <div id="accSpend" class="acc-share acc-spend"></div>
         <div class="acc-add" id="accAdd">
           <button type="button" class="acc-add-open" id="accAddOpen">＋ Ajouter un compte</button>
           <div class="acc-add-title">Ajouter un compte</div>
@@ -918,6 +929,7 @@
   <script src="/sheet-calc.js"></script>
   <script src="/tabs.js"></script>
   <script src="/journal-cal.js"></script>
+  <script src="/spending-view.js"></script>
   <script src="/app/core.js"></script>
   <script src="/app/explorer.js"></script>
   <script src="/app/journal.js"></script>
@@ -955,6 +967,7 @@
   <script src="/app/tray.js"></script>
   <script src="/app/ocr.js"></script>
   <script src="/app/review.js"></script>
+  <script src="/app/spending.js"></script>
   <script src="/app/boot.js"></script>
   <script src="/office-edit.js"></script>
   <script src="/sheet-grid.js"></script>

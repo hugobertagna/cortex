@@ -1553,3 +1553,31 @@ body.drop-pdf::after { content: 'Dépose le PDF pour l\'ajouter au cerveau'; pos
 .acc-add-open:hover { color: var(--fg); border-color: var(--fg3); }
 .acc-fav.warn { border-color: color-mix(in srgb, var(--med) 55%, var(--line)); }
 .acc-privacy summary { cursor: pointer; color: var(--fg3); font-size: 12px; margin-top: 12px; }
+/* Mes Dépenses : la clé dans Comptes, les cartes des dépenses des mails (public/spending-view.js) */
+.acc-share.warn { border-color: color-mix(in srgb, var(--high) 55%, var(--line)); }
+.acc-spend .acc-err { color: var(--high); margin-top: 4px; }
+.acc-spend .row { display: flex; gap: 6px; margin-top: 6px; }
+.acc-spend summary { cursor: pointer; }
+.sp-list { display: flex; flex-direction: column; gap: 8px; }
+.sp-card { border: 1px solid var(--line); border-radius: 12px; background: var(--bg1); padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.sp-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.sp-head b { color: var(--fg); font-size: 14px; }
+.sp-when { color: var(--fg3); font-size: 12px; }
+.sp-src { margin-left: auto; color: var(--fg3); font-size: 12px; max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sp-facts { color: var(--fg2); font-size: 12px; }
+.sp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.sp-grid label { display: flex; flex-direction: column; gap: 3px; font-size: 11.5px; color: var(--fg3); }
+.sp-grid .sp-wide { grid-column: 1 / -1; }
+.sp-grid .sp-check { flex-direction: row; align-items: center; gap: 6px; font-size: 12.5px; color: var(--fg2); }
+.sp-grid .sp-check input { width: auto; }
+.sp-grid input, .sp-grid select, .sp-grid textarea { background: var(--bg); border: 1px solid var(--line2); border-radius: 7px; padding: 6px 8px; color: var(--fg); font: inherit; font-size: 13px; min-width: 0; }
+.sp-grid textarea { resize: vertical; }
+.sp-share { display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; }
+.sp-share[hidden] { display: none; }
+.sp-share label { flex: 1 1 120px; }
+.sp-bud { min-height: 1em; font-size: 12px; color: var(--fg2); }
+.sp-budget.over { color: var(--high); font-weight: 600; }
+.sp-maybe { border-left: 3px solid var(--med); padding: 4px 8px; font-size: 12.5px; color: var(--fg2); }
+.sp-mrow { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.sp-acts { display: flex; gap: 6px; justify-content: flex-end; align-items: center; }
+.sp-likely summary { cursor: pointer; color: var(--fg2); font-size: 12.5px; margin: 8px 0 6px; }

@@ -72,6 +72,16 @@ const REFUSED = [
   ['POST', '/api/push/state', {}, "Seul l'utilisateur règle les notifications."],
   ['POST', '/api/push/pending', {}, "Seul l'utilisateur règle les notifications."],
   ['POST', '/api/push/test', {}, "Seul l'utilisateur règle les notifications."],
+  ['GET', '/api/spending/account', null, "Seul l'utilisateur branche Mes Dépenses."],
+  ['POST', '/api/spending/account', { key: 'md_x' }, "Seul l'utilisateur branche Mes Dépenses."],
+  ['DELETE', '/api/spending/account', null, "Seul l'utilisateur branche Mes Dépenses."],
+  ['GET', '/api/spending', null, "Seul l'utilisateur regarde et ajoute ses dépenses dans Mes Dépenses."],
+  ['POST', '/api/spending/send', { key: 'mail:x' }, "Seul l'utilisateur regarde et ajoute ses dépenses dans Mes Dépenses."],
+  ['POST', '/api/spending/ignore', { key: 'mail:x' }, "Seul l'utilisateur regarde et ajoute ses dépenses dans Mes Dépenses."],
+  ['POST', '/api/spending/unignore', { key: 'mail:x' }, "Seul l'utilisateur regarde et ajoute ses dépenses dans Mes Dépenses."],
+  ['POST', '/api/spending/same', { key: 'mail:x' }, "Seul l'utilisateur regarde et ajoute ses dépenses dans Mes Dépenses."],
+  ['POST', '/api/spending/read', { key: 'mail:x' }, "Seul l'utilisateur regarde et ajoute ses dépenses dans Mes Dépenses."],
+  ['POST', '/api/spending/rescan', {}, "Seul l'utilisateur regarde et ajoute ses dépenses dans Mes Dépenses."],
 ];
 
 // the guarded routes, as the code has them: `if (p === '…' && m === '…') {` then (after comments) the refusal
