@@ -34,7 +34,9 @@ w(path.join(vaultDir, 'Nuage', 'Photo.md'), '# Photo\n\n![](n.png)\n');
 w(path.join(vaultDir, 'Nuage', 'n.png'), 'png');
 w(path.join(vaultDir, 'Projets', 'Delta.md'), '# Delta\n\nProjet lié à [[Alpha]]. #projet\n\n- [ ] Finir Delta 📅 2030-01-15\n');
 // a loaded day: 15 tasks late, under « En retard » in today's column of the week
-w(path.join(vaultDir, 'Tâches.md'), '# Tâches\n\n' + Array.from({ length: 15 }, (_, i) => `- [ ] Retard ${i + 1} 📅 2026-01-${String(i + 1).padStart(2, '0')}\n`).join(''));
+// and one task due today, ticked from the list: the ring moves, the same task ticked everywhere
+const ymdNow = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+w(path.join(vaultDir, 'Tâches.md'), '# Tâches\n\n' + Array.from({ length: 15 }, (_, i) => `- [ ] Retard ${i + 1} 📅 2026-01-${String(i + 1).padStart(2, '0')}\n`).join('') + `- [ ] Appeler mamie 📅 ${ymdNow()}\n`);
 
 const t0 = Date.now();
 let step = 'démarrage';
@@ -176,6 +178,57 @@ const until = async (fn, what, ms = 5000) => {
     assert.ok(!(await shown('#dashMoneyModal')), 'la fenêtre fermée');
     await page.keyboard.press('Control+Shift+D');
     await until(() => page.evaluate(() => document.querySelector('#layout')?.dataset.main === 'empty'), 'retour à l\'accueil');
+
+    // the tiles with tabs: one panel shown, the arrows move between tabs, the choice kept on this PC
+    step = 'onglets de l\'accueil';
+    const tabState = () => page.evaluate(() => [...document.querySelectorAll('#dashListsTile [role="tab"]')].map((b) => {
+      const p = document.getElementById(b.getAttribute('aria-controls'));
+      return `${b.dataset.tab}:${b.getAttribute('aria-selected')}:${b.tabIndex}:${Boolean(p && p.getClientRects().length)}`;
+    }).join(' '));
+    assert.strictEqual(await tabState(), 'hw:true:0:true tasks:false:-1:false', 'Devoirs d\'abord, un seul panneau');
+    await page.focus('#dashListsTile [data-tab="hw"]');
+    await page.keyboard.press('ArrowRight');
+    assert.strictEqual(await tabState(), 'hw:false:-1:false tasks:true:0:true', 'flèche droite : Tâches');
+    assert.strictEqual(await page.evaluate(() => document.activeElement.dataset.tab), 'tasks', 'le focus suit');
+    await page.keyboard.press('Home');
+    assert.strictEqual(await tabState(), 'hw:true:0:true tasks:false:-1:false', 'Début : Devoirs');
+    // a task ticked in the list: ticked everywhere and the ring moves at once
+    step = 'case cochée';
+    assert.strictEqual(await page.textContent('#dashRingDone'), '0');
+    assert.strictEqual(await page.textContent('#dashRingTotal'), '16', '15 en retard et une pour aujourd\'hui');
+    await page.click('#dashListsTile [data-tab="tasks"]');
+    assert.ok(await page.isVisible('#dashTasks'), 'onglet Tâches');
+    if (await page.$('#dashTasks [data-more="tasks"]')) await page.click('#dashTasks [data-more="tasks"]'); // the 15 late first
+    // the server held back: what follows is drawn before its answer
+    let release;
+    const held = new Promise((r) => { release = r; });
+    await page.route('**/api/tasks/toggle', async (r) => { await held; return r.fallback(); });
+    await page.click('#dashTasks .trow:has-text("Appeler mamie") .tcheck');
+    await until(() => page.evaluate(() => document.querySelector('#dashRingDone').textContent === '1'), 'l\'anneau avance');
+    const mamie = await page.evaluate(() => [...document.querySelectorAll('.trow')].filter((r) => r.textContent.includes('Appeler mamie')).map((r) => r.classList.contains('done') && r.querySelector('.tcheck').checked));
+    assert.ok(mamie.length >= 2 && mamie.every(Boolean), 'cochée partout (semaine et liste) : ' + mamie);
+    const answered = page.waitForResponse((r) => r.url().includes('/api/tasks/toggle'));
+    release();
+    await answered;
+    await page.unroute('**/api/tasks/toggle');
+    await until(() => fs.readFileSync(path.join(vaultDir, 'Tâches.md'), 'utf8').includes('- [x] Appeler mamie'), 'la case écrite dans la note');
+    await page.reload({ waitUntil: 'load' });
+    await until(() => page.isVisible('#dashTasks'), 'onglet retenu');
+    await until(() => page.evaluate(() => document.querySelector('#dashRingDone').textContent === '1' && document.querySelector('#dashRingTotal').textContent === '16'), 'l\'anneau relu du serveur');
+    assert.ok(await page.evaluate(() => Number(document.querySelector('#dashRing .ring-v').style.strokeDashoffset) > 200), 'l\'anneau presque vide : 1 sur 16');
+    assert.strictEqual(await page.evaluate(() => document.querySelector('.dash-grid').dataset.top), 'none', 'ni contrôle ni fiche');
+    assert.match(await page.textContent('#dashWeekNo'), /^Semaine \d{1,2}$/, 'la semaine dans la tuile violette');
+    assert.ok(await page.$('#dashRibbon .rtrack') && await page.$('#dashRibbon .rticks span'), 'le ruban, même sans événement');
+    // more than two accounts in trouble: one line, its « × » hides them all
+    step = 'comptes en panne';
+    await page.evaluate(() => window.Dashboard.health(['a', 'b', 'c'].map((id) => ({ id, key: id + '1', label: 'Compte ' + id, text: 'ne se met plus à jour', action: 'sync' }))));
+    assert.deepStrictEqual(await page.$$eval('#dashHealth .dh-row', (r) => r.map((x) => x.textContent.trim())), ['3 comptes ne se mettent plus à jourComptes'], 'une seule ligne');
+    await page.click('#dashHealth [data-dh="hide"]');
+    assert.ok(await page.evaluate(() => document.querySelector('#dashHealth').hidden), 'ligne cachée');
+    assert.deepStrictEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('cortexHealthHidden'))), { a: 'a1', b: 'b1', c: 'c1' });
+    await page.evaluate(() => window.Dashboard.health(['a', 'b'].map((id) => ({ id, key: id + '2', label: 'Compte ' + id, text: 'ne se met plus à jour', action: 'sync' }))));
+    assert.strictEqual(await page.$$eval('#dashHealth .dh-row', (r) => r.length), 2, 'deux comptes : une ligne chacun');
+    await page.evaluate(() => { window.Dashboard.health([]); localStorage.removeItem('cortexHealthHidden'); });
 
     step = 'cadre';
     // no label of the left bar is clipped by its button

@@ -64,11 +64,11 @@ async function spendingBlock({ fresh = false } = {}) {
   spendState.data = d;
   if (!d.account?.connected) { block.classList.add('hidden'); window.Dashboard?.moneyChanged(); return; }
   block.classList.remove('hidden');
-  window.Dashboard?.moneyChanged(); // the tab « Dépenses » of the home page (public/dashboard.js)
   const err = d.error || d.account.error;
   $('#dashSpendErr').classList.toggle('hidden', !err);
   $('#dashSpendErr').textContent = err ? `${err}` : '';
   drawSpending();
+  window.Dashboard?.moneyChanged(); // the tab « Dépenses » of the home page and its summary (public/dashboard.js)
 }
 function drawSpending() {
   const d = spendState.data;

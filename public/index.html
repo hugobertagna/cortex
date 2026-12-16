@@ -276,6 +276,7 @@
           <div class="dash-grid" data-top="none">
             <section class="tile t-hero" aria-labelledby="dashDate">
               <div class="dash-links">
+                <span id="dashWeekNo" class="dash-weekno"></span>
                 <button class="link-btn" data-action="new">Nouvelle note</button>
                 <button class="link-btn" data-action="daily">Journal du jour</button>
                 <button class="link-btn" data-action="graph">Carte du cerveau</button>
@@ -283,8 +284,12 @@
                 <button class="link-btn" data-action="read-later">Lire plus tard…</button>
               </div>
               <h1 id="dashDate">Aujourd'hui</h1>
+              <!-- le ruban de la journée ; sous lui, le résumé, ou l'horaire, le titre et le lieu du bloc survolé -->
               <div id="dashRibbon" class="dash-ribbon"></div>
-              <p id="dashSummary" class="dash-sum">&nbsp;</p>
+              <div id="dashRibbonTip" class="dash-tip">
+                <p id="dashSummary" class="dash-sum">&nbsp;</p>
+                <p id="dashRibbonEv" class="dash-sum rtip-ev" hidden></p>
+              </div>
               <form id="dashAdd" class="dash-add" autocomplete="off" novalidate>
                 <div class="dash-add-row">
                   <svg class="dash-add-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
@@ -357,7 +362,7 @@
             </section>
 
             <div class="t-side">
-              <section id="dashListsTile" class="tile t-lists">
+              <section id="dashListsTile" class="tile t-lists" aria-label="Devoirs et tâches">
                 <div class="tile-head"><div class="tile-tabs" role="tablist" aria-label="Devoirs et tâches">
                   <button type="button" role="tab" data-tab="hw" aria-selected="true">Devoirs<span class="dash-count" id="dashHwCount"></span></button>
                   <button type="button" role="tab" data-tab="tasks" aria-selected="false">Tâches<span class="dash-count" id="dashTasksCount"></span></button>
@@ -367,7 +372,7 @@
                   <div class="tile-scroll" role="tabpanel" data-pane="tasks" id="dashTasks"></div>
                 </div>
               </section>
-              <section id="dashMoreTile" class="tile t-more">
+              <section id="dashMoreTile" class="tile t-more" aria-label="Projets, à lire, dépenses">
                 <div class="tile-head"><div class="tile-tabs" role="tablist" aria-label="Projets, à lire, dépenses">
                   <button type="button" role="tab" data-tab="proj" aria-selected="true">Projets</button>
                   <button type="button" role="tab" data-tab="read" aria-selected="false" id="dashTabRead" class="hidden">À lire</button>
