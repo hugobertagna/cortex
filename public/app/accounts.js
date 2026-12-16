@@ -137,7 +137,7 @@ function renderAccounts() {
     return `<div class="acc-item" data-aid="${esc(a.id)}"><span class="ico">${ACC_ICON[a.type] || '•'}</span>
       <div class="main"><div class="name">${esc(a.label)}<small>${esc(a.typeLabel)}${a.user ? ' · ' + esc(a.user) : ''}</small></div>
       <div class="st ${a.error && !s ? 'err' : ''}">${esc(st)}</div>${s && s.total ? `<div class="bar"><i style="width:${Math.round((s.done / s.total) * 100)}%"></i></div>` : ''}</div>
-      ${a.relogin !== undefined && !s ? `<button data-aact="reconnect"${a.relogin ? ' class="go"' : ''}>Reconnecter</button>` : ''}${a.renewable && a.error && !s ? `<button data-aact="renew"${a.renew ? ' class="go"' : ''}>${a.renewable === 'url' ? 'Changer le lien' : 'Changer le mot de passe'}</button>` : ''}<button data-aact="sync" ${s ? 'disabled' : ''}>Synchroniser</button><button data-aact="remove">Retirer</button></div>`;
+      ${(a.type === 'gmail' || (a.clientKind && a.type !== 'outlook')) && !s ? '<button data-aact="upgrade" title="Ajouter les mails, l\'agenda ou le Drive de cette adresse, par une seule connexion Google">Mettre à jour</button>' : ''}${a.relogin !== undefined && !s ? `<button data-aact="reconnect"${a.relogin ? ' class="go"' : ''}>Reconnecter</button>` : ''}${a.renewable && a.error && !s ? `<button data-aact="renew"${a.renew ? ' class="go"' : ''}>${a.renewable === 'url' ? 'Changer le lien' : 'Changer le mot de passe'}</button>` : ''}<button data-aact="sync" ${s ? 'disabled' : ''}>Synchroniser</button><button data-aact="remove">Retirer</button></div>`;
   }).join('') : '<div class="acc-empty">Aucun compte connecté. Branche tes mails et tes agendas : l\'assistant pourra répondre à « qu\'est-ce que j\'ai demain ? » ou « est-ce que j\'ai reçu la facture de… ».</div>';
   renderFavorite();
 }
@@ -169,6 +169,8 @@ function renderAccForm() {
       if (!s.msClientId) $('#msGuide')?.setAttribute('open', '');
     }).catch(() => {});
   }
+  const up = accState.kind === 'gall' && accState.upgrade ? accState.list.find((x) => x.id === accState.upgrade) : null;
+  if (up) $('#accForm').insertAdjacentHTML('afterbegin', `<div class="ms-code" style="margin-bottom:10px"><b>Mettre à jour ${esc(up.user || up.label)}</b><small>Coche ce que tu veux pour cette adresse, puis choisis <b>ce compte-là</b> sur la page Google. Ce qui est déjà branché reste branché ; une boîte Gmail par mot de passe d'application passe sur la connexion Google, ses mails gardés.</small></div>`);
   if (accState.kind === 'gdrive' || accState.kind === 'gcal' || accState.kind === 'gall') {
     // already registered with Google: the file kept with the first account (Drive or Agenda) is used again
     const known = accState.list.some((a) => a.clientKind && a.clientKind === (accState.remote ? 'web' : 'desktop')); // clientKind: the accounts signed in on Google's page
@@ -204,6 +206,7 @@ async function googleSignIn({ client, label, mine, account, what }) {
     if (!st || st.status === 'waiting') continue;
     accState.flow = null;
     if (st.status === 'done') {
+      accState.upgrade = null;
       $('#accForm').innerHTML = `<div class="ms-code"><b>Connecté${st.user ? ' : ' + esc(st.user) : ''}</b><small>${several || (st.accountIds || []).length > 1 ? `Cortex récupère ${(st.accountIds || []).length > 1 ? 'tes mails, ton agenda et ton Drive (ce que tu as laissé coché)' : 'ce que tu as laissé coché'}. Les anciennes lignes par lien iCal du même agenda peuvent être retirées.` : agenda ? 'Cortex récupère tes événements. S\'il était déjà branché par un lien iCal, ses événements ne seront montrés qu\'une fois : tu peux retirer l\'ancien lien.' : 'Cortex récupère la liste de tes fichiers Google Drive.'}</small></div>`;
       accState.list = await api('/api/accounts').catch(() => accState.list);
       renderAccounts();
@@ -249,7 +252,7 @@ async function microsoftSignIn(body) {
 }
 $('#accForm').addEventListener('click', (e) => {
   const sw = e.target.closest('[data-acc-switch]');
-  if (sw) { e.preventDefault(); accState.kind = sw.dataset.accSwitch; renderAccForm(); }
+  if (sw) { e.preventDefault(); accState.kind = sw.dataset.accSwitch; accState.upgrade = null; renderAccForm(); }
 });
 // ---------- the same accounts on all the user's PCs (encrypted in the vault with a passphrase) ----------
 async function renderShare() {
@@ -334,7 +337,7 @@ async function openAccounts() {
 $('#actAccounts').addEventListener('click', openAccounts);
 // le téléphone (« Ce que voit Cortex » → Ajouter ou reconnecter un compte) ouvre la page complète sur les comptes
 if (location.hash === '#comptes') { history.replaceState(null, '', location.pathname); setTimeout(openAccounts, 300); }
-$('#accTypes').addEventListener('click', (e) => { const b = e.target.closest('[data-acc]'); if (b) { accState.kind = b.dataset.acc; renderAccForm(); } });
+$('#accTypes').addEventListener('click', (e) => { const b = e.target.closest('[data-acc]'); if (b) { accState.kind = b.dataset.acc; accState.upgrade = null; renderAccForm(); } });
 $('#accForm').addEventListener('click', (e) => {
   const a = e.target.closest('[data-ext]');
   if (!a) return;
@@ -360,7 +363,8 @@ $('#accForm').addEventListener('submit', async (e) => {
       if (file && file.size > 100 * 1024) throw new Error('Ce fichier est trop gros pour être celui de Google : choisis le JSON téléchargé à la création du client.');
       const what = accState.kind === 'gall' ? form.getAll('part').join(',') : ACC_FORMS[accState.kind].what;
       if (accState.kind === 'gall' && !what) throw new Error('Coche au moins une case : mails, agenda ou Drive.');
-      await googleSignIn({ client: file && file.size ? await file.text() : '', label: accState.kind === 'gall' ? undefined : body.label, mine: form.has('mine'), what });
+      const account = accState.kind === 'gall' && accState.upgrade ? accState.upgrade : undefined; // « Mettre à jour » : that address
+      await googleSignIn({ client: file && file.size ? await file.text() : '', label: accState.kind === 'gall' ? undefined : body.label, mine: form.has('mine'), what, account });
     } catch (err) { btn.disabled = false; $('#accMsg').className = 'msg err'; $('#accMsg').textContent = err.message; }
     return;
   }
@@ -383,6 +387,7 @@ $('#accList').addEventListener('click', async (e) => {
   const a = accState.list.find((x) => x.id === id);
   if (b.dataset.aact === 'sync') await api('/api/accounts/sync', { method: 'POST', body: { id } }).catch((err) => toastError(err));
   else if (b.dataset.aact === 'reconnect') reconnectAccount(id); // Google or Microsoft ended the access
+  else if (b.dataset.aact === 'upgrade') upgradeAccount(id); // more parts of that Google address
   else if (b.dataset.aact === 'renew') renewAccount(id); // a new app password or link
   else if (confirm(a?.type === 'google' ? `Retirer « ${a.label} » ?\nLa liste de ses fichiers est effacée de Cortex (rien n'est touché dans Google Drive).`
     : `Retirer « ${a?.label} » ?\nSes mails / événements sont effacés de Cortex (rien n'est touché sur ${a?.type === 'gmail' ? 'Gmail' : 'l\'agenda'}).`)) {
@@ -411,6 +416,16 @@ function renderHealth() {
   window.Dashboard?.health(list);
 }
 // Google or Microsoft ended Cortex's access: the same sign-in again, in the Accounts window
+// « Mettre à jour » on a Google address: the Google form, to add its mails, its agenda or its Drive in one sign-in
+async function upgradeAccount(id) {
+  if ($('#accModal').classList.contains('hidden')) await openAccounts();
+  const a = accState.list.find((x) => x.id === id);
+  if (!a) return;
+  accState.kind = 'gall';
+  accState.upgrade = id;
+  renderAccForm();
+  $('#accForm').scrollIntoView({ block: 'nearest' });
+}
 async function reconnectAccount(id) {
   if ($('#accModal').classList.contains('hidden')) await openAccounts();
   const a = accState.list.find((x) => x.id === id);

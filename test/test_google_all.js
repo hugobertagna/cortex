@@ -116,6 +116,28 @@ google.listen(0, '127.0.0.1', async () => {
     await until(() => acc2.flowStatus(f2.flowId).status !== 'waiting');
     assert.strictEqual(acc2.flowStatus(f2.flowId).status, 'done', acc2.flowStatus(f2.flowId).error);
     assert.deepStrictEqual(acc2.list().map((a) => [a.type, a.user]), [['gcal', ME]], 'no mailbox without its right');
+
+    // ---------- « Mettre à jour » on a box by its app password: its agenda and Drive added, one sign-in ----------
+    granted = ALL;
+    const root3 = fs.mkdtempSync(path.join(scratch, 'gall-vault3-'));
+    const acc3 = new Accounts(new Vault(root3).scan(), { deps: { mail: { ...realMail, testMail: (o) => realMail.testMail({ ...o, acct: here(o.acct) }), syncMail: (o) => realMail.syncMail({ ...o, acct: here(o.acct) }) } } });
+    const box = await acc3.add({ type: 'gmail', label: 'Ma boîte', user: ME, password: 'motdepasseapp' });
+    await until(() => !acc3.running.has(box.id) && acc3.list().find((a) => a.id === box.id)?.lastSync);
+    const up = await acc3.startGoogle({ client: JSON.stringify(CLIENT), account: box.id, what: 'calendar,drive' });
+    assert.strictEqual(new URL(up.url).searchParams.get('scope'), G.scopeFor(['mail', 'calendar', 'drive']), 'the box, and what was ticked');
+    await browser(up.url);
+    await until(() => acc3.flowStatus(up.flowId).status !== 'waiting');
+    assert.strictEqual(acc3.flowStatus(up.flowId).status, 'done', acc3.flowStatus(up.flowId).error);
+    assert.deepStrictEqual(acc3.list().map((a) => [a.type, a.label]).sort(), [['gcal', 'Google Agenda'], ['gmail', 'Ma boîte'], ['google', 'Google Drive']]);
+    assert.strictEqual(acc3.list().find((a) => a.id === box.id).typeLabel, 'Gmail (connexion Google)');
+
+    // ---------- accounts removed by hand on the server, once its secrets are open ----------
+    const drive3 = acc3.list().find((a) => a.type === 'google').id;
+    fs.writeFileSync(path.join(require(repo + '/lib/items').dataDir(root3), 'remove-pending.json'), JSON.stringify([drive3, 'inconnu']));
+    assert.deepStrictEqual(await acc3.removePending(), [drive3]);
+    assert.deepStrictEqual(acc3.list().map((a) => a.type).sort(), ['gcal', 'gmail']);
+    assert.ok(!fs.existsSync(path.join(require(repo + '/lib/items').dataDir(root3), 'remove-pending.json')), 'done once');
+    assert.deepStrictEqual(await acc3.removePending(), []);
     console.log('google all: OK');
   } catch (e) { console.error(e); process.exitCode = 1; }
   google.close(); google.closeAllConnections?.();

@@ -733,6 +733,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
             await masterKey.unlock(b.password); // le mot de passe vient d'être vérifié
             // le fichier des comptes partagés arrivé des PC depuis : ouvert avec ce même mot de passe
             try { const sh = await accounts.shareStatus(); if (sh.enabled && !sh.unlocked) await accounts.shareUnlock(b.password); } catch { /* autre mot de passe sur les PC */ }
+            await accounts.removePending().catch((e) => console.error('comptes à retirer :', e.message));
             accounts.syncAll().catch(() => {}); // les relevés mis de côté pendant le verrouillage repartent
             onedrive?.runOnce().catch(() => {});
           }
@@ -867,6 +868,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
           }, 10 * 60e3).unref();
         }
         if (!sensor) {
+          if (!(masterKey && !masterKey.unlocked)) accounts.removePending().catch(() => {}); // déverrouillé (« rester ouvert ») : tout de suite
           accounts.start();
           setTimeout(watchMails, 30000).unref?.(); // after the first sync
         } else log('Ce PC ouvre la page du serveur : relevés des comptes et lecture des mails laissés au serveur.');
