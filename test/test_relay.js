@@ -2,6 +2,7 @@
 // OneDrive de l'école et les mails de son Outlook, avec un jeton qui n'ouvre que /api/relay ; le plus récent gagne,
 // un fichier n'est supprimé que par le PC qui l'avait vu, un mail écrit par Cortex n'est donné qu'à un seul PC.
 'use strict';
+/* global document, openPrefs -- dans page.evaluate, côté page */
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -342,6 +343,103 @@ const status = async (fn) => { try { await fn(); return 200; } catch (e) { retur
     const pst = ps.toString();
     assert.ok(!/rclone|ssh|New-Object -ComObject Outlook|CreateObject/i.test(pst)); assert.match(pst, /GetActiveObject\('Outlook\.Application'\)/); assert.match(pst, /exit 3/);
     for (const m2 of ['Probe', 'Read', 'Send']) assert.ok(pst.includes(`'${m2}'`), m2);
+  }
+
+  // ---------- « Mes PC » dans Réglages (Chromium, clair et sombre) ----------
+  {
+    const skip = (why) => { if (process.env.CORTEX_TEST_BROWSER === '1') throw new Error('navigateur demandé : ' + why); console.log('test_relay : navigateur sauté (' + why + ')'); };
+    let pw = null; let chrome = null;
+    try { pw = require('playwright'); } catch { skip('Playwright absent'); }
+    if (pw) try { chrome = await pw.chromium.launch(); } catch (e) { skip(e.message.split('\n')[0]); }
+    if (chrome) {
+      const env2 = require('./env');
+      const pcmail = require(repo + '/lib/pcmail');
+      const base = path.join(scratch, 'page');
+      const vaultDir = path.join(base, 'vault'); fs.mkdirSync(vaultDir, { recursive: true }); fs.writeFileSync(path.join(vaultDir, 'Note.md'), '# Note\n');
+      const envs = { CORTEX_RELAY_ROOT: path.join(base, 'home'), CORTEX_PCMAIL_LEGACY: '' };
+      const before = Object.fromEntries(Object.keys(envs).map((k) => [k, process.env[k]])); Object.assign(process.env, envs);
+      const srv = await require(repo + '/server').startServer({ vaultDir, port: 0, fallbackPort: false, log: () => {} });
+      const post = async (p, json) => (await fetch(srv.url + p, { method: 'POST', headers: { 'X-Cortex': '1', 'Content-Type': 'application/json' }, body: JSON.stringify(json) })).json();
+      const outbox = path.join(require(repo + '/lib/items').dataDir(vaultDir), 'relay', 'outbox');
+      const fail = async (subject) => {
+        const name = pcmail.queue({ acct: { id: 'a1', user: 'a@ecole.fr' }, msg: { to: ['x@y.fr'], subject, body: 'b' }, send: true, outbox }).file;
+        await post('/api/relay/outbox/take', { id: 'pcpage1', addresses: ['a@ecole.fr'] });
+        await post('/api/relay/outbox/done', { id: 'pcpage1', name, ok: false, detail: 'compte <i>absent</i>' });
+        return name;
+      };
+      try {
+        assert.strictEqual((await (await fetch(srv.url + '/api/info')).json()).relay, true);
+        await post('/api/relay/enroll', { id: 'pcpage1', name: 'PC-MAISON' });
+        await post('/api/relay/pass', { id: 'pcpage1', name: 'PC-MAISON', onedrive: ['ECOLE'], outlook: { addresses: ['a@ecole.fr'] } });
+        await post('/api/relay/onedrive/done', { id: 'pcpage1', org: 'ECOLE', ok: true, detail: '', files: 12, bytes: 3 * 1024 * 1024, skipped: 0 });
+        await post('/api/relay/outlook/done', { id: 'pcpage1', ok: true, detail: 'Outlook fermé' });
+        const n1 = await fail('Objet <b>x</b>');
+        for (const theme of ['dark', 'light']) {
+          const ctx = await chrome.newContext({ viewport: { width: 1300, height: 900 }, deviceScaleFactor: 1 });
+          await env2.browserTrust(ctx, srv);
+          await ctx.addInitScript((t) => { try { localStorage.setItem('cortex.graph3d', 'false'); localStorage.setItem('cortexTheme', t); } catch { /* */ } }, theme);
+          const page = await ctx.newPage(); const errors = [];
+          page.on('pageerror', (e) => errors.push('pageerror : ' + e.message));
+          page.on('console', (m) => { if (m.type() === 'error') errors.push('console : ' + m.text()); });
+          page.on('request', (q) => { if (!q.url().startsWith(srv.url) && !q.url().startsWith('data:')) errors.push('requête : ' + q.url()); });
+          page.on('dialog', (d) => d.accept());
+          await page.goto(srv.url + '/', { waitUntil: 'load' });
+          await page.waitForFunction(() => typeof openPrefs === 'function');
+          await page.evaluate(() => openPrefs());
+          await page.waitForSelector('#prefsPcs .pc-card');
+          const text = await page.textContent('#prefsPcs');
+          assert.match(text, /Mes PC/); assert.match(text, /PC-MAISON/); assert.match(text, /OneDrive – ECOLE/); assert.match(text, /à jour, à l'instant/); assert.match(text, /12 fichiers/);
+          assert.match(text, /Outlook – a@ecole\.fr/); assert.match(text, /Outlook fermé/);
+          assert.match(text, /Mails non partis/); assert.ok(text.includes('Objet <b>x</b>'), "l'objet reste du texte"); assert.ok(text.includes('compte <i>absent</i>'));
+          assert.strictEqual(await page.$('#prefsPcs b:text-is("x")'), null); assert.strictEqual(await page.$('#prefsPcs .pc-mail i'), null);
+          if (process.env.CORTEX_SHOTS) await page.locator('#prefsPcs').screenshot({ path: path.join(process.env.CORTEX_SHOTS, `mes-pc-${theme}.png`) });
+          if (theme === 'dark') {
+            // « Réessayer » : le mail retourne dans la boîte d'envoi
+            await page.click('#prefsPcs [data-mail-retry]');
+            await page.waitForFunction(() => !document.querySelector('#prefsPcs .pc-mail'));
+            assert.deepStrictEqual(fs.readdirSync(outbox).filter((f) => f.endsWith('.json')), [n1]);
+            // « Abandonner » : un autre mail en échec, retiré au clic (confirmé)
+            await post('/api/relay/outbox/take', { id: 'pcpage1', addresses: ['a@ecole.fr'] }); await post('/api/relay/outbox/done', { id: 'pcpage1', name: n1, ok: false, detail: 'encore' });
+            await page.evaluate(() => openPrefs()); await page.waitForSelector('#prefsPcs .pc-mail');
+            await page.click('#prefsPcs [data-mail-drop]');
+            await page.waitForFunction(() => !document.querySelector('#prefsPcs .pc-mail'));
+            assert.deepStrictEqual((await (await fetch(srv.url + '/api/relay/pcs')).json()).unsent, []);
+            // « Arrêter les copies de ce PC » : le PC l'apprend à son passage suivant
+            await page.click('#prefsPcs [data-pc-stop]');
+            await page.waitForSelector('#prefsPcs [data-pc-forget]');
+            assert.match(await page.textContent('#prefsPcs .pc-card'), /arrêté/);
+            assert.deepStrictEqual(await post('/api/relay/pass', { id: 'pcpage1', name: 'PC-MAISON', onedrive: ['ECOLE'], outlook: null }), { stop: true });
+            await post('/api/relay/enroll', { id: 'pcpage1', name: 'PC-MAISON' }); // « Activer » de nouveau sur le PC, pour le thème clair
+            await post('/api/relay/pass', { id: 'pcpage1', name: 'PC-MAISON', onedrive: ['ECOLE'], outlook: { addresses: ['a@ecole.fr'] } });
+            await fail('Objet <b>x</b>');
+          } else {
+            await page.click('#prefsPcs [data-pc-stop]'); await page.waitForSelector('#prefsPcs [data-pc-forget]');
+            await page.click('#prefsPcs [data-pc-forget]');
+            await page.waitForFunction(() => !document.querySelector('#prefsPcs .pc-card'));
+            assert.match(await page.textContent('#prefsPcs'), /Aucun PC/);
+          }
+          assert.deepStrictEqual(errors, [], theme);
+          await ctx.close();
+        }
+      } finally { srv.close(); srv.server.closeAllConnections?.(); for (const [k, v] of Object.entries(before)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; } }
+      // un Cortex qui ne reçoit pas de copies : pas de section
+      const srv2 = await require(repo + '/server').startServer({ vaultDir, port: 0, fallbackPort: false, log: () => {} });
+      try {
+        const ctx = await chrome.newContext({ viewport: { width: 1300, height: 900 } });
+        await env2.browserTrust(ctx, srv2);
+        await ctx.addInitScript(() => { try { localStorage.setItem('cortex.graph3d', 'false'); } catch { /* */ } });
+        const page = await ctx.newPage(); const errors = [];
+        page.on('pageerror', (e) => errors.push(e.message));
+        page.on('console', (m) => { if (m.type() === 'error') errors.push('console : ' + m.text()); }); // ni route demandée pour rien (404)
+        await page.goto(srv2.url + '/', { waitUntil: 'load' });
+        await page.waitForFunction(() => typeof openPrefs === 'function');
+        await page.evaluate(() => openPrefs());
+        await page.waitForFunction(() => !document.querySelector('#prefsAppearance').hidden);
+        assert.strictEqual(await page.isHidden('#prefsPcs'), true, 'pas le serveur du propriétaire : section absente');
+        assert.deepStrictEqual(errors, []);
+        await ctx.close();
+      } finally { srv2.close(); srv2.server.closeAllConnections?.(); await chrome.close(); }
+    }
   }
 
   console.log('test_relay OK');

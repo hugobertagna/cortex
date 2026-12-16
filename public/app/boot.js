@@ -153,6 +153,7 @@ function connectEvents() {
   setMode(state.mode);
   setPanel(state.panel);
   const info = await api('/api/info');
+  state.relayHere = Boolean(info.relay);
   if (info.title) { const was = state.appName; state.appName = info.title; if (document.title.endsWith(was)) document.title = document.title.slice(0, -was.length) + info.title; }
   state.vaultPath = info.vault;
   loadLearn(); // the volumes Cortex may learn from: proposed on the home page (public/app/ai-settings.js)
