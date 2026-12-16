@@ -33,6 +33,10 @@
   --map-bg: #000; --map-sky: #ffffff; --map-sky-a: 1; --map-core: #ffffff; --map-label: #e6e6ee;
   --map-ghost: #56565f; --map-ghost-core: #77777f; --map-plain: #ffffff; --map-pdf: #ffb38a; --map-doc: #9cc8ff;
   --map-link: rgba(170,180,255,0.085); --map-link-tag: rgba(143,216,192,0.10); --map-link-on: rgba(220,215,255,0.65); --map-link-off: rgba(160,170,255,0.025);
+  /* Studio: the app frame and the home tiles */
+  --st-app: #09090c; --st-tile: #15151a; --st-line: #26262e; --st-well: #25252d; --on-accent: #0f0c26;
+  --st-pill: #0f0c26; --st-pill-fg: #ffffff; --st-mint: #9fe6cf; --st-mint-fg: #06281f;
+  --st-glare: rgba(255,255,255,.10); --st-shadow: rgba(0,0,0,.55);
 }
 [data-theme="light"] {
   color-scheme: light;
@@ -56,6 +60,10 @@
   --map-bg: #fbfbfd; --map-sky: #5b4fd6; --map-sky-a: 0.35; --map-core: #26262c; --map-label: #2a2a33;
   --map-ghost: #a8a8b2; --map-ghost-core: #8e8e98; --map-plain: #3a3a48; --map-pdf: #c2581c; --map-doc: #2b6fc4;
   --map-link: rgba(70,60,160,0.16); --map-link-tag: rgba(19,133,106,0.2); --map-link-on: rgba(91,79,214,0.65); --map-link-off: rgba(70,60,160,0.05);
+  /* Studio: the app frame and the home tiles */
+  --st-app: #e9e9ef; --st-tile: #ffffff; --st-line: #dedee6; --st-well: #ececf2; --on-accent: #ffffff;
+  --st-pill: #ffffff; --st-pill-fg: #14141a; --st-mint: #bdf0df; --st-mint-fg: #06281f;
+  --st-glare: rgba(255,255,255,.55); --st-shadow: rgba(20,20,40,.18);
 }
 /* what stays dark in the light theme takes the dark palette above, and its text color with it */
 .keep-dark { color: var(--fg); }
@@ -63,6 +71,7 @@
   --mono: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
   --sans: "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   --rail: 64px;
+  --st-r: 22px;
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font: 13.5px/1.5 var(--sans); -webkit-font-smoothing: antialiased; }
@@ -1581,3 +1590,36 @@ body.drop-pdf::after { content: 'Dépose le PDF pour l\'ajouter au cerveau'; pos
 .sp-mrow { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .sp-acts { display: flex; gap: 6px; justify-content: flex-end; align-items: center; }
 .sp-likely summary { cursor: pointer; color: var(--fg2); font-size: 12.5px; margin: 8px 0 6px; }
+
+/* ---------- Studio ---------- */
+/* the frame of the app: tiles on --st-app with a 12px gap; the home page itself is styled further down */
+.layout { background: var(--st-app); gap: 12px; padding: 12px; }
+.activity { background: var(--st-tile); border: 1px solid var(--st-line); border-radius: var(--st-r); padding: 10px 0; }
+.act { border-radius: 14px; width: calc(var(--rail) - 14px); transition: color .12s, background .2s, transform .3s cubic-bezier(.3, 1.6, .5, 1); }
+.act:hover { transform: scale(1.08); }
+.act:active { transform: scale(.94); }
+.act.active { background: var(--accent); color: var(--on-accent); }
+.act.active::before { display: none; }
+.act.active.alert::after, .act.alert::after { box-shadow: 0 0 0 2px var(--st-tile); }
+.act:focus-visible { outline-offset: 0; border-radius: 14px; }
+.sidebar.left { background: var(--st-tile); border: 1px solid var(--st-line); border-radius: var(--st-r); }
+.sidebar.right { border-radius: var(--st-r); }
+.layout.no-panel { grid-template-columns: var(--rail) 240px minmax(0, 1fr); } /* the hidden 4th column would leave one more gap */
+.tabbar { border-bottom: 0; height: 40px; align-items: center; gap: 6px; padding: 0 2px 6px; }
+.tab-home { border: 1px solid var(--st-line); border-radius: 999px; background: var(--st-tile); margin: 0; height: 30px; width: 34px; }
+.tab-home.active { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.tabs { margin-bottom: 0; gap: 6px; align-items: center; }
+.tab { height: 30px; border: 1px solid var(--st-line); border-radius: 999px; background: var(--st-tile); transition: transform .3s cubic-bezier(.3, 1.6, .5, 1), color .12s, background .12s; }
+.tab:hover { background: var(--st-tile); transform: translateY(-1px); }
+.tab.active { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.tab.active .tab-x { color: var(--bg); }
+.tab.active .tab-x:hover { background: color-mix(in srgb, var(--bg) 22%, transparent); color: var(--bg); }
+.tab:focus-visible, .tab-home:focus-visible { outline-offset: 1px; }
+@keyframes st-in { from { opacity: 0; transform: translateY(14px) scale(.97); } to { opacity: 1; transform: none; } }
+@keyframes st-pop { 0% { transform: scale(1); } 45% { transform: scale(1.25); } 100% { transform: scale(1); } }
+@keyframes st-ping { 0% { box-shadow: 0 0 0 0 currentColor; } 70%, 100% { box-shadow: 0 0 0 7px transparent; } }
+@keyframes st-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .act, .act:hover, .act:active, .tab, .tab:hover { transition: none; transform: none; }
+  .st-in, .st-pop, .st-ping, .st-spin { animation: none !important; transition: none !important; }
+}

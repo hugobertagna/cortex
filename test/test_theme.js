@@ -84,7 +84,13 @@ const PAIRS = [
   ['--tag', '--bg'], ['--crit', '--bg'], ['--high', '--bg'], ['--med', '--bg'], ['--low', '--bg'], ['--ok', '--bg'],
   ['--warn', '--bg'], ['--danger', '--bg'], ['--del-fg', '--bg'], ['--add-fg', '--bg'], ['--on-fg', '--fg'],
   ['--fg', '--hover'], ['--fg', '--sel'], ['--map-label', '--map-bg'],
+  // Studio (home tiles and frame)
+  ['--fg', '--st-tile'], ['--fg2', '--st-tile'], ['--fg', '--st-well'], ['--fg2', '--st-well'], ['--fg', '--st-app'],
+  ['--on-accent', '--accent'], ['--st-pill-fg', '--st-pill'], ['--st-mint-fg', '--st-mint'], ['--high', '--st-tile'],
 ];
+for (const n of ['--st-app', '--st-tile', '--st-line', '--st-well', '--on-accent', '--st-pill', '--st-pill-fg', '--st-mint', '--st-mint-fg', '--st-glare', '--st-shadow']) {
+  assert.ok(dark.has(n) && light.has(n), 'variable Studio ' + n);
+}
 for (const [pal, name] of [[dark, 'sombre'], [light, 'clair']]) {
   for (const [fg, bg] of PAIRS) {
     const c = contrast(pal.get(fg), pal.get(bg));
