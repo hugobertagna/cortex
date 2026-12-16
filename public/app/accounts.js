@@ -129,7 +129,7 @@ function renderAccounts() {
   renderFavorite();
 }
 function renderAccForm() {
-  const tab = { gcal: 'google', outlookIcs: 'outlook', pronote: 'school' }[accState.kind] || accState.kind;
+  const tab = { google: 'gcal', outlookIcs: 'outlook', pronote: 'school' }[accState.kind] || accState.kind;
   $$('#accTypes [data-acc]').forEach((b) => b.classList.toggle('active', b.dataset.acc === tab));
   const f = ACC_FORMS[accState.kind];
   $('#accForm').innerHTML = f.html + `<div class="row"><button class="btn-primary" type="submit">${f.submit || 'Vérifier et ajouter'}</button><span class="msg" id="accMsg"></span></div>`;
