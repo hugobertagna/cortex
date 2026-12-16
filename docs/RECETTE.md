@@ -73,6 +73,13 @@ Avec des comptes d'essai. Rien de ceci ne tourne dans les suites (faux serveurs 
 
 Ajoute ici, à chaque release, les vérifications à la main des nouveautés (chaque PR de fonctionnalité les liste).
 
+- [ ] **Mes Dépenses** (Cortex de la VM qui lit les mails, puis le téléphone ; la vraie appli, à son adresse) :
+  - dans Mes Dépenses, 🔑 → créer une clé `cortex` en **lecture** : Comptes → Mes Dépenses la refuse (« lecture seule ») ; une clé en **écriture** : branchée, Comptes montre son début seulement ; `mes-depenses.json` des données locales ne contient pas la clé en clair ;
+  - accueil → « Dépenses trouvées dans tes mails » : une vraie commande Amazon (confirmation + facture) = une carte ; un achat payé par PayPal = une carte « Payé par PayPal » ; une commande annulée n'apparaît pas ; une quittance en PDF : « Lire le montant dans la facture PDF » le remplit ;
+  - modifier nom, montant, catégorie (la ligne du budget change), événement, partagée ÷2 avec « Léa », note, puis **Ajouter à Mes Dépenses** : la dépense est dans l'appli avec tous ces champs, la note finit par « réf. cortex … » ; une photo de reçu jointe au mail apparaît (📎) ;
+  - une dépense saisie à la main dans l'appli (même montant, quelques jours d'écart) : la carte est sous « Probablement déjà dans Mes Dépenses » ; « C'est la même » la retire sans rien envoyer ;
+  - **Relire mes mails** : rien d'envoyé ou d'ignoré ne revient ; le même compte branché sur un PC aussi : aucune dépense envoyée deux fois ;
+  - téléphone, Aujourd'hui → « Dépenses à ajouter » : saisir, ÷3, Ajouter, Ignorer ; révoquer la clé dans l'appli : l'accueil et Comptes disent « n'accepte plus cette clé ».
 - [ ] **Téléphone : onglets, Retour, mode vocal, voix, navigateur du serveur** (iPhone Safari et Android Chrome, Cortex de la VM) :
   - onglets en bas : chacun s'allume, la barre disparaît quand le clavier est ouvert ; menu ⋯ : lecture à voix haute, version complète ; geste Retour : ferme le menu, puis la vue, puis revient à l'assistant sans quitter Cortex ; depuis une note liée, Retour revient à la note d'avant ;
   - mode vocal (bouton à ondes) : autoriser le micro, poser une question, la réponse est lue pendant qu'elle arrive, puis Cortex réécoute ; toucher la bulle pendant qu'il parle le coupe ; silence deux fois : « Touche pour parler » ; « Mains libres : non » attend un toucher ; une demande de mail montre « Une carte attend ta validation » ; écran resté allumé ; Siri « Parle à Cortex » (`?vocal=1`) ;
