@@ -779,6 +779,23 @@
       </div>
     </div>
   </div>
+  <!-- « Mise à jour » d'un Cortex lancé depuis le code (public/app/self-update.js, lib/self-update.js) : git pull au clic -->
+  <div id="selfUpdModal" class="modal acc-modal hidden">
+    <div class="acc-box su-box" role="dialog" aria-labelledby="suHeading">
+      <div class="hist-head"><h3 id="suHeading">Mise à jour de Cortex</h3><button class="icon-btn small" data-close title="Fermer (Échap)" aria-label="Fermer">✕</button></div>
+      <div class="acc-body">
+        <p id="suInfo" class="su-info"></p>
+        <p id="suStatus" class="su-status" aria-live="polite"></p>
+        <div id="suCommits"></div>
+        <div class="su-actions">
+          <button type="button" class="btn-primary" id="suPull" disabled>Mettre à jour</button>
+          <button type="button" class="btn-ghost" id="suCheck">Chercher</button>
+        </div>
+        <div id="suResult" class="su-result" hidden></div>
+        <p class="prefs-help su-help">« Mettre à jour » récupère le nouveau code de Cortex (<code>git pull</code>) sur sa branche, sans jamais toucher à un fichier modifié sur ce PC.</p>
+      </div>
+    </div>
+  </div>
   <!-- le bilan de la semaine (public/app/weekly.js) : un brouillon sur une carte « Note », enregistré au clic de l'utilisateur -->
   <div id="weeklyModal" class="modal acc-modal hidden">
     <div class="acc-box weekly-box" role="dialog" aria-labelledby="weeklyHeading">
@@ -959,6 +976,7 @@
   <script src="/app/flashcards.js"></script>
   <script src="/app/weekly.js"></script>
   <script src="/app/health.js"></script>
+  <script src="/app/self-update.js"></script>
   <script src="/app/read-later.js"></script>
   <script src="/app/prefs.js"></script>
   <script src="/app/appearance.js"></script>

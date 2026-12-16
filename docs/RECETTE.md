@@ -73,6 +73,10 @@ Avec des comptes d'essai. Rien de ceci ne tourne dans les suites (faux serveurs 
 
 Ajoute ici, à chaque release, les vérifications à la main des nouveautés (chaque PR de fonctionnalité les liste).
 
+- [ ] **Mise à jour depuis le code** (Cortex lancé par `npm run app` sur `develop`, le vrai GitHub) :
+  - menu du dossier de notes → « Mise à jour… » : version, branche et commit justes ; avec un commit de retard, « 1 commit à récupérer » et son titre ; « Mettre à jour » le récupère et dit s'il faut recharger, relancer ou lancer `npm install` ;
+  - un fichier du code modifié à la main : le bouton est éteint et la fenêtre nomme le fichier ; sur une branche `feature/…` : refus qui nomme la branche ;
+  - l'application installée et la portable n'ont pas cette entrée dans le menu ; depuis le téléphone (mode serveur) non plus.
 - [ ] **Mes Dépenses** (Cortex de la VM qui lit les mails, puis le téléphone ; la vraie appli, à son adresse) :
   - dans Mes Dépenses, 🔑 → créer une clé `cortex` en **lecture** : Comptes → Mes Dépenses la refuse (« lecture seule ») ; une clé en **écriture** : branchée, Comptes montre son début seulement ; `mes-depenses.json` des données locales ne contient pas la clé en clair ;
   - accueil → « Dépenses trouvées dans tes mails » : une vraie commande Amazon (confirmation + facture) = une carte ; un achat payé par PayPal = une carte « Payé par PayPal » ; une commande annulée n'apparaît pas ; une quittance en PDF : « Lire le montant dans la facture PDF » le remplit ;
