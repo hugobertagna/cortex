@@ -1,6 +1,7 @@
 // Le carnet de santé (lib/health.js) : chaque élément (comptes, synchro des notes, Claude, sauvegarde, OneDrive
 // monté, relais du PC, mise à jour, disque) en vert / orange / rouge, rouge d'abord ; lignes « serveur » pour le
 // propriétaire seulement ; push une fois par panne.
+/* global $, CortexHealth -- dans page.evaluate, côté page */
 'use strict';
 const assert = require('assert');
 const fs = require('fs');
@@ -57,6 +58,17 @@ const by = (items, id) => items.find((i) => i.id === id);
     assert.strictEqual(by(ev({ sync: { lastSync: now - 1 * H, error: 'réseau' } }), 'sync').level, 'ok', 'panne passagère');
     assert.strictEqual(by(ev({ sync: { lastSync: now - 3 * H, error: 'réseau' } }), 'sync').level, 'bad');
 
+    // corrections de la revue : Claude avec la clé API, sauvegarde après un redémarrage, OneDrive du service, mises à jour arrêtées
+    assert.ok(!by(ev({ claude: { installed: true, loggedIn: false, api: true } }), 'claude'), "clé API : l'assistant répond, pas de ligne Claude");
+    assert.strictEqual(by(ev({ backup: { last: null, error: null, latestAt: now - 20 * H } }), 'backup').level, 'ok', 'redémarré : la sauvegarde du disque compte');
+    assert.strictEqual(by(ev({ backup: { last: null, error: null, latestAt: now - 40 * H } }), 'backup').level, 'bad');
+    const down = { mounted: false, since: null, error: null };
+    assert.strictEqual(by(ev({ mount: { ...down, locked: false, uptime: 2 * H } }), 'mount').level, 'bad', 'service du OneDrive tombé');
+    assert.strictEqual(by(ev({ mount: { ...down, locked: false, uptime: 5 * 60e3 } }), 'mount').level, 'warn', 'juste démarré');
+    assert.strictEqual(by(ev({ mount: { ...down, locked: true, uptime: 2 * H } }), 'mount').level, 'warn', 'verrouillé');
+    const stale = by(ev({ update: { at: now - 3 * H, result: 'ok', from: 'a', to: 'b' } }), 'update');
+    assert.strictEqual(stale.level, 'warn', 'plus de vérification depuis 3 h'); assert.match(stale.text, /ne cherche plus/);
+
     const mix = ev({ backup: { last: now - 1 * H, error: null }, disk: { free: 10, total: 100 }, claude: { installed: true, loggedIn: false } });
     assert.deepStrictEqual(mix.map((i) => i.level), ['bad', 'warn', 'ok'], 'rouge, puis orange, puis vert');
     for (const i of mix) for (const k of ['id', 'label', 'scope', 'level', 'text', 'cause']) assert.ok(k in i, `champ ${k}`);
@@ -91,26 +103,40 @@ const by = (items, id) => items.find((i) => i.id === id);
     assert.ok(!health.evaluate({ owner: false, relays: health.readRelays(dir) }, now).length, 'invité : aucun relais');
   }
 
-  // ---------- alertes : une fois par panne, gardées après un redémarrage ----------
+  // ---------- alertes : une fois par panne, après 2 h, gardées après un redémarrage ----------
   {
-    const red = { id: 'backup', label: 'Sauvegarde de la nuit', scope: 'own', level: 'bad', last: now - 40 * H, text: 'x', action: null, cause: 'old' };
-    let r = health.alertsFor([red], new Set());
-    assert.strictEqual(r.send.length, 1, 'premier rouge : envoyé');
-    r = health.alertsFor([red], r.sent);
-    assert.strictEqual(r.send.length, 0, 'même panne : pas deux fois');
-    const after = health.alertsFor([{ ...red, level: 'ok', cause: 'ok' }], r.sent);
-    assert.strictEqual(after.send.length, 0, 'retour au vert : rien');
-    assert.strictEqual(after.sent.size, 0, 'la panne réparée est oubliée');
-    assert.strictEqual(health.alertsFor([{ ...red, last: now - 1 * H }], after.sent).send.length, 1, 'une nouvelle panne : envoyée');
-    assert.strictEqual(health.alertsFor([{ ...red, level: 'warn' }], new Set()).send.length, 0, 'orange : jamais de push');
-
+    const M = 60e3;
+    const red = (extra = {}) => ({ id: 'relay:outlook', label: 'Outlook du PC', scope: 'server', level: 'bad', last: now, text: 'x', action: null, cause: 'fail:code 1', ...extra });
     const file = path.join(fs.mkdtempSync(path.join(scratch, 'alerts-')), 'health-alerts.json');
     const mem = new health.AlertMemory(file);
-    const first = mem.check([red]);
-    assert.strictEqual(first.length, 1);
-    assert.strictEqual(new health.AlertMemory(file).check([red]).length, 0, 'après un redémarrage : pas de second push');
+    // une panne qui dure : un relais qui échoue à chaque passage (signal plus récent), une erreur rclone horodatée
+    assert.strictEqual(mem.check([red()], now).length, 0, 'rouge depuis moins de 2 h : rien encore');
+    assert.strictEqual(mem.check([red({ last: now + 10 * M, cause: 'fail:code 3' })], now + 10 * M).length, 0);
+    const first = mem.check([red({ last: now + 2 * H })], now + 2 * H);
+    assert.strictEqual(first.length, 1, 'rouge depuis 2 h : une notification');
+    for (let t = 2 * H + 10 * M; t < 6 * H; t += 10 * M) {
+      assert.strictEqual(mem.check([red({ last: now + t, cause: `fail:2026/12/16 ${t} ERROR` })], now + t).length, 0, 'même panne, signal plus récent, autre message : pas de second push');
+    }
+    assert.strictEqual(new health.AlertMemory(file).check([red({ last: now + 6 * H })], now + 6 * H).length, 0, 'après un redémarrage : pas de second push');
+    // une panne qui oscille (un compte qui se resynchronise passe un instant au vert) : pas redite
+    assert.strictEqual(mem.check([], now + 6 * H + 10 * M).length, 0);
+    assert.strictEqual(mem.check([red()], now + 6 * H + 20 * M).length, 0, 'revenue au rouge peu après : pas redite');
+    // réparée depuis plus d'un jour, puis à nouveau en panne : une nouvelle panne
+    mem.check([], now + 8 * H);
+    mem.check([], now + 33 * H);
+    assert.strictEqual(mem.check([red()], now + 33 * H + 10 * M).length, 0, 'nouvelle panne : attend ses 2 h');
+    assert.strictEqual(mem.check([red()], now + 36 * H).length, 1, 'nouvelle panne : dite');
+    // une panne passagère (moins de 2 h, puis réparée) : jamais dite
+    const mem2 = new health.AlertMemory(path.join(path.dirname(file), 'b.json'));
+    mem2.check([red()], now); mem2.check([], now + 30 * M); mem2.check([], now + 70 * M);
+    assert.strictEqual(mem2.check([red()], now + 80 * M).length, 0);
+    assert.strictEqual(mem2.check([red()], now + 2 * H + 30 * M).length, 0, 'le délai repart après une réparation');
+    // ce qui ne se répare qu'à la main (Reconnecter, nouveau mot de passe) : tout de suite ; un orange : jamais
+    const mem3 = new health.AlertMemory(path.join(path.dirname(file), 'c.json'));
+    assert.strictEqual(mem3.check([red({ id: 'account:g', action: 'reconnect', cause: 'reconnect:reconnect|1' })], now).length, 1);
+    assert.strictEqual(mem3.check([red({ id: 'disk', level: 'warn', cause: 'warn' })], now + 3 * H).length, 0);
     fs.writeFileSync(file, 'pas du json');
-    assert.strictEqual(new health.AlertMemory(file).check([red]).length, 1, 'fichier abîmé : on repart de zéro');
+    assert.strictEqual(new health.AlertMemory(file).check([red({ action: 'renew' })], now).length, 1, 'fichier abîmé : on repart de zéro');
   }
 
   // ---------- mise à jour et disque ----------
@@ -197,6 +223,17 @@ const by = (items, id) => items.find((i) => i.id === id);
             assert.ok(rows.includes('relay:ecole'), `${theme} : le relais du PC`);
             assert.ok((await page.textContent('#healthSummary')).length > 0, 'la phrase du haut');
             assert.ok(await page.isVisible('#actHealth .act-label'), 'le bouton porte un libellé');
+            // un bouton qui répare un compte ouvre Comptes devant, pas derrière la fenêtre Santé
+            if (theme === 'dark') {
+              await page.evaluate(() => { $('#healthList').innerHTML = CortexHealth.html([{ id: 'account:zz', label: 'Gmail', level: 'bad', text: 'x', action: 'reconnect' }]); });
+              await page.click('#healthList [data-health-act="reconnect"]');
+              await page.waitForSelector('#healthModal.hidden', { state: 'attached' });
+              await page.waitForSelector('#accModal:not(.hidden)');
+              errors.length = 0; // compte inventé : rien à reconnecter
+              await page.click('#accModal [data-close]');
+              await page.click('#actHealth');
+              await page.waitForSelector('#healthModal:not(.hidden) .health-row');
+            }
             await page.click('#healthModal [data-close]');
             await page.waitForSelector('#healthModal.hidden', { state: 'attached' });
             assert.deepStrictEqual(errors, [], `${theme} : aucune erreur de la page`);

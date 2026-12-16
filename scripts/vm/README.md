@@ -148,7 +148,10 @@ notification « Cortex a besoin de toi », une fois par panne (pannes déjà dit
   (`{ at, pc, ok, detail }`, par `ssh`) : sans nouvelles depuis un jour → « PC éteint ou hors ligne » (orange) ;
 - `scripts/vm/update.sh` écrit `/var/lib/cortex/update.json` (`ok`, `rollback`, `waiting`, `fetch-failed`).
 
-Ces deux dossiers sont créés par `setup.sh`. Pour essayer ailleurs : `CORTEX_RELAY_DIR`, `CORTEX_UPDATE_STATE`.
+Ces deux dossiers sont créés par `setup.sh`. Sur une VM déjà installée, une fois :
+`sudo install -d -o ubuntu -g cortex -m 2750 /srv/cortex-ecole/status && sudo install -d -m 0755 /var/lib/cortex`
+(sans le premier, les relais du PC n'apparaissent pas : leur `ssh` échoue, noté seulement dans le journal du PC).
+Pour essayer ailleurs : `CORTEX_RELAY_DIR`, `CORTEX_UPDATE_STATE`.
 
 ## Mises à jour automatiques
 

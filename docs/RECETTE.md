@@ -74,7 +74,7 @@ Avec des comptes d'essai. Rien de ceci ne tourne dans les suites (faux serveurs 
 Ajoute ici, à chaque release, les vérifications à la main des nouveautés (chaque PR de fonctionnalité les liste).
 
 - [ ] **Santé de Cortex** (Cortex de la VM, PC Windows, téléphone) :
-  - après `setup.sh` : `/srv/cortex-ecole/status` et `/var/lib/cortex` existent ; `systemctl show cortex -p Environment` contient `CORTEX_OWNER=1` ; un Cortex invité (`cortex@…`) ne montre ni disque, ni mises à jour, ni relais ;
+  - après `setup.sh` (ou, sur la VM déjà installée, `sudo install -d -o ubuntu -g cortex -m 2750 /srv/cortex-ecole/status && sudo install -d -m 0755 /var/lib/cortex`) : `/srv/cortex-ecole/status` et `/var/lib/cortex` existent ; `systemctl show cortex -p Environment` contient `CORTEX_OWNER=1` ; un Cortex invité (`cortex@…`) ne montre ni disque, ni mises à jour, ni relais ;
   - sur le PC, lancer à la main les tâches « Cortex - OneDrive ecole » et « Cortex - Outlook du PC » : `ls -l /srv/cortex-ecole/status` montre `ecole.json` et `outlook.json` récents ; la page Santé les met en vert ; Outlook fermé → « Outlook est fermé » en orange ; renommer le dossier de l'école → rouge et une notification « Cortex a besoin de toi » sur le téléphone, une seule ; remettre le dossier → vert ;
   - PC éteint une journée : les deux relais passent en orange « PC éteint ou hors ligne », sans notification ;
   - après une mise à jour automatique : « Mises à jour » dit la version ; `sudo systemctl restart cortex` avec un élément rouge : pas de seconde notification ;

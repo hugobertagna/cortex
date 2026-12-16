@@ -29,8 +29,9 @@ $('#healthList').addEventListener('click', async (e) => {
   if (!b) return;
   const act = b.dataset.healthAct;
   const id = b.dataset.id.replace(/^account:/, '');
-  if (act === 'reconnect') return reconnectAccount(id);
-  if (act === 'renew') return renewAccount(id);
+  // Comptes (même z-index, plus haut dans la page) s'ouvrirait derrière : la fenêtre Santé se ferme d'abord
+  if (act === 'reconnect') { $('#healthModal').classList.add('hidden'); return reconnectAccount(id); }
+  if (act === 'renew') { $('#healthModal').classList.add('hidden'); return renewAccount(id); }
   if (act === 'claude') { $('#healthModal').classList.add('hidden'); setPanel(true); return setRightTab('ai'); }
   if (act === 'sync') {
     b.disabled = true;
