@@ -59,9 +59,12 @@ const wait = async (f, ms = 5000) => { const t = Date.now(); while (!f()) { if (
     getConfig: async () => ({ token: '{"access_token":"t2"}', driveId: 'abc123', remotePath: '/Documents/Cortex Vault/' }), onReady: () => { ready2++; } });
   ext.start();
   await wait(() => fs.existsSync(path.join(st2, 'exclude.txt')));
-  assert.strictEqual(fs.readFileSync(path.join(st2, 'exclude.txt'), 'utf8'), '/Documents/Cortex Vault/**\n');
+  assert.strictEqual(fs.readFileSync(path.join(st2, 'exclude.txt'), 'utf8'), '/Documents/Cortex Vault/**\n/Coffre-fort/**\n/Personal Vault/**\n');
   assert.match(fs.readFileSync(path.join(st2, 'mount.conf'), 'utf8'), /token = \{"access_token":"t2"\}/);
   mounted2 = true;
+  await new Promise((r) => setTimeout(r, 6000));
+  assert.strictEqual(ready2, 0, 'monté mais la liste pas encore chargée : Cortex ne lit rien');
+  fs.writeFileSync(path.join(st2, 'ready'), '');
   await wait(() => ready2 === 1, 8000);
   assert.strictEqual(fs.readFileSync(path.join(dir, 'calls.log'), 'utf8').split('\n').filter(Boolean).length, calls, 'rien lancé : le service monte');
   ext.stop();
