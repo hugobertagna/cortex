@@ -1,4 +1,7 @@
-﻿# Copie vers le serveur Cortex les mails des boîtes de l'Outlook classique de ce PC (celles d'une école qui
+﻿# ANCIENNE MÉTHODE (par SSH et tâche planifiée), remplacée par l'appli Cortex : « Copies de ce PC… » (clic droit sur
+# l'icône près de l'horloge) fait les mails d'Outlook sans SSH ni rclone, et retire cette tâche planifiée du PC qui l'active.
+# Gardé pour un PC qui n'a pas encore l'appli à jour. Voir « Copies depuis les PC » de scripts/vm/README.md.
+# Copie vers le serveur Cortex les mails des boîtes de l'Outlook classique de ce PC (celles d'une école qui
 # n'accepte aucune autre application), et envoie par Outlook ce que Cortex a écrit (réponses, brouillons).
 # Lancé toutes les 2 minutes par la tâche planifiée « Cortex - Outlook du PC » (voir scripts/vm/README.md).
 #   PC -> serveur : %USERPROFILE%\.cortex\outlook-pc\out\<adresse>\<heure>.jsonl  ->  /srv/cortex-ecole/mail/<adresse>/

@@ -110,6 +110,9 @@ install -m 644 /home/cortex/cortex/scripts/vm/cortex.service /home/cortex/cortex
 sudo -u cortex mkdir -p -m 700 /home/cortex/.cortex/onedrive-mount
 # le signal des relais du PC (scripts/*.ps1, par ssh en ubuntu) que lit le carnet de santé (lib/health.js) ; Cortex ne fait qu'y lire
 install -d -o ubuntu -g cortex -m 2750 /srv/cortex-ecole /srv/cortex-ecole/status
+# les copies des PC par l'appli (lib/relay.js) : l'ancienne copie par SSH du OneDrive d'un organisme passe dans le
+# dossier de Cortex, qui l'écrit désormais lui-même (une fois ; ne fait rien ensuite)
+bash /home/cortex/cortex/scripts/vm/relay-migrate.sh
 # le résultat des mises à jour automatiques (scripts/vm/update.sh, en root), lisible par Cortex
 install -d -m 0755 /var/lib/cortex
 systemctl daemon-reload

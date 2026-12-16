@@ -442,6 +442,24 @@ const status = async (fn) => { try { await fn(); return 200; } catch (e) { retur
     }
   }
 
+  // ---------- la VM : la copie par SSH déplacée une fois dans le dossier de Cortex ----------
+  {
+    const mig = fs.readFileSync(path.join(repo, 'scripts', 'vm', 'relay-migrate.sh'), 'utf8');
+    assert.ok(!mig.includes('\r'), 'fins de ligne Unix');
+    assert.match(mig, /\[ -L "\$link" \] \|\| continue/, 'idempotent : seulement tant que le lien est là');
+    assert.match(mig, /\/srv\/cortex-ecole\/\*\)/, 'seulement une copie de /srv/cortex-ecole');
+    assert.match(mig, /rm "\$link" && mv "\$target" "\$link"/); assert.match(mig, /chown -R cortex:cortex "\$link"/);
+    assert.ok(!/rm -rf|rm -r /.test(mig), 'ne supprime jamais un dossier');
+    const setup = fs.readFileSync(path.join(repo, 'scripts', 'vm', 'setup.sh'), 'utf8');
+    assert.match(setup, /bash \/home\/cortex\/cortex\/scripts\/vm\/relay-migrate\.sh/);
+    assert.ok(!/chown[^\n]*ubuntu[^\n]*cortex-ecole\/OneDrive/.test(setup));
+    if (process.platform !== 'win32') for (const f of ['relay-migrate.sh', 'setup.sh']) require('child_process').execFileSync('bash', ['-n', path.join(repo, 'scripts', 'vm', f)]);
+    // les anciens scripts disent qu'ils sont remplacés ; le guide et la recette parlent de la nouvelle méthode
+    for (const f of ['onedrive-ecole-sync.ps1', 'outlook-pc-sync.ps1']) assert.match(fs.readFileSync(path.join(repo, 'scripts', f), 'utf8').slice(0, 600), /ANCIENNE M.THODE/);
+    assert.match(fs.readFileSync(path.join(repo, 'scripts', 'vm', 'README.md'), 'utf8'), /## Copies depuis les PC/);
+    assert.match(fs.readFileSync(path.join(repo, 'docs', 'RECETTE.md'), 'utf8'), /Copies de ce PC/);
+  }
+
   console.log('test_relay OK');
   process.exit(process.exitCode || 0);
 })().catch((e) => { console.error(e); process.exit(1); });
