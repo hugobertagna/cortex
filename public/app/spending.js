@@ -1,7 +1,7 @@
 // Mes Dépenses (l'appli de budget de l'utilisateur) dans la page du PC : sa clé dans la fenêtre Comptes (#accSpend)
 // et le bloc « Dépenses trouvées dans tes mails » de l'accueil (#dashSpendBlock), dont les cartes viennent de
 // public/spending-view.js. Rien ne part sans le clic « Ajouter à Mes Dépenses » (lib/routes/spending.js).
-const spendState = { data: null, more: false, seq: 0 };
+const spendState = { data: null, more: false, all: false, seq: 0 };
 const SPEND_FIRST = 6; // cartes montrées avant « Voir les autres »
 
 // ---------- la clé, dans la fenêtre Comptes ----------
@@ -59,7 +59,8 @@ async function spendingBlock({ fresh = false } = {}) {
   const block = $('#dashSpendBlock');
   const seq = ++spendState.seq;
   let d;
-  try { d = await api('/api/spending' + (fresh ? '?fresh=1' : '')); } catch { if (seq === spendState.seq) block.classList.add('hidden'); return; }
+  const query = [fresh ? 'fresh=1' : '', spendState.all ? 'all=1' : ''].filter(Boolean).join('&');
+  try { d = await api('/api/spending' + (query ? '?' + query : '')); } catch { if (seq === spendState.seq) block.classList.add('hidden'); return; }
   if (seq !== spendState.seq) return;
   spendState.data = d;
   if (!d.account?.connected) { block.classList.add('hidden'); return; }
@@ -81,6 +82,9 @@ function drawSpending() {
   const rest = d.cards.length - shown.length;
   $('#dashSpendMore').classList.toggle('hidden', rest <= 0);
   $('#dashSpendMore').textContent = `Voir les ${rest} autres`;
+  // toute la boîte est relue ; les cartes de plus de deux mois ne viennent qu'au clic
+  $('#dashSpendOld').classList.toggle('hidden', !d.older);
+  $('#dashSpendOld').textContent = d.older > 1 ? `Voir aussi les ${d.older} dépenses de plus de deux mois` : 'Voir aussi la dépense de plus de deux mois';
   const likely = $('#dashSpendLikely');
   likely.classList.toggle('hidden', !d.likely.length);
   likely.querySelector('summary').textContent = `Probablement déjà dans Mes Dépenses (${d.likely.length})`;
@@ -88,6 +92,7 @@ function drawSpending() {
 }
 window.CortexSpending?.wire($('#dashSpendBlock'), () => spendState.data || {});
 $('#dashSpendMore').addEventListener('click', () => { spendState.more = true; drawSpending(); });
+$('#dashSpendOld').addEventListener('click', () => { spendState.all = true; spendState.more = true; spendingBlock(); });
 $('#dashSpendScan').addEventListener('click', async (e) => {
   const b = e.currentTarget;
   b.disabled = true;
