@@ -121,6 +121,21 @@ le copie alors vers le serveur, **dans un seul sens** (PC → serveur), toutes l
   lance `scripts/onedrive-ecole-sync.ps1` toutes les 15 minutes et à l'ouverture de session (par SSH, Tailscale).
   Journal : `%USERPROFILE%\.cortex\ecole-sync.log`. Pour arrêter : supprimer la tâche dans le Planificateur.
 
+### Les mails d'une école (par l'Outlook classique du PC)
+
+Même blocage pour la messagerie (Thunderbird compris) : seul Outlook, logiciel de Microsoft, y a droit. Les boîtes
+ajoutées dans l'**Outlook classique** du PC sont lues par `scripts/outlook-pc-sync.ps1` (tâche planifiée
+« Cortex - Outlook du PC », toutes les 2 minutes, seulement quand Outlook est ouvert) :
+
+- les nouveaux mails (boîte de réception et envoyés) partent en JSON vers `/srv/cortex-ecole/mail/<adresse>/` ;
+  le serveur crée tout seul un compte « Outlook du PC » par adresse et relit ce dossier toutes les 2 minutes ;
+- ce que Cortex écrit (réponse, brouillon) va dans `/srv/cortex-ecole/outbox/` ; le PC l'envoie par Outlook (une
+  réponse reste dans la conversation du mail d'origine), puis l'efface. Pas de pièce jointe par ce chemin.
+
+Dossiers, une fois : `sudo install -d -o ubuntu -g cortex -m 2750 /srv/cortex-ecole/mail` et
+`sudo install -d -o cortex -g ubuntu -m 2770 /srv/cortex-ecole/outbox`. Journal du PC :
+`%USERPROFILE%\.cortex\outlook-pc\sync.log` ; un envoi impossible est mis de côté dans `...\outlook-pc\echecs`.
+
 ## Mises à jour automatiques
 
 `cortex-update.timer` lance `scripts/vm/update.sh` toutes les 15 minutes : nouvelle version de la branche suivie →

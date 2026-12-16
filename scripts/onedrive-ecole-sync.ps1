@@ -1,4 +1,4 @@
-# Copie le OneDrive de l'école (synchronisé sur ce PC par l'appli OneDrive de
+﻿# Copie le OneDrive de l'école (synchronisé sur ce PC par l'appli OneDrive de
 # Windows) vers le serveur Cortex, dans un seul sens : PC -> serveur.
 # Le serveur ne touche jamais au OneDrive de l'école. Lancé toutes les 15 min
 # par la tâche planifiée « Cortex – OneDrive école » (voir scripts/vm/README.md).
