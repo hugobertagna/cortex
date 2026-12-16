@@ -36,6 +36,7 @@ const REFUSED = [
   ['POST', '/api/reminders/shown', { id: 'x' }, 'Seule la page montre les rappels.'],
   ['POST', '/api/reminders/settings', { on: false }, "Seul l'utilisateur règle ses rappels."],
   ['POST', '/api/flashcards/review', { note: 'Idées', key: 'x', grade: 'easy' }, "Seul l'utilisateur révise ses fiches : l'assistant en prépare sur une carte « Note »."],
+  ['POST', '/api/flashcards/aside', { deck: 'maths', aside: true }, "Seul l'utilisateur met un paquet de côté ou le reprend."],
   ['POST', '/api/daily', { date: '2026-12-25' }, "L'assistant ne crée pas de note du jour : il propose une note sur une carte."],
   ['POST', '/api/capture', { text: 'écrit par le modèle' }, "L'assistant n'écrit pas de note rapide : il propose une note sur une carte."],
   ['POST', '/api/capture/photo', { data: 'iVBORw0KGgo=' }, "L'assistant n'ajoute pas de photo au journal : seul l'utilisateur en prend une."],

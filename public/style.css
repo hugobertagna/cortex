@@ -577,6 +577,11 @@ kbd { font: 10.5px var(--mono); color: var(--fg3); border: 1px solid var(--line2
 .fcrow .xtitle { cursor: default; font-weight: 500; }
 .fcrow .xtitle:hover { text-decoration: none; }
 .fcrow .btn-ghost:disabled { opacity: .45; cursor: default; }
+.fcrow [data-fc-aside] { color: var(--muted); }
+.fcrow [data-fc-aside]:hover, .fcrow [data-fc-aside]:focus-visible { color: var(--fg); }
+.dash-aside { margin: 6px 0 0; padding: 0 6px 0 10px; color: var(--muted); font-size: 12.5px; line-height: 1.7; }
+.dash-aside .link-btn { padding: 1px 4px; color: var(--fg2); text-decoration: underline; text-underline-offset: 3px; }
+.dash-aside .link-btn:hover { color: var(--fg); }
 .acc-box.fc-box { width: min(680px, calc(100vw - 32px)); }
 .fc-box .hist-head { gap: 10px; }
 .fc-box .hist-head h3 { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
