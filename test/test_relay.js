@@ -215,6 +215,135 @@ const status = async (fn) => { try { await fn(); return 200; } catch (e) { retur
     } finally { srv2.close(); srv2.server.closeAllConnections?.(); }
   }
 
+  // ---------- le côté PC (lib/relay-client.js) contre le serveur d'essai ----------
+  {
+    const client = require(repo + '/lib/relay-client');
+    const pcmail = require(repo + '/lib/pcmail');
+    const base = path.join(scratch, 'client');
+    const vaultDir = path.join(base, 'vault'); fs.mkdirSync(vaultDir, { recursive: true }); fs.writeFileSync(path.join(vaultDir, 'Note.md'), '# Note\n');
+    const env = { CORTEX_RELAY_ROOT: path.join(base, 'home'), CORTEX_PCMAIL_LEGACY: '' };
+    const before = Object.fromEntries(Object.keys(env).map((k) => [k, process.env[k]])); Object.assign(process.env, env);
+    const srv = await require(repo + '/server').startServer({ vaultDir, port: 0, fallbackPort: false, log: () => {} });
+    const origin = `http://127.0.0.1:${srv.port}`;
+    const puts = [];
+    let trip = null; // (method, p, n° du PUT) → true : la réponse est perdue après que le serveur a reçu
+    const call = async (method, p, { json, body, query } = {}) => {
+      if (method === 'PUT') puts.push(query.rel + '@' + query.offset);
+      const r = await fetch(origin + p + (query ? '?' + new URLSearchParams(query) : ''), { method, headers: { 'X-Cortex': '1', ...(json ? { 'Content-Type': 'application/json' } : {}) }, body: json ? JSON.stringify(json) : body });
+      let j = null; try { j = await r.json(); } catch { /* vide */ }
+      if (trip && trip(method, p, puts.length)) throw new Error('réseau coupé');
+      return { status: r.status, json: j };
+    };
+    try {
+      const id = 'pcclient1';
+      await call('POST', '/api/relay/enroll', { json: { id, name: 'PC-MAISON' } });
+      // ce que le PC a : seulement les OneDrive d'un organisme, jamais le personnel ni un autre cloud
+      assert.deepStrictEqual(client.detect({ roots: { onedrive: 'C:\\U\\OneDrive', 'onedrive:ECOLE': 'C:\\U\\OneDrive - ECOLE', gdrive: 'G:\\Mon Drive' }, outlookInstalled: true }),
+        { onedrive: [{ org: 'ECOLE', path: 'C:\\U\\OneDrive - ECOLE' }], outlook: true });
+      assert.deepStrictEqual(client.detect({ roots: {}, outlookInstalled: false }), { onedrive: [], outlook: false });
+
+      const src = path.join(base, 'OneDrive - ECOLE'); const dest = path.join(base, 'home', 'OneDrive - ECOLE');
+      const w = (rel, data) => { fs.mkdirSync(path.dirname(path.join(src, rel)), { recursive: true }); fs.writeFileSync(path.join(src, rel), data); };
+      const long = Buffer.from(Array.from({ length: 3000 }, (_, i) => i % 251));
+      w('a.txt', 'A'); w('sous/b.txt', long); w('~$verrou.docx', 'x'); w('desktop.ini', 'x'); w('t.tmp', 'x'); w('enligne.pdf', 'jamais lu'); w('gros.bin', 'g'); w('vide.txt', '');
+      const listed = await client.listFiles(src);
+      assert.deepStrictEqual(listed.map((f) => f.rel).sort(), ['a.txt', 'enligne.pdf', 'gros.bin', 'sous/b.txt', 'vide.txt']);
+      assert.strictEqual(listed.find((f) => f.rel === 'sous/b.txt').size, 3000);
+      if (process.platform !== 'win32') { // un lien qui sort du dossier : jamais suivi, jamais listé
+        fs.symlinkSync(vaultDir, path.join(src, 'lien')); fs.symlinkSync(path.join(vaultDir, 'Note.md'), path.join(src, 'lien.md'));
+        assert.ok(!(await client.listFiles(src)).some((f) => f.rel.startsWith('lien')));
+      }
+      const reads = []; const asked = [];
+      const open = (file, o) => { reads.push(path.basename(file)); return fs.createReadStream(file, o); };
+      const isCloudOnly = async (files) => { asked.push(...files); return new Set(files.filter((f) => f.endsWith('enligne.pdf'))); };
+      const stat = async (file) => { const st = await fs.promises.lstat(file); if (file.endsWith('gros.bin')) Object.defineProperty(st, 'size', { value: MAX_FILE + 1 }); return st; };
+      const run1 = () => client.oneDrivePass({ call, id, org: 'ECOLE', root: src, isCloudOnly, open, stat, chunk: 1024 });
+      const res = await run1();
+      assert.deepStrictEqual(walk(dest).sort(), ['a.txt', 'sous/b.txt', 'vide.txt']);
+      assert.strictEqual(res.ok, true, res.detail); assert.strictEqual(res.skipped, 1); assert.strictEqual(res.files, 3); assert.strictEqual(res.bytes, 3001);
+      assert.ok(!reads.includes('enligne.pdf'), 'un fichier « en ligne uniquement » : jamais ouvert'); assert.ok(!reads.includes('gros.bin'));
+      assert.ok(fs.readFileSync(path.join(dest, 'sous', 'b.txt')).equals(long), 'trois morceaux, contenu exact');
+      assert.deepStrictEqual(puts.filter((x) => x.startsWith('sous/')), ['sous/b.txt@0', 'sous/b.txt@1024', 'sous/b.txt@2048']);
+      const state = (await call('GET', '/api/relay/pcs')).json.pcs[0].onedrive.ECOLE;
+      assert.strictEqual(state.ok, true); assert.strictEqual(state.skipped, 1);
+      // second passage sans changement : rien n'est renvoyé
+      puts.length = 0; reads.length = 0; await run1();
+      assert.deepStrictEqual(puts, []); assert.deepStrictEqual(reads, []);
+      // supprimé sur le PC → supprimé sur le serveur ; modifié → renvoyé
+      fs.rmSync(path.join(src, 'a.txt')); const later = new Date(Date.now() + 5000); w('vide.txt', 'plus vide'); fs.utimesSync(path.join(src, 'vide.txt'), later, later);
+      await run1();
+      assert.deepStrictEqual(walk(dest).sort(), ['sous/b.txt', 'vide.txt']); assert.strictEqual(fs.readFileSync(path.join(dest, 'vide.txt'), 'utf8'), 'plus vide');
+      // la réponse du 2e morceau se perd : repris là où le serveur en est, contenu exact
+      const long2 = Buffer.from(Array.from({ length: 2500 }, (_, i) => (i * 7) % 253)); w('coupe.bin', long2);
+      puts.length = 0; let cut = false; trip = (m2, p2, n) => { if (m2 === 'PUT' && n === 2 && !cut) { cut = true; return true; } return false; };
+      const r3 = await run1(); trip = null;
+      assert.strictEqual(r3.ok, true, r3.detail); assert.ok(fs.readFileSync(path.join(dest, 'coupe.bin')).equals(long2)); assert.ok(cut);
+      // le serveur injoignable : un passage raté, dit, sans exception
+      trip = () => true; const r4 = await run1(); trip = null;
+      assert.strictEqual(r4.ok, false); assert.match(r4.detail, /serveur/);
+      // les attributs illisibles : rien n'est lu (jamais « local par défaut »)
+      w('neuf.txt', 'n'); reads.length = 0;
+      const r5 = await client.oneDrivePass({ call, id, org: 'ECOLE', root: src, isCloudOnly: async () => { throw new Error('PowerShell absent'); }, open, stat, chunk: 1024 });
+      assert.strictEqual(r5.ok, false); assert.deepStrictEqual(reads, []); assert.ok(!fs.existsSync(path.join(dest, 'neuf.txt')));
+      assert.strictEqual((await call('GET', '/api/relay/pcs')).json.pcs[0].onedrive.ECOLE.ok, false);
+      // le dossier disparu (disque débranché, OneDrive déconnecté) : rien n'est supprimé sur le serveur
+      const r6 = await client.oneDrivePass({ call, id, org: 'ECOLE', root: path.join(base, 'absent'), isCloudOnly, open, stat });
+      assert.strictEqual(r6.ok, false); assert.ok(fs.existsSync(path.join(dest, 'sous', 'b.txt')));
+
+      // ---------- Outlook, avec un faux script ----------
+      const dir = path.join(base, 'outlook-pc'); const outbox = path.join(require(repo + '/lib/items').dataDir(vaultDir), 'relay', 'outbox');
+      const ran = []; let probe = { code: 0, out: JSON.stringify({ open: true, addresses: ['A@ecole.fr'] }) }; let sendResult = { ok: true, detail: '' }; let batch = 0;
+      const run = async (mode) => {
+        ran.push(mode);
+        if (mode === 'Probe') return probe;
+        if (mode === 'Read') { fs.mkdirSync(path.join(dir, 'out', 'a@ecole.fr'), { recursive: true }); fs.writeFileSync(path.join(dir, 'out', 'a@ecole.fr', `lot${++batch}.jsonl`), '{"key":"k' + batch + '"}\n'); return { code: 0, out: '' }; }
+        for (const f of fs.readdirSync(path.join(dir, 'outbox')).filter((x) => x.endsWith('.json') && !x.endsWith('.result.json'))) if (sendResult) fs.writeFileSync(path.join(dir, 'outbox', f.replace(/\.json$/, '.result.json')), JSON.stringify(sendResult));
+        return { code: 0, out: '' };
+      };
+      const acct = { id: 'acc1', user: 'a@ecole.fr' };
+      const mail = (subject) => pcmail.queue({ acct, msg: { to: ['x@y.fr'], subject, body: 'b' }, send: true, outbox }).file;
+      const sends = () => ran.filter((x) => x === 'Send').length;
+      const pass = () => client.outlookPass({ call, id, run, dir });
+      const n1 = mail('Un');
+      const o1 = await pass();
+      assert.deepStrictEqual({ ok: o1.ok, read: o1.read, sent: o1.sent, addresses: o1.addresses }, { ok: true, read: 1, sent: 1, addresses: ['a@ecole.fr'] });
+      const inboxFile = path.join(require(repo + '/lib/items').dataDir(vaultDir), 'relay', 'mail', 'a@ecole.fr', 'pcclient1-lot1.jsonl');
+      assert.ok(fs.existsSync(inboxFile)); assert.deepStrictEqual(fs.readdirSync(path.join(dir, 'out', 'a@ecole.fr')), [], 'un lot parti est effacé du PC');
+      assert.ok(!fs.existsSync(path.join(dir, 'outbox')), 'rien ne reste à envoyer'); assert.strictEqual(sends(), 1);
+      assert.ok(JSON.parse(fs.readFileSync(path.join(dir, 'sent.json'), 'utf8')).includes(n1));
+      assert.deepStrictEqual((await call('GET', '/api/relay/pcs')).json.unsent, []);
+      // mail redonné et déjà noté : Outlook l'a envoyé, la confirmation s'est perdue → confirmé au passage suivant, sans second envoi
+      const n2 = mail('Deux');
+      trip = (m2, p2) => p2 === '/api/relay/outbox/done'; const o2 = await pass(); trip = null;
+      assert.strictEqual(o2.ok, false); assert.strictEqual(sends(), 2); assert.ok(JSON.parse(fs.readFileSync(path.join(dir, 'sent.json'), 'utf8')).includes(n2));
+      const o3 = await pass();
+      assert.strictEqual(o3.ok, true, o3.detail); assert.strictEqual(sends(), 2, 'jamais envoyé deux fois');
+      assert.deepStrictEqual((await call('POST', '/api/relay/outbox/take', { json: { id, addresses: ['a@ecole.fr'] } })).json.mails, []);
+      // un échec dit par Outlook : gardé sur le serveur pour « Mes PC », jamais renvoyé seul
+      mail('Trois'); sendResult = { ok: false, detail: 'compte absent' }; await pass(); sendResult = { ok: true, detail: '' };
+      const un = (await call('GET', '/api/relay/pcs')).json.unsent;
+      assert.strictEqual(un.length, 1); assert.strictEqual(un[0].state, 'failed'); assert.strictEqual(un[0].detail, 'compte absent');
+      const s3 = sends(); await pass(); assert.strictEqual(sends(), s3, "un échec n'est pas réessayé seul");
+      // le script s'arrête sans rien dire d'un mail : on ne sait pas → échec montré, jamais un second envoi automatique
+      mail('Quatre'); sendResult = null; await pass(); sendResult = { ok: true, detail: '' };
+      assert.strictEqual((await call('GET', '/api/relay/pcs')).json.unsent.length, 2);
+      // Outlook fermé : dit au serveur, rien d'autre
+      probe = { code: 3, out: '' }; ran.length = 0;
+      const o5 = await pass();
+      assert.deepStrictEqual({ ok: o5.ok, detail: o5.detail }, { ok: true, detail: 'Outlook fermé' }); assert.deepStrictEqual(ran, ['Probe']);
+      assert.strictEqual((await call('GET', '/api/relay/pcs')).json.pcs[0].outlook.detail, 'Outlook fermé');
+      // le script en panne : un passage raté
+      probe = { code: 1, out: 'boum' }; const o6 = await pass();
+      assert.strictEqual(o6.ok, false); assert.strictEqual((await call('GET', '/api/relay/pcs')).json.pcs[0].outlook.ok, false);
+    } finally { srv.close(); srv.server.closeAllConnections?.(); for (const [k, v] of Object.entries(before)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; } }
+    // le script Outlook : sans accent (PowerShell 5.1 lit un fichier sans BOM dans la page de codes du PC), ni ssh ni rclone, jamais d'ouverture d'Outlook
+    const ps = fs.readFileSync(path.join(repo, 'lib', 'win', 'outlook-relay.ps1'));
+    assert.ok(ps.every((b) => b < 128), 'ASCII seulement');
+    const pst = ps.toString();
+    assert.ok(!/rclone|ssh|New-Object -ComObject Outlook|CreateObject/i.test(pst)); assert.match(pst, /GetActiveObject\('Outlook\.Application'\)/); assert.match(pst, /exit 3/);
+    for (const m2 of ['Probe', 'Read', 'Send']) assert.ok(pst.includes(`'${m2}'`), m2);
+  }
+
   console.log('test_relay OK');
   process.exit(process.exitCode || 0);
 })().catch((e) => { console.error(e); process.exit(1); });
