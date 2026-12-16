@@ -110,35 +110,105 @@ async function renderFavorite() {
     const { favorite, chosen, writable } = await api('/api/calendar/favorite');
     box.classList.remove('hidden');
     const name = (c) => (c.label === c.of ? c.label : `${c.label} (${c.of})`);
-    if (!writable.length) { box.textContent = 'Aucun agenda modifiable : connecte iCloud, Agenda Google ou Outlook pour que Cortex y ajoute les rendez-vous de tes mails.'; return; }
-    if (writable.length === 1) { box.innerHTML = `Cortex ajoute les rendez-vous trouvés dans tes mails dans « <b>${esc(name(writable[0]))}</b> ».`; return; }
+    box.classList.toggle('warn', !writable.length || (writable.length > 1 && !chosen));
+    if (!writable.length) { box.textContent = 'Aucun agenda où écrire : branche iCloud, Google ou Outlook pour que Cortex y ajoute les rendez-vous trouvés dans tes mails.'; return; }
+    if (writable.length === 1) { box.innerHTML = `Les rendez-vous trouvés dans tes mails vont dans « <b>${esc(name(writable[0]))}</b> ».`; return; }
     const same = (c, f) => f && c.account === f.account && (f.id ? c.id === f.id : c.calendar === f.calendar);
-    box.innerHTML = `<label>Agenda où Cortex ajoute les rendez-vous de tes mails :
+    box.innerHTML = `<label>${chosen ? '' : '⚠ À choisir : '}Les rendez-vous trouvés dans tes mails vont dans
       <select id="accFavSel">${chosen ? '' : '<option value="">Choisis un agenda…</option>'}${writable.map((c, i) => `<option value="${i}"${same(c, chosen || favorite) ? ' selected' : ''}>${esc(name(c))}</option>`).join('')}</select></label>`;
     $('#accFavSel').onchange = async (e) => {
       const c = writable[Number(e.target.value)];
       if (!c) return;
-      try { await api('/api/calendar/favorite', { method: 'POST', body: { account: c.account, id: c.id, calendar: c.calendar } }); toast(`Les rendez-vous de tes mails iront dans « ${name(c)} »`, 3500); } catch (err) { toastError(err); }
+      try { await api('/api/calendar/favorite', { method: 'POST', body: { account: c.account, id: c.id, calendar: c.calendar } }); toast(`Les rendez-vous de tes mails iront dans « ${name(c)} »`, 3500); favKey = null; renderFavorite(); } catch (err) { toastError(err); }
     };
   } catch { box.classList.add('hidden'); favKey = null; }
 }
+// The accounts, as the user thinks of them: one card per Google address (its mails, agenda and Drive, each a part
+// that is there ✓ or can be added ＋), one card per other account. One button in sight (the one that repairs, else
+// Synchroniser); the rest in ⋯. A dot says the state: green up to date, orange working, red something to do.
+const GPARTS = [['mail', 'gmail', 'Mails', "Ajouter les mails"], ['calendar', 'gcal', 'Agenda', "Ajouter l'agenda"], ['drive', 'google', 'Drive', 'Ajouter le Drive']];
+const nb = (k, word) => `${(k || 0).toLocaleString('fr-FR')} ${word}${k > 1 ? 's' : ''}`;
+function accCount(a) {
+  if (a.type === 'gmail') return nb(a.mails ?? a.count, 'mail');
+  if (a.type === 'google') return `${nb(a.files ?? a.count, 'fichier')}${a.truncated ? ' (liste coupée)' : ''}`;
+  if (a.type === 'outlook' && a.mails != null) return `${nb(a.mails, 'mail')}, ${nb(a.events, 'événement')}`;
+  return nb(a.events ?? a.count, 'événement');
+}
+function accSyncText(s) {
+  return s.total ? `Synchronisation… ${s.done.toLocaleString('fr-FR')} / ${s.total.toLocaleString('fr-FR')}` : s.done ? `Synchronisation… ${s.done.toLocaleString('fr-FR')} trouvés` : 'Connexion…';
+}
+// the state of a card from its accounts: err (something to do), busy (working), ok, wait (never synced yet)
+function accState3(accs) {
+  if (accs.some((a) => a.error && !a.syncing)) return 'err';
+  if (accs.some((a) => a.syncing)) return 'busy';
+  return accs.every((a) => a.lastSync) ? 'ok' : 'wait';
+}
+const btn = (act, label, { id = '', ids = '', part = '', go = false, title = '' } = {}) =>
+  `<button data-aact="${act}"${id ? ` data-aid="${esc(id)}"` : ''}${ids ? ` data-ids="${esc(ids)}"` : ''}${part ? ` data-part="${part}"` : ''}${go ? ' class="go"' : ''}${title ? ` title="${esc(title)}"` : ''}>${label}</button>`;
+const more = (items) => (items.length ? `<details class="acc-more"><summary title="Plus d'actions">⋯</summary><div class="acc-menu">${items.join('')}</div></details>` : '');
+function accCardHead(ico, title, sub, state, line) {
+  const dot = { ok: 'À jour', busy: 'En cours', err: 'À réparer', wait: 'En attente' }[state];
+  return `<span class="ico">${ico}</span><div class="main"><div class="name">${esc(title)}${sub ? `<small>${esc(sub)}</small>` : ''}</div>
+    <div class="st"><i class="dot ${state}" title="${dot}"></i>${line}</div>`;
+}
+function googleCard(user, accs) {
+  const by = Object.fromEntries(accs.map((a) => [a.type, a]));
+  const ids = accs.map((a) => a.id).join(',');
+  const any = accs[0];
+  const state = accState3(accs);
+  const last = Math.max(0, ...accs.map((a) => a.lastSync || 0));
+  const busy = accs.find((a) => a.syncing);
+  const line = busy ? esc(accSyncText(busy.syncing)) : state === 'err' ? 'Une partie ne se met plus à jour' : last ? `À jour · ${ago(last)}` : 'Première synchronisation à venir';
+  const chips = GPARTS.map(([part, type, name, add]) => {
+    const a = by[type];
+    if (!a) return btn('gadd', `＋ ${add}`, { id: any.id, part, title: `Brancher ${name.toLowerCase()} de ${user}, par la connexion Google` });
+    const k = a.type === 'gmail' ? a.mails ?? a.count : a.type === 'gcal' ? a.events ?? a.count : a.files ?? a.count;
+    return `<span class="acc-chip${a.error && !a.syncing ? ' err' : ''}" title="${esc(a.error || accCount(a))}">${a.error && !a.syncing ? '⚠' : '✓'} ${name} <b>${(k || 0).toLocaleString('fr-FR')}</b></span>`;
+  }).join('');
+  const relogin = accs.find((a) => a.relogin);
+  const pw = by.gmail && !by.gmail.clientKind ? by.gmail : null; // the box still by its app password
+  const errs = accs.filter((a) => a.error && !a.syncing).map((a) => `<div class="st err">⚠ ${esc(GPARTS.find((p) => p[1] === a.type)?.[2] || '')} : ${esc(a.error)}</div>`).join('');
+  const action = relogin ? btn('reconnect', 'Reconnecter', { id: relogin.id, go: true })
+    : pw?.renew ? btn('renew', 'Changer le mot de passe', { id: pw.id, go: true })
+      : btn('syncall', 'Synchroniser', { ids, ...(busy ? {} : {}) });
+  const menu = [
+    ...(accs.some((a) => a.clientKind) && !relogin ? [btn('reconnect', 'Reconnecter le compte Google', { id: accs.find((a) => a.clientKind).id })] : []),
+    ...GPARTS.filter(([, type]) => by[type]).map(([, type, name]) => btn('remove', `Retirer ${name === 'Mails' ? 'les mails' : name === 'Agenda' ? "l'agenda" : 'le Drive'}`, { id: by[type].id })),
+    btn('removeall', 'Retirer ce compte', { ids }),
+  ];
+  return `<div class="acc-item acc-card" data-aid="${esc(any.id)}">${accCardHead('G', user, '', state, line)}
+    <div class="acc-chips">${chips}</div>
+    ${pw ? `<div class="acc-note">Mails par mot de passe d'application ${btn('gadd', 'Passer à la connexion Google', { id: pw.id, part: 'mail' })}</div>` : ''}${errs}
+    ${busy?.syncing?.total ? `<div class="bar"><i style="width:${Math.round((busy.syncing.done / busy.syncing.total) * 100)}%"></i></div>` : ''}</div>
+    <div class="acc-acts">${busy ? '' : action}${more(menu)}</div></div>`;
+}
+function otherCard(a) {
+  const s = a.syncing;
+  const state = accState3([a]);
+  const line = s ? esc(accSyncText(s)) : a.shownBy ? `Aussi lu par la connexion Google (« ${esc(a.shownBy)} ») : montré une seule fois, tu peux retirer ce lien`
+    : a.lastSync ? `${esc(accCount(a))} · ${ago(a.lastSync)}${a.type === 'outlook' && !a.write ? ' · lecture seule' : ''}` : 'Première synchronisation à venir';
+  const action = a.relogin ? btn('reconnect', 'Reconnecter', { id: a.id, go: true })
+    : a.renewable && a.error ? btn('renew', a.renewable === 'url' ? 'Changer le lien' : 'Changer le mot de passe', { id: a.id, go: true })
+      : btn('sync', 'Synchroniser', { id: a.id });
+  const menu = [
+    ...(a.relogin === false ? [btn('reconnect', 'Reconnecter', { id: a.id })] : []),
+    ...(a.renewable && !a.error ? [btn('renew', a.renewable === 'url' ? 'Changer le lien' : 'Changer le mot de passe', { id: a.id })] : []),
+    btn('remove', 'Retirer', { id: a.id }),
+  ];
+  return `<div class="acc-item acc-card" data-aid="${esc(a.id)}">${accCardHead(ACC_ICON[a.type] || '•', a.label, `${a.typeLabel}${a.user && !a.label.includes(a.user) ? ' · ' + a.user : ''}`, state, line)}
+    ${a.error && !s ? `<div class="st err">⚠ ${esc(a.error)}</div>` : ''}${s && s.total ? `<div class="bar"><i style="width:${Math.round((s.done / s.total) * 100)}%"></i></div>` : ''}</div>
+    <div class="acc-acts">${s ? '' : action}${more(menu)}</div></div>`;
+}
 function renderAccounts() {
   const list = accState.list;
-  $('#accList').innerHTML = list.length ? list.map((a) => {
-    const s = a.syncing;
-    const n = (k, word) => `${k.toLocaleString('fr-FR')} ${word}${k > 1 ? 's' : ''}`;
-    const what = a.type === 'gmail' ? 'mails' : a.type === 'google' ? 'fichiers' : 'événements';
-    const counts = a.type === 'outlook' && a.mails != null ? `${n(a.mails, 'mail')}, ${n(a.events, 'événement')}`
-      : a.type === 'google' ? `${n(a.files ?? a.count, 'fichier')}${a.mine ? '' : ' partagés avec toi'}${a.truncated ? ' (liste coupée : le Drive en contient davantage)' : ''}` : n(a.count, what.slice(0, -1));
-    // total unknown (the Drive is walked folder by folder): what was found so far, not « connexion » for minutes
-    const st = s ? `Synchronisation… ${s.total ? `${s.done.toLocaleString('fr-FR')} / ${s.total.toLocaleString('fr-FR')} nouveaux ${what}` : s.done ? `${s.done.toLocaleString('fr-FR')} ${what} trouvés` : 'connexion'}`
-      : a.error ? `⚠ ${a.error}` : a.shownBy ? `Cet agenda est aussi connecté par Google (« ${a.shownBy} ») : ses événements ne sont montrés qu'une fois, par la connexion Google. Tu peux retirer ce lien.`
-        : a.lastSync ? `À jour · ${counts} · ${ago(a.lastSync)}${a.type === 'outlook' && !a.write ? ' · lecture seule : reconnecte ce compte (Ajouter → Outlook) pour envoyer des mails et modifier l\'agenda' : ''}` : 'En attente de la première synchro';
-    return `<div class="acc-item" data-aid="${esc(a.id)}"><span class="ico">${ACC_ICON[a.type] || '•'}</span>
-      <div class="main"><div class="name">${esc(a.label)}<small>${esc(a.typeLabel)}${a.user ? ' · ' + esc(a.user) : ''}</small></div>
-      <div class="st ${a.error && !s ? 'err' : ''}">${esc(st)}</div>${s && s.total ? `<div class="bar"><i style="width:${Math.round((s.done / s.total) * 100)}%"></i></div>` : ''}</div>
-      ${(a.type === 'gmail' || (a.clientKind && a.type !== 'outlook')) && !s ? '<button data-aact="upgrade" title="Ajouter les mails, l\'agenda ou le Drive de cette adresse, par une seule connexion Google">Mettre à jour</button>' : ''}${a.relogin !== undefined && !s ? `<button data-aact="reconnect"${a.relogin ? ' class="go"' : ''}>Reconnecter</button>` : ''}${a.renewable && a.error && !s ? `<button data-aact="renew"${a.renew ? ' class="go"' : ''}>${a.renewable === 'url' ? 'Changer le lien' : 'Changer le mot de passe'}</button>` : ''}<button data-aact="sync" ${s ? 'disabled' : ''}>Synchroniser</button><button data-aact="remove">Retirer</button></div>`;
-  }).join('') : '<div class="acc-empty">Aucun compte connecté. Branche tes mails et tes agendas : l\'assistant pourra répondre à « qu\'est-ce que j\'ai demain ? » ou « est-ce que j\'ai reçu la facture de… ».</div>';
+  const google = new Map(); // address -> its accounts (mails, agenda, Drive)
+  const others = [];
+  for (const a of list) {
+    if (['gmail', 'gcal', 'google'].includes(a.type) && a.user) { const k = a.user.toLowerCase(); if (!google.has(k)) google.set(k, []); google.get(k).push(a); } else others.push(a);
+  }
+  $('#accList').innerHTML = list.length ? [...[...google.values()].map((accs) => googleCard(accs[0].user, accs)), ...others.map(otherCard)].join('')
+    : '<div class="acc-empty">Aucun compte branché. Branche tes mails et tes agendas : l\'assistant pourra répondre à « qu\'est-ce que j\'ai demain ? » ou « est-ce que j\'ai reçu la facture de… ».</div>';
+  $('#accAdd').classList.toggle('open', !list.length || $('#accAdd').classList.contains('open'));
   renderFavorite();
 }
 function renderAccForm() {
@@ -335,6 +405,7 @@ async function openAccounts() {
   renderAccForm();
 }
 $('#actAccounts').addEventListener('click', openAccounts);
+$('#accAddOpen').addEventListener('click', () => { $('#accAdd').classList.add('open'); $('#accAdd').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); });
 // le téléphone (« Ce que voit Cortex » → Ajouter ou reconnecter un compte) ouvre la page complète sur les comptes
 if (location.hash === '#comptes') { history.replaceState(null, '', location.pathname); setTimeout(openAccounts, 300); }
 $('#accTypes').addEventListener('click', (e) => { const b = e.target.closest('[data-acc]'); if (b) { accState.kind = b.dataset.acc; accState.upgrade = null; renderAccForm(); } });
@@ -383,8 +454,19 @@ $('#accForm').addEventListener('submit', async (e) => {
 $('#accList').addEventListener('click', async (e) => {
   const b = e.target.closest('[data-aact]');
   if (!b) return;
-  const id = b.closest('[data-aid]').dataset.aid;
+  b.closest('details')?.removeAttribute('open'); // the ⋯ menu closes
+  const id = b.dataset.aid || b.closest('[data-aid]').dataset.aid;
   const a = accState.list.find((x) => x.id === id);
+  const ids = (b.dataset.ids || '').split(',').filter(Boolean);
+  if (b.dataset.aact === 'syncall') { for (const x of ids) await api('/api/accounts/sync', { method: 'POST', body: { id: x } }).catch((err) => toastError(err)); return; }
+  if (b.dataset.aact === 'gadd') return upgradeAccount(id, b.dataset.part); // one part more for that Google address
+  if (b.dataset.aact === 'removeall') {
+    const who = accState.list.find((x) => ids.includes(x.id))?.user || '';
+    if (!confirm(`Retirer ${who} de Cortex ?\nSes mails, son agenda et la liste de son Drive sont effacés de Cortex (rien n'est touché chez Google).`)) return;
+    for (const x of ids) await api('/api/accounts?id=' + encodeURIComponent(x), { method: 'DELETE' }).catch((err) => toastError(err));
+    accState.list = await api('/api/accounts').catch(() => []);
+    return renderAccounts();
+  }
   if (b.dataset.aact === 'sync') await api('/api/accounts/sync', { method: 'POST', body: { id } }).catch((err) => toastError(err));
   else if (b.dataset.aact === 'reconnect') reconnectAccount(id); // Google or Microsoft ended the access
   else if (b.dataset.aact === 'upgrade') upgradeAccount(id); // more parts of that Google address
@@ -417,17 +499,24 @@ function renderHealth() {
 }
 // Google or Microsoft ended Cortex's access: the same sign-in again, in the Accounts window
 // « Mettre à jour » on a Google address: the Google form, to add its mails, its agenda or its Drive in one sign-in
-async function upgradeAccount(id) {
+// part: the one asked (« ＋ Ajouter l'agenda ») : straight to Google's page when the Google client is already known
+async function upgradeAccount(id, part) {
   if ($('#accModal').classList.contains('hidden')) await openAccounts();
   const a = accState.list.find((x) => x.id === id);
   if (!a) return;
   accState.kind = 'gall';
   accState.upgrade = id;
+  $('#accAdd').classList.add('open');
   renderAccForm();
+  if (part) $$('#accForm [name=part]').forEach((c) => { c.checked = c.value === part; });
   $('#accForm').scrollIntoView({ block: 'nearest' });
+  if (part && $('#gdFileRow')?.classList.contains('hidden')) {
+    googleSignIn({ account: id, what: part }).catch((err) => { renderAccForm(); $('#accMsg').className = 'msg err'; $('#accMsg').textContent = err.message; });
+  }
 }
 async function reconnectAccount(id) {
   if ($('#accModal').classList.contains('hidden')) await openAccounts();
+  $('#accAdd').classList.add('open'); // the sign-in shows there
   const a = accState.list.find((x) => x.id === id);
   if (!a) return;
   const failed = (err) => { renderAccForm(); $('#accMsg').className = 'msg err'; $('#accMsg').textContent = err.message; };
