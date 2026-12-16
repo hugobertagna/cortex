@@ -4,7 +4,7 @@
    the tests to come with « Prévoir les révisions », « Interroge-moi » and « Créer des fiches ».
    Flashcards (lib/flashcards.js, public/flashcards.js): the decks and what waits today, « Réviser » opens the review.
    Uses the globals of the page (public/app/, loaded before): $, $$, esc, api, toast, toastError, openNote, openAccounts, evDays, askAssistant, openReview,
-   openWeekly, weeklyTime, weeklyDefault.
+   openWeekly, weeklyTime, weeklyDefault ; CortexDashTime (public/dash-time.js) for the layout of the top row.
    « À lire » : the pages kept by « Lire plus tard » (lib/read-later.js recent, in /api/dashboard), opened as notes. */
 (() => {
   const T = window.CortexTasks;
@@ -57,6 +57,7 @@
   function renderExpenses(r) {
     const list = r?.list || [];
     $('#dashExpBlock').classList.toggle('hidden', !list.length);
+    moneyChanged();
     if (!list.length) return;
     const missing = list.reduce((s, x) => s + x.missing, 0);
     $('#dashExpCount').textContent = `≈ ${euro(r.total)} par mois`;
@@ -70,8 +71,20 @@
     }).join('');
   }
   async function expensesBlock() {
-    try { renderExpenses(await api('/api/expenses')); } catch { $('#dashExpBlock').classList.add('hidden'); }
+    try { renderExpenses(await api('/api/expenses')); } catch { $('#dashExpBlock').classList.add('hidden'); moneyChanged(); }
   }
+  // the tab « Dépenses » of the tile on the right: there when one of the two blocks of #dashMoneyModal has something
+  function moneyChanged() {
+    const has = ['#dashSpendBlock', '#dashExpBlock'].some((id) => !$(id).classList.contains('hidden'));
+    $('#dashTabMoney').classList.toggle('hidden', !has);
+    $('#dashMoreTile [data-pane="money"]').classList.toggle('hidden', !has);
+  }
+  const moneyModal = $('#dashMoneyModal');
+  $('#dashMoneyOpen').addEventListener('click', () => { moneyModal.classList.remove('hidden'); $('[data-close]', moneyModal).focus(); });
+  moneyModal.addEventListener('click', (e) => { // the bill of a recurring expense: its last mail
+    const note = e.target.closest('#dashExp [data-note]');
+    if (note) { moneyModal.classList.add('hidden'); openNote(note.dataset.note); }
+  });
   $('#dashExpRead').addEventListener('click', async (e) => {
     const b = e.currentTarget;
     b.disabled = true;
@@ -153,8 +166,8 @@
     const dueToday = open.filter((t) => t.due === td);
     const fresh = (t) => !t.done || t.doneAt === td; // a task ticked today stays in sight, to untick it
 
-    // header
-    $('#dashDate').textContent = fmt(now, { weekday: 'long', day: 'numeric', month: 'long' });
+    // header: the day in bold, the date light
+    $('#dashDate').innerHTML = `${esc(fmt(now, { weekday: 'long' }))} <span>${esc(fmt(now, { day: 'numeric', month: 'long' }))}</span>`;
     const evToday = (d.from === td ? d.events : []).filter((e) => evDays(e).includes(td));
     const next = evToday.find((e) => !e.allDay && new Date(e.end || e.start) > now);
     const sum = [];
@@ -175,6 +188,9 @@
     renderHomework(tasks.filter((t) => t.kind === 'devoir' && fresh(t)), td);
     renderTasks(tasks.filter((t) => t.kind !== 'devoir' && fresh(t)), td);
     renderProjects(d.projects || [], td);
+    // the top row without the tile of the tests or of the cards: the others take their place
+    const f = d.flashcards;
+    $('#dash .dash-grid').dataset.top = window.CortexDashTime.topLayout({ exams: Boolean((d.exams || []).length), cards: Boolean(f?.decks?.length || f?.aside?.length) });
     syncAdd();
   }
 
@@ -272,6 +288,7 @@
   // ---------- « À lire » : the 5 pages kept last (« Lire plus tard/ »), a click opens the note ----------
   function renderRead(list) {
     $('#dashReadBlock').classList.toggle('hidden', !list.length);
+    $('#dashTabRead').classList.toggle('hidden', !list.length);
     $('#dashRead').innerHTML = list.map((r) => `<div class="xrow"><span class="xwhen">${r.saved ? esc(fmt(dayOf(r.saved), { day: 'numeric', month: 'short' })) : ''}</span>`
       + `<div class="xbody"><button type="button" class="xtitle" data-note="${esc(r.id)}">${esc(r.title)}</button>${r.site ? `<span class="xdate">${esc(r.site)}</span>` : ''}</div><div class="xacts"></div></div>`).join('');
   }
@@ -340,7 +357,7 @@
 
   function renderHomework(list, td) {
     const todo = list.filter((t) => !t.done).length;
-    $('#dashHwCount').textContent = todo ? `${todo} à faire` : '';
+    $('#dashHwCount').textContent = todo ? String(todo) : ''; // the tab « Devoirs · n »
     if (!list.length) {
       $('#dashHomework').innerHTML = empty('Aucun devoir en attente. Écris par exemple <code>Maths : exercices 12 à 15 pour jeudi</code> dans la barre du haut, ou demande-le à l\'assistant.');
       return;
@@ -355,7 +372,7 @@
 
   function renderTasks(list, td) {
     const todo = list.filter((t) => !t.done).length;
-    $('#dashTasksCount').textContent = todo ? `${todo} à faire` : '';
+    $('#dashTasksCount').textContent = todo ? String(todo) : ''; // the tab « Tâches · n »
     if (!list.length) {
       $('#dashTasks').innerHTML = empty('Rien à faire. Toute case à cocher de tes notes (<code>- [ ] appeler le garage</code>) apparaît ici, où qu\'elle soit.');
       return;
@@ -555,6 +572,11 @@
     }
     pickDue(k === 'today' ? today() : k === 'tomorrow' ? T.ymd(T.addDays(new Date(), 1)) : k === 'saturday' ? nextDow(6) : k === 'monday' ? nextDow(1) : null);
   });
+  // the options of the quick add stay open while its date is picked in the popover
+  pop.addEventListener('toggle', (e) => $('#dashAdd').classList.toggle('pick', e.newState === 'open' && st.pop?.mode === 'add'));
+  // the decks of flashcards (« Paquets », popovertarget): under their button
+  const decks = $('#dashDecks');
+  decks.addEventListener('toggle', (e) => { if (e.newState === 'open') placeUnder(decks, $('#dashDecksBtn')); });
   $('#dashPopDate').addEventListener('change', (e) => { if (/^\d{4}-\d{2}-\d{2}$/.test(e.target.value)) pickDue(e.target.value); });
 
   // ---------- an event of the week: moved, renamed or deleted from here ----------
@@ -778,6 +800,7 @@
     shown(visible) { st.visible = visible; if (visible) load(); },
     changed() { if (st.visible) reload(); else st.stale = true; },
     health(list) { troubles = list || []; renderHealth(); },
+    moneyChanged, // public/app/spending.js, after each drawing of #dashSpendBlock
   };
   syncAdd();
   if (!$('#emptyView').classList.contains('hidden')) window.Dashboard.shown(true);

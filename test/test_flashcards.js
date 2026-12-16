@@ -529,6 +529,9 @@ async function inBrowser(srv) {
     const page = await ctx.newPage();
     watch(page, 'PC');
     await page.goto(srv.url + '/', { waitUntil: 'load' });
+    // the decks are in the popover of « Paquets », on the mint tile
+    await page.waitForSelector('#dashDecksBtn');
+    await page.click('#dashDecksBtn');
     await page.waitForSelector('#dashCards .fcrow');
     const rows = () => page.$$eval('#dashCards .fcrow .xtitle', (l) => l.map((x) => x.textContent));
     assert.deepStrictEqual(await rows(), ['Anglais'], 'the deck set aside is not proposed');

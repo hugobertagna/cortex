@@ -59,11 +59,12 @@ async function spendingBlock({ fresh = false } = {}) {
   const block = $('#dashSpendBlock');
   const seq = ++spendState.seq;
   let d;
-  try { d = await api('/api/spending' + (fresh ? '?fresh=1' : '')); } catch { if (seq === spendState.seq) block.classList.add('hidden'); return; }
+  try { d = await api('/api/spending' + (fresh ? '?fresh=1' : '')); } catch { if (seq === spendState.seq) { block.classList.add('hidden'); window.Dashboard?.moneyChanged(); } return; }
   if (seq !== spendState.seq) return;
   spendState.data = d;
-  if (!d.account?.connected) { block.classList.add('hidden'); return; }
+  if (!d.account?.connected) { block.classList.add('hidden'); window.Dashboard?.moneyChanged(); return; }
   block.classList.remove('hidden');
+  window.Dashboard?.moneyChanged(); // the tab « Dépenses » of the home page (public/dashboard.js)
   const err = d.error || d.account.error;
   $('#dashSpendErr').classList.toggle('hidden', !err);
   $('#dashSpendErr').textContent = err ? `${err}` : '';

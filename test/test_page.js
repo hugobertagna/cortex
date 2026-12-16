@@ -5,7 +5,7 @@
 // d'essai : rien ne part sur Internet.
 // Playwright n'est pas une dépendance de Cortex : sans lui ou sans navigateur, la suite est sautée, sauf avec
 // CORTEX_TEST_BROWSER=1 (la CI sur Linux), où c'est un échec.
-/* global document, state, openNote -- dans page.evaluate, côté page */
+/* global document, state, openNote, innerHeight, innerWidth -- dans page.evaluate, côté page */
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -33,6 +33,8 @@ w(path.join(vaultDir, 'Nuage', 'Cours.pdf'), pdfText);
 w(path.join(vaultDir, 'Nuage', 'Photo.md'), '# Photo\n\n![](n.png)\n');
 w(path.join(vaultDir, 'Nuage', 'n.png'), 'png');
 w(path.join(vaultDir, 'Projets', 'Delta.md'), '# Delta\n\nProjet lié à [[Alpha]]. #projet\n\n- [ ] Finir Delta 📅 2030-01-15\n');
+// a loaded day: 15 tasks late, under « En retard » in today's column of the week
+w(path.join(vaultDir, 'Tâches.md'), '# Tâches\n\n' + Array.from({ length: 15 }, (_, i) => `- [ ] Retard ${i + 1} 📅 2026-01-${String(i + 1).padStart(2, '0')}\n`).join(''));
 
 const t0 = Date.now();
 let step = 'démarrage';
@@ -105,6 +107,30 @@ const until = async (fn, what, ms = 5000) => {
     // a closed popover (the event window of the home page...) is never drawn: a display rule must not override it
     const shownPops = await page.evaluate(() => [...document.querySelectorAll('[popover]')].filter((e) => !e.matches(':popover-open') && e.getClientRects().length).map((e) => e.id));
     assert.deepStrictEqual(shownPops, [], 'fenêtre fermée affichée sur l\'accueil');
+    // the Studio grid on one screen at 1440 × 900, with a loaded day (15 tasks late): only today's column scrolls
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await until(() => page.evaluate(() => !document.querySelector('#dashWeek').hasAttribute('aria-busy') && document.querySelector('#dashWeek .today .trow')), 'la semaine remplie');
+    const home = await page.evaluate(() => ({
+      pageScroll: document.documentElement.scrollHeight - innerHeight,
+      tiles: [...document.querySelectorAll('#dash .tile')].filter((t) => t.offsetParent).map((t) => t.className),
+    }));
+    assert.ok(home.pageScroll <= 0, 'l\'accueil tient dans la fenêtre');
+    assert.ok(home.tiles.some((c) => c.includes('t-hero')) && home.tiles.some((c) => c.includes('t-week')), 'tuiles violette et semaine : ' + home.tiles);
+    const dashScroll = () => page.evaluate(() => { const d = document.querySelector('#dash'); return d.scrollHeight - d.clientHeight; });
+    assert.ok(await dashScroll() <= 1, 'l\'accueil ne défile pas à 1440 × 900 : ' + await dashScroll());
+    // all of them shown (« + 9 autres »): the column of the day gets longer than the tile, the page does not
+    step = 'jour chargé';
+    await page.click('#dashWeek .today [data-more="late"]');
+    await until(() => page.$$eval('#dashWeek .today .trow', (r) => r.length >= 15), 'les 15 retards dans la colonne du jour');
+    assert.ok(await dashScroll() <= 1, 'l\'accueil ne défile pas avec un jour chargé : ' + await dashScroll());
+    assert.ok(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight), 'la page ne défile pas avec un jour chargé');
+    assert.ok(await page.evaluate(() => { const b = document.querySelector('#dashWeek .today .day-body'); return b.scrollHeight > b.clientHeight; }), 'la colonne du jour défile en elle-même');
+    // a small window (or the assistant open wide): one column that scrolls, nothing wider than the window
+    step = 'petite fenêtre';
+    await page.setViewportSize({ width: 1000, height: 600 });
+    await until(async () => (await dashScroll()) > 0, 'l\'accueil défile en une colonne');
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'pas de débordement à l\'horizontale');
+    await page.setViewportSize({ width: 1440, height: 900 });
 
     step = 'cadre';
     // no label of the left bar is clipped by its button
