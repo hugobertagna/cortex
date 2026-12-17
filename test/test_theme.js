@@ -87,8 +87,11 @@ const PAIRS = [
   // Studio (home tiles and frame)
   ['--fg', '--st-tile'], ['--fg2', '--st-tile'], ['--fg', '--st-well'], ['--fg2', '--st-well'], ['--fg', '--st-app'],
   ['--on-accent', '--accent'], ['--st-pill-fg', '--st-pill'], ['--st-mint-fg', '--st-mint'], ['--high', '--st-tile'],
+  // the columns of the week (--st-well) and today's column (--st-today): hours, places, late, labels of the hours
+  ['--muted', '--st-well'], ['--ok', '--st-well'], ['--high', '--st-well'],
+  ['--fg', '--st-today'], ['--fg2', '--st-today'], ['--muted', '--st-today'], ['--ok', '--st-today'], ['--high', '--st-today'], ['--accent', '--st-today'],
 ];
-for (const n of ['--st-app', '--st-tile', '--st-line', '--st-well', '--on-accent', '--st-pill', '--st-pill-fg', '--st-mint', '--st-mint-fg', '--st-glare', '--st-shadow']) {
+for (const n of ['--st-app', '--st-tile', '--st-line', '--st-well', '--st-today', '--on-accent', '--st-pill', '--st-pill-fg', '--st-mint', '--st-mint-fg', '--st-glare', '--st-shadow']) {
   assert.ok(dark.has(n) && light.has(n), 'variable Studio ' + n);
 }
 for (const [pal, name] of [[dark, 'sombre'], [light, 'clair']]) {

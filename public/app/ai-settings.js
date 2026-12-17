@@ -227,6 +227,7 @@ function renderLearn() {
   $('#dashLearnBlock').classList.toggle('hidden', !ask.length && !s.running);
   // its band above the tiles of the home page: one line, « Voir » opens the block whole (#dashLearnModal)
   $('#dashLearnBand').hidden = !ask.length && !s.running;
+  if (!ask.length && !s.running) $('#dashLearnModal').classList.add('hidden'); // nothing left to ask: its window would stay open and empty
   $('#dashLearnLine').textContent = s.running ? `Lecture de tes documents : ${f(s.done)} / ${f(s.total)} (${pct} %)`
     : `Cortex peut lire ${n(ask.length, 'dossier', 'dossiers')} pour compléter ton profil`;
   $('#dashLearnRun').classList.toggle('hidden', !s.running);

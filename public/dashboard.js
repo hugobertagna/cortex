@@ -96,10 +96,16 @@
   function renderMoney() {
     const lines = [];
     const sp = spendState.data;
-    if (sp?.account?.connected && !$('#dashSpendBlock').classList.contains('hidden')) {
+    // a key revoked or read-only, Mes Dépenses that does not answer: said here (as #dashSpendErr in the window), a dot on the tab
+    const err = sp?.account?.connected && !$('#dashSpendBlock').classList.contains('hidden') ? sp.error || sp.account.error || '' : '';
+    if (err) lines.push(`<div class="mrow mwarn">Mes Dépenses : ${esc(err)}</div>`);
+    else if (sp?.account?.connected && !$('#dashSpendBlock').classList.contains('hidden')) {
       const n = (sp.cards || []).length;
       lines.push(`<div class="mrow msend"><b>${n ? esc(plural(n, 'dépense')) + ' à envoyer' : 'Rien à envoyer'}</b><span>Mes Dépenses</span></div>`);
     }
+    const tab = $('#dashTabMoney');
+    tab.classList.toggle('warn', Boolean(err));
+    if (err) tab.setAttribute('aria-description', 'Mes Dépenses a un problème'); else tab.removeAttribute('aria-description');
     if (!$('#dashExpBlock').classList.contains('hidden')) {
       for (const x of st.expenses?.list || []) {
         lines.push(`<div class="mrow"><span class="mname">${esc(x.name)}</span><span class="mpace">${esc(x.pace)}</span>`
@@ -472,7 +478,7 @@
       const cls = ['day', isToday && 'today', free && !isToday && 'free', ymd < td && 'past', [0, 6].includes(date.getDay()) && 'weekend', ferie && 'ferie'].filter(Boolean).join(' ');
       const head = `<span class="dnum">${date.getDate()}</span><span>${isToday ? "aujourd'hui" : fmt(date, { weekday: 'short' })}</span>`
         + (ferie ? `<span class="dferie" title="Jour férié : ${esc(ferie)}">${esc(ferie)}</span>` : '');
-      cols.push(`<div class="${cls}" data-day="${ymd}"><button type="button" class="day-head" data-open-day="${ymd}" aria-expanded="${st.openDay === ymd}" title="Ouvrir ce jour">${head}</button><div class="day-body">${body}</div></div>`);
+      cols.push(`<div class="${cls}" data-day="${ymd}"><button type="button" class="day-head" data-open-day="${ymd}" aria-controls="dashDayOpen" aria-expanded="${st.openDay === ymd}" title="Ouvrir ce jour">${head}</button><div class="day-body"${st.openDay ? ' inert' : ''}>${body}</div></div>`);
     }
     const week = $('#dashWeek');
     week.classList.toggle('shifted', !isNow);
@@ -480,7 +486,7 @@
     week.innerHTML = cols.join('');
     let hint = $('#dashNoCal');
     if (!d.calendars && !(d.events || []).length) {
-      if (!hint) { hint = document.createElement('p'); hint.id = 'dashNoCal'; hint.className = 'dash-empty'; hint.style.marginTop = '8px'; week.after(hint); }
+      if (!hint) { hint = document.createElement('p'); hint.id = 'dashNoCal'; hint.className = 'dash-empty'; hint.style.marginTop = '8px'; hint.inert = Boolean(st.openDay); week.after(hint); }
       hint.innerHTML = 'Aucun agenda connecté : tes rendez-vous Google, Outlook ou iCloud s\'afficheront ici. <button type="button" data-accounts>Connecter un agenda</button>';
     } else hint?.remove();
   }
@@ -544,7 +550,7 @@
     const html = `<div class="dopen-head"><span class="dname">${esc(weekday.charAt(0).toUpperCase() + weekday.slice(1))} <span>${esc(fmt(date, { day: 'numeric', month: 'long' }))}</span></span>`
       + `<span class="dtags">${allDay}</span><button type="button" class="link-btn" id="dashDayClose" data-day-close>Fermer</button></div>`
       + `<div class="dopen-body"><div class="frise" role="group" aria-label="${esc(`Frise du ${fmt(date, { weekday: 'long', day: 'numeric', month: 'long' })}, de ${range.from} h à ${range.to} h`)}">${hours.join('')}${blocks.join('')}${line}</div>`
-      + `<div class="dopen-todo"><div class="day-label">À faire ce jour</div>${todo}</div></div>`;
+      + `<div class="dopen-todo"><div class="dopen-label">À faire ce jour</div>${todo}</div></div>`;
     box.hidden = false;
     if (origin !== null) box.style.transformOrigin = `${origin}px 0`;
     if (html === st.dayHtml && !fresh) return; // nothing changed: the focus and the scroll stay where they are
@@ -561,9 +567,12 @@
     $('#dashDayOpen').style.top = `${Math.round(h.bottom - t.top + 8)}px`; // under the heads of the days, which stay to click
     st.openDay = ymd;
     for (const b of $$('#dashWeek .day-head')) b.setAttribute('aria-expanded', String(b === head));
+    weekInert(true);
     drawDay(ymd, { origin: Math.round(col.left + col.width / 2 - t.left - 16), fresh: true });
     $('#dashDayClose').focus();
   }
+  // the columns under the panel are out of reach while it is open (Tab and Shift+Tab stay in the panel or the heads)
+  function weekInert(on) { for (const b of $$('#dashWeek .day-body, #dashNoCal')) b.inert = on; }
   function closeDay({ focus = true } = {}) {
     const ymd = st.openDay;
     if (!ymd) return;
@@ -572,6 +581,7 @@
     box.hidden = true;
     box.innerHTML = '';
     for (const b of $$('#dashWeek .day-head')) b.setAttribute('aria-expanded', 'false');
+    weekInert(false);
     if (focus) $(`#dashWeek .day-head[data-open-day="${ymd}"]`)?.focus();
   }
 
@@ -935,7 +945,8 @@
     if (t.closest('[data-retry]')) { st.error = null; return load(); }
     if (t.closest('[data-accounts]')) return openAccounts();
   });
-  dash.addEventListener('keydown', (e) => { if (e.key === 'Escape' && st.openDay && !e.defaultPrevented) { e.stopPropagation(); closeDay(); } });
+  // Escape closes the opened day, not when it closes a popover first (the decks: #dashDecks is in #dash)
+  dash.addEventListener('keydown', (e) => { if (e.key === 'Escape' && st.openDay && !e.defaultPrevented && !e.target.closest?.('[popover]')) { e.stopPropagation(); closeDay(); } });
   $('#dashAdd').addEventListener('submit', submitAdd);
   $('#dashInput').addEventListener('input', syncAdd);
   $('#dashInput').addEventListener('keydown', (e) => { if (e.key === 'Escape' && e.target.value) { e.target.value = ''; st.add = {}; syncAdd(); e.stopPropagation(); } });
@@ -983,7 +994,7 @@
   let lastDay = today();
   setInterval(() => {
     if (!st.visible || document.hidden) return;
-    if (pop.matches(':popover-open') || evPop.matches(':popover-open')) return;
+    if (pop.matches(':popover-open') || evPop.matches(':popover-open') || decks.matches(':popover-open')) return; // a popover open: its rows (and the focus in them) stay
     if (today() !== lastDay) { lastDay = today(); return load(); }
     if (st.data) render();
   }, 60000);

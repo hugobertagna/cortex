@@ -5,7 +5,7 @@
 // d'essai : rien ne part sur Internet.
 // Playwright n'est pas une dépendance de Cortex : sans lui ou sans navigateur, la suite est sautée, sauf avec
 // CORTEX_TEST_BROWSER=1 (la CI sur Linux), où c'est un échec.
-/* global document, state, openNote, innerHeight, getComputedStyle, window -- dans page.evaluate, côté page */
+/* global document, state, openNote, innerHeight, getComputedStyle, window, spendState, learnSt:writable, renderLearn -- dans page.evaluate, côté page */
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -169,16 +169,54 @@ const until = async (fn, what, ms = 5000) => {
       const card = { key: 'k1', mails: ['Alpha'], subject: 'Votre commande', merchant: 'Boutique', date: '2026-12-10', desc: 'Commande', amount: 12, category: '', maybe: [] };
       document.querySelector('#dashSpend').innerHTML = window.CortexSpending.cardHtml(card, { categories: [], events: [] });
       document.querySelector('#dashSpendBlock').classList.remove('hidden');
+      spendState.data = { account: { connected: true }, cards: [card], likely: [] };
       window.Dashboard.moneyChanged();
     });
     await page.click('#dashMoreTile [data-tab="money"]');
+    const moneySum = () => page.evaluate(() => ({ text: document.querySelector('#dashMoneySum').textContent, warn: document.querySelector('#dashTabMoney').classList.contains('warn') }));
+    assert.deepStrictEqual(await moneySum(), { text: '1 dépense à envoyerMes Dépenses', warn: false }, 'le résumé des dépenses');
+    // a key revoked in Mes Dépenses: the summary says it (never « Rien à envoyer »), a dot on the tab
+    await page.evaluate(() => { spendState.data = { account: { connected: true, error: 'Mes Dépenses refuse la clé <b>x</b> : change-la dans Comptes.' }, cards: [], likely: [] }; window.Dashboard.moneyChanged(); });
+    let sum = await moneySum();
+    assert.ok(sum.text.startsWith('Mes Dépenses : Mes Dépenses refuse la clé <b>x</b>') && !sum.text.includes('Rien à envoyer') && sum.warn, 'l\'erreur de Mes Dépenses dans le résumé : ' + JSON.stringify(sum));
+    await page.evaluate(() => { spendState.data = { account: { connected: true }, cards: [], likely: [], error: 'Mes Dépenses ne répond pas.' }; window.Dashboard.moneyChanged(); });
+    sum = await moneySum();
+    assert.ok(sum.text.startsWith('Mes Dépenses : Mes Dépenses ne répond pas.') && sum.warn, 'erreur de la liste : ' + JSON.stringify(sum));
+    await page.evaluate(() => { spendState.data = { account: { connected: true }, cards: [], likely: [] }; window.Dashboard.moneyChanged(); });
+    assert.deepStrictEqual(await moneySum(), { text: 'Rien à envoyerMes Dépenses', warn: false }, 'rien à envoyer, sans erreur');
     await page.click('#dashMoneyOpen');
     await until(() => shown('#dashMoneyModal'), 'la fenêtre des dépenses');
+    // the window is out of .dash: it keeps its rules (headings without margin, the warm color of .dash)
+    assert.deepStrictEqual(await page.evaluate(() => { const b = document.querySelector('#dashMoneyModal .dash-modal-body'); return [getComputedStyle(b.querySelector('h2')).marginTop, getComputedStyle(b).getPropertyValue('--late').trim() !== '']; }), ['0px', true], 'les règles de .dash dans la fenêtre');
     await page.click('#dashSpend .sp-src');
     await until(async () => (await current()) === 'Alpha', 'le mail de la carte ouvert');
     assert.ok(!(await shown('#dashMoneyModal')), 'la fenêtre fermée');
     await page.keyboard.press('Control+Shift+D');
     await until(() => page.evaluate(() => document.querySelector('#layout')?.dataset.main === 'empty'), 'retour à l\'accueil');
+    // « Apprendre de tes dossiers »: its window closes when nothing is left to ask and nothing runs
+    step = 'apprendre de tes dossiers';
+    await page.evaluate(() => { learnSt = { ...learnSt, running: false, ask: [{ name: 'v', label: 'Cours', docs: 3 }] }; renderLearn(); });
+    await page.click('#dashLearnOpen');
+    await until(() => shown('#dashLearnModal'), 'la fenêtre des dossiers');
+    await page.evaluate(() => { learnSt = { ...learnSt, running: false, ask: [] }; renderLearn(); });
+    assert.ok(!(await shown('#dashLearnModal')), 'plus rien à demander : la fenêtre se ferme');
+    // the options of « Ajouter… » while its date is picked (the focus in #dashPop): over the tiles below, not under
+    step = 'date de l\'ajout';
+    await page.click('#dashInput');
+    await page.click('#dashWhen');
+    await until(() => page.evaluate(() => document.querySelector('#dashPop').matches(':popover-open') && document.querySelector('#dashAdd').classList.contains('pick')), 'le choix de la date');
+    const over = await page.evaluate(() => {
+      const o = document.querySelector('.dash-add-opts').getBoundingClientRect();
+      const p = document.querySelector('#dashPop').getBoundingClientRect();
+      const hero = document.querySelector('.t-hero').getBoundingClientRect();
+      const pts = [];
+      for (let x = o.left + 6; x < o.right - 6; x += 20) for (const y of [o.top + 4, o.bottom - 4]) if (y > hero.bottom + 2 && !(x >= p.left - 2 && x <= p.right + 2 && y >= p.top - 2 && y <= p.bottom + 2)) pts.push([x, y]);
+      return { n: pts.length, miss: pts.filter(([x, y]) => !document.elementFromPoint(x, y)?.closest('.dash-add-opts')).map(([x, y]) => `${Math.round(x)},${Math.round(y)} : ${document.elementFromPoint(x, y)?.className}`) };
+    });
+    assert.ok(over.n > 0 && !over.miss.length, 'les options de l\'ajout passent sous les tuiles : ' + JSON.stringify(over));
+    await page.keyboard.press('Escape');
+    await until(() => page.evaluate(() => !document.querySelector('#dashPop').matches(':popover-open')), 'le choix de la date fermé');
+    await page.evaluate(() => document.activeElement?.blur());
 
     // the tiles with tabs: one panel shown, the arrows move between tabs, the choice kept on this PC
     step = 'onglets de l\'accueil';
@@ -283,6 +321,24 @@ const until = async (fn, what, ms = 5000) => {
     await until(() => early.isVisible('#dashDayOpen .frise'), 'le jour s\'ouvre');
     assert.ok(await early.evaluate(() => document.activeElement.id === 'dashDayClose'), 'le focus sur Fermer');
     assert.strictEqual(await early.getAttribute('#dashWeek .today .day-head', 'aria-expanded'), 'true');
+    assert.strictEqual(await early.getAttribute('#dashWeek .today .day-head', 'aria-controls'), 'dashDayOpen');
+    // the week under the panel is out of reach: Tab and Shift+Tab from Fermer never land in a column (the heads stay)
+    assert.ok(await early.evaluate(() => [...document.querySelectorAll('#dashWeek .day-body')].every((b) => b.inert)), 'les colonnes sous le panneau sont inertes');
+    for (const key of ['Shift+Tab', 'Tab']) {
+      await early.focus('#dashDayClose');
+      for (let i = 0; i < 14; i++) {
+        await early.keyboard.press(key);
+        const under = await early.evaluate(() => (document.activeElement?.closest('#dashWeek .day-body') ? document.activeElement.outerHTML.slice(0, 80) : ''));
+        assert.strictEqual(under, '', `${key} atteint la semaine sous le panneau`);
+      }
+    }
+    // Escape in the decks popover closes the popover only, the day stays open
+    await early.evaluate(() => { const b = document.createElement('button'); b.type = 'button'; b.id = 'tmpDeck'; b.textContent = 'Paquet'; document.querySelector('#dashCards').append(b); document.querySelector('#dashDecks').showPopover(); b.focus(); });
+    await early.keyboard.press('Escape');
+    assert.ok(await early.evaluate(() => !document.querySelector('#dashDecks').matches(':popover-open')), 'Échap ferme les paquets');
+    assert.ok(await early.isVisible('#dashDayOpen .frise'), 'Échap dans les paquets laisse le jour ouvert');
+    await early.evaluate(() => document.querySelector('#tmpDeck').remove());
+    await early.focus('#dashDayClose');
     await early.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => null)))); // the blocks have come in
     assert.match(await early.textContent('#dashDayOpen .dname'), /^[A-ZÉ][a-zéû]+ \d{1,2} [a-zéû]+$/, 'Mercredi 16 décembre, pas 16 Décembre Mercredi');
     assert.deepStrictEqual(await early.$$eval('#dashDayOpen .frise .hr span', (s) => s.map((x) => x.textContent)), ['8 h', '10 h', '12 h', '14 h', '16 h', '18 h', '20 h'], 'une graduation toutes les 2 h');
@@ -296,6 +352,7 @@ const until = async (fn, what, ms = 5000) => {
     const html = await early.evaluate(() => { const b = document.querySelector('#dashDayOpen .blk[data-ev="ev-html"]'); return { text: b.textContent, tags: b.querySelectorAll('.bw *:not(.btt):not(small)').length }; });
     assert.ok(html.text.includes('Réunion <b>gras</b>') && html.text.includes('Salle <i>4</i>') && html.tags === 0, 'titre et lieu en texte : ' + html.text);
     assert.ok(await early.isVisible('#dashDayOpen .dopen-todo'), 'à faire ce jour');
+    assert.ok(await early.evaluate(() => { const l = document.querySelector('#dashDayOpen .dopen-label'); const p = document.createElement('i'); p.style.color = 'var(--fg2)'; l.append(p); const same = getComputedStyle(l).color === getComputedStyle(p).color; p.remove(); return l.textContent === 'À faire ce jour' && same && !document.querySelector('#dashDayOpen .day-label'); }), '« À faire ce jour » en --fg2, pas le style « En retard »');
     // a task ticked in the opened day: the same row of the week ticked, the ring moves; a refresh keeps the panel and the focus
     let answerToggle; const toggleHeld = new Promise((r) => { answerToggle = r; }); // the answer waits: the page reloads (and puts the task back) only once it comes
     await early.route('**/api/tasks/toggle', async (r) => { await toggleHeld; await r.fulfill({ json: { ok: true } }).catch(() => {}); });
@@ -319,6 +376,7 @@ const until = async (fn, what, ms = 5000) => {
     await early.keyboard.press('Escape');
     await until(() => early.isHidden('#dashDayOpen'), 'Échap le referme');
     assert.ok(await early.evaluate(() => document.activeElement.matches('.day-head[data-open-day]')), 'le focus revient au jour');
+    assert.ok(await early.evaluate(() => [...document.querySelectorAll('#dashWeek .day-body')].every((b) => !b.inert)), 'la semaine de nouveau atteignable');
     assert.strictEqual(await early.getAttribute('#dashWeek .today .day-head', 'aria-expanded'), 'false');
     await early.click('#dashWeek .day-head[data-open-day]');
     await until(() => early.isVisible('#dashDayOpen .frise'), 'le jour s\'ouvre au clic');
@@ -341,6 +399,56 @@ const until = async (fn, what, ms = 5000) => {
       await until(() => early.isHidden('#dashDayOpen'), 'refermé');
     }
     await early.close();
+
+    // six events at the same time: the ribbon stops growing at four lanes (the hero keeps its height, the page does not
+    // scroll), each block keeps a few pixels and opens its event
+    step = 'ruban chargé';
+    const crowd = await ctx.newPage();
+    crowd.setDefaultTimeout(5000);
+    await crowd.setViewportSize({ width: 1440, height: 900 });
+    await crowd.clock.setFixedTime(new Date(`${ymdNow()}T06:30:00`));
+    let many = 4;
+    await crowd.route('**/api/dashboard*', async (r) => { const resp = await r.fetch(); const j = await resp.json(); j.events = Array.from({ length: many }, (_, i) => ({ id: 'c' + i, title: 'Ensemble ' + i, start: at('14:00'), end: at('15:00') })); j.calendars = 1; return r.fulfill({ response: resp, json: j }); });
+    const crowdState = async (n) => {
+      await crowd.goto(origin + '/', { waitUntil: 'load' });
+      await until(() => crowd.evaluate((k) => document.querySelectorAll('#dashRibbon .rb').length === k && !document.querySelector('#dash').classList.contains('st-enter'), n), n + ' blocs dans le ruban');
+      return crowd.evaluate(() => ({
+        hero: document.querySelector('.t-hero').offsetHeight,
+        week: document.querySelector('.t-week').offsetHeight,
+        scroll: document.querySelector('#dash').scrollHeight - document.querySelector('#dash').clientHeight + document.documentElement.scrollHeight - innerHeight,
+        blocks: [...document.querySelectorAll('#dashRibbon .rb')].map((b) => b.getBoundingClientRect().height),
+      }));
+    };
+    const four = await crowdState(4);
+    many = 6;
+    const six = await crowdState(6);
+    assert.strictEqual(six.hero, four.hero, `la tuile violette garde sa hauteur : ${four.hero} puis ${six.hero}`);
+    assert.ok(six.scroll <= 1, 'l\'accueil ne défile pas avec 6 événements : ' + six.scroll);
+    assert.ok(six.week >= 300, 'la semaine garde 300 px : ' + six.week);
+    assert.ok(six.blocks.every((h) => h >= 3), 'chaque bloc garde 3 px : ' + six.blocks);
+    for (let i = 0; i < 6; i++) {
+      await crowd.focus(`#dashRibbon .rb[data-ev="c${i}"]`);
+      await crowd.keyboard.press('Enter');
+      await until(() => crowd.evaluate((t) => document.querySelector('#evPop').matches(':popover-open') && document.querySelector('#evPopTitle').textContent === t, 'Ensemble ' + i), 'la fenêtre de l\'événement ' + i);
+      await crowd.keyboard.press('Escape');
+    }
+    await crowd.close();
+
+    // « Paquets » open: the redraw of every minute leaves its rows (and the focus in them) alone
+    step = 'paquets ouverts';
+    const tick = await ctx.newPage();
+    tick.setDefaultTimeout(5000);
+    await tick.setViewportSize({ width: 1440, height: 900 });
+    await tick.clock.install({ time: new Date(`${ymdNow()}T09:00:00`) });
+    await tick.route('**/api/dashboard*', async (r) => { const resp = await r.fetch(); const j = await resp.json(); j.flashcards = { decks: [{ key: 'maths', name: 'Maths', due: 2, fresh: 0, total: 5 }], aside: [], due: 2, fresh: 0 }; return r.fulfill({ response: resp, json: j }); });
+    await tick.goto(origin + '/', { waitUntil: 'load' });
+    await until(() => tick.$('#dashCards [data-fc-go]'), 'un paquet');
+    await tick.click('#dashDecksBtn');
+    await until(() => tick.evaluate(() => document.querySelector('#dashDecks').matches(':popover-open')), 'les paquets ouverts');
+    await tick.evaluate(() => { const b = document.querySelector('#dashCards [data-fc-go]'); b.dataset.mark = '1'; b.focus(); });
+    await tick.clock.runFor(61000);
+    assert.ok(await tick.evaluate(() => { const b = document.querySelector('#dashCards [data-fc-go]'); return b.dataset.mark === '1' && document.activeElement === b; }), 'les paquets ne sont pas redessinés sous le focus');
+    await tick.close();
 
     // the motion: the entrance once per display, the tilt of the small tiles under the mouse, all cut under reduced motion
     step = 'mouvement';
@@ -421,6 +529,10 @@ const until = async (fn, what, ms = 5000) => {
     await lively.close();
 
     step = 'cadre';
+    // a row of the notes panel slides 3 px under the mouse
+    await page.hover('#tree .file[data-id="Alpha"]');
+    await until(() => page.evaluate(() => /matrix\(1, 0, 0, 1, 3, 0\)/.test(getComputedStyle(document.querySelector('#tree .file[data-id="Alpha"]')).transform)), 'la ligne glisse de 3 px', 2000);
+    await page.mouse.move(700, 450);
     // no label of the left bar is clipped by its button
     const clipped = await page.evaluate(() => [...document.querySelectorAll('.act')].filter((a) => a.offsetParent && a.scrollWidth > a.clientWidth).map((a) => a.id || a.textContent.trim()));
     assert.deepStrictEqual(clipped, [], 'libellés rognés dans la barre de gauche');
