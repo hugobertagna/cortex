@@ -28,6 +28,7 @@ function sortHtml(run, open) {
   const line = (x) => `<li><span><b>${esc(x.text)}</b>${x.why ? `<small>${esc(x.why)}</small>` : ''}</span>${x.did === 'left' ? '' : `<button data-sort-undo="${esc(x.id)}" aria-label="Annuler : ${esc(x.text)}">Annuler</button>`}</li>`;
   return `<details class="psugg sort-run" data-run="${esc(run.id)}"${open ? ' open' : ''}><summary>${head}</summary>
     <div class="sort-items">${SORT_KINDS.filter(([did]) => n(did)).map(([did, label]) => `<h4>${label}</h4><ul>${items.filter((x) => x.did === did).map(line).join('')}</ul>`).join('')}</div>
+    ${run.removals ? `<p class="sort-note">${run.removals > 1 ? `${run.removals} lignes de ton profil se répètent : leur retrait est proposé` : 'Une ligne de ton profil en répète une autre : son retrait est proposé'} plus bas.</p>` : ''}
     <div class="psugg-actions">${n('added') + n('dropped') ? '<button data-sort-all>Tout annuler</button>' : ''}<button data-sort-close>Fermer le bilan</button></div></details>`;
 }
 function renderSort() {
@@ -109,7 +110,7 @@ $('#aiProfileSugg').addEventListener('click', async (e) => {
     if (b.dataset.pact === 'accept') {
       const edited = card.querySelector('.psugg-fact input')?.value.trim();
       const r = await api('/api/profile/accept', { method: 'POST', body: { id, fact: edited || undefined } });
-      toast(r.removed ? 'Ligne retirée de ton profil' : r.status === 'introuvable' ? 'Cette ligne n\'est plus dans ton profil' : r.added ? `Ajouté à ton profil (${r.section})` : 'Déjà dans ton profil');
+      toast(r.removed ? 'Ligne retirée de ton profil' : r.status === 'gardé' ? 'Gardée : l\'autre ligne qui le disait n\'est plus là' : r.status === 'introuvable' ? 'Cette ligne n\'est plus dans ton profil' : r.added ? `Ajouté à ton profil (${r.section})` : 'Déjà dans ton profil');
       profileState.exists = profileState.filled = true;
       renderAiCtx();
     } else {

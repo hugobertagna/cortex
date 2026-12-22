@@ -50,7 +50,7 @@ function setup() {
   // nothing read before a yes: every volume with documents is proposed, the profile itself is not a document
   const ov = Object.fromEntries(L.overview().map((x) => [x.name, x]));
   assert.deepStrictEqual(Object.keys(ov), [NOTES, '@Docs', '@Vide']);
-  assert.deepStrictEqual({ ...ov['@Docs'] }, { name: '@Docs', label: 'Mes documents', on: null, docs: 5, read: 0, left: 2, cloud: 1, pending: 1, scan: 0, empty: 1, cloudBytes: 0 });
+  assert.deepStrictEqual({ ...ov['@Docs'] }, { name: '@Docs', label: 'Mes documents', on: null, elsewhere: false, docs: 5, read: 0, left: 2, cloud: 1, pending: 1, scan: 0, empty: 1, cloudBytes: 0 });
   assert.strictEqual(ov[NOTES].docs, 1, 'Journal.md, not the notes « Moi »');
   assert.deepStrictEqual(L.ask().map((x) => x.name), [NOTES, '@Docs'], 'an empty volume is not proposed');
   assert.strictEqual(L.status().on, false);

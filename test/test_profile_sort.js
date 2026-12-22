@@ -322,6 +322,85 @@ async function duplicates() {
   assert.strictEqual(st.prompts.length, 3);
 }
 
+// the lines of the profile that repeat one another (« sûr » facts written without a card): a removal proposed, never done
+async function repeated() {
+  const w = world();
+  const { p, S, st, say, v } = w;
+  const line = (fact, fiche = 'Projets') => p.writeFact({ fiche, section: 'Applis', fact, origin: 'document' });
+  assert.strictEqual(await S.auto(), null, 'no fact written by a reading: nothing asked');
+  line('Je développe Appli, un second cerveau en Markdown'); line('Je crée Appli'); line('Appli est mon application de notes', 'Travail');
+  line('Mon forfait coûte 20 €'); line('Mon forfait mobile coûte 25 €');
+  const before = moi(w);
+  st.answer = say([
+    ['Je crée Appli', 'doublon', 'Je développe Appli'], ['Je développe Appli', 'doublon', 'Je crée Appli'], // never both
+    ['Appli est mon application', 'doublon', 'Je développe Appli'], ['Mon forfait coûte 20', 'doublon', 'Mon forfait mobile coûte 25'], ["J'ai le permis B", 'inutile'],
+  ]);
+  await S.auto();
+  assert.match(st.prompts.at(-1).prompt, /P\d+ \(Moi\/Projets\) : Je crée Appli/);
+  assert.strictEqual(moi(w), before, 'nothing leaves the profile by itself');
+  assert.deepStrictEqual(p.suggestions.map((s) => [s.fact, s.remove]), [['Je crée Appli', true], ['Appli est mon application de notes', true]]);
+  assert.strictEqual(S.runs().length, 0);
+  assert.strictEqual(await S.auto(), null, 'compared once');
+  // « Garder »: not proposed again, by this PC or another
+  p.dismiss(p.suggestions[1].id);
+  assert.ok(new Profile(v).isKept('Appli est mon application de notes') && !p.isIgnored('Appli est mon application de notes'));
+  S.state.linesAt = 0;
+  await S.auto();
+  assert.strictEqual(p.suggestions.length, 1);
+  // the line that says the same is gone meanwhile: this one stays
+  const c = p.suggestions[0];
+  p.editFact({ fiche: 'Projets', old: 'Je développe Appli', fact: '', origin: 'entretien' });
+  assert.strictEqual(p.accept(c.id).status, 'gardé');
+  assert.match(moi(w), /Je crée Appli/);
+  // the click proposes them too, and says it; « Retirer » takes the line out
+  line('Appli, je la crée seul');
+  p.suggest({ section: 'x', fact: 'Une carte', origin: 'assistant' });
+  st.answer = say([['Appli, je la crée seul', 'doublon', 'Je crée Appli']]);
+  assert.strictEqual((await S.sort()).removals, 1);
+  p.accept(p.suggestions.find((s) => s.remove).id);
+  assert.ok(!/je la crée seul/.test(moi(w)) && /Je crée Appli/.test(moi(w)));
+}
+
+// ---------- the server reads the documents: the PCs leave them to it ----------
+async function oneReader() {
+  const root = path.join(base, 'deux', 'vault');
+  put(path.join(root, 'Clubs.md'), `# Clubs\n${words}`);
+  const cfg = () => JSON.parse(fs.readFileSync(path.join(root, '.cortex.json'), 'utf8'));
+  put(path.join(root, '.cortex.json'), '{"autre": 1}');
+  require(repo + '/lib/ai-claude').complete = async () => '[]';
+  const start = async (name, o = {}) => {
+    process.env.CORTEX_DATA_DIR = path.join(base, 'deux', name);
+    env.trustDataDir(process.env.CORTEX_DATA_DIR);
+    const srv = await require(repo + '/server').startServer({ vaultDir: root, port: 0, fallbackPort: false, log: () => {}, ...o });
+    const call = async (p, body) => (await fetch(`http://127.0.0.1:${srv.port}${p}`, { method: body ? 'POST' : 'GET', headers: { 'X-Cortex': '1', 'Content-Type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) })).json();
+    return { srv, call };
+  };
+  const s = await start('serveur', { server: true });
+  await s.call('/api/learn/volume', { name: '', on: true });
+  assert.deepStrictEqual(cfg(), { autre: 1, docReader: [''] });
+  const pc = await start('pc');
+  const learn = await pc.call('/api/learn');
+  assert.ok(learn.volumes[0].elsewhere && !learn.ask.length, 'not even proposed here');
+  await pc.call('/api/learn/volume', { name: '', on: true });
+  assert.deepStrictEqual(cfg().docReader, [''], 'a PC says nothing of what it reads');
+  await s.call('/api/learn/volume', { name: '', on: false });
+  assert.deepStrictEqual(cfg(), { autre: 1 });
+  assert.strictEqual((await pc.call('/api/learn')).volumes[0].elsewhere, false, 'the server stopped: this PC reads again');
+  await pc.srv.close(); await s.srv.close();
+  // the reading itself
+  const v = fresh();
+  put(path.join(v.root, 'Papier.md'), `# Papier\n${words}`); v.scan();
+  let asked = 0;
+  const L = new DocLearner(v, new Profile(v), { dir: path.join(base, 'learn2'), complete: async () => { asked++; return '[]'; } });
+  L.state.volumes[''] = true;
+  L.readsElsewhere = () => [''];
+  L.changed(['Papier']);
+  assert.ok(!L.timer && (await L.run()).batches === 0 && asked === 0);
+  L.readsElsewhere = () => ['@Autre'];
+  await L.run(); L.stop();
+  assert.strictEqual(asked, 1);
+}
+
 // ---------- the page ----------
 async function page() {
   const root = path.join(base, 'page', 'vault');
@@ -393,6 +472,12 @@ async function page() {
   if (process.env.CORTEX_SHOT) await pg.screenshot({ path: process.env.CORTEX_SHOT + '-bilan.png' });
   const note = () => fs.readFileSync(path.join(root, 'Moi', 'Loisirs.md'), 'utf8');
   assert.match(note(), /Je fais du basket/);
+  // the documents read by the server: said in place of the box to tick, nothing to launch here
+  put(path.join(root, '.cortex.json'), '{"docReader": [""]}');
+  await pg.evaluate(() => loadLearn()); // eslint-disable-line no-undef
+  assert.match(await pg.locator('#aiLearnVolumes tbody tr').first().textContent(), /Dossier de notes.*par ton serveur/);
+  assert.match(await pg.textContent('#aiLearnState'), /Ton serveur lit tes documents/);
+  assert.ok(await pg.locator('#aiLearnGo').isDisabled());
   // one undone, then the rest; still there after a reload in between
   await pg.click('.sort-run li:has-text("Je joue au basket") button');
   await pg.waitForFunction(() => document.querySelectorAll('#aiProfileSugg .psugg').length === 3);
@@ -415,6 +500,9 @@ async function page() {
   await races();
   await edges();
   await duplicates();
+  await repeated();
+  await oneReader();
+  process.env.CORTEX_DATA_DIR = path.join(base, 'data');
   const more = await page();
   console.log('profile sort: OK' + more);
   process.exit(0);

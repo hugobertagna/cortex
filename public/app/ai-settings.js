@@ -243,10 +243,11 @@ function renderLearn() {
   // the settings: every volume, ticked or not, and what there is to read
   const vols = s.volumes || [];
   $('#aiLearnVolumes').innerHTML = vols.length ? `<table><thead><tr><th>Dossier</th><th>Lire</th><th>Documents</th><th>Lus</th><th>À lire</th><th title="Fichiers « en ligne uniquement » : lus une fois gardés sur ce PC">Pas sur ce PC</th></tr></thead><tbody>
-    ${vols.map((v) => `<tr><td>${esc(v.label)}</td><td><input type="checkbox" data-learn-vol="${esc(v.name)}" ${v.on ? 'checked' : ''} aria-label="Lire ${esc(v.label)}"></td><td>${f(v.docs)}</td><td>${f(v.read)}</td><td title="${v.pending ? esc(`dont ${f(v.pending)} dont le texte n'est pas encore extrait`) : ''}">${f(v.left + v.pending)}</td><td>${f(v.cloud)}</td></tr>`).join('')}
+    ${vols.map((v) => `<tr><td>${esc(v.label)}</td><td>${v.elsewhere ? '<span title="Ton serveur lit déjà ce dossier : ce PC ne le lit pas en plus, rien n\'est proposé deux fois.">par ton serveur</span>' : `<input type="checkbox" data-learn-vol="${esc(v.name)}" ${v.on ? 'checked' : ''} aria-label="Lire ${esc(v.label)}">`}</td><td>${f(v.docs)}</td><td>${v.elsewhere ? '–' : f(v.read)}</td><td title="${v.pending ? esc(`dont ${f(v.pending)} dont le texte n'est pas encore extrait`) : ''}">${v.elsewhere ? '–' : f(v.left + v.pending)}</td><td>${f(v.cloud)}</td></tr>`).join('')}
     </tbody></table>` : '';
   // the files online only of the volumes read: how many, how heavy, and what is being downloaded
-  const read = vols.filter((v) => v.on);
+  const read = vols.filter((v) => v.on && !v.elsewhere);
+  const byServer = !read.length && vols.some((v) => v.elsewhere); // nothing left to read here
   const cloudN = read.reduce((a, v) => a + v.cloud, 0);
   const pendingN = read.reduce((a, v) => a + v.pending, 0);
   const scanN = read.reduce((a, v) => a + (v.scan || 0), 0);
@@ -257,10 +258,11 @@ function renderLearn() {
   $('#aiLearnCloudSize').textContent = s.cloud && pendingN ? `(${f(pendingN)} en cours de téléchargement ou de lecture)`
     : cloudN ? `(${n(cloudN, 'fichier', 'fichiers')}, ${sizeText(read.reduce((a, v) => a + v.cloudBytes, 0))}, qui restent ensuite sur ce PC)` : '';
   const l = s.last;
-  $('#aiLearnGo').disabled = !s.on || s.running;
+  $('#aiLearnGo').disabled = !s.on || s.running || byServer;
   $('#aiLearnStop').classList.toggle('hidden', !s.running);
   $('#aiLearnState').textContent = s.running ? `Lecture en cours : ${f(s.done)} / ${f(s.total)} documents…`
     : s.error ? `Dernier passage : ${s.error}`
+      : byServer ? 'Ton serveur lit tes documents : ce PC ne les lit pas en plus.'
       : !s.on ? 'Coche un dossier pour commencer'
         : l ? `Dernier passage : ${new Date(s.lastRun).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })} · ${n(l.read, 'document lu', 'documents lus')}, ${n(l.written, 'fait ajouté', 'faits ajoutés')}, ${n(l.suggested, 'proposition', 'propositions')}${l.left ? ` · encore ${f(l.left)} à lire` : ''}`
           : 'En attente du premier passage';
@@ -300,7 +302,7 @@ $('#aiLearnVolumes').addEventListener('change', (e) => {
 });
 $('#aiLearnCloud').addEventListener('change', async () => {
   const box = $('#aiLearnCloud');
-  const read = (learnSt.volumes || []).filter((v) => v.on);
+  const read = (learnSt.volumes || []).filter((v) => v.on && !v.elsewhere);
   const count = read.reduce((a, v) => a + v.cloud, 0);
   const bytes = read.reduce((a, v) => a + v.cloudBytes, 0);
   if (box.checked && count && !confirm(`Télécharger ${count.toLocaleString('fr-FR')} fichier${count > 1 ? 's' : ''} « en ligne uniquement » (${sizeText(bytes)}) pour que Cortex les lise ?\nIls restent ensuite sur ce PC : pour libérer la place plus tard, clic droit sur le dossier → « Libérer de l'espace ».`)) { box.checked = false; return; }
