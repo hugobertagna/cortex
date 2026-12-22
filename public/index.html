@@ -668,6 +668,7 @@
         <div id="accList" class="acc-list"></div>
         <div id="accFav" class="acc-share acc-fav hidden"></div>
         <div id="accSpend" class="acc-share acc-spend"></div>
+        <div id="accTricount" class="acc-share acc-spend hidden"></div>
         <div class="acc-add" id="accAdd">
           <button type="button" class="acc-add-open" id="accAddOpen">＋ Ajouter un compte</button>
           <div class="acc-add-title">Ajouter un compte</div>
@@ -805,6 +806,17 @@
           <button type="button" class="link-btn small hidden" id="dashSpendOld"></button>
           <details id="dashSpendLikely" class="sp-likely hidden"><summary></summary><div class="sp-list" id="dashSpendLikelyList"></div></details>
           <div class="ai-hint">Commandes, factures et reçus de tes mails. Rien ne part dans Mes Dépenses sans ton clic ; une dépense qui ressemble à une autre de Mes Dépenses est mise à part, et la carte dit pourquoi.</div>
+        </section>
+        <!-- les dépenses de Tricount, lues seulement (lib/tricount.js, lib/tricount-cards.js, public/app/tricount.js) -->
+        <section class="dash-block hidden" id="dashTriBlock" aria-labelledby="dashTriTitle">
+          <div class="dash-block-head"><h2 id="dashTriTitle">Dépenses de Tricount</h2><span class="dash-count" id="dashTriCount"></span><button type="button" class="link-btn small" id="dashTriScan" title="Relire tes tricounts et Mes Dépenses">Relire</button></div>
+          <div id="dashTriErr" class="ai-hint hidden"></div>
+          <div id="dashTriChanges" class="sp-list"></div>
+          <div id="dashTri" class="sp-list"></div>
+          <button type="button" class="link-btn small hidden" id="dashTriOld"></button>
+          <details id="dashTriLikely" class="sp-likely hidden"><summary></summary><div class="sp-list"></div></details>
+          <details id="dashTriApart" class="sp-likely hidden"><summary></summary><div class="sp-list"></div></details>
+          <div class="ai-hint" id="dashTriNotes"></div>
         </section>
         <!-- les factures qui reviennent, trouvées dans les mails (lib/expenses.js) -->
         <section class="dash-block hidden" id="dashExpBlock" aria-labelledby="dashExpTitle">
@@ -1065,6 +1077,7 @@
   <script src="/app/ocr.js"></script>
   <script src="/app/review.js"></script>
   <script src="/app/spending.js"></script>
+  <script src="/app/tricount.js"></script>
   <script src="/app/boot.js"></script>
   <script src="/office-edit.js"></script>
   <script src="/sheet-grid.js"></script>

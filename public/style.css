@@ -1582,6 +1582,10 @@ body.drop-pdf::after { content: 'Dépose le PDF pour l\'ajouter au cerveau'; pos
 .acc-spend .acc-err { color: var(--high); margin-top: 4px; }
 .acc-spend .row { display: flex; gap: 6px; margin-top: 6px; }
 .acc-spend summary { cursor: pointer; }
+.acc-spend .acc-form { flex-wrap: nowrap; align-items: stretch; }
+.acc-spend .acc-form input { flex: none; }
+.tri-row { border-top: 1px solid var(--line); padding: 8px 0; margin-top: 8px; display: flex; flex-direction: column; gap: 6px; }
+.tri-row select { background: var(--bg); border: 1px solid var(--line2); border-radius: 7px; padding: 4px 8px; color: var(--fg); font: inherit; max-width: 100%; }
 .sp-list { display: flex; flex-direction: column; gap: 8px; }
 .sp-card { border: 1px solid var(--line); border-radius: 12px; background: var(--bg1); padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
 .sp-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }

@@ -575,6 +575,7 @@ async function loadDay() {
   const accounts = fetch('/api/accounts', { headers: { 'X-Cortex': '1' } }).then((r) => (r.ok ? r.json() : [])).catch(() => []);
   // Mes Dépenses (lib/spending.js) : les dépenses des mails, ajoutées au clic
   const spend = fetch('/api/spending', { headers: { 'X-Cortex': '1' } }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  const shared = fetch('/api/tricount', { headers: { 'X-Cortex': '1' } }).then((r) => (r.ok ? r.json() : null)).catch(() => null); // Tricount (lib/tricount-cards.js)
   try {
     const r = await fetch('/api/dashboard?days=7&from=' + td, { headers: { 'X-Cortex': '1' } });
     d = await r.json().catch(() => ({}));
@@ -642,7 +643,7 @@ async function loadDay() {
       html += `<p class="dnote fcaside">${esc(F.asideText(dayAside.length))} : ` + dayAside.map((k, i) => `${esc(k.name)} · <button type="button" data-fc-back="${i}" aria-label="Reprendre le paquet ${esc(k.name)}">Reprendre</button>`).join(', ') + '</p>';
     }
   }
-  html += spendHtml(money);
+  html += spendHtml(money) + tricountHtml(await shared);
   if (late.length) html += '<h3 class="late">En retard</h3>' + late.map((t) => task(t, { due: true })).join('');
   let last = td;
   for (let i = 0; i < 7; i++) {
@@ -694,7 +695,20 @@ function spendHtml(d) {
     + (d.cards.length > shown.length ? `<button type="button" class="dmbtn" data-spall>Voir les ${d.cards.length - shown.length} autres</button>` : '')
     + (d.likely.length ? `<details class="sp-likely"><summary>Probablement déjà dans Mes Dépenses (${d.likely.length})</summary><div class="sp-list">${d.likely.map((c) => S.cardHtml(c, d, { phone: true })).join('')}</div></details>` : '');
 }
-window.CortexSpending.wire(day, () => daySpend || {});
+// celles de Tricount : les mêmes cartes ; brancher un tricount se fait dans Comptes
+let dayTri = null;
+function tricountHtml(d) {
+  dayTri = d && d.account?.connected && d.lists.length ? d : null;
+  if (!dayTri) return '';
+  const S = window.CortexSpending;
+  const err = d.stopped?.message || d.error || d.lists.find((l) => l.error)?.error;
+  const cards = (list) => `<div class="sp-list">${list.map((c) => S.cardHtml(c, d, { phone: true })).join('')}</div>`;
+  const more = (title, list) => (list.length ? `<details class="sp-likely"><summary>${title} (${list.length})</summary>${cards(list)}</details>` : '');
+  const body = (err ? `<p class="dnote">${esc(err)}</p>` : '') + d.changes.map(S.changeHtml).join('') + (d.cards.length ? cards(d.cards) : '')
+    + more('Probablement déjà dans Mes Dépenses', d.likely) + more('Remboursements et montants à vérifier', d.apart);
+  return body && `<h3>Dépenses de Tricount</h3>${body}`;
+}
+window.CortexSpending.wire(day, () => dayTri || daySpend || {}); // les deux listes portent les mêmes catégories et budgets
 // « Ajouter une dépense » : tapée à la main, avec la photo du ticket (public/spend-add.js) ; une saisie pas partie reste
 const spendBox = $('#spendBox');
 let spendAdd = null;
@@ -717,7 +731,7 @@ day.addEventListener('submit', async (e) => {
   btn.disabled = true;
   const f = window.CortexSpending.fields(form);
   try {
-    await post('/api/spending/send', f);
+    await post(form.dataset.spFrom === 'tricount' ? '/api/tricount/send' : '/api/spending/send', f);
     toast(`« ${f.desc} » ajoutée à Mes Dépenses`, 3000);
     navigator.vibrate?.(18);
     document.activeElement?.blur();
@@ -731,11 +745,13 @@ day.addEventListener('submit', async (e) => {
 day.addEventListener('click', async (e) => {
   if (e.target.closest('[data-spend-add]')) { spendOpen(); return; }
   if (e.target.closest('[data-spall]')) { spendAll = true; loadDay(); return; }
+  const seen = e.target.closest('[data-sp-seen]');
   const form = e.target.closest('.sp-card');
-  if (!form) return;
-  const key = form.dataset.sp;
-  const act = e.target.closest('[data-sp-ignore]') ? ['/api/spending/ignore', { key }, 'Dépense ignorée']
-    : e.target.closest('[data-sp-same]') ? ['/api/spending/same', { key, remoteId: e.target.closest('[data-sp-same]').dataset.spSame }, 'Notée comme déjà dans Mes Dépenses']
+  if (!form && !seen) return;
+  const key = seen ? seen.dataset.spSeen : form.dataset.sp;
+  const from = form?.dataset.spFrom === 'tricount' ? '/api/tricount/' : '/api/spending/';
+  const act = seen ? ['/api/tricount/seen', { key }, 'Vu'] : e.target.closest('[data-sp-ignore]') ? [from + 'ignore', { key }, 'Dépense ignorée']
+    : e.target.closest('[data-sp-same]') ? [from + 'same', { key, remoteId: e.target.closest('[data-sp-same]').dataset.spSame }, 'Notée comme déjà dans Mes Dépenses']
       : e.target.closest('[data-sp-read]') ? ['/api/spending/read', { key }, null] : null;
   if (!act) return;
   e.target.closest('button').disabled = true;
