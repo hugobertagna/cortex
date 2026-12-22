@@ -1810,6 +1810,7 @@ button.day-head:hover .dnum { color: var(--accent); }
 .tile-tabs { display: inline-flex; gap: 2px; min-width: 0; background: var(--st-well); border-radius: 11px; padding: 2px; }
 .tile-tabs button { border: 0; background: none; color: var(--fg2); font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 9px; white-space: nowrap; }
 .tile-tabs button[aria-selected="true"] { background: var(--st-tile); color: var(--fg); }
+.t-more .tile-head, .t-more .tile-tabs { flex-wrap: wrap; } /* three tabs and « Nouveau projet »: onto a second line rather than one under the other */
 .tile-tabs .dash-count { color: inherit; font-size: inherit; }
 .tile-tabs .dash-count:not(:empty)::before { content: " · "; }
 .tile-panes { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; }

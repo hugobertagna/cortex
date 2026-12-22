@@ -127,6 +127,7 @@ const HOW_TO_OPEN = (port) => `<!DOCTYPE html>
 
 function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console.log, remote = process.env.CORTEX_REMOTE === '1', server: serverMode = process.env.CORTEX_SERVER === '1' } = {}) {
   const VAULT_DIR = path.resolve(vaultDir || path.join(__dirname, 'vault'));
+  require('./lib/net').patient(); // the services given time to answer, even while Cortex is busy
   // mode serveur : les secrets des comptes sous la clé maîtresse (lib/master-key.js), verrouillée jusqu'à la connexion
   const masterKey = serverMode ? new MasterKey({ dir: dataDir(VAULT_DIR) }) : null;
   if (masterKey?.unlockFromKeep()) log('Clé des secrets relue (« rester déverrouillé » choisi) : comptes et mails repartent sans connexion.');

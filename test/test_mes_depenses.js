@@ -7,7 +7,7 @@ const fs = require('fs');
 const path = require('path');
 const http = require('http');
 const assert = require('assert');
-const [repo, scratch] = require('./env').args;
+const { args: [repo, scratch], browserTrust } = require('./env');
 const { mailItem } = require(repo + '/lib/items');
 const S = require(repo + '/lib/spending');
 const { MesDepenses, cleanUrl } = require(repo + '/lib/mes-depenses');
@@ -112,10 +112,6 @@ assert.ok(!cards.some((c) => /zalando|free\.fr/.test(c.domain)), 'ni promotion n
 assert.ok(!cards.some((c) => c.mails.some((id) => items.get(id).mail.fromAddress === 'moi@gmail.com')), 'ni transfert ni mail écrit par l\'utilisateur');
 assert.strictEqual(new Set(cards.map((c) => c.ref)).size, cards.length);
 assert.deepStrictEqual(S.findSpending({ items: items.values(), found, own }).map((c) => c.ref), cards.map((c) => c.ref), 'les mêmes références d\'une lecture à l\'autre');
-
-const m1 = S.matchRemote({ ref: 'aa', amount: 56.78, date: '2026-12-09' }, [{ id: 'r1', desc: 'Courses', amount: 56.78, date: '2026-12-01', category: 'Alimentation', note: '' }, { id: 'r2', amount: 56.78, date: '2026-11-01', note: '' }]);
-assert.deepStrictEqual(m1.maybe.map((x) => x.id), ['r1'], 'même montant à ±10 jours');
-assert.strictEqual(S.matchRemote({ ref: 'abcdef12', amount: 1, date: '2026-12-09' }, [{ id: 'r9', note: 'x · réf. cortex abcdef12' }]).sent.id, 'r9');
 
 // ---------- 1 bis. le montant d'un mail : le total payé, jamais un prix unitaire ni des chiffres collés ----------
 // (mises en page relevées sur de vrais mails : le mot « Total » sur une ligne, le montant sur la suivante)
@@ -222,7 +218,316 @@ assert.ok(!/<script|<img|<svg|<b>|<i>|<u>/i.test(html.replace(/<(\/?)(form|div|b
 assert.ok(!html.includes('</textarea><img'), 'la note ne sort pas de sa case');
 assert.match(View.budgetLine({ categories: [{ name: 'Loisirs', icon: '', budget: 50 }], spent: { '2026-12': { Loisirs: 40 } } }, { category: 'Loisirs', date: '2026-12-05', amount: 18.5 }), /58,50.*sur 50,00.*décembre — budget dépassé/);
 
+// ---------- 4 bis. jamais une dépense déjà dans Mes Dépenses : ce qui part vraiment est comparé à la liste relue ----------
+// un petit Mes Dépenses en mémoire ; chaque cas a sa boîte, ses dépenses et ses données
+async function duplicates() {
+  const cats = [{ name: 'Transport' }, { name: 'Autre' }];
+  const at = (day) => new Date(`${day}T10:00:00+01:00`).toISOString();
+  const mail = (o) => ({ to: [{ address: 'moi@gmail.com' }], ...o, date: at(o.day) });
+  const shopMail = (day = '2026-12-10', price = '20,00', order = '') => mail({ day, from: { name: 'Baskets', address: 'no-reply@baskets-shop.com' }, subject: 'Confirmation de commande', text: `${order ? `Commande n° ${order}\n` : ''}Total : ${price} €` });
+  const trip = (day, ref) => mail({ day, from: { name: 'SNCF Connect', address: 'noreply@connect.sncf' }, subject: `Votre voyage A - B, aller le ${day}`, text: `Référence dossier : ${ref}\n- Total commande : 8,60 €` });
+  const setup = (mails, expenses) => {
+    const box = new Map();
+    mails.forEach((o, k) => { const it = mailItem({ uid: 800 + k, messageId: `<dup${k}@x>`, ...o }, acct); box.set(it.id, it); });
+    const db = { expenses, posts: [], down: false };
+    const client = {
+      status: () => ({ connected: true }),
+      call: async (method, p, body) => {
+        if (method === 'POST') {
+          if (db.down) throw Object.assign(new Error('Mes Dépenses ne répond pas'), { status: 502 });
+          const e = { id: 'n' + (db.posts.length + 1), ...body };
+          db.posts.push(e); db.expenses.push(e);
+          return e;
+        }
+        return p === '/api/categories' ? cats : p === '/api/events' ? [] : db.expenses;
+      },
+    };
+    const sp = new S.Spending({ items: box }, { dir: fs.mkdtempSync(path.join(scratch, 'mesdep-dup-')), client, own: () => new Set(), now: () => Date.parse('2026-12-16T12:00:00+01:00') });
+    return { sp, db };
+  };
+  const spent = (id, desc, amount, date, more = {}) => ({ id, desc, note: '', amount, category: 'Autre', date, myShare: null, sharedWith: '', ...more });
+  const refused = async (p, ids) => {
+    const e = await p.then(() => null, (x) => x);
+    assert.ok(e, 'envoyée sans rien demander');
+    assert.strictEqual(e.status, 409, e.message);
+    assert.deepStrictEqual((e.maybe || []).map((x) => x.id).sort(), [...ids].sort());
+    return e;
+  };
+  const all = (l) => [...l.cards, ...l.likely];
+  const cases = {
+    'montant corrigé par l\'utilisateur': async () => {
+      const { sp, db } = setup([shopMail()], [spent('a', 'Cadeau', 25, '2026-12-11')]);
+      const c = (await sp.list()).cards[0];
+      await refused(sp.send(c.key, { ...c, amount: '25' }), ['a']);
+      assert.strictEqual(db.posts.length, 0);
+    },
+    'date corrigée par l\'utilisateur': async () => {
+      const { sp } = setup([shopMail()], [spent('a', 'Cadeau', 20, '2026-11-20')]);
+      const c = (await sp.list()).cards[0];
+      await refused(sp.send(c.key, { ...c, date: '2026-11-21' }), ['a']);
+    },
+    'montant tapé sur une carte sans montant': async () => {
+      const pdf = mail({ day: '2026-12-07', from: { name: 'Régie', address: 'regie@foncia.fr' }, subject: 'Votre quittance de loyer', text: 'ci-joint', att: [{ part: '2', name: 'Q.pdf', type: 'application/pdf', size: 30000 }] });
+      const { sp } = setup([pdf], [spent('a', 'Loyer', 625, '2026-12-05')]);
+      const c = (await sp.list()).cards[0];
+      assert.strictEqual(c.amount, null);
+      await refused(sp.send(c.key, { ...c, amount: '625' }), ['a']);
+    },
+    'carte sans montant, même marchand à deux jours : à part': async () => {
+      const pdf = mail({ day: '2026-12-07', from: { name: 'Foncia', address: 'regie@foncia.fr' }, subject: 'Votre quittance de loyer', text: 'ci-joint', att: [{ part: '2', name: 'Q.pdf', type: 'application/pdf', size: 30000 }] });
+      const { sp } = setup([pdf], [spent('a', 'Loyer Foncia', 625, '2026-12-05'), spent('b', 'Pain', 3, '2026-12-07')]);
+      const l = await sp.list();
+      assert.deepStrictEqual(l.likely.map((c) => c.maybe.map((x) => x.id)), [['a']]);
+      assert.ok(l.likely[0].maybe[0].why.includes('même marchand'));
+    },
+    'la liste de Mes Dépenses illisible': async () => {
+      for (const bad of [{ items: [] }, null, 'x', [{ foo: 1 }]]) {
+        const { sp, db } = setup([shopMail()], []);
+        const c = (await sp.list()).cards[0];
+        db.expenses = bad;
+        await assert.rejects(sp.send(c.key, c), /liste de tes dépenses/);
+        const l = await sp.list({ fresh: true });
+        assert.match(l.error || '', /liste de tes dépenses/);
+        assert.deepStrictEqual([l.cards.length, db.posts.length], [0, 0]);
+      }
+    },
+    'saisie à la part de l\'utilisateur': async () => {
+      for (const n of [2, 3, 4, 5]) {
+        const { sp } = setup([shopMail()], [spent('a', 'Baskets avec Léa', Math.round(2000 / n) / 100, '2026-12-11')]);
+        const l = await sp.list();
+        assert.deepStrictEqual(l.likely.map((c) => c.maybe[0].id), ['a'], `÷${n}`);
+        assert.ok(l.likely[0].maybe[0].why.includes('ta part'), JSON.stringify(l.likely[0].maybe[0].why));
+      }
+      // sa part tapée dans la carte (le montant ou « ma part »), quel que soit le nom dans l'appli
+      const { sp } = setup([shopMail()], [spent('a', 'Chaussures', 7, '2026-12-11')]);
+      const c = (await sp.list()).cards[0];
+      await refused(sp.send(c.key, { ...c, shared: true, myShare: '7' }), ['a']);
+      // l'appli a le total et la part ; la carte ne dit que la part
+      const two = setup([shopMail('2026-12-10', '9,00')], [spent('b', 'Chaussures', 27, '2026-12-11', { myShare: 9, sharedWith: 'Léa' })]);
+      assert.deepStrictEqual((await two.sp.list()).likely.map((x) => x.maybe[0].id), ['b']);
+      // l'appli a le total du mail ; l'utilisateur envoie sa part
+      const three = setup([shopMail()], [spent('d', 'Chaussures', 20, '2026-12-11')]);
+      const c3 = (await three.sp.list()).likely[0];
+      await refused(three.sp.send(c3.key, { ...c3, amount: '6.5' }), ['d']);
+    },
+    'arrondie ou un peu différente, même marchand': async () => {
+      for (const [mailed, saved] of [['20,10', 20], ['20,10', 21], ['34,99', 34.5]]) {
+        const { sp } = setup([shopMail('2026-12-10', mailed)], [spent('a', 'Baskets', saved, '2026-12-12')]);
+        assert.deepStrictEqual((await sp.list()).likely.map((c) => c.maybe[0].id), ['a'], `${mailed} / ${saved}`);
+      }
+      const { sp } = setup([shopMail('2026-12-10', '20,10')], [spent('a', 'Restaurant', 20, '2026-12-12')]);
+      assert.strictEqual((await sp.list()).cards.length, 1, 'un montant proche chez un autre marchand ne dit rien');
+    },
+    'même marchand débité plus loin': async () => {
+      const far = setup([shopMail()], [spent('a', 'CB BASKETS SHOP', 20, '2026-12-28')]);
+      assert.deepStrictEqual((await far.sp.list()).likely.map((c) => c.maybe[0].id), ['a']);
+      const other = setup([shopMail()], [spent('a', 'Restaurant', 20, '2026-12-28')]);
+      assert.strictEqual((await other.sp.list()).cards.length, 1);
+      const month = setup([shopMail()], [spent('a', 'Baskets', 20, '2026-11-10')]);
+      assert.strictEqual((await month.sp.list()).cards.length, 1, 'le même abonnement le mois d\'avant');
+    },
+    '« quand même » ne vaut que pour les dépenses montrées': async () => {
+      const { sp, db } = setup([shopMail()], [spent('a', 'Chaussures', 20, '2026-12-11'), spent('b', 'Cadeau', 25, '2026-12-11')]);
+      const c = (await sp.list()).likely[0];
+      assert.deepStrictEqual(c.maybe.map((x) => x.id), ['a']);
+      await refused(sp.send(c.key, { ...c, anyway: true }), ['a']);
+      const e = await refused(sp.send(c.key, { ...c, amount: '25', anyway: ['a'] }), ['b']);
+      assert.ok(e.maybe[0].why.includes('même montant'));
+      assert.strictEqual(db.posts.length, 0);
+      await sp.send(c.key, { ...c, amount: '25', anyway: ['a', 'b'] });
+      assert.strictEqual(db.posts.length, 1);
+    },
+    'un doublon refusé une fois ne revient pas': async () => {
+      const { sp, db } = setup([shopMail()], [spent('a', 'Chaussures', 20, '2026-12-11')]);
+      const c = (await sp.list()).likely[0];
+      db.down = true;
+      await assert.rejects(sp.send(c.key, { ...c, anyway: ['a'] }), /ne répond pas/);
+      db.down = false;
+      const l = await sp.list({ fresh: true });
+      assert.deepStrictEqual([l.cards.length, l.likely.length], [1, 0]);
+      await sp.send(c.key, l.cards[0]);
+      assert.strictEqual(db.posts.length, 1);
+    },
+    '« C\'est la même » sur une dépense supprimée depuis': async () => {
+      const { sp, db } = setup([shopMail()], [spent('a', 'Chaussures', 20, '2026-12-11')]);
+      const c = (await sp.list()).likely[0];
+      db.expenses.length = 0;
+      await assert.rejects((async () => sp.same(c.key, 'a'))(), /n'est plus dans Mes Dépenses/);
+      await assert.rejects((async () => sp.same(c.key, ''))(), /n'est plus dans Mes Dépenses/);
+      const l = await sp.list({ fresh: true });
+      assert.deepStrictEqual([l.cards.length, l.likely.length], [1, 0], 'la carte reste, à ajouter');
+    },
+    'carte affichée depuis longtemps': async () => {
+      const { sp, db } = setup([shopMail()], []);
+      const c = (await sp.list()).cards[0];
+      db.expenses.push(spent('a', 'Chaussures', 20, '2026-12-14')); // saisie entre-temps
+      await refused(sp.send(c.key, c), ['a']);
+    },
+    'deux trajets au même prix restent deux dépenses': async () => {
+      const trips = [trip('2026-12-11', 'S4ZGP3'), trip('2026-12-13', '9PJVH3')];
+      // un seul saisi : l'autre reste nouveau, et le dit
+      const one = setup(trips, [spent('a', 'Train', 8.6, '2026-12-11')]);
+      const l = await one.sp.list();
+      assert.deepStrictEqual([l.likely.map((c) => c.date), l.cards.map((c) => c.date)], [['2026-12-11'], ['2026-12-13']]);
+      assert.strictEqual(l.cards[0].taken?.id, 'a', 'rien de caché en silence');
+      await one.sp.send(l.cards[0].key, { ...l.cards[0], anyway: ['a'] }); // la carte la montrait
+      assert.strictEqual(one.db.posts.length, 1);
+      // « C'est la même » pour le premier : sa dépense ne compte plus pour le second
+      const same = setup(trips, [spent('a', 'Train', 8.6, '2026-12-11')]);
+      await same.sp.same((await same.sp.list()).likely[0].key, 'a');
+      const ls = await same.sp.list();
+      assert.deepStrictEqual([ls.likely.length, ls.cards.length], [0, 1]);
+      // le premier ajouté par Cortex : le second reste nouveau
+      const sent = setup(trips, []);
+      const both = (await sent.sp.list()).cards;
+      assert.strictEqual(both.length, 2);
+      await sent.sp.send(both[0].key, both[0]);
+      const rest = await sent.sp.list();
+      assert.deepStrictEqual([rest.likely.length, rest.cards.length], [0, 1]);
+      await sent.sp.send(rest.cards[0].key, rest.cards[0]);
+      assert.strictEqual(sent.db.posts.length, 2);
+      // les deux saisis : les deux à part, chacun avec la sienne d'abord
+      const two = setup(trips, [spent('a', 'Train', 8.6, '2026-12-11'), spent('b', 'Train', 8.6, '2026-12-13')]);
+      assert.deepStrictEqual((await two.sp.list()).likely.map((c) => c.maybe[0].id).sort(), ['a', 'b']);
+      // les deux saisis, dont un que seul le premier peut expliquer : aucun des deux ne passe pour nouveau
+      const swap = setup([trip('2026-11-20', 'S4ZGP3'), trip('2026-11-28', '9PJVH3')], [spent('a', 'Train', 8.6, '2026-11-27'), spent('b', 'Train', 8.6, '2026-12-08')]);
+      assert.deepStrictEqual((await swap.sp.list()).likely.map((c) => [c.date, c.maybe.map((x) => x.id)]), [['2026-11-28', ['b']], ['2026-11-20', ['a']]]);
+      // « Ajouter quand même » pour le premier : sa dépense redevient possible pour le second
+      const free = setup(trips, [spent('a', 'Train', 8.6, '2026-12-11')]);
+      const f = (await free.sp.list()).likely[0];
+      await free.sp.send(f.key, { ...f, anyway: ['a'] });
+      assert.deepStrictEqual((await free.sp.list()).likely.map((c) => [c.date, c.maybe[0].id]), [['2026-12-13', 'a']]);
+    },
+    'montant corrigé sur une dépense rapprochée d\'une autre carte': async () => {
+      const { sp, db } = setup([shopMail('2026-12-10', '20,00', 'AB1234'), shopMail('2026-12-11', '35,00', 'CD5678')], [spent('a', 'Chaussures', 20, '2026-12-10')]);
+      const c = (await sp.list()).cards[0];
+      assert.deepStrictEqual([c.amount, c.taken], [35, null]);
+      await refused(sp.send(c.key, { ...c, amount: '20' }), ['a']);
+      assert.strictEqual(db.posts.length, 0);
+    },
+    'l\'import de la banque reconnaît ensuite une dépense envoyée par Cortex': async () => {
+      // la règle de l'appli (matchStatement, scripts/bank/lib.mjs) : même montant au centime, à ±10 jours, sans libellé bancaire
+      const bank = (line, list) => list.filter((e) => !e.bank_label && !e.bankLabel && Math.round(e.amount * 100) === Math.round(line.amount * 100) && Math.abs(Date.parse(e.date) - Date.parse(line.date)) <= 10 * 864e5);
+      const { sp, db } = setup([shopMail('2026-12-10', '34,99')], []);
+      const c = (await sp.list()).cards[0];
+      await sp.send(c.key, { ...c, shared: true, myShare: '17.50', sharedWith: 'Léa' });
+      assert.deepStrictEqual([db.posts[0].amount, db.posts[0].myShare, db.posts[0].date], [34.99, 17.5, '2026-12-10'], 'le montant débité, la part à côté, la date de l\'achat');
+      assert.strictEqual(bank({ amount: 34.99, date: '2026-12-14' }, db.expenses).length, 1);
+      assert.match(View.cardHtml(c, { categories: cats, events: [] }), /Montant : le total débité de ton compte[^<]*ta part/, 'la carte le dit quand la dépense est partagée');
+    },
+    'le contrôle marche sans carte de mail': async () => {
+      const buy = { key: 'main', ref: '', marks: [], merchant: 'Baskets', domain: '', amount: 20, date: '2026-12-10' };
+      const near = S.compare([buy], [spent('a', 'CB BASKETS', 20, '2026-12-12'), spent('b', 'Pain', 3, '2026-12-10')]);
+      assert.deepStrictEqual(near.of.get('main').maybe.map((x) => x.id), ['a']);
+    },
+    'deux marchands : une dépense ajoutée par Cortex est montrée pour l\'autre': async () => {
+      // le reçu d'un guichet inconnu et celui de la boutique ne sont pas réunis : la seconde carte demande
+      const { sp } = setup([shopMail(), mail({ day: '2026-12-10', from: { name: 'Guichet', address: 'recu@guichet-pay.com' }, subject: 'Votre reçu', text: 'Total : 20,00 €' })], []);
+      const l = await sp.list();
+      assert.strictEqual(all(l).length, 2);
+      await sp.send(l.cards[0].key, l.cards[0]);
+      assert.deepStrictEqual((await sp.list()).likely.map((c) => c.maybe[0].id), ['n1']);
+    },
+  };
+  const wrong = [];
+  for (const [name, run] of Object.entries(cases)) {
+    try { await run(); } catch (e) { wrong.push(`  ${name} : ${String(e.message).split('\n')[0]}`); }
+  }
+  assert.ok(!wrong.length, `${wrong.length} cas sur ${Object.keys(cases).length} :\n${wrong.join('\n')}`);
+}
+
+// la rangée d'onglets de l'accueil : « Dépenses » et « Nouveau projet » se cliquent, quelle que soit la largeur du texte
+async function tabsApart(page) {
+  const wrong = [];
+  for (const read of [false, true]) for (const spacing of ['0px', '1px', '3px']) for (const width of [1100, 1300, 1600]) {
+    await page.setViewportSize({ width, height: 900 });
+    wrong.push(...await page.$eval('#dashMoreTile', (tile, o) => {
+      const row = tile.querySelector('.tile-head');
+      row.querySelector('#dashTabRead').classList.toggle('hidden', !o.read);
+      for (const b of row.querySelectorAll('button')) b.style.letterSpacing = o.spacing; // des polices plus larges
+      const seen = [...row.querySelectorAll('button')].filter((b) => b.getClientRects().length).map((b) => [b.textContent.trim(), b.getBoundingClientRect()]);
+      const edge = tile.getBoundingClientRect();
+      const out = [];
+      seen.forEach(([n, r], i) => {
+        if (r.left < edge.left || r.right > edge.right + 1) out.push(`${n} sort de la tuile`);
+        for (const [m, q] of seen.slice(i + 1)) if (Math.min(r.right, q.right) - Math.max(r.left, q.left) > 0.5 && Math.min(r.bottom, q.bottom) - Math.max(r.top, q.top) > 0.5) out.push(`${n} recouvre ${m}`);
+      });
+      for (const b of row.querySelectorAll('button')) b.style.letterSpacing = '';
+      return out.map((x) => `${x} (${o.width} px, texte +${o.spacing}${o.read ? ', « À lire »' : ''})`);
+    }, { read, spacing, width }));
+  }
+  await page.$eval('#dashTabRead', (b) => b.classList.add('hidden'));
+  await page.setViewportSize({ width: 1300, height: 900 });
+  assert.deepStrictEqual(wrong, []);
+}
+
+// ---------- 4 ter. la carte à l'écran (Chromium) : pourquoi elle demande, ce qui est tapé reste, seuls les ids montrés ----------
+async function onScreen() {
+  let pw;
+  let chrome;
+  try { pw = require('playwright'); chrome = await pw.chromium.launch(); } catch (e) {
+    if (process.env.CORTEX_TEST_BROWSER === '1') throw e;
+    console.log('Chromium absent : cartes non vérifiées à l\'écran');
+    return;
+  }
+  const vaultDir = fs.mkdtempSync(path.join(scratch, 'mesdep-ecran-'));
+  fs.writeFileSync(path.join(vaultDir, 'Note.md'), '# Note\n');
+  const srv = await require(repo + '/server').startServer({ vaultDir, port: 0, log: () => {} });
+  try {
+    const row = (id, desc, amount, why, more = {}) => ({ id, desc, amount, date: '2026-12-11', category: 'Autre', myShare: null, why, ...more });
+    const card = { key: 'mail:1', ref: 'r', mails: ['Mail/1'], amount: 20, date: '2026-12-10', merchant: 'Baskets', desc: 'Baskets', note: '', category: 'Autre', subject: 'Commande', maybe: [], taken: row('t', 'Autre paire', 20, ['même montant']) };
+    for (const phone of [false, true]) {
+      const ctx = await chrome.newContext(phone ? { ...pw.devices['iPhone 13'] } : { viewport: { width: 1300, height: 900 } });
+      await browserTrust(ctx, srv);
+      const page = await ctx.newPage();
+      const errors = [];
+      page.on('pageerror', (e) => errors.push(e.message));
+      const posts = [];
+      await page.route(/\/api\/spending(\?.*)?$/, (r) => r.fulfill({ json: { account: { connected: true }, cards: posts.length < 3 ? [card] : [], likely: [], older: 0, spent: {}, categories: [{ name: 'Autre' }], events: [] } }));
+      await page.route('**/api/spending/send', (r) => {
+        const b = r.request().postDataJSON();
+        posts.push(b);
+        if (posts.length === 1) return r.fulfill({ status: 409, json: { error: 'ressemble', maybe: [row('a', 'Cadeau', 25, ['même montant', '1 jour d\'écart'])] } });
+        if (posts.length === 2) return r.fulfill({ status: 409, json: { error: 'ressemble', maybe: [row('b', 'Sport', 50, ['ta part'], { myShare: 25 })] } });
+        return r.fulfill({ json: { ok: true, expense: { id: 'z' }, photo: null } });
+      });
+      await page.goto(srv.url + (phone ? '/m.html' : '/'), { waitUntil: 'load' });
+      if (phone) await page.click('#today');
+      else {
+        await page.waitForSelector('#dashTabMoney');
+        await tabsApart(page);
+        await page.locator('#dashMoreTile').screenshot({ path: path.join(scratch, 'mesdep-onglets.png') });
+        await page.click('#dashTabMoney');
+        await page.click('#dashMoneyOpen');
+      }
+      const form = page.locator('.sp-card').first();
+      await form.waitFor();
+      assert.match(await form.textContent(), /Autre paire.*déjà rapprochée d'un autre achat/s);
+      const send = form.locator('[type=submit]');
+      assert.strictEqual((await send.textContent()).trim(), 'Ajouter à Mes Dépenses');
+      await form.locator('[name=amount]').fill('25');
+      await form.locator('[name=note]').fill('tapé par moi');
+      await send.click();
+      await form.locator('[data-sp-same="a"]').waitFor();
+      assert.match(await form.locator('.sp-like').textContent(), /Cadeau.*25,00.*même montant, 1 jour d'écart/s);
+      assert.deepStrictEqual([await form.locator('[name=amount]').inputValue(), await form.locator('[name=note]').inputValue()], ['25', 'tapé par moi'], 'ce qui est tapé reste');
+      assert.strictEqual((await send.textContent()).trim(), 'Ajouter quand même');
+      await page.screenshot({ path: path.join(scratch, `mesdep-${phone ? 'telephone' : 'pc'}.png`) });
+      await send.click();
+      await form.locator('[data-sp-same="b"]').waitFor();
+      assert.match(await form.textContent(), /Sport.*ta part 25,00/s);
+      await send.click();
+      await page.waitForSelector('.sp-card', { state: 'detached' });
+      assert.deepStrictEqual(posts.map((b) => b.anyway), [['t'], ['t', 'a'], ['t', 'a', 'b']], 'seulement les dépenses montrées');
+      assert.deepStrictEqual(errors, []);
+      await ctx.close();
+    }
+  } finally { await chrome.close(); srv.close(); srv.server.closeAllConnections?.(); }
+}
+
 (async () => {
+  await duplicates();
+  await onScreen();
   const app = await fakeApp();
   const dir = fs.mkdtempSync(path.join(scratch, 'mesdep-'));
   try {
@@ -302,7 +607,7 @@ assert.match(View.budgetLine({ categories: [{ name: 'Loisirs', icon: '', budget:
     // déjà là : « Ajouter quand même » ou « C'est la même »
     const carr = l.likely[0];
     await assert.rejects(sp.send(carr.key, { ...carr, amount: carr.amount }), (e) => e.status === 409 && e.maybe[0].id === 'old');
-    sp.same(carr.key, 'old');
+    await sp.same(carr.key, 'old');
     l = await sp.list({ fresh: true });
     assert.strictEqual(l.likely.length, 0);
     const before = app.db.expenses.length;
