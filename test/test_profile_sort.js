@@ -115,13 +115,40 @@ function proposals() {
   p.undo(e.journalId);
   assert.ok(p.isIgnored('Mon loyer est de 510 €'));
   // answered on another PC: its file is read again, a card answered there is not written back
-  const other = new Profile(v);
+  const other = new Profile(v, { machineId: 'autre' });
   other.dismiss(other.suggestions[0].id);
-  fs.utimesSync(other.file, new Date(), new Date(Date.now() + 5000));
   p.suggest({ section: 'x', fact: 'Un fait de plus' });
   assert.ok(!facts(p).includes('Ma box coûte 20 €'));
   // the word-for-word duplicates of an older Cortex leave at the start
-  fs.writeFileSync(p.file, JSON.stringify([{ id: '1', section: 'x', fact: 'Je dessine' }, { id: '2', section: 'x', fact: 'je dessine.' }, { id: '3', section: 'x', fact: 'Je peins' }]));
+  const v2 = fresh();
+  const old = path.join(v2.root, '_brain', 'profile-suggestions.json'); // the single file an older Cortex (1.9.0) still writes
+  const q = new Profile(v2);
+  q.dismiss(q.suggest({ section: 'x', fact: 'Je chante' }).suggestion.id);
+  put(old, JSON.stringify([{ id: 'a', at: 1, section: 'x', fact: 'je chante.' }, { id: 'b', at: 2, section: 'x', fact: 'Je cours' }, { id: 'c', at: 3, section: 'x', fact: 'je cours !' }]));
+  q._load();
+  assert.deepStrictEqual(facts(q), ['Je cours'], 'turned down here, proposed again by the older one: gone; its duplicate too');
+  assert.match(q.suggest({ section: 'x', fact: 'Je cours' }).status, /déjà proposé/);
+  for (let i = 0; i < 40; i++) q.suggest({ section: 'x', fact: `Fait ${i} à part` });
+  const c = q.suggestions.find((s) => s.fact === 'Je cours');
+  q.dismiss(c.id);
+  put(old, JSON.stringify([c, { id: 'd', at: 4, section: 'x', fact: 'JE COURS' }])); // written again by the older one
+  const far = new Profile(v2, { machineId: 'autre' });
+  assert.ok(facts(far).length === 40 && !facts(far).some((f) => /cours/i.test(f)), 'more than 30, and the answer holds on every PC');
+  // put back by the user: stays, even if another PC had turned it down
+  far.dismiss(far.suggestions.find((s) => s.fact === 'Fait 1 à part').id);
+  q.putBack({ id: 'e', at: 5, section: 'x', fact: 'Fait 1 à part' });
+  assert.ok(facts(new Profile(v2)).includes('Fait 1 à part'));
+  // the disk refuses: still waiting, and still there at the next reading
+  const file = q.list.file; const n0 = q.suggestions.length; const id0 = q.suggestions[0].id;
+  q.list.file = path.join(v2.root, 'Accueil.md', 'x.json');
+  q.list.dir = path.dirname(q.list.file);
+  assert.throws(() => q.take(id0));
+  q.list.file = file; q.list.dir = path.dirname(file);
+  q._load();
+  assert.strictEqual(q.suggestions.length, n0);
+  // at the start too
+  fs.rmSync(path.dirname(p.list.file), { recursive: true });
+  put(p.list.legacy, JSON.stringify([{ id: '1', section: 'x', fact: 'Je dessine' }, { id: '2', section: 'x', fact: 'je dessine.' }, { id: '3', section: 'x', fact: 'Je peins' }]));
   assert.deepStrictEqual(facts(new Profile(v)), ['Je dessine', 'Je peins']);
 }
 

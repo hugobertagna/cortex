@@ -1,7 +1,7 @@
 // Le carnet de santé (lib/health.js) : chaque élément (comptes, synchro des notes, Claude, sauvegarde, OneDrive
 // monté, relais du PC, mise à jour, disque) en vert / orange / rouge, rouge d'abord ; lignes « serveur » pour le
 // propriétaire seulement ; push une fois par panne.
-/* global $, CortexHealth -- dans page.evaluate, côté page */
+/* global $, CortexHealth, loadHealth, healthShow -- dans page.evaluate, côté page */
 'use strict';
 const assert = require('assert');
 const fs = require('fs');
@@ -266,6 +266,16 @@ const by = (items, id) => items.find((i) => i.id === id);
             page.on('console', (m) => { if (m.type() === 'error') errors.push('console : ' + m.text()); });
             page.on('request', (q) => { if (!q.url().startsWith(srv.url) && !q.url().startsWith('data:')) errors.push('requête : ' + q.url()); });
           };
+          const tidyOn = async (page, reload) => {
+            const copy = path.join(root, '_brain', 'graph.conflict1.json');
+            fs.mkdirSync(path.dirname(copy), { recursive: true });
+            fs.writeFileSync(copy, '{}');
+            page.once('dialog', (d) => d.accept());
+            await reload();
+            await page.click('#healthList [data-hid="copies"] [data-health-act="tidy"]');
+            await page.waitForSelector('#healthList [data-hid="copies"]', { state: 'detached' });
+            assert.ok(!fs.existsSync(copy) && fs.readdirSync(path.join(root, '.trash')).some((f) => /^Copies internes de Cortex /.test(f)), 'rangée, pas supprimée');
+          };
           for (const theme of ['dark', 'light']) {
             const ctx = await chrome.newContext({ viewport: { width: 1300, height: 850 }, deviceScaleFactor: 1 });
             await env.browserTrust(ctx, srv);
@@ -294,6 +304,8 @@ const by = (items, id) => items.find((i) => i.id === id);
               await page.click('#actHealth');
               await page.waitForSelector('#healthModal:not(.hidden) .health-row');
             }
+            // « Ranger » : les anciennes copies des fichiers de Cortex vont dans la corbeille, la ligne disparaît
+            await tidyOn(page, () => page.evaluate(() => loadHealth()));
             await page.click('#healthModal [data-close]');
             await page.waitForSelector('#healthModal.hidden', { state: 'attached' });
             assert.deepStrictEqual(errors, [], `${theme} : aucune erreur de la page`);
@@ -309,6 +321,7 @@ const by = (items, id) => items.find((i) => i.id === id);
           await m.click('#healthBtn');
           await m.waitForSelector('#healthBox:not([hidden]) .health-row');
           assert.ok(await m.isVisible('#healthList [data-hid="relay:ecole"]'), 'téléphone : le relais');
+          await tidyOn(m, () => m.evaluate(() => healthShow()));
           await m.goBack();
           await m.waitForSelector('#healthBox[hidden]', { state: 'attached' });
           await m.goto(srv.url + '/m.html#sante', { waitUntil: 'load' });

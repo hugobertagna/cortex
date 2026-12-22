@@ -33,6 +33,12 @@ $('#healthList').addEventListener('click', async (e) => {
   if (act === 'reconnect') { $('#healthModal').classList.add('hidden'); return reconnectAccount(id); }
   if (act === 'renew') { $('#healthModal').classList.add('hidden'); return renewAccount(id); }
   if (act === 'claude') { $('#healthModal').classList.add('hidden'); setPanel(true); return setRightTab('ai'); }
+  if (act === 'tidy') {
+    if (!confirm(CortexHealth.TIDY_ASK)) return;
+    b.disabled = true;
+    try { toast(CortexHealth.tidied(await api('/api/health/tidy', { method: 'POST', body: {} }))); await loadHealth(); } catch (err) { toastError(err); b.disabled = false; }
+    return;
+  }
   if (act === 'sync') {
     b.disabled = true;
     b.textContent = 'Synchronisation…';

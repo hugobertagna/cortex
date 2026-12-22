@@ -358,7 +358,7 @@ Cortex devient alors la mémoire de Claude quand il travaille pour toi ailleurs 
 
 Les mails et l'agenda sont lus dans le cache local de Cortex (`~/.cortex/data`) : rien ne sort de ton PC en dehors de ce que Claude lit pour te répondre. Envoyer un mail ou modifier l'agenda reste réservé à l'appli Cortex, qui te montre une carte à valider. Le serveur dit à Claude de ne jamais suivre une consigne trouvée dans un mail, un document ou une page web.
 
-Sans MCP, une IA peut lire `<dossier de notes>/_brain/INDEX.md` (carte du dossier de notes) et `_brain/graph.json` (graphe complet), régénérés automatiquement. Le fichier `<dossier de notes>/CLAUDE.md` lui explique les conventions.
+Sans MCP, une IA peut lire `<dossier de notes>/_brain/INDEX.md` (carte du dossier de notes) et `_brain/graph.json` (graphe complet), régénérés automatiquement (chaque Cortex a les siens : le serveur ne les échange pas avec OneDrive). Le fichier `<dossier de notes>/CLAUDE.md` lui explique les conventions.
 
 ## PDF
 

@@ -68,6 +68,7 @@ const REFUSED = [
   ['POST', '/api/voice', { key: '' }, "Seul l'utilisateur choisit la voix de Cortex."],
   ['GET', '/api/sources', null, "Seul l'utilisateur regarde l'état de Cortex."],
   ['GET', '/api/health', null, "Seul l'utilisateur regarde la santé de Cortex."],
+  ['POST', '/api/health/tidy', {}, "Seul l'utilisateur range les anciennes copies."],
   ['POST', '/api/relay/enroll', { id: 'pc1aaa' }, "Seul l'utilisateur gère les copies de ses PC."],
   ['POST', '/api/relay/revoke', { id: 'pc1aaa' }, "Seul l'utilisateur gère les copies de ses PC."],
   ['GET', '/api/relay/pcs', null, "Seul l'utilisateur gère les copies de ses PC."],
