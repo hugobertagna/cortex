@@ -6,6 +6,21 @@ Inutile de tout refaire à chaque version : coche d'abord les sections que les c
 
 Note le résultat dans la PR de release (copie la liste, coche ce qui passe, écris ce qui échoue).
 
+## Essais de la 1.9.0 (l'utilisateur, dans cet ordre)
+
+Le minimum avant de publier, avec l'installeur de `release/1.9.0`. Le détail de chaque point est dans « Fonctionnalités de la version ». Section à remplacer à la version suivante.
+
+1. [ ] Quitter Cortex près de l'horloge, puis installer par-dessus : mêmes notes, titre « Cortex 1.9.0 ». La 1.8.0 n'annonce pas la nouvelle version : elle se remplace à la main, cette fois seulement.
+2. [ ] Accueil en grand, puis avec Journal et Assistant ouverts : tout se lit ; cocher une tâche.
+3. [ ] Une question à l'assistant : la réponse arrive, ses sources s'ouvrent.
+4. [ ] Fermer la fenêtre : l'icône reste ; Ctrl+Alt+Espace depuis Word ajoute une tâche ; « Quitter Cortex » ferme tout.
+5. [ ] « Copies de ce PC », Outlook classique ouvert : Activer, puis Mes PC et Santé en vert.
+6. [ ] Un fichier OneDrive « en ligne uniquement » garde son nuage après une copie.
+7. [ ] Répondre à un mail d'école depuis Cortex : il part une seule fois.
+8. [ ] « café 2,50 hier » : une seule dépense dans Mes Dépenses ; la retaper : Cortex demande avant.
+9. [ ] Tricount : une dépense payée par soi, une par un ami : totaux et parts justes ; dans l'appli Tricount, rien n'a changé.
+10. [ ] Téléphone : une photo de tableau, une question à voix haute, le geste Retour.
+
 ## Tronc commun (à chaque release)
 
 - [ ] L'installeur s'installe par-dessus la version précédente ; Cortex démarre, rouvre le même dossier de notes et ses onglets.
