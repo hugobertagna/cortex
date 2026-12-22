@@ -3,7 +3,7 @@
 // PC (localStorage, applied before the first paint, « Comme le système » live, printing in the light theme), the
 // application is told (preload), the phone page and the login page follow the system. Then the page in Chromium.
 'use strict';
-/* global document, window, getComputedStyle, CortexTheme, openNote, openPrefs, setPanel, setRightTab -- dans page.evaluate, côté page */
+/* global document, window, getComputedStyle, CSSTransition, CortexTheme, openNote, openPrefs, setPanel, setRightTab -- dans page.evaluate, côté page */
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -255,7 +255,9 @@ for (const f of ['public/m.html', 'public/login.html']) {
     assert.ok(isLight(s.bg), 'toujours clair après rechargement');
 
     // nothing dark on dark nor light on light: the text of a note, its code, the tree, the dashboard, the rail
-    const scan = () => page.evaluate(() => {
+    const scan = () => page.evaluate(async () => {
+      // a color half way (the pill of the rail takes .2 s) is not the one that is read: the transitions first
+      await Promise.all(document.getAnimations().filter((a) => a instanceof CSSTransition).map((a) => a.finished.catch(() => {})));
       const parse = (c) => { const m = c.match(/[\d.]+/g); return m ? m.map(Number) : [0, 0, 0, 0]; };
       const lumOf = ([r, g, b]) => [r, g, b].map((v) => v / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((a, v, i) => a + v * [0.2126, 0.7152, 0.0722][i], 0);
       const bgOf = (el) => { for (let e = el; e; e = e.parentElement) { const c = parse(getComputedStyle(e).backgroundColor); if ((c[3] ?? 1) > 0.5) return c; } return [255, 255, 255]; };

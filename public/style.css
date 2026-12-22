@@ -1621,6 +1621,7 @@ body.drop-pdf::after { content: 'Dépose le PDF pour l\'ajouter au cerveau'; pos
 .act:active { transform: scale(.94); }
 .act.active { background: var(--st-well); color: var(--fg); } /* a panel that is open */
 #actHome.active { background: var(--accent); color: var(--on-accent); } /* the only accent pill: the main view */
+#actHome.active .dot { background: var(--on-accent); box-shadow: none; } /* its dot, accent on accent otherwise */
 .act.active::before { display: none; }
 .act.active.alert::after, .act.alert::after { box-shadow: 0 0 0 2px var(--st-tile); }
 .act:focus-visible { outline-offset: 0; border-radius: 14px; }
