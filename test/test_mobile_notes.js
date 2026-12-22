@@ -82,7 +82,7 @@ function files(dir, rel = '') {
   const inMinute = (t0, t, t1) => [hm(t0), hm(t1)].includes(t);
 
   // where it goes (« Journal du jour » of the phone): today on this PC, nothing created by asking
-  assert.deepStrictEqual((await get('/api/capture')).body, { id: jid, exists: false });
+  assert.deepStrictEqual((await get('/api/capture')).body, { id: jid, exists: false, once: true });
   assert.ok(!fs.existsSync(jfile));
   // the first quick note of the day: the note is created from the template, the section added at its end
   const before = files(vaultDir);

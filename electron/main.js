@@ -4,6 +4,7 @@ const { app, BrowserWindow, Menu, Tray, Notification, globalShortcut, nativeImag
 const { localFrameUrl } = require('../lib/onlyoffice'); // where a frame may go: this PC only
 const { isCortexSource, defaultVault, startVault } = require('../lib/app-vault'); // never the code as the notes folder
 const updates = require('../lib/updates'); // what the updates decide (tested without Electron)
+const { sendCapture } = require('../lib/capture-app'); // a line of the quick capture, written on the server
 const TrayLogic = require('../lib/tray'); // the icon near the clock and the quick capture: what they decide (tested without Electron)
 const Theme = require('../public/theme.js'); // the choices of « Apparence » and the background of each theme
 const RelayApp = require('../lib/relay-app'); // « Copies de ce PC »: what the application decides (tested without Electron)
@@ -531,11 +532,23 @@ ipcMain.handle('cortex:capture-close', (e) => {
   capWin.hide();
   return true;
 });
+// the window is for the server's Cortex: the line is written there, never on this PC instead (OneDrive would bring it
+// minutes later, or in a conflict copy). Put away meanwhile (a click elsewhere): a failure is said by a notification.
+ipcMain.handle('cortex:capture-save', async (e, line) => {
+  if (!fromCapture(e)) return { ok: false, error: 'Saisie refusée.' };
+  if (!brainUrl()) return { here: true };
+  const r = await sendCapture(line || {}, brainAsk);
+  if (!r.ok && capWin && !capWin.isDestroyed() && !capWin.isVisible()) notifyKept({ title: 'Saisie rapide : pas encore ajouté', body: r.error }, openCapture);
+  return r;
+});
 // saved: the window goes away; the main window, if on screen, says it in a toast
 ipcMain.handle('cortex:capture-done', (e, message) => {
   if (!fromCapture(e)) return false;
   capWin.hide();
-  if (win && win.isVisible() && typeof message === 'string' && message) runInPage(`typeof toast === 'function' && toast(${JSON.stringify(message.slice(0, 300))})`);
+  if (win && win.isVisible() && typeof message === 'string' && message) {
+    const there = brainUrl() && !isBrain(win.webContents.getURL()) ? ' (sur le Cortex du serveur)' : ''; // the window fell back to this PC's Cortex: the line is not on its page
+    runInPage(`typeof toast === 'function' && toast(${JSON.stringify(message.slice(0, 300) + there)})`);
+  }
   return true;
 });
 
@@ -620,11 +633,11 @@ function mcpCommand() {
 // ---------- the reminders when the window shows the server's Cortex (lib/reminders-app.js decides) ----------
 // The page of the server shows none (no bridge, no permission, maybe closed): the application asks the server with the
 // session of the window (its cookie stays in Chromium's store, sent to that server only) and notifies by itself.
-async function brainAsk(p, body) {
+async function brainAsk(p, body, ms = 20000) {
   const origin = brainUrl();
   if (!origin) throw new Error('Pas de serveur');
   const opt = body === undefined ? {} : { method: 'POST', headers: { 'X-Cortex': '1', 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
-  const r = await session.defaultSession.fetch(origin + p, { ...opt, credentials: 'include', redirect: 'manual', cache: 'no-store', signal: AbortSignal.timeout(20000) });
+  const r = await session.defaultSession.fetch(origin + p, { ...opt, credentials: 'include', redirect: 'manual', cache: 'no-store', signal: AbortSignal.timeout(ms) });
   return { status: r.status, json: await r.json().catch(() => null) };
 }
 const keptNotifs = []; // a collected Notification loses its click
