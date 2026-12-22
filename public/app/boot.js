@@ -92,6 +92,7 @@ function connectEvents() {
     if (msg.type === 'semantic') { onSemanticEvent(msg.status); return; }
     if (msg.type === 'profile') { onProfileEvent(msg.suggestions); return; }
     if (msg.type === 'mail-actions') { onMailActionsEvent(msg); return; }
+    if (msg.type === 'spending') { spendingBlock(); return; } // une carte de Mes Dépenses envoyée ou ignorée ailleurs
     if (msg.type === 'actions') { onActionsEvent(msg); return; }
     if (msg.type === 'deduce') { onDeduceEvent(msg); return; }
     if (msg.type === 'learn') { onLearnEvent(msg); return; }
@@ -152,8 +153,10 @@ function connectEvents() {
   setMode(state.mode);
   setPanel(state.panel);
   const info = await api('/api/info');
+  state.relayHere = Boolean(info.relay);
   if (info.title) { const was = state.appName; state.appName = info.title; if (document.title.endsWith(was)) document.title = document.title.slice(0, -was.length) + info.title; }
   state.vaultPath = info.vault;
+  state.selfUpdate = Boolean(info.selfUpdate); // le code est un dépôt git : « Mise à jour… » dans le menu du dossier de notes
   loadLearn(); // the volumes Cortex may learn from: proposed on the home page (public/app/ai-settings.js)
   state.termToken = info.termToken;
   if (!info.terminal) $('#actTerm').classList.add('hidden');

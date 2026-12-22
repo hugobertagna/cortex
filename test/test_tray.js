@@ -71,8 +71,8 @@ assert.strictEqual(L.startHidden(undefined, { trayReady: true }), false);
 
 // ---------- the menu of the icon ----------
 const menu = L.menuTemplate({ shortcut: 'CommandOrControl+Alt+Space', remindersOn: true });
-assert.deepStrictEqual(menu.map((i) => i.label || '—'), ['Ouvrir Cortex', 'Saisie rapide… (Ctrl+Alt+Espace)', 'Nouvelle note', '—', 'Rappels activés', 'Quitter Cortex']);
-assert.deepStrictEqual(menu.map((i) => i.id || i.type), ['open', 'capture', 'new-note', 'separator', 'reminders', 'quit']);
+assert.deepStrictEqual(menu.map((i) => i.label || '—'), ['Ouvrir Cortex', 'Saisie rapide… (Ctrl+Alt+Espace)', 'Nouvelle note', '—', 'Copies de ce PC…', 'Rappels activés', 'Quitter Cortex']);
+assert.deepStrictEqual(menu.map((i) => i.id || i.type), ['open', 'capture', 'new-note', 'separator', 'relay', 'reminders', 'quit']);
 assert.deepStrictEqual(menu.find((i) => i.id === 'reminders'), { id: 'reminders', label: 'Rappels activés', type: 'checkbox', checked: true });
 assert.strictEqual(L.menuTemplate({ remindersOn: false }).find((i) => i.id === 'reminders').checked, false);
 assert.ok(!L.menuTemplate({ remindersOn: null }).some((i) => i.id === 'reminders'), 'état des rappels inconnu : pas de case');

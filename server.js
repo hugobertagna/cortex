@@ -19,6 +19,8 @@ const { Deducer } = require('./lib/deduce');
 const { DocLearner } = require('./lib/learn-docs');
 const { checkProfile } = require('./lib/profile-check'); // « Vérifier mon profil »: corrections proposed, one by one
 const { Expenses } = require('./lib/expenses'); // « Mes dépenses récurrentes »: the bills found in the mails
+const { Spending } = require('./lib/spending'); // the expenses of the mails, sent to the user's Mes Dépenses at a click
+const { MesDepenses } = require('./lib/mes-depenses'); // the user's budget app (its API key, encrypted)
 const { Interviews } = require('./lib/interview');
 const { Chats } = require('./lib/chats');
 const actionsLib = require('./lib/actions');
@@ -26,6 +28,7 @@ const { MailActions, route: mailRoute, dedupe: mailDedupe } = require('./lib/mai
 const tasksLib = require('./lib/tasks');
 const remindersLib = require('./lib/reminders');
 const { Remote, sessionCookie, clientKey, SESSION_DAYS } = require('./lib/remote');
+const { tokenPath } = require('./lib/routes/relay');
 const { MasterKey } = require('./lib/master-key');
 const passkeys = require('./lib/passkeys');
 const { OneDriveSync } = require('./lib/onedrive-sync');
@@ -81,6 +84,7 @@ const PC_ONLY = [
   ['POST', '/api/ai/login'], // la connexion au compte Claude de ce PC (dans son terminal intégré)
   ['POST', '/api/ai/update'],
   ['POST', '/api/ai/logout'],
+  ['*', '/api/self-update', true], // git pull du code de Cortex (lib/self-update.js) : une commande sur ce PC
 ];
 const matches = (list) => (p, m) => list.some(([mm, pp, tree]) => (mm === '*' || mm === m) && (p === pp || (tree && p.startsWith(pp + '/'))));
 const pcOnly = matches(PC_ONLY);
@@ -93,6 +97,7 @@ const SERVER_OFF = [
   ['DELETE', '/api/mounts'],
   ['*', '/api/onlyoffice', true], // l'éditeur Excel / PowerPoint reste sur les PC
   ['POST', '/api/ai/update'],
+  ['*', '/api/self-update', true], // le serveur est mis à jour par scripts/vm/update.sh, pas par un bouton
 ];
 const serverOff = matches(SERVER_OFF);
 
@@ -129,6 +134,12 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   // les sauvegardes du serveur (lib/backup.js) : chaque jour, chiffrées, dans le coffre (donc dans OneDrive)
   const backup = serverMode ? new (require('./lib/backup').Backup)({ dataDir: dataDir(VAULT_DIR), destDir: path.join(VAULT_DIR, '.cortex-serveur', 'sauvegardes'), masterKey }) : null;
   if (backup && process.env.CORTEX_BACKUP !== '0') backup.start();
+  // les relais des PC (lib/relay.js) : la copie du OneDrive de l'école et les mails d'Outlook qu'un PC envoie par
+  // l'appli ; seulement chez le propriétaire du serveur (relayRoot), dans son dossier et ses données locales
+  const relayAt = require('./lib/relay').relayRoot();
+  const relayDir = path.join(dataDir(VAULT_DIR), 'relay');
+  require('./lib/pcmail').setRelayDirs(relayAt ? { inbox: path.join(relayDir, 'mail'), outbox: path.join(relayDir, 'outbox') } : {});
+  const relay = relayAt ? new (require('./lib/relay').Relay)({ root: relayAt, dir: relayDir, inbox: require('./lib/pcmail').inboxDir(), outbox: require('./lib/pcmail').outboxDir() }) : null;
   // les notifications du téléphone (lib/push.js) : le serveur, toujours allumé, prévient
   const push = serverMode ? new (require('./lib/push').Push)({ dir: dataDir(VAULT_DIR), contact: () => { try { return JSON.parse(fs.readFileSync(path.join(VAULT_DIR, '.cortex.json'), 'utf8')).serverUrl || null; } catch { return null; } } }) : null;
   const notify = (m) => { if (push) push.notify(m).catch((e) => console.error('notification :', e.message)); };
@@ -265,6 +276,14 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   const learner = new DocLearner(vault, profile, { dir: dataDir(VAULT_DIR), complete: (o) => aiClaude.complete(o), ocr: { installed: () => ocr.isInstalled(), recognize: (id) => ocrQueue.recognize(id) }, driveText: async (it) => (await accounts.driveRead({ id: it.id, max: 8000 })).text, ...(process.env.CORTEX_LEARN_DELAY_MS ? { delayMs: Number(process.env.CORTEX_LEARN_DELAY_MS) } : {}) });
   // the interview "Compléter mon profil": the only chats allowed to write the profile (lib/interview.js)
   const expenses = new Expenses(vault, { dir: dataDir(VAULT_DIR), attachmentText: async (it, att) => (await accounts.attachmentRead({ id: it.id, name: att.name, max: 4000 })).text });
+  // Mes Dépenses (the user's budget app): its key (Accounts window) and the expenses found in the mails, each one
+  // sent at the user's click on its card (lib/spending.js, lib/routes/spending.js)
+  const mesDepenses = new MesDepenses({ dir: dataDir(VAULT_DIR) });
+  const spending = new Spending(vault, {
+    dir: dataDir(VAULT_DIR), client: mesDepenses, found: () => mailActions.expenses(), own: ownAddresses,
+    attachmentText: async (id, name) => (await accounts.attachmentRead({ id, name, max: 8000 })).text,
+    attachmentBytes: (id, name) => accounts.attachmentBytes({ id, name }),
+  });
   // the interview may look in the papers (mails and their attachments, documents): what it finds is only proposed
   const interviews = new Interviews(profile, { vault, attachmentText: async (it, att) => (await accounts.attachmentRead({ id: it.id, name: att.name, max: 4000 })).text });
   // the conversations with the assistant, kept in the local data to be reopened (lib/chats.js)
@@ -658,14 +677,16 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
 
   // ---------- API: the routes are in lib/routes/, by domain, asked in turn (lib/routes/index.js) ----------
   // what the routes share (their ctx): the state of this server and its helpers. PORT is read at each request.
+  // « Mise à jour » d'un Cortex lancé depuis le code (CORTEX_CODE_DIR : un faux dépôt, pour les tests)
+  const selfUpdate = serverMode ? null : new (require('./lib/self-update').SelfUpdate)({ root: process.env.CORTEX_CODE_DIR || __dirname });
   const shared = {
     get PORT() { return PORT; },
     VAULT_DIR, REMOTE_ON, vault, previews, clients, broadcast, semantic, profile,
     profileChanged, accounts, mailActions, deducer, deduceChanged, runDeduce, learner, learnChanged, interviews, chats, remShown,
-    checkProfile: () => checkProfile(profile, (o) => aiClaude.complete(o)), expenses,
-    chatGen, chatRuns, actions, eventBusy, actionsLog, remoteAuth, masterKey, onedrive, odMount, backup, push, invite, odFile, odRead, listMounts, addMount, freshAgenda,
+    checkProfile: () => checkProfile(profile, (o) => aiClaude.complete(o)), expenses, spending, mesDepenses,
+    chatGen, chatRuns, actions, eventBusy, actionsLog, remoteAuth, masterKey, onedrive, odMount, backup, push, relay, invite, odFile, odRead, listMounts, addMount, freshAgenda,
     removeMount, machineName, send, readBody, serveVaultFile, allowedFile, resolveFile, localDate,
-    today, fillTemplate, dailyBody, noteSummary, ooStatus, cloudOnly, fileCloudOnly, CLOUD_FILE, ASSET_EXT, ocrQueue,
+    today, fillTemplate, dailyBody, noteSummary, ooStatus, cloudOnly, fileCloudOnly, CLOUD_FILE, ASSET_EXT, ocrQueue, selfUpdate,
   };
   async function api(req, res, url) {
     const ctx = { ...shared, req, res, url, p: url.pathname, q: url.searchParams, m: req.method, NEXT };
@@ -771,7 +792,18 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
         res.writeHead(r.status, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
         return res.end(require('./lib/google').PAGE(r.title, `${r.text}<br><br><a href="/m.html" style="color:#a99cff">Revenir à Cortex</a>`));
       }
-      const open = p === '/login.html' || p === '/login.js' || p === '/sw.js' || invitePath;
+      // le jeton de relais d'un PC (lib/relay.js) : il n'ouvre que ses routes de copie (tokenPath), jamais une page,
+      // une note ni ce que « Mes PC » règle ; faux ou révoqué → 401, et trop d'essais d'une adresse → 429
+      let relayPc = null;
+      const bearer = relay && tokenPath(p) ? /^Bearer ([A-Za-z0-9_-]+)$/.exec(String(req.headers.authorization || '')) : null;
+      if (bearer) {
+        const from = clientKey(req);
+        if (relay.braked(from)) return send(res, 429, { error: "Trop d'essais ratés : réessaie dans dix minutes." });
+        relayPc = relay.verify(bearer[1]);
+        if (!relayPc) { relay.wrong(from); return send(res, 401, { error: 'Jeton de relais refusé : réactive les copies sur ce PC.' }); }
+        req.cortexRelay = relayPc;
+      }
+      const open = p === '/login.html' || p === '/login.js' || p === '/sw.js' || invitePath || Boolean(relayPc);
       const known = open ? null : remoteAuth.session(sessionCookie(req));
       const sid = restarted ? null : known;
       if (!open && !sid) {

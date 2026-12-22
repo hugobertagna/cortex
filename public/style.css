@@ -577,6 +577,11 @@ kbd { font: 10.5px var(--mono); color: var(--fg3); border: 1px solid var(--line2
 .fcrow .xtitle { cursor: default; font-weight: 500; }
 .fcrow .xtitle:hover { text-decoration: none; }
 .fcrow .btn-ghost:disabled { opacity: .45; cursor: default; }
+.fcrow [data-fc-aside] { color: var(--muted); }
+.fcrow [data-fc-aside]:hover, .fcrow [data-fc-aside]:focus-visible { color: var(--fg); }
+.dash-aside { margin: 6px 0 0; padding: 0 6px 0 10px; color: var(--muted); font-size: 12.5px; line-height: 1.7; }
+.dash-aside .link-btn { padding: 1px 4px; color: var(--fg2); text-decoration: underline; text-underline-offset: 3px; }
+.dash-aside .link-btn:hover { color: var(--fg); }
 .acc-box.fc-box { width: min(680px, calc(100vw - 32px)); }
 .fc-box .hist-head { gap: 10px; }
 .fc-box .hist-head h3 { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1453,6 +1458,27 @@ body.drop-pdf::after { content: 'Dépose le PDF pour l\'ajouter au cerveau'; pos
 .dash-weekly .dw-text b { color: var(--fg); font-weight: 600; }
 .acc-box.weekly-box { width: min(760px, calc(100vw - 32px)); }
 .acc-box.health-box { width: min(640px, calc(100vw - 32px)); }
+/* « Mise à jour » d'un Cortex lancé depuis le code (public/app/self-update.js) */
+.acc-box.su-box { width: min(560px, calc(100vw - 32px)); }
+.su-info { margin: 0 0 6px; color: var(--fg2); font-size: 13px; }
+.su-info b { color: var(--fg); font-weight: 600; }
+.su-status { margin: 0 0 10px; color: var(--fg); font-weight: 600; line-height: 1.45; text-wrap: pretty; }
+.su-status:empty { display: none; }
+.su-status.warn { color: var(--high); font-weight: 400; font-size: 13px; }
+.su-list { list-style: none; margin: 0 0 10px; padding: 0; max-height: 220px; overflow: auto; border: 1px solid var(--line2); border-radius: 10px; }
+.su-list li { padding: 5px 10px; color: var(--fg2); font-size: 12.5px; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.su-list li:first-child { border-top: 0; }
+.su-list code, .su-info code, .su-result code, .su-help code { color: var(--fg); font-size: 12px; }
+.su-list .su-more { color: var(--fg3); }
+.su-actions { display: flex; gap: 8px; align-items: center; margin: 4px 0 12px; }
+.su-actions .btn-primary:disabled { background: var(--bg3); color: var(--muted); cursor: default; }
+.su-actions .btn-ghost:disabled { opacity: .45; cursor: default; }
+.su-result { margin: 0 0 12px; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--ok) 45%, transparent); border-radius: 10px; color: var(--fg2); font-size: 13px; line-height: 1.5; }
+.su-result p { margin: 0 0 8px; }
+.su-result b { color: var(--fg); }
+.su-steps { margin: 0; padding-left: 18px; }
+.su-steps .btn-primary { margin-left: 6px; padding: 3px 10px; font-size: 12.5px; }
+.su-help { margin: 0; }
 .health-summary { margin: 0 0 10px; color: var(--fg); font-weight: 600; }
 .health-summary:empty { display: none; }
 .health-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
@@ -1487,6 +1513,17 @@ body.drop-pdf::after { content: 'Dépose le PDF pour l\'ajouter au cerveau'; pos
 .ocr-head { max-width: 820px; margin: 0 0 6px; font-size: 12px; color: var(--fg3); }
 .ocr-text { max-width: 820px; margin: 0; font: 13.5px/1.6 var(--sans); white-space: pre-wrap; color: var(--fg); }
 .prefs-sec .ocr-line { color: var(--fg); }
+/* « Mes PC » de Réglages (public/app/pcs.js) */
+.pc-card { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin: 0 0 8px; background: var(--bg2); }
+.pc-head { display: flex; align-items: center; gap: 10px; color: var(--fg); font-size: 13px; }
+.pc-head .pc-state { margin-right: auto; color: var(--fg3); font-size: 12px; }
+.pc-card ul { margin: 6px 0 0; padding-left: 18px; color: var(--fg2); font-size: 12.5px; line-height: 1.6; }
+.pc-wait { color: var(--fg3); }
+.pc-bad { color: var(--crit); }
+.prefs-sec h4.pc-sub { margin-top: 12px; }
+.pc-mail { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid var(--line); color: var(--fg2); font-size: 12.5px; line-height: 1.5; }
+.pc-mail > div { margin-right: auto; min-width: 0; overflow-wrap: anywhere; }
+.pc-mail b { color: var(--fg); font-weight: 600; }
 
 /* automatic lists of a note: ```dataview / ```tasks drawn by public/query-view.js */
 .qbox { margin: 1em 0; padding: 8px 12px 10px; border: 1px solid var(--line2); border-radius: 8px; background: var(--bg1); font-size: 14px; line-height: 1.6; }
@@ -1548,3 +1585,31 @@ body.drop-pdf::after { content: 'Dépose le PDF pour l\'ajouter au cerveau'; pos
 .acc-add-open:hover { color: var(--fg); border-color: var(--fg3); }
 .acc-fav.warn { border-color: color-mix(in srgb, var(--med) 55%, var(--line)); }
 .acc-privacy summary { cursor: pointer; color: var(--fg3); font-size: 12px; margin-top: 12px; }
+/* Mes Dépenses : la clé dans Comptes, les cartes des dépenses des mails (public/spending-view.js) */
+.acc-share.warn { border-color: color-mix(in srgb, var(--high) 55%, var(--line)); }
+.acc-spend .acc-err { color: var(--high); margin-top: 4px; }
+.acc-spend .row { display: flex; gap: 6px; margin-top: 6px; }
+.acc-spend summary { cursor: pointer; }
+.sp-list { display: flex; flex-direction: column; gap: 8px; }
+.sp-card { border: 1px solid var(--line); border-radius: 12px; background: var(--bg1); padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.sp-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.sp-head b { color: var(--fg); font-size: 14px; }
+.sp-when { color: var(--fg3); font-size: 12px; }
+.sp-src { margin-left: auto; color: var(--fg3); font-size: 12px; max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sp-facts { color: var(--fg2); font-size: 12px; }
+.sp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.sp-grid label { display: flex; flex-direction: column; gap: 3px; font-size: 11.5px; color: var(--fg3); }
+.sp-grid .sp-wide { grid-column: 1 / -1; }
+.sp-grid .sp-check { flex-direction: row; align-items: center; gap: 6px; font-size: 12.5px; color: var(--fg2); }
+.sp-grid .sp-check input { width: auto; }
+.sp-grid input, .sp-grid select, .sp-grid textarea { background: var(--bg); border: 1px solid var(--line2); border-radius: 7px; padding: 6px 8px; color: var(--fg); font: inherit; font-size: 13px; min-width: 0; }
+.sp-grid textarea { resize: vertical; }
+.sp-share { display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; }
+.sp-share[hidden] { display: none; }
+.sp-share label { flex: 1 1 120px; }
+.sp-bud { min-height: 1em; font-size: 12px; color: var(--fg2); }
+.sp-budget.over { color: var(--high); font-weight: 600; }
+.sp-maybe { border-left: 3px solid var(--med); padding: 4px 8px; font-size: 12.5px; color: var(--fg2); }
+.sp-mrow { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.sp-acts { display: flex; gap: 6px; justify-content: flex-end; align-items: center; }
+.sp-likely summary { cursor: pointer; color: var(--fg2); font-size: 12.5px; margin: 8px 0 6px; }

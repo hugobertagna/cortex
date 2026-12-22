@@ -203,6 +203,21 @@
   .dmlegend i.nd { position: static; margin-left: 0; }
   #day h3 { margin: 18px 0 2px; font-size: 13px; font-weight: 600; color: var(--fg2); } #day h3::first-letter { text-transform: uppercase; }
   #day h3.late { color: var(--err); } #day h3.now { color: var(--accent); }
+  /* Mes Dépenses : les cartes des dépenses des mails (public/spending-view.js) */
+  .sp-list { display: flex; flex-direction: column; gap: 10px; margin-top: 6px; }
+  .sp-card { border: 1px solid var(--line); border-radius: 14px; background: var(--card); padding: 12px; display: flex; flex-direction: column; gap: 8px; font-size: 14px; }
+  .sp-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; } .sp-when, .sp-src, .sp-facts { color: var(--fg3); font-size: 13px; } .sp-src { flex-basis: 100%; }
+  .sp-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .sp-grid label { display: flex; flex-direction: column; gap: 3px; font-size: 12.5px; color: var(--fg2); min-width: 0; }
+  .sp-grid .sp-wide { grid-column: 1 / -1; } .sp-grid .sp-check { flex-direction: row; align-items: center; gap: 8px; font-size: 14px; }
+  .sp-grid input, .sp-grid select, .sp-grid textarea { background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 10px; padding: 9px; font: inherit; font-size: 16px; min-width: 0; width: 100%; }
+  .sp-grid .sp-check input { width: 20px; height: 20px; }
+  .sp-share { display: flex; flex-wrap: wrap; gap: 8px; } .sp-share[hidden] { display: none; } .sp-share label { flex: 1 1 40%; }
+  .sp-split button, .sp-acts button, .sp-mrow button { min-height: 40px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); font: inherit; font-size: 14px; }
+  .sp-acts { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; } .sp-acts .btn-primary { background: var(--accent); color: var(--on-accent); border-color: var(--accent); font-weight: 600; }
+  .sp-bud { font-size: 13px; color: var(--fg2); } .sp-budget.over { color: var(--err); font-weight: 600; }
+  .sp-maybe { border-left: 3px solid var(--warn); padding: 4px 8px; font-size: 13px; color: var(--fg2); } .sp-mrow { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .sp-likely summary { color: var(--fg2); font-size: 14px; margin: 8px 0; }
   .drow { display: flex; align-items: flex-start; gap: 12px; min-height: 44px; padding: 10px 2px; border-bottom: 1px solid var(--line); }
   .drow:last-child { border-bottom: 0; }
   .drow input { appearance: none; -webkit-appearance: none; flex: none; width: 22px; height: 22px; margin: 1px 0 0; border: 1.5px solid var(--tick); border-radius: 7px; display: grid; place-items: center; }
@@ -229,6 +244,8 @@
   .dnote { color: var(--fg2); font-size: 14.5px; margin: 14px 0 0; }
   /* flashcards: the decks in « Aujourd'hui », the review at full screen, the four answers under the thumb */
   #day .fcsum { margin: 2px 0 0; }
+  #day .fcaside { margin: 6px 0 0; }
+  #day .fcaside button { padding: 10px 4px; }
   .drow.fcd { align-items: center; }
   .drow.fcd button { flex: none; min-height: 40px; padding: 6px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--fg); font: inherit; font-size: 14px; }
   .drow.fcd button:disabled { opacity: .45; }
@@ -459,6 +476,7 @@
 <script src="/review.js"></script>
 <script src="/journal-cal.js"></script>
 <script src="/query-view.js"></script>
+<script src="/spending-view.js"></script>
 <script src="/health-view.js"></script>
 <script src="/m.js"></script>
 </body>

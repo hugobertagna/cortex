@@ -324,6 +324,7 @@
           <section class="dash-block hidden" id="dashCardsBlock" aria-labelledby="dashCardsTitle">
             <div class="dash-block-head"><h2 id="dashCardsTitle">Révisions</h2><span class="dash-count" id="dashCardsCount"></span><button type="button" class="link-btn small" id="dashCardsAll">Tout réviser</button></div>
             <div id="dashCards" class="dash-exams"></div>
+            <p id="dashCardsAside" class="dash-aside hidden"></p>
           </section>
 
           <section class="dash-block" aria-labelledby="dashWeekTitle">
@@ -362,6 +363,17 @@
           <section class="dash-block hidden" id="dashReadBlock" aria-labelledby="dashReadTitle">
             <div class="dash-block-head"><h2 id="dashReadTitle">À lire</h2><button type="button" class="link-btn small" data-action="read-later">Garder une page…</button></div>
             <div id="dashRead" class="dash-exams"></div>
+          </section>
+
+          <!-- les dépenses des mails, ajoutées à l'appli Mes Dépenses au clic (lib/spending.js, public/spending-view.js) -->
+          <section class="dash-block hidden" id="dashSpendBlock" aria-labelledby="dashSpendTitle">
+            <div class="dash-block-head"><h2 id="dashSpendTitle">Dépenses trouvées dans tes mails</h2><span class="dash-count" id="dashSpendCount"></span><button type="button" class="link-btn small" id="dashSpendScan" title="Relire tous les mails et Mes Dépenses : ce que tu as ignoré reste ignoré">Relire mes mails</button></div>
+            <div id="dashSpendErr" class="ai-hint hidden"></div>
+            <div id="dashSpend" class="sp-list"></div>
+            <button type="button" class="link-btn small hidden" id="dashSpendMore"></button>
+            <button type="button" class="link-btn small hidden" id="dashSpendOld"></button>
+            <details id="dashSpendLikely" class="sp-likely hidden"><summary></summary><div class="sp-list" id="dashSpendLikelyList"></div></details>
+            <div class="ai-hint">Commandes, factures et reçus de tes mails. Rien ne part dans Mes Dépenses sans ton clic ; une dépense déjà là (même montant à 10 jours près) est mise à part.</div>
           </section>
 
           <!-- les factures qui reviennent, trouvées dans les mails (lib/expenses.js) -->
@@ -630,6 +642,7 @@
         <div id="accShare" class="acc-share"></div>
         <div id="accList" class="acc-list"></div>
         <div id="accFav" class="acc-share acc-fav hidden"></div>
+        <div id="accSpend" class="acc-share acc-spend"></div>
         <div class="acc-add" id="accAdd">
           <button type="button" class="acc-add-open" id="accAddOpen">＋ Ajouter un compte</button>
           <div class="acc-add-title">Ajouter un compte</div>
@@ -767,6 +780,23 @@
       </div>
     </div>
   </div>
+  <!-- « Mise à jour » d'un Cortex lancé depuis le code (public/app/self-update.js, lib/self-update.js) : git pull au clic -->
+  <div id="selfUpdModal" class="modal acc-modal hidden">
+    <div class="acc-box su-box" role="dialog" aria-labelledby="suHeading">
+      <div class="hist-head"><h3 id="suHeading">Mise à jour de Cortex</h3><button class="icon-btn small" data-close title="Fermer (Échap)" aria-label="Fermer">✕</button></div>
+      <div class="acc-body">
+        <p id="suInfo" class="su-info"></p>
+        <p id="suStatus" class="su-status" aria-live="polite"></p>
+        <div id="suCommits"></div>
+        <div class="su-actions">
+          <button type="button" class="btn-primary" id="suPull" disabled>Mettre à jour</button>
+          <button type="button" class="btn-ghost" id="suCheck">Chercher</button>
+        </div>
+        <div id="suResult" class="su-result" hidden></div>
+        <p class="prefs-help su-help">« Mettre à jour » récupère le nouveau code de Cortex (<code>git pull</code>) sur sa branche, sans jamais toucher à un fichier modifié sur ce PC.</p>
+      </div>
+    </div>
+  </div>
   <!-- le bilan de la semaine (public/app/weekly.js) : un brouillon sur une carte « Note », enregistré au clic de l'utilisateur -->
   <div id="weeklyModal" class="modal acc-modal hidden">
     <div class="acc-box weekly-box" role="dialog" aria-labelledby="weeklyHeading">
@@ -808,6 +838,9 @@
 
         <!-- Mises à jour de l'application -->
         <section class="prefs-sec" id="prefsUpdates" hidden></section>
+
+        <!-- Mes PC : ceux qui envoient leurs fichiers et leurs mails à ce Cortex (public/app/pcs.js) -->
+        <section class="prefs-sec" id="prefsPcs" hidden></section>
 
         <!-- Reconnaissance du texte : PDF scannés et images (public/app/ocr.js) -->
         <section class="prefs-sec" id="prefsOcr" hidden></section>
@@ -917,6 +950,7 @@
   <script src="/sheet-calc.js"></script>
   <script src="/tabs.js"></script>
   <script src="/journal-cal.js"></script>
+  <script src="/spending-view.js"></script>
   <script src="/app/core.js"></script>
   <script src="/app/explorer.js"></script>
   <script src="/app/journal.js"></script>
@@ -946,14 +980,17 @@
   <script src="/app/flashcards.js"></script>
   <script src="/app/weekly.js"></script>
   <script src="/app/health.js"></script>
+  <script src="/app/self-update.js"></script>
   <script src="/app/read-later.js"></script>
   <script src="/app/prefs.js"></script>
   <script src="/app/appearance.js"></script>
   <script src="/app/reminders.js"></script>
   <script src="/app/updates.js"></script>
   <script src="/app/tray.js"></script>
+  <script src="/app/pcs.js"></script>
   <script src="/app/ocr.js"></script>
   <script src="/app/review.js"></script>
+  <script src="/app/spending.js"></script>
   <script src="/app/boot.js"></script>
   <script src="/office-edit.js"></script>
   <script src="/sheet-grid.js"></script>

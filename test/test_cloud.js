@@ -22,7 +22,7 @@ const wait = (v) => new Promise((r) => { const t = setInterval(() => { if (!v.pd
   const got = readCheck(files, out);
   assert.deepStrictEqual([...got.flagged], [files[0]], 'the placeholder attribute of a OneDrive file');
   assert.deepStrictEqual([...got.streamed], [files[1], files[2]], 'every file of the Google Drive disk, whatever the case or the slashes');
-  assert.deepStrictEqual(readCheck(files, ''), { flagged: new Set(), streamed: new Set() }, 'nothing printed (error): local');
+  assert.deepStrictEqual(readCheck(files, ''), { flagged: new Set(), streamed: new Set(), unreadable: new Set() }, 'nothing printed (error): local');
   assert.strictEqual(readCheck(files, 'V G:\\\tDonnées').streamed.size, 0, 'another disk on G:');
 
   // ---------- the disk of Google Drive, seen from its root ----------

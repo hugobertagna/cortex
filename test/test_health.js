@@ -73,6 +73,44 @@ const by = (items, id) => items.find((i) => i.id === id);
     assert.strictEqual(by(ev({ sync: { lastSync: now - 1 * H, error: 'réseau' } }), 'sync').level, 'ok', 'panne passagère');
     assert.strictEqual(by(ev({ sync: { lastSync: now - 3 * H, error: 'réseau' } }), 'sync').level, 'bad');
 
+    // ---------- les relais par l'appli (lib/relay.js) : une ligne par PC et par copie ----------
+    {
+      const DAY = 24 * H;
+      const pcs = [
+        { id: 'p1', name: 'PC-MAISON', first: now - 9 * DAY, last: now, stopped: false, onedrive: { ECOLE: { at: now - 60e3, ok: true, detail: '' } }, outlook: { at: now - 2 * DAY, ok: true, detail: '', addresses: ['a@e.fr'] } },
+        { id: 'p2', name: 'PC-ECOLE', first: now - 9 * DAY, last: now, stopped: false, onedrive: { ECOLE: { at: now - 60e3, ok: false, detail: 'disque plein' } }, outlook: { at: now - 60e3, ok: true, detail: 'Outlook fermé', addresses: [] } },
+        { id: 'p3', name: 'PC-TELE', first: now - 9 * DAY, last: now - 5 * DAY, stopped: true, onedrive: { ECOLE: { at: now - 5 * DAY, ok: true } }, outlook: null },
+        { id: 'p4', name: 'PC-NEUF', first: now - 60e3, last: now, stopped: false, onedrive: { ECOLE: { at: null, ok: null, detail: '' } }, outlook: null },
+      ];
+      const old = { ecole: { at: now - 3 * DAY, pc: 'VIEUX', ok: true, detail: '' }, outlook: { at: now - 3 * DAY, pc: 'VIEUX', ok: true, detail: '' } };
+      const h = ev({ owner: true, pcs, relays: old });
+      assert.strictEqual(by(h, 'relay:p1:onedrive:ECOLE').level, 'ok'); assert.strictEqual(by(h, 'relay:p1:onedrive:ECOLE').label, "OneDrive de l'école · PC-MAISON");
+      assert.strictEqual(by(h, 'relay:p1:onedrive:ECOLE').scope, 'server');
+      assert.strictEqual(by(h, 'relay:p1:outlook').level, 'warn', "silencieux depuis plus d'un jour"); assert.match(by(h, 'relay:p1:outlook').text, /PC-MAISON/); assert.strictEqual(by(h, 'relay:p1:outlook').label, 'Outlook · PC-MAISON');
+      assert.strictEqual(by(h, 'relay:p2:onedrive:ECOLE').level, 'bad'); assert.match(by(h, 'relay:p2:onedrive:ECOLE').text, /disque plein/);
+      assert.strictEqual(by(h, 'relay:p2:outlook').level, 'warn'); assert.match(by(h, 'relay:p2:outlook').text, /Outlook est fermé/);
+      assert.ok(!h.some((i) => i.id.startsWith('relay:p3')), 'un PC arrêté : aucune ligne');
+      assert.strictEqual(by(h, 'relay:p4:onedrive:ECOLE').level, 'ok', "activé à l'instant, pas encore passé : pas une alerte"); assert.match(by(h, 'relay:p4:onedrive:ECOLE').text, /premier passage/);
+      assert.ok(!by(h, 'relay:ecole') && !by(h, 'relay:outlook'), "l'ancien signal disparaît dès qu'un PC relaie par l'appli");
+      // un seul PC relaie les fichiers : l'ancien signal d'Outlook reste
+      const h2 = ev({ owner: true, pcs: [pcs[3]], relays: old });
+      assert.ok(!by(h2, 'relay:ecole')); assert.ok(by(h2, 'relay:outlook'));
+      assert.ok(by(ev({ owner: true, pcs: [pcs[2]], relays: old }), 'relay:ecole'), 'un PC arrêté ne cache rien');
+      assert.ok(by(ev({ owner: true, relays: old }), 'relay:ecole'), 'sans PC : comme avant');
+      assert.ok(!ev({ owner: false, pcs }).some((i) => i.id.startsWith('relay:')), 'propriétaire seulement');
+      // deux organismes : le nom de chacun
+      const two = ev({ owner: true, pcs: [{ ...pcs[0], onedrive: { ECOLE: { at: now, ok: true }, TRAVAIL: { at: now, ok: true } } }] });
+      assert.strictEqual(by(two, 'relay:p1:onedrive:TRAVAIL').label, 'OneDrive – TRAVAIL · PC-MAISON');
+      // un mail écrit par Cortex qui n'est pas parti : rouge 24 h, puis seulement dans « Mes PC »
+      const un = (at, state = 'failed') => [{ name: '1-a.json', pc: 'p1', pcName: 'PC-MAISON', at, subject: 'Objet', from: 'a@e.fr', detail: 'compte absent', state }];
+      const u1 = by(ev({ owner: true, pcs, unsent: un(now - 2 * H) }), 'relay:p1:unsent');
+      assert.strictEqual(u1.level, 'bad'); assert.match(u1.text, /compte absent/); assert.ok(!u1.text.includes('Objet'), "jamais l'objet du mail dans une notification");
+      assert.ok(!by(ev({ owner: true, pcs, unsent: un(now - 25 * H) }), 'relay:p1:unsent'));
+      assert.match(by(ev({ owner: true, pcs, unsent: un(now - 2 * H, 'unconfirmed') }), 'relay:p1:unsent').text, /pas confirmé/);
+      const k = (items) => health.alertsFor(items, {}, now).state;
+      assert.deepStrictEqual(Object.keys(k([by(ev({ owner: true, pcs, unsent: un(now - 2 * H) }), 'relay:p1:unsent')])), ['relay:p1:unsent|unsent'], "clé d'alerte stable d'un mail à l'autre");
+    }
+
     // corrections de la revue : Claude avec la clé API, sauvegarde après un redémarrage, OneDrive du service, mises à jour arrêtées
     assert.ok(!by(ev({ claude: { installed: true, loggedIn: false, api: true } }), 'claude'), "clé API : l'assistant répond, pas de ligne Claude");
     assert.strictEqual(by(ev({ backup: { last: null, error: null, latestAt: now - 20 * H } }), 'backup').level, 'ok', 'redémarré : la sauvegarde du disque compte');
