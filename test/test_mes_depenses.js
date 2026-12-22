@@ -180,6 +180,41 @@ assert.deepStrictEqual(amt('Bonjour, votre colis est parti.'), { amount: null, s
   assert.ok(/à vérifier/.test(View.cardHtml({ ...c, desc: 'Pomme', note: '', category: 'Autre', maybe: [] }, { categories: [{ name: 'Autre' }], events: [], spent: {} })), 'la carte dit que le montant est à vérifier');
 }
 
+// ---------- 1 ter. les achats dont l'objet ne dit pas « commande » : Amazon, SNCF, une course, PayPal ----------
+{
+  const list = new Map();
+  let n = 0;
+  const put = (o) => { const it = mailItem({ uid: 700 + ++n, to: [{ address: 'moi@gmail.com' }], messageId: `<h${n}@x>`, ...o, date: new Date(o.date).toISOString() }, acct); list.set(it.id, it); return it; };
+  const amazon = { name: 'Amazon.fr', address: 'confirmation-commande@amazon.fr' };
+  const sncfc = { name: 'SNCF Connect', address: 'noreply@connect.sncf' };
+  const block = (order, prices, total) => `N° de commande\n${order}\nConsulter ou modifier cette commande\nhttps://www.amazon.fr/your-orders/order-details?orderID=${order}&ref_=x\n${prices.map((x) => `Article\nQuantité: 1\n${x} EUR`).join('\n')}\nTotal\n${total} EUR`;
+  const one = put({ from: amazon, subject: 'Commandé : « Offre Sac pour Casque, livraison... »', text: block('403-1111111-1111111', ['13.59'], '13.59'), date: '2026-12-01T06:04:00+01:00' });
+  const ship = put({ from: { name: 'Amazon.fr', address: 'expedition@amazon.fr' }, subject: 'Expédié : "Offre Sac..."', text: block('403-1111111-1111111', ['13.59'], '13.59'), date: '2026-12-02T06:04:00+01:00' });
+  const two = put({ from: amazon, subject: 'Commandés : « Objet Connecté -... » et 2 articles supplémentaires', text: block('404-2222222-2222222', ['39.96', '20.29'], '60.25') + '\n' + block('404-3333333-3333333', ['44.82'], '47.82'), date: '2026-12-03T21:30:00+01:00' });
+  const go = put({ from: sncfc, subject: 'Votre voyage Lyon - Valence, aller le vendredi 11 décembre 2026', text: 'Référence dossier : S4ZGP3\n- Total commande : 8,60 €', date: '2026-12-11T18:10:00+01:00' });
+  const back = put({ from: sncfc, subject: 'Votre voyage Valence - Lyon, aller le dimanche 13 décembre 2026', text: 'Référence dossier : 9PJVH3\n- Total commande : 8,60 €', date: '2026-12-13T17:16:00+01:00' });
+  const ride = put({ from: { name: 'Bolt', address: 'lyon@bolt.eu' }, subject: 'Récapitulatif de votre course du samedi', text: 'Total\n14,90 €', date: '2026-12-05T23:00:00+01:00' });
+  const pp = put({ from: { name: 'PayPal', address: 'service@paypal.fr' }, subject: 'Boutique Ltd.: 30,00 € EUR', text: 'Vous avez payé 30,00 € EUR à Boutique Ltd.', date: '2026-12-06T10:00:00+01:00' });
+  put({ from: { name: 'Airbnb', address: 'automated@airbnb.com' }, subject: 'Lyon : des logements rien que pour vous', text: 'Total 243 €', date: '2026-12-07T10:00:00+01:00' });
+  put({ from: { name: 'SNCF', address: 'info@mail.sncf-connect.com' }, subject: 'Votre voyage de rêve commence ici', text: 'Dès 19 €', date: '2026-12-07T10:00:00+01:00' });
+  const out = S.findSpending({ items: list.values(), own: new Set(['moi@gmail.com']) });
+  const of = (it) => out.filter((c) => c.mails.includes(it.id));
+  assert.strictEqual(out.length, 7, JSON.stringify(out.map((c) => [c.merchant, c.amount, c.order, c.subject])));
+  assert.deepStrictEqual(of(one).map((c) => [c.amount, c.order]), [[13.59, '403-1111111-1111111']], 'le nom d\'un article entre guillemets ne compte pas');
+  assert.deepStrictEqual(of(ship), []);
+  assert.deepStrictEqual(of(two).map((c) => [c.amount, c.order]), [[60.25, '404-2222222-2222222'], [47.82, '404-3333333-3333333']], 'deux commandes dans un mail : deux cartes');
+  assert.deepStrictEqual([of(go).length, of(back).length, of(go)[0] !== of(back)[0]], [1, 1, true], 'deux trajets au même prix : deux dépenses');
+  assert.deepStrictEqual([of(ride)[0].amount, of(pp)[0].amount], [14.9, 30]);
+  assert.strictEqual(new Set(out.map((c) => c.ref)).size, 7);
+  // ignorer l'une des deux commandes d'un mail laisse l'autre
+  const sp0 = new S.Spending({ items: list }, { dir: fs.mkdtempSync(path.join(scratch, 'mesdep-two-')), client: {}, own: () => new Set() });
+  const [k1, k2] = of(two).map((c) => c.key);
+  assert.deepStrictEqual(sp0.ignore([k1]), { ignored: 1 });
+  assert.deepStrictEqual([sp0._done(sp0._find(k1)), sp0._done(sp0._find(k2))], [true, false]);
+  sp0.undoIgnore(k1);
+  assert.strictEqual(sp0._done(sp0._find(k1)), false);
+}
+
 // ---------- 2. les cartes : tout est échappé ----------
 const evil = { key: 'k"><img src=x>', ref: 'r', mails: ['Mail/<b>'], amount: 1, date: '2026-12-01', merchant: '<script>alert(1)</script>', desc: '"><svg onload=1>', note: '</textarea><img src=x onerror=1>', category: 'Autre', subject: '<i>objet</i>', maybe: [{ id: '"x', desc: '<b>d</b>', amount: 1, date: '2026-12-01', category: '<u>' }] };
 const html = View.cardHtml(evil, { categories: [{ name: 'Autre', icon: '<i>' }], events: [{ id: '"e', name: '<b>' }] });
