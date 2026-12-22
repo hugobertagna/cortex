@@ -1,8 +1,8 @@
 /* Mises à jour de l'application (lib/updates.js, electron/main.js, electron/preload.js). Only in the application
    (window.cortexApp.updates): a browser, or a device of the server mode, has no such bridge and shows nothing.
    The main process decides everything and sends a ready view: the band above the notes (#updBar: « Cortex X.Y.Z
-   est disponible », « Mettre à jour », the progress, « Redémarrer pour installer », « Plus tard », the release
-   notes) and the line of Réglages → Mises à jour. What comes from GitHub is shown as text, never as HTML. */
+   est disponible », « Mettre à jour et redémarrer » (downloads, installs and starts again, in one click), the progress,
+   « Plus tard », the release notes) and the line of Réglages → Mises à jour. What comes from GitHub is shown as text, never as HTML. */
 'use strict';
 const updApi = window.cortexApp?.updates || null;
 const updState = { view: null, notes: false }; // notes: the release notes unfolded under the band
@@ -40,12 +40,7 @@ async function updDo(act, btn) {
     return;
   }
   if (act === 'install') {
-    // what waits is written first (a note, a Word document…); a document that could not be: nothing is installed now
-    if (!await leaveCurrent()) {
-      toast('Le document ouvert n\'a pas pu être enregistré : enregistre-le, puis clique à nouveau sur « Redémarrer pour installer ».', 6000);
-      if (btn) btn.disabled = false;
-      return;
-    }
+    // electron/main.js has this page write what waits first (leaveCurrent); not saved: nothing installed, the band says so
     if (!await updApi.install()) renderUpdates(await updApi.state());
   }
 }
