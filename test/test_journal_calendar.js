@@ -188,6 +188,10 @@ const skip = (why) => {
     const ctx = await chrome.newContext({ viewport: { width: 1300, height: 850 }, deviceScaleFactor: 1 });
     await browserTrust(ctx, srv);
     await ctx.addInitScript(() => { try { localStorage.setItem('cortex.graph3d', 'false'); } catch { /* */ } });
+    // the page's clock: a day of December 2026 that no click below touches. « Today » acts differently from another day
+    // (its note is created without asking): on the real clock, the suite failed on 14 and 22 December
+    const DAY = new Date(2026, 11, 9, 10);
+    await ctx.clock.setFixedTime(DAY);
     const page = await ctx.newPage();
     const errors = [];
     page.on('pageerror', (e) => errors.push('pageerror : ' + e.message));
@@ -275,6 +279,7 @@ const skip = (why) => {
     // ---------- the phone: « Mois » in the view Aujourd'hui, read only ----------
     const phone = await chrome.newContext({ ...pw.devices['iPhone 13'], deviceScaleFactor: 1 });
     await browserTrust(phone, srv);
+    await phone.clock.setFixedTime(DAY);
     const m = await phone.newPage();
     m.on('pageerror', (e) => errors.push('téléphone : ' + e.message));
     await m.goto(srv.url + '/m.html', { waitUntil: 'load' });
@@ -282,14 +287,11 @@ const skip = (why) => {
     await m.waitForSelector('#day [data-month]');
     await m.click('#day [data-month]');
     await m.waitForSelector('#dmonth .dmgrid button');
-    // to December 2026 from this month
-    for (let i = 0; i < 40; i++) {
-      const label = await m.textContent('#dmonth .dmnav b');
-      if (label === 'décembre 2026') break;
-      const now = C.monthOf(new Date());
-      await m.click(now > '2026-12' ? '#dmonth [data-mshift="-1"]' : '#dmonth [data-mshift="1"]');
-      await m.waitForSelector('#dmonth .dmgrid button');
-    }
+    // the next month and back
+    const label = (t) => m.waitForFunction((x) => document.querySelector('#dmonth .dmnav b')?.textContent === x, t);
+    await label('décembre 2026');
+    await m.click('#dmonth [data-mshift="1"]'); await label('janvier 2027');
+    await m.click('#dmonth [data-mshift="-1"]'); await label('décembre 2026');
     await m.waitForSelector('#dmonth [data-day="2026-12-15"] .mk.ex');
     await m.screenshot({ path: path.join(scratch, 'journal-cal-telephone.png') });
     const files = fs.readdirSync(path.join(vaultDir, 'Journal')).sort();
