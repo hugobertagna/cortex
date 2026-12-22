@@ -1830,7 +1830,8 @@ button.day-head:hover .dnum { color: var(--accent); }
   .day-open { position: fixed; inset: 8px; z-index: 20; top: 8px !important; }
   .dopen-body { grid-template-columns: minmax(0, 1fr); overflow-y: auto; }
   .frise { min-height: 520px; }
-  .tile.tilting { transform: none !important; transition: none; } /* one column that scrolls: a tilted tile would widen it (the page would scroll sideways) */
+  .tile.tilting { transform: none !important; }
+  .tile, .tile.tilting { transition: none !important; } /* one column that scrolls: a tilted tile, or one on its way back to flat, would widen it (the page would scroll sideways) */
 }
 @container dash (max-width: 900px) {
   .t-week .week, .t-week .week.shifted { grid-template-columns: minmax(0, 1fr); gap: 6px; }
