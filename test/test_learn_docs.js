@@ -20,7 +20,7 @@ function setup() {
   profile.create();
   v.mounts = [{ name: '@Docs', path: MNT, label: 'Mes documents' }, { name: '@Vide', path: path.join(scratch, 'learn-vide'), label: 'Vide' }];
   const doc = (name, o = {}) => {
-    const n = { id: '@Docs/' + name, name, kind: 'pdf', source: MNT, mtime: now - 864e5, textStatus: 'ok', content: o.content ?? `Hugo Bertagna. ${words(30)}`, ...o };
+    const n = { id: '@Docs/' + name, name, kind: 'pdf', source: MNT, mtime: now - 864e5, textStatus: 'ok', content: o.content ?? `Hugo Bertagna. ${name} ${words(30)}`, ...o };
     n.words = n.content.split(/\s+/).filter(Boolean).length;
     v.notes.set(n.id, n);
     return n;
@@ -50,7 +50,7 @@ function setup() {
   // nothing read before a yes: every volume with documents is proposed, the profile itself is not a document
   const ov = Object.fromEntries(L.overview().map((x) => [x.name, x]));
   assert.deepStrictEqual(Object.keys(ov), [NOTES, '@Docs', '@Vide']);
-  assert.deepStrictEqual({ ...ov['@Docs'] }, { name: '@Docs', label: 'Mes documents', on: null, docs: 5, read: 0, left: 2, cloud: 1, pending: 1, scan: 0, empty: 1, cloudBytes: 0 });
+  assert.deepStrictEqual({ ...ov['@Docs'] }, { name: '@Docs', label: 'Mes documents', on: null, elsewhere: false, docs: 5, read: 0, left: 2, cloud: 1, pending: 1, scan: 0, empty: 1, cloudBytes: 0 });
   assert.strictEqual(ov[NOTES].docs, 1, 'Journal.md, not the notes « Moi »');
   assert.deepStrictEqual(L.ask().map((x) => x.name), [NOTES, '@Docs'], 'an empty volume is not proposed');
   assert.strictEqual(L.status().on, false);
@@ -101,7 +101,7 @@ function setup() {
   await new Promise((ok) => setTimeout(ok, 150));
   assert.ok(prompts.some((p) => p.includes(s.pending.id)), 'read by the planned pass');
   assert.strictEqual(L.overview().find((x) => x.name === '@Docs').read, 3);
-  s.cv.mtime = now;
+  Object.assign(s.cv, { mtime: now, content: 'Mis à jour. ' + s.cv.content });
   L.changed([s.cv.id]);
   assert.ok(L.timer, 'a changed document is read again');
   L.stop();

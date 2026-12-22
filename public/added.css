@@ -1,0 +1,27 @@
+/* La confirmation d'un ajout, à côté de sa case (public/added.js), sur le PC (index.html) et le téléphone (m.html).
+   Chaque page donne ses couleurs : --ad-bg, --ad-fg, --ad-ok et --ad-ok-fg (la coche), --ad-bad (un échec). */
+.added { display: flex; align-items: center; gap: 12px; box-sizing: border-box; color: var(--ad-fg); text-align: left; }
+.added:not(.show) { gap: 0; } /* vide : rien à l'écran, mais la zone role="status" reste connue du lecteur d'écran */
+.added:not(.show) .added-ic { display: none; }
+.added [hidden] { display: none !important; }
+.added.show { padding: 11px 12px; border-radius: 17px; background: var(--ad-bg); border: 1.5px solid var(--ad-ok); animation: added-in .4s cubic-bezier(.3, 1.6, .5, 1); }
+.added.show[data-state="bad"] { border-color: var(--ad-bad); }
+.added.show[data-state="wait"] { border-color: transparent; }
+.added-ic { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--ad-ok); color: var(--ad-ok-fg); }
+.added-ic svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.added[data-state="ok"] .added-ic path { stroke-dasharray: 24; animation: added-draw .35s ease-out .12s backwards; }
+.added:is([data-state="bad"], [data-state="wait"]) .added-ic { background: none; color: var(--ad-bad); box-shadow: inset 0 0 0 2px currentColor; }
+.added[data-state="wait"] .added-ic { color: var(--ad-fg); }
+.added-tx { flex: 1; min-width: 0; font-size: 14px; line-height: 1.4; overflow-wrap: anywhere; }
+.added-h { font-weight: 700; }
+.added[data-state="bad"] .added-h { color: var(--ad-bad); }
+.added-t { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 15px; font-weight: 600; }
+.added-l { display: block; font-size: 13px; }
+.added button { flex: none; border: 0; background: none; color: inherit; font: inherit; font-size: 13px; cursor: pointer; border-radius: 10px; min-height: 32px; }
+.added .added-undo { font-weight: 650; padding: 0 12px; border: 1px solid color-mix(in srgb, currentColor 35%, transparent); }
+.added .added-x { width: 32px; font-size: 20px; line-height: 1; }
+.added button:hover { background: color-mix(in srgb, currentColor 12%, transparent); }
+.added button[aria-disabled] { cursor: default; opacity: .7; }
+@keyframes added-in { from { opacity: 0; transform: translateY(-8px) scale(.97); } to { opacity: 1; transform: none; } }
+@keyframes added-draw { from { stroke-dashoffset: 24; } to { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) { .added.show, .added[data-state="ok"] .added-ic path { animation: none; } }

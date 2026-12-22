@@ -6,7 +6,11 @@
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const RANK = { bad: 0, warn: 1, ok: 2 };
   const WORD = { bad: 'en panne', warn: 'à surveiller', ok: 'marche' };
-  const BUTTON = { reconnect: 'Reconnecter', renew: 'Changer le mot de passe', sync: 'Réessayer', claude: 'Reconnecter Claude' };
+  const BUTTON = { reconnect: 'Reconnecter', renew: 'Changer le mot de passe', sync: 'Réessayer', claude: 'Reconnecter Claude', tidy: 'Ranger' };
+  // avant et après « Ranger » (POST /api/health/tidy), les mêmes mots sur le PC et le téléphone
+  const TIDY_ASK = 'Ranger ces copies dans la corbeille du dossier de notes ? Rien n\'est supprimé, tes notes ne changent pas.';
+  const tidied = (r) => (r.moved ? `${r.moved} ${r.moved > 1 ? 'copies rangées' : 'copie rangée'}.` : 'Aucune copie rangée.') + (r.online ? ` ${r.online} ${r.online > 1 ? 'sont' : 'est'} en ligne uniquement : range-${r.online > 1 ? 'les' : 'la'} depuis un Cortex qui les a (le serveur).` : '')
+    + (r.left > r.online ? ` Il en reste ${r.left - r.online} : réessaie dans quelques minutes.` : '');
 
   function ago(ms, now = Date.now()) {
     if (!ms) return '';
@@ -39,7 +43,7 @@
     return 'Tout marche';
   }
 
-  const api = { html, summary, ago };
+  const api = { html, summary, ago, TIDY_ASK, tidied };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.CortexHealth = api;
 })(typeof self !== 'undefined' ? self : this);

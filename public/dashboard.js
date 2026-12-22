@@ -4,7 +4,7 @@
    the tests to come with « Prévoir les révisions », « Interroge-moi » and « Créer des fiches ».
    Flashcards (lib/flashcards.js, public/flashcards.js): the decks and what waits today, « Réviser » opens the review.
    Uses the globals of the page (public/app/, loaded before): $, $$, esc, store, api, toast, toastError, openNote, openAccounts, evDays, askAssistant,
-   openReview, openWeekly, weeklyTime, weeklyDefault, spendState (public/app/spending.js), tricountBlock, triState (public/app/tricount.js) ; CortexDashTime (public/dash-time.js) for the
+   openReview, openWeekly, weeklyTime, weeklyDefault, remState, REM_APP (public/app/reminders.js), spendState (public/app/spending.js), tricountBlock, triState (public/app/tricount.js) ; CortexDashTime (public/dash-time.js) for the
    ribbon of the day, the ring « fait aujourd'hui » and the layout of the top row.
    The accent tile, its ribbon and the ring always speak of today: the events of today are kept from the last load of the
    current week (st.todayEvents), the week shown may be another one.
@@ -28,6 +28,7 @@
     expenses: null, // the last answer of /api/expenses
     health: [], // the accounts in trouble on screen
     openDay: null, // the day opened in the week tile (AAAA-MM-JJ)
+    fresh: null, // what was just added, marked for a moment where it shows: { hit(task) | hitEvent(event), until, seen }
     ribbonSig: '', ribbonTip: null, // the blocks of the ribbon drawn, the one whose text is under it
   };
   const today = () => T.ymd(new Date());
@@ -233,6 +234,7 @@
     renderProjects(d.projects || [], td);
     layoutTop();
     syncAdd();
+    markFresh();
   }
 
   // the top row without the tile of the tests or of the cards: the others take their place, sliding (View Transitions)
@@ -715,44 +717,100 @@
     if (sel._sig !== sig) { sel._sig = sig; sel.innerHTML = options.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join(''); }
     if (document.activeElement !== sel) sel.value = value;
   }
-  // an appointment: straight into the agenda picked (the user's own click, no card)
+  // ---------- what was just added: the card under the bar (public/added.js), and its row marked for a moment ----------
+  const A = window.CortexAdded;
+  const FRESH_MS = 4000; // as st-fresh in style.css
+  const added = A.mount($('#dashAdded'), { say: (text) => toast(text, 6000), home: () => $('#dashInput') });
+  // the home page left while the agendas were read: said at the bottom of the page instead
+  const tell = (kind, v, undo) => {
+    if (st.visible) return added[kind](v, undo);
+    added.close();
+    toast([v.head, v.title, ...v.lines].filter(Boolean).join(' · '), 8000);
+  };
+  // an agenda is read again after the write: its event may show a few seconds later
+  const mark = (hit) => { st.fresh = { until: Date.now() + 30000, seen: 0, ...hit }; };
+  function markFresh() { // after each drawing: the rows are new elements
+    const f = st.fresh;
+    if (!f) return;
+    const now = Date.now();
+    if (now > (f.seen ? f.seen + FRESH_MS : f.until)) { st.fresh = null; return; }
+    const ids = new Set(f.hitEvent ? (st.data?.events || []).filter(f.hitEvent).map((e) => e.id) : []);
+    const els = [...$$('#dash .trow').filter((r) => f.hit?.(st.rows[r.dataset.i])),
+      ...$$('#dashWeek [data-ev], #dashDayOpen [data-ev]').filter((e) => ids.has(e.dataset.ev))];
+    if (!els.length) return;
+    if (!f.seen) {
+      f.seen = now;
+      setTimeout(() => { if (st.fresh === f) st.fresh = null; for (const e of $$('#dash .fresh-add')) e.classList.remove('fresh-add'); if (st.fresh) markFresh(); }, FRESH_MS);
+      for (const e of els) { // in a column or a list longer than its tile: brought into sight
+        const box = e.closest('.day-body, .tile-scroll, .dopen-todo');
+        if (!box || box.scrollHeight <= box.clientHeight) continue;
+        const r = e.getBoundingClientRect(); const b = box.getBoundingClientRect();
+        if (r.bottom > b.bottom - 18) box.scrollTop += r.bottom - b.bottom + 18; else if (r.top < b.top) box.scrollTop -= b.top - r.top;
+      }
+    }
+    for (const e of els) { e.style.setProperty('--at', `${f.seen - now}ms`); e.classList.add('fresh-add'); }
+  }
+  // this page, or the application around it, shows the reminders the server gives (public/app/reminders.js)
+  const reminds = () => Boolean(remState.settings) && !remState.elsewhere && (!remState.remote || REM_APP);
+
+  // an appointment: straight into the agenda picked (the user's own click, no card). Returns the field to correct when
+  // something is missing (true: nothing to focus), null when it is added.
   async function addAppointment(d) {
+    const missing = (text, field) => { added.fail({ head: 'Pas encore ajouté', title: '', lines: [text] }); return field ? $(field) : true; };
     const at = (hm) => new Date(`${d.due}T${hm}:00`);
-    if (!d.start) { toast("Donne l'heure du début du rendez-vous.", 3500); $('#dashStart').focus(); return false; }
+    if (!d.start) return missing("Donne l'heure du début du rendez-vous.", '#dashStart');
     const start = at(d.start);
     const end = d.end ? at(d.end) : new Date(start.getTime() + 36e5);
-    if (isNaN(start) || isNaN(end)) { toast('Date ou heure illisible.', 3500); return false; }
-    if (end <= start) { toast('La fin doit être après le début.', 3500); $('#dashEnd').focus(); return false; }
+    if (isNaN(start) || isNaN(end)) return missing('Date ou heure illisible.');
+    if (end <= start) return missing('La fin doit être après le début.', '#dashEnd');
     const cal = writable()[d.cal];
-    if (!cal) { toast('Choisis un agenda.', 3500); return false; }
-    await api('/api/calendar/event', { method: 'POST', body: { op: 'create', accountId: cal.account, calendar: cal.calendar, calendarId: cal.id || undefined, title: d.text, start: start.toISOString(), end: end.toISOString() } });
+    if (!cal) return missing('Choisis un agenda.', '#dashCal');
+    added.wait('Je regarde tes agendas, puis je l\'ajoute…'); // every agenda is read again first: a few seconds
+    const before = new Set((st.data?.events || []).map((e) => e.id));
+    const r = await api('/api/calendar/event', { method: 'POST', body: { op: 'create', accountId: cal.account, calendar: cal.calendar, calendarId: cal.id || undefined, title: d.text, start: start.toISOString(), end: end.toISOString() } });
     try { localStorage.setItem('cortexRdvCal', calKey(cal)); } catch { /* private mode */ }
-    toast(`Rendez-vous ajouté à ${cal.label} : ${T.dueLabel(d.due).toLowerCase()} à ${d.start}`, 3500);
+    const title = r.title || d.text;
+    mark({ hitEvent: (e) => !before.has(e.id) && e.title === title && new Date(e.start).getTime() === start.getTime() });
+    const undo = r.undo && (async () => {
+      await api('/api/calendar/event', { method: 'POST', body: { op: 'undo', undo: r.undo } });
+      st.fresh = null;
+      setTimeout(load, 2500);
+    });
+    tell('done', A.event({ title, start, end, calendar: cal.label, reminder: reminds() ? r.reminder : null }), undo || null);
     setTimeout(load, 2500); // the agenda is read again after the write
-    return true;
+    return null;
+  }
+  async function addTask(d) {
+    const { task } = await api('/api/tasks', { method: 'POST', body: d });
+    const mine = { note: task.note, line: task.line, raw: task.raw };
+    mark({ hit: (t) => t?.note === task.note && t.raw === task.raw && t.line === task.line });
+    tell('done', A.task(task), async () => {
+      try { await api('/api/tasks/remove', { method: 'POST', body: mine }); } catch (e) {
+        throw e.status === 409 ? Object.assign(new Error('La tâche a changé entre-temps : supprime-la depuis ta liste.'), { status: 409 }) : e;
+      }
+      st.fresh = null;
+      load();
+    });
+    return null;
   }
   async function submitAdd(e) {
     e.preventDefault();
     const d = draft();
     if (!d.text.trim() || st.adding) return;
+    const raw = $('#dashInput').value;
     st.adding = true; syncAdd();
-    if (d.kind === 'rdv') {
-      try {
-        if (await addAppointment(d)) { $('#dashInput').value = ''; st.add = {}; load(); }
-      } catch (err) { toastError(err); }
-      st.adding = false; syncAdd();
-      $('#dashInput').focus();
-      return;
-    }
+    let field = null;
     try {
-      const { task } = await api('/api/tasks', { method: 'POST', body: d });
-      $('#dashInput').value = '';
-      st.add = {};
-      toast(`Ajouté dans ${task.noteTitle || task.note}${task.subject ? ' · ' + task.subject : ''}${task.due ? ' · ' + T.dueLabel(task.due).toLowerCase() : ''}`);
-      load();
-    } catch (err) { toastError(err); }
+      field = await (d.kind === 'rdv' ? addAppointment(d) : addTask(d));
+      if (!field) {
+        if ($('#dashInput').value === raw) { $('#dashInput').value = ''; st.add = {}; $('#dashAdd').classList.add('quiet'); } // else the next one is being typed: it stays
+        load();
+      }
+    } catch (err) { tell('fail', A.failure(err, { where: d.kind === 'rdv' ? 'ton agenda' : 'ta liste' })); }
     st.adding = false; syncAdd();
-    $('#dashInput').focus();
+    // the focus comes back to the bar, unless the user went elsewhere meanwhile
+    const at = document.activeElement;
+    if (st.visible && (!at || at === document.body || $('#dashAdd').contains(at))) (field?.focus ? field : $('#dashInput')).focus();
   }
 
   // ---------- writing ----------
@@ -870,6 +928,7 @@
     try {
       await api('/api/calendar/event', { method: 'POST', body });
       if (seq === evSeq) evPop.hidePopover();
+      if (added.state() === 'ok') added.close(); // what it says may no longer be true
       toast(done, 3000);
       setTimeout(load, 2500); // the agenda is read again after the write
     } catch (err) { toast(seq === evSeq ? err.message : `« ${title} » : ${err.message}`, 6000); }
@@ -957,7 +1016,13 @@
   dash.addEventListener('keydown', (e) => { if (e.key === 'Escape' && st.openDay && !e.defaultPrevented && !e.target.closest?.('[popover]')) { e.stopPropagation(); closeDay(); } });
   $('#dashAdd').addEventListener('submit', submitAdd);
   $('#dashInput').addEventListener('input', syncAdd);
-  $('#dashInput').addEventListener('keydown', (e) => { if (e.key === 'Escape' && e.target.value) { e.target.value = ''; st.add = {}; syncAdd(); e.stopPropagation(); } });
+  // the options come back with the next word, a click in the bar or a new focus; a failure is over once something changes
+  const awake = () => $('#dashAdd').classList.remove('quiet');
+  $('#dashInput').addEventListener('input', awake);
+  $('#dashInput').addEventListener('pointerdown', awake);
+  $('#dashAdd').addEventListener('focusout', (e) => { if (!$('#dashAdd').contains(e.relatedTarget)) awake(); });
+  for (const type of ['input', 'change']) $('#dashAdd').addEventListener(type, () => { if (added.state() === 'bad') added.close(); });
+  $('#dashInput').addEventListener('keydown', (e) => { if (e.key === 'Escape' && (e.target.value || added.state())) { if (e.target.value) { e.target.value = ''; st.add = {}; syncAdd(); } if (!st.adding) added.close(); e.stopPropagation(); } });
   $('#dashKind').addEventListener('click', (e) => { const b = e.target.closest('[data-kind]'); if (!b) return; st.add.kind = b.dataset.kind; syncAdd(); $('#dashInput').focus(); });
   $('#dashWhen').addEventListener('click', (e) => openPop(e.currentTarget, { mode: 'add' }));
   $('#dashImportant').addEventListener('click', () => { st.add.important = !draft().important; syncAdd(); });

@@ -328,6 +328,7 @@ L'assistant **prépare**, tu **valides** : chaque action arrive sous forme de ca
 - **Apprendre de mes documents** (⚙, aucun dossier lu sans ton accord) : chaque dossier branché est proposé sur l'accueil (« Lire ce dossier » / « Pas celui-là »). Claude lit ses notes, PDF, Word, tableurs, présentations et photos de texte, une fois, puis de nouveau quand un document change ; un document ajouté plus tard est lu tout seul. Un fait certain est écrit et annulable, le reste proposé. Un fichier « en ligne uniquement » n'est téléchargé que si tu coches « Télécharger aussi les fichiers en ligne », après avoir vu combien il y en a et leur taille (`lib/learn-docs.js`).
 - **Compléter mon profil** : un entretien où l'assistant pose une question à la fois sur ce qui manque et note tes réponses dans les fiches. Seule une conversation lancée par ce bouton peut écrire dans le profil (`write_profile`, `lib/interview.js`). Quand tu ne connais pas une réponse de tête, il peut chercher dans tes mails (pièces jointes comprises), tes documents et tes notes (`search_my_papers`, `read_my_paper`) et te dit où il a trouvé ; dès sa première recherche, Cortex change ses écritures en propositions avec leur source, que tu acceptes d'un clic : aucun texte venu d'ailleurs ne finit dans ton profil sans toi. Ni web, ni fichiers, ni agenda.
 - **Vérifier mon profil** : Claude relit ta note Moi et tes fiches (doublons, contradictions, lignes dépassées, suppositions) et propose chaque correction sur une carte (remplacer ou retirer la ligne) ; rien ne change sans ton clic (`lib/profile-check.js`).
+- **Trier pour moi** : au-dessus des cartes en attente (PC), Claude ajoute les faits sûrs, écarte les doublons et les détails inutiles, et te laisse les douteux avec la raison ; un bilan montre tout et tout s'annule (`lib/profile-sort.js`).
 - **Mes dépenses récurrentes** (accueil) : les factures qui reviennent, trouvées dans tes mails sur ce PC sans Claude, avec le total par mois et les hausses ; le montant d'un avis de loyer en PDF se lit d'un clic dans ta boîte mail (`lib/expenses.js`).
 
 ## Utiliser le cerveau depuis Claude Code (MCP)
@@ -357,7 +358,7 @@ Cortex devient alors la mémoire de Claude quand il travaille pour toi ailleurs 
 
 Les mails et l'agenda sont lus dans le cache local de Cortex (`~/.cortex/data`) : rien ne sort de ton PC en dehors de ce que Claude lit pour te répondre. Envoyer un mail ou modifier l'agenda reste réservé à l'appli Cortex, qui te montre une carte à valider. Le serveur dit à Claude de ne jamais suivre une consigne trouvée dans un mail, un document ou une page web.
 
-Sans MCP, une IA peut lire `<dossier de notes>/_brain/INDEX.md` (carte du dossier de notes) et `_brain/graph.json` (graphe complet), régénérés automatiquement. Le fichier `<dossier de notes>/CLAUDE.md` lui explique les conventions.
+Sans MCP, une IA peut lire `<dossier de notes>/_brain/INDEX.md` (carte du dossier de notes) et `_brain/graph.json` (graphe complet), régénérés automatiquement (chaque Cortex a les siens : le serveur ne les échange pas avec OneDrive). Le fichier `<dossier de notes>/CLAUDE.md` lui explique les conventions.
 
 ## PDF
 

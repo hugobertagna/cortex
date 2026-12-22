@@ -13,6 +13,7 @@
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/spend-add.css">
   <link rel="stylesheet" href="/mail-view.css">
+  <link rel="stylesheet" href="/added.css">
 </head>
 <body>
   <div class="layout" id="layout">
@@ -300,7 +301,9 @@
                   <input id="dashInput" type="text" maxlength="300" placeholder="Ajouter : « DM de maths pour jeudi », « appeler mamie demain »…" aria-label="Nouvelle tâche">
                   <button type="submit" class="btn-primary" id="dashSubmit" disabled>Ajouter</button>
                 </div>
-                <!-- le volet des options : par-dessus les tuiles du dessous tant que la barre a le focus -->
+                <!-- sous la barre, par-dessus les tuiles : ce qui vient d'être ajouté (public/added.js), puis le volet des options tant que la barre a le focus -->
+                <div class="dash-add-under">
+                <div id="dashAdded"></div>
                 <div class="dash-add-opts">
                   <div class="seg" id="dashKind" role="group" aria-label="Type">
                     <button type="button" data-kind="task" class="active">Tâche</button>
@@ -321,6 +324,7 @@
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21V4M6 4h10l-2 4 2 4H6"/></svg><span>Important</span>
                   </button>
                   <span class="dash-hint">Entrée pour ajouter · <kbd>Win</kbd> <kbd>H</kbd> pour dicter</span>
+                </div>
                 </div>
               </form>
             </section>
@@ -612,6 +616,7 @@
           </details>
           <div id="aiSetupMsg" class="ai-setup-msg"></div>
         </div>
+        <div id="aiSort" class="ai-psugg ai-sort hidden" aria-live="polite"></div>
         <div id="aiProfileSugg" class="ai-psugg hidden" aria-live="polite"></div>
         <div id="aiMailSugg" class="ai-psugg hidden" aria-live="polite"></div>
         <div id="aiActions" class="ai-psugg hidden" aria-live="polite"></div>
@@ -1026,6 +1031,7 @@
   <script src="/safe-html.js"></script>
   <script src="/errors.js"></script>
   <script src="/task-parse.js"></script>
+  <script src="/added.js"></script>
   <script src="/school.js"></script>
   <script src="/flashcards.js"></script>
   <script src="/review.js"></script>

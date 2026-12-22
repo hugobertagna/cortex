@@ -97,7 +97,7 @@ function files(dir, rel = '') {
   assert.deepStrictEqual(Object.keys(after).filter((k) => !(k in before)), [`Journal/${today}.md`], 'only the daily note is new');
   for (const k of Object.keys(before)) assert.strictEqual(after[k], before[k], k + ' untouched');
   assert.strictEqual(srv.vault.notes.get(jid).content, fs.readFileSync(jfile, 'utf8'), 'the brain knows it at once');
-  assert.deepStrictEqual((await get('/api/capture')).body, { id: jid, exists: true });
+  assert.deepStrictEqual((await get('/api/capture')).body, { id: jid, exists: true, once: true });
 
   // the second one goes right after the first
   r = await post('/api/capture', { text: 'Rappeler   la mairie' });
@@ -266,7 +266,7 @@ function files(dir, rel = '') {
   assert.strictEqual((await rget('/m.html', me)).status, 200);
   assert.ok((await (await rget('/api/notes?recent=30', me)).json()).notes.some((x) => x.id === 'Idées'));
   assert.strictEqual((await (await rget('/api/note?text=1&id=Id%C3%A9es', me)).json()).tasks, true);
-  assert.deepStrictEqual(await (await rget('/api/capture', me)).json(), { id: 'Journal/' + today, exists: false });
+  assert.deepStrictEqual(await (await rget('/api/capture', me)).json(), { id: 'Journal/' + today, exists: false, once: true });
   let res = await rpost('/api/capture', { text: 'depuis le téléphone' }, me);
   assert.strictEqual(res.status, 200);
   const rt = (await res.json()).time;
