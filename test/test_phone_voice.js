@@ -34,9 +34,12 @@ for (const f of ['lib/ai.js', 'lib/ai-claude.js']) {
 const mjs = read('public/m.js');
 assert.ok(mjs.includes('context: voice ? { voice: true } : {}'), 'la page demande une réponse à voix haute en mode vocal');
 assert.ok(/if \(!voice\) say\(answer\)/.test(mjs), 'le mode vocal lit lui-même, pas deux fois');
-assert.ok(mjs.includes('speechCut(rest, final)'), 'lu pendant que la réponse arrive');
-assert.ok(mjs.includes("navigator.wakeLock.request('screen')"), "l'écran reste allumé");
-assert.ok(/vo\.until/.test(mjs), 'une synthèse bloquée ne fige pas la conversation');
+const vjs = read('public/voice-mode.js');
+assert.ok(vjs.includes('speechCut(rest, final)'), 'lu pendant que la réponse arrive');
+assert.ok(vjs.includes("navigator.wakeLock.request('screen')"), "l'écran reste allumé");
+assert.ok(/LIMITS\.STALL_MS/.test(vjs), 'une synthèse bloquée ne fige pas la conversation');
+// la logique ne connaît pas la mise en page : une refonte de l'écran ne la touche pas
+assert.ok(!/querySelector|getElementById|innerHTML|\$\(/.test(vjs), 'public/voice-mode.js sans élément de la page');
 // une carte préparée se valide au doigt : le mode vocal s'arrête et la montre
 assert.ok(mjs.includes('attend ta validation'), 'une carte à valider est signalée');
 
@@ -157,7 +160,7 @@ assert.strictEqual(fresh(undefined).usable, true, 'par défaut : 127.0.0.1:5050'
   const routes = read('lib/routes/ai.js');
   assert.match(routes, /p === '\/api\/tts' && m === 'POST'\) \{\r?\n\s*if \(req\.headers\['x-cortex-chat'\]\) return send\(res, 403/);
   assert.match(routes, /'Content-Type': out\.type/);
-  assert.ok(mjs.includes("fetch('/api/tts'") && mjs.includes('synthSpeak(job.text)'), 'la voix du téléphone en secours');
+  assert.ok(vjs.includes("fetch('/api/tts'") && vjs.includes('phoneSay(job.text)'), 'la voix du téléphone en secours');
   // les morceaux à dire : courts, sans rien perdre
   const long = 'Phrase un. '.repeat(60).trim();
   const parts = V.chunks(long);

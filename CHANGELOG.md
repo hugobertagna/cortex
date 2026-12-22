@@ -28,7 +28,7 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 
 ### Sur le téléphone
 - Tes notes, tes photos de tableau, tes révisions et tes dépenses.
-- Une conversation à voix haute avec Cortex, mains libres.
+- Une conversation à voix haute avec Cortex, mains libres. L'écran dit toujours s'il t'écoute, réfléchit, parle ou a un souci ; un toucher suffit pour repartir, sans répéter ce que tu as dit.
 
 ### Plus sûr, plus solide
 - Cortex ne répond plus qu'à son application, et rien dans une note ne se charge d'Internet sans ton clic.
