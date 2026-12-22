@@ -129,7 +129,7 @@ async function renderFavorite() {
 const GPARTS = [['mail', 'gmail', 'Mails', "Ajouter les mails"], ['calendar', 'gcal', 'Agenda', "Ajouter l'agenda"], ['drive', 'google', 'Drive', 'Ajouter le Drive']];
 const nb = (k, word) => `${(k || 0).toLocaleString('fr-FR')} ${word}${k > 1 ? 's' : ''}`;
 function accCount(a) {
-  if (a.type === 'gmail') return nb(a.mails ?? a.count, 'mail');
+  if (a.type === 'gmail' || a.type === 'outlookpc') return nb(a.mails ?? a.count, 'mail');
   if (a.type === 'google') return `${nb(a.files ?? a.count, 'fichier')}${a.truncated ? ' (liste coupée)' : ''}`;
   if (a.type === 'outlook' && a.mails != null) return `${nb(a.mails, 'mail')}, ${nb(a.events, 'événement')}`;
   return nb(a.events ?? a.count, 'événement');

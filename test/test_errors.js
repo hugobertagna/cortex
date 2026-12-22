@@ -11,7 +11,7 @@ const { dataDir } = require(repo + '/lib/items');
 
 // ---------- explain: what happened, what to do ----------
 const k = (t, o) => E.explain(t, o).kind;
-assert.deepStrictEqual(E.explain('fetch failed'), { kind: 'network', retry: true, message: 'Pas de connexion à Internet, ou le service ne répond pas. Réessaie dans un instant.' });
+assert.deepStrictEqual(E.explain('fetch failed'), { kind: 'network', retry: true, message: 'Le service n\'a pas répondu à Cortex. Réessaie dans un instant.' });
 for (const t of ['getaddrinfo ENOTFOUND imap.gmail.com', 'Connexion impossible au serveur de mails : read ECONNRESET', 'Connection error.', 'socket hang up', 'connect ECONNREFUSED 127.0.0.1:993']) assert.strictEqual(k(t), 'network', t);
 const C = { claude: true }; // the assistant's call to the model
 assert.strictEqual(k('API Error: 529 {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}', C), 'overloaded');
@@ -138,7 +138,8 @@ web.listen(0, '127.0.0.1', async () => {
     let msEnded = true;
     deps.microsoft = { ...deps.microsoft,
       refresh: async () => {
-        if (msEnded === 'offline') throw new TypeError('fetch failed');
+        if (msEnded === 'offline') throw Object.assign(new TypeError('fetch failed'), { cause: Object.assign(new Error('getaddrinfo ENOTFOUND secret-host'), { code: 'ENOTFOUND' }) });
+        if (msEnded === 'busy') throw Object.assign(new TypeError('fetch failed'), { cause: Object.assign(new AggregateError([Object.assign(new Error('connect ETIMEDOUT 1.2.3.4:443'), { code: 'ETIMEDOUT', address: '1.2.3.4' }), Object.assign(new Error('connect ENETUNREACH 2a00::1'), { code: 'ENETUNREACH', address: '2a00::1' })]), { code: 'ETIMEDOUT' }) });
         if (msEnded) throw Object.assign(new Error('Connexion Microsoft expirée ou révoquée : reconnecte le compte.'), { code: 'relogin' });
         return { access_token: 't' };
       },
@@ -192,6 +193,14 @@ web.listen(0, '127.0.0.1', async () => {
     msEnded = 'offline';
     await srv.accounts.sync('o1');
     assert.deepStrictEqual([(await acct('o1')).relogin, (await acct('o1')).error], [true, 'Pas de connexion à Internet, ou le service ne répond pas. Réessaie dans un instant.']);
+    // every address timed out: the log says why (codes only), the sentence does not accuse the Internet connection
+    msEnded = 'busy';
+    const logged = []; const log = console.error; console.error = (...x) => logged.push(x.join(' '));
+    try { await srv.accounts.sync('o1'); } finally { console.error = log; }
+    assert.match(logged.join('\n'), /^synchro outlook o1 : réseau, ETIMEDOUT \(IPv4\), ENETUNREACH \(IPv6\) ; boucle retenue \d+ ms au plus$/m);
+    assert.ok(!/1\.2\.3\.4|2a00/.test(logged.join('\n') + JSON.stringify(await acct('o1'))), 'no address');
+    assert.strictEqual((await acct('o1')).error, 'Le service met trop de temps à répondre. Réessaie dans un instant.');
+    assert.ok(require('net').getDefaultAutoSelectFamilyAttemptTimeout() >= 2500, 'the server gives each address time to answer');
     // once Microsoft lets Cortex in again, the account is fine
     msEnded = false;
     await srv.accounts.sync('o1');
@@ -201,7 +210,7 @@ web.listen(0, '127.0.0.1', async () => {
     // what a route answers when a service fails is said in French, with retry when trying again may work
     deps.calendar = { ...deps.calendar, syncIcs: async () => { throw new Error('fetch failed'); } };
     r = await api('/api/accounts', 'POST', { type: 'ics', label: 'X', url: link('autre.ics') });
-    assert.deepStrictEqual([r.status, r.error, r.retry], [400, 'Pas de connexion à Internet, ou le service ne répond pas. Réessaie dans un instant.', true]);
+    assert.deepStrictEqual([r.status, r.error, r.retry], [400, 'Le service n\'a pas répondu à Cortex. Réessaie dans un instant.', true]);
     r = await api('/api/accounts', 'POST', { type: 'nope' });
     assert.deepStrictEqual([r.status, r.error, r.retry], [400, 'Type de compte inconnu', undefined], 'its own messages are kept');
     // the page and the phone load the translator
