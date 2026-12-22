@@ -106,20 +106,20 @@ assert.strictEqual(U.bandOf(s), null);
 s = U.next(s, { type: 'available', version: '1.9.0', notes: feed, url: U.RELEASES_PAGE + '/tag/v1.9.0' }, T0);
 let band = U.bandOf(s);
 assert.strictEqual(band.text, 'Cortex 1.9.0 est disponible');
-assert.deepStrictEqual(band.actions, [{ act: 'download', label: 'Mettre à jour' }, { act: 'later', label: 'Plus tard' }]);
+assert.deepStrictEqual(band.actions, [{ act: 'download', label: 'Mettre à jour et redémarrer' }, { act: 'later', label: 'Plus tard' }]);
 assert.strictEqual(band.notes, nt, 'les notes, en texte');
 assert.strictEqual(U.statusOf(s, T0), 'Cortex 1.9.0 est disponible.');
 assert.strictEqual(U.shouldCheck(s), true, 'une version plus récente encore peut sortir');
-assert.deepStrictEqual(U.view(s, T0).action, { act: 'download', label: 'Mettre à jour' }, 'Réglages a aussi le bouton');
+assert.deepStrictEqual(U.view(s, T0).action, { act: 'download', label: 'Mettre à jour et redémarrer' }, 'Réglages a aussi le bouton');
 // « Plus tard »: the band goes, for this version
 const later = U.next(s, { type: 'later' });
 assert.strictEqual(U.bandOf(later), null);
 assert.strictEqual(U.bandOf(U.next(U.next(later, { type: 'checking' }), { type: 'available', version: '1.9.0', notes: '' }, T0)), null, 'la vérification des 6 h ne la remontre pas');
 assert.ok(U.bandOf(U.next(later, { type: 'available', version: '1.9.1', notes: '' }, T0)), 'une version plus récente revient');
 // … but the user may change their mind: Réglages keeps « Mettre à jour », « Chercher maintenant » brings the band back
-assert.deepStrictEqual(U.view(later, T0).action, { act: 'download', label: 'Mettre à jour' }, 'Réglages garde « Mettre à jour » après « Plus tard »');
+assert.deepStrictEqual(U.view(later, T0).action, { act: 'download', label: 'Mettre à jour et redémarrer' }, 'Réglages garde « Mettre à jour » après « Plus tard »');
 const again = U.next(U.next(later, { type: 'checking', manual: true }), { type: 'available', version: '1.9.0', notes: '' }, T0);
-assert.deepStrictEqual(U.bandOf(again).actions[0], { act: 'download', label: 'Mettre à jour' }, '« Chercher maintenant » remontre la bande');
+assert.deepStrictEqual(U.bandOf(again).actions[0], { act: 'download', label: 'Mettre à jour et redémarrer' }, '« Chercher maintenant » remontre la bande');
 assert.strictEqual(U.next(later, { type: 'download' }).later, null, 'Mettre à jour depuis Réglages : la progression dans la bande');
 // « Mettre à jour » clicked while the check of every 6 h runs: the band keeps its button, main.js waits for the check
 const recheck = U.next(s, { type: 'checking' });
@@ -141,7 +141,7 @@ assert.strictEqual(s.phase, 'downloading');
 assert.strictEqual(U.shouldCheck(s, { manual: true }), false);
 s = U.next(s, { type: 'progress', percent: 41.7 });
 band = U.bandOf(s);
-assert.strictEqual(band.text, 'Téléchargement de Cortex 1.9.0… 41 %');
+assert.strictEqual(band.text, 'Téléchargement de Cortex 1.9.0… 41 %, puis redémarrage');
 assert.strictEqual(band.progress, 41);
 assert.deepStrictEqual(band.actions, []);
 assert.strictEqual(U.next(s, { type: 'progress', percent: 41.9 }), s, 'même pourcentage : rien à renvoyer à la page');
@@ -152,12 +152,40 @@ assert.strictEqual(U.bandOf(U.next(s, { type: 'later' })).kind, 'downloading', '
 const dlErr = U.next(s, { type: 'error', error: new Error('net::ERR_CONNECTION_RESET') }, T0);
 assert.strictEqual(dlErr.phase, 'available');
 assert.strictEqual(U.bandOf(dlErr).text, 'Cortex 1.9.0 est disponible · le téléchargement n\'a pas abouti');
-assert.deepStrictEqual(U.bandOf(dlErr).actions[0], { act: 'download', label: 'Réessayer' });
+assert.deepStrictEqual(U.bandOf(dlErr).actions[0], { act: 'download', label: 'Réessayer et redémarrer' });
 assert.match(U.statusOf(dlErr, T0), /Le téléchargement n'a pas abouti : Pas de connexion/);
 assert.strictEqual(U.next(dlErr, { type: 'download' }).phase, 'downloading', 'réessayer');
 assert.strictEqual(U.view(dlErr, T0).action.act, 'download');
 assert.strictEqual(U.view(s, T0).action, null, 'pendant le téléchargement : la progression, pas de bouton');
-// downloaded: « Redémarrer pour installer »
+// downloaded after the click: installed at once, nothing else asked
+assert.strictEqual(dlErr.go, false, 'téléchargement raté : rien ne s\'installera seul');
+{
+  const d = U.next(s, { type: 'downloaded', version: '1.9.0' });
+  assert.strictEqual(U.installsNow(s), false, 'pas avant la fin');
+  assert.strictEqual(U.installsNow(d), true, 'un seul clic');
+  assert.strictEqual(U.noticeOf(d), null, 'rien à demander');
+  const w = U.next(d, { type: 'restart' });
+  assert.deepStrictEqual([U.canInstall(w), U.installsNow(w), U.prefsActionOf(w), U.noticeOf(w)], [false, false, null, null], 'jamais deux fois');
+  assert.deepStrictEqual(U.bandOf(w), { kind: 'restarting', text: 'Cortex redémarre pour installer la version 1.9.0…', notes: '', actions: [] });
+  assert.strictEqual(U.next(w, { type: 'later' }), w);
+  assert.strictEqual(U.next(s, { type: 'restart' }), s);
+  // a document not saved, « Rester », an installer that does not start: said, nothing goes on by itself, tried again
+  for (const [ev, why] of [[{ type: 'held', why: 'save' }, /n'a pas pu être enregistré/], [{ type: 'held', why: 'stay' }, /tu as choisi de rester/], [{ type: 'error', error: new Error('spawn EACCES') }, /n'a pas abouti/]]) {
+    const h = U.next(w, ev);
+    assert.deepStrictEqual([h.phase, h.restarting, U.installsNow(h), U.canInstall(h)], ['downloaded', false, false, true]);
+    assert.match(U.statusOf(h, T0), why);
+    assert.strictEqual(U.bandOf(h).actions[0].act, 'install');
+    const n = U.noticeOf(h);
+    assert.ok(n.failed && /n'est pas encore installé/.test(n.title) && why.test(n.body) && /réessayer/.test(n.body));
+    assert.strictEqual(U.next(h, { type: 'restart' }).held, null);
+  }
+  assert.match(U.bandOf(U.next(w, { type: 'held', why: 'save' })).text, /^Cortex 1\.9\.0 n'est pas encore installé\. Un document/);
+  assert.deepStrictEqual([s, w, d, dlErr].map((x) => U.progressOf(x).bar), [0.41, 2, -1, -1], 'barre des tâches');
+  assert.deepStrictEqual([U.progressOf(s).tip, U.progressOf(dlErr).tip, U.progressOf(null).tip], ['Cortex : mise à jour, 41 %', 'Cortex', 'Cortex']);
+  assert.strictEqual(U.next(U.initial({ mode: 'installed', current: '1.8.0' }), { type: 'available', version: '1.9.0' }).go, false, 'rien sans clic');
+}
+s = { ...s, go: false }; // the click forgotten: what is left of the old way (stopped, or an earlier download)
+// « Redémarrer pour installer »
 s = U.next(s, { type: 'downloaded', version: '1.9.0' });
 assert.strictEqual(s.phase, 'downloaded');
 band = U.bandOf(s);
@@ -193,7 +221,7 @@ assert.strictEqual(U.next(o, { type: 'unknown' }), o);
 // every band that offers « Mettre à jour » is one that main.js accepts (canDownload), whatever happened before
 {
   const evs = [{ type: 'checking' }, { type: 'checking', manual: true }, { type: 'available', version: '1.9.0' }, { type: 'none' }, { type: 'download' },
-    { type: 'progress', percent: 50 }, { type: 'downloaded', version: '1.9.0' }, { type: 'error', error: new Error('x') }, { type: 'later' }];
+    { type: 'progress', percent: 50 }, { type: 'downloaded', version: '1.9.0' }, { type: 'error', error: new Error('x') }, { type: 'later' }, { type: 'restart' }, { type: 'held', why: 'stay' }];
   const seen = new Set();
   let todo = [U.initial({ mode: 'installed', current: '1.8.0' })];
   while (todo.length) { // every state reachable from the start (the checked time does not change: T0)
@@ -201,6 +229,8 @@ assert.strictEqual(U.next(o, { type: 'unknown' }), o);
     const b = U.bandOf(st), a = U.prefsActionOf(st);
     if (b?.actions.some((x) => x.act === 'download') || a?.act === 'download') assert.ok(U.canDownload(st), 'bouton sans effet : ' + JSON.stringify(st));
     if (b?.actions.some((x) => x.act === 'install') || a?.act === 'install') assert.strictEqual(st.phase, 'downloaded');
+    if (st.go) assert.ok(['downloading', 'downloaded'].includes(st.phase), 'le clic ne sert qu\'une fois');
+    if (b?.kind === 'available') assert.match(b.actions[0].label, /redémarrer/, 'dit d\'avance que Cortex redémarre');
     for (const ev of evs) {
       const n = U.next(st, ev, T0);
       const k = JSON.stringify(n);
@@ -333,10 +363,16 @@ assert.ok(!/au téléchargement, les serveurs de fichiers/.test(readme));
   assert.match(U.noticeOf(failed).title, /pas pu être téléchargé/);
   assert.notStrictEqual(U.noticeOf(failed).key, U.noticeOf(s1).key, 'un échec après le clic se dit');
   const s3 = U.next(s2, { type: 'downloaded', version: '1.9.1' });
-  assert.strictEqual(U.appItemOf(s3).act, 'install');
-  assert.match(U.noticeOf(s3).title, /1\.9\.1 est prêt/);
+  assert.strictEqual(U.noticeOf(s3), null, 'il s\'installe seul');
+  assert.strictEqual(U.appItemOf(U.next(s3, { type: 'restart' })).enabled, false);
+  assert.strictEqual(U.appItemOf(U.next(s3, { type: 'held', why: 'stay' })).act, 'install');
+  const ask = U.askOf(s1);
+  assert.strictEqual(ask.go.label, 'Mettre à jour et redémarrer');
+  assert.match(ask.detail, /^• Accueil plus clair\n\nCortex la télécharge, .*redémarre tout seul\.$/, 'le dialogue dit tout avant le clic');
+  assert.deepStrictEqual(U.askOf(s0), { go: null, detail: '' });
   const p = U.next(U.initial({ mode: 'portable', current: '1.9.0' }), feed);
   assert.strictEqual(U.appItemOf(p).act, 'open', 'portable : la page des versions, rien de téléchargé');
+  assert.ok(!/redémarre/.test(U.askOf(p).detail));
   assert.strictEqual(U.appItemOf(U.next(U.initial({ mode: 'source', current: '1.9.0' }), feed)), null);
   assert.strictEqual(U.noticeOf(U.next(U.initial({ mode: 'source', current: '1.9.0' }), feed)), null);
 }
@@ -368,14 +404,19 @@ assert.ok(!allowed.some((a) => 'https://github.com/hugobertagna/cortex/issues'.s
 // « Redémarrer pour installer »: the window closes first; « Rester » keeps Cortex open and installs nothing
 assert.ok(/installing = true;\s*\n\s*if \(win\) win\.close\(\)/.test(main));
 // the server's page in the window gets no bridge: told by the application, from its own page never twice
-assert.ok(/if \(!win \|\| win\.isDestroyed\(\) \|\| !isBrain\(win\.webContents\.getURL\(\)\)\) return;/.test(main.slice(main.indexOf('function noticeUpd'))), 'notification seulement quand la fenêtre montre la page du serveur');
-assert.ok(/if \(upd !== before\) \{ sendUpd\(\); noticeUpd\(\); \}/.test(main));
+assert.ok(/if \(!win \|\| win\.isDestroyed\(\) \|\| !\(isBrain\(win\.webContents\.getURL\(\)\) \|\| \(n\.failed && !win\.isVisible\(\)\)\)\) return;/.test(main.slice(main.indexOf('function noticeUpd'))), 'notification seulement quand la fenêtre montre la page du serveur');
+assert.ok(/if \(upd !== before\) \{ sendUpd\(\); noticeUpd\(\); showUpdProgress\(\); \}/.test(main));
 assert.ok(main.includes("label: 'Chercher les mises à jour…'") && main.includes('update: updates.appItemOf(upd)'));
-assert.ok(/else if \(installing\) \{ installing = false; sendUpd\(\); \}/.test(main), '« Rester » : le bouton de la bande revient');
+assert.ok(/else if \(installing\) \{ installing = false; setUpd\(\{ type: 'held', why: 'stay' \}\); \}/.test(main), '« Rester » : le bouton de la bande revient');
 // « Mettre à jour » during a check: accepted (canDownload), after the check
 const dl = main.slice(main.indexOf('async function downloadUpd'));
 assert.ok(/!updates\.canDownload\(upd\)\) return false;[^\n]*\n\s*if \(upd\.phase === 'checking'\) await checking;[^\n]*\n\s*if \(upd\.phase !== 'available'\) return false;/.test(dl), 'un clic pendant une vérification attend sa fin');
 assert.ok(/setUpd\(\{ type: 'checking', manual \}\)/.test(main), '« Chercher maintenant » est une vérification manuelle');
+// one click: the download installs by itself; what is open is written first, with the server's page in the window too
+assert.ok(/type: 'downloaded', version: info\.version \}\); if \(updates\.installsNow\(upd\)\) installUpd\(\)/.test(main));
+const inst = main.slice(main.indexOf('async function installUpd'), main.indexOf('async function saveOpen'));
+assert.ok(/canInstall\(upd\)\) return false;\n\s*setUpd\(\{ type: 'restart' \}\);[\s\S]*!await saveOpen\(\)\) \{ setUpd\(\{ type: 'held', why: 'save' \}\); return false; \}[\s\S]*installing = true;/.test(inst), 'enregistré d\'abord, sinon rien d\'installé');
+assert.ok(/win\.setProgressBar\(p\.bar\)/.test(main) && /tray\.setToolTip\(p\.tip\)/.test(main), 'progression hors de la page');
 assert.ok(/if \(installing && updater\) \{[\s\S]*?updater\.quitAndInstall\(true, true\)/.test(main));
 
 // --- the page: its ids, its place in index.html, text only
@@ -391,10 +432,7 @@ assert.ok(/function startUpdates\(\) \{\s*\n\s*if \(!updApi\) return;/.test(page
 assert.ok(read('public/app/boot.js').includes('startUpdates();'));
 assert.ok(page.includes("$('#updText').textContent = b.text") && page.includes("$('#updNotes').textContent = b.notes"), 'texte et notes en texte');
 assert.ok(!/innerHTML = [^;]*b\.(text|notes)/.test(page), 'jamais les notes en HTML');
-assert.ok(/await leaveCurrent\(\)[\s\S]{0,300}updApi\.install\(\)/.test(page), 'ce qui attend est écrit avant de redémarrer');
-assert.ok(/if \(btn\) btn\.disabled = true;[\s\S]*await leaveCurrent\(\)/.test(page), '« Redémarrer pour installer » désactivé pendant l\'enregistrement (pas deux fois)');
 assert.ok(!/redémarrera après/.test(page), 'pas de redémarrage promis qui n\'aurait pas lieu');
-assert.ok(/clique à nouveau sur « Redémarrer pour installer »/.test(page));
 assert.ok(/if \(!await updApi\.download\(\)\) renderUpdates\(await updApi\.state\(\)\)/.test(page), 'un téléchargement refusé : le bouton revient');
 assert.ok(page.includes('id="updGo"') && /\$\('#updGo'\)\.hidden = !v\.action/.test(page), 'Réglages : le bouton de la version qui attend');
 const css = read('public/style.css').split('\n').filter((l) => /^\.upd-|^\.prefs-sec p\.warn/.test(l));
@@ -402,4 +440,97 @@ assert.ok(css.length >= 8);
 for (const l of css) assert.ok(!/#[0-9a-f]{3,8}\b|rgba?\(/i.test(l), 'pas de couleur écrite en dur : ' + l);
 assert.ok(!/ellipsis|nowrap/.test(css.find((l) => l.startsWith('.upd-text'))), 'le texte de la bande passe à la ligne, jamais coupé (fenêtre étroite)');
 
-console.log('updates: OK');
+// --- the code of electron/main.js itself, with a fake window, a fake electron-updater and no Electron: one click, from
+// the dialog (the server's page in the window) or from the band, to the installer; every way it stops on the way
+const updCode = main.slice(main.indexOf('let upd = null;'), main.indexOf('// ---------- the icon near the clock and the quick capture'));
+const unload = main.slice(main.indexOf("win.webContents.on('will-prevent-unload'"), main.indexOf('// External links -> default browser; never navigate'));
+const closed = main.slice(main.indexOf("app.on('window-all-closed'")).split('\n  });')[0] + '\n  });';
+function desk({ brain = true, answer = 0, saved = true, dirty = false, stay = true, fail = null, visible = true } = {}) {
+  const { EventEmitter } = require('events');
+  const w = { did: [], said: [], dialogs: [], bars: [], tips: [], sent: [], on: { brain, answer, saved, dirty, stay, fail } };
+  const updater = Object.assign(new EventEmitter(), {
+    checkForUpdates: async () => { updater.emit('checking-for-update'); updater.emit('update-available', { version: '1.9.1', releaseNotes: '- Neuf' }); },
+    downloadUpdate: async () => {
+      w.did.push('download');
+      updater.emit('download-progress', { percent: 40 });
+      if (w.on.fail) { updater.emit('error', w.on.fail); throw w.on.fail; }
+      updater.emit('update-downloaded', { version: '1.9.1' });
+    },
+    quitAndInstall: (...a) => w.did.push('install ' + a),
+  });
+  const app = Object.assign(new EventEmitter(), { isPackaged: true, getVersion: () => '1.9.0', quit: () => w.did.push('quit') });
+  const web = Object.assign(new EventEmitter(), {
+    getURL: () => (w.on.brain ? 'https://brain.test/' : 'http://localhost:1/'), send: (c, v) => w.sent.push(v),
+    executeJavaScript: async (js) => { assert.match(js, /leaveCurrent/); w.did.push('save'); return w.on.saved; },
+  });
+  const win = {
+    webContents: web, visible, isDestroyed: () => false, isVisible: () => win.visible, setProgressBar: (n) => w.bars.push(n),
+    close() { // beforeunload, then the window is gone
+      let go = !w.on.dirty;
+      if (!go) web.emit('will-prevent-unload', { preventDefault: () => { go = true; } });
+      if (go) { w.did.push('closed'); app.emit('window-all-closed'); }
+    },
+  };
+  const env = {
+    updates: U, win, app, session: {}, shell: {}, ICON: '', tray: { setToolTip: (s) => w.tips.push(s) }, srv: null, quitting: false, log: () => {},
+    Notification: class extends EventEmitter { constructor(o) { super(); this.o = o; } show() { w.said.push(this.o); w.last = this; } },
+    dialog: { showMessageBox: async (_w, o) => { w.dialogs.push(o); return { response: w.on.answer }; }, showMessageBoxSync: () => (w.on.stay ? 0 : 1) },
+    showMain: () => { win.visible = true; }, isBrain: (u) => u.startsWith('https://brain'), isApp: (u) => u.startsWith('http://localhost'),
+    readConfig: () => ({}), writeConfig: () => {}, fromApp: () => true, ipcMain: { handle: (c, fn) => { w[c] = (...a) => fn({}, ...a); } },
+    require: (m) => { assert.strictEqual(m, 'electron-updater'); return { autoUpdater: updater }; }, process: { platform: 'win32', env: {} },
+    setTimeout: (fn, ms) => { const x = setTimeout(fn, ms); x.unref(); return x; }, setInterval: () => 0,
+  };
+  const api = new Function(...Object.keys(env), `${updCode}\n${unload}\n${closed}\nreturn { startUpdates, checkUpdates, openUpd, state: () => upd };`)(...Object.values(env));
+  api.startUpdates();
+  return Object.assign(w, api, { win, settle: () => new Promise((r) => setTimeout(r, 20)) });
+}
+(async () => {
+  const done = ['download', 'save', 'closed', 'install true,true'];
+  { // the server's page: the notification, its click, one button
+    const d = desk(); await d.checkUpdates();
+    assert.deepStrictEqual([d.did, d.said.map((n) => n.title)], [[], ['Cortex 1.9.1 est disponible']], 'proposé, rien de téléchargé');
+    d.last.emit('click'); await d.settle();
+    assert.deepStrictEqual(d.did, done, 'un seul clic : téléchargé, enregistré, installé, relancé');
+    assert.deepStrictEqual([d.dialogs.length, d.said.length], [1, 1], 'aucune autre question');
+    assert.deepStrictEqual(d.dialogs[0].buttons, ['Mettre à jour et redémarrer', 'Plus tard']);
+    assert.match(d.dialogs[0].detail, /redémarre tout seul/);
+    assert.ok(d.bars.includes(0.4) && d.tips.includes('Cortex : mise à jour, 40 %'), 'progression : barre des tâches et icône');
+    assert.strictEqual(d.sent.length, 0, 'rien à la page du serveur');
+  }
+  { // this PC's page: the band; hidden near the clock meanwhile: shown before the document is written
+    const d = desk({ brain: false, visible: false }); await d.checkUpdates();
+    assert.strictEqual(await d['cortex:updates-download'](), true); await d.settle();
+    assert.deepStrictEqual([d.did, d.dialogs.length, d.said.length, d.win.visible], [done, 0, 0, true]);
+    assert.ok(d.sent.some((v) => v.band?.kind === 'restarting'));
+  }
+  { // « Plus tard »
+    const d = desk({ answer: 1 }); await d.checkUpdates(); await d.openUpd(); await d.settle();
+    assert.deepStrictEqual([d.did, d.state().later], [[], '1.9.1']);
+  }
+  { // a document that could not be written, then « Rester », then all is well
+    const d = desk({ saved: false }); await d.checkUpdates(); await d.openUpd(); await d.settle();
+    assert.deepStrictEqual(d.did, ['download', 'save'], 'rien d\'installé, la fenêtre reste');
+    assert.match(d.said[1].body, /n'a pas pu être enregistré/);
+    assert.strictEqual(d.bars.at(-1), -1);
+    Object.assign(d.on, { saved: true, dirty: true }); d.last.emit('click'); await d.settle();
+    assert.deepStrictEqual(d.did, ['download', 'save', 'save'], '« Rester »');
+    assert.match(d.said[2].body, /tu as choisi de rester/);
+    assert.strictEqual(d.dialogs[1].buttons[0], 'Redémarrer pour installer');
+    d.on.dirty = false; d.last.emit('click'); await d.settle();
+    assert.deepStrictEqual(d.did, ['download', 'save', 'save', 'save', 'closed', 'install true,true'], 'réessayé, sans télécharger de nouveau');
+  }
+  { // the download fails, twice (said twice), then works; the window hidden, this PC's page
+    const d = desk({ brain: false, visible: false, fail: new Error('net::ERR_CONNECTION_RESET') }); await d.checkUpdates();
+    for (let i = 1; i <= 2; i++) { await d['cortex:updates-download'](); assert.deepStrictEqual([d.did.length, d.said.length], [i, i]); }
+    assert.match(d.said[1].body, /Pas de connexion à GitHub.*réessayer/);
+    d.on.fail = null; await d['cortex:updates-download'](); await d.settle();
+    assert.deepStrictEqual(d.did, ['download', 'download', ...done]);
+  }
+  { // two clicks at once
+    const d = desk(); await d.checkUpdates();
+    await Promise.all([d['cortex:updates-download'](), d['cortex:updates-download']()]); await d['cortex:updates-install'](); await d.settle();
+    assert.deepStrictEqual(d.did, done);
+  }
+  console.log('updates: OK');
+  process.exit(0);
+})().catch((e) => { console.error(e); process.exit(1); });
