@@ -44,6 +44,7 @@
       <div class="sp-head"><b>${esc(card.merchant)}</b><span class="sp-when">${esc(dayFr(card.date))}</span>${source}</div>
       ${facts ? `<div class="sp-facts">${facts}</div>` : ''}
       ${maybe}
+      ${card.unsure ? '<div class="sp-maybe" role="note">Montant à vérifier : le mail ne dit pas clairement le total.</div>' : ''}
       <div class="sp-grid">
         <label class="sp-wide">Nom de la dépense<input name="desc" maxlength="60" required value="${esc(card.desc)}"></label>
         <label>Montant (€)<input name="amount" type="number" step="0.01" min="0.01" inputmode="decimal" required value="${card.amount == null ? '' : esc(card.amount)}" placeholder="${card.needsRead ? 'dans le PDF' : '0,00'}"></label>

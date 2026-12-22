@@ -792,6 +792,7 @@
           <div id="dashSpendErr" class="ai-hint hidden"></div>
           <div id="dashSpend" class="sp-list"></div>
           <button type="button" class="link-btn small hidden" id="dashSpendMore"></button>
+          <button type="button" class="link-btn small hidden" id="dashSpendOld"></button>
           <details id="dashSpendLikely" class="sp-likely hidden"><summary></summary><div class="sp-list" id="dashSpendLikelyList"></div></details>
           <div class="ai-hint">Commandes, factures et reçus de tes mails. Rien ne part dans Mes Dépenses sans ton clic ; une dépense déjà là (même montant à 10 jours près) est mise à part.</div>
         </section>
@@ -837,6 +838,23 @@
       <div class="acc-body">
         <p id="healthSummary" class="health-summary" aria-live="polite"></p>
         <div id="healthList"></div>
+      </div>
+    </div>
+  </div>
+  <!-- « Mise à jour » d'un Cortex lancé depuis le code (public/app/self-update.js, lib/self-update.js) : git pull au clic -->
+  <div id="selfUpdModal" class="modal acc-modal hidden">
+    <div class="acc-box su-box" role="dialog" aria-labelledby="suHeading">
+      <div class="hist-head"><h3 id="suHeading">Mise à jour de Cortex</h3><button class="icon-btn small" data-close title="Fermer (Échap)" aria-label="Fermer">✕</button></div>
+      <div class="acc-body">
+        <p id="suInfo" class="su-info"></p>
+        <p id="suStatus" class="su-status" aria-live="polite"></p>
+        <div id="suCommits"></div>
+        <div class="su-actions">
+          <button type="button" class="btn-primary" id="suPull" disabled>Mettre à jour</button>
+          <button type="button" class="btn-ghost" id="suCheck">Chercher</button>
+        </div>
+        <div id="suResult" class="su-result" hidden></div>
+        <p class="prefs-help su-help">« Mettre à jour » récupère le nouveau code de Cortex (<code>git pull</code>) sur sa branche, sans jamais toucher à un fichier modifié sur ce PC.</p>
       </div>
     </div>
   </div>
@@ -1021,6 +1039,7 @@
   <script src="/app/flashcards.js"></script>
   <script src="/app/weekly.js"></script>
   <script src="/app/health.js"></script>
+  <script src="/app/self-update.js"></script>
   <script src="/app/read-later.js"></script>
   <script src="/app/prefs.js"></script>
   <script src="/app/appearance.js"></script>
