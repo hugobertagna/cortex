@@ -361,7 +361,7 @@ function renderActions() {
   for (const a of state.actions) if (!counting.has(a.id)) log.insertAdjacentHTML('beforeend', cardHtml(a));
   stick(true);
 }
-const post = (url, body) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Cortex': '1' }, body: JSON.stringify(body) }).then(async (r) => { const j = await r.json().catch(() => ({})); if (!r.ok) throw Object.assign(new Error(j.error || r.statusText), { status: r.status }); return j; });
+const post = (url, body) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Cortex': '1' }, body: JSON.stringify(body) }).then(async (r) => { const j = await r.json().catch(() => ({})); if (!r.ok) throw Object.assign(new Error(j.error || r.statusText), { status: r.status, data: j }); return j; });
 // « Envoyer » laisse quelques secondes pour annuler ; un destinataire à qui l'on n'a jamais écrit demande un second appui
 function sendCard(card, a, b) {
   const reset = () => { clearInterval(card._tick); delete card.dataset.sending; b.textContent = 'Envoyer'; b.classList.remove('wait'); };
@@ -701,12 +701,16 @@ day.addEventListener('submit', async (e) => {
   btn.disabled = true;
   const f = window.CortexSpending.fields(form);
   try {
-    await post('/api/spending/send', { ...f, anyway: Boolean(form.closest('.sp-likely')) });
+    await post('/api/spending/send', f);
     toast(`« ${f.desc} » ajoutée à Mes Dépenses`, 3000);
     navigator.vibrate?.(18);
     document.activeElement?.blur();
     loadDay();
-  } catch (err) { btn.disabled = false; toast(said(err).message, 5000); }
+  } catch (err) {
+    btn.disabled = false;
+    toast(said(err).message, 5000);
+    if (err.data?.maybe?.length && form.isConnected) window.CortexSpending.showMaybe(form, err.data.maybe);
+  }
 });
 day.addEventListener('click', async (e) => {
   if (e.target.closest('[data-spall]')) { spendAll = true; loadDay(); return; }

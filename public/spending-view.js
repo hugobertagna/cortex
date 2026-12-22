@@ -27,6 +27,11 @@
       + list.map((o) => `<option value="${esc(o.value)}"${o.value === selected ? ' selected' : ''}>${esc(o.label)}</option>`).join('');
   }
 
+  // les dépenses de Mes Dépenses qui ressemblent à cette carte, et pourquoi (`why`, lib/spending.js)
+  const likeLine = (x) => `« ${esc(x.desc)} » · ${esc(euro(x.amount))}${x.myShare != null ? ` (ta part ${esc(euro(x.myShare))})` : ''} · ${esc(dayFr(x.date))} · ${esc(x.category)}`;
+  const maybeRow = (x) => `<div class="sp-mrow"><span>${likeLine(x)}${x.why?.length ? ` — ${esc(x.why.join(', '))}` : ''}</span><button type="button" class="link-btn small" data-sp-same="${esc(x.id)}">C'est la même</button></div>`;
+  const maybeBox = (list) => `<div class="sp-maybe sp-like" role="note"><b>Déjà dans Mes Dépenses ?</b>${list.map(maybeRow).join('')}</div>`;
+
   // une carte ; data : la réponse de GET /api/spending (catégories, événements, budgets) ; opts.phone : sans lien de mail
   function cardHtml(card, data, opts = {}) {
     const k = esc(card.key);
@@ -39,7 +44,9 @@
     ].filter(Boolean).join(' · ');
     const source = opts.phone ? `<span class="sp-src">${esc(card.subject)}</span>`
       : `<button type="button" class="sp-src link-btn small" data-note="${esc(card.mails[0])}" title="Ouvrir le mail">${esc(card.subject)}</button>`;
-    const maybe = (card.maybe || []).length ? `<div class="sp-maybe" role="note"><b>Déjà dans Mes Dépenses ?</b>${card.maybe.map((x) => `<div class="sp-mrow"><span>« ${esc(x.desc)} » · ${esc(euro(x.amount))} · ${esc(dayFr(x.date))} · ${esc(x.category)}</span><button type="button" class="link-btn small" data-sp-same="${esc(x.id)}">C'est la même</button></div>`).join('')}</div>` : '';
+    const like = card.maybe || [];
+    const maybe = like.length ? maybeBox(like)
+      : card.taken ? `<div class="sp-maybe" role="note" data-sp-taken="${esc(card.taken.id)}">Ressemble à ${likeLine(card.taken)}, déjà rapprochée d'un autre achat.</div>` : '';
     return `<form class="sp-card" data-sp="${k}" autocomplete="off">
       <div class="sp-head"><b>${esc(card.merchant)}</b><span class="sp-when">${esc(dayFr(card.date))}</span>${source}</div>
       ${facts ? `<div class="sp-facts">${facts}</div>` : ''}
@@ -64,7 +71,7 @@
       <div class="sp-acts">
         ${card.needsRead && data.canRead ? '<button type="button" class="link-btn small" data-sp-read>Lire le montant dans la facture PDF</button>' : ''}
         <button type="button" class="link-btn small" data-sp-ignore>Ignorer</button>
-        <button type="submit" class="btn-primary">${card.maybe?.length ? 'Ajouter quand même' : 'Ajouter à Mes Dépenses'}</button>
+        <button type="submit" class="btn-primary">${like.length ? 'Ajouter quand même' : 'Ajouter à Mes Dépenses'}</button>
       </div>
     </form>`;
   }
@@ -77,7 +84,19 @@
       key: form.dataset.sp, desc: v('desc').trim(), amount: v('amount'), date: v('date'), category: v('category'),
       eventId: v('eventId') || null, note: v('note').trim(), shared, myShare: shared ? v('myShare') : null,
       sharedWith: shared ? v('sharedWith').trim() : '', photo: Boolean(form.elements.photo?.checked),
+      anyway: [...form.querySelectorAll('[data-sp-same], [data-sp-taken]')].map((b) => b.dataset.spSame ?? b.dataset.spTaken), // « quand même » : les dépenses montrées, rien d'autre
     };
+  }
+
+  // l'envoi a trouvé des dépenses que la carte ne montrait pas : ajoutées à la carte, ce qui est tapé reste
+  function showMaybe(form, list) {
+    const box = form.querySelector('.sp-like');
+    if (box) box.insertAdjacentHTML('beforeend', list.map(maybeRow).join(''));
+    else form.querySelector('.sp-grid').insertAdjacentHTML('beforebegin', maybeBox(list));
+    const b = form.querySelector('[type=submit]');
+    b.textContent = 'Ajouter quand même';
+    b.disabled = false;
+    form.querySelector(`[data-sp-same="${CSS.escape(String(list[0].id))}"]`).focus();
   }
 
   // ce qui bouge dans une carte sans aller au serveur : la part partagée, la ligne du budget
@@ -103,7 +122,7 @@
     form.querySelector('.sp-bud').innerHTML = budgetLine(data, { category: f.category, date: f.date, amount: f.amount, mine: f.shared && f.myShare !== '' ? f.myShare : null });
   }
 
-  const api = { cardHtml, fields, wire, budgetLine, esc, euro, NOTE_ROOM };
+  const api = { cardHtml, fields, showMaybe, wire, budgetLine, esc, euro, NOTE_ROOM };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.CortexSpending = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -103,7 +103,7 @@ $('#dashSpendScan').addEventListener('click', async (e) => {
   b.textContent = 'Relire mes mails';
 });
 async function spendPost(path, body, done) {
-  try { const r = await api(path, { method: 'POST', body }); if (done) toast(done, 3000); await spendingBlock(); return r; } catch (err) { toastError(err); return null; }
+  try { const r = await api(path, { method: 'POST', body }); if (done) toast(done, 3000); await spendingBlock(); return r; } catch (err) { toastError(err); spendingBlock(); return null; }
 }
 $('#dashSpendBlock').addEventListener('submit', async (e) => {
   const form = e.target.closest('.sp-card');
@@ -112,12 +112,14 @@ $('#dashSpendBlock').addEventListener('submit', async (e) => {
   const btn = form.querySelector('[type=submit]');
   btn.disabled = true;
   const f = window.CortexSpending.fields(form);
-  const anyway = Boolean(form.closest('#dashSpendLikelyList'));
   try {
-    const r = await api('/api/spending/send', { method: 'POST', body: { ...f, anyway } });
+    const r = await api('/api/spending/send', { method: 'POST', body: f });
     toast(r.photo && r.photo !== 'ok' ? `Ajoutée à Mes Dépenses (photo non jointe : ${r.photo})` : `« ${f.desc} » ajoutée à Mes Dépenses`, 3500);
     form.remove();
-  } catch (err) { toastError(err); }
+  } catch (err) {
+    toastError(err);
+    if (err.data?.maybe?.length && form.isConnected) { window.CortexSpending.showMaybe(form, err.data.maybe); return; } // la carte demande, sans être redessinée
+  }
   btn.disabled = false;
   spendingBlock();
 });
@@ -132,7 +134,7 @@ $('#dashSpendBlock').addEventListener('click', async (e) => {
     return;
   }
   const same = e.target.closest('[data-sp-same]');
-  if (same) { form.remove(); await spendPost('/api/spending/same', { key, remoteId: same.dataset.spSame }, 'Notée comme déjà dans Mes Dépenses'); return; }
+  if (same) { same.disabled = true; await spendPost('/api/spending/same', { key, remoteId: same.dataset.spSame }, 'Notée comme déjà dans Mes Dépenses'); return; }
   const read = e.target.closest('[data-sp-read]');
   if (read) {
     read.disabled = true;
