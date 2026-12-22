@@ -616,6 +616,8 @@ async function loadDay() {
   const ferie = holidays.get(td);
   html += `<p class="sum">${ferie ? `<span class="hol">Férié · ${esc(ferie)}</span> · ` : ''}${[late.length ? `${late.length} en retard` : '', dueToday ? `${dueToday} à faire aujourd'hui` : ''].filter(Boolean).join(' · ') || (open.length ? `${open.length} tâche${open.length > 1 ? 's' : ''} en attente` : 'Rien à faire pour l\'instant')}</p>`;
   html += warnings(await accounts);
+  const money = await spend;
+  if (money?.account?.connected) html += '<button type="button" class="dmbtn" data-spend-add aria-haspopup="dialog">Ajouter une dépense</button>';
   // Sunday and Monday morning: the weekly review (lib/weekly.js), shown in the conversation on a « Note » card
   if (now.getDay() === 0 || (now.getDay() === 1 && now.getHours() < 12)) {
     html += '<div class="drow fcd"><span class="tx">Bilan de la semaine<small>Ce que tu as fait, ce qui reste, ce qui vient</small></span><button type="button" data-weekly>Voir</button></div>';
@@ -640,7 +642,7 @@ async function loadDay() {
       html += `<p class="dnote fcaside">${esc(F.asideText(dayAside.length))} : ` + dayAside.map((k, i) => `${esc(k.name)} · <button type="button" data-fc-back="${i}" aria-label="Reprendre le paquet ${esc(k.name)}">Reprendre</button>`).join(', ') + '</p>';
     }
   }
-  html += spendHtml(await spend);
+  html += spendHtml(money);
   if (late.length) html += '<h3 class="late">En retard</h3>' + late.map((t) => task(t, { due: true })).join('');
   let last = td;
   for (let i = 0; i < 7; i++) {
@@ -693,6 +695,20 @@ function spendHtml(d) {
     + (d.likely.length ? `<details class="sp-likely"><summary>Probablement déjà dans Mes Dépenses (${d.likely.length})</summary><div class="sp-list">${d.likely.map((c) => S.cardHtml(c, d, { phone: true })).join('')}</div></details>` : '');
 }
 window.CortexSpending.wire(day, () => daySpend || {});
+// « Ajouter une dépense » : tapée à la main, avec la photo du ticket (public/spend-add.js) ; une saisie pas partie reste
+const spendBox = $('#spendBox');
+let spendAdd = null;
+function spendShow() { spendBox.hidden = false; openLayer('spend', spendClose); }
+function spendClose() { if (spendBox.hidden) return; spendBox.hidden = true; dropLayer('spend'); }
+function spendOpen() {
+  spendAdd = spendAdd || window.CortexSpendAdd.mount($('#spendBody'), {
+    phone: true, get: (p) => getJson(p, { headers: { 'X-Cortex': '1' } }), post, say: (e) => said(e).message,
+    toast, shrink: shrinkPhoto, show: spendShow, close: spendClose, changed: () => { navigator.vibrate?.(18); loadDay(); },
+  });
+  spendShow();
+  spendAdd.open();
+}
+$('#spendClose').addEventListener('click', spendClose);
 day.addEventListener('submit', async (e) => {
   const form = e.target.closest('.sp-card');
   if (!form) return;
@@ -713,6 +729,7 @@ day.addEventListener('submit', async (e) => {
   }
 });
 day.addEventListener('click', async (e) => {
+  if (e.target.closest('[data-spend-add]')) { spendOpen(); return; }
   if (e.target.closest('[data-spall]')) { spendAll = true; loadDay(); return; }
   const form = e.target.closest('.sp-card');
   if (!form) return;

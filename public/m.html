@@ -13,6 +13,7 @@
 <link rel="apple-touch-icon" href="/icon-180.png">
 <link rel="manifest" href="/manifest.webmanifest">
 <title>Cortex</title>
+<link rel="stylesheet" href="/spend-add.css">
 <style>
   /* the colors follow the theme of the phone (light or dark); every color of the page is one of these variables */
   :root { color-scheme: dark; --bg: #0f1115; --card: #171a21; --line: #272b35; --fg: #ececf1; --fg2: #a3a3b2; --fg3: #737384; --accent: #c9c3ff; --err: #ff8a8a; --warn: #f0b15a; --ok: #8fd8c0; --mark: rgba(201,195,255,.26); --tick: #8d92a3;
@@ -449,6 +450,13 @@
     <div class="row"><button type="button" id="healthClose">Fermer</button></div>
   </div>
 </div>
+<!-- une dépense tapée à la main, vers l'appli Mes Dépenses (public/spend-add.js) -->
+<div id="spendBox" class="vset spa-sheet" hidden role="dialog" aria-modal="true" aria-labelledby="spendTitle">
+  <div class="sheet">
+    <div class="spa-top"><h2 id="spendTitle">Ajouter une dépense</h2><button type="button" id="spendClose">Fermer</button></div>
+    <div id="spendBody" class="spa-phone"></div>
+  </div>
+</div>
 <section id="voice" class="voice" role="dialog" aria-modal="true" aria-label="Conversation vocale avec Cortex" hidden>
   <div class="vtop"><span id="vmode" class="vmode">Mains libres</span><button type="button" class="icon" id="vclose" title="Terminer" aria-label="Terminer la conversation vocale"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
   <div class="vmid">
@@ -477,6 +485,8 @@
 <script src="/journal-cal.js"></script>
 <script src="/query-view.js"></script>
 <script src="/spending-view.js"></script>
+<script src="/spend-parse.js"></script>
+<script src="/spend-add.js"></script>
 <script src="/health-view.js"></script>
 <script src="/m.js"></script>
 </body>
