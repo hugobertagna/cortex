@@ -3,8 +3,11 @@
    School (public/school.js, lib/school.js): public holidays under the days, the lessons of a timetable grouped,
    the tests to come with « Prévoir les révisions », « Interroge-moi » and « Créer des fiches ».
    Flashcards (lib/flashcards.js, public/flashcards.js): the decks and what waits today, « Réviser » opens the review.
-   Uses the globals of the page (public/app/, loaded before): $, $$, esc, api, toast, toastError, openNote, openAccounts, evDays, askAssistant, openReview,
-   openWeekly, weeklyTime, weeklyDefault.
+   Uses the globals of the page (public/app/, loaded before): $, $$, esc, store, api, toast, toastError, openNote, openAccounts, evDays, askAssistant,
+   openReview, openWeekly, weeklyTime, weeklyDefault, spendState (public/app/spending.js) ; CortexDashTime (public/dash-time.js) for the
+   ribbon of the day, the ring « fait aujourd'hui » and the layout of the top row.
+   The accent tile, its ribbon and the ring always speak of today: the events of today are kept from the last load of the
+   current week (st.todayEvents), the week shown may be another one.
    « À lire » : the pages kept by « Lire plus tard » (lib/read-later.js recent, in /api/dashboard), opened as notes. */
 (() => {
   const T = window.CortexTasks;
@@ -21,6 +24,11 @@
     allTasks: false, allLate: false,
     add: {}, // what the user forced in the quick add: { kind, due, subject, project, important }
     pop: null, // { mode: 'task' | 'add', task }
+    todayEvents: [], // the events that touch today, from the last load of the current week
+    expenses: null, // the last answer of /api/expenses
+    health: [], // the accounts in trouble on screen
+    openDay: null, // the day opened in the week tile (AAAA-MM-JJ)
+    ribbonSig: '', ribbonTip: null, // the blocks of the ribbon drawn, the one whose text is under it
   };
   const today = () => T.ymd(new Date());
   const dayOf = (ymd) => T.fromYmd(ymd);
@@ -40,6 +48,7 @@
       const d = await api(`/api/dashboard?from=${st.from || today()}&days=7`);
       if (seq !== st.seq) return;
       st.data = d; st.error = null;
+      if (d.from === today()) st.todayEvents = (d.events || []).filter((e) => evDays(e).includes(d.from));
     } catch (e) {
       if (seq !== st.seq) return;
       st.error = e.message || 'Erreur';
@@ -55,8 +64,10 @@
   const euro = (v) => v == null ? '—' : v.toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' });
   const PACE = { mensuel: '/mois', trimestriel: '/trimestre', annuel: '/an' };
   function renderExpenses(r) {
+    st.expenses = r || null;
     const list = r?.list || [];
     $('#dashExpBlock').classList.toggle('hidden', !list.length);
+    moneyChanged();
     if (!list.length) return;
     const missing = list.reduce((s, x) => s + x.missing, 0);
     $('#dashExpCount').textContent = `≈ ${euro(r.total)} par mois`;
@@ -70,8 +81,45 @@
     }).join('');
   }
   async function expensesBlock() {
-    try { renderExpenses(await api('/api/expenses')); } catch { $('#dashExpBlock').classList.add('hidden'); }
+    try { renderExpenses(await api('/api/expenses')); } catch { $('#dashExpBlock').classList.add('hidden'); moneyChanged(); }
   }
+  // the tab « Dépenses » of the tile on the right: there when one of the two blocks of #dashMoneyModal has something
+  function moneyChanged() {
+    const has = ['#dashSpendBlock', '#dashExpBlock'].some((id) => !$(id).classList.contains('hidden'));
+    $('#dashTabMoney').classList.toggle('hidden', !has);
+    $('#dashMoreTile [data-pane="money"]').classList.toggle('hidden', !has);
+    renderMoney();
+    syncMoreTabs();
+  }
+  // its summary: one line per recurring bill (name, pace, amount) and, Mes Dépenses connected, what waits to be sent;
+  // the two blocks themselves, whole, in #dashMoneyModal (« Ouvrir »)
+  function renderMoney() {
+    const lines = [];
+    const sp = spendState.data;
+    // a key revoked or read-only, Mes Dépenses that does not answer: said here (as #dashSpendErr in the window), a dot on the tab
+    const err = sp?.account?.connected && !$('#dashSpendBlock').classList.contains('hidden') ? sp.error || sp.account.error || '' : '';
+    if (err) lines.push(`<div class="mrow mwarn">Mes Dépenses : ${esc(err)}</div>`);
+    else if (sp?.account?.connected && !$('#dashSpendBlock').classList.contains('hidden')) {
+      const n = (sp.cards || []).length;
+      lines.push(`<div class="mrow msend"><b>${n ? esc(plural(n, 'dépense')) + ' à envoyer' : 'Rien à envoyer'}</b><span>Mes Dépenses</span></div>`);
+    }
+    const tab = $('#dashTabMoney');
+    tab.classList.toggle('warn', Boolean(err));
+    if (err) tab.setAttribute('aria-description', 'Mes Dépenses a un problème'); else tab.removeAttribute('aria-description');
+    if (!$('#dashExpBlock').classList.contains('hidden')) {
+      for (const x of st.expenses?.list || []) {
+        lines.push(`<div class="mrow"><span class="mname">${esc(x.name)}</span><span class="mpace">${esc(x.pace)}</span>`
+          + `<b class="mamt">${esc(x.last != null ? euro(x.last) : '—')}</b></div>`);
+      }
+    }
+    $('#dashMoneySum').innerHTML = lines.join('');
+  }
+  const moneyModal = $('#dashMoneyModal');
+  $('#dashMoneyOpen').addEventListener('click', () => { moneyModal.classList.remove('hidden'); $('[data-close]', moneyModal).focus(); });
+  moneyModal.addEventListener('click', (e) => { // a mail of the window (a bill, the source of a card): the window closes, the mail opens
+    const note = e.target.closest('[data-note]');
+    if (note) { moneyModal.classList.add('hidden'); openNote(note.dataset.note); }
+  });
   $('#dashExpRead').addEventListener('click', async (e) => {
     const b = e.currentTarget;
     b.disabled = true;
@@ -146,6 +194,7 @@
     if (!d) return;
     const td = today();
     const now = new Date();
+    const keep = keepFocus(); // the focus and the scroll of the opened day, before the rows are drawn again
     st.rows = [];
     const tasks = d.tasks || [];
     const open = tasks.filter((t) => !t.done);
@@ -153,9 +202,12 @@
     const dueToday = open.filter((t) => t.due === td);
     const fresh = (t) => !t.done || t.doneAt === td; // a task ticked today stays in sight, to untick it
 
-    // header
-    $('#dashDate').textContent = fmt(now, { weekday: 'long', day: 'numeric', month: 'long' });
-    const evToday = (d.from === td ? d.events : []).filter((e) => evDays(e).includes(td));
+    // header: the day in bold, the date light
+    $('#dashDate').innerHTML = `${esc(fmt(now, { weekday: 'long' }))} <span>${esc(fmt(now, { day: 'numeric', month: 'long' }))}</span>`;
+    $('#dashWeekNo').textContent = `Semaine ${isoWeek(now)}`;
+    const evToday = st.todayEvents.filter((e) => evDays(e).includes(td)); // never the events of another week shown
+    renderRibbon(evToday, now);
+    renderRing(tasks, td);
     const next = evToday.find((e) => !e.allDay && new Date(e.end || e.start) > now);
     const sum = [];
     const holiday = (d.holidays || []).find((h) => h.date === td);
@@ -172,10 +224,106 @@
     renderCards(d.flashcards);
     renderRead(d.readLater || []);
     renderWeek(d, td, now, late);
+    // the rows were drawn again: the opened day too (left alone when nothing changed), unless its week is no longer the one shown
+    if (st.openDay) { if (st.openDay >= d.from && st.openDay <= T.ymd(T.addDays(dayOf(d.from), 6))) drawDay(st.openDay, { keep }); else closeDay({ focus: false }); }
+    if (keep.head && !document.activeElement?.closest?.('#dashWeek, #dashDayOpen')) $(`#dashWeek .day-head[data-open-day="${keep.head}"]`)?.focus();
     renderHomework(tasks.filter((t) => t.kind === 'devoir' && fresh(t)), td);
     renderTasks(tasks.filter((t) => t.kind !== 'devoir' && fresh(t)), td);
     renderProjects(d.projects || [], td);
+    layoutTop();
     syncAdd();
+  }
+
+  // the top row without the tile of the tests or of the cards: the others take their place, sliding (View Transitions)
+  // when one comes or goes; not at the first drawing, nor with reduced motion. The tile of the cards stays while a deck
+  // is only set aside: its « Paquets » is the way back (« Reprendre »).
+  let topSeen = false;
+  function layoutTop() {
+    const exams = st.exams.length > 0;
+    const cards = st.decks.length > 0 || st.aside.length > 0;
+    const grid = $('#dash .dash-grid');
+    const top = window.CortexDashTime.topLayout({ exams, cards });
+    const apply = () => {
+      $('#dashExamsBlock').classList.toggle('hidden', !exams);
+      $('#dashCardsBlock').classList.toggle('hidden', !cards);
+      grid.dataset.top = top;
+    };
+    const slide = topSeen && st.visible && grid.dataset.top !== top && typeof document.startViewTransition === 'function'
+      && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    topSeen = true;
+    if (slide) document.startViewTransition(apply).finished.catch(() => {}); // a transition skipped is no error of the page
+    else apply();
+  }
+
+  // the ISO week of a day (Monday first, week 1 holds the 4th of January)
+  function isoWeek(d) {
+    const t = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 12);
+    t.setDate(t.getDate() + 3 - ((t.getDay() + 6) % 7)); // the Thursday of its week
+    const jan4 = new Date(t.getFullYear(), 0, 4, 12);
+    return 1 + Math.round(((t - jan4) / 864e5 - 3 + ((jan4.getDay() + 6) % 7)) / 7);
+  }
+
+  // ---------- the ribbon of the day (in the accent tile): each timed event of today at its place ----------
+  // 8 h to 21 h, wider for an event earlier or later (CortexDashTime.dayRange); a graduation every two hours, the end
+  // of the band unlabelled (the band itself is the bound); past blocks faded, the one going on outlined, a line at the
+  // hour. Under it, the summary, or the hours, the title and the place of the block hovered or focused.
+  const RING = 251.33; // 2π × 40, the circle of #dashRing
+  const evTip = (e) => [e.end ? `${hhmm(e.start)}–${hhmm(e.end)}` : hhmm(e.start), e.title, e.location].filter(Boolean).join(' · ');
+  // the event of the day that starts first after now (never an all-day one): marked in the ribbon and in the week
+  function nextEventId(events, now) {
+    let best = null;
+    for (const e of events) if (!e.allDay && new Date(e.start) > now && (!best || new Date(e.start) < new Date(best.start))) best = e;
+    return best ? best.id : null;
+  }
+  function renderRibbon(events, now) {
+    const D = window.CortexDashTime;
+    const td = today();
+    const items = D.timed(events, td);
+    const range = D.dayRange(items);
+    const span = range.to - range.from;
+    const nowH = D.hoursOf(now.toISOString(), td);
+    const at = (h) => Math.round(((h - range.from) / span) * 10000) / 100;
+    // events at the same time share the height of the band in lanes (the columns of CortexDashTime.frieze): each block
+    // stays whole, under the mouse and the click
+    const lanes = D.frieze(items, range);
+    const blocks = D.ribbon(items, range).map((p, i) => `<button type="button" class="rb" data-ev="${esc(p.ev.id)}" data-tip="${esc(evTip(p.ev))}" aria-label="${esc(evTip(p.ev))}" style="left:${p.left}%;width:${p.width}%;--c:${lanes[i].col};--n:${lanes[i].cols}"></button>`);
+    const height = Math.max(1, ...lanes.map((l) => l.cols));
+    const sig = `${range.from}-${range.to}|${blocks.join('')}`;
+    const box = $('#dashRibbon');
+    if (sig !== st.ribbonSig) { // the same blocks: only their state and the line of the hour move (a focused block keeps its focus)
+      st.ribbonSig = sig;
+      box.innerHTML = `<div class="rtrack" style="--lanes:${height}" role="group" aria-label="${esc(`Ta journée, de ${range.from} h à ${range.to} h`)}">${blocks.join('')}<i class="rnow" aria-hidden="true"></i></div>`
+        + `<div class="rticks" aria-hidden="true">${D.ticks(range).map((h) => `<span style="left:${at(h)}%">${h} h</span>`).join('')}</div>`;
+    }
+    const nextId = nextEventId(events, now); // the next one to start today: its block pulses
+    $$('.rb', box).forEach((b, i) => { const ph = D.phase(items[i], nowH); b.classList.toggle('past', ph === 'past'); b.classList.toggle('cur', ph === 'cur'); b.classList.toggle('next', b.dataset.ev === nextId); });
+    const line = $('.rnow', box);
+    line.classList.toggle('out', nowH < range.from || nowH > range.to); // before or after the band: pinned to its edge
+    line.style.left = `${at(Math.min(range.to, Math.max(range.from, nowH)))}%`;
+    ribbonTip($$('.rb', box).find((b) => b.dataset.ev === st.ribbonTip) || null);
+  }
+  function ribbonTip(b) {
+    st.ribbonTip = b ? b.dataset.ev : null;
+    $('#dashRibbonEv').textContent = b ? b.dataset.tip : '';
+    $('#dashRibbonEv').hidden = !b;
+    $('#dashSummary').hidden = Boolean(b);
+  }
+  const ribbonBox = $('#dashRibbon');
+  const rbOf = (el) => el?.closest?.('#dashRibbon .rb') || null;
+  ribbonBox.addEventListener('pointerover', (e) => { if (rbOf(e.target)) ribbonTip(rbOf(e.target)); });
+  ribbonBox.addEventListener('pointerout', (e) => { if (!rbOf(e.relatedTarget)) ribbonTip(rbOf(document.activeElement)); });
+  ribbonBox.addEventListener('focusin', (e) => { if (rbOf(e.target)) ribbonTip(rbOf(e.target)); });
+  ribbonBox.addEventListener('focusout', (e) => { if (!rbOf(e.relatedTarget)) ribbonTip(null); });
+
+  // ---------- the ring: done today out of done today + still due today or late (CortexDashTime.ring) ----------
+  function renderRing(tasks, td) {
+    const { done, total } = window.CortexDashTime.ring(tasks, td);
+    $('#dashRingDone').textContent = String(done);
+    $('#dashRingTotal').textContent = String(total);
+    $('#dashRingText').textContent = total ? "fait aujourd'hui" : "rien à faire aujourd'hui";
+    $('#dashRing').classList.toggle('empty', !total);
+    $('#dashRing').setAttribute('aria-label', total ? `Fait aujourd'hui : ${done} sur ${total}` : "Rien à faire aujourd'hui");
+    $('#dashRing .ring-v').style.strokeDashoffset = String(total ? Math.round(RING * (1 - done / total) * 100) / 100 : RING);
   }
 
   // ---------- school: the lessons of a timetable (Pronote) in one line per day, the tests to come ----------
@@ -196,14 +344,13 @@
     const small = cur ? `Maintenant : ${cur.title}${cur.location ? ` (${cur.location})` : ''}`
       : nextOne ? `Ensuite : ${nextOne.title} à ${hhmm(nextOne.start)}`
         : names.slice(0, 4).join(', ') + (names.length > 4 ? '…' : '');
-    return `<button type="button" class="ev lessons${over ? ' over' : ''}" data-lessons="${ymd}" aria-expanded="false" title="Afficher les ${list.length} cours de la journée">`
+    return `<button type="button" class="ev lessons${over ? ' past' : ''}" data-lessons="${ymd}" aria-expanded="false" title="Afficher les ${list.length} cours de la journée">`
       + `<span class="t">${hhmm(g.start)}</span><span class="w"><b>${list.length} cours</b> jusqu'à ${hhmm(g.end)}<small>${esc(small)}</small></span></button>`;
   }
 
   // the tests of the next three weeks (lib/school.js examsAhead): when, and what to do about them
   function renderExams(list, td) {
-    const box = $('#dashExams');
-    $('#dashExamsBlock').classList.toggle('hidden', !list.length);
+    const box = $('#dashExams'); // the tile itself is shown by layoutTop
     $('#dashExamsCount').textContent = list.length ? `${list.length} dans les 3 semaines` : '';
     st.exams = list;
     box.innerHTML = list.map((x, i) => {
@@ -239,13 +386,13 @@
   function renderCards(f) {
     const decks = f?.decks || [];
     const aside = f?.aside || [];
-    $('#dashCardsBlock').classList.toggle('hidden', !decks.length && !aside.length);
-    st.decks = decks;
+    st.decks = decks; // the tile itself is shown by layoutTop
     st.aside = aside;
     if (!decks.length && !aside.length) return;
+    // the mint tile: what waits today in big (« à jour » when nothing), « Réviser » = review all the decks
     const waiting = f.due + f.fresh;
-    $('#dashCardsCount').textContent = F.countText(waiting);
-    $('#dashCardsAll').classList.toggle('hidden', !waiting || decks.length < 2);
+    $('#dashCardsCount').innerHTML = waiting ? `<b>${waiting}</b> ${esc(F.countText(waiting).slice(String(waiting).length + 1))}` : '<b>à jour</b>';
+    $('#dashCardsAll').classList.toggle('hidden', !waiting);
     $('#dashCards').innerHTML = decks.map((d, i) => {
       const n = d.due + d.fresh;
       return `<div class="xrow fcrow" data-deck="${i}"><span class="xwhen${n ? ' soon' : ''}">${n ? `${n} aujourd'hui` : 'à jour'}</span>`
@@ -263,6 +410,7 @@
       const f = await api('/api/flashcards/aside', { method: 'POST', body: { deck: d.key, aside: on } });
       if (st.data) st.data.flashcards = f;
       renderCards(f);
+      layoutTop();
       const i = (on ? st.aside : st.decks).findIndex((k) => k.key === d.key);
       (on ? $(`#dashCardsAside [data-fc-back="${i}"]`) : $(`#dashCards [data-deck="${i}"] [data-fc-aside]`))?.focus();
       toast(on ? `« ${d.name} » est mis de côté : il n'est plus proposé, « Reprendre » le ramène.` : `« ${d.name} » est de nouveau proposé.`, 4000);
@@ -272,6 +420,8 @@
   // ---------- « À lire » : the 5 pages kept last (« Lire plus tard/ »), a click opens the note ----------
   function renderRead(list) {
     $('#dashReadBlock').classList.toggle('hidden', !list.length);
+    $('#dashTabRead').classList.toggle('hidden', !list.length);
+    syncMoreTabs();
     $('#dashRead').innerHTML = list.map((r) => `<div class="xrow"><span class="xwhen">${r.saved ? esc(fmt(dayOf(r.saved), { day: 'numeric', month: 'short' })) : ''}</span>`
       + `<div class="xbody"><button type="button" class="xtitle" data-note="${esc(r.id)}">${esc(r.title)}</button>${r.site ? `<span class="xdate">${esc(r.site)}</span>` : ''}</div><div class="xacts"></div></div>`).join('');
   }
@@ -294,19 +444,22 @@
       const evs = lessonsGrouped((byDay.get(ymd) || []).slice(), ymd)
         .sort((a, b) => (a.allDay === b.allDay ? a.start.localeCompare(b.start) : a.allDay ? -1 : 1));
       let body = '';
+      const nextId = isToday ? nextEventId(byDay.get(ymd) || [], now) : null;
       let line = isToday; // the "now" line goes before the first event still to come
       // the lessons shown one by one: « Regrouper » stays where the grouped button was, before them (the focus lands there)
       let regroup = st.lessonsOpen.has(ymd) && (byDay.get(ymd) || []).filter(isLesson).length > 1;
       for (const e of evs) {
         const starts = T.ymd(new Date(e.start)) === ymd;
-        const over = isToday && !e.allDay && new Date(e.end || e.start) < now;
+        const end = e.end ? new Date(e.end) : new Date(new Date(e.start).getTime() + 36e5); // no end: one hour, as in the ribbon
+        const over = isToday && !e.allDay && end <= now;
+        const cur = isToday && !e.allDay && !over && new Date(e.start) <= now;
         // the lessons of a day already begun: the line comes after them (their line says the one going on)
-        const ahead = e.lessons ? new Date(e.start) > now : !over;
+        const ahead = e.lessons ? new Date(e.start) > now : !over && !cur;
         if (line && !e.allDay && ahead && evs.some((x) => !x.allDay)) { body += `<div class="nowline">${hhmm(now)}</div>`; line = false; }
         if (e.lessons) { body += lessonsButton(e, ymd, isToday, now, over); continue; }
         if (regroup && isLesson(e)) { body += `<button type="button" class="dash-more" data-lessons="${ymd}" aria-expanded="true">Regrouper les cours</button>`; regroup = false; }
-        body += `<button type="button" class="ev${over ? ' over' : ''}" data-ev="${esc(e.id)}"><span class="t">${e.allDay ? 'jour' : starts ? hhmm(e.start) : 'suite'}</span>`
-          + `<span class="w">${esc(e.title)}${e.location ? `<small>${esc(e.location)}</small>` : ''}</span></button>`;
+        body += `<button type="button" class="ev${over ? ' past' : cur ? ' cur' : ''}${e.id === nextId ? ' next' : ''}" data-ev="${esc(e.id)}"><span class="t">${e.allDay ? 'jour' : starts ? hhmm(e.start) : 'suite'}</span>`
+          + `<span class="w"><span class="tt">${esc(e.title)}</span>${e.location ? `<small>${esc(e.location)}</small>` : ''}</span></button>`;
       }
       if (line && evs.some((e) => !e.allDay)) body += `<div class="nowline">${hhmm(now)}</div>`;
       const mine = (d.tasks || []).filter((t) => t.due === ymd).sort((a, b) => Number(a.done) - Number(b.done));
@@ -325,7 +478,7 @@
       const cls = ['day', isToday && 'today', free && !isToday && 'free', ymd < td && 'past', [0, 6].includes(date.getDay()) && 'weekend', ferie && 'ferie'].filter(Boolean).join(' ');
       const head = `<span class="dnum">${date.getDate()}</span><span>${isToday ? "aujourd'hui" : fmt(date, { weekday: 'short' })}</span>`
         + (ferie ? `<span class="dferie" title="Jour férié : ${esc(ferie)}">${esc(ferie)}</span>` : '');
-      cols.push(`<div class="${cls}" data-day="${ymd}"><div class="day-head">${head}</div><div class="day-body">${body}</div></div>`);
+      cols.push(`<div class="${cls}" data-day="${ymd}"><button type="button" class="day-head" data-open-day="${ymd}" aria-controls="dashDayOpen" aria-expanded="${st.openDay === ymd}" title="Ouvrir ce jour">${head}</button><div class="day-body"${st.openDay ? ' inert' : ''}>${body}</div></div>`);
     }
     const week = $('#dashWeek');
     week.classList.toggle('shifted', !isNow);
@@ -333,14 +486,108 @@
     week.innerHTML = cols.join('');
     let hint = $('#dashNoCal');
     if (!d.calendars && !(d.events || []).length) {
-      if (!hint) { hint = document.createElement('p'); hint.id = 'dashNoCal'; hint.className = 'dash-empty'; hint.style.marginTop = '8px'; week.after(hint); }
+      if (!hint) { hint = document.createElement('p'); hint.id = 'dashNoCal'; hint.className = 'dash-empty'; hint.style.marginTop = '8px'; hint.inert = Boolean(st.openDay); week.after(hint); }
       hint.innerHTML = 'Aucun agenda connecté : tes rendez-vous Google, Outlook ou iCloud s\'afficheront ici. <button type="button" data-accounts>Connecter un agenda</button>';
     } else hint?.remove();
   }
 
+  // ---------- a day opened in the week tile: its events by the hour (CortexDashTime.frieze), and what is to do ----------
+  // an event title or place comes from a calendar: escaped, never markup
+  // what to give back after a redraw: the head of a day, the control of the panel that had the focus, its scroll
+  function keepFocus() {
+    const a = document.activeElement;
+    const box = $('#dashDayOpen');
+    const out = { head: a?.matches?.('#dashWeek .day-head') ? a.dataset.openDay : null };
+    if (!st.openDay) return out;
+    const todo = $('.dopen-todo', box);
+    out.scroll = todo ? todo.scrollTop : 0;
+    if (a && box.contains(a)) {
+      const r = a.closest('.trow');
+      const t = r && st.rows[r.dataset.i];
+      out.focus = { close: a.id === 'dashDayClose', ev: a.closest('[data-ev]')?.dataset.ev || null, task: t ? { note: t.note, line: t.line } : null, check: a.matches('.tcheck') };
+    }
+    return out;
+  }
+  function restoreFocus(keep) {
+    const box = $('#dashDayOpen');
+    const todo = $('.dopen-todo', box);
+    if (todo && keep.scroll) todo.scrollTop = keep.scroll;
+    const f = keep.focus;
+    if (!f) return;
+    let el = null;
+    if (f.close) el = $('#dashDayClose');
+    else if (f.task) {
+      const r = $$('.trow', box).find((x) => { const t = st.rows[x.dataset.i]; return t && t.note === f.task.note && t.line === f.task.line; });
+      el = r && $(f.check ? '.tcheck' : '.ttext', r);
+    } else if (f.ev) el = $$('[data-ev]', box).find((x) => x.dataset.ev === f.ev);
+    (el || $('#dashDayClose'))?.focus();
+  }
+  function drawDay(ymd, { origin = null, fresh = false, keep = null } = {}) {
+    const D = window.CortexDashTime;
+    const box = $('#dashDayOpen');
+    const td = today();
+    const date = dayOf(ymd);
+    const evs = (st.data?.events || []).filter((e) => evDays(e).includes(ymd)); // each lesson on its own
+    const items = D.timed(evs, ymd);
+    const range = D.dayRange(items);
+    const span = range.to - range.from;
+    const at = (h) => Math.round(((h - range.from) / span) * 10000) / 100;
+    const nowH = D.hoursOf(new Date().toISOString(), ymd);
+    const hours = [];
+    const labelled = new Set(D.ticks(range)); // a line every hour, a label every two hours
+    for (let h = range.from; h < range.to; h++) hours.push(`<div class="hr" style="top:${at(h)}%">${labelled.has(h) ? `<span>${h} h</span>` : ''}</div>`);
+    const blocks = D.frieze(items, range).map((l, i) => {
+      const e = l.ev;
+      const ph = ymd === td ? D.phase(items[i], nowH) : ymd < td ? 'past' : '';
+      return `<button type="button" class="blk${ph ? ' ' + ph : ''}" data-ev="${esc(e.id)}" style="top:${l.top}%;height:${l.height}%;--c:${l.col};--n:${l.cols};--i:${i}" title="${esc(evTip(e))}">`
+        + `<span class="bt">${esc(hhmm(e.start))}</span><span class="bw"><b class="btt">${esc(e.title)}</b>${e.location ? `<small>${esc(e.location)}</small>` : ''}</span></button>`;
+    });
+    const line = ymd === td && nowH >= range.from && nowH <= range.to ? `<i class="fnow" style="top:${at(nowH)}%" aria-hidden="true"></i>` : '';
+    const allDay = evs.filter((e) => e.allDay).map((e) => `<button type="button" class="dtag" data-ev="${esc(e.id)}">${esc(e.title)}</button>`).join('');
+    const mine = (st.data?.tasks || []).filter((t) => t.due === ymd).sort((a, b) => Number(a.done) - Number(b.done));
+    const todo = mine.length ? mine.map((t) => row(t, td, { where: 'week', due: false, subject: true })).join('') : empty('Rien à faire ce jour-là.');
+    const weekday = fmt(date, { weekday: 'long' });
+    const html = `<div class="dopen-head"><span class="dname">${esc(weekday.charAt(0).toUpperCase() + weekday.slice(1))} <span>${esc(fmt(date, { day: 'numeric', month: 'long' }))}</span></span>`
+      + `<span class="dtags">${allDay}</span><button type="button" class="link-btn" id="dashDayClose" data-day-close>Fermer</button></div>`
+      + `<div class="dopen-body"><div class="frise" role="group" aria-label="${esc(`Frise du ${fmt(date, { weekday: 'long', day: 'numeric', month: 'long' })}, de ${range.from} h à ${range.to} h`)}">${hours.join('')}${blocks.join('')}${line}</div>`
+      + `<div class="dopen-todo"><div class="dopen-label">À faire ce jour</div>${todo}</div></div>`;
+    box.hidden = false;
+    if (origin !== null) box.style.transformOrigin = `${origin}px 0`;
+    if (html === st.dayHtml && !fresh) return; // nothing changed: the focus and the scroll stay where they are
+    st.dayHtml = html;
+    box.classList.toggle('fresh', fresh);
+    box.innerHTML = html;
+    if (keep) restoreFocus(keep);
+  }
+  function openDay(ymd, head) {
+    const tile = $('#dashWeek').closest('.tile');
+    const t = tile.getBoundingClientRect();
+    const h = head.getBoundingClientRect();
+    const col = head.closest('.day').getBoundingClientRect();
+    $('#dashDayOpen').style.top = `${Math.round(h.bottom - t.top + 8)}px`; // under the heads of the days, which stay to click
+    st.openDay = ymd;
+    for (const b of $$('#dashWeek .day-head')) b.setAttribute('aria-expanded', String(b === head));
+    weekInert(true);
+    drawDay(ymd, { origin: Math.round(col.left + col.width / 2 - t.left - 16), fresh: true });
+    $('#dashDayClose').focus();
+  }
+  // the columns under the panel are out of reach while it is open (Tab and Shift+Tab stay in the panel or the heads)
+  function weekInert(on) { for (const b of $$('#dashWeek .day-body, #dashNoCal')) b.inert = on; }
+  function closeDay({ focus = true } = {}) {
+    const ymd = st.openDay;
+    if (!ymd) return;
+    st.openDay = null; st.dayHtml = '';
+    const box = $('#dashDayOpen');
+    box.hidden = true;
+    box.innerHTML = '';
+    for (const b of $$('#dashWeek .day-head')) b.setAttribute('aria-expanded', 'false');
+    weekInert(false);
+    if (focus) $(`#dashWeek .day-head[data-open-day="${ymd}"]`)?.focus();
+  }
+
   function renderHomework(list, td) {
     const todo = list.filter((t) => !t.done).length;
-    $('#dashHwCount').textContent = todo ? `${todo} à faire` : '';
+    $('#dashHwCount').textContent = todo ? String(todo) : ''; // the tab « Devoirs · n »
     if (!list.length) {
       $('#dashHomework').innerHTML = empty('Aucun devoir en attente. Écris par exemple <code>Maths : exercices 12 à 15 pour jeudi</code> dans la barre du haut, ou demande-le à l\'assistant.');
       return;
@@ -355,7 +602,7 @@
 
   function renderTasks(list, td) {
     const todo = list.filter((t) => !t.done).length;
-    $('#dashTasksCount').textContent = todo ? `${todo} à faire` : '';
+    $('#dashTasksCount').textContent = todo ? String(todo) : ''; // the tab « Tâches · n »
     if (!list.length) {
       $('#dashTasks').innerHTML = empty('Rien à faire. Toute case à cocher de tes notes (<code>- [ ] appeler le garage</code>) apparaît ici, où qu\'elle soit.');
       return;
@@ -508,12 +755,25 @@
     }
     load();
   }
+  // at once, before the answer: every row of the same task (the week, the lists, the day opened) and the ring;
+  // the lists are drawn again when the note is written (load)
   function toggle(box) {
-    const el = box.closest('.trow');
-    const t = st.rows[el.dataset.i];
+    const t = st.rows[box.closest('.trow').dataset.i];
     if (!t) return;
-    el.classList.toggle('done', box.checked); // at once; the list is reloaded when the note is written
-    write('/api/tasks/toggle', { ...ref(t), done: box.checked });
+    const on = box.checked;
+    const td = today();
+    t.done = on;
+    t.doneAt = on ? td : null;
+    for (const r of $$('#dash .trow')) {
+      const o = st.rows[r.dataset.i];
+      if (!o || o.note !== t.note || o.line !== t.line) continue;
+      r.classList.toggle('done', on);
+      const c = $('.tcheck', r);
+      c.checked = on;
+      c.setAttribute('aria-label', (on ? 'Rouvrir : ' : 'Terminer : ') + o.text);
+    }
+    if (st.data) renderRing(st.data.tasks || [], td);
+    write('/api/tasks/toggle', { ...ref(t), done: on });
   }
 
   // ---------- the date popover ----------
@@ -555,6 +815,11 @@
     }
     pickDue(k === 'today' ? today() : k === 'tomorrow' ? T.ymd(T.addDays(new Date(), 1)) : k === 'saturday' ? nextDow(6) : k === 'monday' ? nextDow(1) : null);
   });
+  // the options of the quick add stay open while its date is picked in the popover
+  pop.addEventListener('toggle', (e) => $('#dashAdd').classList.toggle('pick', e.newState === 'open' && st.pop?.mode === 'add'));
+  // the decks of flashcards (« Paquets », popovertarget): under their button
+  const decks = $('#dashDecks');
+  decks.addEventListener('toggle', (e) => { if (e.newState === 'open') placeUnder(decks, $('#dashDecksBtn')); });
   $('#dashPopDate').addEventListener('change', (e) => { if (/^\d{4}-\d{2}-\d{2}$/.test(e.target.value)) pickDue(e.target.value); });
 
   // ---------- an event of the week: moved, renamed or deleted from here ----------
@@ -563,7 +828,7 @@
   let evSeq = 0; // one per opening of the window: a write ending later never closes or unlocks another event's
   const hmOf = (iso) => { const d = new Date(iso); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
   function openEvent(anchor) {
-    const e = (st.data?.events || []).find((x) => x.id === anchor.dataset.ev);
+    const e = [...(st.data?.events || []), ...st.todayEvents].find((x) => x.id === anchor.dataset.ev); // the ribbon: today, whatever week is shown
     if (!e) return openNote(anchor.dataset.ev);
     evCur = e;
     evSeq++;
@@ -646,6 +911,9 @@
     const rowEl = t.closest('.trow');
     if (rowEl && t.closest('.ttext')) return openNote(st.rows[rowEl.dataset.i].note);
     if (rowEl && t.closest('[data-due-of]')) return openPop(t.closest('[data-due-of]'), { mode: 'task', task: st.rows[rowEl.dataset.i] });
+    if (t.closest('[data-day-close]')) return closeDay();
+    const dh = t.closest('[data-open-day]');
+    if (dh) return st.openDay === dh.dataset.openDay ? closeDay() : openDay(dh.dataset.openDay, dh);
     const les = t.closest('[data-lessons]');
     if (les) {
       const day = les.dataset.lessons;
@@ -677,6 +945,8 @@
     if (t.closest('[data-retry]')) { st.error = null; return load(); }
     if (t.closest('[data-accounts]')) return openAccounts();
   });
+  // Escape closes the opened day, not when it closes a popover first (the decks: #dashDecks is in #dash)
+  dash.addEventListener('keydown', (e) => { if (e.key === 'Escape' && st.openDay && !e.defaultPrevented && !e.target.closest?.('[popover]')) { e.stopPropagation(); closeDay(); } });
   $('#dashAdd').addEventListener('submit', submitAdd);
   $('#dashInput').addEventListener('input', syncAdd);
   $('#dashInput').addEventListener('keydown', (e) => { if (e.key === 'Escape' && e.target.value) { e.target.value = ''; st.add = {}; syncAdd(); e.stopPropagation(); } });
@@ -699,7 +969,7 @@
     syncAdd();
   });
   $('#dashEnd').addEventListener('change', (e) => { st.add.end = e.target.value; st.add.endSet = Boolean(e.target.value); delete st.add.len; syncAdd(); });
-  const move = (days) => { st.from = days === null ? null : T.ymd(T.addDays(dayOf(st.from || today()), days)); if (st.from === today()) st.from = null; load(); };
+  const move = (days) => { closeDay({ focus: false }); st.from = days === null ? null : T.ymd(T.addDays(dayOf(st.from || today()), days)); if (st.from === today()) st.from = null; load(); };
   $('#dashPrev').addEventListener('click', () => move(-7));
   $('#dashNext').addEventListener('click', () => move(7));
   $('#dashToday').addEventListener('click', () => move(null));
@@ -724,7 +994,7 @@
   let lastDay = today();
   setInterval(() => {
     if (!st.visible || document.hidden) return;
-    if (pop.matches(':popover-open') || evPop.matches(':popover-open')) return;
+    if (pop.matches(':popover-open') || evPop.matches(':popover-open') || decks.matches(':popover-open')) return; // a popover open: its rows (and the focus in them) stay
     if (today() !== lastDay) { lastDay = today(); return load(); }
     if (st.data) render();
   }, 60000);
@@ -735,19 +1005,27 @@
   const HIDDEN = 'cortexHealthHidden';
   const hiddenLines = () => { try { return JSON.parse(localStorage.getItem(HIDDEN) || '{}'); } catch { return {}; } };
   const REPAIR = { reconnect: 'Reconnecter', sync: 'Réessayer' };
+  const HIDE_BTN = (what) => `<button type="button" class="icon-btn small dh-hide" data-dh="hide" title="${what}" aria-label="${what}"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>`;
   let troubles = [];
   function renderHealth() {
     const box = $('#dashHealth');
     const hidden = hiddenLines();
     const shown = troubles.filter((t) => hidden[t.id] !== t.key);
+    st.health = shown;
     box.hidden = !shown.length;
+    if (shown.length > 2) { // beyond two accounts: one line, « Comptes » to see them, « × » hides them all
+      box.innerHTML = `<div class="dh-row" data-aid="*"><span class="dh-dot" aria-hidden="true"></span>`
+        + `<p class="dh-text"><b>${shown.length} comptes</b> ne se mettent plus à jour</p>`
+        + `<div class="dh-acts"><button type="button" class="link-btn small" data-dh="open">Comptes</button>${HIDE_BTN('Masquer ces avertissements')}</div></div>`;
+      return;
+    }
     box.innerHTML = shown.map((t) => {
       const label = t.action === 'renew' ? (t.type === 'ics' ? 'Changer le lien' : 'Changer le mot de passe') : REPAIR[t.action];
       return `<div class="dh-row" data-aid="${esc(t.id)}"><span class="dh-dot" aria-hidden="true"></span>`
         + `<p class="dh-text"><b>${esc(t.label)}</b> ${esc(t.text)}</p>`
         + `<div class="dh-acts"><button type="button" class="dh-go" data-dh="${esc(t.action)}">${esc(label)}</button>`
         + `<button type="button" class="link-btn small" data-dh="open">Comptes</button>`
-        + `<button type="button" class="icon-btn small dh-hide" data-dh="hide" title="Masquer cet avertissement" aria-label="Masquer cet avertissement"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div></div>`;
+        + `${HIDE_BTN('Masquer cet avertissement')}</div></div>`;
     }).join('');
   }
   $('#dashHealth').addEventListener('click', async (e) => {
@@ -763,7 +1041,7 @@
       // one entry per account, replaced at each « × »: an old one cannot match again (its key holds the last good
       // sync), and an account being synced (out of troubles for a moment) keeps its line hidden
       const h = { ...hiddenLines() };
-      if (t) h[id] = t.key;
+      for (const x of id === '*' ? st.health : [t]) if (x) h[x.id] = x.key;
       try { localStorage.setItem(HIDDEN, JSON.stringify(h)); } catch { /* private mode */ }
       return renderHealth();
     }
@@ -774,10 +1052,65 @@
     }
   });
 
+  // ---------- the tiles with tabs: one panel shown, the choice kept on this PC (store « dashTab.<key> ») ----------
+  // A tab without content (« À lire », « Dépenses ») is hidden; chosen, it falls back to the first one until it comes
+  // back (the choice is kept). Left / Right, Home / End move between the tabs shown; the focus follows (roving tabindex).
+  function tabs(tileId, key) {
+    const tile = $('#' + tileId);
+    const list = $('[role="tablist"]', tile);
+    const all = () => $$('[role="tab"]', list);
+    const paneOf = (b) => $(`[data-pane="${b.dataset.tab}"]`, tile);
+    for (const b of all()) {
+      const p = paneOf(b);
+      if (!b.id) b.id = `${tileId}-tab-${b.dataset.tab}`;
+      if (!p.id) p.id = `${tileId}-pane-${b.dataset.tab}`;
+      b.setAttribute('aria-controls', p.id);
+      p.setAttribute('aria-labelledby', b.id);
+    }
+    const select = (b, { focus = false, keep = false } = {}) => {
+      for (const x of all()) {
+        const on = x === b;
+        x.setAttribute('aria-selected', String(on));
+        x.tabIndex = on ? 0 : -1;
+        paneOf(x).hidden = !on;
+      }
+      if (keep) store.set('dashTab.' + key, b.dataset.tab);
+      if (focus) b.focus();
+    };
+    const shown = () => all().filter((b) => !b.classList.contains('hidden'));
+    const sync = () => { const want = store.get('dashTab.' + key, null); const s = shown(); select(s.find((b) => b.dataset.tab === want) || s[0]); };
+    list.addEventListener('click', (e) => { const b = e.target.closest('[role="tab"]'); if (b) select(b, { keep: true }); });
+    list.addEventListener('keydown', (e) => {
+      const s = shown();
+      const i = s.indexOf(e.target.closest('[role="tab"]'));
+      if (i < 0) return;
+      const j = { ArrowRight: (i + 1) % s.length, ArrowLeft: (i - 1 + s.length) % s.length, Home: 0, End: s.length - 1 }[e.key];
+      if (j === undefined) return;
+      e.preventDefault();
+      select(s[j], { focus: true, keep: true });
+    });
+    sync();
+    return sync;
+  }
+  tabs('dashListsTile', 'lists');
+  const syncMoreTabs = tabs('dashMoreTile', 'more');
+
+  // the entrance of the tiles: once each time the home page comes on screen (never for a redraw), not under reduced motion
+  let enterTimer = 0;
+  function enter() {
+    const dash = $('#dash');
+    clearTimeout(enterTimer);
+    if (dash.classList.contains('st-enter')) { dash.classList.remove('st-enter'); void dash.offsetWidth; } // restarts the animations when it plays again
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    dash.classList.add('st-enter');
+    enterTimer = setTimeout(() => dash.classList.remove('st-enter'), 1200);
+  }
+
   window.Dashboard = {
-    shown(visible) { st.visible = visible; if (visible) load(); },
+    shown(visible) { if (visible && !st.visible) enter(); st.visible = visible; if (visible) load(); },
     changed() { if (st.visible) reload(); else st.stale = true; },
     health(list) { troubles = list || []; renderHealth(); },
+    moneyChanged, // public/app/spending.js, after each drawing of #dashSpendBlock
   };
   syncAdd();
   if (!$('#emptyView').classList.contains('hidden')) window.Dashboard.shown(true);

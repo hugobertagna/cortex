@@ -60,15 +60,16 @@ async function spendingBlock({ fresh = false } = {}) {
   const seq = ++spendState.seq;
   let d;
   const query = [fresh ? 'fresh=1' : '', spendState.all ? 'all=1' : ''].filter(Boolean).join('&');
-  try { d = await api('/api/spending' + (query ? '?' + query : '')); } catch { if (seq === spendState.seq) block.classList.add('hidden'); return; }
+  try { d = await api('/api/spending' + (query ? '?' + query : '')); } catch { if (seq === spendState.seq) { block.classList.add('hidden'); window.Dashboard?.moneyChanged(); } return; }
   if (seq !== spendState.seq) return;
   spendState.data = d;
-  if (!d.account?.connected) { block.classList.add('hidden'); return; }
+  if (!d.account?.connected) { block.classList.add('hidden'); window.Dashboard?.moneyChanged(); return; }
   block.classList.remove('hidden');
   const err = d.error || d.account.error;
   $('#dashSpendErr').classList.toggle('hidden', !err);
   $('#dashSpendErr').textContent = err ? `${err}` : '';
   drawSpending();
+  window.Dashboard?.moneyChanged(); // the tab « Dépenses » of the home page and its summary (public/dashboard.js)
 }
 function drawSpending() {
   const d = spendState.data;

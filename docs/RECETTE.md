@@ -144,6 +144,14 @@ Ajoute ici, à chaque release, les vérifications à la main des nouveautés (ch
   - « Lire » un PDF, un Word, un Excel ; « Ranger dans mes notes » un PDF et un docx : le fichier arrive dans `Pièces jointes/` et Word l'ouvre en mode protégé ;
   - archiver le mail dans Outlook, puis « Lire » dans Cortex : la pièce est retrouvée ; un PDF « inline » envoyé d'Apple Mail est listé ; une pièce de plus de 30 Mo est refusée proprement ;
   - l'assistant lit une pièce jointe Outlook (compte Claude et clé API).
+- [ ] **Accueil Studio** (application Windows, avec un vrai agenda chargé) :
+  - fenêtre en grand, puis 1280 × 720, puis petite (moins de 900 de large ou 620 de haut), puis l'assistant ouvert en grand : en grand l'accueil tient sur un écran sans que la page défile (chaque tuile défile en elle-même, avec son fondu) ; petite ou assistant large, une seule colonne qui défile, rien ne déborde à l'horizontale ;
+  - une journée de cours (cours Pronote regroupés dans la tuile de la semaine, ruban lisible), une soirée qui finit après minuit (coupée à minuit dans le ruban et dans la frise, jamais hors de la bande) et deux événements à la même heure (côte à côte, aucun caché) ; avant 8 h ou après 21 h : la plage s'élargit et le repère de l'heure reste au bord ; le prochain événement pulse ;
+  - cocher une tâche dans une liste : la même case se coche dans la semaine et dans le jour ouvert, l'anneau avance, la page ne rejoue pas l'entrée en cascade ; Ctrl+R : l'entrée en cascade se joue une fois ;
+  - Windows → Accessibilité → Effets visuels → « Effets d'animation » coupés : ni cascade, ni inclinaison, ni pulsation, ni transition à l'ouverture d'un jour ; l'accueil reste complet ;
+  - thème clair puis sombre (Réglages → Apparence) : tuiles, ruban, anneau, tuile mint des fiches et reflet lisibles dans les deux, barre de gauche comprise (seule l'icône Accueil est en pastille colorée) ;
+  - clavier seul : Tab atteint les onglets des tuiles (flèches gauche / droite pour changer, le choix revient à la réouverture), un jour de la semaine s'ouvre avec Entrée, Échap ou « Fermer » le referme et le focus revient sur ce jour, « Paquets » et « Ajouter… » s'ouvrent et se ferment à Échap ; avec le Narrateur : les onglets sont annoncés « onglet, 1 sur 2, sélectionné », l'anneau et le panneau du jour sont lus avec leur titre ;
+  - la fenêtre Dépenses (« Ouvrir » de la tuile À lire / Dépenses) : envoyer une carte, la fermer, la tuile se met à jour.
 - [ ] **Thème clair** (application Windows) :
   - Réglages → Apparence → « Clair » : toute la fenêtre passe en clair sans recharger, **barre de titre, barres de défilement et menus natifs** (clic droit dans un champ, menu de l'application) compris ; retour à « Sombre » de même ;
   - quitter et relancer Cortex en « Clair » : **pas de flash sombre** au démarrage (fenêtre, écran « Chargement du cerveau… », page) ; idem en « Sombre » sans flash clair ;

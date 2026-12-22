@@ -225,6 +225,11 @@ function renderLearn() {
   // while a pass runs: its progress on the home page too, with a bar (« Tout lire » clicked, the rows are gone)
   const pct = s.total ? Math.min(100, Math.round((s.done / s.total) * 100)) : 0;
   $('#dashLearnBlock').classList.toggle('hidden', !ask.length && !s.running);
+  // its band above the tiles of the home page: one line, « Voir » opens the block whole (#dashLearnModal)
+  $('#dashLearnBand').hidden = !ask.length && !s.running;
+  if (!ask.length && !s.running) $('#dashLearnModal').classList.add('hidden'); // nothing left to ask: its window would stay open and empty
+  $('#dashLearnLine').textContent = s.running ? `Lecture de tes documents : ${f(s.done)} / ${f(s.total)} (${pct} %)`
+    : `Cortex peut lire ${n(ask.length, 'dossier', 'dossiers')} pour compléter ton profil`;
   $('#dashLearnRun').classList.toggle('hidden', !s.running);
   $('#dashLearnRun').innerHTML = s.running ? `<div class="head"><span>Lecture de tes documents : <b>${f(s.done)}</b> / ${f(s.total)} (${pct} %)</span><button type="button" class="link-btn" data-learn-stop>Arrêter</button></div>
     <div class="learn-bar"><i style="width:${pct}%"></i></div>` : '';
@@ -282,6 +287,7 @@ $('#dashLearn').addEventListener('click', (e) => {
   if (yes) { yes.disabled = true; setLearnVolume(yes.dataset.learnYes, true).then(() => toast('Lecture lancée : suis-la dans Réglages de l\'assistant → Apprendre de mes documents', 4000)); }
   if (no) { no.disabled = true; setLearnVolume(no.dataset.learnNo, false); }
 });
+$('#dashLearnOpen').addEventListener('click', () => { $('#dashLearnModal').classList.remove('hidden'); $('#dashLearnModal [data-close]').focus(); });
 $('#dashLearnRun').addEventListener('click', (e) => { if (e.target.closest('[data-learn-stop]')) api('/api/learn/stop', { method: 'POST' }).catch(() => {}); });
 $('#dashLearnAll').addEventListener('click', async () => {
   for (const v of learnSt.ask || []) await api('/api/learn/volume', { method: 'POST', body: { name: v.name, on: true } }).catch((e) => toastError(e));

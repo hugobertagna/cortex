@@ -529,11 +529,14 @@ async function inBrowser(srv) {
     const page = await ctx.newPage();
     watch(page, 'PC');
     await page.goto(srv.url + '/', { waitUntil: 'load' });
+    // the decks are in the popover of « Paquets », on the mint tile
+    await page.waitForSelector('#dashDecksBtn');
+    await page.click('#dashDecksBtn');
     await page.waitForSelector('#dashCards .fcrow');
     const rows = () => page.$$eval('#dashCards .fcrow .xtitle', (l) => l.map((x) => x.textContent));
     assert.deepStrictEqual(await rows(), ['Anglais'], 'the deck set aside is not proposed');
     assert.strictEqual(await page.textContent('#dashCardsCount'), "2 fiches à revoir aujourd'hui", 'nor counted');
-    assert.strictEqual(await page.isVisible('#dashCardsAll'), false, 'one deck left: no « Tout réviser »');
+    assert.strictEqual(await page.isVisible('#dashCardsAll'), true, '« Réviser » of the mint tile: what waits, whatever the number of decks');
     assert.strictEqual((await page.textContent('#dashCardsAside')).replace(/\s+/g, ' ').trim(), '1 paquet mis de côté : Disque · Reprendre');
     await page.screenshot({ path: path.join(scratch, 'fiches-de-cote-pc.png') });
     // « Reprendre »: it is back

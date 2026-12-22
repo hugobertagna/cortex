@@ -3,7 +3,7 @@
 // PC (localStorage, applied before the first paint, « Comme le système » live, printing in the light theme), the
 // application is told (preload), the phone page and the login page follow the system. Then the page in Chromium.
 'use strict';
-/* global document, window, getComputedStyle, CortexTheme, openNote, openPrefs, setPanel, setRightTab -- dans page.evaluate, côté page */
+/* global document, window, getComputedStyle, CSSTransition, CortexTheme, openNote, openPrefs, setPanel, setRightTab -- dans page.evaluate, côté page */
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -29,7 +29,7 @@ const lum = (c) => {
 };
 const contrast = (a, b) => { const x = lum(a); const y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
 
-// ---------- the stylesheet, rule by rule (comments out, @media kept as a prefix of the selector) ----------
+// ---------- the stylesheet, rule by rule (comments out, @media, @supports and @container kept as a prefix of the selector) ----------
 function rules(text) {
   const out = [];
   const src = text.replace(/\/\*[\s\S]*?\*\//g, '');
@@ -43,7 +43,7 @@ function rules(text) {
       let j = open + 1;
       for (; j < s.length && depth; j++) { if (s[j] === '{') depth++; else if (s[j] === '}') depth--; }
       const body = s.slice(open + 1, j - 1);
-      if (sel.startsWith('@media') || sel.startsWith('@supports')) walk(body, ctx + sel + ' ');
+      if (/^@(media|supports|container)\b/.test(sel)) walk(body, ctx + sel + ' ');
       else out.push({ sel: ctx + sel, body });
       i = j;
     }
@@ -84,7 +84,16 @@ const PAIRS = [
   ['--tag', '--bg'], ['--crit', '--bg'], ['--high', '--bg'], ['--med', '--bg'], ['--low', '--bg'], ['--ok', '--bg'],
   ['--warn', '--bg'], ['--danger', '--bg'], ['--del-fg', '--bg'], ['--add-fg', '--bg'], ['--on-fg', '--fg'],
   ['--fg', '--hover'], ['--fg', '--sel'], ['--map-label', '--map-bg'],
+  // Studio (home tiles and frame)
+  ['--fg', '--st-tile'], ['--fg2', '--st-tile'], ['--fg', '--st-well'], ['--fg2', '--st-well'], ['--fg', '--st-app'],
+  ['--on-accent', '--accent'], ['--st-pill-fg', '--st-pill'], ['--st-mint-fg', '--st-mint'], ['--high', '--st-tile'],
+  // the columns of the week (--st-well) and today's column (--st-today): hours, places, late, labels of the hours
+  ['--muted', '--st-well'], ['--ok', '--st-well'], ['--high', '--st-well'], ['--med', '--st-well'],
+  ['--fg', '--st-today'], ['--fg2', '--st-today'], ['--muted', '--st-today'], ['--ok', '--st-today'], ['--high', '--st-today'], ['--med', '--st-today'], ['--accent', '--st-today'],
 ];
+for (const n of ['--st-app', '--st-tile', '--st-line', '--st-well', '--st-today', '--on-accent', '--st-pill', '--st-pill-fg', '--st-mint', '--st-mint-fg', '--st-glare', '--st-shadow']) {
+  assert.ok(dark.has(n) && light.has(n), 'variable Studio ' + n);
+}
 for (const [pal, name] of [[dark, 'sombre'], [light, 'clair']]) {
   for (const [fg, bg] of PAIRS) {
     const c = contrast(pal.get(fg), pal.get(bg));
@@ -92,6 +101,13 @@ for (const [pal, name] of [[dark, 'sombre'], [light, 'clair']]) {
   }
   // the folder colors as text on the page (legend of the map, tree)
   for (let i = 0; i < 10; i++) assert.ok(contrast(pal.get('--tint-' + i), pal.get('--bg')) >= 3, `thème ${name} : --tint-${i} visible`);
+}
+
+// the faint labels of a day of the week (« Rien de prévu », a public holiday, the head of an empty day): a color checked above on both columns
+for (const sel of ['.day-free', '.day-head .dferie', '.day.free .day-head']) {
+  const own = all.filter((r) => r.sel === sel || r.sel.endsWith(') ' + sel)).map((r) => (r.body.match(/(?:^|[;\s])color:\s*var\((--[\w-]+)\)/) || [])[1]).filter(Boolean);
+  assert.ok(own.length, `${sel} : une couleur de la palette`);
+  for (const v of own) for (const bg of ['--st-well', '--st-today']) assert.ok(PAIRS.some(([f, b]) => f === v && b === bg), `${sel} : ${v} sur ${bg} n'est pas vérifiée par PAIRS`);
 }
 
 // ---------- no color written outside the palettes, but these (couleur fixe, commented in style.css) ----------
@@ -239,7 +255,9 @@ for (const f of ['public/m.html', 'public/login.html']) {
     assert.ok(isLight(s.bg), 'toujours clair après rechargement');
 
     // nothing dark on dark nor light on light: the text of a note, its code, the tree, the dashboard, the rail
-    const scan = () => page.evaluate(() => {
+    const scan = () => page.evaluate(async () => {
+      // a color half way (the pill of the rail takes .2 s) is not the one that is read: the transitions first
+      await Promise.all(document.getAnimations().filter((a) => a instanceof CSSTransition).map((a) => a.finished.catch(() => {})));
       const parse = (c) => { const m = c.match(/[\d.]+/g); return m ? m.map(Number) : [0, 0, 0, 0]; };
       const lumOf = ([r, g, b]) => [r, g, b].map((v) => v / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((a, v, i) => a + v * [0.2126, 0.7152, 0.0722][i], 0);
       const bgOf = (el) => { for (let e = el; e; e = e.parentElement) { const c = parse(getComputedStyle(e).backgroundColor); if ((c[3] ?? 1) > 0.5) return c; } return [255, 255, 255]; };
