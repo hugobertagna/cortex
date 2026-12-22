@@ -102,6 +102,14 @@ Ajoute ici, à chaque release, les vérifications à la main des nouveautés (ch
   - doublons : la carte dit pourquoi elle demande (même montant, même marchand, ta part, jours d'écart) ; corriger le montant d'une carte pour qu'il tombe sur une dépense déjà dans l'appli, puis Ajouter : rien ne part, la carte montre cette dépense et garde la saisie ; deux billets au même prix dont un seul est saisi : un à part, l'autre nouveau ; importer ensuite le relevé de la banque : une dépense ajoutée par Cortex (partagée comprise) est reconnue, pas doublée ; compter les cartes de « Probablement déjà » et vérifier que ce sont bien des doublons ;
   - **Relire mes mails** : rien d'envoyé ou d'ignoré ne revient ; le même compte branché sur un PC aussi : aucune dépense envoyée deux fois ;
   - téléphone, Aujourd'hui → « Dépenses à ajouter » : saisir, ÷3, Ajouter, Ignorer ; révoquer la clé dans l'appli : l'accueil et Comptes disent « n'accepte plus cette clé ».
+- [ ] **Ajouter une dépense à la main** (vraie appli Mes Dépenses, PC puis téléphone) :
+  - Mes Dépenses pas branchée : aucun bouton ; branchée : « Ajouter une dépense » sur l'accueil et dans Aujourd'hui ;
+  - « café 2,50 hier » : montant, nom, date et catégorie remplis, budget du mois affiché ; Entrée n'envoie rien ; **Ajouter à Mes Dépenses** : la dépense est dans l'appli, une seule fois, la note finit par « réf. cortex m… » ;
+  - partagée : 60 € payés, ta part 20, « Léa » : l'appli montre 60 débités et 20 pour toi ; importer ensuite le relevé de la banque : la dépense est reconnue, pas doublée ;
+  - ressaisir la même : « Déjà dans Mes Dépenses ? », la saisie reste ; « C'est la même » n'envoie rien, « Ajouter quand même » l'ajoute ;
+  - couper le réseau du serveur pendant l'envoi, puis réessayer : une seule dépense dans l'appli ;
+  - téléphone (iPhone et Android) : photo du ticket à l'appareil photo et depuis la galerie, droite, sans position GPS dans l'appli ; geste Retour : ferme la fenêtre, la saisie revient à la réouverture ;
+  - le mail de confirmation du même achat arrive ensuite : pas de nouvelle carte.
 - [ ] **Santé de Cortex** (Cortex de la VM, PC Windows, téléphone) :
   - après `setup.sh` (ou, sur la VM déjà installée, `sudo install -d -o ubuntu -g cortex -m 2750 /srv/cortex-ecole/status && sudo install -d -m 0755 /var/lib/cortex`) : `/srv/cortex-ecole/status` et `/var/lib/cortex` existent ; `systemctl show cortex -p Environment` contient `CORTEX_OWNER=1` ; un Cortex invité (`cortex@…`) ne montre ni disque, ni mises à jour, ni relais ;
   - sur le PC, lancer à la main les tâches « Cortex - OneDrive ecole » et « Cortex - Outlook du PC » : `ls -l /srv/cortex-ecole/status` montre `ecole.json` et `outlook.json` récents ; la page Santé les met en vert ; Outlook fermé → « Outlook est fermé » en orange ; renommer le dossier de l'école → rouge et une notification « Cortex a besoin de toi » sur le téléphone, une seule ; remettre le dossier → vert ;

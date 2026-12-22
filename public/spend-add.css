@@ -1,0 +1,34 @@
+/* « Ajouter une dépense » (public/spend-add.js), la même fenêtre sur le PC (index.html) et le téléphone (m.html) : seules
+   les variables que les deux pages ont (clair et sombre) ; les champs (.sp-grid, .sp-maybe…) ont le style de chaque page. */
+.spa, .spa-form { display: flex; flex-direction: column; gap: 12px; }
+/* le <form> du téléphone est la case du bas : rien de son style ici */
+.spa-form { align-items: stretch; margin: 0; padding: 0; border: 0; background: none; }
+.spa [hidden] { display: none !important; }
+.spa-phrase { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; color: var(--fg2); }
+.spa-phrase input { width: 100%; box-sizing: border-box; background: var(--bg); color: var(--fg); border: 1px solid var(--accent); border-radius: 10px; padding: 11px 12px; font: inherit; font-size: 16px; }
+.spa .sp-grid { grid-template-columns: 1fr 1fr; }
+.spa .sp-grid .sp-share { flex-wrap: wrap; }
+.spa .sp-share .sp-when { flex: 1 1 100%; }
+.spa .sp-check { justify-content: flex-start; }
+.spa-day { color: var(--fg); }
+.spa .sp-bud:empty { display: none; }
+.spa .sp-mrow button { min-height: 32px; padding: 0 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--bg); color: var(--fg); }
+.spa-load, .spa-msg { margin: 0; font-size: 13.5px; line-height: 1.45; color: var(--fg); }
+.spa-msg { border-left: 3px solid var(--accent); padding: 4px 10px; }
+.spa-more summary { cursor: pointer; color: var(--fg2); font-size: 13.5px; padding: 4px 0; }
+.spa-photo, .spa-acts, .spa-pic { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.spa-pic img { width: 44px; height: 44px; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); }
+.spa-name { max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--fg2); }
+.spa-acts { justify-content: flex-end; }
+.spa .spa-btn { min-height: 36px; padding: 0 14px; border: 1px solid var(--line); border-radius: 10px; background: none; color: var(--fg); font: inherit; font-size: 14px; cursor: pointer; }
+.spa .spa-btn.spa-go { background: var(--accent); color: var(--on-accent); border-color: var(--accent); font-weight: 600; }
+.spa .spa-btn:disabled { opacity: .55; cursor: default; }
+.spa :is(button, input, select, textarea, summary):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.spa-after p { margin: 0 0 12px; line-height: 1.5; }
+.acc-box.spa-box { width: min(480px, calc(100vw - 32px)); }
+/* le téléphone : des boutons faits pour le doigt */
+.spa-phone :is(.spa-btn, .sp-mrow button) { min-height: 44px; }
+.spa-phone :is(.spa-phrase, .sp-grid) :is(input, select, textarea) { margin: 0; font-size: 16px; } /* 16px : Safari n'agrandit pas la page */
+.spa-phone .sp-grid { gap: 12px 8px; }
+.spa-sheet .spa-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+.spa-phone .spa-go { flex: 1 1 100%; order: -1; min-height: 48px; }

@@ -1,6 +1,6 @@
 // Mes Dépenses (l'appli de budget de l'utilisateur) dans la page du PC : sa clé dans la fenêtre Comptes (#accSpend)
 // et le bloc « Dépenses trouvées dans tes mails » de l'accueil (#dashSpendBlock), dont les cartes viennent de
-// public/spending-view.js. Rien ne part sans le clic « Ajouter à Mes Dépenses » (lib/routes/spending.js).
+// public/spending-view.js ; « Ajouter une dépense » (#dashSpendAdd, public/spend-add.js). Rien ne part sans le clic « Ajouter à Mes Dépenses » (lib/routes/spending.js).
 const spendState = { data: null, more: false, all: false, seq: 0 };
 const SPEND_FIRST = 6; // cartes montrées avant « Voir les autres »
 
@@ -54,6 +54,20 @@ $('#accSpend').addEventListener('submit', async (e) => {
 });
 $('#actAccounts').addEventListener('click', renderSpendAccount);
 
+// ---------- « Ajouter une dépense » : tapée à la main ----------
+let spendAdd = null; // la fenêtre, remplie à la première ouverture ; une saisie pas encore partie y reste
+function openSpendAdd() {
+  const modal = $('#spendAddModal');
+  const show = () => modal.classList.remove('hidden');
+  spendAdd = spendAdd || window.CortexSpendAdd.mount($('#spendAddBody'), {
+    phone: false, get: (p) => api(p), post: (p, body) => api(p, { method: 'POST', body }), say: (e) => CortexErrors.explain(e, { where: 'page' }).message,
+    toast, show, close: () => modal.classList.add('hidden'), changed: () => spendingBlock(),
+  });
+  show();
+  spendAdd.open();
+}
+$('#dashSpendAdd').addEventListener('click', openSpendAdd);
+
 // ---------- les cartes de l'accueil ----------
 async function spendingBlock({ fresh = false } = {}) {
   const block = $('#dashSpendBlock');
@@ -63,6 +77,7 @@ async function spendingBlock({ fresh = false } = {}) {
   try { d = await api('/api/spending' + (query ? '?' + query : '')); } catch { if (seq === spendState.seq) { block.classList.add('hidden'); window.Dashboard?.moneyChanged(); } return; }
   if (seq !== spendState.seq) return;
   spendState.data = d;
+  $('#dashSpendAdd').classList.toggle('hidden', !d.account?.connected);
   if (!d.account?.connected) { block.classList.add('hidden'); window.Dashboard?.moneyChanged(); return; }
   block.classList.remove('hidden');
   const err = d.error || d.account.error;
