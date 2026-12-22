@@ -25,6 +25,40 @@ assert.deepStrictEqual(places.children(outside).map((c) => c.name), ['Sous']);
 assert.deepStrictEqual(places.children(path.join(outside, 'Sous'), { roots: [outside] }), []);
 assert.throws(() => places.children(path.join(outside, '..'), { roots: [outside] }), /refusé/);
 
+// ---------- Windows does not answer (PowerShell too slow, or refused): the disk of the personal folder stays there ----------
+const lookup = (async () => {
+  const silent = async () => [];
+  const root = path.parse(os.homedir()).root;
+  const has = (list, p) => list.some((x) => path.resolve(x.path).toLowerCase() === path.resolve(p).toLowerCase());
+  let asked = 0;
+  const count = (rows) => async () => { asked++; return rows; };
+  const first = await places.detectPlaces({ fresh: true, ask: silent });
+  if (process.platform !== 'win32') return assert.ok(has(first, os.homedir()), 'the personal folder');
+  assert.ok(has(first, root), 'the disk of the personal folder, without PowerShell');
+  assert.ok(Array.isArray(places.children(os.homedir())), 'its folders open');
+  assert.throws(() => places.children('\\\\attaquant.example\\partage'), /refusé/);
+  // the full answer, then a failure: what was known is kept, and asked again soon
+  const extra = path.join(base, 'Cours');
+  fs.mkdirSync(extra, { recursive: true });
+  const t0 = Date.now();
+  const at = (ms) => () => t0 + ms;
+  const good = [{ kind: 'disk', path: root, name: 'Windows', type: 3 }, { kind: 'folder', path: extra, name: 'Cours' }];
+  assert.ok(has(await places.detectPlaces({ fresh: true, ask: count(good), now: at(0) }), extra));
+  assert.ok(has(await places.detectPlaces({ fresh: true, ask: count([]), now: at(0) }), extra), 'a failure never empties the list');
+  asked = 0;
+  await places.detectPlaces({ ask: count(good), now: at(5000) });
+  assert.strictEqual(asked, 0, 'not asked at every click');
+  await places.detectPlaces({ ask: count(good), now: at(11000) });
+  assert.strictEqual(asked, 1, 'asked again soon after a failure');
+  await places.detectPlaces({ ask: count(good), now: at(40000) });
+  assert.strictEqual(asked, 1, 'a real answer is kept a minute');
+  // a wait of 30 s counts from its end: the next click does not wait again
+  let clock = t0 + 100000;
+  await places.detectPlaces({ ask: async () => { clock += 30000; return []; }, now: () => clock });
+  await places.detectPlaces({ ask: count(good), now: () => clock + 1000 });
+  assert.strictEqual(asked, 1, 'dated after the wait');
+})();
+
 // ---------- links and junctions (Linux: symbolic links; the junctions of Windows are checked by hand) ----------
 if (process.platform !== 'win32') {
   const root = path.join(base, 'vault');
@@ -69,4 +103,4 @@ if (process.platform !== 'win32') {
   w(path.join(root, 'img.png'), 'png');
   assert.strictEqual(v.resolveFile('Accueil', 'img.png'), path.join(root, 'img.png'));
 }
-console.log('chemins : dossiers de ce PC et liens OK');
+lookup.then(() => console.log('chemins : dossiers de ce PC et liens OK'), (e) => { console.error(e); process.exit(1); });
