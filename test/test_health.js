@@ -55,6 +55,21 @@ const by = (items, id) => items.find((i) => i.id === id);
     assert.ok(!by(a, 'account:i1'), 'un lien iCal caché derrière Google : pas de ligne');
     assert.ok(a.every((i) => i.scope === 'own'));
 
+    // deux comptes du même nom (deux Google Agenda, deux Google Drive) : l'adresse dit lequel ; un nom seul, ou qui la porte déjà, reste tel quel
+    const twins = ev({ accounts: [
+      { id: 'a1', type: 'gcal', label: 'Google Agenda', user: 'un@gmail.com', lastSync: now },
+      { id: 'a2', type: 'gcal', label: 'Google Agenda', user: 'deux@gmail.com', lastSync: now },
+      { id: 'd1', type: 'google', label: 'Google Drive', user: 'un@gmail.com', lastSync: now },
+      { id: 'm1', type: 'gmail', label: 'Gmail un@gmail.com', user: 'un@gmail.com', lastSync: now },
+      { id: 'm2', type: 'gmail', label: 'Gmail un@gmail.com', user: 'un@gmail.com', lastSync: now },
+      { id: 'x1', type: 'ics', label: 'Lien', lastSync: now }, { id: 'x2', type: 'ics', label: 'Lien', lastSync: now },
+    ] });
+    assert.strictEqual(by(twins, 'account:a1').label, 'Google Agenda un@gmail.com');
+    assert.strictEqual(by(twins, 'account:a2').label, 'Google Agenda deux@gmail.com');
+    assert.strictEqual(by(twins, 'account:d1').label, 'Google Drive', 'un seul compte de ce nom : rien à ajouter');
+    assert.strictEqual(by(twins, 'account:m1').label, 'Gmail un@gmail.com', "l'adresse déjà dans le nom n'est pas redite");
+    assert.strictEqual(by(twins, 'account:x1').label, 'Lien', 'sans adresse connue, le nom reste');
+
     assert.strictEqual(by(ev({ sync: { lastSync: now - 1 * H, error: 'réseau' } }), 'sync').level, 'ok', 'panne passagère');
     assert.strictEqual(by(ev({ sync: { lastSync: now - 3 * H, error: 'réseau' } }), 'sync').level, 'bad');
 
