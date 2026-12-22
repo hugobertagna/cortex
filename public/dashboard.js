@@ -348,6 +348,10 @@
       + `<span class="t">${hhmm(g.start)}</span><span class="w"><b>${list.length} cours</b> jusqu'à ${hhmm(g.end)}<small>${esc(small)}</small></span></button>`;
   }
 
+  const two = (long, short) => `<span class="xlong">${long}</span><span class="xshort">${short}</span>`; // the short one in a narrow tile
+  // 13px at the bottom: the fade of the tile
+  const examsSeen = new window.IntersectionObserver((list) => { for (const e of list) e.target.classList.toggle('off', e.intersectionRatio < .99); },
+    { root: $('#dashExams'), rootMargin: '0px 0px -13px', threshold: [0, .99, 1] });
   // the tests of the next three weeks (lib/school.js examsAhead): when, and what to do about them
   function renderExams(list, td) {
     const box = $('#dashExams'); // the tile itself is shown by layoutTop
@@ -360,13 +364,16 @@
       const todo = x.revisions.filter((d) => !x.planned.includes(d));
       const days = (ds) => ds.map((d) => T.dueLabel(d).toLowerCase()).join(' et ');
       const plan = !x.revisions.length ? ''
-        : todo.length ? `<button type="button" class="btn-ghost small" data-x-plan title="Ajoute « ${esc(S.revisionText(x.title))} » ${esc(days(todo))} dans tes devoirs">Prévoir les révisions</button>`
-          : `<span class="xok" title="${esc(`Révisions ${days(x.planned)}`)}">Révisions prévues</span>`;
+        : todo.length ? `<button type="button" class="btn-ghost small" data-x-plan title="Ajoute « ${esc(S.revisionText(x.title))} » ${esc(days(todo))} dans tes devoirs" aria-label="Prévoir les révisions">${two('Prévoir les révisions', 'Prévoir')}</button>`
+          : `<span class="xok" title="${esc(`Révisions ${days(x.planned)}`)}">${two('Révisions prévues', 'Prévues')}</span>`;
       return `<div class="xrow" data-x="${i}"><span class="xwhen ${soon}">${esc(x.countdown)}</span>`
-        + `<div class="xbody"><button type="button" class="xtitle" title="Ouvrir">${subj}${esc(x.title)}</button><span class="xdate">${esc(when)}</span></div>`
-        + `<div class="xacts">${plan}<button type="button" class="btn-ghost small" data-x-quiz title="L'assistant te pose des questions sur ce chapitre, à partir de tes cours">Interroge-moi</button>`
-        + '<button type="button" class="btn-ghost small" data-x-cards title="L\'assistant prépare une note de fiches de révision tirées de tes cours : rien n\'est enregistré sans toi">Créer des fiches</button></div></div>';
+        + `<div class="xbody"><button type="button" class="xtitle" title="${esc(`Ouvrir : ${x.title}`)}">${subj}${esc(x.title)}</button><span class="xdate">${esc(when)}</span></div>`
+        + `<div class="xacts">${plan}<button type="button" class="btn-ghost small" data-x-quiz title="L'assistant te pose des questions sur ce chapitre, à partir de tes cours" aria-label="Interroge-moi (quiz)">${two('Interroge-moi', 'Quiz')}</button>`
+        + '<button type="button" class="btn-ghost small" data-x-cards title="L\'assistant prépare une note de fiches de révision tirées de tes cours : rien n\'est enregistré sans toi" aria-label="Créer des fiches">' + two('Créer des fiches', 'Fiches') + '</button></div></div>';
     }).join('');
+    // several tests: the buttons of one cut by the edge of the tile wait until they are whole (.off, public/style.css)
+    examsSeen.disconnect();
+    for (const a of $$('.xacts', box)) examsSeen.observe(a);
   }
   async function planRevisions(btn, x) {
     btn.disabled = true;

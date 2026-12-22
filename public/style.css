@@ -1719,6 +1719,20 @@ body.drop-pdf::after { content: 'Dépose le PDF pour l\'ajouter au cerveau'; pos
 .t-exams .xwhen { font-size: 18px; font-weight: 700; letter-spacing: -.02em; color: var(--late); }
 .t-exams .xwhen.soon, .t-exams .xwhen.now { color: var(--late); }
 .t-exams .xacts { grid-column: 1 / -1; flex-wrap: wrap; }
+.t-exams { container: exams / inline-size; }
+.xshort { display: none; }
+@container exams (max-width: 345px) { .xlong { display: none; } .xshort { display: inline; } } /* three buttons on one line */
+/* the tile scrolls: a test on three lines (the countdown and the date, the title, the buttons), two of them whole at 1440 × 900 */
+@container dash (min-width: 680.1px) and (min-height: 620.1px) {
+  .t-exams .dash-exams { padding-bottom: 16px; } /* the last test out of the fade once scrolled down */
+  .t-exams .xrow { gap: 0 8px; padding: 3px 4px; align-items: baseline; }
+  .t-exams .xbody { display: contents; }
+  .t-exams .xwhen { font-size: 16px; }
+  .t-exams .xdate { grid-area: 1 / 2; justify-self: end; }
+  .t-exams .xtitle { grid-area: 2 / 1 / auto / -1; margin-bottom: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .t-exams .xacts { grid-row: 3; }
+  .t-exams .xacts.off { opacity: 0; } /* buttons cut by the edge of the tile do not show (Tab still reaches them, and scrolls to them) */
+}
 
 /* the ring: done today out of what is due today or late */
 .t-ring { flex-direction: row; align-items: center; gap: 12px; padding: 10px 14px; }
@@ -1840,12 +1854,13 @@ button.day-head:hover .dnum { color: var(--accent); }
 /* a panel open: hero and ring, the week on the whole width, then the tests and the lists side by side */
 @container dash (min-width: 680.1px) and (max-width: 1020px) and (min-height: 620.1px) {
   .dash { overflow-y: auto; } /* only when the bands leave less than the smallest rows */
-  .dash-grid { position: relative; min-height: auto; grid-template-rows: auto minmax(200px, 1.9fr) minmax(136px, 1fr); }
+  .dash-grid { position: relative; min-height: auto; overflow: clip; /* a tilted tile adds no scroll bar */ grid-template-rows: auto minmax(200px, 1.9fr) minmax(146px, 1fr); }
   .dash-grid .t-hero, .dash-grid:is([data-top="c"], [data-top="none"]) .t-hero { grid-column: 1 / 9; }
   .dash-grid .t-stack, .dash-grid:is([data-top="c"], [data-top="none"]) .t-stack { grid-column: 9 / 13; }
   .t-week { grid-column: 1 / 13; contain: size; padding-left: 12px; padding-right: 12px; }
   .t-exams { grid-column: 1 / 5; grid-row: 3; }
-  .t-exams .xrow { grid-template-columns: minmax(0, 1fr); }
+  .t-exams { padding-top: 10px; padding-bottom: 8px; }
+  .t-exams .dash-block-head { margin-bottom: 0; }
   .t-side { grid-column: 5 / 13; grid-row: 3; contain: size; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
   .dash-grid:is([data-top="c"], [data-top="none"]) .t-side { grid-column: 1 / 13; }
   .t-week .week { grid-template-columns: 1.15fr repeat(6, minmax(0, 1fr)); gap: 5px; }
