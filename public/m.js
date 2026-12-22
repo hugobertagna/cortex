@@ -1133,7 +1133,7 @@ const nlist = $('#nlist');
 const nbody = $('#nbody');
 const Review = window.CortexReview; // « Réviser ce document » (public/review.js)
 const nrev = { st: null }; // where the note on screen stands for it (lib/review.js)
-const nstate = { timer: null, seq: 0, read: 0, open: null, lines: [], busy: false, live: null, today: null, queries: [], qcache: new Map() };
+const nstate = { timer: null, mails: false, recent: false, seq: 0, read: 0, open: null, lines: [], busy: false, live: null, today: null, queries: [], qcache: new Map() };
 const KIND = { pdf: 'PDF', mail: 'Mail', event: 'Agenda', drive: 'Google Drive', remote: 'Sur ton autre PC' };
 const DOC_KIND = { docx: 'Word', doc: 'Word', odt: 'Texte', rtf: 'Texte', xlsx: 'Excel', xls: 'Excel', ods: 'Tableur', pptx: 'PowerPoint', ppt: 'PowerPoint', odp: 'Présentation', txt: 'Texte', csv: 'Tableau', png: 'Image', jpg: 'Image', jpeg: 'Image', webp: 'Image' }; // a picture: its text recognized on the PC (lib/ocr.js)
 const kindLabel = (kind, id) => (kind === 'doc' ? DOC_KIND[(/\.(\w+)$/.exec(id) || [])[1]?.toLowerCase()] || 'Document' : KIND[kind] || '');
@@ -1163,14 +1163,15 @@ function itemHtml(r, snippet) {
 // typed: what /api/search finds (notes, PDF, documents, mails, events); empty: the notes changed last
 async function findNotes() {
   const text = nq.value.trim();
+  const { mails, recent } = nstate;
   const seq = ++nstate.seq;
   let html;
   let head;
   try {
-    if (text) {
-      const found = await getJson('/api/search?hits=1&limit=30&q=' + encodeURIComponent(text));
-      html = found.length ? found.map((r) => itemHtml(r, (r.hits || []).slice(0, 2).map(hiHtml).join(' '))).join('') : '<p class="dnote">Rien ne contient ces mots dans ton cerveau.</p>';
-      head = found.length ? `${found.length}${found.length === 30 ? '+' : ''} résultat${found.length > 1 ? 's' : ''}` : 'Aucun résultat';
+    if (text || mails) { // nothing typed with « Mails »: the last ones
+      const found = await getJson('/api/search?hits=1&limit=30&q=' + encodeURIComponent(text) + (mails ? '&type=mail' : '') + (recent || !text ? '&sort=date' : ''));
+      html = found.length ? found.map((r) => itemHtml(r.kind === 'mail' ? { ...r, when: dayTime(r.mtime) } : r, (r.hits || []).slice(0, 2).map(hiHtml).join(' '))).join('') : `<p class="dnote">${!text ? 'Aucun mail dans ton cerveau.' : mails ? 'Aucun mail ne contient ces mots.' : 'Rien ne contient ces mots dans ton cerveau.'}</p>`;
+      head = !text ? 'Derniers mails' : found.length ? `${found.length}${found.length === 30 ? '+' : ''} résultat${found.length > 1 ? 's' : ''}` : 'Aucun résultat';
     } else {
       const r = await getJson('/api/notes?recent=30');
       html = r.notes.length ? r.notes.map((n) => itemHtml({ ...n, when: dayTime(n.mtime) })).join('') : '<p class="dnote">Pas encore de note : écris une note rapide en bas, elle ira dans ton journal du jour.</p>';
@@ -1505,6 +1506,14 @@ nlist.addEventListener('click', (e) => {
   if (it) { openNoteView(it.dataset.nid); return; }
   if (e.target.closest('[data-nretry]')) findNotes();
 });
+for (const [sel, key] of [['#nmails', 'mails'], ['#nrecent', 'recent']]) {
+  $(sel).addEventListener('click', () => {
+    nstate[key] = !nstate[key];
+    $(sel).setAttribute('aria-pressed', String(nstate[key]));
+    clearTimeout(nstate.timer);
+    findNotes();
+  });
+}
 nq.addEventListener('input', () => { clearTimeout(nstate.timer); nstate.timer = setTimeout(findNotes, 250); });
 nq.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); clearTimeout(nstate.timer); findNotes(); nq.blur(); } });
 // today on the PC (its clock dates the quick notes), not on the phone: another time zone, or around midnight

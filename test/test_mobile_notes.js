@@ -340,6 +340,29 @@ async function browser() {
     assert.ok(await page.$('#nlist mark'));
     await none('#nlist b b, #nlist img, #nlist script', 'a title or an excerpt never becomes HTML');
     assert.ok((await page.textContent('#nlist')).includes('Piège <b>gras</b>'), 'the title as text');
+    // only the mails, then by date
+    for (const [uid, subject, days] of [[1, 'Le plombier passe demain', 2], [2, 'Plombier', 9]]) {
+      const m = require(repo + '/lib/items').mailItem({ uid, date: Date.now() - days * 864e5, subject, text: 'Bonjour', from: { address: 'x@exemple.fr' } }, { id: 'essai', label: 'Moi' });
+      srv.vault.items.set(m.id, m);
+    }
+    srv.vault._ver++;
+    const titles = () => page.$$eval('#nlist .nitem b', (l) => l.map((b) => b.textContent).join('|'));
+    const titlesAre = (want) => page.waitForFunction((x) => [...document.querySelectorAll('#nlist .nitem b')].map((b) => b.textContent).join('|') === x, want);
+    await touch('#nmails');
+    await touch('#nrecent');
+    await page.click('#nmails');
+    await titlesAre('Plombier|Le plombier passe demain');
+    assert.strictEqual(await page.getAttribute('#nmails', 'aria-pressed'), 'true');
+    await page.click('#nrecent');
+    await titlesAre('Le plombier passe demain|Plombier');
+    await page.fill('#nq', '');
+    await page.waitForFunction(() => document.querySelector('#nhead').textContent === 'Derniers mails');
+    assert.strictEqual(await titles(), 'Le plombier passe demain|Plombier');
+    await page.click('#nmails');
+    await page.click('#nrecent');
+    srv.vault.items.clear(); srv.vault._ver++;
+    await page.fill('#nq', 'plombier');
+    await page.waitForFunction(() => document.querySelectorAll('#nlist .nitem').length === 2);
     // the PDF: its text
     await page.click('#nlist .nitem >> text=Facture.pdf');
     await page.waitForSelector('#nbody .ntext');

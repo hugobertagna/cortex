@@ -65,7 +65,7 @@ const TOOLS = [
   },
   {
     name: 'search_notes',
-    description: 'Full-text search across the whole brain: notes, connected folders, documents, mails, calendar (title + content), accent/case-insensitive with typo tolerance. When a Google Drive account is connected and the Cortex app is open, Google also searches INSIDE the Drive files with the same words: those results have kind "drive" and are read with read_drive_file. Query syntax: words, "exact phrase", -word to exclude, #tag or -#tag, titre:word (title only), dossier:name (folder), type:pdf, type:note, type:mail, type:agenda or type:drive, apres:YYYY-MM-DD / avant:YYYY-MM-DD (modified date). Every word must match: when nothing clear comes back, search again with fewer or other words before concluding. Returns ids, tags and matching snippets.',
+    description: 'Full-text search across the whole brain: notes, connected folders, documents, mails, calendar (title + content), accent/case-insensitive with typo tolerance. When a Google Drive account is connected and the Cortex app is open, Google also searches INSIDE the Drive files with the same words: those results have kind "drive" and are read with read_drive_file. Query syntax: words, "exact phrase", -word to exclude, #tag or -#tag, titre:word (title only), dossier:name (folder), type:pdf, type:note, type:mail, type:agenda or type:drive, apres:YYYY-MM-DD / avant:YYYY-MM-DD (modified date), tri:date (latest first instead of most relevant). Every word must match: when nothing clear comes back, search again with fewer or other words before concluding. Returns ids, tags and matching snippets.',
     inputSchema: {
       type: 'object',
       properties: {
