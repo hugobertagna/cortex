@@ -11,6 +11,7 @@
   <script src="/theme.js"></script><!-- thème choisi dans Réglages, avant le premier affichage -->
   <link rel="stylesheet" href="/vendor/xterm.css">
   <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/spend-add.css">
 </head>
 <body>
   <div class="layout" id="layout">
@@ -282,6 +283,8 @@
                 <button class="link-btn" data-action="graph">Carte du cerveau</button>
                 <button class="link-btn" data-action="weekly">Bilan de la semaine</button>
                 <button class="link-btn" data-action="read-later">Lire plus tard…</button>
+                <!-- montré quand Mes Dépenses est branché (public/app/spending.js) -->
+                <button type="button" class="link-btn hidden" id="dashSpendAdd" aria-haspopup="dialog">Ajouter une dépense</button>
               </div>
               <h1 id="dashDate">Aujourd'hui</h1>
               <!-- le ruban de la journée ; sous lui, le résumé, ou l'horaire, le titre et le lieu du bloc survolé -->
@@ -781,6 +784,13 @@
       </div>
     </div>
   </div>
+  <!-- une dépense tapée à la main, vers l'appli Mes Dépenses (public/spend-add.js) -->
+  <div id="spendAddModal" class="modal acc-modal hidden">
+    <div class="acc-box spa-box" role="dialog" aria-modal="true" aria-labelledby="spendAddTitle">
+      <div class="hist-head"><h3 id="spendAddTitle">Ajouter une dépense</h3><button class="icon-btn small" data-close title="Fermer (Échap)" aria-label="Fermer">✕</button></div>
+      <div class="acc-body"><div id="spendAddBody"></div></div>
+    </div>
+  </div>
   <!-- l'accueil : les dépenses entières (public/app/spending.js, dashboard.js), ouvertes par « Ouvrir » de la tuile Dépenses -->
   <div id="dashMoneyModal" class="modal acc-modal hidden">
     <div class="acc-box dash-modal-box" role="dialog" aria-labelledby="dashMoneyHeading">
@@ -1013,6 +1023,8 @@
   <script src="/journal-cal.js"></script>
   <script src="/dash-time.js"></script>
   <script src="/spending-view.js"></script>
+  <script src="/spend-parse.js"></script>
+  <script src="/spend-add.js"></script>
   <script src="/app/core.js"></script>
   <script src="/app/explorer.js"></script>
   <script src="/app/journal.js"></script>
