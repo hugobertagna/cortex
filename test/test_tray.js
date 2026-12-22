@@ -15,14 +15,14 @@ const L = require(repo + '/lib/tray');
 const read = (f) => fs.readFileSync(path.join(repo, f), 'utf8').replace(/\r\n/g, '\n');
 
 // ---------- settings ----------
-assert.deepStrictEqual(L.settingsOf(undefined), { keep: true, login: false, shortcut: 'CommandOrControl+Alt+Space', noticeShown: false }, 'par défaut : gardé près de l\'horloge, pas au démarrage, Ctrl+Alt+Espace');
+assert.deepStrictEqual(L.settingsOf(undefined), { keep: true, login: false, shortcut: 'CommandOrControl+Alt+Space', noticeShown: false, takenSaid: null }, 'par défaut : gardé près de l\'horloge, pas au démarrage, Ctrl+Alt+Espace');
 assert.deepStrictEqual(L.settingsOf({ keep: 'oui', login: 1, shortcut: 'Alt+F4', noticeShown: 'x' }), L.settingsOf({}), 'valeurs invalides : défauts');
 assert.strictEqual(L.settingsOf([]).keep, true);
 assert.strictEqual(L.settingsOf({ shortcut: '' }).shortcut, '', 'aucun raccourci : choix gardé');
 assert.strictEqual(L.settingsOf({ shortcut: 'CommandOrControl+Alt+N' }).shortcut, 'CommandOrControl+Alt+N');
 assert.strictEqual(L.normShortcut('Ctrl+Shift+Esc'), L.DEFAULT_SHORTCUT, 'raccourci inconnu : celui par défaut');
 assert.strictEqual(L.normShortcut(''), '');
-assert.deepStrictEqual(L.validate({ keep: false }, { login: true }), { keep: false, login: true, shortcut: L.DEFAULT_SHORTCUT, noticeShown: false });
+assert.deepStrictEqual(L.validate({ keep: false }, { login: true }), { keep: false, login: true, shortcut: L.DEFAULT_SHORTCUT, noticeShown: false, takenSaid: null });
 assert.strictEqual(L.validate({ shortcut: '' }, {}).shortcut, '');
 assert.throws(() => L.validate({ shortcut: 'Alt+F4' }, {}), /Raccourci inconnu/);
 assert.throws(() => L.validate({ keep: 'true' }, {}), /Oui ou non/);
@@ -115,6 +115,45 @@ assert.deepStrictEqual(v1.choices.map((c) => c.value), L.SHORTCUTS.map((c) => c.
 v1.choices[0].value = 'x';
 assert.strictEqual(L.SHORTCUTS[0].value, 'CommandOrControl+Alt+Space', 'la vue est une copie');
 
+// ---------- the same settings in the menus (the window may show the server's page, which has no bridge) ----------
+const shown = L.view({}, { registered: true, mode: 'installed', platform: 'win32' });
+const sub = L.settingsMenu(shown);
+assert.deepStrictEqual(sub.map((i) => i.id || i.type), ['tray-keep', 'tray-login', 'tray-shortcut']);
+assert.deepStrictEqual(sub[0], { id: 'tray-keep', label: "Garder Cortex près de l'horloge quand je ferme la fenêtre", type: 'checkbox', checked: true, enabled: true, patch: { keep: false } });
+assert.deepStrictEqual([sub[1].checked, sub[1].enabled, sub[1].patch], [false, true, { login: true }]);
+const keys = sub[2].submenu;
+assert.deepStrictEqual(keys.map((i) => i.patch.shortcut), L.SHORTCUTS.map((s) => s.value), 'les choix de Réglages');
+assert.deepStrictEqual(keys.filter((i) => i.checked).map((i) => i.label), ['Ctrl+Alt+Espace']);
+assert.ok(keys.every((i) => i.type === 'radio'));
+for (const i of [...sub.slice(0, 2), ...keys]) assert.doesNotThrow(() => L.validate(i.patch, {}), 'chaque ligne passe le contrôle de Réglages');
+assert.strictEqual(L.settingsMenu(portable)[1].enabled, false, 'version portable : pas de démarrage avec Windows');
+assert.match(L.settingsMenu(portable)[1].label, /version installée/);
+assert.strictEqual(L.settingsMenu(L.view({}, { trayReady: false }))[0].enabled, false, 'pas d\'icône : rien à garder');
+const subTaken = L.settingsMenu(taken);
+assert.strictEqual(subTaken[2].label, 'Raccourci de la saisie rapide (déjà pris)');
+assert.strictEqual(subTaken[2].submenu[0].label, 'Ctrl+Alt+Espace : déjà pris par une autre application');
+assert.deepStrictEqual(L.settingsItem(shown), { id: 'settings', label: "Près de l'horloge", submenu: sub });
+assert.strictEqual(L.settingsItem(taken).label, "Près de l'horloge (raccourci déjà pris)");
+const withSettings = L.menuTemplate({ settings: L.settingsItem(shown) });
+assert.strictEqual(withSettings[withSettings.length - 2].id, 'settings', 'juste au-dessus de Quitter');
+assert.ok(!menu.some((i) => i.id === 'settings'));
+
+// a shortcut taken: said once for each shortcut, with the way to choose another one
+const notice = L.takenNotice(taken, {});
+assert.match(notice.body, /Ctrl\+Alt\+Espace/);
+assert.match(notice.body, /Près de l'horloge/);
+assert.strictEqual(L.takenNotice(taken, { takenSaid: L.DEFAULT_SHORTCUT }), null, 'dit une seule fois');
+assert.ok(L.takenNotice(L.view({ shortcut: 'CommandOrControl+Alt+N' }, { registered: false }), { takenSaid: L.DEFAULT_SHORTCUT }), 'un autre raccourci pris : dit aussi');
+assert.strictEqual(L.takenNotice(shown, {}), null);
+assert.strictEqual(L.takenNotice(none, {}), null, 'aucun raccourci voulu : rien à dire');
+assert.strictEqual(L.settingsOf({ takenSaid: 'x' }).takenSaid, null);
+assert.throws(() => L.validate({ takenSaid: null }, {}), /Réglage inconnu/, 'jamais réglé par la page');
+const ask = L.shortcutDialog(taken, [L.DEFAULT_SHORTCUT, 'CommandOrControl+Alt+N']);
+assert.deepStrictEqual(ask.buttons, ['Ctrl+Alt+K', 'Ctrl+Maj+Alt+Espace', 'Aucun raccourci', 'Plus tard'], 'ni le raccourci pris ni ceux déjà essayés');
+assert.deepStrictEqual(ask.values, ['CommandOrControl+Alt+K', 'CommandOrControl+Shift+Alt+Space', '', null]);
+assert.strictEqual(ask.cancelId, 3);
+assert.match(ask.message, /Ctrl\+Alt\+Espace est déjà pris/);
+
 // ---------- electron/main.js and the preloads (read as text: Electron does not run here) ----------
 const main = read('electron/main.js');
 const preload = read('electron/preload.js');
@@ -143,6 +182,11 @@ assert.ok(/const fromCapture = \(e\) => Boolean\(srv && capWin && [^\n]*e\.sende
 for (const ch of ['cortex:capture-close', 'cortex:capture-done']) assert.ok(new RegExp(`ipcMain\\.handle\\('${ch}', \\(e[^)]*\\) => \\{\\s*\\n\\s*if \\(!fromCapture\\(e\\)\\) return false;`).test(main), ch + ' vérifie l\'expéditeur');
 for (const ch of ['cortex:tray-state', 'cortex:tray-set']) assert.ok(new RegExp(`ipcMain\\.handle\\('${ch}', \\(e[^)]*\\) => [({]?\\s*\\n?\\s*(if \\(!)?fromApp\\(e\\)`).test(main), ch + ' : de la page seulement');
 assert.ok(/TrayLogic\.validate\(patch/.test(main), 'réglage vérifié avant d\'être écrit');
+assert.strictEqual(main.match(/TrayLogic\.validate\(/g).length, 1, 'un seul chemin d\'écriture : Réglages et les menus');
+assert.strictEqual(main.match(/TrayLogic\.settingsItem\(/g).length, 1);
+assert.strictEqual(main.match(/traySettingsItem\(\)/g).length, 3, 'sa définition, le menu de l\'icône, le menu Fichier');
+assert.ok(/applyShortcut\(\);[^\n]*\n\s*buildMenu\(\);/.test(main.slice(main.indexOf('app.whenReady()'))), 'menu Fichier dessiné une fois le raccourci essayé');
+assert.ok(/const local = /.test(preload) && /expose\('cortexApp'/.test(preload), 'le pont reste fermé à la page du serveur');
 assert.deepStrictEqual([...capPreload.matchAll(/^\s{2}(\w+):/gm)].map((m) => m[1]), ['close', 'done', 'onOpen'], 'le preload de la saisie n\'expose que trois choses');
 assert.ok(!/cortexApp/.test(capPreload), 'pas le pont de la fenêtre principale');
 assert.ok(/tray: \{\s*\n\s*state: \(\) => ipcRenderer\.invoke\('cortex:tray-state'\),\s*\n\s*set: \(patch\) => ipcRenderer\.invoke\('cortex:tray-set', patch\)/.test(preload), 'preload : tray.state, tray.set');
