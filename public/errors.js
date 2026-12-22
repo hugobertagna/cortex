@@ -69,8 +69,11 @@
     ['certificate', either(/self[ -]signed certificate|unable to verify the first certificate|unable to get local issuer certificate|certificate has expired|SSL routines/i,
       /\bCERT_[A-Z_]+|SELF_SIGNED_CERT|UNABLE_TO_VERIFY_LEAF_SIGNATURE|UNABLE_TO_GET_ISSUER_CERT|ERR_TLS_[A-Z_]+/),
       "La connexion sécurisée a été refusée (certificat). Un antivirus ou le réseau du lycée la bloque peut-être : essaie un autre réseau.", false],
-    ['network', /fetch failed|\bENOTFOUND\b|\bEAI_AGAIN\b|\bECONNREFUSED\b|\bECONNRESET\b|\bEHOSTUNREACH\b|\bENETUNREACH\b|\bENETDOWN\b|socket hang up|getaddrinfo|network ?error|connection (?:error|closed|reset|refused)|other side closed|UND_ERR_SOCKET|Client network socket disconnected/i,
+    // no name found, no route: the only failures that accuse the Internet connection
+    ['network', /\bENOTFOUND\b|\bEAI_AGAIN\b|\bEHOSTUNREACH\b|\bENETUNREACH\b|\bENETDOWN\b|getaddrinfo/i,
       'Pas de connexion à Internet, ou le service ne répond pas. Réessaie dans un instant.', true],
+    ['network', /fetch failed|\bECONNREFUSED\b|\bECONNRESET\b|socket hang up|network ?error|connection (?:error|closed|reset|refused)|other side closed|UND_ERR_SOCKET|Client network socket disconnected/i,
+      "Le service n'a pas répondu à Cortex. Réessaie dans un instant.", true],
     ['server', /internal server error|\bapi_error\b|bad gateway|service unavailable|gateway time-?out|(?:status|code|HTTP(?:\/[\d.]+)?|error)\W{0,3}50[0234]\b/i,
       'Le service a eu un problème de son côté. Réessaie dans un instant.', true],
     ['toobig', /body too large|payload too large|request entity too large/i,
@@ -95,6 +98,21 @@
   // the page's own call to Cortex failed: the application is closed, or the phone has no network
   const PAGE_DOWN = /^(?:TypeError: )?(?:Failed to fetch|NetworkError when attempting to fetch resource\.?|Load failed|network error|The network connection was lost\.?|The Internet connection appears to be offline\.?)$/i;
 
+  // the codes of a failed call: its own, its cause's (« fetch failed » says nothing else), and those of each address
+  // tried. family: « ETIMEDOUT IPv4 ». Codes only: never an address nor a text.
+  const CODE = /^(?:E[A-Z_]{3,}|UND_ERR_[A-Z_]+)$/;
+  function causeCodes(err, { family = false } = {}) {
+    const out = [];
+    const read = (e, depth) => {
+      if (!e || typeof e !== 'object' || depth > 4) return;
+      if (Array.isArray(e.errors) && e.errors.length) { for (const x of e.errors) read(x, depth + 1); return; }
+      if (e.cause && typeof e.cause === 'object') { read(e.cause, depth + 1); if (out.length) return; }
+      if (typeof e.code === 'string' && CODE.test(e.code)) out.push(e.code + (family && e.address ? (String(e.address).includes(':') ? ' IPv6' : ' IPv4') : ''));
+    };
+    read(err, 0);
+    return out;
+  }
+
   // text or Error -> { message, retry, kind }. where: 'server' (default), 'page' (the PC), 'phone'.
   // claude: the error is the assistant's call to the model (its usage limit, its credit, Anthropic overloaded).
   // A text no rule knows is kept as it is (Cortex's own messages are already in French).
@@ -107,7 +125,9 @@
           : "Cortex ne répond pas : l'application est peut-être en train de redémarrer. Réessaie dans un instant.",
       };
     }
-    const code = err && typeof err === 'object' ? err.code : null;
+    // an address without a route (IPv6) says nothing when another one was tried
+    const codes = causeCodes(err);
+    const code = err && typeof err === 'object' ? err.code || codes.find((c) => c !== 'ENETUNREACH') || codes[0] : null;
     // the model's errors come from Anthropic's API, often as JSON (« "message":"prompt is too long…" »): nothing to strip
     const probe = claude ? (typeof code === 'string' ? code + ' ' : '') + text : probeOf(text, code);
     for (const [kind, re, msg, retry] of claude ? [...CLAUDE_RULES, ...RULES] : RULES) {
@@ -152,7 +172,7 @@
   // an answer of the assistant failed after a tool wrote (a task added, a card prepared): « Réessayer » would do it twice
   const WROTE = "Ce qui a déjà été fait pendant cette réponse (tâche ajoutée, carte préparée, document modifié) est gardé : vérifie-le avant de reposer la question.";
 
-  const api = { explain, troubles, resetTime, STALE, WROTE };
+  const api = { explain, causeCodes, troubles, resetTime, STALE, WROTE };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.CortexErrors = api;
 })(typeof self !== 'undefined' ? self : this);

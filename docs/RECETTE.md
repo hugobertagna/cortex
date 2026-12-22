@@ -73,6 +73,7 @@ Avec des comptes d'essai. Rien de ceci ne tourne dans les suites (faux serveurs 
 
 Ajoute ici, à chaque release, les vérifications à la main des nouveautés (chaque PR de fonctionnalité les liste).
 
+- [ ] **Recherche par le sens dans un fil à part** (appli Windows installée : le modèle y est chargé depuis `app.asar.unpacked`, ce qu'aucune suite ne vérifie) : l'activer, la laisser indexer, chercher ; l'interface reste fluide pendant l'indexation, et quitter Cortex pendant celle-ci ferme bien l'application. Sur le serveur : `journalctl -u cortex | grep "synchro "` ne montre plus d'échec réseau répété.
 - [ ] **Copies de ce PC** (appli Windows installée, Cortex du serveur, vrai OneDrive d'école, vrai Outlook classique ; rien de tout cela ne tourne dans les suites) :
   - sur la VM, une fois : `sudo bash /home/cortex/cortex/scripts/vm/relay-migrate.sh` → « Copie du OneDrive déplacée » ; relancée : « Rien à déplacer » ; `/home/cortex/OneDrive - <ÉCOLE>` est un vrai dossier de `cortex`, le dossier branché montre toujours ses fichiers ;
   - sur un PC qui a le OneDrive de l'école et Outlook : à l'ouverture de l'appli (connecté au serveur), la fenêtre « Copies de ce PC » s'ouvre seule, avec le **nom Windows** du PC, une case par OneDrive d'organisme et par boîte d'Outlook (une boîte déjà dans Cortex par un autre compte : décochée) ;
