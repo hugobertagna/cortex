@@ -5,7 +5,7 @@
 // d'essai : rien ne part sur Internet.
 // Playwright n'est pas une dépendance de Cortex : sans lui ou sans navigateur, la suite est sautée, sauf avec
 // CORTEX_TEST_BROWSER=1 (la CI sur Linux), où c'est un échec.
-/* global document, state, openNote, innerHeight, getComputedStyle, window, spendState, learnSt:writable, renderLearn -- dans page.evaluate, côté page */
+/* global document, setScope, searchFor, runSearch, state, openNote, innerHeight, getComputedStyle, window, spendState, learnSt:writable, renderLearn -- dans page.evaluate, côté page */
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -677,6 +677,42 @@ const until = async (fn, what, ms = 5000) => {
     await until(() => page.$$eval('#searchResults .result', (r) => r.length >= 2), 'des résultats');
     await page.click('#searchResults .result');
     await until(async () => ['Beta', 'Gamma'].includes(await current()), 'un résultat ouvert');
+
+    step = 'recherche dans les mails';
+    for (const [uid, subject, text, days] of [[1, 'Offre de novembre', 'Un lien, des liens, encore un lien et ce lien.', 40], [2, 'lien', 'lien', 0], [3, 'Lien du cours', 'Le lien demandé.', 3]]) {
+      const m = require(repo + '/lib/items').mailItem({ uid, date: Date.now() - days * 864e5, subject, text, from: { address: 'x@exemple.fr' } }, { id: 'essai', label: 'Moi' });
+      srv.vault.items.set(m.id, m);
+    }
+    srv.vault._ver++;
+    const found = () => page.$$eval('#searchResults .result .r-title', (l) => l.map((e) => e.firstChild ? e.textContent.replace(/MAIL$/, '') : ''));
+    const pressed = (sel) => page.getAttribute(sel, 'aria-pressed');
+    await page.fill('#search', '');
+    await page.fill('#search', 'lien');
+    await until(async () => (await found())[0] === 'lien', 'le mail dont l\'objet est la recherche, en premier');
+    assert.ok((await found()).includes('Beta'), 'les notes aussi');
+    await page.click('#searchMails');
+    await until(async () => (await found()).length === 3, 'les mails seulement');
+    assert.deepStrictEqual([await pressed('#searchMails'), await pressed('#searchRecent')], ['true', 'false']);
+    await page.click('#searchRecent');
+    await until(async () => (await found()).join('|') === 'lien|Lien du cours|Offre de novembre', 'par date');
+    assert.match(await page.textContent('#searchResults .result .r-where'), /\d/, 'la date du mail');
+    await page.fill('#search', '');
+    await until(async () => (await found()).join('|') === 'lien|Lien du cours|Offre de novembre', 'rien de tapé : les derniers mails');
+    // a folder chosen in the explorer holds no mail: the filter looks everywhere, and says so
+    await page.evaluate(() => setScope('Projets'));
+    await page.fill('#search', 'lien');
+    await until(async () => (await found()).length === 3, 'les mails malgré le dossier choisi');
+    assert.strictEqual(await shown('#searchScope'), false);
+    // the search by meaning has neither filter
+    await page.click('#searchSense');
+    assert.deepStrictEqual([await pressed('#searchMails'), await pressed('#searchRecent'), await pressed('#searchSense')], ['false', 'false', 'true']);
+    await page.click('#searchMails');
+    assert.deepStrictEqual([await pressed('#searchMails'), await pressed('#searchSense')], ['true', 'false']);
+    // a tag clicked in a note is looked for everywhere, not in the mails
+    await page.evaluate(() => { setScope(''); searchFor('#projet'); });
+    await until(async () => (await found()).includes('Delta'), 'l\'étiquette dans les notes');
+    assert.strictEqual(await pressed('#searchMails'), 'false');
+    await page.evaluate(() => { document.querySelector('#search').value = ''; runSearch(); });
 
     step = 'carte';
     await page.click('#btnGraph');

@@ -15,6 +15,7 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 - **Rappels** avant un rendez-vous, le matin, et la veille d'un contrôle.
 - **Rendez-vous dans tes mails** : avec « Apprendre de mes mails » activé, Cortex les ajoute à ton agenda quand il est sûr, sinon il te les propose. Il vérifie d'abord tes autres agendas.
 - **Tes mails se lisent bien** : l'expéditeur en tête, des liens courts qui disent où ils mènent, l'ancien message replié. Sur le PC et le téléphone, même pour les mails déjà reçus.
+- **Retrouver un mail** : un objet identique à ta recherche passe devant, et un mail récent avant un ancien. Boutons « Mails » et « Plus récents d'abord » sous la recherche, sur le PC et le téléphone.
 - **Lire plus tard** garde une page web dans tes notes. **Bilan de la semaine** le dimanche.
 - **Santé de Cortex** dit ce qui marche, ce qui est en panne et comment le réparer.
 

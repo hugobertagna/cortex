@@ -281,6 +281,9 @@
   .nrow { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 12px 0 4px; }
   .nhead { margin: 0; font-size: 13px; font-weight: 600; color: var(--fg2); }
   .nrow button { min-height: 40px; padding: 6px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--fg); font: inherit; font-size: 14px; }
+  .nfilters { justify-content: flex-start; margin: 8px 0 0; }
+  .nfilters button { min-width: 44px; }
+  .nfilters button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
   .nlist { display: flex; flex-direction: column; gap: 8px; }
   .nitem { display: flex; flex-direction: column; gap: 2px; width: 100%; min-height: 48px; text-align: left; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); color: var(--fg); font: inherit; }
   .nitem b { font-size: 15px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -379,6 +382,7 @@
 <section id="notes" aria-label="Notes" hidden>
   <div id="nfind">
     <input id="nq" type="search" placeholder="Chercher dans mes notes" aria-label="Chercher dans mes notes, mails et agenda" autocomplete="off" enterkeyhint="search">
+    <div class="nrow nfilters" role="group" aria-label="Filtres de la recherche"><button type="button" id="nmails" aria-pressed="false">Mails</button><button type="button" id="nrecent" aria-pressed="false">Plus récents d'abord</button></div>
     <div class="nrow"><h2 id="nhead" class="nhead" aria-live="polite">Modifiées récemment</h2><button type="button" id="ntoday">Journal du jour</button></div>
     <div id="nlist" class="nlist"></div>
     <p class="dnote">La case du bas ajoute une note rapide à ton journal du jour, à l'écrit, au micro ou en photo (un tableau, un polycopié : le texte de la case en devient la légende). Un lien collé garde la page pour la lire plus tard.</p>
