@@ -311,6 +311,36 @@ const privacy = readme.slice(readme.indexOf('Les mises à jour ne contactent que
 assert.ok(/latest\.yml/.test(privacy.split('\n')[0]) && /githubusercontent\.com/.test(privacy.split('\n')[0]), 'README : une vérification lit latest.yml sur les serveurs de fichiers de GitHub');
 assert.ok(!/au téléchargement, les serveurs de fichiers/.test(readme));
 
+// --- the window shows the server's page (no bridge, no band): the application itself says it (a Windows notification,
+// the menu of the icon near the clock, Fichier → « Chercher les mises à jour… »)
+{
+  const feed = { type: 'available', version: '1.9.1', notes: '- **Accueil** plus clair', url: U.RELEASES_PAGE + '/tag/v1.9.1' };
+  const s0 = U.initial({ mode: 'installed', current: '1.9.0' });
+  assert.strictEqual(U.appItemOf(s0), null, 'rien de nouveau : pas de ligne');
+  assert.strictEqual(U.noticeOf(s0), null);
+  const s1 = U.next(s0, feed);
+  assert.deepStrictEqual(U.appItemOf(s1), { act: 'download', label: 'Mettre à jour vers Cortex 1.9.1…', enabled: true });
+  assert.strictEqual(U.noticeOf(s1).title, 'Cortex 1.9.1 est disponible');
+  assert.strictEqual(U.noticeOf(U.next(s1, { type: 'checking' })), null);
+  assert.strictEqual(U.noticeOf(U.next(U.next(s1, { type: 'checking' }), feed)).key, U.noticeOf(s1).key, 'la vérification de toutes les 6 h : même clé, pas redite');
+  const later = U.next(s1, { type: 'later' });
+  assert.strictEqual(U.noticeOf(later), null, '« Plus tard » : plus de notification');
+  assert.strictEqual(U.appItemOf(later).act, 'download', '« Plus tard » : la ligne du menu reste');
+  const s2 = U.next(U.next(s1, { type: 'download' }), { type: 'progress', percent: 40.7 });
+  assert.deepStrictEqual(U.appItemOf(s2), { act: null, label: 'Téléchargement de Cortex 1.9.1… 40 %', enabled: false });
+  assert.strictEqual(U.noticeOf(s2), null);
+  const failed = U.next(s2, { type: 'error', error: new Error('sha512 checksum mismatch') });
+  assert.match(U.noticeOf(failed).title, /pas pu être téléchargé/);
+  assert.notStrictEqual(U.noticeOf(failed).key, U.noticeOf(s1).key, 'un échec après le clic se dit');
+  const s3 = U.next(s2, { type: 'downloaded', version: '1.9.1' });
+  assert.strictEqual(U.appItemOf(s3).act, 'install');
+  assert.match(U.noticeOf(s3).title, /1\.9\.1 est prêt/);
+  const p = U.next(U.initial({ mode: 'portable', current: '1.9.0' }), feed);
+  assert.strictEqual(U.appItemOf(p).act, 'open', 'portable : la page des versions, rien de téléchargé');
+  assert.strictEqual(U.appItemOf(U.next(U.initial({ mode: 'source', current: '1.9.0' }), feed)), null);
+  assert.strictEqual(U.noticeOf(U.next(U.initial({ mode: 'source', current: '1.9.0' }), feed)), null);
+}
+
 // --- electron/main.js and preload.js: what the page may call, and how
 const main = read('electron/main.js');
 const preload = read('electron/preload.js');
@@ -337,9 +367,13 @@ assert.ok(allowed.some((a) => (U.RELEASES_PAGE + '/tag/v1.9.0').startsWith(a)));
 assert.ok(!allowed.some((a) => 'https://github.com/hugobertagna/cortex/issues'.startsWith(a)));
 // « Redémarrer pour installer »: the window closes first; « Rester » keeps Cortex open and installs nothing
 assert.ok(/installing = true;\s*\n\s*if \(win\) win\.close\(\)/.test(main));
+// the server's page in the window gets no bridge: told by the application, from its own page never twice
+assert.ok(/if \(!win \|\| win\.isDestroyed\(\) \|\| !isBrain\(win\.webContents\.getURL\(\)\)\) return;/.test(main.slice(main.indexOf('function noticeUpd'))), 'notification seulement quand la fenêtre montre la page du serveur');
+assert.ok(/if \(upd !== before\) \{ sendUpd\(\); noticeUpd\(\); \}/.test(main));
+assert.ok(main.includes("label: 'Chercher les mises à jour…'") && main.includes('update: updates.appItemOf(upd)'));
 assert.ok(/else if \(installing\) \{ installing = false; sendUpd\(\); \}/.test(main), '« Rester » : le bouton de la bande revient');
 // « Mettre à jour » during a check: accepted (canDownload), after the check
-const dl = main.slice(main.indexOf("ipcMain.handle('cortex:updates-download'"));
+const dl = main.slice(main.indexOf('async function downloadUpd'));
 assert.ok(/!updates\.canDownload\(upd\)\) return false;[^\n]*\n\s*if \(upd\.phase === 'checking'\) await checking;[^\n]*\n\s*if \(upd\.phase !== 'available'\) return false;/.test(dl), 'un clic pendant une vérification attend sa fin');
 assert.ok(/setUpd\(\{ type: 'checking', manual \}\)/.test(main), '« Chercher maintenant » est une vérification manuelle');
 assert.ok(/if \(installing && updater\) \{[\s\S]*?updater\.quitAndInstall\(true, true\)/.test(main));
