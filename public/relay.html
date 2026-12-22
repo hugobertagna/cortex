@@ -19,8 +19,10 @@
     #relayList label, .relay-login { display: flex; gap: 8px; align-items: baseline; font-size: 13.5px; }
     #relayList label small { display: block; color: var(--fg3); font-size: 12px; }
     #relayList label small.err { color: var(--crit); }
-    #relayOutlook, #relayEmpty { margin: 0; font-size: 13px; color: var(--fg2); }
-    #relayAgain { margin-left: 8px; }
+    #relayOutlook, #relayEmpty { margin: 0; font-size: 13px; color: var(--fg2); line-height: 1.45; }
+    #relayOutlook { display: flex; gap: 12px; align-items: center; justify-content: space-between; }
+    #relayAgain { flex: none; }
+    #relayLooked { margin: 0; font-size: 12.5px; color: var(--fg); }
     .relay-foot { display: flex; gap: 8px; align-items: center; margin-top: auto; }
     #relayStatus { margin-right: auto; font-size: 12.5px; color: var(--fg2); }
     #relayStatus.err { color: var(--crit); }
@@ -36,7 +38,8 @@
   <h1>Copies de ce PC · <span id="relayPc"></span></h1>
   <p class="relay-intro" id="relayIntro">Ce PC peut envoyer à ton Cortex ce qui n'existe que chez lui, tant que l'appli Cortex est lancée. Coche ce qu'il doit copier.</p>
   <div id="relayList" role="group" aria-labelledby="relayIntro"></div>
-  <p id="relayOutlook" hidden>Ouvre Outlook pour choisir les boîtes à copier.<button type="button" id="relayAgain">Regarder à nouveau</button></p>
+  <div id="relayOutlook" hidden><span id="relayOutlookText"></span><button type="button" id="relayAgain">Regarder à nouveau</button></div>
+  <p id="relayLooked" role="status" hidden></p>
   <p id="relayEmpty" hidden></p>
   <label class="relay-login" id="relayLoginRow" hidden><input type="checkbox" id="relayLogin"> Démarrer Cortex avec Windows (les copies tournent sans y penser)</label>
   <p class="relay-note" id="relayNote" hidden>Les fichiers « en ligne uniquement » ne sont jamais téléchargés. Les anciennes tâches planifiées de ce PC (« Cortex - OneDrive ecole », « Cortex - Outlook du PC ») sont retirées pour ce que tu actives.</p>

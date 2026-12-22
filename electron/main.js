@@ -561,12 +561,8 @@ const outlookInstalled = () => new Promise((resolve) => {
 async function relayFind({ probe = true } = {}) {
   const installed = await outlookInstalled();
   const found = RelayClient.detect({ outlookInstalled: installed });
-  const outlook = { installed, open: false, addresses: [], known: [] };
-  if (installed && probe) {
-    const r = await RelayClient.outlookRunner({ dir: relayDir() })('Probe');
-    try { if (r.code === 0) { outlook.open = true; outlook.addresses = [].concat(JSON.parse(r.out.trim().split(/\r?\n/).pop()).addresses || []).map((a) => String(a).toLowerCase()); } } catch { /* not an answer: as closed */ }
-  }
-  return { onedrive: found.onedrive, outlook };
+  const seen = installed && probe ? await RelayClient.outlookRunner({ dir: relayDir() })('Probe') : null;
+  return { onedrive: found.onedrive, outlook: RelayApp.outlookSeen({ installed, probe: seen }) };
 }
 async function relayState() {
   const found = await relayFind();
