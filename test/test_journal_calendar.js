@@ -293,8 +293,9 @@ const skip = (why) => {
     await m.waitForSelector('#dmonth [data-day="2026-12-15"] .mk.ex');
     await m.screenshot({ path: path.join(scratch, 'journal-cal-telephone.png') });
     const files = fs.readdirSync(path.join(vaultDir, 'Journal')).sort();
-    await m.click('#dmonth [data-day="2026-12-22"]'); // no note: said, never created
-    await m.waitForFunction(() => document.querySelector('#toast')?.textContent.includes('Pas de note du jour le 22 décembre'));
+    const other = new Date().toDateString() === new Date(2026, 11, 22).toDateString() ? 23 : 22; // never today: today opens the quick note
+    await m.click(`#dmonth [data-day="2026-12-${other}"]`); // no note: said, never created
+    await m.waitForFunction((d) => document.querySelector('#toast')?.textContent.includes(`Pas de note du jour le ${d} décembre`), other);
     assert.deepStrictEqual(fs.readdirSync(path.join(vaultDir, 'Journal')).sort(), files, 'the phone creates no note of another day');
     await m.click('#dmonth [data-day="2026-12-01"]');
     await m.waitForFunction(() => window.history.state?.note === 'Journal/2026-12-01');
