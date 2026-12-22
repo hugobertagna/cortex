@@ -5,6 +5,7 @@
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
+const { spawnSync } = require('child_process');
 const [repo, scratch] = require('./env').args;
 const term = require(path.join(repo, 'lib', 'term'));
 
@@ -88,10 +89,30 @@ delete process.env.ANTHROPIC_AUTH_TOKEN;
     const html = fs.readFileSync(path.join(repo, 'public', 'index.html'), 'utf8');
     assert.match(html, /Ouvrir quand même/);
     assert.match(html, /Ouvrir dans un dossier neutre/);
+    // un processus qui sort avec des terminaux ouverts s'arrête (electron/server-proc.js) : sous Windows, fermer les
+    // consoles pendant la sortie le bloquait pour toujours
+    leavesWithShells();
+    // la fermeture du serveur attend la fin des shells
+    await srv.close();
+    for (const id of started) assert.throws(() => term.input(id, 'x'), /Session terminée/, 'un shell vit encore');
     console.log('term trust: OK');
   } catch (e) { console.error(e); process.exitCode = 1; } finally {
-    for (const id of started) term.kill(id);
-    srv.close(); srv.server.closeAllConnections?.();
-    setTimeout(() => process.exit(process.exitCode || 0), 200);
+    const closed = srv.close();
+    srv.server.closeAllConnections?.();
+    await closed;
   }
 })();
+
+function leavesWithShells() {
+  const code = `
+    const term = require(process.argv[1] + '/lib/term');
+    require(process.argv[1] + '/server').startServer({ vaultDir: process.argv[2], port: 0, fallbackPort: false, log: () => {} }).then(async (srv) => {
+      process.on('exit', () => srv.close({ exiting: true }));
+      const ids = [1, 2, 3, 4, 5].map(() => term.start({ cwd: process.argv[2] }).id);
+      // chaque shell a écrit quelque chose : sa console est ouverte et lue
+      for (const id of ids) await new Promise((ok) => term.attach(id, term.TOKEN, { on() {} }, { writeHead() {}, write: ok, end: ok }));
+      setImmediate(() => process.exit(0)); // node-pty tient alors les cinq pour ouverts : une fermeture part tout de suite
+    });`;
+  const r = spawnSync(process.execPath, ['-e', code, repo, vaultDir], { env: { ...process.env, CORTEX_DATA_DIR: path.join(root, 'data-sortie') }, encoding: 'utf8', timeout: 30e3 });
+  assert.strictEqual(r.status, 0, `le processus ne s'arrête pas : ${r.error || ''} ${r.stderr}`);
+}

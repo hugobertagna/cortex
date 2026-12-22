@@ -920,7 +920,9 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
           server, url, port: PORT, vault, accounts, actions,
           token: LOCAL_TOKEN, // the application sets it as its cookie (electron/main.js); the tests send it
           bootUrl, // the address that sets it once in a browser (npm run serve, --open)
-          close: () => { term.killAll(); watcher.close(); accounts.stopWatch(); onedrive?.stop(); server.close(); clearInterval(expiryTimer); localAuth.removeToken(PORT, LOCAL_TOKEN); ocrQueue.stop(); ocr.store.flush(); if (ooEditor) ooEditor.then((e) => e.close(), () => {}); },
+          // resolves when the shells of the terminal are over: awaited before leaving the process (lib/term.js, kill).
+          // exiting: called from the process 'exit' event, where nothing can be awaited.
+          close: ({ exiting = false } = {}) => { const shells = exiting ? term.killAtExit() : term.killAll(); watcher.close(); accounts.stopWatch(); onedrive?.stop(); server.close(); clearInterval(expiryTimer); localAuth.removeToken(PORT, LOCAL_TOKEN); ocrQueue.stop(); ocr.store.flush(); if (ooEditor) ooEditor.then((e) => e.close(), () => {}); return Promise.resolve(shells).then(() => {}); },
         });
       };
       // mode serveur : la vue du Chrome du serveur (lib/desktop-view.js), même porte d'entrée que le reste
