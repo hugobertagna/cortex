@@ -14,6 +14,7 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 - **Près de l'horloge** : fermer la fenêtre garde Cortex ouvert. Ctrl+Alt+Espace ajoute une tâche ou une note depuis n'importe quelle application.
 - **Rappels** avant un rendez-vous, le matin, et la veille d'un contrôle.
 - **Rendez-vous dans tes mails** : avec « Apprendre de mes mails » activé, Cortex les ajoute à ton agenda quand il est sûr, sinon il te les propose. Il vérifie d'abord tes autres agendas.
+- **Tes mails se lisent bien** : l'expéditeur en tête, des liens courts qui disent où ils mènent, l'ancien message replié. Sur le PC et le téléphone, même pour les mails déjà reçus.
 - **Lire plus tard** garde une page web dans tes notes. **Bilan de la semaine** le dimanche.
 - **Santé de Cortex** dit ce qui marche, ce qui est en panne et comment le réparer.
 
