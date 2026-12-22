@@ -141,6 +141,14 @@ const cases = {
     r.mailDrop(name); assert.deepStrictEqual(r.unsent(), []);
   },
 
+  async 'une boîte que le script n’a pas pu lire se dit au serveur'() {
+    const told = [];
+    const call = async (m, p, { json } = {}) => { told.push([p, json]); return { status: 200, json: { mails: [] } }; };
+    const run = async (mode) => ({ code: 0, out: JSON.stringify(mode === 'Probe' ? { open: true, addresses: [MB, 'b@ecole.fr'] } : { unread: ['b@ecole.fr'] }) });
+    const r = await client.outlookPass({ call, id: ID, run, dir: path.join(base, 'illisible') });
+    assert.strictEqual(r.ok, false); assert.match(r.detail, /b@ecole\.fr/);
+    assert.strictEqual(told.find(([p]) => p.endsWith('/outlook/done'))[1].ok, false);
+  },
   async 'le script dit quel Outlook est ouvert, sans jamais en ouvrir un'() {
     const real = fs.readFileSync(path.join(repo, 'lib', 'win', 'outlook-relay.ps1'), 'utf8');
     assert.ok(!/New-Object\s+-ComObject|Start-Process|CreateInstance/i.test(real), "le script n'ouvre jamais Outlook");
@@ -170,7 +178,8 @@ function New-Box($address) {
   $items = [pscustomobject]@{ mail = $m }; $items | Add-Member ScriptMethod Restrict { param($f) , @($this.mail) }
   $none = [pscustomobject]@{}; $none | Add-Member ScriptMethod Restrict { param($f) , @() }
   $store = [pscustomobject]@{ inbox = [pscustomobject]@{ Items = $items }; sent = [pscustomobject]@{ Items = $none } }
-  $store | Add-Member ScriptMethod GetDefaultFolder { param($i) if ($i -eq 6) { $this.inbox } else { $this.sent } }
+  $store | Add-Member NoteProperty broken ($address -eq $env:FAKE_BROKEN)
+  $store | Add-Member ScriptMethod GetDefaultFolder { param($i) if ($this.broken) { throw 'ferme' } if ($i -eq 6) { $this.inbox } else { $this.sent } }
   [pscustomobject]@{ SmtpAddress = $address; DeliveryStore = $store }
 }
 $ns = [pscustomobject]@{ Accounts = @($env:FAKE_BOXES -split ',' | Where-Object { $_ } | ForEach-Object { New-Box $_ }) }
@@ -194,6 +203,13 @@ $ol | Add-Member ScriptMethod CreateItem { param($k) $x = [pscustomobject]@{ Sub
       assert.strictEqual(rec.subject, 'Pour ' + MB); assert.deepStrictEqual(rec.to, [{ name: 'Moi', address: MB }]); assert.strictEqual(rec.from.address, 'prof@ecole.fr');
       await run('Read'); assert.deepStrictEqual(lots().map((l) => l.length), boxes.map(() => 1), 'un mail déjà lu ne revient pas');
     }
+    // une boîte qu'Outlook n'ouvre pas : dite, jamais « à jour » ; l'autre est lue quand même
+    process.env.FAKE_BROKEN = 'b@ecole.fr';
+    const halfDir = path.join(base, 'ps-moitie'); const half = client.outlookRunner({ dir: halfDir, script });
+    const got = await half('Read'); assert.strictEqual(got.code, 0, got.out);
+    assert.deepStrictEqual(JSON.parse(got.out.trim().split(/\r?\n/).pop()), { unread: ['b@ecole.fr'] });
+    assert.deepStrictEqual(fs.readdirSync(path.join(halfDir, 'out')), [MB]);
+    delete process.env.FAKE_BROKEN;
     const dir = path.join(base, 'ps2'); fs.mkdirSync(path.join(dir, 'outbox'), { recursive: true });
     fs.writeFileSync(path.join(dir, 'outbox', '1.json'), JSON.stringify({ from: MB, to: ['x@y.fr'], subject: 'Été', body: 'b', send: true }));
     fs.writeFileSync(path.join(dir, 'outbox', '2.json'), JSON.stringify({ from: 'absent@ecole.fr', to: ['x@y.fr'], subject: 's', body: 'b', send: true }));

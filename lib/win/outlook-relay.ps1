@@ -3,7 +3,8 @@
 # ASCII only: Windows PowerShell 5.1 reads a script without BOM in the code page of the PC.
 #   -Mode Probe : prints {"open":true,"addresses":[...]} ; exit code 3 when the classic Outlook does not answer, with
 #                 {"open":false,"classic":...,"newOutlook":...}: which Outlook programs run in this session
-#   -Mode Read  : the new mails of each mailbox -> <Base>\out\<address>\<time>.jsonl (state in <Base>\state.json)
+#   -Mode Read  : the new mails of each mailbox -> <Base>\out\<address>\<time>.jsonl (state in <Base>\state.json) ;
+#                 prints {"unread":[...]}: the mailboxes Outlook did not open, told to the server, never silent
 #   -Mode Send  : each <Base>\outbox\<name>.json is sent (or kept as a draft) by Outlook ; <name>.result.json = {ok, detail}
 # Outlook is never started by this script (no surprise window): closed means exit code 3.
 param(
@@ -68,9 +69,10 @@ if ($Mode -eq 'Read') {
   # the two labels Cortex shows, written without accents in this file
   $inboxLabel = 'Bo' + [char]0xEE + 'te de r' + [char]0xE9 + 'ception'
   $sentLabel = 'Envoy' + [char]0xE9 + 's'
+  $unread = @()
   foreach ($box in @(Get-Mailboxes)) {
     $address = $box.address
-    try { $store = $box.account.DeliveryStore } catch { continue }
+    try { $store = $box.account.DeliveryStore; [void]$store.GetDefaultFolder(6) } catch { $unread += $address; continue }
     $st = $state[$address]
     $keys = New-Object 'System.Collections.Generic.HashSet[string]'
     if ($st -and $st.keys) { foreach ($k in $st.keys) { [void]$keys.Add($k) } }
@@ -108,6 +110,7 @@ if ($Mode -eq 'Read') {
     $state[$address] = @{ since = $newest.ToString('o'); keys = @($keys) | Select-Object -Last 5000 }
   }
   [IO.File]::WriteAllText($stateFile, ($state | ConvertTo-Json -Depth 5 -Compress), $utf8)
+  [Console]::Out.WriteLine((@{ unread = @($unread) } | ConvertTo-Json -Compress))
   exit 0
 }
 
