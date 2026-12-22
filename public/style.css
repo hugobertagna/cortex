@@ -1678,7 +1678,7 @@ body.drop-pdf::after { content: 'Dépose le PDF pour l\'ajouter au cerveau'; pos
 
 /* the accent tile: links, the date in big, the ribbon, the summary, the bar « Ajouter… » and its options over the tiles below */
 .t-hero { background: var(--accent); color: var(--on-accent); border-color: transparent; overflow: visible; container-type: inline-size; gap: 8px; padding: 14px 18px 16px; }
-.t-hero:focus-within, .t-hero:has(.dash-add.pick) { z-index: 5; } /* .pick: the date is chosen in #dashPop, the focus out of the tile */
+.t-hero:focus-within, .t-hero:has(.dash-add.pick, .added.show) { z-index: 5; } /* .pick: the date is chosen in #dashPop, the focus out of the tile */
 .t-hero .dash-links { display: flex; flex-wrap: wrap; gap: 0; margin: 0 -7px; }
 .t-hero .link-btn { color: var(--on-accent); font-size: 12px; font-weight: 500; padding: 3px 7px; border-radius: 9px; }
 .t-hero .link-btn:hover { background: color-mix(in srgb, currentColor 12%, transparent); color: var(--on-accent); }
@@ -1714,8 +1714,13 @@ body.drop-pdf::after { content: 'Dépose le PDF pour l\'ajouter au cerveau'; pos
 .t-hero .dash-add .btn-primary:not(:disabled) { background: var(--accent); color: var(--on-accent); }
 .t-hero .dash-add .btn-primary { border-radius: 13px; padding: 7px 15px; }
 .t-hero .dash-add :focus-visible { outline-color: var(--accent) !important; }
-.dash-add-opts { position: absolute; left: 0; right: 0; top: calc(100% + 8px); z-index: 2; background: var(--st-pill); color: var(--st-pill-fg); border: 0; border-radius: 17px; padding: 10px 12px; box-shadow: 0 20px 44px -10px var(--st-shadow); visibility: hidden; }
-.dash-add:focus-within .dash-add-opts, .dash-add.pick .dash-add-opts { visibility: visible; }
+/* under the bar, over the tiles: the confirmation of the last add (public/added.js), then the options */
+.dash-add-under { position: absolute; left: 0; right: 0; top: calc(100% + 8px); z-index: 2; pointer-events: none; }
+.dash-add-under > * { pointer-events: auto; }
+#dashAdded { --ad-bg: var(--st-pill); --ad-fg: var(--st-pill-fg); --ad-ok: var(--st-mint); --ad-ok-fg: var(--st-mint-fg); --ad-bad: var(--danger); }
+#dashAdded.show { margin-bottom: 8px; box-shadow: 0 20px 44px -10px var(--st-shadow); }
+.dash-add-opts { background: var(--st-pill); color: var(--st-pill-fg); border: 0; border-radius: 17px; padding: 10px 12px; box-shadow: 0 20px 44px -10px var(--st-shadow); visibility: hidden; }
+.dash-add:not(.quiet):focus-within .dash-add-opts, .dash-add.pick .dash-add-opts { visibility: visible; } /* .quiet: just added, the tiles below stay in sight until the next word */
 
 /* the tests: the countdown in big and warm, the subject, the same buttons */
 .t-exams #dashExams { flex: 1; }
@@ -1934,7 +1939,11 @@ button.day-head:hover .dnum { color: var(--accent); }
 
 /* the options of « Ajouter… » come down over the tiles, with a spring */
 .dash-add-opts { opacity: 0; transform: translateY(-10px) scale(.97); transform-origin: top; transition: transform .4s cubic-bezier(.3, 1.6, .5, 1), opacity .2s, visibility 0s .4s; }
-.dash-add:focus-within .dash-add-opts, .dash-add.pick .dash-add-opts { opacity: 1; transform: none; transition-delay: 0s; }
+.dash-add:not(.quiet):focus-within .dash-add-opts, .dash-add.pick .dash-add-opts { opacity: 1; transform: none; transition-delay: 0s; }
+
+/* what was just added, for a moment, in the week and the lists (--at: since when, a redraw does not start it again) */
+@keyframes st-fresh { 0%, 60% { background-color: color-mix(in srgb, var(--accent) 24%, transparent); box-shadow: inset 0 0 0 2px var(--accent); } }
+.fresh-add { animation: st-fresh 4s ease-out var(--at, 0ms); }
 
 /* a tab of a tile: its panel slides in from the side */
 .tile-panes > [data-pane]:not([hidden]) { animation: st-slide .3s cubic-bezier(.2, .9, .25, 1.12); }
@@ -1955,5 +1964,6 @@ button.day-head:hover .dnum { color: var(--accent); }
   .tile { transform: none !important; }
   .t-hero .link-btn:active, .tile-tabs button:active, .t-cards-acts button:active, .xacts button:active, .dash-more:active { transform: none; }
   .st-enter .tile, .st-enter .week > .day, .st-enter .rb, .st-enter .pbar i, .tcheck.ticked:checked, .tcheck.ticked:checked::after,
-  .tile-panes > [data-pane]:not([hidden]), .dh-dot, .rnow::before, .t-hero::before, .rb.next, .st-enter .rb.next, .t-week .ev.next::after { animation: none; }
+  .tile-panes > [data-pane]:not([hidden]), .dh-dot, .rnow::before, .t-hero::before, .rb.next, .st-enter .rb.next, .t-week .ev.next::after, .fresh-add { animation: none; }
+  .fresh-add { background-color: color-mix(in srgb, var(--accent) 24%, transparent); box-shadow: inset 0 0 0 2px var(--accent); }
 }

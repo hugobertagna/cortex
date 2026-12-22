@@ -300,6 +300,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   const chatRuns = new Map(); // chatId -> answers being written (AbortController), stopped by a deletion
   const actions = new actionsLib.Actions();
   const eventBusy = new Set(); // cards being written: a double click never writes the same event (or note) twice
+  const eventUndo = new Map(); // undo id -> the event just created from the home page, for « Annuler » (lib/routes/actions.js)
   // tasks added by the assistant: a brake, so that a runaway (or tricked) one cannot flood the list
   const tasksAdded = [];
   const tasksBrake = (now = Date.now(), max = 40) => {
@@ -690,7 +691,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     VAULT_DIR, REMOTE_ON, vault, previews, clients, broadcast, semantic, profile,
     profileChanged, accounts, mailActions, deducer, deduceChanged, runDeduce, learner, learnChanged, interviews, chats, remShown, sensor,
     checkProfile: () => checkProfile(profile, (o) => aiClaude.complete(o)), expenses, spending, mesDepenses, tricount, tricountCards,
-    chatGen, chatRuns, actions, eventBusy, actionsLog, remoteAuth, masterKey, onedrive, odMount, backup, push, relay, invite, odFile, odRead, listMounts, addMount, freshAgenda,
+    chatGen, chatRuns, actions, eventBusy, eventUndo, actionsLog, remoteAuth, masterKey, onedrive, odMount, backup, push, relay, invite, odFile, odRead, listMounts, addMount, freshAgenda,
     removeMount, machineName, send, readBody, serveVaultFile, allowedFile, resolveFile, localDate,
     today, fillTemplate, dailyBody, noteSummary, ooStatus, cloudOnly, fileCloudOnly, CLOUD_FILE, ASSET_EXT, ocrQueue, selfUpdate,
   };
