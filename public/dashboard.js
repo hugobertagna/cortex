@@ -14,6 +14,7 @@
     lessonsOpen: new Set(), // the days whose lessons are shown one by one
     exams: [], // the tests on screen, by data-x
     decks: [], // the decks of flashcards on screen, by data-deck
+    aside: [], // the decks set aside, by data-fc-back
     data: null, error: null, seq: 0, visible: false, stale: true,
     from: null, // first day shown (AAAA-MM-JJ); null: today
     rows: [], // the tasks on screen, by data-i
@@ -233,11 +234,15 @@
   const makeCards = (x) => askAssistant(S.cardsPrompt(x, today()));
 
   // ---------- flashcards: the decks of the notes (#flashcards), what waits today, « Réviser » ----------
+  // A deck set aside (« Mettre de côté »: a course that is over) is no longer in the list nor in the counts
+  // (lib/flashcards.js): the line under the list names it, « Reprendre » brings it back.
   function renderCards(f) {
     const decks = f?.decks || [];
-    $('#dashCardsBlock').classList.toggle('hidden', !decks.length);
+    const aside = f?.aside || [];
+    $('#dashCardsBlock').classList.toggle('hidden', !decks.length && !aside.length);
     st.decks = decks;
-    if (!decks.length) return;
+    st.aside = aside;
+    if (!decks.length && !aside.length) return;
     const waiting = f.due + f.fresh;
     $('#dashCardsCount').textContent = F.countText(waiting);
     $('#dashCardsAll').classList.toggle('hidden', !waiting || decks.length < 2);
@@ -245,8 +250,23 @@
       const n = d.due + d.fresh;
       return `<div class="xrow fcrow" data-deck="${i}"><span class="xwhen${n ? ' soon' : ''}">${n ? `${n} aujourd'hui` : 'à jour'}</span>`
         + `<div class="xbody"><span class="xtitle">${esc(d.name)}</span><span class="xdate">${esc(F.deckLine(d))}</span></div>`
-        + `<div class="xacts"><button type="button" class="btn-ghost small" data-fc-go${n ? '' : ' disabled'}>Réviser</button></div></div>`;
+        + `<div class="xacts"><button type="button" class="btn-ghost small" data-fc-go${n ? '' : ' disabled'}>Réviser</button>`
+        + `<button type="button" class="link-btn small" data-fc-aside aria-label="Mettre de côté le paquet ${esc(d.name)}">Mettre de côté</button></div></div>`;
     }).join('');
+    $('#dashCardsAside').classList.toggle('hidden', !aside.length);
+    $('#dashCardsAside').innerHTML = aside.length ? `${esc(F.asideText(aside.length))} : ` + aside.map((d, i) => `<span class="fcaside">${esc(d.name)} · `
+      + `<button type="button" class="link-btn small" data-fc-back="${i}" aria-label="Reprendre le paquet ${esc(d.name)}">Reprendre</button></span>`).join(', ') : '';
+  }
+  // the answer is the new list: drawn at once, the focus on what undoes the click (the row or the line just left)
+  async function setAside(d, on) {
+    try {
+      const f = await api('/api/flashcards/aside', { method: 'POST', body: { deck: d.key, aside: on } });
+      if (st.data) st.data.flashcards = f;
+      renderCards(f);
+      const i = (on ? st.aside : st.decks).findIndex((k) => k.key === d.key);
+      (on ? $(`#dashCardsAside [data-fc-back="${i}"]`) : $(`#dashCards [data-deck="${i}"] [data-fc-aside]`))?.focus();
+      toast(on ? `« ${d.name} » est mis de côté : il n'est plus proposé, « Reprendre » le ramène.` : `« ${d.name} » est de nouveau proposé.`, 4000);
+    } catch (err) { toastError(err); load(); }
   }
 
   // ---------- « À lire » : the 5 pages kept last (« Lire plus tard/ »), a click opens the note ----------
@@ -646,6 +666,10 @@
     const go = t.closest('[data-fc-go]');
     if (go) { const d = st.decks[go.closest('[data-deck]').dataset.deck]; return d && openReview(d.key, d.name); }
     if (t.closest('#dashCardsAll')) return openReview(null, '');
+    const put = t.closest('[data-fc-aside]');
+    if (put) { const d = st.decks[put.closest('[data-deck]').dataset.deck]; return d && setAside(d, true); }
+    const back = t.closest('[data-fc-back]');
+    if (back) { const d = st.aside[back.dataset.fcBack]; return d && setAside(d, false); }
     const ev = t.closest('[data-ev]'); if (ev) return e.ctrlKey || e.metaKey ? openNote(ev.dataset.ev) : openEvent(ev);
     const note = t.closest('[data-note]'); if (note) return openNote(note.dataset.note);
     const more = t.closest('[data-more]');

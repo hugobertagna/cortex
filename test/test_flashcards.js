@@ -1,11 +1,13 @@
 // Flashcards with spaced repetition (lib/flashcards.js): the format of the Obsidian plugin « Spaced Repetition »
 // read and written in the notes, the algorithm, a planning written without touching anything else, the decks of
-// the folder of notes only, the routes (the assistant never reviews), and what the assistant is told about them.
+// the folder of notes only, a deck set aside and taken back (.cortex.json, the home page and the phone in Chromium),
+// the routes (the assistant never reviews), and what the assistant is told about them.
+/* global document, CortexTheme -- dans page.evaluate, côté page */
 const fs = require('fs');
 const path = require('path');
 const assert = require('assert');
 const { spawn } = require('child_process');
-const [repo, scratch] = require('./env').args;
+const { args: [repo, scratch], browserTrust } = require('./env');
 const F = require(repo + '/lib/flashcards');
 const { Vault } = require(repo + '/lib/vault');
 const { CloudCheck } = require(repo + '/lib/cloud');
@@ -256,6 +258,74 @@ assert.ok(vault.notes.has('@cours/Autre'), 'the plugged folder is read by the br
   // what is left (2): one deck alone may take it, « Tout réviser » takes it in turn
   assert.strictEqual(F.session(v, TODAY, 'allemand', { limit: 2 }).cards.length, 2);
   assert.deepStrictEqual(F.session(v, TODAY, null, { limit: 2 }).cards.filter((c) => c.isNew).map((c) => c.deck).sort(), ['allemand', 'anglais']);
+
+  // ---------- a deck set aside (« Mettre de côté »): no longer proposed, until « Reprendre » ----------
+  // kept in the folder of notes' .cortex.json (synced: the same on every PC and on the phone), never in a note
+  const cfgFile = path.join(dir, '.cortex.json');
+  const cfg = () => JSON.parse(fs.readFileSync(cfgFile, 'utf8'));
+  const notesText = () => ['Allemand', 'Anglais', 'Maths'].map((n) => fs.readFileSync(path.join(dir, 'Fiches', n + '.md'), 'utf8'));
+  const notes0 = notesText();
+  assert.deepStrictEqual(d.aside, [], 'nothing set aside yet');
+  assert.ok(!fs.existsSync(cfgFile), 'reading writes nothing');
+  fs.writeFileSync(cfgFile, JSON.stringify({ mounts: [{ name: '@x', at: { machine: 'm', path: 'D:/x' } }], serverUrl: 'https://exemple.test' }, null, 2) + '\n');
+  assert.deepStrictEqual(F.setAside(v, 'Allemand', true), ['allemand'], 'the key of the deck, whatever its case');
+  assert.deepStrictEqual(cfg(), { mounts: [{ name: '@x', at: { machine: 'm', path: 'D:/x' } }], serverUrl: 'https://exemple.test', flashcards: { aside: ['allemand'] } }, 'the rest of the file kept');
+  assert.deepStrictEqual(notesText(), notes0, 'the notes untouched: the tag stays, Obsidian sees no difference');
+  const a = F.due(v, TODAY);
+  assert.deepStrictEqual(a.decks.map((k) => [k.key, k.due, k.fresh, k.unseen]), [['anglais', 1, 2, 2], ['maths', 1, 3, 3]], 'no longer in the list');
+  assert.deepStrictEqual(a.aside, [{ key: 'allemand', name: 'Allemand', total: 30 }]);
+  assert.deepStrictEqual([a.total, a.due, a.fresh], [7, 2, 5], 'nor counted for today');
+  assert.deepStrictEqual(F.session(v, TODAY).cards.map((c) => c.deck).filter((k) => k === 'allemand'), [], 'nor in « Tout réviser »');
+  assert.strictEqual(F.session(v, TODAY).cards.length, 7, "the day's new cards go to the decks that stay");
+  assert.strictEqual(F.session(v, TODAY, 'allemand').cards.length, 0, 'nor by itself');
+  assert.strictEqual(F.activeCards(v).length, 7);
+  assert.strictEqual(F.allCards(v).length, 37, 'its cards are still there');
+  // a second one, the list sorted (the same file whatever the order of the clicks); twice: once
+  assert.deepStrictEqual(F.setAside(v, 'maths', true), ['allemand', 'maths']);
+  assert.deepStrictEqual(F.setAside(v, 'allemand', true), ['allemand', 'maths']);
+  assert.deepStrictEqual(F.due(v, TODAY).aside.map((k) => k.key), ['allemand', 'maths']);
+  // another PC took one back (OneDrive brought its file): seen without restarting
+  fs.writeFileSync(cfgFile, JSON.stringify({ ...cfg(), flashcards: { aside: ['maths'] } }, null, 2) + '\n');
+  assert.deepStrictEqual(F.due(v, TODAY).decks.map((k) => k.key), ['allemand', 'anglais']);
+  // « Reprendre »: back as before, and the key leaves the file with its last deck
+  assert.deepStrictEqual(F.setAside(v, 'maths', false), []);
+  assert.deepStrictEqual(cfg(), { mounts: [{ name: '@x', at: { machine: 'm', path: 'D:/x' } }], serverUrl: 'https://exemple.test' });
+  assert.deepStrictEqual(F.due(v, TODAY), { ...d, aside: [] });
+  assert.strictEqual(F.session(v, TODAY).cards.length, 22);
+  // a deck that does not exist: 404, nothing written; taking back an unknown one is fine (its notes may be gone)
+  const before = fs.readFileSync(cfgFile, 'utf8');
+  assert.throws(() => F.setAside(v, 'chimie', true), (e) => e.status === 404);
+  assert.throws(() => F.setAside(v, null, true), (e) => e.status === 400);
+  assert.deepStrictEqual(F.setAside(v, 'chimie', false), []);
+  assert.strictEqual(fs.readFileSync(cfgFile, 'utf8'), before);
+  // what another PC, or anyone who can write in a shared folder of notes, wrote there: only a list of short texts
+  fs.writeFileSync(cfgFile, JSON.stringify({ flashcards: { aside: ['MATHS', 7, null, { a: 1 }, 'x'.repeat(300), 'maths', 'disparu'] } }));
+  const odd = F.due(v, TODAY);
+  assert.deepStrictEqual([odd.decks.map((k) => k.key), odd.aside.map((k) => k.key)], [['allemand', 'anglais'], ['maths']], 'a deck that is gone is not listed');
+  fs.writeFileSync(cfgFile, JSON.stringify({ flashcards: 'oui' }));
+  assert.deepStrictEqual(F.due(v, TODAY).aside, []);
+  // a file that cannot be read (half synced, a conflict): never written over, it holds the plugged folders too
+  fs.writeFileSync(cfgFile, '{ "mounts": [ {');
+  assert.deepStrictEqual(F.due(v, TODAY).aside, [], 'read as nothing set aside');
+  assert.throws(() => F.setAside(v, 'maths', true), (e) => e.status === 409);
+  assert.strictEqual(fs.readFileSync(cfgFile, 'utf8'), '{ "mounts": [ {');
+  fs.unlinkSync(cfgFile);
+  // no file yet: created with this key alone; #flashcards alone (« Général ») is a deck like the others
+  w('Fiches/Vrac.md', '#flashcards\nUn::1\n');
+  v.scan();
+  assert.deepStrictEqual(F.setAside(v, '', true), ['']);
+  assert.deepStrictEqual(cfg(), { flashcards: { aside: [''] } });
+  assert.deepStrictEqual(F.due(v, TODAY).aside, [{ key: '', name: 'Général', total: 1 }]);
+
+  // the week's review counts the cards of the decks that stay; the morning's reminder never counted any card
+  const weekly = require(repo + '/lib/weekly');
+  const at = new Date(TODAY + 'T18:00:00');
+  assert.strictEqual(weekly.forVault(v, { accounts: [] }, at).flashcards.dueNow, 2);
+  F.setAside(v, 'maths', true);
+  assert.deepStrictEqual(weekly.forVault(v, { accounts: [] }, at).flashcards, { dueNow: 1, nextWeek: 0, decks: [{ name: 'Anglais', dueNow: 1, nextWeek: 0 }] });
+  const reminders = require(repo + '/lib/reminders');
+  const morning = (now) => reminders.forVault(v, { accounts: [], settings: { ...reminders.DEFAULTS, on: true, morning: true, morningAt: '07:00' }, now }).filter((x) => x.kind === 'morning');
+  assert.deepStrictEqual(morning(new Date(TODAY + 'T06:00:00')), [], 'cards due, nothing else today: no summary');
 }
 
 // ---------- what the page says ----------
@@ -356,6 +426,32 @@ assert.deepStrictEqual(UI.GRADES.map((g) => g.id), F.GRADES, 'the page and the s
     assert.ok(eat.next.good > 3, 'a late card: its days count');
     const before = read('Anglais.md');
 
+    // ---------- a deck set aside: POST /api/flashcards/aside, the user only ----------
+    const cfgFile = path.join(vaultDir, '.cortex.json');
+    const refused = await api('/api/flashcards/aside', 'POST', { deck: 'disque', aside: true }, { 'X-Cortex-Chat': 'c1' });
+    assert.deepStrictEqual([refused.status, fs.existsSync(cfgFile)], [403, false], 'never the assistant');
+    assert.match(refused.error, /Seul l'utilisateur met un paquet de côté/);
+    for (const bad of [{ aside: true }, { deck: 'disque' }, { deck: 'disque', aside: 'oui' }, { deck: 7, aside: true }]) assert.strictEqual((await api('/api/flashcards/aside', 'POST', bad)).status, 400, JSON.stringify(bad));
+    assert.strictEqual((await api('/api/flashcards/aside', 'POST', { deck: 'chimie', aside: true })).status, 404);
+    assert.ok(!fs.existsSync(cfgFile), 'nothing written by a refusal');
+    const put = await api('/api/flashcards/aside', 'POST', { deck: 'disque', aside: true });
+    assert.deepStrictEqual([put.status, put.ok, put.decks.map((d) => d.key), put.aside], [200, true, ['anglais'], [{ key: 'disque', name: 'Disque', total: 1 }]], 'the answer is the new list');
+    assert.deepStrictEqual(JSON.parse(fs.readFileSync(cfgFile, 'utf8')), { flashcards: { aside: ['disque'] } });
+    assert.strictEqual(read('Disque.md'), '#flashcards/disque\nTerre::ronde\n', 'its note untouched');
+    const home = (await api('/api/dashboard')).flashcards;
+    assert.deepStrictEqual([home.decks.map((d) => d.key), home.due + home.fresh, home.aside.length], [['anglais'], 2, 1], 'the home page and the phone read the same');
+    assert.deepStrictEqual((await api('/api/flashcards/session')).cards.map((c) => c.deck).sort(), ['anglais', 'anglais']);
+    assert.strictEqual((await api('/api/flashcards/session?deck=disque')).cards.length, 0);
+
+    // ---------- the home page and the phone, in Chromium ----------
+    await inBrowser(srv);
+    if (process.exitCode) throw new Error('la page');
+
+    const back = await api('/api/flashcards/aside', 'POST', { deck: 'disque', aside: false });
+    assert.deepStrictEqual([back.status, back.decks.map((d) => d.key), back.aside], [200, ['anglais', 'disque'], []]);
+    assert.deepStrictEqual(JSON.parse(fs.readFileSync(cfgFile, 'utf8')), {}, 'taken back: the key leaves the file');
+    assert.strictEqual((await api('/api/flashcards/session')).cards.length, 3);
+
     // the assistant never reviews
     const chat = await api('/api/flashcards/review', 'POST', { note: 'Anglais', key: eat.key, grade: 'easy' }, { 'X-Cortex-Chat': 'c1' });
     assert.deepStrictEqual([chat.status, read('Anglais.md')], [403, before]);
@@ -408,4 +504,76 @@ assert.deepStrictEqual(UI.GRADES.map((g) => g.id), F.GRADES, 'the page and the s
   srv.server.close();
   process.exit(process.exitCode || 0);
 })();
+// The home page (PC) and the view Aujourd'hui (phone) with the deck « Disque » set aside: it is not proposed, the
+// line « 1 paquet mis de côté » takes it back, « Mettre de côté » puts it away again. Skipped without Playwright.
+async function inBrowser(srv) {
+  const skip = (why) => {
+    if (process.env.CORTEX_TEST_BROWSER === '1') { console.error('ÉCHEC : navigateur exigé (CORTEX_TEST_BROWSER=1) : ' + why); process.exitCode = 1; return; }
+    console.log('flashcards: navigateur sauté : ' + why);
+  };
+  let pw;
+  let chrome;
+  try { pw = require('playwright'); } catch { return skip('Playwright absent'); }
+  try { chrome = await pw.chromium.launch(); } catch (e) { return skip(e.message.split('\n')[0]); }
+  const errors = [];
+  const watch = (page, who) => {
+    page.on('pageerror', (e) => errors.push(`${who} : ${e.message}`));
+    page.on('console', (m) => { if (m.type() === 'error') errors.push(`${who}, console : ${m.text()}`); });
+    page.on('request', (r) => { if (!r.url().startsWith(srv.url) && !r.url().startsWith('data:')) errors.push(`${who}, requête : ${r.url()}`); });
+  };
+  const aside = () => JSON.parse(fs.readFileSync(path.join(srv.vault.root, '.cortex.json'), 'utf8')).flashcards?.aside || [];
+  try {
+    const ctx = await chrome.newContext({ viewport: { width: 1300, height: 850 }, deviceScaleFactor: 1 });
+    await browserTrust(ctx, srv);
+    await ctx.addInitScript(() => { try { localStorage.setItem('cortex.graph3d', 'false'); } catch { /* */ } });
+    const page = await ctx.newPage();
+    watch(page, 'PC');
+    await page.goto(srv.url + '/', { waitUntil: 'load' });
+    await page.waitForSelector('#dashCards .fcrow');
+    const rows = () => page.$$eval('#dashCards .fcrow .xtitle', (l) => l.map((x) => x.textContent));
+    assert.deepStrictEqual(await rows(), ['Anglais'], 'the deck set aside is not proposed');
+    assert.strictEqual(await page.textContent('#dashCardsCount'), "2 fiches à revoir aujourd'hui", 'nor counted');
+    assert.strictEqual(await page.isVisible('#dashCardsAll'), false, 'one deck left: no « Tout réviser »');
+    assert.strictEqual((await page.textContent('#dashCardsAside')).replace(/\s+/g, ' ').trim(), '1 paquet mis de côté : Disque · Reprendre');
+    await page.screenshot({ path: path.join(scratch, 'fiches-de-cote-pc.png') });
+    // « Reprendre »: it is back
+    await page.click('#dashCardsAside [data-fc-back]');
+    await page.waitForFunction(() => document.querySelectorAll('#dashCards .fcrow').length === 2);
+    assert.deepStrictEqual(await rows(), ['Anglais', 'Disque']);
+    assert.strictEqual(await page.textContent('#dashCardsCount'), "3 fiches à revoir aujourd'hui");
+    assert.strictEqual(await page.isVisible('#dashCardsAside'), false);
+    assert.strictEqual(await page.isVisible('#dashCardsAll'), true);
+    assert.deepStrictEqual(aside(), []);
+    // « Mettre de côté », a quiet button beside « Réviser », named for a screen reader
+    const quiet = page.locator('#dashCards .fcrow', { hasText: 'Disque' }).locator('[data-fc-aside]');
+    assert.deepStrictEqual([await quiet.textContent(), await quiet.getAttribute('aria-label')], ['Mettre de côté', 'Mettre de côté le paquet Disque']);
+    await quiet.click();
+    await page.waitForFunction(() => document.querySelectorAll('#dashCards .fcrow').length === 1 && !document.querySelector('#dashCardsAside').classList.contains('hidden'));
+    assert.deepStrictEqual([await rows(), aside()], [['Anglais'], ['disque']]);
+    await page.waitForFunction(() => /« Disque » est mis de côté/.test(document.querySelector('#toast')?.textContent || ''));
+    await page.evaluate(() => CortexTheme.set('light'));
+    await page.screenshot({ path: path.join(scratch, 'fiches-de-cote-pc-clair.png') });
+    await ctx.close();
+
+    // the phone: the same list, and the line that takes it back
+    const phone = await chrome.newContext({ ...pw.devices['iPhone 13'], deviceScaleFactor: 1 });
+    await browserTrust(phone, srv);
+    const m = await phone.newPage();
+    watch(m, 'téléphone');
+    await m.goto(srv.url + '/m.html', { waitUntil: 'load' });
+    await m.click('#today');
+    await m.waitForSelector('#day .drow.fcd');
+    const mrows = () => m.$$eval('#day .drow.fcd .tx', (l) => l.map((x) => x.firstChild.textContent));
+    assert.deepStrictEqual(await mrows(), ['Anglais']);
+    assert.strictEqual(await m.textContent('#day .fcsum'), "2 fiches à revoir aujourd'hui");
+    assert.strictEqual((await m.textContent('#day .fcaside')).replace(/\s+/g, ' ').trim(), '1 paquet mis de côté : Disque · Reprendre');
+    await m.screenshot({ path: path.join(scratch, 'fiches-de-cote-telephone.png') });
+    await m.click('#day .fcaside [data-fc-back]');
+    await m.waitForFunction(() => document.querySelectorAll('#day .drow.fcd').length === 2 && !document.querySelector('#day .fcaside'));
+    assert.deepStrictEqual([await mrows(), aside()], [['Anglais', 'Disque'], []]);
+    await phone.close();
+    assert.deepStrictEqual(errors, []);
+  } catch (e) { console.error(e); process.exitCode = 1; }
+  await chrome.close();
+}
 function localToday() { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }

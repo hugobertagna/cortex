@@ -577,6 +577,11 @@ kbd { font: 10.5px var(--mono); color: var(--fg3); border: 1px solid var(--line2
 .fcrow .xtitle { cursor: default; font-weight: 500; }
 .fcrow .xtitle:hover { text-decoration: none; }
 .fcrow .btn-ghost:disabled { opacity: .45; cursor: default; }
+.fcrow [data-fc-aside] { color: var(--muted); }
+.fcrow [data-fc-aside]:hover, .fcrow [data-fc-aside]:focus-visible { color: var(--fg); }
+.dash-aside { margin: 6px 0 0; padding: 0 6px 0 10px; color: var(--muted); font-size: 12.5px; line-height: 1.7; }
+.dash-aside .link-btn { padding: 1px 4px; color: var(--fg2); text-decoration: underline; text-underline-offset: 3px; }
+.dash-aside .link-btn:hover { color: var(--fg); }
 .acc-box.fc-box { width: min(680px, calc(100vw - 32px)); }
 .fc-box .hist-head { gap: 10px; }
 .fc-box .hist-head h3 { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1453,6 +1458,27 @@ body.drop-pdf::after { content: 'Dépose le PDF pour l\'ajouter au cerveau'; pos
 .dash-weekly .dw-text b { color: var(--fg); font-weight: 600; }
 .acc-box.weekly-box { width: min(760px, calc(100vw - 32px)); }
 .acc-box.health-box { width: min(640px, calc(100vw - 32px)); }
+/* « Mise à jour » d'un Cortex lancé depuis le code (public/app/self-update.js) */
+.acc-box.su-box { width: min(560px, calc(100vw - 32px)); }
+.su-info { margin: 0 0 6px; color: var(--fg2); font-size: 13px; }
+.su-info b { color: var(--fg); font-weight: 600; }
+.su-status { margin: 0 0 10px; color: var(--fg); font-weight: 600; line-height: 1.45; text-wrap: pretty; }
+.su-status:empty { display: none; }
+.su-status.warn { color: var(--high); font-weight: 400; font-size: 13px; }
+.su-list { list-style: none; margin: 0 0 10px; padding: 0; max-height: 220px; overflow: auto; border: 1px solid var(--line2); border-radius: 10px; }
+.su-list li { padding: 5px 10px; color: var(--fg2); font-size: 12.5px; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.su-list li:first-child { border-top: 0; }
+.su-list code, .su-info code, .su-result code, .su-help code { color: var(--fg); font-size: 12px; }
+.su-list .su-more { color: var(--fg3); }
+.su-actions { display: flex; gap: 8px; align-items: center; margin: 4px 0 12px; }
+.su-actions .btn-primary:disabled { background: var(--bg3); color: var(--muted); cursor: default; }
+.su-actions .btn-ghost:disabled { opacity: .45; cursor: default; }
+.su-result { margin: 0 0 12px; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--ok) 45%, transparent); border-radius: 10px; color: var(--fg2); font-size: 13px; line-height: 1.5; }
+.su-result p { margin: 0 0 8px; }
+.su-result b { color: var(--fg); }
+.su-steps { margin: 0; padding-left: 18px; }
+.su-steps .btn-primary { margin-left: 6px; padding: 3px 10px; font-size: 12.5px; }
+.su-help { margin: 0; }
 .health-summary { margin: 0 0 10px; color: var(--fg); font-weight: 600; }
 .health-summary:empty { display: none; }
 .health-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }

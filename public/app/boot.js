@@ -156,6 +156,7 @@ function connectEvents() {
   state.relayHere = Boolean(info.relay);
   if (info.title) { const was = state.appName; state.appName = info.title; if (document.title.endsWith(was)) document.title = document.title.slice(0, -was.length) + info.title; }
   state.vaultPath = info.vault;
+  state.selfUpdate = Boolean(info.selfUpdate); // le code est un dépôt git : « Mise à jour… » dans le menu du dossier de notes
   loadLearn(); // the volumes Cortex may learn from: proposed on the home page (public/app/ai-settings.js)
   state.termToken = info.termToken;
   if (!info.terminal) $('#actTerm').classList.add('hidden');

@@ -84,6 +84,7 @@ const PC_ONLY = [
   ['POST', '/api/ai/login'], // la connexion au compte Claude de ce PC (dans son terminal intégré)
   ['POST', '/api/ai/update'],
   ['POST', '/api/ai/logout'],
+  ['*', '/api/self-update', true], // git pull du code de Cortex (lib/self-update.js) : une commande sur ce PC
 ];
 const matches = (list) => (p, m) => list.some(([mm, pp, tree]) => (mm === '*' || mm === m) && (p === pp || (tree && p.startsWith(pp + '/'))));
 const pcOnly = matches(PC_ONLY);
@@ -96,6 +97,7 @@ const SERVER_OFF = [
   ['DELETE', '/api/mounts'],
   ['*', '/api/onlyoffice', true], // l'éditeur Excel / PowerPoint reste sur les PC
   ['POST', '/api/ai/update'],
+  ['*', '/api/self-update', true], // le serveur est mis à jour par scripts/vm/update.sh, pas par un bouton
 ];
 const serverOff = matches(SERVER_OFF);
 
@@ -675,6 +677,8 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
 
   // ---------- API: the routes are in lib/routes/, by domain, asked in turn (lib/routes/index.js) ----------
   // what the routes share (their ctx): the state of this server and its helpers. PORT is read at each request.
+  // « Mise à jour » d'un Cortex lancé depuis le code (CORTEX_CODE_DIR : un faux dépôt, pour les tests)
+  const selfUpdate = serverMode ? null : new (require('./lib/self-update').SelfUpdate)({ root: process.env.CORTEX_CODE_DIR || __dirname });
   const shared = {
     get PORT() { return PORT; },
     VAULT_DIR, REMOTE_ON, vault, previews, clients, broadcast, semantic, profile,
@@ -682,7 +686,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     checkProfile: () => checkProfile(profile, (o) => aiClaude.complete(o)), expenses, spending, mesDepenses,
     chatGen, chatRuns, actions, eventBusy, actionsLog, remoteAuth, masterKey, onedrive, odMount, backup, push, relay, invite, odFile, odRead, listMounts, addMount, freshAgenda,
     removeMount, machineName, send, readBody, serveVaultFile, allowedFile, resolveFile, localDate,
-    today, fillTemplate, dailyBody, noteSummary, ooStatus, cloudOnly, fileCloudOnly, CLOUD_FILE, ASSET_EXT, ocrQueue,
+    today, fillTemplate, dailyBody, noteSummary, ooStatus, cloudOnly, fileCloudOnly, CLOUD_FILE, ASSET_EXT, ocrQueue, selfUpdate,
   };
   async function api(req, res, url) {
     const ctx = { ...shared, req, res, url, p: url.pathname, q: url.searchParams, m: req.method, NEXT };

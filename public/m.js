@@ -480,6 +480,7 @@ const day = $('#day');
 let dayRows = [];
 let dayExams = []; // the tests on screen, by data-plan / data-quiz / data-cards
 let dayDecks = []; // the decks of flashcards on screen, by data-deck
+let dayAside = []; // the decks set aside, by data-fc-back
 const lessonsOpen = new Set(); // the days whose lessons are shown, kept when the view is drawn again
 const submit = (text) => (state.view === 'day' ? addTask(text) : state.view === 'notes' ? (isLink(text) ? keepPage(text) : capture(text)) : send(text));
 // what the box at the bottom does in each view: [placeholder, its name, the button, the button's name, the mic's name]
@@ -631,9 +632,13 @@ async function loadDay() {
   // the flashcards of the notes (#flashcards, lib/flashcards.js): what waits today, deck by deck
   const fc = d.flashcards;
   dayDecks = fc?.decks || [];
-  if (dayDecks.length) {
+  dayAside = fc?.aside || []; // set aside on the home page of the PC: not proposed here either, « Reprendre » brings one back
+  if (dayDecks.length || dayAside.length) {
     html += `<h3>Révisions</h3><p class="dnote fcsum">${esc(F.countText(fc.due + fc.fresh))}</p>` + dayDecks.map((k, i) => `<div class="drow fcd"><span class="tx">${esc(k.name)}<small>${esc(F.deckLine(k))}</small></span>`
       + `<button type="button" data-deck="${i}"${k.due + k.fresh ? '' : ' disabled'}>Réviser</button></div>`).join('');
+    if (dayAside.length) {
+      html += `<p class="dnote fcaside">${esc(F.asideText(dayAside.length))} : ` + dayAside.map((k, i) => `${esc(k.name)} · <button type="button" data-fc-back="${i}" aria-label="Reprendre le paquet ${esc(k.name)}">Reprendre</button>`).join(', ') + '</p>';
+    }
   }
   html += spendHtml(await spend);
   if (late.length) html += '<h3 class="late">En retard</h3>' + late.map((t) => task(t, { due: true })).join('');
@@ -775,6 +780,15 @@ day.addEventListener('click', async (e) => {
   }
   const deck = e.target.closest('[data-deck]');
   if (deck) { const k = dayDecks[deck.dataset.deck]; if (k) openReview(k.key, k.name); return; }
+  const fback = e.target.closest('[data-fc-back]');
+  if (fback) { // a deck set aside, taken back (POST /api/flashcards/aside): proposed again here and on the PC
+    const k = dayAside[fback.dataset.fcBack];
+    if (!k) return;
+    fback.disabled = true;
+    try { await post('/api/flashcards/aside', { deck: k.key, aside: false }); toast(`« ${k.name} » est de nouveau proposé.`, 3500); } catch (err) { toast(said(err).message, 5000); }
+    loadDay();
+    return;
+  }
   const weekly = e.target.closest('[data-weekly]');
   if (weekly) {
     // the week that ends (Monday morning: the one before), on a card of this conversation: read here, saved by its button
