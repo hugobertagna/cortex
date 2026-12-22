@@ -5,6 +5,8 @@
    - « Note rapide » : une ligne sous « ## Notes rapides » du journal du jour, POST /api/capture ;
    - « Lire plus tard » : proposé (et choisi d'office) quand le texte n'est qu'un lien http(s) : la page est gardée
      dans « Lire plus tard/ » du dossier de notes, POST /api/read-later (lib/read-later.js).
+   Dans l'application dont la fenêtre montre le Cortex d'un serveur, la ligne est écrite chez lui (bridge.save) : s'il ne
+   répond pas, le texte reste et rien n'est écrit sur ce PC à la place.
    Entrée ajoute et ferme, Échap ferme. Dans l'application, la fenêtre est cachée et rouverte (window.cortexCapture
    de electron/capture-preload.js) ; ouverte dans un navigateur, la page reste et dit ce qui a été ajouté. */
 'use strict';
@@ -74,33 +76,59 @@
     if (!r.ok) throw new Error(out.error || 'Cortex ne répond pas (' + r.status + ').');
     return out;
   }
+  // The id of a line, the same until it is added: sent again after a lost answer, the server does not write it twice
+  // (lib/once.js). Forgotten after 12 hours: the same words may then be another line.
+  const ids = new Map();
+  function idOf(key) {
+    const was = ids.get(key);
+    if (was && Date.now() - was.at < 12 * 3600e3) return was.id;
+    const id = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
+    ids.set(key, { id, at: Date.now() });
+    return id;
+  }
+  // written on the server when the application's window is for it, else by the page's own route
+  async function write(m, raw, url, body) {
+    if (bridge) {
+      const key = m + ' ' + raw;
+      const r = await bridge.save({ mode: m, text: raw, id: idOf(key) });
+      if (!r.here) {
+        if (!r.ok) throw new Error(r.error);
+        ids.delete(key);
+        return r.out;
+      }
+    }
+    return post(url, body);
+  }
   async function save() {
     const raw = input.value.trim();
     if (!raw || busy) return;
     busy = true;
     input.setAttribute('aria-busy', 'true');
+    input.readOnly = true; // what is typed meanwhile would be erased with the line
     let message;
     const m = current();
-    if (m === 'read') say('Lecture de la page…');
+    say(m === 'read' ? 'Lecture de la page…' : 'Ajout…');
     try {
       if (m === 'read') {
-        const r = await post('/api/read-later', { url: raw });
+        const r = await write(m, raw, '/api/read-later', { url: raw });
         message = `Page gardée dans Lire plus tard : « ${r.title} »`;
       } else if (m === 'task') {
-        const { task } = await post('/api/tasks', { quick: raw });
-        message = `Ajouté dans ${task.noteTitle || task.note}${task.subject ? ' · ' + task.subject : ''}${task.due ? ' · ' + T.dueLabel(task.due).toLowerCase() : ''}`;
+        const { task, again } = await write(m, raw, '/api/tasks', { quick: raw });
+        message = `${again ? 'Déjà ajouté' : 'Ajouté'} dans ${task.noteTitle || task.note}${task.subject ? ' · ' + task.subject : ''}${task.due ? ' · ' + T.dueLabel(task.due).toLowerCase() : ''}`;
       } else {
-        const r = await post('/api/capture', { text: raw });
-        message = `Note rapide ajoutée au journal du jour (${r.time || 'maintenant'})`;
+        const r = await write(m, raw, '/api/capture', { text: raw });
+        message = `Note rapide ${r.again ? 'déjà ajoutée' : 'ajoutée'} au journal du jour (${r.time || 'maintenant'})`;
       }
     } catch (e) {
       say(e.message || 'Impossible d\'ajouter.', 'err');
       busy = false;
+      input.readOnly = false;
       input.removeAttribute('aria-busy');
       input.focus();
       return;
     }
     busy = false;
+    input.readOnly = false;
     input.removeAttribute('aria-busy');
     input.value = '';
     linkMode = 'read';
@@ -109,21 +137,22 @@
     if (bridge) bridge.done(message);
   }
   function close() {
-    input.value = '';
-    describe();
+    if (!busy) { input.value = ''; describe(); } // being sent: the text stays until the answer
     if (bridge) bridge.close(); else window.close();
   }
 
   $('#capForm').addEventListener('submit', (e) => { e.preventDefault(); save(); });
   input.addEventListener('input', describe);
   input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && e.repeat) { e.preventDefault(); return; } // held down: one line, one try
+    if (busy && e.key === 'Tab') { e.preventDefault(); return; }
     if (e.key === 'Tab' && !e.ctrlKey && !e.altKey) { e.preventDefault(); setMode(nextMode()); }
   });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); close(); } });
-  for (const b of document.querySelectorAll('.cap-modes button')) b.addEventListener('click', () => { setMode(b.dataset.mode); input.focus(); });
+  for (const b of document.querySelectorAll('.cap-modes button')) b.addEventListener('click', () => { if (!busy) setMode(b.dataset.mode); input.focus(); });
   $('#capClose').addEventListener('click', close);
   // shown again by the shortcut: the field ready, the date of today read again (the window stays open for days)
-  if (bridge) bridge.onOpen(() => { if (!busy) describe(); input.focus(); input.select(); });
+  if (bridge) bridge.onOpen(() => { if (!busy && !preview.classList.contains('err')) describe(); /* why it was not added stays on screen */ input.focus(); input.select(); });
   window.addEventListener('focus', () => input.focus());
 
   setMode(mode);
