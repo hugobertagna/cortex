@@ -4,6 +4,7 @@
 (function (root) {
   'use strict';
   const NOTE_ROOM = 280 - 24; // la place de la note : « · réf. cortex xxxxxxxx » est ajouté à l'envoi
+  const NO_DEBIT = 'sans débit bancaire'; // ajouté aussi, par le serveur, à une dépense payée par un ami (lib/spending.js)
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const euro = (v) => (v == null || v === '' || Number.isNaN(Number(v)) ? '—' : Number(v).toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' }));
   const dayFr = (d) => { const [y, m, j] = String(d || '').split('-'); return y ? `${j}/${m}/${y}` : ''; };
@@ -53,7 +54,8 @@
     }
     // un remboursement : « Ignorer » d'abord
     const last = card.apart === 'refund';
-    return `<form class="sp-card" data-sp="${k}"${card.from ? ` data-sp-from="${esc(card.from)}"` : ''} autocomplete="off">
+    const room = card.owed ? NOTE_ROOM - NO_DEBIT.length - 3 : NOTE_ROOM;
+    return `<form class="sp-card" data-sp="${k}"${card.from ? ` data-sp-from="${esc(card.from)}"` : ''}${card.owed ? ' data-sp-owed="1"' : ''} autocomplete="off">
       <div class="sp-head"><b>${esc(card.merchant)}</b><span class="sp-when">${esc(dayFr(card.date))}</span>${source}</div>
       ${facts ? `<div class="sp-facts">${facts}</div>` : ''}
       ${maybe}
@@ -61,18 +63,18 @@
       ${card.unsure ? '<div class="sp-maybe" role="note">Montant à vérifier : le mail ne dit pas clairement le total.</div>' : ''}
       <div class="sp-grid">
         <label class="sp-wide">Nom de la dépense<input name="desc" maxlength="60" required value="${esc(card.desc)}"></label>
-        <label>Montant (€)<input name="amount" type="number" step="0.01" min="0.01" inputmode="decimal" required value="${card.amount == null ? '' : esc(card.amount)}" placeholder="${card.needsRead ? 'dans le PDF' : '0,00'}"></label>
+        <label>${card.owed ? 'Ta part (€)' : 'Montant (€)'}<input name="amount" type="number" step="0.01" min="0.01" inputmode="decimal" required value="${card.amount == null ? '' : esc(card.amount)}" placeholder="${card.needsRead ? 'dans le PDF' : '0,00'}"></label>
         <label>Date<input name="date" type="date" required value="${esc(card.date)}"></label>
         <label>Catégorie<select name="category" required>${options(cats, card.category)}</select></label>
         <label>Événement<select name="eventId">${options(evs, '', { none: 'Aucun' })}</select></label>
-        <label class="sp-wide sp-check"><input type="checkbox" name="shared"${card.shared ? ' checked' : ''}> Dépense partagée</label>
+        ${card.owed ? '' : `<label class="sp-wide sp-check"><input type="checkbox" name="shared"${card.shared ? ' checked' : ''}> Dépense partagée</label>
         <div class="sp-share sp-wide"${card.shared ? '' : ' hidden'}>
           <span class="sp-when">Montant : le total débité de ton compte (ta banque le retrouvera) ; ta part se met ici.</span>
           <span class="sp-split">${[2, 3, 4, 5].map((n) => `<button type="button" class="link-btn small" data-sp-split="${n}">÷${n}</button>`).join('')}</span>
           <label>Ma part (€)<input name="myShare" type="number" step="0.01" min="0" inputmode="decimal" value="${card.myShare == null ? '' : esc(card.myShare)}"></label>
           <label>Avec qui<input name="sharedWith" maxlength="60" value="${esc(card.sharedWith || '')}" placeholder="Ex : copine, tricount"></label>
-        </div>
-        <label class="sp-wide">Note<textarea name="note" rows="2" maxlength="${NOTE_ROOM}">${esc(String(card.note || '').slice(0, NOTE_ROOM))}</textarea></label>
+        </div>`}
+        <label class="sp-wide">Note${card.owed ? ` (« ${NO_DEBIT} » est ajouté)` : ''}<textarea name="note" rows="2" maxlength="${room}">${esc(String(card.note || '').slice(0, room))}</textarea></label>
         ${card.image && data.canPhoto ? `<label class="sp-wide sp-check"><input type="checkbox" name="photo" checked> Joindre la photo du reçu (${esc(card.image.name)})</label>` : ''}
       </div>
       <div class="sp-bud">${budgetLine(data, { category: card.category, date: card.date, amount: card.amount, mine: card.shared ? card.myShare : null })}</div>
@@ -92,6 +94,7 @@
       key: form.dataset.sp, desc: v('desc').trim(), amount: v('amount'), date: v('date'), category: v('category'),
       eventId: v('eventId') || null, note: v('note').trim(), shared, myShare: shared ? v('myShare') : null,
       sharedWith: shared ? v('sharedWith').trim() : '', photo: Boolean(form.elements.photo?.checked),
+      ...(form.dataset.spOwed ? { owed: true } : {}),
       anyway: [...form.querySelectorAll('[data-sp-same], [data-sp-taken]')].map((b) => b.dataset.spSame ?? b.dataset.spTaken), // « quand même » : les dépenses montrées, rien d'autre
     };
   }

@@ -112,6 +112,7 @@ Ajoute ici, à chaque release, les vérifications à la main des nouveautés (ch
   - le mail de confirmation du même achat arrive ensuite : pas de nouvelle carte.
 - [ ] **Tricount** (le vrai, avec un tricount d'essai d'abord ; API non officielle, lecture seule) :
   - Comptes → Tricount : coller le lien, choisir son nom ; accueil → Dépenses → Ouvrir : une dépense payée par toi a le total et ta part justes, au bon jour (une dépense de fin de soirée aussi) ;
+  - une dépense payée par un ami : la carte a ta part seule et demande de refuser plus tard le virement ; **Ajouter** : sa note dans Mes Dépenses contient « sans débit bancaire » ; puis importer un relevé qui a un débit du même montant : il n'est pas rapproché de cette dépense (il faut l'import de Mes Dépenses qui reconnaît cette mention) ;
   - un vrai remboursement et une vraie dépense en devise étrangère (jamais vus sur le vrai Tricount) : dans « Remboursements et montants à vérifier », montant vide ;
   - **Ajouter à Mes Dépenses**, changer le montant dans Tricount, **Relire** : la carte ne revient pas, le changement est dit ;
   - dans l'appli Tricount : aucun membre en plus, aucun nom changé, aucune notification ;

@@ -1,6 +1,6 @@
 // Les dépenses de Tricount en cartes pour Mes Dépenses (lib/tricount-cards.js, lib/routes/tricount.js,
 // public/app/tricount.js, public/m.js) : part et total, doublons, remboursement et devise jamais prêts, dépense payée
-// par un autre pas proposée, modifiée ou supprimée après l'envoi, deux Cortex. Sur un faux Tricount et un faux Mes
+// par un ami (sa part, « sans débit bancaire »), modifiée ou supprimée après l'envoi, deux Cortex. Sur un faux Tricount et un faux Mes
 // Dépenses, jamais les vrais.
 process.env.TZ = 'Europe/Paris';
 /* global document */
@@ -12,7 +12,7 @@ const { fakeApp, WRITE } = require('./fakes/mes-depenses');
 const { URL_OK, eur, sample, fake } = require('./fakes/tricount');
 const { Tricount } = require(repo + '/lib/tricount');
 const { TricountCards, idOf } = require(repo + '/lib/tricount-cards');
-const { Spending, HOLD_MS } = require(repo + '/lib/spending');
+const { Spending, HOLD_MS, noteWithRef } = require(repo + '/lib/spending');
 const { MesDepenses } = require(repo + '/lib/mes-depenses');
 const View = require(repo + '/public/spending-view.js');
 
@@ -34,11 +34,14 @@ async function cards() {
   let a = await open('cartes-a');
   const { id } = await a.tricount.add(URL_OK, { click: true });
   let l = await a.cards.list();
-  assert.deepStrictEqual([l.cards, l.likely, l.apart, l.friends], [[], [], [], 0], 'sans « Qui es-tu ? », aucune carte');
+  assert.deepStrictEqual([l.cards, l.likely, l.apart], [[], [], []], 'sans « Qui es-tu ? », aucune carte');
   a.tricount.choose(id, 'm-moi');
   l = await a.cards.list();
-  assert.deepStrictEqual(names(l.cards), ['Bar', 'Pizza']);
-  assert.strictEqual(l.friends, 1, 'Courses, payée par Bob : comptée, pas proposée');
+  assert.deepStrictEqual(names(l.cards), ['Bar', 'Courses', 'Pizza']);
+  // payée par Bob : ma part seule, sans partage
+  const courses = l.cards.find((c) => c.desc === 'Courses');
+  assert.deepStrictEqual([courses.amount, courses.shared, courses.myShare, courses.owed, courses.date], [10, false, null, true, '2026-12-22']);
+  assert.match(courses.alert, /^Ta part est comptée maintenant.*refuse ce virement.*deux fois\.$/);
   assert.deepStrictEqual(names(l.apart), ['Remboursement', 'Taxi']);
   const pizza = l.cards.find((c) => c.desc === 'Pizza');
   assert.deepStrictEqual([pizza.amount, pizza.shared, pizza.myShare, pizza.sharedWith, pizza.date], [20, true, 10, 'Week-end', '2026-12-22']);
@@ -49,8 +52,8 @@ async function cards() {
   const back = l.apart.find((c) => c.desc === 'Remboursement');
   assert.strictEqual(back.noForm, true, 'Bob me rembourse : rien à ajouter');
   await assert.rejects(a.cards.send(back.key, { ...back, amount: '5' }), (e) => e.status === 400);
-  const friend = 'reg-1:e-courses';
-  await assert.rejects(a.cards.send(friend, { ...pizza, key: friend }), (e) => e.status === 400);
+  await assert.rejects(a.cards.send(courses.key, pizza), (e) => e.status === 409, 'carte d\'avant un changement de payeur');
+  await assert.rejects(a.cards.send(pizza.key, courses), (e) => e.status === 409);
   await assert.rejects(a.cards.send('reg-1:e-bob', pizza), (e) => e.status === 404, 'pas pour moi');
   assert.strictEqual(app.db.expenses.length, 0);
 
@@ -60,6 +63,28 @@ async function cards() {
   assert(!/<img/.test(html) && /class="btn-primary" data-sp-ignore/.test(html) && /name="amount"[^>]*value=""/.test(html));
   assert(!/name="amount"/.test(View.cardHtml(back, l)) && !/type="submit"/.test(View.cardHtml(back, l)));
   assert(/data-sp-from="tricount"/.test(View.cardHtml(pizza, l)) && !/data-note=/.test(View.cardHtml(pizza, l)));
+
+  const owedHtml = View.cardHtml(courses, l);
+  assert(!/name="(shared|myShare)"/.test(owedHtml) && /data-sp-owed="1"/.test(owedHtml) && /Ta part \(€\)/.test(owedHtml) && !/<img/.test(owedHtml));
+  assert(!/sp-owed/.test(View.cardHtml(pizza, l)));
+
+  // ---- payée par un ami : la mention reste, note réécrite et trop longue comprises ----
+  const o = { desc: 'Courses', amount: '10', date: courses.date, category: 'Alimentation', owed: true, note: 'x'.repeat(400), shared: true, myShare: '3', sharedWith: 'Bob', anyway: [] };
+  await a.cards.send(courses.key, o);
+  const owed = app.db.expenses.pop();
+  assert.deepStrictEqual([owed.amount, owed.myShare ?? null, owed.date, owed.category], [10, null, '2026-12-22', 'Alimentation']);
+  assert(owed.note.length <= 280 && /^x+… · sans débit bancaire · réf\. cortex m[0-9a-f]{8}$/.test(owed.note), owed.note);
+  assert.strictEqual(noteWithRef('Sans débit bancaire · midi', 'm12345678', { noDebit: true }), 'midi · sans débit bancaire · réf. cortex m12345678');
+  assert.strictEqual(noteWithRef('', 'm12345678', { noDebit: true }), 'sans débit bancaire · réf. cortex m12345678');
+  // en devise étrangère, payée par un ami : à part, ma part à taper, la même mention
+  const dollar = JSON.parse(JSON.stringify(sample().all_registry_entry[3]));
+  Object.assign(dollar.RegistryEntry, { uuid: 'e-hotel', description: 'Hôtel', membership_owned: sample().memberships[1] });
+  tri.st.registry.all_registry_entry.push(dollar);
+  await a.tricount.refresh(id);
+  const hotel = (await a.cards.list()).apart.find((c) => c.desc === 'Hôtel');
+  assert.deepStrictEqual([hotel.amount, hotel.owed, hotel.apart], [null, true, 'currency']);
+  assert.match(hotel.alert, /tape ta part en euros\. Ta part est comptée/);
+  a.cards.ignore(hotel.key);
 
   // je rembourse Bob : à part, montant vide
   tri.st.registry.all_registry_entry.push(JSON.parse(JSON.stringify(tri.st.registry.all_registry_entry[2])));
@@ -71,7 +96,7 @@ async function cards() {
   await assert.rejects(a.cards.send(mineBack.key, { ...mineBack, amount: '' }), /Montant/);
 
   // ---- l'envoi : le double clic, puis plus de carte ----
-  const f = { desc: 'Pizza', amount: '20', date: pizza.date, category: 'Alimentation', note: pizza.note, shared: true, myShare: '10', sharedWith: pizza.sharedWith, anyway: [] };
+  const f = { desc: 'Pizza', amount: '20', date: pizza.date, category: 'Alimentation', note: pizza.note + ' · sans débit bancaire', shared: true, myShare: '10', sharedWith: pizza.sharedWith, anyway: [] };
   const twice = await Promise.allSettled([a.cards.send(pizza.key, f), a.cards.send(pizza.key, f)]);
   assert.deepStrictEqual(twice.map((r) => r.status).sort(), ['fulfilled', 'rejected']);
   assert.strictEqual(app.db.expenses.length, 1);
@@ -84,7 +109,11 @@ async function cards() {
   // ---- un autre Cortex (le serveur) : la même référence, retrouvée ; l'ignorée reste à lui ----
   const b = await open('cartes-b');
   b.tricount.choose((await b.tricount.add(URL_OK, { click: true })).id, 'm-moi');
-  assert.deepStrictEqual(names((await b.cards.list()).cards), ['Bar']);
+  l = await b.cards.list();
+  // Courses, retirée du faux Mes Dépenses plus haut : sa part égale celle de Pizza le même jour, et c'est une autre dépense
+  assert.deepStrictEqual([names(l.cards), l.likely], [['Bar', 'Courses'], []]);
+  await b.cards.send(courses.key, { ...o, note: '' });
+  app.db.expenses.pop();
   assert.strictEqual(b.cards.marks[pizza.key].status, 'sent');
 
   // ---- une réponse perdue : la carte reste, le nouvel essai la retrouve, une seule dépense ----
@@ -199,7 +228,17 @@ async function onScreen() {
     const pizza = page.locator('#dashTri .sp-card', { hasText: 'Pizza' });
     await pizza.waitFor();
     assert.deepStrictEqual([await pizza.locator('[name=amount]').inputValue(), await pizza.locator('[name=myShare]').inputValue(), await pizza.locator('[name=myShare]').isVisible()], ['20', '10', true]);
-    assert.match(await page.textContent('#dashTriNotes'), /1 dépense payée par un autre/);
+    const courses = page.locator('#dashTri .sp-card', { hasText: 'Courses' });
+    assert.strictEqual(await courses.locator('[name=amount]').inputValue(), '10');
+    assert.match(await courses.textContent(), /refuse ce virement/);
+    assert.strictEqual(await courses.locator('[name=shared]').count(), 0);
+    await courses.screenshot({ path: path.join(scratch, 'tricount-ami.png') });
+    await courses.locator('[name=note]').fill('Marché');
+    await courses.locator('[type=submit]').click();
+    await courses.waitFor({ state: 'detached' });
+    const sent = app.db.expenses.pop();
+    assert.deepStrictEqual([sent.amount, sent.myShare ?? null], [10, null]);
+    assert.match(sent.note, /^Marché · sans débit bancaire · réf\. cortex m/);
     await page.click('#dashTriApart summary');
     const taxi = page.locator('#dashTriApart .sp-card', { hasText: 'Taxi' });
     assert.strictEqual(await taxi.locator('[name=amount]').inputValue(), '');

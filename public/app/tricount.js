@@ -95,11 +95,7 @@ function drawTricountCards(d) {
   $('#dashTriCount').textContent = d.cards.length ? `${d.cards.length} à voir` : '';
   $('#dashTriChanges').innerHTML = d.changes.map(S.changeHtml).join('');
   const who = d.lists.filter((l) => !l.me).map((l) => `« ${l.title} »`);
-  const notes = [
-    who.length ? `${who.join(', ')} : dis qui tu es dans Comptes.` : '',
-    d.friends ? `${d.friends} dépense${d.friends > 1 ? 's' : ''} payée${d.friends > 1 ? 's' : ''} par un autre : pas proposée${d.friends > 1 ? 's' : ''}, rien n'a été débité de ton compte.` : '',
-  ].filter(Boolean);
-  $('#dashTriNotes').textContent = notes.join(' ');
+  $('#dashTriNotes').textContent = who.length ? `${who.join(', ')} : dis qui tu es dans Comptes.` : '';
   $('#dashTri').innerHTML = d.cards.length ? d.cards.map((c) => S.cardHtml(c, d)).join('') : (err || who.length === d.lists.length ? '' : '<div class="acc-empty">Rien de nouveau dans tes tricounts.</div>');
   $('#dashTriOld').classList.toggle('hidden', !d.older);
   $('#dashTriOld').textContent = `Voir aussi les plus anciennes (${d.older})`;
