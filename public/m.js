@@ -1964,8 +1964,11 @@ async function vsetShow() {
   $('#vsetKey').value = '';
   let r = null;
   try { r = await getJson('/api/voice'); } catch { /* serveur ancien */ }
-  $('#vsetNow').textContent = r?.voice === 'elevenlabs' ? 'Voix actuelle : Brian (ElevenLabs).' : 'Voix actuelle : la voix d\'homme du serveur (Piper, rien ne sort de ton serveur).';
-  $('#vsetPiper').hidden = r?.voice !== 'elevenlabs' || r?.fromEnv;
+  // ElevenLabs en panne (crédit épuisé…) : la voix du serveur parle, mais la clé est toujours là, à retirer si on veut
+  const key = r?.key ?? r?.voice === 'elevenlabs';
+  const own = r?.voice === 'narrateur' ? 'le narrateur du serveur (voix générée, rien ne sort de ton serveur).' : 'la voix d\'homme du serveur (Piper, rien ne sort de ton serveur).';
+  $('#vsetNow').textContent = r?.voice === 'elevenlabs' ? 'Voix actuelle : Brian (ElevenLabs).' : `Voix actuelle : ${own}${key ? ' ElevenLabs ne répond pas : je le réessaie dans quelques minutes.' : ''}`;
+  $('#vsetPiper').hidden = !key || r?.fromEnv;
 }
 function vsetOpen() { closeMenu(); vset.hidden = false; openLayer('voiceset', vsetClose); vsetShow(); }
 function vsetClose() { if (vset.hidden) return; vset.hidden = true; dropLayer('voiceset'); }
