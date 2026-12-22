@@ -60,6 +60,7 @@
         <label>Événement<select name="eventId">${options(evs, '', { none: 'Aucun' })}</select></label>
         <label class="sp-wide sp-check"><input type="checkbox" name="shared"> Dépense partagée</label>
         <div class="sp-share sp-wide" hidden>
+          <span class="sp-when">Montant : le total débité de ton compte (ta banque le retrouvera) ; ta part se met ici.</span>
           <span class="sp-split">${[2, 3, 4, 5].map((n) => `<button type="button" class="link-btn small" data-sp-split="${n}">÷${n}</button>`).join('')}</span>
           <label>Ma part (€)<input name="myShare" type="number" step="0.01" min="0" inputmode="decimal"></label>
           <label>Avec qui<input name="sharedWith" maxlength="60" placeholder="Ex : copine, tricount"></label>

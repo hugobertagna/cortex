@@ -405,6 +405,21 @@ async function duplicates() {
       await refused(sp.send(c.key, { ...c, amount: '20' }), ['a']);
       assert.strictEqual(db.posts.length, 0);
     },
+    'l\'import de la banque reconnaît ensuite une dépense envoyée par Cortex': async () => {
+      // la règle de l'appli (matchStatement, scripts/bank/lib.mjs) : même montant au centime, à ±10 jours, sans libellé bancaire
+      const bank = (line, list) => list.filter((e) => !e.bank_label && !e.bankLabel && Math.round(e.amount * 100) === Math.round(line.amount * 100) && Math.abs(Date.parse(e.date) - Date.parse(line.date)) <= 10 * 864e5);
+      const { sp, db } = setup([shopMail('2026-12-10', '34,99')], []);
+      const c = (await sp.list()).cards[0];
+      await sp.send(c.key, { ...c, shared: true, myShare: '17.50', sharedWith: 'Léa' });
+      assert.deepStrictEqual([db.posts[0].amount, db.posts[0].myShare, db.posts[0].date], [34.99, 17.5, '2026-12-10'], 'le montant débité, la part à côté, la date de l\'achat');
+      assert.strictEqual(bank({ amount: 34.99, date: '2026-12-14' }, db.expenses).length, 1);
+      assert.match(View.cardHtml(c, { categories: cats, events: [] }), /Montant : le total débité de ton compte[^<]*ta part/, 'la carte le dit quand la dépense est partagée');
+    },
+    'le contrôle marche sans carte de mail': async () => {
+      const buy = { key: 'main', ref: '', marks: [], merchant: 'Baskets', domain: '', amount: 20, date: '2026-12-10' };
+      const near = S.compare([buy], [spent('a', 'CB BASKETS', 20, '2026-12-12'), spent('b', 'Pain', 3, '2026-12-10')]);
+      assert.deepStrictEqual(near.of.get('main').maybe.map((x) => x.id), ['a']);
+    },
     'deux marchands : une dépense ajoutée par Cortex est montrée pour l\'autre': async () => {
       // le reçu d'un guichet inconnu et celui de la boutique ne sont pas réunis : la seconde carte demande
       const { sp } = setup([shopMail(), mail({ day: '2026-12-10', from: { name: 'Guichet', address: 'recu@guichet-pay.com' }, subject: 'Votre reçu', text: 'Total : 20,00 €' })], []);
