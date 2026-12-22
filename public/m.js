@@ -2180,6 +2180,12 @@ healthBox.addEventListener('click', async (e) => {
   const b = e.target.closest('[data-health-act]');
   if (!b) return;
   const act = b.dataset.healthAct;
+  if (act === 'tidy') {
+    if (!window.confirm(window.CortexHealth.TIDY_ASK)) return;
+    b.disabled = true;
+    try { toast(window.CortexHealth.tidied(await post('/api/health/tidy', {})), 4000); await healthShow(); } catch (err) { toast(err.message); b.disabled = false; }
+    return;
+  }
   if (act === 'claude') return toast('Reconnecte Claude depuis ton PC (panneau de l\'assistant).', 4000);
   if (act === 'sync') {
     b.disabled = true;
