@@ -28,6 +28,7 @@ const { MailActions, route: mailRoute, dedupe: mailDedupe } = require('./lib/mai
 const tasksLib = require('./lib/tasks');
 const remindersLib = require('./lib/reminders');
 const { Remote, sessionCookie, clientKey, SESSION_DAYS } = require('./lib/remote');
+const { tokenPath } = require('./lib/routes/relay');
 const { MasterKey } = require('./lib/master-key');
 const passkeys = require('./lib/passkeys');
 const { OneDriveSync } = require('./lib/onedrive-sync');
@@ -133,6 +134,12 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   // les sauvegardes du serveur (lib/backup.js) : chaque jour, chiffrées, dans le coffre (donc dans OneDrive)
   const backup = serverMode ? new (require('./lib/backup').Backup)({ dataDir: dataDir(VAULT_DIR), destDir: path.join(VAULT_DIR, '.cortex-serveur', 'sauvegardes'), masterKey }) : null;
   if (backup && process.env.CORTEX_BACKUP !== '0') backup.start();
+  // les relais des PC (lib/relay.js) : la copie du OneDrive de l'école et les mails d'Outlook qu'un PC envoie par
+  // l'appli ; seulement chez le propriétaire du serveur (relayRoot), dans son dossier et ses données locales
+  const relayAt = require('./lib/relay').relayRoot();
+  const relayDir = path.join(dataDir(VAULT_DIR), 'relay');
+  require('./lib/pcmail').setRelayDirs(relayAt ? { inbox: path.join(relayDir, 'mail'), outbox: path.join(relayDir, 'outbox') } : {});
+  const relay = relayAt ? new (require('./lib/relay').Relay)({ root: relayAt, dir: relayDir, inbox: require('./lib/pcmail').inboxDir(), outbox: require('./lib/pcmail').outboxDir() }) : null;
   // les notifications du téléphone (lib/push.js) : le serveur, toujours allumé, prévient
   const push = serverMode ? new (require('./lib/push').Push)({ dir: dataDir(VAULT_DIR), contact: () => { try { return JSON.parse(fs.readFileSync(path.join(VAULT_DIR, '.cortex.json'), 'utf8')).serverUrl || null; } catch { return null; } } }) : null;
   const notify = (m) => { if (push) push.notify(m).catch((e) => console.error('notification :', e.message)); };
@@ -677,7 +684,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     VAULT_DIR, REMOTE_ON, vault, previews, clients, broadcast, semantic, profile,
     profileChanged, accounts, mailActions, deducer, deduceChanged, runDeduce, learner, learnChanged, interviews, chats, remShown,
     checkProfile: () => checkProfile(profile, (o) => aiClaude.complete(o)), expenses, spending, mesDepenses,
-    chatGen, chatRuns, actions, eventBusy, actionsLog, remoteAuth, masterKey, onedrive, odMount, backup, push, invite, odFile, odRead, listMounts, addMount, freshAgenda,
+    chatGen, chatRuns, actions, eventBusy, actionsLog, remoteAuth, masterKey, onedrive, odMount, backup, push, relay, invite, odFile, odRead, listMounts, addMount, freshAgenda,
     removeMount, machineName, send, readBody, serveVaultFile, allowedFile, resolveFile, localDate,
     today, fillTemplate, dailyBody, noteSummary, ooStatus, cloudOnly, fileCloudOnly, CLOUD_FILE, ASSET_EXT, ocrQueue, selfUpdate,
   };
@@ -785,7 +792,18 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
         res.writeHead(r.status, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
         return res.end(require('./lib/google').PAGE(r.title, `${r.text}<br><br><a href="/m.html" style="color:#a99cff">Revenir à Cortex</a>`));
       }
-      const open = p === '/login.html' || p === '/login.js' || p === '/sw.js' || invitePath;
+      // le jeton de relais d'un PC (lib/relay.js) : il n'ouvre que ses routes de copie (tokenPath), jamais une page,
+      // une note ni ce que « Mes PC » règle ; faux ou révoqué → 401, et trop d'essais d'une adresse → 429
+      let relayPc = null;
+      const bearer = relay && tokenPath(p) ? /^Bearer ([A-Za-z0-9_-]+)$/.exec(String(req.headers.authorization || '')) : null;
+      if (bearer) {
+        const from = clientKey(req);
+        if (relay.braked(from)) return send(res, 429, { error: "Trop d'essais ratés : réessaie dans dix minutes." });
+        relayPc = relay.verify(bearer[1]);
+        if (!relayPc) { relay.wrong(from); return send(res, 401, { error: 'Jeton de relais refusé : réactive les copies sur ce PC.' }); }
+        req.cortexRelay = relayPc;
+      }
+      const open = p === '/login.html' || p === '/login.js' || p === '/sw.js' || invitePath || Boolean(relayPc);
       const known = open ? null : remoteAuth.session(sessionCookie(req));
       const sid = restarted ? null : known;
       if (!open && !sid) {

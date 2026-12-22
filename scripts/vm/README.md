@@ -107,34 +107,59 @@ cache de 5 Go dans `~/.cortex/onedrive-mount/cache`). Cortex écrit sa configura
 notes) une fois déverrouillé ; d'ici là, le service réessaie toutes les 30 secondes. Le dossier de notes en est
 exclu (il est copié à part, en lecture-écriture). État : `systemctl status cortex-onedrive`.
 
-### Le OneDrive d'une école (copié depuis le PC)
+## Copies depuis les PC
 
-Une école bloque souvent les applications extérieures (« Approbation administrateur requise ») : le serveur ne
-peut pas se connecter lui-même à son OneDrive. Le PC, qui le synchronise déjà avec l'appli OneDrive de Windows,
-le copie alors vers le serveur, **dans un seul sens** (PC → serveur), toutes les 15 minutes quand il est allumé :
+Une école bloque souvent les applications extérieures (« Approbation administrateur requise ») : le serveur ne peut
+se connecter lui-même ni à son OneDrive ni à sa messagerie. Un PC, lui, a déjà les deux : l'appli OneDrive de Windows
+et l'Outlook classique. **L'appli Cortex de ce PC les copie vers le serveur**, sans SSH, sans rclone, sans tâche
+planifiée (`lib/relay-client.js` côté PC, `lib/relay.js` côté serveur) :
 
-- sur le serveur, une fois : `sudo mkdir -p /srv/cortex-ecole/OneDrive && sudo chown -R ubuntu:cortex /srv/cortex-ecole
-  && sudo chmod 2750 /srv/cortex-ecole /srv/cortex-ecole/OneDrive`, puis le lien
-  `sudo -u cortex ln -sfn /srv/cortex-ecole/OneDrive "/home/cortex/OneDrive - <ÉCOLE>"` (même nom que sur le PC :
-  Cortex y retrouve tout seul le dossier branché « OneDrive – <ÉCOLE> ») ; Cortex ne peut qu'y lire ;
-- sur le PC : `rclone` (`winget install Rclone.Rclone`), puis la tâche planifiée « Cortex - OneDrive ecole » qui
-  lance `scripts/onedrive-ecole-sync.ps1` toutes les 15 minutes et à l'ouverture de session (par SSH, Tailscale).
-  Journal : `%USERPROFILE%\.cortex\ecole-sync.log`. Pour arrêter : supprimer la tâche dans le Planificateur.
+- sur un PC qui ouvre le Cortex du serveur, la fenêtre **Copies de ce PC** s'ouvre toute seule la première fois (ou :
+  clic droit sur l'icône près de l'horloge → « Copies de ce PC… »). Elle liste ce que ce PC a vraiment : ses dossiers
+  « OneDrive - <ORGANISME> », les boîtes de son Outlook classique. **Activer** suffit ; « Pas sur ce PC » ne
+  redemande plus. Un PC sans l'un ni l'autre ne voit rien ;
+- les copies tournent tant que l'appli est lancée (elle propose de démarrer avec Windows) : les fichiers toutes les
+  15 minutes, les mails toutes les 2 minutes quand Outlook est ouvert (l'appli ne l'ouvre jamais) ;
+- le PC porte son **nom Windows** (Paramètres → Système → Renommer ce PC) : renommé là, renommé dans Cortex ;
+- « Activer » donne au PC un **jeton de relais** qui ne sert qu'aux copies (ni notes, ni mails reçus, ni réglages),
+  gardé chiffré sur le PC. **Réglages → Mes PC** montre chaque PC, ce qu'il copie, son dernier passage, et
+  « Arrêter les copies de ce PC » (PC perdu ou prêté : son jeton ne vaut plus rien) ;
+- la page **Santé** a une ligne par PC et par copie.
 
-### Les mails d'une école (par l'Outlook classique du PC)
+Ce que le serveur en fait :
 
-Même blocage pour la messagerie (Thunderbird compris) : seul Outlook, logiciel de Microsoft, y a droit. Les boîtes
-ajoutées dans l'**Outlook classique** du PC sont lues par `scripts/outlook-pc-sync.ps1` (tâche planifiée
-« Cortex - Outlook du PC », toutes les 2 minutes, seulement quand Outlook est ouvert) :
+- **fichiers** : dans `/home/cortex/OneDrive - <ORGANISME>` (même nom que sur le PC : Cortex y retrouve le dossier
+  branché « OneDrive – <ORGANISME> »). Un seul sens, PC → serveur. Deux PC, deux versions d'un fichier : **le plus
+  récent gagne**. Un fichier n'est supprimé sur le serveur que par le PC qui l'avait envoyé ou listé ; si beaucoup
+  disparaissent d'un coup (plus de 20 et plus d'un cinquième, ou plus de 1 000), rien n'est supprimé avant ta réponse
+  dans « Mes PC ». Un fichier
+  « en ligne uniquement » n'est jamais téléchargé par la copie ; au-delà de 2 Go, un fichier est sauté et compté ;
+- **mails** : `relay/mail/<adresse>/` des données locales ; un compte « Outlook du PC » par adresse, créé tout seul.
+  Ce que Cortex écrit (réponse, brouillon) attend dans `relay/outbox/` et n'est donné qu'à **un seul PC**, dont
+  Outlook a la boîte. Un mail qui ne part pas (ou dont le PC n'a pas confirmé l'envoi au bout d'une heure) apparaît
+  dans « Mes PC » sous **Mails non partis**, avec « Réessayer » et « Abandonner » : il ne repart jamais tout seul.
+  Pas de pièce jointe par ce chemin.
 
-- les nouveaux mails (boîte de réception et envoyés) partent en JSON vers `/srv/cortex-ecole/mail/<adresse>/` ;
-  le serveur crée tout seul un compte « Outlook du PC » par adresse et relit ce dossier toutes les 2 minutes ;
-- ce que Cortex écrit (réponse, brouillon) va dans `/srv/cortex-ecole/outbox/` ; le PC l'envoie par Outlook (une
-  réponse reste dans la conversation du mail d'origine), puis l'efface. Pas de pièce jointe par ce chemin.
+**Sur une VM installée avant ces copies, une fois** (déplace l'ancienne copie par SSH dans le dossier de Cortex, qui
+ne pouvait qu'y lire ; `setup.sh` le fait aussi) :
 
-Dossiers, une fois : `sudo install -d -o ubuntu -g cortex -m 2750 /srv/cortex-ecole/mail` et
-`sudo install -d -o cortex -g ubuntu -m 2770 /srv/cortex-ecole/outbox`. Journal du PC :
-`%USERPROFILE%\.cortex\outlook-pc\sync.log` ; un envoi impossible est mis de côté dans `...\outlook-pc\echecs`.
+```
+ssh -t oracle-vm "sudo bash /home/cortex/cortex/scripts/vm/relay-migrate.sh"
+```
+
+Active ensuite les copies dans l'appli sans attendre : tant que l'ancienne tâche planifiée tourne encore, elle recopie
+dans `/srv/cortex-ecole/OneDrive`, que Cortex ne lit plus.
+
+Sans cette commande : les mails marchent, mais la copie du OneDrive attend, avec une ligne rouge dans Santé (« dossier à
+déplacer sur le serveur »). Ensuite, « Activer » sur le PC retire ses tâches planifiées « Cortex - OneDrive ecole »
+et « Cortex - Outlook du PC ». Pour essayer ailleurs : `CORTEX_RELAY_ROOT` (dossier qui reçoit les copies).
+
+### L'ancienne méthode (SSH et tâches planifiées)
+
+`scripts/onedrive-ecole-sync.ps1` et `scripts/outlook-pc-sync.ps1` copiaient par `rclone` et `ssh` vers
+`/srv/cortex-ecole/` (clé SSH d'administration sur chaque PC, tâches planifiées). Ils marchent encore sur un PC dont
+l'appli n'est pas à jour ; les mails qu'ils déposent dans `/srv/cortex-ecole/mail/` sont toujours lus. Leurs deux
+lignes de Santé (« Copie du OneDrive de l'école », « Outlook du PC ») disparaissent dès qu'un PC copie par l'appli.
 
 ## Santé de Cortex
 

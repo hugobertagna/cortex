@@ -1,4 +1,7 @@
-﻿# Copie le OneDrive de l'école (synchronisé sur ce PC par l'appli OneDrive de
+﻿# ANCIENNE MÉTHODE (par SSH et tâche planifiée), remplacée par l'appli Cortex : « Copies de ce PC… » (clic droit sur
+# l'icône près de l'horloge) fait la copie du OneDrive sans SSH ni rclone, et retire cette tâche planifiée du PC qui l'active.
+# Gardé pour un PC qui n'a pas encore l'appli à jour. Voir « Copies depuis les PC » de scripts/vm/README.md.
+# Copie le OneDrive de l'école (synchronisé sur ce PC par l'appli OneDrive de
 # Windows) vers le serveur Cortex, dans un seul sens : PC -> serveur.
 # Le serveur ne touche jamais au OneDrive de l'école. Lancé toutes les 15 min
 # par la tâche planifiée « Cortex – OneDrive école » (voir scripts/vm/README.md).
