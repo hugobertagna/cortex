@@ -434,6 +434,73 @@ const until = async (fn, what, ms = 5000) => {
     }
     await crowd.close();
 
+    // the panels open (the assistant is 380px wide): what counts is the room left for the home page, not the window.
+    // 1534 × 935 is a full HD screen at 125 %. Seven columns on one screen, nothing out of its day, no short word cut
+    step = 'panneaux ouverts';
+    const side = await ctx.newPage();
+    side.setDefaultTimeout(5000);
+    await side.clock.setFixedTime(new Date(`${ymdNow()}T06:30:00`));
+    const plus = (n) => { const d = new Date(`${ymdNow()}T12:00:00`); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+    const when = (n, hm) => new Date(`${plus(n)}T${hm}:00`).toISOString();
+    const weekEvs = [{ id: 'pj', title: 'Anniversaire de Noé', start: when(0, '00:00'), end: when(1, '00:00'), allDay: true }];
+    for (let i = 0; i < 7; i++) {
+      weekEvs.push({ id: 'pd' + i, title: 'Dentiste', start: when(i, '17:00'), end: when(i, '18:00'), location: 'Gymnase' }, { id: 'pc' + i, title: 'Cinéma', start: when(i, '19:00'), end: when(i, '21:00') });
+      for (const [k, a, b] of [['Maths', '08:00', '10:00'], ['Anglais', '14:00', '16:00']]) weekEvs.push({ id: 'pl' + i + k, title: k, start: when(i, a), end: when(i, b), lesson: true });
+    }
+    const weekTasks = [0, 1, 2, 3, 4, 5, 6].map((i) => ({ text: 'Contrôle à revoir', subject: 'Maths', note: 'Tâches', line: 200 + i, raw: '- [ ] x', due: plus(i), done: false, kind: 'devoir' }));
+    await side.route('**/api/dashboard*', async (r) => { const resp = await r.fetch(); const j = await resp.json(); j.events = weekEvs; j.calendars = 1; j.tasks = weekTasks; j.exams = [{ key: 'x', date: plus(3), title: 'Contrôle sur les dérivées', subject: 'Maths', countdown: 'dans 3 jours', revisions: [], planned: [] }]; return r.fulfill({ response: resp, json: j }); });
+    await side.setViewportSize({ width: 1440, height: 900 });
+    await side.goto(origin + '/', { waitUntil: 'load' });
+    await until(() => side.evaluate(() => document.querySelectorAll('#dashWeek .day .ev').length > 14 && !document.querySelector('#dash').classList.contains('st-enter')), 'la semaine chargée');
+    const setSide = (panel) => side.evaluate((w) => { window.setPanel(w !== 'aucun'); if (w !== 'aucun') window.setRightTab(w); window.switchView(w === 'ai' ? 'journal' : 'files'); }, panel);
+    const weekState = () => side.evaluate(() => {
+      const dash = document.querySelector('#dash'); const days = [...document.querySelectorAll('#dashWeek .day')];
+      const out = []; const cut = [];
+      for (const day of days) {
+        const d = day.getBoundingClientRect();
+        for (const e of day.querySelectorAll('.day-head, .day-body, .ev, .ev .t, .ev .w, .trow, .ttext')) { const r = e.getBoundingClientRect(); if (r.width < 8 || r.left < d.left - 1 || r.right > d.right + 1) out.push(e.className + ' : ' + e.textContent.slice(0, 20)); }
+      }
+      for (const box of [...days.map((d) => d.querySelector('.day-body')), document.querySelector('#dashExams')]) {
+        const walk = document.createTreeWalker(box, window.NodeFilter.SHOW_TEXT);
+        for (let n = walk.nextNode(); n; n = walk.nextNode()) for (const m of n.data.matchAll(/\p{L}{3,8}/gu)) {
+          const g = document.createRange(); g.setStart(n, m.index); g.setEnd(n, m.index + m[0].length);
+          if (new Set([...g.getClientRects()].map((r) => Math.round(r.top))).size > 1) cut.push(m[0]);
+        }
+      }
+      return { width: dash.clientWidth, scroll: dash.scrollHeight - dash.clientHeight, rows: new Set(days.map((x) => Math.round(x.getBoundingClientRect().top))).size, out: [...new Set(out)], cut: [...new Set(cut)] };
+    });
+    for (const [w, h] of [[1440, 900], [1534, 935], [1920, 1080]]) {
+      await side.setViewportSize({ width: w, height: h });
+      for (const panel of ['aucun', 'links', 'ai']) {
+        await setSide(panel);
+        const s = await weekState();
+        const where = `${w} × ${h}, panneau ${panel} (${s.width} px pour l'accueil)`;
+        assert.strictEqual(s.rows, 1, 'les sept jours côte à côte : ' + where);
+        assert.ok(s.scroll <= 1, `l'accueil ne défile pas : ${where}, ${s.scroll}`);
+        assert.deepStrictEqual([s.out, s.cut], [[], []], 'rien hors de son jour, aucun mot court coupé : ' + where);
+        // the day opened: whole on the screen, its boxes beside their text
+        await side.click('#dashWeek .today .day-head');
+        await until(() => side.isVisible('#dashDayOpen .frise'), "le jour s'ouvre : " + where);
+        await side.evaluate(() => Promise.all(document.querySelector('#dashDayOpen').getAnimations({ subtree: true }).map((a) => a.finished.catch(() => null))));
+        const day = await side.evaluate(() => {
+          const r = (q) => document.querySelector('#dashDayOpen ' + q).getBoundingClientRect();
+          const home = document.querySelector('.home').getBoundingClientRect(); const box = document.querySelector('#dashDayOpen').getBoundingClientRect();
+          return { inside: box.left >= home.left - 1 && box.right <= home.right + 1 && box.bottom <= home.bottom + 1, frise: r('.frise').height, gap: r('.ttext').left - r('.tcheck').right };
+        });
+        assert.ok(day.inside && day.frise >= 250 && day.gap >= 0, `le jour ouvert : ${where} ${JSON.stringify(day)}`);
+        await side.click('#dashDayClose');
+      }
+    }
+    // really narrow: one day per line, its name on the left, what it holds beside it (not pushed out of the tile)
+    await side.setViewportSize({ width: 1200, height: 800 });
+    await setSide('ai');
+    const thin = await weekState();
+    assert.strictEqual(thin.rows, 7, 'un jour par ligne à ' + thin.width);
+    assert.deepStrictEqual([thin.out, thin.cut], [[], []], 'rien hors de son jour, un jour par ligne');
+    await setSide('links'); // kept in localStorage: the next pages open as before, without the assistant and its focus
+    await setSide('aucun');
+    await side.close();
+
     // « Paquets » open: the redraw of every minute leaves its rows (and the focus in them) alone
     step = 'paquets ouverts';
     const tick = await ctx.newPage();
