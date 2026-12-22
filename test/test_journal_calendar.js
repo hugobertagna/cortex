@@ -293,8 +293,10 @@ const skip = (why) => {
     await m.waitForSelector('#dmonth [data-day="2026-12-15"] .mk.ex');
     await m.screenshot({ path: path.join(scratch, 'journal-cal-telephone.png') });
     const files = fs.readdirSync(path.join(vaultDir, 'Journal')).sort();
-    await m.click('#dmonth [data-day="2026-12-22"]'); // no note: said, never created
-    await m.waitForFunction(() => document.querySelector('#toast')?.textContent.includes('Pas de note du jour le 22 décembre'));
+    // a day without a note that is not today (today's opens the note of the day)
+    const emptyDay = C.monthOf(new Date()) === '2026-12' && new Date().getDate() === 22 ? 23 : 22;
+    await m.click(`#dmonth [data-day="2026-12-${emptyDay}"]`); // no note: said, never created
+    await m.waitForFunction((d) => document.querySelector('#toast')?.textContent.includes(`Pas de note du jour le ${d} décembre`), emptyDay);
     assert.deepStrictEqual(fs.readdirSync(path.join(vaultDir, 'Journal')).sort(), files, 'the phone creates no note of another day');
     await m.click('#dmonth [data-day="2026-12-01"]');
     await m.waitForFunction(() => window.history.state?.note === 'Journal/2026-12-01');
