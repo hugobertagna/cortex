@@ -1,0 +1,67 @@
+/* Un mail (public/mail-view.js), le même sur le PC (index.html, onglet et vue d'à côté) et le téléphone (m.html) :
+   seules des variables des deux palettes ; --st-… vient du PC, sa valeur de repli du téléphone. */
+.mv { --mv-tile: var(--st-tile, var(--card)); --mv-line: var(--st-line, var(--line)); --mv-well: var(--st-well, var(--bg)); container-type: inline-size;
+  box-sizing: border-box; max-width: 780px; background: var(--mv-tile); border: 1px solid var(--mv-line); border-radius: 22px; padding: 22px 28px 18px; color: var(--fg); }
+.mv .mv-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px 14px; align-items: start; padding: 0 0 18px; margin: 0 0 20px; border: 0; border-bottom: 1px solid var(--mv-line); }
+.mv .mv-av { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; font-size: 18px; font-weight: 650; background: var(--accent); color: var(--on-accent); }
+.mv .mv-av.mv-t1 { background: var(--ok); color: var(--mv-tile); }
+.mv .mv-av.mv-t2 { background: var(--warn); color: var(--mv-tile); }
+.mv .mv-who { min-width: 0; padding-top: 1px; line-height: 1.45; overflow-wrap: anywhere; }
+.mv .mv-name { font-size: 15.5px; font-weight: 650; }
+.mv .mv-addr { font-size: 12.5px; color: var(--fg2); }
+.mv .mv-sub { display: flex; flex-wrap: wrap; gap: 0 14px; font-size: 12.5px; color: var(--fg2); }
+.mv .mv-to { min-width: 0; } .mv .mv-to summary { cursor: pointer; } .mv .mv-all { display: block; padding: 4px 0; }
+.mv .mv-when { max-width: 230px; padding-top: 3px; text-align: right; font-size: 12.5px; line-height: 1.5; color: var(--fg2); }
+.mv .mv-when time { display: block; }
+.mv .mv-labels { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; margin-top: 5px; }
+.mv .mv-labels span { padding: 1px 9px; border-radius: 999px; background: var(--mv-well); color: var(--fg2); font-size: 11.5px; }
+
+.mv .mv-body { max-width: 68ch; font-size: 15px; line-height: 1.65; overflow-wrap: anywhere; }
+.mv .mv-p { margin: 0 0 14px; }
+.mv .mv-dim { color: var(--fg2); font-size: 13.5px; }
+.mv .mv-h { margin: 22px 0 8px; font-size: 13px; font-weight: 650; letter-spacing: .05em; line-height: 1.5; color: var(--fg); }
+.mv .mv-body > :first-child { margin-top: 0; }
+.mv .mv-ul { margin: 0 0 14px; padding-left: 20px; } .mv .mv-ul li { margin: 3px 0; }
+.mv .mv-hr { border: 0; border-top: 1px solid var(--mv-line); margin: 20px 0; }
+.mv .mv-bits { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 14px; }
+.mv .mv-bits span { padding: 2px 11px; border-radius: 999px; background: var(--mv-well); color: var(--fg); font-size: 12.5px; font-weight: 550; }
+/* a link: its label, then the site it goes to */
+.mv .mv-a { color: var(--accent); text-decoration: none; }
+.mv .mv-a .mv-l { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; text-decoration-color: color-mix(in srgb, currentColor 45%, transparent); }
+.mv .mv-a:hover .mv-l { text-decoration-color: currentColor; }
+.mv .mv-site { font-size: 12px; font-weight: 400; color: var(--fg2); }
+.mv .mv-lie { color: var(--warn); font-weight: 600; }
+.mv .mv-btns { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 18px; }
+.mv .mv-btn { display: inline-flex; flex-direction: column; min-width: 0; max-width: 100%; box-sizing: border-box; padding: 8px 16px; border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); border-radius: 14px; background: color-mix(in srgb, var(--accent) 8%, transparent); color: var(--fg); font-size: 14px; font-weight: 600; line-height: 1.4; text-decoration: none; }
+.mv .mv-btn:hover { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.mv .mv-many { gap: 6px; } .mv .mv-many .mv-btn { padding: 5px 12px; border-color: var(--mv-line); background: none; font-size: 13px; font-weight: 500; }
+.mv .mv-aside { padding: 5px 12px; border-color: var(--mv-line); background: none; font-size: 13px; font-weight: 500; }
+.mv .mv-btns { align-items: center; }
+.mv .mv-many .mv-site { font-size: 11.5px; }
+.mv .mv-q { margin: 0 0 14px; padding: 2px 0 2px 14px; border: 0; border-left: 3px solid var(--mv-line); color: var(--fg2); }
+.mv .mv-q .mv-p:last-child { margin: 0; }
+.mv .mv-fold { margin: 0 0 14px; }
+.mv .mv-fold > summary, .mv .mv-raw > summary { width: fit-content; cursor: pointer; padding: 4px 12px; border-radius: 999px; background: var(--mv-well); color: var(--fg2); font-size: 12.5px; }
+.mv .mv-raw > summary { padding: 4px 0; background: none; }
+.mv .mv-in { margin-top: 12px; padding-left: 14px; border-left: 3px solid var(--mv-line); }
+.mv .mv-raw { margin-top: 18px; padding-top: 10px; border-top: 1px solid var(--mv-line); }
+.mv .mv-raw pre { margin: 8px 0 0; padding: 0; background: none; border: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: 12.5px/1.6 inherit; font-family: inherit; color: var(--fg2); }
+.mv :is(a, summary):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* the attachments, by name only (telephone, the note beside): read and kept from the tab of the PC */
+.mv .mv-files { display: flex; flex-wrap: wrap; gap: 6px; margin: -6px 0 18px; padding: 0; list-style: none; }
+.mv .mv-files li { min-width: 0; max-width: 100%; margin: 0; padding: 4px 12px; border: 1px solid var(--mv-line); border-radius: 12px; font-size: 13px; overflow-wrap: anywhere; } .mv .mv-files small { color: var(--fg2); }
+
+@container (max-width: 520px) {
+  .mv .mv-head { grid-template-columns: auto minmax(0, 1fr); }
+  .mv .mv-when { grid-column: 2; max-width: none; padding: 0; text-align: left; }
+  .mv .mv-labels { justify-content: flex-start; }
+  .mv .mv-addr { display: block; }
+}
+/* le téléphone : tout l'écran, et des liens faits pour le doigt */
+.mv.mv-phone { max-width: none; padding: 16px 16px 12px; border-radius: 18px; }
+.mv-phone .mv-body { font-size: 16px; }
+.mv-phone .mv-btn { min-height: 44px; justify-content: center; }
+.mv-phone :is(.mv-fold, .mv-raw) > summary { padding-top: 10px; padding-bottom: 10px; }
+.side-body .mv { padding: 18px 18px 12px; }
+/* la liste des pièces jointes du PC (.mail-att de style.css), dans la feuille du mail */
+.mv .mail-att { max-width: none; margin: -8px 0 18px; } .mv .mail-att small { color: var(--fg2); }

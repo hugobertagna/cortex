@@ -30,6 +30,11 @@ async function openSide(id, { keep = false } = {}) {
   else if (note.kind === 'doc') {
     body.innerHTML = docHtml(note);
     body.querySelector('[data-cloud-read]')?.replaceWith('Ouvre-le dans un onglet pour le lire.'); // never downloaded from here
+  } else if (note.kind === 'mail') { // its attachments are read from its own tab
+    body.className = 'side-body';
+    const att = note.mail?.att || [];
+    body.innerHTML = `<article class="mv">${CortexMail.head(note.mail, note.content)}${att.length ? `<ul class="mv-files" aria-label="Pièces jointes">${att.map((a) => `<li>${esc(a.name)} <small>${fmtSize(a.size || 0)}</small></li>`).join('')}</ul>` : ''}${CortexMail.body(note.content, { subject: note.mail?.subject })}</article>`;
+    CortexMail.wire(body, note.content);
   } else {
     body.innerHTML = renderMarkdown(note.content || '', { note: note.id }) || '<div class="side-empty">Note vide.</div>';
     onWebImagesShown(body, () => openSide(note.id, { keep: true }));

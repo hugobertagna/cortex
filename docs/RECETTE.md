@@ -89,6 +89,7 @@ Avec des comptes d'essai. Rien de ceci ne tourne dans les suites (faux serveurs 
 
 Ajoute ici, à chaque release, les vérifications à la main des nouveautés (chaque PR de fonctionnalité les liste).
 
+- [ ] **Lecture d'un mail** (vrais mails ; les suites n'en ont que des inventés) : ouvrir une publicité, une réponse avec l'ancien message, un mail reçu par l'Outlook du PC : expéditeur en tête, liens courts avec leur site, rien d'important replié ou perdu (« Voir le texte d'origine » pour comparer) ; dans l'application, un lien s'ouvre dans le navigateur ; la même chose sur le téléphone.
 - [ ] **Recherche par le sens dans un fil à part** (appli Windows installée : le modèle y est chargé depuis `app.asar.unpacked`, ce qu'aucune suite ne vérifie) : l'activer, la laisser indexer, chercher ; l'interface reste fluide pendant l'indexation, et quitter Cortex pendant celle-ci ferme bien l'application. Sur le serveur : `journalctl -u cortex | grep "synchro "` ne montre plus d'échec réseau répété.
 - [ ] **Copies de ce PC** (appli Windows installée, Cortex du serveur, vrai OneDrive d'école, vrai Outlook classique ; rien de tout cela ne tourne dans les suites) :
   - sur la VM, une fois : `sudo bash /home/cortex/cortex/scripts/vm/relay-migrate.sh` → « Copie du OneDrive déplacée » ; relancée : « Rien à déplacer » ; `/home/cortex/OneDrive - <ÉCOLE>` est un vrai dossier de `cortex`, le dossier branché montre toujours ses fichiers ;

@@ -168,6 +168,7 @@ function fixLocalRefs(root, fromId) {
 function renderPreview() {
   if (!state.current) return;
   const el = $('#preview');
+  if (state.current.data?.kind === 'mail') { el.innerHTML = ''; renderOutline(); updateWordCount(); return; } // shown by showItem: a stranger's text is not read as a note, even hidden
   el.innerHTML = renderMarkdown($('#editor').value, { note: state.current.id });
   onWebImagesShown(el, renderPreview);
   fixLocalRefs(el, state.current.id);

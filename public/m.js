@@ -1305,6 +1305,11 @@ function textHtml(text, pdf) {
   if (!pdf) return `<div class="ntext">${esc(text)}</div>`;
   return String(text).split(/^--- page (\d+) ---$/m).map((part, i, all) => (i % 2 ? '' : (i ? `<h3 class="npage">Page ${esc(all[i - 1])}</h3>` : '') + (part.trim() ? `<div class="ntext">${esc(part.trim())}</div>` : ''))).join('');
 }
+// a mail (public/mail-view.js), its attachments by name: they are read on the PC
+function mailHtml(n) {
+  const att = n.mail?.att || [];
+  return `<article class="mv mv-phone">${CortexMail.head(n.mail, n.content)}${att.length ? `<ul class="mv-files" aria-label="Pièces jointes">${att.map((a) => `<li>${esc(a.name)}</li>`).join('')}</ul>` : ''}${CortexMail.body(n.content, { subject: n.mail?.subject })}</article>`;
+}
 function bodyHtml(n) {
   const kind = n.kind || 'md';
   const onPc = 'Ouvre-le sur le PC.';
@@ -1317,6 +1322,7 @@ function bodyHtml(n) {
     if (n.textStatus === 'error') return info('Fichier illisible', `${n.textError ? n.textError + ' ' : ''}${onPc}`);
     return info('Pas de texte à afficher', `${kind === 'pdf' ? 'Ce PDF ne contient que des images (scanné ?).' : 'Cortex n\'a trouvé aucun texte dans ce fichier.'} ${onPc}`);
   }
+  if (kind === 'mail') return mailHtml(n) + more;
   const link = kind === 'drive' && /^https:\/\//i.test(n.drive?.link || '') ? `<p><a class="nout" href="${esc(n.drive.link)}" target="_blank" rel="noopener noreferrer">Ouvrir dans Google Drive</a></p>` : '';
   return textHtml(n.content || '', false) + link + more;
 }
@@ -1354,6 +1360,7 @@ async function openNoteView(id, { push = true, quiet = false, absent = false } =
   $('#nwhere').textContent = [kindLabel(n.kind || 'md', n.id), folderOf(n.id) || 'dossier de notes', n.mtime && n.kind !== 'event' && n.kind !== 'mail' ? 'modifiée ' + dayTime(n.mtime) : ''].filter(Boolean).join(' · ');
   nstate.queries = [];
   nbody.innerHTML = bodyHtml(n);
+  if (n.kind === 'mail') CortexMail.wire(nbody, n.content);
   phoneReview(n, seq);
   fillQueries(n.id);
   if (quiet) $('#nread').scrollTop = top; // drawn again in place (a box ticked, a change on the PC)
