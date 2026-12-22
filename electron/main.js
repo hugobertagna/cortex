@@ -465,8 +465,8 @@ function trayMenu(remindersOn) {
     reminders: (item) => srvApi('/api/reminders/settings', { on: item.checked }).catch((err) => log('reminders', err.message)),
     quit: () => { quitting = true; app.quit(); },
   };
-  return Menu.buildFromTemplate(TrayLogic.menuTemplate({ shortcut: shortcutOk ? traySettings().shortcut : '', remindersOn, ready: Boolean(srv), relay: relayHere(), update: updates.appItemOf(upd) })
-    .map((it) => (it.id ? { ...it, click: (item) => run[it.id](item) } : it)));
+  return Menu.buildFromTemplate(TrayLogic.menuTemplate({ shortcut: shortcutOk ? traySettings().shortcut : '', remindersOn, ready: Boolean(srv), relay: relayHere(), update: updates.appItemOf(upd), settings: traySettingsItem() })
+    .map((it) => (run[it.id] ? { ...it, click: (item) => run[it.id](item) } : it)));
 }
 
 // the global shortcut: registered again at each change; false when another application has it
@@ -541,16 +541,62 @@ function applyLogin(login) {
   const item = TrayLogic.loginItem({ login, mode: appMode(), platform: process.platform, exe: process.execPath });
   if (item) { try { app.setLoginItemSettings(item); } catch (err) { log('login item', err.message); } }
 }
-ipcMain.handle('cortex:tray-state', (e) => (fromApp(e) ? trayView() : null));
-ipcMain.handle('cortex:tray-set', (e, patch) => {
-  if (!fromApp(e)) return null;
+// a change of Réglages or of a menu: checked, written, applied, and the menu Fichier drawn again
+function setTray(patch) {
   let next;
   try { next = TrayLogic.validate(patch, readConfig().tray); } catch (err) { return { ...trayView(), error: err.message }; }
   const before = traySettings();
   writeTray({ keep: next.keep, login: next.login, shortcut: next.shortcut });
   if (next.shortcut !== before.shortcut) applyShortcut();
   if (next.login !== before.login) applyLogin(next.login);
+  buildMenu();
   return trayView();
+}
+// the same settings in the menu of the icon and in Fichier: the window may show the server's page, whose Réglages
+// cannot have them (preload.js gives it no bridge)
+function traySettingsItem() {
+  const wire = ({ patch, submenu, ...it }) => ({
+    ...it, ...(submenu ? { submenu: submenu.map(wire) } : {}),
+    ...(patch ? { click: () => { if (setTray(patch).shortcutTaken && 'shortcut' in patch) askShortcut(); } } : {}),
+  });
+  return wire(TrayLogic.settingsItem(trayView()));
+}
+// the shortcut belongs to another application: a notification, once; its click offers the other ones
+let takenNotif = null; // kept: a collected Notification loses its click
+function noticeTaken() {
+  const n = TrayLogic.takenNotice(trayView(), readConfig().tray);
+  if (!n) return;
+  try {
+    takenNotif = new Notification({ title: n.title, body: n.body, icon: ICON });
+    takenNotif.on('click', () => askShortcut());
+    takenNotif.show();
+    writeTray({ takenSaid: traySettings().shortcut });
+  } catch (err) { log('notice', err.message); }
+}
+let shortcutAsking = false; // one dialog at a time
+async function askShortcut() {
+  if (shortcutAsking) return;
+  shortcutAsking = true;
+  try {
+    const tried = [];
+    for (let v = trayView(); v.shortcutTaken; v = trayView()) { // the one chosen may be taken too: asked again
+      tried.push(v.shortcut);
+      writeTray({ takenSaid: v.shortcut });
+      const d = TrayLogic.shortcutDialog(v, tried);
+      showMain();
+      const r = await dialog.showMessageBox(win, { type: 'warning', title: 'Saisie rapide', noLink: true, message: d.message, detail: d.detail, buttons: d.buttons, defaultId: 0, cancelId: d.cancelId });
+      const value = d.values[r.response];
+      if (value === null || value === undefined) return;
+      setTray({ shortcut: value });
+    }
+  } finally { shortcutAsking = false; }
+}
+ipcMain.handle('cortex:tray-state', (e) => (fromApp(e) ? trayView() : null));
+ipcMain.handle('cortex:tray-set', (e, patch) => {
+  if (!fromApp(e)) return null;
+  const v = setTray(patch);
+  if (v.shortcutTaken) writeTray({ takenSaid: v.shortcut }); // Réglages says it
+  return v;
 });
 
 function mcpCommand() {
@@ -891,6 +937,7 @@ function buildMenu() {
         { label: 'Afficher le dossier de notes dans l\'Explorateur', click: () => shell.openPath(currentVault()) },
         { label: 'Exporter la note en PDF', accelerator: 'CmdOrCtrl+Shift+P', click: () => runInPage("document.querySelector('#btnPrint').click()") },
         { type: 'separator' },
+        traySettingsItem(), // « Près de l'horloge », also when the window shows the server's page
         ...(appMode() === 'source' ? [] : [{ label: 'Chercher les mises à jour…', click: () => openUpd({ check: true }) }]), // also when the window shows the server's page
         { role: 'quit', label: 'Quitter' },
       ],
@@ -974,9 +1021,10 @@ if (!app.requestSingleInstanceLock()) {
       if (win) win.setBackgroundColor(Theme.BG[themeNow()]);
       if (capWin && !capWin.isDestroyed()) capWin.setBackgroundColor(Theme.BG[themeNow()]);
     });
-    buildMenu();
     createTray(); // the icon near the clock: closing the window hides it
     applyShortcut(); // Ctrl+Alt+Espace (Réglages): the quick capture from any application
+    buildMenu(); // after both: « Près de l'horloge » says a shortcut taken
+    noticeTaken();
     createWindow({ hidden: TrayLogic.startHidden(process.argv, { trayReady: Boolean(tray) }) }); // splash shows immediately, unless started with Windows
     startUpdates(); // the first check in 30 s
     setInterval(() => relayTick().catch((err) => log('relay', err.message)), 30e3); // the copies of this PC, when the user turned them on
