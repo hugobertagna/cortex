@@ -300,8 +300,9 @@ assert.ok(signSection.includes('scripts/release-notes.js') && /retire[^.]*README
 const { execFileSync } = require('child_process');
 const notesOf = (...a) => execFileSync(process.execPath, [path.join(repo, 'scripts', 'release-notes.js'), ...a], { encoding: 'utf8' });
 const lastVersion = /^## \[(\d+\.\d+\.\d+)\]/m.exec(read('CHANGELOG.md'))[1];
-assert.match(notesOf(lastVersion), /L'exe n'est pas signé/);
-assert.doesNotMatch(notesOf(lastVersion, '--signed'), /pas signé|SmartScreen/, 'signé : plus d\'avertissement');
+const downloadOf = (...x) => { const t = notesOf(...x); return t.slice(t.lastIndexOf('### Télécharger')); }; // the changelog itself may speak of SmartScreen
+assert.match(downloadOf(lastVersion), /L'exe n'est pas signé/);
+assert.doesNotMatch(downloadOf(lastVersion, '--signed'), /pas signé|SmartScreen/, 'signé : plus d\'avertissement');
 assert.match(notesOf('--signed', 'v' + lastVersion), /Cortex-Setup-/);
 assert.ok(yml.includes('node scripts/release-notes.js "$GITHUB_REF_NAME" ${{ secrets.CSC_LINK != \'\' && \'--signed\' || \'\' }}'), 'release.yml : --signed avec le certificat');
 
