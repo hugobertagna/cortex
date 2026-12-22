@@ -170,11 +170,11 @@ async function fresh(name) {
     const hist = v.history.dir;
     const realRead = fs.readFileSync;
     const seen = [];
-    fs.readFileSync = function (p, ...a) { if (String(p).startsWith(hist) && !String(p).endsWith('meta.json')) seen.push(String(p)); return realRead.call(this, p, ...a); };
+    fs.readFileSync = function (p, ...a) { if (String(p).startsWith(hist) && !/meta[^/\\]*\.json$/.test(String(p))) seen.push(String(p)); return realRead.call(this, p, ...a); };
     let l;
     try { l = v.history.list('Contrat.docx'); } finally { fs.readFileSync = realRead; }
     assert.strictEqual(l.length, 5);
-    assert.deepStrictEqual(seen, [], 'hashes come from meta.json');
+    assert.deepStrictEqual(seen, [], 'hashes come from the meta file');
     assert.ok(l.every((x) => /^[0-9a-f]{40}$/.test(x.hash)));
   }
   // the file to replace cannot be read (online only while OneDrive is offline): refused, nothing written, nothing lost
@@ -215,7 +215,7 @@ async function fresh(name) {
     v.writeOffice('Contrat.docx', variant(3), { typing: true });
     const hist = v.history.dir;
     const realWrite = fs.writeFileSync;
-    fs.writeFileSync = function (p, ...a) { if (String(p).startsWith(hist) && !String(p).endsWith('meta.json')) throw Object.assign(new Error('disk full'), { code: 'ENOSPC' }); return realWrite.call(this, p, ...a); };
+    fs.writeFileSync = function (p, ...a) { if (String(p).startsWith(hist) && !/meta[^/\\]*\.json$/.test(String(p))) throw Object.assign(new Error('disk full'), { code: 'ENOSPC' }); return realWrite.call(this, p, ...a); };
     try { assert.throws(() => v.writeOffice('Contrat.docx', variant(4), { typing: true }), /disk full/); } finally { fs.writeFileSync = realWrite; }
     assert.ok(v.history.list('Contrat.docx').some((x) => x.hash === sha(variant(3))), 'the typing version is still there');
     assert.ok(fs.readFileSync(file).length > 0);
@@ -230,7 +230,7 @@ async function fresh(name) {
     fs.utimesSync(b.file, 1764590400, 1764590400);
     a.v.trackFile('Contrat.docx'); b.v.trackFile('Contrat.docx');
     const folder = (x) => path.join(x.v.history.dir, x.v.history._key('Contrat.docx'));
-    const names = (x) => fs.readdirSync(folder(x)).filter((f) => f !== 'meta.json');
+    const names = (x) => fs.readdirSync(folder(x)).filter((f) => !/^meta.*\.json$/.test(f));
     assert.strictEqual(names(a).length, 1);
     assert.deepStrictEqual(names(a), names(b), 'same name on both PCs');
     assert.ok(fs.readFileSync(path.join(folder(a), names(a)[0])).equals(fs.readFileSync(path.join(folder(b), names(b)[0]))));

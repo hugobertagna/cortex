@@ -134,6 +134,9 @@ Ajoute ici, à chaque release, les vérifications à la main des nouveautés (ch
   - **Ajouter à Mes Dépenses**, changer le montant dans Tricount, **Relire** : la carte ne revient pas, le changement est dit ;
   - dans l'appli Tricount : aucun membre en plus, aucun nom changé, aucune notification ;
   - plus de 7 jours après : **Relire** marche encore (reconnexion).
+- [ ] **Anciennes copies de Cortex** (Cortex de la VM, vrai OneDrive) :
+  - Santé montre « Anciennes copies de Cortex » et leur nombre ; **Ranger** : la ligne disparaît, `.trash/Copies internes de Cortex <date>/` les contient sur le serveur, et `_brain` du PC ne les a plus après la synchro suivante (corbeille de OneDrive) ;
+  - la synchro des notes reste verte après, et une journée d'usage PC et serveur ensemble n'ajoute aucun `*.conflict*` ni `*-NOMDUPC*` dans `_brain` ; modifier une note sur le PC : son historique se lit des deux côtés.
 - [ ] **Santé de Cortex** (Cortex de la VM, PC Windows, téléphone) :
   - après `setup.sh` (ou, sur la VM déjà installée, `sudo install -d -o ubuntu -g cortex -m 2750 /srv/cortex-ecole/status && sudo install -d -m 0755 /var/lib/cortex`) : `/srv/cortex-ecole/status` et `/var/lib/cortex` existent ; `systemctl show cortex -p Environment` contient `CORTEX_OWNER=1` ; un Cortex invité (`cortex@…`) ne montre ni disque, ni mises à jour, ni relais ;
   - sur le PC, lancer à la main les tâches « Cortex - OneDrive ecole » et « Cortex - Outlook du PC » : `ls -l /srv/cortex-ecole/status` montre `ecole.json` et `outlook.json` récents ; la page Santé les met en vert ; Outlook fermé → « Outlook est fermé » en orange ; renommer le dossier de l'école → rouge et une notification « Cortex a besoin de toi » sur le téléphone, une seule ; remettre le dossier → vert ;
