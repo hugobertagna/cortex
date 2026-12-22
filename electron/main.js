@@ -7,6 +7,7 @@ const updates = require('../lib/updates'); // what the updates decide (tested wi
 const TrayLogic = require('../lib/tray'); // the icon near the clock and the quick capture: what they decide (tested without Electron)
 const Theme = require('../public/theme.js'); // the choices of « Apparence » and the background of each theme
 const RelayApp = require('../lib/relay-app'); // « Copies de ce PC »: what the application decides (tested without Electron)
+const { RemindersApp } = require('../lib/reminders-app'); // the reminders of the server's Cortex, shown by this PC
 const RelayClient = require('../lib/relay-client'); // … and what it sends to the server
 const AppOrigin = require('../lib/app-origin'); // what is Cortex's page, where a link goes, which permission (tested without Electron)
 const fs = require('fs');
@@ -450,22 +451,32 @@ function createTray() {
   tray.on('double-click', showMain);
   // the menu is made at each right click: the state of the reminders as the server has it now
   tray.on('right-click', async () => {
-    let remindersOn = null;
-    try { remindersOn = Boolean((await srvApi('/api/reminders')).settings.on); } catch { /* the server starts: the line is left out */ }
-    if (tray) tray.popUpContextMenu(trayMenu(remindersOn));
+    let on = null; let note = null;
+    if (brainUrl()) { // the window is for the server's Cortex: its reminders, as it answers now (what is known, if it is slow)
+      await Promise.race([remApp.refresh(), new Promise((r) => setTimeout(r, 2500))]);
+      const m = remApp.menu();
+      if (m && m.note) note = m; else if (m) on = m.on;
+    } else {
+      try { on = Boolean((await srvApi('/api/reminders')).settings.on); } catch { /* the server starts: the line is left out */ }
+    }
+    if (tray) tray.popUpContextMenu(trayMenu(on, note));
   });
 }
-function trayMenu(remindersOn) {
+function trayMenu(remindersOn, remindersNote = null) {
   const run = {
     open: showMain,
     capture: openCapture,
     relay: openRelay,
     update: () => openUpd(),
     'new-note': () => { showMain(); runInPage("document.querySelector('#btnNew').click()"); },
-    reminders: (item) => srvApi('/api/reminders/settings', { on: item.checked }).catch((err) => log('reminders', err.message)),
+    reminders: (item) => (brainUrl() ? remApp.setOn(item.checked) : srvApi('/api/reminders/settings', { on: item.checked })).catch((err) => {
+      log('reminders', err.message);
+      notifyKept({ title: 'Rappels inchangés', body: err.message }, null);
+    }),
+    'reminders-note': () => { showMain(); loadMain(); }, // the page of the server again: it asks to sign in
     quit: () => { quitting = true; app.quit(); },
   };
-  return Menu.buildFromTemplate(TrayLogic.menuTemplate({ shortcut: shortcutOk ? traySettings().shortcut : '', remindersOn, ready: Boolean(srv), relay: relayHere(), update: updates.appItemOf(upd), settings: traySettingsItem() })
+  return Menu.buildFromTemplate(TrayLogic.menuTemplate({ shortcut: shortcutOk ? traySettings().shortcut : '', remindersOn, remindersNote, ready: Boolean(srv), relay: relayHere(), update: updates.appItemOf(upd), settings: traySettingsItem() })
     .map((it) => (run[it.id] ? { ...it, click: (item) => run[it.id](item) } : it)));
 }
 
@@ -605,6 +616,40 @@ function mcpCommand() {
     : path.join(ROOT, 'mcp.js');
   return `claude mcp add cortex-brain -s user -- node "${mcp}" --vault "${currentVault()}"`;
 }
+
+// ---------- the reminders when the window shows the server's Cortex (lib/reminders-app.js decides) ----------
+// The page of the server shows none (no bridge, no permission, maybe closed): the application asks the server with the
+// session of the window (its cookie stays in Chromium's store, sent to that server only) and notifies by itself.
+async function brainAsk(p, body) {
+  const origin = brainUrl();
+  if (!origin) throw new Error('Pas de serveur');
+  const opt = body === undefined ? {} : { method: 'POST', headers: { 'X-Cortex': '1', 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
+  const r = await session.defaultSession.fetch(origin + p, { ...opt, credentials: 'include', redirect: 'manual', cache: 'no-store', signal: AbortSignal.timeout(20000) });
+  return { status: r.status, json: await r.json().catch(() => null) };
+}
+const keptNotifs = []; // a collected Notification loses its click
+function notifyKept({ title, body }, onClick) {
+  try {
+    const n = new Notification({ title, body, icon: ICON });
+    if (onClick) n.on('click', onClick);
+    n.show();
+    keptNotifs.push(n);
+    if (keptNotifs.length > 20) keptNotifs.shift();
+  } catch (err) { log('notice', err.message); }
+}
+const remApp = new RemindersApp({
+  ask: brainAsk,
+  claim: async (id) => (await srvApi('/api/reminders/shown', { id })).first !== false, // the list of this PC, shared with its own pages
+  show: (r) => notifyKept(r, () => {
+    showMain();
+    if (win && isBrain(win.webContents.getURL())) runInPage(`typeof openReminder === 'function' && openReminder(${JSON.stringify(r.target)})`);
+    else loadMain();
+  }),
+  tell: (n) => notifyKept(n, () => { showMain(); loadMain(); }),
+  memory: { get: () => readConfig().reminders, set: (patch) => writeConfig({ reminders: { ...(readConfig().reminders || {}), ...patch } }) },
+  origin: () => brainUrl(),
+  log,
+});
 
 // ---------- the copies of this PC (lib/relay-app.js decides, lib/relay-client.js sends, lib/relay.js receives) ----------
 // A PC that opens the server's Cortex can send it what only this PC has: the OneDrive of an organisation, the mails of
@@ -842,6 +887,7 @@ function createWindow({ hidden = false } = {}) {
     show: false,
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false, plugins: true, devTools: devToolsOn(), preload: path.join(__dirname, 'preload.js') }, // plugins: built-in PDF viewer
   });
+  win.webContents.setUserAgent(win.webContents.getUserAgent() + ' CortexRappels/1'); // the server's page knows that this application shows the reminders (public/app/reminders.js)
   if (cfg.maximized && !hidden) win.maximize();
   if (!hidden) win.once('ready-to-show', () => win.show()); // started with Windows: only the icon, the page loads behind
   const saveBounds = () => { if (win) writeConfig({ bounds: win.getNormalBounds(), maximized: win.isMaximized() }); };
@@ -1027,6 +1073,7 @@ if (!app.requestSingleInstanceLock()) {
     noticeTaken();
     createWindow({ hidden: TrayLogic.startHidden(process.argv, { trayReady: Boolean(tray) }) }); // splash shows immediately, unless started with Windows
     startUpdates(); // the first check in 30 s
+    setInterval(() => { if (srv) remApp.tick().catch((err) => log('reminders', err.message)); }, 30e3); // the reminders of the server's Cortex
     setInterval(() => relayTick().catch((err) => log('relay', err.message)), 30e3); // the copies of this PC, when the user turned them on
     try {
       prepareVault(vault, { full: cfg.vault !== vault }); // first start here (or the saved folder was refused): the welcome notes

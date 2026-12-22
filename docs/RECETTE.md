@@ -204,12 +204,19 @@ Ajoute ici, à chaque release, les vérifications à la main des nouveautés (ch
   - résumé du matin et veille d'un contrôle réglés sur l'heure qui vient : une notification chacun ; journée vide : rien ;
   - PC en veille au moment d'un rappel, réveillé 10 minutes plus tard : pas de rappel en retard ;
   - navigateur (`npm run serve`) : aucune demande de permission au chargement, « Activer » la demande, refusée → toast en bas de la page ; téléphone : aucune notification.
+- [ ] **Rappels, la fenêtre montrant le Cortex du serveur** (application Windows, serveur à jour) :
+  - Réglages → Rappels : tout se règle ; un rendez-vous dans 20 minutes : la notification Windows arrive 15 minutes avant (une minute de retard au plus), **fenêtre fermée** près de l'horloge, une seule fois, même après « Quitter » et relance ; son clic rouvre la page du serveur sur l'accueil (la note Devoirs pour la veille d'un contrôle) ;
+  - deux PC : chacun montre le rappel une fois ; un réglage changé sur l'un se voit sur l'autre et dans « Rappels activés » de l'icône ;
+  - Windows réglé sur un autre fuseau (Paramètres → Heure et langue), Cortex relancé : le résumé du matin arrive à l'heure de l'horloge du PC ;
+  - réseau coupé : aucun rappel, « Rappels en pause : le serveur ne répond pas » dans le menu de l'icône ; rétabli moins de 10 minutes après l'heure d'un rappel : il arrive ;
+  - session déconnectée depuis le téléphone (ou « Se déconnecter ») : au bout de 10 minutes, **une seule** notification « Rappels en pause », pas redite au redémarrage ; son clic ouvre la page de connexion ; reconnecté : les rappels reprennent ;
+  - téléphone, et navigateur sur l'adresse du serveur : aucune notification, réglages grisés, comme avant.
 
 - [ ] **Près de l'horloge et saisie rapide** (application Windows installée, puis portable) :
   - l'icône près de l'horloge est **nette** à 100 % et à 150 % (Paramètres → Affichage → Échelle ; et 125 % / 200 % si possible), en barre des tâches claire et sombre ; info-bulle « Cortex » ; un clic gauche ramène la fenêtre au premier plan ;
   - fermer la fenêtre (croix, Alt+F4) : elle disparaît, l'icône reste ; **une seule** notification « Cortex reste près de l'horloge pour tes rappels… », pas à la deuxième fermeture ni au redémarrage ;
   - fenêtre fermée, un **rappel** (Réglages → Rappels : un rendez-vous dans 20 minutes, ou le résumé du matin réglé sur la minute qui vient) : la notification arrive à l'heure (une minute de retard au plus), son clic rouvre Cortex sur l'accueil ;
-  - clic droit sur l'icône : ses lignes, dont « Près de l'horloge », et le raccourci affiché après « Saisie rapide… » ; « Nouvelle note » ouvre la fenêtre et une nouvelle note ; décocher « Rappels activés » : Réglages → Rappels montre « Me prévenir » décoché, puis le recocher ;
+  - clic droit sur l'icône : ses lignes, dont « Près de l'horloge », et le raccourci affiché après « Saisie rapide… » ; « Nouvelle note » ouvre la fenêtre et une nouvelle note ; décocher « Rappels activés » : Réglages → Rappels montre « Me prévenir » décoché, puis le recocher (aussi quand la fenêtre montre le Cortex du serveur) ;
   - « Quitter Cortex » (et Fichier → Quitter) : la fenêtre, l'icône et le processus disparaissent (Gestionnaire des tâches) ; un document Word en cours d'édition demande encore « Rester / Quitter sans enregistrer », et « Rester » garde Cortex : fermer ensuite la fenêtre la cache de nouveau ;
   - Réglages → Près de l'horloge, décocher « Garder… » : fermer la fenêtre quitte Cortex ;
   - **Ctrl+Alt+Espace depuis Word, depuis Chrome ou Edge**, depuis l'Explorateur : la fenêtre de saisie s'ouvre devant, au milieu de l'écran où est la souris (deux écrans, échelles différentes), le curseur dans le champ ; « Appeler Paul demain » + Entrée : la fenêtre se ferme, la tâche est sur l'accueil pour demain ; Tab → Note rapide, Entrée : la ligne dans le journal du jour ; Échap et un clic ailleurs la ferment ; le même raccourci la referme ; vérifier qu'Alt Gr+Espace écrit toujours une espace dans Word (clavier français) ;

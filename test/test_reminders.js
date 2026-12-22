@@ -229,7 +229,8 @@ const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate(
 const icsT = (d) => `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}T${pad(d.getHours())}${pad(d.getMinutes())}00`;
 const cal = (body) => `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//test//FR\r\n${body}END:VCALENDAR\r\n`;
 const vevent = (uid, start, mins, summary, extra = '') => `BEGIN:VEVENT\r\nUID:${uid}\r\nDTSTART:${icsT(start)}\r\nDTEND:${icsT(new Date(start.getTime() + mins * 60e3))}\r\nSUMMARY:${summary}\r\n${extra}END:VEVENT\r\n`;
-const soon = (h) => { const d = new Date(Date.now() + h * 3600e3); d.setSeconds(0, 0); return d; };
+const START = Date.now(); // one start for all: the minute may change during the test
+const soon = (h) => { const d = new Date(START + h * 3600e3); d.setSeconds(0, 0); return d; };
 const PERSO = cal(vevent('dentiste', soon(2), 30, 'Dentiste', 'LOCATION:Cabinet\r\n') + vevent('standup', soon(3), 15, 'Stand-up', 'RRULE:FREQ=HOURLY;COUNT=3\r\n')
   + `BEGIN:VEVENT\r\nUID:jour\r\nDTSTART;VALUE=DATE:${icsT(soon(0)).slice(0, 8)}\r\nDTEND;VALUE=DATE:${icsT(soon(48)).slice(0, 8)}\r\nSUMMARY:Toute la journée\r\nEND:VEVENT\r\n`);
 const PRONOTE = cal(vevent('cours', soon(4), 55, 'Maths'));
@@ -376,8 +377,65 @@ const fake = http.createServer((req, res) => {
     assert.strictEqual((await post('/api/reminders/settings', { on: false }, { ...far, Cookie: cookie })).status, 403);
     assert.strictEqual((await post('/api/reminders/shown', { id: 'morning:2026-12-07' }, { ...far, Cookie: cookie })).status, 403);
     assert.strictEqual((await (await fetch(rbase + '/api/reminders')).json()).remote, undefined, 'on the PC itself: its reminders');
+
+    // ---------- the application of a PC whose window shows this server (?app=1): the reminders and their setting ----------
+    const mine = { ...far, Cookie: cookie };
+    const app = async (q = '') => { const x = await fetch(rbase + '/api/reminders?app=1' + q, { headers: mine }); return { status: x.status, ...(await x.json()) }; };
+    const eveOf = (tz) => { // the test of tomorrow, seen from a zone: its eve at 18:00 there
+      const d = new Intl.DateTimeFormat('en-CA', { timeZone: tz, dateStyle: 'short' });
+      return { today: d.format(new Date()), tomorrow: d.format(new Date(Date.now() + 864e5)) };
+    };
+    for (const tz of ['Europe/Paris', 'America/Montreal', 'Asia/Tokyo']) await post('/api/tasks', { text: 'Contrôle ' + tz.split('/')[1], kind: 'devoir', subject: 'SVT', due: eveOf(tz).tomorrow });
+    const hourThere = (iso, tz) => new Date(iso).toLocaleTimeString('fr-FR', { timeZone: tz, hour: '2-digit', minute: '2-digit' });
+    const was = [new Date(2026, 11, 22, 7, 30).toISOString(), process.env.TZ, new Date(Date.UTC(2026, 6, 1)).toLocaleTimeString('fr-FR')];
+    for (const tz of ['Europe/Paris', 'America/Montreal', 'Asia/Tokyo']) {
+      const g = await app('&tz=' + encodeURIComponent(tz));
+      assert.deepStrictEqual([g.status, g.remote, g.app], [200, undefined, true], tz);
+      const m = g.reminders.filter((x) => x.kind === 'morning');
+      const e = g.reminders.filter((x) => x.kind === 'eve');
+      assert.ok(m.length + e.length, tz + ' : un rappel');
+      for (const x of m) assert.strictEqual(hourThere(x.at, tz), '07:30', tz + ' : 7:30 à l\'horloge de ce PC');
+      for (const x of e) assert.strictEqual(hourThere(x.at, tz), '18:00', tz);
+      assert.deepStrictEqual([new Date(2026, 11, 22, 7, 30).toISOString(), process.env.TZ, new Date(Date.UTC(2026, 6, 1)).toLocaleTimeString('fr-FR')], was, 'le serveur garde son heure');
+    }
+    for (const bad of ['Nulle/Part', '../etc/passwd', ':/etc/localtime', 'x'.repeat(200), '']) assert.strictEqual((await app('&tz=' + encodeURIComponent(bad))).status, 200, 'zone inconnue : celle du serveur');
+    // the setting, by the application only: the phone, a browser and the assistant stay refused
+    const ap = (body, h = {}) => post('/api/reminders/settings?app=1&tz=Asia%2FTokyo', body, { ...mine, ...h });
+    assert.strictEqual((await ap({ on: false }, { 'X-Cortex-Chat': 'c1' })).status, 403, 'never the assistant');
+    assert.strictEqual((await fetch(rbase + '/api/reminders/settings?app=1', { method: 'POST', headers: far, body: '{}' })).status, 401, 'no session');
+    assert.strictEqual((await ap({ before: 7 })).status, 400);
+    const setTo = await (await ap({ eveAt: '20:15' })).json();
+    assert.strictEqual(setTo.settings.eveAt, '20:15');
+    for (const x of setTo.reminders.filter((y) => y.kind === 'eve')) assert.strictEqual(hourThere(x.at, 'Asia/Tokyo'), '20:15');
+    assert.deepStrictEqual((await (await ap({ on: false })).json()).reminders, []);
+    assert.deepStrictEqual((await app()).reminders, [], 'coupés');
+    await ap({ ...R.DEFAULTS });
+    // what this server's own page showed never hides it from a PC: each PC keeps its own list
+    const one = (await app()).reminders[0];
+    assert.strictEqual((await post('/api/reminders/shown', { id: one.id })).status, 200);
+    assert.ok((await app()).reminders.some((x) => x.id === one.id));
+    assert.strictEqual((await post('/api/reminders/shown?app=1', { id: one.id }, mine)).status, 403, 'montrés : gardés par le PC, pas par le serveur');
+    const phone = await (await fetch(rbase + '/api/reminders', { headers: mine })).json();
+    assert.deepStrictEqual([phone.remote, phone.reminders], [true, []], 'le téléphone : comme avant');
   } finally {
     await rsrv.close?.();
+  }
+
+  // ---------- a PC whose window shows the server (CORTEX_SENSOR): its own Cortex has no calendar, it reminds of nothing ----------
+  {
+    process.env.CORTEX_SENSOR = '1';
+    const root2 = fs.mkdtempSync(path.join(scratch, 'rem-sensor-'));
+    const s = await require(repo + '/server').startServer({ vaultDir: root2, port: 0, log: () => {} });
+    delete process.env.CORTEX_SENSOR;
+    try {
+      const h = { 'X-Cortex': '1', 'Content-Type': 'application/json' };
+      await fetch(s.url + '/api/tasks', { method: 'POST', headers: h, body: JSON.stringify({ text: 'Contrôle de SVT', kind: 'devoir', subject: 'SVT', due: ymd(new Date(Date.now() + 864e5)) }) });
+      const g = await (await fetch(s.url + '/api/reminders')).json();
+      assert.deepStrictEqual([g.elsewhere, g.reminders], [true, []], 'les rappels viennent du serveur');
+      assert.strictEqual((await fetch(s.url + '/api/reminders/settings', { method: 'POST', headers: h, body: '{"on":false}' })).status, 409, 'ils se règlent là-bas');
+      const claim = async () => (await (await fetch(s.url + '/api/reminders/shown', { method: 'POST', headers: h, body: '{"id":"morning:2026-12-07"}' })).json()).first;
+      assert.deepStrictEqual([await claim(), await claim()], [true, false], 'mais il retient ceux que l\'application montre');
+    } finally { await s.close?.(); }
   }
 
   // ---------- the page and the application ----------
