@@ -4,7 +4,7 @@ Une VM Ubuntu 24.04 ARM64 (Oracle Free Tier) fait tourner Cortex en continu pour
 Les PC Windows gardent leur Cortex complet ; la VM n'en a que la partie « serveur ».
 
 **Aucun port public** : Cortex écoute sur `127.0.0.1:4747`, la vue du Chrome (x11vnc) sur `127.0.0.1:5900`,
-le bureau à distance (xrdp) sur `127.0.0.1:3389`, la voix de Cortex (Piper) sur `127.0.0.1:5050`. On y accède par Tailscale (`tailscale serve`) ou par un tunnel SSH.
+le bureau à distance (xrdp) sur `127.0.0.1:3389`, la voix de Cortex (Piper) sur `127.0.0.1:5050` et, si tu l'installes, le narrateur sur `127.0.0.1:5052`. On y accède par Tailscale (`tailscale serve`) ou par un tunnel SSH.
 
 ## Installer ou mettre à jour
 
@@ -26,17 +26,30 @@ Autre voix : `CORTEX_VOICE=fr_FR-siwis-medium` (féminine) devant `setup.sh` :
 `ssh oracle-vm "curl -s -X POST -H 'Content-Type: application/json' -d '{\"text\":\"Bonjour\"}' 127.0.0.1:5050/synthesize | wc -c"`.
 Si le service est arrêté, le téléphone reprend sa propre voix.
 
-**La voix « narrateur » des vidéos IA (facultatif)** : avec une clé [ElevenLabs](https://elevenlabs.io) (compte à
+**Le narrateur (facultatif, libre, sur la VM)** : une voix plus vive, dans le ton des vidéos TikTok (Supertonic 3 ;
+à écouter dans [docs/voix](../../docs/voix/README.md)). Une fois Cortex à jour sur la VM :
+
+    ssh oracle-vm 'sudo bash /home/cortex/cortex/scripts/vm/narrator.sh'
+
+Autre voix : `sudo CORTEX_NARRATOR_VOICE=M3 bash …/narrator.sh` (M1 à M5, F1 à F5). Tout retirer : la même commande suivie de
+`remove`. Le script télécharge environ
+450 Mo (versions et empreintes fixées : `narrator-requirements.txt`, `narrator-model.sha256`), les range dans
+`~/.cortex/narrator`, demande 1,2 Go de mémoire libre, puis **mesure la vitesse** : trop lente, la voix est arrêtée et Piper
+continue. Service `cortex-narrator` (`tts_server.py`), sans accès à internet. En panne ou trop lent en cours de route,
+Piper dit la phrase et garde la parole 5 minutes. La voix est générée par une machine.
+
+**La voix de Brian, celle des vidéos IA (facultatif, chez ElevenLabs)** : avec une clé [ElevenLabs](https://elevenlabs.io) (compte à
 créer par toi ; l'offre gratuite donne quelques minutes par mois), Cortex parle avec **Brian**, la voix grave de
-narrateur très utilisée sur TikTok et YouTube, en français (modèle `eleven_multilingual_v2`). Le texte des réponses
-part alors chez ElevenLabs. Le plus simple : depuis le téléphone, menu ⋯ → **Voix de Cortex**, colle la clé (essayée,
+narrateur très utilisée sur TikTok et YouTube, en français (modèle `eleven_multilingual_v2`). À chaque phrase dite, ElevenLabs reçoit son
+texte (donc ce que Cortex cite de tes notes, de tes mails ou de ton agenda) et ta clé ; jamais ta voix, ni une note entière que
+Cortex ne lit pas à voix haute. Le plus simple : depuis le téléphone, menu ⋯ → **Voix de Cortex**, colle la clé (essayée,
 puis gardée chiffrée dans les données de Cortex). Ou, depuis un terminal :
 
     ssh -t oracle-vm 'read -rsp "Clé ElevenLabs : " k; echo; sudo mkdir -p /etc/cortex; echo "CORTEX_ELEVENLABS_KEY=$k" | sudo tee /etc/cortex/cortex.env >/dev/null; sudo chmod 600 /etc/cortex/cortex.env; sudo systemctl restart cortex'
 
 Autre voix : ajoute `CORTEX_ELEVENLABS_VOICE=<identifiant>` dans `/etc/cortex/cortex.env` (identifiant copié depuis la
-bibliothèque de voix d'ElevenLabs). Pour revenir à Piper : `ssh oracle-vm 'sudo rm /etc/cortex/cortex.env && sudo systemctl restart cortex'`.
-Si ElevenLabs refuse (crédit épuisé, réseau), Piper reprend la parole pendant 10 minutes, sans couper la conversation.
+bibliothèque de voix d'ElevenLabs). Pour revenir à la voix du serveur : `ssh oracle-vm 'sudo rm /etc/cortex/cortex.env && sudo systemctl restart cortex'`.
+Si ElevenLabs refuse (crédit épuisé, réseau), la voix du serveur reprend la parole pendant 10 minutes, sans couper la conversation.
 
 ## L'oreille de Cortex
 
