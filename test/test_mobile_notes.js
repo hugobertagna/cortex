@@ -82,7 +82,7 @@ function files(dir, rel = '') {
   const inMinute = (t0, t, t1) => [hm(t0), hm(t1)].includes(t);
 
   // where it goes (« Journal du jour » of the phone): today on this PC, nothing created by asking
-  assert.deepStrictEqual((await get('/api/capture')).body, { id: jid, exists: false });
+  assert.deepStrictEqual((await get('/api/capture')).body, { id: jid, exists: false, once: true });
   assert.ok(!fs.existsSync(jfile));
   // the first quick note of the day: the note is created from the template, the section added at its end
   const before = files(vaultDir);
@@ -97,7 +97,7 @@ function files(dir, rel = '') {
   assert.deepStrictEqual(Object.keys(after).filter((k) => !(k in before)), [`Journal/${today}.md`], 'only the daily note is new');
   for (const k of Object.keys(before)) assert.strictEqual(after[k], before[k], k + ' untouched');
   assert.strictEqual(srv.vault.notes.get(jid).content, fs.readFileSync(jfile, 'utf8'), 'the brain knows it at once');
-  assert.deepStrictEqual((await get('/api/capture')).body, { id: jid, exists: true });
+  assert.deepStrictEqual((await get('/api/capture')).body, { id: jid, exists: true, once: true });
 
   // the second one goes right after the first
   r = await post('/api/capture', { text: 'Rappeler   la mairie' });
@@ -266,7 +266,7 @@ function files(dir, rel = '') {
   assert.strictEqual((await rget('/m.html', me)).status, 200);
   assert.ok((await (await rget('/api/notes?recent=30', me)).json()).notes.some((x) => x.id === 'Idées'));
   assert.strictEqual((await (await rget('/api/note?text=1&id=Id%C3%A9es', me)).json()).tasks, true);
-  assert.deepStrictEqual(await (await rget('/api/capture', me)).json(), { id: 'Journal/' + today, exists: false });
+  assert.deepStrictEqual(await (await rget('/api/capture', me)).json(), { id: 'Journal/' + today, exists: false, once: true });
   let res = await rpost('/api/capture', { text: 'depuis le téléphone' }, me);
   assert.strictEqual(res.status, 200);
   const rt = (await res.json()).time;
@@ -340,6 +340,29 @@ async function browser() {
     assert.ok(await page.$('#nlist mark'));
     await none('#nlist b b, #nlist img, #nlist script', 'a title or an excerpt never becomes HTML');
     assert.ok((await page.textContent('#nlist')).includes('Piège <b>gras</b>'), 'the title as text');
+    // only the mails, then by date
+    for (const [uid, subject, days] of [[1, 'Le plombier passe demain', 2], [2, 'Plombier', 9]]) {
+      const m = require(repo + '/lib/items').mailItem({ uid, date: Date.now() - days * 864e5, subject, text: 'Bonjour', from: { address: 'x@exemple.fr' } }, { id: 'essai', label: 'Moi' });
+      srv.vault.items.set(m.id, m);
+    }
+    srv.vault._ver++;
+    const titles = () => page.$$eval('#nlist .nitem b', (l) => l.map((b) => b.textContent).join('|'));
+    const titlesAre = (want) => page.waitForFunction((x) => [...document.querySelectorAll('#nlist .nitem b')].map((b) => b.textContent).join('|') === x, want);
+    await touch('#nmails');
+    await touch('#nrecent');
+    await page.click('#nmails');
+    await titlesAre('Plombier|Le plombier passe demain');
+    assert.strictEqual(await page.getAttribute('#nmails', 'aria-pressed'), 'true');
+    await page.click('#nrecent');
+    await titlesAre('Le plombier passe demain|Plombier');
+    await page.fill('#nq', '');
+    await page.waitForFunction(() => document.querySelector('#nhead').textContent === 'Derniers mails');
+    assert.strictEqual(await titles(), 'Le plombier passe demain|Plombier');
+    await page.click('#nmails');
+    await page.click('#nrecent');
+    srv.vault.items.clear(); srv.vault._ver++;
+    await page.fill('#nq', 'plombier');
+    await page.waitForFunction(() => document.querySelectorAll('#nlist .nitem').length === 2);
     // the PDF: its text
     await page.click('#nlist .nitem >> text=Facture.pdf');
     await page.waitForSelector('#nbody .ntext');

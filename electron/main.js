@@ -4,6 +4,7 @@ const { app, BrowserWindow, Menu, Tray, Notification, globalShortcut, nativeImag
 const { localFrameUrl } = require('../lib/onlyoffice'); // where a frame may go: this PC only
 const { isCortexSource, defaultVault, startVault } = require('../lib/app-vault'); // never the code as the notes folder
 const updates = require('../lib/updates'); // what the updates decide (tested without Electron)
+const { sendCapture } = require('../lib/capture-app'); // a line of the quick capture, written on the server
 const TrayLogic = require('../lib/tray'); // the icon near the clock and the quick capture: what they decide (tested without Electron)
 const Theme = require('../public/theme.js'); // the choices of « Apparence » and the background of each theme
 const RelayApp = require('../lib/relay-app'); // « Copies de ce PC »: what the application decides (tested without Electron)
@@ -281,8 +282,9 @@ ipcMain.handle('cortex:print-docx', async (e, id) => {
 
 // ---------- updates (lib/updates.js): the GitHub releases of Cortex, never downloaded without a click ----------
 // Installed copy: electron-updater, from the app-update.yml that electron-builder writes from build.publish, with
-// autoDownload off: the page shows a band, « Mettre à jour » downloads (sha512 of latest.yml checked), then
-// « Redémarrer pour installer », or it installs when Cortex quits. Portable copy: GitHub's API says whether a newer
+// autoDownload off: the page shows a band, « Mettre à jour et redémarrer » downloads (sha512 of latest.yml checked),
+// writes what is open, installs and starts Cortex again, nothing else asked. Stopped by a document not saved or by
+// « Rester »: « Redémarrer pour installer », or it installs when Cortex quits. Portable copy: GitHub's API says whether a newer
 // version exists, the page links to the releases page. Run from the code: nothing. A check 30 s after the start,
 // then every 6 h, unless turned off in Réglages (checkUpdates in config.json). An error only shows in Réglages.
 let upd = null; // the state (lib/updates.js)
@@ -292,16 +294,23 @@ let checking = null; // the check under way (a promise): « Mettre à jour » cl
 function setUpd(ev) {
   const before = upd;
   upd = updates.next(upd, ev);
-  if (upd !== before) { sendUpd(); noticeUpd(); }
+  if (upd !== before) { sendUpd(); noticeUpd(); showUpdProgress(); }
+}
+// the progress where it is seen with any page in the window, or none: the button of the taskbar, the icon near the clock
+function showUpdProgress() {
+  const p = updates.progressOf(upd);
+  if (win && !win.isDestroyed()) win.setProgressBar(p.bar);
+  if (tray) tray.setToolTip(p.tip);
 }
 // The window shows the server's page: no band there (preload.js gives it no bridge). A notification of Windows says
 // the new version once, its click opens the dialog below; the menu of the icon and Fichier open it too.
 let updNoticed = ''; // what was said last (lib/updates.js, noticeOf)
 let updNotice = null; // kept: a collected Notification loses its click
 function noticeUpd() {
+  if (upd.phase === 'downloading' || upd.restarting) updNoticed = ''; // asked for again: a new failure is said again
   const n = updates.noticeOf(upd);
   if (!n || n.key === updNoticed) return;
-  if (!win || win.isDestroyed() || !isBrain(win.webContents.getURL())) return;
+  if (!win || win.isDestroyed() || !(isBrain(win.webContents.getURL()) || (n.failed && !win.isVisible()))) return;
   updNoticed = n.key;
   try {
     updNotice = new Notification({ title: n.title, body: n.body, icon: ICON });
@@ -311,6 +320,7 @@ function noticeUpd() {
 }
 // what is known of the updates, with the button that goes on: nothing is downloaded nor installed without it
 let updAsking = false; // one dialog at a time
+let updDialog = null; // closed by the restart: the window could not close under it
 async function openUpd({ check = false } = {}) {
   if (!upd || updAsking) return;
   updAsking = true;
@@ -318,17 +328,19 @@ async function openUpd({ check = false } = {}) {
     if (check) await checkUpdates({ manual: true });
     showMain();
     const v = updates.view(upd);
-    const go = v.action;
+    const { go, detail } = updates.askOf(upd);
+    const dlg = updDialog = new AbortController();
     const r = await dialog.showMessageBox(win, {
+      signal: dlg.signal,
       type: v.error ? 'warning' : 'info', title: 'Mises à jour de Cortex', noLink: true, message: v.status,
-      detail: go && v.latest ? v.latest.notes : '', buttons: go ? [go.label, 'Plus tard'] : ['OK'], defaultId: 0, cancelId: go ? 1 : 0,
+      detail, buttons: go ? [go.label, 'Plus tard'] : ['OK'], defaultId: 0, cancelId: go ? 1 : 0,
     });
-    if (!go) return;
+    if (!go || dlg.signal.aborted) return;
     if (r.response !== 0) setUpd({ type: 'later' });
     else if (go.act === 'open') shell.openExternal(go.url);
-    else if (go.act === 'install') installUpd();
+    else if (go.act === 'install') installUpd().catch((err) => log('update', err.message));
     else downloadUpd().catch((err) => log('update', err.message));
-  } finally { updAsking = false; }
+  } finally { updAsking = false; updDialog = null; }
 }
 function sendUpd() {
   if (win && !win.isDestroyed() && isApp(win.webContents.getURL())) win.webContents.send('cortex:updates', updates.view(upd));
@@ -374,7 +386,7 @@ function startUpdates() {
     updater.on('update-available', (info) => setUpd({ type: 'available', version: info.version, notes: info.releaseNotes, url: `${updates.RELEASES_PAGE}/tag/v${info.version}` }));
     updater.on('update-not-available', () => setUpd({ type: 'none' }));
     updater.on('download-progress', (p) => setUpd({ type: 'progress', percent: p.percent }));
-    updater.on('update-downloaded', (info) => { log('update downloaded', info.version); setUpd({ type: 'downloaded', version: info.version }); });
+    updater.on('update-downloaded', (info) => { log('update downloaded', info.version); setUpd({ type: 'downloaded', version: info.version }); if (updates.installsNow(upd)) installUpd().catch((err) => log('update', err.message)); }); // the click was « Mettre à jour et redémarrer »
     updater.on('error', (err) => { log('update', (err && (err.stack || err.message)) || String(err)); setUpd({ type: 'error', error: err }); });
   }
   setTimeout(() => checkUpdates(), updates.FIRST_CHECK_MS);
@@ -407,12 +419,25 @@ async function downloadUpd() {
   return true;
 }
 ipcMain.handle('cortex:updates-install', (e) => (fromApp(e) ? installUpd() : false));
-function installUpd() {
-  if (!updater || upd.phase !== 'downloaded') return false;
+async function installUpd() {
+  if (!updater || !upd || !updates.canInstall(upd)) return false;
+  setUpd({ type: 'restart' });
+  if (updDialog) updDialog.abort();
+  if (win) showMain(); // hidden near the clock: a question about a document must be seen
+  if (win && !await saveOpen()) { setUpd({ type: 'held', why: 'save' }); return false; } // nothing installed
+  if (!upd.restarting) return false; // stopped meanwhile
   installing = true;
-  if (win) win.close(); // the page writes what waits; « Rester » keeps Cortex open and installs nothing
+  if (win) win.close(); // the page writes what still waits; « Rester » keeps Cortex open and installs nothing
   else updater.quitAndInstall(true, true);
   return true;
+}
+// what is open is written by the page itself, this PC's or the server's (leaveCurrent of public/app/editor.js: a note, a
+// Word document, a drawing…): false when a document could not be. A page without it (the sign-in) has nothing to write.
+async function saveOpen() {
+  let timer;
+  const late = new Promise((r) => { timer = setTimeout(() => r(false), 120e3); }); // no answer: Cortex stays
+  const asked = win.webContents.executeJavaScript("typeof leaveCurrent === 'function' ? Promise.resolve(leaveCurrent()).then((ok) => ok !== false) : true").catch(() => true); // beforeunload still guards
+  try { return await Promise.race([asked, late]); } finally { clearTimeout(timer); }
 }
 
 // ---------- the icon near the clock and the quick capture (lib/tray.js decides, tested without Electron) ----------
@@ -531,11 +556,23 @@ ipcMain.handle('cortex:capture-close', (e) => {
   capWin.hide();
   return true;
 });
+// the window is for the server's Cortex: the line is written there, never on this PC instead (OneDrive would bring it
+// minutes later, or in a conflict copy). Put away meanwhile (a click elsewhere): a failure is said by a notification.
+ipcMain.handle('cortex:capture-save', async (e, line) => {
+  if (!fromCapture(e)) return { ok: false, error: 'Saisie refusée.' };
+  if (!brainUrl()) return { here: true };
+  const r = await sendCapture(line || {}, brainAsk);
+  if (!r.ok && capWin && !capWin.isDestroyed() && !capWin.isVisible()) notifyKept({ title: 'Saisie rapide : pas encore ajouté', body: r.error }, openCapture);
+  return r;
+});
 // saved: the window goes away; the main window, if on screen, says it in a toast
 ipcMain.handle('cortex:capture-done', (e, message) => {
   if (!fromCapture(e)) return false;
   capWin.hide();
-  if (win && win.isVisible() && typeof message === 'string' && message) runInPage(`typeof toast === 'function' && toast(${JSON.stringify(message.slice(0, 300))})`);
+  if (win && win.isVisible() && typeof message === 'string' && message) {
+    const there = brainUrl() && !isBrain(win.webContents.getURL()) ? ' (sur le Cortex du serveur)' : ''; // the window fell back to this PC's Cortex: the line is not on its page
+    runInPage(`typeof toast === 'function' && toast(${JSON.stringify(message.slice(0, 300) + there)})`);
+  }
   return true;
 });
 
@@ -620,11 +657,11 @@ function mcpCommand() {
 // ---------- the reminders when the window shows the server's Cortex (lib/reminders-app.js decides) ----------
 // The page of the server shows none (no bridge, no permission, maybe closed): the application asks the server with the
 // session of the window (its cookie stays in Chromium's store, sent to that server only) and notifies by itself.
-async function brainAsk(p, body) {
+async function brainAsk(p, body, ms = 20000) {
   const origin = brainUrl();
   if (!origin) throw new Error('Pas de serveur');
   const opt = body === undefined ? {} : { method: 'POST', headers: { 'X-Cortex': '1', 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
-  const r = await session.defaultSession.fetch(origin + p, { ...opt, credentials: 'include', redirect: 'manual', cache: 'no-store', signal: AbortSignal.timeout(20000) });
+  const r = await session.defaultSession.fetch(origin + p, { ...opt, credentials: 'include', redirect: 'manual', cache: 'no-store', signal: AbortSignal.timeout(ms) });
   return { status: r.status, json: await r.json().catch(() => null) };
 }
 const keptNotifs = []; // a collected Notification loses its click
@@ -920,7 +957,7 @@ function createWindow({ hidden = false } = {}) {
       buttons: ['Rester', 'Quitter sans enregistrer'],
     });
     if (choice === 1) e.preventDefault(); // here preventDefault means: ignore beforeunload and close
-    else if (installing) { installing = false; sendUpd(); } // « Rester »: no update installed now (it still installs when Cortex quits); the band's button comes back
+    else if (installing) { installing = false; setUpd({ type: 'held', why: 'stay' }); } // « Rester »: no update installed now (it still installs when Cortex quits); the band's button comes back
     if (choice !== 1) quitting = false; // « Rester »: Cortex stays, and the next close hides the window again
   });
 

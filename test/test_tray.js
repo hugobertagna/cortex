@@ -192,7 +192,7 @@ assert.strictEqual(main.match(/TrayLogic\.settingsItem\(/g).length, 1);
 assert.strictEqual(main.match(/traySettingsItem\(\)/g).length, 3, 'sa définition, le menu de l\'icône, le menu Fichier');
 assert.ok(/applyShortcut\(\);[^\n]*\n\s*buildMenu\(\);/.test(main.slice(main.indexOf('app.whenReady()'))), 'menu Fichier dessiné une fois le raccourci essayé');
 assert.ok(/const local = /.test(preload) && /expose\('cortexApp'/.test(preload), 'le pont reste fermé à la page du serveur');
-assert.deepStrictEqual([...capPreload.matchAll(/^\s{2}(\w+):/gm)].map((m) => m[1]), ['close', 'done', 'onOpen'], 'le preload de la saisie n\'expose que trois choses');
+assert.deepStrictEqual([...capPreload.matchAll(/^\s{2}(\w+):/gm)].map((m) => m[1]), ['close', 'done', 'save', 'onOpen'], 'le preload de la saisie n\'expose que quatre choses');
 assert.ok(!/cortexApp/.test(capPreload), 'pas le pont de la fenêtre principale');
 assert.ok(/tray: \{\s*\n\s*state: \(\) => ipcRenderer\.invoke\('cortex:tray-state'\),\s*\n\s*set: \(patch\) => ipcRenderer\.invoke\('cortex:tray-set', patch\)/.test(preload), 'preload : tray.state, tray.set');
 // the icon: an .ico with the sizes of 100 % to 400 % (16 to 64 px), packaged with electron/**

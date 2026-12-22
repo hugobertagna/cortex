@@ -506,6 +506,7 @@ function setView(v) {
   closeConvs();
   closeReview();
   state.view = VIEWS.includes(v) ? v : 'chat';
+  if (state.view !== 'day') added.close();
   store.set('cortexView', state.view);
   // « Aujourd'hui » and « Notes » sit above the assistant: the phone's back gesture comes back to it
   if (state.view === 'chat') dropLayer('view'); else openLayer('view', () => setView('chat'));
@@ -668,18 +669,41 @@ async function loadDay() {
   const top = day.scrollTop;
   day.innerHTML = html;
   day.scrollTop = top;
+  markDay();
 }
 async function addTask(text) {
   text = String(text || '').trim();
   if (!text || state.adding) return;
   state.adding = true;
+  const was = q.value;
   try {
     const { task } = await post('/api/tasks', { quick: text });
-    q.value = ''; grow();
-    toast(`Ajouté dans ${task.noteTitle || task.note}${task.subject ? ' · ' + task.subject : ''}${task.due ? ' · ' + T.dueLabel(task.due).toLowerCase() : ''}`, 3200);
-    loadDay();
-  } catch (e) { toast(said(e).message, 5000); }
+    if (q.value === was) { q.value = ''; grow(); } // else the next one is being typed: it stays
+    dayFresh = { note: task.note, line: task.line, raw: task.raw, until: Date.now() + 30000 };
+    tellAdded('done', window.CortexAdded.task(task), async () => {
+      try { await post('/api/tasks/remove', { note: task.note, line: task.line, raw: task.raw }); } catch (e) {
+        throw Object.assign(new Error(e.status === 409 ? 'La tâche a changé entre-temps : elle reste dans ta liste.' : said(e).message), { status: e.status });
+      }
+      if (state.view === 'day') loadDay();
+    });
+    if (state.view === 'day') loadDay();
+  } catch (e) { tellAdded('fail', window.CortexAdded.failure(Object.assign(new Error(said(e).message), { status: e.status, data: e.data }))); }
   state.adding = false;
+}
+// what the box just added, above it (public/added.js); another view meanwhile: said by the toast
+const added = window.CortexAdded.mount($('#dadded'), { say: (t) => toast(t, 6000) });
+let dayFresh = null; // the task just added, marked in the list for a moment
+function tellAdded(kind, v, undo) {
+  if (state.view === 'day') return added[kind](v, undo);
+  toast([v.head, v.title, ...v.lines].filter(Boolean).join(' · '), 8000);
+}
+function markDay() {
+  if (!dayFresh || Date.now() > dayFresh.until) { dayFresh = null; return; }
+  const f = dayFresh;
+  const row = [...day.querySelectorAll('.drow')].find((r) => { const c = r.querySelector('input[data-i]'); const t = c && dayRows[c.dataset.i]; return t && t.note === f.note && t.line === f.line && t.raw === f.raw; });
+  if (!row) return;
+  row.classList.add('fresh-add');
+  if (!f.seen) { f.seen = true; row.scrollIntoView({ block: 'nearest' }); setTimeout(() => { if (dayFresh === f) dayFresh = null; for (const r of day.querySelectorAll('.fresh-add')) r.classList.remove('fresh-add'); }, 4000); }
 }
 // ---------- Mes Dépenses : les cartes des dépenses des mails (public/spending-view.js, lib/routes/spending.js) ----------
 let daySpend = null;
@@ -1109,7 +1133,7 @@ const nlist = $('#nlist');
 const nbody = $('#nbody');
 const Review = window.CortexReview; // « Réviser ce document » (public/review.js)
 const nrev = { st: null }; // where the note on screen stands for it (lib/review.js)
-const nstate = { timer: null, seq: 0, read: 0, open: null, lines: [], busy: false, live: null, today: null, queries: [], qcache: new Map() };
+const nstate = { timer: null, mails: false, recent: false, seq: 0, read: 0, open: null, lines: [], busy: false, live: null, today: null, queries: [], qcache: new Map() };
 const KIND = { pdf: 'PDF', mail: 'Mail', event: 'Agenda', drive: 'Google Drive', remote: 'Sur ton autre PC' };
 const DOC_KIND = { docx: 'Word', doc: 'Word', odt: 'Texte', rtf: 'Texte', xlsx: 'Excel', xls: 'Excel', ods: 'Tableur', pptx: 'PowerPoint', ppt: 'PowerPoint', odp: 'Présentation', txt: 'Texte', csv: 'Tableau', png: 'Image', jpg: 'Image', jpeg: 'Image', webp: 'Image' }; // a picture: its text recognized on the PC (lib/ocr.js)
 const kindLabel = (kind, id) => (kind === 'doc' ? DOC_KIND[(/\.(\w+)$/.exec(id) || [])[1]?.toLowerCase()] || 'Document' : KIND[kind] || '');
@@ -1139,14 +1163,15 @@ function itemHtml(r, snippet) {
 // typed: what /api/search finds (notes, PDF, documents, mails, events); empty: the notes changed last
 async function findNotes() {
   const text = nq.value.trim();
+  const { mails, recent } = nstate;
   const seq = ++nstate.seq;
   let html;
   let head;
   try {
-    if (text) {
-      const found = await getJson('/api/search?hits=1&limit=30&q=' + encodeURIComponent(text));
-      html = found.length ? found.map((r) => itemHtml(r, (r.hits || []).slice(0, 2).map(hiHtml).join(' '))).join('') : '<p class="dnote">Rien ne contient ces mots dans ton cerveau.</p>';
-      head = found.length ? `${found.length}${found.length === 30 ? '+' : ''} résultat${found.length > 1 ? 's' : ''}` : 'Aucun résultat';
+    if (text || mails) { // nothing typed with « Mails »: the last ones
+      const found = await getJson('/api/search?hits=1&limit=30&q=' + encodeURIComponent(text) + (mails ? '&type=mail' : '') + (recent || !text ? '&sort=date' : ''));
+      html = found.length ? found.map((r) => itemHtml(r.kind === 'mail' ? { ...r, when: dayTime(r.mtime) } : r, (r.hits || []).slice(0, 2).map(hiHtml).join(' '))).join('') : `<p class="dnote">${!text ? 'Aucun mail dans ton cerveau.' : mails ? 'Aucun mail ne contient ces mots.' : 'Rien ne contient ces mots dans ton cerveau.'}</p>`;
+      head = !text ? 'Derniers mails' : found.length ? `${found.length}${found.length === 30 ? '+' : ''} résultat${found.length > 1 ? 's' : ''}` : 'Aucun résultat';
     } else {
       const r = await getJson('/api/notes?recent=30');
       html = r.notes.length ? r.notes.map((n) => itemHtml({ ...n, when: dayTime(n.mtime) })).join('') : '<p class="dnote">Pas encore de note : écris une note rapide en bas, elle ira dans ton journal du jour.</p>';
@@ -1481,6 +1506,14 @@ nlist.addEventListener('click', (e) => {
   if (it) { openNoteView(it.dataset.nid); return; }
   if (e.target.closest('[data-nretry]')) findNotes();
 });
+for (const [sel, key] of [['#nmails', 'mails'], ['#nrecent', 'recent']]) {
+  $(sel).addEventListener('click', () => {
+    nstate[key] = !nstate[key];
+    $(sel).setAttribute('aria-pressed', String(nstate[key]));
+    clearTimeout(nstate.timer);
+    findNotes();
+  });
+}
 nq.addEventListener('input', () => { clearTimeout(nstate.timer); nstate.timer = setTimeout(findNotes, 250); });
 nq.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); clearTimeout(nstate.timer); findNotes(); nq.blur(); } });
 // today on the PC (its clock dates the quick notes), not on the phone: another time zone, or around midnight
@@ -2020,7 +2053,7 @@ async function deskBack(aid, chat) {
 
 // ---------- boutons ----------
 $('#f').addEventListener('submit', (e) => { e.preventDefault(); submit(q.value); });
-q.addEventListener('input', () => { grow(); keepState(); });
+q.addEventListener('input', () => { grow(); keepState(); if (added.state() === 'bad') added.close(); });
 q.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !('ontouchstart' in window)) { e.preventDefault(); submit(q.value); } });
 $('#chatTab').addEventListener('click', () => { if (state.view !== 'chat') setView('chat'); else { closeConvs(); closeReview(); stick(true); } });
 $('#today').addEventListener('click', () => { if (state.view !== 'day' || convState.open || !review.hidden) setView('day'); else day.scrollTo({ top: 0, behavior: 'smooth' }); });
@@ -2180,6 +2213,12 @@ healthBox.addEventListener('click', async (e) => {
   const b = e.target.closest('[data-health-act]');
   if (!b) return;
   const act = b.dataset.healthAct;
+  if (act === 'tidy') {
+    if (!window.confirm(window.CortexHealth.TIDY_ASK)) return;
+    b.disabled = true;
+    try { toast(window.CortexHealth.tidied(await post('/api/health/tidy', {})), 4000); await healthShow(); } catch (err) { toast(err.message); b.disabled = false; }
+    return;
+  }
   if (act === 'claude') return toast('Reconnecte Claude depuis ton PC (panneau de l\'assistant).', 4000);
   if (act === 'sync') {
     b.disabled = true;

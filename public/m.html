@@ -15,6 +15,7 @@
 <title>Cortex</title>
 <link rel="stylesheet" href="/spend-add.css">
 <link rel="stylesheet" href="/mail-view.css">
+<link rel="stylesheet" href="/added.css">
 <style>
   /* the colors follow the theme of the phone (light or dark); every color of the page is one of these variables */
   :root { color-scheme: dark; --bg: #0f1115; --card: #171a21; --line: #272b35; --fg: #ececf1; --fg2: #a3a3b2; --fg3: #737384; --accent: #c9c3ff; --err: #ff8a8a; --warn: #f0b15a; --ok: #8fd8c0; --mark: rgba(201,195,255,.26); --tick: #8d92a3;
@@ -162,6 +163,11 @@
   #send:disabled { opacity: .5; }
   #toast { position: fixed; z-index: 40; left: 50%; bottom: calc(130px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: var(--toast); color: var(--fg); padding: 8px 14px; border-radius: 10px; font-size: 14px; max-width: 90vw; opacity: 0; transition: opacity .2s; pointer-events: none; }
   #toast.show { opacity: 1; }
+  #dadded { --ad-bg: var(--card); --ad-fg: var(--fg); --ad-ok: var(--ok); --ad-ok-fg: var(--bg); --ad-bad: var(--err); }
+  #dadded:has(+ #f[hidden]) { display: none; }
+  #dadded.show { margin: 0 12px 8px; }
+  #dadded button { min-height: 44px; min-width: 44px; }
+  .fresh-add { border-radius: 8px; box-shadow: inset 0 0 0 2px var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); }
   [hidden] { display: none !important; }
   .icon svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
   #day { flex: 1; overflow-y: auto; padding: 14px 14px 24px; -webkit-overflow-scrolling: touch; }
@@ -281,6 +287,9 @@
   .nrow { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 12px 0 4px; }
   .nhead { margin: 0; font-size: 13px; font-weight: 600; color: var(--fg2); }
   .nrow button { min-height: 40px; padding: 6px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--fg); font: inherit; font-size: 14px; }
+  .nfilters { justify-content: flex-start; margin: 8px 0 0; }
+  .nfilters button { min-width: 44px; }
+  .nfilters button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
   .nlist { display: flex; flex-direction: column; gap: 8px; }
   .nitem { display: flex; flex-direction: column; gap: 2px; width: 100%; min-height: 48px; text-align: left; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); color: var(--fg); font: inherit; }
   .nitem b { font-size: 15px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -379,6 +388,7 @@
 <section id="notes" aria-label="Notes" hidden>
   <div id="nfind">
     <input id="nq" type="search" placeholder="Chercher dans mes notes" aria-label="Chercher dans mes notes, mails et agenda" autocomplete="off" enterkeyhint="search">
+    <div class="nrow nfilters" role="group" aria-label="Filtres de la recherche"><button type="button" id="nmails" aria-pressed="false">Mails</button><button type="button" id="nrecent" aria-pressed="false">Plus récents d'abord</button></div>
     <div class="nrow"><h2 id="nhead" class="nhead" aria-live="polite">Modifiées récemment</h2><button type="button" id="ntoday">Journal du jour</button></div>
     <div id="nlist" class="nlist"></div>
     <p class="dnote">La case du bas ajoute une note rapide à ton journal du jour, à l'écrit, au micro ou en photo (un tableau, un polycopié : le texte de la case en devient la légende). Un lien collé garde la page pour la lire plus tard.</p>
@@ -406,6 +416,8 @@
 </section>
 <div id="pup" class="pup" role="status" aria-live="polite" hidden><span id="pupText"></span><progress id="pupBar" max="100"></progress></div>
 <div id="keep" class="keep" hidden><span id="keepText">Un lien : Cortex peut garder la page dans tes notes, pour la lire plus tard.</span><button type="button" id="keepNote">Noter le lien</button><button type="button" id="keepGo">Garder la page</button></div>
+<!-- ce que la case vient d'ajouter dans la vue Aujourd'hui (public/added.js) -->
+<div id="dadded"></div>
 <form id="f">
   <button type="button" class="icon" id="mic" title="Parler" aria-label="Dicter ta question">🎙</button>
   <button type="button" class="icon" id="cam" title="Prendre une photo pour le journal du jour (le texte de la case en devient la légende)" aria-label="Prendre une photo" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h2.2l1.6-2.2h5.4L16.3 7h2.2A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z"/><circle cx="12" cy="12.6" r="3.4"/></svg></button>
@@ -480,6 +492,7 @@
 <script src="/voice.js"></script>
 <script src="/errors.js"></script>
 <script src="/task-parse.js"></script>
+<script src="/added.js"></script>
 <script src="/school.js"></script>
 <script src="/flashcards.js"></script>
 <script src="/review.js"></script>

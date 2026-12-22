@@ -15,8 +15,9 @@ const { isDoc } = require('./lib/docs'); // Word, Excel, PowerPoint, LibreOffice
 const { Profile } = require('./lib/profile'); // "Moi": the user's profile note
 const { Accounts } = require('./lib/accounts'); // mail and calendar accounts
 const { dataDir } = require('./lib/items');
-const { Deducer } = require('./lib/deduce');
+const { Deducer, TRUSTED_SENDERS } = require('./lib/deduce');
 const { DocLearner } = require('./lib/learn-docs');
+const { ProfileSorter } = require('./lib/profile-sort'); // « Trier pour moi », and the duplicates among the proposals
 const { checkProfile } = require('./lib/profile-check'); // « Vérifier mon profil »: corrections proposed, one by one
 const { Expenses } = require('./lib/expenses'); // « Mes dépenses récurrentes »: the bills found in the mails
 const { Spending } = require('./lib/spending'); // the expenses of the mails, sent to the user's Mes Dépenses at a click
@@ -179,7 +180,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
 
   // ---------- "Moi": profile note + facts proposed by the assistant, accepted by the user ----------
   const profile = new Profile(vault);
-  const profileChanged = () => broadcast({ type: 'profile', suggestions: profile.suggestions });
+  const profileChanged = () => broadcast({ type: 'profile', suggestions: profile.suggestions, sorts: sorter.runs(), sorting: sorter.sorting });
 
   // ---------- connected accounts: Gmail, calendars (synced in the background) ----------
   const accounts = new Accounts(vault, {
@@ -190,7 +191,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   vault.assistantDrive = { search: (query, opts) => accounts.driveSearch(query, opts), read: (ref) => accounts.driveRead(ref), also: (query, opts) => accounts.driveAlso(query, opts) };
   // the text of a mail's attachment, for lib/ai.js (mcp.js goes through /api/mail/attachment/read). Read only.
   vault.assistantMail = { readAttachment: (ref) => accounts.attachmentRead(ref) };
-  vault.profileSuggest = (args) => { const r = profile.suggest(args); profileChanged(); return r; };
+  vault.profileSuggest = (args) => { const r = profile.suggest({ ...args, origin: 'assistant', source: null }); profileChanged(); return r; };
 
   // the cards, expenses and history of what the mails held besides facts (lib/mail-actions.js)
   const mailActions = new MailActions({ dir: dataDir(VAULT_DIR) });
@@ -236,6 +237,17 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     if (on) cfg.mailReader = 'server'; else delete cfg.mailReader;
     try { fs.writeFileSync(cfgPath, JSON.stringify(cfg, null, 2) + '\n'); } catch (e) { console.error('lecture des mails, réglage:', e.message); }
   };
+  // The documents too: the server writes the folders it reads in « docReader » (their names, the same on every PC), and
+  // the PCs leave them to it. Two readings of one document made two cards, worded otherwise
+  const docsOnServer = () => { const l = cfgRead().docReader; return Array.isArray(l) ? l.map(String) : []; };
+  const markDocReader = () => {
+    if (!serverMode) return;
+    const list = learner.reads();
+    const cfg = cfgRead();
+    if (JSON.stringify(list) === JSON.stringify(cfg.docReader || [])) return;
+    if (list.length) cfg.docReader = list; else delete cfg.docReader;
+    try { fs.writeFileSync(cfgPath, JSON.stringify(cfg, null, 2) + '\n'); } catch (e) { console.error('lecture des documents, réglage:', e.message); }
+  };
   // ---------- facts from the mails (off by default, per PC): lib/deduce.js ----------
   const deducer = new Deducer(vault, profile, {
     dir: dataDir(VAULT_DIR), complete: (o) => aiClaude.complete(o),
@@ -277,6 +289,15 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   markMailReader();
   // ---------- facts from the documents of the volumes, each one only once the user said yes: lib/learn-docs.js ----------
   const learner = new DocLearner(vault, profile, { dir: dataDir(VAULT_DIR), complete: (o) => aiClaude.complete(o), ocr: { installed: () => ocr.isInstalled(), recognize: (id) => ocrQueue.recognize(id) }, driveText: async (it) => (await accounts.driveRead({ id: it.id, max: 8000 })).text, ...(process.env.CORTEX_LEARN_DELAY_MS ? { delayMs: Number(process.env.CORTEX_LEARN_DELAY_MS) } : {}) });
+  if (!serverMode) learner.readsElsewhere = docsOnServer;
+  markDocReader();
+  // the proposals waiting, sorted by Claude: at the user's click, or for the duplicates alone after a reading
+  const sorter = new ProfileSorter(vault, profile, {
+    dir: dataDir(VAULT_DIR), complete: (o) => aiClaude.complete(o), tasks: mailActions,
+    trusted: () => [...TRUSTED_SENDERS, ...deducer.status().trusted],
+    driveText: async (it) => (await accounts.driveRead({ id: it.id, max: 8000 })).text,
+    onChange: () => { profileChanged(); broadcast({ type: 'mail-actions', pending: mailActions.list(), added: [] }); },
+  });
   // the interview "Compléter mon profil": the only chats allowed to write the profile (lib/interview.js)
   const expenses = new Expenses(vault, { dir: dataDir(VAULT_DIR), attachmentText: async (it, att) => (await accounts.attachmentRead({ id: it.id, name: att.name, max: 4000 })).text });
   // Mes Dépenses (the user's budget app): its key (Accounts window) and the expenses found in the mails, each one
@@ -299,7 +320,9 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   const chatGen = new Map(); // chatId -> deletions: an answer that ends after its conversation was deleted is not kept
   const chatRuns = new Map(); // chatId -> answers being written (AbortController), stopped by a deletion
   const actions = new actionsLib.Actions();
+  const once = new (require('./lib/once').Once)(dataDir(VAULT_DIR)); // a line of the quick capture sent twice (its answer lost) is written once
   const eventBusy = new Set(); // cards being written: a double click never writes the same event (or note) twice
+  const eventUndo = new Map(); // undo id -> the event just created from the home page, for « Annuler » (lib/routes/actions.js)
   // tasks added by the assistant: a brake, so that a runaway (or tricked) one cannot flood the list
   const tasksAdded = [];
   const tasksBrake = (now = Date.now(), max = 40) => {
@@ -404,6 +427,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     deduceChanged();
     return deducer.run(opts)
       .catch((e) => console.error('deduce:', e.message))
+      .then((r) => { if (r?.suggested || r?.written) sorter.auto(); }) // the duplicates among what was just proposed
       .finally(() => { clearInterval(tick); deduceChanged(); profileChanged(); });
   };
   accounts.onSynced = () => {
@@ -415,14 +439,20 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   // the documents of the volumes the user chose to scan (lib/learn-docs.js): every change is a page update, the end
   // of a pass a profile update too
   let learnBusy = false;
-  const learnChanged = () => broadcast({ type: 'learn', ...learner.status() });
+  const learnSaid = () => broadcast({ type: 'learn', ...learner.status() });
+  const learnChanged = () => { markDocReader(); learnSaid(); }; // a folder turned on or off
   learner.onChange = () => {
-    learnChanged();
-    if (learnBusy && !learner.running) profileChanged();
+    if (learner.running) learnSaid(); else learnChanged();
+    if (learnBusy && !learner.running) { profileChanged(); sorter.auto(); }
     learnBusy = learner.running;
   };
+  // the cards already waiting at the start, never compared with one another (a Cortex from before this comparison):
+  // once, and only where Cortex reads the mails or the documents by itself already
+  const startMs = Number(process.env.CORTEX_LEARN_START_MS) || 120e3;
+  const compareTimer = setTimeout(() => { if (learner._on().size || (deducer.status().enabled && !deducer.elsewhere())) sorter.auto(); }, startMs * 1.5);
+  compareTimer.unref?.();
   // what was added while Cortex was closed: a pass once the start is over (the PDF text read again meanwhile)
-  if (learner.status().on) learner.schedule(Number(process.env.CORTEX_LEARN_START_MS) || 120e3);
+  if (learner.status().on) learner.schedule(startMs);
 
   // ---------- shared catalogue: publish this PC's list, read the other PCs' ----------
   const publishCatalogue = () => {
@@ -688,9 +718,9 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   const shared = {
     get PORT() { return PORT; },
     VAULT_DIR, REMOTE_ON, vault, previews, clients, broadcast, semantic, profile,
-    profileChanged, accounts, mailActions, deducer, deduceChanged, runDeduce, learner, learnChanged, interviews, chats, remShown, sensor,
+    profileChanged, sorter, accounts, mailActions, deducer, deduceChanged, runDeduce, learner, learnChanged, interviews, chats, remShown, sensor,
     checkProfile: () => checkProfile(profile, (o) => aiClaude.complete(o)), expenses, spending, mesDepenses, tricount, tricountCards,
-    chatGen, chatRuns, actions, eventBusy, actionsLog, remoteAuth, masterKey, onedrive, odMount, backup, push, relay, invite, odFile, odRead, listMounts, addMount, freshAgenda,
+    chatGen, chatRuns, actions, eventBusy, eventUndo, once, actionsLog, remoteAuth, masterKey, onedrive, odMount, backup, push, relay, invite, odFile, odRead, listMounts, addMount, freshAgenda,
     removeMount, machineName, send, readBody, serveVaultFile, allowedFile, resolveFile, localDate,
     today, fillTemplate, dailyBody, noteSummary, ooStatus, cloudOnly, fileCloudOnly, CLOUD_FILE, ASSET_EXT, ocrQueue, selfUpdate,
   };
