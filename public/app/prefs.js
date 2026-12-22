@@ -10,7 +10,7 @@ async function openPrefs() {
   for (const { sel, draw } of prefsSections) {
     const el = $(sel);
     try { await draw(el); } catch (e) { el.innerHTML = `<p class="prefs-help">${esc(e.message)}</p>`; }
-    el.hidden = false;
+    el.hidden = !el.firstChild; // a section that drew nothing (not for this Cortex) stays hidden
   }
   $('#prefsEmpty').hidden = $$('#prefsBody .prefs-sec').some((s) => !s.hidden);
   $('#prefsModal [data-close]').focus();

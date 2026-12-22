@@ -98,6 +98,7 @@ const ask = (port, p, { method = 'GET', headers = {}, body } = {}) => new Promis
   const listed = PC_ONLY.map(([m, p]) => `${m} ${p}`);
   for (const x of ['* /api/term', '* /api/remote/password', '* /api/remote/enable', '* /api/accounts/share', '* /api/places', 'POST /api/mounts', 'DELETE /api/mounts', 'POST /api/hubs']) assert.ok(listed.includes(x), x);
 
+  process.env.CORTEX_RELAY_ROOT = path.join(base, 'relais'); // ce serveur reçoit les copies des PC (lib/relay.js)
   const srv = await require(repo + '/server').startServer({ vaultDir, port: 0, log: () => {}, remote: true });
   const port = srv.port;
   const origin = `http://127.0.0.1:${port}`;
@@ -262,6 +263,36 @@ const ask = (port, p, { method = 'GET', headers = {}, body } = {}) => new Promis
       const method = m === '*' ? 'GET' : m;
       const r = await ask(port, p + (p === '/api/term' ? '/stream' : ''), { method, headers: { ...phone, 'X-Cortex': '1' }, body: method === 'GET' ? undefined : '{}' });
       assert.strictEqual(r.status, 403, `remote ${method} ${p}`);
+    }
+    // ---------- le jeton de relais d'un PC : il n'ouvre que ses routes de copie ----------
+    {
+      const J = (r) => JSON.parse(r.body);
+      const post = (p2, headers, body) => ask(port, p2, { method: 'POST', headers: { ...headers, 'X-Cortex': '1' }, body: JSON.stringify(body) });
+      const pcFrom = far('100.64.0.21');
+      assert.strictEqual((await post('/api/relay/enroll', pcFrom, { id: 'pcgate1', name: 'PC-MAISON' })).status, 401, 'enroll sans session');
+      const enrolled = await post('/api/relay/enroll', phone, { id: 'pcgate1', name: 'PC-MAISON' });
+      assert.strictEqual(enrolled.status, 200, enrolled.body);
+      const pc = { ...pcFrom, Authorization: 'Bearer ' + J(enrolled).token };
+      const pass = await post('/api/relay/pass', pc, { id: 'pcgate1', name: 'PC-MAISON', onedrive: ['ECOLE'], outlook: null });
+      assert.strictEqual(pass.status, 200, pass.body); assert.strictEqual(J(pass).stop, false);
+      assert.strictEqual((await post('/api/relay/pass', pc, { id: 'autrepc', name: 'x', onedrive: [], outlook: null })).status, 403, "le jeton ne parle que pour son PC");
+      assert.strictEqual((await ask(port, '/api/relay/onedrive/file?id=autrepc&org=ECOLE&rel=a.txt&size=1&mtime=1&offset=0', { method: 'PUT', headers: { ...pc, 'X-Cortex': '1' } })).status, 403);
+      // rien d'autre de Cortex : comme sans rien
+      for (const [m2, p2] of [['GET', '/api/notes'], ['GET', '/api/stats'], ['GET', '/api/relay/pcs'], ['POST', '/api/relay/stop'], ['POST', '/api/relay/enroll'], ['POST', '/api/relay/forget'], ['POST', '/api/relay/onedrive/held'], ['POST', '/api/relay/mail/retry'], ['GET', '/api/health'], ['GET', '/file/img/a.png']]) {
+        const r = await ask(port, p2, { method: m2, headers: { ...pc, 'X-Cortex': '1' }, body: m2 === 'GET' ? undefined : '{"id":"pcgate1"}' });
+        assert.ok(r.status === 401 || r.status === 302, `le jeton n'ouvre pas ${m2} ${p2} (${r.status})`);
+      }
+      assert.strictEqual((await ask(port, '/', { headers: pc })).status, 302, 'ni la page');
+      assert.strictEqual((await post('/api/relay/pass', { ...pcFrom }, { id: 'pcgate1' })).status, 401, 'sans jeton ni session');
+      // arrêté depuis « Mes PC » (session) : le jeton ne vaut plus rien
+      assert.strictEqual(J(await ask(port, '/api/relay/pcs', { headers: phone })).pcs[0].name, 'PC-MAISON');
+      assert.strictEqual((await post('/api/relay/stop', phone, { id: 'pcgate1', stopped: true })).status, 200);
+      assert.strictEqual((await post('/api/relay/pass', pc, { id: 'pcgate1' })).status, 401, 'jeton révoqué');
+      // des jetons faux en rafale : freinés
+      const thief = far('100.64.0.66'); let last = 0;
+      for (let i = 0; i < 12; i++) last = (await post('/api/relay/pass', { ...thief, Authorization: 'Bearer ' + 'x'.repeat(43) }, { id: 'pcgate1' })).status;
+      assert.strictEqual(last, 429);
+      assert.strictEqual((await ask(port, '/api/stats', { headers: phone })).status, 200, 'la session du téléphone vit toujours');
     }
     // the Cortex password through the shared accounts: refused from afar, nothing changed
     assert.strictEqual((await ask(port, '/api/accounts/share', { method: 'POST', headers: { ...phone, 'X-Cortex': '1' }, body: JSON.stringify({ action: 'reset', passphrase: 'mot de passe pirate' }) })).status, 403);

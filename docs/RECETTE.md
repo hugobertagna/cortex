@@ -73,6 +73,20 @@ Avec des comptes d'essai. Rien de ceci ne tourne dans les suites (faux serveurs 
 
 Ajoute ici, à chaque release, les vérifications à la main des nouveautés (chaque PR de fonctionnalité les liste).
 
+- [ ] **Copies de ce PC** (appli Windows installée, Cortex du serveur, vrai OneDrive d'école, vrai Outlook classique ; rien de tout cela ne tourne dans les suites) :
+  - sur la VM, une fois : `sudo bash /home/cortex/cortex/scripts/vm/relay-migrate.sh` → « Copie du OneDrive déplacée » ; relancée : « Rien à déplacer » ; `/home/cortex/OneDrive - <ÉCOLE>` est un vrai dossier de `cortex`, le dossier branché montre toujours ses fichiers ;
+  - sur un PC qui a le OneDrive de l'école et Outlook : à l'ouverture de l'appli (connecté au serveur), la fenêtre « Copies de ce PC » s'ouvre seule, avec le **nom Windows** du PC, une case par OneDrive d'organisme et par boîte d'Outlook (une boîte déjà dans Cortex par un autre compte : décochée) ; Outlook fermé → « Ouvre Outlook pour choisir les boîtes » ;
+  - **Activer** : dans la minute, Réglages → Mes PC montre ce PC, « OneDrive – … : à jour » et « Outlook – … » ; Santé a une ligne par copie ; les tâches « Cortex - OneDrive ecole » et « Cortex - Outlook du PC » ont disparu du Planificateur de tâches ; `config.json` de l'appli a un `relay.token` illisible (chiffré) ;
+  - un fichier « en ligne uniquement » (nuage dans l'Explorateur) du OneDrive de l'école : toujours « en ligne uniquement » après un passage, et absent du serveur ; un fichier modifié sur le PC arrive au passage suivant ; un fichier supprimé du PC disparaît du serveur ;
+  - un mail reçu dans Outlook arrive dans Cortex en 2 à 4 minutes ; une réponse écrite dans Cortex part **une seule fois** par Outlook, dans la conversation ; Outlook fermé → la ligne dit « Outlook fermé », le mail part à sa réouverture ;
+  - **deux PC** qui ont la même boîte : chaque mail une fois dans Cortex ; un mail écrit par Cortex part d'un seul des deux ;
+  - Mes PC → « Arrêter les copies de ce PC » : au passage suivant le PC ne copie plus, sa fenêtre propose « Activer » ; « Activer » le fait repartir ; « Oublier » retire un PC arrêté ;
+  - un mail vers une boîte qu'Outlook n'a plus : « Mails non partis » dans Mes PC et ligne rouge dans Santé ; « Abandonner » le retire ;
+  - PC renommé dans Windows (redémarré) : même ligne dans Mes PC et Santé, nouveau nom ;
+  - un PC sans OneDrive d'organisme ni Outlook (le « PC télé ») : aucune fenêtre ne s'ouvre seule ; « Copies de ce PC… » du menu ouvre une fenêtre qui dit qu'il n'y a rien à copier ;
+  - déplacer hors du OneDrive de l'école un dossier de plus de 20 fichiers (et de plus d'un cinquième de la copie) : rien n'est supprimé du serveur, ligne rouge dans Santé, Mes PC propose « Les garder » / « Les supprimer aussi » ; la réponse s'applique au passage suivant ;
+  - appli fermée par « Quitter Cortex » : plus de copie, la ligne passe orange au bout d'un jour ; fenêtre seulement fermée (icône près de l'horloge) : les copies continuent.
+
 - [ ] **Mise à jour depuis le code** (Cortex lancé par `npm run app` sur `develop`, le vrai GitHub) :
   - menu du dossier de notes → « Mise à jour… » : version, branche et commit justes ; avec un commit de retard, « 1 commit à récupérer » et son titre ; « Mettre à jour » le récupère et dit s'il faut recharger, relancer ou lancer `npm install` ;
   - un fichier du code modifié à la main : le bouton est éteint et la fenêtre nomme le fichier ; sur une branche `feature/…` : refus qui nomme la branche ;
