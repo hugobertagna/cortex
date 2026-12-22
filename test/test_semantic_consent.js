@@ -6,16 +6,14 @@ const path = require('path');
 const assert = require('assert');
 const Module = require('module');
 const [repo, scratch] = require('./env').args;
-const { Semantic, MODEL_REVISION } = require(repo + '/lib/semantic');
+const { Semantic } = require(repo + '/lib/semantic');
 
-// the model library: counted, never really loaded
+// the model: counted, never really loaded (in its thread: test_semantic_thread)
 let loads = 0;
+const load = async () => { loads++; return async () => ({ dims: [1, 2], data: new Float32Array([1, 0]) }); };
 const realLoad = Module._load;
 Module._load = function (request, ...rest) {
-  if (request === '@huggingface/transformers') {
-    loads++;
-    return { env: {}, pipeline: async (task, model, opts) => { assert.strictEqual(opts.revision, MODEL_REVISION, 'the revision is given'); return async () => ({ dims: [1, 2], data: new Float32Array([1, 0]) }); } };
-  }
+  if (request === '@huggingface/transformers') throw new Error('the model library is never loaded in the server\'s thread');
   return realLoad.call(this, request, ...rest);
 };
 
@@ -27,7 +25,7 @@ const cfg = path.join(root, '_brain', 'semantic', 'config.json');
   // another PC turned it on: the vault says enabled
   fs.mkdirSync(path.dirname(cfg), { recursive: true });
   fs.writeFileSync(cfg, JSON.stringify({ enabled: true }));
-  const sem = new Semantic(vault, { cacheDir: path.join(scratch, 'models') });
+  const sem = new Semantic(vault, { cacheDir: path.join(scratch, 'models'), load });
   assert.strictEqual(sem.enabled, true);
   assert.strictEqual(sem.here, false, 'never agreed on this PC');
   await sem.start(); // what the server does at start when the vault says « enabled »
@@ -55,7 +53,7 @@ const cfg = path.join(root, '_brain', 'semantic', 'config.json');
   const v2 = { root: root2, searchable: () => [], getAny: () => null };
   fs.mkdirSync(path.join(root2, '_brain', 'semantic'), { recursive: true });
   fs.writeFileSync(path.join(root2, '_brain', 'semantic', 'config.json'), JSON.stringify({ enabled: true }));
-  const old = new Semantic(v2, { cacheDir: path.join(scratch, 'models') });
+  const old = new Semantic(v2, { cacheDir: path.join(scratch, 'models'), load });
   fs.mkdirSync(old.indexDir, { recursive: true });
   fs.writeFileSync(path.join(old.indexDir, 'index.json'), '{}');
   assert.strictEqual(old.here, true);
