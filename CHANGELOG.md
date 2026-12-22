@@ -5,6 +5,8 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 
 ## [Non publié]
 
+## [1.9.0] - 2026-12-22
+
 - **Nouvel accueil** : ta semaine, tes contrôles et tes tâches sur un seul écran, en clair ou en sombre.
 - **Tes mails d'école et ton OneDrive** arrivent dans le Cortex de ton serveur, depuis ton PC, sans rien installer d'autre.
 - **Tes dépenses** trouvées dans tes mails ou dans Tricount, ou tapées à la main, vont dans Mes Dépenses, jamais deux fois.
