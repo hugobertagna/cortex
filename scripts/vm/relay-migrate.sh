@@ -16,9 +16,13 @@ for link in /home/cortex/OneDrive\ -\ *; do
     *) continue ;;
   esac
   [ -d "$target" ] || continue
-  rm "$link" && mv "$target" "$link"
-  chown -R cortex:cortex "$link"
-  chmod -R u+rwX,go-rwx "$link"
+  # à côté d'abord (long), puis à la place du lien d'un coup : Cortex, qui tourne, ne voit jamais le dossier manquer
+  new="$link.deplacement"
+  [ ! -e "$new" ] || { echo "Existe déjà, à regarder à la main : $new"; exit 1; }
+  mv "$target" "$new"
+  chown -R cortex:cortex "$new"
+  chmod -R u+rwX,go-rwx "$new"
+  rm "$link" && mv -T "$new" "$link"
   echo "Copie du OneDrive déplacée : $link"
   moved=$((moved + 1))
 done

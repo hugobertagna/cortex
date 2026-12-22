@@ -130,7 +130,9 @@ Ce que le serveur en fait :
 
 - **fichiers** : dans `/home/cortex/OneDrive - <ORGANISME>` (même nom que sur le PC : Cortex y retrouve le dossier
   branché « OneDrive – <ORGANISME> »). Un seul sens, PC → serveur. Deux PC, deux versions d'un fichier : **le plus
-  récent gagne**. Un fichier n'est supprimé sur le serveur que par le PC qui l'avait envoyé ou listé. Un fichier
+  récent gagne**. Un fichier n'est supprimé sur le serveur que par le PC qui l'avait envoyé ou listé ; si beaucoup
+  disparaissent d'un coup (plus de 20 et plus d'un cinquième, ou plus de 1 000), rien n'est supprimé avant ta réponse
+  dans « Mes PC ». Un fichier
   « en ligne uniquement » n'est jamais téléchargé par la copie ; au-delà de 2 Go, un fichier est sauté et compté ;
 - **mails** : `relay/mail/<adresse>/` des données locales ; un compte « Outlook du PC » par adresse, créé tout seul.
   Ce que Cortex écrit (réponse, brouillon) attend dans `relay/outbox/` et n'est donné qu'à **un seul PC**, dont
@@ -145,7 +147,10 @@ ne pouvait qu'y lire ; `setup.sh` le fait aussi) :
 ssh -t oracle-vm "sudo bash /home/cortex/cortex/scripts/vm/relay-migrate.sh"
 ```
 
-Sans elle : les mails marchent, mais la copie du OneDrive attend, avec une ligne rouge dans Santé (« dossier à
+Active ensuite les copies dans l'appli sans attendre : tant que l'ancienne tâche planifiée tourne encore, elle recopie
+dans `/srv/cortex-ecole/OneDrive`, que Cortex ne lit plus.
+
+Sans cette commande : les mails marchent, mais la copie du OneDrive attend, avec une ligne rouge dans Santé (« dossier à
 déplacer sur le serveur »). Ensuite, « Activer » sur le PC retire ses tâches planifiées « Cortex - OneDrive ecole »
 et « Cortex - Outlook du PC ». Pour essayer ailleurs : `CORTEX_RELAY_ROOT` (dossier qui reçoit les copies).
 

@@ -83,7 +83,8 @@ Ajoute ici, à chaque release, les vérifications à la main des nouveautés (ch
   - Mes PC → « Arrêter les copies de ce PC » : au passage suivant le PC ne copie plus, sa fenêtre propose « Activer » ; « Activer » le fait repartir ; « Oublier » retire un PC arrêté ;
   - un mail vers une boîte qu'Outlook n'a plus : « Mails non partis » dans Mes PC et ligne rouge dans Santé ; « Abandonner » le retire ;
   - PC renommé dans Windows (redémarré) : même ligne dans Mes PC et Santé, nouveau nom ;
-  - un PC sans OneDrive d'organisme ni Outlook (le « PC télé ») : aucune fenêtre ; l'entrée du menu dit « Rien à copier depuis ce PC » ;
+  - un PC sans OneDrive d'organisme ni Outlook (le « PC télé ») : aucune fenêtre ne s'ouvre seule ; « Copies de ce PC… » du menu ouvre une fenêtre qui dit qu'il n'y a rien à copier ;
+  - déplacer hors du OneDrive de l'école un dossier de plus de 20 fichiers (et de plus d'un cinquième de la copie) : rien n'est supprimé du serveur, ligne rouge dans Santé, Mes PC propose « Les garder » / « Les supprimer aussi » ; la réponse s'applique au passage suivant ;
   - appli fermée par « Quitter Cortex » : plus de copie, la ligne passe orange au bout d'un jour ; fenêtre seulement fermée (icône près de l'horloge) : les copies continuent.
 
 - [ ] **Mes Dépenses** (Cortex de la VM qui lit les mails, puis le téléphone ; la vraie appli, à son adresse) :

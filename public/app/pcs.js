@@ -18,7 +18,8 @@ function pcCopyLine(label, e) {
     : `<li>${esc(label)} : à jour, ${esc(when)}${more ? ' · ' + esc(more) : ''}</li>`;
 }
 function pcCard(pc) {
-  const lines = Object.entries(pc.onedrive || {}).map(([org, e]) => pcCopyLine(`OneDrive – ${org}`, e));
+  const lines = Object.entries(pc.onedrive || {}).map(([org, e]) => pcCopyLine(`OneDrive – ${org}`, e) + (e && e.held && !pc.stopped
+    ? `<li class="pc-held">${e.held} fichiers ont disparu de ce PC d'un coup. Sur le serveur, ils sont encore là. <button type="button" class="btn-ghost small" data-held="keep" data-pc="${esc(pc.id)}" data-org="${esc(org)}" data-count="${e.held}">Les garder</button> <button type="button" class="btn-ghost small" data-held="remove" data-pc="${esc(pc.id)}" data-org="${esc(org)}" data-count="${e.held}">Les supprimer aussi</button></li>` : ''));
   if (pc.outlook) lines.push(pcCopyLine(`Outlook – ${(pc.outlook.addresses || []).join(', ') || 'aucune boîte'}`, pc.outlook));
   const state = pc.stopped ? '<span class="pc-bad">arrêté</span>' : pc.last ? `vu ${esc(CortexHealth.ago(pc.last))}` : '';
   const button = pc.stopped
@@ -28,9 +29,9 @@ function pcCard(pc) {
     <ul>${lines.join('') || '<li class="pc-wait">ne copie rien</li>'}</ul></div>`;
 }
 function pcMail(u) {
-  const why = u.state === 'failed' ? u.detail || 'erreur inconnue' : "le PC ne l'a pas confirmé envoyé : regarde les éléments envoyés d'Outlook avant de réessayer";
+  const why = u.state === 'failed' ? u.detail || 'erreur inconnue' : u.state === 'waiting' ? "aucun PC n'est venu le chercher : ouvre Outlook et Cortex sur un PC qui a cette boîte" : "le PC ne l'a pas confirmé envoyé : regarde les éléments envoyés d'Outlook avant de réessayer";
   return `<div class="pc-mail"><div><b>« ${esc(u.subject || 'sans objet')} »</b> · ${esc(u.from)} · ${esc(u.pcName || '')}${u.at ? ' · ' + esc(CortexHealth.ago(u.at)) : ''}<br><span class="pc-bad">${esc(why)}</span></div>
-    <button type="button" class="btn-ghost small" data-mail-retry="${esc(u.name)}">Réessayer</button><button type="button" class="btn-ghost small" data-mail-drop="${esc(u.name)}">Abandonner</button></div>`;
+    ${u.state === 'waiting' ? '' : `<button type="button" class="btn-ghost small" data-mail-retry="${esc(u.name)}">Réessayer</button>`}<button type="button" class="btn-ghost small" data-mail-drop="${esc(u.name)}">Abandonner</button></div>`;
 }
 
 async function drawPcs(section) {
@@ -56,6 +57,7 @@ onPrefsOpen('#prefsPcs', async (section) => {
       let call = null;
       if (d.pcStop && confirm(`Arrêter les copies de « ${d.pcName} » ? Ce qu'il a déjà envoyé reste dans Cortex. Pour reprendre : « Activer » dans « Copies de ce PC » sur ce PC.`)) call = ['/api/relay/stop', { id: d.pcStop, stopped: true }];
       else if (d.pcForget) call = ['/api/relay/forget', { id: d.pcForget }];
+      else if (d.held === 'keep' || (d.held === 'remove' && confirm(`Supprimer aussi ces ${d.count} fichiers du serveur ? Ils ne pourront pas être récupérés depuis Cortex.`))) call = ['/api/relay/onedrive/held', { id: d.pc, org: d.org, count: Number(d.count), remove: d.held === 'remove' }];
       else if (d.mailRetry) call = ['/api/relay/mail/retry', { name: d.mailRetry }];
       else if (d.mailDrop && confirm('Abandonner ce mail ? Il ne sera pas envoyé.')) call = ['/api/relay/mail/drop', { name: d.mailDrop }];
       if (!call) return;

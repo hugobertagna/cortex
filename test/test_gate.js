@@ -278,7 +278,7 @@ const ask = (port, p, { method = 'GET', headers = {}, body } = {}) => new Promis
       assert.strictEqual((await post('/api/relay/pass', pc, { id: 'autrepc', name: 'x', onedrive: [], outlook: null })).status, 403, "le jeton ne parle que pour son PC");
       assert.strictEqual((await ask(port, '/api/relay/onedrive/file?id=autrepc&org=ECOLE&rel=a.txt&size=1&mtime=1&offset=0', { method: 'PUT', headers: { ...pc, 'X-Cortex': '1' } })).status, 403);
       // rien d'autre de Cortex : comme sans rien
-      for (const [m2, p2] of [['GET', '/api/notes'], ['GET', '/api/stats'], ['GET', '/api/relay/pcs'], ['POST', '/api/relay/stop'], ['POST', '/api/relay/enroll'], ['POST', '/api/relay/forget'], ['POST', '/api/relay/mail/retry'], ['GET', '/api/health'], ['GET', '/file/img/a.png']]) {
+      for (const [m2, p2] of [['GET', '/api/notes'], ['GET', '/api/stats'], ['GET', '/api/relay/pcs'], ['POST', '/api/relay/stop'], ['POST', '/api/relay/enroll'], ['POST', '/api/relay/forget'], ['POST', '/api/relay/onedrive/held'], ['POST', '/api/relay/mail/retry'], ['GET', '/api/health'], ['GET', '/file/img/a.png']]) {
         const r = await ask(port, p2, { method: m2, headers: { ...pc, 'X-Cortex': '1' }, body: m2 === 'GET' ? undefined : '{"id":"pcgate1"}' });
         assert.ok(r.status === 401 || r.status === 302, `le jeton n'ouvre pas ${m2} ${p2} (${r.status})`);
       }

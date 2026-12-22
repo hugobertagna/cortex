@@ -69,6 +69,7 @@ const REFUSED = [
   ['GET', '/api/relay/pcs', null, "Seul l'utilisateur gère les copies de ses PC."],
   ['POST', '/api/relay/stop', { id: 'pc1aaa' }, "Seul l'utilisateur gère les copies de ses PC."],
   ['POST', '/api/relay/forget', { id: 'pc1aaa' }, "Seul l'utilisateur gère les copies de ses PC."],
+  ['POST', '/api/relay/onedrive/held', { id: 'pc1aaa', org: 'E', count: 1, remove: true }, "Seul l'utilisateur gère les copies de ses PC."],
   ['POST', '/api/relay/mail/retry', { id: 'pc1aaa' }, "Seul l'utilisateur gère les copies de ses PC."],
   ['POST', '/api/relay/mail/drop', { id: 'pc1aaa' }, "Seul l'utilisateur gère les copies de ses PC."],
   ['POST', '/api/relay/pass', { id: 'pc1aaa' }, "Seul un PC de l'utilisateur relaie ses fichiers et ses mails."],

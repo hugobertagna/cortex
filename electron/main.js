@@ -631,14 +631,15 @@ async function relayTick() {
   if (!token) return;
   let refused = false;
   const call = RelayClient.makeCall({ base: origin, token, fetch: (u, o) => net.fetch(u, o), onRefused: () => { refused = true; } });
-  const id = await pcId();
-  for (const k of kinds) relayBusy[k] = true;
-  try {
+  const before = async () => {
+    const id = await pcId();
     const hello = await call('POST', '/api/relay/pass', { json: { id, name: pcName(), onedrive: s.onedrive, outlook: s.outlook.length ? { addresses: s.outlook } : null } });
-    if (refused || (hello.json && hello.json.stop)) return relayCut(refused ? 'token refused' : 'stopped in « Mes PC »');
-    if (hello.status !== 200) return; // the server is busy or away: at the next tick
-    const note = (key, r) => { relayNotes[key] = { at: Date.now(), ok: r.ok, detail: r.detail }; };
-    await Promise.all(kinds.map(async (k) => {
+    if (refused || (hello.json && hello.json.stop)) { relayCut(refused ? 'token refused' : 'stopped in « Mes PC »'); return null; }
+    return hello.status === 200 ? id : null; // the server is busy or away: at the next tick
+  };
+  const note = (key, r) => { relayNotes[key] = { at: Date.now(), ok: r.ok, detail: r.detail }; };
+  try {
+    await RelayApp.runKinds({ busy: relayBusy, kinds, before, run: async (k, id) => {
       if (k === 'onedrive') {
         const here = new Map(RelayClient.detect({}).onedrive.map((o) => [o.org, o.path]));
         for (const org of s.onedrive) {
@@ -654,9 +655,8 @@ async function relayTick() {
         note('outlook', await RelayClient.outlookPass({ call, id, run: RelayClient.outlookRunner({ dir: relayDir() }), dir: relayDir(), only: s.outlook }));
         relayLast.outlook = Date.now();
       }
-    }));
-    if (refused) relayCut('token refused');
-  } finally { for (const k of kinds) relayBusy[k] = false; }
+    } });
+  } finally { if (refused && relayToken() === token) relayCut('token refused'); }
 }
 
 // the window: made when asked for (the icon near the clock, or offered once on a PC that has something to copy)

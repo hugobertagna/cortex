@@ -374,6 +374,12 @@ const status = async (fn) => { try { await fn(); return 200; } catch (e) { retur
         await post('/api/relay/onedrive/done', { id: 'pcpage1', org: 'ECOLE', ok: true, detail: '', files: 12, bytes: 3 * 1024 * 1024, skipped: 0 });
         await post('/api/relay/outlook/done', { id: 'pcpage1', ok: true, detail: 'Outlook fermé' });
         const n1 = await fail('Objet <b>x</b>');
+        // 30 fichiers disparus d'un coup de ce PC : gardés, à confirmer dans « Mes PC »
+        const copy = path.join(process.env.CORTEX_RELAY_ROOT, 'OneDrive - ECOLE', 'cours'); fs.mkdirSync(copy, { recursive: true });
+        const many = Array.from({ length: 31 }, (_, i) => ({ rel: `cours/f${i}.txt`, size: 1, mtime: Date.now() - 60e3 }));
+        for (const f of many) fs.writeFileSync(path.join(copy, path.basename(f.rel)), 'x');
+        const plan = (files) => post('/api/relay/onedrive/plan', { id: 'pcpage1', org: 'ECOLE', files });
+        await plan(many); assert.strictEqual((await plan(many.slice(0, 1))).held, 30);
         for (const theme of ['dark', 'light']) {
           const ctx = await chrome.newContext({ viewport: { width: 1300, height: 900 }, deviceScaleFactor: 1 });
           await env2.browserTrust(ctx, srv);
@@ -394,6 +400,11 @@ const status = async (fn) => { try { await fn(); return 200; } catch (e) { retur
           assert.strictEqual(await page.$('#prefsPcs b:text-is("x")'), null); assert.strictEqual(await page.$('#prefsPcs .pc-mail i'), null);
           if (process.env.CORTEX_SHOTS) await page.locator('#prefsPcs').screenshot({ path: path.join(process.env.CORTEX_SHOTS, `mes-pc-${theme}.png`) });
           if (theme === 'dark') {
+            assert.match(text, /30 fichiers ont disparu/);
+            await page.click('#prefsPcs [data-held="remove"]'); // confirmé
+            await page.waitForFunction(() => !document.querySelector('#prefsPcs [data-held]'));
+            assert.strictEqual(fs.readdirSync(copy).length, 31, 'rien avant le passage du PC');
+            assert.strictEqual((await plan(many.slice(0, 1))).deleted, 30); assert.strictEqual(fs.readdirSync(copy).length, 1);
             // « Réessayer » : le mail retourne dans la boîte d'envoi
             await page.click('#prefsPcs [data-mail-retry]');
             await page.waitForFunction(() => !document.querySelector('#prefsPcs .pc-mail'));
@@ -448,7 +459,7 @@ const status = async (fn) => { try { await fn(); return 200; } catch (e) { retur
     assert.ok(!mig.includes('\r'), 'fins de ligne Unix');
     assert.match(mig, /\[ -L "\$link" \] \|\| continue/, 'idempotent : seulement tant que le lien est là');
     assert.match(mig, /\/srv\/cortex-ecole\/\*\)/, 'seulement une copie de /srv/cortex-ecole');
-    assert.match(mig, /rm "\$link" && mv "\$target" "\$link"/); assert.match(mig, /chown -R cortex:cortex "\$link"/);
+    assert.match(mig, /mv "\$target" "\$new"/); assert.match(mig, /chown -R cortex:cortex "\$new"/); assert.match(mig, /rm "\$link" && mv -T "\$new" "\$link"/);
     assert.ok(!/rm -rf|rm -r /.test(mig), 'ne supprime jamais un dossier');
     const setup = fs.readFileSync(path.join(repo, 'scripts', 'vm', 'setup.sh'), 'utf8');
     assert.match(setup, /bash \/home\/cortex\/cortex\/scripts\/vm\/relay-migrate\.sh/);

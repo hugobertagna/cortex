@@ -25,11 +25,11 @@ function Get-Mailboxes {
     if (-not $address -or ($wanted.Count -and $wanted -notcontains $address)) { continue }
     $list += @{ address = $address; account = $a }
   }
-  return , $list
+  return $list   # every caller wraps it in @(...): with the comma, 5.1 would loop once over the whole list
 }
 
 if ($Mode -eq 'Probe') {
-  $addresses = @(Get-Mailboxes | ForEach-Object { $_.address })
+  $addresses = @(@(Get-Mailboxes) | ForEach-Object { $_.address })
   [Console]::Out.WriteLine((@{ open = $true; addresses = $addresses } | ConvertTo-Json -Compress))
   exit 0
 }
@@ -58,7 +58,7 @@ if ($Mode -eq 'Read') {
   # the two labels Cortex shows, written without accents in this file
   $inboxLabel = 'Bo' + [char]0xEE + 'te de r' + [char]0xE9 + 'ception'
   $sentLabel = 'Envoy' + [char]0xE9 + 's'
-  foreach ($box in Get-Mailboxes) {
+  foreach ($box in @(Get-Mailboxes)) {
     $address = $box.address
     try { $store = $box.account.DeliveryStore } catch { continue }
     $st = $state[$address]
