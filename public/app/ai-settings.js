@@ -4,7 +4,7 @@
 // ---------------- right panel tabs + AI chat ("Demander au cerveau") ----------------
 const aiState = { chatId: newChatId(), mode: 'chat', busy: false, ctrl: null, useNote: true, useScope: true, useProfile: true, configured: null };
 const chatsState = { open: false, timer: null, del: null }; // the list of the conversations kept
-const profileState = { exists: false, filled: false, suggestions: [] };
+const profileState = { exists: false, filled: false, suggestions: [], sorts: [], sorting: false };
 function newChatId() { return 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
 
 function setRightTab(tab) {

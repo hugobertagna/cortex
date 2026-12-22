@@ -20,7 +20,7 @@ function setup() {
   profile.create();
   v.mounts = [{ name: '@Docs', path: MNT, label: 'Mes documents' }, { name: '@Vide', path: path.join(scratch, 'learn-vide'), label: 'Vide' }];
   const doc = (name, o = {}) => {
-    const n = { id: '@Docs/' + name, name, kind: 'pdf', source: MNT, mtime: now - 864e5, textStatus: 'ok', content: o.content ?? `Hugo Bertagna. ${words(30)}`, ...o };
+    const n = { id: '@Docs/' + name, name, kind: 'pdf', source: MNT, mtime: now - 864e5, textStatus: 'ok', content: o.content ?? `Hugo Bertagna. ${name} ${words(30)}`, ...o };
     n.words = n.content.split(/\s+/).filter(Boolean).length;
     v.notes.set(n.id, n);
     return n;
@@ -101,7 +101,7 @@ function setup() {
   await new Promise((ok) => setTimeout(ok, 150));
   assert.ok(prompts.some((p) => p.includes(s.pending.id)), 'read by the planned pass');
   assert.strictEqual(L.overview().find((x) => x.name === '@Docs').read, 3);
-  s.cv.mtime = now;
+  Object.assign(s.cv, { mtime: now, content: 'Mis à jour. ' + s.cv.content });
   L.changed([s.cv.id]);
   assert.ok(L.timer, 'a changed document is read again');
   L.stop();

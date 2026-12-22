@@ -11,10 +11,60 @@ const DEDUCE_TIP = "L'assistant relit tes notes, tes mails, ton agenda et ton Go
 async function loadProfile() {
   const p = await api('/api/profile').catch(() => null);
   if (!p) return;
-  Object.assign(profileState, { exists: p.exists, filled: p.filled, suggestions: p.suggestions || [] });
+  Object.assign(profileState, { exists: p.exists, filled: p.filled, suggestions: p.suggestions || [], sorts: p.sorts || [], sorting: Boolean(p.sorting) });
   renderProfileSuggestions();
 }
+// « Trier pour moi »: Claude sorts the cards below at the user's click (lib/profile-sort.js); then what it did, each
+// thing with « Annuler », and why the others stay
+const SORT_KINDS = [['added', 'Ajouté à ton profil'], ['dropped', 'Écarté'], ['left', 'Laissé pour toi']];
+const sortCount = (n, one, many) => `${n} ${n > 1 ? many : one}`;
+function sortHtml(run, open) {
+  // a card left then answered has nothing to do here any more
+  const waits = (x) => (x.kind === 'tache' ? mailCards.pending : profileState.suggestions).some((c) => c.id === x.id);
+  const items = run.items.filter((x) => x.did !== 'left' || waits(x));
+  const n = (did) => items.filter((x) => x.did === did).length;
+  const head = run.auto ? sortCount(n('dropped'), 'carte en double retirée', 'cartes en double retirées')
+    : `Tri : ${sortCount(n('added'), 'ajoutée', 'ajoutées')}, ${sortCount(n('dropped'), 'écartée', 'écartées')}, ${sortCount(n('left'), 'laissée', 'laissées')}`;
+  const line = (x) => `<li><span><b>${esc(x.text)}</b>${x.why ? `<small>${esc(x.why)}</small>` : ''}</span>${x.did === 'left' ? '' : `<button data-sort-undo="${esc(x.id)}" aria-label="Annuler : ${esc(x.text)}">Annuler</button>`}</li>`;
+  return `<details class="psugg sort-run" data-run="${esc(run.id)}"${open ? ' open' : ''}><summary>${head}</summary>
+    <div class="sort-items">${SORT_KINDS.filter(([did]) => n(did)).map(([did, label]) => `<h4>${label}</h4><ul>${items.filter((x) => x.did === did).map(line).join('')}</ul>`).join('')}</div>
+    <div class="psugg-actions">${n('added') + n('dropped') ? '<button data-sort-all>Tout annuler</button>' : ''}<button data-sort-close>Fermer le bilan</button></div></details>`;
+}
+function renderSort() {
+  const box = $('#aiSort');
+  const cards = profileState.suggestions.length + mailCards.pending.filter((c) => c.type === 'task').length;
+  const runs = profileState.sorts;
+  const open = new Map([...box.querySelectorAll('.sort-run')].map((d) => [d.dataset.run, d.open]));
+  box.classList.toggle('hidden', !cards && !runs.length);
+  box.innerHTML = (cards ? `<div class="sort-bar"><span>${sortCount(cards, 'carte attend', 'cartes attendent')} ta réponse</span><button id="aiSortGo" class="btn-ghost"${profileState.sorting ? ' disabled' : ''} title="Claude ajoute les faits sûrs, écarte les doublons et les détails inutiles, et te laisse le reste. Tout s'annule.">${profileState.sorting ? 'Tri en cours…' : 'Trier pour moi'}</button></div>` : '')
+    + runs.map((r) => sortHtml(r, open.get(r.id) ?? !r.auto)).join('');
+}
+$('#aiSort').addEventListener('click', async (e) => {
+  const b = e.target.closest('button');
+  if (!b || b.disabled) return;
+  const run = b.closest('.sort-run')?.dataset.run;
+  b.disabled = true;
+  try {
+    if (b.id === 'aiSortGo') {
+      if (profileState.sorting) return;
+      profileState.sorting = true;
+      renderSort();
+      try {
+        const r = await api('/api/profile/sort', { method: 'POST' });
+        if (!r.run) toast('Rien à trier');
+      } finally { profileState.sorting = false; await loadProfile(); await loadMailCards(); }
+    } else if (b.hasAttribute('data-sort-close')) {
+      profileState.sorts = (await api('/api/profile/sort/close', { method: 'POST', body: { run } })).sorts;
+    } else {
+      const r = await api('/api/profile/sort/undo', { method: 'POST', body: { run, item: b.dataset.sortUndo } });
+      profileState.sorts = r.sorts;
+      toast(r.gone ? `${sortCount(r.gone, 'ligne a changé', 'lignes ont changé')} dans ton profil depuis : laissée telle quelle` : r.undone ? 'Annulé : la carte est revenue' : 'Déjà annulé', 3500);
+    }
+  } catch (err) { toastError(err); }
+  renderSort();
+});
 function renderProfileSuggestions() {
+  renderSort();
   const box = $('#aiProfileSugg');
   const list = profileState.suggestions;
   box.classList.toggle('hidden', !list.length);
@@ -276,7 +326,9 @@ $('#aiActions').addEventListener('click', async (e) => {
   } catch (err) { eventSent.delete(a.id); b.disabled = false; toastError(err); }
 });
 
-function onProfileEvent(suggestions) {
+function onProfileEvent(suggestions, sorts, sorting) {
+  if (sorting !== undefined) profileState.sorting = sorting;
+  if (sorts) profileState.sorts = sorts;
   const before = profileState.suggestions.length;
   profileState.suggestions = suggestions || [];
   renderProfileSuggestions();
@@ -293,6 +345,7 @@ function mailWhen(c) {
   return s.toLocaleString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) + (e ? ' → ' + e.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : '');
 }
 function renderMailCards() {
+  renderSort();
   const box = $('#aiMailSugg');
   const list = mailCards.pending;
   box.classList.toggle('hidden', !list.length);
