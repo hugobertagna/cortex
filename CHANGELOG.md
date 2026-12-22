@@ -14,8 +14,9 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 
 ### Tous les jours
 - **Près de l'horloge** : fermer la fenêtre garde Cortex ouvert. Ctrl+Alt+Espace ajoute une tâche ou une note depuis n'importe quelle application.
-- **Rappels** avant un rendez-vous, le matin, et la veille d'un contrôle.
+- **Rappels** avant un rendez-vous, le matin, et la veille d'un contrôle. Ils arrivent aussi quand l'application montre le Cortex de ton serveur, fenêtre fermée comprise.
 - **Rendez-vous dans tes mails** : avec « Apprendre de mes mails » activé, Cortex les ajoute à ton agenda quand il est sûr, sinon il te les propose. Il vérifie d'abord tes autres agendas.
+- **Tes mails se lisent bien** : l'expéditeur en tête, des liens courts qui disent où ils mènent, l'ancien message replié. Sur le PC et le téléphone, même pour les mails déjà reçus.
 - **Lire plus tard** garde une page web dans tes notes. **Bilan de la semaine** le dimanche.
 - **Santé de Cortex** dit ce qui marche, ce qui est en panne et comment le réparer.
 
@@ -109,6 +110,7 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 - **Filets de sécurité du code** : `npm run lint` (ESLint, qui connaît les noms partagés par les scripts de la page), `test_load_order` (un nom utilisé au chargement d'un script avant d'exister) et `test_page` (la page et celle du téléphone parcourues dans Chromium, sans erreur ni requête vers Internet), lancés par la CI sur Linux. Corrigé au passage : le chemin d'exemple « D:\Projets\… » des consignes de l'assistant perdait ses barres obliques inverses.
 
 ### Corrigé
+- **Les rappels arrivent sur ton PC même quand sa fenêtre montre le Cortex du serveur** : rendez-vous, résumé du matin, veille d'un contrôle et bilan s'affichent dans les notifications de Windows, même fenêtre fermée près de l'horloge, avec les agendas du serveur. Ils se règlent dans Réglages → Rappels de cette fenêtre, et « Rappels activés » de l'icône agit sur eux. Avant, plus aucun rappel n'arrivait. Sans accès au serveur, rien ne s'affiche et le menu de l'icône dit pourquoi.
 - **« Près de l'horloge » se règle aussi quand la fenêtre montre le Cortex du serveur** : cette page n'a pas accès aux réglages de l'application, donc ni le raccourci de la saisie rapide, ni le démarrage avec Windows, ni « Garder Cortex près de l'horloge » n'y étaient. Ils sont maintenant dans le clic droit sur l'icône et dans le menu Fichier. Un raccourci déjà pris par une autre application (Ctrl+Alt+Espace avec l'application Claude, par exemple) est annoncé une fois par une notification, qui propose d'en choisir un autre.
 - **Dossiers branchés sur un PC lent** : quand Windows mettait plus de 30 secondes à donner la liste des disques, elle restait vide une minute et leurs dossiers étaient refusés (« Dossier hors des emplacements de ce PC »). Cortex garde les disques déjà connus, sinon au moins celui du dossier personnel, et redemande dès 10 secondes après.
 - **Cortex s'arrête même avec des terminaux ouverts** : sous Windows, fermer un terminal puis quitter aussitôt bloquait le processus pour toujours (le fil de `node-pty` qui lit la console ne s'arrête pas pendant qu'elle se ferme). La fermeture du serveur attend maintenant la fin des shells, et le processus du serveur de l'application ne les tue plus pendant sa propre sortie (Windows les ferme avec lui). La suite `term_trust` ne reste plus bloquée 600 s dans la CI.

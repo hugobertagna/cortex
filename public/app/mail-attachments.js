@@ -116,14 +116,14 @@ function showItem(note) {
     };
   } else if (note.kind === 'mail') {
     const m = note.mail || {};
-    $('#docInfo').innerHTML = `<b>Mail</b> · ${esc(m.account || '')} · ${esc(new Date(m.date).toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' }))}`;
-    const text = note.content.split('\n\n').slice(1).join('\n\n'); // after the header lines
+    $('#docInfo').innerHTML = `<b>Mail</b> · ${esc(m.account || '')}`;
     const att = m.att || [];
-    body.innerHTML = `<dl class="mail-head">${row('De', m.from)}${row('À', m.to)}${row('Date', new Date(m.date).toLocaleString('fr-FR', { dateStyle: 'full', timeStyle: 'short' }))}${row('Libellés', (m.labels || []).join(', '))}</dl>
+    body.innerHTML = `<article class="mv">${CortexMail.head(m, note.content)}
       ${att.length ? `<div class="mail-att" aria-label="Pièces jointes">${att.map((a, n) => `<div class="mail-att-row" data-n="${n}">${icon('clip')}<div class="mail-att-text"><b title="${esc(a.name)}">${esc(a.name)}</b><small>${esc(attKind(a))} · ${fmtSize(a.size || 0)}</small></div>
         ${canReadAtt(a) ? '<button type="button" class="btn-ghost small" data-att-read>Lire</button>' : ''}${canKeepAtt(a) ? `<button type="button" class="btn-ghost small" data-att-save>${icon('note')}Ranger dans mes notes</button>` : ''}</div>`).join('')}</div>
       <div class="mail-body mail-att-body hidden" id="attText"></div>` : ''}
-      <div class="mail-body">${esc(text) || '<i>(pas de texte)</i>'}</div>`;
+      ${CortexMail.body(note.content, { subject: m.subject })}</article>`;
+    CortexMail.wire(body, note.content);
     if (att.length) wireAttachments(note);
   } else {
     const ev = note.event || {};

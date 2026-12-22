@@ -76,6 +76,10 @@ assert.deepStrictEqual(menu.map((i) => i.id || i.type), ['open', 'capture', 'new
 assert.deepStrictEqual(menu.find((i) => i.id === 'reminders'), { id: 'reminders', label: 'Rappels activés', type: 'checkbox', checked: true });
 assert.strictEqual(L.menuTemplate({ remindersOn: false }).find((i) => i.id === 'reminders').checked, false);
 assert.ok(!L.menuTemplate({ remindersOn: null }).some((i) => i.id === 'reminders'), 'état des rappels inconnu : pas de case');
+// the window for the server's Cortex: why there are none now, instead of a box that would say nothing true
+const paused = L.menuTemplate({ remindersNote: { note: 'Rappels en pause : reconnecte-toi à Cortex…', open: true } });
+assert.deepStrictEqual(paused.find((i) => /^reminders/.test(i.id || '')), { id: 'reminders-note', label: 'Rappels en pause : reconnecte-toi à Cortex…', enabled: true });
+assert.strictEqual(L.menuTemplate({ remindersNote: { note: 'x', open: false } }).find((i) => i.id === 'reminders-note').enabled, false);
 assert.strictEqual(L.menuTemplate({ shortcut: '' }).find((i) => i.id === 'capture').label, 'Saisie rapide…', 'sans raccourci (ou pris) : rien d\'affiché');
 const starting = L.menuTemplate({ ready: false });
 assert.strictEqual(starting.find((i) => i.id === 'capture').enabled, false, 'serveur pas prêt : saisie rapide grisée');
@@ -159,6 +163,7 @@ const main = read('electron/main.js');
 const preload = read('electron/preload.js');
 const capPreload = read('electron/capture-preload.js');
 assert.ok(/require\('\.\.\/lib\/tray'\)/.test(main), 'main.js décide par lib/tray.js');
+assert.ok(/brainUrl\(\) \? remApp\.setOn\(item\.checked\) : srvApi\('\/api\/reminders\/settings'/.test(main), '« Rappels activés » : ceux du serveur quand la fenêtre est pour lui');
 assert.ok(/new Tray\(/.test(main) && /setToolTip\('Cortex'\)/.test(main), 'icône, info-bulle « Cortex »');
 assert.ok(/tray\.on\('click', showMain\)/.test(main), 'un clic sur l\'icône montre la fenêtre');
 assert.ok(/TrayLogic\.closeAction\(\{[^}]*quitting[^}]*installing[^}]*ending/.test(main), 'la fermeture passe par closeAction, avec Quitter, la mise à jour, l\'arrêt de Windows');
