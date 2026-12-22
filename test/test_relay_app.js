@@ -18,6 +18,19 @@ assert.deepStrictEqual(A.settingsOf({ answered: 1, origin: 'https://s.ts.net', t
   { answered: true, origin: 'https://s.ts.net', token: 'abc', onedrive: ['ECOLE'], outlook: ['a@ecole.fr'] });
 assert.strictEqual(A.settingsOf({ token: 5, origin: 7 }).token, null);
 
+// ---------- quel Outlook : ce que le script a vu, en un mot pour la fenêtre ----------
+const probe = (code, o) => ({ code, out: o === undefined ? '' : 'bruit\r\n' + JSON.stringify(o) + '\r\n' });
+const seen = (installed, r) => { const o = A.outlookSeen({ installed, probe: r }); assert.strictEqual(o.open, o.state === 'open'); assert.strictEqual(o.installed, installed); return [o.state, o.addresses]; };
+assert.deepStrictEqual(seen(true, probe(0, { open: true, addresses: ['A@Ecole.fr'] })), ['open', ['a@ecole.fr']]);
+assert.deepStrictEqual(seen(true, probe(0, { open: true, addresses: 'seule@ecole.fr' })), ['open', ['seule@ecole.fr']]);
+assert.deepStrictEqual(seen(true, probe(3, { open: false, classic: false, newOutlook: true })), ['new', []], 'le nouvel Outlook seul');
+assert.deepStrictEqual(seen(true, probe(3, { open: false, classic: true, newOutlook: true })), ['starting', []], "l'Outlook classique est là, mais ne répond pas encore");
+assert.deepStrictEqual(seen(true, probe(3, { open: false, classic: false, newOutlook: false })), ['closed', []]);
+assert.deepStrictEqual(seen(true, probe(3)), ['closed', []]);
+assert.deepStrictEqual(seen(true, probe(1, undefined)), ['error', []], 'un script en échec n\'est pas « fermé »');
+assert.deepStrictEqual(seen(true, { code: 0, out: 'boum' }), ['error', []]);
+assert.deepStrictEqual(seen(false, null), ['missing', []]);
+
 // ---------- proposer : seulement connecté au serveur, avec quelque chose à copier, une seule fois ----------
 const S = 'https://s.ts.net';
 const found = { onedrive: [{ org: 'ECOLE', path: 'C:\\U\\OneDrive - ECOLE' }], outlook: true };
@@ -109,7 +122,13 @@ assert.ok(!TrayLogic.menuTemplate({ relay: false }).some((i) => i.id === 'relay'
       try { localStorage.setItem('cortexTheme', 'system'); } catch { /* */ }
       window.calls = [];
       window.cortexRelay = {
-        state: async () => { window.calls.push(['state']); return st; },
+        state: async () => {
+          window.calls.push(['state']);
+          const n = window.calls.filter((c) => c[0] === 'state').length;
+          if (n > 1 && st.slow) await new Promise((ok) => { window.answer = ok; });
+          if (n > 1 && st.fails) throw new Error('le pont ne répond pas');
+          return n > 1 && st.then ? { ...st, found: { ...st.found, outlook: st.then } } : st;
+        },
         save: async (c) => { window.calls.push(['save', c]); return st.saveAnswer || { ok: true, message: 'Copies activées sur ce PC.' }; },
         refuse: async () => { window.calls.push(['refuse']); return true; },
         close: async () => { window.calls.push(['close']); return true; },
@@ -125,7 +144,7 @@ assert.ok(!TrayLogic.menuTemplate({ relay: false }).some((i) => i.id === 'relay'
   };
   const full = {
     pc: 'PC-MAISON <b>', signedIn: true, receives: true, canLogin: true, startsWithWindows: false,
-    found: { onedrive: [{ org: 'ECOLE' }, { org: 'TRAVAIL' }], outlook: { installed: true, open: true, addresses: ['a@ecole.fr', 'perso@gmail.com'], known: ['perso@gmail.com'] } },
+    found: { onedrive: [{ org: 'ECOLE' }, { org: 'TRAVAIL' }], outlook: { installed: true, state: 'open', open: true, addresses: ['a@ecole.fr', 'perso@gmail.com'], known: ['perso@gmail.com'] } },
     settings: { answered: false, active: false, onedrive: [], outlook: [] }, last: {},
   };
   try {
@@ -152,13 +171,53 @@ assert.ok(!TrayLogic.menuTemplate({ relay: false }).some((i) => i.id === 'relay'
     }
     assert.notStrictEqual(bg.dark, bg.light, 'deux thèmes');
     // rien à copier (le PC télé)
-    let w = await open('dark', { ...full, found: { onedrive: [], outlook: { installed: false, open: false, addresses: [], known: [] } } });
+    let w = await open('dark', { ...full, found: { onedrive: [], outlook: { installed: false, state: 'missing', open: false, addresses: [], known: [] } } });
     assert.match(await w.page.textContent('#relayEmpty'), /Rien à copier depuis ce PC/); assert.strictEqual(await w.page.isVisible('#relayGo'), false);
     await w.ctx.close();
-    // Outlook installé mais fermé
-    w = await open('dark', { ...full, found: { onedrive: [{ org: 'ECOLE' }], outlook: { installed: true, open: false, addresses: [], known: [] } } });
-    assert.match(await w.page.textContent('#relayOutlook'), /Ouvre Outlook pour choisir les boîtes/); assert.strictEqual(await w.page.isVisible('#relayGo'), true);
-    await w.page.click('#relayAgain'); await w.page.waitForFunction(() => window.calls.filter((c) => c[0] === 'state').length === 2);
+    // les boîtes ne se voient pas : la fenêtre dit pourquoi, et quoi faire
+    const box = (state, addresses = []) => ({ installed: state !== 'missing', state, open: state === 'open', addresses, known: [] });
+    const withOutlook = (o, more) => ({ ...full, found: { onedrive: [{ org: 'ECOLE' }], outlook: o }, ...more });
+    for (const [state, says] of [
+      ['closed', /Outlook est fermé.*« Outlook \(classic\) »/],
+      ['new', /nouvel Outlook.*« Outlook \(classic\) ».*interrupteur « Nouvel Outlook »/],
+      ['starting', /ne répond pas encore/],
+      ['missing', /n'est pas installé/],
+      ['error', /n'a pas pu/],
+      ['open', /aucune boîte/],
+    ]) {
+      w = await open(state === 'new' ? 'light' : 'dark', withOutlook(box(state)));
+      assert.ok(await w.page.isVisible('#relayOutlook'), state); assert.match(await w.page.textContent('#relayOutlookText'), says, state);
+      assert.ok(await w.page.isVisible('#relayAgain'), state); assert.strictEqual(await w.page.isVisible('#relayGo'), true, state);
+      assert.strictEqual(await w.page.isVisible('#relayEmpty'), false, state); assert.strictEqual(await w.page.isVisible('#relayLooked'), false, state);
+      assert.ok(await w.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), state);
+      if (process.env.CORTEX_SHOTS) await w.page.screenshot({ path: path.join(process.env.CORTEX_SHOTS, `relay-outlook-${state}.png`) });
+      await w.ctx.close();
+    }
+    // « Regarder à nouveau » : le bouton dit qu'il cherche, puis ce qu'il a trouvé, même si rien n'a changé
+    w = await open('dark', withOutlook(box('new'), { slow: true }));
+    const answer = () => w.page.evaluate(() => { const a = window.answer; window.answer = null; a(); });
+    const asked = () => w.page.waitForFunction(() => window.answer);
+    await w.page.uncheck('#relayList input[value="ECOLE"]'); await w.page.uncheck('#relayLogin');
+    await w.page.click('#relayAgain'); await asked();
+    assert.strictEqual(await w.page.textContent('#relayAgain'), 'Je regarde…'); assert.ok(await w.page.isDisabled('#relayAgain')); assert.ok(await w.page.isDisabled('#relayGo'));
+    await answer(); await w.page.waitForSelector('#relayLooked:not([hidden])');
+    const looked = await w.page.textContent('#relayLooked');
+    assert.match(looked, /Regardé à \d\d:\d\d:\d\d : toujours pas d'Outlook classique, seulement le nouvel Outlook/);
+    assert.strictEqual(await w.page.textContent('#relayAgain'), 'Regarder à nouveau'); assert.strictEqual(await w.page.isDisabled('#relayAgain'), false); assert.strictEqual(await w.page.isDisabled('#relayGo'), false);
+    assert.strictEqual(await w.page.isChecked('#relayList input[value="ECOLE"]'), false, 'ce qui était décoché le reste'); assert.strictEqual(await w.page.isChecked('#relayLogin'), false);
+    await w.page.waitForTimeout(1100); await w.page.click('#relayAgain'); await asked(); await answer();
+    await w.page.waitForFunction((t) => document.querySelector('#relayLooked').textContent !== t && !document.querySelector('#relayAgain').disabled, looked);
+    await w.ctx.close();
+    // l'Outlook classique vient d'être ouvert : ses boîtes, et leur nombre
+    w = await open('dark', withOutlook(box('closed'), { then: box('open', ['a@ecole.fr', 'b@ecole.fr']) }));
+    await w.page.click('#relayAgain'); await w.page.waitForSelector('#relayList input[value="b@ecole.fr"]:checked');
+    assert.match(await w.page.textContent('#relayLooked'), /2 boîtes trouvées/); assert.strictEqual(await w.page.isVisible('#relayOutlook'), false);
+    assert.strictEqual(await w.page.evaluate(() => document.activeElement.value), 'a@ecole.fr', 'le clavier continue sur la première boîte');
+    await w.ctx.close();
+    // la recherche échoue : dit, et on peut recommencer
+    w = await open('dark', withOutlook(box('closed'), { fails: true }));
+    await w.page.click('#relayAgain'); await w.page.waitForSelector('#relayLooked:not([hidden])');
+    assert.match(await w.page.textContent('#relayLooked'), /le pont ne répond pas/); assert.strictEqual(await w.page.isDisabled('#relayAgain'), false); assert.strictEqual(await w.page.isDisabled('#relayGo'), false);
     await w.ctx.close();
     // pas connecté au serveur, ou un serveur qui ne reçoit pas de copies
     w = await open('dark', { ...full, signedIn: false });

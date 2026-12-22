@@ -141,6 +141,26 @@ const cases = {
     r.mailDrop(name); assert.deepStrictEqual(r.unsent(), []);
   },
 
+  async 'le script dit quel Outlook est ouvert, sans jamais en ouvrir un'() {
+    const real = fs.readFileSync(path.join(repo, 'lib', 'win', 'outlook-relay.ps1'), 'utf8');
+    assert.ok(!/New-Object\s+-ComObject|Start-Process|CreateInstance/i.test(real), "le script n'ouvre jamais Outlook");
+    if (process.platform !== 'win32') return console.log('test_relay_safety : script Outlook sauté (Windows seulement)');
+    // aucun Outlook à qui parler, et une liste de programmes donnée par l'essai (nom:session)
+    const fake = `$ErrorActionPreference = 'Stop'
+function Get-Process { param([string[]]$Name, $ErrorAction) $env:FAKE_PROCS -split ',' | Where-Object { $_ } | ForEach-Object { $n, $s = $_ -split ':'
+  if ($Name -contains $n) { [pscustomobject]@{ ProcessName = $n; SessionId = $(if ($s) { [int]$s } else { [Diagnostics.Process]::GetCurrentProcess().SessionId }) } } } }`;
+    const cut = real.replace("$ErrorActionPreference = 'Stop'", () => fake).replace("GetActiveObject('Outlook.Application')", "GetActiveObject('Cortex.Essai.Absent')");
+    assert.ok(cut.includes('Cortex.Essai.Absent') && cut.includes('FAKE_PROCS'));
+    const script = path.join(base, 'ferme.ps1'); fs.writeFileSync(script, cut);
+    const run = client.outlookRunner({ dir: path.join(base, 'ferme'), script });
+    for (const [procs, classic, newOutlook] of [['', false, false], ['olk', false, true], ['OUTLOOK', true, false], ['OUTLOOK,olk', true, true], ['olk:9999', false, false]]) {
+      process.env.FAKE_PROCS = procs;
+      const p = await run('Probe'); assert.strictEqual(p.code, 3, p.out);
+      assert.deepStrictEqual(JSON.parse(p.out.trim().split(/\r?\n/).pop()), { open: false, classic, newOutlook }, procs || 'aucun');
+    }
+    assert.deepStrictEqual(await run('Read'), { code: 3, out: '' });
+  },
+
   async 'le script Outlook, lancé par PowerShell avec un faux Outlook'() {
     if (process.platform !== 'win32') return console.log('test_relay_safety : script Outlook sauté (Windows seulement)');
     const real = fs.readFileSync(path.join(repo, 'lib', 'win', 'outlook-relay.ps1'), 'utf8');

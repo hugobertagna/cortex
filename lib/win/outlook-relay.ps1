@@ -1,7 +1,8 @@
 # Cortex - the mails of the classic Outlook of this PC, for the relay of the Cortex application (lib/relay-client.js).
 # Started by the application, never by hand. It talks to Outlook only: the application carries the files to the server.
 # ASCII only: Windows PowerShell 5.1 reads a script without BOM in the code page of the PC.
-#   -Mode Probe : prints {"open":true,"addresses":[...]} ; exit code 3 when Outlook is not running
+#   -Mode Probe : prints {"open":true,"addresses":[...]} ; exit code 3 when the classic Outlook does not answer, with
+#                 {"open":false,"classic":...,"newOutlook":...}: which Outlook programs run in this session
 #   -Mode Read  : the new mails of each mailbox -> <Base>\out\<address>\<time>.jsonl (state in <Base>\state.json)
 #   -Mode Send  : each <Base>\outbox\<name>.json is sent (or kept as a draft) by Outlook ; <name>.result.json = {ok, detail}
 # Outlook is never started by this script (no surprise window): closed means exit code 3.
@@ -15,7 +16,16 @@ $utf8 = New-Object Text.UTF8Encoding $false
 [Console]::OutputEncoding = $utf8
 $wanted = @($Only -split ',' | ForEach-Object { $_.Trim().ToLower() } | Where-Object { $_ })
 
-try { $ol = [Runtime.InteropServices.Marshal]::GetActiveObject('Outlook.Application') } catch { exit 3 }
+try { $ol = [Runtime.InteropServices.Marshal]::GetActiveObject('Outlook.Application') } catch { $ol = $null }
+if (-not $ol) {
+  if ($Mode -eq 'Probe') {
+    # OUTLOOK.EXE: the classic one (starting, or run as administrator); olk.exe: the new Outlook, which no program can read
+    $session = [Diagnostics.Process]::GetCurrentProcess().SessionId
+    $running = @(Get-Process -Name 'OUTLOOK', 'olk' -ErrorAction SilentlyContinue | Where-Object { $_.SessionId -eq $session } | ForEach-Object { $_.ProcessName })
+    [Console]::Out.WriteLine((@{ open = $false; classic = ($running -contains 'OUTLOOK'); newOutlook = ($running -contains 'olk') } | ConvertTo-Json -Compress))
+  }
+  exit 3
+}
 $ns = $ol.GetNamespace('MAPI')
 
 function Get-Mailboxes {
