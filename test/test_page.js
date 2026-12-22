@@ -5,7 +5,7 @@
 // d'essai : rien ne part sur Internet.
 // Playwright n'est pas une dépendance de Cortex : sans lui ou sans navigateur, la suite est sautée, sauf avec
 // CORTEX_TEST_BROWSER=1 (la CI sur Linux), où c'est un échec.
-/* global document, setScope, searchFor, runSearch, state, openNote, innerHeight, getComputedStyle, window, spendState, learnSt:writable, renderLearn -- dans page.evaluate, côté page */
+/* global document, history, setScope, searchFor, runSearch, state, openNote, innerHeight, getComputedStyle, window, spendState, learnSt:writable, renderLearn -- dans page.evaluate, côté page */
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -836,6 +836,9 @@ const until = async (fn, what, ms = 5000) => {
     await until(async () => (await view()) === 'day', 'la vue Aujourd\'hui (retour)');
     await m.goBack();
     await until(async () => (await view()) === 'log', 'Retour ramène à l\'assistant');
+    // la page saute ensuite les entrées périmées (la note lue, la vue quittée par son onglet), un history.back() à la fois :
+    // recharger avant la dernière annulerait le rechargement (ERR_ABORTED)
+    await until(() => m.evaluate(() => history.state?.depth === 0), 'Retour revient à l\'entrée de départ, sans entrée périmée');
     assert.strictEqual(new URL(m.url()).pathname, '/m.html', 'toujours dans Cortex');
     await m.reload({ waitUntil: 'load' });
     await until(async () => (await view()) === 'log', 'la vue gardée');
