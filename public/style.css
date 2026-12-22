@@ -509,16 +509,12 @@ kbd { font: 10.5px var(--mono); color: var(--fg3); border: 1px solid var(--line2
 .act-home.active::before { display: none; }
 .act-home { margin-bottom: 2px; }
 
-@container dash (max-width: 1020px) {
-  .dash-hint { display: none; }
-  .day { padding: 9px 6px 10px; }
-  .ev { flex-direction: column; gap: 0; }
-}
-@container dash (max-width: 900px) {
+@container dash (max-width: 1020px) { .dash-hint { display: none; } }
+@container dash (max-width: 680px) {
   .week, .week.shifted { grid-template-columns: minmax(0, 1fr); }
   .day { min-height: 0; flex-direction: row; gap: 12px; border-left: 0; border-top: 1px solid var(--line); padding: 10px 12px; }
   .day:first-child { border-top: 0; }
-  .day-head { flex: none; width: 76px; flex-direction: column; gap: 0; }
+  .t-week .day-head { width: 76px; flex-direction: column; gap: 0; } /* .t-week: button.day-head takes the whole width otherwise, and pushes the day out of the tile */
   .day-body { flex: 1; }
   .day .tbody { flex-direction: row; gap: 9px; }
   .day .ttext { flex: 1; }
@@ -1655,8 +1651,9 @@ body.drop-pdf::after { content: 'Dépose le PDF pour l\'ajouter au cerveau'; pos
 }
 /* the home page: one screen of tiles (public/dashboard.js). A 12-column grid of two rows: the top row takes the
    height of the accent tile (the others are contain: size), the week and the lists share the rest; a list too long
-   scrolls in its tile, with a fade at the bottom (a mask: currentColor only gives its alpha). Narrow or short
-   (the assistant wide, a small window): one column, and .dash scrolls. */
+   scrolls in its tile, with a fade at the bottom (a mask: currentColor only gives its alpha). What counts is the
+   room left by the panels (container dash), in CSS pixels: a full HD screen at 125 % with the assistant leaves 800px.
+   Up to 1020px, three rows, the week on the whole width; up to 680px, or short: one column, and .dash scrolls. */
 .home { flex: 1; min-height: 0; overflow: hidden; container: dash / size; }
 .dash { height: 100%; display: flex; flex-direction: column; gap: 12px; overflow: hidden; --late: var(--high); --ev: var(--ok); font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; }
 .dash-bands { flex: none; display: flex; flex-direction: column; gap: 6px; }
@@ -1726,6 +1723,20 @@ body.drop-pdf::after { content: 'Dépose le PDF pour l\'ajouter au cerveau'; pos
 .t-exams .xwhen { font-size: 18px; font-weight: 700; letter-spacing: -.02em; color: var(--late); }
 .t-exams .xwhen.soon, .t-exams .xwhen.now { color: var(--late); }
 .t-exams .xacts { grid-column: 1 / -1; flex-wrap: wrap; }
+.t-exams { container: exams / inline-size; }
+.xshort { display: none; }
+@container exams (max-width: 345px) { .xlong { display: none; } .xshort { display: inline; } } /* three buttons on one line */
+/* the tile scrolls: a test on three lines (the countdown and the date, the title, the buttons), two of them whole at 1440 × 900 */
+@container dash (min-width: 680.1px) and (min-height: 620.1px) {
+  .t-exams .dash-exams { padding-bottom: 16px; } /* the last test out of the fade once scrolled down */
+  .t-exams .xrow { gap: 0 8px; padding: 3px 4px; align-items: baseline; }
+  .t-exams .xbody { display: contents; }
+  .t-exams .xwhen { font-size: 16px; }
+  .t-exams .xdate { grid-area: 1 / 2; justify-self: end; }
+  .t-exams .xtitle { grid-area: 2 / 1 / auto / -1; margin-bottom: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .t-exams .xacts { grid-row: 3; }
+  .t-exams .xacts.off { opacity: 0; } /* buttons cut by the edge of the tile do not show (Tab still reaches them, and scrolls to them) */
+}
 
 /* the ring: done today out of what is due today or late */
 .t-ring { flex-direction: row; align-items: center; gap: 12px; padding: 10px 14px; }
@@ -1760,7 +1771,7 @@ body.drop-pdf::after { content: 'Dépose le PDF pour l\'ajouter au cerveau'; pos
 .t-week .dash-stats { margin-left: 4px; }
 .t-week .week { flex: 1; min-height: 0; grid-template-columns: 1.3fr repeat(6, minmax(0, 1fr)); grid-template-rows: minmax(0, 1fr); gap: 8px; border: 0; border-radius: 0; background: none; overflow: visible; }
 .t-week .week.shifted { grid-template-columns: repeat(7, minmax(0, 1fr)); }
-.t-week .day { min-height: 0; border: 0; border-radius: 16px; background: var(--st-well); padding: 8px 7px 0; gap: 6px; hyphens: auto; }
+.t-week .day { min-height: 0; border: 0; border-radius: 16px; background: var(--st-well); padding: 8px 7px 0; gap: 6px; hyphens: auto; hyphenate-limit-chars: 12 4 4; } /* only a long word is cut */
 .t-week .day.weekend:not(.today) { background: var(--st-tile); box-shadow: inset 0 0 0 1px var(--st-line); } /* the weekend: outlined, not filled */
 .t-week .day.today { background: var(--st-today); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 55%, transparent); }
 .t-week .day-head { flex: none; padding: 0 3px; }
@@ -1835,8 +1846,40 @@ button.day-head:hover .dnum { color: var(--accent); }
 .acc-box.dash-modal-box { width: min(760px, calc(100vw - 32px)); }
 .dash-modal-body { display: flex; flex-direction: column; gap: 22px; --late: var(--high); --ev: var(--ok); } /* the colors of .dash */
 
+/* columns under 140px or so: the hour above the title, the box in the first line of its task, to keep whole words */
+@container dash (min-width: 680.1px) and (max-width: 1500px) {
+  .t-week .ev { flex-direction: column; gap: 0; }
+  .t-week .ev .tt { -webkit-line-clamp: 3; }
+  .t-week .day .trow { position: relative; display: block; }
+  .t-week .day .tcheck { position: absolute; left: 3px; top: 3px; }
+  .t-week .day .ttext > span { text-indent: 21px; -webkit-line-clamp: 4; }
+  .t-week .day .ttext > span:has(> .subj) { text-indent: 0; }
+  .t-week .day .ttext .subj { text-indent: 21px; }
+}
+/* a panel open: hero and ring, the week on the whole width, then the tests and the lists side by side */
+@container dash (min-width: 680.1px) and (max-width: 1020px) and (min-height: 620.1px) {
+  .dash { overflow-y: auto; } /* only when the bands leave less than the smallest rows */
+  .dash-grid { position: relative; min-height: auto; overflow: clip; /* a tilted tile adds no scroll bar */ grid-template-rows: auto minmax(200px, 1.9fr) minmax(146px, 1fr); }
+  .dash-grid .t-hero, .dash-grid:is([data-top="c"], [data-top="none"]) .t-hero { grid-column: 1 / 9; }
+  .dash-grid .t-stack, .dash-grid:is([data-top="c"], [data-top="none"]) .t-stack { grid-column: 9 / 13; }
+  .t-week { grid-column: 1 / 13; contain: size; padding-left: 12px; padding-right: 12px; }
+  .t-exams { grid-column: 1 / 5; grid-row: 3; }
+  .t-exams { padding-top: 10px; padding-bottom: 8px; }
+  .t-exams .dash-block-head { margin-bottom: 0; }
+  .t-side { grid-column: 5 / 13; grid-row: 3; contain: size; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+  .dash-grid:is([data-top="c"], [data-top="none"]) .t-side { grid-column: 1 / 13; }
+  .t-week .week { grid-template-columns: 1.15fr repeat(6, minmax(0, 1fr)); gap: 5px; }
+  .t-week .day { padding: 8px 4px 0; border-radius: 13px; }
+  .t-week .day-head { gap: 4px; }
+  .t-week .ev { padding: 3px; }
+  /* the opened day covers the tiles: the row of the week is too low for its hours */
+  .t-week:has(> .day-open:not([hidden])) { position: static; }
+  .t-week:has(> .day-open:not([hidden]))::after { display: none; }
+  .day-open { inset: 0; top: 0 !important; z-index: 6; }
+}
+
 /* narrow or short: one column that scrolls, the tiles in the order of the document */
-@container dash (max-width: 900px) or (max-height: 620px) {
+@container dash (max-width: 680px) or (max-height: 620px) {
   .dash { overflow-y: auto; }
   .dash-grid { flex: none; display: flex; flex-direction: column; }
   .t-exams, .t-stack { contain: none; }
@@ -1850,7 +1893,7 @@ button.day-head:hover .dnum { color: var(--accent); }
   .tile.tilting { transform: none !important; }
   .tile, .tile.tilting { transition: none !important; } /* one column that scrolls: a tilted tile, or one on its way back to flat, would widen it (the page would scroll sideways) */
 }
-@container dash (max-width: 900px) {
+@container dash (max-width: 680px) {
   .t-week .week, .t-week .week.shifted { grid-template-columns: minmax(0, 1fr); gap: 6px; }
   .t-week .day { padding: 8px 12px; }
 }

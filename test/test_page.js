@@ -81,7 +81,7 @@ const until = async (fn, what, ms = 5000) => {
     await watch(ctx);
     await ctx.addInitScript(() => { try { if (!localStorage.getItem('cortex.graph3d')) localStorage.setItem('cortex.graph3d', 'false'); } catch { /* */ } }); // the map in 2D
     const page = await ctx.newPage();
-    page.setDefaultTimeout(5000);
+    page.setDefaultTimeout(5000); page.setDefaultNavigationTimeout(20000); // a whole load is slow when other suites run on the same PC
     const shown = (sel) => page.evaluate((s) => { const e = document.querySelector(s); return Boolean(e && !e.classList.contains('hidden') && !e.hidden && e.getClientRects().length > 0); }, sel);
     const esc = async () => { await page.keyboard.press('Escape'); await page.waitForTimeout(150); };
     const current = () => page.evaluate(() => state.current?.id);
@@ -119,6 +119,8 @@ const until = async (fn, what, ms = 5000) => {
     }));
     assert.ok(home.pageScroll <= 0, 'l\'accueil tient dans la fenêtre');
     assert.ok(home.tiles.some((c) => c.includes('t-hero')) && home.tiles.some((c) => c.includes('t-week')), 'tuiles violette et semaine : ' + home.tiles);
+    // the mouse away from the tiles, all of them flat again: a tilted one shifts what is measured by a few pixels
+    const flatten = async (p) => { await p.mouse.move(3, 3); await until(() => p.evaluate(() => [...document.querySelectorAll('#dash .tile')].every((t) => { const m = getComputedStyle(t).transform; return m === 'none' || new window.DOMMatrix(m).isIdentity; })), 'les tuiles à plat'); };
     const dashScroll = () => page.evaluate(() => { const d = document.querySelector('#dash'); return d.scrollHeight - d.clientHeight; });
     assert.ok(await dashScroll() <= 1, 'l\'accueil ne défile pas à 1440 × 900 : ' + await dashScroll());
     // nothing crushed nor cut: the week keeps its height, the fixed tiles (and the head of the tests) show all they hold,
@@ -154,6 +156,7 @@ const until = async (fn, what, ms = 5000) => {
     step = 'jour chargé';
     await page.click('#dashWeek .today [data-more="late"]');
     await until(() => page.$$eval('#dashWeek .today .trow', (r) => r.length >= 15), 'les 15 retards dans la colonne du jour');
+    await flatten(page);
     assert.ok(await dashScroll() <= 1, 'l\'accueil ne défile pas avec un jour chargé : ' + await dashScroll());
     assert.ok(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight), 'la page ne défile pas avec un jour chargé');
     assert.ok(await page.evaluate(() => { const b = document.querySelector('#dashWeek .today .day-body'); return b.scrollHeight > b.clientHeight; }), 'la colonne du jour défile en elle-même');
@@ -166,6 +169,7 @@ const until = async (fn, what, ms = 5000) => {
     // the expenses moved to a window (outside #dash): the source of a card still opens its mail, and the window closes
     step = 'fenêtre des dépenses';
     await page.evaluate(() => {
+      window.spendingBlock = async () => {}; spendState.seq++; // the real (empty) answer, late, would take the place of this card
       const card = { key: 'k1', mails: ['Alpha'], subject: 'Votre commande', merchant: 'Boutique', date: '2026-12-10', desc: 'Commande', amount: 12, category: '', maybe: [] };
       document.querySelector('#dashSpend').innerHTML = window.CortexSpending.cardHtml(card, { categories: [], events: [] });
       document.querySelector('#dashSpendBlock').classList.remove('hidden');
@@ -273,7 +277,7 @@ const until = async (fn, what, ms = 5000) => {
     // waiting at the start of the band (8 h to 21 h)
     step = 'ruban';
     const early = await ctx.newPage();
-    early.setDefaultTimeout(5000);
+    early.setDefaultTimeout(5000); early.setDefaultNavigationTimeout(20000);
     await early.clock.setFixedTime(new Date(`${ymdNow()}T06:30:00`));
     const at = (hm) => new Date(`${ymdNow()}T${hm}:00`).toISOString();
     const openTask = { text: 'Tâche du jour ouvert', note: 'Tâches', line: 99, raw: '- [ ] Tâche du jour ouvert', due: ymdNow(), done: false, kind: 'task' };
@@ -404,7 +408,7 @@ const until = async (fn, what, ms = 5000) => {
     // scroll), each block keeps a few pixels and opens its event
     step = 'ruban chargé';
     const crowd = await ctx.newPage();
-    crowd.setDefaultTimeout(5000);
+    crowd.setDefaultTimeout(5000); crowd.setDefaultNavigationTimeout(20000);
     await crowd.setViewportSize({ width: 1440, height: 900 });
     await crowd.clock.setFixedTime(new Date(`${ymdNow()}T06:30:00`));
     let many = 4;
@@ -434,10 +438,100 @@ const until = async (fn, what, ms = 5000) => {
     }
     await crowd.close();
 
+    // the panels open (the assistant is 380px wide): what counts is the room left for the home page, not the window.
+    // 1534 × 935 is a full HD screen at 125 %. Seven columns on one screen, nothing out of its day, no short word cut
+    step = 'panneaux ouverts';
+    const side = await ctx.newPage();
+    side.setDefaultTimeout(5000); side.setDefaultNavigationTimeout(20000);
+    await side.clock.setFixedTime(new Date(`${ymdNow()}T06:30:00`));
+    const plus = (n) => { const d = new Date(`${ymdNow()}T12:00:00`); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+    const when = (n, hm) => new Date(`${plus(n)}T${hm}:00`).toISOString();
+    const weekEvs = [{ id: 'pj', title: 'Anniversaire de Noé', start: when(0, '00:00'), end: when(1, '00:00'), allDay: true }];
+    for (let i = 0; i < 7; i++) {
+      weekEvs.push({ id: 'pd' + i, title: 'Dentiste', start: when(i, '17:00'), end: when(i, '18:00'), location: 'Gymnase' }, { id: 'pc' + i, title: 'Cinéma', start: when(i, '19:00'), end: when(i, '21:00') });
+      for (const [k, a, b] of [['Maths', '08:00', '10:00'], ['Anglais', '14:00', '16:00']]) weekEvs.push({ id: 'pl' + i + k, title: k, start: when(i, a), end: when(i, b), lesson: true });
+    }
+    const weekTasks = [0, 1, 2, 3, 4, 5, 6].map((i) => ({ text: 'Contrôle à revoir', subject: 'Maths', note: 'Tâches', line: 200 + i, raw: '- [ ] x', due: plus(i), done: false, kind: 'devoir' }));
+    const weekExams = [3, 5, 9].map((n, i) => ({ key: 'x' + n, date: plus(n), title: ['Contrôle sur les dérivées', 'DS sur la guerre froide et la décolonisation', 'Interro de vocabulaire'][i], subject: ['Maths', 'Histoire', 'Anglais'][i], countdown: `dans ${n} jours`, revisions: [plus(n - 1)], planned: i === 1 ? [plus(n - 1)] : [] }));
+    // the buttons of the tests: those of the first one on the screen at once, those of each one whole once scrolled to, never one half cut
+    const examState = () => side.evaluate(async () => {
+      const box = document.querySelector('#dashExams'); const rows = [...box.querySelectorAll('.xrow')];
+      const frame = () => new Promise((r) => { window.requestAnimationFrame(() => window.requestAnimationFrame(() => setTimeout(r, 0))); });
+      const seen = (row) => { // how many buttons show, how many of them are cut by the tile or under its fade
+        const b = box.getBoundingClientRect(); const acts = row.querySelector('.xacts'); if (getComputedStyle(acts).opacity === '0') return [0, 0];
+        const r = [...acts.children].map((x) => x.getBoundingClientRect()).filter((x) => x.bottom > b.top && x.top < b.bottom);
+        return [r.length, r.filter((x) => x.top < b.top - 1 || x.bottom > b.bottom - 13 || x.right > b.right + 1).length];
+      };
+      box.scrollTop = 0; await frame();
+      const out = { first: seen(rows[0]), cut: 0, reach: [] };
+      for (let y = 0; ; y += 9) { box.scrollTop = y;
+        const cut = () => rows.reduce((n, r) => n + seen(r)[1], 0);
+        await frame(); for (let i = 0; cut() && i < 20; i++) await frame(); // the browser says a little later what is whole
+        out.cut += cut(); if (box.scrollTop < y) break;
+      }
+      for (const r of rows) { box.scrollTop += r.getBoundingClientRect().top - box.getBoundingClientRect().top; await frame(); for (let i = 0; !seen(r)[0] && i < 20; i++) await frame(); out.reach.push(seen(r)[0]); }
+      box.scrollTop = 0; await frame();
+      return out;
+    });
+    await side.route('**/api/dashboard*', async (r) => { const resp = await r.fetch(); const j = await resp.json(); j.events = weekEvs; j.calendars = 1; j.tasks = weekTasks; j.exams = weekExams; return r.fulfill({ response: resp, json: j }); });
+    await side.setViewportSize({ width: 1440, height: 900 });
+    await side.goto(origin + '/', { waitUntil: 'load' });
+    await until(() => side.evaluate(() => document.querySelectorAll('#dashWeek .day .ev').length > 14 && !document.querySelector('#dash').classList.contains('st-enter')), 'la semaine chargée');
+    const setSide = (panel) => side.evaluate((w) => { window.setPanel(w !== 'aucun'); if (w !== 'aucun') window.setRightTab(w); window.switchView(w === 'ai' ? 'journal' : 'files'); }, panel);
+    const weekState = () => side.evaluate(() => {
+      const dash = document.querySelector('#dash'); const days = [...document.querySelectorAll('#dashWeek .day')];
+      const out = []; const cut = [];
+      for (const day of days) {
+        const d = day.getBoundingClientRect();
+        for (const e of day.querySelectorAll('.day-head, .day-body, .ev, .ev .t, .ev .w, .trow, .ttext')) { const r = e.getBoundingClientRect(); if (r.width < 8 || r.left < d.left - 1 || r.right > d.right + 1) out.push(e.className + ' : ' + e.textContent.slice(0, 20)); }
+      }
+      for (const box of [...days.map((d) => d.querySelector('.day-body')), document.querySelector('#dashExams')]) {
+        const walk = document.createTreeWalker(box, window.NodeFilter.SHOW_TEXT);
+        for (let n = walk.nextNode(); n; n = walk.nextNode()) for (const m of n.data.matchAll(/\p{L}{3,8}/gu)) {
+          const g = document.createRange(); g.setStart(n, m.index); g.setEnd(n, m.index + m[0].length);
+          if (new Set([...g.getClientRects()].map((r) => Math.round(r.top))).size > 1) cut.push(m[0]);
+        }
+      }
+      return { width: dash.clientWidth, scroll: dash.scrollHeight - dash.clientHeight, rows: new Set(days.map((x) => Math.round(x.getBoundingClientRect().top))).size, out: [...new Set(out)], cut: [...new Set(cut)] };
+    });
+    for (const [w, h] of [[1440, 900], [1534, 935], [1920, 1080]]) {
+      await side.setViewportSize({ width: w, height: h });
+      for (const panel of ['aucun', 'links', 'ai']) {
+        await setSide(panel);
+        await flatten(side);
+        const s = await weekState();
+        const where = `${w} × ${h}, panneau ${panel} (${s.width} px pour l'accueil)`;
+        assert.strictEqual(s.rows, 1, 'les sept jours côte à côte : ' + where);
+        assert.ok(s.scroll <= 1, `l'accueil ne défile pas : ${where}, ${s.scroll}`);
+        assert.deepStrictEqual([s.out, s.cut], [[], []], 'rien hors de son jour, aucun mot court coupé : ' + where);
+        assert.deepStrictEqual(await examState(), { first: [3, 0], cut: 0, reach: [3, 3, 3] }, 'les trois boutons de chaque contrôle : ' + where);
+        // the day opened: whole on the screen, its boxes beside their text
+        await side.click('#dashWeek .today .day-head');
+        await until(() => side.isVisible('#dashDayOpen .frise'), "le jour s'ouvre : " + where);
+        await side.evaluate(() => Promise.all(document.querySelector('#dashDayOpen').getAnimations({ subtree: true }).map((a) => a.finished.catch(() => null))));
+        const day = await side.evaluate(() => {
+          const r = (q) => document.querySelector('#dashDayOpen ' + q).getBoundingClientRect();
+          const home = document.querySelector('.home').getBoundingClientRect(); const box = document.querySelector('#dashDayOpen').getBoundingClientRect();
+          return { inside: box.left >= home.left - 1 && box.right <= home.right + 1 && box.bottom <= home.bottom + 1, frise: r('.frise').height, gap: r('.ttext').left - r('.tcheck').right };
+        });
+        assert.ok(day.inside && day.frise >= 250 && day.gap >= 0, `le jour ouvert : ${where} ${JSON.stringify(day)}`);
+        await side.click('#dashDayClose');
+      }
+    }
+    // really narrow: one day per line, its name on the left, what it holds beside it (not pushed out of the tile)
+    await side.setViewportSize({ width: 1200, height: 800 });
+    await setSide('ai');
+    const thin = await weekState();
+    assert.strictEqual(thin.rows, 7, 'un jour par ligne à ' + thin.width);
+    assert.deepStrictEqual([thin.out, thin.cut], [[], []], 'rien hors de son jour, un jour par ligne');
+    await setSide('links'); // kept in localStorage: the next pages open as before, without the assistant and its focus
+    await setSide('aucun');
+    await side.close();
+
     // « Paquets » open: the redraw of every minute leaves its rows (and the focus in them) alone
     step = 'paquets ouverts';
     const tick = await ctx.newPage();
-    tick.setDefaultTimeout(5000);
+    tick.setDefaultTimeout(5000); tick.setDefaultNavigationTimeout(20000);
     await tick.setViewportSize({ width: 1440, height: 900 });
     await tick.clock.install({ time: new Date(`${ymdNow()}T09:00:00`) });
     await tick.route('**/api/dashboard*', async (r) => { const resp = await r.fetch(); const j = await resp.json(); j.flashcards = { decks: [{ key: 'maths', name: 'Maths', due: 2, fresh: 0, total: 5 }], aside: [], due: 2, fresh: 0 }; return r.fulfill({ response: resp, json: j }); });
@@ -454,7 +548,7 @@ const until = async (fn, what, ms = 5000) => {
     step = 'mouvement';
     const motionPage = async (reducedMotion) => {
       const p = await ctx.newPage();
-      p.setDefaultTimeout(5000);
+      p.setDefaultTimeout(5000); p.setDefaultNavigationTimeout(20000);
       await p.emulateMedia({ reducedMotion });
       await p.addInitScript(() => { // counts the times #dash gets st-enter
         window.__enters = 0;
@@ -677,7 +771,7 @@ const until = async (fn, what, ms = 5000) => {
     await require('./env').browserTrust(phone, srv);
     await watch(phone);
     const m = await phone.newPage();
-    m.setDefaultTimeout(5000);
+    m.setDefaultTimeout(5000); m.setDefaultNavigationTimeout(20000);
     await m.goto(origin + '/', { waitUntil: 'load' });
     await until(() => new URL(m.url()).pathname === '/m.html', 'la page du téléphone');
     await m.waitForSelector('#q');
