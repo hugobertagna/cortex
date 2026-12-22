@@ -110,6 +110,12 @@ Ajoute ici, à chaque release, les vérifications à la main des nouveautés (ch
   - couper le réseau du serveur pendant l'envoi, puis réessayer : une seule dépense dans l'appli ;
   - téléphone (iPhone et Android) : photo du ticket à l'appareil photo et depuis la galerie, droite, sans position GPS dans l'appli ; geste Retour : ferme la fenêtre, la saisie revient à la réouverture ;
   - le mail de confirmation du même achat arrive ensuite : pas de nouvelle carte.
+- [ ] **Tricount** (le vrai, avec un tricount d'essai d'abord ; API non officielle, lecture seule) :
+  - Comptes → Tricount : coller le lien, choisir son nom ; accueil → Dépenses → Ouvrir : une dépense payée par toi a le total et ta part justes, au bon jour (une dépense de fin de soirée aussi) ;
+  - un vrai remboursement et une vraie dépense en devise étrangère (jamais vus sur le vrai Tricount) : dans « Remboursements et montants à vérifier », montant vide ;
+  - **Ajouter à Mes Dépenses**, changer le montant dans Tricount, **Relire** : la carte ne revient pas, le changement est dit ;
+  - dans l'appli Tricount : aucun membre en plus, aucun nom changé, aucune notification ;
+  - plus de 7 jours après : **Relire** marche encore (reconnexion).
 - [ ] **Santé de Cortex** (Cortex de la VM, PC Windows, téléphone) :
   - après `setup.sh` (ou, sur la VM déjà installée, `sudo install -d -o ubuntu -g cortex -m 2750 /srv/cortex-ecole/status && sudo install -d -m 0755 /var/lib/cortex`) : `/srv/cortex-ecole/status` et `/var/lib/cortex` existent ; `systemctl show cortex -p Environment` contient `CORTEX_OWNER=1` ; un Cortex invité (`cortex@…`) ne montre ni disque, ni mises à jour, ni relais ;
   - sur le PC, lancer à la main les tâches « Cortex - OneDrive ecole » et « Cortex - Outlook du PC » : `ls -l /srv/cortex-ecole/status` montre `ecole.json` et `outlook.json` récents ; la page Santé les met en vert ; Outlook fermé → « Outlook est fermé » en orange ; renommer le dossier de l'école → rouge et une notification « Cortex a besoin de toi » sur le téléphone, une seule ; remettre le dossier → vert ;

@@ -4,7 +4,7 @@
    the tests to come with « Prévoir les révisions », « Interroge-moi » and « Créer des fiches ».
    Flashcards (lib/flashcards.js, public/flashcards.js): the decks and what waits today, « Réviser » opens the review.
    Uses the globals of the page (public/app/, loaded before): $, $$, esc, store, api, toast, toastError, openNote, openAccounts, evDays, askAssistant,
-   openReview, openWeekly, weeklyTime, weeklyDefault, spendState (public/app/spending.js) ; CortexDashTime (public/dash-time.js) for the
+   openReview, openWeekly, weeklyTime, weeklyDefault, spendState (public/app/spending.js), tricountBlock, triState (public/app/tricount.js) ; CortexDashTime (public/dash-time.js) for the
    ribbon of the day, the ring « fait aujourd'hui » and the layout of the top row.
    The accent tile, its ribbon and the ring always speak of today: the events of today are kept from the last load of the
    current week (st.todayEvents), the week shown may be another one.
@@ -57,6 +57,7 @@
     weeklyLine();
     expensesBlock();
     spendingBlock(); // public/app/spending.js : les dépenses des mails pour Mes Dépenses
+    tricountBlock(); // public/app/tricount.js : celles de Tricount
   }
   let soon = 0;
 
@@ -85,7 +86,7 @@
   }
   // the tab « Dépenses » of the tile on the right: there when one of the two blocks of #dashMoneyModal has something
   function moneyChanged() {
-    const has = ['#dashSpendBlock', '#dashExpBlock'].some((id) => !$(id).classList.contains('hidden'));
+    const has = ['#dashSpendBlock', '#dashTriBlock', '#dashExpBlock'].some((id) => !$(id).classList.contains('hidden'));
     $('#dashTabMoney').classList.toggle('hidden', !has);
     $('#dashMoreTile [data-pane="money"]').classList.toggle('hidden', !has);
     renderMoney();
@@ -100,7 +101,7 @@
     const err = sp?.account?.connected && !$('#dashSpendBlock').classList.contains('hidden') ? sp.error || sp.account.error || '' : '';
     if (err) lines.push(`<div class="mrow mwarn">Mes Dépenses : ${esc(err)}</div>`);
     else if (sp?.account?.connected && !$('#dashSpendBlock').classList.contains('hidden')) {
-      const n = (sp.cards || []).length;
+      const n = (sp.cards || []).length + (triState.data?.cards || []).length;
       lines.push(`<div class="mrow msend"><b>${n ? esc(plural(n, 'dépense')) + ' à envoyer' : 'Rien à envoyer'}</b><span>Mes Dépenses</span></div>`);
     }
     const tab = $('#dashTabMoney');

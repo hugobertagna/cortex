@@ -42,15 +42,22 @@
       card.paid ? `Payé par ${esc(card.paid)}` : '',
       card.mails.length > 1 ? `${card.mails.length} mails réunis` : '',
     ].filter(Boolean).join(' · ');
-    const source = opts.phone ? `<span class="sp-src">${esc(card.subject)}</span>`
+    const source = opts.phone || !card.mails.length ? `<span class="sp-src">${esc(card.subject)}</span>`
       : `<button type="button" class="sp-src link-btn small" data-note="${esc(card.mails[0])}" title="Ouvrir le mail">${esc(card.subject)}</button>`;
     const like = card.maybe || [];
     const maybe = like.length ? maybeBox(like)
       : card.taken ? `<div class="sp-maybe" role="note" data-sp-taken="${esc(card.taken.id)}">Ressemble à ${likeLine(card.taken)}, déjà rapprochée d'un autre achat.</div>` : '';
-    return `<form class="sp-card" data-sp="${k}" autocomplete="off">
+    if (card.noForm) { // rien à ajouter : dit, et retiré au clic
+      return `<form class="sp-card" data-sp="${k}" data-sp-from="${esc(card.from)}"><div class="sp-head"><b>${esc(card.merchant)}</b><span class="sp-when">${esc(dayFr(card.date))}</span>${source}</div>
+        <div class="sp-maybe" role="note">${esc(card.alert)}</div><div class="sp-acts"><button type="button" class="btn-primary" data-sp-ignore>Ignorer</button></div></form>`;
+    }
+    // un remboursement : « Ignorer » d'abord
+    const last = card.apart === 'refund';
+    return `<form class="sp-card" data-sp="${k}"${card.from ? ` data-sp-from="${esc(card.from)}"` : ''} autocomplete="off">
       <div class="sp-head"><b>${esc(card.merchant)}</b><span class="sp-when">${esc(dayFr(card.date))}</span>${source}</div>
       ${facts ? `<div class="sp-facts">${facts}</div>` : ''}
       ${maybe}
+      ${card.alert ? `<div class="sp-maybe" role="note">${esc(card.alert)}</div>` : ''}
       ${card.unsure ? '<div class="sp-maybe" role="note">Montant à vérifier : le mail ne dit pas clairement le total.</div>' : ''}
       <div class="sp-grid">
         <label class="sp-wide">Nom de la dépense<input name="desc" maxlength="60" required value="${esc(card.desc)}"></label>
@@ -58,21 +65,21 @@
         <label>Date<input name="date" type="date" required value="${esc(card.date)}"></label>
         <label>Catégorie<select name="category" required>${options(cats, card.category)}</select></label>
         <label>Événement<select name="eventId">${options(evs, '', { none: 'Aucun' })}</select></label>
-        <label class="sp-wide sp-check"><input type="checkbox" name="shared"> Dépense partagée</label>
-        <div class="sp-share sp-wide" hidden>
+        <label class="sp-wide sp-check"><input type="checkbox" name="shared"${card.shared ? ' checked' : ''}> Dépense partagée</label>
+        <div class="sp-share sp-wide"${card.shared ? '' : ' hidden'}>
           <span class="sp-when">Montant : le total débité de ton compte (ta banque le retrouvera) ; ta part se met ici.</span>
           <span class="sp-split">${[2, 3, 4, 5].map((n) => `<button type="button" class="link-btn small" data-sp-split="${n}">÷${n}</button>`).join('')}</span>
-          <label>Ma part (€)<input name="myShare" type="number" step="0.01" min="0" inputmode="decimal"></label>
-          <label>Avec qui<input name="sharedWith" maxlength="60" placeholder="Ex : copine, tricount"></label>
+          <label>Ma part (€)<input name="myShare" type="number" step="0.01" min="0" inputmode="decimal" value="${card.myShare == null ? '' : esc(card.myShare)}"></label>
+          <label>Avec qui<input name="sharedWith" maxlength="60" value="${esc(card.sharedWith || '')}" placeholder="Ex : copine, tricount"></label>
         </div>
         <label class="sp-wide">Note<textarea name="note" rows="2" maxlength="${NOTE_ROOM}">${esc(String(card.note || '').slice(0, NOTE_ROOM))}</textarea></label>
         ${card.image && data.canPhoto ? `<label class="sp-wide sp-check"><input type="checkbox" name="photo" checked> Joindre la photo du reçu (${esc(card.image.name)})</label>` : ''}
       </div>
-      <div class="sp-bud">${budgetLine(data, { category: card.category, date: card.date, amount: card.amount })}</div>
+      <div class="sp-bud">${budgetLine(data, { category: card.category, date: card.date, amount: card.amount, mine: card.shared ? card.myShare : null })}</div>
       <div class="sp-acts">
         ${card.needsRead && data.canRead ? '<button type="button" class="link-btn small" data-sp-read>Lire le montant dans la facture PDF</button>' : ''}
-        <button type="button" class="link-btn small" data-sp-ignore>Ignorer</button>
-        <button type="submit" class="btn-primary">${like.length ? 'Ajouter quand même' : 'Ajouter à Mes Dépenses'}</button>
+        <button type="button" class="${last ? 'btn-primary' : 'link-btn small'}" data-sp-ignore>Ignorer</button>
+        <button type="submit" class="${last ? 'link-btn small' : 'btn-primary'}">${like.length ? 'Ajouter quand même' : 'Ajouter à Mes Dépenses'}</button>
       </div>
     </form>`;
   }
@@ -123,7 +130,16 @@
     form.querySelector('.sp-bud').innerHTML = budgetLine(data, { category: f.category, date: f.date, amount: f.amount, mine: f.shared && f.myShare !== '' ? f.myShare : null });
   }
 
-  const api = { cardHtml, fields, showMaybe, wire, budgetLine, esc, euro, NOTE_ROOM };
+  // une dépense de Tricount modifiée ou supprimée après son envoi (lib/tricount-cards.js) : dite, rien n'est corrigé
+  function changeHtml(c) {
+    const say = (s) => `${euro0(s.amount, s.currency)}${s.share !== s.amount ? ` (ta part ${euro0(s.share, s.currency)})` : ''} le ${dayFr(s.date)}`;
+    const text = !c.now ? `supprimée de Tricount. Elle est toujours dans Mes Dépenses (${say(c.was)}).`
+      : `modifiée dans Tricount : ${say(c.was)} → ${say(c.now)}${c.was.mine !== c.now.mine ? ', payeur changé' : ''}${c.was.kind !== c.now.kind ? ', type changé' : ''}. Mes Dépenses n'a pas bougé.`;
+    return `<div class="sp-maybe sp-change" role="note"><b>${esc(c.desc)}</b> (${esc(c.title)}) : ${esc(text)} <button type="button" class="link-btn small" data-sp-seen="${esc(c.key)}">Vu</button></div>`;
+  }
+  const euro0 = (v, currency) => Number(v).toLocaleString('fr-FR', { style: 'currency', currency });
+
+  const api = { cardHtml, changeHtml, fields, showMaybe, wire, budgetLine, esc, euro, NOTE_ROOM };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.CortexSpending = api;
 })(typeof window !== 'undefined' ? window : globalThis);

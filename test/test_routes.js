@@ -101,6 +101,15 @@ const REFUSED = [
   ['POST', '/api/spending/same', { key: 'mail:x' }, "Seul l'utilisateur regarde et ajoute ses dépenses dans Mes Dépenses."],
   ['POST', '/api/spending/read', { key: 'mail:x' }, "Seul l'utilisateur regarde et ajoute ses dépenses dans Mes Dépenses."],
   ['POST', '/api/spending/rescan', {}, "Seul l'utilisateur regarde et ajoute ses dépenses dans Mes Dépenses."],
+  ['GET', '/api/tricount', null, "Seul l'utilisateur regarde ses tricounts."],
+  ['POST', '/api/tricount/add', { link: 'x' }, "Seul l'utilisateur branche un tricount."],
+  ['POST', '/api/tricount/me', { id: 'x' }, "Seul l'utilisateur branche un tricount."],
+  ['POST', '/api/tricount/remove', { all: true }, "Seul l'utilisateur branche un tricount."],
+  ['POST', '/api/tricount/refresh', { id: 'x' }, "Seul l'utilisateur fait relire un tricount."],
+  ['POST', '/api/tricount/send', { key: 'x' }, "Seul l'utilisateur ajoute ses dépenses dans Mes Dépenses."],
+  ['POST', '/api/tricount/ignore', { key: 'x' }, "Seul l'utilisateur ajoute ses dépenses dans Mes Dépenses."],
+  ['POST', '/api/tricount/same', { key: 'x' }, "Seul l'utilisateur ajoute ses dépenses dans Mes Dépenses."],
+  ['POST', '/api/tricount/seen', { key: 'x' }, "Seul l'utilisateur ajoute ses dépenses dans Mes Dépenses."],
 ];
 
 // the guarded routes, as the code has them: `if (p === '…' && m === '…') {` then (after comments) the refusal
