@@ -32,6 +32,7 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 
 ### Plus sûr, plus solide
 - Cortex ne répond plus qu'à son application, et rien dans une note ne se charge d'Internet sans ton clic.
+- Un changement proposé pour ton profil n'est accepté ou écarté que par ton clic : l'assistant ne peut pas le faire à ta place.
 - Les synchronisations n'échouent plus pendant que Cortex analyse tes notes.
 - Les nouvelles versions s'annoncent dans l'application, et rien ne se télécharge sans ton clic.
 
