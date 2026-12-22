@@ -82,6 +82,11 @@ assert.strictEqual(starting.find((i) => i.id === 'capture').enabled, false, 'ser
 assert.notStrictEqual(starting.find((i) => i.id === 'open').enabled, false, 'Ouvrir Cortex toujours possible');
 assert.notStrictEqual(starting.find((i) => i.id === 'quit').enabled, false, 'Quitter toujours possible');
 
+// a new version (lib/updates.js, appItemOf): first line, under « Ouvrir Cortex »; none: the menu as before
+const upMenu = L.menuTemplate({ update: { act: 'download', label: 'Mettre à jour vers Cortex 1.9.1…', enabled: true } });
+assert.deepStrictEqual(upMenu.slice(0, 2), [{ id: 'open', label: 'Ouvrir Cortex' }, { id: 'update', label: 'Mettre à jour vers Cortex 1.9.1…', enabled: true }]);
+assert.ok(!menu.some((i) => i.id === 'update'));
+
 // ---------- the capture window: centered on the screen of the mouse ----------
 assert.deepStrictEqual(L.capturePosition({ x: 0, y: 0, width: 1920, height: 1040 }, { width: 560, height: 132 }), { x: 680, y: 303, width: 560, height: 132 });
 assert.deepStrictEqual(L.capturePosition({ x: -1280, y: 100, width: 1280, height: 984 }, { width: 560, height: 132 }), { x: -920, y: 384, width: 560, height: 132 }, 'second écran à gauche');

@@ -291,7 +291,43 @@ let checking = null; // the check under way (a promise): « Mettre à jour » cl
 function setUpd(ev) {
   const before = upd;
   upd = updates.next(upd, ev);
-  if (upd !== before) sendUpd();
+  if (upd !== before) { sendUpd(); noticeUpd(); }
+}
+// The window shows the server's page: no band there (preload.js gives it no bridge). A notification of Windows says
+// the new version once, its click opens the dialog below; the menu of the icon and Fichier open it too.
+let updNoticed = ''; // what was said last (lib/updates.js, noticeOf)
+let updNotice = null; // kept: a collected Notification loses its click
+function noticeUpd() {
+  const n = updates.noticeOf(upd);
+  if (!n || n.key === updNoticed) return;
+  if (!win || win.isDestroyed() || !isBrain(win.webContents.getURL())) return;
+  updNoticed = n.key;
+  try {
+    updNotice = new Notification({ title: n.title, body: n.body, icon: ICON });
+    updNotice.on('click', () => openUpd());
+    updNotice.show();
+  } catch (err) { log('notice', err.message); }
+}
+// what is known of the updates, with the button that goes on: nothing is downloaded nor installed without it
+let updAsking = false; // one dialog at a time
+async function openUpd({ check = false } = {}) {
+  if (!upd || updAsking) return;
+  updAsking = true;
+  try {
+    if (check) await checkUpdates({ manual: true });
+    showMain();
+    const v = updates.view(upd);
+    const go = v.action;
+    const r = await dialog.showMessageBox(win, {
+      type: v.error ? 'warning' : 'info', title: 'Mises à jour de Cortex', noLink: true, message: v.status,
+      detail: go && v.latest ? v.latest.notes : '', buttons: go ? [go.label, 'Plus tard'] : ['OK'], defaultId: 0, cancelId: go ? 1 : 0,
+    });
+    if (!go) return;
+    if (r.response !== 0) setUpd({ type: 'later' });
+    else if (go.act === 'open') shell.openExternal(go.url);
+    else if (go.act === 'install') installUpd();
+    else downloadUpd().catch((err) => log('update', err.message));
+  } finally { updAsking = false; }
 }
 function sendUpd() {
   if (win && !win.isDestroyed() && isApp(win.webContents.getURL())) win.webContents.send('cortex:updates', updates.view(upd));
@@ -360,21 +396,23 @@ ipcMain.handle('cortex:updates-later', (e) => {
   setUpd({ type: 'later' });
   return updates.view(upd);
 });
-ipcMain.handle('cortex:updates-download', async (e) => {
-  if (!fromApp(e) || !updater || !upd || !updates.canDownload(upd)) return false;
+ipcMain.handle('cortex:updates-download', (e) => (fromApp(e) ? downloadUpd() : false));
+async function downloadUpd() {
+  if (!updater || !upd || !updates.canDownload(upd)) return false;
   if (upd.phase === 'checking') await checking; // a check every 6 h is under way: the click waits for its answer
   if (upd.phase !== 'available') return false; // nothing newer after all, or already downloading (a second click)
   setUpd({ type: 'download' });
   try { await updater.downloadUpdate(); } catch (err) { if (upd.phase === 'downloading') setUpd({ type: 'error', error: err }); }
   return true;
-});
-ipcMain.handle('cortex:updates-install', (e) => {
-  if (!fromApp(e) || !updater || upd.phase !== 'downloaded') return false;
+}
+ipcMain.handle('cortex:updates-install', (e) => (fromApp(e) ? installUpd() : false));
+function installUpd() {
+  if (!updater || upd.phase !== 'downloaded') return false;
   installing = true;
   if (win) win.close(); // the page writes what waits; « Rester » keeps Cortex open and installs nothing
   else updater.quitAndInstall(true, true);
   return true;
-});
+}
 
 // ---------- the icon near the clock and the quick capture (lib/tray.js decides, tested without Electron) ----------
 // Closing the window hides it: the server, the reminders of the page and the shortcut go on, until « Quitter Cortex »
@@ -422,11 +460,12 @@ function trayMenu(remindersOn) {
     open: showMain,
     capture: openCapture,
     relay: openRelay,
+    update: () => openUpd(),
     'new-note': () => { showMain(); runInPage("document.querySelector('#btnNew').click()"); },
     reminders: (item) => srvApi('/api/reminders/settings', { on: item.checked }).catch((err) => log('reminders', err.message)),
     quit: () => { quitting = true; app.quit(); },
   };
-  return Menu.buildFromTemplate(TrayLogic.menuTemplate({ shortcut: shortcutOk ? traySettings().shortcut : '', remindersOn, ready: Boolean(srv), relay: relayHere() })
+  return Menu.buildFromTemplate(TrayLogic.menuTemplate({ shortcut: shortcutOk ? traySettings().shortcut : '', remindersOn, ready: Boolean(srv), relay: relayHere(), update: updates.appItemOf(upd) })
     .map((it) => (it.id ? { ...it, click: (item) => run[it.id](item) } : it)));
 }
 
@@ -852,6 +891,7 @@ function buildMenu() {
         { label: 'Afficher le dossier de notes dans l\'Explorateur', click: () => shell.openPath(currentVault()) },
         { label: 'Exporter la note en PDF', accelerator: 'CmdOrCtrl+Shift+P', click: () => runInPage("document.querySelector('#btnPrint').click()") },
         { type: 'separator' },
+        ...(appMode() === 'source' ? [] : [{ label: 'Chercher les mises à jour…', click: () => openUpd({ check: true }) }]), // also when the window shows the server's page
         { role: 'quit', label: 'Quitter' },
       ],
     },
