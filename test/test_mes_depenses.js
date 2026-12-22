@@ -436,6 +436,31 @@ async function duplicates() {
   assert.ok(!wrong.length, `${wrong.length} cas sur ${Object.keys(cases).length} :\n${wrong.join('\n')}`);
 }
 
+// la rangée d'onglets de l'accueil : « Dépenses » et « Nouveau projet » se cliquent, quelle que soit la largeur du texte
+async function tabsApart(page) {
+  const wrong = [];
+  for (const read of [false, true]) for (const spacing of ['0px', '1px', '3px']) for (const width of [1100, 1300, 1600]) {
+    await page.setViewportSize({ width, height: 900 });
+    wrong.push(...await page.$eval('#dashMoreTile', (tile, o) => {
+      const row = tile.querySelector('.tile-head');
+      row.querySelector('#dashTabRead').classList.toggle('hidden', !o.read);
+      for (const b of row.querySelectorAll('button')) b.style.letterSpacing = o.spacing; // des polices plus larges
+      const seen = [...row.querySelectorAll('button')].filter((b) => b.getClientRects().length).map((b) => [b.textContent.trim(), b.getBoundingClientRect()]);
+      const edge = tile.getBoundingClientRect();
+      const out = [];
+      seen.forEach(([n, r], i) => {
+        if (r.left < edge.left || r.right > edge.right + 1) out.push(`${n} sort de la tuile`);
+        for (const [m, q] of seen.slice(i + 1)) if (Math.min(r.right, q.right) - Math.max(r.left, q.left) > 0.5 && Math.min(r.bottom, q.bottom) - Math.max(r.top, q.top) > 0.5) out.push(`${n} recouvre ${m}`);
+      });
+      for (const b of row.querySelectorAll('button')) b.style.letterSpacing = '';
+      return out.map((x) => `${x} (${o.width} px, texte +${o.spacing}${o.read ? ', « À lire »' : ''})`);
+    }, { read, spacing, width }));
+  }
+  await page.$eval('#dashTabRead', (b) => b.classList.add('hidden'));
+  await page.setViewportSize({ width: 1300, height: 900 });
+  assert.deepStrictEqual(wrong, []);
+}
+
 // ---------- 4 ter. la carte à l'écran (Chromium) : pourquoi elle demande, ce qui est tapé reste, seuls les ids montrés ----------
 async function onScreen() {
   let pw;
@@ -468,7 +493,13 @@ async function onScreen() {
       });
       await page.goto(srv.url + (phone ? '/m.html' : '/'), { waitUntil: 'load' });
       if (phone) await page.click('#today');
-      else { await page.click('#dashTabMoney'); await page.click('#dashMoneyOpen'); }
+      else {
+        await page.waitForSelector('#dashTabMoney');
+        await tabsApart(page);
+        await page.locator('#dashMoreTile').screenshot({ path: path.join(scratch, 'mesdep-onglets.png') });
+        await page.click('#dashTabMoney');
+        await page.click('#dashMoneyOpen');
+      }
       const form = page.locator('.sp-card').first();
       await form.waitFor();
       assert.match(await form.textContent(), /Autre paire.*déjà rapprochée d'un autre achat/s);
