@@ -216,7 +216,10 @@
   };
   // a folded callout the user opened stays open when its note is drawn again (each key typed, a change from elsewhere)
   const folds = new Map();
-  root.document?.addEventListener('toggle', (e) => { const k = e.target.dataset?.fold; if (k) folds.set(k, e.target.open); }, true);
+  root.document?.addEventListener('click', (e) => { // Enter and Space too; « toggle » would come after a redraw
+    const d = e.target.closest?.('summary')?.parentElement;
+    if (d?.dataset.fold) folds.set(d.dataset.fold, !d.open);
+  });
   function callouts(box, note = '') {
     const own = box.ownerDocument;
     for (const bq of box.querySelectorAll('blockquote')) {
@@ -239,7 +242,7 @@
       const el = own.createElement(m[2] ? 'details' : 'div');
       el.className = 'callout callout-' + kind;
       if (m[2]) {
-        el.dataset.fold = `${note}\n${title.textContent}`;
+        el.dataset.fold = `${note}\n${textOf(title)}`;
         if (folds.get(el.dataset.fold) ?? m[2] === '+') el.setAttribute('open', '');
       }
       const top = own.createElement(m[2] ? 'summary' : 'div');

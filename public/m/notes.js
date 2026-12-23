@@ -151,7 +151,8 @@ function notesChanged(ids) {
   nstate.live = setTimeout(() => {
     if (!reading()) { if (nstate.find) askNotes(); else findNotes(); return; }
     nstate.qcache.clear(); // the automatic lists are asked again
-    if (nstate.open && !nstate.busy && (!ids || !ids.length || ids.includes(nstate.open.id) || nstate.queries.length)) openNoteView(nstate.open.id, { push: false, quiet: true });
+    // not while another note is loading: the one being left would come back over it
+    if (nstate.open && nstate.open.id === nbody.dataset.id && !nstate.busy && (!ids || !ids.length || ids.includes(nstate.open.id) || nstate.queries.length)) openNoteView(nstate.open.id, { push: false, quiet: true });
   }, 400);
 }
 

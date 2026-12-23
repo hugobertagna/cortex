@@ -1,6 +1,6 @@
 // Formules et encadrés d'une note (public/note-view.js), PC et téléphone : ce qui est une formule et ce qui n'en est pas
 // (un prix, du code), le rendu par KaTeX servi par Cortex, une formule fausse, énorme ou piégée qui reste en texte.
-/* global document, window, getComputedStyle, openNote, openNoteView, goScreen, renderMarkdown, setMode, renderPreview, state */
+/* global document, window, getComputedStyle, openNote, openNoteView, notesChanged, goScreen, renderMarkdown, setMode, renderPreview, state */
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -165,6 +165,14 @@ Balise : $<img src=x onerror=window.PWNED=1>$ et $\\text{<img src=x onerror=wind
         await until(() => fs.readFileSync(path.join(root, 'Cours.md'), 'utf8').includes('- [x] Exercice sur $\\sqrt{2}$'), 'la case');
         assert.strictEqual(fs.readFileSync(path.join(root, 'Cours.md'), 'utf8').replace(/ ✅ [\d-]+/, ''), COURS.replace('[ ]', '[x]'), 'la note jamais réécrite');
         put('Cours.md', COURS);
+      }
+
+      // une relecture de fond de la note qu'on quitte ne revient pas par-dessus celle qui se charge
+      if (phone) {
+        await page.route((u) => u.pathname === '/api/note' && u.searchParams.get('id') === 'Simple', async (r) => { await new Promise((ok) => setTimeout(ok, 900)); await r.continue(); });
+        await page.evaluate(() => { notesChanged(['Cours']); openNoteView('Simple'); });
+        await page.waitForTimeout(1300);
+        assert.ok((await page.textContent(box)).includes('Un prix : 5 $'), where + 'la note demandée');
       }
 
       // ---------- fausse, énorme, piégée : son texte ----------
