@@ -32,11 +32,12 @@ function world() {
   const ops = {
     bar: op('LE COMPTOIR', 18, ymd(2), { ref: 'bar' }), velta: op('VELTA', 31.42, ymd(3), { ref: 'velta' }), dupin: op('SARL DUPIN', 9.99, ymd(4), { ref: 'dupin' }),
     zephyr: op('ZEPHYR', 12, ymd(5), { ref: 'zephyr' }), pay: { ref: 'pay', label: 'VIREMENT DE MME INVENTEE', amount: 40, bookedOn: ymd(6), paidOn: null },
+    lina: { ref: 'lina', label: 'VIREMENT A MLE LINA DORVAL COURSES DU WEEK END', amount: -27.4, bookedOn: ymd(1), paidOn: null },
     sub: { ref: 'sub', label: 'PRELEVEMENT DE TELEFIB REF : AB12', amount: -15.5, bookedOn: ymd(7), paidOn: null }, evil: EVIL,
   };
   return {
     ops: [...Object.values(ops), ...there],
-    mails: [bill('Velta', 31.42, 4), bill('Quivel', 9.99, 4), bill('Mirvo', 55, 1), bill('Orban', 77, 6)],
+    mails: [bill('Velta', 31.42, 4), bill('Quivel', 9.99, 4), bill('Mirvo', 55, 1), bill('Orban', 77, 6), bill('Pravo', 44, 40)],
     shops: [{ word: 'tepal', name: 'Tepal', category: 'Alimentation' }, { word: 'comptoir', name: 'Le Comptoir', category: 'Loisirs' }, { word: 'telefib', name: 'Telefib', category: 'Abonnements' }, { word: 'velta', name: 'Velta', category: 'Autre' }],
     expenses: [...there.map((o, i) => ({ id: 'e' + i, desc: 'Tepal', note: '', amount: -o.amount, category: 'Alimentation', date: o.paidOn, myShare: null, sharedWith: '' })),
       { id: 'E9', desc: 'Pizza avec Zoé', note: '', amount: 12, category: 'Loisirs', date: ymd(6), myShare: 6, sharedWith: 'Zoé' }],
@@ -106,6 +107,7 @@ function world() {
     for (const way of ['[data-next]', '[data-prev]']) for (let i = 0; i < 12 && await card(m).getAttribute('data-sp') !== ref && await m.getAttribute(`#spPile ${way}`, 'aria-disabled') !== 'true'; i++) await m.click(`#spPile ${way}`);
     assert.strictEqual(await card(m).getAttribute('data-sp'), ref);
   };
+  const more = (m, on = true) => card(m).locator('.sp-more').evaluate((d, x) => { d.open = x; }, on);
   const fits = async (m, what) => {
     assert.strictEqual(await m.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `${m.who}, ${what} : rien ne déborde`);
     const out = await m.evaluate(() => [...document.querySelectorAll('#spPile *')].filter((x) => { const r = x.getClientRects()[0]; return r && r.width > 1 && (r.right > innerWidth + 1 || r.left < -1); }).map((x) => x.className || x.tagName).slice(0, 5));
@@ -129,24 +131,60 @@ function world() {
     assert.strictEqual(await m.locator(`${low} [data-bk-link]`).count(), 0);
     assert.strictEqual(Object.keys(app.db.refs).length, 180);
     const n = await m.innerText('#spPile [data-n]');
-    assert.match(n, / sur 7$/, 'sept opérations ; les quatre mails n\'ont pas de carte à eux');
+    assert.match(n, / sur 8$/, 'huit opérations ; les cinq mails n\'ont pas de carte à eux');
+    // une seule ligne d'aide : quoi faire, combien il en reste ; les groupes nommés et comptés, dans l'ordre à faire
+    assert.strictEqual(await m.innerText('#spPile .sp-help'), 'Réponds à chaque carte. Il en reste 8 : 6 nouvelles, 1 à comparer, 1 rentrée d\'argent.');
+    if (!phone) assert.deepStrictEqual((await m.locator('#spList .sp-sec').allInnerTexts()).map((x) => x.replace(/\s+/g, ' ')), ['Nouvelles 6', 'À comparer 1', 'Rentrées d\'argent 1']);
+
+    // une nouvelle : une question, le nom lisible, le motif en petit, la catégorie à choisir ; le reste est replié
+    await go(m, 'lina');
+    let t = await text(m);
+    assert.match(t, /^Tu l'ajoutes à Mes Dépenses \?\s+Virement à Lina Dorval\s+Courses du week end/);
+    assert.ok(t.includes('Sur ton compte le ' + long(ymd(1))));
+    assert.match(t, /Catégorie obligatoire/);
+    assert.match(t, /Non, ignorer\s+Oui, l'ajouter$/);
+    assert.ok(!/VIREMENT A MLE|Aucun mail|Date de la banque|La partager|Tout modifier/.test(t), t);
+    assert.match(await card(m).locator('[data-sp-pick][aria-pressed=true]').innerText(), /Alimentation$/, 'choisie d\'avance, d\'après le motif');
+    assert.ok(await card(m).locator('[data-sp-pick]').count() >= 3);
+    await fits(m, 'nouvelle');
+    await snap(m, '1-nouvelle');
+    // une autre, puis la première : un clic chacune
+    await card(m).locator('[data-sp-pick]:not([aria-pressed=true])').first().click();
+    assert.strictEqual(await card(m).locator('[data-sp-pick="Alimentation"]').getAttribute('aria-pressed'), 'false');
+    await card(m).locator('[data-sp-pick="Alimentation"]').click();
+    // « Détails » : le texte exact de la banque
+    await more(m);
+    assert.match(await text(m), /VIREMENT A MLE LINA DORVAL COURSES DU WEEK END/);
+    await fits(m, 'détails');
+    await snap(m, '1-nouvelle-details');
+    await card(m).locator('[data-main]').click();
+    await m.waitForFunction(() => /Lina Dorval : ajoutée/.test(document.querySelector('#spPile [data-said]').textContent));
+    assert.deepStrictEqual([app.db.expenses.at(-1)].map((x) => [x.desc, x.note, x.category, x.amount]), [['Virement à Lina Dorval', 'Courses du week end', 'Alimentation', 27.4]]);
+    assert.notStrictEqual(await card(m).getAttribute('data-sp'), 'lina', 'la suivante arrive seule');
 
     // le bar : payé, débité, et la question de l'agenda
     await go(m, 'bar');
-    let t = await text(m);
-    assert.ok(t.includes(`Payé le ${long(ymd(2))}`) && t.includes('débité le ' + long(ymd(0))), t);
+    t = await text(m);
+    assert.ok(t.includes(`Payé le ${long(ymd(2))}`), t);
     assert.match(t, /Bar avec Zoé : ton agenda dit le .+, payé le /);
     assert.match(t, /Ce jour-là : Dentiste, 9 h 30 \(Rue Inventée\)/);
-    assert.match(t, /Aucun mail trouvé/);
+    assert.ok(!/Aucun mail trouvé|Débité le/.test(t), 'ce qui n\'apprend rien est replié');
+    assert.strictEqual(await card(m).locator('[data-sp-pick][aria-pressed=true]').innerText().then((x) => x.replace(/^\S+ /, '')), 'Loisirs', 'devinée : montrée choisie');
     assert.strictEqual(await card(m).locator('[data-main]').isEnabled(), true, 'l\'agenda ne bloque rien');
     await fits(m, 'bar');
     // la question se voit sans défiler, au-dessus des boutons
     const [q, acts] = [await card(m).locator('.bk-row.ask').first().boundingBox(), await card(m).locator('.sp-acts').boundingBox()];
     assert.ok(q.y + q.height <= acts.y + 1, `${m.who} : la question de l'agenda reste visible (${Math.round(q.y + q.height)} / ${Math.round(acts.y)})`);
-    await snap(m, '1-agenda');
+    await snap(m, '2-agenda');
+    await more(m);
+    t = await text(m);
+    assert.match(t, /Aucun mail trouvé/);
+    assert.ok(t.includes('Débité le ' + long(ymd(0))), t);
+    await more(m, false);
     // la catégorie se change ; ni montant ni date
     await card(m).locator('[data-sp-open=category]').click();
     await card(m).locator('select[name=category]').selectOption('Autre');
+    assert.match(await card(m).locator('[data-sp-open=category]').innerText(), /Autre$/);
     assert.deepStrictEqual(await card(m).locator('select[name=category] option').allInnerTexts().then((l) => l.some((x) => /Revenus/.test(x))), false);
     assert.strictEqual(await card(m).locator('input[name=amount]:visible, input[name=date]:visible, [data-sp-open=amount], [data-sp-open=date]').count(), 0);
     await card(m).locator('[data-main]').click();
@@ -158,13 +196,16 @@ function world() {
     await go(m, 'velta');
     assert.match(await text(m), /Relié à ce mail[\s\S]*même montant, même marchand/);
     await fits(m, 'mail relié');
-    await snap(m, '2-mail-relie');
+    await snap(m, '3-mail-relie');
     await card(m).locator('[data-bk-no]').click();
+    await m.waitForFunction(() => !document.querySelector('#spPile [data-bk-no]'));
+    await m.waitForTimeout(900); // la carte relue : « Aucun mail trouvé » est rangé dans « Détails »
+    await more(m);
     await card(m).getByText('Aucun mail trouvé').waitFor();
     await card(m).locator('[data-bk-find]').click();
     await card(m).getByText('Quel mail ?').waitFor();
     await fits(m, 'choisir un mail');
-    await snap(m, '3-choisir-un-mail');
+    await snap(m, '4-choisir-un-mail');
     await card(m).locator('[data-bk-back]').click();
     await card(m).locator('[data-bk-find]').click();
     await card(m).locator('.bk-one', { hasText: 'Velta' }).locator('[data-bk]').click();
@@ -174,17 +215,17 @@ function world() {
     await go(m, 'dupin');
     assert.match(await text(m), /Peut-être ce mail \?/);
     await fits(m, 'mail demandé');
-    await snap(m, '4-peut-etre-ce-mail');
+    await snap(m, '5-peut-etre-ce-mail');
     await card(m).locator('[data-bk]').first().click();
     await card(m).getByText('Mail choisi par toi').waitFor();
 
     // déjà dans Mes Dépenses ? côte à côte
     await go(m, 'zephyr');
     t = await text(m);
-    assert.match(t, /La même dépense \?[\s\S]*Ta banque[\s\S]*Zephyr[\s\S]*Déjà dans Mes Dépenses[\s\S]*Pizza avec Zoé/);
-    assert.match(t, /C'est une autre, l'ajouter/);
+    assert.match(t, /^C'est la même dépense \?[\s\S]*Sur ton compte[\s\S]*Zephyr[\s\S]*Déjà dans Mes Dépenses[\s\S]*Pizza avec Zoé/);
+    assert.match(t, /Non, l'ajouter\s+Oui, la même$/);
     await fits(m, 'peut-être la même');
-    await snap(m, '5-la-meme');
+    await snap(m, '6-a-comparer');
     const before = app.db.expenses.length;
     await card(m).locator('[data-sp-same]').click();
     await m.waitForFunction(() => /déjà dans Mes Dépenses/.test(document.querySelector('#spPile [data-said]').textContent));
@@ -193,12 +234,12 @@ function world() {
     // une rentrée d'argent
     await go(m, 'pay');
     t = await text(m);
-    assert.match(t, /Rentrée d'argent/);
+    assert.match(t, /^Tu notes cette rentrée \?[\s\S]*Oui, la noter$/);
     assert.match(t, /\+40,00 €/);
     assert.ok(t.includes('Reçu le ' + long(ymd(6))));
     assert.ok(!/Partagée/.test(t));
     await fits(m, 'rentrée');
-    await snap(m, '6-rentree');
+    await snap(m, '7-rentree');
     await card(m).locator('[data-skip]').click();
     await m.click('#spPile [data-undo]');
     await m.waitForSelector('.sp-card[data-sp=pay]');
@@ -207,24 +248,38 @@ function world() {
 
     // sans vraie date : dit, pas inventé ; un libellé piégé : du texte
     await go(m, 'sub');
+    assert.ok((await text(m)).includes('Sur ton compte le ' + long(ymd(7))));
+    await more(m);
     assert.ok((await text(m)).includes('Date de la banque : ' + long(ymd(7))));
     await go(m, 'evil');
+    await more(m);
     assert.ok((await text(m)).includes('<img src=x'));
     assert.strictEqual(await m.evaluate(() => window.piege), undefined);
     await fits(m, 'libellé piégé');
+
+    // vu seulement dans un mail, sur une période que la banque a lue : replié, consultable, ajoutable
+    await m.click(`${low} .bk-off summary`);
+    assert.match((await m.innerText(low)).replace(/[\u00a0\u202f]/g, ' '), /Vus dans tes mails, pas sur ton compte \(1\)[\s\S]*Pravo, 44,00 €/);
+    await m.locator(`${low} .bk-off`).scrollIntoViewIfNeeded();
+    await fits(m, 'pas sur ton compte');
+    await snap(m, '8-pas-sur-ton-compte');
+    await m.click(`${low} .bk-off [data-bk-now]`);
+    await m.waitForFunction(() => document.querySelector('#spPile .sp-name')?.textContent === 'Pravo');
+    await card(m).locator('[data-skip]').click();
+    await m.waitForFunction(() => /Pravo : ignorée/.test(document.querySelector('#spPile [data-said]').textContent));
 
     // les achats qui attendent leur débit
     await m.click(`${low} .bk-wait summary`);
     assert.match(await m.innerText(low), /2 achats attendent leur débit[\s\S]*Mirvo[\s\S]*Orban/);
     await m.locator(`${low} .bk-wait`).scrollIntoViewIfNeeded();
-    await snap(m, '7-en-attente');
+    await snap(m, '9-en-attente');
     await m.locator(`${low} [data-bk-now]`).first().click();
     await m.waitForFunction((s) => /1 achat attend son débit/.test(document.querySelector(s).innerText), low);
 
     // « Envoyer plusieurs » : les opérations sûres sont cochées, le bouton dit le total
     await m.click(phone ? '#pendMany' : '#spMany');
     await m.waitForSelector('.sb-row');
-    await snap(m, '8-plusieurs');
+    await snap(m, '10-plusieurs');
     const row = (k) => m.locator(`.sb-row[data-r="b:${k}"]`);
     await row('sub').waitFor();
     if (!await row('sub').locator('.c-ck').isChecked()) await row('sub').locator('.c-ck').check();
@@ -256,14 +311,14 @@ function world() {
     srv.bankBox._forget();
     let m = await open(false, 'light');
     await m.waitForFunction(() => /trop ancienne/.test(document.querySelector('#spSay').innerText));
-    assert.match(await m.innerText('#spPile [data-n]'), / sur 4$/);
+    assert.match(await m.innerText('#spPile [data-n]'), / sur 5$/);
     await m.context().close();
     // sans banque : comme avant, pas un mot d'elle
     app.db.bank = true;
     bank.state = 'absent';
     for (const phone of [false, true]) {
       m = await open(phone, 'light');
-      assert.match(await m.innerText('#spPile [data-n]'), / sur 4$/);
+      assert.match(await m.innerText('#spPile [data-n]'), / sur 5$/);
       assert.strictEqual(await m.locator('.bk, .bk-there, .bk-wait').count(), 0);
       assert.ok(!/banque/i.test(await m.innerText(phone ? '#pendBox' : '#spendView')));
       await m.context().close();
