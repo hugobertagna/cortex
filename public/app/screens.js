@@ -186,10 +186,10 @@ function markPanel() {
   const ai = store.get('rpTab', 'links') === 'ai';
   $('#layout').classList.toggle('no-panel', !state.panel);
   $('#layout').classList.toggle('ai-wide', state.panel && ai);
-  $('#rightPanel').setAttribute('aria-label', ai ? 'Assistant' : 'Dans cette note');
+  $('#rightPanel').setAttribute('aria-label', ai ? 'Assistant' : 'Plan et liens');
   $('#actAI').classList.toggle('active', state.panel && ai);
   $('#actAI').setAttribute('aria-expanded', String(state.panel && ai));
-  $('#btnPanel').classList.toggle('active', state.panel && !ai);
+  $('#btnPanel').classList.toggle('on', state.panel && !ai);
   $('#btnPanel').setAttribute('aria-expanded', String(state.panel && !ai));
 }
 // fermé : le focus revient au bouton qui l'ouvre, s'il était dedans
@@ -216,22 +216,23 @@ $('#rightPanel').addEventListener('keydown', (e) => {
 
 // ---------- un menu sous un bouton du cadre (Réglages, les boîtes) ----------
 const menuState = { of: null, run: [], pressed: false };
-// items : [{ icon, label, sub, count, alert, run }]
-function openFrameMenu(anchor, label, items) {
+// items : [{ icon, label, sub, count, alert, danger, run }] ; at : { x, y }, le menu d'un clic droit (showCtx d'explorer.js)
+function openFrameMenu(anchor, label, items, at = null) {
   const m = $('#frameMenu');
   const again = menuState.of === anchor && m.matches(':popover-open'); // redessiné ouvert : le focus reste à sa ligne
-  const at = again ? $$('[role="menuitem"]', m).indexOf(document.activeElement) : -1;
-  menuState.of = anchor;
+  const line = again ? $$('[role="menuitem"]', m).indexOf(document.activeElement) : -1;
+  menuState.of = at ? null : anchor;
   menuState.run = items.map((i) => i.run);
   m.setAttribute('aria-label', label);
-  m.innerHTML = items.map((i, n) => `<button type="button" role="menuitem" tabindex="-1" data-n="${n}">${icon(i.icon)}<span><b>${esc(i.label)}</b>${i.sub ? `<small${i.alert ? ' class="alert"' : ''}>${esc(i.sub)}</small>` : ''}</span>${i.count ? `<b class="c-num">${i.count}</b>` : ''}</button>`).join('');
+  m.innerHTML = items.map((i, n) => `<button type="button" role="menuitem" tabindex="-1" data-n="${n}"${i.danger ? ' class="danger"' : ''}>${i.icon ? icon(i.icon) : ''}<span><b>${esc(i.label)}</b>${i.sub ? `<small${i.alert ? ' class="alert"' : ''}>${esc(i.sub)}</small>` : ''}</span>${i.count ? `<b class="c-num">${i.count}</b>` : ''}</button>`).join('');
   if (!m.matches(':popover-open')) m.showPopover();
-  const a = anchor.getBoundingClientRect();
-  const low = a.top > innerHeight / 2; // un bouton du bas : le menu monte
+  m.classList.toggle('ctx', Boolean(at));
+  const a = at ? { top: at.y, bottom: at.y - 6, right: at.x + m.offsetWidth } : anchor.getBoundingClientRect();
+  const low = !at && a.top > innerHeight / 2; // un bouton du bas : le menu monte
   m.style.left = Math.max(8, Math.min(low ? a.right + 8 : a.right - m.offsetWidth, innerWidth - m.offsetWidth - 8)) + 'px';
-  m.style.top = Math.max(8, low ? innerHeight - m.offsetHeight - 12 : a.bottom + 6) + 'px';
-  anchor.setAttribute('aria-expanded', 'true');
-  $$('[role="menuitem"]', m)[Math.max(0, Math.min(at, items.length - 1))]?.focus();
+  m.style.top = Math.max(8, low ? innerHeight - m.offsetHeight - 12 : Math.min(a.bottom + 6, innerHeight - m.offsetHeight - 8)) + 'px';
+  menuState.of?.setAttribute('aria-expanded', 'true');
+  $$('[role="menuitem"]', m)[Math.max(0, Math.min(line, items.length - 1))]?.focus();
 }
 // un clic sur le bouton d'un menu ouvert le ferme : le navigateur l'a déjà refermé quand le clic arrive
 function menuButton(sel, open) {

@@ -50,6 +50,7 @@
 .frame-menu button:hover, .frame-menu button:focus-visible { background: var(--hover); }
 .frame-menu .i { flex: none; width: 19px; height: 19px; color: var(--fg2); }
 .frame-menu span { flex: 1; min-width: 0; display: grid; } .frame-menu b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.frame-menu.ctx { width: 230px; } .frame-menu.ctx button { min-height: 36px; } .frame-menu .danger, .frame-menu .danger .i { color: var(--danger); }
 .frame-menu small { font-size: 12.5px; color: var(--muted); } .frame-menu small.alert { color: var(--high); }
 /* ＋ */
 .add-sheet { width: min(720px, calc(100vw - 32px)); max-height: calc(100vh - 40px); overflow: auto; padding: 22px; border-radius: var(--r-tile); color: var(--on-ink); box-shadow: var(--shadow); }
@@ -58,7 +59,11 @@
 /* Notes ou Mails sans rien d'ouvert */
 .void-view { flex: 1; min-width: 0; background: var(--st-tile); border-radius: var(--st-r); } .void-view > .i { width: 30px; height: 30px; color: var(--accent); }
 .seg { display: flex; margin-right: 6px; }
-.layout:not([data-main="note"]) :is(#modeSeg, #btnPanel) { display: none; }
+.seg button { background: none; border: 0; padding: 3px 8px; color: var(--fg3); border-radius: 6px; font-size: 12.5px; }
+.seg button:hover { color: var(--fg2); }
+.seg button.active { color: var(--fg); background: var(--bg3); }
+#modeSeg { flex: none; margin-left: auto; } #modeSeg button[aria-pressed="true"] { background: var(--st-tile); color: var(--fg); }
+.layout:not([data-main="note"]) #modeSeg { display: none; }
 .layout:is([data-screen="today"], [data-screen="spend"], [data-screen="pending"]) .tabbar { display: none; }
 /* une nouvelle version de l'application (public/app/updates.js) : une bande discrète sous la barre du haut */
 .upd-bar { flex: none; position: relative; border-bottom: 1px solid var(--line); background: var(--bg2); }
@@ -90,9 +95,6 @@
 .tab:focus-visible { outline-offset: -2px; }
 .tab.drop-before { box-shadow: inset 2px 0 0 var(--accent); }
 .tab.drop-after { box-shadow: inset -2px 0 0 var(--accent); }
-.seg button { background: none; border: 0; padding: 3px 8px; color: var(--fg3); border-radius: 6px; font-size: 12.5px; }
-.seg button:hover { color: var(--fg2); }
-.seg button.active { color: var(--fg); background: var(--bg3); }
 
 /* right panel */
 .sidebar.right section { margin-bottom: 22px; }
@@ -114,7 +116,7 @@
 /* Réglages : un compte qui ne se met plus à jour, ou une ligne rouge du carnet de santé */
 .act.alert::after { content: ''; position: absolute; top: 7px; left: calc(50% + 9px); width: 9px; height: 9px; border-radius: 50%; background: var(--high); box-shadow: 0 0 0 2px var(--st-app); }
 
-.side-switch { flex: none; padding: 10px 10px 4px; } .side-switch button { flex: 1; text-align: center; }
+.side-switch { flex: none; align-items: center; padding: 10px 6px 4px 10px; } .side-switch [role="tab"] { text-align: center; }
 .layout[data-screen="mails"] :is(.side-switch, .side-bottom) { display: none; }
 .view { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 
@@ -125,7 +127,6 @@
 .vault-ico { width: 8px; height: 8px; border-radius: 2px; transform: rotate(45deg); background: var(--accent); box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 60%, transparent); flex: none; }
 .vault-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; font-size: 13px; }
 .vault-btn .chev { width: 14px; height: 14px; fill: none; stroke: var(--fg3); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; flex: none; }
-.vault-menu { position: absolute; left: 8px; right: 8px; bottom: 46px; z-index: 45; background: var(--bg2); border: 1px solid var(--line2); border-radius: 10px; box-shadow: var(--shadow); padding: 4px; }
 .view-head { height: 35px; flex: none; display: flex; align-items: center; gap: 2px; padding: 0 6px 0 14px; }
 .view-title { flex: 1; min-width: 0; font-size: 12.5px; font-weight: 600; color: var(--fg2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .view-actions { display: flex; gap: 0; flex: none; }
