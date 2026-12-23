@@ -1,5 +1,5 @@
 /* What « Ajouter » just did, right next to its box: the home page of the PC (public/dashboard.js) and the view
-   Aujourd'hui of the phone (public/m.js). A check and what was written (title, day, hours, where), « Annuler », gone by
+   Aujourd'hui of the phone (public/m/day.js). A check and what was written (title, day, hours, where), « Annuler », gone by
    itself; a failure has another sign, another title, and stays until the user goes on. Everything is written as text
    (textContent), never as HTML. The role="status" region is always in the page: a screen reader only reads what
    changes in a region it already knows, and the buttons are out of it. Style: public/added.css.

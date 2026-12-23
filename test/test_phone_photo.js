@@ -176,7 +176,7 @@ const png = () => sharp({ create: { width: 64, height: 48, channels: 4, backgrou
   }
 
   // ---------- the page ----------
-  const mjs = fs.readFileSync(path.join(repo, 'public', 'm.js'), 'utf8');
+  const mjs = require('./env').phoneText();
   const mhtml = fs.readFileSync(path.join(repo, 'public', 'm.html'), 'utf8');
   assert.strictEqual(Number(/const MAX_PHOTO = ([\d *]+);/.exec(mjs)?.[1].split('*').reduce((x, y) => x * Number(y), 1)), MAX_PHOTO, 'the page says the limit of lib/capture-photo.js');
   assert.match(mhtml, /<button type="button" class="icon" id="cam"[^>]*aria-label="Prendre une photo"[^>]*><svg/, 'a drawn icon, its name');

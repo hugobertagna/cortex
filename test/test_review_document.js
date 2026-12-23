@@ -332,7 +332,7 @@ const svg = (t, wd = 1240, h = 700) => Buffer.from(`<svg xmlns="http://www.w3.or
     for (const id of ['btnReview', 'btnQuiz']) assert.ok(index.includes(`id="${id}"`), id);
     for (const id of ['nrev', 'nrevGo', 'nquiz', 'nrevNote']) assert.ok(mhtml.includes(`id="${id}"`), id);
     assert.ok(index.indexOf('src="/review.js"') > 0 && index.indexOf('src="/app/review.js"') < index.indexOf('src="/app/boot.js"'));
-    assert.ok(mhtml.indexOf('src="/review.js"') < mhtml.indexOf('src="/m.js"'));
+    assert.ok(mhtml.indexOf('src="/review.js"') < mhtml.indexOf('src="/m/core.js"'));
   } finally {
     if (browser) await browser.close();
     srv.close();

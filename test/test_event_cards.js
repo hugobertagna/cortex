@@ -12,7 +12,7 @@ const line = (text, start) => { const i = text.indexOf(start); assert.ok(i >= 0,
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const sandbox = { esc, prettyPath: (p) => p, fmtSize: (n) => `${n} o` };
 vm.createContext(sandbox);
-const m = read('m.js');
+const m = require('./env').phoneText();
 vm.runInContext(`${line(m, 'const TIDY =')}\n${line(m, 'const when =')}\n${grab(m, 'function cardHtml(a)')}\nthis.phone = cardHtml;`, sandbox);
 const pc = read('app/actions.js');
 vm.runInContext(`${line(pc, 'const TIDY_LABEL')}\n${line(pc, 'const actWhen =')}\n${line(pc, 'const actBlocked =')}\n${grab(pc, 'function actionCard(a)')}\nthis.pc = actionCard;`, sandbox);

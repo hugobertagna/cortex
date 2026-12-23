@@ -1,7 +1,7 @@
 /* Cortex page — « Lire plus tard » : a web page kept in the folder of notes (lib/read-later.js, POST /api/read-later).
    Asked from the quick switcher (Ctrl+P, « lire »), the link « Lire plus tard… » of the home page; the page is
    fetched by Cortex now, written to « Lire plus tard/<titre>.md » without its images, then opened in a tab.
-   The quick capture window (public/capture.js) and the phone (public/m.js) do the same with a pasted link.
+   The quick capture window (public/capture.js) and the phone (public/m/notes.js) do the same with a pasted link.
    A classic script of public/index.html, sharing its globals with the others (see public/app/core.js). */
 'use strict';
 let readLaterBusy = false;

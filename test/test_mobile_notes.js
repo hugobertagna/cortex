@@ -1,4 +1,4 @@
-// Les notes sur le téléphone (public/m.html + public/m.js) : la note rapide (POST /api/capture, lib/capture.js) écrite
+// Les notes sur le téléphone (public/m.html + public/m/notes.js) : la note rapide (POST /api/capture, lib/capture.js) écrite
 // sous « ## Notes rapides » de la note du jour, les notes récentes (/api/notes?recent=), le texte d'une note, d'un PDF
 // ou d'un document sans jamais lire un fichier « en ligne uniquement » (/api/note?text=1), la porte du mode serveur,
 // et, si Playwright est là, un essai dans Chromium en téléphone (recherche, lien, retour, case, note rapide).
@@ -279,9 +279,9 @@ function files(dir, rel = '') {
   rs.close(); rs.server.closeAllConnections?.();
 
   // ---------- the page: no route that would read or fetch a file, its words ----------
-  const mjs = fs.readFileSync(path.join(repo, 'public', 'm.js'), 'utf8');
+  const mjs = require('./env').phoneText();
   const mhtml = fs.readFileSync(path.join(repo, 'public', 'm.html'), 'utf8');
-  for (const route of ['/api/cloud-read', '/api/file', '/api/office', '/api/drive/read', '/api/mail/attachment']) assert.ok(!mjs.includes(route), `m.js ne doit pas appeler ${route}`);
+  for (const route of ['/api/cloud-read', '/api/file', '/api/office', '/api/drive/read', '/api/mail/attachment']) assert.ok(!mjs.includes(route), `public/m/ ne doit pas appeler ${route}`);
   assert.match(mjs, /\/api\/note\?text=1&id=/, 'the text only');
   assert.strictEqual(Number(/const MAX_CAPTURE = (\d+)/.exec(mjs)?.[1]), MAX_CAPTURE, 'the page says the limit of lib/capture.js');
   assert.match(mhtml, /id="notesBtn"[^>]*aria-label="[^"]+"[^>]*aria-pressed="false"/);
@@ -443,7 +443,7 @@ async function browser() {
     assert.deepStrictEqual(await page.evaluate(() => [history.length, history.state.note, location.hash]), [steps, 'Sonde', ''], 'no step in the history');
     await page.click('#nback');
     await page.waitForSelector('#nfind:not([hidden])');
-    // the phone's assistant: the same answer loads nothing either (render() of m.js)
+    // the phone's assistant: the same answer loads nothing either (render() of public/m/core.js)
     await page.evaluate(() => { const d = document.createElement('div'); d.id = 'probe'; d.hidden = true; d.innerHTML = render('Réponse <img src="https:\\\\pirate6.example\\?d=adresse"> <img src="https:pirate7.example/x.png">'); document.body.append(d); });
     await page.waitForTimeout(400);
     assert.deepStrictEqual(fetched().slice(sent), [], 'nothing fetched by an answer');

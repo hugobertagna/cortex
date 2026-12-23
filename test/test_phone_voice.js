@@ -1,4 +1,4 @@
-// Le mode vocal du téléphone (public/m.js, public/voice.js) : la réponse lue phrase par phrase pendant qu'elle arrive,
+// Le mode vocal du téléphone (public/m/voice.js, public/voice.js) : la réponse lue phrase par phrase pendant qu'elle arrive,
 // la consigne « à voix haute » donnée aux deux moteurs de l'assistant (context.voice), l'écran plein et ses boutons ;
 // et l'ergonomie de la page : barre d'onglets en bas, menu ⋯, bouton Retour du téléphone, retour du navigateur du
 // serveur (« C'est fait ») qui fait reprendre la conversation.
@@ -31,7 +31,7 @@ for (const f of ['lib/ai.js', 'lib/ai-claude.js']) {
   assert.match(mod.VOICE_HINT, /sans tableau/, f);
   assert.ok(read(f).includes('if (context?.voice) ctx.push(VOICE_HINT);'), f + ' : la consigne ajoutée au contexte');
 }
-const mjs = read('public/m.js');
+const mjs = require('./env').phoneText();
 assert.ok(mjs.includes('context: voice ? { voice: true } : {}'), 'la page demande une réponse à voix haute en mode vocal');
 assert.ok(/if \(!voice\) say\(answer\)/.test(mjs), 'le mode vocal lit lui-même, pas deux fois');
 const vjs = read('public/voice-mode.js');
@@ -153,7 +153,7 @@ assert.strictEqual(fresh(undefined).usable, true, 'par défaut : 127.0.0.1:5050'
       assert.strictEqual(t2.elevenOn(), false, 'retour à Piper');
       const r2 = read('lib/routes/ai.js');
       assert.ok(/secrets\.protect\(key\)/.test(r2) && /await tts\.tryKey\(key\);/.test(r2), 'gardée chiffrée, après essai');
-      assert.ok(read('public/m.js').includes("post('/api/voice', { key })"));
+      assert.ok(mjs.includes("post('/api/voice', { key })"));
     } finally { elv.close(); delete process.env.CORTEX_ELEVENLABS_URL; delete process.env.CORTEX_ELEVENLABS_KEY; }
   } finally { piper.close(); delete process.env.CORTEX_TTS_URL; }
   // la route : pour la page seulement, jamais pour l'assistant ; la page s'en sert et garde la voix du téléphone en secours

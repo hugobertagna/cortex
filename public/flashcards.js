@@ -1,5 +1,5 @@
 /* Cortex: the flashcards' review, what the PC page (public/app/flashcards.js, public/dashboard.js) and the phone
-   (public/m.js) say the same way. The cards, their planning and the algorithm are in lib/flashcards.js. Shared with the
+   (public/m/review.js) say the same way. The cards, their planning and the algorithm are in lib/flashcards.js. Shared with the
    tests by require, like school.js. */
 (function (root) {
   'use strict';

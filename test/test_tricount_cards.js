@@ -1,5 +1,5 @@
 // Les dépenses de Tricount en cartes pour Mes Dépenses (lib/tricount-cards.js, lib/routes/tricount.js,
-// public/app/tricount.js, public/m.js) : part et total, doublons, remboursement et devise jamais prêts, dépense payée
+// public/app/tricount.js, public/m/spend.js) : part et total, doublons, remboursement et devise jamais prêts, dépense payée
 // par un ami (sa part, « sans débit bancaire »), modifiée ou supprimée après l'envoi, deux Cortex. Sur un faux Tricount et un faux Mes
 // Dépenses, jamais les vrais.
 process.env.TZ = 'Europe/Paris';

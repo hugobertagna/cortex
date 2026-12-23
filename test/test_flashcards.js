@@ -359,7 +359,7 @@ assert.deepStrictEqual(UI.GRADES.map((g) => g.id), F.GRADES, 'the page and the s
   assert.ok(page.includes("/^(?:Digit|Numpad)([1-4])$/.exec(e.code || '')") && page.includes("x.key === (place ? place[1] : e.key)"), 'e.code read first');
   const mhtml = fs.readFileSync(repo + '/public/m.html', 'utf8');
   assert.ok(/<div id="rcard" class="rcard">/.test(mhtml), '#rcard without role nor aria-label');
-  const mjs = fs.readFileSync(repo + '/public/m.js', 'utf8');
+  const mjs = require('./env').phoneText();
   assert.match(mjs, /\$\('#rcard'\)\.addEventListener\('click', \(e\) => \{\s*const a = e\.target\.closest\('a'\);\s*if \(a\) \{\s*e\.preventDefault\(\);/);
 }
 

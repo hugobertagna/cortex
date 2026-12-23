@@ -25,19 +25,19 @@ for (const [file, js] of scripts) {
   }
 }
 
-// --- the phone's page (public/m.html + public/m.js): unique ids, and every $('#id') / getElementById of m.js is in the page
+// --- the phone's page (public/m.html + public/m/*.js): unique ids, and every $('#id') / getElementById of its scripts is in the page
 const mhtml = read('public/m.html');
-const mjs = read('public/m.js');
+const mjs = require('./env').phoneText();
 const mids = [...mhtml.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]);
 assert.strictEqual(new Set(mids).size, mids.length, 'id en double dans m.html');
 const mlooked = [...mjs.matchAll(/\$\('#([A-Za-z][\w-]*)'\)|getElementById\(\s*'([^']+)'\s*\)/g)].map((m) => m[1] || m[2]);
-assert.ok(mlooked.length > 20, 'les recherches d\'éléments de m.js sont trouvées');
-for (const id of mlooked) assert.ok(mids.includes(id), `public/m.js cherche #${id}, absent de m.html`);
+assert.ok(mlooked.length > 20, 'les recherches d\'éléments de public/m/ sont trouvées');
+for (const id of mlooked) assert.ok(mids.includes(id), `public/m/ cherche #${id}, absent de m.html`);
 // its icon buttons say what they are
 for (const b of mhtml.match(/<button[^>]*class="icon"[^>]*>/g) || []) assert.ok(/aria-label="[^"]+"/.test(b), 'bouton sans aria-label dans m.html : ' + b);
 
 // --- no prompt(): the application (Electron) does not show it, the button would seem dead; askText() asks instead
-for (const f of [...fs.readdirSync(path.join(repo, 'public')).filter((n) => n.endsWith('.js')), ...fs.readdirSync(path.join(repo, 'public', 'app')).filter((n) => n.endsWith('.js')).map((n) => 'app/' + n)]) {
+for (const f of [...fs.readdirSync(path.join(repo, 'public')).filter((n) => n.endsWith('.js')), ...['app', 'm'].flatMap((d) => fs.readdirSync(path.join(repo, 'public', d)).filter((n) => n.endsWith('.js')).map((n) => d + '/' + n))]) {
   const js = read('public/' + f).replace(/\/\/[^\n]*/g, '');
   assert.ok(!/(?<![\w$.])prompt\s*\(|window\.prompt\s*\(/.test(js), `public/${f} appelle prompt(), que l'application n'affiche pas : utilise askText()`);
 }

@@ -1,6 +1,6 @@
 // Cortex sur téléphone : la conversation à voix haute, sans rien savoir de la mise en page. `voiceOut` fait parler
 // (la voix du serveur, sinon celle du téléphone), `voiceTalk` mène la conversation (écouter, transcrire, demander,
-// dire, réécouter). La page (public/m.js) donne de quoi afficher et de quoi poser la question.
+// dire, réécouter). La page (public/m/voice.js) donne de quoi afficher et de quoi poser la question.
 // Règles : l'écran dit toujours la vérité (écoute, réflexion, parole, souci) ; un toucher suffit pour repartir ; rien
 // de ce que tu as dit n'est perdu sur une coupure ; le micro n'est ouvert que mode vocal ouvert et écran allumé.
 (function (root) {

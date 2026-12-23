@@ -92,7 +92,7 @@ const pageConfigs = [...pageGlobals].map(([file, sets]) => {
   return { files: [file], languageOptions: { globals: Object.fromEntries(names.map((n) => [n, 'writable'])) } };
 });
 
-// the browser's globals, without `when` (listed by the globals package, but no browser has it: public/m.js
+// the browser's globals, without `when` (listed by the globals package, but no browser has it: public/m/chat.js
 // declares its own)
 const browser = { ...globals.browser };
 delete browser.when;
