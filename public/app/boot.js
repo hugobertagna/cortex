@@ -78,6 +78,7 @@ function connectEvents() {
     if (['actions', 'mail-actions', 'profile', 'spending', 'tricount'].includes(msg.type)) pendingChanged(); // « À valider »
     if (msg.type === 'semantic') { onSemanticEvent(msg.status); return; }
     if (msg.type === 'auto-sort') { window.CortexAutoSort.event(msg); return; }
+    if (msg.type === 'spend-batch') { spendBatchEvent(msg); return; } // « Envoyer plusieurs », d'ici ou d'un autre écran
     if (msg.type === 'profile') { onProfileEvent(msg.suggestions, msg.sorts, msg.sorting); return; }
     if (msg.type === 'mail-actions') { onMailActionsEvent(msg); return; }
     if (msg.type === 'spending') { spendingBlock(); return; } // une carte de Mes Dépenses envoyée ou ignorée ailleurs

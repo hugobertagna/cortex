@@ -1,7 +1,7 @@
 // Les dépenses trouvées dans les mails et dans Tricount (lib/spending.js, lib/tricount-cards.js) : une carte à la fois,
 // sur l'écran Dépenses du PC (public/app/spending.js) et la page « À valider » du téléphone (public/m/spend.js) ;
 // partagées avec les tests par require. Tout ce qui vient d'un mail ou de
-// Mes Dépenses est échappé ; chaque carte est un <form> que `fields` relit. Un clic = un envoi : ni Entrée dans un champ, ni « tout envoyer ».
+// Mes Dépenses est échappé ; chaque carte est un <form> que `fields` relit. Un clic = un envoi : ni Entrée dans un champ, ni « tout envoyer » (une liste cochée : public/spend-batch.js).
 (function (root) {
   'use strict';
   const { icon } = typeof module === 'object' && module.exports ? require('./icons') : root.CortexIcons;

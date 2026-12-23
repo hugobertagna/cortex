@@ -1,5 +1,5 @@
 // La pile (docs/refonte/DESIGN.md, « À valider et Dépenses ») : une carte à la fois, « 1 sur 15 », la suivante arrive
-// quand celle-ci est traitée. Un clic = une carte : aucun « tout envoyer », et le focus revient sur la carte, jamais sur le
+// quand celle-ci est traitée. Un clic = une carte : aucun « tout envoyer » ici (plusieurs : public/spend-batch.js), et le focus revient sur la carte, jamais sur le
 // bouton de la suivante (Entrée deux fois de suite n'en envoie pas deux). Styles : public/css/components.css.
 //
 //   CortexPile.mount(box, { items, key, card(item), main(item, at), skip(item, at), acts, empty }) → { set(items), next(), prev() }

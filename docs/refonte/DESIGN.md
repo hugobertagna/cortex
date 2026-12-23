@@ -209,7 +209,7 @@ Le même composant : liste à gauche, **une** carte à droite, « 1 sur 15 », f
 - **Carte de dépense** : nom, montant, catégorie, date, partagée, « Tout modifier », budget du mois après cette dépense, « Voir le mail ». Le formulaire entier ne s'ouvre que par « Tout modifier » (M5).
 - Doublon : « Déjà envoyée ? » avec la raison ; « C'est la même » et « Ajouter quand même ».
 - Montant à vérifier : la carte s'ouvre avec le montant en champ, bouton éteint tant qu'il est vide. Remboursement ou devise : comme aujourd'hui, jamais prête.
-- Un clic = une carte. **Pas de « Tout envoyer »** : la règle du produit demande un clic par dépense.
+- Dans la pile, un clic = une carte. Pour plusieurs, **« Envoyer plusieurs »** : une liste à cocher relue par l'utilisateur, seules les sûres cochées d'avance, les autres à part avec leur raison ; le bouton dit le nombre et le total exacts de ce qui part, et une phrase dit avant l'envoi que Cortex ne sait pas retirer une dépense partie. Pas de « Tout envoyer » sans liste.
 - Après un clic la carte part, la ligne dit « Boulanger : ajoutée », la suivante arrive. Clavier : Entrée sur le bouton, I ignore, ← →.
 
 Les cartes de l'assistant restent aussi dans sa conversation. C'est la même carte : validée d'un côté, elle part de l'autre (SSE `actions`).

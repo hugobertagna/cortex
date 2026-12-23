@@ -1,0 +1,426 @@
+// « Envoyer plusieurs » (Dépenses du PC, « À valider » du téléphone) : une ligne par dépense, une case, un seul bouton qui
+// dit exactement ce qui part. L'envoi est fait par le serveur (lib/spend-batch.js), qui partage `cents` et `twins`.
+// - Cochées d'avance : seulement les sûres (montant lu avec son libellé, catégorie reconnue, aucune autre au même prix), à
+//   l'ouverture ; ce qui arrive ou change ensuite n'est jamais coché tout seul. Les autres sont à part, avec la raison.
+// - Tricount : l'utilisateur tape toujours sa part, jamais remplie ici. Une dépense qui ressemble à une autre de Mes
+//   Dépenses n'est pas dans la liste : elle garde sa carte et sa question.
+// Tout ce qui vient d'un mail ou de Tricount est échappé. Styles : public/css/spending.css.
+(function (root) {
+  'use strict';
+  const node = typeof module === 'object' && module.exports;
+  const { icon } = node ? require('./icons') : root.CortexIcons;
+  const { fold } = node ? require('./spend-parse.js') : root.CortexSpendParse;
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const euro = (v) => Number(v).toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' });
+  const plural = (n, one, many = one + 's') => `${n} ${n > 1 ? many : one}`;
+  const TWIN_DAYS = 10; // la fenêtre de l'import bancaire de l'appli
+  const TWIN_SHOP_DAYS = 21; // chez le même marchand, comme lib/spending.js
+
+  // ---------- ce que dit la liste, sans la page ----------
+  // un montant en centimes entiers, ou null : jamais arrondi ni deviné
+  function cents(v) {
+    if (typeof v === 'number') return Number.isFinite(v) && v >= 0 ? Math.round(v * 100) : null;
+    const m = /^(\d{1,7})(?:[.,](\d{1,2}))?$/.exec(String(v ?? '').replace(/[\s\u00a0\u202f€]/g, ''));
+    return m ? Number(m[1]) * 100 + Number((m[2] || '').padEnd(2, '0')) : null;
+  }
+  const isDay = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d || '') && new Date(d + 'T00:00:00Z').toISOString().slice(0, 10) === d;
+  const days = (a, b) => Math.abs(Date.parse(a) - Date.parse(b)) / 864e5;
+  // [{ key, name, amount, date }] → Map(clé → les clés au même prix, à quelques jours)
+  function twins(list) {
+    const out = new Map();
+    const all = list.map((x) => ({ ...x, c: cents(x.amount), shop: fold(x.name || '').trim() })).filter((x) => x.c);
+    for (const a of all) {
+      const near = all.filter((b) => b !== a && b.c === a.c && days(a.date, b.date) <= (a.shop === b.shop ? TWIN_SHOP_DAYS : TWIN_DAYS));
+      if (near.length) out.set(a.key, near.map((b) => b.key));
+    }
+    return out;
+  }
+  // items : CortexSpending.items → celles qui peuvent partir d'ici ; les autres gardent leur carte
+  const offered = (items) => items.filter((i) => i.group === 'ready' && !i.card.taken && !i.card.noForm);
+  const keptAside = (items) => items.filter((i) => i.card).length - offered(items).length;
+
+  const text = (v) => (v == null || v === '' ? '' : Number(v).toFixed(2).replace('.', ','));
+  function valuesOf(card, edit = {}) {
+    const tri = card.from === 'tricount';
+    return {
+      desc: card.desc, amount: card.owed ? '' : text(card.amount), date: card.date, category: card.category || '',
+      shared: Boolean(card.shared) && !card.owed, myShare: tri ? '' : text(card.myShare), photo: Boolean(card.image), ...edit,
+    };
+  }
+  // une dépense et ce qui y est corrigé → ce qui lui manque pour partir, pourquoi la regarder d'abord, sûre ou non
+  function row(item, edit = {}) {
+    const { card } = item;
+    const values = valuesOf(card, edit);
+    const c = cents(values.amount);
+    const share = cents(values.myShare);
+    const missing = !c ? (card.owed ? 'ta part à taper' : 'montant à taper')
+      : !String(values.desc || '').trim() ? 'nom à taper'
+        : !isDay(values.date) ? 'date à mettre'
+          : !values.category ? 'catégorie à choisir'
+            : values.shared && (share == null || share > c) ? 'ta part à taper' : null;
+    const look = missing ? null : card.unsure && edit.amount == null ? 'montant à vérifier' : card.guessed && edit.category == null ? 'catégorie à vérifier' : null;
+    return { key: item.key, item, card, values, cents: c, missing, look, twins: [], sure: !missing && !card.unsure && !card.guessed };
+  }
+  function rows(items, edits = new Map()) {
+    const list = items.map((i) => row(i, edits.get(i.key)));
+    const same = twins(list.map((r) => ({ key: r.key, name: r.item.name, amount: (r.cents || 0) / 100, date: r.values.date })));
+    for (const r of list) {
+      r.twins = same.get(r.key) || [];
+      if (r.twins.length) { r.sure = false; if (!r.missing && r.look !== 'montant à vérifier') r.look = 'même prix qu\'une autre'; }
+    }
+    return list;
+  }
+  const serverKey = (k) => (k[0] === 't' ? 'tricount:' : 'mail:') + k.slice(2);
+  const ready = (list) => list.filter((r) => !r.missing);
+  const total = (list) => list.reduce((s, r) => s + r.cents, 0);
+  const buttonText = (list) => `Envoyer ${plural(list.length, 'dépense')}, ${euro(total(list) / 100)}`;
+  // les lignes cochées → ce que POST /api/spending/batch attend, moins son numéro
+  function order(checked) {
+    const list = ready(checked);
+    return {
+      count: list.length, cents: total(list),
+      items: list.map((r) => ({
+        key: r.card.key, from: r.card.from || 'mail', name: r.item.name, was: { amount: r.card.amount ?? null, date: r.card.date }, twins: r.twins.map(serverKey),
+        fields: {
+          desc: r.values.desc.trim(), amount: (r.cents / 100).toFixed(2), date: r.values.date, category: r.values.category, note: r.card.note || '',
+          shared: r.values.shared, myShare: r.values.shared ? (cents(r.values.myShare) / 100).toFixed(2) : null, sharedWith: r.values.shared ? r.card.sharedWith || '' : '',
+          photo: Boolean(r.card.image && r.values.photo), ...(r.card.owed ? { owed: true } : {}),
+        },
+      })),
+    };
+  }
+  function summary(st) {
+    const n = (s) => st.items.filter((i) => i.status === s).length;
+    return [n('sent') || !st.items.length ? plural(n('sent'), 'envoyée') : 'Aucune envoyée', n('unsure') && plural(n('unsure'), 'incertaine'), n('left') && plural(n('left'), 'laissée')].filter(Boolean).join(', ');
+  }
+
+  // ---------- à l'écran ----------
+  const MONTHS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+  const dayFr = (d) => { const [, m, j] = String(d).split('-').map(Number); return m ? `${j === 1 ? '1er' : j} ${MONTHS[m - 1]}` : ''; };
+  const say = (html, cls = '') => `<div class="c-say${cls}">${icon(cls === ' ok' ? 'check' : 'warn')}<div class="c-grow">${html}</div></div>`;
+  const newId = () => 'lot-' + [...root.crypto.getRandomValues(new Uint8Array(12))].map((x) => x.toString(16).padStart(2, '0')).join('');
+
+  // host : { get, post, say(erreur) → français, reload(), older() : montrer les plus anciennes, onState(état) }
+  function mount(box, host) {
+    box.classList.add('sb');
+    box.innerHTML = `<div class="sb-top"></div><div class="sb-live" role="status"></div><div class="sb-list"></div>
+      <div class="sb-foot"><b class="sb-prog" hidden></b><p class="sb-note"></p><div class="sb-acts"><button type="button" class="c-b text" data-sb-ignore></button><button type="button" class="c-b" data-sb-stop hidden>Arrêter</button><span class="c-grow"></span><button type="button" class="c-b main" data-sb-send></button></div></div>`;
+    const $ = (s) => box.querySelector(s);
+    const top = $('.sb-top');
+    const listBox = $('.sb-list');
+    const send = $('[data-sb-send]');
+    const drop = $('[data-sb-ignore]');
+    let src = {};
+    let all = [];
+    let list = [];
+    let edits = new Map(); // clé → ce que l'utilisateur a corrigé
+    let on = new Map(); // clé → cochée ; posé la première fois que la dépense est vue
+    const home = new Map(); // clé → son groupe, qui ne change plus : une ligne ne saute pas pendant qu'on la corrige
+    const seen = new Map(); // clé → ce que disait la carte quand elle a été cochée
+    const notes = new Map(); // clé → une raison à dire sur sa ligne
+    const from = {}; // les sources déjà lues une fois
+    const els = new Map();
+    const back = new Map(); // clé → la ligne d'un envoi fini qui n'est pas partie, en attendant sa carte
+    let open = null;
+    let batch = { rev: 0, items: [], running: false };
+    let id = null; // un envoi demandé dont la réponse n'est pas arrivée : le même numéro au prochain essai
+    let busy = false;
+    let went = 0; // l'heure du clic « Envoyer » : « Arrêter » prend sa place, un double appui ne l'arrête pas
+    let want = null; // la ligne à rouvrir quand sa dépense sera lue
+    let undo = null; // les dépenses qu'on vient d'ignorer
+    const looks = (c) => [c.amount, c.date, Boolean(c.unsure), c.myShare ?? ''].join('|');
+    const checked = () => list.filter((r) => on.get(r.key));
+
+    // ---------- les lignes ----------
+    function meet() {
+      // une source est « lue » une fois, puis une fois avec ses plus anciennes : là seulement les sûres sont cochées
+      const read = (w) => { const d = w === 'm' ? src.mails : src.tri; return d && w + (d.older ? '' : ' entière'); };
+      for (const r of list) {
+        const late = from[read(r.key[0])];
+        if (!on.has(r.key)) { on.set(r.key, !late && r.sure); if (late && r.sure) notes.set(r.key, 'nouvelle, à voir'); }
+        if (!home.has(r.key)) home.set(r.key, r.sure && !notes.has(r.key) ? 'ready' : 'look');
+        if (seen.has(r.key) && seen.get(r.key) !== looks(r.card)) { on.set(r.key, false); notes.set(r.key, 'elle a changé depuis'); }
+        seen.set(r.key, looks(r.card));
+        if (back.has(r.key)) giveBack(r, back.get(r.key));
+      }
+      for (const w of ['m', 't']) if (read(w)) from[read(w)] = true;
+    }
+    // ce qu'un envoi n'a pas fait partir : corrigé comme avant ; coché seulement si rien n'a été essayé ni changé
+    function giveBack(r, i) {
+      back.delete(r.key);
+      const same = i.was && cents(i.was.amount) === cents(r.card.amount) && i.was.date === r.card.date;
+      if (same && !edits.has(r.key)) {
+        const f = { ...i.fields, amount: text(i.fields.amount), myShare: text(i.fields.myShare) };
+        const def = valuesOf(r.card);
+        const diff = Object.keys(def).filter((k) => f[k] !== undefined && f[k] !== def[k] && !(k === 'photo' && !r.card.image));
+        if (diff.length) edits.set(r.key, Object.fromEntries(diff.map((k) => [k, f[k]])));
+      }
+      on.set(r.key, Boolean(same && i.status === 'left' && !i.tried));
+      if (i.tried || i.status === 'unsure') notes.set(r.key, i.why || '');
+      else if (!same) notes.set(r.key, 'elle a changé depuis');
+      if (!on.get(r.key)) home.set(r.key, 'look'); // « Tout cocher » ne la reprend pas
+    }
+    function rowEl(r) {
+      const li = document.createElement('li');
+      li.className = 'sb-row';
+      li.dataset.r = r.key;
+      li.innerHTML = `<label class="sb-ck"><input type="checkbox" class="c-ck"></label><button type="button" class="sb-line" aria-expanded="false"><span class="sb-who"><b></b><small class="sb-what"></small><small class="sb-why"></small></span><span class="sp-amt"></span></button><div class="sb-edit" hidden></div>`;
+      return li;
+    }
+    const put = (el, t) => { if (el.textContent !== t) el.textContent = t; };
+    const sending = (r) => batch.items.find((i) => serverKey(r.key) === (i.from === 'tricount' ? 'tricount:' : 'mail:') + i.key);
+    function paint() {
+      list = rows(offered(all), edits);
+      const freeze = batch.running || busy;
+      for (const r of list) {
+        const li = els.get(r.key);
+        if (!li) continue;
+        const b = sending(r);
+        const ck = li.querySelector('.c-ck');
+        ck.checked = Boolean(on.get(r.key));
+        ck.disabled = freeze;
+        const name = r.values.desc.trim() || r.item.name;
+        const amount = r.cents ? euro(r.cents / 100) : '—';
+        ck.setAttribute('aria-label', `${name}, ${r.cents ? amount : 'montant à taper'}`);
+        put(li.querySelector('b'), name);
+        put(li.querySelector('.sp-amt'), amount);
+        put(li.querySelector('.sb-what'), [dayFr(r.values.date), r.values.category || null, r.card.from === 'tricount' ? 'Tricount' : null, r.values.shared && !r.missing ? `ta part ${euro(cents(r.values.myShare) / 100)}` : null].filter(Boolean).join(', '));
+        const state = b && (batch.running || b.status === 'sent') ? { sending: 'envoi…', sent: b.why ? `envoyée, ${b.why}` : 'envoyée', unsure: b.why, left: b.why }[b.status] : null;
+        put(li.querySelector('.sb-why'), state || r.missing || notes.get(r.key) || r.look || '');
+        li.classList.toggle('sent', b?.status === 'sent');
+        li.querySelector('.sb-line').disabled = freeze || b?.status === 'sent';
+      }
+      foot();
+    }
+    function draw() {
+      list = rows(offered(all), edits);
+      meet();
+      list = rows(offered(all), edits);
+      for (const k of els.keys()) if (!list.some((r) => r.key === k)) { els.delete(k); if (open === k) open = null; }
+      const had = document.activeElement;
+      const groups = [['ready', 'Prêtes'], ['look', 'À regarder d\'abord']].map(([g, title]) => [g, title, list.filter((r) => home.get(r.key) === g)]).filter((x) => x[2].length);
+      const sig = JSON.stringify(groups.map((g) => [g[0], g[2].map((r) => r.key)]));
+      if (listBox.dataset.sig !== sig) {
+        listBox.dataset.sig = sig;
+        listBox.replaceChildren(...groups.map(([g, title, l]) => {
+          const s = document.createElement('section');
+          s.innerHTML = `<div class="sb-head"><h3>${title}</h3><span class="c-grow"></span>${g === 'ready' ? '<button type="button" class="c-b text" data-sb-all></button>' : ''}</div><ul></ul>`;
+          s.querySelector('ul').append(...l.map((r) => { if (!els.has(r.key)) els.set(r.key, rowEl(r)); return els.get(r.key); }));
+          return s;
+        }));
+        if (had && had !== document.activeElement && box.contains(had)) had.focus({ preventScroll: true });
+      }
+      const aside = keptAside(all);
+      const older = (src.mails?.older || 0) + (src.tri?.older || 0);
+      const t = [report(),
+        undo ? `<div class="sb-undo"><span class="c-grow">${plural(undo.n, 'ignorée')}</span><button type="button" class="c-b text" data-sb-undo>Annuler</button></div>` : '',
+        !list.length && !batch.items.length ? `<div class="c-void">${icon('check')}<b>Rien à envoyer d'ici</b><p>${src.mails || src.tri ? 'Les achats de tes mails et de Tricount arrivent ici.' : 'Lecture…'}</p></div>` : '',
+        aside && !batch.running ? `<p class="sb-aside">${aside > 1 ? `${aside} autres gardent leur carte : peut-être déjà envoyées, ou à vérifier.` : 'Une autre garde sa carte : peut-être déjà envoyée, ou à vérifier.'}</p>` : '',
+        older && !batch.running ? `<button type="button" class="c-b text" data-sb-older>Plus anciennes (${older})</button>` : ''].join('');
+      if (top.dataset.was !== t) { top.dataset.was = t; top.innerHTML = t; }
+      paint();
+      if (want && els.has(want)) { const k = want; want = null; toggle(k, true); }
+    }
+    function report() {
+      if (!batch.items.length || batch.running) return '';
+      const rest = batch.items.filter((i) => i.status !== 'sent' || i.why);
+      const by = new Map();
+      for (const i of rest) by.set(i.why || '', [...(by.get(i.why || '') || []), i.name]);
+      const lines = [...by].map(([why, names]) => `<li><b>${esc(names.length > 3 ? `${names.slice(0, 2).join(', ')} et ${names.length - 2} autres` : names.join(', '))}</b> : ${esc(why)}.</li>`).join('');
+      const bad = batch.items.some((i) => i.status !== 'sent');
+      return `<div class="sb-report" tabindex="-1">${say(`<b>${esc(summary(batch))}.</b>${batch.stopped ? ` ${esc(batch.stopped)}` : ''}${lines ? `<ul>${lines}</ul>` : ''}${batch.items.some((i) => i.status === 'unsure') ? '<p>Attends une minute avant de la renvoyer : Cortex cherchera d\'abord si elle y est.</p>' : ''}<button type="button" class="c-b" data-sb-seen>Vu</button>`, bad ? '' : ' ok')}</div>`;
+    }
+    function foot() {
+      const c = checked();
+      const go = ready(c);
+      const sent = batch.items.filter((i) => i.status === 'sent').length;
+      const run = batch.running;
+      const note = run ? (batch.stopping ? 'Celle en cours finit, puis l\'envoi s\'arrête.' : 'Tu peux fermer : l\'envoi continue, le bilan sera ici.')
+        : [c.length > go.length ? `${plural(c.length - go.length, 'cochée')} ne ${c.length - go.length > 1 ? 'partent' : 'part'} pas : il ${c.length - go.length > 1 ? 'leur' : 'lui'} manque quelque chose.` : '', 'Une fois partie, une dépense se retire dans Mes Dépenses, pas ici.'].filter(Boolean).join(' ');
+      put($('.sb-note'), note);
+      put($('.sb-prog'), run ? `${sent} sur ${batch.items.length} envoyées` : '');
+      $('.sb-prog').hidden = !run;
+      send.hidden = run;
+      put(send, busy ? 'Envoi…' : go.length ? buttonText(go) : 'Rien de coché');
+      send.disabled = run || busy || !go.length;
+      drop.hidden = run || !c.length;
+      drop.disabled = busy;
+      put(drop, c.length > 1 ? `Ignorer les ${c.length} cochées` : 'Ignorer la cochée');
+      $('[data-sb-stop]').hidden = !run;
+      $('[data-sb-stop]').disabled = Boolean(batch.stopping);
+      const allBtn = $('[data-sb-all]');
+      if (allBtn) { const r = list.filter((x) => home.get(x.key) === 'ready'); allBtn.disabled = run || busy; put(allBtn, r.every((x) => on.get(x.key)) ? 'Tout décocher' : 'Tout cocher'); }
+      $('.sb-foot').hidden = !run && !list.length;
+    }
+
+    // ---------- corriger une ligne ----------
+    function editor(r) {
+      const data = (r.card.from === 'tricount' ? src.tri : src.mails) || {};
+      const v = r.values;
+      const share = r.card.from === 'tricount' && r.card.myShare != null ? `<span class="sp-when">Tricount compte ${esc(euro(r.card.myShare))} pour toi.</span>` : '';
+      return `${r.card.subject ? `<p class="sp-from">${esc(r.card.subject)}${r.card.mails?.length ? ` <button type="button" class="c-b text" data-note="${esc(r.card.mails[0])}">Voir le mail</button>` : ''}</p>` : ''}
+        ${r.card.alert ? say(esc(r.card.alert)) : ''}
+        <div class="sp-grid">
+        <label class="sp-wide">Nom<input class="c-in" name="desc" maxlength="60" value="${esc(v.desc)}"></label>
+        <label>${r.card.owed ? 'Ta part (€)' : 'Montant (€)'}<input class="c-in" name="amount" inputmode="decimal" autocomplete="off" value="${esc(v.amount)}" placeholder="0,00">${r.card.owed && r.card.amount != null ? `<span class="sp-when">Tricount compte ${esc(euro(r.card.amount))} pour toi.</span>` : ''}</label>
+        <label>Date<input class="c-in" name="date" type="date" value="${esc(v.date)}"></label>
+        <label class="sp-wide">Catégorie<select class="c-in" name="category"><option value="">Choisir…</option>${(data.categories || []).map((c) => `<option value="${esc(c.name)}"${c.name === v.category ? ' selected' : ''}>${esc(`${c.icon ? c.icon + ' ' : ''}${c.name}`)}</option>`).join('')}</select></label>
+        ${r.card.owed ? '' : `<label class="sp-check sp-wide"><input class="c-ck" type="checkbox" name="shared"${v.shared ? ' checked' : ''}> Dépense partagée</label>
+        <label class="sp-wide" data-share${v.shared ? '' : ' hidden'}>Ma part (€)<input class="c-in" name="myShare" inputmode="decimal" autocomplete="off" value="${esc(v.myShare)}" placeholder="0,00">${share}</label>`}
+        ${r.card.image && data.canPhoto ? `<label class="sp-check sp-wide"><input class="c-ck" type="checkbox" name="photo"${v.photo ? ' checked' : ''}> Joindre la photo du reçu</label>` : ''}
+        </div><div class="c-row"><button type="button" class="c-b" data-sb-ok>C'est bon, la cocher</button><button type="button" class="c-b text" data-sb-fold>Refermer</button></div>`;
+    }
+    function toggle(k, yes = open !== k, focus = false) {
+      for (const key of [open, k].filter(Boolean)) {
+        const li = els.get(key);
+        const show = yes && key === k;
+        const e = li?.querySelector('.sb-edit');
+        if (!e || e.hidden === !show) continue;
+        e.hidden = !show;
+        e.innerHTML = show ? editor(list.find((r) => r.key === key)) : '';
+        li.querySelector('.sb-line').setAttribute('aria-expanded', String(show));
+      }
+      open = yes ? k : null;
+      if (yes && focus) bad(k)?.focus();
+    }
+    // le champ à remplir
+    const bad = (k) => {
+      const r = list.find((x) => x.key === k);
+      const name = !r?.missing ? 'amount' : { 'montant à taper': 'amount', 'nom à taper': 'desc', 'date à mettre': 'date', 'catégorie à choisir': 'category' }[r.missing] || (r.card.owed ? 'amount' : 'myShare');
+      return els.get(k)?.querySelector(`.sb-edit [name="${name}"]`);
+    };
+    function change(e) {
+      const li = e.target.closest('.sb-edit')?.closest('.sb-row');
+      const { name } = e.target;
+      if (!li || !name) return;
+      edits.set(li.dataset.r, { ...edits.get(li.dataset.r), [name]: e.target.type === 'checkbox' ? e.target.checked : e.target.value });
+      if (name === 'shared') li.querySelector('[data-share]').hidden = !e.target.checked;
+      e.target.removeAttribute('aria-invalid');
+      notes.delete(li.dataset.r);
+      paint();
+    }
+    box.addEventListener('input', change);
+    box.addEventListener('change', (e) => {
+      if (e.target.matches('.sb-ck input')) { on.set(e.target.closest('.sb-row').dataset.r, e.target.checked); live(''); foot(); } else change(e);
+    });
+    const live = (t) => put($('.sb-live'), t);
+
+    // ---------- les gestes ----------
+    async function go() {
+      const o = order(checked());
+      if (!o.count || busy || batch.running) return;
+      busy = true;
+      went = Date.now();
+      undo = null;
+      toggle(null, false);
+      id = id || newId();
+      live('');
+      draw();
+      let done = null;
+      try { done = await host.post('/api/spending/batch', { id, ...o }); } catch (e) {
+        // pas de réponse : l'envoi a peut-être commencé ; le même numéro ne fait jamais deux envois
+        if (!e.status) { try { done = await host.get('/api/spending/batch'); } catch { /* dit plus bas */ } if (done && done.id !== id) done = null; }
+        if (e.status) id = null;
+        if (!done) live(e.status ? host.say(e) : 'Cortex n\'a pas répondu : l\'envoi a peut-être commencé. Réessaie, rien ne partira deux fois.');
+        if (e.status === 409) load();
+      }
+      busy = false;
+      if (done) { id = null; take(done); }
+      draw();
+    }
+    async function ignore() {
+      const c = checked();
+      if (!c.length || busy) return;
+      busy = true;
+      draw();
+      const keys = (w) => c.filter((r) => (r.card.from === 'tricount') === w).map((r) => r.card.key);
+      const gone = { mail: keys(false), tri: keys(true), n: 0 };
+      try {
+        if (gone.mail.length) gone.n += (await host.post('/api/spending/ignore', { keys: gone.mail })).ignored;
+        if (gone.tri.length) gone.n += (await host.post('/api/tricount/ignore', { keys: gone.tri })).ignored;
+      } catch (e) { live(host.say(e)); }
+      busy = false;
+      if (gone.n) undo = gone;
+      host.reload();
+      draw();
+    }
+    async function bringBack() {
+      const u = undo;
+      try {
+        if (u.mail.length) await host.post('/api/spending/unignore', { keys: u.mail });
+        if (u.tri.length) await host.post('/api/tricount/unignore', { keys: u.tri });
+        undo = null;
+        live('Remises');
+      } catch (e) { live(host.say(e)); }
+      host.reload();
+      draw();
+    }
+    box.addEventListener('click', (e) => {
+      const b = e.target.closest('button');
+      if (!b || b.disabled) return;
+      const k = b.closest('.sb-row')?.dataset.r;
+      if (b.hasAttribute('data-sb-send')) go();
+      else if (b.hasAttribute('data-sb-ignore')) ignore();
+      else if (b.hasAttribute('data-sb-undo')) bringBack();
+      else if (b.hasAttribute('data-sb-older')) { b.disabled = true; host.older(); }
+      else if (b.hasAttribute('data-sb-stop')) { if (Date.now() - went > 800) host.post('/api/spending/batch/stop', {}).then(take, (x) => live(host.say(x))); }
+      else if (b.hasAttribute('data-sb-seen')) host.post('/api/spending/batch/seen', {}).then(take, (x) => live(host.say(x)));
+      else if (b.hasAttribute('data-sb-all')) {
+        const r = list.filter((x) => home.get(x.key) === 'ready');
+        const all1 = r.every((x) => on.get(x.key));
+        for (const x of r) on.set(x.key, !all1);
+        paint();
+      } else if (b.classList.contains('sb-line')) toggle(k, open !== k, true);
+      else if (b.hasAttribute('data-sb-fold')) { toggle(k, false); els.get(k).querySelector('.sb-line').focus(); } else if (b.hasAttribute('data-sb-ok')) {
+        const r = list.find((x) => x.key === k);
+        if (r.missing) { const f = bad(k); f.setAttribute('aria-invalid', 'true'); f.focus(); live(`${r.item.name} : ${r.missing}`); return; }
+        on.set(k, true);
+        toggle(k, false);
+        paint();
+        els.get(k).querySelector('.c-ck').focus();
+      }
+    });
+    box.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('.sb-edit input:not([type=checkbox])')) { e.preventDefault(); e.target.closest('.sb-edit').querySelector('[data-sb-ok]').click(); } });
+
+    // ---------- l'envoi, dit par le serveur (sa réponse, l'événement spend-batch) ----------
+    function take(st) {
+      if (!st || !Array.isArray(st.items) || st.rev < batch.rev) return;
+      const was = batch;
+      batch = st;
+      if (st.running && !was.running) toggle(null, false);
+      if (!st.running && st.items.length && (was.running || was.id !== st.id)) {
+        for (const i of st.items) {
+          const k = (i.from === 'tricount' ? 't:' : 'm:') + i.key;
+          if (i.status === 'sent') continue;
+          back.set(k, i);
+        }
+        host.reload();
+      }
+      draw();
+      host.onState?.(st);
+      if (was.running && !st.running) { live(''); box.querySelector('.sb-report')?.focus({ preventScroll: true }); top.scrollIntoView?.({ block: 'nearest' }); }
+    }
+    async function load() { try { take(await host.get('/api/spending/batch')); } catch { /* serveur plus ancien, ou absent : dit à l'envoi */ } }
+
+    draw();
+    load();
+    return {
+      load, event: take,
+      // le texte du bouton qui ouvre la liste, ou rien
+      entry() {
+        const n = offered(all).length;
+        if (batch.running) return `Envoi en cours, ${batch.items.filter((i) => i.status === 'sent').length} sur ${batch.items.length}`;
+        return batch.items.length ? `Bilan : ${summary(batch)}` : n > 1 ? `Envoyer plusieurs (${n})` : '';
+      },
+      set(next) { src = next; all = root.CortexSpending.items(src); draw(); },
+      running: () => batch.running,
+      // les coches et les corrections, gardées par le téléphone quand la session finit
+      save: () => ({ on: [...on], edits: [...edits], id, open }),
+      restore(v) { on = new Map(v.on); edits = new Map(v.edits); id = v.id || null; for (const w of ['m', 'm entière', 't', 't entière']) from[w] = true; want = v.open; draw(); },
+    };
+  }
+
+  const api = { mount, cents, twins, offered, keptAside, row, rows, order, buttonText, summary, euro };
+  if (node) module.exports = api;
+  else root.CortexSpendBatch = api;
+})(typeof window !== 'undefined' ? window : globalThis);
