@@ -73,6 +73,8 @@ La réponse écrite par l'utilisateur, dans le fil, depuis la boîte qui a reçu
 { "ok": true, "from": "moi@gmail.com", "to": "secretariat@cabinet.fr", "cc": "", "subject": "Re: Votre rendez-vous", "files": [], "unknown": [] }
 ```
 
+`files` rend `[{ "id": "Liste.txt", "name": "Liste.txt", "size": 10 }]`.
+
 **Puis l'envoi**, à la fin des 5 s :
 
 ```json
@@ -85,7 +87,7 @@ La réponse écrite par l'utilisateur, dans le fil, depuis la boîte qui a reçu
 - `queued: true` : le mail attend l'Outlook d'un PC. Dire « Partira quand ton PC sera allumé », pas « Envoyé ».
 - `again: true` : ce `once` était déjà parti. Rien n'est reparti. C'est un succès.
 - **Réponse perdue, page rechargée** : renvoyer la même demande avec le **même** `once`. Elle ne part jamais deux fois, même si Cortex a redémarré (retenu 30 jours).
-- **`unsure: true`** : la connexion a lâché pendant l'envoi. Le même `once` redira `unsure`. Pour renvoyer quand même, au clic de l'utilisateur seulement : un nouveau `once`.
+- **`unsure: true`** : la connexion a lâché pendant l'envoi. Le même `once` redira `unsure`. Si une seule adresse a été refusée, la phrase dit laquelle : les autres ont reçu le mail. Pour renvoyer quand même, au clic de l'utilisateur seulement : un nouveau `once`.
 - Après une autre erreur (`unknown`, 400, `busy`), garder le même `once`.
 - Pas de pièce jointe par l'Outlook d'un PC : 400.
 
