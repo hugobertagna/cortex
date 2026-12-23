@@ -4,7 +4,7 @@ const { app, BrowserWindow, Menu, Tray, Notification, globalShortcut, nativeImag
 const { localFrameUrl } = require('../lib/onlyoffice'); // where a frame may go: this PC only
 const { isCortexSource, defaultVault, startVault } = require('../lib/app-vault'); // never the code as the notes folder
 const updates = require('../lib/updates'); // what the updates decide (tested without Electron)
-const { sendCapture } = require('../lib/capture-app'); // a line of the quick capture, written on the server
+const { sendCapture, captureContext } = require('../lib/capture-app'); // a line of the quick capture, written on the server
 const TrayLogic = require('../lib/tray'); // the icon near the clock and the quick capture: what they decide (tested without Electron)
 const Theme = require('../public/theme.js'); // the choices of « Apparence » and the background of each theme
 const RelayApp = require('../lib/relay-app'); // « Copies de ce PC »: what the application decides (tested without Electron)
@@ -516,7 +516,7 @@ function applyShortcut() {
 }
 
 // the quick capture window: made once, hidden, shown again by the shortcut or the menu of the icon
-const CAPTURE_SIZE = { width: 560, height: 132 };
+const CAPTURE_SIZE = { width: 640, height: 344 };
 function makeCapture() {
   if (capWin && !capWin.isDestroyed()) return capWin;
   capWin = new BrowserWindow({
@@ -564,6 +564,12 @@ ipcMain.handle('cortex:capture-save', async (e, line) => {
   const r = await sendCapture(line || {}, brainAsk);
   if (!r.ok && capWin && !capWin.isDestroyed() && !capWin.isVisible()) notifyKept({ title: 'Saisie rapide : pas encore ajouté', body: r.error }, openCapture);
   return r;
+});
+// what the box must know (subjects, projects, calendars, Mes Dépenses) of the Cortex the line will be written on
+ipcMain.handle('cortex:capture-about', async (e) => {
+  if (!fromCapture(e)) return null;
+  if (!brainUrl()) return { here: true };
+  return captureContext(brainAsk);
 });
 // saved: the window goes away; the main window, if on screen, says it in a toast
 ipcMain.handle('cortex:capture-done', (e, message) => {

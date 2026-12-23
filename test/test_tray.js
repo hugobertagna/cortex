@@ -192,7 +192,7 @@ assert.strictEqual(main.match(/TrayLogic\.settingsItem\(/g).length, 1);
 assert.strictEqual(main.match(/traySettingsItem\(\)/g).length, 3, 'sa définition, le menu de l\'icône, le menu Fichier');
 assert.ok(/applyShortcut\(\);[^\n]*\n\s*buildMenu\(\);/.test(main.slice(main.indexOf('app.whenReady()'))), 'menu Fichier dessiné une fois le raccourci essayé');
 assert.ok(/const local = /.test(preload) && /expose\('cortexApp'/.test(preload), 'le pont reste fermé à la page du serveur');
-assert.deepStrictEqual([...capPreload.matchAll(/^\s{2}(\w+):/gm)].map((m) => m[1]), ['close', 'done', 'save', 'onOpen'], 'le preload de la saisie n\'expose que quatre choses');
+assert.deepStrictEqual([...capPreload.matchAll(/^\s{2}(\w+):/gm)].map((m) => m[1]), ['close', 'done', 'about', 'save', 'onOpen'], 'le preload de la saisie n\'expose que cinq choses');
 assert.ok(!/cortexApp/.test(capPreload), 'pas le pont de la fenêtre principale');
 assert.ok(/tray: \{\s*\n\s*state: \(\) => ipcRenderer\.invoke\('cortex:tray-state'\),\s*\n\s*set: \(patch\) => ipcRenderer\.invoke\('cortex:tray-set', patch\)/.test(preload), 'preload : tray.state, tray.set');
 // the icon: an .ico with the sizes of 100 % to 400 % (16 to 64 px), packaged with electron/**
@@ -221,11 +221,9 @@ const capHead = cap.slice(0, cap.indexOf('</head>'));
 assert.ok(/<script src="\/theme\.js"><\/script>/.test(capHead), 'theme.js dans le <head>');
 assert.ok(/<link rel="stylesheet" href="\/css\/tokens\.css">/.test(capHead), 'les palettes de tokens.css');
 assert.ok(!/#[0-9a-f]{3,8}\b|rgba?\(/i.test(cap.replace(/<script[\s\S]*?<\/script>/g, '')), 'aucune couleur écrite en dur : la palette');
-assert.ok(/<label[^>]*for="capInput"/.test(cap), 'le champ a son libellé');
 assert.ok(/<html lang="fr"/.test(cap));
 const capJs = read('public/capture.js');
-assert.ok(/parseQuick/.test(capJs) && /'\/api\/tasks', \{ quick: raw \}/.test(capJs), 'Tâche : même lecture et même route que la barre de l\'accueil');
-assert.ok(/'\/api\/capture', \{ text: raw \}/.test(capJs), 'Note rapide : /api/capture');
+assert.ok(/A\.request\(kind, v, id\)/.test(capJs), 'chaque ajout passe par la route de la page (public/add-parse.js)');
 assert.ok(!/X-Cortex-Chat/i.test(capJs), 'jamais l\'en-tête de l\'assistant');
 
 // ---------- in Chromium: both themes, a task, a quick note ----------
@@ -245,7 +243,7 @@ assert.ok(!/X-Cortex-Chat/i.test(capJs), 'jamais l\'en-tête de l\'assistant');
   try {
     const colors = {};
     for (const scheme of ['dark', 'light']) {
-      const ctx = await chrome.newContext({ viewport: { width: 560, height: 132 }, colorScheme: scheme });
+      const ctx = await chrome.newContext({ viewport: { width: 560, height: 344 }, colorScheme: scheme });
       await require('./env').browserTrust(ctx, srv); // the secret of the test server (lib/local-auth.js)
       await ctx.addInitScript(() => { try { localStorage.setItem('cortexTheme', 'system'); } catch { /* */ } });
       const page = await ctx.newPage();
@@ -258,53 +256,47 @@ assert.ok(!/X-Cortex-Chat/i.test(capJs), 'jamais l\'en-tête de l\'assistant');
         fg: getComputedStyle(document.querySelector('#capInput')).color,
         focused: document.activeElement && document.activeElement.id,
         label: document.querySelector('label[for="capInput"]').textContent,
-        pressed: document.querySelector('#capTask').getAttribute('aria-pressed'),
+        pressed: document.querySelector('[data-k=task]').getAttribute('aria-pressed'),
       }));
       assert.strictEqual(st.theme, scheme, 'thème ' + scheme);
       assert.strictEqual(st.focused, 'capInput', 'le champ a le focus à l\'ouverture');
-      assert.strictEqual(st.label, 'Nouvelle tâche');
+      assert.strictEqual(st.label, 'Ajouter une tâche, un rendez-vous, une dépense ou une note');
       assert.strictEqual(st.pressed, 'true', 'Tâche par défaut');
       colors[scheme] = st;
       await page.fill('#capInput', 'Appeler Paul demain');
-      assert.match(await page.textContent('#capPreview'), /^Tâche · demain$/, 'ce qui sera ajouté, lu comme l\'accueil');
+      assert.match(await page.textContent('#capInput-say'), /^Tâche, Demain, \d/, 'ce qui sera ajouté, dit au lecteur d\'écran');
       if (shots) await page.screenshot({ path: path.join(shots, `capture-${scheme}.png`) });
       if (scheme === 'dark') {
         // Tâche: Entrée → la route de l'accueil
         await page.press('#capInput', 'Enter');
-        await page.waitForFunction(() => document.querySelector('#capPreview').classList.contains('ok'));
-        assert.match(await page.textContent('#capPreview'), /^Ajouté dans Tâches · demain$/);
+        await page.waitForFunction(() => document.querySelector('#capDone').textContent);
+        assert.match(await page.textContent('#capDone'), /^Ajouté dans Tâches · demain$/);
         assert.strictEqual(await page.inputValue('#capInput'), '', 'le champ vidé');
         const tasksNote = fs.readFileSync(path.join(vaultDir, 'Tâches.md'), 'utf8');
         const tomorrow = new Date(); tomorrow.setDate(tomorrow.getDate() + 1);
         const ymd = `${tomorrow.getFullYear()}-${String(tomorrow.getMonth() + 1).padStart(2, '0')}-${String(tomorrow.getDate()).padStart(2, '0')}`;
         assert.ok(tasksNote.includes(`- [ ] Appeler Paul 📅 ${ymd}`), 'la tâche, datée de demain : ' + tasksNote);
-        // Tab: Note rapide
-        await page.press('#capInput', 'Tab');
-        assert.strictEqual(await page.getAttribute('#capNote', 'aria-pressed'), 'true', 'Tab : Note rapide');
-        assert.strictEqual(await page.evaluate(() => document.activeElement.id), 'capInput', 'le focus reste dans le champ');
-        assert.strictEqual(await page.textContent('label[for="capInput"]'), 'Note rapide dans le journal du jour');
+        // a click on « Note »: the kind, the focus back in the field; typing puts away what was said
+        await page.click('[data-k=note]');
+        assert.strictEqual(await page.getAttribute('[data-k=note]', 'aria-pressed'), 'true');
+        assert.strictEqual(await page.evaluate(() => document.activeElement.id), 'capInput', 'le focus revient dans le champ');
         await page.fill('#capInput', 'Idée : un cadeau pour Léa');
         if (shots) await page.screenshot({ path: path.join(shots, 'capture-dark-note.png') });
+        assert.strictEqual(await page.textContent('#capDone'), '');
         await page.press('#capInput', 'Enter');
-        await page.waitForFunction(() => document.querySelector('#capPreview').classList.contains('ok'));
+        await page.waitForFunction(() => document.querySelector('#capDone').textContent);
         const today = new Date();
         const id = `Journal/${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
         const journal = fs.readFileSync(path.join(vaultDir, ...id.split('/')) + '.md', 'utf8');
         assert.ok(/## Notes rapides\n+- \d\d:\d\d Idée : un cadeau pour Léa/.test(journal), 'la note rapide dans le journal du jour : ' + journal);
-        // the mode is remembered, Tab goes back to Tâche; an error is said in the window
-        await page.reload();
-        assert.strictEqual(await page.getAttribute('#capNote', 'aria-pressed'), 'true', 'le dernier mode revient');
-        await page.press('#capInput', 'Tab');
-        assert.strictEqual(await page.getAttribute('#capTask', 'aria-pressed'), 'true');
+        // the kind chosen lasts until the add; an error is said in the window
+        assert.strictEqual(await page.getAttribute('[data-k=task]', 'aria-pressed'), 'true');
         await page.fill('#capInput', 'x'.repeat(10));
         await page.route('**/api/tasks', (r) => r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ error: 'Tâche refusée.' }) }));
         await page.press('#capInput', 'Enter');
-        await page.waitForFunction(() => document.querySelector('#capPreview').classList.contains('err'));
-        assert.strictEqual(await page.textContent('#capPreview'), 'Tâche refusée.');
+        await page.waitForSelector('.c-add-note .c-say');
+        assert.strictEqual(await page.textContent('.c-add-note'), 'Tâche refusée.');
         assert.strictEqual(await page.inputValue('#capInput'), 'x'.repeat(10), 'en cas d\'erreur, le texte reste');
-        // a click on « Note rapide »: the mode, the focus back in the field
-        await page.click('#capNote');
-        assert.strictEqual(await page.evaluate(() => document.activeElement.id), 'capInput');
       }
       await ctx.close();
     }

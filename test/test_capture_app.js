@@ -8,7 +8,7 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const [repo, scratch] = require('./env').args;
-const { sendCapture, SAY } = require(repo + '/lib/capture-app');
+const { sendCapture, captureContext, SAY } = require(repo + '/lib/capture-app');
 const { Once, KEEP } = require(repo + '/lib/once');
 const read = (f) => fs.readFileSync(path.join(repo, f), 'utf8').replace(/\r\n/g, '\n');
 const ID1 = 'a'.repeat(32); const ID2 = 'b'.repeat(32);
@@ -37,17 +37,30 @@ const tasksOf = (dir) => { try { return fs.readFileSync(path.join(dir, 'Tâches.
   {
     const run = async (answers, line = {}) => {
       const asked = [];
-      const r = await sendCapture({ mode: 'task', text: 'Lait', id: ID1, ...line }, async (p, body) => { asked.push([p, body]); const a = answers[asked.length - 1]; if (!a) throw new Error('coupé'); return a; });
+      const r = await sendCapture({ kind: 'task', value: { title: 'Lait' }, id: ID1, ...line }, async (p, body) => { asked.push([p, body]); const a = answers[asked.length - 1]; if (!a) throw new Error('coupé'); return a; });
       return { r, asked };
     };
     const hello = { status: 200, json: { id: 'Journal/2026-12-22', exists: true, once: true } };
     const old = { status: 200, json: { id: 'Journal/2026-12-22', exists: true } };
     const done = { status: 200, json: { ok: true, task: { note: 'Tâches' } } };
     let x = await run([hello, done]);
-    assert.deepStrictEqual(x.asked, [['/api/capture', undefined], ['/api/tasks', { quick: 'Lait', once: ID1 }]]);
+    assert.deepStrictEqual(JSON.parse(JSON.stringify(x.asked)), [['/api/capture', null], ['/api/tasks', { text: 'Lait', important: false, kind: 'task', once: ID1 }]]);
     assert.deepStrictEqual(x.r, { ok: true, out: done.json });
-    assert.deepStrictEqual((await run([hello, done], { mode: 'note' })).asked[1], ['/api/capture', { text: 'Lait', once: ID1 }]);
-    assert.deepStrictEqual((await run([hello, done], { mode: 'read', text: 'https://a.fr' })).asked[1], ['/api/read-later', { url: 'https://a.fr', once: ID1 }]);
+    assert.deepStrictEqual((await run([hello, done], { kind: 'note' })).asked[1], ['/api/capture', { text: 'Lait', once: ID1 }]);
+    assert.deepStrictEqual((await run([hello, done], { kind: 'link', value: { url: 'https://a.fr' } })).asked[1], ['/api/read-later', { url: 'https://a.fr', once: ID1 }]);
+    // an appointment, an expense: the same routes as the page; an answer lost, only the expense may be sent again
+    const event = { kind: 'event', value: { title: 'Coiffeur', date: '2026-12-25', time: '15:30', calendar: { account: 'c1', calendar: 'Perso' } } };
+    const spend = { kind: 'spend', value: { title: 'Café', amount: 2.5, date: '2026-12-22', category: 'Autre' } };
+    x = await run([hello, { status: 200, json: { ok: true, title: 'Coiffeur' } }], event);
+    assert.deepStrictEqual([x.r.ok, x.asked[1][0], x.asked[1][1].op, x.asked[1][1].accountId], [true, '/api/calendar/event', 'create', 'c1']);
+    assert.strictEqual((await run([hello, null], event)).r.error, SAY.lostOld, 'un rendez-vous : on ne promet rien');
+    x = await run([old, null], spend);
+    assert.deepStrictEqual([x.asked[1][0], x.asked[1][1].id, x.r.error], ['/api/spending/add', ID1, SAY.lost]);
+    assert.deepStrictEqual((await run([hello, { status: 409, json: { error: 'Ressemble.', maybe: [{ id: '7' }] } }], spend)).r, { ok: false, error: 'Ressemble.', maybe: [{ id: '7' }] });
+    // what the box must know, read there; signed out or cut: a task is still possible, no calendar is said missing
+    const about = await captureContext(async (p) => ({ status: 200, json: { '/api/calendar/favorite': { writable: [{ account: 'c1' }], chosen: { account: 'c1' } }, '/api/dashboard?days=1': { subjects: ['Maths'] }, '/api/spending/form': { account: { connected: false } } }[p] }));
+    assert.deepStrictEqual([about.subjects, about.canEvent, about.canSpend], [['Maths'], true, false]);
+    assert.strictEqual((await captureContext(async () => ({ status: 401, json: {} }))).canEvent, null);
     for (const [first, say] of [[null, SAY.offline], [{ status: 401, json: {} }, SAY.signin], [{ status: 502, json: null }, SAY.offline], [{ status: 200, json: null }, SAY.offline], [{ status: 429, json: { error: 'Attends.' } }, 'Attends.']]) {
       x = await run([first]);
       assert.deepStrictEqual([x.r, x.asked.length], [{ ok: false, error: say }, 1], 'rien n\'est envoyé');
@@ -59,12 +72,13 @@ const tasksOf = (dir) => { try { return fs.readFileSync(path.join(dir, 'Tâches.
     assert.strictEqual((await run([old, done])).r.ok, true, 'un serveur plus ancien ajoute');
     assert.strictEqual((await run([hello, { status: 400, json: { error: 'Trop long.' } }])).r.error, 'Trop long.');
     assert.strictEqual((await run([hello, { status: 401, json: {} }])).r.error, SAY.signin);
-    for (const bad of [{ mode: 'toString' }, { mode: '/api/note' }, { text: ' ' }, { text: 'x'.repeat(4001) }, { text: 3 }, { id: 'x' }]) { x = await run([hello, done], bad); assert.deepStrictEqual([x.r.ok, x.asked.length], [false, 0]); }
+    for (const bad of [{ kind: 'toString' }, { kind: '/api/note' }, { value: { title: '' } }, { value: { title: 'x'.repeat(13e3) } }, { value: 'Lait' }, { value: null }, { id: 'x' }, { ...event, value: { ...event.value, time: null } }, { ...event, value: { ...event.value, time: '9' } }, { ...spend, value: { ...spend.value, category: null } }]) { x = await run([hello, done], bad); assert.deepStrictEqual([x.r.ok, x.asked.length], [false, 0]); }
   }
 
   // ---------- electron/main.js and the preload (read as text) ----------
   const main = read('electron/main.js');
   assert.match(main, /ipcMain\.handle\('cortex:capture-save', async \(e, line\) => \{\n {2}if \(!fromCapture\(e\)\) return \{ ok: false[^\n]*\n {2}if \(!brainUrl\(\)\) return \{ here: true \};\n {2}const r = await sendCapture\(line \|\| \{\}, brainAsk\);/, 'la page de saisie seulement ; sans serveur, comme avant');
+  assert.match(main, /'cortex:capture-about', async \(e\) => \{\n {2}if \(!fromCapture\(e\)\) return null;\n {2}if \(!brainUrl\(\)\) return \{ here: true \};/);
   assert.match(main, /!capWin\.isVisible\(\)\) notifyKept\(/, 'fenêtre rangée entre-temps : l\'échec est dit');
   assert.ok(!/X-Cortex-Chat/i.test(read('lib/capture-app.js')));
 
@@ -93,20 +107,22 @@ const tasksOf = (dir) => { try { return fs.readFileSync(path.join(dir, 'Tâches.
       if (cut === 'answer' && body !== undefined) { cut = ''; throw new Error('réponse perdue'); }
       return { status: r.status, json };
     };
-    const ctx = await chrome.newContext({ viewport: { width: 560, height: 132 } });
+    const ctx = await chrome.newContext({ viewport: { width: 640, height: 344 } });
     await require('./env').browserTrust(ctx, pc);
     const page = await ctx.newPage();
     const said = []; const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await page.exposeFunction('testSave', (line) => (server ? sendCapture(line, ask) : { here: true }));
     await page.exposeFunction('testDone', (m) => { said.push(m); });
-    await page.addInitScript(() => { window.cortexCapture = { save: (l) => window.testSave(l), done: (m) => window.testDone(m), close: () => {}, onOpen: (cb) => { window.testOpen = cb; } }; });
+    await page.exposeFunction('testAbout', () => (server ? captureContext(ask) : { here: true }));
+    await page.addInitScript(() => { window.cortexCapture = { about: () => window.testAbout(), save: (l) => window.testSave(l), done: (m) => window.testDone(m), close: () => {}, onOpen: (cb) => { window.testOpen = cb; } }; });
     await page.goto(`http://127.0.0.1:${pc.port}/capture.html`);
-    const shown = (cls) => page.waitForFunction((c) => document.querySelector('#capPreview').className === c, cls).then(() => page.textContent('#capPreview'));
+    const ok = () => page.waitForFunction(() => document.querySelector('#capDone').textContent).then(() => page.textContent('#capDone'));
+    const why = () => page.waitForSelector('.c-add-note .c-say').then(() => page.textContent('.c-add-note'));
     const failed = async (say, text) => {
-      assert.strictEqual(await shown('err'), say);
+      assert.strictEqual(await why(), say);
       assert.strictEqual(await page.inputValue('#capInput'), text, 'le texte reste');
-      const over = await page.evaluate(() => document.querySelector('.cap-foot').getBoundingClientRect().bottom - window.innerHeight);
+      const over = await page.evaluate(() => document.querySelector('[data-go]').getBoundingClientRect().bottom - window.innerHeight);
       assert.ok(over <= 0, 'le message tient dans la fenêtre : ' + over);
     };
     await page.fill('#capInput', 'Acheter du pain demain');
@@ -114,7 +130,7 @@ const tasksOf = (dir) => { try { return fs.readFileSync(path.join(dir, 'Tâches.
     await failed(SAY.signin, 'Acheter du pain demain');
     if (process.env.CORTEX_SHOTS) await page.screenshot({ path: path.join(process.env.CORTEX_SHOTS, 'capture-session.png') });
     await page.evaluate(() => window.testOpen());
-    assert.strictEqual(await page.textContent('#capPreview'), SAY.signin, 'rouverte : la raison est encore là');
+    assert.strictEqual(await page.textContent('.c-add-note'), SAY.signin, 'rouverte : la raison est encore là');
     cookie = (await post('/api/auth/login', { password: 'mot de passe du serveur' }, far)).headers.get('set-cookie').split(';')[0];
     cut = 'all';
     await page.press('#capInput', 'Enter');
@@ -133,7 +149,7 @@ const tasksOf = (dir) => { try { return fs.readFileSync(path.join(dir, 'Tâches.
     await failed(SAY.lost, 'Acheter du pain demain');
     assert.strictEqual(tasksOf(there).length, 1, 'écrite, mais la réponse s\'est perdue');
     await page.press('#capInput', 'Enter');
-    assert.match(await shown('ok'), /^Déjà ajouté dans Tâches · demain$/);
+    assert.match(await ok(), /^Déjà ajouté dans Tâches · demain$/);
     assert.strictEqual(tasksOf(there).length, 1);
     await home.waitForFunction(() => document.body.innerText.includes('Acheter du pain'), null, { timeout: 5000 });
     // the same words later are another line; Entrée twice, Échap meanwhile: once, the text not lost
@@ -141,26 +157,25 @@ const tasksOf = (dir) => { try { return fs.readFileSync(path.join(dir, 'Tâches.
     await page.fill('#capInput', 'Acheter du pain demain');
     await page.press('#capInput', 'Enter'); await page.press('#capInput', 'Enter'); await page.press('#capInput', 'Escape');
     assert.strictEqual(await page.inputValue('#capInput'), 'Acheter du pain demain', 'Échap pendant l\'envoi : gardé jusqu\'à la réponse');
-    assert.match(await shown('ok'), /^Ajouté dans Tâches/);
+    assert.match(await ok(), /^Ajouté dans Tâches/);
     assert.strictEqual(await page.inputValue('#capInput'), '');
     assert.strictEqual(tasksOf(there).length, 2);
     wait = 0;
     // a quick note
-    await page.press('#capInput', 'Tab');
+    await page.click('[data-k=note]');
     await page.fill('#capInput', 'Idée : un vélo');
     cut = 'answer'; await page.press('#capInput', 'Enter'); await failed(SAY.lost, 'Idée : un vélo');
     await page.press('#capInput', 'Enter');
-    assert.match(await shown('ok'), /^Note rapide déjà ajoutée au journal du jour/);
+    assert.match(await ok(), /^Note rapide déjà ajoutée au journal du jour/);
     const day = fs.readdirSync(path.join(there, 'Journal')).filter((f) => f.endsWith('.md'));
     assert.strictEqual(fs.readFileSync(path.join(there, 'Journal', day[0]), 'utf8').split('Idée : un vélo').length, 2, 'une seule ligne');
     assert.strictEqual(said.length, 3);
     assert.deepStrictEqual([tasksOf(here), fs.existsSync(path.join(here, 'Journal'))], [[], false], 'rien sur le PC');
     // no server for this folder of notes: this PC's own Cortex, as before
     server = false;
-    await page.press('#capInput', 'Tab');
     await page.fill('#capInput', 'Ranger');
     await page.press('#capInput', 'Enter');
-    await shown('ok');
+    await ok();
     assert.deepStrictEqual([tasksOf(here).length, tasksOf(there).length], [1, 2]);
     assert.strictEqual((await post('/api/capture', { text: 'x', once: ID2 }, { 'X-Cortex-Chat': 'c1' })).status, 403, 'toujours refusée à l\'assistant');
     assert.deepStrictEqual(errors, []);
