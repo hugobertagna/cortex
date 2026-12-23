@@ -714,6 +714,10 @@ function onePurchase() {
   eq(rest(compute(inside({ paid: { 't:T1:a': loose } }), w()), 'Bilal'), 20000);
   const same = list('T1', 'Vacances', [{ uuid: 'a', date: '2026-05-20', desc: 'Bateau', amount: 1000, payer: 'moi', shares: even(1000) }]);
   eq(rest(compute(inside({ links: { 't:T1:a': { same: 'c1' } }, paid: { 't:T1:a': { at, had: [], by: { p1: 20000 } } } }), w(null, [same])), 'Bilal'), 0);
+  // noté juste avant le clic, mais daté de demain pour le serveur (minuit passé sur le téléphone, serveur en UTC) : c'est bien avant
+  const late = { id: 'r', kind: 'back', who: 'p0', amount: 5000, date: '2026-07-02' };
+  const eve = (had) => rest(compute(boat({ notes: [...boat().notes, late], paid: { c1: { at: Date.parse('2026-07-01T12:00:00'), had, by: { p0: 20000 } } } }), {}), 'Ana');
+  eq([eve(['n:r']), eve([])], [0, -5000]);
   // au hasard : dire un achat remboursé laisse exactement les dettes du même groupe sans cet achat, dans les deux sens
   let seed = 7;
   const dice = (n) => { seed = (seed * 48271) % 2147483647; return seed % n; };
