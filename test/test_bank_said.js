@@ -38,6 +38,20 @@ for (const [text, desc, category] of [
   ['huile pour la moto', 'Huile pour la moto', 'Moto'], // sa catégorie, par son nom
   ['un truc pour Jules au début du mois', 'Truc pour Jules au début du mois', null], // ni enseigne ni prénom deviné
   ['un virement interne', 'Virement interne', null],
+  // une enseigne n'est pas la chose, quand la phrase la dit
+  ['un virement a une personne qui a fait une commande amazon pour moi, c\'est le cadeau du jeu de Noël', 'Cadeau du jeu de Noël', 'Cadeaux'],
+  ['commande amazon pour le cadeau de mars de la cousine', 'Cadeau de mars de la cousine', 'Cadeaux'],
+  ['un virement a une personne qui a fait une commande zephyr pour moi, c\'est le cadeau du jeu de Noël', 'Cadeau du jeu de Noël', 'Cadeaux'],
+  ['commande zephyr pour le cadeau de mars de la cousine', 'Cadeau de mars de la cousine', 'Cadeaux'],
+  ['elle a commandé sur Zephyr le cadeau de Zoé', 'Cadeau de Zoé', 'Cadeaux'],
+  ['cadeau de Zoé commandé sur Zephyr', 'Cadeau de Zoé', 'Cadeaux'],
+  ['Zoé a commandé sur Zephyr', 'Zephyr', null],
+  ['un virement à Zoé, c\'est le loyer', 'Loyer', 'Logement'],
+  ['Zoé a fait une commande Zephyr pour moi, c\'est le cadeau du jeu', 'Cadeau du jeu', 'Cadeaux'],
+  ['commande zephyr', 'Zephyr', null], // rien de mieux : l'enseigne
+  ['elle a fait une commande amazon pour moi', 'Amazon', null],
+  ['uber pour le resto', 'Uber pour le resto', 'Transport'], // là, l'enseigne est la chose
+  ['courses pour l\'anniversaire de Zoé', 'Courses pour l\'anniversaire de Zoé', 'Alimentation'],
 ]) assert.deepStrictEqual(explain(text, MINE), { desc, note: text.replace('’', '\''), category }, text);
 assert.strictEqual(explain('un cadeau', ['Loisirs', 'Autre']).category, 'Loisirs', 'sans « Cadeaux » : la plus proche des siennes');
 assert.strictEqual(explain('un cadeau', ['Transport', 'Autre']).category, null, 'aucune ne va : rien');

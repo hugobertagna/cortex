@@ -50,7 +50,7 @@
     return (GUESS.find(([, re]) => re.test(text)) || WORDS.find(([, re]) => re.test(t)) || [null])[0];
   }
   // les mêmes genres dans une phrase (lib/spend-said.js), chacun à sa place ; là, un nom d'enseigne doit être un mot entier,
-  // et ceux qui sont aussi un prénom ou un mot de tous les jours ne disent rien. text : déjà passé par fold
+  // et ceux qui sont aussi un prénom ou un mot de tous les jours ne disent rien. text : déjà passé par fold ; shop : par une enseigne
   const EVERYDAY = /\b(?:jules|jean|marcel|alan|orange|but|lime|bolt|club|courir|drive|amazon|indigo|harmonie|casino|en train|ca marche)\b/g;
   function saidGenres(text) {
     const t = text.replace(EVERYDAY, (w) => '-'.repeat(w.length));
@@ -58,7 +58,7 @@
     for (const [genre, re] of WORDS) { const m = re.exec(t); if (m) out.push({ at: m.index, genre }); }
     for (const [genre, re] of GUESS) {
       const m = re.exec(t);
-      if (m && !/[a-z0-9]/.test(t[m.index - 1] || ' ') && !/[a-z0-9]/.test(t[m.index + m[0].length] || ' ')) out.push({ at: m.index, genre });
+      if (m && !/[a-z0-9]/.test(t[m.index - 1] || ' ') && !/[a-z0-9]/.test(t[m.index + m[0].length] || ' ')) out.push({ at: m.index, genre, shop: true });
     }
     return out;
   }
