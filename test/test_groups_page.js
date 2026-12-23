@@ -46,7 +46,7 @@ const ops = () => [
 
 (async () => {
   let browser = null;
-  try { browser = await require('playwright').chromium.launch(); } catch (e) {
+  try { browser = await require('./browser').chromium.launch(); } catch (e) {
     if (process.env.CORTEX_TEST_BROWSER === '1') throw e;
     console.log('groupes, écrans : sautés (pas de Chromium) OK');
     return;
