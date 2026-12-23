@@ -7,6 +7,11 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 
 - **Ajouter au Tricount** (écran Argent, PC et téléphone). Depuis une opération de ta banque ou une dépense, Cortex remplit le tricount, le nom, le montant, la date et le partage comme la dernière fois. Tu lis le résumé, tu cliques, la ligne est dans Tricount. Une ligne qui ressemble est montrée d'abord, et « Annuler » retire celle que tu viens d'ajouter. Rien ne part sans ton clic.
 - **À noter dans Tricount** : ce que tu notes chaque mois dans un tricount, que ta banque a débité et qui n'y est pas encore, est proposé en haut de « Mon compte ». « Ignorer » vaut pour ce mois.
+- **Groupes : un seul achat remboursé.** Touche le nom d'un achat, puis « Tout le monde m'a remboursé cet achat ». Le groupe reste ouvert : ce qu'on te doit pour le reste, et ce que tu dois, ne bougent pas. Tu peux retirer une personne, ou tout annuler.
+- **Groupes : tout régler dit d'abord ce que ça arrête**, et propose de régler un seul achat.
+- **Groupes : un achat a son nom.** Après « Choisir sur mon compte », Cortex demande « C'est quoi ? » et le prix en tout si tu n'as pas tout payé. Le nom et le prix se corrigent ensuite en touchant l'achat, sans passer par « Modifier ».
+- **Groupes : moins de questions.** Un virement dont le motif parle d'autre chose n'est plus demandé, sauf si son montant va avec le groupe.
+- **Groupes : après « M'a remboursé »**, une dépense que cette personne paie ensuite pour toi se voit bien dans « Tu dois ».
 
 ## [1.11.0] - 2026-12-23
 

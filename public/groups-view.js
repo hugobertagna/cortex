@@ -1,5 +1,5 @@
 // Les groupes de l'écran Argent (GET /api/groups, lib/groups.js) : la liste, un groupe (qui a remboursé, ce que tu as payé, ta
-// part), « Nouveau groupe » une question à la fois, les lignes d'un tricount à cocher. Le même écran sur le PC
+// part), un achat (son nom, son prix, « tout le monde m'a remboursé » pour lui seul), « Nouveau groupe » une question à la fois, les lignes d'un tricount à cocher. Le même écran sur le PC
 // (public/app/groups.js) et le téléphone (public/m/groups.js) ; styles dans public/css/groups.css (gp-).
 // Montants en centimes. Tout texte est échappé. Rien n'est redessiné pendant une saisie. Rien ne part sans un clic.
 (function (root) {
@@ -68,21 +68,27 @@
 
   function personHtml(p) {
     const seen = [...new Set(p.backs.filter((b) => !b.out).flatMap((b) => b.places))].join(', ');
-    const ok = !p.rest && p.due !== 0;
-    const sub = ok ? `${icon('check')}${p.word ? 'Tu l\'as dit' : esc(seen || (p.due < 0 ? 'Tu as rendu' : 'Réglé par ses achats'))}` : p.rest > 0 ? (p.got > 0 ? `${esc(eur(p.got))} rendus, ${esc(seen)}` : p.word ? 'Une dépense de plus depuis' : 'Te doit sa part') : p.rest < 0 ? (p.due < 0 ? 'A payé pour toi' : 'A trop rendu') : 'Rien à rendre';
-    const amount = p.rest ? `<b>${num(Math.abs(p.rest))}</b>` : p.due ? `<b class="gp-soft">${num(Math.abs(p.due))}</b>` : '';
+    const told = p.paid || []; // achats que l'utilisateur dit remboursés : hors de ce qui reste
+    const ok = !p.rest && (p.due !== 0 || told.length > 0);
+    const apart = told.length ? (told.length > 1 ? `${told.length} achats sont réglés, pas le reste` : `« ${told[0].label} » est réglé, pas le reste`) : '';
+    const sub = ok ? `${icon('check')}${p.word || told.some((x) => x.word > 5) ? 'Tu l\'as dit' : esc(seen || (p.due < 0 ? 'Tu as rendu' : 'Réglé par ses achats'))}` : p.rest > 0 ? (p.got > 0 ? `${esc(eur(p.got))} rendus, ${esc(seen)}` : p.word ? 'Une dépense de plus depuis' : esc(apart) || 'Te doit sa part') : p.rest < 0 ? (p.due < 0 ? 'A payé pour toi' : 'A trop rendu') : 'Rien à rendre';
+    const amount = p.rest ? `<b>${num(Math.abs(p.rest))}</b>` : p.due || told.length ? `<b class="gp-soft">${num(Math.abs(p.due) || told.reduce((n, x) => n + x.amount, 0))}</b>` : '';
     const backs = p.backs.map((b) => `<li><span class="c-grow">${b.out ? 'Tu as rendu ' : ''}${num(b.amount)}, ${esc(full(b.date))}<small>${esc(b.places.join(', '))}${b.places.length > 1 ? ' : compté une fois' : ''}</small></span>${b.can ? drop(b.ids[b.ids.length - 1], `ce remboursement de ${p.name}`) : ''}</li>`).join('')
-      + (p.word ? `<li><span class="c-grow">${p.word < 0 ? 'Tu as rendu ' : ''}${num(Math.abs(p.word))}<small>Tu l'as dit, le ${esc(full(p.wordAt))}</small></span><button type="button" class="c-ib gp-x" data-gp="unok" data-who="${esc(p.id)}" aria-label="Retirer : ${esc(p.name)} n'est pas à jour" title="Retirer">${icon('x')}</button></li>` : '');
+      + (p.word ? `<li><span class="c-grow">${p.word < 0 ? 'Tu as rendu ' : ''}${num(Math.abs(p.word))}<small>Tu l'as dit, le ${esc(full(p.wordAt))}</small></span><button type="button" class="c-ib gp-x" data-gp="unok" data-who="${esc(p.id)}" aria-label="Retirer : ${esc(p.name)} n'est pas à jour" title="Retirer">${icon('x')}</button></li>` : '')
+      + told.map((x) => `<li><span class="c-grow">${x.word > 5 ? `${num(x.word)} pour ` : ''}« ${esc(x.label)} »<small>${x.word > 5 ? 'Tu l\'as dit' : 'Réglé, tu l\'as dit'}, le ${esc(full(x.at))}</small></span><button type="button" class="c-ib gp-x" data-gp="unpaid" data-id="${esc(x.cost)}" data-who="${esc(p.id)}" aria-label="Retirer : ${esc(p.name)} n'a pas remboursé ${esc(x.label)}" title="Retirer">${icon('x')}</button></li>`).join('');
     const note = p.guest ? '' : `<form class="gp-form" data-form="back" data-who="${esc(p.id)}"><b>Noter une partie, ou une date</b><div class="gp-two">${amountField('Montant (€)', p.rest ? plain(Math.abs(p.rest)) : '', ' required')}${dateField()}</div><label class="gp-check"><input type="checkbox" class="c-ck" name="out"${p.rest < 0 && p.due <= 0 ? ' checked' : ''}>C'est moi qui lui ai rendu</label>${formEnd('Noter')}</form>`;
     const paid = p.rest ? `<button type="button" class="c-b gp-ok-b" data-gp="ok" data-who="${esc(p.id)}" aria-label="${p.rest > 0 ? `${esc(p.name)} m'a remboursé` : `J'ai rendu à ${esc(p.name)}`}">${icon('check')}<span class="gp-w">${p.rest > 0 ? 'M\'a remboursé' : 'J\'ai rendu'}</span><span class="gp-n">${p.rest > 0 ? 'Reçu' : 'Rendu'}</span></button>` : '';
     return `<div class="gp-pr"><details class="gp-p" data-k="p:${esc(p.id)}"><summary>${face(p.name)}<span class="c-grow"><b>${esc(p.name)}</b><small${ok ? ' class="gp-ok"' : ''}>${sub}</small></span>${amount}</summary><div class="gp-in">${backs ? `<ul>${backs}</ul>` : ''}${note}</div></details>${paid}</div>`;
   }
 
+  // le nom d'un achat ouvre sa page
+  const openCost = (id, label, sub) => `<button type="button" class="t gp-open" data-gp="cost" data-id="${esc(id)}"><b>${esc(label)}</b><small>${sub}</small></button>`;
   function paidHtml(v) {
+    const clear = new Set(v.buys.filter((b) => b.paid && !b.owed.some((o) => o.left)).map((b) => b.id));
     // un Tricount au long cours a cent lignes : les plus grosses restent, avec ce qui vient du compte ou de toi ; les autres se déplient
     const top = new Set(v.pays.length <= 8 ? v.pays : [...v.pays].sort((a, b) => (a.from === 'tricount') - (b.from === 'tricount') || b.amount - a.amount).slice(0, 6));
     const small = v.pays.filter((p) => !top.has(p));
-    const line = (p) => `<div class="c-ln gp-pay${p.from === 'rest' ? ' gp-wait' : ''}"><span class="w">${esc(short(p.date))}</span><span class="t"><b>${esc(p.label)}</b><small>${esc(p.sub)}</small></span><span class="gp-end">${num(p.amount)}${p.can ? drop(p.id, p.label) : ''}</span></div>`;
+    const line = (p) => `<div class="c-ln gp-pay${p.from === 'rest' ? ' gp-wait' : ''}"><span class="w">${esc(short(p.date))}</span>${openCost(p.cost, p.label, `${esc(p.sub)}${clear.has(p.cost) ? '. Remboursé' : ''}`)}<span class="gp-end">${num(p.amount)}${p.can ? drop(p.id, p.label) : ''}</span></div>`;
     const rows = [...top].sort((a, b) => v.pays.indexOf(a) - v.pays.indexOf(b)).map(line).join('');
     const rest = small.length ? `<details class="gp-add" data-k="small"><summary>${icon('down')}${small.length} autres paiements, ${esc(eur(small.reduce((n, p) => n + p.amount, 0)))}</summary><div class="c-page">${small.map(line).join('')}</div></details>` : '';
     const more = v.canPick ? `<div class="gp-acts">${btn('bank', `${icon('coin')}Choisir sur mon compte`)}</div>` : '';
@@ -95,7 +101,7 @@
         <div class="gp-new"${what ? ' hidden' : ''}><label class="c-fld">C'est quoi<input class="c-in" name="label" maxlength="60" autocomplete="off" placeholder="La location"></label>${who ? `<label class="c-fld">Payé par<select class="c-in" name="by"><option value="me">Moi</option>${who}</select></label>` : ''}<label class="c-fld">Prix total, si tu n'as pas tout payé (€)<input class="c-in" name="total" inputmode="decimal" autocomplete="off" maxlength="12"></label></div>
         <div class="gp-two">${amountField('Montant payé (€)', '', ' required')}${dateField()}</div>${formEnd('Noter')}</form></details>`;
   }
-  const othersHtml = (v) => (v.others.length ? `<details class="gp-add" data-k="others"><summary>${icon('user')}Payé par les autres (${v.others.length})</summary><div class="c-page">${v.others.map((o) => `<div class="c-ln gp-pay"><span class="w">${esc(short(o.date))}</span><span class="t"><b>${esc(o.label)}</b><small>Payé par ${esc(o.by)}. Ta part : ${esc(eur(o.share))}</small></span><span class="gp-end">${num(o.amount)}</span></div>`).join('')}</div></details>` : '');
+  const othersHtml = (v) => (v.others.length ? `<details class="gp-add" data-k="others"><summary>${icon('user')}Payé par les autres (${v.others.length})</summary><div class="c-page">${v.others.map((o) => `<div class="c-ln gp-pay"><span class="w">${esc(short(o.date))}</span>${v.buys.some((b) => b.id === o.id && b.hand) ? openCost(o.id, o.label, `Payé par ${esc(o.by)}. Ta part : ${esc(eur(o.share))}`) : `<span class="t"><b>${esc(o.label)}</b><small>Payé par ${esc(o.by)}. Ta part : ${esc(eur(o.share))}</small></span>`}<span class="gp-end">${num(o.amount)}</span></div>`).join('')}</div></details>` : '');
 
   // ---------- « Virements » : ce qui est relié entre le compte et les Tricounts ----------
   function tiesHtml(t) {
@@ -110,16 +116,39 @@
       ${more.length ? `<details class="gp-add" data-k="older"><summary>${icon('down')}${more.length} plus anciens</summary>${page(more)}</details>` : ''}<p class="gp-small">Pour t'y retrouver seulement : rien n'est écrit dans Tricount ni dans Mes Dépenses.</p></section></div>`;
   }
 
+  // ---------- un achat : remboursé ou pas, son nom, son prix ----------
+  const priceField = (label, value = '') => `<label class="c-fld">${label}<input class="c-in" name="total" inputmode="decimal" autocomplete="off" maxlength="12" value="${esc(value)}"></label>`;
+  function costHtml(v, id) {
+    const b = v.buys.find((x) => x.id === id);
+    if (!b) return null;
+    const left = b.owed.filter((o) => o.left);
+    const even = (o) => !(v.people.find((p) => p.id === o.id)?.rest > 0); // à jour dans tout le groupe
+    const row = (o) => `<li><span class="c-grow">${esc(o.name)}${b.paid && !o.left ? `<small class="gp-ok">${icon('check')}Remboursé</small>` : even(o) ? `<small class="gp-ok">${icon('check')}Ne te doit plus rien</small>` : ''}</span>${num(o.left || o.share)}${b.paid && !o.left && b.owed.length > 1 ? btn('unpaid', 'Pas encore', 'text', ` data-id="${esc(b.id)}" data-who="${esc(o.id)}" aria-label="${esc(o.name)} n'a pas encore remboursé"`) : ''}</li>`;
+    const back = b.mine && b.owed.length ? `<h3>${left.length ? 'La part de chacun' : 'Remboursé par tous'}</h3><ul class="gp-owed">${b.owed.map(row).join('')}</ul>
+      ${left.length ? btn('paid', `${icon('check')}Tout le monde m'a remboursé cet achat`, 'main gp-wide', ` data-id="${esc(b.id)}"`) : btn('unpaid', 'Ce n\'est pas réglé', '', ` data-id="${esc(b.id)}"`)}
+      <p class="gp-small">${left.length ? 'Pour cet achat seulement : le groupe reste ouvert, et les autres dettes ne bougent pas.' : `Tu l'as dit le ${esc(full(b.paid))}. Les autres dettes du groupe n'ont pas bougé.`}</p>` : '';
+    return `<div class="gp gp-lines"><div class="gp-bar">${btn('toone', `${icon('left')}${esc(v.name)}`, 'text')}</div>
+      <section class="c-tile gp-tile"><h2 class="gp-h" tabindex="-1">${esc(b.label)}</h2><p>${num(b.amount)} en tout${b.mine ? '' : `, payé par ${esc(b.by)}`}. Ta part : ${num(b.share)}</p>${back}</section>
+      <section class="c-tile gp-tile"><h3>Corriger cet achat</h3>${b.hand ? `<form class="gp-form" data-form="cost" data-id="${esc(b.id)}"><label class="c-fld">C'est quoi ?<input class="c-in" name="label" maxlength="60" autocomplete="off" value="${esc(b.label)}" required></label>${priceField('Prix en tout (€)', b.total == null ? '' : plain(b.total))}<p class="gp-small">Prix vide : ce qui est payé pour l'instant.</p>${formEnd('Enregistrer')}</form>` : `<p class="gp-small">Son nom et son prix viennent de « ${esc(b.from)} » : ils se corrigent dans Tricount.</p>`}</section></div>`;
+  }
+
   // ---------- choisir un paiement sur le compte ----------
-  const debitRows = (d, picked, act) => `${d.rows.map((o) => `<button type="button" class="gp-row gp-debit" data-gp="${act}" data-ref="${esc(o.ref)}"${picked ? ` aria-pressed="${Boolean(picked[o.ref])}"` : ''}><span class="c-grow"><b>${esc(o.name)}</b><small>${esc(full(o.date))}</small></span>${num(o.amount)}${picked ? `<span class="gp-tick" aria-hidden="true">${icon('check')}</span>` : ''}</button>`).join('') || `<p class="gp-none">${d.blind ? 'Ta banque ne se lit pas pour l\'instant.' : 'Aucun paiement trouvé.'}</p>`}${d.more ? '<p class="gp-small">Il y en a d\'autres : cherche un nom ou un montant.</p>' : ''}`;
+  const debitRows = (d, picked, act) => `${d.rows.map((o) => `<button type="button" class="gp-row gp-debit" data-gp="${act}" data-ref="${esc(o.ref)}"${picked ? ` aria-pressed="${Boolean(picked[o.ref])}"` : ''}><span class="c-grow"><b>${esc(o.name)}</b><small>${esc(full(o.date))}${o.memo && o.memo !== o.name ? `, ${esc(o.memo)}` : ''}</small></span>${num(o.amount)}${picked ? `<span class="gp-tick" aria-hidden="true">${icon('check')}</span>` : ''}</button>`).join('') || `<p class="gp-none">${d.blind ? 'Ta banque ne se lit pas pour l\'instant.' : 'Aucun paiement trouvé.'}</p>`}${d.more ? '<p class="gp-small">Il y en a d\'autres : cherche un nom ou un montant.</p>' : ''}`;
   const findField = (q) => `<label class="c-fld"><span class="c-sr">Chercher un paiement</span><input class="c-in" type="search" name="find" autocomplete="off" maxlength="60" placeholder="Un nom, un montant" value="${esc(q)}"></label>`;
   function bankHtml(v, d, q) {
     const mine = v.costs.filter((c) => c.by === 'me');
-    const wait = mine.find((c) => v.pays.some((p) => p.from === 'rest' && p.cost === c.id)) || mine[0];
+    const wait = mine.find((c) => v.pays.some((p) => p.from === 'rest' && p.cost === c.id));
     return `<div class="gp gp-lines"><div class="gp-bar">${btn('toone', `${icon('left')}${esc(v.name)}`, 'text')}</div><div class="c-tile gp-tile"><h2 class="gp-h" tabindex="-1">Quel paiement ?</h2>
-      ${mine.length ? `<label class="c-fld">Pour<select class="c-in" name="cost" data-gp="cost">${mine.map((c) => `<option value="${esc(c.id)}"${c === wait ? ' selected' : ''}>${esc(c.label)}</option>`).join('')}<option value="">Un autre achat…</option></select></label>
-      <div class="gp-new" hidden><label class="c-fld">C'est quoi<input class="c-in" name="label" maxlength="60" autocomplete="off" placeholder="Les billets"></label></div>` : ''}
+      ${mine.length ? `<label class="c-fld">Pour<select class="c-in" name="cost" data-gp="cost">${mine.map((c) => `<option value="${esc(c.id)}"${c === wait ? ' selected' : ''}>${esc(c.label)}</option>`).join('')}<option value=""${wait ? '' : ' selected'}>Un nouvel achat</option></select></label>` : ''}
       ${findField(q)}<div class="gp-debits" data-act="take">${debitRows(d, null, 'take')}</div></div></div>`;
+  }
+
+  // le paiement choisi est un nouvel achat : son nom, et son prix s'il n'est pas tout payé ; rien n'est gardé avant
+  function nameHtml(o) {
+    return `<div class="gp gp-new-page"><div class="gp-bar">${btn('tobank', `${icon('left')}Un autre paiement`, 'text')}</div>
+      <form class="c-tile gp-step" data-form="take" data-ref="${esc(o.ref)}"><h2 class="gp-h" tabindex="-1">C'est quoi ?</h2><p>${num(o.amount)}, le ${esc(full(o.date))}. ${esc(o.name)}</p>
+      <label class="c-fld"><span class="c-sr">Le nom de cet achat</span><input class="c-in gp-big" name="label" maxlength="60" autocomplete="off" placeholder="La location, les billets…" value="${esc(o.memo || '')}"></label>
+      ${priceField('Prix en tout, si tu n\'as pas tout payé (€)')}${formEnd('Ajouter au groupe')}</form></div>`;
   }
 
   function sendHtml(v) {
@@ -163,6 +192,13 @@
     if (v.lost.length) return '';
     return v.needMe.length ? '' : 'Ta banque ne se lit pas pour l\'instant : des paiements ou des remboursements de ce groupe manquent.';
   }
+  // tout le groupe : ce que le clic arrête, dit avant ; ou un seul achat
+  function allHtml(v) {
+    const some = v.buys.filter((b) => b.mine && b.owed.some((o) => o.left)).sort((a, b) => b.amount - a.amount).slice(0, 4);
+    return `<div class="gp-send gp-form gp-all-q" role="group" aria-label="Régler tout le groupe ?"><p class="gp-send-t"><b>Régler tout le groupe ?</b>Cortex ne cherchera plus les remboursements et ne te demandera plus rien ici. Ce que tu dois aux autres reste. Tu pourras rouvrir.</p>
+      <div class="gp-acts">${btn('allyes', 'Oui, tout est réglé', 'main')}${btn('noall', 'Pas maintenant', 'text')}</div>
+      ${some.length ? `<p class="gp-label">Un seul achat est remboursé ? Le groupe reste ouvert.</p><div class="c-chips">${some.map((b) => `<button type="button" class="c-chip" data-gp="cost" data-id="${esc(b.id)}"><span class="c-cut">${esc(b.label)}</span></button>`).join('')}</div>` : ''}</div>`;
+  }
   function groupHtml(v, ui = {}) {
     const when = span(v.start, v.end);
     const tri = v.sources.filter((s) => s.kind === 'tricount');
@@ -179,7 +215,7 @@
         ${inside ? budget : ''}</section>`;
     const got = `<section class="c-tile gp-tile"><div class="gp-th"><h3>Qui t'a remboursé</h3>${v.owing ? `<span>${v.settled} sur ${v.owing}</span>` : ''}</div>
         ${others.length ? others.filter((p) => !calm.includes(p)).map(personHtml).join('') + (calm.length ? `<details class="gp-add" data-k="calm"><summary>${icon('check')}À jour (${calm.length})</summary>${calm.map(personHtml).join('')}</details>` : '') : v.people.length ? '<p class="gp-none">Personne ne te doit rien.</p>' : `<p class="gp-none">Personne d'autre pour l'instant.</p>${btn('edit', 'Ajouter des personnes')}`}
-        ${v.owed && !v.closed ? btn('allok', `${icon('check')}Tout le monde m'a remboursé`, 'gp-wide') : ''}</section>`;
+        ${v.owed && !v.closed ? (ui.all ? allHtml(v) : btn('allok', `${icon('check')}Tout le monde m'a remboursé`, 'gp-wide')) : ''}</section>`;
     const owe = owing.length || v.others.length ? `<section class="c-tile gp-tile"><div class="gp-th"><h3>Ce que tu dois</h3>${v.owe ? `<span>${num(v.owe)}</span>` : ''}</div>${owing.map(personHtml).join('') || `<p class="gp-none">Rien.</p>`}${othersHtml(v)}</section>` : '';
     const top = `<div class="gp-bar">${btn('back', `${icon('left')}Groupes`, 'text')}<span class="c-grow"></span>${v.undo ? btn('undo', `${icon('undo')}Annuler`, 'text', ' title="Défaire le dernier geste"') : ''}${btn('edit', `${icon('pen')}Modifier`)}</div>
       <header class="c-seyes c-on-ink gp-top"><div class="c-grow"><h2 class="gp-h" tabindex="-1">${esc(v.name)}</h2><p>${esc([when, `à ${v.count}`, v.total ? `${eur(v.total)} en tout` : ''].filter(Boolean).join(', '))}</p></div>
@@ -214,7 +250,7 @@
           <div class="gp-addname"><label class="c-fld c-grow"><span class="c-sr">Un prénom</span><input class="c-in gp-big" name="person" maxlength="60" autocomplete="off" placeholder="Un prénom, puis Entrée"></label>${btn('addname', 'Ajouter')}</div>
           ${known.length ? `<p class="gp-label">Dans tes Tricounts</p><div class="c-chips">${known.map((p) => `<button type="button" class="c-chip" data-gp="addknown" data-v="${esc(p.name)}" data-who="${esc(p.who)}">${icon('plus')}<span class="c-cut">${esc(p.label)}</span></button>`).join('')}</div>` : ''}`;
       },
-      total: () => `<h2 class="gp-h" tabindex="-1">Tu as payé un gros achat ?</h2><p>La location, le cadeau… ${Object.keys(dr.lists).length ? 'S\'il est déjà dans le Tricount choisi, passe.' : 'Passe si c\'est quelqu\'un d\'autre.'}</p><label class="c-fld">Son prix en tout (€)<input class="c-in gp-big c-num" name="total" inputmode="decimal" autocomplete="off" maxlength="12" placeholder="0,00" value="${esc(dr.total)}"></label>
+      total: () => `<h2 class="gp-h" tabindex="-1">Tu as payé un gros achat ?</h2><p>La location, le cadeau… ${Object.keys(dr.lists).length ? 'S\'il est déjà dans le Tricount choisi, passe.' : 'Passe si c\'est quelqu\'un d\'autre.'}</p><label class="c-fld">C'est quoi ?<input class="c-in" name="label" maxlength="60" autocomplete="off" placeholder="La location" value="${esc(dr.label || '')}"></label><label class="c-fld">Son prix en tout (€)<input class="c-in gp-big c-num" name="total" inputmode="decimal" autocomplete="off" maxlength="12" placeholder="0,00" value="${esc(dr.total)}"></label>
           ${dr.debits?.rows.length || dr.q ? `<p class="gp-label">Déjà payé sur ton compte ? Touche le ou les paiements.</p>${findField(dr.q || '')}<div class="gp-debits" data-act="op">${debitRows(dr.debits, dr.ops, 'op')}</div>` : ''}`,
     }[dr.step]();
     const last = at === list.length - 1;
@@ -230,9 +266,9 @@
     return `<div class="gp gp-edit"><div class="gp-bar">${btn('toone', `${icon('left')}${esc(v.name)}`, 'text')}</div>
       ${d.lists.filter((l) => !l.me).map(whoAreYou).join('')}
       <form class="c-tile gp-tile" data-form="save"><h2 class="gp-h" tabindex="-1">Modifier le groupe</h2>
-        <label class="c-fld">Nom<input class="c-in" name="name" maxlength="60" autocomplete="off" value="${esc(v.name)}"></label>
+        <label class="c-fld">Nom du groupe<input class="c-in" name="name" maxlength="60" autocomplete="off" value="${esc(v.name)}"></label>
         <div class="gp-two"><label class="c-fld">Du<input class="c-in" type="date" name="start" value="${esc(v.start || '')}"></label><label class="c-fld">Au<input class="c-in" type="date" name="end" value="${esc(v.end || '')}"></label></div>
-        ${v.costs.length ? `<h3>Les achats</h3>${v.costs.map((c) => `<div class="gp-two gp-cost" data-id="${esc(c.id)}"><label class="c-fld">Nom<input class="c-in" name="label" maxlength="60" autocomplete="off" value="${esc(c.label)}"></label><label class="c-fld">Prix total (€)<input class="c-in" name="total" inputmode="decimal" autocomplete="off" maxlength="12" value="${c.total == null ? '' : plain(c.total)}" placeholder="Ce qui est payé"></label></div>`).join('')}` : ''}
+        ${v.costs.length ? '<p class="gp-small">Un achat se corrige sur sa page : touche son nom dans le groupe.</p>' : ''}
         <h3>Les personnes</h3><p class="gp-small">Un couple : 2 parts. Un enfant : une demi-part.</p><div class="gp-people">${people.map(personRow).join('')}</div>${btn('person', `${icon('plus')}Une personne`)}
         ${formEnd('Enregistrer', btn('toone', 'Annuler', 'text'))}</form>
       ${tri ? `<section class="c-tile gp-tile"><h3>Les Tricounts</h3>${tri}</section>` : ''}
@@ -252,9 +288,9 @@
   // ---------- l'écran ----------
   // host : { get(url), post(url, body), say(erreur) → texte, prefs() ou rien, moved(vue) : pour le geste Retour du téléphone }
   function mount(el, host) {
-    const st = { view: 'list', id: null, d: null, v: null, l: null, draft: null, send: false, seq: 0, busy: false, dirty: false, late: false };
+    const st = { view: 'list', id: null, d: null, v: null, l: null, draft: null, cost: null, took: null, all: false, send: false, seq: 0, busy: false, dirty: false, late: false };
     const $ = (s) => el.querySelector(s);
-    const html = () => ({ list: () => listHtml(st.d), one: () => groupHtml(st.v, { send: st.send, prefs: Boolean(host.prefs) }), new: () => newHtml(st.draft, st.d), edit: () => editHtml(st.v, st.d), lines: () => linesHtml(st.l, st.v.name), bank: () => bankHtml(st.v, st.debits, st.q), ties: () => tiesHtml(st.t) }[st.view]());
+    const html = () => ({ list: () => listHtml(st.d), one: () => groupHtml(st.v, { send: st.send, all: st.all, prefs: Boolean(host.prefs) }), new: () => newHtml(st.draft, st.d), edit: () => editHtml(st.v, st.d), lines: () => linesHtml(st.l, st.v.name), bank: () => bankHtml(st.v, st.debits, st.q), name: () => nameHtml(st.took), cost: () => costHtml(st.v, st.cost) || groupHtml(st.v), ties: () => tiesHtml(st.t) }[st.view]());
     function draw({ focus = false } = {}) {
       const open = [...el.querySelectorAll('details[data-k][open]')].map((x) => x.dataset.k);
       const shut = [...el.querySelectorAll('details[data-k]:not([open])')].map((x) => x.dataset.k);
@@ -264,9 +300,9 @@
       st.late = false;
       el.innerHTML = html();
       if (!focus) for (const x of el.querySelectorAll('details[data-k]')) if (open.includes(x.dataset.k)) x.open = true; else if (shut.includes(x.dataset.k)) x.open = false;
-      if (focus) { (st.view === 'new' ? $('input') || $('.gp-h') : $('.gp-h'))?.focus({ preventScroll: true }); el.scrollIntoView?.({ block: 'nearest' }); } else if (again) (el.querySelector(again) || $('.gp-ask button') || $('.gp-h'))?.focus({ preventScroll: true });
+      if (focus) { (['new', 'name'].includes(st.view) ? $('input') || $('.gp-h') : $('.gp-h'))?.focus({ preventScroll: true }); el.scrollIntoView?.({ block: 'nearest' }); } else if (again) (el.querySelector(again) || $('.gp-ask button') || $('.gp-h'))?.focus({ preventScroll: true });
     }
-    const go = (view, more = {}) => { Object.assign(st, { send: false }, more, { view }); draw({ focus: true }); host.moved?.(view); };
+    const go = (view, more = {}) => { Object.assign(st, { send: false, all: false }, more, { view }); draw({ focus: true }); host.moved?.(view); };
     const broken = (e) => { el.innerHTML = `<div class="gp">${say(esc(host.say(e)), 'bad', `<div>${btn('again', 'Réessayer')} ${st.view === 'list' ? '' : btn('back', 'Groupes', 'text')}</div>`)}</div>`; };
     async function load({ focus = false } = {}) {
       const seq = ++st.seq;
@@ -282,7 +318,7 @@
       }
     }
     async function open(id = null, { focus = true } = {}) {
-      Object.assign(st, { view: id ? 'one' : 'list', id, send: false });
+      Object.assign(st, { view: id ? 'one' : 'list', id, send: false, all: false });
       if (!st.d) el.innerHTML = '<div class="gp" aria-busy="true"><span class="c-sk"></span><span class="c-sk"></span></div>';
       el.classList.add('gp-busy');
       await load({ focus });
@@ -292,9 +328,9 @@
     // quelque chose a changé ailleurs : relu, sauf pendant une saisie ou un envoi (relu juste après)
     function changed() {
       if (!st.d || !el.isConnected) return;
-      if (st.busy || st.dirty || st.send || ['new', 'edit', 'lines', 'bank'].includes(st.view)) { st.late = true; return; }
+      if (st.busy || st.dirty || st.send || ['new', 'edit', 'lines', 'bank', 'name'].includes(st.view)) { st.late = true; return; }
       clearTimeout(changed.t);
-      changed.t = setTimeout(() => { if (!st.busy && !st.dirty && !st.send && ['one', 'list', 'ties'].includes(st.view)) load(); }, 250);
+      changed.t = setTimeout(() => { if (!st.busy && !st.dirty && !st.send && ['one', 'list', 'ties', 'cost'].includes(st.view)) load(); }, 250);
     }
     const errorAt = (form, text) => { const p = form?.querySelector('.gp-err'); if (p) p.textContent = text; else host.toast(text); };
     async function act(run, form = null) {
@@ -317,7 +353,9 @@
     }
     const debits = (q = '', id = null) => host.get(`/api/groups/debits?q=${encodeURIComponent(q)}${id ? `&id=${encodeURIComponent(id)}` : ''}`);
     const post = (what, body) => host.post('/api/groups/' + what, body);
-    const mine = async (what, body, { focus = false } = {}) => { st.v = await post(what, { id: st.id, ...body }); st.view = 'one'; draw({ focus }); };
+    const mine = async (what, body, { focus = false } = {}) => { st.v = await post(what, { id: st.id, ...body }); st.view = 'one'; st.all = false; draw({ focus }); };
+    // depuis la page d'un achat : retour au groupe
+    const home = async (what, body, said) => { await mine(what, body, { focus: true }); host.moved?.('one'); host.toast(said); };
 
     const tied = (body) => act(async () => { st.t = await post('transfers', body); draw(); if (body.undo) host.toast('Annulé.'); });
 
@@ -337,14 +375,24 @@
       drop: (b) => act(() => mine('drop', { line: b.dataset.line })),
       ok: (b) => act(() => mine('settled', { who: b.dataset.who })),
       unok: (b) => act(() => mine('settled', { who: b.dataset.who, on: false })),
-      allok: () => act(async () => { await mine('settled', { who: 'all' }, { focus: true }); host.toast('C\'est réglé.'); }),
+      allok: () => { st.all = true; draw(); $('.gp-all-q button')?.focus(); },
+      noall: () => { st.all = false; draw(); $('[data-gp="allok"]')?.focus(); },
+      allyes: () => act(async () => { await mine('settled', { who: 'all' }, { focus: true }); host.toast('C\'est réglé.'); }),
+      cost: (b) => go('cost', { cost: b.dataset.id }),
+      paid: (b) => act(() => home('settled', { cost: b.dataset.id }, 'Cet achat est réglé. Le reste ne bouge pas.')),
+      unpaid: (b) => act(() => home('settled', { cost: b.dataset.id, who: b.dataset.who || undefined, on: false }, 'Noté : ce n\'est pas encore réglé.')),
       reopen: () => act(() => mine('settled', { who: 'all', on: false }, { focus: true })),
       shelve: () => act(async () => { await post('save', { id: st.id, archived: true }); await open(null); }),
       unshelve: () => act(async () => { await mine('save', { archived: false }, { focus: true }); host.moved?.('one'); }),
       reread: () => act(async () => { for (const s of st.v.sources.filter((x) => x.kind === 'tricount')) await host.post('/api/tricount/refresh', { id: s.id }); await load(); host.toast('Relu.'); }),
       bank: () => act(async () => { st.q = ''; st.debits = await debits('', st.id); go('bank'); }),
-      take: (b) => act(async () => { await mine('link', { ref: b.dataset.ref, cost: $('[name="cost"]')?.value || undefined, label: $('[name="label"]')?.value }, { focus: true }); host.moved?.('one'); }),
-      op: (b) => { const dr = st.draft; const row = dr.debits.rows.find((x) => x.ref === b.dataset.ref); if (dr.ops[row.ref]) delete dr.ops[row.ref]; else dr.ops[row.ref] = row; b.setAttribute('aria-pressed', String(Boolean(dr.ops[row.ref]))); },
+      tobank: () => go('bank'),
+      take: (b) => {
+        const cost = $('[name="cost"]')?.value;
+        if (!cost) { go('name', { took: st.debits.rows.find((x) => x.ref === b.dataset.ref) }); return; }
+        act(async () => { await mine('link', { ref: b.dataset.ref, cost }, { focus: true }); host.moved?.('one'); });
+      },
+      op: (b) => { const dr = st.draft; const row = dr.debits.rows.find((x) => x.ref === b.dataset.ref); if (dr.ops[row.ref]) delete dr.ops[row.ref]; else dr.ops[row.ref] = row; b.setAttribute('aria-pressed', String(Boolean(dr.ops[row.ref]))); const i = $('[name="label"]'); if (dr.ops[row.ref] && i && !i.value.trim()) i.value = row.memo || ''; },
       remove: () => act(async () => { await post('remove', { id: st.id }); await open(null); }),
       edit: () => go('edit'),
       lines: (b) => act(async () => { const l = await host.get(`/api/groups/lines?id=${encodeURIComponent(st.id)}&list=${encodeURIComponent(b.dataset.id)}`); go('lines', { l }); }),
@@ -358,7 +406,7 @@
       addname: () => { if (addName($('[name="person"]').value)) draw({ focus: true }); },
       addknown: (b) => { if (addName(b.dataset.v, b.dataset.who)) draw({ focus: true }); },
       unname: (b) => { st.draft.people = st.draft.people.filter((p) => p.name !== b.dataset.v); draw({ focus: true }); },
-      nototal: () => { st.draft.total = ''; st.draft.ops = {}; act(create, $('form')); },
+      nototal: () => { st.draft.total = ''; st.draft.label = ''; st.draft.ops = {}; act(create, $('form')); },
     };
     function addName(raw, who = undefined) {
       let ok = false;
@@ -370,10 +418,10 @@
       }
       return ok;
     }
-    function keep() { for (const k of ['name', 'total']) { const i = $(`[name="${k}"]`); if (i) st.draft[k] = i.value.trim(); } }
+    function keep() { for (const k of ['name', 'label', 'total']) { const i = $(`[name="${k}"]`); if (i) st.draft[k] = i.value.trim(); } }
     async function create() {
       const dr = st.draft;
-      const v = await post('new', { name: dr.name, lists: dr.lists, people: dr.people, total: dr.total, ops: Object.keys(dr.ops) });
+      const v = await post('new', { name: dr.name, lists: dr.lists, people: dr.people, label: dr.label, total: dr.total, ops: Object.keys(dr.ops) });
       const some = Object.keys(dr.lists).find((k) => dr.lists[k] === 'some');
       Object.assign(st, { v, id: v.id, draft: null });
       if (some) { st.l = await host.get(`/api/groups/lines?id=${encodeURIComponent(v.id)}&list=${encodeURIComponent(some)}`); go('lines'); } else go('one');
@@ -388,6 +436,7 @@
           if (typed) { if (addName(typed)) draw({ focus: true }); return null; }
           if (!dr.people.length && !membersOf(dr, st.d, 'all').length && !Object.keys(dr.lists).length) return errorAt(f, 'Ajoute au moins une personne.');
         }
+        if (dr.step === 'total' && !dr.label && (dr.total || Object.keys(dr.ops).length)) { errorAt(f, 'Dis ce que c\'est.'); $('[name="label"]').focus(); return null; }
         const list = steps(dr, st.d);
         const next = list[list.indexOf(dr.step) + 1];
         if (next === 'total' && !dr.debits) return act(async () => { dr.debits = await debits().catch(() => null); dr.step = next; draw({ focus: true }); }, f);
@@ -396,11 +445,13 @@
       },
       back: (f, d) => act(() => mine('note', { kind: 'back', who: f.dataset.who, amount: d.get('amount'), date: d.get('date'), out: Boolean(d.get('out')) }), f),
       pay: (f, d) => act(async () => { await mine('note', { kind: 'pay', cost: d.get('cost') || undefined, label: d.get('label'), total: d.get('total'), by: d.get('by') || 'me', amount: d.get('amount'), date: d.get('date') }); $('[data-k="pay"]').open = false; }, f),
+      take: (f, d) => act(async () => { await mine('link', { ref: f.dataset.ref, label: d.get('label'), total: d.get('total') }, { focus: true }); host.moved?.('one'); }, f),
+      cost: (f, d) => act(() => home('save', { costs: [{ id: f.dataset.id, label: d.get('label'), total: d.get('total') }] }, 'Achat corrigé.'), f),
       lines: (f, d) => act(async () => { await mine('lines', { list: f.dataset.list, all: Boolean(d.get('all')), keys: d.getAll('k') }, { focus: true }); host.moved?.('one'); }, f),
       save: (f) => act(async () => {
         const val = (box, k) => box.querySelector(`[name="${k}"]`).value;
         const people = [...f.querySelectorAll('.gp-er')].map((r) => ({ id: r.dataset.id || undefined, name: val(r, 'pname'), parts: val(r, 'parts') })).filter((p) => p.name.trim());
-        await mine('save', { name: val(f, 'name'), start: val(f, 'start'), end: val(f, 'end'), people, costs: [...f.querySelectorAll('.gp-cost')].map((c) => ({ id: c.dataset.id, label: val(c, 'label'), total: val(c, 'total') })) }, { focus: true });
+        await mine('save', { name: val(f, 'name'), start: val(f, 'start'), end: val(f, 'end'), people }, { focus: true });
         host.moved?.('one');
       }, f),
       send: (f, d) => act(async () => {
@@ -440,7 +491,7 @@
     });
     el.addEventListener('submit', (e) => { const f = e.target.closest('form[data-form]'); if (!f) return; e.preventDefault(); forms[f.dataset.form](f, new FormData(f)); });
     el.addEventListener('input', (e) => {
-      if (e.target.name !== 'find') { if (e.target.closest('form')) st.dirty = true; return; }
+      if (e.target.name !== 'find') { const f = e.target.closest('form'); if (f) { st.dirty = true; errorAt(f, ''); } return; }
       // chercher sur le compte : seule la liste change, la saisie reste
       const q = e.target.value;
       clearTimeout(st.find);
@@ -460,13 +511,13 @@
     el.addEventListener('change', (e) => {
       const t = e.target;
       if (t.dataset.gp === 'month') { const i = t.closest('form').querySelector('[name="date"]'); const v = i.value || today(); i.max = t.checked ? today().slice(0, 7) : today(); i.type = t.checked ? 'month' : 'date'; i.value = t.checked ? v.slice(0, 7) : v.length === 7 ? `${v}-01` : v; }
-      if (t.dataset.gp === 'cost') t.closest('form, .gp-tile').querySelector('.gp-new').hidden = Boolean(t.value);
+      if (t.dataset.gp === 'cost') { const more = t.closest('form, .gp-tile').querySelector('.gp-new'); if (more) more.hidden = Boolean(t.value); }
       if (t.dataset.gp === 'all') for (const k of el.querySelectorAll('[name="k"]:not(:disabled)')) k.checked = t.checked;
       if (t.name === 'k' && !t.checked) $('[name="all"]').checked = false;
       if (t.name === 'parts') t.nextElementSibling.textContent = Number(t.value) > 1 ? 'parts' : 'part';
     });
     // le geste Retour du téléphone : une vue en arrière ; false : déjà sur la liste
-    const back = () => { if (st.view === 'list') return false; if (['edit', 'lines', 'bank'].includes(st.view)) { go('one'); load(); } else open(null); return true; };
+    const back = () => { if (st.view === 'list') return false; if (st.view === 'name') go('bank'); else if (['edit', 'lines', 'bank', 'cost'].includes(st.view)) { go('one'); load(); } else open(null); return true; };
     // le cadre redonne l'élément (onglet rouvert, dépense ajoutée ailleurs) : la page et la saisie en cours restent
     const again = () => { if (!st.d || !el.firstElementChild) return open(st.view === 'new' ? null : st.id, { focus: false }); changed(); return Promise.resolve(); };
     return { open, again, changed, back, view: () => st.view };
