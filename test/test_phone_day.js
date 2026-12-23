@@ -110,6 +110,29 @@ const EMPTY = { today: TD, open: 0, calendars: 0, writable: [], projects: [], re
   const says = (m, sel, re) => m.waitForFunction(([s, r]) => new RegExp(r).test(document.querySelector(s)?.textContent || ''), [sel, re.source]).catch(async () => { throw new Error(`« ${re.source} » attendu dans ${sel} : ${await m.textContent(sel).catch(() => 'absent')}`); });
   const snap = async (m, name) => { if (shots) { await m.waitForTimeout(150); await m.screenshot({ path: path.join(shots, `${name}.png`) }); } };
 
+  // un vrai doigt (Chromium le voit comme l'écran tactile) : de from, par des points [dx, dy] ; keep : il reste posé
+  async function finger(m, from, moves, { keep = false } = {}) {
+    m.cdp ||= await m.context().newCDPSession(m);
+    const send = (type, p) => m.cdp.send('Input.dispatchTouchEvent', { type, touchPoints: p ? [{ x: p[0], y: p[1] }] : [] });
+    await send('touchStart', from);
+    let at = [0, 0];
+    for (const to of moves) {
+      for (let i = 1; i <= 8; i++) await send('touchMove', [from[0] + at[0] + ((to[0] - at[0]) * i) / 8, from[1] + at[1] + ((to[1] - at[1]) * i) / 8]);
+      at = to;
+    }
+    if (!keep) await send('touchEnd');
+    return () => send('touchEnd');
+  }
+  // le milieu d'une ligne, à x du bord gauche
+  const spot = async (m, text, x = 180) => { await row(m, text).evaluate((e) => e.scrollIntoView({ block: 'center' })); const b = await row(m, text).boundingBox(); return [x, b.y + b.height / 2]; };
+  const still = async (m, text, why) => { // la ligne est là, à sa place, rien ne part
+    await m.waitForTimeout(150);
+    assert.strictEqual(await row(m, text).count(), 1, why);
+    assert.strictEqual(await m.locator('#day .swdel').count(), 0, why + ' : le rouge est parti');
+    assert.ok(await row(m, text).locator('.t').evaluate((e) => ['none', 'matrix(1, 0, 0, 1, 0, 0)'].includes(getComputedStyle(e).transform)), why + ' : revenue à sa place');
+    assert.ok(await m.locator('#mundo').isHidden(), why + ' : rien n\'est supprimé');
+  };
+
   const scenes = {
     async 'la journée : l\'en-tête, l\'ordre et les textes'() {
       const m = await open({ fix: DAY() });
@@ -279,6 +302,128 @@ const EMPTY = { today: TD, open: 0, calendars: 0, writable: [], projects: [], re
       await says(m, '#mundo', /Laver/);
       await m.evaluate(() => window.dispatchEvent(new Event('pagehide')));
       await until(() => !note().includes('Laver la voiture'), 'partie avec la page');
+    },
+    async 'glisser une tâche vers la droite : supprimée, « Annuler » la remet'() {
+      const m = await open();
+      const up = await finger(m, await spot(m, 'Ranger'), [[90, 4]], { keep: true });
+      await m.waitForSelector('#day .swdel');
+      assert.match(await m.innerText('#day .swdel'), /Supprimer/);
+      assert.ok(await m.$eval('#day', (e) => e.scrollWidth <= e.clientWidth), 'la page ne glisse pas de côté');
+      await up();
+      await still(m, 'Ranger', 'pas assez loin');
+      assert.ok(await m.locator('#daySheet').isHidden(), 'la feuille ne s\'ouvre pas');
+      await finger(m, await spot(m, 'Ranger'), [[190, 4], [60, 4]]);
+      await still(m, 'Ranger', 'ramenée avant de lâcher');
+      await finger(m, await spot(m, 'Ranger'), [[190, 6]]);
+      await says(m, '#mundo', /Tâche supprimée.*Ranger/);
+      assert.strictEqual(await row(m, 'Ranger').count(), 0);
+      assert.ok(note().includes('Ranger'), 'rien d\'écrit avant cinq secondes');
+      await m.tap('#mundoBack');
+      await still(m, 'Ranger', 'annulée');
+      await finger(m, await spot(m, 'Ranger'), [[190, 6]]);
+      await until(() => !note().includes('Ranger'), 'supprimée après le délai');
+      await m.waitForSelector('#mundo', { state: 'hidden' });
+      assert.strictEqual(await m.locator('#day .swdel').count(), 0);
+    },
+    async 'glisser une tâche changée ailleurs : dit, rien n\'est perdu'() {
+      fs.appendFileSync(file, `- [ ] Rendre le livre 📅 ${dayN(0)}\n`);
+      const m = await open();
+      await row(m, 'Rendre le livre').waitFor({ timeout: 15000 });
+      await finger(m, await spot(m, 'Rendre le livre'), [[190, 0]]);
+      await says(m, '#mundo', /Tâche supprimée/);
+      const lines = note().split('\n');
+      const at = lines.findIndex((l) => l.includes('Rendre le livre'));
+      const r = await fetch(url + '/api/tasks/due', { method: 'POST', headers: { 'X-Cortex': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ note: 'Tâches', line: at, raw: lines[at], due: dayN(1) }) });
+      assert.strictEqual(r.status, 200);
+      await m.waitForFunction(() => /Pas supprimée\..*La tâche a changé ailleurs/.test(document.querySelector('#mundo').textContent), null, { timeout: 12000 });
+      assert.ok(note().includes(`Rendre le livre 📅 ${dayN(1)}`), 'la note garde la tâche');
+      await row(m, 'Rendre le livre').waitFor();
+    },
+    async 'glisser : ni en défilant, ni depuis le bord, ni la case, ni vers la gauche, ni un rendez-vous'() {
+      const d = DAY();
+      for (let i = 0; i < 12; i++) d.tasks.push(task('Sans jour ' + i, null));
+      const m = await open({ fix: d });
+      const top = () => m.$eval('#day', (e) => e.scrollTop);
+      let reads = 0;
+      m.on('request', (r) => { if (/\/api\/dashboard/.test(r.url())) reads++; });
+      await finger(m, await spot(m, 'Appeler mamie', 20), [[250, 0]]);
+      await still(m, 'Appeler mamie', 'depuis le bord : le Retour de Safari');
+      await finger(m, await spot(m, 'Appeler mamie'), [[-170, 0]]);
+      await still(m, 'Appeler mamie', 'vers la gauche');
+      const box = await row(m, 'Appeler mamie').locator('.c-ck').boundingBox();
+      await finger(m, [box.x + 12, box.y + 12], [[200, 0]]);
+      await still(m, 'Appeler mamie', 'depuis la case');
+      assert.ok(!(await row(m, 'Appeler mamie').locator('.c-ck').isChecked()));
+      await finger(m, await spot(m, 'Kiné'), [[190, 0]]);
+      await still(m, 'Kiné', 'un rendez-vous');
+      // le défilement, même s'il part ensuite de côté
+      await m.$eval('#day', (e) => { e.scrollTop = 0; });
+      await finger(m, await spot(m, 'Appeler mamie'), [[4, -160], [190, -170]]);
+      assert.ok(await top() > 60, 'la page a défilé');
+      await still(m, 'Appeler mamie', 'en défilant');
+      // tirer pour relire, puis de côté
+      await m.$eval('#day', (e) => { e.scrollTop = 0; });
+      reads = 0;
+      await finger(m, await spot(m, 'Résilier'), [[3, 120], [190, 125]]);
+      await until(() => reads === 1, 'la journée relue');
+      await still(m, 'Résilier', 'en tirant pour relire');
+      // et une tâche glissée en biais ne relit rien
+      reads = 0;
+      await finger(m, await spot(m, 'Résilier'), [[60, 8], [70, 140]]);
+      await still(m, 'Résilier', 'en biais');
+      assert.strictEqual(reads, 0);
+      // un toucher ouvre la feuille, la case coche
+      const [x, y] = await spot(m, 'Appeler mamie');
+      await m.touchscreen.tap(x, y);
+      await m.waitForSelector('#daySheet:not([hidden])');
+      assert.ok(await act(m, 'Supprimer').isEnabled(), 'la feuille garde « Supprimer »');
+      await m.goBack(); await shut(m);
+      // en retard, un autre jour, sans date
+      for (const t of ['Envoyer le dossier', 'Expression écrite', 'Sans jour 3']) {
+        await finger(m, await spot(m, t), [[190, 0]]);
+        await m.waitForFunction((k) => document.querySelector('#mundo:not([hidden])')?.textContent.includes(k) && ![...document.querySelectorAll('#day .trow')].some((r) => r.textContent.includes(k)), t).catch(async () => { throw new Error(`${t} : ${await m.textContent('#mundo')} ; ${JSON.stringify(await row(m, t).boundingBox())}`); });
+      }
+      // l'écran relu sous le doigt : la ligne reste sous lui
+      const up = await finger(m, await spot(m, 'Payer la cotisation'), [[100, 0]], { keep: true });
+      await m.evaluate(() => loadDay());
+      await m.waitForTimeout(200);
+      assert.strictEqual(await m.locator('#day .swdel').count(), 1);
+      await up();
+      await m.waitForTimeout(150);
+      assert.strictEqual(await row(m, 'Payer la cotisation').count(), 1);
+      // Cortex injoignable : rien ne s'écrit, le geste non plus
+      m.fix = 'down';
+      await m.evaluate(() => loadDay());
+      await m.waitForSelector('#day .dsay .c-say');
+      await finger(m, await spot(m, 'Appeler mamie'), [[190, 0]]);
+      await m.waitForTimeout(150);
+      assert.strictEqual(await row(m, 'Appeler mamie').count(), 1, 'injoignable');
+    },
+    async 'glisser, avec les animations : deux de suite, sans attendre'() {
+      const m = await open({ fix: DAY(), more: { reducedMotion: 'no-preference' } });
+      await m.waitForTimeout(1500); // la page s'est posée
+      const gone = (t) => m.waitForFunction((k) => ![...document.querySelectorAll('#day .trow')].some((r) => r.textContent.includes(k)), t);
+      await finger(m, await spot(m, 'Appeler mamie'), [[80, 0]]);
+      await m.waitForFunction(() => !document.querySelector('#day .swdel'));
+      await still(m, 'Appeler mamie', 'revenue en glissant');
+      await m.$eval('#day', (e) => { e.scrollTop = 0; });
+      const [first, next] = await Promise.all(['Exercices 12', 'Résilier'].map(async (t) => { const b = await row(m, t).boundingBox(); return [180, b.y + b.height / 2]; }));
+      await finger(m, first, [[190, 0]]);
+      await finger(m, next, [[190, 0]]); // la première n'a pas fini de partir
+      await gone('Exercices 12'); await gone('Résilier');
+      await until(() => m.sent.filter(([p]) => p === '/api/tasks/remove').length === 2, 'les deux partent');
+    },
+    async 'glisser : le rouge sous la ligne, clair et sombre'() {
+      for (const scheme of ['light', 'dark']) {
+        const m = await open({ fix: DAY(), scheme });
+        for (const [dx, name] of [[110, 'court'], [190, 'loin']]) {
+          const up = await finger(m, await spot(m, 'Exercices 12', 150), [[dx, 0]], { keep: true });
+          assert.strictEqual(await m.locator('#day .swdel.far').count(), name === 'loin' ? 1 : 0);
+          await snap(m, `jour-glisser-${name}-${scheme}`);
+          if (name === 'court') await up(); else await m.cdp.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] });
+          await still(m, 'Exercices 12', 'un geste annulé par le téléphone ne supprime rien');
+        }
+      }
     },
     async 'un rendez-vous : l\'heure, le titre, supprimer'() {
       const m = await open();
