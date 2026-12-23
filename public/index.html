@@ -70,25 +70,15 @@
       <div class="c-tabs side-switch" id="sideTabs" role="tablist" aria-label="Notes">
         <button type="button" role="tab" data-side="files" aria-selected="true" aria-controls="viewFiles">Dossiers</button>
         <button type="button" role="tab" data-side="journal" aria-selected="false" aria-controls="viewJournal" tabindex="-1">Journal</button>
+        <span class="side-acts" role="presentation"><button type="button" id="btnNew" class="c-ib" title="Nouvelle note" aria-label="Nouvelle note"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><button type="button" id="btnTreeMore" class="c-ib" title="Dossiers, filtre, carte, corbeille" aria-label="Plus : nouveau dossier, filtrer, replier, carte, corbeille" aria-haspopup="menu" aria-expanded="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 12h.01M12 12h.01M18.5 12h.01" stroke-width="2.6"/></svg></button></span>
+        <button id="btnGraph" class="hidden"></button><!-- Ctrl+G et le menu de l'application -->
       </div>
       <div class="view" id="viewFiles">
-        <div class="view-head">
-          <button id="spaceBack" class="head-btn hidden" title="Remonter">‹</button>
-          <span id="spaceTitle" class="view-title" tabindex="-1">Notes</span>
-          <div class="view-actions">
-            <button id="btnGraph" class="head-btn" title="Carte du cerveau : tes notes et leurs liens (Ctrl+G)" aria-label="Carte du cerveau"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.4 7a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0-3.2 0M15.4 5a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0-3.2 0M9.8 13a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0-4.4 0M3.6 18a1.4 1.4 0 1 0 2.8 0a1.4 1.4 0 1 0-2.8 0M17.4 17a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0-3.2 0M7.3 8l3.3 3.6M15.9 6.3l-2.8 4.8M10.5 14.4 6.2 17.2M14 14.2l3.6 2"/></svg></button>
-            <button id="btnVolumes" class="head-btn" title="Dossiers branchés : OneDrive, disques, autres dossiers"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="6" rx="1.5"/><rect x="3" y="13" width="18" height="6" rx="1.5"/><path d="M7 8h.01M7 16h.01"/></svg></button>
-            <button id="btnFind" class="head-btn" title="Chercher un dossier ou une note ici (Ctrl+Alt+F)"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5.5 5.5"/></svg></button>
-            <button id="btnNew" class="head-btn" title="Nouvelle note (Ctrl+N)"><svg viewBox="0 0 24 24"><path d="M13 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9z"/><path d="M12 11v6M9 14h6"/></svg></button>
-            <button id="btnNewFolder" class="head-btn" title="Nouveau dossier"><svg viewBox="0 0 24 24"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2h8.5A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/><path d="M12 10v6M9 13h6"/></svg></button>
-            <button id="btnCollapse" class="head-btn" title="Tout replier"><svg viewBox="0 0 24 24"><path d="m8 10 4-4 4 4M8 18l4-4 4 4"/></svg></button>
-          </div>
-        </div>
+        <div class="side-path"><button type="button" id="spaceBack" class="c-ib hidden" title="Remonter d'un dossier" aria-label="Remonter d'un dossier"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6.5 9 12l5.5 5.5"/></svg></button><span id="spaceTitle" tabindex="-1">Notes</span></div>
         <button id="conflictBar" class="conflict-bar hidden" title="Une note a été modifiée sur deux PC en même temps"></button>
-        <div id="findRow" class="find-row hidden"><input id="findInput" placeholder="Filtrer dossiers et notes…" autocomplete="off"></div>
+        <div id="findRow" class="find-row hidden"><input id="findInput" placeholder="Filtrer dossiers et notes…" aria-label="Filtrer dossiers et notes" autocomplete="off"></div>
         <div id="findResults" class="find-results hidden"></div>
-        <div id="spaces" class="spaces"></div>
-        <div id="tree" class="tree hidden"></div>
+        <div id="tree" class="tree" role="tree" aria-label="Dossiers et notes : flèches pour se déplacer, Entrée ouvre, F2 renomme"><span class="c-sk"></span><span class="c-sk"></span><span class="c-sk"></span></div>
       </div>
 
       <div class="view hidden" id="viewSearch">
@@ -107,15 +97,13 @@
       </div>
 
       <div class="view hidden" id="viewJournal">
-        <div class="view-head">
-          <span class="view-title" id="journalTitle" tabindex="-1">Journal</span>
-          <div class="view-actions"><button id="calToday" class="head-btn cal-today" title="Revenir à aujourd'hui">Aujourd'hui</button></div>
-        </div>
+        <span class="c-sr" id="journalTitle" tabindex="-1">Journal</span>
         <div class="cal">
           <div class="cal-nav">
-            <button id="calPrev" class="head-btn" title="Mois précédent" aria-label="Mois précédent">‹</button>
-            <span id="calMonth" class="cal-month" aria-live="polite"></span>
-            <button id="calNext" class="head-btn" title="Mois suivant" aria-label="Mois suivant">›</button>
+            <span id="calMonth" class="cal-month c-grow" aria-live="polite"></span>
+            <button type="button" id="calToday" class="c-b text hidden">Aujourd'hui</button>
+            <button type="button" id="calPrev" class="c-ib" title="Mois précédent" aria-label="Mois précédent"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6.5 9 12l5.5 5.5"/></svg></button>
+            <button type="button" id="calNext" class="c-ib" title="Mois suivant" aria-label="Mois suivant"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6.5 15 12l-5.5 5.5"/></svg></button>
           </div>
           <div id="calGrid" class="cal-grid" role="group" aria-label="Calendrier des notes du jour : les flèches changent de jour, Page précédente et Page suivante de mois, Ctrl+clic ouvre à côté"></div>
           <div id="calAsk" class="cal-ask hidden" role="alertdialog" aria-labelledby="calAskText"><span id="calAskText"></span><span class="cal-ask-btns"><button type="button" class="link-btn" id="calAskNo">Annuler</button><button type="button" class="btn-primary" id="calAskYes">Créer</button></span></div>
@@ -132,13 +120,11 @@
 
       <!-- Obsidian-like vault switcher -->
       <div class="side-bottom">
-        <button id="vaultBtn" class="vault-btn" title="Changer de dossier de notes, brancher un dossier">
+        <button type="button" id="vaultBtn" class="vault-btn" aria-haspopup="menu" aria-expanded="false" title="Changer de dossier de notes, brancher un dossier">
           <span class="vault-ico"></span><span id="vaultName" class="vault-name">Cortex</span>
           <svg class="chev" viewBox="0 0 24 24"><path d="m8 9 4-4 4 4M8 15l4 4 4-4"/></svg>
         </button>
-        <button id="btnManage" class="head-btn" title="Gérer les dossiers du cerveau (Ctrl+Shift+M)"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
       </div>
-      <div id="vaultMenu" class="vault-menu hidden"></div>
     </aside>
 
     <main class="main">
@@ -150,10 +136,9 @@
       </div>
       <div class="tabbar hidden" id="tabBar">
         <div class="tabs" id="tabList" role="tablist" aria-label="Onglets ouverts"></div>
-        <div class="seg" id="modeSeg" title="Écrire, lire, ou les deux côte à côte (Ctrl+E)">
-          <button data-mode="edit">Écrire</button><button data-mode="split">Les deux</button><button data-mode="read">Lire</button>
+        <div class="c-tabs" id="modeSeg" role="group" aria-label="Écrire ou lire (Ctrl+E)">
+          <button type="button" data-mode="edit">Écrire</button><button type="button" data-mode="split">Les deux</button><button type="button" data-mode="read">Lire</button>
         </div>
-        <button id="btnPanel" class="icon-btn" title="Liens, plan et propriétés de la note (Ctrl+L)" aria-label="Liens, plan et propriétés" aria-expanded="false" aria-controls="rightPanel"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M14.5 4.5v15"/></svg></button>
       </div>
 
       <div class="stage">
@@ -163,19 +148,27 @@
         <div class="note-head">
           <div class="note-title-wrap">
             <span id="crumb" class="crumb"></span>
-            <input id="title" class="title" spellcheck="false" title="Renommer (Entrée)">
+            <input id="title" class="title" spellcheck="false" title="Renommer (Entrée)" aria-label="Nom de la note">
+            <span id="pdfInfo" class="pdf-info of-pdf"></span><span id="docInfo" class="pdf-info of-doc"></span>
           </div>
           <div class="note-actions">
             <span id="sbWords" class="words"></span>
-            <span id="saveState" class="save-state"></span>
-            <button id="btnReview" class="btn-ghost small review-btn hidden" title="Réviser ce document : un résumé, puis des fiches de révision préparées par l'assistant">Réviser</button>
-            <button id="btnQuiz" class="btn-ghost small review-btn hidden" title="L'assistant te pose 5 questions sur ce document">Interroge-moi</button>
-            <button id="btnBrain" class="icon-btn small" title="Voir cette note sur la carte" aria-label="Voir cette note sur la carte"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="7" r="1.6"/><circle cx="17" cy="5" r="1.6"/><circle cx="12" cy="13" r="2.2"/><circle cx="19" cy="17.5" r="1.6"/><path d="M7.2 8.2l3.2 3.3M16 6.4l-2.7 4.7M14 14.1l3.5 2.4"/></svg></button>
-            <button id="btnHistory" class="icon-btn small" title="Historique des versions (Ctrl+Shift+H)" aria-label="Historique des versions"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.5-5.8L4 8.5"/><path d="M4 4.2v4.3h4.3"/><path d="M12 8v4.2l2.8 1.8"/></svg></button>
-            <button id="btnFormat" class="icon-btn small" title="Barre de mise en forme" aria-label="Barre de mise en forme">Aa</button>
-            <button id="btnCopy" class="icon-btn small" title="Copier la note (mise en forme pour HackerOne, YesWeHack, Intigriti)" aria-label="Copier la note"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5v-2a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2"/></svg></button>
-            <button id="btnPrint" class="icon-btn small" title="Exporter en PDF" aria-label="Exporter en PDF"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/></svg></button>
-            <button id="btnDelete" class="icon-btn small danger" title="Supprimer (la note va dans la corbeille)" aria-label="Supprimer la note"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 7h15M9.5 7V5.2a1.2 1.2 0 0 1 1.2-1.2h2.6a1.2 1.2 0 0 1 1.2 1.2V7M6.5 7l.8 11.1a1.6 1.6 0 0 0 1.6 1.4h6.2a1.6 1.6 0 0 0 1.6-1.4L17.5 7M10 11v5M14 11v5"/></svg></button>
+            <span id="saveState" class="save-state" role="status"></span>
+            <span id="docSave" class="doc-save of-doc"></span>
+            <button type="button" id="pdfOcr" class="c-b of-pdf hidden" title="Lire le texte des pages scannées, sur ce PC : rien n'est envoyé">Reconnaître le texte (sur ce PC)</button>
+            <button type="button" id="docView" class="c-b of-doc hidden" title="Voir le classeur comme Excel l'imprimerait (graphiques, mise en page)">Aperçu</button>
+            <button type="button" id="docEdit" class="c-b of-doc hidden" title="Modifier ce fichier dans Cortex">Modifier</button>
+            <button type="button" id="docSaveNow" class="c-b of-doc hidden" title="Enregistrer (Ctrl+S)">Enregistrer</button>
+            <button type="button" id="docEditDone" class="c-b of-doc hidden" title="Enregistrer et revenir à l'aperçu">Fermer l'éditeur</button>
+            <button type="button" id="btnReview" class="c-b hidden" title="Réviser ce document : un résumé, puis des fiches de révision préparées par l'assistant">Réviser</button>
+            <button type="button" id="btnPanel" class="c-ib" title="Plan, liens et propriétés (Ctrl+L)" aria-label="Plan, liens et propriétés" aria-expanded="false" aria-controls="rightPanel"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM14.5 5v14"/></svg></button>
+            <button type="button" id="btnNoteMore" class="c-ib" title="Autres gestes" aria-label="Plus : historique, PDF, copier, carte, renommer, supprimer" aria-haspopup="menu" aria-expanded="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 12h.01M12 12h.01M18.5 12h.01" stroke-width="2.6"/></svg></button>
+            <!-- les gestes du menu ⋯ (public/app/notes-menus.js) ; data-of : seulement quand ce volet est ouvert -->
+            <div id="noteCmds" hidden>
+              <button id="btnQuiz" class="hidden"></button><button id="btnBrain"></button><button id="btnHistory"></button><button id="btnCopy"></button><button id="btnPrint"></button><button id="btnDelete"></button>
+              <button id="pdfHistory" data-of="pdf"></button><button id="pdfAsk" data-of="pdf"></button><button id="pdfReveal" data-of="pdf"></button>
+              <button id="docHistory" data-of="doc" class="hidden"></button><button id="docExport" data-of="doc" class="hidden"></button><button id="docAsk" data-of="doc"></button><button id="docOpen" data-of="doc" class="hidden"></button><button id="docReveal" data-of="doc"></button><button id="docEditAbout" data-of="doc" class="hidden"></button>
+            </div>
           </div>
         </div>
         <!-- un mail ouvert : ses gestes (public/app/mails.js) -->
@@ -190,23 +183,19 @@
         </div>
         <!-- la note n'a pas pu s'écrire, ou un autre PC l'a changée (drawBand de public/app/editor.js) -->
         <div id="noteBand" class="note-band" role="status"></div>
-        <div class="toolbar hidden" id="toolbar">
-          <button data-fmt="h2" title="Titre">H</button>
-          <button data-fmt="bold" title="Gras (Ctrl+B)"><b>B</b></button>
-          <button data-fmt="italic" title="Italique (Ctrl+I)"><i>I</i></button>
-          <button data-fmt="code" title="Code">`</button>
-          <button data-fmt="codeblock" title="Bloc de code">{ }</button>
-          <button data-fmt="link" title="Lien (Ctrl+K)">[[ ]]</button>
-          <button data-fmt="task" title="Case à cocher">☐</button>
-          <button data-fmt="table" title="Tableau">▦</button>
-          <button data-fmt="query" title="Liste automatique : un bloc qui montre, à jour, les tâches pas faites, les notes d'un dossier… (voir l'aide du README)">Liste auto</button>
-          <span class="sep"></span>
-          <button data-fmt="callout:note" title="Encadré note">Note</button>
-          <button data-fmt="callout:warning" title="Attention">⚠</button>
-          <button data-fmt="callout:critical" class="sev critical" title="Critical">Crit</button>
-          <button data-fmt="callout:high" class="sev high" title="High">High</button>
-          <button data-fmt="callout:medium" class="sev medium" title="Medium">Med</button>
-          <button data-fmt="callout:low" class="sev low" title="Low">Low</button>
+        <div class="toolbar hidden" id="toolbar" role="toolbar" aria-label="Mise en forme">
+          <button type="button" data-fmt="h2" title="Titre" aria-label="Titre"><b>H</b></button>
+          <button type="button" data-fmt="bold" title="Gras (Ctrl+B)" aria-label="Gras"><b>B</b></button>
+          <button type="button" data-fmt="italic" title="Italique (Ctrl+I)" aria-label="Italique"><i>I</i></button>
+          <button type="button" data-fmt="link" title="Lien vers une note (Ctrl+K)" aria-label="Lien vers une note"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3A4 4 0 0 0 13 5.3l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3A4 4 0 0 0 11 18.7l1-1"/></svg></button>
+          <button type="button" data-fmt="task" title="Case à cocher" aria-label="Case à cocher"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 4.5h15v15h-15zM8.500 12.200l2.600 2.600 4.600-5.300"/></svg></button>
+          <button type="button" data-fmt="table" title="Tableau" aria-label="Tableau"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM4 10h16M4 14.500h16M10 5v14"/></svg></button>
+          <button type="button" data-fmt="code" title="Code" aria-label="Code"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7l-5 5 5 5M15 7l5 5-5 5"/></svg></button>
+          <button type="button" data-fmt="codeblock" title="Bloc de code" aria-label="Bloc de code"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM10 9.500 7.500 12l2.500 2.500M14 9.500l2.500 2.500-2.500 2.500"/></svg></button>
+          <button type="button" data-fmt="callout:note" title="Encadré « note »" aria-label="Encadré note"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 20.5V4M6 5h11l-2.5 3.5L17 12H6"/></svg></button>
+          <button type="button" data-fmt="callout:warning" title="Encadré « attention »" aria-label="Encadré attention"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4.5 3.5 19h17zM12 10v4M12 16.5h.01"/></svg></button>
+          <button type="button" data-fmt="query" title="Liste automatique : un bloc qui montre, à jour, les tâches pas faites, les notes d'un dossier… (voir l'aide du README)">Liste auto</button>
+          <button type="button" id="btnFmtMore" title="Encadrés de sévérité, copier pour HackerOne" aria-label="Plus : encadrés de sévérité, copier pour HackerOne" aria-haspopup="menu" aria-expanded="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 12h.01M12 12h.01M18.5 12h.01" stroke-width="2.6"/></svg></button>
         </div>
         <div class="panes" id="panes">
           <div class="editor-wrap">
@@ -216,32 +205,11 @@
         </div>
         <!-- PDF notes: viewer instead of editor -->
         <div id="pdfPane" class="pdf-pane hidden">
-          <div class="pdf-bar">
-            <span id="pdfInfo" class="pdf-info"></span>
-            <button id="pdfOcr" class="btn-ghost small hidden" title="Lire le texte des pages scannées, sur ce PC : rien n'est envoyé">Reconnaître le texte (sur ce PC)</button>
-            <button id="pdfHistory" class="btn-ghost small" title="Historique des versions (Ctrl+Shift+H)">Historique</button>
-            <button id="pdfAsk" class="btn-ghost small">Demander à Claude sur ce PDF</button>
-            <button id="pdfReveal" class="head-btn" title="Ouvrir le dossier du fichier"><svg viewBox="0 0 24 24"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2h8.5A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/></svg></button>
-          </div>
           <iframe id="pdfFrame" title="PDF"></iframe>
           <div id="pdfCloud" class="doc-body hidden"></div><!-- a PDF « en ligne uniquement »: « Lire ce fichier », never loaded by itself -->
         </div>
         <!-- documents: Word (.docx) in the editor, Excel and PowerPoint in a faithful preview (PDF), the others (LibreOffice, text) as text, read-only -->
         <div id="docPane" class="pdf-pane doc-pane hidden">
-          <div class="pdf-bar">
-            <span id="docInfo" class="pdf-info"></span>
-            <span id="docSave" class="doc-save"></span>
-            <button id="docView" class="btn-ghost small hidden" title="Voir le classeur comme Excel l'imprimerait (graphiques, mise en page)">Aperçu</button>
-            <button id="docEdit" class="btn-ghost small hidden" title="Modifier ce fichier dans Cortex">Modifier</button>
-            <button id="docSaveNow" class="btn-ghost small hidden" title="Enregistrer (Ctrl+S)">Enregistrer</button>
-            <button id="docEditDone" class="btn-ghost small hidden" title="Enregistrer et revenir à l'aperçu">Fermer l'éditeur</button>
-            <button id="docEditAbout" class="head-btn hidden" title="À propos de l'éditeur" aria-label="À propos de l'éditeur"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.6v.2"/></svg></button>
-            <button id="docHistory" class="btn-ghost small hidden" title="Historique des versions (Ctrl+Shift+H)">Historique</button>
-            <button id="docExport" class="btn-ghost small hidden">Exporter en PDF</button>
-            <button id="docAsk" class="btn-ghost small">Demander à Claude</button>
-            <button id="docOpen" class="btn-ghost small">Ouvrir</button>
-            <button id="docReveal" class="head-btn" title="Ouvrir le dossier du fichier"><svg viewBox="0 0 24 24"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2h8.5A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/></svg></button>
-          </div>
           <div id="docBanner" class="doc-banner hidden">Claude modifie le document…</div>
           <div id="docPreviewBanner" class="doc-banner hidden">Mise à jour de l'aperçu…</div>
           <!-- Word editor (/vendor/docx-editor.js + .css, loaded the first time a .docx opens) -->
@@ -449,15 +417,17 @@
           <div class="bn-hint">Double-clic sur une étoile : ouvrir directement · clic sur un lien : voler vers l'étoile</div>
         </aside>
         <div class="graph-controls">
-          <input id="graphFilter" placeholder="Chercher une étoile…" autocomplete="off">
-          <label class="dchip"><input type="checkbox" id="gTags"><span>Tags</span></label>
-          <label class="dchip"><input type="checkbox" id="gGhosts"><span>Notes pas encore écrites</span></label>
-          <label class="dchip"><input type="checkbox" id="gOrphans" checked><span>Sans lien</span></label>
-          <label class="dchip"><input type="checkbox" id="gHubs" checked><span>Pages de sujet</span></label>
-          <label class="dchip"><input type="checkbox" id="g3d" checked><span>3D</span></label>
+          <input id="graphFilter" placeholder="Chercher une note…" aria-label="Chercher une note sur la carte" autocomplete="off">
+          <details id="gFilters" class="g-filters"><summary class="c-b">Filtres</summary><div role="group" aria-label="Filtres de la carte">
+            <label><input type="checkbox" class="c-ck" id="g3d" checked>En 3D</label>
+            <label><input type="checkbox" class="c-ck" id="gTags">Étiquettes</label>
+            <label><input type="checkbox" class="c-ck" id="gGhosts">Notes pas encore écrites</label>
+            <label><input type="checkbox" class="c-ck" id="gOrphans" checked>Notes sans lien</label>
+            <label><input type="checkbox" class="c-ck" id="gHubs" checked>Pages de sujet</label>
+          </div></details>
           <select id="gColor" class="hidden"><option value="folder">dossier</option></select>
-          <button id="gFit" class="icon-btn small" title="Recentrer">⊙</button>
-          <button id="gClose" class="icon-btn small" title="Fermer (Échap)">✕</button>
+          <button type="button" id="gFit" class="c-ib" title="Recentrer" aria-label="Recentrer la carte"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.500 9V4.500H9M15 4.500h4.500V9M19.500 15v4.500H15M9 19.500H4.500V15M10 12h4M12 10v4"/></svg></button>
+          <button type="button" id="gClose" class="c-ib" title="Fermer (Échap)" aria-label="Fermer la carte"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg></button>
         </div>
         <div id="graphScope" class="graph-scope"></div>
         <div id="graphLegend" class="legend"></div>
@@ -492,16 +462,16 @@
     <aside class="sidebar right" id="rightPanel" aria-label="Assistant">
 
       <div id="rpLinks" class="rp-body">
-        <div class="rp-head"><b>Dans cette note</b><button type="button" class="head-btn" data-panel-close title="Fermer (Ctrl+L)" aria-label="Fermer"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg></button></div>
-        <section><h4>Liens entrants <span id="blCount" class="count"></span></h4><div id="backlinks" class="link-list"></div></section>
-        <section><h4>Liens sortants <span id="olCount" class="count"></span></h4><div id="outlinks" class="link-list"></div></section>
+        <div class="rp-head"><b>Plan et liens</b><button type="button" class="head-btn" data-panel-close title="Fermer (Ctrl+L)" aria-label="Fermer"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg></button></div>
+        <section><h4>Dans cette note</h4><div id="outline" class="outline"></div></section>
+        <section><h4>Notes qui en parlent <span id="blCount" class="count"></span></h4><div id="backlinks" class="link-list"></div></section>
+        <section><h4>Notes citées <span id="olCount" class="count"></span></h4><div id="outlinks" class="link-list"></div></section>
         <section>
           <h4>Notes proches
-            <select id="localDepth" title="Profondeur"><option value="1">1</option><option value="2">2</option><option value="3">3</option></select>
+            <select id="localDepth" title="Jusqu'à combien de liens" aria-label="Jusqu'à combien de liens"><option value="1">1</option><option value="2">2</option><option value="3">3</option></select>
           </h4>
           <div id="localGraph" class="local-graph"></div>
         </section>
-        <section><h4>Plan</h4><div id="outline" class="outline"></div></section>
         <section><h4>Propriétés</h4><div id="props" class="props"></div></section>
       </div>
 
@@ -994,7 +964,6 @@
   </div>
 
   <div id="autocomplete" class="autocomplete hidden"></div>
-  <div id="ctxMenu" class="ctx hidden"></div>
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
   <div id="mailUndo" class="c-say" hidden><span id="mailUndoText" class="c-grow" role="status"></span><button type="button" class="c-b">Annuler</button></div>
   <div id="mailSaid" class="c-sr" role="status"></div>
@@ -1072,6 +1041,7 @@
   <script src="/app/spending.js"></script>
   <script src="/app/tricount.js"></script>
   <script src="/app/screens.js"></script>
+  <script src="/app/notes-menus.js"></script>
   <script src="/app/mails.js"></script>
   <script src="/app/boot.js"></script>
   <script src="/office-edit.js"></script>

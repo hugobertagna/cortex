@@ -281,5 +281,4 @@ async function newFolder(parent = '') {
   await loadNotes();
   toast(`Dossier « ${path.split('/').pop()} » créé`);
 }
-$('#btnNewFolder').addEventListener('click', () => newFolder());
 $('#btnDelete').addEventListener('click', () => state.current && deleteNote(state.current.id));

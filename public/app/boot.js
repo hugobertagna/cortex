@@ -17,12 +17,6 @@ function setPanel(on) {
   markPanel(); // public/app/screens.js
   if (on && state.current && store.get('rpTab', 'links') === 'links') renderLocalGraph();
 }
-$('#btnFormat').addEventListener('click', () => {
-  state.format = !state.format;
-  store.set('format', state.format);
-  $('#btnFormat').classList.toggle('active', state.format);
-  setMode(state.mode);
-});
 document.addEventListener('keydown', (e) => {
   if (e.ctrlKey && e.code === 'Backquote') { e.preventDefault(); toggleTerminal(); return; }
   if (e.target.closest && e.target.closest('#termHost')) return; // the terminal keeps its own keys (Ctrl+L, Ctrl+R, Esc...)
@@ -136,8 +130,6 @@ function connectEvents() {
 
 // ---------------- boot ----------------
 (async function boot() {
-  state.format = store.get('format', false);
-  $('#btnFormat').classList.toggle('active', state.format);
   setMode(state.mode);
   setPanel(state.panel && !panelFloats()); // over the page, it opens only when asked
   const info = await api('/api/info');

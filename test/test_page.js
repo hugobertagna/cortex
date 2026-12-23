@@ -535,7 +535,7 @@ const until = async (fn, what, ms = 5000) => {
 
     step = 'carte';
     await page.click('#sideTabs [data-side="files"]');
-    await page.click('#btnGraph');
+    await page.keyboard.press('Control+g');
     await until(() => shown('#graphView'), 'la carte');
     assert.strictEqual(await page.isChecked('#g3d'), false, 'la carte en 2D');
     await until(() => page.$('#graphCanvas canvas'), 'la carte dessinée');
@@ -580,10 +580,11 @@ const until = async (fn, what, ms = 5000) => {
     await page.keyboard.press('Control+Shift+E');
     await page.click('#tree .file[data-id="Gamma"]');
     await until(async () => (await current()) === 'Gamma', 'Gamma ouverte');
-    await page.click('#btnDelete');
+    await page.click('#btnNoteMore');
+    await page.click('#frameMenu [role=menuitem]:has-text("Supprimer")');
     await until(() => !fs.existsSync(path.join(vaultDir, 'Gamma.md')), 'Gamma à la corbeille');
     await page.click('#vaultBtn');
-    await page.click('#vaultMenu [data-act="trash"]');
+    await page.click('#frameMenu [role=menuitem]:has-text("Corbeille")');
     await until(() => shown('#trashModal'), 'la corbeille');
     await until(() => page.$('#trashList [data-restore]'), 'Gamma dans la corbeille');
     await page.click('#trashList [data-restore]');

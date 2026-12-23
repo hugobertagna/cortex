@@ -239,7 +239,8 @@ const svg = (t, wd = 1240, h = 700) => Buffer.from(`<svg xmlns="http://www.w3.or
       await page.waitForFunction(() => !aiState.busy);
       // « Interroge-moi »
       await page.evaluate(() => window.closePanel()); // l'assistant passe par-dessus la note
-      await page.click('#btnQuiz');
+      await page.click('#btnNoteMore');
+      await page.click('#frameMenu [role=menuitem]:has-text("Interroge-moi")');
       await wait(() => asked.length === 2, 'le quiz envoyé');
       assert.match(asked[1].text, /^Interroge-moi sur le document de mon cerveau dont l'id est "Cours\/Maths\/Chapitre 2.pdf"/);
       await page.waitForFunction(() => !aiState.busy);

@@ -253,6 +253,12 @@ for (const page of ['index.html', 'm.html']) {
   const scripts = pageScripts('/', page).filter((s) => !s.module);
   checked += scripts.length;
   const faults = checkLoadOrder(scripts);
+  // two scripts of a page declaring the same top-level name: the last one silently replaces the other's function
+  const seen = new Map();
+  for (const s of scripts) for (const [, name] of s.text.matchAll(/^(?:async )?(?:function\*?|const|let|class) ([\w$]+)/gm)) {
+    assert.ok(!seen.has(name) || seen.get(name) === s.file, `public/${page} : « ${name} » déclaré dans ${seen.get(name)} et dans ${s.file}`);
+    seen.set(name, s.file);
+  }
   assert.deepStrictEqual(faults, [], `public/${page} : nom utilisé au chargement avant d'exister :\n  ${faults.join('\n  ')}`);
 }
 

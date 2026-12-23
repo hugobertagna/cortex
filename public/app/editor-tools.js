@@ -9,10 +9,9 @@ function cleanForPlatform(src) {
   body = body.replace(/^>\s*\[!(\w+)\][+-]?\s*(.*)$/gm, (_, type, title) => `> **${title || type.toUpperCase()}**`);
   return body.replace(/\n{3,}/g, '\n\n').trim() + '\n';
 }
-$('#btnCopy').addEventListener('click', async () => {
-  await navigator.clipboard.writeText(cleanForPlatform($('#editor').value));
-  toast('Markdown propre copié (sans frontmatter ni [[liens]])');
-});
+$('#btnCopy').addEventListener('click', () => copyText($('#editor').value, 'Note copiée'));
+const copyForPlatform = () => copyText(cleanForPlatform($('#editor').value), 'Copié pour HackerOne, sans propriétés ni [[liens]]');
+const copyText = (text, said) => navigator.clipboard.writeText(text).then(() => toast(said), (e) => toastError(e, null, 'Pas copié : '));
 $('#btnPrint').addEventListener('click', () => {
   renderPreview();
   setTimeout(() => window.print(), 150);
@@ -61,12 +60,12 @@ $('#toolbar').addEventListener('click', (e) => {
   if (!b) return;
   const f = b.dataset.fmt;
   if (f.startsWith('callout:')) {
-    const type = f.split(':')[1];
-    const titles = { critical: 'Sévérité : Critical', high: 'Sévérité : High', medium: 'Sévérité : Medium', low: 'Sévérité : Low', note: 'Note', warning: 'Attention' };
-    return insertBlock(`> [!${type}] ${titles[type] || ''}\n> \n`);
+    return insertCallout(f.split(':')[1]);
   }
   FORMATS[f]?.();
 });
+const CALLOUTS = { critical: 'Sévérité : Critical', high: 'Sévérité : High', medium: 'Sévérité : Medium', low: 'Sévérité : Low', note: 'Note', warning: 'Attention' };
+const insertCallout = (type) => insertBlock(`> [!${type}] ${CALLOUTS[type]}\n> \n`);
 $('#editor').addEventListener('keydown', (e) => {
   if (acState.open && handleAcKey(e)) return;
   const ed = e.target;

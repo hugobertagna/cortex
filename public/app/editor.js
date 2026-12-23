@@ -66,9 +66,8 @@ async function openNote(id, { push = true, pin = false } = {}) {
 }
 function setSaveState(s) {
   const el = $('#saveState');
-  el.className = 'save-state ' + (s === 'dirty' ? 'dirty' : '');
-  el.textContent = s === 'dirty' ? '●' : s === 'saving' ? '…' : '';
-  el.title = s === 'dirty' ? 'Modifié, sauvegarde auto' : '';
+  const text = s === 'dirty' ? 'Modifiée' : s === 'saving' ? 'Enregistrement…' : 'Enregistrée';
+  if (el.textContent !== text) el.textContent = text;
 }
 // ---------- écrire la note, sans jamais perdre un texte ----------
 // Une écriture à la fois. cur.saved et cur.mtime : la version du disque dont on part ; si elle a changé (un autre PC,
@@ -188,7 +187,7 @@ function drawBand() {
   const say = (what, more, acts) => `<div class="c-say ${cur.failed ? 'bad' : ''}">${icon('warn')}<div class="c-grow"><b>${what}</b> ${more}</div><div class="nb-acts">${acts}</div></div>`;
   const b = (k, label, cls = '') => `<button type="button" class="c-b ${cls}" data-nb="${k}">${label}</button>`;
   const html = !cur ? '' : cur.clash
-    ? say('Un autre PC a changé cette note au même endroit que toi.', `Rien n'est écrasé : choisis. Le texte laissé de côté reste dans l'historique.<details><summary>Voir l'autre version</summary><pre>${cfPre(cur.clash.saved, $('#editor').value)}</pre></details>`, b('mine', 'Garder mon texte') + b('theirs', 'Prendre l\'autre') + b('both', 'Garder les deux', 'main'))
+    ? say('Cette note a changé ailleurs, au même endroit que toi.', `Rien n'est écrasé : choisis. Le texte laissé de côté reste dans l'historique.<details><summary>Voir l'autre version</summary><pre>${cfPre(cur.clash.saved, $('#editor').value)}</pre></details>`, b('mine', 'Garder mon texte') + b('theirs', 'Prendre l\'autre') + b('both', 'Garder les deux', 'main'))
     : cur.failed ? say('Pas encore enregistrée.', `${esc(cur.failed)} Ton texte est gardé ici, Cortex réessaie tout seul.`, b('drop', 'Abandonner', 'text') + b('retry', 'Réessayer'))
       : copy ? say('Cette note a deux versions.', `« ${esc(copy.machine)} » l'a changée de son côté.`, b('copy', 'Choisir')) : '';
   if (box.dataset.html === html) return; // le focus d'un bouton reste

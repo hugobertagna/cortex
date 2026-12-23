@@ -72,9 +72,9 @@ for (const f of [...pageScripts('/app/').map((s) => s.file), 'public/dashboard.j
   for (const o of old) assert.ok(!js.includes(o), `${f} garde l'ancien libellé « ${o} »`);
 }
 
-// --- icon-only buttons of a note have a name for screen readers
-for (const id of ['btnBrain', 'btnHistory', 'btnCopy', 'btnPrint', 'btnDelete', 'btnPanel']) {
-  const tag = html.match(new RegExp(`<button id="${id}"[^>]*>`));
+// --- the icon-only buttons of Notes and of the map have a name for screen readers
+for (const id of ['btnNew', 'btnTreeMore', 'btnPanel', 'btnNoteMore', 'btnFmtMore', 'calPrev', 'calNext', 'gFit', 'gClose']) {
+  const tag = html.match(new RegExp(`<button [^>]*id="${id}"[^>]*>`));
   assert.ok(tag && /aria-label="[^"]+"/.test(tag[0]), `#${id} sans aria-label`);
 }
 
