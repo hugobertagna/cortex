@@ -49,6 +49,7 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 
 ### Corrigé
 
+- **La voix de Cortex passe avant l'index de la recherche par le sens.** Pendant qu'une phrase se fabrique ou qu'une réponse s'écrit, l'index attend, puis reprend tout seul là où il en était. La recherche marche pendant ce temps. Après un redémarrage, un texte qui n'a pas changé n'est plus analysé une seconde fois. `lib/give-way.js`.
 - **Serveur Linux : un fichier remplacé d'un coup reste suivi.** Après un premier remplacement (Word, Excel, une synchro, ou Cortex lui-même), les changements suivants du fichier n'étaient plus vus avant un redémarrage : ni la page à jour, ni version dans l'historique. `lib/watch-tree.js`.
 - **La réponse à un mail venu de l'Outlook d'un PC part de cette boîte**, plus de Gmail.
 - **Un mail dont la carte disparaît pendant « Part dans N s » ne part plus.**
