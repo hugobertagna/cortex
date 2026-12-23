@@ -16,6 +16,13 @@ function empty() {
   recentChats();
 }
 // une demande faite depuis un autre écran (réviser une note, « Interroge-moi »)
+// « Demander » d'un mail : les questions portent sur lui jusqu'à ×, ou une autre conversation
+function aboutMail(m) {
+  state.about = m;
+  $('#aboutText').textContent = m ? m.title : '';
+  drawBox();
+}
+$('#aboutX').addEventListener('click', () => { aboutMail(null); q.focus(); });
 function askHere(text) {
   goScreen('chat');
   if (q.value.trim() && q.value.trim() !== text) { toast('Envoie d\'abord ta question en cours, ou efface-la.', 3500); return; }
@@ -129,7 +136,7 @@ async function send(text, { retry = false, voice = null } = {}) {
     const res = await fetch('/api/ai/chat', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Cortex': '1' },
-      body: JSON.stringify({ chatId: state.chatId, text, context: voice ? { voice: true } : {}, useProfile: true, mode: 'chat', retry }),
+      body: JSON.stringify({ chatId: state.chatId, text, context: { ...(voice ? { voice: true } : {}), ...(state.about ? { note: state.about.id } : {}) }, useProfile: true, mode: 'chat', retry }),
       signal: state.ctrl.signal,
     });
     if (res.status === 401) { location.replace('/login.html'); return null; }
@@ -398,6 +405,7 @@ async function openChat(id, { quiet = false } = {}) {
   stopSpeaking();
   if (state.chatId !== id) post('/api/ai/reset', { chatId: state.chatId }).catch(() => {});
   state.chatId = id;
+  aboutMail(null);
   state.actions = [];
   renderActions();
   // the cards it prepared and not yet validated, while Cortex keeps them

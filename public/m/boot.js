@@ -12,6 +12,7 @@ $('#new').addEventListener('click', () => {
   stopSpeaking();
   fetch('/api/ai/reset', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Cortex': '1' }, body: JSON.stringify({ chatId: state.chatId }) }).catch(() => {});
   state.chatId = newId();
+  aboutMail(null);
   state.actions = [];
   renderActions();
   store.set('cortexChat', ''); // the one left stays in « Conversations »

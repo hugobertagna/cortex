@@ -51,7 +51,7 @@ body.kbd #tabs { display: none; }
 .vset .err { color: var(--err); font-size: 14px; }
 .ink .c-add [data-mic].live, #mic.live { background: var(--accent); color: var(--on-accent); animation: pulse 1.2s infinite; }
 @keyframes pulse { 50% { opacity: .65; } }
-#toast { position: fixed; z-index: 40; left: 50%; bottom: calc(96px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: var(--toast); color: var(--fg); padding: 8px 14px; border-radius: 10px; font-size: 14px; max-width: 90vw; opacity: 0; transition: opacity .2s; pointer-events: none; }
+#toast { position: fixed; z-index: 60; left: 50%; bottom: calc(96px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: var(--toast); color: var(--fg); padding: 8px 14px; border-radius: 10px; font-size: 14px; max-width: 90vw; opacity: 0; transition: opacity .2s; pointer-events: none; }
 #toast.show { opacity: 1; }
 [hidden] { display: none !important; }
 .icon svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }

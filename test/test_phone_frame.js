@@ -47,8 +47,8 @@ const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0
     await m.goto(base + url, { waitUntil: 'load' });
     return m;
   }
-  const shown = (m) => m.evaluate(() => ['day', 'notes', 'log', 'convs', 'review'].filter((id) => !document.getElementById(id).hidden).join());
-  const is = (m, want) => m.waitForFunction((w) => ['day', 'notes', 'log', 'convs', 'review'].filter((id) => !document.getElementById(id).hidden).join() === w, want).catch(async () => { throw new Error(`attendu ${want}, à l'écran : ${await shown(m)}`); });
+  const shown = (m) => m.evaluate(() => ['day', 'mails', 'notes', 'log', 'convs', 'review'].filter((id) => !document.getElementById(id).hidden).join());
+  const is = (m, want) => m.waitForFunction((w) => ['day', 'mails', 'notes', 'log', 'convs', 'review'].filter((id) => !document.getElementById(id).hidden).join() === w, want).catch(async () => { throw new Error(`attendu ${want}, à l'écran : ${await shown(m)}`); });
   const lit = (m) => m.$$eval('#tabs [aria-current="page"]', (l) => l.map((b) => b.textContent.trim()).join());
   const focus = (m) => m.evaluate(() => document.activeElement?.id || document.activeElement?.tagName);
   const added = (m, re) => m.waitForFunction((s) => new RegExp(s).test(document.querySelector('#dadded.show')?.textContent || ''), re.source);
@@ -62,7 +62,7 @@ const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0
       assert.strictEqual(await lit(m), 'Aujourd\'hui');
       await m.waitForFunction(() => /en retard/.test(document.querySelector('#sub').textContent));
       assert.ok(await m.$('#f[hidden]'), 'Aujourd\'hui n\'a pas de case : c\'est ＋');
-      for (const [tab, view, name, title] of [['#mailsTab', 'notes', 'Mails', 'Mails'], ['#notesBtn', 'notes', 'Notes', 'Notes'], ['#chatTab', 'log', 'Assistant', 'Assistant']]) {
+      for (const [tab, view, name, title] of [['#mailsTab', 'mails', 'Mails', 'Mails'], ['#notesBtn', 'notes', 'Notes', 'Notes'], ['#chatTab', 'log', 'Assistant', 'Assistant']]) {
         await m.click(tab);
         await is(m, view);
         assert.strictEqual(await lit(m), name);
@@ -84,28 +84,6 @@ const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0
     async 'une réponse en cours : l\'assistant à l\'ouverture'() {
       const m = await open({ init: () => localStorage.setItem('cortexChat', JSON.stringify({ id: 'mx', at: Date.now(), busy: true })) });
       await is(m, 'log');
-      await m.context().close();
-    },
-    async 'Mails : la recherche de Notes, sur les mails seulement'() {
-      const mail = require(repo + '/lib/items').mailItem({ uid: 1, date: Date.now() - 864e5, subject: 'Attestation', text: 'Bonjour', from: { address: 'x@exemple.fr' } }, { id: 'essai', label: 'Moi' });
-      srv.vault.items.set(mail.id, mail); srv.vault._ver++;
-      const m = await open();
-      await m.click('#mailsTab');
-      await m.waitForSelector('#nlist .nitem b >> text=Attestation');
-      assert.strictEqual(await m.$$eval('#nlist .nitem', (l) => l.length), 1, 'les mails seuls');
-      assert.strictEqual(await m.isVisible('#nmails'), false);
-      assert.strictEqual(await m.isVisible('#f'), false, 'une note rapide ne s\'écrit pas dans Mails');
-      await m.click('#nlist .nitem');
-      await m.waitForSelector('#nbody .mv');
-      assert.strictEqual(await m.isVisible('#tabs'), false, 'un mail lu prend tout l\'écran');
-      await m.goBack();
-      await m.waitForSelector('#nlist .nitem b >> text=Attestation');
-      assert.strictEqual(await lit(m), 'Mails');
-      await m.click('#notesBtn');
-      await m.waitForSelector('#nlist .nitem b >> text=Suites');
-      await m.click('#find');
-      assert.strictEqual(await focus(m), 'nq');
-      srv.vault.items.clear(); srv.vault._ver++;
       await m.context().close();
     },
     async 'registerScreen et goScreen'() {
@@ -365,7 +343,7 @@ const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0
         await look('ajouter');
         await m.goBack();
         await closed(m, '#addBox');
-        await m.click('#mailsTab'); await m.waitForSelector('#nlist > *'); await look('mails');
+        await m.click('#mailsTab'); await m.waitForSelector('#mlist .c-void'); await look('mails');
         await m.click('#notesBtn'); await m.waitForSelector('#nlist .nitem'); await look('notes');
         await m.click('#nlist .nitem b >> text=Suites'); await m.waitForSelector('#nbody a.wl'); await m.waitForTimeout(300); await look('note');
         await m.goBack();

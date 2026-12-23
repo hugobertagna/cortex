@@ -113,6 +113,7 @@ function listen() {
     try { ev = JSON.parse(m.data); } catch { return; }
     if (ev.type === 'actions' && ev.chatId === state.chatId) { state.actions = ev.actions || []; renderActions(); }
     if ((ev.type === 'tasks' || ev.type === 'change' || ev.type === 'accounts') && state.view === 'day') { clearTimeout(listen.t); listen.t = setTimeout(loadDay, 300); }
+    if ((ev.type === 'change' || ev.type === 'accounts') && state.view === 'mails') mailsChanged();
     if ((ev.type === 'tasks' || ev.type === 'change') && onScreen().el === notes) notesChanged(ev.ids);
   };
 }

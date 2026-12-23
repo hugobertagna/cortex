@@ -32,7 +32,7 @@ for (const f of ['lib/ai.js', 'lib/ai-claude.js']) {
   assert.ok(read(f).includes('if (context?.voice) ctx.push(VOICE_HINT);'), f + ' : la consigne ajoutée au contexte');
 }
 const mjs = require('./env').phoneText();
-assert.ok(mjs.includes('context: voice ? { voice: true } : {}'), 'la page demande une réponse à voix haute en mode vocal');
+assert.ok(mjs.includes('...(voice ? { voice: true } : {})'), 'la page demande une réponse à voix haute en mode vocal');
 assert.ok(/if \(!voice\) say\(answer\)/.test(mjs), 'le mode vocal lit lui-même, pas deux fois');
 const vjs = read('public/voice-mode.js');
 assert.ok(vjs.includes('speechCut(rest, final)'), 'lu pendant que la réponse arrive');

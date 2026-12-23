@@ -185,7 +185,7 @@ const skip = (why) => {
       page.on('console', (m) => { if (m.type() === 'error') bad.push(`${at} : ${m.text()}`); });
       await page.goto(origin + (phone ? '/m.html' : '/'), { waitUntil: 'load' });
       if (phone) await page.evaluate(() => goScreen('notes')); else await page.waitForFunction(() => state.notes?.length && state.vaultPath);
-      const root = phone ? '#nbody' : '#docBody';
+      const root = phone ? '#mailIn' : '#docBody';
       const open = async (k) => {
         await page.evaluate(([id, ph]) => (ph ? openNoteView(id) : openNote(id)), [ids[k], phone]);
         await page.waitForFunction(([s, who]) => document.querySelector(`${s} .mv .mv-name`)?.textContent === who, [root, mails[k].from.name]);
