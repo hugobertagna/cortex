@@ -42,6 +42,8 @@ function signIn() {
   keepTyped();
   location.replace('/login.html');
 }
+// rendue telle quelle par Retour depuis la page de connexion : relue, sinon elle n'écouterait plus aucun refus
+window.addEventListener('pageshow', (e) => { if (e.persisted && state.leaving) location.reload(); });
 // « Verrouiller », « Changer de personne » : tout ce qui n'est pas parti est effacé de ce téléphone
 function forgetTyped() {
   forgetKey(TYPED);

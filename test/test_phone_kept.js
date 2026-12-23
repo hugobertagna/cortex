@@ -3,7 +3,7 @@
 // vraie connexion, dans Chromium en iPhone 13 ; faux Gmail et faux SMTP, faux agenda, faux Mes Dépenses, faux assistant.
 // Rien ne part tout seul, rien ne part deux fois ; gardé peu de temps, jamais montré avant la connexion, effacé par
 // « Verrouiller ». Sauté sans Playwright. CORTEX_KEPT_SCENE filtre les scènes, CORTEX_SHOTS = dossier des captures.
-/* global window, document, AudioContext, HTMLMediaElement, checkLock -- dans page.evaluate, côté page */
+/* global window, document, AudioContext, HTMLMediaElement, PageTransitionEvent, state, checkLock -- dans page.evaluate, côté page */
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -374,9 +374,11 @@ function fakes() {
       await out(m);
       await m.click('#vorb', { force: true });
       await m.waitForURL(/login\.html/);
+      const at0 = JSON.parse(await kept(m)).at;
       await m.addInitScript(() => { if (!sessionStorage.getItem('entend')) window.__t.deaf = true; });
       await login(m);
       await told(m, /rouvriras/);
+      assert.strictEqual(JSON.parse(await kept(m)).at, at0, 'son âge ne repart pas de zéro');
       assert.strictEqual(await value(m, '#q'), '');
       await m.evaluate(() => sessionStorage.setItem('entend', '1'));
       await m.reload();
@@ -455,6 +457,10 @@ function fakes() {
       assert.ok(await m.isHidden('#addBox'));
       await m.click('#plus');
       assert.strictEqual(await value(m, '#addInput'), '');
+    },
+    async 'la page rendue par Retour après la fin de session : relue'(m) {
+      await Promise.all([m.waitForNavigation(), m.evaluate(() => { state.leaving = true; window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })); })]);
+      assert.ok(!(await m.evaluate(() => state.leaving)));
     },
     async '« Verrouiller » efface tout, après l\'avoir dit'(m) {
       await reply(m, 'Une réponse jamais finie');

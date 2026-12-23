@@ -417,7 +417,7 @@ function fakes() {
       const kept = await f(m);
       await m.waitForURL(/login\.html/);
       if (!kept) return;
-      await m.goto(`http://localhost:${full.port}/m.html`); await m.waitForSelector('#tabs, .panel:not([hidden])');
+      await m.goto(`http://localhost:${full.port}/m.html`); await m.waitForSelector('#tabs', { state: 'attached' });
       if (await m.isHidden(kept[1])) await m.click(kept[0]);
       assert.strictEqual(await m.inputValue(kept[1]), kept[2]);
     };

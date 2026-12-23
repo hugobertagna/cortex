@@ -22,17 +22,17 @@ let spoken = null; // { text } | { audio }
 const hear = async (audio, signal) => (await post('/api/stt', { audio }, { signal })).text;
 registerKept('voice', {
   save: () => spoken,
-  restore(v) {
-    if (v.text) putBack('chat', v.text); else if (v.audio) hearBack(v.audio);
+  restore(v, all) {
+    if (v.text) putBack('chat', v.text); else if (v.audio) hearBack(v.audio, all);
     return v.lost && 'Ta dernière phrase dite est à redire.';
   },
 });
-async function hearBack(audio) {
+async function hearBack(audio, { at, who }) { // at : son âge ne repart pas de zéro
   spoken = { audio };
   let text = '';
   try { text = String(await hear(audio) || '').trim(); } catch (e) {
     if (e.status === 401) return; // la page de connexion : gardée encore
-    if (!e.status) { toast('Cortex ne répond pas : ta dernière phrase dite reviendra quand tu rouvriras la page.', 6000); store.set(TYPED, JSON.stringify({ at: Date.now(), who: $('#hubLine').textContent, view: 'chat', drafts: {}, parts: { voice: { audio } } })); spoken = null; return; }
+    if (!e.status) { toast('Cortex ne répond pas : ta dernière phrase dite reviendra quand tu rouvriras la page.', 6000); store.set(TYPED, JSON.stringify({ at, who, view: 'chat', drafts: {}, parts: { voice: { audio } } })); return; }
   }
   if (spoken?.audio === audio) spoken = null;
   if (text) putBack('chat', text); else toast('Ta dernière phrase dite est à redire.', 5000);
