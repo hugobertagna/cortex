@@ -58,7 +58,7 @@ function volCloudHelp(list) {
   const names = missing.length > 1 ? missing.slice(0, -1).join(', ') + ' ou ' + missing[missing.length - 1] : missing[0];
   return `<details class="vol-help"><summary>${esc(names)} n'est pas dans la liste ?</summary>
     <p>Cortex lit les fichiers qui sont sur ce PC. Installe l'application du cloud (« Google Drive pour ordinateur », OneDrive, Dropbox, iCloud pour Windows) et connecte-toi : son dossier apparaît dans l'Explorateur de fichiers. Rouvre ensuite cette fenêtre et coche-le.</p>
-    <p>Une adresse Gmail ou Outlook ajoutée dans Comptes donne les mails et l'agenda, pas les fichiers du Drive.</p></details>`;
+    <p>Une adresse Gmail ou Outlook ajoutée dans Mails et agendas donne les mails et l'agenda, pas les fichiers du Drive.</p></details>`;
 }
 async function openVolumes(fresh = false) {
   $('#volModal').classList.remove('hidden');

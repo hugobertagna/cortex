@@ -343,18 +343,5 @@ function showCtx(e, items) {
 }
 document.addEventListener('click', (e) => { if (!e.target.closest('#ctxMenu')) $('#ctxMenu').classList.add('hidden'); });
 
-// ---------------- activity bar: one side view at a time ----------------
-function switchView(v) {
-  $$('.act[data-view]').forEach((b) => b.classList.toggle('active', b.dataset.view === v));
-  $('#viewFiles').classList.toggle('hidden', v !== 'files');
-  $('#viewSearch').classList.toggle('hidden', v !== 'search');
-  $('#viewRecent').classList.toggle('hidden', v !== 'recent');
-  $('#viewJournal').classList.toggle('hidden', v !== 'journal');
-  store.set('view', v);
-  if (v === 'journal') renderJournal();
-  if (v === 'search') { renderSearchScope(); setTimeout(() => $('#search').focus(), 0); }
-  if (v === 'recent') renderRecent();
-}
-$$('.act[data-view]').forEach((b) => b.addEventListener('click', () => switchView(b.dataset.view)));
 
 async function renderTags() { /* tags are searched with #tag in the search view */ }

@@ -1,4 +1,4 @@
-// Tricount dans la page du PC : les liens collés dans la fenêtre Comptes (#accTricount) et le bloc de l'accueil
+// Tricount dans la page du PC : les liens collés dans la fenêtre Mails et agendas (#accTricount) et le bloc de l'accueil
 // (#dashTriBlock, fenêtre « Dépenses »), dont les cartes viennent de public/spending-view.js. Lecture seule : Cortex
 // n'écrit jamais dans un tricount, et rien ne part dans Mes Dépenses sans un clic (lib/routes/tricount.js).
 // Titres, noms et libellés viennent d'autres personnes : toujours échappés.
@@ -6,7 +6,7 @@ const triState = { data: null, all: false, seq: 0 };
 const triPost = (what, body) => api('/api/tricount/' + what, { method: 'POST', body });
 const triWhen = (t) => new Date(t).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
-// ---------- Comptes : coller un lien, « Qui es-tu ? », retirer ----------
+// ---------- Mails et agendas : coller un lien, « Qui es-tu ? », retirer ----------
 async function renderTricounts() {
   const box = $('#accTricount');
   let d;
@@ -68,7 +68,6 @@ $('#accTricount').addEventListener('click', async (e) => {
   try { await triPost(what === 'forget' ? 'remove' : what, what === 'forget' ? { all: true } : { id }); } catch (err) { toastError(err); }
   renderTricounts();
 });
-$('#actAccounts').addEventListener('click', renderTricounts);
 
 // ---------- les cartes de l'accueil ----------
 async function tricountBlock({ fresh = false } = {}) {
@@ -95,7 +94,7 @@ function drawTricountCards(d) {
   $('#dashTriCount').textContent = d.cards.length ? `${d.cards.length} à voir` : '';
   $('#dashTriChanges').innerHTML = d.changes.map(S.changeHtml).join('');
   const who = d.lists.filter((l) => !l.me).map((l) => `« ${l.title} »`);
-  $('#dashTriNotes').textContent = who.length ? `${who.join(', ')} : dis qui tu es dans Comptes.` : '';
+  $('#dashTriNotes').textContent = who.length ? `${who.join(', ')} : dis qui tu es dans Mails et agendas.` : '';
   $('#dashTri').innerHTML = d.cards.length ? d.cards.map((c) => S.cardHtml(c, d)).join('') : (err || who.length === d.lists.length ? '' : '<div class="acc-empty">Rien de nouveau dans tes tricounts.</div>');
   $('#dashTriOld').classList.toggle('hidden', !d.older);
   $('#dashTriOld').textContent = `Voir aussi les plus anciennes (${d.older})`;

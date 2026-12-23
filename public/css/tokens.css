@@ -76,8 +76,8 @@
 .keep-dark { color: var(--fg); }
 :root {
   /* --num : la date, les heures, les montants, les compteurs, le titre d'un écran. Rien à télécharger. */
-  --num: Bahnschrift, "DIN Alternate", "DIN 2014", "Roboto Condensed", system-ui, sans-serif;
-  --sans: "Segoe UI Variable Text", "Segoe UI", -apple-system, system-ui, Roboto, sans-serif;
+  --num: Bahnschrift, "DIN Alternate", "DIN 2014", "Roboto Condensed", "Liberation Sans", system-ui, sans-serif;
+  --sans: "Segoe UI Variable Text", "Segoe UI", -apple-system, Roboto, "Liberation Sans", system-ui, sans-serif;
   --mono: "Cascadia Code", Consolas, ui-monospace, monospace;
   --r-tile: 20px; --r-card: 14px; --r-ctl: 10px; --r-in: 6px;
   --t1: 120ms; --t2: 220ms; --t3: 420ms;
@@ -87,6 +87,6 @@
   /* la réglure Seyès, sur le bloc d'encre seulement */
   --seyes: linear-gradient(color-mix(in srgb, var(--on-ink) 16%, transparent) 1px, transparent 1px), linear-gradient(90deg, color-mix(in srgb, var(--on-ink) 9%, transparent) 1px, transparent 1px), linear-gradient(color-mix(in srgb, var(--on-ink) 5.5%, transparent) 1px, transparent 1px);
   --seyes-size: 100% 32px, 32px 100%, 100% 8px;
-  --rail: 84px; /* the dock (72px) and its 12px margin */
+  --rail: 84px; /* the bar of the screens (public/css/frame.css) */
   --st-r: var(--r-tile);
 }

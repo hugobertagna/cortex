@@ -1003,7 +1003,9 @@ function buildMenu() {
     {
       label: 'Fichier',
       submenu: [
-        { label: 'Nouvelle note', accelerator: 'CmdOrCtrl+N', registerAccelerator: false, click: () => runInPage("document.querySelector('#btnNew').click()") },
+        { label: 'Ajouter…', accelerator: 'CmdOrCtrl+Shift+N', registerAccelerator: false, click: () => runInPage("typeof goScreen === 'function' ? goScreen('add') : document.querySelector('#btnNew').click()") },
+        { label: 'Noter quelque chose', accelerator: 'CmdOrCtrl+N', registerAccelerator: false, click: () => runInPage("typeof goScreen === 'function' ? goScreen('add', { kind: 'note' }) : document.querySelector('#btnNew').click()") },
+        { label: 'Nouvelle note…', click: () => runInPage("document.querySelector('#btnNew').click()") },
         { label: 'Journal du jour', accelerator: 'CmdOrCtrl+J', registerAccelerator: false, click: () => runInPage("document.querySelector('#btnDaily').click()") },
         { type: 'separator' },
         { label: 'Ouvrir un autre dossier de notes…', accelerator: 'CmdOrCtrl+Shift+O', click: chooseVault },

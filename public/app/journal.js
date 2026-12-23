@@ -175,9 +175,8 @@ const calShift = (n) => { closeAsk(); calState.month = CortexCal.shiftMonth(calS
 $('#calPrev').addEventListener('click', () => calShift(-1));
 $('#calNext').addEventListener('click', () => calShift(1));
 $('#calToday').addEventListener('click', () => { closeAsk(); const t = new Date(); calState.month = CortexCal.monthOf(t); calState.sel = calState.focus = ymd(t); renderJournal(); });
+// the last notes opened: shown by the search when nothing is typed (public/app/switcher.js)
 function renderRecent() {
   state.recent = state.recent.filter((id) => state.byId.has(id));
-  $('#recentList').innerHTML = state.recent.map((id) => `<div class="file ${state.current?.id === id ? 'active' : ''}" data-id="${esc(id)}" title="${esc(id)}">${esc(id.split('/').pop())}</div>`).join('') || '<div class="muted">Les notes que tu ouvres apparaîtront ici.</div>';
 }
-$('#recentList').addEventListener('click', (e) => { const f = e.target.closest('.file'); if (f) openNote(f.dataset.id); });
 document.addEventListener('click', (e) => { if (e.target.closest('[data-first-note]')) $('#btnNew').click(); });

@@ -268,7 +268,7 @@ const until = async (fn, what, ms = 5000) => {
     // more than two accounts in trouble: one line, its « × » hides them all
     step = 'comptes en panne';
     await page.evaluate(() => window.Dashboard.health(['a', 'b', 'c'].map((id) => ({ id, key: id + '1', label: 'Compte ' + id, text: 'ne se met plus à jour', action: 'sync' }))));
-    assert.deepStrictEqual(await page.$$eval('#dashHealth .dh-row', (r) => r.map((x) => x.textContent.trim())), ['3 comptes ne se mettent plus à jourComptes'], 'une seule ligne');
+    assert.deepStrictEqual(await page.$$eval('#dashHealth .dh-row', (r) => r.map((x) => x.textContent.trim())), ['3 comptes ne se mettent plus à jourMails et agendas'], 'une seule ligne');
     await page.click('#dashHealth [data-dh="hide"]');
     assert.ok(await page.evaluate(() => document.querySelector('#dashHealth').hidden), 'ligne cachée');
     assert.deepStrictEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('cortexHealthHidden'))), { a: 'a1', b: 'b1', c: 'c1' });
@@ -480,7 +480,7 @@ const until = async (fn, what, ms = 5000) => {
     await side.setViewportSize({ width: 1440, height: 900 });
     await side.goto(origin + '/', { waitUntil: 'load' });
     await until(() => side.evaluate(() => document.querySelectorAll('#dashWeek .day .ev').length > 14 && !document.querySelector('#dash').classList.contains('st-enter')), 'la semaine chargée');
-    const setSide = (panel) => side.evaluate((w) => { window.setPanel(w !== 'aucun'); if (w !== 'aucun') window.setRightTab(w); window.switchView(w === 'ai' ? 'journal' : 'files'); }, panel);
+    const setSide = (panel) => side.evaluate((w) => { window.setPanel(w !== 'aucun'); if (w !== 'aucun') window.setRightTab(w); }, panel);
     const weekState = () => side.evaluate(() => {
       const dash = document.querySelector('#dash'); const days = [...document.querySelectorAll('#dashWeek .day')];
       const out = []; const cut = [];
@@ -509,6 +509,7 @@ const until = async (fn, what, ms = 5000) => {
         assert.deepStrictEqual([s.out, s.cut], [[], []], 'rien hors de son jour, aucun mot court coupé : ' + where);
         assert.deepStrictEqual(await examState(), { first: [3, 0], cut: 0, reach: [3, 3, 3] }, 'les trois boutons de chaque contrôle : ' + where);
         // the day opened: whole on the screen, its boxes beside their text
+        if (panel === 'ai' && w < 1600) await setSide('aucun'); // l'assistant passe par-dessus l'accueil : fermé pour ouvrir le jour
         await side.click('#dashWeek .today .day-head');
         await until(() => side.isVisible('#dashDayOpen .frise'), "le jour s'ouvre : " + where);
         await side.evaluate(() => Promise.all(document.querySelector('#dashDayOpen').getAnimations({ subtree: true }).map((a) => a.finished.catch(() => null))));
@@ -522,13 +523,11 @@ const until = async (fn, what, ms = 5000) => {
       }
     }
     // really narrow: one day per line, its name on the left, what it holds beside it (not pushed out of the tile)
-    await side.setViewportSize({ width: 1200, height: 800 });
-    await setSide('ai');
+    await side.setViewportSize({ width: 700, height: 800 });
+    await setSide('aucun');
     const thin = await weekState();
     assert.strictEqual(thin.rows, 7, 'un jour par ligne à ' + thin.width);
     assert.deepStrictEqual([thin.out, thin.cut], [[], []], 'rien hors de son jour, un jour par ligne');
-    await setSide('links'); // kept in localStorage: the next pages open as before, without the assistant and its focus
-    await setSide('aucun');
     await side.close();
 
     // « Paquets » open: the redraw of every minute leaves its rows (and the focus in them) alone
@@ -626,6 +625,8 @@ const until = async (fn, what, ms = 5000) => {
     await lively.close();
 
     step = 'cadre';
+    await page.click('#actNotes');
+    await until(() => shown('#tree'), 'Notes, avec ses dossiers');
     // a row of the notes panel slides 3 px under the mouse
     await page.hover('#tree .file[data-id="Alpha"]');
     await until(() => page.evaluate(() => /matrix\(1, 0, 0, 1, 3, 0\)/.test(getComputedStyle(document.querySelector('#tree .file[data-id="Alpha"]')).transform)), 'la ligne glisse de 3 px', 2000);
@@ -637,7 +638,7 @@ const until = async (fn, what, ms = 5000) => {
     const dockCheck = () => page.evaluate(() => {
       const d = document.querySelector('.activity'); const r = d.getBoundingClientRect(); const out = [];
       if (d.scrollWidth > d.clientWidth) out.push('dock défile à l\'horizontale');
-      for (const a of d.querySelectorAll('.act')) { if (!a.offsetParent) continue; const b = a.getBoundingClientRect(); if (b.left < r.left + 1 || b.right > r.right - 1) out.push((a.id || a.textContent.trim()) + ' sort du dock'); }
+      for (const a of d.querySelectorAll('.act')) { if (!a.offsetParent) continue; const b = a.getBoundingClientRect(); if (b.left < r.left + 1 || b.right > r.right - 1) out.push((a.id || a.textContent.trim()) + ' sort de la barre'); }
       return out;
     });
     for (const [w, h] of [[1440, 900], [1000, 800]]) {
@@ -646,8 +647,10 @@ const until = async (fn, what, ms = 5000) => {
     }
     // a narrow window: the responsive rules win, the main view is not squeezed into the rail column
     await page.setViewportSize({ width: 700, height: 800 });
-    const mainW = await page.evaluate(() => document.querySelector('.layout > .main').getBoundingClientRect().width);
-    assert.ok(mainW >= 600, 'vue principale écrasée à 700 px : ' + mainW);
+    await page.click('#actHome');
+    const homeW = await page.evaluate(() => document.querySelector('.layout > .main').getBoundingClientRect().width);
+    assert.ok(homeW >= 600, 'vue principale écrasée à 700 px : ' + homeW);
+    await page.click('#actNotes');
     await page.setViewportSize({ width: 1000, height: 800 });
     const strip = await page.evaluate(() => { const m = document.querySelector('.layout > .main').getBoundingClientRect(); return document.documentElement.clientWidth - m.right; });
     assert.ok(strip <= 13, 'bande vide à droite à 1000 px : ' + strip);
@@ -718,6 +721,7 @@ const until = async (fn, what, ms = 5000) => {
     await page.evaluate(() => { document.querySelector('#search').value = ''; runSearch(); });
 
     step = 'carte';
+    await page.click('#sideTabs [data-side="files"]');
     await page.click('#btnGraph');
     await until(() => shown('#graphView'), 'la carte');
     assert.strictEqual(await page.isChecked('#g3d'), false, 'la carte en 2D');
@@ -745,8 +749,12 @@ const until = async (fn, what, ms = 5000) => {
       await page.fill('#aiInput', '');
     }
 
+    await page.focus('#aiInput').catch(() => {});
+    await page.evaluate(() => window.closePanel());
+
     step = 'comptes';
-    await page.click('#actAccounts');
+    await page.click('#actPrefs');
+    await page.click('#frameMenu [role=menuitem]:has-text("Mails et agendas")');
     await until(() => shown('#accModal'), 'la fenêtre Comptes');
     for (const t of await page.$$eval('#accTypes [data-acc]', (bs) => bs.map((b) => b.dataset.acc))) {
       await page.click(`#accTypes [data-acc="${t}"]`);

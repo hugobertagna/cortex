@@ -233,6 +233,7 @@ assert.ok(pcOnly('/api/self-update', 'GET') && pcOnly('/api/self-update/pull', '
           page.on('request', (q) => { if (!q.url().startsWith(srv.url) && !q.url().startsWith('data:')) errors.push('requête : ' + q.url()); });
           await page.goto(srv.url + '/', { waitUntil: 'load' });
           await page.waitForFunction(() => typeof openSelfUpdate === 'function' && state.selfUpdate === true);
+          await page.click('#actNotes');
           await page.click('#vaultBtn');
           await page.click('#vaultMenu [data-act="self-update"]');
           await page.waitForSelector('#selfUpdModal:not(.hidden)');
@@ -282,6 +283,7 @@ assert.ok(pcOnly('/api/self-update', 'GET') && pcOnly('/api/self-update/pull', '
           const page = await ctx.newPage();
           await page.goto(plain.url + '/', { waitUntil: 'load' });
           await page.waitForFunction(() => typeof openSelfUpdate === 'function' && state.selfUpdate === false);
+          await page.click('#actNotes');
           await page.click('#vaultBtn');
           await page.waitForSelector('#vaultMenu:not(.hidden) [data-act="prefs"]');
           assert.strictEqual(await page.$('#vaultMenu [data-act="self-update"]'), null, 'pas de « Mise à jour… » hors du code');

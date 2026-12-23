@@ -62,23 +62,35 @@ const NOTE_ICON = '<svg class="ico" viewBox="0 0 24 24"><path d="M14 3H6a1 1 0 0
 
 // the commands the switcher also offers, found by one of their words (typed from the start: « bil », « semaine »)
 const SW_COMMANDS = [
-  { label: 'Bilan de la semaine', words: ['bilan', 'semaine', 'revue', 'hebdo'], run: () => openWeekly() },
-  { label: 'Lire plus tard…', words: ['lire', 'plus', 'tard', 'page', 'web', 'lien', 'article', 'garder'], icon: 'globe', run: () => openReadLater() },
+  { label: 'Bilan de la semaine', words: ['bilan', 'semaine', 'revue', 'hebdo'], go: true, run: () => openWeekly() },
+  { label: 'Lien à lire…', words: ['lire', 'plus', 'tard', 'page', 'web', 'lien', 'article', 'garder'], icon: 'globe', run: () => openReadLater() },
   { label: 'Nouveau schéma', words: ['nouveau', 'schema', 'dessin', 'dessiner', 'croquis', 'excalidraw', 'carte mentale'], run: () => newDrawing(), icon: 'draw' },
+  { label: 'Carte du cerveau', words: ['carte', 'graphe', 'etoiles', 'cerveau'], icon: 'map', go: true, run: () => openGraph() },
+  { label: 'Journal du jour', words: ['journal', 'jour', 'aujourdhui'], icon: 'pen', go: true, run: () => openDaily() },
+  { label: 'Calendrier du journal', words: ['calendrier', 'journal', 'mois'], icon: 'cal', run: () => goScreen('notes', { view: 'journal' }) },
+  { label: 'Terminal', words: ['terminal', 'console'], icon: 'term', go: true, when: () => state.terminal, run: () => toggleTerminal(true) },
+  { label: 'Corbeille', words: ['corbeille', 'supprimees', 'poubelle'], icon: 'trash', go: true, run: () => openTrash() },
+  { label: 'Réglages de ce PC', words: ['reglages', 'apparence', 'theme', 'rappels', 'pc'], icon: 'gear', run: () => openPrefs() },
+  { label: 'Mails et agendas', words: ['mails', 'agendas', 'comptes', 'ecole', 'pronote', 'tricount', 'depenses'], icon: 'mail', run: () => openAccounts() },
+  { label: 'Santé de Cortex', words: ['sante', 'cortex', 'panne', 'reparer'], icon: 'heart', run: () => openHealth() },
+  { label: 'Aide et raccourcis', words: ['aide', 'raccourcis', 'clavier'], icon: 'help', run: () => toggleHelp(true) },
 ];
+const swShown = (c) => !c.when || c.when();
 const swCommands = (q) => {
   const w = q.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').split(/\s+/).filter(Boolean);
-  return w.length && w[0].length >= 3 ? SW_COMMANDS.filter((c) => w.every((x) => c.words.some((k) => k.startsWith(x)))).map((c) => ({ cmd: c })) : [];
+  return w.length && w[0].length >= 3 ? SW_COMMANDS.filter((c) => swShown(c) && w.every((x) => c.words.some((k) => k.startsWith(x)))).map((c) => ({ cmd: c })) : [];
 };
 function renderSwitcher() {
   const q = $('#switcherInput').value.trim();
   let items;
-  if (!q) items = state.recent.filter((id) => state.byId.has(id)).slice(0, 15).map((id) => ({ id }));
-  else items = [...swCommands(q), ...findEntries(q, '', 40)];
+  if (!q) items = state.recent.filter((id) => state.byId.has(id)).slice(0, 8).map((id) => ({ id })).concat(SW_COMMANDS.filter((c) => c.go && swShown(c)).map((cmd) => ({ cmd })));
+  else items = [...swCommands(q), ...findEntries(q, '', 40), { text: q }]; // the names, then the words inside
   if (q && !resolve(q)) items.push({ create: q });
   sw.items = items; sw.sel = 0;
-  $('#switcherList').innerHTML = (!q ? '<div class="sw-hint">Récents · tape pour chercher notes et dossiers</div>' : '') + items.map((it, i) => it.cmd
-    ? `<div class="sw-item cmd ${i === 0 ? 'sel' : ''}" data-i="${i}">${icon(it.cmd.icon || 'calendar')}${esc(it.cmd.label)}<small>Commande</small></div>`
+  $('#switcherList').innerHTML = (!q ? `<div class="sw-hint">${items[0]?.id ? 'Ouvertes en dernier' : 'Aller à'}</div>` : '') + items.map((it, i) => it.text
+    ? `<div class="sw-item ${i === 0 ? 'sel' : ''}" data-i="${i}">${icon('search')}Chercher « ${esc(it.text)} » dans tes notes et tes mails</div>`
+    : it.cmd
+    ? `${!q && i > 0 && items[i - 1].id ? '<div class="sw-hint">Aller à</div>' : ''}<div class="sw-item cmd ${i === 0 ? 'sel' : ''}" data-i="${i}">${icon(it.cmd.icon || 'calendar')}${esc(it.cmd.label)}<small>Commande</small></div>`
     : it.create
     ? `<div class="sw-item create ${i === 0 ? 'sel' : ''}" data-i="${i}">+ Créer la note « ${esc(it.create)} »</div>`
     : it.folder
@@ -90,6 +102,7 @@ function pickSwitcher(i) {
   $('#switcher').classList.add('hidden');
   if (!it) return;
   if (it.cmd) it.cmd.run();
+  else if (it.text) searchFor(it.text);
   else if (it.create) createNote(it.create, { folder: state.current?.data?.folder });
   else if (it.folder) { switchView('files'); setScope(it.folder); }
   else openNote(it.id, { pin: true }); // picked by name: a tab that stays

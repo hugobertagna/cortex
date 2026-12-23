@@ -27,53 +27,56 @@
   <link rel="stylesheet" href="/added.css">
 </head>
 <body>
-  <div class="layout" id="layout">
-    <!-- activity bar (VS Code style) -->
-    <nav class="activity">
-      <button class="act act-home" id="actHome" title="Aujourd'hui : tâches, devoirs, agenda, projets (Ctrl+Shift+D)" aria-label="Aujourd'hui">
-        <span class="dot"></span><span class="act-label">Aujourd'hui</span>
+  <div class="layout" id="layout" data-screen="today" data-main="empty">
+    <!-- la barre : Ajouter, les cinq écrans, Réglages (public/app/screens.js) ; mêmes mots et même ordre que le téléphone -->
+    <nav class="activity" aria-label="Écrans de Cortex">
+      <button type="button" class="act act-plus" id="actAdd" title="Ajouter une tâche, un rendez-vous, une dépense, une note… (Ctrl+Maj+N)" aria-haspopup="dialog">
+        <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="act-label">Ajouter</span>
       </button>
-      <button class="act active" data-view="files" title="Notes et dossiers (Ctrl+Shift+E)">
-        <svg viewBox="0 0 24 24"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5"/></svg><span class="act-label">Notes</span>
+      <button type="button" class="act active" id="actHome" title="Aujourd'hui : ta journée, tes tâches, tes devoirs (Ctrl+Maj+D)" aria-current="page">
+        <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 3.5h11a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2zM9 3.5v17M12 9h4.5M12 13h3"/></svg><span class="act-label">Aujourd'hui</span>
       </button>
-      <button class="act" data-view="search" title="Rechercher (Ctrl+Shift+F)">
-        <svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5.5 5.5"/></svg><span class="act-label">Recherche</span>
+      <button type="button" class="act" id="actMails" title="Mails : lire et chercher dans tes boîtes">
+        <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v12H4zM4 7l8 6 8-6"/></svg><span class="act-label">Mails</span>
       </button>
-      <button class="act" data-view="journal" title="Journal (Ctrl+Shift+J)">
-        <svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 9.5h17M8 3v4M16 3v4"/><path d="M8 13.5h.01M12 13.5h.01M16 13.5h.01M8 16.5h.01M12 16.5h.01"/></svg><span class="act-label">Journal</span>
+      <button type="button" class="act" id="actNotes" title="Notes : tes dossiers et ton journal (Ctrl+Maj+E)">
+        <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8zM14 3v5h5"/></svg><span class="act-label">Notes</span>
       </button>
-      <button class="act" id="actAccounts" title="Comptes : mails et agendas">
-        <svg viewBox="0 0 24 24"><rect x="3" y="5.5" width="18" height="13" rx="2"/><path d="m3.5 7 8.5 6 8.5-6"/></svg><span class="act-label">Comptes</span>
+      <button type="button" class="act hidden" id="actSpend" title="Dépenses : celles à envoyer, celles qui reviennent" aria-haspopup="dialog">
+        <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5h15a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2zM3.5 7.5 15 4.5v3M16.5 13.5h.01"/></svg><span class="act-label">Dépenses</span>
       </button>
-      <button class="act" id="actHealth" title="Santé de Cortex : ce qui marche, ce qui est à réparer">
-        <svg viewBox="0 0 24 24"><path d="M3 12h4l2.5-5 4 10 2.5-5H21"/></svg><span class="act-label">Santé</span>
-      </button>
-      <button class="act" data-view="recent" title="Récents">
-        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg><span class="act-label">Récents</span>
-      </button>
-      <button class="act" id="btnGraph" title="Carte du cerveau : tes notes et leurs liens (Ctrl+G)">
-        <svg viewBox="0 0 24 24"><circle cx="6" cy="7" r="1.6"/><circle cx="17" cy="5" r="1.6"/><circle cx="12" cy="13" r="2.2"/><circle cx="5" cy="18" r="1.4"/><circle cx="19" cy="17" r="1.6"/><path d="M7.3 8l3.3 3.6M15.9 6.3l-2.8 4.8M10.5 14.4 6.2 17.2M14 14.2l3.6 2"/></svg><span class="act-label">Carte</span>
-      </button>
-      <button class="act" id="actTerm" title="Terminal (Ctrl+²)">
-        <svg viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="15" rx="2"/><path d="m7 9.5 3 2.5-3 2.5M12.5 15h4.5"/></svg><span class="act-label">Terminal</span>
-      </button>
-      <button class="act" id="actAI" title="Demander au cerveau (Ctrl+Shift+A)">
-        <svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 0 1-11.6 7.1L4 20l1-4A8 8 0 1 1 20 12z"/><path d="M12 8.2v.1M12 15.8v.1M8.2 12h.1M15.8 12h.1"/></svg><span class="act-label">Assistant</span>
+      <button type="button" class="act" id="actAI" title="Assistant (Ctrl+Maj+A)" aria-expanded="false" aria-controls="rightPanel">
+        <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5c.9 5.4 4.1 8.6 9.5 9.5-5.4.9-8.6 4.1-9.5 9.5-.9-5.4-4.1-8.6-9.5-9.5 5.4-.9 8.6-4.1 9.5-9.5z"/></svg><span class="act-label">Assistant</span>
       </button>
       <div class="act-spacer"></div>
-      <button class="act" id="actHelp" title="Aide et raccourcis (F1)">
-        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.6a2.5 2.5 0 1 1 3.7 2.2c-.8.5-1.3 1-1.3 1.9M12 16.7v.1"/></svg><span class="act-label">Aide</span>
+      <button type="button" class="act" id="actPrefs" title="Réglages, mails et agendas, santé, aide" aria-haspopup="menu" aria-expanded="false">
+        <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7.5h9M17 7.5h3M4 16.5h3M11 16.5h9M15 5v5M9 14v5"/></svg><span class="act-label">Réglages</span>
       </button>
-      <span id="sbLive" class="live" title="Synchro en direct avec le disque">●</span>
     </nav>
 
-    <!-- side panel: one view at a time -->
-    <aside class="sidebar left">
+    <header class="topbar">
+      <button type="button" class="search-trigger" id="btnSwitcher" title="Chercher une note, un mail, une commande (Ctrl+P)" aria-haspopup="dialog">
+        <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 4.5a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM15 15l5 5"/></svg><span>Rechercher</span><kbd>Ctrl P</kbd>
+      </button>
+      <span id="sbLive" class="live" role="status"></span>
+      <button type="button" class="c-b pending-btn hidden" id="btnPending" title="Ce qui attend ton oui" aria-haspopup="menu" aria-expanded="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9.5h14v10H5zM7 6.5h10M9 3.5h6"/></svg><span>À valider</span><b class="c-num" id="pendingN"></b></button>
+      <button id="btnDaily" class="hidden"></button>
+      <button id="btnTheme" class="hidden"></button>
+    </header>
+    <div id="frameMenu" class="frame-menu" popover="auto" role="menu"></div>
+
+    <!-- la colonne des écrans Notes (dossiers, journal, recherche dans le texte) et Mails : une vue à la fois -->
+    <aside class="sidebar left" aria-label="Liste">
+      <div class="c-tabs side-switch" id="sideTabs" role="tablist" aria-label="Notes">
+        <button type="button" role="tab" data-side="files" aria-selected="true" aria-controls="viewFiles">Dossiers</button>
+        <button type="button" role="tab" data-side="journal" aria-selected="false" aria-controls="viewJournal" tabindex="-1">Journal</button>
+      </div>
       <div class="view" id="viewFiles">
         <div class="view-head">
           <button id="spaceBack" class="head-btn hidden" title="Remonter">‹</button>
-          <span id="spaceTitle" class="view-title">Notes</span>
+          <span id="spaceTitle" class="view-title" tabindex="-1">Notes</span>
           <div class="view-actions">
+            <button id="btnGraph" class="head-btn" title="Carte du cerveau : tes notes et leurs liens (Ctrl+G)" aria-label="Carte du cerveau"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.4 7a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0-3.2 0M15.4 5a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0-3.2 0M9.8 13a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0-4.4 0M3.6 18a1.4 1.4 0 1 0 2.8 0a1.4 1.4 0 1 0-2.8 0M17.4 17a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0-3.2 0M7.3 8l3.3 3.6M15.9 6.3l-2.8 4.8M10.5 14.4 6.2 17.2M14 14.2l3.6 2"/></svg></button>
             <button id="btnVolumes" class="head-btn" title="Dossiers branchés : OneDrive, disques, autres dossiers"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="6" rx="1.5"/><rect x="3" y="13" width="18" height="6" rx="1.5"/><path d="M7 8h.01M7 16h.01"/></svg></button>
             <button id="btnFind" class="head-btn" title="Chercher un dossier ou une note ici (Ctrl+Alt+F)"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5.5 5.5"/></svg></button>
             <button id="btnNew" class="head-btn" title="Nouvelle note (Ctrl+N)"><svg viewBox="0 0 24 24"><path d="M13 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9z"/><path d="M12 11v6M9 14h6"/></svg></button>
@@ -89,7 +92,7 @@
       </div>
 
       <div class="view hidden" id="viewSearch">
-        <div class="view-head"><span class="view-title">Rechercher</span></div>
+        <div class="view-head"><h2 class="view-title" id="searchTitle" tabindex="-1">Chercher dans le texte</h2></div>
         <div class="search-wrap"><input id="search" class="search" placeholder="Mots, &quot;phrase&quot;, #tag, dossier:…" autocomplete="off"><button id="searchSense" class="search-sense" title="Chercher par le sens : retrouve une note par son sujet, même avec d'autres mots" aria-pressed="false">≈ Sens</button></div>
         <div class="search-filters" role="group" aria-label="Filtres de la recherche"><button type="button" id="searchMails" title="Chercher seulement dans les mails" aria-pressed="false">Mails</button><button type="button" id="searchRecent" title="Trier par date, le plus récent d'abord" aria-pressed="false">Plus récents d'abord</button></div>
         <div id="searchScope" class="search-scope hidden"></div>
@@ -98,7 +101,7 @@
 
       <div class="view hidden" id="viewJournal">
         <div class="view-head">
-          <span class="view-title">Journal</span>
+          <span class="view-title" id="journalTitle" tabindex="-1">Journal</span>
           <div class="view-actions"><button id="calToday" class="head-btn cal-today" title="Revenir à aujourd'hui">Aujourd'hui</button></div>
         </div>
         <div class="cal">
@@ -117,11 +120,6 @@
         </div>
       </div>
 
-      <div class="view hidden" id="viewRecent">
-        <div class="view-head"><span class="view-title">Récents</span></div>
-        <div id="recentList" class="tree flat"></div>
-      </div>
-
       <div id="tagList" class="hidden"></div>
       <span id="sbVault" class="hidden"></span>
 
@@ -137,19 +135,6 @@
     </aside>
 
     <main class="main">
-      <header class="topbar">
-        <button class="search-trigger" id="btnSwitcher" title="Ouvrir une note (Ctrl+P)">
-          <span>Aller à une note…</span><kbd>Ctrl P</kbd>
-        </button>
-        <div class="top-actions">
-          <div class="seg" id="modeSeg" title="Écrire, lire, ou les deux côte à côte (Ctrl+E)">
-            <button data-mode="edit">Éditer</button><button data-mode="split">Les deux</button><button data-mode="read">Lire</button>
-          </div>
-          <button id="btnPanel" class="icon-btn" title="Liens et assistant (Ctrl+L)" aria-label="Liens et assistant"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M14.5 4.5v15"/></svg></button>
-          <button id="btnDaily" class="hidden"></button>
-          <button id="btnTheme" class="hidden"></button>
-        </div>
-      </header>
       <!-- a new version of the application (public/app/updates.js): in the application only, never in a browser -->
       <div id="updBar" class="upd-bar hidden" role="status" aria-live="polite">
         <div class="upd-line"><span id="updIcon" class="upd-ico"></span><span id="updText" class="upd-text"></span><span id="updActs" class="upd-acts"></span></div>
@@ -157,11 +142,16 @@
         <div id="updProgress" class="upd-progress hidden"><i></i></div>
       </div>
       <div class="tabbar hidden" id="tabBar">
-        <button class="tab-home" id="tabHome" title="Aujourd'hui (Ctrl+Shift+D)" aria-label="Aujourd'hui"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 7.5 8 2.8l5.5 4.7"/><path d="M4 6.6v6.4h8V6.6"/></svg></button>
         <div class="tabs" id="tabList" role="tablist" aria-label="Onglets ouverts"></div>
+        <div class="seg" id="modeSeg" title="Écrire, lire, ou les deux côte à côte (Ctrl+E)">
+          <button data-mode="edit">Écrire</button><button data-mode="split">Les deux</button><button data-mode="read">Lire</button>
+        </div>
+        <button id="btnPanel" class="icon-btn" title="Liens, plan et propriétés de la note (Ctrl+L)" aria-label="Liens, plan et propriétés" aria-expanded="false" aria-controls="rightPanel"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M14.5 4.5v15"/></svg></button>
       </div>
 
       <div class="stage">
+      <!-- Notes ou Mails sans rien d'ouvert (showVoid de public/app/screens.js) -->
+      <section id="voidView" class="void-view c-void hidden" aria-live="polite"></section>
       <section id="noteView" class="note-view hidden">
         <div class="note-head">
           <div class="note-title-wrap">
@@ -296,7 +286,7 @@
                 <button class="link-btn" data-action="daily">Journal du jour</button>
                 <button class="link-btn" data-action="graph">Carte du cerveau</button>
                 <button class="link-btn" data-action="weekly">Bilan de la semaine</button>
-                <button class="link-btn" data-action="read-later">Lire plus tard…</button>
+                <button class="link-btn" data-action="read-later">Lien à lire…</button>
                 <!-- montré quand Mes Dépenses est branché (public/app/spending.js) -->
                 <button type="button" class="link-btn hidden" id="dashSpendAdd" aria-haspopup="dialog">Ajouter une dépense</button>
               </div>
@@ -491,9 +481,9 @@
         <div class="graph-controls">
           <input id="graphFilter" placeholder="Chercher une étoile…" autocomplete="off">
           <label class="dchip"><input type="checkbox" id="gTags"><span>Tags</span></label>
-          <label class="dchip"><input type="checkbox" id="gGhosts"><span>Fantômes</span></label>
-          <label class="dchip"><input type="checkbox" id="gOrphans" checked><span>Isolées</span></label>
-          <label class="dchip"><input type="checkbox" id="gHubs" checked><span>Hubs</span></label>
+          <label class="dchip"><input type="checkbox" id="gGhosts"><span>Notes pas encore écrites</span></label>
+          <label class="dchip"><input type="checkbox" id="gOrphans" checked><span>Sans lien</span></label>
+          <label class="dchip"><input type="checkbox" id="gHubs" checked><span>Pages de sujet</span></label>
           <label class="dchip"><input type="checkbox" id="g3d" checked><span>3D</span></label>
           <select id="gColor" class="hidden"><option value="folder">dossier</option></select>
           <button id="gFit" class="icon-btn small" title="Recentrer">⊙</button>
@@ -529,17 +519,14 @@
       </section>
     </main>
 
-    <aside class="sidebar right" id="rightPanel">
-      <div class="rp-tabs">
-        <button data-rp="links" class="active">Liens</button>
-        <button data-rp="ai">Assistant</button>
-      </div>
+    <aside class="sidebar right" id="rightPanel" aria-label="Assistant">
 
       <div id="rpLinks" class="rp-body">
+        <div class="rp-head"><b>Dans cette note</b><button type="button" class="head-btn" data-panel-close title="Fermer (Ctrl+L)" aria-label="Fermer"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg></button></div>
         <section><h4>Liens entrants <span id="blCount" class="count"></span></h4><div id="backlinks" class="link-list"></div></section>
         <section><h4>Liens sortants <span id="olCount" class="count"></span></h4><div id="outlinks" class="link-list"></div></section>
         <section>
-          <h4>Constellation
+          <h4>Notes proches
             <select id="localDepth" title="Profondeur"><option value="1">1</option><option value="2">2</option><option value="3">3</option></select>
           </h4>
           <div id="localGraph" class="local-graph"></div>
@@ -551,12 +538,13 @@
       <!-- AI chat: answers from the vault -->
       <div id="rpAI" class="rp-ai hidden">
         <div class="ai-head">
-          <span class="ai-title">Demander au cerveau</span>
+          <h2 class="ai-title">Assistant</h2>
           <span id="aiEngine" class="ai-engine"></span>
           <button id="aiProfile" class="head-btn" title="Mon profil : ce que l'assistant sait de moi (note Moi)"><svg viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.6"/><path d="M5 19.5c1.2-3.4 4-5 7-5s5.8 1.6 7 5"/></svg></button>
           <button id="aiConvs" class="head-btn" title="Conversations : rouvrir ou chercher un échange" aria-label="Conversations" aria-expanded="false" aria-controls="aiChats"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4.5v3.3h3.3M12 8v4.2l2.8 1.8"/></svg></button>
           <button id="aiNew" class="head-btn" title="Nouvelle conversation">＋</button>
-          <button id="aiSettings" class="head-btn" title="Clé API Anthropic" aria-label="Clé API Anthropic"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5"/></svg></button>
+          <button id="aiSettings" class="head-btn" title="Réglages de l'assistant : compte, web, ce qu'il apprend" aria-label="Réglages de l'assistant"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5"/></svg></button>
+          <button type="button" class="head-btn" data-panel-close title="Fermer l'assistant (Échap)" aria-label="Fermer l'assistant"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg></button>
         </div>
         <div id="aiChats" class="ai-chats hidden" role="region" aria-label="Conversations">
           <div class="ai-chats-head">
@@ -648,10 +636,15 @@
     </aside>
   </div>
 
+  <!-- le bouton ＋ : la case unique (public/add-box.js) par-dessus l'écran en cours -->
+  <div id="addModal" class="modal hidden">
+    <div class="add-sheet c-seyes c-on-ink" role="dialog" aria-modal="true" aria-label="Ajouter"><div id="addBox"></div></div>
+  </div>
+
   <!-- quick switcher -->
   <div id="switcher" class="modal hidden">
     <div class="modal-box switcher-box">
-      <input id="switcherInput" placeholder="Note ou dossier…  (Entrée : ouvrir · dossier = l'afficher seul)" autocomplete="off">
+      <input id="switcherInput" placeholder="Note, dossier, mail ou commande" aria-label="Rechercher" autocomplete="off">
       <div id="switcherList" class="switcher-list"></div>
     </div>
   </div>
@@ -680,7 +673,7 @@
   <!-- connected accounts: mail and calendars -->
   <div id="accModal" class="modal acc-modal hidden">
     <div class="acc-box" role="dialog" aria-labelledby="accHeading">
-      <div class="hist-head"><h3 id="accHeading">Comptes : mails, agendas, Google Drive</h3><button class="icon-btn small" data-close title="Fermer (Échap)">✕</button></div>
+      <div class="hist-head"><h3 id="accHeading">Mails et agendas</h3><button class="icon-btn small" data-close title="Fermer (Échap)">✕</button></div>
       <div class="acc-body">
         <div id="accShare" class="acc-share"></div>
         <div id="accList" class="acc-list"></div>
@@ -921,12 +914,12 @@
       </div>
     </div>
   </div>
-  <!-- help: where things are, how to write a note, shortcuts (rail button « Aide », F1) -->
+  <!-- help: where things are, how to write a note, shortcuts (menu Réglages, F1) -->
   <div id="prefsModal" class="modal acc-modal hidden">
     <div class="acc-box prefs-box" role="dialog" aria-labelledby="prefsHeading">
       <div class="hist-head"><h3 id="prefsHeading">Réglages</h3><button class="icon-btn small" data-close title="Fermer (Échap)" aria-label="Fermer">✕</button></div>
       <div class="acc-body" id="prefsBody">
-        <p class="prefs-help">Les réglages de ce PC. Ceux de l'assistant sont dans son panneau, ceux des comptes dans Comptes.</p>
+        <p class="prefs-help">Les réglages de ce PC. Ceux de l'assistant sont dans son panneau, ceux de tes boîtes et de tes agendas dans Mails et agendas.</p>
 
         <!-- Apparence : thème clair ou sombre -->
         <section class="prefs-sec" id="prefsAppearance" hidden></section>
@@ -957,15 +950,15 @@
         <div>
           <h4>Où trouver quoi</h4>
           <ul class="help-list">
+            <li><b>Ajouter</b> : écris comme tu parles, « coiffeur vendredi 15h30 ». Cortex comprend si c'est une tâche, un devoir, un rendez-vous, une dépense ou une note.</li>
             <li><b>Aujourd'hui</b> : ta journée et ta semaine, avec tes tâches, tes devoirs, ton agenda et tes projets.</li>
-            <li><b>Notes</b> : tes notes, et les dossiers que tu as branchés (OneDrive, disques).</li>
-            <li><b>Recherche</b> : un mot, une « phrase exacte » ou un #tag. Le bouton « ≈ Sens » retrouve une note par son sujet.</li>
-            <li><b>Journal</b> : une note par jour, et ce que tu as modifié ce jour-là.</li>
-            <li><b>Comptes</b> : tes mails et tes agendas (Gmail, Outlook, iCloud).</li>
-            <li><b>Récents</b> : les dernières notes ouvertes.</li>
-            <li><b>Carte</b> : tes notes comme des étoiles, reliées par leurs liens.</li>
+            <li><b>Mails</b> : tes derniers mails, et la recherche dans tes boîtes.</li>
+            <li><b>Notes</b> : tes dossiers, ceux que tu as branchés (OneDrive, disques), et ton journal, une note par jour. La corbeille est dans le menu du dossier de notes, en bas à gauche.</li>
+            <li><b>Dépenses</b> : celles à envoyer à Mes Dépenses, celles qui reviennent.</li>
             <li><b>Assistant</b> : pose une question à tes notes. Il propose, c'est toi qui valides.</li>
-            <li><b>Corbeille</b> (menu du dossier de notes, en bas à gauche) : ce que tu as supprimé, avec « Remettre à sa place ».</li>
+            <li><b>Rechercher</b>, en haut : une note, un dossier, un mot dans tes textes, et aussi la carte, le terminal, la corbeille. Rien de tapé : tes dernières notes ouvertes.</li>
+            <li><b>À valider</b>, en haut à droite : ce qui attend ton oui. Rien ne part avant.</li>
+            <li><b>Réglages</b> : tes mails et agendas, tes dossiers, la santé de Cortex, ce PC.</li>
           </ul>
           <h4>Écrire une note</h4>
           <ul class="help-list">
@@ -978,11 +971,12 @@
         <div>
           <h4>Raccourcis</h4>
           <dl class="help-keys">
-          <dt><kbd>Ctrl</kbd> <kbd>P</kbd></dt><dd>Aller à une note</dd>
-          <dt><kbd>Ctrl</kbd> <kbd>N</kbd></dt><dd>Nouvelle note</dd>
+          <dt><kbd>Ctrl</kbd> <kbd>P</kbd></dt><dd>Rechercher</dd>
+          <dt><kbd>Ctrl</kbd> <kbd>Maj</kbd> <kbd>N</kbd></dt><dd>Ajouter (dans un navigateur : <kbd>Alt</kbd> <kbd>N</kbd>)</dd>
+          <dt><kbd>Ctrl</kbd> <kbd>N</kbd></dt><dd>Noter quelque chose</dd>
           <dt><kbd>Ctrl</kbd> <kbd>J</kbd></dt><dd>Journal du jour</dd>
           <dt><kbd>Ctrl</kbd> <kbd>E</kbd></dt><dd>Écrire, lire, ou les deux</dd>
-          <dt><kbd>Ctrl</kbd> <kbd>L</kbd></dt><dd>Liens et assistant</dd>
+          <dt><kbd>Ctrl</kbd> <kbd>L</kbd></dt><dd>Liens et plan d'une note</dd>
           <dt><kbd>Ctrl</kbd> <kbd>G</kbd></dt><dd>Carte du cerveau</dd>
           <dt><kbd>Ctrl</kbd> <kbd>W</kbd></dt><dd>Fermer l'onglet</dd>
           <dt><kbd>Ctrl</kbd> <kbd>Tab</kbd></dt><dd>Onglet suivant</dd>
@@ -990,7 +984,10 @@
           <dt><kbd>Ctrl</kbd> <kbd>clic</kbd></dt><dd>Ouvrir à côté</dd>
           <dt><kbd>Ctrl</kbd> <kbd>Maj</kbd> <kbd>D</kbd></dt><dd>Aujourd'hui</dd>
           <dt><kbd>Ctrl</kbd> <kbd>Maj</kbd> <kbd>E</kbd></dt><dd>Notes</dd>
-          <dt><kbd>Ctrl</kbd> <kbd>Maj</kbd> <kbd>F</kbd></dt><dd>Recherche</dd>
+          <dt><kbd>Ctrl</kbd> <kbd>Maj</kbd> <kbd>F</kbd></dt><dd>Chercher dans le texte</dd>
+          <dt><kbd>Ctrl</kbd> <kbd>Maj</kbd> <kbd>J</kbd></dt><dd>Calendrier du journal</dd>
+          <dt><kbd>Ctrl</kbd> <kbd>,</kbd></dt><dd>Réglages de ce PC</dd>
+          <dt><kbd>Ctrl</kbd> <kbd>²</kbd></dt><dd>Terminal</dd>
           <dt><kbd>Ctrl</kbd> <kbd>Maj</kbd> <kbd>A</kbd></dt><dd>Assistant</dd>
           <dt><kbd>Ctrl</kbd> <kbd>Maj</kbd> <kbd>H</kbd></dt><dd>Historique d'une note</dd>
           <dt><kbd>F1</kbd></dt><dd>Cette aide</dd>
@@ -1058,6 +1055,8 @@
   <script src="/spending-view.js"></script>
   <script src="/spend-parse.js"></script>
   <script src="/spend-add.js"></script>
+  <script src="/add-parse.js"></script>
+  <script src="/add-box.js"></script>
   <script src="/app/core.js"></script>
   <script src="/app/explorer.js"></script>
   <script src="/app/journal.js"></script>
@@ -1099,6 +1098,7 @@
   <script src="/app/review.js"></script>
   <script src="/app/spending.js"></script>
   <script src="/app/tricount.js"></script>
+  <script src="/app/screens.js"></script>
   <script src="/app/boot.js"></script>
   <script src="/office-edit.js"></script>
   <script src="/sheet-grid.js"></script>

@@ -116,7 +116,6 @@ async function toggleTerminal(on = !termState.open) {
   termState.open = on;
   $('#termPanel').classList.toggle('hidden', !on);
   $('.main').classList.toggle('term-open', on);
-  $('#actTerm').classList.toggle('active', on);
   if (!on) return;
   if (!termState.id) await termStart(currentFolder());
   else { termFit(); termState.xterm?.focus(); }
@@ -127,7 +126,6 @@ async function termRun(cmd) {
   if (!termState.id) await termStart(currentFolder());
   setTimeout(() => termSend(cmd + '\r'), 600); // let the shell prompt appear first
 }
-$('#actTerm').addEventListener('click', () => toggleTerminal());
 $('#termHide').addEventListener('click', () => toggleTerminal(false));
 $('#termNew').addEventListener('click', () => termStart(''));
 $('#termHere').addEventListener('click', () => termStart(currentFolder()));

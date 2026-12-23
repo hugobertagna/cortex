@@ -1,10 +1,10 @@
-// Mes Dépenses (l'appli de budget de l'utilisateur) dans la page du PC : sa clé dans la fenêtre Comptes (#accSpend)
+// Mes Dépenses (l'appli de budget de l'utilisateur) dans la page du PC : sa clé dans la fenêtre Mails et agendas (#accSpend)
 // et le bloc « Dépenses trouvées dans tes mails » de l'accueil (#dashSpendBlock), dont les cartes viennent de
 // public/spending-view.js ; « Ajouter une dépense » (#dashSpendAdd, public/spend-add.js). Rien ne part sans le clic « Ajouter à Mes Dépenses » (lib/routes/spending.js).
 const spendState = { data: null, more: false, all: false, seq: 0 };
 const SPEND_FIRST = 6; // cartes montrées avant « Voir les autres »
 
-// ---------- la clé, dans la fenêtre Comptes ----------
+// ---------- la clé, dans la fenêtre Mails et agendas ----------
 async function renderSpendAccount() {
   const box = $('#accSpend');
   let st;
@@ -52,7 +52,6 @@ $('#accSpend').addEventListener('submit', async (e) => {
   } catch (err) { msg.className = 'msg err'; msg.textContent = err.message; }
   btn.disabled = false;
 });
-$('#actAccounts').addEventListener('click', renderSpendAccount);
 
 // ---------- « Ajouter une dépense » : tapée à la main ----------
 let spendAdd = null; // la fenêtre, remplie à la première ouverture ; une saisie pas encore partie y reste

@@ -243,7 +243,7 @@
    room left by the panels (container dash), in CSS pixels: a full HD screen at 125 % with the assistant leaves 800px.
    Up to 1020px, three rows, the week on the whole width; up to 680px, or short: one column, and .dash scrolls. */
 .home { flex: 1; min-height: 0; overflow: hidden; container: dash / size; }
-.dash { height: 100%; display: flex; flex-direction: column; gap: 12px; overflow: hidden; --ev: var(--ok); font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; }
+.dash { height: 100%; display: flex; flex-direction: column; gap: 12px; overflow: hidden; --ev: var(--ok); font-family: "Segoe UI Variable Display", "Segoe UI", -apple-system, Roboto, "Liberation Sans", system-ui, sans-serif; }
 .dash-bands { flex: none; display: flex; flex-direction: column; gap: 6px; }
 .dash-bands:not(:has(> :not([hidden]))) { display: none; }
 .dash-bands .dash-weekly { background: var(--st-tile); border-color: var(--st-line); border-radius: 14px; }
@@ -319,7 +319,8 @@
 .t-exams .xacts { grid-column: 1 / -1; flex-wrap: wrap; }
 .t-exams { container: exams / inline-size; }
 .xshort { display: none; }
-@container exams (max-width: 345px) { .xlong { display: none; } .xshort { display: inline; } } /* three buttons on one line */
+@container exams (max-width: 345px) { .xlong { display: none; } .xshort { display: inline; }
+  .t-exams .xacts { flex-wrap: nowrap; gap: 3px; } .t-exams .xacts button { flex: 0 1 auto; padding-inline: 7px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } } /* three buttons on one line, whatever the width of the font */
 /* the tile scrolls: a test on three lines (the countdown and the date, the title, the buttons), two of them whole at 1440 × 900 */
 @container dash (min-width: 680.1px) and (min-height: 620.1px) {
   .t-exams .dash-exams { padding-bottom: 16px; } /* the last test out of the fade once scrolled down */
@@ -459,7 +460,7 @@ button.day-head:hover .dnum { color: var(--accent); }
   .t-week { grid-column: 1 / 13; contain: size; padding-left: 12px; padding-right: 12px; }
   .t-exams { grid-column: 1 / 5; grid-row: 3; }
   .t-exams { padding-top: 10px; padding-bottom: 8px; }
-  .t-exams .dash-block-head { margin-bottom: 0; }
+  .t-exams .dash-block-head { margin-bottom: 0; } .t-exams .dash-count { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* a second line would take the place of a test */
   .t-side { grid-column: 5 / 13; grid-row: 3; contain: size; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
   .dash-grid:is([data-top="c"], [data-top="none"]) .t-side { grid-column: 1 / 13; }
   .t-week .week { grid-template-columns: 1.15fr repeat(6, minmax(0, 1fr)); gap: 5px; }
@@ -469,7 +470,7 @@ button.day-head:hover .dnum { color: var(--accent); }
   /* the opened day covers the tiles: the row of the week is too low for its hours */
   .t-week:has(> .day-open:not([hidden])) { position: static; }
   .t-week:has(> .day-open:not([hidden]))::after { display: none; }
-  .day-open { inset: 0; top: 0 !important; z-index: 6; }
+  .day-open { position: fixed; inset: 8px; top: 8px !important; z-index: 6; } /* fixed in .home: whole on the screen even when the grid scrolls */
 }
 
 /* narrow or short: one column that scrolls, the tiles in the order of the document */
