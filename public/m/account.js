@@ -28,7 +28,7 @@ const acTools = Acc.tools({
 
 registerScreen('account', {
   el: account, title: 'Argent', search: () => { acTab('account'); $('#acFindBox').hidden = $('#acFilters').hidden = false; $('#acFind').focus(); },
-  open: ({ tab = null, from, ...opts } = {}) => { acTab(tab || ac.tab, opts); pendLoad(); acMonthLoad(); }, // eslint-disable-line no-unused-vars -- from : l'écran quitté, pas une option de l'onglet
+  open: ({ tab = null, from, ...opts } = {}) => { acTab(tab || ac.tab, opts); pendLoad(); }, // eslint-disable-line no-unused-vars -- from : l'écran quitté, pas une option de l'onglet
   again: () => { ac.show = 'all'; acFindClose(); acTab('account'); account.scrollTop = 0; },
 });
 
@@ -44,7 +44,7 @@ function acTab(name, opts = {}) {
     $(t.el).hidden = b.dataset.mo !== name;
   }
   $('#acTabs').hidden = Object.values(MONEY).filter((t) => t.has()).length < 2; // seul, il ne dit rien
-  if (name === 'account') acDraw(); else MONEY[name].draw($(MONEY[name].el), opts);
+  if (name === 'account') { acDraw(); acMonthLoad(); } else MONEY[name].draw($(MONEY[name].el), opts);
 }
 $('#acTabs').addEventListener('click', (e) => { const b = e.target.closest('[data-mo]'); if (b) { acTab(b.dataset.mo); account.scrollTop = 0; } });
 $('#acTabs').addEventListener('keydown', (e) => {
@@ -56,7 +56,11 @@ $('#acTabs').addEventListener('keydown', (e) => {
 // ---------- le mois, en haut ----------
 async function acMonthLoad() {
   if (!window.CortexMoney && !MONEY.spend.has()) return;
-  try { ac.month = await getJson('/api/money/month?month=' + acMonth(), { headers: { 'X-Cortex': '1' } }); } catch { ac.month = null; } // sans lui : ce que disent les listes déjà lues
+  const seq = ac.monthSeq = (ac.monthSeq || 0) + 1;
+  let d = null;
+  try { d = await getJson('/api/money/month?month=' + acMonth(), { headers: { 'X-Cortex': '1' } }); } catch { /* sans lui : ce que disent les listes déjà lues */ }
+  if (seq !== ac.monthSeq) return;
+  ac.month = d;
   acDraw();
 }
 function acHeadHtml(rows) {
@@ -107,7 +111,8 @@ function acDraw() {
   acPut($('#acHead'), acHeadHtml(rows));
   acTools.draw(acBank(), rows);
   acPut($('#acSay'), acSayHtml());
-  acPut($('#acList'), acListHtml(rows));
+  const list = acListHtml(rows);
+  if (!acTools.held(list)) acPut($('#acList'), list);
   // chaque ligne et son bouton s'atteignent au clavier
   for (const b of $('#acList').querySelectorAll('.ac-add, .ac-cat')) b.tabIndex = 0;
   if (ac.look) acSheetDraw();
@@ -139,6 +144,7 @@ $('#acSheet').addEventListener('click', async (e) => {
   try {
     await post('/api/bank-cards/' + b.dataset.acDo, { key: key.slice(2) });
     ac.done.delete(key);
+    acMonthLoad();
     await pendLoad();
     acSheetClose();
     acOpen(key); // elle attend de nouveau : sa carte
