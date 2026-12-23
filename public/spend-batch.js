@@ -220,7 +220,7 @@
       const t = [report(),
         undo ? `<div class="sb-undo"><span class="c-grow">${plural(undo.n, 'ignorée')}</span><button type="button" class="c-b text" data-sb-undo>Annuler</button></div>` : '',
         !list.length && !batch.items.length ? `<div class="c-void">${icon('check')}<b>Rien à envoyer d'ici</b><p>${src.bank ? 'Les opérations de ta banque arrivent ici.' : src.mails || src.tri ? 'Les achats de tes mails et de Tricount arrivent ici.' : 'Lecture…'}</p></div>` : '',
-        aside && !batch.running ? `<p class="sb-aside">${aside > 1 ? `${aside} autres gardent leur carte : peut-être déjà envoyées, ou à vérifier.` : 'Une autre garde sa carte : peut-être déjà envoyée, ou à vérifier.'}</p>` : '',
+        aside && !batch.running ? `<p class="sb-aside">${aside > 1 ? `${aside} autres gardent leur carte : à comparer, ou à vérifier.` : 'Une autre garde sa carte : à comparer, ou à vérifier.'}</p>` : '',
         older && !batch.running ? `<button type="button" class="c-b text" data-sb-older>Plus anciennes (${older})</button>` : ''].join('');
       if (top.dataset.was !== t) { top.dataset.was = t; top.innerHTML = t; }
       paint();

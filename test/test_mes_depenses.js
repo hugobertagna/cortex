@@ -434,7 +434,8 @@ async function onScreen() {
       await form.waitFor();
       assert.match(await form.textContent(), /Autre paire.*déjà rapprochée d'un autre achat/s);
       const send = form.locator('[data-main]');
-      assert.strictEqual((await send.textContent()).trim(), 'Ajouter à Mes Dépenses');
+      assert.strictEqual((await send.textContent()).trim(), 'Oui, l\'ajouter');
+      await form.locator('.sp-more summary').click();
       await form.locator('[data-sp-all]').click();
       await form.locator('[name=amount]').fill('25');
       await form.locator('[name=note]').fill('tapé par moi');
@@ -442,7 +443,7 @@ async function onScreen() {
       await form.locator('[data-sp-same="a"]').waitFor();
       assert.match(await form.locator('.sp-like').textContent(), /Cadeau.*25,00.*même montant, 1 jour d'écart/s);
       assert.deepStrictEqual([await form.locator('[name=amount]').inputValue(), await form.locator('[name=note]').inputValue()], ['25', 'tapé par moi'], 'ce qui est tapé reste');
-      assert.strictEqual((await send.textContent()).trim(), 'Ajouter quand même');
+      assert.strictEqual((await send.textContent()).trim(), 'Non, l\'ajouter');
       await page.screenshot({ path: path.join(scratch, `mesdep-${phone ? 'telephone' : 'pc'}.png`) });
       await send.click();
       await form.locator('[data-sp-same="b"]').waitFor();
@@ -450,7 +451,9 @@ async function onScreen() {
       await send.click();
       await page.waitForSelector('.sp-card', { state: 'detached' });
       assert.strictEqual(await page.textContent('#spPile [data-said]'), 'Baskets : ajoutée');
-      assert.deepStrictEqual(posts.map((b) => b.anyway), [['t'], ['t', 'a'], ['t', 'a', 'b']], 'seulement les dépenses montrées');
+      assert.match(await page.textContent('#spPile .c-pile-none'), /C'est fini/);
+      assert.ok(await page.locator('#spPile .sp-help').isHidden(), 'plus rien à répondre : plus d\'aide');
+      assert.deepStrictEqual(posts.map((b) => b.anyway.sort()), [['t'], ['a', 't'], ['a', 'b', 't']], 'seulement les dépenses montrées');
       assert.deepStrictEqual(errors, []);
       await ctx.close();
     }

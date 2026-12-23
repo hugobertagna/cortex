@@ -205,9 +205,9 @@ Les touches à une lettre ne marchent que si le focus est dans la liste ou le ma
 Le même composant : liste à gauche, **une** carte à droite, « 1 sur 15 », flèches.
 
 - **À valider** : 15 dépenses (une ligne, qui mène à Dépenses), puis mails, agenda, notes, profil. « Trier pour moi » et « Enlever les doublons » sont sous les lignes du profil (M6).
-- **Dépenses** : onglets « À envoyer » et « Récurrentes ». Flèche ↶ : ignorées récemment, à remettre. Bas de liste : « Plus anciennes ».
-- **Carte de dépense** : nom, montant, catégorie, date, partagée, « Tout modifier », budget du mois après cette dépense, « Voir le mail ». Le formulaire entier ne s'ouvre que par « Tout modifier » (M5).
-- Doublon : « Déjà envoyée ? » avec la raison ; « C'est la même » et « Ajouter quand même ».
+- **Dépenses** : onglets « À ranger » et « Récurrentes ». Groupes comptés, dans l'ordre à faire : « Nouvelles », « À comparer », « Rentrées d'argent ». Une ligne d'aide au-dessus de la carte dit quoi faire et combien il en reste. Flèche ↶ : ignorées récemment, à remettre. Bas de liste : « Plus anciennes ».
+- **Carte de dépense** : une question en grand (« Tu l'ajoutes à Mes Dépenses ? »), le nom et le montant, la catégorie en boutons (obligatoire, la devinée déjà choisie), le budget du mois, « Non, ignorer » et « Oui, l'ajouter ». Date, partage, relevé et « Tout modifier » sont dans « Détails ». Le formulaire entier ne s'ouvre que par « Tout modifier » (M5).
+- Doublon : « C'est la même dépense ? » avec la raison ; « Oui, la même » et « Non, l'ajouter ». Fin de la pile : « C'est fini ».
 - Montant à vérifier : la carte s'ouvre avec le montant en champ, bouton éteint tant qu'il est vide. Remboursement ou devise : comme aujourd'hui, jamais prête.
 - Dans la pile, un clic = une carte. Pour plusieurs, **« Envoyer plusieurs »** : une liste à cocher relue par l'utilisateur, seules les sûres cochées d'avance, les autres à part avec leur raison ; le bouton dit le nombre et le total exacts de ce qui part, et une phrase dit avant l'envoi que Cortex ne sait pas retirer une dépense partie. Pas de « Tout envoyer » sans liste.
 - **« Retirer plusieurs »** (lignes du profil en double, « À valider ») suit le même modèle : « Part » et « Reste » côte à côte, tout coché sauf ce qui changerait un fait (nombre, nom, négation, personne) ou la ligne qui reste pour une autre cochée. Le bouton dit le nombre ; ici tout s'annule, dans le bilan.

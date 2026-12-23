@@ -57,7 +57,7 @@ async function firstTime() {
   const l = await t.box.list();
   assert.ifError(l.error);
   assert.deepStrictEqual([l.connected, l.there, l.cards.length, l.likely.length, l.income.length, l.older], [true, 230, 1, 0, 0, 0]);
-  assert.strictEqual(l.cards[0].merchant, 'Bar Du Coin');
+  assert.strictEqual(l.cards[0].merchant, 'Bar du Coin');
   assert.strictEqual(l.cards[0].category, '', 'catégorie jamais devinée ici');
   assert.strictEqual(t.db.asked, 231);
   assert.deepStrictEqual(t.db.refs, {}, 'rien d\'écrit dans Mes Dépenses sans un clic');
@@ -169,14 +169,33 @@ async function mailAndDates() {
   // la banque fait foi : le mail relié n'a plus sa carte, celui de deux jours attend, celui de 25 jours est d'avant la banque
   const m = await t.spending.list();
   assert.deepStrictEqual([m.cards.map((c) => c.merchant), m.waiting.map((c) => c.merchant)], [['Quivel'], ['Mirvo']]);
-  assert(!m.cards[0].late, 'avant la première opération lue : comme sans banque');
-  // trois semaines après, sans débit : il revient comme question
+  assert.deepStrictEqual(m.offBank, [], 'avant la première opération lue : comme sans banque');
+  // la période est lue, sans débit : la banque fait foi, il sort de la file et de la pastille, et reste consultable
   t.clock.t += 22 * 864e5;
   t.bank.list.push(op('ZEPHYR', 3.3, ymd(40)));
-  const later = await t.spending.list({ all: true });
-  assert.deepStrictEqual(later.cards.filter((c) => c.late).map((c) => c.merchant).sort(), ['Mirvo', 'Quivel']);
-  assert.match(later.cards.find((c) => c.late).alert, /Aucun débit trouvé/);
-  t.clock.t -= 22 * 864e5;
+  let later = await t.spending.list();
+  assert.deepStrictEqual([later.cards, later.likely, later.waiting, later.older], [[], [], [], 0]);
+  assert.deepStrictEqual(later.offBank.map((c) => [c.merchant, c.amount, c.date]), [['Mirvo', 55, ymd(2)], ['Quivel', 66, ymd(25)]]);
+  assert.ok(later.offBank.every((c) => c.key && c.mail));
+  assert.deepStrictEqual(Object.keys(t.spending.state.mails), [], 'rien n\'est ignoré à sa place');
+  // la banque n'a pas été relue depuis : on ne peut pas dire « pas sur ton compte »
+  t.bank.lastRead = t.clock.t - 22 * 864e5;
+  later = await t.spending.list();
+  assert.deepStrictEqual([later.offBank.map((c) => c.merchant), later.waiting.map((c) => c.merchant)], [['Quivel'], ['Mirvo']]);
+  t.bank.lastRead = null;
+  // illisible un moment : rien ne revient dans la file
+  t.bank.fail = 'La banque est verrouillée.';
+  later = await t.spending.list();
+  assert.deepStrictEqual([later.cards.length, later.offBank.length, later.waiting.length], [0, 0, 3]);
+  t.bank.fail = null;
+  // ajoutable au clic, même vieux de plus de deux mois
+  t.clock.t += 60 * 864e5;
+  const off = (await t.spending.list()).offBank.find((c) => c.merchant === 'Quivel');
+  await t.box.propose(off.key);
+  later = await t.spending.list();
+  assert.deepStrictEqual([later.cards.map((c) => c.merchant), later.offBank.map((c) => c.merchant)], [['Quivel'], ['Mirvo']]);
+  delete t.box.state.early[off.key];
+  t.clock.t -= 82 * 864e5;
   // « Proposer maintenant »
   const w = (await t.spending.list()).waiting[0];
   await t.box.propose(w.key);
@@ -191,6 +210,20 @@ async function mailAndDates() {
   card = (await t.boot().box.list()).cards.find((c) => c.key === shop.ref);
   assert.strictEqual(card.bank.mail.sure.by, 'user');
   await assert.rejects(t.box.setMail(shop.ref, { key: 'mail:rien' }), refused(404));
+  t.stop();
+}
+
+// un virement se lit ; ce que Mes Dépenses sait déjà passe avant, et le rapprochement garde le texte brut
+async function names() {
+  const pay = { ref: 'v1', label: 'VIREMENT A MLE LINA DORVAL COURSES DU WEEK END', amount: -27.4, bookedOn: ymd(2), paidOn: null };
+  const known = { ref: 'v2', label: 'VIREMENT A MR OSCAR VELIN LOYER', amount: -300, bookedOn: ymd(3), paidOn: null };
+  const t = await setup({ ops: [pay, known, op('T C R V LYON', 2.1, ymd(4))], shops: [{ word: 'oscar', name: 'Loyer coloc', category: 'Autre' }] });
+  const l = await t.box.list();
+  const by = Object.fromEntries(l.cards.map((c) => [c.amount, c]));
+  assert.deepStrictEqual([by[27.4].merchant, by[27.4].desc, by[27.4].bank.memo, by[27.4].bank.label], ['Virement à Lina Dorval', 'Virement à Lina Dorval', 'Courses du week end', pay.label]);
+  assert.deepStrictEqual([by[300].merchant, by[300].bank.memo], ['Loyer coloc', 'Loyer']);
+  assert.strictEqual(by[2.1].merchant, 'TCRV Lyon');
+  assert.strictEqual(t.box.nameFor('v1'), 'Virement à Lina Dorval');
   t.stop();
 }
 
@@ -384,6 +417,6 @@ async function routes() {
   const mk = new MasterKey({ dir: path.join(base, 'mk') });
   await mk.unlock('mot de passe des essais');
   secrets.useMasterKey(mk); // sans PowerShell à chaque écriture
-  for (const f of [firstTime, linkAll, twins, mailAndDates, sending, lateAnswer, troubles, batch, routes]) { try { await f(); } catch (e) { e.message = f.name + ' : ' + e.message; throw e; } }
+  for (const f of [firstTime, linkAll, twins, mailAndDates, names, sending, lateAnswer, troubles, batch, routes]) { try { await f(); } catch (e) { e.message = f.name + ' : ' + e.message; throw e; } }
   console.log('cartes de la banque OK');
 })().catch((e) => { console.error(e); process.exitCode = 1; }).finally(() => setTimeout(() => process.exit(), 1500).unref());
