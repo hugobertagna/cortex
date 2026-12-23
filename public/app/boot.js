@@ -75,7 +75,7 @@ function connectEvents() {
   es.onerror = () => { $('#sbLive').textContent = 'Cortex ne répond plus, nouvel essai…'; };
   es.onmessage = async (ev) => {
     const msg = JSON.parse(ev.data);
-    if (['actions', 'mail-actions', 'profile', 'spending', 'tricount'].includes(msg.type)) pendingChanged(); // « À valider »
+    if (['actions', 'mail-actions', 'profile', 'spending', 'tricount', 'bank', 'bank-cards'].includes(msg.type)) pendingChanged(); // « À valider »
     if (msg.type === 'semantic') { onSemanticEvent(msg.status); return; }
     if (msg.type === 'auto-sort') { window.CortexAutoSort.event(msg); return; }
     if (msg.type === 'spend-batch') { spendBatchEvent(msg); return; } // « Envoyer plusieurs », d'ici ou d'un autre écran
@@ -83,6 +83,8 @@ function connectEvents() {
     if (msg.type === 'mail-actions') { onMailActionsEvent(msg); return; }
     if (msg.type === 'spending') { spendingBlock(); return; } // une carte de Mes Dépenses envoyée ou ignorée ailleurs
     if (msg.type === 'tricount') { tricountBlock(); return; } // une carte envoyée ailleurs, un tricount relu
+    if (msg.type === 'bank-cards') { bankBlock(); return; } // une opération traitée ailleurs
+    if (msg.type === 'bank') { bankBlock(); spendingBlock(); } // la banque relue, reliée ou débranchée : les mails suivent
     if (msg.type === 'actions') { onActionsEvent(msg); return; }
     if (msg.type === 'deduce') { onDeduceEvent(msg); return; }
     if (msg.type === 'learn') { onLearnEvent(msg); return; }

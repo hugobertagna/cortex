@@ -2,9 +2,10 @@
 // dit exactement ce qui part. L'envoi est fait par le serveur (lib/spend-batch.js), qui partage `cents` et `twins`.
 // - Cochées d'avance : seulement les sûres (montant lu avec son libellé, catégorie reconnue, aucune autre au même prix), à
 //   l'ouverture ; ce qui arrive ou change ensuite n'est jamais coché tout seul. Les autres sont à part, avec la raison.
+// - Banque : montant et date viennent d'elle, montrés sans se corriger ; une rentrée d'argent garde sa carte.
 // - Tricount : l'utilisateur tape toujours sa part, jamais remplie ici. Une dépense qui ressemble à une autre de Mes
 //   Dépenses n'est pas dans la liste : elle garde sa carte et sa question.
-// Tout ce qui vient d'un mail ou de Tricount est échappé. Styles : public/css/spending.css.
+// Tout ce qui vient d'un mail, de Tricount ou de la banque est échappé. Styles : public/css/spending.css.
 (function (root) {
   'use strict';
   const node = typeof module === 'object' && module.exports;
@@ -58,8 +59,9 @@
         : !isDay(values.date) ? 'date à mettre'
           : !values.category ? 'catégorie à choisir'
             : values.shared && (share == null || share > c) ? 'ta part à taper' : null;
-    const look = missing ? null : card.unsure && edit.amount == null ? 'montant à vérifier' : card.guessed && edit.category == null ? 'catégorie à vérifier' : null;
-    return { key: item.key, item, card, values, cents: c, missing, look, twins: [], sure: !missing && !card.unsure && !card.guessed };
+    const mail = card.bank?.mail.maybe.length ? 'un mail à confirmer, sur sa carte' : null;
+    const look = missing ? null : card.unsure && edit.amount == null ? 'montant à vérifier' : card.guessed && edit.category == null ? 'catégorie à vérifier' : mail;
+    return { key: item.key, item, card, values, cents: c, missing, look, twins: [], sure: !missing && !card.unsure && !card.guessed && !mail };
   }
   function rows(items, edits = new Map()) {
     const list = items.map((i) => row(i, edits.get(i.key)));
@@ -70,7 +72,9 @@
     }
     return list;
   }
-  const serverKey = (k) => (k[0] === 't' ? 'tricount:' : 'mail:') + k.slice(2);
+  const SOURCES = { m: ['mail', 'mails', '/api/spending/'], t: ['tricount', 'tri', '/api/tricount/'], b: ['bank', 'bank', '/api/bank-cards/'] }; // lettre des clés → nom du serveur, réponse lue, routes
+  const letterOf = (from) => Object.keys(SOURCES).find((l) => SOURCES[l][0] === (from || 'mail'));
+  const serverKey = (k) => `${SOURCES[k[0]][0]}:${k.slice(2)}`;
   const ready = (list) => list.filter((r) => !r.missing);
   const total = (list) => list.reduce((s, r) => s + r.cents, 0);
   const buttonText = (list) => `Envoyer ${plural(list.length, 'dépense')}, ${euro(total(list) / 100)}`;
@@ -134,7 +138,7 @@
     // ---------- les lignes ----------
     function meet() {
       // une source est « lue » une fois, puis une fois avec ses plus anciennes : là seulement les sûres sont cochées
-      const read = (w) => { const d = w === 'm' ? src.mails : src.tri; return d && w + (d.older ? '' : ' entière'); };
+      const read = (w) => { const d = src[SOURCES[w][1]]; return d && w + (d.older ? '' : ' entière'); };
       for (const r of list) {
         const late = from[read(r.key[0])];
         if (!on.has(r.key)) { on.set(r.key, !late && r.sure); if (late && r.sure) notes.set(r.key, 'nouvelle, à voir'); }
@@ -143,7 +147,7 @@
         seen.set(r.key, looks(r.card));
         if (back.has(r.key)) giveBack(r, back.get(r.key));
       }
-      for (const w of ['m', 't']) if (read(w)) from[read(w)] = true;
+      for (const w of Object.keys(SOURCES)) if (read(w)) from[read(w)] = true;
     }
     // ce qu'un envoi n'a pas fait partir : corrigé comme avant ; coché seulement si rien n'a été essayé ni changé
     function giveBack(r, i) {
@@ -167,8 +171,9 @@
       li.innerHTML = `<label class="sb-ck"><input type="checkbox" class="c-ck"></label><button type="button" class="sb-line" aria-expanded="false"><span class="sb-who"><b></b><small class="sb-what"></small><small class="sb-why"></small></span><span class="sp-amt"></span></button><div class="sb-edit" hidden></div>`;
       return li;
     }
+    const asks = (c) => (c.bank?.agenda?.near ? `agenda : ${c.bank.agenda.near.title} le ${dayFr(c.bank.agenda.near.day)}` : null); // écrit, jamais décochée pour ça
     const put = (el, t) => { if (el.textContent !== t) el.textContent = t; };
-    const sending = (r) => batch.items.find((i) => serverKey(r.key) === (i.from === 'tricount' ? 'tricount:' : 'mail:') + i.key);
+    const sending = (r) => batch.items.find((i) => serverKey(r.key) === `${i.from}:${i.key}`);
     function paint() {
       list = rows(offered(all), edits);
       const freeze = batch.running || busy;
@@ -184,7 +189,7 @@
         ck.setAttribute('aria-label', `${name}, ${r.cents ? amount : 'montant à taper'}`);
         put(li.querySelector('b'), name);
         put(li.querySelector('.sp-amt'), amount);
-        put(li.querySelector('.sb-what'), [dayFr(r.values.date), r.values.category || null, r.card.from === 'tricount' ? 'Tricount' : null, r.values.shared && !r.missing ? `ta part ${euro(cents(r.values.myShare) / 100)}` : null].filter(Boolean).join(', '));
+        put(li.querySelector('.sb-what'), [dayFr(r.values.date), r.values.category || null, r.card.from === 'tricount' ? 'Tricount' : r.card.bank?.mail.sure ? 'mail relié' : null, asks(r.card), r.values.shared && !r.missing ? `ta part ${euro(cents(r.values.myShare) / 100)}` : null].filter(Boolean).join(', '));
         const state = b && (batch.running || b.status === 'sent') ? { sending: 'envoi…', sent: b.why ? `envoyée, ${b.why}` : 'envoyée', unsure: b.why, left: b.why }[b.status] : null;
         put(li.querySelector('.sb-why'), state || r.missing || notes.get(r.key) || r.look || '');
         li.classList.toggle('sent', b?.status === 'sent');
@@ -211,10 +216,10 @@
         if (had && had !== document.activeElement && box.contains(had)) had.focus({ preventScroll: true });
       }
       const aside = keptAside(all);
-      const older = (src.mails?.older || 0) + (src.tri?.older || 0);
+      const older = (src.mails?.older || 0) + (src.tri?.older || 0) + (src.bank?.older || 0);
       const t = [report(),
         undo ? `<div class="sb-undo"><span class="c-grow">${plural(undo.n, 'ignorée')}</span><button type="button" class="c-b text" data-sb-undo>Annuler</button></div>` : '',
-        !list.length && !batch.items.length ? `<div class="c-void">${icon('check')}<b>Rien à envoyer d'ici</b><p>${src.mails || src.tri ? 'Les achats de tes mails et de Tricount arrivent ici.' : 'Lecture…'}</p></div>` : '',
+        !list.length && !batch.items.length ? `<div class="c-void">${icon('check')}<b>Rien à envoyer d'ici</b><p>${src.bank ? 'Les opérations de ta banque arrivent ici.' : src.mails || src.tri ? 'Les achats de tes mails et de Tricount arrivent ici.' : 'Lecture…'}</p></div>` : '',
         aside && !batch.running ? `<p class="sb-aside">${aside > 1 ? `${aside} autres gardent leur carte : peut-être déjà envoyées, ou à vérifier.` : 'Une autre garde sa carte : peut-être déjà envoyée, ou à vérifier.'}</p>` : '',
         older && !batch.running ? `<button type="button" class="c-b text" data-sb-older>Plus anciennes (${older})</button>` : ''].join('');
       if (top.dataset.was !== t) { top.dataset.was = t; top.innerHTML = t; }
@@ -255,16 +260,18 @@
 
     // ---------- corriger une ligne ----------
     function editor(r) {
-      const data = (r.card.from === 'tricount' ? src.tri : src.mails) || {};
+      const data = src[SOURCES[r.key[0]][1]] || {};
+      const { bank } = r.card;
+      const cats = (data.categories || []).filter((c) => !r.card.allowed || r.card.allowed.includes(c.name));
       const v = r.values;
       const share = r.card.from === 'tricount' && r.card.myShare != null ? `<span class="sp-when">Tricount compte ${esc(euro(r.card.myShare))} pour toi.</span>` : '';
       return `${r.card.subject ? `<p class="sp-from">${esc(r.card.subject)}${r.card.mails?.length ? ` <button type="button" class="c-b text" data-note="${esc(r.card.mails[0])}">Voir le mail</button>` : ''}</p>` : ''}
         ${r.card.alert ? say(esc(r.card.alert)) : ''}
         <div class="sp-grid">
         <label class="sp-wide">Nom<input class="c-in" name="desc" maxlength="60" value="${esc(v.desc)}"></label>
-        <label>${r.card.owed ? 'Ta part (€)' : 'Montant (€)'}<input class="c-in" name="amount" inputmode="decimal" autocomplete="off" value="${esc(v.amount)}" placeholder="0,00">${r.card.owed && r.card.amount != null ? `<span class="sp-when">Tricount compte ${esc(euro(r.card.amount))} pour toi.</span>` : ''}</label>
-        <label>Date<input class="c-in" name="date" type="date" value="${esc(v.date)}"></label>
-        <label class="sp-wide">Catégorie<select class="c-in" name="category"><option value="">Choisir…</option>${(data.categories || []).map((c) => `<option value="${esc(c.name)}"${c.name === v.category ? ' selected' : ''}>${esc(`${c.icon ? c.icon + ' ' : ''}${c.name}`)}</option>`).join('')}</select></label>
+        ${bank ? `<p class="sp-when sp-wide">${bank.paidOn ? 'Payé' : 'Date de la banque'} : ${esc(dayFr(r.card.date))}. Montant et date viennent de ta banque.</p>` : `<label>${r.card.owed ? 'Ta part (€)' : 'Montant (€)'}<input class="c-in" name="amount" inputmode="decimal" autocomplete="off" value="${esc(v.amount)}" placeholder="0,00">${r.card.owed && r.card.amount != null ? `<span class="sp-when">Tricount compte ${esc(euro(r.card.amount))} pour toi.</span>` : ''}</label>
+        <label>Date<input class="c-in" name="date" type="date" value="${esc(v.date)}"></label>`}
+        <label class="sp-wide">Catégorie<select class="c-in" name="category"><option value="">Choisir…</option>${cats.map((c) => `<option value="${esc(c.name)}"${c.name === v.category ? ' selected' : ''}>${esc(`${c.icon ? c.icon + ' ' : ''}${c.name}`)}</option>`).join('')}</select></label>
         ${r.card.owed ? '' : `<label class="sp-check sp-wide"><input class="c-ck" type="checkbox" name="shared"${v.shared ? ' checked' : ''}> Dépense partagée</label>
         <label class="sp-wide" data-share${v.shared ? '' : ' hidden'}>Ma part (€)<input class="c-in" name="myShare" inputmode="decimal" autocomplete="off" value="${esc(v.myShare)}" placeholder="0,00">${share}</label>`}
         ${r.card.image && data.canPhoto ? `<label class="sp-check sp-wide"><input class="c-ck" type="checkbox" name="photo"${v.photo ? ' checked' : ''}> Joindre la photo du reçu</label>` : ''}
@@ -333,11 +340,9 @@
       if (!c.length || busy) return;
       busy = true;
       draw();
-      const keys = (w) => c.filter((r) => (r.card.from === 'tricount') === w).map((r) => r.card.key);
-      const gone = { mail: keys(false), tri: keys(true), n: 0 };
+      const gone = { n: 0, by: Object.keys(SOURCES).map((l) => [l, c.filter((r) => r.key[0] === l).map((r) => r.card.key)]).filter((x) => x[1].length) };
       try {
-        if (gone.mail.length) gone.n += (await host.post('/api/spending/ignore', { keys: gone.mail })).ignored;
-        if (gone.tri.length) gone.n += (await host.post('/api/tricount/ignore', { keys: gone.tri })).ignored;
+        for (const [l, keys] of gone.by) gone.n += (await host.post(SOURCES[l][2] + 'ignore', { keys })).ignored;
       } catch (e) { live(host.say(e)); }
       busy = false;
       if (gone.n) undo = gone;
@@ -347,8 +352,7 @@
     async function bringBack() {
       const u = undo;
       try {
-        if (u.mail.length) await host.post('/api/spending/unignore', { keys: u.mail });
-        if (u.tri.length) await host.post('/api/tricount/unignore', { keys: u.tri });
+        for (const [l, keys] of u.by) await host.post(SOURCES[l][2] + 'unignore', { keys });
         undo = null;
         live('Remises');
       } catch (e) { live(host.say(e)); }
@@ -390,7 +394,7 @@
       if (st.running && !was.running) toggle(null, false);
       if (!st.running && st.items.length && (was.running || was.id !== st.id)) {
         for (const i of st.items) {
-          const k = (i.from === 'tricount' ? 't:' : 'm:') + i.key;
+          const k = `${letterOf(i.from)}:${i.key}`;
           if (i.status === 'sent') continue;
           back.set(k, i);
         }
@@ -416,7 +420,7 @@
       running: () => batch.running,
       // les coches et les corrections, gardées par le téléphone quand la session finit
       save: () => ({ on: [...on], edits: [...edits], id, open }),
-      restore(v) { on = new Map(v.on); edits = new Map(v.edits); id = v.id || null; for (const w of ['m', 'm entière', 't', 't entière']) from[w] = true; want = v.open; draw(); },
+      restore(v) { on = new Map(v.on); edits = new Map(v.edits); id = v.id || null; for (const w of Object.keys(SOURCES)) from[w] = from[w + ' entière'] = true; want = v.open; draw(); },
     };
   }
 
