@@ -32,7 +32,7 @@ function senseCard(st) {
 }
 function senseStatusLine(st) {
   if (!st || st.state !== 'indexing') return `<div class="sense-status">Par le sens · ${st?.indexed ?? 0} notes analysées · <button class="link-btn" id="senseOff">désactiver</button></div>`;
-  return `<div class="sense-status">Analyse de tes notes : ${st.indexed} / ${st.total} (les résultats s'améliorent pendant l'analyse)<div class="sense-bar"><i style="width:${st.total ? Math.round((st.indexed / st.total) * 100) : 0}%"></i></div></div>`;
+  return `<div class="sense-status">Analyse de tes notes : ${st.indexed} / ${st.total} (${st.paused ? 'en pause pendant que Cortex parle ou répond' : 'les résultats s\'améliorent pendant l\'analyse'})<div class="sense-bar"><i style="width:${st.total ? Math.round((st.indexed / st.total) * 100) : 0}%"></i></div></div>`;
 }
 async function senseTurn(on) {
   if (!on && !confirm('Désactiver la recherche par le sens ?\n(L\'analyse déjà faite est gardée pour une prochaine activation.)')) return;
@@ -58,7 +58,7 @@ function renderAiSense() {
   } else if (busy) {
     const d = st.download;
     const pct = st.state === 'indexing' ? (st.total ? Math.round((st.indexed / st.total) * 100) : 0) : d && d.total ? Math.round((d.loaded / d.total) * 100) : 15;
-    const what = st.state === 'indexing' ? `Analyse de tes notes : ${st.indexed} / ${st.total}` : d ? `Téléchargement du modèle : ${Math.round(d.loaded / 1048576)} / ${Math.round(d.total / 1048576)} Mo` : 'Chargement du modèle…';
+    const what = st.state === 'indexing' ? `Analyse de tes notes : ${st.indexed} / ${st.total}${st.paused ? ', en pause' : ''}` : d ? `Téléchargement du modèle : ${Math.round(d.loaded / 1048576)} / ${Math.round(d.total / 1048576)} Mo` : 'Chargement du modèle…';
     box.innerHTML = `<b>${what}</b>Tu peux continuer à poser tes questions.<div class="sense-bar"><i style="width:${pct}%"></i></div>`;
   }
 }
