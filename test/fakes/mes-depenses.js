@@ -89,7 +89,7 @@ function fakeApp() {
         }
         if (!b.desc || !/^\d{4}-\d\d-\d\d$/.test(b.date) || String(b.note || '').length > 280) return no(400, 'invalid');
         if (b.category !== 'Revenus' && !db.categories.some((c) => c.name === b.category)) return no(400, 'unknown_category');
-        if ((b.amount > 0) !== (b.category === 'Revenus')) return no(400, 'wrong_category');
+        if (b.category !== 'Virements internes' && (b.amount > 0) !== (b.category === 'Revenus')) return no(400, 'wrong_category');
         const seen = look(b);
         if (seen.expenseId && !(b.notSameAs || []).includes(seen.expenseId)) return no(409, 'looks_known', { state: seen.state, expenseId: seen.expenseId, linked: false, existing: seen.existing });
         const e = { id: 'x' + ++n, desc: b.desc, note: b.note || '', amount: Math.abs(b.amount), category: b.category, date: b.date, myShare: b.myShare ?? null, sharedWith: b.sharedWith || '', eventId: null };
