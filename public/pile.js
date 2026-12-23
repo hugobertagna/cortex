@@ -166,6 +166,7 @@
     set(items);
     return {
       set,
+      key: () => (cur() ? String(key(cur())) : null),
       next: () => move(at + 1),
       prev: () => move(at - 1),
       go: (k) => (busy ? Boolean(want = String(k)) : move(list.findIndex((x) => String(key(x)) === String(k)))),

@@ -573,7 +573,15 @@ function journalWritten(id) {
 // orientation, and sent without any of its metadata (place, phone). The PC encodes it again anyway.
 const PHOTO_SIDE = 2560;
 const MAX_PHOTO = 15 * 1024 * 1024; // lib/capture-photo.js
-const photos = { queue: [], busy: false, done: 0, total: 0 };
+const photos = { queue: [], now: null, busy: false, done: 0, total: 0 };
+// la session finie : la légende revient ; les photos, non (trop lourdes) : dit, sans promettre qu'elles ne sont pas arrivées
+registerKept('photos', {
+  save() { const all = [photos.now, ...photos.queue].filter(Boolean); return all.length ? { n: all.length, caption: all.map((x) => x.caption).filter(Boolean).join('\n') } : null; },
+  restore(v) {
+    if (v.caption) putBack('notes', v.caption);
+    return v.n > 1 ? `${v.n} photos ne sont peut-être pas parties : regarde ton journal du jour, puis reprends-les.` : 'Ta photo n\'est peut-être pas partie : regarde ton journal du jour, puis reprends-la.';
+  },
+});
 async function shrinkPhoto(file) {
   let pic = null;
   let url = null;
@@ -612,6 +620,7 @@ function uploadPhoto(data, caption, progress) {
     x.setRequestHeader('X-Cortex', '1');
     x.upload.onprogress = (e) => { if (e.lengthComputable) progress(e.loaded / e.total); };
     x.onload = () => {
+      if (x.status === 401) signIn();
       let j = {};
       try { j = JSON.parse(x.responseText); } catch { /* not JSON */ }
       if (x.status >= 200 && x.status < 300) resolve(j);
@@ -646,6 +655,7 @@ async function pumpPhotos() {
   photos.busy = true;
   let item;
   while ((item = photos.queue.shift())) {
+    photos.now = item;
     const which = photos.total > 1 ? ` ${photos.done + 1} sur ${photos.total}` : '';
     try {
       photoStatus(`Préparation de la photo${which}…`, null);
@@ -658,7 +668,7 @@ async function pumpPhotos() {
       toast(photos.total > 1 ? `Photo ${photos.done} sur ${photos.total} ajoutée au journal du jour` : 'Photo ajoutée au journal du jour', 3000);
       journalWritten(r.id);
     } catch (e) {
-      if (e.status === 401) return; // la page de connexion (post)
+      if (e.status === 401) return; // la page de connexion (uploadPhoto)
       const left = photos.queue.length;
       photos.queue = [];
       if (item.caption) item.back(item.caption); // not lost
@@ -666,6 +676,7 @@ async function pumpPhotos() {
     }
   }
   photos.busy = false;
+  photos.now = null;
   photos.done = 0;
   photos.total = 0;
   photoStatus('');

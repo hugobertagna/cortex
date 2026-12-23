@@ -51,7 +51,8 @@
   /**
    * box : l'élément à remplir ; host : { phone, get(chemin), post(chemin, corps), say(erreur) → texte, toast(texte, ms),
    * shrink(fichier) (facultatif : réduit la photo avant l'envoi), show(), close(), changed() }
-   * → { open } : à appeler quand la fenêtre se montre
+   * → { open } : à appeler quand la fenêtre se montre ; save() → la saisie et son id (sans la photo), rien si elle est vide ;
+   * restore(v) la remet : le téléphone, quand la session se termine (public/m/kept.js)
    */
   function mount(box, host) {
     box.classList.add('spa');
@@ -98,6 +99,7 @@
       if (photo) img.src = photo.url; else img.removeAttribute('src');
       $('.spa-name').textContent = photo ? name : '';
       $('.spa-pic').hidden = !photo;
+      $('.spa-after [data-spa=again]').hidden = !photo;
     }
     function reset() {
       id = newId();
@@ -177,6 +179,7 @@
             : `« ${f.desc} » était déjà dans Mes Dépenses : rien n'est parti deux fois.`;
         host.changed();
         if (photo) {
+          sent = true;
           go.textContent = 'Envoi de la photo…';
           if (!await sendPhoto()) return;
           text += ', avec sa photo';
@@ -249,6 +252,31 @@
         if (!sent && !busy && !touched.has('date')) fromPhrase(); // rouverte un autre jour
         load();
         if (!sent) el.phrase.focus();
+      },
+      save() {
+        if (sent) return { id, sent };
+        if (!el.phrase.value && !touched.size && !photo) return null;
+        return { id, touched: [...touched], photo: Boolean(photo), v: Object.fromEntries([...el].filter((x) => x.name).map((x) => [x.name, x.type === 'checkbox' ? x.checked : x.value])) };
+      },
+      restore(o) {
+        reset();
+        id = o.id;
+        if (o.sent) { // la dépense est partie, pas sa photo
+          sent = true;
+          $('.spa-why').textContent = 'Il manque la photo du ticket : reprends-la.';
+          form.hidden = true;
+          $('.spa-after').hidden = false;
+          return;
+        }
+        touched = new Set(o.touched);
+        for (const [n, v] of Object.entries(o.v)) {
+          if (el[n].type === 'checkbox') { el[n].checked = v; continue; }
+          el[n].value = v;
+          if (v && el[n].value !== v) { el[n].add(new Option(v, v)); el[n].value = v; } // les listes ne sont pas encore lues (load)
+        }
+        $('.sp-share').hidden = !el.shared.checked;
+        $('.spa-more').open = Boolean(o.v.eventId || o.v.note);
+        budget();
       },
     };
   }

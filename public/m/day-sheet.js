@@ -12,8 +12,34 @@ function openSheet(kind, x) {
   paintSheet();
   openPanel('daySheet', sheetBox, closeSheet);
 }
+// la session finie : ce qui était tapé dans la feuille revient quand la journée est lue (kept.js)
+let sheetBack = null;
+const pick = (x, keys) => Object.fromEntries(keys.map((k) => [k, x[k]]));
+registerKept('sheet', {
+  save() {
+    if (sheetBack) return sheetBack;
+    const form = !sheetBox.hidden && sheetIn.querySelector('.shform');
+    const v = form && changedIn(form);
+    return v && { kind: sh.kind, mode: sh.mode, x: pick(sh.x, sh.kind === 'task' ? ['note', 'line', 'raw', 'text'] : ['id', 'title', 'start', 'calendar']), v };
+  },
+  restore(v) { sheetBack = v; },
+});
+function sheetRestore() {
+  const { kind, mode, x, v } = sheetBack;
+  sheetBack = null;
+  const now = kind === 'task' ? sameTask(x) : sameEvent(x);
+  if (!now) {
+    toast(`« ${x.text || x.title} » a changé ailleurs.${v.text ? ' Ton texte est dans ＋.' : ''}`, 6000);
+    if (v.text) addOpen({ text: v.text, kind: 'task' });
+    return;
+  }
+  openSheet(kind, now);
+  setMode(mode);
+  fillIn(sheetIn, v);
+}
 // la journée relue sous la feuille : la même tâche, avec sa ligne d'aujourd'hui ; rien n'est touché pendant une saisie
 function drawSheet() {
+  if (sheetBack && dv.data && !dv.error) sheetRestore();
   if (sheetBox.hidden || sh.busy) return;
   if (sh.kind === 'task') sh.x = sameTask(sh.x) || sh.x;
   if (sh.kind === 'event') sh.x = sameEvent(sh.x) || sh.x;

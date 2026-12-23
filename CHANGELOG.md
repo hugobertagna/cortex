@@ -34,7 +34,8 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 - **Aujourd'hui** : la journée heure par heure, une feuille pour chaque tâche, rendez-vous ou contrôle, la révision en plein écran. Glisse une tâche vers la droite pour la supprimer, avec cinq secondes pour annuler.
 - **Assistant** : les liens et les sources s'ouvrent, un bouton arrête la réponse, une carte se modifie avant de partir.
 - Une conversation à voix haute avec Cortex, mains libres. L'écran dit toujours s'il t'écoute, réfléchit, parle ou a un souci ; un toucher suffit pour repartir, sans répéter ce que tu as dit. Son étoile suit ta voix.
-- Petits écrans, texte agrandi, téléphone couché, clavier ouvert : tout reste lisible. Retour revient au mail après « Demander ». Une session finie mène à la connexion et garde le texte tapé.
+- Petits écrans, texte agrandi, téléphone couché, clavier ouvert : tout reste lisible. Retour revient au mail après « Demander ».
+- Session finie pendant que tu écris ou que tu parles : après la connexion, ta saisie revient là où tu étais (dépense, ＋, note, réponse, question, dernière phrase dite), et rien ne part tout seul. Elle attend six heures au plus, sur ce téléphone ; « Verrouiller » l'efface. Une photo est à reprendre.
 
 ### À savoir
 
