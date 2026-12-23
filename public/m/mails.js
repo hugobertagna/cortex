@@ -30,7 +30,6 @@ function mailWhen(date, now = new Date()) {
 async function mailPost(url, body, opts) {
   for (let i = 0; ; i++) {
     try { return await post(url, body, opts); } catch (e) {
-      if (e.status === 401) location.replace('/login.html');
       if (!e.data?.busy || i === 2) throw e;
       await new Promise((r) => { setTimeout(r, WAIT); });
     }
@@ -211,7 +210,15 @@ mailIn.addEventListener('click', (e) => { if (e.target.closest('[data-mread]')) 
 $('#mReply').addEventListener('click', () => openReply(cur.id, { name: curName(), title: $('#mailTitle').textContent }));
 $('#mArchive').addEventListener('click', () => { const { id } = cur; const title = $('#mailTitle').textContent; closeMail(); tidyLater(id, 'archive', title); });
 $('#mTask').addEventListener('click', () => addOpen({ text: $('#mailTitle').textContent, kind: 'task', mail: cur.id }));
-$('#mAsk').addEventListener('click', () => { const x = { id: cur.id, title: $('#mailTitle').textContent }; goScreen('chat'); aboutMail(x); q.focus(); });
+// la question se pose dans l'assistant ; Retour y revient au mail (un onglet touché, lui, laisse le mail derrière)
+$('#mAsk').addEventListener('click', () => {
+  const x = { id: cur.id, title: $('#mailTitle').textContent };
+  const from = state.view;
+  goScreen('chat');
+  openLayer('asked', () => { if (layers.has('asked')) { dropLayer('asked'); return; } goScreen(from); openMail(x.id); });
+  aboutMail(x);
+  q.focus();
+});
 
 // ---------- ⋯ ----------
 const closeMoreMail = () => closePanel('moreMail', moreMail);

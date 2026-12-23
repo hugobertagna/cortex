@@ -397,7 +397,7 @@ function fillQueries(from) {
     let r = nstate.qcache.get(key);
     if (!r) {
       try { r = await post('/api/query', { lang: q.lang, source: q.source, from }); nstate.qcache.set(key, r); } catch (e) {
-        if (e.status === 401) { location.replace('/login.html'); return; }
+        if (e.status === 401) return; // la page de connexion (post)
         r = { ok: false, message: said(e).message };
       }
     }
@@ -420,7 +420,7 @@ nbody.addEventListener('change', async (e) => {
     await post('/api/tasks/toggle', { note: n.id, line, raw: nstate.lines[line], done: cb.checked });
     toast(cb.checked ? 'Tâche cochée' : 'Tâche décochée', 1200);
   } catch (err) {
-    if (err.status === 401) { location.replace('/login.html'); return; }
+    if (err.status === 401) return; // la page de connexion (post)
     toast(said(err).message, 5000);
   }
   nstate.busy = false;
@@ -438,7 +438,7 @@ async function tickQuery(cb) {
     await post('/api/tasks/toggle', { note: t.note, line: t.line, raw: t.raw, done: cb.checked });
     toast(cb.checked ? 'Tâche cochée' : 'Tâche décochée', 1200);
   } catch (err) {
-    if (err.status === 401) { location.replace('/login.html'); return; }
+    if (err.status === 401) return; // la page de connexion (post)
     toast(said(err).message, 5000);
   }
   nstate.busy = false;
@@ -472,7 +472,7 @@ nfound.addEventListener('click', (e) => {
 $('#ntoday').addEventListener('click', async () => {
   let r;
   try { r = await getJson('/api/capture'); } catch (e) {
-    if (e.status === 401) { location.replace('/login.html'); return; }
+    if (e.status === 401) return; // la page de connexion (post)
     if (e.name !== 'AbortError') toast(said(e).message, 5000);
     return;
   }
@@ -511,7 +511,7 @@ async function capture(text) {
     toast(`Noté à ${r.time} dans ton journal du jour`, 3000);
     journalWritten(r.id);
   } catch (e) {
-    if (e.status === 401) { location.replace('/login.html'); return; }
+    if (e.status === 401) return; // la page de connexion (post)
     toast(said(e).message, 7000); // the text stays in the box
   } finally {
     state.capturing = false;
@@ -541,7 +541,7 @@ async function keepPage(text) {
     if (r.journal) journalWritten(r.journal);
     else if (!reading() && !nstate.find) findNotes();
   } catch (e) {
-    if (e.status === 401) { location.replace('/login.html'); return; }
+    if (e.status === 401) return; // la page de connexion (post)
     toast(said(e).message, 7000); // the link stays in the box
   } finally {
     state.keeping = false;
@@ -658,7 +658,7 @@ async function pumpPhotos() {
       toast(photos.total > 1 ? `Photo ${photos.done} sur ${photos.total} ajoutée au journal du jour` : 'Photo ajoutée au journal du jour', 3000);
       journalWritten(r.id);
     } catch (e) {
-      if (e.status === 401) { location.replace('/login.html'); return; }
+      if (e.status === 401) return; // la page de connexion (post)
       const left = photos.queue.length;
       photos.queue = [];
       if (item.caption) item.back(item.caption); // not lost

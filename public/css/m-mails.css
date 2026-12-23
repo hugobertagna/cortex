@@ -17,7 +17,7 @@
 
 /* un mail */
 .paper { background: var(--card); }
-.foot { flex: none; display: flex; align-items: center; gap: 8px; padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); background: var(--card); border-top: 1px solid var(--st-line); }
+.foot { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); background: var(--card); border-top: 1px solid var(--st-line); }
 .foot .c-b { min-height: 50px; font-size: 15.5px; } .foot .main { flex: 1; }
 .mailb { padding: 4px 18px 24px; } #mailTitle { margin: 0 0 16px; font-size: 23px; line-height: 1.22; font-weight: 700; letter-spacing: -.01em; overflow-wrap: anywhere; } #mailTitle:focus { outline: none; /* un titre, pas une commande */ }
 .mailb .mv.mv-phone { padding: 0; border: 0; border-radius: 0; background: none; } .mailb .mv .mv-body { max-width: none; font-size: 16.5px; line-height: 1.58; color: var(--fg-body); }

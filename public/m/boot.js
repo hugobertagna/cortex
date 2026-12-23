@@ -31,6 +31,15 @@ const left = lastChat();
 if (screens.has(was?.view)) state.view = was.view;
 else if (left?.busy && Date.now() - left.at < 10 * 60e3) state.view = 'chat';
 if (was?.note && was.under) layers.set('view', { close: () => goScreen('day'), tok: was.under }); // rechargée sur une note : son écran est déjà dessous
+// revenu de la page de connexion : ce qui était tapé (signIn, core.js)
+let typed = null;
+try { typed = JSON.parse(sessionStorage.getItem('cortexTyped')); sessionStorage.removeItem('cortexTyped'); } catch { /* rien de gardé */ }
+if (typed) {
+  if (screens.has(typed.view)) state.view = typed.view;
+  state.drafts = typed.drafts || {};
+  if (onScreen().box) q.value = state.drafts[state.view] || '';
+  if (typed.add) adder.set(typed.add);
+}
 goScreen(state.view);
 if (was?.note && onScreen().el === notes) openNoteView(was.note, { push: false, absent: was.absent || false });
 sharedLink();

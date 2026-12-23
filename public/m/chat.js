@@ -194,7 +194,7 @@ async function send(text, { retry = false, voice = null } = {}) {
       body: JSON.stringify({ chatId: state.chatId, text, context: { ...(voice ? { voice: true } : {}), ...(state.about ? { note: state.about.id } : {}) }, useProfile: true, mode: 'chat', retry }),
       signal: state.ctrl.signal,
     });
-    if (res.status === 401) { location.replace('/login.html'); return null; }
+    if (res.status === 401) { q.value = text; signIn(); return null; }
     if (!res.ok || !res.body) throw new Error((await res.json().catch(() => ({}))).error || res.statusText);
     const reader = res.body.getReader();
     const dec = new TextDecoder();

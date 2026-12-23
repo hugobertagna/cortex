@@ -21,3 +21,9 @@
 .vcards button, .vfoot button[aria-pressed="true"] { background: var(--on-ink); color: var(--ink); }
 .vfoot { flex: none; display: flex; gap: 8px; justify-content: center; padding: 14px 12px 20px; }
 @media (max-height: 640px) { .vyou { min-height: 48px; margin-top: 4px; } .vorb { width: 150px; height: 150px; margin: 14px 0 10px; } .vorb svg { width: 104px; height: 104px; } }
+/* couché : l'étoile à gauche, les mots à droite ; rien ne passe sous les boutons */
+@media (max-height: 480px) and (orientation: landscape) {
+  .vmid { display: grid; grid-template: "orb you" auto "orb state" auto "orb bot" minmax(0, 1fr) "orb cards" auto / 200px minmax(0, 1fr); column-gap: 24px; justify-items: start; text-align: left; }
+  .vyou { grid-area: you; min-height: 0; max-width: none; max-height: 2.8em; margin: 0 0 8px; } .vorb { grid-area: orb; align-self: center; justify-self: center; margin: 0; } .vstate { grid-area: state; }
+  .vbot { grid-area: bot; align-self: stretch; max-width: none; margin-top: 8px; } .vcards { grid-area: cards; margin-top: 8px; } .vfoot { padding: 10px 12px; }
+}

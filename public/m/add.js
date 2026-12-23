@@ -25,7 +25,6 @@ async function addWrite(kind, v) {
   const asked = window.CortexAddParse.request(kind, v, id); // dit tout de suite ce qui n'a pas de sens (une fin avant son début)
   let out;
   try { out = await post(asked.path, asked.body); } catch (e) {
-    if (e.status === 401) location.replace('/login.html');
     throw Object.assign(new Error(said(e).message), { maybe: e.data?.maybe });
   }
   if (kind === 'spend' && v.photo) {

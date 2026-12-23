@@ -74,7 +74,7 @@ async function seenShow() {
   const li = (cls, title, sub) => `<li class="${cls}">${title}${sub ? `<small>${sub}</small>` : ''}</li>`;
   const accs = r.accounts.map((a) => {
     const what = [a.mails != null ? `${a.mails} mails` : '', a.events != null ? `${a.events} événements` : '', a.files != null ? `${a.files} fichiers` : ''].filter(Boolean).join(' · ');
-    return li(a.error ? 'bad' : '', `${esc(a.label)} <small>${esc(a.kind || '')}</small>`, `${what ? what + ' · ' : ''}mis à jour ${ago(a.lastSync)}${a.error ? ` · ⚠ ${esc(a.error)}` : ''}`);
+    return li(a.error ? 'bad' : '', `${esc(a.label)} <small>${esc(a.kind || '')}</small>`, `${what ? what + ' · ' : ''}${a.lastSync ? `mis à jour ${ago(a.lastSync)}` : 'pas encore mis à jour'}${a.error ? ` · ⚠ ${esc(a.error)}` : ''}`);
   }).join('');
   const here = r.mounts.filter((x) => x.here); const away = r.mounts.filter((x) => !x.here);
   box.innerHTML = `
