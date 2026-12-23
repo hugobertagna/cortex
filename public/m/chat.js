@@ -166,7 +166,7 @@ async function send(text, { retry = false, voice = null } = {}) {
   unlockVoice();
   stopSpeaking();
   if (log.querySelector('.empty')) log.innerHTML = '';
-  q.value = '';
+  if (q.value.trim() === text) q.value = ''; // une question dite, ou proposée, n'efface pas celle qui s'écrit
   grow();
   log.insertAdjacentHTML('beforeend', `<div class="me">${esc(text)}</div>`);
   const bot = document.createElement('div');
@@ -187,6 +187,7 @@ async function send(text, { retry = false, voice = null } = {}) {
   sendState();
   state.ctrl = new AbortController();
   remember(); // known before its answer: a page discarded meanwhile (phone locked) finds it again
+  state.asking = text; // pas encore reçue par Cortex : la session finie, elle revient dans la case (kept.js)
   try {
     const res = await fetch('/api/ai/chat', {
       method: 'POST',
@@ -194,7 +195,8 @@ async function send(text, { retry = false, voice = null } = {}) {
       body: JSON.stringify({ chatId: state.chatId, text, context: { ...(voice ? { voice: true } : {}), ...(state.about ? { note: state.about.id } : {}) }, useProfile: true, mode: 'chat', retry }),
       signal: state.ctrl.signal,
     });
-    if (res.status === 401) { q.value = text; signIn(); return null; }
+    if (res.status === 401) { signIn(); return null; }
+    state.asking = null;
     if (!res.ok || !res.body) throw new Error((await res.json().catch(() => ({}))).error || res.statusText);
     const reader = res.body.getReader();
     const dec = new TextDecoder();
@@ -235,6 +237,7 @@ async function send(text, { retry = false, voice = null } = {}) {
     if (!answer.trim() && !body.querySelector('.error')) body.innerHTML = '<span class="typing">(pas de réponse)</span>';
     if (!voice) say(answer); // le mode vocal lit lui-même, phrase par phrase
   } catch (e) {
+    state.asking = null;
     // cut off: asked again only if nothing was written yet
     body.insertAdjacentHTML('beforeend', e.name === 'AbortError' ? STOPPED : errorHtml(said(e).message + (wrote ? ' ' + window.CortexErrors.WROTE : ''), { title: 'L\'assistant n\'a pas répondu.', again: !wrote }));
   } finally {
@@ -325,12 +328,29 @@ function allBarHtml() {
 }
 // le compte à rebours d'un envoi direct (data-left = l'heure du départ)
 setInterval(() => { for (const el of document.querySelectorAll('[data-left]')) el.textContent = String(Math.max(0, Math.ceil((Number(el.dataset.left) - Date.now()) / 1000))); }, 500);
+const cardOf = (id) => log.querySelector(`.card[data-aid="${CSS.escape(id)}"]`);
+let cardsBack = {}; // id -> ses champs modifiés, en attendant que Cortex rende la carte
+registerKept('cards', {
+  save() {
+    const now = [...log.querySelectorAll('.card[data-edit]')].map((c) => [c.dataset.aid, changedIn(c)]).filter(([, v]) => v);
+    const all = { ...cardsBack, ...Object.fromEntries(now) };
+    return Object.keys(all).length ? all : null;
+  },
+  restore(v) { cardsBack = v; if (state.actions.length) renderActions(); },
+});
 function renderActions() {
   // une carte en train de compter avant l'envoi, ou modifiée au doigt, reste en place
   const counting = new Map([...log.querySelectorAll('.card:is([data-sending], [data-edit])')].map((c) => [c.dataset.aid, c]));
   log.querySelectorAll('.card').forEach((c) => { if (!counting.has(c.dataset.aid) || !state.actions.some((a) => a.id === c.dataset.aid)) c.remove(); });
   log.insertAdjacentHTML('beforeend', allBarHtml());
   for (const a of state.actions) if (!counting.has(a.id)) log.insertAdjacentHTML('beforeend', cardHtml(a));
+  // revenu de la connexion : une carte modifiée l'est encore
+  for (const a of state.actions) {
+    if (!cardsBack[a.id]) continue;
+    cardOf(a.id).outerHTML = cardHtml(a, true);
+    fillIn(cardOf(a.id), cardsBack[a.id]);
+    delete cardsBack[a.id];
+  }
   stick(true);
 }
 // « Envoyer » laisse quelques secondes pour annuler ; un destinataire à qui l'on n'a jamais écrit demande un second appui
