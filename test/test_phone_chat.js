@@ -42,9 +42,9 @@ function fakes() {
 (async () => {
   let pw;
   const must = process.env.CORTEX_TEST_BROWSER === '1';
-  try { pw = require('playwright'); } catch (e) { if (must) throw e; console.log('phone chat: OK (sauté : Playwright absent)'); return; }
+  try { pw = require('./browser'); } catch (e) { if (must) throw e; console.log('phone chat: OK (sauté : Playwright absent)'); return; }
   let chrome;
-  try { chrome = await pw.chromium.launch({ args: ['--mute-audio'] }); } catch (e) { if (must) throw e; console.log('phone chat: OK (sauté : ' + e.message.split('\n')[0] + ')'); return; }
+  try { chrome = await pw.chromium.launch(); } catch (e) { if (must) throw e; console.log('phone chat: OK (sauté : ' + e.message.split('\n')[0] + ')'); return; }
   const vaultDir = path.join(base, 'vault');
   fs.mkdirSync(path.join(vaultDir, 'Cours'), { recursive: true });
   fs.writeFileSync(path.join(vaultDir, 'Cours', 'Suites numériques.md'), '# Suites numériques\n\nUne suite est une liste.\n');

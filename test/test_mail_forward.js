@@ -260,7 +260,7 @@ const ms = http.createServer((req, res) => {
     // ---------- les pages ----------
     const skip = (why) => { if (process.env.CORTEX_TEST_BROWSER === '1') throw new Error('navigateur exigé (CORTEX_TEST_BROWSER=1) : ' + why); console.log('transfert, pages : sauté, ' + why); };
     let pw;
-    try { pw = require('playwright'); } catch { return skip('Playwright absent'); }
+    try { pw = require('./browser'); } catch { return skip('Playwright absent'); }
     try { chrome = await pw.chromium.launch(); } catch (e) { return skip(e.message.split('\n')[0]); }
     const errors = [];
     const shots = process.env.CORTEX_SHOTS;

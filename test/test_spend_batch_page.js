@@ -35,7 +35,7 @@ const eur = (c) => (c / 100).toLocaleString('fr-FR', { style: 'currency', curren
 (async () => {
   let pw = null;
   let browser = null;
-  try { pw = require('playwright'); browser = await pw.chromium.launch(); } catch (e) {
+  try { pw = require('./browser'); browser = await pw.chromium.launch(); } catch (e) {
     if (process.env.CORTEX_TEST_BROWSER === '1') throw e;
     console.log('envoyer plusieurs, écrans : sautés (pas de Chromium) OK');
     return;

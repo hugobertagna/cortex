@@ -513,7 +513,7 @@ async function inBrowser(srv) {
   };
   let pw;
   let chrome;
-  try { pw = require('playwright'); } catch { return skip('Playwright absent'); }
+  try { pw = require('./browser'); } catch { return skip('Playwright absent'); }
   try { chrome = await pw.chromium.launch(); } catch (e) { return skip(e.message.split('\n')[0]); }
   const errors = [];
   const watch = (page, who) => {

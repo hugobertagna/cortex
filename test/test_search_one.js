@@ -75,7 +75,7 @@ const until = async (fn, what, ms = 8000) => { for (const t = Date.now() + ms; D
     assert.deepStrictEqual(viaHttp.map((r) => r.id), ['Notes.txt']);
 
     let pw;
-    try { pw = require('playwright'); } catch { return skip('Playwright absent'); }
+    try { pw = require('./browser'); } catch { return skip('Playwright absent'); }
     let chrome;
     try { chrome = await pw.chromium.launch(); } catch (e) { return skip(e.message.split('\n')[0]); }
     const shots = process.env.CORTEX_SHOTS;

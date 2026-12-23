@@ -84,7 +84,7 @@ const tasksOf = (dir) => { try { return fs.readFileSync(path.join(dir, 'Tâches.
 
   // ---------- the page of a PC, a real server ----------
   let chrome;
-  try { chrome = await require('playwright').chromium.launch(); } catch (e) {
+  try { chrome = await require('./browser').chromium.launch(); } catch (e) {
     if (process.env.CORTEX_TEST_BROWSER === '1') throw e;
     console.log('capture app : OK (navigateur sauté)'); process.exit(0);
   }

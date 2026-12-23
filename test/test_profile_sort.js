@@ -450,7 +450,7 @@ async function page() {
   const got = await (await fetch(url + '/api/profile', { headers: { 'X-Cortex': '1' } })).json();
   assert.strictEqual(got.suggestions.find((s) => s.fact === 'Fait du modèle').origin, 'assistant');
   let chromium;
-  try { ({ chromium } = require('playwright')); } catch { /* not installed */ }
+  try { ({ chromium } = require('./browser')); } catch { /* not installed */ }
   let browser;
   try { browser = chromium && await chromium.launch(); } catch { /* no browser */ }
   if (!browser) {

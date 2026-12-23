@@ -349,7 +349,7 @@ const status = async (fn) => { try { await fn(); return 200; } catch (e) { retur
   {
     const skip = (why) => { if (process.env.CORTEX_TEST_BROWSER === '1') throw new Error('navigateur demandé : ' + why); console.log('test_relay : navigateur sauté (' + why + ')'); };
     let pw = null; let chrome = null;
-    try { pw = require('playwright'); } catch { skip('Playwright absent'); }
+    try { pw = require('./browser'); } catch { skip('Playwright absent'); }
     if (pw) try { chrome = await pw.chromium.launch(); } catch (e) { skip(e.message.split('\n')[0]); }
     if (chrome) {
       const env2 = require('./env');
