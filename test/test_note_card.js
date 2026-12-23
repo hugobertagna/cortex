@@ -109,7 +109,7 @@ assert.strictEqual(noteContent({ title: 'Plan', body: '---\n\n- a' }), '# Plan\n
   assert.match(mcp, /folder: \{ type: 'string'/);
   // a card the user changed and left is not redrawn when another card changes (its text would be lost)
   const pile = fs.readFileSync(path.join(repo, 'public', 'pile.js'), 'utf8');
-  assert.match(pile, /shown\?\.key === String\(key\(it\)\) && \(touched \|\| shown\.json === JSON\.stringify\(it\)\)/);
+  assert.match(pile, /shown\?\.key === String\(key\(it\)\) && \(touched \|\| el\.querySelector\('\[data-pile-hold\]'\) \|\| shown\.json === JSON\.stringify\(it\)\)/);
 }
 
 (async () => {
