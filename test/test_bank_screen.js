@@ -91,6 +91,8 @@ const APP = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
     await page.waitForTimeout(300);
     assert.strictEqual(await at('[name=application]').inputValue(), APP);
     await shoot(page, tag + '-2-relier');
+    // ce qui partira vers Mes Dépenses est dit avant « Relier »
+    assert.ok(await page.evaluate((x) => { const b = document.querySelector(x); const say = b.querySelector('[data-bank-share]'); return say && say.offsetHeight > 0 && /Mes Dépenses/.test(say.textContent) && Boolean(say.compareDocumentPosition(b.querySelector('[data-bank=link]')) & 4); }, box));
     await at('[data-bank=link]').click();
     await at('.bank-err').filter({ hasText: 'mot de passe' }).waitFor(); // une nouvelle application : le mot de passe Cortex
     await at('[name=password]').fill(PW);

@@ -16,6 +16,9 @@
   // une vieille copie du disque et l'ancien mot de passe ouvrent toujours l'accord en cours : seul le terminer y change quelque chose
   const LEAK = '<p class="bank-small">Un ancien mot de passe a pu être vu ? « Retirer », puis relie : l\'accord d\'avant ne vaut plus rien.</p>';
 
+  // lib/bank-box.js _check : dit avant de relier
+  const SHARE = '<p class="bank-small" data-bank-share>Une fois reliée, Cortex envoie le texte, le montant et la date de tes opérations à ton appli Mes Dépenses, si elle est branchée, pour savoir lesquelles y sont déjà. Rien n\'y est ajouté sans ton clic.</p>';
+
   // st : la réponse de /api/bank ; ui : { error, link: { url, expiresAt }, cert, askOld }
   function html(st, ui = {}) {
     if (!st || !st.installed) return '';
@@ -61,7 +64,7 @@
   // une attente est bloqué par les téléphones)
   const linkPart = (st, ui, text, ask = !st.application) => (ui.link && ui.link.expiresAt > Date.now()
     ? `<div class="bank-note"><p>Donne ton accord chez ta banque, avant ${esc(new Date(ui.link.expiresAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }))}. Ne tape ton mot de passe de banque que sur une adresse en <b>labanquepostale.fr</b>.</p><a class="c-b main" data-bank-go href="${esc(ui.link.url)}" target="_blank" rel="noopener noreferrer">Ouvrir ma banque</a></div>`
-    : `<div class="bank-form">${ask ? `<label>Identifiant de l'application<input name="application" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="60" placeholder="${st.application ? 'déjà enregistré' : 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'}"></label>${secret('password', `Mot de passe Cortex${st.application ? ', si l\'identifiant change' : ''}`)}` : ''}<div class="bank-acts">${button('link', text, st.state === 'ok' ? '' : 'main')}</div></div>`);
+    : `<div class="bank-form">${ask ? `<label>Identifiant de l'application<input name="application" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="60" placeholder="${st.application ? 'déjà enregistré' : 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'}"></label>${secret('password', `Mot de passe Cortex${st.application ? ', si l\'identifiant change' : ''}`)}` : ''}${SHARE}<div class="bank-acts">${button('link', text, st.state === 'ok' ? '' : 'main')}</div></div>`);
 
   /**
    * host : { get(chemin), post(chemin, corps), say(erreur) → texte, toast(texte, ms) }

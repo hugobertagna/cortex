@@ -16,13 +16,18 @@ const clean = (s) => maskIban(plain(s)).slice(0, 300);
 
 // Un IBAN écrit par la banque dans un libellé ou une référence : jamais gardé, jamais rendu. Reconnu par son pays, sa
 // longueur et sa clé (mod 97), avec ou sans espaces, points ou tirets. Le masque est toujours le même texte : le libellé
-// sert à reconnaître une dépense déjà là.
+// sert à reconnaître une dépense déjà là. Une clé au hasard est juste une fois sur 97 ; un achat ordinaire (« BOULANGERIE
+// 13.03.26 CARTE NUMERO 123 », IE = Irlande) n'en est donc jamais un : pays et clé se touchent, l'IBAN commence un mot (sauf
+// après « IBAN », ou écrit d'un seul bloc), et il n'avale jamais une date.
+const DATE = /(?<!\d)(?:\d\d([./-])\d\d\1(?:\d{4}|\d\d)|\d{4}-\d\d-\d\d)(?!\d)/g;
 const LENGTHS = Object.fromEntries(('AD24 AE23 AL28 AT20 AZ28 BA20 BE16 BG22 BH22 BR29 BY28 CH21 CR22 CY28 CZ24 DE22 DK18 DO28 EE20 EG29 ES24 FI18 FO18 FR27 GB22 GE22 GI23 GL18 GR27 GT28 HR21 '
   + 'HU28 IE22 IL23 IQ23 IS26 IT27 JO30 KW30 KZ20 LB28 LC32 LI21 LT20 LU20 LV21 LY25 MC27 MD24 ME22 MK19 MR27 MT31 MU30 NL18 NO15 PK24 PL28 PS29 PT25 QA29 RO24 RS22 SA24 SC31 SE24 SI19 SK24 SM27 '
   + 'ST25 SV28 TN24 TR26 UA29 VA22 VG24 XK20').split(' ').map((x) => [x.slice(0, 2), Number(x.slice(2))]));
-function ibanEnd(text, start) { // la fin de l'IBAN qui commence là, sinon 0
+function ibanEnd(text, start, dates) { // la fin de l'IBAN qui commence là, sinon 0
   const length = LENGTHS[text.slice(start, start + 2).toUpperCase()];
   if (!length) return 0;
+  const said = /IBAN[ :.-]{0,3}$/i.test(text.slice(Math.max(0, start - 7), start));
+  if (!said && !/\d/.test(text[start + 2] || '')) return 0;
   let id = '';
   let i = start;
   for (; i < text.length && id.length < length; i++) {
@@ -30,14 +35,17 @@ function ibanEnd(text, start) { // la fin de l'IBAN qui commence là, sinon 0
     else if (!/[ .-]/.test(text[i]) || /[ .-]/.test(text[i - 1])) return 0;
   }
   if (!/^[A-Z]{2}\d{2}[A-Z0-9]+$/i.test(id) || id.length < length) return 0;
+  if (!said && i - start > length && /[\p{L}\p{N}]/u.test(text[start - 1] || '')) return 0;
+  if (dates.some(([from, to]) => from < i && to > start)) return 0;
   let rest = 0;
   for (const c of id.slice(4) + id.slice(0, 4)) { const v = parseInt(c, 36); rest = (rest * (v > 9 ? 100 : 10) + v) % 97; }
   return rest === 1 ? i : 0;
 }
 function maskIban(text) {
+  const dates = [...text.matchAll(DATE)].map((m) => [m.index, m.index + m[0].length]);
   let out = '';
   for (let i = 0; i < text.length;) {
-    const end = ibanEnd(text, i);
+    const end = ibanEnd(text, i, dates);
     if (end) { out += '[IBAN masqué]'; i = end; } else out += text[i++];
   }
   return out;

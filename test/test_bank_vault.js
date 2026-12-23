@@ -188,6 +188,31 @@ function operations() {
       assert.match(o.ref, /^masque-[0-9a-f]{16}$/);
       assert.deepStrictEqual(one({ entry_reference: 'R-' + x, remittance_information: [`VIREMENT ${x} POUR PERSONNE INVENTEE`] }), o, 'stable');
     }
+    // points, tirets, collé au mot IBAN, suivi ou précédé d'une date : masqué, et la date reste
+    for (const [x, want] of [
+      [four(good).replace(/ /g, '.'), 'VIR [IBAN masqué] X'], [four(de).replace(/ /g, '-'), 'VIR [IBAN masqué] X'], ['IBAN' + good, 'VIR IBAN[IBAN masqué] X'], ['IBAN' + four(good), 'VIR IBAN[IBAN masqué] X'],
+      ['IBAN: ' + good.slice(0, 2) + ' ' + good.slice(2), 'VIR IBAN: [IBAN masqué] X'], [four(good) + ' 13.01.26', 'VIR [IBAN masqué] 13.01.26 X'], ['13.01.26 ' + four(de), 'VIR 13.01.26 [IBAN masqué] X'],
+    ]) assert.strictEqual(one({ remittance_information: [`VIR ${x} X`] }).label, want);
+    // un achat ordinaire n'est jamais pris pour un IBAN : toutes les dates d'une année, des enseignes qui finissent par le
+    // code d'un pays ou qui en sont un, plusieurs numéros de carte. Libellé et date de paiement gardés
+    {
+      const shops = ['BOULANGERIE', 'PHARMACIE', 'BOUCHERIE', 'CHEZ MARIE', 'LIBRAIRIE', 'GRANDE', 'MONDE', 'PIZZAS ES', 'TERRASSE', 'KIRSCH', 'ACHAT', 'PETIT', 'CAFE DE', 'BAR IT', 'SNACK CH', 'LA FR', 'BAR LE GB'];
+      const cards = ['CARTE NUMERO 123', 'CARTE NUMERO 987', 'CARTE NUMERO 4567 PARIS 75011', '1234 5678 9012 3456', ''];
+      let bad = null;
+      let seen = 0;
+      for (let d = 0; d < 365; d++) {
+        const iso = new Date(Date.UTC(2026, 0, 1 + d)).toISOString().slice(0, 10);
+        const [y, m, j] = iso.slice(2).split('-');
+        const bookedOn = new Date(Date.parse(iso) + 2 * 864e5).toISOString().slice(0, 10);
+        for (const shop of shops) for (const card of cards) for (const sep of ['.', '/', '-']) {
+          const label = `ACHAT CB ${shop} ${j}${sep}${m}${sep}${y} ${card}`.trim();
+          const o = one({ booking_date: bookedOn, entry_reference: 'R', remittance_information: [label] });
+          seen++;
+          if (!bad && (o.label !== label || o.paidOn !== iso)) bad = [label, o.label, o.paidOn];
+        }
+      }
+      assert.strictEqual(bad, null, `${seen} libellés`);
+    }
     // coupé en deux lignes, ou à la limite de la longueur gardée
     assert.strictEqual(one({ remittance_information: ['VIR ' + good.slice(0, 12), good.slice(12) + ' X'] }).label, 'VIR [IBAN masqué] X');
     assert(!one({ remittance_information: ['x'.repeat(285) + ' ' + good] }).label.includes(good.slice(0, 10)));
