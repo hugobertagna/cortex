@@ -78,6 +78,7 @@ const hint = (o) => (o.ref === 'lina' ? { id: 'g1', name: 'Gîte du printemps', 
     const ctx = await browser.newContext({ viewport: { width, height }, colorScheme: scheme, reducedMotion: 'reduce' });
     await env.browserTrust(ctx, srv);
     await ctx.addInitScript((s) => { localStorage.setItem('cortexTheme', s); }, scheme);
+    for (const f of ['money-view.js', 'app/money.js']) await ctx.route('**/' + f, (r) => r.fulfill({ contentType: 'text/javascript', body: '' })); // le vrai onglet « Dépenses » : test_money_page
     if (sisters) { // « Dépenses » et le mois, tels que leurs fichiers les donneront ; « Groupes » est le vrai
       await ctx.addInitScript(() => {
         window.calls = [];
@@ -98,8 +99,10 @@ const hint = (o) => (o.ref === 'lina' ? { id: 'g1', name: 'Gîte du printemps', 
   async function openPhone(scheme) {
     const ctx = await browser.newContext({ ...pw.devices['iPhone 13'], deviceScaleFactor: 2, colorScheme: scheme, reducedMotion: 'reduce' });
     await env.browserTrust(ctx, srv);
+    for (const f of ['money-view.js', 'm/money.js']) await ctx.route('**/' + f, (r) => r.fulfill({ contentType: 'text/javascript', body: '' }));
     await ctx.addInitScript(() => {
       window.CortexMoney = {};
+      window.moneyReload = () => {};
       window.mMoney = (el) => { el.textContent = 'Mes dépenses'; };
     });
     await ctx.route('**/api/money/month?*', (r) => r.fulfill({ json: { month: new URL(r.request().url()).searchParams.get('month'), spent: 321, planned: 700, categories: [], at: Date.now() } }));
