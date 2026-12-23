@@ -5,22 +5,58 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 
 ## [Non publié]
 
-- **Groupes** (écran Argent, PC et téléphone) : une page par projet partagé, des vacances, une coloc, un cadeau. Elle dit ce que tu as payé, ta part, qui t'a remboursé et ce qu'on te doit encore, à travers tes Tricounts, ton compte et ce que tu notes à la main (un vieil acompte). Un groupe prend un Tricount entier ou quelques lignes. Un remboursement vu à plusieurs endroits compte une fois ; dans le doute, Cortex demande. Ta part ne part dans Mes Dépenses qu'à ton clic, et jamais plus que ta part en tout ; un double compte est signalé. Un gros achat absent de tout Tricount se choisit sur ton compte ou se tape. « M'a remboursé » et « Tout le monde m'a remboursé » règlent d'un clic, sans preuve, et s'annulent ; un groupe réglé ou rangé se replie et ne demande plus rien. « Ce que tu dois » est à part. Un même prénom dans un Tricount et dans le groupe est toujours demandé, jamais réuni seul.
-- **Virements ↔ Tricounts** (Groupes, « Virements ») : Cortex relie seul un virement ou un achat de ton compte à sa ligne de Tricount quand le montant est le même et qu'il n'y a qu'un candidat ; la raison est écrite, « Ce n'est pas ça » l'écarte. Un virement arrondi, un virement pour plusieurs remboursements ou plusieurs candidats : il demande. Rien n'est écrit dans Tricount ni dans Mes Dépenses.
-- **Toutes tes dépenses dans Cortex** (l'onglet « Dépenses » de l'écran Argent, PC et téléphone) : le mois jour par jour, tes budgets par catégorie, une recherche par nom ou montant dans tous les mois. Une dépense se change ou se supprime ici, à ton clic, et arrive dans Mes Dépenses : le lien avec ta banque, la photo et l'événement sont gardés. Changée ailleurs pendant ce temps, Cortex montre les deux versions et te laisse choisir. Une suppression s'annule pendant dix secondes. Si Mes Dépenses ne répond pas, rien de ce que tu as tapé n'est perdu.
-- **Dépenses : comparer, trier, ranger.** Le mois se compare à celui d'avant, à la même date, et six barres mènent d'un mois à l'autre. « Trier et filtrer » : par montant ou par nom, les partagées, celles avec un ticket, un événement dans tous les mois ; ce qui est montré s'exporte en tableur. Une photo du ticket s'ajoute, se remplace ou se retire. « Catégories et budgets » : créer, renommer (les dépenses suivent), donner un budget, créer un événement, directement dans Mes Dépenses. Les factures qui reviennent, trouvées dans tes mails, mènent à leurs dépenses.
-- **Préparer le mois.** Tes revenus attendus, l'épargne prévue et tes charges fixes, dans l'onglet « Dépenses » : Cortex montre ce qu'il te reste à dépenser ce mois-ci, cette semaine et aujourd'hui. Une charge déjà passée compte pour son vrai prix, une seule fois. Le réglage est celui du kakeibo de Mes Dépenses, repris d'un mois à l'autre ; un mois passé ne bouge jamais.
-- **« Dépenses » devient « Argent »** (PC et téléphone). « Mon compte » montre toutes les opérations de ta banque, jour par jour : déjà dans tes dépenses (une coche et sa catégorie), à ajouter, à comparer, rentrée d'argent, ignorée. Une ligne simple s'ajoute d'un clic depuis la liste. S'il y a quelque chose à décider (peut-être déjà là, un partage, un transfert entre tes comptes), sa carte s'ouvre. À gauche, le mois en cours ; en haut, une case pour chercher et « Ouvrir Mes Dépenses ». Quand Mes Dépenses ne répond pas, Cortex écrit « Pas vérifié », jamais « pas encore dans tes dépenses ». Le solde de ton compte n'est jamais lu.
-- **L'argent que tu déplaces entre tes comptes** ne compte plus comme un revenu. Quand une rentrée a le montant d'un paiement du même jour, Cortex demande « C'est un virement entre tes comptes ? » et dit pourquoi. « Oui » la note dans « Virements internes » de Mes Dépenses, qui ne change pas ton budget ; sans cette catégorie, elle est mise de côté et rien ne part. Le paiement, lui, reste une dépense à ajouter. La même réponse est dans « Détails » de toute carte de la banque.
-- **« Mon compte » : plus d'options** (PC et téléphone). Filtrer par mois et par catégorie, avec le total. Changer la catégorie sur la ligne, avant d'ajouter. Voir le mail d'une dépense déjà rangée. « Relire » ta banque, avec le nombre de lectures qu'il te reste, et la date de fin de l'accord. Sur le téléphone, les filtres sont avec la recherche.
-- **Déjà remboursé ?** Sur la carte d'une dépense, choisis l'argent reçu ou tape le montant : Cortex montre le calcul et n'ajoute que ta part. Le même argent ne compte pas deux fois.
-- **Le téléphone a cinq onglets en bas** : Aujourd'hui, Mails, Argent, Notes, Assistant. **＋** est maintenant en haut à droite, sur chaque écran.
-- **Une question à la fois pour tes dépenses** (PC et téléphone) : « Tu l'ajoutes à tes dépenses ? », « C'est la même dépense ? », « Tu notes cette rentrée ? ». La catégorie est toujours choisie d'avance (ce que Mes Dépenses propose, sinon ta dernière dépense qui ressemble, sinon le genre du magasin) et se change d'un bouton. Le reste est dans « Détails ». Les noms de la banque sont lisibles (« Virement à Prénom Nom », le motif en dessous et repris dans la note). La banque fait foi : un achat vu seulement dans un mail, sans débit trois semaines après, sort de la liste et va dans « Vus dans tes mails, pas sur ton compte », où tu peux toujours l'ajouter.
-- **Ta banque dans Cortex** (serveur seulement, caché tant que `scripts/vm/banque.sh` n'a pas été lancé) : Cortex peut lire ton compte courant de La Banque Postale, par Enable Banking, une fois par jour ou à ton clic. Lecture seule : aucun paiement n'est possible. La clé est créée sur ton serveur, dans un programme à part que Cortex ne peut pas ouvrir, et chiffrée avec ton mot de passe Cortex. Après un redémarrage du serveur, la banque attend ton mot de passe. Cortex te prévient 14 jours avant la fin de l'accord. Pour savoir ce qui y est déjà, le texte, le montant et la date de tes opérations vont à ton appli Mes Dépenses, si elle est branchée ; rien n'y est ajouté sans ton clic. Un numéro de compte (IBAN) écrit dans un libellé est masqué, jamais le nom d'un commerçant. Réglages du PC et ⋯ du téléphone. Ce qui est protégé et ce qui ne l'est pas : `docs/banque/SECURITE.md`.
-- **Les opérations de ta banque dans « À valider »** (PC et téléphone ; rien ne se voit tant que ta banque n'est pas reliée) : chaque nouvelle opération a sa carte, avec le jour où tu as payé, le jour du débit, le mail d'achat s'il existe et ce que ton agenda dit ce jour-là. Un doute est une question, jamais un lien fait en silence. Ce qui est déjà dans Mes Dépenses tient en une ligne, avec un seul bouton, « Relier à ma banque », qui ajoute à ces dépenses la date et le texte de la banque. Une dépense qui ressemble se montre à côté : « C'est la même » ou « C'est une autre ». Une fois ta banque reliée, un mail d'achat attend son débit ; sans débit après trois semaines, Cortex te demande.
-- **Retirer plusieurs lignes de ton profil d'un coup** (« À valider », PC et téléphone) : la ligne qui part et celle qui reste côte à côte, une case chacune, un seul bouton. Une ligne dont un montant, une date ou un nom n'est pas dans l'autre n'est pas cochée d'avance. Un bilan annule une ligne ou toutes.
-- **Trier tout seul ce qui est sûr** reconnaît plus de doublons : deux lignes qui disent la même chose dans un autre ordre, ou avec quelques mots de plus, sont montrées à Claude, qui dit si quelque chose manquerait. Au moindre doute, la carte reste. Un nombre, une date, un nom, une négation ou une autre personne ne se demandent jamais. « Je travaille chez… » n'est plus pris pour « j'ai travaillé chez… ».
-- **Envoyer plusieurs dépenses d'un coup** (PC et téléphone) : une liste à cocher, les sûres déjà cochées, et un bouton qui dit exactement ce qui part (« Envoyer 32 dépenses, 412,80 € »). Elles partent une par une, chacune comparée à Mes Dépenses juste avant. Si Mes Dépenses se tait, l'envoi s'arrête et le bilan dit ce qui est parti, laissé ou incertain. Plusieurs dépenses s'ignorent aussi d'un coup, et ça s'annule.
+## [1.11.0] - 2026-12-23
+
+- **Argent**, un nouvel écran sur PC et téléphone : ton compte, tes dépenses, tes groupes.
+- **Mon compte** : les opérations de ta banque, jour par jour, à ajouter d'un clic.
+- **Préparer le mois** : ce qu'il te reste ce mois-ci, cette semaine, aujourd'hui.
+- **Groupes** : qui t'a remboursé, ce qu'on te doit encore.
+- **Virements** reliés tout seuls à tes Tricounts, quand il n'y a aucun doute.
+
+### Argent : Mon compte
+
+- **« Dépenses » devient « Argent »**, avec trois onglets : Mon compte, Dépenses, Groupes. Rien ne part dans Mes Dépenses sans ton clic.
+- **Toutes les opérations de ta banque, jour par jour** : déjà dans tes dépenses (une coche et sa catégorie), à ajouter, à comparer, rentrée d'argent, ignorée. Une ligne simple s'ajoute d'un clic. Il faut avoir relié ta banque (voir « Sur ton serveur »).
+- **Une question à la fois** quand il y a quelque chose à décider : « Tu l'ajoutes à tes dépenses ? », « C'est la même dépense ? », « Tu notes cette rentrée ? ». La catégorie est choisie d'avance et se change d'un bouton. Le reste est dans « Détails ».
+- **Chercher et filtrer** par mois et par catégorie, avec le total. Voir le mail d'un achat. « Relire » ta banque, avec le nombre de lectures qu'il te reste.
+- **L'argent que tu déplaces entre tes comptes** ne compte plus comme un revenu. Cortex demande « C'est un virement entre tes comptes ? » et dit pourquoi. « Oui » le note dans « Virements internes » de Mes Dépenses, sans toucher à ton budget ; sans cette catégorie, il est mis de côté. Le paiement, lui, reste une dépense à ajouter.
+- **Déjà remboursé ?** Choisis l'argent reçu ou tape le montant : Cortex montre le calcul et n'ajoute que ta part. Le même argent ne compte pas deux fois.
+- **La banque fait foi** : un achat vu dans un mail attend son débit. Sans débit après trois semaines, il va dans « Vus dans tes mails, pas sur ton compte », où tu peux toujours l'ajouter.
+- **Envoyer plusieurs dépenses d'un coup** : une liste, les sûres déjà cochées, et un bouton qui dit exactement ce qui part. Chacune est comparée à Mes Dépenses juste avant. Si l'appli se tait, l'envoi s'arrête et le bilan dit ce qui est parti, laissé ou incertain.
+- **Relier à ma banque** : un seul bouton ajoute la date et le texte de la banque aux dépenses déjà dans Mes Dépenses.
+- Quand Mes Dépenses ne répond pas, Cortex écrit « Pas vérifié », jamais « pas encore dans tes dépenses ».
+
+### Argent : Dépenses
+
+- **Toutes tes dépenses dans Cortex** : le mois jour par jour, tes budgets, une recherche par nom ou montant dans tous les mois.
+- **Changer ou supprimer une dépense ici** : Mes Dépenses suit, et le lien avec ta banque, la photo et l'événement sont gardés. Si elle a changé ailleurs, tu vois les deux versions et tu choisis. Une suppression s'annule pendant dix secondes. Si l'appli ne répond pas, ce que tu as tapé reste là.
+- **Préparer le mois** : tes revenus attendus, l'épargne prévue, tes charges fixes, et ce qu'il te reste à dépenser. Une charge déjà passée compte pour son vrai prix, une seule fois. C'est le même réglage que le kakeibo de Mes Dépenses ; un mois passé ne bouge jamais.
+- **Comparer** le mois à celui d'avant, à la même date. Six barres mènent d'un mois à l'autre.
+- **Trier et filtrer** : par montant ou par nom, les partagées, celles avec un ticket, un événement. Ce qui est montré s'exporte en tableur.
+- **Catégories, budgets, événements et tickets** se créent et se changent ici, directement dans Mes Dépenses. Les factures qui reviennent, trouvées dans tes mails, mènent à leurs dépenses.
+
+### Argent : Groupes
+
+- **Une page par projet partagé** (des vacances, une coloc, un cadeau) : ce que tu as payé, ta part, qui t'a remboursé, ce qu'on te doit encore. Elle réunit tes Tricounts, ton compte et ce que tu notes à la main. « Ce que tu dois » est à part.
+- **Virements et Tricounts reliés** : quand le montant est le même et qu'il n'y a qu'une possibilité, Cortex relie seul et écrit la raison. « Ce n'est pas ça » l'écarte. S'il hésite, il demande. Rien n'est écrit dans Tricount.
+- **Un remboursement vu à plusieurs endroits compte une fois.** Un double compte est signalé. Un même prénom à deux endroits est demandé, jamais réuni seul.
+- **Ta part** part dans Mes Dépenses à ton clic, et jamais plus que ta part en tout.
+- **« M'a remboursé » et « Tout le monde m'a remboursé »** règlent d'un clic, et s'annulent. Un groupe réglé se replie et ne demande plus rien.
+
+### À valider
+
+- **Retirer plusieurs lignes de ton profil d'un coup** : la ligne qui part et celle qui reste côte à côte, une case chacune, un seul bouton. En cas de différence (un montant, une date, un nom), la case n'est pas cochée d'avance. Tout s'annule.
+- **Trier tout seul ce qui est sûr** reconnaît plus de doublons : la même chose dite dans un autre ordre, ou avec quelques mots de plus. Au moindre doute, la carte reste.
+
+### Sur le téléphone
+
+- **Cinq onglets en bas** : Aujourd'hui, Mails, Argent, Notes, Assistant. **＋** est maintenant en haut à droite, sur chaque écran.
+
+### Sur ton serveur
+
+- **Relier ta banque** (facultatif, caché tant que `scripts/vm/banque.sh` n'a pas été lancé) : Cortex lit ton compte courant de La Banque Postale, par Enable Banking, une fois par jour ou à ton clic. Lecture seule : aucun paiement n'est possible, et le solde n'est jamais lu.
+- **Ce qui la protège** : la clé est dans un programme à part que Cortex ne peut pas ouvrir, chiffrée avec ton mot de passe Cortex. Après un redémarrage du serveur, la banque attend ce mot de passe. Un numéro de compte (IBAN) écrit dans un libellé est masqué. Cortex te prévient 14 jours avant la fin de l'accord.
+- **Ce qui sort du serveur** : pour savoir ce qui y est déjà, le texte, le montant et la date de tes opérations vont à ton appli Mes Dépenses, si elle est branchée. Tout est dit dans `docs/banque/SECURITE.md`.
 
 ## [1.10.0] - 2026-12-23
 
