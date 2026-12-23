@@ -446,10 +446,88 @@ async function kept() {
   app.server.close();
 }
 
+// la carte d'une opération : les deux vraies classes ensemble (BankBox et Groups), comme server.js les branche
+async function cards() {
+  const app = await fakeApp();
+  const dir = path.join(scratch, 'groupes-cartes');
+  const client = new MesDepenses({ dir });
+  await client.connect({ url: app.url, key: WRITE });
+  const bank = fakeBank([
+    op('un', 'ACHAT CB REFUGE DES PINS', -500, '2026-12-02'), op('deux', 'ACHAT CB REFUGE DES PINS', -700, '2026-12-15'),
+    op('ana', 'VIREMENT DE ANA', 400, '2026-12-16'), op('livre', 'ACHAT CB LIBRAIRIE', -18, '2026-12-17')]);
+  const lists = [list('T1', 'Refuge, les courses', [{ uuid: 'c', date: '2026-12-03', desc: 'Courses', amount: 400, payer: 'moi', shares: even(400, ['moi', 'u0', 'u1', 'u2']) }], NAMES.slice(0, 3))];
+  let broken = false;
+  const tricount = { status: () => ({ lists: lists.map(({ entries, ...l }) => ({ ...l, count: entries.length })) }), entries: (id) => { if (broken) throw new Error('illisible'); return lists.find((l) => l.id === id).entries; }, refreshDue: async () => {} };
+  const now = () => Date.parse('2026-12-23T10:00:00');
+  const spending = new Spending({ items: new Map() }, { dir, client, now });
+  const box = new BankBox({ dir, bank, spending, client, now });
+  const G = new Groups({ dir, tricount, tricountCards: new TricountCards({ dir, tricount, spending, client, now }), spending, client, bank, bankBox: box, now });
+  box.hintFor = (o) => G.hintFor(o);
+  box.joinGroup = (id, o) => G.accept(id, o);
+  const card = async (ref) => { const l = await box.list({ fresh: true, all: true }); return [...l.cards, ...l.likely, ...l.income].find((c) => c.key === ref); };
+
+  // 1 200 € payés en deux fois, à quatre : ma part 300 €, et 100 € de courses à côté
+  const g = await G.create({ name: 'Refuge', people: ['Ana', 'Bilal', 'Chloé'].map((name, i) => ({ name, who: 'T1:u' + i })), total: '1200', ops: ['un'], lists: { T1: 'all' } });
+  eq([g.myShare, g.asks.filter((a) => /^who/.test(a.kind))], [40000, []]);
+  eq((({ id, name, people, total, myShare, already, part }) => ({ id, name, people, total, myShare, already, part }))((await card('un')).hint), { id: g.id, name: 'Refuge', people: 4, total: 1600, myShare: 400, already: 0, part: 300 }, 'la part de ce paiement, pas celle de tout le groupe');
+  // deux cartes à l'écran, la première part : la seconde ne propose plus que le reste, tout de suite
+  eq((await card('deux')).hint.part, 300);
+  await box.send('un', { desc: 'Refuge', category: 'Loisirs', shared: true, myShare: '100', sharedWith: 'Refuge' });
+  eq([(await box._hint(bank.list[1])).part, (await box._hint(bank.list[1])).already], [200, 100], 'relu après un envoi, même une seconde après');
+  eq((await card('deux')).hint.part, 200, 'la première part est déjà comptée');
+  const f = { desc: 'Refuge', category: 'Loisirs', shared: true, sharedWith: 'Refuge', hint: g.id };
+  await assert.rejects(box.send('deux', { ...f, myShare: '300' }), (e) => e.status === 409, 'une carte restée à l\'écran : sa part a baissé');
+  eq(app.db.expenses.length, 1, 'rien n\'est parti');
+  await box.send('deux', { ...f, myShare: '200' });
+  const v = await G.one(g.id);
+  eq([v.budget.counted, v.budget.left, v.budget.alerts], [30000, 10000, []], 'reste la part des courses');
+  eq([v.pays.filter((p) => p.from === 'bank').map((p) => p.amount), v.unpaid, v.asks.filter((a) => a.kind === 'pay')], [[50000, 70000], 0, []], 'reliée au groupe, sans rien redemander');
+  // une rentrée : le remboursement de quelqu'un, jamais une part
+  const back = (await card('ana')).hint;
+  eq([back.id, back.part, back.refund], [g.id, null, { name: 'Ana', skip: true }]);
+  // sans groupe, ou un groupe illisible : la carte reste, sans indice
+  eq((await card('livre')).hint ?? null, null);
+  broken = true;
+  G.soon = null;
+  const alone = await card('ana');
+  eq([alone.amount, alone.hint ?? null], [400, null]);
+  app.server.close();
+}
+
+// « C'est la même dépense » : le budget la compte tout de suite, et ne propose plus que ce qui reste
+async function sameOne() {
+  const app = await fakeApp();
+  const dir = path.join(scratch, 'groupes-meme');
+  const client = new MesDepenses({ dir });
+  await client.connect({ url: app.url, key: WRITE });
+  const bank = fakeBank([op('solde', 'VIREMENT VERS PORT', -600, '2026-12-10')]);
+  const now = () => Date.parse('2026-12-23T10:00:00');
+  const tricount = { status: () => ({ lists: [] }), entries: () => [], refreshDue: async () => {} };
+  const spending = new Spending({ items: new Map() }, { dir, client, now });
+  const G = new Groups({ dir, tricount, tricountCards: new TricountCards({ dir, tricount, spending, client, now }), spending, client, bank, bankBox: new BankBox({ dir, bank, spending, client, now }), now });
+  for (const [name, myShare, want] of [['Canoë', 200, [20000, 0, []]], ['Barque', 50, [5000, 15000, []]]]) {
+    app.db.expenses = [];
+    await spending._remote(true);
+    let g = await G.create({ name, people: ['Ana', 'Bilal'], total: '600' });
+    g = await G.note(g.id, { kind: 'pay', cost: g.costs[0].id, amount: '600', date: '2026-12-10' });
+    eq([g.budget.counted, g.budget.todo.map((t) => t.part)], [0, [20000]]);
+    app.db.expenses.push(spend('deja', 'Le port', 600, '2026-12-11', { myShare }));
+    const key = g.budget.todo[0].key;
+    const seen = (x) => [x.budget.counted, x.budget.left, x.budget.todo.map((t) => t.part)];
+    eq([seen(await G.same(g.id, key, 'deja')), seen(await G.one(g.id))], [want, want], name);
+    await assert.rejects(G.send(g.id, { key, part: 20000, category: 'Loisirs' }), (e) => e.status === 409, 'jamais la part entière une seconde fois');
+    eq(app.db.expenses.length, 1);
+    await G.remove(g.id);
+  }
+  app.server.close();
+}
+
 (async () => {
   shares(); deposit(); tricounts(); sameCost(); refunds(); budget(); hints(); word(); ideas();
   assert.strictEqual(sendId({ id: 'g' }, 'n').length, 44);
   await kept();
+  await cards();
+  await sameOne();
   console.log('groupes : parts, acompte, doublons, budget, choix gardés OK');
   process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });

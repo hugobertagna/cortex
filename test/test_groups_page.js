@@ -69,7 +69,7 @@ const ops = () => [
     lists = world();
     Object.assign(bank, { state: 'ok', list: ops(), fail: null });
     Object.assign(app.db, { expenses: [], refs: {}, fail: null });
-    srv.bankBox.state = { v: 1, ready: false, marks: {}, links: {}, early: {} };
+    srv.bankBox.state = { v: 1, ready: false, marks: {}, links: {}, early: {}, cats: {} };
     Object.assign(srv.spending.state, { mails: {}, manual: {}, refused: {} });
     G.tricountCards.marks && Object.keys(G.tricountCards.marks).forEach((k) => delete G.tricountCards.marks[k]);
     Object.assign(G, { state: { v: 1, groups: [], dismissed: {} }, before: null, soon: null });
@@ -133,7 +133,14 @@ const ops = () => [
     assert.match(await $('.gp-like').innerText(), /Gâteau, 36/);
     await fits('ressemble');
     await press('C\'est la même');
-    assert.match(await text(), /Dans ton budget : (12|42) €/);
+    // comptée tout de suite, et encore après une relecture : il ne reste que ma part de ce qu'un autre a payé
+    for (let i = 0; i < 2; i++) {
+      assert.match(await text(), /Dans ton budget : 12 €/);
+      assert.match(await $('.gp-go').innerText(), /^Ajouter le reste de ma part, 30\s€$/);
+      await press('Relire');
+      await page.waitForTimeout(300);
+    }
+    reread.length = 0;
     app.db.expenses = [];
     await press('Groupes');
     assert.match(await text(), /1 groupe/);
@@ -378,6 +385,15 @@ const ops = () => [
     assert.deepStrictEqual(await page.evaluate((h) => [...document.querySelectorAll(h + ' *')].filter((x) => { const r = x.getBoundingClientRect(); return r.width && r.right > document.documentElement.clientWidth + 1; }).map((x) => x.className), host), [], `${who}, dans l'écran Argent`);
     if (process.env.CORTEX_SHOTS) { await page.waitForTimeout(200); await page.screenshot({ path: path.join(process.env.CORTEX_SHOTS, `17-ecran-argent-${who}.png`) }); }
     if (phone) { await page.goBack(); await page.locator(`${host} .gp-rows`).first().waitFor(); }
+    // tout est payé et déjà compté, mais pour trop peu : corriger la part, jamais noter un paiement de plus
+    let canoe = await G.create({ name: 'Canoë', people: ['Ana', 'Bilal'], total: '600' });
+    canoe = await G.note(canoe.id, { kind: 'pay', cost: canoe.costs[0].id, amount: '600', date: ymd(9) });
+    app.db.expenses.push({ id: 'canoe', desc: 'Le canoë', note: '', amount: 600, category: 'Loisirs', date: ymd(9), myShare: 50, sharedWith: '' });
+    await G.same(canoe.id, canoe.budget.todo[0].key, 'canoe');
+    await page.evaluate(([h, id, ph]) => { window[ph ? 'mGroups' : 'openGroups'](document.querySelector(h), { id }); }, [host, canoe.id, phone]);
+    await page.waitForFunction((h) => /Canoë[\s\S]*Dans ton budget : 50\s€/.test(document.querySelector(h).innerText), host);
+    assert.match(await page.innerText(host), /Il manque 150\s€\. Tes paiements y sont déjà : corrige « ma part »/);
+    assert.strictEqual(await page.locator(`${host} .gp-go`).count(), 0);
     assert.deepStrictEqual(errors, [], who);
     await ctx.close();
   }
