@@ -223,7 +223,11 @@ const NAMES = ['Apparence', 'Mails et agendas', 'École', 'Mes Dépenses, Tricou
       // ---- la santé : « Reconnecter » mène au compte, dans la même vue ----
       accounts = [...sane, ill];
       // la réponse est celle de l'essai : la vraie dépend de la machine (sans Claude Code, aucune ligne)
-      await page.route(/\/api\/health$/, (r) => json(r, { owner: false, items: [{ id: 'account:o1', label: 'Outlook école', level: 'bad', text: 'x', action: 'reconnect' }] }));
+      let items = [];
+      await page.route(/\/api\/health$/, (r) => json(r, { owner: false, items }));
+      await page.evaluate(() => openHealth());
+      assert.match(await page.innerText('#healthList'), /Rien à surveiller/, 'rien à montrer : dit clairement');
+      items = [{ id: 'account:o1', label: 'Outlook école', level: 'bad', text: 'x', action: 'reconnect' }];
       await page.evaluate(() => openHealth());
       posts.length = 0;
       await page.click('#healthList [data-health-act="reconnect"]');
