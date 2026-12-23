@@ -12,7 +12,7 @@
 /* boutons : un plein par écran, les autres discrets */
 .c-b { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 36px; padding: 0 14px; border-radius: var(--r-ctl); font-weight: 600; font-size: 13.5px; white-space: nowrap; background: var(--st-well); color: var(--fg); transition: background var(--t1), transform var(--t1); }
 .c-b:hover { background: var(--sel); } .c-b:active { transform: scale(.97); }
-.c-b.main { background: var(--accent); color: var(--on-accent); } .c-b.main:hover { background: color-mix(in srgb, var(--accent) 88%, var(--fg)); }
+.c-b.main { background: var(--accent); color: var(--on-accent); } .c-b.main:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 88%, var(--fg)); }
 .c-b.text { background: none; color: var(--fg2); } .c-b.text:hover { background: var(--hover); color: var(--fg); }
 .c-b.danger { background: none; color: var(--danger); } .c-b.danger:hover { background: var(--hover); }
 .c-b:disabled { background: var(--st-well); color: var(--muted); cursor: default; transform: none; }

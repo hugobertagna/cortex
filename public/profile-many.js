@@ -55,11 +55,12 @@
         if (!home.has(r.id)) home.set(r.id, on.get(r.id) ? 'ready' : 'look');
       }
     }
+    const lost = (r) => r.lost.filter((w) => !(r.look || '').includes(`« ${w} »`)); // pas dit deux fois
     const rowHtml = (r) => `<li class="pm-row" data-r="${esc(r.id)}"><label><input type="checkbox" class="c-ck"><span class="pm-pair">
       <span class="pm-l"><small>Part</small><span class="pm-gone">${esc(r.gone)}</span></span>
       <span class="pm-l"><small>Reste</small><span class="pm-kept">${esc(r.kept)}</span></span>
       <small class="pm-where">${esc(r.where === r.keptWhere ? r.where : `${r.where} ; reste dans ${r.keptWhere}`)}</small>
-      ${r.lost.length ? `<small class="pm-lost">Pas dans l'autre : ${esc(r.lost.join(', '))}</small>` : ''}<small class="pm-why"></small></span></label></li>`;
+      ${lost(r).length ? `<small class="pm-lost">Pas dans l'autre : ${esc(lost(r).join(', '))}</small>` : ''}<small class="pm-why"></small></span></label></li>`;
     function reportHtml(run, open) {
       const gone = run.items.filter((x) => x.did === 'removed');
       const left = run.items.filter((x) => x.did === 'left');
@@ -90,7 +91,7 @@
     const group = (g) => rows().filter((r) => home.get(r.id) === g);
     function draw() {
       meet();
-      const groups = [['ready', 'En double'], ['look', 'À regarder d\'abord']].filter(([g]) => group(g).length);
+      const groups = [['ready', 'À retirer'], ['look', 'À regarder d\'abord']].filter(([g]) => group(g).length);
       const html = groups.map(([g, title]) => `<section><div class="sb-head"><h3>${title}</h3><span class="c-grow"></span>${g === 'ready' ? '<button type="button" class="c-b text" data-pm-all></button>' : ''}</div><ul>${group(g).map(rowHtml).join('')}</ul></section>`).join('');
       if (listBox.dataset.was !== html) {
         // la case qui avait le focus le garde

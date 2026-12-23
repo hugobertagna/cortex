@@ -2,7 +2,7 @@
 // ligne gardée côte à côte, tout coché sauf ce qui changerait un fait, un seul clic, un bilan qui s'annule. Rien ne part
 // sans ce clic, jamais les deux lignes d'une paire, jamais une ligne changée depuis ; l'assistant n'y a pas droit.
 // PC et iPhone 13, clair et sombre, session finie. Profil inventé ; écrans sautés sans Playwright. CORTEX_SHOTS : captures.
-/* global document, innerWidth, goScreen -- dans page.evaluate, côté page */
+/* global document, getComputedStyle, innerWidth, goScreen -- dans page.evaluate, côté page */
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -170,6 +170,8 @@ async function pages() {
       // tout est coché, sauf un montant différent et la ligne qui reste pour une autre
       assert.deepStrictEqual(await m.locator('.pm-row .c-ck').evaluateAll((l) => l.map((x) => x.checked)), [true, true, true, false, false]);
       assert.strictEqual(await main(m), 'Retirer 3 lignes');
+      const colour = () => m.locator('[data-pm-go]').evaluate((b) => getComputedStyle(b).backgroundColor);
+      const live = await colour();
       assert.match(await row(m, "J'ai un vélo gris").innerText(), /Elle reste pour une autre/);
       assert.strictEqual(await row(m, "J'ai un vélo gris").locator('.c-ck').isDisabled(), true);
       assert.match(await row(m, '12 €').innerText(), /« 12 » n'est pas dans l'autre/);
@@ -193,6 +195,8 @@ async function pages() {
       assert.strictEqual(m.posts.length, 1, 'un double clic : un seul envoi');
       assert.strictEqual(note(), without('Je répare des radios', "J'ai un vélo"));
       assert.match(await m.innerText('.pm-report'), /2 lignes retirées/);
+      assert.strictEqual(await main(m), 'Rien de coché');
+      assert.notStrictEqual(await colour(), live, 'éteint, même sous la souris ou le doigt');
       await snap(m, who + '-bilan');
       await m.click('.pm-report [data-pm-undo]:not([data-item])');
       await m.waitForSelector('.pm-report', { state: 'detached' });
