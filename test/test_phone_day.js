@@ -48,7 +48,7 @@ const EMPTY = { today: TD, open: 0, calendars: 0, writable: [], projects: [], re
 
 (async () => {
   let pw;
-  try { pw = require('playwright'); } catch { console.log('phone day: OK (sauté : Playwright absent)'); return; }
+  try { pw = require('./browser'); } catch { console.log('phone day: OK (sauté : Playwright absent)'); return; }
   let chrome;
   try { chrome = await pw.chromium.launch(); } catch (e) { console.log('phone day: OK (sauté : ' + e.message.split('\n')[0] + ')'); return; }
 

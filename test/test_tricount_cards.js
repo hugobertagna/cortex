@@ -188,7 +188,7 @@ async function cards() {
 async function onScreen() {
   let pw;
   let chrome;
-  try { pw = require('playwright'); chrome = await pw.chromium.launch(); } catch (e) {
+  try { pw = require('./browser'); chrome = await pw.chromium.launch(); } catch (e) {
     if (process.env.CORTEX_TEST_BROWSER === '1') throw e;
     console.log('Chromium absent : Tricount non vérifié à l\'écran');
     return;

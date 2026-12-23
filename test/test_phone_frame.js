@@ -19,7 +19,7 @@ const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0
   for (const s of ['/icons.js', '/add-parse.js', '/add-box.js', '/m/add.js']) assert.ok(html.indexOf(`src="${s}"`) > 0 && html.indexOf(`src="${s}"`) < html.indexOf('src="/m/boot.js"'), s);
 
   let pw;
-  try { pw = require('playwright'); } catch { console.log('phone frame: OK (navigateur sauté : Playwright absent)'); return; }
+  try { pw = require('./browser'); } catch { console.log('phone frame: OK (navigateur sauté : Playwright absent)'); return; }
   let chrome;
   try { chrome = await pw.chromium.launch(); } catch (e) { console.log('phone frame: OK (navigateur sauté : ' + e.message.split('\n')[0] + ')'); return; }
   const vaultDir = fs.mkdtempSync(path.join(scratch, 'pf-'));

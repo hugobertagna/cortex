@@ -108,7 +108,7 @@ assert.ok(!TrayLogic.menuTemplate({ relay: false }).some((i) => i.id === 'relay'
 
   // ---------- la fenêtre dans Chromium ----------
   let pw;
-  try { pw = require('playwright'); } catch { if (process.env.CORTEX_TEST_BROWSER === '1') throw new Error('Playwright absent'); console.log('test_relay_app OK (navigateur sauté : Playwright absent)'); return; }
+  try { pw = require('./browser'); } catch { if (process.env.CORTEX_TEST_BROWSER === '1') throw new Error('Playwright absent'); console.log('test_relay_app OK (navigateur sauté : Playwright absent)'); return; }
   let chrome;
   try { chrome = await pw.chromium.launch(); } catch (e) { if (process.env.CORTEX_TEST_BROWSER === '1') throw e; console.log('test_relay_app OK (navigateur sauté : ' + e.message.split('\n')[0] + ')'); return; }
   const vaultDir = path.join(scratch, 'vault'); fs.mkdirSync(vaultDir, { recursive: true }); fs.writeFileSync(path.join(vaultDir, 'Accueil.md'), '# Accueil\n');

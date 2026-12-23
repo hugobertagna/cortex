@@ -176,7 +176,7 @@ const until = async (fn, what, ms = 10000) => {
 
     // ---------- in Chromium ----------
     let pw;
-    try { pw = require('playwright'); } catch { pw = null; }
+    try { pw = require('./browser'); } catch { pw = null; }
     let chrome = null;
     if (pw) { try { chrome = await pw.chromium.launch(); } catch (e) { browserNote = e.message.split('\n')[0]; } } else browserNote = 'Playwright absent';
     if (!chrome) {

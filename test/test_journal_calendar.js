@@ -183,7 +183,7 @@ const skip = (why) => {
 
     // ---------- the page, in Chromium ----------
     let pw;
-    try { pw = require('playwright'); } catch { skip('Playwright absent'); return; }
+    try { pw = require('./browser'); } catch { skip('Playwright absent'); return; }
     try { chrome = await pw.chromium.launch(); } catch (e) { skip(e.message.split('\n')[0]); return; }
     const ctx = await chrome.newContext({ viewport: { width: 1300, height: 850 }, deviceScaleFactor: 1 });
     await browserTrust(ctx, srv);

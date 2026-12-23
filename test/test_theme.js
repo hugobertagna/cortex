@@ -218,7 +218,7 @@ for (const f of ['public/login.html', 'public/bienvenue.html']) {
 // ---------- in Chromium: choose « Clair » in Réglages, reload, the system, printing ----------
 (async () => {
   let pw;
-  try { pw = require('playwright'); } catch { console.log('theme: OK (navigateur sauté : Playwright absent)'); return; }
+  try { pw = require('./browser'); } catch { console.log('theme: OK (navigateur sauté : Playwright absent)'); return; }
   let chrome;
   try { chrome = await pw.chromium.launch(); } catch (e) { console.log('theme: OK (navigateur sauté : ' + e.message.split('\n')[0] + ')'); return; }
   const vaultDir = path.join(scratch, 'vault');

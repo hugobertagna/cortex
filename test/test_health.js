@@ -307,7 +307,7 @@ const by = (items, id) => items.find((i) => i.id === id);
 
       // ---------- la page, dans Chromium : PC (sombre et clair) et téléphone ----------
       let pw = null;
-      try { pw = require('playwright'); } catch { skip('Playwright absent'); }
+      try { pw = require('./browser'); } catch { skip('Playwright absent'); }
       let chrome = null;
       if (pw) try { chrome = await pw.chromium.launch(); } catch (e) { skip(e.message.split('\n')[0]); }
       if (chrome) {

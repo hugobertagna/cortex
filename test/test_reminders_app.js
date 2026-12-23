@@ -27,7 +27,7 @@ function pc({ shown = new R.Shown(null), memory = {}, answer } = {}) {
 // Réglages → Rappels of the server's page, in Chromium: set from the application, only read elsewhere
 async function settingsPage(base, cookie) {
   let chrome;
-  try { chrome = await require('playwright').chromium.launch(); } catch (e) {
+  try { chrome = await require('./browser').chromium.launch(); } catch (e) {
     if (process.env.CORTEX_TEST_BROWSER === '1') throw e;
     console.log('(navigateur sauté)'); return;
   }

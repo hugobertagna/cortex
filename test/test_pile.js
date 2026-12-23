@@ -13,7 +13,7 @@ assert.ok(!/tout envoyer"|Tout envoyer</.test(read('pile.js')), 'aucun bouton «
 
 (async () => {
   let chrome;
-  try { chrome = await require('playwright').chromium.launch(); } catch (e) {
+  try { chrome = await require('./browser').chromium.launch(); } catch (e) {
     if (process.env.CORTEX_TEST_BROWSER === '1') throw e;
     console.log('pile : OK (navigateur sauté)'); process.exit(0);
   }
