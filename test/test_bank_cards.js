@@ -5,7 +5,7 @@ process.env.TZ = 'Europe/Paris';
 const assert = require('assert');
 const { args: [repo] } = require('./env');
 const { op } = require('./fakes/bank');
-const { readOperations, nameOf, match, choices, mailState, agenda, WAIT_DAYS } = require(repo + '/lib/bank-cards');
+const { readOperations, nameOf, readable, match, choices, mailState, agenda, WAIT_DAYS } = require(repo + '/lib/bank-cards');
 
 let k = 0;
 const buy = (merchant, amount, date, more = {}) => ({ key: `mail:${++k}`, merchant, domain: `${merchant.toLowerCase().replace(/[^a-z]/g, '')}.fr`, amount, date, paid: null, order: null, cancelled: false, unsure: false, mails: [`m${k}`], marks: [`m${k}`], ...more });
@@ -25,6 +25,27 @@ const one = (o, mails, opts) => { const r = match([].concat(o), mails, opts); re
 assert.strictEqual(nameOf('ACHAT CB LE COMPTOIR 19.01.26 CARTE NUMERO 123'), 'Le Comptoir');
 assert.strictEqual(nameOf('PRELEVEMENT DE TELEFIB REF : AB12 9'), 'Telefib');
 assert.strictEqual(nameOf(''), 'Opération de la banque');
+
+// ---------- un nom qui se lit : à l'écran seulement, le rapprochement garde le texte brut ----------
+{
+  const is = (label, name, memo = '') => { const r = readable(label); assert.deepStrictEqual([r.name, r.memo], [name, memo], label); };
+  is('VIREMENT INSTANTANE A MLE LINA DORVAL COURSES DU WEEK END', 'Virement à Lina Dorval', 'Courses du week end');
+  is('VIREMENT DE MR OSCAR DE LA PLAINE LOYER', 'Virement d\'Oscar de la Plaine', 'Loyer');
+  is('VIREMENT WERO A LINA DORVAL', 'Virement à Lina Dorval');
+  is('VIREMENT DE LINA', 'Virement de Lina');
+  is('VIREMENT SEPA DE MONSIEUR OSCAR VELIN MOTIF : PIZZA 12/10', 'Virement d\'Oscar Velin', 'Pizza 12/10');
+  // une société n'a pas de prénom : son nom reste entier
+  is('VIREMENT DE SARL DUPIN ET FILS', 'Virement de SARL Dupin et Fils');
+  is('VIREMENT DE CAISSE DES ECOLES', 'Virement de Caisse des Ecoles');
+  is('VIREMENT DE CAF DU NORD', 'Virement de CAF du Nord');
+  // un sigle écrit lettre par lettre
+  is('ACHAT CB A B C D BREST 19.01.26 CARTE NUMERO 123', 'ABCD Brest');
+  is('PRELEVEMENT DE M A V O REF : AB12', 'MAVO');
+  is('ACHAT CB LE COMPTOIR 19.01.26 CARTE NUMERO 123', 'Le Comptoir');
+  is('', 'Opération de la banque');
+  // le croisement ne lit que le texte brut
+  assert(one(op('A B C D BREST', 23.47, '2026-01-19'), [buy('Abcd', 23.47, '2026-01-19')]).sure);
+}
 
 // ---------- relié tout seul ----------
 {
@@ -145,6 +166,8 @@ assert(one(op('LUNOR', 23.4, '2026-01-19'), [buy('Lunor', 23.4, '2026-01-19', { 
   const at = (date, today) => mailState(buy('Lunor', 23.4, date), none, { today, since: '2026-01-02' });
   assert.strictEqual(WAIT_DAYS, 21);
   assert.deepStrictEqual([at('2026-01-19', '2026-01-19'), at('2026-01-19', '2026-02-09'), at('2026-01-19', '2026-02-10'), at('2025-12-30', '2026-02-10')], ['wait', 'wait', 'late', 'before']);
+  // la banque n'a pas été relue depuis : on ne sait pas encore, il attend
+  assert.strictEqual(mailState(buy('Lunor', 23.4, '2026-01-19'), none, { today: '2026-02-10', since: '2026-01-02', read: '2026-02-01' }), 'wait');
   const m = buy('Lunor', null, '2026-01-18');
   assert.strictEqual(mailState(m, match([op('LUNOR', 23.4, '2026-01-19')], [m]), { today: '2026-01-19', since: '2026-01-02' }), 'asked');
 }

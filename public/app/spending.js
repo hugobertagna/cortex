@@ -1,7 +1,7 @@
 // Mes Dépenses (l'appli de budget de l'utilisateur) dans la page du PC : sa clé dans Réglages (#accSpend),
 // l'écran Dépenses (#spendView : la liste à gauche, une carte à la fois à droite, public/spending-view.js, avec celles de
 // Tricount et de la banque, public/app/bank-cards.js ; « Récurrentes », lib/expenses.js) et « Ajouter une dépense » (#dashSpendAdd, public/spend-add.js). Rien ne
-// part sans le clic « Ajouter à Mes Dépenses » de sa carte, ou « Envoyer N dépenses » de la liste cochée (lib/routes/spending.js, lib/routes/tricount.js).
+// part sans le clic « Oui, l'ajouter » de sa carte, ou « Envoyer N dépenses » de la liste cochée (lib/routes/spending.js, lib/routes/tricount.js).
 const spendState = { data: null, again: null, all: false, seq: 0, tab: null, pile: null, at: null, done: new Map() }; // done : les lignes traitées restent à leur place
 
 // ---------- la clé, dans Réglages ----------
@@ -100,7 +100,7 @@ registerScreen('spend', {
 function spendTab(name) {
   spendState.tab = name;
   for (const b of $$('#spendTabs [role="tab"]')) { b.setAttribute('aria-selected', String(b.dataset.spTab === name)); b.tabIndex = b.dataset.spTab === name ? 0 : -1; }
-  for (const [sel, of] of [['#spSend', 'send'], ['#spPile', 'send'], ['#dashExpBlock', 'again'], ['#spAgain', 'again']]) $(sel).classList.toggle('hidden', of !== name);
+  for (const [sel, of] of [['#spSend', 'send'], ['#spLow', 'send'], ['#spPile', 'send'], ['#dashExpBlock', 'again'], ['#spAgain', 'again']]) $(sel).classList.toggle('hidden', of !== name);
   drawSpend();
 }
 $('#spendTabs').addEventListener('click', (e) => { const b = e.target.closest('[data-sp-tab]'); if (b) spendTab(b.dataset.spTab); });
@@ -117,14 +117,14 @@ function spendEmpty() {
   if (!d) return box('Dépenses', 'Lecture de tes dépenses…', '');
   if (!spendOn()) return box('Mes Dépenses n\'est pas branché', 'Branche ton appli de budget : les achats de tes mails et de Tricount s\'y ajoutent d\'un clic.', '<button type="button" class="c-b main" data-sp-do="accounts">Brancher Mes Dépenses</button>');
   if (d.error || triState.data?.error || bankState.data?.error) return box('Rien à montrer pour l\'instant', 'La liste ne se lit pas : la raison est à gauche.', '<button type="button" class="c-b" data-sp-do="retry">Réessayer</button>');
-  return box('Tout est rangé', bankState.data?.connected ? 'Aucune opération à ranger. Les nouvelles de ta banque arrivent ici.' : 'Aucune dépense à envoyer. Cortex relit tes mails tout seul.', `<button type="button" class="c-b main" data-sp-do="add">${icon('plus')}Ajouter une dépense</button>`);
+  return box('C\'est fini', bankState.data?.connected ? 'Plus rien à ranger. Les prochaines opérations de ta banque arrivent ici.' : 'Plus rien à ranger. Cortex relit tes mails tout seul.', `<button type="button" class="c-b main" data-sp-do="add">${icon('plus')}Ajouter une dépense</button>`);
 }
 let spendSoon = 0;
 const spendPost = (path, body) => api(path, { method: 'POST', body });
 const sayFr = (e) => CortexErrors.explain(e, { where: 'page' }).message;
 function spendPile() {
   spendState.pile = spendState.pile || window.CortexSpending.pile($('#spPile'), {
-    get: (p) => api(p), post: spendPost, say: sayFr, hint: 'Rien ne part sans ton clic', empty: spendEmpty,
+    get: (p) => api(p), post: spendPost, say: sayFr, empty: spendEmpty,
     onShow: (it) => { spendState.at = it?.key ?? null; listStops($('#spList'), spendState.at); $('#spList [aria-current]')?.scrollIntoView({ block: 'nearest' }); },
     onDone: (it, line) => { if (line) spendState.done.set(it.key, { ...it, line }); else spendState.done.delete(it.key); drawSpendList(); },
     reload: () => { clearTimeout(spendSoon); spendSoon = setTimeout(spendReload, 500); },
@@ -169,20 +169,24 @@ function drawSpendList() {
   const all = spendItems().filter((it) => !spendState.done.has(it.key));
   $('#spN').textContent = all.length || '';
   const rows = [...all, ...spendState.done.values()].sort(byLine);
-  let group = 'ready';
+  let group = null;
   let html = '';
   for (const it of rows) {
-    if (it.group !== group) { group = it.group; html += `<span class="c-sec">${GROUPS[group]}</span>`; }
+    if (it.group !== group) { // nommé, avec ce qui y attend encore
+      group = it.group;
+      const n = all.filter((x) => x.group === group).length;
+      html += `<span class="c-sec sp-sec" role="heading" aria-level="3">${GROUPS[group]}${n ? ` <span class="c-num">${n}</span>` : ''}</span>`;
+    }
     html += `<button type="button" class="c-ln${it.line ? ' done' : ''}" data-k="${esc(it.key)}"${it.line ? ' aria-disabled="true"' : ''}><span class="w">${it.line ? icon('check') : esc(spDay(it.date))}</span><span class="t">${esc(it.name)}${it.line ? `<small>${esc(it.line)}</small>` : it.key[0] === 't' ? '<small>Tricount</small>' : ''}</span><span class="sp-amt">${it.amount == null ? '' : `${it.group === 'income' ? '+' : ''}${esc(euro(it.amount))}`}</span></button>`;
   }
   const older = (spendState.data?.older || 0) + (triState.data?.older || 0) + (spendSrc().bank?.older || 0);
   const ignored = [...(spendOn() ? spendState.data.ignored || [] : []), ...(triState.data?.ignored || []), ...(spendSrc().bank?.ignored || [])].sort((a, b) => b.at - a.at);
-  const open = $('#spList details:not(.bk-wait)')?.open;
+  const open = $('#spList .sp-igns')?.open;
   const list = $('#spList');
   paintList(list, (html ? `<div class="c-page">${html}</div>` : `<p class="sorts-none">${spendState.data ? `${spendSrc().bank ? 'Les opérations de ta banque' : 'Les achats de tes mails et de Tricount'} arrivent ici.` : '<span class="c-sk"></span>'}</p>`)
     + (older ? `<button type="button" class="c-b sorts-more" data-sp-do="older">Plus anciennes (${older})</button>` : '')
-    + window.CortexBankCards.lowHtml(spendSrc(), $('#spList .bk-wait')?.open)
-    + (ignored.length ? `<details class="sorts-ign"${open ? ' open' : ''}><summary>Ignorées récemment (${ignored.length})</summary>${ignored.map((x) => `<div class="sp-ign"><span class="c-grow c-cut">${esc(x.merchant)}${x.amount == null ? '' : `, ${esc(euro(x.amount))}`}</span><button type="button" class="c-b text" data-sp-back="${esc(x.key)}" data-from="${esc(x.from || '')}" aria-label="Remettre : ${esc(x.merchant)}">Remettre</button></div>`).join('')}</details>` : ''), spendState.at);
+    + window.CortexBankCards.lowHtml(spendSrc(), list)
+    + (ignored.length ? `<details class="sorts-ign sp-igns"${open ? ' open' : ''}><summary>Ignorées récemment (${ignored.length})</summary>${ignored.map((x) => `<div class="sp-ign"><span class="c-grow c-cut">${esc(x.merchant)}${x.amount == null ? '' : `, ${esc(euro(x.amount))}`}</span><button type="button" class="c-b text" data-sp-back="${esc(x.key)}" data-from="${esc(x.from || '')}" aria-label="Remettre : ${esc(x.merchant)}">Remettre</button></div>`).join('')}</details>` : ''), spendState.at);
   // ce qui empêche la liste d'être juste, en haut
   const d = spendState.data;
   const t = triState.data;
