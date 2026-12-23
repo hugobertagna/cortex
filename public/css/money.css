@@ -10,6 +10,7 @@
 .mo-nav { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin: 0 -8px; } .mo-name { margin: 0; font-size: 16px; font-weight: 650; text-align: center; }
 .mo-name button { min-height: 36px; padding: 0 10px; border: 0; border-radius: var(--r-ctl); background: none; color: inherit; font: inherit; cursor: pointer; } .mo-name button:hover { background: var(--hover); }
 .mo-total { display: grid; gap: 6px; color: var(--fg2); } .mo-total .c-amount { color: var(--fg); overflow-wrap: anywhere; } .mo-total .c-sk { width: 60%; height: 34px; }
+.mo-versus { color: var(--fg2); font-size: 13.5px; }
 .mo-in { color: var(--ok); font-size: 13.5px; }
 .mo-cats { list-style: none; margin: 0 -8px; padding: 0; display: grid; gap: 4px; }
 .mo-cat { display: grid; gap: 6px; width: 100%; padding: 7px 8px; border: 0; border-radius: var(--r-ctl); background: none; color: var(--fg); font: inherit; text-align: left; }
@@ -20,12 +21,22 @@ button.mo-cat { cursor: pointer; } button.mo-cat:hover { background: var(--hover
 .mo-bar i { display: block; height: 100%; border-radius: 4px; background: var(--mo-tint); } .mo-bar.over i { background: var(--late); } .mo-bar.over + small { color: var(--late); }
 .mo-fold summary { cursor: pointer; color: var(--fg2); min-height: 32px; line-height: 32px; }
 
+.mo-fold small em { font-style: normal; color: var(--late); } .mo-sets-b { width: 100%; }
+/* six mois : une barre par mois, le bouton est toute la colonne */
+.mo-hist { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); margin: 0 -8px; }
+.mo-hist button { position: relative; display: grid; gap: 4px; justify-items: center; min-width: 0; padding: 6px 2px 4px; border: 0; border-radius: var(--r-ctl); background: none; color: var(--fg2); font: inherit; font-size: 12.5px; cursor: pointer; }
+.mo-hist button:hover { background: var(--hover); } .mo-hist [aria-current] { color: var(--fg); font-weight: 650; }
+.mo-hist-bar { display: flex; align-items: flex-end; width: 100%; max-width: 22px; height: 56px; border-bottom: 1px solid var(--st-line); } .mo-hist-bar i { display: block; width: 100%; border-radius: 4px 4px 0 0; background: var(--muted); } .mo-hist [aria-current] i { background: var(--accent); }
+.mo-hist button:is(:hover, :focus-visible)::after { content: attr(data-tip); position: absolute; bottom: 100%; left: 50%; z-index: 3; transform: translateX(-50%); padding: 3px 8px; border-radius: 8px; background: var(--fg); color: var(--st-app); font: 600 12.5px var(--num); white-space: nowrap; pointer-events: none; }
+.mo-hist button:first-child::after { left: 0; transform: none; } .mo-hist button:last-child::after { left: auto; right: 0; transform: none; }
+
 /* la liste */
 .mo-list { padding: 0 10px 14px; } .mo-list > :is(.mo-say, .mo-undo, .mo-sum) { margin: 0 6px; }
 .mo-tools { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 -10px; padding: 12px 16px 10px; background: var(--st-tile); }
 .mo-search { flex: 1 1 170px; min-width: 0; display: flex; align-items: center; gap: 8px; min-height: 38px; padding: 0 12px; border-radius: var(--r-ctl); background: var(--st-well); color: var(--fg2); }
 .mo-search:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; } .mo-q { flex: 1; min-width: 0; padding: 0; border: 0; background: none; color: var(--fg); font: inherit; outline: none; /* le contour est celui de .mo-search */ }
 .mo-q::placeholder { color: var(--muted); opacity: 1; } .mo-pick { flex: 0 1 190px; min-width: 120px; }
+.mo-more { flex: 1 1 100%; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; } .mo-more-acts { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; } .mo-more-b.on { background: var(--sel); }
 .mo-say:not(:empty), .mo-undo:not(:empty) { display: grid; gap: 8px; padding-bottom: 10px; } .mo .c-say { flex-wrap: wrap; align-items: center; } .mo .c-say .c-grow { flex: 1 1 200px; } .mo .c-say .c-b { background: var(--st-tile); min-height: 32px; } .mo .c-say .c-b:hover { background: var(--sel); }
 .mo-undo:not(:empty) { position: sticky; top: 60px; z-index: 2; }
 .mo-sum { color: var(--fg2); font-size: 13.5px; } .mo-sum:empty { display: none; }
@@ -47,14 +58,22 @@ button.mo-cat { cursor: pointer; } button.mo-cat:hover { background: var(--hover
 .mo-edit fieldset { min-width: 0; margin: 0; padding: 0; border: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: end; } .mo-edit .mo-wide { grid-column: 1 / -1; }
 .mo-edit .mo-f-amount .c-in { font: 600 20px/1.2 var(--num); } .mo-edit :is(.mo-f-amount, .mo-f-date) .c-in { min-height: 42px; } .mo-edit :disabled .c-in { opacity: 1; color: var(--fg2); background: var(--st-well); border-color: transparent; }
 .mo-check { display: flex; align-items: center; gap: 10px; min-height: 32px; cursor: pointer; } .mo-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; margin-top: 6px; } .mo-two small { grid-column: 1 / -1; color: var(--muted); font-size: 12.5px; }
-.mo-photo { max-width: 100%; max-height: 420px; object-fit: contain; justify-self: start; border-radius: var(--r-card); } .mo-photo-b { align-self: start; }
+.mo-photo { max-width: 100%; max-height: 420px; object-fit: contain; justify-self: start; border-radius: var(--r-card); } .mo-ticket { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; } .mo-ticket :is(p, .mo-photo) { flex: 0 1 auto; } .mo-ticket > p { flex: 1 1 100%; }
+.mo-file { cursor: pointer; } .mo-file:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
 .mo-acts { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: auto -18px 0; padding: 10px 18px 14px; background: var(--st-tile); border-top: 1px solid var(--st-line); } .mo-ask p { flex: 1 1 100%; }
 :is(.mo, .mo-form) .c-say.mo-conflict { align-items: flex-start; flex-wrap: nowrap; } .mo-conflict ul { margin: 6px 0; padding-left: 18px; } .mo-conflict-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* « Catégories et événements », à la place de la dépense */
+.mo-sets { padding: 16px 0 18px; } .mo-sets h3 { margin: 16px 0 6px; font-size: 13px; font-weight: 650; color: var(--fg2); } .mo-sets ul { list-style: none; margin: 0 -8px 8px; padding: 0; }
+.mo-set { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px; padding: 4px 8px; border: 0; border-radius: var(--r-ctl); background: none; color: var(--fg); font: inherit; text-align: left; cursor: pointer; } .mo-set:hover:enabled { background: var(--hover); } .mo-set:disabled { cursor: default; }
+.mo-set .mo-cat-name { flex: 1; } .mo-set .c-num { white-space: nowrap; } .mo-set small { color: var(--muted); font-size: 12.5px; } .mo-set-ico { flex: none; width: 24px; text-align: center; overflow: hidden; }
+.mo-set-form { display: grid; gap: 10px; padding: 8px 8px 14px; } .mo-set-form p { margin: 0; } .mo-set-form fieldset { min-width: 0; margin: 0; padding: 0; border: 0; display: grid; grid-template-columns: 70px minmax(0, 1fr); gap: 10px; } .mo-set-form .mo-wide { grid-column: 1 / -1; } .mo-set-icon .c-in { text-align: center; }
+.mo-hint { color: var(--fg2); font-size: 13.5px; } .mo-set-acts { display: flex; flex-wrap: wrap; gap: 8px; }
 
 /* moins de place : la dépense ouverte prend celle de la liste ; très étroit et sur le téléphone, tout se suit */
 @container mo (max-width: 1040px) {
   .mo-in-grid { grid-template-columns: 250px minmax(0, 1fr); } .mo-card { display: none; }
-  .mo[data-open="1"] .mo-card, .mo-card:has(form) { display: block; } .mo-list:has(+ .mo-card form) { display: none; }
+  .mo[data-open="1"] .mo-card, .mo-card:has(form, .mo-sets) { display: block; } .mo-list:has(+ .mo-card :is(form, .mo-sets)) { display: none; }
 }
 @container mo (max-width: 640px) {
   .mo-in-grid { grid-template-columns: minmax(0, 1fr); height: auto; } :is(.mo-side, .mo-list, .mo-card) { overflow: visible; } .mo-undo:not(:empty), .mo-tools { position: static; }
@@ -63,8 +82,10 @@ button.mo-cat { cursor: pointer; } button.mo-cat:hover { background: var(--hover
   .mo-phone .mo-side { padding: 8px 16px 6px; } .mo-phone .mo-side > * + * { margin-top: 0; } .mo-phone .mo-month { gap: 8px; } .mo-phone .mo-tools { padding-top: 14px; border-radius: var(--r-tile) var(--r-tile) 0 0; }
   .mo-phone :is(.c-b, .c-ib, .mo-search, .c-in) { min-height: 46px; } .mo-phone .c-ib { width: 46px; } .mo-phone .c-say .c-b { min-height: 44px; }
   .mo-phone :is(.c-in, .mo-q) { font-size: 16px; } .mo-phone .mo-edit .mo-f-amount .c-in { font-size: 24px; } .mo-phone .mo-edit :is(.mo-f-amount, .mo-f-date) .c-in { min-height: 54px; } .mo-phone .mo-pick { flex: 1 1 100%; order: 3; }
-  .mo-phone .mo-search { flex-basis: 150px; } .mo-phone .mo-app { flex: 1 1 100%; order: 4; } .mo-phone .mo-row { min-height: 62px; } .mo-phone .mo-cat { min-height: 46px; align-content: center; } .mo-phone .mo-fold summary { min-height: 44px; line-height: 44px; }
+  .mo-phone .mo-search { flex-basis: 100%; } .mo-phone .mo-tools > .c-b { flex: 1 1 auto; justify-content: center; } .mo-phone .mo-row { min-height: 62px; } .mo-phone .mo-cat { min-height: 46px; align-content: center; } .mo-phone .mo-fold summary { min-height: 44px; line-height: 44px; }
   .mo-phone :is(.mo-what, .mo-cat, .mo-day h3, .mo-fact, .c-say, .mo-sum) { font-size: 15.5px; } .mo-phone :is(.mo-what small, .mo-amt small, .mo-cat small, .mo-two small, .c-fld) { font-size: 14px; } .mo-phone .mo-amt .c-num { font-size: 17px; }
+  .mo-phone .mo-hist button { min-height: 86px; font-size: 13px; } .mo-phone .mo-set { min-height: 50px; font-size: 15.5px; } .mo-phone :is(.mo-versus, .mo-hint, .mo-set small, .mo-sets h3) { font-size: 14px; }
+  .mo-phone .mo-more { order: 5; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .mo-phone .mo-check { min-height: 44px; font-size: 15.5px; } .mo-phone .c-ck { width: 24px; height: 24px; }
 }
 #moneyBox .scr { display: flex; flex-direction: column; padding: 0 16px; } #moneyCard { flex: 1 0 auto; display: flex; flex-direction: column; } #moneyCard > form { flex: 1; padding-top: 4px; }

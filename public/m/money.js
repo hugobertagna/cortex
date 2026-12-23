@@ -12,7 +12,8 @@ function mMoney(el, { month } = {}) {
     money.view = window.CortexMoney.mount(el, {
       phone: true, get: (p) => getJson(p, { headers: { 'X-Cortex': '1' } }), post, say: (e) => said(e).message,
       toast, add: () => spendOpen(), connect: () => toast('Ta clé se règle sur le PC : Réglages, « Mes Dépenses ».', 5000),
-      page: { el: card, open: () => openPanel('money', moneyBox, moneyClose), close: () => closePanel('money', moneyBox) },
+      shrink: shrinkPhoto,
+      page: { el: card, open: (title) => { $('#moneyTitle').textContent = title; openPanel('money', moneyBox, moneyClose); }, close: () => closePanel('money', moneyBox) },
     });
   }
   if (money.kept) { money.view.restore(money.kept); money.kept = null; } else money.view.show({ month });

@@ -25,15 +25,17 @@
   const monthName = (mo) => cap(noon(mo).toLocaleDateString('fr-FR', { month: 'long', ...(thisYear(mo) ? {} : { year: 'numeric' }) }));
   const thisMonth = () => ymd(new Date()).slice(0, 7);
   const shift = (mo, n) => { const d = noon(mo); d.setMonth(d.getMonth() + n); return ymd(d).slice(0, 7); };
+  const inMonth = (mo) => `qu'en ${monthName(mo).toLowerCase()}`;
   const hour = (t) => new Date(t).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }).replace(':', ' h ');
 
   /**
    * Un mois : ce qui est dépensé, ce qui est prévu, les budgets. data : GET /api/money/month.
    * opts : open → le nom du mois est un bouton (data-money-open="AAAA-MM") ; pick → une catégorie est un bouton
-   * (data-money-cat) ; cat → celle qui est choisie ; fold → les budgets repliés (téléphone), unfolded → ouverts.
+   * (data-money-cat) ; cat → celle qui est choisie ; fold → les budgets repliés (téléphone), unfolded → ouverts ;
+   * history → six mois, chacun un bouton (data-money-month).
    * Les flèches portent data-money-go="-1" ou "1" : à écouter par l'écran.
    */
-  function monthHtml(data, { open = false, pick = false, cat = '', fold = false, unfolded = false } = {}) {
+  function monthHtml(data, { open = false, pick = false, cat = '', fold = false, unfolded = false, history = false } = {}) {
     const name = monthName(data.month);
     const go = (n, ico, say) => `<button type="button" class="c-ib" data-money-go="${n}" data-k="go${n}" title="${say}" aria-label="${say}">${icon(ico)}</button>`;
     const line = (c) => {
@@ -46,11 +48,22 @@
     };
     const cats = data.categories || [];
     const list = cats.length ? `<ul class="mo-cats">${cats.map(line).join('')}</ul>` : '';
+    const b = data.before;
+    const gap = b ? Math.round((b.here - b.spent) * 100) / 100 : 0;
+    const versus = b ? `<p class="mo-versus">${gap ? `${esc(euro(Math.abs(gap)))} de ${gap > 0 ? 'plus' : 'moins'}` : 'Autant'} ${esc(inMonth(b.month))}${b.until ? ` au ${b.until === 1 ? '1er' : b.until}` : ''}</p>` : '';
+    // une seule série : une seule couleur, le mois affiché en accent ; le montant au survol et pour un lecteur d'écran
+    const top = Math.max(0, ...(data.history || []).map((x) => x.spent));
+    const chart = history && (data.history || []).filter((x) => x.spent > 0).length > 1 ? `<div class="mo-hist" role="group" aria-label="Six mois">${data.history.map((x) => {
+      const say = `${monthName(x.month)} : ${euro(x.spent)}`;
+      return `<button type="button" data-money-month="${esc(x.month)}" data-k="mo:${esc(x.month)}" data-tip="${esc(euro(x.spent))}" aria-label="${esc(say)}"${x.month === data.month ? ' aria-current="true"' : ''}><span class="mo-hist-bar"><i style="height:${x.spent > 0 ? Math.max(3, Math.round((x.spent / top) * 100)) : 0}%"></i></span><span>${esc(noon(x.month).toLocaleDateString('fr-FR', { month: 'short' }))}</span></button>`;
+    }).join('')}</div>` : '';
+    const inside = chart + list;
     return `<div class="mo-month">
       <div class="mo-nav">${go(-1, 'left', 'Mois précédent')}<h2 class="mo-name">${open ? `<button type="button" data-money-open="${esc(data.month)}" data-k="open" title="Voir les dépenses de ce mois">${esc(name)}</button>` : esc(name)}</h2>${go(1, 'right', 'Mois suivant')}</div>
       <p class="mo-total"><span class="c-amount">${esc(euro(data.spent))}</span><span>${data.planned ? `dépensés sur ${esc(round(data.planned))} prévus` : 'dépensés'}</span></p>
+      ${versus}
       ${data.income ? `<p class="mo-in">${esc(euro(data.income))} de revenus</p>` : ''}
-      ${list && fold ? `<details class="mo-fold"${unfolded ? ' open' : ''}><summary data-k="fold">Par catégorie</summary>${list}</details>` : list}
+      ${inside && fold ? `<details class="mo-fold" data-fold="cats"${unfolded ? ' open' : ''}><summary data-k="fold">${chart ? 'Catégories et mois d\'avant' : 'Par catégorie'}</summary>${inside}</details>` : inside}
     </div>`;
   }
 
@@ -75,13 +88,13 @@
   const reload = (text, act, label, bad) => `<div class="c-say${bad ? ' bad' : ''}">${icon('warn')}<span class="c-grow">${text}</span>${act ? `<button type="button" class="c-b" data-mo="${act}" data-k="say-${act}">${label}</button>` : ''}</div>`;
 
   /**
-   * L'onglet entier dans `el`. host : { phone, get(chemin), post(chemin, corps), say(erreur) → texte, toast(texte, ms),
+   * L'onglet entier dans `el`. host : { phone, get(chemin), post(chemin, corps), say(erreur) → texte, toast(texte, ms), shrink(fichier) (une photo réduite),
    * add() (« Ajouter une dépense »), connect() (les réglages de Mes Dépenses), page (téléphone) : { el, open(titre), close() },
    * la page où s'ouvre une dépense }
    * → { show({ month }), refresh(), closed() (la page s'est fermée), save(), restore(v) }
    */
   function mount(el, host) {
-    const st = { month: thisMonth(), q: '', cat: '', data: null, key: '', error: '', loading: false, seq: 0, code: null, sel: null, focus: null, undo: null, unfolded: false, timer: null };
+    const st = { month: thisMonth(), q: '', cat: '', event: '', only: '', sort: 'date', more: false, sets: false, again: null, data: null, key: '', error: '', loading: false, seq: 0, code: null, sel: null, focus: null, undo: null, open: {}, timer: null };
     const drafts = new Map(); // id → { base, v, conflict, error, gone, busy, ask, photo }
     el.innerHTML = `<div class="mo${host.phone ? ' mo-phone' : ''}"><div class="mo-in-grid">
       <section class="mo-side c-tile" aria-label="Le mois"></section>
@@ -89,8 +102,14 @@
         <div class="mo-tools">
           <label class="mo-search">${icon('search')}<span class="c-sr">Chercher une dépense</span><input type="search" class="mo-q" placeholder="Nom ou montant" maxlength="100" autocomplete="off" enterkeyhint="search"></label>
           <label class="mo-pick"><span class="c-sr">Catégorie</span><select class="c-in mo-sel"><option value="">Toutes les catégories</option></select></label>
+          <button type="button" class="c-b mo-more-b" data-mo="more" aria-expanded="false" aria-controls="moMore">${icon('gear')}Trier et filtrer</button>
           <button type="button" class="c-b" data-mo="add">${icon('plus')}Ajouter</button>
-          <a class="c-b text mo-app" target="_blank" rel="noopener noreferrer">${icon('link')}Ouvrir Mes Dépenses</a>
+          <div class="mo-more" id="moMore" hidden>
+            <label class="c-fld">Montrer<select class="c-in" data-mo-set="only"><option value="">Tout</option><option value="shared">Partagées</option><option value="photo">Avec un ticket</option><option value="bank">Reliées à ta banque</option><option value="income">Rentrées d'argent</option></select></label>
+            <label class="c-fld">Trier par<select class="c-in" data-mo-set="sort"><option value="date">Date</option><option value="amount">Montant</option><option value="name">Nom</option></select></label>
+            <label class="c-fld mo-ev">Événement<select class="c-in" data-mo-set="event"></select></label>
+            <div class="mo-more-acts"><button type="button" class="c-b" data-mo="csv">${icon('down')}Exporter en tableur</button><a class="c-b text mo-app" target="_blank" rel="noopener noreferrer">${icon('link')}Ouvrir Mes Dépenses</a><button type="button" class="c-b text mo-clear" data-mo="clear">Tout montrer</button></div>
+          </div>
         </div>
         <div class="mo-say"></div><div class="mo-undo" role="status"></div><p class="mo-sum" role="status"></p><div class="mo-rows"></div>
       </section>
@@ -100,6 +119,12 @@
     const [box, side, say, undo, sum, rows, search, select, app] = ['.mo', '.mo-side', '.mo-say', '.mo-undo', '.mo-sum', '.mo-rows', '.mo-q', '.mo-sel', '.mo-app'].map(at);
     const card = host.page ? host.page.el : at('.mo-card');
     card.classList.add('mo-form');
+
+    // « Catégories et événements » prend la place de la dépense ; ce qui y est tapé reste tant que l'onglet vit
+    const setsBox = document.createElement('div');
+    setsBox.className = 'mo-sets';
+    setsBox.innerHTML = `<div class="mo-card-top">${host.page ? '' : `<button type="button" class="c-ib mo-back" data-mo="close" title="Fermer" aria-label="Fermer les catégories">${icon('x')}</button><h2 class="mo-card-name" tabindex="-1">Catégories et événements</h2>`}</div><div></div>`;
+    const sets = root.CortexMoneySets.mount(setsBox.lastElementChild, { post: host.post, say: host.say, toast: host.toast, saved: () => load() });
 
     // redessiner sans perdre le focus : le même élément (data-k) le reprend
     const drawn = new WeakMap();
@@ -115,18 +140,20 @@
     const draftOf = (id) => drafts.get(id) || null;
     const eventNames = () => new Map((st.data?.events || []).map((e) => [e.id, e.name]));
     const readonly = () => Boolean(st.data?.readonly || st.data?.account?.errorCode === 'readonly');
+    const filtered = () => Boolean(st.q || st.cat || st.event || st.only);
+    const query = () => new URLSearchParams({ month: st.month, q: st.q, category: st.cat, event: st.event, only: st.only, sort: st.sort }).toString();
     const dirty = (d) => Object.keys(changes(d.base, d.v)).length > 0;
 
     // ---------- lire ----------
     async function load({ fresh = false } = {}) {
       const seq = ++st.seq;
-      const key = [st.month, st.q, st.cat].join('\n');
+      const key = query();
       st.loading = true;
       draw(rows, rowsHtml());
       box.setAttribute('aria-busy', 'true');
       let d = null;
       let error = '';
-      try { d = await host.get(`/api/money/expenses?month=${st.month}&q=${encodeURIComponent(st.q)}&category=${encodeURIComponent(st.cat)}${fresh ? '&fresh=1' : ''}`); } catch (e) { error = host.say(e); }
+      try { d = await host.get(`/api/money/expenses?${key}${fresh ? '&fresh=1' : ''}`); } catch (e) { error = host.say(e); }
       if (seq !== st.seq) return;
       st.loading = false;
       box.removeAttribute('aria-busy');
@@ -147,12 +174,12 @@
       for (const [id, d] of drafts) {
         const now = rowOf(id);
         if (!now || d.busy) continue;
-        if (now.rev === d.base.rev) { d.conflict = null; continue; }
+        if (now.rev === d.base.rev) { d.conflict = null; d.base = now; continue; }
         if (!dirty(d)) { drafts.set(id, { base: now, v: valuesOf(now), ask: d.ask, photo: d.photo }); continue; }
         d.conflict = now;
       }
       // supprimée ailleurs, ou d'ici : rien de tapé, la fiche se ferme
-      if (st.sel && st.data?.rows && st.data.month === draftOf(st.sel)?.base.date.slice(0, 7) && !st.q && !st.cat && !rowOf(st.sel) && !draftOf(st.sel)?.busy) {
+      if (st.sel && st.data?.rows && st.data.month === draftOf(st.sel)?.base.date.slice(0, 7) && !filtered() && !rowOf(st.sel) && !draftOf(st.sel)?.busy) {
         const d = draftOf(st.sel);
         if (dirty(d)) d.gone = true; else { drafts.delete(st.sel); select1(null); }
       }
@@ -160,6 +187,8 @@
     function show({ month } = {}) {
       if (month) { st.month = month; clearSearch(); }
       load();
+      // les factures qui reviennent, trouvées dans les mails (lib/expenses.js) : une aide, jamais une erreur
+      host.get('/api/expenses').then((r) => { st.again = r?.list?.length ? r : null; render(); }, () => {});
     }
 
     // ---------- dessiner ----------
@@ -167,21 +196,36 @@
       const d = st.data;
       const on = d?.account ? d.account.connected : true;
       box.classList.toggle('mo-off', !on);
-      box.dataset.open = st.sel ? '1' : '';
+      box.dataset.open = st.sel || st.sets ? '1' : '';
       if (d?.account?.url) app.href = d.account.url; else app.removeAttribute('href');
       app.hidden = !d?.account?.url;
       at('[data-mo="add"]').disabled = readonly() || !on;
       const summary = d?.summary?.month === st.month ? d.summary : null;
-      draw(side, summary ? monthHtml(summary, { pick: true, cat: st.cat, fold: host.phone, unfolded: st.unfolded }) + (st.month === thisMonth() ? '' : `<button type="button" class="c-b text mo-today" data-mo="today" data-k="today">Revenir à ce mois-ci</button>`)
+      draw(side, summary ? monthHtml(summary, { pick: true, cat: st.cat, fold: host.phone, unfolded: st.open.cats, history: true }) + (readonly() ? '' : `<button type="button" class="c-b mo-sets-b" data-mo="sets" data-k="sets">${icon('pen')}Catégories et budgets</button>`) + againHtml() + (st.month === thisMonth() ? '' : `<button type="button" class="c-b text mo-today" data-mo="today" data-k="today">Revenir à ce mois-ci</button>`)
         : monthHtml({ month: st.month, spent: 0, categories: [] }).replace(/<p class="mo-total">.*?<\/p>/s, `<p class="mo-total">${st.loading ? '<i class="c-sk"></i><span class="c-sr">Lecture en cours</span>' : ''}</p>`));
       if (d?.categories) draw(select, '<option value="">Toutes les catégories</option>' + d.categories.map((c) => `<option value="${esc(c.name)}">${esc((c.icon ? c.icon + ' ' : '') + c.name)}</option>`).join(''));
       select.value = st.cat;
       draw(say, sayHtml());
       draw(undo, undoHtml());
-      const found = d?.rows && (st.q || st.cat) ? `${d.more ? `Les ${d.rows.length} plus récentes sur ${d.rows.length + d.more}` : d.rows.length ? count(d.rows.length, 'dépense') + (d.rows.length > 1 ? ' trouvées' : ' trouvée') : ''}${st.q && d.rows.length ? ', dans tous les mois' : ''}` : '';
+      const more = at('.mo-more');
+      more.hidden = !st.more;
+      at('.mo-more-b').setAttribute('aria-expanded', String(st.more));
+      at('.mo-more-b').classList.toggle('on', Boolean(st.event || st.only || st.sort !== 'date'));
+      at('.mo-ev').hidden = !d?.events?.length;
+      draw(at('[data-mo-set="event"]'), '<option value="">Tous</option>' + (d?.events || []).map((x) => `<option value="${esc(x.id)}">${esc((x.icon ? x.icon + ' ' : '') + x.name)}</option>`).join(''));
+      for (const s of more.querySelectorAll('select')) s.value = st[s.dataset.moSet];
+      at('.mo-clear').hidden = !filtered() && st.sort === 'date';
+      const every = st.q || st.event ? ', dans tous les mois' : '';
+      const found = d?.rows && filtered() ? `${d.more ? `Les ${d.rows.length} plus récentes sur ${d.rows.length + d.more}` : d.rows.length ? count(d.rows.length, 'dépense') + (d.rows.length > 1 ? ' trouvées' : ' trouvée') : ''}${d.rows.length ? every : ''}${d.total ? ` : ${euro(d.total)}` : ''}` : '';
       if (sum.textContent !== found) sum.textContent = found;
       draw(rows, rowsHtml());
       renderCard();
+    }
+    function againHtml() {
+      if (!st.again) return '';
+      const PACE = { mensuel: 'par mois', trimestriel: 'par trimestre', annuel: 'par an' };
+      return `<details class="mo-fold" data-fold="again"${st.open.again ? ' open' : ''}><summary data-k="again">Ce qui revient${st.again.total ? ` : ≈ ${esc(euro(st.again.total))} par mois` : ''}</summary><ul class="mo-cats">${st.again.list.map((x, i) => `<li><button type="button" class="mo-cat" data-mo-find="${esc(x.name)}" data-k="again:${i}" title="Chercher « ${esc(x.name)} » dans tes dépenses">
+        <span class="mo-cat-top"><span class="mo-cat-name">${esc(x.name)}</span>${x.last == null ? '' : `<span class="c-num">${esc(euro(x.last))}</span>`}</span><small>${esc(PACE[x.pace] || x.pace)}, dernière le ${esc(shortDay(x.lastDate))}${x.increase ? `<br><em>${esc(euro(x.last - x.previous))} de plus qu'avant</em>` : ''}</small></button></li>`).join('')}</ul></details>`;
     }
     function sayHtml() {
       const d = st.data;
@@ -203,20 +247,21 @@
       if (st.loading && (!d?.rows || d.month !== st.month)) return '<div class="mo-wait" aria-hidden="true">' + '<i class="c-sk"></i>'.repeat(6) + '</div>';
       if (!d?.rows) return '';
       if (!d.rows.length) {
-        if (st.q || st.cat) return `<div class="c-void"><b>Aucune dépense trouvée</b><p>${st.q ? `Rien ne porte « ${esc(st.q)} »${st.cat ? ` dans « ${esc(st.cat)} »` : ''}, dans aucun mois.` : `Rien dans « ${esc(st.cat)} » en ${esc(monthName(st.month).toLowerCase())}.`}</p><button type="button" class="c-b" data-mo="clear" data-k="clear">Tout montrer</button></div>`;
+        if (filtered()) return `<div class="c-void"><b>Aucune dépense trouvée</b><p>${st.q ? `Rien ne porte « ${esc(st.q)} »${st.cat ? ` dans « ${esc(st.cat)} »` : ''}, dans aucun mois.` : st.event || st.only ? 'Rien avec ces filtres.' : `Rien dans « ${esc(st.cat)} » en ${esc(monthName(st.month).toLowerCase())}.`}</p><button type="button" class="c-b" data-mo="clear" data-k="clear">Tout montrer</button></div>`;
         return `<div class="c-void"><b>Aucune dépense en ${esc(monthName(st.month).toLowerCase())}</b><p>Ce que tu ajoutes ici va dans Mes Dépenses.</p></div>`;
       }
       const events = eventNames();
       const tint = new Map(d.categories.map((c) => [c.name, c.tint]));
       const tab = d.rows.some((e) => e.id === st.focus) ? st.focus : d.rows[0].id;
       const days = new Map();
-      for (const e of d.rows) days.set(e.date, [...(days.get(e.date) || []), e]);
-      return [...days].map(([day, list]) => `<section class="mo-day"><h3>${esc(dayName(day))}</h3>${list.map((e) => {
+      const flat = st.sort !== 'date'; // rangées par montant ou par nom : le jour est écrit sur chaque ligne
+      for (const e of d.rows) { const day = flat ? '' : e.date; days.set(day, [...(days.get(day) || []), e]); }
+      return [...days].map(([day, list]) => `<section class="mo-day">${flat ? '' : `<h3>${esc(dayName(day))}</h3>`}${list.map((e) => {
         const mine = e.myShare ?? e.amount;
         const x = draftOf(e.id);
         return `<button type="button" class="mo-row${e.kind === 'income' ? ' in' : ''}" data-mo-id="${esc(e.id)}" data-k="${esc(e.id)}" tabindex="${e.id === tab ? 0 : -1}"${e.id === st.sel ? ' aria-current="true"' : ''}>
           <span class="mo-ini" style="--mo-tint:var(--tint-${tint.get(e.category) ?? 0})" aria-hidden="true">${esc(([...(e.desc || e.category || '?').trim()][0] || '?').toUpperCase())}</span>
-          <span class="mo-what"><b>${esc(e.desc || e.category)}</b><small>${esc(underOf(e, events))}${x && dirty(x) ? ' · <em>à enregistrer</em>' : ''}</small></span>
+          <span class="mo-what"><b>${esc(e.desc || e.category)}</b><small>${flat ? esc(shortDay(e.date)) + ' · ' : ''}${esc(underOf(e, events))}${x && dirty(x) ? ' · <em>à enregistrer</em>' : ''}</small></span>
           <span class="mo-amt"><span class="c-num">${esc(signed(e, mine))}</span>${e.myShare != null ? `<small>sur ${esc(euro(e.amount))}</small>` : ''}</span></button>`;
       }).join('')}</section>`).join('');
     }
@@ -224,8 +269,14 @@
     // ---------- une dépense ----------
     let cardKey = '';
     function renderCard(force) {
+      if (st.sets) {
+        if (setsBox.parentNode !== card) card.replaceChildren(setsBox);
+        cardKey = 'sets';
+        sets.draw(st.data, readonly());
+        return;
+      }
       const d = st.sel ? draftOf(st.sel) : null;
-      const key = d ? JSON.stringify([st.sel, d.base.rev, d.conflict?.rev, d.error, d.gone, d.busy, d.ask, Boolean(d.photo), d.photoError, readonly(), st.data?.categories, st.data?.events]) : 'none' + Boolean(st.data?.rows?.length);
+      const key = d ? JSON.stringify([st.sel, d.base.rev, d.conflict?.rev, d.error, d.gone, d.busy, d.ask, Boolean(d.photo), d.photoError, d.sending, d.askPhoto, d.base.hasPhoto, readonly(), st.data?.categories, st.data?.events]) : 'none' + Boolean(st.data?.rows?.length);
       if (!force && key === cardKey) return;
       cardKey = key;
       const on = card.contains(document.activeElement) ? document.activeElement : null;
@@ -261,10 +312,37 @@
           ${events.length || v.eventId ? field('eventId', `<select class="c-in" name="eventId" data-k="f-eventId">${opt('', 'Aucun', v.eventId)}${v.eventId && !events.some((x) => x.id === v.eventId) ? opt(v.eventId, 'Événement supprimé', v.eventId) : ''}${events.map((x) => opt(x.id, (x.icon ? x.icon + ' ' : '') + x.name, v.eventId)).join('')}</select>`, 'mo-wide') : ''}
           ${field('note', `<textarea class="c-in" name="note" data-k="f-note" rows="3" maxlength="${Number(e.noteRoom) || 280}">${esc(v.note)}</textarea>`, 'mo-wide')}
         </fieldset>
-        ${e.hasPhoto ? (d.photo ? `<img class="mo-photo" alt="Photo du ticket" src="${esc(d.photo)}">` : `<button type="button" class="c-b mo-photo-b" data-mo="photo" data-k="photo">${icon('photo')}Voir le ticket</button>${d.photoError ? `<p class="mo-fact bad">${esc(d.photoError)}</p>` : ''}`) : ''}
+        ${photoHtml(d)}
         ${readonly() ? '' : d.ask ? `<div class="mo-acts mo-ask"><p><b>Supprimer « ${esc(e.desc || e.category)} » ?</b> Elle quitte Mes Dépenses${e.bankDate ? '. L\'opération de ta banque ne la proposera pas de nouveau' : ''}.</p><button type="button" class="c-b danger" data-mo="remove" data-k="remove"${d.busy ? ' disabled' : ''}>Supprimer</button><button type="button" class="c-b" data-mo="keep" data-k="keep">Garder</button></div>`
         : `<div class="mo-acts"><button type="button" class="c-b main" data-mo="save" data-k="save"${lock || d.conflict || !dirty(d) ? ' disabled' : ''}>${d.busy ? '<span class="c-spin"></span>Enregistrement…' : 'Enregistrer'}</button><button type="button" class="c-b text" data-mo="reset" data-k="reset"${dirty(d) && !d.busy && !d.conflict ? '' : ' hidden'}>Annuler</button><span class="c-grow"></span><button type="button" class="c-b danger" data-mo="ask" data-k="ask"${d.busy || d.gone ? ' disabled' : ''}>Supprimer</button></div>`}
       </form>`;
+    }
+    function photoHtml(d) {
+      const { hasPhoto } = d.base;
+      const lock = readonly() || d.gone;
+      if (lock && !hasPhoto) return '';
+      const file = (label) => `<label class="c-b mo-file">${icon('cam')}${label}<input type="file" class="c-sr" data-mo-file data-k="file" accept="image/*"></label>`;
+      const acts = d.sending ? '<p class="mo-fact" role="status"><span class="c-spin"></span>Envoi de la photo…</p>'
+        : d.askPhoto ? `<p>Retirer la photo du ticket ?</p><button type="button" class="c-b danger" data-mo="photoDrop" data-k="photoDrop">Retirer</button><button type="button" class="c-b" data-mo="photoKeep" data-k="photoKeep">Garder</button>`
+          : `${hasPhoto && !d.photo ? `<button type="button" class="c-b" data-mo="photo" data-k="photo">${icon('photo')}Voir le ticket</button>` : ''}${lock ? '' : hasPhoto ? `${file('Remplacer')}<button type="button" class="c-b text" data-mo="photoAsk" data-k="photoAsk">Retirer</button>` : file('Ajouter le ticket')}`;
+      return `<div class="mo-ticket">${hasPhoto && d.photo ? `<img class="mo-photo" alt="Photo du ticket" src="${esc(d.photo)}">` : ''}${acts}${d.photoError ? `<p class="mo-fact bad" role="alert">${esc(d.photoError)}</p>` : ''}</div>`;
+    }
+    // la photo du ticket : au choix du fichier, envoyée tout de suite ; null : retirée
+    async function putPhoto(id, file) {
+      const d = draftOf(id);
+      Object.assign(d, { sending: true, askPhoto: false, photoError: '' });
+      renderCard();
+      try {
+        const blob = file && (host.shrink ? await host.shrink(file) : file);
+        const data = blob && await new Promise((yes, no) => { const r = new FileReader(); r.onload = () => yes(r.result); r.onerror = () => no(new Error('Cette photo ne se lit pas.')); r.readAsDataURL(blob); });
+        await host.post('/api/money/photo', { id, data });
+        d.photo = null;
+        host.toast(file ? 'Ticket ajouté dans Mes Dépenses.' : 'Ticket retiré.', 2500);
+      } catch (e) { d.photoError = host.say(e); }
+      d.sending = false;
+      await load();
+      if (file && !d.photoError && st.sel === id) await acts.photo();
+      if (st.sel === id && document.activeElement === document.body) card.querySelector('[data-first]')?.focus({ preventScroll: true });
     }
     function conflictHtml(d, events) {
       const names = new Map(events.map((x) => [x.id, x.name]));
@@ -277,15 +355,18 @@
     // ---------- gestes ----------
     function select1(id, { focus = false } = {}) {
       const had = st.sel;
-      if (had && had !== id) { const d = draftOf(had); if (d) { d.ask = false; d.photo = null; if (!dirty(d) && !d.busy) drafts.delete(had); } }
+      if (had && had !== id) { const d = draftOf(had); if (d) { d.ask = false; d.askPhoto = false; d.photo = null; if (!dirty(d) && !d.busy) drafts.delete(had); } }
       const e = id && (rowOf(id) || draftOf(id)?.base);
+      const were = st.sets;
+      st.sets = false;
       st.sel = e ? id : null;
       if (e) { st.focus = id; if (!drafts.has(id)) drafts.set(id, { base: e, v: valuesOf(e) }); }
       card.scrollTop = 0;
       render();
-      if (host.page) { if (st.sel) host.page.open(); else if (had) host.page.close(); }
+      if (host.page) { if (st.sel) host.page.open('Dépense'); else if (had || were) host.page.close(); }
       if (st.sel && (focus || !at('.mo-list').getClientRects().length)) card.querySelector('[data-first]')?.focus({ preventScroll: true });
-      if (!st.sel && had && focus) toRow(had);
+      if (!st.sel && were && (focus || host.page)) side.querySelector('[data-mo="sets"]')?.focus();
+      else if (!st.sel && had && focus) toRow(had);
     }
     function toRow(id) {
       const list = [...rows.querySelectorAll('.mo-row')];
@@ -346,11 +427,37 @@
     const acts = {
       add: () => host.add(), connect: () => host.connect(), retry: () => load({ fresh: true }), undo: takeBack,
       today: () => { st.month = thisMonth(); clearSearch(); load(); },
-      clear: () => { st.cat = ''; clearSearch(); load(); search.focus(); },
+      more: () => { st.more = !st.more; render(); if (st.more) at('.mo-more select').focus(); },
+      clear: () => { Object.assign(st, { cat: '', event: '', only: '', sort: 'date' }); clearSearch(); load(); search.focus(); },
       seen: async () => { try { await host.post('/api/money/seen', {}); } catch { /* il revient à la lecture suivante */ } load(); },
       close: () => select1(null, { focus: true }),
       save: () => save(st.sel),
       reset: () => { const d = draftOf(st.sel); d.v = valuesOf(d.base); d.error = ''; renderCard(true); render(); },
+      sets: () => {
+        if (st.sel) select1(null);
+        st.sets = true;
+        card.scrollTop = 0;
+        render();
+        if (host.page) host.page.open('Catégories et événements'); else setsBox.querySelector('h2').focus({ preventScroll: true });
+        if (st.cat) sets.open(st.cat);
+      },
+      csv: async () => {
+        const b = at('[data-mo="csv"]');
+        b.disabled = true;
+        try {
+          const r = await host.get('/api/money/csv?' + query());
+          const link = document.createElement('a');
+          link.href = URL.createObjectURL(new Blob([r.csv], { type: 'text/csv' }));
+          link.download = r.name;
+          link.click();
+          setTimeout(() => URL.revokeObjectURL(link.href), 60e3);
+          host.toast(`${count(r.count, 'dépense')} dans « ${r.name} ».`, 4000);
+        } catch (e) { host.toast(host.say(e), 5000); }
+        b.disabled = false;
+      },
+      photoAsk: () => { draftOf(st.sel).askPhoto = true; renderCard(); card.querySelector('[data-mo="photoKeep"]').focus(); },
+      photoKeep: () => { draftOf(st.sel).askPhoto = false; renderCard(); card.querySelector('[data-mo="photoAsk"]').focus(); },
+      photoDrop: () => putPhoto(st.sel, null),
       ask: () => { draftOf(st.sel).ask = true; renderCard(); card.querySelector('[data-mo="keep"]').focus(); },
       keep: () => { draftOf(st.sel).ask = false; renderCard(); card.querySelector('[data-mo="ask"]').focus(); },
       remove: () => remove(st.sel),
@@ -370,6 +477,8 @@
       if (!b || b.disabled) return;
       if (b.dataset.mo) acts[b.dataset.mo]();
       else if (b.dataset.moneyGo) { st.month = shift(st.month, Number(b.dataset.moneyGo)); clearSearch(); load(); render(); }
+      else if (b.dataset.moneyMonth) { st.month = b.dataset.moneyMonth; clearSearch(); load(); render(); }
+      else if (b.dataset.moFind) { Object.assign(st, { cat: '', event: '', only: '', q: b.dataset.moFind }); search.value = st.q; load(); if (host.phone) at('.mo-list').scrollIntoView({ block: 'start' }); }
       else if (b.dataset.moneyCat !== undefined) { st.cat = st.cat === b.dataset.moneyCat ? '' : b.dataset.moneyCat; load(); }
       else if (b.dataset.moId) select1(b.dataset.moId, { focus: Boolean(host.page) || e.detail === 0 });
       else if (b.dataset.moDraft) select1(b.dataset.moDraft, { focus: true });
@@ -389,14 +498,16 @@
     el.addEventListener('click', click);
     if (host.page) card.addEventListener('click', click);
     card.addEventListener('input', typed);
+    card.addEventListener('change', (e) => { if (e.target.matches('[data-mo-file]') && e.target.files[0] && st.sel) putPhoto(st.sel, e.target.files[0]); });
     card.addEventListener('submit', (e) => e.preventDefault());
     card.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && e.target.matches('input')) e.preventDefault(); // seul le bouton enregistre
-      if (e.key !== 'Escape' || host.page || !st.sel) return;
+      if (e.key !== 'Escape' || host.page || !(st.sel || st.sets)) return;
       e.preventDefault();
+      if (st.sets) { if (!sets.back()) acts.close(); return; }
       if (draftOf(st.sel).ask) acts.keep(); else acts.close();
     });
-    side.addEventListener('toggle', (e) => { if (e.target.matches('.mo-fold')) st.unfolded = e.target.open; }, true);
+    side.addEventListener('toggle', (e) => { if (e.target.matches('.mo-fold')) st.open[e.target.dataset.fold] = e.target.open; }, true);
     rows.addEventListener('keydown', (e) => {
       const list = [...rows.querySelectorAll('.mo-row')];
       const i = list.indexOf(e.target.closest('.mo-row'));
@@ -410,12 +521,13 @@
       if (e.key === 'ArrowDown' && rows.querySelector('.mo-row')) { e.preventDefault(); toRow(null); }
       if (e.key === 'Escape' && search.value) { e.preventDefault(); clearSearch(); load(); }
     });
+    at('.mo-more').addEventListener('change', (e) => { st[e.target.dataset.moSet] = e.target.value; load(); });
     select.addEventListener('change', () => { st.cat = select.value; load(); });
 
     return {
       show,
       refresh: (o) => load(o),
-      closed() { if (st.sel) select1(null); },
+      closed() { if (st.sel || st.sets) select1(null); },
       // la session du téléphone finie : la dépense en cours de saisie (public/m/kept.js)
       save() { const kept = [...drafts].filter(([, d]) => dirty(d)).map(([id, d]) => [id, { base: d.base, v: d.v }]); return kept.length ? { month: st.month, kept } : null; },
       restore(v) { st.month = v.month; for (const [id, d] of v.kept) drafts.set(id, d); load(); },
