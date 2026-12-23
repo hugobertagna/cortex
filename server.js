@@ -27,6 +27,8 @@ const { Expenses } = require('./lib/expenses'); // « Mes dépenses récurrentes
 const { Spending } = require('./lib/spending'); // the expenses of the mails, sent to the user's Mes Dépenses at a click
 const { Tricount } = require('./lib/tricount'); // the user's tricounts, read-only, by their sharing link
 const { TricountCards } = require('./lib/tricount-cards');
+const { Bank } = require('./lib/bank'); // the bank, read by a separate service of the server (scripts/vm/banque/)
+const { BankDoor } = require('./lib/bank-door');
 const { MesDepenses } = require('./lib/mes-depenses'); // the user's budget app (its API key, encrypted)
 const { Interviews } = require('./lib/interview');
 const { Chats } = require('./lib/chats');
@@ -417,6 +419,9 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     }
   });
   remoteAuth.onRevoke = closeStreams;
+  // la banque (service à part sur la VM : lib/bank.js) : ce Cortex n'en a ni la clé, ni l'accord
+  const bank = new Bank();
+  const bankDoor = new BankDoor({ bank, remoteAuth, file: path.join(dataDir(VAULT_DIR), 'bank.json'), changed: () => broadcast({ type: 'bank' }) });
   const expiryTimer = setInterval(() => { for (const id of sessionStreams.keys()) if (!remoteAuth.alive(id)) closeStreams(id); }, 60000);
   expiryTimer.unref?.();
   // the secret of this launch (lib/local-auth.js): asked of every request of this PC to /api/ and /file/; the
@@ -736,7 +741,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     get PORT() { return PORT; },
     VAULT_DIR, REMOTE_ON, vault, previews, clients, broadcast, semantic, giveWay, profile,
     profileChanged, sorter, autoSort, accounts, mailActions, deducer, deduceChanged, runDeduce, learner, learnChanged, interviews, chats, remShown, sensor,
-    checkProfile: () => checkProfile(profile, (o) => aiClaude.complete(o)), expenses, spending, spendBatch, mesDepenses, tricount, tricountCards,
+    checkProfile: () => checkProfile(profile, (o) => aiClaude.complete(o)), expenses, spending, spendBatch, mesDepenses, tricount, tricountCards, bank, bankDoor,
     chatGen, chatRuns, actions, eventBusy, eventUndo, once, actionsLog, remoteAuth, masterKey, onedrive, odMount, backup, push, relay, invite, odFile, odRead, listMounts, addMount, freshAgenda,
     removeMount, machineName, send, readBody, serveVaultFile, allowedFile, resolveFile, localDate,
     today, fillTemplate, dailyBody, noteSummary, ooStatus, cloudOnly, fileCloudOnly, CLOUD_FILE, ASSET_EXT, ocrQueue, selfUpdate,
@@ -765,6 +770,8 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     // older client or mcp.js
     const site = String(req.headers['sec-fetch-site'] || '');
     if (guarded && (site === 'cross-site' || site === 'same-site')) return send(res, 403, { error: "Demande venue d'un autre site : refusée." });
+    // la réponse de la banque après l'accord : sans session (lib/bank-door.js), jamais journalisée
+    if ((local || REMOTE_ON) && await bankDoor.answer(req, res, url)) return;
     if (local) {
       // the address that `npm run serve` printed: sets the secret of this launch, once, and goes to the page
       if (p === '/' && url.searchParams.has('k')) {
@@ -949,6 +956,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
         ALLOWED_HOSTS = new Set([`127.0.0.1:${PORT}`, `localhost:${PORT}`]);
         process.env.CORTEX_API_URL = `http://127.0.0.1:${PORT}`; // the MCP server (Claude account engine) asks us for search by meaning
         if (semantic.enabled) semantic.start();
+        bankDoor.watch();
         // le carnet de santé (lib/health.js) : un élément qui passe au rouge (compte, sauvegarde, relais du PC…),
         // le téléphone prévenu une fois par panne, même après un redémarrage ; pas pendant l'attente du verrouillage
         if (push) {
@@ -980,7 +988,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
           bootUrl, // the address that sets it once in a browser (npm run serve, --open)
           // resolves when the shells of the terminal are over: awaited before leaving the process (lib/term.js, kill).
           // exiting: called from the process 'exit' event, where nothing can be awaited.
-          close: ({ exiting = false } = {}) => { const shells = exiting ? term.killAtExit() : term.killAll(); spendBatch.close(); watcher.close(); accounts.stopWatch(); onedrive?.stop(); server.close(); clearInterval(expiryTimer); localAuth.removeToken(PORT, LOCAL_TOKEN); ocrQueue.stop(); ocr.store.flush(); if (ooEditor) ooEditor.then((e) => e.close(), () => {}); return Promise.resolve(shells).then(() => {}); },
+          close: ({ exiting = false } = {}) => { const shells = exiting ? term.killAtExit() : term.killAll(); spendBatch.close(); watcher.close(); accounts.stopWatch(); bankDoor.stop(); onedrive?.stop(); server.close(); clearInterval(expiryTimer); localAuth.removeToken(PORT, LOCAL_TOKEN); ocrQueue.stop(); ocr.store.flush(); if (ooEditor) ooEditor.then((e) => e.close(), () => {}); return Promise.resolve(shells).then(() => {}); },
         });
       };
       // mode serveur : la vue du Chrome du serveur (lib/desktop-view.js), même porte d'entrée que le reste

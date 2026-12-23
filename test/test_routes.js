@@ -136,6 +136,12 @@ const REFUSED = [
   ['POST', '/api/tricount/unignore', { key: 'x' }, "Seul l'utilisateur ajoute ses dépenses dans Mes Dépenses."],
   ['POST', '/api/tricount/same', { key: 'x' }, "Seul l'utilisateur ajoute ses dépenses dans Mes Dépenses."],
   ['POST', '/api/tricount/seen', { key: 'x' }, "Seul l'utilisateur ajoute ses dépenses dans Mes Dépenses."],
+  ['GET', '/api/bank', null, "Seul l'utilisateur regarde et règle sa banque."],
+  ['POST', '/api/bank/prepare', {}, "Seul l'utilisateur regarde et règle sa banque."],
+  ['POST', '/api/bank/unlock', {}, "Seul l'utilisateur regarde et règle sa banque."],
+  ['POST', '/api/bank/link', {}, "Seul l'utilisateur regarde et règle sa banque."],
+  ['POST', '/api/bank/read', {}, "Seul l'utilisateur regarde et règle sa banque."],
+  ['POST', '/api/bank/remove', {}, "Seul l'utilisateur regarde et règle sa banque."],
 ];
 
 // the guarded routes, as the code has them: `if (p === '…' && m === '…') {` then (after comments) the refusal
