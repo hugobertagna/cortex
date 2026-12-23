@@ -130,6 +130,8 @@ const REFUSED = [
   ['POST', '/api/money/photo', { id: 'x', data: null }, "Seul l'utilisateur regarde et change ses dépenses."],
   ['POST', '/api/money/category', { name: 'x' }, "Seul l'utilisateur regarde et change ses dépenses."],
   ['POST', '/api/money/event', { name: 'x' }, "Seul l'utilisateur regarde et change ses dépenses."],
+  ['GET', '/api/money/plan', null, "Seul l'utilisateur regarde et change ses dépenses."],
+  ['POST', '/api/money/plan', { month: 'x' }, "Seul l'utilisateur regarde et change ses dépenses."],
   ['POST', '/api/money/remove', { id: 'x' }, "Seul l'utilisateur regarde et change ses dépenses."],
   ['POST', '/api/money/undo', { id: 'x' }, "Seul l'utilisateur regarde et change ses dépenses."],
   ['POST', '/api/money/seen', {}, "Seul l'utilisateur regarde et change ses dépenses."],
