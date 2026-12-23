@@ -211,6 +211,75 @@ const cases = {
     await wait(80);
     assert.ok(of('a') && sent('DELETE') === 0);
   },
+  'comparer au mois d\'avant, à la même date ; six mois ; trier, filtrer, compter': async ({ money, db }) => {
+    db.expenses.push(exp('h', 'Avril tôt', 10, '2031-04-05'), exp('i', 'Avril tard', 7, '2031-04-20'), exp('j', 'Mars', 5, '2031-03-02'), exp('k', 'Prévu', 9, '2031-05-20'));
+    const m = await money.month('2031-05'); // le 8 mai
+    assert.deepStrictEqual(m.before, { month: '2031-04', spent: 10, here: 37.3, until: 8 }, 'au 8 : ni la fin d\'avril, ni ce qui est daté plus tard en mai');
+    assert.deepStrictEqual(m.history.map((x) => [x.month, x.spent]), [['2030-12', 0], ['2031-01', 0], ['2031-02', 0], ['2031-03', 5], ['2031-04', 19.2], ['2031-05', 46.3]]);
+    assert.deepStrictEqual((await money.month('2031-04')).before, { month: '2031-03', spent: 5, here: 19.2 }, 'un mois fini se compare en entier');
+    assert.strictEqual((await money.month('2031-02')).history.at(-1).month, '2031-05', 'les derniers mois restent les mêmes');
+    assert.strictEqual((await money.month('2030-02')).history.at(-1).month, '2030-04', 'plus loin : autour du mois montré');
+    assert.strictEqual((await money.month('2031-03')).before, null, 'rien avant : pas de comparaison');
+    const ids = async (o) => { const l = await money.list({ month: '2031-05', ...o }); return [l.rows.map((x) => x.id).join(''), l.total]; };
+    assert.deepStrictEqual(await ids({ sort: 'amount', category: 'Alimentation' }), ['ak', 29.1]);
+    assert.strictEqual((await ids({ sort: 'name' }))[0][0], 'd');
+    assert.deepStrictEqual(await ids({ only: 'shared' }), ['b', 15]);
+    assert.deepStrictEqual(await ids({ only: 'photo' }), ['b', 15]);
+    assert.deepStrictEqual(await ids({ only: 'income' }), ['ed', 0]);
+    assert.deepStrictEqual((await money.list({ month: '2031-01', event: 'ev1' })).rows.map((x) => x.id), ['b'], 'un événement se voit dans tous les mois');
+  },
+  'export : tout ce qui est montré, lisible par un tableur, sans formule ni référence': async ({ money, db }) => {
+    db.expenses.push(exp('x', '=SOMME(A1)', 3, '2031-05-08', { note: 'dit "oui" ; non' }));
+    const { csv, name, count } = await money.csv({ month: '2031-05' });
+    assert.deepStrictEqual([name, count], ['Dépenses 2031-05.csv', 7]);
+    const lines = csv.split('\r\n');
+    assert.strictEqual(lines[0], '\ufeffDate;Nom;Catégorie;Montant;Ma part;Avec qui;Événement;Note');
+    assert.strictEqual(lines[1], '08/05/2031;\'=SOMME(A1);Alimentation;-3,00;-3,00;;;"dit ""oui"" ; non"');
+    assert.ok(lines.includes('04/05/2031;Pizzas;Loisirs;-45,00;-15,00;Zoé;Vacances Lyon;anniversaire') && lines.includes('02/05/2031;Bourse;Revenus;100,00;100,00;;;'), csv);
+  },
+  'catégories : créer, budget, renommer ; jamais deux fois, jamais par-dessus': async ({ money, db, of }) => {
+    const cat = async (n) => (await money.list({ month: '2031-05', fresh: true })).categories.find((c) => c.name === n);
+    db.failEdit = 'lost';
+    await money.category({ name: ' Sport ', icon: '🏀', budget: '30,50' });
+    await money.category({ name: 'Sport', icon: '🏀', budget: '30,5' }); // refait : rien de plus
+    assert.deepStrictEqual(db.categories.filter((c) => c.name === 'Sport').map((c) => [c.icon, c.budget]), [['🏀', 30.5]]);
+    assert.strictEqual((await no(money.category({ name: 'sport' }))).status, 409);
+    const l = await cat('Loisirs');
+    assert.strictEqual(l.used, 1);
+    await money.category({ id: l.id, base: l.rev, name: 'Sorties', budget: '' });
+    const c = db.categories.find((x) => x.id === l.id);
+    assert.deepStrictEqual([c.name, c.icon, c.color, c.budget, of('b').category], ['Sorties', '🎮', '#a0a', null, 'Sorties'], 'icône et couleur gardées, dépenses suivies');
+    assert.strictEqual((await no(money.category({ id: l.id, base: l.rev, name: 'Jeux', budget: '' }))).status, 409, 'changée depuis');
+    const s = await cat('Sorties');
+    assert.strictEqual((await no(money.category({ id: s.id, base: s.rev, name: 'Sorties', budget: 'abc' }))).status, 400, 'jamais un budget effacé pour une faute de frappe');
+    const a = await cat('Autre');
+    assert.ok(a.fixed);
+    assert.strictEqual((await no(money.category({ id: a.id, base: a.rev, name: 'Divers', budget: '' }))).status, 400);
+    await money.category({ id: a.id, base: a.rev, name: 'Autre', budget: '12' });
+    assert.strictEqual(db.categories.find((x) => x.id === a.id).budget, 12);
+    db.failEdit = 'drop';
+    assert.ok((await no(money.category({ name: 'Musée' }))).unsure);
+  },
+  'événements : créer, renommer': async ({ money, db }) => {
+    db.failEdit = 'lost';
+    const e = await money.event({ name: 'Ski' });
+    assert.deepStrictEqual(await money.event({ name: 'Ski' }), e);
+    assert.strictEqual(db.events.length, 2);
+    await money.event({ id: e.id, name: 'Ski à dix' });
+    assert.deepStrictEqual(db.events.map((x) => x.name), ['Vacances Lyon', 'Ski à dix']);
+    assert.strictEqual((await no(money.event({ name: 'vacances lyon' }))).status, 409);
+    assert.strictEqual((await no(money.event({ id: 'zz', name: 'x' }))).status, 404);
+  },
+  'photo du ticket : ajoutée sans métadonnées, retirée ; pas une image : refusée': async ({ money, db, of }) => {
+    const jpg = await require('sharp')({ create: { width: 40, height: 30, channels: 3, background: '#c33' } }).withExif({ IFD0: { Copyright: 'secret' } }).jpeg().toBuffer();
+    await money.setPhoto('a', jpg);
+    assert.ok(of('a').hasPhoto && db.photos.a.startsWith('data:image/jpeg;base64,'));
+    assert.ok(!Buffer.from(db.photos.a.split(',')[1], 'base64').includes('secret'));
+    assert.strictEqual((await no(money.setPhoto('a', Buffer.from('<svg onload=x>')))).status, 415);
+    assert.strictEqual((await no(money.setPhoto('zz', jpg))).status, 404);
+    await money.setPhoto('a', null);
+    assert.deepStrictEqual([of('a').hasPhoto, db.photos.a], [false, undefined]);
+  },
   'l\'appli injoignable : la dernière liste avec son heure, aucune écriture': async ({ money, db, clock, spending, row }) => {
     const { rev } = await row('a');
     db.down = true;
