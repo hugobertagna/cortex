@@ -236,7 +236,9 @@
     });
     h.list.addEventListener('keydown', (e) => { const key = e.target.dataset.acPick; if (key && e.key === 'Escape') { e.stopPropagation(); shut(key); rowOf(key)?.focus({ preventScroll: true }); } });
     h.list.addEventListener('focusout', (e) => { const key = e.target.dataset.acPick; if (key && e.target.isConnected && !e.target.disabled) setTimeout(() => { if (h.list.ownerDocument.activeElement !== e.target) shut(key); }, 0); });
-    return { f, clear, draw(bank, rows) {
+    // le choix d'une catégorie est ouvert : la liste attend, une relecture ne le ferme pas ; shut() la redessine
+    const held = (html) => { const at = h.list.ownerDocument.activeElement; return Boolean(f.pick && at?.dataset.acPick === f.pick && h.list.contains(at) && html.includes('data-ac-pick=')); };
+    return { f, clear, held, draw(bank, rows) {
       const on = Boolean(bank) && !bank.shut;
       put(h.filters, on ? filtersHtml(rows, f, bank.oldRows, h.show?.()) : '');
       put(h.read, on ? readHtml(bank.read, { busy }) : '');

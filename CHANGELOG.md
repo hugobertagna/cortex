@@ -18,7 +18,9 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 - **« Dépenses » devient « Argent »**, avec trois onglets : Mon compte, Dépenses, Groupes. Rien ne part dans Mes Dépenses sans ton clic.
 - **Toutes les opérations de ta banque, jour par jour** : déjà dans tes dépenses (une coche et sa catégorie), à ajouter, à comparer, rentrée d'argent, ignorée. Une ligne simple s'ajoute d'un clic. Il faut avoir relié ta banque (voir « Sur ton serveur »).
 - **Une question à la fois** quand il y a quelque chose à décider : « Tu l'ajoutes à tes dépenses ? », « C'est la même dépense ? », « Tu notes cette rentrée ? ». La catégorie est choisie d'avance et se change d'un bouton. Le reste est dans « Détails ».
+- **« C'était quoi ? »** Sur la carte d'un paiement, écris une phrase normale : « elle a commandé pour moi le cadeau de Zoé ». Cortex en tire le nom, met la phrase dans la note, et choisit la catégorie si la phrase la dit. Tout se voit et se change avant « Ajouter ». Rien ne va à Claude.
 - **Chercher et filtrer** par mois et par catégorie, avec le total. Voir le mail d'un achat. « Relire » ta banque, avec le nombre de lectures qu'il te reste.
+- **Le total du mois** suit tout de suite une dépense ajoutée, changée ou supprimée.
 - **L'argent que tu déplaces entre tes comptes** ne compte plus comme un revenu. Cortex demande « C'est un virement entre tes comptes ? » et dit pourquoi. « Oui » le note dans « Virements internes » de Mes Dépenses, sans toucher à ton budget ; sans cette catégorie, il est mis de côté. Le paiement, lui, reste une dépense à ajouter.
 - **Déjà remboursé ?** Choisis l'argent reçu ou tape le montant : Cortex montre le calcul et n'ajoute que ta part. Le même argent ne compte pas deux fois.
 - **La banque fait foi** : un achat vu dans un mail attend son débit. Sans débit après trois semaines, il va dans « Vus dans tes mails, pas sur ton compte », où tu peux toujours l'ajouter.
@@ -58,6 +60,10 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 - **Relier ta banque** (facultatif, caché tant que `scripts/vm/banque.sh` n'a pas été lancé) : Cortex lit ton compte courant de La Banque Postale, par Enable Banking, une fois par jour ou à ton clic. Lecture seule : aucun paiement n'est possible, et le solde n'est jamais lu.
 - **Ce qui la protège** : la clé est dans un programme à part que Cortex ne peut pas ouvrir, chiffrée avec ton mot de passe Cortex. Après un redémarrage du serveur, la banque attend ce mot de passe. Un numéro de compte (IBAN) écrit dans un libellé est masqué. Cortex te prévient 14 jours avant la fin de l'accord.
 - **Ce qui sort du serveur** : pour savoir ce qui y est déjà, le texte, le montant et la date de tes opérations vont à ton appli Mes Dépenses, si elle est branchée. Tout est dit dans `docs/banque/SECURITE.md`.
+
+### Corrigé
+
+- **Cortex se rebranche tout seul** (PC et téléphone) : après une mise à jour du serveur, la page revient en direct et relit ce qu'elle a manqué, sans toucher à ce que tu tapes.
 
 ## [1.10.0] - 2026-12-23
 

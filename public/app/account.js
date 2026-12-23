@@ -31,7 +31,7 @@ function moneyTab(name, opts = {}) {
     $(MONEY[b.dataset.mo].panel).classList.toggle('hidden', !on);
   }
   $('#moneyTabs').classList.toggle('hidden', Object.values(MONEY).filter((t) => t.has()).length < 2); // seul, il ne dit rien
-  if (name === 'account') drawSpend(); else MONEY[name].draw($(MONEY[name].panel), opts);
+  if (name === 'account') { drawSpend(); loadMonth(); } else MONEY[name].draw($(MONEY[name].panel), opts);
 }
 $('#moneyTabs').addEventListener('click', (e) => { const b = e.target.closest('[data-mo]'); if (b) moneyTab(b.dataset.mo); });
 $('#moneyTabs').addEventListener('keydown', (e) => {
@@ -173,6 +173,7 @@ $('#spSeen').addEventListener('click', async (e) => {
     await spendPost('/api/bank-cards/' + b.dataset.acDo, { key: key.slice(2) });
     moneyState.done.delete(key);
     spendState.done.delete(key);
+    loadMonth();
     await bankBlock();
     acLook(key); // elle attend de nouveau : sa carte
     $('#spPile .c-card')?.focus();

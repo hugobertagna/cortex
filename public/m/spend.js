@@ -25,7 +25,7 @@ function pendPiles() {
   const top = () => { pendBox.querySelector('.scr').scrollTop = 0; };
   const h = {
     post, get: (p) => getJson(p, { headers: { 'X-Cortex': '1' } }), say: (e) => said(e).message, empty: pendEmpty,
-    onShow: top, onDone: (it, line, did) => { navigator.vibrate?.(18); acDone(it, did); }, reload: () => { clearTimeout(pend.timer); pend.timer = setTimeout(pendLoad, 500); },
+    onShow: top, onDone: (it, line, did) => { navigator.vibrate?.(18); acDone(it, did); }, reload: () => { clearTimeout(pend.timer); pend.timer = setTimeout(pendAgain, 500); },
   };
   pend.piles = pend.piles || {
     spend: window.CortexSpending.pile($('#spPile'), h),
@@ -85,6 +85,8 @@ async function pendLoad(again) { // again === true : « Réessayer »
   if (pendBox.hidden) return;
   if (pend.back) pendRestore(); else pendDraw();
 }
+// après un geste d'ici : les listes et le mois, sans attendre l'événement du serveur (le flux peut être coupé)
+function pendAgain() { acEvent({ type: 'spending' }); return pendLoad(); }
 // « Trier tout seul ce qui est sûr » (public/auto-sort.js) : en haut des cartes, et dans Réglages (public/m/settings.js)
 const autoSortHost = { get: (p) => getJson(p, { headers: { 'X-Cortex': '1' } }), post, say: (e) => said(e).message, toast };
 function autoSortShow(box, opts) {
@@ -135,7 +137,7 @@ const batchBox = $('#batchBox');
 function pendBatch() {
   pend.batch = pend.batch || window.CortexSpendBatch.mount($('#batchIn'), {
     phone: true, post, get: (p) => getJson(p, { headers: { 'X-Cortex': '1' } }), say: (e) => said(e).message, onState: pendMany,
-    older: () => { pend.all = true; pendLoad(); }, reload: () => { clearTimeout(pend.timer); pend.timer = setTimeout(pendLoad, 300); },
+    older: () => { pend.all = true; pendLoad(); }, reload: () => { clearTimeout(pend.timer); pend.timer = setTimeout(pendAgain, 300); },
   });
   return pend.batch;
 }
@@ -174,7 +176,7 @@ function spendClose() { closePanel('spend', spendBox); }
 const spendForm = () => {
   spendAdd = spendAdd || window.CortexSpendAdd.mount($('#spendBody'), {
     phone: true, get: (p) => getJson(p, { headers: { 'X-Cortex': '1' } }), post, say: (e) => said(e).message,
-    toast, shrink: shrinkPhoto, show: spendShow, close: spendClose, changed: () => { navigator.vibrate?.(18); loadDay(); pendLoad(); },
+    toast, shrink: shrinkPhoto, show: spendShow, close: spendClose, changed: () => { navigator.vibrate?.(18); loadDay(); pendAgain(); },
   });
   return spendAdd;
 };

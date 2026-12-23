@@ -45,6 +45,7 @@
   <button type="button" class="icon" id="plus" aria-label="Ajouter" aria-haspopup="dialog"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
   <button type="button" class="icon" id="more" aria-label="Mois, bilan et réglages"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 12h.01M12 12h.01M18.5 12h.01"/></svg></button>
 </header>
+<div id="live" role="status"></div>
 <div id="lockbar" class="lockbar" role="alert" hidden><b>Cortex a redémarré et attend ton mot de passe</b> : tant qu'il est verrouillé, tes mails et tes agendas ne se mettent plus à jour.<form id="lockForm"><input id="lockUser" autocomplete="username" placeholder="Identifiant" aria-label="Identifiant"><input id="lockPw" type="password" autocomplete="current-password" placeholder="Mot de passe Cortex" aria-label="Mot de passe Cortex"><button type="submit">Déverrouiller</button><label class="keep"><input type="checkbox" id="lockKeep" checked> Rester déverrouillé après les redémarrages</label></form><div class="err" id="lockErr"></div></div>
 <main id="log" aria-live="polite"></main>
 <!-- Aujourd'hui (public/m/day.js) ; tirer vers le bas relit la journée -->
@@ -289,6 +290,7 @@
 <script src="/voice.js"></script>
 <script src="/voice-mode.js"></script>
 <script src="/errors.js"></script>
+<script src="/live.js"></script>
 <script src="/task-parse.js"></script>
 <script src="/added.js"></script>
 <script src="/school.js"></script>

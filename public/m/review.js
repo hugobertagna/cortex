@@ -149,20 +149,30 @@ $('#rlist').addEventListener('click', async (e) => {
 });
 
 function listen() {
-  const es = new EventSource('/api/events');
-  es.onmessage = (m) => {
-    let ev;
-    try { ev = JSON.parse(m.data); } catch { return; }
-    if (ev.type === 'actions' && ev.chatId === state.chatId) { state.actions = ev.actions || []; renderActions(); }
-    if (ev.type === 'auto-sort') window.CortexAutoSort.event(ev);
-    if (ev.type === 'bank') bankChanged();
-    groupsChanged(ev);
-    if (ev.type === 'spending') moneyReload();
-    // une carte validée sur le PC part aussi d'ici : la page « À valider » ouverte, et son nombre sur Aujourd'hui
-    if (typeof window.pendChanged === 'function') window.pendChanged(ev);
-    if (['tasks', 'change', 'accounts', 'actions', 'mail-actions', 'profile', 'spending', 'tricount', 'bank', 'bank-cards'].includes(ev.type) && state.view === 'day') { clearTimeout(listen.t); listen.t = setTimeout(loadDay, 300); }
-    if ((ev.type === 'change' || ev.type === 'accounts') && state.view === 'mails') mailsChanged();
-    if ((ev.type === 'tasks' || ev.type === 'change') && onScreen().el === notes) notesChanged(ev.ids);
-  };
+  window.CortexLive.connect({ // public/live.js : se rebranche tout seul
+    message: onLive, signIn,
+    open: (again) => { if (again) readAgain(); },
+    lost: (yes) => { $('#live').textContent = yes ? 'Cortex se rebranche…' : ''; },
+  });
+}
+// de nouveau branché : l'écran affiché relit ce qui a pu changer sans être dit ; les autres se relisent en s'ouvrant
+function readAgain() {
+  for (const type of ['spending', 'groups', 'bank', 'tasks', 'mail-actions']) onLive({ type }); // les attentes se confondent
+  if (state.view === 'mails') mailsChanged();
+  pend.batch?.load();
+  const chat = state.chatId; // les cartes de la conversation
+  getJson('/api/actions?chat=' + encodeURIComponent(chat)).then((r) => { if (state.chatId === chat) { state.actions = r.actions || []; renderActions(); } }).catch(() => {});
+}
+function onLive(ev) {
+  if (ev.type === 'actions' && ev.chatId === state.chatId) { state.actions = ev.actions || []; renderActions(); }
+  if (ev.type === 'auto-sort') window.CortexAutoSort.event(ev);
+  if (ev.type === 'bank') bankChanged();
+  groupsChanged(ev);
+  if (ev.type === 'spending') moneyReload();
+  // une carte validée sur le PC part aussi d'ici : la page « À valider » ouverte, et son nombre sur Aujourd'hui
+  if (typeof window.pendChanged === 'function') window.pendChanged(ev);
+  if (['tasks', 'change', 'accounts', 'actions', 'mail-actions', 'profile', 'spending', 'tricount', 'bank', 'bank-cards'].includes(ev.type) && state.view === 'day') { clearTimeout(onLive.t); onLive.t = setTimeout(loadDay, 300); }
+  if ((ev.type === 'change' || ev.type === 'accounts') && state.view === 'mails') mailsChanged();
+  if ((ev.type === 'tasks' || ev.type === 'change') && onScreen().el === notes) notesChanged(ev.ids);
 }
 
