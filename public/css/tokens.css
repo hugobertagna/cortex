@@ -1,0 +1,92 @@
+/* Cortex : les couleurs, les lettres et les mesures de toutes les pages (PC, téléphone, saisie rapide, copies de ce PC).
+   Every color comes from these two palettes: the dark one (:root, and .keep-dark for what stays dark in the light theme:
+   the 3D map, the terminal) and the light one ([data-theme="light"], set on <html> by public/theme.js). A new color: add
+   a variable to BOTH blocks (test_theme checks they have the same names and the contrast of the text), then use var(--…)
+   in the other files. A fixed color is allowed only when it must not follow the theme (a document, the paper of printing,
+   the 3D map): commented « couleur fixe », and listed in FIXED of test/test_theme.js. */
+:root, .keep-dark {
+  color-scheme: dark;
+  --bg: #15122a; --bg1: #1b1734; --bg2: #221d40; --bg3: #2b254e;
+  --line: #2f2953; --line2: #443c70;
+  --fg: #f1effb; --fg2: #c0bada; --fg3: #a39dc2;
+  --accent: #b9aeff; --accent-dim: rgba(185,174,255,.12);
+  --link: #b9aeff; --ghost: #7f78a3; --tag: #8fddc3; --tag-bg: rgba(143,221,195,.10);
+  --crit: #ff8dab; --high: #ff9fb6; --med: #f5d565; --low: #8fc0ff; --ok: #8fddc3;
+  --code-bg: #110e23;
+  --shadow: 0 18px 50px rgba(8,5,24,.6);
+  /* the text of a note, the star of Cortex and its glow */
+  --fg-body: #e4e0f4; --dot: #ffffff; --glow: rgba(185,174,255,.6);
+  /* surfaces: hover and selection of a list */
+  --hover: #262047; --sel: #332b62; --sep: #4c4478; --check-line: #857dae; --muted: #a39dc2;
+  --scroll: #352e5c; --scroll-hover: #4a4279; --frame-bg: #1b1734;
+  --overlay: rgba(10,7,26,.62); --overlay-strong: rgba(10,7,26,.8);
+  --mark: rgba(255,226,122,.26); --warn: #f7c56b; --danger: #ff9fb6; --del-fg: #ffb9c9; --add-fg: #c4f0e1;
+  /* the color of a school subject: its hue --h, this lightness and chroma (oklch) */
+  --sub-l: 0.83; --sub-c: 0.11;
+  /* kinds of files in the tree */
+  --doc-word: #8fbcff; --doc-sheet: #86dcaa; --doc-slide: #ffab80; --doc-pdf: #ffb893; --doc-other: #a39dc2;
+  /* the colors of the folders (hashColor of public/app/brain.js: var(--tint-N) in the page, read for the map) */
+  --tint-0: #b9aeff; --tint-1: #9fd4ff; --tint-2: #ffd6a5; --tint-3: #b9f5e1; --tint-4: #ffc2d6;
+  --tint-5: #e3d9ff; --tint-6: #a8c5ff; --tint-7: #fff1b8; --tint-8: #c2f0ff; --tint-9: #ffcfb0;
+  /* the 2D map and the local graph (canvas of public/app/brain.js, read by mapPalette) */
+  --map-bg: #0f0c20; --map-sky: #ffffff; --map-sky-a: 1; --map-core: #ffffff; --map-label: #e9e6f7;
+  --map-ghost: #5d567f; --map-ghost-core: #7f78a3; --map-plain: #ffffff; --map-pdf: #ffb893; --map-doc: #9cc8ff;
+  --map-link: rgba(185,174,255,.10); --map-link-tag: rgba(143,221,195,.12); --map-link-on: rgba(220,215,255,.65); --map-link-off: rgba(185,174,255,.03);
+  /* the app: its background, the tiles, the wells */
+  --st-app: #15122a; --st-tile: #1f1a3b; --st-line: #342d5a; --st-well: #2a244b; --on-accent: #17122f;
+  --st-mint: #9fe6cf; --st-mint-fg: #06281f;
+  --st-shadow: rgba(8,5,24,.5);
+  /* l'encre (le bloc du jour, la case d'ajout posée dessus), le filet de marge, le retard, le surligneur */
+  --ink: #4c3cc9; --on-ink: #ffffff; --on-ink2: #ddd8ff; --ink-well: #17122f; --ink-well-fg: #f1effb; --ink-well-fg2: #b3accf;
+  --margin: #e0567f; --late: #ff9fb6; --hl: #ffe27a; --hl-fg: #2b2100;
+  /* une photo en plein écran, derrière une feuille du téléphone : le noir des deux thèmes */
+  --scrim: rgba(8,5,24,.94); --on-scrim: #ffffff;
+}
+[data-theme="light"] {
+  color-scheme: light;
+  --bg: #ffffff; --bg1: #f7f6fc; --bg2: #f1eff9; --bg3: #e7e4f4;
+  --line: #e2dff0; --line2: #cbc6e0;
+  --fg: #1b1730; --fg2: #4f4968; --fg3: #615b7b;
+  --accent: #4a3ac7; --accent-dim: rgba(74,58,199,.08);
+  --link: #4a3ac7; --ghost: #8d87a6; --tag: #0d694f; --tag-bg: rgba(13,105,79,.08);
+  --crit: #b3204f; --high: #b3204f; --med: #735600; --low: #1b62bd; --ok: #0d694f;
+  --code-bg: #f5f4fb;
+  --shadow: 0 18px 50px rgba(38,28,96,.18);
+  --fg-body: #262140; --dot: #4a3ac7; --glow: rgba(74,58,199,.35);
+  --hover: #efedf8; --sel: #e4dffb; --sep: #b5afcf; --check-line: #837c9f; --muted: #615b7b;
+  --scroll: #cdc8e2; --scroll-hover: #b0a9cc; --frame-bg: #ebe9f5;
+  --overlay: rgba(27,23,48,.34); --overlay-strong: rgba(255,255,255,.9);
+  --mark: rgba(255,214,64,.5); --warn: #8a5200; --danger: #b3204f; --del-fg: #9c1a43; --add-fg: #0d694f;
+  --sub-l: 0.46; --sub-c: 0.14;
+  --doc-word: #1f5bbd; --doc-sheet: #17703c; --doc-slide: #b03a09; --doc-pdf: #a83d18; --doc-other: #615b7b;
+  --tint-0: #4a3ac7; --tint-1: #1f7fc4; --tint-2: #b8660f; --tint-3: #13856a; --tint-4: #c23b72;
+  --tint-5: #7a5fd0; --tint-6: #3563d6; --tint-7: #9a7a00; --tint-8: #0e8aa8; --tint-9: #c25a24;
+  --map-bg: #faf9fe; --map-sky: #4a3ac7; --map-sky-a: 0.35; --map-core: #262140; --map-label: #262140;
+  --map-ghost: #a8a2c0; --map-ghost-core: #8d87a6; --map-plain: #3a3458; --map-pdf: #c2581c; --map-doc: #2b6fc4;
+  --map-link: rgba(74,58,199,.16); --map-link-tag: rgba(19,133,106,.2); --map-link-on: rgba(74,58,199,.65); --map-link-off: rgba(74,58,199,.05);
+  --st-app: #ebe9f5; --st-tile: #ffffff; --st-line: #dcd8ec; --st-well: #f3f1fa; --on-accent: #ffffff;
+  --st-mint: #bdf0df; --st-mint-fg: #06281f;
+  --st-shadow: rgba(38,28,96,.16);
+  --ink: #4a3ac7; --on-ink: #ffffff; --on-ink2: #ddd8ff; --ink-well: #ffffff; --ink-well-fg: #1b1730; --ink-well-fg2: #5b5575;
+  --margin: #e0567f; --late: #b3204f; --hl: #ffe27a; --hl-fg: #2b2100;
+  /* une photo en plein écran, derrière une feuille du téléphone : le noir des deux thèmes */
+  --scrim: rgba(8,5,24,.94); --on-scrim: #ffffff;
+}
+/* what stays dark in the light theme takes the dark palette above, and its text color with it */
+.keep-dark { color: var(--fg); }
+:root {
+  /* --num : la date, les heures, les montants, les compteurs, le titre d'un écran. Rien à télécharger. */
+  --num: Bahnschrift, "DIN Alternate", "DIN 2014", "Roboto Condensed", "Liberation Sans", system-ui, sans-serif;
+  --sans: "Segoe UI Variable Text", "Segoe UI", -apple-system, Roboto, "Liberation Sans", system-ui, sans-serif;
+  --mono: "Cascadia Code", Consolas, ui-monospace, monospace;
+  --r-tile: 20px; --r-card: 14px; --r-ctl: 10px; --r-in: 6px;
+  --t1: 120ms; --t2: 220ms; --t3: 420ms;
+  --ease: cubic-bezier(.2, .8, .2, 1);
+  --spring: linear(0, .32 8%, .76 18%, 1.04 30%, 1.06 38%, 1.01 55%, 1);
+  --gut: 68px; /* la marge : à gauche du filet QUAND, à droite QUOI (66px sur le téléphone) */
+  /* la réglure Seyès, sur le bloc d'encre seulement */
+  --seyes: linear-gradient(color-mix(in srgb, var(--on-ink) 16%, transparent) 1px, transparent 1px), linear-gradient(90deg, color-mix(in srgb, var(--on-ink) 9%, transparent) 1px, transparent 1px), linear-gradient(color-mix(in srgb, var(--on-ink) 5.5%, transparent) 1px, transparent 1px);
+  --seyes-size: 100% 32px, 32px 100%, 100% 8px;
+  --rail: 84px; /* the bar of the screens (public/css/frame.css) */
+  --st-r: var(--r-tile);
+}

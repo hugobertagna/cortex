@@ -1,4 +1,4 @@
-// Temps de l'accueil : où tombe un événement dans le ruban de la journée et dans la frise, et où en est l'anneau
+// Temps de l'accueil : où tombe un événement dans la frise d'un jour ouvert, et où en est l'anneau
 // « fait aujourd'hui ». Heures locales comptées depuis le minuit du jour (jour de 23 ou 25 h corrigé : jamais
 // d'addition de millisecondes), tout coupé à [0, 24]. Sans dépendance au navigateur : partagé par la page
 // (public/dashboard.js) et les tests (require).
@@ -39,14 +39,6 @@
     }
     return { from, to };
   };
-  const ribbon = (items, range) => {
-    const span = range.to - range.from;
-    return items.map((i) => {
-      const s = Math.max(i.start, range.from);
-      const e = Math.min(i.end, range.to);
-      return { ev: i.ev, left: round2(((s - range.from) / span) * 100), width: round2((Math.max(0, e - s) / span) * 100) };
-    });
-  };
   // overlapping events share the width: a group is a run of overlaps, each takes the first free column
   const frieze = (items, range) => {
     const span = range.to - range.from;
@@ -74,11 +66,6 @@
     flush();
     return out.map(({ end, ...rest }) => rest); // eslint-disable-line no-unused-vars
   };
-  const ticks = (range) => {
-    const out = [];
-    for (let h = range.from + (range.from % 2); h < range.to; h += 2) out.push(h);
-    return out;
-  };
   const phase = (item, nowHours) => (item.end <= nowHours ? 'past' : item.start <= nowHours ? 'cur' : '');
   // done today / (done today + still due today or late)
   const ring = (tasks, td) => {
@@ -89,9 +76,7 @@
     }
     return { done, total: done + open };
   };
-  const topLayout = ({ exams, cards }) => (exams && cards ? 'xc' : exams ? 'x' : cards ? 'c' : 'none');
-
-  const api = { hoursOf, timed, dayRange, ribbon, frieze, ticks, phase, ring, topLayout };
+  const api = { hoursOf, timed, dayRange, frieze, phase, ring };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.CortexDashTime = api;
 })(typeof self !== 'undefined' ? self : this);

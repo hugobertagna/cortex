@@ -1,5 +1,5 @@
 // Listes automatiques (blocs ```dataview et ```tasks d'une note, calculés par lib/query.js) : le résultat en HTML,
-// pour l'aperçu du PC (public/app/markdown.js) et la note lue sur le téléphone (public/m.js). Tout texte venu des
+// pour l'aperçu du PC (public/app/markdown.js) et la note lue sur le téléphone (public/m/notes.js). Tout texte venu des
 // notes est échappé ici ; aucun HTML d'une note n'est jamais injecté. Une tâche porte son rang (data-qtask) : la page
 // retrouve sa note, sa ligne et son texte dans le résultat qu'elle garde. Partagé par les pages et les tests (require).
 (function (root) {

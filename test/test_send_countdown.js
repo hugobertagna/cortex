@@ -7,9 +7,8 @@ const fs = require('fs');
 const path = require('path');
 const { args: [repo, scratch], browserTrust } = require('./env');
 
-const page = fs.readFileSync(path.join(repo, 'public', 'app', 'actions.js'), 'utf8');
-assert.match(page, /if \(!card\.isConnected \|\| !card\.getClientRects\(\)\.length\) \{ reset\(\); return; \}/, 'le compte à rebours vérifie que la carte est encore là');
-assert.match(page, /stopSending\(card\)/, 'une carte retirée arrête son compte à rebours');
+const view = fs.readFileSync(path.join(repo, 'public', 'pending-view.js'), 'utf8');
+assert.match(view, /if \(!el\.isConnected \|\| !el\.getClientRects\(\)\.length \|\| !keys\.has\(key\)\) return end\(false\);/, 'le compte à rebours vérifie que la carte est encore là');
 
 const skip = (why) => {
   if (process.env.CORTEX_TEST_BROWSER === '1') { console.error('ÉCHEC : navigateur exigé (CORTEX_TEST_BROWSER=1) : ' + why); process.exitCode = 1; return; }
@@ -29,6 +28,8 @@ const skip = (why) => {
     const ctx = await chrome.newContext({ viewport: { width: 1300, height: 850 } });
     await browserTrust(ctx, srv); // the secret of this launch (lib/local-auth.js), as the app's window has it
     await ctx.addInitScript(() => { try { localStorage.setItem('cortex.graph3d', 'false'); } catch { /* */ } });
+    let engine = 'account'; // le même essai partout, que Claude Code soit installé sur ce PC ou non
+    await ctx.route('**/api/ai/status', (r) => r.fulfill({ json: { engine, account: { installed: true, loggedIn: Boolean(engine) }, api: {} } }));
     const p = await ctx.newPage();
     await p.goto(`http://127.0.0.1:${srv.port}/`, { waitUntil: 'load' });
     await p.waitForFunction(() => typeof renderActions === 'function' && document.querySelector('#aiActions'));
@@ -47,13 +48,13 @@ const skip = (why) => {
 
     // la carte reste : le mail part après 5 secondes (le relevé fonctionne)
     await show([card('a1')]);
-    await p.click('[data-aid="a1"] button[data-act="send"]');
+    await p.click('#aiActions [data-main]');
     await p.waitForTimeout(6200);
     assert.deepStrictEqual(await sent(), ['a1']);
 
     // une nouvelle conversation pendant le compte à rebours : rien ne part
     await show([card('a2')]);
-    await p.click('[data-aid="a2"] button[data-act="send"]');
+    await p.click('#aiActions [data-main]');
     await p.waitForTimeout(1500);
     await show([]); // ce que font « Nouvelle conversation » et l'ouverture d'une autre conversation
     await p.waitForTimeout(5500);
@@ -61,7 +62,7 @@ const skip = (why) => {
 
     // la carte redessinée sans elle, une autre à sa place : rien ne part non plus
     await show([card('a3')]);
-    await p.click('[data-aid="a3"] button[data-act="send"]');
+    await p.click('#aiActions [data-main]');
     await p.waitForTimeout(1200);
     await show([card('a4')]);
     await p.waitForTimeout(5500);
@@ -69,11 +70,46 @@ const skip = (why) => {
 
     // le panneau fermé : la carte n'est plus à l'écran, rien ne part
     await show([card('a5')]);
-    await p.click('[data-aid="a5"] button[data-act="send"]');
+    await p.click('#aiActions [data-main]');
     await p.waitForTimeout(1200);
     await p.evaluate(() => setPanel(false));
     await p.waitForTimeout(5500);
     assert.deepStrictEqual(await sent(), ['a1'], 'panneau fermé : rien ne part');
+    // une autre conversation à l'écran (ses cartes, une pile neuve), puis « Annuler » : rien ne part
+    await p.evaluate(() => { setPanel(true); setRightTab('ai'); });
+    await show([card('a6')]);
+    await p.click('#aiActions [data-main]');
+    await p.waitForTimeout(1200);
+    // eslint-disable-next-line no-undef -- côté page
+    await p.evaluate((c) => { aiState.chatId = 'autre'; aiActions = [c]; renderActions(); }, card('a7'));
+    await p.waitForTimeout(5500);
+    assert.deepStrictEqual(await sent(), ['a1'], 'autre conversation : rien ne part');
+    await p.click('#aiActions [data-main]');
+    await p.click('#aiActions [data-pv-stop]');
+    await p.waitForTimeout(5500);
+    assert.deepStrictEqual(await sent(), ['a1'], '« Annuler » : rien ne part');
+    assert.ok(await p.isEnabled('#aiActions [data-main]'), 'la carte attend toujours');
+
+    // plus rien de branché : la carte qui attend reste à l'écran au-dessus du branchement, s'annule, et part au clic
+    engine = null;
+    await p.evaluate(() => setRightTab('ai'));
+    await p.waitForSelector('#aiSetup:not(.hidden)');
+    await p.waitForSelector('#aiLogin', { state: 'visible' });
+    await p.click('#aiActions [data-main]');
+    await p.click('#aiActions [data-pv-stop]');
+    await p.click('#aiActions [data-main]');
+    await p.waitForTimeout(6200);
+    assert.deepStrictEqual(await sent(), ['a1', 'a7']);
+    // un envoi demandé dans la conversation : visible et annulable là, et devant la liste des conversations
+    await show([{ ...card('a8'), autoAt: Date.now() + 60e3 }]);
+    assert.ok(await p.isVisible('#aiActions [data-pv="hold"]'), 'sans moteur : « Annuler l\'envoi »');
+    engine = 'account';
+    await p.evaluate(() => setRightTab('ai'));
+    await p.click('#aiConvs');
+    assert.ok(await p.isVisible('#aiActions [data-pv="hold"]'), 'devant les conversations : « Annuler l\'envoi »');
+    await p.click('#aiChatsClose');
+    await p.click('#aiSettings');
+    assert.ok(await p.isVisible('#aiActions [data-pv="hold"]') && await p.isVisible('#aiSetup'), 'devant les réglages aussi');
     await ctx.close();
   } finally { await chrome.close(); srv.close(); srv.server.closeAllConnections?.(); }
   console.log('send countdown: OK');

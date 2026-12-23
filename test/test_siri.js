@@ -6,7 +6,7 @@ const fs = require('fs');
 const path = require('path');
 const assert = require('assert');
 const [repo] = require('./env').args;
-const js = fs.readFileSync(path.join(repo, 'public', 'm.js'), 'utf8');
+const js = require('./env').phoneText();
 const block = js.slice(js.indexOf('// « Dis Siri, Cortex »'));
 assert.ok(js.includes('// « Dis Siri, Cortex »'), 'le bloc existe');
 assert.match(block, /new URLSearchParams\(location\.search\)\.get\('dicter'\) === '1'/);

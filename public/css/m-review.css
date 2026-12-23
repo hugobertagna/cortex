@@ -1,0 +1,13 @@
+/* La révision des fiches du téléphone (public/m/review.js) : une carte, un trait rouge, les réponses sous le pouce. */
+#review { flex: 1; display: flex; flex-direction: column; min-height: 0; } #review .bar { gap: 6px; } #rprog { flex: none; padding-right: 12px; font-size: 18px; font-weight: 600; color: var(--fg2); } #rprog:empty { display: none; } #rdecks { min-height: 44px; font-size: 15px; }
+.rcard { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; margin: 6px 14px; padding: 16px 20px; border: 1px solid var(--st-line); border-radius: var(--r-tile); background: var(--st-tile); box-shadow: 0 6px 20px var(--st-shadow); text-align: center; -webkit-overflow-scrolling: touch; }
+.rcard[hidden] { display: none; } .rmeta { min-height: 20px; color: var(--muted); font-size: 14px; } .rmeta .rnew { color: var(--accent); font-weight: 600; }
+.rside { font-size: 22px; line-height: 1.4; font-weight: 600; overflow-wrap: anywhere; } #rq { margin-top: auto; } #rq:has(+ [hidden]) { margin-bottom: auto; } .rside > :first-child { margin-top: 0; } .rside > :last-child { margin-bottom: 0; }
+.rside pre { overflow-x: auto; font-size: 14px; text-align: left; } .rside :is(ul, ol) { text-align: left; } #rq .c-sk { margin: 0 auto; }
+.rside.ra { margin-bottom: auto; font-size: 20px; font-weight: 400; } .rside.ra::before { content: ""; display: block; width: 60px; margin: 22px auto; border-top: 2px solid var(--margin); }
+#rend { flex: 1; } #rend[hidden] { display: none; } #rend b { font-size: 19px; } #rend p { margin: 0; } #rend .c-b { min-height: 50px; margin-top: 10px; padding: 0 20px; font-size: 16px; }
+.rlist { flex: 1; overflow-y: auto; } .rlist .gorow:first-child { border-top: 0; } .rlist .gorow .c-b { min-height: 44px; } .rside-h { margin: 18px 18px 6px; font-size: 14px; font-weight: 650; color: var(--fg2); }
+.rfoot { padding: 10px 14px calc(12px + env(safe-area-inset-bottom)); } #rshow { width: 100%; min-height: 54px; font-size: 16px; }
+.rgrades { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; } .rgrades[hidden], #rshow[hidden] { display: none; }
+.rgrades button { min-height: 62px; flex-direction: column; gap: 0; padding: 0 2px; } .rgrades b { font-size: 14.5px; font-weight: 650; } .rgrades small { font-size: 13px; font-weight: 400; color: var(--fg2); }
+.rgrades .g-easy, .rgrades .g-easy small { background: var(--st-mint); color: var(--st-mint-fg); } .rgrades button:disabled { opacity: .5; }

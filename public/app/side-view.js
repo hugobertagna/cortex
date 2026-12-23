@@ -108,10 +108,13 @@ function showView(v) {
   $('#noteView').classList.toggle('hidden', v !== 'note');
   $('#emptyView').classList.toggle('hidden', v !== 'empty');
   $('#graphView').classList.toggle('hidden', v !== 'graph');
+  $('#voidView').classList.toggle('hidden', v !== 'void');
+  $('#spendView').classList.toggle('hidden', v !== 'spend');
+  $('#pendView').classList.toggle('hidden', v !== 'pending');
+  $('#prefsView').classList.toggle('hidden', v !== 'prefs');
   $('#btnGraph').classList.toggle('active', v === 'graph');
-  $('#actHome').classList.toggle('active', v === 'empty');
-  $('#layout').dataset.main = v; // style.css hides the write / read switch outside a note
-  if (v === 'empty') renderStats();
+  $('#layout').dataset.main = v; // frame.css hides the write / read switch outside a note
+  syncScreen(v); // the button lit in the bar, the column on the left (public/app/screens.js)
   window.Dashboard?.shown(v === 'empty'); // the home page is the dashboard (public/dashboard.js)
 }
 function setMode(m) {
@@ -119,7 +122,8 @@ function setMode(m) {
   store.set('mode', m);
   const pdf = ['pdf', 'doc', 'mail', 'event', 'remote', 'drive'].includes(state.current?.data?.kind);
   $('#panes').className = 'panes mode-' + m + (pdf ? ' hidden' : '');
-  $$('#modeSeg button').forEach((b) => b.classList.toggle('active', b.dataset.mode === m));
+  $$('#modeSeg button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === m)));
   $('#modeSeg').classList.toggle('hidden', pdf); // a PDF, a document, a mail: nothing to switch
-  $('#toolbar').classList.toggle('hidden', pdf || m === 'read' || !state.format);
+  $('#toolbar').classList.toggle('hidden', pdf || m === 'read');
+  for (const s of ['#saveState', '#sbWords']) $(s).classList.toggle('hidden', pdf);
 }

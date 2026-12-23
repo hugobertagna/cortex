@@ -1,5 +1,5 @@
 // « Ajouter une dépense » : tapée à la main, sans mail, envoyée à Mes Dépenses au clic (POST /api/spending/add,
-// lib/spending.js). La même fenêtre sur l'accueil du PC (public/app/spending.js) et le téléphone (public/m.js) ; styles
+// lib/spending.js). La même fenêtre sur l'accueil du PC (public/app/spending.js) et le téléphone (public/m/spend.js) ; styles
 // dans public/spend-add.css, champs et lignes « Déjà dans Mes Dépenses ? » de public/spending-view.js.
 // - La phrase remplit les champs que l'utilisateur n'a pas touchés (public/spend-parse.js) ; Entrée n'envoie jamais.
 // - Chaque saisie a un id, gardé tant qu'elle n'est pas partie (fenêtre fermée, erreur, réponse perdue) : le serveur
@@ -118,7 +118,7 @@
       if (!data.categories) { line.hidden = false; line.textContent = 'Lecture de Mes Dépenses…'; }
       let r;
       try { r = await host.get('/api/spending/form' + (fresh ? '?fresh=1' : '')); } catch (e) { r = { error: host.say(e) }; }
-      const error = r.error || (r.account && !r.account.connected ? 'Mes Dépenses n\'est plus branché : remets sa clé dans Comptes.' : '');
+      const error = r.error || (r.account && !r.account.connected ? 'Mes Dépenses n\'est plus branché : remets sa clé dans Réglages, « Mes Dépenses ».' : '');
       line.hidden = !error;
       if (error) { line.innerHTML = `${esc(error)} <button type="button" class="spa-btn" data-spa="reload">Réessayer</button>`; return; }
       data = r;

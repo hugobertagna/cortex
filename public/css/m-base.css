@@ -1,0 +1,58 @@
+/* Le téléphone (m.html). Une seule palette, celle du PC : tokens.css, choisie par public/theme.js (« Comme le système »
+   d'office). Les noms propres au téléphone ne font que la montrer. */
+:root {
+  --gut: 66px;
+  --card: var(--st-tile); --err: var(--late); --tick: var(--check-line); --me: var(--ink); --toast: var(--st-well);
+  --hol: var(--med);
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+:root { accent-color: var(--accent); }
+html, body { margin: 0; height: 100%; background: var(--st-app); color: var(--fg); font: 16px/1.5 var(--sans); -webkit-font-smoothing: antialiased; }
+body { display: flex; flex-direction: column; height: 100dvh; padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left); }
+.icon { flex: none; width: 44px; height: 44px; padding: 0; border-radius: var(--r-ctl); border: 0; background: none; color: var(--fg2); font-size: 18px; display: grid; place-items: center; cursor: pointer; }
+.icon.on { color: var(--accent); background: var(--sel); }
+body.kbd #tabs { display: none; }
+.lockbar { margin: 8px 10px 0; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--warn); background: color-mix(in srgb, var(--warn) 14%, transparent); font-size: 14px; }
+.lockbar[hidden] { display: none; }
+.lockbar .keep { flex-basis: 100%; display: flex; gap: 8px; align-items: center; font-size: 13px; }
+.lockbar .keep input { flex: 0 0 auto; min-height: 0; width: 20px; height: 20px; }
+.seen .toggle { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.seen .toggle button { flex: 0 0 auto; min-height: 44px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg2); color: var(--fg); font: inherit; font-size: 13px; }
+.lockbar form { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.lockbar input { flex: 1 1 140px; min-height: 44px; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); font: inherit; }
+.lockbar button { min-height: 44px; padding: 0 14px; border-radius: 10px; border: 0; background: var(--accent); color: var(--on-accent); font: inherit; }
+.seen ul { list-style: none; margin: 8px 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.seen li { padding: 9px 12px; border-radius: 12px; border: 1px solid var(--line); font-size: 14px; line-height: 1.4; }
+.seen li small { display: block; color: var(--fg3); }
+.seen li.bad { border-color: var(--err); } .seen li.away { opacity: .8; border-style: dashed; }
+.seen .seenlink { width: 100%; min-height: 44px; margin: 2px 0 6px; border-radius: 12px; border: 1px dashed var(--line); background: transparent; color: var(--accent); font: inherit; font-size: 14px; }
+.seen h3 { margin: 14px 0 4px; font-size: 14px; color: var(--fg2); }
+.vset { z-index: 45; display: flex; align-items: flex-end; justify-content: center; background: var(--overlay); }
+.vset[hidden] { display: none; }
+.hsum { margin: 4px 0 10px; font-weight: 600; color: var(--fg); }
+.health-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.health-row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; font-size: 14px; color: var(--fg2); }
+.health-dot { flex: none; width: 9px; height: 9px; margin-top: 6px; border-radius: 50%; background: var(--ok); }
+.health-warn .health-dot { background: var(--warn); }
+.health-bad { border-color: color-mix(in srgb, var(--err) 40%, transparent); background: color-mix(in srgb, var(--err) 6%, transparent); }
+.health-bad .health-dot { background: var(--err); }
+.health-text { flex: 1; min-width: 0; line-height: 1.45; } .health-text b { color: var(--fg); } .health-text small { color: var(--fg3); }
+.health-row button { margin-left: 19px; min-height: 44px; padding: 5px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--fg); font: inherit; font-size: 14px; }
+.health-empty { color: var(--fg2); }
+.vset .sheet { width: min(560px, 100%); max-height: 94%; overflow: auto; padding: 18px 16px calc(18px + env(safe-area-inset-bottom)); border-radius: 26px 26px 0 0; background: var(--card); }
+.vset h2 { margin: 0 0 6px; font-size: 18px; }
+.vset p { margin: 6px 0; color: var(--fg2); font-size: 14px; line-height: 1.45; }
+.c-ln .w { white-space: normal; } /* texte agrandi : la date sur deux lignes, jamais coupée */
+.vset .now { margin: 10px 0; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--accent) 12%, transparent); font-size: 14px; }
+.vset input { width: 100%; box-sizing: border-box; min-height: 46px; margin: 8px 0; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); font: inherit; }
+.vset .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+:where(.vset) button { /* les composants c- gardent leur dessin */ min-height: 44px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); color: var(--fg); font: inherit; cursor: pointer; }
+.vset button.go { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+.vset a { color: var(--accent); }
+.vset .err { color: var(--err); font-size: 14px; }
+.ink .c-add [data-mic].live, #mic.live { background: var(--accent); color: var(--on-accent); animation: pulse 1.2s infinite; }
+@keyframes pulse { 50% { opacity: .65; } }
+#toast { position: fixed; z-index: 60; left: 50%; bottom: calc(96px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: var(--toast); color: var(--fg); padding: 8px 14px; border-radius: 10px; font-size: 14px; max-width: 90vw; opacity: 0; transition: opacity .2s; pointer-events: none; }
+#toast.show { opacity: 1; }
+[hidden] { display: none !important; }
+.icon svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }

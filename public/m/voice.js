@@ -1,0 +1,66 @@
+// Cortex sur téléphone : l'écran du mode vocal ; sa logique est dans public/voice-mode.js.
+'use strict';
+// ---------- mode vocal : une vraie conversation à voix haute, mains libres ----------
+// Tu parles, Cortex envoie dès que tu te tais, lit sa réponse phrase par phrase pendant qu'elle arrive, puis réécoute.
+// Toucher la bulle : t'écouter tout de suite (et couper la parole à Cortex), ou envoyer ce que tu as dit. Les
+// échanges restent dans la conversation à l'écrit ; une carte préparée (mail, agenda…) attend ton doigt, jamais ta voix.
+// Toute la logique est dans public/voice-mode.js ; ici, seulement l'affichage et la question posée à l'assistant.
+const vEl = $('#voice');
+let hands = store.get('cortexHands') !== '0';
+const PHASE = { idle: 'Touche pour parler', listen: "Je t'écoute…", think: 'Je réfléchis…', speak: 'Je réponds… touche pour me couper' };
+const ORB = { idle: 'Parler', listen: "J'ai fini de parler", think: 'Annuler la question', speak: 'Couper la parole et parler' };
+function vHands(on) {
+  hands = on;
+  store.set('cortexHands', on ? '1' : '0');
+  $('#vhands').setAttribute('aria-pressed', String(on));
+  $('#vhands').textContent = on ? 'Mains libres : oui' : 'Mains libres : non';
+  $('#vmode').textContent = on ? 'Mains libres : je réécoute après chaque réponse' : 'Touche la bulle pour chaque question';
+}
+const talk = window.CortexTalk.voiceTalk({
+  phase: (p, text, trouble) => {
+    vEl.dataset.phase = p;
+    vEl.toggleAttribute('data-trouble', trouble);
+    $('#vstate').textContent = text || PHASE[p];
+    $('#vorb').setAttribute('aria-label', trouble ? 'Réessayer' : ORB[p]);
+  },
+  heard: (text) => { $('#vyou').textContent = text; },
+  answer: (md) => { $('#vbot').innerHTML = answerHtml(md); $('#vbot').scrollTop = $('#vbot').scrollHeight; },
+  level: (n) => { $('#vorb').style.setProperty('--lvl', n.toFixed(2)); },
+  waiting: (n) => { $('#vcardsText').textContent = n > 1 ? `${n} cartes attendent ta validation.` : 'Une carte attend ta validation.'; $('#vcards').hidden = !n; },
+  cards: () => state.actions.filter((a) => !a.autoAt).length, // un mail qui part seul n'attend pas ton doigt
+  hands: () => hands,
+  busy: () => state.busy,
+  abort: () => state.ctrl?.abort(),
+  ask: (text, { retry, onText, onStep }) => send(text, { retry, voice: { onText, onStep } }),
+  transcribe: async (audio, signal) => (await post('/api/stt', { audio }, { signal })).text,
+  explain: (e) => said(e).message,
+}, vout);
+vout.onStart = talk.onStart;
+vout.onIdle = talk.onIdle;
+vout.onTrouble = (how) => { if (talk.isOpen()) talk.onTrouble(how); else toast(how === 'bloque' ? 'Le téléphone bloque le son : touche l\'écran, puis réessaie.' : 'Pas de voix disponible ici.', 4000); };
+function openVoice() {
+  if (!talk.supported()) { toast('Le mode vocal a besoin de la reconnaissance de la parole : Chrome sur Android, Safari sur iPhone.', 5000); return; }
+  if (talk.isOpen()) return;
+  goScreen('chat');
+  vEl.hidden = false;
+  openLayer('voice', closeVoice);
+  talk.open();
+}
+function closeVoice() {
+  if (!talk.isOpen()) return;
+  talk.close();
+  vEl.hidden = true;
+  dropLayer('voice');
+  stick(true);
+}
+$('#vorb').addEventListener('click', talk.tap);
+$('#vclose').addEventListener('click', closeVoice);
+$('#vbot').addEventListener('click', (e) => { if (e.target.closest('a.wl')) { closeVoice(); linkTap(e); } });
+$('#vhands').addEventListener('click', () => vHands(!hands));
+$('#vtype').addEventListener('click', () => { closeVoice(); goScreen('chat'); q.focus(); });
+$('#vcardsGo').addEventListener('click', closeVoice);
+$('#talk').addEventListener('click', openVoice);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') talk.show(); else talk.hide(); });
+window.addEventListener('pagehide', talk.hide);
+vHands(hands);
+

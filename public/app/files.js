@@ -75,12 +75,6 @@ document.addEventListener('drop', (e) => {
   importFiles(files);
 });
 $$('#modeSeg button').forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode)));
-async function renderStats() {
-  const s = await api('/api/stats');
-  const mine = state.notes.filter((n) => !n.isTemplate && !HIDDEN_LOCAL.has(n.id.split('/')[0])).length; // without the index pages Cortex writes
-  $('#stats').innerHTML = mine ? `<span><b>${mine}</b> note${mine > 1 ? 's' : ''}</span><span><b>${s.links}</b> lien${s.links > 1 ? 's' : ''}</span><span><b>${s.tags.length}</b> tag${s.tags.length > 1 ? 's' : ''}</span>` : '';
-}
-
 // sync scroll editor -> preview in split mode
 $('#editor').addEventListener('scroll', () => {
   if (state.mode !== 'split') return;
@@ -167,7 +161,7 @@ $('#askModal').addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.
 
 async function renameNote(from, to) {
   try {
-    if (state.current?.id === from && state.current.dirty) await save();
+    if (state.current?.id === from && !await save()) { $('#title').value = from.split('/').pop(); toast('Renommage annulé : la note n\'a pas pu être enregistrée.', 4000); return; }
     if (docState.id === from) { // a Word document: its edits go to the file before it moves
       await flushDocSave();
       if (docState.dirty) { toast('Renommage annulé : le document n\'a pas pu être enregistré' + (docState.lastError ? ' (' + docState.lastError + ')' : ''), 4000); return; }
@@ -176,12 +170,16 @@ async function renameNote(from, to) {
       await flushDrawSave();
       if (drawState.dirty) { toast('Renommage annulé : le schéma n\'a pas pu être enregistré' + (drawState.lastError ? ' (' + drawState.lastError + ')' : ''), 4000); return; }
     }
-    const r = await api('/api/rename', { method: 'POST', body: { from, to } });
+    const r = await locked(async () => { // what is typed meanwhile goes into the renamed note
+      const done = await api('/api/rename', { method: 'POST', body: { from, to } });
+      if (state.current?.id === from) state.current.id = to;
+      return done;
+    });
     toast(`Renommé${r.updated.length ? ` · ${r.updated.length} lien(s) mis à jour` : ''}`);
     Tabs.rename(tabs, from, to); // its tab follows it
     if (sideState.id === from) openSide(to);
     await loadNotes();
-    if (state.current?.id === from) openNote(to, { push: true }); else renderTabs();
+    if (state.current?.id === to) openNote(to, { push: true }); else renderTabs();
   } catch (e) { toast('Erreur : ' + e.message); }
 }
 async function promptRename(id) {
@@ -212,6 +210,8 @@ async function deleteNote(id) {
   if (unsaved && !confirm(`« ${id.split('/').pop()} » n'a pas pu être enregistré. Le mettre quand même à la corbeille ? Tes dernières modifications seront perdues, même avec « Annuler ».`)) return;
   let r;
   try { r = await api('/api/note?id=' + encodeURIComponent(id), { method: 'DELETE' }); } catch (e) { toastError(e, null, 'Pas supprimée : '); return; }
+  dropNoteDraft(id);
+  if (state.current?.id === id) state.current.dirty = false;
   if (docState.id === id) dropDocEditor(); // nothing more to save into a deleted document
   if (drawState.id === id) dropDrawing();
   if (pvState.id === id) closeDocPreview();
@@ -281,5 +281,4 @@ async function newFolder(parent = '') {
   await loadNotes();
   toast(`Dossier « ${path.split('/').pop()} » créé`);
 }
-$('#btnNewFolder').addEventListener('click', () => newFolder());
 $('#btnDelete').addEventListener('click', () => state.current && deleteNote(state.current.id));

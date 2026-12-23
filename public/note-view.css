@@ -1,0 +1,23 @@
+/* Formulas and callouts of a note (public/note-view.js), PC and phone. Colours: css/tokens.css. */
+.fx { white-space: nowrap; }
+.fx[data-fx="on"] { white-space: normal; }
+.fx[data-fx="wait"], .fx[data-fx="bad"] { font-family: var(--mono, ui-monospace, monospace); font-size: .88em; white-space: pre-wrap; overflow-wrap: anywhere; }
+.fx[data-fx="bad"] { text-decoration: underline dotted var(--med); text-underline-offset: 4px; }
+.fx .katex { font-size: 1.12em; }
+.fx.block { display: block; margin: .9em 0; overflow-x: auto; overflow-y: hidden; } .fx.block .katex-display { margin: .15em 0; padding: 2px 0; }
+
+.callout { margin: 1em 0; padding: 12px 16px; border-radius: var(--r-card, 14px); background: var(--st-well); color: var(--fg); }
+.callout .callout { background: var(--st-tile); }
+.callout-title { display: flex; align-items: center; gap: 9px; font-weight: 600; color: var(--c, var(--fg)); }
+.callout-title > .i { flex: none; width: 18px; height: 18px; } .callout-title > span { flex: 1; min-width: 0; }
+.callout > .callout-title + * { margin-top: 6px; } .callout > :last-child { margin-bottom: 0; }
+summary.callout-title { list-style: none; cursor: pointer; border-radius: var(--r-in, 8px); } summary.callout-title::-webkit-details-marker { display: none; }
+summary.callout-title > .i:last-child { width: 16px; height: 16px; color: var(--muted); } details.callout[open] > summary > .i:last-child { transform: rotate(180deg); }
+:is(.callout-note, .callout-info, .callout-low) { --c: var(--low); }
+:is(.callout-tip, .callout-success) { --c: var(--ok); }
+:is(.callout-warning, .callout-question, .callout-medium) { --c: var(--med); }
+:is(.callout-danger, .callout-bug, .callout-critical) { --c: var(--crit); }
+.callout-high { --c: var(--high); }
+:is(.callout-example, .callout-quote) { --c: var(--accent); }
+@media (pointer: coarse) { summary.callout-title { min-height: 44px; margin: -8px 0; } }
+@media print { .callout { border: 1px solid currentColor; break-inside: avoid; } }

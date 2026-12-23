@@ -16,16 +16,13 @@ const store = {
 const IMG_EXT = /\.(png|jpe?g|gif|webp|svg)$/i;
 // Drawn icons, in the stroke of the rail: no emoji in what Cortex itself displays.
 const ICON_PATHS = {
+  ...window.CortexIcons.PATHS, // those the capture window and the phone draw too
   draw: 'M4.5 19.5l1.2-4.3L15.6 5.3a1.5 1.5 0 0 1 2.1 0l1 1a1.5 1.5 0 0 1 0 2.1l-9.9 9.9zM13.8 7.1l3.1 3.1',
   cloud: 'M7 18.5h10a4 4 0 0 0 .6-7.96A5.5 5.5 0 0 0 7 9.6a4.5 4.5 0 0 0 0 8.9z',
-  folder: 'M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2h8.5A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z',
   disk: 'M4 14.5h16v4a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1zM4 14.5 6.6 5.7a1 1 0 0 1 1-.7h8.8a1 1 0 0 1 1 .7L20 14.5M16.5 17h.01',
   plug: 'M9 3v5M15 3v5M7 8h10v4a5 5 0 0 1-10 0zM12 17v4',
-  globe: 'M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0M3 12h18M12 3c2.4 2.6 3.5 5.6 3.5 9s-1.1 6.4-3.5 9c-2.4-2.6-3.5-5.6-3.5-9s1.1-6.4 3.5-9z',
   pc: 'M4 5h16v11H4zM9 20h6M12 16v4',
-  mail: 'M4 6h16v12H4zM4 7l8 6 8-6',
   calendar: 'M5 6h14v14H5zM5 10h14M9 3.5v4M15 3.5v4',
-  note: 'M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8zM14 3v5h5',
   target: 'M4.5 12a7.5 7.5 0 1 0 15 0a7.5 7.5 0 1 0-15 0M9.5 12a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0',
   trash: 'M4.5 7h15M9.5 7V5.2a1.2 1.2 0 0 1 1.2-1.2h2.6a1.2 1.2 0 0 1 1.2 1.2V7M6.5 7l.8 11.1a1.6 1.6 0 0 0 1.6 1.4h6.2a1.6 1.6 0 0 0 1.6-1.4L17.5 7',
   restore: 'M4 9h10.5a5 5 0 0 1 0 10H8M4 9l4-4M4 9l4 4',

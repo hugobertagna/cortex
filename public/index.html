@@ -7,94 +7,95 @@
   <script src="/phone-redirect.js"></script><!-- téléphone : la page mobile de l'assistant, avant tout affichage -->
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
   <link rel="manifest" href="/manifest.webmanifest">
-  <meta name="theme-color" content="#000000">
+  <meta name="theme-color" content="#15122a">
   <script src="/theme.js"></script><!-- thème choisi dans Réglages, avant le premier affichage -->
   <link rel="stylesheet" href="/vendor/xterm.css">
-  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/css/tokens.css">
+  <link rel="stylesheet" href="/css/base.css">
+  <link rel="stylesheet" href="/css/components.css">
+  <link rel="stylesheet" href="/css/search.css">
+  <link rel="stylesheet" href="/css/frame.css">
+  <link rel="stylesheet" href="/css/notes.css">
+  <link rel="stylesheet" href="/css/docs.css">
+  <link rel="stylesheet" href="/css/mails.css">
+  <link rel="stylesheet" href="/css/assistant.css">
+  <link rel="stylesheet" href="/css/prefs.css">
+  <link rel="stylesheet" href="/css/spending.css">
+  <link rel="stylesheet" href="/css/home.css">
   <link rel="stylesheet" href="/spend-add.css">
   <link rel="stylesheet" href="/mail-view.css">
+  <link rel="stylesheet" href="/note-view.css">
   <link rel="stylesheet" href="/added.css">
 </head>
 <body>
-  <div class="layout" id="layout">
-    <!-- activity bar (VS Code style) -->
-    <nav class="activity">
-      <button class="act act-home" id="actHome" title="Aujourd'hui : tâches, devoirs, agenda, projets (Ctrl+Shift+D)" aria-label="Aujourd'hui">
-        <span class="dot"></span><span class="act-label">Aujourd'hui</span>
+  <div class="layout" id="layout" data-screen="today" data-main="empty">
+    <!-- la barre : Ajouter, les cinq écrans, Réglages (public/app/screens.js) ; mêmes mots et même ordre que le téléphone -->
+    <nav class="activity" aria-label="Écrans de Cortex">
+      <button type="button" class="act act-plus" id="actAdd" title="Ajouter une tâche, un rendez-vous, une dépense, une note… (Ctrl+Maj+N)" aria-haspopup="dialog">
+        <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="act-label">Ajouter</span>
       </button>
-      <button class="act active" data-view="files" title="Notes et dossiers (Ctrl+Shift+E)">
-        <svg viewBox="0 0 24 24"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5"/></svg><span class="act-label">Notes</span>
+      <button type="button" class="act active" id="actHome" title="Aujourd'hui : ta journée, tes tâches, tes devoirs (Ctrl+Maj+D)" aria-current="page">
+        <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 3.5h11a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2zM9 3.5v17M12 9h4.5M12 13h3"/></svg><span class="act-label">Aujourd'hui</span>
       </button>
-      <button class="act" data-view="search" title="Rechercher (Ctrl+Shift+F)">
-        <svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5.5 5.5"/></svg><span class="act-label">Recherche</span>
+      <button type="button" class="act" id="actMails" title="Mails : lire et chercher dans tes boîtes">
+        <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v12H4zM4 7l8 6 8-6"/></svg><span class="act-label">Mails</span>
       </button>
-      <button class="act" data-view="journal" title="Journal (Ctrl+Shift+J)">
-        <svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 9.5h17M8 3v4M16 3v4"/><path d="M8 13.5h.01M12 13.5h.01M16 13.5h.01M8 16.5h.01M12 16.5h.01"/></svg><span class="act-label">Journal</span>
+      <button type="button" class="act" id="actNotes" title="Notes : tes dossiers et ton journal (Ctrl+Maj+E)">
+        <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8zM14 3v5h5"/></svg><span class="act-label">Notes</span>
       </button>
-      <button class="act" id="actAccounts" title="Comptes : mails et agendas">
-        <svg viewBox="0 0 24 24"><rect x="3" y="5.5" width="18" height="13" rx="2"/><path d="m3.5 7 8.5 6 8.5-6"/></svg><span class="act-label">Comptes</span>
+      <button type="button" class="act hidden" id="actSpend" title="Dépenses : celles à envoyer, celles qui reviennent">
+        <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5h15a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2zM3.5 7.5 15 4.5v3M16.5 13.5h.01"/></svg><span class="act-label">Dépenses</span>
       </button>
-      <button class="act" id="actHealth" title="Santé de Cortex : ce qui marche, ce qui est à réparer">
-        <svg viewBox="0 0 24 24"><path d="M3 12h4l2.5-5 4 10 2.5-5H21"/></svg><span class="act-label">Santé</span>
-      </button>
-      <button class="act" data-view="recent" title="Récents">
-        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg><span class="act-label">Récents</span>
-      </button>
-      <button class="act" id="btnGraph" title="Carte du cerveau : tes notes et leurs liens (Ctrl+G)">
-        <svg viewBox="0 0 24 24"><circle cx="6" cy="7" r="1.6"/><circle cx="17" cy="5" r="1.6"/><circle cx="12" cy="13" r="2.2"/><circle cx="5" cy="18" r="1.4"/><circle cx="19" cy="17" r="1.6"/><path d="M7.3 8l3.3 3.6M15.9 6.3l-2.8 4.8M10.5 14.4 6.2 17.2M14 14.2l3.6 2"/></svg><span class="act-label">Carte</span>
-      </button>
-      <button class="act" id="actTerm" title="Terminal (Ctrl+²)">
-        <svg viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="15" rx="2"/><path d="m7 9.5 3 2.5-3 2.5M12.5 15h4.5"/></svg><span class="act-label">Terminal</span>
-      </button>
-      <button class="act" id="actAI" title="Demander au cerveau (Ctrl+Shift+A)">
-        <svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 0 1-11.6 7.1L4 20l1-4A8 8 0 1 1 20 12z"/><path d="M12 8.2v.1M12 15.8v.1M8.2 12h.1M15.8 12h.1"/></svg><span class="act-label">Assistant</span>
+      <button type="button" class="act" id="actAI" title="Assistant (Ctrl+Maj+A)" aria-expanded="false" aria-controls="rightPanel">
+        <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5c.9 5.4 4.1 8.6 9.5 9.5-5.4.9-8.6 4.1-9.5 9.5-.9-5.4-4.1-8.6-9.5-9.5 5.4-.9 8.6-4.1 9.5-9.5z"/></svg><span class="act-label">Assistant</span>
       </button>
       <div class="act-spacer"></div>
-      <button class="act" id="actHelp" title="Aide et raccourcis (F1)">
-        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.6a2.5 2.5 0 1 1 3.7 2.2c-.8.5-1.3 1-1.3 1.9M12 16.7v.1"/></svg><span class="act-label">Aide</span>
+      <button type="button" class="act" id="actPrefs" title="Réglages : tes comptes, tes dossiers, ce PC, l'aide (Ctrl+,)">
+        <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7.5h9M17 7.5h3M4 16.5h3M11 16.5h9M15 5v5M9 14v5"/></svg><span class="act-label">Réglages</span>
       </button>
-      <span id="sbLive" class="live" title="Synchro en direct avec le disque">●</span>
     </nav>
 
-    <!-- side panel: one view at a time -->
-    <aside class="sidebar left">
+    <header class="topbar">
+      <button type="button" class="search-trigger" id="btnSwitcher" title="Chercher une note, un mail, une commande (Ctrl+P)" aria-haspopup="dialog">
+        <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 4.5a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM15 15l5 5"/></svg><span>Rechercher</span><kbd>Ctrl P</kbd>
+      </button>
+      <span id="sbLive" class="live" role="status"></span>
+      <button type="button" class="c-b pending-btn hidden" id="btnPending" title="Ce qui attend ton oui"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9.5h14v10H5zM7 6.5h10M9 3.5h6"/></svg><span>À valider</span><b class="c-num" id="pendingN"></b></button>
+      <button id="btnDaily" class="hidden"></button>
+    </header>
+    <div id="frameMenu" class="frame-menu" popover="auto" role="menu"></div>
+
+    <!-- la colonne des écrans Notes (dossiers, journal, recherche dans le texte) et Mails : une vue à la fois -->
+    <aside class="sidebar left" aria-label="Liste">
+      <div class="c-tabs side-switch" id="sideTabs" role="tablist" aria-label="Notes">
+        <button type="button" role="tab" data-side="files" aria-selected="true" aria-controls="viewFiles">Dossiers</button>
+        <button type="button" role="tab" data-side="journal" aria-selected="false" aria-controls="viewJournal" tabindex="-1">Journal</button>
+        <span class="side-acts" role="presentation"><button type="button" id="btnNew" class="c-ib" title="Nouvelle note" aria-label="Nouvelle note"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><button type="button" id="btnTreeMore" class="c-ib" title="Dossiers, filtre, carte, corbeille" aria-label="Plus : nouveau dossier, filtrer, replier, carte, corbeille" aria-haspopup="menu" aria-expanded="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 12h.01M12 12h.01M18.5 12h.01" stroke-width="2.6"/></svg></button></span>
+        <button id="btnGraph" class="hidden"></button><!-- Ctrl+G et le menu de l'application -->
+      </div>
       <div class="view" id="viewFiles">
-        <div class="view-head">
-          <button id="spaceBack" class="head-btn hidden" title="Remonter">‹</button>
-          <span id="spaceTitle" class="view-title">Notes</span>
-          <div class="view-actions">
-            <button id="btnVolumes" class="head-btn" title="Dossiers branchés : OneDrive, disques, autres dossiers"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="6" rx="1.5"/><rect x="3" y="13" width="18" height="6" rx="1.5"/><path d="M7 8h.01M7 16h.01"/></svg></button>
-            <button id="btnFind" class="head-btn" title="Chercher un dossier ou une note ici (Ctrl+Alt+F)"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5.5 5.5"/></svg></button>
-            <button id="btnNew" class="head-btn" title="Nouvelle note (Ctrl+N)"><svg viewBox="0 0 24 24"><path d="M13 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9z"/><path d="M12 11v6M9 14h6"/></svg></button>
-            <button id="btnNewFolder" class="head-btn" title="Nouveau dossier"><svg viewBox="0 0 24 24"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2h8.5A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/><path d="M12 10v6M9 13h6"/></svg></button>
-            <button id="btnCollapse" class="head-btn" title="Tout replier"><svg viewBox="0 0 24 24"><path d="m8 10 4-4 4 4M8 18l4-4 4 4"/></svg></button>
-          </div>
-        </div>
+        <div class="side-path"><button type="button" id="spaceBack" class="c-ib hidden" title="Remonter d'un dossier" aria-label="Remonter d'un dossier"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6.5 9 12l5.5 5.5"/></svg></button><span id="spaceTitle" tabindex="-1">Notes</span></div>
         <button id="conflictBar" class="conflict-bar hidden" title="Une note a été modifiée sur deux PC en même temps"></button>
-        <div id="findRow" class="find-row hidden"><input id="findInput" placeholder="Filtrer dossiers et notes…" autocomplete="off"></div>
+        <div id="findRow" class="find-row hidden"><input id="findInput" placeholder="Filtrer dossiers et notes…" aria-label="Filtrer dossiers et notes" autocomplete="off"></div>
         <div id="findResults" class="find-results hidden"></div>
-        <div id="spaces" class="spaces"></div>
-        <div id="tree" class="tree hidden"></div>
+        <div id="tree" class="tree" role="tree" aria-label="Dossiers et notes : flèches pour se déplacer, Entrée ouvre, F2 renomme"><span class="c-sk"></span><span class="c-sk"></span><span class="c-sk"></span></div>
       </div>
 
-      <div class="view hidden" id="viewSearch">
-        <div class="view-head"><span class="view-title">Rechercher</span></div>
-        <div class="search-wrap"><input id="search" class="search" placeholder="Mots, &quot;phrase&quot;, #tag, dossier:…" autocomplete="off"><button id="searchSense" class="search-sense" title="Chercher par le sens : retrouve une note par son sujet, même avec d'autres mots" aria-pressed="false">≈ Sens</button></div>
-        <div class="search-filters" role="group" aria-label="Filtres de la recherche"><button type="button" id="searchMails" title="Chercher seulement dans les mails" aria-pressed="false">Mails</button><button type="button" id="searchRecent" title="Trier par date, le plus récent d'abord" aria-pressed="false">Plus récents d'abord</button></div>
-        <div id="searchScope" class="search-scope hidden"></div>
-        <div id="searchResults" class="results"></div>
+      <!-- les mails (public/app/mails.js) -->
+      <div class="view hidden" id="viewMails">
+        <div class="c-th"><h2 id="mailsTitle" class="c-grow" tabindex="-1">Mails</h2><button type="button" class="c-chip" id="mlBox" aria-haspopup="menu" aria-expanded="false" hidden><span class="c-cut">Toutes les boîtes</span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 9.5 12 15l5.5-5.5"/></svg></button><button type="button" class="c-ib" data-ml="find" title="Chercher un mail" aria-label="Chercher un mail"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 10.500a5.500 5.500 0 1 0 11 0a5.500 5.500 0 1 0-11 0M14.700 14.700 19.500 19.500"/></svg></button></div>
+        <div id="mlSay"></div>
+        <div id="mlList" role="group" aria-label="Tes mails : flèches pour passer de l'un à l'autre, Entrée ouvre, R répond, E archive"></div>
       </div>
 
       <div class="view hidden" id="viewJournal">
-        <div class="view-head">
-          <span class="view-title">Journal</span>
-          <div class="view-actions"><button id="calToday" class="head-btn cal-today" title="Revenir à aujourd'hui">Aujourd'hui</button></div>
-        </div>
+        <span class="c-sr" id="journalTitle" tabindex="-1">Journal</span>
         <div class="cal">
           <div class="cal-nav">
-            <button id="calPrev" class="head-btn" title="Mois précédent" aria-label="Mois précédent">‹</button>
-            <span id="calMonth" class="cal-month" aria-live="polite"></span>
-            <button id="calNext" class="head-btn" title="Mois suivant" aria-label="Mois suivant">›</button>
+            <span id="calMonth" class="cal-month c-grow" aria-live="polite"></span>
+            <button type="button" id="calToday" class="c-b text hidden">Aujourd'hui</button>
+            <button type="button" id="calPrev" class="c-ib" title="Mois précédent" aria-label="Mois précédent"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6.5 9 12l5.5 5.5"/></svg></button>
+            <button type="button" id="calNext" class="c-ib" title="Mois suivant" aria-label="Mois suivant"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6.5 15 12l-5.5 5.5"/></svg></button>
           </div>
           <div id="calGrid" class="cal-grid" role="group" aria-label="Calendrier des notes du jour : les flèches changent de jour, Page précédente et Page suivante de mois, Ctrl+clic ouvre à côté"></div>
           <div id="calAsk" class="cal-ask hidden" role="alertdialog" aria-labelledby="calAskText"><span id="calAskText"></span><span class="cal-ask-btns"><button type="button" class="link-btn" id="calAskNo">Annuler</button><button type="button" class="btn-primary" id="calAskYes">Créer</button></span></div>
@@ -106,39 +107,17 @@
         </div>
       </div>
 
-      <div class="view hidden" id="viewRecent">
-        <div class="view-head"><span class="view-title">Récents</span></div>
-        <div id="recentList" class="tree flat"></div>
-      </div>
-
-      <div id="tagList" class="hidden"></div>
-      <span id="sbVault" class="hidden"></span>
 
       <!-- Obsidian-like vault switcher -->
       <div class="side-bottom">
-        <button id="vaultBtn" class="vault-btn" title="Changer de dossier de notes, brancher un dossier">
+        <button type="button" id="vaultBtn" class="vault-btn" aria-haspopup="menu" aria-expanded="false" title="Changer de dossier de notes, brancher un dossier">
           <span class="vault-ico"></span><span id="vaultName" class="vault-name">Cortex</span>
           <svg class="chev" viewBox="0 0 24 24"><path d="m8 9 4-4 4 4M8 15l4 4 4-4"/></svg>
         </button>
-        <button id="btnManage" class="head-btn" title="Gérer les dossiers du cerveau (Ctrl+Shift+M)"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
       </div>
-      <div id="vaultMenu" class="vault-menu hidden"></div>
     </aside>
 
     <main class="main">
-      <header class="topbar">
-        <button class="search-trigger" id="btnSwitcher" title="Ouvrir une note (Ctrl+P)">
-          <span>Aller à une note…</span><kbd>Ctrl P</kbd>
-        </button>
-        <div class="top-actions">
-          <div class="seg" id="modeSeg" title="Écrire, lire, ou les deux côte à côte (Ctrl+E)">
-            <button data-mode="edit">Éditer</button><button data-mode="split">Les deux</button><button data-mode="read">Lire</button>
-          </div>
-          <button id="btnPanel" class="icon-btn" title="Liens et assistant (Ctrl+L)" aria-label="Liens et assistant"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M14.5 4.5v15"/></svg></button>
-          <button id="btnDaily" class="hidden"></button>
-          <button id="btnTheme" class="hidden"></button>
-        </div>
-      </header>
       <!-- a new version of the application (public/app/updates.js): in the application only, never in a browser -->
       <div id="updBar" class="upd-bar hidden" role="status" aria-live="polite">
         <div class="upd-line"><span id="updIcon" class="upd-ico"></span><span id="updText" class="upd-text"></span><span id="updActs" class="upd-acts"></span></div>
@@ -146,47 +125,228 @@
         <div id="updProgress" class="upd-progress hidden"><i></i></div>
       </div>
       <div class="tabbar hidden" id="tabBar">
-        <button class="tab-home" id="tabHome" title="Aujourd'hui (Ctrl+Shift+D)" aria-label="Aujourd'hui"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 7.5 8 2.8l5.5 4.7"/><path d="M4 6.6v6.4h8V6.6"/></svg></button>
         <div class="tabs" id="tabList" role="tablist" aria-label="Onglets ouverts"></div>
+        <div class="c-tabs" id="modeSeg" role="group" aria-label="Écrire ou lire (Ctrl+E)">
+          <button type="button" data-mode="edit">Écrire</button><button type="button" data-mode="split">Les deux</button><button type="button" data-mode="read">Lire</button>
+        </div>
       </div>
 
       <div class="stage">
+      <!-- Notes ou Mails sans rien d'ouvert (showVoid de public/app/screens.js) -->
+      <section id="voidView" class="void-view c-void hidden" aria-live="polite"></section>
+      <!-- Dépenses (public/app/spending.js, tricount.js) : la liste, et une carte à la fois (public/spending-view.js, pile.js) -->
+      <section id="spendView" class="sorts hidden" aria-labelledby="spendTitle">
+        <div class="c-tile sorts-list">
+          <div class="c-th"><h2 id="spendTitle" class="c-sr" tabindex="-1">Dépenses</h2>
+            <div class="c-tabs" id="spendTabs" role="tablist" aria-label="Dépenses"><button type="button" role="tab" id="spTabSend" data-sp-tab="send" aria-controls="spSend" aria-selected="true">À envoyer<span class="c-num" id="spN"></span></button><button type="button" role="tab" id="spTabAgain" data-sp-tab="again" aria-controls="dashExpBlock" aria-selected="false" tabindex="-1">Récurrentes</button></div><span class="c-grow"></span>
+            <button type="button" class="c-ib hidden" id="dashSpendAdd" title="Ajouter une dépense" aria-label="Ajouter une dépense" aria-haspopup="dialog"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><button type="button" class="c-ib hidden" id="spScan" title="Relire mes mails et Tricount : ce que tu as ignoré reste ignoré" aria-label="Relire mes mails et Tricount"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h10.5a5 5 0 0 1 0 10H8M4 9l4-4M4 9l4 4"/></svg></button></div>
+          <div id="spSend" class="sorts-scroll" role="tabpanel" aria-labelledby="spTabSend"><div id="spSay" class="sorts-say"></div><div id="spList"></div></div>
+          <!-- les factures qui reviennent, trouvées dans les mails (lib/expenses.js) -->
+          <div id="dashExpBlock" class="sorts-scroll hidden" role="tabpanel" aria-labelledby="spTabAgain"><div id="dashExp"></div></div>
+        </div>
+        <div class="sorts-stage"><div id="spPile" class="sorts-pile"></div><div id="spAgain" class="sorts-pile hidden"></div></div>
+      </section>
+      <!-- À valider (public/app/pending.js) : ce que l'assistant et les mails proposent, une carte à la fois (public/pending-view.js) -->
+      <section id="pendView" class="sorts hidden" aria-labelledby="pendTitle">
+        <div class="c-tile sorts-list">
+          <div class="c-th"><h2 id="pendTitle" class="c-grow" tabindex="-1">À valider</h2><span class="c-num" id="pvN"></span></div>
+          <div class="sorts-scroll"><div id="pvSay" class="sorts-say"></div><div id="pvList"></div></div>
+          <div id="pvSort" class="sorts-low ai-sort" aria-live="polite"></div>
+        </div>
+        <div class="sorts-stage"><div id="pvPile" class="sorts-pile"></div></div>
+      </section>
+      <!-- Réglages (public/app/prefs.js) : dix rubriques, une à l'écran -->
+      <section id="prefsView" class="prefs-view c-tile hidden" aria-label="Réglages">
+        <nav id="prefsNav" class="prefs-nav" aria-label="Rubriques des réglages"></nav>
+        <div id="prefsBody" class="prefs-body">
+          <button type="button" class="c-ib prefs-close" id="prefsClose" title="Fermer (Échap)" aria-label="Fermer les réglages"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+          <section class="prefs-page" data-rub="look" aria-labelledby="prefsH-look" hidden>
+            <h1 id="prefsH-look" tabindex="-1">Apparence</h1>
+            <section class="prefs-sec" id="prefsAppearance" hidden></section>
+          </section>
+          <section class="prefs-page" data-rub="mail" aria-labelledby="prefsH-mail" hidden>
+            <h1 id="prefsH-mail" tabindex="-1">Mails et agendas</h1>
+            <p class="prefs-lead">Cortex lit ces comptes et les garde sur ce PC. Il n'envoie et ne change rien sans ton clic.</p>
+            <div id="accList" class="acc-list"></div>
+            <div class="c-row c-wrap" id="accActs"><button type="button" class="c-b" id="accAddOpen" aria-expanded="false" aria-controls="accAdd"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Brancher un compte</button><button type="button" class="c-b text" id="accAll">Tout relire</button></div>
+            <div class="acc-add" id="accAdd">
+              <h2 id="accAddTitle">Brancher un compte</h2>
+              <div class="c-chips" id="accTypes">
+                <button type="button" class="c-chip" data-acc="gall">Google (mails, agenda, Drive)</button><button type="button" class="c-chip" data-acc="outlook">Outlook / Hotmail</button><button type="button" class="c-chip" data-acc="icloud">iCloud Calendrier</button><button type="button" class="c-chip" data-acc="gmail">Gmail par mot de passe</button>
+              </div>
+              <div id="accSlot"><form id="accForm" class="acc-form" autocomplete="off"></form></div>
+            </div>
+            <div id="accFav" class="acc-share acc-fav hidden"></div>
+            <div id="accShare" class="acc-share"></div>
+            <details class="acc-privacy"><summary>Où sont gardées mes données ?</summary><p>Mails et agendas sont téléchargés sur chaque PC, hors de ton dossier de notes : <code id="accDataDir">%USERPROFILE%\.cortex\data</code>. <span id="accSecrets">Mots de passe et liens privés chiffrés par Windows</span> ; partagés entre tes PC, ils ne sont lisibles qu'avec ton mot de passe Cortex. Dans un agenda, rien ne change sans ton clic sur une carte de l'assistant. De Google Drive, seule la liste des fichiers est gardée : leur contenu reste chez Google. Claude ne voit que ce que l'assistant lit pour te répondre.</p></details>
+          </section>
+          <section class="prefs-page" data-rub="school" aria-labelledby="prefsH-school" hidden>
+            <h1 id="prefsH-school" tabindex="-1">École</h1>
+            <p class="prefs-lead">Ton emploi du temps et tes vacances, à leur place dans Aujourd'hui.</p>
+            <div id="schoolList" class="acc-list"></div>
+            <div class="c-row c-wrap"><button type="button" class="c-b" data-acc-open="pronote"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Brancher Pronote</button><button type="button" class="c-b" data-acc-open="school"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Ajouter des vacances</button></div>
+            <div id="schoolSlot"></div>
+            <div class="opt"><div class="c-grow"><label for="accHolidays"><b>Jours fériés</b></label><p id="accHolidaysWhy">Calculés sur ce PC (Pâques, Ascension, Pentecôte…), sans rien demander à Internet.</p></div><select id="accHolidays" aria-describedby="accHolidaysWhy"></select></div>
+          </section>
+          <section class="prefs-page" data-rub="money" aria-labelledby="prefsH-money" hidden>
+            <h1 id="prefsH-money" tabindex="-1">Mes Dépenses, Tricount</h1>
+            <p class="prefs-lead">Cortex te propose des dépenses. Aucune ne part sans ton clic sur sa carte.</p>
+            <div id="accSpend" class="acc-share acc-spend"></div>
+            <div id="accTricount" class="acc-share acc-spend hidden"></div>
+          </section>
+          <section class="prefs-page" data-rub="folders" aria-labelledby="prefsH-folders" hidden>
+            <h1 id="prefsH-folders" tabindex="-1">Dossiers de notes</h1>
+            <div class="opt"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2h8.5A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/></svg><div class="c-grow"><b id="vmName"></b><p id="vmCurrent" class="cut"></p><p id="vmHint" class="prefs-help"></p></div><button type="button" id="vmOpen" class="c-b">Ouvrir un autre…</button></div>
+            <div id="vmVaults"></div>
+            <div class="opt" id="prefsConfRow" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 2.8 19.500h18.400zM12 10v4.500M12 17h.01"/></svg><div class="c-grow"><b>Notes modifiées sur deux PC</b><p id="prefsConfText"></p></div><button type="button" class="c-b main" id="prefsConflicts">Choisir</button></div>
+            <div class="opt"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 7h15M9.5 7V4.500h5V7M6.5 7l.8 12.500h9.400L17.5 7"/></svg><div class="c-grow"><b>Corbeille</b><p>Ce que tu as supprimé, à remettre à sa place.</p></div><button type="button" class="c-b" id="prefsTrash">Ouvrir</button></div>
+            <h2>Dossiers branchés</h2>
+            <p class="prefs-help">Un dossier branché reste où il est : ses notes et ses documents apparaissent dans la recherche, sur la carte et pour l'assistant.</p>
+            <div id="vmMounts" class="vm-mounts"></div>
+            <p class="prefs-help" id="volAway" hidden>Les dossiers se branchent et se débranchent sur le PC où Cortex tourne.</p>
+            <div id="volBox">
+              <h2>Brancher un dossier</h2>
+              <p class="prefs-help">Coche ce que Cortex peut lire. Rien n'est copié ni envoyé. Un fichier OneDrive ou Google Drive « en ligne uniquement » n'est pas téléchargé sans ton accord.</p>
+              <div class="c-row c-wrap"><button type="button" id="vmAdd" class="c-b">Choisir un dossier…</button><span id="volBusy" class="prefs-help" role="status"></span></div>
+              <div id="volList" class="vol-list"></div>
+              <div class="opt"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 5h17v11h-17zM9 20h6M12 16v4"/></svg><div class="c-grow"><b>Ce PC s'appelle « <span id="volPcName">…</span> »</b><p id="volPcOthers"></p></div><button type="button" id="volPcRename" class="c-b" title="Le nom qui s'affiche sur tes autres PC">Renommer</button></div>
+            </div>
+          </section>
+          <section class="prefs-page" data-rub="ai" aria-labelledby="prefsH-ai" hidden>
+            <h1 id="prefsH-ai" tabindex="-1">Assistant</h1>
+            <p class="prefs-lead">Il propose, c'est toi qui valides.</p>
+            <div class="opt"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5c.9 5.4 4.1 8.6 9.5 9.5-5.4.9-8.6 4.1-9.5 9.500-.9-5.4-4.1-8.6-9.5-9.500 5.4-.9 8.6-4.1 9.5-9.500z"/></svg><div class="c-grow"><b>Son compte et ce qu'il peut faire</b><p>Compte Claude ou clé, web, ce qu'il apprend de tes mails et documents, ton profil, la recherche par le sens.</p></div><button type="button" class="c-b" id="prefsAi">Régler</button></div>
+            <section class="prefs-sec" id="prefsOcr" hidden></section>
+          </section>
+          <section class="prefs-page" data-rub="reminders" aria-labelledby="prefsH-reminders" hidden>
+            <h1 id="prefsH-reminders" tabindex="-1">Rappels</h1>
+            <section class="prefs-sec" id="prefsReminders" hidden></section>
+          </section>
+          <section class="prefs-page" data-rub="pc" aria-labelledby="prefsH-pc" hidden>
+            <h1 id="prefsH-pc" tabindex="-1">Ce PC</h1>
+            <section class="prefs-sec" id="prefsTray" hidden></section>
+            <section class="prefs-sec" id="prefsUpdates" hidden></section>
+            <div class="opt" id="prefsSelfRow" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.500 10.500 12 15l4.500-4.500M5 19.500h14"/></svg><div class="c-grow"><b>Mise à jour de Cortex</b><p>Récupère le nouveau code. Un fichier modifié sur ce PC n'est jamais touché.</p></div><button type="button" class="c-b" id="prefsSelfUpdate">Chercher…</button></div>
+            <section class="prefs-sec" id="prefsPcs" hidden></section>
+            <section class="prefs-sec" id="prefsRemote">
+              <h4>Accès à distance</h4>
+              <p>Ouvre ton Cortex depuis ton téléphone ou un autre PC, avec ton <b>mot de passe Cortex</b> : le même que pour retrouver tes comptes sur tes autres PC. S'il n'existe pas encore, celui que tu tapes ici le crée.</p>
+              <p id="remoteState" class="remote-state" role="status"></p>
+              <label class="prefs-row"><input type="checkbox" id="remoteOn"> Autoriser l'accès depuis un autre appareil</label>
+              <form id="remoteForm" class="c-row c-wrap"><input type="password" id="remotePw" class="c-in" aria-label="Mot de passe Cortex" placeholder="Ton mot de passe Cortex" autocomplete="new-password"><button type="submit" id="remotePwSave" class="c-b">Enregistrer</button></form>
+              <details class="acc-privacy"><summary>Comment y arriver depuis dehors ?</summary><p>Conseillé : <b>Tailscale</b> sur ce PC et sur l'appareil, puis <code>tailscale serve 4747</code> ici. Tu ouvres ensuite l'adresse https de ce PC dans le navigateur. Le terminal reste bloqué à distance.</p></details>
+            </section>
+          </section>
+          <section class="prefs-page" data-rub="health" aria-labelledby="prefsH-health" hidden>
+            <h1 id="prefsH-health" tabindex="-1">Santé de Cortex</h1>
+            <p id="healthSummary" class="health-summary" aria-live="polite"></p>
+            <div id="healthList"></div>
+          </section>
+          <section class="prefs-page" data-rub="help" aria-labelledby="prefsH-help" hidden>
+            <h1 id="prefsH-help" tabindex="-1">Aide et raccourcis</h1>
+            <div class="help-cols">
+            <div>
+              <h2>Où trouver quoi</h2>
+              <ul class="help-list">
+                <li><b>Ajouter</b> : écris comme tu parles, « coiffeur vendredi 15h30 ». Cortex comprend si c'est une tâche, un devoir, un rendez-vous, une dépense ou une note.</li>
+                <li><b>Aujourd'hui</b> : ta journée et ta semaine, avec tes tâches, tes devoirs, ton agenda et tes projets.</li>
+                <li><b>Mails</b> : tes derniers mails, et la recherche dans tes boîtes.</li>
+                <li><b>Notes</b> : tes dossiers, ceux que tu as branchés (OneDrive, disques), et ton journal, une note par jour. La corbeille est dans le menu du dossier de notes, en bas à gauche, et dans Réglages.</li>
+                <li><b>Dépenses</b> : celles à envoyer à Mes Dépenses, celles qui reviennent.</li>
+                <li><b>Assistant</b> : pose une question à tes notes. Il propose, c'est toi qui valides.</li>
+                <li><b>Rechercher</b>, en haut : une note, un mail, un rendez-vous, une tâche, un mot dans tes textes, et aussi la carte, le terminal, la corbeille. Rien de tapé : ce que tu as ouvert en dernier.</li>
+                <li><b>À valider</b>, en haut à droite : ce qui attend ton oui. Rien ne part avant.</li>
+                <li><b>Réglages</b> : tes comptes, tes dossiers, l'assistant, les rappels, ce PC, et ce qui est à réparer.</li>
+              </ul>
+              <h2>Écrire une note</h2>
+              <ul class="help-list">
+                <li><code>[[Nom d'une note]]</code> crée un lien vers cette note.</li>
+                <li><code>#sujet</code> pose un tag, pour retrouver les notes d'un même sujet.</li>
+                <li><code>- [ ] à faire</code> crée une tâche : elle apparaît dans Aujourd'hui.</li>
+                <li>Une image se colle avec <kbd>Ctrl</kbd> <kbd>V</kbd>. Tout est enregistré tout seul.</li>
+              </ul>
+            </div>
+            <div>
+              <h2>Raccourcis</h2>
+              <dl class="help-keys">
+              <dt><kbd>Ctrl</kbd> <kbd>P</kbd></dt><dd>Rechercher</dd>
+              <dt><kbd>Ctrl</kbd> <kbd>Maj</kbd> <kbd>N</kbd></dt><dd>Ajouter (dans un navigateur : <kbd>Alt</kbd> <kbd>N</kbd>)</dd>
+              <dt><kbd>Ctrl</kbd> <kbd>N</kbd></dt><dd>Noter quelque chose</dd>
+              <dt><kbd>Ctrl</kbd> <kbd>J</kbd></dt><dd>Journal du jour</dd>
+              <dt><kbd>Ctrl</kbd> <kbd>E</kbd></dt><dd>Écrire, lire, ou les deux</dd>
+              <dt><kbd>Ctrl</kbd> <kbd>L</kbd></dt><dd>Liens et plan d'une note</dd>
+              <dt><kbd>Ctrl</kbd> <kbd>G</kbd></dt><dd>Carte du cerveau</dd>
+              <dt><kbd>Ctrl</kbd> <kbd>W</kbd></dt><dd>Fermer l'onglet</dd>
+              <dt><kbd>Ctrl</kbd> <kbd>Tab</kbd></dt><dd>Onglet suivant</dd>
+              <dt><kbd>Ctrl</kbd> <kbd>Maj</kbd> <kbd>T</kbd></dt><dd>Rouvrir l'onglet fermé</dd>
+              <dt><kbd>Ctrl</kbd> <kbd>clic</kbd></dt><dd>Ouvrir à côté</dd>
+              <dt><kbd>Ctrl</kbd> <kbd>Maj</kbd> <kbd>D</kbd></dt><dd>Aujourd'hui</dd>
+              <dt><kbd>Ctrl</kbd> <kbd>Maj</kbd> <kbd>E</kbd></dt><dd>Notes</dd>
+              <dt><kbd>Ctrl</kbd> <kbd>Maj</kbd> <kbd>F</kbd></dt><dd>Chercher dans le texte</dd>
+              <dt><kbd>Ctrl</kbd> <kbd>Maj</kbd> <kbd>J</kbd></dt><dd>Calendrier du journal</dd>
+              <dt><kbd>Ctrl</kbd> <kbd>,</kbd></dt><dd>Réglages</dd>
+              <dt><kbd>Ctrl</kbd> <kbd>²</kbd></dt><dd>Terminal</dd>
+              <dt><kbd>Ctrl</kbd> <kbd>Maj</kbd> <kbd>A</kbd></dt><dd>Assistant</dd>
+              <dt><kbd>Ctrl</kbd> <kbd>Maj</kbd> <kbd>H</kbd></dt><dd>Historique d'une note</dd>
+              <dt><kbd>F1</kbd></dt><dd>Cette aide</dd>
+              </dl>
+            </div>
+            </div>
+          </section>
+        </div>
+      </section>
       <section id="noteView" class="note-view hidden">
         <div class="note-head">
           <div class="note-title-wrap">
             <span id="crumb" class="crumb"></span>
-            <input id="title" class="title" spellcheck="false" title="Renommer (Entrée)">
+            <input id="title" class="title" spellcheck="false" title="Renommer (Entrée)" aria-label="Nom de la note">
+            <span id="pdfInfo" class="pdf-info of-pdf"></span><span id="docInfo" class="pdf-info of-doc"></span>
           </div>
           <div class="note-actions">
             <span id="sbWords" class="words"></span>
-            <span id="saveState" class="save-state"></span>
-            <button id="btnReview" class="btn-ghost small review-btn hidden" title="Réviser ce document : un résumé, puis des fiches de révision préparées par l'assistant">Réviser</button>
-            <button id="btnQuiz" class="btn-ghost small review-btn hidden" title="L'assistant te pose 5 questions sur ce document">Interroge-moi</button>
-            <button id="btnBrain" class="icon-btn small" title="Voir cette note sur la carte" aria-label="Voir cette note sur la carte"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="7" r="1.6"/><circle cx="17" cy="5" r="1.6"/><circle cx="12" cy="13" r="2.2"/><circle cx="19" cy="17.5" r="1.6"/><path d="M7.2 8.2l3.2 3.3M16 6.4l-2.7 4.7M14 14.1l3.5 2.4"/></svg></button>
-            <button id="btnHistory" class="icon-btn small" title="Historique des versions (Ctrl+Shift+H)" aria-label="Historique des versions"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.5-5.8L4 8.5"/><path d="M4 4.2v4.3h4.3"/><path d="M12 8v4.2l2.8 1.8"/></svg></button>
-            <button id="btnFormat" class="icon-btn small" title="Barre de mise en forme" aria-label="Barre de mise en forme">Aa</button>
-            <button id="btnCopy" class="icon-btn small" title="Copier la note (mise en forme pour HackerOne, YesWeHack, Intigriti)" aria-label="Copier la note"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5v-2a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2"/></svg></button>
-            <button id="btnPrint" class="icon-btn small" title="Exporter en PDF" aria-label="Exporter en PDF"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/></svg></button>
-            <button id="btnDelete" class="icon-btn small danger" title="Supprimer (la note va dans la corbeille)" aria-label="Supprimer la note"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 7h15M9.5 7V5.2a1.2 1.2 0 0 1 1.2-1.2h2.6a1.2 1.2 0 0 1 1.2 1.2V7M6.5 7l.8 11.1a1.6 1.6 0 0 0 1.6 1.4h6.2a1.6 1.6 0 0 0 1.6-1.4L17.5 7M10 11v5M14 11v5"/></svg></button>
+            <span id="saveState" class="save-state" role="status"></span>
+            <span id="docSave" class="doc-save of-doc"></span>
+            <button type="button" id="pdfOcr" class="c-b of-pdf hidden" title="Lire le texte des pages scannées, sur ce PC : rien n'est envoyé">Reconnaître le texte (sur ce PC)</button>
+            <button type="button" id="docView" class="c-b of-doc hidden" title="Voir le classeur comme Excel l'imprimerait (graphiques, mise en page)">Aperçu</button>
+            <button type="button" id="docEdit" class="c-b of-doc hidden" title="Modifier ce fichier dans Cortex">Modifier</button>
+            <button type="button" id="docSaveNow" class="c-b of-doc hidden" title="Enregistrer (Ctrl+S)">Enregistrer</button>
+            <button type="button" id="docEditDone" class="c-b of-doc hidden" title="Enregistrer et revenir à l'aperçu">Fermer l'éditeur</button>
+            <button type="button" id="btnReview" class="c-b hidden" title="Réviser ce document : un résumé, puis des fiches de révision préparées par l'assistant">Réviser</button>
+            <button type="button" id="btnPanel" class="c-ib" title="Plan, liens et propriétés (Ctrl+L)" aria-label="Plan, liens et propriétés" aria-expanded="false" aria-controls="rightPanel"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM14.5 5v14"/></svg></button>
+            <button type="button" id="btnNoteMore" class="c-ib" title="Autres gestes" aria-label="Plus : historique, PDF, copier, carte, renommer, supprimer" aria-haspopup="menu" aria-expanded="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 12h.01M12 12h.01M18.5 12h.01" stroke-width="2.6"/></svg></button>
+            <!-- les gestes du menu ⋯ (public/app/notes-menus.js) ; data-of : seulement quand ce volet est ouvert -->
+            <div id="noteCmds" hidden>
+              <button id="btnQuiz" class="hidden"></button><button id="btnBrain"></button><button id="btnHistory"></button><button id="btnCopy"></button><button id="btnPrint"></button><button id="btnDelete"></button>
+              <button id="pdfHistory" data-of="pdf"></button><button id="pdfAsk" data-of="pdf"></button><button id="pdfReveal" data-of="pdf"></button>
+              <button id="docHistory" data-of="doc" class="hidden"></button><button id="docExport" data-of="doc" class="hidden"></button><button id="docAsk" data-of="doc"></button><button id="docOpen" data-of="doc" class="hidden"></button><button id="docReveal" data-of="doc"></button><button id="docEditAbout" data-of="doc" class="hidden"></button>
+            </div>
           </div>
         </div>
-        <div class="toolbar hidden" id="toolbar">
-          <button data-fmt="h2" title="Titre">H</button>
-          <button data-fmt="bold" title="Gras (Ctrl+B)"><b>B</b></button>
-          <button data-fmt="italic" title="Italique (Ctrl+I)"><i>I</i></button>
-          <button data-fmt="code" title="Code">`</button>
-          <button data-fmt="codeblock" title="Bloc de code">{ }</button>
-          <button data-fmt="link" title="Lien (Ctrl+K)">[[ ]]</button>
-          <button data-fmt="task" title="Case à cocher">☐</button>
-          <button data-fmt="table" title="Tableau">▦</button>
-          <button data-fmt="query" title="Liste automatique : un bloc qui montre, à jour, les tâches pas faites, les notes d'un dossier… (voir l'aide du README)">Liste auto</button>
-          <span class="sep"></span>
-          <button data-fmt="callout:note" title="Encadré note">Note</button>
-          <button data-fmt="callout:warning" title="Attention">⚠</button>
-          <button data-fmt="callout:critical" class="sev critical" title="Critical">Crit</button>
-          <button data-fmt="callout:high" class="sev high" title="High">High</button>
-          <button data-fmt="callout:medium" class="sev medium" title="Medium">Med</button>
-          <button data-fmt="callout:low" class="sev low" title="Low">Low</button>
+        <!-- un mail ouvert : ses gestes (public/app/mails.js) -->
+        <div class="mail-acts" id="mailActs" role="group" aria-label="Ce mail">
+          <button type="button" class="c-ib" data-ma="back" aria-label="Revenir à la liste"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6 8.5 12l6 6"/></svg></button>
+          <button type="button" class="c-b main" data-ma="reply" title="Répondre (R)" aria-keyshortcuts="R">Répondre</button>
+          <button type="button" class="c-b text" data-ma="archive" title="Archiver (E)" aria-keyshortcuts="E">Archiver</button>
+          <button type="button" class="c-b text" data-ma="task" title="En faire une tâche (T)" aria-keyshortcuts="T">En faire une tâche</button>
+          <button type="button" class="c-b text" data-ma="ask" title="Demander à l'assistant (A)" aria-keyshortcuts="A">Demander</button>
+          <span class="c-grow"></span>
+          <button type="button" class="c-ib" data-ma="more" aria-haspopup="menu" aria-expanded="false" title="Autres gestes" aria-label="Autres gestes sur ce mail"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.500 12h.01M12 12h.01M18.500 12h.01" stroke-width="2.6"/></svg></button>
+        </div>
+        <!-- la note n'a pas pu s'écrire, ou un autre PC l'a changée (drawBand de public/app/editor.js) -->
+        <div id="noteBand" class="note-band" role="status"></div>
+        <div class="toolbar hidden" id="toolbar" role="toolbar" aria-label="Mise en forme">
+          <button type="button" data-fmt="h2" title="Titre" aria-label="Titre"><b>H</b></button>
+          <button type="button" data-fmt="bold" title="Gras (Ctrl+B)" aria-label="Gras"><b>B</b></button>
+          <button type="button" data-fmt="italic" title="Italique (Ctrl+I)" aria-label="Italique"><i>I</i></button>
+          <button type="button" data-fmt="link" title="Lien vers une note (Ctrl+K)" aria-label="Lien vers une note"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3A4 4 0 0 0 13 5.3l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3A4 4 0 0 0 11 18.7l1-1"/></svg></button>
+          <button type="button" data-fmt="task" title="Case à cocher" aria-label="Case à cocher"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 4.5h15v15h-15zM8.500 12.200l2.600 2.600 4.600-5.300"/></svg></button>
+          <button type="button" data-fmt="table" title="Tableau" aria-label="Tableau"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM4 10h16M4 14.500h16M10 5v14"/></svg></button>
+          <button type="button" data-fmt="code" title="Code" aria-label="Code"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7l-5 5 5 5M15 7l5 5-5 5"/></svg></button>
+          <button type="button" data-fmt="codeblock" title="Bloc de code" aria-label="Bloc de code"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM10 9.500 7.500 12l2.500 2.500M14 9.500l2.500 2.500-2.500 2.500"/></svg></button>
+          <button type="button" data-fmt="callout:note" title="Encadré « note »" aria-label="Encadré note"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 20.5V4M6 5h11l-2.5 3.5L17 12H6"/></svg></button>
+          <button type="button" data-fmt="callout:warning" title="Encadré « attention »" aria-label="Encadré attention"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4.5 3.5 19h17zM12 10v4M12 16.5h.01"/></svg></button>
+          <button type="button" data-fmt="query" title="Liste automatique : un bloc qui montre, à jour, les tâches pas faites, les notes d'un dossier… (voir l'aide du README)">Liste auto</button>
+          <button type="button" id="btnFmtMore" title="Encadrés de sévérité, copier pour HackerOne" aria-label="Plus : encadrés de sévérité, copier pour HackerOne" aria-haspopup="menu" aria-expanded="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 12h.01M12 12h.01M18.5 12h.01" stroke-width="2.6"/></svg></button>
         </div>
         <div class="panes" id="panes">
           <div class="editor-wrap">
@@ -196,32 +356,11 @@
         </div>
         <!-- PDF notes: viewer instead of editor -->
         <div id="pdfPane" class="pdf-pane hidden">
-          <div class="pdf-bar">
-            <span id="pdfInfo" class="pdf-info"></span>
-            <button id="pdfOcr" class="btn-ghost small hidden" title="Lire le texte des pages scannées, sur ce PC : rien n'est envoyé">Reconnaître le texte (sur ce PC)</button>
-            <button id="pdfHistory" class="btn-ghost small" title="Historique des versions (Ctrl+Shift+H)">Historique</button>
-            <button id="pdfAsk" class="btn-ghost small">Demander à Claude sur ce PDF</button>
-            <button id="pdfReveal" class="head-btn" title="Ouvrir le dossier du fichier"><svg viewBox="0 0 24 24"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2h8.5A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/></svg></button>
-          </div>
           <iframe id="pdfFrame" title="PDF"></iframe>
           <div id="pdfCloud" class="doc-body hidden"></div><!-- a PDF « en ligne uniquement »: « Lire ce fichier », never loaded by itself -->
         </div>
         <!-- documents: Word (.docx) in the editor, Excel and PowerPoint in a faithful preview (PDF), the others (LibreOffice, text) as text, read-only -->
         <div id="docPane" class="pdf-pane doc-pane hidden">
-          <div class="pdf-bar">
-            <span id="docInfo" class="pdf-info"></span>
-            <span id="docSave" class="doc-save"></span>
-            <button id="docView" class="btn-ghost small hidden" title="Voir le classeur comme Excel l'imprimerait (graphiques, mise en page)">Aperçu</button>
-            <button id="docEdit" class="btn-ghost small hidden" title="Modifier ce fichier dans Cortex">Modifier</button>
-            <button id="docSaveNow" class="btn-ghost small hidden" title="Enregistrer (Ctrl+S)">Enregistrer</button>
-            <button id="docEditDone" class="btn-ghost small hidden" title="Enregistrer et revenir à l'aperçu">Fermer l'éditeur</button>
-            <button id="docEditAbout" class="head-btn hidden" title="À propos de l'éditeur" aria-label="À propos de l'éditeur"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.6v.2"/></svg></button>
-            <button id="docHistory" class="btn-ghost small hidden" title="Historique des versions (Ctrl+Shift+H)">Historique</button>
-            <button id="docExport" class="btn-ghost small hidden">Exporter en PDF</button>
-            <button id="docAsk" class="btn-ghost small">Demander à Claude</button>
-            <button id="docOpen" class="btn-ghost small">Ouvrir</button>
-            <button id="docReveal" class="head-btn" title="Ouvrir le dossier du fichier"><svg viewBox="0 0 24 24"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2h8.5A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/></svg></button>
-          </div>
           <div id="docBanner" class="doc-banner hidden">Claude modifie le document…</div>
           <div id="docPreviewBanner" class="doc-banner hidden">Mise à jour de l'aperçu…</div>
           <!-- Word editor (/vendor/docx-editor.js + .css, loaded the first time a .docx opens) -->
@@ -256,177 +395,129 @@
         </div>
       </section>
 
-      <!-- l'accueil : le tableau de bord en tuiles « Studio », sur un écran (public/dashboard.js). Les tâches sont les cases à cocher des notes.
-           Ordre du document = ordre de lecture et de repli en une colonne : bandes, violet, contrôles, anneau et fiches, semaine, listes. -->
+      <!-- Aujourd'hui (public/dashboard.js, public/css/home.css) : le bloc d'encre (date, phrase, case d'ajout), puis quatre tuiles sur un
+           écran. Les tâches sont les cases à cocher des notes. Ordre du document = ordre de lecture, et d'une colonne : journée, réviser, listes, jours suivants. -->
       <section id="emptyView" class="home">
         <div class="dash" id="dash">
-          <!-- ce qui n'apparaît que par moments : une ligne fine chacun, au-dessus de la grille -->
+          <section class="t-hero c-seyes c-on-ink" aria-labelledby="dashDate">
+            <div class="hero-day">
+              <h1 id="dashDate" tabindex="-1">Aujourd'hui</h1>
+              <p id="dashSummary">&nbsp;</p>
+            </div>
+            <!-- la case unique (public/add-box.js) ; sous elle, par-dessus les tuiles : ce qu'elle a compris, puis ce qui vient d'être ajouté (public/added.js) -->
+            <div class="hero-add" id="dashHeroAdd">
+              <div id="dashAdd"></div>
+              <div id="dashAdded"></div>
+            </div>
+          </section>
+
+          <!-- une bande au plus (home.css) : une panne, puis un dossier à lire, puis le bilan -->
           <div id="dashBands" class="dash-bands">
             <!-- un compte qui ne se met plus à jour : ce qui se passe et le bouton pour réparer (public/errors.js troubles) -->
-            <div id="dashHealth" class="dash-health" hidden></div>
-            <!-- le dimanche et le lundi matin : le bilan de la semaine (public/app/weekly.js, lib/weekly.js) -->
-            <div id="dashWeekly" class="dash-weekly" hidden>
-              <p id="dashWeeklyText" class="dw-text"></p>
-              <button type="button" class="btn-ghost small" id="dashWeeklyOpen">Voir le bilan</button>
-            </div>
+            <div id="dashHealth" hidden></div>
             <!-- les dossiers branchés dont Cortex peut apprendre (lib/learn-docs.js) : une ligne, le bloc entier dans #dashLearnModal -->
-            <div id="dashLearnBand" class="dash-weekly dash-band" hidden>
-              <p id="dashLearnLine" class="dw-text"></p>
-              <button type="button" class="btn-ghost small" id="dashLearnOpen">Voir</button>
+            <div id="dashLearnBand" class="band" hidden>
+              <p id="dashLearnLine"></p>
+              <button type="button" class="c-b text" id="dashLearnNo">Non merci</button>
+              <button type="button" class="c-b" id="dashLearnOpen">Voir</button>
+            </div>
+            <!-- le dimanche et le lundi matin : le bilan de la semaine (public/app/weekly.js, lib/weekly.js) -->
+            <div id="dashWeekly" class="band" hidden>
+              <p id="dashWeeklyText"></p>
+              <button type="button" class="c-b" id="dashWeeklyOpen">Voir le bilan</button>
             </div>
           </div>
 
-          <!-- data-top : la rangée du haut selon les tuiles présentes (CortexDashTime.topLayout) -->
-          <div class="dash-grid" data-top="none">
-            <section class="tile t-hero" aria-labelledby="dashDate">
-              <div class="dash-links">
-                <span id="dashWeekNo" class="dash-weekno"></span>
-                <button class="link-btn" data-action="new">Nouvelle note</button>
-                <button class="link-btn" data-action="daily">Journal du jour</button>
-                <button class="link-btn" data-action="graph">Carte du cerveau</button>
-                <button class="link-btn" data-action="weekly">Bilan de la semaine</button>
-                <button class="link-btn" data-action="read-later">Lire plus tard…</button>
-                <!-- montré quand Mes Dépenses est branché (public/app/spending.js) -->
-                <button type="button" class="link-btn hidden" id="dashSpendAdd" aria-haspopup="dialog">Ajouter une dépense</button>
+          <div class="day-g" data-rev="off">
+            <section class="c-tile t-day" aria-labelledby="dashDayTitle">
+              <div class="c-th"><h2 id="dashDayTitle">La journée</h2>
+                <!-- tâches et devoirs faits aujourd'hui, sur ce qui est dû aujourd'hui ou en retard -->
+                <span id="dashRing" class="ring" role="img" hidden><svg viewBox="0 0 26 26" aria-hidden="true"><circle cx="13" cy="13" r="10"/><circle class="ring-v" cx="13" cy="13" r="10"/></svg><span aria-hidden="true"><b class="c-num" id="dashRingDone">0</b> sur <span class="c-num" id="dashRingTotal">0</span></span></span>
               </div>
-              <h1 id="dashDate">Aujourd'hui</h1>
-              <!-- le ruban de la journée ; sous lui, le résumé, ou l'horaire, le titre et le lieu du bloc survolé -->
-              <div id="dashRibbon" class="dash-ribbon"></div>
-              <div id="dashRibbonTip" class="dash-tip">
-                <p id="dashSummary" class="dash-sum">&nbsp;</p>
-                <p id="dashRibbonEv" class="dash-sum rtip-ev" hidden></p>
-              </div>
-              <form id="dashAdd" class="dash-add" autocomplete="off" novalidate>
-                <div class="dash-add-row">
-                  <svg class="dash-add-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-                  <input id="dashInput" type="text" maxlength="300" placeholder="Ajouter : « DM de maths pour jeudi », « appeler mamie demain »…" aria-label="Nouvelle tâche">
-                  <button type="submit" class="btn-primary" id="dashSubmit" disabled>Ajouter</button>
-                </div>
-                <!-- sous la barre, par-dessus les tuiles : ce qui vient d'être ajouté (public/added.js), puis le volet des options tant que la barre a le focus -->
-                <div class="dash-add-under">
-                <div id="dashAdded"></div>
-                <div class="dash-add-opts">
-                  <div class="seg" id="dashKind" role="group" aria-label="Type">
-                    <button type="button" data-kind="task" class="active">Tâche</button>
-                    <button type="button" data-kind="devoir">Devoir</button>
-                    <button type="button" data-kind="rdv" class="hidden" id="dashKindRdv">Rendez-vous</button>
-                  </div>
-                  <button type="button" class="dchip" id="dashWhen" aria-haspopup="dialog">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 9.5h17M8 3v4M16 3v4"/></svg><span>Sans date</span>
-                  </button>
-                  <span class="dchip times hidden" id="dashTimeWrap">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>
-                    <label><span class="sr">Début</span><input type="time" id="dashStart" step="300"></label><span aria-hidden="true">–</span><label><span class="sr">Fin</span><input type="time" id="dashEnd" step="300"></label>
-                  </span>
-                  <label class="dchip select hidden" id="dashCalWrap"><span class="sr">Agenda</span><select id="dashCal"></select></label>
-                  <label class="dchip select hidden" id="dashSubjectWrap"><span class="sr">Matière</span><select id="dashSubject"></select></label>
-                  <label class="dchip select hidden" id="dashProjectWrap"><span class="sr">Projet</span><select id="dashProject"></select></label>
-                  <button type="button" class="dchip toggle" id="dashImportant" aria-pressed="false">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21V4M6 4h10l-2 4 2 4H6"/></svg><span>Important</span>
-                  </button>
-                  <span class="dash-hint">Entrée pour ajouter · <kbd>Win</kbd> <kbd>H</kbd> pour dicter</span>
-                </div>
-                </div>
-              </form>
+              <div id="dashDay" class="c-page t-scroll" aria-busy="true"></div>
             </section>
 
-            <!-- les contrôles des trois semaines à venir, repérés dans les devoirs et l'agenda (lib/school.js) -->
-            <section class="dash-block tile t-exams hidden" id="dashExamsBlock" aria-labelledby="dashExamsTitle">
-              <div class="dash-block-head"><h2 id="dashExamsTitle">Contrôles</h2><span class="dash-count" id="dashExamsCount"></span></div>
-              <div id="dashExams" class="dash-exams tile-scroll"></div>
+            <section class="c-tile t-rev hidden" id="dashRev" aria-labelledby="dashRevTitle">
+              <div class="c-th"><h2 id="dashRevTitle">Réviser</h2></div>
+              <!-- le prochain contrôle, repéré dans les devoirs et l'agenda (lib/school.js) ; les autres dans le menu -->
+              <div class="exam" id="dashExamsBlock">
+                <div id="dashExam"></div>
+                <div class="exam-acts">
+                  <button type="button" class="c-b" id="dashExamPlan">Prévoir les révisions</button>
+                  <span class="exam-ok" id="dashExamOk" hidden></span>
+                  <button type="button" class="c-ib" id="dashExamMore" aria-haspopup="menu" aria-expanded="false" aria-label="Interroge-moi, créer des fiches, autres contrôles"></button>
+                </div>
+              </div>
+              <!-- les fiches de révision : ce qui attend aujourd'hui ; les paquets dans #dashDecks -->
+              <div class="fc" id="dashCardsBlock">
+                <span id="dashCardsCount"></span>
+                <button type="button" class="c-ib" id="dashDecksBtn" popovertarget="dashDecks" aria-haspopup="dialog" aria-label="Paquets de fiches" title="Paquets de fiches"></button>
+                <button type="button" class="c-b" id="dashCardsAll">Réviser</button>
+              </div>
             </section>
 
-            <div class="t-stack">
-              <!-- tâches et devoirs faits aujourd'hui sur ce qui est dû aujourd'hui ou en retard -->
-              <section id="dashRing" class="tile t-ring" aria-label="Fait aujourd'hui">
-                <svg class="ring" viewBox="0 0 100 100" aria-hidden="true"><circle class="ring-bg" cx="50" cy="50" r="40"/><circle class="ring-v" cx="50" cy="50" r="40"/></svg>
-                <div class="ring-tx">
-                  <strong><span id="dashRingDone">0</span><small>/<span id="dashRingTotal">0</span></small></strong>
-                  <span id="dashRingText">fait aujourd'hui</span>
-                </div>
-              </section>
-              <!-- les fiches de révision : ce qui attend aujourd'hui ; les paquets dans le volet #dashDecks -->
-              <section class="dash-block tile t-cards hidden" id="dashCardsBlock" aria-labelledby="dashCardsTitle">
-                <h2 id="dashCardsTitle" class="sr">Révisions</h2>
-                <span class="dash-count" id="dashCardsCount"></span>
-                <div class="t-cards-acts">
-                  <button type="button" class="cards-go" id="dashCardsAll">Réviser</button>
-                  <button type="button" class="cards-decks" id="dashDecksBtn" popovertarget="dashDecks" aria-haspopup="dialog">Paquets</button>
-                </div>
-              </section>
-            </div>
+            <section id="dashListsTile" class="c-tile t-list" aria-label="Devoirs, tâches, projets, à lire">
+              <div class="c-th"><div class="c-tabs" role="tablist" aria-label="Devoirs, tâches, projets, à lire">
+                <button type="button" role="tab" data-tab="hw" aria-selected="true">Devoirs<span class="c-num" id="dashHwCount"></span></button>
+                <button type="button" role="tab" data-tab="tasks" aria-selected="false">Tâches<span class="c-num" id="dashTasksCount"></span></button>
+                <button type="button" role="tab" data-tab="proj" aria-selected="false">Projets<span class="c-num" id="dashProjCount"></span></button>
+                <button type="button" role="tab" data-tab="read" aria-selected="false">À lire<span class="c-num" id="dashReadCount"></span></button>
+              </div></div>
+              <div class="c-page t-scroll" role="tabpanel" data-pane="hw" id="dashHomework"></div>
+              <div class="c-page t-scroll" role="tabpanel" data-pane="tasks" id="dashTasks" hidden></div>
+              <div class="t-scroll" role="tabpanel" data-pane="proj" hidden>
+                <div id="dashProjects"></div>
+                <button type="button" class="c-b text" id="dashNewProject">Nouveau projet</button>
+                <form id="dashProjectForm" class="new-proj hidden" autocomplete="off">
+                  <input id="dashProjectName" class="c-in" type="text" maxlength="80" placeholder="Nom du projet" aria-label="Nom du projet">
+                  <button type="submit" class="c-b main">Créer</button>
+                </form>
+              </div>
+              <!-- les pages gardées pour plus tard (lib/read-later.js) : les 5 plus récentes de « Lire plus tard/ » -->
+              <div class="c-page t-scroll" role="tabpanel" data-pane="read" id="dashRead" hidden></div>
+            </section>
 
-            <section class="dash-block tile t-week" aria-labelledby="dashWeekTitle">
-              <div class="dash-block-head">
-                <h2 id="dashWeekTitle">Les 7 prochains jours</h2>
-                <span id="stats" class="dash-stats"></span>
-                <div class="dash-nav">
-                  <button type="button" class="icon-btn small" id="dashPrev" title="Semaine précédente" aria-label="Semaine précédente"><svg viewBox="0 0 24 24"><path d="m14.5 6-6 6 6 6"/></svg></button>
-                  <button type="button" class="link-btn small" id="dashToday">Aujourd'hui</button>
-                  <button type="button" class="icon-btn small" id="dashNext" title="Semaine suivante" aria-label="Semaine suivante"><svg viewBox="0 0 24 24"><path d="m9.5 6 6 6-6 6"/></svg></button>
-                </div>
+            <section class="c-tile t-week" aria-labelledby="dashWeekTitle">
+              <div class="c-th" id="dashWeekHead">
+                <h2 id="dashWeekTitle">Les jours suivants</h2>
+                <button type="button" class="c-b text" id="dashToday" hidden>Aujourd'hui</button>
+                <button type="button" class="c-b text" data-action="weekly">Bilan de la semaine</button>
+                <button type="button" class="c-ib" id="dashPrev" title="Six jours avant" aria-label="Six jours avant"></button>
+                <button type="button" class="c-ib" id="dashNext" title="Six jours après" aria-label="Six jours après"></button>
               </div>
               <div id="dashWeek" class="week" aria-busy="true"></div>
               <div id="dashDayOpen" class="day-open" hidden></div>
             </section>
-
-            <div class="t-side">
-              <section id="dashListsTile" class="tile t-lists" aria-label="Devoirs et tâches">
-                <div class="tile-head"><div class="tile-tabs" role="tablist" aria-label="Devoirs et tâches">
-                  <button type="button" role="tab" data-tab="hw" aria-selected="true">Devoirs<span class="dash-count" id="dashHwCount"></span></button>
-                  <button type="button" role="tab" data-tab="tasks" aria-selected="false">Tâches<span class="dash-count" id="dashTasksCount"></span></button>
-                </div></div>
-                <div class="tile-panes">
-                  <div class="tile-scroll" role="tabpanel" data-pane="hw" id="dashHomework"></div>
-                  <div class="tile-scroll" role="tabpanel" data-pane="tasks" id="dashTasks"></div>
-                </div>
-              </section>
-              <section id="dashMoreTile" class="tile t-more" aria-label="Projets, à lire, dépenses">
-                <div class="tile-head"><div class="tile-tabs" role="tablist" aria-label="Projets, à lire, dépenses">
-                  <button type="button" role="tab" data-tab="proj" aria-selected="true">Projets</button>
-                  <button type="button" role="tab" data-tab="read" aria-selected="false" id="dashTabRead" class="hidden">À lire</button>
-                  <button type="button" role="tab" data-tab="money" aria-selected="false" id="dashTabMoney" class="hidden">Dépenses</button>
-                </div><button type="button" class="link-btn small" id="dashNewProject">Nouveau projet</button></div>
-                <div class="tile-panes">
-                  <div class="tile-scroll" role="tabpanel" data-pane="proj">
-                    <form id="dashProjectForm" class="dash-inline hidden" autocomplete="off">
-                      <input id="dashProjectName" type="text" maxlength="80" placeholder="Nom du projet" aria-label="Nom du projet">
-                      <button type="submit" class="btn-primary">Créer</button>
-                    </form>
-                    <div id="dashProjects"></div>
-                  </div>
-                  <!-- les pages gardées pour plus tard (lib/read-later.js) : les 5 plus récentes de « Lire plus tard/ » -->
-                  <section class="dash-block tile-scroll hidden" role="tabpanel" data-pane="read" id="dashReadBlock" aria-labelledby="dashReadTitle">
-                    <div class="dash-block-head"><h2 id="dashReadTitle" class="sr">À lire</h2><button type="button" class="link-btn small" data-action="read-later">Garder une page…</button></div>
-                    <div id="dashRead" class="dash-exams"></div>
-                  </section>
-                  <!-- les dépenses : un résumé ici, les deux blocs entiers dans #dashMoneyModal -->
-                  <div class="tile-scroll hidden" role="tabpanel" data-pane="money">
-                    <div id="dashMoneySum" class="dash-money"></div>
-                    <button type="button" class="btn-ghost small" id="dashMoneyOpen">Ouvrir</button>
-                  </div>
-                </div>
-              </section>
-            </div>
           </div>
 
-          <!-- les paquets de fiches, chacun avec son compte et « Réviser » (même style que le menu d'une tâche) -->
+          <!-- les paquets de fiches, chacun avec son compte, « Réviser » et « Mettre de côté » -->
           <div id="dashDecks" class="dash-pop dash-decks" popover>
-            <div id="dashCards" class="dash-exams"></div>
+            <div id="dashCards"></div>
             <p id="dashCardsAside" class="dash-aside hidden"></p>
           </div>
         </div>
-        <!-- changer l'échéance d'une tâche -->
-        <div id="dashPop" class="dash-pop" popover>
-          <div class="dash-pop-quick">
-            <button type="button" data-due="today">Aujourd'hui</button>
-            <button type="button" data-due="tomorrow">Demain</button>
-            <button type="button" data-due="saturday">Samedi</button>
-            <button type="button" data-due="monday">Lundi</button>
+        <!-- une tâche : la reporter, changer son texte, ouvrir sa note, la supprimer -->
+        <div id="dashPop" class="dash-pop" popover role="dialog" aria-labelledby="dashPopTitle">
+          <b id="dashPopTitle"></b>
+          <div id="dashPopMain">
+            <div class="dash-pop-quick" role="group" aria-label="Reporter">
+              <button type="button" data-due="today">Aujourd'hui</button>
+              <button type="button" data-due="tomorrow">Demain</button>
+              <button type="button" data-due="saturday">Samedi</button>
+              <button type="button" data-due="monday">Lundi</button>
+            </div>
+            <label class="dash-pop-date"><span>Autre date</span><input type="date" id="dashPopDate"></label>
+            <button type="button" class="dash-pop-line" data-due="none">Sans date</button>
+            <hr>
+            <button type="button" class="dash-pop-line" id="dashPopEdit">Modifier le texte</button>
+            <button type="button" class="dash-pop-line" id="dashPopOpen">Ouvrir la note</button>
+            <button type="button" class="dash-pop-line danger" id="dashPopRemove">Supprimer</button>
           </div>
-          <label class="dash-pop-date"><span>Autre date</span><input type="date" id="dashPopDate"></label>
-          <button type="button" class="dash-pop-line" data-due="none">Sans date</button>
-          <button type="button" class="dash-pop-line danger" data-due="remove" id="dashPopRemove">Supprimer la tâche</button>
+          <form id="dashPopForm" hidden novalidate>
+            <textarea class="c-in" id="dashPopText" rows="3" maxlength="1000" aria-label="Texte de la tâche"></textarea>
+            <p id="dashPopErr" role="alert"></p>
+            <div class="c-row"><button type="button" class="c-b text" id="dashPopBack">Retour</button><span class="c-grow"></span><button type="submit" class="c-b main" id="dashPopSave">Enregistrer</button></div>
+          </form>
         </div>
         <!-- un événement de la semaine : le déplacer ou le supprimer, sans passer par l'assistant -->
         <form id="evPop" class="dash-pop ev-pop" popover autocomplete="off" novalidate>
@@ -478,15 +569,16 @@
           <div class="bn-hint">Double-clic sur une étoile : ouvrir directement · clic sur un lien : voler vers l'étoile</div>
         </aside>
         <div class="graph-controls">
-          <input id="graphFilter" placeholder="Chercher une étoile…" autocomplete="off">
-          <label class="dchip"><input type="checkbox" id="gTags"><span>Tags</span></label>
-          <label class="dchip"><input type="checkbox" id="gGhosts"><span>Fantômes</span></label>
-          <label class="dchip"><input type="checkbox" id="gOrphans" checked><span>Isolées</span></label>
-          <label class="dchip"><input type="checkbox" id="gHubs" checked><span>Hubs</span></label>
-          <label class="dchip"><input type="checkbox" id="g3d" checked><span>3D</span></label>
-          <select id="gColor" class="hidden"><option value="folder">dossier</option></select>
-          <button id="gFit" class="icon-btn small" title="Recentrer">⊙</button>
-          <button id="gClose" class="icon-btn small" title="Fermer (Échap)">✕</button>
+          <input id="graphFilter" placeholder="Chercher une note…" aria-label="Chercher une note sur la carte" autocomplete="off">
+          <details id="gFilters" class="g-filters"><summary class="c-b">Filtres</summary><div role="group" aria-label="Filtres de la carte">
+            <label><input type="checkbox" class="c-ck" id="g3d" checked>En 3D</label>
+            <label><input type="checkbox" class="c-ck" id="gTags">Étiquettes</label>
+            <label><input type="checkbox" class="c-ck" id="gGhosts">Notes pas encore écrites</label>
+            <label><input type="checkbox" class="c-ck" id="gOrphans" checked>Notes sans lien</label>
+            <label><input type="checkbox" class="c-ck" id="gHubs" checked>Pages de sujet</label>
+          </div></details>
+          <button type="button" id="gFit" class="c-ib" title="Recentrer" aria-label="Recentrer la carte"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.500 9V4.500H9M15 4.500h4.500V9M19.500 15v4.500H15M9 19.500H4.500V15M10 12h4M12 10v4"/></svg></button>
+          <button type="button" id="gClose" class="c-ib" title="Fermer (Échap)" aria-label="Fermer la carte"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg></button>
         </div>
         <div id="graphScope" class="graph-scope"></div>
         <div id="graphLegend" class="legend"></div>
@@ -518,56 +610,57 @@
       </section>
     </main>
 
-    <aside class="sidebar right" id="rightPanel">
-      <div class="rp-tabs">
-        <button data-rp="links" class="active">Liens</button>
-        <button data-rp="ai">Assistant</button>
-      </div>
+    <aside class="sidebar right" id="rightPanel" aria-label="Assistant">
 
       <div id="rpLinks" class="rp-body">
-        <section><h4>Liens entrants <span id="blCount" class="count"></span></h4><div id="backlinks" class="link-list"></div></section>
-        <section><h4>Liens sortants <span id="olCount" class="count"></span></h4><div id="outlinks" class="link-list"></div></section>
+        <div class="rp-head"><b>Plan et liens</b><button type="button" class="head-btn" data-panel-close title="Fermer (Ctrl+L)" aria-label="Fermer"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg></button></div>
+        <section><h4>Dans cette note</h4><div id="outline" class="outline"></div></section>
+        <section><h4>Notes qui en parlent <span id="blCount" class="count"></span></h4><div id="backlinks" class="link-list"></div></section>
+        <section><h4>Notes citées <span id="olCount" class="count"></span></h4><div id="outlinks" class="link-list"></div></section>
         <section>
-          <h4>Constellation
-            <select id="localDepth" title="Profondeur"><option value="1">1</option><option value="2">2</option><option value="3">3</option></select>
+          <h4>Notes proches
+            <select id="localDepth" title="Jusqu'à combien de liens" aria-label="Jusqu'à combien de liens"><option value="1">1</option><option value="2">2</option><option value="3">3</option></select>
           </h4>
           <div id="localGraph" class="local-graph"></div>
         </section>
-        <section><h4>Plan</h4><div id="outline" class="outline"></div></section>
         <section><h4>Propriétés</h4><div id="props" class="props"></div></section>
       </div>
 
       <!-- AI chat: answers from the vault -->
       <div id="rpAI" class="rp-ai hidden">
         <div class="ai-head">
-          <span class="ai-title">Demander au cerveau</span>
-          <span id="aiEngine" class="ai-engine"></span>
-          <button id="aiProfile" class="head-btn" title="Mon profil : ce que l'assistant sait de moi (note Moi)"><svg viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.6"/><path d="M5 19.5c1.2-3.4 4-5 7-5s5.8 1.6 7 5"/></svg></button>
-          <button id="aiConvs" class="head-btn" title="Conversations : rouvrir ou chercher un échange" aria-label="Conversations" aria-expanded="false" aria-controls="aiChats"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4.5v3.3h3.3M12 8v4.2l2.8 1.8"/></svg></button>
-          <button id="aiNew" class="head-btn" title="Nouvelle conversation">＋</button>
-          <button id="aiSettings" class="head-btn" title="Clé API Anthropic" aria-label="Clé API Anthropic"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5"/></svg></button>
+          <button type="button" id="aiSetupBack" class="c-ib hidden" title="Revenir à la conversation" aria-label="Revenir à la conversation"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6.5 9 12l5.5 5.5"/></svg></button>
+          <h2 id="aiTitle" class="ai-title">Assistant</h2>
+          <button type="button" id="aiConvs" class="c-ib" title="Conversations : rouvrir ou chercher un échange" aria-label="Conversations" aria-expanded="false" aria-controls="aiChats"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4.5l3 2"/></svg></button>
+          <button type="button" id="aiNew" class="c-ib" title="Nouvelle conversation" aria-label="Nouvelle conversation"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 19.5l1.2-4.3L15.6 5.3a1.5 1.5 0 0 1 2.1 0l1 1a1.5 1.5 0 0 1 0 2.1l-9.9 9.9z"/></svg></button>
+          <button type="button" class="c-ib" data-panel-close title="Fermer l'assistant (Échap)" aria-label="Fermer l'assistant"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg></button>
         </div>
         <div id="aiChats" class="ai-chats hidden" role="region" aria-label="Conversations">
           <div class="ai-chats-head">
-            <input id="aiChatsQ" type="search" placeholder="Chercher dans mes conversations" aria-label="Chercher dans mes conversations" autocomplete="off">
-            <button id="aiChatsClose" class="head-btn" title="Revenir à la conversation" aria-label="Fermer la liste">✕</button>
+            <input id="aiChatsQ" class="c-in" type="search" placeholder="Chercher dans mes conversations" aria-label="Chercher dans mes conversations" autocomplete="off">
+            <button type="button" id="aiChatsClose" class="c-b text">Fermer</button>
           </div>
           <div id="aiChatsList" class="ai-chats-list"></div>
           <p class="ai-chats-note">Gardées sur ce PC, hors du dossier de notes.</p>
         </div>
-        <div id="aiLog" class="ai-log"></div>
+        <div id="aiFlow" class="ai-flow">
+          <div id="aiLog" class="ai-log" role="log" aria-live="polite" aria-label="Conversation"></div>
+          <div id="aiMore"></div>
+          <div id="aiAll" class="ai-all hidden"></div>
+          <div id="aiActions"></div>
+          <div id="aiSense" class="sense-card ai-sense hidden" aria-live="polite"></div>
+        </div>
         <div id="aiSetup" class="ai-setup hidden">
-          <div class="ai-setup-star"></div>
-          <b>Brancher Claude sur ton cerveau</b>
-          <p>Claude cherche, lit et relie tes notes pour répondre, en citant les notes utilisées. Connecte <b class="inline">ton propre compte Claude</b> (Pro, Max ou Team) : la connexion est propre à Cortex et séparée de tout autre Claude Code sur ce PC.</p>
+          <div id="aiIntro"><h3>Brancher Claude sur ton cerveau</h3>
+          <p>Claude cherche, lit et relie tes notes pour répondre, en citant les notes utilisées. Connecte <b>ton propre compte Claude</b> (Pro, Max ou Team) : la connexion est propre à Cortex et séparée de tout autre Claude Code sur ce PC.</p></div>
 
           <div id="aiAccountBox" class="ai-account">
             <div id="aiAccountState" class="ai-account-state"></div>
-            <button id="aiLogin" class="btn-primary ai-login">Se connecter avec Claude</button>
+            <span id="aiEngine" class="ai-engine"></span>
+            <button id="aiLogin" class="c-b main ai-login">Se connecter avec Claude</button>
             <div id="aiLoginHint" class="ai-hint">La connexion s'ouvre dans le terminal de Cortex : suis le lien dans le navigateur, puis reviens ici.</div>
-            <button id="aiLogout" class="link-btn hidden">Se déconnecter de Claude</button>
+            <button id="aiLogout" class="c-b text hidden">Se déconnecter de Claude</button>
           </div>
-
           <details class="ai-api">
             <summary>Utiliser une clé API à la place</summary>
             <p>Facturé à l'usage sur console.anthropic.com. La clé est chiffrée par le système (Windows) et reste sur ce PC.</p>
@@ -578,6 +671,17 @@
             <button id="aiKeyClear" class="link-btn hidden">Supprimer la clé enregistrée</button>
             <a href="#" id="aiConsole" class="ai-hint">Créer une clé sur console.anthropic.com</a>
           </details>
+          <div id="aiProfileBox" class="ai-me">
+            <h3>Ton profil</h3>
+            <p>Ta note « Moi » dit à l'assistant ce que tu sais faire, tes projets et tes objectifs : il s'en sert pour te répondre. Il propose des ajouts, tu décides.</p>
+            <button type="button" id="aiProfileWait" class="c-b hidden"></button>
+            <div class="ai-me-acts"><button type="button" id="aiProfile" class="c-b">Ouvrir mon profil</button></div>
+            <div id="aiProfileActs" class="ai-me-acts">
+              <button type="button" id="aiProfileTalk" class="c-b" title="L'assistant te pose des questions sur ce qui manque à ton profil et note tes réponses">Compléter mon profil</button>
+              <button type="button" id="aiProfileBrain" class="c-b" title="L'assistant relit tes notes, tes mails, ton agenda et ton Google Drive, et propose ce qu'il y apprend sur toi : tu acceptes ou non chaque ligne">Déduire de mon cerveau</button>
+              <button type="button" id="aiProfileCheck" class="c-b" title="Claude relit ton profil et ses fiches : doublons, contradictions, lignes dépassées. Il propose chaque correction, tu acceptes ou non.">Vérifier mon profil</button>
+            </div>
+          </div>
           <details class="ai-api" id="aiWebBox">
             <summary>Recherche web</summary>
             <label class="ai-web-toggle"><input type="checkbox" id="aiWebOn"> L'assistant peut chercher sur le web (compte Claude)</label>
@@ -615,46 +719,42 @@
             <div id="aiLearnBar" class="learn-bar hidden"><i></i></div>
             <details id="aiLearnReadBox" class="ai-deduce-read"><summary>Voir les documents déjà lus</summary><div id="aiLearnRead" class="ai-journal"></div></details>
           </details>
-          <div id="aiSetupMsg" class="ai-setup-msg"></div>
+          <div id="aiSetupMsg" class="ai-setup-msg" role="status"></div>
         </div>
-        <div id="aiSort" class="ai-psugg ai-sort hidden" aria-live="polite"></div>
-        <div id="aiProfileSugg" class="ai-psugg hidden" aria-live="polite"></div>
-        <div id="aiMailSugg" class="ai-psugg hidden" aria-live="polite"></div>
-        <div id="aiActions" class="ai-psugg hidden" aria-live="polite"></div>
-        <div id="aiSense" class="sense-card ai-sense hidden" aria-live="polite"></div>
         <div class="ai-compose" id="aiCompose">
           <div id="aiCtx" class="ai-ctx"></div>
           <div class="ai-input-wrap">
-            <textarea id="aiInput" rows="1" placeholder="Pose une question à tes notes…"></textarea>
-            <button id="aiSend" class="ai-send" title="Envoyer (Entrée)"><svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
-          </div>
-          <div class="ai-foot">
-            <button id="aiModelBtn" class="ai-model-btn" title="Choisir le modèle et l'effort" aria-haspopup="menu" aria-expanded="false"><span id="aiModelName"></span><span id="aiEffortName" class="ai-model-effort"></span><svg viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/></svg></button>
-            <div id="aiModelMenu" class="ai-model-menu hidden" role="menu"></div>
+            <textarea id="aiInput" rows="1" placeholder="Demande à l'assistant" aria-label="Ta question"></textarea>
+            <div class="ai-foot">
+              <button type="button" id="aiClip" class="c-ib" title="Joindre la note ou le mail ouvert" aria-label="Joindre la note ou le mail ouvert" aria-pressed="true" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 11.6l-7.4 7.4a4.6 4.6 0 0 1-6.5-6.5l7.8-7.8a3 3 0 0 1 4.3 4.3l-7.8 7.8a1.5 1.5 0 0 1-2.2-2.2l7.1-7.1"/></svg></button>
+              <button type="button" id="aiModelBtn" class="ai-model-btn" title="Choisir le modèle et l'effort" aria-haspopup="menu" aria-expanded="false"><span id="aiModelName"></span><span id="aiEffortName" class="ai-model-effort"></span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 9.5 12 15l5.5-5.5"/></svg></button>
+              <button type="button" id="aiSettings" class="c-ib" title="Réglages de l'assistant : compte, web, ce qu'il apprend, ton profil" aria-label="Réglages de l'assistant"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7.5h9M17 7.5h3M4 16.5h3M11 16.5h9M15 5v5M9 14v5"/></svg></button>
+              <span class="c-grow"></span>
+              <button type="button" id="aiSend" class="ai-send" title="Envoyer (Entrée)" aria-label="Envoyer"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+              <div id="aiModelMenu" class="ai-model-menu hidden" role="menu"></div>
+            </div>
           </div>
         </div>
       </div>
     </aside>
   </div>
 
-  <!-- quick switcher -->
-  <div id="switcher" class="modal hidden">
-    <div class="modal-box switcher-box">
-      <input id="switcherInput" placeholder="Note ou dossier…  (Entrée : ouvrir · dossier = l'afficher seul)" autocomplete="off">
-      <div id="switcherList" class="switcher-list"></div>
-    </div>
+  <!-- le bouton ＋ : la case unique (public/add-box.js) par-dessus l'écran en cours -->
+  <div id="addModal" class="modal hidden">
+    <div class="add-sheet c-seyes c-on-ink" role="dialog" aria-modal="true" aria-label="Ajouter"><div id="addBox"></div></div>
   </div>
 
-  <!-- "Dossiers branchés": OneDrive, Google Drive, disks and folders plugged into the brain -->
-  <div id="volModal" class="modal acc-modal hidden">
-    <div class="acc-box" role="dialog" aria-labelledby="volHeading">
-      <div class="hist-head"><h3 id="volHeading">Dossiers branchés</h3><button class="icon-btn small" data-close title="Fermer (Échap)">✕</button></div>
-      <div class="acc-body">
-        <div class="vol-pc"><span>Ce PC : <b id="volPcName">…</b></span><button id="volPcRename" class="btn-ghost small" title="Le nom qui s'affiche sur tes autres PC">Renommer</button><span id="volPcOthers" class="vol-pc-others"></span></div>
-        <p class="vol-intro">Coche ce que Cortex peut lire. Les fichiers restent où ils sont : rien n'est copié ni envoyé. Notes, PDF, Word, Excel, PowerPoint… sont trouvables et lisibles par l'assistant. Les fichiers OneDrive / Google Drive « en ligne uniquement » ne sont pas téléchargés sans ton accord.</p>
-        <div id="volList" class="vol-list"></div>
-        <div class="vol-foot"><button id="volPick" class="btn-ghost small">Choisir un autre dossier…</button><span id="volBusy" class="vol-busy"></span></div>
+  <!-- Rechercher : Ctrl+P, Ctrl+Maj+F, la barre du haut (public/app/switcher.js) -->
+  <div id="switcher" class="modal hidden">
+    <div class="sw-sheet" role="dialog" aria-modal="true" aria-label="Rechercher">
+      <div class="sw-top"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 4.5a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM15 15l5 5"/></svg><input id="switcherInput" type="text" role="combobox" aria-expanded="true" aria-controls="switcherList" aria-autocomplete="list" placeholder="Une note, un mail, un rendez-vous, une commande" aria-label="Rechercher" autocomplete="off" spellcheck="false"><i id="swSpin" class="c-spin hidden"></i><kbd>Échap</kbd></div>
+      <div class="sw-filters" id="swFilters" role="group" aria-label="Filtres"></div>
+      <div class="sw-scroll">
+        <div id="switcherList" role="listbox" aria-label="Résultats"></div>
+        <div id="swMsg"></div>
+        <details id="swTips" class="sw-tips"><summary>Chercher plus précisément</summary><div></div></details>
       </div>
+      <p id="swSay" class="c-sr" role="status"></p>
     </div>
   </div>
 
@@ -663,29 +763,6 @@
     <div class="acc-box cf-box" role="dialog" aria-labelledby="cfHeading">
       <div class="hist-head"><h3 id="cfHeading">Conflits OneDrive</h3><button class="icon-btn small" data-close title="Fermer (Échap)">✕</button></div>
       <div class="acc-body" id="cfBody"></div>
-    </div>
-  </div>
-
-  <!-- connected accounts: mail and calendars -->
-  <div id="accModal" class="modal acc-modal hidden">
-    <div class="acc-box" role="dialog" aria-labelledby="accHeading">
-      <div class="hist-head"><h3 id="accHeading">Comptes : mails, agendas, Google Drive</h3><button class="icon-btn small" data-close title="Fermer (Échap)">✕</button></div>
-      <div class="acc-body">
-        <div id="accShare" class="acc-share"></div>
-        <div id="accList" class="acc-list"></div>
-        <div id="accFav" class="acc-share acc-fav hidden"></div>
-        <div id="accSpend" class="acc-share acc-spend"></div>
-        <div id="accTricount" class="acc-share acc-spend hidden"></div>
-        <div class="acc-add" id="accAdd">
-          <button type="button" class="acc-add-open" id="accAddOpen">＋ Ajouter un compte</button>
-          <div class="acc-add-title">Ajouter un compte</div>
-          <div class="seg acc-types" id="accTypes">
-            <button data-acc="gmail">Gmail</button><button data-acc="outlook">Outlook / Hotmail</button><button data-acc="gall">Google (mails, agenda, Drive)</button><button data-acc="icloud">iCloud Calendrier</button><button data-acc="school">École</button>
-          </div>
-          <form id="accForm" class="acc-form" autocomplete="off"></form>
-          <details class="acc-privacy"><summary>Où sont gardées mes données ?</summary><p>Mails et agendas sont téléchargés sur chaque PC, hors de ton dossier de notes : <code id="accDataDir">%USERPROFILE%\.cortex\data</code>. <span id="accSecrets">Mots de passe et liens privés chiffrés par Windows</span> ; partagés entre tes PC, ils ne sont lisibles qu'avec ton mot de passe Cortex. Dans un agenda, rien ne change sans ton clic sur une carte de l'assistant. De Google Drive, seule la liste des fichiers est gardée : leur contenu reste chez Google. Claude ne voit que ce que l'assistant lit pour te répondre.</p></details>
-        </div>
-      </div>
     </div>
   </div>
 
@@ -762,17 +839,6 @@
     </form>
   </div>
 
-  <!-- vault manager (Obsidian "Manage vaults" style) -->
-  <div id="remoteBox" class="modal vm-modal hidden">
-    <div class="remote-box">
-      <h3>Accès à distance</h3>
-      <p class="remote-help">Ouvre ton Cortex depuis ton téléphone ou un autre PC, avec ton <b>mot de passe Cortex</b> (le même que pour retrouver tes comptes sur tes autres PC ; s'il n'existe pas encore, celui que tu tapes ici le crée). Conseillé : <b>Tailscale</b> sur ce PC et sur l'appareil, puis <code>tailscale serve 4747</code> ici ; tu ouvres ensuite l'adresse https de ce PC dans le navigateur. Le terminal reste bloqué à distance.</p>
-      <div id="remoteState" class="remote-state"></div>
-      <label class="remote-row"><input type="checkbox" id="remoteOn"> Autoriser l'accès depuis un autre appareil</label>
-      <div class="remote-row"><input type="password" id="remotePw" placeholder="Ton mot de passe Cortex" autocomplete="new-password"><button id="remotePwSave" class="btn-ghost small">Enregistrer</button></div>
-      <div class="remote-row end"><button id="remoteClose" class="btn-ghost small">Fermer</button></div>
-    </div>
-  </div>
   <!-- flashcards: a review, one card at a time, the answer then « À revoir / Difficile / Bien / Facile » (public/app/flashcards.js) -->
   <div id="fcModal" class="modal acc-modal hidden">
     <div class="acc-box fc-box" role="dialog" aria-labelledby="fcHeading">
@@ -799,41 +865,6 @@
       <div class="acc-body"><div id="spendAddBody"></div></div>
     </div>
   </div>
-  <!-- l'accueil : les dépenses entières (public/app/spending.js, dashboard.js), ouvertes par « Ouvrir » de la tuile Dépenses -->
-  <div id="dashMoneyModal" class="modal acc-modal hidden">
-    <div class="acc-box dash-modal-box" role="dialog" aria-labelledby="dashMoneyHeading">
-      <div class="hist-head"><h3 id="dashMoneyHeading">Dépenses</h3><button class="icon-btn small" data-close title="Fermer (Échap)" aria-label="Fermer">✕</button></div>
-      <div class="acc-body dash-modal-body">
-        <!-- les dépenses des mails, ajoutées à l'appli Mes Dépenses au clic (lib/spending.js, public/spending-view.js) -->
-        <section class="dash-block hidden" id="dashSpendBlock" aria-labelledby="dashSpendTitle">
-          <div class="dash-block-head"><h2 id="dashSpendTitle">Dépenses trouvées dans tes mails</h2><span class="dash-count" id="dashSpendCount"></span><button type="button" class="link-btn small" id="dashSpendScan" title="Relire tous les mails et Mes Dépenses : ce que tu as ignoré reste ignoré">Relire mes mails</button></div>
-          <div id="dashSpendErr" class="ai-hint hidden"></div>
-          <div id="dashSpend" class="sp-list"></div>
-          <button type="button" class="link-btn small hidden" id="dashSpendMore"></button>
-          <button type="button" class="link-btn small hidden" id="dashSpendOld"></button>
-          <details id="dashSpendLikely" class="sp-likely hidden"><summary></summary><div class="sp-list" id="dashSpendLikelyList"></div></details>
-          <div class="ai-hint">Commandes, factures et reçus de tes mails. Rien ne part dans Mes Dépenses sans ton clic ; une dépense qui ressemble à une autre de Mes Dépenses est mise à part, et la carte dit pourquoi.</div>
-        </section>
-        <!-- les dépenses de Tricount, lues seulement (lib/tricount.js, lib/tricount-cards.js, public/app/tricount.js) -->
-        <section class="dash-block hidden" id="dashTriBlock" aria-labelledby="dashTriTitle">
-          <div class="dash-block-head"><h2 id="dashTriTitle">Dépenses de Tricount</h2><span class="dash-count" id="dashTriCount"></span><button type="button" class="link-btn small" id="dashTriScan" title="Relire tes tricounts et Mes Dépenses">Relire</button></div>
-          <div id="dashTriErr" class="ai-hint hidden"></div>
-          <div id="dashTriChanges" class="sp-list"></div>
-          <div id="dashTri" class="sp-list"></div>
-          <button type="button" class="link-btn small hidden" id="dashTriOld"></button>
-          <details id="dashTriLikely" class="sp-likely hidden"><summary></summary><div class="sp-list"></div></details>
-          <details id="dashTriApart" class="sp-likely hidden"><summary></summary><div class="sp-list"></div></details>
-          <div class="ai-hint" id="dashTriNotes"></div>
-        </section>
-        <!-- les factures qui reviennent, trouvées dans les mails (lib/expenses.js) -->
-        <section class="dash-block hidden" id="dashExpBlock" aria-labelledby="dashExpTitle">
-          <div class="dash-block-head"><h2 id="dashExpTitle">Mes dépenses récurrentes</h2><span class="dash-count" id="dashExpCount"></span><button type="button" class="link-btn small hidden" id="dashExpRead" title="Cortex lit dans ta boîte mail les PDF joints (avis de loyer…) pour en tirer le montant ; rien d'autre n'est gardé">Lire les montants des PDF</button></div>
-          <div id="dashExp" class="dash-exams"></div>
-          <div class="ai-hint">Trouvées dans tes mails sur ce PC : factures et reçus qui reviennent chaque mois, trimestre ou année.</div>
-        </section>
-      </div>
-    </div>
-  </div>
   <!-- l'accueil : « Apprendre de tes dossiers » entier (public/app/ai-settings.js), ouvert par « Voir » de sa bande -->
   <div id="dashLearnModal" class="modal acc-modal hidden">
     <div class="acc-box dash-modal-box" role="dialog" aria-labelledby="dashLearnHeading">
@@ -858,16 +889,6 @@
         <div id="trashList" class="trash-list"></div>
       </div>
       <div class="trash-foot"><span id="trashCount"></span><button type="button" id="trashEmpty" class="btn-ghost small danger">Vider la corbeille</button></div>
-    </div>
-  </div>
-  <!-- le carnet de santé (public/app/health.js, GET /api/health) : ce qui marche, ce qui est à réparer -->
-  <div id="healthModal" class="modal acc-modal hidden">
-    <div class="acc-box health-box" role="dialog" aria-labelledby="healthHeading">
-      <div class="hist-head"><h3 id="healthHeading">Santé de Cortex</h3><button class="icon-btn small" data-close title="Fermer (Échap)" aria-label="Fermer">✕</button></div>
-      <div class="acc-body">
-        <p id="healthSummary" class="health-summary" aria-live="polite"></p>
-        <div id="healthList"></div>
-      </div>
     </div>
   </div>
   <!-- « Mise à jour » d'un Cortex lancé depuis le code (public/app/self-update.js, lib/self-update.js) : git pull au clic -->
@@ -910,114 +931,11 @@
       </div>
     </div>
   </div>
-  <!-- help: where things are, how to write a note, shortcuts (rail button « Aide », F1) -->
-  <div id="prefsModal" class="modal acc-modal hidden">
-    <div class="acc-box prefs-box" role="dialog" aria-labelledby="prefsHeading">
-      <div class="hist-head"><h3 id="prefsHeading">Réglages</h3><button class="icon-btn small" data-close title="Fermer (Échap)" aria-label="Fermer">✕</button></div>
-      <div class="acc-body" id="prefsBody">
-        <p class="prefs-help">Les réglages de ce PC. Ceux de l'assistant sont dans son panneau, ceux des comptes dans Comptes.</p>
-
-        <!-- Apparence : thème clair ou sombre -->
-        <section class="prefs-sec" id="prefsAppearance" hidden></section>
-
-        <!-- Rappels : notifications de ce PC -->
-        <section class="prefs-sec" id="prefsReminders" hidden></section>
-
-        <!-- Près de l'horloge : icône, démarrage avec Windows, raccourci de la saisie rapide (application seulement) -->
-        <section class="prefs-sec" id="prefsTray" hidden></section>
-
-        <!-- Mises à jour de l'application -->
-        <section class="prefs-sec" id="prefsUpdates" hidden></section>
-
-        <!-- Mes PC : ceux qui envoient leurs fichiers et leurs mails à ce Cortex (public/app/pcs.js) -->
-        <section class="prefs-sec" id="prefsPcs" hidden></section>
-
-        <!-- Reconnaissance du texte : PDF scannés et images (public/app/ocr.js) -->
-        <section class="prefs-sec" id="prefsOcr" hidden></section>
-
-        <p class="prefs-help" id="prefsEmpty">Rien à régler pour l'instant.</p>
-      </div>
-    </div>
-  </div>
-  <div id="helpModal" class="modal acc-modal hidden">
-    <div class="acc-box" role="dialog" aria-labelledby="helpHeading">
-      <div class="hist-head"><h3 id="helpHeading">Aide</h3><button class="icon-btn small" data-close title="Fermer (Échap)" aria-label="Fermer">✕</button></div>
-      <div class="acc-body help-cols">
-        <div>
-          <h4>Où trouver quoi</h4>
-          <ul class="help-list">
-            <li><b>Aujourd'hui</b> : ta journée et ta semaine, avec tes tâches, tes devoirs, ton agenda et tes projets.</li>
-            <li><b>Notes</b> : tes notes, et les dossiers que tu as branchés (OneDrive, disques).</li>
-            <li><b>Recherche</b> : un mot, une « phrase exacte » ou un #tag. Le bouton « ≈ Sens » retrouve une note par son sujet.</li>
-            <li><b>Journal</b> : une note par jour, et ce que tu as modifié ce jour-là.</li>
-            <li><b>Comptes</b> : tes mails et tes agendas (Gmail, Outlook, iCloud).</li>
-            <li><b>Récents</b> : les dernières notes ouvertes.</li>
-            <li><b>Carte</b> : tes notes comme des étoiles, reliées par leurs liens.</li>
-            <li><b>Assistant</b> : pose une question à tes notes. Il propose, c'est toi qui valides.</li>
-            <li><b>Corbeille</b> (menu du dossier de notes, en bas à gauche) : ce que tu as supprimé, avec « Remettre à sa place ».</li>
-          </ul>
-          <h4>Écrire une note</h4>
-          <ul class="help-list">
-            <li><code>[[Nom d'une note]]</code> crée un lien vers cette note.</li>
-            <li><code>#sujet</code> pose un tag, pour retrouver les notes d'un même sujet.</li>
-            <li><code>- [ ] à faire</code> crée une tâche : elle apparaît dans Aujourd'hui.</li>
-            <li>Une image se colle avec <kbd>Ctrl</kbd> <kbd>V</kbd>. Tout est enregistré tout seul.</li>
-          </ul>
-        </div>
-        <div>
-          <h4>Raccourcis</h4>
-          <dl class="help-keys">
-          <dt><kbd>Ctrl</kbd> <kbd>P</kbd></dt><dd>Aller à une note</dd>
-          <dt><kbd>Ctrl</kbd> <kbd>N</kbd></dt><dd>Nouvelle note</dd>
-          <dt><kbd>Ctrl</kbd> <kbd>J</kbd></dt><dd>Journal du jour</dd>
-          <dt><kbd>Ctrl</kbd> <kbd>E</kbd></dt><dd>Écrire, lire, ou les deux</dd>
-          <dt><kbd>Ctrl</kbd> <kbd>L</kbd></dt><dd>Liens et assistant</dd>
-          <dt><kbd>Ctrl</kbd> <kbd>G</kbd></dt><dd>Carte du cerveau</dd>
-          <dt><kbd>Ctrl</kbd> <kbd>W</kbd></dt><dd>Fermer l'onglet</dd>
-          <dt><kbd>Ctrl</kbd> <kbd>Tab</kbd></dt><dd>Onglet suivant</dd>
-          <dt><kbd>Ctrl</kbd> <kbd>Maj</kbd> <kbd>T</kbd></dt><dd>Rouvrir l'onglet fermé</dd>
-          <dt><kbd>Ctrl</kbd> <kbd>clic</kbd></dt><dd>Ouvrir à côté</dd>
-          <dt><kbd>Ctrl</kbd> <kbd>Maj</kbd> <kbd>D</kbd></dt><dd>Aujourd'hui</dd>
-          <dt><kbd>Ctrl</kbd> <kbd>Maj</kbd> <kbd>E</kbd></dt><dd>Notes</dd>
-          <dt><kbd>Ctrl</kbd> <kbd>Maj</kbd> <kbd>F</kbd></dt><dd>Recherche</dd>
-          <dt><kbd>Ctrl</kbd> <kbd>Maj</kbd> <kbd>A</kbd></dt><dd>Assistant</dd>
-          <dt><kbd>Ctrl</kbd> <kbd>Maj</kbd> <kbd>H</kbd></dt><dd>Historique d'une note</dd>
-          <dt><kbd>F1</kbd></dt><dd>Cette aide</dd>
-          </dl>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <div id="vaultManager" class="modal vm-modal hidden">
-    <div class="vm-box">
-      <div class="vm-left">
-        <div class="vm-left-head">Dossiers de notes</div>
-        <div id="vmVaults" class="vm-vaults"></div>
-      </div>
-      <div class="vm-right">
-        <button class="vm-close head-btn" data-close title="Fermer">✕</button>
-        <div class="vm-brand"><span class="vm-star"></span><div><b>Cortex</b><small id="vmCurrent"></small></div></div>
-
-        <div class="vm-row">
-          <div><b>Ouvrir un autre dossier de notes</b><small>Choisis un dossier de notes Markdown : Cortex l'ouvre à la place de celui-ci.</small></div>
-          <button id="vmOpen" class="btn-primary">Ouvrir</button>
-        </div>
-        <div class="vm-row">
-          <div><b>Brancher un dossier au cerveau</b><small>Le dossier reste à sa place : ses notes apparaissent dans la recherche, sur la carte et pour l'assistant.</small></div>
-          <button id="vmAdd" class="btn-ghost">Brancher</button>
-        </div>
-
-        <div class="vm-section">Dossiers branchés</div>
-        <div id="vmMounts" class="vm-mounts"></div>
-        <div id="vmHint" class="vm-hint"></div>
-      </div>
-    </div>
-  </div>
 
   <div id="autocomplete" class="autocomplete hidden"></div>
-  <div id="ctxMenu" class="ctx hidden"></div>
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+  <div id="mailUndo" class="c-say" hidden><span id="mailUndoText" class="c-grow" role="status"></span><button type="button" class="c-b">Annuler</button></div>
+  <div id="mailSaid" class="c-sr" role="status"></div>
 
   <script src="/vendor/marked.js"></script>
   <script src="/vendor/purify.js"></script>
@@ -1031,6 +949,7 @@
   <script type="module" src="/brain3d.js"></script>
   <script src="/safe-html.js"></script>
   <script src="/errors.js"></script>
+  <script src="/icons.js"></script>
   <script src="/task-parse.js"></script>
   <script src="/added.js"></script>
   <script src="/school.js"></script>
@@ -1038,14 +957,21 @@
   <script src="/review.js"></script>
   <script src="/query-view.js"></script>
   <script src="/mail-view.js"></script>
+  <script src="/search-view.js"></script>
   <script src="/health-view.js"></script>
   <script src="/sheet-calc.js"></script>
   <script src="/tabs.js"></script>
+  <script src="/note-merge.js"></script>
+  <script src="/note-view.js"></script>
   <script src="/journal-cal.js"></script>
   <script src="/dash-time.js"></script>
+  <script src="/pile.js"></script>
   <script src="/spending-view.js"></script>
+  <script src="/pending-view.js"></script>
   <script src="/spend-parse.js"></script>
   <script src="/spend-add.js"></script>
+  <script src="/add-parse.js"></script>
+  <script src="/add-box.js"></script>
   <script src="/app/core.js"></script>
   <script src="/app/explorer.js"></script>
   <script src="/app/journal.js"></script>
@@ -1085,12 +1011,15 @@
   <script src="/app/pcs.js"></script>
   <script src="/app/ocr.js"></script>
   <script src="/app/review.js"></script>
+  <script src="/app/screens.js"></script>
   <script src="/app/spending.js"></script>
   <script src="/app/tricount.js"></script>
+  <script src="/app/notes-menus.js"></script>
+  <script src="/app/pending.js"></script>
+  <script src="/app/mails.js"></script>
   <script src="/app/boot.js"></script>
   <script src="/office-edit.js"></script>
   <script src="/sheet-grid.js"></script>
   <script src="/dashboard.js"></script>
-  <script src="/dash-motion.js"></script>
 </body>
 </html>

@@ -1,7 +1,8 @@
 /* Thème de l'interface : « Sombre » (par défaut), « Clair » ou « Comme le système ».
    The choice is a setting of this PC (localStorage of the page, key cortexTheme), never of the notes folder: nothing
    goes in the vault. Loaded in the <head> of index.html, before the stylesheet is used, so the first paint already
-   has the right colors; then <html data-theme="dark|light"> picks the palette of public/style.css.
+   has the right colors; then <html data-theme="dark|light"> picks the palette of public/css/tokens.css. A page that must follow the system until
+   something is chosen says so: <html data-theme-first="system"> (the phone).
    « Comme le système » follows prefers-color-scheme live. Printing always uses the light theme, and the user's own
    theme comes back after it. In the application (Electron), the choice goes to the main process too
    (window.cortexApp.setTheme → nativeTheme.themeSource), for the title bar, the scrollbars and the native menus.
@@ -11,8 +12,9 @@
   const CHOICES = ['dark', 'light', 'system'];
   const LABELS = { dark: 'Sombre', light: 'Clair', system: 'Comme le système' };
   const KEY = 'cortexTheme';
-  // --bg of each palette of public/style.css (checked by test_theme): the window of the application before the page
-  const BG = { dark: '#000000', light: '#ffffff' };
+  // --st-app of each palette of public/css/tokens.css (checked by test_theme): the window of the application before the
+  // page, the bar of the browser or of the phone
+  const BG = { dark: '#15122a', light: '#ebe9f5' };
   const norm = (c) => (CHOICES.includes(c) ? c : 'dark');
   const resolve = (choice, systemDark) => {
     const c = norm(choice);
@@ -22,9 +24,10 @@
   if (typeof module === 'object' && module.exports) { module.exports = shared; return; }
 
   const root = document.documentElement;
+  const first = norm(root.dataset.themeFirst); // until something is chosen on this PC or phone
   const mq = typeof matchMedia === 'function' ? matchMedia('(prefers-color-scheme: dark)') : null;
   let printing = false;
-  const read = () => { try { return norm(localStorage.getItem(KEY)); } catch { return 'dark'; } };
+  const read = () => { try { return norm(localStorage.getItem(KEY) || first); } catch { return first; } };
   let choice = read();
   const current = () => resolve(choice, mq ? mq.matches : true);
 

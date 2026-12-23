@@ -199,7 +199,8 @@ const skip = (why) => {
     page.on('request', (r) => { if (!r.url().startsWith(srv.url) && !r.url().startsWith('data:')) errors.push('requête : ' + r.url()); });
     await page.goto(srv.url + '/', { waitUntil: 'load' });
     await page.waitForFunction(() => typeof renderJournal === 'function' && state.notes.length > 0);
-    await page.click('.act[data-view="journal"]');
+    await page.click('#actNotes');
+    await page.click('#sideTabs [data-side="journal"]');
     await page.evaluate(() => { calState.month = '2026-12'; calState.sel = '2026-12-08'; renderJournal(); });
     await page.waitForSelector('#calGrid [data-day="2026-12-15"] .mk.ex');
     const cell = (day) => page.$eval(`#calGrid [data-day="${day}"]`, (b) => ({ cls: b.className, label: b.getAttribute('aria-label'), marks: [...b.querySelectorAll('.mk')].map((i) => i.className) }));
@@ -284,8 +285,8 @@ const skip = (why) => {
     m.on('pageerror', (e) => errors.push('téléphone : ' + e.message));
     await m.goto(srv.url + '/m.html', { waitUntil: 'load' });
     await m.click('#today');
-    await m.waitForSelector('#day [data-month]');
-    await m.click('#day [data-month]');
+    await m.click('#more');
+    await m.click('#monthBtn');
     await m.waitForSelector('#dmonth .dmgrid button');
     // the next month and back
     const label = (t) => m.waitForFunction((x) => document.querySelector('#dmonth .dmnav b')?.textContent === x, t);

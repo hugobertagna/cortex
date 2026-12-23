@@ -1,0 +1,57 @@
+/* Le cadre du téléphone (public/m/core.js) : l'en-tête, la case, les onglets et ＋, les feuilles et les pages. Dessin :
+   docs/refonte/DESIGN.md, « Téléphone ». Tout ce qui se touche fait 44 px au moins, un champ 16 px (sinon Safari zoome). */
+:where(button, a, input, textarea, select, summary):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.c-on-ink :focus-visible { outline-color: var(--on-ink); }
+/* un titre reçoit le focus quand l'écran change, pour le lecteur d'écran : ce n'est pas une commande */
+:is(#title, #convsTitle, #ntitle, #rtitle, .panel h2):focus { outline: none; /* rien à y faire au clavier */ }
+.grow { flex: 1; min-width: 0; }
+.i { flex: none; width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+
+#top { flex: none; display: flex; align-items: flex-start; gap: 2px; padding: calc(12px + env(safe-area-inset-top)) 8px 6px 18px; }
+#top h1 { margin: 0; font: 600 28px/44px var(--num); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#top.c-seyes { padding-top: calc(16px + env(safe-area-inset-top)); padding-bottom: 14px; color: var(--on-ink); }
+#top.c-seyes h1 { font-size: min(33px, 8.4vw); line-height: 1.12; letter-spacing: -.01em; white-space: normal; } #top.c-seyes h1 span { font-weight: 300; white-space: nowrap; } /* le jour en entier : à la ligne plutôt que coupé */
+#top.c-seyes .icon { color: var(--on-ink); margin-top: -4px; }
+#sub { margin: 5px 0 0; font-size: 15px; line-height: 1.35; color: var(--on-ink2); } #sub b { color: var(--on-ink); }
+#more .i { stroke-width: 3.2; }
+.bar { flex: none; display: flex; align-items: center; gap: 4px; padding: calc(8px + env(safe-area-inset-top)) 8px 6px 6px; } .bar h2 { flex: 1; min-width: 0; margin: 0; font-size: 17px; }
+#convs .bar { margin: 0 -14px; }
+
+/* la case : l'assistant en bas, une note en haut de Notes */
+#f { flex: none; display: flex; align-items: flex-end; margin: 6px 12px 10px; padding: 4px 4px 4px 14px; border-radius: 18px; border: 1px solid var(--line2); background: var(--card); }
+#f:has(#q:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }
+#nbox #f { margin: 0 0 10px; }
+#q { order: -1; flex: 1; min-width: 0; min-height: 44px; max-height: min(140px, 32dvh); /* couché, clavier ouvert : le bouton reste */ margin: 0; padding: 10px 0; resize: none; border: 0; background: none; color: var(--fg); font: inherit; scrollbar-width: none; outline: none; /* le contour est celui de #f */ }
+#q::placeholder { color: var(--muted); opacity: 1; }
+#send { flex: none; width: 44px; height: 44px; padding: 0; display: grid; place-items: center; border-radius: 13px; border: 0; background: var(--accent); color: var(--on-accent); }
+#send:disabled { background: var(--st-well); color: var(--muted); }
+#f.note:has(#q:placeholder-shown) #send { display: none; } /* rien à ajouter : la place est au texte */
+/* la page agrandie (« aA » de Safari) : le texte sur sa ligne, les boutons dessous ; les onglets côte à côte */
+@media (max-width: 300px) { #f { flex-wrap: wrap; justify-content: flex-end; } #q { flex-basis: 100%; } .tab { font-size: 10.5px; } #tabs { padding-left: 0; padding-right: 0; } }
+
+/* les onglets, sous le pouce ; cachés tant que le clavier est ouvert (body.kbd) */
+#tabs { flex: none; display: grid; grid-template-columns: repeat(2, minmax(min-content, 1fr)) minmax(58px, 76px) repeat(2, minmax(min-content, 1fr)); align-items: center; padding: 6px 4px calc(6px + env(safe-area-inset-bottom)); background: var(--card); border-top: 1px solid var(--st-line); }
+.tab { min-width: 44px; min-height: 52px; padding: 0; display: grid; justify-items: center; align-content: center; gap: 2px; border: 0; border-radius: 12px; background: none; color: var(--muted); font: inherit; font-size: 11.5px; line-height: 1.3; font-weight: 600; cursor: pointer; }
+.tab .i { width: 24px; height: 24px; } .tab[aria-current] { color: var(--accent); } .tab[aria-current] .i { fill: var(--accent-dim); }
+.plus { width: 58px; height: 52px; margin: 0 auto; padding: 0; display: grid; place-items: center; border: 0; border-radius: 18px; background: var(--ink); color: var(--on-ink); cursor: pointer; transition: transform var(--t1); } .plus:active { transform: scale(.95); }
+.plus .i { width: 28px; height: 28px; }
+#dadded.show { position: fixed; z-index: 46; left: 12px; right: 12px; bottom: calc(76px + env(safe-area-inset-bottom)); box-shadow: 0 6px 20px var(--st-shadow); } #day:has(~ #dadded.show) { padding-bottom: 130px; } /* le dernier bouton se fait défiler au-dessus */
+
+/* une feuille (.vset) ou une page (.page), par-dessus tout ; elles suivent ce que le clavier laisse voir */
+.panel { position: fixed; left: 0; right: 0; top: var(--vvt, 0px); height: var(--vvh, 100dvh); }
+.vset .sheet { animation: m-up 340ms var(--ease); } @keyframes m-up { from { transform: translateY(60%); } }
+.grab { display: block; width: 38px; height: 5px; margin: -6px auto 12px; border-radius: 4px; background: var(--sep); }
+.vset .sheet.ink { padding: 18px 12px calc(12px + env(safe-area-inset-bottom)); color: var(--on-ink); background-color: var(--ink); } .ink .grab { background: color-mix(in srgb, var(--on-ink) 40%, transparent); }
+.ink .c-add { min-height: 58px; } .ink .c-add .c-ib { width: 44px; height: 44px; margin: -8px 0; border-color: transparent; background: none; }
+.ink .c-add-got { margin-top: 10px; padding: 14px; border-radius: 18px; background: var(--card); color: var(--fg); }
+.vset .ink .c-add button, .vset .ink .c-kinds button, .vset .ink .c-fact, .vset .ink .c-add-note .c-b { min-height: 44px; }
+.addlow { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; } .addlow .c-b { background: var(--ink-well); color: var(--ink-well-fg); min-height: 44px; } .addlow .c-b:first-child { flex: 1; }
+.page { z-index: 44; display: flex; flex-direction: column; background: var(--st-app); }
+.page .scr { flex: 1; min-height: 0; overflow-y: auto; padding-bottom: calc(24px + env(safe-area-inset-bottom)); } .page .dnote { margin: 14px 18px; }
+.page .dmonth { margin: 6px 14px; } .band { padding: 10px 0 0; }
+.opt { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 58px; padding: 10px 14px 10px 18px; border: 0; border-top: 1px solid var(--st-line); background: var(--card); color: var(--fg); font: inherit; text-align: left; cursor: pointer; } .opt:first-child { border-top: 0; }
+.opt > .i { color: var(--fg2); } .opt > .i:last-child { width: 18px; color: var(--muted); } .opt b { display: block; font-weight: 600; } .opt small { display: block; color: var(--fg2); font-size: 14px; line-height: 1.35; } .opt small.late { color: var(--late); }
+.opt:focus-visible { outline-offset: -3px; } .opt:has(:disabled) { cursor: default; }
+.optsub { display: flex; gap: 8px; padding: 4px 18px 12px 54px; background: var(--card); } .optsub .c-chip { min-height: 44px; padding: 0 18px; font-size: 15px; }
+.goline { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 8px 14px; border: 0; border-radius: var(--r-card); background: var(--card); color: var(--fg); font: inherit; font-weight: 650; text-align: left; } .goline .i:first-child { color: var(--accent); } .goline .i:last-child { width: 18px; color: var(--muted); }
+@media (prefers-reduced-motion: reduce) { .vset .sheet, #mic.live, [data-mic].live { animation: none; } .plus { transition: none; } }

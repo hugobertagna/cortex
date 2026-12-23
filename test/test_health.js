@@ -38,6 +38,7 @@ const by = (items, id) => items.find((i) => i.id === id);
     assert.ok(!by(ev({ claude: { installed: false, loggedIn: false } }), 'claude'), 'Claude absent : pas de ligne');
     const cl = by(ev({ claude: { installed: true, loggedIn: false } }), 'claude');
     assert.strictEqual(cl.level, 'bad'); assert.strictEqual(cl.action, 'claude');
+    assert.ok(!by(ev({ claude: { installed: true, loggedIn: false, never: true } }), 'claude'), 'jamais connecté dans Cortex : pas une panne');
     assert.strictEqual(by(ev({ claude: { installed: true, loggedIn: true } }), 'claude').level, 'ok');
 
     assert.strictEqual(by(ev({ update: { at: now, result: 'rollback', from: 'a', to: 'b' } }), 'update').level, 'warn');
@@ -285,29 +286,30 @@ const by = (items, id) => items.find((i) => i.id === id);
             watch(page, errors);
             await page.goto(srv.url + '/', { waitUntil: 'load' });
             await page.waitForFunction(() => typeof openHealth === 'function');
-            await page.click('#actHealth');
-            await page.waitForSelector('#healthModal:not(.hidden) .health-row');
+            await page.click('#actPrefs');
+            await page.click('#prefsNav button:has-text("Santé")');
+            await page.waitForSelector('#healthList .health-row');
             const rows = await page.$$eval('#healthList .health-row', (els) => els.map((e) => e.dataset.hid));
             const want = (await (await fetch(url)).json()).items.map((i) => i.id);
             assert.deepStrictEqual(rows.slice().sort(), want.slice().sort(), `${theme} : une ligne par élément de la route`);
             assert.ok(rows.includes('relay:ecole'), `${theme} : le relais du PC`);
             assert.ok((await page.textContent('#healthSummary')).length > 0, 'la phrase du haut');
-            assert.ok(await page.isVisible('#actHealth .act-label'), 'le bouton porte un libellé');
-            // un bouton qui répare un compte ouvre Comptes devant, pas derrière la fenêtre Santé
+            assert.ok(await page.isVisible('#actPrefs .act-label'), 'le bouton porte un libellé');
+            // un bouton qui répare un compte mène à la rubrique « Mails et agendas »
             if (theme === 'dark') {
               await page.evaluate(() => { $('#healthList').innerHTML = CortexHealth.html([{ id: 'account:zz', label: 'Gmail', level: 'bad', text: 'x', action: 'reconnect' }]); });
               await page.click('#healthList [data-health-act="reconnect"]');
-              await page.waitForSelector('#healthModal.hidden', { state: 'attached' });
-              await page.waitForSelector('#accModal:not(.hidden)');
+              await page.waitForSelector('#accShare', { state: 'visible' });
+              assert.strictEqual(await page.isVisible('#healthList'), false);
               errors.length = 0; // compte inventé : rien à reconnecter
-              await page.click('#accModal [data-close]');
-              await page.click('#actHealth');
-              await page.waitForSelector('#healthModal:not(.hidden) .health-row');
+              await page.click('#actPrefs');
+            await page.click('#prefsNav button:has-text("Santé")');
+              await page.waitForSelector('#healthList .health-row');
             }
             // « Ranger » : les anciennes copies des fichiers de Cortex vont dans la corbeille, la ligne disparaît
             await tidyOn(page, () => page.evaluate(() => loadHealth()));
-            await page.click('#healthModal [data-close]');
-            await page.waitForSelector('#healthModal.hidden', { state: 'attached' });
+            await page.click('#prefsClose');
+            await page.waitForSelector('#prefsView', { state: 'hidden' });
             assert.deepStrictEqual(errors, [], `${theme} : aucune erreur de la page`);
             await ctx.close();
           }

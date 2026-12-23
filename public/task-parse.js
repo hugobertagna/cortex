@@ -186,6 +186,65 @@
   const clean = (text) => text.replace(/\s+/g, ' ').replace(/\s+([,.;:!?])/g, '$1').replace(/^[\s,;:.-]+|[\s,;:-]+$/g, '').replace(/\s+(?:pour|avant|le|ce|d['’]ici|[aà]|de)$/i, '').trim();
   const upper = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 
+  // the day a sentence names, taken out of it: { text, due, at, to, said (the words put in its place), from, length }
+  function findWhen(text, now) {
+    for (const [rx, read] of WHEN) {
+      const m = rx.exec(text);
+      if (!m) continue;
+      const r = read(m, now);
+      if (!r || !r.date) continue;
+      const w = { text, due: ymd(r.date), at: m.index, to: m.index + m[0].length, said: null, from: m.index, length: m[0].length };
+      if (!r.keep) {
+        const part = r.part ? PART_TEXT[plain(r.part)] : '';
+        w.said = part ? ` ${part} ` : ' ';
+        w.text = text.slice(0, m.index) + w.said + text.slice(m.index + m[0].length);
+        w.to = w.at + w.said.length;
+      }
+      return w;
+    }
+    return null;
+  }
+  // « le 15 à 14h », « 12/12 à 20h », « samedi 20 à 15h » (not a Saturday): a day Cortex could not read is not
+  // guessed (the sentence stays a task)
+  function findHour(text, due, at, to) {
+    const dayLeft = (!due && /(?<![\p{L}\d])\d{1,2}\/\d{1,2}(?![\p{L}\d])/u.test(text)) || /(?<![\p{L}\d])le\s+\d{1,2}(?:er)?(?![\p{L}\d])/iu.test(text)
+      || (to !== null && /^\s*\d{1,2}(?:er)?(?![\p{L}\d]|\s*(?:h(?!\p{L})|heures?(?![\p{L}\d]))|:\d)/iu.test(text.slice(to)));
+    return dayLeft ? null : findTime(text, at, to);
+  }
+  /**
+   * Where parseQuick reads what it understands, in the sentence as typed: [{ from, to, what }], what: 'date', 'time',
+   * 'subject' or 'important' (the box « Ajouter » highlights it, public/add-parse.js).
+   */
+  function marks(input, now = new Date(), { subjects = [] } = {}) {
+    const typed = String(input || '');
+    const text = typed.replace(/[\r\n\t]/g, ' '); // same length: a place here is a place in what was typed
+    const out = [];
+    const add = (from, to, what) => { // without the spaces around
+      while (from < to && /\s/.test(typed[from])) from++;
+      while (to > from && /\s/.test(typed[to - 1])) to--;
+      if (to > from) out.push({ from, to, what });
+    };
+    const bang = /!{2,}\s*$/.exec(text) || /(?<=^|\s)(?:urgent|important)\s*[:!]?\s*$/i.exec(text) || /^\s*(?:urgent|important)\s*[:!-]/i.exec(text);
+    if (bang) add(bang.index, bang.index + bang[0].length, 'important');
+    const w = findWhen(text, now);
+    if (w) add(w.from, w.from + w.length, 'date');
+    const left = w ? w.text : text;
+    const time = findHour(left, w && w.due, w ? w.at : null, w ? w.to : null);
+    if (time) {
+      const back = (i) => (!w || i <= w.at ? i : i < w.to ? w.from + w.length : i + w.length - (w.to - w.at));
+      add(back(time.index), back(time.index + time.length), 'time');
+    }
+    const found = findSubject(oneLine(text, 400), subjects);
+    const flat = plain(text);
+    if (found && flat.length === text.length) { // an accent typed as two signs would shift the places
+      const [, sure, unsure] = SUBJECTS.find((s) => s[0] === found.subject) || [];
+      const names = [plain(found.subject).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), sure, unsure].filter(Boolean).join('|');
+      const m = word(names).exec(flat);
+      if (m) add(m.index, m.index + m[0].length, 'subject');
+    }
+    return out.sort((a, b) => a.from - b.from).filter((m, i, all) => !i || m.from >= all[i - 1].to);
+  }
+
   /**
    * « Rendre le DM de maths pour jeudi !! » -> { text: 'Rendre le DM de maths', due: '2026-12-10',
    * kind: 'devoir', subject: 'Maths', important: true, event: null }. La date quitte le texte ; le reste est gardé tel quel.
@@ -201,27 +260,10 @@
     if (/^(?:urgent|important)\s*[:!-]\s*/i.test(text)) { important = true; text = text.replace(/^(?:urgent|important)\s*[:!-]\s*/i, ''); }
     let due = null;
     let at = null; let to = null; let said = null; // where the date was, and the words put in its place
-    for (const [rx, read] of WHEN) {
-      const m = rx.exec(text);
-      if (!m) continue;
-      const r = read(m, now);
-      if (!r || !r.date) continue;
-      due = ymd(r.date);
-      at = m.index;
-      if (!r.keep) {
-        const part = r.part ? PART_TEXT[plain(r.part)] : '';
-        said = part ? ` ${part} ` : ' ';
-        text = (text.slice(0, m.index) + said + text.slice(m.index + m[0].length));
-        to = at + said.length;
-      } else to = at + m[0].length;
-      break;
-    }
+    const w = findWhen(text, now);
+    if (w) ({ text, due, at, to, said } = w);
     let event = null;
-    // « le 15 à 14h », « 12/12 à 20h », « samedi 20 à 15h » (not a Saturday): a day Cortex could not read is not
-    // guessed (the sentence stays a task)
-    const dayLeft = (!due && /(?<![\p{L}\d])\d{1,2}\/\d{1,2}(?![\p{L}\d])/u.test(text)) || /(?<![\p{L}\d])le\s+\d{1,2}(?:er)?(?![\p{L}\d])/iu.test(text)
-      || (to !== null && /^\s*\d{1,2}(?:er)?(?![\p{L}\d]|\s*(?:h(?!\p{L})|heures?(?![\p{L}\d]))|:\d)/iu.test(text.slice(to)));
-    const time = dayLeft ? null : findTime(text, at, to);
+    const time = findHour(text, due, at, to);
     if (time) {
       let title = text.slice(0, time.index) + ' ' + text.slice(time.index + time.length);
       if (said && said.trim()) title = title.replace(said.trim(), ' '); // « demain soir 20h » : the hour says it all
@@ -259,7 +301,7 @@
     return d.toLocaleDateString('fr-FR', opts);
   }
 
-  const api = { parseLine, formatLine, setDone, setDue, parseQuick, findSubject, dueLabel, oneLine, ymd, addDays, fromYmd, plain, SUBJECTS: SUBJECTS.map((s) => s[0]) };
+  const api = { parseLine, formatLine, setDone, setDue, parseQuick, marks, findSubject, dueLabel, oneLine, ymd, addDays, fromYmd, plain, SUBJECTS: SUBJECTS.map((s) => s[0]) };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.CortexTasks = api;
 })(typeof self !== 'undefined' ? self : this);

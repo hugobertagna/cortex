@@ -1,7 +1,7 @@
 /* Cortex page — right panel tabs, the assistant's state, login, learn from my mails, web, model picker.
    A classic script of public/index.html, sharing its globals with the others (see public/app/core.js). */
 'use strict';
-// ---------------- right panel tabs + AI chat ("Demander au cerveau") ----------------
+// ---------------- right panel + AI chat ----------------
 const aiState = { chatId: newChatId(), mode: 'chat', busy: false, ctrl: null, useNote: true, useScope: true, useProfile: true, configured: null };
 const chatsState = { open: false, timer: null, del: null }; // the list of the conversations kept
 const profileState = { exists: false, filled: false, suggestions: [], sorts: [], sorting: false };
@@ -9,34 +9,24 @@ function newChatId() { return 'c' + Date.now().toString(36) + Math.random().toSt
 
 function setRightTab(tab) {
   store.set('rpTab', tab);
-  $$('.rp-tabs [data-rp]').forEach((b) => b.classList.toggle('active', b.dataset.rp === tab));
   $('#rpLinks').classList.toggle('hidden', tab !== 'links');
   $('#rpAI').classList.toggle('hidden', tab !== 'ai');
-  $('#layout').classList.toggle('ai-wide', tab === 'ai');
-  $('#actAI').classList.toggle('active', tab === 'ai' && state.panel);
-  if (tab === 'ai') openAI();
-  else if (state.current) renderLocalGraph();
+  markPanel(); // public/app/screens.js
+  if (tab === 'ai') return openAI();
+  if (state.current) renderLocalGraph();
 }
-$$('.rp-tabs [data-rp]').forEach((b) => b.addEventListener('click', () => setRightTab(b.dataset.rp)));
-$('#actAI').addEventListener('click', () => {
-  const onAI = store.get('rpTab', 'links') === 'ai';
-  if (state.panel && onAI) { setPanel(false); $('#actAI').classList.remove('active'); return; }
-  setPanel(true);
-  setRightTab('ai');
-});
 
 async function aiStatus() {
   const s = await api('/api/ai/status').catch(() => ({ engine: null, account: {}, api: {} }));
   aiState.configured = Boolean(s.engine);
   aiState.status = s;
-  const plan = s.account?.plan ? ' · ' + s.account.plan.charAt(0).toUpperCase() + s.account.plan.slice(1) : '';
-  $('#aiEngine').textContent = s.engine === 'account' ? 'compte Claude' + plan : s.engine === 'api' ? 'clé API' : '';
+  const plan = s.account?.plan ? ', formule ' + s.account.plan.charAt(0).toUpperCase() + s.account.plan.slice(1) : '';
+  $('#aiEngine').textContent = s.engine === 'account' ? 'Il répond avec ton compte Claude' + plan : s.engine === 'api' ? 'Il répond avec ta clé API' : '';
   renderModelBtn();
   return s;
 }
 async function openAI() {
   await loadProfile();
-  loadMailCards();
   const s = await aiStatus();
   showAISetup(!s.engine);
   renderAiCtx();
@@ -65,6 +55,7 @@ function renderAccountBox() {
     $('#aiLogin').textContent = 'Se connecter avec Claude';
     $('#aiLogin').dataset.mode = 'login';
   }
+  $('#aiLogin').classList.toggle('hidden', Boolean(a.loggedIn && aiState.configured)); // « Revenir à la conversation », in the header
   $('#aiLogout').classList.toggle('hidden', !a.loggedIn);
   $('#aiLoginHint').classList.toggle('hidden', Boolean(a.loggedIn) || !a.installed);
 }
@@ -77,16 +68,23 @@ $('#aiLogout').addEventListener('click', async () => {
   showAISetup(true);
   toast('Compte Claude déconnecté de Cortex');
 });
+// on: its settings, or its set-up while no account is connected: the only thing to do here then
 function showAISetup(on) {
   if (on) closeChats();
+  const ready = Boolean(aiState.configured);
+  $('#rpAI').classList.toggle('setting', on);
+  $('#aiTitle').textContent = on && ready ? 'Réglages de l\'assistant' : 'Assistant';
+  $('#aiSetupBack').classList.toggle('hidden', !on || !ready);
+  for (const id of ['#aiConvs', '#aiNew']) $(id).classList.toggle('hidden', on);
+  $('#aiIntro').classList.toggle('hidden', ready);
   $('#aiSetup').classList.toggle('hidden', !on);
-  $('#aiLog').classList.toggle('hidden', on);
   $('#aiCompose').classList.toggle('hidden', on);
   renderAiSense(); // offered once the assistant is connected, not during its set-up
   if (!on) { clearInterval(aiState.poll); return; }
   $('#aiSetupMsg').textContent = '';
   $('#aiSetupMsg').className = 'ai-setup-msg';
   renderAccountBox();
+  renderProfileBox();
   const browserMode = !desktop;
   $('.ai-key-row').classList.toggle('hidden', browserMode);
   if (!browserMode) desktop.hasApiKey().then((has) => $('#aiKeyClear').classList.toggle('hidden', !has));
@@ -94,6 +92,26 @@ function showAISetup(on) {
   loadDeduce();
   loadLearn();
 }
+
+// « Ton profil »: the note « Moi », the interview, what the assistant can deduce, its check; what they propose waits in « À valider »
+function renderProfileBox() {
+  $('#aiProfileActs').classList.toggle('hidden', !aiState.configured);
+  $('#aiProfileCheck').hidden = !profileState.filled;
+  const n = profileState.suggestions.length;
+  $('#aiProfileWait').classList.toggle('hidden', !n);
+  $('#aiProfileWait').textContent = n > 1 ? `${n} propositions à valider` : 'Une proposition à valider';
+}
+function closeSetup() {
+  showAISetup(false);
+  if (!$('#aiLog').children.length) renderAiEmpty();
+  $('#aiInput').focus();
+}
+$('#aiSetupBack').addEventListener('click', closeSetup);
+$('#aiProfile').addEventListener('click', () => { if (panelFloats()) setPanel(false); openProfile(); });
+$('#aiProfileTalk').addEventListener('click', () => startInterview());
+$('#aiProfileBrain').addEventListener('click', () => { closeSetup(); askAssistant(PROFILE_PROMPTS.brain); });
+$('#aiProfileCheck').addEventListener('click', (e) => checkMyProfile(e.currentTarget));
+$('#aiProfileWait').addEventListener('click', () => { if (panelFloats()) setPanel(false); goScreen('pending'); });
 
 // ---------- learn from my mails (off by default, one PC): status, trusted senders, journal ----------
 let deduceSt = { enabled: false, running: false, done: 0, total: 0, lastRun: 0, error: null, trusted: [], journal: [] };
@@ -115,7 +133,7 @@ function deduceDone(s) {
 function deduceScope(o) {
   if (!o) return '';
   const f = (k) => (k || 0).toLocaleString('fr-FR');
-  if (!o.mails) return '<p>Aucun mail sur ce PC : branche une boîte mail dans <b>Comptes</b>.</p>';
+  if (!o.mails) return '<p>Aucun mail sur ce PC : branche une boîte mail dans <b>Mails et agendas</b>.</p>';
   const aside = (b) => b.promos + b.other + b.older + (b.dupes || 0);
   const why = (b) => `${f(b.promos)} pubs et newsletters, ${f(b.other)} perso ou sans mot administratif${b.dupes ? `, ${f(b.dupes)} transferts d'un mail déjà compté` : ''}${b.older ? `, ${f(b.older)} de plus de ${o.monthsBack} mois` : ''}`;
   return `<p>Cortex lit seulement tes <b>mails</b> (pas les fichiers du Drive, de OneDrive ni tes notes). Sur ce PC : <b>${f(o.mails)}</b> mails dans ${o.boxes.length > 1 ? `${o.boxes.length} boîtes` : '1 boîte'}.
@@ -150,7 +168,7 @@ function renderDeduce() {
     : s.running ? `Lecture en cours : ${s.done.toLocaleString('fr-FR')} / ${s.total.toLocaleString('fr-FR')} mails utiles…`
     : s.error ? `Dernier passage : ${s.error}`
       : s.lastRun ? `Dernier passage : ${new Date(s.lastRun).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })} · ${deduceDone(s)}` : (s.enabled ? 'Pas encore lancé' : 'Désactivé');
-  $('#aiDeduceTrusted').innerHTML = s.trusted.map((d) => `<span class="ai-web-site">${esc(d)}<button data-dom="${esc(d)}" title="Retirer">✕</button></span>`).join('') || '<span class="ai-hint">Aucun pour l\'instant.</span>';
+  $('#aiDeduceTrusted').innerHTML = s.trusted.map((d) => `<span class="ai-web-site">${esc(d)}<button type="button" data-dom="${esc(d)}" title="Retirer" aria-label="Retirer ${esc(d)}">${icon('x')}</button></span>`).join('') || '<span class="ai-hint">Aucun pour l\'instant.</span>';
   const j = s.journal || [];
   $('#aiDeduceJournal').innerHTML = j.slice(0, 50).map((e) => `<div class="ai-jline" data-jid="${esc(e.id)}">
     <span class="ai-jwhen">${esc(new Date(e.at).toLocaleDateString('fr-FR'))}</span>
@@ -229,7 +247,8 @@ function renderLearn() {
   $('#dashLearnBand').hidden = !ask.length && !s.running;
   if (!ask.length && !s.running) $('#dashLearnModal').classList.add('hidden'); // nothing left to ask: its window would stay open and empty
   $('#dashLearnLine').textContent = s.running ? `Lecture de tes documents : ${f(s.done)} / ${f(s.total)} (${pct} %)`
-    : `Cortex peut lire ${n(ask.length, 'dossier', 'dossiers')} pour compléter ton profil`;
+    : `Lire ${ask.length === 1 ? `« ${ask[0].label} » (${n(ask[0].docs, 'document', 'documents')})` : n(ask.length, 'dossier', 'dossiers')} pour compléter ton profil ?`;
+  $('#dashLearnNo').hidden = Boolean(s.running);
   $('#dashLearnRun').classList.toggle('hidden', !s.running);
   $('#dashLearnRun').innerHTML = s.running ? `<div class="head"><span>Lecture de tes documents : <b>${f(s.done)}</b> / ${f(s.total)} (${pct} %)</span><button type="button" class="link-btn" data-learn-stop>Arrêter</button></div>
     <div class="learn-bar"><i style="width:${pct}%"></i></div>` : '';
@@ -289,6 +308,12 @@ $('#dashLearn').addEventListener('click', (e) => {
   if (yes) { yes.disabled = true; setLearnVolume(yes.dataset.learnYes, true).then(() => toast('Lecture lancée : suis-la dans Réglages de l\'assistant → Apprendre de mes documents', 4000)); }
   if (no) { no.disabled = true; setLearnVolume(no.dataset.learnNo, false); }
 });
+// refusé d'un clic : la bande ne revient pas chaque jour ; les cases des Réglages restent
+$('#dashLearnNo').addEventListener('click', async () => {
+  for (const v of learnSt.ask || []) await setLearnVolume(v.name, false);
+  toast('Noté. Ça se change dans Réglages, Assistant.', 4000);
+  $('#dashInput').focus();
+});
 $('#dashLearnOpen').addEventListener('click', () => { $('#dashLearnModal').classList.remove('hidden'); $('#dashLearnModal [data-close]').focus(); });
 $('#dashLearnRun').addEventListener('click', (e) => { if (e.target.closest('[data-learn-stop]')) api('/api/learn/stop', { method: 'POST' }).catch(() => {}); });
 $('#dashLearnAll').addEventListener('click', async () => {
@@ -325,7 +350,7 @@ async function loadWebSettings() {
 }
 function renderWebSettings() {
   $('#aiWebOn').checked = webCfg.enabled;
-  $('#aiWebSites').innerHTML = webCfg.sites.map((s) => `<span class="ai-web-site">${esc(s)}<button data-site="${esc(s)}" title="Retirer ce site">✕</button></span>`).join('') || '<span class="ai-hint">Aucun site : l\'assistant ne lira aucune page.</span>';
+  $('#aiWebSites').innerHTML = webCfg.sites.map((s) => `<span class="ai-web-site">${esc(s)}<button type="button" data-site="${esc(s)}" title="Retirer ce site" aria-label="Retirer ${esc(s)}">${icon('x')}</button></span>`).join('') || '<span class="ai-hint">Aucun site : l\'assistant ne lira aucune page.</span>';
 }
 async function saveWebSettings(next) {
   try { webCfg = await api('/api/web', { method: 'POST', body: next }); renderWebSettings(); } catch (e) { toastError(e); }
@@ -347,7 +372,7 @@ $('#aiWebAdd').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#a
 $('#aiLogin').addEventListener('click', async () => {
   const mode = $('#aiLogin').dataset.mode;
   // back to the conversation on screen (its id is kept: emptied, its next questions would go on in it unseen)
-  if (mode === 'ready') { showAISetup(false); if (!$('#aiLog .ai-msg')) renderAiEmpty(); $('#aiInput').focus(); return; }
+  if (mode === 'ready') { closeSetup(); return; }
   if (mode === 'install') {
     if (desktop) desktop.openExternal('https://claude.ai/download'); else window.open('https://claude.ai/download', '_blank', 'noopener');
     return;
@@ -365,7 +390,7 @@ $('#aiLogin').addEventListener('click', async () => {
     else if (++tries > 100) { clearInterval(aiState.poll); renderAccountBox(); }
   }, 3000);
 });
-$('#aiSettings').addEventListener('click', () => showAISetup($('#aiSetup').classList.contains('hidden')));
+$('#aiSettings').addEventListener('click', () => { showAISetup(true); $('#aiSetupBack').focus(); });
 $('#aiConsole').addEventListener('click', (e) => {
   e.preventDefault();
   if (desktop) desktop.openExternal('https://console.anthropic.com/settings/keys');

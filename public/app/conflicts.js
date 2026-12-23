@@ -9,6 +9,7 @@ async function refreshConflicts() {
   $('#conflictBar').classList.toggle('hidden', !n);
   $('#conflictBar').textContent = n ? `⚠ ${n} note${n > 1 ? 's' : ''} modifiée${n > 1 ? 's' : ''} sur deux PC à la fois : choisir la bonne version` : '';
   if (!$('#cfModal').classList.contains('hidden') && !cfState.open) renderConflictList();
+  drawBand(); // said on the note too, when it is the one open (public/app/editor.js)
 }
 function renderConflictList() {
   cfState.open = null;
@@ -38,16 +39,19 @@ async function openConflict(id) {
 }
 async function resolveConflict(keep) {
   const c = cfState.open;
+  if (state.current?.id === c.original && !await save()) return toast('Règle d\'abord ce qui attend sous le titre de la note.', 4000);
   const body = { id: c.id, keep, content: keep === 'merged' ? $('#cfText').value : undefined };
   try {
     await api('/api/conflicts/resolve', { method: 'POST', body });
     toast(keep === 'merged' ? 'Versions fusionnées' : 'Version gardée · l\'autre est dans l\'historique');
-  } catch (e) { toastError(e); }
+  } catch (e) { return toastError(e); } // the window stays, with the text of the merge
   cfState.open = null;
   await refreshConflicts();
   renderConflictList();
 }
-$('#conflictBar').addEventListener('click', () => { $('#cfModal').classList.remove('hidden'); if (cfState.list.length === 1) openConflict(cfState.list[0].id); else renderConflictList(); });
+function showConflicts(id) { $('#cfModal').classList.remove('hidden'); if (id) openConflict(id); else renderConflictList(); }
+function openConflictOf(original) { showConflicts(cfState.list.find((c) => c.original === original)?.id); }
+$('#conflictBar').addEventListener('click', () => showConflicts(cfState.list.length === 1 ? cfState.list[0].id : null));
 $('#cfBody').addEventListener('click', (e) => {
   const it = e.target.closest('[data-cf]');
   if (it) return openConflict(it.dataset.cf);

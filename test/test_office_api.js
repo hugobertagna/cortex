@@ -324,6 +324,8 @@ const until = async (fn, what) => { for (let i = 0; i < 400; i++) { if (await fn
     assert.strictEqual(r.status, 200, await r.clone().text());
     assert.ok(extractDoc(deckFile).text.includes('Bilan 2027'));
     // a tracked workbook changed outside of Cortex: the watcher keeps it
+    // (once the changes above have been told: their own pass would see this one, and hide a watcher that lost the file)
+    await new Promise((ok) => setTimeout(ok, 600));
     const nX = srv.vault.history.list('Ventes.xlsx').length;
     fs.writeFileSync(path.join(vaultDir, 'Ventes.xlsx'), Buffer.concat([ventes, Buffer.from('#ext')]));
     await until(() => srv.vault.history.list('Ventes.xlsx').length === nX + 1, 'watcher: a version of Ventes.xlsx');

@@ -38,7 +38,6 @@ function preprocess(body) {
   out = out.replace(/(^|[\s(])#([\p{L}\p{N}_\-/]*[\p{L}_\-/][\p{L}\p{N}_\-/]*)/gu, (_, pre, tag) => `${pre}<a class="tag" data-tag="${esc(tag.toLowerCase())}">#${esc(tag)}</a>`);
   return out.replace(/\u0000(\d+)\u0000/g, (_, i) => stash[i]);
 }
-const CALLOUT_ICONS = { note: 'ℹ', info: 'ℹ', tip: '💡', success: '✓', warning: '⚠', question: '?', danger: '⛔', bug: '🐞', example: '▸', quote: '❝', critical: '●', high: '●', medium: '●', low: '●' };
 // What a note shows never loads anything from the internet by itself (public/safe-html.js), on the PC as on the
 // phone: a note can come from someone else (a shared or synced folder, a task or a card the assistant wrote after
 // reading a mail or a page), and ![](https://pirate/?d=…) would leak data without a click. Its web images become
@@ -112,30 +111,24 @@ document.addEventListener('click', (e) => {
     if (redraw) { redraw(); return; }
   }
 });
+// the Markdown of a note (without its properties), cleaned, with its formulas and its callouts (public/note-view.js)
+function markdownFragment(body, note = null, formulas = true) {
+  const math = formulas ? CortexNoteView.takeFormulas(body) : { text: body, list: [] };
+  const tpl = noteFragment(DOMPurify.sanitize(marked.parse(preprocess(math.text)), NOTE_PURIFY), note);
+  CortexNoteView.putFormulas(tpl.content, math.list);
+  CortexNoteView.callouts(tpl.content, note || '');
+  return tpl;
+}
 // note: the id of the note shown (its web images may then be allowed by a click); null for anything else
 // (an answer of the assistant, a card, a draft): web images always blocked
-function renderMarkdown(src, { note = null } = {}) {
+// formulas: false for the text of a document, where a $ is a price
+function renderMarkdown(src, { note = null, formulas = true } = {}) {
   const { fm, body } = splitFrontmatter(src);
-  const tpl = noteFragment(DOMPurify.sanitize(marked.parse(preprocess(body)), NOTE_PURIFY), note);
+  const tpl = markdownFragment(body, note, formulas);
   const root = tpl.content;
-  // callouts: > [!type] Title
-  for (const bq of root.querySelectorAll('blockquote')) {
-    const p = bq.querySelector('p');
-    const m = p && p.innerHTML.match(/^\[!(\w+)\]([+-]?)\s*([^\n<]*)(?:\n|<br>)?/);
-    if (!m) continue;
-    const type = m[1].toLowerCase();
-    p.innerHTML = p.innerHTML.slice(m[0].length);
-    if (!p.innerHTML.trim()) p.remove();
-    const div = document.createElement('div');
-    div.className = 'callout callout-' + type;
-    const title = m[3].trim() || type.charAt(0).toUpperCase() + type.slice(1);
-    div.innerHTML = `<div class="callout-title"><span>${CALLOUT_ICONS[type] || '▸'}</span>${esc(title)}</div>`;
-    while (bq.firstChild) div.appendChild(bq.firstChild);
-    bq.replaceWith(div);
-  }
   root.querySelectorAll('input[type=checkbox]').forEach((cb, i) => { cb.removeAttribute('disabled'); cb.dataset.task = i; });
   root.querySelectorAll('pre').forEach((pre) => pre.insertAdjacentHTML('beforeend', '<button class="btn copy">copier</button>'));
-  root.querySelectorAll('h1,h2,h3,h4,h5,h6').forEach((h) => { h.id = 'h-' + slug(h.textContent); });
+  root.querySelectorAll('h1,h2,h3,h4,h5,h6').forEach((h) => { h.id = 'h-' + slug(CortexNoteView.textOf(h)); });
   let props = '';
   if (fm && fm.length) props = `<table class="props-table">${fm.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(v.replace(/^\[|\]$/g, ''))}</td></tr>`).join('')}</table>`;
   return props + tpl.innerHTML;
@@ -242,7 +235,7 @@ document.addEventListener('change', async (e) => {
   if (!t || box.dataset.qreadonly) return;
   box.querySelectorAll('input[data-qtask]').forEach((x) => { x.disabled = true; });
   try {
-    if (state.current?.id === t.note && state.current.dirty) await save(); // what is typed in that note first
+    if (state.current?.id === t.note) await save(); // what is typed in that note first
     await api('/api/tasks/toggle', { method: 'POST', body: { note: t.note, line: t.line, raw: t.raw, done: cb.checked } });
     toast(cb.checked ? 'Tâche cochée' : 'Tâche décochée');
   } catch (err) { toastError(err); }
@@ -260,7 +253,7 @@ function fillEmbeds(el) {
         return;
       }
       const inner = splitFrontmatter(n.content).body.replace(/!\[\[[^\]]+\]\]/g, '');
-      box.innerHTML = `<div class="embed-title" data-target="${esc(n.id)}">↳ ${esc(n.id)}</div>` + noteFragment(DOMPurify.sanitize(marked.parse(preprocess(inner)), NOTE_PURIFY)).innerHTML;
+      box.innerHTML = `<div class="embed-title" data-target="${esc(n.id)}">↳ ${esc(n.id)}</div>` + markdownFragment(inner).innerHTML;
       fixLocalRefs(box, n.id);
     } catch { box.textContent = 'Note introuvable'; }
   });
@@ -320,18 +313,18 @@ function toggleTask(index) {
 function renderSidePanels(note) {
   const bl = note.backlinks || [];
   $('#blCount').textContent = bl.length;
-  $('#backlinks').innerHTML = bl.length ? bl.map((b) => `<div class="item" data-id="${esc(b.id)}">${esc(b.id.split('/').pop())}${b.context.map((c) => `<div class="bl-ctx">${esc(c)}</div>`).join('')}</div>`).join('') : '<div class="none">Aucune note ne pointe ici</div>';
+  $('#backlinks').innerHTML = bl.length ? bl.map((b) => `<button type="button" class="item" data-id="${esc(b.id)}">${esc(b.id.split('/').pop())}${b.context.map((c) => `<span class="bl-ctx">${esc(c)}</span>`).join('')}</button>`).join('') : '<div class="none">Aucune note ne pointe ici</div>';
   const seen = new Set();
   const ol = (note.outgoing || []).filter((l) => { const k = l.id || 'ghost:' + l.target; if (seen.has(k)) return false; seen.add(k); return true; });
   $('#olCount').textContent = ol.length;
   $('#outlinks').innerHTML = ol.length ? ol.map((l) => l.id
-    ? `<div class="item" data-id="${esc(l.id)}">${esc(l.id.split('/').pop())}</div>`
-    : `<div class="item ghost" data-create="${esc(l.target)}" title="Cliquer pour créer">${esc(l.target)} (à créer)</div>`).join('') : '<div class="none">Aucun lien</div>';
+    ? `<button type="button" class="item" data-id="${esc(l.id)}">${esc(l.id.split('/').pop())}</button>`
+    : `<button type="button" class="item ghost" data-create="${esc(l.target)}" title="Créer cette note">${esc(l.target)} (à créer)</button>`).join('') : '<div class="none">Aucun lien</div>';
   const fm = note.frontmatter || {};
   const rows = Object.entries(fm);
   $('#props').innerHTML = rows.length || note.tags.length ? `<table>${rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(Array.isArray(v) ? v.join(', ') : v)}</td></tr>`).join('')}
-    <tr><td>tags</td><td>${note.tags.map((t) => `<span class="tag" data-tag="${esc(t)}">#${esc(t)}</span>`).join(' ')}</td></tr>
-    <tr><td>mots</td><td>${note.words}</td></tr></table>` : '<div class="none">Pas de frontmatter</div>';
+    <tr><td>étiquettes</td><td>${note.tags.map((t) => `<span class="tag" data-tag="${esc(t)}">#${esc(t)}</span>`).join(' ')}</td></tr>
+    <tr><td>mots</td><td>${note.words}</td></tr></table>` : '<div class="none">Aucune propriété</div>';
   renderLocalGraph();
 }
 for (const sel of ['#backlinks', '#outlinks']) {
@@ -353,7 +346,7 @@ function renderOutline() {
     const m = !inCode && line.match(/^(#{1,6})\s+(.+)$/);
     if (m) out.push({ level: m[1].length, text: m[2], line: i });
   });
-  $('#outline').innerHTML = out.length ? out.map((h) => `<div data-line="${h.line}" data-slug="${esc(slug(h.text))}" style="padding-left:${(h.level - 1) * 12 + 6}px">${esc(h.text)}</div>`).join('') : '<div class="none">Aucun titre</div>';
+  $('#outline').innerHTML = out.length ? out.map((h) => `<button type="button" data-line="${h.line}" data-slug="${esc(slug(h.text))}" style="padding-left:${(h.level - 1) * 12 + 6}px">${esc(h.text)}</button>`).join('') : '<div class="none">Aucun titre</div>';
 }
 $('#outline').addEventListener('click', (e) => {
   const d = e.target.closest('[data-line]');
@@ -375,5 +368,5 @@ function gotoLine(line) {
 function updateWordCount() {
   const txt = $('#editor').value;
   const words = splitFrontmatter(txt).body.split(/\s+/).filter(Boolean).length;
-  $('#sbWords').textContent = state.current ? `${words} mots` : '';
+  $('#sbWords').textContent = state.current && words ? plural(words, 'mot') : '';
 }

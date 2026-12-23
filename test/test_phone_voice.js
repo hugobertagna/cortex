@@ -1,4 +1,4 @@
-// Le mode vocal du téléphone (public/m.js, public/voice.js) : la réponse lue phrase par phrase pendant qu'elle arrive,
+// Le mode vocal du téléphone (public/m/voice.js, public/voice.js) : la réponse lue phrase par phrase pendant qu'elle arrive,
 // la consigne « à voix haute » donnée aux deux moteurs de l'assistant (context.voice), l'écran plein et ses boutons ;
 // et l'ergonomie de la page : barre d'onglets en bas, menu ⋯, bouton Retour du téléphone, retour du navigateur du
 // serveur (« C'est fait ») qui fait reprendre la conversation.
@@ -31,8 +31,8 @@ for (const f of ['lib/ai.js', 'lib/ai-claude.js']) {
   assert.match(mod.VOICE_HINT, /sans tableau/, f);
   assert.ok(read(f).includes('if (context?.voice) ctx.push(VOICE_HINT);'), f + ' : la consigne ajoutée au contexte');
 }
-const mjs = read('public/m.js');
-assert.ok(mjs.includes('context: voice ? { voice: true } : {}'), 'la page demande une réponse à voix haute en mode vocal');
+const mjs = require('./env').phoneText();
+assert.ok(mjs.includes('...(voice ? { voice: true } : {})'), 'la page demande une réponse à voix haute en mode vocal');
 assert.ok(/if \(!voice\) say\(answer\)/.test(mjs), 'le mode vocal lit lui-même, pas deux fois');
 const vjs = read('public/voice-mode.js');
 assert.ok(vjs.includes('speechCut(rest, final)'), 'lu pendant que la réponse arrive');
@@ -45,15 +45,16 @@ assert.ok(mjs.includes('attend ta validation'), 'une carte à valider est signal
 
 // ---------- la page ----------
 const html = read('public/m.html');
-for (const id of ['talk', 'more', 'menu', 'speak', 'full', 'tabs', 'chatTab', 'today', 'notesBtn', 'chats', 'voice', 'vorb', 'vstate', 'vclose', 'vhands', 'vtype', 'vcards']) {
+for (const id of ['talk', 'more', 'moreBox', 'addBox', 'speak', 'tabs', 'plus', 'mailsTab', 'chatTab', 'today', 'notesBtn', 'chats', 'voice', 'vorb', 'vstate', 'vclose', 'vhands', 'vtype', 'vcards']) {
   assert.match(html, new RegExp(`id="${id}"`), id);
 }
 // les onglets sont en bas, après la case de saisie ; le mode vocal couvre tout
 assert.ok(html.indexOf('id="tabs"') > html.indexOf('id="f"'), 'les onglets sous la case');
-assert.match(html, /body\.kbd #tabs \{ display: none; \}/, 'les onglets cachés quand le clavier est ouvert');
-assert.match(html, /prefers-reduced-motion/, 'les animations du mode vocal respectent le réglage du téléphone');
+assert.match(require('./env').cssText('m.html'), /body\.kbd #tabs \{ display: none; \}/, 'les onglets cachés quand le clavier est ouvert');
+assert.match(require('./env').cssText('m.html'), /prefers-reduced-motion/, 'les animations du mode vocal respectent le réglage du téléphone');
 // le bouton Retour du téléphone ferme ce qui est ouvert
-for (const name of ['view', 'convs', 'review', 'menu', 'photo', 'voice']) assert.ok(mjs.includes(`openLayer('${name}'`), 'couche ' + name);
+for (const name of ['view', 'convs', 'review', 'photo', 'voice']) assert.ok(mjs.includes(`openLayer('${name}'`), 'couche ' + name);
+for (const name of ['add', 'more', 'month', 'seen', 'health', 'voiceset', 'spend']) assert.ok(mjs.includes(`openPanel('${name}'`), 'panneau ' + name);
 assert.ok(mjs.includes('quietPop'), 'un retour fait par la page n\'est pas traité deux fois');
 
 // ---------- la carte « Connexion » : le navigateur du serveur dans le même onglet, puis la conversation reprend ----------
@@ -153,7 +154,7 @@ assert.strictEqual(fresh(undefined).usable, true, 'par défaut : 127.0.0.1:5050'
       assert.strictEqual(t2.elevenOn(), false, 'retour à Piper');
       const r2 = read('lib/routes/ai.js');
       assert.ok(/secrets\.protect\(key\)/.test(r2) && /await tts\.tryKey\(key\);/.test(r2), 'gardée chiffrée, après essai');
-      assert.ok(read('public/m.js').includes("post('/api/voice', { key })"));
+      assert.ok(mjs.includes("post('/api/voice', { key })"));
     } finally { elv.close(); delete process.env.CORTEX_ELEVENLABS_URL; delete process.env.CORTEX_ELEVENLABS_KEY; }
   } finally { piper.close(); delete process.env.CORTEX_TTS_URL; }
   // la route : pour la page seulement, jamais pour l'assistant ; la page s'en sert et garde la voix du téléphone en secours
@@ -199,35 +200,38 @@ async function browser() {
     const view = () => m.evaluate(() => ['log', 'day', 'notes', 'convs'].filter((id) => !document.getElementById(id).hidden).join());
     const until = async (f, what) => { for (let i = 0; i < 80; i++) { if (await f()) return; await m.waitForTimeout(100); } throw new Error('attendu : ' + what); };
     // les onglets : un seul allumé, celui de la vue
-    const lit = () => m.$$eval('#tabs .tab.on', (l) => l.map((b) => b.id).join());
-    assert.strictEqual(await lit(), 'chatTab');
+    const lit = () => m.$$eval('#tabs .tab[aria-current]', (l) => l.map((b) => b.id).join());
+    assert.strictEqual(await lit(), 'today');
     // une note lue, son lien suivi, Retour : la note d'avant, dans la vue Notes
     await m.click('#notesBtn');
     await until(async () => (await view()) === 'notes' && (await lit()) === 'notesBtn', 'Notes');
+    await m.click('#find');
     await m.fill('#nq', 'alpha');
-    await m.click('#nlist .nitem b >> text=Alpha');
+    await m.click('#nfound .nitem b >> text=Alpha');
     await m.waitForSelector('#nbody a.wl');
     await m.click('#nbody a.wl');
     await until(() => m.evaluate(() => document.querySelector('#ntitle').textContent === 'Réunion'), 'la note liée');
     await m.goBack();
     await until(() => m.evaluate(() => document.querySelector('#ntitle').textContent === 'Alpha' && !document.getElementById('notes').hidden), 'Retour : la note d\'avant');
-    // l'historique ouvert puis fermé par son onglet, l'assistant, puis Aujourd'hui : Retour ramène à l'assistant
-    await m.click('#chats');
-    await until(async () => (await view()) === 'convs' && (await lit()) === 'chats', 'Historique');
-    await m.click('#chats');
+    // les conversations ouvertes puis fermées, dans l'assistant : Retour ramène ensuite à Aujourd'hui
+    await m.click('#nback');
+    await m.click('#nsback'); // la recherche, comme on l'avait laissée
     await m.click('#chatTab');
     await until(async () => (await view()) === 'log', 'Assistant');
-    await m.click('#today');
-    await until(async () => (await view()) === 'day', 'Aujourd\'hui');
+    await m.click('#chats');
+    await until(async () => (await view()) === 'convs' && (await lit()) === 'chatTab', 'Conversations');
     await m.goBack();
-    await until(async () => (await view()) === 'log', 'Retour depuis Aujourd\'hui : l\'assistant (pas une vieille note)');
+    await until(async () => (await view()) === 'log', 'Retour : l\'assistant');
+    await m.goBack();
+    await until(async () => (await view()) === 'day', 'Retour depuis l\'assistant : Aujourd\'hui (pas une vieille note)');
     assert.strictEqual(new URL(m.url()).pathname, '/m.html', 'toujours dans Cortex');
-    // le menu ⋯ : Retour le ferme
+    // la page ⋯ : Retour la ferme
     await m.click('#more');
-    await m.waitForSelector('#menu:not([hidden])');
+    await m.waitForSelector('#moreBox:not([hidden])');
     await m.goBack();
-    await m.waitForSelector('#menu', { state: 'hidden' });
+    await m.waitForSelector('#moreBox', { state: 'hidden' });
     // le mode vocal : plein écran, Retour le ferme (le micro peut être refusé dans l'essai : la bulle attend un toucher)
+    await m.click('#chatTab');
     await m.click('#talk');
     const opened = await m.evaluate(() => !document.getElementById('voice').hidden);
     if (opened) {

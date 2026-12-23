@@ -1,0 +1,176 @@
+// La pile (docs/refonte/DESIGN.md, « À valider et Dépenses ») : une carte à la fois, « 1 sur 15 », la suivante arrive
+// quand celle-ci est traitée. Un clic = une carte : aucun « tout envoyer », et le focus revient sur la carte, jamais sur le
+// bouton de la suivante (Entrée deux fois de suite n'en envoie pas deux). Styles : public/css/components.css.
+//
+//   CortexPile.mount(box, { items, key, card(item), main(item, at), skip(item, at), acts, empty }) → { set(items), next(), prev() }
+//     key(item) → son nom, stable ; card(item) → le contenu de la carte, HTML déjà échappé par l'appelant ou élément ;
+//     ses boutons : data-main et data-skip ; data-pile-say : la place des erreurs (sinon en bas de la carte) ;
+//     acts : { nom: fn(item, at) }, d'autres boutons [data-pile-act="nom"] qui font partir la carte (« C'est la même »,
+//     « Brouillon ») ; at = { el: la carte, button: le bouton cliqué, s'il y en a un } ;
+//     main et skip rendent (ou promettent) ce qui est dit de la carte partie (« Boulanger : ajoutée »), ou
+//     { said, undo } pour offrir « Annuler », ou false : la carte reste. Un échec reste sur la carte, avec sa raison ;
+//     empty : HTML (échappé) montré quand il n'y a plus rien, ou fonction qui le rend ; hint : la phrase du haut au
+//     départ ; onShow(item) : la carte à l'écran a changé (la liste à côté la suit). go(clé) : montre cette carte.
+//   Clavier, hors d'un champ : ← → d'une carte à l'autre, I ignore ; Entrée et Espace sur les boutons.
+(function (root) {
+  'use strict';
+  const { icon } = root.CortexIcons;
+  const LEAVE = 320; // c-gok, public/css/components.css
+
+  function mount(box, { items = [], key = (x) => x.id, card, main, skip = null, acts = {}, empty = '', hint = '', onShow = () => {} }) {
+    const doc = box.ownerDocument;
+    let list = [];
+    let at = 0;
+    let busy = false;
+    let undo = null;
+    let want = null; // the card asked for while another one leaves
+    let said = hint;
+    let touched = false; // something typed in this card: a refresh does not erase it
+    let shown = null; // { key, json }
+    const gone = new Set(); // done here, maybe still in a list read just before
+    const calm = () => root.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+    box.innerHTML = `<div class="c-pos"><span class="c-num" data-n></span><span class="c-grow c-cut" data-said role="status"></span><button type="button" class="c-b text" data-undo hidden>Annuler</button>`
+      + `<button type="button" class="c-ib" data-prev aria-label="Carte précédente">${icon('left')}</button><button type="button" class="c-ib" data-next aria-label="Carte suivante">${icon('right')}</button></div>`
+      + '<div class="c-pile"><div class="under"></div><div class="c-card" tabindex="-1" role="group"></div></div><div class="c-pile-none"></div>';
+    const $ = (s) => box.querySelector(s);
+    const pos = $('.c-pos');
+    const pile = $('.c-pile');
+    const none = $('.c-pile-none');
+    let el = $('.c-card');
+    const cur = () => list[at] || null;
+
+    function head() {
+      $('[data-n]').textContent = `${at + 1} sur ${list.length}`;
+      $('[data-n]').hidden = !list.length;
+      if ($('[data-said]').textContent !== said) $('[data-said]').textContent = said;
+      $('[data-undo]').hidden = !undo;
+      // not disabled: the focus would be lost at the last card
+      for (const [s, off] of [['[data-prev]', at <= 0], ['[data-next]', at >= list.length - 1]]) { $(s).setAttribute('aria-disabled', String(off)); $(s).hidden = !list.length; }
+      pos.hidden = list.length < (hint ? 1 : 2) && (!said || said === hint) && !undo; // sans phrase, « 1 sur 1 » ne dit rien
+      pile.querySelector('.under').hidden = at >= list.length - 1;
+    }
+    // come: from = the card had the focus, the new one takes it
+    function draw({ come = false, focus = false } = {}) {
+      const it = cur();
+      pile.hidden = !it;
+      none.hidden = Boolean(it);
+      none.innerHTML = it ? '' : (typeof empty === 'function' ? empty() : empty);
+      head();
+      if (!it) { shown = null; el.replaceChildren(); if (focus) { none.tabIndex = -1; none.focus(); } onShow(null); return; }
+      const fresh = el.cloneNode(false);
+      fresh.className = `c-card${come && !calm() ? ' c-come' : ''}`;
+      fresh.removeAttribute('aria-busy');
+      fresh.setAttribute('aria-label', `Carte ${at + 1} sur ${list.length}`);
+      const inside = card(it);
+      if (typeof inside === 'string') fresh.innerHTML = inside; else fresh.append(inside);
+      el.replaceWith(fresh);
+      el = fresh;
+      touched = false;
+      shown = { key: String(key(it)), json: JSON.stringify(it) };
+      if (focus) el.focus({ preventScroll: false });
+      onShow(it);
+    }
+    function move(to) {
+      if (busy || to < 0 || to >= list.length || to === at) return false;
+      const inside = el.contains(doc.activeElement);
+      at = to;
+      draw({ come: true, focus: inside });
+      return true;
+    }
+    function warn(text) {
+      let p = el.querySelector('[data-pile-say]');
+      if (!p) { p = doc.createElement('div'); p.dataset.pileSay = ''; el.append(p); }
+      p.setAttribute('role', 'alert');
+      p.innerHTML = `<div class="c-say bad">${icon('warn')}<div class="c-grow"></div></div>`;
+      p.querySelector('.c-grow').textContent = text;
+    }
+    async function act(run, way, button = null) {
+      const it = cur();
+      if (busy || !it || !run) return;
+      const mine = el;
+      busy = true; want = null;
+      const had = box.contains(doc.activeElement);
+      const buttons = [...mine.querySelectorAll('[data-main], [data-skip], [data-pile-act]')].filter((b) => !b.disabled);
+      mine.setAttribute('aria-busy', 'true');
+      for (const b of buttons) b.disabled = true;
+      mine.querySelector('[data-pile-say]')?.replaceChildren();
+      let out; let err = null;
+      try { out = await run(it, { el: mine, button }); } catch (e) { err = e; }
+      if (err || out === false) {
+        busy = false;
+        mine.removeAttribute('aria-busy');
+        for (const b of buttons) b.disabled = false;
+        if (out === false && !list.some((x) => String(key(x)) === String(key(it)))) { draw({ focus: had }); return; } // partie ailleurs entre-temps
+        if (err) warn(err.message || 'Rien n\'est parti. Réessaie.');
+        if (had && !mine.contains(doc.activeElement)) mine.focus();
+        return;
+      }
+      const res = out && typeof out === 'object' ? out : { said: out };
+      gone.add(String(key(it)));
+      if (!calm()) { mine.classList.remove('c-come'); mine.classList.add(way); await new Promise((r) => setTimeout(r, LEAVE)); }
+      busy = false;
+      const i = list.findIndex((x) => key(x) === key(it)); // the list may have been read again meanwhile
+      if (i >= 0) list.splice(i, 1);
+      at = Math.max(0, Math.min(i >= 0 ? i : at, list.length - 1));
+      said = String(res.said || '');
+      const w = want === null ? -1 : list.findIndex((x) => String(key(x)) === want);
+      if (w >= 0) at = w;
+      undo = typeof res.undo === 'function' ? { it, at: i, run: res.undo } : null;
+      draw({ come: true, focus: had });
+    }
+    async function back() {
+      const u = undo;
+      if (!u || busy) return;
+      busy = true;
+      try { await u.run(); } catch (e) { busy = false; said = e.message; head(); return; }
+      busy = false;
+      undo = null; said = '';
+      gone.delete(String(key(u.it)));
+      if (!list.some((x) => key(x) === key(u.it))) list.splice(Math.max(0, Math.min(u.at, list.length)), 0, u.it);
+      at = list.findIndex((x) => key(x) === key(u.it));
+      draw({ come: true, focus: true });
+    }
+
+    /** Une liste relue : la carte à l'écran reste à l'écran tant qu'elle y est, avec ce qui y est tapé. */
+    function set(next) {
+      const keys = new Set(next.map((x) => String(key(x))));
+      for (const k of gone) if (!keys.has(k)) gone.delete(k); // gone from the server too: it may come back later
+      const was = cur() && String(key(cur()));
+      list = next.filter((x) => !gone.has(String(key(x))));
+      const i = was === null ? 0 : list.findIndex((x) => String(key(x)) === was);
+      at = i >= 0 ? i : Math.max(0, Math.min(at, list.length - 1));
+      if (busy) return; // drawn when the card has left
+      const it = cur();
+      if (it && shown?.key === String(key(it)) && (touched || shown.json === JSON.stringify(it))) { head(); el.setAttribute('aria-label', `Carte ${at + 1} sur ${list.length}`); return; }
+      draw({ focus: box.contains(doc.activeElement) });
+    }
+
+    box.addEventListener('input', () => { touched = true; });
+    box.addEventListener('click', (e) => {
+      const b = e.target.closest('button');
+      if (!b) return;
+      if (b.matches('[data-main]')) act(main, 'c-go-ok', b);
+      else if (b.matches('[data-skip]')) act(skip, 'c-go-no', b);
+      else if (b.matches('[data-pile-act]')) act(acts[b.dataset.pileAct], 'c-go-ok', b);
+      else if (b.matches('[data-prev]')) move(at - 1);
+      else if (b.matches('[data-next]')) move(at + 1);
+      else if (b.matches('[data-undo]')) back();
+    });
+    box.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && e.repeat) { e.preventDefault(); return; } // held down: one card
+      if (e.ctrlKey || e.altKey || e.metaKey || e.target.matches('input, textarea, select, [contenteditable]')) return;
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); move(at + (e.key === 'ArrowLeft' ? -1 : 1)); } else if (e.key.toLowerCase() === 'i' && !e.repeat && skip && el.querySelector('[data-skip]')) { e.preventDefault(); act(skip, 'c-go-no'); }
+    });
+
+    set(items);
+    return {
+      set,
+      next: () => move(at + 1),
+      prev: () => move(at - 1),
+      go: (k) => (busy ? Boolean(want = String(k)) : move(list.findIndex((x) => String(key(x)) === String(k)))),
+    };
+  }
+
+  root.CortexPile = { mount };
+})(window);

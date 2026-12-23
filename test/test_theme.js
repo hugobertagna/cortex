@@ -1,18 +1,18 @@
-// Thème clair : the two palettes of public/style.css have the same variables and readable text, no color is
+// Thème clair : the two palettes of public/css/tokens.css have the same variables and readable text, no color is
 // written outside them (but the commented fixed ones of FIXED), « Apparence » of Réglages chooses the theme of this
 // PC (localStorage, applied before the first paint, « Comme le système » live, printing in the light theme), the
-// application is told (preload), the phone page and the login page follow the system. Then the page in Chromium.
+// application is told (preload), the phone page (the same palettes) and the login page (its own) follow the system. Then the page in Chromium.
 'use strict';
 /* global document, window, getComputedStyle, CSSTransition, CortexTheme, openNote, openPrefs, setPanel, setRightTab -- dans page.evaluate, côté page */
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const [repo, scratch] = require('./env').args;
-const { pageScripts } = require('./env');
+const { pageScripts, cssText } = require('./env');
 const Theme = require(repo + '/public/theme.js');
 
 const read = (f) => fs.readFileSync(path.join(repo, f), 'utf8').replace(/\r\n/g, '\n');
-const css = read('public/style.css');
+const css = cssText();
 
 // ---------- colors: luminance and contrast (WCAG 2) ----------
 const hex6 = (h) => { h = h.replace('#', '').toLowerCase(); return h.length === 3 ? [...h].map((c) => c + c).join('') : h.slice(0, 6); };
@@ -55,7 +55,7 @@ const vars = (body) => new Map([...body.matchAll(/(--[\w-]+)\s*:\s*([^;]+);?/g)]
 const all = rules(css);
 const darkRule = all.find((r) => r.sel === ':root, .keep-dark');
 const lightRule = all.find((r) => r.sel === '[data-theme="light"]');
-assert.ok(darkRule && lightRule, 'les deux palettes de style.css');
+assert.ok(darkRule && lightRule, 'les deux palettes de tokens.css');
 const dark = vars(darkRule.body);
 const light = vars(lightRule.body);
 
@@ -71,9 +71,9 @@ for (const [name, v] of [...dark, ...light]) {
   if (/^--(tint-\d|map-(sky|core|label|ghost|ghost-core|plain|pdf|doc)$)/.test(name)) assert.ok(/^#[0-9a-f]{6}$/i.test(v), `${name} en #rrggbb pour la carte : ${v}`);
 }
 assert.strictEqual([...dark.keys()].filter((k) => /^--tint-\d$/.test(k)).length, 10, 'dix teintes de dossiers');
-// the window of the application before the page: the --bg of each palette
-assert.strictEqual(Theme.BG.dark, '#' + hex6(dark.get('--bg')));
-assert.strictEqual(Theme.BG.light, '#' + hex6(light.get('--bg')));
+// the window of the application before the page: the background of each palette (--st-app)
+assert.strictEqual(Theme.BG.dark, '#' + hex6(dark.get('--st-app')));
+assert.strictEqual(Theme.BG.light, '#' + hex6(light.get('--st-app')));
 
 // ---------- readable text: WCAG AA (4.5:1) for the text of the page, in both themes ----------
 const PAIRS = [
@@ -82,16 +82,21 @@ const PAIRS = [
   ['--fg3', '--bg'], ['--fg3', '--bg1'], ['--fg3', '--bg2'], ['--muted', '--bg'],
   ['--accent', '--bg'], ['--accent', '--bg1'], ['--accent', '--bg2'], ['--link', '--bg'], ['--link', '--bg1'],
   ['--tag', '--bg'], ['--crit', '--bg'], ['--high', '--bg'], ['--med', '--bg'], ['--low', '--bg'], ['--ok', '--bg'],
-  ['--warn', '--bg'], ['--danger', '--bg'], ['--del-fg', '--bg'], ['--add-fg', '--bg'], ['--on-fg', '--fg'],
+  ['--warn', '--bg'], ['--danger', '--bg'], ['--del-fg', '--bg'], ['--add-fg', '--bg'],
   ['--fg', '--hover'], ['--fg', '--sel'], ['--map-label', '--map-bg'],
   // Studio (home tiles and frame)
   ['--fg', '--st-tile'], ['--fg2', '--st-tile'], ['--fg', '--st-well'], ['--fg2', '--st-well'], ['--fg', '--st-app'],
-  ['--on-accent', '--accent'], ['--st-pill-fg', '--st-pill'], ['--st-mint-fg', '--st-mint'], ['--high', '--st-tile'],
-  // the columns of the week (--st-well) and today's column (--st-today): hours, places, late, labels of the hours
+  ['--on-accent', '--accent'], ['--st-mint-fg', '--st-mint'], ['--high', '--st-tile'],
+  // the columns of the week (--st-well): hours, places, late, labels of the hours
   ['--muted', '--st-well'], ['--ok', '--st-well'], ['--high', '--st-well'], ['--med', '--st-well'],
-  ['--fg', '--st-today'], ['--fg2', '--st-today'], ['--muted', '--st-today'], ['--ok', '--st-today'], ['--high', '--st-today'], ['--med', '--st-today'], ['--accent', '--st-today'],
+  // the block of ink (the day, the voice), the box on it, what is late, the highlighter
+  ['--on-ink', '--ink'], ['--on-ink2', '--ink'], ['--ink-well-fg', '--ink-well'], ['--ink-well-fg2', '--ink-well'], ['--late', '--ink-well'],
+  ['--late', '--bg'], ['--late', '--st-tile'], ['--late', '--st-well'], ['--hl-fg', '--hl'],
+  ['--accent', '--sel'], ['--fg', '--st-tile'], ['--accent', '--st-tile'], ['--muted', '--st-tile'], ['--fg3', '--st-tile'],
+  // a note is a sheet of --st-tile
+  ['--fg-body', '--st-tile'], ['--link', '--st-tile'], ['--tag', '--st-tile'], ['--crit', '--st-tile'], ['--med', '--st-tile'], ['--low', '--st-tile'], ['--ok', '--st-tile'], ['--warn', '--st-tile'], ['--danger', '--st-tile'], ['--del-fg', '--st-tile'], ['--add-fg', '--st-tile'],
 ];
-for (const n of ['--st-app', '--st-tile', '--st-line', '--st-well', '--st-today', '--on-accent', '--st-pill', '--st-pill-fg', '--st-mint', '--st-mint-fg', '--st-glare', '--st-shadow']) {
+for (const n of ['--st-app', '--st-tile', '--st-line', '--st-well', '--on-accent', '--st-mint', '--st-mint-fg', '--st-shadow']) {
   assert.ok(dark.has(n) && light.has(n), 'variable Studio ' + n);
 }
 for (const [pal, name] of [[dark, 'sombre'], [light, 'clair']]) {
@@ -103,16 +108,9 @@ for (const [pal, name] of [[dark, 'sombre'], [light, 'clair']]) {
   for (let i = 0; i < 10; i++) assert.ok(contrast(pal.get('--tint-' + i), pal.get('--bg')) >= 3, `thème ${name} : --tint-${i} visible`);
 }
 
-// the faint labels of a day of the week (« Rien de prévu », a public holiday, the head of an empty day): a color checked above on both columns
-for (const sel of ['.day-free', '.day-head .dferie', '.day.free .day-head']) {
-  const own = all.filter((r) => r.sel === sel || r.sel.endsWith(') ' + sel)).map((r) => (r.body.match(/(?:^|[;\s])color:\s*var\((--[\w-]+)\)/) || [])[1]).filter(Boolean);
-  assert.ok(own.length, `${sel} : une couleur de la palette`);
-  for (const v of own) for (const bg of ['--st-well', '--st-today']) assert.ok(PAIRS.some(([f, b]) => f === v && b === bg), `${sel} : ${v} sur ${bg} n'est pas vérifiée par PAIRS`);
-}
-
-// ---------- no color written outside the palettes, but these (couleur fixe, commented in style.css) ----------
+// ---------- no color written outside the palettes, but these (couleur fixe, commented in public/css/) ----------
 const FIXED = [
-  [/^#graph3d$|^\.b3-|^\.scene-tooltip$|^\.brain-card$|^\.bc-|^\.brain-note$|^\.bn-/, 'la carte 3D : un ciel sombre dans les deux thèmes (#graphView prend .keep-dark)'],
+  [/^#graph3d$|^\.b3-|^\.brain-note$|^\.bn-/, 'la carte 3D : un ciel sombre dans les deux thèmes (#graphView prend .keep-dark)'],
   [/^@media print #preview/, 'l\'impression : du noir sur le papier blanc'],
   [/^\.doc-sheet-grid$|^\.sg-/, 'la feuille Excel : un document, blanc comme dans Excel'],
 ];
@@ -129,7 +127,7 @@ for (const r of all) {
 }
 assert.deepStrictEqual(loose, [], 'couleurs écrites en dur hors des palettes');
 // each fixed place says why in the stylesheet
-assert.ok((css.match(/couleur fixe/g) || []).length >= 1 + FIXED.length, 'chaque couleur fixe est commentée dans style.css');
+assert.ok((css.match(/couleur fixe/g) || []).length >= 1 + FIXED.length, 'chaque couleur fixe est commentée dans public/css/');
 
 // ---------- the choice: public/theme.js ----------
 assert.deepStrictEqual(Theme.CHOICES, ['dark', 'light', 'system']);
@@ -169,8 +167,28 @@ assert.ok(/Theme\.CHOICES\.includes\(choice\)/.test(main) && /fromApp\(e\)/.test
 assert.ok(/backgroundColor: Theme\.BG\[themeNow\(\)\]/.test(main), 'la fenêtre a la couleur du dernier choix au démarrage');
 assert.ok(/window\.cortexApp\?\.setTheme\?\.\(/.test(themeJs), 'sans l\'application (navigateur), rien ne casse');
 
-// ---------- the phone page and the login page follow the system ----------
-for (const f of ['public/m.html', 'public/login.html']) {
+// ---------- the phone: the palettes of the PC, « Comme le système » until something is chosen ----------
+{
+  const page = read('public/m.html');
+  assert.ok(/<html[^>]* data-theme-first="system"/.test(page) && /dataset\.themeFirst/.test(themeJs), 'm.html : le système d\'office');
+  const mHead = page.slice(0, page.indexOf('</head>'));
+  assert.ok(/<script src="\/theme\.js"><\/script>/.test(mHead) && !/<style/.test(page), 'm.html : theme.js avant l\'affichage, aucun style dans la page');
+  const phone = rules(cssText('m.html'));
+  assert.ok(phone.some((r) => r.sel === ':root, .keep-dark') && phone.some((r) => r.sel === '[data-theme="light"]'), 'm.html : tokens.css');
+  const loosePhone = phone.filter((r) => ![':root, .keep-dark', '[data-theme="light"]'].includes(r.sel) && colorsIn(r.body)).map((r) => r.sel);
+  assert.deepStrictEqual(loosePhone, [], 'm-*.css : couleurs hors des palettes');
+}
+// every var(--…) of the two pages exists: a palette, a :root, the element or the script that sets it
+for (const page of ['index.html', 'm.html']) {
+  const text = (cssText(page) + ['added.css', 'mail-view.css', 'spend-add.css'].map((f) => read('public/' + f)).join('\n')).replace(/\/\*[\s\S]*?\*\//g, '');
+  const known = new Set([...text.matchAll(/(--[\w-]+)\s*:/g)].map((m) => m[1]));
+  const js = pageScripts('/', page).map((s) => s.text).join('\n');
+  const lost = [...new Set([...text.matchAll(/var\((--[\w-]+)\s*([,)])/g)].filter((m) => m[2] === ')').map((m) => m[1]))].filter((v) => !known.has(v) && !js.includes(v));
+  assert.deepStrictEqual(lost, [], page + ' : variables qui n\'existent pas');
+}
+
+// ---------- the pages shown before the connection follow the system, with their own palettes (no other file is served) ----------
+for (const f of ['public/login.html', 'public/bienvenue.html']) {
   const page = read(f);
   const style = page.slice(page.indexOf('<style>'), page.indexOf('</style>'));
   const r = rules(style.replace('<style>', ''));
@@ -187,10 +205,12 @@ for (const f of ['public/m.html', 'public/login.html']) {
       assert.ok(c >= 4.5, `${f}, thème ${name} : ${fg} sur ${bg} = ${c.toFixed(2)}`);
     }
   }
-  const metas = [...page.matchAll(/<meta name="theme-color" content="(#[0-9a-f]{6})" media="\(prefers-color-scheme: (dark|light)\)">/gi)];
-  assert.deepStrictEqual(metas.map((m) => m[2]), ['dark', 'light'], f + ' : theme-color des deux thèmes');
-  assert.strictEqual(metas[0][1].toLowerCase(), '#' + hex6(dv.get('--bg')), f + ' : theme-color sombre = --bg');
-  assert.strictEqual(metas[1][1].toLowerCase(), '#' + hex6(lv.get('--bg')), f + ' : theme-color clair = --bg');
+  if (f === 'public/login.html') {
+    const metas = [...page.matchAll(/<meta name="theme-color" content="(#[0-9a-f]{6})" media="\(prefers-color-scheme: (dark|light)\)">/gi)];
+    assert.deepStrictEqual(metas.map((m) => m[2]), ['dark', 'light'], f + ' : theme-color des deux thèmes');
+    assert.strictEqual(metas[0][1].toLowerCase(), '#' + hex6(dv.get('--bg')), f + ' : theme-color sombre = --bg');
+    assert.strictEqual(metas[1][1].toLowerCase(), '#' + hex6(lv.get('--bg')), f + ' : theme-color clair = --bg');
+  }
   const looseHere = r.filter((x) => x !== d && x !== l).filter((x) => colorsIn(x.body)).map((x) => x.sel);
   assert.deepStrictEqual(looseHere, [], f + ' : couleurs hors des palettes');
 }
@@ -230,7 +250,7 @@ for (const f of ['public/m.html', 'public/login.html']) {
     assert.strictEqual(s.stored, null, 'rien n\'est écrit tant que rien n\'est choisi');
 
     // Réglages → Apparence → Clair
-    await page.evaluate(() => openPrefs());
+    await page.evaluate(() => openPrefs('look'));
     await page.waitForSelector('#prefsAppearance:not([hidden]) input[value="light"]');
     assert.ok(await page.isChecked('#prefsAppearance input[value="dark"]'), '« Sombre » coché');
     assert.deepStrictEqual(await page.$$eval('#prefsAppearance label', (l) => l.map((x) => x.textContent.trim())), ['Sombre', 'Clair', 'Comme le système']);
@@ -241,9 +261,9 @@ for (const f of ['public/m.html', 'public/login.html']) {
     assert.ok(contrast(s.fg, s.bg) >= 4.5, 'texte lisible sur le fond clair');
     assert.strictEqual(s.stored, 'light', 'gardé sur ce PC');
     assert.strictEqual(s.meta, Theme.BG.light);
-    // the modal itself is light too
-    const box = await page.$eval('#prefsModal .acc-box', (el) => getComputedStyle(el).backgroundColor);
-    assert.ok(isLight(box), 'la fenêtre Réglages est claire : ' + box);
+    // the screen itself is light too
+    const box = await page.$eval('#prefsView', (el) => getComputedStyle(el).backgroundColor);
+    assert.ok(isLight(box), 'l\'écran Réglages est clair : ' + box);
     await page.keyboard.press('Escape');
 
     // a reload keeps it, from the first paint (the <head> script, before the scripts of the page)

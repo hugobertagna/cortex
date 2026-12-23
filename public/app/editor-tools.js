@@ -9,10 +9,9 @@ function cleanForPlatform(src) {
   body = body.replace(/^>\s*\[!(\w+)\][+-]?\s*(.*)$/gm, (_, type, title) => `> **${title || type.toUpperCase()}**`);
   return body.replace(/\n{3,}/g, '\n\n').trim() + '\n';
 }
-$('#btnCopy').addEventListener('click', async () => {
-  await navigator.clipboard.writeText(cleanForPlatform($('#editor').value));
-  toast('Markdown propre copié (sans frontmatter ni [[liens]])');
-});
+$('#btnCopy').addEventListener('click', () => copyText($('#editor').value, 'Note copiée'));
+const copyForPlatform = () => copyText(cleanForPlatform($('#editor').value), 'Copié pour HackerOne, sans propriétés ni [[liens]]');
+const copyText = (text, said) => navigator.clipboard.writeText(text).then(() => toast(said), (e) => toastError(e, null, 'Pas copié : '));
 $('#btnPrint').addEventListener('click', () => {
   renderPreview();
   setTimeout(() => window.print(), 150);
@@ -61,12 +60,12 @@ $('#toolbar').addEventListener('click', (e) => {
   if (!b) return;
   const f = b.dataset.fmt;
   if (f.startsWith('callout:')) {
-    const type = f.split(':')[1];
-    const titles = { critical: 'Sévérité : Critical', high: 'Sévérité : High', medium: 'Sévérité : Medium', low: 'Sévérité : Low', note: 'Note', warning: 'Attention' };
-    return insertBlock(`> [!${type}] ${titles[type] || ''}\n> \n`);
+    return insertCallout(f.split(':')[1]);
   }
   FORMATS[f]?.();
 });
+const CALLOUTS = { critical: 'Sévérité : Critical', high: 'Sévérité : High', medium: 'Sévérité : Medium', low: 'Sévérité : Low', note: 'Note', warning: 'Attention' };
+const insertCallout = (type) => insertBlock(`> [!${type}] ${CALLOUTS[type]}\n> \n`);
 $('#editor').addEventListener('keydown', (e) => {
   if (acState.open && handleAcKey(e)) return;
   const ed = e.target;
@@ -102,20 +101,25 @@ $('#editor').addEventListener('keydown', (e) => {
 });
 // paste / drop images -> _assets
 async function uploadImage(file) {
+  const cur = state.current; // where it was pasted: another note may be on screen once it is written
   const data = await new Promise((r) => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(file); });
   const ext = (file.type.split('/')[1] || 'png').replace('jpeg', 'jpg').replace('svg+xml', 'svg');
   const name = file.name && file.name !== 'image.png' ? file.name : `capture-${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}.${ext}`;
   const { path } = await api('/api/asset', { method: 'POST', body: { name, data } });
-  insertBlock(`![[${path}]]\n`);
+  if (state.current === cur) insertBlock(`![[${path}]]\n`);
+  else {
+    const n = await api('/api/note?id=' + encodeURIComponent(cur.id));
+    await api('/api/note', { method: 'PUT', body: { id: n.id, content: `${n.content.replace(/\s+$/, '')}\n\n![[${path}]]\n`, baseMtime: n.mtime } });
+  }
   toast('Image ajoutée dans _assets/');
 }
 $('#editor').addEventListener('paste', (e) => {
   const file = [...(e.clipboardData?.files || [])].find((f) => f.type.startsWith('image/'));
-  if (file) { e.preventDefault(); uploadImage(file); }
+  if (file) { e.preventDefault(); uploadImage(file).catch((err) => toastError(err, null, 'Image pas ajoutée : ')); }
 });
 $('#editor').addEventListener('drop', (e) => {
   const file = [...(e.dataTransfer?.files || [])].find((f) => f.type.startsWith('image/'));
-  if (file) { e.preventDefault(); uploadImage(file); }
+  if (file) { e.preventDefault(); uploadImage(file).catch((err) => toastError(err, null, 'Image pas ajoutée : ')); }
 });
 
 // ---------------- autocomplete [[ and # ----------------
