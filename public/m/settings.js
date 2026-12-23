@@ -29,6 +29,7 @@ const count = (n, one, many) => (n ? `${n.toLocaleString('fr-FR')} ${n > 1 ? man
 function moreShow() {
   drawTheme();
   $('#speak').checked = state.speak;
+  for (const s of ['#lockBtn', '#hubSwitch']) unsure($(s));
   getJson('/api/health').then((r) => line('#healthLine', window.CortexHealth.summary(r.items), r.items.some((i) => i.level === 'bad'))).catch(() => {});
   getJson('/api/sources').then((r) => {
     const sum = (k) => r.accounts.reduce((n, a) => n + (a[k] || 0), 0);
@@ -44,10 +45,26 @@ function moreClose() { closePanel('more', moreBox); }
 $('#more').addEventListener('click', moreOpen);
 $('#moreBack').addEventListener('click', moreClose);
 $('#speak').addEventListener('change', (e) => { unlockVoice(); setSpeak(e.target.checked); });
+// partir d'ici exprès : ce qui n'est pas envoyé est effacé du téléphone (kept.js), dit avant, au premier toucher
+function sureToLeave(b) {
+  if (b.dataset.sure || !typedLeft()) return true;
+  b.dataset.sure = '1';
+  const small = b.querySelector('small');
+  b.dataset.was = small.textContent;
+  small.textContent = 'Tes textes pas envoyés seront effacés d\'ici. Touche encore.';
+  return false;
+}
+const unsure = (b) => { if (b.dataset.sure) { b.querySelector('small').textContent = b.dataset.was; delete b.dataset.sure; } };
 $('#lockBtn').addEventListener('click', async (e) => {
   const b = e.currentTarget;
+  if (!sureToLeave(b)) return;
   b.disabled = true;
-  try { await post('/api/remote/logout', {}); location.replace('/login.html'); } catch (err) { b.disabled = false; toast(said(err).message, 5000); }
+  state.leaving = true; // rien n'est plus gardé
+  try { await post('/api/remote/logout', {}); } catch (err) {
+    if (err.status !== 401) { state.leaving = false; b.disabled = false; toast(said(err).message, 5000); return; }
+  }
+  forgetTyped();
+  location.replace('/login.html');
 });
 // le thème : celui du téléphone, sinon clair ou sombre (public/theme.js, gardé sur ce téléphone)
 const Theme = window.CortexTheme;
@@ -149,7 +166,7 @@ fetch('/hub/me').then((r) => (r.status === 200 ? r.json() : null)).then((me) => 
   const b = $('#hubSwitch');
   b.hidden = false;
   $('#hubLine').textContent = me.label;
-  b.addEventListener('click', () => { location.href = '/hub/switch'; });
+  b.addEventListener('click', () => { if (!sureToLeave(b)) return; state.leaving = true; forgetTyped(); location.href = '/hub/switch'; });
 }).catch(() => {});
 $('#seenClose').addEventListener('click', seenClose);
 

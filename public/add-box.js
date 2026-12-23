@@ -346,6 +346,9 @@
       focus: () => input.focus(),
       set(text, kind) { input.value = String(text ?? ''); fix = {}; edit = null; notice = null; forced = kind || opts.kind || null; render(); },
       clear, fail,
+      // ce qui est tapé, à garder puis à rendre (le téléphone, session finie) ; une photo ne l'est pas, c'est dit
+      save() { const { photo: pic, ...rest } = fix; return input.value.trim() ? { text: input.value, kind: forced, fix: rest, photo: Boolean(pic) } : null; },
+      restore(v) { input.value = v.text; forced = v.kind; fix = { ...v.fix }; edit = null; notice = null; render(); },
       refresh: () => render(), // « demain » read again at the hour it is
       context(c) { ctx = { ...NONE, ...c }; render(); },
       kind: () => read().kind,

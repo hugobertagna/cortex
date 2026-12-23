@@ -236,6 +236,26 @@ $('#rBefore').addEventListener('click', () => { re.body = re.before; re.before =
 $('#rMic').addEventListener('click', () => { const r = re; dictate($('#rMic'), r.body, (t) => { if (re !== r) return; rBody.value = r.body = t; touchReply(r); drawReply(); }, () => {}); });
 $('#rAskMic').addEventListener('click', () => dictate($('#rAskMic'), $('#rAsk').value, (t) => { $('#rAsk').value = t; if (re) drawReply(); }, () => {}));
 
+// la session finie : le texte est déjà gardé (keepReply) ; la feuille, les adresses et la consigne reviennent (kept.js)
+registerKept('reply', {
+  save() {
+    if (!re) return null;
+    const { id, name, title, all, fwd, to, cc, subject, phase } = re;
+    if (phase === 'count') stopCount(re); // elle ne part pas pendant que la page se ferme
+    return { id, name, title, all, fwd, to, cc, subject, phase, ask: $('#rAsk').value, mail: !mailBox.hidden };
+  },
+  restore(v) {
+    if (v.mail) openMail(v.id);
+    openReply(v.id, v);
+    if (!re.body.trim()) Object.assign(re, { to: v.to, cc: v.cc, subject: v.subject || re.subject });
+    $('#rAsk').value = v.ask;
+    if (v.phase === 'count' || v.phase === 'send') re.say = { title: v.phase === 'count' ? 'Pas envoyé.' : 'Envoi interrompu.', text: 'Ta session s\'est terminée. Touche « Envoyer » : ta réponse ne partira pas deux fois.' };
+    fillReply();
+    drawReply();
+    checkReply(re);
+  },
+});
+
 // ---------- joindre un PDF ou un document du cerveau ----------
 const closeFiles = () => closePanel('files', fileBox);
 const FILE_HINT = '<p>Tape quelques lettres : tes PDF et tes documents apparaissent ici.</p>';

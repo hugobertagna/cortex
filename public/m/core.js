@@ -59,12 +59,7 @@ const atBottom = () => log.scrollHeight - log.scrollTop - log.clientHeight < 80;
 const stick = (force) => { if (force || atBottom()) log.scrollTop = log.scrollHeight; };
 const render = (md) => neutralizeRemote(DOMPurify.sanitize(marked.parse(String(md || ''))));
 
-// la session finie : la page de connexion ; ce qui était tapé (la case de chaque écran, ＋) attend dans l'onglet (boot.js le remet)
-function signIn() {
-  if (onScreen().box) state.drafts[state.view] = q.value;
-  try { sessionStorage.setItem('cortexTyped', JSON.stringify({ view: state.view, drafts: state.drafts, add: adder.text() })); } catch { /* navigation privée */ }
-  location.replace('/login.html');
-}
+// 401 : la session est finie, la page de connexion s'ouvre et ce qui était tapé revient après (signIn, kept.js)
 const post = (url, body, opts = {}) => fetch(url, { ...opts, method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Cortex': '1' }, body: JSON.stringify(body) }).then(async (r) => { const j = await r.json().catch(() => ({})); if (r.status === 401 && url !== '/api/auth/login') signIn(); if (!r.ok) throw Object.assign(new Error(j.error || r.statusText), { status: r.status, data: j }); return j; });
 const getJson = async (url, opts) => {
   const r = await fetch(url, opts);

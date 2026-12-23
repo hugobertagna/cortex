@@ -69,6 +69,21 @@ async function addSubmit(kind, v) {
   else if (r.journal) journalWritten(r.journal);
 }
 
+// la session finie : la phrase, son type, ce qui a été corrigé, le mail d'où elle vient et son numéro (kept.js)
+registerKept('add', {
+  save() {
+    const v = adder.save();
+    return v && { ...v, mail: addMail, ids: [...addIds].filter(([k]) => k.endsWith(' ' + v.text)), open: !addBox.hidden };
+  },
+  restore(v) {
+    addMail = v.mail;
+    for (const [k, x] of v.ids) addIds.set(k, x);
+    adder.restore(v);
+    if (v.open) addOpen();
+    return v.photo && 'La photo du ticket n\'est pas gardée : reprends-la.';
+  },
+});
+
 const addField = () => addBox.querySelector('textarea');
 let shotKind = 'note'; // le type au moment où l'appareil photo s'ouvre
 const adder = window.CortexAdd.mount($('#addIn'), {

@@ -16,6 +16,27 @@ function vHands(on) {
   $('#vhands').textContent = on ? 'Mains libres : oui' : 'Mains libres : non';
   $('#vmode').textContent = on ? 'Mains libres : je réécoute après chaque réponse' : 'Touche la bulle pour chaque question';
 }
+// la dernière phrase dite, tant qu'elle n'est pas une question posée : ses mots, ou son enregistrement pas encore transcrit.
+// La session finie, elle revient dans la case de l'assistant, jamais envoyée ; le son est effacé dès qu'il est compris.
+let spoken = null; // { text } | { audio }
+const hear = async (audio, signal) => (await post('/api/stt', { audio }, { signal })).text;
+registerKept('voice', {
+  save: () => spoken,
+  restore(v) {
+    if (v.text) putBack('chat', v.text); else if (v.audio) hearBack(v.audio);
+    return v.lost && 'Ta dernière phrase dite est à redire.';
+  },
+});
+async function hearBack(audio) {
+  spoken = { audio };
+  let text = '';
+  try { text = String(await hear(audio) || '').trim(); } catch (e) {
+    if (e.status === 401) return; // la page de connexion : gardée encore
+    if (!e.status) { toast('Cortex ne répond pas : ta dernière phrase dite reviendra quand tu rouvriras la page.', 6000); store.set(TYPED, JSON.stringify({ at: Date.now(), who: $('#hubLine').textContent, view: 'chat', drafts: {}, parts: { voice: { audio } } })); spoken = null; return; }
+  }
+  if (spoken?.audio === audio) spoken = null;
+  if (text) putBack('chat', text); else toast('Ta dernière phrase dite est à redire.', 5000);
+}
 const talk = window.CortexTalk.voiceTalk({
   phase: (p, text, trouble) => {
     vEl.dataset.phase = p;
@@ -23,7 +44,7 @@ const talk = window.CortexTalk.voiceTalk({
     $('#vstate').textContent = text || PHASE[p];
     $('#vorb').setAttribute('aria-label', trouble ? 'Réessayer' : ORB[p]);
   },
-  heard: (text) => { $('#vyou').textContent = text; },
+  heard: (text) => { $('#vyou').textContent = text; spoken = text ? { text } : null; },
   answer: (md) => { $('#vbot').innerHTML = answerHtml(md); $('#vbot').scrollTop = $('#vbot').scrollHeight; },
   level: (n) => { $('#vorb').style.setProperty('--lvl', n.toFixed(2)); },
   waiting: (n) => { $('#vcardsText').textContent = n > 1 ? `${n} cartes attendent ta validation.` : 'Une carte attend ta validation.'; $('#vcards').hidden = !n; },
@@ -31,8 +52,8 @@ const talk = window.CortexTalk.voiceTalk({
   hands: () => hands,
   busy: () => state.busy,
   abort: () => state.ctrl?.abort(),
-  ask: (text, { retry, onText, onStep }) => send(text, { retry, voice: { onText, onStep } }),
-  transcribe: async (audio, signal) => (await post('/api/stt', { audio }, { signal })).text,
+  ask: (text, { retry, onText, onStep }) => { spoken = null; return send(text, { retry, voice: { onText, onStep } }); },
+  transcribe: (audio, signal) => { spoken = { audio }; return hear(audio, signal); },
   explain: (e) => said(e).message,
 }, vout);
 vout.onStart = talk.onStart;
@@ -49,6 +70,7 @@ function openVoice() {
 function closeVoice() {
   if (!talk.isOpen()) return;
   talk.close();
+  spoken = null;
   vEl.hidden = true;
   dropLayer('voice');
   stick(true);

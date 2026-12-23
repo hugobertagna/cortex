@@ -211,6 +211,12 @@ Ajoute ici, à chaque release, les vérifications à la main des nouveautés (ch
   - une tâche : « Autre jour » ouvre le calendrier du téléphone, la date choisie déplace la tâche (vérifier sa note sur le PC) ; « Supprimer » puis quitter Cortex pendant les 5 secondes : elle est supprimée ;
   - un rendez-vous d'essai : changer l'heure, le titre, le supprimer : le vrai agenda suit ; un cours de Pronote ne propose que l'assistant ;
   - réseau coupé (mode avion) : la journée reste à l'écran avec son âge, les cases sont éteintes ; réseau revenu : elle se relit seule.
+- [ ] **Session finie pendant une saisie** (iPhone, Cortex à l'écran d'accueil, Cortex de la VM ; pour la finir : `sudo systemctl restart cortex` sur la VM pendant la saisie) :
+  - dépense à moitié remplie, tâche ou rendez-vous dans ＋, note rapide, réponse à un mail, question à l'assistant : la page de connexion s'ouvre sans rien montrer ; après la connexion (mot de passe puis code, et par clé d'accès avec Bitwarden), tout est là, au même endroit, et rien n'est parti ;
+  - mode vocal : dire une phrase au moment où la session finit : elle revient dans la case de l'assistant, pas envoyée ;
+  - une photo du journal ou d'un ticket en cours d'envoi : Cortex dit de la reprendre ;
+  - quitter Cortex pendant la connexion, revenir plus d'une heure après : la saisie est encore là ; après six heures, elle ne l'est plus ;
+  - ⋯ → Verrouiller avec un texte pas envoyé : un second toucher est demandé, puis plus rien ne revient.
 - [ ] **Téléphone : onglets, Retour, mode vocal, voix, navigateur du serveur** (iPhone Safari et Android Chrome, Cortex de la VM) :
   - onglets en bas : chacun s'allume, la barre disparaît quand le clavier est ouvert ; ⋯ : mois et bilan, santé, couleurs, lecture à voix haute ; geste Retour : ferme la feuille, puis l'écran, puis revient à Aujourd'hui sans quitter Cortex ; depuis une note liée, Retour revient à la note d'avant ;
   - mode vocal (bouton à ondes) : autoriser le micro, poser une question, la réponse est lue pendant qu'elle arrive, puis Cortex réécoute ; toucher la bulle pendant qu'il parle le coupe ; silence deux fois : « Touche pour parler » ; « Mains libres : non » attend un toucher ; une demande de mail montre « Une carte attend ta validation » ; écran resté allumé ; Siri « Parle à Cortex » (`?vocal=1`) ;
