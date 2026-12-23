@@ -7,7 +7,7 @@
 #dayIn .c-flag { width: 14px; height: 14px; } #sub { text-wrap: balance; }
 #dayIn .c-ln small { font-size: 14px; line-height: 19px; } #dayIn button.c-ln:focus-visible, .gorow:focus-visible { outline-offset: -3px; }
 #dayIn .c-sec { margin: 0; padding-top: 14px; font-size: 14px; line-height: 21px; } #dayIn .hol { color: var(--hol); }
-#dayIn .c-now { margin: 12px 0 18px; } #dayIn .c-now span { font-size: 15px; } #dayIn .c-page > .c-now:first-child { margin-top: 26px; }
+#dayIn .c-now { margin: 12px 0 18px; } #dayIn .c-now span { left: 0; text-align: right; font-size: 15px; } /* texte agrandi : collée au bord, jamais dehors */ #dayIn .c-page > .c-now:first-child { margin-top: 26px; }
 #dayIn .c-ln .c-sk { margin-top: 5px; } #dayIn .c-ln .w .c-sk { width: 34px; margin-left: auto; } #dayIn > [aria-busy] { padding-top: 12px; }
 /* la case fait 24 px, sa zone 48 ; le texte prend toute la hauteur de la ligne */
 .trow .c-ck { width: 24px; height: 24px; } .ckz { flex: none; display: grid; place-items: center; width: 48px; height: 48px; margin: -13px -12px; }
