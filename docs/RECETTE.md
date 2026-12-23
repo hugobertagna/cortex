@@ -147,6 +147,12 @@ Tout a été essayé en automatique avec de faux services, dans Chromium. Voici 
 
 Ajoute ici, à chaque release, les vérifications à la main des nouveautés (chaque PR de fonctionnalité les liste).
 
+- [ ] **Groupes** (vrais Tricounts, vraie banque, vrai Mes Dépenses ; les suites n'ont que des faux) : écran Argent → Groupes. Créer un groupe proposé d'un clic, puis un autre à la main avec des lignes d'un Tricount qui sert à tout ; noter un acompte ancien avec son mois ; répondre aux questions :
+  - les trois chiffres du haut collent à un calcul fait à la main ; un remboursement vu dans un Tricount et sur le compte compte une fois ;
+  - « Ajouter ma part » : une seule dépense dans Mes Dépenses, au bon montant, ta part juste ; le bouton disparaît ensuite ;
+  - noter exprès un remboursement en rentrée d'argent dans Mes Dépenses : « Compté deux fois » apparaît ; l'enlever le fait partir ;
+  - une ligne en autre monnaie est demandée, jamais comptée seule ;
+  - téléphone : le geste Retour revient d'une page à la fois ; le champ « Je ne sais que le mois » marche sur l'iPhone.
 - [ ] **La banque** (vrai serveur, vraie banque ; les suites n'ont que des faux). Avant : la double authentification est allumée sur GitHub, le mot de passe Cortex est long.
   - avant l'installation : ni PC ni téléphone ne montrent « Banque » ;
   - `ssh oracle-vm 'curl -fsSL https://raw.githubusercontent.com/hugobertagna/cortex/develop/scripts/vm/banque.sh | sudo bash'` finit par « La banque est installée ». Un quart d'heure après, `journalctl -u cortex-update -n 5` est sans erreur ;

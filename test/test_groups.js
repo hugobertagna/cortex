@@ -351,6 +351,14 @@ async function kept() {
   o = await G.note(o.id, { kind: 'pay', label: 'Kayak', amount: '70', date: '2026-10' });
   await assert.rejects(G.send(o.id, { key: o.budget.todo[0].key, part: 3500, category: 'Loisirs' }), /jour/);
   eq((await G.send(o.id, { key: o.budget.todo[0].key, part: 3500, category: 'Loisirs', date: '2026-10-04' })).group.budget.counted, 3500);
+  // l'opération ajoutée depuis sa carte, avec l'indice : reliée au groupe sans rien redemander
+  o = await G.create({ name: 'Radeau', people: ['Ana'], total: '300' });
+  const raft = op('raft', 'ACHAT CB RADEAU SERVICE', -300, '2026-12-20');
+  bank.list.push(raft);
+  eq([(await G.hintFor(raft)).id, (await G.hintFor(raft)).myShare], [o.id, 150]);
+  eq([await G.accept(o.id, raft), await G.accept('inconnu', raft)], [true, false]);
+  o = await G.one(o.id);
+  eq([o.unpaid, o.pays[0].from, o.asks.filter((x) => x.kind === 'pay')], [0, 'bank', []]);
 
   // supprimer, puis annuler
   await G.remove(id);
