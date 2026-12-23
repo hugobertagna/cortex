@@ -69,7 +69,8 @@ async function pendLoad() {
   const why = { mailsWhy: mails?.account?.connected && (mails.error || mails.account.error), triWhy: tri?.account?.connected && tri.lists?.length && (tri.stopped?.message || tri.error || tri.lists.find((l) => l.error)?.error) };
   for (const [k, t] of Object.entries(why)) if (t) pend.errors[k] = t; else delete pend.errors[k];
   pend.ready = true;
-  if (!pendBox.hidden) pendDraw();
+  if (pendBox.hidden) return;
+  if (pend.back) pendRestore(); else pendDraw();
 }
 function openPending() {
   openPanel('pend', pendBox, pendClose);
@@ -96,14 +97,40 @@ const spendBox = $('#spendBox');
 let spendAdd = null;
 function spendShow() { openPanel('spend', spendBox, spendClose); }
 function spendClose() { closePanel('spend', spendBox); }
-function spendOpen() {
+const spendForm = () => {
   spendAdd = spendAdd || window.CortexSpendAdd.mount($('#spendBody'), {
     phone: true, get: (p) => getJson(p, { headers: { 'X-Cortex': '1' } }), post, say: (e) => said(e).message,
     toast, shrink: shrinkPhoto, show: spendShow, close: spendClose, changed: () => { navigator.vibrate?.(18); loadDay(); pendLoad(); },
   });
-  spendShow();
-  spendAdd.open();
+  return spendAdd;
+};
+function spendOpen() { spendForm(); spendShow(); spendAdd.open(); }
+// la session finie : la carte à l'écran avec ce qui y est changé, puis la dépense tapée (kept.js)
+registerKept('pend', {
+  save() {
+    if (pendBox.hidden) return null;
+    if (pend.back) return pend.back;
+    const el = pendBox.querySelector('.pend-pile:not([hidden]) .c-card');
+    return { kind: pend.kind, key: pend.piles[pend.kind === 'spend' ? 'spend' : 'rest'].key(), v: el && changedIn(el) };
+  },
+  restore(v) { openPending(); pend.back = v; },
+});
+function pendRestore() {
+  const v = pend.back;
+  pend.back = null;
+  Object.assign(pend, { kind: v.kind, touched: true });
+  pendDraw();
+  const pile = pend.piles[v.kind === 'spend' ? 'spend' : 'rest'];
+  if (pile.key() !== v.key) pile.go(v.key);
+  if (!v.v) return;
+  if (pile.key() !== v.key) { toast('La carte que tu modifiais n\'est plus à valider.', 5000); return; }
+  pendBox.querySelector('.pend-pile:not([hidden]) .c-card :is([data-pv=edit], [data-sp-all])')?.click(); // ses champs, ouverts
+  fillIn(pendBox.querySelector('.pend-pile:not([hidden]) .c-card'), v.v);
 }
+registerKept('spend', {
+  save() { const v = spendAdd?.save(); return v && { ...v, open: !spendBox.hidden }; },
+  restore(v) { spendForm().restore(v); if (v.open) spendOpen(); return v.photo && 'La photo du ticket n\'est pas gardée : reprends-la.'; },
+});
 $('#spendClose').addEventListener('click', spendClose);
 day.addEventListener('click', (e) => {
   if (e.target.closest('[data-spend-add]')) spendOpen(); else if (e.target.closest('[data-pend]')) openPending();

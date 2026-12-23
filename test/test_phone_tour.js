@@ -161,7 +161,8 @@ function fakes() {
 
   // ---------- les écrans : y aller, depuis Aujourd'hui ----------
   const SCREENS = {
-    jour: async () => {},
+    // l'heure qu'il est, à deux chiffres et large, quelle que soit celle de l'essai
+    jour: async (m) => { await m.evaluate(() => { for (const x of document.querySelectorAll('#day .c-now span')) x.textContent = '20:08'; }); },
     'jour-bas': async (m) => { await m.$eval('#day', (d) => { d.scrollTop = d.scrollHeight; }); },
     tache: async (m) => { await task(m, LONG.slice(0, 20)).click(); },
     'tache-texte': async (m) => { await task(m, LONG.slice(0, 20)).click(); await m.click('#daySheet [data-act=text]'); },
@@ -417,7 +418,7 @@ function fakes() {
       const kept = await f(m);
       await m.waitForURL(/login\.html/);
       if (!kept) return;
-      await m.goto(`http://localhost:${full.port}/m.html`); await m.waitForSelector('#tabs, .panel:not([hidden])');
+      await m.goto(`http://localhost:${full.port}/m.html`); await m.waitForSelector('#tabs', { state: 'attached' });
       if (await m.isHidden(kept[1])) await m.click(kept[0]);
       assert.strictEqual(await m.inputValue(kept[1]), kept[2]);
     };
