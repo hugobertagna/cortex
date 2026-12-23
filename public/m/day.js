@@ -113,7 +113,7 @@ function troubleHtml() {
   return t.action === 'sync' ? sayLine(`<b>${esc(t.label)}</b> ${esc(t.text)}`, `<button type="button" class="c-b" data-sync="${esc(t.id)}">Réessayer</button>`, false)
     : sayLine(`<b>${esc(t.label)}</b> ${esc(t.text)} Ça se fait dans Cortex sur ton PC.`, '', false);
 }
-function errorHtml() {
+function dayErrorHtml() {
   if (!dv.error) return '';
   const min = Math.round((Date.now() - dv.at) / 6e4);
   const age = min < 1 ? 'telle que lue à l\'instant' : `d'il y a ${min < 60 ? `${min} min` : min < 1440 ? `${Math.round(min / 60)} h` : plural(Math.round(min / 1440), 'jour')}`;
@@ -134,7 +134,7 @@ function drawDay({ tick = false } = {}) {
   const d = dv.data;
   if (!d) {
     $('#sub').textContent = dv.error ? '' : 'Un instant…';
-    paintDay(dv.error ? `<div class="dsay">${errorHtml()}</div>` : `<div class="c-page" aria-busy="true">${Array.from({ length: 10 }, (_, i) => `<div class="c-ln"><span class="w"><i class="c-sk"></i></span><span class="t"><i class="c-sk" style="width:${70 - (i * 17) % 40}%"></i></span></div>`).join('')}</div>`);
+    paintDay(dv.error ? `<div class="dsay">${dayErrorHtml()}</div>` : `<div class="c-page" aria-busy="true">${Array.from({ length: 10 }, (_, i) => `<div class="c-ln"><span class="w"><i class="c-sk"></i></span><span class="t"><i class="c-sk" style="width:${70 - (i * 17) % 40}%"></i></span></div>`).join('')}</div>`);
     return;
   }
   const tasks = (d.tasks || []).filter((t) => !dv.hidden.has(t.note + t.raw));
@@ -144,7 +144,7 @@ function drawDay({ tick = false } = {}) {
   const events = (d.events || []).filter((e) => eventDays(e).includes(td));
   $('#sub').innerHTML = subHtml(d, late, due, events, now);
 
-  let html = errorHtml() + troubleHtml();
+  let html = dayErrorHtml() + troubleHtml();
   if (html) html = `<div class="dsay">${html}</div>`;
   html += '<div class="c-page">';
   const over = late.filter((t) => !t.done);
