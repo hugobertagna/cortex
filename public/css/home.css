@@ -243,7 +243,7 @@
    room left by the panels (container dash), in CSS pixels: a full HD screen at 125 % with the assistant leaves 800px.
    Up to 1020px, three rows, the week on the whole width; up to 680px, or short: one column, and .dash scrolls. */
 .home { flex: 1; min-height: 0; overflow: hidden; container: dash / size; }
-.dash { height: 100%; display: flex; flex-direction: column; gap: 12px; overflow: hidden; --ev: var(--ok); font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; }
+.dash { height: 100%; display: flex; flex-direction: column; gap: 12px; overflow: hidden; --ev: var(--ok); font-family: "Segoe UI Variable Display", "Segoe UI", -apple-system, Roboto, "Liberation Sans", system-ui, sans-serif; }
 .dash-bands { flex: none; display: flex; flex-direction: column; gap: 6px; }
 .dash-bands:not(:has(> :not([hidden]))) { display: none; }
 .dash-bands .dash-weekly { background: var(--st-tile); border-color: var(--st-line); border-radius: 14px; }
