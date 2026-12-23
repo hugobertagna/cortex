@@ -206,6 +206,7 @@ Ajoute ici, à chaque release, les vérifications à la main des nouveautés (ch
   - la notification touchée ouvre la page Santé du téléphone (même si Cortex y était déjà ouvert) ; « Reconnecter » d'un compte mène à la bonne page.
 - [ ] **Répondre à un mail depuis le téléphone** (iPhone Safari et Android Chrome, Cortex de la VM, un mail envoyé à soi-même) : « Envoyer » laisse 5 secondes pour annuler ; pendant ces 5 secondes, verrouiller l'écran, passer à une autre application, puis fermer l'onglet (un essai chacun) : la réponse part tout de suite, une seule fois (un seul mail dans « Envoyés ») ; revenir dans Cortex ne la renvoie pas.
 - [ ] **Aujourd'hui sur le téléphone** (iPhone Safari et Android Chrome, vrai agenda) :
+  - glisser une tâche vers la droite : « Supprimer » apparaît dessous, elle part si on la lâche assez loin, « Annuler » la remet ; glisser depuis le bord gauche reste le Retour de Safari ; faire défiler ou tirer pour relire ne la fait jamais bouger ;
   - tirer la page vers le bas la relit ; le téléphone rallumé après une heure montre la bonne heure à côté de l'étoile ;
   - une tâche : « Autre jour » ouvre le calendrier du téléphone, la date choisie déplace la tâche (vérifier sa note sur le PC) ; « Supprimer » puis quitter Cortex pendant les 5 secondes : elle est supprimée ;
   - un rendez-vous d'essai : changer l'heure, le titre, le supprimer : le vrai agenda suit ; un cours de Pronote ne propose que l'assistant ;

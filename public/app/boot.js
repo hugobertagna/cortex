@@ -151,6 +151,7 @@ function connectEvents() {
   sideView(store.get('view', 'files') === 'journal' ? 'journal' : 'files');
   setRightTab(store.get('rpTab', 'links'));
   connectEvents();
+  loadMailCards(); // what the mails held (public/app/pending.js)
   startReminders(); // the notifications of this PC (public/app/reminders.js)
   startUpdates(); // the application only: a new version of Cortex (public/app/updates.js)
   api('/api/accounts').then(onAccountsEvent, () => {}); // an account to repair: the dot on « Réglages », the line on the home page

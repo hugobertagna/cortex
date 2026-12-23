@@ -29,7 +29,7 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 
 - **Cinq onglets** : Aujourd'hui, Mails, ＋, Notes, Assistant. Le mois, le bilan et les réglages sont sous ⋯. Retour ferme ce qui est ouvert.
 - **Mails** : lire, répondre (tapé, dicté ou écrit par l'assistant), transférer, archiver avec cinq secondes pour annuler, en faire une tâche.
-- **Aujourd'hui** : la journée heure par heure, une feuille pour chaque tâche, rendez-vous ou contrôle, la révision en plein écran.
+- **Aujourd'hui** : la journée heure par heure, une feuille pour chaque tâche, rendez-vous ou contrôle, la révision en plein écran. Glisse une tâche vers la droite pour la supprimer, avec cinq secondes pour annuler.
 - **Assistant** : les liens et les sources s'ouvrent, un bouton arrête la réponse, une carte se modifie avant de partir.
 - Une conversation à voix haute avec Cortex, mains libres. L'écran dit toujours s'il t'écoute, réfléchit, parle ou a un souci ; un toucher suffit pour repartir, sans répéter ce que tu as dit. Son étoile suit ta voix.
 - Petits écrans, texte agrandi, téléphone couché, clavier ouvert : tout reste lisible. Retour revient au mail après « Demander ». Une session finie mène à la connexion et garde le texte tapé.
