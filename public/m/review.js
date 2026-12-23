@@ -8,11 +8,11 @@ const review = $('#review');
 async function openReview(deck, name) {
   const seq = ++rv.seq;
   Object.assign(rv, { deck, name, cards: [], i: 0, shown: false, busy: false, counts: {}, error: null });
-  closeConvs();
-  log.hidden = true; day.hidden = true; notes.hidden = true; $('#f').hidden = true;
   review.hidden = false;
   openLayer('review', closeReview);
+  drawFrame();
   $('#rtitle').textContent = name ? `Révision · ${name}` : 'Révision';
+  $('#rtitle').focus({ preventScroll: true });
   await loadReview(seq);
 }
 async function loadReview(seq = rv.seq) {
@@ -34,10 +34,7 @@ function closeReview() {
   rv.seq++;
   review.hidden = true;
   dropLayer('review');
-  $('#f').hidden = false;
-  log.hidden = state.view !== 'chat';
-  day.hidden = state.view !== 'day';
-  notes.hidden = state.view !== 'notes';
+  drawFrame();
   if (state.view === 'day') loadDay();
 }
 function renderReview() {
@@ -116,7 +113,7 @@ function listen() {
     try { ev = JSON.parse(m.data); } catch { return; }
     if (ev.type === 'actions' && ev.chatId === state.chatId) { state.actions = ev.actions || []; renderActions(); }
     if ((ev.type === 'tasks' || ev.type === 'change' || ev.type === 'accounts') && state.view === 'day') { clearTimeout(listen.t); listen.t = setTimeout(loadDay, 300); }
-    if ((ev.type === 'tasks' || ev.type === 'change') && state.view === 'notes') notesChanged(ev.ids);
+    if ((ev.type === 'tasks' || ev.type === 'change') && onScreen().el === notes) notesChanged(ev.ids);
   };
 }
 

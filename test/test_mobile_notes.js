@@ -2,7 +2,7 @@
 // sous « ## Notes rapides » de la note du jour, les notes récentes (/api/notes?recent=), le texte d'une note, d'un PDF
 // ou d'un document sans jamais lire un fichier « en ligne uniquement » (/api/note?text=1), la porte du mode serveur,
 // et, si Playwright est là, un essai dans Chromium en téléphone (recherche, lien, retour, case, note rapide).
-/* global window, document, history, location, $, state, nstate, render, bodyHtml, setView, dayTime -- dans page.evaluate, côté page */
+/* global window, document, history, location, $, state, nstate, render, bodyHtml, goScreen, dayTime -- dans page.evaluate, côté page */
 const fs = require('fs');
 const path = require('path');
 const assert = require('assert');
@@ -284,7 +284,7 @@ function files(dir, rel = '') {
   for (const route of ['/api/cloud-read', '/api/file', '/api/office', '/api/drive/read', '/api/mail/attachment']) assert.ok(!mjs.includes(route), `public/m/ ne doit pas appeler ${route}`);
   assert.match(mjs, /\/api\/note\?text=1&id=/, 'the text only');
   assert.strictEqual(Number(/const MAX_CAPTURE = (\d+)/.exec(mjs)?.[1]), MAX_CAPTURE, 'the page says the limit of lib/capture.js');
-  assert.match(mhtml, /id="notesBtn"[^>]*aria-label="[^"]+"[^>]*aria-pressed="false"/);
+  assert.match(mhtml, /id="notesBtn"[^>]*>[\s\S]*?<span>Notes<\/span>/, 'the tab says its name');
   assert.ok(!/\bvaults?\b|\bvolumes?\b/i.test(mhtml.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/g, '')), 'one word per thing');
 
   await browser();
@@ -312,7 +312,7 @@ async function browser() {
     + '<table background="https:\\\\pirate2.example\\a.png"><tr><td background="\\\\pirate3.example\\b.png">c</td></tr></table>\n\n'
     + '<svg><image href="https://pirate4.example/s.png"></image></svg><style>@import url(https://pirate5.example/c.css)</style>\n\n'
     + '<video poster="/api/file?id=PDF/Facture.pdf&probe=poster"></video><object data="/api/file?id=PDF/Facture.pdf&probe=object"></object>\n\n'
-    + '- [ ] Case de la sonde\n\n' + 'Ligne\n'.repeat(80) + '\n## Fin de la note\n\nC\'est la fin.\n');
+    + '- [ ] Case de la sonde\n\n' + 'Ligne\n'.repeat(600) + '\n## Fin de la note\n\nC\'est la fin.\n');
   w(path.join(mount, 'Cours.md'), '# Cours\n\n- [ ] Réviser le chapitre 3\n');
   fs.writeFileSync(path.join(vaultDir, '.cortex.json'), JSON.stringify({ mounts: [{ name: '@Cours', path: mount }] })); require('./env').trustMounts(vaultDir);
   const srv = await startServer({ vaultDir, port: 0, log: () => {} });
@@ -326,14 +326,15 @@ async function browser() {
   page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
   page.on('request', (q) => asked.push(q.method() + ' ' + q.url()));
   const none = async (sel, msg) => assert.strictEqual(await page.$$eval(sel, (l) => l.length), 0, msg); // never an ElementHandle in a message
-  const touch = async (sel) => { const b = await page.locator(sel).first().boundingBox(); assert.ok(b && b.width >= 40 && b.height >= 40, `${sel} : ${JSON.stringify(b)}`); };
+  const touch = async (sel) => { const b = await page.locator(sel).first().boundingBox(); assert.ok(b && b.width >= 43.5 && b.height >= 43.5, `${sel} : ${JSON.stringify(b)}`); };
   const fetched = () => asked.filter((u) => /\/api\/(file|cloud-read)\b|\/file\//.test(u) || !u.includes(`//localhost:${srv.port}/`));
   try {
     await page.goto(`http://localhost:${srv.port}/m.html`);
     await page.click('#notesBtn');
     await page.waitForSelector('#nlist .nitem');
-    assert.strictEqual(await page.getAttribute('#notesBtn', 'aria-pressed'), 'true');
-    assert.strictEqual(await page.getAttribute('#q', 'placeholder'), 'Note rapide…');
+    assert.strictEqual(await page.getAttribute('#notesBtn', 'aria-current'), 'page');
+    assert.strictEqual(await page.getAttribute('#q', 'placeholder'), 'Noter une idée');
+    await page.click('#find');
     // search as you type: the excerpt highlighted, the rest escaped
     await page.fill('#nq', 'plombier');
     await page.waitForFunction(() => document.querySelectorAll('#nlist .nitem').length === 2);
@@ -390,15 +391,6 @@ async function browser() {
     await none('#nbody img, #nbody script', 'no image, no script');
     await none('#nbody .nfixed', 'its boxes are the user\'s: no word about it');
     assert.ok((await page.textContent('#nbody')).includes('[[pas un lien]]'), 'code stays code');
-    // un écran ouvert depuis le menu ⋯ : Retour le ferme, sans quitter la page (le menu fermé juste avant ne l'emporte pas)
-    for (const [item, box] of [['#seeing', '#seenBox'], ['#voiceset', '#vsetBox']]) {
-      await page.click('#more');
-      await page.click(item);
-      await page.waitForFunction((b) => !document.querySelector(b).hidden && history.state?.layer, box);
-      await page.goBack();
-      await page.waitForFunction((b) => document.querySelector(b).hidden, box);
-      assert.ok(page.url().includes('m.html') && await page.$('#ntitle'), 'toujours dans Cortex');
-    }
     await page.click('#nbody a.wl >> text=la réunion');
     await page.waitForFunction(() => document.querySelector('#ntitle').textContent === 'Réunion');
     await page.goBack();
@@ -412,7 +404,7 @@ async function browser() {
     const box = await page.$('#nbody input[aria-label="Écrire le plan"]');
     assert.ok(box, 'the box is named by its task');
     const tick = await (await box.evaluateHandle((x) => x.closest('.tick'))).asElement().boundingBox();
-    assert.ok(tick.width >= 40 && tick.height >= 40, 'a 40 px touch area: ' + JSON.stringify(tick));
+    assert.ok(tick.width >= 43.5 && tick.height >= 43.5, 'a 44 px touch area: ' + JSON.stringify(tick));
     await page.tap('#nbody input[aria-label="Écrire le plan"]');
     await page.waitForFunction(() => document.querySelector('#nbody input[aria-label="Écrire le plan"]')?.checked && !document.querySelector('#nbody input[data-line]').disabled);
     assert.match(fs.readFileSync(path.join(vaultDir, 'Projets', 'Alpha.md'), 'utf8'), /^- \[x\] Écrire le plan ✅ \d{4}-\d\d-\d\d$/m);
@@ -483,9 +475,9 @@ async function browser() {
     // an answer of the assistant on its way does not hold the quick note (nor the reverse)
     assert.deepStrictEqual(await page.evaluate(() => {
       state.busy = true;
-      setView('chat');
+      goScreen('chat');
       const chat = $('#send').disabled;
-      setView('notes');
+      goScreen('notes');
       const notesView = $('#send').disabled;
       state.busy = false;
       return [chat, notesView];

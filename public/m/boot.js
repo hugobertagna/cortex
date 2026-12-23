@@ -2,14 +2,11 @@
 'use strict';
 // ---------- boutons ----------
 $('#f').addEventListener('submit', (e) => { e.preventDefault(); submit(q.value); });
-q.addEventListener('input', () => { grow(); keepState(); if (added.state() === 'bad') added.close(); });
+q.addEventListener('input', () => { grow(); keepState(); });
 q.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !('ontouchstart' in window)) { e.preventDefault(); submit(q.value); } });
-$('#chatTab').addEventListener('click', () => { if (state.view !== 'chat') setView('chat'); else { closeConvs(); closeReview(); stick(true); } });
-$('#today').addEventListener('click', () => { if (state.view !== 'day' || convState.open || !review.hidden) setView('day'); else day.scrollTo({ top: 0, behavior: 'smooth' }); });
-// « Notes » again while a note is read: back to the list
-$('#notesBtn').addEventListener('click', () => { if (state.view !== 'notes' || convState.open || !review.hidden) setView('notes'); else if (reading()) $('#nback').click(); });
+for (const [name, x] of screens) $('#' + x.tab).addEventListener('click', () => { if (name === state.view && !covered()) onScreen().again?.(); else goScreen(name); });
+$('#find').addEventListener('click', () => onScreen().search?.());
 $('#mic').addEventListener('click', startMic);
-$('#speak').addEventListener('click', () => { closeMenu(); unlockVoice(); setSpeak(!state.speak); toast(state.speak ? 'Les réponses seront lues à voix haute' : 'Lecture à voix haute coupée'); });
 $('#new').addEventListener('click', () => {
   if (state.ctrl) state.ctrl.abort();
   stopSpeaking();
@@ -18,24 +15,30 @@ $('#new').addEventListener('click', () => {
   state.actions = [];
   renderActions();
   store.set('cortexChat', ''); // the one left stays in « Conversations »
-  if (state.view !== 'chat') setView('chat'); else closeConvs();
+  goScreen('chat');
   empty();
 });
-$('#full').addEventListener('click', () => { closeMenu(); try { sessionStorage.setItem('cortexFull', '1'); } catch { /* sans stockage : la page complète renverra ici */ } location.href = '/'; });
 if (!Rec) $('#mic').title = 'Dictée : utilise le micro du clavier';
 setSpeak(state.speak);
 vout.check();
 empty();
-setView(state.view);
+// Aujourd'hui d'abord ; rechargée, la page revient à l'écran où elle était ; une réponse en cours : l'assistant
+const was = history.state;
+const left = lastChat();
+if (screens.has(was?.view)) state.view = was.view;
+else if (left?.busy && Date.now() - left.at < 10 * 60e3) state.view = 'chat';
+if (was?.note && was.under) layers.set('view', { close: () => goScreen('day'), tok: was.under }); // rechargée sur une note : son écran est déjà dessous
+goScreen(state.view);
+if (was?.note && onScreen().el === notes) openNoteView(was.note, { push: false, absent: was.absent || false });
 sharedLink();
-if (state.view === 'notes' && history.state?.note) openNoteView(history.state.note, { push: false, absent: history.state.absent || false }); // the page reloaded on a note
+goHash();
 listen();
 restoreChat();
 const startParams = new URLSearchParams(location.search);
 // retour du navigateur du serveur (« C'est fait ») : la carte validée, l'assistant reprend dans sa conversation
 if (startParams.get('web')) {
   history.replaceState(history.state, '', location.pathname);
-  if (state.view !== 'chat') setView('chat');
+  goScreen('chat');
   deskBack(startParams.get('web'), startParams.get('c'));
 }
 // « Dis Siri, parle à Cortex » : /m.html?vocal=1 ouvre le mode vocal (un toucher le lance si le navigateur l'exige)
@@ -48,7 +51,7 @@ if (startParams.get('vocal') === '1') {
 if (new URLSearchParams(location.search).get('dicter') === '1') {
   history.replaceState(history.state, '', location.pathname);
   $('#new')?.click();
-  if (state.view !== 'chat') setView('chat');
+  goScreen('chat');
   autoMic = true;
   try { startMic(); } catch { autoMic = false; toast('Touche le micro pour parler.', 4000); }
 }

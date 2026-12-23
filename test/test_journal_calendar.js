@@ -284,8 +284,8 @@ const skip = (why) => {
     m.on('pageerror', (e) => errors.push('téléphone : ' + e.message));
     await m.goto(srv.url + '/m.html', { waitUntil: 'load' });
     await m.click('#today');
-    await m.waitForSelector('#day [data-month]');
-    await m.click('#day [data-month]');
+    await m.click('#more');
+    await m.click('#monthBtn');
     await m.waitForSelector('#dmonth .dmgrid button');
     // the next month and back
     const label = (t) => m.waitForFunction((x) => document.querySelector('#dmonth .dmnav b')?.textContent === x, t);

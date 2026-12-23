@@ -1,4 +1,5 @@
-// Cortex sur téléphone : ce qu'ouvre le menu ⋯ (ce que voit Cortex, santé, voix) et le serveur verrouillé.
+// Cortex sur téléphone : la page « Réglages » (⋯), les feuilles qu'elle ouvre (ce que voit Cortex, santé, voix) et le
+// serveur verrouillé.
 'use strict';
 // ---------- le serveur verrouillé (redémarré) : ses comptes attendent le mot de passe, la session seule ne suffit pas ----------
 async function checkLock() {
@@ -20,6 +21,44 @@ $('#lockForm').addEventListener('submit', async (e) => {
 checkLock();
 setInterval(checkLock, 120000);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkLock(); });
+
+// ---------- la page ⋯ : chaque ligne dit où en est ce qu'elle ouvre ----------
+const moreBox = $('#moreBox');
+const line = (id, text, bad = false) => { const el = $(id); el.textContent = text; el.classList.toggle('late', bad); };
+const count = (n, one, many) => (n ? `${n.toLocaleString('fr-FR')} ${n > 1 ? many : one}` : '');
+function moreShow() {
+  drawTheme();
+  $('#speak').checked = state.speak;
+  getJson('/api/health').then((r) => line('#healthLine', window.CortexHealth.summary(r.items), r.items.some((i) => i.level === 'bad'))).catch(() => {});
+  getJson('/api/sources').then((r) => {
+    const sum = (k) => r.accounts.reduce((n, a) => n + (a[k] || 0), 0);
+    line('#seeingLine', [count(sum('mails'), 'mail', 'mails'), count(r.notes, 'note', 'notes'), count(r.accounts.filter((a) => a.events != null).length, 'agenda', 'agendas')].filter(Boolean).join(', ') || 'Notes, mails, agendas');
+    $('#pushRow').hidden = !r.server; // seul un serveur, toujours allumé, prévient un téléphone
+    if (r.server) renderPush();
+  }).catch(() => {});
+  getJson('/api/voice').then((r) => line('#voiceLine', { elevenlabs: 'Brian (ElevenLabs)', narrateur: 'Le narrateur du serveur', piper: 'La voix du serveur' }[r.voice] || 'Celle du téléphone')).catch(() => {});
+  getJson('/api/remote').then((r) => { $('#lockBtn').hidden = !r.remote; }).catch(() => {}); // une session à distance seulement
+}
+function moreOpen() { openPanel('more', moreBox, moreClose); moreShow(); }
+function moreClose() { closePanel('more', moreBox); }
+$('#more').addEventListener('click', moreOpen);
+$('#moreBack').addEventListener('click', moreClose);
+$('#speak').addEventListener('change', (e) => { unlockVoice(); setSpeak(e.target.checked); });
+$('#lockBtn').addEventListener('click', async (e) => {
+  const b = e.currentTarget;
+  b.disabled = true;
+  try { await post('/api/remote/logout', {}); location.replace('/login.html'); } catch (err) { b.disabled = false; toast(said(err).message, 5000); }
+});
+// le thème : celui du téléphone, sinon clair ou sombre (public/theme.js, gardé sur ce téléphone)
+const Theme = window.CortexTheme;
+function drawTheme() {
+  const auto = Theme.choice() === 'system';
+  $('#themeSw').checked = auto;
+  $('#themePick').hidden = auto;
+  for (const b of document.querySelectorAll('[data-theme-set]')) b.setAttribute('aria-pressed', String(b.dataset.themeSet === Theme.choice()));
+}
+$('#themeSw').addEventListener('change', (e) => { Theme.set(e.target.checked ? 'system' : Theme.current()); drawTheme(); });
+$('#themePick').addEventListener('click', (e) => { const b = e.target.closest('[data-theme-set]'); if (b) { Theme.set(b.dataset.themeSet); drawTheme(); } });
 
 // ---------- ce que voit Cortex : notes, comptes, dossiers, synchronisations ----------
 const seen = $('#seenBox');
@@ -52,28 +91,31 @@ async function seenShow() {
     ${r.keep !== undefined ? `<h3>Redémarrages du serveur</h3><ul><li class="toggle"><span>${r.keep ? 'Reste déverrouillé' : 'Se verrouille à chaque redémarrage'}<small>${r.keep
       ? 'Après une mise à jour ou une panne, tes comptes et mails repartent tout seuls. La clé des secrets est gardée sur le disque de la VM.'
       : 'Il faut ton mot de passe après chaque redémarrage, sinon mails et agendas s\'arrêtent. Les mises à jour automatiques attendent aussi. Plus sûr si quelqu\'un copiait le disque de la VM.'}</small></span><button type="button" data-keep="${r.keep ? 'off' : 'on'}">${r.keep ? 'Verrouiller' : 'Rester ouvert'}</button></li></ul>` : ''}
-    ${r.server ? `<h3>Notifications</h3><ul><li class="toggle"><span id="pushState">…</span><button type="button" data-push hidden></button></li></ul>` : ''}
     ${r.backup ? `<h3>Sauvegardes</h3><ul>${li(r.backup.error ? 'bad' : r.backup.latest ? '' : 'off', r.backup.latest ? `Dernière : ${esc(r.backup.latest)} · ${r.backup.count} gardée${r.backup.count > 1 ? 's' : ''}` : 'Pas encore de sauvegarde',
     r.backup.error ? `⚠ ${esc(r.backup.error)}` : 'Chaque jour, chiffrée, dans ton OneDrive (dossier de notes, .cortex-serveur)')}</ul>` : ''}`;
-  renderPush();
 }
 // les notifications du serveur (lib/push.js, public/sw.js) : ce téléphone abonné ou non
 const pushOk = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 async function pushSub() { const reg = await navigator.serviceWorker.register('/sw.js'); return { reg, sub: await reg.pushManager.getSubscription() }; }
 async function renderPush() {
-  const st = $('#seenBody').querySelector('#pushState'); const btn = $('#seenBody').querySelector('[data-push]');
-  if (!st || !btn) return;
+  const sw = $('#pushSw');
   if (!pushOk()) {
-    const ios = /iPhone|iPad/.test(navigator.userAgent);
-    st.innerHTML = `Pas disponibles dans ce navigateur<small>${ios ? 'Sur iPhone : Partager → « Sur l\'écran d\'accueil », puis ouvre Cortex depuis son icône et reviens ici.' : 'Ouvre Cortex dans Chrome ou installe-le sur l\'écran d\'accueil.'}</small>`;
+    sw.disabled = true;
+    line('#pushState', /iPhone|iPad/.test(navigator.userAgent) ? 'Sur iPhone : Partager, « Sur l\'écran d\'accueil », puis ouvre Cortex depuis son icône.' : 'Pas dans ce navigateur : ouvre Cortex dans Chrome, ou installe-le sur l\'écran d\'accueil.');
     return;
   }
   let on = false;
-  try { const { sub } = await pushSub(); on = Boolean(sub) && (await post('/api/push/state', { endpoint: sub.endpoint })).on; } catch { /* */ }
-  st.innerHTML = on ? 'Activées sur ce téléphone<small>Rendez-vous ajoutés, cartes à valider, serveur verrouillé, compte en panne</small>'
-    : `Désactivées<small>${Notification.permission === 'denied' ? 'Refusées dans les réglages du téléphone : autorise-les pour Cortex.' : 'Le serveur te prévient même quand Cortex est fermé'}</small>`;
-  btn.hidden = false; btn.dataset.push = on ? 'off' : 'on'; btn.textContent = on ? 'Désactiver' : 'Activer';
+  try { const { sub } = await pushSub(); on = Boolean(sub) && (await post('/api/push/state', { endpoint: sub.endpoint })).on; } catch { /* pas de réponse : montré éteint */ }
+  sw.checked = on;
+  line('#pushState', !on && Notification.permission === 'denied' ? 'Refusé dans les réglages du téléphone : autorise-le pour Cortex.' : 'Seulement quand Cortex a besoin de toi');
 }
+$('#pushSw').addEventListener('change', async (e) => {
+  const sw = e.target;
+  sw.disabled = true;
+  try { await setPush(sw.checked); } catch (err) { toast(said(err).message, 5000); }
+  sw.disabled = false;
+  renderPush();
+});
 async function setPush(on) {
   const { reg, sub } = await pushSub();
   if (!on) {
@@ -88,14 +130,6 @@ async function setPush(on) {
   await post('/api/push/test', {}).catch(() => {});
 }
 $('#seenBody').addEventListener('click', async (e) => {
-  const pb = e.target.closest('button[data-push]');
-  if (pb) {
-    pb.disabled = true;
-    try { await setPush(pb.dataset.push === 'on'); } catch (err) { toast(err.message); }
-    pb.disabled = false;
-    renderPush();
-    return;
-  }
   if (e.target.closest('[data-accounts]')) { try { sessionStorage.setItem('cortexFull', '1'); } catch { /* */ } location.href = '/#comptes'; return; }
   const b = e.target.closest('button[data-mail], button[data-keep]');
   if (!b) return;
@@ -106,19 +140,18 @@ $('#seenBody').addEventListener('click', async (e) => {
   } catch (err) { toast(said(err).message, 4000); }
   seenShow();
 });
-function seenOpen() { closeMenu(); seen.hidden = false; openLayer('seen', seenClose); seenShow(); }
-function seenClose() { if (seen.hidden) return; seen.hidden = true; dropLayer('seen'); }
+function seenOpen() { openPanel('seen', seen, seenClose); seenShow(); }
+function seenClose() { closePanel('seen', seen); }
 $('#seeing').addEventListener('click', seenOpen);
 // plusieurs personnes sur ce serveur (lib/hub.js) : qui est connecté, et changer
 fetch('/hub/me').then((r) => (r.status === 200 ? r.json() : null)).then((me) => {
   if (!me) return;
   const b = $('#hubSwitch');
   b.hidden = false;
-  b.lastElementChild.textContent = `Changer de personne (${me.label})`;
+  $('#hubLine').textContent = me.label;
   b.addEventListener('click', () => { location.href = '/hub/switch'; });
 }).catch(() => {});
 $('#seenClose').addEventListener('click', seenClose);
-seen.addEventListener('click', (e) => { if (e.target === seen) seenClose(); });
 
 // ---------- le carnet de santé (GET /api/health, lib/health.js, public/health-view.js) : ce qui marche, ce qui est
 // à réparer ; ouvert aussi par la notification « Cortex a besoin de toi » (/m.html#sante). Un compte se répare sur la
@@ -132,12 +165,11 @@ async function healthShow() {
     $('#healthList').innerHTML = window.CortexHealth.html(r.items);
   } catch (e) { $('#healthSum').textContent = ''; $('#healthList').innerHTML = `<p class="health-empty">${esc(e.message)}</p>`; }
 }
-function healthOpen() { closeMenu(); healthBox.hidden = false; openLayer('health', healthClose); healthShow(); }
-function healthClose() { if (healthBox.hidden) return; healthBox.hidden = true; dropLayer('health'); }
+function healthOpen() { openPanel('health', healthBox, healthClose); healthShow(); }
+function healthClose() { closePanel('health', healthBox); }
 $('#healthBtn').addEventListener('click', healthOpen);
 $('#healthClose').addEventListener('click', healthClose);
 healthBox.addEventListener('click', async (e) => {
-  if (e.target === healthBox) return healthClose();
   const b = e.target.closest('[data-health-act]');
   if (!b) return;
   const act = b.dataset.healthAct;
@@ -156,10 +188,14 @@ healthBox.addEventListener('click', async (e) => {
   try { sessionStorage.setItem('cortexFull', '1'); } catch { /* */ }
   location.href = '/#comptes';
 });
-// la page déjà ouverte reçoit #sante sans se recharger (notification touchée) : hashchange
-function healthFromHash() { if (location.hash !== '#sante') return; history.replaceState(history.state, '', location.pathname + location.search); healthOpen(); }
-healthFromHash();
-window.addEventListener('hashchange', healthFromHash);
+// l'adresse d'une notification : #sante, ou #jour (server.js). La page déjà ouverte la reçoit sans se recharger (hashchange)
+function goHash() {
+  const to = location.hash;
+  if (to !== '#sante' && to !== '#jour') return;
+  history.replaceState(history.state, '', location.pathname + location.search);
+  if (to === '#sante') healthOpen(); else goScreen('day');
+}
+window.addEventListener('hashchange', goHash);
 
 // ---------- la voix de Cortex : la voix du serveur (Piper) ou la voix « narrateur » (ElevenLabs, ta clé) ----------
 const vset = $('#vsetBox');
@@ -174,12 +210,11 @@ async function vsetShow() {
   $('#vsetNow').textContent = r?.voice === 'elevenlabs' ? 'Voix actuelle : Brian (ElevenLabs).' : `Voix actuelle : ${own}${key ? ' ElevenLabs ne répond pas : je le réessaie dans quelques minutes.' : ''}`;
   $('#vsetPiper').hidden = !key || r?.fromEnv;
 }
-function vsetOpen() { closeMenu(); vset.hidden = false; openLayer('voiceset', vsetClose); vsetShow(); }
-function vsetClose() { if (vset.hidden) return; vset.hidden = true; dropLayer('voiceset'); }
+function vsetOpen() { openPanel('voiceset', vset, vsetClose); vsetShow(); }
+function vsetClose() { closePanel('voiceset', vset); }
 const sample = () => { unlockVoice(); stopSpeaking(); vout.check().then(() => vout.say("Salut, c'est Cortex. Voilà comment je parle.")); };
 $('#voiceset').addEventListener('click', vsetOpen);
 $('#vsetClose').addEventListener('click', vsetClose);
-vset.addEventListener('click', (e) => { if (e.target === vset) vsetClose(); });
 $('#vsetHear').addEventListener('click', sample);
 $('#vsetSave').addEventListener('click', async () => {
   const key = $('#vsetKey').value.trim();

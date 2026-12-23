@@ -37,20 +37,22 @@ function itemHtml(r, snippet) {
   return `<button type="button" class="nitem" data-nid="${esc(r.id)}"><b>${esc(r.title || r.id.split('/').pop())}</b><small>${esc(where)}${r.when ? ' · ' + esc(r.when) : ''}</small>${snippet ? `<span>${snippet}</span>` : ''}</button>`;
 }
 // typed: what /api/search finds (notes, PDF, documents, mails, events); empty: the notes changed last
+const onlyMails = () => state.view === 'mails' || nstate.mails;
 async function findNotes() {
   const text = nq.value.trim();
-  const { mails, recent } = nstate;
+  const { recent } = nstate;
+  const mails = onlyMails();
   const seq = ++nstate.seq;
   let html;
   let head;
   try {
     if (text || mails) { // nothing typed with « Mails »: the last ones
       const found = await getJson('/api/search?hits=1&limit=30&q=' + encodeURIComponent(text) + (mails ? '&type=mail' : '') + (recent || !text ? '&sort=date' : ''));
-      html = found.length ? found.map((r) => itemHtml(r.kind === 'mail' ? { ...r, when: dayTime(r.mtime) } : r, (r.hits || []).slice(0, 2).map(hiHtml).join(' '))).join('') : `<p class="dnote">${!text ? 'Aucun mail dans ton cerveau.' : mails ? 'Aucun mail ne contient ces mots.' : 'Rien ne contient ces mots dans ton cerveau.'}</p>`;
+      html = found.length ? found.map((r) => itemHtml(r.kind === 'mail' ? { ...r, when: dayTime(r.mtime) } : r, (r.hits || []).slice(0, 2).map(hiHtml).join(' '))).join('') : `<p class="dnote">${!text ? 'Aucun mail. Branche une boîte sur le PC, dans Mails et agendas.' : mails ? 'Aucun mail ne contient ces mots.' : 'Rien ne contient ces mots dans ton cerveau.'}</p>`;
       head = !text ? 'Derniers mails' : found.length ? `${found.length}${found.length === 30 ? '+' : ''} résultat${found.length > 1 ? 's' : ''}` : 'Aucun résultat';
     } else {
       const r = await getJson('/api/notes?recent=30');
-      html = r.notes.length ? r.notes.map((n) => itemHtml({ ...n, when: dayTime(n.mtime) })).join('') : '<p class="dnote">Pas encore de note : écris une note rapide en bas, elle ira dans ton journal du jour.</p>';
+      html = r.notes.length ? r.notes.map((n) => itemHtml({ ...n, when: dayTime(n.mtime) })).join('') : '<p class="dnote">Pas encore de note : note une première idée en haut, elle ira dans ton journal du jour.</p>';
       head = 'Modifiées récemment';
     }
   } catch (e) {
@@ -68,12 +70,33 @@ function showList() {
   nstate.open = null;
   nstate.read++; // a note still loading does not come back over the list
   $('#nread').hidden = true;
+  $('#nrev').hidden = true;
   $('#nfind').hidden = false;
+  drawFrame();
 }
-// the view comes on screen: the note being read stays; the list is drawn again (the notes may have changed)
-function notesShown() {
+// en attendant l'écran des mails (C4), « Mails » est cette liste, sur les mails seulement
+function openNotes({ search = false } = {}) {
+  const kind = state.view;
+  if (reading() && nstate.of !== kind) showList();
+  nstate.of = kind;
+  $('#nmails').hidden = $('#ntoday').hidden = $('#nhelp').hidden = kind === 'mails';
+  $('#ntoday').hidden = kind === 'mails';
+  notes.setAttribute('aria-label', kind === 'mails' ? 'Mails' : 'Notes');
+  if (nstate.listOf !== kind) { nstate.listOf = kind; nlist.innerHTML = ''; $('#nhead').textContent = 'Chargement…'; if (nq.value) nq.value = ''; }
+  if (search) searchNotes(true);
   if (!reading()) findNotes();
 }
+// la loupe : le champ et ses filtres ; refermée, la recherche s'efface
+function searchNotes(on = $('#nsearch').hidden) {
+  if (reading()) showList();
+  $('#nsearch').hidden = !on;
+  $('#find').setAttribute('aria-expanded', String(on));
+  if (on) { nq.focus(); return; }
+  if (nq.value || nstate.mails) { nq.value = ''; nstate.mails = false; $('#nmails').setAttribute('aria-pressed', 'false'); findNotes(); }
+}
+const listAgain = () => { if (reading()) $('#nback').click(); else $('#nfind').scrollTop = 0; };
+registerScreen('notes', { el: notes, title: 'Notes', box: ['Noter une idée', 'Note rapide, ajoutée à ton journal du jour', 'Ajouter au journal du jour', 'Dicter une note rapide'], search: () => searchNotes(), open: openNotes, again: listAgain });
+registerScreen('mails', { el: notes, title: 'Mails', search: () => searchNotes(), open: openNotes, again: listAgain });
 // a note changed on the PC (or a task ticked): the one being read and the list follow
 function notesChanged(ids) {
   clearTimeout(nstate.live);
@@ -231,7 +254,7 @@ const slug = (s) => String(s).toLowerCase().trim().replace(/[^\p{L}\p{N}]+/gu, '
 const NO_JOURNAL = info('Pas encore de journal aujourd\'hui', 'Écris une note rapide dans la case du bas : elle crée ta note du jour.');
 const missing = (id) => info('Note introuvable', `« ${id} » n'existe pas (encore) dans ton cerveau, ou elle a été déplacée.`);
 async function openNoteView(id, { push = true, quiet = false, absent = false } = {}) {
-  if (push) history.pushState({ note: id, under: layers.get('view')?.tok, depth: (history.state?.depth || 0) + 1, ...(absent ? { absent } : {}) }, '');
+  if (push) pushEntry(() => ({ note: id, under: layers.get('view')?.tok, ...(absent ? { absent } : {}) }));
   const seq = ++nstate.read;
   $('#nfind').hidden = true;
   $('#nread').hidden = false;
@@ -242,12 +265,13 @@ async function openNoteView(id, { push = true, quiet = false, absent = false } =
     nbody.innerHTML = '<p class="dnote">Chargement…</p>';
   }
   // a link Cortex could not resolve, today's journal not written yet: not asked again
-  if (absent) { nstate.open = null; nbody.dataset.id = id; nbody.innerHTML = absent === 'today' ? NO_JOURNAL : missing(id); return; }
+  nbody.dataset.id = id;
+  drawFrame();
+  if (absent) { nstate.open = null; nbody.innerHTML = absent === 'today' ? NO_JOURNAL : missing(id); $('#ntitle').focus({ preventScroll: true }); return; }
   let n;
   try { n = await getJson('/api/note?text=1&id=' + encodeURIComponent(id)); } catch (e) {
     if (seq !== nstate.read || e.name === 'AbortError') return;
     nstate.open = null;
-    nbody.dataset.id = id;
     $('#nrev').hidden = true; $('#nrevNote').hidden = true; nrev.st = null;
     nbody.innerHTML = e.status === 404 ? (id === nstate.today ? NO_JOURNAL : missing(id)) : info('Cette note ne se charge pas', said(e).message, ' <button type="button" data-nreload>Réessayer</button>');
     return;
@@ -256,7 +280,7 @@ async function openNoteView(id, { push = true, quiet = false, absent = false } =
   const top = $('#nread').scrollTop;
   nstate.open = n;
   nstate.lines = String(n.content || '').split(/\r?\n/);
-  nbody.dataset.id = n.id;
+  if (nbody.dataset.id !== n.id) { nbody.dataset.id = n.id; drawFrame(); }
   $('#ntitle').textContent = n.title || n.id.split('/').pop();
   $('#nwhere').textContent = [kindLabel(n.kind || 'md', n.id), folderOf(n.id) || 'dossier de notes', n.mtime && n.kind !== 'event' && n.kind !== 'mail' ? 'modifiée ' + dayTime(n.mtime) : ''].filter(Boolean).join(' · ');
   nstate.queries = [];
@@ -287,11 +311,7 @@ $('#nrev').addEventListener('click', (e) => {
   const st = nrev.st;
   if (!b || !st || st.state !== 'ready') return;
   const text = b.id === 'nquiz' ? Review.quizPrompt(st) : Review.reviewPrompt(st);
-  if (q.value.trim() && q.value.trim() !== text) { toast('Envoie d\'abord ta question en cours, ou efface-la.', 3500); return; }
-  setView('chat');
-  // the assistant still answers: the request waits in the box (send() would drop it)
-  if (state.busy) { q.value = text; grow(); toast("L'assistant répond encore : ta demande t'attend dans la case.", 3500); return; }
-  send(text);
+  askHere(text);
 });
 // a link of the note: the note it points to, as Cortex resolved it from the note's own folder (else asked by its name)
 nbody.addEventListener('click', (e) => {
@@ -409,13 +429,13 @@ window.addEventListener('popstate', (e) => {
   if (quietPop) { quietPop--; if (!quietPop) afterPop.splice(0).forEach((f) => f()); return; }
   // ce qui a été ouvert après l'entrée où l'on revient se ferme (le menu, la photo, le mode vocal, une vue…)
   const keep = e.state?.tok || e.state?.under; // a note read is inside the view « Notes » it was opened in
-  const wasNotes = state.view === 'notes';
+  const wasNotes = onScreen().el === notes;
   for (const [name, l] of [...layers].reverse()) { if (l.tok === keep) break; layers.delete(name); l.close(); }
   const id = e.state?.note;
   // an entry left behind (a note read before going elsewhere, a view closed by its tab): skipped, one more step back
   const open = (tok) => [...layers.values()].some((l) => l.tok === tok);
   if ((id && (!wasNotes || (e.state.under && !open(e.state.under)))) || (e.state?.tok && !open(e.state.tok))) { history.back(); return; }
-  if (id) { if (state.view !== 'notes') setView('notes'); openNoteView(id, { push: false, absent: e.state.absent || false }); } else if (reading()) showList();
+  if (id) { if (onScreen().el !== notes) goScreen(e.state.view === 'mails' ? 'mails' : 'notes'); openNoteView(id, { push: false, absent: e.state.absent || false }); } else if (reading()) showList();
 });
 if (!history.state) history.replaceState({ depth: 0 }, '');
 
@@ -450,7 +470,7 @@ function keepState() {
   $('#keep').hidden = !show;
   $('#keepGo').disabled = $('#keepNote').disabled = Boolean(state.keeping || state.capturing);
   $('#keepGo').textContent = state.keeping ? 'Lecture de la page…' : 'Garder la page';
-  $('#send').setAttribute('aria-label', show ? 'Garder la page' : BOX[state.view][3]);
+  $('#send').setAttribute('aria-label', show ? 'Garder la page' : onScreen().box?.[2] || 'Envoyer');
 }
 async function keepPage(text) {
   const url = String(text || '').trim();
@@ -472,18 +492,14 @@ async function keepPage(text) {
     sendState();
   }
 }
-// shared from another app (Android, Cortex installed on the home screen: share_target of manifest.webmanifest): the link
-// goes in the box of the Notes view, « Garder la page » proposed; nothing is fetched before the user's tap
+// shared from another app (Android, Cortex installed on the home screen: share_target of manifest.webmanifest): ＋ opens
+// filled with the link, « Lien à lire » chosen; nothing is fetched before the user's tap
 function sharedLink() {
   const p = new URLSearchParams(location.search);
   if (!p.has('url') && !p.has('text')) return;
   history.replaceState(history.state, '', location.pathname); // a reload does not paste it again
   const found = [p.get('url'), ...String(p.get('text') || '').split(/\s+/)].map((x) => String(x || '').trim()).find(isLink);
-  if (!found) return;
-  if (state.view !== 'notes') setView('notes');
-  q.value = found;
-  grow();
-  keepState();
+  if (found) addOpen({ text: found, kind: 'link' });
 }
 $('#keepGo').addEventListener('click', () => keepPage(q.value));
 $('#keepNote').addEventListener('click', () => capture(q.value)); // the link only, as a quick note
@@ -493,7 +509,7 @@ function journalWritten(id) {
   nstate.today = id;
   if (history.state?.note === id && history.state.absent) { const { absent, ...was } = history.state; history.replaceState(was, ''); } // it exists now
   if (reading() && nbody.dataset.id === id) openNoteView(id, { push: false, quiet: true });
-  else if (!reading() && !nq.value.trim()) findNotes();
+  else if (onScreen().el === notes && !reading() && !nq.value.trim()) findNotes();
 }
 
 // ---------- Photo : un tableau, un polycopié, rangé avec le journal du jour (POST /api/capture/photo, lib/capture-photo.js) ----------
@@ -557,18 +573,17 @@ function photoStatus(text, part) {
   const bar = $('#pupBar');
   if (part == null) bar.removeAttribute('value'); else bar.value = Math.round(part * 100);
 }
-// the photos chosen (one from the camera, or several from the gallery): sent one after the other; the text of the box
-// is the caption of the first one
-function addPhotos(files) {
+// the photos chosen (one from the camera, or several from the gallery): sent one after the other; the caption (the text of
+// the box) goes with the first one, and comes back through back(text) if it is not sent. → false: too long, nothing taken
+function addPhotos(files, caption, back) {
   const list = [...(files || [])];
-  if (!list.length) return;
-  const caption = q.value.trim();
+  if (!list.length) return false;
   const kept = caption.replace(/\r\n?/g, '\n').split('\n').map((l) => l.replace(/[\t ]+/g, ' ').trim()).filter(Boolean).join('\n');
-  if (kept.length > MAX_CAPTURE) { toast(`Légende trop longue : ${MAX_CAPTURE} caractères au plus (${kept.length} ici).`, 6000); return; }
-  if (caption) { q.value = ''; grow(); }
-  list.forEach((file, i) => photos.queue.push({ file, caption: i ? '' : caption }));
+  if (kept.length > MAX_CAPTURE) { toast(`Légende trop longue : ${MAX_CAPTURE} caractères au plus (${kept.length} ici).`, 6000); return false; }
+  list.forEach((file, i) => photos.queue.push({ file, caption: i ? '' : caption, back }));
   photos.total += list.length;
   pumpPhotos();
+  return true;
 }
 async function pumpPhotos() {
   if (photos.busy) return;
@@ -590,7 +605,7 @@ async function pumpPhotos() {
       if (e.status === 401) { location.replace('/login.html'); return; }
       const left = photos.queue.length;
       photos.queue = [];
-      if (item.caption && !q.value.trim()) { q.value = item.caption; grow(); } // the caption is not lost
+      if (item.caption) item.back(item.caption); // not lost
       toast(said(e).message + (left ? ` ${left} autre${left > 1 ? 's' : ''} photo${left > 1 ? 's' : ''} non envoyée${left > 1 ? 's' : ''}.` : ''), 8000);
     }
   }
@@ -600,7 +615,10 @@ async function pumpPhotos() {
   photoStatus('');
 }
 for (const id of ['#camIn', '#galIn']) {
-  $(id).addEventListener('change', (e) => { addPhotos(e.target.files); e.target.value = ''; }); // the same photo may be chosen again
+  $(id).addEventListener('change', (e) => { 
+    if (addPhotos(e.target.files, q.value.trim(), (t) => { if (!q.value.trim()) { q.value = t; grow(); } })) { q.value = ''; grow(); }
+    e.target.value = ''; // the same photo may be chosen again
+  });
 }
 $('#cam').addEventListener('click', () => $('#camIn').click());
 $('#gal').addEventListener('click', () => $('#galIn').click());

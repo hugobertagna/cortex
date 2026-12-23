@@ -1,15 +1,27 @@
 // Cortex sur téléphone : l'assistant, à l'écrit ou à la dictée ; sa réponse lue à voix haute, ses cartes d'action, les
 // conversations gardées.
 'use strict';
+registerScreen('chat', {
+  el: log, title: 'Assistant', box: ['Demande à l\'assistant', 'Ta question', 'Envoyer', 'Dicter ta question'],
+  again: () => { if (!convs.hidden) closeConvs(); else stick(true); },
+});
+const STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5c.9 5.4 4.1 8.6 9.5 9.5-5.4.9-8.6 4.1-9.5 9.5-.9-5.4-4.1-8.6-9.5-9.5 5.4-.9 8.6-4.1 9.5-9.5z"/></svg>';
 function empty() {
-  log.innerHTML = `<div class="empty"><b>Demande à ton cerveau</b>Écris, dicte avec le micro, ou parle-lui comme à quelqu'un :
-    <button type="button" class="vgo" data-voice>Parler avec Cortex</button>
+  log.innerHTML = `<div class="empty"><button type="button" class="vgo c-seyes c-on-ink" data-voice>${STAR}<span><b>Parler avec Cortex</b>Mains libres, il te répond à voix haute</span></button>
     <div class="chips">
-      <button data-q="Qu'est-ce que j'ai de prévu cette semaine ?">Qu'est-ce que j'ai de prévu cette semaine ?</button>
-      <button data-q="Suis-je éligible à une aide pour mon logement ?">Suis-je éligible à une aide pour mon logement ?</button>
-      <button data-q="Prépare un mail pour décaler mon prochain rendez-vous">Prépare un mail pour décaler mon prochain rendez-vous</button>
+      <button type="button" data-q="Qu'est-ce que je dois faire avant vendredi ?">Qu'est-ce que je dois faire avant vendredi ?</button>
+      <button type="button" data-q="Résume les mails de cette semaine">Résume les mails de cette semaine</button>
+      <button type="button" data-q="Prépare un mail pour décaler mon prochain rendez-vous">Prépare un mail pour décaler mon prochain rendez-vous</button>
     </div><div class="recent" hidden></div></div>`;
   recentChats();
+}
+// une demande faite depuis un autre écran (réviser une note, « Interroge-moi »)
+function askHere(text) {
+  goScreen('chat');
+  if (q.value.trim() && q.value.trim() !== text) { toast('Envoie d\'abord ta question en cours, ou efface-la.', 3500); return; }
+  // the assistant still answers: the question waits in the box (send() would drop it)
+  if (state.busy) { q.value = text; grow(); toast("L'assistant répond encore : ta demande t'attend dans la case.", 3500); return; }
+  send(text);
 }
 // the last conversations, under the welcome of the assistant: one tap opens one again (all in « Conversations »)
 async function recentChats() {
@@ -26,7 +38,7 @@ async function recentChats() {
 function setSpeak(on) {
   state.speak = on;
   store.set('cortexSpeak', on ? '1' : '0');
-  $('#speak').setAttribute('aria-checked', String(on));
+  $('#speak').checked = on;
   if (!on) stopSpeaking();
 }
 // la voix de Cortex : celle du serveur (lib/tts.js) si elle est là, sinon celle du téléphone (public/voice-mode.js)
@@ -43,37 +55,47 @@ function say(md) {
 
 // ---------- voix : dictée ----------
 const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
-let rec = null;
+let rec = null; // { btn, r, drop } : une dictée à la fois
 let autoMic = false; // ouverte par le raccourci Siri, sans geste : un refus du navigateur demande juste de toucher le micro
-function startMic() {
+// btn : son micro ; text : ce qui est déjà tapé ; show(texte) pendant qu'il entend ; done(texte) quand il a fini
+function dictate(btn, text, show, done) {
   unlockVoice();
   stopSpeaking();
-  if (!Rec) { toast('Dictée indisponible ici : utilise le micro du clavier.'); q.focus(); return; }
-  if (rec) { rec.stop(); return; }
-  rec = new Rec();
-  rec.lang = 'fr-FR';
-  rec.interimResults = true;
-  rec.continuous = false;
-  const before = q.value ? q.value.replace(/\s*$/, ' ') : '';
+  if (!Rec) { toast('Dictée indisponible ici : utilise le micro du clavier.'); return false; }
+  if (rec) { rec.r.stop(); return true; }
+  const r = new Rec();
+  const mine = { btn, r, drop: false };
+  r.lang = 'fr-FR';
+  r.interimResults = true;
+  r.continuous = false;
+  const before = text ? text.replace(/\s*$/, ' ') : '';
   let heard = '';
-  rec.onresult = (e) => {
-    heard = Array.from(e.results).map((r) => r[0].transcript).join('');
-    q.value = before + heard;
-    grow();
+  r.onresult = (e) => {
+    if (mine.drop) return;
+    heard = Array.from(e.results).map((x) => x[0].transcript).join('');
+    show(before + heard);
   };
-  rec.onerror = (e) => {
+  r.onerror = (e) => {
     if (e.error === 'network' || e.error === 'audio-capture') { toast(e.error === 'network' ? 'La dictée du téléphone a besoin d\'Internet.' : 'Le micro est pris par une autre appli.', 4000); return; }
     if (e.error !== 'not-allowed' && e.error !== 'service-not-allowed') return;
     toast(autoMic ? 'Touche le micro pour parler.' : "Autorise le micro pour Cortex dans les réglages du navigateur.", 4000);
   };
-  rec.onend = () => {
-    rec = null;
+  r.onend = () => {
+    if (rec === mine) rec = null;
     autoMic = false;
-    $('#mic').classList.remove('live');
-    if (heard.trim() && q.value.trim()) submit(q.value); // parlé = envoyé, comme un assistant vocal
+    btn.classList.remove('live');
+    if (!mine.drop && heard.trim()) done(before + heard);
   };
-  $('#mic').classList.add('live');
-  rec.start();
+  rec = mine;
+  btn.classList.add('live');
+  r.start();
+  return true;
+}
+// l'écran ou la feuille change : ce qui est encore dit n'écrit plus rien
+function stopMic() { if (rec) { rec.drop = true; rec.r.stop(); } }
+// la case du bas : parlé = envoyé, comme un assistant vocal
+function startMic() {
+  if (!dictate($('#mic'), q.value, (t) => { q.value = t; grow(); }, () => { if (q.value.trim()) submit(q.value); })) q.focus();
 }
 
 // ---------- discussion ----------
@@ -349,7 +371,8 @@ log.addEventListener('click', async (e) => {
 // ---------- conversations kept on the PC (lib/chats.js): the last one back when the page comes back, the list ----------
 const BACK_MS = 6 * 3600e3; // a locked phone may reload the page: the conversation of the last hours comes back
 const convs = $('#convs');
-function remember() { store.set('cortexChat', JSON.stringify({ id: state.chatId, at: Date.now() })); }
+// busy : une réponse est en cours (la page rouverte à ce moment-là montre l'assistant : boot.js)
+function remember() { store.set('cortexChat', JSON.stringify({ id: state.chatId, at: Date.now(), ...(state.busy ? { busy: true } : {}) })); }
 const lastChat = () => { try { return JSON.parse(store.get('cortexChat') || 'null'); } catch { return null; } };
 const TRASH = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 7h15M9.5 7V4.8h5V7M6.5 7l.9 12.2a1 1 0 0 0 1 .8h7.2a1 1 0 0 0 1-.8L17.5 7M10 11v5.5M14 11v5.5"/></svg>';
 function turnHtml(t) {
@@ -361,7 +384,7 @@ function turnHtml(t) {
 const dayTime = (t) => new Date(t).toLocaleString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 async function openChat(id, { quiet = false } = {}) {
   // the one on screen: only back to it, its answer still coming and its cards untouched
-  if (!quiet && id === state.chatId && log.querySelector('.me')) { if (state.view !== 'chat') setView('chat'); else closeConvs(); return true; }
+  if (!quiet && id === state.chatId && log.querySelector('.me')) { goScreen('chat'); return true; }
   const was = state.chatId;
   let c;
   try { c = await getJson('/api/ai/chat?id=' + encodeURIComponent(id)); } catch (e) {
@@ -380,7 +403,7 @@ async function openChat(id, { quiet = false } = {}) {
   // the cards it prepared and not yet validated, while Cortex keeps them
   getJson('/api/actions?chat=' + encodeURIComponent(id)).then((r) => { if (state.chatId === id) { state.actions = r.actions || []; renderActions(); } }).catch(() => {});
   // brought back by itself, the view stays as chosen (« Aujourd'hui » too): the conversation waits behind it
-  if (!quiet) { if (state.view !== 'chat') setView('chat'); else closeConvs(); }
+  if (!quiet) { goScreen('chat'); }
   log.setAttribute('aria-live', 'off'); // an old conversation is shown, not read aloud by a screen reader
   log.innerHTML = `<div class="resumed">Conversation commencée le ${esc(dayTime(c.created || c.updated))}</div>` + c.turns.map(turnHtml).join('');
   setTimeout(() => log.setAttribute('aria-live', 'polite'), 1000); // the next answers are read again
@@ -394,11 +417,8 @@ function closeConvs() {
   convState.open = false;
   convs.hidden = true;
   dropLayer('convs');
-  $('#f').hidden = false;
-  markTabs();
-  log.hidden = state.view !== 'chat';
-  day.hidden = state.view !== 'day';
-  notes.hidden = state.view !== 'notes';
+  drawFrame();
+  $('#chats').focus({ preventScroll: true });
 }
 async function loadConvs() {
   const text = $('#cq').value.trim();
@@ -413,21 +433,19 @@ async function loadConvs() {
     : `<p class="dnote">${text ? 'Aucune conversation ne contient ces mots.' : 'Pas encore de conversation gardée : tes échanges avec l\'assistant apparaîtront ici.'}</p>`;
 }
 function showConvs() {
-  closeReview();
+  if (convState.open) return;
   convState.open = true;
   convState.del = null;
-  log.hidden = true;
-  day.hidden = true;
-  notes.hidden = true;
-  $('#f').hidden = true; // a question goes in a conversation: chosen first, or « ＋ »
   convs.hidden = false;
   openLayer('convs', closeConvs);
-  markTabs();
+  drawFrame(); // the box goes too: a question goes in a conversation, chosen first
+  $('#convsTitle').focus({ preventScroll: true });
   $('#cq').value = '';
   $('#clist').innerHTML = '<p class="dnote">Chargement…</p>';
   loadConvs();
 }
-$('#chats').addEventListener('click', () => (convState.open ? closeConvs() : showConvs()));
+$('#chats').addEventListener('click', showConvs);
+$('#convsBack').addEventListener('click', closeConvs);
 $('#cq').addEventListener('input', () => { clearTimeout(convState.timer); convState.timer = setTimeout(loadConvs, 250); });
 $('#clist').addEventListener('click', async (e) => {
   const open = e.target.closest('[data-open]');

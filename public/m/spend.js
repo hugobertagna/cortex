@@ -31,8 +31,8 @@ window.CortexSpending.wire(day, () => dayTri || daySpend || {}); // les deux lis
 // « Ajouter une dépense » : tapée à la main, avec la photo du ticket (public/spend-add.js) ; une saisie pas partie reste
 const spendBox = $('#spendBox');
 let spendAdd = null;
-function spendShow() { spendBox.hidden = false; openLayer('spend', spendClose); }
-function spendClose() { if (spendBox.hidden) return; spendBox.hidden = true; dropLayer('spend'); }
+function spendShow() { openPanel('spend', spendBox, spendClose); }
+function spendClose() { closePanel('spend', spendBox); }
 function spendOpen() {
   spendAdd = spendAdd || window.CortexSpendAdd.mount($('#spendBody'), {
     phone: true, get: (p) => getJson(p, { headers: { 'X-Cortex': '1' } }), post, say: (e) => said(e).message,

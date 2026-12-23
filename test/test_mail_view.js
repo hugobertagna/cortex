@@ -2,7 +2,7 @@
 // avec leur vrai site, adresses de suivi jamais étalées, blocs répétés, citations et signature repliées, texte d'origine ;
 // un mail piégé (HTML, faux liens, pixels), le temps de lecture d'un texte fait pour ralentir, et dans Chromium le PC
 // (onglet, vue d'à côté) et le téléphone, en clair et en sombre : rien ne sort du serveur d'essai.
-/* global window, document, getComputedStyle, state, openNote, openSide, openNoteView, setView -- dans page.evaluate, côté page */
+/* global window, document, getComputedStyle, state, openNote, openSide, openNoteView, goScreen -- dans page.evaluate, côté page */
 const fs = require('fs');
 const path = require('path');
 const assert = require('assert');
@@ -184,7 +184,7 @@ const skip = (why) => {
       page.on('pageerror', (e) => bad.push(`${at} : ${e.message}`));
       page.on('console', (m) => { if (m.type() === 'error') bad.push(`${at} : ${m.text()}`); });
       await page.goto(origin + (phone ? '/m.html' : '/'), { waitUntil: 'load' });
-      if (phone) await page.evaluate(() => setView('notes')); else await page.waitForFunction(() => state.notes?.length && state.vaultPath);
+      if (phone) await page.evaluate(() => goScreen('notes')); else await page.waitForFunction(() => state.notes?.length && state.vaultPath);
       const root = phone ? '#nbody' : '#docBody';
       const open = async (k) => {
         await page.evaluate(([id, ph]) => (ph ? openNoteView(id) : openNote(id)), [ids[k], phone]);

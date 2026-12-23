@@ -392,11 +392,11 @@ async function browser(srv, web, root) {
         await page.click('#keepNote');
         await page.waitForFunction(() => document.querySelector('#toast').textContent.includes('Noté à'));
         assert.match(journal(), new RegExp('- \\d\\d:\\d\\d ' + (web + '/pdf').replace(/[.*+?^${}()|[\]\\/]/g, '\\$&') + '\n'));
-        // shared from another app (share_target of the manifest): the link in the box, nothing fetched before the tap
+        // shared from another app (share_target of the manifest): the link in ＋, nothing fetched before the tap
         const before = hits.length;
         await page.goto(srv.url + '/m.html?title=Article&text=' + encodeURIComponent('Regarde ça ' + web + '/autre'));
-        await page.waitForSelector('#keep:not([hidden])');
-        assert.strictEqual(await page.inputValue('#q'), web + '/autre');
+        await page.waitForSelector('#addBox:not([hidden]) [data-k=link][aria-pressed=true]');
+        assert.strictEqual(await page.inputValue('#addInput'), web + '/autre');
         assert.strictEqual(await page.evaluate(() => location.search), '', 'un rechargement ne le recolle pas');
         assert.strictEqual(hits.length, before, 'rien téléchargé sans le geste');
       }

@@ -1,8 +1,14 @@
-// Cortex sur téléphone : la vue « Aujourd'hui » (tâches, devoirs, agenda, contrôles, mois) et l'ajout d'une tâche.
+// Cortex sur téléphone : l'écran « Aujourd'hui » (tâches, devoirs, agenda, contrôles), et la page « Mois et bilan » de ⋯.
 'use strict';
 // ---------- Aujourd'hui : tâches, devoirs et agenda (les cases à cocher des notes, lib/tasks.js) ----------
 const T = window.CortexTasks;
 const day = $('#day');
+const dayTitle = () => { const n = new Date(); return `${esc(n.toLocaleDateString('fr-FR', { weekday: 'long' }).replace(/^./, (c) => c.toUpperCase()))} <span>${esc(n.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }))}</span>`; };
+registerScreen('day', {
+  el: day, title: dayTitle, search: () => goScreen('notes', { search: true }),
+  open: () => { if (!day.innerHTML) { $('#sub').textContent = 'Un instant…'; day.innerHTML = '<p class="dnote">Chargement…</p>'; } loadDay(); },
+  again: () => day.scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }),
+});
 let dayRows = [];
 let dayExams = []; // the tests on screen, by data-plan / data-quiz / data-cards
 let dayDecks = []; // the decks of flashcards on screen, by data-deck
@@ -26,9 +32,10 @@ function warnings(list) {
 }
 // « Mois »: the calendar of the daily notes (public/journal-cal.js, GET /api/journal/month), read only: a day with a note
 // opens it in the view Notes; the phone never creates the note of another day (it writes one line in today's)
-const monthView = { open: false, month: null, days: null };
+const monthBox = $('#monthBox');
+const monthIn = $('#monthIn');
+const monthView = { month: null, days: null };
 function monthHtml() {
-  if (!monthView.open) return '';
   const C = window.CortexCal;
   const m = monthView.month;
   return `<div class="dmonth" id="dmonth"><div class="dmnav"><button type="button" data-mshift="-1" aria-label="Mois précédent">‹</button>`
@@ -37,7 +44,17 @@ function monthHtml() {
       : `<p class="dnote">${monthView.error ? esc(monthView.error) : 'Chargement…'}</p>`)
     + '<p class="dmlegend"><i class="nd"></i>note du jour <i class="hw"></i>devoir <i class="ex"></i>contrôle <i class="off"></i>férié, vacances</p></div>';
 }
-const drawMonth = () => { const box = day.querySelector('.dmonth'); if (box) box.outerHTML = monthHtml(); };
+const WEEKLY = '<div class="drow fcd"><span class="tx">Bilan de la semaine<small>Ce que tu as fait, ce qui reste, ce qui vient</small></span><button type="button" data-weekly>Voir</button></div>';
+const drawMonth = () => { monthIn.innerHTML = monthHtml() + `<div class="band">${WEEKLY}</div>`; };
+function monthOpen() {
+  monthView.month = monthView.month || window.CortexCal.monthOf(new Date());
+  drawMonth();
+  openPanel('month', monthBox, monthClose);
+  loadMonth();
+}
+function monthClose() { closePanel('month', monthBox); }
+$('#monthBtn').addEventListener('click', monthOpen);
+$('#monthBack').addEventListener('click', monthClose);
 async function loadMonth() {
   const m = monthView.month;
   try {
@@ -65,6 +82,7 @@ async function loadDay() {
     d = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(d.error || 'erreur ' + r.status);
   } catch (e) {
+    $('#sub').textContent = '';
     day.innerHTML = `<p class="dnote">Tes tâches ne se chargent pas. ${esc(said(e).message)} <button type="button" data-retry>Réessayer</button></p>`;
     return;
   }
@@ -95,17 +113,21 @@ async function loadDay() {
     return `<details class="dles" data-day="${ymd}"${lessonsOpen.has(ymd) ? ' open' : ''}><summary class="drow"><span class="tm">${hm(list[0].start)}</span><span class="tx">${list.length} cours jusqu'à ${hm(end)}<small>${esc(names.slice(0, 4).join(', ') + (names.length > 4 ? '…' : ''))}</small></span></summary>`
       + list.map((e) => event(e, ymd)).join('') + '</details>';
   };
-  let html = `<div class="dhead"><h2>${esc(now.toLocaleDateString('fr-FR', { weekday: 'long' }))} <span>${esc(now.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' }))}</span></h2>`
-    + `<button type="button" class="dmbtn" data-month aria-expanded="${monthView.open}" aria-controls="dmonth">Mois</button></div>${monthHtml()}`;
+  $('#title').innerHTML = state.view === 'day' ? dayTitle() : $('#title').innerHTML; // past midnight
+  // « 2 en retard, tuteur dans 40 min » : what waits, then what comes next today
   const dueToday = open.filter((t) => t.due === td).length;
   const ferie = holidays.get(td);
-  html += `<p class="sum">${ferie ? `<span class="hol">Férié · ${esc(ferie)}</span> · ` : ''}${[late.length ? `${late.length} en retard` : '', dueToday ? `${dueToday} à faire aujourd'hui` : ''].filter(Boolean).join(' · ') || (open.length ? `${open.length} tâche${open.length > 1 ? 's' : ''} en attente` : 'Rien à faire pour l\'instant')}</p>`;
+  const next = (byDay.get(td) || []).filter((e) => !e.allDay && new Date(e.start) > now && T.ymd(new Date(e.start)) === td).sort((a, b) => a.start.localeCompare(b.start))[0];
+  const mins = next && Math.max(1, Math.round((new Date(next.start) - now) / 60000));
+  $('#sub').innerHTML = [ferie ? `Férié, ${esc(ferie)}` : '', late.length ? `<b>${late.length} en retard</b>` : '', !late.length && dueToday ? `${dueToday} à faire` : '',
+    next ? `${esc(next.title)} ${mins < 60 ? `dans ${mins} min` : `à ${hm(next.start)}`}` : ''].filter(Boolean).join(', ') || (open.length ? `${open.length} tâche${open.length > 1 ? 's' : ''} en attente` : 'Ta journée est libre.');
+  let html = '';
   html += warnings(await accounts);
   const money = await spend;
   if (money?.account?.connected) html += '<button type="button" class="dmbtn" data-spend-add aria-haspopup="dialog">Ajouter une dépense</button>';
   // Sunday and Monday morning: the weekly review (lib/weekly.js), shown in the conversation on a « Note » card
   if (now.getDay() === 0 || (now.getDay() === 1 && now.getHours() < 12)) {
-    html += '<div class="drow fcd"><span class="tx">Bilan de la semaine<small>Ce que tu as fait, ce qui reste, ce qui vient</small></span><button type="button" data-weekly>Voir</button></div>';
+    html += WEEKLY;
   }
   // the tests of the next three weeks (lib/school.js): when, revisions, « Interroge-moi »
   dayExams = d.exams || [];
@@ -148,38 +170,13 @@ async function loadDay() {
   const undated = open.filter((t) => !t.due);
   if (later.length) html += '<h3>Plus tard</h3>' + later.slice(0, 12).map((t) => task(t, { due: true })).join('') + (later.length > 12 ? `<p class="dnote">et ${later.length - 12} de plus</p>` : '');
   if (undated.length) html += '<h3>Sans date</h3>' + undated.slice(0, 12).map((t) => task(t)).join('') + (undated.length > 12 ? `<p class="dnote">et ${undated.length - 12} de plus</p>` : '');
-  if (!tasks.length && !(d.events || []).length) html += '<p class="dnote">Écris ou dicte ta première tâche en bas : « DM de maths pour jeudi », « appeler mamie demain ».</p>';
+  if (!tasks.length && !(d.events || []).length) html += '<p class="dnote">Touche ＋ pour ajouter ta première tâche : « DM de maths pour jeudi », « appeler mamie demain ».</p>';
   const top = day.scrollTop;
   day.innerHTML = html;
   day.scrollTop = top;
   markDay();
 }
-async function addTask(text) {
-  text = String(text || '').trim();
-  if (!text || state.adding) return;
-  state.adding = true;
-  const was = q.value;
-  try {
-    const { task } = await post('/api/tasks', { quick: text });
-    if (q.value === was) { q.value = ''; grow(); } // else the next one is being typed: it stays
-    dayFresh = { note: task.note, line: task.line, raw: task.raw, until: Date.now() + 30000 };
-    tellAdded('done', window.CortexAdded.task(task), async () => {
-      try { await post('/api/tasks/remove', { note: task.note, line: task.line, raw: task.raw }); } catch (e) {
-        throw Object.assign(new Error(e.status === 409 ? 'La tâche a changé entre-temps : elle reste dans ta liste.' : said(e).message), { status: e.status });
-      }
-      if (state.view === 'day') loadDay();
-    });
-    if (state.view === 'day') loadDay();
-  } catch (e) { tellAdded('fail', window.CortexAdded.failure(Object.assign(new Error(said(e).message), { status: e.status, data: e.data }))); }
-  state.adding = false;
-}
-// what the box just added, above it (public/added.js); another view meanwhile: said by the toast
-const added = window.CortexAdded.mount($('#dadded'), { say: (t) => toast(t, 6000) });
-let dayFresh = null; // the task just added, marked in the list for a moment
-function tellAdded(kind, v, undo) {
-  if (state.view === 'day') return added[kind](v, undo);
-  toast([v.head, v.title, ...v.lines].filter(Boolean).join(' · '), 8000);
-}
+let dayFresh = null; // the task just added (public/m/add.js), marked in the list for a moment
 function markDay() {
   if (!dayFresh || Date.now() > dayFresh.until) { dayFresh = null; return; }
   const f = dayFresh;
@@ -204,32 +201,6 @@ day.addEventListener('toggle', (e) => {
 }, true);
 day.addEventListener('click', async (e) => {
   if (e.target.closest('[data-retry]')) loadDay();
-  if (e.target.closest('[data-month]')) {
-    monthView.open = !monthView.open;
-    e.target.closest('[data-month]').setAttribute('aria-expanded', String(monthView.open));
-    if (monthView.open && !monthView.month) monthView.month = window.CortexCal.monthOf(new Date());
-    const box = day.querySelector('.dmonth');
-    if (box) box.remove(); else e.target.closest('.dhead').insertAdjacentHTML('afterend', monthHtml());
-    if (monthView.open) loadMonth();
-    return;
-  }
-  const shift = e.target.closest('[data-mshift]');
-  if (shift) {
-    monthView.month = window.CortexCal.shiftMonth(monthView.month, Number(shift.dataset.mshift));
-    monthView.days = null;
-    drawMonth();
-    loadMonth();
-    return;
-  }
-  const md = e.target.closest('.dmgrid [data-day]');
-  if (md) {
-    const d = md.dataset.day;
-    const id = monthView.days?.[d]?.note;
-    if (id) { setView('notes'); openNoteView(id); return; }
-    if (d === T.ymd(new Date())) { setView('notes'); $('#ntoday').click(); return; } // today: « Pas encore de journal », a quick note begins it
-    toast(`Pas de note du jour le ${window.CortexCal.dayShort(d)}.`, 2500);
-    return;
-  }
   const plan = e.target.closest('[data-plan]');
   if (plan) {
     const x = dayExams[plan.dataset.plan];
@@ -253,30 +224,13 @@ day.addEventListener('click', async (e) => {
     return;
   }
   const weekly = e.target.closest('[data-weekly]');
-  if (weekly) {
-    // the week that ends (Monday morning: the one before), on a card of this conversation: read here, saved by its button
-    const n = new Date();
-    const week = T.ymd(T.addDays(n, n.getDay() === 1 && n.getHours() < 12 ? -7 : 0));
-    weekly.disabled = true;
-    try {
-      const r = await post('/api/weekly/card', { week, chat: state.chatId });
-      if (!state.actions.some((a) => a.id === r.action.id)) state.actions = [r.action, ...state.actions];
-      setView('chat');
-      renderActions();
-    } catch (err) { toast(said(err).message, 5000); }
-    weekly.disabled = false;
-    return;
-  }
+  if (weekly) { showWeekly(weekly); return; }
   const quiz = e.target.closest('[data-quiz], [data-cards]');
   if (quiz) {
     const S = window.CortexSchool;
     const x = dayExams[quiz.dataset.quiz ?? quiz.dataset.cards];
     const text = quiz.dataset.quiz ? S.quizPrompt(x, T.ymd(new Date())) : S.cardsPrompt(x, T.ymd(new Date()));
-    if (q.value.trim() && q.value.trim() !== text) { toast(state.view === 'day' ? 'Ajoute d\'abord la tâche en cours, ou efface-la.' : 'Envoie d\'abord ta question en cours, ou efface-la.', 3500); return; }
-    setView('chat');
-    // the assistant still answers: the question waits in the box (send() would drop it)
-    if (state.busy) { q.value = text; grow(); toast("L'assistant répond encore : ta demande t'attend dans la case.", 3500); return; }
-    send(text);
+    askHere(text);
     return;
   }
   const s = e.target.closest('[data-sync]');
@@ -286,4 +240,37 @@ day.addEventListener('click', async (e) => {
     try { await post('/api/accounts/sync', { id: s.dataset.sync }); } catch (err) { toast(said(err).message, 5000); s.disabled = false; s.textContent = 'Réessayer'; }
   }
 });
-
+// the week that ends (Monday morning: the one before), on a card of this conversation: read here, saved by its button
+async function showWeekly(btn) {
+  const n = new Date();
+  const week = T.ymd(T.addDays(n, n.getDay() === 1 && n.getHours() < 12 ? -7 : 0));
+  btn.disabled = true;
+  try {
+    const r = await post('/api/weekly/card', { week, chat: state.chatId });
+    if (!state.actions.some((a) => a.id === r.action.id)) state.actions = [r.action, ...state.actions];
+    goScreen('chat');
+    renderActions();
+  } catch (err) { toast(said(err).message, 5000); }
+  btn.disabled = false;
+}
+monthIn.addEventListener('click', (e) => {
+  const weekly = e.target.closest('[data-weekly]');
+  if (weekly) { showWeekly(weekly); return; }
+  const shift = e.target.closest('[data-mshift]');
+  if (shift) {
+    monthView.month = window.CortexCal.shiftMonth(monthView.month, Number(shift.dataset.mshift));
+    monthView.days = null;
+    drawMonth();
+    loadMonth();
+    return;
+  }
+  const md = e.target.closest('.dmgrid [data-day]');
+  if (md) {
+    const d = md.dataset.day;
+    const id = monthView.days?.[d]?.note;
+    if (id) { goScreen('notes'); openNoteView(id); return; }
+    if (d === T.ymd(new Date())) { goScreen('notes'); $('#ntoday').click(); return; } // today: « Pas encore de journal », a quick note begins it
+    toast(`Pas de note du jour le ${window.CortexCal.dayShort(d)}.`, 2500);
+    return;
+  }
+});

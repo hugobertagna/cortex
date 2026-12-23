@@ -1,5 +1,6 @@
 // Cortex sur téléphone (public/m.html) : la base des scripts de public/m/, chargée la première. L'état, les demandes
-// au serveur (post, getJson), les couches du bouton Retour, les vues (setView, BOX), le menu ⋯ et le clavier.
+// au serveur (post, getJson), les couches du bouton Retour, les écrans (registerScreen, goScreen), les panneaux (openPanel)
+// et le clavier.
 // Même serveur, même assistant et mêmes cartes d'action que la version complète. Règle de chargement : comme
 // public/app/core.js, ce qui s'exécute au chargement n'utilise que ce qu'un script chargé avant déclare ; le reste va
 // dans boot.js, le dernier (vérifié par test/test_load_order.js).
@@ -10,13 +11,12 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const newId = () => 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch { /* navigation privée */ } } };
 
-const VIEWS = ['chat', 'day', 'notes'];
-const state = { chatId: newId(), busy: false, ctrl: null, speak: store.get('cortexSpeak') === '1', actions: [], view: VIEWS.includes(store.get('cortexView')) ? store.get('cortexView') : 'chat' };
+const state = { chatId: newId(), busy: false, ctrl: null, speak: store.get('cortexSpeak') === '1', actions: [], view: 'day', drafts: {} };
 const log = $('#log');
 const q = $('#q');
 
 // ---------- le geste ou le bouton Retour du téléphone : il ferme ce qui est ouvert au lieu de quitter Cortex ----------
-// chaque « couche » (une vue au-dessus de l'assistant, l'historique, la révision, le menu, une photo, le mode vocal)
+// chaque « couche » (un écran au-dessus d'Aujourd'hui, les conversations, la révision, ＋, ⋯, une photo, le mode vocal)
 // ajoute une entrée à l'historique ; Retour la ferme. Fermée par un bouton de la page, son entrée part aussi.
 // chaque ouverture a son numéro (tok) : une vieille entrée du même nom, laissée derrière, n'est jamais prise pour elle
 const layers = new Map(); // nom -> { close, tok }, dans l'ordre d'ouverture
@@ -24,6 +24,11 @@ let quietPop = 0; // les retours en arrière faits par la page elle-même, à ne
 // une entrée ajoutée pendant qu'un de ces retours est en route (fermer le menu, puis ouvrir ce qu'il propose) : le retour,
 // asynchrone, l'enlèverait aussitôt ; elle est ajoutée une fois le retour fait
 const afterPop = [];
+// chaque entrée dit l'écran où elle a été faite (view) : la page rechargée y revient
+function pushEntry(make) {
+  const push = () => { const e = make(); if (e) history.pushState({ ...e, view: state.view, depth: (history.state?.depth || 0) + 1 }, ''); };
+  if (quietPop) afterPop.push(push); else push();
+}
 const newTok = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 function openLayer(name, close) {
   const known = layers.get(name);
@@ -32,8 +37,7 @@ function openLayer(name, close) {
   if (history.state?.layer === name && history.state.tok) { layers.set(name, { close, tok: history.state.tok }); return; }
   const tok = newTok();
   layers.set(name, { close, tok });
-  const push = () => { if (layers.get(name)?.tok === tok) history.pushState({ layer: name, tok, depth: (history.state?.depth || 0) + 1 }, ''); };
-  if (quietPop) afterPop.push(push); else push();
+  pushEntry(() => layers.get(name)?.tok === tok && { layer: name, tok });
 }
 function dropLayer(name) {
   const l = layers.get(name);
@@ -63,67 +67,122 @@ const getJson = async (url, opts) => {
   if (!r.ok) throw Object.assign(new Error(j.error || r.statusText), { status: r.status });
   return j;
 };
-const submit = (text) => (state.view === 'day' ? addTask(text) : state.view === 'notes' ? (isLink(text) ? keepPage(text) : capture(text)) : send(text));
-// what the box at the bottom does in each view: [placeholder, its name, the button, the button's name, the mic's name]
-const BOX = {
-  chat: ['Demande à ton cerveau…', 'Ta question', '↑', 'Envoyer', 'Dicter ta question'],
-  day: ['Ajouter une tâche…', 'Nouvelle tâche', '＋', 'Ajouter la tâche', 'Dicter une tâche'],
-  notes: ['Note rapide…', 'Note rapide, ajoutée à ton journal du jour', '＋', 'Ajouter au journal du jour', 'Dicter une note rapide'],
-};
-// the button of the box waits for what the view on screen is doing: an answer of the assistant does not hold a quick note
-function sendState() {
-  $('#send').disabled = state.view === 'chat' ? state.busy : state.view === 'notes' ? Boolean(state.capturing || state.keeping) : false;
-  keepState();
-}
-// the tabs at the bottom: the one on screen lit (« Conversations » while the list of conversations is open)
-function markTabs() {
-  const on = convState.open ? 'chats' : { chat: 'chatTab', day: 'today', notes: 'notesBtn' }[state.view];
-  for (const id of ['chatTab', 'today', 'notesBtn', 'chats']) {
-    $('#' + id).classList.toggle('on', id === on);
-    $('#' + id).setAttribute('aria-pressed', String(id === on));
+const submit = (text) => (state.view === 'notes' ? (isLink(text) ? keepPage(text) : capture(text)) : send(text));
+
+// ---------- les écrans : un par onglet ; chacun s'inscrit depuis son script, goScreen en change ----------
+// registerScreen(nom, { el, tab, title, box, search, open(args), again(), close() })
+//   el : sa <section> ; tab : l'id de son onglet ; title : son titre, un texte ou () => HTML déjà échappé ;
+//   box : la case du bas, [exemple, son nom, le bouton, le micro], si l'écran en a une ; search() : la loupe ;
+//   open(args) : à chaque arrivée ; again() : l'onglet touché quand on y est déjà ; close() : enregistre ce qui attend
+const TABS = { day: 'today', mails: 'mailsTab', notes: 'notesBtn', chat: 'chatTab' };
+const screens = new Map();
+const registerScreen = (name, screen) => { screens.set(name, { tab: TABS[name], ...screen }); };
+const onScreen = () => screens.get(state.view);
+// au-dessus de l'écran, à sa place : les conversations ou la révision des fiches
+const covered = () => !$('#convs').hidden || !$('#review').hidden;
+function goScreen(name, args = {}) {
+  if (!screens.has(name)) name = 'day';
+  for (const [n, l] of [...layers].reverse()) if (n !== 'view') l.close(); // ＋, ⋯, une photo, la révision…
+  const was = state.view;
+  if (was !== name) {
+    stopMic();
+    onScreen().close?.();
+    if (onScreen().box) state.drafts[was] = q.value; // ce qui est tapé reste dans son écran
+    state.view = name;
+    q.value = (onScreen().box && state.drafts[name]) || '';
+    added.close();
   }
+  // Aujourd'hui est à la base : Retour y ramène depuis les autres écrans
+  if (name === 'day') dropLayer('view');
+  else {
+    // on part d'une note ouverte : une entrée neuve au-dessus d'elle ; les siennes sont sautées au retour (popstate)
+    if (was !== name && !quietPop && layers.has('view') && history.state?.tok !== layers.get('view').tok) layers.delete('view');
+    openLayer('view', () => goScreen('day'));
+    const mark = () => { if (history.state?.tok && history.state.tok === layers.get('view')?.tok) history.replaceState({ ...history.state, view: state.view }, ''); };
+    if (quietPop) afterPop.push(mark); else mark();
+  }
+  drawFrame();
+  if (onScreen().box) grow();
+  $('#title').focus({ preventScroll: true });
+  onScreen().open?.(args);
 }
-function setView(v) {
-  closeConvs();
-  closeReview();
-  state.view = VIEWS.includes(v) ? v : 'chat';
-  if (state.view !== 'day') added.close();
-  store.set('cortexView', state.view);
-  // « Aujourd'hui » and « Notes » sit above the assistant: the phone's back gesture comes back to it
-  if (state.view === 'chat') dropLayer('view'); else openLayer('view', () => setView('chat'));
-  day.hidden = state.view !== 'day';
-  log.hidden = state.view !== 'chat';
-  notes.hidden = state.view !== 'notes';
-  markTabs();
-  const [ph, name, btn, btnName, mic] = BOX[state.view];
+// l'en-tête, la case, les onglets et la section à l'écran, d'après l'état ; rappelé quand l'un d'eux change
+function drawFrame() {
+  const s = onScreen();
+  const over = covered();
+  const full = !$('#review').hidden || (s.el === notes && reading()); // une note, un mail, des fiches : tout l'écran
+  for (const x of screens.values()) x.el.hidden = x.el !== s.el || over;
+  const top = $('#top');
+  top.hidden = over || full;
+  top.className = state.view === 'day' ? 'c-seyes c-on-ink' : '';
+  if (typeof s.title === 'function') $('#title').innerHTML = s.title(); else $('#title').textContent = s.title;
+  $('#sub').hidden = state.view !== 'day';
+  $('#more').hidden = state.view !== 'day';
+  $('#find').hidden = !s.search;
+  $('#chats').hidden = $('#new').hidden = state.view !== 'chat';
+  $('#tabs').hidden = full;
+  for (const [n, x] of screens) { const b = $('#' + x.tab); if (n === state.view) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }
+  drawBox();
+}
+// la case : en bas dans l'assistant et le journal du jour ouvert, en haut de la liste dans Notes
+function drawBox() {
+  const { box } = onScreen();
+  const journal = reading() && $('#nbody').dataset.id === nstate.today;
+  const f = $('#f');
+  f.hidden = !box || covered() || (state.view === 'notes' && reading() && !journal);
+  if (!box) { keepState(); return; }
+  const top = state.view === 'notes' && !reading();
+  if (top !== (f.parentElement.id === 'nbox')) { if (top) $('#nbox').append(f, $('#keep')); else $('#dadded').before($('#keep'), f); }
+  f.classList.toggle('note', state.view === 'notes');
+  const [ph, name, btn, mic] = box;
   q.placeholder = ph;
   q.setAttribute('aria-label', name);
-  $('#send').textContent = btn;
-  $('#send').setAttribute('aria-label', btnName);
+  $('#send').setAttribute('aria-label', btn);
   $('#mic').setAttribute('aria-label', mic);
-  $('#cam').hidden = $('#gal').hidden = state.view !== 'notes'; // a photo goes to the journal, like a quick note
+  $('#talk').hidden = state.view !== 'chat';
+  $('#cam').hidden = $('#gal').hidden = state.view !== 'notes'; // une photo va dans le journal, comme une note rapide
   sendState();
-  if (state.view === 'day') { if (!day.innerHTML) day.innerHTML = '<p class="dnote">Chargement…</p>'; loadDay(); }
-  if (state.view === 'notes') notesShown();
 }
-// ---------- le menu ⋯ : lecture à voix haute, version complète ----------
-const menu = $('#menu');
-function closeMenu() {
-  if (menu.hidden) return;
-  menu.hidden = true;
-  $('#more').setAttribute('aria-expanded', 'false');
-  dropLayer('menu');
+// le bouton de la case attend ce que fait l'écran affiché : une réponse de l'assistant ne retient pas une note rapide
+function sendState() {
+  $('#send').disabled = state.view === 'chat' ? state.busy : Boolean(state.capturing || state.keeping);
+  keepState();
 }
-$('#more').addEventListener('click', (e) => {
-  e.stopPropagation();
-  if (!menu.hidden) { closeMenu(); return; }
-  menu.hidden = false;
-  $('#more').setAttribute('aria-expanded', 'true');
-  openLayer('menu', closeMenu);
-  menu.querySelector('button').focus();
-});
-document.addEventListener('click', (e) => { if (!menu.hidden && !menu.contains(e.target)) closeMenu(); });
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenu(); });
+
+// ---------- les panneaux : une feuille en bas (.vset) ou une page (.page), par-dessus tout le reste ----------
+// Retour, Échap et le fond d'une feuille ferment celui du dessus ; le focus y reste, puis revient d'où il venait
+const panels = [];
+function holdFocus() {
+  const top = panels[panels.length - 1]?.el;
+  for (const el of document.body.children) if (el.id !== 'toast' && el.tagName !== 'SCRIPT') el.inert = Boolean(top) && el !== top;
+}
+function openPanel(name, el, close, focus = el.querySelector('h2')) {
+  if (!el.hidden) return;
+  panels.push({ el, close, from: document.activeElement });
+  el.hidden = false;
+  holdFocus();
+  openLayer(name, close);
+  if (focus && !focus.matches('button, input, textarea, [tabindex]')) focus.tabIndex = -1;
+  focus?.focus({ preventScroll: true });
+}
+function closePanel(name, el) {
+  if (el.hidden) return;
+  el.hidden = true;
+  const [p] = panels.splice(panels.findIndex((x) => x.el === el), 1);
+  holdFocus();
+  document.body.classList.remove('kbd'); // les onglets reviennent tout de suite : le focus peut y retourner
+  dropLayer(name);
+  if (p.from?.isConnected) p.from.focus({ preventScroll: true });
+}
+document.addEventListener('click', (e) => { const p = panels[panels.length - 1]; if (p && e.target === p.el && p.el.classList.contains('vset')) p.close(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !e.defaultPrevented) panels[panels.length - 1]?.close(); });
+// la feuille suit ce que le clavier laisse voir (Safari ne réduit pas la page)
+function fitPanels() {
+  const v = window.visualViewport;
+  document.documentElement.style.setProperty('--vvh', v.height + 'px');
+  document.documentElement.style.setProperty('--vvt', v.offsetTop + 'px');
+}
+if (window.visualViewport) { for (const ev of ['resize', 'scroll']) window.visualViewport.addEventListener(ev, fitPanels); }
 
 // ---------- le clavier ouvert : la barre d'onglets se cache, la case reste au-dessus du clavier ----------
 const typing = (el) => el && (el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && /^(text|search)$/.test(el.type)));
