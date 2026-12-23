@@ -30,5 +30,8 @@
 .spa-phone :is(.spa-btn, .sp-mrow button) { min-height: 44px; }
 .spa-phone :is(.spa-phrase, .sp-grid) :is(input, select, textarea) { margin: 0; font-size: 16px; } /* 16px : Safari n'agrandit pas la page */
 .spa-phone .sp-grid { gap: 12px 8px; }
+.spa-phone .sp-grid :is(input:not([type="checkbox"]), select, textarea) { min-height: 46px; }
+.spa-phone .sp-check { min-height: 44px; font-size: 15px; } .spa-phone .sp-check input { flex: none; width: 24px; height: 24px; min-height: 0; margin: 0; padding: 0; }
+.spa-phone .spa-more summary { padding: 13px 0; font-size: 15px; }
 .spa-sheet .spa-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
 .spa-phone .spa-go { flex: 1 1 100%; order: -1; min-height: 48px; }

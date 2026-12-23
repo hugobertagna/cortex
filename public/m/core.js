@@ -59,10 +59,16 @@ const atBottom = () => log.scrollHeight - log.scrollTop - log.clientHeight < 80;
 const stick = (force) => { if (force || atBottom()) log.scrollTop = log.scrollHeight; };
 const render = (md) => neutralizeRemote(DOMPurify.sanitize(marked.parse(String(md || ''))));
 
-const post = (url, body, opts = {}) => fetch(url, { ...opts, method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Cortex': '1' }, body: JSON.stringify(body) }).then(async (r) => { const j = await r.json().catch(() => ({})); if (!r.ok) throw Object.assign(new Error(j.error || r.statusText), { status: r.status, data: j }); return j; });
+// la session finie : la page de connexion ; ce qui était tapé (la case de chaque écran, ＋) attend dans l'onglet (boot.js le remet)
+function signIn() {
+  if (onScreen().box) state.drafts[state.view] = q.value;
+  try { sessionStorage.setItem('cortexTyped', JSON.stringify({ view: state.view, drafts: state.drafts, add: adder.text() })); } catch { /* navigation privée */ }
+  location.replace('/login.html');
+}
+const post = (url, body, opts = {}) => fetch(url, { ...opts, method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Cortex': '1' }, body: JSON.stringify(body) }).then(async (r) => { const j = await r.json().catch(() => ({})); if (r.status === 401 && url !== '/api/auth/login') signIn(); if (!r.ok) throw Object.assign(new Error(j.error || r.statusText), { status: r.status, data: j }); return j; });
 const getJson = async (url, opts) => {
   const r = await fetch(url, opts);
-  if (r.status === 401) { location.replace('/login.html'); throw Object.assign(new Error('login'), { name: 'AbortError' }); }
+  if (r.status === 401) { signIn(); throw Object.assign(new Error('login'), { name: 'AbortError' }); }
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw Object.assign(new Error(j.error || r.statusText), { status: r.status });
   return j;
@@ -191,7 +197,7 @@ function fitPanels() {
 if (window.visualViewport) { for (const ev of ['resize', 'scroll']) window.visualViewport.addEventListener(ev, fitPanels); }
 
 // ---------- le clavier ouvert : la barre d'onglets se cache, la case reste au-dessus du clavier ----------
-const typing = (el) => el && (el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && /^(text|search)$/.test(el.type)));
+const typing = (el) => el && (el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && /^(text|search|email|number|password|tel|url)$/.test(el.type)));
 document.addEventListener('focusin', (e) => { if (typing(e.target)) document.body.classList.add('kbd'); });
 document.addEventListener('focusout', () => setTimeout(() => { if (!typing(document.activeElement)) document.body.classList.remove('kbd'); }, 120));
 

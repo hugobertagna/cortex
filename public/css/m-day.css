@@ -30,7 +30,7 @@
 #daySheet .c-chips { margin: 14px 0 6px; } #daySheet .c-chip { position: relative; min-height: 44px; padding: 0 15px; font-size: 15px; } #daySheet .c-chip:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
 #daySheet .c-chip input { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; margin: 0; padding: 0; opacity: 0; font-size: 16px; } #daySheet .c-chip input::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: 100%; }
 #daySheet .acts { margin-top: 6px; } #daySheet .row { margin-top: 14px; } #daySheet .row .c-b { flex: 1; min-height: 50px; font-size: 15.5px; } #daySheet :is(.c-chip, .c-b) { border: 0; } #daySheet .danger { border: 1px solid var(--line2); }
-.shform { display: grid; gap: 12px; margin-top: 14px; } .shform .row { margin-top: 0 !important; } .shform .c-in { min-height: 46px; margin: 0; font: inherit; font-size: 16px; } .shform .c-fld { font-size: 14px; } .shtwo { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.shform { display: grid; gap: 12px; margin-top: 14px; } .shform .row { margin-top: 0 !important; } .shform .c-in { min-height: 46px; margin: 0; font: inherit; font-size: 16px; } .shform .c-fld { font-size: 14px; } .shtwo { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } .shtwo .c-in { width: 100%; min-width: 0; }
 .shbig { width: 100%; min-height: 50px !important; margin: 14px 0 4px; font-size: 16px; } .shnext { margin: 14px 0 0; font-size: 14px; color: var(--fg2); } .shsay .c-say { margin-top: 12px; font-size: 15px; } .act:disabled .i { color: inherit; }
 @media (prefers-reduced-motion: reduce) { #pull.busy svg { animation: none; } }
 

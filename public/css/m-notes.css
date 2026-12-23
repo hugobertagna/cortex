@@ -36,7 +36,7 @@
 .nbody a { color: var(--accent); } .nbody a.wl { text-decoration-style: dotted; } .nbody a.wl.miss { color: var(--fg2); text-decoration-style: dashed; }
 .nbody blockquote { margin: 0 0 10px; padding: 2px 12px; border-left: 3px solid var(--line); color: var(--fg2); }
 .nbody pre { overflow-x: auto; background: var(--card); padding: 8px; border-radius: 8px; font-size: 13px; } .nbody code { font-size: 13.5px; }
-.nbody table { border-collapse: collapse; font-size: 13.5px; display: block; overflow-x: auto; } .nbody td, .nbody th { border: 1px solid var(--line); padding: 4px 6px; }
+.nbody table { border-collapse: collapse; font-size: 13.5px; display: block; overflow-x: auto; } .nbody td, .nbody th { border: 1px solid var(--line); padding: 4px 6px; overflow-wrap: break-word; /* un mot entier : le tableau défile */ }
 .nbody hr { border: 0; border-top: 1px solid var(--line); margin: 14px 0; }
 .nbody li:has(> .tick), .nbody li:has(> p > .tick) { list-style: none; margin-left: -22px; }
 .tick { display: inline-grid; place-items: center; width: 44px; height: 44px; margin: -11px 0 -11px -11px; vertical-align: middle; cursor: pointer; }
