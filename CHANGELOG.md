@@ -5,11 +5,18 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 
 ## [Non publié]
 
-- **Cortex refait, sur le PC et le téléphone** : les mêmes écrans (Aujourd'hui, Mails, Notes, Assistant), un bouton ＋ qui comprend ce que tu écris, une seule recherche.
+## [1.10.0] - 2026-12-23
+
+- **Cortex refait**, sur le PC et le téléphone : Aujourd'hui, Mails, Notes, Assistant.
+- **＋ Ajouter** comprend ta phrase : tâche, rendez-vous, note ou dépense.
+- **Tes mails** : lire, répondre, transférer avec les pièces jointes, archiver.
+- **Une seule recherche** pour tout, et un texte tapé n'est plus perdu.
+- **Formules de maths** dessinées dans tes notes.
 
 ### Tous les jours
 
-- **Aujourd'hui** : ta journée dans l'ordre des heures, ce qu'il y a à réviser, les six jours suivants. Le texte d'une tâche se change depuis son menu.
+- **Aujourd'hui** remplace l'accueil : ta journée dans l'ordre des heures, ce qu'il y a à réviser, puis les six jours suivants, qui s'ouvrent heure par heure. Le texte d'une tâche se change depuis son menu. Rien ne bouge si Windows demande de réduire les animations.
+- **Cinq écrans à gauche** : Aujourd'hui, Mails, Notes, Dépenses, Assistant. En haut : la recherche, « À valider » et Réglages. L'assistant s'ouvre par-dessus la page.
 - **＋ Ajouter** : une seule case. « coiffeur vendredi 15h30 » va à l'agenda, « courses 34,20 € » dans Mes Dépenses (au clic seulement). Tout se corrige avant l'ajout. La saisie rapide (Ctrl+Alt+Espace) marche pareil.
 - **Tes mails, un vrai écran** : la liste à gauche, le mail à droite, ta réponse dessous. Elle part cinq secondes après ton clic, jamais deux fois, et ton texte reste gardé si tu changes d'écran. Archiver s'annule.
 - Sous Windows, un mail n'est plus refusé à tort avec « disque plein ? ». Quand Cortex ne peut vraiment rien noter, rien ne part et il dit pourquoi.
@@ -20,7 +27,7 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 - **Notes** : ＋ et ⋯ toujours visibles, dossiers au clavier, plan et liens dans un seul panneau, documents dans le même cadre que les notes.
 - **Un texte tapé n'est plus jamais perdu** : si l'écriture échoue, la note reste ouverte et Cortex réessaie. Si un autre PC a changé la même note, les deux textes sont réunis, ou tu choisis.
 - **Assistant** : quatre questions de ta journée, une carte à la fois, le début d'une réponse gardé si le réseau coupe.
-- **Réglages** : tout dans une seule vue de dix rubriques. Un compte en panne passe en premier et se répare en un clic. « Comptes » s'appelle maintenant « Mails et agendas ».
+- **Réglages** (l'engrenage, ou Ctrl+,) : tout dans une seule vue de dix rubriques. Un point rouge dit qu'un compte est en panne ; il passe en premier et se répare en un clic. « Comptes » s'appelle maintenant « Mails et agendas ».
 - **Nouvelle apparence** « encre et cahier », en clair et en sombre, la même sur le PC et le téléphone.
 - **Le clavier** suit : une fenêtre fermée le rend à ce qui l'avait, ↓ entre dans les listes. Un mail, une dépense ou une carte à valider reste entier à côté de l'assistant dès 1280 px.
 
@@ -38,25 +45,21 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 - Petits écrans, texte agrandi, téléphone couché, clavier ouvert : tout reste lisible. Retour revient au mail après « Demander ».
 - Session finie pendant que tu écris ou que tu parles : après la connexion, ta saisie revient là où tu étais (dépense, ＋, note, réponse, question, dernière phrase dite), et rien ne part tout seul. Elle attend six heures au plus, sur ce téléphone ; « Verrouiller » l'efface. Une photo est à reprendre.
 
-### À savoir
+### Sur ton serveur
 
-- L'accueil s'appelle « Aujourd'hui », et la « Version complète » du téléphone n'existe plus : tout se fait depuis ses cinq onglets.
-
-### Ajouté
-
-- **Aujourd'hui, l'écran d'accueil du PC** : la date et la case d'ajout en haut ; « La journée » (retards, rendez-vous et tâches dans l'ordre des heures, le compte de ce qui est fait) ; « Réviser » (le prochain contrôle, tes fiches) ; Devoirs, Tâches, Projets et À lire en onglets ; les six jours suivants, qui s'ouvrent heure par heure. Une seule ligne d'annonce à la fois : une panne, puis un dossier à lire, puis le bilan. Rien ne bouge si Windows demande de réduire les animations.
-- **Le cadre du PC** : cinq écrans à gauche (Aujourd'hui, Mails, Notes, Dépenses, Assistant) et Réglages, la recherche et « À valider » en haut. L'assistant s'ouvre par-dessus la page.
-- **Routes des mails** : lire la liste, répondre dans le fil sans jamais envoyer deux fois, faire rédiger un texte par l'assistant, ranger un mail ; changer le texte d'une tâche ; compter ce qui attend un oui (`docs/refonte/API.md`).
-- **Une voix de narrateur, vive, comme sur TikTok** (facultative, sur ton serveur) : dix voix générées au choix, à écouter dans `docs/voix/`. Tu l'installes avec `scripts/vm/narrator.sh`, qui mesure sa vitesse et garde Piper si elle est trop lente. Le texte ne sort pas de ton serveur. En panne, Piper prend le relais. Les heures, les prix et les dates sont mieux dits, par Piper aussi.
-- **Réglages** (l'engrenage, ou Ctrl+,) : une seule vue, dix rubriques. Apparence ; Mails et agendas ; École ; Mes Dépenses, Tricount ; Dossiers de notes ; Assistant ; Rappels ; Ce PC (icône près de l'horloge, saisie rapide, mises à jour, accès à distance, « Mes PC ») ; Santé de Cortex ; Aide et raccourcis. Un point rouge sur l'engrenage dit qu'un compte est à réparer, et ouvre la bonne rubrique.
+- **Une voix de narrateur** (facultative) : dix voix à écouter dans `docs/voix/`. Tu l'installes avec `scripts/vm/narrator.sh`, qui garde Piper si elle est trop lente ou en panne. Le texte ne sort pas de ton serveur. Les heures, les prix et les dates sont mieux dits, par Piper aussi.
+- **La voix passe avant l'index de la recherche par le sens** : l'index attend, puis reprend là où il en était. Après un redémarrage, un texte inchangé n'est plus analysé une seconde fois.
+- **Un fichier remplacé d'un coup** (Word, Excel, une synchro) reste suivi : page à jour et versions gardées, sans redémarrer.
 
 ### Corrigé
 
-- **La voix de Cortex passe avant l'index de la recherche par le sens.** Pendant qu'une phrase se fabrique ou qu'une réponse s'écrit, l'index attend, puis reprend tout seul là où il en était. La recherche marche pendant ce temps. Après un redémarrage, un texte qui n'a pas changé n'est plus analysé une seconde fois. `lib/give-way.js`.
-- **Serveur Linux : un fichier remplacé d'un coup reste suivi.** Après un premier remplacement (Word, Excel, une synchro, ou Cortex lui-même), les changements suivants du fichier n'étaient plus vus avant un redémarrage : ni la page à jour, ni version dans l'historique. `lib/watch-tree.js`.
-- **La réponse à un mail venu de l'Outlook d'un PC part de cette boîte**, plus de Gmail.
-- **Un mail dont la carte disparaît pendant « Part dans N s » ne part plus.**
-- **« Voir » sous un mail ouvre la bonne carte.**
+- La réponse à un mail venu de l'Outlook d'un PC part de cette boîte, plus de Gmail.
+- Un mail dont la carte disparaît pendant « Part dans N s » ne part plus.
+- « Voir » sous un mail ouvre la bonne carte.
+
+### À savoir
+
+- L'accueil s'appelle « Aujourd'hui », et la « Version complète » du téléphone n'existe plus : tout se fait depuis ses cinq onglets.
 
 ## [1.9.0] - 2026-12-23
 
