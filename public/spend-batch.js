@@ -125,6 +125,7 @@
     let batch = { rev: 0, items: [], running: false };
     let id = null; // un envoi demandé dont la réponse n'est pas arrivée : le même numéro au prochain essai
     let busy = false;
+    let went = 0; // l'heure du clic « Envoyer » : « Arrêter » prend sa place, un double appui ne l'arrête pas
     let want = null; // la ligne à rouvrir quand sa dépense sera lue
     let undo = null; // les dépenses qu'on vient d'ignorer
     const looks = (c) => [c.amount, c.date, Boolean(c.unsure), c.myShare ?? ''].join('|');
@@ -309,6 +310,7 @@
       const o = order(checked());
       if (!o.count || busy || batch.running) return;
       busy = true;
+      went = Date.now();
       undo = null;
       toggle(null, false);
       id = id || newId();
@@ -361,7 +363,7 @@
       else if (b.hasAttribute('data-sb-ignore')) ignore();
       else if (b.hasAttribute('data-sb-undo')) bringBack();
       else if (b.hasAttribute('data-sb-older')) { b.disabled = true; host.older(); }
-      else if (b.hasAttribute('data-sb-stop')) host.post('/api/spending/batch/stop', {}).then(take, (x) => live(host.say(x)));
+      else if (b.hasAttribute('data-sb-stop')) { if (Date.now() - went > 800) host.post('/api/spending/batch/stop', {}).then(take, (x) => live(host.say(x))); }
       else if (b.hasAttribute('data-sb-seen')) host.post('/api/spending/batch/seen', {}).then(take, (x) => live(host.say(x)));
       else if (b.hasAttribute('data-sb-all')) {
         const r = list.filter((x) => home.get(x.key) === 'ready');

@@ -145,12 +145,14 @@ const eur = (c) => (c / 100).toLocaleString('fr-FR', { style: 'currency', curren
         // elle reste là où elle était : la liste ne saute pas
         assert.match(await m.locator('.sb-list section').last().innerText(), /Zinzolin0/);
         // l'envoi, avec un double clic ; la page le suit, puis le bilan
-        b.gapMs = phone ? 8 : 12;
-        await m.locator('[data-sb-send]').dblclick();
+        // (lent jusqu'à ce que la page l'ait montré) ; au téléphone, « Arrêter » arrive sous le doigt : le second appui ne l'arrête pas
+        b.gapMs = 300;
+        await m.locator('[data-sb-send]').dblclick({ position: { x: 40, y: 20 }, delay: 40 });
         await m.waitForSelector('[data-sb-stop]:not([hidden])');
         await m.waitForFunction(() => /^[1-9]\d* sur 54 envoyées$/.test(document.querySelector('.sb-prog').innerText));
         assert.ok(await m.isHidden('[data-sb-send]'));
         if (scheme === 'light') await snap(m, `lot-${who}-envoi`);
+        b.gapMs = 5;
         await m.waitForSelector('.sb-report');
         assert.match(await m.innerText('.sb-report'), /^54 envoyées\./, who);
         assert.strictEqual(m.posts.length, 1, 'un seul envoi');
