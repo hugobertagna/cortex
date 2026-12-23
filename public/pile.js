@@ -174,6 +174,14 @@
       key: () => (cur() ? String(key(cur())) : null),
       next: () => move(at + 1),
       prev: () => move(at - 1),
+      /** « Ajouter » d'une ligne de liste : le bouton principal de cette carte, comme si on l'avait touché → true si elle est partie */
+      async press(k) {
+        if (busy || !el.querySelector('[data-main]')) return false;
+        if (String(key(cur())) !== String(k) && !move(list.findIndex((x) => String(key(x)) === String(k)))) return false;
+        await act(main, 'c-go-ok', el.querySelector('[data-main]'));
+        return gone.has(String(k));
+      },
+      busy: () => busy,
       go: (k) => (busy ? Boolean(want = String(k)) : move(list.findIndex((x) => String(key(x)) === String(k)))),
     };
   }
