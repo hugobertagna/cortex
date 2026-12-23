@@ -56,11 +56,11 @@ function lines() {
     ['Je fais du judo', "J'ai arrêté le judo que je fais", 'no'],
     ['Je nage', 'Quand il pleut, je nage', 'no'],
     ["J'habite à Lyon", "J'habitais à Lyon", 'no'],
-    ['Je viens de Lyon', 'Je viens à Lyon', 'no'],
-    ['Écrit en Node', 'Mon site est écrit en Node', 'no'],
+    ['Je viens de Lyon', 'Je viens à Lyon', 'ask'],
+    ['Écrit en Node', 'Mon site est écrit en Node', 'ask'],
     ["J'ai le permis", "J'ai peut-être le permis", 'no'],
-    ['Le train va de Lyon à Paris', 'Le train va de Paris à Lyon', 'no'],
-    ["J'habite à Lyon", "J'habite à Paris et je travaille à Lyon", 'no'],
+    ['Le train va de Lyon à Paris', 'Le train va de Paris à Lyon', 'ask'],
+    ["J'habite à Lyon", "J'habite à Paris et je travaille à Lyon", 'ask'],
   ]) assert.strictEqual(verdict(gone, kept), want, `« ${gone} » / « ${kept} »`);
   // la même phrase sous deux titres ne dit pas la même chose ; « je » se suffit
   assert.strictEqual(verdict('Écrit en Node', 'Écrit en Node', { section: 'Appli' }, { section: 'Site' }), 'no');
@@ -121,7 +121,7 @@ async function profile() {
     assert.match(o.prompt, /<contenu_tiers[\s\S]*Je crée Appli/, 'les lignes sont encadrées');
     const num = (t) => new RegExp(`(R\\d+)[^\\n]*« ${t}`).exec(o.prompt)[1];
     assert.ok(!/20 €/.test(o.prompt), 'une contradiction de montant ne se demande même pas');
-    return JSON.stringify([{ pair: num('Je crée Appli'), tout: true, mots: { crée: 'développe' } }, { pair: num("J'ai un chien malade"), tout: true, mots: { malade: 'malade' } }]);
+    return JSON.stringify([{ pair: num('Je crée Appli'), tout: true, manque: '', mots: { crée: 'développe' } }, { pair: num("J'ai un chien malade"), tout: true, manque: '', mots: { malade: 'malade' } }]);
   };
   const run = await w.S.auto({ full: true });
   assert.deepStrictEqual(removed(run), ["J'habite à Lyon", 'Je crée Appli']);
@@ -186,14 +186,14 @@ async function profile() {
     w = world({ 'Moi/Vie': VIE });
     w.dup('Je crée Appli', 'Je développe Appli avec Electron');
     const now = change(VIE);
-    w.st.check = () => { fs.writeFileSync(path.join(w.root, 'Moi', 'Vie.md'), now); return JSON.stringify([{ pair: 'R1', tout: true, mots: { crée: 'développe' } }]); }; // sur le disque, pas encore vue
+    w.st.check = () => { fs.writeFileSync(path.join(w.root, 'Moi', 'Vie.md'), now); return JSON.stringify([{ pair: 'R1', tout: true, manque: '', mots: { crée: 'développe' } }]); }; // sur le disque, pas encore vue
     r = await w.S.auto({ full: true });
     assert.ok(!r, 'rien fait');
     assert.strictEqual(w.read(), now);
   }
 
   // Claude muet, illisible, ou qui affirme sans citer : rien ne part, la carte reste, et ce sera redemandé
-  for (const bad of [() => { throw new Error('hors ligne'); }, () => 'Désolé.', () => '[{"pair":"R1","tout":true}]', () => '[{"pair":"R1","tout":"oui","mots":{"crée":"développe"}}]', () => '[{"pair":"R1","tout":true,"mots":{"crée":"invente"}}]', () => '[{"pair":"R1","tout":true,"mots":{"crée":"Appli"}}]', () => '[{"pair":"R1","tout":false,"mots":{"crée":"développe"}}]']) {
+  for (const bad of [() => { throw new Error('hors ligne'); }, () => 'Désolé.', () => '[{"pair":"R1","tout":true}]', () => '[{"pair":"R1","tout":"oui","manque":"","mots":{"crée":"développe"}}]', () => '[{"pair":"R1","tout":true,"manque":"","mots":{"crée":"invente"}}]', () => '[{"pair":"R1","tout":true,"manque":"","mots":{"crée":"Appli"}}]', () => '[{"pair":"R1","tout":false,"mots":{"crée":"développe"}}]']) {
     w = world({ 'Moi/Vie': VIE });
     w.dup('Je crée Appli', 'Je développe Appli avec Electron');
     w.st.check = bad;

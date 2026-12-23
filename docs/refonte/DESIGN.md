@@ -210,6 +210,7 @@ Le même composant : liste à gauche, **une** carte à droite, « 1 sur 15 », f
 - Doublon : « Déjà envoyée ? » avec la raison ; « C'est la même » et « Ajouter quand même ».
 - Montant à vérifier : la carte s'ouvre avec le montant en champ, bouton éteint tant qu'il est vide. Remboursement ou devise : comme aujourd'hui, jamais prête.
 - Dans la pile, un clic = une carte. Pour plusieurs, **« Envoyer plusieurs »** : une liste à cocher relue par l'utilisateur, seules les sûres cochées d'avance, les autres à part avec leur raison ; le bouton dit le nombre et le total exacts de ce qui part, et une phrase dit avant l'envoi que Cortex ne sait pas retirer une dépense partie. Pas de « Tout envoyer » sans liste.
+- **« Retirer plusieurs »** (lignes du profil en double, « À valider ») suit le même modèle : « Part » et « Reste » côte à côte, tout coché sauf ce qui changerait un fait (nombre, nom, négation, personne) ou la ligne qui reste pour une autre cochée. Le bouton dit le nombre ; ici tout s'annule, dans le bilan.
 - Après un clic la carte part, la ligne dit « Boulanger : ajoutée », la suivante arrive. Clavier : Entrée sur le bouton, I ignore, ← →.
 
 Les cartes de l'assistant restent aussi dans sa conversation. C'est la même carte : validée d'un côté, elle part de l'autre (SSE `actions`).

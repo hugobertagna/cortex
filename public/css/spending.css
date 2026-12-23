@@ -64,3 +64,8 @@
 .sb-edit .c-row { display: flex; flex-wrap: wrap; gap: 8px; } .sb-edit label[hidden] { display: none; }
 .sb-foot { position: sticky; bottom: 0; z-index: 2; margin-top: auto; padding: 10px 0 14px; background: var(--st-tile); border-top: 1px solid var(--st-line); display: grid; gap: 8px; } .sb-foot[hidden] { display: none; }
 .sb-acts { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; } .sb-acts .c-b { min-height: 42px; } .sb-acts .main, .sb-prog { font-variant-numeric: tabular-nums; text-align: center; } .sb-prog { justify-self: start; font-size: 16px; } .sb :is(.sb-prog, .c-b)[hidden] { display: none; }
+/* « Retirer plusieurs » (public/profile-many.js) : la ligne qui part et celle qui reste */
+.pm-row { border-top: 1px solid var(--st-line); } .pm-row label { display: grid; grid-template-columns: 44px minmax(0, 1fr); padding: 12px 6px 12px 0; cursor: pointer; } .pm-row label:hover { background: var(--hover); } .pm-row .c-ck { justify-self: center; margin-top: 2px; }
+.pm-pair { display: grid; gap: 4px; font-size: 14.5px; } .pm-pair small { color: var(--fg2); font-size: 13px; } .pm-l { display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: 4px; align-items: baseline; }
+.pm-gone { font-weight: 600; } .pm-row :is(.pm-where, .pm-lost, .pm-why) { padding-left: 52px; } .pm-pair .pm-why { color: var(--fg); font-weight: 550; } .pm-why:empty { display: none; }
+.pm-report summary { cursor: pointer; min-height: 32px; line-height: 32px; } .pm-report .c-row { display: flex; flex-wrap: wrap; gap: 8px; } .sb-report ul.pm-gones { list-style: none; padding: 0; } .pm-gones li { display: flex; align-items: center; gap: 8px; }

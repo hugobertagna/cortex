@@ -94,7 +94,7 @@ const eur = (c) => (c / 100).toLocaleString('fr-FR', { style: 'currency', curren
     assert.strictEqual(await m.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, who + ' : rien ne déborde');
     const out = await m.evaluate(() => [...document.querySelectorAll('.sb *')].filter((x) => { const r = x.getClientRects()[0]; return r && r.width > 1 && (r.right > innerWidth + 1 || r.left < -1); }).map((x) => x.className || x.tagName).slice(0, 5));
     assert.deepStrictEqual(out, [], who + ' : rien ne sort de l\'écran');
-    const foot = await m.locator('.sb-foot').boundingBox();
+    const foot = await m.locator(':is(#batchIn, #spBatchIn) .sb-foot').boundingBox();
     const h = m.viewportSize().height;
     assert.ok(foot.y + foot.height <= h + 1 && foot.y > 0, who + ' : le bouton reste à l\'écran');
     assert.ok(foot.height < h * 0.45, `${who} : la barre du bas laisse la place à la liste (${Math.round(foot.height)} sur ${h})`);
