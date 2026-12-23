@@ -9,9 +9,7 @@ const STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5c.9 5.
 function empty() {
   log.innerHTML = `<div class="empty"><button type="button" class="vgo c-seyes c-on-ink" data-voice>${STAR}<span><b>Parler avec Cortex</b>Mains libres, il te répond à voix haute</span></button>
     <div class="chips">
-      <button type="button" data-q="Qu'est-ce que je dois faire avant vendredi ?">Qu'est-ce que je dois faire avant vendredi ?</button>
-      <button type="button" data-q="Résume les mails de cette semaine">Résume les mails de cette semaine</button>
-      <button type="button" data-q="Prépare un mail pour décaler mon prochain rendez-vous">Prépare un mail pour décaler mon prochain rendez-vous</button>
+      ${["Qu'est-ce que je dois faire avant vendredi ?", 'Interroge-moi sur mon prochain contrôle', 'Résume les mails de cette semaine'].map((x) => `<button type="button" data-q="${esc(x)}">${esc(x)}</button>`).join('')}
     </div><div class="recent" hidden></div></div>`;
   recentChats();
 }
@@ -35,7 +33,7 @@ async function recentChats() {
   let r;
   try { r = await fetch('/api/ai/chats?q=').then((x) => (x.ok ? x.json() : null)); } catch { return; }
   const box = log.querySelector('.empty .recent');
-  const list = (r?.chats || []).slice(0, 4);
+  const list = (r?.chats || []).slice(0, 3);
   if (!box || !list.length) return;
   box.innerHTML = `<h2>Reprendre une conversation</h2>${list.map((c) => `<button type="button" data-open="${esc(c.id)}"><b>${esc(c.title)}</b><small>${esc(dayTime(c.updated))}</small></button>`).join('')}<button type="button" class="all" data-allchats>Toutes les conversations</button>`;
   box.hidden = false;
@@ -105,6 +103,59 @@ function startMic() {
   if (!dictate($('#mic'), q.value, (t) => { q.value = t; grow(); }, () => { if (q.value.trim()) submit(q.value); })) q.focus();
 }
 
+// ---------- une réponse : ses [[liens]] et ses sources s'ouvrent ici, Retour ramène à la conversation ----------
+const WIKI = /\[\[([^[\]|#\n]{1,300})(#[^[\]|\n]{0,300})?(?:\|([^[\]\n]{1,300}))?\]\]/g;
+function answerHtml(md) {
+  const tpl = document.createElement('template'); // un document inerte : rien ne s'y charge
+  tpl.innerHTML = render(md);
+  const own = tpl.content.ownerDocument;
+  const link = (target, label) => { const a = own.createElement('a'); a.href = '#'; a.className = 'wl'; a.dataset.wl = target; a.textContent = label; return a; };
+  const texts = [];
+  const walk = own.createTreeWalker(tpl.content, NodeFilter.SHOW_TEXT);
+  while (walk.nextNode()) if (walk.currentNode.data.includes('[[') && !walk.currentNode.parentElement?.closest('a, code, pre')) texts.push(walk.currentNode);
+  for (const t of texts) {
+    const parts = [];
+    let at = 0;
+    for (const m of t.data.matchAll(WIKI)) { const to = m[1].trim(); if (!to) continue; parts.push(t.data.slice(at, m.index), link(to, m[3]?.trim() || to.split('/').pop())); at = m.index + m[0].length; }
+    if (at) t.replaceWith(...parts, t.data.slice(at));
+  }
+  for (const a of tpl.content.querySelectorAll('a[href]:not(.wl)')) {
+    const href = a.getAttribute('href');
+    if (/^(https?|mailto|tel):/i.test(href)) { a.target = '_blank'; a.rel = 'noopener'; continue; }
+    let to = href.split('#')[0].replace(/\.md$/i, ''); // [une note](Dossier/Note.md)
+    try { to = decodeURIComponent(to); } catch { /* laissé tel quel */ }
+    if (to) a.replaceWith(link(to, a.textContent)); else a.removeAttribute('href');
+  }
+  return tpl.innerHTML;
+}
+const SRC_ICON = { note: 'note', mail: 'mail', event: 'cal', attachment: 'clip', web: 'globe', drive: 'folder' };
+const srcsHtml = (items) => `<div class="srcs">${items.map((s) => {
+  const inside = `${window.CortexIcons.icon(SRC_ICON[s.kind] || 'note')}<span class="c-cut">${esc(s.label)}</span>`;
+  return s.url ? `<a class="c-chip src" href="${esc(s.url)}" target="_blank" rel="noopener">${inside}</a>` : s.id ? `<button type="button" class="c-chip src" data-src="${esc(s.id)}">${inside}</button>` : `<span class="c-chip src">${inside}</span>`;
+}).join('')}</div>`;
+// un mail s'ouvre par-dessus ; une note va dans Notes, et Retour revient à la conversation
+function openFrom(id) {
+  if (/^Mail\//.test(id)) { openMail(id); return; }
+  goScreen('notes');
+  const mark = () => { if (history.state?.tok && history.state.tok === layers.get('view')?.tok) history.replaceState({ ...history.state, view: 'chat' }, ''); };
+  if (quietPop) afterPop.push(mark); else mark();
+  openNoteView(id);
+}
+window.addEventListener('popstate', (e) => { if (!quietPop && e.state?.view === 'chat' && !e.state.note && state.view === 'notes' && e.state.tok && e.state.tok === layers.get('view')?.tok) goScreen('chat'); });
+function linkTap(e) {
+  const a = e.target.closest('a.wl, [data-src]');
+  if (!a) return false;
+  e.preventDefault();
+  openFrom(a.dataset.wl || a.dataset.src);
+  return true;
+}
+// ce qui n'a pas marché : la phrase est dans .msg (le mode vocal la redit)
+const errorHtml = (text, { title = '', again = false } = {}) => `<div class="error c-say bad">${window.CortexIcons.icon('warn')}<div class="grow">${title ? `<b>${title}</b> ` : ''}<span class="msg">${esc(text)}</span>${again ? '<button type="button" class="c-b again">Réessayer</button>' : ''}</div></div>`;
+const STOPPED = '<p class="stopped">Réponse arrêtée.</p>';
+// la réponse finie, ce qu'il a fait tient en une ligne à déplier
+const didHtml = (labels) => (labels.length ? `<details class="did"><summary>${labels.length} étape${labels.length > 1 ? 's' : ''}</summary>${labels.map((l) => `<div class="step">${esc(l)}</div>`).join('')}</details>` : '');
+const stepErr = (label, err) => `<div class="step err">${esc(label)} : ${esc(err)}</div>`;
+
 // ---------- discussion ----------
 function grow() { q.style.height = 'auto'; q.style.height = Math.min(q.scrollHeight, 140) + 'px'; }
 
@@ -120,15 +171,19 @@ async function send(text, { retry = false, voice = null } = {}) {
   log.insertAdjacentHTML('beforeend', `<div class="me">${esc(text)}</div>`);
   const bot = document.createElement('div');
   bot.className = 'bot';
-  bot.innerHTML = '<div class="steps"></div><div class="body"><span class="typing">Je réfléchis…</span></div>';
+  bot.setAttribute('aria-busy', 'true'); // lue une fois finie, pas mot à mot
+  bot.innerHTML = '<div class="steps"></div><div class="body"></div><div class="doing" role="status"><i class="c-spin"></i><span>Je réfléchis…</span></div>';
   log.appendChild(bot);
   stick(true);
   const steps = bot.querySelector('.steps');
   const body = bot.querySelector('.body');
+  const doing = bot.querySelector('.doing');
+  const did = [];
   let answer = '';
   let needBreak = false;
   let wrote = false; // a task added or a card prepared by this answer: no « Réessayer » (it would be done twice)
   state.busy = true;
+  state.since = Date.now();
   sendState();
   state.ctrl = new AbortController();
   remember(); // known before its answer: a page discarded meanwhile (phone locked) finds it again
@@ -154,22 +209,25 @@ async function send(text, { retry = false, voice = null } = {}) {
           if (needBreak && answer.trim()) answer = answer.replace(/\s*$/, '\n\n');
           needBreak = false;
           answer += ev.delta;
-          body.innerHTML = render(answer);
+          body.innerHTML = answerHtml(answer);
+          doing.hidden = true;
           voice?.onText(answer);
         } else if (ev.type === 'tool') {
           needBreak = true;
           if (ev.write) wrote = true;
           voice?.onStep(ev.label);
-          steps.insertAdjacentHTML('beforeend', `<div class="step">· ${esc(ev.label)}</div>`);
+          did.push(ev.label);
+          doing.querySelector('span').textContent = ev.label;
+          doing.hidden = false;
         } else if (ev.type === 'tool_error') {
-          steps.insertAdjacentHTML('beforeend', `<div class="step err">· ${esc(ev.label)} : ${esc(ev.message)}</div>`); // said in French by Cortex
+          steps.insertAdjacentHTML('beforeend', stepErr(ev.label, ev.message)); // said in French by Cortex
         } else if (ev.type === 'sources' && Array.isArray(ev.items)) {
-          // what it read: a web page or a Drive file opens in the browser; the rest is in Cortex on the PC
+          // what it read: a web page or a Drive file opens in the browser, the rest here
           bot.querySelector('.srcs')?.remove();
-          bot.insertAdjacentHTML('beforeend', `<div class="srcs">${ev.items.map((s) => (s.url ? `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.label)}</a>` : `<span>${esc(s.label)}</span>`)).join('')}</div>`);
+          bot.insertAdjacentHTML('beforeend', srcsHtml(ev.items));
         } else if (ev.type === 'error') {
           // already said in French by Cortex: not translated again
-          body.insertAdjacentHTML('beforeend', `<div class="error">${esc(ev.message)}${ev.retry ? ' <button type="button" class="again">Réessayer</button>' : ''}</div>`);
+          body.insertAdjacentHTML('beforeend', errorHtml(ev.message, { again: ev.retry }));
         }
         stick();
       }
@@ -178,9 +236,12 @@ async function send(text, { retry = false, voice = null } = {}) {
     if (!voice) say(answer); // le mode vocal lit lui-même, phrase par phrase
   } catch (e) {
     // cut off: asked again only if nothing was written yet
-    if (e.name !== 'AbortError') body.innerHTML = `<div class="error">${esc(said(e).message)}${wrote ? ' ' + esc(window.CortexErrors.WROTE) : ' <button type="button" class="again">Réessayer</button>'}</div>`;
+    body.insertAdjacentHTML('beforeend', e.name === 'AbortError' ? STOPPED : errorHtml(said(e).message + (wrote ? ' ' + window.CortexErrors.WROTE : ''), { title: 'L\'assistant n\'a pas répondu.', again: !wrote }));
   } finally {
     state.busy = false;
+    doing.remove();
+    steps.insertAdjacentHTML('afterbegin', didHtml(did));
+    bot.removeAttribute('aria-busy');
     sendState();
     stick();
     if (state.chatId === chatId) remember(); // kept on the PC (lib/chats.js): back when the phone wakes up
@@ -193,19 +254,23 @@ async function send(text, { retry = false, voice = null } = {}) {
     send(text, { retry: true }); // the PC replaces the failed answer it kept, as here
   });
   // again: the voice asks the same question once more (never after something was written)
-  return { answer, error: body.querySelector('.error')?.textContent.replace(/\s*Réessayer$/, '') || '', again: !wrote && (bot.querySelector('.again') || !answer.trim()) ? drop : null };
+  return { answer, error: body.querySelector('.error .msg')?.textContent || '', again: !wrote && (bot.querySelector('.again') || !answer.trim()) ? drop : null };
 }
 
 // ---------- cartes d'action (mail, rangement de mails, agenda) : rien ne se fait sans ton doigt ----------
 const TIDY = { read: 'Marquer comme lus', archive: 'Archiver', trash: 'Mettre à la corbeille' };
 const SEND_DELAY = 5; // secondes pour changer d'avis après « Envoyer »
 const when = (iso) => (iso ? new Date(iso).toLocaleString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '');
-function cardHtml(a) {
-  const open = `<div class="card" data-aid="${esc(a.id)}">`;
-  const ignore = '<button data-act="dismiss">Ignorer</button>';
+// ce que l'utilisateur a changé sur la carte ; rien si elle n'est pas ouverte
+const typedIn = (card) => Object.fromEntries([...card.querySelectorAll('[data-f]')].map((x) => [x.dataset.f, x.value]));
+const field = (f, label, value) => `<label class="c-fld">${label}${f === 'body' ? `<textarea class="c-in" data-f="body" rows="7">${esc(value)}</textarea>` : `<input class="c-in" data-f="${f}" value="${esc(value || '')}" autocomplete="off">`}</label>`;
+function cardHtml(a, edit = false) {
+  const open = `<div class="card" data-aid="${esc(a.id)}"${edit ? ' data-edit' : ''}>`;
+  const ignore = '<button data-act="dismiss" class="no">Ignorer</button>';
+  const modify = edit ? '' : '<button data-act="edit">Modifier</button>';
   const blocked = a.blocked ? `<div class="warn">${esc(a.blocked)}</div>` : '';
   if (a.type === 'event') {
-    return `${open}<div class="k">Agenda · ${esc(when(a.start))}</div><b>${esc(a.title)}</b>${a.place ? ` · ${esc(a.place)}` : ''}
+    return `${open}<div class="k">Agenda, ${esc(when(a.start))}</div><b>${esc(a.title)}</b>${a.place ? `, ${esc(a.place)}` : ''}
       <div class="row">${(a.targets || []).map((t) => `<button data-act="cal" data-acct="${esc(t.id)}" class="go">Ajouter à ${esc(t.label)}</button>`).join('')}<a href="${esc(a.google)}" target="_blank" rel="noopener">Google Agenda</a><button data-act="ics">Fichier .ics</button>${ignore}</div></div>`;
   }
   if (a.type === 'event_update' || a.type === 'event_delete') {
@@ -215,33 +280,38 @@ function cardHtml(a) {
     const changes = del ? '' : row('Titre', a.current.title, a.title) + row('Début', when(a.current.start), a.start && when(a.start))
       + row('Fin', when(a.current.end), a.end && when(a.end)) + row('Lieu', a.current.place, a.place) + (a.notes !== undefined ? row('Notes', '…', a.notes) : '');
     const once = a.current.recurring && !a.blocked;
-    return `${open}<div class="k">${del ? 'Supprimer de l\'agenda' : 'Modifier l\'agenda'}${a.current.calendar ? ` · ${esc(a.current.calendar)}` : ''}</div><b>${esc(a.current.title)}</b> · ${esc(when(a.current.start))}${changes}${once ? '<div>Il se répète : seule cette fois change.</div>' : ''}${blocked}
+    return `${open}<div class="k">${del ? 'Supprimer de l\'agenda' : 'Modifier l\'agenda'}${a.current.calendar ? ` dans ${esc(a.current.calendar)}` : ''}</div><b>${esc(a.current.title)}</b> ${esc(when(a.current.start))}${changes}${once ? '<div>Il se répète : seule cette fois change.</div>' : ''}${blocked}
       <div class="row">${a.blocked ? '' : `<button data-act="event" class="${del ? 'danger' : 'go'}">${del ? (once ? 'Supprimer cette fois' : 'Supprimer') : (once ? 'Modifier cette fois' : 'Modifier')}</button>`}${ignore}</div></div>`;
   }
   // le navigateur du serveur : une réservation à valider, un site où te connecter toi-même
   if (a.type === 'web_booking') {
-    return `${open}<div class="k">Réservation · ${esc(a.site)}</div><b>${esc(a.what)}</b> · ${esc(when(a.when))}${a.details ? `<div style="white-space:pre-wrap;margin-top:4px">${esc(a.details)}</div>` : ''}
+    return `${open}<div class="k">Réservation, ${esc(a.site)}</div><b>${esc(a.what)}</b> ${esc(when(a.when))}${a.details ? `<div style="white-space:pre-wrap;margin-top:4px">${esc(a.details)}</div>` : ''}
       <div class="row"><button data-act="web" class="go">Oui, réserve</button>${a.url ? `<a href="${esc(a.url)}" target="_blank" rel="noopener noreferrer">Voir la page</a>` : ''}${ignore}</div></div>`;
   }
   if (a.type === 'site_login') {
-    return `${open}<div class="k">Connexion · ${esc(a.site)}</div><b>${esc(a.site)} : connecte-toi pour que je continue.</b>${a.reason ? `<div>${esc(a.reason)}</div>` : ''}
+    return `${open}<div class="k">Connexion, ${esc(a.site)}</div><b>${esc(a.site)} : connecte-toi pour que je continue.</b>${a.reason ? `<div>${esc(a.reason)}</div>` : ''}
       <div>Je ne tape jamais tes mots de passe : connecte-toi dans le navigateur du serveur (Bitwarden peut remplir), puis touche « C'est fait » : je reprends tout seul.</div>
       <div class="row"><a class="go" href="/bureau?a=${encodeURIComponent(a.id)}&amp;c=${encodeURIComponent(state.chatId)}" data-desk>Ouvrir le navigateur du serveur</a><button data-act="web">C'est fait</button>${ignore}</div></div>`;
   }
   if (a.type === 'note') {
-    return `${open}<div class="k">Note · ${esc(a.folder || 'dossier de notes')}</div><b>${esc(a.renamed ? a.target.split('/').pop() : a.title)}</b>
-      <div class="note-text">${esc(a.body)}</div>${a.renamed ? '<div>Une note porte déjà ce nom : l\'autre ne change pas.</div>' : ''}
-      <div class="row"><button data-act="note" class="go">Enregistrer dans mes notes</button><button data-act="copy-note">Copier</button>${ignore}</div></div>`;
+    return `${open}${edit ? field('title', 'Titre', a.title) + field('body', 'Texte', a.body) : `<b>${esc(a.renamed ? a.target.split('/').pop() : a.title)}</b><div class="k">Note dans ${esc(a.folder || 'ton dossier de notes')}</div>
+      <div class="note-text">${esc(a.body)}</div>`}${a.renamed ? '<div class="k">Une note porte déjà ce nom : l\'autre ne change pas.</div>' : ''}
+      <div class="row">${ignore}<button data-act="copy-note">Copier</button>${modify}<button data-act="note" class="go">Enregistrer</button></div></div>`;
   }
   if (a.type === 'mail_tidy') {
-    return `${open}<div class="k">${TIDY[a.op]} · ${a.items.length} mail${a.items.length > 1 ? 's' : ''}</div>
+    return `${open}<div class="k">${TIDY[a.op]}, ${a.items.length} mail${a.items.length > 1 ? 's' : ''}</div>
       <div class="list">${a.items.slice(0, 30).map((it) => `<div><b>${esc(String(it.from || '').replace(/<[^>]*>/, '').trim())}</b> ${esc(it.subject)}</div>`).join('')}${a.items.length > 30 ? `<div>… et ${a.items.length - 30} autres</div>` : ''}</div>${blocked}
       <div class="row">${a.blocked ? '' : `<button data-act="tidy" class="${a.op === 'trash' ? 'danger' : 'go'}">${TIDY[a.op]}</button>`}${ignore}</div></div>`;
   }
-  return `${open}<div class="k">${a.reply ? 'Réponse' : 'Mail'}${a.from ? ` · depuis ${esc(a.from)}` : ''}</div>À : ${esc(a.to)}${a.cc ? `<br>Copie : ${esc(a.cc)}` : ''}<br><b>${esc(a.subject)}</b><div style="white-space:pre-wrap;margin-top:4px">${esc(a.body)}</div>
-      ${a.files && a.files.length ? `<div class="k" style="margin-top:6px">Joint : ${a.files.map((f) => esc(f.name)).join(', ')}</div>` : ''}
-      ${a.unknown && a.unknown.length ? `<div class="warn">⚠ Tu n'as jamais écrit à ${esc(a.unknown.join(', '))}. Vérifie l'adresse.</div>` : ''}${blocked}${a.autoAt ? `<div class="warn">Envoi demandé : il part dans <b data-left="${a.autoAt}">${Math.max(0, Math.ceil((a.autoAt - Date.now()) / 1000))}</b> s.</div>` : ''}${a.autoError ? `<div class="warn">L'envoi direct a échoué : ${esc(a.autoError)}</div>` : ''}
-      <div class="row">${a.autoAt ? '<button data-act="cancel-auto" class="go">Annuler l\'envoi</button>' : a.canSend ? '<button data-act="send" class="go">Envoyer</button><button data-act="draft">Brouillon</button>' : ''}<button data-act="copy">Copier</button>${ignore}</div></div>`;
+  const text = edit ? field('to', 'À', a.to) + (a.cc ? field('cc', 'Copie', a.cc) : '') + field('subject', 'Objet', a.subject) + field('body', 'Texte', a.body)
+    : `<b>${esc(a.subject)}</b><div class="k">à ${esc(a.to)}${a.cc ? `, copie à ${esc(a.cc)}` : ''}${a.from ? `, depuis ${esc(a.from)}` : ''}</div><div class="note-text">${esc(a.body)}</div>`;
+  return `${open}${text}
+      ${a.files && a.files.length ? `<div class="k">Joint : ${a.files.map((f) => esc(f.name)).join(', ')}</div>` : ''}
+      ${a.unknown && a.unknown.length ? `<div class="warn">Tu n'as jamais écrit à ${esc(a.unknown.join(', '))}. Vérifie l'adresse.</div>` : ''}${blocked}${a.autoAt ? `<div class="warn">Envoi demandé : il part dans <b data-left="${a.autoAt}">${Math.max(0, Math.ceil((a.autoAt - Date.now()) / 1000))}</b> s.</div>` : ''}${a.autoError ? `<div class="warn">L'envoi direct a échoué : ${esc(a.autoError)}</div>` : ''}
+      <div class="row">${a.autoAt ? `${ignore}<button data-act="cancel-auto" class="go">Annuler l'envoi</button>`
+    : !a.canSend ? `${ignore}<button data-act="copy" class="go">Copier</button>`
+      : edit ? `${ignore}<button data-act="copy">Copier</button><button data-act="draft">Brouillon</button><button data-act="send" class="go">Envoyer</button>`
+        : `${ignore}${modify}<button data-act="send" class="go">Envoyer</button>`}</div></div>`;
 }
 // plusieurs changements d'agenda (les horaires des matchs d'une saison…) : un appui les valide tous
 const readyUpdates = () => state.actions.filter((a) => a.type === 'event_update' && !a.blocked);
@@ -250,14 +320,14 @@ const eventSent = new Set(); // cards already posted to /api/actions/event (rele
 function allBarHtml() {
   const ready = readyUpdates();
   if (ready.length < 2 && !allBusy) return '';
-  return `<div class="card" data-aid="all"><div class="k">Agenda · ${allBusy ? 'modification en cours' : `${ready.length} changements prêts`}</div>Relis les cartes ci-dessous, puis valide-les une par une ou toutes d'un coup.
+  return `<div class="card" data-aid="all"><div class="k">Agenda, ${allBusy ? 'modification en cours' : `${ready.length} changements prêts`}</div>Relis les cartes ci-dessous, puis valide-les une par une ou toutes d'un coup.
       <div class="row"><button data-act-all="event_update" class="go"${allBusy ? ' disabled' : ''}>${allBusy ? 'Modification…' : `Tout modifier (${ready.length})`}</button></div></div>`;
 }
 // le compte à rebours d'un envoi direct (data-left = l'heure du départ)
 setInterval(() => { for (const el of document.querySelectorAll('[data-left]')) el.textContent = String(Math.max(0, Math.ceil((Number(el.dataset.left) - Date.now()) / 1000))); }, 500);
 function renderActions() {
-  // une carte en train de compter avant l'envoi reste en place
-  const counting = new Map([...log.querySelectorAll('.card[data-sending]')].map((c) => [c.dataset.aid, c]));
+  // une carte en train de compter avant l'envoi, ou modifiée au doigt, reste en place
+  const counting = new Map([...log.querySelectorAll('.card:is([data-sending], [data-edit])')].map((c) => [c.dataset.aid, c]));
   log.querySelectorAll('.card').forEach((c) => { if (!counting.has(c.dataset.aid) || !state.actions.some((a) => a.id === c.dataset.aid)) c.remove(); });
   log.insertAdjacentHTML('beforeend', allBarHtml());
   for (const a of state.actions) if (!counting.has(a.id)) log.insertAdjacentHTML('beforeend', cardHtml(a));
@@ -265,11 +335,13 @@ function renderActions() {
 }
 // « Envoyer » laisse quelques secondes pour annuler ; un destinataire à qui l'on n'a jamais écrit demande un second appui
 function sendCard(card, a, b) {
-  const reset = () => { clearInterval(card._tick); delete card.dataset.sending; b.textContent = 'Envoyer'; b.classList.remove('wait'); };
+  const lock = (on) => { for (const x of card.querySelectorAll('[data-f]')) x.readOnly = on; };
+  const reset = () => { clearInterval(card._tick); delete card.dataset.sending; lock(false); b.textContent = 'Envoyer'; b.classList.remove('wait'); };
   if (card.dataset.sending) return reset();
   let left = SEND_DELAY;
   card.dataset.sending = '1';
   b.classList.add('wait');
+  lock(true); // ce qui part est ce qui est à l'écran
   const show = () => { b.textContent = `Annuler (${left} s)`; };
   show();
   card._tick = setInterval(async () => {
@@ -280,8 +352,9 @@ function sendCard(card, a, b) {
     b.textContent = 'Envoi…';
     b.disabled = true;
     try {
-      const r = await post('/api/actions/send', { id: a.id, confirmUnknown: b.dataset.confirm === '1' });
+      const r = await post('/api/actions/send', { id: a.id, ...typedIn(card), confirmUnknown: b.dataset.confirm === '1' });
       delete card.dataset.sending;
+      delete card.dataset.edit;
       toast(`Mail envoyé à ${r.to}`, 4000);
       renderActions();
     } catch (err) {
@@ -292,7 +365,12 @@ function sendCard(card, a, b) {
     }
   }, 1000);
 }
+log.addEventListener('input', (e) => { // une autre adresse : elle se confirme à son tour
+  const b = e.target.matches('[data-f]') && e.target.closest('.card').querySelector('[data-act=send][data-confirm]');
+  if (b) { delete b.dataset.confirm; b.textContent = 'Envoyer'; }
+});
 log.addEventListener('click', async (e) => {
+  if (linkTap(e)) return;
   const chip = e.target.closest('[data-q]');
   if (chip) return send(chip.dataset.q);
   if (e.target.closest('[data-voice]')) return openVoice();
@@ -334,8 +412,12 @@ log.addEventListener('click', async (e) => {
       link.href = URL.createObjectURL(new Blob([r.ics], { type: 'text/calendar' }));
       link.download = 'evenement.ics';
       link.click();
+    } else if (act === 'edit') {
+      card.outerHTML = cardHtml(a, true);
+      log.querySelector(`.card[data-aid="${CSS.escape(a.id)}"] [data-f=body]`).focus();
     } else if (act === 'copy') {
-      await navigator.clipboard.writeText(`À : ${a.to}\nObjet : ${a.subject}\n\n${a.body}`);
+      const m = { ...a, ...typedIn(card) };
+      await navigator.clipboard.writeText(`À : ${m.to}\nObjet : ${m.subject}\n\n${m.body}`);
       toast('Copié');
     } else if (act === 'send') sendCard(card, a, b);
     else if (act === 'cancel-auto') { // l'envoi direct arrêté : la carte reste, à valider au doigt
@@ -345,14 +427,16 @@ log.addEventListener('click', async (e) => {
     }
     else if (act === 'note') {
       b.disabled = true;
-      const r = await post('/api/actions/note', { id: a.id });
+      const r = await post('/api/actions/note', { id: a.id, ...typedIn(card) });
+      delete card.dataset.edit;
       toast(`Note « ${r.id.split('/').pop()} » enregistrée`, 3500);
     } else if (act === 'copy-note') {
-      await navigator.clipboard.writeText(a.body);
+      await navigator.clipboard.writeText(typedIn(card).body ?? a.body);
       toast('Copié');
     } else if (act === 'draft') {
       b.disabled = true;
-      const r = await post('/api/actions/draft', { id: a.id });
+      const r = await post('/api/actions/draft', { id: a.id, ...typedIn(card) });
+      delete card.dataset.edit;
       toast(`Brouillon enregistré dans « ${r.box} »`, 3500);
     } else if (act === 'tidy') {
       b.disabled = true;
@@ -371,6 +455,7 @@ log.addEventListener('click', async (e) => {
     } else if (act === 'dismiss') {
       clearInterval(card._tick);
       delete card.dataset.sending;
+      delete card.dataset.edit;
       await post('/api/actions/dismiss', { id: a.id });
     }
   } catch (err) { eventSent.delete(a.id); b.disabled = false; toast(said(err).message, 5000); }
@@ -383,10 +468,10 @@ function remember() { store.set('cortexChat', JSON.stringify({ id: state.chatId,
 const lastChat = () => { try { return JSON.parse(store.get('cortexChat') || 'null'); } catch { return null; } };
 const TRASH = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 7h15M9.5 7V4.8h5V7M6.5 7l.9 12.2a1 1 0 0 0 1 .8h7.2a1 1 0 0 0 1-.8L17.5 7M10 11v5.5M14 11v5.5"/></svg>';
 function turnHtml(t) {
-  const steps = (t.steps || []).map((s) => `<div class="step${s.err ? ' err' : ''}">· ${esc(s.label)}${s.err ? ` : ${esc(s.err)}` : ''}</div>`).join('');
-  const srcs = t.sources?.length ? `<div class="srcs">${t.sources.map((s) => (s.url ? `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.label)}</a>` : `<span>${esc(s.label)}</span>`)).join('')}</div>` : '';
-  const err = t.error ? `<div class="error">${esc(t.error)}</div>` : t.stopped && !t.a ? '<div class="error">Réponse arrêtée.</div>' : '';
-  return `<div class="me">${esc(t.q)}</div><div class="bot"><div class="steps">${steps}</div><div class="body">${t.a ? render(t.a) : ''}${err}</div>${srcs}</div>`;
+  const steps = didHtml((t.steps || []).filter((s) => !s.err).map((s) => s.label)) + (t.steps || []).filter((s) => s.err).map((s) => stepErr(s.label, s.err)).join('');
+  const srcs = t.sources?.length ? srcsHtml(t.sources) : '';
+  const err = t.error ? errorHtml(t.error) : t.stopped ? STOPPED : '';
+  return `<div class="me">${esc(t.q)}</div><div class="bot"><div class="steps">${steps}</div><div class="body">${t.a ? answerHtml(t.a) : ''}${err}</div>${srcs}</div>`;
 }
 const dayTime = (t) => new Date(t).toLocaleString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 async function openChat(id, { quiet = false } = {}) {
@@ -435,9 +520,18 @@ async function loadConvs() {
   try { r = await getJson('/api/ai/chats?q=' + encodeURIComponent(text)); } catch (e) { if (e.name !== 'AbortError') list.innerHTML = `<p class="dnote">${esc(said(e).message)}</p>`; return; }
   if ($('#cq').value.trim() !== text) return;
   const all = r.chats || [];
-  list.innerHTML = all.length ? all.map((c) => `<div class="citem${c.id === state.chatId ? ' on' : ''}"><button type="button" class="open" data-open="${esc(c.id)}"><b>${esc(c.title)}</b>`
-    + `<small>${esc(dayTime(c.updated))} · ${c.turns} ${c.turns > 1 ? 'questions' : 'question'}</small><span>${esc(c.preview)}</span></button>`
-    + `<button type="button" class="del" data-del="${esc(c.id)}" aria-label="Supprimer la conversation « ${esc(c.title)} »">${TRASH}</button></div>`).join('')
+  const now = new Date();
+  const days = (t) => Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()) - new Date(new Date(t).setHours(0, 0, 0, 0))) / 864e5);
+  let head = '';
+  list.innerHTML = all.length ? `<div class="c-page">${all.map((c) => {
+    const n = days(c.updated);
+    const sec = n < 1 ? 'Aujourd\'hui' : n < 7 ? 'Ces derniers jours' : 'Plus tôt';
+    const at = n < 1 ? new Date(c.updated).toLocaleTimeString('fr-FR', { hour: 'numeric', minute: '2-digit' }) : new Date(c.updated).toLocaleDateString('fr-FR', n < 7 ? { weekday: 'short' } : { day: 'numeric', month: 'short' });
+    const h = sec === head ? '' : `<h3 class="c-sec">${sec}</h3>`;
+    head = sec;
+    return `${h}<div class="citem${c.id === state.chatId ? ' on' : ''}"><button type="button" class="open c-ln" data-open="${esc(c.id)}"${c.id === state.chatId ? ' aria-current="true"' : ''}><span class="w">${esc(at)}</span><span class="t">${esc(c.title)}<small>${c.turns} ${c.turns > 1 ? 'questions' : 'question'}</small></span></button>`
+      + `<button type="button" class="del" data-del="${esc(c.id)}" aria-label="Supprimer la conversation « ${esc(c.title)} »">${TRASH}</button></div>`;
+  }).join('')}</div>`
     : `<p class="dnote">${text ? 'Aucune conversation ne contient ces mots.' : 'Pas encore de conversation gardée : tes échanges avec l\'assistant apparaîtront ici.'}</p>`;
 }
 function showConvs() {

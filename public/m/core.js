@@ -146,8 +146,13 @@ function drawBox() {
 }
 // le bouton de la case attend ce que fait l'écran affiché : une réponse de l'assistant ne retient pas une note rapide
 function sendState() {
-  $('#send').disabled = state.view === 'chat' ? state.busy : Boolean(state.capturing || state.keeping);
-  keepState();
+  const stop = state.view === 'chat' && state.busy; // pendant la réponse, le même bouton l'arrête
+  const send = $('#send');
+  send.disabled = state.view === 'notes' && Boolean(state.capturing || state.keeping);
+  if (send.classList.contains('stop') !== stop) send.innerHTML = window.CortexIcons.icon(stop ? 'stop' : 'send');
+  send.classList.toggle('stop', stop);
+  keepState(); // remet le nom du bouton
+  if (stop) send.setAttribute('aria-label', 'Arrêter la réponse');
 }
 
 // ---------- les panneaux : une feuille en bas (.vset) ou une page (.page), par-dessus tout le reste ----------

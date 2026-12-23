@@ -1,6 +1,8 @@
 // Cortex sur téléphone : le dernier script. Les boutons de la case et des onglets, puis le démarrage.
 'use strict';
 // ---------- boutons ----------
+// « Arrêter » ; un double toucher sur « Envoyer » n'arrête pas ce qui vient de partir
+$('#send').addEventListener('click', (e) => { if (state.view !== 'chat' || !state.busy) return; e.preventDefault(); if (Date.now() - state.since > 600) { state.ctrl?.abort(); stopSpeaking(); } });
 $('#f').addEventListener('submit', (e) => { e.preventDefault(); submit(q.value); });
 q.addEventListener('input', () => { grow(); keepState(); });
 q.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !('ontouchstart' in window)) { e.preventDefault(); submit(q.value); } });
