@@ -16,6 +16,8 @@ function fakeApp() {
     expenses: [],
     photos: {},
     seen: [],
+    failEdit: null, // à la prochaine modification ou suppression : 'lost' (écrite, réponse perdue), 'drop' (rien écrit, coupé), 500
+    down: false, // plus rien ne répond
     fail: null, // au prochain ajout : 'lost' (écrit, réponse perdue), 'drop' (rien écrit, coupé), 'late' (coupé, écrit par db.arrive()), 500, 400
     list: null, // ce que rend GET /api/expenses à la place de la liste
     arrive: null,
@@ -49,6 +51,7 @@ function fakeApp() {
     req.on('end', () => {
       const out = (code, o) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
       db.seen.push({ method: req.method, url: req.url, auth: req.headers.authorization, token: req.headers['x-cortex-token'], cookie: req.headers.cookie });
+      if (db.down) return req.socket.destroy();
       const key = String(req.headers.authorization || '').replace(/^Bearer /, '');
       if (key !== WRITE && key !== READ) return out(401, { error: 'Session expirée, reconnectez-vous.' });
       if (req.method !== 'GET' && key === READ) return out(403, { error: 'Cette clé API est en lecture seule.' });
@@ -56,6 +59,7 @@ function fakeApp() {
       const u = new URL(req.url, 'http://x');
       if (u.pathname === '/api/categories') return out(200, db.categories);
       if (u.pathname === '/api/events') return out(200, db.events);
+      if (u.pathname === '/api/photo' && req.method === 'GET') { const d = db.photos[u.searchParams.get('id')]; return d ? out(200, { data: d }) : out(404, { error: 'Pas de photo.' }); }
       if (u.pathname === '/api/photo' && req.method === 'PUT') { if (db.failPhoto) return out(413, { error: 'Image trop lourde.' }); db.photos[b.id] = b.data; return out(200, { ok: true }); }
       if (u.pathname === '/api/bank' && db.bank) {
         if (req.method !== 'POST') return out(405, { error: 'Méthode non autorisée.' });
@@ -99,9 +103,29 @@ function fakeApp() {
       }
       if (u.pathname !== '/api/expenses') return out(404, { error: 'introuvable' });
       if (req.method === 'GET') return out(200, db.list || db.expenses);
+      const cut = req.method === 'POST' ? null : db.failEdit;
+      if (cut) db.failEdit = null;
+      if (cut === 'drop') return req.socket.destroy();
+      if (cut === 500) return out(500, { error: 'Erreur serveur.' });
+      const end = (o) => (cut === 'lost' ? req.socket.destroy() : out(200, o));
+      if (req.method === 'DELETE') { // la dépense part avec sa photo et son lien de banque
+        const id = u.searchParams.get('id');
+        db.expenses = db.expenses.filter((e) => e.id !== id);
+        delete db.photos[id];
+        for (const [ref, x] of Object.entries(db.refs)) if (x === id) delete db.refs[ref];
+        return end({ ok: true });
+      }
       const ok = Number(b.amount) > 0 && /^\d{4}-\d{2}-\d{2}$/.test(b.date || '') && db.categories.some((c) => c.name === b.category) && String(b.note || '').length <= 280 && String(b.desc || '').length <= 60;
       if (!ok) return out(400, { error: 'Données de dépense invalides.' });
-      if (req.method === 'PUT') return out(404, { error: 'Dépense introuvable.' });
+      if (req.method === 'PUT') { // remplace toute la dépense, sauf le lien de banque et la photo ; un champ absent est vidé
+        const i = db.expenses.findIndex((e) => e.id === b.id);
+        if (i < 0) return out(404, { error: 'Dépense introuvable.' });
+        if (b.myShare != null && !(b.myShare >= 0 && b.myShare <= b.amount)) return out(400, { error: 'Données de dépense invalides.' });
+        if (b.eventId && !db.events.some((x) => x.id === b.eventId)) return out(400, { error: 'Événement introuvable.' });
+        const e = { desc: b.desc || '', note: b.note || '', amount: b.amount, category: b.category, date: b.date, myShare: b.myShare ?? null, sharedWith: b.myShare == null ? '' : b.sharedWith || '', eventId: b.eventId || null };
+        db.expenses[i] = { ...db.expenses[i], ...e };
+        return end({ id: b.id, ...e, bankDate: db.expenses[i].bankDate ?? null });
+      }
       const e = { id: 'x' + ++n, desc: b.desc, note: b.note, amount: b.amount, category: b.category, date: b.date, myShare: b.myShare ?? null, sharedWith: b.sharedWith || '', eventId: b.eventId || null };
       const fail = db.fail;
       db.fail = null;

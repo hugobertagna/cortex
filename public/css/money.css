@@ -1,0 +1,71 @@
+/* L'onglet « Dépenses » de l'écran Argent (public/money-view.js), PC et téléphone, et la colonne du mois de « Mon compte ». */
+.mo { container: mo / inline-size; height: 100%; min-height: 0; min-width: 0; }
+:is(.mo, .mo-form) [hidden] { display: none !important; } :is(.mo, .mo-form) .c-in { font-family: inherit; } .mo-app { text-decoration: none; } .mo-today { margin-left: -14px; }
+.mo-in-grid { height: 100%; min-height: 0; display: grid; grid-template-columns: 290px minmax(0, 1fr) 360px; gap: 12px; }
+:is(.mo-side, .mo-list, .mo-card) { overflow: auto; }
+
+/* le mois */
+.mo-side { padding: 14px 18px 18px; } .mo-side > * + * { margin-top: 14px; }
+.mo-month { display: grid; gap: 14px; } .mo-month > * { margin: 0; }
+.mo-nav { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin: 0 -8px; } .mo-name { margin: 0; font-size: 16px; font-weight: 650; text-align: center; }
+.mo-name button { min-height: 36px; padding: 0 10px; border: 0; border-radius: var(--r-ctl); background: none; color: inherit; font: inherit; cursor: pointer; } .mo-name button:hover { background: var(--hover); }
+.mo-total { display: grid; gap: 6px; color: var(--fg2); } .mo-total .c-amount { color: var(--fg); overflow-wrap: anywhere; } .mo-total .c-sk { width: 60%; height: 34px; }
+.mo-in { color: var(--ok); font-size: 13.5px; }
+.mo-cats { list-style: none; margin: 0 -8px; padding: 0; display: grid; gap: 4px; }
+.mo-cat { display: grid; gap: 6px; width: 100%; padding: 7px 8px; border: 0; border-radius: var(--r-ctl); background: none; color: var(--fg); font: inherit; text-align: left; }
+button.mo-cat { cursor: pointer; } button.mo-cat:hover { background: var(--hover); } .mo-cat[aria-pressed="true"] { background: var(--sel); }
+.mo-cat-top { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; } .mo-cat-name { min-width: 0; overflow-wrap: anywhere; } .mo-cat-top .c-num { font-size: 15px; font-weight: 600; white-space: nowrap; }
+.mo-cat small { color: var(--muted); font-size: 12.5px; }
+.mo-bar { display: block; height: 6px; border-radius: 4px; background: var(--st-well); overflow: hidden; } .mo-cat[aria-pressed="true"] .mo-bar, button.mo-cat:hover .mo-bar { background: var(--st-tile); }
+.mo-bar i { display: block; height: 100%; border-radius: 4px; background: var(--mo-tint); } .mo-bar.over i { background: var(--late); } .mo-bar.over + small { color: var(--late); }
+.mo-fold summary { cursor: pointer; color: var(--fg2); min-height: 32px; line-height: 32px; }
+
+/* la liste */
+.mo-list { padding: 0 10px 14px; } .mo-list > :is(.mo-say, .mo-undo, .mo-sum) { margin: 0 6px; }
+.mo-tools { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 -10px; padding: 12px 16px 10px; background: var(--st-tile); }
+.mo-search { flex: 1 1 170px; min-width: 0; display: flex; align-items: center; gap: 8px; min-height: 38px; padding: 0 12px; border-radius: var(--r-ctl); background: var(--st-well); color: var(--fg2); }
+.mo-search:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; } .mo-q { flex: 1; min-width: 0; padding: 0; border: 0; background: none; color: var(--fg); font: inherit; outline: none; /* le contour est celui de .mo-search */ }
+.mo-q::placeholder { color: var(--muted); opacity: 1; } .mo-pick { flex: 0 1 190px; min-width: 120px; }
+.mo-say:not(:empty), .mo-undo:not(:empty) { display: grid; gap: 8px; padding-bottom: 10px; } .mo .c-say { flex-wrap: wrap; align-items: center; } .mo .c-say .c-grow { flex: 1 1 200px; } .mo .c-say .c-b { background: var(--st-tile); min-height: 32px; } .mo .c-say .c-b:hover { background: var(--sel); }
+.mo-undo:not(:empty) { position: sticky; top: 60px; z-index: 2; }
+.mo-sum { color: var(--fg2); font-size: 13.5px; } .mo-sum:empty { display: none; }
+.mo-day h3 { margin: 0; padding: 14px 6px 4px; font-size: 13px; font-weight: 650; color: var(--fg2); }
+.mo-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 58px; padding: 7px 10px 7px 6px; border: 0; border-radius: var(--r-card); background: none; color: var(--fg); font: inherit; text-align: left; cursor: pointer; }
+.mo-row:hover { background: var(--hover); } .mo-row[aria-current] { background: var(--sel); } .mo-row:focus-visible, .mo-cat:focus-visible { outline-offset: -2px; }
+.mo-ini { flex: none; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 12px; font-weight: 650; color: var(--mo-tint); background: color-mix(in srgb, var(--mo-tint) 16%, var(--st-tile)); }
+.mo-what { flex: 1; min-width: 0; } .mo-what b { display: block; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .mo-what small { display: block; color: var(--muted); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mo-row[aria-current] small { color: var(--fg2); } .mo-what em { font-style: normal; color: var(--warn); }
+.mo-amt { flex: none; text-align: right; } .mo-amt .c-num { font-size: 16px; font-weight: 600; white-space: nowrap; } .mo-amt small { display: block; color: var(--muted); font-size: 12.5px; } .mo-row.in .c-num { color: var(--ok); }
+.mo-wait { display: grid; gap: 26px; padding: 26px 8px; } .mo-list .c-void { padding-top: 60px; } .mo-list .c-void > .i { width: 30px; height: 30px; color: var(--accent); } .mo-list .c-void p { margin: 0 0 8px; }
+.mo-off .mo-side, .mo-off .mo-card, .mo-off .mo-tools { display: none; } .mo-off .mo-in-grid { grid-template-columns: minmax(0, 1fr); }
+
+/* une dépense */
+.mo-card { padding: 0 18px; } .mo-card > .c-void { min-height: 60%; }
+.mo-edit { display: flex; flex-direction: column; gap: 12px; min-height: 100%; padding-top: 16px; } .mo-edit p { margin: 0; }
+.mo-card-top { display: grid; grid-template-columns: minmax(0, 1fr) auto; } .mo-back { grid-column: 2; grid-row: 1 / span 2; margin: -4px -8px 0 0; } .mo-card-name { grid-column: 1; grid-row: 1; margin: 0; font-size: 18px; line-height: 1.3; font-weight: 650; overflow-wrap: anywhere; } .mo-card-when { color: var(--fg2); }
+.mo-fact { display: flex; gap: 8px; font-size: 13.5px; color: var(--fg2); } .mo-fact .i { margin-top: 2px; color: var(--ok); } .mo-fact.bad { color: var(--late); } .mo-card-say:empty { display: none; }
+.mo-edit fieldset { min-width: 0; margin: 0; padding: 0; border: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: end; } .mo-edit .mo-wide { grid-column: 1 / -1; }
+.mo-edit .mo-f-amount .c-in { font: 600 20px/1.2 var(--num); } .mo-edit :is(.mo-f-amount, .mo-f-date) .c-in { min-height: 42px; } .mo-edit :disabled .c-in { opacity: 1; color: var(--fg2); background: var(--st-well); border-color: transparent; }
+.mo-check { display: flex; align-items: center; gap: 10px; min-height: 32px; cursor: pointer; } .mo-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; margin-top: 6px; } .mo-two small { grid-column: 1 / -1; color: var(--muted); font-size: 12.5px; }
+.mo-photo { max-width: 100%; max-height: 420px; object-fit: contain; justify-self: start; border-radius: var(--r-card); } .mo-photo-b { align-self: start; }
+.mo-acts { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: auto -18px 0; padding: 10px 18px 14px; background: var(--st-tile); border-top: 1px solid var(--st-line); } .mo-ask p { flex: 1 1 100%; }
+:is(.mo, .mo-form) .c-say.mo-conflict { align-items: flex-start; flex-wrap: nowrap; } .mo-conflict ul { margin: 6px 0; padding-left: 18px; } .mo-conflict-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* moins de place : la dépense ouverte prend celle de la liste ; très étroit et sur le téléphone, tout se suit */
+@container mo (max-width: 1040px) {
+  .mo-in-grid { grid-template-columns: 250px minmax(0, 1fr); } .mo-card { display: none; }
+  .mo[data-open="1"] .mo-card, .mo-card:has(form) { display: block; } .mo-list:has(+ .mo-card form) { display: none; }
+}
+@container mo (max-width: 640px) {
+  .mo-in-grid { grid-template-columns: minmax(0, 1fr); height: auto; } :is(.mo-side, .mo-list, .mo-card) { overflow: visible; } .mo-undo:not(:empty), .mo-tools { position: static; }
+}
+@media (max-width: 760px), (pointer: coarse) {
+  .mo-phone .mo-side { padding: 8px 16px 6px; } .mo-phone .mo-side > * + * { margin-top: 0; } .mo-phone .mo-month { gap: 8px; } .mo-phone .mo-tools { padding-top: 14px; border-radius: var(--r-tile) var(--r-tile) 0 0; }
+  .mo-phone :is(.c-b, .c-ib, .mo-search, .c-in) { min-height: 46px; } .mo-phone .c-ib { width: 46px; } .mo-phone .c-say .c-b { min-height: 44px; }
+  .mo-phone :is(.c-in, .mo-q) { font-size: 16px; } .mo-phone .mo-edit .mo-f-amount .c-in { font-size: 24px; } .mo-phone .mo-edit :is(.mo-f-amount, .mo-f-date) .c-in { min-height: 54px; } .mo-phone .mo-pick { flex: 1 1 100%; order: 3; }
+  .mo-phone .mo-search { flex-basis: 150px; } .mo-phone .mo-app { flex: 1 1 100%; order: 4; } .mo-phone .mo-row { min-height: 62px; } .mo-phone .mo-cat { min-height: 46px; align-content: center; } .mo-phone .mo-fold summary { min-height: 44px; line-height: 44px; }
+  .mo-phone :is(.mo-what, .mo-cat, .mo-day h3, .mo-fact, .c-say, .mo-sum) { font-size: 15.5px; } .mo-phone :is(.mo-what small, .mo-amt small, .mo-cat small, .mo-two small, .c-fld) { font-size: 14px; } .mo-phone .mo-amt .c-num { font-size: 17px; }
+  .mo-phone .mo-check { min-height: 44px; font-size: 15.5px; } .mo-phone .c-ck { width: 24px; height: 24px; }
+}
+#moneyBox .scr { display: flex; flex-direction: column; padding: 0 16px; } #moneyCard { flex: 1 0 auto; display: flex; flex-direction: column; } #moneyCard > form { flex: 1; padding-top: 4px; }
+#moneyCard .mo-acts { margin: auto -16px 0; padding: 10px 16px calc(12px + env(safe-area-inset-bottom)); background: var(--st-app); } #moneyCard .mo-acts .main { flex: 1; } #moneyCard .mo-acts .c-grow { display: none; }
