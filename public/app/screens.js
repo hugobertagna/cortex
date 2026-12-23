@@ -34,24 +34,21 @@ function syncScreen(v) {
   const name = v === 'empty' ? 'today' : v === 'note' && isMail(state.current?.id) ? 'mails' : 'notes';
   markScreen(name);
   if (v === 'note' && state.current) screenState.last[name] = state.current.id;
-  if (name === 'mails') { if (!['search', 'mails'].includes(screenState.side)) sideView('mails'); } else if (name === 'notes' && screenState.side === 'mails') sideView(store.get('view', 'files'));
+  if (name === 'mails') { if (screenState.side !== 'mails') sideView('mails'); } else if (name === 'notes' && screenState.side === 'mails') sideView(store.get('view', 'files'));
 }
 
-// ---------- la colonne de gauche : dossiers, journal, les mails (public/app/mails.js), ou les résultats d'une recherche ----------
-function sideView(v, { focus = true } = {}) {
+// ---------- la colonne de gauche : dossiers, journal, ou les mails (public/app/mails.js) ----------
+function sideView(v) {
   screenState.side = v;
-  if (v !== 'search') filters.mails = false;
   if (v === 'files' || v === 'journal') store.set('view', v);
   $('#viewFiles').classList.toggle('hidden', v !== 'files');
-  $('#viewSearch').classList.toggle('hidden', v !== 'search');
   $('#viewJournal').classList.toggle('hidden', v !== 'journal');
   $('#viewMails').classList.toggle('hidden', v !== 'mails');
-  $$('#sideTabs [data-side]').forEach((b) => { // pendant une recherche aucun n'est choisi : les deux y ramènent
+  $$('#sideTabs [data-side]').forEach((b) => {
     b.setAttribute('aria-selected', String(b.dataset.side === v));
     b.tabIndex = b.dataset.side === (v === 'journal' ? 'journal' : 'files') ? 0 : -1;
   });
   if (v === 'journal') renderJournal();
-  if (v === 'search') { renderSearchScope(); if (focus) setTimeout(() => $('#search').focus(), 0); }
 }
 // une vue de la colonne, demandée d'ailleurs (raccourci, étiquette, dossier trouvé) : l'écran Notes s'ouvre avec elle
 function switchView(v) { return goScreen('notes', { view: v, focus: false }); }
@@ -118,13 +115,12 @@ $('#voidView').addEventListener('click', (e) => {
 
 registerScreen('today', { open: () => goHome(), title: () => '#dashDate' });
 registerScreen('notes', {
-  title: () => ({ files: '#spaceTitle', journal: '#journalTitle' }[screenState.side] || '#searchTitle'),
+  title: () => (screenState.side === 'journal' ? '#journalTitle' : '#spaceTitle'),
   open({ view } = {}) {
     const from = screenState.name;
-    const side = view || (['search', 'mails'].includes(screenState.side) ? store.get('view', 'files') : screenState.side);
+    const side = view || (screenState.side === 'mails' ? store.get('view', 'files') : screenState.side);
     markScreen('notes');
-    filters.mails = false;
-    sideView(side === 'journal' || side === 'search' ? side : 'files');
+    sideView(side === 'journal' ? side : 'files');
     if (from === 'notes') return true;
     return reopen(lastOpen(false), 'notes');
   },

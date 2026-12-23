@@ -5,7 +5,7 @@
 // d'essai : rien ne part sur Internet.
 // Playwright n'est pas une dépendance de Cortex : sans lui ou sans navigateur, la suite est sautée, sauf avec
 // CORTEX_TEST_BROWSER=1 (la CI sur Linux), où c'est un échec.
-/* global document, history, setScope, searchFor, runSearch, state, openNote, getComputedStyle, window, spendState, learnSt:writable, renderLearn -- dans page.evaluate, côté page */
+/* global document, history, searchFor, sw, state, openNote, getComputedStyle, window, spendState, learnSt:writable, renderLearn -- dans page.evaluate, côté page */
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -491,10 +491,11 @@ const until = async (fn, what, ms = 5000) => {
     await page.dblclick('#tabList .tab.active');
 
     step = 'recherche';
+    const ready = () => until(() => page.evaluate(() => !sw.busy), 'la réponse');
     await page.keyboard.press('Control+Shift+F');
-    await page.fill('#search', 'lien');
-    await until(() => page.$$eval('#searchResults .result', (r) => r.length >= 2), 'des résultats');
-    await page.click('#searchResults .result');
+    await page.fill('#switcherInput', 'lien');
+    await ready();
+    await page.click('#switcherList .sw-item:not(.cmd)');
     await until(async () => ['Beta', 'Gamma'].includes(await current()), 'un résultat ouvert');
 
     step = 'recherche dans les mails';
@@ -503,35 +504,24 @@ const until = async (fn, what, ms = 5000) => {
       srv.vault.items.set(m.id, m);
     }
     srv.vault._ver++;
-    const found = () => page.$$eval('#searchResults .result .r-title', (l) => l.map((e) => e.firstChild ? e.textContent.replace(/MAIL$/, '') : ''));
-    const pressed = (sel) => page.getAttribute(sel, 'aria-pressed');
-    await page.fill('#search', '');
-    await page.fill('#search', 'lien');
-    await until(async () => (await found())[0] === 'lien', 'le mail dont l\'objet est la recherche, en premier');
+    const found = () => page.$$eval('#switcherList .sw-item:not(.create) .t b', (l) => l.map((e) => e.textContent.trim()));
+    await page.keyboard.press('Control+p');
+    await page.fill('#switcherInput', 'lien');
+    await ready();
+    assert.strictEqual((await found())[0], 'lien', 'le mail dont l\'objet est la recherche, en premier');
     assert.ok((await found()).includes('Beta'), 'les notes aussi');
-    await page.click('#searchMails');
-    await until(async () => (await found()).length === 3, 'les mails seulement');
-    assert.deepStrictEqual([await pressed('#searchMails'), await pressed('#searchRecent')], ['true', 'false']);
-    await page.click('#searchRecent');
-    await until(async () => (await found()).join('|') === 'lien|Lien du cours|Offre de novembre', 'par date');
-    assert.match(await page.textContent('#searchResults .result .r-where'), /\d/, 'la date du mail');
-    await page.fill('#search', '');
-    await until(async () => (await found()).join('|') === 'lien|Lien du cours|Offre de novembre', 'rien de tapé : les derniers mails');
-    // a folder chosen in the explorer holds no mail: the filter looks everywhere, and says so
-    await page.evaluate(() => setScope('Projets'));
-    await page.fill('#search', 'lien');
-    await until(async () => (await found()).length === 3, 'les mails malgré le dossier choisi');
-    assert.strictEqual(await shown('#searchScope'), false);
-    // the search by meaning has neither filter
-    await page.click('#searchSense');
-    assert.deepStrictEqual([await pressed('#searchMails'), await pressed('#searchRecent'), await pressed('#searchSense')], ['false', 'false', 'true']);
-    await page.click('#searchMails');
-    assert.deepStrictEqual([await pressed('#searchMails'), await pressed('#searchSense')], ['true', 'false']);
-    // a tag clicked in a note is looked for everywhere, not in the mails
-    await page.evaluate(() => { setScope(''); searchFor('#projet'); });
-    await until(async () => (await found()).includes('Delta'), 'l\'étiquette dans les notes');
-    assert.strictEqual(await pressed('#searchMails'), 'false');
-    await page.evaluate(() => { document.querySelector('#search').value = ''; runSearch(); });
+    await page.click('#swFilters [data-k="mails"]');
+    await page.click('#swRecent');
+    await ready();
+    assert.strictEqual((await found()).join('|'), 'lien|Lien du cours|Offre de novembre', 'les mails seulement, par date');
+    await page.fill('#switcherInput', '');
+    await ready();
+    assert.strictEqual((await found()).join('|'), 'lien|Lien du cours|Offre de novembre', 'rien de tapé : les derniers mails');
+    // an étiquette clicked in a note is looked for everywhere
+    await page.evaluate(() => searchFor('#projet'));
+    await ready();
+    assert.ok((await found()).includes('Delta'), 'l\'étiquette dans les notes');
+    await page.keyboard.press('Escape');
 
     step = 'carte';
     await page.click('#sideTabs [data-side="files"]');
@@ -645,10 +635,12 @@ const until = async (fn, what, ms = 5000) => {
     await until(async () => (await view()) === 'notes', 'la vue Notes');
     await m.click('#find');
     await m.fill('#nq', 'lien');
-    await until(() => m.$('#nlist .nitem'), 'des notes trouvées');
-    await m.click('#nlist .nitem');
+    await until(() => m.$('#nfound .nitem mark'), 'des notes trouvées');
+    await m.click('#nfound .nitem[data-nid="Beta"]');
     await until(() => m.isVisible('#nread'), 'une note lue');
     await m.click('#nback');
+    await until(() => m.isVisible('#nfound'), 'la recherche comme avant');
+    await m.click('#nsback');
     await until(() => m.isVisible('#tabs'), 'la liste et les onglets');
     step = 'téléphone : assistant';
     await m.click('#chatTab');

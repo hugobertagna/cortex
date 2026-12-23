@@ -43,7 +43,6 @@
 <section id="day" aria-label="Aujourd'hui" hidden></section>
 <!-- les mails (public/m/mails.js) : un mail et sa réponse s'ouvrent en page, plus bas -->
 <section id="mails" aria-label="Mails" hidden>
-  <div id="msearch" hidden><input id="mq" type="search" placeholder="Chercher un mail" aria-label="Chercher dans tous mes mails" autocomplete="off" enterkeyhint="search"></div>
   <div id="msay" role="status"></div>
   <div id="mlist"></div>
 </section>
@@ -51,14 +50,17 @@
   <div id="nfind">
     <!-- la case (#f) et « Garder la page » (#keep) viennent ici quand l'écran est Notes (drawFrame) -->
     <div id="nbox"></div>
-    <div id="nsearch" hidden>
-    <input id="nq" type="search" placeholder="Chercher partout" aria-label="Chercher dans mes notes, mails et agenda" autocomplete="off" enterkeyhint="search">
-    <div class="nrow nfilters" role="group" aria-label="Filtres de la recherche"><button type="button" id="nmails" aria-pressed="false">Mails</button><button type="button" id="nrecent" aria-pressed="false">Plus récents d'abord</button></div>
-    </div>
     <button type="button" id="ntoday" class="goline"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 3.5h11a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2zM9 3.5v17M12 9h4.5M12 13h3"/></svg><span class="grow">Journal du jour</span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6.5 15 12l-5.5 5.5"/></svg></button>
     <h2 id="nhead" class="nhead" aria-live="polite">Modifiées récemment</h2>
     <div id="nlist" class="nlist"></div>
     <p id="nhelp" class="dnote">La case du haut ajoute une note rapide à ton journal du jour, à l'écrit, au micro ou en photo (le texte de la case en devient la légende). Un lien collé garde la page, à lire plus tard.</p>
+  </div>
+  <!-- Rechercher, en plein écran : ouvert par la loupe de chaque écran (openFind) -->
+  <div id="nsearch" role="search" hidden>
+    <div class="nsbar"><button type="button" class="icon" id="nsback" aria-label="Retour"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6.5 9 12l5.5 5.5"/></svg></button><input id="nq" type="search" placeholder="Note, mail, rendez-vous" aria-label="Rechercher" autocomplete="off" enterkeyhint="search"><i id="nspin" class="c-spin" hidden></i><button type="button" class="icon" id="nclear" aria-label="Effacer" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg></button></div>
+    <div id="nkinds" class="nkinds" role="group" aria-label="Filtres"></div>
+    <div id="nfound"></div>
+    <p id="nsay" class="c-sr" role="status"></p>
   </div>
   <article id="nread" aria-labelledby="ntitle" hidden>
     <div class="nbar">
@@ -244,6 +246,7 @@
 <script src="/journal-cal.js"></script>
 <script src="/query-view.js"></script>
 <script src="/mail-view.js"></script>
+<script src="/search-view.js"></script>
 <script src="/spending-view.js"></script>
 <script src="/spend-parse.js"></script>
 <script src="/spend-add.js"></script>

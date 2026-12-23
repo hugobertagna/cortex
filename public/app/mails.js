@@ -147,13 +147,7 @@ $('#viewMails').addEventListener('click', async (e) => {
   else if (act === 'accounts') openAccounts();
   else if (act === 'reconnect') reconnectAccount(id);
   else if (act === 'renew') renewAccount(id);
-  else if (act === 'sync') { b.disabled = true; api('/api/accounts/sync', { method: 'POST', body: { id } }).catch((err) => { toastError(err); b.disabled = false; }); } else if (act === 'find') {
-    sideView('search');
-    filters.mails = true;
-    if (sense.on) { sense.on = false; store.set('searchSense', false); }
-    $('#search').value = '';
-    runSearch();
-  }
+  else if (act === 'sync') { b.disabled = true; api('/api/accounts/sync', { method: 'POST', body: { id } }).catch((err) => { toastError(err); b.disabled = false; }); } else if (act === 'find') openSwitcher({ kind: 'mails' });
 });
 $('#mlList').addEventListener('dblclick', (e) => { const row = e.target.closest('.ml'); if (row) keepTab(row.dataset.id, { later: true }); });
 $('#mlList').addEventListener('scroll', (e) => { const l = e.target; if (ml.next && l.scrollTop + l.clientHeight > l.scrollHeight - 400) loadMails({ more: true }); });
@@ -171,10 +165,9 @@ menuButton('#mlBox', () => openFrameMenu($('#mlBox'), 'Boîtes', [{ id: '', labe
   icon: b.id === ml.box ? 'check' : 'mail', label: b.user || b.label, sub: b.user && b.label !== b.user ? b.label : '',
   run: () => { ml.box = b.id; ml.items = []; ml.next = null; $('#mlList').scrollTop = 0; loadMails(); $('#mlBox').focus(); },
 }))));
-$('#mlBack').addEventListener('click', () => { sideView('mails'); $('#mailsTitle').focus(); });
 
 registerScreen('mails', {
-  title: () => (screenState.side === 'mails' ? '#mailsTitle' : '#searchTitle'),
+  title: () => '#mailsTitle',
   open({ id } = {}) {
     const from = screenState.name;
     markScreen('mails');

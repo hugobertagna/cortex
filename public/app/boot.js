@@ -38,7 +38,7 @@ document.addEventListener('keydown', (e) => {
   }
   const k = e.key.toLowerCase();
   const map = {
-    s: () => { save(); flushDocSave(); }, p: openSwitcher, o: openSwitcher, n: () => goScreen('add', { kind: 'note' }), g: () => $('#btnGraph').click(), j: openDaily,
+    s: () => { save(); flushDocSave(); }, p: () => openSwitcher(), o: () => openSwitcher(), n: () => goScreen('add', { kind: 'note' }), g: () => $('#btnGraph').click(), j: openDaily,
     e: () => setMode(state.mode === 'edit' ? 'split' : state.mode === 'split' ? 'read' : 'edit'),
     l: () => togglePanel('links'),
     ',': () => openPrefs(),
@@ -46,7 +46,7 @@ document.addEventListener('keydown', (e) => {
   if (k === 'w' && !e.shiftKey && !e.altKey) { e.preventDefault(); closeActiveTab(); return; }
   if (k === 't' && e.shiftKey && !e.altKey) { e.preventDefault(); reopenTab(); return; }
   if (e.key === 'Tab' && !e.altKey) { e.preventDefault(); const id = Tabs.next(tabs, e.shiftKey ? -1 : 1); if (id != null && id !== tabs.active) activateTab(id); return; }
-  if (e.shiftKey && k === 'f') { e.preventDefault(); switchView('search'); return; }
+  if (e.shiftKey && k === 'f') { e.preventDefault(); openSwitcher(); return; }
   if (e.shiftKey && k === 'n' && !e.altKey) { e.preventDefault(); goScreen('add'); return; }
   if (e.shiftKey && k === 'e') { e.preventDefault(); goScreen('notes', { view: 'files' }); return; }
   if (e.shiftKey && k === 'j') { e.preventDefault(); goScreen('notes', { view: 'journal' }); return; }

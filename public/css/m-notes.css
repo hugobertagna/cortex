@@ -2,14 +2,20 @@
 #notes { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 #nlist:has(.nitem) ~ .dnote { display: none; } /* l'aide de la note rapide, tant qu'aucune note n'est là */
 #nfind, #nread { flex: 1; overflow-y: auto; padding: 4px 14px 24px; -webkit-overflow-scrolling: touch; }
-#nq { width: 100%; min-height: 44px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); color: var(--fg); font: inherit; }
-#nq:focus { outline: 2px solid var(--accent); outline-offset: 0; }
+/* la recherche : le champ en haut, les filtres d'un doigt, la page à marge */
+#notes [hidden] { display: none; }
+#nsearch { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--card); }
+.nsbar { flex: none; display: flex; align-items: center; gap: 6px; padding: calc(8px + env(safe-area-inset-top)) 10px 8px 6px; } .nsbar .icon { flex: none; width: 44px; height: 44px; } .nsbar .c-spin { margin: 0 6px; color: var(--muted); }
+#nq { flex: 1; min-width: 0; min-height: 46px; padding: 0 14px; border-radius: var(--r-card); border: 1px solid var(--line2); background: var(--bg); color: var(--fg); font: inherit; font-size: 16px; } #nq::-webkit-search-cancel-button { display: none; }
+.nkinds { flex: none; display: flex; gap: 8px; overflow-x: auto; padding: 2px 14px 12px; scrollbar-width: none; border-bottom: 1px solid var(--st-line); } .nkinds .c-chip { flex: none; min-height: 44px; min-width: 44px; padding: 0 16px; font-size: 15px; }
+#nfound { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; } #nfound .c-page { min-height: 100%; padding-bottom: 20px; } #nfound .c-sec { padding-top: 16px; font-size: 14px; }
+#nfound .c-ln { min-height: 48px; padding: 10px 16px 10px 0; border: 0; border-radius: 0; background: none; } #nfound .c-ln .w { display: block; line-height: 22px; color: var(--fg2); overflow: visible; } #nfound .c-ln .i { width: 19px; height: 19px; margin-top: 2px; color: var(--muted); }
+#nfound .c-ln.nitem { display: grid; gap: 0 26px; } #nfound .c-ln .t { display: block; color: var(--fg); font-size: 15.5px; line-height: 22px; overflow: visible; } #nfound .c-ln .t b { display: block; white-space: normal; font-size: inherit; overflow-wrap: anywhere; }
+#nfound .c-ln .t small { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; white-space: normal; overflow: hidden; overflow-wrap: anywhere; font-size: 14px; line-height: 20px; color: var(--fg2); } #nfound .nmore b { color: var(--accent); }
+#nfound .c-ln:focus-visible { outline-offset: -3px; } #nfound .c-say { margin: 14px; font-size: 15px; } #nfound .c-say .c-b { display: flex; margin-top: 8px; background: var(--card); } #nfound .c-b { min-height: 44px; } #nfound .c-void { min-height: 40vh; } .nsense { display: grid; place-items: center; padding: 6px 14px 24px; }
 .nrow { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 12px 0 4px; }
 .nhead { margin: 14px 2px 6px; font-size: 13px; font-weight: 600; color: var(--fg2); }
 .nrow button { min-height: 44px; padding: 6px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--fg); font: inherit; font-size: 14px; }
-.nfilters { justify-content: flex-start; margin: 8px 0 10px; }
-.nfilters button { min-width: 44px; }
-.nfilters button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .nlist { display: flex; flex-direction: column; gap: 8px; }
 .nitem { display: flex; flex-direction: column; gap: 2px; width: 100%; min-height: 48px; text-align: left; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); color: var(--fg); font: inherit; }
 .nitem b { font-size: 15px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

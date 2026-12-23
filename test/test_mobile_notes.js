@@ -337,54 +337,54 @@ async function browser() {
     await page.click('#find');
     // search as you type: the excerpt highlighted, the rest escaped
     await page.fill('#nq', 'plombier');
-    await page.waitForFunction(() => document.querySelectorAll('#nlist .nitem').length === 2);
-    assert.ok(await page.$('#nlist mark'));
-    await none('#nlist b b, #nlist img, #nlist script', 'a title or an excerpt never becomes HTML');
-    assert.ok((await page.textContent('#nlist')).includes('Piège <b>gras</b>'), 'the title as text');
+    await page.waitForFunction(() => document.querySelectorAll('#nfound .nitem').length === 2);
+    assert.ok(await page.$('#nfound mark'));
+    await none('#nfound b b, #nfound img, #nfound script', 'a title or an excerpt never becomes HTML');
+    assert.ok((await page.textContent('#nfound')).includes('plombier'), 'the note itself');
     // only the mails, then by date
     for (const [uid, subject, days] of [[1, 'Le plombier passe demain', 2], [2, 'Plombier', 9]]) {
       const m = require(repo + '/lib/items').mailItem({ uid, date: Date.now() - days * 864e5, subject, text: 'Bonjour', from: { address: 'x@exemple.fr' } }, { id: 'essai', label: 'Moi' });
       srv.vault.items.set(m.id, m);
     }
     srv.vault._ver++;
-    const titles = () => page.$$eval('#nlist .nitem b', (l) => l.map((b) => b.textContent).join('|'));
-    const titlesAre = (want) => page.waitForFunction((x) => [...document.querySelectorAll('#nlist .nitem b')].map((b) => b.textContent).join('|') === x, want);
-    await touch('#nmails');
+    const titles = () => page.$$eval('#nfound .nitem b', (l) => l.map((b) => b.textContent).join('|'));
+    const titlesAre = (want) => page.waitForFunction((x) => [...document.querySelectorAll('#nfound .nitem b')].map((b) => b.textContent).join('|') === x, want);
+    await touch('#nkinds [data-k="mails"]');
     await touch('#nrecent');
-    await page.click('#nmails');
+    await page.click('#nkinds [data-k="mails"]');
     await titlesAre('Plombier|Le plombier passe demain');
-    assert.strictEqual(await page.getAttribute('#nmails', 'aria-pressed'), 'true');
+    assert.strictEqual(await page.getAttribute('#nkinds [data-k="mails"]', 'aria-pressed'), 'true');
     await page.click('#nrecent');
     await titlesAre('Le plombier passe demain|Plombier');
     await page.fill('#nq', '');
-    await page.waitForFunction(() => document.querySelector('#nhead').textContent === 'Derniers mails');
+    await page.waitForFunction(() => document.querySelectorAll('#nfound .nitem').length === 2 && !document.querySelector('#nfound mark'));
     assert.strictEqual(await titles(), 'Le plombier passe demain|Plombier');
-    await page.click('#nmails');
+    await page.click('#nkinds [data-k="all"]');
     await page.click('#nrecent');
     srv.vault.items.clear(); srv.vault._ver++;
     await page.fill('#nq', 'plombier');
-    await page.waitForFunction(() => document.querySelectorAll('#nlist .nitem').length === 2);
+    await page.waitForFunction(() => document.querySelectorAll('#nfound .nitem').length === 2);
     // the PDF: its text
-    await page.click('#nlist .nitem >> text=Facture.pdf');
+    await page.click('#nfound .nitem >> text=Facture.pdf');
     await page.waitForSelector('#nbody .ntext');
     assert.match(await page.textContent('#nbody'), /Page 1\s*Facture du plombier 240 euros/);
     await page.click('#nback');
-    await page.waitForSelector('#nfind:not([hidden])');
+    await page.waitForSelector('#nsearch:not([hidden])');
     // the search fails (Cortex stopped): said in place of the results, with no count of the search before, « Réessayer » big enough
     await page.route('**/api/search*', (r) => r.abort());
     await page.fill('#nq', 'réunion');
-    await page.waitForSelector('#nlist [data-nretry]');
-    assert.strictEqual(await page.textContent('#nhead'), 'Recherche impossible');
-    await touch('#nlist [data-nretry]');
+    await page.waitForSelector('#nfound [data-nretry]');
+    assert.match(await page.textContent('#nfound'), /La recherche ne répond pas/);
+    await touch('#nfound [data-nretry]');
     await page.unroute('**/api/search*');
-    await page.click('#nlist [data-nretry]');
-    await page.waitForSelector('#nlist .nitem b >> text=Réunion');
-    assert.match(await page.textContent('#nhead'), /résultat/);
+    await page.click('#nfound [data-nretry]');
+    await page.waitForSelector('#nfound .nitem b >> text=Réunion');
+    assert.match(await page.textContent('#nsay'), /résultat/);
     for (let i = errors.length - 1; i >= 0; i--) if (/ERR_FAILED/.test(errors[i])) errors.splice(i, 1); // the request cut on purpose
     // a note, its link followed, then the phone's back gesture
     await page.fill('#nq', 'alpha');
-    await page.waitForSelector('#nlist .nitem b >> text=Alpha');
-    await page.click('#nlist .nitem b >> text=Alpha');
+    await page.waitForSelector('#nfound .nitem b >> text=Alpha');
+    await page.click('#nfound .nitem b >> text=Alpha');
     await page.waitForSelector('#nbody .tick');
     assert.strictEqual(await page.textContent('#ntitle'), 'Alpha');
     assert.strictEqual(await page.textContent('#nwhere'), 'Projets · modifiée ' + await page.evaluate(() => dayTime(nstate.open.mtime)));
@@ -410,21 +410,21 @@ async function browser() {
     assert.match(fs.readFileSync(path.join(vaultDir, 'Projets', 'Alpha.md'), 'utf8'), /^- \[x\] Écrire le plan ✅ \d{4}-\d\d-\d\d$/m);
     assert.match(fs.readFileSync(path.join(vaultDir, 'Projets', 'Alpha.md'), 'utf8'), /^- \[ \] Choisir le nom$/m, 'only that one');
     await page.click('#nback');
-    await page.waitForSelector('#nfind:not([hidden])');
+    await page.waitForSelector('#nsearch:not([hidden])');
 
     // a note of a plugged folder: its boxes shown, not tickable from here, and it says so
     await page.fill('#nq', 'chapitre');
-    await page.click('#nlist .nitem b >> text=Cours');
+    await page.click('#nfound .nitem b >> text=Cours');
     await page.waitForSelector('#nbody .tick');
     assert.deepStrictEqual(await page.$$eval('#nbody .tick input', (l) => l.map((x) => [x.disabled, 'line' in x.dataset])), [[true, false]]);
     assert.match(await page.textContent('#nbody .nfixed'), /ne se cochent pas d'ici/);
     await page.click('#nback');
-    await page.waitForSelector('#nfind:not([hidden])');
+    await page.waitForSelector('#nsearch:not([hidden])');
 
     // a note that tries to fetch a file or the internet by itself: nothing goes out; an anchor link stays in the page
     const sent = fetched().length;
     await page.fill('#nq', 'sonde');
-    await page.click('#nlist .nitem b >> text=Sonde');
+    await page.click('#nfound .nitem b >> text=Sonde');
     await page.waitForSelector('#nbody a[data-anchor]');
     await page.waitForTimeout(500);
     assert.deepStrictEqual(fetched().slice(sent), [], 'nothing fetched by opening the note');
@@ -434,7 +434,7 @@ async function browser() {
     await page.waitForFunction(() => document.querySelector('#nread').scrollTop > 100);
     assert.deepStrictEqual(await page.evaluate(() => [history.length, history.state.note, location.hash]), [steps, 'Sonde', ''], 'no step in the history');
     await page.click('#nback');
-    await page.waitForSelector('#nfind:not([hidden])');
+    await page.waitForSelector('#nsearch:not([hidden])');
     // the phone's assistant: the same answer loads nothing either (render() of public/m/core.js)
     await page.evaluate(() => { const d = document.createElement('div'); d.id = 'probe'; d.hidden = true; d.innerHTML = render('Réponse <img src="https:\\\\pirate6.example\\?d=adresse"> <img src="https:pirate7.example/x.png">'); document.body.append(d); });
     await page.waitForTimeout(400);
@@ -444,6 +444,8 @@ async function browser() {
     const cut = await page.evaluate(() => bodyHtml({ kind: 'md', content: '# Long\n\n```\ncode', truncated: true, tasks: false }));
     assert.ok(/Le texte est long/.test(cut) && /<pre><code>code\n?<\/code><\/pre>/.test(cut), cut);
 
+    await page.click('#nsback');
+    await page.waitForSelector('#nfind:not([hidden])');
     // « Journal du jour » before any quick note: today on the PC, said not written yet (no 404 asked for)
     await page.click('#ntoday');
     await page.waitForSelector('#nbody .ninfo >> text=Pas encore de journal');
