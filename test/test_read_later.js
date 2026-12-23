@@ -325,42 +325,39 @@ async function browser(srv, web, root) {
   try {
     // the quick capture window: a link proposes « Lire plus tard », Entrée keeps the page
     for (const scheme of ['dark', 'light']) {
-      const ctx = await chrome.newContext({ viewport: { width: 560, height: 132 }, colorScheme: scheme, deviceScaleFactor: 1 });
+      const ctx = await chrome.newContext({ viewport: { width: 640, height: 344 }, colorScheme: scheme, deviceScaleFactor: 1 });
       await require('./env').browserTrust(ctx, srv);
       await ctx.addInitScript(() => { try { localStorage.setItem('cortexTheme', 'system'); } catch { /* */ } });
       const page = await ctx.newPage();
       page.on('pageerror', (e) => errors.push(scheme + ' : ' + e.message));
       page.on('console', (m) => { if (m.type() === 'error' && !/status of (403|415)/.test(m.text())) errors.push(scheme + ' : ' + m.text()); });
       await page.goto(srv.url + '/capture.html');
-      assert.ok(await page.$('#capRead[hidden]'), 'pas de lien : pas de « Lire plus tard »');
+      assert.ok(await page.$('[data-k=link][hidden]'), 'pas de lien : pas de « Lien à lire »');
       await page.fill('#capInput', web + '/headers');
-      await page.waitForSelector('#capRead:not([hidden])');
-      assert.strictEqual(await page.getAttribute('#capRead', 'aria-pressed'), 'true', 'un lien : Lire plus tard d\'office');
-      assert.match(await page.textContent('#capPreview'), /^Lire plus tard/);
+      await page.waitForSelector('[data-k=link]:not([hidden])');
+      assert.strictEqual(await page.getAttribute('[data-k=link]', 'aria-pressed'), 'true', 'un lien : Lien à lire d\'office');
+      assert.strictEqual(await page.textContent('[data-go]'), 'Garder la page');
       if (shots) await page.screenshot({ path: path.join(shots, `read-later-capture-${scheme}.png`) });
       if (scheme === 'dark') {
-        // Tab: the other modes for this link, then back
-        await page.press('#capInput', 'Tab');
-        assert.strictEqual(await page.getAttribute('#capTask', 'aria-pressed'), 'true');
-        await page.press('#capInput', 'Tab');
-        await page.press('#capInput', 'Tab');
-        assert.strictEqual(await page.getAttribute('#capRead', 'aria-pressed'), 'true');
+        // « Noter le lien seulement », then back to the page itself
+        await page.click('.c-fact:has-text("Noter le lien seulement")');
+        assert.strictEqual(await page.textContent('[data-go]'), 'Noter le lien');
+        await page.click('.c-fact:has-text("Garder la page")');
         await page.press('#capInput', 'Enter');
-        await page.waitForFunction(() => document.querySelector('#capPreview').classList.contains('ok'));
-        assert.match(await page.textContent('#capPreview'), /Page gardée dans Lire plus tard : « En-têtes »/);
+        await page.waitForFunction(() => document.querySelector('#capDone').textContent);
+        assert.match(await page.textContent('#capDone'), /Page gardée dans Lire plus tard : « En-têtes »/);
         assert.ok(fs.existsSync(path.join(root, 'Lire plus tard', 'En-têtes.md')));
-        assert.ok(await page.$('#capRead[hidden]'), 'champ vidé : le mode disparaît');
+        assert.ok(await page.$('[data-k=link][hidden]'), 'champ vidé : le type disparaît');
         // an error said in the window (the route intercepted), the link stays
         await page.route('**/api/read-later', (rt) => rt.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ error: 'Adresse locale refusée.' }) }));
         await page.fill('#capInput', 'https://exemple.fr/article');
         await page.press('#capInput', 'Enter');
-        await page.waitForFunction(() => document.querySelector('#capPreview').classList.contains('err'));
-        assert.strictEqual(await page.textContent('#capPreview'), 'Adresse locale refusée.');
+        await page.waitForSelector('.c-add-note .c-say');
+        assert.strictEqual(await page.textContent('.c-add-note'), 'Adresse locale refusée.');
         assert.strictEqual(await page.inputValue('#capInput'), 'https://exemple.fr/article');
         // a text with a link in it stays a task
         await page.fill('#capInput', 'Lire https://exemple.fr demain');
-        assert.ok(await page.$('#capRead[hidden]'));
-        assert.strictEqual(await page.getAttribute('#capTask', 'aria-pressed'), 'true');
+        assert.strictEqual(await page.getAttribute('[data-k=task]', 'aria-pressed'), 'true');
       }
       await ctx.close();
     }
