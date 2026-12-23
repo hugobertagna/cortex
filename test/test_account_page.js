@@ -2,7 +2,7 @@
 // les filtres, chercher, « Ajouter » depuis une ligne, la carte choisie, sa part et l'argent déjà reçu, un transfert entre ses
 // comptes, le mois et les deux autres onglets s'ils existent, banque verrouillée, Mes Dépenses injoignable, 200 opérations, clavier.
 // Fausse banque, faux Mes Dépenses, faux groupes : tout est inventé ; sauté sans Playwright. CORTEX_SHOTS : le dossier des captures.
-/* global document, innerWidth, window, goScreen, performance -- dans page.evaluate, côté page */
+/* global document, innerWidth, window, goScreen -- dans page.evaluate, côté page */
 'use strict';
 const assert = require('assert');
 const fs = require('fs');
@@ -96,6 +96,24 @@ const hint = (o) => (o.ref === 'lina' ? { id: 'g1', name: 'Gîte du printemps', 
     return m;
   }
 
+  async function openPhone(scheme) {
+    const ctx = await browser.newContext({ ...pw.devices['iPhone 13'], deviceScaleFactor: 2, colorScheme: scheme, reducedMotion: 'reduce' });
+    await env.browserTrust(ctx, srv);
+    await ctx.addInitScript(() => {
+      window.CortexMoney = {};
+      window.mMoney = (el) => { el.textContent = 'Mes dépenses'; };
+      window.mGroups = (el) => { el.textContent = 'Mes groupes'; };
+    });
+    await ctx.route('**/api/money/month?*', (r) => r.fulfill({ json: { month: new URL(r.request().url()).searchParams.get('month'), spent: 321, planned: 700, categories: [], at: Date.now() } }));
+    const m = await ctx.newPage();
+    m.setDefaultTimeout(15000);
+    m.on('pageerror', (e) => errors.push(e.message));
+    m.who = `telephone-${scheme === 'light' ? 'clair' : 'sombre'}`;
+    await m.goto(at + '/m.html', { waitUntil: 'load' });
+    await m.click('#moneyTab');
+    await m.waitForSelector('#acList [data-k]');
+    return m;
+  }
   const row = (m, ref) => m.locator(`#spList [data-k="b:${ref}"]`);
   const line = async (m, ref) => plain(await row(m, ref).innerText()).replace(/\s+/g, ' ').slice(2);
   const add = (m, ref) => m.locator(`#spList [data-ac-add="b:${ref}"]`);
@@ -326,6 +344,103 @@ const hint = (o) => (o.ref === 'lina' ? { id: 'g1', name: 'Gîte du printemps', 
     assert.strictEqual(await m.locator('#spList [data-k^="b:"]').count(), 0);
     await snap(m, '1-tout');
     await m.context().close();
+
+    // ---------- le téléphone ----------
+    for (const scheme of ['light', 'dark']) {
+      await reset();
+      bank.fail = null; bank.state = 'ok';
+      m = await openPhone(scheme);
+      const line2 = (ref) => m.locator(`#acList [data-k="b:${ref}"]`);
+      const add2 = (ref) => m.locator(`#acList [data-ac-add="b:${ref}"]`);
+      const is = (ref, want) => until(m, ([r, w]) => document.querySelector(`#acList [data-k="b:${r}"]`)?.dataset.state === w, [ref, want]);
+      const shows = (ref) => until(m, (r) => !document.querySelector('#pendBox').hidden && document.querySelector('#spPile .sp-card')?.dataset.sp === r, ref);
+      const big = async (what) => {
+        assert.strictEqual(await m.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `${m.who}, ${what} : rien ne déborde`);
+        assert.deepStrictEqual(await m.evaluate(() => [...document.querySelectorAll('#account button, #top button, #tabs button, #acSheet button, #acSheet a, #pendBox button')].filter((x) => { const r = x.getClientRects()[0]; return r && r.width > 1 && (r.height < 43.5 || r.right > innerWidth + 1); }).map((x) => x.textContent.trim() || x.id)), [], `${m.who}, ${what} : 44 px, dans l'écran`);
+      };
+      assert.deepStrictEqual(await m.$$eval('#tabs button', (l) => l.map((b) => b.textContent.trim())), ['Aujourd\'hui', 'Mails', 'Argent', 'Notes', 'Assistant']);
+      assert.strictEqual(await m.getAttribute('#moneyTab', 'aria-current'), 'page');
+      assert.match(plain(await m.innerText('#acHead')), /^Dépensé en [a-zéû]+\s+321,00 €\s+8 à ajouter$/);
+      assert.strictEqual(await m.locator('#acList [data-k]').count(), 15);
+      await big('tout');
+      await snap(m, '1-tout');
+      // d'un toucher, sans quitter la liste
+      let k = app.db.expenses.length;
+      await add2('orline').click();
+      await add2('bar').click();
+      await is('orline', 'there');
+      await is('bar', 'there');
+      assert.strictEqual(app.db.expenses.length, k + 2);
+      assert.strictEqual(await m.isVisible('#pendBox'), false);
+      // à décider : la carte par-dessus, et Retour ramène à la liste
+      await add2('lina').click();
+      await shows('lina');
+      assert.match(plain(await m.innerText('#spPile .sp-card')), /^Tu l'ajoutes à tes dépenses \?\s+212,00 €[\s\S]*Pour le groupe « Gîte du printemps »/);
+      await big('groupe');
+      await snap(m, '2-groupe');
+      await m.goBack();
+      await until(m, () => document.querySelector('#pendBox').hidden);
+      assert.strictEqual(await m.isVisible('#account'), true);
+      await line2('lina').click();
+      await shows('lina');
+      await m.click('#spPile [data-sp-mypart]');
+      await until(m, () => /Lina Dorval : ajoutée/.test(document.querySelector('#spPile [data-said]').textContent));
+      await m.click('#pendBack');
+      await is('lina', 'there');
+      assert.strictEqual(app.db.expenses.at(-1).myShare, 53);
+      // déjà rangée : une feuille
+      await line2('orline').click();
+      await m.waitForSelector('#acSheet:not([hidden])');
+      assert.match(plain(await m.innerText('#acSheetIn')), /Dans tes dépenses\s+Catégorie : Transport/);
+      await big('déjà rangée');
+      await snap(m, '3-deja-rangee');
+      await m.keyboard.press('Escape');
+      await until(m, () => document.querySelector('#acSheet').hidden);
+      // « N à ajouter » ne garde qu'elles ; « Envoyer plusieurs » est là
+      await m.click('#acHead [data-ac-show]');
+      assert.deepStrictEqual(await m.locator('#acList [data-k]').evaluateAll((l) => l.map((x) => x.dataset.k).sort()), ['b:evil', 'b:k1', 'b:k2', 'b:out', 'b:sub']);
+      await big('à ajouter');
+      await snap(m, '4-a-ajouter');
+      await m.click('#acList [data-ac-many]');
+      await m.waitForSelector('#batchBox:not([hidden]) .sb-row');
+      await m.click('#batchBack');
+      await m.click('#acHead [data-ac-show]');
+      // chercher
+      await m.click('#find');
+      await m.fill('#acFind', 'kerbo');
+      assert.strictEqual(await m.locator('#acList [data-k]').count(), 2);
+      await m.click('#acFindX');
+      assert.strictEqual(await m.locator('#acList [data-k]').count(), 15);
+      // les deux autres onglets
+      await m.click('#acTabGroups');
+      assert.strictEqual(await m.innerText('#acGroups'), 'Mes groupes');
+      await m.click('#acTabMine');
+      // ＋ reste à portée, dans l'en-tête
+      await m.click('#plus');
+      await m.waitForSelector('#addBox:not([hidden])');
+      await m.click('#addClose');
+      // Mes Dépenses muette
+      srv.spending.client.call = async () => { throw new Error('Mes Dépenses ne répond pas.'); };
+      srv.spending.rescan();
+      srv.bankBox._forget();
+      await m.click('#today');
+      await m.click('#moneyTab');
+      await is('k1', 'unchecked');
+      assert.ok(!/Pas encore dans tes dépenses|Aucune autre/.test(await m.innerText('#account')));
+      await snap(m, '5-pas-verifie');
+      srv.spending.client.call = call;
+      await m.click('#acSay [data-pend-retry]');
+      await is('k1', 'new');
+      // la banque verrouillée
+      Object.assign(bank, { state: 'locked', fail: 'La banque est verrouillée.' });
+      srv.bankBox._forget();
+      await m.click('#today');
+      await m.click('#moneyTab');
+      await m.locator('#acList').getByText('Ta banque est verrouillée').waitFor();
+      await snap(m, '6-verrouillee');
+      Object.assign(bank, { state: 'ok', fail: null });
+      await m.context().close();
+    }
 
     // ---------- 200 opérations, 3 000 dépenses : sans attendre ----------
     const many = Array.from({ length: 200 }, (_, i) => op(['TEPAL', 'KERBO', 'ORLINE', 'NAVIO'][i % 4], 5 + i / 10, ymd(i % 60), { ref: 'm' + i }));

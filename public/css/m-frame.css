@@ -1,4 +1,4 @@
-/* Le cadre du téléphone (public/m/core.js) : l'en-tête, la case, les onglets et ＋, les feuilles et les pages. Dessin :
+/* Le cadre du téléphone (public/m/core.js) : l'en-tête et son ＋, la case, les onglets, les feuilles et les pages. Dessin :
    docs/refonte/DESIGN.md, « Téléphone ». Tout ce qui se touche fait 44 px au moins, un champ 16 px (sinon Safari zoome). */
 :where(button, a, input, textarea, select, summary):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .c-on-ink :focus-visible { outline-color: var(--on-ink); }
@@ -27,14 +27,12 @@
 #send:disabled { background: var(--st-well); color: var(--muted); }
 #f.note:has(#q:placeholder-shown) #send { display: none; } /* rien à ajouter : la place est au texte */
 /* la page agrandie (« aA » de Safari) : le texte sur sa ligne, les boutons dessous ; les onglets côte à côte */
-@media (max-width: 300px) { #f { flex-wrap: wrap; justify-content: flex-end; } #q { flex-basis: 100%; } .tab { font-size: 10.5px; } #tabs { padding-left: 0; padding-right: 0; } }
+@media (max-width: 300px) { #f { flex-wrap: wrap; justify-content: flex-end; } #q { flex-basis: 100%; } #top { padding-left: 12px; padding-right: 2px; } #top:not(.c-seyes) h1 { font-size: 22px; } .tab { font-size: 10.5px; } #tabs { padding-left: 0; padding-right: 0; } }
 
 /* les onglets, sous le pouce ; cachés tant que le clavier est ouvert (body.kbd) */
-#tabs { flex: none; display: grid; grid-template-columns: repeat(2, minmax(min-content, 1fr)) minmax(58px, 76px) repeat(2, minmax(min-content, 1fr)); align-items: center; padding: 6px 4px calc(6px + env(safe-area-inset-bottom)); background: var(--card); border-top: 1px solid var(--st-line); }
+#tabs { flex: none; display: grid; grid-template-columns: repeat(5, minmax(min-content, 1fr)); gap: 2px; align-items: center; padding: 6px 4px calc(6px + env(safe-area-inset-bottom)); background: var(--card); border-top: 1px solid var(--st-line); }
 .tab { min-width: 44px; min-height: 52px; padding: 0; display: grid; justify-items: center; align-content: center; gap: 2px; border: 0; border-radius: 12px; background: none; color: var(--muted); font: inherit; font-size: 11.5px; line-height: 1.3; font-weight: 600; cursor: pointer; }
-.tab .i { width: 24px; height: 24px; } .tab[aria-current] { color: var(--accent); } .tab[aria-current] .i { fill: var(--accent-dim); }
-.plus { width: 58px; height: 52px; margin: 0 auto; padding: 0; display: grid; place-items: center; border: 0; border-radius: 18px; background: var(--ink); color: var(--on-ink); cursor: pointer; transition: transform var(--t1); } .plus:active { transform: scale(.95); }
-.plus .i { width: 28px; height: 28px; }
+.tab .i { width: 24px; height: 24px; } .tab[aria-current] { color: var(--accent); background: var(--sel); } .tab[aria-current] .i { fill: var(--accent-dim); }
 #dadded.show { position: fixed; z-index: 46; left: 12px; right: 12px; bottom: calc(76px + env(safe-area-inset-bottom)); box-shadow: 0 6px 20px var(--st-shadow); } #day:has(~ #dadded.show) { padding-bottom: 130px; } /* le dernier bouton se fait défiler au-dessus */
 
 /* une feuille (.vset) ou une page (.page), par-dessus tout ; elles suivent ce que le clavier laisse voir */
@@ -54,4 +52,4 @@
 .opt:focus-visible { outline-offset: -3px; } .opt:has(:disabled) { cursor: default; }
 .optsub { display: flex; gap: 8px; padding: 4px 18px 12px 54px; background: var(--card); } .optsub .c-chip { min-height: 44px; padding: 0 18px; font-size: 15px; }
 .goline { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 8px 14px; border: 0; border-radius: var(--r-card); background: var(--card); color: var(--fg); font: inherit; font-weight: 650; text-align: left; } .goline .i:first-child { color: var(--accent); } .goline .i:last-child { width: 18px; color: var(--muted); }
-@media (prefers-reduced-motion: reduce) { .vset .sheet, #mic.live, [data-mic].live { animation: none; } .plus { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .vset .sheet, #mic.live, [data-mic].live { animation: none; } }

@@ -101,8 +101,9 @@
   const nothing = (show, q) => (q ? `Aucune opération pour « ${q} ».` : NOTHING[show] || NOTHING.all);
 
   // ---------- une opération qui n'attend pas de réponse ----------
-  /** url : l'adresse de Mes Dépenses ; money : l'onglet « Dépenses » existe ; todo : combien de cartes attendent ; off : l'appli n'est pas branchée */
-  function seenHtml(r, { url = '', money = false, todo = 0, off = false } = {}) {
+  /** url : l'adresse de Mes Dépenses ; money : l'onglet « Dépenses » existe ; todo : combien de cartes attendent ; off : l'appli n'est pas branchée ;
+   *  phone : le téléphone, où elle ne se branche pas */
+  function seenHtml(r, { url = '', money = false, todo = 0, off = false, phone = false } = {}) {
     const see = money ? `<button type="button" class="c-b" data-ac-month="${esc((r.expense?.date || r.date).slice(0, 7))}">Voir dans Dépenses</button>`
       : url ? `<a class="c-b" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${icon('link')}Ouvrir Mes Dépenses</a>` : '';
     const e = r.expense;
@@ -111,7 +112,7 @@
       gone: ['warn', 'Retirée de tes dépenses', 'Elle y était, elle n\'y est plus. Supprimée exprès ? Rien à faire.', '<button type="button" class="c-b main" data-ac-do="again">La proposer de nouveau</button>'],
       ignored: ['x', 'Ignorée', 'Elle ne compte pas dans tes dépenses.', '<button type="button" class="c-b main" data-ac-do="unignore">La remettre à ajouter</button>'],
       used: ['check', 'Déjà comptée', `Cet argent réduit ta part${r.usedFor ? ` de « ${r.usedFor} »` : ' d\'une dépense'}. Il ne compte pas aussi comme une rentrée.`, ''],
-      unchecked: off ? ['warn', 'Pas vérifié', 'Mes Dépenses n\'est pas branché. Cortex ne sait pas si cette opération y est déjà.', '<button type="button" class="c-b main" data-sp-do="accounts">Brancher Mes Dépenses</button>'] : ['warn', 'Pas vérifié', 'Cortex n\'a pas pu lire Mes Dépenses. Il ne sait pas si cette opération y est déjà.', '<button type="button" class="c-b main" data-sp-do="retry">Réessayer</button>'],
+      unchecked: off ? ['warn', 'Pas vérifié', 'Mes Dépenses n\'est pas branché. Cortex ne sait pas si cette opération y est déjà.', phone ? '' : '<button type="button" class="c-b main" data-sp-do="accounts">Brancher Mes Dépenses</button>'] : ['warn', 'Pas vérifié', 'Cortex n\'a pas pu lire Mes Dépenses. Il ne sait pas si cette opération y est déjà.', '<button type="button" class="c-b main" data-sp-do="retry">Réessayer</button>'],
     }[r.state] || ['clock', 'Un instant…', '', ''];
     return `<div class="c-card ac-seen" data-ac-seen="${esc(r.ref)}"><span class="c-amount">${esc(signed(r))}</span><div><b class="sp-name">${esc(r.name)}</b><div class="sp-day">${esc([r.memo, dayFr(r.date)].filter(Boolean).join(', '))}</div></div>
       <div class="sp-proof${mark === 'check' ? '' : ' no'}">${icon(mark)}<div><b>${esc(title)}</b>${text ? `<small>${esc(text)}</small>` : ''}</div></div><div data-ac-say role="alert"></div>

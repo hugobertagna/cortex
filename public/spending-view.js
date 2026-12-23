@@ -372,7 +372,8 @@
     let left = []; // ce qui attend encore une réponse
     const help = box.ownerDocument.createElement('p');
     help.className = 'sp-help';
-    const say = () => { help.textContent = helpText(left); help.hidden = !left.length; };
+    let helped = true; // la ligne d'aide, sauf dans « Mon compte »
+    const say = () => { help.textContent = helpText(left); help.hidden = !helped || !left.length; };
     const fromOf = (it) => (it?.change ? 'tricount' : it?.card.from || 'mail');
     const dataOf = (it) => src[{ mail: 'mails', tricount: 'tri', bank: 'bank' }[fromOf(it)]] || {};
     const base = (it) => FROM[fromOf(it)][1];
@@ -473,7 +474,7 @@
         src = next;
         const every = items(src);
         const all = (rows ? byAccount(every, rows) : every).filter(only || (() => true));
-        help.classList.toggle('hidden', !on);
+        helped = on;
         left = all;
         p.set(all);
         say();

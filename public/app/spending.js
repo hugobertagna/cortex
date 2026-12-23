@@ -166,7 +166,7 @@ function drawMany() {
   $('#spMany').classList.toggle('hidden', !text);
 }
 function showBatch(on) {
-  $('#spendView').classList.toggle('batching', on);
+  $('#moAccount').classList.toggle('batching', on);
   (on ? $('#spBatchT') : $('#spMany').classList.contains('hidden') ? $('#spendTitle') : $('#spMany')).focus({ preventScroll: true });
 }
 $('#spMany').addEventListener('click', () => showBatch(true));

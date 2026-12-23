@@ -73,7 +73,10 @@ function acTabs(others) {
   const { SHOWS, counts } = window.CortexAccount;
   if (!bankOn()) return [['all', 'À ranger', others.length], ['again', SHOWS.again, 0]];
   const n = { ...counts(acRows()), else: others.length };
-  const keep = (k) => k === 'all' || k === 'again' || n[k] > 0 || spendState.tab === k;
+  // sans carte, cet onglet garde ce qui se consulte : achats en attente ou pas sur le compte, plus anciennes, ignorées
+  const { mails, tri } = spendSrc();
+  const rest = [mails?.waiting, mails?.offBank, mails?.ignored, tri?.ignored].some((l) => l?.length) || mails?.older || tri?.older;
+  const keep = (k) => k === 'all' || k === 'again' || n[k] > 0 || (k === 'else' && rest) || spendState.tab === k;
   return Object.entries(SHOWS).filter(([k]) => keep(k)).map(([k, label]) => [k, label, n[k] || 0]);
 }
 function drawTabs(others) {

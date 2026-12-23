@@ -155,6 +155,7 @@
     box.addEventListener('click', (e) => {
       const b = e.target.closest('button');
       if (!b) return;
+      if (b.matches('[aria-expanded]')) touched = true; // un champ ouvert : une relecture ne le referme pas
       if (b.matches('[data-main]')) act(main, 'c-go-ok', b);
       else if (b.matches('[data-skip]')) act(skip, 'c-go-no', b);
       else if (b.matches('[data-pile-act]')) act(acts[b.dataset.pileAct], 'c-go-ok', b);
