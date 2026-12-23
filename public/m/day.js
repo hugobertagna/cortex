@@ -27,7 +27,7 @@ function eventDays(e) { // les jours (heure du téléphone) que couvre un évén
 // an account that no longer updates (public/errors.js troubles): said here; a new sign-in or password is given on the PC
 function warnings(list) {
   return window.CortexErrors.troubles(list).map((t) => `<div class="dwarn"><div><b>${esc(t.label)}</b> ${esc(t.text)}`
-    + (t.action === 'sync' ? `<button type="button" data-sync="${esc(t.id)}">Réessayer</button>` : '<small style="display:block;margin-top:4px;color:var(--fg3)">À réparer dans Cortex sur ton PC (fenêtre Comptes).</small>')
+    + (t.action === 'sync' ? `<button type="button" data-sync="${esc(t.id)}">Réessayer</button>` : '<small style="display:block;margin-top:4px;color:var(--fg3)">À réparer dans Cortex sur ton PC (Réglages → Mails et agendas).</small>')
     + '</div></div>').join('');
 }
 // « Mois »: the calendar of the daily notes (public/journal-cal.js, GET /api/journal/month), read only: a day with a note
