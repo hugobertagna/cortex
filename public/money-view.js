@@ -326,7 +326,7 @@
           ${field('note', `<textarea class="c-in" name="note" data-k="f-note" rows="3" maxlength="${Number(e.noteRoom) || 280}">${esc(v.note)}</textarea>`, 'mo-wide')}
         </fieldset>
         ${photoHtml(d)}
-        ${st.data?.tricount && e.kind === 'spend' && !e.noDebit && !d.gone && !dirty(d) ? root.CortexTricountAdd.button('spend:' + e.id) : ''}
+        ${st.data?.tricount && e.kind === 'spend' ? root.CortexTricountAdd.spot(st.data.tricount, 'spend:' + e.id, !e.noDebit && !d.gone && !dirty(d)) : ''}
         ${readonly() ? '' : d.ask ? `<div class="mo-acts mo-ask"><p><b>Supprimer « ${esc(e.desc || e.category)} » ?</b> Elle quitte Mes Dépenses${e.bankDate ? '. L\'opération de ta banque ne la proposera pas de nouveau' : ''}.</p><button type="button" class="c-b danger" data-mo="remove" data-k="remove"${d.busy ? ' disabled' : ''}>Supprimer</button><button type="button" class="c-b" data-mo="keep" data-k="keep">Garder</button></div>`
         : `<div class="mo-acts"><button type="button" class="c-b main" data-mo="save" data-k="save"${lock || d.conflict || !dirty(d) ? ' disabled' : ''}>${d.busy ? '<span class="c-spin"></span>Enregistrement…' : 'Enregistrer'}</button><button type="button" class="c-b text" data-mo="reset" data-k="reset"${dirty(d) && !d.busy && !d.conflict ? '' : ' hidden'}>Annuler</button><span class="c-grow"></span><button type="button" class="c-b danger" data-mo="ask" data-k="ask"${d.busy || d.gone ? ' disabled' : ''}>Supprimer</button></div>`}
       </form>`;

@@ -10,7 +10,7 @@ const { MasterKey } = require(repo + '/lib/master-key');
 const { Tricount } = require(repo + '/lib/tricount');
 const { TricountCards } = require(repo + '/lib/tricount-cards');
 const { TricountWrite, dueOf, UNDO_MS } = require(repo + '/lib/tricount-write');
-const { split, lastOf } = require(repo + '/public/tricount-add.js');
+const { split, lastOf, ratio, readPart, readCents } = require(repo + '/public/tricount-add.js');
 const { fake, URL_OK, LINK, entry, eur, MOI, BOB } = require('./fakes/tricount');
 
 const hex = (n) => String(n).padStart(32, '0');
@@ -25,6 +25,12 @@ const code = async (p) => { try { await p; } catch (e) { return e; } throw new E
   for (let t = 1; t < 400; t += 7) assert.strictEqual(Object.values(split(t, { a: 3, b: 7, c: 11 }, ['a', 'b', 'c'])).reduce((x, y) => x + y, 0), t);
   assert.strictEqual(lastOf([{ desc: 'Loyer  Été' }], 'loyer ete').desc, 'Loyer  Été');
   assert.strictEqual(lastOf([{ desc: 'Loyer' }], ''), null);
+  assert.deepStrictEqual(ratio({ a: 600, b: 300 }), { a: 2, b: 1 });
+  assert.deepStrictEqual(ratio({ a: 667, b: 333 }), { a: 2, b: 1 }, 'au centime près');
+  assert.deepStrictEqual(ratio({ a: 500, b: 0 }), { a: 1 });
+  assert.strictEqual(ratio({ a: 24000, b: 20000, c: 20000 }), null, 'pas de parts simples : en montants');
+  assert.deepStrictEqual(['', '1', '0,5', '½', '1½', '1/2', ' 2 ', 'x', '1/0', '-1', '1e3'].map(readPart), [0, 1, 0.5, 0.5, 1.5, 0.5, 2, null, null, null, null]);
+  assert.deepStrictEqual(['', '6', '6,5', '6.05 €', '0', '6,505', 'x', '-1'].map(readCents), [0, 600, 650, 605, 0, null, null, null]);
 
   const mk = new MasterKey({ dir: path.join(scratch, 'mk') });
   await mk.unlock('mot de passe des essais');
@@ -37,7 +43,7 @@ const code = async (p) => { try { await p; } catch (e) { return e; } throw new E
   const spending = { expenses: [{ id: 'E1', desc: 'Pizza', amount: 21.24, date: '2026-11-23', category: 'Loisirs' }, { id: 'E2', desc: 'Salaire', amount: 9, date: '2026-12-01', category: 'Revenus' }, { id: 'E3', desc: 'Essence', amount: 40, date: '2026-10-02', category: 'Transport' }] };
   spending._remote = async () => ({ expenses: spending.expenses });
   const cards = new TricountCards({ dir, tricount, spending, now });
-  const bank = { ops: [], readable: async () => bank.ops, paid: async (ref) => { const o = bank.ops.find((x) => x.ref === ref); return { name: 'Du relevé', amount: -o.amount, date: o.paidOn, remoteId: null }; } };
+  const bank = { ops: [], spentAs: () => bank.spent || null, readable: async () => bank.ops, paid: async (ref) => { const o = bank.ops.find((x) => x.ref === ref); return { name: 'Du relevé', amount: -o.amount, date: o.paidOn, remoteId: null }; } };
   const make = () => new TricountWrite({ dir, tricount, cards, bankBox: bank, spending, now });
   let w = make();
   const lines = () => st.registry.all_registry_entry.map((x) => x.RegistryEntry);
@@ -182,6 +188,49 @@ const code = async (p) => { try { await p; } catch (e) { return e; } throw new E
   assert.strictEqual(lines().length, 6);
   intact();
 
+  // ---------- un partage inégal : au centime, tel que l'écran l'a montré ----------
+  const nine = { id: hex(50), from: 'spend:E3', list: l.id, desc: 'Essence', amount: 9, date: '2026-10-02' };
+  const k9 = writes();
+  for (const [shares, status, text] of [[{ 'm-moi': 600, 'm-bob': 299 }, 400, /il manque 0,01 €/], [{ 'm-moi': 600, 'm-bob': 301 }, 400, /en trop 0,01 €/], [{}, 400, /pour qui/], [{ 'm-moi': 1000, 'm-bob': -100 }, 400, /invalide/], [{ 'm-moi': 899.5, 'm-bob': 0.5 }, 400, /invalide/], [{ inconnu: 900 }, 409, /membres/]]) {
+    const e = await code(w.add({ ...nine, shares }));
+    assert.strictEqual(e.status, status);
+    assert.match(e.message, text);
+  }
+  assert.strictEqual(writes(), k9, 'un partage faux ne part pas');
+  const six = await w.add({ ...nine, shares: { 'm-moi': 300, 'm-bob': 600 } });
+  assert.deepStrictEqual([six.shares, six.differs], [{ 'm-moi': 300, 'm-bob': 600 }, undefined]);
+  // les fiches : où elle est, tant qu'elle s'annule ; après un jour, seulement où elle est
+  assert.deepStrictEqual((await w.places()).lines['spend:E3'], [{ uuid: six.uuid, title: 'Week-end', undo: true }]);
+  clock += UNDO_MS;
+  assert.strictEqual((await w.places()).lines['spend:E3'][0].undo, false);
+  clock -= UNDO_MS;
+  await w.undo(six.uuid);
+  assert.strictEqual((await w.places()).lines['spend:E3'], undefined);
+  const all = await w.add({ ...nine, id: hex(51), shares: { 'm-moi': 0, 'm-bob': 900 } });
+  assert.deepStrictEqual(all.shares, { 'm-bob': 900 }, 'tout pour un autre');
+  // retirée dans l'appli par quelqu'un : la fiche propose de nouveau l'ajout
+  st.registry.all_registry_entry.pop();
+  await tricount.refresh(l.id, { click: true });
+  assert.strictEqual((await w.places()).lines['spend:E3'], undefined);
+  assert.deepStrictEqual((await w.form('spend:E3')).done, []);
+  // Tricount garde un autre partage, même total : dit, et annulable
+  st.keeps = (b) => { b.allocations = [{ membership_uuid: 'm-moi', amount: eur('-4.50') }, { membership_uuid: 'm-bob', amount: eur('-4.50') }]; };
+  const bent = await w.add({ ...nine, id: hex(52), shares: { 'm-moi': 300, 'm-bob': 600 } });
+  st.keeps = null;
+  assert.deepStrictEqual([bent.differs, bent.shares], [true, { 'm-moi': 450, 'm-bob': 450 }]);
+  await w.undo(bent.uuid);
+  // l'opération de la banque, ajoutée à Mes Dépenses après : la fiche de la dépense le sait aussi
+  bank.ops = [{ ref: 'z', amount: -9, paidOn: '2026-10-02' }];
+  const late = await w.add({ ...nine, id: hex(53), from: 'bank:z', shares: { 'm-moi': 900 } });
+  assert.deepStrictEqual(Object.keys((await w.places()).lines), ['bank:z']);
+  bank.spent = 'E3';
+  assert.deepStrictEqual(Object.keys((await w.places()).lines), ['bank:z', 'spend:E3']);
+  assert.strictEqual((await w.form('spend:E3')).done.length, 1);
+  await w.undo(late.uuid);
+  bank.spent = null;
+  assert.strictEqual(lines().length, 6);
+  intact();
+
   // ---------- rien en clair sur le disque, ni dans ce qui est montré ----------
   const raw = fs.readFileSync(path.join(dir, 'tricount-writes.json'), 'utf8');
   assert(!/Pizza|spend:|plain:/.test(raw), 'chiffré en entier');
@@ -210,6 +259,38 @@ const code = async (p) => { try { await p; } catch (e) { return e; } throw new E
   assert.deepStrictEqual(due(rent, [op('d', 'VIREMENT A AGENCE', 299.99, '2026-12-06')]), []);
   assert.strictEqual(due(rent, [dec, op('d2', 'VIREMENT A AGENCE', 300, '2026-12-05')]).length, 1, 'une par mois');
   assert.deepStrictEqual(due(rent, [{ ...dec, amount: 300 }]), [], 'une rentrée');
+  // plusieurs mois oubliés : la dernière ligne porte le mois, les autres non ; trois débits sans ligne
+  const net = [line('n1', 'Netéo', 13.99, '2026-07-08'), line('n2', 'Netéo', 13.99, '2026-08-08'), line('n3', 'Netéo septembre', 13.99, '2026-09-09')];
+  const netOps = [['o7', '2026-07-08'], ['o8', '2026-08-08'], ['o9', '2026-09-08'], ['o10', '2026-10-08'], ['o11', '2026-11-09'], ['o12', '2026-12-08']].map(([r, d]) => op(r, 'CARTE NETEO.COM', 13.99, d));
+  const seen = (x) => x.map((y) => [y.ref, y.desc]);
+  assert.deepStrictEqual(seen(due(net, netOps)), [['o12', 'Netéo décembre'], ['o11', 'Netéo novembre'], ['o10', 'Netéo octobre']]);
+  assert.deepStrictEqual(seen(due(net, netOps.slice(3))), [['o12', 'Netéo décembre'], ['o11', 'Netéo novembre'], ['o10', 'Netéo octobre']], 'la banque ne remonte pas avant');
+  assert.deepStrictEqual(seen(due(net.map((x) => ({ ...x, desc: 'Netéo' })), netOps)).map((x) => x[1]), ['Netéo', 'Netéo', 'Netéo'], 'sans mois dans le nom, aucun n\'est ajouté');
+  // noter décembre d'abord ne cache pas octobre et novembre ; ignorer novembre non plus
+  const decNoted = [...net, line('w', 'Netéo décembre', 13.99, '2026-12-08')];
+  assert.deepStrictEqual(seen(due(decNoted, netOps, { wrote: new Set(['w']) })), [['o11', 'Netéo novembre'], ['o10', 'Netéo octobre']]);
+  assert.deepStrictEqual(due(net, netOps, { skipped: { [due(net, netOps)[1].key]: 1 } }).map((x) => x.ref), ['o12', 'o10']);
+  // novembre noté d'ici, octobre ignoré ou pas encore : décembre reste proposé
+  assert.deepStrictEqual(due([...net, line('w', 'Netéo novembre', 13.99, '2026-11-09')], netOps, { wrote: new Set(['w']) }).map((x) => x.ref), ['o12', 'o10']);
+  // il a repris lui-même en décembre : un vieux trou ne revient pas
+  assert.deepStrictEqual(due(decNoted, netOps).map((x) => x.ref), ['o11']);
+  // arrêté, puis un débit isolé bien plus tard
+  assert.deepStrictEqual(due(net, [...netOps.slice(0, 3), netOps[5]]), [], 'plus débité entre-temps');
+  // un mois noté autrement : par un autre, ou sous un autre nom
+  assert.deepStrictEqual(due([...net, line('x', 'Netéo octobre', 13.99, '2026-10-10', { payer: 'autre' })], netOps).map((x) => x.ref), ['o12', 'o11']);
+  assert.deepStrictEqual(due([...net, line('x', 'Séries du mois', 13.99, '2026-10-08')], netOps).map((x) => x.ref), ['o12', 'o11']);
+  // deux abonnements au même prix, le même jour : chacun les siens, et celui qu'il ne partage pas n'est jamais proposé
+  const mus = ['10', '11', '12'].map((mo) => op('m' + mo, 'CARTE MUZIKO', 13.99, `2026-${mo}-08`));
+  assert.deepStrictEqual(due(net, [...mus, ...netOps]).map((x) => x.ref), ['o12', 'o11', 'o10']);
+  assert.deepStrictEqual(due(net, [...netOps.slice(0, 3), ...mus]), [], 'l\'autre abonnement ne prend pas sa place');
+  const sepa = (x) => x.map((o) => ({ ...o, label: o.label.replace('CARTE', 'PRLV SEPA') }));
+  assert.deepStrictEqual(due(net, sepa([...netOps.slice(0, 3), ...mus])), [], '« PRLV SEPA » n\'est pas un nom');
+  assert.strictEqual(due(net, sepa(netOps)).length, 3);
+  // le mois et l'année suivent, la casse reste ; un nom qui n'est qu'un mois
+  const box = [line('1', 'Box Novembre 2026', 30, '2026-11-03'), line('2', 'Box Décembre 2026', 30, '2026-12-03')];
+  assert.deepStrictEqual(dueOf({ lists: list(box), ops: [op('j', 'BOX', 30, '2027-01-04')], today: '2027-01-05' }).map((x) => x.desc), ['Box Janvier 2027']);
+  const only = [line('1', 'Octobre', 30, '2026-10-03'), line('2', 'Novembre', 30, '2026-11-03')];
+  assert.deepStrictEqual(due(only, [op('z', 'BOX', 30, '2026-12-03')]), [], 'deux noms différents ne font pas une habitude');
   // de bout en bout, par la banque
   st.registry.all_registry_entry.push(...[['l1', '2026-10-05'], ['l2', '2026-11-05']].map(([u, day]) => entry(u, { description: 'Loyer', category: 'RENT_AND_UTILITIES', date: `${day} 11:00:00.000000`, amount: eur('-300.00'), membership_owned: MOI, allocations: [[MOI, eur('-100.00')], [BOB, eur('-200.00')]] })));
   await tricount.refresh(l.id, { click: true });
