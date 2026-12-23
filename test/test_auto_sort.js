@@ -381,6 +381,7 @@ async function page() {
           await pg.waitForResponse((r) => r.url().endsWith('/api/auto-sort') && r.request().method() === 'POST');
           await pg.waitForTimeout(100);
           await pg.waitForFunction((b) => /1 doublon retiré, 1 dépense déjà là/.test(document.querySelector(`${b} summary`)?.textContent) && !document.querySelector(`${b} .as-busy`).textContent, box);
+          await pg.unrouteAll({ behavior: 'wait' }); // une réponse encore retenue à la fermeture de la page ferait échouer l'essai
           assert.strictEqual(note(), VIE.replace("- J'habite à Lyon\n", ''));
           assert.ok(!app.db.seen.some((x) => x.method === 'POST'), 'aucune dépense envoyée');
           assert.deepStrictEqual([(await call('/api/pending')).total, (await call('/api/pending')).profile], [1, 1]);
