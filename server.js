@@ -891,6 +891,11 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
         if (!full.startsWith(base + path.sep) || !['.js', '.css', '.woff2', '.txt'].includes(path.extname(full).toLowerCase())) return send(res, 404, { error: 'Not found' });
         return serveFile(res, full, { 'Cache-Control': 'no-cache' });
       }
+      // KaTeX (the formulas of a note, public/note-view.js): its script, its style, its fonts
+      if (url.pathname.startsWith('/vendor/katex/')) {
+        const f = /^(?:katex\.min\.(?:js|css)|fonts\/KaTeX_[\w-]+\.woff2)$/.exec(url.pathname.slice('/vendor/katex/'.length));
+        return f ? serveFile(res, path.join(__dirname, 'node_modules', 'katex', 'dist', f[0]), { 'Cache-Control': 'max-age=86400' }) : send(res, 404, { error: 'Not found' });
+      }
       if (url.pathname.startsWith('/vendor/')) {
         const f = VENDOR[url.pathname.slice(8)];
         // the Word editor is built from editor/ with Cortex: never an old bundle after an update

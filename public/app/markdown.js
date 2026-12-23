@@ -38,7 +38,6 @@ function preprocess(body) {
   out = out.replace(/(^|[\s(])#([\p{L}\p{N}_\-/]*[\p{L}_\-/][\p{L}\p{N}_\-/]*)/gu, (_, pre, tag) => `${pre}<a class="tag" data-tag="${esc(tag.toLowerCase())}">#${esc(tag)}</a>`);
   return out.replace(/\u0000(\d+)\u0000/g, (_, i) => stash[i]);
 }
-const CALLOUT_ICONS = { note: 'ℹ', info: 'ℹ', tip: '💡', success: '✓', warning: '⚠', question: '?', danger: '⛔', bug: '🐞', example: '▸', quote: '❝', critical: '●', high: '●', medium: '●', low: '●' };
 // What a note shows never loads anything from the internet by itself (public/safe-html.js), on the PC as on the
 // phone: a note can come from someone else (a shared or synced folder, a task or a card the assistant wrote after
 // reading a mail or a page), and ![](https://pirate/?d=…) would leak data without a click. Its web images become
@@ -112,30 +111,24 @@ document.addEventListener('click', (e) => {
     if (redraw) { redraw(); return; }
   }
 });
+// the Markdown of a note (without its properties), cleaned, with its formulas and its callouts (public/note-view.js)
+function markdownFragment(body, note = null, formulas = true) {
+  const math = formulas ? CortexNoteView.takeFormulas(body) : { text: body, list: [] };
+  const tpl = noteFragment(DOMPurify.sanitize(marked.parse(preprocess(math.text)), NOTE_PURIFY), note);
+  CortexNoteView.putFormulas(tpl.content, math.list);
+  CortexNoteView.callouts(tpl.content, note || '');
+  return tpl;
+}
 // note: the id of the note shown (its web images may then be allowed by a click); null for anything else
 // (an answer of the assistant, a card, a draft): web images always blocked
-function renderMarkdown(src, { note = null } = {}) {
+// formulas: false for the text of a document, where a $ is a price
+function renderMarkdown(src, { note = null, formulas = true } = {}) {
   const { fm, body } = splitFrontmatter(src);
-  const tpl = noteFragment(DOMPurify.sanitize(marked.parse(preprocess(body)), NOTE_PURIFY), note);
+  const tpl = markdownFragment(body, note, formulas);
   const root = tpl.content;
-  // callouts: > [!type] Title
-  for (const bq of root.querySelectorAll('blockquote')) {
-    const p = bq.querySelector('p');
-    const m = p && p.innerHTML.match(/^\[!(\w+)\]([+-]?)\s*([^\n<]*)(?:\n|<br>)?/);
-    if (!m) continue;
-    const type = m[1].toLowerCase();
-    p.innerHTML = p.innerHTML.slice(m[0].length);
-    if (!p.innerHTML.trim()) p.remove();
-    const div = document.createElement('div');
-    div.className = 'callout callout-' + type;
-    const title = m[3].trim() || type.charAt(0).toUpperCase() + type.slice(1);
-    div.innerHTML = `<div class="callout-title"><span>${CALLOUT_ICONS[type] || '▸'}</span>${esc(title)}</div>`;
-    while (bq.firstChild) div.appendChild(bq.firstChild);
-    bq.replaceWith(div);
-  }
   root.querySelectorAll('input[type=checkbox]').forEach((cb, i) => { cb.removeAttribute('disabled'); cb.dataset.task = i; });
   root.querySelectorAll('pre').forEach((pre) => pre.insertAdjacentHTML('beforeend', '<button class="btn copy">copier</button>'));
-  root.querySelectorAll('h1,h2,h3,h4,h5,h6').forEach((h) => { h.id = 'h-' + slug(h.textContent); });
+  root.querySelectorAll('h1,h2,h3,h4,h5,h6').forEach((h) => { h.id = 'h-' + slug(CortexNoteView.textOf(h)); });
   let props = '';
   if (fm && fm.length) props = `<table class="props-table">${fm.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(v.replace(/^\[|\]$/g, ''))}</td></tr>`).join('')}</table>`;
   return props + tpl.innerHTML;
@@ -260,7 +253,7 @@ function fillEmbeds(el) {
         return;
       }
       const inner = splitFrontmatter(n.content).body.replace(/!\[\[[^\]]+\]\]/g, '');
-      box.innerHTML = `<div class="embed-title" data-target="${esc(n.id)}">↳ ${esc(n.id)}</div>` + noteFragment(DOMPurify.sanitize(marked.parse(preprocess(inner)), NOTE_PURIFY)).innerHTML;
+      box.innerHTML = `<div class="embed-title" data-target="${esc(n.id)}">↳ ${esc(n.id)}</div>` + markdownFragment(inner).innerHTML;
       fixLocalRefs(box, n.id);
     } catch { box.textContent = 'Note introuvable'; }
   });

@@ -80,7 +80,8 @@ assert.strictEqual(neutralizeRemote('<img src="/api/file?from=Moi&amp;src=a.png"
 const { pageText } = require('./env');
 const render = /function noteFragment\([\s\S]*?\n}/.exec(pageText())[0];
 assert.ok(/const tpl = document\.createElement\('template'\);\s*tpl\.innerHTML = html;/.test(render), 'renderMarkdown parses in an inert document');
-assert.ok(/noteFragment\(/.test(/function renderMarkdown\([\s\S]*?\n}/.exec(pageText())[0]), 'renderMarkdown goes through noteFragment');
+assert.ok(/const tpl = markdownFragment\(/.test(/function renderMarkdown\([\s\S]*?\n}/.exec(pageText())[0]), 'renderMarkdown goes through markdownFragment');
+assert.ok(/const tpl = noteFragment\(DOMPurify\.sanitize\(/.test(/function markdownFragment\([\s\S]*?\n}/.exec(pageText())[0]), 'which cleans, then goes through noteFragment');
 assert.ok(!/document\.createElement\('div'\);\s*tpl\.innerHTML/.test(render));
 
 // ---------- in Chromium (where Playwright is installed): the answer of the PC's assistant and the HTML above load nothing ----------
@@ -102,7 +103,7 @@ const skip = (why) => {
     page.on('request', (r) => asked.push(r.url()));
     await page.route('**/*', (r) => (r.request().url().startsWith('http://cortex.test/') ? r.fulfill({ body: '<!doctype html><body></body>', contentType: 'text/html' }) : r.abort()));
     await page.goto('http://cortex.test/');
-    for (const f of ['node_modules/marked/lib/marked.umd.js', 'node_modules/dompurify/dist/purify.min.js', 'public/safe-html.js']) await page.addScriptTag({ content: fs.readFileSync(path.join(repo, f), 'utf8') });
+    for (const f of ['node_modules/marked/lib/marked.umd.js', 'node_modules/dompurify/dist/purify.min.js', 'public/safe-html.js', 'public/icons.js', 'public/note-view.js']) await page.addScriptTag({ content: fs.readFileSync(path.join(repo, f), 'utf8') });
     // public/app/markdown.js as the page loads it, the names it takes from the scripts before it stubbed
     await page.addScriptTag({ content: "const $ = () => ({ addEventListener() {} }); const IMG_EXT = /\\.(png|jpe?g|gif|webp|svg)$/i; const esc = (s) => String(s).replace(/[&<>\"']/g, (c) => '&#' + c.charCodeAt(0) + ';'); const resolve = () => null;" });
     await page.addScriptTag({ content: fs.readFileSync(path.join(repo, 'public', 'app', 'markdown.js'), 'utf8') });

@@ -21,7 +21,9 @@ for (const [file, re] of [
   ['public/app/brain.js', /renderMarkdown\(note\.content \|\| '', \{ note: note\.id \}\)/],
 ]) assert.match(fs.readFileSync(path.join(repo, file), 'utf8'), re, file + ' : le bouton d\'affichage vise la note montrée');
 // l'aperçu d'une note intégrée (![[note]]) passe par le même chemin
-assert.match(md, /noteFragment\(DOMPurify\.sanitize\(marked\.parse\(preprocess\(inner\)\), NOTE_PURIFY\)\)/);
+assert.match(md, /box\.innerHTML = [^\n]*markdownFragment\(inner\)\.innerHTML/);
+assert.match(md, /function markdownFragment\([^\n]*\n[^\n]*takeFormulas[^\n]*\n {2}const tpl = noteFragment\(DOMPurify\.sanitize\(marked\.parse\(preprocess\(math\.text\)\), NOTE_PURIFY\), note\);/);
+assert.strictEqual(md.match(/marked\.parse\(/g).length, 1, 'un seul chemin du Markdown à la page');
 // le DOMPurify livré connaît SANITIZE_NAMED_PROPS (3.0 et plus)
 assert.ok(Number(require(path.join(repo, 'node_modules', 'dompurify', 'package.json')).version.split('.')[0]) >= 3);
 
@@ -40,7 +42,7 @@ const skip = (why) => {
     page.on('request', (r) => asked.push(r.url()));
     await page.route('**/*', (r) => (r.request().url().startsWith('http://cortex.test/') ? r.fulfill({ body: '<!doctype html><body></body>', contentType: 'text/html' }) : r.abort()));
     await page.goto('http://cortex.test/');
-    for (const f of ['node_modules/marked/lib/marked.umd.js', 'node_modules/dompurify/dist/purify.min.js', 'public/safe-html.js']) await page.addScriptTag({ content: fs.readFileSync(path.join(repo, f), 'utf8') });
+    for (const f of ['node_modules/marked/lib/marked.umd.js', 'node_modules/dompurify/dist/purify.min.js', 'public/safe-html.js', 'public/icons.js', 'public/note-view.js']) await page.addScriptTag({ content: fs.readFileSync(path.join(repo, f), 'utf8') });
     await page.addScriptTag({ content: "const $ = () => ({ addEventListener() {} }); const IMG_EXT = /\\.(png|jpe?g|gif|webp|svg)$/i; const esc = (s) => String(s).replace(/[&<>\"']/g, (c) => '&#' + c.charCodeAt(0) + ';'); const resolve = () => null;" });
     await page.addScriptTag({ content: md });
     const outside = () => asked.filter((u) => !u.startsWith('http://cortex.test/'));

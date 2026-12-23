@@ -151,7 +151,8 @@ function notesChanged(ids) {
   nstate.live = setTimeout(() => {
     if (!reading()) { if (nstate.find) askNotes(); else findNotes(); return; }
     nstate.qcache.clear(); // the automatic lists are asked again
-    if (nstate.open && !nstate.busy && (!ids || !ids.length || ids.includes(nstate.open.id) || nstate.queries.length)) openNoteView(nstate.open.id, { push: false, quiet: true });
+    // not while another note is loading: the one being left would come back over it
+    if (nstate.open && nstate.open.id === nbody.dataset.id && !nstate.busy && (!ids || !ids.length || ids.includes(nstate.open.id) || nstate.queries.length)) openNoteView(nstate.open.id, { push: false, quiet: true });
   }, 400);
 }
 
@@ -196,11 +197,13 @@ function noteHtml(n) {
   const lines = String(n.content || '').split(/\r?\n/);
   let start = 0;
   if (lines[0] === '---') { const end = lines.indexOf('---', 1); if (end > 0) start = end + 1; } // the properties are not shown
+  const math = CortexNoteView.takeFormulas(lines.slice(start).join('\n')); // as many lines: a box keeps its own
+  const read = lines.slice(0, start).concat(math.text.split('\n'));
   const out = [];
   const queries = []; // the automatic lists (```dataview, ```tasks): a mark here, drawn by fillQueries
   let fence = ''; // the code block open: its fence
   for (let i = start; i < lines.length; i++) {
-    let l = lines[i];
+    let l = read[i];
     const f = /^\s*(`{3,}|~{3,})/.exec(l);
     const lang = f && !fence ? /^\s*(?:`{3,}|~{3,})\s*(\w+)\s*$/.exec(l)?.[1] : null;
     const close = lang && CortexQuery.LANGS.includes(lang) ? lines.findIndex((x, j) => j > i && x.trim().startsWith(f[1])) : -1;
@@ -213,7 +216,7 @@ function noteHtml(n) {
     if (f && (!fence || f[1].startsWith(fence))) { fence = fence ? '' : f[1]; out.push(l); continue; }
     if (fence) { out.push(l); continue; }
     // a task the user may tick (lib/tasks.js: a note of the folder of notes): its line number goes with it
-    if (n.tasks && T.parseLine(l)) l = l.replace(/^(\s*(?:[-*+]|\d+[.)])\s+\[[ xX]\]\s+)/, `$1${TICK}${i}${TICK_END}`);
+    if (n.tasks && T.parseLine(lines[i])) l = l.replace(/^(\s*(?:[-*+]|\d+[.)])\s+\[[ xX]\]\s+)/, `$1${TICK}${i}${TICK_END}`);
     out.push(wikify(l));
   }
   if (fence) out.push(fence); // a text cut in a code block (a long note): closed
@@ -223,6 +226,8 @@ function noteHtml(n) {
   const box = tpl.content;
   const own = box.ownerDocument;
   if (n.id) noteImages(box, n.id);
+  CortexNoteView.putFormulas(box, math.list);
+  CortexNoteView.callouts(box, n.id);
   box.querySelectorAll('p').forEach((para) => {
     const m = new RegExp(`^${QMARK}(\\d+)${QMARK_END}$`).exec(para.textContent.trim());
     if (!m || !queries[Number(m[1])]) return;
@@ -375,7 +380,7 @@ nbody.addEventListener('click', (e) => {
     e.preventDefault();
     let want = anchor.dataset.anchor;
     try { want = decodeURIComponent(want); } catch { /* as written */ }
-    const h = [...nbody.querySelectorAll('h1, h2, h3, h4, h5, h6')].find((x) => slug(x.textContent) === slug(want) || x.id === want);
+    const h = [...nbody.querySelectorAll('h1, h2, h3, h4, h5, h6')].find((x) => slug(CortexNoteView.textOf(x)) === slug(want) || x.id === want);
     if (h) h.scrollIntoView({ block: 'start' });
     return;
   }
@@ -419,7 +424,7 @@ nbody.addEventListener('change', async (e) => {
     toast(said(err).message, 5000);
   }
   nstate.busy = false;
-  openNoteView(n.id, { push: false, quiet: true }); // the line as written now (its ✅ date), or as it is after a change on the PC
+  if (reading() && nbody.dataset.id === n.id) openNoteView(n.id, { push: false, quiet: true }); // the line as written now (its ✅ date), or as it is after a change on the PC
 });
 // a task of an automatic list: ticked in its own note
 async function tickQuery(cb) {
@@ -438,7 +443,7 @@ async function tickQuery(cb) {
   }
   nstate.busy = false;
   nstate.qcache.clear();
-  openNoteView(n.id, { push: false, quiet: true });
+  if (reading() && nbody.dataset.id === n.id) openNoteView(n.id, { push: false, quiet: true });
 }
 nlist.addEventListener('click', (e) => {
   const it = e.target.closest('[data-nid]');

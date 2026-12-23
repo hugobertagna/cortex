@@ -80,7 +80,7 @@ function docHtml(note) {
   // the document's own "<" are text, not HTML (else "ACME <SAS>" would lose "<SAS>")
   // one line of the document = one paragraph (Markdown would glue single lines together), list items stay grouped
   const md = note.content.replace(/</g, '&lt;').replace(/\n(?!- )/g, '\n\n').replace(/^--- diapo (\d+) ---$/gm, '\n---\n\n<small>Diapo $1</small>\n').replace(/^\s*---\n/, '');
-  return renderMarkdown(md);
+  return renderMarkdown(md, { formulas: false });
 }
 function showDoc(note) {
   if (pvState.id && pvState.id !== note.id) closeDocPreview(); // another note: the Excel / PowerPoint file is left

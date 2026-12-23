@@ -195,6 +195,14 @@ $('#tree').addEventListener('focusin', (e) => {
   treeAt = treeKey(it);
   treeItems().forEach((x) => { x.tabIndex = x === it ? 0 : -1; });
 });
+// the menu of a row gives the focus back to it, unless the tree was redrawn meanwhile: to the same row, found again
+let treeMenu = false;
+$('#frameMenu').addEventListener('toggle', (e) => {
+  if (e.newState !== 'closed' || !treeMenu) return;
+  treeMenu = false;
+  const el = document.activeElement; // still in the hidden menu until the next frame
+  if (el === document.body || e.target.contains(el)) treeTab(true);
+});
 $('#tree').addEventListener('keydown', (e) => {
   const it = e.target;
   if (it.getAttribute('role') !== 'treeitem' || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -367,7 +375,7 @@ $('#tree').addEventListener('drop', async (e) => {
 function showCtx(e, items) {
   const row = (e.target.closest('.folder') === e.target ? e.target.firstElementChild : e.target).getBoundingClientRect();
   const at = e.button === 2 ? { x: e.clientX, y: e.clientY } : { x: row.left + 24, y: row.bottom };
-  const show = () => openFrameMenu(e.target, 'Gestes', items.map(([label, run, cls]) => ({ label, run, danger: cls === 'danger' })), at);
+  const show = () => { openFrameMenu(e.target, 'Gestes', items.map(([label, run, cls]) => ({ label, run, danger: cls === 'danger' })), at); treeMenu = Boolean(e.target.closest('#tree')); };
   if (e.buttons) document.addEventListener('pointerup', () => setTimeout(show), { once: true }); // Linux, macOS: the button is still down, its release would close the menu
   else show();
 }
