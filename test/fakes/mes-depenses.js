@@ -57,6 +57,13 @@ function fakeApp() {
       if (req.method !== 'GET' && key === READ) return out(403, { error: 'Cette clé API est en lecture seule.' });
       const b = body ? JSON.parse(body) : {};
       const u = new URL(req.url, 'http://x');
+      if (u.pathname === '/api/kakeibo' && !db.noKakeibo) {
+        const cut = req.method === 'PUT' && db.failEdit;
+        if (cut) db.failEdit = null;
+        if (cut === 'drop') return req.socket.destroy();
+        const [code, body] = require('./kakeibo')(db, req.method, u, b);
+        return cut === 'lost' ? req.socket.destroy() : out(code, body);
+      }
       if (['/api/categories', '/api/events'].includes(u.pathname)) { // renommer une catégorie change ses dépenses
         const isCat = u.pathname === '/api/categories';
         const list = isCat ? db.categories : db.events;

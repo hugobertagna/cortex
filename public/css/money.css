@@ -70,6 +70,12 @@ button.mo-cat { cursor: pointer; } button.mo-cat:hover { background: var(--hover
 .mo-set-form { display: grid; gap: 10px; padding: 8px 8px 14px; } .mo-set-form p { margin: 0; } .mo-set-form fieldset { min-width: 0; margin: 0; padding: 0; border: 0; display: grid; grid-template-columns: 70px minmax(0, 1fr); gap: 10px; } .mo-set-form .mo-wide { grid-column: 1 / -1; } .mo-set-icon .c-in { text-align: center; }
 .mo-hint { color: var(--fg2); font-size: 13.5px; } .mo-set-acts { display: flex; flex-wrap: wrap; gap: 8px; }
 
+/* ce qu'il reste, et « Préparer le mois » */
+.mo-plan { display: grid; gap: 6px; padding: 12px; margin-inline: -4px; border-radius: var(--r-card); background: var(--st-well); } .mo-plan p { margin: 0; } .mo-plan b { font-size: 20px; } .mo-plan .c-b { margin-top: 4px; background: var(--st-tile); } .mo-plan .c-b:hover { background: var(--sel); }
+.mo-pane > fieldset { min-width: 0; margin: 12px 0; padding: 0; border: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; } .mo-pane > p { margin: 4px 0; } .mo-pane .mo-wide { grid-column: 1 / -1; } .mo-pane > fieldset h3 { margin-bottom: 0; } .mo-more-charge { justify-self: start; }
+.mo-pane > fieldset > ul { margin: 0; display: grid; gap: 10px; } .mo-charge { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding: 12px; border: 1px solid var(--st-line); border-radius: var(--r-card); } .mo-charge-end { display: flex; justify-content: flex-end; align-items: center; } .mo-charge-end .mo-fact { flex: 1; }
+.mo-left { font-weight: 600; } .mo-sets:has(.mo-acts) { display: flex; flex-direction: column; min-height: 100%; padding-bottom: 0; } .mo-sets:has(.mo-acts) .mo-pane { flex: 1; display: flex; flex-direction: column; } .mo-pane > .mo-acts { margin-top: auto; }
+
 /* moins de place : la dépense ouverte prend celle de la liste ; très étroit et sur le téléphone, tout se suit */
 @container mo (max-width: 1040px) {
   .mo-in-grid { grid-template-columns: 250px minmax(0, 1fr); } .mo-card { display: none; }
@@ -84,10 +90,11 @@ button.mo-cat { cursor: pointer; } button.mo-cat:hover { background: var(--hover
   .mo-phone :is(.c-in, .mo-q) { font-size: 16px; } .mo-phone .mo-edit .mo-f-amount .c-in { font-size: 24px; } .mo-phone .mo-edit :is(.mo-f-amount, .mo-f-date) .c-in { min-height: 54px; } .mo-phone .mo-pick { flex: 1 1 100%; order: 3; }
   .mo-phone .mo-search { flex-basis: 100%; } .mo-phone .mo-tools > .c-b { flex: 1 1 auto; justify-content: center; } .mo-phone .mo-row { min-height: 62px; } .mo-phone .mo-cat { min-height: 46px; align-content: center; } .mo-phone .mo-fold summary { min-height: 44px; line-height: 44px; }
   .mo-phone :is(.mo-what, .mo-cat, .mo-day h3, .mo-fact, .c-say, .mo-sum) { font-size: 15.5px; } .mo-phone :is(.mo-what small, .mo-amt small, .mo-cat small, .mo-two small, .c-fld) { font-size: 14px; } .mo-phone .mo-amt .c-num { font-size: 17px; }
+  .mo-phone .mo-side > * + :is(.mo-plan, .mo-sets-b) { margin-top: 10px; }
   .mo-phone .mo-hist button { min-height: 86px; font-size: 13px; } .mo-phone .mo-set { min-height: 50px; font-size: 15.5px; } .mo-phone :is(.mo-versus, .mo-hint, .mo-set small, .mo-sets h3) { font-size: 14px; }
   .mo-phone .mo-more { order: 5; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .mo-phone .mo-check { min-height: 44px; font-size: 15.5px; } .mo-phone .c-ck { width: 24px; height: 24px; }
 }
 #acSpend { padding: 0 10px; } #account .mo-fold { padding: 0; font-size: inherit; }
-#moneyBox .scr { display: flex; flex-direction: column; padding: 0 16px; } #moneyCard { flex: 1 0 auto; display: flex; flex-direction: column; } #moneyCard > form { flex: 1; padding-top: 4px; }
+#moneyBox .scr { display: flex; flex-direction: column; padding: 0 16px; } #moneyCard { flex: 1 0 auto; display: flex; flex-direction: column; } #moneyCard > :is(form, .mo-sets) { flex: 1; padding-top: 4px; }
 #moneyCard .mo-acts { margin: auto -16px 0; padding: 10px 16px calc(12px + env(safe-area-inset-bottom)); background: var(--st-app); } #moneyCard .mo-acts .main { flex: 1; } #moneyCard .mo-acts .c-grow { display: none; }
