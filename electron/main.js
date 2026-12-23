@@ -1,11 +1,15 @@
 // Cortex desktop shell: runs the local server in a utility process and shows it in an app window.
 'use strict';
-const { app, BrowserWindow, Menu, Tray, Notification, globalShortcut, nativeImage, shell, dialog, clipboard, utilityProcess, screen, ipcMain, safeStorage, session, nativeTheme } = require('electron');
+const { app, BrowserWindow, Menu, Tray, Notification, globalShortcut, nativeImage, shell, dialog, clipboard, utilityProcess, screen, ipcMain, safeStorage, session, nativeTheme, net } = require('electron');
 const { localFrameUrl } = require('../lib/onlyoffice'); // where a frame may go: this PC only
 const { isCortexSource, defaultVault, startVault } = require('../lib/app-vault'); // never the code as the notes folder
 const updates = require('../lib/updates'); // what the updates decide (tested without Electron)
+const { sendCapture } = require('../lib/capture-app'); // a line of the quick capture, written on the server
 const TrayLogic = require('../lib/tray'); // the icon near the clock and the quick capture: what they decide (tested without Electron)
 const Theme = require('../public/theme.js'); // the choices of « Apparence » and the background of each theme
+const RelayApp = require('../lib/relay-app'); // « Copies de ce PC »: what the application decides (tested without Electron)
+const { RemindersApp } = require('../lib/reminders-app'); // the reminders of the server's Cortex, shown by this PC
+const RelayClient = require('../lib/relay-client'); // … and what it sends to the server
 const AppOrigin = require('../lib/app-origin'); // what is Cortex's page, where a link goes, which permission (tested without Electron)
 const fs = require('fs');
 const path = require('path');
@@ -21,6 +25,7 @@ const DEFAULT_VAULT = defaultVault(app.getPath('documents')); // Documents\Corte
 let win = null;
 let srv = null; // { url, proc }
 let tray = null; // the icon near the clock (null: none, closing the window quits)
+let relayWin = null; // the « Copies de ce PC » window, made when asked for
 let capWin = null; // the quick capture window, made once (hidden) and shown again
 let quitting = false; // « Quitter », app.quit(), an update that installs: the window really closes
 let ending = false; // Windows logs off or shuts down
@@ -173,7 +178,7 @@ async function addFolder() {
 }
 
 // IPC for the page (only from our own local server page: the same origin exactly, lib/app-origin.js)
-const fromApp = (e) => Boolean(srv && e.senderFrame && AppOrigin.isApp(e.senderFrame.url, srv.url) && !(capWin && !capWin.isDestroyed() && e.sender === capWin.webContents)); // never the quick capture
+const fromApp = (e) => Boolean(srv && e.senderFrame && AppOrigin.isApp(e.senderFrame.url, srv.url) && !(capWin && !capWin.isDestroyed() && e.sender === capWin.webContents) && !(relayWin && !relayWin.isDestroyed() && e.sender === relayWin.webContents)); // never the quick capture nor the copies window
 ipcMain.handle('cortex:pick-folder', (e, title) => (fromApp(e) ? pickFolder(String(title || 'Choisir un dossier')) : null));
 ipcMain.handle('cortex:open-vault', (e, dir) => (fromApp(e) ? openVault(String(dir)) : false));
 ipcMain.handle('cortex:choose-vault', (e) => (fromApp(e) ? chooseVault() : false));
@@ -277,8 +282,9 @@ ipcMain.handle('cortex:print-docx', async (e, id) => {
 
 // ---------- updates (lib/updates.js): the GitHub releases of Cortex, never downloaded without a click ----------
 // Installed copy: electron-updater, from the app-update.yml that electron-builder writes from build.publish, with
-// autoDownload off: the page shows a band, « Mettre à jour » downloads (sha512 of latest.yml checked), then
-// « Redémarrer pour installer », or it installs when Cortex quits. Portable copy: GitHub's API says whether a newer
+// autoDownload off: the page shows a band, « Mettre à jour et redémarrer » downloads (sha512 of latest.yml checked),
+// writes what is open, installs and starts Cortex again, nothing else asked. Stopped by a document not saved or by
+// « Rester »: « Redémarrer pour installer », or it installs when Cortex quits. Portable copy: GitHub's API says whether a newer
 // version exists, the page links to the releases page. Run from the code: nothing. A check 30 s after the start,
 // then every 6 h, unless turned off in Réglages (checkUpdates in config.json). An error only shows in Réglages.
 let upd = null; // the state (lib/updates.js)
@@ -288,7 +294,53 @@ let checking = null; // the check under way (a promise): « Mettre à jour » cl
 function setUpd(ev) {
   const before = upd;
   upd = updates.next(upd, ev);
-  if (upd !== before) sendUpd();
+  if (upd !== before) { sendUpd(); noticeUpd(); showUpdProgress(); }
+}
+// the progress where it is seen with any page in the window, or none: the button of the taskbar, the icon near the clock
+function showUpdProgress() {
+  const p = updates.progressOf(upd);
+  if (win && !win.isDestroyed()) win.setProgressBar(p.bar);
+  if (tray) tray.setToolTip(p.tip);
+}
+// The window shows the server's page: no band there (preload.js gives it no bridge). A notification of Windows says
+// the new version once, its click opens the dialog below; the menu of the icon and Fichier open it too.
+let updNoticed = ''; // what was said last (lib/updates.js, noticeOf)
+let updNotice = null; // kept: a collected Notification loses its click
+function noticeUpd() {
+  if (upd.phase === 'downloading' || upd.restarting) updNoticed = ''; // asked for again: a new failure is said again
+  const n = updates.noticeOf(upd);
+  if (!n || n.key === updNoticed) return;
+  if (!win || win.isDestroyed() || !(isBrain(win.webContents.getURL()) || (n.failed && !win.isVisible()))) return;
+  updNoticed = n.key;
+  try {
+    updNotice = new Notification({ title: n.title, body: n.body, icon: ICON });
+    updNotice.on('click', () => openUpd());
+    updNotice.show();
+  } catch (err) { log('notice', err.message); }
+}
+// what is known of the updates, with the button that goes on: nothing is downloaded nor installed without it
+let updAsking = false; // one dialog at a time
+let updDialog = null; // closed by the restart: the window could not close under it
+async function openUpd({ check = false } = {}) {
+  if (!upd || updAsking) return;
+  updAsking = true;
+  try {
+    if (check) await checkUpdates({ manual: true });
+    showMain();
+    const v = updates.view(upd);
+    const { go, detail } = updates.askOf(upd);
+    const dlg = updDialog = new AbortController();
+    const r = await dialog.showMessageBox(win, {
+      signal: dlg.signal,
+      type: v.error ? 'warning' : 'info', title: 'Mises à jour de Cortex', noLink: true, message: v.status,
+      detail, buttons: go ? [go.label, 'Plus tard'] : ['OK'], defaultId: 0, cancelId: go ? 1 : 0,
+    });
+    if (!go || dlg.signal.aborted) return;
+    if (r.response !== 0) setUpd({ type: 'later' });
+    else if (go.act === 'open') shell.openExternal(go.url);
+    else if (go.act === 'install') installUpd().catch((err) => log('update', err.message));
+    else downloadUpd().catch((err) => log('update', err.message));
+  } finally { updAsking = false; updDialog = null; }
 }
 function sendUpd() {
   if (win && !win.isDestroyed() && isApp(win.webContents.getURL())) win.webContents.send('cortex:updates', updates.view(upd));
@@ -334,7 +386,7 @@ function startUpdates() {
     updater.on('update-available', (info) => setUpd({ type: 'available', version: info.version, notes: info.releaseNotes, url: `${updates.RELEASES_PAGE}/tag/v${info.version}` }));
     updater.on('update-not-available', () => setUpd({ type: 'none' }));
     updater.on('download-progress', (p) => setUpd({ type: 'progress', percent: p.percent }));
-    updater.on('update-downloaded', (info) => { log('update downloaded', info.version); setUpd({ type: 'downloaded', version: info.version }); });
+    updater.on('update-downloaded', (info) => { log('update downloaded', info.version); setUpd({ type: 'downloaded', version: info.version }); if (updates.installsNow(upd)) installUpd().catch((err) => log('update', err.message)); }); // the click was « Mettre à jour et redémarrer »
     updater.on('error', (err) => { log('update', (err && (err.stack || err.message)) || String(err)); setUpd({ type: 'error', error: err }); });
   }
   setTimeout(() => checkUpdates(), updates.FIRST_CHECK_MS);
@@ -357,21 +409,36 @@ ipcMain.handle('cortex:updates-later', (e) => {
   setUpd({ type: 'later' });
   return updates.view(upd);
 });
-ipcMain.handle('cortex:updates-download', async (e) => {
-  if (!fromApp(e) || !updater || !upd || !updates.canDownload(upd)) return false;
+ipcMain.handle('cortex:updates-download', (e) => (fromApp(e) ? downloadUpd() : false));
+async function downloadUpd() {
+  if (!updater || !upd || !updates.canDownload(upd)) return false;
   if (upd.phase === 'checking') await checking; // a check every 6 h is under way: the click waits for its answer
   if (upd.phase !== 'available') return false; // nothing newer after all, or already downloading (a second click)
   setUpd({ type: 'download' });
   try { await updater.downloadUpdate(); } catch (err) { if (upd.phase === 'downloading') setUpd({ type: 'error', error: err }); }
   return true;
-});
-ipcMain.handle('cortex:updates-install', (e) => {
-  if (!fromApp(e) || !updater || upd.phase !== 'downloaded') return false;
+}
+ipcMain.handle('cortex:updates-install', (e) => (fromApp(e) ? installUpd() : false));
+async function installUpd() {
+  if (!updater || !upd || !updates.canInstall(upd)) return false;
+  setUpd({ type: 'restart' });
+  if (updDialog) updDialog.abort();
+  if (win) showMain(); // hidden near the clock: a question about a document must be seen
+  if (win && !await saveOpen()) { setUpd({ type: 'held', why: 'save' }); return false; } // nothing installed
+  if (!upd.restarting) return false; // stopped meanwhile
   installing = true;
-  if (win) win.close(); // the page writes what waits; « Rester » keeps Cortex open and installs nothing
+  if (win) win.close(); // the page writes what still waits; « Rester » keeps Cortex open and installs nothing
   else updater.quitAndInstall(true, true);
   return true;
-});
+}
+// what is open is written by the page itself, this PC's or the server's (leaveCurrent of public/app/editor.js: a note, a
+// Word document, a drawing…): false when a document could not be. A page without it (the sign-in) has nothing to write.
+async function saveOpen() {
+  let timer;
+  const late = new Promise((r) => { timer = setTimeout(() => r(false), 120e3); }); // no answer: Cortex stays
+  const asked = win.webContents.executeJavaScript("typeof leaveCurrent === 'function' ? Promise.resolve(leaveCurrent()).then((ok) => ok !== false) : true").catch(() => true); // beforeunload still guards
+  try { return await Promise.race([asked, late]); } finally { clearTimeout(timer); }
+}
 
 // ---------- the icon near the clock and the quick capture (lib/tray.js decides, tested without Electron) ----------
 // Closing the window hides it: the server, the reminders of the page and the shortcut go on, until « Quitter Cortex »
@@ -409,21 +476,33 @@ function createTray() {
   tray.on('double-click', showMain);
   // the menu is made at each right click: the state of the reminders as the server has it now
   tray.on('right-click', async () => {
-    let remindersOn = null;
-    try { remindersOn = Boolean((await srvApi('/api/reminders')).settings.on); } catch { /* the server starts: the line is left out */ }
-    if (tray) tray.popUpContextMenu(trayMenu(remindersOn));
+    let on = null; let note = null;
+    if (brainUrl()) { // the window is for the server's Cortex: its reminders, as it answers now (what is known, if it is slow)
+      await Promise.race([remApp.refresh(), new Promise((r) => setTimeout(r, 2500))]);
+      const m = remApp.menu();
+      if (m && m.note) note = m; else if (m) on = m.on;
+    } else {
+      try { on = Boolean((await srvApi('/api/reminders')).settings.on); } catch { /* the server starts: the line is left out */ }
+    }
+    if (tray) tray.popUpContextMenu(trayMenu(on, note));
   });
 }
-function trayMenu(remindersOn) {
+function trayMenu(remindersOn, remindersNote = null) {
   const run = {
     open: showMain,
     capture: openCapture,
+    relay: openRelay,
+    update: () => openUpd(),
     'new-note': () => { showMain(); runInPage("document.querySelector('#btnNew').click()"); },
-    reminders: (item) => srvApi('/api/reminders/settings', { on: item.checked }).catch((err) => log('reminders', err.message)),
+    reminders: (item) => (brainUrl() ? remApp.setOn(item.checked) : srvApi('/api/reminders/settings', { on: item.checked })).catch((err) => {
+      log('reminders', err.message);
+      notifyKept({ title: 'Rappels inchangés', body: err.message }, null);
+    }),
+    'reminders-note': () => { showMain(); loadMain(); }, // the page of the server again: it asks to sign in
     quit: () => { quitting = true; app.quit(); },
   };
-  return Menu.buildFromTemplate(TrayLogic.menuTemplate({ shortcut: shortcutOk ? traySettings().shortcut : '', remindersOn, ready: Boolean(srv) })
-    .map((it) => (it.id ? { ...it, click: (item) => run[it.id](item) } : it)));
+  return Menu.buildFromTemplate(TrayLogic.menuTemplate({ shortcut: shortcutOk ? traySettings().shortcut : '', remindersOn, remindersNote, ready: Boolean(srv), relay: relayHere(), update: updates.appItemOf(upd), settings: traySettingsItem() })
+    .map((it) => (run[it.id] ? { ...it, click: (item) => run[it.id](item) } : it)));
 }
 
 // the global shortcut: registered again at each change; false when another application has it
@@ -477,11 +556,23 @@ ipcMain.handle('cortex:capture-close', (e) => {
   capWin.hide();
   return true;
 });
+// the window is for the server's Cortex: the line is written there, never on this PC instead (OneDrive would bring it
+// minutes later, or in a conflict copy). Put away meanwhile (a click elsewhere): a failure is said by a notification.
+ipcMain.handle('cortex:capture-save', async (e, line) => {
+  if (!fromCapture(e)) return { ok: false, error: 'Saisie refusée.' };
+  if (!brainUrl()) return { here: true };
+  const r = await sendCapture(line || {}, brainAsk);
+  if (!r.ok && capWin && !capWin.isDestroyed() && !capWin.isVisible()) notifyKept({ title: 'Saisie rapide : pas encore ajouté', body: r.error }, openCapture);
+  return r;
+});
 // saved: the window goes away; the main window, if on screen, says it in a toast
 ipcMain.handle('cortex:capture-done', (e, message) => {
   if (!fromCapture(e)) return false;
   capWin.hide();
-  if (win && win.isVisible() && typeof message === 'string' && message) runInPage(`typeof toast === 'function' && toast(${JSON.stringify(message.slice(0, 300))})`);
+  if (win && win.isVisible() && typeof message === 'string' && message) {
+    const there = brainUrl() && !isBrain(win.webContents.getURL()) ? ' (sur le Cortex du serveur)' : ''; // the window fell back to this PC's Cortex: the line is not on its page
+    runInPage(`typeof toast === 'function' && toast(${JSON.stringify(message.slice(0, 300) + there)})`);
+  }
   return true;
 });
 
@@ -494,19 +585,66 @@ function trayView() {
   }
   return TrayLogic.view(traySettings(), { registered: shortcutOk, trayReady: Boolean(tray), mode, platform: process.platform, loginState });
 }
-ipcMain.handle('cortex:tray-state', (e) => (fromApp(e) ? trayView() : null));
-ipcMain.handle('cortex:tray-set', (e, patch) => {
-  if (!fromApp(e)) return null;
+function applyLogin(login) {
+  const item = TrayLogic.loginItem({ login, mode: appMode(), platform: process.platform, exe: process.execPath });
+  if (item) { try { app.setLoginItemSettings(item); } catch (err) { log('login item', err.message); } }
+}
+// a change of Réglages or of a menu: checked, written, applied, and the menu Fichier drawn again
+function setTray(patch) {
   let next;
   try { next = TrayLogic.validate(patch, readConfig().tray); } catch (err) { return { ...trayView(), error: err.message }; }
   const before = traySettings();
   writeTray({ keep: next.keep, login: next.login, shortcut: next.shortcut });
   if (next.shortcut !== before.shortcut) applyShortcut();
-  if (next.login !== before.login) {
-    const item = TrayLogic.loginItem({ login: next.login, mode: appMode(), platform: process.platform, exe: process.execPath });
-    if (item) { try { app.setLoginItemSettings(item); } catch (err) { log('login item', err.message); } }
-  }
+  if (next.login !== before.login) applyLogin(next.login);
+  buildMenu();
   return trayView();
+}
+// the same settings in the menu of the icon and in Fichier: the window may show the server's page, whose Réglages
+// cannot have them (preload.js gives it no bridge)
+function traySettingsItem() {
+  const wire = ({ patch, submenu, ...it }) => ({
+    ...it, ...(submenu ? { submenu: submenu.map(wire) } : {}),
+    ...(patch ? { click: () => { if (setTray(patch).shortcutTaken && 'shortcut' in patch) askShortcut(); } } : {}),
+  });
+  return wire(TrayLogic.settingsItem(trayView()));
+}
+// the shortcut belongs to another application: a notification, once; its click offers the other ones
+let takenNotif = null; // kept: a collected Notification loses its click
+function noticeTaken() {
+  const n = TrayLogic.takenNotice(trayView(), readConfig().tray);
+  if (!n) return;
+  try {
+    takenNotif = new Notification({ title: n.title, body: n.body, icon: ICON });
+    takenNotif.on('click', () => askShortcut());
+    takenNotif.show();
+    writeTray({ takenSaid: traySettings().shortcut });
+  } catch (err) { log('notice', err.message); }
+}
+let shortcutAsking = false; // one dialog at a time
+async function askShortcut() {
+  if (shortcutAsking) return;
+  shortcutAsking = true;
+  try {
+    const tried = [];
+    for (let v = trayView(); v.shortcutTaken; v = trayView()) { // the one chosen may be taken too: asked again
+      tried.push(v.shortcut);
+      writeTray({ takenSaid: v.shortcut });
+      const d = TrayLogic.shortcutDialog(v, tried);
+      showMain();
+      const r = await dialog.showMessageBox(win, { type: 'warning', title: 'Saisie rapide', noLink: true, message: d.message, detail: d.detail, buttons: d.buttons, defaultId: 0, cancelId: d.cancelId });
+      const value = d.values[r.response];
+      if (value === null || value === undefined) return;
+      setTray({ shortcut: value });
+    }
+  } finally { shortcutAsking = false; }
+}
+ipcMain.handle('cortex:tray-state', (e) => (fromApp(e) ? trayView() : null));
+ipcMain.handle('cortex:tray-set', (e, patch) => {
+  if (!fromApp(e)) return null;
+  const v = setTray(patch);
+  if (v.shortcutTaken) writeTray({ takenSaid: v.shortcut }); // Réglages says it
+  return v;
 });
 
 function mcpCommand() {
@@ -516,6 +654,222 @@ function mcpCommand() {
   return `claude mcp add cortex-brain -s user -- node "${mcp}" --vault "${currentVault()}"`;
 }
 
+// ---------- the reminders when the window shows the server's Cortex (lib/reminders-app.js decides) ----------
+// The page of the server shows none (no bridge, no permission, maybe closed): the application asks the server with the
+// session of the window (its cookie stays in Chromium's store, sent to that server only) and notifies by itself.
+async function brainAsk(p, body, ms = 20000) {
+  const origin = brainUrl();
+  if (!origin) throw new Error('Pas de serveur');
+  const opt = body === undefined ? {} : { method: 'POST', headers: { 'X-Cortex': '1', 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
+  const r = await session.defaultSession.fetch(origin + p, { ...opt, credentials: 'include', redirect: 'manual', cache: 'no-store', signal: AbortSignal.timeout(ms) });
+  return { status: r.status, json: await r.json().catch(() => null) };
+}
+const keptNotifs = []; // a collected Notification loses its click
+function notifyKept({ title, body }, onClick) {
+  try {
+    const n = new Notification({ title, body, icon: ICON });
+    if (onClick) n.on('click', onClick);
+    n.show();
+    keptNotifs.push(n);
+    if (keptNotifs.length > 20) keptNotifs.shift();
+  } catch (err) { log('notice', err.message); }
+}
+const remApp = new RemindersApp({
+  ask: brainAsk,
+  claim: async (id) => (await srvApi('/api/reminders/shown', { id })).first !== false, // the list of this PC, shared with its own pages
+  show: (r) => notifyKept(r, () => {
+    showMain();
+    if (win && isBrain(win.webContents.getURL())) runInPage(`typeof openReminder === 'function' && openReminder(${JSON.stringify(r.target)})`);
+    else loadMain();
+  }),
+  tell: (n) => notifyKept(n, () => { showMain(); loadMain(); }),
+  memory: { get: () => readConfig().reminders, set: (patch) => writeConfig({ reminders: { ...(readConfig().reminders || {}), ...patch } }) },
+  origin: () => brainUrl(),
+  log,
+});
+
+// ---------- the copies of this PC (lib/relay-app.js decides, lib/relay-client.js sends, lib/relay.js receives) ----------
+// A PC that opens the server's Cortex can send it what only this PC has: the OneDrive of an organisation, the mails of
+// its classic Outlook. The user ticks them once in the « Copies de ce PC » window; the application then copies while
+// it runs, with a relay token of this PC (kept encrypted in config.json, never given to a page, only good for the
+// copies). Windows only.
+const RELAY_PAGE = '/relay.html';
+const RELAY_SIZE = { width: 560, height: 420 };
+const relayHere = () => process.platform === 'win32' && Boolean(brainUrl());
+const relaySettings = () => RelayApp.settingsOf(readConfig().relay);
+const writeRelay = (patch) => writeConfig({ relay: { ...(readConfig().relay || {}), ...patch } });
+const relayView = (s) => ({ ...s, token: undefined, origin: undefined, active: Boolean(s.token && (s.onedrive.length || s.outlook.length)) });
+const relayDir = () => path.join(require('os').homedir(), '.cortex', 'outlook-pc'); // the same folder as the old scripts: their state goes on
+const relayLast = { start: Date.now(), onedrive: 0, outlook: 0 };
+const relayNotes = {}; // 'onedrive:<org>' | 'outlook' -> { at, ok, detail }: the last pass, for the window
+const relayBusy = { onedrive: false, outlook: false };
+let relayOffered = false;
+function relayToken() {
+  const enc = relaySettings().token;
+  if (!enc || !safeStorage.isEncryptionAvailable()) return null;
+  try { return safeStorage.decryptString(Buffer.from(enc, 'base64')); } catch { return null; }
+}
+const pcId = async () => (await srvApi('/api/machines')).me.id;
+const pcName = () => require('os').hostname(); // the name of the PC in Windows: renamed there, renamed in Cortex
+
+// A request of the user's own session on the server, made by the server's page in the main window: its cookie never
+// leaves that page. Only for what the user decides (is this PC known, enroll, stop); the copies use the token.
+async function brainApi(p, body) {
+  if (!win || !brainOn || !isBrain(win.webContents.getURL())) throw new Error('Ouvre ton Cortex dans la fenêtre principale, puis réessaie.');
+  const opt = body === undefined ? { headers: { 'X-Cortex': '1' } } : { method: 'POST', headers: { 'X-Cortex': '1', 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
+  return win.webContents.executeJavaScript(`fetch(${JSON.stringify(p)}, ${JSON.stringify(opt)}).then(async (r) => ({ status: r.status, json: await r.json().catch(() => null) }))`);
+}
+const outlookInstalled = () => new Promise((resolve) => {
+  if (process.platform !== 'win32') return resolve(false);
+  const { REG } = require('../lib/win-tools');
+  require('child_process').execFile(REG, ['query', 'HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\\OUTLOOK.EXE', '/ve'], { windowsHide: true, timeout: 15000 }, (err) => resolve(!err));
+});
+// what this PC has: its OneDrive folders of an organisation, the mailboxes of its Outlook when it is open
+async function relayFind({ probe = true } = {}) {
+  const installed = await outlookInstalled();
+  const found = RelayClient.detect({ outlookInstalled: installed });
+  const seen = installed && probe ? await RelayClient.outlookRunner({ dir: relayDir() })('Probe') : null;
+  return { onedrive: found.onedrive, outlook: RelayApp.outlookSeen({ installed, probe: seen }) };
+}
+async function relayState() {
+  const found = await relayFind();
+  let signedIn = false; let receives = true;
+  try {
+    const r = await brainApi('/api/relay/pcs');
+    signedIn = r.status === 200; receives = r.status !== 404;
+    // a mailbox Cortex already reads by another account (Gmail, Microsoft…): not ticked by default
+    if (signedIn) found.outlook.known = [].concat((await brainApi('/api/accounts')).json || []).filter((a) => a && a.user && a.type !== 'outlookpc').map((a) => String(a.user).toLowerCase());
+  } catch { /* the main window is not on the server's page */ }
+  return {
+    pc: pcName(), signedIn, receives, found: { onedrive: found.onedrive.map((o) => ({ org: o.org })), outlook: found.outlook },
+    settings: relayView(relaySettings()), last: relayNotes, canLogin: appMode() === 'installed', startsWithWindows: traySettings().login,
+  };
+}
+function removeOldTasks(names) {
+  if (process.platform !== 'win32') return;
+  const { system32 } = require('../lib/win-tools');
+  for (const name of names) require('child_process').execFile(system32('schtasks.exe'), ['/Delete', '/TN', name, '/F'], { windowsHide: true, timeout: 20000 }, (err) => log('old task', name, err ? 'not removed (absent?)' : 'removed'));
+}
+// the server no longer wants this PC (stopped in « Mes PC », token refused): the copies stop until « Activer » again
+function relayCut(why) {
+  log('relay cut:', why);
+  writeRelay({ token: null });
+}
+async function relayStop() {
+  const had = Boolean(relaySettings().token);
+  writeRelay({ answered: true, origin: brainUrl(), token: null, onedrive: [], outlook: [] });
+  if (had) { try { await brainApi('/api/relay/revoke', { id: await pcId() }); } catch (err) { log('relay revoke', err.message); } }
+}
+async function relaySave(choice) {
+  const origin = brainUrl();
+  if (!origin) throw new Error("Ce PC n'ouvre pas de Cortex sur un serveur.");
+  const found = await relayFind();
+  const pick = RelayApp.choiceOf(choice, { onedrive: found.onedrive, addresses: found.outlook.open ? found.outlook.addresses : relaySettings().outlook });
+  if (!pick.onedrive.length && !pick.outlook.length) { await relayStop(); return { ok: true, message: 'Aucune copie sur ce PC.' }; }
+  const s = relaySettings();
+  if (s.origin !== origin || !relayToken()) {
+    if (!safeStorage.isEncryptionAvailable()) throw new Error('Chiffrement système indisponible : copies non activées.');
+    const r = await brainApi('/api/relay/enroll', { id: await pcId(), name: pcName() });
+    if (r.status === 404) throw new Error('Ce Cortex ne reçoit pas de copies de PC.');
+    if (r.status !== 200 || !r.json || typeof r.json.token !== 'string') throw new Error((r.json && r.json.error) || "Connecte-toi d'abord à ton Cortex dans la fenêtre principale.");
+    writeRelay({ origin, token: safeStorage.encryptString(r.json.token).toString('base64') });
+  }
+  writeRelay({ answered: true, onedrive: pick.onedrive, outlook: pick.outlook });
+  if (appMode() === 'installed' && pick.login !== traySettings().login) { writeTray({ login: pick.login }); applyLogin(pick.login); }
+  removeOldTasks(RelayApp.tasksToRemove(pick));
+  Object.assign(relayLast, { start: 0, onedrive: 0, outlook: 0 }); // a first pass now
+  setTimeout(() => relayTick().catch((err) => log('relay', err.message)), 500);
+  return { ok: true, message: 'Copies activées sur ce PC : le premier passage commence.' };
+}
+// every 30 s: what is due (lib/relay-app.js), one pass of each kind at a time. A long first copy of the files never
+// holds the mails back.
+async function relayTick() {
+  if (quitting || process.platform !== 'win32') return;
+  const s = relaySettings(); const origin = brainUrl();
+  if (!RelayApp.mayUse({ settings: s, brainOn: origin })) return;
+  const due = RelayApp.dueNow({ last: relayLast, now: Date.now() });
+  const kinds = [due.onedrive && s.onedrive.length && !relayBusy.onedrive ? 'onedrive' : null, due.outlook && s.outlook.length && !relayBusy.outlook ? 'outlook' : null].filter(Boolean);
+  if (!kinds.length) return;
+  const token = relayToken();
+  if (!token) return;
+  let refused = false;
+  const call = RelayClient.makeCall({ base: origin, token, fetch: (u, o) => net.fetch(u, o), onRefused: () => { refused = true; } });
+  const before = async () => {
+    const id = await pcId();
+    const hello = await call('POST', '/api/relay/pass', { json: { id, name: pcName(), onedrive: s.onedrive, outlook: s.outlook.length ? { addresses: s.outlook } : null } });
+    if (refused || (hello.json && hello.json.stop)) { relayCut(refused ? 'token refused' : 'stopped in « Mes PC »'); return null; }
+    return hello.status === 200 ? id : null; // the server is busy or away: at the next tick
+  };
+  const note = (key, r) => { relayNotes[key] = { at: Date.now(), ok: r.ok, detail: r.detail }; };
+  try {
+    await RelayApp.runKinds({ busy: relayBusy, kinds, before, run: async (k, id) => {
+      if (k === 'onedrive') {
+        const here = new Map(RelayClient.detect({}).onedrive.map((o) => [o.org, o.path]));
+        for (const org of s.onedrive) {
+          if (here.has(org)) note('onedrive:' + org, await RelayClient.oneDrivePass({ call, id, org, root: here.get(org) }));
+          else { // the folder is gone from this PC (OneDrive signed out): said, nothing removed on the server
+            const r = { ok: false, detail: "le dossier OneDrive n'est plus sur ce PC", files: 0, bytes: 0, skipped: 0 };
+            note('onedrive:' + org, r);
+            await call('POST', '/api/relay/onedrive/done', { json: { id, org, ...r } }).catch(() => {});
+          }
+        }
+        relayLast.onedrive = Date.now();
+      } else {
+        note('outlook', await RelayClient.outlookPass({ call, id, run: RelayClient.outlookRunner({ dir: relayDir() }), dir: relayDir(), only: s.outlook }));
+        relayLast.outlook = Date.now();
+      }
+    } });
+  } finally { if (refused && relayToken() === token) relayCut('token refused'); }
+}
+
+// the window: made when asked for (the icon near the clock, or offered once on a PC that has something to copy)
+function openRelay() {
+  if (!srv) { showMain(); return; }
+  if (relayWin && !relayWin.isDestroyed()) { relayWin.show(); relayWin.focus(); relayWin.loadURL(srv.url + RELAY_PAGE); return; }
+  relayWin = new BrowserWindow({
+    ...RELAY_SIZE, show: false, resizable: false, minimizable: false, maximizable: false, fullscreenable: false,
+    title: 'Copies de ce PC — Cortex', icon: ICON, backgroundColor: Theme.BG[themeNow()], parent: win && win.isVisible() ? win : undefined,
+    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false, devTools: devToolsOn(), preload: path.join(__dirname, 'relay-preload.js') },
+  });
+  relayWin.setMenu(null);
+  relayWin.on('closed', () => { relayWin = null; });
+  relayWin.once('ready-to-show', () => { if (relayWin) relayWin.show(); });
+  relayWin.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  relayWin.webContents.on('will-navigate', (e) => e.preventDefault());
+  relayWin.webContents.on('will-frame-navigate', (e) => { if (!e.isMainFrame) e.preventDefault(); });
+  relayWin.loadURL(srv.url + RELAY_PAGE);
+}
+// offered once per launch, on a PC that has something to copy, when the user is signed in to the server and has not
+// answered yet (« Activer » or « Pas sur ce PC »)
+async function maybeOfferRelay() {
+  if (relayOffered || !relayHere() || !brainOn) return;
+  const s = relaySettings();
+  if (s.answered && s.origin === brainOn) return;
+  let signedIn = false;
+  try { signedIn = (await brainApi('/api/relay/pcs')).status === 200; } catch { /* not on the server's page yet */ }
+  if (!signedIn) return;
+  const found = RelayClient.detect({ outlookInstalled: await outlookInstalled() });
+  if (relayOffered || !RelayApp.shouldOffer({ settings: s, found, brainOn, signedIn })) return;
+  relayOffered = true;
+  openRelay();
+}
+// only the copies page of the copies window
+const fromRelay = (e) => Boolean(srv && relayWin && !relayWin.isDestroyed() && e.sender === relayWin.webContents && e.senderFrame && AppOrigin.isPage(e.senderFrame.url, srv.url, RELAY_PAGE));
+ipcMain.handle('cortex:relay-state', (e) => (fromRelay(e) ? relayState() : null));
+ipcMain.handle('cortex:relay-save', async (e, choice) => {
+  if (!fromRelay(e)) return null;
+  try { return await relaySave(choice); } catch (err) { log('relay save', err.message); return { ok: false, message: err.message }; }
+});
+ipcMain.handle('cortex:relay-refuse', async (e) => {
+  if (!fromRelay(e)) return false;
+  await relayStop();
+  return true;
+});
+ipcMain.handle('cortex:relay-close', (e) => {
+  if (!fromRelay(e)) return false;
+  relayWin.close();
+  return true;
+});
 const runInPage = (js) => win && srv && win.webContents.executeJavaScript(js).catch(() => {});
 const isApp = (url) => Boolean(srv && AppOrigin.isApp(url, srv.url));
 
@@ -570,6 +924,7 @@ function createWindow({ hidden = false } = {}) {
     show: false,
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false, plugins: true, devTools: devToolsOn(), preload: path.join(__dirname, 'preload.js') }, // plugins: built-in PDF viewer
   });
+  win.webContents.setUserAgent(win.webContents.getUserAgent() + ' CortexRappels/1'); // the server's page knows that this application shows the reminders (public/app/reminders.js)
   if (cfg.maximized && !hidden) win.maximize();
   if (!hidden) win.once('ready-to-show', () => win.show()); // started with Windows: only the icon, the page loads behind
   const saveBounds = () => { if (win) writeConfig({ bounds: win.getNormalBounds(), maximized: win.isMaximized() }); };
@@ -602,7 +957,7 @@ function createWindow({ hidden = false } = {}) {
       buttons: ['Rester', 'Quitter sans enregistrer'],
     });
     if (choice === 1) e.preventDefault(); // here preventDefault means: ignore beforeunload and close
-    else if (installing) { installing = false; sendUpd(); } // « Rester »: no update installed now (it still installs when Cortex quits); the band's button comes back
+    else if (installing) { installing = false; setUpd({ type: 'held', why: 'stay' }); } // « Rester »: no update installed now (it still installs when Cortex quits); the band's button comes back
     if (choice !== 1) quitting = false; // « Rester »: Cortex stays, and the next close hides the window again
   });
 
@@ -617,6 +972,8 @@ function createWindow({ hidden = false } = {}) {
     e.preventDefault();
     if (srv && AppOrigin.navigation(url, srv.url) === 'external') shell.openExternal(url);
   });
+  // the server's page is there (after the sign-in too): this PC may have something to copy to it
+  win.webContents.on('did-finish-load', () => { if (isBrain(win.webContents.getURL())) maybeOfferRelay().catch((err) => log('relay offer', err.message)); });
   // a redirect of the window's own page never leaves Cortex either
   win.webContents.on('will-redirect', (e) => { if (e.isMainFrame && !inWindow(e.url)) e.preventDefault(); });
   // the server out of reach (no internet, Tailscale off): this PC's own Cortex instead, said once
@@ -663,6 +1020,8 @@ function buildMenu() {
         { label: 'Afficher le dossier de notes dans l\'Explorateur', click: () => shell.openPath(currentVault()) },
         { label: 'Exporter la note en PDF', accelerator: 'CmdOrCtrl+Shift+P', click: () => runInPage("document.querySelector('#btnPrint').click()") },
         { type: 'separator' },
+        traySettingsItem(), // « Près de l'horloge », also when the window shows the server's page
+        ...(appMode() === 'source' ? [] : [{ label: 'Chercher les mises à jour…', click: () => openUpd({ check: true }) }]), // also when the window shows the server's page
         { role: 'quit', label: 'Quitter' },
       ],
     },
@@ -745,11 +1104,14 @@ if (!app.requestSingleInstanceLock()) {
       if (win) win.setBackgroundColor(Theme.BG[themeNow()]);
       if (capWin && !capWin.isDestroyed()) capWin.setBackgroundColor(Theme.BG[themeNow()]);
     });
-    buildMenu();
     createTray(); // the icon near the clock: closing the window hides it
     applyShortcut(); // Ctrl+Alt+Espace (Réglages): the quick capture from any application
+    buildMenu(); // after both: « Près de l'horloge » says a shortcut taken
+    noticeTaken();
     createWindow({ hidden: TrayLogic.startHidden(process.argv, { trayReady: Boolean(tray) }) }); // splash shows immediately, unless started with Windows
     startUpdates(); // the first check in 30 s
+    setInterval(() => { if (srv) remApp.tick().catch((err) => log('reminders', err.message)); }, 30e3); // the reminders of the server's Cortex
+    setInterval(() => relayTick().catch((err) => log('relay', err.message)), 30e3); // the copies of this PC, when the user turned them on
     try {
       prepareVault(vault, { full: cfg.vault !== vault }); // first start here (or the saved folder was refused): the welcome notes
       await boot(vault);

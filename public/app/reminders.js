@@ -9,8 +9,12 @@
    by itself. Refused or impossible: a discreet toast while the page is on screen. A click brings Cortex to the front and opens the home
    page, or the note of the homework, or the weekly review. Settings: section #prefsReminders of Réglages (settings.json of this PC). */
 'use strict';
+// The page of a server, in the window of the Cortex application of a PC: that application shows the reminders itself
+// (lib/reminders-app.js) and says so in its user agent (electron/main.js); the page only sets them (?app=1).
+const REM_APP = /\bCortexRappels\/1\b/.test(navigator.userAgent);
+const REM_OLD_APP = !REM_APP && /\bElectron\//.test(navigator.userAgent);
 // shown: the ids this page showed (or another page did, said by the server), never shown again by this page
-const remState = { list: [], settings: null, remote: false, timers: [], poll: null, again: null, toasts: [], shown: new Set() };
+const remState = { list: [], settings: null, remote: false, elsewhere: false, timers: [], poll: null, again: null, toasts: [], shown: new Set() };
 const canNotify = () => typeof Notification === 'function' && Notification.permission === 'granted';
 
 async function loadReminders() {
@@ -82,6 +86,9 @@ function startReminders() {
 // ---------- Réglages → Rappels ----------
 const REM_BEFORE = [[0, 'aucun rappel'], [5, '5 min avant'], [10, '10 min avant'], [15, '15 min avant'], [30, '30 min avant'], [60, '1 h avant']];
 function remPermText() {
+  if (remState.elsewhere) return { text: 'Cette fenêtre est faite pour le Cortex de ton serveur : tes rappels viennent de lui et se règlent dans sa page.' };
+  if (remState.remote && REM_APP) return { text: 'L\'application les affiche dans les notifications de Windows, même fenêtre fermée avec son icône près de l\'horloge, tant qu\'elle joint le serveur. Ces réglages valent pour chaque PC dont l\'application ouvre ce Cortex.' };
+  if (remState.remote && REM_OLD_APP) return { text: 'Mets à jour l\'application Cortex de ce PC pour recevoir les rappels ici.' };
   if (remState.remote) return { text: 'Les rappels ne s\'affichent que sur le PC où Cortex tourne : un téléphone ne les reçoit pas.' };
   if (window.cortexApp) return { text: 'Les rappels s\'affichent dans les notifications de Windows, tant que Cortex tourne : fenêtre ouverte, réduite, ou fermée avec son icône près de l\'horloge.' };
   if (typeof Notification !== 'function') return { text: 'Ce navigateur n\'affiche pas de notifications : les rappels apparaissent en bas de la page quand elle est à l\'écran.' };
@@ -91,9 +98,10 @@ function remPermText() {
 }
 onPrefsOpen('#prefsReminders', async (section) => {
   const r = await api('/api/reminders');
-  remState.settings = r.settings; remState.remote = Boolean(r.remote);
+  remState.settings = r.settings; remState.remote = Boolean(r.remote); remState.elsewhere = Boolean(r.elsewhere);
+  const locked = remState.elsewhere || (remState.remote && !REM_APP); // set elsewhere
   section.innerHTML = `<h4 id="remTitle">Rappels</h4>
-    <p class="prefs-help">Cortex te prévient sans que tu ouvres l'accueil : un rendez-vous qui approche, ta journée chaque matin, la veille d'un contrôle, le bilan de ta semaine. Il ne fait que lire ton agenda et tes tâches ; rien ne quitte ce PC.</p>
+    <p class="prefs-help">Cortex te prévient sans que tu ouvres l'accueil : un rendez-vous qui approche, ta journée chaque matin, la veille d'un contrôle, le bilan de ta semaine. Il ne fait que lire ton agenda et tes tâches ; ${remState.remote ? 'ils ne vont que du serveur à tes PC' : 'rien ne quitte ce PC'}.</p>
     <div class="prefs-row"><label><input type="checkbox" id="remOn"> Me prévenir</label></div>
     <div id="remOpts">
       <div class="prefs-row"><label>Rendez-vous de l'agenda <select id="remBefore">${REM_BEFORE.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select></label>
@@ -108,13 +116,14 @@ onPrefsOpen('#prefsReminders', async (section) => {
     $('#remOn').checked = s.on; $('#remBefore').value = String(s.before); $('#remLessons').checked = s.lessons;
     $('#remMorning').checked = s.morning; $('#remMorningAt').value = s.morningAt; $('#remEve').checked = s.eve; $('#remEveAt').value = s.eveAt;
     $('#remWeekly').checked = s.weekly; $('#remWeeklyAt').value = s.weeklyAt;
-    const off = remState.remote || !s.on;
-    $('#remOn').disabled = remState.remote;
+    const off = locked || !s.on;
+    $('#remOn').disabled = locked;
     for (const el of $$('#remOpts input, #remOpts select')) el.disabled = off;
     if (!off) { $('#remLessons').disabled = !s.before; $('#remMorningAt').disabled = !s.morning; $('#remEveAt').disabled = !s.eve; $('#remWeeklyAt').disabled = !s.weekly; }
     const p = remPermText();
     $('#remPerm').textContent = p.text;
     $('#remAllow').classList.toggle('hidden', !p.allow);
+    $('#remTry').classList.toggle('hidden', remState.remote || remState.elsewhere); // nothing shown by this page
   };
   fill(r.settings);
   const save = async () => {
@@ -125,9 +134,9 @@ onPrefsOpen('#prefsReminders', async (section) => {
       weekly: $('#remWeekly').checked, weeklyAt: $('#remWeeklyAt').value || remState.settings.weeklyAt,
     };
     try {
-      const out = await api('/api/reminders/settings', { method: 'POST', body: want });
+      const out = await api('/api/reminders/settings' + (remState.remote ? '?app=1' : ''), { method: 'POST', body: want });
       remState.settings = out.settings;
-      remState.list = out.reminders || [];
+      remState.list = remState.remote ? [] : out.reminders || []; // the application shows those of a server
       scheduleReminders();
       fill(out.settings);
     } catch (e) { toastError(e); fill(remState.settings); }

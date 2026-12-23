@@ -23,6 +23,8 @@
   const plural = (n, one, many = one + 's') => `${n} ${n > 1 ? many : one}`;
   // the line of the home page: what is waiting today (the due ones and the new ones of the day)
   const countText = (n) => (n ? `${plural(n, 'fiche')} à revoir aujourd'hui` : "Rien à revoir aujourd'hui");
+  // the decks set aside (« Mettre de côté »: no longer proposed, until « Reprendre »), said under the list
+  const asideText = (n) => `${plural(n, 'paquet')} mis de côté`;
   // (new cards left for tomorrow: the day's limit of new cards is reached)
   function deckLine(d) {
     const parts = [];
@@ -58,7 +60,7 @@
     });
     return root.neutralizeRemote(html);
   }
-  const api = { GRADES, inDays, countText, deckLine, summary, toHtml };
+  const api = { GRADES, inDays, countText, asideText, deckLine, summary, toHtml };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.CortexFlash = api;
 })(typeof window !== 'undefined' ? window : globalThis);

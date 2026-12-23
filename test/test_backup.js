@@ -29,6 +29,7 @@ const { Backup, restore } = require(repo + '/lib/backup');
   assert.ok(!raw.includes(Buffer.from('secrète')) && !raw.includes(Buffer.from('seen')), 'chiffrée');
   assert.ok(fs.existsSync(path.join(dest, 'master-key.json')), 'la clé enveloppée à côté');
   assert.strictEqual(b.status().latest, '2026-12-15');
+  assert.ok(Math.abs(b.status().latestAt - fs.statSync(path.join(dest, '2026-12-15.cortexbak')).mtimeMs) < 1, 'la date du dernier fichier, pour le carnet de santé après un redémarrage');
 
   // restaurer sur une VM neuve : le mot de passe ouvre la clé gardée à côté
   const fresh = path.join(base, 'neuve');

@@ -361,7 +361,7 @@ function renderActions() {
   for (const a of state.actions) if (!counting.has(a.id)) log.insertAdjacentHTML('beforeend', cardHtml(a));
   stick(true);
 }
-const post = (url, body) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Cortex': '1' }, body: JSON.stringify(body) }).then(async (r) => { const j = await r.json().catch(() => ({})); if (!r.ok) throw Object.assign(new Error(j.error || r.statusText), { status: r.status }); return j; });
+const post = (url, body) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Cortex': '1' }, body: JSON.stringify(body) }).then(async (r) => { const j = await r.json().catch(() => ({})); if (!r.ok) throw Object.assign(new Error(j.error || r.statusText), { status: r.status, data: j }); return j; });
 // « Envoyer » laisse quelques secondes pour annuler ; un destinataire à qui l'on n'a jamais écrit demande un second appui
 function sendCard(card, a, b) {
   const reset = () => { clearInterval(card._tick); delete card.dataset.sending; b.textContent = 'Envoyer'; b.classList.remove('wait'); };
@@ -480,6 +480,7 @@ const day = $('#day');
 let dayRows = [];
 let dayExams = []; // the tests on screen, by data-plan / data-quiz / data-cards
 let dayDecks = []; // the decks of flashcards on screen, by data-deck
+let dayAside = []; // the decks set aside, by data-fc-back
 const lessonsOpen = new Set(); // the days whose lessons are shown, kept when the view is drawn again
 const submit = (text) => (state.view === 'day' ? addTask(text) : state.view === 'notes' ? (isLink(text) ? keepPage(text) : capture(text)) : send(text));
 // what the box at the bottom does in each view: [placeholder, its name, the button, the button's name, the mic's name]
@@ -505,6 +506,7 @@ function setView(v) {
   closeConvs();
   closeReview();
   state.view = VIEWS.includes(v) ? v : 'chat';
+  if (state.view !== 'day') added.close();
   store.set('cortexView', state.view);
   // « Aujourd'hui » and « Notes » sit above the assistant: the phone's back gesture comes back to it
   if (state.view === 'chat') dropLayer('view'); else openLayer('view', () => setView('chat'));
@@ -567,9 +569,14 @@ async function loadMonth() {
   drawMonth();
 }
 async function loadDay() {
+  // une carte de Mes Dépenses en cours de saisie n'est pas redessinée sous les doigts de l'utilisateur
+  if (document.activeElement?.closest?.('.sp-card') && day.contains(document.activeElement)) return;
   const td = T.ymd(new Date());
   let d;
   const accounts = fetch('/api/accounts', { headers: { 'X-Cortex': '1' } }).then((r) => (r.ok ? r.json() : [])).catch(() => []);
+  // Mes Dépenses (lib/spending.js) : les dépenses des mails, ajoutées au clic
+  const spend = fetch('/api/spending', { headers: { 'X-Cortex': '1' } }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  const shared = fetch('/api/tricount', { headers: { 'X-Cortex': '1' } }).then((r) => (r.ok ? r.json() : null)).catch(() => null); // Tricount (lib/tricount-cards.js)
   try {
     const r = await fetch('/api/dashboard?days=7&from=' + td, { headers: { 'X-Cortex': '1' } });
     d = await r.json().catch(() => ({}));
@@ -611,6 +618,8 @@ async function loadDay() {
   const ferie = holidays.get(td);
   html += `<p class="sum">${ferie ? `<span class="hol">Férié · ${esc(ferie)}</span> · ` : ''}${[late.length ? `${late.length} en retard` : '', dueToday ? `${dueToday} à faire aujourd'hui` : ''].filter(Boolean).join(' · ') || (open.length ? `${open.length} tâche${open.length > 1 ? 's' : ''} en attente` : 'Rien à faire pour l\'instant')}</p>`;
   html += warnings(await accounts);
+  const money = await spend;
+  if (money?.account?.connected) html += '<button type="button" class="dmbtn" data-spend-add aria-haspopup="dialog">Ajouter une dépense</button>';
   // Sunday and Monday morning: the weekly review (lib/weekly.js), shown in the conversation on a « Note » card
   if (now.getDay() === 0 || (now.getDay() === 1 && now.getHours() < 12)) {
     html += '<div class="drow fcd"><span class="tx">Bilan de la semaine<small>Ce que tu as fait, ce qui reste, ce qui vient</small></span><button type="button" data-weekly>Voir</button></div>';
@@ -627,10 +636,15 @@ async function loadDay() {
   // the flashcards of the notes (#flashcards, lib/flashcards.js): what waits today, deck by deck
   const fc = d.flashcards;
   dayDecks = fc?.decks || [];
-  if (dayDecks.length) {
+  dayAside = fc?.aside || []; // set aside on the home page of the PC: not proposed here either, « Reprendre » brings one back
+  if (dayDecks.length || dayAside.length) {
     html += `<h3>Révisions</h3><p class="dnote fcsum">${esc(F.countText(fc.due + fc.fresh))}</p>` + dayDecks.map((k, i) => `<div class="drow fcd"><span class="tx">${esc(k.name)}<small>${esc(F.deckLine(k))}</small></span>`
       + `<button type="button" data-deck="${i}"${k.due + k.fresh ? '' : ' disabled'}>Réviser</button></div>`).join('');
+    if (dayAside.length) {
+      html += `<p class="dnote fcaside">${esc(F.asideText(dayAside.length))} : ` + dayAside.map((k, i) => `${esc(k.name)} · <button type="button" data-fc-back="${i}" aria-label="Reprendre le paquet ${esc(k.name)}">Reprendre</button>`).join(', ') + '</p>';
+    }
   }
+  html += spendHtml(money) + tricountHtml(await shared);
   if (late.length) html += '<h3 class="late">En retard</h3>' + late.map((t) => task(t, { due: true })).join('');
   let last = td;
   for (let i = 0; i < 7; i++) {
@@ -655,19 +669,123 @@ async function loadDay() {
   const top = day.scrollTop;
   day.innerHTML = html;
   day.scrollTop = top;
+  markDay();
 }
 async function addTask(text) {
   text = String(text || '').trim();
   if (!text || state.adding) return;
   state.adding = true;
+  const was = q.value;
   try {
     const { task } = await post('/api/tasks', { quick: text });
-    q.value = ''; grow();
-    toast(`Ajouté dans ${task.noteTitle || task.note}${task.subject ? ' · ' + task.subject : ''}${task.due ? ' · ' + T.dueLabel(task.due).toLowerCase() : ''}`, 3200);
-    loadDay();
-  } catch (e) { toast(said(e).message, 5000); }
+    if (q.value === was) { q.value = ''; grow(); } // else the next one is being typed: it stays
+    dayFresh = { note: task.note, line: task.line, raw: task.raw, until: Date.now() + 30000 };
+    tellAdded('done', window.CortexAdded.task(task), async () => {
+      try { await post('/api/tasks/remove', { note: task.note, line: task.line, raw: task.raw }); } catch (e) {
+        throw Object.assign(new Error(e.status === 409 ? 'La tâche a changé entre-temps : elle reste dans ta liste.' : said(e).message), { status: e.status });
+      }
+      if (state.view === 'day') loadDay();
+    });
+    if (state.view === 'day') loadDay();
+  } catch (e) { tellAdded('fail', window.CortexAdded.failure(Object.assign(new Error(said(e).message), { status: e.status, data: e.data }))); }
   state.adding = false;
 }
+// what the box just added, above it (public/added.js); another view meanwhile: said by the toast
+const added = window.CortexAdded.mount($('#dadded'), { say: (t) => toast(t, 6000) });
+let dayFresh = null; // the task just added, marked in the list for a moment
+function tellAdded(kind, v, undo) {
+  if (state.view === 'day') return added[kind](v, undo);
+  toast([v.head, v.title, ...v.lines].filter(Boolean).join(' · '), 8000);
+}
+function markDay() {
+  if (!dayFresh || Date.now() > dayFresh.until) { dayFresh = null; return; }
+  const f = dayFresh;
+  const row = [...day.querySelectorAll('.drow')].find((r) => { const c = r.querySelector('input[data-i]'); const t = c && dayRows[c.dataset.i]; return t && t.note === f.note && t.line === f.line && t.raw === f.raw; });
+  if (!row) return;
+  row.classList.add('fresh-add');
+  if (!f.seen) { f.seen = true; row.scrollIntoView({ block: 'nearest' }); setTimeout(() => { if (dayFresh === f) dayFresh = null; for (const r of day.querySelectorAll('.fresh-add')) r.classList.remove('fresh-add'); }, 4000); }
+}
+// ---------- Mes Dépenses : les cartes des dépenses des mails (public/spending-view.js, lib/routes/spending.js) ----------
+let daySpend = null;
+let spendAll = false;
+const SPEND_PHONE = 3;
+function spendHtml(d) {
+  daySpend = d && d.account?.connected ? d : null;
+  if (!daySpend || (!d.cards.length && !d.likely.length && !d.error)) return '';
+  const S = window.CortexSpending;
+  const shown = spendAll ? d.cards : d.cards.slice(0, SPEND_PHONE);
+  return `<h3>Dépenses à ajouter</h3>${d.error || d.account.error ? `<p class="dnote">${esc(d.error || d.account.error)}</p>` : ''}`
+    + `<div class="sp-list">${shown.map((c) => S.cardHtml(c, d, { phone: true })).join('')}</div>`
+    + (d.cards.length > shown.length ? `<button type="button" class="dmbtn" data-spall>Voir les ${d.cards.length - shown.length} autres</button>` : '')
+    + (d.likely.length ? `<details class="sp-likely"><summary>Probablement déjà dans Mes Dépenses (${d.likely.length})</summary><div class="sp-list">${d.likely.map((c) => S.cardHtml(c, d, { phone: true })).join('')}</div></details>` : '');
+}
+// celles de Tricount : les mêmes cartes ; brancher un tricount se fait dans Comptes
+let dayTri = null;
+function tricountHtml(d) {
+  dayTri = d && d.account?.connected && d.lists.length ? d : null;
+  if (!dayTri) return '';
+  const S = window.CortexSpending;
+  const err = d.stopped?.message || d.error || d.lists.find((l) => l.error)?.error;
+  const cards = (list) => `<div class="sp-list">${list.map((c) => S.cardHtml(c, d, { phone: true })).join('')}</div>`;
+  const more = (title, list) => (list.length ? `<details class="sp-likely"><summary>${title} (${list.length})</summary>${cards(list)}</details>` : '');
+  const body = (err ? `<p class="dnote">${esc(err)}</p>` : '') + d.changes.map(S.changeHtml).join('') + (d.cards.length ? cards(d.cards) : '')
+    + more('Probablement déjà dans Mes Dépenses', d.likely) + more('Remboursements et montants à vérifier', d.apart);
+  return body && `<h3>Dépenses de Tricount</h3>${body}`;
+}
+window.CortexSpending.wire(day, () => dayTri || daySpend || {}); // les deux listes portent les mêmes catégories et budgets
+// « Ajouter une dépense » : tapée à la main, avec la photo du ticket (public/spend-add.js) ; une saisie pas partie reste
+const spendBox = $('#spendBox');
+let spendAdd = null;
+function spendShow() { spendBox.hidden = false; openLayer('spend', spendClose); }
+function spendClose() { if (spendBox.hidden) return; spendBox.hidden = true; dropLayer('spend'); }
+function spendOpen() {
+  spendAdd = spendAdd || window.CortexSpendAdd.mount($('#spendBody'), {
+    phone: true, get: (p) => getJson(p, { headers: { 'X-Cortex': '1' } }), post, say: (e) => said(e).message,
+    toast, shrink: shrinkPhoto, show: spendShow, close: spendClose, changed: () => { navigator.vibrate?.(18); loadDay(); },
+  });
+  spendShow();
+  spendAdd.open();
+}
+$('#spendClose').addEventListener('click', spendClose);
+day.addEventListener('submit', async (e) => {
+  const form = e.target.closest('.sp-card');
+  if (!form) return;
+  e.preventDefault();
+  const btn = form.querySelector('[type=submit]');
+  btn.disabled = true;
+  const f = window.CortexSpending.fields(form);
+  try {
+    await post(form.dataset.spFrom === 'tricount' ? '/api/tricount/send' : '/api/spending/send', f);
+    toast(`« ${f.desc} » ajoutée à Mes Dépenses`, 3000);
+    navigator.vibrate?.(18);
+    document.activeElement?.blur();
+    loadDay();
+  } catch (err) {
+    btn.disabled = false;
+    toast(said(err).message, 5000);
+    if (err.data?.maybe?.length && form.isConnected) window.CortexSpending.showMaybe(form, err.data.maybe);
+  }
+});
+day.addEventListener('click', async (e) => {
+  if (e.target.closest('[data-spend-add]')) { spendOpen(); return; }
+  if (e.target.closest('[data-spall]')) { spendAll = true; loadDay(); return; }
+  const seen = e.target.closest('[data-sp-seen]');
+  const form = e.target.closest('.sp-card');
+  if (!form && !seen) return;
+  const key = seen ? seen.dataset.spSeen : form.dataset.sp;
+  const from = form?.dataset.spFrom === 'tricount' ? '/api/tricount/' : '/api/spending/';
+  const act = seen ? ['/api/tricount/seen', { key }, 'Vu'] : e.target.closest('[data-sp-ignore]') ? [from + 'ignore', { key }, 'Dépense ignorée']
+    : e.target.closest('[data-sp-same]') ? [from + 'same', { key, remoteId: e.target.closest('[data-sp-same]').dataset.spSame }, 'Notée comme déjà dans Mes Dépenses']
+      : e.target.closest('[data-sp-read]') ? ['/api/spending/read', { key }, null] : null;
+  if (!act) return;
+  e.target.closest('button').disabled = true;
+  try {
+    const r = await post(act[0], act[1]);
+    toast(act[2] || (r.amount == null ? 'Pas de montant trouvé dans le PDF : tape-le' : 'Montant lu dans le PDF'), 3000);
+  } catch (err) { toast(said(err).message, 5000); }
+  document.activeElement?.blur();
+  loadDay();
+});
 day.addEventListener('change', async (e) => {
   const t = dayRows[e.target.dataset?.i];
   if (!t) return;
@@ -723,6 +841,15 @@ day.addEventListener('click', async (e) => {
   }
   const deck = e.target.closest('[data-deck]');
   if (deck) { const k = dayDecks[deck.dataset.deck]; if (k) openReview(k.key, k.name); return; }
+  const fback = e.target.closest('[data-fc-back]');
+  if (fback) { // a deck set aside, taken back (POST /api/flashcards/aside): proposed again here and on the PC
+    const k = dayAside[fback.dataset.fcBack];
+    if (!k) return;
+    fback.disabled = true;
+    try { await post('/api/flashcards/aside', { deck: k.key, aside: false }); toast(`« ${k.name} » est de nouveau proposé.`, 3500); } catch (err) { toast(said(err).message, 5000); }
+    loadDay();
+    return;
+  }
   const weekly = e.target.closest('[data-weekly]');
   if (weekly) {
     // the week that ends (Monday morning: the one before), on a card of this conversation: read here, saved by its button
@@ -1006,7 +1133,7 @@ const nlist = $('#nlist');
 const nbody = $('#nbody');
 const Review = window.CortexReview; // « Réviser ce document » (public/review.js)
 const nrev = { st: null }; // where the note on screen stands for it (lib/review.js)
-const nstate = { timer: null, seq: 0, read: 0, open: null, lines: [], busy: false, live: null, today: null, queries: [], qcache: new Map() };
+const nstate = { timer: null, mails: false, recent: false, seq: 0, read: 0, open: null, lines: [], busy: false, live: null, today: null, queries: [], qcache: new Map() };
 const KIND = { pdf: 'PDF', mail: 'Mail', event: 'Agenda', drive: 'Google Drive', remote: 'Sur ton autre PC' };
 const DOC_KIND = { docx: 'Word', doc: 'Word', odt: 'Texte', rtf: 'Texte', xlsx: 'Excel', xls: 'Excel', ods: 'Tableur', pptx: 'PowerPoint', ppt: 'PowerPoint', odp: 'Présentation', txt: 'Texte', csv: 'Tableau', png: 'Image', jpg: 'Image', jpeg: 'Image', webp: 'Image' }; // a picture: its text recognized on the PC (lib/ocr.js)
 const kindLabel = (kind, id) => (kind === 'doc' ? DOC_KIND[(/\.(\w+)$/.exec(id) || [])[1]?.toLowerCase()] || 'Document' : KIND[kind] || '');
@@ -1036,14 +1163,15 @@ function itemHtml(r, snippet) {
 // typed: what /api/search finds (notes, PDF, documents, mails, events); empty: the notes changed last
 async function findNotes() {
   const text = nq.value.trim();
+  const { mails, recent } = nstate;
   const seq = ++nstate.seq;
   let html;
   let head;
   try {
-    if (text) {
-      const found = await getJson('/api/search?hits=1&limit=30&q=' + encodeURIComponent(text));
-      html = found.length ? found.map((r) => itemHtml(r, (r.hits || []).slice(0, 2).map(hiHtml).join(' '))).join('') : '<p class="dnote">Rien ne contient ces mots dans ton cerveau.</p>';
-      head = found.length ? `${found.length}${found.length === 30 ? '+' : ''} résultat${found.length > 1 ? 's' : ''}` : 'Aucun résultat';
+    if (text || mails) { // nothing typed with « Mails »: the last ones
+      const found = await getJson('/api/search?hits=1&limit=30&q=' + encodeURIComponent(text) + (mails ? '&type=mail' : '') + (recent || !text ? '&sort=date' : ''));
+      html = found.length ? found.map((r) => itemHtml(r.kind === 'mail' ? { ...r, when: dayTime(r.mtime) } : r, (r.hits || []).slice(0, 2).map(hiHtml).join(' '))).join('') : `<p class="dnote">${!text ? 'Aucun mail dans ton cerveau.' : mails ? 'Aucun mail ne contient ces mots.' : 'Rien ne contient ces mots dans ton cerveau.'}</p>`;
+      head = !text ? 'Derniers mails' : found.length ? `${found.length}${found.length === 30 ? '+' : ''} résultat${found.length > 1 ? 's' : ''}` : 'Aucun résultat';
     } else {
       const r = await getJson('/api/notes?recent=30');
       html = r.notes.length ? r.notes.map((n) => itemHtml({ ...n, when: dayTime(n.mtime) })).join('') : '<p class="dnote">Pas encore de note : écris une note rapide en bas, elle ira dans ton journal du jour.</p>';
@@ -1202,6 +1330,11 @@ function textHtml(text, pdf) {
   if (!pdf) return `<div class="ntext">${esc(text)}</div>`;
   return String(text).split(/^--- page (\d+) ---$/m).map((part, i, all) => (i % 2 ? '' : (i ? `<h3 class="npage">Page ${esc(all[i - 1])}</h3>` : '') + (part.trim() ? `<div class="ntext">${esc(part.trim())}</div>` : ''))).join('');
 }
+// a mail (public/mail-view.js), its attachments by name: they are read on the PC
+function mailHtml(n) {
+  const att = n.mail?.att || [];
+  return `<article class="mv mv-phone">${CortexMail.head(n.mail, n.content)}${att.length ? `<ul class="mv-files" aria-label="Pièces jointes">${att.map((a) => `<li>${esc(a.name)}</li>`).join('')}</ul>` : ''}${CortexMail.body(n.content, { subject: n.mail?.subject })}</article>`;
+}
 function bodyHtml(n) {
   const kind = n.kind || 'md';
   const onPc = 'Ouvre-le sur le PC.';
@@ -1214,6 +1347,7 @@ function bodyHtml(n) {
     if (n.textStatus === 'error') return info('Fichier illisible', `${n.textError ? n.textError + ' ' : ''}${onPc}`);
     return info('Pas de texte à afficher', `${kind === 'pdf' ? 'Ce PDF ne contient que des images (scanné ?).' : 'Cortex n\'a trouvé aucun texte dans ce fichier.'} ${onPc}`);
   }
+  if (kind === 'mail') return mailHtml(n) + more;
   const link = kind === 'drive' && /^https:\/\//i.test(n.drive?.link || '') ? `<p><a class="nout" href="${esc(n.drive.link)}" target="_blank" rel="noopener noreferrer">Ouvrir dans Google Drive</a></p>` : '';
   return textHtml(n.content || '', false) + link + more;
 }
@@ -1251,6 +1385,7 @@ async function openNoteView(id, { push = true, quiet = false, absent = false } =
   $('#nwhere').textContent = [kindLabel(n.kind || 'md', n.id), folderOf(n.id) || 'dossier de notes', n.mtime && n.kind !== 'event' && n.kind !== 'mail' ? 'modifiée ' + dayTime(n.mtime) : ''].filter(Boolean).join(' · ');
   nstate.queries = [];
   nbody.innerHTML = bodyHtml(n);
+  if (n.kind === 'mail') CortexMail.wire(nbody, n.content);
   phoneReview(n, seq);
   fillQueries(n.id);
   if (quiet) $('#nread').scrollTop = top; // drawn again in place (a box ticked, a change on the PC)
@@ -1371,6 +1506,14 @@ nlist.addEventListener('click', (e) => {
   if (it) { openNoteView(it.dataset.nid); return; }
   if (e.target.closest('[data-nretry]')) findNotes();
 });
+for (const [sel, key] of [['#nmails', 'mails'], ['#nrecent', 'recent']]) {
+  $(sel).addEventListener('click', () => {
+    nstate[key] = !nstate[key];
+    $(sel).setAttribute('aria-pressed', String(nstate[key]));
+    clearTimeout(nstate.timer);
+    findNotes();
+  });
+}
 nq.addEventListener('input', () => { clearTimeout(nstate.timer); nstate.timer = setTimeout(findNotes, 250); });
 nq.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); clearTimeout(nstate.timer); findNotes(); nq.blur(); } });
 // today on the PC (its clock dates the quick notes), not on the phone: another time zone, or around midnight
@@ -1910,7 +2053,7 @@ async function deskBack(aid, chat) {
 
 // ---------- boutons ----------
 $('#f').addEventListener('submit', (e) => { e.preventDefault(); submit(q.value); });
-q.addEventListener('input', () => { grow(); keepState(); });
+q.addEventListener('input', () => { grow(); keepState(); if (added.state() === 'bad') added.close(); });
 q.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !('ontouchstart' in window)) { e.preventDefault(); submit(q.value); } });
 $('#chatTab').addEventListener('click', () => { if (state.view !== 'chat') setView('chat'); else { closeConvs(); closeReview(); stick(true); } });
 $('#today').addEventListener('click', () => { if (state.view !== 'day' || convState.open || !review.hidden) setView('day'); else day.scrollTo({ top: 0, behavior: 'smooth' }); });
@@ -2048,6 +2191,47 @@ fetch('/hub/me').then((r) => (r.status === 200 ? r.json() : null)).then((me) => 
 }).catch(() => {});
 $('#seenClose').addEventListener('click', seenClose);
 seen.addEventListener('click', (e) => { if (e.target === seen) seenClose(); });
+
+// ---------- le carnet de santé (GET /api/health, lib/health.js, public/health-view.js) : ce qui marche, ce qui est
+// à réparer ; ouvert aussi par la notification « Cortex a besoin de toi » (/m.html#sante). Un compte se répare sur la
+// page complète (comme « Ajouter ou reconnecter un compte ») ; « Réessayer » relance sa synchro d'ici.
+const healthBox = $('#healthBox');
+async function healthShow() {
+  $('#healthList').innerHTML = '<p class="health-empty">Chargement…</p>';
+  try {
+    const r = await getJson('/api/health');
+    $('#healthSum').textContent = window.CortexHealth.summary(r.items);
+    $('#healthList').innerHTML = window.CortexHealth.html(r.items);
+  } catch (e) { $('#healthSum').textContent = ''; $('#healthList').innerHTML = `<p class="health-empty">${esc(e.message)}</p>`; }
+}
+function healthOpen() { closeMenu(); healthBox.hidden = false; openLayer('health', healthClose); healthShow(); }
+function healthClose() { if (healthBox.hidden) return; healthBox.hidden = true; dropLayer('health'); }
+$('#healthBtn').addEventListener('click', healthOpen);
+$('#healthClose').addEventListener('click', healthClose);
+healthBox.addEventListener('click', async (e) => {
+  if (e.target === healthBox) return healthClose();
+  const b = e.target.closest('[data-health-act]');
+  if (!b) return;
+  const act = b.dataset.healthAct;
+  if (act === 'tidy') {
+    if (!window.confirm(window.CortexHealth.TIDY_ASK)) return;
+    b.disabled = true;
+    try { toast(window.CortexHealth.tidied(await post('/api/health/tidy', {})), 4000); await healthShow(); } catch (err) { toast(err.message); b.disabled = false; }
+    return;
+  }
+  if (act === 'claude') return toast('Reconnecte Claude depuis ton PC (panneau de l\'assistant).', 4000);
+  if (act === 'sync') {
+    b.disabled = true;
+    try { await post('/api/accounts/sync', { id: b.dataset.id.replace(/^account:/, '') }); await healthShow(); } catch (err) { toast(err.message); b.disabled = false; }
+    return;
+  }
+  try { sessionStorage.setItem('cortexFull', '1'); } catch { /* */ }
+  location.href = '/#comptes';
+});
+// la page déjà ouverte reçoit #sante sans se recharger (notification touchée) : hashchange
+function healthFromHash() { if (location.hash !== '#sante') return; history.replaceState(history.state, '', location.pathname + location.search); healthOpen(); }
+healthFromHash();
+window.addEventListener('hashchange', healthFromHash);
 
 // ---------- la voix de Cortex : la voix du serveur (Piper) ou la voix « narrateur » (ElevenLabs, ta clé) ----------
 const vset = $('#vsetBox');

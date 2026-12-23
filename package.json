@@ -1,6 +1,6 @@
 {
   "name": "cortex",
-  "version": "1.8.0",
+  "version": "1.9.0",
   "description": "Cortex: local Markdown second brain with a 3D knowledge graph, PDFs, integrated terminal and a Claude assistant that reads your notes (MCP).",
   "engines": {
     "node": ">=20"
@@ -101,7 +101,11 @@
       "lib/**",
       "node_modules/@lydell/**",
       "node_modules/pdfjs-dist/**",
+      "node_modules/@huggingface/**",
       "node_modules/onnxruntime-node/**",
+      "node_modules/onnxruntime-common/**",
+      "node_modules/detect-libc/**",
+      "node_modules/semver/**",
       "node_modules/sharp/**",
       "node_modules/@img/**",
       "node_modules/tesseract.js/**",

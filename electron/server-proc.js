@@ -4,8 +4,8 @@
 const { startServer } = require('../server');
 
 let srv = null;
-// close terminals (shells) when the app stops this process
-process.on('exit', () => { try { if (srv) srv.close(); } catch { /* already closed */ } });
+// close what is open when this process leaves (exiting: the shells go with it, lib/term.js)
+process.on('exit', () => { try { if (srv) srv.close({ exiting: true }); } catch { /* already closed */ } });
 process.parentPort.on('message', async (e) => {
   const msg = e.data || {};
   if (msg.type !== 'start') return;

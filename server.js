@@ -15,10 +15,15 @@ const { isDoc } = require('./lib/docs'); // Word, Excel, PowerPoint, LibreOffice
 const { Profile } = require('./lib/profile'); // "Moi": the user's profile note
 const { Accounts } = require('./lib/accounts'); // mail and calendar accounts
 const { dataDir } = require('./lib/items');
-const { Deducer } = require('./lib/deduce');
+const { Deducer, TRUSTED_SENDERS } = require('./lib/deduce');
 const { DocLearner } = require('./lib/learn-docs');
+const { ProfileSorter } = require('./lib/profile-sort'); // « Trier pour moi », and the duplicates among the proposals
 const { checkProfile } = require('./lib/profile-check'); // « Vérifier mon profil »: corrections proposed, one by one
 const { Expenses } = require('./lib/expenses'); // « Mes dépenses récurrentes »: the bills found in the mails
+const { Spending } = require('./lib/spending'); // the expenses of the mails, sent to the user's Mes Dépenses at a click
+const { Tricount } = require('./lib/tricount'); // the user's tricounts, read-only, by their sharing link
+const { TricountCards } = require('./lib/tricount-cards');
+const { MesDepenses } = require('./lib/mes-depenses'); // the user's budget app (its API key, encrypted)
 const { Interviews } = require('./lib/interview');
 const { Chats } = require('./lib/chats');
 const actionsLib = require('./lib/actions');
@@ -26,6 +31,7 @@ const { MailActions, route: mailRoute, dedupe: mailDedupe } = require('./lib/mai
 const tasksLib = require('./lib/tasks');
 const remindersLib = require('./lib/reminders');
 const { Remote, sessionCookie, clientKey, SESSION_DAYS } = require('./lib/remote');
+const { tokenPath } = require('./lib/routes/relay');
 const { MasterKey } = require('./lib/master-key');
 const passkeys = require('./lib/passkeys');
 const { OneDriveSync } = require('./lib/onedrive-sync');
@@ -81,6 +87,7 @@ const PC_ONLY = [
   ['POST', '/api/ai/login'], // la connexion au compte Claude de ce PC (dans son terminal intégré)
   ['POST', '/api/ai/update'],
   ['POST', '/api/ai/logout'],
+  ['*', '/api/self-update', true], // git pull du code de Cortex (lib/self-update.js) : une commande sur ce PC
 ];
 const matches = (list) => (p, m) => list.some(([mm, pp, tree]) => (mm === '*' || mm === m) && (p === pp || (tree && p.startsWith(pp + '/'))));
 const pcOnly = matches(PC_ONLY);
@@ -93,6 +100,7 @@ const SERVER_OFF = [
   ['DELETE', '/api/mounts'],
   ['*', '/api/onlyoffice', true], // l'éditeur Excel / PowerPoint reste sur les PC
   ['POST', '/api/ai/update'],
+  ['*', '/api/self-update', true], // le serveur est mis à jour par scripts/vm/update.sh, pas par un bouton
 ];
 const serverOff = matches(SERVER_OFF);
 
@@ -103,9 +111,11 @@ const PAGE_HEADERS = {
   'X-Frame-Options': 'SAMEORIGIN',
   'Referrer-Policy': 'no-referrer',
 };
-// a page's import map (three.js of the 3D map) is the only script written in a page: allowed by its own hash
+// a page's import map (three.js of the 3D map) is the only script written in a page: allowed by its own hash.
+// The browser hashes the script as parsed, line ends turned into \n: a page checked out with CRLF (Git on Windows,
+// core.autocrlf) must be hashed the same way, or the import map is refused and the 3D map does not load
 const pageHeaders = (html) => {
-  const maps = [...html.matchAll(/<script type="importmap">([\s\S]*?)<\/script>/g)].map((m) => `'sha256-${crypto.createHash('sha256').update(m[1]).digest('base64')}'`);
+  const maps = [...html.matchAll(/<script type="importmap">([\s\S]*?)<\/script>/g)].map((m) => `'sha256-${crypto.createHash('sha256').update(m[1].replace(/\r\n?/g, '\n')).digest('base64')}'`);
   if (!maps.length) return PAGE_HEADERS;
   return { ...PAGE_HEADERS, 'Content-Security-Policy': PAGE_HEADERS['Content-Security-Policy'].replace("script-src 'self'", `script-src 'self' ${maps.join(' ')}`) };
 };
@@ -120,6 +130,7 @@ const HOW_TO_OPEN = (port) => `<!DOCTYPE html>
 
 function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console.log, remote = process.env.CORTEX_REMOTE === '1', server: serverMode = process.env.CORTEX_SERVER === '1' } = {}) {
   const VAULT_DIR = path.resolve(vaultDir || path.join(__dirname, 'vault'));
+  require('./lib/net').patient(); // the services given time to answer, even while Cortex is busy
   // mode serveur : les secrets des comptes sous la clé maîtresse (lib/master-key.js), verrouillée jusqu'à la connexion
   const masterKey = serverMode ? new MasterKey({ dir: dataDir(VAULT_DIR) }) : null;
   if (masterKey?.unlockFromKeep()) log('Clé des secrets relue (« rester déverrouillé » choisi) : comptes et mails repartent sans connexion.');
@@ -127,6 +138,12 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   // les sauvegardes du serveur (lib/backup.js) : chaque jour, chiffrées, dans le coffre (donc dans OneDrive)
   const backup = serverMode ? new (require('./lib/backup').Backup)({ dataDir: dataDir(VAULT_DIR), destDir: path.join(VAULT_DIR, '.cortex-serveur', 'sauvegardes'), masterKey }) : null;
   if (backup && process.env.CORTEX_BACKUP !== '0') backup.start();
+  // les relais des PC (lib/relay.js) : la copie du OneDrive de l'école et les mails d'Outlook qu'un PC envoie par
+  // l'appli ; seulement chez le propriétaire du serveur (relayRoot), dans son dossier et ses données locales
+  const relayAt = require('./lib/relay').relayRoot();
+  const relayDir = path.join(dataDir(VAULT_DIR), 'relay');
+  require('./lib/pcmail').setRelayDirs(relayAt ? { inbox: path.join(relayDir, 'mail'), outbox: path.join(relayDir, 'outbox') } : {});
+  const relay = relayAt ? new (require('./lib/relay').Relay)({ root: relayAt, dir: relayDir, inbox: require('./lib/pcmail').inboxDir(), outbox: require('./lib/pcmail').outboxDir() }) : null;
   // les notifications du téléphone (lib/push.js) : le serveur, toujours allumé, prévient
   const push = serverMode ? new (require('./lib/push').Push)({ dir: dataDir(VAULT_DIR), contact: () => { try { return JSON.parse(fs.readFileSync(path.join(VAULT_DIR, '.cortex.json'), 'utf8')).serverUrl || null; } catch { return null; } } }) : null;
   const notify = (m) => { if (push) push.notify(m).catch((e) => console.error('notification :', e.message)); };
@@ -163,7 +180,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
 
   // ---------- "Moi": profile note + facts proposed by the assistant, accepted by the user ----------
   const profile = new Profile(vault);
-  const profileChanged = () => broadcast({ type: 'profile', suggestions: profile.suggestions });
+  const profileChanged = () => broadcast({ type: 'profile', suggestions: profile.suggestions, sorts: sorter.runs(), sorting: sorter.sorting });
 
   // ---------- connected accounts: Gmail, calendars (synced in the background) ----------
   const accounts = new Accounts(vault, {
@@ -174,7 +191,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   vault.assistantDrive = { search: (query, opts) => accounts.driveSearch(query, opts), read: (ref) => accounts.driveRead(ref), also: (query, opts) => accounts.driveAlso(query, opts) };
   // the text of a mail's attachment, for lib/ai.js (mcp.js goes through /api/mail/attachment/read). Read only.
   vault.assistantMail = { readAttachment: (ref) => accounts.attachmentRead(ref) };
-  vault.profileSuggest = (args) => { const r = profile.suggest(args); profileChanged(); return r; };
+  vault.profileSuggest = (args) => { const r = profile.suggest({ ...args, origin: 'assistant', source: null }); profileChanged(); return r; };
 
   // the cards, expenses and history of what the mails held besides facts (lib/mail-actions.js)
   const mailActions = new MailActions({ dir: dataDir(VAULT_DIR) });
@@ -220,6 +237,17 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     if (on) cfg.mailReader = 'server'; else delete cfg.mailReader;
     try { fs.writeFileSync(cfgPath, JSON.stringify(cfg, null, 2) + '\n'); } catch (e) { console.error('lecture des mails, réglage:', e.message); }
   };
+  // The documents too: the server writes the folders it reads in « docReader » (their names, the same on every PC), and
+  // the PCs leave them to it. Two readings of one document made two cards, worded otherwise
+  const docsOnServer = () => { const l = cfgRead().docReader; return Array.isArray(l) ? l.map(String) : []; };
+  const markDocReader = () => {
+    if (!serverMode) return;
+    const list = learner.reads();
+    const cfg = cfgRead();
+    if (JSON.stringify(list) === JSON.stringify(cfg.docReader || [])) return;
+    if (list.length) cfg.docReader = list; else delete cfg.docReader;
+    try { fs.writeFileSync(cfgPath, JSON.stringify(cfg, null, 2) + '\n'); } catch (e) { console.error('lecture des documents, réglage:', e.message); }
+  };
   // ---------- facts from the mails (off by default, per PC): lib/deduce.js ----------
   const deducer = new Deducer(vault, profile, {
     dir: dataDir(VAULT_DIR), complete: (o) => aiClaude.complete(o),
@@ -261,8 +289,28 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   markMailReader();
   // ---------- facts from the documents of the volumes, each one only once the user said yes: lib/learn-docs.js ----------
   const learner = new DocLearner(vault, profile, { dir: dataDir(VAULT_DIR), complete: (o) => aiClaude.complete(o), ocr: { installed: () => ocr.isInstalled(), recognize: (id) => ocrQueue.recognize(id) }, driveText: async (it) => (await accounts.driveRead({ id: it.id, max: 8000 })).text, ...(process.env.CORTEX_LEARN_DELAY_MS ? { delayMs: Number(process.env.CORTEX_LEARN_DELAY_MS) } : {}) });
+  if (!serverMode) learner.readsElsewhere = docsOnServer;
+  markDocReader();
+  // the proposals waiting, sorted by Claude: at the user's click, or for the duplicates alone after a reading
+  const sorter = new ProfileSorter(vault, profile, {
+    dir: dataDir(VAULT_DIR), complete: (o) => aiClaude.complete(o), tasks: mailActions,
+    trusted: () => [...TRUSTED_SENDERS, ...deducer.status().trusted],
+    driveText: async (it) => (await accounts.driveRead({ id: it.id, max: 8000 })).text,
+    onChange: () => { profileChanged(); broadcast({ type: 'mail-actions', pending: mailActions.list(), added: [] }); },
+  });
   // the interview "Compléter mon profil": the only chats allowed to write the profile (lib/interview.js)
   const expenses = new Expenses(vault, { dir: dataDir(VAULT_DIR), attachmentText: async (it, att) => (await accounts.attachmentRead({ id: it.id, name: att.name, max: 4000 })).text });
+  // Mes Dépenses (the user's budget app): its key (Accounts window) and the expenses found in the mails, each one
+  // sent at the user's click on its card (lib/spending.js, lib/routes/spending.js)
+  const mesDepenses = new MesDepenses({ dir: dataDir(VAULT_DIR) });
+  const spending = new Spending(vault, {
+    dir: dataDir(VAULT_DIR), client: mesDepenses, found: () => mailActions.expenses(), own: ownAddresses,
+    attachmentText: async (id, name) => (await accounts.attachmentRead({ id, name, max: 8000 })).text,
+    attachmentBytes: (id, name) => accounts.attachmentBytes({ id, name }),
+  });
+  // Tricount, read by the sharing links the user pasted (CORTEX_TRICOUNT_API: a fake one on this PC, for the tests)
+  const tricount = new Tricount({ dir: dataDir(VAULT_DIR), ...(process.env.CORTEX_TRICOUNT_API ? { base: process.env.CORTEX_TRICOUNT_API } : {}) });
+  const tricountCards = new TricountCards({ dir: dataDir(VAULT_DIR), tricount, spending, client: mesDepenses });
   // the interview may look in the papers (mails and their attachments, documents): what it finds is only proposed
   const interviews = new Interviews(profile, { vault, attachmentText: async (it, att) => (await accounts.attachmentRead({ id: it.id, name: att.name, max: 4000 })).text });
   // the conversations with the assistant, kept in the local data to be reopened (lib/chats.js)
@@ -272,7 +320,9 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   const chatGen = new Map(); // chatId -> deletions: an answer that ends after its conversation was deleted is not kept
   const chatRuns = new Map(); // chatId -> answers being written (AbortController), stopped by a deletion
   const actions = new actionsLib.Actions();
+  const once = new (require('./lib/once').Once)(dataDir(VAULT_DIR)); // a line of the quick capture sent twice (its answer lost) is written once
   const eventBusy = new Set(); // cards being written: a double click never writes the same event (or note) twice
+  const eventUndo = new Map(); // undo id -> the event just created from the home page, for « Annuler » (lib/routes/actions.js)
   // tasks added by the assistant: a brake, so that a runaway (or tricked) one cannot flood the list
   const tasksAdded = [];
   const tasksBrake = (now = Date.now(), max = 40) => {
@@ -377,6 +427,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     deduceChanged();
     return deducer.run(opts)
       .catch((e) => console.error('deduce:', e.message))
+      .then((r) => { if (r?.suggested || r?.written) sorter.auto(); }) // the duplicates among what was just proposed
       .finally(() => { clearInterval(tick); deduceChanged(); profileChanged(); });
   };
   accounts.onSynced = () => {
@@ -388,14 +439,20 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   // the documents of the volumes the user chose to scan (lib/learn-docs.js): every change is a page update, the end
   // of a pass a profile update too
   let learnBusy = false;
-  const learnChanged = () => broadcast({ type: 'learn', ...learner.status() });
+  const learnSaid = () => broadcast({ type: 'learn', ...learner.status() });
+  const learnChanged = () => { markDocReader(); learnSaid(); }; // a folder turned on or off
   learner.onChange = () => {
-    learnChanged();
-    if (learnBusy && !learner.running) profileChanged();
+    if (learner.running) learnSaid(); else learnChanged();
+    if (learnBusy && !learner.running) { profileChanged(); sorter.auto(); }
     learnBusy = learner.running;
   };
+  // the cards already waiting at the start, never compared with one another (a Cortex from before this comparison):
+  // once, and only where Cortex reads the mails or the documents by itself already
+  const startMs = Number(process.env.CORTEX_LEARN_START_MS) || 120e3;
+  const compareTimer = setTimeout(() => { if (learner._on().size || (deducer.status().enabled && !deducer.elsewhere())) sorter.auto(); }, startMs * 1.5);
+  compareTimer.unref?.();
   // what was added while Cortex was closed: a pass once the start is over (the PDF text read again meanwhile)
-  if (learner.status().on) learner.schedule(Number(process.env.CORTEX_LEARN_START_MS) || 120e3);
+  if (learner.status().on) learner.schedule(startMs);
 
   // ---------- shared catalogue: publish this PC's list, read the other PCs' ----------
   const publishCatalogue = () => {
@@ -656,14 +713,16 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
 
   // ---------- API: the routes are in lib/routes/, by domain, asked in turn (lib/routes/index.js) ----------
   // what the routes share (their ctx): the state of this server and its helpers. PORT is read at each request.
+  // « Mise à jour » d'un Cortex lancé depuis le code (CORTEX_CODE_DIR : un faux dépôt, pour les tests)
+  const selfUpdate = serverMode ? null : new (require('./lib/self-update').SelfUpdate)({ root: process.env.CORTEX_CODE_DIR || __dirname });
   const shared = {
     get PORT() { return PORT; },
     VAULT_DIR, REMOTE_ON, vault, previews, clients, broadcast, semantic, profile,
-    profileChanged, accounts, mailActions, deducer, deduceChanged, runDeduce, learner, learnChanged, interviews, chats, remShown,
-    checkProfile: () => checkProfile(profile, (o) => aiClaude.complete(o)), expenses,
-    chatGen, chatRuns, actions, eventBusy, actionsLog, remoteAuth, masterKey, onedrive, odMount, backup, push, invite, odFile, odRead, listMounts, addMount, freshAgenda,
+    profileChanged, sorter, accounts, mailActions, deducer, deduceChanged, runDeduce, learner, learnChanged, interviews, chats, remShown, sensor,
+    checkProfile: () => checkProfile(profile, (o) => aiClaude.complete(o)), expenses, spending, mesDepenses, tricount, tricountCards,
+    chatGen, chatRuns, actions, eventBusy, eventUndo, once, actionsLog, remoteAuth, masterKey, onedrive, odMount, backup, push, relay, invite, odFile, odRead, listMounts, addMount, freshAgenda,
     removeMount, machineName, send, readBody, serveVaultFile, allowedFile, resolveFile, localDate,
-    today, fillTemplate, dailyBody, noteSummary, ooStatus, cloudOnly, fileCloudOnly, CLOUD_FILE, ASSET_EXT, ocrQueue,
+    today, fillTemplate, dailyBody, noteSummary, ooStatus, cloudOnly, fileCloudOnly, CLOUD_FILE, ASSET_EXT, ocrQueue, selfUpdate,
   };
   async function api(req, res, url) {
     const ctx = { ...shared, req, res, url, p: url.pathname, q: url.searchParams, m: req.method, NEXT };
@@ -769,7 +828,18 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
         res.writeHead(r.status, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
         return res.end(require('./lib/google').PAGE(r.title, `${r.text}<br><br><a href="/m.html" style="color:#a99cff">Revenir à Cortex</a>`));
       }
-      const open = p === '/login.html' || p === '/login.js' || p === '/sw.js' || invitePath;
+      // le jeton de relais d'un PC (lib/relay.js) : il n'ouvre que ses routes de copie (tokenPath), jamais une page,
+      // une note ni ce que « Mes PC » règle ; faux ou révoqué → 401, et trop d'essais d'une adresse → 429
+      let relayPc = null;
+      const bearer = relay && tokenPath(p) ? /^Bearer ([A-Za-z0-9_-]+)$/.exec(String(req.headers.authorization || '')) : null;
+      if (bearer) {
+        const from = clientKey(req);
+        if (relay.braked(from)) return send(res, 429, { error: "Trop d'essais ratés : réessaie dans dix minutes." });
+        relayPc = relay.verify(bearer[1]);
+        if (!relayPc) { relay.wrong(from); return send(res, 401, { error: 'Jeton de relais refusé : réactive les copies sur ce PC.' }); }
+        req.cortexRelay = relayPc;
+      }
+      const open = p === '/login.html' || p === '/login.js' || p === '/sw.js' || invitePath || Boolean(relayPc);
       const known = open ? null : remoteAuth.session(sessionCookie(req));
       const sid = restarted ? null : known;
       if (!open && !sid) {
@@ -857,14 +927,17 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
         ALLOWED_HOSTS = new Set([`127.0.0.1:${PORT}`, `localhost:${PORT}`]);
         process.env.CORTEX_API_URL = `http://127.0.0.1:${PORT}`; // the MCP server (Claude account engine) asks us for search by meaning
         if (semantic.enabled) semantic.start();
-        // un compte qui se met en erreur : le téléphone prévenu, une fois (pas l'attente du verrouillage)
+        // le carnet de santé (lib/health.js) : un élément qui passe au rouge (compte, sauvegarde, relais du PC…),
+        // le téléphone prévenu une fois par panne, même après un redémarrage ; pas pendant l'attente du verrouillage
         if (push) {
-          let errs = new Set();
-          setInterval(() => {
-            const now = new Set(accounts.list().filter((a) => a.error && !/verrouill/i.test(a.error)).map((a) => a.label));
-            const fresh = [...now].filter((x) => !errs.has(x));
-            errs = now;
-            if (fresh.length) notify({ title: 'Un compte ne se met plus à jour', body: `${fresh.join(', ')} : ouvre Ce que voit Cortex pour voir pourquoi.`, tag: 'accounts' });
+          const alerts = new (require('./lib/health').AlertMemory)(path.join(dataDir(VAULT_DIR), 'health-alerts.json'));
+          setInterval(async () => {
+            if (masterKey && !masterKey.unlocked) return;
+            try {
+              for (const i of alerts.check(await require('./lib/routes/health').collect(shared))) {
+                notify({ title: 'Cortex a besoin de toi', body: `${i.label} : ${i.text}`, url: '/m.html#sante', tag: 'health:' + i.id });
+              }
+            } catch (e) { console.error('santé :', e.message); }
           }, 10 * 60e3).unref();
         }
         if (!sensor) {
@@ -883,7 +956,9 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
           server, url, port: PORT, vault, accounts, actions,
           token: LOCAL_TOKEN, // the application sets it as its cookie (electron/main.js); the tests send it
           bootUrl, // the address that sets it once in a browser (npm run serve, --open)
-          close: () => { term.killAll(); watcher.close(); accounts.stopWatch(); onedrive?.stop(); server.close(); clearInterval(expiryTimer); localAuth.removeToken(PORT, LOCAL_TOKEN); ocrQueue.stop(); ocr.store.flush(); if (ooEditor) ooEditor.then((e) => e.close(), () => {}); },
+          // resolves when the shells of the terminal are over: awaited before leaving the process (lib/term.js, kill).
+          // exiting: called from the process 'exit' event, where nothing can be awaited.
+          close: ({ exiting = false } = {}) => { const shells = exiting ? term.killAtExit() : term.killAll(); watcher.close(); accounts.stopWatch(); onedrive?.stop(); server.close(); clearInterval(expiryTimer); localAuth.removeToken(PORT, LOCAL_TOKEN); ocrQueue.stop(); ocr.store.flush(); if (ooEditor) ooEditor.then((e) => e.close(), () => {}); return Promise.resolve(shells).then(() => {}); },
         });
       };
       // mode serveur : la vue du Chrome du serveur (lib/desktop-view.js), même porte d'entrée que le reste

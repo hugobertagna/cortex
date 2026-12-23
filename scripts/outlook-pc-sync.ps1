@@ -1,4 +1,7 @@
-﻿# Copie vers le serveur Cortex les mails des boîtes de l'Outlook classique de ce PC (celles d'une école qui
+﻿# ANCIENNE MÉTHODE (par SSH et tâche planifiée), remplacée par l'appli Cortex : « Copies de ce PC… » (clic droit sur
+# l'icône près de l'horloge) fait les mails d'Outlook sans SSH ni rclone, et retire cette tâche planifiée du PC qui l'active.
+# Gardé pour un PC qui n'a pas encore l'appli à jour. Voir « Copies depuis les PC » de scripts/vm/README.md.
+# Copie vers le serveur Cortex les mails des boîtes de l'Outlook classique de ce PC (celles d'une école qui
 # n'accepte aucune autre application), et envoie par Outlook ce que Cortex a écrit (réponses, brouillons).
 # Lancé toutes les 2 minutes par la tâche planifiée « Cortex - Outlook du PC » (voir scripts/vm/README.md).
 #   PC -> serveur : %USERPROFILE%\.cortex\outlook-pc\out\<adresse>\<heure>.jsonl  ->  /srv/cortex-ecole/mail/<adresse>/
@@ -7,6 +10,7 @@ param(
   [string]$HostName = 'oracle-vm',
   [string]$RemoteMail = '/srv/cortex-ecole/mail',
   [string]$RemoteOutbox = '/srv/cortex-ecole/outbox',
+  [string]$StatusDir = '/srv/cortex-ecole/status',
   [string[]]$Only = @()  # adresses à copier (vide : toutes celles d'Outlook)
 )
 $ErrorActionPreference = 'Stop'
@@ -19,14 +23,28 @@ if ((Test-Path $log) -and (Get-Item $log).Length -gt 2MB) { Move-Item -Force $lo
 function Write-Log($m) { "$(Get-Date -f s) $m" | Out-File -Append -Encoding utf8 $log }
 $utf8 = New-Object Text.UTF8Encoding $false
 
+# Le signal du carnet de santé de Cortex (lib/health.js) : à chaque passage, {at, pc, ok, detail} dans
+# $StatusDir/outlook.json du serveur, pour qu'il distingue « PC éteint », « Outlook fermé » et « relais cassé ».
+# Envoyé par ssh (pas par rclone, qui peut manquer) ; un échec n'est que noté dans le journal.
+function Send-Status([bool]$ok, [string]$detail) {
+  try {
+    $j = @{ at = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds(); pc = $env:COMPUTERNAME; ok = $ok; detail = $detail } | ConvertTo-Json -Compress
+    $OutputEncoding = New-Object Text.UTF8Encoding $false
+    $j | & ssh -o BatchMode=yes -o ConnectTimeout=20 $HostName "cat > $StatusDir/outlook.json.tmp && mv -f $StatusDir/outlook.json.tmp $StatusDir/outlook.json"
+    if ($LASTEXITCODE) { Write-Log "signal de santé non envoyé : code $LASTEXITCODE" }
+  } catch { Write-Log "signal de santé non envoyé : $($_.Exception.Message)" }
+}
+trap { Send-Status $false "erreur : $($_.Exception.Message)"; break }
+$problem = $null
+
 $rclone = (Get-Command rclone -ErrorAction SilentlyContinue).Source
 if (-not $rclone) { $rclone = Get-ChildItem "$env:LOCALAPPDATA\Microsoft\WinGet\Packages\Rclone.Rclone*\*\rclone.exe" -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty FullName }
-if (-not $rclone) { Write-Log 'rclone introuvable'; exit 1 }
+if (-not $rclone) { Write-Log 'rclone introuvable'; Send-Status $false 'rclone introuvable sur le PC'; exit 1 }
 $sftp = @('--sftp-ssh', "ssh -o BatchMode=yes -o ConnectTimeout=20 $HostName", '--sftp-shell-type', 'unix',
   '--sftp-md5sum-command', 'none', '--sftp-sha1sum-command', 'none', '--log-level', 'ERROR', '--log-file', $log)
 
 # Outlook seulement s'il tourne déjà : le script ne l'ouvre pas tout seul (pas de fenêtre surprise)
-try { $ol = [Runtime.InteropServices.Marshal]::GetActiveObject('Outlook.Application') } catch { Write-Log 'Outlook fermé : rien à faire'; exit 0 }
+try { $ol = [Runtime.InteropServices.Marshal]::GetActiveObject('Outlook.Application') } catch { Write-Log 'Outlook fermé : rien à faire'; Send-Status $true 'Outlook fermé'; exit 0 }
 $ns = $ol.GetNamespace('MAPI')
 
 $stateFile = Join-Path $base 'state.json'
@@ -95,7 +113,7 @@ foreach ($acct in $ns.Accounts) {
 # ---------- 2. vers le serveur (les fichiers partis sont effacés ici) ----------
 if (Get-ChildItem $stage -Recurse -File -ErrorAction SilentlyContinue) {
   & $rclone move $stage ":sftp:$RemoteMail" @sftp --delete-empty-src-dirs
-  if ($LASTEXITCODE) { Write-Log "copie vers le serveur : code $LASTEXITCODE" }
+  if ($LASTEXITCODE) { Write-Log "copie vers le serveur : code $LASTEXITCODE"; $problem = "copie des mails vers le serveur interrompue (code $LASTEXITCODE)" }
 }
 
 # ---------- 3. ce que Cortex a écrit : envoyé par Outlook ----------
@@ -119,7 +137,9 @@ foreach ($file in Get-ChildItem $inbox -Filter '*.json' | Sort-Object Name) {
     Remove-Item $file.FullName
   } catch {
     Write-Log "envoi impossible ($($file.Name)) : $($_.Exception.Message)"
+    $problem = "un mail écrit par Cortex n'a pas pu partir (mis de côté dans echecs)"
     New-Item -ItemType Directory -Force (Join-Path $base 'echecs') | Out-Null
     Move-Item -Force $file.FullName (Join-Path $base 'echecs')
   }
 }
+if ($problem) { Send-Status $false $problem } else { Send-Status $true '' }

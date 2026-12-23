@@ -11,6 +11,9 @@
   <script src="/theme.js"></script><!-- thème choisi dans Réglages, avant le premier affichage -->
   <link rel="stylesheet" href="/vendor/xterm.css">
   <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/spend-add.css">
+  <link rel="stylesheet" href="/mail-view.css">
+  <link rel="stylesheet" href="/added.css">
 </head>
 <body>
   <div class="layout" id="layout">
@@ -30,6 +33,9 @@
       </button>
       <button class="act" id="actAccounts" title="Comptes : mails et agendas">
         <svg viewBox="0 0 24 24"><rect x="3" y="5.5" width="18" height="13" rx="2"/><path d="m3.5 7 8.5 6 8.5-6"/></svg><span class="act-label">Comptes</span>
+      </button>
+      <button class="act" id="actHealth" title="Santé de Cortex : ce qui marche, ce qui est à réparer">
+        <svg viewBox="0 0 24 24"><path d="M3 12h4l2.5-5 4 10 2.5-5H21"/></svg><span class="act-label">Santé</span>
       </button>
       <button class="act" data-view="recent" title="Récents">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg><span class="act-label">Récents</span>
@@ -74,6 +80,7 @@
       <div class="view hidden" id="viewSearch">
         <div class="view-head"><span class="view-title">Rechercher</span></div>
         <div class="search-wrap"><input id="search" class="search" placeholder="Mots, &quot;phrase&quot;, #tag, dossier:…" autocomplete="off"><button id="searchSense" class="search-sense" title="Chercher par le sens : retrouve une note par son sujet, même avec d'autres mots" aria-pressed="false">≈ Sens</button></div>
+        <div class="search-filters" role="group" aria-label="Filtres de la recherche"><button type="button" id="searchMails" title="Chercher seulement dans les mails" aria-pressed="false">Mails</button><button type="button" id="searchRecent" title="Trier par date, le plus récent d'abord" aria-pressed="false">Plus récents d'abord</button></div>
         <div id="searchScope" class="search-scope hidden"></div>
         <div id="searchResults" class="results"></div>
       </div>
@@ -249,126 +256,165 @@
         </div>
       </section>
 
-      <!-- l'accueil : le tableau de bord (public/dashboard.js). Les tâches sont les cases à cocher des notes. -->
+      <!-- l'accueil : le tableau de bord en tuiles « Studio », sur un écran (public/dashboard.js). Les tâches sont les cases à cocher des notes.
+           Ordre du document = ordre de lecture et de repli en une colonne : bandes, violet, contrôles, anneau et fiches, semaine, listes. -->
       <section id="emptyView" class="home">
         <div class="dash" id="dash">
-          <header class="dash-head">
-            <div class="dash-title">
+          <!-- ce qui n'apparaît que par moments : une ligne fine chacun, au-dessus de la grille -->
+          <div id="dashBands" class="dash-bands">
+            <!-- un compte qui ne se met plus à jour : ce qui se passe et le bouton pour réparer (public/errors.js troubles) -->
+            <div id="dashHealth" class="dash-health" hidden></div>
+            <!-- le dimanche et le lundi matin : le bilan de la semaine (public/app/weekly.js, lib/weekly.js) -->
+            <div id="dashWeekly" class="dash-weekly" hidden>
+              <p id="dashWeeklyText" class="dw-text"></p>
+              <button type="button" class="btn-ghost small" id="dashWeeklyOpen">Voir le bilan</button>
+            </div>
+            <!-- les dossiers branchés dont Cortex peut apprendre (lib/learn-docs.js) : une ligne, le bloc entier dans #dashLearnModal -->
+            <div id="dashLearnBand" class="dash-weekly dash-band" hidden>
+              <p id="dashLearnLine" class="dw-text"></p>
+              <button type="button" class="btn-ghost small" id="dashLearnOpen">Voir</button>
+            </div>
+          </div>
+
+          <!-- data-top : la rangée du haut selon les tuiles présentes (CortexDashTime.topLayout) -->
+          <div class="dash-grid" data-top="none">
+            <section class="tile t-hero" aria-labelledby="dashDate">
+              <div class="dash-links">
+                <span id="dashWeekNo" class="dash-weekno"></span>
+                <button class="link-btn" data-action="new">Nouvelle note</button>
+                <button class="link-btn" data-action="daily">Journal du jour</button>
+                <button class="link-btn" data-action="graph">Carte du cerveau</button>
+                <button class="link-btn" data-action="weekly">Bilan de la semaine</button>
+                <button class="link-btn" data-action="read-later">Lire plus tard…</button>
+                <!-- montré quand Mes Dépenses est branché (public/app/spending.js) -->
+                <button type="button" class="link-btn hidden" id="dashSpendAdd" aria-haspopup="dialog">Ajouter une dépense</button>
+              </div>
               <h1 id="dashDate">Aujourd'hui</h1>
-              <p id="dashSummary" class="dash-sum">&nbsp;</p>
-            </div>
-            <div class="dash-links">
-              <button class="link-btn" data-action="new">Nouvelle note</button>
-              <button class="link-btn" data-action="daily">Journal du jour</button>
-              <button class="link-btn" data-action="graph">Carte du cerveau</button>
-              <button class="link-btn" data-action="weekly">Bilan de la semaine</button>
-              <button class="link-btn" data-action="read-later">Lire plus tard…</button>
-            </div>
-          </header>
-
-          <!-- un compte qui ne se met plus à jour : ce qui se passe et le bouton pour réparer (public/errors.js troubles) -->
-          <div id="dashHealth" class="dash-health" hidden></div>
-
-          <!-- le dimanche et le lundi matin : le bilan de la semaine (public/app/weekly.js, lib/weekly.js) -->
-          <div id="dashWeekly" class="dash-weekly" hidden>
-            <p id="dashWeeklyText" class="dw-text"></p>
-            <button type="button" class="btn-ghost small" id="dashWeeklyOpen">Voir le bilan</button>
-          </div>
-
-          <form id="dashAdd" class="dash-add" autocomplete="off" novalidate>
-            <div class="dash-add-row">
-              <svg class="dash-add-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-              <input id="dashInput" type="text" maxlength="300" placeholder="Ajouter : « DM de maths pour jeudi », « appeler mamie demain »…" aria-label="Nouvelle tâche">
-              <button type="submit" class="btn-primary" id="dashSubmit" disabled>Ajouter</button>
-            </div>
-            <div class="dash-add-opts">
-              <div class="seg" id="dashKind" role="group" aria-label="Type">
-                <button type="button" data-kind="task" class="active">Tâche</button>
-                <button type="button" data-kind="devoir">Devoir</button>
-                <button type="button" data-kind="rdv" class="hidden" id="dashKindRdv">Rendez-vous</button>
+              <!-- le ruban de la journée ; sous lui, le résumé, ou l'horaire, le titre et le lieu du bloc survolé -->
+              <div id="dashRibbon" class="dash-ribbon"></div>
+              <div id="dashRibbonTip" class="dash-tip">
+                <p id="dashSummary" class="dash-sum">&nbsp;</p>
+                <p id="dashRibbonEv" class="dash-sum rtip-ev" hidden></p>
               </div>
-              <button type="button" class="dchip" id="dashWhen" aria-haspopup="dialog">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 9.5h17M8 3v4M16 3v4"/></svg><span>Sans date</span>
-              </button>
-              <span class="dchip times hidden" id="dashTimeWrap">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>
-                <label><span class="sr">Début</span><input type="time" id="dashStart" step="300"></label><span aria-hidden="true">–</span><label><span class="sr">Fin</span><input type="time" id="dashEnd" step="300"></label>
-              </span>
-              <label class="dchip select hidden" id="dashCalWrap"><span class="sr">Agenda</span><select id="dashCal"></select></label>
-              <label class="dchip select hidden" id="dashSubjectWrap"><span class="sr">Matière</span><select id="dashSubject"></select></label>
-              <label class="dchip select hidden" id="dashProjectWrap"><span class="sr">Projet</span><select id="dashProject"></select></label>
-              <button type="button" class="dchip toggle" id="dashImportant" aria-pressed="false">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21V4M6 4h10l-2 4 2 4H6"/></svg><span>Important</span>
-              </button>
-              <span class="dash-hint">Entrée pour ajouter · <kbd>Win</kbd> <kbd>H</kbd> pour dicter</span>
-            </div>
-          </form>
-
-          <!-- les dossiers branchés dont Cortex peut apprendre (lib/learn-docs.js) : proposés une fois, à lire ou non -->
-          <section class="dash-block hidden" id="dashLearnBlock" aria-labelledby="dashLearnTitle">
-            <div class="dash-block-head"><h2 id="dashLearnTitle">Apprendre de tes dossiers</h2><span class="dash-count" id="dashLearnCount"></span><button type="button" class="link-btn small" id="dashLearnAll">Tout lire</button></div>
-            <div id="dashLearnRun" class="dash-learn-run hidden"></div>
-            <p class="dash-learn-hint" id="dashLearnHint">Cortex peut lire les documents de ces dossiers pour compléter ton profil (compte Claude). Les fichiers « en ligne uniquement » ne sont pas téléchargés.</p>
-            <div id="dashLearn" class="dash-learn"></div>
-          </section>
-
-          <!-- les contrôles des trois semaines à venir, repérés dans les devoirs et l'agenda (lib/school.js) -->
-          <section class="dash-block hidden" id="dashExamsBlock" aria-labelledby="dashExamsTitle">
-            <div class="dash-block-head"><h2 id="dashExamsTitle">Contrôles</h2><span class="dash-count" id="dashExamsCount"></span></div>
-            <div id="dashExams" class="dash-exams"></div>
-          </section>
-
-          <section class="dash-block hidden" id="dashCardsBlock" aria-labelledby="dashCardsTitle">
-            <div class="dash-block-head"><h2 id="dashCardsTitle">Révisions</h2><span class="dash-count" id="dashCardsCount"></span><button type="button" class="link-btn small" id="dashCardsAll">Tout réviser</button></div>
-            <div id="dashCards" class="dash-exams"></div>
-          </section>
-
-          <section class="dash-block" aria-labelledby="dashWeekTitle">
-            <div class="dash-block-head">
-              <h2 id="dashWeekTitle">Les 7 prochains jours</h2>
-              <div class="dash-nav">
-                <button type="button" class="icon-btn small" id="dashPrev" title="Semaine précédente" aria-label="Semaine précédente"><svg viewBox="0 0 24 24"><path d="m14.5 6-6 6 6 6"/></svg></button>
-                <button type="button" class="link-btn small" id="dashToday">Aujourd'hui</button>
-                <button type="button" class="icon-btn small" id="dashNext" title="Semaine suivante" aria-label="Semaine suivante"><svg viewBox="0 0 24 24"><path d="m9.5 6 6 6-6 6"/></svg></button>
-              </div>
-            </div>
-  
-            <div id="dashWeek" class="week" aria-busy="true"></div>
-          </section>
-
-          <div class="dash-cols">
-            <section class="dash-block" aria-labelledby="dashHwTitle">
-              <div class="dash-block-head"><h2 id="dashHwTitle">Devoirs</h2><span class="dash-count" id="dashHwCount"></span></div>
-              <div id="dashHomework"></div>
-            </section>
-            <section class="dash-block" aria-labelledby="dashTasksTitle">
-              <div class="dash-block-head"><h2 id="dashTasksTitle">Tâches</h2><span class="dash-count" id="dashTasksCount"></span></div>
-              <div id="dashTasks"></div>
-            </section>
-            <section class="dash-block" aria-labelledby="dashProjTitle">
-              <div class="dash-block-head"><h2 id="dashProjTitle">Projets</h2><button type="button" class="link-btn small" id="dashNewProject">Nouveau projet</button></div>
-              <form id="dashProjectForm" class="dash-inline hidden" autocomplete="off">
-                <input id="dashProjectName" type="text" maxlength="80" placeholder="Nom du projet" aria-label="Nom du projet">
-                <button type="submit" class="btn-primary">Créer</button>
+              <form id="dashAdd" class="dash-add" autocomplete="off" novalidate>
+                <div class="dash-add-row">
+                  <svg class="dash-add-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+                  <input id="dashInput" type="text" maxlength="300" placeholder="Ajouter : « DM de maths pour jeudi », « appeler mamie demain »…" aria-label="Nouvelle tâche">
+                  <button type="submit" class="btn-primary" id="dashSubmit" disabled>Ajouter</button>
+                </div>
+                <!-- sous la barre, par-dessus les tuiles : ce qui vient d'être ajouté (public/added.js), puis le volet des options tant que la barre a le focus -->
+                <div class="dash-add-under">
+                <div id="dashAdded"></div>
+                <div class="dash-add-opts">
+                  <div class="seg" id="dashKind" role="group" aria-label="Type">
+                    <button type="button" data-kind="task" class="active">Tâche</button>
+                    <button type="button" data-kind="devoir">Devoir</button>
+                    <button type="button" data-kind="rdv" class="hidden" id="dashKindRdv">Rendez-vous</button>
+                  </div>
+                  <button type="button" class="dchip" id="dashWhen" aria-haspopup="dialog">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 9.5h17M8 3v4M16 3v4"/></svg><span>Sans date</span>
+                  </button>
+                  <span class="dchip times hidden" id="dashTimeWrap">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>
+                    <label><span class="sr">Début</span><input type="time" id="dashStart" step="300"></label><span aria-hidden="true">–</span><label><span class="sr">Fin</span><input type="time" id="dashEnd" step="300"></label>
+                  </span>
+                  <label class="dchip select hidden" id="dashCalWrap"><span class="sr">Agenda</span><select id="dashCal"></select></label>
+                  <label class="dchip select hidden" id="dashSubjectWrap"><span class="sr">Matière</span><select id="dashSubject"></select></label>
+                  <label class="dchip select hidden" id="dashProjectWrap"><span class="sr">Projet</span><select id="dashProject"></select></label>
+                  <button type="button" class="dchip toggle" id="dashImportant" aria-pressed="false">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21V4M6 4h10l-2 4 2 4H6"/></svg><span>Important</span>
+                  </button>
+                  <span class="dash-hint">Entrée pour ajouter · <kbd>Win</kbd> <kbd>H</kbd> pour dicter</span>
+                </div>
+                </div>
               </form>
-              <div id="dashProjects"></div>
             </section>
+
+            <!-- les contrôles des trois semaines à venir, repérés dans les devoirs et l'agenda (lib/school.js) -->
+            <section class="dash-block tile t-exams hidden" id="dashExamsBlock" aria-labelledby="dashExamsTitle">
+              <div class="dash-block-head"><h2 id="dashExamsTitle">Contrôles</h2><span class="dash-count" id="dashExamsCount"></span></div>
+              <div id="dashExams" class="dash-exams tile-scroll"></div>
+            </section>
+
+            <div class="t-stack">
+              <!-- tâches et devoirs faits aujourd'hui sur ce qui est dû aujourd'hui ou en retard -->
+              <section id="dashRing" class="tile t-ring" aria-label="Fait aujourd'hui">
+                <svg class="ring" viewBox="0 0 100 100" aria-hidden="true"><circle class="ring-bg" cx="50" cy="50" r="40"/><circle class="ring-v" cx="50" cy="50" r="40"/></svg>
+                <div class="ring-tx">
+                  <strong><span id="dashRingDone">0</span><small>/<span id="dashRingTotal">0</span></small></strong>
+                  <span id="dashRingText">fait aujourd'hui</span>
+                </div>
+              </section>
+              <!-- les fiches de révision : ce qui attend aujourd'hui ; les paquets dans le volet #dashDecks -->
+              <section class="dash-block tile t-cards hidden" id="dashCardsBlock" aria-labelledby="dashCardsTitle">
+                <h2 id="dashCardsTitle" class="sr">Révisions</h2>
+                <span class="dash-count" id="dashCardsCount"></span>
+                <div class="t-cards-acts">
+                  <button type="button" class="cards-go" id="dashCardsAll">Réviser</button>
+                  <button type="button" class="cards-decks" id="dashDecksBtn" popovertarget="dashDecks" aria-haspopup="dialog">Paquets</button>
+                </div>
+              </section>
+            </div>
+
+            <section class="dash-block tile t-week" aria-labelledby="dashWeekTitle">
+              <div class="dash-block-head">
+                <h2 id="dashWeekTitle">Les 7 prochains jours</h2>
+                <span id="stats" class="dash-stats"></span>
+                <div class="dash-nav">
+                  <button type="button" class="icon-btn small" id="dashPrev" title="Semaine précédente" aria-label="Semaine précédente"><svg viewBox="0 0 24 24"><path d="m14.5 6-6 6 6 6"/></svg></button>
+                  <button type="button" class="link-btn small" id="dashToday">Aujourd'hui</button>
+                  <button type="button" class="icon-btn small" id="dashNext" title="Semaine suivante" aria-label="Semaine suivante"><svg viewBox="0 0 24 24"><path d="m9.5 6 6 6-6 6"/></svg></button>
+                </div>
+              </div>
+              <div id="dashWeek" class="week" aria-busy="true"></div>
+              <div id="dashDayOpen" class="day-open" hidden></div>
+            </section>
+
+            <div class="t-side">
+              <section id="dashListsTile" class="tile t-lists" aria-label="Devoirs et tâches">
+                <div class="tile-head"><div class="tile-tabs" role="tablist" aria-label="Devoirs et tâches">
+                  <button type="button" role="tab" data-tab="hw" aria-selected="true">Devoirs<span class="dash-count" id="dashHwCount"></span></button>
+                  <button type="button" role="tab" data-tab="tasks" aria-selected="false">Tâches<span class="dash-count" id="dashTasksCount"></span></button>
+                </div></div>
+                <div class="tile-panes">
+                  <div class="tile-scroll" role="tabpanel" data-pane="hw" id="dashHomework"></div>
+                  <div class="tile-scroll" role="tabpanel" data-pane="tasks" id="dashTasks"></div>
+                </div>
+              </section>
+              <section id="dashMoreTile" class="tile t-more" aria-label="Projets, à lire, dépenses">
+                <div class="tile-head"><div class="tile-tabs" role="tablist" aria-label="Projets, à lire, dépenses">
+                  <button type="button" role="tab" data-tab="proj" aria-selected="true">Projets</button>
+                  <button type="button" role="tab" data-tab="read" aria-selected="false" id="dashTabRead" class="hidden">À lire</button>
+                  <button type="button" role="tab" data-tab="money" aria-selected="false" id="dashTabMoney" class="hidden">Dépenses</button>
+                </div><button type="button" class="link-btn small" id="dashNewProject">Nouveau projet</button></div>
+                <div class="tile-panes">
+                  <div class="tile-scroll" role="tabpanel" data-pane="proj">
+                    <form id="dashProjectForm" class="dash-inline hidden" autocomplete="off">
+                      <input id="dashProjectName" type="text" maxlength="80" placeholder="Nom du projet" aria-label="Nom du projet">
+                      <button type="submit" class="btn-primary">Créer</button>
+                    </form>
+                    <div id="dashProjects"></div>
+                  </div>
+                  <!-- les pages gardées pour plus tard (lib/read-later.js) : les 5 plus récentes de « Lire plus tard/ » -->
+                  <section class="dash-block tile-scroll hidden" role="tabpanel" data-pane="read" id="dashReadBlock" aria-labelledby="dashReadTitle">
+                    <div class="dash-block-head"><h2 id="dashReadTitle" class="sr">À lire</h2><button type="button" class="link-btn small" data-action="read-later">Garder une page…</button></div>
+                    <div id="dashRead" class="dash-exams"></div>
+                  </section>
+                  <!-- les dépenses : un résumé ici, les deux blocs entiers dans #dashMoneyModal -->
+                  <div class="tile-scroll hidden" role="tabpanel" data-pane="money">
+                    <div id="dashMoneySum" class="dash-money"></div>
+                    <button type="button" class="btn-ghost small" id="dashMoneyOpen">Ouvrir</button>
+                  </div>
+                </div>
+              </section>
+            </div>
           </div>
 
-          <!-- les pages gardées pour plus tard (lib/read-later.js) : les 5 plus récentes de « Lire plus tard/ » -->
-          <section class="dash-block hidden" id="dashReadBlock" aria-labelledby="dashReadTitle">
-            <div class="dash-block-head"><h2 id="dashReadTitle">À lire</h2><button type="button" class="link-btn small" data-action="read-later">Garder une page…</button></div>
-            <div id="dashRead" class="dash-exams"></div>
-          </section>
-
-          <!-- les factures qui reviennent, trouvées dans les mails (lib/expenses.js) -->
-          <section class="dash-block hidden" id="dashExpBlock" aria-labelledby="dashExpTitle">
-            <div class="dash-block-head"><h2 id="dashExpTitle">Mes dépenses récurrentes</h2><span class="dash-count" id="dashExpCount"></span><button type="button" class="link-btn small hidden" id="dashExpRead" title="Cortex lit dans ta boîte mail les PDF joints (avis de loyer…) pour en tirer le montant ; rien d'autre n'est gardé">Lire les montants des PDF</button></div>
-            <div id="dashExp" class="dash-exams"></div>
-            <div class="ai-hint">Trouvées dans tes mails sur ce PC : factures et reçus qui reviennent chaque mois, trimestre ou année.</div>
-          </section>
-
-          <footer id="stats" class="dash-stats"></footer>
+          <!-- les paquets de fiches, chacun avec son compte et « Réviser » (même style que le menu d'une tâche) -->
+          <div id="dashDecks" class="dash-pop dash-decks" popover>
+            <div id="dashCards" class="dash-exams"></div>
+            <p id="dashCardsAside" class="dash-aside hidden"></p>
+          </div>
         </div>
         <!-- changer l'échéance d'une tâche -->
         <div id="dashPop" class="dash-pop" popover>
@@ -571,6 +617,7 @@
           </details>
           <div id="aiSetupMsg" class="ai-setup-msg"></div>
         </div>
+        <div id="aiSort" class="ai-psugg ai-sort hidden" aria-live="polite"></div>
         <div id="aiProfileSugg" class="ai-psugg hidden" aria-live="polite"></div>
         <div id="aiMailSugg" class="ai-psugg hidden" aria-live="polite"></div>
         <div id="aiActions" class="ai-psugg hidden" aria-live="polite"></div>
@@ -627,6 +674,8 @@
         <div id="accShare" class="acc-share"></div>
         <div id="accList" class="acc-list"></div>
         <div id="accFav" class="acc-share acc-fav hidden"></div>
+        <div id="accSpend" class="acc-share acc-spend"></div>
+        <div id="accTricount" class="acc-share acc-spend hidden"></div>
         <div class="acc-add" id="accAdd">
           <button type="button" class="acc-add-open" id="accAddOpen">＋ Ajouter un compte</button>
           <div class="acc-add-title">Ajouter un compte</div>
@@ -743,6 +792,63 @@
       </div>
     </div>
   </div>
+  <!-- une dépense tapée à la main, vers l'appli Mes Dépenses (public/spend-add.js) -->
+  <div id="spendAddModal" class="modal acc-modal hidden">
+    <div class="acc-box spa-box" role="dialog" aria-modal="true" aria-labelledby="spendAddTitle">
+      <div class="hist-head"><h3 id="spendAddTitle">Ajouter une dépense</h3><button class="icon-btn small" data-close title="Fermer (Échap)" aria-label="Fermer">✕</button></div>
+      <div class="acc-body"><div id="spendAddBody"></div></div>
+    </div>
+  </div>
+  <!-- l'accueil : les dépenses entières (public/app/spending.js, dashboard.js), ouvertes par « Ouvrir » de la tuile Dépenses -->
+  <div id="dashMoneyModal" class="modal acc-modal hidden">
+    <div class="acc-box dash-modal-box" role="dialog" aria-labelledby="dashMoneyHeading">
+      <div class="hist-head"><h3 id="dashMoneyHeading">Dépenses</h3><button class="icon-btn small" data-close title="Fermer (Échap)" aria-label="Fermer">✕</button></div>
+      <div class="acc-body dash-modal-body">
+        <!-- les dépenses des mails, ajoutées à l'appli Mes Dépenses au clic (lib/spending.js, public/spending-view.js) -->
+        <section class="dash-block hidden" id="dashSpendBlock" aria-labelledby="dashSpendTitle">
+          <div class="dash-block-head"><h2 id="dashSpendTitle">Dépenses trouvées dans tes mails</h2><span class="dash-count" id="dashSpendCount"></span><button type="button" class="link-btn small" id="dashSpendScan" title="Relire tous les mails et Mes Dépenses : ce que tu as ignoré reste ignoré">Relire mes mails</button></div>
+          <div id="dashSpendErr" class="ai-hint hidden"></div>
+          <div id="dashSpend" class="sp-list"></div>
+          <button type="button" class="link-btn small hidden" id="dashSpendMore"></button>
+          <button type="button" class="link-btn small hidden" id="dashSpendOld"></button>
+          <details id="dashSpendLikely" class="sp-likely hidden"><summary></summary><div class="sp-list" id="dashSpendLikelyList"></div></details>
+          <div class="ai-hint">Commandes, factures et reçus de tes mails. Rien ne part dans Mes Dépenses sans ton clic ; une dépense qui ressemble à une autre de Mes Dépenses est mise à part, et la carte dit pourquoi.</div>
+        </section>
+        <!-- les dépenses de Tricount, lues seulement (lib/tricount.js, lib/tricount-cards.js, public/app/tricount.js) -->
+        <section class="dash-block hidden" id="dashTriBlock" aria-labelledby="dashTriTitle">
+          <div class="dash-block-head"><h2 id="dashTriTitle">Dépenses de Tricount</h2><span class="dash-count" id="dashTriCount"></span><button type="button" class="link-btn small" id="dashTriScan" title="Relire tes tricounts et Mes Dépenses">Relire</button></div>
+          <div id="dashTriErr" class="ai-hint hidden"></div>
+          <div id="dashTriChanges" class="sp-list"></div>
+          <div id="dashTri" class="sp-list"></div>
+          <button type="button" class="link-btn small hidden" id="dashTriOld"></button>
+          <details id="dashTriLikely" class="sp-likely hidden"><summary></summary><div class="sp-list"></div></details>
+          <details id="dashTriApart" class="sp-likely hidden"><summary></summary><div class="sp-list"></div></details>
+          <div class="ai-hint" id="dashTriNotes"></div>
+        </section>
+        <!-- les factures qui reviennent, trouvées dans les mails (lib/expenses.js) -->
+        <section class="dash-block hidden" id="dashExpBlock" aria-labelledby="dashExpTitle">
+          <div class="dash-block-head"><h2 id="dashExpTitle">Mes dépenses récurrentes</h2><span class="dash-count" id="dashExpCount"></span><button type="button" class="link-btn small hidden" id="dashExpRead" title="Cortex lit dans ta boîte mail les PDF joints (avis de loyer…) pour en tirer le montant ; rien d'autre n'est gardé">Lire les montants des PDF</button></div>
+          <div id="dashExp" class="dash-exams"></div>
+          <div class="ai-hint">Trouvées dans tes mails sur ce PC : factures et reçus qui reviennent chaque mois, trimestre ou année.</div>
+        </section>
+      </div>
+    </div>
+  </div>
+  <!-- l'accueil : « Apprendre de tes dossiers » entier (public/app/ai-settings.js), ouvert par « Voir » de sa bande -->
+  <div id="dashLearnModal" class="modal acc-modal hidden">
+    <div class="acc-box dash-modal-box" role="dialog" aria-labelledby="dashLearnHeading">
+      <div class="hist-head"><h3 id="dashLearnHeading">Tes dossiers branchés</h3><button class="icon-btn small" data-close title="Fermer (Échap)" aria-label="Fermer">✕</button></div>
+      <div class="acc-body dash-modal-body">
+        <!-- les dossiers branchés dont Cortex peut apprendre (lib/learn-docs.js) : proposés une fois, à lire ou non -->
+        <section class="dash-block hidden" id="dashLearnBlock" aria-labelledby="dashLearnTitle">
+          <div class="dash-block-head"><h2 id="dashLearnTitle">Apprendre de tes dossiers</h2><span class="dash-count" id="dashLearnCount"></span><button type="button" class="link-btn small" id="dashLearnAll">Tout lire</button></div>
+          <div id="dashLearnRun" class="dash-learn-run hidden"></div>
+          <p class="dash-learn-hint" id="dashLearnHint">Cortex peut lire les documents de ces dossiers pour compléter ton profil (compte Claude). Les fichiers « en ligne uniquement » ne sont pas téléchargés.</p>
+          <div id="dashLearn" class="dash-learn"></div>
+        </section>
+      </div>
+    </div>
+  </div>
   <!-- the trash: what was deleted, « Remettre à sa place » (menu of the folder of notes, toast « Annuler ») -->
   <div id="trashModal" class="modal acc-modal hidden">
     <div class="acc-box trash-box" role="dialog" aria-labelledby="trashHeading">
@@ -752,6 +858,33 @@
         <div id="trashList" class="trash-list"></div>
       </div>
       <div class="trash-foot"><span id="trashCount"></span><button type="button" id="trashEmpty" class="btn-ghost small danger">Vider la corbeille</button></div>
+    </div>
+  </div>
+  <!-- le carnet de santé (public/app/health.js, GET /api/health) : ce qui marche, ce qui est à réparer -->
+  <div id="healthModal" class="modal acc-modal hidden">
+    <div class="acc-box health-box" role="dialog" aria-labelledby="healthHeading">
+      <div class="hist-head"><h3 id="healthHeading">Santé de Cortex</h3><button class="icon-btn small" data-close title="Fermer (Échap)" aria-label="Fermer">✕</button></div>
+      <div class="acc-body">
+        <p id="healthSummary" class="health-summary" aria-live="polite"></p>
+        <div id="healthList"></div>
+      </div>
+    </div>
+  </div>
+  <!-- « Mise à jour » d'un Cortex lancé depuis le code (public/app/self-update.js, lib/self-update.js) : git pull au clic -->
+  <div id="selfUpdModal" class="modal acc-modal hidden">
+    <div class="acc-box su-box" role="dialog" aria-labelledby="suHeading">
+      <div class="hist-head"><h3 id="suHeading">Mise à jour de Cortex</h3><button class="icon-btn small" data-close title="Fermer (Échap)" aria-label="Fermer">✕</button></div>
+      <div class="acc-body">
+        <p id="suInfo" class="su-info"></p>
+        <p id="suStatus" class="su-status" aria-live="polite"></p>
+        <div id="suCommits"></div>
+        <div class="su-actions">
+          <button type="button" class="btn-primary" id="suPull" disabled>Mettre à jour</button>
+          <button type="button" class="btn-ghost" id="suCheck">Chercher</button>
+        </div>
+        <div id="suResult" class="su-result" hidden></div>
+        <p class="prefs-help su-help">« Mettre à jour » récupère le nouveau code de Cortex (<code>git pull</code>) sur sa branche, sans jamais toucher à un fichier modifié sur ce PC.</p>
+      </div>
     </div>
   </div>
   <!-- le bilan de la semaine (public/app/weekly.js) : un brouillon sur une carte « Note », enregistré au clic de l'utilisateur -->
@@ -795,6 +928,9 @@
 
         <!-- Mises à jour de l'application -->
         <section class="prefs-sec" id="prefsUpdates" hidden></section>
+
+        <!-- Mes PC : ceux qui envoient leurs fichiers et leurs mails à ce Cortex (public/app/pcs.js) -->
+        <section class="prefs-sec" id="prefsPcs" hidden></section>
 
         <!-- Reconnaissance du texte : PDF scannés et images (public/app/ocr.js) -->
         <section class="prefs-sec" id="prefsOcr" hidden></section>
@@ -896,13 +1032,20 @@
   <script src="/safe-html.js"></script>
   <script src="/errors.js"></script>
   <script src="/task-parse.js"></script>
+  <script src="/added.js"></script>
   <script src="/school.js"></script>
   <script src="/flashcards.js"></script>
   <script src="/review.js"></script>
   <script src="/query-view.js"></script>
+  <script src="/mail-view.js"></script>
+  <script src="/health-view.js"></script>
   <script src="/sheet-calc.js"></script>
   <script src="/tabs.js"></script>
   <script src="/journal-cal.js"></script>
+  <script src="/dash-time.js"></script>
+  <script src="/spending-view.js"></script>
+  <script src="/spend-parse.js"></script>
+  <script src="/spend-add.js"></script>
   <script src="/app/core.js"></script>
   <script src="/app/explorer.js"></script>
   <script src="/app/journal.js"></script>
@@ -931,17 +1074,23 @@
   <script src="/app/vaults.js"></script>
   <script src="/app/flashcards.js"></script>
   <script src="/app/weekly.js"></script>
+  <script src="/app/health.js"></script>
+  <script src="/app/self-update.js"></script>
   <script src="/app/read-later.js"></script>
   <script src="/app/prefs.js"></script>
   <script src="/app/appearance.js"></script>
   <script src="/app/reminders.js"></script>
   <script src="/app/updates.js"></script>
   <script src="/app/tray.js"></script>
+  <script src="/app/pcs.js"></script>
   <script src="/app/ocr.js"></script>
   <script src="/app/review.js"></script>
+  <script src="/app/spending.js"></script>
+  <script src="/app/tricount.js"></script>
   <script src="/app/boot.js"></script>
   <script src="/office-edit.js"></script>
   <script src="/sheet-grid.js"></script>
   <script src="/dashboard.js"></script>
+  <script src="/dash-motion.js"></script>
 </body>
 </html>

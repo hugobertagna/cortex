@@ -11,9 +11,22 @@ $('#search').addEventListener('keydown', (e) => {
   if (e.key === 'Escape') { $('#search').value = ''; runSearch(); }
   if (e.key === 'Enter') { const first = $('#searchResults .result'); if (first) openNote(first.dataset.id); }
 });
-function searchFor(q) { switchView('search'); $('#search').value = q; runSearch(); }
+function searchFor(q) { filters.mails = false; switchView('search'); $('#search').value = q; runSearch(); }
+// « Mails » and « Plus récents d'abord », under the field: for the search by words only
+const filters = { mails: false, recent: false };
+function renderFilters() {
+  $('#searchMails').setAttribute('aria-pressed', String(filters.mails));
+  $('#searchRecent').setAttribute('aria-pressed', String(filters.recent));
+}
+for (const [sel, key] of [['#searchMails', 'mails'], ['#searchRecent', 'recent']]) {
+  $(sel).addEventListener('click', () => {
+    filters[key] = !filters[key];
+    if (filters[key] && sense.on) { sense.on = false; store.set('searchSense', false); }
+    $('#search').focus(); runSearch();
+  });
+}
 function renderSearchScope() {
-  const s = state.scope;
+  const s = filters.mails ? '' : state.scope; // no folder of the explorer holds a mail
   $('#searchScope').classList.toggle('hidden', !s);
   $('#searchScope').innerHTML = s ? `dans <b>${esc(scopeTitle(s))}</b><button id="searchAll" title="Chercher partout">✕</button>` : '';
 }
@@ -24,6 +37,7 @@ async function senseStatus() { sense.status = await api('/api/semantic/status').
 function renderSenseBtn() { $('#searchSense').setAttribute('aria-pressed', String(sense.on)); $('#search').placeholder = sense.on ? 'Décris ce que tu cherches…' : 'Mots, "phrase", #tag, dossier:…'; }
 $('#searchSense').addEventListener('click', async () => {
   sense.on = !sense.on; store.set('searchSense', sense.on); renderSenseBtn();
+  if (sense.on) { filters.mails = false; filters.recent = false; renderFilters(); }
   if (sense.on) await senseStatus();
   $('#search').focus(); runSearch();
 });
@@ -127,12 +141,14 @@ async function runSearch() {
   const box = $('#searchResults');
   renderSearchScope();
   renderSenseBtn();
+  renderFilters();
   if (sense.on) return runSenseSearch(q, box);
-  if (!q) { box.innerHTML = SEARCH_HELP; return; }
-  const s = state.scope;
+  const { mails, recent } = filters;
+  if (!q && !mails) { box.innerHTML = SEARCH_HELP; return; } // nothing typed with « Mails »: the last ones
+  const s = mails ? '' : state.scope;
   const folder = s && s !== LOCAL ? '&folder=' + encodeURIComponent(s + '/') : '';
-  let res = await api('/api/search?hits=1&limit=80&q=' + encodeURIComponent(q) + folder);
-  if ($('#search').value.trim() !== q) return; // a newer search is on its way
+  let res = await api('/api/search?hits=1&limit=80&q=' + encodeURIComponent(q) + folder + (mails ? '&type=mail' : '') + (recent || !q ? '&sort=date' : ''));
+  if ($('#search').value.trim() !== q || filters.mails !== mails || filters.recent !== recent || sense.on) return; // a newer search is on its way
   if (s === LOCAL) res = res.filter((r) => isLocalId(r.id));
   res = res.filter((r) => !r.id.startsWith('_templates/')).slice(0, 40);
   // highlight the matched terms (accent-insensitive) in the note name
@@ -143,6 +159,8 @@ async function runSearch() {
     return markRanges(name, ranges);
   };
   const snip = (h) => h ? `<span class="r-snip">${markRanges(h.text, h.ranges)}</span>` : '';
+  // the day of a mail: what tells apart two mails of the same subject
+  const day = (t) => new Date(t).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', ...(new Date(t).getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) });
   // only the note name; its location is a faint hint on the right (top folder) and the full path on hover
   const hint = (id) => {
     let parts = id.split('/').slice(0, -1);
@@ -156,14 +174,14 @@ async function runSearch() {
     return parts.length > 1 ? `${top} · ${parts[parts.length - 1]}` : top;
   };
   box.innerHTML = res.length
-    ? res.map((r) => `<div class="result" data-id="${esc(r.id)}" title="${esc(r.id)}"><span class="r-title">${hlName(r.kind === 'mail' || r.kind === 'event' || r.kind === 'remote' || r.kind === 'drive' ? r.title : r.id.split('/').pop(), r.terms)}${r.kind === 'pdf' || r.kind === 'doc' ? `<span class="r-kind">${esc(r.id.split('.').pop().toUpperCase())}</span>` : r.kind === 'mail' ? '<span class="r-kind">MAIL</span>' : r.kind === 'event' ? '<span class="r-kind">AGENDA</span>' : r.kind === 'remote' ? '<span class="r-kind">AUTRE PC</span>' : r.kind === 'drive' ? '<span class="r-kind">DRIVE</span>' : ''}</span><span class="r-where">${esc(hint(r.id))}</span>${snip(r.hits?.[0])}</div>`).join('')
+    ? res.map((r) => `<div class="result" data-id="${esc(r.id)}" title="${esc(r.id)}"><span class="r-title">${hlName(r.kind === 'mail' || r.kind === 'event' || r.kind === 'remote' || r.kind === 'drive' ? r.title : r.id.split('/').pop(), r.terms)}${r.kind === 'pdf' || r.kind === 'doc' ? `<span class="r-kind">${esc(r.id.split('.').pop().toUpperCase())}</span>` : r.kind === 'mail' ? '<span class="r-kind">MAIL</span>' : r.kind === 'event' ? '<span class="r-kind">AGENDA</span>' : r.kind === 'remote' ? '<span class="r-kind">AUTRE PC</span>' : r.kind === 'drive' ? '<span class="r-kind">DRIVE</span>' : ''}</span><span class="r-where">${esc(r.kind === 'mail' ? day(r.mtime) : hint(r.id))}</span>${snip(r.hits?.[0])}</div>`).join('')
     : '<div class="empty">Aucun résultat<br><small>Astuce : vérifie le dossier sélectionné, ou retire un filtre.</small></div>';
 }
 const SEARCH_HELP = `<div class="search-help"><b>Chercher dans tes notes</b><br>
   Accents, majuscules et petites fautes de frappe sont ignorés.<br>
   <code data-ex='"reverse proxy"'>"phrase exacte"</code> <code data-ex="docker -kubernetes">-exclure</code> <code data-ex="#cours">#tag</code>
   <code data-ex="titre:tp">titre:mot</code> <code data-ex="dossier:Projets">dossier:nom</code> <code data-ex="type:pdf">type:pdf</code>
-  <code data-ex="type:mail facture">type:mail</code> <code data-ex="type:agenda">type:agenda</code>
+  <code data-ex="type:agenda">type:agenda</code>
   <code data-ex="apres:2026-11-01">apres:2026-11-01</code> <code data-ex="avant:2026-06-30">avant:…</code></div>`;
 // fold accents/case like the server, keeping a map back to the original characters
 function foldText(s) {

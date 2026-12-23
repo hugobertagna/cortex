@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="fr" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Copies de ce PC — Cortex</title>
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <script src="/theme.js"></script><!-- thème choisi dans Réglages, avant le premier affichage -->
+  <link rel="stylesheet" href="/style.css">
+  <style>
+    /* la fenêtre « Copies de ce PC » de l'appli Windows (electron/main.js) ; les couleurs sont celles de la palette */
+    html, body { height: 100%; }
+    body { display: flex; flex-direction: column; gap: 10px; padding: 18px 20px 14px; background: var(--bg1); color: var(--fg); overflow: auto; }
+    h1 { font-size: 17px; margin: 0; }
+    h1 span { color: var(--accent); }
+    .relay-intro, .relay-note { margin: 0; font-size: 12.5px; color: var(--fg2); line-height: 1.45; }
+    #relayList { display: flex; flex-direction: column; gap: 6px; }
+    #relayList label, .relay-login { display: flex; gap: 8px; align-items: baseline; font-size: 13.5px; }
+    #relayList label small { display: block; color: var(--fg3); font-size: 12px; }
+    #relayList label small.err { color: var(--crit); }
+    #relayOutlook, #relayEmpty { margin: 0; font-size: 13px; color: var(--fg2); line-height: 1.45; }
+    #relayOutlook { display: flex; gap: 12px; align-items: center; justify-content: space-between; }
+    #relayAgain { flex: none; }
+    #relayLooked { margin: 0; font-size: 12.5px; color: var(--fg); }
+    .relay-foot { display: flex; gap: 8px; align-items: center; margin-top: auto; }
+    #relayStatus { margin-right: auto; font-size: 12.5px; color: var(--fg2); }
+    #relayStatus.err { color: var(--crit); }
+    #relayStatus.ok { color: var(--ok); }
+    .relay-foot button, #relayAgain { border: 1px solid var(--line2); background: var(--bg2); color: var(--fg); padding: 6px 14px; border-radius: 8px; font-size: 13px; }
+    #relayGo { background: var(--accent-dim); border-color: var(--accent); font-weight: 600; }
+    button:disabled { opacity: .5; }
+    button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <h1>Copies de ce PC · <span id="relayPc"></span></h1>
+  <p class="relay-intro" id="relayIntro">Ce PC peut envoyer à ton Cortex ce qui n'existe que chez lui, tant que l'appli Cortex est lancée. Coche ce qu'il doit copier.</p>
+  <div id="relayList" role="group" aria-labelledby="relayIntro"></div>
+  <div id="relayOutlook" hidden><span id="relayOutlookText"></span><button type="button" id="relayAgain">Regarder à nouveau</button></div>
+  <p id="relayLooked" role="status" hidden></p>
+  <p id="relayEmpty" hidden></p>
+  <label class="relay-login" id="relayLoginRow" hidden><input type="checkbox" id="relayLogin"> Démarrer Cortex avec Windows (les copies tournent sans y penser)</label>
+  <p class="relay-note" id="relayNote" hidden>Les fichiers « en ligne uniquement » ne sont jamais téléchargés. Les anciennes tâches planifiées de ce PC (« Cortex - OneDrive ecole », « Cortex - Outlook du PC ») sont retirées pour ce que tu actives.</p>
+  <div class="relay-foot">
+    <span id="relayStatus" role="status"></span>
+    <button type="button" id="relayNo">Pas sur ce PC</button>
+    <button type="button" id="relayGo">Activer</button>
+  </div>
+  <script src="/relay.js"></script>
+</body>
+</html>
