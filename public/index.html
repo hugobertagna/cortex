@@ -140,11 +140,16 @@
           <div class="c-th"><h2 id="spendTitle" class="c-sr" tabindex="-1">Dépenses</h2>
             <div class="c-tabs" id="spendTabs" role="tablist" aria-label="Dépenses"><button type="button" role="tab" id="spTabSend" data-sp-tab="send" aria-controls="spSend" aria-selected="true">À envoyer<span class="c-num" id="spN"></span></button><button type="button" role="tab" id="spTabAgain" data-sp-tab="again" aria-controls="dashExpBlock" aria-selected="false" tabindex="-1">Récurrentes</button></div><span class="c-grow"></span>
             <button type="button" class="c-ib hidden" id="dashSpendAdd" title="Ajouter une dépense" aria-label="Ajouter une dépense" aria-haspopup="dialog"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><button type="button" class="c-ib hidden" id="spScan" title="Relire mes mails et Tricount : ce que tu as ignoré reste ignoré" aria-label="Relire mes mails et Tricount"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h10.5a5 5 0 0 1 0 10H8M4 9l4-4M4 9l4 4"/></svg></button></div>
-          <div id="spSend" class="sorts-scroll" role="tabpanel" aria-labelledby="spTabSend"><div id="spSay" class="sorts-say"></div><div id="spList"></div></div>
+          <div id="spSend" class="sorts-scroll" role="tabpanel" aria-labelledby="spTabSend"><div id="spSay" class="sorts-say"></div><button type="button" class="c-b sorts-many hidden" id="spMany"></button><div id="spList"></div></div>
           <!-- les factures qui reviennent, trouvées dans les mails (lib/expenses.js) -->
           <div id="dashExpBlock" class="sorts-scroll hidden" role="tabpanel" aria-labelledby="spTabAgain"><div id="dashExp"></div></div>
         </div>
         <div class="sorts-stage"><div id="spPile" class="sorts-pile"></div><div id="spAgain" class="sorts-pile hidden"></div></div>
+        <!-- « Envoyer plusieurs » (public/spend-batch.js), à la place de la liste et de la carte -->
+        <div id="spBatch" class="c-tile sb-view" role="group" aria-labelledby="spBatchT">
+          <div class="c-th"><button type="button" class="c-ib" id="spBatchBack" title="Une par une" aria-label="Retour aux dépenses, une par une"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6.5 9 12l5.5 5.5"/></svg></button><h2 id="spBatchT" tabindex="-1">Envoyer plusieurs</h2></div>
+          <div class="sb-scroll"><div id="spBatchIn"></div></div>
+        </div>
       </section>
       <!-- À valider (public/app/pending.js) : ce que l'assistant et les mails proposent, une carte à la fois (public/pending-view.js) -->
       <section id="pendView" class="sorts hidden" aria-labelledby="pendTitle">
@@ -973,6 +978,7 @@
   <script src="/pending-view.js"></script>
   <script src="/auto-sort.js"></script>
   <script src="/spend-parse.js"></script>
+  <script src="/spend-batch.js"></script>
   <script src="/spend-add.js"></script>
   <script src="/add-parse.js"></script>
   <script src="/add-box.js"></script>

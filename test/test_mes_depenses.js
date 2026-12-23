@@ -188,7 +188,7 @@ async function duplicates() {
   const setup = (mails, expenses) => {
     const box = new Map();
     mails.forEach((o, k) => { const it = mailItem({ uid: 800 + k, messageId: `<dup${k}@x>`, ...o }, acct); box.set(it.id, it); });
-    const db = { expenses, posts: [], down: false };
+    const db = { expenses, posts: [], down: false, late: 0 };
     const client = {
       status: () => ({ connected: true }),
       call: async (method, p, body) => {
@@ -201,7 +201,7 @@ async function duplicates() {
         return p === '/api/categories' ? cats : p === '/api/events' ? [] : db.expenses;
       },
     };
-    const sp = new S.Spending({ items: box }, { dir: fs.mkdtempSync(path.join(scratch, 'mesdep-dup-')), client, own: () => new Set(), now: () => Date.parse('2026-12-16T12:00:00+01:00') });
+    const sp = new S.Spending({ items: box }, { dir: fs.mkdtempSync(path.join(scratch, 'mesdep-dup-')), client, own: () => new Set(), now: () => Date.parse('2026-12-16T12:00:00+01:00') + db.late });
     return { sp, db };
   };
   const spent = (id, desc, amount, date, more = {}) => ({ id, desc, note: '', amount, category: 'Autre', date, myShare: null, sharedWith: '', ...more });
@@ -300,10 +300,12 @@ async function duplicates() {
       const { sp, db } = setup([shopMail()], [spent('a', 'Chaussures', 20, '2026-12-11')]);
       const c = (await sp.list()).likely[0];
       db.down = true;
-      await assert.rejects(sp.send(c.key, { ...c, anyway: ['a'] }), /ne répond pas/);
+      await assert.rejects(sp.send(c.key, { ...c, anyway: ['a'] }), (e) => e.unsure);
       db.down = false;
       const l = await sp.list({ fresh: true });
       assert.deepStrictEqual([l.cards.length, l.likely.length], [1, 0]);
+      await assert.rejects(sp.send(c.key, l.cards[0]), (e) => e.unsure && e.status === 409); // l'essai d'avant peut encore arriver
+      db.late = S.HOLD_MS + 1;
       await sp.send(c.key, l.cards[0]);
       assert.strictEqual(db.posts.length, 1);
     },

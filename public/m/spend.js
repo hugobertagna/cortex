@@ -54,6 +54,8 @@ function pendDraw() {
   $('#pvPile').hidden = pend.kind === 'spend';
   const piles = pendPiles();
   piles.spend.set(src);
+  if (src.mails) pendBatch().set(src);
+  pendMany();
   piles.rest.set(rest.filter((x) => x.group === pend.kind));
 }
 async function pendLoad() {
@@ -62,7 +64,7 @@ async function pendLoad() {
   const read = async (k, url) => {
     try { const r = await getJson(url, { headers: { 'X-Cortex': '1' } }); if (seq === pend.seq) { pend.data[k] = r; delete pend.errors[k]; } } catch (e) { if (seq === pend.seq && e.name !== 'AbortError') pend.errors[k] = said(e).message; }
   };
-  await Promise.all([read('mails', '/api/spending'), read('tri', '/api/tricount'), read('cards', '/api/pending?cards=1'), read('found', '/api/mail-actions'), read('me', '/api/profile')]);
+  await Promise.all([read('mails', '/api/spending' + (pend.all ? '?all=1' : '')), read('tri', '/api/tricount' + (pend.all ? '?all=1' : '')), read('cards', '/api/pending?cards=1'), read('found', '/api/mail-actions'), read('me', '/api/profile')]);
   if (seq !== pend.seq) return;
   // Mes Dépenses et Tricount répondent, mais disent ne pas pouvoir lire : la raison reste au-dessus des cartes
   const { mails, tri } = pend.data;
@@ -80,13 +82,14 @@ function autoSortShow(box, opts) {
 function openPending() {
   autoSortShow($('#pendAuto'));
   openPanel('pend', pendBox, pendClose);
-  pend.kind = null; pend.touched = false;
+  pend.kind = null; pend.touched = false; pend.all = false;
   pendDraw();
   pendLoad();
 }
 function pendClose() { closePanel('pend', pendBox); loadDay(); }
 // un événement du serveur (listen, public/m/review.js) : la page, si elle est ouverte ; la ligne d'Aujourd'hui est dans day.js
 function pendChanged(ev) {
+  if (ev.type === 'spend-batch') { pend.batch?.event(ev); return; }
   if (['actions', 'mail-actions', 'profile', 'spending', 'tricount'].includes(ev.type)) { clearTimeout(pend.timer); pend.timer = setTimeout(pendLoad, 500); }
 }
 $('#pendBack').addEventListener('click', () => pendClose());
@@ -97,6 +100,26 @@ pendBox.addEventListener('click', (e) => {
   if (kind) { pend.kind = kind.dataset.pendKind; pend.touched = true; pendDraw(); if (!kind.isConnected) $('#pendTitle').focus(); } else if (mail) openMail(mail.dataset.note);
   else if (e.target.closest('[data-pend-add]')) spendOpen(); else if (e.target.closest('[data-pend-retry]')) pendLoad();
 });
+
+// « Envoyer plusieurs » (public/spend-batch.js) : une page par-dessus les cartes
+const batchBox = $('#batchBox');
+function pendBatch() {
+  pend.batch = pend.batch || window.CortexSpendBatch.mount($('#batchIn'), {
+    phone: true, post, get: (p) => getJson(p, { headers: { 'X-Cortex': '1' } }), say: (e) => said(e).message, onState: pendMany,
+    older: () => { pend.all = true; pendLoad(); }, reload: () => { clearTimeout(pend.timer); pend.timer = setTimeout(pendLoad, 300); },
+  });
+  return pend.batch;
+}
+function pendMany() {
+  const text = (pend.kind === 'spend' && pend.data.mails?.account?.connected && pend.batch?.entry()) || '';
+  $('#pendMany').textContent = text;
+  $('#pendMany').hidden = !text;
+}
+function batchOpen() { pendBatch().load(); openPanel('batch', batchBox, batchClose); }
+function batchClose() { closePanel('batch', batchBox); }
+$('#pendMany').addEventListener('click', batchOpen);
+$('#batchBack').addEventListener('click', batchClose);
+batchBox.addEventListener('click', (e) => { const n = e.target.closest('[data-note]'); if (n) openMail(n.dataset.note); });
 
 // « Ajouter une dépense » : tapée à la main, avec la photo du ticket (public/spend-add.js) ; une saisie pas partie reste
 const spendBox = $('#spendBox');
@@ -133,6 +156,11 @@ function pendRestore() {
   pendBox.querySelector('.pend-pile:not([hidden]) .c-card :is([data-pv=edit], [data-sp-all])')?.click(); // ses champs, ouverts
   fillIn(pendBox.querySelector('.pend-pile:not([hidden]) .c-card'), v.v);
 }
+// les coches et les corrections d'« Envoyer plusieurs », après la page « À valider » (l'ordre des registerKept)
+registerKept('batch', {
+  save() { return batchBox.hidden ? null : pend.batch.save(); },
+  restore(v) { if (pendBox.hidden) openPending(); pendBatch().restore(v); batchOpen(); },
+});
 registerKept('spend', {
   save() { const v = spendAdd?.save(); return v && { ...v, open: !spendBox.hidden }; },
   restore(v) { spendForm().restore(v); if (v.open) spendOpen(); return v.photo && 'La photo du ticket n\'est pas gardée : reprends-la.'; },

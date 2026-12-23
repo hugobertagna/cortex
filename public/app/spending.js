@@ -1,7 +1,7 @@
 // Mes Dépenses (l'appli de budget de l'utilisateur) dans la page du PC : sa clé dans Réglages (#accSpend),
 // l'écran Dépenses (#spendView : la liste à gauche, une carte à la fois à droite, public/spending-view.js, avec celles de
 // Tricount ; « Récurrentes », lib/expenses.js) et « Ajouter une dépense » (#dashSpendAdd, public/spend-add.js). Rien ne
-// part sans le clic « Ajouter à Mes Dépenses » de sa carte (lib/routes/spending.js, lib/routes/tricount.js).
+// part sans le clic « Ajouter à Mes Dépenses » de sa carte, ou « Envoyer N dépenses » de la liste cochée (lib/routes/spending.js, lib/routes/tricount.js).
 const spendState = { data: null, again: null, all: false, seq: 0, tab: null, pile: null, at: null, done: new Map() }; // done : les lignes traitées restent à leur place
 
 // ---------- la clé, dans Réglages ----------
@@ -132,10 +132,34 @@ function spendPile() {
   });
   return spendState.pile;
 }
-const spendItems = () => window.CortexSpending.items({ mails: spendOn() ? spendState.data : null, tri: triState.data?.account?.connected ? triState.data : null });
+const spendItems = () => window.CortexSpending.items(spendSrc());
+const spendSrc = () => ({ mails: spendOn() ? spendState.data : null, tri: triState.data?.account?.connected ? triState.data : null });
+function spendOlder() { spendState.all = triState.all = true; spendingBlock(); tricountBlock(); }
+// ---------- « Envoyer plusieurs » (public/spend-batch.js) : à la place de la liste et de la carte ----------
+function spendBatch() {
+  spendState.batch = spendState.batch || window.CortexSpendBatch.mount($('#spBatchIn'), {
+    get: (p) => api(p), post: spendPost, say: sayFr, older: spendOlder, onState: drawMany,
+    reload: () => { clearTimeout(spendSoon); spendSoon = setTimeout(() => { spendingBlock(); tricountBlock(); }, 300); },
+  });
+  return spendState.batch;
+}
+function spendBatchEvent(msg) { spendState.batch?.event(msg); }
+function drawMany() {
+  const text = spendOn() ? spendState.batch?.entry() || '' : '';
+  $('#spMany').textContent = text;
+  $('#spMany').classList.toggle('hidden', !text);
+}
+function showBatch(on) {
+  $('#spendView').classList.toggle('batching', on);
+  (on ? $('#spBatchT') : $('#spMany').classList.contains('hidden') ? $('#spendTitle') : $('#spMany')).focus({ preventScroll: true });
+}
+$('#spMany').addEventListener('click', () => showBatch(true));
+$('#spBatchBack').addEventListener('click', () => showBatch(false));
 function drawSpend() {
   if ($('#spendView').classList.contains('hidden')) return;
-  spendPile().set({ mails: spendOn() ? spendState.data : null, tri: triState.data?.account?.connected ? triState.data : null });
+  spendPile().set(spendSrc());
+  if (spendOn()) spendBatch().set(spendSrc());
+  drawMany();
   drawSpendList();
   drawAgain();
 }
@@ -190,7 +214,7 @@ $('#spendView').addEventListener('click', async (e) => {
   const act = e.target.closest('[data-sp-do]')?.dataset.spDo;
   if (act === 'accounts') openPrefs('money');
   else if (act === 'add') openSpendAdd();
-  else if (act === 'retry') { spendingBlock({ fresh: true }); tricountBlock({ fresh: true }); } else if (act === 'older') { spendState.all = triState.all = true; e.target.closest('button').disabled = true; spendingBlock(); tricountBlock(); }
+  else if (act === 'retry') { spendingBlock({ fresh: true }); tricountBlock({ fresh: true }); } else if (act === 'older') { e.target.closest('button').disabled = true; spendOlder(); }
 });
 // tout relire : la boîte, Mes Dépenses, chaque tricount ; Tricount qui refuse n'est pas redemandé
 $('#spScan').addEventListener('click', async (e) => {
