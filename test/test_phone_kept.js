@@ -19,6 +19,7 @@ const KEY = 'cortexTyped'; // public/m/core.js
 const plain = (s) => 'plain:' + Buffer.from(s).toString('base64');
 const b64 = (s) => `=?UTF-8?B?${Buffer.from(s).toString('base64')}?=`;
 const eml = ({ from, subject, date, id, text, to = 'moi@gmail.com' }) => Buffer.from([`From: ${from}`, `To: ${to}`, `Subject: ${b64(subject)}`, `Date: ${date.toUTCString()}`, `Message-ID: ${id}`, 'MIME-Version: 1.0', 'Content-Type: text/plain; charset=utf-8', '', text, ''].join('\r\n'));
+const withPdfs = (o, names) => { const [head, ...rest] = eml(o).toString().split('\r\nContent-Type: text/plain'); return Buffer.from([head, 'Content-Type: multipart/mixed; boundary="bb"', '', '--bb', 'Content-Type: text/plain' + rest.join(''), ...names.flatMap((n) => ['--bb', `Content-Type: application/pdf; name="${n}"`, `Content-Disposition: attachment; filename="${n}"`, 'Content-Transfer-Encoding: base64', '', Buffer.from('%PDF-1.4 essai').toString('base64')]), '--bb--', ''].join('\r\n')); };
 const dayN = (n) => T.ymd(T.addDays(new Date(), n));
 const local = (n, h, m = 0) => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n, h, m).toISOString(); };
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
@@ -75,7 +76,7 @@ function fakes() {
   const SUBJECT = 'Attestation à rendre avant vendredi';
   const messages = [
     { raw: eml({ from: 'moi@gmail.com', to: 'claire.durand@ecole.exemple', subject: 'Dossier', date: new Date(local(-9, 9)), id: '<s1@gmail.com>', text: 'Bonjour' }), 'X-GM-LABELS': ['\\Sent'] },
-    { raw: eml({ from: 'Claire Durand <claire.durand@ecole.exemple>', subject: SUBJECT, date: new Date(local(0, 0, 1)), id: '<a1@ecole.exemple>', text: 'Peux-tu me renvoyer ton attestation ?' }), 'X-GM-LABELS': ['\\Inbox'] },
+    { raw: withPdfs({ from: 'Claire Durand <claire.durand@ecole.exemple>', subject: SUBJECT, date: new Date(local(0, 0, 1)), id: '<a1@ecole.exemple>', text: 'Peux-tu me renvoyer ton attestation ?' }, ['programme.pdf', 'prive.pdf']), 'X-GM-LABELS': ['\\Inbox'] },
   ];
   const imap = env.hoodiecrow()({ plugins: ['SPECIAL-USE', 'X-GM-EXT-1', 'UIDPLUS'], users: { 'moi@gmail.com': { password: 'testpass' } }, storage: { INBOX: { messages: [] }, '': { separator: '/', folders: { '[Gmail]': { flags: ['\\Noselect'], folders: { Brouillons: { 'special-use': '\\Drafts', messages: [] }, 'Tous les messages': { 'special-use': '\\All', messages } } } } } } });
   await new Promise((r) => { imap.listen(0, '127.0.0.1', r); });
@@ -333,16 +334,22 @@ function fakes() {
       assert.strictEqual(smtp.mails.length, n + 1);
       assert.strictEqual(await m.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('cortexReplies') || '{}')).length), 0, 'effacée une fois partie');
     },
-    async 'un transfert dont seule l\'adresse est tapée'(m) {
+    async 'un transfert dont seule l\'adresse est tapée ; une pièce décochée le reste'(m) {
       await mail(m);
       await m.click('#mMore'); await m.click('#mFwd');
       await m.fill('#rTo', 'papa@exemple.fr');
+      await m.locator('#rParts label', { hasText: 'prive.pdf' }).click();
+      const parts = () => m.locator('#rParts input').evaluateAll((l) => l.map((x) => x.checked));
+      assert.deepStrictEqual(await parts(), [true, false]);
       await out(m);
       await m.evaluate(() => checkLock());
       await again(m, 'papa@exemple.fr');
       await vis(m, '#replyBox');
       assert.match(await m.innerText('#replyTitle'), /Transférer/);
       await becomes(m, '#rTo', 'papa@exemple.fr');
+      await m.waitForFunction(() => document.querySelectorAll('#rParts input').length === 2);
+      assert.deepStrictEqual(await parts(), [true, false], 'ce qui était décoché ne part pas');
+      await snap(m, 'transfert-revenu');
     },
     async 'une question à l\'assistant, et le mail dont elle parle'(m) {
       await mail(m);

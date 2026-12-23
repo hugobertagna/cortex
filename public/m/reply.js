@@ -259,14 +259,14 @@ $('#rAskMic').addEventListener('click', () => dictate($('#rAskMic'), $('#rAsk').
 registerKept('reply', {
   save() {
     if (!re) return null;
-    const { id, name, title, all, fwd, to, cc, subject, phase } = re;
+    const { id, name, title, all, fwd, to, cc, subject, files, parts, phase } = re;
     if (phase === 'count') stopCount(re); // elle ne part pas pendant que la page se ferme
-    return { id, name, title, all, fwd, to, cc, subject, phase, ask: $('#rAsk').value, mail: !mailBox.hidden };
+    return { id, name, title, all, fwd, to, cc, subject, files, parts, phase, ask: $('#rAsk').value, mail: !mailBox.hidden };
   },
   restore(v) {
     if (v.mail) openMail(v.id);
     openReply(v.id, v);
-    if (!re.body.trim()) Object.assign(re, { to: v.to, cc: v.cc, subject: v.subject || re.subject });
+    if (!re.body.trim()) Object.assign(re, { to: v.to, cc: v.cc, subject: v.subject || re.subject, files: v.files, parts: v.parts }); // une pièce décochée le reste
     $('#rAsk').value = v.ask;
     if (v.phase === 'count' || v.phase === 'send') re.say = { title: v.phase === 'count' ? 'Pas envoyé.' : 'Envoi interrompu.', text: 'Ta session s\'est terminée. Touche « Envoyer » : ta réponse ne partira pas deux fois.' };
     fillReply();
