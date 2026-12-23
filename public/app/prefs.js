@@ -12,7 +12,7 @@ const RUBRICS = [
   { id: 'look', icon: 'sun', name: 'Apparence' },
   { id: 'mail', icon: 'mail', name: 'Mails et agendas', draw: () => drawAccounts() },
   { id: 'school', icon: 'book', name: 'École', draw: () => drawSchool() },
-  { id: 'money', icon: 'coin', name: 'Mes Dépenses, Tricount', draw: () => Promise.all([renderSpendAccount(), renderTricounts()]) },
+  { id: 'money', icon: 'coin', name: 'Mes Dépenses, Tricount', draw: () => Promise.all([renderSpendAccount(), renderTricounts(), bankScreen.refresh()]) },
   { id: 'folders', icon: 'folder', name: 'Dossiers de notes', draw: () => drawFolders() },
   { id: 'ai', icon: 'star', name: 'Assistant' },
   { id: 'reminders', icon: 'bell', name: 'Rappels' },

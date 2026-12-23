@@ -83,6 +83,7 @@ function connectEvents() {
     if (msg.type === 'mail-actions') { onMailActionsEvent(msg); return; }
     if (msg.type === 'spending') { spendingBlock(); return; } // une carte de Mes Dépenses envoyée ou ignorée ailleurs
     if (msg.type === 'tricount') { tricountBlock(); return; } // une carte envoyée ailleurs, un tricount relu
+    if (msg.type === 'bank') { bankChanged(); return; } // la banque lue, reliée, verrouillée (public/app/bank.js)
     if (msg.type === 'actions') { onActionsEvent(msg); return; }
     if (msg.type === 'deduce') { onDeduceEvent(msg); return; }
     if (msg.type === 'learn') { onLearnEvent(msg); return; }

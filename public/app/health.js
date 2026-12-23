@@ -28,6 +28,7 @@ $('#healthList').addEventListener('click', async (e) => {
   const id = b.dataset.id.replace(/^account:/, '');
   if (act === 'reconnect') return reconnectAccount(id);
   if (act === 'renew') return renewAccount(id);
+  if (act === 'bank') return openPrefs('money', { to: '#accBank' });
   if (act === 'claude') { setPanel(true); return setRightTab('ai'); }
   if (act === 'tidy') {
     if (!confirm(CortexHealth.TIDY_ASK)) return;

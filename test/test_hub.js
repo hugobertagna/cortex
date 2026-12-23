@@ -53,6 +53,15 @@ const ask = (port, p, { method = 'GET', headers = {}, body = null } = {}) => new
   assert.strictEqual(JSON.parse((await ask(ph, '/x', { headers: { Cookie: 'cortex_hub=matheo' } })).body).who, 'matheo');
   // plusieurs Set-Cookie du Cortex : tous passent
   assert.deepStrictEqual((await ask(ph, '/cookie', { headers: c })).headers['set-cookie'], ['a=1; Path=/', 'b=2; Path=/']);
+  // le retour de la banque : toujours au Cortex du propriétaire (4750, add-user.sh), quel que soit le navigateur ; jamais au
+  // Cortex d'une personne invitée, même choisie
+  const own = backend('proprietaire');
+  const canBank = await new Promise((ok) => { own.once('error', () => ok(false)); own.listen(4750, '127.0.0.1', () => ok(true)); });
+  users.proprietaire = { port: 4750, label: 'P' };
+  if (canBank) for (const headers of [{}, c]) assert.strictEqual(JSON.parse((await ask(ph, '/banque/retour?r=ok', { headers })).body).who, 'proprietaire');
+  own.close();
+  assert.notStrictEqual((await ask(ph, '/banque/retour?code=x', { headers: c })).body.includes('"lea"'), true);
+  delete users.proprietaire;
   // qui suis-je, changer de personne
   assert.deepStrictEqual(JSON.parse((await ask(ph, '/hub/me', { headers: c })).body), { user: 'lea', label: 'Léa' });
   const sw = await ask(ph, '/hub/switch', { headers: c });

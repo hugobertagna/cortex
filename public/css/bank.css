@@ -1,0 +1,18 @@
+/* La banque (public/bank-view.js), le même écran dans Réglages du PC et la page ⋯ du téléphone : seulement les variables
+   que les deux pages ont. */
+.bank { font-size: 14px; line-height: 1.5; color: var(--fg2); overflow-wrap: anywhere; }
+.bank[hidden] { display: none; }
+.bank p { margin: 6px 0; } .bank b { color: var(--fg); } .bank a:not(.c-b) { color: var(--link); }
+.bank .bank-line { color: var(--fg); } .bank .bank-bad, .bank .bank-err { color: var(--danger); } .bank-err:empty { display: none; }
+.bank-small { font-size: 12.5px; color: var(--muted); }
+.bank-form { display: grid; gap: 10px; margin: 10px 0; max-width: 440px; } .bank-form label { display: grid; gap: 4px; font-size: 13px; color: var(--fg2); }
+.bank :is(input, textarea) { width: 100%; box-sizing: border-box; min-height: 38px; margin: 0; padding: 8px 10px; border: 1px solid var(--line2); border-radius: var(--r-ctl); background: var(--bg); color: var(--fg); font: inherit; font-size: 14px; }
+.bank textarea { font: 12px/1.4 var(--mono); resize: vertical; }
+.bank-acts { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin: 8px 0; } .bank a.c-b { text-decoration: none; }
+.bank-note { margin: 10px 0; padding: 12px 14px; border-radius: var(--r-card); background: var(--st-well); }
+.bank-steps { margin: 8px 0; padding-left: 20px; } .bank-steps li { margin: 10px 0; } .bank-steps li::marker { color: var(--muted); }
+.bank-copy { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 8px 0; } .bank-copy span { flex: 1 1 220px; min-width: 0; color: var(--fg); } .bank-copy code { display: block; font: 12.5px/1.4 var(--mono); color: var(--fg2); }
+.bank-more { margin-top: 10px; border-top: 1px solid var(--st-line); } .bank-more summary { cursor: pointer; min-height: 40px; line-height: 40px; color: var(--fg2); }
+/* le téléphone : pour le doigt ; 16px, sinon l'iPhone agrandit la page au toucher d'un champ */
+.bank-phone { padding: 4px 16px 24px; font-size: 15px; } .bank-phone > h2 { display: none; /* la page a déjà son titre */ }
+.bank-phone :is(.c-b, input) { min-height: 46px; } .bank-phone input { font-size: 16px; } .bank-phone .bank-more summary { min-height: 46px; line-height: 46px; }

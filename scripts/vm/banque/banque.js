@@ -76,7 +76,7 @@ class Banque {
     if (!this.vault.exists) return { state: 'new' };
     if (!this.vault.unlocked) return { state: 'locked' };
     const c = this.vault.content;
-    const common = { application: Boolean(c.application), certificateUntil: c.certificateUntil };
+    const common = { application: Boolean(c.application), certificateUntil: c.certificateUntil, redirect: this.redirect };
     if (!c.agreement) return { state: 'unlinked', ...common };
     const { until } = c.agreement;
     return {

@@ -25,7 +25,7 @@ async function startFakeBank({ dir, operations = OPERATIONS, state = 'ok', until
   const st = { state, operations, until, lastRead: Date.now() - 3600e3, error: null, passwordNow: password, answers: {} };
   const asked = [];
   const fail = (code, message) => { throw Object.assign(new Error(message), { code }); };
-  const view = () => ({ state: st.state, ...(['ok', 'renew', 'expired'].includes(st.state) ? { until: st.until, lastRead: st.lastRead, error: st.error, readsLeft: 3, count: Array.isArray(st.operations) ? st.operations.length : 0 } : {}) });
+  const view = () => ({ state: st.state, ...(['new', 'locked'].includes(st.state) ? {} : { application: st.state !== 'unlinked', redirect: 'https://vm.exemple.ts.net/banque/retour', certificateUntil: Date.now() + 300 * 864e5 }), ...(['ok', 'renew', 'expired'].includes(st.state) ? { until: st.until, lastRead: st.lastRead, error: st.error, readsLeft: 3, count: Array.isArray(st.operations) ? st.operations.length : 0 } : {}) });
   const ORDERS = {
     status: view,
     prepare: () => { if (st.state === 'new') st.state = 'unlinked'; return { certificate: '-----BEGIN CERTIFICATE-----\nSU5WRU5URQ==\n-----END CERTIFICATE-----\n' }; },
