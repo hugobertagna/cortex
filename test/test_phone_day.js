@@ -386,6 +386,14 @@ const EMPTY = { today: TD, open: 0, calendars: 0, writable: [], projects: [], re
       await snap(m, 'jour');
       assert.strictEqual(await m.locator('#day button.gorow[data-pend]').count(), 1, 'spend.js écoute [data-pend]');
       if (!old) { await m.click('#day [data-pend]'); await m.waitForSelector('#pendBox:not([hidden])'); await m.goBack(); await m.waitForSelector('#pendBox', { state: 'hidden' }); }
+      // « Ajouter une dépense » reste là, même quand Mes Dépenses met longtemps à répondre
+      assert.strictEqual(await m.locator('#day [data-spend-add]').count(), 0, 'pas branché');
+      let answer; const slow = new Promise((r) => { answer = r; });
+      await m.route('**/api/spending/form', async (r) => { await slow; await r.fulfill({ json: { account: { connected: true } } }); });
+      await m.evaluate(() => { loadDay(); });
+      await says(m, '#day .gorow', /À valider/);
+      answer();
+      await m.waitForSelector('#day [data-spend-add]');
       // un évènement du serveur : la page « À valider » le reçoit aussi
       await m.evaluate(() => { window.pendChanged = (ev) => { (window.GOT = window.GOT || []).push(ev.type); }; return fetch('/api/capture', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Cortex': '1' }, body: '{"text":"Essai"}' }); });
       await m.waitForFunction(() => window.GOT?.length);

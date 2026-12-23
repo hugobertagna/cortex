@@ -165,8 +165,8 @@ function drawDay({ tick = false } = {}) {
   if (band) html += `<div class="band">${band}</div>`;
   const next = nextHtml(d, tasks, td, now);
   if (next) html += `<div class="c-page">${next}</div>`;
-  if (!pendingPage()) { // les cartes de dépenses, tant que la page « À valider » n'existe pas (public/m/spend.js)
-    const money = (dv.money?.account?.connected ? '<button type="button" class="dmbtn" data-spend-add aria-haspopup="dialog">Ajouter une dépense</button>' : '') + spendHtml(dv.money) + tricountHtml(dv.shared);
+  { // « Ajouter une dépense » ; et les cartes de dépenses, tant que la page « À valider » n'existe pas (public/m/spend.js)
+    const money = (dv.money?.account?.connected ? '<button type="button" class="dmbtn" data-spend-add aria-haspopup="dialog">Ajouter une dépense</button>' : '') + (pendingPage() ? '' : spendHtml(dv.money) + tricountHtml(dv.shared));
     if (money) html += `<div class="dmoney">${money}</div>`;
   }
   paintDay(html);
@@ -255,7 +255,7 @@ async function loadDay() {
   const seq = ++dv.seq;
   const td = T.ymd(new Date());
   const more = Promise.all([quiet('/api/accounts', []), ...(pendingPage() ? [null, null, quiet('/api/pending', dv.pending)] : [quiet('/api/spending'), quiet('/api/tricount'), null])]).then(([accounts, money, shared, pending]) => {
-    if (seq === dv.seq) Object.assign(dv, { accounts, money, shared, pending });
+    if (seq === dv.seq) Object.assign(dv, { accounts, shared, pending }, pendingPage() ? {} : { money });
   });
   try {
     const data = await getJson('/api/dashboard?days=7&from=' + td, { headers: { 'X-Cortex': '1' } });
@@ -274,6 +274,8 @@ async function loadDay() {
   drawDay();
   drawSheet();
   more.then(() => { if (seq === dv.seq) drawDay(); });
+  // Mes Dépenses est ailleurs et peut tarder : son bouton n'attend que lui, le reste ne l'attend pas
+  if (pendingPage()) quiet('/api/spending/form', dv.money).then((money) => { if (seq === dv.seq) { dv.money = money; drawDay(); } });
 }
 // l'heure avance (l'étoile, « dans 40 min ») ; minuit passé, le téléphone rallumé ou le réseau revenu : la journée est relue
 setInterval(() => { if (state.view !== 'day' || document.hidden) return; if (dv.td && dv.td !== T.ymd(new Date())) loadDay(); else drawDay({ tick: true }); }, 30e3);
