@@ -25,27 +25,33 @@ Sans Cortex : termine l'accord sur https://enablebanking.com/data-sharing-consen
   rm -rf "$BANK" "$BANK.new" "$BANK.old" "$BANK.units" "$BANK.refused" /etc/cortex-banque /var/lib/cortex-banque
   systemctl daemon-reload
   if id -u cortex-banque >/dev/null 2>&1; then userdel cortex-banque; fi
-  echo "Banque retirée. La mise à jour automatique reste prise dans $SRC : plus sûr ainsi."
+  echo "Banque retirée. Si Cortex dit encore qu'elle ne répond pas : dans son écran Banque, « Oublier la banque ». La mise à jour automatique reste prise dans $SRC : plus sûr ainsi."
 }
 
 # rien de ce que root lance ne doit être modifiable par cortex : sinon Cortex pourrait devenir root, donc lire la clé
 check() {
-  local f text
+  local f d dirs text
   [ -d /home/cortex/cortex/.git ] || stop "Cortex n'est pas installé ici (scripts/vm/setup.sh)."
   node -e 'process.exit(+process.versions.node.split(".")[0] >= 22 ? 0 : 1)' || stop "Node 22 ou plus est nécessaire (scripts/vm/setup.sh)."
   for f in $(id -nG cortex); do
     case "$f" in sudo|admin|root|docker|lxd|adm|disk|shadow|libvirt) stop "l'utilisateur cortex est dans le groupe $f, qui ouvre la machine. Retire-le : gpasswd -d cortex $f" ;; esac
   done
-  for f in "$UNITS"/*.service; do
-    [ -f "$f" ] && [ "$(basename "$f")" != cortex-update.service ] || continue
-    text=$(cat "$f" "$f".d/*.conf 2>/dev/null || true) # l'unité et ses ajouts
-    grep -E '^Exec[A-Za-z]*=.*/home/cortex/' <<<"$text" >/dev/null || continue
+  # chaque unité qui lance un fichier du dossier de cortex, avec ses ajouts, où qu'elle soit posée
+  # (fichiers seulement : un service qui passe par un autre script, ou par un chemin relatif, n'est pas vu)
+  dirs="$UNITS /run/systemd/system /usr/local/lib/systemd/system /usr/lib/systemd/system"
+  for f in $(find $dirs -maxdepth 2 \( -name '*.service' -o -path '*.service.d/*.conf' \) -exec grep -lE '^Exec[A-Za-z]*=.*/home/cortex/' {} + 2>/dev/null | sed -E 's#\.service\.d/[^/]*$#.service#; s#.*/##' | sort -u); do
+    [ "$f" != cortex-update.service ] || continue
+    text=$(for d in $dirs; do cat "$d/$f" "$d/$f".d/*.conf 2>/dev/null || true; done)
+    # « + » et « ! » devant la commande : root, malgré User=
+    if grep -E '^Exec[A-Za-z]*=[-@:]*[+!].*/home/cortex/' <<<"$text" >/dev/null; then stop "$f lance en root un fichier du dossier de cortex."; fi
     case "$(sed -n 's/^User=[[:space:]]*//p' <<<"$text" | tail -1)" in
-      ''|root|0) stop "$(basename "$f") lance en root un fichier du dossier de cortex." ;;
+      ''|root|0) stop "$f lance en root un fichier du dossier de cortex." ;;
     esac
   done
   # le texte trouvé, pas le code de grep : il dit « erreur » dès qu'un des fichiers manque
   text=$(grep -rhsE '^[[:space:]]*%?cortex[[:space:]]' /etc/sudoers /etc/sudoers.d || true)
+  [ -z "$text" ] || stop "l'utilisateur cortex a des droits sudo, retire-les : $text"
+  text=$(LC_ALL=C sudo -l -U cortex 2>/dev/null | grep -F 'may run' || true)
   [ -z "$text" ] || stop "l'utilisateur cortex a des droits sudo, retire-les : $text"
   text=$(grep -rlsE '/home/cortex/' /etc/cron.d /etc/crontab /etc/cron.daily /etc/cron.hourly /etc/cron.weekly /var/spool/cron/crontabs/root || true)
   [ -z "$text" ] || stop "ces tâches lancent en root un fichier du dossier de cortex : $text"

@@ -45,7 +45,12 @@ if [ ! -f "$CFG" ]; then
 fi
 # le code lisible par les autres Cortex (pas les données du propriétaire : /home/cortex/.cortex reste 700)
 chmod 711 /home/cortex
-sudo -u cortex chmod -R a+rX "$APP"
+if [ "$FROM" = "$APP" ]; then chmod -R a+rX "$APP"
+elif ! sudo -u cortex chmod -R a+rX "$APP"; then
+  echo "Des fichiers de $APP ne sont pas à l'utilisateur cortex (une commande lancée en root ?). Rends-les-lui, puis relance :"
+  echo "  sudo chown -R cortex:cortex $APP"
+  exit 1
+fi
 install -m 644 "$FROM/scripts/vm/cortex@.service" /etc/systemd/system/
 id "cx-$NAME" >/dev/null 2>&1 || useradd --system --create-home --home-dir "/home/cx-$NAME" --shell /usr/sbin/nologin "cx-$NAME"
 chmod 700 "/home/cx-$NAME"

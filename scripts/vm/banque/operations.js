@@ -11,7 +11,42 @@ const isDay = (d) => {
 };
 // ce que la banque écrit pour une opération pas encore passée, même marquée comptabilisée
 const PENDING = /^(?:ACHAT C\.?B\.? EN COURS|VIREMENT INSTANTANE (?:DEBIT|CREDIT)$)/i;
-const clean = (s) => String(s ?? '').slice(0, 1000).replace(/[\p{Cc}\p{Cf}\p{Co}\p{Cn}]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 300);
+const plain = (s) => String(s ?? '').slice(0, 5000).replace(/[\p{Cc}\p{Cf}\p{Co}\p{Cn}]/gu, ' ').replace(/\s+/g, ' ').trim();
+const clean = (s) => maskIban(plain(s)).slice(0, 300);
+
+// Un IBAN écrit par la banque dans un libellé ou une référence : jamais gardé, jamais rendu. Reconnu par son pays, sa
+// longueur et sa clé (mod 97), avec ou sans espaces, points ou tirets. Le masque est toujours le même texte : le libellé
+// sert à reconnaître une dépense déjà là.
+const LENGTHS = Object.fromEntries(('AD24 AE23 AL28 AT20 AZ28 BA20 BE16 BG22 BH22 BR29 BY28 CH21 CR22 CY28 CZ24 DE22 DK18 DO28 EE20 EG29 ES24 FI18 FO18 FR27 GB22 GE22 GI23 GL18 GR27 GT28 HR21 '
+  + 'HU28 IE22 IL23 IQ23 IS26 IT27 JO30 KW30 KZ20 LB28 LC32 LI21 LT20 LU20 LV21 LY25 MC27 MD24 ME22 MK19 MR27 MT31 MU30 NL18 NO15 PK24 PL28 PS29 PT25 QA29 RO24 RS22 SA24 SC31 SE24 SI19 SK24 SM27 '
+  + 'ST25 SV28 TN24 TR26 UA29 VA22 VG24 XK20').split(' ').map((x) => [x.slice(0, 2), Number(x.slice(2))]));
+function ibanEnd(text, start) { // la fin de l'IBAN qui commence là, sinon 0
+  const length = LENGTHS[text.slice(start, start + 2).toUpperCase()];
+  if (!length) return 0;
+  let id = '';
+  let i = start;
+  for (; i < text.length && id.length < length; i++) {
+    if (/[A-Za-z0-9]/.test(text[i])) id += text[i];
+    else if (!/[ .-]/.test(text[i]) || /[ .-]/.test(text[i - 1])) return 0;
+  }
+  if (!/^[A-Z]{2}\d{2}[A-Z0-9]+$/i.test(id) || id.length < length) return 0;
+  let rest = 0;
+  for (const c of id.slice(4) + id.slice(0, 4)) { const v = parseInt(c, 36); rest = (rest * (v > 9 ? 100 : 10) + v) % 97; }
+  return rest === 1 ? i : 0;
+}
+function maskIban(text) {
+  let out = '';
+  for (let i = 0; i < text.length;) {
+    const end = ibanEnd(text, i);
+    if (end) { out += '[IBAN masqué]'; i = end; } else out += text[i++];
+  }
+  return out;
+}
+// la référence de la banque ; s'il y a un IBAN dedans, son empreinte : aussi stable, aussi unique
+function refOf(t) {
+  const ref = typeof t.entry_reference === 'string' ? plain(t.entry_reference) : '';
+  return maskIban(ref) === ref ? ref.slice(0, 200) : `masque-${hash(ref)}`;
+}
 
 // le texte de la banque ; à défaut le nom de l'autre partie, à défaut le genre d'opération
 function labelOf(t) {
@@ -45,7 +80,7 @@ function pick(t) {
   const cents = centsOf(t);
   const bookedOn = [t.booking_date, t.value_date, t.transaction_date].find(isDay);
   if (cents === null || !bookedOn) return { skipped: true };
-  return { ref: typeof t.entry_reference === 'string' ? clean(t.entry_reference).slice(0, 200) : '', label, cents, bookedOn };
+  return { ref: refOf(t), label, cents, bookedOn };
 }
 const readOperations = (transactions) => settle(transactions.map(pick));
 // toutes les pages ensemble

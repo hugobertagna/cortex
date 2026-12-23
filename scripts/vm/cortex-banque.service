@@ -22,8 +22,10 @@ Restart=on-failure
 RestartSec=10
 RestartPreventExitStatus=78
 
-# rien de la mémoire sur le disque
-LimitCORE=0
+# rien de la mémoire sur le disque. LimitCORE=1, pas 0 : quand les vidages partent dans un programme (apport, sur Ubuntu),
+# le noyau ignore 0, et 1 seul les arrête avant de le lancer (fs/coredump.c). CoredumpFilter=0 : au pire, un vidage vide.
+LimitCORE=1
+CoredumpFilter=0
 MemorySwapMax=0
 MemoryMax=600M
 TasksMax=64

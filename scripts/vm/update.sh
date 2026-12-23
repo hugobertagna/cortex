@@ -16,8 +16,8 @@ DATA=$(ls -d /home/cortex/.cortex/data/*/ 2>/dev/null | head -1)
 as() { sudo -u cortex "$@"; }
 # le résultat de chaque passage, lu par le carnet de santé de Cortex (lib/health.js readUpdate)
 STATE=/var/lib/cortex/update.json
-state() { mkdir -p "$(dirname "$STATE")" && printf '{"at":%s,"result":"%s","from":"%s","to":"%s"}\n' "$(date +%s%3N)" "$1" "${OLD:0:7}" "${NEW:0:7}" > "$STATE.tmp" && chmod 644 "$STATE.tmp" && mv -f "$STATE.tmp" "$STATE"; }
-OLD=; NEW=
+state() { mkdir -p "$(dirname "$STATE")" && printf '{"at":%s,"result":"%s","from":"%s","to":"%s"%s}\n' "$(date +%s%3N)" "$1" "${OLD:0:7}" "${NEW:0:7}" "${BANKSTATE:+,\"bank\":\"$BANKSTATE\"}" > "$STATE.tmp" && chmod 644 "$STATE.tmp" && mv -f "$STATE.tmp" "$STATE"; }
+OLD=; NEW=; BANKSTATE= # refused : la version de la banque ne tenait pas ; failed : pas posée
 # le service de la banque tient : on le demande à systemd, pas à sa socket, que cortex pourrait encombrer
 bank_holds() { for i in 1 2 3 4; do sleep 1; systemctl is-active -q cortex-banque.service || return 1; done; }
 bank_restart() { systemctl daemon-reload; systemctl stop cortex-banque.service cortex-banque.socket; systemctl start cortex-banque.socket cortex-banque.service; bank_holds; }
@@ -25,15 +25,16 @@ bank_restart() { systemctl daemon-reload; systemctl stop cortex-banque.service c
 # changé et que la copie est entière. Une version qui ne tient pas est défaite, et pas reprise avant la suivante (BANK.refused).
 root_side() {
   local vm="$SRC/scripts/vm" units=/etc/systemd/system id u changed=
+  BANKSTATE=failed
   git -C "$SRC" reset -q --hard "$NEW" || return 1
   cmp -s "$vm/update.sh" "$SELF" || { install -m 755 "$vm/update.sh" "$SELF.new" && mv -f "$SELF.new" "$SELF"; }
   # pas installée (ou retirée). L'unité sans le dossier : coupé au milieu d'un échange, le dossier se repose
-  [ -d "$BANK" ] || [ -f "$units/cortex-banque.service" ] || return 0
+  [ -d "$BANK" ] || [ -f "$units/cortex-banque.service" ] || { BANKSTATE=; return 0; }
   id=$(git -C "$SRC" rev-parse HEAD:scripts/vm/banque HEAD:scripts/vm/cortex-banque.service HEAD:scripts/vm/cortex-banque.socket | tr '\n' ' ')
-  [ -d "$BANK" ] && [ "$id" = "$(cat "$BANK.refused" 2>/dev/null)" ] && return 0
+  [ -d "$BANK" ] && [ "$id" = "$(cat "$BANK.refused" 2>/dev/null)" ] && { BANKSTATE=refused; return 0; }
   for u in cortex-banque.service cortex-banque.socket; do cmp -s "$vm/$u" "$units/$u" || changed=1; done
   diff -rq "$vm/banque" "$BANK" >/dev/null 2>&1 || changed=1
-  [ -n "$changed" ] || return 0
+  [ -n "$changed" ] || { BANKSTATE=; return 0; }
   # tout est prêt à côté avant de toucher à quoi que ce soit
   rm -rf "$BANK.new" "$BANK.old" "$BANK.units" && mkdir "$BANK.units" || return 1
   for u in cortex-banque.service cortex-banque.socket; do
@@ -44,8 +45,9 @@ root_side() {
   [ ! -d "$BANK" ] || mv "$BANK" "$BANK.old"
   mv "$BANK.new" "$BANK"
   for u in cortex-banque.service cortex-banque.socket; do mv -f "$units/.$u.new" "$units/$u"; done
-  if bank_restart; then echo "banque mise à jour : verrouillée jusqu'au mot de passe Cortex"; rm -rf "$BANK.old" "$BANK.units" "$BANK.refused"; return 0; fi
+  if bank_restart; then echo "banque mise à jour : verrouillée jusqu'au mot de passe Cortex"; rm -rf "$BANK.old" "$BANK.units" "$BANK.refused"; BANKSTATE=; return 0; fi
   echo "la banque ne tient pas avec cette version : retour à celle d'avant"
+  BANKSTATE=refused
   printf '%s' "$id" > "$BANK.refused"
   if [ -d "$BANK.old" ]; then
     rm -rf "$BANK" && mv "$BANK.old" "$BANK"

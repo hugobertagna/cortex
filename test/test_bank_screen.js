@@ -92,6 +92,9 @@ const APP = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
     assert.strictEqual(await at('[name=application]').inputValue(), APP);
     await shoot(page, tag + '-2-relier');
     await at('[data-bank=link]').click();
+    await at('.bank-err').filter({ hasText: 'mot de passe' }).waitFor(); // une nouvelle application : le mot de passe Cortex
+    await at('[name=password]').fill(PW);
+    await at('[data-bank=link]').click();
     const go = at('a[data-bank-go]');
     await go.waitFor();
     assert.deepStrictEqual([await go.getAttribute('href'), await go.getAttribute('target'), await go.getAttribute('rel')], ['https://tilisy.enablebanking.com/essai', '_blank', 'noopener noreferrer']);
@@ -120,6 +123,8 @@ const APP = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
     await at('[data-bank=read]').waitFor();
     // un mot de passe ne reste pas dans la page
     assert.strictEqual(await page.evaluate((s) => [...document.querySelectorAll(s + ' input[type=password]')].map((i) => i.value).join(''), box), '');
+    // l'ancien mot de passe a pu être vu : le geste est dit là où il se fait
+    assert.match(await page.locator(box).textContent(), /ancien mot de passe a pu être vu/i);
     // tout effacer, après confirmation
     await at('summary').filter({ hasText: 'Retirer' }).click();
     page.once('dialog', (d) => d.dismiss());

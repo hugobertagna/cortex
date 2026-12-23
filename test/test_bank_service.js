@@ -39,7 +39,7 @@ const home = () => { const d = path.join(scratch, 'service' + ++folder); fs.mkdi
 
   // ---------- rien de préparé ----------
   assert.deepStrictEqual(await ask('status'), { state: 'new' });
-  await refuses(ask('link', { application: APPLICATION }), 'new');
+  await refuses(ask('link', { application: APPLICATION, password: PASS }), 'new');
   await refuses(ask('read'), 'new');
   await refuses(ask('pay'), 'order');
   await refuses(ask('constructor'), 'order');
@@ -58,17 +58,17 @@ const home = () => { const d = path.join(scratch, 'service' + ++folder); fs.mkdi
   await refuses(ask('link'), 'application');
   await refuses(ask('link', { application: 'pas un identifiant' }), 'application');
   eb.st.redirects = ['https://ailleurs.exemple/retour'];
-  await refuses(ask('link', { application: APPLICATION }), 'refused');
+  await refuses(ask('link', { application: APPLICATION, password: PASS }), 'refused');
   eb.st.redirects = [RETURN];
   eb.st.environment = 'SANDBOX';
-  await refuses(ask('link', { application: APPLICATION }), 'refused');
+  await refuses(ask('link', { application: APPLICATION, password: PASS }), 'refused');
   eb.st.environment = 'PRODUCTION';
   for (const url of ['http://tilisy.enablebanking.com/x', 'https://enablebanking.com.evil.example/x', 'https://evil.example/enablebanking.com', 'javascript:alert(1)', 'https://u:p@tilisy.enablebanking.com/x']) {
     eb.st.authUrl = url;
-    await refuses(ask('link', { application: APPLICATION }), 'format');
+    await refuses(ask('link', { application: APPLICATION, password: PASS }), 'format');
   }
   eb.st.authUrl = null;
-  const link = await ask('link', { application: APPLICATION });
+  const link = await ask('link', { application: APPLICATION, password: PASS });
   assert.deepStrictEqual(Object.keys(link).sort(), ['expiresAt', 'state', 'url']);
   assert(link.state.length >= 43);
   const asked = eb.st.auths.at(-1);
@@ -159,7 +159,7 @@ const home = () => { const d = path.join(scratch, 'service' + ++folder); fs.mkdi
   assert.deepStrictEqual(await ask('status'), { state: 'locked' }, 'rien d\'autre');
   n = eb.calls.length;
   await b.tick();
-  for (const [o, a] of [['read', {}], ['read', { fresh: true }], ['prepare', { password: PASS }], ['link', { application: APPLICATION }], ['finish', { state: 'x', code: 'y' }], ['remove', {}]]) await refuses(ask(o, a), 'locked');
+  for (const [o, a] of [['read', {}], ['read', { fresh: true }], ['prepare', { password: PASS }], ['link', { application: APPLICATION, password: PASS }], ['finish', { state: 'x', code: 'y' }], ['remove', {}]]) await refuses(ask(o, a), 'locked');
   assert.strictEqual(eb.calls.length, n);
   for (let i = 0; i < 5; i++) await refuses(ask('unlock', { password: 'mauvais mot de passe ' + i }), 'password');
   await refuses(ask('unlock', { password: PASS }), 'busy');
@@ -189,18 +189,30 @@ const home = () => { const d = path.join(scratch, 'service' + ++folder); fs.mkdi
   assert.strictEqual(eb.st.sessions.size, 1);
   assert(!eb.st.sessions.has(session), "l'ancien accord est terminé");
   assert((await ask('read')).operations.some((o) => o.ref === 'T4'), 'même compte : ce qui est lu reste');
+  const NOW = 'le nouveau mot de passe';
+  // changer d'application demande le mot de passe, et n'est gardé qu'une fois l'accord donné : un Cortex piraté ne fait
+  // pas relier la banque à la sienne
+  {
+    const HIS = '11111111-2222-4333-8444-555555555555';
+    const asked = eb.calls.length;
+    await refuses(ask('link', { application: HIS }), 'password');
+    await refuses(ask('link', { application: HIS, password: 'pas le bon mot de passe' }), 'password');
+    assert.strictEqual(eb.calls.length, asked, 'rien ne part');
+    await ask('link', { application: HIS, password: NOW });
+    assert.strictEqual(b.vault.content.application, APPLICATION);
+  }
   // une autre application : l'accord en cours est lu, puis terminé, avec celle qui l'a donné
   {
     const OTHER = '99999999-8888-4777-8666-555555555555';
     const kid = (c) => JSON.parse(Buffer.from(c.headers.authorization.slice(7).split('.')[0], 'base64url')).kid;
-    const moved = await ask('link', { application: OTHER });
+    const moved = await ask('link', { application: OTHER, password: NOW });
     clock += DAY;
     await b.tick();
     assert.strictEqual(kid(eb.calls.filter((c) => /transactions$/.test(c.path)).at(-1)), APPLICATION);
     clock -= DAY;
-    const asked = await ask('link', { application: OTHER });
+    const asked = await ask('link', { application: OTHER, password: NOW });
     await refuses(ask('finish', { state: moved.state, code: 'x' }), 'state');
-    await ask('finish', { state: (await ask('link', { application: OTHER })).state, code: eb.agree() });
+    await ask('finish', { state: (await ask('link', { application: OTHER, password: NOW })).state, code: eb.agree() });
     await b.idle();
     assert(asked.url);
     assert.strictEqual(kid(eb.calls.filter((c) => c.method === 'DELETE').at(-1)), APPLICATION);
@@ -270,7 +282,7 @@ const home = () => { const d = path.join(scratch, 'service' + ++folder); fs.mkdi
   const bank = new Bank({ socket: where });
   assert.deepStrictEqual(await bank.status(), { installed: true, state: 'new' });
   eb.trust((await bank.prepare(PASS)).certificate);
-  const bl = await bank.link(APPLICATION);
+  const bl = await bank.link(APPLICATION, PASS);
   await bank.finish({ state: bl.state, code: eb.agree() });
   await b.idle();
   assert.deepStrictEqual((await bank.operations()).map((o) => o.ref), ['A1']);
@@ -306,6 +318,20 @@ const home = () => { const d = path.join(scratch, 'service' + ++folder); fs.mkdi
     assert(pages <= 6, `${pages} pages d'une minute`);
     assert.deepStrictEqual(slow.vault.content.operations, []);
     slow.stop();
+  }
+
+  // ---------- tout effacer marche aussi avec un coffre abîmé sur le disque, ou un disque plein ----------
+  {
+    const h = home();
+    const w = new Banque({ dir: h, redirect: RETURN });
+    await w.prepare({ password: PASS });
+    fs.writeFileSync(path.join(h, 'coffre.json'), 'abîmé');
+    assert.deepStrictEqual(await w.order({ order: 'remove', all: true }), { state: 'new', closed: true });
+    assert.deepStrictEqual(fs.readdirSync(h), []);
+    await w.prepare({ password: PASS });
+    w.vault.save = () => { throw Object.assign(new Error('plein'), { code: 'ENOSPC' }); };
+    assert.strictEqual((await w.order({ order: 'remove', all: true })).state, 'new');
+    assert.deepStrictEqual(fs.readdirSync(h), []);
   }
 
   // ---------- le programme : seul dans son dossier, refuse un Node affaibli ----------

@@ -7,7 +7,7 @@ const http = require('http');
 const assert = require('assert');
 const env = require('./env');
 const [repo, scratch] = env.args;
-const { startFakeBank } = require('./fakes/banque');
+const { startFakeBank, pipe } = require('./fakes/banque');
 const { BankDoor } = require(repo + '/lib/bank-door');
 const { Bank } = require(repo + '/lib/bank');
 const { Remote } = require(repo + '/lib/remote');
@@ -37,7 +37,7 @@ async function door() {
 
   // relier : la page n'a que l'adresse de la banque, jamais le state
   const a = await session();
-  const got = await d.link(a.sid, 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee');
+  const got = await d.link(a.sid, 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee', PW, 'ip');
   assert.deepStrictEqual(Object.keys(got).sort(), ['expiresAt', 'url']);
   const state = 'e'.repeat(43);
   // un state faux ne passe pas, et n'use pas la demande en cours ; le service n'est pas dérangé
@@ -96,6 +96,36 @@ async function door() {
   await d.prepare(PW3, 'ip');
   fake.set({ state: 'unlinked', answers: {}, passwordNow: PW3 });
   assert.strictEqual((await d.status()).passwordChanged, false);
+  // changer d'application : le mot de passe Cortex, vérifié ici d'abord
+  {
+    const APP = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
+    let got = null;
+    fake.set({ answers: { link: (a) => { got = a; } } });
+    await assert.rejects(d.link(null, APP, 'pas le bon', 'ip'), { code: 'password', status: 400 });
+    assert.strictEqual(got, null);
+    await d.link(null, APP, PW3, 'ip');
+    assert.deepStrictEqual(got, { application: APP, password: PW3 });
+    fake.set({ answers: { link: (_, fail) => fail('password', 'x') } });
+    await assert.rejects(d.link(null, APP, PW3, 'ip'), { code: 'old' }, 'la banque attend encore l\'ancien');
+    fake.set({ answers: {} });
+  }
+  // la socket a disparu : préparée, la banque « ne répond pas » ; jamais préparée, elle n'est pas installée
+  {
+    const lost = new Bank({ socket: pipe(scratch, 'disparue') });
+    const e = new BankDoor({ bank: lost, remoteAuth, file });
+    const s = await e.status();
+    assert.deepStrictEqual([s.installed, s.state, s.error.code], [true, 'down', 'gone']);
+    await assert.rejects(lost.operations(), { code: 'gone' });
+    await assert.rejects(e.remove({ all: false, force: false }), { code: 'gone' });
+    await e.remove({ all: true, force: true }); // retirée du serveur : oubliée au clic
+    assert.deepStrictEqual(await e.status(), { installed: false, state: 'absent' });
+    await d.prepare(PW3, 'ip');
+    fake.set({ state: 'new' });
+    await d.status();
+    assert(!fs.existsSync(file), 'tout effacé : plus rien à attendre');
+    fake.set({ state: 'unlinked' });
+    await d.unlock(PW3, undefined, 'ip');
+  }
   // ce que Cortex garde : une empreinte, jamais le mot de passe
   assert.ok(!/mot de passe/.test(fs.readFileSync(file, 'utf8')));
   // les essais sont freinés comme une connexion
@@ -155,7 +185,7 @@ async function gate() {
   assert.match(x.certificate, /BEGIN CERTIFICATE/);
   assert.deepStrictEqual(Object.keys(x).sort(), ['certificate', 'status']);
   // relier, puis le retour, sans le cookie (SameSite=Strict : le navigateur ne l'envoie pas)
-  x = await bank('/link', { application: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee' });
+  x = await bank('/link', { application: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee', password: PW });
   assert.deepStrictEqual(Object.keys(x).sort(), ['expiresAt', 'status', 'url']);
   const state = 'e'.repeat(43);
   r = await ask(srv.port, `/banque/retour?code=${CODE}&state=${state}`, { headers: { ...far, 'X-Cortex': '', 'Sec-Fetch-Site': 'cross-site' } });

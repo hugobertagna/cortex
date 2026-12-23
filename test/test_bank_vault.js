@@ -172,6 +172,29 @@ function operations() {
   assert.strictEqual(three.length, 4);
   assert.strictEqual(three.find((o) => o.ref === 'R1').amount, -12.5);
   assert.strictEqual(merge(three, clash, { since: '2025-01-01' }).length, 4);
+  // un IBAN (inventé, clé juste) n'est jamais gardé, ni rendu : masqué, toujours pareil ; un nom, un numéro restent
+  {
+    const iban = (country, bban) => { const n = [...`${bban}${country}00`].map((c) => parseInt(c, 36)).join(''); return country + String(98n - BigInt(n) % 97n).padStart(2, '0') + bban; };
+    const good = iban('FR', '9999999999ESSAI00000001');
+    const de = iban('DE', '999999990000000001');
+    assert.strictEqual(good.length, 27); assert.strictEqual(de.length, 22);
+    const four = (x) => x.replace(/(.{4})/g, '$1 ').trim();
+    const one = (o) => readOperations([{ status: 'BOOK', credit_debit_indicator: 'DBIT', transaction_amount: { amount: '5.00', currency: 'EUR' }, booking_date: '2026-01-20', ...o }]).operations[0];
+    for (const x of [good, four(good), good.toLowerCase(), 'REF' + good, de, four(de)]) {
+      const o = one({ entry_reference: 'R-' + x, remittance_information: [`VIREMENT ${x} POUR PERSONNE INVENTEE`] });
+      const all = JSON.stringify(o).replace(/[\s.-]/g, '').toUpperCase();
+      assert(!all.includes(good) && !all.includes(de), x);
+      assert.match(o.label, /^VIREMENT (REF)?\[IBAN masqué\] POUR PERSONNE INVENTEE$/);
+      assert.match(o.ref, /^masque-[0-9a-f]{16}$/);
+      assert.deepStrictEqual(one({ entry_reference: 'R-' + x, remittance_information: [`VIREMENT ${x} POUR PERSONNE INVENTEE`] }), o, 'stable');
+    }
+    // coupé en deux lignes, ou à la limite de la longueur gardée
+    assert.strictEqual(one({ remittance_information: ['VIR ' + good.slice(0, 12), good.slice(12) + ' X'] }).label, 'VIR [IBAN masqué] X');
+    assert(!one({ remittance_information: ['x'.repeat(285) + ' ' + good] }).label.includes(good.slice(0, 10)));
+    assert.notStrictEqual(one({ entry_reference: good }).ref, one({ entry_reference: de }).ref);
+    // une clé fausse, une date, un numéro de commande : rien ne change
+    for (const x of [good.slice(0, -1) + '2', 'ACHAT CB LIBRAIRIE EXEMPLE 19.01.26', 'PRLV FR12ABC COMMANDE 4567']) { const o = one({ entry_reference: x, remittance_information: [x] }); assert.deepStrictEqual([o.label, o.ref], [x, x]); }
+  }
   // un libellé précisé plus tard : la même opération, mise à jour
   const relabel = readOperations([tx({ remittance_information: ['ACHAT CB CAFE INVENTE PARIS 19.01.26'] })]).operations;
   const four = merge(kept, relabel, { since: '2025-01-01' });

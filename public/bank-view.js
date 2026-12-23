@@ -13,12 +13,15 @@
   const ERASE = 'Effacer la clé et tout ce que la banque a donné ?\nPour recommencer, il faudra créer une nouvelle application chez Enable Banking.';
   const UNLINK = 'Terminer l\'accord avec la banque ?\nLes opérations gardées sont effacées. La clé reste : tu pourras relier de nouveau.';
 
+  // une vieille copie du disque et l'ancien mot de passe ouvrent toujours l'accord en cours : seul le terminer y change quelque chose
+  const LEAK = '<p class="bank-small">Un ancien mot de passe a pu être vu ? « Retirer », puis relie : l\'accord d\'avant ne vaut plus rien.</p>';
+
   // st : la réponse de /api/bank ; ui : { error, link: { url, expiresAt }, cert, askOld }
   function html(st, ui = {}) {
     if (!st || !st.installed) return '';
     const err = `<p class="bank-err" role="alert">${esc(ui.error || '')}</p>`;
     const head = '<h2>Banque</h2>';
-    if (st.state === 'down') return `${head}<p class="bank-line bank-bad">Le service de la banque ne répond pas sur le serveur.</p>${err}`;
+    if (st.state === 'down') return `${head}<p class="bank-line bank-bad">Le service de la banque ne répond pas sur le serveur.</p>${err}${st.error?.code === 'gone' ? `<details class="bank-more"><summary>Tu l'as retiré du serveur ?</summary><p>Cortex peut l'oublier. Termine aussi l'accord sur <a href="https://enablebanking.com/data-sharing-consents/" target="_blank" rel="noopener noreferrer">enablebanking.com</a>.</p>${button('forget', 'Oublier la banque')}</details>` : ''}`;
     if (st.state === 'new') {
       return `${head}<p>Cortex peut lire les opérations de ton compte courant, par Enable Banking. Il lit seulement : aucun paiement n'est possible d'ici.</p>
         <p>Une clé est créée sur ton serveur, dans un programme à part, et fermée avec ton mot de passe Cortex.</p>
@@ -30,7 +33,7 @@
         ${unlockForm(st, ui, 'Déverrouiller')}${err}
         ${erase('Mot de passe oublié ?')}<p>Sans lui, personne ne peut ouvrir la banque. Tu peux tout effacer et recommencer. Termine aussi l'accord sur <a href="https://enablebanking.com/data-sharing-consents/" target="_blank" rel="noopener noreferrer">enablebanking.com</a>.</p>${button('erase-locked', 'Tout effacer', 'danger')}</details>`;
     }
-    const changed = st.passwordChanged ? `<div class="bank-note"><p>Ton mot de passe Cortex a changé. La banque attend encore l'ancien.</p>${unlockForm(st, { ...ui, askOld: true }, 'Mettre à jour')}</div>` : '';
+    const changed = st.passwordChanged ? `<div class="bank-note"><p>Ton mot de passe Cortex a changé. La banque attend encore l'ancien.</p>${LEAK}${unlockForm(st, { ...ui, askOld: true }, 'Mettre à jour')}</div>` : '';
     const linked = ['ok', 'renew', 'expired'].includes(st.state);
     if (!linked) return `${head}<p class="bank-line">Pas encore reliée.</p>${changed}${steps(st, ui)}${err}${erase('Retirer la banque')}${button('erase', 'Tout effacer', 'danger')}</details>`;
     const over = st.state === 'expired';
@@ -43,7 +46,7 @@
       ${over ? '' : `<div class="bank-acts">${button('read', 'Lire maintenant', st.state === 'ok' ? 'main' : '')}<span class="bank-small">${st.readsLeft > 0 ? `Encore ${plural(Number(st.readsLeft), 'lecture', 'lectures')} possible${st.readsLeft > 1 ? 's' : ''} sur 24 heures` : 'Maximum de la banque atteint sur 24 heures'}</span></div>`}
       ${err}
       <details class="bank-more"><summary>Réglages de l'application</summary>${st.state === 'ok' ? steps(st, ui, true) : copies(st, ui)}</details>
-      ${erase('Retirer la banque')}<p>« Retirer » termine l'accord et efface les opérations. « Tout effacer » efface aussi la clé.</p><div class="bank-acts">${button('unlink', 'Retirer')}${button('erase', 'Tout effacer', 'danger')}</div></details>`;
+      ${erase('Retirer la banque')}<p>« Retirer » termine l'accord et efface les opérations. « Tout effacer » efface aussi la clé.</p>${LEAK}<div class="bank-acts">${button('unlink', 'Retirer')}${button('erase', 'Tout effacer', 'danger')}</div></details>`;
   }
   const unlockForm = (st, ui, text) => `<div class="bank-form">${secret('password', 'Mot de passe Cortex')}${ui.askOld || st.passwordChanged ? secret('old', 'Ancien mot de passe Cortex') : ''}<div class="bank-acts">${button('unlock', text, 'main')}</div></div>`;
   const copies = (st, ui) => `<div class="bank-copy"><span>Certificat${st.certificateUntil ? `, valable jusqu'au ${day(st.certificateUntil)}` : ''}</span>${button('copy-cert', 'Copier le certificat')}</div>
@@ -58,7 +61,7 @@
   // une attente est bloqué par les téléphones)
   const linkPart = (st, ui, text, ask = !st.application) => (ui.link && ui.link.expiresAt > Date.now()
     ? `<div class="bank-note"><p>Donne ton accord chez ta banque, avant ${esc(new Date(ui.link.expiresAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }))}. Ne tape ton mot de passe de banque que sur une adresse en <b>labanquepostale.fr</b>.</p><a class="c-b main" data-bank-go href="${esc(ui.link.url)}" target="_blank" rel="noopener noreferrer">Ouvrir ma banque</a></div>`
-    : `<div class="bank-form">${ask ? `<label>Identifiant de l'application<input name="application" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="60" placeholder="${st.application ? 'déjà enregistré' : 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'}"></label>` : ''}<div class="bank-acts">${button('link', text, st.state === 'ok' ? '' : 'main')}</div></div>`);
+    : `<div class="bank-form">${ask ? `<label>Identifiant de l'application<input name="application" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="60" placeholder="${st.application ? 'déjà enregistré' : 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'}"></label>${secret('password', `Mot de passe Cortex${st.application ? ', si l\'identifiant change' : ''}`)}` : ''}<div class="bank-acts">${button('link', text, st.state === 'ok' ? '' : 'main')}</div></div>`);
 
   /**
    * host : { get(chemin), post(chemin, corps), say(erreur) → texte, toast(texte, ms) }
@@ -110,12 +113,13 @@
         forget();
         host.toast('La banque est ouverte', 2500);
       },
-      link: async () => { ui.link = await host.post('/api/bank/link', value('application') ? { application: value('application').trim() } : {}); },
+      link: async () => { const application = value('application').trim(); ui.link = await host.post('/api/bank/link', application ? { application, password: value('password') } : {}); forget(); },
       read: async () => { const r = await host.post('/api/bank/read', {}); host.toast(`Lue : ${plural(r.count, 'opération gardée', 'opérations gardées')}`, 3000); },
       'copy-cert': async () => { ui.cert = ui.cert || (await host.post('/api/bank/prepare', {})).certificate; await copy(ui.cert, 'Certificat copié'); },
       'copy-back': () => copy(st.redirect || '', 'Adresse copiée'),
       unlink: () => remove(UNLINK, { all: false }),
       erase: () => remove(ERASE, { all: true }),
+      forget: () => host.post('/api/bank/remove', { all: true, force: true }),
       'erase-locked': () => remove(ERASE, { all: true, force: true }),
     };
     async function remove(question, body) {

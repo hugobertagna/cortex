@@ -6,6 +6,8 @@ set -euo pipefail
 [ "${GITHUB_ACTIONS:-}" = true ] || [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" = runner ] || { echo "seulement sur la machine des tests de GitHub"; exit 1; }
 trap 'echo "ÉCHEC ligne $LINENO"; systemctl status cortex-banque --no-pager -l | tail -15; journalctl -u cortex-banque -u cortex-banque-essai --no-pager -n 40' ERR
 ok() { echo "ok : $*"; }
+# « ! commande » n'arrête jamais un script en set -e : ce qui doit échouer passe par no
+no() { if "$@"; then echo "ÉCHEC : ceci aurait dû échouer : $*"; exit 1; fi; }
 REPO=$(cd "$(dirname "$0")/../.." && pwd)
 [ "$(readlink -f /usr/bin/node)" = "$(readlink -f "$1")" ] || { rm -f /usr/bin/node; install -m 755 "$(readlink -f "$1")" /usr/bin/node; }
 printf '#!/bin/sh\necho '"'"'{"Self":{"DNSName":"vm.exemple.ts.net."}}'"'"'\n' > /usr/local/bin/tailscale; chmod 755 /usr/local/bin/tailscale
@@ -26,7 +28,7 @@ bash /root/banque.sh
 systemctl is-active -q cortex-banque.service cortex-banque.socket
 ok "installé et lancé"
 systemctl show cortex-update.service -p ExecStart --value | grep -q '/usr/local/lib/cortex/update.sh'
-! systemctl show cortex-update.service -p ExecStart --value | grep -q /home/cortex
+no grep -q /home/cortex <<<"$(systemctl show cortex-update.service -p ExecStart --value)"
 ok "la mise à jour ne vient plus du dossier de cortex"
 systemd-analyze security cortex-banque.service --no-pager | tail -1
 
@@ -46,12 +48,11 @@ as prepare 'un mot de passe d essai' | grep -q 'BEGIN CERTIFICATE'
 as status | grep -q '"state":"unlinked"'
 [ "$(stat -c '%U %a' /var/lib/cortex-banque)" = "cortex-banque 700" ]
 [ "$(stat -c '%U %a' /var/lib/cortex-banque/coffre.json)" = "cortex-banque 600" ]
-! sudo -u cortex cat /var/lib/cortex-banque/coffre.json 2>/dev/null
-! grep -q 'PRIVATE KEY\|mot de passe' /var/lib/cortex-banque/coffre.json
+no sudo -u cortex cat /var/lib/cortex-banque/coffre.json
+no grep -q 'PRIVATE KEY\|mot de passe' /var/lib/cortex-banque/coffre.json
 PID=$(systemctl show cortex-banque -p MainPID --value)
-! sudo -u cortex cat "/proc/$PID/environ" 2>/dev/null
-! sudo -u cortex touch /opt/cortex-banque/x /opt/cortex-source/x /usr/local/lib/cortex/x /etc/cortex-banque/x 2>/dev/null
-grep -q '^Max core file size *0 *0' "/proc/$PID/limits"
+no sudo -u cortex cat "/proc/$PID/environ"
+for d in /opt/cortex-banque /opt/cortex-source /usr/local/lib/cortex /etc/cortex-banque; do no sudo -u cortex touch "$d/x"; done
 ok "la clé est créée, chiffrée, hors de portée de cortex"
 
 # relancé, puis une mise à jour sans changement : le même processus, la banque reste ouverte
@@ -63,11 +64,37 @@ ok "relancer et mettre à jour ne verrouillent pas"
 # un redémarrage : verrouillée jusqu'au mot de passe
 systemctl restart cortex-banque.service
 as status | grep -q '"state":"locked"'
-as unlock 'un mauvais mot de passe' | grep -q 'ERREUR password' || [ "${PIPESTATUS[0]}" = 1 ]
+[ "$(as unlock 'un mauvais mot de passe' || true)" = 'ERREUR password' ]
 as status | grep -q '"state":"locked"'
 as unlock 'un mot de passe d essai' >/dev/null
 as status | grep -q '"state":"unlinked"'
 ok "un redémarrage verrouille, le mot de passe rouvre"
+
+# un plantage ne laisse rien de la mémoire : les vidages partent dans un programme, comme avec apport sur Ubuntu. Le
+# témoin a LimitCORE=0, que le noyau ignore alors : son secret est bien dans le vidage, sinon l'essai ne prouverait rien
+mkdir -m 700 /root/vidages
+printf '#!/bin/sh\nexec cat > "/root/vidages/$1"\n' > /root/vidage.sh; chmod 755 /root/vidage.sh
+PATTERN=$(sysctl -n kernel.core_pattern)
+sysctl -qw 'kernel.core_pattern=|/root/vidage.sh %P'
+crash() { # unité -> son vidage, s'il y en a un
+  local pid; pid=$(systemctl show "$1" -p MainPID --value)
+  kill -SEGV "$pid"
+  for _ in $(seq 20); do [ -d "/proc/$pid" ] || break; sleep 0.5; done
+  sleep 1; echo "/root/vidages/$pid"
+}
+systemd-run -q --unit=temoin -p User=cortex -p LimitCORE=0 /usr/bin/node -e 'global.s = Buffer.from("un mot de passe d essai"); setInterval(() => {}, 1e3)'
+sleep 2
+D=$(crash temoin.service)
+grep -aq "un mot de passe d essai" "$D"
+D=$(crash cortex-banque.service)
+no test -e "$D"
+sysctl -qw "kernel.core_pattern=$PATTERN"
+no grep -rqs 'PRIVATE KEY\|un mot de passe d essai' /var/crash /var/lib/systemd/coredump /var/lib/cortex-banque
+rm -rf /root/vidages
+systemctl reset-failed cortex-banque.service 2>/dev/null || true
+systemctl start cortex-banque.service
+as status | grep -q '"state":"locked"'
+ok "un plantage : aucun vidage de la banque (le témoin, lui, a livré son secret)"
 
 # le réseau et le disque vus de la même cage : internet oui (ici github.com), la VM elle-même et ses dossiers non
 cat > /opt/cortex-banque-essai.js <<'JS'
@@ -91,8 +118,10 @@ SEEN=$(journalctl -u cortex-banque-essai -o cat --no-pager | grep '^CAGE'); echo
 echo "$SEEN" | grep -qE '"web":(200|301|302),"local":false,"meta":false,"home":0,"write":0,"run":0'
 ok "la cage : internet, et rien d'autre"
 
-! bash /root/banque.sh remove 2>/dev/null
+no bash /root/banque.sh remove
 bash /root/banque.sh remove force
-[ ! -e /var/lib/cortex-banque ] && [ ! -e /opt/cortex-banque ] && ! id cortex-banque 2>/dev/null
+no test -e /var/lib/cortex-banque
+no test -e /opt/cortex-banque
+no id cortex-banque
 as status | grep -q '"installed":false'
 ok "retiré"

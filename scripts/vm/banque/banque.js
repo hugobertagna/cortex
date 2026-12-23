@@ -98,25 +98,35 @@ class Banque {
   // old : le mot de passe d'avant, quand le mot de passe Cortex a changé. Freiné : 5 ratés, une minute, puis le double.
   async unlock({ password, old }) {
     if (!this.vault.exists) this._open();
-    if (this.wrong.until > this.now()) throw new Refus('busy', "Trop d'essais ratés : attends un peu, puis réessaie.");
     if (typeof password !== 'string' || (old !== undefined && typeof old !== 'string')) throw new Refus('password', 'Tape ton mot de passe Cortex.');
-    try {
+    await this._braked(async () => {
       if (old !== undefined) await this.vault.rewrap(old, password);
       if (!this.vault.unlocked) await this.vault.unlock(password);
       else if (old === undefined) await this.vault.check(password);
-    } catch (e) {
-      if (e.code === 'password' && ++this.wrong.count % 5 === 0) this.wrong.until = this.now() + Math.min(60e3 * 2 ** (this.wrong.count / 5 - 1), 3600e3);
-      throw e;
-    }
-    this.wrong = { count: 0, until: 0 };
+    });
     this.tick();
     return this.status();
   }
 
-  async link({ application }) {
+  async _braked(fn) {
+    if (this.wrong.until > this.now()) throw new Refus('busy', "Trop d'essais ratés : attends un peu, puis réessaie.");
+    try { await fn(); } catch (e) {
+      if (e.code === 'password' && ++this.wrong.count % 5 === 0) this.wrong.until = this.now() + Math.min(60e3 * 2 ** (this.wrong.count / 5 - 1), 3600e3);
+      throw e;
+    }
+    this.wrong = { count: 0, until: 0 };
+  }
+
+  // password : exigé pour une application qui n'est pas celle déjà gardée. Sans lui, un Cortex piraté pourrait faire donner
+  // l'accord à la sienne. La nouvelle n'est gardée que par finish.
+  async link({ application, password }) {
     const c = this._open();
     const app = application ?? c.application;
     if (!isId(app)) throw new Refus('application', "L'identifiant de l'application a cette forme : aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee.");
+    if (app !== c.application) {
+      if (typeof password !== 'string') throw new Refus('password', 'Tape ton mot de passe Cortex pour utiliser cette application.');
+      await this._braked(() => this.vault.check(password));
+    }
     const api = this._api(app);
     const known = await api('GET', '/application');
     if (known.environment !== 'PRODUCTION') throw new Refus('refused', 'Ton application Enable Banking est en mode « Sandbox » (fausses banques) : crée-en une en « Production ».');
@@ -135,7 +145,6 @@ class Banque {
     let url = null;
     try { url = new URL(asked.url); } catch { /* refusé dessous */ }
     if (!url || url.protocol !== 'https:' || url.username || url.password || url.port || !/(^|\.)enablebanking\.com$/.test(url.hostname)) throw new Refus('format', 'Le lien reçu ne mène pas chez Enable Banking : refusé.');
-    if (app !== c.application) this._save({ application: app });
     this.pending = { state, expires: this.now() + LINK_MS, application: app };
     return { url: url.href, state, expiresAt: this.pending.expires };
   }
@@ -165,7 +174,7 @@ class Banque {
     const hash = typeof account.identification_hash === 'string' ? account.identification_hash.slice(0, 200) : null;
     const other = Boolean(before) && before.hash !== hash;
     this._save({
-      agreement: { ...got, account: account.uid, hash, until, ended: false }, closing: before && !before.ended ? [...closing, { session: before.session, application: before.application }] : closing,
+      application, agreement: { ...got, account: account.uid, hash, until, ended: false }, closing: before && !before.ended ? [...closing, { session: before.session, application: before.application }] : closing,
       error: null, next: 0, ...(other ? { operations: [], lastRead: null } : { operations }),
     });
     await this._close();
@@ -271,7 +280,8 @@ class Banque {
         for (const x of [...c.closing, ...(c.agreement && !c.agreement.ended ? [c.agreement] : [])]) await this._end(x);
         closed = true;
       } catch (e) { if (force !== true) throw e; }
-      this._save({ agreement: null, closing: [], operations: [], lastRead: null, error: null, next: 0 });
+      // tout effacer ne dépend pas de ce fichier : abîmé, ou le disque plein, il s'efface quand même
+      if (all !== true) this._save({ agreement: null, closing: [], operations: [], lastRead: null, error: null, next: 0 });
     } else if (!(all === true && force === true)) throw new Refus('locked', LOCKED);
     if (all === true) this.vault.destroy();
     return { ...(all === true ? { state: 'new' } : { state: 'unlinked' }), closed };

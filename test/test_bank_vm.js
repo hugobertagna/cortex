@@ -44,7 +44,8 @@ function machine() {
 case "$*" in "is-active -q cortex-banque.service") [ ! -f "${at('/state/bank-down')}" ]; exit ;; esac
 case "$*" in *cortex-hub.service*) ;; "show cortex-update"*) echo inactive ;; "show cortex "*) echo CORTEX_PORT=4750 ;; esac
 exit 0`);
-  stub('sudo', `echo "sudo $*" >> "${log}"; [ "$1" = -u ] && shift 2; "$@"; code=$?
+  stub('sudo', `[ "$1" = -l ] && { cat "${at('/state/sudo')}" 2>/dev/null || echo "User cortex is not allowed to run sudo on vm."; exit 0; }
+echo "sudo $*" >> "${log}"; [ "$1" = -u ] && shift 2; "$@"; code=$?
 [ ! -f "${at('/state/live')}" ] || bash "${at('/state/live')}"; exit $code`); // live : un programme de cortex qui réécrit son dossier sans arrêt
   stub('curl', 'echo -n 401');
   stub('npm', `echo "npm $*" >> "${log}"`);
@@ -150,12 +151,15 @@ const m = machine();
   m.set('bank-down', '1');
   r = m.update();
   assert.match(m.read('/opt/cortex-banque/service.js'), /\/\/ 2\n$/, r.out);
+  assert.deepStrictEqual([m.state().result, m.state().bank], ['ok', 'refused'], 'Cortex est à jour, la banque non : dit');
   m.set('bank-down', null);
   assert(!restarted(m.update().log), 'la version refusée n\'est pas reprise');
+  assert.strictEqual(m.state().bank, 'refused', 'toujours dit au passage suivant');
   m.put('scripts/vm/banque/service.js', read(path.join(VM, 'banque', 'service.js')) + '// 3\n');
   m.push('réparée');
   m.update();
   assert.match(m.read('/opt/cortex-banque/service.js'), /\/\/ 3\n$/);
+  assert.strictEqual(m.state().bank, undefined);
 }
 
 // ---------- une copie qui échoue, une coupure ----------
@@ -166,6 +170,7 @@ const m = machine();
   for (let i = 0; i < 2; i++) {
     const r = m.update();
     assert(!restarted(r.log), 'rien de neuf en place : la banque ne redémarre pas');
+    assert.strictEqual(m.state().bank, 'failed');
     assert.match(m.read('/opt/cortex-banque/service.js'), /\/\/ 3\n$/);
   }
   m.set('full', null);
@@ -236,6 +241,10 @@ const m = machine();
   bad((x) => fs.writeFileSync(x.at('/etc/systemd/system/autre.service'), `[Service]\nExecStart=/bin/bash ${x.at('/home/cortex/x.sh')}\n`), /autre\.service/);
   bad((x) => fs.writeFileSync(x.at('/etc/systemd/system/autre.service'), `[Service]\nUser=root\nExecStart=/bin/bash ${x.at('/home/cortex/x.sh')}\n`), /autre\.service/);
   bad((x) => { fs.writeFileSync(x.at('/etc/systemd/system/autre.service'), '[Service]\nExecStart=/bin/true\n'); fs.mkdirSync(x.at('/etc/systemd/system/autre.service.d')); fs.writeFileSync(x.at('/etc/systemd/system/autre.service.d/x.conf'), `[Service]\nExecStartPre=${x.at('/home/cortex/x.sh')}\n`); }, /autre\.service/);
+  // « + » et « ! » : lancé en root malgré User= ; une unité posée ailleurs que dans /etc
+  for (const sign of ['+', '!', '-+']) bad((x) => fs.writeFileSync(x.at('/etc/systemd/system/autre.service'), `[Service]\nUser=cortex\nExecStart=/bin/true\nExecStartPre=${sign}/bin/sh ${x.at('/home/cortex/x.sh')}\n`), /autre\.service/);
+  bad((x) => { fs.mkdirSync(x.at('/usr/local/lib/systemd/system'), { recursive: true }); fs.writeFileSync(x.at('/usr/local/lib/systemd/system/loin.service'), `[Service]\nExecStart=${x.at('/home/cortex/x.sh')}\n`); }, /loin\.service/);
+  bad((x) => x.set('sudo', 'User cortex may run the following commands on vm:\n    (ALL) NOPASSWD: ALL\n'), /sudo/);
   bad((x) => { fs.mkdirSync(x.at('/etc/sudoers.d')); fs.writeFileSync(x.at('/etc/sudoers.d/x'), 'cortex ALL=(ALL) NOPASSWD: ALL\n'); }, /sudo/);
   bad((x) => { fs.mkdirSync(x.at('/var/spool/cron/crontabs'), { recursive: true }); fs.writeFileSync(x.at('/var/spool/cron/crontabs/root'), `* * * * * ${x.at('/home/cortex/x.sh')}\n`); }, /tâches/);
   // une version sans la banque (main d'avant), ou une autre branche que celle de Cortex : rien n'est posé
@@ -266,6 +275,17 @@ const m = machine();
   assert(!m.has('/opt/cortex-banque') && !m.has('/etc/systemd/system/cortex-banque.service'));
 }
 // ---------- les autres scripts de root prennent la copie de root dès qu'elle existe ----------
+{
+  // sans elle, add-user.sh fait comme avant ; avec elle, cortex ouvre lui-même ses fichiers, et un échec se dit
+  const text = read(path.join(VM, 'add-user.sh'));
+  const part = /^if \[ "\$FROM" = "\$APP" \]; then chmod -R a\+rX "\$APP"[\s\S]*?^fi$/m.exec(text)[0];
+  const go = (from, ok) => spawnSync(bash, ['-c', `set -euo pipefail; APP=/x; FROM=${from}; chmod() { echo "root chmod $*"; }; sudo() { echo "sudo $*"; ${ok ? 'true' : 'false'}; }; ${part}\necho suite`], { encoding: 'utf8' });
+  assert.strictEqual(go('/x', true).stdout, 'root chmod -R a+rX /x\nsuite\n');
+  assert.strictEqual(go('/y', true).stdout, 'sudo -u cortex chmod -R a+rX /x\nsuite\n');
+  const no = go('/y', false);
+  assert.strictEqual(no.status, 1);
+  assert.match(no.stdout + no.stderr, /chown -R cortex:cortex/);
+}
 for (const f of ['setup.sh', 'add-user.sh', 'narrator.sh']) {
   const text = read(path.join(VM, f)).split('\n').filter((l) => !/^\s*#/.test(l)).join('\n');
   assert.match(text, /\[ (?:! )?-d \/opt\/cortex-source\/\.git \]/, f);

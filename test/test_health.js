@@ -240,6 +240,16 @@ const by = (items, id) => items.find((i) => i.id === id);
     assert.strictEqual(health.readUpdate(f), null);
     fs.writeFileSync(f, JSON.stringify({ at: now, result: 'rollback', from: 'aaaaaaa', to: 'bbbbbbb' }));
     assert.deepStrictEqual(health.readUpdate(f), { at: now, result: 'rollback', from: 'aaaaaaa', to: 'bbbbbbb' });
+    // la partie de la banque n'a pas pu être posée : dite à part, même quand Cortex est à jour
+    for (const why of ['refused', 'failed']) {
+      fs.writeFileSync(f, JSON.stringify({ at: now, result: 'ok', from: 'a', to: 'b', bank: why }));
+      const items = health.evaluate({ owner: true, update: health.readUpdate(f) }, now);
+      assert.strictEqual(items.find((i) => i.id === 'update').level, 'ok');
+      const b = items.find((i) => i.id === 'bank-update');
+      assert.strictEqual(b.level, 'warn');
+      assert.match(b.text, why === 'refused' ? /ne démarrait pas/ : /pas pu être posée/);
+    }
+    assert(!health.evaluate({ owner: true, update: { at: now, result: 'ok' } }, now).some((i) => i.id === 'bank-update'));
     fs.writeFileSync(f, '{');
     assert.strictEqual(health.readUpdate(f), null, 'illisible : pas de ligne');
     const d = await health.diskOf(scratch);

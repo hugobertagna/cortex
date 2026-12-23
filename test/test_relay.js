@@ -462,7 +462,7 @@ const status = async (fn) => { try { await fn(); return 200; } catch (e) { retur
     assert.match(mig, /mv "\$target" "\$new"/); assert.match(mig, /chown -R cortex:cortex "\$new"/); assert.match(mig, /rm "\$link" && mv -T "\$new" "\$link"/);
     assert.ok(!/rm -rf|rm -r /.test(mig), 'ne supprime jamais un dossier');
     const setup = fs.readFileSync(path.join(repo, 'scripts', 'vm', 'setup.sh'), 'utf8');
-    assert.match(setup, /bash \/home\/cortex\/cortex\/scripts\/vm\/relay-migrate\.sh/);
+    assert.match(setup, /bash "\$FROM\/scripts\/vm\/relay-migrate\.sh"/);
     assert.ok(!/chown[^\n]*ubuntu[^\n]*cortex-ecole\/OneDrive/.test(setup));
     if (process.platform !== 'win32') for (const f of ['relay-migrate.sh', 'setup.sh']) require('child_process').execFileSync('bash', ['-n', path.join(repo, 'scripts', 'vm', f)]);
     // les anciens scripts disent qu'ils sont remplacés ; le guide et la recette parlent de la nouvelle méthode

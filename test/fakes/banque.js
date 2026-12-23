@@ -28,9 +28,9 @@ async function startFakeBank({ dir, operations = OPERATIONS, state = 'ok', until
   const view = () => ({ state: st.state, ...(['new', 'locked'].includes(st.state) ? {} : { application: st.state !== 'unlinked', redirect: 'https://vm.exemple.ts.net/banque/retour', certificateUntil: Date.now() + 300 * 864e5 }), ...(['ok', 'renew', 'expired'].includes(st.state) ? { until: st.until, lastRead: st.lastRead, error: st.error, readsLeft: 3, count: Array.isArray(st.operations) ? st.operations.length : 0 } : {}) });
   const ORDERS = {
     status: view,
-    prepare: () => { if (st.state === 'new') st.state = 'unlinked'; return { certificate: '-----BEGIN CERTIFICATE-----\nSU5WRU5URQ==\n-----END CERTIFICATE-----\n' }; },
+    prepare: ({ password: given }) => { if (st.state === 'new') { st.state = 'unlinked'; if (given) st.passwordNow = given; } return { certificate: '-----BEGIN CERTIFICATE-----\nSU5WRU5URQ==\n-----END CERTIFICATE-----\n' }; },
     unlock: ({ password: given, old }) => { if ((old || given) !== st.passwordNow) fail('password', 'Ce mot de passe n\'ouvre pas la banque.'); st.passwordNow = given; if (st.state === 'locked') st.state = 'ok'; return view(); },
-    link: () => ({ url: 'https://tilisy.enablebanking.com/essai', state: 'e'.repeat(43), expiresAt: Date.now() + 600e3 }),
+    link: ({ application, password: given }) => { if (application && given !== st.passwordNow) fail('password', given ? 'Ce mot de passe n\'ouvre pas la banque.' : 'Tape ton mot de passe Cortex pour utiliser cette application.'); return ({ url: 'https://tilisy.enablebanking.com/essai', state: 'e'.repeat(43), expiresAt: Date.now() + 600e3 }); },
     finish: () => { st.state = 'ok'; return view(); },
     read: ({ fresh }) => { if (st.state === 'locked') fail('locked', LOCKED); if (!['ok', 'renew', 'expired'].includes(st.state)) fail('unlinked', "La banque n'est pas reliée."); if (fresh) st.lastRead = Date.now(); return { operations: st.operations, lastRead: st.lastRead }; },
     remove: () => { st.state = 'new'; return view(); },

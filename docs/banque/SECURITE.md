@@ -12,8 +12,9 @@ Cortex lit le compte courant (La Banque Postale) par [Enable Banking](https://en
 | Les opérations | elles racontent une vie | coffre du service, chiffrées ; en mémoire dans Cortex pendant qu'il s'en sert |
 | Le mot de passe de la banque | il ouvre tout | **jamais ici** : il ne se tape que sur le site de la banque |
 
-L'IBAN, le nom du titulaire et le solde ne sont ni demandés ni gardés (l'IBAN et le nom peuvent arriver dans la réponse de l'accord : ils
-sont jetés aussitôt).
+Le solde n'est pas demandé. Ton IBAN et ton nom peuvent arriver dans la réponse de l'accord : ils sont jetés aussitôt. Un IBAN écrit
+par la banque dans un libellé ou une référence est masqué avant d'être gardé (reconnu par sa longueur et sa clé). Mais **les noms
+restent dans les libellés** : « VIREMENT DE … » dit de qui, et Cortex s'en sert.
 
 ## Qui fait quoi
 
@@ -28,7 +29,7 @@ sont jetés aussitôt).
 ```
 
 Les sept ordres : `status`, `prepare` (rend le certificat, jamais la clé), `link`, `finish`, `unlock`, `read`, `remove`. Aucun
-ne rend la clé, l'identifiant de l'accord ni un IBAN. Aucun ne paie : les appels permis sont une liste fermée (`PERMIS` de
+ne rend la clé, l'identifiant de l'accord ni un IBAN reconnu. Aucun ne paie : les appels permis sont une liste fermée (`PERMIS` de
 `scripts/vm/banque/api.js`), sans aucun chemin de paiement, et tout autre appel est refusé avant de partir.
 
 ## Les menaces, et la réponse
@@ -36,7 +37,7 @@ ne rend la clé, l'identifiant de l'accord ni un IBAN. Aucun ne paie : les appel
 | Attaque | Réponse | Ce qui reste |
 |---|---|---|
 | Un mail ou un document piégé trompe l'assistant | toutes les routes `/api/bank` sont refusées à l'assistant ; aucun de ses outils ne connaît la banque | rien de connu par ce chemin |
-| Cortex lui-même est piraté | il ne peut lire ni le dossier ni la mémoire du service (autre utilisateur, dossier 0700) : pas de clé, pas d'accord | **il peut demander les opérations**, faire retirer l'accord, et **voir le mot de passe Cortex quand tu le tapes** |
+| Cortex lui-même est piraté | il ne peut lire ni le dossier ni la mémoire du service (autre utilisateur, dossier 0700) : pas de clé, pas d'accord | **il peut demander les opérations**, faire retirer l'accord, encombrer la socket, et **voir le mot de passe Cortex quand tu le tapes**. Changer d'application Enable Banking demande ce mot de passe : sans l'avoir vu, il ne peut pas faire relier ta banque à la sienne ; après l'avoir vu, si |
 | Cortex piraté essaie de devenir root par la mise à jour automatique | `banque.sh` met `update.sh`, les services et le code de la banque à l'abri dans des dossiers de root, pris directement sur GitHub | voir « La mise à jour » |
 | Copie du disque de la VM (sauvegarde, hébergeur, disque jeté) | coffre en AES-256-GCM ; sa clé est elle-même chiffrée par ton mot de passe (scrypt, N = 2^17) et n'est jamais écrite en clair. « Rester déverrouillé » de Cortex n'y change rien | **on peut essayer des mots de passe hors ligne** : sa longueur fait la sécurité. Le hachage de connexion de Cortex (`remote.json`), sur le même disque, est plus rapide à essayer |
 | Quelqu'un écoute le réseau | https seulement, TLS 1.2 au moins, certificat vérifié avec les autorités livrées dans Node, proxys ignorés, redirections refusées. Tailscale chiffre entre tes appareils et la VM | une autorité de certification malhonnête |
@@ -45,7 +46,7 @@ ne rend la clé, l'identifiant de l'accord ni un IBAN. Aucun ne paie : les appel
 | L'adresse de retour (elle porte un code) traîne | jamais journalisée ; le navigateur est renvoyé aussitôt vers une adresse sans code | l'historique interne du navigateur peut la garder. Le code ne sert qu'une fois et seulement avec la clé |
 | Réponse énorme ou piégée | 8 Mo par page, 100 pages, 20 000 opérations, chaque champ vérifié, arrêt vers 5 minutes ; d'une page, seuls les champs utiles restent | |
 | Mot de passe essayé en boucle | freiné par Cortex, puis par le service | |
-| Vidage mémoire, échange sur disque | `LimitCORE=0`, `MemorySwapMax=0` | |
+| Vidage mémoire, échange sur disque | `LimitCORE=1` : sur Ubuntu les vidages passent par un programme (apport), et le noyau n'écoute alors pas 0 ; 1 les arrête avant ([fs/coredump.c](https://raw.githubusercontent.com/torvalds/linux/v6.8/fs/coredump.c)). `CoredumpFilter=0` et `MemorySwapMax=0` en plus. Un plantage provoqué sur une machine d'essai ne laisse rien | root, qui peut lire la mémoire |
 
 ## Ce qui reste possible, dit franchement
 
@@ -70,8 +71,12 @@ la banque ne couvre que la lecture des opérations.
 - Une clé tirée au hasard chiffre le coffre ; le mot de passe Cortex chiffre cette clé. Rien d'autre ne l'ouvre.
 - **Après un redémarrage de la VM, la banque reste verrouillée** jusqu'à ce que tu tapes ton mot de passe dans Comptes → Banque.
   Cortex qui se met à jour ne la verrouille pas : le service ne redémarre que si ses propres fichiers changent.
-- **Mot de passe Cortex changé** : le coffre s'ouvre encore avec l'ancien. L'écran demande les deux une fois ; le
-  coffre reçoit alors une nouvelle clé : une vieille copie du disque et l'ancien mot de passe n'ouvrent pas la suite.
+- **Mot de passe Cortex changé** : le coffre s'ouvre encore avec l'ancien. L'écran demande les deux une fois, et le
+  coffre reçoit une nouvelle clé.
+- **L'ancien mot de passe a pu être vu** : le changer ne suffit pas. Une vieille copie du disque et l'ancien mot de passe donnent
+  toujours la clé et l'accord en cours, donc aussi les opérations **à venir**, jusqu'à la fin de l'accord. Le bon geste : « Retirer »
+  (termine l'accord), puis relier. Si la copie a pu être prise, « Tout effacer » est plus sûr : la clé change aussi ; supprime
+  alors l'ancienne application chez Enable Banking.
 - **Oublié** : personne ne peut rouvrir le coffre. « Tout effacer », puis recommencer.
 
 ## La mise à jour
@@ -86,7 +91,10 @@ rien. `banque.sh` ferme ce chemin :
   ce que `cortex` pourrait retenir : un Cortex piraté ne bloque pas un correctif de la banque.
 
 Il refuse aussi de s'installer si `cortex` peut déjà devenir root : groupe `sudo` ou `docker`, droits sudo, service ou tâche
-de root qui lance un fichier de son dossier.
+de root qui lance un fichier de son dossier. Cette vérification lit les fichiers connus de systemd, sudo et cron : elle ne voit pas
+un script de root, posé ailleurs, qui en appellerait un de `cortex`.
+
+Une version de la banque qui ne démarre pas, ou qui n'a pas pu être posée, laisse l'ancienne en place, et Santé le dit.
 
 Reste à ta charge : **ne lance plus en root un script de `/home/cortex/cortex`**, même si une notice l'écrit encore : prends le même
 dans `/opt/cortex-source/scripts/vm/`. `setup.sh`, `add-user.sh` et `narrator.sh` prennent alors leurs fichiers dans la copie de root.
