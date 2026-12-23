@@ -156,11 +156,16 @@
       <section id="pendView" class="sorts hidden" aria-labelledby="pendTitle">
         <div class="c-tile sorts-list">
           <div class="c-th"><h2 id="pendTitle" class="c-grow" tabindex="-1">À valider</h2><span class="c-num" id="pvN"></span></div>
-          <div class="sorts-scroll"><div id="pvSay" class="sorts-say"></div><div id="pvList"></div></div>
+          <div class="sorts-scroll"><div id="pvSay" class="sorts-say"></div><button type="button" class="c-b sorts-many hidden" id="pvMany"></button><div id="pvList"></div></div>
           <div id="pvAuto" class="sorts-low"></div>
           <div id="pvSort" class="sorts-low ai-sort" aria-live="polite"></div>
         </div>
         <div class="sorts-stage"><div id="pvPile" class="sorts-pile"></div></div>
+        <!-- « Retirer plusieurs » (public/profile-many.js), à la place de la liste et de la carte -->
+        <div id="pvBatch" class="c-tile sb-view" role="group" aria-labelledby="pvBatchT">
+          <div class="c-th"><button type="button" class="c-ib" id="pvManyBack" title="Une par une" aria-label="Retour aux cartes, une par une"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6.5 9 12l5.5 5.5"/></svg></button><h2 id="pvBatchT" tabindex="-1">Retirer plusieurs lignes de ton profil</h2></div>
+          <div class="sb-scroll"><div id="pvManyIn"></div></div>
+        </div>
       </section>
       <!-- Réglages (public/app/prefs.js) : dix rubriques, une à l'écran -->
       <section id="prefsView" class="prefs-view c-tile hidden" aria-label="Réglages">
@@ -982,6 +987,7 @@
   <script src="/auto-sort.js"></script>
   <script src="/spend-parse.js"></script>
   <script src="/spend-batch.js"></script>
+  <script src="/profile-many.js"></script>
   <script src="/spend-add.js"></script>
   <script src="/add-parse.js"></script>
   <script src="/add-box.js"></script>

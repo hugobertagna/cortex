@@ -56,6 +56,7 @@ function pendDraw() {
   piles.spend.set(src);
   if (src.mails) pendBatch().set(src);
   pendMany();
+  profManyDraw();
   piles.rest.set(rest.filter((x) => x.group === pend.kind));
 }
 async function pendLoad() {
@@ -66,6 +67,7 @@ async function pendLoad() {
   };
   await Promise.all([read('mails', '/api/spending' + (pend.all ? '?all=1' : '')), read('tri', '/api/tricount' + (pend.all ? '?all=1' : '')), read('cards', '/api/pending?cards=1'), read('found', '/api/mail-actions'), read('me', '/api/profile')]);
   if (seq !== pend.seq) return;
+  profMany().load();
   // Mes Dépenses et Tricount répondent, mais disent ne pas pouvoir lire : la raison reste au-dessus des cartes
   const { mails, tri } = pend.data;
   const why = { mailsWhy: mails?.account?.connected && (mails.error || mails.account.error), triWhy: tri?.account?.connected && tri.lists?.length && (tri.stopped?.message || tri.error || tri.lists.find((l) => l.error)?.error) };
@@ -121,6 +123,22 @@ $('#pendMany').addEventListener('click', batchOpen);
 $('#batchBack').addEventListener('click', batchClose);
 batchBox.addEventListener('click', (e) => { const n = e.target.closest('[data-note]'); if (n) openMail(n.dataset.note); });
 
+// « Retirer plusieurs » (public/profile-many.js) : les lignes du profil en double, une page par-dessus les cartes
+const manyBox = $('#manyBox');
+function profMany() {
+  pend.many = pend.many || window.CortexProfileMany.mount($('#manyIn'), { post, get: (p) => getJson(p, { headers: { 'X-Cortex': '1' } }), say: (e) => said(e).message, toast, onState: profManyDraw });
+  return pend.many;
+}
+function profManyDraw() {
+  const text = (pend.kind === 'profile' && pend.many?.entry()) || '';
+  $('#profMany').textContent = text;
+  $('#profMany').hidden = !text;
+}
+function manyOpen() { profMany().load(); openPanel('many', manyBox, manyClose); }
+function manyClose() { closePanel('many', manyBox); }
+$('#profMany').addEventListener('click', manyOpen);
+$('#manyBack').addEventListener('click', manyClose);
+
 // « Ajouter une dépense » : tapée à la main, avec la photo du ticket (public/spend-add.js) ; une saisie pas partie reste
 const spendBox = $('#spendBox');
 let spendAdd = null;
@@ -160,6 +178,10 @@ function pendRestore() {
 registerKept('batch', {
   save() { return batchBox.hidden ? null : pend.batch.save(); },
   restore(v) { if (pendBox.hidden) openPending(); pendBatch().restore(v); batchOpen(); },
+});
+registerKept('many', {
+  save() { return manyBox.hidden ? null : pend.many.save(); },
+  restore(v) { if (pendBox.hidden) openPending(); profMany().restore(v); manyOpen(); },
 });
 registerKept('spend', {
   save() { const v = spendAdd?.save(); return v && { ...v, open: !spendBox.hidden }; },
