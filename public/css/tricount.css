@@ -1,0 +1,20 @@
+/* « Ajouter au Tricount » et « À noter dans Tricount » (public/tricount-add.js), les mêmes sur le PC et le téléphone :
+   seulement les variables que les deux pages ont. */
+.ta { display: grid; gap: 14px; overflow-wrap: anywhere; } .ta > * { min-width: 0; }
+/* le <form> du téléphone est la case du bas : rien de son style ici */
+.ta-form { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 0; padding: 0; border: 0; background: none; } .ta-form > * { min-width: 0; } .ta-wide { grid-column: 1 / -1; }
+.ta .c-fld { display: grid; gap: 4px; font-size: 13px; color: var(--fg2); } .ta .c-in { box-sizing: border-box; min-width: 0; margin: 0; }
+.ta-who { margin: 0; padding: 0; border: 0; min-width: 0; } .ta-who legend { padding: 0; font-size: 13px; color: var(--fg2); }
+.ta-who label { display: flex; align-items: center; gap: 10px; min-height: 40px; font-size: 14.5px; color: var(--fg); cursor: pointer; } .ta-who label + label { border-top: 1px solid var(--st-line); }
+.ta-hint { margin: 4px 0 0; font-size: 13px; color: var(--fg2); }
+.ta-sum { display: grid; gap: 4px; padding: 12px 14px; border-radius: var(--r-card); background: var(--st-well); font-size: 14.5px; line-height: 1.45; color: var(--fg); } .ta-sum p { margin: 0; }
+.ta-acts { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; } .ta-acts small { flex: 1; min-width: 150px; font-size: 13px; color: var(--fg2); } .ta-acts .c-b { min-height: 42px; }
+.ta [data-ta-say]:empty { display: none; } .ta .c-say ul { margin: 6px 0; padding-left: 18px; } .ta .c-say .c-b { background: var(--st-tile); margin-top: 6px; }
+.ta-box { width: min(480px, calc(100vw - 32px)); }
+/* le téléphone : pour le doigt ; 16px, sinon l'iPhone agrandit la page au toucher d'un champ */
+.ta-phone .c-ck { flex: none; width: 24px; height: 24px; min-height: 0; margin: 0; padding: 0; border-radius: 7px; } .ta-phone .c-in { min-height: 46px; font-size: 16px; } .ta-phone .ta-who label { min-height: 46px; } .ta-phone .ta-acts .c-b { min-height: 46px; } .ta-phone .ta-acts .main { flex: 1 1 100%; }
+
+.ta-due { margin: 6px 10px 10px; padding: 10px 14px; border-radius: var(--r-card); background: var(--st-well); } .ta-due h3 { margin: 0; font-size: 14px; }
+.ta-row { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; min-height: 48px; padding: 6px 0; font-size: 14.5px; overflow-wrap: anywhere; } .ta-row + .ta-row { border-top: 1px solid var(--st-line); }
+.ta-row .c-grow { min-width: 130px; } .ta-row small { display: block; font-size: 13px; color: var(--fg2); } .ta-row .c-b { min-height: 34px; } .ta-row .c-b:not(.text) { background: var(--st-tile); } .ta-row.off b { color: var(--fg2); font-weight: 400; }
+.ta-open { justify-self: start; }

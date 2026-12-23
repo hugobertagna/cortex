@@ -25,6 +25,7 @@
   <link rel="stylesheet" href="/css/bank.css">
   <link rel="stylesheet" href="/css/groups.css">
   <link rel="stylesheet" href="/css/money.css">
+  <link rel="stylesheet" href="/css/tricount.css">
   <link rel="stylesheet" href="/css/home.css">
   <link rel="stylesheet" href="/spend-add.css">
   <link rel="stylesheet" href="/mail-view.css">
@@ -895,6 +896,13 @@
       <div class="acc-body"><div id="spendAddBody"></div></div>
     </div>
   </div>
+  <!-- « Ajouter au Tricount » (public/tricount-add.js) -->
+  <div id="triAddModal" class="modal acc-modal hidden">
+    <div class="acc-box ta-box" role="dialog" aria-modal="true" aria-labelledby="triAddTitle">
+      <div class="hist-head"><h3 id="triAddTitle">Ajouter au Tricount</h3><button class="icon-btn small" data-close title="Fermer (Échap)" aria-label="Fermer">✕</button></div>
+      <div class="acc-body"><div id="triAddBody"></div></div>
+    </div>
+  </div>
   <!-- l'accueil : « Apprendre de tes dossiers » entier (public/app/ai-settings.js), ouvert par « Voir » de sa bande -->
   <div id="dashLearnModal" class="modal acc-modal hidden">
     <div class="acc-box dash-modal-box" role="dialog" aria-labelledby="dashLearnHeading">
@@ -1009,6 +1017,7 @@
   <script src="/spend-batch.js"></script>
   <script src="/profile-many.js"></script>
   <script src="/spend-add.js"></script>
+  <script src="/tricount-add.js"></script>
   <script src="/money-plan.js"></script>
   <script src="/money-sets.js"></script>
   <script src="/money-view.js"></script>
