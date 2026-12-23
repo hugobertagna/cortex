@@ -214,7 +214,7 @@ const must = process.env.CORTEX_TEST_BROWSER === '1';
     // ---------- the phone, view Aujourd'hui ----------
     const phone = await open({ ...pw.devices['iPhone 13'], colorScheme: 'light' }, '/m.html');
     await phone.click('#today');
-    await phone.waitForSelector('#day .drow');
+    await phone.waitForSelector('#day .trow');
     await phone.click('#plus');
     await phone.fill('#addInput', 'Exposé d\'histoire pour demain');
     await phone.click('#addIn .c-add-got .main');

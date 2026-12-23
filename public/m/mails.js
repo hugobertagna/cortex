@@ -254,7 +254,7 @@ $('#mTrashYes').addEventListener('click', () => { const { id } = cur; const titl
 // ---------- archiver, jeter : la ligne part tout de suite ----------
 // Archiver attend 5 s (« Annuler » remet la ligne) ; la page quittée l'envoie avant. La corbeille a été confirmée : elle
 // part sans attendre. Refusé : la ligne revient, avec la cause.
-const waiting = new Map(); // id -> { timer, go }
+const waiting = new Map(); // id -> { timer, go, back }
 const mundo = $('#mundo');
 let mundoId = null;
 function mundoSay(html, { id = null, ms = 0, bad = false } = {}) {
@@ -271,7 +271,7 @@ function mundoClose() {
   const had = mundo.contains(document.activeElement);
   clearTimeout(mundoSay.timer);
   mundo.hidden = true; mundoId = null; $('#mundoText').textContent = '';
-  if (had) (mlist.querySelector('.ml[tabindex="0"]') || $('#title')).focus({ preventScroll: true });
+  if (had) (state.view === 'mails' && mlist.querySelector('.ml[tabindex="0"]') || $('#title')).focus({ preventScroll: true });
 }
 // la ligne retirée : le focus passe à la suivante
 function hideMail(id) {
@@ -283,13 +283,22 @@ function hideMail(id) {
   drawMails();
   if (had) (mlist.querySelector('.ml[tabindex="0"]') || $('#title')).focus({ preventScroll: true });
 }
+// go(opts) part après WAIT, ou tout de suite si la page est quittée ; « Annuler » appelle back() (aussi une tâche supprimée,
+// day-sheet.js)
+function later(id, { html, back, go }) {
+  const run = (opts) => {
+    clearTimeout(waiting.get(id)?.timer);
+    waiting.delete(id);
+    if (mundoId === id) mundoClose();
+    return go(opts);
+  };
+  waiting.set(id, { go: run, back, timer: setTimeout(run, WAIT) });
+  mundoSay(html, { id });
+}
 function tidyLater(id, op, title) {
   if (waiting.has(id)) return;
   hideMail(id);
   const go = async (opts) => {
-    clearTimeout(waiting.get(id)?.timer);
-    waiting.delete(id);
-    if (mundoId === id) mundoClose();
     try { await mailPost('/api/mail/tidy', { id, op }, opts); } catch (e) {
       if (e.data?.gone) return; // plus dans la boîte : la ligne reste partie
       mailHidden.delete(id);
@@ -298,13 +307,11 @@ function tidyLater(id, op, title) {
     }
   };
   if (op === 'trash') { mundoSay(`<b>Mis à la corbeille.</b> ${esc(title)}`, { ms: 4000 }); go(); return; }
-  waiting.set(id, { go, timer: setTimeout(go, WAIT) });
-  mundoSay(`<b>Mail archivé.</b> ${esc(title)}`, { id });
+  later(id, { html: `<b>Mail archivé.</b> ${esc(title)}`, go, back: () => { mailHidden.delete(id); ml.at = id; drawMails(); } });
 }
 $('#mundoBack').addEventListener('click', () => {
-  const id = mundoId;
-  const w = id && waiting.get(id);
-  if (w) { clearTimeout(w.timer); waiting.delete(id); mailHidden.delete(id); ml.at = id; drawMails(); }
+  const w = mundoId && waiting.get(mundoId);
+  if (w) { clearTimeout(w.timer); waiting.delete(mundoId); w.back(); }
   mundoClose();
 });
 const leaving = () => { for (const w of [...waiting.values()]) w.go({ keepalive: true }); replyLeaving(); };

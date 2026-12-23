@@ -147,6 +147,12 @@ Ajoute ici, à chaque release, les vérifications à la main des nouveautés (ch
   - PC éteint une journée : les deux relais passent en orange « PC éteint ou hors ligne », sans notification ;
   - après une mise à jour automatique : « Mises à jour » dit la version ; `sudo systemctl restart cortex` avec un élément rouge : pas de seconde notification ;
   - la notification touchée ouvre la page Santé du téléphone (même si Cortex y était déjà ouvert) ; « Reconnecter » d'un compte mène à Comptes de la page complète.
+- [ ] **Répondre à un mail depuis le téléphone** (iPhone Safari et Android Chrome, Cortex de la VM, un mail envoyé à soi-même) : « Envoyer » laisse 5 secondes pour annuler ; pendant ces 5 secondes, verrouiller l'écran, passer à une autre application, puis fermer l'onglet (un essai chacun) : la réponse part tout de suite, une seule fois (un seul mail dans « Envoyés ») ; revenir dans Cortex ne la renvoie pas.
+- [ ] **Aujourd'hui sur le téléphone** (iPhone Safari et Android Chrome, vrai agenda) :
+  - tirer la page vers le bas la relit ; le téléphone rallumé après une heure montre la bonne heure à côté de l'étoile ;
+  - une tâche : « Autre jour » ouvre le calendrier du téléphone, la date choisie déplace la tâche (vérifier sa note sur le PC) ; « Supprimer » puis quitter Cortex pendant les 5 secondes : elle est supprimée ;
+  - un rendez-vous d'essai : changer l'heure, le titre, le supprimer : le vrai agenda suit ; un cours de Pronote ne propose que l'assistant ;
+  - réseau coupé (mode avion) : la journée reste à l'écran avec son âge, les cases sont éteintes ; réseau revenu : elle se relit seule.
 - [ ] **Téléphone : onglets, Retour, mode vocal, voix, navigateur du serveur** (iPhone Safari et Android Chrome, Cortex de la VM) :
   - onglets en bas : chacun s'allume, la barre disparaît quand le clavier est ouvert ; menu ⋯ : lecture à voix haute, version complète ; geste Retour : ferme le menu, puis la vue, puis revient à l'assistant sans quitter Cortex ; depuis une note liée, Retour revient à la note d'avant ;
   - mode vocal (bouton à ondes) : autoriser le micro, poser une question, la réponse est lue pendant qu'elle arrive, puis Cortex réécoute ; toucher la bulle pendant qu'il parle le coupe ; silence deux fois : « Touche pour parler » ; « Mains libres : non » attend un toucher ; une demande de mail montre « Une carte attend ta validation » ; écran resté allumé ; Siri « Parle à Cortex » (`?vocal=1`) ;

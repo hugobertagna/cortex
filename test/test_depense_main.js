@@ -300,9 +300,9 @@ async function onScreen() {
         page.on('pageerror', (e) => errors.push(e.message));
         const button = phone ? '[data-spend-add]' : '#dashSpendAdd';
         const box = page.locator(phone ? '#spendBox' : '#spendAddModal');
-        const load = async () => { await page.goto(srv.url + (phone ? '/m.html' : '/'), { waitUntil: 'load' }); if (phone) { await page.click('#today'); await page.waitForSelector('#day h3'); } };
+        const load = async () => { await page.goto(srv.url + (phone ? '/m.html' : '/'), { waitUntil: 'load' }); if (phone) { await page.click('#today'); await page.waitForSelector('#day .c-page:not([aria-busy])'); } };
         // pas branché : pas de bouton
-        const asked = page.waitForResponse(/\/api\/spending$/);
+        const asked = page.waitForResponse(/\/api\/spending(\/form)?$/);
         await load();
         await (await asked).finished();
         await page.waitForTimeout(100);

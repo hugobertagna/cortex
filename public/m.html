@@ -40,7 +40,8 @@
 </header>
 <div id="lockbar" class="lockbar" role="alert" hidden><b>Cortex a redémarré et attend ton mot de passe</b> : tant qu'il est verrouillé, tes mails et tes agendas ne se mettent plus à jour.<form id="lockForm"><input id="lockUser" autocomplete="username" placeholder="Identifiant" aria-label="Identifiant"><input id="lockPw" type="password" autocomplete="current-password" placeholder="Mot de passe Cortex" aria-label="Mot de passe Cortex"><button type="submit">Déverrouiller</button><label class="keep"><input type="checkbox" id="lockKeep" checked> Rester déverrouillé après les redémarrages</label></form><div class="err" id="lockErr"></div></div>
 <main id="log" aria-live="polite"></main>
-<section id="day" aria-label="Aujourd'hui" hidden></section>
+<!-- Aujourd'hui (public/m/day.js) ; tirer vers le bas relit la journée -->
+<section id="day" aria-label="Aujourd'hui" hidden><div id="pull" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 2.5c.9 5.4 4.1 8.6 9.5 9.5-5.4.9-8.6 4.1-9.5 9.5-.9-5.4-4.1-8.6-9.5-9.5 5.4-.9 8.6-4.1 9.5-9.5z"/></svg></div><div id="dayIn"></div></section>
 <!-- les mails (public/m/mails.js) : un mail et sa réponse s'ouvrent en page, plus bas -->
 <section id="mails" aria-label="Mails" hidden>
   <div id="msearch" hidden><input id="mq" type="search" placeholder="Chercher un mail" aria-label="Chercher dans tous mes mails" autocomplete="off" enterkeyhint="search"></div>
@@ -71,11 +72,13 @@
   </article>
   <div id="nrev" class="nrev" hidden><button type="button" class="c-b" id="nquiz">Interroge-moi</button><button type="button" class="c-b main" id="nrevGo">Réviser</button></div>
 </section>
+<!-- la révision des fiches (public/m/review.js) : tout l'écran, les réponses sous le pouce -->
 <section id="review" aria-label="Révision des fiches" hidden>
-  <div class="rhead"><b id="rtitle" tabindex="-1">Révision</b><span id="rprog" aria-live="polite"></span><button type="button" id="rclose">Fermer</button></div>
+  <div class="bar"><button type="button" class="icon" id="rclose" aria-label="Fermer la révision"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg></button><h2 id="rtitle" class="c-cut" tabindex="-1">Révision</h2><button type="button" class="c-b text" id="rdecks" aria-expanded="false" aria-controls="rlist" hidden>Paquets</button><span id="rprog" class="c-num" aria-live="polite"></span></div>
+  <div id="rlist" class="rlist" hidden></div>
   <div id="rcard" class="rcard"><div id="rmeta" class="rmeta"></div><div id="rq" class="rside"></div><div id="ra" class="rside ra" hidden></div></div>
-  <div id="rend" class="rend" role="status" hidden></div>
-  <div class="rfoot"><button type="button" id="rshow" class="rshow">Voir la réponse</button><div id="rgrades" class="rgrades" role="group" aria-label="Ta réponse" hidden></div></div>
+  <div id="rend" class="c-void" role="status" hidden></div>
+  <div class="rfoot"><button type="button" id="rshow" class="c-b main">Montrer la réponse</button><div id="rgrades" class="rgrades" role="group" aria-label="Ta réponse" hidden></div></div>
 </section>
 <section id="convs" aria-label="Conversations" hidden>
   <div class="bar"><button type="button" class="icon" id="convsBack" aria-label="Retour à l'assistant"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6.5 9 12l5.5 5.5"/></svg></button><h2 id="convsTitle" tabindex="-1">Conversations</h2></div>
@@ -106,6 +109,8 @@
   <button type="button" class="tab" id="notesBtn"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8zM14 3v5h5"/></svg><span>Notes</span></button>
   <button type="button" class="tab" id="chatTab"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5c.9 5.4 4.1 8.6 9.5 9.5-5.4.9-8.6 4.1-9.5 9.5-.9-5.4-4.1-8.6-9.5-9.5 5.4-.9 8.6-4.1 9.5-9.5z"/></svg><span>Assistant</span></button>
 </nav>
+<!-- la feuille d'une ligne d'Aujourd'hui : une tâche, un rendez-vous, un contrôle (public/m/day-sheet.js) -->
+<div id="daySheet" class="vset panel" hidden role="dialog" aria-modal="true" aria-labelledby="daySheetTitle"><div class="sheet"><span class="grab" aria-hidden="true"></span><h2 id="daySheetTitle"></h2><div id="daySheetIn"></div></div></div>
 <!-- ＋ : la case d'ajout (public/add-box.js), sur une feuille d'encre (public/m/add.js) -->
 <div id="addBox" class="vset panel" hidden role="dialog" aria-modal="true" aria-label="Ajouter">
   <div class="sheet ink c-seyes c-on-ink">
@@ -254,6 +259,7 @@
 <script src="/m/core.js"></script>
 <script src="/m/chat.js"></script>
 <script src="/m/day.js"></script>
+<script src="/m/day-sheet.js"></script>
 <script src="/m/spend.js"></script>
 <script src="/m/review.js"></script>
 <script src="/m/notes.js"></script>
