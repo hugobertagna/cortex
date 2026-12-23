@@ -305,6 +305,51 @@ async function received() {
   t.stop();
 }
 
+// l'argent venu d'un autre de ses comptes, sa catégorie changée sur la ligne, ce que dit un groupe
+async function inside() {
+  const wire = (ref, label, amount, ago) => ({ ref, label, amount, bookedOn: ymd(ago), paidOn: null });
+  const ops = [
+    op('GITE DU LAC', 300, ymd(4), { ref: 'pay' }), wire('own', 'VIREMENT DE COMPTE BLEU', 300, 2), // débité deux jours après
+    wire('out', 'VIREMENT A LIVRET BLEU', -80, 6), wire('in', 'VIREMENT DE LIVRET BLEU', 80, 6),
+    op('LUNOR', 9, ymd(1), { ref: 'lunor' }), op('ORBAN', 80, ymd(8), { ref: 'grp' }), wire('zoe', 'VIREMENT DE MME ZOE INVENTEE', 40, 5),
+  ];
+  const t = await setup({ ops, shops: [{ word: 'lunor', name: 'Lunor', category: 'Loisirs' }] });
+  const card = async (k) => { const l = await t.box.list(); assert.ifError(l.error); return [...l.cards, ...l.likely, ...l.income].find((c) => c.key === k); };
+  const row = async (k) => (await t.box.list()).rows.find((r) => r.ref === k);
+  // sans la catégorie dans l'appli : mise de côté avec sa raison, rien ne part, et ça se reprend
+  let c = await card('own');
+  assert.deepStrictEqual([c.decide, c.inside, (await card('pay')).decide === 'mirror'], ['inside', null, false]);
+  await t.box.ignore('own', 'inside');
+  assert.deepStrictEqual([(await row('own')).state, (await row('own')).why, t.db.expenses.length], ['ignored', 'inside', 0]);
+  assert.strictEqual((await t.box.list()).ignored[0].why, 'inside');
+  assert((await card('pay')), 'le paiement reste à ajouter');
+  await t.box.undoIgnore('own');
+  assert.strictEqual((await row('own')).state, 'new');
+  await t.box.ignore('own', 'n\'importe quoi');
+  assert.strictEqual((await row('own')).why, undefined);
+  await t.box.undoIgnore('own');
+  // avec elle : notée dedans, et le paiement reste une vraie dépense
+  t.db.categories.push({ id: 'c9', name: 'Virements internes', icon: '', budget: null });
+  t.clock.t += 5 * 60e3;
+  await t.box.list({ fresh: true });
+  c = await card('own');
+  assert.deepStrictEqual([c.decide, c.inside, c.category], ['inside', 'Virements internes', 'Revenus']);
+  assert.strictEqual((await t.box.incomes('pay')).at(-1).ref, 'own', 'son propre argent : proposé en dernier comme remboursement');
+  await t.box.send('own', { desc: 'Compte bleu', category: c.inside });
+  await t.box.send('pay', { desc: 'Gîte', category: 'Loisirs' });
+  assert.deepStrictEqual(t.db.expenses.map((e) => [e.amount, e.category]), [[300, 'Virements internes'], [300, 'Loisirs']]);
+
+  // « L'argent arrive de mon livret, puis je paie quelqu'un » : écarter la rentrée ne touche pas à la sortie, qui reste une dépense
+  await t.box.ignore('in', 'inside');
+  assert.deepStrictEqual([(await row('in')).state, (await row('out')).state, (await card('out')).decide], ['ignored', 'new', 'category']);
+  await t.box.undoIgnore('in');
+  // la sortie n'est un virement entre ses comptes que s'il le dit lui-même
+  await t.box.send('out', { desc: 'Livret bleu', category: 'Virements internes' });
+  assert.deepStrictEqual([t.db.expenses.at(-1).category, (await row('in')).state, (await card('in')).decide], ['Virements internes', 'new', 'inside']);
+
+  t.stop();
+}
+
 // « Mon compte » : toutes les opérations gardées, chacune avec son état ; rien n'est conclu sans Mes Dépenses
 async function account() {
   const day = (ref, label, amount, ago) => ({ ref, label, amount, bookedOn: ymd(ago), paidOn: null });
@@ -331,7 +376,7 @@ async function account() {
   assert.deepStrictEqual([by.out.mirror.ref, by.in.mirror.ref, by.out.mirror.name, by.new.mirror], ['in', 'out', by.in.name, null]);
   // ce qui se décide sur la carte, ce qui s'ajoute d'un clic
   const cards = Object.fromEntries([...l.cards, ...l.likely, ...l.income].map((c) => [c.key, c]));
-  assert.deepStrictEqual(['new', 'like', 'out', 'in', 'pay', 'twin1', 'twin2', 'grp', 'odd'].map((k) => cards[k].decide), [null, 'maybe', 'mirror', 'mirror', null, 'category', 'category', 'part', 'category']);
+  assert.deepStrictEqual(['new', 'like', 'out', 'in', 'pay', 'twin1', 'twin2', 'grp', 'odd'].map((k) => cards[k].decide), [null, 'maybe', 'category', 'inside', null, 'category', 'category', 'part', 'category']);
   // le groupe : demandé avec ce que la banque dit, seulement ce qui reste à compter, une panne n'enlève pas la carte
   assert.deepStrictEqual(asked.find((o) => o.ref === 'grp'), { ref: 'grp', name: 'Orban', memo: '', label: ops[9].label, amount: 80, income: false, date: ymd(8) });
   assert.deepStrictEqual([cards.grp.hint.id, cards.grp.hint.part, cards.grp.shared, cards.in.hint], ['7', 30, false, null]);
@@ -575,6 +620,6 @@ async function routes() {
   const mk = new MasterKey({ dir: path.join(base, 'mk') });
   await mk.unlock('mot de passe des essais');
   secrets.useMasterKey(mk); // sans PowerShell à chaque écriture
-  for (const f of [firstTime, linkAll, twins, mailAndDates, names, before, received, account, many, sending, lateAnswer, troubles, batch, routes]) { try { await f(); } catch (e) { e.message = f.name + ' : ' + e.message; throw e; } }
+  for (const f of [firstTime, linkAll, twins, mailAndDates, names, before, received, account, inside, many, sending, lateAnswer, troubles, batch, routes]) { try { await f(); } catch (e) { e.message = f.name + ' : ' + e.message; throw e; } }
   console.log('cartes de la banque OK');
 })().catch((e) => { console.error(e); process.exitCode = 1; }).finally(() => setTimeout(() => process.exit(), 1500).unref());

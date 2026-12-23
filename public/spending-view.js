@@ -138,12 +138,12 @@
         : card.taken ? `<div class="sp-maybe" role="note" data-sp-taken="${esc(card.taken.id)}">Ressemble à ${likeLine(card.taken)}, déjà rapprochée d'un autre achat.</div>` : '');
     const last = card.apart === 'refund'; // un remboursement : « Ignorer » d'abord
     const part = bank && !like.length ? Bank.partOf(card) : null; // sa part : un bouton à elle, jamais appliquée d'avance
-    const same = bank && Bank.mirrorAsk(card); // le même montant dans l'autre sens : c'est la seule question
+    const same = bank && !like.length ? Bank.askOf(card) : null; // le même montant dans l'autre sens : c'est la seule question
     const calm = last || like.length || part || same; // rien n'est deviné : pas de bouton en avant
     const room = card.owed ? NOTE_ROOM - NO_DEBIT.length - 3 : NOTE_ROOM;
     const cat = catHtml(card, data, cats, f.category);
     const chips = [bank ? '' : chipBtn('date', f), card.owed || card.income ? '' : chipBtn('shared', f), `<button type="button" class="c-fact" data-sp-all aria-expanded="false">${icon('pen')}<span>Tout modifier</span></button>`].join('');
-    return `${open}<h3 class="sp-q">${same ? same.ask : ask(card)}</h3>
+    return `${open}<h3 class="sp-q">${same ? esc(same.ask) : ask(card)}</h3>
       ${what}
       ${bank ? `<input type="hidden" name="amount" value="${esc(card.amount)}"><input type="hidden" name="date" value="${esc(card.date)}">` : ''}
       ${card.alert ? sayBox(esc(card.alert)) : ''}
@@ -151,13 +151,13 @@
       ${card.needsRead ? sayBox(`<b>Le montant est dans la facture PDF.</b>${data.canRead ? ' <button type="button" class="c-b" data-sp-read>Lire le montant dans la facture PDF</button>' : ' Tape-le ici.'}`) : ''}
       ${bank ? '' : `<div class="sp-grid" hidden><label class="sp-wide" data-f="amount" hidden>${card.owed ? 'Ta part (€)' : 'Montant (€)'}<input class="c-in" name="amount" type="number" step="0.01" min="0.01" inputmode="decimal" required value="${card.amount == null ? '' : esc(card.amount)}" placeholder="0,00"></label></div>`}
       ${bank ? Bank.proofHtml(card, data.readAt) + Bank.asksHtml(card) : ''}
-      ${like.length ? '' : cat}
+      ${like.length || same?.main ? '' : cat}
       ${bank && !like.length ? Bank.partHtml(card) : ''}
       ${card.image && data.canPhoto ? `<label class="sp-check"><input class="c-ck" type="checkbox" name="photo" checked> Joindre la photo du reçu (${esc(card.image.name)})</label>` : ''}
       <div class="sp-bud">${card.income || like.length ? '' : meterHtml(data, { category: f.category, date: card.date, amount: card.amount, mine: part ? part.part : f.shared ? card.myShare : null })}</div>
       <details class="sp-more"><summary>Détails</summary><div class="sp-morein">
         ${bank ? Bank.restHtml(card) : ''}
-        ${like.length ? cat : ''}
+        ${like.length || same?.main ? cat : ''}
         <div class="c-facts">${chips}</div>
         <div class="sp-grid" hidden>
           <label class="sp-wide" data-f="desc" hidden>Nom de la dépense<input class="c-in" name="desc" maxlength="60" required value="${esc(card.desc)}"></label>
@@ -175,7 +175,7 @@
       </div></details>
       <div data-pile-say></div>
       <div class="sp-acts">
-        ${same ? `<button type="button" class="c-b" data-pile-act="both">${same.yes}</button>` : `<button type="button" class="c-b ${last ? 'main' : 'text'}" data-skip>Ignorer</button>`}<span class="c-grow"></span>
+        ${same ? `<button type="button" class="c-b${same.main ? ' main' : ''}" data-pile-act="${same.act}">${esc(same.yes)}</button>` : `<button type="button" class="c-b ${last ? 'main' : 'text'}" data-skip>Ignorer</button>`}<span class="c-grow"></span>
         <button type="button" class="c-b${calm ? '' : ' main'}" data-main data-say="${esc(like.length ? NO : same ? same.no : part ? ALL : yes(card.income))}"${card.amount == null ? ' disabled' : ''}>${esc(like.length ? NO : same ? same.no : part ? ALL : yes(card.income))}</button>${part ? `<button type="button" class="c-b main" data-main data-sp-mypart="${part.part}" data-with="${esc(part.with)}">${esc(partYes(part.part))}</button>` : ''}${one ? `<button type="button" class="c-b main" data-pile-act="same" data-sp-same="${esc(like[0].id)}">Oui, la même</button>` : ''}
       </div>
     </form>`;
@@ -207,7 +207,7 @@
     else (form.querySelector('.sp-head') || form.querySelector('.c-facts, .sp-grid')).insertAdjacentHTML(form.querySelector('.sp-head') ? 'afterend' : 'beforebegin', maybeBox(list));
     box = form.querySelector('.sp-like');
     form.querySelector('[data-sp-mypart]')?.remove();
-    form.querySelector('[data-pile-act="both"]')?.remove(); // le choix est fait : « Non, l'ajouter » le garde
+    form.querySelector('.sp-acts [data-pile-act]:not([data-pile-act="same"])')?.remove(); // le choix est fait : « Non, l'ajouter » le garde
     delete form.dataset.byPart;
     const b = mainOf(form);
     b.textContent = q ? NO : 'Ajouter quand même';
@@ -436,6 +436,25 @@
         h.reload?.();
       }, { state: 'ignored' });
     }
+    // une seule ligne mise de côté, avec sa raison ; elle se reprend
+    async function aside(it, why, text) {
+      try { await tell(() => h.post(base(it) + 'ignore', { key: it.card.key, why })); } catch (e) { const gone = stale(e, it); if (gone) return gone; throw e; }
+      return done(it, text, 'Mise de côté', async () => {
+        await tell(() => h.post(base(it) + 'unignore', { key: it.card.key }));
+        h.onDone?.(it, null);
+        h.reload?.();
+      }, { state: 'ignored', why });
+    }
+    // entre ses comptes : notée dans « Virements internes », que Mes Dépenses ne compte nulle part ; sans cette catégorie, mise de côté
+    function inside(it, ctx) {
+      if (!it.card.inside) return aside(it, 'inside', 'un virement entre tes comptes, rien n\'est parti');
+      const form = ctx.el.querySelector('.sp-card');
+      const { category } = form.elements;
+      const was = category.value;
+      category.value = it.card.inside;
+      form.received = null;
+      return main(it, ctx).then((r) => { if (!r) category.value = was; return r; }, (e) => { category.value = was; throw e; });
+    }
     async function same(it, { button }) {
       try { await tell(() => h.post(base(it) + 'same', { key: it.card.key, remoteId: button.dataset.spSame })); } catch (e) { const gone = stale(e, it); if (gone) return gone; throw e; }
       const like = it.card.maybe.find((x) => String(x.id) === button.dataset.spSame);
@@ -443,7 +462,7 @@
     }
     const p = root.CortexPile.mount(box, {
       key: (it) => it.key, card: (it) => (it.change ? changeHtml(it.change) : cardHtml(it.card, dataOf(it))),
-      main, skip, acts: { same, both }, empty: h.empty, onShow: (it) => { now = it; say(); const form = box.querySelector('.sp-card'); if (it?.card && form) openStart(form, it.card); h.onShow?.(it); },
+      main, skip, acts: { same, both, inside }, empty: h.empty, onShow: (it) => { now = it; say(); const form = box.querySelector('.sp-card'); if (it?.card && form) openStart(form, it.card); h.onShow?.(it); },
     });
     box.prepend(help);
     function openStart(form, card) { if (!card.noForm && (card.amount == null || card.unsure)) openField(form, 'amount', true, false); }

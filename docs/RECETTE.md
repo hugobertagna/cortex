@@ -163,7 +163,7 @@ Ajoute ici, à chaque release, les vérifications à la main des nouveautés (ch
 - [ ] **Écran « Argent »** (vraie banque, vrai Mes Dépenses, PC puis iPhone ; les suites n'ont que des faux) :
   - « Mon compte » : comparer une semaine avec l'appli de la banque, rien ne manque, les montants et les jours sont justes ; ce qui est déjà dans Mes Dépenses a sa coche ;
   - « Ajouter » sur une ligne simple : la dépense arrive une fois, la ligne prend sa coche ; deux « Ajouter » de suite : les deux partent ;
-  - un transfert vers ou depuis son épargne : la carte demande « un transfert ? » ; « Oui » ignore les deux lignes, « Annuler » les rend ;
+  - payer avec de l'argent viré le jour même depuis un autre compte : la rentrée demande « C'est un virement entre tes comptes ? » ; « Oui » la note dans « Virements internes » et le total du mois de l'appli ne bouge pas ; le paiement reste à ajouter ;
   - « On t'a déjà remboursé ? » : choisir une rentrée : le calcul est juste, l'appli montre le total débité et la part ; la rentrée n'est plus proposée ;
   - supprimer la dépense dans l'appli, relire : la ligne revient « à ajouter » ;
   - Mes Dépenses arrêtée : « Pas vérifié », aucun bouton « Ajouter » ; banque verrouillée : l'écran le dit et « Déverrouiller » y mène ;

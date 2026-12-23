@@ -49,17 +49,20 @@
   }
 
   // ---------- le même montant dans l'autre sens, le même jour : demandé, jamais affirmé ----------
-  /** La question de la carte, et ses deux réponses ; null : rien à demander. La même opération peut être un vrai achat payé avec son épargne */
-  function mirrorAsk({ decide, income, bank: { mirror: m } = {} }) {
+  /** La question de la carte, et ses deux réponses ; null : rien à demander. act : ce que fait « Oui » (acts de
+   *  public/spending-view.js) ; main : la réponse proposée. Un achat rendu : les deux lignes s'ignorent. Une rentrée du montant
+   *  d'un paiement du même jour : sans doute son propre argent, le paiement reste une dépense. */
+  function askOf({ decide, income, bank: { mirror: m } = {} }) {
+    const no = income ? 'Non, une vraie rentrée' : 'Non, l\'ajouter';
+    if (decide === 'inside') return { ask: 'C\'est un virement entre tes comptes ?', yes: 'Oui, entre mes comptes', no, act: 'inside', main: true };
     if (decide !== 'mirror' || !m) return null;
-    const both = m.state === 'new';
-    const saved = income && !both && !m.back && m.state !== 'ignored'; // l'autre moitié est une dépense : cet argent l'a payée
-    return { ask: m.back ? 'Cet achat a été annulé ?' : saved ? 'C\'est ton épargne ?' : 'Juste un transfert entre tes comptes ?', yes: both ? 'Oui, ignorer les deux' : 'Oui, l\'ignorer', no: income ? 'Non, la noter' : 'Non, l\'ajouter' };
+    return { ask: 'Cet achat a été annulé ?', yes: m.state === 'new' ? 'Oui, ignorer les deux' : 'Oui, l\'ignorer', no: income ? 'Non, la noter' : no, act: 'both' };
   }
-  function mirrorHtml({ income, amount, decide, bank: { mirror: m } }) {
+  function mirrorHtml({ income, amount, decide, inside, bank: { mirror: m } }) {
     if (!m || (m.state === 'ignored' && !income)) return '';
-    const after = decide !== 'mirror' ? ' Si c\'est ton épargne, tu pourras ignorer cette rentrée.' : ''; // une vraie dépense : dit seulement
-    return row('undo', `<b>Le même jour, ${esc(euro(amount))} ${m.income ? (m.back ? 'te sont rendus' : 'sont arrivés') : (m.back ? 'étaient partis' : 'sont partis')}.</b><small>« ${esc(m.name)} »${m.state === 'ignored' ? ', ignorée' : ''}${after && '.' + after}</small>`, decide === 'mirror' ? ' ask' : '');
+    const after = m.back ? '' : !income ? ' Si cet argent vient d\'un autre de tes comptes, il ne comptera pas comme un revenu.' // une vraie dépense : dit seulement
+      : decide !== 'inside' ? '' : inside ? ` Cortex la notera dans « ${esc(inside)} » : ni revenu ni dépense, ton budget ne change pas.` : ' Rien ne partira dans Mes Dépenses : ton budget ne change pas.';
+    return row('undo', `<b>Le même jour, ${esc(euro(amount))} ${m.income ? (m.back ? 'te sont rendus' : 'sont arrivés') : (m.back ? 'étaient partis' : 'sont partis')}.</b><small>« ${esc(m.name)} »${m.state === 'ignored' ? ', ignorée' : ''}${after && '.' + after}</small>`, ['mirror', 'inside'].includes(decide) ? ' ask' : '');
   }
 
   // ---------- sa part : proposée avec sa raison, un bouton à elle en bas de la carte ----------
@@ -117,7 +120,8 @@
     return html && `<div class="bk">${html}</div>`;
   }
   /** Dans « Détails » */
-  const restHtml = (card) => `<div class="bk"><div class="bk-row">${icon('note')}<div class="c-grow">Sur ton relevé<small class="bk-label">${esc(card.bank.label)}</small></div></div>${datesHtml(card)}${agendaHtml(card, false)}${hasMail(card) ? '' : mailZone(card)}</div>`;
+  const restHtml = (card) => `<div class="bk"><div class="bk-row">${icon('note')}<div class="c-grow">Sur ton relevé<small class="bk-label">${esc(card.bank.label)}</small></div></div>${datesHtml(card)}${agendaHtml(card, false)}${hasMail(card) ? '' : mailZone(card)}
+    ${askOf(card) || card.maybe?.length || card.retry ? '' : `<div class="bk-row">${icon('undo')}<div class="c-grow"><button type="button" class="c-b text" data-pile-act="inside">C'est un virement entre mes comptes</button></div></div>`}</div>`;
 
   /** « À comparer » : l'opération et la dépense de Mes Dépenses côte à côte ; plusieurs possibles : un « Oui » sous chacune */
   function duoHtml(card, list) {
@@ -250,7 +254,7 @@
     });
   }
 
-  const api = { whenText, asksHtml, restHtml, duoHtml, mailHtml, proofHtml, mirrorAsk, partHtml, partOf, askApart, says, lowHtml, foldsHtml, looseHtml, wire };
+  const api = { whenText, asksHtml, restHtml, duoHtml, mailHtml, proofHtml, askOf, partHtml, partOf, askApart, says, lowHtml, foldsHtml, looseHtml, wire };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.CortexBankCards = api;
 })(typeof window !== 'undefined' ? window : globalThis);
