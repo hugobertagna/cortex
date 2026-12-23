@@ -161,7 +161,8 @@ function fakes() {
 
   // ---------- les écrans : y aller, depuis Aujourd'hui ----------
   const SCREENS = {
-    jour: async () => {},
+    // l'heure qu'il est, à deux chiffres et large, quelle que soit celle de l'essai
+    jour: async (m) => { await m.evaluate(() => { for (const x of document.querySelectorAll('#day .c-now span')) x.textContent = '20:08'; }); },
     'jour-bas': async (m) => { await m.$eval('#day', (d) => { d.scrollTop = d.scrollHeight; }); },
     tache: async (m) => { await task(m, LONG.slice(0, 20)).click(); },
     'tache-texte': async (m) => { await task(m, LONG.slice(0, 20)).click(); await m.click('#daySheet [data-act=text]'); },
