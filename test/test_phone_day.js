@@ -399,6 +399,26 @@ const EMPTY = { today: TD, open: 0, calendars: 0, writable: [], projects: [], re
       await m.waitForTimeout(150);
       assert.strictEqual(await row(m, 'Appeler mamie').count(), 1, 'injoignable');
     },
+    // mesurée à l'instant où elle est dessinée : une animation « réduite » mais lancée laisse une image décalée et transparente
+    async 'l\'entrée : les lignes se posent une fois, jamais sous « Réduire les animations »'() {
+      for (const [reducedMotion, want] of [['reduce', { enters: 0, left: 0, opacity: '1' }], ['no-preference', { enters: 1, left: -8, opacity: '0' }]]) {
+        const m = await open({ fix: 'hang', more: { reducedMotion }, wait: false });
+        await m.evaluate(() => {
+          const box = document.getElementById('dayIn');
+          const seen = (window.__in = { enters: 0 });
+          new window.MutationObserver(() => {
+            const l = box.querySelector('.c-ln');
+            if (!l) return;
+            if (box.classList.contains('c-enter')) seen.enters = 1;
+            if (seen.left === undefined) { const s = getComputedStyle(l); seen.left = s.transform === 'none' ? 0 : new window.DOMMatrix(s.transform).m41; seen.opacity = s.opacity; }
+          }).observe(box, { attributes: true, attributeFilter: ['class'], childList: true });
+        });
+        m.fix = DAY();
+        await m.evaluate(() => loadDay());
+        await m.waitForFunction(() => window.__in.left !== undefined);
+        assert.deepStrictEqual(await m.evaluate(() => window.__in), want, reducedMotion);
+      }
+    },
     async 'glisser, avec les animations : deux de suite, sans attendre'() {
       const m = await open({ fix: DAY(), more: { reducedMotion: 'no-preference' } });
       await m.waitForTimeout(1500); // la page s'est posée

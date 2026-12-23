@@ -51,6 +51,7 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 ### Sur le téléphone
 
 - **Cinq onglets en bas** : Aujourd'hui, Mails, Argent, Notes, Assistant. **＋** est maintenant en haut à droite, sur chaque écran.
+- **« Réduire les animations »** : à l'ouverture d'Aujourd'hui, les lignes n'apparaissent plus un instant décalées et transparentes.
 
 ### Sur ton serveur
 

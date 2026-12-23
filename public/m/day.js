@@ -237,8 +237,11 @@ function paintDay(html) {
   if (key) (find(key) || $('#title')).focus({ preventScroll: true }); // sa ligne est partie (« À valider » vidé)
   if (back) panels[0].from = find(back) || $('#title');
   day.scrollTop = top;
-  if (dv.data && !dv.entered) { // la page se pose une fois, à l'ouverture
-    dv.entered = true;
+  const first = dv.data && !dv.entered;
+  if (first) dv.entered = true;
+  // la page se pose une fois, à l'ouverture ; jamais sous « Réduire les animations » : même d'un instant, l'animation
+  // laisserait une image aux lignes décalées et transparentes
+  if (first && !calm.matches) {
     let n = 0;
     for (const x of dayIn.querySelectorAll('.c-ln, .c-sec')) x.style.setProperty('--n', Math.min(n++, 14));
     dayIn.classList.add('c-enter');
