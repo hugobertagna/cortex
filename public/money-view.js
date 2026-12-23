@@ -95,7 +95,7 @@
    * → { show({ month }), refresh(), closed() (la page s'est fermée), save(), restore(v) }
    */
   function mount(el, host) {
-    const st = { month: thisMonth(), q: '', cat: '', event: '', only: '', sort: 'date', more: false, sets: false, again: null, data: null, key: '', error: '', loading: false, seq: 0, code: null, sel: null, focus: null, undo: null, open: {}, timer: null };
+    const st = { month: thisMonth(), q: '', cat: '', event: '', only: '', sort: 'date', more: false, panel: '', plan: null, again: null, data: null, key: '', error: '', loading: false, seq: 0, code: null, sel: null, focus: null, undo: null, open: {}, timer: null };
     const drafts = new Map(); // id → { base, v, conflict, error, gone, busy, ask, photo }
     el.innerHTML = `<div class="mo${host.phone ? ' mo-phone' : ''}"><div class="mo-in-grid">
       <section class="mo-side c-tile" aria-label="Le mois"></section>
@@ -121,11 +121,14 @@
     const card = host.page ? host.page.el : at('.mo-card');
     card.classList.add('mo-form');
 
-    // « Catégories et événements » prend la place de la dépense ; ce qui y est tapé reste tant que l'onglet vit
-    const setsBox = document.createElement('div');
-    setsBox.className = 'mo-sets';
-    setsBox.innerHTML = `<div class="mo-card-top">${host.page ? '' : `<button type="button" class="c-ib mo-back" data-mo="close" title="Fermer" aria-label="Fermer les catégories">${icon('x')}</button><h2 class="mo-card-name" tabindex="-1">Catégories et événements</h2>`}</div><div></div>`;
-    const sets = root.CortexMoneySets.mount(setsBox.lastElementChild, { post: host.post, say: host.say, toast: host.toast, saved: () => load() });
+    // « Catégories et événements », « Préparer le mois » : prend la place de la dépense ; ce qui y est tapé reste tant que l'onglet vit
+    function panel(title, lib, close) {
+      const pane = document.createElement('div');
+      pane.className = 'mo-sets';
+      pane.innerHTML = `${host.page ? '' : `<div class="mo-card-top"><button type="button" class="c-ib mo-back" data-mo="close" title="Fermer" aria-label="${close}">${icon('x')}</button><h2 class="mo-card-name" tabindex="-1">${title}</h2></div>`}<div class="mo-pane"></div>`;
+      return { title, box: pane, ctl: lib.mount(pane.lastElementChild, { post: host.post, say: host.say, toast: host.toast, saved: () => load() }) };
+    }
+    const panels = { sets: panel('Catégories et événements', root.CortexMoneySets, 'Fermer les catégories'), plan: panel('Préparer le mois', root.CortexMoneyPlan, 'Fermer la préparation') };
 
     // redessiner sans perdre le focus : le même élément (data-k) le reprend
     const drawn = new WeakMap();
@@ -152,6 +155,7 @@
       st.loading = true;
       draw(rows, rowsHtml());
       box.setAttribute('aria-busy', 'true');
+      if (st.key === key || st.plan?.month !== st.month) loadPlan(st.month); // pas à chaque lettre d'une recherche
       let d = null;
       let error = '';
       try { d = await host.get(`/api/money/expenses?${key}${fresh ? '&fresh=1' : ''}`); } catch (e) { error = host.say(e); }
@@ -166,6 +170,13 @@
         if (!st.data && d) st.data = { ...d, rows: null };
       }
       follow();
+      render();
+    }
+    // ce qu'il reste ce mois-ci : une aide, son échec ne cache rien d'autre
+    async function loadPlan(month) {
+      const p = await host.get('/api/money/plan?month=' + month).catch(() => null);
+      if (month !== st.month || (!p && st.plan?.month === month)) return;
+      st.plan = p;
       render();
     }
     let wait = null;
@@ -197,11 +208,11 @@
       const d = st.data;
       const on = d?.account ? d.account.connected : true;
       box.classList.toggle('mo-off', !on);
-      box.dataset.open = st.sel || st.sets ? '1' : '';
+      box.dataset.open = st.sel || st.panel ? '1' : '';
       if (app) { app.hidden = !d?.account?.url; if (d?.account?.url) app.href = d.account.url; else app.removeAttribute('href'); } // sur le PC : en haut de l'écran
       at('[data-mo="add"]').disabled = readonly() || !on;
       const summary = d?.summary?.month === st.month ? d.summary : null;
-      draw(side, summary ? monthHtml(summary, { nav: true, pick: true, cat: st.cat, fold: host.phone, unfolded: st.open.cats, history: true }) + (readonly() ? '' : `<button type="button" class="c-b mo-sets-b" data-mo="sets" data-k="sets">${icon('pen')}Catégories et budgets</button>`) + againHtml() + (st.month === thisMonth() ? '' : `<button type="button" class="c-b text mo-today" data-mo="today" data-k="today">Revenir à ce mois-ci</button>`)
+      draw(side, summary ? monthHtml(summary, { nav: true, pick: true, cat: st.cat, fold: host.phone, unfolded: st.open.cats, history: true }) + (st.plan?.month === st.month ? root.CortexMoneyPlan.planHtml(st.plan, readonly()) : '') + (readonly() ? '' : `<button type="button" class="c-b mo-sets-b" data-mo="sets" data-k="sets">${icon('pen')}Catégories et budgets</button>`) + againHtml() + (st.month === thisMonth() ? '' : `<button type="button" class="c-b text mo-today" data-mo="today" data-k="today">Revenir à ce mois-ci</button>`)
         : monthHtml({ month: st.month, spent: 0, categories: [] }, { nav: true }).replace(/<p class="mo-total">.*?<\/p>/s, `<p class="mo-total">${st.loading ? '<i class="c-sk"></i><span class="c-sr">Lecture en cours</span>' : ''}</p>`));
       if (d?.categories) draw(select, '<option value="">Toutes les catégories</option>' + d.categories.map((c) => `<option value="${esc(c.name)}">${esc((c.icon ? c.icon + ' ' : '') + c.name)}</option>`).join(''));
       select.value = st.cat;
@@ -269,10 +280,12 @@
     // ---------- une dépense ----------
     let cardKey = '';
     function renderCard(force) {
-      if (st.sets) {
-        if (setsBox.parentNode !== card) card.replaceChildren(setsBox);
-        cardKey = 'sets';
-        sets.draw(st.data, readonly());
+      if (st.panel) {
+        const { box: pane, ctl } = panels[st.panel];
+        if (pane.parentNode !== card) card.replaceChildren(pane);
+        cardKey = st.panel;
+        if (st.panel === 'sets') ctl.draw(st.data, readonly());
+        else ctl.draw(st.plan?.month === st.month ? st.plan : null, st.data?.categories, readonly());
         return;
       }
       const d = st.sel ? draftOf(st.sel) : null;
@@ -357,15 +370,15 @@
       const had = st.sel;
       if (had && had !== id) { const d = draftOf(had); if (d) { d.ask = false; d.askPhoto = false; d.photo = null; if (!dirty(d) && !d.busy) drafts.delete(had); } }
       const e = id && (rowOf(id) || draftOf(id)?.base);
-      const were = st.sets;
-      st.sets = false;
+      const were = st.panel;
+      st.panel = '';
       st.sel = e ? id : null;
       if (e) { st.focus = id; if (!drafts.has(id)) drafts.set(id, { base: e, v: valuesOf(e) }); }
       card.scrollTop = 0;
       render();
       if (host.page) { if (st.sel) host.page.open('Dépense'); else if (had || were) host.page.close(); }
       if (st.sel && (focus || !at('.mo-list').getClientRects().length)) card.querySelector('[data-first]')?.focus({ preventScroll: true });
-      if (!st.sel && were && (focus || host.page)) side.querySelector('[data-mo="sets"]')?.focus();
+      if (!st.sel && were && (focus || host.page)) side.querySelector(`[data-mo="${were}"]`)?.focus();
       else if (!st.sel && had && focus) toRow(had);
     }
     function toRow(id) {
@@ -424,6 +437,13 @@
       await load();
       toRow(x.id);
     }
+    function openPanel(name) {
+      if (st.sel) select1(null);
+      st.panel = name;
+      card.scrollTop = 0;
+      render();
+      if (host.page) host.page.open(panels[name].title); else panels[name].box.querySelector('h2').focus({ preventScroll: true });
+    }
     const acts = {
       add: () => host.add(), connect: () => host.connect(), retry: () => load({ fresh: true }), undo: takeBack,
       today: () => { st.month = thisMonth(); clearSearch(); load(); },
@@ -433,14 +453,8 @@
       close: () => select1(null, { focus: true }),
       save: () => save(st.sel),
       reset: () => { const d = draftOf(st.sel); d.v = valuesOf(d.base); d.error = ''; renderCard(true); render(); },
-      sets: () => {
-        if (st.sel) select1(null);
-        st.sets = true;
-        card.scrollTop = 0;
-        render();
-        if (host.page) host.page.open('Catégories et événements'); else setsBox.querySelector('h2').focus({ preventScroll: true });
-        if (st.cat) sets.open(st.cat);
-      },
+      sets: () => { openPanel('sets'); if (st.cat) panels.sets.ctl.open(st.cat); },
+      plan: () => openPanel('plan'),
       csv: async () => {
         const b = at('[data-mo="csv"]');
         b.disabled = true;
@@ -502,9 +516,9 @@
     card.addEventListener('submit', (e) => e.preventDefault());
     card.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && e.target.matches('input')) e.preventDefault(); // seul le bouton enregistre
-      if (e.key !== 'Escape' || host.page || !(st.sel || st.sets)) return;
+      if (e.key !== 'Escape' || host.page || !(st.sel || st.panel)) return;
       e.preventDefault();
-      if (st.sets) { if (!sets.back()) acts.close(); return; }
+      if (st.panel) { if (st.panel !== 'sets' || !panels.sets.ctl.back()) acts.close(); return; }
       if (draftOf(st.sel).ask) acts.keep(); else acts.close();
     });
     side.addEventListener('toggle', (e) => { if (e.target.matches('.mo-fold')) st.open[e.target.dataset.fold] = e.target.open; }, true);
@@ -527,7 +541,7 @@
     return {
       show,
       refresh: (o) => load(o),
-      closed() { if (st.sel || st.sets) select1(null); },
+      closed() { if (st.sel || st.panel) select1(null); },
       // la session du téléphone finie : la dépense en cours de saisie (public/m/kept.js)
       save() { const kept = [...drafts].filter(([, d]) => dirty(d)).map(([id, d]) => [id, { base: d.base, v: d.v }]); return kept.length ? { month: st.month, kept } : null; },
       restore(v) { st.month = v.month; for (const [id, d] of v.kept) drafts.set(id, d); load(); },

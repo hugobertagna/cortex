@@ -127,7 +127,7 @@ async function pages() {
     srv.vault.write('Moi/Vie', VIE, { force: true });
     for (const [a, b] of PAIRS) dup(srv.profile, a, b);
   };
-  const { chromium, devices } = (() => { try { return require('playwright'); } catch { return {}; } })();
+  const { chromium, devices } = (() => { try { return require('./browser'); } catch { return {}; } })();
   let browser = null;
   try {
     await reset();

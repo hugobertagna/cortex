@@ -26,7 +26,7 @@ const APP = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
 
 (async () => {
   let pw = null; let chrome = null;
-  try { pw = require('playwright'); chrome = await pw.chromium.launch(); } catch (e) { skip(e.message.split('\n')[0]); console.log('bank_screen OK'); process.exit(0); }
+  try { pw = require('./browser'); chrome = await pw.chromium.launch(); } catch (e) { skip(e.message.split('\n')[0]); console.log('bank_screen OK'); process.exit(0); }
   const vaultDir = path.join(base, 'vault');
   fs.mkdirSync(vaultDir, { recursive: true });
   const fake = await startFakeBank({ dir: base, state: 'new', password: PW });

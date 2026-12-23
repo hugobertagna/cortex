@@ -189,7 +189,7 @@ const svg = (t, wd = 1240, h = 700) => Buffer.from(`<svg xmlns="http://www.w3.or
 
     // ---------- in Chromium ----------
     let pw = null;
-    try { pw = require('playwright'); browser = await pw.chromium.launch(); } catch (e) {
+    try { pw = require('./browser'); browser = await pw.chromium.launch(); } catch (e) {
       if (must) throw new Error('navigateur exigé (CORTEX_TEST_BROWSER=1) : ' + e.message.split('\n')[0]);
       console.log('(essai dans le navigateur sauté : ' + (pw ? e.message.split('\n')[0] : 'Playwright absent') + ')');
     }

@@ -216,7 +216,7 @@ assert.ok(pcOnly('/api/self-update', 'GET') && pcOnly('/api/self-update/pull', '
 
     // ---------- la fenêtre, dans Chromium (sombre : la page seule ; clair : le serveur) ----------
     let pw = null;
-    try { pw = require('playwright'); } catch { skip('Playwright absent'); }
+    try { pw = require('./browser'); } catch { skip('Playwright absent'); }
     let chrome = null;
     if (pw) try { chrome = await pw.chromium.launch(); } catch (e) { skip(e.message.split('\n')[0]); }
     if (chrome) {

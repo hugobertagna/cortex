@@ -316,7 +316,7 @@ const site = http.createServer((req, res) => {
 // ---------- in Chromium: the quick capture window, the phone (only where Playwright is installed) ----------
 async function browser(srv, web, root) {
   let pw;
-  try { pw = require('playwright'); } catch { console.log('(essai dans le navigateur sauté : Playwright absent)'); return; }
+  try { pw = require('./browser'); } catch { console.log('(essai dans le navigateur sauté : Playwright absent)'); return; }
   let chrome;
   try { chrome = await pw.chromium.launch(); } catch (e) { console.log('(essai dans le navigateur sauté : ' + e.message.split('\n')[0] + ')'); return; }
   const shots = process.env.CORTEX_SHOTS || '';

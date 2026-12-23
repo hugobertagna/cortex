@@ -229,7 +229,7 @@ assert.ok(!/X-Cortex-Chat/i.test(capJs), 'jamais l\'en-tête de l\'assistant');
 // ---------- in Chromium: both themes, a task, a quick note ----------
 (async () => {
   let pw;
-  try { pw = require('playwright'); } catch { console.log('tray: OK (navigateur sauté : Playwright absent)'); return; }
+  try { pw = require('./browser'); } catch { console.log('tray: OK (navigateur sauté : Playwright absent)'); return; }
   let chrome;
   try { chrome = await pw.chromium.launch(); } catch (e) { console.log('tray: OK (navigateur sauté : ' + e.message.split('\n')[0] + ')'); return; }
   const vaultDir = path.join(scratch, 'vault');

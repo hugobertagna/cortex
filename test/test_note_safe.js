@@ -62,7 +62,7 @@ const until = async (fn, what, ms = 8000) => { for (const t = Date.now() + ms; D
     assert.strictEqual((await api('/api/note', 'PUT', { id: 'Gamma', content: '# Gamma\n\ntapé\n', baseMtime: 1 })).status, 200, 'effacée ailleurs : le texte tapé la recrée');
 
     let pw;
-    try { pw = require('playwright'); } catch { return skip('Playwright absent'); }
+    try { pw = require('./browser'); } catch { return skip('Playwright absent'); }
     let chrome;
     try { chrome = await pw.chromium.launch(); } catch (e) { return skip(e.message.split('\n')[0]); }
     try { await inPage(chrome); } finally { await chrome.close(); }

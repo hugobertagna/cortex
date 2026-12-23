@@ -341,7 +341,7 @@ async function page() {
     assert.deepStrictEqual([note(), asked, (await call('/api/pending')).profile], [VIE, 0, 2]);
 
     let chromium; let devices;
-    try { ({ chromium, devices } = require('playwright')); } catch { /* pas installé */ }
+    try { ({ chromium, devices } = require('./browser')); } catch { /* pas installé */ }
     let browser;
     try { browser = chromium && await chromium.launch(); } catch { /* pas de navigateur */ }
     if (!browser) {

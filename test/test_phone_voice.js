@@ -180,7 +180,7 @@ assert.strictEqual(fresh(undefined).usable, true, 'par défaut : 127.0.0.1:5050'
 // ---------- dans Chromium, en téléphone : onglets, Retour du téléphone, menu, mode vocal (si Playwright est là) ----------
 async function browser() {
   let pw;
-  try { pw = require('playwright'); } catch { return false; }
+  try { pw = require('./browser'); } catch { return false; }
   let chrome;
   try { chrome = await pw.chromium.launch(); } catch { return false; }
   const scratch = require('./env').scratch;

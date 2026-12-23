@@ -162,9 +162,9 @@ function fakes(opt) {
 async function browser() {
   let pw;
   const must = process.env.CORTEX_TEST_BROWSER === '1';
-  try { pw = require('playwright'); } catch (e) { if (must) throw e; return false; }
+  try { pw = require('./browser'); } catch (e) { if (must) throw e; return false; }
   let chrome;
-  try { chrome = await pw.chromium.launch({ args: ['--mute-audio', '--autoplay-policy=user-gesture-required'] }); } catch (e) { if (must) throw e; return false; }
+  try { chrome = await pw.chromium.launch({ args: ['--autoplay-policy=user-gesture-required'] }); } catch (e) { if (must) throw e; return false; }
   const srv = await require(repo + '/server').startServer({ vaultDir: fs.mkdtempSync(path.join(scratch, 'vm-')), port: 0, log: () => {} });
   const failed = [];
   async function scene(name, opt, run, url = '/m.html') {

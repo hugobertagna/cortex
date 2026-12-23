@@ -270,6 +270,33 @@ const cases = {
     assert.strictEqual((await no(money.event({ name: 'vacances lyon' }))).status, 409);
     assert.strictEqual((await no(money.event({ id: 'zz', name: 'x' }))).status, 404);
   },
+  'préparer le mois : revenus, épargne, charges ; repris ensuite, jamais écrasé': async ({ money, db }) => {
+    db.today = '2031-05-08';
+    let p = await money.plan('2031-05');
+    assert.deepStrictEqual([p.source, p.income, p.remaining.month], ['aucun', null, null]);
+    const set = { month: '2031-05', base: p.rev, income: '300', savings: '50,50', charges: [{ name: 'Bus', amount: '2', day: '1', category: 'Transport' }, { name: 'Loyer', amount: '100', day: '31', category: '' }] };
+    const puts = () => db.seen.filter((x) => x.method === 'PUT' && x.url.startsWith('/api/kakeibo')).length;
+    db.failEdit = 'lost';
+    p = await money.setPlan(set);
+    await money.setPlan(set); // le même geste refait : rien de plus
+    assert.deepStrictEqual([p.source, p.income, p.savings, p.pending, p.charges.map((c) => [c.name, c.paid, c.actual]), puts()], ['mois', 300, 50.5, 100, [['Bus', true, 2.2], ['Loyer', false, null]], 1]);
+    assert.strictEqual(p.remaining.month.left, 112.2, 'la charge passée compte pour son vrai prix, jamais deux fois');
+    const june = await money.plan('2031-06');
+    assert.deepStrictEqual([june.source, june.from, june.charges.length], ['reprise', '2031-05', 2]);
+    // réglé ailleurs depuis : dit, rien d'écrit ; la charge ajoutée là-bas n'est pas perdue
+    db.plans['2031-05'].charges.push({ id: 'z', name: 'Forfait', amount: 9, day: 3, category: null });
+    const e = await no(money.setPlan({ ...set, base: p.rev, income: '400' }));
+    assert.deepStrictEqual([e.status, e.current.charges.length, puts(), db.plans['2031-05'].income], [409, 3, 1, 300]);
+    const say = async (o) => (await no(money.setPlan({ ...set, base: e.current.rev, ...o }))).message;
+    assert.match(await say({ income: 'beaucoup' }), /Revenus attendus/);
+    assert.match(await say({ charges: [{ name: 'Loyer', amount: '', day: 5 }] }), /Loyer.*montant/);
+    assert.match(await say({ charges: [{ name: 'Loyer', amount: '5', day: '32' }] }), /jour/);
+    assert.strictEqual((await money.setPlan({ ...set, base: e.current.rev, income: '', savings: '0', charges: [] })).income, null);
+    db.failEdit = 'drop';
+    assert.ok((await no(money.setPlan({ ...set, base: (await money.plan('2031-05')).rev }))).unsure);
+    db.noKakeibo = true;
+    assert.deepStrictEqual(await money.plan('2031-05'), { month: '2031-05', old: true }, 'une appli sans kakeibo : rien ne se montre');
+  },
   'photo du ticket : ajoutée sans métadonnées, retirée ; pas une image : refusée': async ({ money, db, of }) => {
     const jpg = await require('sharp')({ create: { width: 40, height: 30, channels: 3, background: '#c33' } }).withExif({ IFD0: { Copyright: 'secret' } }).jpeg().toBuffer();
     await money.setPhoto('a', jpg);
