@@ -62,13 +62,13 @@ function pendDraw() {
   profManyDraw();
   piles.rest.set(rest.filter((x) => x.group === pend.kind));
 }
-async function pendLoad() {
+async function pendLoad(again) { // again === true : « Réessayer »
   if (pendBox.hidden) return;
   const seq = ++pend.seq;
   const read = async (k, url) => {
     try { const r = await getJson(url, { headers: { 'X-Cortex': '1' } }); if (seq === pend.seq) { pend.data[k] = r; delete pend.errors[k]; } } catch (e) { if (seq === pend.seq && e.name !== 'AbortError') pend.errors[k] = said(e).message; }
   };
-  await Promise.all([read('mails', '/api/spending' + (pend.all ? '?all=1' : '')), read('tri', '/api/tricount' + (pend.all ? '?all=1' : '')), read('bank', '/api/bank-cards' + (pend.all ? '?all=1' : '')), read('cards', '/api/pending?cards=1'), read('found', '/api/mail-actions'), read('me', '/api/profile')]);
+  await Promise.all([read('mails', '/api/spending' + (pend.all ? '?all=1' : '')), read('tri', '/api/tricount' + (pend.all ? '?all=1' : '')), read('bank', '/api/bank-cards?' + (pend.all ? 'all=1&' : '') + (again === true ? 'fresh=1' : '')), read('cards', '/api/pending?cards=1'), read('found', '/api/mail-actions'), read('me', '/api/profile')]);
   if (seq !== pend.seq) return;
   profMany().load();
   // Mes Dépenses et Tricount répondent, mais disent ne pas pouvoir lire : la raison reste au-dessus des cartes
@@ -107,7 +107,7 @@ pendBox.addEventListener('click', (e) => {
   if (link) { link.disabled = true; post('/api/bank-cards/link', { count: Number(link.dataset.bkLink) }).catch((x) => toast(said(x).message, 4000)).then(pendLoad); return; }
   if (now) { now.disabled = true; post('/api/bank-cards/propose', { key: now.dataset.bkNow }).then(pendLoad, (x) => { now.disabled = false; toast(said(x).message, 4000); }); return; }
   if (kind) { pend.kind = kind.dataset.pendKind; pend.touched = true; pendDraw(); if (!kind.isConnected) $('#pendTitle').focus(); } else if (mail) openMail(mail.dataset.note);
-  else if (e.target.closest('[data-pend-add]')) spendOpen(); else if (e.target.closest('[data-pend-retry]')) pendLoad();
+  else if (e.target.closest('[data-pend-add]')) spendOpen(); else if (e.target.closest('[data-pend-retry]')) pendLoad(true);
 });
 
 // « Envoyer plusieurs » (public/spend-batch.js) : une page par-dessus les cartes

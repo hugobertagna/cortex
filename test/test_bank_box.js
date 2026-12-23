@@ -61,6 +61,37 @@ async function firstTime() {
   assert.strictEqual(l.cards[0].category, '', 'catégorie jamais devinée ici');
   assert.strictEqual(t.db.asked, 231);
   assert.deepStrictEqual(t.db.refs, {}, 'rien d\'écrit dans Mes Dépenses sans un clic');
+  // les opérations ne repartent vers Mes Dépenses que s'il y a du nouveau : ni avec le temps, ni à chaque dessin
+  const sent = () => t.db.seen.filter((x) => x.url === '/api/bank').length;
+  const first = sent();
+  for (let i = 0; i < 4; i++) { t.clock.t += 10 * 60e3; assert.strictEqual((await t.box.list()).cards.length, 1); }
+  assert.strictEqual(sent(), first, 'rien de neuf : rien ne repart');
+  t.bank.list.push(op('NOUVEAU', 3, ymd(1)));
+  const both = await Promise.all([t.box.list(), t.box.list()]); // la liste et la pastille ensemble
+  assert.deepStrictEqual(both.map((x) => x.cards.length), [2, 2]);
+  assert.strictEqual(sent(), 2 * first, 'une nouvelle opération : une seule fois');
+  t.db.expenses.push(spent('neuve', 'Nouveau', 3, 1));
+  t.clock.t += 10 * 60e3;
+  assert.strictEqual((await t.box.list()).likely.length, 1, 'une dépense ajoutée là-bas est vue');
+  assert.strictEqual(sent(), 3 * first);
+  // Mes Dépenses en échec : pas redemandé à chaque dessin, mais au clic oui
+  t.db.bankFail = true;
+  t.bank.list.push(op('ENCORE', 4, ymd(1)));
+  for (let i = 0; i < 4; i++) assert((await t.box.list()).error);
+  assert.strictEqual(sent(), 3 * first + 1);
+  t.db.bankFail = false;
+  assert.ifError((await t.box.list({ fresh: true })).error);
+  // débranchée : plus une seule demande
+  {
+    const out = await setup({ ops: [op('SEULE', 5, ymd(1))] });
+    out.client.disconnect();
+    out.db.seen.length = 0;
+    await out.box.list({ fresh: true });
+    await out.box.list();
+    assert.deepStrictEqual(out.db.seen, []);
+    out.stop();
+  }
+  t.bank.list.length = 231;
   // retenues, même après un redémarrage
   const { box } = t.boot();
   assert.strictEqual((await box.list({ fresh: true })).there, 230);
@@ -261,6 +292,8 @@ async function troubles() {
   t.db.bankFail = true;
   assert((await t.box.list()).error);
   t.db.bankFail = false;
+  assert((await t.box.list()).error, 'un échec se redemande au clic, ou après deux minutes');
+  t.clock.t += 3 * 60e3;
   assert.strictEqual((await t.box.list()).cards.length, 1);
   // la banque : muette, verrouillée, accord fini, débranchée
   t.bank.state = 'down'; t.bank.error = { message: 'Le service de la banque ne répond pas.' };

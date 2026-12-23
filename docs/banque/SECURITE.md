@@ -13,7 +13,8 @@ Cortex lit le compte courant (La Banque Postale) par [Enable Banking](https://en
 | Le mot de passe de la banque | il ouvre tout | **jamais ici** : il ne se tape que sur le site de la banque |
 
 Le solde n'est pas demandé. Ton IBAN et ton nom peuvent arriver dans la réponse de l'accord : ils sont jetés aussitôt. Un IBAN écrit
-par la banque dans un libellé ou une référence est masqué avant d'être gardé (reconnu par sa longueur et sa clé). Mais **les noms
+par la banque dans un libellé ou une référence est masqué avant d'être gardé (reconnu par son pays, sa
+longueur et sa clé ; un IBAN espacé et collé au mot d'avant peut échapper). Mais **les noms
 restent dans les libellés** : « VIREMENT DE … » dit de qui, et Cortex s'en sert.
 
 ## Qui fait quoi
@@ -31,6 +32,17 @@ restent dans les libellés** : « VIREMENT DE … » dit de qui, et Cortex s'en 
 Les sept ordres : `status`, `prepare` (rend le certificat, jamais la clé), `link`, `finish`, `unlock`, `read`, `remove`. Aucun
 ne rend la clé, l'identifiant de l'accord ni un IBAN reconnu. Aucun ne paie : les appels permis sont une liste fermée (`PERMIS` de
 `scripts/vm/banque/api.js`), sans aucun chemin de paiement, et tout autre appel est refusé avant de partir.
+
+## Ce qui sort de Cortex
+
+Quand la banque est reliée **et** que Mes Dépenses est branchée, Cortex envoie à cette appli (la tienne, à l'adresse donnée dans
+Comptes) la référence, le libellé, le montant et les dates de **toutes les opérations gardées** : elle répond lesquelles y sont déjà,
+et propose un nom et une catégorie. L'envoi se fait tout seul, quand la liste ou la pastille « À valider » se dessine et qu'il y a du
+nouveau (à la banque ou dans Mes Dépenses), jamais seulement parce que le temps passe. En https, avec ta clé.
+
+- Cette question n'écrit **rien** dans Mes Dépenses. Un ajout ou un lien ne part qu'à ton clic.
+- Mes Dépenses et son hébergeur voient donc passer aussi les opérations que tu n'y ajoutes jamais, noms des virements compris.
+- Mes Dépenses pas branchée : rien ne sort. Rien ne va à Claude, ni à aucun autre service.
 
 ## Les menaces, et la réponse
 
