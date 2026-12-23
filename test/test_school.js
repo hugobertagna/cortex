@@ -149,6 +149,7 @@ const fake = http.createServer((req, res) => {
     const lessons = d.events.filter((e) => e.lesson).map((e) => e.title).sort();
     assert.deepStrictEqual(lessons, ['Anglais', 'DS Maths', 'Grand oral', 'Histoire-Géo', 'Maths', 'SVT'], 'the lessons of the timetable');
     assert.ok(!d.events.find((e) => e.title === 'Vacances de Noël').lesson, 'the holidays are not lessons');
+    assert.deepStrictEqual(d.events.filter((e) => e.vacances).map((e) => e.title), ['Vacances de Noël'], 'the holidays of the zone, marked for the home page');
     assert.ok(!d.events.some((e) => /Enseignants/.test(e.title)), 'not the teachers\' prérentrée');
     assert.deepStrictEqual(d.exams.map((x) => [x.title, x.date, x.countdown]), [['DS Maths', ymd(at(2)), 'dans 2 jours']], 'a « Grand oral » lesson is a lesson');
     assert.ok(d.exams[0].lesson && d.exams[0].event, 'from the timetable');

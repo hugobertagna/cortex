@@ -9,7 +9,7 @@ $('#btnDaily').addEventListener('click', openDaily);
 $('#btnGraph').addEventListener('click', () => ($('#graphView').classList.contains('hidden') ? openGraph() : $('#gClose').click()));
 $('#emptyView').addEventListener('click', (e) => {
   const a = e.target.closest('[data-action]')?.dataset.action;
-  if (a === 'new') openNewModal(); else if (a === 'graph') openGraph(); else if (a === 'daily') openDaily(); else if (a === 'weekly') openWeekly(); else if (a === 'read-later') openReadLater();
+  if (a === 'weekly') openWeekly();
 });
 function setPanel(on) {
   state.panel = on;
@@ -30,7 +30,8 @@ document.addEventListener('keydown', (e) => {
   if (!e.ctrlKey && !e.metaKey) {
     if (e.key === 'Escape') {
       const open = $$('.modal:not([data-sticky])').filter((m) => !m.classList.contains('hidden'));
-      if (open.length) open.forEach((m) => m.classList.add('hidden'));
+      const over = open.filter((m) => m.id === 'spendAddModal'); // opened from « Dépenses », which stays behind it
+      if (open.length) (over.length ? over : open).forEach((m) => m.classList.add('hidden'));
       else if (!$('#graphView').classList.contains('hidden') && document.activeElement !== $('#graphFilter')) { if (state.brainSel && state.graph3d) state.graph3d.select(null); else closeGraph(); }
     }
     return;

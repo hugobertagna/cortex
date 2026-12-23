@@ -224,8 +224,7 @@ async function onScreen() {
     await page.waitForFunction(() => document.querySelector('[data-tri-me]')?.options.length === 2);
     await page.locator('#accTricount').screenshot({ path: path.join(scratch, 'tricount-comptes.png') });
     await page.click('#accModal [data-close]');
-    await page.click('#dashTabMoney');
-    await page.click('#dashMoneyOpen');
+    await page.click('#actSpend');
     const pizza = page.locator('#dashTri .sp-card', { hasText: 'Pizza' });
     await pizza.waitFor();
     assert.deepStrictEqual([await pizza.locator('[name=amount]').inputValue(), await pizza.locator('[name=myShare]').inputValue(), await pizza.locator('[name=myShare]').isVisible()], ['20', '10', true]);

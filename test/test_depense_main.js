@@ -310,6 +310,7 @@ async function onScreen() {
         await post(srv, '/api/spending/account', { url: app.url, key: WRITE });
         db.expenses.push({ ...old('s', 'Marché', 150, ago(0)), category: 'Alimentation' });
         await load();
+        if (!phone) await page.click('#actSpend');
         await page.click(button);
         const f = (n) => box.locator(`[name=${n}]`);
         const go = box.locator('.spa-form [type=submit]');

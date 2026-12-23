@@ -37,7 +37,7 @@ kbd { font: 11px var(--num); color: var(--muted); border: 1px solid var(--line2)
 .modal-box input, .modal-box select { background: var(--bg); border: 1px solid var(--line2); border-radius: 7px; padding: 7px 9px; color: var(--fg); }
 .modal-box input:focus { border-color: var(--accent); }
 .modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
-#askModal { z-index: 60; } /* above the window it was opened from */
+#askModal, #spendAddModal { z-index: 60; } /* above the window they were opened from */
 .ask-hint { margin: -4px 0 0; font-size: 12px; color: var(--fg3); }
 /* icônes dessinées (ICON_PATHS de public/app/core.js) : le trait de la barre de gauche */
 .i { width: 15px; height: 15px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; vertical-align: -3px; }

@@ -340,13 +340,18 @@ function closeAdd() {
   const b = addState.back;
   (b?.isConnected && b !== document.body && b.getClientRects().length ? b : $('#actAdd')).focus();
 }
-async function addSubmit(kind, value) {
+// l'envoi seul, partagé avec la case d'Aujourd'hui (public/dashboard.js)
+async function addSend(kind, value) {
   const { photo, marks, ...v } = value;
   const key = kind + ' ' + v.raw;
   const id = addId(key);
   const { path, body } = CortexAddParse.request(kind, v, id);
   const r = await api(path, { method: 'POST', body }).catch((e) => { if (e.data?.maybe) e.maybe = e.data.maybe; throw e; });
   addIds.delete(key);
+  return { r, id, v, photo };
+}
+async function addSubmit(kind, value) {
+  const { r, id, v, photo } = await addSend(kind, value);
   if (!$('#addModal').classList.contains('hidden')) closeAdd();
   if (kind === 'spend' && photo) await addPhoto(id, photo, v.title); else toast(...addTold(kind, v, r));
   if (kind === 'event') setTimeout(() => window.Dashboard?.changed(), 2500); // l'agenda est relu après l'écriture
