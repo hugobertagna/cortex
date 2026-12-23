@@ -272,7 +272,14 @@ async function troubles() {
   t.bank.state = 'ok'; t.bank.fail = 'Écris ton mot de passe Cortex.';
   assert.match((await t.box.list()).error, /mot de passe/);
   t.bank.fail = null;
-  for (const s of ['absent', 'new', 'locked', 'unlinked']) {
+  // verrouillée (le serveur a redémarré) : encore reliée, dit une fois, et les mails ne reviennent pas
+  t.bank.state = 'locked'; t.bank.fail = 'La banque est verrouillée.';
+  const shut = await t.box.list();
+  assert.deepStrictEqual([shut.connected, shut.cards.length, shut.error], [true, 0, undefined]);
+  assert.match(shut.bankError, /verrouillée/);
+  assert.strictEqual((await t.spending.list()).waiting.length, 1);
+  t.bank.fail = null;
+  for (const s of ['absent', 'new', 'unlinked']) {
     t.bank.state = s;
     assert.deepStrictEqual(await t.box.list(), { connected: false, cards: [], likely: [], income: [], ignored: [], there: 0, older: 0 }, s);
     assert(!('waiting' in await t.spending.list()));

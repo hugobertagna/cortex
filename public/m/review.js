@@ -155,6 +155,7 @@ function listen() {
     try { ev = JSON.parse(m.data); } catch { return; }
     if (ev.type === 'actions' && ev.chatId === state.chatId) { state.actions = ev.actions || []; renderActions(); }
     if (ev.type === 'auto-sort') window.CortexAutoSort.event(ev);
+    if (ev.type === 'bank') bankChanged();
     // une carte validée sur le PC part aussi d'ici : la page « À valider » ouverte, et son nombre sur Aujourd'hui
     if (typeof window.pendChanged === 'function') window.pendChanged(ev);
     if (['tasks', 'change', 'accounts', 'actions', 'mail-actions', 'profile', 'spending', 'tricount', 'bank', 'bank-cards'].includes(ev.type) && state.view === 'day') { clearTimeout(listen.t); listen.t = setTimeout(loadDay, 300); }

@@ -1,0 +1,15 @@
+# La socket par laquelle Cortex parle au service de la banque. Tenue par systemd : le groupe cortex peut s'y connecter,
+# personne d'autre (ni les Cortex des autres personnes du serveur). Installée par scripts/vm/banque.sh.
+[Unit]
+Description=Cortex : la banque (socket)
+
+[Socket]
+ListenStream=/run/cortex-banque/banque.sock
+SocketUser=root
+SocketGroup=cortex
+SocketMode=0660
+DirectoryMode=0755
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

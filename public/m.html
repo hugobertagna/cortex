@@ -24,6 +24,7 @@
 <link rel="stylesheet" href="/css/m-chat.css">
 <link rel="stylesheet" href="/css/m-day.css">
 <link rel="stylesheet" href="/css/spending.css">
+<link rel="stylesheet" href="/css/bank.css">
 <link rel="stylesheet" href="/css/m-spending.css">
 <link rel="stylesheet" href="/css/m-review.css">
 <link rel="stylesheet" href="/css/m-notes.css">
@@ -191,9 +192,14 @@
       <button type="button" class="opt" id="hubSwitch" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4.5a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM5 20c.8-3.6 3.5-5.5 7-5.5s6.2 1.9 7 5.5"/></svg><span class="grow"><b>Changer de personne</b><small id="hubLine"></small></span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6.5 15 12l-5.5 5.5"/></svg></button>
       <button type="button" class="opt" id="lockBtn" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3"/></svg><span class="grow"><b>Verrouiller</b><small>Ton mot de passe sera redemandé sur ce téléphone</small></span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6.5 15 12l-5.5 5.5"/></svg></button>
     </div>
+    <div class="band"><button type="button" class="opt" id="bankBtn" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.500 12 4.500l8 5zM6.500 10v7M10.200 10v7M13.800 10v7M17.500 10v7M4 19.500h16"/></svg><span class="grow"><b>Banque</b><small id="bankLine"></small></span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6.5 15 12l-5.5 5.5"/></svg></button></div>
     <div class="band" id="moreAuto"></div>
     <p class="dnote">Les comptes et les dossiers se règlent sur le PC.</p>
   </div>
+</section>
+<section id="bankBox" class="panel page" hidden role="dialog" aria-modal="true" aria-labelledby="bankTitle">
+  <div class="bar"><button type="button" class="icon" id="bankBack" aria-label="Retour"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6.5 9 12l5.5 5.5"/></svg></button><h2 id="bankTitle" tabindex="-1">Banque</h2></div>
+  <div class="scr"><div id="bankBody" class="bank-phone"></div></div>
 </section>
 <section id="monthBox" class="panel page" hidden role="dialog" aria-modal="true" aria-labelledby="monthTitle">
   <div class="bar"><button type="button" class="icon" id="monthBack" aria-label="Retour"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6.5 9 12l5.5 5.5"/></svg></button><h2 id="monthTitle" tabindex="-1">Mois et bilan</h2></div>
@@ -284,6 +290,7 @@
 <script src="/profile-many.js"></script>
 <script src="/spend-add.js"></script>
 <script src="/health-view.js"></script>
+<script src="/bank-view.js"></script>
 <script src="/add-parse.js"></script>
 <script src="/add-box.js"></script>
 <script src="/m/core.js"></script>
@@ -300,6 +307,7 @@
 <script src="/m/mails.js"></script>
 <script src="/m/reply.js"></script>
 <script src="/m/settings.js"></script>
+<script src="/m/bank.js"></script>
 <script src="/m/boot.js"></script>
 </body>
 </html>

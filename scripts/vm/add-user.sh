@@ -8,6 +8,9 @@
 # demandent alors « Quel est ton Cortex ? » une fois par appareil.
 set -euo pipefail
 APP=/home/cortex/cortex
+# la banque installée (banque.sh) : tout ce que root lance ou installe vient de sa propre copie, jamais du dossier de cortex
+FROM="$APP"
+if [ -d /opt/cortex-source/.git ]; then FROM=/opt/cortex-source; fi
 CFG=/etc/cortex/hub.json
 OWNER=""; INVITE_ONLY=0
 while [ $# -gt 1 ]; do
@@ -35,15 +38,20 @@ if [ ! -f "$CFG" ]; then
   printf '[Service]\nEnvironment=CORTEX_PORT=4750\n' > /etc/systemd/system/cortex.service.d/port.conf
   echo "{\"users\":{\"$OWNER\":{\"port\":4750,\"label\":\"$OWNER\"}}}" > "$CFG"
   chown root:cortex "$CFG"; chmod 640 "$CFG"
-  install -m 644 "$APP/scripts/vm/cortex-hub.service" /etc/systemd/system/
+  install -m 644 "$FROM/scripts/vm/cortex-hub.service" /etc/systemd/system/
   systemctl daemon-reload
   systemctl restart cortex
   systemctl enable --now cortex-hub >/dev/null
 fi
 # le code lisible par les autres Cortex (pas les données du propriétaire : /home/cortex/.cortex reste 700)
 chmod 711 /home/cortex
-chmod -R a+rX "$APP"
-install -m 644 "$APP/scripts/vm/cortex@.service" /etc/systemd/system/
+if [ "$FROM" = "$APP" ]; then chmod -R a+rX "$APP"
+elif ! sudo -u cortex chmod -R a+rX "$APP"; then
+  echo "Des fichiers de $APP ne sont pas à l'utilisateur cortex (une commande lancée en root ?). Rends-les-lui, puis relance :"
+  echo "  sudo chown -R cortex:cortex $APP"
+  exit 1
+fi
+install -m 644 "$FROM/scripts/vm/cortex@.service" /etc/systemd/system/
 id "cx-$NAME" >/dev/null 2>&1 || useradd --system --create-home --home-dir "/home/cx-$NAME" --shell /usr/sbin/nologin "cx-$NAME"
 chmod 700 "/home/cx-$NAME"
 sudo -u "cx-$NAME" mkdir -p "/home/cx-$NAME/notes"
