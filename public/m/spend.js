@@ -72,7 +72,13 @@ async function pendLoad() {
   if (pendBox.hidden) return;
   if (pend.back) pendRestore(); else pendDraw();
 }
+// « Trier tout seul ce qui est sûr » (public/auto-sort.js) : en haut des cartes, et dans Réglages (public/m/settings.js)
+const autoSortHost = { get: (p) => getJson(p, { headers: { 'X-Cortex': '1' } }), post, say: (e) => said(e).message, toast };
+function autoSortShow(box, opts) {
+  if (box.firstChild) window.CortexAutoSort.load(autoSortHost); else window.CortexAutoSort.mount(box, autoSortHost, opts);
+}
 function openPending() {
+  autoSortShow($('#pendAuto'));
   openPanel('pend', pendBox, pendClose);
   pend.kind = null; pend.touched = false;
   pendDraw();

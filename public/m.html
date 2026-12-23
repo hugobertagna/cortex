@@ -128,7 +128,7 @@
 <!-- ce qui attend un oui : dépenses, mails, rendez-vous, notes, profil (public/m/spend.js) ; un mail s'ouvre par-dessus -->
 <section id="pendBox" class="panel page" hidden role="dialog" aria-modal="true" aria-labelledby="pendTitle">
   <div class="bar"><button type="button" class="icon" id="pendBack" aria-label="Retour"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6.5 9 12l5.5 5.5"/></svg></button><h2 id="pendTitle" tabindex="-1">À valider</h2></div>
-  <div class="scr pend"><div id="pendKinds" class="c-chips" role="group" aria-label="Ce qui attend"></div><div id="pendSay"></div><div id="spPile" class="pend-pile" hidden></div><div id="pvPile" class="pend-pile" hidden></div></div>
+  <div class="scr pend"><div id="pendAuto"></div><div id="pendKinds" class="c-chips" role="group" aria-label="Ce qui attend"></div><div id="pendSay"></div><div id="spPile" class="pend-pile" hidden></div><div id="pvPile" class="pend-pile" hidden></div></div>
 </section>
 <!-- un mail, puis sa réponse par-dessus (public/m/mails.js, public/m/reply.js) ; leurs feuilles s'ouvrent dessus -->
 <section id="mailBox" class="panel page paper" hidden role="dialog" aria-modal="true" aria-labelledby="mailTitle">
@@ -181,6 +181,7 @@
       <button type="button" class="opt" id="hubSwitch" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4.5a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM5 20c.8-3.6 3.5-5.5 7-5.5s6.2 1.9 7 5.5"/></svg><span class="grow"><b>Changer de personne</b><small id="hubLine"></small></span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6.5 15 12l-5.5 5.5"/></svg></button>
       <button type="button" class="opt" id="lockBtn" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3"/></svg><span class="grow"><b>Verrouiller</b><small>Ton mot de passe sera redemandé sur ce téléphone</small></span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6.5 15 12l-5.5 5.5"/></svg></button>
     </div>
+    <div class="band" id="moreAuto"></div>
     <p class="dnote">Les comptes et les dossiers se règlent sur le PC.</p>
   </div>
 </section>
@@ -266,6 +267,7 @@
 <script src="/search-view.js"></script>
 <script src="/spending-view.js"></script>
 <script src="/pending-view.js"></script>
+<script src="/auto-sort.js"></script>
 <script src="/spend-parse.js"></script>
 <script src="/spend-add.js"></script>
 <script src="/health-view.js"></script>

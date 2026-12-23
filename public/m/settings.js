@@ -29,6 +29,7 @@ const count = (n, one, many) => (n ? `${n.toLocaleString('fr-FR')} ${n > 1 ? man
 function moreShow() {
   drawTheme();
   $('#speak').checked = state.speak;
+  autoSortShow($('#moreAuto'), { report: false });
   for (const s of ['#lockBtn', '#hubSwitch']) unsure($(s));
   getJson('/api/health').then((r) => line('#healthLine', window.CortexHealth.summary(r.items), r.items.some((i) => i.level === 'bad'))).catch(() => {});
   getJson('/api/sources').then((r) => {

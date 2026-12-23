@@ -19,7 +19,7 @@ const { Actions } = require(repo + '/lib/actions');
   add('c1', { type: 'note' }); add('weekly', { type: 'note' }); // le bilan ouvert à l'écran
   add('c1', { type: 'web_booking' }); add('c1', { type: 'site_login' });
   const what = (o = {}) => ({
-    actions, mailActions: { list: () => [{ type: 'event' }, { type: 'task' }] }, profile: { suggestions: [1, 2], _load() {} },
+    actions, mailActions: { list: () => [{ type: 'event' }, { type: 'task' }] }, profile: { waiting: () => [1, 2] },
     spending: { list: async () => ({ account: { connected: true }, cards: [1, 2], likely: [3] }) },
     tricountCards: { list: async () => ({ account: { connected: true }, cards: [1], likely: [], apart: [2], changes: [3] }) }, ...o,
   });

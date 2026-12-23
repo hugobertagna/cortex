@@ -95,7 +95,7 @@
 .prefs-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-height: 42px; color: var(--fg); } .prefs-row label { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .prefs-page :is(select, input:not([type="checkbox"], [type="radio"], [type="file"])) { min-height: 36px; padding: 6px 10px; border: 1px solid var(--line2); border-radius: var(--r-ctl); background: var(--bg); color: var(--fg); font: inherit; font-size: 14px; }
 .prefs-page select { max-width: 100%; text-overflow: ellipsis; cursor: pointer; } .prefs-page select option { background: var(--bg2); color: var(--fg); }
-.prefs-page :is(input[type="checkbox"], input[type="radio"]) { width: 17px; height: 17px; margin: 0; flex: none; accent-color: var(--accent); }
+.prefs-page :is(input[type="checkbox"]:not(.c-sw), input[type="radio"]) { width: 17px; height: 17px; margin: 0; flex: none; accent-color: var(--accent); }
 /* les boutons des sections dessinées par leurs scripts prennent la taille des autres */
 .prefs-page :is(.btn-ghost, .btn-primary, .upd-go) { min-height: 34px; padding: 0 13px; border-radius: var(--r-ctl); font-size: 13.5px; font-weight: 600; } .prefs-page .btn-ghost { background: var(--st-well); border-color: transparent; color: var(--fg); } .prefs-page .btn-ghost:hover { background: var(--sel); }
 .prefs-page .link-btn { min-height: 30px; font-size: 13px; }

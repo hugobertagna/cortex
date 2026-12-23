@@ -4,7 +4,7 @@
    A classic script of public/index.html, sharing its globals with the others (see public/app/core.js). */
 'use strict';
 // ---------- ce que Cortex propose de retenir, et son tri par Claude (lib/profile-sort.js) : ce qu'il a fait, chaque chose avec « Annuler », et pourquoi le reste attend ----------
-const SORT_KINDS = [['added', 'Ajouté à ton profil'], ['dropped', 'Écarté'], ['left', 'Laissé pour toi']];
+const SORT_KINDS = [['added', 'Ajouté à ton profil'], ['removed', 'Retiré de ton profil, en double'], ['dropped', 'Écarté'], ['left', 'Laissé pour toi']];
 const sortCount = (n, one, many) => `${n} ${n > 1 ? many : one}`;
 function sortHtml(run, open) {
   // a card left then answered has nothing to do here any more
@@ -12,12 +12,12 @@ function sortHtml(run, open) {
   const items = run.items.filter((x) => x.did !== 'left' || waits(x));
   const n = (did) => items.filter((x) => x.did === did).length;
   const head = run.auto ? sortCount(n('dropped'), 'carte en double retirée', 'cartes en double retirées')
-    : `Tri : ${sortCount(n('added'), 'ajoutée', 'ajoutées')}, ${sortCount(n('dropped'), 'écartée', 'écartées')}, ${sortCount(n('left'), 'laissée', 'laissées')}`;
+    : `Tri : ${sortCount(n('added'), 'ajoutée', 'ajoutées')}, ${sortCount(n('dropped'), 'écartée', 'écartées')}, ${n('removed') ? sortCount(n('removed'), 'ligne en double retirée', 'lignes en double retirées') + ', ' : ''}${sortCount(n('left'), 'laissée', 'laissées')}`;
   const line = (x) => `<li><span><b>${esc(x.text)}</b>${x.why ? `<small>${esc(x.why)}</small>` : ''}</span>${x.did === 'left' ? '' : `<button type="button" class="c-b text" data-sort-undo="${esc(x.id)}" aria-label="Annuler : ${esc(x.text)}">Annuler</button>`}</li>`;
   return `<details class="sort-run" data-run="${esc(run.id)}"${open ? ' open' : ''}><summary>${head}</summary>
     ${SORT_KINDS.filter(([did]) => n(did)).map(([did, label]) => `<h4>${label}</h4><ul>${items.filter((x) => x.did === did).map(line).join('')}</ul>`).join('')}
     ${run.removals ? `<p>${run.removals > 1 ? `${run.removals} lignes de ton profil se répètent : leur retrait est proposé` : 'Une ligne de ton profil en répète une autre : son retrait est proposé'} dans les cartes.</p>` : ''}
-    <div class="c-row">${n('added') + n('dropped') ? '<button type="button" class="c-b text" data-sort-all>Tout annuler</button>' : ''}<span class="c-grow"></span><button type="button" class="c-b text" data-sort-close>Fermer le bilan</button></div></details>`;
+    <div class="c-row">${n('added') + n('dropped') + n('removed') ? '<button type="button" class="c-b text" data-sort-all>Tout annuler</button>' : ''}<span class="c-grow"></span><button type="button" class="c-b text" data-sort-close>Fermer le bilan</button></div></details>`;
 }
 async function onSortClick(e) {
   const b = e.target.closest('button');
@@ -38,7 +38,7 @@ async function onSortClick(e) {
     } else {
       const r = await api('/api/profile/sort/undo', { method: 'POST', body: { run, item: b.dataset.sortUndo } });
       profileState.sorts = r.sorts;
-      toast(r.gone ? `${sortCount(r.gone, 'ligne a changé', 'lignes ont changé')} dans ton profil depuis : laissée telle quelle` : r.undone ? 'Annulé : la carte est revenue' : 'Déjà annulé', 3500);
+      toast(r.gone ? `${sortCount(r.gone, 'ligne a changé', 'lignes ont changé')} dans ton profil depuis : laissée telle quelle` : r.undone ? 'Annulé : c\'est revenu' : 'Déjà annulé', 3500);
     }
   } catch (err) { toastError(err); }
   drawPending();
@@ -137,6 +137,13 @@ function drawPending() {
   box.classList.toggle('hidden', !html);
   if (box.dataset.was !== html || box.querySelector('button:disabled:not([data-sort-go])')) { box.dataset.was = html; box.innerHTML = html; }
 }
+// « Trier tout seul ce qui est sûr » (public/auto-sort.js) : ici, et dans Réglages, rubrique Assistant
+const autoSortHost = { get: (p) => api(p), post: (p, body) => api(p, { method: 'POST', body }), say: (e) => e.message, toast: (t) => toast(t, 3500) };
+window.CortexAutoSort.mount($('#pvAuto'), autoSortHost);
+onPrefsOpen('#prefsAutoSort', (section) => {
+  section.hidden = false;
+  if (!section.firstChild) window.CortexAutoSort.mount(section, autoSortHost, { report: false });
+});
 listKeys($('#pvList'));
 $('#pvSort').addEventListener('click', onSortClick);
 $('#pendView').addEventListener('click', (e) => {
