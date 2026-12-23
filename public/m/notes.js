@@ -424,7 +424,7 @@ nbody.addEventListener('change', async (e) => {
     toast(said(err).message, 5000);
   }
   nstate.busy = false;
-  openNoteView(n.id, { push: false, quiet: true }); // the line as written now (its ✅ date), or as it is after a change on the PC
+  if (reading() && nbody.dataset.id === n.id) openNoteView(n.id, { push: false, quiet: true }); // the line as written now (its ✅ date), or as it is after a change on the PC
 });
 // a task of an automatic list: ticked in its own note
 async function tickQuery(cb) {
@@ -443,7 +443,7 @@ async function tickQuery(cb) {
   }
   nstate.busy = false;
   nstate.qcache.clear();
-  openNoteView(n.id, { push: false, quiet: true });
+  if (reading() && nbody.dataset.id === n.id) openNoteView(n.id, { push: false, quiet: true });
 }
 nlist.addEventListener('click', (e) => {
   const it = e.target.closest('[data-nid]');

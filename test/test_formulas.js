@@ -165,14 +165,28 @@ Balise : $<img src=x onerror=window.PWNED=1>$ et $\\text{<img src=x onerror=wind
         await until(() => fs.readFileSync(path.join(root, 'Cours.md'), 'utf8').includes('- [x] Exercice sur $\\sqrt{2}$'), 'la case');
         assert.strictEqual(fs.readFileSync(path.join(root, 'Cours.md'), 'utf8').replace(/ ✅ [\d-]+/, ''), COURS.replace('[ ]', '[x]'), 'la note jamais réécrite');
         put('Cours.md', COURS);
+        // la réponse d'une case cochée, venue tard, ne ramène pas la note qu'on a quittée
+        await page.waitForTimeout(800);
+        await open('Cours', 'Premier plus dernier');
+        await page.route('**/api/tasks/toggle', async (r) => { const res = await r.fetch(); await new Promise((ok) => setTimeout(ok, 700)); await r.fulfill({ response: res }); });
+        const answered = page.waitForResponse('**/api/tasks/toggle');
+        await page.click(box + ' input[type=checkbox]:not(:checked)');
+        await open('Simple', '10 $');
+        await answered;
+        await page.waitForTimeout(400);
+        assert.ok((await page.textContent(box)).includes('Un prix : 5 $'), where + 'case cochée puis autre note');
+        put('Cours.md', COURS);
+        await page.waitForTimeout(800);
+        await open('Cours', 'Premier plus dernier');
       }
 
       // une relecture de fond de la note qu'on quitte ne revient pas par-dessus celle qui se charge
       if (phone) {
         await page.route((u) => u.pathname === '/api/note' && u.searchParams.get('id') === 'Simple', async (r) => { await new Promise((ok) => setTimeout(ok, 900)); await r.continue(); });
         await page.evaluate(() => { notesChanged(['Cours']); openNoteView('Simple'); });
-        await page.waitForTimeout(1300);
-        assert.ok((await page.textContent(box)).includes('Un prix : 5 $'), where + 'la note demandée');
+        await until(async () => (await page.textContent(box)).includes('Un prix : 5 $'), where + 'la note demandée');
+        await page.waitForTimeout(500);
+        assert.ok((await page.textContent(box)).includes('Un prix : 5 $'), where + 'la note demandée reste');
       }
 
       // ---------- fausse, énorme, piégée : son texte ----------
