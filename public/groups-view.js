@@ -139,7 +139,9 @@
     const b = v.budget;
     if (!b) return say(`Mes Dépenses ne répond pas. ${esc(v.money || '')}`, 'bad', `<div>${btn('again', 'Réessayer')}</div>`);
     const alerts = b.alerts.map((a) => say(`<b>${esc(a.title)}</b><p>${esc(a.text)}</p><ul>${a.items.map((i) => `<li>${esc(i.desc)}, ${esc(eur(i.amount))}, ${esc(full(i.date))}</li>`).join('')}</ul>`, 'bad')).join('');
-    const line = !b.todo.length && b.left ? 'Choisis ou note un paiement pour ajouter ta part.' : b.whole ? 'Tu notes le prix entier et chaque remboursement en rentrée d\'argent : c\'est juste aussi, ta part n\'est pas à ajouter.'
+    // tout est payé et déjà compté, mais pour trop peu : un paiement de plus compterait deux fois
+    const short = !b.todo.length && b.left && b.counted && v.pays.length && !v.unpaid;
+    const line = short ? `Il manque ${esc(eur(b.left))}. Tes paiements y sont déjà : corrige « ma part » dans Mes Dépenses.` : !b.todo.length && b.left ? 'Choisis ou note un paiement pour ajouter ta part.' : b.whole ? 'Tu notes le prix entier et chaque remboursement en rentrée d\'argent : c\'est juste aussi, ta part n\'est pas à ajouter.'
       : v.moves ? 'Un remboursement vu à plusieurs endroits ne compte qu\'une fois.' : b.left && b.counted ? `Il reste ${esc(eur(b.left))} de ta part à ajouter.` : '';
     const box = `<div class="gp-budget"><b>Dans ton budget : ${num(b.counted)}</b>${line ? `<p>${line}</p>` : ''}</div>`;
     if (!b.todo.length) return `${alerts}${box}${!b.whole && v.myShare && !b.left && !b.alerts.length ? `<p class="gp-done">${icon('check')}Ta part y est.</p>` : ''}`;

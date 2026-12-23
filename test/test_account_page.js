@@ -1,6 +1,6 @@
 // L'écran Argent, onglet « Mon compte » (public/app/account.js, public/spend-account.js) : toutes les opérations par jour et leur état,
-// les filtres, chercher, « Ajouter » depuis une ligne, la carte choisie, sa part et l'argent déjà reçu, un transfert entre ses
-// comptes, le mois et les deux autres onglets s'ils existent, banque verrouillée, Mes Dépenses injoignable, 200 opérations, clavier.
+// les filtres, chercher, « Ajouter » depuis une ligne, sa catégorie changée sur place, la carte choisie, sa part et l'argent déjà reçu,
+// un virement entre ses comptes, « Relire » et la fin de l'accord, le mois et les deux autres onglets s'ils existent, banque verrouillée, Mes Dépenses injoignable, 200 opérations, clavier.
 // Fausse banque, faux Mes Dépenses, faux groupes : tout est inventé ; sauté sans Playwright. CORTEX_SHOTS : le dossier des captures.
 /* global document, innerWidth, window, goScreen -- dans page.evaluate, côté page */
 'use strict';
@@ -21,6 +21,7 @@ const { fakeBank, op } = require('./fakes/bank');
 
 const ymd = (ago) => { const d = new Date(Date.now() - ago * 864e5); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const plain = (t) => t.replace(/[\u00a0\u202f]/g, ' ');
+const INSIDE = 'Virements internes';
 const bare = (ref, label, amount, ago) => ({ ref, label, amount, bookedOn: ymd(ago), paidOn: null });
 
 function world() {
@@ -62,10 +63,10 @@ const hint = (o) => (o.ref === 'lina' ? { id: 'g1', name: 'Gîte du printemps', 
   const at = `http://localhost:${srv.port}`;
   const reset = async (more = {}) => {
     const w = { ...world(), ...more };
-    Object.assign(bank, { state: 'ok', error: null, fail: null, list: w.ops });
+    Object.assign(bank, { state: 'ok', error: null, fail: null, list: w.ops, more: [], lastRead: Date.now() - 60e3, until: Date.now() + 90 * 864e5, readsLeft: 2 });
     Object.assign(srv.spending.state, { mails: {}, manual: {}, refused: {} });
-    Object.assign(app.db, { expenses: w.expenses, shops: w.shops, refs: {}, fail: null, bank: true, seen: [] });
-    srv.bankBox.state = { v: 1, ready: false, marks: {}, links: {}, early: {} };
+    Object.assign(app.db, { categories: [...app.db.categories.filter((c) => c.name !== INSIDE), { id: 'c9', name: INSIDE, icon: '🔁', color: '#888', budget: null }], expenses: w.expenses, shops: w.shops, refs: {}, fail: null, bank: true, seen: [] });
+    srv.bankBox.state = { v: 1, ready: false, marks: {}, links: {}, early: {}, cats: {} };
     srv.bankBox.hintFor = hint;
     srv.bankBox._forget?.();
     await srv.spending.list({ fresh: true });
@@ -138,8 +139,8 @@ const hint = (o) => (o.ref === 'lina' ? { id: 'g1', name: 'Gîte du printemps', 
     assert.match(await line(m, 't1'), /^Tepal .*Alimentation −23,40 €$/);
     assert.strictEqual(await row(m, 't1').locator('small .i').count(), 1, 'déjà dedans : cochée');
     assert.match(await line(m, 'lina'), /pour « Gîte du printemps »/);
-    assert.match(await line(m, 'in'), /^Virement de Livret Invente Même montant parti le même jour : un transfert \? \+150,00 €$/);
-    assert.strictEqual(await add(m, 'in').count(), 0, 'la question est posée une fois, sur le paiement');
+    assert.match(await line(m, 'in'), /^Virement de Livret Invente Virement entre tes comptes \? \+150,00 €$/);
+    assert.strictEqual(await add(m, 'in').innerText(), 'Regarder');
     assert.strictEqual(await m.evaluate(() => window.piege), undefined);
     await fits(m, 'tout');
     assert.ok(!/solde/i.test(await m.innerText('#spendView')));
@@ -182,7 +183,7 @@ const hint = (o) => (o.ref === 'lina' ? { id: 'g1', name: 'Gîte du printemps', 
     assert.match(t, /Pas encore dans tes dépenses\s+Aucune autre de 212,00 €, vérifié à \d+ h \d\d/);
     assert.match(t, /Pour le groupe « Gîte du printemps »\s+Le motif du virement parle du gîte\.\s+Total, à 4\s+212,00 €\s+Ta part\s+53,00 €/);
     assert.match(t, /Ignorer\s+Ajouter en entier\s+Ajouter, ma part 53,00 €$/);
-    assert.match(t, /Le même jour, 212,00 € sont arrivés\.[\s\S]*Si c'est ton épargne, tu pourras ignorer cette rentrée/, 'un vrai achat payé avec son épargne : dit, jamais « ignorer les deux »');
+    assert.match(t, /Le même jour, 212,00 € sont arrivés\.[\s\S]*Si cet argent vient d'un autre de tes comptes, il ne comptera pas comme un revenu/, 'un vrai achat payé avec son épargne : dit, jamais « ignorer les deux »');
     assert.strictEqual(app.db.expenses.length, n);
     await fits(m, 'groupe');
     await snap(m, '2-groupe');
@@ -203,37 +204,92 @@ const hint = (o) => (o.ref === 'lina' ? { id: 'g1', name: 'Gîte du printemps', 
     assert.deepStrictEqual([e.amount, e.myShare, e.sharedWith, e.category], [212, 53, 'Gîte du printemps', 'Loisirs']);
     await until(m, () => /ta part 53,00/.test(document.querySelector('#spList [data-k="b:lina"]').innerText.replace(/[\u00a0\u202f]/g, ' ')));
 
-    // l'argent venu de l'épargne pour la payer : une question à lui seul
+    // ---------- l'argent venu d'un autre de ses comptes : proposé, modifiable, et le paiement reste une dépense ----------
     await add(m, 'save').click();
     await until(m, () => document.querySelector('#spPile .sp-card')?.dataset.sp === 'save');
-    assert.match(await text(m), /^C'est ton épargne \?[\s\S]*Le même jour, 212,00 € sont partis[\s\S]*Oui, l'ignorer\s+Non, la noter$/);
-    await card(m).locator('[data-pile-act=both]').click();
-    await state(m, 'save', 'ignored');
-    await state(m, 'lina', 'there');
-
-    // ---------- le même montant entré et sorti le même jour : demandé ----------
-    await add(m, 'out').click();
-    await until(m, () => document.querySelector('#spPile .sp-card')?.dataset.sp === 'out');
     t = await text(m);
-    assert.match(t, /^Juste un transfert entre tes comptes \?[\s\S]*Le même jour, 150,00 € sont arrivés\.[\s\S]*Oui, ignorer les deux\s+Non, l'ajouter$/);
-    await fits(m, 'transfert');
-    await snap(m, '6-transfert');
+    assert.match(t, /^C'est un virement entre tes comptes \?[\s\S]*Le même jour, 212,00 € sont partis[\s\S]*Cortex la notera dans « Virements internes » : ni revenu ni dépense, ton budget ne change pas\.[\s\S]*Oui, entre mes comptes\s+Non, une vraie rentrée$/);
+    assert.match(await card(m).locator('[data-pile-act=inside]').getAttribute('class'), /main/, 'la réponse proposée');
+    await fits(m, 'entre ses comptes');
+    await snap(m, '6-entre-mes-comptes');
     n = app.db.expenses.length;
-    await card(m).locator('[data-pile-act=both]').click();
-    await state(m, 'out', 'ignored');
-    await state(m, 'in', 'ignored');
-    await m.click('#spPile [data-undo]');
-    await state(m, 'out', 'new');
-    await state(m, 'in', 'new');
+    await card(m).locator('[data-pile-act=inside]').click();
+    await state(m, 'save', 'there');
+    assert.deepStrictEqual(app.db.expenses.slice(n).map((x) => [x.amount, x.category]), [[212, INSIDE]]);
+    assert.match(await line(m, 'save'), /Virements internes \+212,00 €$/);
+    await state(m, 'lina', 'there');
+    // « Non » : une rentrée comme une autre, avec la catégorie de la carte ; le paiement du même jour s'ajoute sans question
+    await add(m, 'in').click();
+    await until(m, () => document.querySelector('#spPile .sp-card')?.dataset.sp === 'in');
+    await card(m).locator('[data-main]').click();
+    await state(m, 'in', 'there');
+    assert.strictEqual(app.db.expenses.at(-1).category, 'Revenus');
     await row(m, 'out').click();
     await until(m, () => document.querySelector('#spPile .sp-card')?.dataset.sp === 'out');
-    await card(m).locator('[data-pile-act=both]').click();
-    await state(m, 'in', 'ignored');
+    assert.match(await text(m), /^Tu l'ajoutes à tes dépenses \?/);
+    // une sortie n'est « entre ses comptes » que s'il le dit, dans « Détails »
+    await card(m).locator('.sp-more > summary').click();
+    await card(m).locator('.sp-more [data-pile-act=inside]').click();
+    await state(m, 'out', 'there');
+    assert.strictEqual(app.db.expenses.at(-1).category, INSIDE);
+    // une rentrée que rien ne désigne : la même réponse, dans « Détails »
+    await row(m, 'pay').click();
+    await until(m, () => document.querySelector('#spPile .sp-card')?.dataset.sp === 'pay');
+    await card(m).locator('.sp-more > summary').click();
+    await card(m).locator('.sp-more [data-pile-act=inside]').click();
+    await state(m, 'pay', 'there');
+    assert.strictEqual(app.db.expenses.at(-1).category, INSIDE);
+
+    // ---------- la catégorie, changée sur la ligne ----------
+    const cat = (ref) => m.locator(`#spList [data-ac-cat="b:${ref}"]`);
+    assert.strictEqual(await cat('sub').innerText(), 'Abonnements');
+    n = app.db.expenses.length;
+    await cat('sub').click();
+    assert.strictEqual(await m.evaluate(() => document.activeElement.dataset.acPick), 'b:sub');
+    await snap(m, '8-categorie');
+    for (let i = 0; i < 3 && await m.locator('#spList [data-ac-pick]').count(); i++) await m.keyboard.press('Escape'); // la liste du navigateur se ferme d'abord
+    assert.strictEqual(await cat('sub').innerText(), 'Abonnements', 'Échap : rien ne change');
+    await cat('sub').click();
+    await m.selectOption('#spList [data-ac-pick="b:sub"]', 'Loisirs');
+    await until(m, () => document.querySelector('#spList [data-ac-cat="b:sub"]')?.innerText === 'Loisirs');
     assert.strictEqual(app.db.expenses.length, n, 'rien n\'est parti');
-    // ignorée, puis remise
-    await row(m, 'in').click();
-    await m.click('#spSeen [data-ac-do=unignore]');
-    await state(m, 'in', 'new');
+    await row(m, 'sub').click();
+    await until(m, () => document.querySelector('#spPile .sp-card')?.dataset.sp === 'sub');
+    assert.match(await text(m), /Catégorie choisie par toi/);
+    assert.strictEqual(await card(m).locator('[name=category]').inputValue(), 'Loisirs');
+
+    // ---------- les filtres : le mois et la catégorie ----------
+    await m.selectOption('#acFilters [data-ac-f=cat]', 'Alimentation');
+    assert.deepStrictEqual(await m.locator('#spList [data-k]').evaluateAll((l) => l.map((x) => x.dataset.k)), ['b:t1', 'b:t2', 'b:t3']);
+    assert.match(plain(await m.innerText('#spList .ac-total')), /^3 opérations, 77,00 € sortis$/);
+    await fits(m, 'filtres');
+    await snap(m, '7-filtres');
+    const months = await m.locator('#acFilters [data-ac-f=mon] option').evaluateAll((l) => l.map((x) => x.value));
+    await m.selectOption('#acFilters [data-ac-f=mon]', months[1]);
+    assert.ok((await m.locator('#spList [data-k]').count()) <= 3);
+    await m.click('#acFilters [data-ac-f=clear]');
+    assert.strictEqual(await m.locator('#spList [data-k^="b:"]').count(), 15);
+
+    // ---------- « Relire » : ce qu'il en reste, ce qui arrive, la limite ----------
+    assert.match(plain(await m.innerText('#acRead')), /^Compte lu à \d+ h \d\d\s+Relié jusqu'au \d+(er)? [a-zéû]+( \d{4})?\s+Relire\s+encore 2$/);
+    bank.more = [op('SORBIER', 6.2, ymd(0), { ref: 'sorbier' })];
+    await m.click('#acRead [data-ac-read]');
+    await state(m, 'sorbier', 'new');
+    await until(m, () => /encore 1/.test(document.querySelector('#acRead').innerText));
+    await m.click('#acRead [data-ac-read]');
+    await until(m, () => /maximum de ta banque/.test(document.querySelector('#acRead').innerText));
+    assert.strictEqual(await m.locator('#acRead [data-ac-read]').isDisabled(), true);
+    // la fin de l'accord approche
+    Object.assign(bank, { state: 'renew', until: Date.now() + 5 * 864e5, readsLeft: 1 });
+    await m.click('#spScan');
+    await until(m, () => /L'accord avec ta banque finit le/.test(document.querySelector('#acRead').innerText));
+    await fits(m, 'accord');
+    await snap(m, '9-accord');
+    await m.click('#acRead [data-ac-renew]');
+    await m.waitForSelector('#prefsView:not(.hidden)');
+    await m.evaluate(() => goScreen('spend'));
+    await m.waitForSelector('#spendView:not(.hidden)');
+    Object.assign(bank, { state: 'ok', until: Date.now() + 90 * 864e5 });
 
     // ---------- à comparer ----------
     await m.click('#spendTabs [data-sp-tab=compare]');
@@ -411,8 +467,38 @@ const hint = (o) => (o.ref === 'lina' ? { id: 'g1', name: 'Gîte du printemps', 
       await m.click('#find');
       await m.fill('#acFind', 'kerbo');
       assert.strictEqual(await m.locator('#acList [data-k]').count(), 2);
+      await m.fill('#acFind', '');
+      // les filtres sont avec la recherche : ce qui est montré, le mois, la catégorie
+      await m.selectOption('#acFilters [data-ac-f=show]', 'income');
+      assert.deepStrictEqual(await m.locator('#acList [data-k]').evaluateAll((l) => l.map((x) => x.dataset.k).sort()), ['b:in', 'b:pay', 'b:save']);
+      await m.selectOption('#acFilters [data-ac-f=show]', 'all');
+      await m.selectOption('#acFilters [data-ac-f=cat]', 'Transport');
+      assert.match(plain(await m.innerText('#acList .ac-total')), /^1 opération, 7,80 € sortis$/);
+      await big('filtres');
+      await snap(m, '5-filtres');
       await m.click('#acFindX');
-      assert.strictEqual(await m.locator('#acList [data-k]').count(), 15);
+      assert.strictEqual(await m.locator('#acList [data-k]').count(), 15, 'refermée : tout revient');
+      assert.strictEqual(await m.isVisible('#acFilters'), false);
+      // la catégorie, sur la ligne
+      await m.click('#acList [data-ac-cat="b:sub"]');
+      await m.selectOption('#acList [data-ac-pick="b:sub"]', 'Loisirs');
+      await until(m, () => document.querySelector('#acList [data-ac-cat="b:sub"]')?.innerText === 'Loisirs');
+      // l'argent venu d'un autre de ses comptes
+      await add2('in').click();
+      await shows('in');
+      assert.match(plain(await m.innerText('#spPile .sp-card')), /^C'est un virement entre tes comptes \?[\s\S]*Oui, entre mes comptes/);
+      await big('entre ses comptes');
+      await snap(m, '6-entre-mes-comptes');
+      await m.click('#spPile [data-pile-act=inside]');
+      await until(m, () => /Livret Invente : notée/.test(document.querySelector('#spPile [data-said]').textContent));
+      assert.strictEqual(app.db.expenses.at(-1).category, INSIDE);
+      await m.click('#pendBack');
+      await is('in', 'there');
+      // « Relire »
+      bank.more = [op('SORBIER', 6.2, ymd(0), { ref: 'sorbier' })];
+      await m.click('#acRead [data-ac-read]');
+      await is('sorbier', 'new');
+      await until(m, () => /encore 1/.test(document.querySelector('#acRead').innerText));
       // les deux autres onglets
       await m.click('#acTabGroups');
       await m.locator('#acGroups .gp').getByRole('button', { name: 'Nouveau groupe' }).waitFor();

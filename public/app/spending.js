@@ -187,6 +187,8 @@ function drawSpendList() {
   const all = spendWaits();
   const rows = [...all, ...spendState.done.values()].filter((it) => !bankOn() || it.key[0] !== 'b').filter(moneyState.q ? (it) => window.CortexAccount.finder(moneyState.q)({ name: it.name, memo: '', category: it.card?.category || '', amount: it.amount ?? 0 }) : () => true).sort(byLine);
   drawTabs(bankOn() ? acOthers(all) : all);
+  $('#acBar').classList.toggle('hidden', !bankOn() || !acBarOn());
+  acTools.draw(bankOn() ? bankState.data : null, acRows());
   let group = null;
   let html = '';
   for (const it of rows) {

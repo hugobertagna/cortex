@@ -53,6 +53,14 @@ function moneyEvent() {
   if (moneyState.tab !== 'account') MONEY[moneyState.tab].draw($(MONEY[moneyState.tab].panel), {});
 }
 
+// ---------- les filtres, « Relire », la catégorie d'une ligne (tools de public/spend-account.js) ----------
+const acTools = window.CortexAccount.tools({
+  list: $('#spList'), filters: $('#acFilters'), read: $('#acRead'), post: (p, body) => spendPost(p, body), say: (e) => sayFr(e), toast: (t) => toast(t, 4000),
+  draw: () => drawSpend(), older: () => spendOlder(), reload: () => bankBlock(), renew: () => openPrefs('money'),
+  form: (ref) => $$('#spPile .sp-card').find((x) => x.dataset.sp === ref),
+});
+const acBarOn = () => spendState.tab !== 'else' && spendState.tab !== 'again';
+
 // ---------- chercher ----------
 // Ctrl+P sur « Mon compte » : sa case d'abord ; une seconde fois, toute la recherche de Cortex
 function findInAccount() {
@@ -99,16 +107,17 @@ function acList(rows, all, { othersHtml, folds, ignored }) {
   const show = spendState.tab;
   if (show === 'else') return (othersHtml || '<p class="sorts-none">Rien d\'autre à regarder.</p>') + folds + ignored;
   const { q } = moneyState;
-  const { html, shown } = A.listHtml(rows, d, { show, q, sending: moneyState.sending });
+  const { f } = acTools;
+  const { html, total } = A.listHtml(rows, d, { show, q, ...f, sending: moneyState.sending });
   const more = (n) => (n ? `<button type="button" class="c-b sorts-more" data-sp-do="older">Plus anciennes (${n})</button>` : '');
-  if (q) return `<p class="c-sr" role="status">${shown} opération${shown > 1 ? 's' : ''}</p>${html || `<p class="sorts-none">${esc(A.nothing(show, q))}</p>`}${othersHtml}${more(d.oldRows)}`;
+  if (!d.shut && (q || f.mon || f.cat)) return `${total}${html || `<p class="sorts-none">${esc(A.nothing(show, q, f))}</p>`}${f.mon || f.cat ? '' : othersHtml}${more(d.oldRows)}`;
   if (d.shut) return `<div class="c-void">${icon('lock')}<b>Ta banque est verrouillée</b><p>Tape ton mot de passe Cortex pour revoir ton compte.</p><button type="button" class="c-b main" data-sp-do="accounts">Déverrouiller</button></div>${others.length ? acElse(others.length) : ''}`;
   const top = show === 'all' ? (others.length ? acElse(others.length) : '') + window.CortexBankCards.looseHtml(d, $('#spList')) : '';
   return `${top}${html || `<p class="sorts-none">${esc(A.nothing(show, ''))}</p>`}${more(d.oldRows)}`;
 }
 const acElse = (n) => `<button type="button" class="ac-else" data-sp-tab-go="else"><span class="c-grow">${n > 1 ? `${n} autres dépenses` : 'Une autre dépense'} à regarder, ${n > 1 ? 'vues' : 'vue'} dans Tricount ou tes mails</span>${icon('right')}</button>`;
 // « Ajouter » est sur l'arrêt de tabulation de sa ligne
-function acStops() { for (const b of $$('#spList .ac-add')) b.tabIndex = b.previousElementSibling.tabIndex; }
+function acStops() { for (const b of $$('#spList :is(.ac-add, button.ac-cat)')) b.tabIndex = b.parentElement.firstElementChild.tabIndex; }
 $('#spList').addEventListener('focusin', acStops);
 
 // ---------- « Ajouter » depuis une ligne ----------

@@ -1,6 +1,6 @@
 // « Mon compte » (écran Argent du PC, public/app/account.js, et du téléphone, public/m/account.js) : toutes les opérations
 // de la banque par jour, chacune avec ce qu'elle est (`rows` de lib/bank-box.js) : déjà dans tes dépenses, à ajouter, à
-// comparer, rentrée, ignorée, pas vérifiée. Du HTML seulement, aucun appel ; partagé avec les tests par require. Un libellé
+// comparer, rentrée, ignorée, pas vérifiée. Aussi les filtres, « Relire » et la catégorie changée sur la ligne (tools) ; partagé avec les tests par require. Un libellé
 // de banque est le texte d'un tiers : tout est échappé. Styles : public/css/account.css.
 (function (root) {
   'use strict';
@@ -44,18 +44,21 @@
     return (r) => (sum && r.amount.toFixed(2).startsWith(n)) || words.every((w) => fold(`${r.name} ${r.memo} ${r.category}`).includes(w));
   }
 
+  // mise de côté, et pourquoi : la ligne, puis la phrase
+  const ASIDE = { inside: ['Virement entre tes comptes', 'Ni revenu ni dépense : elle ne compte pas dans ton budget.'], refund: ['Remboursement déjà compté', 'Ta dépense ne compte que ta part. Le noter aussi compterait cet argent deux fois.'] };
   // ---------- une ligne ----------
   /** Ce que dit la ligne sous le nom : { text, icon } ; card : sa carte, si elle attend une réponse */
   function subOf(r, card) {
     const cat = r.category;
     if (r.state === 'there') return { icon: 'check', text: [cat || 'Déjà dans tes dépenses', r.expense?.myShare != null ? `ta part ${euro(r.expense.myShare)}` : ''].filter(Boolean).join(', ') };
     if (r.state === 'gone') return { text: 'Retirée de tes dépenses' };
-    if (r.state === 'ignored') return { text: 'Ignorée' };
+    if (r.state === 'ignored') return { text: ASIDE[r.why]?.[0] || 'Ignorée' };
     if (r.state === 'used') return { icon: 'check', text: r.usedFor ? `Comptée dans ta part de « ${r.usedFor} »` : 'Comptée dans ta part d\'une dépense' };
     if (r.state === 'unchecked') return { text: 'Pas vérifié' };
     if (r.state === 'unsure') return { text: 'Envoi pas confirmé' };
     if (r.state === 'likely') return { text: 'Déjà dans tes dépenses ?' };
-    if (r.mirror && (r.income || card?.decide === 'mirror')) return { text: r.mirror.back ? 'Même montant rendu le même jour : annulé ?' : `Même montant ${r.mirror.income ? 'reçu' : 'parti'} le même jour : un transfert ?` };
+    if (card?.decide === 'mirror') return { text: 'Même montant rendu le même jour : annulé ?' };
+    if (card?.decide === 'inside') return { text: 'Virement entre tes comptes ?' };
     const h = card?.hint;
     const more = h ? `pour « ${h.name} »${r.income ? ' ?' : ''}` : card?.suggest ? `partagé${card.suggest.with ? ` avec ${card.suggest.with}` : ''} ?` : '';
     return { text: [cat + (card?.decide === 'category' ? ' ?' : ''), more].filter(Boolean).join(', ') };
@@ -66,39 +69,54 @@
     if (r.state === 'likely') return { label: 'Comparer', open: true };
     if (r.state === 'unsure') return { label: 'Réessayer', open: true };
     if (card.decide === 'mirror') return r.income && r.mirror.state === 'new' ? null : { label: 'Regarder', open: true }; // demandé une fois, sur le paiement
+    if (card.decide === 'inside') return { label: 'Regarder', open: true };
     return { label: `${r.income ? 'Noter' : 'Ajouter'}${card.decide ? '…' : ''}`, open: Boolean(card.decide), plus: true };
   }
-  function rowHtml(r, card, { sending = false } = {}) {
+  // la catégorie se change sur la ligne quand c'est la seule chose qu'elle dit
+  const canPick = (r, card) => Boolean(card) && r.state === 'new' && [null, undefined, 'category'].includes(card.decide) && (card.allowed || []).length > 1;
+  function catHtml(r, card, open) {
+    const what = `${r.name}, ${euro(r.amount)}`;
+    if (!open) return `<button type="button" class="ac-cat" data-ac-cat="b:${esc(r.ref)}" tabindex="-1" aria-label="${esc(`Catégorie : ${r.category}. Changer : ${what}`)}"><span>${esc(subOf(r, card).text)}</span>${icon('down')}</button>`;
+    return `<select class="ac-cat" data-ac-pick="b:${esc(r.ref)}" aria-label="${esc(`Catégorie : ${what}`)}">${card.allowed.map((c) => `<option${c === r.category ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select>`;
+  }
+  function rowHtml(r, card, { sending = false, picking = false } = {}) {
     const sub = subOf(r, card);
     const act = actOf(r, card);
     const what = `${r.name}, ${euro(r.amount)}`;
-    return `<div class="ac-row${act ? ' has-act' : ''}${['ignored', 'used', 'gone'].includes(r.state) ? ' off' : ''}"><button type="button" class="ac-ln" data-k="b:${esc(r.ref)}" data-state="${r.state}">`
+    const pick = !sending && canPick(r, card);
+    return `<div class="ac-row${pick ? ' has-cat' : ''}${act ? ' has-act' : ''}${['ignored', 'used', 'gone'].includes(r.state) ? ' off' : ''}"><button type="button" class="ac-ln" data-k="b:${esc(r.ref)}" data-state="${r.state}">`
       + `<span class="ac-dot" style="--t:var(--tint-${tint(r.category || r.name)})" aria-hidden="true">${esc((r.name.replace(/^Virement (?:à|de|d') ?/, '').match(/[\p{L}\d]/u) || ['?'])[0].toUpperCase())}</span>`
       + `<span class="ac-t"><b>${esc(r.name)}</b><small>${sub.icon ? icon(sub.icon) + '<span class="c-sr">Dans tes dépenses : </span>' : ''}<span>${esc(sub.text)}</span></small></span>`
       + `<span class="ac-amt${r.income ? ' in' : ''}">${esc(signed(r))}</span></button>`
-      + (act ? `<button type="button" class="c-b ac-add" data-ac-add="b:${esc(r.ref)}"${act.open ? ' data-ac-open' : ''} tabindex="-1" aria-label="${esc(`${act.label.replace('…', '')} : ${what}`)}"${sending ? ' disabled' : ''}>${sending ? '<span class="c-spin"></span>Envoi' : `${act.plus ? icon('plus') : ''}${act.label}`}</button>` : '') + '</div>';
+      + (act ? `<button type="button" class="c-b ac-add" data-ac-add="b:${esc(r.ref)}"${act.open ? ' data-ac-open' : ''} tabindex="-1" aria-label="${esc(`${act.label.replace('…', '')} : ${what}`)}"${sending ? ' disabled' : ''}>${sending ? '<span class="c-spin"></span>Envoi' : `${act.plus ? icon('plus') : ''}${act.label}`}</button>` : '') + (pick ? catHtml(r, card, picking) : '') + '</div>';
   }
 
   // ---------- la liste ----------
   const cardsOf = (bank) => new Map([...(bank?.cards || []), ...(bank?.likely || []), ...(bank?.income || [])].map((c) => [c.key, c]));
   /** Les lignes, avec ce qui vient d'être fait ici et que le serveur n'a pas encore redit. done : Map(« b:ref » → { state, category }) */
-  const rowsOf = (bank, done = new Map()) => (bank?.rows || []).map((r) => { const d = done.get('b:' + r.ref); return d?.state && TODO.includes(r.state) ? { ...r, ...(d.category ? { category: d.category } : {}), state: d.state } : r; });
+  const rowsOf = (bank, done = new Map()) => (bank?.rows || []).map((r) => { const d = done.get('b:' + r.ref); return d?.state && TODO.includes(r.state) ? { ...r, ...(d.why ? { why: d.why } : {}), ...(d.category ? { category: d.category } : {}), state: d.state } : r; });
   /** Combien attendent dans chaque filtre */
   function counts(rows) { const n = (k) => rows.filter(inShow[k]).length; return { add: n('add'), compare: n('compare'), income: n('income') }; }
   /** → { html, shown } ; sending : Set des clés en cours d'envoi */
-  function listHtml(rows, bank, { show = 'all', q = '', sending = new Set() } = {}) {
+  function listHtml(rows, bank, { show = 'all', q = '', cat = '', mon = '', pick = null, sending = new Set() } = {}) {
     const cards = cardsOf(bank);
-    const seen = rows.filter(q ? finder(q) : inShow[show] || inShow.all);
+    const seen = rows.filter(q ? finder(q) : inShow[show] || inShow.all).filter((r) => (!cat || r.category === cat) && (!mon || r.date.slice(0, 7) === mon));
     let html = '';
     let day = null;
     for (const r of seen) {
       if (r.date !== day) { html += `${day ? '</div>' : ''}<div class="ac-day" role="group" aria-label="${esc(dayTitle(r.date, null))}"><h3 class="ac-dt">${esc(dayTitle(r.date, day))}</h3>`; day = r.date; }
-      html += rowHtml(r, cards.get(r.ref), { sending: sending.has('b:' + r.ref) });
+      html += rowHtml(r, cards.get(r.ref), { sending: sending.has('b:' + r.ref), picking: pick === 'b:' + r.ref });
     }
-    return { html: html && html + '</div>', shown: seen.length };
+    return { html: html && html + '</div>', shown: seen.length, total: q || cat || mon ? totalHtml(seen) : '' };
+  }
+  /** Ce que font ensemble les lignes cherchées ou filtrées */
+  function totalHtml(list) {
+    const sum = (income) => list.filter((r) => r.income === income).reduce((n, r) => n + Math.round(r.amount * 100), 0) / 100;
+    const [out, got] = [sum(false), sum(true)];
+    return `<p class="ac-total" role="status">${list.length} opération${list.length > 1 ? 's' : ''}${out ? `, <b>${esc(euro(out))}</b> sortis` : ''}${got ? `, <b>${esc(euro(got))}</b> reçus` : ''}</p>`;
   }
   const NOTHING = { add: 'Plus rien à ajouter.', compare: 'Rien à comparer.', income: 'Aucune rentrée à noter.', all: 'Aucune opération pour l\'instant.' };
-  const nothing = (show, q) => (q ? `Aucune opération pour « ${q} ».` : NOTHING[show] || NOTHING.all);
+  const nothing = (show, q, f = null) => (f?.cat || f?.mon ? 'Aucune opération avec ces filtres.' : q ? `Aucune opération pour « ${q} ».` : NOTHING[show] || NOTHING.all);
 
   // ---------- une opération qui n'attend pas de réponse ----------
   /** url : l'adresse de Mes Dépenses ; money : l'onglet « Dépenses » existe ; todo : combien de cartes attendent ; off : l'appli n'est pas branchée ;
@@ -106,17 +124,18 @@
   function seenHtml(r, { url = '', money = false, todo = 0, off = false, phone = false } = {}) {
     const see = money ? `<button type="button" class="c-b" data-ac-month="${esc((r.expense?.date || r.date).slice(0, 7))}">Voir dans Dépenses</button>`
       : url ? `<a class="c-b" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${icon('link')}Ouvrir Mes Dépenses</a>` : '';
+    const mail = r.mail ? `<button type="button" class="c-b text" data-note="${esc(r.mail.id)}" title="${esc(r.mail.subject)}">Voir le mail</button>` : '';
     const e = r.expense;
     const [mark, title, text, act] = {
       there: ['check', r.income ? 'Notée dans tes dépenses' : 'Dans tes dépenses', [r.category && `Catégorie : ${r.category}.`, e?.myShare != null && `Ta part : ${euro(e.myShare)}${e.sharedWith ? `, avec ${e.sharedWith}` : ''}.`, e && e.date !== r.date && `Datée du ${dayFr(e.date)}.`].filter(Boolean).join(' '), see],
       gone: ['warn', 'Retirée de tes dépenses', 'Elle y était, elle n\'y est plus. Supprimée exprès ? Rien à faire.', '<button type="button" class="c-b main" data-ac-do="again">La proposer de nouveau</button>'],
-      ignored: ['x', 'Ignorée', 'Elle ne compte pas dans tes dépenses.', '<button type="button" class="c-b main" data-ac-do="unignore">La remettre à ajouter</button>'],
+      ignored: [r.why ? 'check' : 'x', ...(ASIDE[r.why] || ['Ignorée', 'Elle ne compte pas dans tes dépenses.']), '<button type="button" class="c-b main" data-ac-do="unignore">La remettre à ajouter</button>'],
       used: ['check', 'Déjà comptée', `Cet argent réduit ta part${r.usedFor ? ` de « ${r.usedFor} »` : ' d\'une dépense'}. Il ne compte pas aussi comme une rentrée.`, ''],
       unchecked: off ? ['warn', 'Pas vérifié', 'Mes Dépenses n\'est pas branché. Cortex ne sait pas si cette opération y est déjà.', phone ? '' : '<button type="button" class="c-b main" data-sp-do="accounts">Brancher Mes Dépenses</button>'] : ['warn', 'Pas vérifié', 'Cortex n\'a pas pu lire Mes Dépenses. Il ne sait pas si cette opération y est déjà.', '<button type="button" class="c-b main" data-sp-do="retry">Réessayer</button>'],
     }[r.state] || ['clock', 'Un instant…', '', ''];
     return `<div class="c-card ac-seen" data-ac-seen="${esc(r.ref)}"><span class="c-amount">${esc(signed(r))}</span><div><b class="sp-name">${esc(r.name)}</b><div class="sp-day">${esc([r.memo, dayFr(r.date)].filter(Boolean).join(', '))}</div></div>
       <div class="sp-proof${mark === 'check' ? '' : ' no'}">${icon(mark)}<div><b>${esc(title)}</b>${text ? `<small>${esc(text)}</small>` : ''}</div></div><div data-ac-say role="alert"></div>
-      ${act || todo ? `<div class="ac-acts">${act}${todo ? `<button type="button" class="c-b text" data-ac-do="back">${todo > 1 ? `Voir les ${todo} qui attendent` : 'Voir celle qui attend'}</button>` : ''}</div>` : ''}</div>`;
+      ${act || mail || todo ? `<div class="ac-acts">${act}${mail}${todo ? `<button type="button" class="c-b text" data-ac-do="back">${todo > 1 ? `Voir les ${todo} qui attendent` : 'Voir celle qui attend'}</button>` : ''}</div>` : ''}</div>`;
   }
 
   // ---------- le mois ----------
@@ -129,7 +148,102 @@
   /** Les paiements de ce mois que le total ne compte pas encore */
   const waitingIn = (rows, month) => rows.filter((r) => inShow.add(r) && r.date.slice(0, 7) === month).length;
 
-  const api = { SHOWS, TODO, tint, dayTitle, dayFr, monthName, shiftMonth, hourFr, signed, finder, subOf, actOf, rowHtml, rowsOf, cardsOf, counts, listHtml, nothing, seenHtml, spentIn, waitingIn };
+  // ---------- les filtres, la dernière lecture et la catégorie d'une ligne : les mêmes sur le PC et le téléphone ----------
+  // show : ce qui est montré, quand l'écran n'a pas ses propres onglets pour ça (le téléphone)
+  function filtersHtml(rows, f, older, show = null) {
+    const opt = (v, t, on) => `<option value="${esc(v)}"${v === on ? ' selected' : ''}>${esc(t)}</option>`;
+    const mons = [...new Set([...rows.map((r) => r.date.slice(0, 7)), f.mon].filter(Boolean))].sort().reverse();
+    const cats = [...new Set([...rows.map((r) => r.category), f.cat].filter(Boolean))].sort((a, b) => a.localeCompare(b, 'fr'));
+    if (mons.length < 2 && cats.length < 2 && !older) return '';
+    const n = counts(rows);
+    return (show ? `<select class="ac-sel" data-ac-f="show" aria-label="Montrer">${['all', 'add', 'compare', 'income'].map((k) => opt(k, n[k] ? `${SHOWS[k]} (${n[k]})` : SHOWS[k], show)).join('')}</select>` : '')
+      + `<select class="ac-sel" data-ac-f="mon" aria-label="Mois">${opt('', 'Tous les mois', f.mon)}${mons.map((m) => opt(m, monthName(m), f.mon)).join('')}${older ? '<option value="older">Plus anciens…</option>' : ''}</select>`
+      + `<select class="ac-sel" data-ac-f="cat" aria-label="Catégorie">${opt('', 'Toutes les catégories', f.cat)}${cats.map((c) => opt(c, c, f.cat)).join('')}</select>`
+      + (f.mon || f.cat || (show && show !== 'all') ? `<button type="button" class="c-ib" data-ac-f="clear" title="Enlever les filtres" aria-label="Enlever les filtres">${icon('x')}</button>` : '');
+  }
+  function whenRead(t, now = new Date()) {
+    const d = new Date(t);
+    const ymd = (x) => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
+    return ymd(d) === ymd(now) ? `à ${hourFr(t)}` : `le ${dayFr(ymd(d))} à ${hourFr(t)}`;
+  }
+  /** « Compte lu à 14 h 05 », « Relire » avec ce qu'il en reste, la fin de l'accord. read : `read` de lib/bank-box.js */
+  function readHtml(read, { busy = false } = {}) {
+    if (!read || (!read.at && read.left == null)) return '';
+    const { at, left, until, renew } = read;
+    const over = until && until <= Date.now();
+    const end = until ? new Date(until) : null;
+    const day = end && dayFr(`${end.getFullYear()}-${end.getMonth() + 1}-${end.getDate()}`);
+    return `<span class="ac-when">${at ? `Compte lu ${whenRead(at)}` : 'Compte pas encore lu'}${end && !renew && !over ? `<small>Relié jusqu'au ${esc(day)}</small>` : ''}${left === 0 && !over ? '<small>Déjà quatre lectures en 24 heures, le maximum de ta banque</small>' : ''}</span>`
+      + (over ? '' : `<button type="button" class="c-b" data-ac-read${busy || left === 0 ? ' disabled' : ''}>${busy ? '<span class="c-spin"></span>Lecture…' : `Relire${left > 0 ? ` <small>encore ${left}</small>` : ''}`}</button>`)
+      + (renew ? `<div class="ac-end">${icon('clock')}<span class="c-grow">L'accord avec ta banque finit le ${esc(day)}</span><button type="button" class="c-b main" data-ac-renew>Renouveler</button></div>` : '');
+  }
+  /** h : { list, filters, read (éléments), post, say, toast, draw(), older(), reload(), renew(), show(k) → ce qui est montré (sans onglets), form(clé) → la carte de cette opération, si elle est à l'écran }
+   *  → { f: { mon, cat, pick }, draw(bank, rows), clear() } */
+  function tools(h) {
+    const f = { mon: '', cat: '', pick: null };
+    let busy = false;
+    const put = (el, html) => {
+      if (el.dataset.was === html) return;
+      const at = el.contains(el.ownerDocument.activeElement) ? el.ownerDocument.activeElement.dataset : null;
+      el.dataset.was = html;
+      el.innerHTML = html;
+      if (at) (el.querySelector(at.acF ? `[data-ac-f="${at.acF}"]` : 'button:not(:disabled)') || el.querySelector('select'))?.focus({ preventScroll: true });
+    };
+    const clear = () => { f.mon = ''; f.cat = ''; h.show?.('all'); };
+    h.filters.addEventListener('change', (e) => {
+      const { acF } = e.target.dataset;
+      if (!acF) return;
+      if (e.target.value === 'older') { e.target.value = f.mon; h.older(); return; }
+      if (acF === 'show') h.show(e.target.value); else f[acF] = e.target.value;
+      h.draw();
+    });
+    h.filters.addEventListener('click', (e) => { if (e.target.closest('[data-ac-f="clear"]')) { clear(); h.draw(); h.filters.querySelector('select')?.focus(); } });
+    h.read.addEventListener('click', async (e) => {
+      if (e.target.closest('[data-ac-renew]')) { h.renew(); return; }
+      if (!e.target.closest('[data-ac-read]') || busy) return;
+      busy = true;
+      h.draw();
+      try { await h.post('/api/bank/read', {}); h.toast('Compte relu'); } catch (err) { h.toast(h.say(err)); } // la limite dit quand réessayer
+      busy = false;
+      await h.reload();
+      h.draw();
+    });
+    // la catégorie : le bouton devient la liste de choix, à la même place
+    const rowOf = (key) => [...h.list.querySelectorAll('[data-k]')].find((x) => x.dataset.k === key);
+    h.list.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-ac-cat]');
+      if (!b) return;
+      f.pick = b.dataset.acCat;
+      h.draw();
+      const s = h.list.querySelector('[data-ac-pick]');
+      s?.focus({ preventScroll: true });
+      try { s?.showPicker(); } catch { /* ouverte au toucher suivant */ }
+    });
+    const shut = (key) => { if (f.pick !== key) return; f.pick = null; h.draw(); };
+    h.list.addEventListener('change', async (e) => {
+      const key = e.target.dataset.acPick;
+      if (!key) return;
+      const category = e.target.value;
+      e.target.disabled = true;
+      try {
+        await h.post('/api/bank-cards/category', { key: key.slice(2), category });
+        const field = h.form(key.slice(2))?.elements.category; // sa carte est à l'écran : elle dit la même chose
+        if (field) { field.value = category; field.dispatchEvent(new Event('change', { bubbles: true })); }
+        await h.reload();
+      } catch (err) { h.toast(h.say(err)); }
+      shut(key);
+      rowOf(key)?.focus({ preventScroll: true });
+    });
+    h.list.addEventListener('keydown', (e) => { const key = e.target.dataset.acPick; if (key && e.key === 'Escape') { e.stopPropagation(); shut(key); rowOf(key)?.focus({ preventScroll: true }); } });
+    h.list.addEventListener('focusout', (e) => { const key = e.target.dataset.acPick; if (key && e.target.isConnected && !e.target.disabled) setTimeout(() => { if (h.list.ownerDocument.activeElement !== e.target) shut(key); }, 0); });
+    return { f, clear, draw(bank, rows) {
+      const on = Boolean(bank) && !bank.shut;
+      put(h.filters, on ? filtersHtml(rows, f, bank.oldRows, h.show?.()) : '');
+      put(h.read, on ? readHtml(bank.read, { busy }) : '');
+    } };
+  }
+
+  const api = { SHOWS, TODO, tint, dayTitle, dayFr, monthName, shiftMonth, hourFr, signed, finder, subOf, actOf, rowHtml, rowsOf, cardsOf, counts, listHtml, nothing, seenHtml, spentIn, waitingIn, readHtml, tools };
   if (node) module.exports = api;
   else root.CortexAccount = api;
 })(typeof window !== 'undefined' ? window : globalThis);
