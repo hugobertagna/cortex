@@ -289,9 +289,10 @@ async function showCard(a) {
   }
   try { const r = await api('/api/actions?chat=' + encodeURIComponent(a.chatId)); if (aiState.chatId === a.chatId) { aiActions = r.actions || []; renderActions(); } } catch (e) { toastError(e); }
   closeChats();
-  const card = $(`#aiActions [data-aid="${CSS.escape(a.id)}"]`);
+  aiCards.pile?.go('a:' + a.id);
+  const card = $('#aiActions .c-card');
   card?.scrollIntoView({ block: 'nearest' });
-  card?.querySelector('button, input, textarea')?.focus();
+  card?.focus();
 }
 
 // ---------- Réglages : le menu des fenêtres d'aujourd'hui, et son point rouge ----------

@@ -527,35 +527,38 @@
       <!-- AI chat: answers from the vault -->
       <div id="rpAI" class="rp-ai hidden">
         <div class="ai-head">
-          <h2 class="ai-title">Assistant</h2>
-          <span id="aiEngine" class="ai-engine"></span>
-          <button id="aiProfile" class="head-btn" title="Mon profil : ce que l'assistant sait de moi (note Moi)"><svg viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.6"/><path d="M5 19.5c1.2-3.4 4-5 7-5s5.8 1.6 7 5"/></svg></button>
-          <button id="aiConvs" class="head-btn" title="Conversations : rouvrir ou chercher un échange" aria-label="Conversations" aria-expanded="false" aria-controls="aiChats"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4.5v3.3h3.3M12 8v4.2l2.8 1.8"/></svg></button>
-          <button id="aiNew" class="head-btn" title="Nouvelle conversation">＋</button>
-          <button id="aiSettings" class="head-btn" title="Réglages de l'assistant : compte, web, ce qu'il apprend" aria-label="Réglages de l'assistant"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5"/></svg></button>
-          <button type="button" class="head-btn" data-panel-close title="Fermer l'assistant (Échap)" aria-label="Fermer l'assistant"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg></button>
+          <button type="button" id="aiSetupBack" class="c-ib hidden" title="Revenir à la conversation" aria-label="Revenir à la conversation"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6.5 9 12l5.5 5.5"/></svg></button>
+          <h2 id="aiTitle" class="ai-title">Assistant</h2>
+          <button type="button" id="aiConvs" class="c-ib" title="Conversations : rouvrir ou chercher un échange" aria-label="Conversations" aria-expanded="false" aria-controls="aiChats"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4.5l3 2"/></svg></button>
+          <button type="button" id="aiNew" class="c-ib" title="Nouvelle conversation" aria-label="Nouvelle conversation"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 19.5l1.2-4.3L15.6 5.3a1.5 1.5 0 0 1 2.1 0l1 1a1.5 1.5 0 0 1 0 2.1l-9.9 9.9z"/></svg></button>
+          <button type="button" class="c-ib" data-panel-close title="Fermer l'assistant (Échap)" aria-label="Fermer l'assistant"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg></button>
         </div>
         <div id="aiChats" class="ai-chats hidden" role="region" aria-label="Conversations">
           <div class="ai-chats-head">
-            <input id="aiChatsQ" type="search" placeholder="Chercher dans mes conversations" aria-label="Chercher dans mes conversations" autocomplete="off">
-            <button id="aiChatsClose" class="head-btn" title="Revenir à la conversation" aria-label="Fermer la liste">✕</button>
+            <input id="aiChatsQ" class="c-in" type="search" placeholder="Chercher dans mes conversations" aria-label="Chercher dans mes conversations" autocomplete="off">
+            <button type="button" id="aiChatsClose" class="c-b text">Fermer</button>
           </div>
           <div id="aiChatsList" class="ai-chats-list"></div>
           <p class="ai-chats-note">Gardées sur ce PC, hors du dossier de notes.</p>
         </div>
-        <div id="aiLog" class="ai-log"></div>
+        <div id="aiFlow" class="ai-flow">
+          <div id="aiLog" class="ai-log" role="log" aria-live="polite" aria-label="Conversation"></div>
+          <div id="aiMore"></div>
+          <div id="aiAll" class="ai-all hidden"></div>
+          <div id="aiActions"></div>
+          <div id="aiSense" class="sense-card ai-sense hidden" aria-live="polite"></div>
+        </div>
         <div id="aiSetup" class="ai-setup hidden">
-          <div class="ai-setup-star"></div>
-          <b>Brancher Claude sur ton cerveau</b>
-          <p>Claude cherche, lit et relie tes notes pour répondre, en citant les notes utilisées. Connecte <b class="inline">ton propre compte Claude</b> (Pro, Max ou Team) : la connexion est propre à Cortex et séparée de tout autre Claude Code sur ce PC.</p>
+          <div id="aiIntro"><h3>Brancher Claude sur ton cerveau</h3>
+          <p>Claude cherche, lit et relie tes notes pour répondre, en citant les notes utilisées. Connecte <b>ton propre compte Claude</b> (Pro, Max ou Team) : la connexion est propre à Cortex et séparée de tout autre Claude Code sur ce PC.</p></div>
 
           <div id="aiAccountBox" class="ai-account">
             <div id="aiAccountState" class="ai-account-state"></div>
-            <button id="aiLogin" class="btn-primary ai-login">Se connecter avec Claude</button>
+            <span id="aiEngine" class="ai-engine"></span>
+            <button id="aiLogin" class="c-b main ai-login">Se connecter avec Claude</button>
             <div id="aiLoginHint" class="ai-hint">La connexion s'ouvre dans le terminal de Cortex : suis le lien dans le navigateur, puis reviens ici.</div>
-            <button id="aiLogout" class="link-btn hidden">Se déconnecter de Claude</button>
+            <button id="aiLogout" class="c-b text hidden">Se déconnecter de Claude</button>
           </div>
-
           <details class="ai-api">
             <summary>Utiliser une clé API à la place</summary>
             <p>Facturé à l'usage sur console.anthropic.com. La clé est chiffrée par le système (Windows) et reste sur ce PC.</p>
@@ -566,6 +569,17 @@
             <button id="aiKeyClear" class="link-btn hidden">Supprimer la clé enregistrée</button>
             <a href="#" id="aiConsole" class="ai-hint">Créer une clé sur console.anthropic.com</a>
           </details>
+          <div id="aiProfileBox" class="ai-me">
+            <h3>Ton profil</h3>
+            <p>Ta note « Moi » dit à l'assistant ce que tu sais faire, tes projets et tes objectifs : il s'en sert pour te répondre. Il propose des ajouts, tu décides.</p>
+            <button type="button" id="aiProfileWait" class="c-b hidden"></button>
+            <div class="ai-me-acts"><button type="button" id="aiProfile" class="c-b">Ouvrir mon profil</button></div>
+            <div id="aiProfileActs" class="ai-me-acts">
+              <button type="button" id="aiProfileTalk" class="c-b" title="L'assistant te pose des questions sur ce qui manque à ton profil et note tes réponses">Compléter mon profil</button>
+              <button type="button" id="aiProfileBrain" class="c-b" title="L'assistant relit tes notes, tes mails, ton agenda et ton Google Drive, et propose ce qu'il y apprend sur toi : tu acceptes ou non chaque ligne">Déduire de mon cerveau</button>
+              <button type="button" id="aiProfileCheck" class="c-b" title="Claude relit ton profil et ses fiches : doublons, contradictions, lignes dépassées. Il propose chaque correction, tu acceptes ou non.">Vérifier mon profil</button>
+            </div>
+          </div>
           <details class="ai-api" id="aiWebBox">
             <summary>Recherche web</summary>
             <label class="ai-web-toggle"><input type="checkbox" id="aiWebOn"> L'assistant peut chercher sur le web (compte Claude)</label>
@@ -603,22 +617,20 @@
             <div id="aiLearnBar" class="learn-bar hidden"><i></i></div>
             <details id="aiLearnReadBox" class="ai-deduce-read"><summary>Voir les documents déjà lus</summary><div id="aiLearnRead" class="ai-journal"></div></details>
           </details>
-          <div id="aiSetupMsg" class="ai-setup-msg"></div>
+          <div id="aiSetupMsg" class="ai-setup-msg" role="status"></div>
         </div>
-        <div id="aiSort" class="ai-psugg ai-sort hidden" aria-live="polite"></div>
-        <div id="aiProfileSugg" class="ai-psugg hidden" aria-live="polite"></div>
-        <div id="aiMailSugg" class="ai-psugg hidden" aria-live="polite"></div>
-        <div id="aiActions" class="ai-psugg hidden" aria-live="polite"></div>
-        <div id="aiSense" class="sense-card ai-sense hidden" aria-live="polite"></div>
         <div class="ai-compose" id="aiCompose">
           <div id="aiCtx" class="ai-ctx"></div>
           <div class="ai-input-wrap">
-            <textarea id="aiInput" rows="1" placeholder="Pose une question à tes notes…"></textarea>
-            <button id="aiSend" class="ai-send" title="Envoyer (Entrée)"><svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
-          </div>
-          <div class="ai-foot">
-            <button id="aiModelBtn" class="ai-model-btn" title="Choisir le modèle et l'effort" aria-haspopup="menu" aria-expanded="false"><span id="aiModelName"></span><span id="aiEffortName" class="ai-model-effort"></span><svg viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/></svg></button>
-            <div id="aiModelMenu" class="ai-model-menu hidden" role="menu"></div>
+            <textarea id="aiInput" rows="1" placeholder="Demande à l'assistant" aria-label="Ta question"></textarea>
+            <div class="ai-foot">
+              <button type="button" id="aiClip" class="c-ib" title="Joindre la note ou le mail ouvert" aria-label="Joindre la note ou le mail ouvert" aria-pressed="true" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 11.6l-7.4 7.4a4.6 4.6 0 0 1-6.5-6.5l7.8-7.8a3 3 0 0 1 4.3 4.3l-7.8 7.8a1.5 1.5 0 0 1-2.2-2.2l7.1-7.1"/></svg></button>
+              <button type="button" id="aiModelBtn" class="ai-model-btn" title="Choisir le modèle et l'effort" aria-haspopup="menu" aria-expanded="false"><span id="aiModelName"></span><span id="aiEffortName" class="ai-model-effort"></span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 9.5 12 15l5.5-5.5"/></svg></button>
+              <button type="button" id="aiSettings" class="c-ib" title="Réglages de l'assistant : compte, web, ce qu'il apprend, ton profil" aria-label="Réglages de l'assistant"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7.5h9M17 7.5h3M4 16.5h3M11 16.5h9M15 5v5M9 14v5"/></svg></button>
+              <span class="c-grow"></span>
+              <button type="button" id="aiSend" class="ai-send" title="Envoyer (Entrée)" aria-label="Envoyer"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+              <div id="aiModelMenu" class="ai-model-menu hidden" role="menu"></div>
+            </div>
           </div>
         </div>
       </div>

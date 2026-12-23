@@ -108,9 +108,8 @@ assert.strictEqual(noteContent({ title: 'Plan', body: '---\n\n- a' }), '# Plan\n
   assert.match(mcp, /enum: \['mail', 'mail_tidy', 'event', 'event_update', 'event_delete', 'note', 'web_booking', 'site_login'\]/);
   assert.match(mcp, /folder: \{ type: 'string'/);
   // a card the user changed and left is not redrawn when another card changes (its text would be lost)
-  const page = require('./env').pageText('/app/');
-  assert.match(page, /const touched = \(c\) => \[\.\.\.c\.querySelectorAll\('\[data-f\]'\)\]\.some\(\(f\) => f\.value !== f\.defaultValue\)/);
-  assert.match(page, /c\.dataset\.sending \|\| c\.contains\(document\.activeElement\) \|\| touched\(c\)/);
+  const pile = fs.readFileSync(path.join(repo, 'public', 'pile.js'), 'utf8');
+  assert.match(pile, /shown\?\.key === String\(key\(it\)\) && \(touched \|\| shown\.json === JSON\.stringify\(it\)\)/);
 }
 
 (async () => {

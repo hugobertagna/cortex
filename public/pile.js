@@ -47,7 +47,7 @@
       $('[data-undo]').hidden = !undo;
       // not disabled: the focus would be lost at the last card
       for (const [s, off] of [['[data-prev]', at <= 0], ['[data-next]', at >= list.length - 1]]) { $(s).setAttribute('aria-disabled', String(off)); $(s).hidden = !list.length; }
-      pos.hidden = !list.length && (!said || said === hint) && !undo;
+      pos.hidden = list.length < (hint ? 1 : 2) && (!said || said === hint) && !undo; // sans phrase, « 1 sur 1 » ne dit rien
       pile.querySelector('.under').hidden = at >= list.length - 1;
     }
     // come: from = the card had the focus, the new one takes it
@@ -101,6 +101,7 @@
         busy = false;
         mine.removeAttribute('aria-busy');
         for (const b of buttons) b.disabled = false;
+        if (out === false && !list.some((x) => String(key(x)) === String(key(it)))) { draw({ focus: had }); return; } // partie ailleurs entre-temps
         if (err) warn(err.message || 'Rien n\'est parti. Réessaie.');
         if (had && !mine.contains(doc.activeElement)) mine.focus();
         return;

@@ -20,14 +20,13 @@ async function aiStatus() {
   const s = await api('/api/ai/status').catch(() => ({ engine: null, account: {}, api: {} }));
   aiState.configured = Boolean(s.engine);
   aiState.status = s;
-  const plan = s.account?.plan ? ' · ' + s.account.plan.charAt(0).toUpperCase() + s.account.plan.slice(1) : '';
-  $('#aiEngine').textContent = s.engine === 'account' ? 'compte Claude' + plan : s.engine === 'api' ? 'clé API' : '';
+  const plan = s.account?.plan ? ', formule ' + s.account.plan.charAt(0).toUpperCase() + s.account.plan.slice(1) : '';
+  $('#aiEngine').textContent = s.engine === 'account' ? 'Il répond avec ton compte Claude' + plan : s.engine === 'api' ? 'Il répond avec ta clé API' : '';
   renderModelBtn();
   return s;
 }
 async function openAI() {
   await loadProfile();
-  loadMailCards();
   const s = await aiStatus();
   showAISetup(!s.engine);
   renderAiCtx();
@@ -56,6 +55,7 @@ function renderAccountBox() {
     $('#aiLogin').textContent = 'Se connecter avec Claude';
     $('#aiLogin').dataset.mode = 'login';
   }
+  $('#aiLogin').classList.toggle('hidden', Boolean(a.loggedIn && aiState.configured)); // « Revenir à la conversation », in the header
   $('#aiLogout').classList.toggle('hidden', !a.loggedIn);
   $('#aiLoginHint').classList.toggle('hidden', Boolean(a.loggedIn) || !a.installed);
 }
@@ -68,16 +68,24 @@ $('#aiLogout').addEventListener('click', async () => {
   showAISetup(true);
   toast('Compte Claude déconnecté de Cortex');
 });
+// on: its settings, or its set-up while no account is connected: the only thing to do here then
 function showAISetup(on) {
   if (on) closeChats();
+  const ready = Boolean(aiState.configured);
+  $('#rpAI').classList.toggle('setting', on);
+  $('#aiTitle').textContent = on && ready ? 'Réglages de l\'assistant' : 'Assistant';
+  $('#aiSetupBack').classList.toggle('hidden', !on || !ready);
+  for (const id of ['#aiConvs', '#aiNew']) $(id).classList.toggle('hidden', on);
+  $('#aiIntro').classList.toggle('hidden', ready);
   $('#aiSetup').classList.toggle('hidden', !on);
-  $('#aiLog').classList.toggle('hidden', on);
+  $('#aiFlow').classList.toggle('hidden', on);
   $('#aiCompose').classList.toggle('hidden', on);
   renderAiSense(); // offered once the assistant is connected, not during its set-up
   if (!on) { clearInterval(aiState.poll); return; }
   $('#aiSetupMsg').textContent = '';
   $('#aiSetupMsg').className = 'ai-setup-msg';
   renderAccountBox();
+  renderProfileBox();
   const browserMode = !desktop;
   $('.ai-key-row').classList.toggle('hidden', browserMode);
   if (!browserMode) desktop.hasApiKey().then((has) => $('#aiKeyClear').classList.toggle('hidden', !has));
@@ -85,6 +93,26 @@ function showAISetup(on) {
   loadDeduce();
   loadLearn();
 }
+
+// « Ton profil »: the note « Moi », the interview, what the assistant can deduce, its check; what they propose waits in « À valider »
+function renderProfileBox() {
+  $('#aiProfileActs').classList.toggle('hidden', !aiState.configured);
+  $('#aiProfileCheck').hidden = !profileState.filled;
+  const n = profileState.suggestions.length;
+  $('#aiProfileWait').classList.toggle('hidden', !n);
+  $('#aiProfileWait').textContent = n > 1 ? `${n} propositions à valider` : 'Une proposition à valider';
+}
+function closeSetup() {
+  showAISetup(false);
+  if (!$('#aiLog').children.length) renderAiEmpty();
+  $('#aiInput').focus();
+}
+$('#aiSetupBack').addEventListener('click', closeSetup);
+$('#aiProfile').addEventListener('click', () => { if (panelFloats()) setPanel(false); openProfile(); });
+$('#aiProfileTalk').addEventListener('click', () => startInterview());
+$('#aiProfileBrain').addEventListener('click', () => { closeSetup(); askAssistant(PROFILE_PROMPTS.brain); });
+$('#aiProfileCheck').addEventListener('click', (e) => checkMyProfile(e.currentTarget));
+$('#aiProfileWait').addEventListener('click', () => { if (panelFloats()) setPanel(false); goScreen('pending'); });
 
 // ---------- learn from my mails (off by default, one PC): status, trusted senders, journal ----------
 let deduceSt = { enabled: false, running: false, done: 0, total: 0, lastRun: 0, error: null, trusted: [], journal: [] };
@@ -141,7 +169,7 @@ function renderDeduce() {
     : s.running ? `Lecture en cours : ${s.done.toLocaleString('fr-FR')} / ${s.total.toLocaleString('fr-FR')} mails utiles…`
     : s.error ? `Dernier passage : ${s.error}`
       : s.lastRun ? `Dernier passage : ${new Date(s.lastRun).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })} · ${deduceDone(s)}` : (s.enabled ? 'Pas encore lancé' : 'Désactivé');
-  $('#aiDeduceTrusted').innerHTML = s.trusted.map((d) => `<span class="ai-web-site">${esc(d)}<button data-dom="${esc(d)}" title="Retirer">✕</button></span>`).join('') || '<span class="ai-hint">Aucun pour l\'instant.</span>';
+  $('#aiDeduceTrusted').innerHTML = s.trusted.map((d) => `<span class="ai-web-site">${esc(d)}<button type="button" data-dom="${esc(d)}" title="Retirer" aria-label="Retirer ${esc(d)}">${icon('x')}</button></span>`).join('') || '<span class="ai-hint">Aucun pour l\'instant.</span>';
   const j = s.journal || [];
   $('#aiDeduceJournal').innerHTML = j.slice(0, 50).map((e) => `<div class="ai-jline" data-jid="${esc(e.id)}">
     <span class="ai-jwhen">${esc(new Date(e.at).toLocaleDateString('fr-FR'))}</span>
@@ -316,7 +344,7 @@ async function loadWebSettings() {
 }
 function renderWebSettings() {
   $('#aiWebOn').checked = webCfg.enabled;
-  $('#aiWebSites').innerHTML = webCfg.sites.map((s) => `<span class="ai-web-site">${esc(s)}<button data-site="${esc(s)}" title="Retirer ce site">✕</button></span>`).join('') || '<span class="ai-hint">Aucun site : l\'assistant ne lira aucune page.</span>';
+  $('#aiWebSites').innerHTML = webCfg.sites.map((s) => `<span class="ai-web-site">${esc(s)}<button type="button" data-site="${esc(s)}" title="Retirer ce site" aria-label="Retirer ${esc(s)}">${icon('x')}</button></span>`).join('') || '<span class="ai-hint">Aucun site : l\'assistant ne lira aucune page.</span>';
 }
 async function saveWebSettings(next) {
   try { webCfg = await api('/api/web', { method: 'POST', body: next }); renderWebSettings(); } catch (e) { toastError(e); }
@@ -338,7 +366,7 @@ $('#aiWebAdd').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#a
 $('#aiLogin').addEventListener('click', async () => {
   const mode = $('#aiLogin').dataset.mode;
   // back to the conversation on screen (its id is kept: emptied, its next questions would go on in it unseen)
-  if (mode === 'ready') { showAISetup(false); if (!$('#aiLog .ai-msg')) renderAiEmpty(); $('#aiInput').focus(); return; }
+  if (mode === 'ready') { closeSetup(); return; }
   if (mode === 'install') {
     if (desktop) desktop.openExternal('https://claude.ai/download'); else window.open('https://claude.ai/download', '_blank', 'noopener');
     return;
@@ -356,7 +384,7 @@ $('#aiLogin').addEventListener('click', async () => {
     else if (++tries > 100) { clearInterval(aiState.poll); renderAccountBox(); }
   }, 3000);
 });
-$('#aiSettings').addEventListener('click', () => showAISetup($('#aiSetup').classList.contains('hidden')));
+$('#aiSettings').addEventListener('click', () => { showAISetup(true); $('#aiSetupBack').focus(); });
 $('#aiConsole').addEventListener('click', (e) => {
   e.preventDefault();
   if (desktop) desktop.openExternal('https://console.anthropic.com/settings/keys');

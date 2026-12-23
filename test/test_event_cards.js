@@ -14,16 +14,17 @@ const sandbox = { esc, prettyPath: (p) => p, fmtSize: (n) => `${n} o` };
 vm.createContext(sandbox);
 const m = require('./env').phoneText();
 vm.runInContext(`${line(m, 'const TIDY =')}\n${line(m, 'const when =')}\n${grab(m, 'function cardHtml(a, ')}\nthis.phone = cardHtml;`, sandbox);
-const pc = read('app/actions.js');
-vm.runInContext(`${line(pc, 'const TIDY_LABEL')}\n${line(pc, 'const actWhen =')}\n${line(pc, 'const actBlocked =')}\n${grab(pc, 'function actionCard(a)')}\nthis.pc = actionCard;`, sandbox);
+const { cardHtml } = require(path.join(repo, 'public', 'pending-view.js')); // la conversation et « À valider »
+const short = { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' };
+const long = { ...short, weekday: 'long', month: 'long' };
 
 const text = (html) => html.replace(/<[^>]+>/g, ' ').replace(/&#(\d+);/g, (_, n) => String.fromCharCode(n)).replace(/\s+/g, ' ');
 const current = { title: 'Match', start: '2026-12-12T14:00:00.000Z', end: '2026-12-12T16:00:00.000Z', place: 'Gymnase', calendar: 'Sport' };
 const card = { id: 'a1', type: 'event_update', current, end: '2026-12-12T23:00:00.000Z', notes: 'Apporter 50 € en liquide', place: 'Parking du stade' };
-for (const [who, draw] of [['téléphone', sandbox.phone], ['PC', sandbox.pc]]) {
+for (const [who, draw, format] of [['téléphone', sandbox.phone, short], ['PC', (a) => cardHtml({ key: 'a:' + a.id, a }), long]]) {
   const t = text(draw(card));
   assert.match(t, /Fin/, `${who} : la nouvelle fin`);
-  assert.ok(t.includes(new Date(card.end).toLocaleString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })), `${who} : l'heure de fin`);
+  assert.ok(t.includes(new Date(card.end).toLocaleString('fr-FR', format)), `${who} : l'heure de fin`);
   assert.match(t, /Apporter 50 € en liquide/, `${who} : les notes`);
   assert.match(t, /Gymnase .*Parking du stade/, `${who} : l'ancien et le nouveau lieu`);
   assert.ok(!/Titre/.test(t), `${who} : un titre inchangé n'est pas une ligne`);
