@@ -4,7 +4,7 @@
 //    rien ne déborde, tout ce qui se touche fait 44 px, l'action du bas est à l'écran ;
 // 2. les parcours au doigt et le geste Retour ; 3. clavier ouvert, réseau coupé puis revenu, session finie ; 4. la voix.
 // Sauté sans Playwright. CORTEX_TOUR_SCENE filtre les scènes, CORTEX_TOUR_SIZE les tailles ; CORTEX_SHOTS = dossier des captures.
-/* global window, document, innerWidth, innerHeight, getComputedStyle, state, renderActions, history -- dans page.evaluate, côté page */
+/* global window, document, AudioContext, HTMLMediaElement, innerWidth, innerHeight, getComputedStyle, state, renderActions, history -- dans page.evaluate, côté page */
 'use strict';
 const fs = require('fs');
 const path = require('path');
