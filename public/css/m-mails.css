@@ -1,0 +1,50 @@
+/* L'écran Mails du téléphone (public/m/mails.js, public/m/reply.js) : la liste à marge, un mail, sa réponse. Un mail est
+   dessiné par public/mail-view.css ; ici, sans cadre, sur toute la page. */
+#mails { flex: 1; min-height: 0; overflow-y: auto; background: var(--card); border-top: 1px solid var(--st-line); }
+#msearch { position: sticky; top: 0; z-index: 2; padding: 10px 14px; background: var(--card); }
+#mq { width: 100%; min-height: 46px; padding: 0 14px; border: 1px solid var(--line2); border-radius: var(--r-card); background: var(--bg); color: var(--fg); font: inherit; }
+#msay .c-say { margin: 10px 12px; font-size: 15px; } #msay .c-b, #rSay .c-b { display: flex; margin-top: 8px; min-height: 44px; background: var(--card); }
+#mails .c-page { min-height: 100%; padding-bottom: 12px; } #mails .c-sec { padding-top: 16px; font-size: 14px; }
+.ml { min-height: 48px; padding: 10px 16px 10px 0; border-radius: 0; } .ml .w { line-height: 22px; } .ml .w .i { width: 18px; height: 18px; color: var(--accent); }
+.ml .t { font-size: 15.5px; line-height: 22px; } .ml .t > * { display: block; } .ml .t b { display: flex; align-items: center; gap: 8px; font-weight: 650; }
+.ml .t b .i { width: 16px; height: 16px; margin-left: auto; color: var(--muted); } .c-ln.ml .t small { font-size: 14px; line-height: 20px; }
+.ml .found { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; } .ml mark { background: var(--mark); color: inherit; border-radius: 3px; }
+.ml:focus-visible { outline-offset: -3px; } .c-ln .c-sk { margin: 5px 0; } .c-ln .c-sk + .c-sk { width: 60%; }
+#mails .c-void { min-height: 52vh; } .mnext { display: grid; place-items: center; padding: 14px; } .mnext .c-b { min-height: 44px; }
+
+/* ce qu'on vient de faire, au-dessus des onglets */
+#mundo { position: fixed; z-index: 12; left: 12px; right: 12px; bottom: calc(76px + env(safe-area-inset-bottom)); align-items: center; padding: 6px 6px 6px 16px; background: var(--st-well); border: 1px solid var(--line2); box-shadow: 0 6px 20px var(--st-shadow); font-size: 15px; }
+#mundo.bad { border-color: var(--late); } #mundoText { padding: 6px 0; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; } #mundoBack { min-height: 44px; color: var(--accent); font-size: 15px; }
+/* une question à l'assistant sur ce mail */
+.about { flex: none; display: flex; align-items: center; gap: 10px; margin: 6px 12px 0; padding-left: 14px; border-radius: var(--r-card); background: var(--st-well); font-size: 14.5px; } .about > .i { width: 18px; color: var(--accent); }
+
+/* un mail */
+.paper { background: var(--card); }
+.foot { flex: none; display: flex; align-items: center; gap: 8px; padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); background: var(--card); border-top: 1px solid var(--st-line); }
+.foot .c-b { min-height: 50px; font-size: 15.5px; } .foot .main { flex: 1; }
+.mailb { padding: 4px 18px 24px; } #mailTitle { margin: 0 0 16px; font-size: 23px; line-height: 1.22; font-weight: 700; letter-spacing: -.01em; overflow-wrap: anywhere; } #mailTitle:focus { outline: none; /* un titre, pas une commande */ }
+.mailb .mv.mv-phone { padding: 0; border: 0; border-radius: 0; background: none; } .mailb .mv .mv-body { max-width: none; font-size: 16.5px; line-height: 1.58; color: var(--fg-body); }
+#mMore .i { stroke-width: 3.2; } .mailb .mv .mv-labels { display: none; } .mailb .mv :is(.mv-addr, .mv-sub, .mv-when) { font-size: 14px; }
+.mailb .mv .mv-files li { display: flex; align-items: center; gap: 8px; } .mailb .mv-files .i { width: 17px; height: 17px; color: var(--muted); }
+.mwait .c-sk { margin: 14px 0; } .mwait .c-sk:first-child { width: 55%; margin-bottom: 30px; }
+
+.mailb .mv summary { min-height: 44px; display: flex; align-items: center; }
+
+/* les choix d'une feuille */
+.act { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 54px; padding: 6px 2px; border: 0; border-top: 1px solid var(--st-line); border-radius: 0; background: none; color: var(--fg); font: inherit; font-size: 16px; text-align: left; cursor: pointer; }
+.act:first-child { border-top: 0; } .act .i { color: var(--fg2); } .act span { min-width: 0; overflow-wrap: anywhere; } .act small { display: block; color: var(--fg2); font-size: 14px; } .act.bad, .act.bad .i { color: var(--danger); } .act[aria-current] .i { color: var(--accent); }
+.act:disabled { color: var(--muted); } #moreMail .row .c-b { flex: 1; min-height: 50px; font-size: 15.5px; } #moreMail .row .danger { border: 1px solid var(--line2); } .vset .acts p, #mSureText { font-size: 15.5px; }
+
+/* répondre */
+.rscr { display: flex; flex-direction: column; padding-bottom: 0 !important; } .rscr > * { flex: none; }
+#rToLine { min-height: 50px; } #rToLine .mut, #rToLine small { color: var(--fg2); font-size: 14.5px; }
+.rfields { display: grid; gap: 10px; padding: 4px 18px 14px; } .rfields .c-fld { font-size: 14px; } .rfields .c-in { min-height: 46px; font: inherit; font-size: 16px; }
+.rscr > #rBody { flex: 1 0 200px; width: 100%; margin: 0; padding: 16px 18px; border: 0; border-top: 1px solid var(--st-line); border-radius: 0; background: none; color: var(--fg); font: 17px/1.55 var(--sans); resize: none; }
+#rBody:focus-visible { outline: none; box-shadow: inset 0 2px 0 var(--accent); /* un trait au-dessus du texte, pas un cadre */ } #rBody::placeholder, #rAsk::placeholder { color: var(--muted); opacity: 1; } #rBody:read-only { color: var(--fg2); }
+.rpad { padding: 0 14px 10px; } .rpad:empty { display: none; } .rpad .c-say { font-size: 15px; } .known { cursor: pointer; } .known b { overflow-wrap: anywhere; } .known .c-ck { width: 26px; height: 26px; margin: 2px 0; }
+#rFiles .c-chip { min-height: 44px; font-size: 15px; } .rlow { display: flex; padding: 0 8px 6px; } .rlow .c-b { min-height: 44px; font-size: 15px; }
+.askb { display: flex; align-items: center; gap: 4px; margin: 0 12px 12px; padding: 4px 4px 4px 14px; border-radius: 18px; background: var(--st-well); } .askb > .i { color: var(--accent); }
+.askb:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; } #rAsk { flex: 1; min-width: 0; min-height: 46px; border: 0; background: none; color: var(--fg); font: inherit; outline: none; /* le contour est celui de .askb */ }
+.icon.go { border-radius: 13px; background: var(--accent); color: var(--on-accent); } .icon:disabled { opacity: .45; } :is(#rMic, #rAskMic).live { background: var(--accent); color: var(--on-accent); animation: pulse 1.2s infinite; }
+.rcount { flex: 1; display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 50px; font-weight: 600; }
+@media (prefers-reduced-motion: reduce) { :is(#rMic, #rAskMic).live { animation: none; } }

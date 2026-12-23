@@ -33,7 +33,7 @@
 .tab .i { width: 24px; height: 24px; } .tab[aria-current] { color: var(--accent); } .tab[aria-current] .i { fill: var(--accent-dim); }
 .plus { width: 58px; height: 52px; margin: 0 auto; padding: 0; display: grid; place-items: center; border: 0; border-radius: 18px; background: var(--ink); color: var(--on-ink); cursor: pointer; transition: transform var(--t1); } .plus:active { transform: scale(.95); }
 .plus .i { width: 28px; height: 28px; }
-#dadded.show { position: fixed; z-index: 12; left: 12px; right: 12px; bottom: calc(76px + env(safe-area-inset-bottom)); box-shadow: 0 6px 20px var(--st-shadow); }
+#dadded.show { position: fixed; z-index: 46; left: 12px; right: 12px; bottom: calc(76px + env(safe-area-inset-bottom)); box-shadow: 0 6px 20px var(--st-shadow); }
 
 /* une feuille (.vset) ou une page (.page), par-dessus tout ; elles suivent ce que le clavier laisse voir */
 .panel { position: fixed; left: 0; right: 0; top: var(--vvt, 0px); height: var(--vvh, 100dvh); }

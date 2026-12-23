@@ -37,11 +37,10 @@ function itemHtml(r, snippet) {
   return `<button type="button" class="nitem" data-nid="${esc(r.id)}"><b>${esc(r.title || r.id.split('/').pop())}</b><small>${esc(where)}${r.when ? ' · ' + esc(r.when) : ''}</small>${snippet ? `<span>${snippet}</span>` : ''}</button>`;
 }
 // typed: what /api/search finds (notes, PDF, documents, mails, events); empty: the notes changed last
-const onlyMails = () => state.view === 'mails' || nstate.mails;
 async function findNotes() {
   const text = nq.value.trim();
   const { recent } = nstate;
-  const mails = onlyMails();
+  const { mails } = nstate;
   const seq = ++nstate.seq;
   let html;
   let head;
@@ -74,15 +73,7 @@ function showList() {
   $('#nfind').hidden = false;
   drawFrame();
 }
-// en attendant l'écran des mails (C4), « Mails » est cette liste, sur les mails seulement
 function openNotes({ search = false } = {}) {
-  const kind = state.view;
-  if (reading() && nstate.of !== kind) showList();
-  nstate.of = kind;
-  $('#nmails').hidden = $('#ntoday').hidden = $('#nhelp').hidden = kind === 'mails';
-  $('#ntoday').hidden = kind === 'mails';
-  notes.setAttribute('aria-label', kind === 'mails' ? 'Mails' : 'Notes');
-  if (nstate.listOf !== kind) { nstate.listOf = kind; nlist.innerHTML = ''; $('#nhead').textContent = 'Chargement…'; if (nq.value) nq.value = ''; }
   if (search) searchNotes(true);
   if (!reading()) findNotes();
 }
@@ -96,7 +87,6 @@ function searchNotes(on = $('#nsearch').hidden) {
 }
 const listAgain = () => { if (reading()) $('#nback').click(); else $('#nfind').scrollTop = 0; };
 registerScreen('notes', { el: notes, title: 'Notes', box: ['Noter une idée', 'Note rapide, ajoutée à ton journal du jour', 'Ajouter au journal du jour', 'Dicter une note rapide'], search: () => searchNotes(), open: openNotes, again: listAgain });
-registerScreen('mails', { el: notes, title: 'Mails', search: () => searchNotes(), open: openNotes, again: listAgain });
 // a note changed on the PC (or a task ticked): the one being read and the list follow
 function notesChanged(ids) {
   clearTimeout(nstate.live);
@@ -209,7 +199,7 @@ function noteHtml(n) {
   const gone = new Set((n.outgoing || []).filter((o) => !o.id).map((o) => o.target)); // links to a note that does not exist (yet)
   box.querySelectorAll('a[href]').forEach((a) => {
     const href = a.getAttribute('href');
-    if (a.classList.contains('wl')) { if (gone.has(a.dataset.wl)) a.classList.add('miss'); return; }
+    if (a.classList.contains('wl')) { if (gone.has(a.dataset.wl) && !a.dataset.wl.startsWith('Mail/')) a.classList.add('miss'); return; }
     if (/^(https?:|mailto:|tel:)/i.test(href)) { a.target = '_blank'; a.rel = 'noopener noreferrer'; return; }
     if (href.startsWith('#')) { a.dataset.anchor = href.slice(1); return; } // a heading of this note: scrolled to, no new page
     if (/^[a-z][\w+.-]*:/i.test(href)) return;
@@ -229,11 +219,6 @@ function textHtml(text, pdf) {
   if (!pdf) return `<div class="ntext">${esc(text)}</div>`;
   return String(text).split(/^--- page (\d+) ---$/m).map((part, i, all) => (i % 2 ? '' : (i ? `<h3 class="npage">Page ${esc(all[i - 1])}</h3>` : '') + (part.trim() ? `<div class="ntext">${esc(part.trim())}</div>` : ''))).join('');
 }
-// a mail (public/mail-view.js), its attachments by name: they are read on the PC
-function mailHtml(n) {
-  const att = n.mail?.att || [];
-  return `<article class="mv mv-phone">${CortexMail.head(n.mail, n.content)}${att.length ? `<ul class="mv-files" aria-label="Pièces jointes">${att.map((a) => `<li>${esc(a.name)}</li>`).join('')}</ul>` : ''}${CortexMail.body(n.content, { subject: n.mail?.subject })}</article>`;
-}
 function bodyHtml(n) {
   const kind = n.kind || 'md';
   const onPc = 'Ouvre-le sur le PC.';
@@ -246,14 +231,15 @@ function bodyHtml(n) {
     if (n.textStatus === 'error') return info('Fichier illisible', `${n.textError ? n.textError + ' ' : ''}${onPc}`);
     return info('Pas de texte à afficher', `${kind === 'pdf' ? 'Ce PDF ne contient que des images (scanné ?).' : 'Cortex n\'a trouvé aucun texte dans ce fichier.'} ${onPc}`);
   }
-  if (kind === 'mail') return mailHtml(n) + more;
   const link = kind === 'drive' && /^https:\/\//i.test(n.drive?.link || '') ? `<p><a class="nout" href="${esc(n.drive.link)}" target="_blank" rel="noopener noreferrer">Ouvrir dans Google Drive</a></p>` : '';
   return textHtml(n.content || '', false) + link + more;
 }
 const slug = (s) => String(s).toLowerCase().trim().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '');
 const NO_JOURNAL = info('Pas encore de journal aujourd\'hui', 'Écris une note rapide dans la case du bas : elle crée ta note du jour.');
 const missing = (id) => info('Note introuvable', `« ${id} » n'existe pas (encore) dans ton cerveau, ou elle a été déplacée.`);
+const isMail = (id) => String(id).startsWith('Mail/');
 async function openNoteView(id, { push = true, quiet = false, absent = false } = {}) {
+  if (isMail(id)) { openMail(id); return; } // un mail a sa page (mails.js)
   if (push) pushEntry(() => ({ note: id, under: layers.get('view')?.tok, ...(absent ? { absent } : {}) }));
   const seq = ++nstate.read;
   $('#nfind').hidden = true;
@@ -282,10 +268,9 @@ async function openNoteView(id, { push = true, quiet = false, absent = false } =
   nstate.lines = String(n.content || '').split(/\r?\n/);
   if (nbody.dataset.id !== n.id) { nbody.dataset.id = n.id; drawFrame(); }
   $('#ntitle').textContent = n.title || n.id.split('/').pop();
-  $('#nwhere').textContent = [kindLabel(n.kind || 'md', n.id), folderOf(n.id) || 'dossier de notes', n.mtime && n.kind !== 'event' && n.kind !== 'mail' ? 'modifiée ' + dayTime(n.mtime) : ''].filter(Boolean).join(' · ');
+  $('#nwhere').textContent = [kindLabel(n.kind || 'md', n.id), folderOf(n.id) || 'dossier de notes', n.mtime && n.kind !== 'event' ? 'modifiée ' + dayTime(n.mtime) : ''].filter(Boolean).join(' · ');
   nstate.queries = [];
   nbody.innerHTML = bodyHtml(n);
-  if (n.kind === 'mail') CortexMail.wire(nbody, n.content);
   phoneReview(n, seq);
   fillQueries(n.id);
   if (quiet) $('#nread').scrollTop = top; // drawn again in place (a box ticked, a change on the PC)
@@ -323,7 +308,7 @@ nbody.addEventListener('click', (e) => {
   if (a) {
     e.preventDefault();
     const hit = (nstate.open?.outgoing || []).find((o) => o.target === a.dataset.wl);
-    openNoteView(hit?.id || a.dataset.wl, { absent: Boolean(hit && !hit.id) });
+    openNoteView(hit?.id || a.dataset.wl, { absent: Boolean(hit && !hit.id) }); // le lien d'une tâche faite d'un mail : openMail
     return;
   }
   // [voir](#Une section): its heading, in this page (no step in the history: « ‹ » and the back gesture stay right)
@@ -435,7 +420,7 @@ window.addEventListener('popstate', (e) => {
   // an entry left behind (a note read before going elsewhere, a view closed by its tab): skipped, one more step back
   const open = (tok) => [...layers.values()].some((l) => l.tok === tok);
   if ((id && (!wasNotes || (e.state.under && !open(e.state.under)))) || (e.state?.tok && !open(e.state.tok))) { history.back(); return; }
-  if (id) { if (onScreen().el !== notes) goScreen(e.state.view === 'mails' ? 'mails' : 'notes'); openNoteView(id, { push: false, absent: e.state.absent || false }); } else if (reading()) showList();
+  if (id) { if (onScreen().el !== notes) goScreen('notes'); openNoteView(id, { push: false, absent: e.state.absent || false }); } else if (reading()) showList();
 });
 if (!history.state) history.replaceState({ depth: 0 }, '');
 

@@ -16,7 +16,10 @@ function addId(key) {
   addIds.set(key, { id, at: Date.now() });
   return id;
 }
+// une tâche faite d'un mail (mails.js) : son texte mène au mail, [[Mail/…|texte]], montré comme un simple texte
+let addMail = null;
 async function addWrite(kind, v) {
+  if (addMail && (kind === 'task' || kind === 'devoir')) v = { ...v, title: `[[${addMail}|${v.title.replace(/[[\]|]/g, ' ').slice(0, 160).trim()}]]` };
   const key = kind + ' ' + v.raw;
   const id = addId(key);
   const asked = window.CortexAddParse.request(kind, v, id); // dit tout de suite ce qui n'a pas de sens (une fin avant son début)
@@ -32,6 +35,7 @@ async function addWrite(kind, v) {
     }
   }
   addIds.delete(key);
+  addMail = null;
   return out;
 }
 // → [ce qui est dit, « Annuler » ou rien]
@@ -94,12 +98,13 @@ async function addLearn() {
   if (ctx.canEvent === null) addRead = 0; // pas de réponse : redemandé la prochaine fois
   adder.context(ctx);
 }
-function addOpen({ text = null, kind = null } = {}) {
+function addOpen({ text = null, kind = null, mail = null } = {}) {
   added.close();
   openPanel('add', addBox, addClose, addField());
-  if (text !== null) adder.set(text, kind); else if (!adder.busy() && !adder.failed()) adder.refresh(); // « demain » relu à l'heure qu'il est
+  if (text !== null) { addMail = mail; adder.set(text, kind); } else if (!adder.busy() && !adder.failed()) adder.refresh(); // « demain » relu à l'heure qu'il est
   addLearn();
 }
 function addClose() { if (rec?.btn.closest('#addBox')) stopMic(); closePanel('add', addBox); }
+addBox.addEventListener('input', () => { if (!adder.text().trim()) addMail = null; });
 $('#plus').addEventListener('click', () => addOpen());
 $('#addClose').addEventListener('click', addClose);
