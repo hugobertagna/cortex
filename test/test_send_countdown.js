@@ -28,6 +28,8 @@ const skip = (why) => {
     const ctx = await chrome.newContext({ viewport: { width: 1300, height: 850 } });
     await browserTrust(ctx, srv); // the secret of this launch (lib/local-auth.js), as the app's window has it
     await ctx.addInitScript(() => { try { localStorage.setItem('cortex.graph3d', 'false'); } catch { /* */ } });
+    let engine = 'account'; // le même essai partout, que Claude Code soit installé sur ce PC ou non
+    await ctx.route('**/api/ai/status', (r) => r.fulfill({ json: { engine, account: { installed: true, loggedIn: Boolean(engine) }, api: {} } }));
     const p = await ctx.newPage();
     await p.goto(`http://127.0.0.1:${srv.port}/`, { waitUntil: 'load' });
     await p.waitForFunction(() => typeof renderActions === 'function' && document.querySelector('#aiActions'));
@@ -87,6 +89,27 @@ const skip = (why) => {
     await p.waitForTimeout(5500);
     assert.deepStrictEqual(await sent(), ['a1'], '« Annuler » : rien ne part');
     assert.ok(await p.isEnabled('#aiActions [data-main]'), 'la carte attend toujours');
+
+    // plus rien de branché : la carte qui attend reste à l'écran au-dessus du branchement, s'annule, et part au clic
+    engine = null;
+    await p.evaluate(() => setRightTab('ai'));
+    await p.waitForSelector('#aiSetup:not(.hidden)');
+    await p.waitForSelector('#aiLogin', { state: 'visible' });
+    await p.click('#aiActions [data-main]');
+    await p.click('#aiActions [data-pv-stop]');
+    await p.click('#aiActions [data-main]');
+    await p.waitForTimeout(6200);
+    assert.deepStrictEqual(await sent(), ['a1', 'a7']);
+    // un envoi demandé dans la conversation : visible et annulable là, et devant la liste des conversations
+    await show([{ ...card('a8'), autoAt: Date.now() + 60e3 }]);
+    assert.ok(await p.isVisible('#aiActions [data-pv="hold"]'), 'sans moteur : « Annuler l\'envoi »');
+    engine = 'account';
+    await p.evaluate(() => setRightTab('ai'));
+    await p.click('#aiConvs');
+    assert.ok(await p.isVisible('#aiActions [data-pv="hold"]'), 'devant les conversations : « Annuler l\'envoi »');
+    await p.click('#aiChatsClose');
+    await p.click('#aiSettings');
+    assert.ok(await p.isVisible('#aiActions [data-pv="hold"]') && await p.isVisible('#aiSetup'), 'devant les réglages aussi');
     await ctx.close();
   } finally { await chrome.close(); srv.close(); srv.server.closeAllConnections?.(); }
   console.log('send countdown: OK');

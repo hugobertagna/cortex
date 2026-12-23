@@ -78,7 +78,6 @@ function showAISetup(on) {
   for (const id of ['#aiConvs', '#aiNew']) $(id).classList.toggle('hidden', on);
   $('#aiIntro').classList.toggle('hidden', ready);
   $('#aiSetup').classList.toggle('hidden', !on);
-  $('#aiFlow').classList.toggle('hidden', on);
   $('#aiCompose').classList.toggle('hidden', on);
   renderAiSense(); // offered once the assistant is connected, not during its set-up
   if (!on) { clearInterval(aiState.poll); return; }

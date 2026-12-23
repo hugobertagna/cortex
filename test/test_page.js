@@ -550,12 +550,15 @@ const until = async (fn, what, ms = 5000) => {
     step = 'assistant';
     await page.keyboard.press('Control+Shift+A');
     await until(() => shown('#aiInput'), 'l\'assistant');
-    await page.click('#aiConvs');
-    await page.waitForTimeout(300);
-    if (await shown('#aiChatsClose')) await page.click('#aiChatsClose');
-    // without an engine (no Claude account nor key, as in the CI) the list of conversations has no close button
-    if (!(await shown('#aiInput'))) { await page.click('#aiConvs'); await page.waitForTimeout(200); } // the list again
-    if (await shown('#aiInput')) {
+    await page.waitForFunction(() => aiState.configured !== null); // eslint-disable-line no-undef -- côté page
+    await page.waitForTimeout(200);
+    // without an engine (no Claude account nor key, as in the CI): its set-up, and nothing else to click
+    assert.strictEqual(await shown('#aiConvs'), !(await shown('#aiSetup')), 'Conversations, ou le branchement');
+    if (await shown('#aiConvs')) {
+      await page.click('#aiConvs');
+      await until(() => shown('#aiChatsClose'), 'les conversations');
+      await page.click('#aiChatsClose');
+      await until(() => shown('#aiInput'), 'la case revient');
       await page.fill('#aiInput', 'Rien ne part : la question n\'est jamais envoyée.');
       await page.fill('#aiInput', '');
     }

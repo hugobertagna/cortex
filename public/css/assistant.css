@@ -9,7 +9,9 @@
 .ai-flow { flex: 1; min-height: 0; overflow: auto; padding: 6px 18px 16px; display: flex; flex-direction: column; gap: 14px; }
 .ai-flow > :empty { display: none; }
 .ai-log { display: flex; flex-direction: column; gap: 14px; } .ai-log:has(.ai-empty) { flex: 1; }
-.rp-ai.listing > :is(.ai-flow, .ai-sense, .ai-compose) { display: none; }
+/* une carte qui attend reste sous les yeux au-dessus des réglages ou du branchement, un envoi demandé au-dessus de la liste aussi */
+.rp-ai:is(.setting, .listing) .ai-flow > :is(.ai-log, #aiMore, .ai-sense), .rp-ai.setting > .ai-flow:not(:has(.c-pile:not([hidden]))), .rp-ai.listing > :is(.ai-compose, .ai-flow:not(:has([data-left]))) { display: none; }
+.rp-ai:is(.setting, .listing) > .ai-flow { flex: 0 1 auto; max-height: 60%; }
 
 /* vide : quatre questions de la journée */
 .ai-empty { margin: auto 0; display: grid; gap: 8px; } .ai-empty .c-void { padding: 0 0 12px; } .ai-empty .c-void .i { width: 34px; height: 34px; fill: var(--accent); stroke: none; }
