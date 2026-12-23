@@ -226,6 +226,11 @@ const hint = (o) => (o.ref === 'lina' ? { id: 'g1', name: 'Gîte du printemps', 
     await row(m, 'out').click();
     await until(m, () => document.querySelector('#spPile .sp-card')?.dataset.sp === 'out');
     assert.match(await text(m), /^Tu l'ajoutes à tes dépenses \?/);
+    // une sortie n'est « entre ses comptes » que s'il le dit, dans « Détails »
+    await card(m).locator('.sp-more > summary').click();
+    await card(m).locator('.sp-more [data-pile-act=inside]').click();
+    await state(m, 'out', 'there');
+    assert.strictEqual(app.db.expenses.at(-1).category, INSIDE);
     // une rentrée que rien ne désigne : la même réponse, dans « Détails »
     await row(m, 'pay').click();
     await until(m, () => document.querySelector('#spPile .sp-card')?.dataset.sp === 'pay');
@@ -465,8 +470,8 @@ const hint = (o) => (o.ref === 'lina' ? { id: 'g1', name: 'Gîte du printemps', 
       await m.selectOption('#acFilters [data-ac-f=show]', 'income');
       assert.deepStrictEqual(await m.locator('#acList [data-k]').evaluateAll((l) => l.map((x) => x.dataset.k).sort()), ['b:in', 'b:pay', 'b:save']);
       await m.selectOption('#acFilters [data-ac-f=show]', 'all');
-      await m.selectOption('#acFilters [data-ac-f=cat]', 'Alimentation');
-      assert.match(plain(await m.innerText('#acList .ac-total')), /^3 opérations, 77,00 € sortis$/);
+      await m.selectOption('#acFilters [data-ac-f=cat]', 'Transport');
+      assert.match(plain(await m.innerText('#acList .ac-total')), /^1 opération, 7,80 € sortis$/);
       await big('filtres');
       await snap(m, '5-filtres');
       await m.click('#acFindX');

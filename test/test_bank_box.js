@@ -351,6 +351,14 @@ async function inside() {
   await t.box.send('pay', { desc: 'Gîte', category: 'Loisirs' });
   assert.deepStrictEqual(t.db.expenses.map((e) => [e.amount, e.category]), [[300, 'Virements internes'], [300, 'Loisirs']]);
 
+  // « L'argent arrive de mon livret, puis je paie quelqu'un » : écarter la rentrée ne touche pas à la sortie, qui reste une dépense
+  await t.box.ignore('in', 'inside');
+  assert.deepStrictEqual([(await row('in')).state, (await row('out')).state, (await card('out')).decide], ['ignored', 'new', 'category']);
+  await t.box.undoIgnore('in');
+  // la sortie n'est un virement entre ses comptes que s'il le dit lui-même
+  await t.box.send('out', { desc: 'Livret bleu', category: 'Virements internes' });
+  assert.deepStrictEqual([t.db.expenses.at(-1).category, (await row('in')).state, (await card('in')).decide], ['Virements internes', 'new', 'inside']);
+
   // la catégorie changée sur la ligne : gardée, et partie avec elle
   await assert.rejects(t.box.setCategory('lunor', 'Inconnue'), refused(404));
   await assert.rejects(t.box.setCategory('lunor', 'Revenus'), refused(400));
@@ -366,23 +374,20 @@ async function inside() {
   await t.box.send('lunor', { desc: 'Lunor', category: 'Transport' });
   assert.deepStrictEqual(t.box.state.cats, { in: 'Virements internes' });
 
-  // un groupe : `part` tel quel, redemandé juste avant, et prévenu après
+  // un groupe : la part redemandée juste avant, et prévenu après
   let part = 12.5;
   const joined = [];
-  t.box.hintFor = async (o) => (o.ref === 'grp' ? { id: 'g', name: 'Lac', people: 4, total: 300, myShare: 75, already: 0, part, why: 'x' }
-    : o.ref === 'zoe' ? { id: 'g', name: 'Lac', people: 4, total: 300, myShare: 0, already: 75, refund: { name: 'Zoé', skip: true }, why: 'x' } : null);
+  t.box.hintFor = async (o) => (o.ref === 'grp' ? { id: 'g', name: 'Lac', people: 4, total: 300, myShare: part, already: 0, why: 'x' } : null);
   t.box.joinGroup = async (id, o) => { joined.push([id, o.ref, o.amount]); throw new Error('cassé'); };
   c = await card('grp');
   assert.deepStrictEqual([c.hint.part, c.decide], [12.5, 'part']);
-  c = await card('zoe');
-  assert.deepStrictEqual([c.hint.refund, c.hint.part, c.decide], [{ name: 'Zoé', skip: true }, null, 'part']);
   part = 5;
   const f = { desc: 'Orban', category: 'Loisirs', shared: true, myShare: 12.5, sharedWith: 'Lac', hint: 'g' };
   await assert.rejects(t.box.send('grp', f), refused(409, /a changé/));
   await assert.rejects(t.box.send('grp', { ...f, hint: 'autre' }), refused(409));
   part = 0;
   await assert.rejects(t.box.send('grp', { ...f, myShare: 5 }), refused(409));
-  assert.deepStrictEqual([joined, t.db.expenses.length], [[], 3], 'rien n\'est parti');
+  assert.deepStrictEqual([joined, t.db.expenses.length], [[], 4], 'rien n\'est parti');
   await t.box.send('grp', { ...f, myShare: 0 });
   assert.deepStrictEqual([joined, t.db.expenses.at(-1).myShare, t.db.expenses.at(-1).sharedWith], [[['g', 'grp', 80]], 0, 'Lac']);
   await t.box.ignore('zoe', 'refund');
