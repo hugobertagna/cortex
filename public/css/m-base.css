@@ -3,7 +3,7 @@
 :root {
   --gut: 66px;
   --card: var(--st-tile); --err: var(--late); --tick: var(--check-line); --me: var(--ink); --toast: var(--st-well);
-  --time: var(--fg2); --hol: var(--med); 
+  --hol: var(--med);
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 :root { accent-color: var(--accent); }

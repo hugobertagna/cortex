@@ -82,22 +82,21 @@ const PAIRS = [
   ['--fg3', '--bg'], ['--fg3', '--bg1'], ['--fg3', '--bg2'], ['--muted', '--bg'],
   ['--accent', '--bg'], ['--accent', '--bg1'], ['--accent', '--bg2'], ['--link', '--bg'], ['--link', '--bg1'],
   ['--tag', '--bg'], ['--crit', '--bg'], ['--high', '--bg'], ['--med', '--bg'], ['--low', '--bg'], ['--ok', '--bg'],
-  ['--warn', '--bg'], ['--danger', '--bg'], ['--del-fg', '--bg'], ['--add-fg', '--bg'], ['--on-fg', '--fg'],
+  ['--warn', '--bg'], ['--danger', '--bg'], ['--del-fg', '--bg'], ['--add-fg', '--bg'],
   ['--fg', '--hover'], ['--fg', '--sel'], ['--map-label', '--map-bg'],
   // Studio (home tiles and frame)
   ['--fg', '--st-tile'], ['--fg2', '--st-tile'], ['--fg', '--st-well'], ['--fg2', '--st-well'], ['--fg', '--st-app'],
-  ['--on-accent', '--accent'], ['--st-pill-fg', '--st-pill'], ['--st-mint-fg', '--st-mint'], ['--high', '--st-tile'],
-  // the columns of the week (--st-well) and today's column (--st-today): hours, places, late, labels of the hours
+  ['--on-accent', '--accent'], ['--st-mint-fg', '--st-mint'], ['--high', '--st-tile'],
+  // the columns of the week (--st-well): hours, places, late, labels of the hours
   ['--muted', '--st-well'], ['--ok', '--st-well'], ['--high', '--st-well'], ['--med', '--st-well'],
-  ['--fg', '--st-today'], ['--fg2', '--st-today'], ['--muted', '--st-today'], ['--ok', '--st-today'], ['--high', '--st-today'], ['--med', '--st-today'], ['--accent', '--st-today'],
   // the block of ink (the day, the voice), the box on it, what is late, the highlighter
   ['--on-ink', '--ink'], ['--on-ink2', '--ink'], ['--ink-well-fg', '--ink-well'], ['--ink-well-fg2', '--ink-well'], ['--late', '--ink-well'],
-  ['--late', '--bg'], ['--late', '--st-tile'], ['--late', '--st-well'], ['--late', '--st-today'], ['--hl-fg', '--hl'],
+  ['--late', '--bg'], ['--late', '--st-tile'], ['--late', '--st-well'], ['--hl-fg', '--hl'],
   ['--accent', '--sel'], ['--fg', '--st-tile'], ['--accent', '--st-tile'], ['--muted', '--st-tile'], ['--fg3', '--st-tile'],
   // a note is a sheet of --st-tile
   ['--fg-body', '--st-tile'], ['--link', '--st-tile'], ['--tag', '--st-tile'], ['--crit', '--st-tile'], ['--med', '--st-tile'], ['--low', '--st-tile'], ['--ok', '--st-tile'], ['--warn', '--st-tile'], ['--danger', '--st-tile'], ['--del-fg', '--st-tile'], ['--add-fg', '--st-tile'],
 ];
-for (const n of ['--st-app', '--st-tile', '--st-line', '--st-well', '--st-today', '--on-accent', '--st-pill', '--st-pill-fg', '--st-mint', '--st-mint-fg', '--st-shadow']) {
+for (const n of ['--st-app', '--st-tile', '--st-line', '--st-well', '--on-accent', '--st-mint', '--st-mint-fg', '--st-shadow']) {
   assert.ok(dark.has(n) && light.has(n), 'variable Studio ' + n);
 }
 for (const [pal, name] of [[dark, 'sombre'], [light, 'clair']]) {
@@ -111,7 +110,7 @@ for (const [pal, name] of [[dark, 'sombre'], [light, 'clair']]) {
 
 // ---------- no color written outside the palettes, but these (couleur fixe, commented in public/css/) ----------
 const FIXED = [
-  [/^#graph3d$|^\.b3-|^\.scene-tooltip$|^\.brain-card$|^\.bc-|^\.brain-note$|^\.bn-/, 'la carte 3D : un ciel sombre dans les deux thèmes (#graphView prend .keep-dark)'],
+  [/^#graph3d$|^\.b3-|^\.brain-note$|^\.bn-/, 'la carte 3D : un ciel sombre dans les deux thèmes (#graphView prend .keep-dark)'],
   [/^@media print #preview/, 'l\'impression : du noir sur le papier blanc'],
   [/^\.doc-sheet-grid$|^\.sg-/, 'la feuille Excel : un document, blanc comme dans Excel'],
 ];

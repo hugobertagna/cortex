@@ -133,12 +133,6 @@ function accCount(a) {
 function accSyncText(s) {
   return s.total ? `Synchronisation… ${s.done.toLocaleString('fr-FR')} / ${s.total.toLocaleString('fr-FR')}` : s.done ? `Synchronisation… ${s.done.toLocaleString('fr-FR')} trouvés` : 'Connexion…';
 }
-// the state of a card from its accounts: err (something to do), busy (working), ok, wait (never synced yet)
-function accState3(accs) {
-  if (accs.some((a) => a.error && !a.syncing)) return 'err';
-  if (accs.some((a) => a.syncing)) return 'busy';
-  return accs.every((a) => a.lastSync) ? 'ok' : 'wait';
-}
 const btn = (act, label, { id = '', ids = '', part = '', look = 'text', title = '' } = {}) =>
   `<button type="button" class="${look === 'chip' ? 'c-chip' : 'c-b ' + look}" data-aact="${act}"${id ? ` data-aid="${esc(id)}"` : ''}${ids ? ` data-ids="${esc(ids)}"` : ''}${part ? ` data-part="${part}"` : ''}${title ? ` title="${esc(title)}"` : ''}>${label}</button>`;
 const more = (items, who) => (items.length ? `<details class="acc-more"><summary class="c-ib" title="Options" aria-label="Options de ${esc(who)}">${icon('more')}</summary><div class="acc-menu">${items.join('')}</div></details>` : '');
