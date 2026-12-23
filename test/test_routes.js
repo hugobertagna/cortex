@@ -159,6 +159,7 @@ const REFUSED = [
   ['GET', '/api/bank-cards/mails?key=x', null, "Seul l'utilisateur regarde les opérations de sa banque."],
   ['GET', '/api/bank-cards/incomes?key=x', null, "Seul l'utilisateur regarde les opérations de sa banque."],
   ['POST', '/api/bank-cards/share', { key: 'x' }, "Seul l'utilisateur regarde les opérations de sa banque."],
+  ['POST', '/api/bank-cards/category', { key: 'x' }, "Seul l'utilisateur regarde les opérations de sa banque."],
   ['POST', '/api/bank-cards/send', { key: 'x' }, "Seul l'utilisateur regarde les opérations de sa banque."],
   ['POST', '/api/bank-cards/same', { key: 'x' }, "Seul l'utilisateur regarde les opérations de sa banque."],
   ['POST', '/api/bank-cards/ignore', { key: 'x' }, "Seul l'utilisateur regarde les opérations de sa banque."],
