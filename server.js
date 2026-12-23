@@ -319,7 +319,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   const tricountCards = new TricountCards({ dir: dataDir(VAULT_DIR), tricount, spending, client: mesDepenses });
   // the operations of the user's bank, crossed with the purchases of the mails and the agenda (lib/bank-box.js). `bank`
   // gives status() and operations(); without a bank connected, nothing shows and nothing changes
-  const bankBox = new BankBox({ dir: dataDir(VAULT_DIR), bank, spending, client: mesDepenses, events: (from, to) => outings(vault, accounts.list(), from, to) });
+  const bankBox = new BankBox({ dir: dataDir(VAULT_DIR), bank, spending, client: mesDepenses, events: (from, to) => outings(vault, accounts.list(), from, to), onChange: () => broadcast({ type: 'bank-cards' }) });
   spending.bank = bankBox;
   // several checked expenses, sent one by one after one click; goes on when the page is closed, never resumed by itself
   const spendBatch = new SpendBatch({
@@ -985,7 +985,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
           bootUrl, // the address that sets it once in a browser (npm run serve, --open)
           // resolves when the shells of the terminal are over: awaited before leaving the process (lib/term.js, kill).
           // exiting: called from the process 'exit' event, where nothing can be awaited.
-          close: ({ exiting = false } = {}) => { const shells = exiting ? term.killAtExit() : term.killAll(); spendBatch.close(); watcher.close(); accounts.stopWatch(); onedrive?.stop(); server.close(); clearInterval(expiryTimer); localAuth.removeToken(PORT, LOCAL_TOKEN); ocrQueue.stop(); ocr.store.flush(); if (ooEditor) ooEditor.then((e) => e.close(), () => {}); return Promise.resolve(shells).then(() => {}); },
+          close: ({ exiting = false } = {}) => { const shells = exiting ? term.killAtExit() : term.killAll(); spendBatch.close(); bankBox.close(); watcher.close(); accounts.stopWatch(); onedrive?.stop(); server.close(); clearInterval(expiryTimer); localAuth.removeToken(PORT, LOCAL_TOKEN); ocrQueue.stop(); ocr.store.flush(); if (ooEditor) ooEditor.then((e) => e.close(), () => {}); return Promise.resolve(shells).then(() => {}); },
         });
       };
       // mode serveur : la vue du Chrome du serveur (lib/desktop-view.js), même porte d'entrée que le reste

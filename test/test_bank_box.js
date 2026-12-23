@@ -67,6 +67,39 @@ async function firstTime() {
   t.stop();
 }
 
+// « Relier à ma banque » : jamais sans clic, un seul clic pour toutes, une coupure se reprend sans rien refaire
+async function linkAll() {
+  const ops = Array.from({ length: 190 }, (_, i) => op('LUNOR', 10 + i / 100, ymd(i % 80)));
+  const t = await setup({ ops, shops: [{ word: 'lunor', name: 'Lunor', category: 'Loisirs' }], expenses: ops.map((o, i) => spent('e' + i, 'Lunor', -o.amount, i % 80)) });
+  let l = await t.box.list();
+  assert.deepStrictEqual([l.there, l.loose, l.linking, Object.keys(t.db.refs).length], [190, 190, undefined, 0]);
+  await assert.rejects(t.box.linkAll(12), refused(409, /a changé/));
+  await assert.rejects(t.box.linkAll(NaN), refused(409));
+  const before = JSON.stringify(t.db.expenses);
+  t.db.failAt = 61; // Mes Dépenses demande une pause au milieu
+  const [x, y] = await Promise.all([t.box.linkAll(190), t.box.linkAll(190)]);
+  assert(x.ok && y.ok, 'double appui : un seul départ');
+  await t.box.linked;
+  assert.strictEqual(Object.keys(t.db.refs).length, 60);
+  l = await t.box.list();
+  assert.deepStrictEqual([l.there, l.loose, l.linking.done], [190, 130, 60]);
+  assert.match(l.linking.why, /pause/);
+  // Cortex redémarré : le bouton dit ce qui reste ; une dépense supprimée entre-temps est laissée
+  const { box } = t.boot();
+  assert.strictEqual((await box.list()).loose, 130);
+  const gone = ops.find((o) => !t.db.refs[o.ref]);
+  const e = t.db.expenses.findIndex((k) => k.amount === -gone.amount);
+  t.db.expenses.splice(e, 1);
+  t.db.links = 0;
+  await box.linkAll(130);
+  await box.linked;
+  assert.deepStrictEqual([t.db.links, Object.keys(t.db.refs).length], [129, 189], 'seulement ce qui restait');
+  l = await box.list({ fresh: true });
+  assert.deepStrictEqual([l.there, l.loose, l.linking.done, l.linking.why, l.cards.length + l.likely.length], [190, 0, 129, null, 0], 'supprimée dans l\'appli : pas reproposée');
+  assert.strictEqual(JSON.stringify(t.db.expenses), JSON.stringify(JSON.parse(before).filter((k) => k.amount !== -gone.amount)), 'rien d\'ajouté, rien de changé');
+  t.stop();
+}
+
 // deux cafés au même prix, un seul dans Mes Dépenses : le second est proposé, jamais pris pour le premier
 async function twins() {
   const [a, b] = [op('LUNOR', 2.5, ymd(3)), op('LUNOR', 2.5, ymd(3))];
@@ -311,6 +344,6 @@ async function routes() {
   const mk = new MasterKey({ dir: path.join(base, 'mk') });
   await mk.unlock('mot de passe des essais');
   secrets.useMasterKey(mk); // sans PowerShell à chaque écriture
-  for (const f of [firstTime, twins, mailAndDates, sending, lateAnswer, troubles, batch, routes]) { try { await f(); } catch (e) { e.message = f.name + ' : ' + e.message; throw e; } }
+  for (const f of [firstTime, linkAll, twins, mailAndDates, sending, lateAnswer, troubles, batch, routes]) { try { await f(); } catch (e) { e.message = f.name + ' : ' + e.message; throw e; } }
   console.log('cartes de la banque OK');
 })().catch((e) => { console.error(e); process.exitCode = 1; }).finally(() => setTimeout(() => process.exit(), 1500).unref());

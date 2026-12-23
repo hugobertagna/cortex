@@ -74,6 +74,7 @@ function world() {
     Object.assign(app.db, { expenses: w.expenses, shops: w.shops, refs: {}, fail: null, seen: [] });
     srv.bankBox.state = { v: 1, ready: false, marks: {}, links: {}, early: {} };
     srv.bankBox.events = () => w.events;
+    srv.bankBox.linking = null;
     srv.spendBatch.gapMs = 5;
     srv.spending.rescan();
     await srv.spending.list({ fresh: true });
@@ -118,6 +119,15 @@ function world() {
     const low = phone ? '#pendLow' : '#spList';
     // presque tout est déjà là : une ligne, pas 180 cartes
     assert.match(await m.innerText(low), /180 opérations déjà là/);
+    // « Relier à ma banque » : dit ce que ça change, un seul clic, rien avant
+    assert.match(await m.innerText(low), /180 dépenses ne sont pas encore reliées[\s\S]*Nom, montant, date et catégorie ne changent pas/);
+    assert.deepStrictEqual(app.db.refs, {});
+    await m.locator(`${low} [data-bk-link]`).scrollIntoViewIfNeeded();
+    await snap(m, '0-deja-la');
+    await m.click(`${low} [data-bk-link]`);
+    await m.waitForFunction((s) => /180 dépenses reliées\./.test(document.querySelector(s).innerText), low);
+    assert.strictEqual(await m.locator(`${low} [data-bk-link]`).count(), 0);
+    assert.strictEqual(Object.keys(app.db.refs).length, 180);
     const n = await m.innerText('#spPile [data-n]');
     assert.match(n, / sur 7$/, 'sept opérations ; les quatre mails n\'ont pas de carte à eux');
 

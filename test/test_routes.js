@@ -146,6 +146,7 @@ const REFUSED = [
   ['POST', '/api/bank-cards/unignore', { key: 'x' }, "Seul l'utilisateur regarde les opérations de sa banque."],
   ['POST', '/api/bank-cards/mail', { key: 'x' }, "Seul l'utilisateur regarde les opérations de sa banque."],
   ['POST', '/api/bank-cards/propose', { key: 'x' }, "Seul l'utilisateur regarde les opérations de sa banque."],
+  ['POST', '/api/bank-cards/link', { count: 1 }, "Seul l'utilisateur regarde les opérations de sa banque."],
 ];
 
 // the guarded routes, as the code has them: `if (p === '…' && m === '…') {` then (after comments) the refusal

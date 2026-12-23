@@ -22,6 +22,8 @@ function fakeApp() {
     bank: true, // false : une appli d'avant cette route (404)
     shops: [], // [{ word, name, category, share }] : ce que l'appli sait des marchands
     refs: {}, // référence de la banque → id de la dépense
+    failAt: 0, // au n-ième lien : 429, une fois
+    links: 0, // dépenses reliées par linkTo
     dropAgain: null, // après 'drop' : le même sort au second essai
     asked: 0, // opérations vérifiées, en tout
   };
@@ -76,11 +78,13 @@ function fakeApp() {
         if (fail === 429) return no(429, 'too_many');
         if (fail === 'drop') { db.fail = db.dropAgain; db.dropAgain = null; return req.socket.destroy(); }
         if (b.linkTo) {
+          if (db.failAt && db.links + 1 === db.failAt) { db.failAt = 0; return no(429, 'too_many'); }
           const e = db.expenses.find((x) => x.id === b.linkTo);
           if (!e) return no(404, 'not_found');
           if (Object.values(db.refs).includes(e.id)) return no(409, 'already_linked');
-          if (e.amount !== Math.abs(b.amount)) return no(409, 'mismatch');
+          if (Math.round(e.amount * 100) !== Math.round(Math.abs(b.amount) * 100)) return no(409, 'mismatch');
           db.refs[b.ref] = e.id;
+          db.links++;
           return fail === 'lost' ? req.socket.destroy() : done(200, 'linked', e);
         }
         if (!b.desc || !/^\d{4}-\d\d-\d\d$/.test(b.date) || String(b.note || '').length > 280) return no(400, 'invalid');

@@ -102,7 +102,9 @@ pendBox.addEventListener('click', (e) => {
   const kind = e.target.closest('[data-pend-kind]');
   const mail = e.target.closest('[data-note]');
   const now = e.target.closest('[data-bk-now]');
+  const link = e.target.closest('[data-bk-link]');
   if (e.target.closest('.pend-pile')) pend.touched = true;
+  if (link) { link.disabled = true; post('/api/bank-cards/link', { count: Number(link.dataset.bkLink) }).catch((x) => toast(said(x).message, 4000)).then(pendLoad); return; }
   if (now) { now.disabled = true; post('/api/bank-cards/propose', { key: now.dataset.bkNow }).then(pendLoad, (x) => { now.disabled = false; toast(said(x).message, 4000); }); return; }
   if (kind) { pend.kind = kind.dataset.pendKind; pend.touched = true; pendDraw(); if (!kind.isConnected) $('#pendTitle').focus(); } else if (mail) openMail(mail.dataset.note);
   else if (e.target.closest('[data-pend-add]')) spendOpen(); else if (e.target.closest('[data-pend-retry]')) pendLoad();

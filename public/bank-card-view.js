@@ -74,11 +74,18 @@
       bank.error && bank.error !== other && bank.error !== bank.bankError && { text: bank.error, act: 'retry' },
     ].filter(Boolean);
   }
+  // « Relier à ma banque » : ce que le clic change est écrit au-dessus du bouton
+  function linkHtml({ loose = 0, linking: l }) {
+    if (l && !l.end) return `<p class="bk-link" role="status">${l.done} sur ${l.total} reliées…</p>`;
+    const said = l ? `<p role="status">${plural(l.done, 'dépense reliée', 'dépenses reliées')}${l.why ? `. ${esc(l.why)}` : '.'}</p>` : '';
+    if (!loose) return said && `<div class="bk-link">${said}</div>`;
+    return `<div class="bk-link">${said}<p>${loose > 1 ? `${loose} dépenses ne sont pas encore reliées` : 'Une dépense n\'est pas encore reliée'} à ta banque. Relier ajoute la date et le texte de la banque. Nom, montant, date et catégorie ne changent pas.</p><button type="button" class="c-b" data-bk-link="${loose}">Relier à ma banque</button></div>`;
+  }
   /** Une ligne pour ce qui est déjà rangé, une autre pour les achats qui attendent leur débit */
   function lowHtml({ mails, bank }, open = false) {
     if (!bank?.connected) return '';
     const waiting = mails?.waiting || [];
-    return (bank.there ? `<p class="bk-there">${icon('check')}${plural(bank.there, 'opération déjà là', 'opérations déjà là')}</p>` : '')
+    return (bank.there ? `<p class="bk-there">${icon('check')}${plural(bank.there, 'opération déjà là', 'opérations déjà là')}</p>${linkHtml(bank)}` : '')
       + (waiting.length ? `<details class="sorts-ign bk-wait"${open ? ' open' : ''}><summary>${plural(waiting.length, 'achat attend son débit', 'achats attendent leur débit')}</summary><p class="sp-when">Vus dans tes mails, pas encore sur ton compte. Sans débit après trois semaines, Cortex te demande.</p>${waiting.map((w) => `<div class="sp-ign"><span class="c-grow">${esc(w.merchant)}${w.amount == null ? '' : `, ${esc(euro(w.amount))}`}, ${esc(day(w.date))}</span><button type="button" class="c-b text" data-bk-now="${esc(w.key)}" aria-label="Proposer maintenant : ${esc(w.merchant)}">Proposer maintenant</button></div>`).join('')}</details>` : '');
   }
 
