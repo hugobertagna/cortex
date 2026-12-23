@@ -12,6 +12,7 @@ body { display: flex; flex-direction: column; height: 100dvh; padding: 0 env(saf
 .icon { flex: none; width: 44px; height: 44px; padding: 0; border-radius: var(--r-ctl); border: 0; background: none; color: var(--fg2); font-size: 18px; display: grid; place-items: center; cursor: pointer; }
 .icon.on { color: var(--accent); background: var(--sel); }
 body.kbd #tabs { display: none; }
+#live { flex: none; padding: 4px 18px 8px; color: var(--muted); font-size: 14px; } #live:empty { display: none; }
 .lockbar { margin: 8px 10px 0; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--warn); background: color-mix(in srgb, var(--warn) 14%, transparent); font-size: 14px; }
 .lockbar[hidden] { display: none; }
 .lockbar .keep { flex-basis: 100%; display: flex; gap: 8px; align-items: center; font-size: 13px; }

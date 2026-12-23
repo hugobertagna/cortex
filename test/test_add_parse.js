@@ -108,7 +108,7 @@ assert.deepStrictEqual(A.request('spend', { title: 'Café', amount: 2.5, date: '
 // The box in the quick capture window (public/capture.html), a real server, a fake iCloud, a fake Mes Dépenses.
 async function box() {
   let chrome;
-  try { chrome = await require('playwright').chromium.launch(); } catch (e) {
+  try { chrome = await require('./browser').chromium.launch(); } catch (e) {
     if (process.env.CORTEX_TEST_BROWSER === '1') throw e;
     console.log('(essai dans le navigateur sauté)'); return;
   }

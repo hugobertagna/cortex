@@ -295,7 +295,7 @@ function files(dir, rel = '') {
 // ---------- in Chromium, as an iPhone (only where Playwright is installed: not a dependency of Cortex) ----------
 async function browser() {
   let pw;
-  try { pw = require('playwright'); } catch { console.log('(essai dans le navigateur sauté : Playwright absent)'); return; }
+  try { pw = require('./browser'); } catch { console.log('(essai dans le navigateur sauté : Playwright absent)'); return; }
   let chrome;
   try { chrome = await pw.chromium.launch(); } catch (e) { console.log('(essai dans le navigateur sauté : ' + e.message.split('\n')[0] + ')'); return; }
   const vaultDir = fs.mkdtempSync(path.join(scratch, 'mn-ui-'));

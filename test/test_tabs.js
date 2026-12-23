@@ -170,6 +170,6 @@ ok(html.indexOf('id="noteView"') < html.indexOf('id="sideView"') && html.indexOf
 ok(/\['Ouvrir à côté', \(\) => openSide\(id\)\]/.test(app), 'clic droit → « Ouvrir à côté »');
 ok(/if \(file && \(e\.ctrlKey \|\| e\.metaKey\)\) return openSide\(file\.dataset\.id\)/.test(app), 'Ctrl+clic dans l\'arbre ouvre à côté');
 ok(/c\.disabled = true/.test(app) && /\[data-cloud-read\]'\)\?\.replaceWith/.test(app), 'à côté : rien ne se coche, rien ne se télécharge');
-ok(/sideState\.id && msg\.ids\.includes\(sideState\.id\)/.test(app), 'la note à côté suit ce qui change sur le disque');
+ok(/sideState\.id && ids\.includes\(sideState\.id\)/.test(app), 'la note à côté suit ce qui change sur le disque');
 
 console.log(`OK onglets (${n} vérifications)`);

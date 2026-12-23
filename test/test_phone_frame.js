@@ -19,7 +19,7 @@ const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0
   for (const s of ['/icons.js', '/add-parse.js', '/add-box.js', '/m/add.js']) assert.ok(html.indexOf(`src="${s}"`) > 0 && html.indexOf(`src="${s}"`) < html.indexOf('src="/m/boot.js"'), s);
 
   let pw;
-  try { pw = require('playwright'); } catch { console.log('phone frame: OK (navigateur sauté : Playwright absent)'); return; }
+  try { pw = require('./browser'); } catch { console.log('phone frame: OK (navigateur sauté : Playwright absent)'); return; }
   let chrome;
   try { chrome = await pw.chromium.launch(); } catch (e) { console.log('phone frame: OK (navigateur sauté : ' + e.message.split('\n')[0] + ')'); return; }
   const vaultDir = fs.mkdtempSync(path.join(scratch, 'pf-'));
@@ -58,7 +58,7 @@ const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0
     async 'cinq onglets, ouverture sur Aujourd\'hui, Retour'() {
       const m = await open();
       await is(m, 'day');
-      assert.deepStrictEqual(await m.$$eval('#tabs button', (l) => l.map((b) => b.getAttribute('aria-label') || b.textContent.trim())), ['Aujourd\'hui', 'Mails', 'Ajouter', 'Notes', 'Assistant']);
+      assert.deepStrictEqual(await m.$$eval('#tabs button', (l) => l.map((b) => b.getAttribute('aria-label') || b.textContent.trim())), ['Aujourd\'hui', 'Mails', 'Argent', 'Notes', 'Assistant']);
       assert.strictEqual(await lit(m), 'Aujourd\'hui');
       await m.waitForFunction(() => /en retard/.test(document.querySelector('#sub').textContent));
       assert.ok(await m.$('#f[hidden]'), 'Aujourd\'hui n\'a pas de case : c\'est ＋');

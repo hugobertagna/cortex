@@ -112,6 +112,46 @@ const by = (items, id) => items.find((i) => i.id === id);
       assert.deepStrictEqual(Object.keys(k([by(ev({ owner: true, pcs, unsent: un(now - 2 * H) }), 'relay:p1:unsent')])), ['relay:p1:unsent|unsent'], "clé d'alerte stable d'un mail à l'autre");
     }
 
+    // ---------- la banque (lib/bank.js status) : au propriétaire, rien tant qu'elle n'est pas installée ni préparée ----------
+    {
+      const DAY = 24 * H;
+      const bank = (b, more = {}) => ev({ owner: true, bank: { installed: true, passwordChanged: false, ...b }, ...more }).filter((i) => i.id.startsWith('bank'));
+      const pushed = (items, state = {}) => health.alertsFor(items, state, now + 3 * H).send.map((i) => i.id);
+      const later = (items) => pushed(items, health.alertsFor(items, {}, now).state);
+      const linked = { state: 'ok', until: now + 90 * DAY, lastRead: now - 2 * H, error: null, count: 5, certificateUntil: now + 300 * DAY };
+      for (const b of [{ installed: false, state: 'absent' }, { state: 'new' }]) assert.deepStrictEqual(bank(b), []);
+      assert.ok(!ev({ owner: false, bank: { installed: true, state: 'locked' } }).length, 'propriétaire seulement');
+      let l = bank(linked);
+      assert.deepStrictEqual(l.map((i) => [i.id, i.level, i.scope, i.last]), [['bank', 'ok', 'server', now - 2 * H]]);
+      assert.deepStrictEqual(later(l), []);
+      // verrouillée : pas une panne, mais dite (le mot de passe est attendu)
+      l = bank({ state: 'locked' });
+      assert.deepStrictEqual([l[0].level, l[0].action], ['warn', 'bank']); assert.match(l[0].text, /mot de passe Cortex/);
+      assert.deepStrictEqual(later(l), ['bank']);
+      // à renouveler : prévenu à 14 jours, puis encore à 3 jours, avant la fin
+      l = bank({ ...linked, state: 'renew', until: now + 13 * DAY });
+      assert.deepStrictEqual(l.map((i) => [i.id, i.level]), [['bank-end', 'warn'], ['bank', 'ok']]);
+      assert.deepStrictEqual(later(l), ['bank-end']);
+      const said = health.alertsFor(l, health.alertsFor(l, {}, now).state, now + 3 * H).state;
+      const l2 = bank({ ...linked, state: 'renew', until: now + 2 * DAY });
+      const again = health.alertsFor(l2, said, now + 3 * H).state;
+      assert.deepStrictEqual(health.alertsFor(l2, again, now + 6 * H).send.map((i) => i.id), ['bank-end'], 'redit à 3 jours de la fin');
+      l = bank({ ...linked, state: 'expired', until: now - DAY });
+      assert.deepStrictEqual(l.map((i) => [i.id, i.level]), [['bank', 'bad']]); assert.match(l[0].text, /Relier/);
+      // une lecture ratée est rejouée : rouge seulement quand un jour a vraiment manqué
+      const error = { message: 'La banque ne répond pas.', code: 'network', at: now };
+      assert.strictEqual(by(bank({ ...linked, error, lastRead: now - 20 * H }), 'bank').level, 'ok');
+      l = bank({ ...linked, error, lastRead: now - 40 * H });
+      assert.strictEqual(l[0].level, 'bad'); assert.match(l[0].text, /ne répond pas/);
+      assert.strictEqual(by(bank({ ...linked, lastRead: null }), 'bank').level, 'warn');
+      assert.strictEqual(by(bank({ state: 'down', error: { message: 'x', code: 'down' } }), 'bank').level, 'bad');
+      assert.strictEqual(by(bank({ state: 'unlinked' }), 'bank').level, 'warn');
+      assert.deepStrictEqual(later(bank({ state: 'unlinked' })), [], 'en cours de réglage : pas de notification');
+      // le mot de passe Cortex a changé, le certificat se termine
+      assert.deepStrictEqual(later(bank({ ...linked, passwordChanged: true })), ['bank-password']);
+      assert.deepStrictEqual(later(bank({ ...linked, certificateUntil: now + 10 * DAY })), ['bank-certificate']);
+    }
+
     // corrections de la revue : Claude avec la clé API, sauvegarde après un redémarrage, OneDrive du service, mises à jour arrêtées
     assert.ok(!by(ev({ claude: { installed: true, loggedIn: false, api: true } }), 'claude'), "clé API : l'assistant répond, pas de ligne Claude");
     assert.strictEqual(by(ev({ backup: { last: null, error: null, latestAt: now - 20 * H } }), 'backup').level, 'ok', 'redémarré : la sauvegarde du disque compte');
@@ -200,6 +240,16 @@ const by = (items, id) => items.find((i) => i.id === id);
     assert.strictEqual(health.readUpdate(f), null);
     fs.writeFileSync(f, JSON.stringify({ at: now, result: 'rollback', from: 'aaaaaaa', to: 'bbbbbbb' }));
     assert.deepStrictEqual(health.readUpdate(f), { at: now, result: 'rollback', from: 'aaaaaaa', to: 'bbbbbbb' });
+    // la partie de la banque n'a pas pu être posée : dite à part, même quand Cortex est à jour
+    for (const why of ['refused', 'failed']) {
+      fs.writeFileSync(f, JSON.stringify({ at: now, result: 'ok', from: 'a', to: 'b', bank: why }));
+      const items = health.evaluate({ owner: true, update: health.readUpdate(f) }, now);
+      assert.strictEqual(items.find((i) => i.id === 'update').level, 'ok');
+      const b = items.find((i) => i.id === 'bank-update');
+      assert.strictEqual(b.level, 'warn');
+      assert.match(b.text, why === 'refused' ? /ne démarrait pas/ : /pas pu être posée/);
+    }
+    assert(!health.evaluate({ owner: true, update: { at: now, result: 'ok' } }, now).some((i) => i.id === 'bank-update'));
     fs.writeFileSync(f, '{');
     assert.strictEqual(health.readUpdate(f), null, 'illisible : pas de ligne');
     const d = await health.diskOf(scratch);
@@ -257,7 +307,7 @@ const by = (items, id) => items.find((i) => i.id === id);
 
       // ---------- la page, dans Chromium : PC (sombre et clair) et téléphone ----------
       let pw = null;
-      try { pw = require('playwright'); } catch { skip('Playwright absent'); }
+      try { pw = require('./browser'); } catch { skip('Playwright absent'); }
       let chrome = null;
       if (pw) try { chrome = await pw.chromium.launch(); } catch (e) { skip(e.message.split('\n')[0]); }
       if (chrome) {

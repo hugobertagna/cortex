@@ -26,6 +26,8 @@ const LONG = 'Rédiger le compte rendu de la visite du musée des Confluences av
 function fakes() {
   const W = (window.__t = { asked: [], chats: [], tts: [], tracks: [], heard: 'Ajoute un rendez-vous chez le dentiste', level: 0 });
   const real = window.fetch.bind(window);
+  // un vrai son (un échantillon muet) : des octets vides sont refusés par le lecteur, et la page passe à la voix du téléphone
+  const wav = new Uint8Array([82, 73, 70, 70, 38, 0, 0, 0, 87, 65, 86, 69, 102, 109, 116, 32, 16, 0, 0, 0, 1, 0, 1, 0, 64, 31, 0, 0, 64, 31, 0, 0, 1, 0, 8, 0, 100, 97, 116, 97, 2, 0, 0, 0, 128, 128]);
   const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'Content-Type': 'application/json' } });
   window.fetch = async (url, o = {}) => {
     const p = String(url);
@@ -34,7 +36,7 @@ function fakes() {
     if (p === '/api/tts' && !o.method) return json({ available: true });
     if (p === '/api/stt' && !o.method) return json({ available: true });
     if (p === '/api/stt') return json({ text: W.heard });
-    if (p === '/api/tts') { W.tts.push(JSON.parse(o.body).text); return new Response(new Blob([new Uint8Array(46)], { type: 'audio/wav' })); }
+    if (p === '/api/tts') { W.tts.push(JSON.parse(o.body).text); return new Response(new Blob([wav], { type: 'audio/wav' })); }
     if (p === '/api/ai/chat' && o.method === 'POST') {
       W.asked.push(JSON.parse(o.body));
       let c;
@@ -60,17 +62,19 @@ function fakes() {
     W.tracks.push(...out.stream.getTracks());
     return out.stream;
   };
-  HTMLMediaElement.prototype.play = function play() { this.__cut = false; setTimeout(() => { if (!this.__cut) this.onended?.(); }, W.playMs || 60); return Promise.resolve(); };
-  HTMLMediaElement.prototype.pause = function pause() { this.__cut = true; };
+  // le lecteur : chaque son dure `playMs` et avance (sinon la page le croit figé) ; un nouveau son remplace celui d'avant
+  HTMLMediaElement.prototype.play = function play() { clearTimeout(this.__fin); this.__at = Date.now(); this.__fin = setTimeout(() => { this.__at = 0; this.onended?.(); }, W.playMs || 60); return Promise.resolve(); };
+  HTMLMediaElement.prototype.pause = function pause() { clearTimeout(this.__fin); this.__at = 0; };
+  Object.defineProperty(HTMLMediaElement.prototype, 'currentTime', { configurable: true, get() { return this.__at ? (Date.now() - this.__at) / 1000 : 0; } });
   window.SpeechRecognition = undefined; window.webkitSpeechRecognition = undefined;
 }
 
 (async () => {
   let pw;
   const must = process.env.CORTEX_TEST_BROWSER === '1';
-  try { pw = require('playwright'); } catch (e) { if (must) throw e; console.log('phone tour: OK (sauté : Playwright absent)'); return; }
+  try { pw = require('./browser'); } catch (e) { if (must) throw e; console.log('phone tour: OK (sauté : Playwright absent)'); return; }
   let chrome;
-  try { chrome = await pw.chromium.launch({ args: ['--mute-audio'] }); } catch (e) { if (must) throw e; console.log('phone tour: OK (sauté : ' + e.message.split('\n')[0] + ')'); return; }
+  try { chrome = await pw.chromium.launch(); } catch (e) { if (must) throw e; console.log('phone tour: OK (sauté : ' + e.message.split('\n')[0] + ')'); return; }
 
   // ---------- un Cortex plein ----------
   const vaultDir = path.join(base, 'plein');

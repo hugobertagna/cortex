@@ -24,6 +24,10 @@
 <link rel="stylesheet" href="/css/m-chat.css">
 <link rel="stylesheet" href="/css/m-day.css">
 <link rel="stylesheet" href="/css/spending.css">
+<link rel="stylesheet" href="/css/account.css">
+<link rel="stylesheet" href="/css/bank.css">
+<link rel="stylesheet" href="/css/groups.css">
+<link rel="stylesheet" href="/css/money.css">
 <link rel="stylesheet" href="/css/m-spending.css">
 <link rel="stylesheet" href="/css/m-review.css">
 <link rel="stylesheet" href="/css/m-notes.css">
@@ -38,8 +42,10 @@
   <button type="button" class="icon" id="boxes" aria-label="Choisir la boîte" aria-haspopup="dialog" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 9.5 12 15l5.5-5.5"/></svg></button>
   <button type="button" class="icon" id="chats" aria-label="Rouvrir ou chercher dans mes conversations" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4.5l3 2"/></svg></button>
   <button type="button" class="icon" id="new" aria-label="Nouvelle conversation" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 19.5l1.2-4.3L15.6 5.3a1.5 1.5 0 0 1 2.1 0l1 1a1.5 1.5 0 0 1 0 2.1l-9.9 9.9z"/></svg></button>
+  <button type="button" class="icon" id="plus" aria-label="Ajouter" aria-haspopup="dialog"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
   <button type="button" class="icon" id="more" aria-label="Mois, bilan et réglages"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 12h.01M12 12h.01M18.5 12h.01"/></svg></button>
 </header>
+<div id="live" role="status"></div>
 <div id="lockbar" class="lockbar" role="alert" hidden><b>Cortex a redémarré et attend ton mot de passe</b> : tant qu'il est verrouillé, tes mails et tes agendas ne se mettent plus à jour.<form id="lockForm"><input id="lockUser" autocomplete="username" placeholder="Identifiant" aria-label="Identifiant"><input id="lockPw" type="password" autocomplete="current-password" placeholder="Mot de passe Cortex" aria-label="Mot de passe Cortex"><button type="submit">Déverrouiller</button><label class="keep"><input type="checkbox" id="lockKeep" checked> Rester déverrouillé après les redémarrages</label></form><div class="err" id="lockErr"></div></div>
 <main id="log" aria-live="polite"></main>
 <!-- Aujourd'hui (public/m/day.js) ; tirer vers le bas relit la journée -->
@@ -48,6 +54,16 @@
 <section id="mails" aria-label="Mails" hidden>
   <div id="msay" role="status"></div>
   <div id="mlist"></div>
+</section>
+<!-- Argent (public/m/account.js) : le compte jour par jour ; « Dépenses » et « Groupes » sont remplis par mMoney et mGroups -->
+<section id="account" aria-label="Argent" hidden>
+  <div id="acTabs" class="c-tabs" role="tablist" aria-label="Argent" hidden><button type="button" role="tab" id="acTabMine" data-mo="account" aria-controls="acMine" aria-selected="true">Mon compte</button><button type="button" role="tab" id="acTabSpend" data-mo="spend" aria-controls="acSpend" aria-selected="false" tabindex="-1">Dépenses</button><button type="button" role="tab" id="acTabGroups" data-mo="groups" aria-controls="acGroups" aria-selected="false" tabindex="-1">Groupes</button></div>
+  <div id="acMine">
+    <div id="acFindBox" role="search" hidden><input id="acFind" type="search" class="c-in" placeholder="Un nom, un montant" aria-label="Rechercher un nom, un montant" autocomplete="off" enterkeyhint="search"><button type="button" class="icon" id="acFindX" aria-label="Fermer la recherche"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg></button></div>
+    <div id="acFilters" class="ac-filters" hidden></div><div id="acHead"></div><div id="acRead" class="ac-read"></div><div id="acSay"></div><div id="acList"></div>
+  </div>
+  <div id="acSpend" role="tabpanel" aria-labelledby="acTabSpend" hidden></div>
+  <div id="acGroups" role="tabpanel" aria-labelledby="acTabGroups" hidden></div>
 </section>
 <section id="notes" aria-label="Notes" hidden>
   <div id="nfind">
@@ -109,10 +125,12 @@
 <nav id="tabs" aria-label="Cortex">
   <button type="button" class="tab" id="today"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 3.5h11a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2zM9 3.5v17M12 9h4.5M12 13h3"/></svg><span>Aujourd'hui</span></button>
   <button type="button" class="tab" id="mailsTab"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5.5h14a1.5 1.5 0 0 1 1.5 1.5v10a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 17V7A1.5 1.5 0 0 1 5 5.5zM4 7l8 6 8-6"/></svg><span>Mails</span></button>
-  <button type="button" class="plus" id="plus" aria-label="Ajouter" aria-haspopup="dialog"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+  <button type="button" class="tab" id="moneyTab"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5h15a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2zM3.5 7.5 15 4.5v3M16.5 13.5h.01"/></svg><span>Argent</span></button>
   <button type="button" class="tab" id="notesBtn"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8zM14 3v5h5"/></svg><span>Notes</span></button>
   <button type="button" class="tab" id="chatTab"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5c.9 5.4 4.1 8.6 9.5 9.5-5.4.9-8.6 4.1-9.5 9.5-.9-5.4-4.1-8.6-9.5-9.5 5.4-.9 8.6-4.1 9.5-9.5z"/></svg><span>Assistant</span></button>
 </nav>
+<!-- une opération déjà rangée (public/m/account.js) -->
+<div id="acSheet" class="vset panel" hidden role="dialog" aria-modal="true" aria-labelledby="acSheetTitle"><div class="sheet"><span class="grab" aria-hidden="true"></span><h2 id="acSheetTitle" class="c-sr">L'opération</h2><div id="acSheetIn"></div></div></div>
 <!-- la feuille d'une ligne d'Aujourd'hui : une tâche, un rendez-vous, un contrôle (public/m/day-sheet.js) -->
 <div id="daySheet" class="vset panel" hidden role="dialog" aria-modal="true" aria-labelledby="daySheetTitle"><div class="sheet"><span class="grab" aria-hidden="true"></span><h2 id="daySheetTitle"></h2><div id="daySheetIn"></div></div></div>
 <!-- ＋ : la case d'ajout (public/add-box.js), sur une feuille d'encre (public/m/add.js) -->
@@ -128,7 +146,17 @@
 <!-- ce qui attend un oui : dépenses, mails, rendez-vous, notes, profil (public/m/spend.js) ; un mail s'ouvre par-dessus -->
 <section id="pendBox" class="panel page" hidden role="dialog" aria-modal="true" aria-labelledby="pendTitle">
   <div class="bar"><button type="button" class="icon" id="pendBack" aria-label="Retour"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6.5 9 12l5.5 5.5"/></svg></button><h2 id="pendTitle" tabindex="-1">À valider</h2></div>
-  <div class="scr pend"><div id="pendAuto"></div><div id="pendKinds" class="c-chips" role="group" aria-label="Ce qui attend"></div><div id="pendSay"></div><div id="spPile" class="pend-pile" hidden></div><div id="pvPile" class="pend-pile" hidden></div></div>
+  <div class="scr pend"><div id="pendKinds" class="c-chips" role="group" aria-label="Ce qui attend"></div><div id="pendSay"></div><div id="spPile" class="pend-pile" hidden></div><div id="pvPile" class="pend-pile" hidden></div><!-- sous les cartes : ce qui n'attend pas de réponse --><button type="button" class="c-b" id="pendMany" hidden></button><button type="button" class="c-b" id="profMany" hidden></button><div id="pendLow"></div><div id="pendAuto"></div></div>
+</section>
+<!-- « Envoyer plusieurs » (public/spend-batch.js), par-dessus les cartes -->
+<section id="batchBox" class="panel page" hidden role="dialog" aria-modal="true" aria-labelledby="batchTitle">
+  <div class="bar"><button type="button" class="icon" id="batchBack" aria-label="Retour"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6.5 9 12l5.5 5.5"/></svg></button><h2 id="batchTitle" tabindex="-1">Envoyer plusieurs</h2></div>
+  <div class="scr pend"><div id="batchIn"></div></div>
+</section>
+<!-- « Retirer plusieurs » (public/profile-many.js), par-dessus les cartes -->
+<section id="manyBox" class="panel page" hidden role="dialog" aria-modal="true" aria-labelledby="manyTitle">
+  <div class="bar"><button type="button" class="icon" id="manyBack" aria-label="Retour"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6.5 9 12l5.5 5.5"/></svg></button><h2 id="manyTitle" tabindex="-1">Retirer plusieurs</h2></div>
+  <div class="scr pend"><div id="manyIn"></div></div>
 </section>
 <!-- un mail, puis sa réponse par-dessus (public/m/mails.js, public/m/reply.js) ; leurs feuilles s'ouvrent dessus -->
 <section id="mailBox" class="panel page paper" hidden role="dialog" aria-modal="true" aria-labelledby="mailTitle">
@@ -181,9 +209,19 @@
       <button type="button" class="opt" id="hubSwitch" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4.5a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM5 20c.8-3.6 3.5-5.5 7-5.5s6.2 1.9 7 5.5"/></svg><span class="grow"><b>Changer de personne</b><small id="hubLine"></small></span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6.5 15 12l-5.5 5.5"/></svg></button>
       <button type="button" class="opt" id="lockBtn" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3"/></svg><span class="grow"><b>Verrouiller</b><small>Ton mot de passe sera redemandé sur ce téléphone</small></span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6.5 15 12l-5.5 5.5"/></svg></button>
     </div>
+    <div class="band"><button type="button" class="opt" id="bankBtn" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.500 12 4.500l8 5zM6.500 10v7M10.200 10v7M13.800 10v7M17.500 10v7M4 19.500h16"/></svg><span class="grow"><b>Banque</b><small id="bankLine"></small></span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6.5 15 12l-5.5 5.5"/></svg></button></div>
     <div class="band" id="moreAuto"></div>
     <p class="dnote">Les comptes et les dossiers se règlent sur le PC.</p>
   </div>
+</section>
+<section id="bankBox" class="panel page" hidden role="dialog" aria-modal="true" aria-labelledby="bankTitle">
+  <div class="bar"><button type="button" class="icon" id="bankBack" aria-label="Retour"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6.5 9 12l5.5 5.5"/></svg></button><h2 id="bankTitle" tabindex="-1">Banque</h2></div>
+  <div class="scr"><div id="bankBody" class="bank-phone"></div></div>
+</section>
+<!-- une dépense de l'écran Argent (public/m/money.js) -->
+<section id="moneyBox" class="panel page" hidden role="dialog" aria-modal="true" aria-labelledby="moneyTitle">
+  <div class="bar"><button type="button" class="icon" id="moneyBack" aria-label="Retour aux dépenses"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6.5 9 12l5.5 5.5"/></svg></button><h2 id="moneyTitle" tabindex="-1">Dépense</h2></div>
+  <div class="scr"><div id="moneyCard" class="mo-phone"></div></div>
 </section>
 <section id="monthBox" class="panel page" hidden role="dialog" aria-modal="true" aria-labelledby="monthTitle">
   <div class="bar"><button type="button" class="icon" id="monthBack" aria-label="Retour"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6.5 9 12l5.5 5.5"/></svg></button><h2 id="monthTitle" tabindex="-1">Mois et bilan</h2></div>
@@ -252,6 +290,7 @@
 <script src="/voice.js"></script>
 <script src="/voice-mode.js"></script>
 <script src="/errors.js"></script>
+<script src="/live.js"></script>
 <script src="/task-parse.js"></script>
 <script src="/added.js"></script>
 <script src="/school.js"></script>
@@ -265,12 +304,21 @@
 <script src="/icons.js"></script>
 <script src="/pile.js"></script>
 <script src="/search-view.js"></script>
+<script src="/bank-card-view.js"></script>
 <script src="/spending-view.js"></script>
+<script src="/spend-account.js"></script>
 <script src="/pending-view.js"></script>
 <script src="/auto-sort.js"></script>
 <script src="/spend-parse.js"></script>
+<script src="/spend-batch.js"></script>
+<script src="/profile-many.js"></script>
 <script src="/spend-add.js"></script>
+<script src="/money-plan.js"></script>
+<script src="/money-sets.js"></script>
+<script src="/money-view.js"></script>
 <script src="/health-view.js"></script>
+<script src="/bank-view.js"></script>
+<script src="/groups-view.js"></script>
 <script src="/add-parse.js"></script>
 <script src="/add-box.js"></script>
 <script src="/m/core.js"></script>
@@ -280,6 +328,7 @@
 <script src="/m/day-sheet.js"></script>
 <script src="/m/day-swipe.js"></script>
 <script src="/m/spend.js"></script>
+<script src="/m/account.js"></script>
 <script src="/m/review.js"></script>
 <script src="/m/notes.js"></script>
 <script src="/m/add.js"></script>
@@ -287,6 +336,9 @@
 <script src="/m/mails.js"></script>
 <script src="/m/reply.js"></script>
 <script src="/m/settings.js"></script>
+<script src="/m/bank.js"></script>
+<script src="/m/groups.js"></script>
+<script src="/m/money.js"></script>
 <script src="/m/boot.js"></script>
 </body>
 </html>

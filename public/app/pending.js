@@ -48,6 +48,7 @@ function toldPending(text) { if (screenState.name !== 'pending') toast(text, 600
 function onProfileEvent(suggestions, sorts, sorting) {
   if (sorting !== undefined) profileState.sorting = sorting;
   if (sorts) profileState.sorts = sorts;
+  if (screenState.name === 'pending') waitMany().load();
   const before = profileState.suggestions.length;
   profileState.suggestions = suggestions || [];
   drawPending();
@@ -84,7 +85,7 @@ async function onMailActionsEvent(msg) {
 }
 
 // ---------- l'écran ----------
-const waitState = { pile: null, at: null };
+const waitState = { pile: null, at: null, many: null };
 registerScreen('pending', {
   title: () => '#pendTitle',
   async open({ key } = {}) {
@@ -94,16 +95,19 @@ registerScreen('pending', {
     loadProfile(); // chacune redessine l'écran
     loadMailCards();
     readPending();
+    waitMany().load();
     return true;
   },
 });
-const waitMoney = () => (pendState.data?.spending || 0) + (pendState.data?.tricount || 0);
+const waitMoney = () => (pendState.data?.spending || 0) + (pendState.data?.tricount || 0) + (pendState.data?.bank || 0);
 const waitItems = () => CortexPending.items({ actions: pendState.data?.actions || [], found: mailCards.pending, writable: mailCards.writable, chosen: mailCards.chosen, profile: profileState.suggestions });
-const waitSpend = (n) => `${n} ${n > 1 ? 'dépenses' : 'dépense'}`;
+// la banque reliée, il y a aussi des rentrées d'argent
+const waitSpend = (n) => { const w = pendState.data?.bank ? 'opération' : 'dépense'; return `${n} ${w}${n > 1 ? 's' : ''}`; };
+const waitFrom = () => `Trouvées ${pendState.data?.bank ? 'à ta banque, ' : ''}dans tes mails et Tricount`;
 function waitEmpty() {
   const n = waitMoney();
   if (!pendState.data) return '<div class="c-void"><p>Lecture…</p></div>';
-  if (n) return `<div class="c-void">${icon('coin')}<b>${waitSpend(n)} ${n > 1 ? 'attendent' : 'attend'}</b><p>Trouvées dans tes mails et Tricount. Rien d'autre n'attend ton accord.</p><button type="button" class="c-b main" data-pv-spend>Voir les dépenses</button></div>`;
+  if (n) return `<div class="c-void">${icon('coin')}<b>${waitSpend(n)} ${n > 1 ? 'attendent' : 'attend'}</b><p>${waitFrom()}. Rien d'autre n'attend ton accord.</p><button type="button" class="c-b main" data-pv-spend>Voir les dépenses</button></div>`;
   return `<div class="c-void">${icon('pile')}<b>Rien à valider</b><p>L'assistant n'envoie et ne change rien sans toi. Ses propositions s'arrêtent ici.</p></div>`;
 }
 function waitPile() {
@@ -125,7 +129,7 @@ function drawPending() {
   const n = waitMoney();
   const row = (k, ic, label, sub, end = '') => `<button type="button" class="pv-row" data-k="${esc(k)}">${icon(ic)}<span class="c-grow"><b>${esc(label)}</b><small>${esc(sub)}</small></span>${end}</button>`;
   $('#pvN').textContent = all.length + n || '';
-  paintList($('#pvList'), (n ? row('spend', 'coin', waitSpend(n), 'Trouvées dans tes mails et Tricount', icon('right')) : '')
+  paintList($('#pvList'), (n ? row('spend', 'coin', waitSpend(n), waitFrom(), icon('right')) : '')
     + all.map((it) => row(it.key, it.icon, it.label, it.sub)).join('')
     || `<p class="sorts-none">${pendState.data ? 'Ce que l\'assistant prépare attend ton accord ici.' : '<span class="c-sk"></span>'}</p>`, waitState.at);
   // « Trier pour moi » (lib/profile-sort.js) : les cartes du profil et les tâches, puis ce que le tri a fait
@@ -137,6 +141,24 @@ function drawPending() {
   box.classList.toggle('hidden', !html);
   if (box.dataset.was !== html || box.querySelector('button:disabled:not([data-sort-go])')) { box.dataset.was = html; box.innerHTML = html; }
 }
+// « Retirer plusieurs » (public/profile-many.js) : à la place de la liste et de la carte
+function waitMany() {
+  waitState.many = waitState.many || window.CortexProfileMany.mount($('#pvManyIn'), {
+    get: (p) => api(p), post: (p, body) => api(p, { method: 'POST', body }), say: (e) => CortexErrors.explain(e, { where: 'page' }).message, toast: (t) => toast(t, 3500),
+    onState() {
+      const text = waitState.many?.entry() || '';
+      $('#pvMany').textContent = text;
+      $('#pvMany').classList.toggle('hidden', !text);
+    },
+  });
+  return waitState.many;
+}
+function showMany(on) {
+  $('#pendView').classList.toggle('batching', on);
+  (on ? $('#pvBatchT') : $('#pvMany').classList.contains('hidden') ? $('#pendTitle') : $('#pvMany')).focus({ preventScroll: true });
+}
+$('#pvMany').addEventListener('click', () => showMany(true));
+$('#pvManyBack').addEventListener('click', () => showMany(false));
 // « Trier tout seul ce qui est sûr » (public/auto-sort.js) : ici, et dans Réglages, rubrique Assistant
 const autoSortHost = { get: (p) => api(p), post: (p, body) => api(p, { method: 'POST', body }), say: (e) => e.message, toast: (t) => toast(t, 3500) };
 window.CortexAutoSort.mount($('#pvAuto'), autoSortHost);

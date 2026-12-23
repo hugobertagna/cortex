@@ -109,10 +109,11 @@ const ask = (port, p, { method = 'GET', headers = {}, body } = {}) => new Promis
     assert.strictEqual(fs.readFileSync(file, 'utf8'), srv.token, 'written for mcp.js');
     if (process.platform !== 'win32') assert.strictEqual(fs.statSync(file).mode & 0o777, 0o600, 'read by this user only');
     assert.ok(srv.token.length >= 40);
+    const wrong = (srv.token[0] === 'x' ? 'y' : 'x') + srv.token.slice(1); // une lettre change, toujours
     for (const [method, p] of [['POST', '/api/term/start'], ['GET', '/api/notes'], ['GET', '/api/info'], ['GET', '/api/events'], ['GET', '/file/img/a.png'], ['GET', '/api/file?from=Photo&src=img%2Fa.png']]) {
       const r = await raw(origin + p, { method, headers: { 'X-Cortex': '1', 'Content-Type': 'application/json' }, body: method === 'POST' ? '{}' : undefined });
       assert.strictEqual(r.status, 401, `${method} ${p} without the secret`);
-      const bad = await raw(origin + p, { method, headers: { 'X-Cortex': '1', 'X-Cortex-Token': 'x' + srv.token.slice(1), Cookie: `${localAuth.cookieName(port)}=nope` }, body: method === 'POST' ? '{}' : undefined });
+      const bad = await raw(origin + p, { method, headers: { 'X-Cortex': '1', 'X-Cortex-Token': wrong, Cookie: `${localAuth.cookieName(port)}=nope` }, body: method === 'POST' ? '{}' : undefined });
       assert.strictEqual(bad.status, 401, `${method} ${p} with a wrong secret`);
     }
     // a page without it: how to open Cortex (no data); the scripts of Cortex, public, are served

@@ -77,7 +77,7 @@ const must = process.env.CORTEX_TEST_BROWSER === '1';
 
     // ---------- in Chromium ----------
     let pw;
-    try { pw = require('playwright'); chrome = await pw.chromium.launch(); } catch (e) {
+    try { pw = require('./browser'); chrome = await pw.chromium.launch(); } catch (e) {
       if (must) throw new Error(`navigateur exigé (CORTEX_TEST_BROWSER=1) : ${e.message}`);
       console.log('added: OK (navigateur sauté)');
       return;

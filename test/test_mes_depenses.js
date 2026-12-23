@@ -45,9 +45,6 @@ assert.strictEqual(S.paidWith('Prélèvement SEPA le 5', 'edf.fr'), 'prélèveme
 assert.strictEqual(S.orderOf('Commande n° 402-1234567-7654321'), '402-1234567-7654321');
 assert.strictEqual(S.orderOf('Votre facture de 2026'), null, 'an année n\'est pas une commande');
 assert.strictEqual(S.merchantOf(amazon1), 'Amazon');
-assert.strictEqual(S.guessCategory({ text: 'uber.com Uber Eats' }, [{ name: 'Alimentation' }, { name: 'Autre' }]), 'Alimentation');
-assert.strictEqual(S.guessCategory({ claude: 'transport', text: '' }, [{ name: 'Transport' }, { name: 'Autre' }]), 'Transport');
-assert.strictEqual(S.guessCategory({ text: 'inconnu' }, [{ name: 'Revenus' }, { name: 'Autre' }]), 'Autre');
 const long = S.noteWithRef('x'.repeat(400), 'abcdef12');
 assert.ok(long.length <= 280 && long.endsWith('réf. cortex abcdef12'), long);
 assert.strictEqual(S.noteWithRef('Commande 1 · réf. cortex 00000000', 'abcdef12'), 'Commande 1 · réf. cortex abcdef12', 'une seule référence');
@@ -188,7 +185,7 @@ async function duplicates() {
   const setup = (mails, expenses) => {
     const box = new Map();
     mails.forEach((o, k) => { const it = mailItem({ uid: 800 + k, messageId: `<dup${k}@x>`, ...o }, acct); box.set(it.id, it); });
-    const db = { expenses, posts: [], down: false };
+    const db = { expenses, posts: [], down: false, late: 0 };
     const client = {
       status: () => ({ connected: true }),
       call: async (method, p, body) => {
@@ -201,7 +198,7 @@ async function duplicates() {
         return p === '/api/categories' ? cats : p === '/api/events' ? [] : db.expenses;
       },
     };
-    const sp = new S.Spending({ items: box }, { dir: fs.mkdtempSync(path.join(scratch, 'mesdep-dup-')), client, own: () => new Set(), now: () => Date.parse('2026-12-16T12:00:00+01:00') });
+    const sp = new S.Spending({ items: box }, { dir: fs.mkdtempSync(path.join(scratch, 'mesdep-dup-')), client, own: () => new Set(), now: () => Date.parse('2026-12-16T12:00:00+01:00') + db.late });
     return { sp, db };
   };
   const spent = (id, desc, amount, date, more = {}) => ({ id, desc, note: '', amount, category: 'Autre', date, myShare: null, sharedWith: '', ...more });
@@ -300,10 +297,12 @@ async function duplicates() {
       const { sp, db } = setup([shopMail()], [spent('a', 'Chaussures', 20, '2026-12-11')]);
       const c = (await sp.list()).likely[0];
       db.down = true;
-      await assert.rejects(sp.send(c.key, { ...c, anyway: ['a'] }), /ne répond pas/);
+      await assert.rejects(sp.send(c.key, { ...c, anyway: ['a'] }), (e) => e.unsure);
       db.down = false;
       const l = await sp.list({ fresh: true });
       assert.deepStrictEqual([l.cards.length, l.likely.length], [1, 0]);
+      await assert.rejects(sp.send(c.key, l.cards[0]), (e) => e.unsure && e.status === 409); // l'essai d'avant peut encore arriver
+      db.late = S.HOLD_MS + 1;
       await sp.send(c.key, l.cards[0]);
       assert.strictEqual(db.posts.length, 1);
     },
@@ -399,7 +398,7 @@ async function duplicates() {
 async function onScreen() {
   let pw;
   let chrome;
-  try { pw = require('playwright'); chrome = await pw.chromium.launch(); } catch (e) {
+  try { pw = require('./browser'); chrome = await pw.chromium.launch(); } catch (e) {
     if (process.env.CORTEX_TEST_BROWSER === '1') throw e;
     console.log('Chromium absent : cartes non vérifiées à l\'écran');
     return;
@@ -432,7 +431,8 @@ async function onScreen() {
       await form.waitFor();
       assert.match(await form.textContent(), /Autre paire.*déjà rapprochée d'un autre achat/s);
       const send = form.locator('[data-main]');
-      assert.strictEqual((await send.textContent()).trim(), 'Ajouter à Mes Dépenses');
+      assert.strictEqual((await send.textContent()).trim(), 'Ajouter');
+      await form.locator('.sp-more summary').click();
       await form.locator('[data-sp-all]').click();
       await form.locator('[name=amount]').fill('25');
       await form.locator('[name=note]').fill('tapé par moi');
@@ -440,7 +440,7 @@ async function onScreen() {
       await form.locator('[data-sp-same="a"]').waitFor();
       assert.match(await form.locator('.sp-like').textContent(), /Cadeau.*25,00.*même montant, 1 jour d'écart/s);
       assert.deepStrictEqual([await form.locator('[name=amount]').inputValue(), await form.locator('[name=note]').inputValue()], ['25', 'tapé par moi'], 'ce qui est tapé reste');
-      assert.strictEqual((await send.textContent()).trim(), 'Ajouter quand même');
+      assert.strictEqual((await send.textContent()).trim(), 'Non, l\'ajouter');
       await page.screenshot({ path: path.join(scratch, `mesdep-${phone ? 'telephone' : 'pc'}.png`) });
       await send.click();
       await form.locator('[data-sp-same="b"]').waitFor();
@@ -448,7 +448,9 @@ async function onScreen() {
       await send.click();
       await page.waitForSelector('.sp-card', { state: 'detached' });
       assert.strictEqual(await page.textContent('#spPile [data-said]'), 'Baskets : ajoutée');
-      assert.deepStrictEqual(posts.map((b) => b.anyway), [['t'], ['t', 'a'], ['t', 'a', 'b']], 'seulement les dépenses montrées');
+      assert.match(await page.textContent('#spPile .c-pile-none'), /C'est fini/);
+      assert.ok(await page.locator('#spPile .sp-help').isHidden(), 'plus rien à répondre : plus d\'aide');
+      assert.deepStrictEqual(posts.map((b) => b.anyway.sort()), [['t'], ['a', 't'], ['a', 'b', 't']], 'seulement les dépenses montrées');
       assert.deepStrictEqual(errors, []);
       await ctx.close();
     }

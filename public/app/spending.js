@@ -1,8 +1,8 @@
 // Mes Dépenses (l'appli de budget de l'utilisateur) dans la page du PC : sa clé dans Réglages (#accSpend),
-// l'écran Dépenses (#spendView : la liste à gauche, une carte à la fois à droite, public/spending-view.js, avec celles de
-// Tricount ; « Récurrentes », lib/expenses.js) et « Ajouter une dépense » (#dashSpendAdd, public/spend-add.js). Rien ne
-// part sans le clic « Ajouter à Mes Dépenses » de sa carte (lib/routes/spending.js, lib/routes/tricount.js).
-const spendState = { data: null, again: null, all: false, seq: 0, tab: null, pile: null, at: null, done: new Map() }; // done : les lignes traitées restent à leur place
+// l'écran Argent (#spendView : les cartes, une à la fois, public/spending-view.js, celles des mails, de Tricount et de la
+// banque, public/app/bank-cards.js ; « Mon compte », public/app/account.js ; « Récurrentes », lib/expenses.js) et « Ajouter une
+// dépense » (#dashSpendAdd, public/spend-add.js). Rien ne part sans le clic « Ajouter » de sa carte ou de sa ligne, ou « Envoyer N dépenses » de la liste cochée (lib/routes/spending.js, lib/routes/tricount.js).
+const spendState = { data: null, again: null, all: false, seq: 0, tab: 'all', pile: null, at: null, done: new Map() }; // done : les lignes traitées restent à leur place
 
 // ---------- la clé, dans Réglages ----------
 async function renderSpendAccount() {
@@ -60,14 +60,14 @@ function openSpendAdd() {
   const show = () => modal.classList.remove('hidden');
   spendAdd = spendAdd || window.CortexSpendAdd.mount($('#spendAddBody'), {
     phone: false, get: (p) => api(p), post: (p, body) => api(p, { method: 'POST', body }), say: (e) => CortexErrors.explain(e, { where: 'page' }).message,
-    toast, show, close: () => modal.classList.add('hidden'), changed: () => spendingBlock(),
+    toast, show, close: () => modal.classList.add('hidden'), changed: () => moneyAgain(),
   });
   show();
   spendAdd.open();
 }
 $('#dashSpendAdd').addEventListener('click', openSpendAdd);
 
-// ---------- l'écran Dépenses ----------
+// ---------- l'écran Argent ----------
 async function spendingBlock({ fresh = false } = {}) {
   const seq = ++spendState.seq;
   let d = null;
@@ -76,40 +76,46 @@ async function spendingBlock({ fresh = false } = {}) {
   if (seq !== spendState.seq) return;
   spendState.data = d;
   $('#dashSpendAdd').classList.toggle('hidden', !d?.account?.connected);
+  const { url } = d?.account || {};
+  $('#moneyOpen').classList.toggle('hidden', !url);
+  if (url) $('#moneyOpen').href = url;
   drawSpend();
   moneyChanged();
 }
 const spendOn = () => Boolean(spendState.data?.account?.connected);
-// « Dépenses » de la barre : là quand l'écran a quelque chose à montrer ; un point quand Mes Dépenses ne répond pas
+// « Argent » de la barre : là quand l'écran a quelque chose à montrer ; un point quand Mes Dépenses ne répond pas
 function moneyChanged() {
   const b = $('#actSpend');
-  b.classList.toggle('hidden', !spendOn() && !spendState.again?.list?.length && screenState.name !== 'spend');
+  b.classList.toggle('hidden', !spendOn() && !bankOn() && !spendState.again?.list?.length && screenState.name !== 'spend');
   const err = spendOn() && Boolean(spendState.data.error || spendState.data.account.error);
   b.classList.toggle('alert', err);
   if (err) b.setAttribute('aria-description', 'Mes Dépenses a un problème'); else b.removeAttribute('aria-description');
 }
 registerScreen('spend', {
-  title: () => '#spendTitle',
-  async open() {
-    if (!await showFull('spend', 'Dépenses')) return false;
-    spendTab(spendState.tab || (spendOn() || !spendState.again?.list?.length ? 'send' : 'again'));
-    spendingBlock();
-    tricountBlock();
+  title: () => (moneyState.tab === 'account' ? '#spendTitle' : '#moneyTabs [aria-selected="true"]'),
+  /** tab : 'account', 'spend' ({ month }) ou 'groups' ({ id }) */
+  async open({ tab = null, ...opts } = {}) {
+    if (!await showFull('spend', 'Argent')) return false;
+    if (!spendState.opened && !spendOn() && !bankOn() && spendState.again?.list?.length) spendState.tab = 'again';
+    spendState.opened = true;
+    spendTab(spendState.tab);
+    moneyTab(tab || moneyState.tab, opts);
+    spendReload();
     return true;
   },
 });
 function spendTab(name) {
+  const same = spendState.tab === name;
   spendState.tab = name;
-  for (const b of $$('#spendTabs [role="tab"]')) { b.setAttribute('aria-selected', String(b.dataset.spTab === name)); b.tabIndex = b.dataset.spTab === name ? 0 : -1; }
-  for (const [sel, of] of [['#spSend', 'send'], ['#spPile', 'send'], ['#dashExpBlock', 'again'], ['#spAgain', 'again']]) $(sel).classList.toggle('hidden', of !== name);
+  for (const [sel, again] of [['#spSend', false], ['#spLow', false], ['#dashExpBlock', true], ['#spAgain', true]]) $(sel).classList.toggle('hidden', again !== (name === 'again'));
+  if (!same) { moneyState.look = null; $('#spSend').scrollTop = 0; }
+  if (moneyState.q && !same) { moneyState.q = ''; $('#acFind').value = ''; }
   drawSpend();
 }
 $('#spendTabs').addEventListener('click', (e) => { const b = e.target.closest('[data-sp-tab]'); if (b) spendTab(b.dataset.spTab); });
 $('#spendTabs').addEventListener('keydown', (e) => {
-  if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
-  e.preventDefault();
-  spendTab(e.key === 'Home' ? 'send' : e.key === 'End' ? 'again' : spendState.tab === 'send' ? 'again' : 'send');
-  $(`#spendTabs [data-sp-tab="${spendState.tab}"]`).focus();
+  const to = tabKey(e, $$('#spendTabs [role="tab"]'))?.dataset.spTab;
+  if (to) { spendTab(to); $(`#spendTabs [data-sp-tab="${to}"]`).focus(); }
 });
 
 function spendEmpty() {
@@ -117,47 +123,95 @@ function spendEmpty() {
   const box = (title, text, act) => `<div class="c-void">${icon('coin')}<b>${title}</b><p>${text}</p>${act}</div>`;
   if (!d) return box('Dépenses', 'Lecture de tes dépenses…', '');
   if (!spendOn()) return box('Mes Dépenses n\'est pas branché', 'Branche ton appli de budget : les achats de tes mails et de Tricount s\'y ajoutent d\'un clic.', '<button type="button" class="c-b main" data-sp-do="accounts">Brancher Mes Dépenses</button>');
-  if (d.error || triState.data?.error) return box('Rien à montrer pour l\'instant', 'La liste ne se lit pas : la raison est à gauche.', '<button type="button" class="c-b" data-sp-do="retry">Réessayer</button>');
-  return box('Tout est rangé', 'Aucune dépense à envoyer. Cortex relit tes mails tout seul.', `<button type="button" class="c-b main" data-sp-do="add">${icon('plus')}Ajouter une dépense</button>`);
+  if (bankState.data?.shut) return box('Rien à montrer pour l\'instant', 'Tes opérations reviennent dès que ta banque est déverrouillée.', '');
+  if (d.error || triState.data?.error || bankState.data?.error) return box('Rien à montrer pour l\'instant', 'La liste ne se lit pas : la raison est à gauche.', '<button type="button" class="c-b" data-sp-do="retry">Réessayer</button>');
+  const left = spendWaits().length;
+  if (left) return box('Rien de plus ici', `Il reste ${left > 1 ? `${left} réponses` : 'une réponse'} à donner ailleurs.`, '<button type="button" class="c-b main" data-sp-tab-go="all">Tout voir</button>');
+  return box('C\'est fini', bankState.data?.connected ? 'Plus rien à ranger. Les prochaines opérations de ta banque arrivent ici.' : 'Plus rien à ranger. Cortex relit tes mails tout seul.', `<button type="button" class="c-b main" data-sp-do="add">${icon('plus')}Ajouter une dépense</button>`);
 }
 let spendSoon = 0;
 const spendPost = (path, body) => api(path, { method: 'POST', body });
 const sayFr = (e) => CortexErrors.explain(e, { where: 'page' }).message;
 function spendPile() {
   spendState.pile = spendState.pile || window.CortexSpending.pile($('#spPile'), {
-    post: spendPost, say: sayFr, hint: 'Rien ne part sans ton clic', empty: spendEmpty,
-    onShow: (it) => { spendState.at = it?.key ?? null; listStops($('#spList'), spendState.at); $('#spList [aria-current]')?.scrollIntoView({ block: 'nearest' }); },
-    onDone: (it, line) => { if (line) spendState.done.set(it.key, { ...it, line }); else spendState.done.delete(it.key); drawSpendList(); },
-    reload: () => { clearTimeout(spendSoon); spendSoon = setTimeout(() => { spendingBlock(); tricountBlock(); }, 500); },
+    get: (p) => api(p), post: spendPost, say: sayFr, empty: spendEmpty,
+    onShow: (it) => { spendState.at = it?.key ?? null; if (moneyState.look) return; listStops($('#spList'), spendState.at); acStops(); $('#spList [aria-current]')?.scrollIntoView({ block: 'nearest' }); },
+    onDone: (it, line, did) => {
+      // une opération de la banque garde sa ligne dans « Mon compte » ; les autres restent à leur place, cochées
+      if (it.key[0] === 'b') { if (did) moneyState.done.set(it.key, { ...did, at: bankState.seq }); else moneyState.done.delete(it.key); } else if (line) spendState.done.set(it.key, { ...it, line }); else spendState.done.delete(it.key);
+      drawSpendList();
+    },
+    reload: () => { clearTimeout(spendSoon); spendSoon = setTimeout(moneyAgain, 500); },
   });
   return spendState.pile;
 }
-const spendItems = () => window.CortexSpending.items({ mails: spendOn() ? spendState.data : null, tri: triState.data?.account?.connected ? triState.data : null });
+const spendItems = () => window.CortexSpending.items(spendSrc());
+const spendWaits = () => spendItems().filter((it) => !spendState.done.has(it.key) && !moneyState.done.has(it.key)); // sans ce qui vient de partir
+const spendSrc = () => ({ mails: spendOn() ? spendState.data : null, tri: triState.data?.account?.connected ? triState.data : null, bank: bankState.data?.connected && spendOn() ? bankState.data : null });
+// après un geste d'ici : les listes et le mois, sans attendre l'événement du serveur (le flux peut être coupé)
+function moneyAgain() { moneyEvent(); return spendReload(); }
+function spendReload(how) { return Promise.all([spendingBlock(how), tricountBlock(how), bankBlock(how)]); }
+function spendOlder() { spendState.all = triState.all = bankState.all = true; spendReload(); }
+// ---------- « Envoyer plusieurs » (public/spend-batch.js) : à la place de la liste et de la carte ----------
+function spendBatch() {
+  spendState.batch = spendState.batch || window.CortexSpendBatch.mount($('#spBatchIn'), {
+    get: (p) => api(p), post: spendPost, say: sayFr, older: spendOlder, onState: drawMany,
+    reload: () => { clearTimeout(spendSoon); spendSoon = setTimeout(moneyAgain, 300); },
+  });
+  return spendState.batch;
+}
+function spendBatchEvent(msg) { spendState.batch?.event(msg); }
+function drawMany() {
+  const text = spendOn() ? spendState.batch?.entry() || '' : '';
+  $('#spMany').textContent = text;
+  $('#spMany').classList.toggle('hidden', !text);
+}
+function showBatch(on) {
+  $('#moAccount').classList.toggle('batching', on);
+  (on ? $('#spBatchT') : $('#spMany').classList.contains('hidden') ? $('#spendTitle') : $('#spMany')).focus({ preventScroll: true });
+}
+$('#spMany').addEventListener('click', () => showBatch(true));
+$('#spBatchBack').addEventListener('click', () => showBatch(false));
 function drawSpend() {
   if ($('#spendView').classList.contains('hidden')) return;
-  spendPile().set({ mails: spendOn() ? spendState.data : null, tri: triState.data?.account?.connected ? triState.data : null });
+  const { tab } = spendState;
+  const only = { add: (it) => it.key[0] === 'b' && it.group === 'ready', compare: (it) => it.key[0] === 'b' && it.group === 'likely', income: (it) => it.key[0] === 'b' && it.group === 'income', else: (it) => it.key[0] !== 'b' }[tab];
+  spendPile().set(spendSrc(), bankOn() ? { rows: acRows(), only: moneyState.q ? null : only, help: false } : {});
+  if (spendOn()) spendBatch().set(spendSrc());
+  drawMany();
   drawSpendList();
   drawAgain();
 }
 const spDay = (ymd) => new Date(ymd + 'T12:00:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
 function drawSpendList() {
   const { GROUPS, byLine, euro } = window.CortexSpending;
-  const all = spendItems().filter((it) => !spendState.done.has(it.key));
-  $('#spN').textContent = all.length || '';
-  const rows = [...all, ...spendState.done.values()].sort(byLine);
-  let group = 'ready';
+  const all = spendWaits();
+  const rows = [...all, ...spendState.done.values()].filter((it) => !bankOn() || it.key[0] !== 'b').filter(moneyState.q ? (it) => window.CortexAccount.finder(moneyState.q)({ name: it.name, memo: '', category: it.card?.category || '', amount: it.amount ?? 0 }) : () => true).sort(byLine);
+  drawTabs(bankOn() ? acOthers(all) : all);
+  $('#acBar').classList.toggle('hidden', !bankOn() || !acBarOn());
+  acTools.draw(bankOn() ? bankState.data : null, acRows());
+  let group = null;
   let html = '';
   for (const it of rows) {
-    if (it.group !== group) { group = it.group; html += `<span class="c-sec">${GROUPS[group]}</span>`; }
-    html += `<button type="button" class="c-ln${it.line ? ' done' : ''}" data-k="${esc(it.key)}"${it.line ? ' aria-disabled="true"' : ''}><span class="w">${it.line ? icon('check') : esc(spDay(it.date))}</span><span class="t">${esc(it.name)}${it.line ? `<small>${esc(it.line)}</small>` : it.key[0] === 't' ? '<small>Tricount</small>' : ''}</span><span class="sp-amt">${it.amount == null ? '' : esc(euro(it.amount))}</span></button>`;
+    if (it.group !== group) { // nommé, avec ce qui y attend encore
+      group = it.group;
+      const n = all.filter((x) => x.group === group).length;
+      html += `<span class="c-sec sp-sec" role="heading" aria-level="3">${GROUPS[group]}${n ? ` <span class="c-num">${n}</span>` : ''}</span>`;
+    }
+    html += `<button type="button" class="c-ln${it.line ? ' done' : ''}" data-k="${esc(it.key)}"${it.line ? ' aria-disabled="true"' : ''}><span class="w">${it.line ? icon('check') : esc(spDay(it.date))}</span><span class="t">${esc(it.name)}${it.line ? `<small>${esc(it.line)}</small>` : it.key[0] === 't' ? '<small>Tricount</small>' : ''}</span><span class="sp-amt">${it.amount == null ? '' : `${it.group === 'income' ? '+' : ''}${esc(euro(it.amount))}`}</span></button>`;
   }
   const older = (spendState.data?.older || 0) + (triState.data?.older || 0);
-  const ignored = [...(spendOn() ? spendState.data.ignored || [] : []), ...(triState.data?.ignored || [])].sort((a, b) => b.at - a.at);
-  const open = $('#spList details')?.open;
+  const ignored = [...(spendOn() ? spendState.data.ignored || [] : []), ...(triState.data?.ignored || [])].sort((a, b) => b.at - a.at); // celles de la banque sont sur leur ligne
+  const open = $('#spList .sp-igns')?.open;
   const list = $('#spList');
-  paintList(list, (html ? `<div class="c-page">${html}</div>` : `<p class="sorts-none">${spendState.data ? 'Les achats de tes mails et de Tricount arrivent ici.' : '<span class="c-sk"></span>'}</p>`)
-    + (older ? `<button type="button" class="c-b sorts-more" data-sp-do="older">Plus anciennes (${older})</button>` : '')
-    + (ignored.length ? `<details class="sorts-ign"${open ? ' open' : ''}><summary>Ignorées récemment (${ignored.length})</summary>${ignored.map((x) => `<div class="sp-ign"><span class="c-grow c-cut">${esc(x.merchant)}${x.amount == null ? '' : `, ${esc(euro(x.amount))}`}</span><button type="button" class="c-b text" data-sp-back="${esc(x.key)}" data-from="${esc(x.from || '')}" aria-label="Remettre : ${esc(x.merchant)}">Remettre</button></div>`).join('')}</details>` : ''), spendState.at);
+  const page = (html ? `<div class="c-page">${html}</div>` : '') + (older ? `<button type="button" class="c-b sorts-more" data-sp-do="older">Plus anciennes (${older})</button>` : '');
+  const out = (ignored.length ? `<details class="sorts-ign sp-igns"${open ? ' open' : ''}><summary>Ignorées récemment (${ignored.length})</summary>${ignored.map((x) => `<div class="sp-ign"><span class="c-grow c-cut">${esc(x.merchant)}${x.amount == null ? '' : `, ${esc(euro(x.amount))}`}</span><button type="button" class="c-b text" data-sp-back="${esc(x.key)}" data-from="${esc(x.from || '')}" aria-label="Remettre : ${esc(x.merchant)}">Remettre</button></div>`).join('')}</details>` : '');
+  const listHtml = bankOn() ? acList(acRows(), all, { othersHtml: page, folds: window.CortexBankCards.foldsHtml(spendSrc(), list), ignored: out })
+    : (page || `<p class="sorts-none">${moneyState.q ? 'Rien pour ces mots.' : spendState.data ? 'Les achats de tes mails et de Tricount arrivent ici.' : '<span class="c-sk"></span>'}</p>`) + out;
+  if (!acTools.held(listHtml)) paintList(list, listHtml, moneyState.look || spendState.at);
+  acStops();
+  drawSeen();
+  drawMonth();
   // ce qui empêche la liste d'être juste, en haut
   const d = spendState.data;
   const t = triState.data;
@@ -166,6 +220,8 @@ function drawSpendList() {
     spendOn() && (d.error || d.account.error) && [`<b>Mes Dépenses.</b> ${esc(d.error || d.account.error)}`, 'retry', 'Réessayer', ' bad'],
     spendOn() && t && (t.stopped?.message || t.lists.find((l) => l.error)?.error || (!d.error && t.error)) && [`<b>Tricount.</b> ${esc(t.stopped?.message || t.lists.find((l) => l.error)?.error || t.error)}`, 'accounts', 'Voir', ' bad'],
     spendOn() && who.length && [`${esc(who.join(', '))} : dis qui tu es dans les Réglages.`, 'accounts', 'Choisir', ''],
+    ...(bankState.data?.shut ? [] : window.CortexBankCards.says(spendSrc().bank, d?.error)) // verrouillée : dit à la place des lignes
+      .map((x) => [`<b>Ta banque.</b> ${esc(x.text)}`, x.act, x.act === 'retry' ? 'Réessayer' : 'Voir', ' bad']),
   ].filter(Boolean).map(([text, act, label, cls]) => `<div class="c-say${cls}">${icon('warn')}<div class="c-grow">${text}</div><button type="button" class="c-b" data-sp-do="${act}">${label}</button></div>`).join('');
   if ($('#spSay').innerHTML !== says) $('#spSay').innerHTML = says;
   $('#spScan').classList.toggle('hidden', !spendOn());
@@ -173,24 +229,25 @@ function drawSpendList() {
 listKeys($('#spList'));
 $('#spendView').addEventListener('click', async (e) => {
   const row = e.target.closest('[data-k]');
-  if (row) { if (!row.matches('[aria-disabled]')) spendState.pile?.go(row.dataset.k); return; }
+  if (row) { if (!row.matches('[aria-disabled]')) acLook(row.dataset.k); return; }
   const note = e.target.closest('[data-note]');
   if (note) { openNote(note.dataset.note); return; }
   const back = e.target.closest('[data-sp-back]');
   if (back) {
     back.disabled = true;
-    const tri = back.dataset.from === 'tricount';
+    const { FROM, keyOf } = window.CortexSpending;
+    const from = back.dataset.from || 'mail';
     try {
-      await spendPost(tri ? '/api/tricount/unignore' : '/api/spending/unignore', { key: back.dataset.spBack });
-      spendState.done.delete((tri ? 't:' : 'm:') + back.dataset.spBack);
-      await (tri ? tricountBlock() : spendingBlock());
+      await spendPost(FROM[from][1] + 'unignore', { key: back.dataset.spBack });
+      spendState.done.delete(keyOf(from, back.dataset.spBack));
+      await { mail: spendingBlock, tricount: tricountBlock, bank: bankBlock }[from]();
     } catch (err) { back.disabled = false; toastError(err); }
     return;
   }
   const act = e.target.closest('[data-sp-do]')?.dataset.spDo;
   if (act === 'accounts') openPrefs('money');
   else if (act === 'add') openSpendAdd();
-  else if (act === 'retry') { spendingBlock({ fresh: true }); tricountBlock({ fresh: true }); } else if (act === 'older') { spendState.all = triState.all = true; e.target.closest('button').disabled = true; spendingBlock(); tricountBlock(); }
+  else if (act === 'retry') spendReload({ fresh: true }); else if (act === 'older') { e.target.closest('button').disabled = true; spendOlder(); }
 });
 // tout relire : la boîte, Mes Dépenses, chaque tricount ; Tricount qui refuse n'est pas redemandé
 $('#spScan').addEventListener('click', async (e) => {
@@ -202,7 +259,7 @@ $('#spScan').addEventListener('click', async (e) => {
   for (const l of triState.data?.lists || []) {
     try { await triPost('refresh', { id: l.id }); } catch (err) { toastError(err); if (['version', 'refused'].includes(err.data?.code)) break; }
   }
-  await Promise.all([spendingBlock({ fresh: true }), tricountBlock({ fresh: true })]);
+  await spendReload({ fresh: true });
   b.removeAttribute('aria-busy');
   b.innerHTML = icon('undo');
   const n = spendItems().length;

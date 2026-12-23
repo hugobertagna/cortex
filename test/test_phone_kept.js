@@ -28,13 +28,15 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
 function fakes() {
   const W = (window.__t = { asked: [], stt: 0, heard: 'Rappelle-moi de rendre le livre', level: 0 });
   const real = window.fetch.bind(window);
+  // un vrai son (un échantillon muet) : des octets vides sont refusés par le lecteur, et la page passe à la voix du téléphone
+  const wav = new Uint8Array([82, 73, 70, 70, 38, 0, 0, 0, 87, 65, 86, 69, 102, 109, 116, 32, 16, 0, 0, 0, 1, 0, 1, 0, 64, 31, 0, 0, 64, 31, 0, 0, 1, 0, 8, 0, 100, 97, 116, 97, 2, 0, 0, 0, 128, 128]);
   const json = (o) => new Response(JSON.stringify(o), { headers: { 'Content-Type': 'application/json' } });
   window.fetch = async (url, o = {}) => {
     const p = String(url);
     if (W.out) return real(url, o);
     if ((p === '/api/tts' || p === '/api/stt') && !o.method) return json({ available: true });
     if (p === '/api/stt') { W.stt++; if (W.deaf) throw new TypeError('Failed to fetch'); return json({ text: W.heard }); }
-    if (p === '/api/tts') return new Response(new Blob([new Uint8Array(46)], { type: 'audio/wav' }));
+    if (p === '/api/tts') return new Response(new Blob([wav], { type: 'audio/wav' }));
     if (p === '/api/ai/chat' && o.method === 'POST') {
       W.asked.push(JSON.parse(o.body));
       return new Response(new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode('data: {"type":"text","delta":"Oui."}\n\n')); c.close(); } }), { headers: { 'Content-Type': 'text/event-stream' } });
@@ -61,9 +63,9 @@ function fakes() {
 (async () => {
   let pw;
   const must = process.env.CORTEX_TEST_BROWSER === '1';
-  try { pw = require('playwright'); } catch (e) { if (must) throw e; console.log('phone kept: OK (sauté : Playwright absent)'); return; }
+  try { pw = require('./browser'); } catch (e) { if (must) throw e; console.log('phone kept: OK (sauté : Playwright absent)'); return; }
   let chrome;
-  try { chrome = await pw.chromium.launch({ args: ['--mute-audio'] }); } catch (e) { if (must) throw e; console.log('phone kept: OK (sauté : ' + e.message.split('\n')[0] + ')'); return; }
+  try { chrome = await pw.chromium.launch(); } catch (e) { if (must) throw e; console.log('phone kept: OK (sauté : ' + e.message.split('\n')[0] + ')'); return; }
 
   // ---------- un Cortex ----------
   const vaultDir = path.join(base, 'coffre');

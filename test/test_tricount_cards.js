@@ -188,7 +188,7 @@ async function cards() {
 async function onScreen() {
   let pw;
   let chrome;
-  try { pw = require('playwright'); chrome = await pw.chromium.launch(); } catch (e) {
+  try { pw = require('./browser'); chrome = await pw.chromium.launch(); } catch (e) {
     if (process.env.CORTEX_TEST_BROWSER === '1') throw e;
     console.log('Chromium absent : Tricount non vérifié à l\'écran');
     return;
@@ -228,6 +228,7 @@ async function onScreen() {
     await page.locator('#spList [data-k]', { hasText: 'Pizza' }).waitFor();
     await show('Pizza');
     const pizza = page.locator('#spPile .sp-card', { hasText: 'Pizza' });
+    await pizza.locator('.sp-more summary').click();
     await pizza.locator('[data-sp-open=shared]').click();
     assert.deepStrictEqual([await pizza.locator('[name=amount]').inputValue(), await pizza.locator('[name=myShare]').inputValue(), await pizza.locator('[name=myShare]').isVisible()], ['20', '10', true]);
     const courses = await show('Courses');
@@ -235,6 +236,7 @@ async function onScreen() {
     assert.match(await courses.textContent(), /refuse ce virement/);
     assert.strictEqual(await courses.locator('[name=shared]').count(), 0);
     await courses.screenshot({ path: path.join(scratch, 'tricount-ami.png') });
+    await courses.locator('.sp-more summary').click();
     await courses.locator('[data-sp-all]').click();
     await courses.locator('[name=note]').fill('Marché');
     await courses.locator('[data-main]').click();

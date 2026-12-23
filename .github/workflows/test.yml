@@ -2,6 +2,7 @@
 # and the start of the server on an empty notes folder (npm run check). Fake servers only, never a real
 # service. On Linux also ESLint (npm run lint) and the page in Chromium (test_page, the browser part of
 # test_safe_html and test_mobile_notes): Playwright is installed there for the run only, never in package.json.
+# The suites are shared between several machines at once (npm test -- --part=2/5): every suite still runs, on both systems.
 # See CONTRIBUTING.md. Nothing is required to merge: it only says what broke, and where.
 name: Tests
 
@@ -19,10 +20,19 @@ concurrency:
 
 jobs:
   test:
+    name: test (${{ matrix.os }}, ${{ matrix.part }})
     strategy:
       fail-fast: false
-      matrix:
-        os: [windows-latest, ubuntu-latest]
+      matrix: # each system: all its parts, 1/n to n/n (checked by test_run_parts)
+        include:
+          - { os: windows-latest, part: 1/3 }
+          - { os: windows-latest, part: 2/3 }
+          - { os: windows-latest, part: 3/3 }
+          - { os: ubuntu-latest, part: 1/5 }
+          - { os: ubuntu-latest, part: 2/5 }
+          - { os: ubuntu-latest, part: 3/5 }
+          - { os: ubuntu-latest, part: 4/5 }
+          - { os: ubuntu-latest, part: 5/5 }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     env:
@@ -40,8 +50,9 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run check
+        if: startsWith(matrix.part, '1/')
       - name: ESLint
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && startsWith(matrix.part, '1/')
         run: npm run lint
       - name: Playwright (for this run only)
         if: runner.os == 'Linux'
@@ -59,4 +70,18 @@ jobs:
       - name: Chromium system libraries
         if: runner.os == 'Linux' && steps.chromium.outputs.cache-hit == 'true'
         run: npx playwright install-deps chromium
-      - run: npm test
+      - run: npm test -- --part=${{ matrix.part }}
+
+  # scripts/vm/banque.sh installed for real, on the same system as the VM (Ubuntu 24.04 ARM64): real systemd, fake
+  # Tailscale, never Enable Banking nor a bank
+  banque:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - run: sudo bash test/vm/banque-systemd.sh "$(command -v node)"

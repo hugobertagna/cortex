@@ -53,7 +53,7 @@ const until = async (fn, what, ms = 5000) => {
 
 (async () => {
   let pw;
-  try { pw = require('playwright'); } catch { return skip('Playwright absent'); }
+  try { pw = require('./browser'); } catch { return skip('Playwright absent'); }
   let chrome;
   try { chrome = await pw.chromium.launch(); } catch (e) { return skip(e.message.split('\n')[0]); }
   const { startServer } = require(repo + '/server');

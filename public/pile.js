@@ -1,10 +1,10 @@
 // La pile (docs/refonte/DESIGN.md, « À valider et Dépenses ») : une carte à la fois, « 1 sur 15 », la suivante arrive
-// quand celle-ci est traitée. Un clic = une carte : aucun « tout envoyer », et le focus revient sur la carte, jamais sur le
+// quand celle-ci est traitée. Un clic = une carte : aucun « tout envoyer » ici (plusieurs : public/spend-batch.js), et le focus revient sur la carte, jamais sur le
 // bouton de la suivante (Entrée deux fois de suite n'en envoie pas deux). Styles : public/css/components.css.
 //
 //   CortexPile.mount(box, { items, key, card(item), main(item, at), skip(item, at), acts, empty }) → { set(items), next(), prev() }
 //     key(item) → son nom, stable ; card(item) → le contenu de la carte, HTML déjà échappé par l'appelant ou élément ;
-//     ses boutons : data-main et data-skip ; data-pile-say : la place des erreurs (sinon en bas de la carte) ;
+//     ses boutons : data-main et data-skip ; data-pile-hold : un choix ouvert, la carte n'est pas redessinée ; data-pile-say : la place des erreurs (sinon en bas de la carte) ;
 //     acts : { nom: fn(item, at) }, d'autres boutons [data-pile-act="nom"] qui font partir la carte (« C'est la même »,
 //     « Brouillon ») ; at = { el: la carte, button: le bouton cliqué, s'il y en a un } ;
 //     main et skip rendent (ou promettent) ce qui est dit de la carte partie (« Boulanger : ajoutée »), ou
@@ -27,6 +27,7 @@
     let said = hint;
     let touched = false; // something typed in this card: a refresh does not erase it
     let shown = null; // { key, json }
+    let kept = null; // { it, until } brought back by « Annuler »: stays while a list read just before does not have it yet
     const gone = new Set(); // done here, maybe still in a list read just before
     const calm = () => root.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
@@ -108,6 +109,7 @@
       }
       const res = out && typeof out === 'object' ? out : { said: out };
       gone.add(String(key(it)));
+      if (kept && key(kept.it) === key(it)) kept = null;
       if (!calm()) { mine.classList.remove('c-come'); mine.classList.add(way); await new Promise((r) => setTimeout(r, LEAVE)); }
       busy = false;
       const i = list.findIndex((x) => key(x) === key(it)); // the list may have been read again meanwhile
@@ -129,6 +131,7 @@
       gone.delete(String(key(u.it)));
       if (!list.some((x) => key(x) === key(u.it))) list.splice(Math.max(0, Math.min(u.at, list.length)), 0, u.it);
       at = list.findIndex((x) => key(x) === key(u.it));
+      kept = { it: u.it, until: Date.now() + 5000 };
       draw({ come: true, focus: true });
     }
 
@@ -138,11 +141,13 @@
       for (const k of gone) if (!keys.has(k)) gone.delete(k); // gone from the server too: it may come back later
       const was = cur() && String(key(cur()));
       list = next.filter((x) => !gone.has(String(key(x))));
+      if (kept && (Date.now() > kept.until || list.some((x) => key(x) === key(kept.it)))) kept = null;
+      if (kept) list.splice(Math.min(at, list.length), 0, kept.it);
       const i = was === null ? 0 : list.findIndex((x) => String(key(x)) === was);
       at = i >= 0 ? i : Math.max(0, Math.min(at, list.length - 1));
       if (busy) return; // drawn when the card has left
       const it = cur();
-      if (it && shown?.key === String(key(it)) && (touched || shown.json === JSON.stringify(it))) { head(); el.setAttribute('aria-label', `Carte ${at + 1} sur ${list.length}`); return; }
+      if (it && shown?.key === String(key(it)) && (touched || el.querySelector('[data-pile-hold]') || shown.json === JSON.stringify(it))) { head(); el.setAttribute('aria-label', `Carte ${at + 1} sur ${list.length}`); return; }
       draw({ focus: box.contains(doc.activeElement) });
     }
 
@@ -150,6 +155,7 @@
     box.addEventListener('click', (e) => {
       const b = e.target.closest('button');
       if (!b) return;
+      if (b.matches('[aria-expanded]')) touched = true; // un champ ouvert : une relecture ne le referme pas
       if (b.matches('[data-main]')) act(main, 'c-go-ok', b);
       else if (b.matches('[data-skip]')) act(skip, 'c-go-no', b);
       else if (b.matches('[data-pile-act]')) act(acts[b.dataset.pileAct], 'c-go-ok', b);
@@ -169,6 +175,14 @@
       key: () => (cur() ? String(key(cur())) : null),
       next: () => move(at + 1),
       prev: () => move(at - 1),
+      /** « Ajouter » d'une ligne de liste : le bouton principal de cette carte, comme si on l'avait touché → true si elle est partie */
+      async press(k) {
+        if (busy || !el.querySelector('[data-main]')) return false;
+        if (String(key(cur())) !== String(k) && !move(list.findIndex((x) => String(key(x)) === String(k)))) return false;
+        await act(main, 'c-go-ok', el.querySelector('[data-main]'));
+        return gone.has(String(k));
+      },
+      busy: () => busy,
       go: (k) => (busy ? Boolean(want = String(k)) : move(list.findIndex((x) => String(key(x)) === String(k)))),
     };
   }

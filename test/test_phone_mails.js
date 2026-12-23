@@ -23,7 +23,7 @@ const eml = ({ from, to = 'moi@gmail.com', cc, subject, date, id, text, file }) 
 
 (async () => {
   let pw;
-  try { pw = require('playwright'); } catch { console.log('phone mails: OK (sauté : Playwright absent)'); return; }
+  try { pw = require('./browser'); } catch { console.log('phone mails: OK (sauté : Playwright absent)'); return; }
   let chrome;
   try { chrome = await pw.chromium.launch(); } catch (e) { console.log('phone mails: OK (sauté : ' + e.message.split('\n')[0] + ')'); return; }
 

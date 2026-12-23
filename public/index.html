@@ -21,6 +21,10 @@
   <link rel="stylesheet" href="/css/assistant.css">
   <link rel="stylesheet" href="/css/prefs.css">
   <link rel="stylesheet" href="/css/spending.css">
+  <link rel="stylesheet" href="/css/account.css">
+  <link rel="stylesheet" href="/css/bank.css">
+  <link rel="stylesheet" href="/css/groups.css">
+  <link rel="stylesheet" href="/css/money.css">
   <link rel="stylesheet" href="/css/home.css">
   <link rel="stylesheet" href="/spend-add.css">
   <link rel="stylesheet" href="/mail-view.css">
@@ -43,8 +47,8 @@
       <button type="button" class="act" id="actNotes" title="Notes : tes dossiers et ton journal (Ctrl+Maj+E)">
         <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8zM14 3v5h5"/></svg><span class="act-label">Notes</span>
       </button>
-      <button type="button" class="act hidden" id="actSpend" title="Dépenses : celles à envoyer, celles qui reviennent">
-        <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5h15a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2zM3.5 7.5 15 4.5v3M16.5 13.5h.01"/></svg><span class="act-label">Dépenses</span>
+      <button type="button" class="act hidden" id="actSpend" title="Argent : ton compte, ce qui est à ajouter à tes dépenses">
+        <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5h15a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2zM3.5 7.5 15 4.5v3M16.5 13.5h.01"/></svg><span class="act-label">Argent</span>
       </button>
       <button type="button" class="act" id="actAI" title="Assistant (Ctrl+Maj+A)" aria-expanded="false" aria-controls="rightPanel">
         <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5c.9 5.4 4.1 8.6 9.5 9.5-5.4.9-8.6 4.1-9.5 9.5-.9-5.4-4.1-8.6-9.5-9.5 5.4-.9 8.6-4.1 9.5-9.5z"/></svg><span class="act-label">Assistant</span>
@@ -59,7 +63,11 @@
       <button type="button" class="search-trigger" id="btnSwitcher" title="Chercher une note, un mail, une commande (Ctrl+P)" aria-haspopup="dialog">
         <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 4.5a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM15 15l5 5"/></svg><span>Rechercher</span><kbd>Ctrl P</kbd>
       </button>
+      <!-- l'écran Argent (public/app/account.js) : chercher une opération, ses onglets, l'appli Mes Dépenses -->
+      <label class="search-trigger ac-find" id="acFindBox"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 4.5a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM15 15l5 5"/></svg><input type="search" id="acFind" placeholder="Rechercher un nom, un montant" aria-label="Rechercher un nom, un montant" autocomplete="off" spellcheck="false"><kbd>Ctrl P</kbd></label>
+      <div class="c-tabs money-tabs hidden" id="moneyTabs" role="tablist" aria-label="Argent"><button type="button" role="tab" id="moTabAccount" data-mo="account" aria-controls="moAccount" aria-selected="true">Mon compte</button><button type="button" role="tab" id="moTabSpend" data-mo="spend" aria-controls="moSpend" aria-selected="false" tabindex="-1">Dépenses</button><button type="button" role="tab" id="moTabGroups" data-mo="groups" aria-controls="moGroups" aria-selected="false" tabindex="-1">Groupes</button></div>
       <span id="sbLive" class="live" role="status"></span>
+      <a class="c-b money-open hidden" id="moneyOpen" target="_blank" rel="noopener noreferrer" title="Ouvrir Mes Dépenses"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3A4 4 0 0 0 13 5.3l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3A4 4 0 0 0 11 18.7l1-1"/></svg><span>Ouvrir Mes Dépenses</span></a>
       <button type="button" class="c-b pending-btn hidden" id="btnPending" title="Ce qui attend ton oui"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9.5h14v10H5zM7 6.5h10M9 3.5h6"/></svg><span>À valider</span><b class="c-num" id="pendingN"></b></button>
       <button id="btnDaily" class="hidden"></button>
     </header>
@@ -134,27 +142,46 @@
       <div class="stage">
       <!-- Notes ou Mails sans rien d'ouvert (showVoid de public/app/screens.js) -->
       <section id="voidView" class="void-view c-void hidden" aria-live="polite"></section>
-      <!-- Dépenses (public/app/spending.js, tricount.js) : la liste, et une carte à la fois (public/spending-view.js, pile.js) -->
-      <section id="spendView" class="sorts hidden" aria-labelledby="spendTitle">
+      <!-- Argent (public/app/spending.js, account.js, tricount.js) : le mois, le compte jour par jour (public/spend-account.js) et la
+           carte de l'opération choisie (public/spending-view.js, pile.js) ; les onglets « Dépenses » et « Groupes » à côté -->
+      <section id="spendView" class="money hidden" aria-labelledby="spendTitle">
+       <div id="moAccount" class="sorts ac">
+        <div id="acMonth" class="c-tile ac-month hidden" role="group" aria-label="Le mois"></div>
         <div class="c-tile sorts-list">
-          <div class="c-th"><h2 id="spendTitle" class="c-sr" tabindex="-1">Dépenses</h2>
-            <div class="c-tabs" id="spendTabs" role="tablist" aria-label="Dépenses"><button type="button" role="tab" id="spTabSend" data-sp-tab="send" aria-controls="spSend" aria-selected="true">À envoyer<span class="c-num" id="spN"></span></button><button type="button" role="tab" id="spTabAgain" data-sp-tab="again" aria-controls="dashExpBlock" aria-selected="false" tabindex="-1">Récurrentes</button></div><span class="c-grow"></span>
-            <button type="button" class="c-ib hidden" id="dashSpendAdd" title="Ajouter une dépense" aria-label="Ajouter une dépense" aria-haspopup="dialog"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><button type="button" class="c-ib hidden" id="spScan" title="Relire mes mails et Tricount : ce que tu as ignoré reste ignoré" aria-label="Relire mes mails et Tricount"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h10.5a5 5 0 0 1 0 10H8M4 9l4-4M4 9l4 4"/></svg></button></div>
+          <div class="c-th"><h2 id="spendTitle" tabindex="-1">Mon compte</h2>
+            <div class="c-tabs" id="spendTabs" role="tablist" aria-label="Montrer"></div><span class="ac-tools">
+            <button type="button" class="c-ib hidden" id="dashSpendAdd" title="Ajouter une dépense" aria-label="Ajouter une dépense" aria-haspopup="dialog"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><button type="button" class="c-ib hidden" id="spScan" title="Relire mes mails et Tricount : ce que tu as ignoré reste ignoré" aria-label="Relire mes mails et Tricount"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h10.5a5 5 0 0 1 0 10H8M4 9l4-4M4 9l4 4"/></svg></button></span></div>
+          <div id="acBar" class="ac-bar"><div id="acFilters" class="ac-filters"></div><div id="acRead" class="ac-read"></div></div>
           <div id="spSend" class="sorts-scroll" role="tabpanel" aria-labelledby="spTabSend"><div id="spSay" class="sorts-say"></div><div id="spList"></div></div>
+          <div id="spLow" class="sp-many"><button type="button" class="c-b hidden" id="spMany"></button></div>
           <!-- les factures qui reviennent, trouvées dans les mails (lib/expenses.js) -->
           <div id="dashExpBlock" class="sorts-scroll hidden" role="tabpanel" aria-labelledby="spTabAgain"><div id="dashExp"></div></div>
         </div>
-        <div class="sorts-stage"><div id="spPile" class="sorts-pile"></div><div id="spAgain" class="sorts-pile hidden"></div></div>
+        <div class="sorts-stage"><div id="spPile" class="sorts-pile"></div><div id="spSeen" class="sorts-pile hidden" tabindex="-1" role="group" aria-label="Opération choisie"></div><div id="spAgain" class="sorts-pile hidden"></div></div>
+        <!-- « Envoyer plusieurs » (public/spend-batch.js), à la place de la liste et de la carte -->
+        <div id="spBatch" class="c-tile sb-view" role="group" aria-labelledby="spBatchT">
+          <div class="c-th"><button type="button" class="c-ib" id="spBatchBack" title="Une par une" aria-label="Retour aux dépenses, une par une"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6.5 9 12l5.5 5.5"/></svg></button><h2 id="spBatchT" tabindex="-1">Envoyer plusieurs</h2></div>
+          <div class="sb-scroll"><div id="spBatchIn"></div></div>
+        </div>
+       </div>
+       <!-- remplis par openMoney (public/app/money.js) et openGroups (public/app/groups.js), s'ils existent -->
+       <div id="moSpend" class="money-pane hidden" role="tabpanel" aria-labelledby="moTabSpend"></div>
+       <div id="moGroups" class="money-pane hidden" role="tabpanel" aria-labelledby="moTabGroups"></div>
       </section>
       <!-- À valider (public/app/pending.js) : ce que l'assistant et les mails proposent, une carte à la fois (public/pending-view.js) -->
       <section id="pendView" class="sorts hidden" aria-labelledby="pendTitle">
         <div class="c-tile sorts-list">
           <div class="c-th"><h2 id="pendTitle" class="c-grow" tabindex="-1">À valider</h2><span class="c-num" id="pvN"></span></div>
-          <div class="sorts-scroll"><div id="pvSay" class="sorts-say"></div><div id="pvList"></div></div>
+          <div class="sorts-scroll"><div id="pvSay" class="sorts-say"></div><button type="button" class="c-b sorts-many hidden" id="pvMany"></button><div id="pvList"></div></div>
           <div id="pvAuto" class="sorts-low"></div>
           <div id="pvSort" class="sorts-low ai-sort" aria-live="polite"></div>
         </div>
         <div class="sorts-stage"><div id="pvPile" class="sorts-pile"></div></div>
+        <!-- « Retirer plusieurs » (public/profile-many.js), à la place de la liste et de la carte -->
+        <div id="pvBatch" class="c-tile sb-view" role="group" aria-labelledby="pvBatchT">
+          <div class="c-th"><button type="button" class="c-ib" id="pvManyBack" title="Une par une" aria-label="Retour aux cartes, une par une"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6.5 9 12l5.5 5.5"/></svg></button><h2 id="pvBatchT" tabindex="-1">Retirer plusieurs lignes de ton profil</h2></div>
+          <div class="sb-scroll"><div id="pvManyIn"></div></div>
+        </div>
       </section>
       <!-- Réglages (public/app/prefs.js) : dix rubriques, une à l'écran -->
       <section id="prefsView" class="prefs-view c-tile hidden" aria-label="Réglages">
@@ -194,6 +221,7 @@
             <p class="prefs-lead">Cortex te propose des dépenses. Aucune ne part sans ton clic sur sa carte.</p>
             <div id="accSpend" class="acc-share acc-spend"></div>
             <div id="accTricount" class="acc-share acc-spend hidden"></div>
+            <div id="accBank" hidden></div>
           </section>
           <section class="prefs-page" data-rub="folders" aria-labelledby="prefsH-folders" hidden>
             <h1 id="prefsH-folders" tabindex="-1">Dossiers de notes</h1>
@@ -254,7 +282,7 @@
                 <li><b>Aujourd'hui</b> : ta journée et ta semaine, avec tes tâches, tes devoirs, ton agenda et tes projets.</li>
                 <li><b>Mails</b> : tes derniers mails, et la recherche dans tes boîtes.</li>
                 <li><b>Notes</b> : tes dossiers, ceux que tu as branchés (OneDrive, disques), et ton journal, une note par jour. La corbeille est dans le menu du dossier de notes, en bas à gauche, et dans Réglages.</li>
-                <li><b>Dépenses</b> : celles à envoyer à Mes Dépenses, celles qui reviennent.</li>
+                <li><b>Argent</b> : ton compte jour par jour, ce qui est déjà dans tes dépenses, ce qui reste à ajouter.</li>
                 <li><b>Assistant</b> : pose une question à tes notes. Il propose, c'est toi qui valides.</li>
                 <li><b>Rechercher</b>, en haut : une note, un mail, un rendez-vous, une tâche, un mot dans tes textes, et aussi la carte, le terminal, la corbeille. Rien de tapé : ce que tu as ouvert en dernier.</li>
                 <li><b>À valider</b>, en haut à droite : ce qui attend ton oui. Rien ne part avant.</li>
@@ -951,6 +979,7 @@
   <script type="module" src="/brain3d.js"></script>
   <script src="/safe-html.js"></script>
   <script src="/errors.js"></script>
+  <script src="/live.js"></script>
   <script src="/icons.js"></script>
   <script src="/task-parse.js"></script>
   <script src="/added.js"></script>
@@ -962,6 +991,8 @@
   <script src="/mail-forward.js"></script>
   <script src="/search-view.js"></script>
   <script src="/health-view.js"></script>
+  <script src="/bank-view.js"></script>
+  <script src="/groups-view.js"></script>
   <script src="/sheet-calc.js"></script>
   <script src="/tabs.js"></script>
   <script src="/note-merge.js"></script>
@@ -969,11 +1000,18 @@
   <script src="/journal-cal.js"></script>
   <script src="/dash-time.js"></script>
   <script src="/pile.js"></script>
+  <script src="/bank-card-view.js"></script>
   <script src="/spending-view.js"></script>
+  <script src="/spend-account.js"></script>
   <script src="/pending-view.js"></script>
   <script src="/auto-sort.js"></script>
   <script src="/spend-parse.js"></script>
+  <script src="/spend-batch.js"></script>
+  <script src="/profile-many.js"></script>
   <script src="/spend-add.js"></script>
+  <script src="/money-plan.js"></script>
+  <script src="/money-sets.js"></script>
+  <script src="/money-view.js"></script>
   <script src="/add-parse.js"></script>
   <script src="/add-box.js"></script>
   <script src="/app/core.js"></script>
@@ -1017,7 +1055,12 @@
   <script src="/app/review.js"></script>
   <script src="/app/screens.js"></script>
   <script src="/app/spending.js"></script>
+  <script src="/app/account.js"></script>
   <script src="/app/tricount.js"></script>
+  <script src="/app/bank.js"></script>
+  <script src="/app/bank-cards.js"></script>
+  <script src="/app/groups.js"></script>
+  <script src="/app/money.js"></script>
   <script src="/app/notes-menus.js"></script>
   <script src="/app/pending.js"></script>
   <script src="/app/mails.js"></script>
