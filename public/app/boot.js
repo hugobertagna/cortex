@@ -113,8 +113,8 @@ function connectEvents() {
     if (!cur) return;
     if (msg.ids.includes(cur.id)) {
       let note;
-      try { note = await api('/api/note?id=' + encodeURIComponent(cur.id)); } catch { if (state.current === cur) toast('La note ouverte a été supprimée sur le disque'); return; }
-      if (state.current !== cur) return; // another note was opened meanwhile: never show (nor convert) the old one
+      try { note = await followDisk(cur); } catch { if (state.current === cur) toast('La note ouverte a été supprimée sur le disque'); return; }
+      if (!note || state.current !== cur) return; // another note was opened meanwhile: never show (nor convert) the old one
       if (note.kind === 'doc' && docState.id === cur.id) { // the Word document in the editor
         cur.data = note;
         if (docState.handle) onDocDiskChange(note);
@@ -128,16 +128,6 @@ function connectEvents() {
         return;
       }
       if (note.kind === 'doc' || note.kind === 'pdf') { cur.data = note; showPdf(note); return; }
-      if (note.content !== $('#editor').value && note.content !== cur.saved) {
-        if (!cur.dirty) {
-          const pos = $('#editor').selectionStart;
-          $('#editor').value = note.content;
-          $('#editor').setSelectionRange(pos, pos);
-          cur.saved = note.content;
-          renderPreview();
-          toast('Note mise à jour depuis le disque');
-        } else toast('⚠ Note modifiée ailleurs — tes changements locaux seront sauvegardés par-dessus');
-      }
       cur.data = note;
       renderSidePanels(note);
     } else refreshCurrentMeta();

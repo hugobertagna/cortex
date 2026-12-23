@@ -242,7 +242,7 @@ document.addEventListener('change', async (e) => {
   if (!t || box.dataset.qreadonly) return;
   box.querySelectorAll('input[data-qtask]').forEach((x) => { x.disabled = true; });
   try {
-    if (state.current?.id === t.note && state.current.dirty) await save(); // what is typed in that note first
+    if (state.current?.id === t.note) await save(); // what is typed in that note first
     await api('/api/tasks/toggle', { method: 'POST', body: { note: t.note, line: t.line, raw: t.raw, done: cb.checked } });
     toast(cb.checked ? 'Tâche cochée' : 'Tâche décochée');
   } catch (err) { toastError(err); }
