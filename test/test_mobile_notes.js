@@ -478,7 +478,7 @@ async function browser() {
     assert.deepStrictEqual(await page.evaluate(() => {
       state.busy = true;
       goScreen('chat');
-      const chat = $('#send').disabled;
+      const chat = $('#send').getAttribute('aria-label') === 'Arrêter la réponse'; // it stops the answer, sends nothing
       goScreen('notes');
       const notesView = $('#send').disabled;
       state.busy = false;

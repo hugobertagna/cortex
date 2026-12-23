@@ -5,7 +5,7 @@
 // d'essai : rien ne part sur Internet.
 // Playwright n'est pas une dépendance de Cortex : sans lui ou sans navigateur, la suite est sautée, sauf avec
 // CORTEX_TEST_BROWSER=1 (la CI sur Linux), où c'est un échec.
-/* global document, history, searchFor, sw, state, openNote, getComputedStyle, window, spendState, learnSt:writable, renderLearn -- dans page.evaluate, côté page */
+/* global document, history, searchFor, sw, state, openNote, getComputedStyle, window, spendState, moneyChanged, learnSt:writable, renderLearn -- dans page.evaluate, côté page */
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -132,31 +132,30 @@ const until = async (fn, what, ms = 5000) => {
     assert.ok(await page.evaluate(() => { const d = document.querySelector('.home'); return d.scrollWidth <= d.clientWidth; }), 'pas de débordement à l\'horizontale');
     await page.setViewportSize({ width: 1440, height: 900 });
 
-    // the expenses: « Dépenses » of the bar opens their window; the source of a card opens its mail, and the window closes
-    step = 'fenêtre des dépenses';
+    // the expenses: « Dépenses » of the bar opens their screen; a card opens its mail
+    step = 'écran des dépenses';
     await page.evaluate(() => {
       window.spendingBlock = async () => {}; spendState.seq++; // the real (empty) answer, late, would take the place of this card
       const card = { key: 'k1', mails: ['Alpha'], subject: 'Votre commande', merchant: 'Boutique', date: '2026-12-10', desc: 'Commande', amount: 12, category: '', maybe: [] };
-      document.querySelector('#dashSpend').innerHTML = window.CortexSpending.cardHtml(card, { categories: [], events: [] });
-      document.querySelector('#dashSpendBlock').classList.remove('hidden');
-      spendState.data = { account: { connected: true }, cards: [card], likely: [] };
-      window.Dashboard.moneyChanged();
+      window.testMoney = { account: { connected: true }, cards: [card], likely: [], categories: [], events: [], spent: {} };
+      spendState.data = window.testMoney;
+      moneyChanged();
     });
     const spendAct = () => page.evaluate(() => { const b = document.querySelector('#actSpend'); return [b.getClientRects().length > 0, b.classList.contains('alert')]; });
     assert.deepStrictEqual(await spendAct(), [true, false], '« Dépenses » dans la barre');
     // a key revoked in Mes Dépenses, or no answer: a dot on the button
     for (const d of [{ account: { connected: true, error: 'Mes Dépenses refuse la clé.' }, cards: [], likely: [] }, { account: { connected: true }, cards: [], likely: [], error: 'Mes Dépenses ne répond pas.' }]) {
-      await page.evaluate((x) => { spendState.data = x; window.Dashboard.moneyChanged(); }, d);
+      await page.evaluate((x) => { spendState.data = { categories: [], events: [], ...x }; moneyChanged(); }, d);
       assert.deepStrictEqual(await spendAct(), [true, true], 'un problème de Mes Dépenses se voit dans la barre');
     }
-    await page.evaluate(() => { spendState.data = { account: { connected: true }, cards: [], likely: [] }; window.Dashboard.moneyChanged(); });
+    await page.evaluate(() => { spendState.data = window.testMoney; moneyChanged(); });
     assert.deepStrictEqual(await spendAct(), [true, false]);
     await page.click('#actSpend');
-    await until(() => shown('#dashMoneyModal'), 'la fenêtre des dépenses');
-    assert.strictEqual(await page.evaluate(() => getComputedStyle(document.querySelector('#dashMoneyModal .dash-modal-body h2')).marginTop), '0px', 'les règles de la fenêtre');
-    await page.click('#dashSpend .sp-src');
+    await until(() => shown('#spPile .sp-card'), 'l\'écran des dépenses');
+    assert.strictEqual(await page.evaluate(() => { const d = document.documentElement; return d.scrollWidth - d.clientWidth; }), 0);
+    await page.click('#spPile [data-note]');
     await until(async () => (await current()) === 'Alpha', 'le mail de la carte ouvert');
-    assert.ok(!(await shown('#dashMoneyModal')), 'la fenêtre fermée');
+    assert.ok(!(await shown('#spendView')), 'l\'écran des dépenses quitté');
     await page.keyboard.press('Control+Shift+D');
     await until(() => page.evaluate(() => document.querySelector('#layout')?.dataset.main === 'empty'), 'retour à l\'accueil');
     // « Apprendre de tes dossiers »: its window closes when nothing is left to ask and nothing runs
@@ -251,7 +250,7 @@ const until = async (fn, what, ms = 5000) => {
       events: [ev('l1', 'Maths', 0, '08:00', '09:00', { lesson: true }), ev('l2', 'Anglais', 0, '09:00', '10:00', { lesson: true }), ev('now', 'Cours long', 0, '10:00', '12:00', { location: 'Salle 3' }), ev('next', 'Point <b>gras</b>', 0, '11:15'), ev('soir', LONG, 0, '18:00', '19:00', { location: 'Gymnase' }),
         ev('d1', 'Appel court', 1, '10:00', '10:30'), ev('d2', 'Réunion <b>gras</b>', 1, '10:15', '11:15', { location: 'Salle <i>4</i>' }), ev('d3', LONG, 1, '11:00', '13:00'), { ...ev('v', 'Vacances de Noël - Zone A', 2, '00:00'), allDay: true, vacances: true }],
       tasks: Array.from({ length: 12 }, (_, i) => ({ text: (i % 3 ? 'DM sur les suites ' : LONG + ' ') + i, subject: i % 2 ? 'Maths' : 'Sciences économiques et sociales', note: 'Tâches', noteTitle: 'Tâches', line: 200 + i, raw: '- [ ] x', due: plus(i - 3), done: false, kind: i % 4 ? 'devoir' : 'task' })),
-      exams: [{ key: 'x1', title: 'Contrôle commun de sciences économiques', subject: 'Maths', date: plus(8), countdown: 'dans 8 jours', revisions: [plus(5)], planned: [] }, { key: 'x2', title: 'Oral blanc', subject: 'Français', date: plus(14), countdown: 'dans 14 jours', revisions: [plus(11)], planned: [plus(11)] }],
+      exams: [{ key: 'x1', title: 'Contrôle commun de sciences économiques et sociales sur la mondialisation', subject: 'Maths', date: plus(8), countdown: 'dans 8 jours', revisions: [plus(5)], planned: [] }, { key: 'x2', title: 'Oral blanc', subject: 'Français', date: plus(14), countdown: 'dans 14 jours', revisions: [plus(11)], planned: [plus(11)] }],
       flashcards: { due: 9, fresh: 5, decks: [{ key: 'maths', name: 'Maths', due: 9, fresh: 5, total: 40 }], aside: [] },
       holidays: [{ date: plus(3), name: 'Noël' }], projects: [{ name: 'Permis', note: 'Projets/Delta', done: 3, total: 8, next: { text: 'Déposer le dossier' } }], readLater: [{ id: 'Alpha', title: 'Un article', site: 'exemple.fr', saved: plus(-1) }],
       calendars: 1,
@@ -330,6 +329,15 @@ const until = async (fn, what, ms = 5000) => {
           if (!t.matches('.wd') && (r.bottom > T.bottom + 1 || r.top < T.top - 1) && !e.closest('.t-scroll, .week, .exam')) out.push('sort en bas de ' + n);
           if (e.matches('.c-b')) { const g = document.createRange(); g.selectNodeContents(e); if (new Set([...g.getClientRects()].filter((x) => x.width > 1).map((x) => Math.round(x.top / 8))).size > 1) out.push('sur deux lignes : ' + n); }
         }
+      }
+      // « Prévoir les révisions » : entier, au-dessus des fiches, sous la souris, sans défiler, même sous un titre de deux lignes
+      const plan = document.querySelector('#dashExamPlan');
+      if (plan.getClientRects().length && home.scrollHeight <= home.clientHeight + 1) {
+        const P = plan.getBoundingClientRect(); const F = document.querySelector('#dashCardsBlock').getBoundingClientRect();
+        if (F.height && P.bottom > F.top + 1) out.push('« Prévoir les révisions » passe sous les fiches');
+        const over = document.querySelector('#rightPanel').getBoundingClientRect(); // l'assistant ouvert par-dessus la page
+        const x = P.left + P.width / 2;
+        if (!(over.width && x > over.left)) for (const y of [P.top + 3, P.bottom - 3]) if (document.elementFromPoint(x, y) !== plan) out.push('« Prévoir les révisions » est couvert');
       }
       return [...new Set(out)];
     });
