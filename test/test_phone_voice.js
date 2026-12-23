@@ -207,7 +207,7 @@ async function browser() {
     await until(async () => (await view()) === 'notes' && (await lit()) === 'notesBtn', 'Notes');
     await m.click('#find');
     await m.fill('#nq', 'alpha');
-    await m.click('#nlist .nitem b >> text=Alpha');
+    await m.click('#nfound .nitem b >> text=Alpha');
     await m.waitForSelector('#nbody a.wl');
     await m.click('#nbody a.wl');
     await until(() => m.evaluate(() => document.querySelector('#ntitle').textContent === 'Réunion'), 'la note liée');
@@ -215,6 +215,7 @@ async function browser() {
     await until(() => m.evaluate(() => document.querySelector('#ntitle').textContent === 'Alpha' && !document.getElementById('notes').hidden), 'Retour : la note d\'avant');
     // les conversations ouvertes puis fermées, dans l'assistant : Retour ramène ensuite à Aujourd'hui
     await m.click('#nback');
+    await m.click('#nsback'); // la recherche, comme on l'avait laissée
     await m.click('#chatTab');
     await until(async () => (await view()) === 'log', 'Assistant');
     await m.click('#chats');

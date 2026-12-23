@@ -1,14 +1,11 @@
 /* L'écran Mails du téléphone (public/m/mails.js, public/m/reply.js) : la liste à marge, un mail, sa réponse. Un mail est
    dessiné par public/mail-view.css ; ici, sans cadre, sur toute la page. */
 #mails { flex: 1; min-height: 0; overflow-y: auto; background: var(--card); border-top: 1px solid var(--st-line); }
-#msearch { position: sticky; top: 0; z-index: 2; padding: 10px 14px; background: var(--card); }
-#mq { width: 100%; min-height: 46px; padding: 0 14px; border: 1px solid var(--line2); border-radius: var(--r-card); background: var(--bg); color: var(--fg); font: inherit; }
 #msay .c-say { margin: 10px 12px; font-size: 15px; } #msay .c-b, #rSay .c-b { display: flex; margin-top: 8px; min-height: 44px; background: var(--card); }
 #mails .c-page { min-height: 100%; padding-bottom: 12px; } #mails .c-sec { padding-top: 16px; font-size: 14px; }
 .ml { min-height: 48px; padding: 10px 16px 10px 0; border-radius: 0; } .ml .w { line-height: 22px; } .ml .w .i { width: 18px; height: 18px; color: var(--accent); }
 .ml .t { font-size: 15.5px; line-height: 22px; } .ml .t > * { display: block; } .ml .t b { display: flex; align-items: center; gap: 8px; font-weight: 650; }
 .ml .t b .i { width: 16px; height: 16px; margin-left: auto; color: var(--muted); } .c-ln.ml .t small { font-size: 14px; line-height: 20px; }
-.ml .found { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; } .ml mark { background: var(--mark); color: inherit; border-radius: 3px; }
 .ml:focus-visible { outline-offset: -3px; } .c-ln .c-sk { margin: 5px 0; } .c-ln .c-sk + .c-sk { width: 60%; }
 #mails .c-void { min-height: 52vh; } .mnext { display: grid; place-items: center; padding: 14px; } .mnext .c-b { min-height: 44px; }
 

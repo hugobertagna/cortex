@@ -9,7 +9,7 @@ const nlist = $('#nlist');
 const nbody = $('#nbody');
 const Review = window.CortexReview; // « Réviser ce document » (public/review.js)
 const nrev = { st: null }; // where the note on screen stands for it (lib/review.js)
-const nstate = { timer: null, mails: false, recent: false, seq: 0, read: 0, open: null, lines: [], busy: false, live: null, today: null, queries: [], qcache: new Map() };
+const nstate = { timer: null, find: false, from: null, kind: 'all', recent: false, asked: 0, near: false, found: [], seq: 0, read: 0, open: null, lines: [], busy: false, live: null, today: null, queries: [], qcache: new Map() };
 const KIND = { pdf: 'PDF', mail: 'Mail', event: 'Agenda', drive: 'Google Drive', remote: 'Sur ton autre PC' };
 const DOC_KIND = { docx: 'Word', doc: 'Word', odt: 'Texte', rtf: 'Texte', xlsx: 'Excel', xls: 'Excel', ods: 'Tableur', pptx: 'PowerPoint', ppt: 'PowerPoint', odp: 'Présentation', txt: 'Texte', csv: 'Tableau', png: 'Image', jpg: 'Image', jpeg: 'Image', webp: 'Image' }; // a picture: its text recognized on the PC (lib/ocr.js)
 const kindLabel = (kind, id) => (kind === 'doc' ? DOC_KIND[(/\.(\w+)$/.exec(id) || [])[1]?.toLowerCase()] || 'Document' : KIND[kind] || '');
@@ -21,48 +21,114 @@ const TICK_RE = new RegExp(`${TICK}(\\d+)${TICK_END}`);
 const QMARK = '\uE002'; // an automatic list of the note: its number, alone on a line, between these two
 const QMARK_END = '\uE003';
 
-// an excerpt of the search, its words highlighted: every piece of text escaped, only <mark> is ours
-function hiHtml(h) {
-  let out = '';
-  let at = 0;
-  for (const [a, b] of h.ranges || []) {
-    if (a < at || b > h.text.length) continue;
-    out += esc(h.text.slice(at, a)) + '<mark>' + esc(h.text.slice(a, b)) + '</mark>';
-    at = b;
-  }
-  return out + esc(h.text.slice(at));
-}
 function itemHtml(r, snippet) {
   const where = [kindLabel(r.kind || 'md', r.id), folderOf(r.id) || 'dossier de notes'].filter(Boolean).join(' · ');
   return `<button type="button" class="nitem" data-nid="${esc(r.id)}"><b>${esc(r.title || r.id.split('/').pop())}</b><small>${esc(where)}${r.when ? ' · ' + esc(r.when) : ''}</small>${snippet ? `<span>${snippet}</span>` : ''}</button>`;
 }
-// typed: what /api/search finds (notes, PDF, documents, mails, events); empty: the notes changed last
+// the notes changed last ; what is searched has its own screen (askNotes)
 async function findNotes() {
-  const text = nq.value.trim();
-  const { recent } = nstate;
-  const { mails } = nstate;
   const seq = ++nstate.seq;
-  let html;
-  let head;
-  try {
-    if (text || mails) { // nothing typed with « Mails »: the last ones
-      const found = await getJson('/api/search?hits=1&limit=30&q=' + encodeURIComponent(text) + (mails ? '&type=mail' : '') + (recent || !text ? '&sort=date' : ''));
-      html = found.length ? found.map((r) => itemHtml(r.kind === 'mail' ? { ...r, when: dayTime(r.mtime) } : r, (r.hits || []).slice(0, 2).map(hiHtml).join(' '))).join('') : `<p class="dnote">${!text ? 'Aucun mail. Branche une boîte sur le PC, dans Mails et agendas.' : mails ? 'Aucun mail ne contient ces mots.' : 'Rien ne contient ces mots dans ton cerveau.'}</p>`;
-      head = !text ? 'Derniers mails' : found.length ? `${found.length}${found.length === 30 ? '+' : ''} résultat${found.length > 1 ? 's' : ''}` : 'Aucun résultat';
-    } else {
-      const r = await getJson('/api/notes?recent=30');
-      html = r.notes.length ? r.notes.map((n) => itemHtml({ ...n, when: dayTime(n.mtime) })).join('') : '<p class="dnote">Pas encore de note : note une première idée en haut, elle ira dans ton journal du jour.</p>';
-      head = 'Modifiées récemment';
-    }
-  } catch (e) {
+  let r;
+  try { r = await getJson('/api/notes?recent=30'); } catch (e) {
     if (seq !== nstate.seq || e.name === 'AbortError') return;
-    $('#nhead').textContent = text ? 'Recherche impossible' : 'Notes récentes indisponibles'; // not the count of the search before
+    $('#nhead').textContent = 'Notes récentes indisponibles';
     nlist.innerHTML = info('Cortex ne répond pas', said(e).message, ' <button type="button" data-nretry>Réessayer</button>');
     return;
   }
-  if (seq !== nstate.seq) return; // a newer search is on its way
-  $('#nhead').textContent = head;
-  nlist.innerHTML = html;
+  if (seq !== nstate.seq) return; // a newer list is on its way
+  $('#nhead').textContent = 'Modifiées récemment';
+  nlist.innerHTML = r.notes.length ? r.notes.map((n) => itemHtml({ ...n, when: dayTime(n.mtime) })).join('') : '<p class="dnote">Pas encore de note : note une première idée en haut, elle ira dans ton journal du jour.</p>';
+}
+
+// ---------- Rechercher : la même que sur le PC (public/search-view.js), en plein écran, depuis chaque écran ----------
+const nfound = $('#nfound');
+const Find = window.CortexSearch;
+function openFind({ from = null, kind = 'all' } = {}) {
+  nstate.find = true;
+  nstate.from = from;
+  nstate.kind = kind;
+  nstate.recent = false;
+  nq.value = '';
+  openLayer('search', closeFind);
+  showList();
+  nq.focus();
+  nfound.innerHTML = '';
+  askNotes();
+}
+// Retour (la couche est déjà partie) ramène à l'écran d'où l'on vient ; un autre écran demandé la ferme en passant
+function closeFind() {
+  if (!nstate.find) return;
+  const back = !layers.has('search') && nstate.from;
+  nstate.find = false;
+  nstate.asked++;
+  clearTimeout(nstate.timer);
+  nq.blur();
+  document.body.classList.remove('kbd'); // les onglets reviennent tout de suite
+  dropLayer('search');
+  showList();
+  if (back && back !== 'notes') setTimeout(() => goScreen(back)); // une fois ce retour traité (popstate)
+  else findNotes();
+}
+const foundRow = (r) => `<button type="button" class="c-ln nitem" data-nid="${esc(r.note || r.id)}">${Find.line(r, { where: folderOf(r.id) || (r.kind === 'folder' ? '' : 'dossier de notes'), hits: 2 })}</button>`;
+const foundPage = (groups) => `<div class="c-page">${groups.map((g) => `<span class="c-sec">${esc(g.label)}</span>${g.items.map(foundRow).join('')}${g.more ? `<button type="button" class="c-ln nmore" data-more="${g.more}"><span class="w"></span><span class="t"><b>${g.more === 'mails' ? 'Tous les mails trouvés' : 'Tous les rendez-vous trouvés'}</b></span></button>` : ''}`).join('')}</div>`;
+function drawKinds() {
+  $('#nkinds').innerHTML = Find.KINDS.map(([k, label]) => `<button type="button" class="c-chip" data-k="${k}" aria-pressed="${nstate.kind === k}">${label}</button>`).join('')
+    + `<button type="button" class="c-chip" id="nrecent" aria-pressed="${nstate.recent}">Plus récents</button>`;
+}
+async function askNotes() {
+  clearTimeout(nstate.timer);
+  const text = nq.value.trim();
+  const { kind, recent } = nstate;
+  const seq = ++nstate.asked;
+  $('#nclear').hidden = !text;
+  drawKinds();
+  $('#nspin').hidden = false;
+  if (!nfound.innerHTML) nfound.innerHTML = `<div class="c-page" aria-label="Recherche…">${'<div class="c-ln"><span class="w"></span><span class="t"><i class="c-sk"></i><i class="c-sk"></i></span></div>'.repeat(6)}</div>`;
+  let groups;
+  let said1 = '';
+  let few = false;
+  try {
+    if (!text && kind === 'all' && !recent) {
+      groups = [{ label: 'Modifiées récemment', items: (await getJson('/api/notes?recent=12')).notes }];
+    } else {
+      const [found, tasks] = await Promise.all([
+        getJson(Find.url(text, { kind, recent, limit: 50 })),
+        text && kind === 'all' ? getJson('/api/tasks?q=' + encodeURIComponent(text)).then((r) => Find.fromTasks(r.tasks), () => []) : [],
+      ]);
+      groups = Find.arrange(found, tasks).map((g) => (kind === 'all' && g.key !== 'notes' && g.items.length > Find.MOST ? { ...g, items: g.items.slice(0, Find.MOST), more: g.key === 'mails' ? 'mails' : 'events' } : g));
+      const n = groups.reduce((x, g) => x + g.items.length, 0);
+      few = Boolean(text) && n < 5 && !['mails', 'events'].includes(kind);
+      said1 = n ? `${n} résultat${n > 1 ? 's' : ''}` : 'Aucun résultat';
+    }
+  } catch (e) {
+    if (seq !== nstate.asked || e.name === 'AbortError') return;
+    $('#nspin').hidden = true;
+    $('#nsay').textContent = 'La recherche ne répond pas.';
+    nfound.innerHTML = `<div class="c-say bad">${window.CortexIcons.icon('warn')}<div class="c-grow"><b>La recherche ne répond pas.</b> ${esc(said(e).message)} <button type="button" class="c-b" data-nretry>Réessayer</button></div></div>`;
+    return;
+  }
+  if (seq !== nstate.asked) return; // a newer search is on its way
+  $('#nspin').hidden = true;
+  $('#nsay').textContent = said1;
+  nstate.found = groups;
+  const any = groups.some((g) => g.items.length);
+  nfound.innerHTML = any ? foundPage(groups) : `<div class="c-void"><b>${text ? `Rien avec « ${esc(text)} »` : kind === 'mails' ? 'Pas encore de mail' : 'Rien ici pour l\'instant'}</b><p>${text ? 'Vérifie le mot, ou essaie-en un seul.' : kind === 'mails' ? 'Branche une boîte depuis ton PC, dans Réglages.' : ''}</p>${text && kind !== 'all' ? '<button type="button" class="c-b" data-more="all">Chercher partout</button>' : ''}</div>`;
+  nfound.scrollTop = 0;
+  if (few && await senseOn() && seq === nstate.asked) nfound.insertAdjacentHTML('beforeend', '<div class="nsense"><button type="button" class="c-b" data-near>Chercher par le sens</button></div>');
+}
+// par le sens : seulement si c'est déjà activé (sur l'ordinateur où Cortex tourne)
+const senseOn = () => getJson('/api/semantic/status').then((s) => Boolean(s.enabled && s.here !== false && ['ready', 'indexing'].includes(s.state)), () => false);
+async function askNear(b) {
+  const seq = nstate.asked;
+  b.disabled = true;
+  try {
+    const have = new Set(nstate.found.flatMap((g) => g.items.map((r) => r.id)));
+    const near = (await getJson('/api/semantic/search?limit=20&q=' + encodeURIComponent(nq.value.trim()))).filter((r) => !have.has(r.id)).slice(0, 12);
+    if (seq !== nstate.asked) return;
+    if (!near.length) { b.parentElement.remove(); toast('Aucune note proche de ce sujet.'); return; }
+    nstate.found = [...nstate.found, { label: 'Par le sens', items: near.map((r) => ({ ...r, hits: [{ text: r.excerpt || '', ranges: [] }] })) }].filter((g) => g.items.length);
+    nfound.innerHTML = foundPage(nstate.found);
+  } catch (e) { b.disabled = false; if (e.name !== 'AbortError') toast(said(e).message, 5000); }
 }
 const reading = () => !$('#nread').hidden;
 function showList() {
@@ -70,28 +136,20 @@ function showList() {
   nstate.read++; // a note still loading does not come back over the list
   $('#nread').hidden = true;
   $('#nrev').hidden = true;
-  $('#nfind').hidden = false;
+  $('#nfind').hidden = nstate.find;
+  $('#nsearch').hidden = !nstate.find;
   drawFrame();
 }
-function openNotes({ search = false } = {}) {
-  if (search) searchNotes(true);
-  if (!reading()) findNotes();
-}
-// la loupe : le champ et ses filtres ; refermée, la recherche s'efface
-function searchNotes(on = $('#nsearch').hidden) {
-  if (reading()) showList();
-  $('#nsearch').hidden = !on;
-  $('#find').setAttribute('aria-expanded', String(on));
-  if (on) { nq.focus(); return; }
-  if (nq.value || nstate.mails) { nq.value = ''; nstate.mails = false; $('#nmails').setAttribute('aria-pressed', 'false'); findNotes(); }
+function openNotes({ search = false, kind, from } = {}) {
+  if (search) openFind({ from, kind }); else if (!reading()) findNotes();
 }
 const listAgain = () => { if (reading()) $('#nback').click(); else $('#nfind').scrollTop = 0; };
-registerScreen('notes', { el: notes, title: 'Notes', box: ['Noter une idée', 'Note rapide, ajoutée à ton journal du jour', 'Ajouter au journal du jour', 'Dicter une note rapide'], search: () => searchNotes(), open: openNotes, again: listAgain });
+registerScreen('notes', { el: notes, title: 'Notes', box: ['Noter une idée', 'Note rapide, ajoutée à ton journal du jour', 'Ajouter au journal du jour', 'Dicter une note rapide'], search: () => openFind(), open: openNotes, again: listAgain });
 // a note changed on the PC (or a task ticked): the one being read and the list follow
 function notesChanged(ids) {
   clearTimeout(nstate.live);
   nstate.live = setTimeout(() => {
-    if (!reading()) { if (!nq.value.trim()) findNotes(); return; }
+    if (!reading()) { if (nstate.find) askNotes(); else findNotes(); return; }
     nstate.qcache.clear(); // the automatic lists are asked again
     if (nstate.open && !nstate.busy && (!ids || !ids.length || ids.includes(nstate.open.id) || nstate.queries.length)) openNoteView(nstate.open.id, { push: false, quiet: true });
   }, 400);
@@ -240,9 +298,9 @@ const missing = (id) => info('Note introuvable', `« ${id} » n'existe pas (enco
 const isMail = (id) => String(id).startsWith('Mail/');
 async function openNoteView(id, { push = true, quiet = false, absent = false } = {}) {
   if (isMail(id)) { openMail(id); return; } // un mail a sa page (mails.js)
-  if (push) pushEntry(() => ({ note: id, under: layers.get('view')?.tok, ...(absent ? { absent } : {}) }));
+  if (push) pushEntry(() => ({ note: id, under: (layers.get('search') || layers.get('view'))?.tok, ...(absent ? { absent } : {}) }));
   const seq = ++nstate.read;
-  $('#nfind').hidden = true;
+  $('#nfind').hidden = $('#nsearch').hidden = true;
   $('#nread').hidden = false;
   if (!quiet || absent) { $('#nrev').hidden = true; $('#nrevNote').hidden = true; nrev.st = null; } // « Réviser » comes back with this note's state
   if (!quiet) {
@@ -387,16 +445,24 @@ nlist.addEventListener('click', (e) => {
   if (it) { openNoteView(it.dataset.nid); return; }
   if (e.target.closest('[data-nretry]')) findNotes();
 });
-for (const [sel, key] of [['#nmails', 'mails'], ['#nrecent', 'recent']]) {
-  $(sel).addEventListener('click', () => {
-    nstate[key] = !nstate[key];
-    $(sel).setAttribute('aria-pressed', String(nstate[key]));
-    clearTimeout(nstate.timer);
-    findNotes();
-  });
-}
-nq.addEventListener('input', () => { clearTimeout(nstate.timer); nstate.timer = setTimeout(findNotes, 250); });
-nq.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); clearTimeout(nstate.timer); findNotes(); nq.blur(); } });
+nq.addEventListener('input', () => { $('#nclear').hidden = !nq.value; clearTimeout(nstate.timer); nstate.timer = setTimeout(askNotes, 150); });
+nq.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); askNotes(); nq.blur(); } });
+$('#nclear').addEventListener('click', () => { nq.value = ''; nq.focus(); askNotes(); });
+$('#nsback').addEventListener('click', () => history.back());
+$('#nkinds').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  if (b.dataset.k) nstate.kind = b.dataset.k; else nstate.recent = !nstate.recent;
+  const on = b.dataset.k ? `[data-k="${b.dataset.k}"]` : '#nrecent';
+  askNotes();
+  $('#nkinds ' + on).focus();
+});
+nfound.addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  if (b.dataset.nid) openNoteView(b.dataset.nid);
+  else if (b.dataset.more) { nstate.kind = b.dataset.more; askNotes(); } else if ('near' in b.dataset) askNear(b); else if ('nretry' in b.dataset) askNotes();
+});
 // today on the PC (its clock dates the quick notes), not on the phone: another time zone, or around midnight
 $('#ntoday').addEventListener('click', async () => {
   let r;
@@ -468,7 +534,7 @@ async function keepPage(text) {
     grow();
     toast(`Page gardée dans « Lire plus tard » : ${r.title}`, 4000);
     if (r.journal) journalWritten(r.journal);
-    else if (!reading() && !nq.value.trim()) findNotes();
+    else if (!reading() && !nstate.find) findNotes();
   } catch (e) {
     if (e.status === 401) { location.replace('/login.html'); return; }
     toast(said(e).message, 7000); // the link stays in the box
@@ -494,7 +560,7 @@ function journalWritten(id) {
   nstate.today = id;
   if (history.state?.note === id && history.state.absent) { const { absent, ...was } = history.state; history.replaceState(was, ''); } // it exists now
   if (reading() && nbody.dataset.id === id) openNoteView(id, { push: false, quiet: true });
-  else if (onScreen().el === notes && !reading() && !nq.value.trim()) findNotes();
+  else if (onScreen().el === notes && !reading() && !nstate.find) findNotes();
 }
 
 // ---------- Photo : un tableau, un polycopié, rangé avec le journal du jour (POST /api/capture/photo, lib/capture-photo.js) ----------

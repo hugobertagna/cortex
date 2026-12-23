@@ -235,7 +235,7 @@ assert.ok(pcOnly('/api/self-update', 'GET') && pcOnly('/api/self-update/pull', '
           await page.waitForFunction(() => typeof openSelfUpdate === 'function' && state.selfUpdate === true);
           await page.click('#actNotes');
           await page.click('#vaultBtn');
-          await page.click('#vaultMenu [data-act="self-update"]');
+          await page.click('#frameMenu [role=menuitem]:has-text("Mise à jour…")');
           await page.waitForSelector('#selfUpdModal:not(.hidden)');
           await page.waitForFunction(() => /1 commit à récupérer/.test(document.querySelector('#suStatus').textContent));
           assert.match(await page.textContent('#suInfo'), /Cortex 1\.1\.0 · branche develop · commit [0-9a-f]{7}/, theme);
@@ -285,8 +285,8 @@ assert.ok(pcOnly('/api/self-update', 'GET') && pcOnly('/api/self-update/pull', '
           await page.waitForFunction(() => typeof openSelfUpdate === 'function' && state.selfUpdate === false);
           await page.click('#actNotes');
           await page.click('#vaultBtn');
-          await page.waitForSelector('#vaultMenu:not(.hidden) [data-act="prefs"]');
-          assert.strictEqual(await page.$('#vaultMenu [data-act="self-update"]'), null, 'pas de « Mise à jour… » hors du code');
+          await page.waitForSelector('#frameMenu [role=menuitem]:has-text("Réglages…")');
+          assert.strictEqual(await page.$('#frameMenu [role=menuitem]:has-text("Mise à jour…")'), null, 'pas de « Mise à jour… » hors du code');
           await ctx.close();
         } finally { plain.close(); plain.server.closeAllConnections?.(); }
       } finally { await chrome.close(); }
