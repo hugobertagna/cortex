@@ -22,6 +22,7 @@
 <link rel="stylesheet" href="/css/m-frame.css">
 <link rel="stylesheet" href="/css/m-chat.css">
 <link rel="stylesheet" href="/css/m-day.css">
+<link rel="stylesheet" href="/css/spending.css">
 <link rel="stylesheet" href="/css/m-spending.css">
 <link rel="stylesheet" href="/css/m-review.css">
 <link rel="stylesheet" href="/css/m-notes.css">
@@ -121,6 +122,11 @@
     <input type="file" id="addGalIn" accept="image/*" multiple hidden>
   </div>
 </div>
+<!-- ce qui attend un oui : dépenses, mails, rendez-vous, notes, profil (public/m/spend.js) ; un mail s'ouvre par-dessus -->
+<section id="pendBox" class="panel page" hidden role="dialog" aria-modal="true" aria-labelledby="pendTitle">
+  <div class="bar"><button type="button" class="icon" id="pendBack" aria-label="Retour"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6.5 9 12l5.5 5.5"/></svg></button><h2 id="pendTitle" tabindex="-1">À valider</h2></div>
+  <div class="scr pend"><div id="pendKinds" class="c-chips" role="group" aria-label="Ce qui attend"></div><div id="pendSay"></div><div id="spPile" class="pend-pile" hidden></div><div id="pvPile" class="pend-pile" hidden></div></div>
+</section>
 <!-- un mail, puis sa réponse par-dessus (public/m/mails.js, public/m/reply.js) ; leurs feuilles s'ouvrent dessus -->
 <section id="mailBox" class="panel page paper" hidden role="dialog" aria-modal="true" aria-labelledby="mailTitle">
   <div class="bar"><button type="button" class="icon" id="mailBack" aria-label="Retour aux mails"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6.5 9 12l5.5 5.5"/></svg></button><span class="grow"></span><button type="button" class="icon" id="mArchive" aria-label="Archiver"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v4H4zM5.5 9v9.5a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1V9M10 13h4"/></svg></button><button type="button" class="icon" id="mTask" aria-label="En faire une tâche"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button><button type="button" class="icon" id="mMore" aria-label="Plus : répondre à tous, transférer, corbeille" aria-haspopup="dialog"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 12h.01M12 12h.01M18.5 12h.01"/></svg></button></div>
@@ -249,11 +255,13 @@
 <script src="/journal-cal.js"></script>
 <script src="/query-view.js"></script>
 <script src="/mail-view.js"></script>
+<script src="/icons.js"></script>
+<script src="/pile.js"></script>
 <script src="/spending-view.js"></script>
+<script src="/pending-view.js"></script>
 <script src="/spend-parse.js"></script>
 <script src="/spend-add.js"></script>
 <script src="/health-view.js"></script>
-<script src="/icons.js"></script>
 <script src="/add-parse.js"></script>
 <script src="/add-box.js"></script>
 <script src="/m/core.js"></script>

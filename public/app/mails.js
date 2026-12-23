@@ -673,7 +673,7 @@ $('#docBody').addEventListener('input', (e) => {
 $('#docBody').addEventListener('click', (e) => {
   const found = e.target.closest('[data-found]');
   if (found) {
-    if (found.dataset.found === 'see') return showInPanel('#aiMailSugg');
+    if (found.dataset.found === 'see') return goScreen('pending', { key: 'f:' + found.dataset.id });
     found.disabled = true; // la carte de l'assistant (actions.js) l'ajoute, avec son « Annuler »
     return $(`#aiMailSugg [data-mcid="${CSS.escape(found.dataset.id)}"] [data-mact="accept"]`)?.click();
   }

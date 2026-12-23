@@ -98,6 +98,18 @@ assert.ok(!/tout envoyer"|Tout envoyer</.test(read('pile.js')), 'aucun bouton «
         await page.evaluate(() => window.pile.set([window.item(7)]));
         assert.deepStrictEqual([await card(), await pos(), await focused()], ['Achat 7', '1 sur 1', 'out']);
         assert.ok(await page.evaluate(() => getComputedStyle(document.querySelector('.c-card')).backgroundColor !== getComputedStyle(document.body).backgroundColor));
+        await log();
+        // another button that makes the card leave (acts), and a card chosen in the list while it leaves: not lost
+        await page.evaluate(() => {
+          document.querySelector('#p').innerHTML = '';
+          const box = document.querySelector('#p').appendChild(document.createElement('div'));
+          window.pile = CortexPile.mount(box, { items: [1, 2, 3, 4].map((i) => window.item(i)), card: (x) => `<b>${x.name}</b><button type="button" data-pile-act="same" data-id="z">La même</button>`, main: null,
+            acts: { same: async (x, { el, button }) => { window.log.push(`same ${x.id} ${button.dataset.id} ${el.className.includes('c-card')}`); return 'déjà là'; } } });
+        });
+        await page.click('[data-pile-act]');
+        await page.evaluate(() => window.pile.go(4));
+        await until('Achat 4');
+        assert.deepStrictEqual([await log(), await said(), await pos()], [['same 1 z true'], 'déjà là', '3 sur 3']);
         await page.close();
       }
     }

@@ -32,6 +32,7 @@ function sortHtml(run, open) {
     <div class="psugg-actions">${n('added') + n('dropped') ? '<button data-sort-all>Tout annuler</button>' : ''}<button data-sort-close>Fermer le bilan</button></div></details>`;
 }
 function renderSort() {
+  window.drawPending?.(); // l'écran « À valider », s'il est ouvert
   const box = $('#aiSort');
   const cards = profileState.suggestions.length + mailCards.pending.filter((c) => c.type === 'task').length;
   const runs = profileState.sorts;
@@ -40,13 +41,14 @@ function renderSort() {
   box.innerHTML = (cards ? `<div class="sort-bar"><span>${sortCount(cards, 'carte attend', 'cartes attendent')} ta réponse</span><button id="aiSortGo" class="btn-ghost"${profileState.sorting ? ' disabled' : ''} title="Claude ajoute les faits sûrs, écarte les doublons et les détails inutiles, et te laisse le reste. Tout s'annule.">${profileState.sorting ? 'Tri en cours…' : 'Trier pour moi'}</button></div>` : '')
     + runs.map((r) => sortHtml(r, open.get(r.id) ?? !r.auto)).join('');
 }
-$('#aiSort').addEventListener('click', async (e) => {
+$('#aiSort').addEventListener('click', onSortClick);
+async function onSortClick(e) { // aussi celui de l'écran « À valider » (public/app/pending.js)
   const b = e.target.closest('button');
   if (!b || b.disabled) return;
   const run = b.closest('.sort-run')?.dataset.run;
   b.disabled = true;
   try {
-    if (b.id === 'aiSortGo') {
+    if (b.matches('#aiSortGo, [data-sort-go]')) {
       if (profileState.sorting) return;
       profileState.sorting = true;
       renderSort();
@@ -63,7 +65,7 @@ $('#aiSort').addEventListener('click', async (e) => {
     }
   } catch (err) { toastError(err); }
   renderSort();
-});
+}
 function renderProfileSuggestions() {
   renderSort();
   const box = $('#aiProfileSugg');
@@ -333,7 +335,7 @@ function onProfileEvent(suggestions, sorts, sorting) {
   const before = profileState.suggestions.length;
   profileState.suggestions = suggestions || [];
   renderProfileSuggestions();
-  if (profileState.suggestions.length > before && $('#rpAI').classList.contains('hidden')) toast("Claude propose d'ajouter quelque chose à ton profil (panneau Assistant)", 3500);
+  if (profileState.suggestions.length > before && $('#rpAI').classList.contains('hidden') && screenState.name !== 'pending') toast("Claude propose d'ajouter quelque chose à ton profil", 6000, { label: 'Voir', run: () => goScreen('pending') });
 }
 
 // ---------- what the mails held besides facts (lib/mail-actions.js): appointments and tasks to add ----------
@@ -372,7 +374,7 @@ async function onMailActionsEvent(msg) {
       toast(`Lu dans un mail : ${label}`, 8000, d && d.undo ? { label: 'Annuler', run: async () => { try { await api('/api/mail-actions/undo', { method: 'POST', body: { id: d.id } }); toast('Annulé', 2500); } catch (err) { toastError(err); } } } : null);
     }
   }
-  if (mailCards.pending.length > before && $('#rpAI').classList.contains('hidden')) toast('Cortex a trouvé un rendez-vous ou une tâche dans tes mails (panneau Assistant)', 4000);
+  if (mailCards.pending.length > before && $('#rpAI').classList.contains('hidden') && screenState.name !== 'pending') toast('Cortex a trouvé un rendez-vous ou une tâche dans tes mails', 6000, { label: 'Voir', run: () => goScreen('pending') });
 }
 $('#aiMailSugg').addEventListener('click', async (e) => {
   const b = e.target.closest('[data-mact]');

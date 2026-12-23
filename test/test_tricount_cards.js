@@ -3,7 +3,7 @@
 // par un ami (sa part, « sans débit bancaire »), modifiée ou supprimée après l'envoi, deux Cortex. Sur un faux Tricount et un faux Mes
 // Dépenses, jamais les vrais.
 process.env.TZ = 'Europe/Paris';
-/* global document */
+/* global document, pend, pendItems */
 const fs = require('fs');
 const path = require('path');
 const assert = require('assert');
@@ -60,8 +60,8 @@ async function cards() {
   // les cartes à l'écran : tout échappé, « Ignorer » d'abord pour un remboursement
   const mine = { ...taxi, apart: 'refund', alert: 'Remboursement : tu as rendu 5 € à <img src=x>.' };
   const html = View.cardHtml(mine, l);
-  assert(!/<img/.test(html) && /class="btn-primary" data-sp-ignore/.test(html) && /name="amount"[^>]*value=""/.test(html));
-  assert(!/name="amount"/.test(View.cardHtml(back, l)) && !/type="submit"/.test(View.cardHtml(back, l)));
+  assert(!/<img/.test(html) && /class="c-b main" data-skip/.test(html) && /name="amount"[^>]*value=""/.test(html));
+  assert(!/name="amount"/.test(View.cardHtml(back, l)) && !/data-main/.test(View.cardHtml(back, l)));
   assert(/data-sp-from="tricount"/.test(View.cardHtml(pizza, l)) && !/data-note=/.test(View.cardHtml(pizza, l)));
 
   const owedHtml = View.cardHtml(courses, l);
@@ -225,36 +225,47 @@ async function onScreen() {
     await page.locator('#accTricount').screenshot({ path: path.join(scratch, 'tricount-comptes.png') });
     await page.click('#accModal [data-close]');
     await page.click('#actSpend');
-    const pizza = page.locator('#dashTri .sp-card', { hasText: 'Pizza' });
-    await pizza.waitFor();
+    const show = async (name) => { await page.locator('#spList [data-k]:not([aria-disabled])', { hasText: name }).click(); const c = page.locator('#spPile .sp-card', { hasText: name }); await c.waitFor(); return c; };
+    await page.locator('#spList [data-k]', { hasText: 'Pizza' }).waitFor();
+    await show('Pizza');
+    const pizza = page.locator('#spPile .sp-card', { hasText: 'Pizza' });
+    await pizza.locator('[data-sp-open=shared]').click();
     assert.deepStrictEqual([await pizza.locator('[name=amount]').inputValue(), await pizza.locator('[name=myShare]').inputValue(), await pizza.locator('[name=myShare]').isVisible()], ['20', '10', true]);
-    const courses = page.locator('#dashTri .sp-card', { hasText: 'Courses' });
+    const courses = await show('Courses');
     assert.strictEqual(await courses.locator('[name=amount]').inputValue(), '10');
     assert.match(await courses.textContent(), /refuse ce virement/);
     assert.strictEqual(await courses.locator('[name=shared]').count(), 0);
     await courses.screenshot({ path: path.join(scratch, 'tricount-ami.png') });
+    await courses.locator('[data-sp-all]').click();
     await courses.locator('[name=note]').fill('Marché');
-    await courses.locator('[type=submit]').click();
+    await courses.locator('[data-main]').click();
     await courses.waitFor({ state: 'detached' });
     const sent = app.db.expenses.pop();
     assert.deepStrictEqual([sent.amount, sent.myShare ?? null], [10, null]);
     assert.match(sent.note, /^Marché · sans débit bancaire · réf\. cortex m/);
-    await page.click('#dashTriApart summary');
-    const taxi = page.locator('#dashTriApart .sp-card', { hasText: 'Taxi' });
+    const taxi = await show('Taxi');
     assert.strictEqual(await taxi.locator('[name=amount]').inputValue(), '');
-    await page.locator('#dashTriBlock').screenshot({ path: path.join(scratch, 'tricount-pc.png') });
-    await pizza.locator('[type=submit]').click();
+    assert.strictEqual(await taxi.locator('[data-main]').isDisabled(), true, 'sans montant, rien ne part');
+    await page.locator('#spendView').screenshot({ path: path.join(scratch, 'tricount-pc.png') });
+    await show('Pizza');
+    await pizza.locator('[data-main]').click();
     await pizza.waitFor({ state: 'detached' });
     assert.deepStrictEqual(app.db.expenses.map((e) => [e.desc, e.amount, e.myShare]), [['Pizza', 20, 10]]);
-    await page.locator('#dashTriApart .sp-card', { hasText: 'Remboursement' }).locator('[data-sp-ignore]').click();
-    await page.waitForFunction(() => /\(1\)/.test(document.querySelector('#dashTriApart summary').textContent));
+    await (await show('Remboursement')).locator('[data-skip]').click();
+    await page.waitForFunction(() => /Remboursement.*ignorée/.test(document.querySelector('#spPile [data-said]').textContent));
+    // « Annuler » la remet, puis elle est ignorée pour de bon
+    await page.click('#spPile [data-undo]');
+    await page.locator('#spPile .sp-card', { hasText: 'Remboursement' }).locator('[data-skip]').click();
+    await page.waitForFunction(() => /Remboursement/.test(document.querySelector('.sorts-ign')?.textContent));
     // modifiée dans Tricount : dit après « Relire »
     for (const e of tri.st.registry.all_registry_entry) if (e.RegistryEntry.uuid === 'e-pizza') { e.RegistryEntry.amount = eur('-22.00'); e.RegistryEntry.allocations.forEach((x) => { x.amount = eur('-11.00'); }); }
-    await page.click('#dashTriScan');
-    await page.waitForSelector('#dashTriChanges [data-sp-seen]');
+    await page.click('#spScan');
+    await page.waitForSelector('#spList [data-k^="c:"]');
+    await page.waitForSelector('#spScan:not([aria-busy])');
+    await page.click('#spList [data-k^="c:"]');
     assert.strictEqual(app.db.expenses.length, 1);
-    await page.click('#dashTriChanges [data-sp-seen]');
-    await page.waitForSelector('#dashTriChanges [data-sp-seen]', { state: 'detached' });
+    await page.click('#spPile [data-sp-seen]');
+    await page.waitForSelector('#spPile [data-sp-seen]', { state: 'detached' });
 
     // ---- le téléphone : les mêmes cartes, sur les routes de Tricount ----
     const pctx = await chrome.newContext({ ...pw.devices['iPhone 13'] });
@@ -262,19 +273,21 @@ async function onScreen() {
     const phone = await pctx.newPage();
     phone.on('pageerror', (e) => errors.push(e.message));
     await phone.goto(srv.url + '/m.html', { waitUntil: 'load' });
-    await phone.click('#today');
+    await phone.click('[data-pend]');
+    await phone.locator('#spPile .sp-card').waitFor();
+    await phone.evaluate(() => { const it = pendItems().spend.find((x) => x.name === 'Bar'); pend.piles.spend.go(it.key); });
     const bar = phone.locator('.sp-card', { hasText: 'Bar' });
     await bar.waitFor();
     await phone.screenshot({ path: path.join(scratch, 'tricount-telephone.png') });
-    await bar.locator('[type=submit]').click();
+    await bar.locator('[data-main]').click();
     await bar.waitFor({ state: 'detached' });
     assert.deepStrictEqual(app.db.expenses.map((e) => e.desc), ['Pizza', 'Bar']);
 
     // ---- Tricount refuse : dit dans l'accueil et dans Comptes, une seule demande ----
     tri.st.override = () => [422, '{}'];
     const n = tri.st.seen.length;
-    await page.click('#dashTriScan');
-    await page.waitForFunction(() => /à la main/.test(document.querySelector('#dashTriErr').textContent));
+    await page.click('#spScan');
+    await page.waitForFunction(() => /à la main/.test(document.querySelector('#spSay').textContent));
     assert.strictEqual(tri.st.seen.length, n + 1);
     const got = await (await fetch(srv.url + '/api/tricount')).text();
     assert(!/tFAUX|secret|dpapi|plain:/.test(got), 'ni lien ni jeton');

@@ -59,6 +59,7 @@ const setHash = (id) => { const h = '#/' + encodeURI(id || ''); if (location.has
 function landOn(next) {
   if (next == null) {
     setHash(''); renderTree();
+    if (FULL.includes(screenState.name)) return undefined; // Dépenses, À valider : un onglet fermé derrière n'y change rien
     return screenState.name === 'today' ? showHome() : showVoid(screenState.name);
   }
   // closing the last mail stays in Mails, it does not jump to a note (and the other way round)
