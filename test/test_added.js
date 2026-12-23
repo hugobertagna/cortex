@@ -97,24 +97,24 @@ const must = process.env.CORTEX_TEST_BROWSER === '1';
     const said = (page, sel) => page.$eval(sel + ' [role="status"]', (e) => e.innerText.replace(/\s+/g, ' ').trim());
     const card = (page, state, text, sel = '#dashAdded') => page.waitForFunction(([s, st, t]) => { const b = document.querySelector(s); return b.dataset.state === st && b.classList.contains('show') && b.innerText.includes(t); }, [sel, state, text]);
     const add = async (page, text) => { await page.fill('#dashInput', text); await page.press('#dashInput', 'Enter'); };
-    const ready = (page) => page.waitForFunction(() => document.querySelector('#dashWeek [data-ev]') && !document.querySelector('#dash').classList.contains('st-enter') && !document.querySelector('#dashKindRdv').classList.contains('hidden'));
+    const ready = (page) => page.waitForFunction(() => document.querySelector('#dashWeek [data-we]') && !document.querySelector('#dash').classList.contains('c-enter'));
 
     const page = await open({ colorScheme: 'dark' }, '/');
     await ready(page);
     assert.strictEqual(await page.$eval('#dashAdded [role="status"]', (e) => getComputedStyle(e).display !== 'none' && getComputedStyle(e).visibility !== 'hidden' && !e.querySelector('button')), true, 'the region is known before it speaks, without the buttons');
-    // an appointment: waited for in sight, then said next to the bar
+    // an appointment: said right under the box
     slow = 600;
     await add(page, 'Match amical demain 15h30');
-    await card(page, 'wait', 'Je regarde tes agendas');
+    assert.strictEqual(await page.$eval('#dashInput', (i) => i.value), 'Match amical demain 15h30', 'the sentence stays until the answer');
     await card(page, 'ok', 'Rendez-vous ajouté');
     slow = 0;
     const tomorrow = A.dayText(T.ymd(T.addDays(new Date(), 1)));
-    assert.strictEqual(await said(page, '#dashAdded'), `Rendez-vous ajouté Match amical ${tomorrow}, 15:30 – 16:30 · Agenda « ${await page.$eval('#dashCal', (s) => s.options[0].text)} » · Rappel à 15:15`);
-    const box = await page.evaluate(() => { const c = document.querySelector('#dashAdded').getBoundingClientRect(); const b = document.querySelector('#dashAdd .dash-add-row').getBoundingClientRect(); const top = document.elementFromPoint(c.left + c.width / 2, c.top + c.height / 2); return { gap: c.top - b.bottom, on: Boolean(top.closest('#dashAdded')), val: document.querySelector('#dashInput').value, focus: document.activeElement.id }; });
+    assert.strictEqual(await said(page, '#dashAdded'), `Rendez-vous ajouté Match amical ${tomorrow}, 15:30 – 16:30 · Agenda « ${await page.evaluate(() => fetch('/api/dashboard?days=1', { headers: { 'X-Cortex': '1' } }).then((r) => r.json()).then((d) => d.writable[0].label || d.writable[0].calendar))} » · Rappel à 15:15`);
+    const box = await page.evaluate(() => { const c = document.querySelector('#dashAdded').getBoundingClientRect(); const b = document.querySelector('#dashAdd .c-add').getBoundingClientRect(); const top = document.elementFromPoint(c.left + c.width / 2, c.top + c.height / 2); return { gap: c.top - b.bottom, on: Boolean(top.closest('#dashAdded')), val: document.querySelector('#dashInput').value, focus: document.activeElement.id }; });
     assert.ok(box.gap >= 0 && box.gap < 30 && box.on, 'right under the bar, over the tiles ' + JSON.stringify(box));
     assert.deepStrictEqual([box.val, box.focus], ['', 'dashInput'], 'the bar ready for the next one');
-    await page.waitForFunction(() => getComputedStyle(document.querySelector('.dash-add-opts')).visibility === 'hidden'); // the options out of the way
-    await page.waitForFunction(() => { const e = document.querySelector('#dashWeek .fresh-add'); return e?.dataset.ev && e.textContent.includes('Match amical'); });
+    assert.strictEqual(await page.isVisible('#dashAdd .c-add-got'), false, 'the panel out of the way');
+    await page.waitForFunction(() => { const e = document.querySelector('#dashWeek .c-fresh'); return e?.dataset.we && e.textContent.includes('Match amical'); });
     await shot(page, 'pc-sombre-rendez-vous');
     // the very event goes away with « Annuler »
     const uid = cal.at(-1)[1];
@@ -124,13 +124,13 @@ const must = process.env.CORTEX_TEST_BROWSER === '1';
     assert.strictEqual(await page.evaluate(() => document.activeElement.id), 'dashInput', 'the focus is not lost with the button');
     await page.waitForFunction(() => !document.querySelector('#dashWeek').textContent.includes('Match amical'));
 
-    // a homework: the options come back with the first word; its row is marked; undone, the note is as before
+    // a homework: the panel comes back with the first word; its line is marked; undone, the note is as before
     await page.fill('#dashInput', 'D');
-    assert.notStrictEqual(await page.$eval('.dash-add-opts', (e) => getComputedStyle(e).visibility), 'hidden');
+    assert.strictEqual(await page.isVisible('#dashAdd .c-add-got'), true);
     await add(page, 'DM de maths pour demain');
     await card(page, 'ok', 'Devoir ajouté');
     assert.match(await said(page, '#dashAdded'), new RegExp(`pour ${tomorrow} · Maths · Dans « `));
-    await page.waitForFunction(() => [...document.querySelectorAll('.trow.fresh-add')].some((r) => /DM/.test(r.textContent) && r.closest('#dashWeek')));
+    await page.waitForFunction(() => /DM/.test(document.querySelector('#dashWeek .c-fresh')?.textContent));
     await shot(page, 'pc-sombre-devoir');
     const notes = () => fs.readdirSync(vaultDir).filter((f) => f.endsWith('.md')).map((f) => fs.readFileSync(path.join(vaultDir, f), 'utf8')).join('\n');
     assert.match(notes(), /- \[ \] DM/);
@@ -140,9 +140,9 @@ const must = process.env.CORTEX_TEST_BROWSER === '1';
     // changed meanwhile: not removed, and said
     await add(page, 'Appeler Zoé demain');
     await card(page, 'ok', 'Tâche ajoutée');
-    await page.waitForFunction(() => [...document.querySelectorAll('#dashWeek .trow')].some((r) => /Appeler Zoé/.test(r.textContent)));
-    await page.evaluate(() => [...document.querySelectorAll('#dashWeek .trow')].find((r) => /Appeler Zoé/.test(r.textContent)).querySelector('.tcheck').click());
-    await page.waitForFunction(() => [...document.querySelectorAll('#dashWeek .trow.done')].some((r) => /Appeler Zoé/.test(r.textContent)));
+    await page.waitForFunction(() => [...document.querySelectorAll('#dashTasks .trow')].some((r) => /Appeler Zoé/.test(r.textContent)));
+    await page.evaluate(() => [...document.querySelectorAll('#dashTasks .trow')].find((r) => /Appeler Zoé/.test(r.textContent)).querySelector('.tcheck').click());
+    await page.waitForFunction(() => [...document.querySelectorAll('#dashTasks .trow.done')].some((r) => /Appeler Zoé/.test(r.textContent)));
     for (let i = 0; i < 100 && !/- \[x\] Appeler Zoé/.test(notes()); i++) await page.waitForTimeout(30);
     await page.click('#dashAdded .added-undo');
     await card(page, 'bad', 'Pas annulé');
@@ -152,27 +152,28 @@ const must = process.env.CORTEX_TEST_BROWSER === '1';
     // a failure: another look, the text kept, there until something changes
     deny = 'Cet agenda refuse les nouveaux événements.';
     await add(page, 'Dîner demain 20h');
-    await card(page, 'bad', 'Pas ajouté');
-    const bad = await page.evaluate(() => { const b = document.querySelector('#dashAdded'); return { val: document.querySelector('#dashInput').value, text: b.innerText, undo: b.querySelector('.added-undo').hidden, line: getComputedStyle(b).borderTopColor, path: b.querySelector('path').getAttribute('d'), fresh: document.querySelectorAll('.fresh-add').length }; });
-    assert.deepStrictEqual([bad.val, bad.undo, bad.fresh], ['Dîner demain 20h', true, 0]);
+    const note = (text) => page.waitForFunction((t) => document.querySelector('#dashAdd [role="alert"]')?.innerText.includes(t), text);
+    await note('Pas ajouté');
+    const bad = await page.evaluate(() => ({ val: document.querySelector('#dashInput').value, text: document.querySelector('#dashAdd [role="alert"]').innerText, card: document.querySelector('#dashAdded').classList.contains('show'), fresh: document.querySelectorAll('#dash .c-fresh').length }));
+    assert.deepStrictEqual([bad.val, bad.card, bad.fresh], ['Dîner demain 20h', false, 0]);
     assert.match(bad.text, /Cet agenda refuse/);
     assert.doesNotMatch(bad.text, /[Rr]endez-vous ajouté/);
     await shot(page, 'pc-sombre-echec');
     deny = null;
     await page.press('#dashInput', 'End'); await page.keyboard.type('0');
-    assert.strictEqual(await page.$eval('#dashAdded', (b) => b.classList.contains('show')), false, 'gone once the text changes');
+    await page.waitForFunction(() => !document.querySelector('#dashAdd [role="alert"]').innerText.trim()); // gone once the text changes
     // the hour missing: said the same way, the field to fill under the cursor
     await page.fill('#dashInput', 'Coiffeur demain');
-    await page.click('#dashKind [data-kind="rdv"]');
+    await page.click('#dashAdd [data-k="event"]');
     await page.press('#dashInput', 'Enter');
-    await card(page, 'bad', "Donne l'heure du début");
-    assert.strictEqual(await page.evaluate(() => document.activeElement.id), 'dashStart');
+    await note("Il manque l'heure");
+    assert.strictEqual(await page.evaluate(() => document.activeElement.type), 'time');
     // Cortex does not answer: never « not added » for sure
     await page.fill('#dashInput', 'Lire demain');
-    await page.click('#dashKind [data-kind="task"]');
+    await page.click('#dashAdd [data-k="task"]');
     await page.route('**/api/tasks', (r) => r.abort());
     await page.press('#dashInput', 'Enter');
-    await card(page, 'bad', 'Ajout non confirmé');
+    await note('Ajout non confirmé');
     assert.strictEqual(await page.inputValue('#dashInput'), 'Lire demain');
     await page.unroute('**/api/tasks');
     // a title is text, never markup
@@ -189,7 +190,7 @@ const must = process.env.CORTEX_TEST_BROWSER === '1';
     await page.context().close();
 
     // light, both panels open, reduced motion, the time that passes: still under the bar, whole, then gone by itself
-    const calm = await open({ reducedMotion: 'reduce' }, '/', true);
+    const calm = await open({ reducedMotion: 'reduce', viewport: { width: 1700, height: 900 } }, '/', true);
     await calm.evaluate(() => window.CortexTheme.set('light'));
     await ready(calm);
     await calm.click('#actAI').catch(() => {});
@@ -198,13 +199,13 @@ const must = process.env.CORTEX_TEST_BROWSER === '1';
     const still = await calm.evaluate(() => { const b = document.querySelector('#dashAdded'); const r = b.getBoundingClientRect(); const h = document.querySelector('.home').getBoundingClientRect(); return { anim: getComputedStyle(b).animationName, tick: getComputedStyle(b.querySelector('path')).animationName, inside: r.left >= h.left && r.right <= h.right && r.bottom <= h.bottom, over: b.scrollWidth - b.clientWidth }; });
     assert.deepStrictEqual(still, { anim: 'none', tick: 'none', inside: true, over: 0 });
     await calm.clock.runFor(3000);
-    await calm.waitForFunction(() => document.querySelector('#dashWeek .fresh-add'));
-    assert.strictEqual(await calm.$eval('#dashWeek .fresh-add', (e) => getComputedStyle(e).animationName), 'none');
+    await calm.waitForFunction(() => document.querySelector('#dashWeek .c-fresh'));
+    assert.strictEqual(await calm.$eval('#dashWeek .c-fresh', (e) => getComputedStyle(e).animationName), 'none');
     await shot(calm, 'pc-clair-panneaux');
     await calm.hover('#dashAdded');
     await calm.clock.runFor(15000);
     await card(calm, 'ok', 'Rendez-vous ajouté'); // under the mouse, it waits
-    assert.strictEqual(await calm.$$eval('.fresh-add', (l) => l.length), 0, 'the mark is over');
+    assert.strictEqual(await calm.$$eval('#dash .c-fresh', (l) => l.length), 0, 'the mark is over');
     await calm.mouse.move(5, 5);
     await calm.clock.runFor(5000);
     assert.strictEqual(await calm.$eval('#dashAdded', (b) => b.classList.contains('show') || b.innerText.trim() !== ''), false, 'gone by itself');

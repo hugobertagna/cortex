@@ -284,7 +284,7 @@ const site = http.createServer((req, res) => {
     const sw = fs.readFileSync(path.join(repo, 'public', 'app', 'switcher.js'), 'utf8');
     assert.match(sw, /label: 'Lien à lire…'[^\n]*run: \(\) => openReadLater\(\)/);
     const idx = fs.readFileSync(path.join(repo, 'public', 'index.html'), 'utf8');
-    assert.match(idx, /data-action="read-later">Lien à lire…<\/button>/);
+    assert.match(idx, /id="dashAdd"/, 'the box of the home page: a link pasted there is kept (test_add_parse)');
     const manifest = JSON.parse(fs.readFileSync(path.join(repo, 'public', 'manifest.webmanifest'), 'utf8'));
     assert.deepStrictEqual(manifest.share_target, { action: '/m.html', method: 'GET', params: { title: 'title', text: 'text', url: 'url' } }, 'partager un lien depuis Android (GET : sans service worker)');
     await browser(srv, web, sroot);

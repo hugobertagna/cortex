@@ -75,12 +75,6 @@ document.addEventListener('drop', (e) => {
   importFiles(files);
 });
 $$('#modeSeg button').forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode)));
-async function renderStats() {
-  const s = await api('/api/stats');
-  const mine = state.notes.filter((n) => !n.isTemplate && !HIDDEN_LOCAL.has(n.id.split('/')[0])).length; // without the index pages Cortex writes
-  $('#stats').innerHTML = mine ? `<span><b>${mine}</b> note${mine > 1 ? 's' : ''}</span><span><b>${s.links}</b> lien${s.links > 1 ? 's' : ''}</span><span><b>${s.tags.length}</b> tag${s.tags.length > 1 ? 's' : ''}</span>` : '';
-}
-
 // sync scroll editor -> preview in split mode
 $('#editor').addEventListener('scroll', () => {
   if (state.mode !== 'split') return;

@@ -35,7 +35,7 @@
   /* the app: its background, the tiles, the wells, today */
   --st-app: #15122a; --st-tile: #1f1a3b; --st-line: #342d5a; --st-well: #2a244b; --st-today: #362e66; --on-accent: #17122f;
   --st-pill: #17122f; --st-pill-fg: #ffffff; --st-mint: #9fe6cf; --st-mint-fg: #06281f;
-  --st-glare: rgba(255,255,255,.08); --st-shadow: rgba(8,5,24,.5);
+  --st-shadow: rgba(8,5,24,.5);
   /* l'encre (le bloc du jour, la case d'ajout posée dessus), le filet de marge, le retard, le surligneur */
   --ink: #4c3cc9; --on-ink: #ffffff; --on-ink2: #ddd8ff; --ink-well: #17122f; --ink-well-fg: #f1effb; --ink-well-fg2: #b3accf;
   --margin: #e0567f; --late: #ff9fb6; --hl: #ffe27a; --hl-fg: #2b2100;
@@ -66,7 +66,7 @@
   --map-link: rgba(74,58,199,.16); --map-link-tag: rgba(19,133,106,.2); --map-link-on: rgba(74,58,199,.65); --map-link-off: rgba(74,58,199,.05);
   --st-app: #ebe9f5; --st-tile: #ffffff; --st-line: #dcd8ec; --st-well: #f3f1fa; --st-today: #e9e4ff; --on-accent: #ffffff;
   --st-pill: #ffffff; --st-pill-fg: #1b1730; --st-mint: #bdf0df; --st-mint-fg: #06281f;
-  --st-glare: rgba(255,255,255,.5); --st-shadow: rgba(38,28,96,.16);
+  --st-shadow: rgba(38,28,96,.16);
   --ink: #4a3ac7; --on-ink: #ffffff; --on-ink2: #ddd8ff; --ink-well: #ffffff; --ink-well-fg: #1b1730; --ink-well-fg2: #5b5575;
   --margin: #e0567f; --late: #b3204f; --hl: #ffe27a; --hl-fg: #2b2100;
   /* une photo en plein écran, derrière une feuille du téléphone : le noir des deux thèmes */

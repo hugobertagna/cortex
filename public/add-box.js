@@ -278,7 +278,11 @@
         if (kind === 'spend' && maybe?.length) acts.push({ label: 'Ajouter quand même', run: () => send({ anyway: maybe.map((x) => String(x.id)) }) });
         const like = maybe?.length ? `Déjà envoyée ? ${maybe.slice(0, 2).map((x) => [x.desc && `« ${x.desc} »`, x.amount != null && euro(x.amount), x.date && `le ${T.fromYmd(x.date).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}`].filter(Boolean).join(', ')).join(' ; ')}, déjà dans Mes Dépenses.` : err.message;
         fail(like || 'Pas ajouté. Ta phrase est gardée.', acts);
-      } else if (out !== false) { clear(); input.focus(); } else render();
+      } else if (out !== false) {
+        clear();
+        const at = document.activeElement; // gone elsewhere meanwhile: the focus stays there
+        if (!at || at === document.body || box.contains(at)) input.focus();
+      } else render();
     }
     function fail(message, acts = []) {
       notice = { text: String(message), acts };

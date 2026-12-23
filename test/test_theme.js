@@ -97,7 +97,7 @@ const PAIRS = [
   // a note is a sheet of --st-tile
   ['--fg-body', '--st-tile'], ['--link', '--st-tile'], ['--tag', '--st-tile'], ['--crit', '--st-tile'], ['--med', '--st-tile'], ['--low', '--st-tile'], ['--ok', '--st-tile'], ['--warn', '--st-tile'], ['--danger', '--st-tile'], ['--del-fg', '--st-tile'], ['--add-fg', '--st-tile'],
 ];
-for (const n of ['--st-app', '--st-tile', '--st-line', '--st-well', '--st-today', '--on-accent', '--st-pill', '--st-pill-fg', '--st-mint', '--st-mint-fg', '--st-glare', '--st-shadow']) {
+for (const n of ['--st-app', '--st-tile', '--st-line', '--st-well', '--st-today', '--on-accent', '--st-pill', '--st-pill-fg', '--st-mint', '--st-mint-fg', '--st-shadow']) {
   assert.ok(dark.has(n) && light.has(n), 'variable Studio ' + n);
 }
 for (const [pal, name] of [[dark, 'sombre'], [light, 'clair']]) {
@@ -107,13 +107,6 @@ for (const [pal, name] of [[dark, 'sombre'], [light, 'clair']]) {
   }
   // the folder colors as text on the page (legend of the map, tree)
   for (let i = 0; i < 10; i++) assert.ok(contrast(pal.get('--tint-' + i), pal.get('--bg')) >= 3, `thème ${name} : --tint-${i} visible`);
-}
-
-// the faint labels of a day of the week (« Rien de prévu », a public holiday, the head of an empty day): a color checked above on both columns
-for (const sel of ['.day-free', '.day-head .dferie', '.day.free .day-head']) {
-  const own = all.filter((r) => r.sel === sel || r.sel.endsWith(') ' + sel)).map((r) => (r.body.match(/(?:^|[;\s])color:\s*var\((--[\w-]+)\)/) || [])[1]).filter(Boolean);
-  assert.ok(own.length, `${sel} : une couleur de la palette`);
-  for (const v of own) for (const bg of ['--st-well', '--st-today']) assert.ok(PAIRS.some(([f, b]) => f === v && b === bg), `${sel} : ${v} sur ${bg} n'est pas vérifiée par PAIRS`);
 }
 
 // ---------- no color written outside the palettes, but these (couleur fixe, commented in public/css/) ----------

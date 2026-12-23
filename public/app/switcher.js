@@ -64,6 +64,7 @@ const NOTE_ICON = '<svg class="ico" viewBox="0 0 24 24"><path d="M14 3H6a1 1 0 0
 const SW_COMMANDS = [
   { label: 'Bilan de la semaine', words: ['bilan', 'semaine', 'revue', 'hebdo'], go: true, run: () => openWeekly() },
   { label: 'Lien à lire…', words: ['lire', 'plus', 'tard', 'page', 'web', 'lien', 'article', 'garder'], icon: 'globe', run: () => openReadLater() },
+  { label: 'Nouveau projet', words: ['nouveau', 'projet', 'creer'], icon: 'folder', run: () => window.Dashboard.newProject() },
   { label: 'Nouveau schéma', words: ['nouveau', 'schema', 'dessin', 'dessiner', 'croquis', 'excalidraw', 'carte mentale'], run: () => newDrawing(), icon: 'draw' },
   { label: 'Carte du cerveau', words: ['carte', 'graphe', 'etoiles', 'cerveau'], icon: 'map', go: true, run: () => openGraph() },
   { label: 'Journal du jour', words: ['journal', 'jour', 'aujourdhui'], icon: 'pen', go: true, run: () => openDaily() },
