@@ -1,0 +1,57 @@
+/* Cortex — black, minimal (or white, minimal: the light theme)
+   Every color of the page comes from these two palettes: the dark one (:root, and .keep-dark for what stays dark
+   in the light theme: the 3D map, the terminal) and the light one ([data-theme="light"], set on <html> by
+   public/theme.js). A new color: add a variable to BOTH blocks (test_theme checks they have the same names and the
+   contrast of the text), then use var(--…) below. Outside these blocks, a fixed color is allowed only when it must
+   not follow the theme (a document, the paper of printing, the 3D map): commented « couleur fixe » here, and listed
+   in FIXED of test/test_theme.js. */
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font: 13.5px/1.5 var(--sans); -webkit-font-smoothing: antialiased; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+.hidden { display: none !important; }
+:where(button, a, summary, select, [tabindex]):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+kbd { font: 10.5px var(--mono); color: var(--fg3); border: 1px solid var(--line2); border-radius: 4px; padding: 0 5px; }
+::selection { background: color-mix(in srgb, var(--accent) 25%, transparent); }
+
+.icon-btn { background: none; border: 1px solid transparent; color: var(--fg2); width: 30px; height: 28px; border-radius: 7px; display: inline-grid; place-items: center; font-size: 15px; line-height: 1; transition: color .12s, background .12s; }
+.icon-btn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.icon-btn:hover { color: var(--fg); background: var(--bg3); }
+.icon-btn.active { color: var(--accent); background: var(--accent-dim); }
+.icon-btn.small { width: 26px; height: 24px; font-size: 13px; }
+.icon-btn.danger:hover { color: var(--crit); }
+.link-btn { background: none; border: 0; color: var(--fg2); padding: 6px 10px; border-radius: 7px; }
+.link-btn:hover { color: var(--fg); background: var(--bg3); }
+.btn-primary { background: var(--fg); color: var(--on-fg); border: 0; border-radius: 7px; padding: 6px 14px; font-weight: 600; }
+.count { color: var(--fg3); font-weight: 400; letter-spacing: 0; }
+.link-btn.small { padding: 3px 8px; font-size: 12.5px; }
+
+/* loading */
+.skel { border-radius: 5px; height: 11px; margin: 7px 4px; background: linear-gradient(90deg, var(--bg2) 25%, var(--bg3) 50%, var(--bg2) 75%); background-size: 200% 100%; animation: dash-skel 1.4s linear infinite; }
+@keyframes dash-skel { to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) { .skel { animation: none; } }
+
+/* overlays */
+.modal { position: fixed; inset: 0; background: var(--overlay); display: flex; align-items: flex-start; justify-content: center; padding-top: 14vh; z-index: 50; }
+.modal-box { width: 440px; background: var(--bg2); border: 1px solid var(--line2); border-radius: 12px; padding: 18px; box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 12px; }
+.modal-box h3 { margin: 0; font-weight: 600; font-size: 15px; }
+.modal-box label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--fg3); }
+.modal-box input, .modal-box select { background: var(--bg); border: 1px solid var(--line2); border-radius: 7px; padding: 7px 9px; outline: none; color: var(--fg); }
+.modal-box input:focus { border-color: var(--fg3); }
+.modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
+#askModal { z-index: 60; } /* above the window it was opened from */
+.ask-hint { margin: -4px 0 0; font-size: 12px; color: var(--fg3); }
+/* icônes dessinées (ICON_PATHS de public/app/core.js) : le trait de la barre de gauche */
+.i { width: 15px; height: 15px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; vertical-align: -3px; }
+.toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: var(--bg2); border: 1px solid var(--line2); color: var(--fg); padding: 7px 14px; border-radius: 9px; box-shadow: var(--shadow); z-index: 80; font-size: 12.5px; line-height: 1.45; width: max-content; max-width: min(560px, calc(100vw - 40px)); text-wrap: pretty; }
+.toast.with-act { padding-right: 8px; }
+.toast-act { margin-left: 12px; background: none; border: 1px solid var(--line2); color: var(--fg); border-radius: 6px; padding: 2px 9px; font: inherit; font-weight: 600; white-space: nowrap; }
+.toast-act:hover { background: var(--bg3); }
+
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-thumb { background: var(--scroll); border-radius: 6px; }
+::-webkit-scrollbar-thumb:hover { background: var(--scroll-hover); }
+::-webkit-scrollbar-track { background: transparent; }
+.btn-ghost { background: var(--bg3); color: var(--fg); border: 1px solid var(--line2); border-radius: 7px; padding: 6px 14px; }
+.btn-ghost:hover { border-color: var(--fg3); }
+.btn-ghost.small { padding: 4px 10px; font-size: 12px; }

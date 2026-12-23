@@ -1,0 +1,69 @@
+:root, .keep-dark {
+  color-scheme: dark;
+  --bg: #000; --bg1: #070708; --bg2: #0e0e10; --bg3: #17171a;
+  --line: #1a1a1d; --line2: #26262b;
+  --fg: #e8e8ea; --fg2: #9a9aa2; --fg3: #7b7b85;
+  --accent: #c9c3ff; --accent-dim: rgba(201,195,255,.08);
+  --link: #c9c3ff; --ghost: #5c5c64; --tag: #8fd8c0; --tag-bg: rgba(143,216,192,.07);
+  --crit: #ff5c7a; --high: #ff9a5c; --med: #f2cf63; --low: #6fb2ff; --ok: #8fd8c0;
+  --code-bg: #0b0b0d;
+  --shadow: 0 20px 60px rgba(0,0,0,.8);
+  /* text on a button filled with --fg, the text of a note, the brand star and its glow */
+  --on-fg: #000; --fg-body: #d9d9dd; --dot: #fff; --glow: rgba(201,195,255,.7);
+  /* surfaces: below --bg1 (weekends, the list of the folders of notes), the rail, hover and selection of a list */
+  --bg0: #040405; --rail-bg: #000; --hover: #111114; --sel: #1a1a20; --sep: #3a3a42; --check-line: #55555e; --muted: #97979f;
+  --scroll: #1d1d21; --scroll-hover: #2a2a30; --frame-bg: #1a1a1d;
+  --overlay: rgba(0,0,0,.6); --overlay-strong: rgba(0,0,0,.75); --shade: rgba(0,0,0,.7);
+  --mark: rgba(242,207,99,.18); --warn: #f0b15a; --danger: #ff8f8f; --del-fg: #ffb3c1; --add-fg: #c4f0e1;
+  /* the color of a school subject: its hue --h, this lightness and chroma (oklch) */
+  --sub-l: 0.82; --sub-c: 0.11;
+  /* kinds of files in the tree */
+  --doc-word: #7fb2ff; --doc-sheet: #7fd8a0; --doc-slide: #ffa070; --doc-pdf: #ffb38a; --doc-other: #9a9aa2;
+  /* the colors of the folders (hashColor of public/app/brain.js: var(--tint-N) in the page, read for the map) */
+  --tint-0: #c9c3ff; --tint-1: #9fd4ff; --tint-2: #ffd6a5; --tint-3: #b9f5e1; --tint-4: #ffc2d6;
+  --tint-5: #e3d9ff; --tint-6: #a8c5ff; --tint-7: #fff1b8; --tint-8: #c2f0ff; --tint-9: #ffcfb0;
+  /* the 2D map and the local graph (canvas of public/app/brain.js, read by mapPalette) */
+  --map-bg: #000; --map-sky: #ffffff; --map-sky-a: 1; --map-core: #ffffff; --map-label: #e6e6ee;
+  --map-ghost: #56565f; --map-ghost-core: #77777f; --map-plain: #ffffff; --map-pdf: #ffb38a; --map-doc: #9cc8ff;
+  --map-link: rgba(170,180,255,0.085); --map-link-tag: rgba(143,216,192,0.10); --map-link-on: rgba(220,215,255,0.65); --map-link-off: rgba(160,170,255,0.025);
+  /* Studio: the app frame and the home tiles */
+  /* --st-today: today's column of the week (the accent, faint, on the tile) */
+  --st-app: #09090c; --st-tile: #15151a; --st-line: #26262e; --st-well: #25252d; --st-today: #2a2a36; --on-accent: #0f0c26;
+  --st-pill: #0f0c26; --st-pill-fg: #ffffff; --st-mint: #9fe6cf; --st-mint-fg: #06281f;
+  --st-glare: rgba(255,255,255,.10); --st-shadow: rgba(0,0,0,.55);
+}
+[data-theme="light"] {
+  color-scheme: light;
+  --bg: #fff; --bg1: #f6f6f8; --bg2: #f0f0f3; --bg3: #e7e7ec;
+  --line: #e4e4e9; --line2: #d3d3da;
+  --fg: #1b1b20; --fg2: #55555f; --fg3: #6b6b75;
+  --accent: #5b4fd6; --accent-dim: rgba(91,79,214,.08);
+  --link: #5047c8; --ghost: #8e8e98; --tag: #157a5e; --tag-bg: rgba(21,122,94,.08);
+  --crit: #c42347; --high: #a84d08; --med: #836300; --low: #1f6fd1; --ok: #13735a;
+  --code-bg: #f4f4f7;
+  --shadow: 0 20px 60px rgba(20,20,40,.18);
+  --on-fg: #fff; --fg-body: #26262c; --dot: #5b4fd6; --glow: rgba(91,79,214,.35);
+  --bg0: #f1f1f4; --rail-bg: #efeff3; --hover: #eeeef2; --sel: #e8e6fa; --sep: #b4b4bd; --check-line: #8e8e98; --muted: #66666f;
+  --scroll: #cfcfd6; --scroll-hover: #b2b2bc; --frame-bg: #e9e9ee;
+  --overlay: rgba(30,30,45,.3); --overlay-strong: rgba(255,255,255,.88); --shade: rgba(20,20,40,.16);
+  --mark: rgba(245,190,30,.34); --warn: #9a5b00; --danger: #c42347; --del-fg: #a3122f; --add-fg: #0f6b4f;
+  --sub-l: 0.48; --sub-c: 0.14;
+  --doc-word: #2563c9; --doc-sheet: #1b7f45; --doc-slide: #c2410c; --doc-pdf: #b4441c; --doc-other: #6b6b75;
+  --tint-0: #5b4fd6; --tint-1: #1f7fc4; --tint-2: #b8660f; --tint-3: #13856a; --tint-4: #c23b72;
+  --tint-5: #7a5fd0; --tint-6: #3563d6; --tint-7: #9a7a00; --tint-8: #0e8aa8; --tint-9: #c25a24;
+  --map-bg: #fbfbfd; --map-sky: #5b4fd6; --map-sky-a: 0.35; --map-core: #26262c; --map-label: #2a2a33;
+  --map-ghost: #a8a8b2; --map-ghost-core: #8e8e98; --map-plain: #3a3a48; --map-pdf: #c2581c; --map-doc: #2b6fc4;
+  --map-link: rgba(70,60,160,0.16); --map-link-tag: rgba(19,133,106,0.2); --map-link-on: rgba(91,79,214,0.65); --map-link-off: rgba(70,60,160,0.05);
+  /* Studio: the app frame and the home tiles */
+  --st-app: #e9e9ef; --st-tile: #ffffff; --st-line: #dedee6; --st-well: #efeff4; --st-today: #ece9fa; --on-accent: #ffffff;
+  --st-pill: #ffffff; --st-pill-fg: #14141a; --st-mint: #bdf0df; --st-mint-fg: #06281f;
+  --st-glare: rgba(255,255,255,.55); --st-shadow: rgba(20,20,40,.18);
+}
+/* what stays dark in the light theme takes the dark palette above, and its text color with it */
+.keep-dark { color: var(--fg); }
+:root {
+  --mono: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
+  --sans: "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --rail: 84px; /* the dock (72px) and its 12px margin */
+  --st-r: 22px;
+}

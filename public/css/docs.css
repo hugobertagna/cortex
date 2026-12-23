@@ -1,0 +1,154 @@
+.img-cloud { display: inline-block; padding: 6px 10px; border: 1px dashed var(--line2); border-radius: 6px; color: var(--fg3); font-size: 12.5px; }
+.doc-cloud .big .i { width: 34px; height: 34px; stroke-width: 1.2; color: var(--fg2); }
+
+/* ---------- PDF ---------- */
+.pdf-pane { flex: 1; min-height: 0; display: flex; flex-direction: column; border-top: 1px solid var(--line); }
+.pdf-bar { flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 14px 6px 28px; }
+.pdf-info { flex: 1; font-size: 12px; color: var(--fg3); }
+.pdf-info b { color: var(--fg2); font-weight: 500; }
+.pdf-info .warn { color: var(--med); }
+#pdfFrame { flex: 1; width: 100%; border: 0; background: var(--frame-bg); }
+.pdf-embed { width: 100%; height: 520px; border: 1px solid var(--line); border-radius: 8px; background: var(--frame-bg); margin-top: 6px; }
+.doc-body { flex: 1; overflow: auto; padding: 22px 32px 60px; }
+.doc-body.markdown { max-width: 820px; }
+.doc-body pre.doc-sheet { margin: 0; font: 12.5px/1.6 var(--mono); white-space: pre; tab-size: 18; color: var(--fg2); }
+.doc-body .doc-sheet-title { font: 600 12px var(--sans); color: var(--fg); margin: 18px 0 6px; }
+.doc-body .doc-sheet-title:first-child { margin-top: 0; }
+.doc-cloud { max-width: 520px; margin: 40px auto; text-align: center; color: var(--fg2); font-size: 13px; line-height: 1.6; }
+.doc-cloud .big { font-size: 30px; margin-bottom: 10px; }
+.doc-cloud b { color: var(--fg); display: block; font-size: 14px; margin-bottom: 6px; }
+.doc-cloud .btn-primary { margin-top: 14px; }
+.doc-cloud small { display: block; color: var(--fg3); margin-top: 10px; }
+/* Word editor (.docx) */
+.doc-save { font-size: 11.5px; color: var(--fg3); white-space: nowrap; }
+.doc-save.dirty, .doc-save.saving { color: var(--fg2); }
+.doc-save.error { color: var(--crit); }
+.doc-banner { flex: none; padding: 6px 28px; font-size: 12px; color: var(--accent); background: var(--accent-dim); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.doc-editor { flex: 1; min-height: 0; border-top: 1px solid var(--line); }
+/* Excel / PowerPoint: faithful preview (PDF), or the text with a notice when no converter is found */
+.doc-preview { flex: 1; min-height: 0; width: 100%; border: 0; border-top: 1px solid var(--line); background: var(--frame-bg); }
+.doc-notice { margin: 0 0 16px; padding: 7px 12px; font-size: 12px; color: var(--fg2); border: 1px solid var(--line2); border-radius: 6px; background: color-mix(in srgb, var(--fg) 3%, transparent); }
+.doc-editor-host, .hist-file { width: 100%; height: 100%; }
+.doc-conflict-text { margin: 0; font-size: 13px; line-height: 1.55; color: var(--fg2); }
+.doc-conflict-text b { color: var(--fg); font-weight: 600; }
+/* a web image of a note, not loaded (public/app/markdown.js, noteFragment) */
+.web-img-off { display: inline-block; font-size: 12px; color: var(--fg3); border: 1px dashed var(--line2); border-radius: 6px; padding: 4px 8px; }
+.web-img-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 12px; padding: 8px 10px; font-size: 12.5px; color: var(--fg2); background: var(--bg3); border: 1px solid var(--line2); border-radius: 8px; }
+.web-img-bar span { flex: 1 1 240px; }
+.web-img-bar .btn { background: var(--bg); color: var(--fg); border: 1px solid var(--line2); border-radius: 7px; padding: 4px 10px; font-size: 12px; }
+
+/* ---------- integrated terminal ---------- */
+.term-panel { flex: none; height: var(--term-h, 280px); min-height: 120px; max-height: 80vh; display: flex; flex-direction: column; border-top: 1px solid var(--line2); background: var(--bg); position: relative; z-index: 6; }
+.term-resize { position: absolute; left: 0; right: 0; top: -3px; height: 6px; cursor: ns-resize; z-index: 2; }
+.term-resize:hover, .term-resize.drag { background: color-mix(in srgb, var(--accent) 25%, transparent); }
+.term-head { flex: none; height: 32px; display: flex; align-items: center; gap: 10px; padding: 0 8px 0 14px; }
+.term-title { font-size: 11px; font-weight: 600; letter-spacing: .9px; text-transform: uppercase; color: var(--fg2); border-bottom: 1px solid var(--fg); padding: 7px 0 6px; }
+.term-cwd { flex: 1; min-width: 0; font: 11.5px var(--mono); color: var(--fg3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.term-actions { display: flex; gap: 2px; }
+.term-host { flex: 1; min-height: 0; padding: 4px 0 4px 12px; }
+.term-host .xterm { height: 100%; }
+.term-host .xterm-viewport { background: var(--bg) !important; }
+.term-host .xterm-viewport::-webkit-scrollbar-thumb { background: var(--scroll); }
+.term-msg { color: var(--fg3); font-size: 12.5px; padding: 10px 2px; }
+/* files Claude Code would obey in the folder of the terminal (public/app/terminal.js) */
+.term-warn { flex: none; margin: 6px 14px 10px; padding: 12px 14px; font-size: 13px; color: var(--fg); background: var(--bg3); border: 1px solid color-mix(in srgb, var(--warn) 55%, transparent); border-radius: 8px; overflow: auto; }
+.term-warn p { margin: 6px 0; color: var(--fg2); line-height: 1.45; }
+.term-warn ul { margin: 6px 0 10px; padding-left: 18px; font: 12px var(--mono); color: var(--fg2); }
+.term-warn-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.term-warn:not(.hidden) + .term-host { display: none; }
+
+/* couleur fixe : printing is black on white paper (and the light theme is on while printing: public/theme.js) */
+@media print {
+  body * { visibility: hidden; }
+  #preview, #preview * { visibility: visible; }
+  #preview { position: absolute; inset: 0; padding: 0; overflow: visible; color: #000; background: #fff; display: block !important; }
+  #preview .markdown, #preview h1, #preview h2, #preview h3 { color: #000; }
+  .layout, .main, .note-view, .panes { display: block !important; height: auto !important; overflow: visible !important; }
+  .markdown pre .copy { display: none; }
+}
+.remote-box { width: min(460px, calc(100vw - 32px)); background: var(--bg2); border: 1px solid var(--line2); border-radius: 12px; padding: 18px 20px; }
+.remote-box h3 { margin: 0 0 6px; font-size: 16px; }
+.remote-help { color: var(--fg2); font-size: 12.5px; line-height: 1.5; margin: 0 0 12px; }
+.remote-help code { font-size: 12px; }
+.remote-state { font-size: 12.5px; color: var(--fg3); margin-bottom: 10px; }
+.remote-state.warn { color: var(--warn); }
+.remote-row { display: flex; gap: 8px; align-items: center; margin-top: 10px; font-size: 13px; }
+.remote-row input[type=password] { flex: 1; background: var(--bg); border: 1px solid var(--line2); border-radius: 6px; padding: 6px 8px; color: var(--fg); font: inherit; }
+.remote-row.end { justify-content: flex-end; }
+
+/* ---------- Excel: the grid (public/sheet-grid.js). The bars are Cortex's, the sheet is light like the file ----------
+   couleur fixe : the sheet is a document, white in both themes, like the file in Excel */
+.doc-sheet-grid { flex: 1; min-height: 0; display: flex; flex-direction: column; border-top: 1px solid var(--line); background: var(--bg1);
+  --sg-ink: #1c1c20; --sg-line: #e2e2e8; --sg-head: #ededf1; --sg-head-line: #cfcfd7; --sg-head-ink: #5a5a66; --sg-pick: #5b4fe0; }
+.sg-bar { flex: none; display: flex; align-items: stretch; height: 32px; border-bottom: 1px solid var(--line); }
+.sg-bar.off { visibility: hidden; }
+.sg-name { flex: none; min-width: 72px; padding: 0 10px; display: grid; place-items: center; font: 500 12px var(--mono); color: var(--fg); border-right: 1px solid var(--line); }
+.sg-fx { flex: none; display: grid; place-items: center; padding: 0 10px 0 12px; font: italic 12.5px Georgia, "Times New Roman", serif; color: var(--fg3); }
+.sg-formula { flex: 1; min-width: 0; background: none; border: 0; outline: 0; padding: 0 14px 0 0; font: 12.5px var(--mono); color: var(--fg); }
+.sg-bar:focus-within { box-shadow: inset 0 -1px 0 var(--accent); }
+.sg-note { flex: none; padding: 5px 14px; font-size: 12px; color: var(--fg2); border-bottom: 1px solid var(--line); }
+.sg-msg { flex: 1; display: grid; place-items: center; padding: 40px; text-align: center; font-size: 13px; color: var(--fg2); }
+.sg-scroll { flex: 1; min-height: 0; overflow: auto; background: #f4f4f7; outline: 0; scrollbar-color: #b9b9c4 #f4f4f7; }
+.sg-scroll:focus-visible { outline: 0; }
+.sg-canvas { position: relative; width: max-content; }
+.sg-table { border-collapse: separate; border-spacing: 0; table-layout: fixed; background: #fff; color: var(--sg-ink); font: 12.5px/1.25 "Segoe UI", Calibri, var(--sans); font-variant-numeric: tabular-nums; user-select: none; }
+.sg-table th { height: 22px; padding: 0; background: var(--sg-head); color: var(--sg-head-ink); font: 500 11px var(--sans); text-align: center; border-right: 1px solid var(--sg-head-line); border-bottom: 1px solid var(--sg-head-line); cursor: default; }
+.sg-table thead th { position: sticky; top: 0; z-index: 3; }
+.sg-table tbody th { position: sticky; left: 0; z-index: 2; }
+.sg-table thead .sg-corner { left: 0; z-index: 4; }
+.sg-table th.on { background: #dcd9fb; color: #2b2670; }
+.sg-table td { height: 22px; padding: 0 5px; border-right: 1px solid var(--sg-line); border-bottom: 1px solid var(--sg-line); white-space: nowrap; overflow: hidden; cursor: cell; }
+.sg-table td.spill { overflow: visible; }
+.sg-table td.r { text-align: right; }
+.sg-table td.c { text-align: center; }
+.sg-table td.b { font-weight: 600; }
+.sg-table td.i { font-style: italic; }
+.sg-table td.err { color: #b3261e; }
+.sg-table td.stale { color: #777783; font-style: italic; }
+.sg-cursor, .sg-range { position: absolute; z-index: 1; pointer-events: none; box-sizing: border-box; }
+.sg-cursor { border: 2px solid var(--sg-pick); }
+.sg-range { background: rgba(91, 79, 224, .1); border: 1px solid rgba(91, 79, 224, .55); }
+.sg-scroll:not(:focus-within) .sg-cursor { border-color: #9a94d8; }
+.sg-input { position: absolute; z-index: 5; box-sizing: border-box; margin: 0; padding: 0 4px; border: 2px solid var(--sg-pick); outline: 0; background: #fff; color: var(--sg-ink); font: 12.5px/1.25 "Segoe UI", Calibri, var(--sans); box-shadow: 0 3px 12px rgba(0, 0, 0, .28); }
+.sg-more { display: block; margin: 10px 0 24px 44px; padding: 5px 12px; background: #fff; border: 1px solid var(--sg-head-line); border-radius: 7px; color: var(--sg-ink); font-size: 12px; }
+.sg-more:hover { border-color: #9c9ca8; }
+.sg-tabs { flex: none; display: flex; gap: 2px; padding: 4px 10px; border-top: 1px solid var(--line); overflow-x: auto; }
+.sg-tabs:empty { display: none; }
+.sg-tab { flex: none; background: none; border: 0; border-radius: 6px; padding: 4px 12px; font-size: 12px; color: var(--fg2); white-space: nowrap; }
+.sg-tab:hover { background: var(--bg3); color: var(--fg); }
+.sg-tab[aria-selected="true"] { background: var(--bg3); color: var(--fg); font-weight: 500; }
+.doc-sheet-grid.readonly .sg-table td { cursor: default; }
+
+/* ---------- Excel / PowerPoint in the editor (ONLYOFFICE, a frame on its own origin) ---------- */
+.doc-office { flex: 1; min-height: 0; position: relative; border-top: 1px solid var(--line); background: var(--bg1); }
+.oo-frame { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.oo-wait { position: absolute; inset: 0; z-index: 1; display: grid; place-items: center; background: var(--bg1); color: var(--fg2); font-size: 13px; }
+#docSaveNow:disabled { opacity: .45; cursor: default; }
+.oo-box { width: 540px; max-width: calc(100vw - 32px); }
+.oo-facts { margin: 0; padding: 0 0 0 18px; display: flex; flex-direction: column; gap: 7px; font-size: 12.5px; line-height: 1.55; color: var(--fg2); }
+.oo-facts b { color: var(--fg); font-weight: 600; }
+.oo-page { margin: 0; font-size: 11.5px; color: var(--fg3); overflow-wrap: anywhere; user-select: text; }
+.oo-page:has(#ooPage:empty) { display: none; }
+.oo-progress { height: 6px; border-radius: 3px; background: var(--bg3); overflow: hidden; }
+.oo-progress > div { width: 0; height: 100%; border-radius: 3px; background: var(--accent); transition: width .3s cubic-bezier(.16, 1, .3, 1); }
+.oo-step { min-height: 17px; font-size: 12px; color: var(--fg2); font-variant-numeric: tabular-nums; }
+.oo-step.error { color: var(--crit); }
+.oo-step:empty { display: none; }
+.oo-left { margin-right: auto; }
+@media (prefers-reduced-motion: reduce) { .oo-progress > div { transition: none; } }
+/* Reconnaissance du texte (public/app/ocr.js): a picture and the text recognized on this PC */
+.ocr-figure { margin: 0 0 16px; max-width: 820px; }
+.ocr-figure img { display: block; max-width: 100%; max-height: 60vh; border: 1px solid var(--line2); border-radius: 6px; background: var(--bg3); }
+.ocr-head { max-width: 820px; margin: 0 0 6px; font-size: 12px; color: var(--fg3); }
+.ocr-text { max-width: 820px; margin: 0; font: 13.5px/1.6 var(--sans); white-space: pre-wrap; color: var(--fg); }
+/* ---------------- drawings (schémas, .excalidraw): the editor, and their picture in a note (public/app/drawing.js) ---------------- */
+.draw-host { position: relative; }
+.draw-editor-host { width: 100%; height: 100%; }
+.draw-embed { display: block; width: 100%; padding: 0; margin: 6px 0 4px; border: 1px solid var(--line); border-radius: 8px; background: none; cursor: pointer; overflow: hidden; }
+.draw-embed:hover { border-color: var(--accent); }
+.draw-embed .draw-svg { display: block; width: 100%; height: auto; max-height: 70vh; }
+.draw-embed-note { font-size: 12.5px; color: var(--fg3); padding: 6px 0; }
+/* the library of Excalidraw is on the internet (libraries.excalidraw.com): its button is not shown */
+.draw-host .default-sidebar-trigger, .draw-host .library-menu-browse-button { display: none !important; }
+.draw-version { overflow: auto; background: var(--bg2); }
+.draw-version .draw-svg { display: block; max-width: 100%; height: auto; margin: 0 auto; }
