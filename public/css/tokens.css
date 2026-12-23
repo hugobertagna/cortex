@@ -76,8 +76,8 @@
 .keep-dark { color: var(--fg); }
 :root {
   /* --num : la date, les heures, les montants, les compteurs, le titre d'un écran. Rien à télécharger. */
-  --num: Bahnschrift, "DIN Alternate", "DIN 2014", "Roboto Condensed", system-ui, sans-serif;
-  --sans: "Segoe UI Variable Text", "Segoe UI", -apple-system, system-ui, Roboto, sans-serif;
+  --num: Bahnschrift, "DIN Alternate", "DIN 2014", "Roboto Condensed", "Liberation Sans", system-ui, sans-serif;
+  --sans: "Segoe UI Variable Text", "Segoe UI", -apple-system, Roboto, "Liberation Sans", system-ui, sans-serif;
   --mono: "Cascadia Code", Consolas, ui-monospace, monospace;
   --r-tile: 20px; --r-card: 14px; --r-ctl: 10px; --r-in: 6px;
   --t1: 120ms; --t2: 220ms; --t3: 420ms;
