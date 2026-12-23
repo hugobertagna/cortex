@@ -107,4 +107,7 @@ for (const [f, js] of [...scripts, ...phone]) for (const [, name] of js.matchAll
 assert.ok(named > 80, 'icônes introuvables dans les scripts');
 for (const name of ['mail', 'note', 'cal', 'clip', 'globe', 'folder', 'coin', 'star']) assert.ok(Object.hasOwn(PATHS, name), `public/icons.js : « ${name} », donnée par une liste, n'existe pas`);
 
+// au chargement, rien ne part « dans un instant » hors de boot.js : sur une connexion lente, le script qu'il appelle n'est pas encore là
+for (const [f, text] of [...scripts, ...phone]) if (!/boot\.js$/.test(f)) assert.ok(!/^setTimeout\(/m.test(text), `${f} : un setTimeout au chargement va dans boot.js`);
+
 console.log('interface : OK');
