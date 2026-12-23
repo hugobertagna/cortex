@@ -49,6 +49,19 @@
     const t = ` ${fold(text).replace(/[^a-z0-9&+-]+/g, ' ')} `;
     return (GUESS.find(([, re]) => re.test(text)) || WORDS.find(([, re]) => re.test(t)) || [null])[0];
   }
+  // les mêmes genres dans une phrase (lib/spend-said.js), chacun à sa place ; là, un nom d'enseigne doit être un mot entier,
+  // et ceux qui sont aussi un prénom ou un mot de tous les jours ne disent rien. text : déjà passé par fold ; shop : par une enseigne
+  const EVERYDAY = /\b(?:jules|jean|marcel|alan|orange|but|lime|bolt|club|courir|drive|amazon|indigo|harmonie|casino|en train|ca marche)\b/g;
+  function saidGenres(text) {
+    const t = text.replace(EVERYDAY, (w) => '-'.repeat(w.length));
+    const out = [];
+    for (const [genre, re] of WORDS) { const m = re.exec(t); if (m) out.push({ at: m.index, genre }); }
+    for (const [genre, re] of GUESS) {
+      const m = re.exec(t);
+      if (m && !/[a-z0-9]/.test(t[m.index - 1] || ' ') && !/[a-z0-9]/.test(t[m.index + m[0].length] || ' ')) out.push({ at: m.index, genre, shop: true });
+    }
+    return out;
+  }
   function sayCategory(text, categories) {
     const t = ` ${fold(text).replace(/[^a-z0-9&+-]+/g, ' ')} `;
     for (const c of categories || []) { const n = fold(c.name).replace(/[^a-z0-9&+-]+/g, ' ').trim(); if (n.length > 2 && t.includes(` ${n} `)) return c.name; } // « loisirs 12 »
@@ -200,7 +213,7 @@
     return /^\d{1,7}(?:[.,]\d{1,2})?$/.test(t) ? Number(t.replace(',', '.')) : null;
   }
 
-  const api = { parseExpense, marks, readAmount, shopCategory, sayCategory, genreOf, fold, ymd };
+  const api = { parseExpense, marks, readAmount, shopCategory, sayCategory, genreOf, saidGenres, fold, ymd };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.CortexSpendParse = api;
 })(typeof window !== 'undefined' ? window : globalThis);
