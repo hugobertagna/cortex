@@ -67,5 +67,6 @@ button.mo-cat { cursor: pointer; } button.mo-cat:hover { background: var(--hover
   .mo-phone :is(.mo-what, .mo-cat, .mo-day h3, .mo-fact, .c-say, .mo-sum) { font-size: 15.5px; } .mo-phone :is(.mo-what small, .mo-amt small, .mo-cat small, .mo-two small, .c-fld) { font-size: 14px; } .mo-phone .mo-amt .c-num { font-size: 17px; }
   .mo-phone .mo-check { min-height: 44px; font-size: 15.5px; } .mo-phone .c-ck { width: 24px; height: 24px; }
 }
+#acSpend { padding: 0 10px; } #account .mo-fold { padding: 0; font-size: inherit; }
 #moneyBox .scr { display: flex; flex-direction: column; padding: 0 16px; } #moneyCard { flex: 1 0 auto; display: flex; flex-direction: column; } #moneyCard > form { flex: 1; padding-top: 4px; }
 #moneyCard .mo-acts { margin: auto -16px 0; padding: 10px 16px calc(12px + env(safe-area-inset-bottom)); background: var(--st-app); } #moneyCard .mo-acts .main { flex: 1; } #moneyCard .mo-acts .c-grow { display: none; }

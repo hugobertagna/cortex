@@ -257,7 +257,7 @@ const keys = {
     assert.ok(!l.rows && l.code === 'auth' && /clé/.test(l.error) && l.account.errorCode === 'auth');
     x.client.disconnect();
     assert.deepStrictEqual((await x.money.list({ month: '2031-05' })).account.connected, false);
-    assert.strictEqual((await no(x.money.month('2031-05'))).status, 409);
+    assert.strictEqual(await x.money.month('2031-05'), null, 'pas de colonne du mois, pas une erreur');
     x.app.server.close();
   },
   'par HTTP : les codes, et rien à l\'assistant': async () => {

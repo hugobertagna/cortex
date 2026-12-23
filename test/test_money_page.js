@@ -2,7 +2,7 @@
 // mois, les budgets, la recherche, une dépense changée, changée ailleurs entre-temps, supprimée puis rendue, la clé en lecture
 // seule ou refusée, l'appli injoignable, un mois vide, pas branché ; clavier ; PC et iPhone, clair et sombre. Faux Mes
 // Dépenses, tout est inventé ; sauté sans Playwright. CORTEX_SHOTS : le dossier des captures.
-/* global document, window, openMoney, mMoney, innerWidth -- dans page.evaluate, côté page */
+/* global document, window, goScreen, innerWidth -- dans page.evaluate, côté page */
 'use strict';
 const assert = require('assert');
 const fs = require('fs');
@@ -37,6 +37,7 @@ const world = () => [
   assert.deepStrictEqual(View.changes(e, { ...v, amount: 'abc' }), { amount: 'abc' }, 'illisible : le serveur le dit');
   assert.strictEqual(View.shift('2026-01', -1), '2025-12');
   const h = View.monthHtml({ month: MO, spent: 50, planned: 40, categories: [{ name: EVIL, spent: 50, budget: 40, tint: 3 }] }, { open: true });
+  assert.ok(/^<div class="mo-month">\s*<p class="mo-total">/.test(View.monthHtml({ month: MO, spent: 50, categories: [] })), 'seul : ni titre ni flèches, l\'écran dessine les siens');
   assert.ok(!h.includes('<img') && h.includes('10,00') && h.includes('de trop') && h.includes('data-money-open="2026-03"'));
 }
 
@@ -74,14 +75,8 @@ const world = () => [
     page.on('pageerror', (e) => errors.push(String(e)));
     page.on('request', (r) => { if (!r.url().startsWith(at) && !/^(data|blob):/.test(r.url())) errors.push('hors du serveur : ' + r.url()); });
     await page.goto(at + (phone ? '/m.html' : '/'));
-    await page.waitForFunction(() => typeof (typeof openMoney === 'function' ? openMoney : mMoney) === 'function');
-    await page.evaluate(({ phone: p, month: mo }) => { // le cadre à onglets est fait ailleurs : l'onglet est dessiné seul
-      const el = document.createElement('div');
-      el.id = 'essai';
-      el.style.cssText = `position:fixed;inset:0;z-index:40;background:var(--st-app);overflow:auto;padding:${p ? '12px 12px 40px' : '14px'}`;
-      document.body.append(el);
-      (p ? mMoney : openMoney)(el, { month: mo });
-    }, { phone, month });
+    // dans le vrai cadre de l'écran Argent (public/app/account.js, public/m/account.js)
+    await page.evaluate((mo) => goScreen(document.querySelector('#acSpend') ? 'account' : 'spend', { tab: 'spend', month: mo }), month);
     await page.waitForFunction(() => document.querySelector('.mo') && !document.querySelector('.mo').hasAttribute('aria-busy'));
     return page;
   }
@@ -104,7 +99,7 @@ const world = () => [
     assert.match(await page.locator('.mo-rows').innerText(), /Lundi 23 mars[\s\S]*Boulangerie Milou[\s\S]*−4,20\s€[\s\S]*Dimanche 22 mars/);
     assert.match(await row(page, 'resto').innerText(), /partagé avec Zoé[\s\S]*−24,00\s€[\s\S]*sur 48,00\s€/);
     assert.match(await row(page, 'paie').innerText(), /\+60,00/);
-    assert.strictEqual(await page.locator('.mo-app').getAttribute('href'), app.url, '« Ouvrir Mes Dépenses »');
+    assert.deepStrictEqual([await page.locator('.mo-app').count(), await page.locator('#moTabSpend').getAttribute('aria-selected')], [0, 'true'], 'ouvert dans le cadre ; « Ouvrir Mes Dépenses » est en haut de l\'écran');
     assert.strictEqual(await page.locator('.mo img').count(), 0, 'un nom piégé reste du texte');
     await fits(page, 'PC');
     await shot(page, 'pc-sombre-liste');
@@ -150,7 +145,7 @@ const world = () => [
     inApp('pain').desc = 'Boulangerie du coin';
     srv.spending.cache = null;
     await page.evaluate(() => window.fetch('/api/money/undo', { method: 'POST', headers: { 'X-Cortex': '1', 'Content-Type': 'application/json' }, body: '{"id":"rien"}' }));
-    await page.evaluate(() => { document.dispatchEvent(new Event('x')); window.moneyReload(); });
+    await page.evaluate(() => { document.dispatchEvent(new Event('x')); window.moneyEvent(); });
     await page.waitForFunction(() => /Boulangerie du coin/.test(document.querySelector('.mo-rows').textContent));
     assert.deepStrictEqual(await page.evaluate(() => [document.activeElement.name, document.activeElement.value, document.activeElement.selectionStart]), ['amount', '32,40', 2]);
     await page.keyboard.press('Escape');
@@ -254,7 +249,7 @@ const world = () => [
     // Mes Dépenses injoignable : la dernière liste reste, avec son heure ; puis de retour
     db.down = true;
     srv.spending.cache = null;
-    await page.evaluate(() => window.moneyReload());
+    await page.evaluate(() => window.moneyEvent());
     await page.waitForSelector('.mo-say .c-say.bad');
     assert.match(await page.locator('.mo-say').innerText(), /Liste lue à \d\d h \d\d/);
     assert.ok(await row(page, 'pain').count());
@@ -262,6 +257,20 @@ const world = () => [
     db.down = false;
     await act(page, 'retry').click();
     await page.waitForFunction(() => !document.querySelector('.mo-say .c-say'));
+    await page.context().close();
+
+    // ---------- PC : la colonne du mois de « Mon compte » mène au même mois ici ----------
+    reset();
+    page = await open();
+    await page.locator('#moTabAccount').click();
+    await page.waitForSelector('#acMonth:not(.hidden) .mo-month');
+    assert.strictEqual(await page.locator('#acMonth .mo-nav').count(), 0, 'un seul nom de mois');
+    for (let i = 0; i < 40 && await page.locator('#acMonth [data-mo-go]').first().getAttribute('data-mo-go') !== '2026-02'; i++) { await page.locator('#acMonth [data-mo-go]').first().click(); await page.waitForTimeout(60); }
+    await page.waitForFunction(() => /180,67/.test(document.querySelector('#acMonth').textContent));
+    assert.match(await page.locator('#acMonth').innerText(), /^Mars[^\n]*\s+180,67\s€\s+dépensés sur 250\s€ prévus[\s\S]*Loisirs/);
+    await shot(page, 'pc-sombre-mon-compte');
+    await page.locator('#acMonth [data-mo-open]').click();
+    await row(page, 'pain').waitFor();
     await page.context().close();
 
     // ---------- PC : clair, fenêtre étroite ----------
@@ -288,6 +297,7 @@ const world = () => [
       reset();
       page = await open({ phone: true, theme });
       await fits(page, 'iPhone ' + theme);
+      assert.strictEqual(await page.locator('.mo-app').getAttribute('href'), app.url, '« Ouvrir Mes Dépenses »');
       await shot(page, `iphone-${theme}-liste`);
       const small = await page.evaluate(() => [...document.querySelectorAll('.mo button, .mo a, .mo input, .mo select, .mo summary')].filter((x) => x.offsetParent && !x.matches('.mo-q') && x.getBoundingClientRect().height < 43.5).map((x) => x.className || x.tagName));
       assert.deepStrictEqual(small, [], 'tout se touche : 44 px');
@@ -333,7 +343,7 @@ const world = () => [
     await shot(page, 'pc-sombre-lecture-seule');
     delete client.call;
     client.disconnect();
-    await page.evaluate(() => window.moneyReload());
+    await page.evaluate(() => window.moneyEvent());
     await page.waitForSelector('.mo-off');
     assert.match(await page.locator('.mo-list').innerText(), /n'est pas branché/);
     await shot(page, 'pc-sombre-pas-branche');
