@@ -185,7 +185,7 @@ registerScreen('mails', {
 // ---------- le mail ouvert : ses gestes, ce que Cortex y a trouvé, sa réponse ----------
 // appelé par showItem (mail-attachments.js), chaque fois qu'un mail est dessiné
 function mailShown(note) {
-  if (ml.shown && ml.shown !== note.id && ml.live.has(ml.shown)) ml.live.get(ml.shown).done = null;
+  if (ml.shown && ml.shown !== note.id && ml.live.has(ml.shown)) Object.assign(ml.live.get(ml.shown), { done: null, only: false });
   ml.shown = note.id;
   const body = $('#docBody');
   body.tabIndex = 0;
@@ -228,7 +228,7 @@ const mailMenu = () => {
   const tidy = !b || b.tidy;
   openFrameMenu($('#mailActs [data-ma="more"]'), 'Ce mail', [
     free && { icon: 'replyall', label: 'Répondre à tous', run: () => openReply(id, 'all') },
-    free && { icon: 'send', label: 'Transférer', run: () => openReply(id, 'fwd') },
+    b?.reply !== false && { icon: 'send', label: 'Transférer', run: () => openReply(id, 'fwd') },
     tidy && { icon: 'check', label: 'Marquer lu', sub: 'Dans ta boîte', run: () => readMail(id) },
     { icon: 'side', label: 'Ouvrir à côté', run: () => openSide(id) },
     { icon: 'note', label: 'Voir le texte d\'origine', run: () => { const d = $('#docBody .mv-raw'); if (!d) return; if (!d.open) d.querySelector('summary').click(); d.scrollIntoView({ block: 'start' }); d.querySelector('summary').focus(); } },
@@ -359,6 +359,7 @@ addEventListener('pagehide', () => {
 
 // ---------- les réponses commencées, gardées sur ce PC : une entrée par mail ----------
 // { once, kind: reply | all | fwd, body, to, cc, subject (null : ce que propose Cortex), files, knownFor, more,
+//   parts (transfert : les pièces du mail, cochées ou non, public/mail-forward.js),
 //   tried: 'send' | 'draft' (demandé, sans réponse sûre), unsure: ce que le serveur a dit }
 const draftKey = (id) => `cortex.mailDrafts|${state.vaultPath || ''}|${id}`;
 function mailDrafts() {
@@ -387,7 +388,7 @@ addEventListener('storage', (e) => { // la même réponse, dans une autre fenêt
 });
 // ce qui ne se garde pas : l'étape de l'envoi, la dernière vérification, l'erreur dite
 function mailLive(id) {
-  if (!ml.live.has(id)) ml.live.set(id, { phase: null, n: 0, timer: null, at: 0, told: false, check: null, last: null, checking: false, checkError: null, seq: 0, checkTimer: null, error: null, setup: false, ctrl: null, back: null, ask: '', done: null });
+  if (!ml.live.has(id)) ml.live.set(id, { phase: null, n: 0, timer: null, at: 0, told: false, check: null, last: null, checking: false, checkError: null, seq: 0, checkTimer: null, error: null, setup: false, ctrl: null, back: null, ask: '', done: null, only: false, note: '', piece: null });
   return ml.live.get(id);
 }
 
@@ -400,12 +401,19 @@ async function openReply(id, kind = null) {
   }
   const L = mailLive(id);
   L.done = null;
+  L.only = kind === 'fwd' && mailBox(id)?.type === 'outlookpc'; // dit pourquoi, au lieu d'échouer
+  if (L.only) {
+    drawReply(id);
+    mailSaid(CortexForward.PC_ONLY);
+    $('#mrOnly').focus({ preventScroll: true });
+    return $('#mrOnly').scrollIntoView({ block: 'nearest' });
+  }
   let d = mailDrafts().get(id);
   if (!d) { d = { once: mailOnce(), kind: 'reply', body: '', to: null, cc: null, subject: null, files: [], knownFor: '', more: false, tried: null, unsure: null }; mailDrafts().set(id, d); }
   if (kind && !L.phase && !d.tried) { // le texte déjà écrit reste, les adresses sont celles du nouveau geste
     const subject = state.current.data.mail.subject;
     Object.assign(d, { kind, to: kind === 'fwd' ? '' : null, cc: null, subject: kind === 'fwd' ? (/^\s*(?:tr|fwd?)\s*:/i.test(subject) ? subject : 'Tr: ' + subject) : null, knownFor: '', more: true });
-    L.check = L.last = null;
+    L.check = L.last = L.error = L.piece = null;
     keepDraft(id);
   }
   drawReply(id);
@@ -418,18 +426,21 @@ function drawReply(id) {
   const d = mailDrafts().get(id);
   const L = mailLive(id);
   box.dataset.id = id;
+  const only = L.only ? `<div class="c-say" id="mrOnly" tabindex="-1">${icon('warn')}<div class="c-grow">${esc(CortexForward.PC_ONLY)}</div></div>` : '';
   if (!d) {
     box.className = '';
-    box.innerHTML = L.done ? `<div class="c-say ok">${icon('check')}<div class="c-grow" id="mrSay">${esc(L.done)}</div></div>` : '';
+    box.innerHTML = only + (L.done ? `<div class="c-say ok">${icon('check')}<div class="c-grow" id="mrSay">${esc(L.done)}</div></div>` : '');
     paintActs();
     return;
   }
+  if (d.kind === 'fwd' && !d.tried) d.parts = CortexForward.parts(state.current.data.mail.att, d.parts);
   const pc = mailBox(id)?.type === 'outlookpc';
   const field = (f, label, hint = '') => `<label class="c-fld">${label}<input class="c-in" id="mr${f}" data-f="${f.toLowerCase()}" autocomplete="off" spellcheck="false"${hint ? ` placeholder="${hint}"` : ''}></label>`;
   box.className = 'mr';
-  box.innerHTML = `<div class="mr-hd"><span class="c-grow c-cut" id="mrTo2"></span><button type="button" class="c-b text" id="mrMore" aria-expanded="false" aria-controls="mrFields">${pc ? 'Copie' : 'Copie, objet'}</button></div>
+  box.innerHTML = `${only}<div class="mr-hd"><span class="c-grow c-cut" id="mrTo2"></span><button type="button" class="c-b text" id="mrMore" aria-expanded="false" aria-controls="mrFields">${pc ? 'Copie' : 'Copie, objet'}</button></div>
     <div class="mr-fields" id="mrFields">${pc ? '' : field('To', 'À')}${field('Cc', 'Copie', 'Une adresse, ou plusieurs séparées par une virgule')}${pc ? '' : field('Subject', 'Objet')}</div>
     <textarea id="mrText" rows="6" aria-label="Ta réponse" placeholder="Écris ta réponse"></textarea>
+    <div class="mr-parts" id="mrParts" hidden></div>
     <div class="mr-files" id="mrFiles"></div>
     <div class="mr-pick" id="mrPick" hidden><input class="c-in" id="mrPickIn" placeholder="Un fichier ou une note de Cortex" aria-label="Chercher un fichier à joindre" autocomplete="off"><div id="mrPickList"></div></div>
     <div class="mr-help">${icon('star')}<input class="c-in" id="mrAsk" maxlength="2000" autocomplete="off" aria-label="Dis à l'assistant quoi écrire ou changer" placeholder="Dis à l'assistant quoi écrire ou changer"><button type="button" class="c-b" id="mrWrite">Rédiger</button></div>
@@ -444,7 +455,7 @@ function drawReply(id) {
   paintActs();
   if (!L.check && !L.checking && !d.tried) checkReply(id);
 }
-const replyAsk = (id, d) => ({ id, body: d.body, all: d.kind === 'all', to: d.to ?? undefined, cc: d.cc ?? undefined, subject: d.subject ?? undefined, files: d.files.map((f) => f.id) });
+const replyAsk = (id, d) => ({ id, body: d.body, all: d.kind === 'all', to: d.to ?? undefined, cc: d.cc ?? undefined, subject: d.subject ?? undefined, files: d.files.map((f) => f.id), ...(d.kind === 'fwd' ? { forward: true, mailFiles: CortexForward.picked(d.parts) } : {}) });
 const replyNew = (L) => L.check?.unknown || [];
 const replyKnown = (d, L) => !replyNew(L).length || d.knownFor === replyNew(L).join(', ');
 const replyReady = (d, L) => Boolean(d.body.trim() && d.body.length <= MAIL_MAX && L.check && !L.checking && !L.phase && !L.ctrl && d.to?.trim() !== '');
@@ -463,9 +474,8 @@ function paintReply(id) {
   set('#mrTo', d.to, was?.to); set('#mrCc', d.cc, was?.cc); set('#mrSubject', d.subject, was?.subject);
   for (const el of $$('#mrFields input, #mrText')) el.readOnly = locked || Boolean(L.ctrl);
   $('#mrText').toggleAttribute('aria-busy', Boolean(L.ctrl));
-  const att = state.current.data.mail.att || [];
-  $('#mrFiles').innerHTML = d.files.map((f, n) => { const size = c?.files?.find((x) => x.id === f.id)?.size; return `<span class="c-fact fixed">${icon('clip')}<span>${esc(f.name)}${size ? ` <small>${fmtSize(size)}</small>` : ''}</span>${locked ? '' : `<button type="button" class="mr-x" data-off="${n}" aria-label="Retirer ${esc(f.name)}">${icon('x')}</button>`}</span>`; }).join('')
-    + (d.kind === 'fwd' && att.length ? `<small class="mr-hint">Les pièces jointes de ce mail ne suivent pas : range-les dans tes notes, puis joins-les ici.</small>` : '');
+  $('#mrFiles').innerHTML = d.files.map((f, n) => { const size = c?.files?.find((x) => x.id === f.id)?.size; return `<span class="c-fact fixed">${icon('clip')}<span>${esc(f.name)}${size ? ` <small>${fmtSize(size)}</small>` : ''}</span>${locked ? '' : `<button type="button" class="mr-x" data-off="${n}" aria-label="Retirer ${esc(f.name)}">${icon('x')}</button>`}</span>`; }).join('');
+  CortexForward.draw($('#mrParts'), d.kind === 'fwd' ? d.parts : [], { locked, note: d.kind === 'fwd' ? L.note : '', bad: L.piece });
   const fresh = replyNew(L);
   $('#mailReply .mr-new').hidden = !fresh.length || locked;
   $('#mailReply .mr-new span').innerHTML = `${fresh.length > 1 ? 'Première fois que tu leur écris. Vérifie les adresses' : 'Première fois que tu lui écris. Vérifie l\'adresse'}, puis coche : <b>${esc(fresh.join(', '))}</b>`;
@@ -511,16 +521,27 @@ function checkReply(id, wait = 0) {
     try {
       const r = await api('/api/mail/reply', { method: 'POST', body: { ...replyAsk(id, d), body: '', check: true } });
       if (seq !== L.seq) return;
+      if (replyParts(d, L, r)) return checkReply(id); // d'autres pièces que celles affichées : montrées, puis revérifiées
       L.check = L.last = r;
     } catch (e) {
       if (seq !== L.seq) return;
+      if (replyParts(d, L, e.data)) return checkReply(id);
       L.check = null;
+      L.piece = e.data?.piece ?? null;
       L.checkError = `Pas prêt à partir : ${mailMsg(e)}.`;
       if (!e.status) checkReplySoon(id); // Cortex redémarre : redemandé
     }
     L.checking = false;
     paintReply(id);
   }, wait);
+}
+// les pièces du mail, telles que le serveur les connaît ; vrai si la liste affichée n'était pas celle-là
+function replyParts(d, L, r) {
+  if (d.kind !== 'fwd' || !r?.mailFiles) return false;
+  L.note = r.mailNote || '';
+  if (CortexForward.same(d.parts, r.mailFiles)) return false;
+  d.parts = CortexForward.parts(r.mailFiles, d.parts);
+  return true;
 }
 function checkReplySoon(id) { setTimeout(() => { if (mailDrafts().has(id) && mailOpen()?.id === id && !mailLive(id).check && !mailLive(id).checking) checkReply(id); }, 4000); }
 
@@ -531,7 +552,7 @@ function sendReply(id, draft = false) {
   if (d.tried) return postReply(id); // sans réponse la première fois : la même demande, le même once
   if (!replyReady(d, L) || (!draft && !replyKnown(d, L))) return;
   if (d.unsure) { d.unsure = null; d.once = mailOnce(); }
-  L.error = null; L.setup = false; L.back = null;
+  L.error = null; L.piece = null; L.setup = false; L.back = null;
   if (draft) return postReply(id, true);
   Object.assign(L, { phase: 'count', n: 5, told: false, at: Date.now() });
   L.timer = setInterval(() => {
@@ -586,6 +607,7 @@ async function postReply(id, draft = false) {
       L.phase = null;
       if (e.data?.busy && doubt) return replyFailed(id, 'Cortex n\'a pas répondu : ta réponse est peut-être partie.');
       d.tried = null;
+      L.piece = e.data?.piece ?? null;
       if (e.data?.unsure) d.unsure = e.message;
       else if (e.data?.unknown) { d.knownFor = ''; L.check = { ...L.check, unknown: e.data.unknown }; } else L.error = `${what === 'draft' ? 'Brouillon pas gardé dans ta boîte' : 'Pas envoyé'} : ${mailMsg(e)}. Ta réponse est gardée ici.`;
       return replyFailed(id, d.unsure || L.error || 'Pas envoyé : une adresse est nouvelle, vérifie-la.');
@@ -600,7 +622,7 @@ function replyFailed(id, text) {
   else toast(text, 9000, { label: 'Voir', run: () => goScreen('mails', { id }) });
 }
 function replyDone(id, r) {
-  const text = r.draft ? `Brouillon gardé dans ${r.box ? `« ${r.box.replace(/^\[Gmail\]\//, '')} » de ta boîte` : 'ta boîte'}.` : r.queued ? 'Partira quand ton PC sera allumé, avec Outlook ouvert.' : `Réponse envoyée à ${r.to}.`;
+  const text = r.draft ? `Brouillon gardé dans ${r.box ? `« ${r.box.replace(/^\[Gmail\]\//, '')} » de ta boîte` : 'ta boîte'}.` : r.queued ? 'Partira quand ton PC sera allumé, avec Outlook ouvert.' : `${mailDrafts().get(id)?.kind === 'fwd' ? 'Mail transféré' : 'Réponse envoyée'} à ${r.to}.`;
   const inside = $('#mailReply')?.contains(document.activeElement);
   dropDraft(id);
   mailSaid(text);
@@ -670,7 +692,11 @@ $('#docBody').addEventListener('input', (e) => {
   const d = id && mailDrafts().get(id);
   if (!d || !e.target.closest('#mailReply')) return;
   const L = mailLive(id);
-  if (e.target.id === 'mrText') { d.body = e.target.value; L.back = null; if (!d.unsure) L.error = null; } else if (e.target.id === 'mrAsk') { L.ask = e.target.value; return; } else if (e.target.id === 'mrPickIn') return listPick();
+  if (e.target.dataset.part) { // une pièce du mail transféré, cochée ou non
+    d.parts.find((x) => x.n === Number(e.target.dataset.part)).on = e.target.checked;
+    L.error = L.piece = null;
+    checkReply(id);
+  } else if (e.target.id === 'mrText') { d.body = e.target.value; L.back = null; if (!d.unsure) L.error = null; } else if (e.target.id === 'mrAsk') { L.ask = e.target.value; return; } else if (e.target.id === 'mrPickIn') return listPick();
   else if (e.target.dataset.f) { d[e.target.dataset.f] = e.target.value; L.error = null; checkReply(id, 450); } else if (e.target.id === 'mrKnown') d.knownFor = e.target.checked ? replyNew(L).join(', ') : '';
   keepDraft(id);
   paintReply(id);

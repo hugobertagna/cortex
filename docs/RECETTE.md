@@ -168,6 +168,14 @@ Ajoute ici, à chaque release, les vérifications à la main des nouveautés (ch
   - déplacer hors du OneDrive de l'école un dossier de plus de 20 fichiers (et de plus d'un cinquième de la copie) : rien n'est supprimé du serveur, ligne rouge dans Santé, Mes PC propose « Les garder » / « Les supprimer aussi » ; la réponse s'applique au passage suivant ;
   - appli fermée par « Quitter Cortex » : plus de copie, la ligne passe orange au bout d'un jour ; fenêtre seulement fermée (icône près de l'horloge) : les copies continuent.
 
+- [ ] **Transférer un mail avec ses pièces jointes** (vraies boîtes Gmail et Outlook, vers une adresse à soi ; les suites n'ont que de faux serveurs) :
+  - Gmail, un mail avec un PDF et une photo : les deux sont listés et cochés ; transférer → le mail reçu a les deux, qui s'ouvrent ; en décocher une → elle n'arrive pas ; « Annuler » pendant le compte à rebours → rien dans « Envoyés » ;
+  - Outlook, la même chose ; une pièce de plus de 3 Mo → la fenêtre le dit et « Envoyer » reste éteint tant qu'elle est cochée ;
+  - une photo envoyée depuis un iPhone (souvent dans le texte du mail) : si elle n'est pas dans la liste, la ligne « Une image dans le texte ne part pas » est là ;
+  - un mail supprimé de la boîte depuis un autre appareil, puis transféré : « n'a pas été lue », rien dans « Envoyés » ;
+  - une pièce de 10 à 20 Mo depuis Gmail : elle part, une seule fois, même si l'envoi dure ;
+  - un mail de l'Outlook d'un PC : « Transférer » dit de le faire depuis Outlook ;
+  - la même chose sur le téléphone, liste lisible clavier ouvert.
 - [ ] **Mise à jour depuis le code** (Cortex lancé par `npm run app` sur `develop`, le vrai GitHub) :
   - Réglages → Ce PC → Mise à jour de Cortex : version, branche et commit justes ; avec un commit de retard, « 1 commit à récupérer » et son titre ; « Mettre à jour » le récupère et dit s'il faut recharger, relancer ou lancer `npm install` ;
   - un fichier du code modifié à la main : le bouton est éteint et la fenêtre nomme le fichier ; sur une branche `feature/…` : refus qui nomme la branche ;
