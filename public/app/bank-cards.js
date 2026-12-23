@@ -1,5 +1,5 @@
 /* Cortex page — les opérations de la banque dans Dépenses et « À valider » (lib/bank-box.js, GET /api/bank-cards) : leurs
-   cartes sont dans la même pile que celles des mails et de Tricount (public/spending-view.js, public/bank-view.js). Rien
+   cartes sont dans la même pile que celles des mails et de Tricount (public/spending-view.js, public/bank-card-view.js). Rien
    ne se montre tant que la banque n'est pas reliée. La relier : Réglages. */
 'use strict';
 const bankState = { data: null, all: false, seq: 0 };

@@ -42,7 +42,7 @@
 .sp-mrow { display: flex; align-items: center; gap: 10px; } .sp-mrow span { flex: 1; min-width: 0; } .sp-mrow .c-b, .sorts .c-say .c-b { background: var(--st-tile); min-height: 32px; } .sp-mrow .c-b:hover, .sorts .c-say .c-b:hover { background: var(--sel); }
 .sp-acts, .pv-acts { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; } :is(.sp-acts, .pv-acts) .c-b { min-height: 42px; }
 
-/* une opération de la banque (public/bank-view.js) : les dates, l'agenda, le mail, puis le relevé tel quel */
+/* une opération de la banque (public/bank-card-view.js) : les dates, l'agenda, le mail, puis le relevé tel quel */
 .bk { display: grid; gap: 12px; } .bk-row { display: flex; align-items: flex-start; gap: 10px; font-size: 14.5px; } .bk-row > .i { flex: none; width: 18px; height: 18px; margin-top: 1px; color: var(--fg2); }
 .bk-row small { display: block; color: var(--fg2); font-size: 13px; } .bk-row.mid { align-items: center; } .bk-row.mid .c-b.text { margin-left: 0; } .bk-mail:empty { display: none; } .bk-soft { color: var(--fg2); } .bk-row.ask { padding: 12px 14px; border-radius: var(--r-card); background: var(--st-well); }
 .bk-one { padding: 6px 0; } .bk-one + .bk-one { border-top: 1px solid var(--st-line); } .bk-acts { display: flex; flex-wrap: wrap; gap: 4px 8px; margin-top: 4px; } .bk .c-b { min-height: 32px; } .bk .c-b.text { padding: 0 6px; margin-left: -6px; }

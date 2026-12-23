@@ -1,4 +1,4 @@
-// Les opérations de la banque à l'écran (public/bank-view.js, public/app/bank-cards.js, public/m/spend.js) : Dépenses du PC
+// Les opérations de la banque à l'écran (public/bank-card-view.js, public/app/bank-cards.js, public/m/spend.js) : Dépenses du PC
 // et « À valider » du téléphone, clair et sombre. Les deux dates, le mail relié, demandé, changé ou retiré, la question de
 // l'agenda, « C'est la même » ou « C'est une autre », la rentrée d'argent, « N déjà là », « Envoyer plusieurs » ; un libellé
 // piégé reste du texte ; sans banque, rien. Fausse banque, faux Mes Dépenses, tout est inventé ; sauté sans Playwright.

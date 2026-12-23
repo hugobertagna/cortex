@@ -15,7 +15,7 @@ process.env.CORTEX_TRICOUNT_API = 'http://127.0.0.1:9'; // jamais le vrai
 const secrets = require(repo + '/lib/secrets');
 const { MasterKey } = require(repo + '/lib/master-key');
 const { mailItem } = require(repo + '/lib/items');
-const { Spending, HOLD_MS } = require(repo + '/lib/spending');
+const { Spending } = require(repo + '/lib/spending');
 const { MesDepenses } = require(repo + '/lib/mes-depenses');
 const { SpendBatch } = require(repo + '/lib/spend-batch');
 const { BankBox } = require(repo + '/lib/bank-box');
@@ -60,10 +60,26 @@ async function firstTime() {
   assert.strictEqual(l.cards[0].merchant, 'Bar Du Coin');
   assert.strictEqual(l.cards[0].category, '', 'catégorie jamais devinée ici');
   assert.strictEqual(t.db.asked, 231);
-  // retenues : plus redemandées, même après un redémarrage
+  assert.deepStrictEqual(t.db.refs, {}, 'rien d\'écrit dans Mes Dépenses sans un clic');
+  // retenues, même après un redémarrage
   const { box } = t.boot();
   assert.strictEqual((await box.list({ fresh: true })).there, 230);
-  assert.strictEqual(t.db.asked, 232);
+  t.stop();
+}
+
+// deux cafés au même prix, un seul dans Mes Dépenses : le second est proposé, jamais pris pour le premier
+async function twins() {
+  const [a, b] = [op('LUNOR', 2.5, ymd(3)), op('LUNOR', 2.5, ymd(3))];
+  const t = await setup({ ops: [a, b], shops: [{ word: 'lunor', name: 'Lunor', category: 'Loisirs' }], expenses: [spent('E1', 'Lunor', 2.5, 3)] });
+  for (let i = 0; i < 3; i++) {
+    const l = await t.box.list({ fresh: true });
+    assert.deepStrictEqual([l.there, l.cards.length + l.likely.length], [1, 1], 'lecture ' + i);
+  }
+  // même si l'appli les confond (deux demandes) : une question, pas un silence
+  const real = t.box.app.check.bind(t.box.app);
+  t.box.app.check = async (ops) => new Map([...await real(ops)].map(([k, x]) => [k, { ...x, status: 'there', linked: false, id: 'E1', like: { id: 'E1', desc: 'Lunor', amount: 2.5, date: ymd(3), category: 'Loisirs' } }]));
+  const l = await t.box.list({ fresh: true });
+  assert.deepStrictEqual([l.there, l.likely.length], [1, 1]);
   t.stop();
 }
 
@@ -141,7 +157,9 @@ async function sending() {
   // une qui ressemble : jamais sans que l'utilisateur l'ait vue et dite autre
   await assert.rejects(t.box.send(c.ref, { desc: 'Zephyr', category: 'Loisirs' }), (err) => err.status === 409 && err.maybe[0].id === 'E9');
   assert.strictEqual((await t.box.list()).likely.length, 1, 'refusée : elle attend toujours');
-  await assert.rejects(t.box.same(c.ref, 'autre'), refused(409));
+  await assert.rejects(t.box.same(c.ref, 'autre'), refused(409, /a changé/));
+  t.db.fail = 'lost'; // relier : réponse perdue, refait sans risque
+  await assert.rejects(t.box.same(c.ref, 'E9'));
   await t.box.same(c.ref, 'E9');
   assert.strictEqual(t.db.refs[c.ref], 'E9');
   // une rentrée d'argent : jamais dans une dépense, ni l'inverse
@@ -159,29 +177,33 @@ async function sending() {
   t.stop();
 }
 
-// coupé, et la dépense arrive après : l'essai suivant attend, puis la retrouve
+// coupé : le même ajout est refait, jamais deux dépenses
 async function lateAnswer() {
   const a = op('LE COMPTOIR', 18.4, ymd(3));
   const t = await setup({ ops: [a] });
   await t.box.list();
   const f = { desc: 'Bar', category: 'Loisirs' };
-  t.db.fail = 'late';
+  Object.assign(t.db, { fail: 'drop', dropAgain: 'lost' }); // les deux essais sans réponse, le second écrit
   await assert.rejects(t.box.send(a.ref, f), (e) => e.unsure && e.status === 502);
   await assert.rejects(t.box.ignore(a.ref), refused(409), 'peut-être partie : elle ne s\'ignore pas');
+  assert.strictEqual(t.db.expenses.length, 1);
   const { box } = t.boot(); // Cortex redémarré : il s'en souvient
-  await assert.rejects(box.send(a.ref, f), (e) => e.unsure && e.status === 409);
-  assert.strictEqual(t.db.expenses.length, 0);
-  t.db.arrive();
   assert.strictEqual((await box.send(a.ref, f)).already, true);
   assert.strictEqual(t.db.expenses.length, 1);
-  // jamais arrivée : après l'attente, elle part, une fois
+  // jamais arrivée : elle part au clic suivant, une fois
   const b = op('ZEPHYR', 7, ymd(3));
   t.bank.list.push(b);
-  t.db.fail = 'drop';
+  Object.assign(t.db, { fail: 'drop', dropAgain: 'drop' });
   await assert.rejects(box.send(b.ref, f), (e) => e.unsure);
-  t.clock.t += HOLD_MS + 1000;
+  assert.strictEqual(t.db.expenses.length, 1);
   await box.send(b.ref, f);
   assert.strictEqual(t.db.expenses.length, 2);
+  // trop d'appels : dit, rien d'écrit, la carte reste
+  const d = op('SORBO', 9, ymd(2));
+  t.bank.list.push(d);
+  t.db.fail = 429;
+  await assert.rejects(box.send(d.ref, f), (e) => !e.unsure);
+  await box.ignore(d.ref);
   // refusée net : la carte reste, sans attente
   const c = op('MIRVO', 8, ymd(2));
   t.bank.list.push(c);
@@ -273,7 +295,7 @@ async function routes() {
     const l = await call('GET', '/api/bank-cards');
     assert.strictEqual(l.cards.length, 2);
     assert.strictEqual((await call('GET', '/api/pending')).bank, 2);
-    app.db.fail = 500;
+    Object.assign(app.db, { fail: 'drop', dropAgain: 500 });
     assert.strictEqual((await call('POST', '/api/bank-cards/send', { key: a.ref, desc: 'SECRETBAR', category: 'Rien' })).status, 400);
     assert((await call('POST', '/api/bank-cards/send', { key: a.ref, desc: 'SECRETBAR', category: 'Loisirs' })).status >= 500);
     assert.strictEqual((await call('POST', '/api/bank-cards/ignore', { keys: l.cards.map((c) => c.key) })).status, 409);
@@ -289,6 +311,6 @@ async function routes() {
   const mk = new MasterKey({ dir: path.join(base, 'mk') });
   await mk.unlock('mot de passe des essais');
   secrets.useMasterKey(mk); // sans PowerShell à chaque écriture
-  for (const f of [firstTime, mailAndDates, sending, lateAnswer, troubles, batch, routes]) { try { await f(); } catch (e) { e.message = f.name + ' : ' + e.message; throw e; } }
+  for (const f of [firstTime, twins, mailAndDates, sending, lateAnswer, troubles, batch, routes]) { try { await f(); } catch (e) { e.message = f.name + ' : ' + e.message; throw e; } }
   console.log('cartes de la banque OK');
 })().catch((e) => { console.error(e); process.exitCode = 1; }).finally(() => setTimeout(() => process.exit(), 1500).unref());

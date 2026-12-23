@@ -1,5 +1,5 @@
 // Les dépenses trouvées dans les mails, dans Tricount et à la banque (lib/spending.js, lib/tricount-cards.js, lib/bank-box.js ;
-// ce qu'une carte de la banque a de plus : public/bank-view.js) : une carte à la fois,
+// ce qu'une carte de la banque a de plus : public/bank-card-view.js) : une carte à la fois,
 // sur l'écran Dépenses du PC (public/app/spending.js) et la page « À valider » du téléphone (public/m/spend.js) ;
 // partagées avec les tests par require. Tout ce qui vient d'un mail ou de
 // Mes Dépenses est échappé ; chaque carte est un <form> que `fields` relit. Un clic = un envoi : ni Entrée dans un champ, ni « tout envoyer » (une liste cochée : public/spend-batch.js).
@@ -7,7 +7,7 @@
   'use strict';
   const node = typeof module === 'object' && module.exports;
   const { icon } = node ? require('./icons') : root.CortexIcons;
-  const Bank = node ? require('./bank-view') : root.CortexBank;
+  const Bank = node ? require('./bank-card-view') : root.CortexBankCards;
   const NOTE_ROOM = 280 - 24; // la place de la note : « · réf. cortex xxxxxxxx » est ajouté à l'envoi
   const NO_DEBIT = 'sans débit bancaire'; // ajouté aussi, par le serveur, à une dépense payée par un ami (lib/spending.js)
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -108,7 +108,7 @@
           <label>Ma part (€)<input class="c-in" name="myShare" type="number" step="0.01" min="0" inputmode="decimal" value="${esc(f.myShare)}"${f.shared ? ' required' : ''}></label>
           <label>Avec qui<input class="c-in" name="sharedWith" maxlength="60" value="${esc(card.sharedWith || '')}" placeholder="Ex : copine, tricount"></label>
         </div></div>`}
-        <label class="sp-wide" data-f="event" hidden>Événement<select class="c-in" name="eventId">${options(evs, '', { none: 'Aucun' })}</select></label>
+        ${bank ? '' : `<label class="sp-wide" data-f="event" hidden>Événement<select class="c-in" name="eventId">${options(evs, '', { none: 'Aucun' })}</select></label>`}
         <label class="sp-wide" data-f="note" hidden>Note${card.owed ? ` (« ${NO_DEBIT} » est ajouté)` : ''}<textarea class="c-in" name="note" rows="2" maxlength="${room}">${esc(String(card.note || '').slice(0, room))}</textarea></label>
       </div>
       ${card.image && data.canPhoto ? `<label class="sp-check"><input class="c-ck" type="checkbox" name="photo" checked> Joindre la photo du reçu (${esc(card.image.name)})</label>` : ''}

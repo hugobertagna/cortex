@@ -181,7 +181,7 @@ function drawSpendList() {
   const list = $('#spList');
   paintList(list, (html ? `<div class="c-page">${html}</div>` : `<p class="sorts-none">${spendState.data ? `${spendSrc().bank ? 'Les opérations de ta banque' : 'Les achats de tes mails et de Tricount'} arrivent ici.` : '<span class="c-sk"></span>'}</p>`)
     + (older ? `<button type="button" class="c-b sorts-more" data-sp-do="older">Plus anciennes (${older})</button>` : '')
-    + window.CortexBank.lowHtml(spendSrc(), $('#spList .bk-wait')?.open)
+    + window.CortexBankCards.lowHtml(spendSrc(), $('#spList .bk-wait')?.open)
     + (ignored.length ? `<details class="sorts-ign"${open ? ' open' : ''}><summary>Ignorées récemment (${ignored.length})</summary>${ignored.map((x) => `<div class="sp-ign"><span class="c-grow c-cut">${esc(x.merchant)}${x.amount == null ? '' : `, ${esc(euro(x.amount))}`}</span><button type="button" class="c-b text" data-sp-back="${esc(x.key)}" data-from="${esc(x.from || '')}" aria-label="Remettre : ${esc(x.merchant)}">Remettre</button></div>`).join('')}</details>` : ''), spendState.at);
   // ce qui empêche la liste d'être juste, en haut
   const d = spendState.data;
@@ -191,7 +191,7 @@ function drawSpendList() {
     spendOn() && (d.error || d.account.error) && [`<b>Mes Dépenses.</b> ${esc(d.error || d.account.error)}`, 'retry', 'Réessayer', ' bad'],
     spendOn() && t && (t.stopped?.message || t.lists.find((l) => l.error)?.error || (!d.error && t.error)) && [`<b>Tricount.</b> ${esc(t.stopped?.message || t.lists.find((l) => l.error)?.error || t.error)}`, 'accounts', 'Voir', ' bad'],
     spendOn() && who.length && [`${esc(who.join(', '))} : dis qui tu es dans les Réglages.`, 'accounts', 'Choisir', ''],
-    ...window.CortexBank.says(spendSrc().bank, d?.error).map((x) => [`<b>Ta banque.</b> ${esc(x.text)}`, x.act, x.act === 'retry' ? 'Réessayer' : 'Voir', ' bad']),
+    ...window.CortexBankCards.says(spendSrc().bank, d?.error).map((x) => [`<b>Ta banque.</b> ${esc(x.text)}`, x.act, x.act === 'retry' ? 'Réessayer' : 'Voir', ' bad']),
   ].filter(Boolean).map(([text, act, label, cls]) => `<div class="c-say${cls}">${icon('warn')}<div class="c-grow">${text}</div><button type="button" class="c-b" data-sp-do="${act}">${label}</button></div>`).join('');
   if ($('#spSay').innerHTML !== says) $('#spSay').innerHTML = says;
   $('#spScan').classList.toggle('hidden', !spendOn());

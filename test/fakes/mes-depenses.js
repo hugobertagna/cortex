@@ -1,5 +1,5 @@
-// Un faux Mes Dépenses (api/expenses.js, categories.js, events.js, photo.js du dépôt mes-depenses, et api/bank.js dans la
-// forme que lib/bank-app.js attend), jamais le vrai.
+// Un faux Mes Dépenses (api/expenses.js, categories.js, events.js, photo.js du dépôt mes-depenses, et api/bank.js selon
+// docs/banque/API.md de ce dépôt), jamais le vrai.
 'use strict';
 const http = require('http');
 
@@ -22,19 +22,23 @@ function fakeApp() {
     bank: true, // false : une appli d'avant cette route (404)
     shops: [], // [{ word, name, category, share }] : ce que l'appli sait des marchands
     refs: {}, // référence de la banque → id de la dépense
+    dropAgain: null, // après 'drop' : le même sort au second essai
     asked: 0, // opérations vérifiées, en tout
   };
   const days = (a, b) => Math.abs(Date.parse(a) - Date.parse(b)) / 864e5;
   // ce que l'appli dit d'une opération : déjà là, peut-être, ou nouvelle, avec le nom et la catégorie du marchand
-  function look(o) {
+  function look(o, taken = new Set()) {
     const day = o.paidOn || o.bookedOn;
     const shop = db.shops.find((x) => o.label.toLowerCase().includes(x.word));
-    const base = { ref: o.ref, name: shop?.name || '', category: shop?.category || (o.amount > 0 ? 'Revenus' : ''), sure: Boolean(shop), why: shop ? '' : 'marchand inconnu', myShare: shop?.share ? Math.abs(o.amount) / shop.share : null, sharedWith: '' };
-    if (db.refs[o.ref]) return { ...base, status: 'there', id: db.refs[o.ref] };
-    const like = db.expenses.filter((e) => Math.round(e.amount * 100) === Math.round(Math.abs(o.amount) * 100) && days(e.date, day) <= 10 && !Object.values(db.refs).includes(e.id));
+    const base = (state, e, linked = false) => ({
+      ref: o.ref, state, ...(e ? { expenseId: e.id, linked, existing: { desc: e.desc, date: e.date, amount: e.amount, category: e.category } } : {}),
+      suggestion: { desc: shop?.name || o.label.replace(/^(ACHAT CB|VIREMENT DE|PRELEVEMENT DE) | \d\d\.\d\d\.\d\d.*$| REF :.*$/g, '').toLowerCase().replace(/(^| )[a-z]/g, (x) => x.toUpperCase()).slice(0, 60) || 'Opération', date: day, category: shop?.category || (o.amount > 0 ? 'Revenus' : null), sure: Boolean(shop) && state === 'new', why: shop ? [] : ['marchand inconnu'], myShare: shop?.share ? Math.abs(o.amount) / shop.share : null, sharedWith: '' },
+    });
+    if (db.refs[o.ref]) return base('known', db.expenses.find((e) => e.id === db.refs[o.ref]), true);
+    const like = db.expenses.filter((e) => Math.round(e.amount * 100) === Math.round(Math.abs(o.amount) * 100) && days(e.date, day) <= 10 && !Object.values(db.refs).includes(e.id) && !taken.has(e.id));
     const same = like.find((e) => shop && e.desc === shop.name);
-    if (same) { db.refs[o.ref] = same.id; return { ...base, status: 'there', id: same.id }; }
-    return like.length ? { ...base, status: 'maybe', maybe: like } : { ...base, status: 'new' };
+    if (same) { taken.add(same.id); return base('known', same); }
+    return like.length ? base('maybe', like[0]) : base('new');
   }
   let n = 0;
   const server = http.createServer((req, res) => {
@@ -53,23 +57,41 @@ function fakeApp() {
       if (u.pathname === '/api/photo' && req.method === 'PUT') { if (db.failPhoto) return out(413, { error: 'Image trop lourde.' }); db.photos[b.id] = b.data; return out(200, { ok: true }); }
       if (u.pathname === '/api/bank' && db.bank) {
         if (req.method !== 'POST') return out(405, { error: 'Méthode non autorisée.' });
-        if (b.action === 'check') { db.asked += b.operations.length; return db.bankFail ? out(500, { error: 'Erreur serveur.' }) : out(200, { operations: b.operations.map(look) }); }
-        const o = b.operation;
-        if (b.action === 'same') { db.refs[o.ref] = b.id; return out(200, { ok: true }); }
-        if (b.action !== 'add') return out(400, { error: 'Action inconnue.' });
-        if (db.refs[o.ref]) return out(200, { expense: db.expenses.find((e) => e.id === db.refs[o.ref]) || { id: db.refs[o.ref] }, already: true });
-        const like = (look(o).maybe || []).filter((e) => !(b.notSame || []).includes(e.id));
-        if (like.length) return out(409, { error: 'Une dépense lui ressemble.', maybe: like });
+        const no = (code, name, more = {}) => out(code, { error: 'Refusé : ' + name, code: name, ...more });
+        const valid = (o) => typeof o.ref === 'string' && o.ref && o.ref.length <= 200 && o.label && o.label.length <= 500 && o.amount && Math.abs(o.amount) <= 1e6 && /^\d{4}-\d\d-\d\d$/.test(o.bookedOn);
+        if (b.action === 'check') {
+          if (db.bankFail) return no(500, 'server');
+          if (!b.operations.length || b.operations.length > 200 || !b.operations.every(valid) || new Set(b.operations.map((o) => o.ref)).size !== b.operations.length) return no(400, 'invalid');
+          db.asked += b.operations.length;
+          const taken = new Set();
+          return out(200, { operations: b.operations.map((o) => look(o, taken)) });
+        }
+        if (b.action !== 'add' || !valid(b)) return no(400, 'invalid');
+        const done = (code, outcome, e) => out(code, { outcome, expense: { ...e, bankDate: b.bookedOn } });
+        if (db.refs[b.ref]) return done(200, 'already', db.expenses.find((e) => e.id === db.refs[b.ref]));
         const fail = db.fail;
         db.fail = null;
-        if (fail === 500 || fail === 400) return out(fail, { error: 'Erreur serveur.' });
-        if (fail === 'drop') return req.socket.destroy();
-        const e = { id: 'x' + ++n, desc: o.desc, note: o.note, amount: Math.abs(o.amount), category: o.category, date: o.paidOn || o.bookedOn, myShare: o.myShare ?? null, sharedWith: o.sharedWith || '', eventId: o.eventId || null };
-        const put = () => { db.expenses.push(e); db.refs[o.ref] = e.id; };
-        if (fail === 'late') { db.arrive = put; return req.socket.destroy(); }
-        put();
-        if (fail === 'lost') return req.socket.destroy();
-        return out(201, { expense: e });
+        if (fail === 500) return no(500, 'server');
+        if (fail === 400) return no(400, 'invalid');
+        if (fail === 429) return no(429, 'too_many');
+        if (fail === 'drop') { db.fail = db.dropAgain; db.dropAgain = null; return req.socket.destroy(); }
+        if (b.linkTo) {
+          const e = db.expenses.find((x) => x.id === b.linkTo);
+          if (!e) return no(404, 'not_found');
+          if (Object.values(db.refs).includes(e.id)) return no(409, 'already_linked');
+          if (e.amount !== Math.abs(b.amount)) return no(409, 'mismatch');
+          db.refs[b.ref] = e.id;
+          return fail === 'lost' ? req.socket.destroy() : done(200, 'linked', e);
+        }
+        if (!b.desc || !/^\d{4}-\d\d-\d\d$/.test(b.date) || String(b.note || '').length > 280) return no(400, 'invalid');
+        if (b.category !== 'Revenus' && !db.categories.some((c) => c.name === b.category)) return no(400, 'unknown_category');
+        if ((b.amount > 0) !== (b.category === 'Revenus')) return no(400, 'wrong_category');
+        const seen = look(b);
+        if (seen.expenseId && !(b.notSameAs || []).includes(seen.expenseId)) return no(409, 'looks_known', { state: seen.state, expenseId: seen.expenseId, linked: false, existing: seen.existing });
+        const e = { id: 'x' + ++n, desc: b.desc, note: b.note || '', amount: Math.abs(b.amount), category: b.category, date: b.date, myShare: b.myShare ?? null, sharedWith: b.sharedWith || '', eventId: null };
+        db.expenses.push(e);
+        db.refs[b.ref] = e.id;
+        return fail === 'lost' ? req.socket.destroy() : done(201, 'created', e);
       }
       if (u.pathname !== '/api/expenses') return out(404, { error: 'introuvable' });
       if (req.method === 'GET') return out(200, db.list || db.expenses);

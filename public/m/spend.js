@@ -52,7 +52,7 @@ function pendDraw() {
   if ($('#pendSay').innerHTML !== say) $('#pendSay').innerHTML = say;
   $('#spPile').hidden = pend.kind !== 'spend';
   // « N opérations déjà là », les achats qui attendent leur débit : sous la carte
-  const low = pend.kind === 'spend' ? window.CortexBank.lowHtml(src, $('#pendLow details')?.open) : '';
+  const low = pend.kind === 'spend' ? window.CortexBankCards.lowHtml(src, $('#pendLow details')?.open) : '';
   if ($('#pendLow').dataset.was !== low) { $('#pendLow').dataset.was = low; $('#pendLow').innerHTML = low; }
   $('#pvPile').hidden = pend.kind === 'spend';
   const piles = pendPiles();
@@ -73,7 +73,7 @@ async function pendLoad() {
   profMany().load();
   // Mes Dépenses et Tricount répondent, mais disent ne pas pouvoir lire : la raison reste au-dessus des cartes
   const { mails, tri, bank } = pend.data;
-  const why = { bankWhy: bank?.account?.connected && window.CortexBank.says(bank, mails?.error).map((x) => x.text).join(' '), mailsWhy: mails?.account?.connected && (mails.error || mails.account.error), triWhy: tri?.account?.connected && tri.lists?.length && (tri.stopped?.message || tri.error || tri.lists.find((l) => l.error)?.error) };
+  const why = { bankWhy: bank?.account?.connected && window.CortexBankCards.says(bank, mails?.error).map((x) => x.text).join(' '), mailsWhy: mails?.account?.connected && (mails.error || mails.account.error), triWhy: tri?.account?.connected && tri.lists?.length && (tri.stopped?.message || tri.error || tri.lists.find((l) => l.error)?.error) };
   for (const [k, t] of Object.entries(why)) if (t) pend.errors[k] = t; else delete pend.errors[k];
   pend.ready = true;
   if (pendBox.hidden) return;

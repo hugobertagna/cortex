@@ -117,5 +117,5 @@
 
   const api = { factsHtml, duoHtml, mailHtml, says, lowHtml, wire };
   if (typeof module === 'object' && module.exports) module.exports = api;
-  else root.CortexBank = api;
+  else root.CortexBankCards = api;
 })(typeof window !== 'undefined' ? window : globalThis);
