@@ -821,7 +821,7 @@ const until = async (fn, what, ms = 5000) => {
     m.setDefaultTimeout(5000); m.setDefaultNavigationTimeout(20000);
     await m.goto(origin + '/', { waitUntil: 'load' });
     await until(() => new URL(m.url()).pathname === '/m.html', 'la page du téléphone');
-    await m.waitForSelector('#q');
+    await m.waitForSelector('#tabs');
     const view = () => m.evaluate(() => ['log', 'day', 'notes'].filter((id) => !document.getElementById(id).hidden).join());
     step = 'téléphone : Aujourd\'hui';
     await m.click('#today');
@@ -830,34 +830,31 @@ const until = async (fn, what, ms = 5000) => {
     step = 'téléphone : notes';
     await m.click('#notesBtn');
     await until(async () => (await view()) === 'notes', 'la vue Notes');
+    await m.click('#find');
     await m.fill('#nq', 'lien');
     await until(() => m.$('#nlist .nitem'), 'des notes trouvées');
     await m.click('#nlist .nitem');
-    await until(() => m.$('#nbody .ntext, #nbody'), 'une note lue');
-    step = 'téléphone : conversations';
-    await m.click('#chats');
-    await until(() => m.evaluate(() => !document.querySelector('#convs').hidden), 'les conversations');
-    await m.click('#chats');
+    await until(() => m.isVisible('#nread'), 'une note lue');
+    await m.click('#nback');
+    await until(() => m.isVisible('#tabs'), 'la liste et les onglets');
     step = 'téléphone : assistant';
     await m.click('#chatTab');
     await until(async () => (await view()) === 'log', 'la vue de l\'assistant');
+    step = 'téléphone : conversations';
+    await m.click('#chats');
+    await until(() => m.isVisible('#convs'), 'les conversations');
+    await m.click('#convsBack');
+    await until(async () => (await view()) === 'log', 'l\'assistant (retour)');
     // le bouton Retour du téléphone ferme la vue ouverte au lieu de quitter Cortex
     step = 'téléphone : retour';
-    await m.click('#today');
-    await until(async () => (await view()) === 'day', 'la vue Aujourd\'hui (retour)');
     await m.goBack();
-    await until(async () => (await view()) === 'log', 'Retour ramène à l\'assistant');
+    await until(async () => (await view()) === 'day', 'Retour ramène à Aujourd\'hui');
     // la page saute ensuite les entrées périmées (la note lue, la vue quittée par son onglet), un history.back() à la fois :
     // recharger avant la dernière annulerait le rechargement (ERR_ABORTED)
     await until(() => m.evaluate(() => history.state?.depth === 0), 'Retour revient à l\'entrée de départ, sans entrée périmée');
     assert.strictEqual(new URL(m.url()).pathname, '/m.html', 'toujours dans Cortex');
     await m.reload({ waitUntil: 'load' });
-    await until(async () => (await view()) === 'log', 'la vue gardée');
-    step = 'téléphone : version complète';
-    await m.click('#more');
-    await m.click('#full');
-    await until(() => new URL(m.url()).pathname === '/', 'la version complète');
-    await until(() => m.$('#layout'), 'la page du PC');
+    await until(async () => (await view()) === 'day', 'la vue gardée');
     await phone.close();
   } catch (e) {
     errors.unshift(`${step} : ${e.message.split('\n')[0]}`);

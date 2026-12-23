@@ -209,10 +209,10 @@ async function browser() {
   const toastHas = (t) => page.waitForFunction((x) => document.querySelector('#toast').textContent.includes(x), t);
   try {
     await page.goto(`http://localhost:${srv.port}/m.html`);
-    assert.ok(await page.$('#cam[hidden]'), 'no camera in the assistant view');
+    assert.ok(await page.$('#cam[hidden]'), 'no camera in the bar outside Notes');
     await page.click('#notesBtn');
     await page.waitForSelector('#cam:not([hidden])');
-    for (const sel of ['#cam', '#gal']) { const b = await page.locator(sel).boundingBox(); assert.ok(b.width >= 40 && b.height >= 40, sel + JSON.stringify(b)); }
+    for (const sel of ['#cam', '#gal']) { const b = await page.locator(sel).boundingBox(); assert.ok(b.width >= 44 && b.height >= 44, sel + JSON.stringify(b)); }
     await page.click('#ntoday');
     await page.waitForSelector('#nbody .ninfo >> text=Pas encore de journal');
     // a big photo from the camera, turned by its EXIF: made smaller and upright in the page, its caption the text of the box

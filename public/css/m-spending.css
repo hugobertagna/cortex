@@ -8,7 +8,7 @@
 .sp-grid input, .sp-grid select, .sp-grid textarea { background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 10px; padding: 9px; font: inherit; font-size: 16px; min-width: 0; width: 100%; }
 .sp-grid .sp-check input { width: 20px; height: 20px; }
 .sp-share { display: flex; flex-wrap: wrap; gap: 8px; } .sp-share[hidden] { display: none; } .sp-share label { flex: 1 1 40%; }
-.sp-split button, .sp-acts button, .sp-mrow button { min-height: 40px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); font: inherit; font-size: 14px; }
+.sp-split button, .sp-acts button, .sp-mrow button { min-height: 44px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); font: inherit; font-size: 14px; }
 .sp-acts { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; } .sp-acts .btn-primary { background: var(--accent); color: var(--on-accent); border-color: var(--accent); font-weight: 600; }
 .sp-bud { font-size: 13px; color: var(--fg2); } .sp-budget.over { color: var(--err); font-weight: 600; }
 .sp-maybe { border-left: 3px solid var(--warn); padding: 4px 8px; font-size: 13px; color: var(--fg2); } .sp-mrow { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }

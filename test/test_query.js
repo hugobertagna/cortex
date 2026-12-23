@@ -374,6 +374,7 @@ const must = process.env.CORTEX_TEST_BROWSER === '1';
     const m = await phone.newPage();
     await m.goto(origin + '/m.html', { waitUntil: 'load' });
     await m.click('#notesBtn');
+    await m.click('#find');
     await m.fill('#nq', 'Tableau');
     await until(() => m.$('[data-nid="Tableau"]'), 'Tableau trouvée');
     await m.click('[data-nid="Tableau"]');

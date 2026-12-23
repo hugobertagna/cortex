@@ -8,7 +8,8 @@
 //     kind : type choisi au départ (sinon la phrase décide) ; mic() : montre le micro et l'appelle ; photo : vrai montre
 //     « Photo du reçu » sur une dépense (value.photo = le fichier) ; connect() : « Brancher un agenda » ; openBig(texte) :
 //     « Ouvrir en grand » d'une note ; always : le panneau reste, même vide ; id : celui du champ ; label, placeholder ;
-//     now() : l'heure qu'il est. context(ctx) donne ce que la case doit savoir (CortexAddParse.context) ; busy() dit si un
+//     cam(kind) : montre l'appareil photo et l'appelle (le téléphone) ; kind() et photo(fichier) disent le type et joignent
+//     une photo à la dépense ; now() : l'heure qu'il est. context(ctx) donne ce que la case doit savoir (CortexAddParse.context) ; busy() dit si un
 //     ajout est en cours ; back() ferme la puce ouverte, et dit s'il y en avait une.
 //     submit rend une promesse : tenue, la case se vide (sauf si elle vaut false) ; rejetée, la phrase reste et l'avis dit
 //     pourquoi (e.maybe : les dépenses qui ressemblent, « Ajouter quand même » les envoie dans value.anyway).
@@ -28,7 +29,7 @@
   let boxes = 0;
 
   function mount(box, opts = {}) {
-    const { submit, mic = null, photo = false, connect = null, openBig = null, always = false, now = () => new Date() } = opts;
+    const { submit, mic = null, cam = null, photo = false, connect = null, openBig = null, always = false, now = () => new Date() } = opts;
     const id = opts.id || `cadd${++boxes}`;
     let ctx = NONE;
     let forced = opts.kind || null; // chosen by the user: kept until the add
@@ -41,7 +42,7 @@
     box.innerHTML = `<div class="c-add">${icon('plus')}<div class="c-add-in"><div class="c-ghost" aria-hidden="true"></div>`
       + `<label class="c-sr" for="${id}">${esc(opts.label || 'Ajouter une tâche, un rendez-vous, une dépense ou une note')}</label>`
       + `<textarea id="${id}" rows="1" maxlength="4000" autocomplete="off" enterkeyhint="done" aria-describedby="${id}-say" placeholder="${esc(opts.placeholder || 'Écris comme tu parles')}"></textarea></div>`
-      + `${mic ? `<button type="button" class="c-ib" data-mic aria-label="Dicter">${icon('mic')}</button>` : ''}</div>`
+      + `${mic ? `<button type="button" class="c-ib" data-mic aria-label="Dicter">${icon('mic')}</button>` : ''}${cam ? `<button type="button" class="c-ib" data-cam aria-label="Prendre une photo">${icon('cam')}</button>` : ''}</div>`
       + `<div class="c-add-got" hidden><div class="c-kinds" role="group" aria-label="C'est">${KINDS.map(([k, name, ic]) => `<button type="button" data-k="${k}" aria-pressed="false">${icon(ic)}${name}</button>`).join('')}</div>`
       + '<div class="c-facts" role="group" aria-label="Ce que Cortex a compris"></div><div class="c-add-note" role="alert"></div>'
       + `<div class="c-row"><span class="c-grow c-add-hint"></span><button type="button" class="c-b main" data-go></button></div></div>`
@@ -309,7 +310,7 @@
       if (busy) return;
       const b = e.target.closest('button');
       if (!b || !box.contains(b)) return;
-      if (b.dataset.k) { setKind(b.dataset.k); input.focus(); } else if (b.dataset.f) tapFact(b); else if (b === go) send(); else if (b.hasAttribute('data-mic')) mic();
+      if (b.dataset.k) { setKind(b.dataset.k); input.focus(); } else if (b.dataset.f) tapFact(b); else if (b === go) send(); else if (b.hasAttribute('data-mic')) mic(); else if (b.hasAttribute('data-cam')) cam(read().kind);
     });
     $('.c-kinds').addEventListener('keydown', (e) => {
       const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
@@ -343,6 +344,8 @@
       clear, fail,
       refresh: () => render(), // « demain » read again at the hour it is
       context(c) { ctx = { ...NONE, ...c }; render(); },
+      kind: () => read().kind,
+      photo(file) { fix.photo = file; notice = null; render(); },
       busy: () => busy,
       back: () => closeFact(true),
       text: () => input.value,

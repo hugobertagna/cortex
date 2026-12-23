@@ -187,7 +187,7 @@ async function browser() {
         until: async (f, what, a) => { try { await m.waitForFunction(f, a, { polling: 40, timeout: 5000 }); } catch { throw new Error(`attendu : ${what} (phase ${await t.phase()}, « ${await t.text()} »)`); } },
         in: (p) => t.until((x) => document.getElementById('voice').dataset.phase === x, 'phase ' + p, p),
         says: (re) => t.until((s) => new RegExp(s, 'i').test(document.getElementById('vstate').textContent), 'état : ' + re, re),
-        open: () => m.click('#talk'),
+        open: async () => { if (!(await m.isVisible('#talk'))) await m.click('#chatTab'); await m.click('#talk'); },
         tap: () => m.click('#vorb', { force: true }),
         // parler : un son, puis un silence ; toucher la bulle envoie tout de suite
         speak: async () => { await t.in('listen'); await m.evaluate(() => window.__t.level(0.2)); await m.waitForTimeout(350); await m.evaluate(() => window.__t.level(0)); await t.tap(); },
@@ -249,6 +249,7 @@ async function browser() {
       await t.in('think');
     }],
     ['ouvert pendant une réponse écrite', {}, async (t) => {
+      await t.m.click('#chatTab');
       await t.m.fill('#q', 'Bonjour');
       await t.ev(() => document.getElementById('f').requestSubmit());
       await t.chat(1);

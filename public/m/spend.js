@@ -14,7 +14,7 @@ function spendHtml(d) {
     + (d.cards.length > shown.length ? `<button type="button" class="dmbtn" data-spall>Voir les ${d.cards.length - shown.length} autres</button>` : '')
     + (d.likely.length ? `<details class="sp-likely"><summary>Probablement déjà dans Mes Dépenses (${d.likely.length})</summary><div class="sp-list">${d.likely.map((c) => S.cardHtml(c, d, { phone: true })).join('')}</div></details>` : '');
 }
-// celles de Tricount : les mêmes cartes ; brancher un tricount se fait dans Comptes
+// celles de Tricount : les mêmes cartes ; brancher un tricount se fait dans Réglages, Mails et agendas
 let dayTri = null;
 function tricountHtml(d) {
   dayTri = d && d.account?.connected && d.lists.length ? d : null;
@@ -31,8 +31,8 @@ window.CortexSpending.wire(day, () => dayTri || daySpend || {}); // les deux lis
 // « Ajouter une dépense » : tapée à la main, avec la photo du ticket (public/spend-add.js) ; une saisie pas partie reste
 const spendBox = $('#spendBox');
 let spendAdd = null;
-function spendShow() { spendBox.hidden = false; openLayer('spend', spendClose); }
-function spendClose() { if (spendBox.hidden) return; spendBox.hidden = true; dropLayer('spend'); }
+function spendShow() { openPanel('spend', spendBox, spendClose); }
+function spendClose() { closePanel('spend', spendBox); }
 function spendOpen() {
   spendAdd = spendAdd || window.CortexSpendAdd.mount($('#spendBody'), {
     phone: true, get: (p) => getJson(p, { headers: { 'X-Cortex': '1' } }), post, say: (e) => said(e).message,

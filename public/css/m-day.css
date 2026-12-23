@@ -2,25 +2,17 @@
 .dwarn::before { content: ''; flex: none; width: 8px; height: 8px; margin-top: 7px; border-radius: 50%; background: var(--warn); }
 .dwarn b { color: var(--fg); } .dwarn div { flex: 1; min-width: 0; } .dwarn button { margin: 6px 0 0; display: block; }
 #dadded { --ad-bg: var(--card); --ad-fg: var(--fg); --ad-ok: var(--ok); --ad-ok-fg: var(--bg); --ad-bad: var(--err); }
-#dadded:has(+ #f[hidden]) { display: none; }
-#dadded.show { margin: 0 12px 8px; }
 #dadded button { min-height: 44px; min-width: 44px; }
 .fresh-add { border-radius: 8px; box-shadow: inset 0 0 0 2px var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); }
-#day { flex: 1; overflow-y: auto; padding: 14px 14px 24px; -webkit-overflow-scrolling: touch; }
-#day h2 { margin: 0; font: 600 28px/1.15 var(--num); } #day h2 span { font-weight: 300; } #day h2::first-letter { text-transform: uppercase; }
-#day .sum { color: var(--fg2); font-size: 14.5px; margin: 0 0 6px; }
+#day { flex: 1; overflow-y: auto; padding: 4px 18px 24px; background: var(--card); -webkit-overflow-scrolling: touch; }
 /* « Mois »: the calendar of the daily notes (public/journal-cal.js) */
-/* the day: the block of ink, as on the PC */
-.dhead { display: flex; align-items: center; gap: 10px; margin: -14px -14px 10px; padding: 16px 14px 14px; background-color: var(--ink); background-image: var(--seyes); background-size: var(--seyes-size); color: var(--on-ink); } .dhead h2 { flex: 1; min-width: 0; }
-.dmbtn { flex: none; min-height: 44px; padding: 0 14px; border-radius: 10px; border: 0; background: var(--ink-well); color: var(--ink-well-fg); font: inherit; font-size: 14px; font-weight: 600; }
-.dmbtn:focus-visible { outline-color: var(--on-ink); }
-.dmbtn[aria-expanded="true"] { background: var(--on-ink); color: var(--ink); }
+.dmbtn { min-height: 44px; margin: 8px 0; padding: 0 14px; border-radius: 10px; border: 0; background: var(--st-well); color: var(--fg); font: inherit; font-size: 14px; font-weight: 600; }
 .dmonth { border: 1px solid var(--line); background: var(--card); border-radius: 12px; padding: 8px 10px 6px; margin: 6px 0 10px; }
 .dmnav { display: flex; align-items: center; justify-content: space-between; } .dmnav b { font-size: 15px; } .dmnav b::first-letter { text-transform: uppercase; }
-.dmnav button { min-width: 44px; min-height: 40px; border: 0; background: none; color: var(--fg2); font-size: 22px; }
+.dmnav button { min-width: 44px; min-height: 44px; border: 0; background: none; color: var(--fg2); font-size: 22px; }
 .dmgrid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
 .dmgrid .dow { font-size: 11px; color: var(--fg3); text-align: center; padding: 2px 0; }
-.dmgrid button { position: relative; min-height: 42px; border: 0; border-radius: 9px; background: none; color: var(--fg2); font: inherit; font-size: 15px; font-variant-numeric: tabular-nums; }
+.dmgrid button { position: relative; min-height: 44px; border: 0; border-radius: 9px; background: none; color: var(--fg2); font: inherit; font-size: 15px; font-variant-numeric: tabular-nums; }
 .dmgrid button.out { opacity: .45; } .dmgrid button.today { box-shadow: inset 0 0 0 1px var(--fg3); color: var(--fg); }
 .dmgrid button.has-note { color: var(--fg); font-weight: 600; }
 .dmgrid button.has-note::after, .dmlegend i.nd { content: ''; position: absolute; left: 50%; bottom: 4px; width: 5px; height: 5px; margin-left: -2.5px; border-radius: 50%; background: var(--accent); }
@@ -37,7 +29,7 @@
 #day h3.late { color: var(--err); } #day h3.now { color: var(--accent); }
 .drow { display: flex; align-items: flex-start; gap: 12px; min-height: 44px; padding: 10px 2px; border-bottom: 1px solid var(--line); }
 .drow:last-child { border-bottom: 0; }
-.drow input { appearance: none; -webkit-appearance: none; flex: none; width: 22px; height: 22px; margin: 1px 0 0; border: 1.5px solid var(--tick); border-radius: 7px; display: grid; place-items: center; }
+.drow input { appearance: none; -webkit-appearance: none; flex: none; width: 24px; height: 24px; margin: 0; border: 1.5px solid var(--tick); border-radius: 7px; display: grid; place-items: center; }
 .drow input:checked { background: var(--accent); border-color: var(--accent); }
 .drow input:checked::after { content: ''; width: 10px; height: 5px; border-left: 2px solid var(--on-accent); border-bottom: 2px solid var(--on-accent); transform: translateY(-1px) rotate(-45deg); }
 .drow input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -64,6 +56,6 @@
 #day .fcaside { margin: 6px 0 0; }
 #day .fcaside button { padding: 10px 4px; }
 .drow.fcd { align-items: center; }
-.drow.fcd button { flex: none; min-height: 40px; padding: 6px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--fg); font: inherit; font-size: 14px; }
+.drow.fcd button { flex: none; min-height: 44px; padding: 6px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--fg); font: inherit; font-size: 14px; }
 .drow.fcd button:disabled { opacity: .45; }
-.dnote button { background: none; border: 0; padding: 0; color: var(--accent); font: inherit; text-decoration: underline; }
+.dnote button { background: none; border: 0; padding: 0; color: var(--accent); font: inherit; min-height: 44px; min-width: 44px; text-decoration: underline; }

@@ -1,13 +1,13 @@
 /* notes: search, the notes changed last, a note read here (its boxes ticked), the quick note goes in the box below */
 #notes { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 #nlist:has(.nitem) ~ .dnote { display: none; } /* l'aide de la note rapide, tant qu'aucune note n'est là */
-#nfind, #nread { flex: 1; overflow-y: auto; padding: 14px 14px 24px; -webkit-overflow-scrolling: touch; }
+#nfind, #nread { flex: 1; overflow-y: auto; padding: 4px 14px 24px; -webkit-overflow-scrolling: touch; }
 #nq { width: 100%; min-height: 44px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); color: var(--fg); font: inherit; }
 #nq:focus { outline: 2px solid var(--accent); outline-offset: 0; }
 .nrow { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 12px 0 4px; }
-.nhead { margin: 0; font-size: 13px; font-weight: 600; color: var(--fg2); }
-.nrow button { min-height: 40px; padding: 6px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--fg); font: inherit; font-size: 14px; }
-.nfilters { justify-content: flex-start; margin: 8px 0 0; }
+.nhead { margin: 14px 2px 6px; font-size: 13px; font-weight: 600; color: var(--fg2); }
+.nrow button { min-height: 44px; padding: 6px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--fg); font: inherit; font-size: 14px; }
+.nfilters { justify-content: flex-start; margin: 8px 0 10px; }
 .nfilters button { min-width: 44px; }
 .nfilters button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .nlist { display: flex; flex-direction: column; gap: 8px; }
@@ -17,20 +17,16 @@
 .nitem span { color: var(--fg2); font-size: 13.5px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .nitem mark, .nbody mark { background: var(--mark); color: var(--fg); border-radius: 3px; padding: 0 1px; }
 .nitem:focus-visible, .nrow button:focus-visible, #nback:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-#nread { padding-top: 8px; }
-.nbar { position: sticky; top: -8px; z-index: 1; display: flex; align-items: flex-start; gap: 10px; margin: 0 -14px 6px; padding: 8px 14px; background: var(--bg); border-bottom: 1px solid var(--line); }
+#nread { padding-top: 0; }
+.nbar { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 10px; margin: 0 -14px 6px; padding: calc(8px + env(safe-area-inset-top)) 14px 8px; background: var(--st-app); border-bottom: 1px solid var(--line); }
 #nback { flex: none; width: 44px; height: 44px; }
 .nwho { flex: 1; min-width: 0; }
-.nwho h2 { margin: 0; font-size: 18px; line-height: 1.3; overflow-wrap: anywhere; } .nwho h2:focus { outline: none; }
+.nwho h2 { margin: 0; font-size: 18px; line-height: 1.3; overflow-wrap: anywhere; } 
 .nwho small { display: block; color: var(--fg2); font-size: 13px; overflow-wrap: anywhere; }
 .nbody { overflow-wrap: anywhere; }
-/* « Réviser ce document » (public/review.js): only once the PC has read its text */
-.nrev { display: flex; gap: 8px; margin: 2px 0 12px; }
-.nrev[hidden] { display: none; }
-.nrev button { flex: 1; min-height: 44px; padding: 8px 10px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); color: var(--fg); font: inherit; font-size: 14.5px; }
-.nrev #nrevGo { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
-.nrev button:disabled { opacity: .5; }
-.nrev button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* le pied d'une note : « Réviser », « Interroge-moi » (public/review.js), une fois son texte lu par le PC */
+.nrev { flex: none; display: flex; gap: 8px; padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); background: var(--card); border-top: 1px solid var(--st-line); }
+.nrev .c-b { min-height: 50px; font-size: 15px; } .nrev .main { flex: 1; }
 .nbody p { margin: 0 0 10px; } .nbody ul, .nbody ol { margin: 0 0 10px; padding-left: 22px; } .nbody li { margin: 2px 0; }
 .nbody h1, .nbody h2, .nbody h3, .nbody h4 { margin: 18px 0 6px; line-height: 1.3; scroll-margin-top: 72px; } .nbody h1 { font-size: 21px; } .nbody h2 { font-size: 18px; } .nbody h3, .nbody h4 { font-size: 16px; }
 .nbody a { color: var(--accent); } .nbody a.wl { text-decoration-style: dotted; } .nbody a.wl.miss { color: var(--fg2); text-decoration-style: dashed; }
@@ -39,7 +35,7 @@
 .nbody table { border-collapse: collapse; font-size: 13.5px; display: block; overflow-x: auto; } .nbody td, .nbody th { border: 1px solid var(--line); padding: 4px 6px; }
 .nbody hr { border: 0; border-top: 1px solid var(--line); margin: 14px 0; }
 .nbody li:has(> .tick), .nbody li:has(> p > .tick) { list-style: none; margin-left: -22px; }
-.tick { display: inline-grid; place-items: center; width: 40px; height: 40px; margin: -9px 0 -9px -9px; vertical-align: middle; cursor: pointer; }
+.tick { display: inline-grid; place-items: center; width: 44px; height: 44px; margin: -11px 0 -11px -11px; vertical-align: middle; cursor: pointer; }
 .tick input { appearance: none; -webkit-appearance: none; width: 22px; height: 22px; margin: 0; border: 1.5px solid var(--tick); border-radius: 7px; display: grid; place-items: center; cursor: pointer; }
 .tick input:checked { background: var(--accent); border-color: var(--accent); }
 .tick input:checked::after { content: ''; width: 10px; height: 5px; border-left: 2px solid var(--bg); border-bottom: 2px solid var(--bg); transform: translateY(-1px) rotate(-45deg); }
@@ -50,8 +46,8 @@
 .qbox { margin: 0 0 12px; padding: 8px 12px 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
 .qbox .qhead { font-size: 12.5px; color: var(--fg2); margin-bottom: 4px; } .qbox .qerr { color: var(--err); font-size: 14px; } .qbox .qempty, .qbox .qnone, .qbox .qval { color: var(--fg2); }
 .qbox ul { margin: 0; } .qbox ul.qtasks { padding-left: 0; list-style: none; } .qbox .qgroup { margin: 8px 0 2px; font-weight: 600; color: var(--fg2); font-size: 14px; }
-.qbox .qtask { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; margin: 0; min-height: 40px; }
-.qbox .qtick { display: inline-flex; align-items: center; gap: 10px; min-height: 40px; cursor: pointer; flex: 1 1 60%; }
+.qbox .qtask { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; margin: 0; min-height: 44px; }
+.qbox .qtick { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; flex: 1 1 60%; }
 .qbox .qtick input { appearance: none; -webkit-appearance: none; flex: none; width: 22px; height: 22px; margin: 0; border: 1.5px solid var(--tick); border-radius: 7px; display: grid; place-items: center; cursor: pointer; }
 .qbox .qtick input:checked { background: var(--accent); border-color: var(--accent); }
 .qbox .qtick input:checked::after { content: ''; width: 10px; height: 5px; border-left: 2px solid var(--bg); border-bottom: 2px solid var(--bg); transform: translateY(-1px) rotate(-45deg); }
@@ -63,16 +59,15 @@
 .npage { margin: 16px 0 4px; font-size: 13px; color: var(--fg2); font-weight: 600; }
 .ninfo { margin: 14px 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--fg2); font-size: 14.5px; }
 .ninfo b { display: block; color: var(--fg); margin-bottom: 4px; }
-.ninfo button { margin-top: 8px; min-height: 40px; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); font: inherit; font-size: 14px; }
+.ninfo button { margin-top: 8px; min-height: 44px; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); font: inherit; font-size: 14px; }
 .nout { display: inline-block; padding: 10px 0; }
 /* photos: taken from the box at the bottom, shown in the note, at full screen on a tap (--scrim: black in both themes) */
-#cam, #gal { width: 44px; height: 44px; flex: none; }
 .pup { display: flex; flex-direction: column; gap: 6px; padding: 8px 14px; border-top: 1px solid var(--line); background: var(--card); color: var(--fg2); font-size: 14px; }
 /* « Lire plus tard » : a link in the box of the Notes view, the page kept (POST /api/read-later) */
-.keep { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px 14px; border-top: 1px solid var(--line); background: var(--card); color: var(--fg2); font-size: 14px; }
+.keep { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0 0 10px; padding: 10px 14px; border-radius: var(--r-card); background: var(--card); color: var(--fg2); font-size: 14px; }
 .keep span { flex: 1 1 100%; }
 .keep #keepNote { margin-left: auto; }
-.keep button { min-height: 40px; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); font: inherit; font-size: 14px; }
+.keep button { min-height: 44px; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); font: inherit; font-size: 14px; }
 .keep #keepGo { border-color: var(--accent); background: var(--accent); color: var(--on-accent); font-weight: 600; }
 .keep button:disabled { opacity: .6; }
 .pup progress { width: 100%; height: 6px; appearance: none; -webkit-appearance: none; border: 0; border-radius: 3px; background: var(--line); overflow: hidden; accent-color: var(--accent); }

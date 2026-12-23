@@ -41,8 +41,7 @@ vout.onTrouble = (how) => { if (talk.isOpen()) talk.onTrouble(how); else toast(h
 function openVoice() {
   if (!talk.supported()) { toast('Le mode vocal a besoin de la reconnaissance de la parole : Chrome sur Android, Safari sur iPhone.', 5000); return; }
   if (talk.isOpen()) return;
-  closeMenu();
-  if (state.view !== 'chat') setView('chat'); else closeConvs();
+  goScreen('chat');
   vEl.hidden = false;
   openLayer('voice', closeVoice);
   talk.open();
@@ -57,7 +56,7 @@ function closeVoice() {
 $('#vorb').addEventListener('click', talk.tap);
 $('#vclose').addEventListener('click', closeVoice);
 $('#vhands').addEventListener('click', () => vHands(!hands));
-$('#vtype').addEventListener('click', () => { closeVoice(); if (state.view !== 'chat') setView('chat'); q.focus(); });
+$('#vtype').addEventListener('click', () => { closeVoice(); goScreen('chat'); q.focus(); });
 $('#vcardsGo').addEventListener('click', closeVoice);
 $('#talk').addEventListener('click', openVoice);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') talk.show(); else talk.hide(); });
