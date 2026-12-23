@@ -84,7 +84,7 @@ async function pendLoad() {
   pend.ready = true;
   if (!pendBox.hidden) pendDraw();
 }
-function pendOpen() {
+function openPending() {
   openPanel('pend', pendBox, pendClose);
   pend.kind = null; pend.touched = false;
   pendDraw();
@@ -119,5 +119,5 @@ function spendOpen() {
 }
 $('#spendClose').addEventListener('click', spendClose);
 day.addEventListener('click', (e) => {
-  if (e.target.closest('[data-spend-add]')) spendOpen(); else if (e.target.closest('[data-pend]')) pendOpen();
+  if (e.target.closest('[data-spend-add]')) spendOpen(); else if (e.target.closest('[data-pend]')) openPending();
 });
