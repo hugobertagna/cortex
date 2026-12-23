@@ -145,12 +145,14 @@
     const chips = [bank ? '' : chipBtn('date', f), card.owed || card.income ? '' : chipBtn('shared', f), `<button type="button" class="c-fact" data-sp-all aria-expanded="false">${icon('pen')}<span>Tout modifier</span></button>`].join('');
     return `${open}<h3 class="sp-q">${same ? esc(same.ask) : ask(card)}</h3>
       ${what}
+      ${bank && !bank.agenda?.near ? Bank.saidHtml(card, room) : ''}
       ${bank ? `<input type="hidden" name="amount" value="${esc(card.amount)}"><input type="hidden" name="date" value="${esc(card.date)}">` : ''}
       ${card.alert ? sayBox(esc(card.alert)) : ''}
       ${card.unsure ? sayBox('<b>Montant à vérifier.</b> Le mail ne dit pas clairement le total.') : ''}
       ${card.needsRead ? sayBox(`<b>Le montant est dans la facture PDF.</b>${data.canRead ? ' <button type="button" class="c-b" data-sp-read>Lire le montant dans la facture PDF</button>' : ' Tape-le ici.'}`) : ''}
       ${bank ? '' : `<div class="sp-grid" hidden><label class="sp-wide" data-f="amount" hidden>${card.owed ? 'Ta part (€)' : 'Montant (€)'}<input class="c-in" name="amount" type="number" step="0.01" min="0.01" inputmode="decimal" required value="${card.amount == null ? '' : esc(card.amount)}" placeholder="0,00"></label></div>`}
       ${bank ? Bank.proofHtml(card, data.readAt) + Bank.asksHtml(card) : ''}
+      ${bank?.agenda?.near ? Bank.saidHtml(card, room) : '' /* une question de l'agenda se voit sans défiler */}
       ${like.length || same?.main ? '' : cat}
       ${bank && !like.length ? Bank.partHtml(card) : ''}
       ${card.image && data.canPhoto ? `<label class="sp-check"><input class="c-ck" type="checkbox" name="photo" checked> Joindre la photo du reçu (${esc(card.image.name)})</label>` : ''}
@@ -190,6 +192,7 @@
       eventId: v('eventId') || null, note: v('note').trim(), shared, myShare: shared ? v('myShare') : null,
       sharedWith: shared ? v('sharedWith').trim() : '', photo: Boolean(form.elements.photo?.checked),
       ...(form.dataset.spOwed ? { owed: true } : {}),
+      ...(v('said').trim() ? { said: true } : {}), // expliquée pour cette fois : pas une habitude
       ...(form.dataset.hint && !form.received && (form.dataset.byPart || form.dataset.spIncome) ? { hint: form.dataset.hint } : {}), // le groupe qui donne sa part
       ...(form.received ? { received: { refs: form.received.refs, typed: form.received.typed || null, apart: form.received.apart } } : {}),
       anyway: [...form.querySelectorAll('[data-sp-same], [data-sp-taken]')].map((b) => b.dataset.spSame ?? b.dataset.spTaken), // « quand même » : les dépenses montrées, rien d'autre
@@ -304,6 +307,9 @@
         if (name === 'shared') { if (on && !form.elements.shared.checked) share(form, true); else if (!on && form.elements.myShare.value === '') share(form, false); }
         openField(form, name, on);
         refresh(form, data());
+      } else if (b.hasAttribute('data-bk-edit')) { // « C'était quoi ? » : le nom et la note, là où ils sont
+        openField(form, 'note', true, false);
+        openField(form, 'desc');
       } else if (b.hasAttribute('data-sp-all')) {
         const on = b.getAttribute('aria-expanded') !== 'true';
         for (const x of form.querySelectorAll('[data-f]')) openField(form, x.dataset.f, on || (x.dataset.f === 'amount' && !(Number(form.elements.amount.value) > 0)), false);
@@ -398,11 +404,13 @@
         if (!form.elements.sharedWith.value) form.elements.sharedWith.value = b.dataset.with;
         form.dataset.byPart = '1';
       } else if (form.dataset.byPart) { form.elements.shared.checked = false; form.elements.myShare.value = ''; delete form.dataset.byPart; } // l'essai d'avant n'est pas parti
+      if (it.card.from === 'bank') await said.settle(form);
       if (!check(form)) return false;
       const f = fields(form);
       b.textContent = 'Envoi…';
       try {
         const r = await h.post(base(it) + 'send', f);
+        said.forget(it.card.key);
         const photo = r.photo && r.photo !== 'ok' ? `, sans la photo du reçu (${r.photo})` : '';
         return done(it, r.already ? 'elle était déjà dans Mes Dépenses, rien n\'est parti deux fois' : it.card.income ? 'notée' : `ajoutée${photo}`, r.already ? 'Déjà là' : it.card.income ? 'Notée' : 'Ajoutée', null, { state: 'there', category: f.category });
       } catch (e) {
@@ -447,9 +455,10 @@
       }, { state: 'ignored', why });
     }
     // entre ses comptes : notée dans « Virements internes », que Mes Dépenses ne compte nulle part ; sans cette catégorie, mise de côté
-    function inside(it, ctx) {
+    async function inside(it, ctx) {
       if (!it.card.inside) return aside(it, 'inside', 'un virement entre tes comptes, rien n\'est parti');
       const form = ctx.el.querySelector('.sp-card');
+      await said.settle(form);
       const { category } = form.elements;
       const was = category.value;
       category.value = it.card.inside;
@@ -462,9 +471,10 @@
       const like = it.card.maybe.find((x) => String(x.id) === button.dataset.spSame);
       return done(it, 'déjà dans Mes Dépenses, rien n\'est parti', 'Déjà là', null, { state: 'there', category: like?.category });
     }
+    const said = Bank.sayer(box, h, (form) => refresh(form, dataOf(now)));
     const p = root.CortexPile.mount(box, {
       key: (it) => it.key, card: (it) => (it.change ? changeHtml(it.change) : cardHtml(it.card, dataOf(it))),
-      main, skip, acts: { same, both, inside, refund }, empty: h.empty, onShow: (it) => { now = it; say(); const form = box.querySelector('.sp-card'); if (it?.card && form) openStart(form, it.card); h.onShow?.(it); },
+      main, skip, acts: { same, both, inside, refund }, empty: h.empty, onShow: (it) => { now = it; say(); const form = box.querySelector('.sp-card'); if (it?.card && form) { openStart(form, it.card); said.restore(form, it.card); } h.onShow?.(it); },
     });
     box.prepend(help);
     function openStart(form, card) { if (!card.noForm && (card.amount == null || card.unsure)) openField(form, 'amount', true, false); }
