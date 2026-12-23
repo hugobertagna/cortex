@@ -72,7 +72,7 @@ const ops = () => [
     srv.bankBox.state = { v: 1, ready: false, marks: {}, links: {}, early: {} };
     Object.assign(srv.spending.state, { mails: {}, manual: {}, refused: {} });
     G.tricountCards.marks && Object.keys(G.tricountCards.marks).forEach((k) => delete G.tricountCards.marks[k]);
-    Object.assign(G, { state: { v: 1, groups: [], dismissed: {} }, before: null, soon: null });
+    Object.assign(G, { state: { v: 1, groups: [], dismissed: {}, ties: { yes: {}, no: {} } }, tieBefore: null, before: null, soon: null });
     await srv.spending._remote(true);
   };
 
@@ -368,6 +368,35 @@ const ops = () => [
     await press('Les copains', '.c-chip');
     await $('.gp-ls').waitFor();
     await fits('120 lignes');
+
+    // ---- « Virements » : relié seul avec sa raison, écarté, annulé ; une question répondue
+    lists.push(list('T5', `Coloc ${EVIL}`, [back('v1', 9, 31.2, 'u0'), back('v2', 8, 44, 'u1'), { ...back('v3', 4, 17.32, 'moi'), shares: { u2: 17.32 } }]));
+    bank.list.push(
+      { ref: 'o1', label: 'VIREMENT DE ANA INVENTEE', amount: 31.2, bookedOn: ymd(7), paidOn: null }, { ref: 'o2', label: 'VIR INST RECU', amount: 44, bookedOn: ymd(7), paidOn: null },
+      { ref: 'o3', label: 'VIR INST RECU', amount: 44, bookedOn: ymd(5), paidOn: null }, { ref: 'o4', label: 'VIREMENT VERS CHLOE', amount: -18, bookedOn: ymd(3), paidOn: null });
+    await page.evaluate((p) => (p ? mGroups : openGroups)(document.getElementById('gpHost'), { id: 'aucun' }), phone);
+    await $('.gp-row').filter({ hasText: 'Virements' }).click();
+    await $('.gp-lines').waitFor();
+    t = await text();
+    assert.match(t, /Question 1 sur 2/);
+    assert.match(t, /Ana t'a rendu[\s\S]*Même montant, 2 jours après, à son nom/);
+    await fits('virements');
+    await shot('16-virements');
+    await press('Ce n\'est pas ça');
+    assert(!/Ana t'a rendu/.test(await text()));
+    await press('Annuler');
+    assert.match(await text(), /Ana t'a rendu/);
+    assert.match(await text(), /Tu as rendu 17,32 € à Chloé[\s\S]*18 €[\s\S]*sans doute arrondi/);
+    await press('Oui', '.gp-ask button');
+    assert.match(await text(), /Rendu à Chloé[\s\S]*Tu l'as confirmé/);
+    assert.match(await text(), /Bilal t'a rendu 44 €[\s\S]*C'est lequel/);
+    await press('Aucun', '.gp-ask button');
+    assert.strictEqual(await $('.gp-ask').count(), 0);
+    if (phone) await page.goBack(); else await press('Groupes');
+    await $('.gp-row').filter({ hasText: 'Virements' }).waitFor();
+    assert.match(await text(), /2 reliés à tes Tricounts/);
+    assert.strictEqual(await page.evaluate(() => window.piege), undefined);
+    assert.deepStrictEqual(errors, [], who);
     assert.deepStrictEqual(errors, [], who);
     await ctx.close();
   }

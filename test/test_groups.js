@@ -7,6 +7,7 @@ const path = require('path');
 const assert = require('assert');
 const [repo, scratch] = require('./env').args;
 const { compute, split, gap, merge, hintOf, ideasOf, viewOf, Groups, sendId } = require(repo + '/lib/groups');
+const { tie } = require(repo + '/lib/group-links');
 const { idOf } = require(repo + '/lib/tricount-cards');
 const { typedRef } = require(repo + '/lib/spending');
 const { fakeApp, WRITE } = require('./fakes/mes-depenses');
@@ -268,6 +269,69 @@ function word() {
   eq(compute(all, { expenses: sent }).budget.alerts.map((a) => [a.kind, a.amount]), [['twice', 20000]]);
 }
 
+function transfers() {
+  const T = (entries, names = NAMES) => list('T1', 'Coloc', entries, names);
+  const got = (uuid, date, amount, u = 'u0') => ({ uuid, date, desc: 'Remb', kind: 'refund', coherent: false, amount, payer: u, shares: { moi: amount } });
+  const gave = (uuid, date, amount, u = 'u0') => ({ uuid, date, desc: 'Remb', kind: 'refund', coherent: false, amount, payer: 'moi', shares: { [u]: amount } });
+  const buy = (uuid, date, amount, desc = 'Courses') => ({ uuid, date, desc, amount, payer: 'moi', shares: even(amount) });
+  const run = (entries, ops, more = {}) => tie({ lists: [T(entries)], ops, ...more });
+  const seen = (r) => r.links.map((t) => [t.money.id, t.lines.map((l) => l.key).join('+'), t.by]);
+  const kinds = (r) => r.asks.map((a) => [a.kind, a.choices.map((c) => c.v)]);
+
+  // exact et sans rival : relié, avec sa raison ; le prénom manque parfois
+  let r = run([got('a', '2026-05-10', 20.01)], [op('v', 'VIR INST RECU 0042', 20, '2026-05-16')]);
+  eq([seen(r), r.asks, r.links[0].why], [[['b:v', 't:T1:a', 'auto']], [], 'Même montant, 6 jours après, un seul possible']);
+  eq(seen(run([gave('a', '2026-05-10', 20)], [op('v', 'VIREMENT VERS ANA', -20, '2026-05-08')])), [['b:v', 't:T1:a', 'auto']]);
+  for (const [date, amount, label] of [['2026-05-05', 20, 'VIREMENT DE ANA'], ['2026-06-01', 20, 'VIREMENT DE ANA'], ['2026-05-10', -20, 'VIREMENT VERS ANA'], ['2026-05-10', 20.03, 'VIREMENT DE ANA'], ['2026-05-10', 20, 'VIREMENT DE BILAL'], ['2026-05-10', 20, 'REMBOURSEMENT MAGASIN']]) {
+    r = run([got('a', '2026-05-10', 20)], [op('v', label, amount, date)]);
+    eq([r.links, r.asks], [[], []], `${date} ${amount} ${label}`);
+  }
+  // deux virements ou deux lignes possibles : le prénom départage, sinon une question
+  const two = [op('v', 'VIREMENT RECU', 20, '2026-05-11'), op('x', 'VIREMENT RECU', 20, '2026-05-14')];
+  r = run([got('a', '2026-05-10', 20)], two);
+  eq([seen(r), kinds(r)], [[], [['line', ['b:v', 'b:x', 'no']]]]);
+  eq(seen(run([got('a', '2026-05-10', 20)], [two[0], op('x', 'VIREMENT DE ANA', 20, '2026-05-14')])), [['b:x', 't:T1:a', 'auto']]);
+  r = run([got('a', '2026-05-10', 20), got('b', '2026-05-11', 20, 'u1')], [op('v', 'VIREMENT DE BILAL', 20, '2026-05-12')]);
+  eq([seen(r), r.asks], [[['b:v', 't:T1:b', 'auto']], []], 'jamais à Ana');
+  // réponses : oui, non, et « ce n'est pas ça »
+  eq(seen(run([got('a', '2026-05-10', 20)], two, { said: { yes: { 'b:x': ['t:T1:a'] }, no: {} } })), [['b:x', 't:T1:a', 'you']]);
+  eq(seen(run([got('a', '2026-05-10', 20)], two, { said: { yes: {}, no: { 'b:v|t:T1:a': 1 } } })), [['b:x', 't:T1:a', 'auto']]);
+  r = run([got('a', '2026-05-10', 20)], two, { said: { yes: { 'b:parti': ['t:T1:a'] }, no: {} } });
+  eq([r.links, r.asks], [[], []], 'une réponse dont le virement est sorti de la liste vaut toujours');
+  // arrondi au-dessus : demandé, jamais relié seul
+  for (const [amount, date, n] of [[18, '2026-05-12', 1], [17.5, '2026-05-10', 1], [18, '2026-05-15', 0], [17.6, '2026-05-10', 0], [19, '2026-05-10', 0], [17, '2026-05-10', 0]]) {
+    r = run([gave('a', '2026-05-10', 17.32)], [op('v', 'VIREMENT VERS ANA', -amount, date)]);
+    eq([r.links.length, r.asks.length], [0, n], `${amount} ${date}`);
+  }
+  // groupé : une somme de plusieurs lignes, même éloignées
+  const many = [gave('a', '2026-02-10', 12.4), gave('b', '2026-04-02', 30), gave('c', '2026-05-09', 7.6), gave('d', '2026-05-09', 50, 'u1')];
+  r = run(many, [op('v', 'VIREMENT VERS ANA', -50, '2026-05-20')]);
+  eq([seen(r), r.asks.map((a) => [a.kind, a.lines.map((l) => l.key)])], [[], [['bundle', ['t:T1:c', 't:T1:b', 't:T1:a']]]]);
+  eq(r.asks[0].choices[0].does, [['yes', 'b:v', ['t:T1:c', 't:T1:b', 't:T1:a']]]);
+  eq(run(many, [op('v', 'VIREMENT VERS ANA', -50, '2026-05-20')], { said: { yes: {}, no: { 'b:v|t:T1:c+t:T1:b+t:T1:a': 1 } } }).asks, []);
+  // un achat payé par moi ; sans débit : rien n'est dit
+  r = run([buy('a', '2026-05-10', 45), buy('b', '2026-05-12', 80)], [op('v', 'ACHAT CB MARCHE', -45, '2026-05-20')]);
+  eq([seen(r), r.asks], [[['b:v', 't:T1:a', 'auto']], []]);
+  eq(seen(run([buy('a', '2026-05-10', 45, 'Port du lac')], [op('v', 'ACHAT CB X', -45, '2026-05-10'), op('w', 'ACHAT CB PORT SUD', -45, '2026-05-12')])), [['b:w', 't:T1:a', 'auto']]);
+  eq(run([buy('a', '2026-05-10', 45)], [op('v', 'ACHAT CB MARCHE', -45, '2026-05-21')]).links, []);
+  eq(run([buy('a', '2026-05-10', 45)], [op('v', 'ACHAT CB MARCHE', -45, '2026-05-10')], { busy: new Set(['b:v']) }).links, []);
+  // plus vieux que la banque : Mes Dépenses ; le même argent aux deux endroits, une fois ; jamais ce que Cortex a noté depuis la carte
+  const bank = [op('v', 'VIREMENT DE ANA', 20, '2026-05-12')];
+  const e = [spend('E1', 'Virement Ana', 20, '2026-05-09', { category: 'Revenus' }), spend('E2', 'Marché', 45, '2026-03-03'), spend('E3', 'Lac', 60, '2026-03-05', { note: `réf. cortex ${typedRef(idOf('T1:c'))}` })];
+  r = run([got('a', '2026-05-10', 20), buy('b', '2026-03-02', 45), buy('c', '2026-03-05', 60)], bank, { expenses: e });
+  eq([seen(r), r.asks], [[['b:v', 't:T1:a', 'auto'], ['e:E2', 't:T1:b', 'auto']], []]);
+  eq(run([got('a', '2026-05-10', 20)], null, { expenses: e, blind: true }), { blind: true, links: [], asks: [] });
+  // dans un groupe : dit sur la ligne, et l'opération n'est plus demandée
+  const lists = [T([buy('p', '2026-05-01', 100), got('a', '2026-05-10', 20)])];
+  const ops = [op('v', 'VIR INST RECU', 20, '2026-05-12')];
+  const v = compute(group({ lists: { T1: { all: true, keys: [] } } }), { lists, ops, ties: tie({ lists, ops }) });
+  eq([rest(v, 'Ana'), v.moves[0].echo, v.asks], [0, 'b:v', []]);
+  // vite, même avec beaucoup de lignes
+  const t0 = Date.now();
+  run(Array.from({ length: 400 }, (_, i) => gave('g' + i, `2026-0${1 + (i % 9)}-1${i % 9}`, 5 + (i % 37), 'u' + (i % 4))), Array.from({ length: 1500 }, (_, i) => op('o' + i, `VIREMENT VERS ${NAMES[i % 4]}`, -(20 + (i % 61)), `2026-0${1 + (i % 9)}-2${i % 9}`)));
+  assert(Date.now() - t0 < 1500, `${Date.now() - t0} ms`);
+}
+
 function ideas() {
   const now = Date.parse('2026-08-01T10:00:00');
   const trip = list('T1', 'Vacances au lac', [{ uuid: 'a', date: '2026-07-01', desc: 'Port', amount: 100, payer: 'moi', shares: even(100) }]);
@@ -437,6 +501,20 @@ async function kept() {
   o = await G.save(o.id, { archived: true });
   eq([o.archived, (await G.list()).groups.find((x) => x.id === o.id).done], [true, true]);
 
+  // « Virements » : relié, écarté, annulé ; rien que des références sur le disque
+  lists.push(list('T8', 'Vélo', [{ uuid: 'r', date: '2026-12-18', desc: 'Remb', kind: 'refund', coherent: false, amount: 33.5, payer: 'u0', shares: { moi: 33.5 } }]));
+  bank.list.push(op('velo', 'VIREMENT LIBELLE-SECRET', 33.5, '2026-12-19'));
+  const mine = (t) => t.links.filter((x) => x.money.id === 'b:velo').length;
+  let t = await G.ties();
+  eq([mine(t), t.undo], [1, false]);
+  assert(!JSON.stringify(t).includes('"does"'));
+  t = await G.tied({ not: 'b:velo' });
+  eq([mine(t), t.undo], [0, true]);
+  await assert.rejects(G.tied({ not: 'b:velo' }), (x) => x.status === 409);
+  await assert.rejects(G.tied({ ask: 'line:x', choice: 'yes' }), (x) => x.status === 409);
+  assert(!/LIBELLE-SECRET/i.test(await secrets.unprotect(fs.readFileSync(G.file, 'utf8'))));
+  eq([mine(await open().ties()), mine(await G.tied({ undo: true }))], [0, 1]);
+
   // supprimer, puis annuler
   await G.remove(id);
   await assert.rejects(G.one(id), (e) => e.status === 404);
@@ -447,7 +525,7 @@ async function kept() {
 }
 
 (async () => {
-  shares(); deposit(); tricounts(); sameCost(); refunds(); budget(); hints(); word(); ideas();
+  shares(); deposit(); tricounts(); sameCost(); refunds(); budget(); hints(); word(); transfers(); ideas();
   assert.strictEqual(sendId({ id: 'g' }, 'n').length, 44);
   await kept();
   console.log('groupes : parts, acompte, doublons, budget, choix gardés OK');

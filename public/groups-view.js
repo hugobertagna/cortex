@@ -53,10 +53,12 @@
       <div class="gp-acts">${btn('idea', 'Créer ce groupe', d.groups.length ? '' : 'main', ` data-id="${esc(i.id)}"`)}${btn('dismiss', 'Pas celui-là', 'text', ` data-id="${esc(i.id)}"`)}</div></div>`).join('');
     const lost = d.lists.filter((l) => !l.me).map(whoAreYou).join('');
     const gone = d.gone ? `<div class="c-say gp-gone" role="status">${icon('trash')}<div class="c-grow">« ${esc(d.gone.name)} » est supprimé.</div>${btn('undo', 'Annuler', '', ` data-id="${esc(d.gone.id)}"`)}</div>` : '';
+    const t = d.ties || { links: 0, asks: 0 };
+    const ties = t.links || t.asks ? `<div class="c-tile gp-rows"><button type="button" class="gp-row" data-gp="ties"><span class="gp-av gp-tie" aria-hidden="true">${icon('link')}</span><span class="c-grow"><b>Virements</b><small>${[t.links ? `${many(t.links, 'relié')} à tes Tricounts` : '', t.asks ? `${t.asks} à confirmer, si tu veux` : ''].filter(Boolean).join(', ')}</small></span></button></div>` : '';
     const fresh = btn('new', `${icon('plus')}Nouveau groupe`, d.groups.length || !d.ideas.length ? 'main' : '');
     const none = !rows ? `<div class="c-void"><b>Un projet à plusieurs ?</b><p>Des vacances, une coloc, un cadeau : vois ta part, qui t'a remboursé et ce qu'on te doit encore.</p>${fresh}</div>` : '';
     return `<div class="gp gp-list">${gone}${rows ? `<div class="gp-bar"><h2 class="gp-h" tabindex="-1">${many(d.groups.length, 'groupe')}</h2>${fresh}</div>${open ? `<div class="c-tile gp-rows">${open}</div>` : ''}${done.length ? `<details class="gp-add" data-k="done"><summary>${icon('check')}Réglés ou rangés (${done.length})</summary><div class="c-tile gp-rows">${done.map(row).join('')}</div></details>` : ''}` : ''}${lost}
-      ${ideas ? `<h3 class="gp-h3">${rows ? 'Un autre groupe ?' : 'Tout prêt, trouvé dans tes Tricounts'}</h3><div class="gp-ideas">${ideas}</div>` : ''}${none}</div>`;
+      ${ideas ? `<h3 class="gp-h3">${rows ? 'Un autre groupe ?' : 'Tout prêt, trouvé dans tes Tricounts'}</h3><div class="gp-ideas">${ideas}</div>` : ''}${none}${ties}</div>`;
   }
 
   // ---------- un groupe ----------
@@ -94,6 +96,19 @@
         <div class="gp-two">${amountField('Montant payé (€)', '', ' required')}${dateField()}</div>${formEnd('Noter')}</form></details>`;
   }
   const othersHtml = (v) => (v.others.length ? `<details class="gp-add" data-k="others"><summary>${icon('user')}Payé par les autres (${v.others.length})</summary><div class="c-page">${v.others.map((o) => `<div class="c-ln gp-pay"><span class="w">${esc(short(o.date))}</span><span class="t"><b>${esc(o.label)}</b><small>Payé par ${esc(o.by)}. Ta part : ${esc(eur(o.share))}</small></span><span class="gp-end">${num(o.amount)}</span></div>`).join('')}</div></details>` : '');
+
+  // ---------- « Virements » : ce qui est relié entre le compte et les Tricounts ----------
+  function tiesHtml(t) {
+    const what = (l) => (l.kind === 'buy' ? l.label : l.out ? `Rendu à ${l.name || 'quelqu\'un'}` : `${l.name || 'Quelqu\'un'} t'a rendu`);
+    const row = (x) => `<div class="c-ln gp-pay"><span class="w">${esc(short(x.money.date))}</span><span class="t"><b>${esc([...new Set(x.lines.map(what))].join(', '))}</b><small>${esc(x.money.name)}${x.money.bank ? '' : ', dans Mes Dépenses'}</small><small>${esc([...new Set(x.lines.map((l) => `« ${l.list} »`))].join(', '))}${x.lines.length > 1 ? `, ${x.lines.length} lignes` : ''}</small><small class="gp-ok">${icon('check')}${esc(x.why)}</small><button type="button" class="gp-not" data-gp="untie" data-id="${esc(x.money.id)}" aria-label="Ce n'est pas ça : ${esc(what(x.lines[0]))}, ${esc(eur(x.money.amount))}">Ce n'est pas ça</button></span><span class="gp-end">${num(x.money.amount)}</span></div>`;
+    const top = t.links.slice(0, 20);
+    const more = t.links.slice(20);
+    const page = (list) => `<div class="c-page">${list.map(row).join('')}</div>`;
+    return `<div class="gp gp-lines"><div class="gp-bar">${btn('back', `${icon('left')}Groupes`, 'text')}<span class="c-grow"></span>${t.undo ? btn('unties', `${icon('undo')}Annuler`, 'text', ' title="Défaire le dernier geste"') : ''}</div>
+      ${t.blind ? say(t.bank === 'locked' ? 'Ta banque est verrouillée : déverrouille-la dans Réglages pour voir tes virements.' : 'Ta banque ne se lit pas pour l\'instant.') : ''}${askHtml(t, 'tie')}
+      <section class="c-tile gp-tile"><h2 class="gp-h" tabindex="-1">Reliés à tes Tricounts</h2>${top.length ? page(top) : `<p class="gp-none">${t.blind ? 'Rien à montrer.' : 'Rien pour l\'instant.'}</p>`}
+      ${more.length ? `<details class="gp-add" data-k="older"><summary>${icon('down')}${more.length} plus anciens</summary>${page(more)}</details>` : ''}<p class="gp-small">Pour t'y retrouver seulement : rien n'est écrit dans Tricount ni dans Mes Dépenses.</p></section></div>`;
+  }
 
   // ---------- choisir un paiement sur le compte ----------
   const debitRows = (d, picked, act) => `${d.rows.map((o) => `<button type="button" class="gp-row gp-debit" data-gp="${act}" data-ref="${esc(o.ref)}"${picked ? ` aria-pressed="${Boolean(picked[o.ref])}"` : ''}><span class="c-grow"><b>${esc(o.name)}</b><small>${esc(full(o.date))}</small></span>${num(o.amount)}${picked ? `<span class="gp-tick" aria-hidden="true">${icon('check')}</span>` : ''}</button>`).join('') || `<p class="gp-none">${d.blind ? 'Ta banque ne se lit pas pour l\'instant.' : 'Aucun paiement trouvé.'}</p>`}${d.more ? '<p class="gp-small">Il y en a d\'autres : cherche un nom ou un montant.</p>' : ''}`;
@@ -133,12 +148,12 @@
     return `${alerts}${box}${ui.send ? sendHtml(v) : btn('send', b.counted ? `Ajouter le reste de ma part, ${esc(eur(b.left))}` : 'Ajouter ma part à mes dépenses', 'main gp-go')}`;
   }
 
-  function askHtml(v) {
+  function askHtml(v, act = 'answer') {
     const a = v.asks[0];
     if (!a) return '';
     return `<section class="gp-ask c-tile" aria-label="Question"><p class="gp-count">${v.asks.length > 1 ? `Question 1 sur ${v.asks.length}` : 'Une question'}</p><p class="gp-q">${esc(a.text)}</p>
       ${a.note ? `<p class="gp-note">${esc(a.note)}</p>` : ''}${a.items ? `<ul>${a.items.map((i) => `<li><b>${esc(i.name)}</b> ${num(i.amount)}<small>${esc(i.sub)}</small></li>`).join('')}</ul>` : ''}
-      <div class="gp-acts">${a.choices.map((c, i) => btn('answer', esc(c.label), i === 0 && a.choices.length < 4 && a.kind !== 'who' ? 'gp-yes' : '', ` data-ask="${esc(a.id)}" data-v="${esc(c.v)}"`)).join('')}</div>${a.why ? `<p class="gp-small">${esc(a.why)}</p>` : ''}</section>`;
+      <div class="gp-acts">${a.choices.map((c, i) => btn(act, esc(c.label), i === 0 && a.choices.length < 4 && a.kind !== 'who' && c.label.startsWith('Oui') ? 'gp-yes' : '', ` data-ask="${esc(a.id)}" data-v="${esc(c.v)}"`)).join('')}</div>${a.why ? `<p class="gp-small">${esc(a.why)}</p>` : ''}</section>`;
   }
 
   function blindText(v) {
@@ -237,7 +252,7 @@
   function mount(el, host) {
     const st = { view: 'list', id: null, d: null, v: null, l: null, draft: null, send: false, seq: 0, busy: false, dirty: false, late: false };
     const $ = (s) => el.querySelector(s);
-    const html = () => ({ list: () => listHtml(st.d), one: () => groupHtml(st.v, { send: st.send, prefs: Boolean(host.prefs) }), new: () => newHtml(st.draft, st.d), edit: () => editHtml(st.v, st.d), lines: () => linesHtml(st.l, st.v.name), bank: () => bankHtml(st.v, st.debits, st.q) }[st.view]());
+    const html = () => ({ list: () => listHtml(st.d), one: () => groupHtml(st.v, { send: st.send, prefs: Boolean(host.prefs) }), new: () => newHtml(st.draft, st.d), edit: () => editHtml(st.v, st.d), lines: () => linesHtml(st.l, st.v.name), bank: () => bankHtml(st.v, st.debits, st.q), ties: () => tiesHtml(st.t) }[st.view]());
     function draw({ focus = false } = {}) {
       const open = [...el.querySelectorAll('details[data-k][open]')].map((x) => x.dataset.k);
       const shut = [...el.querySelectorAll('details[data-k]:not([open])')].map((x) => x.dataset.k);
@@ -254,9 +269,9 @@
     async function load({ focus = false } = {}) {
       const seq = ++st.seq;
       try {
-        const [d, v] = await Promise.all([host.get('/api/groups'), st.id && st.view !== 'list' && st.view !== 'new' ? host.get('/api/groups/one?id=' + encodeURIComponent(st.id)) : null]);
+        const [d, v, t] = await Promise.all([host.get('/api/groups'), st.id && st.view !== 'list' && st.view !== 'new' ? host.get('/api/groups/one?id=' + encodeURIComponent(st.id)) : null, st.view === 'ties' ? host.get('/api/groups/transfers') : null]);
         if (seq !== st.seq) return;
-        Object.assign(st, { d, v });
+        Object.assign(st, { d, v, t });
         draw({ focus });
       } catch (e) {
         if (seq !== st.seq) return;
@@ -277,7 +292,7 @@
       if (!st.d || !el.isConnected) return;
       if (st.busy || st.dirty || st.send || ['new', 'edit', 'lines', 'bank'].includes(st.view)) { st.late = true; return; }
       clearTimeout(changed.t);
-      changed.t = setTimeout(() => { if (!st.busy && !st.dirty && !st.send && ['one', 'list'].includes(st.view)) load(); }, 250);
+      changed.t = setTimeout(() => { if (!st.busy && !st.dirty && !st.send && ['one', 'list', 'ties'].includes(st.view)) load(); }, 250);
     }
     const errorAt = (form, text) => { const p = form?.querySelector('.gp-err'); if (p) p.textContent = text; else host.toast(text); };
     async function act(run, form = null) {
@@ -302,9 +317,15 @@
     const post = (what, body) => host.post('/api/groups/' + what, body);
     const mine = async (what, body, { focus = false } = {}) => { st.v = await post(what, { id: st.id, ...body }); st.view = 'one'; draw({ focus }); };
 
+    const tied = (body) => act(async () => { st.t = await post('transfers', body); draw(); if (body.undo) host.toast('Annulé.'); });
+
     const clicks = {
       open: (b) => open(b.dataset.id), back: () => open(null), again: () => load(), toone: () => { go('one'); load(); },
       prefs: () => host.prefs(),
+      ties: () => act(async () => { const t = await host.get('/api/groups/transfers'); st.id = null; go('ties', { t }); }),
+      tie: (b) => tied({ ask: b.dataset.ask, choice: b.dataset.v }),
+      untie: (b) => tied({ not: b.dataset.id }),
+      unties: () => tied({ undo: true }),
       new: () => go('new', { draft: { step: 'name', name: '', lists: {}, people: [], total: '', ops: {}, q: '', debits: null } }),
       idea: (b) => act(async () => { const v = await post('new', { idea: b.dataset.id }); go('one', { v, id: v.id }); }),
       dismiss: (b) => act(async () => { await post('dismiss', { idea: b.dataset.id }); st.busy = false; await load(); }),

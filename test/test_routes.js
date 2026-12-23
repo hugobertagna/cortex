@@ -159,6 +159,8 @@ const REFUSED = [
   ['GET', '/api/groups/one?id=x', null, "Seul l'utilisateur regarde et règle ses groupes."],
   ['GET', '/api/groups/lines?id=x&list=y', null, "Seul l'utilisateur regarde et règle ses groupes."],
   ['POST', '/api/groups/new', { name: '' }, "Seul l'utilisateur regarde et règle ses groupes."],
+  ['GET', '/api/groups/transfers', null, "Seul l'utilisateur regarde et règle ses groupes."],
+  ['POST', '/api/groups/transfers', { undo: true }, "Seul l'utilisateur regarde et règle ses groupes."],
   ['GET', '/api/groups/debits', null, "Seul l'utilisateur regarde et règle ses groupes."],
   ['POST', '/api/groups/link', { id: 'x' }, "Seul l'utilisateur regarde et règle ses groupes."],
   ['POST', '/api/groups/settled', { id: 'x' }, "Seul l'utilisateur regarde et règle ses groupes."],
