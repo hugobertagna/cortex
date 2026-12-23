@@ -407,7 +407,7 @@ const eml = ({ from, to = 'moi@gmail.com', cc, subject, date, id, text }) => Buf
     assert.ok((await subjects()).includes('Note de partiel'));
     await page.click('[data-ma="more"]');
     const items = await page.$$eval('#frameMenu [role="menuitem"] b:first-child', (l) => l.map((x) => x.textContent));
-    assert.deepStrictEqual(items, ['Ouvrir à côté', 'Voir le texte d\'origine'], 'ni tous, ni transférer, ni ranger : l\'Outlook du PC ne le fait pas');
+    assert.deepStrictEqual(items, ['Transférer', 'Ouvrir à côté', 'Voir le texte d\'origine'], 'ni tous, ni ranger : l\'Outlook du PC ne le fait pas ; transférer dit pourquoi (test_mail_forward)');
     await page.keyboard.press('Escape');
     // et sa réponse attend le PC
     await start(idOf('Note de partiel'), 'Merci');

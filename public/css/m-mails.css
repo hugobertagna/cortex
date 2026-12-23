@@ -39,6 +39,9 @@
 .rscr > #rBody { flex: 1 0 200px; width: 100%; margin: 0; padding: 16px 18px; border: 0; border-top: 1px solid var(--st-line); border-radius: 0; background: none; color: var(--fg); font: 17px/1.55 var(--sans); resize: none; }
 #rBody:focus-visible { outline: none; box-shadow: inset 0 2px 0 var(--accent); /* un trait au-dessus du texte, pas un cadre */ } #rBody::placeholder, #rAsk::placeholder { color: var(--muted); opacity: 1; } #rBody:read-only { color: var(--fg2); }
 .rpad { padding: 0 14px 10px; } .rpad:empty { display: none; } .rpad .c-say { font-size: 15px; } .known { cursor: pointer; } .known b { overflow-wrap: anywhere; } .known .c-ck { width: 26px; height: 26px; margin: 2px 0; }
+#rParts .fw-row { min-height: 48px; font-size: 15.5px; } #rParts legend, #rParts small, #rParts .fw-note { font-size: 14px; } #rParts .c-ck { width: 26px; height: 26px; }
+.stuck :is(#rToLine, #rFields, #rBody, .rlow, .askb, .foot, #rMic, #rAttach) { display: none; } .stuck #rSay { padding-top: 16px; }
+.fwd .rscr > #rBody { flex-basis: 96px; } /* la liste de ce qui part reste à l'écran */
 #rFiles .c-chip { min-height: 44px; font-size: 15px; } .rlow { display: flex; padding: 0 8px 6px; } .rlow .c-b { min-height: 44px; font-size: 15px; }
 .askb { display: flex; align-items: center; gap: 4px; margin: 0 12px 12px; padding: 4px 4px 4px 14px; border-radius: 18px; background: var(--st-well); } .askb > .i { color: var(--accent); }
 .askb:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; } #rAsk { flex: 1; min-width: 0; min-height: 46px; border: 0; background: none; color: var(--fg); font: inherit; outline: none; /* le contour est celui de .askb */ }
