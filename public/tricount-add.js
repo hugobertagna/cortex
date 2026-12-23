@@ -1,7 +1,10 @@
 // « Ajouter au Tricount » : une dépense qu'il a payée, écrite dans un de ses tricounts au clic (POST /api/tricount/write,
 // lib/tricount-write.js). La même fenêtre sur le PC (public/app/tricount.js) et le téléphone (public/m/tricount.js) ; styles
-// dans public/css/tricount.css. Partagé avec le serveur et les tests par require : split, fold, lastOf.
-// - Ouverte par tout bouton [data-tri-add="bank:<réf>" | "spend:<id>" | "due:<clé>"] ; `button(from)` le dessine.
+// dans public/css/tricount.css. Partagé avec le serveur et les tests par require : split, fold, lastOf, ratio, readPart, readCents.
+// - Ouverte par tout bouton [data-tri-add="bank:<réf>" | "spend:<id>" | "due:<clé>"] ; `button(from)` le dessine. Déjà ajoutée :
+//   `spot` montre à sa place « Dans « … » », « Voir » et « Annuler l'ajout » ([data-tri-undo]).
+// - Pour qui : parts égales, en parts (1, 2, ½) ou en montants, qui doivent tomber juste au centime. Ce que l'écran montre part
+//   tel quel (`shares`, en centimes), et ce que Tricount a gardé est comparé part par part.
 // - Remplie d'après la dernière dépense du même nom dans ce tricount ; un résumé, puis un seul bouton. Entrée n'envoie jamais.
 // - Une ligne qui ressemble est montrée d'abord. « Annuler » retire la ligne ajoutée, et elle seule.
 // - Titres et noms viennent d'autres personnes : toujours échappés.
@@ -20,7 +23,34 @@
   }
   /** La dernière dépense de ce nom (names : la plus récente d'abord) */
   const lastOf = (names, desc) => { const f = fold(desc); return (f && names.find((n) => fold(n.desc) === f)) || null; };
-  if (typeof module === 'object' && module.exports) { module.exports = { split, fold, lastOf }; return; }
+  /** Des centimes → les parts entières les plus simples qui les redonnent (6 € et 3 € → 2 et 1), 12 parts au plus ; sinon null */
+  function ratio(shares) {
+    const who = Object.keys(shares).filter((u) => shares[u] > 0);
+    const total = who.reduce((n, u) => n + shares[u], 0);
+    for (let n = who.length; n <= 12; n++) {
+      const w = Object.fromEntries(who.map((u) => [u, Math.round((shares[u] / total) * n)]));
+      if (who.every((u) => w[u] > 0 && Math.abs((total * w[u]) / n - shares[u]) < 1) && who.reduce((s, u) => s + w[u], 0) === n) return w;
+    }
+    return null;
+  }
+  const HALF = { '½': 0.5, '¼': 0.25, '¾': 0.75, '⅓': 1 / 3, '⅔': 2 / 3 };
+  /** « 1 », « 1,5 », « ½ », « 1½ », « 1/2 » → un nombre ; vide = 0 ; null : illisible */
+  function readPart(v) {
+    const t = String(v ?? '').replace(/\s/g, '');
+    if (!t) return 0;
+    const m = /^(\d{0,3})([½¼¾⅓⅔])$/.exec(t);
+    if (m) return Number(m[1] || 0) + HALF[m[2]];
+    const f = /^(\d{1,3})\/(\d{1,3})$/.exec(t);
+    if (f) return Number(f[2]) ? Number(f[1]) / Number(f[2]) : null;
+    return /^\d{1,3}(?:[.,]\d{1,3})?$/.test(t) ? Number(t.replace(',', '.')) : null;
+  }
+  /** « 6 », « 6,50 € » → des centimes ; vide = 0 ; null : illisible */
+  function readCents(v) {
+    const t = String(v ?? '').replace(/[\s\u00a0\u202f€]/g, '');
+    if (!t) return 0;
+    return /^\d{1,7}(?:[.,]\d{1,2})?$/.test(t) ? Math.round(Number(t.replace(',', '.')) * 100) : null;
+  }
+  if (typeof module === 'object' && module.exports) { module.exports = { split, fold, lastOf, ratio, readPart, readCents }; return; }
 
   const { esc, euro } = root.CortexSpending;
   const { icon } = root.CortexIcons;
@@ -31,7 +61,15 @@
   const say = (html, ico = 'warn', cls = 'bad') => `<div class="c-say ${cls}">${icon(ico)}<div class="c-grow">${html}</div></div>`;
   const even = (shares) => { const v = Object.values(shares); return Math.max(...v) - Math.min(...v) <= 1; };
 
-  const button = (from) => `<button type="button" class="c-b text ta-open" data-tri-add="${esc(from)}">${icon('plus')}Ajouter au Tricount</button>`;
+  const button = (from) => `<button type="button" class="c-b text ta-open" data-tri-add="${esc(from)}" data-k="tri">${icon('plus')}Ajouter au Tricount</button>`;
+  /** Sur la fiche d'une dépense : le bouton (can), ou où elle est déjà. places : `tricount` de la liste (`places` du serveur) ;
+   *  spent : sa dépense de Mes Dépenses, si l'on part d'une opération de la banque */
+  function spot(places, from, can = true, spent = null) {
+    const of = (k) => (Object.hasOwn(places.lines, k) ? places.lines[k] : []);
+    const lines = [...new Map([...of(from), ...(spent ? of('spend:' + spent) : [])].map((x) => [x.uuid, x])).values()];
+    if (!lines.length) return can ? button(from) : '';
+    return `<div class="ta-in">${lines.map((x, i) => `<div class="ta-in-line">${icon('check')}<div class="c-grow"><b>Dans « ${esc(x.title)} »</b>${x.undo ? '' : '<small>Pour la retirer, passe par l\'appli Tricount.</small>'}</div><div class="ta-in-acts">${i ? '' : `<button type="button" class="c-b" data-tri-add="${esc(from)}" data-k="tri" aria-label="Voir la ligne dans Tricount">Voir</button>`}${x.undo ? `<button type="button" class="c-b text" data-tri-undo="${esc(x.uuid)}" data-k="tri-undo">Annuler l'ajout</button>` : ''}</div></div>`).join('')}</div>`;
+  }
   const skipped = new Map(); // ignorées à l'instant : « Remettre » reste là jusqu'au rechargement
   /** « À noter dans Tricount », en haut de « Mon compte ». due : `due` de GET /api/tricount */
   function dueHtml(due) {
@@ -51,8 +89,41 @@
     let seq = 0;
     const list = () => st.lists.find((l) => l.id === st.v.list) || null;
     const amount = () => { const n = readAmount(st.v.amount); return n > 0 ? Math.round(n * 100) : 0; };
-    const weights = () => { const l = list(); return l ? Object.fromEntries(l.members.filter((m) => st.v.who.has(m.uuid)).map((m) => [m.uuid, st.v.last ? st.v.last[m.uuid] : 1])) : {}; };
-    const shares = () => { const l = list(); return l ? split(amount(), weights(), [l.me, ...l.members.map((m) => m.uuid).filter((u) => u !== l.me)]) : {}; };
+    const people = () => { const l = list(); return l ? [l.me, ...l.members.map((m) => m.uuid).filter((u) => u !== l.me)] : []; };
+    const nameOf = (u, l = list()) => (u === l.me ? 'toi' : l.members.find((m) => m.uuid === u)?.name || '?');
+    const evenly = (who) => split(amount(), Object.fromEntries([...who].map((u) => [u, 1])), people());
+    // ce que chacun doit, en centimes ; une saisie illisible compte 0 et se dit (lack)
+    const shares = () => {
+      const { v } = st;
+      if (!list()) return {};
+      if (v.mode === 'even') return evenly(v.who);
+      if (v.mode === 'parts') return split(amount(), Object.fromEntries(people().map((u) => [u, readPart(v.parts[u]) || 0])), people());
+      return Object.fromEntries(people().map((u) => [u, readCents(v.euros[u]) || 0]).filter(([, c]) => c > 0));
+    };
+    const rest = () => amount() - Object.values(shares()).reduce((n, c) => n + c, 0); // en montants : ce qui manque (> 0) ou dépasse
+    const typed = (c) => (c / 100).toFixed(2).replace('.', ',');
+    const partText = (n) => { const whole = Math.floor(n); const h = Object.keys(HALF).find((k) => Math.abs(HALF[k] - (n - whole)) < 1e-6); return h ? `${whole || ''}${h}` : String(Math.round(n * 1000) / 1000).replace('.', ','); };
+    // un partage connu, écrit de la façon la plus simple : égal, en parts, sinon en montants
+    function setShares(s) {
+      const { v } = st;
+      const who = Object.keys(s).filter((u) => s[u] > 0);
+      const w = even(Object.fromEntries(who.map((u) => [u, s[u]]))) ? null : ratio(s);
+      v.who = new Set(who);
+      v.mode = w ? 'parts' : who.length && even(Object.fromEntries(who.map((u) => [u, s[u]]))) ? 'even' : 'euros';
+      if (w) v.parts = Object.fromEntries(who.map((u) => [u, partText(w[u])]));
+      if (v.mode === 'euros') v.euros = Object.fromEntries(Object.entries(split(amount(), s, people())).map(([u, c]) => [u, typed(c)]));
+    }
+    // changer de façon garde le partage en cours
+    function setMode(mode) {
+      const { v } = st;
+      const now = shares();
+      const who = Object.keys(now).filter((u) => now[u] > 0);
+      if (mode === 'even' && who.length) v.who = new Set(who);
+      if (mode === 'parts') { const w = v.mode === 'even' ? null : ratio(now); v.parts = Object.fromEntries((v.mode === 'even' ? [...v.who] : who).map((u) => [u, partText(w ? w[u] : 1)])); }
+      if (mode === 'euros') v.euros = Object.fromEntries(Object.entries(now).map(([u, c]) => [u, typed(c)]));
+      v.mode = mode;
+      v.own = true;
+    }
     const today = () => root.CortexSpendParse.ymd(new Date());
 
     // pour qui : comme la dernière du même nom, sinon tout le monde ; plus rien ne change ce qu'il a coché lui-même
@@ -60,43 +131,84 @@
       const l = list();
       if (!l || st.v.own) return;
       const last = lastOf(l.names, st.v.desc);
-      const known = last && Object.keys(last.shares).filter((u) => l.members.some((m) => m.uuid === u));
-      const ok = known?.length && known.length === Object.keys(last.shares).length;
-      st.v.who = new Set(ok ? known : l.members.map((m) => m.uuid));
-      st.v.last = ok && !even(last.shares) ? last.shares : null;
+      const ok = last && usable(last);
+      if (ok) setShares(last.shares); else Object.assign(st.v, { mode: 'even', who: new Set(l.members.map((m) => m.uuid)) });
       st.v.like = ok ? last : null;
     }
+    // une dépense passée dont tout le monde est encore là
+    const usable = (x) => { const who = Object.keys(x.shares); return who.length > 0 && who.every((u) => list().members.some((m) => m.uuid === u)); };
+    // « Comme la dernière fois » : la dernière du même nom, sinon la dernière du tricount
+    const lastTime = () => { const l = list(); const x = lastOf(l.names, st.v.desc) || l.names[0]; return x && usable(x) ? x : null; };
     function lack() {
       if (!list()) return ['list', 'le tricount'];
       if (!st.v.desc.trim()) return ['desc', 'le nom'];
       if (!amount()) return ['amount', 'le montant'];
       if (!st.v.date) return ['date', 'la date'];
-      return st.v.who.size ? null : ['who', 'pour qui elle est'];
+      const { mode, parts, euros } = st.v;
+      const bad = mode === 'even' ? null : people().find((u) => (mode === 'parts' ? readPart(parts[u]) : readCents(euros[u])) === null);
+      if (bad) return [`${mode}:${bad}`, '', `${mode === 'parts' ? 'La part' : 'Le montant'} de ${nameOf(bad)} ne se lit pas : tape par exemple ${mode === 'parts' ? '1, 2 ou ½' : '12,50'}.`];
+      const off = mode === 'euros' ? rest() : 0;
+      if (off) return ['euros:' + people()[0], '', `Le partage ne tombe pas juste : ${off > 0 ? 'il manque' : 'il y a en trop'} ${eur(Math.abs(off))}.`];
+      return Object.values(shares()).some((c) => c > 0) ? null : ['who', 'pour qui elle est'];
     }
     function sumHtml() {
       const miss = lack();
-      if (miss) return `<p>Il manque ${miss[1]}.</p>`;
+      if (miss) return st.v.mode === 'euros' && miss[2] ? '' : `<p>${esc(miss[2] || `Il manque ${miss[1]}.`)}</p>`; // en montants, dit sous les champs
       const l = list();
       const part = shares();
-      const owe = l.members.filter((m) => m.uuid !== l.me && part[m.uuid]);
       return `<p>Dans « ${esc(l.title)} » : <b>${esc(st.v.desc.trim())}</b>, <b>${esc(eur(amount()))}</b>, payé par toi le ${esc(dayFr(st.v.date))}.</p>
-        <p>${owe.length ? `${owe.map((m) => `${esc(m.name)} te doit ${esc(eur(part[m.uuid]))}`).join(', ')}. ` : 'Personne ne te doit rien. '}Ta part : ${esc(eur(part[l.me] || 0))}.</p>`;
+        <p>${oweHtml(part, l)}</p>`;
+    }
+    function oweHtml(part, l) {
+      const owe = l.members.filter((m) => m.uuid !== l.me && part[m.uuid]);
+      return `${owe.length ? `${owe.map((m) => `${esc(m.name)} te doit ${esc(eur(part[m.uuid]))}`).join(', ')}. ` : 'Personne ne te doit rien. '}Ta part : ${esc(eur(part[l.me] || 0))}.`;
+    }
+    // en montants : ce qui reste, et sur qui le mettre
+    function restHtml() {
+      const bad = people().find((u) => readCents(st.v.euros[u]) === null);
+      if (bad) return `<p><b>Le montant de ${esc(nameOf(bad))} ne se lit pas.</b> Tape par exemple 12,50.</p>`;
+      const off = rest();
+      if (!off) return amount() ? `<p class="ta-ok">${icon('check')}Le compte est juste.</p>` : '';
+      const now = shares();
+      const can = people().filter((u) => (now[u] || 0) + off >= 0);
+      return `<p><b>${off > 0 ? `Il manque ${esc(eur(off))}` : `${esc(eur(-off))} en trop`}</b></p>${can.length ? `<div class="c-chips" role="group" aria-label="${off > 0 ? 'Mettre le reste sur' : 'Retirer le surplus à'}"><span>${off > 0 ? 'Mettre le reste sur' : 'Le retirer à'}</span>${can.map((u) => `<button type="button" class="c-chip" data-ta-rest="${esc(u)}">${u === list().me ? 'Toi' : esc(nameOf(u))}</button>`).join('')}</div>` : ''}`;
     }
     // ce qui se calcule, sans toucher aux champs où il tape
     function refresh() {
       const part = shares();
       for (const el of box.querySelectorAll('[data-ta-part]')) el.textContent = part[el.dataset.taPart] ? eur(part[el.dataset.taPart]) : '';
+      const left = box.querySelector('.ta-rest');
+      if (left) left.innerHTML = restHtml();
       const sum = box.querySelector('.ta-sum');
       if (sum) sum.innerHTML = sumHtml();
     }
-    const doneHtml = (d) => say(`<b>Déjà dans « ${esc(d.title)} »</b><br>${esc(d.desc)}, ${esc(euro(d.amount))}, le ${esc(dayFr(d.date))}.${d.undo ? ` <button type="button" class="c-b text" data-ta-undo="${esc(d.uuid)}">Annuler cet ajout</button>` : ''}`, 'check', 'ok');
+    const doneHtml = (d) => say(`<b>Déjà dans « ${esc(d.title)} »</b><br>${esc(d.desc)}, ${esc(euro(d.amount))}, le ${esc(dayFr(d.date))}.${doneOwe(d)}${d.undo ? ` <button type="button" class="c-b text" data-ta-undo="${esc(d.uuid)}">Annuler l'ajout</button>` : '<br>Pour la retirer, passe par l\'appli Tricount.'}`, 'check', 'ok');
+    function doneOwe(d) { const l = st.lists.find((x) => x.id === d.list); return l && d.shares ? `<br>${oweHtml(d.shares, l)}` : ''; }
     function whoHtml() {
       const l = list();
       if (!l) return '';
-      return `<fieldset class="ta-who"><legend>Pour qui</legend>${l.members.map((m) => `<label><input class="c-ck" type="checkbox" name="who" value="${esc(m.uuid)}"${st.v.who.has(m.uuid) ? ' checked' : ''}><span class="c-grow">${m.uuid === l.me ? 'Toi' : esc(m.name)}</span><span class="c-num" data-ta-part="${esc(m.uuid)}"></span></label>`).join('')}
-        ${st.v.like ? `<p class="ta-hint">Comme « ${esc(st.v.like.desc)} » du ${esc(dayFr(st.v.like.date))}.${st.v.last ? ' <button type="button" class="c-b text" data-ta="even">Parts égales</button>' : ''}</p>` : ''}</fieldset>`;
+      const { v } = st;
+      const others = people().filter((u) => u !== l.me);
+      const last = v.own ? lastTime() : null;
+      const field = (kind, u, value, label, more = '') => `<input class="c-in" name="${kind}:${esc(u)}" inputmode="${kind === 'euros' ? 'decimal' : 'text'}" maxlength="12" value="${esc(value ?? '')}" placeholder="0" aria-label="${label} ${esc(nameOf(u, l))}"${more}>`;
+      const row = (m) => {
+        const who = `<span class="c-grow">${m.uuid === l.me ? 'Toi' : esc(m.name)}</span>`;
+        const part = `<span class="c-num" data-ta-part="${esc(m.uuid)}"></span>`;
+        if (v.mode === 'even') return `<label><input class="c-ck" type="checkbox" name="who" value="${esc(m.uuid)}"${v.who.has(m.uuid) ? ' checked' : ''}>${who}${part}</label>`;
+        if (v.mode === 'euros') return `<div class="ta-r">${who}${field('euros', m.uuid, v.euros[m.uuid], 'Montant pour')}<span>€</span></div>`;
+        return `<div class="ta-r">${who}${part}<button type="button" class="c-b" data-ta-step="-1" data-u="${esc(m.uuid)}" aria-label="Une part de moins pour ${esc(nameOf(m.uuid, l))}">−</button>${field('parts', m.uuid, v.parts[m.uuid], 'Parts pour')}<button type="button" class="c-b" data-ta-step="1" data-u="${esc(m.uuid)}" aria-label="Une part de plus pour ${esc(nameOf(m.uuid, l))}">+</button></div>`;
+      };
+      return `<fieldset class="ta-who"><legend>Pour qui</legend>
+        <div class="ta-modes" role="group" aria-label="Comment partager">${[['even', 'Parts égales'], ['parts', 'En parts'], ['euros', 'En montants']].map(([k, t]) => `<button type="button" class="c-chip" data-ta-mode="${k}" aria-pressed="${v.mode === k}">${t}</button>`).join('')}</div>
+        ${v.like && !v.own ? `<p class="ta-hint">Comme « ${esc(v.like.desc)} » du ${esc(dayFr(v.like.date))}.</p>` : ''}
+        ${l.members.map(row).join('')}
+        ${v.mode === 'euros' ? '<div class="ta-rest" aria-live="polite"></div>' : ''}
+        <div class="c-chips ta-short">${v.mode === 'even' && others.length <= 6 ? others.map((u) => `<button type="button" class="c-chip" data-ta-all="${esc(u)}">Tout pour ${esc(nameOf(u, l))}</button>`).join('') : ''}${last ? `<button type="button" class="c-chip" data-ta="last">Comme « ${esc(last.desc)} » du ${esc(dayFr(last.date))}</button>` : ''}</div></fieldset>`;
     }
     const drawWho = () => { box.querySelector('.ta-people').innerHTML = whoHtml(); refresh(); };
+    // un bouton du partage : redessiné, le focus revient au même endroit
+    function redo(find) { edited(); drawWho(); box.querySelector(find)?.focus({ preventScroll: true }); }
+    const at = (attr, u) => `[${attr}="${CSS.escape(u)}"]`;
     function draw(focus) {
       if (st.after) {
         box.innerHTML = `${st.after.html}<div data-ta-say role="alert"></div><div class="ta-acts">${st.after.undo ? `<button type="button" class="c-b" data-ta-undo="${esc(st.after.undo)}">Annuler</button>` : ''}<button type="button" class="c-b main" data-ta="close">Fermer</button></div>`;
@@ -134,7 +246,7 @@
         const r = await host.get('/api/tricount/write?from=' + encodeURIComponent(from));
         if (mine !== seq) return;
         const { draft } = r;
-        Object.assign(st, { from: r.from, lists: r.lists, done: r.done, v: { list: draft.list, desc: draft.desc, amount: draft.amount == null ? '' : Number(draft.amount).toFixed(2).replace('.', ','), date: draft.date, who: new Set(), last: null, own: false } });
+        Object.assign(st, { from: r.from, lists: r.lists, done: r.done, v: { list: draft.list, desc: draft.desc, amount: draft.amount == null ? '' : Number(draft.amount).toFixed(2).replace('.', ','), date: draft.date, mode: 'even', who: new Set(), parts: {}, euros: {}, own: false } });
         if (!r.lists.length) st.error = r.unset ? 'Dis d\'abord qui tu es dans ton tricount : Réglages, « Tricount ».' : 'Aucun tricount en euros n\'est branché : Réglages, « Tricount ».';
         guess();
       } catch (e) { if (mine !== seq) return; st.error = host.say(e); }
@@ -143,11 +255,12 @@
     async function send() {
       if (st.busy) return;
       const miss = lack();
-      if (miss) { box.querySelector(`[name="${miss[0]}"]`)?.focus(); put(say(`Il manque ${miss[1]}.`)); return; }
+      if (miss) { [...box.querySelectorAll('[name]')].find((x) => x.name === miss[0])?.focus(); put(say(esc(miss[2] || `Il manque ${miss[1]}.`))); return; }
       const mine = seq;
       const go = box.querySelector('[type=submit]');
       const set = box.querySelectorAll('.ta-form :is(input, select, button)');
-      const body = { id: st.id, from: st.from, list: st.v.list, desc: st.v.desc, amount: amount() / 100, date: st.v.date, weights: weights(), anyway: st.anyway };
+      const body = { id: st.id, from: st.from, list: st.v.list, desc: st.v.desc, amount: amount() / 100, date: st.v.date, shares: shares(), anyway: st.anyway };
+      const l = list();
       const label = go.textContent;
       st.busy = true;
       put('');
@@ -158,7 +271,10 @@
         const r = await host.post('/api/tricount/write', body);
         host.changed();
         if (mine !== seq) { host.toast(`« ${r.desc} » ajoutée à « ${r.title} »`, 4000); return; }
-        st.after = { undo: r.undo ? r.uuid : null, html: say(`<b>${r.already ? 'Elle était déjà arrivée' : 'Ajoutée'} dans « ${esc(r.title)} »</b><br>${esc(r.desc)}, ${esc(euro(r.amount))}, le ${esc(dayFr(r.date))}.${r.differs ? '<br>Ce n\'est pas ce que tu viens de taper : corrige-la dans l\'appli Tricount.' : ''}`, 'check', 'ok') };
+        // relue dans Tricount : ce qui y est vraiment, part par part
+        const off = l.members.filter((m) => (r.shares[m.uuid] || 0) !== (body.shares[m.uuid] || 0)).map((m) => `${m.uuid === l.me ? 'toi' : esc(m.name)} ${esc(eur(r.shares[m.uuid] || 0))} au lieu de ${esc(eur(body.shares[m.uuid] || 0))}`);
+        st.after = { undo: r.undo ? r.uuid : null, html: say(`<b>${r.already ? 'Elle était déjà arrivée' : 'Ajoutée'} dans « ${esc(r.title)} »</b><br>${esc(r.desc)}, ${esc(euro(r.amount))}, le ${esc(dayFr(r.date))}.<br>${oweHtml(r.shares, l)}`, 'check', 'ok')
+          + (r.differs ? say(`<b>Tricount n'a pas gardé ce que tu as tapé.</b> ${off.length ? `Le partage : ${off.join(', ')}. ` : ''}${r.undo ? 'Annule, ou corrige' : 'Corrige'}-la dans l'appli Tricount.`) : '') };
         draw(true);
       } catch (e) {
         if (mine !== seq) { host.toast(host.say(e), 6000); return; }
@@ -191,28 +307,52 @@
       const { name, value } = e.target;
       if (!st.v || !name) return;
       edited();
+      const kind = /^(parts|euros):(.+)$/s.exec(name);
+      if (kind) { st.v.own = true; st.v[kind[1]][kind[2]] = value; refresh(); return; }
       if (name === 'who') {
         st.v.own = true;
         if (e.target.checked) st.v.who.add(value); else st.v.who.delete(value);
-        if (st.v.last && !st.v.last[value]) st.v.last = null; // quelqu'un de plus que la dernière fois : parts égales
         refresh();
         return;
       }
       st.v[name] = value;
       if (name === 'list') { st.v.own = false; e.target.querySelector('option[value=""]')?.remove(); }
-      if (name === 'list' || (name === 'desc' && !st.v.own)) { guess(); drawWho(); } else refresh();
+      if (name === 'list' || (!st.v.own && (name === 'desc' || name === 'amount')) || name === 'desc') { guess(); drawWho(); } else refresh();
     });
     box.addEventListener('click', (e) => {
       const b = e.target.closest('button');
       if (!b) return;
       if (b.dataset.taUndo) { undo(b); return; }
+      const { taMode, taAll, taRest, taStep, u } = b.dataset;
+      if (taMode) { setMode(taMode); redo(at('data-ta-mode', taMode)); return; }
+      if (taAll) { Object.assign(st.v, { mode: 'even', who: new Set([taAll]), own: true }); redo(at('data-ta-all', taAll)); return; }
+      if (taRest) { st.v.own = true; st.v.euros[taRest] = typed((shares()[taRest] || 0) + rest()); redo(`[name="euros:${CSS.escape(taRest)}"]`); return; }
+      if (taStep) { // 0, ½, 1, 2…
+        const n = readPart(st.v.parts[u]) || 0;
+        const to = taStep === '1' ? (n < 0.5 ? 0.5 : Math.floor(n) + 1) : n > 1 ? Math.ceil(n) - 1 : n > 0.5 ? 0.5 : 0;
+        st.v.own = true;
+        st.v.parts[u] = to ? partText(to) : '';
+        redo(`[data-ta-step="${taStep}"]${at('data-u', u)}`);
+        return;
+      }
       const act = b.dataset.ta;
-      if (act === 'close') host.close(); else if (act === 'retry') load(st.from); else if (act === 'more') { st.more = true; draw(true); } else if (act === 'even') { Object.assign(st.v, { last: null, own: true }); edited(); drawWho(); box.querySelector('[name=who]').focus(); }
+      if (act === 'close') host.close(); else if (act === 'retry') load(st.from); else if (act === 'more') { st.more = true; draw(true); } else if (act === 'last') { setShares(lastTime().shares); st.v.own = true; redo('[data-ta=last]'); }
     });
     root.document.addEventListener('click', async (e) => {
-      const b = e.target.closest('[data-tri-add], [data-tri-skip], [data-tri-back]');
+      const b = e.target.closest('[data-tri-add], [data-tri-skip], [data-tri-back], [data-tri-undo]');
       if (!b) return;
       if (b.dataset.triAdd) { host.show(); load(b.dataset.triAdd); return; }
+      if (b.dataset.triUndo) { // « Annuler l'ajout », sur la fiche : sans ouvrir la fenêtre
+        const was = b.textContent;
+        b.disabled = true;
+        b.textContent = 'Retrait…';
+        try {
+          const r = await host.post('/api/tricount/write/undo', { uuid: b.dataset.triUndo });
+          host.toast(r.gone ? 'Elle n\'était déjà plus dans Tricount' : 'Retirée de Tricount', 4000);
+          host.changed();
+        } catch (err) { b.disabled = false; b.textContent = was; host.toast(host.say(err), 6000); }
+        return;
+      }
       const key = b.dataset.triSkip || b.dataset.triBack;
       const back = Boolean(b.dataset.triBack);
       b.disabled = true;
@@ -224,5 +364,5 @@
     });
     return { open: (from) => { host.show(); load(from); } };
   }
-  root.CortexTricountAdd = { split, fold, lastOf, button, dueHtml, mount };
+  root.CortexTricountAdd = { split, fold, lastOf, ratio, readPart, readCents, button, spot, dueHtml, mount };
 })(typeof window !== 'undefined' ? window : globalThis);
