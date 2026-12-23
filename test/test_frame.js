@@ -1,6 +1,6 @@
 // Le cadre du PC (public/app/screens.js) dans Chromium : la barre à cinq, les écrans et leur focus, « À valider » et
 // Réglages (chaque ligne mène à quelque chose), le bouton ＋, l'assistant par-dessus la page, les raccourcis.
-/* global document, state, filters, aiState, goScreen, registerScreen, screens, screenState, readPending, renderHealth, accState, openNote, getComputedStyle, innerHeight */
+/* global document, window, state, filters, aiState, goScreen, registerScreen, screens, screenState, readPending, renderHealth, accState, openNote, getComputedStyle, innerHeight */
 'use strict';
 const assert = require('assert');
 const fs = require('fs');
@@ -122,6 +122,12 @@ const skip = (why) => {
       await page.click('#frameMenu [data-n="1"]'); // sa conversation n'est plus gardée : la carte quand même
       await wait(() => page.evaluate(() => aiState.chatId === 'c-perdue'), 'la conversation de la carte');
       assert.strictEqual(await page.getAttribute('#actAI', 'aria-expanded'), 'true');
+      for (const n of [2, 3]) { // mails et profil : l'assistant, où sont leurs cartes
+        await page.evaluate(() => window.closePanel());
+        await page.click('#btnPending');
+        await page.click(`#frameMenu [data-n="${n}"]`);
+        await wait(() => shown('#rpAI'), 'ligne ' + n + ' : l\'assistant');
+      }
       await page.keyboard.press('Control+Shift+A');
       pend.total = 0;
       await page.evaluate(() => readPending());
