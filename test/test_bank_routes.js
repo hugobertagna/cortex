@@ -86,6 +86,16 @@ async function door() {
   await d.unlock(PW2, PW, 'ip');
   assert.strictEqual((await d.status()).passwordChanged, false);
   await d.unlock(PW2, undefined, 'ip');
+  // mot de passe oublié : tout effacé, puis préparée de nouveau avec celui d'aujourd'hui ; l'ancien n'est plus attendu
+  const PW3 = 'encore un autre mot de passe';
+  await remoteAuth.setPassword(PW3);
+  assert.strictEqual((await d.status()).passwordChanged, true);
+  fake.set({ state: 'new' });
+  assert.strictEqual((await d.status()).passwordChanged, false, 'rien de préparé : rien à mettre à jour');
+  fake.set({ state: 'new', answers: { prepare: () => ({ certificate: 'x' }) } });
+  await d.prepare(PW3, 'ip');
+  fake.set({ state: 'unlinked', answers: {}, passwordNow: PW3 });
+  assert.strictEqual((await d.status()).passwordChanged, false);
   // ce que Cortex garde : une empreinte, jamais le mot de passe
   assert.ok(!/mot de passe/.test(fs.readFileSync(file, 'utf8')));
   // les essais sont freinés comme une connexion

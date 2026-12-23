@@ -22,7 +22,7 @@ Sans Cortex : termine l'accord sur https://enablebanking.com/data-sharing-consen
   fi
   systemctl disable --now cortex-banque.socket cortex-banque.service >/dev/null 2>&1 || true
   rm -f "$UNITS/cortex-banque.service" "$UNITS/cortex-banque.socket"
-  rm -rf "$BANK" "$BANK.new" "$BANK.old" "$BANK.refused" /etc/cortex-banque /var/lib/cortex-banque
+  rm -rf "$BANK" "$BANK.new" "$BANK.old" "$BANK.units" "$BANK.refused" /etc/cortex-banque /var/lib/cortex-banque
   systemctl daemon-reload
   if id -u cortex-banque >/dev/null 2>&1; then userdel cortex-banque; fi
   echo "Banque retirée. La mise à jour automatique reste prise dans $SRC : plus sûr ainsi."
@@ -30,7 +30,7 @@ Sans Cortex : termine l'accord sur https://enablebanking.com/data-sharing-consen
 
 # rien de ce que root lance ne doit être modifiable par cortex : sinon Cortex pourrait devenir root, donc lire la clé
 check() {
-  local f
+  local f text
   [ -d /home/cortex/cortex/.git ] || stop "Cortex n'est pas installé ici (scripts/vm/setup.sh)."
   node -e 'process.exit(+process.versions.node.split(".")[0] >= 22 ? 0 : 1)' || stop "Node 22 ou plus est nécessaire (scripts/vm/setup.sh)."
   for f in $(id -nG cortex); do
@@ -38,11 +38,23 @@ check() {
   done
   for f in "$UNITS"/*.service; do
     [ -f "$f" ] && [ "$(basename "$f")" != cortex-update.service ] || continue
-    if grep -qE '^Exec[A-Za-z]*=.*/home/cortex/' "$f" && ! grep -qE '^User=[^[:space:]]' "$f"; then
-      stop "$(basename "$f") lance en root un fichier du dossier de cortex."
-    fi
+    text=$(cat "$f" "$f".d/*.conf 2>/dev/null || true) # l'unité et ses ajouts
+    grep -E '^Exec[A-Za-z]*=.*/home/cortex/' <<<"$text" >/dev/null || continue
+    case "$(sed -n 's/^User=[[:space:]]*//p' <<<"$text" | tail -1)" in
+      ''|root|0) stop "$(basename "$f") lance en root un fichier du dossier de cortex." ;;
+    esac
   done
-  if grep -rlsE '/home/cortex/' /etc/cron.d /etc/crontab /etc/cron.daily /etc/cron.hourly /etc/cron.weekly; then stop "ces tâches lancent un fichier du dossier de cortex : à regarder."; fi
+  # le texte trouvé, pas le code de grep : il dit « erreur » dès qu'un des fichiers manque
+  text=$(grep -rhsE '^[[:space:]]*%?cortex[[:space:]]' /etc/sudoers /etc/sudoers.d || true)
+  [ -z "$text" ] || stop "l'utilisateur cortex a des droits sudo, retire-les : $text"
+  text=$(grep -rlsE '/home/cortex/' /etc/cron.d /etc/crontab /etc/cron.daily /etc/cron.hourly /etc/cron.weekly /var/spool/cron/crontabs/root || true)
+  [ -z "$text" ] || stop "ces tâches lancent en root un fichier du dossier de cortex : $text"
+}
+
+# cette version a la banque, et une mise à jour qui sait rester hors du dossier de cortex
+has_bank() {
+  if git -C "$1" cat-file -e "$2:scripts/vm/banque/service.js" 2>/dev/null && git -C "$1" show "$2:scripts/vm/update.sh" | grep -F 'root_side()' >/dev/null; then return 0; fi
+  stop "cette version de Cortex n'a pas encore la banque : rien n'est installé."
 }
 
 install_bank() {
@@ -50,31 +62,38 @@ install_bank() {
   check
   host=$(tailscale status --json 2>/dev/null | node -e 'let s="";process.stdin.on("data",(d)=>{s+=d}).on("end",()=>{try{const h=JSON.parse(s).Self.DNSName.replace(/\.$/,"");if(/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(h))console.log(h)}catch{}})')
   [ -n "$host" ] || stop "adresse Tailscale introuvable (sudo tailscale up)."
-  # la branche que suit déjà Cortex : develop, ou main
-  branch=develop
-  if [ "$(head -c 200 /home/cortex/cortex/.git/HEAD)" = "ref: refs/heads/main" ]; then branch=main; fi
+  # la branche : celle de la copie de root, sinon develop. Jamais lue dans le dossier de cortex, qui la choisirait ;
+  # à la première installation, une différence arrête seulement
+  if [ -d "$SRC/.git" ]; then branch=$(git -C "$SRC" rev-parse --abbrev-ref HEAD); else branch=develop; fi
+  branch=${CORTEX_BRANCH:-$branch}
+  case "$branch" in develop|main) ;; *) stop "branche inconnue : $branch (develop ou main)." ;; esac
+  if [ ! -d "$SRC/.git" ] && [ "$(head -c 200 /home/cortex/cortex/.git/HEAD)" != "ref: refs/heads/$branch" ]; then
+    stop "Cortex ne suit pas la branche $branch. S'il suit main : la même commande avec « sudo CORTEX_BRANCH=main bash »."
+  fi
 
   # pas de mise à jour automatique pendant l'installation
   if systemctl is-active -q cortex-update.timer; then timer=1; trap 'systemctl start cortex-update.timer' EXIT; systemctl stop cortex-update.timer; fi
   while [ "$(systemctl show cortex-update.service -p ActiveState --value)" = activating ]; do echo "une mise à jour est en cours : j'attends"; sleep 5; done
 
-  id -u cortex-banque >/dev/null 2>&1 || useradd --system --user-group --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin cortex-banque
-
   if [ -d "$SRC/.git" ]; then
     git -C "$SRC" fetch -q origin "$branch"
+    has_bank "$SRC" "origin/$branch"
     git -C "$SRC" checkout -q -f -B "$branch" "origin/$branch"
   else
     rm -rf "$SRC.new"
     git clone -q -b "$branch" "$REPO" "$SRC.new"
+    has_bank "$SRC.new" HEAD
     mv "$SRC.new" "$SRC"
   fi
   chown -R root:root "$SRC"
   chmod -R go-w "$SRC"
 
+  id -u cortex-banque >/dev/null 2>&1 || useradd --system --user-group --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin cortex-banque
+
   # la mise à jour automatique, à l'abri de cortex : la ligne vide efface celle du dossier de cortex
   mkdir -p "$LIB" "$UNITS/cortex-update.service.d"
   install -m 755 "$SRC/scripts/vm/update.sh" "$LIB/update.sh.new" && mv -f "$LIB/update.sh.new" "$LIB/update.sh"
-  printf '# scripts/vm/banque.sh : jamais un script que cortex peut modifier\n[Service]\nExecStart=\nExecStart=/bin/bash %s\n' "$LIB/update.sh" > "$UNITS/cortex-update.service.d/banque.conf"
+  printf '# scripts/vm/banque.sh : jamais un script que cortex peut modifier\n[Service]\nExecStart=\nExecStart=/bin/bash %s\nTimeoutStartSec=30min\n' "$LIB/update.sh" > "$UNITS/cortex-update.service.d/banque.conf"
 
   # l'adresse où la banque renvoie, lue par le service au démarrage
   mkdir -p /etc/cortex-banque
@@ -88,7 +107,7 @@ install_bank() {
   mkdir -p "$BANK"
   rm -f "$BANK.refused"
   systemctl daemon-reload
-  bash "$LIB/update.sh" banque || stop "le service ne répond pas : sudo journalctl -u cortex-banque -n 20"
+  bash "$LIB/update.sh" banque || stop "le service ne tient pas : sudo journalctl -u cortex-banque -n 20"
   systemctl enable -q cortex-banque.socket
 
   echo "La banque est installée."

@@ -36,19 +36,28 @@ function paidOn(label, bookedOn) {
   return null;
 }
 
-function readOperations(transactions) {
+// une transaction -> ce qui en sert, et rien d'autre : le reste d'une page est oublié aussitôt. null : à ne pas rendre
+function pick(t) {
+  if (!t || typeof t !== 'object') return { skipped: true };
+  if (t.status !== 'BOOK') return null; // en attente, bloquée, annulée, refusée, prévue
+  const label = labelOf(t);
+  if (PENDING.test(label)) return null;
+  const cents = centsOf(t);
+  const bookedOn = [t.booking_date, t.value_date, t.transaction_date].find(isDay);
+  if (cents === null || !bookedOn) return { skipped: true };
+  return { ref: typeof t.entry_reference === 'string' ? clean(t.entry_reference).slice(0, 200) : '', label, cents, bookedOn };
+}
+const readOperations = (transactions) => settle(transactions.map(pick));
+// toutes les pages ensemble
+function settle(picked) {
   const operations = [];
   let skipped = 0;
   const same = new Map(); // sans référence : le rang parmi les opérations pareilles du même jour
-  for (const t of transactions) {
-    if (!t || typeof t !== 'object') { skipped++; continue; }
-    if (t.status !== 'BOOK') continue; // en attente, bloquée, annulée, refusée, prévue
-    const label = labelOf(t);
-    if (PENDING.test(label)) continue;
-    const cents = centsOf(t);
-    const bookedOn = [t.booking_date, t.value_date, t.transaction_date].find(isDay);
-    if (cents === null || !bookedOn) { skipped++; continue; }
-    let ref = typeof t.entry_reference === 'string' ? clean(t.entry_reference).slice(0, 200) : '';
+  for (const x of picked) {
+    if (!x) continue;
+    if (x.skipped) { skipped++; continue; }
+    const { label, cents, bookedOn } = x;
+    let { ref } = x;
     if (!ref) {
       const id = `${bookedOn}|${cents}|${label}`;
       const n = (same.get(id) || 0) + 1;
@@ -83,4 +92,4 @@ function merge(kept, read, { since }) {
   return [...all.values()].filter((o) => o.bookedOn >= since).sort((a, b) => b.bookedOn.localeCompare(a.bookedOn));
 }
 
-module.exports = { readOperations, merge, paidOn };
+module.exports = { readOperations, pick, settle, merge, paidOn };

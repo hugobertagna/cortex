@@ -52,12 +52,16 @@ class Coffre {
     if (!j || j.v !== 1 || !goodKdf(j.kdf) || typeof j.key !== 'string' || typeof j.content !== 'string') throw damaged();
     return j;
   }
-  // jamais un fichier à moitié écrit : à côté, forcé sur le disque, puis à sa place
+  // jamais un fichier à moitié écrit : à côté, forcé sur le disque, puis à sa place. En boucle : un disque presque plein
+  // n'écrit qu'un bout, sans erreur ; la suite dit alors qu'il est plein, et l'ancien fichier reste.
   _write(j) {
     const tmp = this.file + '.tmp';
-    const fd = fs.openSync(tmp, 'w', 0o600);
-    try { fs.writeSync(fd, JSON.stringify(j)); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
-    fs.renameSync(tmp, this.file);
+    const data = Buffer.from(JSON.stringify(j), 'utf8');
+    try {
+      const fd = fs.openSync(tmp, 'w', 0o600);
+      try { for (let at = 0; at < data.length;) at += fs.writeSync(fd, data, at); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+      fs.renameSync(tmp, this.file);
+    } catch (e) { fs.rmSync(tmp, { force: true }); throw e; }
   }
   async _wrap(password, key) {
     const kdf = { ...KDF, salt: crypto.randomBytes(16).toString('base64') };
@@ -70,7 +74,7 @@ class Coffre {
     if (key.length !== 32) throw damaged();
     return key;
   }
-  _box(content) { return seal(this._key, 'contenu', Buffer.from(JSON.stringify(content), 'utf8')); }
+  _box(content, key = this._key) { return seal(key, 'contenu', Buffer.from(JSON.stringify(content), 'utf8')); }
 
   async create(password, content) {
     checkNew(password);
@@ -90,13 +94,18 @@ class Coffre {
     this.content = content;
   }
   async check(password) { (await this._unwrap(password, this._read())).fill(0); }
-  // le mot de passe Cortex a changé : la même clé, sous le nouveau. L'ancien est toujours exigé.
+  // le mot de passe Cortex a changé : une nouvelle clé, sous le nouveau (l'ancien mot de passe et une vieille copie du
+  // disque n'ouvrent pas la suite). L'ancien est toujours exigé.
   async rewrap(old, password) {
     checkNew(password);
-    const j = this._read();
-    const key = await this._unwrap(old, j);
+    const before = await this._unwrap(old, this._read());
+    const key = crypto.randomBytes(32);
     const wrap = await this._wrap(password, key);
-    this._write({ ...this._read(), ...wrap }); // relu : un enregistrement a pu passer pendant le calcul
+    let content; // relu : un enregistrement a pu passer pendant le calcul
+    try { content = JSON.parse(open(before, 'contenu', this._read().content).toString('utf8')); } catch { throw damaged(); }
+    this._write({ v: 1, ...wrap, content: this._box(content, key) });
+    before.fill(0);
+    if (this._key) { this._key.fill(0); this._key = key; }
   }
   save(content) {
     if (!this._key) throw new Refus('locked', 'La banque est verrouillée : tape ton mot de passe Cortex.');

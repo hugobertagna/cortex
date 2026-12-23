@@ -41,6 +41,7 @@ function machine() {
   const stub = (name, text) => fs.writeFileSync(at('/bin/' + name), `#!/bin/bash\n${text}\n`, { mode: 0o755 });
   const log = at('/state/log');
   stub('systemctl', `echo "systemctl $*" >> "${log}"
+case "$*" in "is-active -q cortex-banque.service") [ ! -f "${at('/state/bank-down')}" ]; exit ;; esac
 case "$*" in *cortex-hub.service*) ;; "show cortex-update"*) echo inactive ;; "show cortex "*) echo CORTEX_PORT=4750 ;; esac
 exit 0`);
   stub('sudo', `echo "sudo $*" >> "${log}"; [ "$1" = -u ] && shift 2; "$@"; code=$?
@@ -53,8 +54,8 @@ exit 0`);
   stub('userdel', `echo "userdel $*" >> "${log}"; rm -f "${at('/state/user')}"`);
   stub('chown', `echo "chown $*" >> "${log}"`);
   stub('tailscale', `cat "${at('/state/tailscale')}"`);
-  // node : la version et le nom Tailscale pour de vrai ; la question à la socket selon /state/bank-down
-  stub('node', `case "$*" in *banque.sock*) echo "node socket" >> "${log}"; [ ! -f "${at('/state/bank-down')}" ] ;; *) exec "${process.execPath.replace(/\\/g, '/')}" "$@" ;; esac`);
+  stub('node', `exec "${process.execPath.replace(/\\/g, '/')}" "$@"`);
+  stub('cp', `[ -f "${at('/state/full')}" ] && case "$*" in *cortex-banque.new*) exit 1 ;; esac; exec /usr/bin/cp "$@"`); // disque plein
   fs.writeFileSync(at('/state/groups'), 'cortex\n');
   fs.writeFileSync(at('/state/tailscale'), JSON.stringify({ Self: { DNSName: 'vm.exemple.ts.net.' } }));
   const run = (script, ...args) => {
@@ -107,7 +108,8 @@ const m = machine();
   assert.match(over, /ExecStart=\nExecStart=\/bin\/bash .*\/usr\/local\/lib\/cortex\/update\.sh/, 'la ligne vide efface celle du dossier de cortex');
   assert.match(r.log, /systemctl enable .*cortex-banque\.socket/);
   assert(restarted(r.log));
-  assert.match(r.log, /node socket/, 'le service a répondu');
+  assert.match(r.log, /is-active -q cortex-banque\.service/, 'le service tient');
+  assert.match(over, /TimeoutStartSec=/, 'un programme de cortex qui ne finit jamais ne bloque pas les suivantes');
   assert(!/sudo -u cortex/.test(r.log), 'l\'installation ne lance rien du dossier de cortex');
   assert.match(r.out, /https:\/\/vm\.exemple\.ts\.net/);
   assert.match(r.out, /Banque/);
@@ -156,8 +158,42 @@ const m = machine();
   assert.match(m.read('/opt/cortex-banque/service.js'), /\/\/ 3\n$/);
 }
 
+// ---------- une copie qui échoue, une coupure ----------
+{
+  m.put('scripts/vm/banque/service.js', read(path.join(VM, 'banque', 'service.js')) + '// 4\n');
+  m.push('quatre');
+  m.set('full', '1');
+  for (let i = 0; i < 2; i++) {
+    const r = m.update();
+    assert(!restarted(r.log), 'rien de neuf en place : la banque ne redémarre pas');
+    assert.match(m.read('/opt/cortex-banque/service.js'), /\/\/ 3\n$/);
+  }
+  m.set('full', null);
+  m.update();
+  assert.match(m.read('/opt/cortex-banque/service.js'), /\/\/ 4\n$/);
+  // coupé entre les deux noms : le dossier revient au passage suivant
+  fs.rmSync(m.at('/opt/cortex-banque'), { recursive: true });
+  m.update();
+  assert.match(m.read('/opt/cortex-banque/service.js'), /\/\/ 4\n$/);
+}
+
 // ---------- un Cortex piraté ne glisse rien à root ----------
 {
+  // il ne retient pas non plus un correctif : root passe avant lui
+  git(m.at('/home/cortex/cortex'), 'remote', 'set-url', 'origin', m.at('/nulle-part'));
+  fs.renameSync(m.at('/home/cortex/.cortex/data/v/master-key.keep'), m.at('/state/keep'));
+  m.put('scripts/vm/banque/service.js', read(path.join(VM, 'banque', 'service.js')) + '// 5\n');
+  m.push('correctif');
+  assert.match(m.update().out, /fetch impossible/);
+  assert.match(m.read('/opt/cortex-banque/service.js'), /\/\/ 5\n$/);
+  git(m.at('/home/cortex/cortex'), 'remote', 'set-url', 'origin', m.at('/github.git'));
+  fs.renameSync(m.at('/state/keep'), m.at('/home/cortex/.cortex/data/v/master-key.keep'));
+  // il ne choisit pas la branche que root installe
+  git(m.at('/work'), 'push', '-q', m.at('/github.git'), 'develop~3:refs/heads/main');
+  fs.writeFileSync(m.at('/home/cortex/cortex/.git/HEAD'), 'ref: refs/heads/main\n');
+  assert.strictEqual(m.install().code, 0);
+  assert.strictEqual(git(m.at('/opt/cortex-source'), 'rev-parse', '--abbrev-ref', 'HEAD'), 'develop');
+  fs.writeFileSync(m.at('/home/cortex/cortex/.git/HEAD'), 'ref: refs/heads/develop\n');
   const evil = '/home/cortex/cortex/scripts/vm/';
   fs.writeFileSync(m.at(evil + 'update.sh'), `touch "${m.at('/state/pirate')}"\n`);
   fs.writeFileSync(m.at(evil + 'cortex-vnc.service'), '[Service]\nExecStart=/pirate\n');
@@ -198,6 +234,13 @@ const m = machine();
   bad((x) => x.set('tailscale', '{}'), /Tailscale/);
   bad((x) => x.set('tailscale', JSON.stringify({ Self: { DNSName: 'a.b"\nX=1' } })), /Tailscale/);
   bad((x) => fs.writeFileSync(x.at('/etc/systemd/system/autre.service'), `[Service]\nExecStart=/bin/bash ${x.at('/home/cortex/x.sh')}\n`), /autre\.service/);
+  bad((x) => fs.writeFileSync(x.at('/etc/systemd/system/autre.service'), `[Service]\nUser=root\nExecStart=/bin/bash ${x.at('/home/cortex/x.sh')}\n`), /autre\.service/);
+  bad((x) => { fs.writeFileSync(x.at('/etc/systemd/system/autre.service'), '[Service]\nExecStart=/bin/true\n'); fs.mkdirSync(x.at('/etc/systemd/system/autre.service.d')); fs.writeFileSync(x.at('/etc/systemd/system/autre.service.d/x.conf'), `[Service]\nExecStartPre=${x.at('/home/cortex/x.sh')}\n`); }, /autre\.service/);
+  bad((x) => { fs.mkdirSync(x.at('/etc/sudoers.d')); fs.writeFileSync(x.at('/etc/sudoers.d/x'), 'cortex ALL=(ALL) NOPASSWD: ALL\n'); }, /sudo/);
+  bad((x) => { fs.mkdirSync(x.at('/var/spool/cron/crontabs'), { recursive: true }); fs.writeFileSync(x.at('/var/spool/cron/crontabs/root'), `* * * * * ${x.at('/home/cortex/x.sh')}\n`); }, /tâches/);
+  // une version sans la banque (main d'avant), ou une autre branche que celle de Cortex : rien n'est posé
+  bad((x) => { fs.rmSync(x.at('/work/scripts/vm/banque'), { recursive: true }); x.push('sans'); }, /pas encore/);
+  bad((x) => fs.writeFileSync(x.at('/home/cortex/cortex/.git/HEAD'), 'ref: refs/heads/main\n'), /CORTEX_BRANCH=main/);
   const x = machine();
   assert.notStrictEqual(x.install('nimporte').code, 0);
 }
@@ -221,5 +264,11 @@ const m = machine();
   assert.strictEqual(r.code, 0, r.out);
   assert.strictEqual(m.read('/home/cortex/cortex/server.js'), '// 9\n');
   assert(!m.has('/opt/cortex-banque') && !m.has('/etc/systemd/system/cortex-banque.service'));
+}
+// ---------- les autres scripts de root prennent la copie de root dès qu'elle existe ----------
+for (const f of ['setup.sh', 'add-user.sh', 'narrator.sh']) {
+  const text = read(path.join(VM, f)).split('\n').filter((l) => !/^\s*#/.test(l)).join('\n');
+  assert.match(text, /\[ (?:! )?-d \/opt\/cortex-source\/\.git \]/, f);
+  for (const l of text.split('\n')) if (/^\s*(?:install|bash|sed) /.test(l)) assert(!/\/home\/cortex\/cortex/.test(l), `${f} : ${l}`);
 }
 console.log('bank_vm (installation, mise à jour, refus, retrait) OK');

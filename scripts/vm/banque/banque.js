@@ -1,14 +1,14 @@
 // Ce que fait le service cortex-banque : une liste fermée d'ordres (ORDERS), et une lecture par jour. Aucun ordre ne rend
 // la clé, l'identifiant de l'accord, celui du compte ni un IBAN. Menaces et limites : docs/banque/SECURITE.md.
 //
-// Contenu du coffre (coffre.js), tout chiffré : { key, certificate, certificateUntil, application, agreement: { session,
-// account, hash, until, ended }, closing: [accords à terminer], operations, reads: [heures des lectures], lastRead, error, next }
+// Contenu du coffre (coffre.js), tout chiffré : { key, certificate, certificateUntil, application, agreement: { session, application,
+// account, hash, until, ended }, closing: [{ session, application } à terminer], operations, reads: [heures des lectures], lastRead, error, next }
 'use strict';
 const crypto = require('crypto');
 const { Coffre } = require('./coffre');
 const { createApi, isId, LIVE } = require('./api');
 const { createCertificate } = require('./certificat');
-const { readOperations, merge } = require('./operations');
+const { pick, settle, merge } = require('./operations');
 const { Refus } = require('./erreur');
 
 const DAY = 864e5;
@@ -26,6 +26,7 @@ const MAX_READS = 4;
 const RETRY_MS = 6 * 3600e3; // après un échec (FAQ d'Enable Banking)
 const MORNING = 6; // la lecture du jour, à partir de cette heure-là
 const MAX_PAGES = 100;
+const READ_MS = 5 * 60e3; // une lecture entière, toutes ses pages
 const MAX_OPERATIONS = 20000;
 
 const LOCKED = 'La banque est verrouillée : tape ton mot de passe Cortex.';
@@ -135,7 +136,7 @@ class Banque {
     try { url = new URL(asked.url); } catch { /* refusé dessous */ }
     if (!url || url.protocol !== 'https:' || url.username || url.password || url.port || !/(^|\.)enablebanking\.com$/.test(url.hostname)) throw new Refus('format', 'Le lien reçu ne mène pas chez Enable Banking : refusé.');
     if (app !== c.application) this._save({ application: app });
-    this.pending = { state, expires: this.now() + LINK_MS };
+    this.pending = { state, expires: this.now() + LINK_MS, application: app };
     return { url: url.href, state, expiresAt: this.pending.expires };
   }
 
@@ -146,23 +147,25 @@ class Banque {
     this.pending = null; // une seule fois
     if (error !== undefined) throw error === 'access_denied' ? new Refus('cancelled', "Tu n'as pas donné ton accord : rien n'a changé.") : new Refus('bank', "La banque a signalé un problème pendant l'accord : recommence « Relier ».");
     if (typeof code !== 'string' || !code || code.length > 4096) throw new Refus('expired', 'La réponse de la banque est incomplète : recommence « Relier ».');
-    const api = this._api();
+    const { application } = p;
+    const api = this._api(application);
     const s = await api('POST', '/sessions', { body: { code } });
     if (!isId(s.session_id)) throw new Refus('format', "Réponse inattendue d'Enable Banking : vérifie tes accords sur enablebanking.com/data-sharing-consents.");
     const { agreement: before, closing, operations } = this._open();
     const account = pickAccount(s.accounts);
+    const got = { session: s.session_id, application }; // un accord se lit et se termine avec l'application qui l'a obtenu
     if (!account) {
-      this._save({ closing: [...closing, s.session_id] });
+      this._save({ closing: [...closing, got] });
       await this._close();
       throw new Refus('account', "Il faut un compte courant, et un seul : chez Enable Banking, lie seulement ton compte courant à l'application, puis recommence.");
     }
     const until = Date.parse(s.access?.valid_until);
-    if (!(until > this.now())) { this._save({ closing: [...closing, s.session_id] }); await this._close(); throw new Refus('format', "Enable Banking ne dit pas jusqu'à quand vaut l'accord : rien n'est relié."); }
+    if (!(until > this.now())) { this._save({ closing: [...closing, got] }); await this._close(); throw new Refus('format', "Enable Banking ne dit pas jusqu'à quand vaut l'accord : rien n'est relié."); }
     // ni IBAN, ni nom : jetés ici. hash : pour savoir si c'est le même compte qu'avant.
     const hash = typeof account.identification_hash === 'string' ? account.identification_hash.slice(0, 200) : null;
     const other = Boolean(before) && before.hash !== hash;
     this._save({
-      agreement: { session: s.session_id, account: account.uid, hash, until, ended: false }, closing: before && !before.ended ? [...closing, before.session] : closing,
+      agreement: { ...got, account: account.uid, hash, until, ended: false }, closing: before && !before.ended ? [...closing, { session: before.session, application: before.application }] : closing,
       error: null, next: 0, ...(other ? { operations: [], lastRead: null } : { operations }),
     });
     await this._close();
@@ -172,13 +175,13 @@ class Banque {
 
   // les accords dont on ne veut plus, terminés chez Enable Banking ; un échec : retenté à la lecture suivante
   async _close() {
-    for (const id of this.vault.content.closing) {
-      try { await this._end(id); } catch (e) { this.onError('fin d\'un ancien accord', e); continue; }
-      this._save({ closing: this.vault.content.closing.filter((x) => x !== id) });
+    for (const x of this.vault.content.closing) {
+      try { await this._end(x); } catch (e) { this.onError('fin d\'un ancien accord', e); continue; }
+      this._save({ closing: this.vault.content.closing.filter((y) => y.session !== x.session) });
     }
   }
-  async _end(id) {
-    try { await this._api()('DELETE', `/sessions/${id}`); } catch (e) { if (e.code !== 'ended') throw e; }
+  async _end({ session, application }) {
+    try { await this._api(application)('DELETE', `/sessions/${session}`); } catch (e) { if (e.code !== 'ended') throw e; }
   }
 
   // la lecture du jour, si elle est due. Jamais d'erreur : l'état la dit.
@@ -230,14 +233,16 @@ class Banque {
     const { agreement, lastRead } = this.vault.content;
     const first = this.now() - FIRST_DAYS * DAY;
     const from = isoDay(lastRead ? Math.max(first, lastRead - OVERLAP_DAYS * DAY) : first);
+    const stop = this.now() + READ_MS;
     const all = async (params) => {
-      const api = this._api();
+      const api = this._api(agreement.application);
       const list = [];
       let key = null;
       for (let page = 0; page < MAX_PAGES; page++) {
+        if (this.now() >= stop) throw new Refus('timeout', "La lecture dure trop longtemps : arrêtée, rien n'est enregistré.");
         const r = await api('GET', `/accounts/${agreement.account}/transactions`, { params: { ...params, continuation_key: key } });
         if (!Array.isArray(r.transactions)) throw new Refus('format', "Réponse illisible d'Enable Banking : rien n'est enregistré.");
-        list.push(...r.transactions);
+        for (const t of r.transactions) list.push(pick(t));
         if (list.length > MAX_OPERATIONS) break;
         if (r.continuation_key == null || r.continuation_key === '') return list; // une page vide avec une suite n'est pas la fin (FAQ)
         if (typeof r.continuation_key !== 'string' || r.continuation_key.length > 4096) throw new Refus('format', "Réponse illisible d'Enable Banking : rien n'est enregistré.");
@@ -250,7 +255,7 @@ class Banque {
       if (e.code !== 'period') throw e;
       list = await all({ date_from: from, strategy: 'longest' }); // aussi loin que la banque l'accepte
     }
-    const { operations, skipped } = readOperations(list);
+    const { operations, skipped } = settle(list);
     if (skipped && !operations.length) throw new Refus('format', "Aucune opération lisible dans la réponse d'Enable Banking : rien n'est enregistré.");
     return operations.filter((o) => o.bookedOn >= from);
   }
@@ -263,7 +268,7 @@ class Banque {
     if (this.vault.unlocked) {
       const c = this.vault.content;
       try {
-        for (const id of [...c.closing, ...(c.agreement && !c.agreement.ended ? [c.agreement.session] : [])]) await this._end(id);
+        for (const x of [...c.closing, ...(c.agreement && !c.agreement.ended ? [c.agreement] : [])]) await this._end(x);
         closed = true;
       } catch (e) { if (force !== true) throw e; }
       this._save({ agreement: null, closing: [], operations: [], lastRead: null, error: null, next: 0 });

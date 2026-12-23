@@ -43,7 +43,7 @@ ne rend la clé, l'identifiant de l'accord ni un IBAN. Aucun ne paie : les appel
 | Un réglage affaiblit TLS ou espionne Node | le service refuse de démarrer avec `NODE_TLS_REJECT_UNAUTHORIZED`, `NODE_EXTRA_CA_CERTS`, `NODE_OPTIONS`, `NODE_DEBUG`… | root |
 | Retour de la banque falsifié | `state` de 256 bits, une fois, 15 minutes, comparé en temps constant, valable seulement tant que la session Cortex qui l'a demandé vit ; le service le revérifie | rien de connu |
 | L'adresse de retour (elle porte un code) traîne | jamais journalisée ; le navigateur est renvoyé aussitôt vers une adresse sans code | l'historique interne du navigateur peut la garder. Le code ne sert qu'une fois et seulement avec la clé |
-| Réponse énorme ou piégée | 8 Mo par page, 100 pages, 20 000 opérations, chaque champ vérifié, durée bornée | |
+| Réponse énorme ou piégée | 8 Mo par page, 100 pages, 20 000 opérations, chaque champ vérifié, arrêt vers 5 minutes ; d'une page, seuls les champs utiles restent | |
 | Mot de passe essayé en boucle | freiné par Cortex, puis par le service | |
 | Vidage mémoire, échange sur disque | `LimitCORE=0`, `MemorySwapMax=0` | |
 
@@ -70,7 +70,8 @@ la banque ne couvre que la lecture des opérations.
 - Une clé tirée au hasard chiffre le coffre ; le mot de passe Cortex chiffre cette clé. Rien d'autre ne l'ouvre.
 - **Après un redémarrage de la VM, la banque reste verrouillée** jusqu'à ce que tu tapes ton mot de passe dans Comptes → Banque.
   Cortex qui se met à jour ne la verrouille pas : le service ne redémarre que si ses propres fichiers changent.
-- **Mot de passe Cortex changé** : le coffre s'ouvre encore avec l'ancien. L'écran demande les deux une fois, et le coffre suit.
+- **Mot de passe Cortex changé** : le coffre s'ouvre encore avec l'ancien. L'écran demande les deux une fois ; le
+  coffre reçoit alors une nouvelle clé : une vieille copie du disque et l'ancien mot de passe n'ouvrent pas la suite.
 - **Oublié** : personne ne peut rouvrir le coffre. « Tout effacer », puis recommencer.
 
 ## La mise à jour
@@ -81,11 +82,15 @@ rien. `banque.sh` ferme ce chemin :
 
 - `/opt/cortex-source` : une copie du dépôt que root seul écrit et va chercher lui-même sur GitHub ;
 - `/usr/local/lib/cortex/update.sh` : la mise à jour lancée en root, prise dans cette copie ;
-- les services et `/opt/cortex-banque` viennent de cette copie, jamais du dossier de `cortex`.
+- les services et `/opt/cortex-banque` viennent de cette copie, jamais du dossier de `cortex` ; root pose sa partie avant tout
+  ce que `cortex` pourrait retenir : un Cortex piraté ne bloque pas un correctif de la banque.
 
-Reste à ta charge : **ne lance plus en root un script de `/home/cortex/cortex`**. Prends le même dans
-`/opt/cortex-source/scripts/vm/`. `narrator.sh` et `add-user.sh` y lisent encore des fichiers du dossier de `cortex` : à ne lancer
-que sur un Cortex sain.
+Il refuse aussi de s'installer si `cortex` peut déjà devenir root : groupe `sudo` ou `docker`, droits sudo, service ou tâche
+de root qui lance un fichier de son dossier.
+
+Reste à ta charge : **ne lance plus en root un script de `/home/cortex/cortex`**, même si une notice l'écrit encore : prends le même
+dans `/opt/cortex-source/scripts/vm/`. `setup.sh`, `add-user.sh` et `narrator.sh` prennent alors leurs fichiers dans la copie de root.
+`banque.sh` ne répare pas une VM déjà piratée avant lui.
 
 ## Combien de lectures par jour
 

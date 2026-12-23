@@ -189,6 +189,24 @@ const home = () => { const d = path.join(scratch, 'service' + ++folder); fs.mkdi
   assert.strictEqual(eb.st.sessions.size, 1);
   assert(!eb.st.sessions.has(session), "l'ancien accord est terminé");
   assert((await ask('read')).operations.some((o) => o.ref === 'T4'), 'même compte : ce qui est lu reste');
+  // une autre application : l'accord en cours est lu, puis terminé, avec celle qui l'a donné
+  {
+    const OTHER = '99999999-8888-4777-8666-555555555555';
+    const kid = (c) => JSON.parse(Buffer.from(c.headers.authorization.slice(7).split('.')[0], 'base64url')).kid;
+    const moved = await ask('link', { application: OTHER });
+    clock += DAY;
+    await b.tick();
+    assert.strictEqual(kid(eb.calls.filter((c) => /transactions$/.test(c.path)).at(-1)), APPLICATION);
+    clock -= DAY;
+    const asked = await ask('link', { application: OTHER });
+    await refuses(ask('finish', { state: moved.state, code: 'x' }), 'state');
+    await ask('finish', { state: (await ask('link', { application: OTHER })).state, code: eb.agree() });
+    await b.idle();
+    assert(asked.url);
+    assert.strictEqual(kid(eb.calls.filter((c) => c.method === 'DELETE').at(-1)), APPLICATION);
+    assert.strictEqual(kid(eb.calls.filter((c) => c.path === '/sessions').at(-1)), OTHER);
+    assert.strictEqual(eb.st.sessions.size, 1);
+  }
   // refus ou annulation chez la banque
   const no = await ask('link');
   await refuses(ask('finish', { state: no.state, error: 'access_denied' }), 'cancelled');
@@ -262,6 +280,11 @@ const home = () => { const d = path.join(scratch, 'service' + ++folder); fs.mkdi
   const raw = (text) => new Promise((ok) => { let s = ''; const c = net.connect(where, () => c.write(text)); c.on('data', (d) => { s += d; }); c.on('close', () => ok(s)); c.on('error', () => {}); });
   for (const t of ['pas du json\n', '[]\n', 'null\n', '{"order":{}}\n', '{"order":"__proto__"}\n']) { const j = JSON.parse(await raw(t)); assert.strictEqual(j.ok, false); assert.strictEqual(j.error.code, 'order'); }
   assert.strictEqual(await raw('x'.repeat(200000)), '', 'trop long : coupé');
+  // seize clients qui gardent la ligne après la réponse ne ferment pas la porte aux suivants
+  const held = await Promise.all(Array.from({ length: 16 }, () => new Promise((ok) => { const c = net.connect({ path: where, allowHalfOpen: true }, () => c.write('{"order":"status"}\n')); c.on('data', () => ok(c)); c.on('error', () => {}); })));
+  await new Promise((r) => setTimeout(r, 1500));
+  assert.strictEqual((await bank.status()).state, 'ok');
+  held.forEach((c) => c.destroy());
   b.vault.save = () => { throw new Error('SECRET dans une erreur interne'); };
   const inside = await bank.refresh().catch((e) => e);
   assert.strictEqual(inside.code, 'failed');
@@ -270,6 +293,20 @@ const home = () => { const d = path.join(scratch, 'service' + ++folder); fs.mkdi
   b.stop();
   await new Promise((r) => server.close(r));
   await eb.close();
+
+  // ---------- une réponse sans fin : la lecture s'arrête, en temps et en nombre ----------
+  {
+    let t = Date.parse('2026-05-01T09:00:00Z');
+    const slow = new Banque({ dir: home(), redirect: RETURN, now: () => t });
+    await slow.prepare({ password: PASS });
+    slow._save({ application: APPLICATION, agreement: { session: APPLICATION, application: APPLICATION, account: APPLICATION, hash: null, until: t + 90 * DAY, ended: false } });
+    let pages = 0;
+    slow._api = () => async () => { pages++; t += 60e3; return { transactions: [{ ...tx('R' + pages, '2026-04-20', 'ACHAT', -1), gros: 'x'.repeat(1e6) }], continuation_key: 'suite' }; };
+    await refuses(slow.order({ order: 'read', fresh: true }), 'timeout');
+    assert(pages <= 6, `${pages} pages d'une minute`);
+    assert.deepStrictEqual(slow.vault.content.operations, []);
+    slow.stop();
+  }
 
   // ---------- le programme : seul dans son dossier, refuse un Node affaibli ----------
   const run = (env, args = []) => spawnSync(process.execPath, [...args, path.join(dir, 'service.js')], { encoding: 'utf8', timeout: 20000, env: { SystemRoot: process.env.SystemRoot, ...env } });

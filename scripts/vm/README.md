@@ -204,7 +204,7 @@ ne change sur la VM et l'écran reste caché.
 
 Elle met aussi la mise à jour automatique à l'abri : root la lance depuis `/usr/local/lib/cortex/update.sh` et installe ce
 qui vient de `/opt/cortex-source`, sa propre copie du dépôt. **Ensuite, ne lance plus en root un script de
-`/home/cortex/cortex`** : prends le même dans `/opt/cortex-source/scripts/vm/`.
+`/home/cortex/cortex`**, même là où cette notice l'écrit : prends le même dans `/opt/cortex-source/scripts/vm/`.
 
 - Journal : `sudo journalctl -u cortex-banque` (jamais une opération, un code ni un secret).
 - Après un redémarrage de la VM, ou une mise à jour du service lui-même, la banque attend ton mot de passe Cortex.

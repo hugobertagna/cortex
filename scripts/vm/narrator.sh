@@ -7,7 +7,9 @@
 # voix d'aujourd'hui. À la fin, la vitesse est mesurée : trop lente pour parler sans trous, la voix est arrêtée.
 set -euo pipefail
 [ "$(id -u)" = 0 ] || { echo "À lancer en root (sudo)."; exit 1; }
+# la banque installée (banque.sh) : tout ce que root lance ou installe vient de sa propre copie, jamais du dossier de cortex
 SRC=/home/cortex/cortex/scripts/vm
+if [ -d /opt/cortex-source/.git ]; then SRC=/opt/cortex-source/scripts/vm; fi
 DIR=/home/cortex/.cortex/narrator
 UNIT=/etc/systemd/system/cortex-narrator.service
 if [ "${1:-}" = remove ]; then

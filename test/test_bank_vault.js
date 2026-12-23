@@ -53,6 +53,40 @@ async function coffre() {
   await assert.rejects(x.unlock(PASS), code('password'));
   await x.unlock('le nouveau mot de passe');
   assert.strictEqual(x.content.key, 'CLE-SECRETE');
+  // la clé du coffre change avec le mot de passe : une vieille copie du disque et l'ancien mot de passe n'ouvrent pas la suite
+  {
+    const h = path.join(scratch, 'vieille-copie'); fs.mkdirSync(h, { recursive: true });
+    const now = new Coffre({ dir: h });
+    await now.create(PASS, { n: 1 });
+    const f = path.join(h, 'coffre.json');
+    const copy = JSON.parse(fs.readFileSync(f, 'utf8'));
+    await now.rewrap(PASS, 'le nouveau mot de passe');
+    now.save({ n: 2 }); // ouvert : il continue avec la nouvelle clé
+    const after = JSON.parse(fs.readFileSync(f, 'utf8'));
+    fs.writeFileSync(f, JSON.stringify({ ...copy, content: after.content }));
+    await assert.rejects(new Coffre({ dir: h }).unlock(PASS), code('damaged'));
+    fs.writeFileSync(f, JSON.stringify(after));
+    const y = new Coffre({ dir: h });
+    await y.unlock('le nouveau mot de passe');
+    assert.deepStrictEqual(y.content, { n: 2 });
+
+    // le disque n'écrit qu'un bout à la fois (write(2) presque plein) : le fichier est entier quand même
+    const real = fs.writeSync;
+    fs.writeSync = (fd, data, at = 0, ...r) => (Buffer.isBuffer(data) ? real(fd, data, at, Math.min(50, data.length - at)) : real(fd, String(data).slice(0, 50), at, ...r));
+    try { y.save({ n: 3, text: 'x'.repeat(2000) }); } finally { fs.writeSync = real; }
+    const z = new Coffre({ dir: h });
+    await z.unlock('le nouveau mot de passe');
+    assert.strictEqual(z.content.n, 3);
+    // plein pour de bon : l'erreur se dit, l'ancien fichier reste, rien ne traîne
+    let left = 3;
+    fs.writeSync = (fd, data, at) => { if (!left--) throw Object.assign(new Error('plein'), { code: 'ENOSPC' }); return real(fd, data, at, 50); };
+    try { assert.throws(() => z.save({ n: 4 }), { code: 'ENOSPC' }); } finally { fs.writeSync = real; }
+    assert.strictEqual(z.content.n, 3);
+    assert(!fs.existsSync(f + '.tmp'));
+    const t = new Coffre({ dir: h });
+    await t.unlock('le nouveau mot de passe');
+    assert.strictEqual(t.content.n, 3);
+  }
 
   // un octet changé, un scrypt affaibli, deux boîtes échangées : refusés
   const j = JSON.parse(fs.readFileSync(path.join(home, 'coffre.json'), 'utf8'));

@@ -26,7 +26,7 @@ function listen(banque, where) {
       if (end < 0) return;
       clearTimeout(timer);
       c.off('data', onData);
-      answer(banque, text.slice(0, end)).then((a) => c.end(JSON.stringify(a) + '\n'));
+      answer(banque, text.slice(0, end)).then((a) => c.end(JSON.stringify(a) + '\n', () => setTimeout(() => c.destroy(), 500))); // un client qui garde la ligne ne prend pas la place d'un autre
     };
     c.on('data', onData);
   });

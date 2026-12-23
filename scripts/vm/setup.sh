@@ -77,6 +77,9 @@ if [ -d /home/cortex/cortex/.git ]; then
 else
   sudo -u cortex git clone -q -b "$BRANCH" "$REPO" /home/cortex/cortex
 fi
+# la banque installée (banque.sh) : tout ce que root lance ou installe vient de sa propre copie, jamais du dossier de cortex
+FROM=/home/cortex/cortex
+if [ -d /opt/cortex-source/.git ]; then FROM=/opt/cortex-source; fi
 sudo -u cortex bash -c 'cd ~/cortex && npm ci --omit=dev --no-audit --no-fund >/dev/null'
 # Claude Code pour cortex (connexion au compte ensuite : voir README.md)
 sudo -u cortex bash -c 'command -v ~/.local/bin/claude >/dev/null || curl -fsSL https://claude.ai/install.sh | bash >/dev/null 2>&1'
@@ -92,7 +95,7 @@ VOICE="${CORTEX_VOICE:-fr_FR-tom-medium}" # une voix d'homme ; fr_FR-siwis-mediu
 sudo -u cortex bash -c "mkdir -p ~/.cortex/piper/voices && cd ~/.cortex/piper && { [ -x venv/bin/python ] || python3 -m venv venv; } \
   && venv/bin/pip install -q --upgrade 'piper-tts[http]' \
   && { [ -f voices/$VOICE.onnx ] || venv/bin/python -m piper_tts.download_voices --download-dir voices $VOICE; }"
-sed "s/-m fr_FR-siwis-medium/-m $VOICE/" /home/cortex/cortex/scripts/vm/cortex-voice.service > /etc/systemd/system/cortex-voice.service
+sed "s/-m fr_FR-siwis-medium/-m $VOICE/" "$FROM/scripts/vm/cortex-voice.service" > /etc/systemd/system/cortex-voice.service
 
 # l'oreille de Cortex : la reconnaissance de la parole Whisper (faster-whisper), hors ligne, servie sur 127.0.0.1:5051
 # (service cortex-ears, scripts/vm/stt_server.py) ; le modèle (CORTEX_STT_MODEL, « base » par défaut : 1,5 s pour une phrase sur la VM) est téléchargé ici
@@ -100,19 +103,19 @@ STT_MODEL="${CORTEX_STT_MODEL:-base}"
 sudo -u cortex bash -c "mkdir -p ~/.cortex/whisper/models && cd ~/.cortex/whisper && { [ -x venv/bin/python ] || python3 -m venv venv; } \
   && venv/bin/pip install -q --upgrade faster-whisper \
   && venv/bin/python -c \"from faster_whisper import WhisperModel; WhisperModel('$STT_MODEL', device='cpu', compute_type='int8', download_root='models')\""
-sed "s/CORTEX_STT_MODEL=base/CORTEX_STT_MODEL=$STT_MODEL/" /home/cortex/cortex/scripts/vm/cortex-ears.service > /etc/systemd/system/cortex-ears.service
+sed "s/CORTEX_STT_MODEL=base/CORTEX_STT_MODEL=$STT_MODEL/" "$FROM/scripts/vm/cortex-ears.service" > /etc/systemd/system/cortex-ears.service
 
-install -m 644 /home/cortex/cortex/scripts/vm/cortex.service /home/cortex/cortex/scripts/vm/cortex-display.service \
-  /home/cortex/cortex/scripts/vm/cortex-chrome.service /home/cortex/cortex/scripts/vm/cortex-vnc.service \
-  /home/cortex/cortex/scripts/vm/cortex-onedrive.service /home/cortex/cortex/scripts/vm/cortex-update.service \
-  /home/cortex/cortex/scripts/vm/cortex-update.timer /etc/systemd/system/
+install -m 644 "$FROM/scripts/vm/cortex.service" "$FROM/scripts/vm/cortex-display.service" \
+  "$FROM/scripts/vm/cortex-chrome.service" "$FROM/scripts/vm/cortex-vnc.service" \
+  "$FROM/scripts/vm/cortex-onedrive.service" "$FROM/scripts/vm/cortex-update.service" \
+  "$FROM/scripts/vm/cortex-update.timer" /etc/systemd/system/
 # le OneDrive en lecture seule (~/OneDrive) : attend la config que Cortex écrit une fois déverrouillé
 sudo -u cortex mkdir -p -m 700 /home/cortex/.cortex/onedrive-mount
 # le signal des relais du PC (scripts/*.ps1, par ssh en ubuntu) que lit le carnet de santé (lib/health.js) ; Cortex ne fait qu'y lire
 install -d -o ubuntu -g cortex -m 2750 /srv/cortex-ecole /srv/cortex-ecole/status
 # les copies des PC par l'appli (lib/relay.js) : l'ancienne copie par SSH du OneDrive d'un organisme passe dans le
 # dossier de Cortex, qui l'écrit désormais lui-même (une fois ; ne fait rien ensuite)
-bash /home/cortex/cortex/scripts/vm/relay-migrate.sh
+bash "$FROM/scripts/vm/relay-migrate.sh"
 # le résultat des mises à jour automatiques (scripts/vm/update.sh, en root), lisible par Cortex
 install -d -m 0755 /var/lib/cortex
 systemctl daemon-reload
