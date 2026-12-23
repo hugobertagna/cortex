@@ -26,8 +26,9 @@ async function openNote(id, { push = true, pin = false } = {}) {
   let note;
   for (;;) {
     try { note = await api('/api/note?id=' + encodeURIComponent(id)); }
-    catch {
-      toast('Note introuvable : ' + id);
+    catch (e) {
+      if (e.status !== 404) { if (seq === openSeq) { toastError(e, () => openNote(id, { push, pin })); renderTabs(); } return; } // Cortex ne répond pas : elle existe peut-être, son onglet reste
+      toast(`Introuvable : « ${swItemOf(id)?.title || id.split('/').pop()} »`, 4000);
       if (seq === openSeq) dropTab(id); // a tab that leads nowhere goes away
       return;
     }

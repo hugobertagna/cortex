@@ -57,6 +57,14 @@
     for (const [a, b] of [...(ranges || [])].sort((x, y) => x[0] - y[0])) { if (a < at || b > text.length) continue; html += esc(text.slice(at, a)) + '<mark class="c-found">' + esc(text.slice(a, b)) + '</mark>'; at = b; }
     return html + esc(text.slice(at));
   }
+  // un extrait se lit sans les signes du Markdown (**gras**, [[lien]], « - [ ] », « ## »), le surlignage suit
+  const SIGNS = /\*\*|==|``?`?|\[\[|\]\]|\$\$|📅\uFE0F? ?|(^…?|\s)(?:#{1,6} |[-*>] (?=\[)|(?<=^…?)[-*>] |\[[ xX]\] ?|\[![a-z]{1,20}\][-+]? ?)+/g;
+  function unmark(text, ranges = []) {
+    let out = ''; let at = 0; const cuts = [];
+    for (const m of text.matchAll(SIGNS)) { const a = m.index + (m[1] || '').length; out += text.slice(at, a); at = m.index + m[0].length; cuts.push([a, at]); }
+    const moved = (i) => i - cuts.reduce((n, [a, b]) => n + Math.max(0, Math.min(i, b) - a), 0);
+    return { text: out + text.slice(at), ranges: ranges.map(([a, b]) => [moved(a), moved(b)]).filter(([a, b]) => b > a) };
+  }
   function markTerms(text, terms) {
     const f = fold(text);
     const ranges = [];
@@ -79,13 +87,13 @@
   // where : le dossier, dit par chaque page à sa façon ; hits : combien d'extraits
   function line(r, { where = '', hits = 1, now } = {}) {
     const event = r.kind === 'event' && r.mtime;
-    const text = event ? '' : (r.hits || []).slice(0, hits).map((h) => mark(h.text, h.ranges)).join(' ');
+    const text = event ? '' : (r.hits || []).slice(0, hits).map((h) => { const x = r.kind === 'mail' ? h : unmark(h.text, h.ranges); return mark(x.text, x.ranges); }).join(' ');
     const said = event ? moment(r) : r.kind === 'mail' ? sender(r.from) : FROM[r.kind] || where;
     const small = [said && esc(said), text].filter(Boolean).join(r.kind === 'mail' ? ' : ' : ' · ');
-    const date = r.kind === 'task' ? r.due && when(r.due + 'T12:00:00', now).replace(/^12:00$/, 'auj.') : when(r.mtime, now);
+    const date = r.kind === 'task' ? r.due && when(r.due + 'T12:00:00', now).replace(/^12:00$/, 'auj.') : r.day ? when(r.mtime, now).replace(/^12:00$/, 'auj.') : when(r.mtime, now);
     return `<span class="w">${esc(date || '')}</span><span class="t"><b>${markTerms(nameOf(r), r.terms)}</b>${small ? `<small>${small}</small>` : ''}</span>${root.CortexIcons ? root.CortexIcons.icon(iconOf(r.kind)) : ''}`;
   }
-  const api = { KINDS, LABEL, MOST, url, arrange, fromTasks, when, exact, fold, nameOf, iconOf, line };
+  const api = { KINDS, LABEL, MOST, url, arrange, fromTasks, when, exact, fold, nameOf, iconOf, unmark, line };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.CortexSearch = api;
 })(typeof window === 'undefined' ? globalThis : window);

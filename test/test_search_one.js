@@ -21,6 +21,15 @@ assert.strictEqual(S.when(new Date(2026, 8, 4), now), '4 sept.');
 assert.strictEqual(S.when(new Date(2025, 8, 4), now), '4 sept. 25');
 assert.ok(S.exact('Re: Été', 'ete') && S.exact('TEST', 'test') && !S.exact('Test 2', 'test'));
 assert.match(S.line({ id: 'Agenda/Lycée/x', kind: 'event', title: 'DS', mtime: +new Date(2026, 11, 26, 14, 5), hits: [{ text: 'Événement : DS', ranges: [] }] }, { now }), /<small>samedi à 14:05 · Lycée<\/small>/);
+// un extrait se lit sans les signes du Markdown, et ce qui est surligné reste le bon mot
+{
+  const t = '…- [ ] **DM** sur les [[suites]] 📅 2026-12-27';
+  const at = t.indexOf('suites');
+  const u = S.unmark(t, [[at, at + 6]]);
+  assert.strictEqual(u.text, '…DM sur les suites 2026-12-27');
+  assert.strictEqual(u.text.slice(...u.ranges[0]), 'suites');
+  assert.strictEqual(S.unmark('2 - 3 et snake_case').text, '2 - 3 et snake_case', 'rien d\'autre ne bouge');
+}
 assert.match(S.line({ id: 'Mail/Moi/x', kind: 'mail', title: 'DS', from: 'A <a@b.fr>', mtime: 0, hits: [] }), /<small>A<\/small>/);
 assert.ok(!/undefined/.test(Object.values({ a: 'mail', b: 'event', c: 'task', d: 'pdf', e: 'doc', f: 'drive', g: 'remote', h: 'folder', i: 'md' }).map((kind) => require(repo + '/public/icons').icon(S.iconOf(kind))).join()), 'chaque icône est dessinée');
 const g = (l) => l.map((x) => [x.key, x.items.map((i) => i.id)]);

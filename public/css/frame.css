@@ -144,6 +144,10 @@ h2.ai-title { margin: 0; }
   .layout.ai-wide { --panel: 0px; }
   .layout.ai-wide .sidebar.right { position: fixed; z-index: 30; margin: 0; right: 12px; top: 56px; bottom: 12px; width: min(408px, calc(100vw - var(--rail) - 12px)); box-shadow: var(--shadow); border: 1px solid var(--line2); }
 }
+/* un mail, une carte : assez étroits pour rester entiers à côté de l'assistant, leurs boutons jamais dessous */
+@media (min-width: 1280px) and (max-width: 1599px) {
+  .layout.ai-wide:is([data-screen="mails"], [data-screen="spend"], [data-screen="pending"]) { --panel: 420px; }
+}
 @media (max-width: 1099px) {
   .layout { --side: 232px; --panel: 0px; }
   .sidebar.right { position: fixed; z-index: 30; margin: 0; right: 12px; top: 56px; bottom: 12px; width: 300px; box-shadow: var(--shadow); border: 1px solid var(--line2); }

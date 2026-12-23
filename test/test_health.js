@@ -38,6 +38,7 @@ const by = (items, id) => items.find((i) => i.id === id);
     assert.ok(!by(ev({ claude: { installed: false, loggedIn: false } }), 'claude'), 'Claude absent : pas de ligne');
     const cl = by(ev({ claude: { installed: true, loggedIn: false } }), 'claude');
     assert.strictEqual(cl.level, 'bad'); assert.strictEqual(cl.action, 'claude');
+    assert.ok(!by(ev({ claude: { installed: true, loggedIn: false, never: true } }), 'claude'), 'jamais connecté dans Cortex : pas une panne');
     assert.strictEqual(by(ev({ claude: { installed: true, loggedIn: true } }), 'claude').level, 'ok');
 
     assert.strictEqual(by(ev({ update: { at: now, result: 'rollback', from: 'a', to: 'b' } }), 'update').level, 'warn');
