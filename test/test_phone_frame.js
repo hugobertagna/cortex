@@ -58,7 +58,7 @@ const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0
     async 'cinq onglets, ouverture sur Aujourd\'hui, Retour'() {
       const m = await open();
       await is(m, 'day');
-      assert.deepStrictEqual(await m.$$eval('#tabs button', (l) => l.map((b) => b.getAttribute('aria-label') || b.textContent.trim())), ['Aujourd\'hui', 'Mails', 'Ajouter', 'Notes', 'Assistant']);
+      assert.deepStrictEqual(await m.$$eval('#tabs button', (l) => l.map((b) => b.getAttribute('aria-label') || b.textContent.trim())), ['Aujourd\'hui', 'Mails', 'Argent', 'Notes', 'Assistant']);
       assert.strictEqual(await lit(m), 'Aujourd\'hui');
       await m.waitForFunction(() => /en retard/.test(document.querySelector('#sub').textContent));
       assert.ok(await m.$('#f[hidden]'), 'Aujourd\'hui n\'a pas de case : c\'est ＋');

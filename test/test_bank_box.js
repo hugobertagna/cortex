@@ -161,7 +161,7 @@ async function mailAndDates() {
   const by = Object.fromEntries(l.cards.map((c) => [c.key, c]));
   assert.deepStrictEqual([by[bar.ref].date, by[bar.ref].bank.paidOn, by[bar.ref].bank.bookedOn], [ymd(3), ymd(3), bar.bookedOn]);
   assert.strictEqual(by[bar.ref].bank.agenda.near.title, 'Bar avec Zoé', 'l\'agenda dit un autre jour : une question, la carte reste');
-  assert.deepStrictEqual([by[bar.ref].shared, by[bar.ref].myShare], [true, 9]);
+  assert.deepStrictEqual([by[bar.ref].shared, by[bar.ref].suggest.part, by[bar.ref].decide], [false, 9, 'part'], 'la part est proposée, jamais appliquée seule');
   assert.deepStrictEqual([by[debit.ref].date, by[debit.ref].bank.paidOn, by[debit.ref].bank.agenda], [ymd(5), null, null], 'pas de vraie date : la date de la banque, et l\'agenda se tait');
   const { mail } = by[shop.ref].bank;
   assert.strictEqual(mail.sure?.merchant, 'Velta');
@@ -302,6 +302,86 @@ async function received() {
   assert.deepStrictEqual([again.already, again.differs, again.expense.myShare], [true, true, 200]);
   const left = (await t.box.list()).income.map((c) => c.key);
   assert(!left.includes('b') && !left.includes('a'), left.join());
+  t.stop();
+}
+
+// « Mon compte » : toutes les opérations gardées, chacune avec son état ; rien n'est conclu sans Mes Dépenses
+async function account() {
+  const day = (ref, label, amount, ago) => ({ ref, label, amount, bookedOn: ymd(ago), paidOn: null });
+  const ops = [
+    op('LUNOR', 9, ymd(1), { ref: 'new' }), op('ZEPHYR', 25, ymd(2), { ref: 'there' }), op('SORBO', 12, ymd(3), { ref: 'like' }), op('MIRVO', 6.5, ymd(4), { ref: 'ign' }),
+    day('out', 'VIREMENT A LIVRET BLEU', -500, 5), day('in', 'VIREMENT DE LIVRET BLEU', 500, 5), day('pay', 'VIREMENT DE MME INVENTEE', 40, 6),
+    op('QUIVEL', 4.4, ymd(7), { ref: 'twin1' }), op('QUIVEL', 4.4, ymd(10), { ref: 'twin2' }), op('ORBAN', 80, ymd(8), { ref: 'grp' }), op('VIEUX', 3, ymd(75), { ref: 'old' }), op('XQZW', 7, ymd(9), { ref: 'odd' }),
+  ];
+  const t = await setup({
+    ops, shops: [{ word: 'zephyr', name: 'Zephyr', category: 'Transport' }, { word: 'lunor', name: 'Lunor', category: 'Loisirs' }],
+    expenses: [{ ...spent('E1', 'Zephyr', 25, 2), category: 'Transport', myShare: 10, sharedWith: 'Zoé' }, spent('E2', 'Pizza', 12, 3)],
+  });
+  const asked = [];
+  t.box.hintFor = async (o) => { asked.push(o); if (o.ref === 'in') throw new Error('cassé'); return o.ref === 'grp' ? { id: 7, name: 'Week-end', people: 4, total: 200, myShare: 50, already: 20, why: 'le même nom' } : null; };
+  await t.box.list();
+  await t.box.ignore('ign');
+  let l = await t.box.list();
+  assert.ifError(l.error);
+  let by = Object.fromEntries(l.rows.map((r) => [r.ref, r]));
+  const states = () => Object.fromEntries(l.rows.map((r) => [r.ref, r.state]));
+  assert.deepStrictEqual(states(), { new: 'new', there: 'there', like: 'likely', ign: 'ignored', out: 'new', in: 'new', pay: 'new', twin1: 'new', twin2: 'new', grp: 'new', odd: 'new' });
+  assert.deepStrictEqual([l.oldRows, l.rows.map((r) => r.date).join() === l.rows.map((r) => r.date).sort().reverse().join()], [1, true], 'les plus récentes d\'abord');
+  assert.deepStrictEqual([by.there.name, by.there.category, by.there.expense.myShare, by.new.category], ['Zephyr', 'Transport', 10, 'Loisirs']);
+  assert.deepStrictEqual([by.out.mirror.ref, by.in.mirror.ref, by.out.mirror.name, by.new.mirror], ['in', 'out', by.in.name, null]);
+  // ce qui se décide sur la carte, ce qui s'ajoute d'un clic
+  const cards = Object.fromEntries([...l.cards, ...l.likely, ...l.income].map((c) => [c.key, c]));
+  assert.deepStrictEqual(['new', 'like', 'out', 'in', 'pay', 'twin1', 'twin2', 'grp', 'odd'].map((k) => cards[k].decide), [null, 'maybe', 'mirror', 'mirror', null, 'category', 'category', 'part', 'category']);
+  // le groupe : demandé avec ce que la banque dit, seulement ce qui reste à compter, une panne n'enlève pas la carte
+  assert.deepStrictEqual(asked.find((o) => o.ref === 'grp'), { ref: 'grp', name: 'Orban', memo: '', label: ops[9].label, amount: 80, income: false, date: ymd(8) });
+  assert.deepStrictEqual([cards.grp.hint.id, cards.grp.hint.part, cards.grp.shared, cards.in.hint], ['7', 30, false, null]);
+  assert(!(await t.box.list({ brief: true })).rows.length, 'la pastille : les cartes seulement');
+  assert.deepStrictEqual([(await t.box.list({ all: true })).rows.length, (await t.box.list({ all: true })).oldRows], [12, 0]);
+  // deux achats identiques à quelques jours : l'un ajouté, l'autre reste à ajouter
+  await t.box.send('twin1', { desc: 'Quivel', category: 'Loisirs' });
+  l = await t.box.list();
+  by = Object.fromEntries(l.rows.map((r) => [r.ref, r]));
+  assert.deepStrictEqual([by.twin1.state, by.twin1.category, by.twin2.state], ['there', 'Loisirs', 'new']);
+  // une rentrée qui réduit une part : dite avec sa dépense
+  await t.box.send('grp', { desc: 'Orban', category: 'Loisirs', received: { refs: ['pay'] } });
+  l = await t.box.list();
+  by = Object.fromEntries(l.rows.map((r) => [r.ref, r]));
+  assert.deepStrictEqual([by.pay.state, by.pay.usedFor], ['used', 'Orban']);
+  // supprimée dans l'appli : dite, reproposée au clic seulement, et jamais tant qu'elle y est
+  await assert.rejects(t.box.again('twin1'), refused(409, /toujours/));
+  await assert.rejects(t.box.again('ign'), refused(409));
+  t.db.expenses.splice(t.db.expenses.findIndex((e) => e.desc === 'Quivel'), 1);
+  delete t.db.refs.twin1; // la vraie appli : la référence part avec la dépense
+  t.clock.t += 60e3;
+  l = await t.box.list({ fresh: true });
+  assert.deepStrictEqual([states().twin1, l.cards.some((c) => c.key === 'twin1')], ['gone', false]);
+  await t.box.again('twin1');
+  l = await t.box.list();
+  assert.deepStrictEqual([states().twin1, l.cards.some((c) => c.key === 'twin1')], ['new', true]);
+  // Mes Dépenses muette : « pas vérifié », jamais « à ajouter »
+  t.app.server.closeAllConnections(); t.app.server.close();
+  l = await t.box.list({ fresh: true });
+  assert(l.error && !l.cards.length);
+  assert.deepStrictEqual([states().new, states().like, states().there, states().ign, states().out], ['unchecked', 'unchecked', 'there', 'ignored', 'unchecked']);
+  // banque verrouillée : dit, et aucune ligne
+  t.bank.state = 'locked';
+  l = await t.box.list();
+  assert.deepStrictEqual([l.connected, l.shut, l.rows.length], [true, true, 0]);
+  assert.match(l.bankError, /verrouillée/);
+  t.stop();
+}
+
+// 200 opérations à ranger et 3 000 dépenses : la liste ne se fait pas attendre
+async function many() {
+  const ops = Array.from({ length: 200 }, (_, i) => op(`MAGASIN ${'ABCDEFGHIJ'[i % 10]}${'KLMNOPQRST'[(i / 10) % 10 | 0]}`, 5 + i / 10, ymd(i % 59)));
+  const t = await setup({ ops, expenses: Array.from({ length: 3000 }, (_, i) => spent('e' + i, `Achat ${i % 90}`, 1000 + i, i % 700)) });
+  await t.box.list();
+  const from = Date.now();
+  const l = await t.box.list();
+  const ms = Date.now() - from;
+  assert.strictEqual(l.rows.length, 200);
+  console.log(`  200 opérations, 3 000 dépenses : ${ms} ms`);
+  assert(ms < 1500, ms + ' ms');
   t.stop();
 }
 
@@ -495,6 +575,6 @@ async function routes() {
   const mk = new MasterKey({ dir: path.join(base, 'mk') });
   await mk.unlock('mot de passe des essais');
   secrets.useMasterKey(mk); // sans PowerShell à chaque écriture
-  for (const f of [firstTime, linkAll, twins, mailAndDates, names, before, received, sending, lateAnswer, troubles, batch, routes]) { try { await f(); } catch (e) { e.message = f.name + ' : ' + e.message; throw e; } }
+  for (const f of [firstTime, linkAll, twins, mailAndDates, names, before, received, account, many, sending, lateAnswer, troubles, batch, routes]) { try { await f(); } catch (e) { e.message = f.name + ' : ' + e.message; throw e; } }
   console.log('cartes de la banque OK');
 })().catch((e) => { console.error(e); process.exitCode = 1; }).finally(() => setTimeout(() => process.exit(), 1500).unref());

@@ -431,7 +431,7 @@ async function onScreen() {
       await form.waitFor();
       assert.match(await form.textContent(), /Autre paire.*déjà rapprochée d'un autre achat/s);
       const send = form.locator('[data-main]');
-      assert.strictEqual((await send.textContent()).trim(), 'Oui, l\'ajouter');
+      assert.strictEqual((await send.textContent()).trim(), 'Ajouter');
       await form.locator('.sp-more summary').click();
       await form.locator('[data-sp-all]').click();
       await form.locator('[name=amount]').fill('25');

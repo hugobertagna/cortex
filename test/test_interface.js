@@ -47,7 +47,7 @@ assert.ok(html.includes('id="askModal"') && /function askText\(/.test(pageText('
 const rail = html.slice(html.indexOf('<nav class="activity"'), html.indexOf('</nav>'));
 const buttons = rail.split('<button').slice(1);
 // Ajouter, les cinq écrans, Réglages : les mots et l'ordre de docs/refonte/DESIGN.md, les mêmes que sur le téléphone
-assert.deepStrictEqual(buttons.map((b) => (b.match(/class="act-label">([^<]+)</) || [])[1]), ['Ajouter', "Aujourd'hui", 'Mails', 'Notes', 'Dépenses', 'Assistant', 'Réglages'], 'la barre a ses boutons');
+assert.deepStrictEqual(buttons.map((b) => (b.match(/class="act-label">([^<]+)</) || [])[1]), ['Ajouter', "Aujourd'hui", 'Mails', 'Notes', 'Argent', 'Assistant', 'Réglages'], 'la barre a ses boutons');
 for (const b of buttons) {
   assert.ok(/class="act-label">[^<]+</.test(b), 'un bouton de la barre sans libellé : ' + b.slice(0, 80));
   assert.ok(/title="[^"]+"/.test(b), 'un bouton de la barre sans info-bulle : ' + b.slice(0, 80));
