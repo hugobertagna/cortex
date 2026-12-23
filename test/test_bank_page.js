@@ -1,4 +1,4 @@
-// Les opérations de la banque à l'écran (public/bank-card-view.js, public/app/bank-cards.js, public/m/spend.js) : Dépenses du PC
+// Les cartes des opérations de la banque (public/bank-card-view.js, public/app/bank-cards.js, public/m/spend.js) : Argent du PC
 // et « À valider » du téléphone, clair et sombre. Les deux dates, le mail relié, demandé, changé ou retiré, la question de
 // l'agenda, « C'est la même » ou « C'est une autre », la rentrée d'argent, « N déjà là », « Envoyer plusieurs » ; un libellé
 // piégé reste du texte ; sans banque, rien. Fausse banque, faux Mes Dépenses, tout est inventé ; sauté sans Playwright.
@@ -119,8 +119,12 @@ function world() {
     await reset();
     const m = await open(phone, scheme);
     const low = phone ? '#pendLow' : '#spList';
-    // presque tout est déjà là : une ligne, pas 180 cartes
-    assert.match(await m.innerText(low), /180 opérations déjà là/);
+    // presque tout est déjà là : pas 180 cartes. Le PC a une ligne par opération (test_account_page) ; « Relier » y est replié
+    if (phone) assert.match(await m.innerText(low), /180 opérations déjà là/);
+    else {
+      assert.match(await m.innerText(low), /180 dépenses pas encore reliées à ta banque/);
+      await m.click(`${low} .bk-loose summary`);
+    }
     // « Relier à ma banque » : dit ce que ça change, un seul clic, rien avant
     assert.match(await m.innerText(low), /180 dépenses ne sont pas encore reliées[\s\S]*Nom, montant, date et catégorie ne changent pas/);
     assert.deepStrictEqual(app.db.refs, {});
@@ -132,17 +136,20 @@ function world() {
     assert.strictEqual(Object.keys(app.db.refs).length, 180);
     const n = await m.innerText('#spPile [data-n]');
     assert.match(n, / sur 8$/, 'huit opérations ; les cinq mails n\'ont pas de carte à eux');
-    // une seule ligne d'aide : quoi faire, combien il en reste ; les groupes nommés et comptés, dans l'ordre à faire
-    assert.strictEqual(await m.innerText('#spPile .sp-help'), 'Réponds à chaque carte. Il en reste 8 : 6 nouvelles, 1 à comparer, 1 rentrée d\'argent.');
-    if (!phone) assert.deepStrictEqual((await m.locator('#spList .sp-sec').allInnerTexts()).map((x) => x.replace(/\s+/g, ' ')), ['Nouvelles 6', 'À comparer 1', 'Rentrées d\'argent 1']);
+    // une seule ligne d'aide sur le téléphone : quoi faire, combien il en reste ; les onglets comptent sur le PC
+    if (phone) assert.strictEqual(await m.innerText('#spPile .sp-help'), 'Réponds à chaque carte. Il en reste 8 : 6 nouvelles, 1 à comparer, 1 rentrée d\'argent.');
+    else {
+      const tabs = (await m.locator('#spendTabs [role=tab]').allInnerTexts()).map((x) => x.replace(/\s+/g, ' '));
+      for (const want of ['À ajouter 6', 'À comparer 1']) assert.ok(tabs.includes(want), tabs.join());
+    }
 
     // une nouvelle : une question, le nom lisible, le motif en petit, la catégorie à choisir ; le reste est replié
     await go(m, 'lina');
     let t = await text(m);
-    assert.match(t, /^Tu l'ajoutes à Mes Dépenses \?\s+Virement à Lina Dorval\s+Courses du week end/);
+    assert.match(t, /^Tu l'ajoutes à tes dépenses \?\s+27,40 €[\s\S]*Virement à Lina Dorval\s+Courses du week end/);
     assert.ok(t.includes('Sur ton compte le ' + long(ymd(1))));
-    assert.match(t, /Catégorie obligatoire/);
-    assert.match(t, /Non, ignorer\s+Oui, l'ajouter$/);
+    assert.match(t, /Pas encore dans tes dépenses\s+Aucune autre de 27,40 €, vérifié à \d+ h/);
+    assert.match(t, /Ignorer\s+Ajouter$/);
     assert.ok(!/VIREMENT A MLE|Aucun mail|Date de la banque|La partager|Tout modifier/.test(t), t);
     assert.match(await card(m).locator('[data-sp-pick][aria-pressed=true]').innerText(), /Alimentation$/, 'choisie d\'avance, d\'après le motif');
     assert.ok(await card(m).locator('[data-sp-pick]').count() >= 3);
@@ -234,7 +241,7 @@ function world() {
     // une rentrée d'argent
     await go(m, 'pay');
     t = await text(m);
-    assert.match(t, /^Tu notes cette rentrée \?[\s\S]*Oui, la noter$/);
+    assert.match(t, /^Tu notes cette rentrée \?[\s\S]*Ignorer\s+Noter$/);
     assert.match(t, /\+40,00 €/);
     assert.ok(t.includes('Reçu le ' + long(ymd(6))));
     assert.ok(!/Partagée/.test(t));
@@ -257,6 +264,7 @@ function world() {
     assert.strictEqual(await m.evaluate(() => window.piege), undefined);
     await fits(m, 'libellé piégé');
 
+    if (!phone) await m.click('#spTab-else'); // « Tricount et mails »
     // vu seulement dans un mail, sur une période que la banque a lue : replié, consultable, ajoutable
     await m.click(`${low} .bk-off summary`);
     assert.match((await m.innerText(low)).replace(/[\u00a0\u202f]/g, ' '), /Vus dans tes mails, pas sur ton compte \(1\)[\s\S]*Pravo, 44,00 €/);

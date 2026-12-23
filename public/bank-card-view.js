@@ -34,6 +34,60 @@
     return row('clock', that || '<span class="bk-soft">Rien dans ton agenda ce jour-là.</span>');
   }
 
+  // ---------- déjà dans tes dépenses, ou pas ----------
+  const hourFr = (t) => { const d = new Date(t); return `${d.getHours()} h ${String(d.getMinutes()).padStart(2, '0')}`; };
+  /** La réponse en clair, avec l'heure où Mes Dépenses a été lue (`proof` de lib/spend-sense.js) */
+  function proofHtml({ proof, maybe = [], income, amount }, readAt) {
+    if (!proof || proof.count == null || maybe.length || !readAt) return ''; // rien de lu : rien n'est conclu
+    const when = `vérifié à ${hourFr(readAt)}`;
+    const one = (x) => `« ${x.desc} », le ${day(x.date)}`;
+    const share = proof.share[0] ? `Ta part de ${one(proof.share[0])}, fait aussi ${euro(amount)}. ` : '';
+    const none = income ? 'Pas encore notée' : 'Pas encore dans tes dépenses';
+    const [title, text] = proof.count === 0 ? [none, `${share}Aucune autre de ${euro(amount)}, ${when}`]
+      : [`${none}, sans doute`, `${proof.count > 1 ? `${proof.count} autres` : 'Une autre'} de ${euro(amount)} : ${proof.count > 1 ? 'la plus proche, ' : ''}${one(proof.same[0])}. V${when.slice(1)}`];
+    return `<div class="sp-proof${proof.count || share ? ' no' : ''}">${icon(proof.count || share ? 'clock' : 'check')}<div><b>${title}</b><small>${esc(text)}</small></div></div>`;
+  }
+
+  // ---------- le même montant dans l'autre sens, le même jour : demandé, jamais affirmé ----------
+  /** La question de la carte, et ses deux réponses ; null : rien à demander. La même opération peut être un vrai achat payé avec son épargne */
+  function mirrorAsk({ decide, income, bank: { mirror: m } = {} }) {
+    if (decide !== 'mirror' || !m) return null;
+    const both = m.state === 'new';
+    const saved = income && !both && !m.back && m.state !== 'ignored'; // l'autre moitié est une dépense : cet argent l'a payée
+    return { ask: m.back ? 'Cet achat a été annulé ?' : saved ? 'C\'est ton épargne ?' : 'Juste un transfert entre tes comptes ?', yes: both ? 'Oui, ignorer les deux' : 'Oui, l\'ignorer', no: income ? 'Non, la noter' : 'Non, l\'ajouter' };
+  }
+  function mirrorHtml({ income, amount, decide, bank: { mirror: m } }) {
+    if (!m || (m.state === 'ignored' && !income)) return '';
+    const after = decide !== 'mirror' ? ' Si c\'est ton épargne, tu pourras ignorer cette rentrée.' : ''; // une vraie dépense : dit seulement
+    return row('undo', `<b>Le même jour, ${esc(euro(amount))} ${m.income ? (m.back ? 'te sont rendus' : 'sont arrivés') : (m.back ? 'étaient partis' : 'sont partis')}.</b><small>« ${esc(m.name)} »${m.state === 'ignored' ? ', ignorée' : ''}${after && '.' + after}</small>`, decide === 'mirror' ? ' ask' : '');
+  }
+
+  // ---------- sa part : proposée avec sa raison, un bouton à elle en bas de la carte ----------
+  /** → null ou { part, with } */
+  const partOf = ({ hint: h, suggest: s, income, sharedWith }) => (income ? null : h && h.part != null ? { part: h.part, with: h.name.slice(0, 60) } : s ? { part: s.part, with: s.with || sharedWith || '' } : null);
+  const sums = (list) => `<dl class="bk-sums">${list.filter(([, v]) => v != null).map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(euro(v))}</dd></div>`).join('')}</dl>`;
+  function partHtml(card) {
+    const { hint: h, suggest: s, income } = card;
+    let html = '';
+    if (h) {
+      html = `<div class="bk-part"><b>Pour le groupe « ${esc(h.name)} »${income ? ' ?' : ''}</b>${h.why ? `<small>${esc(h.why)}</small>` : ''}${sums([[h.people ? `Total, à ${h.people}` : 'Total', h.total], ['Ta part', h.myShare], ['Déjà comptée', h.already || null]])}
+        ${income ? '' : `<small>${h.part === 0 ? 'Ta part est déjà comptée : le reste, les autres te le remboursent.' : 'Les autres te remboursent le reste : il ne compte pas dans ton budget.'}</small>`}</div>`;
+    } else if (s) html = `<div class="bk-part"><b>Partagée${s.with ? ` avec ${esc(s.with)}` : ''} ?</b><small>Tu partages d'habitude ce marchand.</small>${sums([['Ta part serait de', s.part]])}</div>`;
+    return html + (income ? '' : `<div class="bk-got" data-bk-got>${GOT}</div>`);
+  }
+  const GOT = '<button type="button" class="c-b text" data-got="open">On t\'a déjà remboursé ?</button>';
+  const STATE = { used: 'déjà comptée ailleurs', there: 'déjà notée comme rentrée', unsure: 'envoi pas confirmé' };
+  const gotHtml = (list) => `<span data-pile-hold></span><b>Qu'as-tu déjà reçu pour cette dépense ?</b>
+    ${list.map((x) => `<label class="bk-in${x.free ? '' : ' off'}"><input class="c-ck" type="checkbox" value="${esc(x.ref)}" data-got-in${x.free ? '' : ' disabled'}><span class="c-grow">${esc(x.name)}<small>${esc([x.memo, day(x.date), x.free ? '' : STATE[x.state]].filter(Boolean).join(', '))}</small></span><span class="sp-amt">+${esc(euro(x.amount))}</span></label>`).join('') || '<small>Aucune rentrée sur ton compte autour de cette date.</small>'}
+    <label class="bk-typed">Reçu autrement (€)<input class="c-in" inputmode="decimal" autocomplete="off" data-got-typed placeholder="0,00"></label>
+    <div class="bk-sum" data-got-sum role="status"></div><div class="bk-acts"><button type="button" class="c-b text" data-got="close">Ne rien enlever</button></div>`;
+  /** L'argent choisi est peut-être déjà noté comme rentrée : demandé ici, `apart` dit que c'en est une autre */
+  function askApart(form, list) {
+    const sum = form.querySelector('[data-got-sum]');
+    if (!sum || !list?.length) return;
+    sum.innerHTML = `<b>C'est cet argent ?</b>${list.map((x) => `<div>« ${esc(x.desc)} », ${esc(euro(x.amount))}, le ${esc(day(x.date))}</div>`).join('')}<div class="bk-acts"><button type="button" class="c-b" data-got-apart="${esc(JSON.stringify(list.map((x) => String(x.id))))}">Non, c'en est une autre</button></div>`;
+  }
+
   // ---------- le mail ----------
   const mailLine = (m) => `${esc(m.merchant)}${m.amount == null ? '' : ` · ${esc(euro(m.amount))}`} · ${esc(day(m.date))}${m.subject ? `<small>${esc(m.subject)}</small>` : ''}`;
   const see = (m) => `<button type="button" class="c-b text" data-note="${esc(m.id)}" aria-label="Voir le mail de ${esc(m.merchant)}">Voir</button>`;
@@ -59,7 +113,7 @@
   const hasMail = ({ bank: { mail } }) => Boolean(mail.sure || mail.maybe.length);
   /** Ce qui se voit sans rien ouvrir : la question de l'agenda, le mail relié ou à confirmer */
   function asksHtml(card) {
-    const html = agendaHtml(card, true) + (hasMail(card) ? mailZone(card) : '');
+    const html = mirrorHtml(card) + agendaHtml(card, true) + (hasMail(card) ? mailZone(card) : '');
     return html && `<div class="bk">${html}</div>`;
   }
   /** Dans « Détails » */
@@ -92,15 +146,79 @@
    *  foi). was : l'élément où c'était écrit, pour garder ouvert ce qui l'était */
   function lowHtml({ mails, bank }, was = null) {
     if (!bank?.connected) return '';
+    return (bank.there ? `<p class="bk-there">${icon('check')}${plural(bank.there, 'opération déjà là', 'opérations déjà là')}</p>${linkHtml(bank)}` : '') + foldsHtml({ mails }, was);
+  }
+  /** « Mon compte » : les dépenses pas encore reliées, repliées en une ligne ; ouverte pendant que ça se fait */
+  function looseHtml(bank, was = null) {
+    if (!bank?.there || !(bank.loose || bank.linking)) return '';
+    const l = bank.linking;
+    const title = l && !l.end ? 'Relier à ma banque : en cours' : bank.loose ? `${plural(bank.loose, 'dépense pas encore reliée', 'dépenses pas encore reliées')} à ta banque` : 'Relier à ma banque : fini';
+    return `<details class="sorts-ign bk-loose"${was?.querySelector('.bk-loose')?.open || l ? ' open' : ''}><summary>${title}</summary>${linkHtml(bank)}</details>`;
+  }
+  function foldsHtml({ mails }, was = null) {
     const line = (w) => `<div class="sp-ign"><span class="c-grow">${esc(w.merchant)}${w.amount == null ? '' : `, ${esc(euro(w.amount))}`}, ${esc(day(w.date))}</span>${w.mail ? `<button type="button" class="c-b text" data-note="${esc(w.mail)}" aria-label="Voir le mail de ${esc(w.merchant)}">Voir</button>` : ''}<button type="button" class="c-b text" data-bk-now="${esc(w.key)}" aria-label="Ajouter : ${esc(w.merchant)}">Ajouter…</button></div>`;
     const fold = (cls, list, title, text) => (list?.length ? `<details class="sorts-ign ${cls}"${was?.querySelector('.' + cls)?.open ? ' open' : ''}><summary>${title}</summary><p class="sp-when">${text}</p>${list.map(line).join('')}</details>` : '');
-    return (bank.there ? `<p class="bk-there">${icon('check')}${plural(bank.there, 'opération déjà là', 'opérations déjà là')}</p>${linkHtml(bank)}` : '')
-      + fold('bk-wait', mails?.waiting, plural(mails?.waiting?.length, 'achat attend son débit', 'achats attendent leur débit'), 'Vus dans tes mails, pas encore sur ton compte. Leur débit fera une carte.')
+    return fold('bk-wait', mails?.waiting, plural(mails?.waiting?.length, 'achat attend son débit', 'achats attendent leur débit'), 'Vus dans tes mails, pas encore sur ton compte. Leur débit fera une carte.')
       + fold('bk-off', mails?.offBank, `Vus dans tes mails, pas sur ton compte (${mails?.offBank?.length})`, 'Trois semaines après, ta banque n\'a toujours pas ce débit. Payé autrement ? Tu peux l\'ajouter.');
   }
 
-  /** Les gestes du mail d'une carte. h : { get, post, say, reload } ; rien ne part dans Mes Dépenses d'ici */
-  function wire(box, h) {
+  /** Les gestes du mail d'une carte, et « On t'a déjà remboursé ? ». h : { get, post, say, reload } ; sayMain(form) : le
+   *  bouton redit la part. Rien ne part dans Mes Dépenses d'ici */
+  function wire(box, h, sayMain) {
+    const zoneOf = (e) => e.target.closest('[data-bk-got]');
+    let turn = 0;
+    // `gotWait` : de l'argent reçu est choisi, sa part n'est pas encore calculée ; la carte ne part jamais avec l'ancienne
+    const lock = (form, on) => { for (const b of form.querySelectorAll('[data-main]')) b.disabled = on; };
+    const hold = (form) => { form.dataset.gotWait = '1'; lock(form, true); };
+    const free = (form) => { delete form.dataset.gotWait; lock(form, false); sayMain(form); };
+    // la part se calcule sur le serveur, à chaque choix ; le bouton attend la réponse
+    async function count(zone, apart = []) {
+      const form = zone.closest('form');
+      const sum = zone.querySelector('[data-got-sum]');
+      const me = ++turn;
+      const refs = [...zone.querySelectorAll('[data-got-in]:checked')].map((x) => x.value);
+      const typed = zone.querySelector('[data-got-typed]').value.trim();
+      form.received = null;
+      if (!refs.length && !typed) { sum.replaceChildren(); free(form); return; }
+      hold(form);
+      zone.apart = [...new Set([...(zone.apart || []), ...apart])];
+      try {
+        const r = await h.post('/api/bank-cards/share', { key: form.dataset.sp, received: { refs, typed: typed || null, apart: zone.apart } });
+        if (me !== turn) return;
+        if (r.noted.length) { askApart(form, r.noted); return; }
+        form.received = { ...r, typed, apart: zone.apart };
+        sum.innerHTML = `<b>${esc(r.text)}</b><small>${refs.length ? 'Ce que tu as choisi ne sera pas proposé comme rentrée.' : 'Si tu l\'as déjà noté comme rentrée, ne l\'enlève pas ici.'}</small>`;
+      } catch (err) {
+        if (me !== turn) return;
+        if (err.data?.maybe?.length) { askApart(form, err.data.maybe); return; }
+        sum.innerHTML = `<div class="c-say bad">${icon('warn')}<div class="c-grow">${esc(h.say(err))}</div></div>`;
+        return;
+      }
+      free(form);
+    }
+    let soon = 0;
+    box.addEventListener('input', (e) => {
+      const zone = zoneOf(e);
+      if (!zone) return;
+      clearTimeout(soon);
+      turn++; // la réponse d'avant ne compte plus
+      zone.closest('form').received = null;
+      hold(zone.closest('form'));
+      soon = setTimeout(() => { if (zone.isConnected) count(zone); }, e.target.matches('[data-got-typed]') ? 450 : 0);
+    });
+    box.addEventListener('click', async (e) => {
+      const zone = zoneOf(e);
+      const b = zone && e.target.closest('[data-got], [data-got-apart]');
+      if (!b || b.disabled) return;
+      if (b.dataset.gotApart) { count(zone, JSON.parse(b.dataset.gotApart)); return; }
+      if (b.dataset.got === 'close') { zone.innerHTML = GOT; const form = zone.closest('form'); clearTimeout(soon); turn++; form.received = null; free(form); zone.querySelector('button').focus(); return; }
+      b.disabled = true;
+      try {
+        const { incomes } = await h.get('/api/bank-cards/incomes?key=' + encodeURIComponent(zone.closest('form').dataset.sp));
+        zone.innerHTML = gotHtml(incomes);
+        zone.querySelector('input:not(:disabled)').focus();
+      } catch (err) { b.disabled = false; zone.insertAdjacentHTML('beforeend', `<div class="c-say bad" role="alert">${icon('warn')}<div class="c-grow">${esc(h.say(err))}</div></div>`); }
+    });
     box.addEventListener('click', async (e) => {
       const b = e.target.closest('[data-bk], [data-bk-no], [data-bk-find], [data-bk-back]');
       const form = b?.closest('.sp-card');
@@ -132,7 +250,7 @@
     });
   }
 
-  const api = { whenText, asksHtml, restHtml, duoHtml, mailHtml, says, lowHtml, wire };
+  const api = { whenText, asksHtml, restHtml, duoHtml, mailHtml, proofHtml, mirrorAsk, partHtml, partOf, askApart, says, lowHtml, foldsHtml, looseHtml, wire };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.CortexBankCards = api;
 })(typeof window !== 'undefined' ? window : globalThis);

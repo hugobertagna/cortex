@@ -30,12 +30,13 @@
 
   /**
    * Un mois : ce qui est dépensé, ce qui est prévu, les budgets. data : GET /api/money/month.
-   * opts : open → le nom du mois est un bouton (data-money-open="AAAA-MM") ; pick → une catégorie est un bouton
+   * Commence au montant dépensé. opts : nav → au-dessus, le nom du mois et ses flèches ; open → avec eux, le nom est un
+   * bouton (data-money-open="AAAA-MM") ; pick → une catégorie est un bouton
    * (data-money-cat) ; cat → celle qui est choisie ; fold → les budgets repliés (téléphone), unfolded → ouverts ;
    * history → six mois, chacun un bouton (data-money-month).
    * Les flèches portent data-money-go="-1" ou "1" : à écouter par l'écran.
    */
-  function monthHtml(data, { open = false, pick = false, cat = '', fold = false, unfolded = false, history = false } = {}) {
+  function monthHtml(data, { nav = false, open = false, pick = false, cat = '', fold = false, unfolded = false, history = false } = {}) {
     const name = monthName(data.month);
     const go = (n, ico, say) => `<button type="button" class="c-ib" data-money-go="${n}" data-k="go${n}" title="${say}" aria-label="${say}">${icon(ico)}</button>`;
     const line = (c) => {
@@ -59,7 +60,7 @@
     }).join('')}</div>` : '';
     const inside = chart + list;
     return `<div class="mo-month">
-      <div class="mo-nav">${go(-1, 'left', 'Mois précédent')}<h2 class="mo-name">${open ? `<button type="button" data-money-open="${esc(data.month)}" data-k="open" title="Voir les dépenses de ce mois">${esc(name)}</button>` : esc(name)}</h2>${go(1, 'right', 'Mois suivant')}</div>
+      ${nav || open ? `<div class="mo-nav">${go(-1, 'left', 'Mois précédent')}<h2 class="mo-name">${open ? `<button type="button" data-money-open="${esc(data.month)}" data-k="open" title="Voir les dépenses de ce mois">${esc(name)}</button>` : esc(name)}</h2>${go(1, 'right', 'Mois suivant')}</div>` : ''}
       <p class="mo-total"><span class="c-amount">${esc(euro(data.spent))}</span><span>${data.planned ? `dépensés sur ${esc(round(data.planned))} prévus` : 'dépensés'}</span></p>
       ${versus}
       ${data.income ? `<p class="mo-in">${esc(euro(data.income))} de revenus</p>` : ''}
@@ -108,7 +109,7 @@
             <label class="c-fld">Montrer<select class="c-in" data-mo-set="only"><option value="">Tout</option><option value="shared">Partagées</option><option value="photo">Avec un ticket</option><option value="bank">Reliées à ta banque</option><option value="income">Rentrées d'argent</option></select></label>
             <label class="c-fld">Trier par<select class="c-in" data-mo-set="sort"><option value="date">Date</option><option value="amount">Montant</option><option value="name">Nom</option></select></label>
             <label class="c-fld mo-ev">Événement<select class="c-in" data-mo-set="event"></select></label>
-            <div class="mo-more-acts"><button type="button" class="c-b" data-mo="csv">${icon('down')}Exporter en tableur</button><a class="c-b text mo-app" target="_blank" rel="noopener noreferrer">${icon('link')}Ouvrir Mes Dépenses</a><button type="button" class="c-b text mo-clear" data-mo="clear">Tout montrer</button></div>
+            <div class="mo-more-acts"><button type="button" class="c-b" data-mo="csv">${icon('down')}Exporter en tableur</button>${host.phone ? `<a class="c-b text mo-app" target="_blank" rel="noopener noreferrer">${icon('link')}Ouvrir Mes Dépenses</a>` : ''}<button type="button" class="c-b text mo-clear" data-mo="clear">Tout montrer</button></div>
           </div>
         </div>
         <div class="mo-say"></div><div class="mo-undo" role="status"></div><p class="mo-sum" role="status"></p><div class="mo-rows"></div>
@@ -197,12 +198,11 @@
       const on = d?.account ? d.account.connected : true;
       box.classList.toggle('mo-off', !on);
       box.dataset.open = st.sel || st.sets ? '1' : '';
-      if (d?.account?.url) app.href = d.account.url; else app.removeAttribute('href');
-      app.hidden = !d?.account?.url;
+      if (app) { app.hidden = !d?.account?.url; if (d?.account?.url) app.href = d.account.url; else app.removeAttribute('href'); } // sur le PC : en haut de l'écran
       at('[data-mo="add"]').disabled = readonly() || !on;
       const summary = d?.summary?.month === st.month ? d.summary : null;
-      draw(side, summary ? monthHtml(summary, { pick: true, cat: st.cat, fold: host.phone, unfolded: st.open.cats, history: true }) + (readonly() ? '' : `<button type="button" class="c-b mo-sets-b" data-mo="sets" data-k="sets">${icon('pen')}Catégories et budgets</button>`) + againHtml() + (st.month === thisMonth() ? '' : `<button type="button" class="c-b text mo-today" data-mo="today" data-k="today">Revenir à ce mois-ci</button>`)
-        : monthHtml({ month: st.month, spent: 0, categories: [] }).replace(/<p class="mo-total">.*?<\/p>/s, `<p class="mo-total">${st.loading ? '<i class="c-sk"></i><span class="c-sr">Lecture en cours</span>' : ''}</p>`));
+      draw(side, summary ? monthHtml(summary, { nav: true, pick: true, cat: st.cat, fold: host.phone, unfolded: st.open.cats, history: true }) + (readonly() ? '' : `<button type="button" class="c-b mo-sets-b" data-mo="sets" data-k="sets">${icon('pen')}Catégories et budgets</button>`) + againHtml() + (st.month === thisMonth() ? '' : `<button type="button" class="c-b text mo-today" data-mo="today" data-k="today">Revenir à ce mois-ci</button>`)
+        : monthHtml({ month: st.month, spent: 0, categories: [] }, { nav: true }).replace(/<p class="mo-total">.*?<\/p>/s, `<p class="mo-total">${st.loading ? '<i class="c-sk"></i><span class="c-sr">Lecture en cours</span>' : ''}</p>`));
       if (d?.categories) draw(select, '<option value="">Toutes les catégories</option>' + d.categories.map((c) => `<option value="${esc(c.name)}">${esc((c.icon ? c.icon + ' ' : '') + c.name)}</option>`).join(''));
       select.value = st.cat;
       draw(say, sayHtml());
