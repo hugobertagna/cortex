@@ -19,6 +19,7 @@ const { dataDir } = require('./lib/items');
 const { Deducer, TRUSTED_SENDERS } = require('./lib/deduce');
 const { DocLearner } = require('./lib/learn-docs');
 const { ProfileSorter } = require('./lib/profile-sort'); // « Trier pour moi », and the duplicates among the proposals
+const { AutoSort } = require('./lib/auto-sort'); // « Trier tout seul ce qui est sûr »
 const { checkProfile } = require('./lib/profile-check'); // « Vérifier mon profil »: corrections proposed, one by one
 const { Expenses } = require('./lib/expenses'); // « Mes dépenses récurrentes »: the bills found in the mails
 const { Spending } = require('./lib/spending'); // the expenses of the mails, sent to the user's Mes Dépenses at a click
@@ -181,7 +182,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
 
   // ---------- "Moi": profile note + facts proposed by the assistant, accepted by the user ----------
   const profile = new Profile(vault);
-  const profileChanged = () => broadcast({ type: 'profile', suggestions: profile.suggestions, sorts: sorter.runs(), sorting: sorter.sorting });
+  const profileChanged = () => broadcast({ type: 'profile', suggestions: profile.waiting(), sorts: sorter.clicked(), sorting: sorter.sorting });
 
   // ---------- connected accounts: Gmail, calendars (synced in the background) ----------
   const accounts = new Accounts(vault, {
@@ -312,6 +313,11 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   // Tricount, read by the sharing links the user pasted (CORTEX_TRICOUNT_API: a fake one on this PC, for the tests)
   const tricount = new Tricount({ dir: dataDir(VAULT_DIR), ...(process.env.CORTEX_TRICOUNT_API ? { base: process.env.CORTEX_TRICOUNT_API } : {}) });
   const tricountCards = new TricountCards({ dir: dataDir(VAULT_DIR), tricount, spending, client: mesDepenses });
+  // « Trier tout seul ce qui est sûr » (off by default): the profile's cards and the expenses already in Mes Dépenses
+  const autoSort = new AutoSort({
+    settings: () => accounts.settings(), setSetting: (k, v) => accounts._setSetting(k, v), sorter, spending, tricountCards,
+    onChange: ({ money = false } = {}) => { broadcast({ type: 'auto-sort', ...autoSort.status() }); if (money) { broadcast({ type: 'spending' }); broadcast({ type: 'tricount' }); } },
+  });
   // the interview may look in the papers (mails and their attachments, documents): what it finds is only proposed
   const interviews = new Interviews(profile, { vault, attachmentText: async (it, att) => (await accounts.attachmentRead({ id: it.id, name: att.name, max: 4000 })).text });
   // the conversations with the assistant, kept in the local data to be reopened (lib/chats.js)
@@ -428,10 +434,11 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     deduceChanged();
     return deducer.run(opts)
       .catch((e) => console.error('deduce:', e.message))
-      .then((r) => { if (r?.suggested || r?.written) sorter.auto(); }) // the duplicates among what was just proposed
+      .then((r) => { if (r?.suggested || r?.written) autoSort.after(); }) // the duplicates among what was just proposed
       .finally(() => { clearInterval(tick); deduceChanged(); profileChanged(); });
   };
   accounts.onSynced = () => {
+    autoSort.kick(); // new mails: an expense already in Mes Dépenses
     if (deducer.dueAfterSync()) runDeduce();
     if (watching !== null) watchMails(); // a Gmail box added since is watched too
     // a file added or changed in a connected Google Drive the user chose to learn from
@@ -444,13 +451,13 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   const learnChanged = () => { markDocReader(); learnSaid(); }; // a folder turned on or off
   learner.onChange = () => {
     if (learner.running) learnSaid(); else learnChanged();
-    if (learnBusy && !learner.running) { profileChanged(); sorter.auto(); }
+    if (learnBusy && !learner.running) { profileChanged(); autoSort.after(); }
     learnBusy = learner.running;
   };
   // the cards already waiting at the start, never compared with one another (a Cortex from before this comparison):
   // once, and only where Cortex reads the mails or the documents by itself already
   const startMs = Number(process.env.CORTEX_LEARN_START_MS) || 120e3;
-  const compareTimer = setTimeout(() => { if (learner._on().size || (deducer.status().enabled && !deducer.elsewhere())) sorter.auto(); }, startMs * 1.5);
+  const compareTimer = setTimeout(() => { if (autoSort.on()) autoSort.run(); else if (learner._on().size || (deducer.status().enabled && !deducer.elsewhere())) sorter.auto(); }, startMs * 1.5);
   compareTimer.unref?.();
   // what was added while Cortex was closed: a pass once the start is over (the PDF text read again meanwhile)
   if (learner.status().on) learner.schedule(startMs);
@@ -719,7 +726,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   const shared = {
     get PORT() { return PORT; },
     VAULT_DIR, REMOTE_ON, vault, previews, clients, broadcast, semantic, profile,
-    profileChanged, sorter, accounts, mailActions, deducer, deduceChanged, runDeduce, learner, learnChanged, interviews, chats, remShown, sensor,
+    profileChanged, sorter, autoSort, accounts, mailActions, deducer, deduceChanged, runDeduce, learner, learnChanged, interviews, chats, remShown, sensor,
     checkProfile: () => checkProfile(profile, (o) => aiClaude.complete(o)), expenses, spending, mesDepenses, tricount, tricountCards,
     chatGen, chatRuns, actions, eventBusy, eventUndo, once, actionsLog, remoteAuth, masterKey, onedrive, odMount, backup, push, relay, invite, odFile, odRead, listMounts, addMount, freshAgenda,
     removeMount, machineName, send, readBody, serveVaultFile, allowedFile, resolveFile, localDate,
@@ -959,7 +966,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
         log(`Cortex prêt → ${url} | Vault: ${VAULT_DIR} | Notes: ${vault.notes.size}`);
         log(`Pour ouvrir Cortex dans un navigateur de ce PC (adresse à usage unique) → ${bootUrl()}`);
         resolve({
-          server, url, port: PORT, vault, accounts, actions,
+          server, url, port: PORT, vault, accounts, actions, profile, sorter, spending,
           token: LOCAL_TOKEN, // the application sets it as its cookie (electron/main.js); the tests send it
           bootUrl, // the address that sets it once in a browser (npm run serve, --open)
           // resolves when the shells of the terminal are over: awaited before leaving the process (lib/term.js, kill).

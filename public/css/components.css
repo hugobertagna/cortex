@@ -123,3 +123,10 @@ button.c-ln:hover, .c-ln.hov:hover { background: var(--hover); }
 .c-fresh { animation: c-sweep 1.6s var(--ease); } @keyframes c-sweep { 0% { background: linear-gradient(var(--mark), var(--mark)) 0 / 0 100% no-repeat; } 35%, 70% { background: linear-gradient(var(--mark), var(--mark)) 0 / 100% 100% no-repeat; } 100% { background: linear-gradient(transparent, transparent) 0 / 100% 100% no-repeat; } }
 @media (prefers-reduced-motion: reduce) { [class^="c-"], [class^="c-"]::before, [class^="c-"]::after, [class*=" c-"], [class*=" c-"]::before, [class*=" c-"]::after, .c-ghost mark.new, .c-now svg { animation-duration: .01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; } }
 
+/* « Trier tout seul ce qui est sûr » (public/auto-sort.js) */
+.as-row { display: flex; align-items: center; gap: 14px; cursor: pointer; } .as-row b { display: block; font-weight: 600; color: var(--fg); } .as-row small { display: block; font-size: 12.5px; line-height: 1.4; color: var(--fg2); } .as-busy:empty { display: none !important; }
+.as-row .c-sw:disabled { opacity: .5; cursor: default; }
+/* ce qu'un tri a fait (public/app/pending.js, public/auto-sort.js) */
+.sort-run { font-size: 13.5px; } .sort-run summary { cursor: pointer; min-height: 30px; line-height: 30px; font-weight: 600; } .sort-run h4 { margin: 8px 0 2px; font-size: 12.5px; font-weight: 600; color: var(--fg2); } .sort-run p { margin: 8px 0; color: var(--fg2); }
+.sort-run ul { list-style: none; margin: 0; padding: 0; } .sort-run li { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; padding: 4px 0; border-top: 1px solid var(--st-line); } .sort-run li span { min-width: 0; padding: 4px 0; overflow-wrap: anywhere; }
+.sort-run li b { font-weight: 500; } .sort-run li small { display: block; color: var(--muted); font-size: 12.5px; } .sort-run .c-b { flex: none; min-height: 30px; padding: 0 10px; }

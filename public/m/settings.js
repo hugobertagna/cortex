@@ -29,6 +29,7 @@ const count = (n, one, many) => (n ? `${n.toLocaleString('fr-FR')} ${n > 1 ? man
 function moreShow() {
   drawTheme();
   $('#speak').checked = state.speak;
+  autoSortShow($('#moreAuto'), { report: false });
   getJson('/api/health').then((r) => line('#healthLine', window.CortexHealth.summary(r.items), r.items.some((i) => i.level === 'bad'))).catch(() => {});
   getJson('/api/sources').then((r) => {
     const sum = (k) => r.accounts.reduce((n, a) => n + (a[k] || 0), 0);

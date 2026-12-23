@@ -105,9 +105,5 @@
 .ai-sense { flex: none; margin: 0; font-size: 13px; border: 0; border-radius: var(--r-card); background: var(--st-well); } .ai-sense small { font-size: 12.5px; color: var(--muted); }
 .ai-sense-acts { display: flex; align-items: center; gap: 4px; margin-top: 10px; } .ai-sense-acts .btn-primary { margin-top: 0; } .ai-sense .sense-bar { margin-top: 8px; }
 
-/* « Trier pour moi », ce que le tri a fait (public/app/pending.js) */
-.sort-run { font-size: 13.5px; } .sort-run summary { cursor: pointer; min-height: 30px; line-height: 30px; font-weight: 600; } .sort-run h4 { margin: 8px 0 2px; font-size: 12.5px; font-weight: 600; color: var(--fg2); } .sort-run p { margin: 8px 0; color: var(--fg2); }
-.sort-run ul { list-style: none; margin: 0; padding: 0; } .sort-run li { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; padding: 4px 0; border-top: 1px solid var(--st-line); } .sort-run li span { min-width: 0; padding: 4px 0; overflow-wrap: anywhere; }
-.sort-run li b { font-weight: 500; } .sort-run li small { display: block; color: var(--muted); font-size: 12.5px; } .sort-run .c-b { flex: none; min-height: 30px; padding: 0 10px; }
 /* les explications des formulaires de Comptes (public/app/accounts.js) */
 .psugg-why { color: var(--fg3); font-size: 11px; margin-top: 2px; }
