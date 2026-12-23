@@ -1,5 +1,5 @@
 /* Cortex page — le carnet de santé (GET /api/health, lib/health.js) : ce qui marche, ce qui est à réparer et depuis
-   quand ; bouton « Santé » de la barre de gauche. Les boutons réparent comme ceux de l'accueil (#dashHealth) :
+   quand ; menu « Réglages ». Les boutons réparent comme ceux de l'accueil (#dashHealth) :
    Reconnecter, Changer le mot de passe, Réessayer ; « Reconnecter Claude » ouvre les réglages de l'assistant.
    A classic script of public/index.html, sharing its globals with the others (see public/app/core.js). */
 'use strict';
@@ -20,16 +20,17 @@ async function loadHealth() {
   }
   if (seq !== healthState.seq) return;
   healthState.items = r.items || [];
+  alertState.health = healthState.items.filter((i) => i.level === 'bad').length;
+  markSettings();
   $('#healthSummary').textContent = CortexHealth.summary(healthState.items);
   $('#healthList').innerHTML = CortexHealth.html(healthState.items);
 }
-$('#actHealth').addEventListener('click', openHealth);
 $('#healthList').addEventListener('click', async (e) => {
   const b = e.target.closest('[data-health-act]');
   if (!b) return;
   const act = b.dataset.healthAct;
   const id = b.dataset.id.replace(/^account:/, '');
-  // Comptes (même z-index, plus haut dans la page) s'ouvrirait derrière : la fenêtre Santé se ferme d'abord
+  // Mails et agendas (même z-index, plus haut dans la page) s'ouvrirait derrière : la fenêtre Santé se ferme d'abord
   if (act === 'reconnect') { $('#healthModal').classList.add('hidden'); return reconnectAccount(id); }
   if (act === 'renew') { $('#healthModal').classList.add('hidden'); return renewAccount(id); }
   if (act === 'claude') { $('#healthModal').classList.add('hidden'); setPanel(true); return setRightTab('ai'); }

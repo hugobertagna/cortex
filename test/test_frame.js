@@ -1,0 +1,221 @@
+// Le cadre du PC (public/app/screens.js) dans Chromium : la barre à cinq, les écrans et leur focus, « À valider » et
+// Réglages (chaque ligne mène à quelque chose), le bouton ＋, l'assistant par-dessus la page, les raccourcis.
+/* global document, state, filters, aiState, goScreen, registerScreen, screens, screenState, readPending, renderHealth, accState, openNote, getComputedStyle, innerHeight */
+'use strict';
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+const env = require('./env');
+const [repo, scratch] = env.args;
+
+const skip = (why) => {
+  if (process.env.CORTEX_TEST_BROWSER === '1') { console.error('ÉCHEC : navigateur exigé (CORTEX_TEST_BROWSER=1) : ' + why); process.exitCode = 1; return; }
+  console.log('cadre : sauté, ' + why);
+};
+
+(async () => {
+  let pw;
+  try { pw = require('playwright'); } catch { return skip('Playwright absent'); }
+  let chrome;
+  try { chrome = await pw.chromium.launch(); } catch (e) { return skip(e.message.split('\n')[0]); }
+  const root = fs.mkdtempSync(path.join(scratch, 'cadre-'));
+  const write = (f, t) => { fs.mkdirSync(path.dirname(path.join(root, f)), { recursive: true }); fs.writeFileSync(path.join(root, f), t); };
+  write('Alpha.md', '# Alpha\n\nVoir [[Beta]].\n');
+  write('Beta.md', '# Beta\n');
+  write('Tâches.md', '# Tâches\n\n- [ ] Rendre le livre\n');
+  const { startServer } = require(repo + '/server');
+  const srv = await startServer({ vaultDir: root, port: 0, log: () => {} });
+  const item = require(repo + '/lib/items').mailItem({ uid: 1, date: Date.now(), subject: 'Sortie au musée', text: 'Rendez-vous à 8 h.', from: { address: 'x@exemple.fr' } }, { id: 'essai', label: 'Moi' });
+  srv.vault.items.set(item.id, item); srv.vault._ver++;
+  const wait = async (fn, what, ms = 6000) => { for (const t = Date.now() + ms; Date.now() < t;) { if (await fn()) return; await new Promise((r) => setTimeout(r, 40)); } throw new Error('attendu : ' + what); };
+  try {
+    for (const theme of ['dark', 'light']) {
+      const ctx = await chrome.newContext({ viewport: { width: 1366, height: 768 }, reducedMotion: 'reduce' });
+      await env.browserTrust(ctx, srv);
+      await ctx.addInitScript((t) => { try { localStorage.setItem('cortex.graph3d', 'false'); localStorage.setItem('cortexTheme', t); } catch { /* */ } }, theme);
+      const page = await ctx.newPage();
+      page.setDefaultTimeout(6000);
+      const errors = [];
+      page.on('pageerror', (e) => errors.push('pageerror : ' + e.message));
+      page.on('request', (q) => { if (!q.url().startsWith(srv.url) && !/^(data|blob):/.test(q.url())) errors.push('requête : ' + q.url()); });
+      const pend = { total: 6, spending: 2, tricount: 0, mail: 1, agenda: 1, note: 0, task: 1, profile: 1, actions: [{ id: 'a1', chatId: 'c-perdue', type: 'mail', subject: 'Réponse <b>au lycée</b>', to: ['a@exemple.fr'] }] };
+      await page.route('**/api/pending*', (r) => r.fulfill({ contentType: 'application/json', body: JSON.stringify(pend) }));
+      await page.goto(srv.url + '/', { waitUntil: 'load' });
+      await page.waitForFunction(() => typeof goScreen === 'function' && state.notes.length >= 3);
+      const shown = (sel) => page.evaluate((s) => Boolean(document.querySelector(s)?.getClientRects().length), sel);
+      const lit = () => page.$$eval('.activity [aria-current="page"]', (b) => b.map((x) => x.id));
+      const focus = () => page.evaluate(() => document.activeElement.id);
+      const at = () => page.evaluate(() => ({ screen: document.querySelector('#layout').dataset.screen, main: document.querySelector('#layout').dataset.main }));
+
+      // ---- Aujourd'hui : ni colonne, ni onglets ----
+      assert.deepStrictEqual([await lit(), await shown('.sidebar.left'), await shown('#tabBar'), await shown('#btnPanel')], [['actHome'], false, false, false]);
+      assert.strictEqual(await shown('#actSpend'), false, 'Dépenses : seulement quand il y a quelque chose');
+      // les textes du cadre se lisent, dans les deux palettes
+      const contrast = await page.evaluate(() => {
+        const rgb = (c) => { const x = document.createElement('canvas').getContext('2d'); x.fillStyle = c; x.fillRect(0, 0, 1, 1); return [...x.getImageData(0, 0, 1, 1).data]; };
+        const lum = (c) => { const [r, g, b] = c.slice(0, 3).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+        const bg = (e) => { for (; e; e = e.parentElement) { const c = rgb(getComputedStyle(e).backgroundColor); if (c[3] === 255) return c; } return [255, 255, 255, 255]; };
+        return [...document.querySelectorAll('.activity .act, .search-trigger span')].filter((e) => e.getClientRects().length).map((e) => { const a = lum(rgb(getComputedStyle(e).color)); const b = lum(bg(e)); return [e.id || e.textContent, (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)]; }).filter(([, c]) => c < 4.5);
+      });
+      assert.deepStrictEqual(contrast, [], theme + ' : contraste');
+
+      // ---- Notes : la colonne, rien d'ouvert, le focus sur le titre ----
+      await page.click('#actNotes');
+      assert.deepStrictEqual([await lit(), await at(), await focus()], [['actNotes'], { screen: 'notes', main: 'void' }, 'spaceTitle']);
+      assert.ok(await shown('#voidView [data-void="new"]') && await shown('#tree'));
+      await page.focus('#sideTabs [data-side="files"]');
+      await page.keyboard.press('ArrowRight');
+      assert.deepStrictEqual([await shown('#calGrid'), await page.evaluate(() => document.activeElement.dataset.side)], [true, 'journal']);
+      await page.click('#sideTabs [data-side="files"]');
+      await page.click('#tree .file[data-id="Alpha"]');
+      await wait(async () => (await at()).main === 'note', 'Alpha ouverte');
+      // l'aller-retour garde la note
+      await page.click('#actHome');
+      assert.deepStrictEqual([await lit(), (await at()).main], [['actHome'], 'empty']);
+      await page.click('#actNotes');
+      await wait(async () => (await at()).main === 'note' && await page.evaluate(() => state.current.id === 'Alpha'), 'Alpha retrouvée');
+
+      // ---- Mails : la liste des mails seulement, puis un mail, et chacun son onglet ----
+      await page.click('#actMails');
+      await wait(async () => (await page.$$('#searchResults .result')).length === 1, 'le mail listé');
+      assert.deepStrictEqual([await at(), await focus(), await page.textContent('#searchTitle'), await shown('#sideTabs'), await shown('#searchMails')], [{ screen: 'mails', main: 'void' }, 'searchTitle', 'Mails', false, false]);
+      await page.click('#searchResults .result');
+      await wait(async () => (await at()).main === 'note', 'le mail ouvert');
+      assert.deepStrictEqual([await lit(), await page.evaluate(() => filters.mails)], [['actMails'], true]);
+      await page.click('#actNotes');
+      await wait(() => page.evaluate(() => state.current?.id === 'Alpha'), 'la dernière note, pas le mail');
+      assert.deepStrictEqual([await shown('#tree'), await page.evaluate(() => filters.mails)], [true, false]);
+      await page.click('#actMails');
+      await wait(() => page.evaluate(() => state.current?.id.startsWith('Mail/')), 'le dernier mail, pas la note');
+      await page.keyboard.press('Control+w');
+      await wait(async () => (await at()).main === 'void', 'le mail fermé : la liste reste');
+      assert.strictEqual((await at()).screen, 'mails');
+
+      // ---- un texte pas enregistré l'est avant de quitter la note ----
+      await page.evaluate(() => openNote('Beta', { pin: true }));
+      await wait(async () => (await at()).main === 'note', 'Beta');
+      await page.click('#modeSeg [data-mode="edit"]');
+      await page.click('#editor');
+      await page.keyboard.press('Control+End');
+      await page.keyboard.type('Ligne ' + theme);
+      await page.click('#actMails');
+      await wait(() => fs.readFileSync(path.join(root, 'Beta.md'), 'utf8').includes('Ligne ' + theme), 'Beta enregistrée');
+
+      // ---- À valider : le compte, chaque ligne, le clavier ----
+      await page.evaluate(() => readPending());
+      await wait(() => shown('#btnPending'), 'le compteur');
+      assert.strictEqual(await page.textContent('#pendingN'), '6');
+      await page.focus('#btnPending');
+      await page.keyboard.press('Enter');
+      const lines = await page.$$eval('#frameMenu [role="menuitem"] b:first-child', (b) => b.map((x) => x.textContent));
+      assert.deepStrictEqual(lines, ['2 dépenses', 'Réponse <b>au lycée</b>', '2 choses trouvées dans tes mails', '1 chose à retenir sur toi'], 'tout échappé');
+      assert.strictEqual(await page.evaluate(() => document.activeElement.dataset.n), '0');
+      await page.keyboard.press('ArrowUp');
+      assert.strictEqual(await page.evaluate(() => document.activeElement.dataset.n), '3');
+      await page.keyboard.press('Escape');
+      assert.deepStrictEqual([await focus(), await page.getAttribute('#btnPending', 'aria-expanded')], ['btnPending', 'false']);
+      await page.click('#btnPending');
+      await page.click('#frameMenu [data-n="0"]');
+      assert.ok(await shown('#dashMoneyModal'), 'les dépenses');
+      await page.keyboard.press('Escape');
+      await page.click('#btnPending');
+      await page.click('#frameMenu [data-n="1"]'); // sa conversation n'est plus gardée : la carte quand même
+      await wait(() => page.evaluate(() => aiState.chatId === 'c-perdue'), 'la conversation de la carte');
+      assert.strictEqual(await page.getAttribute('#actAI', 'aria-expanded'), 'true');
+      await page.keyboard.press('Control+Shift+A');
+      pend.total = 0;
+      await page.evaluate(() => readPending());
+      await wait(async () => !(await shown('#btnPending')), 'zéro : rien à l\'écran');
+      pend.total = 6;
+
+      // ---- l'assistant par-dessus : la page ne bouge pas, Échap ferme et rend le focus ----
+      await page.evaluate(() => document.querySelector('#rightPanel .ai-head [data-panel-close]').click());
+      const before = await page.$eval('.layout > .main', (m) => m.getBoundingClientRect().width);
+      await page.click('#actAI');
+      assert.ok(await shown('#rpAI'));
+      assert.strictEqual(await page.$eval('.layout > .main', (m) => m.getBoundingClientRect().width), before, 'par-dessus');
+      await page.focus('#rightPanel [data-panel-close]:visible');
+      await page.keyboard.press('Escape');
+      assert.deepStrictEqual([await shown('#rightPanel'), await focus()], [false, 'actAI']);
+      await page.setViewportSize({ width: 1920, height: 1000 });
+      const wide = await page.$eval('.layout > .main', (m) => m.getBoundingClientRect().width);
+      await page.click('#actAI');
+      assert.ok(await page.$eval('.layout > .main', (m) => m.getBoundingClientRect().width) < wide - 400, 'ancré à 1920');
+      await page.click('#actAI');
+      await page.setViewportSize({ width: 1366, height: 768 });
+      // Ctrl+L : les liens d'une note seulement
+      await page.keyboard.press('Control+l');
+      assert.strictEqual(await shown('#rightPanel'), false, 'pas de note : pas de liens');
+      await page.evaluate(() => openNote('Alpha'));
+      await wait(() => page.evaluate(() => state.current?.id === 'Alpha'), 'Alpha');
+      await page.keyboard.press('Control+l');
+      assert.ok(await shown('#rpLinks'));
+      await page.keyboard.press('Control+l');
+
+      // ---- Réglages : chaque ligne ouvre sa fenêtre ----
+      for (const [label, win] of [['Ce PC', '#prefsModal'], ['Mails et agendas', '#accModal'], ['Dossiers de notes', '#vaultManager'], ['Santé de Cortex', '#healthModal'], ['Corbeille', '#trashModal'], ['Accès à distance', '#remoteBox'], ['Aide et raccourcis', '#helpModal']]) {
+        await page.click('#actPrefs');
+        await page.click(`#frameMenu [role="menuitem"]:has(b:text-is("${label}"))`);
+        await wait(() => shown(win), label + ' ouvre ' + win);
+        await page.evaluate((s) => document.querySelector(s).classList.add('hidden'), win);
+      }
+      await page.click('#actPrefs');
+      await page.click('#actPrefs');
+      assert.strictEqual(await page.$eval('#frameMenu', (m) => m.matches(':popover-open')), false, 'un second clic referme');
+      // le point rouge : un compte à réparer
+      assert.strictEqual(await page.$eval('#actPrefs', (b) => b.classList.contains('alert')), false);
+      await page.evaluate(() => { accState.list = [{ id: 'z', type: 'gmail', label: 'Moi', error: 'refusé', errorCode: 'auth', lastSync: 1 }]; renderHealth(); });
+      assert.match(await page.getAttribute('#actPrefs', 'aria-label') || '', /à réparer/);
+
+      // ---- ＋ : une tâche, sans quitter l'écran ; annulée ; la saisie reste à la fermeture ----
+      await page.focus('#actNotes');
+      await page.keyboard.press('Control+Shift+N');
+      await wait(async () => await focus() === 'addInput', 'la case');
+      await page.keyboard.type('à moitié');
+      await page.keyboard.press('Escape');
+      assert.deepStrictEqual([await shown('#addModal'), await focus()], [false, 'actNotes']);
+      await page.click('#actAdd');
+      assert.strictEqual(await page.inputValue('#addInput'), 'à moitié');
+      await page.fill('#addInput', 'Acheter du pain ' + theme);
+      const inside = await page.evaluate(() => { const out = []; const m = document.querySelector('#addModal'); for (let i = 0; i < 3; i++) out.push(m.contains(document.activeElement)); return out.every(Boolean); });
+      assert.ok(inside);
+      await page.keyboard.press('Enter');
+      await wait(() => fs.readFileSync(path.join(root, 'Tâches.md'), 'utf8').includes('Acheter du pain ' + theme), 'la tâche écrite');
+      await wait(async () => !(await shown('#addModal')), 'la fenêtre fermée');
+      assert.match(await page.textContent('#toast'), /Tâche ajoutée · Acheter du pain/);
+      assert.strictEqual((await at()).screen, 'notes', 'l\'écran n\'a pas changé');
+      await page.click('#toast button');
+      await wait(() => !fs.readFileSync(path.join(root, 'Tâches.md'), 'utf8').includes('Acheter du pain ' + theme), 'annulée');
+      await page.keyboard.press('Control+n');
+      assert.strictEqual(await page.$eval('#addModal .c-kinds [aria-pressed="true"]', (b) => b.dataset.k), 'note', 'Ctrl+N : sur « Note »');
+      await page.keyboard.press('Escape');
+
+      // ---- Rechercher ----
+      await page.click('#btnSwitcher');
+      assert.deepStrictEqual(await page.$$eval('#switcherList .sw-hint', (h) => h.map((x) => x.textContent)), ['Ouvertes en dernier', 'Aller à']);
+      await page.keyboard.type('musée');
+      const last = await page.$$eval('#switcherList .sw-item', (l) => l.map((x) => x.textContent.trim()));
+      assert.ok(/^Chercher « musée »/.test(last.at(-2)) && /Créer/.test(last.at(-1)), last.join(' | '));
+      await page.keyboard.press('Escape');
+      await page.keyboard.press('Control+p');
+      await page.keyboard.type('carte');
+      await page.click('#switcherList .sw-item:has-text("Carte du cerveau")');
+      await wait(() => shown('#graphView'), 'la carte');
+      assert.deepStrictEqual(await lit(), ['actNotes']);
+      const over = await page.evaluate(() => { const g = document.querySelector('#graphView').getBoundingClientRect(); const t = document.querySelector('#tabBar').getBoundingClientRect(); return [Math.round(g.top - t.bottom), g.bottom <= innerHeight]; });
+      assert.deepStrictEqual(over, [0, true], 'la carte commence sous les onglets');
+
+      // ---- un écran qui refuse de se fermer garde sa place ----
+      assert.strictEqual(await page.evaluate(async () => {
+        registerScreen('essai', { open: () => { screenState.name = 'essai'; }, close: () => false, title: () => '#spaceTitle' });
+        await goScreen('essai');
+        const r = await goScreen('today');
+        delete screens.essai; screenState.name = 'notes';
+        return r;
+      }), false);
+      assert.deepStrictEqual(errors, [], theme);
+      await ctx.close();
+    }
+  } finally { await chrome.close(); await srv.close(); }
+  console.log('OK cadre (barre, écrans, À valider, Réglages, ＋, assistant, recherche ; sombre et clair)');
+})().catch((e) => { console.error(e); process.exit(1); });

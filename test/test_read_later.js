@@ -282,9 +282,9 @@ const site = http.createServer((req, res) => {
     assert.deepStrictEqual(dash.readLater, [{ id: 'Lire plus tard/Autre page', title: 'Autre page', site: '127.0.0.1', saved: ymd(new Date()) }]);
     // the page's parts
     const sw = fs.readFileSync(path.join(repo, 'public', 'app', 'switcher.js'), 'utf8');
-    assert.match(sw, /label: 'Lire plus tard…'[^\n]*run: \(\) => openReadLater\(\)/);
+    assert.match(sw, /label: 'Lien à lire…'[^\n]*run: \(\) => openReadLater\(\)/);
     const idx = fs.readFileSync(path.join(repo, 'public', 'index.html'), 'utf8');
-    assert.match(idx, /data-action="read-later">Lire plus tard…<\/button>/);
+    assert.match(idx, /data-action="read-later">Lien à lire…<\/button>/);
     const manifest = JSON.parse(fs.readFileSync(path.join(repo, 'public', 'manifest.webmanifest'), 'utf8'));
     assert.deepStrictEqual(manifest.share_target, { action: '/m.html', method: 'GET', params: { title: 'title', text: 'text', url: 'url' } }, 'partager un lien depuis Android (GET : sans service worker)');
     await browser(srv, web, sroot);

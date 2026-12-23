@@ -469,7 +469,7 @@ button.day-head:hover .dnum { color: var(--accent); }
   /* the opened day covers the tiles: the row of the week is too low for its hours */
   .t-week:has(> .day-open:not([hidden])) { position: static; }
   .t-week:has(> .day-open:not([hidden]))::after { display: none; }
-  .day-open { inset: 0; top: 0 !important; z-index: 6; }
+  .day-open { position: fixed; inset: 8px; top: 8px !important; z-index: 6; } /* fixed in .home: whole on the screen even when the grid scrolls */
 }
 
 /* narrow or short: one column that scrolls, the tiles in the order of the document */
