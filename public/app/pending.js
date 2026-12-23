@@ -82,7 +82,6 @@ async function onMailActionsEvent(msg) {
   }
   if (mailCards.pending.length > before) toldPending('Cortex a trouvé un rendez-vous ou une tâche dans tes mails');
 }
-setTimeout(loadMailCards, 0);
 
 // ---------- l'écran ----------
 const waitState = { pile: null, at: null };

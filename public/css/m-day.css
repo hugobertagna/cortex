@@ -13,6 +13,10 @@
 .trow .c-ck { width: 24px; height: 24px; } .ckz { flex: none; display: grid; place-items: center; width: 48px; height: 48px; margin: -13px -12px; }
 .trow .ttext { flex: 1; min-width: 0; min-height: 44px; margin: -11px 0; padding: 11px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; } .ttext small { display: block; color: var(--muted); }
 .trow.done .ttext { color: var(--muted); }
+/* une tâche glissée à droite : elle suit le doigt, « Supprimer » dessous (day-swipe.js) ; le défilement reste au téléphone */
+.trow { touch-action: pan-y pinch-zoom; } .trow.swipe { overflow: hidden; } .trow.swipe > :is(.w, .t) { transform: translateX(var(--dx, 0)); }
+.swdel { position: absolute; z-index: 1; inset: 0 auto 0 0; width: var(--dx, 0); overflow: hidden; display: flex; align-items: center; gap: 8px; padding-left: 18px; background: color-mix(in srgb, var(--danger) 16%, var(--st-tile)); color: var(--danger); white-space: nowrap; } .swdel .i { flex: none; } .swdel b { font-size: 15px; font-weight: 600; }
+.swdel.far { background: var(--danger); color: var(--st-tile); } .trow.settle > :is(.w, .t) { transition: transform var(--t2) var(--ease); } .trow.settle > .swdel { transition: width var(--t2) var(--ease); }
 .t-more { display: block; min-height: 44px; margin-left: calc(var(--gut) + 14px); padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-size: 15px; font-weight: 600; }
 .dayvoid { padding: 12px 18px 12px calc(var(--gut) + 14px); } .dayvoid p { margin: 4px 0 0; color: var(--fg2); } .dnone { margin: 0; padding: 4px 18px 6px calc(var(--gut) + 14px); color: var(--muted); font-size: 15px; }
 .dsay { display: grid; gap: 8px; padding: 10px 12px; } .dsay .c-say { font-size: 15px; } .dsay .c-b { min-height: 44px; background: var(--card); }

@@ -1,7 +1,7 @@
 // Cortex sur téléphone : l'écran « Aujourd'hui », celui qui s'ouvre. Une page de cahier : à gauche du filet QUAND, à droite
 // QUOI. Mêmes textes et même ordre que l'accueil du PC (public/dashboard.js) : en retard, les rendez-vous avec l'étoile à
 // l'heure qu'il est, à faire, puis ce qui attend (À valider, Réviser, le prochain contrôle), puis les six jours suivants.
-// Une ligne touchée ouvre sa feuille (day-sheet.js). Et la page « Mois et bilan » de ⋯.
+// Une ligne touchée ouvre sa feuille (day-sheet.js), une tâche glissée à droite est supprimée (day-swipe.js). Et la page « Mois et bilan » de ⋯.
 'use strict';
 const T = window.CortexTasks;
 const day = $('#day');
@@ -16,7 +16,7 @@ registerScreen('day', {
   again: () => day.scrollTo({ top: 0, behavior: calm.matches ? 'auto' : 'smooth' }),
 });
 // data : la dernière journée lue, gardée à l'écran quand Cortex ne répond plus ; rows, events : ce que montre l'écran
-const dv = { data: null, td: '', at: 0, error: null, seq: 0, accounts: [], money: null, pending: null, rows: [], html: '', entered: false, allLate: false, all: new Set(), hidden: new Set() };
+const dv = { data: null, td: '', at: 0, error: null, seq: 0, accounts: [], money: null, pending: null, rows: [], html: '', entered: false, allLate: false, all: new Set(), hidden: new Set(), held: 0, skipped: false };
 const lessonsOpen = new Set(); // les jours dont les cours sont montrés un par un
 const hueOf = (name) => { let h = 7; for (const c of T.plain(name || '')) h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
 const hm = (iso) => new Date(iso).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
@@ -124,7 +124,9 @@ function dayErrorHtml() {
 const LATE_FIRST = 3;
 const FAR = 12; // « Plus tard » et « Sans date » : les premières, puis un bouton
 function drawDay({ tick = false } = {}) {
+  if (dv.held) { dv.skipped = true; return; } // un doigt est posé sur une tâche (day-swipe.js)
   if (dayTyping()) return;
+  dv.skipped = false;
   const now = new Date();
   const td = T.ymd(now);
   if (state.view === 'day') $('#title').innerHTML = dayTitle(); // minuit est passé
@@ -284,6 +286,7 @@ const pull = $('#pull');
 const PULL = 70;
 let pullAt = null;
 const pullTo = (h) => { pull.style.height = h + 'px'; pull.classList.toggle('ready', h >= PULL / 2); };
+const pullStop = () => { pullAt = null; pullTo(0); };
 day.addEventListener('touchstart', (e) => { pullAt = e.touches.length === 1 && day.scrollTop <= 0 && !pull.classList.contains('busy') ? e.touches[0].clientY : null; }, { passive: true });
 day.addEventListener('touchmove', (e) => { if (pullAt === null) return; const y = e.touches[0].clientY - pullAt; if (y < 0 || day.scrollTop > 0) { pullAt = null; pullTo(0); } else pullTo(Math.min(y / 2, 56)); }, { passive: true });
 for (const ev of ['touchend', 'touchcancel']) day.addEventListener(ev, async () => {
