@@ -45,7 +45,7 @@
   }
 
   // mise de côté, et pourquoi : la ligne, puis la phrase
-  const ASIDE = { inside: ['Virement entre tes comptes', 'Ni revenu ni dépense : elle ne compte pas dans ton budget.'], refund: ['Remboursement déjà compté', 'Ta dépense ne compte que ta part. Le noter aussi compterait cet argent deux fois.'] };
+  const ASIDE = { inside: ['Virement entre tes comptes', 'Ni revenu ni dépense : elle ne compte pas dans ton budget.'], refund: ['Remboursement déjà compté', 'Ta dépense ne compte que ta part. En « Revenus », cet argent compterait deux fois.'] };
   // ---------- une ligne ----------
   /** Ce que dit la ligne sous le nom : { text, icon } ; card : sa carte, si elle attend une réponse */
   function subOf(r, card) {
