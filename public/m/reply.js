@@ -8,7 +8,7 @@ const replyBox = $('#replyBox');
 const fileBox = $('#fileBox');
 const rBody = $('#rBody');
 const REPLIES = 'cortexReplies';
-const KEPT = ['key', 'id', 'fwd', 'all', 'once', 'body', 'to', 'cc', 'subject', 'files', 'tried', 'unsure', 'name', 'title', 'at'];
+const KEPT = ['key', 'id', 'fwd', 'all', 'once', 'body', 'to', 'cc', 'subject', 'files', 'parts', 'tried', 'unsure', 'name', 'title', 'at'];
 const live = new Map(); // key -> la réponse, telle qu'à l'écran
 let re = null; // celle à l'écran
 
@@ -30,15 +30,19 @@ function openReply(id, { name = '', title = '', all = false, fwd = false } = {})
   let r = live.get(key);
   if (!r) {
     r = { key, id, fwd, all, once: newOnce(), body: '', to: '', cc: '', subject: fwd ? `Tr : ${title}`.slice(0, 200) : '', files: [], tried: null, unsure: false, name, title, at: Date.now(), ...readKept()[key] };
-    Object.assign(r, { phase: null, checked: false, unknown: [], known: false, say: null, seq: 0, open: fwd, before: null, sure: false });
+    Object.assign(r, { phase: null, checked: false, unknown: [], known: false, say: null, seq: 0, open: fwd, before: null, sure: false, note: '', piece: null });
+    // transférer : les pièces du mail, toutes cochées sauf celles retirées (public/mail-forward.js)
+    if (fwd && !r.tried) r.parts = CortexForward.parts(cur.id === id && cur.n ? cur.n.mail?.att : r.parts, r.parts);
+    r.stuck = fwd && cur.id === id && curBox()?.type === 'outlookpc'; // l'Outlook d'un PC ne sait que répondre : dit ici
+    if (r.stuck) r.say = { title: 'Pas de transfert depuis Cortex.', text: CortexForward.PC_ONLY };
     live.set(key, r);
   }
   if (all && !r.all) Object.assign(r, { all: true, to: '', cc: '' });
   re = r;
   fillReply();
-  openPanel('reply', replyBox, closeReply, rBody.readOnly ? $('#replyTitle') : fwd && !r.to ? $('#rTo') : rBody);
+  openPanel('reply', replyBox, closeReply, r.stuck || rBody.readOnly ? $('#replyTitle') : fwd && !r.to ? $('#rTo') : rBody);
   drawReply();
-  if (!r.phase) checkReply(r);
+  if (!r.phase && !r.stuck) checkReply(r);
 }
 const openKept = (key) => { const r = readKept()[key]; if (r) openReply(r.id, r); };
 // fermée : le compte à rebours s'arrête, l'assistant aussi ; le texte reste
@@ -65,6 +69,8 @@ function drawReply() {
   if (!r) return;
   const off = !navigator.onLine;
   $('#replyTitle').textContent = r.fwd ? 'Transférer' : r.all ? 'Répondre à tous' : `Répondre à ${r.name}`;
+  replyBox.classList.toggle('stuck', r.stuck);
+  replyBox.classList.toggle('fwd', r.fwd);
   $('#rToLine').innerHTML = `<span class="mut">À</span><span class="grow c-cut">${r.to ? esc(r.to) : r.checked || r.fwd ? 'qui ?' : '…'}</span><small>${r.cc && !r.open ? 'et en copie' : 'Copie, objet'}</small>`;
   $('#rToLine').setAttribute('aria-expanded', String(r.open));
   $('#rFields').hidden = !r.open;
@@ -83,6 +89,7 @@ function drawReply() {
   const say = r.say || (off && { title: 'Pas de réseau.', text: 'Ta réponse est gardée ici.' });
   const said1 = say ? mailSay(say.title, say.text, say.again ? ' <button type="button" class="c-b" data-recheck>Réessayer</button>' : '', !say.soft) : '';
   if (drawReply.say !== said1 || !$('#rSay').innerHTML) { drawReply.say = said1; $('#rSay').innerHTML = said1; }
+  CortexForward.draw($('#rParts'), r.fwd && !r.stuck ? r.parts : [], { locked: busy, note: r.fwd && !r.stuck ? r.note : '', bad: r.piece });
   $('#rFiles').innerHTML = r.files.map((f, i) => `<button type="button" class="c-chip src" data-unfile="${i}" aria-label="Retirer ${esc(f.name)}"${busy ? ' disabled' : ''}>${MI('clip')}<span class="c-cut">${esc(f.name)}</span>${MI('x')}</button>`).join('');
   $('#rBefore').hidden = busy || r.before === null;
   $('#rDrop').hidden = busy || !r.body.trim();
@@ -126,8 +133,16 @@ for (const [sel, k] of [['#rTo', 'to'], ['#rCc', 'cc'], ['#rSubject', 'subject']
     drawReply();
   });
 }
-const signOf = (r) => JSON.stringify([r.body, r.to, r.cc, r.subject, r.files.map((f) => f.id)]); // ce qui part sous un numéro
-const replyAsk = (r) => ({ id: r.id, to: r.to, cc: r.cc, all: r.all, subject: r.subject, files: r.files.map((f) => f.id) });
+const signOf = (r) => JSON.stringify([r.body, r.to, r.cc, r.subject, r.files.map((f) => f.id), ...(r.fwd ? CortexForward.picked(r.parts) : [])]); // ce qui part sous un numéro
+const replyAsk = (r) => ({ id: r.id, to: r.to, cc: r.cc, all: r.all, subject: r.subject, files: r.files.map((f) => f.id), ...(r.fwd ? { forward: true, mailFiles: CortexForward.picked(r.parts) } : {}) });
+// les pièces du mail, telles que le serveur les connaît ; vrai si la liste affichée n'était pas celle-là
+function replyParts(r, c) {
+  if (!r.fwd || !c?.mailFiles) return false;
+  r.note = c.mailNote || '';
+  if (CortexForward.same(r.parts, c.mailFiles)) return false;
+  r.parts = CortexForward.parts(c.mailFiles, r.parts);
+  return true;
+}
 async function checkReply(r) {
   clearTimeout(r.timer);
   const seq = ++r.seq;
@@ -137,11 +152,14 @@ async function checkReply(r) {
   let c;
   try { c = await mailPost('/api/mail/reply', { ...replyAsk(r), check: true }); } catch (e) {
     if (seq !== r.seq) return;
+    if (replyParts(r, e.data)) { checkReply(r); return; } // montrées, puis revérifiées
+    r.piece = e.data?.piece ?? null;
     r.say = e.data?.gone ? { title: 'Ce mail n\'est plus là.', text: 'Ta réponse est gardée ici : copie-la si tu en as besoin.' } : { title: 'Pas prête à partir.', text: `${said(e).message} Ta réponse est gardée ici.`, again: true, check: true };
     drawReply();
     return;
   }
   if (seq !== r.seq) return;
+  if (replyParts(r, c)) { checkReply(r); return; }
   if (r.say?.check) r.say = null;
   if (c.unknown.join() !== r.unknown.join()) r.known = false;
   Object.assign(r, { checked: true, to: c.to, cc: c.cc, subject: c.subject, files: c.files.map((f) => ({ id: f.id, name: f.name })), unknown: c.unknown });
@@ -156,7 +174,7 @@ $('#rSend').addEventListener('click', () => {
   if (!r || !canSend(r)) return;
   stopMic();
   if (r.unsure) { r.once = newOnce(); r.unsure = false; r.tried = null; } // l'utilisateur a regardé, et le veut
-  Object.assign(r, { phase: 'count', say: null, sure: false, leaves: Date.now() + WAIT });
+  Object.assign(r, { phase: 'count', say: null, piece: null, sure: false, leaves: Date.now() + WAIT });
   touchReply(r);
   r.tick = setInterval(() => { if (Date.now() >= r.leaves) leaveReply(r, 'send'); else if (re === r) drawReply(); }, 250);
   drawReply();
@@ -183,6 +201,7 @@ async function leaveReply(r, phase, opts) {
     const d = e.data || {};
     r.phase = null;
     r.failed = !draft;
+    r.piece = d.piece ?? null;
     const lost = !e.status || (e.status >= 500 && !d.error); // pas de réponse : peut-être faite, le même numéro le dira
     if (!lost && !d.unsure && !draft) r.tried = null;
     const kept = 'Ta réponse est gardée ici.';
@@ -263,5 +282,11 @@ $('#flist').addEventListener('click', (e) => {
   if (re.files.some((f) => f.id === id)) return;
   re.files.push({ id, name: id.split('/').pop() });
   touchReply(re); drawReply(); checkReply(re);
+});
+$('#rParts').addEventListener('change', (e) => {
+  const r = re;
+  r.parts.find((x) => x.n === Number(e.target.dataset.part)).on = e.target.checked;
+  r.piece = null; r.say = null; r.failed = false;
+  touchReply(r); drawReply(); checkReply(r);
 });
 $('#rFiles').addEventListener('click', (e) => { const b = e.target.closest('[data-unfile]'); if (b) { re.files.splice(Number(b.dataset.unfile), 1); touchReply(re); drawReply(); checkReply(re); } });
