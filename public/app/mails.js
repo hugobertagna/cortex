@@ -209,7 +209,16 @@ function mailFound() {
   if (!box || !note) return;
   const choose = !mailCards.chosen && mailCards.writable.length > 1; // quel agenda : se choisit sur la carte
   box.innerHTML = mailCards.pending.filter((c) => c.mailId === note.id).map((c) => `<div class="c-say">${icon(c.type === 'task' ? 'check' : 'calendar')}<div class="c-grow"><b>${esc(c.title || c.text)}</b> ${esc(mailWhen(c))}</div>`
-    + `${c.type === 'event' && choose ? '' : `<button type="button" class="c-b" data-found="accept" data-id="${esc(c.id)}">${c.type === 'task' ? 'Ajouter à tes tâches' : 'Ajouter à ton agenda'}</button>`}<button type="button" class="c-b text" data-found="see">Voir</button></div>`).join('');
+    + `${c.type === 'event' && choose ? '' : `<button type="button" class="c-b" data-found="accept" data-id="${esc(c.id)}">${c.type === 'task' ? 'Ajouter à tes tâches' : 'Ajouter à ton agenda'}</button>`}<button type="button" class="c-b text" data-found="see" data-id="${esc(c.id)}">Voir</button></div>`).join('');
+}
+// ajouté tel quel ; pour le corriger d'abord, « Voir » mène à sa carte
+async function addFound(b) {
+  b.disabled = true;
+  try {
+    const { done } = await api('/api/mail-actions/accept', { method: 'POST', body: { id: b.dataset.id, changes: {} } });
+    toast(done.label, 6000, done.undo ? { label: 'Annuler', run: () => api('/api/mail-actions/undo', { method: 'POST', body: { id: done.id } }).then(() => toast('Annulé', 2500), toastError) } : null);
+    loadMailCards();
+  } catch (e) { b.disabled = false; toastError(e); }
 }
 const mailMenu = () => {
   const { id } = mailOpen();
@@ -670,8 +679,7 @@ $('#docBody').addEventListener('click', (e) => {
   const found = e.target.closest('[data-found]');
   if (found) {
     if (found.dataset.found === 'see') return goScreen('pending', { key: 'f:' + found.dataset.id });
-    found.disabled = true; // la carte de l'assistant (actions.js) l'ajoute, avec son « Annuler »
-    return $(`#aiMailSugg [data-mcid="${CSS.escape(found.dataset.id)}"] [data-mact="accept"]`)?.click();
+    return addFound(found);
   }
   const b = e.target.closest('#mailReply button');
   const id = $('#mailReply')?.dataset.id;

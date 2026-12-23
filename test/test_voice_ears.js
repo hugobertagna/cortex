@@ -34,7 +34,7 @@ assert.ok(/autoSendable\(a, actions\.askedText\(chat\)\)/.test(routes), 'décid�
 assert.ok(/'\/api\/actions\/cancel-send'/.test(routes) && /a\.autoAt = null/.test(routes));
 assert.ok(/if \(!a \|\| !a\.autoAt \|\| a\.busy\) return;/.test(routes), 'une carte annulée ou partie ne repart pas');
 assert.ok(/actions\?\.noteAsked\(id, text\)/.test(read('lib/routes/ai.js')), 'la question notée à chaque message');
-for (const f of ['public/m/chat.js', 'public/app/actions.js']) assert.ok(read(f).includes('data-act="cancel-auto"') && read(f).includes("'/api/actions/cancel-send'"), f);
+for (const [f, button] of [['public/m/chat.js', 'data-act="cancel-auto"'], ['public/pending-view.js', 'data-pv="hold"']]) assert.ok(read(f).includes(button) && read(f).includes("'/api/actions/cancel-send'"), f);
 
 // ---------- l'écoute du mode vocal : micro ouvert, fin de phrase au silence, envoi à /api/stt ----------
 const mjs = require('./env').phoneText();

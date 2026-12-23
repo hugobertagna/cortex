@@ -16,18 +16,19 @@ const chatWhen = (t) => {
   return 'le ' + d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', ...(d.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}) }) + ` à ${hour}`;
 };
 function turnHtml(t) {
-  const steps = (t.steps || []).map((s) => (s.err
-    ? `<div class="ai-step err"><i></i>${esc(s.label)} — ${esc(s.err)}</div>`
-    : `<div class="ai-step" ${s.id ? `data-note="${esc(s.id)}"` : ''}><i></i>${esc(s.label)}</div>`)).join('');
-  return `<div class="ai-msg user">${esc(t.q)}</div><div class="ai-msg bot"><div class="ai-steps">${steps}</div><div class="ai-body markdown" data-answer="1"></div>`
-    + `<div class="ai-sources">${(t.sources || []).map(sourceChip).join('')}</div>${t.error ? `<div class="ai-error">${esc(t.error)}</div>` : t.stopped && !t.a ? '<div class="ai-error">Réponse arrêtée.</div>' : ''}</div>`;
+  const failed = t.error ? `<div class="c-say bad ai-error">${icon('warn')}<div class="c-grow">${esc(t.error)}</div></div>` : t.stopped ? AI_STOPPED : '';
+  return `<div class="ai-msg user">${esc(t.q)}</div><div class="ai-msg bot"><div class="ai-steps">${stepsHtml(t.steps || [])}</div><div class="ai-body markdown" data-answer="1"></div>`
+    + `<div class="ai-sources">${(t.sources || []).map(sourceChip).join('')}</div>${failed}</div>`;
 }
 function renderChatTurns(c) {
   const log = $('#aiLog');
+  log.setAttribute('aria-live', 'off'); // an old conversation is shown, not read aloud by a screen reader
+  setTimeout(() => log.setAttribute('aria-live', 'polite'), 1000);
   log.innerHTML = `<div class="ai-resumed">Conversation commencée ${esc(chatWhen(c.created || c.updated))}</div>` + c.turns.map(turnHtml).join('');
   const bodies = log.querySelectorAll('[data-answer]');
   c.turns.forEach((t, i) => { if (bodies[i]) fillAnswer(bodies[i], t.a || ''); });
-  log.scrollTop = log.scrollHeight;
+  aiMore();
+  aiStick();
 }
 async function openChat(id, { quiet = false } = {}) {
   // the one on screen: only back to it, its answer still coming, its cards and what was left out untouched
@@ -67,17 +68,26 @@ async function renderChats() {
   const q = $('#aiChatsQ').value.trim();
   const list = $('#aiChatsList');
   let r;
-  try { r = await api('/api/ai/chats?q=' + encodeURIComponent(q)); } catch (e) { list.innerHTML = `<div class="ai-chats-empty">${esc(CortexErrors.explain(e, { where: 'page' }).message)}</div>`; return; }
+  try { r = await api('/api/ai/chats?q=' + encodeURIComponent(q)); } catch (e) { list.innerHTML = `<p class="ai-chats-empty">${esc(CortexErrors.explain(e, { where: 'page' }).message)}</p>`; return; }
   if ($('#aiChatsQ').value.trim() !== q) return; // typed more meanwhile
   const chats = r.chats || [];
-  list.innerHTML = chats.length ? chats.map((c) => `<div class="ai-chat-item${c.id === aiState.chatId ? ' on' : ''}">`
-    + `<button type="button" class="ai-chat-open" data-open="${esc(c.id)}"><b>${esc(c.title)}</b><small>${esc(chatWhen(c.updated))} · ${c.turns} ${c.turns > 1 ? 'questions' : 'question'}</small><span>${esc(c.preview)}</span></button>`
-    + `<button type="button" class="ai-chat-del" data-del="${esc(c.id)}" title="Supprimer cette conversation" aria-label="Supprimer la conversation « ${esc(c.title)} »">${icon('trash')}</button></div>`).join('')
-    : `<div class="ai-chats-empty">${q ? 'Aucune conversation ne contient ces mots.' : 'Pas encore de conversation gardée : tes échanges avec l\'assistant apparaîtront ici.'}</div>`;
+  const now = new Date().setHours(0, 0, 0, 0);
+  let head = '';
+  list.innerHTML = chats.length ? `<div class="c-page">${chats.map((c) => {
+    const days = Math.round((now - new Date(c.updated).setHours(0, 0, 0, 0)) / 864e5);
+    const sec = days < 1 ? 'Aujourd\'hui' : days < 7 ? 'Ces derniers jours' : 'Plus tôt';
+    const at = days < 1 ? new Date(c.updated).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : new Date(c.updated).toLocaleDateString('fr-FR', days < 7 ? { weekday: 'short' } : { day: 'numeric', month: 'short' });
+    const title = sec === head ? '' : `<h3 class="c-sec">${sec}</h3>`;
+    head = sec;
+    const on = c.id === aiState.chatId;
+    return `${title}<div class="ai-chat-item"><button type="button" class="c-ln${on ? ' cur' : ''}" data-open="${esc(c.id)}"${on ? ' aria-current="true"' : ''} title="${esc(chatWhen(c.updated))}"><span class="w">${esc(at)}</span><span class="t"><span class="c-cut">${esc(c.title)}</span><small class="c-cut">${c.turns} ${c.turns > 1 ? 'questions' : 'question'}${c.preview ? `, ${esc(c.preview)}` : ''}</small></span></button>`
+      + `<button type="button" class="ai-chat-del" data-del="${esc(c.id)}" title="Supprimer cette conversation" aria-label="Supprimer la conversation « ${esc(c.title)} »">${icon('trash')}</button></div>`;
+  }).join('')}</div>`
+    : `<p class="ai-chats-empty">${q ? 'Aucune conversation ne contient ces mots.' : 'Pas encore de conversation gardée : tes échanges avec l\'assistant apparaîtront ici.'}</p>`;
 }
 $('#aiConvs').addEventListener('click', () => {
   if (chatsState.open) { closeChats(); return; }
-  if (!$('#aiSetup').classList.contains('hidden')) { toast("Connecte d'abord l'assistant pour rouvrir une conversation.", 3500); return; }
+  showAISetup(false); // its settings give way (the button is only there once it is connected)
   chatsState.open = true;
   chatsState.del = null;
   $('#aiChats').classList.remove('hidden');

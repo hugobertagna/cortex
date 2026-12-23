@@ -1,6 +1,7 @@
 // « À valider » (docs/refonte/DESIGN.md) : ce que l'assistant a préparé (mail, rangement, agenda, note), ce que Cortex a
 // trouvé dans les mails, et ce qu'il propose de retenir. Une carte à la fois (public/pile.js), la même sur l'écran du PC
-// (public/app/pending.js) et la page du téléphone (public/m/spend.js) ; partagée avec les tests par require. Rien ne part,
+// (public/app/pending.js), la page du téléphone (public/m/spend.js) et la conversation de l'assistant sur le PC
+// (public/app/actions.js, avec ses réservations et ses connexions) ; partagée avec les tests par require. Rien ne part,
 // ne change ni ne s'écrit sans le clic de sa carte ; un mail laisse cinq secondes pour se raviser. Tout est échappé.
 (function (root) {
   'use strict';
@@ -26,16 +27,19 @@
     mail: ['mail', 'mail', 'Mail'], mail_tidy: ['mail', 'archive', 'Rangement de ta boîte'], event: ['agenda', 'cal', 'Rendez-vous'],
     event_update: ['agenda', 'cal', 'Rendez-vous à modifier'], event_delete: ['agenda', 'cal', 'Rendez-vous à supprimer'], note: ['note', 'note', 'Note'],
   };
-  function items({ actions = [], found = [], writable = [], chosen = null, profile = [] }) {
+  const WEB = { web_booking: ['web', 'globe', 'Réservation'], site_login: ['web', 'lock', 'Connexion'] };
+  // chat : les cartes d'une conversation, dans son ordre, un mail qui part tout seul d'abord
+  function items({ actions = [], found = [], writable = [], chosen = null, profile = [], chat = false }) {
     const out = [];
     for (const a of actions) {
-      if (!KIND[a.type]) continue; // une réservation, un site : dans leur conversation seulement
-      const [group, ic, kind] = KIND[a.type];
-      const label = a.type === 'mail_tidy' ? `${TIDY[a.op]} : ${a.items.length} mail${a.items.length > 1 ? 's' : ''}` : a.subject || a.title || a.current?.title || kind;
+      if (!KIND[a.type] && !(chat && WEB[a.type])) continue; // une réservation, un site : dans leur conversation seulement
+      const [group, ic, kind] = KIND[a.type] || WEB[a.type];
+      const label = a.type === 'mail_tidy' ? `${TIDY[a.op]} : ${a.items.length} mail${a.items.length > 1 ? 's' : ''}` : a.subject || a.title || a.current?.title || a.what || a.site || kind;
       out.push({ key: 'a:' + a.id, group, icon: ic, label, sub: a.type === 'mail' && a.reply ? 'Réponse' : kind, a });
     }
     for (const c of found) out.push({ key: 'f:' + c.id, group: 'agenda', icon: c.type === 'task' ? 'check' : 'cal', label: c.title || c.text, sub: c.type === 'task' ? 'Tâche trouvée dans un mail' : 'Rendez-vous trouvé dans un mail', c, writable: c.type === 'event' && !chosen && writable.length > 1 ? writable : [] });
     for (const s of profile) out.push({ key: 'p:' + s.id, group: 'profile', icon: 'user', label: s.fact, sub: s.remove ? 'À retirer de ton profil' : s.replaces ? 'À corriger dans ton profil' : 'À retenir sur toi', s });
+    if (chat) return out.sort((x, y) => Boolean(y.a.autoAt) - Boolean(x.a.autoAt));
     const order = Object.keys(GROUPS);
     return out.sort((x, y) => order.indexOf(x.group) - order.indexOf(y.group)); // tri stable : l'ordre reçu, dans chaque groupe
   }
@@ -56,12 +60,12 @@
     const unknown = a.unknown || [];
     return `${head(a.subject || 'Sans objet', who, chat)}
       ${a.reply ? `<p class="pv-why">En réponse à ${esc(a.reply.from)}, « ${esc(a.reply.subject)} » (cité sous ton texte)</p>` : ''}
-      ${unknown.length ? unknownBox(unknown) : ''}${a.blocked ? say(esc(a.blocked), ' bad') : ''}${a.autoError ? say(`<b>L'envoi a échoué.</b> ${esc(a.autoError)}`, ' bad') : ''}
+      ${unknown.length ? unknownBox(unknown) : ''}${a.blocked ? say(esc(a.blocked), ' bad') : ''}${a.autoError ? say(`<b>L'envoi a échoué.</b> ${esc(a.autoError)}`, ' bad') : ''}${a.autoAt ? say(`<b>Envoi demandé.</b> Il part dans <b class="c-num" data-left="${Number(a.autoAt)}">${Math.max(0, Math.ceil((a.autoAt - Date.now()) / 1000))}</b> s.`) : ''}
       <div class="c-quote" data-view>${esc(a.body)}</div>
       <div class="pv-edit" hidden>${field('À', 'to', a.to, 'inputmode="email"')}${a.cc ? field('Copie', 'cc', a.cc, 'inputmode="email"') : ''}${field('Objet', 'subject', a.subject)}
         <label class="c-fld">Texte<textarea class="c-in" name="body" rows="8">${esc(a.body)}</textarea></label></div>
       ${a.files?.length ? `<div class="c-facts">${a.files.map((f) => `<span class="c-fact fixed">${icon('clip')}<span>${esc(f.name)}, ${size(f.size)}</span></span>`).join('')}</div>` : ''}
-      ${foot(`<button type="button" class="c-b text" data-pv="copy">Copier</button>${a.canSend ? `<button type="button" class="c-b" data-pile-act="draft">Brouillon</button>${EDIT}${main('Envoyer', 'main', unknown.length ? 'disabled' : '')}` : EDIT}`)}`;
+      ${foot(a.autoAt ? '<button type="button" class="c-b main" data-pv="hold">Annuler l\'envoi</button>' : `<button type="button" class="c-b text" data-pv="copy">Copier</button>${a.canSend ? `<button type="button" class="c-b" data-pile-act="draft">Brouillon</button>${EDIT}${main('Envoyer', 'main', unknown.length ? 'disabled' : '')}` : EDIT}`)}`;
   }
   function eventCard(a, chat) {
     const [first, ...others] = a.targets || [];
@@ -70,14 +74,18 @@
       <div class="c-facts">${a.google ? `<a class="c-fact" href="${esc(a.google)}" target="_blank" rel="noopener">${icon('link')}<span>Google Agenda</span></a>` : ''}<button type="button" class="c-fact" data-pv="ics">${icon('cal')}<span>Fichier .ics</span></button></div>
       ${foot(`${others.map((t) => `<button type="button" class="c-b" data-pile-act="cal" data-acct="${esc(t.id)}">Ajouter à ${esc(t.label)}</button>`).join('')}${first ? main(`Ajouter à ${esc(first.label)}`, 'main', `data-acct="${esc(first.id)}"`) : ''}`)}`;
   }
+  // tout ce qui change, l'ancien et le nouveau
+  function changes(a) {
+    const now = a.current;
+    const row = (label, from, to) => (to === undefined || to === from ? '' : `<div class="pv-change"><span>${label}</span><s class="c-old">${esc(from || 'rien')}</s><b>${esc(to || 'rien')}</b></div>`);
+    return row('Titre', now.title, a.title) + row('Début', whenOf(now.start), a.start && whenOf(a.start)) + row('Fin', whenOf(now.end), a.end && whenOf(a.end))
+      + row('Lieu', now.place, a.place) + (a.notes !== undefined ? row('Notes', 'celles d\'avant', a.notes) : '');
+  }
   function changeCard(a, chat) {
     const del = a.type === 'event_delete';
     const now = a.current;
-    const row = (label, from, to) => (to === undefined || to === from ? '' : `<div class="pv-change"><span>${label}</span><s class="c-old">${esc(from || 'rien')}</s><b>${esc(to || 'rien')}</b></div>`);
-    const rows = del ? '' : row('Titre', now.title, a.title) + row('Début', whenOf(now.start), a.start && whenOf(a.start)) + row('Fin', whenOf(now.end), a.end && whenOf(a.end))
-      + row('Lieu', now.place, a.place) + (a.notes !== undefined ? row('Notes', 'celles d\'avant', a.notes) : '');
     const once = now.recurring && !a.blocked;
-    return `${head(now.title, `${esc(whenOf(now.start))}${now.calendar ? `, agenda « ${esc(now.calendar)} »` : ''}`, chat)}${rows}
+    return `${head(now.title, `${esc(whenOf(now.start))}${now.calendar ? `, agenda « ${esc(now.calendar)} »` : ''}`, chat)}${del ? '' : changes(a)}
       ${once ? '<p class="pv-why">Il se répète : seule cette fois change, pas les autres.</p>' : ''}${a.blocked ? say(esc(a.blocked), ' bad') : ''}
       ${foot(a.blocked ? '' : main(`${del ? 'Supprimer' : 'Modifier'}${once ? ' cette fois' : ''}`, del ? 'danger' : 'main'))}`;
   }
@@ -88,13 +96,25 @@
       <div class="pv-edit" hidden>${field('Nom de la note', 'title', a.title)}${field('Dossier', 'folder', a.folder, 'placeholder="Vide : à la racine du dossier de notes"')}
         <label class="c-fld">Texte<textarea class="c-in" name="body" rows="9">${esc(a.body)}</textarea></label></div>
       ${a.renamed ? `<p class="pv-why">Une note porte déjà ce nom : celle-ci s'appellera « ${esc(a.target.split('/').pop())} », l'autre ne change pas.</p>` : ''}
-      ${foot(`<button type="button" class="c-b text" data-pv="copy">Copier</button>${EDIT}${main('Enregistrer dans mes notes')}`)}`;
+      ${foot(`<button type="button" class="c-b text" data-pv="copy">Copier</button>${EDIT}${main('Enregistrer')}`)}`;
   }
   function tidyCard(a, chat) {
     return `${head(`${TIDY[a.op]} : ${a.items.length} mail${a.items.length > 1 ? 's' : ''}`, 'Décoche ceux à laisser', chat)}
       <div class="pv-list">${a.items.map((it) => `<label><input type="checkbox" class="c-ck" data-mid="${esc(it.id)}" checked><span class="c-grow"><b>${esc(nameOf(it.from))}</b> ${esc(it.subject)}</span><time>${esc(day(it.date, { day: 'numeric', month: 'short' }))}</time></label>`).join('')}</div>
       ${a.op === 'trash' ? '<p class="pv-why">La corbeille de ta boîte mail garde ces mails 30 jours.</p>' : ''}${a.blocked ? say(esc(a.blocked), ' bad') : ''}
       ${foot(a.blocked ? '' : main(TIDY[a.op], a.op === 'trash' ? 'danger' : 'main'))}`;
+  }
+  // le navigateur du serveur : une réservation à valider, un site où te connecter toi-même ; ensuite l'assistant reprend
+  function bookingCard(a) {
+    return `${head(a.what, `Réservation, ${esc(a.site)}, ${esc(whenOf(a.when))}`)}${a.details ? `<div class="c-quote">${esc(a.details)}</div>` : ''}
+      ${a.url ? `<div class="c-facts"><a class="c-fact" href="${esc(a.url)}" target="_blank" rel="noopener noreferrer">${icon('link')}<span>Voir la page</span></a></div>` : ''}
+      ${foot(main('Oui, réserve'))}`;
+  }
+  function loginCard(a) {
+    return `${head(`${a.site} : connecte-toi pour que je continue`, esc(a.reason || 'Connexion à un site'))}
+      <p class="pv-why">Je ne tape jamais tes mots de passe : connecte-toi dans le navigateur du serveur (Bitwarden peut remplir), puis clique « C'est fait ».</p>
+      <div class="c-facts"><a class="c-fact" href="/bureau${a.url ? '?url=' + encodeURIComponent(a.url) : ''}" target="_blank" rel="noopener">${icon('globe')}<span>Ouvrir le navigateur du serveur</span></a></div>
+      ${foot(main('C\'est fait'))}`;
   }
   function foundCard({ c, writable }) {
     const start = c.type === 'event' && (c.allDay ? c.start + 'T09:00' : localInput(c.start));
@@ -118,21 +138,22 @@
     if (it.c) return form(it, foundCard(it));
     if (it.s) return form(it, profileCard(it));
     const chat = opts.chat ? '<button type="button" class="c-b text" data-pv="chat">La conversation</button>' : '';
-    const make = { mail: mailCard, mail_tidy: tidyCard, event: eventCard, event_update: changeCard, event_delete: changeCard, note: noteCard }[it.a.type];
+    const make = { mail: mailCard, mail_tidy: tidyCard, event: eventCard, event_update: changeCard, event_delete: changeCard, note: noteCard, web_booking: bookingCard, site_login: loginCard }[it.a.type];
     return form(it, make(it.a, chat));
   }
 
   // ---------- les gestes ----------
   // h : { post(chemin, corps), get(chemin), say(erreur), hint, empty, onShow(it), onDone(it, dit | null), reload(),
-  //   openChat(a), changed(quoi, réponse) }
+  //   openChat(a), changed(quoi, réponse), resume(texte) : l'assistant reprend }
   function pile(box, h) {
     let now = null;
+    let keys = new Set(); // ce qui attend encore : un mail dont la carte n'y est plus ne part pas
     const val = (el, n) => el.querySelector(`[name="${n}"]`)?.value;
     const tell = async (run) => { try { return await run(); } catch (e) { if (e.status === 404) h.reload?.(); throw Object.assign(new Error(h.say(e)), { status: e.status, data: e.data }); } };
     const done = (it, said, line, undo) => { h.onDone?.(it, line); h.reload?.(); return { said, undo }; };
 
     // « Part dans 4 s » : rien ne part si on annule, ou si la carte n'est plus à l'écran
-    function countdown(el, b) {
+    function countdown(el, b, key) {
       return new Promise((resolve) => {
         let left = LIMITS.send;
         const stop = root.document.createElement('button');
@@ -144,7 +165,7 @@
         const end = (go) => { clearInterval(timer); stop.remove(); el.querySelector('.pv-acts').classList.remove('wait'); b.textContent = go ? 'Envoi…' : 'Envoyer'; resolve(go); };
         const show = () => { b.textContent = `Part dans ${left} s`; };
         const timer = setInterval(() => {
-          if (!el.isConnected || !el.getClientRects().length) return end(false);
+          if (!el.isConnected || !el.getClientRects().length || !keys.has(key)) return end(false);
           if (--left <= 0) return end(true);
           show();
         }, LIMITS.tick);
@@ -154,7 +175,7 @@
     }
     async function sendMail(it, el, b) {
       const body = { id: it.a.id, to: val(el, 'to'), cc: val(el, 'cc'), subject: val(el, 'subject'), body: val(el, 'body'), confirmUnknown: Boolean(el.querySelector('[name="known"]')?.checked) };
-      if (!await countdown(el, b)) return false;
+      if (!await countdown(el, b, it.key)) return false;
       try {
         const r = await tell(() => h.post('/api/actions/send', body));
         return done(it, `Mail envoyé à ${r.to}`, 'Envoyé');
@@ -199,6 +220,11 @@
         h.changed?.('note', r);
         return done(it, `Note « ${r.id.split('/').pop()} » enregistrée${r.renamed ? ' (ce nom était déjà pris)' : ''}`, 'Enregistrée');
       }
+      if (WEB[a.type]) { // validée ou connecté : l'assistant reprend la conversation
+        const r = await tell(() => h.post('/api/actions/web', { id: a.id }));
+        if (r.resume) h.resume?.(r.resume);
+        return done(it, a.type === 'web_booking' ? 'Réservation validée' : `Connecté à ${a.site}`, 'Fait');
+      }
       return event(it, b.dataset.acct);
     }
     async function skip(it) {
@@ -242,6 +268,11 @@
       try {
         if (b.dataset.pv === 'chat') return h.openChat(now.a);
         if (b.dataset.pv === 'ics') return await ics(now.a);
+        if (b.dataset.pv === 'hold') { // l'envoi direct arrêté : la carte reste, à valider au clic
+          b.disabled = true;
+          try { await h.post('/api/actions/cancel-send', { id: now.a.id }); note(el, 'Envoi annulé : le mail attend sur la carte.'); h.reload?.(); } catch (err) { b.disabled = false; throw err; }
+          return;
+        }
         await navigator.clipboard.writeText(now.a.type === 'note' ? val(el, 'body') : `À : ${val(el, 'to')}\nObjet : ${val(el, 'subject')}\n\n${val(el, 'body')}`);
         note(el, 'Copié');
       } catch (err) { note(el, h.say(err)); }
@@ -259,10 +290,10 @@
       // l'adresse a changé : ce qui était coché valait pour l'autre ; le serveur dira si celle-ci est nouvelle
       if ((n === 'to' || n === 'cc') && el.querySelector('[data-unknown]')) { el.querySelector('[data-unknown]').remove(); if (b) b.disabled = false; }
     });
-    return p;
+    return { ...p, set(list) { keys = new Set(list.map((it) => it.key)); p.set(list); } };
   }
 
-  const api = { items, cardHtml, pile, GROUPS, LIMITS };
+  const api = { items, cardHtml, changes, pile, GROUPS, LIMITS };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.CortexPending = api;
 })(typeof window !== 'undefined' ? window : globalThis);

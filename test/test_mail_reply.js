@@ -429,6 +429,19 @@ const eml = ({ from, to = 'moi@gmail.com', cc, subject, date, id, text }) => Buf
     // ---------- ce que Cortex a trouvé dans ce mail ----------
     await page.evaluate((mailId) => { window.onMailActionsEvent({ pending: [{ id: 'p1', type: 'task', text: 'Confirmer <b>jeudi</b>', due: '2026-12-31', mailId, subject: 'x' }], added: [] }); }, rdv);
     await until(async () => /Confirmer <b>jeudi<\/b>/.test(await page.textContent('#mailFound')), 'sous le mail, échappé');
+    const found = [];
+    let refused = true;
+    await page.route('**/api/mail-actions/accept', (r) => {
+      found.push(JSON.parse(r.request().postData()));
+      if (refused) { refused = false; return r.fulfill({ status: 400, json: { error: 'Agenda occupé' } }); }
+      return r.fulfill({ json: { ok: true, done: { id: 'd1', label: 'Tâche ajoutée', undo: true } } });
+    });
+    await page.click('#mailFound [data-found="accept"]');
+    await until(() => page.isEnabled('#mailFound [data-found="accept"]'), 'un refus : le bouton revient');
+    await page.click('#mailFound [data-found="accept"]');
+    await until(async () => /Tâche ajoutée/.test(await page.textContent('body')), 'ajouté depuis le mail');
+    assert.deepStrictEqual(found, [{ id: 'p1', changes: {} }, { id: 'p1', changes: {} }]);
+    await page.unroute('**/api/mail-actions/accept');
 
     // ---------- un mail piégé : rien ne tourne, rien ne charge ----------
     await read(trap.id);
