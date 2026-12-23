@@ -12,6 +12,7 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 - **Aujourd'hui** : ta journée dans l'ordre des heures, ce qu'il y a à réviser, les six jours suivants. Le texte d'une tâche se change depuis son menu.
 - **＋ Ajouter** : une seule case. « coiffeur vendredi 15h30 » va à l'agenda, « courses 34,20 € » dans Mes Dépenses (au clic seulement). Tout se corrige avant l'ajout. La saisie rapide (Ctrl+Alt+Espace) marche pareil.
 - **Tes mails, un vrai écran** : la liste à gauche, le mail à droite, ta réponse dessous. Elle part cinq secondes après ton clic, jamais deux fois, et ton texte reste gardé si tu changes d'écran. Archiver s'annule.
+- Sous Windows, un mail n'est plus refusé à tort avec « disque plein ? ». Quand Cortex ne peut vraiment rien noter, rien ne part et il dit pourquoi.
 - **Transférer un mail emporte ses pièces jointes**, sur PC et téléphone : elles sont listées et cochées, tu retires celles que tu veux. Si une pièce ne se lit pas, rien ne part et Cortex dit laquelle. Une réponse ne joint toujours rien.
 - **Une seule recherche** (Ctrl+P, Ctrl+Maj+F, ou la loupe du téléphone) : notes, mails, rendez-vous, fichiers et commandes ensemble. Le mail dont tu tapes l'objet arrive en premier. Filtres « Mails », « Rendez-vous », « Fichiers » et « Plus récents ».
 - **Dépenses et À valider** ont leur écran : une carte à la fois, un clic par envoi. Une dépense ignorée se remet pendant un mois.
