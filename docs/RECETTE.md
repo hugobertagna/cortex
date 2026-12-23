@@ -152,6 +152,11 @@ Ajoute ici, à chaque release, les vérifications à la main des nouveautés (ch
 - [ ] **Trier tout seul ce qui est sûr** (vrai Claude, vrai Mes Dépenses ; les suites n'ont que des faux) : écrire deux fois le même fait, dont une ligne plus complète, dans une fiche de `Moi/`, et une troisième qui le contredit (un autre montant). « À valider » → allumer l'interrupteur : la ligne moins complète part, la contradiction reste en carte, le bilan « Rangé : … » le dit ; **Annuler** remet la ligne à sa place et elle ne repart plus. Une dépense déjà dans Mes Dépenses (même marchand, même montant, une seule fois) quitte les cartes ; deux achats du même montant restent. Dans l'appli Mes Dépenses, rien de nouveau n'est apparu. Le téléphone montre le même interrupteur et le même bilan ; éteint, plus rien ne part seul.
 - [ ] **Lecture d'un mail** (vrais mails ; les suites n'en ont que des inventés) : ouvrir une publicité, une réponse avec l'ancien message, un mail reçu par l'Outlook du PC : expéditeur en tête, liens courts avec leur site, rien d'important replié ou perdu (« Voir le texte d'origine » pour comparer) ; dans l'application, un lien s'ouvre dans le navigateur ; la même chose sur le téléphone.
 - [ ] **Recherche par le sens dans un fil à part** (appli Windows installée : le modèle y est chargé depuis `app.asar.unpacked`, ce qu'aucune suite ne vérifie) : l'activer, la laisser indexer, chercher ; l'interface reste fluide pendant l'indexation, et quitter Cortex pendant celle-ci ferme bien l'application. Sur le serveur : `journalctl -u cortex | grep "synchro "` ne montre plus d'échec réseau répété.
+- [ ] **La voix avant l'index** (serveur, recherche par le sens allumée, voix narrateur) :
+  - pendant que l'index travaille (recherche → « Chercher plus précisément » : « Analyse de tes notes : … »), parler à Cortex en mode vocal : les phrases s'enchaînent sans trou ; la ligne dit « en pause pendant que Cortex parle ou répond » ;
+  - se taire : l'analyse repart en une dizaine de secondes, le compte ne recule pas ;
+  - pendant la pause, une recherche par le sens répond ;
+  - redémarrer Cortex, déverrouiller, attendre OneDrive : l'analyse finit vite (la première fois après cette version, elle peut encore lire des documents de OneDrive jamais analysés).
 - [ ] **Copies de ce PC** (appli Windows installée, Cortex du serveur, vrai OneDrive d'école, vrai Outlook classique ; rien de tout cela ne tourne dans les suites) :
   - sur la VM, une fois : `sudo bash /home/cortex/cortex/scripts/vm/relay-migrate.sh` → « Copie du OneDrive déplacée » ; relancée : « Rien à déplacer » ; `/home/cortex/OneDrive - <ÉCOLE>` est un vrai dossier de `cortex`, le dossier branché montre toujours ses fichiers ;
   - sur un PC qui a le OneDrive de l'école et Outlook : à l'ouverture de l'appli (connecté au serveur), la fenêtre « Copies de ce PC » s'ouvre seule, avec le **nom Windows** du PC, une case par OneDrive d'organisme et par boîte d'Outlook (une boîte déjà dans Cortex par un autre compte : décochée) ;
@@ -168,6 +173,14 @@ Ajoute ici, à chaque release, les vérifications à la main des nouveautés (ch
   - déplacer hors du OneDrive de l'école un dossier de plus de 20 fichiers (et de plus d'un cinquième de la copie) : rien n'est supprimé du serveur, ligne rouge dans Santé, Mes PC propose « Les garder » / « Les supprimer aussi » ; la réponse s'applique au passage suivant ;
   - appli fermée par « Quitter Cortex » : plus de copie, la ligne passe orange au bout d'un jour ; fenêtre seulement fermée (icône près de l'horloge) : les copies continuent.
 
+- [ ] **Transférer un mail avec ses pièces jointes** (vraies boîtes Gmail et Outlook, vers une adresse à soi ; les suites n'ont que de faux serveurs) :
+  - Gmail, un mail avec un PDF et une photo : les deux sont listés et cochés ; transférer → le mail reçu a les deux, qui s'ouvrent ; en décocher une → elle n'arrive pas ; « Annuler » pendant le compte à rebours → rien dans « Envoyés » ;
+  - Outlook, la même chose ; une pièce de plus de 3 Mo → la fenêtre le dit et « Envoyer » reste éteint tant qu'elle est cochée ;
+  - une photo envoyée depuis un iPhone (souvent dans le texte du mail) : si elle n'est pas dans la liste, la ligne « Une image dans le texte ne part pas » est là ;
+  - un mail supprimé de la boîte depuis un autre appareil, puis transféré : « n'a pas été lue », rien dans « Envoyés » ;
+  - une pièce de 10 à 20 Mo depuis Gmail : elle part, une seule fois, même si l'envoi dure ;
+  - un mail de l'Outlook d'un PC : « Transférer » dit de le faire depuis Outlook ;
+  - la même chose sur le téléphone, liste lisible clavier ouvert.
 - [ ] **Mise à jour depuis le code** (Cortex lancé par `npm run app` sur `develop`, le vrai GitHub) :
   - Réglages → Ce PC → Mise à jour de Cortex : version, branche et commit justes ; avec un commit de retard, « 1 commit à récupérer » et son titre ; « Mettre à jour » le récupère et dit s'il faut recharger, relancer ou lancer `npm install` ;
   - un fichier du code modifié à la main : le bouton est éteint et la fenêtre nomme le fichier ; sur une branche `feature/…` : refus qui nomme la branche ;

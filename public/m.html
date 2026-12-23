@@ -148,6 +148,7 @@
     <div id="rNew" class="rpad" hidden></div>
     <textarea id="rBody" aria-label="Ta réponse" placeholder="Écris ta réponse" maxlength="20000"></textarea>
     <div id="rSay" class="rpad" role="status"></div>
+    <div id="rParts" class="rpad" hidden></div>
     <div id="rFiles" class="rpad c-chips"></div>
     <div class="rlow"><button type="button" class="c-b text" id="rBefore" hidden>Reprendre mon texte</button><span class="grow"></span><button type="button" class="c-b danger" id="rDrop" hidden>Abandonner</button></div>
     <form id="rAskForm" class="askb"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5c.9 5.4 4.1 8.6 9.5 9.5-5.4.9-8.6 4.1-9.5 9.5-.9-5.4-4.1-8.6-9.5-9.5 5.4-.9 8.6-4.1 9.5-9.5z"/></svg><input id="rAsk" type="text" aria-label="Dis à l'assistant quoi écrire ou changer" placeholder="Dis quoi écrire ou changer" autocomplete="off" maxlength="2000" enterkeyhint="go"><button type="button" class="icon" id="rAskMic" aria-label="Dicter la consigne"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5a2.8 2.8 0 0 1 2.8 2.8v5a2.8 2.8 0 0 1-5.6 0v-5A2.8 2.8 0 0 1 12 3.5zM6 11.5a6 6 0 0 0 12 0M12 17.5v3"/></svg></button><button type="submit" class="icon go" id="rWrite" aria-label="Faire écrire par l'assistant" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button></form>
@@ -259,6 +260,7 @@
 <script src="/journal-cal.js"></script>
 <script src="/query-view.js"></script>
 <script src="/mail-view.js"></script>
+<script src="/mail-forward.js"></script>
 <script src="/note-view.js"></script>
 <script src="/icons.js"></script>
 <script src="/pile.js"></script>

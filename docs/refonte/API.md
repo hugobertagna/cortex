@@ -63,6 +63,8 @@ La réponse écrite par l'utilisateur, dans le fil, depuis la boîte qui a reçu
 | `known` | `true` : l'utilisateur a coché « Première fois que tu lui écris » |
 | `draft` | `true` : range un brouillon, n'envoie rien, ne demande jamais `known` |
 | `check` | `true` : vérifie et remplit, n'envoie et n'écrit rien |
+| `forward` | `true` : c'est un transfert. `to` et `mailFiles` obligatoires à l'envoi ; refusé pour l'Outlook d'un PC |
+| `mailFiles` | transfert seulement : les pièces du mail d'origine à emporter, `[{ "n": 0, "name": "plan.pdf" }]` (`n` : leur rang dans le mail). Lues dans la boîte à l'envoi, jamais avant. 20 Mo en tout avec `files`, 3 Mo par pièce pour Outlook |
 
 **D'abord `check`**, à l'ouverture et quand les adresses ou les fichiers changent : il donne `unknown` avant le compte à rebours.
 
@@ -84,6 +86,8 @@ La réponse écrite par l'utilisateur, dans le fil, depuis la boîte qui a reçu
 { "ok": true, "sent": true, "draft": false, "queued": false, "from": "moi@gmail.com", "to": "secretariat@cabinet.fr", "cc": "", "subject": "Re: Votre rendez-vous", "box": null }
 ```
 
+- Transfert, `check` (même en erreur) : `mailFiles` = toutes les pièces du mail, `[{ n, name, type, size }]`, et `mailNote` = ce qui ne partira pas, à montrer.
+- `piece: 1` avec une erreur : la pièce (son `n`) qui ne peut pas partir. Rien n'est parti ; réessayer avec le même `once`, ou la retirer.
 - `queued: true` : le mail attend l'Outlook d'un PC. Dire « Partira quand ton PC sera allumé », pas « Envoyé ».
 - `again: true` : ce `once` était déjà parti. Rien n'est reparti. C'est un succès.
 - **Réponse perdue, page rechargée** : renvoyer la même demande avec le **même** `once`. Elle ne part jamais deux fois, même si Cortex a redémarré (retenu 30 jours).
