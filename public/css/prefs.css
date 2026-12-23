@@ -24,7 +24,7 @@
 .trash-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px; border-top: 1px solid var(--line); color: var(--fg3); font-size: 12px; }
 .trash-foot .danger { color: var(--crit); }
 .trash-foot [hidden] { display: none; }
-.acc-box { width: min(720px, calc(100vw - 32px)); max-height: 88vh; background: var(--bg2); border: 1px solid var(--line2); border-radius: 12px; box-shadow: var(--shadow); display: flex; flex-direction: column; overflow: hidden; }
+.acc-box { width: min(720px, calc(100vw - 32px)); max-height: 88vh; background: var(--st-tile); border: 1px solid var(--line2); border-radius: var(--r-tile); box-shadow: var(--shadow); display: flex; flex-direction: column; overflow: hidden; }
 .acc-body { overflow-y: auto; padding: 12px 16px 16px; }
 .acc-list { display: flex; flex-direction: column; gap: 6px; }
 .acc-item { display: flex; align-items: center; gap: 10px; padding: 9px 11px; border: 1px solid var(--line2); border-radius: 9px; background: var(--bg); }
@@ -38,16 +38,16 @@
 .acc-item .bar i { display: block; height: 100%; background: var(--accent); transition: width .4s; }
 .acc-item button { font-size: 11.5px; padding: 3px 9px; border-radius: 6px; border: 1px solid var(--line2); background: var(--bg2); color: var(--fg2); }
 .acc-item button:hover { color: var(--fg); }
-.acc-item button.go { background: var(--fg); border-color: var(--fg); color: var(--on-fg); font-weight: 600; }
+.acc-item button.go { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
 .acc-empty { color: var(--fg3); font-size: 12.5px; padding: 4px 2px 8px; }
 .acc-add { margin-top: 16px; border-top: 1px solid var(--line); padding-top: 12px; }
-.acc-add-title { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--fg3); margin-bottom: 8px; }
+.acc-add-title { font-size: 12.5px; color: var(--fg3); margin-bottom: 8px; }
 .acc-types { flex-wrap: wrap; }
 .acc-form { display: flex; flex-direction: column; gap: 9px; margin-top: 12px; font-size: 12.5px; color: var(--fg2); }
 .acc-form ol { margin: 0; padding-left: 18px; line-height: 1.65; }
 .acc-form a { color: var(--link); }
 .acc-form label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--fg3); }
-.acc-form input, .acc-form select { background: var(--bg); border: 1px solid var(--line2); border-radius: 7px; padding: 7px 9px; outline: none; color: var(--fg); font: inherit; }
+.acc-form input, .acc-form select { background: var(--bg); border: 1px solid var(--line2); border-radius: 7px; padding: 7px 9px; color: var(--fg); font: inherit; }
 .acc-form select { cursor: pointer; text-overflow: ellipsis; }
 .acc-form select option { background: var(--bg2); color: var(--fg); }
 .acc-form input:focus, .acc-form select:focus { border-color: var(--fg3); }
@@ -73,7 +73,7 @@
 .acc-privacy .warn { color: var(--med); font-weight: 600; }
 /* ---------- "Mes volumes" ---------- */
 .vol-intro { margin: 0 0 12px; font-size: 12px; line-height: 1.55; color: var(--fg3); }
-.vol-group { font-size: 10.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--fg3); margin: 14px 0 6px; }
+.vol-group { font-size: 12.5px; color: var(--fg3); margin: 14px 0 6px; }
 .vol-group:first-child { margin-top: 0; }
 .vol-row { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 8px; padding-left: calc(8px + var(--lvl, 0) * 20px); }
 .vol-row:hover { background: var(--bg3); }
@@ -143,13 +143,13 @@
 .vm-item.current::after { content: '✓'; margin-left: auto; color: var(--accent); }
 .vm-item small { color: var(--fg3); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .vm-sep { height: 1px; background: var(--line); margin: 4px 6px; }
-.vm-label { font-size: 10.5px; letter-spacing: .8px; text-transform: uppercase; color: var(--fg3); padding: 6px 10px 2px; }
+.vm-label { font-size: 12.5px; color: var(--fg3); padding: 6px 10px 2px; }
 
 /* vault manager dialog */
 .vm-modal { align-items: center; padding-top: 0; }
 .vm-box { width: 780px; max-width: calc(100vw - 32px); height: 500px; max-height: calc(100vh - 40px); display: flex; background: var(--bg1); border: 1px solid var(--line2); border-radius: 14px; overflow: hidden; box-shadow: var(--shadow); }
 .vm-left { width: 250px; flex: none; background: var(--bg0); border-right: 1px solid var(--line); display: flex; flex-direction: column; }
-.vm-left-head { font-size: 11px; letter-spacing: .9px; text-transform: uppercase; color: var(--fg3); padding: 16px 16px 8px; }
+.vm-left-head { font-size: 12.5px; color: var(--fg3); padding: 16px 16px 8px; }
 .vm-vaults { flex: 1; overflow: auto; padding: 0 8px 12px; }
 .vm-vault { position: relative; padding: 8px 10px; border-radius: 8px; cursor: pointer; }
 .vm-vault:hover { background: var(--bg3); }
@@ -169,7 +169,7 @@
 .vm-row > div { flex: 1; min-width: 0; }
 .vm-row b { display: block; font-weight: 600; font-size: 13.5px; }
 .vm-row small { display: block; color: var(--fg3); font-size: 12px; margin-top: 2px; }
-.vm-section { margin-top: 18px; padding: 10px 0 6px; border-top: 1px solid var(--line); font-size: 11px; letter-spacing: .9px; text-transform: uppercase; color: var(--fg3); }
+.vm-section { margin-top: 18px; padding: 10px 0 6px; border-top: 1px solid var(--line); font-size: 12.5px; color: var(--fg3); }
 .vm-mount { display: flex; align-items: center; gap: 10px; padding: 7px 0; }
 .vm-mount i { width: 7px; height: 7px; border-radius: 50%; flex: none; }
 .vm-mount > div { flex: 1; min-width: 0; }
@@ -221,7 +221,7 @@
 .health-text { flex: 1; min-width: 0; color: var(--fg2); font-size: 13px; line-height: 1.45; text-wrap: pretty; }
 .health-text b { color: var(--fg); font-weight: 600; }
 .health-text small { color: var(--fg3); }
-.health-row button { flex: none; background: var(--fg); color: var(--on-fg); border: 0; border-radius: 7px; padding: 4px 11px; font-size: 12.5px; font-weight: 600; }
+.health-row button { flex: none; background: var(--accent); color: var(--on-accent); border: 0; border-radius: 7px; padding: 4px 11px; font-size: 12.5px; font-weight: 600; }
 .health-row button:disabled { background: var(--bg3); color: var(--muted); }
 .health-empty { color: var(--fg2); font-size: 13px; }
 .prefs-sec .ocr-line { color: var(--fg); }

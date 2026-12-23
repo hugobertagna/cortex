@@ -1,19 +1,18 @@
-/* the colors follow the theme of the phone (light or dark); every color of the page is one of these variables */
-:root { color-scheme: dark; --bg: #0f1115; --card: #171a21; --line: #272b35; --fg: #ececf1; --fg2: #a3a3b2; --fg3: #737384; --accent: #c9c3ff; --err: #ff8a8a; --warn: #f0b15a; --ok: #8fd8c0; --mark: rgba(201,195,255,.26); --tick: #8d92a3;
-  --on-accent: #111; --me: #2a2650; --toast: #2b2f3a; --time: #7fe0b8; --hol: #f2cf63; --sub-l: 0.82; --sub-c: 0.11;
-  --scrim: rgba(0,0,0,.92); --on-scrim: #fff; }
-@media (prefers-color-scheme: light) {
-  :root { color-scheme: light; --bg: #f6f6f9; --card: #ffffff; --line: #dcdce4; --fg: #1b1b20; --fg2: #55555f; --fg3: #6b6b75; --accent: #5b4fd6; --err: #c42347; --warn: #9a5b00; --ok: #157a5e; --mark: rgba(245,190,30,.34); --tick: #8e8e98;
-    --on-accent: #fff; --me: #e6e3fb; --toast: #e4e4ec; --time: #157a5e; --hol: #8f6c00; --sub-l: 0.48; --sub-c: 0.14;
-    --scrim: rgba(0,0,0,.92); --on-scrim: #fff; }
+/* Le téléphone (m.html). Une seule palette, celle du PC : tokens.css, choisie par public/theme.js (« Comme le système »
+   d'office). Les noms propres au téléphone ne font que la montrer. */
+:root {
+  --gut: 66px;
+  --card: var(--st-tile); --err: var(--late); --tick: var(--check-line); --me: var(--ink); --toast: var(--st-well);
+  --time: var(--fg2); --hol: var(--med); 
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+:root { accent-color: var(--accent); }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font: 16px/1.5 var(--sans); -webkit-font-smoothing: antialiased; }
 body { display: flex; flex-direction: column; height: 100dvh; padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); }
 header { display: flex; align-items: center; gap: 6px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
 header h1 { flex: 1; min-width: 0; margin: 0; font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } header h1 span { color: var(--accent); }
-.icon { width: 40px; height: 40px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--fg2); font-size: 18px; display: grid; place-items: center; cursor: pointer; }
-.icon.on { color: var(--accent); border-color: var(--accent); }
+.icon { width: 40px; height: 40px; border-radius: var(--r-ctl); border: 0; background: none; color: var(--fg2); font-size: 18px; display: grid; place-items: center; cursor: pointer; }
+.icon.on { color: var(--accent); background: var(--sel); }
 form { display: flex; align-items: flex-end; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--line); background: var(--bg); }
 /* la barre d'onglets, sous le pouce ; cachée tant que le clavier est ouvert (body.kbd) */
 #tabs { display: flex; border-top: 1px solid var(--line); background: var(--card); padding: 2px 4px env(safe-area-inset-bottom); }
@@ -26,7 +25,7 @@ body.kbd #tabs { display: none; }
 body.kbd form { padding-bottom: 10px; }
 #f[hidden] + #tabs { padding-top: 2px; }
 header { position: relative; }
-.icon.talk { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+.icon.talk { color: var(--accent); }
 .lockbar { margin: 8px 10px 0; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--warn); background: color-mix(in srgb, var(--warn) 14%, transparent); font-size: 14px; }
 .lockbar[hidden] { display: none; }
 .lockbar .keep { flex-basis: 100%; display: flex; gap: 8px; align-items: center; font-size: 13px; }
@@ -42,7 +41,7 @@ header { position: relative; }
 .seen li.bad { border-color: var(--err); } .seen li.away { opacity: .8; border-style: dashed; }
 .seen .seenlink { width: 100%; min-height: 44px; margin: 2px 0 6px; border-radius: 12px; border: 1px dashed var(--line); background: transparent; color: var(--accent); font: inherit; font-size: 14px; }
 .seen h3 { margin: 14px 0 4px; font-size: 14px; color: var(--fg2); }
-.vset { position: fixed; inset: 0; z-index: 45; display: flex; align-items: flex-end; justify-content: center; background: color-mix(in srgb, var(--scrim) 55%, transparent); }
+.vset { position: fixed; inset: 0; z-index: 45; display: flex; align-items: flex-end; justify-content: center; background: color-mix(in srgb, var(--scrim) 62%, transparent); }
 .vset[hidden] { display: none; }
 .hsum { margin: 4px 0 10px; font-weight: 600; color: var(--fg); }
 .health-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
@@ -54,7 +53,7 @@ header { position: relative; }
 .health-text { flex: 1; min-width: 0; line-height: 1.45; } .health-text b { color: var(--fg); } .health-text small { color: var(--fg3); }
 .health-row button { margin-left: 19px; padding: 5px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--fg); font: inherit; font-size: 14px; }
 .health-empty { color: var(--fg2); }
-.vset .sheet { width: min(560px, 100%); max-height: 92dvh; overflow: auto; padding: 18px 16px calc(18px + env(safe-area-inset-bottom)); border-radius: 18px 18px 0 0; background: var(--card); border: 1px solid var(--line); }
+.vset .sheet { width: min(560px, 100%); max-height: 92dvh; overflow: auto; padding: 18px 16px calc(18px + env(safe-area-inset-bottom)); border-radius: 26px 26px 0 0; background: var(--card); border: 1px solid var(--line); }
 .vset h2 { margin: 0 0 6px; font-size: 18px; }
 .vset p { margin: 6px 0; color: var(--fg2); font-size: 14px; line-height: 1.45; }
 .vset .now { margin: 10px 0; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--accent) 12%, transparent); font-size: 14px; }
@@ -74,4 +73,4 @@ textarea:focus { outline: 2px solid var(--accent); outline-offset: 0; }
 #toast { position: fixed; z-index: 40; left: 50%; bottom: calc(130px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: var(--toast); color: var(--fg); padding: 8px 14px; border-radius: 10px; font-size: 14px; max-width: 90vw; opacity: 0; transition: opacity .2s; pointer-events: none; }
 #toast.show { opacity: 1; }
 [hidden] { display: none !important; }
-.icon svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.icon svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }

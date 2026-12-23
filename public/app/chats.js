@@ -81,7 +81,7 @@ $('#aiConvs').addEventListener('click', () => {
   chatsState.open = true;
   chatsState.del = null;
   $('#aiChats').classList.remove('hidden');
-  $('#rpAI').classList.add('listing'); // the conversation, its cards and the box step aside (style.css)
+  $('#rpAI').classList.add('listing'); // the conversation, its cards and the box step aside (assistant.css)
   $('#aiConvs').setAttribute('aria-expanded', 'true');
   $('#aiChatsQ').value = '';
   renderChats();

@@ -50,8 +50,8 @@ for (const id of ['talk', 'more', 'menu', 'speak', 'full', 'tabs', 'chatTab', 't
 }
 // les onglets sont en bas, après la case de saisie ; le mode vocal couvre tout
 assert.ok(html.indexOf('id="tabs"') > html.indexOf('id="f"'), 'les onglets sous la case');
-assert.match(html, /body\.kbd #tabs \{ display: none; \}/, 'les onglets cachés quand le clavier est ouvert');
-assert.match(html, /prefers-reduced-motion/, 'les animations du mode vocal respectent le réglage du téléphone');
+assert.match(require('./env').cssText('m.html'), /body\.kbd #tabs \{ display: none; \}/, 'les onglets cachés quand le clavier est ouvert');
+assert.match(require('./env').cssText('m.html'), /prefers-reduced-motion/, 'les animations du mode vocal respectent le réglage du téléphone');
 // le bouton Retour du téléphone ferme ce qui est ouvert
 for (const name of ['view', 'convs', 'review', 'menu', 'photo', 'voice']) assert.ok(mjs.includes(`openLayer('${name}'`), 'couche ' + name);
 assert.ok(mjs.includes('quietPop'), 'un retour fait par la page n\'est pas traité deux fois');

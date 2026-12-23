@@ -3,7 +3,7 @@
 /* the frame of the home page (.home, .dash, the grid of tiles) is in the Studio section, at the end */
 /* .dash-modal-body: the windows of the home page (#dashMoneyModal, #dashLearnModal), out of .dash, keep its rules */
 .dash h1, .dash h2, .dash p, .dash-modal-body h1, .dash-modal-body h2, .dash-modal-body p { margin: 0; }
-.dash svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.dash svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .dash button:focus-visible, .dash input:focus-visible, .dash select:focus-visible, .dash-pop button:focus-visible, .dash-pop input:focus-visible,
 .dash-modal-body button:focus-visible, .dash-modal-body input:focus-visible, .dash-modal-body select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .dash .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -16,7 +16,7 @@
 .dh-text { flex: 1; min-width: 0; color: var(--fg2); font-size: 13px; line-height: 1.45; text-wrap: pretty; }
 .dh-text b { color: var(--fg); font-weight: 600; }
 .dh-acts { display: flex; align-items: center; gap: 2px; flex: none; }
-.dh-go { background: var(--fg); color: var(--on-fg); border: 0; border-radius: 7px; padding: 4px 11px; font-size: 12.5px; font-weight: 600; margin-right: 2px; }
+.dh-go { background: var(--accent); color: var(--on-accent); border: 0; border-radius: 7px; padding: 4px 11px; font-size: 12.5px; font-weight: 600; margin-right: 2px; }
 .dh-go:disabled { background: var(--bg3); color: var(--muted); }
 .dh-hide { color: var(--muted); }
 @container dash (max-width: 640px) { .dh-row { flex-wrap: wrap; } .dh-acts { margin-left: 20px; } }
@@ -145,7 +145,7 @@
 .pnext { grid-column: 1 / -1; color: var(--fg2); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pnext .late, .pcount .late { color: var(--late); }
 .dash-inline { display: flex; gap: 8px; margin-bottom: 10px; }
-.dash-inline input { flex: 1; min-width: 0; background: var(--bg1); border: 1px solid var(--line2); border-radius: 8px; padding: 6px 10px; outline: none; }
+.dash-inline input { flex: 1; min-width: 0; background: var(--bg1); border: 1px solid var(--line2); border-radius: 8px; padding: 6px 10px; }
 .dash-stats { display: flex; gap: 12px; color: var(--muted); font-size: 12px; }
 .dash-stats b { color: var(--fg2); font-weight: 600; font-variant-numeric: tabular-nums; }
 @media (prefers-reduced-motion: reduce) { .pbar i { transition: none; } }
@@ -175,10 +175,10 @@
 .ev-pop-edit { display: flex; flex-direction: column; gap: 8px; }
 .ev-pop-edit label { display: flex; flex-direction: column; gap: 3px; color: var(--fg3); font-size: 11.5px; min-width: 0; }
 .ev-pop-edit input { background: var(--bg); border: 1px solid var(--line2); border-radius: 6px; padding: 5px 7px; color: var(--fg); color-scheme: dark; font-size: 12.5px; min-width: 0; }
-.ev-pop-edit input:focus { border-color: var(--fg3); outline: none; }
+.ev-pop-edit input:focus { border-color: var(--fg3); }
 .ev-pop-row { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 6px; }
 .ev-pop-actions { display: flex; align-items: center; gap: 6px; border-top: 1px solid var(--line); padding-top: 10px; }
-.ev-pop-actions .btn-primary { margin-left: auto; padding: 6px 12px; text-align: center; background: var(--fg); color: var(--on-fg); }
+.ev-pop-actions .btn-primary { margin-left: auto; padding: 6px 12px; text-align: center; background: var(--accent); color: var(--on-accent); }
 .ev-pop-actions .btn-primary:hover { background: var(--fg); opacity: .9; }
 .ev-pop-actions .btn-primary:disabled { opacity: .5; }
 .ev-pop-actions .link-btn { color: var(--fg2); padding: 6px 8px; }
@@ -234,7 +234,6 @@
 @keyframes st-in { from { opacity: 0; transform: translateY(14px) scale(.97); } to { opacity: 1; transform: none; } }
 @keyframes st-pop { 0% { transform: scale(1); } 45% { transform: scale(1.25); } 100% { transform: scale(1); } }
 @keyframes st-ping { 0% { box-shadow: 0 0 0 0 currentColor; } 70%, 100% { box-shadow: 0 0 0 7px transparent; } }
-@keyframes st-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) {
   .day-open.fresh, .day-open.fresh .blk { animation: none !important; transition: none !important; }
 }
@@ -244,7 +243,7 @@
    room left by the panels (container dash), in CSS pixels: a full HD screen at 125 % with the assistant leaves 800px.
    Up to 1020px, three rows, the week on the whole width; up to 680px, or short: one column, and .dash scrolls. */
 .home { flex: 1; min-height: 0; overflow: hidden; container: dash / size; }
-.dash { height: 100%; display: flex; flex-direction: column; gap: 12px; overflow: hidden; --late: var(--high); --ev: var(--ok); font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; }
+.dash { height: 100%; display: flex; flex-direction: column; gap: 12px; overflow: hidden; --ev: var(--ok); font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; }
 .dash-bands { flex: none; display: flex; flex-direction: column; gap: 6px; }
 .dash-bands:not(:has(> :not([hidden]))) { display: none; }
 .dash-bands .dash-weekly { background: var(--st-tile); border-color: var(--st-line); border-radius: 14px; }
@@ -266,13 +265,14 @@
 .dash-grid:is([data-top="c"], [data-top="none"]) .t-stack { grid-column: 9 / 13; }
 
 /* the accent tile: links, the date in big, the ribbon, the summary, the bar « Ajouter… » and its options over the tiles below */
-.t-hero { background: var(--accent); color: var(--on-accent); border-color: transparent; overflow: visible; container-type: inline-size; gap: 8px; padding: 14px 18px 16px; }
+/* the block of ink, the one ruled surface of the app; what is on it: --on-ink, --ink-well */
+.t-hero { background-color: var(--ink); background-image: var(--seyes); background-size: var(--seyes-size); color: var(--on-ink); border-color: transparent; overflow: visible; container-type: inline-size; gap: 8px; padding: 14px 18px 16px; }
 .t-hero:focus-within, .t-hero:has(.dash-add.pick, .added.show) { z-index: 5; } /* .pick: the date is chosen in #dashPop, the focus out of the tile */
 .t-hero .dash-links { display: flex; flex-wrap: wrap; gap: 0; margin: 0 -7px; }
-.t-hero .link-btn { color: var(--on-accent); font-size: 12px; font-weight: 500; padding: 3px 7px; border-radius: 9px; }
-.t-hero .link-btn:hover { background: color-mix(in srgb, currentColor 12%, transparent); color: var(--on-accent); }
-.t-hero :focus-visible { outline-color: var(--on-accent) !important; }
-#dashDate { font-size: clamp(26px, 9cqw, 50px); line-height: 1.05; letter-spacing: -.045em; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.t-hero .link-btn { color: var(--on-ink); font-size: 12px; font-weight: 500; padding: 3px 7px; border-radius: 9px; }
+.t-hero .link-btn:hover { background: color-mix(in srgb, currentColor 12%, transparent); color: var(--on-ink); }
+.t-hero :focus-visible { outline-color: var(--on-ink) !important; }
+#dashDate { font-size: clamp(26px, 9cqw, 50px); font-family: var(--num); line-height: 1.05; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #dashDate::first-letter { text-transform: uppercase; }
 #dashDate span { font-weight: 300; }
 .dash-ribbon:empty { display: none; }
@@ -283,10 +283,10 @@
 .dash-ribbon { flex: none; }
 /* four lanes at most in height: beyond, the lanes share the band (each block keeps 3px, and stays a button to focus) */
 .rtrack { position: relative; height: max(26px, calc(6px + 12px * min(var(--lanes, 1), 4))); border-radius: 9px; background: color-mix(in srgb, currentColor 14%, transparent); }
-.rb { position: absolute; top: calc(3px + (100% - 6px) * var(--c, 0) / var(--n, 1) + 1px); height: max(3px, calc((100% - 6px) / var(--n, 1) - 2px)); min-width: 6px; padding: 0; border: 0; border-radius: 6px; background: var(--st-pill); transition: transform .3s cubic-bezier(.3, 1.6, .5, 1), opacity .2s; }
+.rb { position: absolute; top: calc(3px + (100% - 6px) * var(--c, 0) / var(--n, 1) + 1px); height: max(3px, calc((100% - 6px) / var(--n, 1) - 2px)); min-width: 6px; padding: 0; border: 0; border-radius: 6px; background: var(--on-ink); transition: transform .3s cubic-bezier(.3, 1.6, .5, 1), opacity .2s; }
 .rb:hover, .rb:focus-visible { transform: scaleY(1.3); z-index: 1; }
 .rb.past { opacity: .4; }
-.rb.cur { box-shadow: 0 0 0 2px var(--accent), 0 0 0 4px currentColor; }
+.rb.cur { box-shadow: 0 0 0 2px var(--ink), 0 0 0 4px currentColor; }
 .rnow { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; border-radius: 1px; background: currentColor; pointer-events: none; z-index: 2; transition: left .6s cubic-bezier(.2, .9, .25, 1.12); }
 .rnow.out { opacity: .55; } /* now is before or after the band: the line waits at its edge */
 .rticks { position: relative; height: 15px; font-size: 10.5px; line-height: 1; font-variant-numeric: tabular-nums; }
@@ -297,8 +297,8 @@
 .dash-sum b { font-weight: 700; }
 .t-hero .dash-sum, .t-hero .dash-sum .late, .t-hero .dash-sum .ferie { color: inherit; }
 .t-hero .dash-sum .late, .t-hero .dash-sum .ferie { font-weight: 600; }
-.t-hero .dash-add { position: relative; margin-top: 2px; background: var(--st-pill); color: var(--st-pill-fg); border: 0; border-radius: 17px; }
-.t-hero .dash-add:focus-within { background: var(--st-pill); }
+.t-hero .dash-add { position: relative; margin-top: 2px; background: var(--ink-well); color: var(--ink-well-fg); border: 0; border-radius: 16px; }
+.t-hero .dash-add:focus-within { background: var(--ink-well); }
 .t-hero .dash-add-row { padding: 5px 5px 5px 14px; }
 .t-hero .dash-add .btn-primary:not(:disabled) { background: var(--accent); color: var(--on-accent); }
 .t-hero .dash-add .btn-primary { border-radius: 13px; padding: 7px 15px; }
@@ -308,13 +308,13 @@
 .dash-add-under > * { pointer-events: auto; }
 #dashAdded { --ad-bg: var(--st-pill); --ad-fg: var(--st-pill-fg); --ad-ok: var(--st-mint); --ad-ok-fg: var(--st-mint-fg); --ad-bad: var(--danger); }
 #dashAdded.show { margin-bottom: 8px; box-shadow: 0 20px 44px -10px var(--st-shadow); }
-.dash-add-opts { background: var(--st-pill); color: var(--st-pill-fg); border: 0; border-radius: 17px; padding: 10px 12px; box-shadow: 0 20px 44px -10px var(--st-shadow); visibility: hidden; }
+.dash-add-opts { background: var(--ink-well); color: var(--ink-well-fg); border: 0; border-radius: 17px; padding: 10px 12px; box-shadow: 0 20px 44px -10px var(--st-shadow); visibility: hidden; }
 .dash-add:not(.quiet):focus-within .dash-add-opts, .dash-add.pick .dash-add-opts { visibility: visible; } /* .quiet: just added, the tiles below stay in sight until the next word */
 
 /* the tests: the countdown in big and warm, the subject, the same buttons */
 .t-exams #dashExams { flex: 1; }
 .t-exams .xrow { grid-template-columns: auto minmax(0, 1fr); gap: 2px 12px; padding: 6px 4px; }
-.t-exams .xwhen { font-size: 18px; font-weight: 700; letter-spacing: -.02em; color: var(--late); }
+.t-exams .xwhen { font: 600 19px/1.3 var(--num); width: fit-content; padding: 0 4px; border-radius: 3px; background: var(--hl); color: var(--hl-fg); }
 .t-exams .xwhen.soon, .t-exams .xwhen.now { color: var(--late); }
 .t-exams .xacts { grid-column: 1 / -1; flex-wrap: wrap; }
 .t-exams { container: exams / inline-size; }
@@ -340,7 +340,7 @@
 .t-ring .ring-v { stroke: var(--accent); stroke-linecap: round; stroke-dasharray: 251.33; stroke-dashoffset: 251.33; transition: stroke-dashoffset .6s cubic-bezier(.2, .9, .25, 1.12); }
 .t-ring.empty .ring-tx strong { display: none; }
 .ring-tx { min-width: 0; }
-.ring-tx strong { display: block; font-size: 24px; line-height: 1; font-weight: 700; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.ring-tx strong { display: block; font-family: var(--num); font-size: 26px; line-height: 1; font-weight: 600; font-variant-numeric: tabular-nums; }
 .ring-tx strong small { font-size: 14px; font-weight: 400; color: var(--fg2); }
 #dashRingText { display: block; margin-top: 3px; color: var(--fg2); font-size: 11.5px; line-height: 1.25; }
 .dash-grid:is([data-top="none"], [data-top="x"]) .t-ring { justify-content: center; gap: 18px; }
@@ -350,7 +350,7 @@
 /* the flashcards: a mint tile, what waits today, « Réviser » and the decks */
 .t-cards { background: var(--st-mint); color: var(--st-mint-fg); border-color: transparent; justify-content: center; gap: 6px; padding: 10px 14px; }
 .t-cards .dash-count { color: inherit; font-size: 13px; font-weight: 600; line-height: 1.25; }
-.t-cards .dash-count b { display: block; font-size: 30px; font-weight: 750; line-height: 1; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.t-cards .dash-count b { display: block; font-family: var(--num); font-size: 32px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
 .t-cards-acts { display: flex; gap: 6px; flex-wrap: wrap; }
 .t-cards-acts button { border-radius: 11px; padding: 4px 10px; font-size: 12px; font-weight: 650; border: 1.5px solid var(--st-mint-fg); background: none; color: var(--st-mint-fg); }
 .t-cards-acts .cards-go { background: var(--st-mint-fg); color: var(--st-mint); }
@@ -369,7 +369,7 @@
 .t-week .day.weekend:not(.today) { background: var(--st-tile); box-shadow: inset 0 0 0 1px var(--st-line); } /* the weekend: outlined, not filled */
 .t-week .day.today { background: var(--st-today); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 55%, transparent); }
 .t-week .day-head { flex: none; padding: 0 3px; }
-.t-week .day-head .dnum { font-size: 20px; font-weight: 700; letter-spacing: -.03em; }
+.t-week .day-head .dnum { font: 600 20px/1.2 var(--num); }
 .t-week .ev .tt { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; } /* the title: two lines at most */
 .t-week .ev.cur { box-shadow: inset 0 0 0 1.5px var(--ev); }
 .t-week .day-body { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; padding-bottom: 14px; mask-image: linear-gradient(currentColor calc(100% - 14px), transparent); }
@@ -438,7 +438,7 @@ button.day-head:hover .dnum { color: var(--accent); }
 
 /* the windows of the home page: the expenses, the folders to learn from */
 .acc-box.dash-modal-box { width: min(760px, calc(100vw - 32px)); }
-.dash-modal-body { display: flex; flex-direction: column; gap: 22px; --late: var(--high); --ev: var(--ok); } /* the colors of .dash */
+.dash-modal-body { display: flex; flex-direction: column; gap: 22px; --ev: var(--ok); } /* the colors of .dash */
 
 /* columns under 140px or so: the hour above the title, the box in the first line of its task, to keep whole words */
 @container dash (min-width: 680.1px) and (max-width: 1500px) {
@@ -545,14 +545,11 @@ button.day-head:hover .dnum { color: var(--accent); }
 .t-week .ev.next { position: relative; }
 .t-week .ev.next::after { content: ''; position: absolute; right: 6px; top: 50%; width: 6px; height: 6px; margin-top: -3px; border-radius: 50%; background: var(--ev); color: var(--ev); animation: st-ping 2.2s ease-out infinite; }
 .t-hero { isolation: isolate; }
-.t-hero::before { content: ''; position: absolute; z-index: -1; right: 44px; top: 14px; width: 150px; height: 150px; background: currentColor; opacity: .07; pointer-events: none; animation: st-spin 50s linear infinite;
-  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath d='M50 2 L61 38 L98 38 L68 60 L79 96 L50 74 L21 96 L32 60 L2 38 L39 38 Z'/%3E%3C/svg%3E") center / contain no-repeat;
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath d='M50 2 L61 38 L98 38 L68 60 L79 96 L50 74 L21 96 L32 60 L2 38 L39 38 Z'/%3E%3C/svg%3E") center / contain no-repeat; }
 @media (prefers-reduced-motion: reduce) {
   .tile, .tile.tilting, .tile::after, .dash-add-opts, .t-hero .link-btn, .tile-tabs button, .t-cards-acts button, .xacts button, .dash-more { transition: none; }
   .tile { transform: none !important; }
   .t-hero .link-btn:active, .tile-tabs button:active, .t-cards-acts button:active, .xacts button:active, .dash-more:active { transform: none; }
   .st-enter .tile, .st-enter .week > .day, .st-enter .rb, .st-enter .pbar i, .tcheck.ticked:checked, .tcheck.ticked:checked::after,
-  .tile-panes > [data-pane]:not([hidden]), .dh-dot, .rnow::before, .t-hero::before, .rb.next, .st-enter .rb.next, .t-week .ev.next::after, .fresh-add { animation: none; }
+  .tile-panes > [data-pane]:not([hidden]), .dh-dot, .rnow::before, .rb.next, .st-enter .rb.next, .t-week .ev.next::after, .fresh-add { animation: none; }
   .fresh-add { background-color: color-mix(in srgb, var(--accent) 24%, transparent); box-shadow: inset 0 0 0 2px var(--accent); }
 }

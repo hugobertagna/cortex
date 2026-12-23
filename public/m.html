@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="fr">
+<html lang="fr" data-theme="dark" data-theme-first="system">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
@@ -8,11 +8,13 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Cortex">
-<meta name="theme-color" content="#0f1115" media="(prefers-color-scheme: dark)">
-<meta name="theme-color" content="#f6f6f9" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#15122a">
+<script src="/theme.js"></script><!-- « Comme le système » d'office, avant le premier affichage -->
 <link rel="apple-touch-icon" href="/icon-180.png">
 <link rel="manifest" href="/manifest.webmanifest">
 <title>Cortex</title>
+<link rel="stylesheet" href="/css/tokens.css">
+<link rel="stylesheet" href="/css/components.css">
 <link rel="stylesheet" href="/spend-add.css">
 <link rel="stylesheet" href="/mail-view.css">
 <link rel="stylesheet" href="/added.css">
@@ -28,15 +30,15 @@
 <header>
   <h1><span>✦</span> Cortex</h1>
   <button class="icon talk" id="talk" title="Parler avec Cortex : conversation à voix haute, mains libres" aria-label="Parler avec Cortex (mode vocal)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2"/></svg></button>
-  <button class="icon" id="new" title="Nouvelle conversation" aria-label="Nouvelle conversation">＋</button>
+  <button class="icon" id="new" title="Nouvelle conversation" aria-label="Nouvelle conversation"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
   <button class="icon" id="more" title="Plus" aria-label="Plus d'options" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5.5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="18.5" cy="12" r="1.3"/></svg></button>
   <div id="menu" class="menu" role="menu" aria-label="Options" hidden>
-    <button type="button" id="speak" role="menuitemcheckbox" aria-checked="false"><span class="mi" aria-hidden="true">🔈</span><span>Lire les réponses à voix haute</span></button>
-    <button type="button" id="seeing" role="menuitem"><span class="mi" aria-hidden="true">🔎</span><span>Ce que voit Cortex</span></button>
-    <button type="button" id="healthBtn" role="menuitem"><span class="mi" aria-hidden="true">🩺</span><span>Santé de Cortex</span></button>
-    <button type="button" id="voiceset" role="menuitem"><span class="mi" aria-hidden="true">🎙</span><span>Voix de Cortex</span></button>
-    <button type="button" id="hubSwitch" role="menuitem" hidden><span class="mi" aria-hidden="true">👤</span><span>Changer de personne</span></button>
-    <button type="button" id="full" role="menuitem"><span class="mi" aria-hidden="true">⤢</span><span>Version complète</span></button>
+    <button type="button" id="speak" role="menuitemcheckbox" aria-checked="false"><span class="mi" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9.5h3.5L13 5.5v13l-4.5-4H5zM16.5 9a4.2 4.2 0 0 1 0 6"/></svg></span><span>Lire les réponses à voix haute</span></button>
+    <button type="button" id="seeing" role="menuitem"><span class="mi" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 4.5a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM15 15l5 5"/></svg></span><span>Ce que voit Cortex</span></button>
+    <button type="button" id="healthBtn" role="menuitem"><span class="mi" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 12h4l2.5-6 4 12 2.5-6h4"/></svg></span><span>Santé de Cortex</span></button>
+    <button type="button" id="voiceset" role="menuitem"><span class="mi" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5a2.8 2.8 0 0 1 2.8 2.8v5a2.8 2.8 0 0 1-5.6 0v-5A2.8 2.8 0 0 1 12 3.5zM6 11.5a6 6 0 0 0 12 0M12 17.5v3"/></svg></span><span>Voix de Cortex</span></button>
+    <button type="button" id="hubSwitch" role="menuitem" hidden><span class="mi" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4.5a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM5 20c.8-3.6 3.5-5.5 7-5.5s6.2 1.9 7 5.5"/></svg></span><span>Changer de personne</span></button>
+    <button type="button" id="full" role="menuitem"><span class="mi" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4.5h5.5V10M19.5 4.5 13.5 10.5M10 19.5H4.5V14M4.5 19.5l6-6"/></svg></span><span>Version complète</span></button>
   </div>
 </header>
 <div id="lockbar" class="lockbar" role="alert" hidden><b>Cortex a redémarré et attend ton mot de passe</b> : tant qu'il est verrouillé, tes mails et tes agendas ne se mettent plus à jour.<form id="lockForm"><input id="lockUser" autocomplete="username" placeholder="Identifiant" aria-label="Identifiant"><input id="lockPw" type="password" autocomplete="current-password" placeholder="Mot de passe Cortex" aria-label="Mot de passe Cortex"><button type="submit">Déverrouiller</button><label class="keep"><input type="checkbox" id="lockKeep" checked> Rester déverrouillé après les redémarrages</label></form><div class="err" id="lockErr"></div></div>
@@ -76,7 +78,7 @@
 <!-- ce que la case vient d'ajouter dans la vue Aujourd'hui (public/added.js) -->
 <div id="dadded"></div>
 <form id="f">
-  <button type="button" class="icon" id="mic" title="Parler" aria-label="Dicter ta question">🎙</button>
+  <button type="button" class="icon" id="mic" title="Parler" aria-label="Dicter ta question"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5a2.8 2.8 0 0 1 2.8 2.8v5a2.8 2.8 0 0 1-5.6 0v-5A2.8 2.8 0 0 1 12 3.5zM6 11.5a6 6 0 0 0 12 0M12 17.5v3"/></svg></button>
   <button type="button" class="icon" id="cam" title="Prendre une photo pour le journal du jour (le texte de la case en devient la légende)" aria-label="Prendre une photo" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h2.2l1.6-2.2h5.4L16.3 7h2.2A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z"/><circle cx="12" cy="12.6" r="3.4"/></svg></button>
   <button type="button" class="icon" id="gal" title="Choisir des photos dans la galerie" aria-label="Choisir une photo dans la galerie" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="2"/><circle cx="9.5" cy="10" r="1.6"/><path d="m20 15.5-4.5-4.5L7 19"/></svg></button>
   <input type="file" id="camIn" accept="image/*" capture="environment" hidden>

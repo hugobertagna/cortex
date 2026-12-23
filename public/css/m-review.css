@@ -12,7 +12,7 @@
 .rend b { color: var(--fg); font-size: 19px; } .rend p { margin: 4px 0; }
 .rend button { margin-top: 12px; }
 .rfoot { padding-top: 12px; }
-.rshow { width: 100%; min-height: 52px; border-radius: 12px; border: 0; background: var(--accent); color: var(--bg); font: inherit; font-weight: 600; font-size: 16px; }
+.rshow { width: 100%; min-height: 52px; border-radius: 12px; border: 0; background: var(--accent); color: var(--on-accent); font: inherit; font-weight: 600; font-size: 16px; }
 .rgrades { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .rgrades button { min-height: 56px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); color: var(--fg); font: inherit; }
 .rgrades button b { font-size: 15.5px; font-weight: 600; } .rgrades button small { color: var(--fg3); font-size: 12.5px; }

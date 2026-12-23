@@ -46,11 +46,13 @@
 .side-empty { color: var(--fg3); font-size: 12.5px; }
 
 /* note */
-.note-view { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+/* a note is a sheet: the paper of the tiles */
+.note-view { flex: 1; display: flex; flex-direction: column; min-height: 0; overflow: hidden; background: var(--st-tile); border: 1px solid var(--st-line); border-radius: var(--r-tile); margin: 4px 0 12px; }
 .note-head { display: flex; align-items: flex-end; gap: 10px; padding: 18px 28px 8px; }
 .note-title-wrap { flex: 1; min-width: 0; }
 .crumb { display: block; color: var(--fg3); font-size: 11.5px; margin-left: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .title { width: 100%; font-size: 24px; font-weight: 650; letter-spacing: -.2px; background: none; border: 0; padding: 0; outline: none; color: var(--fg); }
+.title:focus-visible { box-shadow: 0 2px 0 var(--accent); }
 .note-actions { display: flex; gap: 2px; align-items: center; opacity: .55; transition: opacity .15s; }
 .note-head:hover .note-actions, .note-actions:focus-within { opacity: 1; }
 .note-actions .review-btn { margin-left: 4px; white-space: nowrap; } /* « Réviser ce document », « Interroge-moi » (public/app/review.js) */
@@ -120,7 +122,7 @@
 .graph-view { position: absolute; inset: 80px 0 0; background: var(--map-bg); z-index: 5; } /* 80px : la barre du haut et les onglets restent visibles (la carte est un onglet) */
 .graph-canvas { position: absolute; inset: 0; }
 .graph-controls { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); display: flex; gap: 6px; align-items: center; padding: 5px 6px 5px 10px; background: color-mix(in srgb, var(--bg1) 72%, transparent); backdrop-filter: blur(10px); border: 1px solid var(--line2); border-radius: 12px; }
-#graphFilter { background: transparent; border: 0; outline: none; width: 200px; color: var(--fg); }
+#graphFilter { background: transparent; border: 0; width: 200px; color: var(--fg); }
 .chip { display: flex; align-items: center; cursor: pointer; }
 .chip input { display: none; }
 .chip span { padding: 3px 9px; border-radius: 8px; color: var(--fg3); font-size: 12px; }
@@ -200,7 +202,7 @@
 .hist-item.active { background: var(--accent-dim); box-shadow: inset 2px 0 0 var(--accent); }
 .hist-item small { display: block; color: var(--fg3); font-size: 11px; margin-top: 1px; }
 .hist-item .why { color: var(--accent); }
-.hist-group { font-size: 10.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--fg3); padding: 10px 9px 4px; }
+.hist-group { font-size: 12.5px; color: var(--fg3); padding: 10px 9px 4px; }
 .hist-view { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 .hist-tools { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
 .hist-legend { flex: 1; font-size: 11.5px; color: var(--fg3); min-width: 120px; }
@@ -243,7 +245,7 @@
 .cal-month { font-size: 13px; font-weight: 600; text-transform: capitalize; }
 .cal-today { font-size: 11px; width: auto !important; padding: 0 8px !important; }
 .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
-.cal-grid .dow { font-size: 10px; text-transform: uppercase; color: var(--fg3); text-align: center; padding: 2px 0 4px; }
+.cal-grid .dow { font-size: 11px; color: var(--fg3); text-align: center; padding: 2px 0 4px; }
 .cal-grid button { position: relative; aspect-ratio: 1; min-height: 26px; border: 0; border-radius: 7px; background: none; color: var(--fg2); font-size: 12px; font-variant-numeric: tabular-nums; }
 .cal-grid button:hover { background: var(--bg3); color: var(--fg); }
 .cal-grid button.out { color: var(--fg3); opacity: .45; }
@@ -260,7 +262,8 @@
 .cal-grid button.has-note.w2::after { width: 6px; height: 6px; margin-left: -3px; bottom: 2px; }
 .cal-grid button.has-note.w3::after { width: 8px; height: 8px; margin-left: -4px; bottom: 1px; }
 .cal-grid .mks { position: absolute; left: 4px; top: 4px; display: flex; gap: 2px; pointer-events: none; }
-.cal-grid .mk, .cal-legend i.hw, .cal-legend i.ex { display: block; width: 4px; height: 4px; border-radius: 50%; }
+.cal-grid .mk, .cal-legend i.hw, .cal-legend i.ex { width: 4px; height: 4px; border-radius: 50%; }
+.cal-grid .mk { display: block; }
 .cal-grid .mk.hw, .cal-legend i.hw { background: var(--med); }
 .cal-grid .mk.ex, .cal-legend i.ex { background: var(--high); border-radius: 1px; width: 5px; }
 .cal-grid button.off, .cal-grid button.vac, .cal-legend i.off { background: color-mix(in srgb, var(--fg3) 13%, transparent); }

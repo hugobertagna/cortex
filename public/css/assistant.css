@@ -11,14 +11,14 @@
 /* ---------- AI chat ---------- */
 .rp-ai { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .ai-head { flex: none; height: 38px; display: flex; align-items: center; gap: 2px; padding: 0 8px 0 14px; }
-.ai-title { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 11px; font-weight: 600; letter-spacing: .9px; text-transform: uppercase; color: var(--fg2); }
+.ai-title { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12.5px; font-weight: 600; color: var(--fg2); }
 .ai-log { flex: 1; overflow: auto; padding: 4px 14px 16px; display: flex; flex-direction: column; gap: 14px; }
 /* the conversations kept: the list takes the place of the conversation, its cards and the box */
 .rp-ai.listing > .ai-log, .rp-ai.listing > .ai-psugg, .rp-ai.listing > .ai-sense, .rp-ai.listing > .ai-compose { display: none !important; }
 .ai-chats { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 2px 10px 10px; }
 .ai-chats-head { flex: none; display: flex; gap: 4px; align-items: center; margin-bottom: 8px; }
 .ai-chats-head input { flex: 1; min-width: 0; background: var(--bg); border: 1px solid var(--line2); border-radius: 8px; padding: 6px 9px; color: var(--fg); font: inherit; font-size: 12.5px; }
-.ai-chats-head input:focus { outline: none; border-color: var(--accent); }
+.ai-chats-head input:focus { border-color: var(--accent); }
 .ai-chats-list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
 .ai-chat-item { display: flex; align-items: stretch; gap: 2px; border: 1px solid var(--line); border-radius: 9px; background: var(--bg2); }
 .ai-chat-item.on { border-color: color-mix(in srgb, var(--accent) 35%, transparent); }
@@ -61,7 +61,7 @@
 .sort-run li button:hover { color: var(--fg); }
 .sort-run .psugg-actions button[data-sort-close] { margin-left: auto; }
 .psugg { border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent); background: var(--accent-dim); border-radius: 10px; padding: 8px 10px; font-size: 12.5px; }
-.psugg-head { display: flex; justify-content: space-between; gap: 8px; font-size: 10.5px; text-transform: uppercase; letter-spacing: .05em; color: var(--accent); margin-bottom: 3px; }
+.psugg-head { display: flex; justify-content: space-between; gap: 8px; font-size: 12.5px; color: var(--accent); margin-bottom: 3px; }
 .psugg-fact { color: var(--fg); line-height: 1.45; }
 .psugg-fact.psugg-removed { text-decoration: line-through; color: var(--muted); }
 .psugg input { width: 100%; background: var(--bg); border: 1px solid var(--line2); border-radius: 6px; padding: 5px 7px; color: var(--fg); font: inherit; }
@@ -69,7 +69,7 @@
 .psugg-actions { display: flex; gap: 6px; margin-top: 7px; }
 .psugg-actions button { font-size: 11.5px; padding: 3px 10px; border-radius: 6px; border: 1px solid var(--line2); background: var(--bg2); color: var(--fg2); }
 .psugg-actions button:hover { color: var(--fg); }
-.psugg-actions button[data-pact="accept"] { background: var(--fg); color: var(--on-fg); border-color: var(--fg); }
+.psugg-actions button[data-pact="accept"] { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
 .psugg-actions button[data-pact="dismiss"] { margin-left: auto; }
 .ai-msg.user { align-self: flex-end; max-width: 88%; background: var(--bg3); border: 1px solid var(--line2); border-radius: 12px 12px 3px 12px; padding: 7px 11px; font-size: 13.5px; white-space: pre-wrap; color: var(--fg); }
 .ai-msg.bot { font-size: 13.5px; line-height: 1.65; color: var(--fg-body); }
@@ -91,7 +91,7 @@
 .ai-sources > span { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: var(--fg2); background: var(--bg2); border: 1px solid var(--line); border-radius: 10px; padding: 1px 8px; cursor: pointer; max-width: 100%; white-space: nowrap; }
 .ai-sources > span > span { overflow: hidden; text-overflow: ellipsis; }
 .ai-sources > span .i { width: 11px; height: 11px; flex: none; opacity: .75; }
-.ai-sources > span:hover, .ai-sources > span:focus-visible { color: var(--fg); border-color: var(--line2); outline: none; }
+.ai-sources > span:hover, .ai-sources > span:focus-visible { color: var(--fg); border-color: var(--line2); }
 .ai-error { font-size: 12.5px; color: var(--crit); border-left: 2px solid var(--crit); padding: 4px 10px; background: color-mix(in srgb, var(--crit) 6%, transparent); border-radius: 0 6px 6px 0; }
 .ai-compose { flex: none; padding: 8px 10px 10px; border-top: 1px solid var(--line); }
 .ai-ctx { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 6px; }
@@ -102,7 +102,7 @@
 .ai-input-wrap { display: flex; align-items: flex-end; gap: 6px; background: var(--bg2); border: 1px solid var(--line2); border-radius: 10px; padding: 6px 6px 6px 10px; }
 .ai-input-wrap:focus-within { border-color: color-mix(in srgb, var(--accent) 40%, transparent); }
 #aiInput { flex: 1; resize: none; border: 0; outline: none; background: transparent; color: var(--fg); font-size: 13.5px; line-height: 1.45; max-height: 160px; padding: 3px 0; }
-.ai-send { width: 28px; height: 28px; border-radius: 8px; border: 0; background: var(--fg); color: var(--on-fg); display: grid; place-items: center; flex: none; }
+.ai-send { width: 28px; height: 28px; border-radius: 8px; border: 0; background: var(--accent); color: var(--on-accent); display: grid; place-items: center; flex: none; }
 .ai-send svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .ai-send:disabled { opacity: .35; cursor: default; }
 .ai-send.stop { background: var(--bg3); color: var(--fg); border: 1px solid var(--line2); }
@@ -114,7 +114,7 @@
 .ai-model-btn svg { width: 14px; height: 14px; fill: none; stroke: var(--fg3); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .ai-model-menu { position: absolute; right: 0; bottom: calc(100% + 6px); z-index: 30; width: min(320px, calc(100vw - 32px)); background: var(--bg2); border: 1px solid var(--line2); border-radius: 12px; box-shadow: var(--shadow); padding: 6px; font-size: 13px; }
 .ai-model-menu .mi { display: flex; align-items: center; gap: 8px; width: 100%; background: none; border: 0; border-radius: 8px; padding: 7px 10px; color: var(--fg); text-align: left; }
-.ai-model-menu .mi:hover, .ai-model-menu .mi:focus-visible { background: var(--bg3); outline: none; }
+.ai-model-menu .mi:hover, .ai-model-menu .mi:focus-visible { background: var(--bg3); }
 .ai-model-menu .mi-main { display: flex; flex-direction: column; min-width: 0; flex: 1; }
 .ai-model-menu .mi-hint { font-size: 11px; color: var(--fg3); }
 .ai-model-menu .mi-badge { align-self: flex-start; margin-top: 3px; font-size: 10.5px; color: var(--fg2); background: var(--bg3); border: 1px solid var(--line2); border-radius: 6px; padding: 0 6px; }
@@ -134,7 +134,7 @@
 .ai-setup a { color: var(--link); }
 .ai-setup-star { width: 30px; height: 30px; border-radius: 50%; background: radial-gradient(circle, var(--dot) 0 18%, color-mix(in srgb, var(--accent) 50%, transparent) 30%, transparent 70%); }
 .ai-key-row { display: flex; gap: 6px; }
-.ai-key-row input { flex: 1; min-width: 0; background: var(--bg); border: 1px solid var(--line2); border-radius: 7px; padding: 6px 9px; outline: none; color: var(--fg); font-family: var(--mono); font-size: 12px; }
+.ai-key-row input { flex: 1; min-width: 0; background: var(--bg); border: 1px solid var(--line2); border-radius: 7px; padding: 6px 9px; color: var(--fg); font-family: var(--mono); font-size: 12px; }
 .ai-setup-msg { min-height: 18px; margin-top: 8px; font-size: 12px; }
 .ai-engine { font-size: 10.5px; color: var(--fg3); margin-right: 4px; white-space: nowrap; }
 .ai-account { background: var(--bg2); border: 1px solid var(--line); border-radius: 10px; padding: 12px; margin: 14px 0; }
@@ -177,7 +177,7 @@
 .psugg .warn { color: var(--warn); font-size: 11px; margin-top: 3px; }
 /* action cards (actionCard of public/app/actions.js): the button that does something stands out, a removal is red */
 .psugg-actions { flex-wrap: wrap; }
-.psugg-actions button.go { background: var(--fg); color: var(--on-fg); border-color: var(--fg); }
+.psugg-actions button.go { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
 .psugg-actions button.danger { background: transparent; color: var(--danger); border-color: color-mix(in srgb, var(--danger) 50%, transparent); }
 .psugg-actions button.wait { background: var(--bg2); color: var(--fg); border-color: var(--accent); font-variant-numeric: tabular-nums; }
 .psugg-actions button[data-act="dismiss"] { margin-left: auto; }

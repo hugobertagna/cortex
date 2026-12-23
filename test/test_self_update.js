@@ -23,7 +23,7 @@ const git = (dir, ...args) => execFileSync(GIT, ['-C', dir, '-c', 'user.name=Ess
 
 // ---------- sans git ----------
 assert.deepStrictEqual(BRANCHES, ['develop', 'main']);
-assert.deepStrictEqual(needsOf(['public/app/x.js', 'public/style.css']), { install: false, build: false, restart: false, reload: true }, 'la page seule : recharger');
+assert.deepStrictEqual(needsOf(['public/app/x.js', 'public/css/home.css']), { install: false, build: false, restart: false, reload: true }, 'la page seule : recharger');
 assert.deepStrictEqual(needsOf(['lib/vault.js']), { install: false, build: false, restart: true, reload: false }, 'le serveur : relancer');
 assert.ok(needsOf(['public/errors.js']).restart, 'un script partagé avec le serveur : relancer');
 assert.ok(needsOf(['electron/main.js']).restart && needsOf(['mcp.js']).restart && needsOf(['server.js']).restart);
@@ -92,7 +92,7 @@ assert.ok(pcOnly('/api/self-update', 'GET') && pcOnly('/api/self-update/pull', '
 
   // ---------- deux commits de la page à récupérer ----------
   const c1 = push('feat(page): un bouton « Mise à jour »', { 'public/app/x.js': '// page 2\n' });
-  const c2 = push('fix(page): accents é à ç', { 'public/style.css': 'a{}\n' });
+  const c2 = push('fix(page): accents é à ç', { 'public/css/home.css': 'a{}\n' });
   s = await su.status();
   assert.strictEqual(s.behind, 0, 'sans réseau : rien de nouveau connu');
   assert.ok(!s.checked);
@@ -121,7 +121,7 @@ assert.ok(pcOnly('/api/self-update', 'GET') && pcOnly('/api/self-update/pull', '
   r = both.find((x) => x.status === 'fulfilled').value;
   assert.deepStrictEqual([r.updated, r.from, r.to, r.total, r.fileCount], [true, before.slice(0, 7), c2, 2, 2]);
   assert.deepStrictEqual(r.commits.map((c) => c.id), [c2, c1]);
-  assert.deepStrictEqual(r.files.slice().sort(), ['public/app/x.js', 'public/style.css']);
+  assert.deepStrictEqual(r.files.slice().sort(), ['public/app/x.js', 'public/css/home.css']);
   assert.deepStrictEqual(r.needs, { install: false, build: false, restart: false, reload: true }, 'la page seule : recharger');
   assert.deepStrictEqual([r.built, builds.length, r.status.behind, r.status.blocked], [false, 0, 0, null]);
   assert.strictEqual(fs.readFileSync(path.join(codeDir, 'public', 'app', 'x.js'), 'utf8'), '// page 2\n');

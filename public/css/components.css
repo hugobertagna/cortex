@@ -1,0 +1,113 @@
+/* Les composants de la refonte (docs/refonte/DESIGN.md, « Composants »), les mêmes sur le PC et le téléphone. Tous
+   commencent par c- : .tabs, .chip, .card, .tile… existent déjà ailleurs. .i est l'icône dessinée (base.css, m-base.css). */
+.c-num { font-family: var(--num); font-variant-numeric: tabular-nums; }
+.c-on-ink :focus-visible { outline-color: var(--on-ink); }
+.c-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.c-grow { flex: 1; min-width: 0; } .c-row { display: flex; align-items: center; gap: 8px; } .c-wrap { flex-wrap: wrap; }
+.c-cut { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ce qu'un bouton n'a pas ici : bord, fond, texte centré du navigateur ; sans poids, chaque composant remet le sien */
+:where(.c-b, .c-ib, .c-chip, .c-tabs button, .c-kinds button, .c-fact, button.c-ln) { border: 0; background: none; padding: 0; color: inherit; font: inherit; text-align: inherit; cursor: pointer; }
+
+/* boutons : un plein par écran, les autres discrets */
+.c-b { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 36px; padding: 0 14px; border-radius: var(--r-ctl); font-weight: 600; font-size: 13.5px; white-space: nowrap; background: var(--st-well); color: var(--fg); transition: background var(--t1), transform var(--t1); }
+.c-b:hover { background: var(--sel); } .c-b:active { transform: scale(.97); }
+.c-b.main { background: var(--accent); color: var(--on-accent); } .c-b.main:hover { background: color-mix(in srgb, var(--accent) 88%, var(--fg)); }
+.c-b.text { background: none; color: var(--fg2); } .c-b.text:hover { background: var(--hover); color: var(--fg); }
+.c-b.danger { background: none; color: var(--danger); } .c-b.danger:hover { background: var(--hover); }
+.c-b:disabled { background: var(--st-well); color: var(--muted); cursor: default; transform: none; }
+.c-b .i { width: 17px; height: 17px; }
+.c-ib { width: 36px; height: 36px; display: inline-grid; place-items: center; border-radius: var(--r-ctl); color: var(--fg2); flex: none; }
+.c-ib:hover { background: var(--hover); color: var(--fg); } .c-ib.on { background: var(--sel); color: var(--accent); }
+
+/* puces de choix */
+.c-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.c-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 12px; border-radius: 99px; background: var(--st-well); color: var(--fg2); font-size: 13px; font-weight: 550; white-space: nowrap; }
+.c-chip:hover { color: var(--fg); } .c-chip[aria-pressed="true"], .c-chip[aria-selected="true"] { background: var(--accent); color: var(--on-accent); }
+.c-chip .i { width: 15px; height: 15px; }
+.c-chip.src { background: none; border: 1px solid var(--line2); max-width: 100%; }
+.c-tabs { display: flex; gap: 2px; } .c-tabs button { min-height: 34px; padding: 0 11px; border-radius: var(--r-ctl); color: var(--fg2); font-weight: 600; font-size: 13.5px; }
+.c-tabs button .c-num { font-size: 13px; margin-left: 4px; color: var(--muted); } .c-tabs button[aria-selected="true"] { background: var(--st-well); color: var(--fg); }
+.c-tabs button:hover { color: var(--fg); }
+
+/* surligneur : ce que Cortex a compris, un contrôle, un mot trouvé */
+.c-hl { background: var(--hl); color: var(--hl-fg); border-radius: 3px; padding: 0 3px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.c-found { background: var(--mark); color: inherit; border-radius: 3px; }
+
+/* tuile, et page à marge : à gauche du filet QUAND, à droite QUOI */
+.c-tile { background: var(--st-tile); border-radius: var(--r-tile); border: 1px solid var(--st-line); min-width: 0; min-height: 0; position: relative; }
+.c-th { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 8px 10px 4px 18px; }
+.c-page { position: relative; }
+.c-page::before { content: ""; position: absolute; left: var(--gut); top: 0; bottom: 0; width: 1.5px; background: var(--margin); z-index: 1; pointer-events: none; }
+.c-ln { display: grid; grid-template-columns: calc(var(--gut) - 12px) 1fr auto; column-gap: 26px; align-items: start; width: 100%; min-height: 40px; padding: 9px 12px 9px 0; position: relative; border-radius: var(--r-in); }
+.c-ln .w { font: 500 14px/20px var(--num); font-variant-numeric: tabular-nums; text-align: right; color: var(--fg2); white-space: nowrap; }
+.c-ln .t { font-size: 14px; line-height: 20px; min-width: 0; } .c-ln .t small { display: block; color: var(--muted); font-size: 12.5px; line-height: 17px; }
+.c-ln.c-is-late .w { color: var(--late); font-weight: 600; } .c-ln.past { color: var(--muted); } .c-ln.past .w { color: var(--muted); }
+button.c-ln:hover, .c-ln.hov:hover { background: var(--hover); }
+.c-ln .c-subj { font-weight: 650; color: oklch(var(--sub-l) var(--sub-c) var(--h)); }
+.c-sec { display: block; padding: 12px 12px 2px calc(var(--gut) + 14px); font-size: 12.5px; font-weight: 650; color: var(--fg2); }
+.c-sec.late { color: var(--late); }
+/* l'heure qu'il est : l'étoile de Cortex dans la marge */
+.c-now { position: relative; height: 0; margin: 12px 0 14px; z-index: 2; }
+.c-now::after { content: ""; position: absolute; left: var(--gut); right: 0; top: 0; height: 1.5px; background: var(--accent); }
+.c-now svg { position: absolute; left: calc(var(--gut) - 10px); top: -11px; width: 22px; height: 22px; fill: var(--accent); stroke: var(--st-tile); stroke-width: 3; paint-order: stroke; z-index: 1; }
+.c-now span { position: absolute; right: calc(100% - var(--gut) + 14px); top: -9px; font: 600 14px/18px var(--num); color: var(--accent); background: var(--st-tile); }
+
+/* réglure Seyès : seulement sur le bloc d'encre */
+.c-seyes { background-color: var(--ink); background-image: var(--seyes); background-size: var(--seyes-size); }
+
+/* case à cocher */
+.c-ck { width: 20px; height: 20px; margin: 0; appearance: none; border: 1.8px solid var(--check-line); border-radius: 6px; display: grid; place-items: center; flex: none; cursor: pointer; transition: background var(--t1), border-color var(--t1); }
+.c-ck::after { content: ""; width: 11px; height: 6px; margin-top: -3px; border-left: 2.2px solid var(--on-accent); border-bottom: 2.2px solid var(--on-accent); transform: rotate(-45deg) scale(0); transition: transform var(--t2) var(--spring); }
+.c-ck:checked { background: var(--accent); border-color: var(--accent); } .c-ck:checked::after { transform: rotate(-45deg) scale(1); }
+.c-tk { display: flex; gap: 10px; align-items: flex-start; } .c-tk .x { background: linear-gradient(currentColor, currentColor) 0 55% / 0 1.5px no-repeat; transition: background-size var(--t3) var(--ease), color var(--t2); }
+.c-tk:has(:checked) .x { background-size: 100% 1.5px; color: var(--muted); }
+.c-flag { color: var(--late); width: 14px; height: 14px; vertical-align: -2px; margin-right: 4px; }
+
+/* champs */
+.c-fld { display: grid; gap: 5px; font-size: 12.5px; color: var(--fg2); font-weight: 550; }
+.c-in { width: 100%; min-height: 38px; padding: 8px 12px; border-radius: var(--r-ctl); border: 1px solid var(--line2); background: var(--bg); color: var(--fg); font-size: 14px; font-weight: 400; }
+.c-in::placeholder { color: var(--muted); opacity: 1; } textarea.c-in { resize: vertical; line-height: 1.5; }
+.c-sw { width: 42px; height: 26px; appearance: none; margin: 0; border-radius: 99px; background: var(--sep); position: relative; cursor: pointer; transition: background var(--t2); flex: none; }
+.c-sw::after { content: ""; position: absolute; left: 3px; top: 3px; width: 20px; height: 20px; border-radius: 50%; background: var(--st-tile); transition: transform var(--t2) var(--ease); }
+.c-sw:checked { background: var(--accent); } .c-sw:checked::after { transform: translateX(16px); }
+
+/* avis : une phrase, une cause, un geste */
+.c-say { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border-radius: var(--r-card); background: var(--st-well); color: var(--fg2); font-size: 13.5px; }
+.c-say b { color: var(--fg); } .c-say .i { margin-top: 1px; color: var(--warn); } .c-say.bad .i { color: var(--late); } .c-say.ok .i { color: var(--ok); }
+.c-void { display: grid; justify-items: center; align-content: center; gap: 8px; text-align: center; padding: 28px 20px; color: var(--fg2); }
+.c-void b { color: var(--fg); font-size: 16px; } .c-void p { max-width: 38ch; } .c-void .star { width: 34px; height: 34px; fill: var(--accent); }
+.c-sk { display: block; height: 12px; border-radius: 6px; background: var(--st-well); animation: c-sk 1.4s ease-in-out infinite alternate; } @keyframes c-sk { to { opacity: .45; } }
+.c-spin { width: 16px; height: 16px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: c-spin .8s linear infinite; flex: none; } @keyframes c-spin { to { transform: rotate(1turn); } }
+.c-meter { height: 6px; border-radius: 4px; background: var(--st-well); overflow: hidden; display: flex; gap: 2px; } .c-meter i { display: block; background: var(--check-line); border-radius: 0 4px 4px 0; } .c-meter i.c-add { background: var(--accent); } .c-meter.over i.c-add { background: var(--late); }
+
+/* case d'ajout */
+.c-add { position: relative; display: flex; align-items: center; gap: 6px; background: var(--ink-well); color: var(--ink-well-fg); border-radius: 16px; padding: 6px 6px 6px 16px; min-height: 54px; }
+.c-add-in { position: relative; flex: 1; min-width: 0; height: 28px; font-size: 16px; line-height: 28px; }
+.c-add-in input, .c-add-in .c-ghost { position: absolute; inset: 0; width: 100%; font: inherit; line-height: 28px; padding: 0; border: 0; background: none; white-space: pre; overflow: hidden; letter-spacing: 0; }
+.c-add-in input { color: inherit; outline: none; z-index: 1; } .c-add-in .c-ghost { color: transparent; pointer-events: none; }
+.c-add-in input::placeholder { color: var(--ink-well-fg2); opacity: 1; }
+.c-add-in .c-ghost mark { background: var(--hl); color: transparent; border-radius: 3px; box-shadow: 0 0 0 2px var(--hl); animation: c-ink var(--t2) var(--ease); } @keyframes c-ink { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(-2px); } }
+.c-add.typed .c-add-in input { color: var(--ink-well-fg); } .c-add.typed .c-add-in.marks input { color: transparent; caret-color: var(--ink-well-fg); }
+.c-add.typed .c-ghost { color: var(--ink-well-fg); } .c-add.typed .c-ghost mark { color: var(--hl-fg); }
+.c-add-got { display: grid; gap: 12px; }
+.c-kinds { display: flex; gap: 4px; flex-wrap: wrap; } .c-kinds button { min-height: 34px; padding: 0 11px; border-radius: 99px; color: var(--fg2); font-weight: 600; font-size: 13px; display: inline-flex; gap: 6px; align-items: center; } .c-kinds button .i { width: 16px; height: 16px; }
+.c-kinds button:hover { background: var(--hover); } .c-kinds button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+.c-facts { display: flex; flex-wrap: wrap; gap: 6px; } .c-fact { display: inline-flex; gap: 7px; align-items: center; min-height: 34px; padding: 0 12px; border: 1px solid var(--line2); border-radius: var(--r-ctl); font-size: 13.5px; } .c-fact .i { width: 16px; height: 16px; color: var(--muted); } .c-fact.miss { border-style: dashed; color: var(--fg2); }
+
+/* la pile : une carte à la fois */
+.c-pile { position: relative; } .c-pile > .under { position: absolute; left: 14px; right: 14px; bottom: -8px; height: 40px; border-radius: 0 0 var(--r-tile) var(--r-tile); background: var(--st-tile); border: 1px solid var(--st-line); opacity: .65; }
+.c-card { position: relative; background: var(--st-tile); border: 1px solid var(--st-line); border-radius: var(--r-tile); padding: 18px 20px; display: grid; gap: 14px; box-shadow: 0 6px 20px var(--st-shadow); }
+.c-card.c-go-ok { animation: c-gok .32s var(--ease) forwards; } .c-card.c-go-no { animation: c-gno .26s ease-in forwards; } .c-card.c-come { animation: c-come .3s var(--ease); }
+@keyframes c-gok { to { transform: translateX(46px) rotate(1.5deg); opacity: 0; } } @keyframes c-gno { to { transform: translateY(26px); opacity: 0; } } @keyframes c-come { from { transform: translateY(10px) scale(.98); opacity: 0; } }
+.c-amount { font: 600 40px/1 var(--num); letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
+.c-quote { padding: 12px 14px; background: var(--st-well); border-radius: var(--r-card); white-space: pre-line; font-size: 14px; line-height: 1.55; }
+.c-old { color: var(--muted); text-decoration: line-through; }
+
+/* entrée de la page : la ligne se pose, une fois par ouverture ; l'étoile descend sa marge */
+.c-enter .c-ln, .c-enter .c-sec { animation: c-put var(--t3) var(--ease) backwards; animation-delay: calc(var(--n, 0) * 28ms); } @keyframes c-put { from { opacity: 0; transform: translateX(-8px); } }
+.c-enter .c-page::before { transform-origin: top; animation: c-rule .6s var(--ease); } @keyframes c-rule { from { transform: scaleY(0); } }
+.c-enter .c-now svg { animation: c-fall .75s var(--ease) backwards; } @keyframes c-fall { from { transform: translateY(var(--fall, -160px)) rotate(-90deg); } }
+.c-fresh { animation: c-sweep 1.6s var(--ease); } @keyframes c-sweep { 0% { background: linear-gradient(var(--mark), var(--mark)) 0 / 0 100% no-repeat; } 35%, 70% { background: linear-gradient(var(--mark), var(--mark)) 0 / 100% 100% no-repeat; } 100% { background: linear-gradient(transparent, transparent) 0 / 100% 100% no-repeat; } }
+@media (prefers-reduced-motion: reduce) { [class^="c-"], [class^="c-"]::before, [class^="c-"]::after, [class*=" c-"], [class*=" c-"]::before, [class*=" c-"]::after, .c-ghost mark, .c-now svg { animation-duration: .01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; } }
+

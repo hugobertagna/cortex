@@ -2,7 +2,7 @@
 // conversations gardées.
 'use strict';
 function empty() {
-  log.innerHTML = `<div class="empty"><b>Demande à ton cerveau</b>Écris, dicte avec 🎙, ou parle-lui comme à quelqu'un :
+  log.innerHTML = `<div class="empty"><b>Demande à ton cerveau</b>Écris, dicte avec le micro, ou parle-lui comme à quelqu'un :
     <button type="button" class="vgo" data-voice>Parler avec Cortex</button>
     <div class="chips">
       <button data-q="Qu'est-ce que j'ai de prévu cette semaine ?">Qu'est-ce que j'ai de prévu cette semaine ?</button>
@@ -26,7 +26,6 @@ async function recentChats() {
 function setSpeak(on) {
   state.speak = on;
   store.set('cortexSpeak', on ? '1' : '0');
-  $('#speak .mi').textContent = on ? '🔊' : '🔈';
   $('#speak').setAttribute('aria-checked', String(on));
   if (!on) stopSpeaking();
 }

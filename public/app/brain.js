@@ -3,7 +3,7 @@
 'use strict';
 // ---------------- brain: starfield graph ----------------
 // Notes are stars, links are constellation lines, the background is a twinkling sky.
-// The colors come from the palette of the theme (public/style.css): a folder has one of the ten --tint-N, written
+// The colors come from the palette of the theme (public/css/tokens.css): a folder has one of the ten --tint-N, written
 // var(--tint-N) in the page, read as a color for the canvas (mapPalette). The 3D map stays dark (#graph3d is .keep-dark).
 const TINTS = 10;
 const tintOf = (s) => { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h % TINTS; };

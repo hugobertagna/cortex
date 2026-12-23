@@ -42,7 +42,7 @@
 .term-resize { position: absolute; left: 0; right: 0; top: -3px; height: 6px; cursor: ns-resize; z-index: 2; }
 .term-resize:hover, .term-resize.drag { background: color-mix(in srgb, var(--accent) 25%, transparent); }
 .term-head { flex: none; height: 32px; display: flex; align-items: center; gap: 10px; padding: 0 8px 0 14px; }
-.term-title { font-size: 11px; font-weight: 600; letter-spacing: .9px; text-transform: uppercase; color: var(--fg2); border-bottom: 1px solid var(--fg); padding: 7px 0 6px; }
+.term-title { font-size: 12.5px; font-weight: 600; color: var(--fg2); border-bottom: 1px solid var(--fg); padding: 7px 0 6px; }
 .term-cwd { flex: 1; min-width: 0; font: 11.5px var(--mono); color: var(--fg3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .term-actions { display: flex; gap: 2px; }
 .term-host { flex: 1; min-height: 0; padding: 4px 0 4px 12px; }
@@ -64,6 +64,7 @@
   #preview { position: absolute; inset: 0; padding: 0; overflow: visible; color: #000; background: #fff; display: block !important; }
   #preview .markdown, #preview h1, #preview h2, #preview h3 { color: #000; }
   .layout, .main, .note-view, .panes { display: block !important; height: auto !important; overflow: visible !important; }
+  .note-view { margin: 0; border: 0; border-radius: 0; background: none; }
   .markdown pre .copy { display: none; }
 }
 .remote-box { width: min(460px, calc(100vw - 32px)); background: var(--bg2); border: 1px solid var(--line2); border-radius: 12px; padding: 18px 20px; }

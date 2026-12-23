@@ -95,7 +95,7 @@ async function loadDay() {
     return `<details class="dles" data-day="${ymd}"${lessonsOpen.has(ymd) ? ' open' : ''}><summary class="drow"><span class="tm">${hm(list[0].start)}</span><span class="tx">${list.length} cours jusqu'à ${hm(end)}<small>${esc(names.slice(0, 4).join(', ') + (names.length > 4 ? '…' : ''))}</small></span></summary>`
       + list.map((e) => event(e, ymd)).join('') + '</details>';
   };
-  let html = `<div class="dhead"><h2>${esc(now.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }))}</h2>`
+  let html = `<div class="dhead"><h2>${esc(now.toLocaleDateString('fr-FR', { weekday: 'long' }))} <span>${esc(now.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' }))}</span></h2>`
     + `<button type="button" class="dmbtn" data-month aria-expanded="${monthView.open}" aria-controls="dmonth">Mois</button></div>${monthHtml()}`;
   const dueToday = open.filter((t) => t.due === td).length;
   const ferie = holidays.get(td);

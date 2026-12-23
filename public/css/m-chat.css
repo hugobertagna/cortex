@@ -10,7 +10,7 @@
 .empty .vgo::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: currentColor; opacity: .7; }
 .chips { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; }
 .chips button { text-align: left; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--fg); font: inherit; font-size: 14.5px; }
-.me { align-self: flex-end; max-width: 85%; background: var(--me); border-radius: 14px 14px 4px 14px; padding: 8px 12px; white-space: pre-wrap; word-wrap: break-word; }
+.me { align-self: flex-end; max-width: 85%; background: var(--me); color: var(--on-ink); border-radius: 14px 14px 4px 14px; padding: 8px 12px; white-space: pre-wrap; word-wrap: break-word; }
 .bot { max-width: 100%; word-wrap: break-word; }
 .bot .steps { display: flex; flex-direction: column; gap: 2px; margin-bottom: 4px; }
 .bot .step { color: var(--fg3); font-size: 12.5px; } .bot .step.err { color: var(--err); }
@@ -24,13 +24,13 @@
 .bot .error .again, .dwarn button { margin-left: 4px; padding: 5px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--fg); font: inherit; font-size: 14px; }
 .typing { color: var(--fg3); font-size: 14px; }
 .card { border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent); background: color-mix(in srgb, var(--accent) 7%, transparent); border-radius: 12px; padding: 10px 12px; font-size: 14.5px; }
-.card .k { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--accent); }
+.card .k { font-size: 12.5px; color: var(--accent); }
 .card .warn { color: var(--warn); font-size: 12.5px; margin-top: 4px; }
 .card .chg { font-size: 13px; margin-top: 3px; white-space: pre-wrap; overflow-wrap: anywhere; } .card .chg s { opacity: .7; }
 .card .list { max-height: 180px; overflow-y: auto; margin-top: 4px; font-size: 13.5px; color: var(--fg2, var(--fg)); }
 .card .list div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 2px 0; }
 .card .note-text { white-space: pre-wrap; max-height: 220px; overflow-y: auto; margin-top: 4px; font-size: 13.5px; }
-.card .row button.go { background: var(--fg); color: var(--bg); border-color: var(--fg); font-weight: 600; }
+.card .row button.go { background: var(--accent); color: var(--on-accent); border-color: var(--accent); font-weight: 600; }
 .card .row button.danger { color: var(--err); border-color: var(--err); }
 .card .row button.wait { border-color: var(--accent); font-variant-numeric: tabular-nums; }
 .card .row button:disabled { opacity: .55; }
@@ -39,7 +39,10 @@
 .menu { position: absolute; z-index: 20; top: calc(100% - 4px); right: 10px; min-width: 250px; padding: 6px; border-radius: 14px; border: 1px solid var(--line); background: var(--card); box-shadow: 0 10px 30px color-mix(in srgb, var(--scrim) 40%, transparent); }
 .menu button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 46px; padding: 0 12px; border: 0; border-radius: 10px; background: none; color: var(--fg); font: inherit; font-size: 15px; text-align: left; cursor: pointer; }
 .menu button:active, .menu button:hover { background: var(--line); }
-.menu .mi { width: 22px; text-align: center; }
+.menu .mi { width: 22px; height: 22px; color: var(--fg2); }
+.menu .mi svg { display: block; width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.menu [aria-checked="true"] { background: var(--sel); }
+.menu [aria-checked="true"] .mi { color: var(--accent); }
 .menu button[aria-checked="true"] { color: var(--accent); }
 #convs { flex: 1; overflow-y: auto; padding: 14px 14px 24px; -webkit-overflow-scrolling: touch; }
 #convs input { width: 100%; min-height: 44px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); color: var(--fg); font: inherit; }

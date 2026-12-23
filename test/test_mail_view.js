@@ -93,7 +93,7 @@ for (const r of [mails.shop, mails.reply]) {
   assert.ok(Mail.head({}).includes('Expéditeur inconnu') && Mail.head(undefined, undefined));
 }
 
-// its style: only the variables of the two palettes (as test_theme asks of style.css), nothing loaded
+// its style: only the variables of the two palettes (as test_theme asks of public/css/), nothing loaded
 assert.ok(!/#[0-9a-f]{3,8}\b|\brgba?\(|url\(|@import/i.test(fs.readFileSync(path.join(repo, 'public', 'mail-view.css'), 'utf8')), 'mail-view.css : couleurs des palettes seulement');
 
 // ---------- a trap ----------
@@ -178,7 +178,7 @@ const skip = (why) => {
       const ctx = await chrome.newContext({ ...(phone ? pw.devices['iPhone 13'] : { viewport: { width: 1440, height: 900 } }), deviceScaleFactor: 1, colorScheme: 'dark' });
       await browserTrust(ctx, srv);
       await ctx.route('**/*', (r) => { const u = new URL(r.request().url()); if (u.origin === origin || ['data:', 'blob:'].includes(u.protocol)) return r.continue(); bad.push(`${at} : ${u.href}`); return r.abort(); });
-      await ctx.addInitScript(() => { try { localStorage.setItem('cortexTheme', 'dark'); localStorage.setItem('cortex.graph3d', 'false'); } catch { /* */ } });
+      await ctx.addInitScript((ph) => { try { if (!ph) localStorage.setItem('cortexTheme', 'dark'); localStorage.setItem('cortex.graph3d', 'false'); } catch { /* */ } }, phone); // the phone: « Comme le système »
       const page = await ctx.newPage();
       page.setDefaultTimeout(20000);
       page.on('pageerror', (e) => bad.push(`${at} : ${e.message}`));
