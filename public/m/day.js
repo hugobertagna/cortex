@@ -184,12 +184,12 @@ function subHtml(d, late, due, events, now) {
     next ? `${esc(next.title)} ${min <= 60 ? `dans&nbsp;${min}&nbsp;min` : `à&nbsp;${hour(next.start)}`}` : cur ? `en ce moment ${esc(cur.title)}` : ''].filter(Boolean).join(', ').replace(/^e/, 'E') || 'Ta journée est libre.';
 }
 // ce qui attend une décision, des fiches, le prochain contrôle ; le bilan le dimanche et le lundi matin
-const pendingPage = () => typeof window.openPending === 'function'; // la page « À valider » (public/m/spend.js)
+const pendingPage = () => typeof window.openPending === 'function'; // la page « À valider » (public/m/spend.js, qui écoute [data-pend])
 const PENDING = [['spending', 'dépenses'], ['tricount', 'dépenses'], ['mail', 'mails'], ['agenda', 'rendez-vous'], ['note', 'notes'], ['task', 'tâches'], ['profile', 'profil']];
 function bandHtml(d, td, now) {
   let html = '';
   const p = dv.pending;
-  if (p?.total) html += goRow('pile', 'À valider', listed([...new Set(PENDING.filter(([k]) => p[k]).map(([, name]) => name))]).replace(/ et (?=[^ ]*$)/, ', ').replace(/^./, (c) => c.toUpperCase()), 'data-pending', p.total);
+  if (p?.total) html += goRow('pile', 'À valider', listed([...new Set(PENDING.filter(([k]) => p[k]).map(([, name]) => name))]).replace(/ et (?=[^ ]*$)/, ', ').replace(/^./, (c) => c.toUpperCase()), 'data-pend', p.total);
   const f = d.flashcards;
   if (f && (f.decks.length || f.aside.length)) {
     const names = f.decks.filter((k) => k.due + k.fresh).map((k) => k.name);
@@ -236,7 +236,7 @@ function paintDay(html) {
   dv.html = html;
   dayIn.innerHTML = html;
   const find = (k) => k && [...dayIn.querySelectorAll('[data-k]')].find((x) => x.dataset.k === k);
-  if (key) find(key)?.focus({ preventScroll: true });
+  if (key) (find(key) || $('#title')).focus({ preventScroll: true }); // sa ligne est partie (« À valider » vidé)
   if (back) panels[0].from = find(back) || $('#title');
   day.scrollTop = top;
   if (dv.data && !dv.entered) { // la page se pose une fois, à l'ouverture
@@ -254,7 +254,7 @@ const quiet = (path, none = null) => getJson(path, { headers: { 'X-Cortex': '1' 
 async function loadDay() {
   const seq = ++dv.seq;
   const td = T.ymd(new Date());
-  const more = Promise.all([quiet('/api/accounts', []), ...(pendingPage() ? [null, null, quiet('/api/pending')] : [quiet('/api/spending'), quiet('/api/tricount'), null])]).then(([accounts, money, shared, pending]) => {
+  const more = Promise.all([quiet('/api/accounts', []), ...(pendingPage() ? [null, null, quiet('/api/pending', dv.pending)] : [quiet('/api/spending'), quiet('/api/tricount'), null])]).then(([accounts, money, shared, pending]) => {
     if (seq === dv.seq) Object.assign(dv, { accounts, money, shared, pending });
   });
   try {
@@ -334,7 +334,6 @@ day.addEventListener('click', async (e) => {
   const more = on('[data-more]');
   if (more) { if (more.dataset.more === 'late') dv.allLate = true; else dv.all.add(more.dataset.more); drawDay(); return; }
   if (on('[data-retry]')) { on('[data-retry]').disabled = true; dv.html = ''; loadDay(); return; }
-  if (on('[data-pending]')) { window.openPending(); return; }
   if (on('[data-review]')) { const f = dv.data.flashcards; const [k] = f.decks; if (f.decks.length === 1) openReview(k.key, k.name); else openReview(null, ''); return; }
   if (on('[data-health]')) { healthOpen(); return; }
   if (on('[data-weekly]')) { showWeekly(on('[data-weekly]')); return; }

@@ -378,13 +378,17 @@ const EMPTY = { today: TD, open: 0, calendars: 0, writable: [], projects: [], re
       if (old) {
         await row(m, 'Kiné').waitFor();
         assert.strictEqual(await m.locator('#day .gorow >> text=À valider').count(), 0);
-        await m.evaluate(() => { window.openPending = () => { window.PENDING = 1; }; });
+        await m.evaluate(() => { window.openPending = () => {}; });
       }
       await m.route('**/api/pending*', (r) => r.fulfill({ json: { total: 20, spending: 12, tricount: 1, mail: 5, agenda: 2, note: 0, task: null, profile: 0 } }));
       await m.evaluate(() => loadDay());
       await says(m, '#day .gorow', /À valider.*Dépenses, mails, rendez-vous.*20/);
       await snap(m, 'jour');
-      if (old) { await m.click('#day .gorow >> text=À valider'); assert.strictEqual(await m.evaluate(() => window.PENDING), 1); }
+      assert.strictEqual(await m.locator('#day button.gorow[data-pend]').count(), 1, 'spend.js écoute [data-pend]');
+      if (!old) { await m.click('#day [data-pend]'); await m.waitForSelector('#pendBox:not([hidden])'); await m.goBack(); await m.waitForSelector('#pendBox', { state: 'hidden' }); }
+      // un évènement du serveur : la page « À valider » le reçoit aussi
+      await m.evaluate(() => { window.pendChanged = (ev) => { (window.GOT = window.GOT || []).push(ev.type); }; return fetch('/api/capture', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Cortex': '1' }, body: '{"text":"Essai"}' }); });
+      await m.waitForFunction(() => window.GOT?.length);
       await m.route('**/api/pending*', (r) => r.fulfill({ json: { total: 0 } }));
       await m.evaluate(() => loadDay());
       await m.waitForFunction(() => !/À valider/.test(document.querySelector('#day').textContent));
