@@ -374,7 +374,7 @@
         + `<div class="xacts">${plan}<button type="button" class="btn-ghost small" data-x-quiz title="L'assistant te pose des questions sur ce chapitre, à partir de tes cours" aria-label="Interroge-moi (quiz)">${two('Interroge-moi', 'Quiz')}</button>`
         + '<button type="button" class="btn-ghost small" data-x-cards title="L\'assistant prépare une note de fiches de révision tirées de tes cours : rien n\'est enregistré sans toi" aria-label="Créer des fiches">' + two('Créer des fiches', 'Fiches') + '</button></div></div>';
     }).join('');
-    // several tests: the buttons of one cut by the edge of the tile wait until they are whole (.off, public/style.css)
+    // several tests: the buttons of one cut by the edge of the tile wait until they are whole (.off, public/css/home.css)
     examsSeen.disconnect();
     for (const a of $$('.xacts', box)) examsSeen.observe(a);
   }
@@ -719,7 +719,7 @@
   }
   // ---------- what was just added: the card under the bar (public/added.js), and its row marked for a moment ----------
   const A = window.CortexAdded;
-  const FRESH_MS = 4000; // as st-fresh in style.css
+  const FRESH_MS = 4000; // as st-fresh in public/css/home.css
   const added = A.mount($('#dashAdded'), { say: (text) => toast(text, 6000), home: () => $('#dashInput') });
   // the home page left while the agendas were read: said at the bottom of the page instead
   const tell = (kind, v, undo) => {

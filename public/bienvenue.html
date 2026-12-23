@@ -8,25 +8,25 @@
 <title>Cortex · Bienvenue</title>
 <style>
   /* the colors follow the theme of the device (light or dark) */
-  :root { color-scheme: dark; --bg: #0b0b0f; --card: #15151c; --line: #2a2a35; --fg: #ececf1; --fg2: #a3a3b2; --accent: #c9c3ff; --err: #ff8a8a; --on-accent: #111; }
+  :root { color-scheme: dark; --bg: #15122a; --card: #1f1a3b; --line: #443c70; --fg: #f1effb; --fg2: #c0bada; --accent: #b9aeff; --err: #ff9fb6; --on-accent: #17122f; }
   @media (prefers-color-scheme: light) {
-    :root { color-scheme: light; --bg: #f6f6f9; --card: #ffffff; --line: #dcdce4; --fg: #1b1b20; --fg2: #55555f; --accent: #5b4fd6; --err: #c42347; --on-accent: #fff; }
+    :root { color-scheme: light; --bg: #ebe9f5; --card: #ffffff; --line: #cbc6e0; --fg: #1b1730; --fg2: #4f4968; --accent: #4a3ac7; --err: #b3204f; --on-accent: #ffffff; }
   }
   * { box-sizing: border-box; }
-  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: var(--bg); color: var(--fg); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; padding: 16px; }
-  form { width: 100%; max-width: 340px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 28px 24px; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: var(--bg); color: var(--fg); font: 15px/1.5 "Segoe UI Variable Text", "Segoe UI", -apple-system, system-ui, Roboto, sans-serif; padding: 16px; }
+  form { width: 100%; max-width: 340px; background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 28px 24px; }
   h1 { margin: 0 0 4px; font-size: 22px; } h1 span { color: var(--accent); }
   p { margin: 0 0 20px; color: var(--fg2); font-size: 13.5px; }
-  input { width: 100%; padding: 11px 12px; border-radius: 9px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); font: inherit; }
+  input { width: 100%; padding: 11px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); font: inherit; }
   input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
-  button { width: 100%; margin-top: 12px; padding: 11px; border: 0; border-radius: 9px; background: var(--accent); color: var(--on-accent); font: inherit; font-weight: 600; cursor: pointer; }
+  button { width: 100%; margin-top: 12px; padding: 11px; border: 0; border-radius: 10px; background: var(--accent); color: var(--on-accent); font: inherit; font-weight: 600; cursor: pointer; }
   button:disabled { opacity: .6; }
   .link { background: none; color: var(--accent); font-weight: 500; padding: 6px; }
   .note { margin: 14px 0 0; }
   .step[hidden] { display: none; }
   code { display: block; word-break: break-all; padding: 10px; border-radius: 8px; background: var(--bg); border: 1px solid var(--line); font-size: 13px; user-select: all; }
   ol { margin: 0 0 14px; padding-left: 18px; color: var(--fg2); font-size: 13.5px; }
-  a.btn { display: block; text-align: center; margin-top: 10px; padding: 11px; border-radius: 9px; border: 1px solid var(--accent); color: var(--accent); text-decoration: none; font-weight: 600; }
+  a.btn { display: block; text-align: center; margin-top: 10px; padding: 11px; border-radius: 10px; border: 1px solid var(--accent); color: var(--accent); text-decoration: none; font-weight: 600; }
   #err { min-height: 20px; margin-top: 10px; color: var(--err); font-size: 13px; }
 </style>
 </head>

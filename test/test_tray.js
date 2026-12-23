@@ -219,7 +219,7 @@ assert.ok(/for="trayShortcut"/.test(trayJs), 'la liste a son libellé');
 const cap = read('public/capture.html');
 const capHead = cap.slice(0, cap.indexOf('</head>'));
 assert.ok(/<script src="\/theme\.js"><\/script>/.test(capHead), 'theme.js dans le <head>');
-assert.ok(/<link rel="stylesheet" href="\/style\.css">/.test(capHead), 'les palettes de style.css');
+assert.ok(/<link rel="stylesheet" href="\/css\/tokens\.css">/.test(capHead), 'les palettes de tokens.css');
 assert.ok(!/#[0-9a-f]{3,8}\b|rgba?\(/i.test(cap.replace(/<script[\s\S]*?<\/script>/g, '')), 'aucune couleur écrite en dur : la palette');
 assert.ok(/<label[^>]*for="capInput"/.test(cap), 'le champ a son libellé');
 assert.ok(/<html lang="fr"/.test(cap));

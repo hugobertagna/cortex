@@ -145,7 +145,7 @@ ok(t.closed.length === 20 && T.reopen(t) === 'N29', 'on ne se souvient que des 2
 ok(Array.isArray(T.restore([{ id: 'A' }]).closed), 'une session restaurée peut fermer et rouvrir');
 
 // --- la page est branchée
-const css = fs.readFileSync(path.join(repo, 'public', 'style.css'), 'utf8');
+const css = require('./env').cssText();
 const app = pageText('/app/');
 ok(/draggable="true"/.test(app) && /Tabs\.move\(tabs, tabDrag\.id/.test(app), 'un onglet se glisse à la souris');
 ok(/\.graph-view \{ position: absolute; inset: 80px 0 0;/.test(css), 'la carte laisse voir la barre du haut et les onglets');

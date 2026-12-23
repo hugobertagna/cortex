@@ -110,7 +110,7 @@ function showView(v) {
   $('#graphView').classList.toggle('hidden', v !== 'graph');
   $('#btnGraph').classList.toggle('active', v === 'graph');
   $('#actHome').classList.toggle('active', v === 'empty');
-  $('#layout').dataset.main = v; // style.css hides the write / read switch outside a note
+  $('#layout').dataset.main = v; // frame.css hides the write / read switch outside a note
   if (v === 'empty') renderStats();
   window.Dashboard?.shown(v === 'empty'); // the home page is the dashboard (public/dashboard.js)
 }
