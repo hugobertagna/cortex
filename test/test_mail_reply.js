@@ -441,13 +441,27 @@ const eml = ({ from, to = 'moi@gmail.com', cc, subject, date, id, text }) => Buf
     await page.click('#mrDrop');
 
     // ---------- les états : en cours, erreur, boîte à reconnecter, vide ----------
-    await page.route('**/api/mails*', async (r) => { await pause(500); return r.abort(); });
+    // la liste reste illisible jusqu'au clic : une relecture de fond (un événement de compte, 600 ms après) ne peut pas la ramener avant
+    let failed = 0;
+    await page.route('**/api/mails*', async (r) => { if (await page.evaluate(() => window.RETRIED)) return r.continue(); await pause(500); failed++; return r.abort(); });
     await page.evaluate(() => { ml.items = []; ml.loaded = false; loadMails(); });
     assert.ok(await shown('#mlList .c-sk'), 'en cours');
     await until(() => shown('#mlSay [data-ml="retry"]'), 'l\'erreur et « Réessayer »');
-    await page.unroute('**/api/mails*');
+    // une relecture de fond qui échoue aussi : le bouton reste le même, le clavier dessus
+    await until(() => page.evaluate(() => !ml.loading), 'la lecture finie');
+    await page.focus('#mlSay [data-ml="retry"]');
+    await page.evaluate(() => { window.RETRY = document.activeElement; window.mailsChanged(); });
+    const before = failed;
+    await until(() => failed > before, 'la relecture de fond');
+    await until(() => page.evaluate(() => !ml.loading), 'finie, en échec');
+    assert.ok(await page.evaluate(() => window.RETRY.isConnected && document.activeElement === window.RETRY), 'le bouton « Réessayer » remplacé sous la main');
+    // « Réessayer » ramène la liste, et lui seul : rien d'autre n'attend
+    await page.evaluate(() => { clearTimeout(ml.timer); window.RETRY.addEventListener('click', () => { window.RETRIED = true; }); });
+    assert.deepStrictEqual(await subjects(), []);
     await page.click('#mlSay [data-ml="retry"]');
     await until(async () => (await subjects()).length === 50, 'revenus');
+    assert.ok(!(await shown('#mlSay [data-ml="retry"]')), 'l\'erreur partie');
+    await page.unroute('**/api/mails*');
     await page.evaluate(() => { window.onAccountsEvent([{ id: 'g1', type: 'gmail', label: 'Gmail', error: 'Mot de passe refusé', errorCode: 'auth', renew: true, lastSync: Date.now() - 864e5 }]); });
     await until(async () => /Gmail/.test(await page.textContent('#mlSay')), 'le compte à réparer');
     await page.route('**/api/mails*', (r) => r.fulfill({ contentType: 'application/json', body: '{"items":[],"boxes":[],"next":null}' }));

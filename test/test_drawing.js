@@ -266,7 +266,8 @@ const until = async (fn, what, ms = 10000) => {
         assert.strictEqual(fs.readFileSync(file(id), 'utf8'), cellBefore, 'opened, not written');
         // its versions: a picture of the one chosen
         step = 'historique';
-        await page.click('#docHistory');
+        await page.click('#btnNoteMore');
+        await page.click('#frameMenu [role=menuitem]:has-text("Historique")');
         await page.waitForSelector('#histPreview .draw-version svg');
         await page.keyboard.press('Escape');
 

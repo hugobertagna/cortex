@@ -73,7 +73,7 @@ const submit = (text) => (state.view === 'notes' ? (isLink(text) ? keepPage(text
 // registerScreen(nom, { el, tab, title, box, search, open(args), again(), close() })
 //   el : sa <section> ; tab : l'id de son onglet ; title : son titre, un texte ou () => HTML déjà échappé ;
 //   box : la case du bas, [exemple, son nom, le bouton, le micro], si l'écran en a une ; search() : la loupe ;
-//   open(args) : à chaque arrivée ; again() : l'onglet touché quand on y est déjà ; close() : enregistre ce qui attend
+//   open(args) : à chaque arrivée, args.from : l'écran quitté ; again() : l'onglet touché quand on y est déjà ; close() : enregistre ce qui attend
 const TABS = { day: 'today', mails: 'mailsTab', notes: 'notesBtn', chat: 'chatTab' };
 const screens = new Map();
 const registerScreen = (name, screen) => { screens.set(name, { tab: TABS[name], ...screen }); };
@@ -104,13 +104,13 @@ function goScreen(name, args = {}) {
   drawFrame();
   if (onScreen().box) grow();
   $('#title').focus({ preventScroll: true });
-  onScreen().open?.(args);
+  onScreen().open?.({ from: was, ...args });
 }
 // l'en-tête, la case, les onglets et la section à l'écran, d'après l'état ; rappelé quand l'un d'eux change
 function drawFrame() {
   const s = onScreen();
   const over = covered();
-  const full = !$('#review').hidden || (s.el === notes && reading()); // une note, un mail, des fiches : tout l'écran
+  const full = !$('#review').hidden || (s.el === notes && (reading() || nstate.find)); // une note, la recherche, des fiches : tout l'écran
   for (const x of screens.values()) x.el.hidden = x.el !== s.el || over;
   const top = $('#top');
   top.hidden = over || full;

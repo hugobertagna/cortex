@@ -242,7 +242,7 @@ document.addEventListener('change', async (e) => {
   if (!t || box.dataset.qreadonly) return;
   box.querySelectorAll('input[data-qtask]').forEach((x) => { x.disabled = true; });
   try {
-    if (state.current?.id === t.note && state.current.dirty) await save(); // what is typed in that note first
+    if (state.current?.id === t.note) await save(); // what is typed in that note first
     await api('/api/tasks/toggle', { method: 'POST', body: { note: t.note, line: t.line, raw: t.raw, done: cb.checked } });
     toast(cb.checked ? 'Tâche cochée' : 'Tâche décochée');
   } catch (err) { toastError(err); }
@@ -320,18 +320,18 @@ function toggleTask(index) {
 function renderSidePanels(note) {
   const bl = note.backlinks || [];
   $('#blCount').textContent = bl.length;
-  $('#backlinks').innerHTML = bl.length ? bl.map((b) => `<div class="item" data-id="${esc(b.id)}">${esc(b.id.split('/').pop())}${b.context.map((c) => `<div class="bl-ctx">${esc(c)}</div>`).join('')}</div>`).join('') : '<div class="none">Aucune note ne pointe ici</div>';
+  $('#backlinks').innerHTML = bl.length ? bl.map((b) => `<button type="button" class="item" data-id="${esc(b.id)}">${esc(b.id.split('/').pop())}${b.context.map((c) => `<span class="bl-ctx">${esc(c)}</span>`).join('')}</button>`).join('') : '<div class="none">Aucune note ne pointe ici</div>';
   const seen = new Set();
   const ol = (note.outgoing || []).filter((l) => { const k = l.id || 'ghost:' + l.target; if (seen.has(k)) return false; seen.add(k); return true; });
   $('#olCount').textContent = ol.length;
   $('#outlinks').innerHTML = ol.length ? ol.map((l) => l.id
-    ? `<div class="item" data-id="${esc(l.id)}">${esc(l.id.split('/').pop())}</div>`
-    : `<div class="item ghost" data-create="${esc(l.target)}" title="Cliquer pour créer">${esc(l.target)} (à créer)</div>`).join('') : '<div class="none">Aucun lien</div>';
+    ? `<button type="button" class="item" data-id="${esc(l.id)}">${esc(l.id.split('/').pop())}</button>`
+    : `<button type="button" class="item ghost" data-create="${esc(l.target)}" title="Créer cette note">${esc(l.target)} (à créer)</button>`).join('') : '<div class="none">Aucun lien</div>';
   const fm = note.frontmatter || {};
   const rows = Object.entries(fm);
   $('#props').innerHTML = rows.length || note.tags.length ? `<table>${rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(Array.isArray(v) ? v.join(', ') : v)}</td></tr>`).join('')}
-    <tr><td>tags</td><td>${note.tags.map((t) => `<span class="tag" data-tag="${esc(t)}">#${esc(t)}</span>`).join(' ')}</td></tr>
-    <tr><td>mots</td><td>${note.words}</td></tr></table>` : '<div class="none">Pas de frontmatter</div>';
+    <tr><td>étiquettes</td><td>${note.tags.map((t) => `<span class="tag" data-tag="${esc(t)}">#${esc(t)}</span>`).join(' ')}</td></tr>
+    <tr><td>mots</td><td>${note.words}</td></tr></table>` : '<div class="none">Aucune propriété</div>';
   renderLocalGraph();
 }
 for (const sel of ['#backlinks', '#outlinks']) {
@@ -353,7 +353,7 @@ function renderOutline() {
     const m = !inCode && line.match(/^(#{1,6})\s+(.+)$/);
     if (m) out.push({ level: m[1].length, text: m[2], line: i });
   });
-  $('#outline').innerHTML = out.length ? out.map((h) => `<div data-line="${h.line}" data-slug="${esc(slug(h.text))}" style="padding-left:${(h.level - 1) * 12 + 6}px">${esc(h.text)}</div>`).join('') : '<div class="none">Aucun titre</div>';
+  $('#outline').innerHTML = out.length ? out.map((h) => `<button type="button" data-line="${h.line}" data-slug="${esc(slug(h.text))}" style="padding-left:${(h.level - 1) * 12 + 6}px">${esc(h.text)}</button>`).join('') : '<div class="none">Aucun titre</div>';
 }
 $('#outline').addEventListener('click', (e) => {
   const d = e.target.closest('[data-line]');
@@ -375,5 +375,5 @@ function gotoLine(line) {
 function updateWordCount() {
   const txt = $('#editor').value;
   const words = splitFrontmatter(txt).body.split(/\s+/).filter(Boolean).length;
-  $('#sbWords').textContent = state.current ? `${words} mots` : '';
+  $('#sbWords').textContent = state.current && words ? plural(words, 'mot') : '';
 }

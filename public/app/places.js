@@ -102,8 +102,6 @@ async function volToggle(input) {
   await loadNotes();
   await drawFolders();
 }
-$('#btnVolumes').addEventListener('click', () => openVolumes());
-$('#spaces').addEventListener('click', (e) => { if (e.target.closest('[data-volumes]')) { e.stopPropagation(); openVolumes(); } }, true);
 $('#volPcRename').addEventListener('click', async () => {
   const name = await askText({ title: 'Nom de ce PC', label: 'Affiché sur tes autres PC', value: $('#volPcName').textContent, ok: 'Enregistrer' });
   if (!name) return;

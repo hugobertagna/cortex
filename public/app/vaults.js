@@ -28,37 +28,22 @@ async function removeSource(name) {
   } catch (e) { toast('Impossible : ' + e.message, 3500); }
 }
 
-async function toggleVaultMenu() {
-  const m = $('#vaultMenu');
-  if (!m.classList.contains('hidden')) { m.classList.add('hidden'); return; }
+// the menu of the folder of notes, at the bottom of the column (public/app/notes-menus.js)
+async function vaultMenu() {
   let rec = { current: state.vaultPath, recent: [{ path: state.vaultPath, exists: true }] };
   if (desktop) rec = (await desktop.recentVaults()) || rec;
-  const items = rec.recent.slice(0, 6).map((v) => `<div class="vm-item ${v.path === rec.current ? 'current' : ''}" data-open="${esc(v.path)}" title="${esc(v.path)}">${esc(baseName(v.path))}</div>`).join('');
-  m.innerHTML = `<div class="vm-label">Dossiers de notes</div>${items}<div class="vm-sep"></div>
-    <div class="vm-item" data-act="open">Ouvrir un autre dossier de notes…</div>
-    <div class="vm-item" data-act="add">Brancher un dossier…</div>
-    <div class="vm-item" data-act="manage">Gérer les dossiers…</div>
-    <div class="vm-item" data-act="trash">Corbeille…</div>${state.terminal ? '<div class="vm-item" data-act="term">Terminal</div>' : ''}
-    <div class="vm-item" data-act="remote">Accès à distance…</div>
-    <div class="vm-item" data-act="prefs">Réglages…</div>${state.selfUpdate ? '<div class="vm-item" data-act="self-update">Mise à jour…</div>' : ''}`;
-  m.classList.remove('hidden');
+  openFrameMenu($('#vaultBtn'), 'Dossier de notes', [
+    ...rec.recent.slice(0, 6).map((v) => ({ icon: v.path === rec.current ? 'check' : 'folder', label: baseName(v.path), sub: v.path === rec.current ? 'Ouvert' : v.path, run: () => { if (v.path !== state.vaultPath && desktop) desktop.openVault(v.path); } })),
+    { icon: 'folder', label: 'Ouvrir un autre dossier de notes…', run: () => chooseVaultFolder() },
+    { icon: 'plug', label: 'Brancher un dossier…', run: () => addFolderToBrain() },
+    { icon: 'disk', label: 'Gérer les dossiers…', run: () => openVaultManager() },
+    { icon: 'trash', label: 'Corbeille…', run: () => openTrash() },
+    state.terminal && { icon: 'term', label: 'Terminal', run: () => toggleTerminal() },
+    { icon: 'lock', label: 'Accès à distance…', run: () => openRemote() },
+    { icon: 'gear', label: 'Réglages…', run: () => openPrefs() },
+    state.selfUpdate && { icon: 'update', label: 'Mise à jour…', run: () => openSelfUpdate() }, // only run from the code (public/app/self-update.js)
+  ].filter(Boolean));
 }
-$('#vaultBtn').addEventListener('click', toggleVaultMenu);
-$('#btnManage').addEventListener('click', () => openVaultManager());
-$('#vaultMenu').addEventListener('click', async (e) => {
-  const it = e.target.closest('.vm-item');
-  if (!it) return;
-  $('#vaultMenu').classList.add('hidden');
-  if (it.dataset.open) { if (it.dataset.open !== state.vaultPath && desktop) desktop.openVault(it.dataset.open); return; }
-  if (it.dataset.act === 'open') return chooseVaultFolder();
-  if (it.dataset.act === 'add') return addFolderToBrain();
-  if (it.dataset.act === 'manage') return openVaultManager();
-  if (it.dataset.act === 'trash') return openTrash();
-  if (it.dataset.act === 'term') return toggleTerminal();
-  if (it.dataset.act === 'remote') return openRemote();
-  if (it.dataset.act === 'prefs') return openPrefs();
-  if (it.dataset.act === 'self-update') return openSelfUpdate(); // seulement lancé depuis le code (public/app/self-update.js)
-});
 
 // ---------- mode serveur : réglé depuis ce PC seulement ----------
 function openRemote() { return openPrefs('pc', { to: '#prefsRemote' }); }
@@ -89,7 +74,6 @@ $('#remoteForm').addEventListener('submit', async (e) => {
     renderRemote(await api('/api/remote'));
   } catch (e) { toastError(e); }
 });
-document.addEventListener('mousedown', (e) => { if (!e.target.closest('#vaultMenu, #vaultBtn')) $('#vaultMenu').classList.add('hidden'); });
 
 function chooseVaultFolder() {
   if (desktop) return desktop.chooseVault();

@@ -122,7 +122,8 @@ function setMode(m) {
   store.set('mode', m);
   const pdf = ['pdf', 'doc', 'mail', 'event', 'remote', 'drive'].includes(state.current?.data?.kind);
   $('#panes').className = 'panes mode-' + m + (pdf ? ' hidden' : '');
-  $$('#modeSeg button').forEach((b) => b.classList.toggle('active', b.dataset.mode === m));
+  $$('#modeSeg button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === m)));
   $('#modeSeg').classList.toggle('hidden', pdf); // a PDF, a document, a mail: nothing to switch
-  $('#toolbar').classList.toggle('hidden', pdf || m === 'read' || !state.format);
+  $('#toolbar').classList.toggle('hidden', pdf || m === 'read');
+  for (const s of ['#saveState', '#sbWords']) $(s).classList.toggle('hidden', pdf);
 }

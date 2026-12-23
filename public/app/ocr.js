@@ -20,7 +20,7 @@ function ocrPdfInfo(note) {
   const read = note.ocr?.pages || [];
   if (read.length) {
     const which = read.length === note.numPages ? 'texte reconnu sur ce PC' : `pages ${read.join(', ')} : texte reconnu sur ce PC`;
-    return { status: `texte lisible par Claude · <span class="warn" title="Reconnu à partir des images du scan : un nom ou un chiffre peut être mal lu">${esc(which)}, peut contenir des erreurs</span>${note.ocr.limited ? ` <span class="warn">(les ${note.ocr.limited} premières pages scannées seulement)</span>` : ''}`, button: null };
+    return { status: `<span class="warn" title="Reconnu à partir des images du scan : un nom ou un chiffre peut être mal lu">${esc(which)}, peut contenir des erreurs</span>${note.ocr.limited ? ` <span class="warn">(les ${note.ocr.limited} premières pages scannées seulement)</span>` : ''}`, button: null };
   }
   if (note.ocr) return { status: note.textStatus === 'empty' ? '<span class="warn">PDF scanné : aucun texte reconnu</span>' : '', button: null };
   if (!note.blankPages) return { status: '', button: null };

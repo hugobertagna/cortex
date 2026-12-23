@@ -17,12 +17,6 @@ function setPanel(on) {
   markPanel(); // public/app/screens.js
   if (on && state.current && store.get('rpTab', 'links') === 'links') renderLocalGraph();
 }
-$('#btnFormat').addEventListener('click', () => {
-  state.format = !state.format;
-  store.set('format', state.format);
-  $('#btnFormat').classList.toggle('active', state.format);
-  setMode(state.mode);
-});
 document.addEventListener('keydown', (e) => {
   if (e.ctrlKey && e.code === 'Backquote') { e.preventDefault(); toggleTerminal(); return; }
   if (e.target.closest && e.target.closest('#termHost')) return; // the terminal keeps its own keys (Ctrl+L, Ctrl+R, Esc...)
@@ -38,7 +32,7 @@ document.addEventListener('keydown', (e) => {
   }
   const k = e.key.toLowerCase();
   const map = {
-    s: () => { save(); flushDocSave(); }, p: openSwitcher, o: openSwitcher, n: () => goScreen('add', { kind: 'note' }), g: () => $('#btnGraph').click(), j: openDaily,
+    s: () => { save(); flushDocSave(); }, p: () => openSwitcher(), o: () => openSwitcher(), n: () => goScreen('add', { kind: 'note' }), g: () => $('#btnGraph').click(), j: openDaily,
     e: () => setMode(state.mode === 'edit' ? 'split' : state.mode === 'split' ? 'read' : 'edit'),
     l: () => togglePanel('links'),
     ',': () => openPrefs(),
@@ -46,7 +40,7 @@ document.addEventListener('keydown', (e) => {
   if (k === 'w' && !e.shiftKey && !e.altKey) { e.preventDefault(); closeActiveTab(); return; }
   if (k === 't' && e.shiftKey && !e.altKey) { e.preventDefault(); reopenTab(); return; }
   if (e.key === 'Tab' && !e.altKey) { e.preventDefault(); const id = Tabs.next(tabs, e.shiftKey ? -1 : 1); if (id != null && id !== tabs.active) activateTab(id); return; }
-  if (e.shiftKey && k === 'f') { e.preventDefault(); switchView('search'); return; }
+  if (e.shiftKey && k === 'f') { e.preventDefault(); openSwitcher(); return; }
   if (e.shiftKey && k === 'n' && !e.altKey) { e.preventDefault(); goScreen('add'); return; }
   if (e.shiftKey && k === 'e') { e.preventDefault(); goScreen('notes', { view: 'files' }); return; }
   if (e.shiftKey && k === 'j') { e.preventDefault(); goScreen('notes', { view: 'journal' }); return; }
@@ -109,8 +103,8 @@ function connectEvents() {
     if (!cur) return;
     if (msg.ids.includes(cur.id)) {
       let note;
-      try { note = await api('/api/note?id=' + encodeURIComponent(cur.id)); } catch { if (state.current === cur) toast('La note ouverte a été supprimée sur le disque'); return; }
-      if (state.current !== cur) return; // another note was opened meanwhile: never show (nor convert) the old one
+      try { note = await followDisk(cur); } catch { if (state.current === cur) toast('La note ouverte a été supprimée sur le disque'); return; }
+      if (!note || state.current !== cur) return; // another note was opened meanwhile: never show (nor convert) the old one
       if (note.kind === 'doc' && docState.id === cur.id) { // the Word document in the editor
         cur.data = note;
         if (docState.handle) onDocDiskChange(note);
@@ -124,16 +118,6 @@ function connectEvents() {
         return;
       }
       if (note.kind === 'doc' || note.kind === 'pdf') { cur.data = note; showPdf(note); return; }
-      if (note.content !== $('#editor').value && note.content !== cur.saved) {
-        if (!cur.dirty) {
-          const pos = $('#editor').selectionStart;
-          $('#editor').value = note.content;
-          $('#editor').setSelectionRange(pos, pos);
-          cur.saved = note.content;
-          renderPreview();
-          toast('Note mise à jour depuis le disque');
-        } else toast('⚠ Note modifiée ailleurs — tes changements locaux seront sauvegardés par-dessus');
-      }
       cur.data = note;
       renderSidePanels(note);
     } else refreshCurrentMeta();
@@ -142,8 +126,6 @@ function connectEvents() {
 
 // ---------------- boot ----------------
 (async function boot() {
-  state.format = store.get('format', false);
-  $('#btnFormat').classList.toggle('active', state.format);
   setMode(state.mode);
   setPanel(state.panel && !panelFloats()); // over the page, it opens only when asked
   const info = await api('/api/info');

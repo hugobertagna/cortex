@@ -3,7 +3,12 @@
 'use strict';
 // ---------------- notes index ----------------
 async function loadNotes() {
-  const { notes, folders, spaces = [] } = await api('/api/notes');
+  let r;
+  try { r = await api('/api/notes'); } catch (e) {
+    if (!state.notes.length) $('#tree').innerHTML = `<div class="c-say bad">${icon('warn')}<div class="c-grow"><b>Tes notes ne se lisent pas.</b> ${esc(e.message)}</div></div><button type="button" class="c-b" data-retry>Réessayer</button>`;
+    throw e;
+  }
+  const { notes, folders, spaces = [] } = r;
   HIDDEN_SPACES.clear();
   for (const sp of spaces) {
     if (sp.label) SPACE_NAMES[sp.name] = sp.label;
@@ -57,20 +62,12 @@ function parentScope(scope) {
   return scope.startsWith('@') ? '' : LOCAL;
 }
 
-function renderSpaces() {
-  const keys = [LOCAL, ...new Set(state.notes.map((n) => n.id.split('/')[0]).filter((k) => k.startsWith('@') && !HIDDEN_SPACES.has(k)))];
-  $('#spaces').innerHTML = keys.map((k) => {
-    const color = k === LOCAL ? 'var(--dot)' : hashColor(k);
-    return `<div class="space" data-space="${esc(k)}"><i style="background:${color};box-shadow:0 0 6px ${color}"></i>${esc(spaceName(k))}<span class="go">›</span></div>`;
-  }).join('') + '<div class="space add" data-volumes>＋ Brancher un dossier (OneDrive, disque…)</div>';
-}
-
-// header: "Explorateur" at home, otherwise a clickable path (VS Code breadcrumbs), last 2 levels + "…"
+// above the tree, inside a folder: a clickable path (VS Code breadcrumbs), last 2 levels + "…"
 function renderCrumbs() {
   const scope = state.scope;
   const el = $('#spaceTitle');
   el.title = scope && scope !== LOCAL ? prettyPath(scope) : '';
-  if (!scope) { el.className = 'view-title'; el.textContent = 'Notes'; return; }
+  if (!scope) { el.className = 'c-sr'; el.textContent = 'Notes'; return; }
   const segs = [];
   if (scope === LOCAL || !scope.startsWith('@')) segs.push({ label: spaceName(LOCAL), path: LOCAL });
   if (scope !== LOCAL) {
@@ -79,7 +76,7 @@ function renderCrumbs() {
   }
   const shown = segs.length > 2 ? [{ label: '…', path: segs[segs.length - 3].path }, ...segs.slice(-2)] : segs;
   el.className = 'crumbs';
-  el.innerHTML = shown.map((s, i) => `<span class="crumb-seg ${i === shown.length - 1 ? 'last' : ''}" data-path="${esc(s.path)}">${esc(s.label)}</span>`).join('<span class="crumb-sep">›</span>');
+  el.innerHTML = shown.map((s, i) => (i === shown.length - 1 ? `<b class="crumb-seg last">${esc(s.label)}</b>` : `<button type="button" class="crumb-seg" data-path="${esc(s.path)}">${esc(s.label)}</button>`)).join('<span class="crumb-sep">›</span>');
 }
 $('#spaceTitle').addEventListener('click', (e) => {
   const s = e.target.closest('.crumb-seg:not(.last)');
@@ -100,7 +97,7 @@ function renderTree() {
   const scope = state.scope;
   renderCrumbs();
   $('#spaceBack').classList.toggle('hidden', !scope);
-  $('#spaces').classList.add('hidden');
+  const hadFocus = $('#tree').contains(document.activeElement);
   $('#tree').classList.remove('hidden');
   if (!$('#findRow').classList.contains('hidden') && $('#findInput').value.trim()) {
     $('#tree').classList.add('hidden'); // filter results stay on top during live refreshes
@@ -136,20 +133,18 @@ function renderTree() {
       const path = prefix ? prefix + '/' + name : name;
       if (links.has(path)) {
         const to = links.get(path);
-        html += `<div class="file vol-link" data-goto="${esc(to)}" title="Dossier branché à part : « ${esc(spaceName(to))} »" style="--d:${depth}"><span class="caret">↪</span>${esc(name)}<span class="meta">${esc(spaceName(to))}</span></div>`;
+        html += `<div class="file vol-link" ${ITEM} data-goto="${esc(to)}" title="Dossier branché à part : « ${esc(spaceName(to))} »" style="--d:${depth}">${icon('right')}${esc(name)}<span class="meta">${esc(spaceName(to))}</span></div>`;
         continue;
       }
       const open = state.open.has(path);
-      html += `<div class="folder ${open ? '' : 'collapsed'}" data-folder="${esc(path)}" style="--d:${depth}">
-        <div class="row"><span class="caret">›</span><span class="label">${esc(name)}</span><span class="focus" title="Afficher seulement ce dossier">${icon('target')}</span></div>
-        <div class="children">${open ? build(node.folders.get(name), path, depth + 1) : ''}</div></div>`;
+      html += folderHtml(path, name, depth, open, open ? build(node.folders.get(name), path, depth + 1) : '');
     }
     for (const n of node.files.sort((a, b) => a.id.localeCompare(b.id))) {
       const active = state.current?.id === n.id ? 'active' : '';
       const pdf = n.kind === 'pdf';
       const doc = n.kind === 'doc';
       const label = pdf || doc ? n.id.split('/').pop().replace(/\.[^.]+$/, '') : n.id.split('/').pop();
-      html += `<div class="file ${active} ${pdf ? 'pdf' : ''} ${doc ? 'doc' : ''}" ${doc ? `data-ext="${esc(n.docType)}"` : ''} draggable="true" data-id="${esc(n.id)}" title="${esc(n.id)}" style="--d:${depth}">${esc(label)}</div>`;
+      html += `<div class="file ${active} ${pdf ? 'pdf' : ''} ${doc ? 'doc' : ''}" ${doc ? `data-ext="${esc(n.docType)}"` : ''} ${ITEM} ${active ? 'aria-selected="true"' : ''} draggable="true" data-id="${esc(n.id)}" title="${esc(n.id)}" style="--d:${depth}">${icon('note')}<span class="label">${esc(label)}</span></div>`;
     }
     return html;
   };
@@ -163,12 +158,10 @@ function renderTree() {
       const inner = open ? build(node, isLocal ? '' : k, 1) || (isLocal
         ? '<div class="tree-empty">Aucune note pour l\'instant.<button type="button" class="tree-empty-btn" data-first-note>Créer ma première note</button></div>'
         : '<div class="tree-empty">Ce dossier est vide.</div>') : '';
-      return `<div class="folder root ${open ? '' : 'collapsed'}" data-folder="${esc(k)}" style="--d:0">
-        <div class="row"><span class="caret">›</span><i class="dot" style="background:${color};box-shadow:0 0 6px ${color}"></i><span class="label">${esc(spaceName(k))}</span><span class="focus" title="Afficher seulement ce dossier">${icon('target')}</span></div>
-        <div class="children">${inner}</div></div>`;
+      return folderHtml(k, spaceName(k), 0, open, inner, color);
     };
-    $('#tree').innerHTML = rootKeys().map(rootHtml).join('') + '<div class="tree-add" data-volumes>＋ Brancher un dossier (OneDrive, disque…)</div>';
-    return;
+    $('#tree').innerHTML = rootKeys().map(rootHtml).join('');
+    return treeTab(hadFocus);
   }
   let start = root;
   const base = scope === LOCAL ? '' : scope;
@@ -177,7 +170,48 @@ function renderTree() {
     if (!start) { setScope(''); return; }
   }
   $('#tree').innerHTML = build(start, base, 0) || '<div class="muted">Dossier vide</div>';
+  treeTab(hadFocus);
 }
+const ITEM = 'role="treeitem" tabindex="-1"';
+function folderHtml(path, name, depth, open, inner, color = '') {
+  return `<div class="folder ${color ? 'root' : ''} ${open ? '' : 'collapsed'}" ${ITEM} aria-expanded="${open}" aria-label="${esc(name)}" data-folder="${esc(path)}" style="--d:${depth}">
+    <div class="row">${icon('right')}${color ? `<i class="dot" style="background:${color}"></i>` : icon('folder')}<span class="label">${esc(name)}</span></div>
+    <div class="children" role="group">${inner}</div></div>`;
+}
+// the keyboard: Tab enters the tree once, on the row last used (else the open note), found again when the tree is redrawn
+let treeAt = null;
+const treeKey = (el) => el.dataset.id || el.dataset.folder || el.dataset.goto;
+const treeItems = () => $$('#tree [role="treeitem"]');
+function treeTab(focus) {
+  const all = treeItems();
+  const el = all.find((x) => treeKey(x) === treeAt) || all.find((x) => x.classList.contains('active')) || all[0];
+  if (!el) return;
+  el.tabIndex = 0;
+  if (focus) el.focus({ preventScroll: true });
+}
+$('#tree').addEventListener('focusin', (e) => {
+  const it = e.target.closest('[role="treeitem"]');
+  if (!it) return;
+  treeAt = treeKey(it);
+  treeItems().forEach((x) => { x.tabIndex = x === it ? 0 : -1; });
+});
+$('#tree').addEventListener('keydown', (e) => {
+  const it = e.target;
+  if (it.getAttribute('role') !== 'treeitem' || e.ctrlKey || e.metaKey || e.altKey) return;
+  const all = treeItems();
+  const i = all.indexOf(it);
+  const { folder, id } = it.dataset;
+  const open = folder && it.getAttribute('aria-expanded') === 'true';
+  const go = { ArrowDown: all[i + 1], ArrowUp: all[i - 1], Home: all[0], End: all.at(-1),
+    ArrowLeft: !open && it.parentElement.closest('[role="treeitem"]'), ArrowRight: open && it.querySelector('[role="treeitem"]') }[e.key];
+  if (go) go.focus();
+  else if ((e.key === 'ArrowRight' && folder && !open) || (e.key === 'ArrowLeft' && open)) toggleFolder(folder);
+  else if (e.key === 'Enter' || e.key === ' ') { if (folder) toggleFolder(folder); else if (id) openNote(id, { pin: e.key === 'Enter' }); else it.click(); }
+  else if (e.key === 'F2' && id) promptRename(id);
+  else if (e.key === 'Delete' && id) deleteNote(id);
+  else if (!e.key.startsWith('Arrow')) return;
+  e.preventDefault();
+});
 // Accordion: opening a folder closes its siblings (and their subfolders) so the tree stays short.
 function toggleFolder(path) {
   if (state.open.has(path)) {
@@ -216,7 +250,6 @@ function renderFind() {
   const has = Boolean(q);
   $('#findResults').classList.toggle('hidden', !has);
   $('#tree').classList.toggle('hidden', has);
-  $('#spaces').classList.add('hidden');
   if (!has) return;
   findUi.items = findEntries(q, state.scope, 60);
   findUi.sel = 0;
@@ -241,7 +274,6 @@ function pickFind(i) {
   if (it.folder) setScope(it.folder);
   else { revealInTree(it.id); renderTree(); openNote(it.id); }
 }
-$('#btnFind').addEventListener('click', () => ($('#findRow').classList.contains('hidden') ? openFind() : closeFind()));
 $('#findInput').addEventListener('input', renderFind);
 $('#findInput').addEventListener('keydown', (e) => {
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
@@ -260,16 +292,15 @@ function revealInTree(id) {
   for (let i = 1; i <= parts.length; i++) state.open.add(parts.slice(0, i).join('/'));
   store.set('open', [...state.open]);
 }
-$('#spaces').addEventListener('click', (e) => { const s = e.target.closest('[data-space]'); if (s) setScope(s.dataset.space); });
 $('#spaceBack').addEventListener('click', () => setScope(parentScope(state.scope)));
-$('#btnCollapse').addEventListener('click', () => {
+function foldTree() {
   const base = state.scope === LOCAL ? '' : state.scope;
   for (const p of [...state.open]) if (!base || p.startsWith(base + '/') || p === base) state.open.delete(p);
   store.set('open', [...state.open]);
   renderTree();
-});
+}
 $('#tree').addEventListener('click', (e) => {
-  if (e.target.closest('[data-volumes]')) return openVolumes();
+  if (e.target.closest('[data-retry]')) return location.reload();
   const go = e.target.closest('[data-goto]');
   if (go) { // jump to the source shown at this place
     const k = go.dataset.goto;
@@ -284,7 +315,6 @@ $('#tree').addEventListener('click', (e) => {
   if (file && (e.ctrlKey || e.metaKey)) return openSide(file.dataset.id); // Ctrl+click: beside the note of the tab
   if (file) return e.detail > 1 ? undefined : openNote(file.dataset.id); // the second click of a double-click only keeps the tab (below)
   const row = e.target.closest('.folder > .row');
-  if (row && e.target.closest('.focus')) return setScope(row.parentElement.dataset.folder);
   if (row) toggleFolder(row.parentElement.dataset.folder);
 });
 $('#tree').addEventListener('contextmenu', (e) => {
@@ -296,7 +326,7 @@ $('#tree').addEventListener('contextmenu', (e) => {
     showCtx(e, [
       ['Ouvrir', () => openNote(id)],
       ['Ouvrir à côté', () => openSide(id)],
-      ['Renommer / déplacer', () => promptRename(id)],
+      ['Renommer ou déplacer', () => promptRename(id)],
       ['Copier le lien [[ ]]', () => navigator.clipboard.writeText(`[[${linkNameFor(id)}]]`).then(() => toast('Lien copié'))],
       ['Supprimer', () => deleteNote(id), 'danger'],
     ]);
@@ -333,15 +363,14 @@ $('#tree').addEventListener('drop', async (e) => {
   if (to !== id) await renameNote(id, to);
 });
 
+// the menu of a right click, or of the Menu key: there the row says where, not the pointer
 function showCtx(e, items) {
-  const m = $('#ctxMenu');
-  m.innerHTML = items.map(([label, , cls], i) => `<div data-i="${i}" class="${cls || ''}">${esc(label)}</div>`).join('');
-  m.style.left = Math.min(e.clientX, innerWidth - 190) + 'px';
-  m.style.top = Math.min(e.clientY, innerHeight - items.length * 30 - 10) + 'px';
-  m.classList.remove('hidden');
-  m.onclick = (ev) => { const i = ev.target.dataset.i; if (i != null) { m.classList.add('hidden'); items[i][1](); } };
+  const row = (e.target.closest('.folder') === e.target ? e.target.firstElementChild : e.target).getBoundingClientRect();
+  const at = e.button === 2 ? { x: e.clientX, y: e.clientY } : { x: row.left + 24, y: row.bottom };
+  const show = () => openFrameMenu(e.target, 'Gestes', items.map(([label, run, cls]) => ({ label, run, danger: cls === 'danger' })), at);
+  if (e.buttons) document.addEventListener('pointerup', () => setTimeout(show), { once: true }); // Linux, macOS: the button is still down, its release would close the menu
+  else show();
 }
-document.addEventListener('click', (e) => { if (!e.target.closest('#ctxMenu')) $('#ctxMenu').classList.add('hidden'); });
 
 
 async function renderTags() { /* tags are searched with #tag in the search view */ }

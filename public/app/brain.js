@@ -448,6 +448,9 @@ $('#graphLegend').addEventListener('click', (e) => {
   if (d && d.dataset.scope) setScope(d.dataset.scope);
 });
 $('#graphFilter').addEventListener('input', applyGraphFilter);
+// the folded filters: Escape or a click elsewhere folds them, the map stays
+$('#gFilters').addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('#gFilters').open) { e.stopPropagation(); $('#gFilters').open = false; $('#gFilters summary').focus(); } });
+document.addEventListener('pointerdown', (e) => { if (!e.target.closest('#gFilters')) $('#gFilters').open = false; });
 ['#gTags', '#gGhosts', '#gOrphans', '#gHubs'].forEach((s) => $(s).addEventListener('change', () => refreshGraph()));
 $('#g3d').checked = store.get('graph3d', true);
 $('#g3d').addEventListener('change', () => { store.set('graph3d', $('#g3d').checked); refreshGraph(true); });
