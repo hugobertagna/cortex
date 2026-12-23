@@ -3,6 +3,8 @@
 //   npm test                 every suite except the slow ones
 //   npm test -- --all        also search by meaning (downloads a ~280 MB model the first time)
 //   npm test -- mail share   only the suites whose name contains "mail" or "share"
+//   npm test -- --part=2/4  one suite out of four, the second share (the four together are every suite: test.yml)
+//   --list                   only the names of the suites that would run
 //   --keep                   keep the temp folders (to look at what a test wrote)
 'use strict';
 const fs = require('fs');
@@ -15,12 +17,18 @@ const args = process.argv.slice(2);
 const all = args.includes('--all');
 const keep = args.includes('--keep');
 const filters = args.filter((a) => !a.startsWith('--'));
+const part = args.find((a) => a.startsWith('--part'));
+const [, nth, of] = (/^--part=(\d+)\/(\d+)$/.exec(part || '--part=1/1') || []).map(Number);
+if (!(nth >= 1 && nth <= of)) { console.error('--part=2/4 : la deuxième part sur quatre.'); process.exit(2); }
 
 const suites = fs.readdirSync(__dirname)
   .filter((f) => /^test_\w+\.js$/.test(f))
   .map((f) => ({ file: f, name: f.slice(5, -3) }))
-  .filter((s) => (filters.length ? filters.some((x) => s.name.includes(x)) : all || !SLOW.has(s.name)));
+  .filter((s) => (filters.length ? filters.some((x) => s.name.includes(x)) : all || !SLOW.has(s.name)))
+  .filter((s, i) => i % of === nth - 1); // in turn: the long suites of a same subject (phone_…) do not land together
 if (!suites.length) { console.error('Aucun test ne correspond.'); process.exit(2); }
+
+if (args.includes('--list')) { console.log(suites.map((s) => s.name).join('\n')); process.exit(0); }
 
 const base = fs.mkdtempSync(path.join(os.tmpdir(), 'cortex-tests-'));
 const results = [];
