@@ -24,10 +24,14 @@ if (process.env.CORTEX_FAKE_MODEL === '1') {
 }
 
 if (isMainThread && process.env.CORTEX_FAKE_MODEL !== '1') {
-  const r = require('child_process').spawnSync(process.execPath, ['-r', __filename, __filename], { env: { ...process.env, CORTEX_FAKE_MODEL: '1' }, encoding: 'utf8', timeout: 60e3 });
+  // started by another file: preloaded, this one is already in the cache of modules and would not run a second time (it
+  // passed without checking anything)
+  const start = path.join(require('./env').args[1], 'semantic-thread-start.js');
+  fs.writeFileSync(start, `require(${JSON.stringify(__filename)}).main().catch((e) => { console.error(e); process.exitCode = 1; });\n`);
+  const r = require('child_process').spawnSync(process.execPath, ['-r', __filename, start], { env: { ...process.env, CORTEX_FAKE_MODEL: '1' }, encoding: 'utf8', timeout: 60e3 });
   process.stdout.write(r.stdout); process.stderr.write(r.stderr);
-  process.exitCode = r.status === null ? 1 : r.status;
-} else if (isMainThread && require.main === module) main().catch((e) => { console.error(e); process.exit(1); });
+  process.exitCode = r.status === 0 && r.stdout.includes('semantic thread OK') ? 0 : 1;
+} else module.exports = { main };
 
 async function main() {
   assert.strictEqual(threadId, 0);

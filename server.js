@@ -12,6 +12,7 @@ const { watchTree } = require('./lib/watch-tree'); // changes on the disk, on Li
 const { generateHubs } = require('./lib/hubs');
 const aiClaude = require('./lib/ai-claude'); // engine 1 (preferred): the user's Claude sign-in via Claude Code
 const { Semantic } = require('./lib/semantic'); // search by meaning (local embeddings)
+const { GiveWay } = require('./lib/give-way'); // the voice and the assistant's answers before the background work
 const { isDoc } = require('./lib/docs'); // Word, Excel, PowerPoint, LibreOffice, .txt/.csv
 const { Profile } = require('./lib/profile'); // "Moi": the user's profile note
 const { Accounts } = require('./lib/accounts'); // mail and calendar accounts
@@ -173,11 +174,12 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   };
 
   // ---------- search by meaning (off until the user turns it on) ----------
-  const semantic = new Semantic(vault, { onChange: () => broadcast({ type: 'semantic', status: semantic.status() }) });
+  const giveWay = new GiveWay();
+  const semantic = new Semantic(vault, { giveWay, onChange: () => broadcast({ type: 'semantic', status: semantic.status() }) });
   vault.semantic = semantic; // the assistant's search_by_meaning tool goes through the vault
 
   // ---------- text recognition (off until the user installs it; one file at a time, after startup) ----------
-  const ocrQueue = new ocr.OcrQueue(vault, { onChange: (st) => broadcast({ type: 'ocr', ...st }) });
+  const ocrQueue = new ocr.OcrQueue(vault, { giveWay, onChange: (st) => broadcast({ type: 'ocr', ...st }) });
 
   // ---------- "Moi": profile note + facts proposed by the assistant, accepted by the user ----------
   const profile = new Profile(vault);
@@ -568,6 +570,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     rewatch();
     broadcast({ type: 'change', ids: [] });
     if (ocrStarted) ocrQueue.kick();
+    semantic.sync(); // what just came (OneDrive mounted) is found by its meaning too, its index taken back
   }
   function addMount(dir, wantedName, wantedLabel) {
     const asked = String(dir || '');
@@ -718,7 +721,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   const selfUpdate = serverMode ? null : new (require('./lib/self-update').SelfUpdate)({ root: process.env.CORTEX_CODE_DIR || __dirname });
   const shared = {
     get PORT() { return PORT; },
-    VAULT_DIR, REMOTE_ON, vault, previews, clients, broadcast, semantic, profile,
+    VAULT_DIR, REMOTE_ON, vault, previews, clients, broadcast, semantic, giveWay, profile,
     profileChanged, sorter, accounts, mailActions, deducer, deduceChanged, runDeduce, learner, learnChanged, interviews, chats, remShown, sensor,
     checkProfile: () => checkProfile(profile, (o) => aiClaude.complete(o)), expenses, spending, mesDepenses, tricount, tricountCards,
     chatGen, chatRuns, actions, eventBusy, eventUndo, once, actionsLog, remoteAuth, masterKey, onedrive, odMount, backup, push, relay, invite, odFile, odRead, listMounts, addMount, freshAgenda,
