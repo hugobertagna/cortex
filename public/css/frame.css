@@ -115,7 +115,7 @@
 .act.alert::after { content: ''; position: absolute; top: 7px; left: calc(50% + 9px); width: 9px; height: 9px; border-radius: 50%; background: var(--high); box-shadow: 0 0 0 2px var(--st-app); }
 
 .side-switch { flex: none; padding: 10px 10px 4px; } .side-switch button { flex: 1; text-align: center; }
-.layout[data-screen="mails"] :is(.side-switch, .side-bottom), .layout:not([data-screen="mails"]) #mlBack { display: none; }
+.layout[data-screen="mails"] :is(.side-switch, .side-bottom) { display: none; }
 .view { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 
 /* Obsidian-like vault switcher at the bottom of the side panel */

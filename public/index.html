@@ -91,14 +91,6 @@
         <div id="tree" class="tree hidden"></div>
       </div>
 
-      <div class="view hidden" id="viewSearch">
-        <div class="view-head"><button type="button" class="head-btn" id="mlBack" title="Revenir à la liste des mails" aria-label="Revenir à la liste des mails"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6 8.5 12l6 6"/></svg></button><h2 class="view-title" id="searchTitle" tabindex="-1">Chercher dans le texte</h2></div>
-        <div class="search-wrap"><input id="search" class="search" placeholder="Mots, &quot;phrase&quot;, #tag, dossier:…" autocomplete="off"><button id="searchSense" class="search-sense" title="Chercher par le sens : retrouve une note par son sujet, même avec d'autres mots" aria-pressed="false">≈ Sens</button></div>
-        <div class="search-filters" role="group" aria-label="Filtres de la recherche"><button type="button" id="searchMails" title="Chercher seulement dans les mails" aria-pressed="false">Mails</button><button type="button" id="searchRecent" title="Trier par date, le plus récent d'abord" aria-pressed="false">Plus récents d'abord</button></div>
-        <div id="searchScope" class="search-scope hidden"></div>
-        <div id="searchResults" class="results"></div>
-      </div>
-
       <!-- les mails (public/app/mails.js) -->
       <div class="view hidden" id="viewMails">
         <div class="c-th"><h2 id="mailsTitle" class="c-grow" tabindex="-1">Mails</h2><button type="button" class="c-chip" id="mlBox" aria-haspopup="menu" aria-expanded="false" hidden><span class="c-cut">Toutes les boîtes</span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 9.5 12 15l5.5-5.5"/></svg></button><button type="button" class="c-ib" data-ml="find" title="Chercher un mail" aria-label="Chercher un mail"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 10.500a5.500 5.500 0 1 0 11 0a5.500 5.500 0 1 0-11 0M14.700 14.700 19.500 19.500"/></svg></button></div>
@@ -630,11 +622,17 @@
     <div class="add-sheet c-seyes c-on-ink" role="dialog" aria-modal="true" aria-label="Ajouter"><div id="addBox"></div></div>
   </div>
 
-  <!-- quick switcher -->
+  <!-- Rechercher : Ctrl+P, Ctrl+Maj+F, la barre du haut (public/app/switcher.js) -->
   <div id="switcher" class="modal hidden">
-    <div class="modal-box switcher-box">
-      <input id="switcherInput" placeholder="Note, dossier, mail ou commande" aria-label="Rechercher" autocomplete="off">
-      <div id="switcherList" class="switcher-list"></div>
+    <div class="sw-sheet" role="dialog" aria-modal="true" aria-label="Rechercher">
+      <div class="sw-top"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 4.5a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM15 15l5 5"/></svg><input id="switcherInput" type="text" role="combobox" aria-expanded="true" aria-controls="switcherList" aria-autocomplete="list" placeholder="Une note, un mail, un rendez-vous, une commande" aria-label="Rechercher" autocomplete="off" spellcheck="false"><i id="swSpin" class="c-spin hidden"></i><kbd>Échap</kbd></div>
+      <div class="sw-filters" id="swFilters" role="group" aria-label="Filtres"></div>
+      <div class="sw-scroll">
+        <div id="switcherList" role="listbox" aria-label="Résultats"></div>
+        <div id="swMsg"></div>
+        <details id="swTips" class="sw-tips"><summary>Chercher plus précisément</summary><div></div></details>
+      </div>
+      <p id="swSay" class="c-sr" role="status"></p>
     </div>
   </div>
 
@@ -910,7 +908,7 @@
             <li><b>Notes</b> : tes dossiers, ceux que tu as branchés (OneDrive, disques), et ton journal, une note par jour. La corbeille est dans le menu du dossier de notes, en bas à gauche.</li>
             <li><b>Dépenses</b> : celles à envoyer à Mes Dépenses, celles qui reviennent.</li>
             <li><b>Assistant</b> : pose une question à tes notes. Il propose, c'est toi qui valides.</li>
-            <li><b>Rechercher</b>, en haut : une note, un dossier, un mot dans tes textes, et aussi la carte, le terminal, la corbeille. Rien de tapé : tes dernières notes ouvertes.</li>
+            <li><b>Rechercher</b>, en haut : une note, un mail, un rendez-vous, une tâche, un mot dans tes textes, et aussi la carte, le terminal, la corbeille. Rien de tapé : ce que tu as ouvert en dernier.</li>
             <li><b>À valider</b>, en haut à droite : ce qui attend ton oui. Rien ne part avant.</li>
             <li><b>Réglages</b> : tes mails et agendas, tes dossiers, la santé de Cortex, ce PC.</li>
           </ul>
@@ -1003,6 +1001,7 @@
   <script src="/review.js"></script>
   <script src="/query-view.js"></script>
   <script src="/mail-view.js"></script>
+  <script src="/search-view.js"></script>
   <script src="/health-view.js"></script>
   <script src="/sheet-calc.js"></script>
   <script src="/tabs.js"></script>
