@@ -121,11 +121,12 @@
   // ---------- une opération qui n'attend pas de réponse ----------
   /** url : l'adresse de Mes Dépenses ; money : l'onglet « Dépenses » existe ; todo : combien de cartes attendent ; off : l'appli n'est pas branchée ;
    *  phone : le téléphone, où elle ne se branche pas */
-  function seenHtml(r, { url = '', money = false, todo = 0, off = false, phone = false } = {}) {
+  function seenHtml(r, { url = '', money = false, todo = 0, off = false, phone = false, tricount = false } = {}) {
     const see = money ? `<button type="button" class="c-b" data-ac-month="${esc((r.expense?.date || r.date).slice(0, 7))}">Voir dans Dépenses</button>`
       : url ? `<a class="c-b" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${icon('link')}Ouvrir Mes Dépenses</a>` : '';
     const mail = r.mail ? `<button type="button" class="c-b text" data-note="${esc(r.mail.id)}" title="${esc(r.mail.subject)}">Voir le mail</button>` : '';
     const e = r.expense;
+    const tri = tricount && r.state === 'there' && !r.income ? root.CortexTricountAdd.button('bank:' + r.ref) : '';
     const [mark, title, text, act] = {
       there: ['check', r.income ? 'Notée dans tes dépenses' : 'Dans tes dépenses', [r.category && `Catégorie : ${r.category}.`, e?.myShare != null && `Ta part : ${euro(e.myShare)}${e.sharedWith ? `, avec ${e.sharedWith}` : ''}.`, e && e.date !== r.date && `Datée du ${dayFr(e.date)}.`].filter(Boolean).join(' '), see],
       gone: ['warn', 'Retirée de tes dépenses', 'Elle y était, elle n\'y est plus. Supprimée exprès ? Rien à faire.', '<button type="button" class="c-b main" data-ac-do="again">La proposer de nouveau</button>'],
@@ -135,7 +136,7 @@
     }[r.state] || ['clock', 'Un instant…', '', ''];
     return `<div class="c-card ac-seen" data-ac-seen="${esc(r.ref)}"><span class="c-amount">${esc(signed(r))}</span><div><b class="sp-name">${esc(r.name)}</b><div class="sp-day">${esc([r.memo, dayFr(r.date)].filter(Boolean).join(', '))}</div></div>
       <div class="sp-proof${mark === 'check' ? '' : ' no'}">${icon(mark)}<div><b>${esc(title)}</b>${text ? `<small>${esc(text)}</small>` : ''}</div></div><div data-ac-say role="alert"></div>
-      ${act || mail || todo ? `<div class="ac-acts">${act}${mail}${todo ? `<button type="button" class="c-b text" data-ac-do="back">${todo > 1 ? `Voir les ${todo} qui attendent` : 'Voir celle qui attend'}</button>` : ''}</div>` : ''}</div>`;
+      ${act || mail || todo || tricount ? `<div class="ac-acts">${act}${mail}${tri}${todo ? `<button type="button" class="c-b text" data-ac-do="back">${todo > 1 ? `Voir les ${todo} qui attendent` : 'Voir celle qui attend'}</button>` : ''}</div>` : ''}</div>`;
   }
 
   // ---------- le mois ----------

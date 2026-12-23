@@ -112,7 +112,7 @@ function acList(rows, all, { othersHtml, folds, ignored }) {
   const more = (n) => (n ? `<button type="button" class="c-b sorts-more" data-sp-do="older">Plus anciennes (${n})</button>` : '');
   if (!d.shut && (q || f.mon || f.cat)) return `${total}${html || `<p class="sorts-none">${esc(A.nothing(show, q, f))}</p>`}${f.mon || f.cat ? '' : othersHtml}${more(d.oldRows)}`;
   if (d.shut) return `<div class="c-void">${icon('lock')}<b>Ta banque est verrouillée</b><p>Tape ton mot de passe Cortex pour revoir ton compte.</p><button type="button" class="c-b main" data-sp-do="accounts">Déverrouiller</button></div>${others.length ? acElse(others.length) : ''}`;
-  const top = show === 'all' ? (others.length ? acElse(others.length) : '') + window.CortexBankCards.looseHtml(d, $('#spList')) : '';
+  const top = show === 'all' ? window.CortexTricountAdd.dueHtml(triState.data?.due) + (others.length ? acElse(others.length) : '') + window.CortexBankCards.looseHtml(d, $('#spList')) : '';
   return `${top}${html || `<p class="sorts-none">${esc(A.nothing(show, ''))}</p>`}${more(d.oldRows)}`;
 }
 const acElse = (n) => `<button type="button" class="ac-else" data-sp-tab-go="else"><span class="c-grow">${n > 1 ? `${n} autres dépenses` : 'Une autre dépense'} à regarder, ${n > 1 ? 'vues' : 'vue'} dans Tricount ou tes mails</span>${icon('right')}</button>`;
@@ -152,7 +152,7 @@ function drawSeen() {
   const row = moneyState.look && spendState.tab !== 'again' ? acRows().find((r) => 'b:' + r.ref === moneyState.look) : null;
   if (moneyState.look && !row && bankState.data) moneyState.look = null;
   const { url } = spendState.data?.account || {};
-  const html = row ? window.CortexAccount.seenHtml(row, { url: url || '', money: MONEY.spend.has(), todo: spendWaits().length, off: !spendOn() }) : '';
+  const html = row ? window.CortexAccount.seenHtml(row, { url: url || '', money: MONEY.spend.has(), todo: spendWaits().length, off: !spendOn(), tricount: bankState.data?.tricount }) : '';
   box.classList.toggle('hidden', !row);
   $('#spPile').classList.toggle('hidden', Boolean(row) || spendState.tab === 'again');
   if (box.dataset.was === html) return;

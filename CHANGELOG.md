@@ -5,6 +5,9 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 
 ## [Non publié]
 
+- **Ajouter au Tricount** (écran Argent, PC et téléphone). Depuis une opération de ta banque ou une dépense, Cortex remplit le tricount, le nom, le montant, la date et le partage comme la dernière fois. Tu lis le résumé, tu cliques, la ligne est dans Tricount. Une ligne qui ressemble est montrée d'abord, et « Annuler » retire celle que tu viens d'ajouter. Rien ne part sans ton clic.
+- **À noter dans Tricount** : ce que tu notes chaque mois dans un tricount, que ta banque a débité et qui n'y est pas encore, est proposé en haut de « Mon compte ». « Ignorer » vaut pour ce mois.
+
 ## [1.11.0] - 2026-12-23
 
 - **Argent**, un nouvel écran sur PC et téléphone : ton compte, tes dépenses, tes groupes.

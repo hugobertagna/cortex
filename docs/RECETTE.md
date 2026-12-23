@@ -235,13 +235,22 @@ Ajoute ici, à chaque release, les vérifications à la main des nouveautés (ch
   - couper le réseau du serveur pendant l'envoi, puis réessayer : une seule dépense dans l'appli ;
   - téléphone (iPhone et Android) : photo du ticket à l'appareil photo et depuis la galerie, droite, sans position GPS dans l'appli ; geste Retour : ferme la fenêtre, la saisie revient à la réouverture ;
   - le mail de confirmation du même achat arrive ensuite : pas de nouvelle carte.
-- [ ] **Tricount** (le vrai, avec un tricount d'essai d'abord ; API non officielle, lecture seule) :
+- [ ] **Tricount** (le vrai, avec un tricount d'essai d'abord ; API non officielle) :
   - Réglages → Mes Dépenses, Tricount : coller le lien, choisir son nom ; écran Dépenses : une dépense payée par toi a le total et ta part justes, au bon jour (une dépense de fin de soirée aussi) ;
   - une dépense payée par un ami : la carte a ta part seule et demande de refuser plus tard le virement ; **Ajouter** : sa note dans Mes Dépenses contient « sans débit bancaire » ; puis importer un relevé qui a un débit du même montant : il n'est pas rapproché de cette dépense (il faut l'import de Mes Dépenses qui reconnaît cette mention) ;
   - un vrai remboursement et une vraie dépense en devise étrangère (jamais vus sur le vrai Tricount) : dans « Remboursements et montants à vérifier », montant vide ;
   - **Ajouter à Mes Dépenses**, changer le montant dans Tricount, **Relire** : la carte ne revient pas, le changement est dit ;
   - dans l'appli Tricount : aucun membre en plus, aucun nom changé, aucune notification ;
   - plus de 7 jours après : **Relire** marche encore (reconnexion).
+- [ ] **Ajouter au Tricount** (dans un tricount d'essai, jamais d'abord dans un vrai groupe) :
+  - Argent, une opération du compte puis une dépense de l'onglet « Dépenses » : **Ajouter au Tricount**, lire le résumé, un clic ; dans l'appli Tricount : une seule ligne, bon nom, montant, jour, payeur, parts ; aucun membre ni nom changé, les autres lignes intactes ;
+  - regarder sur le téléphone d'un autre membre ce qu'il voit (notification, historique) : jamais mesuré ;
+  - la même dépense une seconde fois : « Déjà dans… » ; une ligne du même montant tapée à la main : « Est-ce la même ? » ;
+  - **Annuler** : la ligne disparaît de l'appli, les autres restent ; changer la ligne dans l'appli puis **Annuler** : refusé ;
+  - couper le Wi-Fi juste après le clic, le remettre, réessayer : une seule ligne ;
+  - un partage inégal (6 € et 3 €) : les parts sont justes dans l'appli ;
+  - une dépense qui revient chaque mois, payée et pas notée : elle est dans « À noter dans Tricount » ; **Ignorer** la retire jusqu'au mois suivant ;
+  - la ligne ajoutée ne revient pas en carte à ajouter dans Mes Dépenses.
 - [ ] **Anciennes copies de Cortex** (Cortex de la VM, vrai OneDrive) :
   - Santé montre « Anciennes copies de Cortex » et leur nombre ; **Ranger** : la ligne disparaît, `.trash/Copies internes de Cortex <date>/` les contient sur le serveur, et `_brain` du PC ne les a plus après la synchro suivante (corbeille de OneDrive) ;
   - la synchro des notes reste verte après, et une journée d'usage PC et serveur ensemble n'ajoute aucun `*.conflict*` ni `*-NOMDUPC*` dans `_brain` ; modifier une note sur le PC : son historique se lit des deux côtés.

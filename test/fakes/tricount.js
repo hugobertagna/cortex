@@ -36,7 +36,10 @@ function sample() {
 
 // ---------- un faux Tricount : un UUID ne s'enregistre qu'une fois, une session se renouvelle par le jeton d'appareil ----------
 function fake() {
-  const st = { registry: sample(), seen: [], installs: new Map(), session: null, n: 0, override: null };
+  // joined : le tricount est synchronisé ; made : id de création → uuid ; dead : uuid retirés ; lose : 'before' (la demande se
+  // perd), 'after' (elle arrive, la réponse se perd)
+  const st = { registry: sample(), seen: [], installs: new Map(), session: null, n: 0, override: null, joined: false, made: new Map(), dead: new Set(), lose: null };
+  const line = (uuid) => st.registry.all_registry_entry.find((x) => x.RegistryEntry.uuid === uuid);
   const server = http.createServer((req, res) => {
     let body = '';
     req.on('data', (c) => { body += c; });
@@ -58,6 +61,37 @@ function fake() {
         st.installs.set(b.app_installation_uuid, inst);
         st.session = 'SESSION-secret-' + ++st.n;
         return out(200, { Response: [{ Id: { id: 1 } }, { TokenDevice: { token: inst.device } }, { Token: { token: st.session } }, { UserPerson: { id: 42, session_timeout: 604800 } }] });
+      }
+      const write = /^\/v1\/user\/42\/registry(-synchronization|\/7\/registry-entry(?:\/(\d+))?)$/.exec(u.pathname);
+      if (write && ((req.method === 'POST' && !write[2]) || (req.method === 'DELETE' && write[2]))) {
+        if (auth !== st.session) return no(401, 'Insufficient authentication');
+        const b = body ? JSON.parse(body) : {};
+        assert(!/membership_uuid_active|memberships/.test(body), 'rien qui change un membre');
+        if (write[1] === '-synchronization') {
+          assert.deepStrictEqual(b, { all_registry_active: [{ public_identifier_token: LINK }], all_registry_archived: [], all_registry_deleted: [] }, 'ce seul tricount');
+          st.joined = true;
+          return out(200, { Response: [{ RegistrySynchronization: { all_registry_active: [] } }] });
+        }
+        if (!st.joined) return no(404, 'Registry with id 7 not found');
+        const lose = st.lose;
+        st.lose = null;
+        if (lose === 'before') return no(503, 'perdu');
+        let id = Number(write[2]);
+        if (req.method === 'POST') {
+          assert.deepStrictEqual(Object.keys(b).sort(), ['allocations', 'amount', 'category', 'date', 'description', 'membership_uuid_owner', 'status', 'type_transaction', 'uuid']);
+          id = 9000 + ++st.n;
+          if (!line(b.uuid) && !st.dead.has(b.uuid)) { // un uuid connu : le premier contenu reste ; retiré : il ne revient pas
+            const who = (x) => st.registry.memberships.find((m) => m.RegistryMembershipNonUser.uuid === x);
+            st.made.set(id, b.uuid);
+            st.registry.all_registry_entry.push(entry(b.uuid, { id, description: b.description, date: b.date, category: b.category, amount: b.amount, membership_owned: who(b.membership_uuid_owner), allocations: b.allocations.map((a) => [who(a.membership_uuid), a.amount]) }));
+          }
+        } else {
+          const gone = st.made.get(id);
+          assert(gone, 'seulement une ligne créée ici');
+          st.dead.add(gone);
+          st.registry.all_registry_entry = st.registry.all_registry_entry.filter((x) => x.RegistryEntry.uuid !== gone);
+        }
+        return lose ? no(503, 'perdu') : out(200, { Response: [{ Id: { id } }] });
       }
       if (req.method !== 'GET' || u.pathname !== '/v1/user/42/registry') return no(405, 'interdit au faux Tricount');
       if (auth !== st.session) return no(401, 'Insufficient authentication');

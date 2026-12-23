@@ -239,10 +239,11 @@ const posts = (st) => st.seen.filter((s) => s.method === 'POST');
   await bad.add(URL_OK);
   assert.strictEqual(st.installs.size, 2);
 
-  // ---- jamais une écriture : ni en route, ni dans le code ; hôte fixe ----
+  // ---- lire n'écrit jamais, ni ne synchronise ; aucune modification dans le code (l'ajout : test_tricount_write) ; hôte fixe ----
   assert(st.seen.every((s) => (s.method === 'GET' && s.path === '/v1/user/42/registry') || (s.method === 'POST' && s.path === '/v1/session-registry-installation')));
   const src = fs.readFileSync(path.join(repo, 'lib/tricount.js'), 'utf8');
-  assert(!/'(PUT|DELETE|PATCH)'|registry-synchronization['"`]|registry-entry['"`]|console\./.test(src));
+  assert(!/'(PUT|PATCH)'|console\./.test(src));
+  for (const f of ['tricount-cards', 'groups', 'group-links']) assert(!/addEntry|removeEntry/.test(fs.readFileSync(path.join(repo, `lib/${f}.js`), 'utf8')), 'seul lib/tricount-write.js écrit');
   assert.throws(() => new Tricount({ dir, base: 'https://evil.test' }), /adresse/i);
   assert.strictEqual(new Tricount({ dir: path.join(scratch, 'defaut') }).base, 'https://api.tricount.bunq.com');
   server.close();
