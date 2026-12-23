@@ -118,13 +118,14 @@ function showItem(note) {
     const m = note.mail || {};
     $('#docInfo').innerHTML = `<b>Mail</b> · ${esc(m.account || '')}`;
     const att = m.att || [];
-    body.innerHTML = `<article class="mv">${CortexMail.head(m, note.content)}
+    body.innerHTML = `<h1 class="mail-h1">${esc(m.subject || note.title)}</h1><article class="mv">${CortexMail.head(m, note.content)}
       ${att.length ? `<div class="mail-att" aria-label="Pièces jointes">${att.map((a, n) => `<div class="mail-att-row" data-n="${n}">${icon('clip')}<div class="mail-att-text"><b title="${esc(a.name)}">${esc(a.name)}</b><small>${esc(attKind(a))} · ${fmtSize(a.size || 0)}</small></div>
         ${canReadAtt(a) ? '<button type="button" class="btn-ghost small" data-att-read>Lire</button>' : ''}${canKeepAtt(a) ? `<button type="button" class="btn-ghost small" data-att-save>${icon('note')}Ranger dans mes notes</button>` : ''}</div>`).join('')}</div>
       <div class="mail-body mail-att-body hidden" id="attText"></div>` : ''}
       ${CortexMail.body(note.content, { subject: m.subject })}</article>`;
     CortexMail.wire(body, note.content);
     if (att.length) wireAttachments(note);
+    mailShown(note); // its actions and its reply (public/app/mails.js)
   } else {
     const ev = note.event || {};
     $('#docInfo').innerHTML = `<b>Événement</b> · ${esc(ev.calendar || '')}`;

@@ -40,6 +40,8 @@ const skip = (why) => {
       page.on('request', (q) => { if (!q.url().startsWith(srv.url) && !/^(data|blob):/.test(q.url())) errors.push('requête : ' + q.url()); });
       const pend = { total: 6, spending: 2, tricount: 0, mail: 1, agenda: 1, note: 0, task: 1, profile: 1, actions: [{ id: 'a1', chatId: 'c-perdue', type: 'mail', subject: 'Réponse <b>au lycée</b>', to: ['a@exemple.fr'] }] };
       await page.route('**/api/pending*', (r) => r.fulfill({ contentType: 'application/json', body: JSON.stringify(pend) }));
+      // la liste des mails : test_mail_reply l'essaie avec une vraie (fausse) boîte
+      await page.route('**/api/mails*', (r) => r.fulfill({ contentType: 'application/json', body: JSON.stringify({ items: [{ id: item.id, from: 'x@exemple.fr', addr: 'x@exemple.fr', subject: 'Sortie au musée', snippet: 'Rendez-vous à 8 h.', date: item.mail.date, box: 'essai', att: 0 }], boxes: [{ id: 'essai', label: 'Moi', type: 'gmail', reply: true, tidy: true }], next: null }) }));
       await page.goto(srv.url + '/', { waitUntil: 'load' });
       await page.waitForFunction(() => typeof goScreen === 'function' && state.notes.length >= 3);
       const shown = (sel) => page.evaluate((s) => Boolean(document.querySelector(s)?.getClientRects().length), sel);
@@ -77,11 +79,16 @@ const skip = (why) => {
 
       // ---- Mails : la liste des mails seulement, puis un mail, et chacun son onglet ----
       await page.click('#actMails');
-      await wait(async () => (await page.$$('#searchResults .result')).length === 1, 'le mail listé');
-      assert.deepStrictEqual([await at(), await focus(), await page.textContent('#searchTitle'), await shown('#sideTabs'), await shown('#searchMails')], [{ screen: 'mails', main: 'void' }, 'searchTitle', 'Mails', false, false]);
-      await page.click('#searchResults .result');
+      await wait(async () => (await page.$$('#mlList .ml')).length === 1, 'le mail listé');
+      assert.deepStrictEqual([await at(), await focus(), await page.textContent('#mailsTitle'), await shown('#sideTabs'), await shown('#viewSearch')], [{ screen: 'mails', main: 'void' }, 'mailsTitle', 'Mails', false, false]);
+      await page.click('#mlList .ml');
       await wait(async () => (await at()).main === 'note', 'le mail ouvert');
-      assert.deepStrictEqual([await lit(), await page.evaluate(() => filters.mails)], [['actMails'], true]);
+      assert.deepStrictEqual([await lit(), await shown('#mlList')], [['actMails'], true]);
+      // chercher dans les mails, puis revenir à la liste
+      await page.click('#viewMails [data-ml="find"]');
+      assert.deepStrictEqual([await page.evaluate(() => filters.mails), await shown('#mlBack'), await page.textContent('#searchTitle')], [true, true, 'Chercher un mail']);
+      await page.click('#mlBack');
+      assert.deepStrictEqual([await page.evaluate(() => filters.mails), await shown('#mlList'), await focus()], [false, true, 'mailsTitle']);
       await page.click('#actNotes');
       await wait(() => page.evaluate(() => state.current?.id === 'Alpha'), 'la dernière note, pas le mail');
       assert.deepStrictEqual([await shown('#tree'), await page.evaluate(() => filters.mails)], [true, false]);

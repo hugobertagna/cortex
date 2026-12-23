@@ -34,16 +34,18 @@ function syncScreen(v) {
   const name = v === 'empty' ? 'today' : v === 'note' && isMail(state.current?.id) ? 'mails' : 'notes';
   markScreen(name);
   if (v === 'note' && state.current) screenState.last[name] = state.current.id;
-  if (name === 'mails') { if (screenState.side !== 'search') listMails(); } else if (name === 'notes' && screenState.side === 'search' && filters.mails) sideView('files');
+  if (name === 'mails') { if (!['search', 'mails'].includes(screenState.side)) sideView('mails'); } else if (name === 'notes' && screenState.side === 'mails') sideView(store.get('view', 'files'));
 }
 
-// ---------- la colonne de gauche : dossiers, journal, ou les résultats d'une recherche ----------
+// ---------- la colonne de gauche : dossiers, journal, les mails (public/app/mails.js), ou les résultats d'une recherche ----------
 function sideView(v, { focus = true } = {}) {
   screenState.side = v;
-  if (v !== 'search') { filters.mails = false; store.set('view', v); }
+  if (v !== 'search') filters.mails = false;
+  if (v === 'files' || v === 'journal') store.set('view', v);
   $('#viewFiles').classList.toggle('hidden', v !== 'files');
   $('#viewSearch').classList.toggle('hidden', v !== 'search');
   $('#viewJournal').classList.toggle('hidden', v !== 'journal');
+  $('#viewMails').classList.toggle('hidden', v !== 'mails');
   $$('#sideTabs [data-side]').forEach((b) => { // pendant une recherche aucun n'est choisi : les deux y ramènent
     b.setAttribute('aria-selected', String(b.dataset.side === v));
     b.tabIndex = b.dataset.side === (v === 'journal' ? 'journal' : 'files') ? 0 : -1;
@@ -61,14 +63,6 @@ $('#sideTabs').addEventListener('keydown', (e) => {
   sideView(b.dataset.side);
   b.focus();
 });
-// les mails : la recherche, filtrée sur eux. Rien de tapé : les derniers
-function listMails() {
-  if (sense.on) { sense.on = false; store.set('searchSense', false); }
-  filters.mails = true;
-  $('#search').value = '';
-  sideView('search', { focus: false });
-  runSearch();
-}
 
 // ---------- les écrans ----------
 // ce qui était ouvert en dernier dans cet écran : gardé même si son onglet d'aperçu a été remplacé par l'autre écran
@@ -112,15 +106,14 @@ function drawVoid() {
   const mails = screenState.name === 'mails';
   const mine = state.notes.some((n) => isLocalId(n.id) && !n.id.startsWith('_'));
   const [head, text, acts] = mails
-    ? hasBox() ? ['Mails', 'Choisis un mail dans la liste, ou cherche un mot, un nom, une adresse.', '']
-      : ['Aucune boîte branchée', 'Branche ta boîte Gmail ou Outlook pour lire tes mails ici.', '<button type="button" class="c-b main" data-void="accounts">Brancher une boîte</button>']
+    ? ['Mails', 'Un mail choisi dans la liste s\'ouvre ici.', '']
     : [mine ? 'Notes' : 'Pas encore de note', mine ? 'Choisis une note dans la liste, ou commence ici.' : 'Écris la première, ou branche un dossier que tu as déjà.',
       '<button type="button" class="c-b main" data-void="new">Nouvelle note</button><button type="button" class="c-b" data-void="daily">Journal du jour</button>'];
   $('#voidView').innerHTML = `${icon(mails ? 'mail' : 'note')}<b>${head}</b><p>${text}</p>${acts ? `<div class="c-row">${acts}</div>` : ''}`;
 }
 $('#voidView').addEventListener('click', (e) => {
   const v = e.target.closest('[data-void]')?.dataset.void;
-  if (v === 'new') openNewModal(); else if (v === 'daily') openDaily(); else if (v === 'accounts') openAccounts();
+  if (v === 'new') openNewModal(); else if (v === 'daily') openDaily();
 });
 
 registerScreen('today', { open: () => goHome(), title: () => '#dashDate' });
@@ -128,23 +121,12 @@ registerScreen('notes', {
   title: () => ({ files: '#spaceTitle', journal: '#journalTitle' }[screenState.side] || '#searchTitle'),
   open({ view } = {}) {
     const from = screenState.name;
-    const side = view || (screenState.side === 'search' ? store.get('view', 'files') : screenState.side);
+    const side = view || (['search', 'mails'].includes(screenState.side) ? store.get('view', 'files') : screenState.side);
     markScreen('notes');
     filters.mails = false;
     sideView(side === 'journal' || side === 'search' ? side : 'files');
     if (from === 'notes') return true;
     return reopen(lastOpen(false), 'notes');
-  },
-});
-registerScreen('mails', {
-  title: () => '#searchTitle',
-  open({ id } = {}) {
-    const from = screenState.name;
-    markScreen('mails');
-    if (from !== 'mails' || !filters.mails) listMails();
-    if (id) return openNote(id);
-    if (from === 'mails') return true;
-    return reopen(lastOpen(true), 'mails');
   },
 });
 registerScreen('spend', {

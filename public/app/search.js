@@ -17,7 +17,7 @@ const filters = { mails: false, recent: false };
 function renderFilters() {
   $('#searchMails').setAttribute('aria-pressed', String(filters.mails));
   $('#searchRecent').setAttribute('aria-pressed', String(filters.recent));
-  $('#searchTitle').textContent = screenState.name === 'mails' ? 'Mails' : 'Chercher dans le texte';
+  $('#searchTitle').textContent = filters.mails ? 'Chercher un mail' : 'Chercher dans le texte';
 }
 for (const [sel, key] of [['#searchMails', 'mails'], ['#searchRecent', 'recent']]) {
   $(sel).addEventListener('click', () => {
@@ -35,7 +35,7 @@ $('#searchScope').addEventListener('click', (e) => { if (e.target.closest('#sear
 // ---------- search by meaning (local model, off until turned on) ----------
 const sense = { on: store.get('searchSense', false), status: null };
 async function senseStatus() { sense.status = await api('/api/semantic/status').catch(() => null); return sense.status; }
-function renderSenseBtn() { $('#searchSense').setAttribute('aria-pressed', String(sense.on)); $('#search').placeholder = screenState.name === 'mails' ? 'Chercher un mail' : sense.on ? 'Décris ce que tu cherches…' : 'Mots, "phrase", #tag, dossier:…'; }
+function renderSenseBtn() { $('#searchSense').setAttribute('aria-pressed', String(sense.on)); $('#search').placeholder = filters.mails ? 'Un mot, un nom, une adresse' : sense.on ? 'Décris ce que tu cherches…' : 'Mots, "phrase", #tag, dossier:…'; }
 $('#searchSense').addEventListener('click', async () => {
   sense.on = !sense.on; store.set('searchSense', sense.on); renderSenseBtn();
   if (sense.on) { filters.mails = false; filters.recent = false; renderFilters(); }

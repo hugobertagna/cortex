@@ -16,3 +16,51 @@
 .mail-att-body { padding: 12px 14px; margin-bottom: 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg2); max-height: 60vh; overflow: auto; }
 .mail-att-title { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; white-space: normal; }
 .mail-att-title b { flex: 1; min-width: 0; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---------- l'écran Mails (public/app/mails.js) : la liste, le mail, sa réponse ---------- */
+@media (min-width: 1000px) { .layout[data-screen="mails"] { --side: 372px; } }
+@media (min-width: 761px) and (max-width: 999px) { .layout[data-screen="mails"] { --side: 250px; } #viewMails { --gut: 54px; } #viewMails .c-ln { column-gap: 22px; } }
+#viewMails h2 { margin: 0; font-size: 17px; font-weight: 680; } #mailsTitle:focus { outline-offset: 2px; }
+#viewMails .c-th { flex: none; } :is(#viewMails .c-th, .mail-acts, .mr-ft) .c-ib .i { width: 18px; height: 18px; } #viewMails h2 { flex: 1 0 auto; } #mlBox { min-width: 0; } #mlBox[hidden] { display: none; }
+#mlSay:not(:empty) { display: grid; gap: 8px; padding: 2px 12px 8px; } #mlSay .c-say { flex-wrap: wrap; } #mlSay .c-grow { min-width: 160px; } #mlSay .c-b { min-height: 32px; }
+#mlList { position: relative; flex: 1; min-height: 0; overflow-y: auto; padding: 0 6px 12px 0; }
+/* le filet suit toute la liste, pas seulement ce qui se voit */
+#mlList.c-page::before { display: none; } #mlList.c-page { background: linear-gradient(var(--margin), var(--margin)) var(--gut) 0 / 1.5px 100% no-repeat local; }
+#mlList .ml { min-height: 74px; margin-left: 4px; width: calc(100% - 4px); padding-right: 8px; } #mlList .ml.sel { background: var(--sel); }
+#mlList .ml .w { font-size: 13px; margin-left: -4px; } #mlList .ml:focus-visible { outline-offset: -2px; }
+.ml .ml-f { display: flex; align-items: center; gap: 6px; } .ml .ml-f b { font-weight: 650; } .ml .ml-s { display: block; } .ml .ml-clip { flex: none; line-height: 0; color: var(--fg2); } .ml .ml-clip .i { width: 14px; height: 14px; }
+.c-ln.ml.sel .t small { color: var(--fg2); } .ml .ml-d { font-style: normal; font-weight: 600; color: var(--accent); }
+.ml-more { display: flex; margin: 8px auto 0; } .ml-sk { display: grid; gap: 8px; padding: 16px 24px 12px calc(var(--gut) + 14px); } .ml-sk .c-sk:first-child { width: 45%; } .ml-sk .c-sk:last-child { width: 80%; }
+#mlList .c-void { min-height: 60%; } #mlList .c-void .c-b { grid-area: auto; } #mlList .c-void > .i { width: 30px; height: 30px; color: var(--accent); }
+
+/* le mail : dans la tuile, sans la carte qu'il a dans la vue d'à côté */
+.mail-acts { display: none; flex: none; align-items: center; flex-wrap: wrap; gap: 4px; padding: 10px 12px 8px 20px; border-bottom: 1px solid var(--st-line); }
+.layout[data-screen="mails"] .mail-acts { display: flex; } .mail-acts .c-b { padding: 0 11px; } .mail-acts [hidden], .mail-acts [data-ma="back"] { display: none; }
+.layout[data-screen="mails"] #noteView :is(.note-head, .pdf-bar) { display: none; } .layout[data-screen="mails"] #docPane { border-top: 0; }
+.layout[data-screen="mails"] #docBody { padding: 8px 28px 32px; } #docBody:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: var(--r-in); }
+.mail-h1 { max-width: 760px; margin: 14px 0 16px; font-size: 23px; line-height: 1.25; font-weight: 680; letter-spacing: -.01em; overflow-wrap: anywhere; text-wrap: balance; }
+#docBody .mv { max-width: 760px; padding: 0; border: 0; border-radius: 0; background: none; } #docBody .mv .mv-body { line-height: 1.6; }
+#mailFound, #mailReply { max-width: 760px; } #mailFound:not(:empty) { display: grid; gap: 8px; margin-top: 18px; } #mailFound .c-say { align-items: center; flex-wrap: wrap; } #mailFound .c-grow { min-width: 200px; } #mailFound .c-b { min-height: 32px; }
+#mailReply:not(:empty) { margin-top: 20px; }
+
+/* la réponse */
+.mr { container-type: inline-size; border: 1.5px solid var(--accent); border-radius: var(--r-card); background: var(--bg); }
+.mr [hidden] { display: none; }
+.mr-hd { display: flex; align-items: center; gap: 8px; padding: 6px 6px 0 16px; font-size: 13.5px; color: var(--fg2); } .mr-hd .c-b { min-height: 32px; }
+.mr-fields { display: grid; gap: 10px; padding: 6px 16px 12px; }
+.mr #mrText { display: block; width: 100%; min-height: 128px; max-height: 60vh; field-sizing: content; resize: vertical; padding: 10px 16px; border: 0; background: none; color: var(--fg); font: inherit; font-size: 15px; line-height: 1.6; } .mr #mrText::placeholder { color: var(--muted); opacity: 1; }
+.mr #mrText:focus-visible { outline: 2px solid var(--accent); outline-offset: -5px; border-radius: var(--r-ctl); } .mr :is(input, textarea):read-only { color: var(--fg2); }
+.mr-files { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 16px 8px; } .mr-files:empty { display: none; } .mr-files .c-fact { padding-right: 4px; } .mr-files small { color: var(--fg2); }
+.mr-x { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: var(--r-in); background: none; color: var(--fg2); } .mr-x:hover { background: var(--hover); color: var(--fg); }
+.mr-hint { padding: 4px 0; font-size: 12.5px; color: var(--fg2); }
+.mr-pick { display: grid; gap: 4px; padding: 0 16px 10px; } #mrPickList { display: grid; } #mrPickList .c-b { justify-content: flex-start; min-width: 0; min-height: 34px; font-weight: 500; }
+.mr-help { display: flex; align-items: center; gap: 8px; margin: 0 10px; padding: 6px 6px 6px 12px; border-radius: var(--r-ctl); background: var(--st-well); } .mr-help > .i { flex: none; width: 18px; height: 18px; color: var(--accent); } .mr-help .c-in { min-width: 0; } .mr-help .c-b { background: var(--st-tile); } .mr-help .c-b:hover { background: var(--sel); }
+.mr #mrBack { margin: 4px 10px 0; min-height: 32px; }
+.mr-new { display: flex; gap: 10px; align-items: flex-start; margin: 10px 16px 0; font-size: 13.5px; line-height: 20px; overflow-wrap: anywhere; cursor: pointer; }
+.mr .c-say { margin: 10px 10px 0; flex-wrap: wrap; }
+.mr-ft { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 10px; } .mr-wait, .mr-wait:hover { cursor: default; background: var(--accent); }
+
+#mailSaid { position: fixed; top: 0; left: 0; }
+#mailUndo { position: fixed; left: calc(var(--rail) + 12px); bottom: 24px; z-index: 45; align-items: center; min-width: 260px; padding: 8px 8px 8px 16px; background: var(--bg2); border: 1px solid var(--line2); color: var(--fg); box-shadow: var(--shadow); } #mailUndo[hidden] { display: none; }
+@media (max-width: 760px) { .mail-acts [data-ma="back"] { display: inline-grid; } .mail-acts { padding-left: 8px; } .layout[data-screen="mails"] #docBody { padding: 8px 16px 24px; } }
+@media (forced-colors: active) { #mlList .ml.sel { outline: 2px solid Highlight; outline-offset: -2px; } .mr-help, #mailUndo { border: 1px solid; } }

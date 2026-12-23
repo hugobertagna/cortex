@@ -92,11 +92,18 @@
       </div>
 
       <div class="view hidden" id="viewSearch">
-        <div class="view-head"><h2 class="view-title" id="searchTitle" tabindex="-1">Chercher dans le texte</h2></div>
+        <div class="view-head"><button type="button" class="head-btn" id="mlBack" title="Revenir à la liste des mails" aria-label="Revenir à la liste des mails"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6 8.5 12l6 6"/></svg></button><h2 class="view-title" id="searchTitle" tabindex="-1">Chercher dans le texte</h2></div>
         <div class="search-wrap"><input id="search" class="search" placeholder="Mots, &quot;phrase&quot;, #tag, dossier:…" autocomplete="off"><button id="searchSense" class="search-sense" title="Chercher par le sens : retrouve une note par son sujet, même avec d'autres mots" aria-pressed="false">≈ Sens</button></div>
         <div class="search-filters" role="group" aria-label="Filtres de la recherche"><button type="button" id="searchMails" title="Chercher seulement dans les mails" aria-pressed="false">Mails</button><button type="button" id="searchRecent" title="Trier par date, le plus récent d'abord" aria-pressed="false">Plus récents d'abord</button></div>
         <div id="searchScope" class="search-scope hidden"></div>
         <div id="searchResults" class="results"></div>
+      </div>
+
+      <!-- les mails (public/app/mails.js) -->
+      <div class="view hidden" id="viewMails">
+        <div class="c-th"><h2 id="mailsTitle" class="c-grow" tabindex="-1">Mails</h2><button type="button" class="c-chip" id="mlBox" aria-haspopup="menu" aria-expanded="false" hidden><span class="c-cut">Toutes les boîtes</span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 9.5 12 15l5.5-5.5"/></svg></button><button type="button" class="c-ib" data-ml="find" title="Chercher un mail" aria-label="Chercher un mail"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 10.500a5.500 5.500 0 1 0 11 0a5.500 5.500 0 1 0-11 0M14.700 14.700 19.500 19.500"/></svg></button></div>
+        <div id="mlSay"></div>
+        <div id="mlList" role="group" aria-label="Tes mails : flèches pour passer de l'un à l'autre, Entrée ouvre, R répond, E archive"></div>
       </div>
 
       <div class="view hidden" id="viewJournal">
@@ -170,6 +177,16 @@
             <button id="btnPrint" class="icon-btn small" title="Exporter en PDF" aria-label="Exporter en PDF"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/></svg></button>
             <button id="btnDelete" class="icon-btn small danger" title="Supprimer (la note va dans la corbeille)" aria-label="Supprimer la note"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 7h15M9.5 7V5.2a1.2 1.2 0 0 1 1.2-1.2h2.6a1.2 1.2 0 0 1 1.2 1.2V7M6.5 7l.8 11.1a1.6 1.6 0 0 0 1.6 1.4h6.2a1.6 1.6 0 0 0 1.6-1.4L17.5 7M10 11v5M14 11v5"/></svg></button>
           </div>
+        </div>
+        <!-- un mail ouvert : ses gestes (public/app/mails.js) -->
+        <div class="mail-acts" id="mailActs" role="group" aria-label="Ce mail">
+          <button type="button" class="c-ib" data-ma="back" aria-label="Revenir à la liste"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6 8.5 12l6 6"/></svg></button>
+          <button type="button" class="c-b main" data-ma="reply" title="Répondre (R)" aria-keyshortcuts="R">Répondre</button>
+          <button type="button" class="c-b text" data-ma="archive" title="Archiver (E)" aria-keyshortcuts="E">Archiver</button>
+          <button type="button" class="c-b text" data-ma="task" title="En faire une tâche (T)" aria-keyshortcuts="T">En faire une tâche</button>
+          <button type="button" class="c-b text" data-ma="ask" title="Demander à l'assistant (A)" aria-keyshortcuts="A">Demander</button>
+          <span class="c-grow"></span>
+          <button type="button" class="c-ib" data-ma="more" aria-haspopup="menu" aria-expanded="false" title="Autres gestes" aria-label="Autres gestes sur ce mail"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.500 12h.01M12 12h.01M18.500 12h.01" stroke-width="2.6"/></svg></button>
         </div>
         <div class="toolbar hidden" id="toolbar">
           <button data-fmt="h2" title="Titre">H</button>
@@ -1026,6 +1043,8 @@
   <div id="autocomplete" class="autocomplete hidden"></div>
   <div id="ctxMenu" class="ctx hidden"></div>
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+  <div id="mailUndo" class="c-say" hidden><span id="mailUndoText" class="c-grow" role="status"></span><button type="button" class="c-b">Annuler</button></div>
+  <div id="mailSaid" class="c-sr" role="status"></div>
 
   <script src="/vendor/marked.js"></script>
   <script src="/vendor/purify.js"></script>
@@ -1099,6 +1118,7 @@
   <script src="/app/spending.js"></script>
   <script src="/app/tricount.js"></script>
   <script src="/app/screens.js"></script>
+  <script src="/app/mails.js"></script>
   <script src="/app/boot.js"></script>
   <script src="/office-edit.js"></script>
   <script src="/sheet-grid.js"></script>
