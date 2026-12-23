@@ -209,7 +209,7 @@ const skip = (why) => {
       await page.locator('.mv-raw summary').click();
       await page.waitForFunction(() => document.querySelector('.mv-raw pre').textContent.includes('[Voir en ligne](https://manage'));
       if (!phone) {
-        assert.ok(await page.locator('#docAsk').isVisible(), '« Demander à Claude »');
+        assert.ok(await page.locator('#mailActs [data-ma="ask"]').isVisible(), '« Demander »');
         assert.strictEqual(await page.locator('.mv [data-att-read], .mv [data-att-save]').count(), 2);
         await page.evaluate((id) => openSide(id), ids.reply);
         assert.strictEqual(await page.evaluate(() => document.querySelector('#preview').innerHTML), '', 'un mail n\'est pas lu comme une note, même caché');

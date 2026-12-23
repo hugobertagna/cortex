@@ -494,7 +494,7 @@ function renderHealth() {
   const list = CortexErrors.troubles(accState.list);
   alertState.accounts = list.length;
   markSettings(); // public/app/screens.js
-  if (screenState.name === 'mails') { drawVoid(); if (!$('#search').value.trim()) runSearch(); } // a box just plugged in, its first mails
+  mailsChanged(); // public/app/mails.js: a box just plugged in, its first mails
   window.Dashboard?.health(list);
 }
 // Google or Microsoft ended Cortex's access: the same sign-in again, in the Accounts window

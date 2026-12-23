@@ -347,6 +347,7 @@ function mailWhen(c) {
 }
 function renderMailCards() {
   renderSort();
+  mailFound(); // the line under the mail itself (public/app/mails.js)
   const box = $('#aiMailSugg');
   const list = mailCards.pending;
   box.classList.toggle('hidden', !list.length);
