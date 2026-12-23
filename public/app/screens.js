@@ -8,7 +8,8 @@
 'use strict';
 const screens = {};
 const screenState = { name: 'today', side: 'files', last: { notes: null, mails: null } }; // last : ce qui y était ouvert
-const RAIL = { today: '#actHome', mails: '#actMails', notes: '#actNotes' };
+const RAIL = { today: '#actHome', mails: '#actMails', notes: '#actNotes', spend: '#actSpend', pending: '#btnPending' };
+const FULL = ['spend', 'pending']; // sur toute la largeur, sans note ouverte : leur liste et leur pile
 function registerScreen(name, def) { screens[name] = def; }
 async function goScreen(name, args = {}) {
   const next = screens[name];
@@ -26,32 +27,31 @@ function markScreen(name) {
     $(sel).classList.toggle('active', k === name);
     if (k === name) $(sel).setAttribute('aria-current', 'page'); else $(sel).removeAttribute('aria-current');
   }
+  drawPendingCount(); // « À valider » reste là tant que son écran est ouvert
 }
 const isMail = (id) => typeof id === 'string' && id.startsWith('Mail/'); // lib/items.js
 // appelé par showView : l'écran suit ce qui est au milieu
 function syncScreen(v) {
   if (v === 'void') return; // showVoid a déjà dit lequel
+  if (FULL.includes(v)) return markScreen(v);
   const name = v === 'empty' ? 'today' : v === 'note' && isMail(state.current?.id) ? 'mails' : 'notes';
   markScreen(name);
   if (v === 'note' && state.current) screenState.last[name] = state.current.id;
-  if (name === 'mails') { if (!['search', 'mails'].includes(screenState.side)) sideView('mails'); } else if (name === 'notes' && screenState.side === 'mails') sideView(store.get('view', 'files'));
+  if (name === 'mails') { if (screenState.side !== 'mails') sideView('mails'); } else if (name === 'notes' && screenState.side === 'mails') sideView(store.get('view', 'files'));
 }
 
-// ---------- la colonne de gauche : dossiers, journal, les mails (public/app/mails.js), ou les résultats d'une recherche ----------
-function sideView(v, { focus = true } = {}) {
+// ---------- la colonne de gauche : dossiers, journal, ou les mails (public/app/mails.js) ----------
+function sideView(v) {
   screenState.side = v;
-  if (v !== 'search') filters.mails = false;
   if (v === 'files' || v === 'journal') store.set('view', v);
   $('#viewFiles').classList.toggle('hidden', v !== 'files');
-  $('#viewSearch').classList.toggle('hidden', v !== 'search');
   $('#viewJournal').classList.toggle('hidden', v !== 'journal');
   $('#viewMails').classList.toggle('hidden', v !== 'mails');
-  $$('#sideTabs [data-side]').forEach((b) => { // pendant une recherche aucun n'est choisi : les deux y ramènent
+  $$('#sideTabs [data-side]').forEach((b) => {
     b.setAttribute('aria-selected', String(b.dataset.side === v));
     b.tabIndex = b.dataset.side === (v === 'journal' ? 'journal' : 'files') ? 0 : -1;
   });
   if (v === 'journal') renderJournal();
-  if (v === 'search') { renderSearchScope(); if (focus) setTimeout(() => $('#search').focus(), 0); }
 }
 // une vue de la colonne, demandée d'ailleurs (raccourci, étiquette, dossier trouvé) : l'écran Notes s'ouvre avec elle
 function switchView(v) { return goScreen('notes', { view: v, focus: false }); }
@@ -77,8 +77,8 @@ function lastTab(mail) {
   const mine = (id) => isMail(id) === mail && open.includes(id);
   return state.recent.find(mine) ?? open.findLast(mine) ?? null;
 }
-// rien d'ouvert dans Notes ou Mails : une phrase et par où commencer, à côté de la liste
-async function showVoid(name) {
+// ce qui est au milieu s'en va, enregistré ; les onglets restent
+async function leaveStage() {
   if (state.current) {
     if (!await leaveCurrent()) return false;
     closeDocPreview();
@@ -87,6 +87,53 @@ async function showVoid(name) {
   }
   if (location.hash.replace(/^#\/?/, '')) history.pushState(null, '', '#/');
   tabs.active = null;
+  return true;
+}
+// Dépenses, À valider : un écran entier
+async function showFull(name, title) {
+  if (screenState.name !== name && !await leaveStage()) return false;
+  showView(name);
+  renderTabs();
+  setTitle(title);
+  return true;
+}
+// une liste à gauche d'une pile : ↑ ↓ Début Fin, un seul arrêt de tabulation ; `at` : la clé de la carte à l'écran
+function listStops(box, at) {
+  const rows = $$('[data-k]', box);
+  const focused = rows.find((r) => r === document.activeElement);
+  let stop = focused;
+  for (const r of rows) {
+    const on = r.dataset.k === at;
+    if (on) r.setAttribute('aria-current', 'true'); else r.removeAttribute('aria-current');
+    r.classList.toggle('cur', on);
+    r.tabIndex = -1;
+    if (on && !stop) stop = r;
+  }
+  if (stop || rows[0]) (stop || rows[0]).tabIndex = 0;
+}
+function listKeys(box) {
+  box.addEventListener('keydown', (e) => {
+    const row = e.target.closest('[data-k]');
+    if (!row || e.ctrlKey || e.metaKey || e.altKey || !['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
+    e.preventDefault();
+    const rows = $$('[data-k]', box);
+    const i = rows.indexOf(row);
+    const to = rows[{ ArrowDown: Math.min(i + 1, rows.length - 1), ArrowUp: Math.max(i - 1, 0), Home: 0, End: rows.length - 1 }[e.key]];
+    row.tabIndex = -1; to.tabIndex = 0; to.focus();
+  });
+}
+// redessinée : le focus reste sur sa ligne
+function paintList(box, html, at) {
+  if (box.drawnHtml === html) { listStops(box, at); return; } // rien de neuf : un clic en cours n'est pas perdu
+  box.drawnHtml = html;
+  const k = box.contains(document.activeElement) ? document.activeElement.dataset.k ?? '' : null;
+  box.innerHTML = html;
+  if (k !== null) ($$('[data-k]', box).find((r) => r.dataset.k === k) || $$('[data-k]', box).find((r) => r.dataset.k === at) || $('button', box))?.focus({ preventScroll: true });
+  listStops(box, at);
+}
+// rien d'ouvert dans Notes ou Mails : une phrase et par où commencer, à côté de la liste
+async function showVoid(name) {
+  if (!await leaveStage()) return false;
   screenState.last[name] = null;
   markScreen(name);
   drawVoid();
@@ -118,29 +165,19 @@ $('#voidView').addEventListener('click', (e) => {
 
 registerScreen('today', { open: () => goHome(), title: () => '#dashDate' });
 registerScreen('notes', {
-  title: () => ({ files: '#spaceTitle', journal: '#journalTitle' }[screenState.side] || '#searchTitle'),
+  title: () => (screenState.side === 'journal' ? '#journalTitle' : '#spaceTitle'),
   open({ view } = {}) {
     const from = screenState.name;
-    const side = view || (['search', 'mails'].includes(screenState.side) ? store.get('view', 'files') : screenState.side);
+    const side = view || (screenState.side === 'mails' ? store.get('view', 'files') : screenState.side);
     markScreen('notes');
-    filters.mails = false;
-    sideView(side === 'journal' || side === 'search' ? side : 'files');
+    sideView(side === 'journal' ? side : 'files');
     if (from === 'notes') return true;
     return reopen(lastOpen(false), 'notes');
   },
 });
-registerScreen('spend', {
-  over: true,
-  open() {
-    $('#dashMoneyModal').classList.remove('hidden');
-    $('#dashMoneyModal [data-close]').focus();
-    spendingBlock();
-    tricountBlock();
-  },
-});
 registerScreen('add', { over: true, open: ({ kind, text } = {}) => openAdd(kind, text) });
 registerScreen('assistant', { over: true, open: () => { setPanel(true); return setRightTab('ai'); } });
-for (const [name, sel] of [...Object.entries(RAIL), ['spend', '#actSpend'], ['add', '#actAdd']]) $(sel).addEventListener('click', () => goScreen(name));
+for (const [name, sel] of [...Object.entries(RAIL), ['add', '#actAdd']]) $(sel).addEventListener('click', () => goScreen(name));
 
 // ---------- le panneau de droite : l'assistant (rpTab « ai »), ou les liens de la note ----------
 // Sous 1600 px l'assistant passe par-dessus la page ; les liens, sous 1100 (les mêmes seuils que frame.css).
@@ -177,7 +214,7 @@ $('#rightPanel').addEventListener('keydown', (e) => {
   closePanel();
 });
 
-// ---------- un menu sous un bouton du cadre (À valider, Réglages) ----------
+// ---------- un menu sous un bouton du cadre (Réglages, les boîtes) ----------
 const menuState = { of: null, run: [], pressed: false };
 // items : [{ icon, label, sub, count, alert, danger, run }] ; at : { x, y }, le menu d'un clic droit (showCtx d'explorer.js)
 function openFrameMenu(anchor, label, items, at = null) {
@@ -218,7 +255,7 @@ $('#frameMenu').addEventListener('keydown', (e) => {
   if (j !== undefined) { e.preventDefault(); all[j].focus(); } else if (e.key === 'Tab') $('#frameMenu').hidePopover();
 });
 
-// ---------- À valider : ce qui attend un oui (GET /api/pending), et où il se donne ----------
+// ---------- À valider : combien attendent un oui (GET /api/pending) ; l'écran est dans public/app/pending.js ----------
 const pendState = { data: null, seq: 0, timer: null };
 function pendingChanged(wait = 1200) { clearTimeout(pendState.timer); pendState.timer = setTimeout(readPending, wait); }
 async function readPending() {
@@ -227,35 +264,14 @@ async function readPending() {
   try { d = await api('/api/pending?cards=1'); } catch { return; } // l'ancien compte reste
   if (seq !== pendState.seq) return;
   pendState.data = d;
-  const b = $('#btnPending');
-  b.classList.toggle('hidden', !d.total);
-  $('#pendingN').textContent = d.total;
-  b.setAttribute('aria-label', `À valider : ${d.total}`);
-  if ($('#frameMenu').matches(':popover-open') && menuState.of === b) { if (d.total) pendingMenu(); else $('#frameMenu').hidePopover(); }
+  drawPendingCount();
+  drawPending();
 }
-const PEND_KIND = { mail: ['mail', 'Mail préparé'], mail_tidy: ['archive', 'Rangement de ta boîte'], event: ['cal', 'Rendez-vous à ajouter'], event_update: ['cal', 'Rendez-vous à modifier'], event_delete: ['cal', 'Rendez-vous à supprimer'], note: ['note', 'Note à enregistrer'] };
-function pendingMenu() {
-  const d = pendState.data;
-  if (!d) return;
-  const n = (k, one, many) => `${k} ${k > 1 ? many : one}`;
-  const cards = d.actions || [];
-  const agenda = d.agenda - cards.filter((a) => a.type.startsWith('event')).length;
-  const found = d.task + Math.max(0, agenda);
-  const money = (d.spending || 0) + (d.tricount || 0);
-  openFrameMenu($('#btnPending'), 'À valider', [
-    money && { icon: 'coin', label: n(money, 'dépense', 'dépenses'), sub: 'Trouvées dans tes mails et Tricount', run: () => goScreen('spend') },
-    ...cards.map((a) => ({ icon: PEND_KIND[a.type][0], label: a.subject || a.title || a.current?.title || PEND_KIND[a.type][1], sub: `${PEND_KIND[a.type][1]} par l'assistant`, run: () => showCard(a) })),
-    found && { icon: 'cal', label: n(found, 'chose trouvée dans tes mails', 'choses trouvées dans tes mails'), sub: 'Rendez-vous et tâches', run: () => showInPanel('#aiMailSugg') },
-    d.profile && { icon: 'user', label: n(d.profile, 'chose à retenir sur toi', 'choses à retenir sur toi'), sub: 'Pour ton profil', run: () => showInPanel('#aiProfileSugg') },
-  ].filter(Boolean));
-}
-menuButton('#btnPending', () => { pendingMenu(); pendingChanged(0); });
-async function showInPanel(sel) {
-  await goScreen('assistant');
-  closeChats();
-  const box = $(sel);
-  box.scrollIntoView({ block: 'nearest' });
-  box.querySelector('button')?.focus();
+function drawPendingCount() {
+  const n = pendState.data?.total || 0;
+  $('#btnPending').classList.toggle('hidden', !n && screenState.name !== 'pending');
+  $('#pendingN').textContent = n || '';
+  $('#btnPending').setAttribute('aria-label', `À valider : ${n}`);
 }
 // une carte de l'assistant : sa conversation. Si elle n'est plus gardée, la carte seule, dans une conversation du même nom
 async function showCard(a) {

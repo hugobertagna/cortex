@@ -11,7 +11,7 @@ const moreMail = $('#moreMail');
 const boxBox = $('#boxBox');
 const MI = window.CortexIcons.icon;
 const WAIT = 5000; // le temps d'annuler
-const ml = { items: [], boxes: [], next: null, box: '', q: '', found: null, seq: 0, more: false, error: '', loaded: false, at: null };
+const ml = { items: [], boxes: [], next: null, box: '', seq: 0, more: false, error: '', loaded: false, at: null };
 const mailHidden = new Set(); // archivés ou jetés d'ici : partis de la liste, avant même la réponse de la boîte
 const cur = { id: null, n: null, row: null, seq: 0 }; // le mail ouvert
 
@@ -41,14 +41,14 @@ async function mailPost(url, body, opts) {
 const mailSay = (title, text, more = '', bad = true) => `<div class="c-say${bad ? ' bad' : ''}">${MI('warn')}<div class="c-grow"><b>${esc(title)}</b> ${esc(text)}${more}</div></div>`;
 const mailVoid = (title, text) => `<div class="c-void"><b>${esc(title)}</b><p>${esc(text)}</p></div>`;
 const SKELETON = `<div class="c-page" aria-label="Chargement…">${'<div class="c-ln"><span class="w"></span><span class="t"><i class="c-sk"></i><i class="c-sk"></i></span></div>'.repeat(7)}</div>`;
-function mailRow(it, found) {
+function mailRow(it) {
   const { text } = mailWhen(it.date);
-  return `<button type="button" class="c-ln ml" data-mid="${esc(it.id)}" tabindex="-1"><span class="w">${esc(text)}</span><span class="t"><b><span class="c-cut">${esc(found ? it.subject : whoOf(it.from))}</span>${it.att ? MI('clip') : ''}</b>`
-    + `${found ? '' : `<span class="c-cut">${esc(it.subject)}</span>`}<small class="${found ? 'found' : 'c-cut'}">${found ? it.hits.slice(0, 2).map(hiHtml).join(' ') : esc(it.snippet)}</small></span></button>`;
+  return `<button type="button" class="c-ln ml" data-mid="${esc(it.id)}" tabindex="-1"><span class="w">${esc(text)}</span><span class="t"><b><span class="c-cut">${esc(whoOf(it.from))}</span>${it.att ? MI('clip') : ''}</b>`
+    + `<span class="c-cut">${esc(it.subject)}</span><small class="c-cut">${esc(it.snippet)}</small></span></button>`;
 }
-function mailRows(items, found) {
+function mailRows(items) {
   let group = '';
-  return items.map((it) => { const g = mailWhen(it.date).group; const head = g === group ? '' : `<span class="c-sec">${g}</span>`; group = g; return head + mailRow(it, found); }).join('');
+  return items.map((it) => { const g = mailWhen(it.date).group; const head = g === group ? '' : `<span class="c-sec">${g}</span>`; group = g; return head + mailRow(it); }).join('');
 }
 function boxTrouble(b) {
   if (!b.error) return '';
@@ -57,22 +57,20 @@ function boxTrouble(b) {
 }
 function drawMails() {
   const had = document.activeElement?.dataset?.mid;
-  const found = ml.q ? ml.found : null;
-  const items = (ml.q ? found || [] : ml.items).filter((x) => !mailHidden.has(x.id));
+  const items = ml.items.filter((x) => !mailHidden.has(x.id));
   $('#msay').innerHTML = (ml.error ? mailSay('Les mails ne se chargent pas.', ml.error, ' <button type="button" class="c-b" data-mretry>Réessayer</button>') : '')
-    + (ml.q ? '' : ml.boxes.filter((b) => !ml.box || b.id === ml.box).map(boxTrouble).join(''));
-  const kept = ml.q ? [] : keptReplies();
+    + ml.boxes.filter((b) => !ml.box || b.id === ml.box).map(boxTrouble).join('');
+  const kept = keptReplies();
   let html = '';
   if (kept.length) html += '<span class="c-sec">Réponses gardées</span>' + kept.map((r) => `<button type="button" class="c-ln ml kept" data-kept="${esc(r.key)}"><span class="w">${MI('pen')}</span><span class="t"><b><span class="c-cut">${esc(r.fwd ? 'Transfert' : 'À ' + r.name)}</span></b><span class="c-cut">${esc(r.title)}</span><small class="c-cut">${esc(r.body.slice(0, 160))}</small></span></button>`).join('');
-  html += mailRows(items, Boolean(ml.q));
+  html += mailRows(items);
   if (html) html = `<div class="c-page">${html}</div>`;
   if (!items.length && !ml.error) {
-    if (ml.q) html = found ? mailVoid('Aucun mail ne contient ces mots', 'Essaie un autre mot, ou le nom de la personne.') : SKELETON;
-    else if (!ml.loaded) html = SKELETON;
+    if (!ml.loaded) html = SKELETON;
     else if (!ml.boxes.length) html += mailVoid('Aucune boîte branchée', 'Branche Gmail, Outlook ou iCloud depuis ton PC, dans Réglages. Tes mails arriveront ici.');
     else if (!$('#msay').innerHTML) html += ml.boxes.some((b) => b.syncing) ? mailVoid('Cortex lit ta boîte', 'Les premiers mails arrivent dans un instant.') : mailVoid('Rien dans ta boîte de réception', 'Un mail archivé se retrouve par la loupe.');
   }
-  if (!ml.q && ml.next && items.length) html += `<div class="mnext">${ml.more ? '<span class="c-spin"></span>' : '<button type="button" class="c-b" data-mnext>Voir la suite</button>'}</div>`;
+  if (ml.next && items.length) html += `<div class="mnext">${ml.more ? '<span class="c-spin"></span>' : '<button type="button" class="c-b" data-mnext>Voir la suite</button>'}</div>`;
   mlist.innerHTML = html;
   const rows = mailButtons();
   const back = had && rows.find((b) => b.dataset.mid === had);
@@ -102,7 +100,7 @@ async function loadMails() {
   moreMails();
 }
 async function moreMails(asked = false) {
-  if (!ml.next || ml.more || ml.q || mailsEl.hidden) return;
+  if (!ml.next || ml.more || mailsEl.hidden) return;
   if (!asked && mailsEl.scrollHeight - mailsEl.scrollTop - mailsEl.clientHeight > 600) return;
   const { seq } = ml;
   ml.more = true;
@@ -119,38 +117,18 @@ async function moreMails(asked = false) {
   ml.next = r.next; ml.more = false;
   drawMails();
 }
-async function findMails() {
-  const text = $('#mq').value.trim();
-  const seq = ++ml.seq;
-  ml.q = text; ml.found = null; ml.more = false; ml.error = '';
-  if (!text) { drawMails(); loadMails(); return; }
-  drawMails();
-  try {
-    const found = await getJson('/api/search?hits=1&limit=30&type=mail&q=' + encodeURIComponent(text));
-    if (seq !== ml.seq) return;
-    ml.found = found.map((x) => ({ id: x.id, subject: x.title, date: x.mtime, hits: x.hits || [] })).sort((a, b) => b.date - a.date);
-  } catch (e) { if (seq !== ml.seq || e.name === 'AbortError') return; ml.error = said(e).message; }
-  drawMails();
-}
-function searchMails(on = $('#msearch').hidden) {
-  $('#msearch').hidden = !on;
-  $('#find').setAttribute('aria-expanded', String(on));
-  if (on) { mailsEl.scrollTop = 0; $('#mq').focus(); } else if (ml.q) { $('#mq').value = ''; findMails(); }
-}
 registerScreen('mails', {
-  el: mailsEl, title: () => esc(boxOf(ml.box)?.label || 'Mails'), search: () => searchMails(),
-  open: ({ search = false } = {}) => { drawMails(); if (search) searchMails(true); if (!ml.q) loadMails(); },
+  el: mailsEl, title: () => esc(boxOf(ml.box)?.label || 'Mails'), search: () => goScreen('notes', { search: true, kind: 'mails' }), // la recherche de tout Cortex, sur « Mails »
+  open: () => { drawMails(); loadMails(); },
   again: () => { mailsEl.scrollTop = 0; }, close: () => { $('#boxes').hidden = true; },
 });
-$('#mq').addEventListener('input', () => { clearTimeout(ml.timer); ml.timer = setTimeout(findMails, 250); });
-$('#mq').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); clearTimeout(ml.timer); findMails(); $('#mq').blur(); } });
 mailsEl.addEventListener('scroll', () => moreMails(), { passive: true });
 mailsEl.addEventListener('click', (e) => {
   const b = e.target.closest('button');
   if (!b) return;
-  if (b.dataset.mid) { const list = ml.q ? ml.found || [] : ml.items; openMail(b.dataset.mid, list.find((x) => x.id === b.dataset.mid)); }
+  if (b.dataset.mid) openMail(b.dataset.mid, ml.items.find((x) => x.id === b.dataset.mid));
   else if (b.dataset.kept) openKept(b.dataset.kept);
-  else if ('mretry' in b.dataset) { if (ml.q) findMails(); else loadMails(); }
+  else if ('mretry' in b.dataset) loadMails();
   else if ('mnext' in b.dataset) moreMails(true);
 });
 // un seul arrêt de tabulation ; les flèches passent d'un mail à l'autre
@@ -164,7 +142,7 @@ mlist.addEventListener('keydown', (e) => {
 });
 mlist.addEventListener('focusin', (e) => { const b = e.target.closest('.ml'); if (b) { ml.at = b.dataset.mid; for (const x of mailButtons()) x.tabIndex = x === b ? 0 : -1; } });
 // une synchro finie (listen, public/m/review.js) : la liste suit, sans bouger sous le doigt
-function mailsChanged() { clearTimeout(ml.live); ml.live = setTimeout(() => { if (state.view === 'mails' && !ml.q) loadMails(); }, 800); }
+function mailsChanged() { clearTimeout(ml.live); ml.live = setTimeout(() => { if (state.view === 'mails') loadMails(); }, 800); }
 
 // ---------- quelle boîte ----------
 const closeBoxes = () => closePanel('boxes', boxBox);
@@ -254,7 +232,7 @@ $('#mTrashYes').addEventListener('click', () => { const { id } = cur; const titl
 // ---------- archiver, jeter : la ligne part tout de suite ----------
 // Archiver attend 5 s (« Annuler » remet la ligne) ; la page quittée l'envoie avant. La corbeille a été confirmée : elle
 // part sans attendre. Refusé : la ligne revient, avec la cause.
-const waiting = new Map(); // id -> { timer, go }
+const waiting = new Map(); // id -> { timer, go, back }
 const mundo = $('#mundo');
 let mundoId = null;
 function mundoSay(html, { id = null, ms = 0, bad = false } = {}) {
@@ -271,7 +249,7 @@ function mundoClose() {
   const had = mundo.contains(document.activeElement);
   clearTimeout(mundoSay.timer);
   mundo.hidden = true; mundoId = null; $('#mundoText').textContent = '';
-  if (had) (mlist.querySelector('.ml[tabindex="0"]') || $('#title')).focus({ preventScroll: true });
+  if (had) (state.view === 'mails' && mlist.querySelector('.ml[tabindex="0"]') || $('#title')).focus({ preventScroll: true });
 }
 // la ligne retirée : le focus passe à la suivante
 function hideMail(id) {
@@ -283,13 +261,22 @@ function hideMail(id) {
   drawMails();
   if (had) (mlist.querySelector('.ml[tabindex="0"]') || $('#title')).focus({ preventScroll: true });
 }
+// go(opts) part après WAIT, ou tout de suite si la page est quittée ; « Annuler » appelle back() (aussi une tâche supprimée,
+// day-sheet.js)
+function later(id, { html, back, go }) {
+  const run = (opts) => {
+    clearTimeout(waiting.get(id)?.timer);
+    waiting.delete(id);
+    if (mundoId === id) mundoClose();
+    return go(opts);
+  };
+  waiting.set(id, { go: run, back, timer: setTimeout(run, WAIT) });
+  mundoSay(html, { id });
+}
 function tidyLater(id, op, title) {
   if (waiting.has(id)) return;
   hideMail(id);
   const go = async (opts) => {
-    clearTimeout(waiting.get(id)?.timer);
-    waiting.delete(id);
-    if (mundoId === id) mundoClose();
     try { await mailPost('/api/mail/tidy', { id, op }, opts); } catch (e) {
       if (e.data?.gone) return; // plus dans la boîte : la ligne reste partie
       mailHidden.delete(id);
@@ -298,13 +285,11 @@ function tidyLater(id, op, title) {
     }
   };
   if (op === 'trash') { mundoSay(`<b>Mis à la corbeille.</b> ${esc(title)}`, { ms: 4000 }); go(); return; }
-  waiting.set(id, { go, timer: setTimeout(go, WAIT) });
-  mundoSay(`<b>Mail archivé.</b> ${esc(title)}`, { id });
+  later(id, { html: `<b>Mail archivé.</b> ${esc(title)}`, go, back: () => { mailHidden.delete(id); ml.at = id; drawMails(); } });
 }
 $('#mundoBack').addEventListener('click', () => {
-  const id = mundoId;
-  const w = id && waiting.get(id);
-  if (w) { clearTimeout(w.timer); waiting.delete(id); mailHidden.delete(id); ml.at = id; drawMails(); }
+  const w = mundoId && waiting.get(mundoId);
+  if (w) { clearTimeout(w.timer); waiting.delete(mundoId); w.back(); }
   mundoClose();
 });
 const leaving = () => { for (const w of [...waiting.values()]) w.go({ keepalive: true }); replyLeaving(); };

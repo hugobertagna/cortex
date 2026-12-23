@@ -176,6 +176,6 @@ $('#calNext').addEventListener('click', () => calShift(1));
 $('#calToday').addEventListener('click', () => { closeAsk(); const t = new Date(); calState.month = CortexCal.monthOf(t); calState.sel = calState.focus = ymd(t); renderJournal(); $('#calGrid [tabindex="0"]')?.focus(); });
 // the last notes opened: shown by the search when nothing is typed (public/app/switcher.js)
 function renderRecent() {
-  state.recent = state.recent.filter((id) => state.byId.has(id));
+  state.recent = state.recent.filter((id) => state.byId.has(id) || /^(Mail|Agenda|Drive)\//.test(id)); // un mail n'est pas dans la liste des notes
 }
 document.addEventListener('click', (e) => { if (e.target.closest('[data-first-note]')) $('#btnNew').click(); });

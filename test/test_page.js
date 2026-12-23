@@ -5,7 +5,7 @@
 // d'essai : rien ne part sur Internet.
 // Playwright n'est pas une dépendance de Cortex : sans lui ou sans navigateur, la suite est sautée, sauf avec
 // CORTEX_TEST_BROWSER=1 (la CI sur Linux), où c'est un échec.
-/* global document, history, setScope, searchFor, runSearch, state, openNote, getComputedStyle, window, spendState, learnSt:writable, renderLearn -- dans page.evaluate, côté page */
+/* global document, history, searchFor, sw, state, openNote, getComputedStyle, window, spendState, moneyChanged, learnSt:writable, renderLearn -- dans page.evaluate, côté page */
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -132,31 +132,30 @@ const until = async (fn, what, ms = 5000) => {
     assert.ok(await page.evaluate(() => { const d = document.querySelector('.home'); return d.scrollWidth <= d.clientWidth; }), 'pas de débordement à l\'horizontale');
     await page.setViewportSize({ width: 1440, height: 900 });
 
-    // the expenses: « Dépenses » of the bar opens their window; the source of a card opens its mail, and the window closes
-    step = 'fenêtre des dépenses';
+    // the expenses: « Dépenses » of the bar opens their screen; a card opens its mail
+    step = 'écran des dépenses';
     await page.evaluate(() => {
       window.spendingBlock = async () => {}; spendState.seq++; // the real (empty) answer, late, would take the place of this card
       const card = { key: 'k1', mails: ['Alpha'], subject: 'Votre commande', merchant: 'Boutique', date: '2026-12-10', desc: 'Commande', amount: 12, category: '', maybe: [] };
-      document.querySelector('#dashSpend').innerHTML = window.CortexSpending.cardHtml(card, { categories: [], events: [] });
-      document.querySelector('#dashSpendBlock').classList.remove('hidden');
-      spendState.data = { account: { connected: true }, cards: [card], likely: [] };
-      window.Dashboard.moneyChanged();
+      window.testMoney = { account: { connected: true }, cards: [card], likely: [], categories: [], events: [], spent: {} };
+      spendState.data = window.testMoney;
+      moneyChanged();
     });
     const spendAct = () => page.evaluate(() => { const b = document.querySelector('#actSpend'); return [b.getClientRects().length > 0, b.classList.contains('alert')]; });
     assert.deepStrictEqual(await spendAct(), [true, false], '« Dépenses » dans la barre');
     // a key revoked in Mes Dépenses, or no answer: a dot on the button
     for (const d of [{ account: { connected: true, error: 'Mes Dépenses refuse la clé.' }, cards: [], likely: [] }, { account: { connected: true }, cards: [], likely: [], error: 'Mes Dépenses ne répond pas.' }]) {
-      await page.evaluate((x) => { spendState.data = x; window.Dashboard.moneyChanged(); }, d);
+      await page.evaluate((x) => { spendState.data = { categories: [], events: [], ...x }; moneyChanged(); }, d);
       assert.deepStrictEqual(await spendAct(), [true, true], 'un problème de Mes Dépenses se voit dans la barre');
     }
-    await page.evaluate(() => { spendState.data = { account: { connected: true }, cards: [], likely: [] }; window.Dashboard.moneyChanged(); });
+    await page.evaluate(() => { spendState.data = window.testMoney; moneyChanged(); });
     assert.deepStrictEqual(await spendAct(), [true, false]);
     await page.click('#actSpend');
-    await until(() => shown('#dashMoneyModal'), 'la fenêtre des dépenses');
-    assert.strictEqual(await page.evaluate(() => getComputedStyle(document.querySelector('#dashMoneyModal .dash-modal-body h2')).marginTop), '0px', 'les règles de la fenêtre');
-    await page.click('#dashSpend .sp-src');
+    await until(() => shown('#spPile .sp-card'), 'l\'écran des dépenses');
+    assert.strictEqual(await page.evaluate(() => { const d = document.documentElement; return d.scrollWidth - d.clientWidth; }), 0);
+    await page.click('#spPile [data-note]');
     await until(async () => (await current()) === 'Alpha', 'le mail de la carte ouvert');
-    assert.ok(!(await shown('#dashMoneyModal')), 'la fenêtre fermée');
+    assert.ok(!(await shown('#spendView')), 'l\'écran des dépenses quitté');
     await page.keyboard.press('Control+Shift+D');
     await until(() => page.evaluate(() => document.querySelector('#layout')?.dataset.main === 'empty'), 'retour à l\'accueil');
     // « Apprendre de tes dossiers »: its window closes when nothing is left to ask and nothing runs
@@ -251,7 +250,7 @@ const until = async (fn, what, ms = 5000) => {
       events: [ev('l1', 'Maths', 0, '08:00', '09:00', { lesson: true }), ev('l2', 'Anglais', 0, '09:00', '10:00', { lesson: true }), ev('now', 'Cours long', 0, '10:00', '12:00', { location: 'Salle 3' }), ev('next', 'Point <b>gras</b>', 0, '11:15'), ev('soir', LONG, 0, '18:00', '19:00', { location: 'Gymnase' }),
         ev('d1', 'Appel court', 1, '10:00', '10:30'), ev('d2', 'Réunion <b>gras</b>', 1, '10:15', '11:15', { location: 'Salle <i>4</i>' }), ev('d3', LONG, 1, '11:00', '13:00'), { ...ev('v', 'Vacances de Noël - Zone A', 2, '00:00'), allDay: true, vacances: true }],
       tasks: Array.from({ length: 12 }, (_, i) => ({ text: (i % 3 ? 'DM sur les suites ' : LONG + ' ') + i, subject: i % 2 ? 'Maths' : 'Sciences économiques et sociales', note: 'Tâches', noteTitle: 'Tâches', line: 200 + i, raw: '- [ ] x', due: plus(i - 3), done: false, kind: i % 4 ? 'devoir' : 'task' })),
-      exams: [{ key: 'x1', title: 'Contrôle commun de sciences économiques', subject: 'Maths', date: plus(8), countdown: 'dans 8 jours', revisions: [plus(5)], planned: [] }, { key: 'x2', title: 'Oral blanc', subject: 'Français', date: plus(14), countdown: 'dans 14 jours', revisions: [plus(11)], planned: [plus(11)] }],
+      exams: [{ key: 'x1', title: 'Contrôle commun de sciences économiques et sociales sur la mondialisation', subject: 'Maths', date: plus(8), countdown: 'dans 8 jours', revisions: [plus(5)], planned: [] }, { key: 'x2', title: 'Oral blanc', subject: 'Français', date: plus(14), countdown: 'dans 14 jours', revisions: [plus(11)], planned: [plus(11)] }],
       flashcards: { due: 9, fresh: 5, decks: [{ key: 'maths', name: 'Maths', due: 9, fresh: 5, total: 40 }], aside: [] },
       holidays: [{ date: plus(3), name: 'Noël' }], projects: [{ name: 'Permis', note: 'Projets/Delta', done: 3, total: 8, next: { text: 'Déposer le dossier' } }], readLater: [{ id: 'Alpha', title: 'Un article', site: 'exemple.fr', saved: plus(-1) }],
       calendars: 1,
@@ -330,6 +329,15 @@ const until = async (fn, what, ms = 5000) => {
           if (!t.matches('.wd') && (r.bottom > T.bottom + 1 || r.top < T.top - 1) && !e.closest('.t-scroll, .week, .exam')) out.push('sort en bas de ' + n);
           if (e.matches('.c-b')) { const g = document.createRange(); g.selectNodeContents(e); if (new Set([...g.getClientRects()].filter((x) => x.width > 1).map((x) => Math.round(x.top / 8))).size > 1) out.push('sur deux lignes : ' + n); }
         }
+      }
+      // « Prévoir les révisions » : entier, au-dessus des fiches, sous la souris, sans défiler, même sous un titre de deux lignes
+      const plan = document.querySelector('#dashExamPlan');
+      if (plan.getClientRects().length && home.scrollHeight <= home.clientHeight + 1) {
+        const P = plan.getBoundingClientRect(); const F = document.querySelector('#dashCardsBlock').getBoundingClientRect();
+        if (F.height && P.bottom > F.top + 1) out.push('« Prévoir les révisions » passe sous les fiches');
+        const over = document.querySelector('#rightPanel').getBoundingClientRect(); // l'assistant ouvert par-dessus la page
+        const x = P.left + P.width / 2;
+        if (!(over.width && x > over.left)) for (const y of [P.top + 3, P.bottom - 3]) if (document.elementFromPoint(x, y) !== plan) out.push('« Prévoir les révisions » est couvert');
       }
       return [...new Set(out)];
     });
@@ -491,10 +499,11 @@ const until = async (fn, what, ms = 5000) => {
     await page.dblclick('#tabList .tab.active');
 
     step = 'recherche';
+    const ready = () => until(() => page.evaluate(() => !sw.busy), 'la réponse');
     await page.keyboard.press('Control+Shift+F');
-    await page.fill('#search', 'lien');
-    await until(() => page.$$eval('#searchResults .result', (r) => r.length >= 2), 'des résultats');
-    await page.click('#searchResults .result');
+    await page.fill('#switcherInput', 'lien');
+    await ready();
+    await page.click('#switcherList .sw-item:not(.cmd)');
     await until(async () => ['Beta', 'Gamma'].includes(await current()), 'un résultat ouvert');
 
     step = 'recherche dans les mails';
@@ -503,35 +512,24 @@ const until = async (fn, what, ms = 5000) => {
       srv.vault.items.set(m.id, m);
     }
     srv.vault._ver++;
-    const found = () => page.$$eval('#searchResults .result .r-title', (l) => l.map((e) => e.firstChild ? e.textContent.replace(/MAIL$/, '') : ''));
-    const pressed = (sel) => page.getAttribute(sel, 'aria-pressed');
-    await page.fill('#search', '');
-    await page.fill('#search', 'lien');
-    await until(async () => (await found())[0] === 'lien', 'le mail dont l\'objet est la recherche, en premier');
+    const found = () => page.$$eval('#switcherList .sw-item:not(.create) .t b', (l) => l.map((e) => e.textContent.trim()));
+    await page.keyboard.press('Control+p');
+    await page.fill('#switcherInput', 'lien');
+    await ready();
+    assert.strictEqual((await found())[0], 'lien', 'le mail dont l\'objet est la recherche, en premier');
     assert.ok((await found()).includes('Beta'), 'les notes aussi');
-    await page.click('#searchMails');
-    await until(async () => (await found()).length === 3, 'les mails seulement');
-    assert.deepStrictEqual([await pressed('#searchMails'), await pressed('#searchRecent')], ['true', 'false']);
-    await page.click('#searchRecent');
-    await until(async () => (await found()).join('|') === 'lien|Lien du cours|Offre de novembre', 'par date');
-    assert.match(await page.textContent('#searchResults .result .r-where'), /\d/, 'la date du mail');
-    await page.fill('#search', '');
-    await until(async () => (await found()).join('|') === 'lien|Lien du cours|Offre de novembre', 'rien de tapé : les derniers mails');
-    // a folder chosen in the explorer holds no mail: the filter looks everywhere, and says so
-    await page.evaluate(() => setScope('Projets'));
-    await page.fill('#search', 'lien');
-    await until(async () => (await found()).length === 3, 'les mails malgré le dossier choisi');
-    assert.strictEqual(await shown('#searchScope'), false);
-    // the search by meaning has neither filter
-    await page.click('#searchSense');
-    assert.deepStrictEqual([await pressed('#searchMails'), await pressed('#searchRecent'), await pressed('#searchSense')], ['false', 'false', 'true']);
-    await page.click('#searchMails');
-    assert.deepStrictEqual([await pressed('#searchMails'), await pressed('#searchSense')], ['true', 'false']);
-    // a tag clicked in a note is looked for everywhere, not in the mails
-    await page.evaluate(() => { setScope(''); searchFor('#projet'); });
-    await until(async () => (await found()).includes('Delta'), 'l\'étiquette dans les notes');
-    assert.strictEqual(await pressed('#searchMails'), 'false');
-    await page.evaluate(() => { document.querySelector('#search').value = ''; runSearch(); });
+    await page.click('#swFilters [data-k="mails"]');
+    await page.click('#swRecent');
+    await ready();
+    assert.strictEqual((await found()).join('|'), 'lien|Lien du cours|Offre de novembre', 'les mails seulement, par date');
+    await page.fill('#switcherInput', '');
+    await ready();
+    assert.strictEqual((await found()).join('|'), 'lien|Lien du cours|Offre de novembre', 'rien de tapé : les derniers mails');
+    // an étiquette clicked in a note is looked for everywhere
+    await page.evaluate(() => searchFor('#projet'));
+    await ready();
+    assert.ok((await found()).includes('Delta'), 'l\'étiquette dans les notes');
+    await page.keyboard.press('Escape');
 
     step = 'carte';
     await page.click('#sideTabs [data-side="files"]');
@@ -646,10 +644,12 @@ const until = async (fn, what, ms = 5000) => {
     await until(async () => (await view()) === 'notes', 'la vue Notes');
     await m.click('#find');
     await m.fill('#nq', 'lien');
-    await until(() => m.$('#nlist .nitem'), 'des notes trouvées');
-    await m.click('#nlist .nitem');
+    await until(() => m.$('#nfound .nitem mark'), 'des notes trouvées');
+    await m.click('#nfound .nitem[data-nid="Beta"]');
     await until(() => m.isVisible('#nread'), 'une note lue');
     await m.click('#nback');
+    await until(() => m.isVisible('#nfound'), 'la recherche comme avant');
+    await m.click('#nsback');
     await until(() => m.isVisible('#tabs'), 'la liste et les onglets');
     step = 'téléphone : assistant';
     await m.click('#chatTab');

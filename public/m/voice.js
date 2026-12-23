@@ -24,7 +24,7 @@ const talk = window.CortexTalk.voiceTalk({
     $('#vorb').setAttribute('aria-label', trouble ? 'Réessayer' : ORB[p]);
   },
   heard: (text) => { $('#vyou').textContent = text; },
-  answer: (md) => { $('#vbot').innerHTML = render(md); $('#vbot').scrollTop = $('#vbot').scrollHeight; },
+  answer: (md) => { $('#vbot').innerHTML = answerHtml(md); $('#vbot').scrollTop = $('#vbot').scrollHeight; },
   level: (n) => { $('#vorb').style.setProperty('--lvl', n.toFixed(2)); },
   waiting: (n) => { $('#vcardsText').textContent = n > 1 ? `${n} cartes attendent ta validation.` : 'Une carte attend ta validation.'; $('#vcards').hidden = !n; },
   cards: () => state.actions.filter((a) => !a.autoAt).length, // un mail qui part seul n'attend pas ton doigt
@@ -55,6 +55,7 @@ function closeVoice() {
 }
 $('#vorb').addEventListener('click', talk.tap);
 $('#vclose').addEventListener('click', closeVoice);
+$('#vbot').addEventListener('click', (e) => { if (e.target.closest('a.wl')) { closeVoice(); linkTap(e); } });
 $('#vhands').addEventListener('click', () => vHands(!hands));
 $('#vtype').addEventListener('click', () => { closeVoice(); goScreen('chat'); q.focus(); });
 $('#vcardsGo').addEventListener('click', closeVoice);

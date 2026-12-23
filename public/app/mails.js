@@ -32,12 +32,14 @@ function mailBox(id) {
 }
 
 // ---------- la liste ----------
-async function loadMails({ more = false } = {}) {
+// `quiet` : relue sans que l'utilisateur l'ait demandé, une erreur affichée le reste jusqu'au résultat (son bouton ne part pas sous la souris)
+async function loadMails({ more = false, quiet = false } = {}) {
   if (more && (ml.loading || !ml.next)) return;
   const seq = ++ml.seq;
   const keep = more ? ml.items : [];
   const want = more ? 1 : ml.items.length; // relue : autant de lignes qu'à l'écran
-  ml.loading = true; ml.error = null; ml.stale = false;
+  ml.loading = true; ml.stale = false;
+  if (!quiet) ml.error = null;
   if (!ml.items.length) drawMails();
   try {
     let list = [];
@@ -54,7 +56,7 @@ async function loadMails({ more = false } = {}) {
       boxes = r.boxes || [];
     } while (next && list.length < want);
     const seen = new Set(keep.map((x) => x.id));
-    Object.assign(ml, { items: keep.concat(list.filter((x) => !seen.has(x.id))), next, boxes, loaded: true });
+    Object.assign(ml, { items: keep.concat(list.filter((x) => !seen.has(x.id))), next, boxes, loaded: true, error: null });
   } catch (e) {
     if (seq !== ml.seq) return;
     if (e.status === 404 && ml.box) { ml.box = ''; ml.items = []; ml.loading = false; return loadMails(); } // boîte retirée depuis
@@ -70,7 +72,7 @@ function mailsChanged() {
   if (screenState.name !== 'mails') return;
   drawMailSay();
   clearTimeout(ml.timer);
-  ml.timer = setTimeout(() => { if (screenState.name === 'mails') loadMails(); }, 600);
+  ml.timer = setTimeout(() => { if (screenState.name === 'mails') loadMails({ quiet: true }); }, 600);
 }
 function mailWhenShort(d, now) {
   const y = new Date(now); y.setDate(y.getDate() - 1);
@@ -133,8 +135,9 @@ function markMail(focused = null) {
 function drawMailSay() {
   const bad = CortexErrors.troubles(accState.list).filter((t) => ml.boxes.some((b) => b.id === t.id));
   const row = (text, act, label, id = '') => `<div class="c-say bad">${icon('warn')}<div class="c-grow">${text}</div><button type="button" class="c-b" data-ml="${act}" data-id="${esc(id)}">${label}</button></div>`;
-  $('#mlSay').innerHTML = (ml.error ? row(`<b>Liste pas à jour.</b> ${esc(ml.error)}.`, 'retry', 'Réessayer') : '')
+  const html = (ml.error ? row(`<b>Liste pas à jour.</b> ${esc(ml.error)}.`, 'retry', 'Réessayer') : '')
     + bad.map((t) => row(`<b>${esc(t.label)}</b> ${esc(t.text)}`, t.action, { reconnect: 'Reconnecter', renew: 'Réparer', sync: 'Réessayer' }[t.action], t.id)).join('');
+  if (html !== ml.said) $('#mlSay').innerHTML = ml.said = html; // inchangé : rien n'est redessiné, un clic en cours et le focus restent
 }
 $('#viewMails').addEventListener('click', async (e) => {
   const row = e.target.closest('.ml');
@@ -147,13 +150,7 @@ $('#viewMails').addEventListener('click', async (e) => {
   else if (act === 'accounts') openAccounts();
   else if (act === 'reconnect') reconnectAccount(id);
   else if (act === 'renew') renewAccount(id);
-  else if (act === 'sync') { b.disabled = true; api('/api/accounts/sync', { method: 'POST', body: { id } }).catch((err) => { toastError(err); b.disabled = false; }); } else if (act === 'find') {
-    sideView('search');
-    filters.mails = true;
-    if (sense.on) { sense.on = false; store.set('searchSense', false); }
-    $('#search').value = '';
-    runSearch();
-  }
+  else if (act === 'sync') { b.disabled = true; api('/api/accounts/sync', { method: 'POST', body: { id } }).catch(toastError).finally(() => { b.disabled = false; }); } else if (act === 'find') openSwitcher({ kind: 'mails' });
 });
 $('#mlList').addEventListener('dblclick', (e) => { const row = e.target.closest('.ml'); if (row) keepTab(row.dataset.id, { later: true }); });
 $('#mlList').addEventListener('scroll', (e) => { const l = e.target; if (ml.next && l.scrollTop + l.clientHeight > l.scrollHeight - 400) loadMails({ more: true }); });
@@ -171,10 +168,9 @@ menuButton('#mlBox', () => openFrameMenu($('#mlBox'), 'Boîtes', [{ id: '', labe
   icon: b.id === ml.box ? 'check' : 'mail', label: b.user || b.label, sub: b.user && b.label !== b.user ? b.label : '',
   run: () => { ml.box = b.id; ml.items = []; ml.next = null; $('#mlList').scrollTop = 0; loadMails(); $('#mlBox').focus(); },
 }))));
-$('#mlBack').addEventListener('click', () => { sideView('mails'); $('#mailsTitle').focus(); });
 
 registerScreen('mails', {
-  title: () => (screenState.side === 'mails' ? '#mailsTitle' : '#searchTitle'),
+  title: () => '#mailsTitle',
   open({ id } = {}) {
     const from = screenState.name;
     markScreen('mails');
@@ -673,7 +669,7 @@ $('#docBody').addEventListener('input', (e) => {
 $('#docBody').addEventListener('click', (e) => {
   const found = e.target.closest('[data-found]');
   if (found) {
-    if (found.dataset.found === 'see') return showInPanel('#aiMailSugg');
+    if (found.dataset.found === 'see') return goScreen('pending', { key: 'f:' + found.dataset.id });
     found.disabled = true; // la carte de l'assistant (actions.js) l'ajoute, avec son « Annuler »
     return $(`#aiMailSugg [data-mcid="${CSS.escape(found.dataset.id)}"] [data-mact="accept"]`)?.click();
   }

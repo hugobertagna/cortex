@@ -1,6 +1,6 @@
 // Le cadre du PC (public/app/screens.js) dans Chromium : la barre à cinq, les écrans et leur focus, « À valider » et
 // Réglages (chaque ligne mène à quelque chose), le bouton ＋, l'assistant par-dessus la page, les raccourcis.
-/* global document, window, state, filters, aiState, goScreen, registerScreen, screens, screenState, readPending, renderHealth, accState, openNote, getComputedStyle, innerHeight */
+/* global document, state, aiState, goScreen, registerScreen, screens, screenState, readPending, renderHealth, accState, openNote, getComputedStyle, innerHeight */
 'use strict';
 const assert = require('assert');
 const fs = require('fs');
@@ -80,18 +80,18 @@ const skip = (why) => {
       // ---- Mails : la liste des mails seulement, puis un mail, et chacun son onglet ----
       await page.click('#actMails');
       await wait(async () => (await page.$$('#mlList .ml')).length === 1, 'le mail listé');
-      assert.deepStrictEqual([await at(), await focus(), await page.textContent('#mailsTitle'), await shown('#sideTabs'), await shown('#viewSearch')], [{ screen: 'mails', main: 'void' }, 'mailsTitle', 'Mails', false, false]);
+      assert.deepStrictEqual([await at(), await focus(), await page.textContent('#mailsTitle'), await shown('#sideTabs')], [{ screen: 'mails', main: 'void' }, 'mailsTitle', 'Mails', false]);
       await page.click('#mlList .ml');
       await wait(async () => (await at()).main === 'note', 'le mail ouvert');
       assert.deepStrictEqual([await lit(), await shown('#mlList')], [['actMails'], true]);
       // chercher dans les mails, puis revenir à la liste
       await page.click('#viewMails [data-ml="find"]');
-      assert.deepStrictEqual([await page.evaluate(() => filters.mails), await shown('#mlBack'), await page.textContent('#searchTitle')], [true, true, 'Chercher un mail']);
-      await page.click('#mlBack');
-      assert.deepStrictEqual([await page.evaluate(() => filters.mails), await shown('#mlList'), await focus()], [false, true, 'mailsTitle']);
+      assert.strictEqual(await page.getAttribute('#swFilters [data-k="mails"]', 'aria-pressed'), 'true');
+      await page.keyboard.press('Escape');
+      assert.deepStrictEqual([await shown('#mlList'), await page.evaluate(() => document.activeElement.dataset.ml)], [true, 'find']);
       await page.click('#actNotes');
       await wait(() => page.evaluate(() => state.current?.id === 'Alpha'), 'la dernière note, pas le mail');
-      assert.deepStrictEqual([await shown('#tree'), await page.evaluate(() => filters.mails)], [true, false]);
+      assert.ok(await shown('#tree'));
       await page.click('#actMails');
       await wait(() => page.evaluate(() => state.current?.id.startsWith('Mail/')), 'le dernier mail, pas la note');
       await page.keyboard.press('Control+w');
@@ -114,28 +114,24 @@ const skip = (why) => {
       assert.strictEqual(await page.textContent('#pendingN'), '6');
       await page.focus('#btnPending');
       await page.keyboard.press('Enter');
-      const lines = await page.$$eval('#frameMenu [role="menuitem"] b:first-child', (b) => b.map((x) => x.textContent));
-      assert.deepStrictEqual(lines, ['2 dépenses', 'Réponse <b>au lycée</b>', '2 choses trouvées dans tes mails', '1 chose à retenir sur toi'], 'tout échappé');
-      assert.strictEqual(await page.evaluate(() => document.activeElement.dataset.n), '0');
+      await wait(async () => (await page.$$('#pvList [data-k]')).length === 2, 'la liste');
+      assert.deepStrictEqual(await page.$$eval('#pvList [data-k] b', (b) => b.map((x) => x.textContent)), ['2 dépenses', 'Réponse <b>au lycée</b>'], 'tout échappé');
+      assert.deepStrictEqual([await at(), await focus(), await shown('.sidebar.left'), await lit(), await page.getAttribute('#btnPending', 'aria-current')], [{ screen: 'pending', main: 'pending' }, 'pendTitle', false, [], 'page']);
+      // les flèches dans la liste ; Entrée ouvre les dépenses
+      await page.focus('#pvList [data-k][tabindex="0"]');
+      await page.keyboard.press('Home');
+      assert.strictEqual(await page.evaluate(() => document.activeElement.dataset.k), 'spend');
+      await page.keyboard.press('ArrowDown');
+      assert.strictEqual(await page.evaluate(() => document.activeElement.dataset.k), 'a:a1');
       await page.keyboard.press('ArrowUp');
-      assert.strictEqual(await page.evaluate(() => document.activeElement.dataset.n), '3');
-      await page.keyboard.press('Escape');
-      assert.deepStrictEqual([await focus(), await page.getAttribute('#btnPending', 'aria-expanded')], ['btnPending', 'false']);
+      await page.keyboard.press('Enter');
+      await wait(() => shown('#spendView'), 'les dépenses');
+      assert.deepStrictEqual([await at(), await focus(), await lit()], [{ screen: 'spend', main: 'spend' }, 'spendTitle', ['actSpend']]);
       await page.click('#btnPending');
-      await page.click('#frameMenu [data-n="0"]');
-      assert.ok(await shown('#dashMoneyModal'), 'les dépenses');
-      await page.keyboard.press('Escape');
-      await page.click('#btnPending');
-      await page.click('#frameMenu [data-n="1"]'); // sa conversation n'est plus gardée : la carte quand même
+      await page.click('#pvPile [data-pv="chat"]'); // sa conversation n'est plus gardée : la carte quand même
       await wait(() => page.evaluate(() => aiState.chatId === 'c-perdue'), 'la conversation de la carte');
       assert.strictEqual(await page.getAttribute('#actAI', 'aria-expanded'), 'true');
-      for (const n of [2, 3]) { // mails et profil : l'assistant, où sont leurs cartes
-        await page.evaluate(() => window.closePanel());
-        await page.click('#btnPending');
-        await page.click(`#frameMenu [data-n="${n}"]`);
-        await wait(() => shown('#rpAI'), 'ligne ' + n + ' : l\'assistant');
-      }
-      await page.keyboard.press('Control+Shift+A');
+      await page.click('#actMails'); // zéro : le compteur s'en va, sauf sur son propre écran
       pend.total = 0;
       await page.evaluate(() => readPending());
       await wait(async () => !(await shown('#btnPending')), 'zéro : rien à l\'écran');
@@ -205,10 +201,9 @@ const skip = (why) => {
 
       // ---- Rechercher ----
       await page.click('#btnSwitcher');
-      assert.deepStrictEqual(await page.$$eval('#switcherList .sw-hint', (h) => h.map((x) => x.textContent)), ['Ouvertes en dernier', 'Aller à']);
+      assert.deepStrictEqual(await page.$$eval('#switcherList .sw-hint', (h) => h.map((x) => x.textContent)), ['Ouverts récemment', 'Aller à']);
       await page.keyboard.type('musée');
-      const last = await page.$$eval('#switcherList .sw-item', (l) => l.map((x) => x.textContent.trim()));
-      assert.ok(/^Chercher « musée »/.test(last.at(-2)) && /Créer/.test(last.at(-1)), last.join(' | '));
+      await wait(() => page.evaluate(() => /Créer la note « musée »/.test(document.querySelector('#switcherList').lastElementChild?.textContent || '')), 'créer, en dernier');
       await page.keyboard.press('Escape');
       await page.keyboard.press('Control+p');
       await page.keyboard.type('carte');

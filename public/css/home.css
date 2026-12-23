@@ -53,11 +53,11 @@
 .new-proj { display: flex; gap: 8px; padding: 4px 10px; } .new-proj .c-in { flex: 1; min-width: 0; }
 
 /* ---------- Réviser : le prochain contrôle, puis les fiches ---------- */
-/* trop haut pour sa tuile : le contrôle défile, « Réviser » les fiches reste là */
-.exam { flex: 0 1 auto; min-height: 0; overflow: hidden auto; scrollbar-width: none; padding: 2px 18px 12px; } .exam-when { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; font-size: 15px; font-weight: 600; } .exam-when .c-b { min-height: 28px; padding: 0 8px; font-size: 12.5px; }
+/* trop haut pour sa tuile : le texte du contrôle défile, « Prévoir les révisions » et les fiches restent là, entiers */
+.exam { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; padding: 2px 18px 12px; } #dashExam { flex: 0 1 auto; min-height: 0; margin: -3px; padding: 3px; overflow: hidden auto; scrollbar-width: none; } .exam-when { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; font-size: 15px; font-weight: 600; } .exam-when .c-b { min-height: 28px; padding: 0 8px; font-size: 12.5px; }
 .exam-t { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; margin-top: 6px; padding: 0; border: 0; background: none; color: var(--fg); font: 600 24px/1.15 var(--num); text-align: left; overflow-wrap: anywhere; } .exam-t:hover { text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 4px; }
 .exam p { margin-top: 4px; color: var(--fg2); font-size: 13.5px; }
-.exam-acts { display: flex; align-items: center; gap: 6px; margin-top: 12px; } #dashExamMore .i { stroke-width: 3; } .exam-ok { flex: 1; min-width: 0; color: var(--ok); font-size: 13px; }
+.exam-acts { flex: none; display: flex; align-items: center; gap: 6px; margin-top: 12px; } #dashExamMore .i { stroke-width: 3; } .exam-ok { flex: 1; min-width: 0; color: var(--ok); font-size: 13px; }
 .fc { flex: none; display: flex; align-items: center; gap: 6px; margin: auto 10px 10px; padding: 10px 10px 10px 14px; border-radius: var(--r-card); background: var(--st-mint); color: var(--st-mint-fg); }
 .fc > span { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; font-size: 13px; line-height: 1.25; } .fc b { font-size: 30px; font-weight: 600; line-height: 1; }
 .fc .c-b { background: var(--st-mint-fg); color: var(--st-mint); } .fc .c-ib { color: inherit; } .fc :is(.c-b, .c-ib):hover { background: color-mix(in srgb, var(--st-mint-fg) 84%, var(--st-mint)); color: var(--st-mint); } .fc :focus-visible { outline-color: var(--st-mint-fg); }
@@ -116,11 +116,12 @@
 }
 @container home (max-width: 1500px) { .day-g .c-ln { min-height: 34px; padding-block: 6px; } .day-g .c-now { margin: 10px 0 14px; } .day-g .c-sec { padding-top: 8px; } .c-th { min-height: 48px; } .exam-t { font-size: 22px; -webkit-line-clamp: 2; } .t-rev .c-th { min-height: 42px; } }
 @container home (min-width: 900px) and (max-width: 1240px) { .t-hero h1 { font-size: 34px; } .fc-long { position: absolute; clip-path: inset(50%); } .exam { padding-inline: 14px; } .t-rev .c-th { padding-left: 14px; } .exam-t { font-size: 20px; } }
+@container home (max-height: 760px) and (min-width: 900px) { .exam { padding-bottom: 6px; } .exam-t { margin-top: 2px; font-size: 18px; } .exam p { margin-top: 2px; font-size: 13px; } .exam-acts { margin-top: 6px; } .fc { padding-block: 7px; } }
 @container home (max-height: 640px) and (min-width: 900px) {
   .dash, .day-g { gap: 10px; } .t-hero { padding: 10px 14px 10px 20px; } .t-hero h1 { font-size: 32px; } #dashSummary { margin-top: 4px; }
   .day-g { grid-template-rows: minmax(0, 1.25fr) minmax(0, .95fr); } .c-th { min-height: 42px; padding-top: 4px; }
   .t-rev .c-th { position: absolute; clip-path: inset(50%); } .exam { padding: 12px 18px 8px; } /* le contrôle dit déjà de quoi il s'agit */
-  .exam-t { margin-top: 2px; font-size: 19px; -webkit-line-clamp: 2; } .exam p { margin-top: 2px; } .exam-acts { margin-top: 6px; } .fc { padding-block: 6px; margin-bottom: 8px; } .fc b { font-size: 24px; } .wh { margin-bottom: 2px; } .wi { margin-top: 3px; -webkit-line-clamp: 2; }
+  .exam-t { margin-top: 2px; font-size: 18px; -webkit-line-clamp: 2; } .fc { padding-block: 6px; margin-bottom: 8px; } .fc b { font-size: 24px; } .wh { margin-bottom: 2px; } .wi { margin-top: 3px; -webkit-line-clamp: 2; }
 }
 /* trop étroit ou trop bas pour un écran : une colonne qui défile */
 @container home (max-width: 899px) or (max-height: 499px) {
@@ -134,7 +135,7 @@
 @media (prefers-reduced-motion: reduce) { .ring .ring-v { transition: none; } .dash .c-fresh { animation: none; background: var(--mark); } }
 @media (forced-colors: active) { .t-hero, .fc { border: 1px solid; } .wd { border-left-color: CanvasText; } }
 
-/* ---------- les fenêtres de l'accueil (#dashMoneyModal, #dashLearnModal) et du bilan (public/app/weekly.js) ---------- */
+/* ---------- les fenêtres de l'accueil (#dashLearnModal) et du bilan (public/app/weekly.js) ---------- */
 .acc-box.dash-modal-box { width: min(760px, calc(100vw - 32px)); }
 .dash-modal-body { display: flex; flex-direction: column; gap: 22px; } .dash-modal-body :is(h1, h2, p) { margin: 0; }
 .dash-block { min-width: 0; } .dash-block-head { display: flex; align-items: center; gap: 10px; min-height: 28px; margin-bottom: 8px; } .dash-block-head h2 { font-size: 14px; font-weight: 620; } .dash-block-head > .link-btn { margin-left: auto; margin-right: -8px; }

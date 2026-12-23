@@ -385,9 +385,8 @@ Icône terminal ou **Ctrl+²**. PowerShell (ou ton shell sous Linux/macOS) dans 
 
 | Touche | Action |
 |---|---|
-| Ctrl+P | Aller à une note ou un dossier |
+| Ctrl+P, Ctrl+Shift+F | Tout chercher : notes, mails, rendez-vous, fichiers, commandes (texte, `"phrase"`, `-exclure`, `#tag`, `dossier:`…) |
 | Ctrl+N | Nouvelle note (avec modèle) |
-| Ctrl+Shift+F | Rechercher (texte, `"phrase"`, `-exclure`, `#tag`, `dossier:`…) |
 | Ctrl+Shift+D | Tableau de bord (aujourd'hui, tâches, devoirs, projets) |
 | Ctrl+Shift+J | Journal (calendrier) |
 | Ctrl+Shift+H | Historique des versions de la note |

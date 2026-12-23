@@ -127,14 +127,14 @@ const eml = ({ from, to = 'moi@gmail.com', cc, subject, date, id, text, file }) 
       await m.click('#boxes');
       await m.click('#boxList button >> text=Toutes les boîtes');
       await m.waitForFunction(() => document.querySelectorAll('#mlist .ml').length === 50);
-      await m.click('#find');
-      assert.strictEqual(await focus(m), 'mq');
-      await m.fill('#mq', 'gymnase');
-      await m.waitForFunction(() => document.querySelectorAll('#mlist .ml').length === 1 && document.querySelector('#mlist mark'));
-      await m.fill('#mq', 'zzzintrouvable');
-      await says(m, '#mlist', /Aucun mail/);
-      await m.click('#find');
-      await m.waitForFunction(() => document.querySelectorAll('#mlist .ml').length === 50);
+      await m.click('#find'); // la recherche de tout Cortex, sur « Mails » (test_search_one)
+      assert.strictEqual(await focus(m), 'nq');
+      await m.fill('#nq', 'gymnase');
+      await m.waitForFunction(() => document.querySelectorAll('#nfound .nitem').length === 1 && document.querySelector('#nfound mark'));
+      await m.fill('#nq', 'zzzintrouvable');
+      await says(m, '#nfound', /Rien avec/);
+      await m.click('#nsback');
+      await m.waitForFunction(() => !document.querySelector('#mails').hidden && document.querySelectorAll('#mlist .ml').length === 50);
     },
     async 'vide, en cours, erreur'() {
       const m = await open({ go: false });
@@ -171,11 +171,11 @@ const eml = ({ from, to = 'moi@gmail.com', cc, subject, date, id, text, file }) 
       assert.deepStrictEqual([await m.isVisible('#mReply'), await m.isVisible('#mArchive')], [false, false], 'une boîte en lecture seule');
       await m.click('#mailBack');
       await m.click('#notesBtn'); await m.click('#find'); await m.fill('#nq', 'gymnase');
-      await m.click('#nlist .nitem >> text=Samedi');
+      await m.click('#nfound .nitem >> text=Samedi');
       await m.waitForSelector('#mailIn .mv-body');
       assert.ok(await m.isVisible('#mReply'), 'le même mail, avec ses boutons');
       await m.goBack(); await gone(m, '#mailBox');
-      assert.ok(await m.isVisible('#nlist .nitem'));
+      assert.ok(await m.isVisible('#nfound .nitem'));
     },
     async 'archiver : 5 s pour annuler, puis une seule demande'() {
       const m = await open();

@@ -22,6 +22,7 @@
 <link rel="stylesheet" href="/css/m-frame.css">
 <link rel="stylesheet" href="/css/m-chat.css">
 <link rel="stylesheet" href="/css/m-day.css">
+<link rel="stylesheet" href="/css/spending.css">
 <link rel="stylesheet" href="/css/m-spending.css">
 <link rel="stylesheet" href="/css/m-review.css">
 <link rel="stylesheet" href="/css/m-notes.css">
@@ -40,10 +41,10 @@
 </header>
 <div id="lockbar" class="lockbar" role="alert" hidden><b>Cortex a redémarré et attend ton mot de passe</b> : tant qu'il est verrouillé, tes mails et tes agendas ne se mettent plus à jour.<form id="lockForm"><input id="lockUser" autocomplete="username" placeholder="Identifiant" aria-label="Identifiant"><input id="lockPw" type="password" autocomplete="current-password" placeholder="Mot de passe Cortex" aria-label="Mot de passe Cortex"><button type="submit">Déverrouiller</button><label class="keep"><input type="checkbox" id="lockKeep" checked> Rester déverrouillé après les redémarrages</label></form><div class="err" id="lockErr"></div></div>
 <main id="log" aria-live="polite"></main>
-<section id="day" aria-label="Aujourd'hui" hidden></section>
+<!-- Aujourd'hui (public/m/day.js) ; tirer vers le bas relit la journée -->
+<section id="day" aria-label="Aujourd'hui" hidden><div id="pull" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 2.5c.9 5.4 4.1 8.6 9.5 9.5-5.4.9-8.6 4.1-9.5 9.5-.9-5.4-4.1-8.6-9.5-9.5 5.4-.9 8.6-4.1 9.5-9.5z"/></svg></div><div id="dayIn"></div></section>
 <!-- les mails (public/m/mails.js) : un mail et sa réponse s'ouvrent en page, plus bas -->
 <section id="mails" aria-label="Mails" hidden>
-  <div id="msearch" hidden><input id="mq" type="search" placeholder="Chercher un mail" aria-label="Chercher dans tous mes mails" autocomplete="off" enterkeyhint="search"></div>
   <div id="msay" role="status"></div>
   <div id="mlist"></div>
 </section>
@@ -51,14 +52,17 @@
   <div id="nfind">
     <!-- la case (#f) et « Garder la page » (#keep) viennent ici quand l'écran est Notes (drawFrame) -->
     <div id="nbox"></div>
-    <div id="nsearch" hidden>
-    <input id="nq" type="search" placeholder="Chercher partout" aria-label="Chercher dans mes notes, mails et agenda" autocomplete="off" enterkeyhint="search">
-    <div class="nrow nfilters" role="group" aria-label="Filtres de la recherche"><button type="button" id="nmails" aria-pressed="false">Mails</button><button type="button" id="nrecent" aria-pressed="false">Plus récents d'abord</button></div>
-    </div>
     <button type="button" id="ntoday" class="goline"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 3.5h11a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2zM9 3.5v17M12 9h4.5M12 13h3"/></svg><span class="grow">Journal du jour</span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6.5 15 12l-5.5 5.5"/></svg></button>
     <h2 id="nhead" class="nhead" aria-live="polite">Modifiées récemment</h2>
     <div id="nlist" class="nlist"></div>
     <p id="nhelp" class="dnote">La case du haut ajoute une note rapide à ton journal du jour, à l'écrit, au micro ou en photo (le texte de la case en devient la légende). Un lien collé garde la page, à lire plus tard.</p>
+  </div>
+  <!-- Rechercher, en plein écran : ouvert par la loupe de chaque écran (openFind) -->
+  <div id="nsearch" role="search" hidden>
+    <div class="nsbar"><button type="button" class="icon" id="nsback" aria-label="Retour"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6.5 9 12l5.5 5.5"/></svg></button><input id="nq" type="search" placeholder="Note, mail, rendez-vous" aria-label="Rechercher" autocomplete="off" enterkeyhint="search"><i id="nspin" class="c-spin" hidden></i><button type="button" class="icon" id="nclear" aria-label="Effacer" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg></button></div>
+    <div id="nkinds" class="nkinds" role="group" aria-label="Filtres"></div>
+    <div id="nfound"></div>
+    <p id="nsay" class="c-sr" role="status"></p>
   </div>
   <article id="nread" aria-labelledby="ntitle" hidden>
     <div class="nbar">
@@ -71,11 +75,13 @@
   </article>
   <div id="nrev" class="nrev" hidden><button type="button" class="c-b" id="nquiz">Interroge-moi</button><button type="button" class="c-b main" id="nrevGo">Réviser</button></div>
 </section>
+<!-- la révision des fiches (public/m/review.js) : tout l'écran, les réponses sous le pouce -->
 <section id="review" aria-label="Révision des fiches" hidden>
-  <div class="rhead"><b id="rtitle" tabindex="-1">Révision</b><span id="rprog" aria-live="polite"></span><button type="button" id="rclose">Fermer</button></div>
+  <div class="bar"><button type="button" class="icon" id="rclose" aria-label="Fermer la révision"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg></button><h2 id="rtitle" class="c-cut" tabindex="-1">Révision</h2><button type="button" class="c-b text" id="rdecks" aria-expanded="false" aria-controls="rlist" hidden>Paquets</button><span id="rprog" class="c-num" aria-live="polite"></span></div>
+  <div id="rlist" class="rlist" hidden></div>
   <div id="rcard" class="rcard"><div id="rmeta" class="rmeta"></div><div id="rq" class="rside"></div><div id="ra" class="rside ra" hidden></div></div>
-  <div id="rend" class="rend" role="status" hidden></div>
-  <div class="rfoot"><button type="button" id="rshow" class="rshow">Voir la réponse</button><div id="rgrades" class="rgrades" role="group" aria-label="Ta réponse" hidden></div></div>
+  <div id="rend" class="c-void" role="status" hidden></div>
+  <div class="rfoot"><button type="button" id="rshow" class="c-b main">Montrer la réponse</button><div id="rgrades" class="rgrades" role="group" aria-label="Ta réponse" hidden></div></div>
 </section>
 <section id="convs" aria-label="Conversations" hidden>
   <div class="bar"><button type="button" class="icon" id="convsBack" aria-label="Retour à l'assistant"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6.5 9 12l5.5 5.5"/></svg></button><h2 id="convsTitle" tabindex="-1">Conversations</h2></div>
@@ -106,6 +112,8 @@
   <button type="button" class="tab" id="notesBtn"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8zM14 3v5h5"/></svg><span>Notes</span></button>
   <button type="button" class="tab" id="chatTab"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5c.9 5.4 4.1 8.6 9.5 9.5-5.4.9-8.6 4.1-9.5 9.5-.9-5.4-4.1-8.6-9.5-9.5 5.4-.9 8.6-4.1 9.5-9.5z"/></svg><span>Assistant</span></button>
 </nav>
+<!-- la feuille d'une ligne d'Aujourd'hui : une tâche, un rendez-vous, un contrôle (public/m/day-sheet.js) -->
+<div id="daySheet" class="vset panel" hidden role="dialog" aria-modal="true" aria-labelledby="daySheetTitle"><div class="sheet"><span class="grab" aria-hidden="true"></span><h2 id="daySheetTitle"></h2><div id="daySheetIn"></div></div></div>
 <!-- ＋ : la case d'ajout (public/add-box.js), sur une feuille d'encre (public/m/add.js) -->
 <div id="addBox" class="vset panel" hidden role="dialog" aria-modal="true" aria-label="Ajouter">
   <div class="sheet ink c-seyes c-on-ink">
@@ -116,6 +124,11 @@
     <input type="file" id="addGalIn" accept="image/*" multiple hidden>
   </div>
 </div>
+<!-- ce qui attend un oui : dépenses, mails, rendez-vous, notes, profil (public/m/spend.js) ; un mail s'ouvre par-dessus -->
+<section id="pendBox" class="panel page" hidden role="dialog" aria-modal="true" aria-labelledby="pendTitle">
+  <div class="bar"><button type="button" class="icon" id="pendBack" aria-label="Retour"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6.5 9 12l5.5 5.5"/></svg></button><h2 id="pendTitle" tabindex="-1">À valider</h2></div>
+  <div class="scr pend"><div id="pendKinds" class="c-chips" role="group" aria-label="Ce qui attend"></div><div id="pendSay"></div><div id="spPile" class="pend-pile" hidden></div><div id="pvPile" class="pend-pile" hidden></div></div>
+</section>
 <!-- un mail, puis sa réponse par-dessus (public/m/mails.js, public/m/reply.js) ; leurs feuilles s'ouvrent dessus -->
 <section id="mailBox" class="panel page paper" hidden role="dialog" aria-modal="true" aria-labelledby="mailTitle">
   <div class="bar"><button type="button" class="icon" id="mailBack" aria-label="Retour aux mails"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6.5 9 12l5.5 5.5"/></svg></button><span class="grow"></span><button type="button" class="icon" id="mArchive" aria-label="Archiver"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v4H4zM5.5 9v9.5a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1V9M10 13h4"/></svg></button><button type="button" class="icon" id="mTask" aria-label="En faire une tâche"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button><button type="button" class="icon" id="mMore" aria-label="Plus : répondre à tous, transférer, corbeille" aria-haspopup="dialog"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 12h.01M12 12h.01M18.5 12h.01"/></svg></button></div>
@@ -214,11 +227,11 @@
     <div id="spendBody" class="spa-phone"></div>
   </div>
 </div>
-<section id="voice" class="voice" role="dialog" aria-modal="true" aria-label="Conversation vocale avec Cortex" hidden>
+<section id="voice" class="voice c-seyes c-on-ink" role="dialog" aria-modal="true" aria-label="Conversation vocale avec Cortex" hidden>
   <div class="vtop"><span id="vmode" class="vmode">Mains libres</span><button type="button" class="icon" id="vclose" title="Terminer" aria-label="Terminer la conversation vocale"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
   <div class="vmid">
     <p id="vyou" class="vyou" aria-live="polite"></p>
-    <button type="button" id="vorb" class="vorb" aria-label="Parler"><span class="ring"></span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v2.5"/></svg></button>
+    <button type="button" id="vorb" class="vorb" aria-label="Parler"><span class="ring"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5c.9 5.4 4.1 8.6 9.5 9.5-5.4.9-8.6 4.1-9.5 9.5-.9-5.4-4.1-8.6-9.5-9.5 5.4-.9 8.6-4.1 9.5-9.5z"/></svg></button>
     <p id="vstate" class="vstate" role="status">Touche pour parler</p>
     <div id="vbot" class="vbot" aria-live="polite"></div>
     <div id="vcards" class="vcards" hidden><span id="vcardsText"></span><button type="button" id="vcardsGo">Voir</button></div>
@@ -244,16 +257,20 @@
 <script src="/journal-cal.js"></script>
 <script src="/query-view.js"></script>
 <script src="/mail-view.js"></script>
+<script src="/icons.js"></script>
+<script src="/pile.js"></script>
+<script src="/search-view.js"></script>
 <script src="/spending-view.js"></script>
+<script src="/pending-view.js"></script>
 <script src="/spend-parse.js"></script>
 <script src="/spend-add.js"></script>
 <script src="/health-view.js"></script>
-<script src="/icons.js"></script>
 <script src="/add-parse.js"></script>
 <script src="/add-box.js"></script>
 <script src="/m/core.js"></script>
 <script src="/m/chat.js"></script>
 <script src="/m/day.js"></script>
+<script src="/m/day-sheet.js"></script>
 <script src="/m/spend.js"></script>
 <script src="/m/review.js"></script>
 <script src="/m/notes.js"></script>

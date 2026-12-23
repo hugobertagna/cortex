@@ -565,14 +565,20 @@ async function inBrowser(srv) {
     watch(m, 'téléphone');
     await m.goto(srv.url + '/m.html', { waitUntil: 'load' });
     await m.click('#today');
-    await m.waitForSelector('#day .drow.fcd');
-    const mrows = () => m.$$eval('#day .drow.fcd .tx', (l) => l.map((x) => x.firstChild.textContent));
+    // one line in « Aujourd'hui »; the decks are in the review, under « Paquets »
+    const line = () => m.$eval('#day [data-review]', (x) => x.innerText.replace(/\s+/g, ' ').trim());
+    await m.waitForSelector('#day [data-review]');
+    assert.strictEqual(await line(), "Réviser Fiches d'anglais 2");
+    await m.click('#day [data-review]');
+    await m.click('#rdecks');
+    const mrows = () => m.$$eval('#rlist [data-deck]:not([data-deck=all]) b', (l) => l.map((x) => x.textContent));
+    await m.waitForFunction(() => document.querySelector('#rlist [data-deck]'));
     assert.deepStrictEqual(await mrows(), ['Anglais']);
-    assert.strictEqual(await m.textContent('#day .fcsum'), "2 fiches à revoir aujourd'hui");
-    assert.strictEqual((await m.textContent('#day .fcaside')).replace(/\s+/g, ' ').trim(), '1 paquet mis de côté : Disque · Reprendre');
+    assert.strictEqual(await m.textContent('#rlist .rside-h'), '1 paquet mis de côté');
+    assert.strictEqual(await m.getAttribute('#rlist [data-fc-back]', 'aria-label'), 'Reprendre le paquet Disque');
     await m.screenshot({ path: path.join(scratch, 'fiches-de-cote-telephone.png') });
-    await m.click('#day .fcaside [data-fc-back]');
-    await m.waitForFunction(() => document.querySelectorAll('#day .drow.fcd').length === 2 && !document.querySelector('#day .fcaside'));
+    await m.click('#rlist [data-fc-back]');
+    await m.waitForFunction(() => document.querySelectorAll('#rlist [data-deck]:not([data-deck=all])').length === 2 && !document.querySelector('#rlist [data-fc-back]'));
     assert.deepStrictEqual([await mrows(), aside()], [['Anglais', 'Disque'], []]);
     await phone.close();
     assert.deepStrictEqual(errors, []);

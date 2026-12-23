@@ -42,7 +42,7 @@
       <button type="button" class="act" id="actNotes" title="Notes : tes dossiers et ton journal (Ctrl+Maj+E)">
         <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8zM14 3v5h5"/></svg><span class="act-label">Notes</span>
       </button>
-      <button type="button" class="act hidden" id="actSpend" title="Dépenses : celles à envoyer, celles qui reviennent" aria-haspopup="dialog">
+      <button type="button" class="act hidden" id="actSpend" title="Dépenses : celles à envoyer, celles qui reviennent">
         <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5h15a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2zM3.5 7.5 15 4.5v3M16.5 13.5h.01"/></svg><span class="act-label">Dépenses</span>
       </button>
       <button type="button" class="act" id="actAI" title="Assistant (Ctrl+Maj+A)" aria-expanded="false" aria-controls="rightPanel">
@@ -59,7 +59,7 @@
         <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 4.5a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM15 15l5 5"/></svg><span>Rechercher</span><kbd>Ctrl P</kbd>
       </button>
       <span id="sbLive" class="live" role="status"></span>
-      <button type="button" class="c-b pending-btn hidden" id="btnPending" title="Ce qui attend ton oui" aria-haspopup="menu" aria-expanded="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9.5h14v10H5zM7 6.5h10M9 3.5h6"/></svg><span>À valider</span><b class="c-num" id="pendingN"></b></button>
+      <button type="button" class="c-b pending-btn hidden" id="btnPending" title="Ce qui attend ton oui"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9.5h14v10H5zM7 6.5h10M9 3.5h6"/></svg><span>À valider</span><b class="c-num" id="pendingN"></b></button>
       <button id="btnDaily" class="hidden"></button>
       <button id="btnTheme" class="hidden"></button>
     </header>
@@ -79,14 +79,6 @@
         <div id="findRow" class="find-row hidden"><input id="findInput" placeholder="Filtrer dossiers et notes…" aria-label="Filtrer dossiers et notes" autocomplete="off"></div>
         <div id="findResults" class="find-results hidden"></div>
         <div id="tree" class="tree" role="tree" aria-label="Dossiers et notes : flèches pour se déplacer, Entrée ouvre, F2 renomme"><span class="c-sk"></span><span class="c-sk"></span><span class="c-sk"></span></div>
-      </div>
-
-      <div class="view hidden" id="viewSearch">
-        <div class="view-head"><button type="button" class="head-btn" id="mlBack" title="Revenir à la liste des mails" aria-label="Revenir à la liste des mails"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6 8.5 12l6 6"/></svg></button><h2 class="view-title" id="searchTitle" tabindex="-1">Chercher dans le texte</h2></div>
-        <div class="search-wrap"><input id="search" class="search" placeholder="Mots, &quot;phrase&quot;, #tag, dossier:…" autocomplete="off"><button id="searchSense" class="search-sense" title="Chercher par le sens : retrouve une note par son sujet, même avec d'autres mots" aria-pressed="false">≈ Sens</button></div>
-        <div class="search-filters" role="group" aria-label="Filtres de la recherche"><button type="button" id="searchMails" title="Chercher seulement dans les mails" aria-pressed="false">Mails</button><button type="button" id="searchRecent" title="Trier par date, le plus récent d'abord" aria-pressed="false">Plus récents d'abord</button></div>
-        <div id="searchScope" class="search-scope hidden"></div>
-        <div id="searchResults" class="results"></div>
       </div>
 
       <!-- les mails (public/app/mails.js) -->
@@ -144,6 +136,27 @@
       <div class="stage">
       <!-- Notes ou Mails sans rien d'ouvert (showVoid de public/app/screens.js) -->
       <section id="voidView" class="void-view c-void hidden" aria-live="polite"></section>
+      <!-- Dépenses (public/app/spending.js, tricount.js) : la liste, et une carte à la fois (public/spending-view.js, pile.js) -->
+      <section id="spendView" class="sorts hidden" aria-labelledby="spendTitle">
+        <div class="c-tile sorts-list">
+          <div class="c-th"><h2 id="spendTitle" class="c-sr" tabindex="-1">Dépenses</h2>
+            <div class="c-tabs" id="spendTabs" role="tablist" aria-label="Dépenses"><button type="button" role="tab" id="spTabSend" data-sp-tab="send" aria-controls="spSend" aria-selected="true">À envoyer<span class="c-num" id="spN"></span></button><button type="button" role="tab" id="spTabAgain" data-sp-tab="again" aria-controls="dashExpBlock" aria-selected="false" tabindex="-1">Récurrentes</button></div><span class="c-grow"></span>
+            <button type="button" class="c-ib hidden" id="dashSpendAdd" title="Ajouter une dépense" aria-label="Ajouter une dépense" aria-haspopup="dialog"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><button type="button" class="c-ib hidden" id="spScan" title="Relire mes mails et Tricount : ce que tu as ignoré reste ignoré" aria-label="Relire mes mails et Tricount"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h10.5a5 5 0 0 1 0 10H8M4 9l4-4M4 9l4 4"/></svg></button></div>
+          <div id="spSend" class="sorts-scroll" role="tabpanel" aria-labelledby="spTabSend"><div id="spSay" class="sorts-say"></div><div id="spList"></div></div>
+          <!-- les factures qui reviennent, trouvées dans les mails (lib/expenses.js) -->
+          <div id="dashExpBlock" class="sorts-scroll hidden" role="tabpanel" aria-labelledby="spTabAgain"><div id="dashExp"></div></div>
+        </div>
+        <div class="sorts-stage"><div id="spPile" class="sorts-pile"></div><div id="spAgain" class="sorts-pile hidden"></div></div>
+      </section>
+      <!-- À valider (public/app/pending.js) : ce que l'assistant et les mails proposent, une carte à la fois (public/pending-view.js) -->
+      <section id="pendView" class="sorts hidden" aria-labelledby="pendTitle">
+        <div class="c-tile sorts-list">
+          <div class="c-th"><h2 id="pendTitle" class="c-grow" tabindex="-1">À valider</h2><span class="c-num" id="pvN"></span></div>
+          <div class="sorts-scroll"><div id="pvSay" class="sorts-say"></div><div id="pvList"></div></div>
+          <div id="pvSort" class="sorts-low ai-sort" aria-live="polite"></div>
+        </div>
+        <div class="sorts-stage"><div id="pvPile" class="sorts-pile"></div></div>
+      </section>
       <section id="noteView" class="note-view hidden">
         <div class="note-head">
           <div class="note-title-wrap">
@@ -581,11 +594,17 @@
     <div class="add-sheet c-seyes c-on-ink" role="dialog" aria-modal="true" aria-label="Ajouter"><div id="addBox"></div></div>
   </div>
 
-  <!-- quick switcher -->
+  <!-- Rechercher : Ctrl+P, Ctrl+Maj+F, la barre du haut (public/app/switcher.js) -->
   <div id="switcher" class="modal hidden">
-    <div class="modal-box switcher-box">
-      <input id="switcherInput" placeholder="Note, dossier, mail ou commande" aria-label="Rechercher" autocomplete="off">
-      <div id="switcherList" class="switcher-list"></div>
+    <div class="sw-sheet" role="dialog" aria-modal="true" aria-label="Rechercher">
+      <div class="sw-top"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 4.5a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM15 15l5 5"/></svg><input id="switcherInput" type="text" role="combobox" aria-expanded="true" aria-controls="switcherList" aria-autocomplete="list" placeholder="Une note, un mail, un rendez-vous, une commande" aria-label="Rechercher" autocomplete="off" spellcheck="false"><i id="swSpin" class="c-spin hidden"></i><kbd>Échap</kbd></div>
+      <div class="sw-filters" id="swFilters" role="group" aria-label="Filtres"></div>
+      <div class="sw-scroll">
+        <div id="switcherList" role="listbox" aria-label="Résultats"></div>
+        <div id="swMsg"></div>
+        <details id="swTips" class="sw-tips"><summary>Chercher plus précisément</summary><div></div></details>
+      </div>
+      <p id="swSay" class="c-sr" role="status"></p>
     </div>
   </div>
 
@@ -743,41 +762,6 @@
       <div class="acc-body"><div id="spendAddBody"></div></div>
     </div>
   </div>
-  <!-- l'accueil : les dépenses entières (public/app/spending.js, dashboard.js), ouvertes par « Dépenses » de la barre -->
-  <div id="dashMoneyModal" class="modal acc-modal hidden">
-    <div class="acc-box dash-modal-box" role="dialog" aria-labelledby="dashMoneyHeading">
-      <div class="hist-head"><h3 id="dashMoneyHeading">Dépenses</h3><!-- montré quand Mes Dépenses est branché (public/app/spending.js) --><button type="button" class="c-b hidden" id="dashSpendAdd" aria-haspopup="dialog">Ajouter une dépense</button><button class="icon-btn small" data-close title="Fermer (Échap)" aria-label="Fermer">✕</button></div>
-      <div class="acc-body dash-modal-body">
-        <!-- les dépenses des mails, ajoutées à l'appli Mes Dépenses au clic (lib/spending.js, public/spending-view.js) -->
-        <section class="dash-block hidden" id="dashSpendBlock" aria-labelledby="dashSpendTitle">
-          <div class="dash-block-head"><h2 id="dashSpendTitle">Dépenses trouvées dans tes mails</h2><span class="dash-count" id="dashSpendCount"></span><button type="button" class="link-btn small" id="dashSpendScan" title="Relire tous les mails et Mes Dépenses : ce que tu as ignoré reste ignoré">Relire mes mails</button></div>
-          <div id="dashSpendErr" class="ai-hint hidden"></div>
-          <div id="dashSpend" class="sp-list"></div>
-          <button type="button" class="link-btn small hidden" id="dashSpendMore"></button>
-          <button type="button" class="link-btn small hidden" id="dashSpendOld"></button>
-          <details id="dashSpendLikely" class="sp-likely hidden"><summary></summary><div class="sp-list" id="dashSpendLikelyList"></div></details>
-          <div class="ai-hint">Commandes, factures et reçus de tes mails. Rien ne part dans Mes Dépenses sans ton clic ; une dépense qui ressemble à une autre de Mes Dépenses est mise à part, et la carte dit pourquoi.</div>
-        </section>
-        <!-- les dépenses de Tricount, lues seulement (lib/tricount.js, lib/tricount-cards.js, public/app/tricount.js) -->
-        <section class="dash-block hidden" id="dashTriBlock" aria-labelledby="dashTriTitle">
-          <div class="dash-block-head"><h2 id="dashTriTitle">Dépenses de Tricount</h2><span class="dash-count" id="dashTriCount"></span><button type="button" class="link-btn small" id="dashTriScan" title="Relire tes tricounts et Mes Dépenses">Relire</button></div>
-          <div id="dashTriErr" class="ai-hint hidden"></div>
-          <div id="dashTriChanges" class="sp-list"></div>
-          <div id="dashTri" class="sp-list"></div>
-          <button type="button" class="link-btn small hidden" id="dashTriOld"></button>
-          <details id="dashTriLikely" class="sp-likely hidden"><summary></summary><div class="sp-list"></div></details>
-          <details id="dashTriApart" class="sp-likely hidden"><summary></summary><div class="sp-list"></div></details>
-          <div class="ai-hint" id="dashTriNotes"></div>
-        </section>
-        <!-- les factures qui reviennent, trouvées dans les mails (lib/expenses.js) -->
-        <section class="dash-block hidden" id="dashExpBlock" aria-labelledby="dashExpTitle">
-          <div class="dash-block-head"><h2 id="dashExpTitle">Mes dépenses récurrentes</h2><span class="dash-count" id="dashExpCount"></span><button type="button" class="link-btn small hidden" id="dashExpRead" title="Cortex lit dans ta boîte mail les PDF joints (avis de loyer…) pour en tirer le montant ; rien d'autre n'est gardé">Lire les montants des PDF</button></div>
-          <div id="dashExp" class="dash-exams"></div>
-          <div class="ai-hint">Trouvées dans tes mails sur ce PC : factures et reçus qui reviennent chaque mois, trimestre ou année.</div>
-        </section>
-      </div>
-    </div>
-  </div>
   <!-- l'accueil : « Apprendre de tes dossiers » entier (public/app/ai-settings.js), ouvert par « Voir » de sa bande -->
   <div id="dashLearnModal" class="modal acc-modal hidden">
     <div class="acc-box dash-modal-box" role="dialog" aria-labelledby="dashLearnHeading">
@@ -896,7 +880,7 @@
             <li><b>Notes</b> : tes dossiers, ceux que tu as branchés (OneDrive, disques), et ton journal, une note par jour. La corbeille est dans le menu du dossier de notes, en bas à gauche.</li>
             <li><b>Dépenses</b> : celles à envoyer à Mes Dépenses, celles qui reviennent.</li>
             <li><b>Assistant</b> : pose une question à tes notes. Il propose, c'est toi qui valides.</li>
-            <li><b>Rechercher</b>, en haut : une note, un dossier, un mot dans tes textes, et aussi la carte, le terminal, la corbeille. Rien de tapé : tes dernières notes ouvertes.</li>
+            <li><b>Rechercher</b>, en haut : une note, un mail, un rendez-vous, une tâche, un mot dans tes textes, et aussi la carte, le terminal, la corbeille. Rien de tapé : ce que tu as ouvert en dernier.</li>
             <li><b>À valider</b>, en haut à droite : ce qui attend ton oui. Rien ne part avant.</li>
             <li><b>Réglages</b> : tes mails et agendas, tes dossiers, la santé de Cortex, ce PC.</li>
           </ul>
@@ -988,13 +972,16 @@
   <script src="/review.js"></script>
   <script src="/query-view.js"></script>
   <script src="/mail-view.js"></script>
+  <script src="/search-view.js"></script>
   <script src="/health-view.js"></script>
   <script src="/sheet-calc.js"></script>
   <script src="/tabs.js"></script>
   <script src="/note-merge.js"></script>
   <script src="/journal-cal.js"></script>
   <script src="/dash-time.js"></script>
+  <script src="/pile.js"></script>
   <script src="/spending-view.js"></script>
+  <script src="/pending-view.js"></script>
   <script src="/spend-parse.js"></script>
   <script src="/spend-add.js"></script>
   <script src="/add-parse.js"></script>
@@ -1038,10 +1025,11 @@
   <script src="/app/pcs.js"></script>
   <script src="/app/ocr.js"></script>
   <script src="/app/review.js"></script>
+  <script src="/app/screens.js"></script>
   <script src="/app/spending.js"></script>
   <script src="/app/tricount.js"></script>
-  <script src="/app/screens.js"></script>
   <script src="/app/notes-menus.js"></script>
+  <script src="/app/pending.js"></script>
   <script src="/app/mails.js"></script>
   <script src="/app/boot.js"></script>
   <script src="/office-edit.js"></script>
