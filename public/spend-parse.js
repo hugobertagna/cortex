@@ -44,6 +44,11 @@
     for (const [name, re] of GUESS) if (re.test(text) && ownName(name, categories)) return ownName(name, categories);
     return null;
   }
+  // le genre d'un achat, même sans catégorie de ce nom (lib/spend-sense.js cherche alors la plus proche)
+  function genreOf(text) {
+    const t = ` ${fold(text).replace(/[^a-z0-9&+-]+/g, ' ')} `;
+    return (GUESS.find(([, re]) => re.test(text)) || WORDS.find(([, re]) => re.test(t)) || [null])[0];
+  }
   function sayCategory(text, categories) {
     const t = ` ${fold(text).replace(/[^a-z0-9&+-]+/g, ' ')} `;
     for (const c of categories || []) { const n = fold(c.name).replace(/[^a-z0-9&+-]+/g, ' ').trim(); if (n.length > 2 && t.includes(` ${n} `)) return c.name; } // « loisirs 12 »
@@ -195,7 +200,7 @@
     return /^\d{1,7}(?:[.,]\d{1,2})?$/.test(t) ? Number(t.replace(',', '.')) : null;
   }
 
-  const api = { parseExpense, marks, readAmount, shopCategory, sayCategory, fold, ymd };
+  const api = { parseExpense, marks, readAmount, shopCategory, sayCategory, genreOf, fold, ymd };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.CortexSpendParse = api;
 })(typeof window !== 'undefined' ? window : globalThis);

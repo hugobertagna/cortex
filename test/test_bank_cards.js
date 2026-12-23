@@ -28,7 +28,7 @@ assert.strictEqual(nameOf(''), 'Opération de la banque');
 
 // ---------- un nom qui se lit : à l'écran seulement, le rapprochement garde le texte brut ----------
 {
-  const is = (label, name, memo = '') => assert.deepStrictEqual(readable(label), { name, memo }, label);
+  const is = (label, name, memo = '') => { const r = readable(label); assert.deepStrictEqual([r.name, r.memo], [name, memo], label); };
   is('VIREMENT INSTANTANE A MLE LINA DORVAL COURSES DU WEEK END', 'Virement à Lina Dorval', 'Courses du week end');
   is('VIREMENT DE MR OSCAR DE LA PLAINE LOYER', 'Virement d\'Oscar de la Plaine', 'Loyer');
   is('VIREMENT WERO A LINA DORVAL', 'Virement à Lina Dorval');

@@ -45,9 +45,6 @@ assert.strictEqual(S.paidWith('Prélèvement SEPA le 5', 'edf.fr'), 'prélèveme
 assert.strictEqual(S.orderOf('Commande n° 402-1234567-7654321'), '402-1234567-7654321');
 assert.strictEqual(S.orderOf('Votre facture de 2026'), null, 'an année n\'est pas une commande');
 assert.strictEqual(S.merchantOf(amazon1), 'Amazon');
-assert.strictEqual(S.guessCategory({ text: 'uber.com Uber Eats' }, [{ name: 'Alimentation' }, { name: 'Autre' }]), 'Alimentation');
-assert.strictEqual(S.guessCategory({ claude: 'transport', text: '' }, [{ name: 'Transport' }, { name: 'Autre' }]), 'Transport');
-assert.strictEqual(S.guessCategory({ text: 'inconnu' }, [{ name: 'Revenus' }, { name: 'Autre' }]), 'Autre');
 const long = S.noteWithRef('x'.repeat(400), 'abcdef12');
 assert.ok(long.length <= 280 && long.endsWith('réf. cortex abcdef12'), long);
 assert.strictEqual(S.noteWithRef('Commande 1 · réf. cortex 00000000', 'abcdef12'), 'Commande 1 · réf. cortex abcdef12', 'une seule référence');

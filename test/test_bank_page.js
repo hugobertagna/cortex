@@ -144,18 +144,14 @@ function world() {
     assert.match(t, /Catégorie obligatoire/);
     assert.match(t, /Non, ignorer\s+Oui, l'ajouter$/);
     assert.ok(!/VIREMENT A MLE|Aucun mail|Date de la banque|La partager|Tout modifier/.test(t), t);
-    assert.strictEqual(await card(m).locator('[data-sp-pick][aria-pressed=true]').count(), 0, 'pas devinée : rien de choisi à sa place');
+    assert.match(await card(m).locator('[data-sp-pick][aria-pressed=true]').innerText(), /Alimentation$/, 'choisie d\'avance, d\'après le motif');
     assert.ok(await card(m).locator('[data-sp-pick]').count() >= 3);
     await fits(m, 'nouvelle');
     await snap(m, '1-nouvelle');
-    // « Oui » sans catégorie : rien ne part, la carte dit ce qui manque
-    const was = app.db.expenses.length;
-    await card(m).locator('[data-main]').click();
-    await card(m).getByText('Choisis d\'abord une catégorie.').waitFor();
-    assert.strictEqual(await m.evaluate(() => document.activeElement.hasAttribute('data-sp-pick')), true);
-    assert.strictEqual(app.db.expenses.length, was);
+    // une autre, puis la première : un clic chacune
+    await card(m).locator('[data-sp-pick]:not([aria-pressed=true])').first().click();
+    assert.strictEqual(await card(m).locator('[data-sp-pick="Alimentation"]').getAttribute('aria-pressed'), 'false');
     await card(m).locator('[data-sp-pick="Alimentation"]').click();
-    assert.ok(!(await text(m)).includes('Choisis d\'abord'));
     // « Détails » : le texte exact de la banque
     await more(m);
     assert.match(await text(m), /VIREMENT A MLE LINA DORVAL COURSES DU WEEK END/);
