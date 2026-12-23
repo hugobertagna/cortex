@@ -67,6 +67,8 @@ function pageScripts(prefix = '/', page = 'index.html') {
 }
 // their text, one after the other in that order
 const pageText = (prefix) => pageScripts(prefix).map((s) => s.text).join('\n');
+// the phone's own scripts (public/m/, what public/m.js used to be), the same way
+const phoneText = () => pageScripts('/m/', 'm.html').map((s) => s.text).join('\n');
 
 // the server's code: server.js, then its route modules in the order lib/routes/index.js asks them (read from it):
 // [{ file: 'lib/routes/notes.js', text }]
@@ -93,4 +95,4 @@ function trustMounts(vaultDir, dataDir = process.env.CORTEX_DATA_DIR) {
   } finally { process.env.CORTEX_DATA_DIR = before; }
 }
 
-module.exports = { args: [repo, scratch], repo, scratch, modelsDir, hoodiecrow, pageScripts, pageText, serverScripts, serverText, rawFetch, trustDataDir, tokenFor, browserTrust, trustMounts };
+module.exports = { args: [repo, scratch], repo, scratch, modelsDir, hoodiecrow, pageScripts, pageText, phoneText, serverScripts, serverText, rawFetch, trustDataDir, tokenFor, browserTrust, trustMounts };

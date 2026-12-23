@@ -34,10 +34,10 @@ assert.ok(/autoSendable\(a, actions\.askedText\(chat\)\)/.test(routes), 'décid�
 assert.ok(/'\/api\/actions\/cancel-send'/.test(routes) && /a\.autoAt = null/.test(routes));
 assert.ok(/if \(!a \|\| !a\.autoAt \|\| a\.busy\) return;/.test(routes), 'une carte annulée ou partie ne repart pas');
 assert.ok(/actions\?\.noteAsked\(id, text\)/.test(read('lib/routes/ai.js')), 'la question notée à chaque message');
-for (const f of ['public/m.js', 'public/app/actions.js']) assert.ok(read(f).includes('data-act="cancel-auto"') && read(f).includes("'/api/actions/cancel-send'"), f);
+for (const f of ['public/m/chat.js', 'public/app/actions.js']) assert.ok(read(f).includes('data-act="cancel-auto"') && read(f).includes("'/api/actions/cancel-send'"), f);
 
 // ---------- l'écoute du mode vocal : micro ouvert, fin de phrase au silence, envoi à /api/stt ----------
-const mjs = read('public/m.js');
+const mjs = require('./env').phoneText();
 const vjs = read('public/voice-mode.js');
 assert.ok(vjs.includes("ask('/api/stt')") && mjs.includes("post('/api/stt', { audio }, { signal })"), 'Whisper quand le serveur l\'a');
 assert.ok(/echoCancellation: true/.test(vjs) && /new MediaRecorder\(mic\.stream/.test(vjs));

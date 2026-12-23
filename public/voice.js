@@ -1,4 +1,4 @@
-// Cortex sur téléphone : outils de la page mobile (public/m.js), sans dépendance au navigateur pour être
+// Cortex sur téléphone : outils de la page mobile (public/m/), sans dépendance au navigateur pour être
 // testés par require(). Le flux de l'assistant (événements « data: {…} »), le texte lu à voix haute
 // (le Markdown devient des phrases simples) et le choix d'une voix française.
 (function (root) {

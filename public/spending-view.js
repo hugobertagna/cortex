@@ -1,5 +1,5 @@
 // Les cartes « Dépenses trouvées dans tes mails » (lib/spending.js), pour l'accueil du PC (public/dashboard.js) et la
-// vue Aujourd'hui du téléphone (public/m.js), partagées avec les tests par require. Tout ce qui vient d'un mail ou de
+// vue Aujourd'hui du téléphone (public/m/spend.js), partagées avec les tests par require. Tout ce qui vient d'un mail ou de
 // Mes Dépenses est échappé ; chaque carte est un <form> que `fields` relit : rien ne part sans le clic « Ajouter ».
 (function (root) {
   'use strict';

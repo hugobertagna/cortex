@@ -50,7 +50,7 @@ assert.ok(!buildArgs({ vault: vv, chatId: 'c', browser: true, mode: 'interview' 
   const routes = fs.readFileSync(path.join(repo, 'lib', 'routes', 'actions.js'), 'utf8');
   assert.match(routes, /'\/api\/actions\/web'/);
   // les cartes sur le téléphone et sur le PC : « Oui, réserve » / « C'est fait » renvoient le message à l'assistant
-  for (const file of ['public/m.js', 'public/app/actions.js']) {
+  for (const file of ['public/m/chat.js', 'public/app/actions.js']) {
     const js = fs.readFileSync(path.join(repo, file), 'utf8');
     assert.ok(js.includes("'web_booking'") && js.includes("'site_login'"), file + ' : les deux cartes');
     assert.ok(js.includes("'/api/actions/web'"), file + ' : la route');

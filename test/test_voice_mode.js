@@ -1,4 +1,4 @@
-// Le mode vocal du téléphone quand ça se passe mal (public/voice-mode.js, public/m.js) : micro refusé, fermé ou coupé,
+// Le mode vocal du téléphone quand ça se passe mal (public/voice-mode.js, public/m/voice.js) : micro refusé, fermé ou coupé,
 // silence, son bloqué par l'iPhone, voix du serveur absente ou muette, réseau perdu, Cortex interrompu en pleine
 // réponse, écran verrouillé et retour. À chaque fois, l'écran dit la vérité et un toucher suffit pour repartir.
 // Dans Chromium, avec un faux micro (un vrai flux audio réglé par l'essai) et un faux serveur vocal : aucun son joué.

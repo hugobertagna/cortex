@@ -218,9 +218,8 @@ const fakeApi = http.createServer((req, res) => {
     assert.match(mobile, /id="chats"[^>]*aria-label="[^"]*conversations"/);
     // the scripts: the one on screen clicked in the list is only brought back (its answer goes on), « Réessayer »
     // says so, the last conversation is remembered per folder of notes and as soon as it is asked
-    const lf = (f) => fs.readFileSync(path.join(repo, 'public', f), 'utf8').replace(/\r\n/g, '\n'); // as checked out on Windows or Linux
     const appJs = require('./env').pageText('/app/');
-    const mJs = lf('m.js');
+    const mJs = require('./env').phoneText();
     assert.match(appJs, /async function openChat\(id, \{ quiet = false \} = \{\}\) \{\n\s*\/\/[^\n]*\n\s*if \(!quiet && id === aiState\.chatId[^\n]*closeChats\(\); return true; \}/);
     assert.match(mJs, /async function openChat\(id, \{ quiet = false \} = \{\}\) \{\n\s*\/\/[^\n]*\n\s*if \(!quiet && id === state\.chatId[^\n]*return true; \}/);
     assert.match(appJs, /aiAsk\(again, \{ retry: true \}\)/);

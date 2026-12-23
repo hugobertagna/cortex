@@ -2,7 +2,7 @@
 // dimanche, en heure locale (jours construits par new Date(a, m, j, 12) : jamais d'addition de millisecondes, le
 // passage à l'heure d'été ne décale rien), le libellé d'un jour (« 3 devoirs · 1 contrôle · note de 240 mots »),
 // la taille du point d'une note du jour selon sa longueur, et le HTML de la grille (tout échappé).
-// Sans dépendance au navigateur : partagé par la page (public/app/journal.js), le téléphone (public/m.js), le
+// Sans dépendance au navigateur : partagé par la page (public/app/journal.js), le téléphone (public/m/day.js), le
 // serveur (lib/journal.js) et les tests (require).
 (function (root) {
   'use strict';
