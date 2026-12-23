@@ -27,6 +27,7 @@
 <link rel="stylesheet" href="/css/account.css">
 <link rel="stylesheet" href="/css/bank.css">
 <link rel="stylesheet" href="/css/groups.css">
+<link rel="stylesheet" href="/css/money.css">
 <link rel="stylesheet" href="/css/m-spending.css">
 <link rel="stylesheet" href="/css/m-review.css">
 <link rel="stylesheet" href="/css/m-notes.css">
@@ -216,6 +217,11 @@
   <div class="bar"><button type="button" class="icon" id="bankBack" aria-label="Retour"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6.5 9 12l5.5 5.5"/></svg></button><h2 id="bankTitle" tabindex="-1">Banque</h2></div>
   <div class="scr"><div id="bankBody" class="bank-phone"></div></div>
 </section>
+<!-- une dépense de l'écran Argent (public/m/money.js) -->
+<section id="moneyBox" class="panel page" hidden role="dialog" aria-modal="true" aria-labelledby="moneyTitle">
+  <div class="bar"><button type="button" class="icon" id="moneyBack" aria-label="Retour aux dépenses"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6.5 9 12l5.5 5.5"/></svg></button><h2 id="moneyTitle" tabindex="-1">Dépense</h2></div>
+  <div class="scr"><div id="moneyCard" class="mo-phone"></div></div>
+</section>
 <section id="monthBox" class="panel page" hidden role="dialog" aria-modal="true" aria-labelledby="monthTitle">
   <div class="bar"><button type="button" class="icon" id="monthBack" aria-label="Retour"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6.5 9 12l5.5 5.5"/></svg></button><h2 id="monthTitle" tabindex="-1">Mois et bilan</h2></div>
   <div class="scr" id="monthIn"></div>
@@ -305,6 +311,7 @@
 <script src="/spend-batch.js"></script>
 <script src="/profile-many.js"></script>
 <script src="/spend-add.js"></script>
+<script src="/money-view.js"></script>
 <script src="/health-view.js"></script>
 <script src="/bank-view.js"></script>
 <script src="/groups-view.js"></script>
@@ -327,6 +334,7 @@
 <script src="/m/settings.js"></script>
 <script src="/m/bank.js"></script>
 <script src="/m/groups.js"></script>
+<script src="/m/money.js"></script>
 <script src="/m/boot.js"></script>
 </body>
 </html>
