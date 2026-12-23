@@ -1,0 +1,370 @@
+// Les groupes (lib/groups.js) : parts et arrondis, acompte et solde, un remboursement vu deux ou trois fois, tricount entier ou
+// lignes choisies, ma part jamais dépassée dans Mes Dépenses, double compte dit, carte d'ajout (hintFor), questions, groupes
+// tout prêts, choix gardés chiffrés. Tout est inventé ; ni vraie banque, ni vrai Tricount, ni vrai Mes Dépenses.
+process.env.TZ = 'Europe/Paris';
+const fs = require('fs');
+const path = require('path');
+const assert = require('assert');
+const [repo, scratch] = require('./env').args;
+const { compute, split, gap, merge, hintOf, ideasOf, viewOf, Groups, sendId } = require(repo + '/lib/groups');
+const { idOf } = require(repo + '/lib/tricount-cards');
+const { typedRef } = require(repo + '/lib/spending');
+const { fakeApp, WRITE } = require('./fakes/mes-depenses');
+const { fakeBank } = require('./fakes/bank');
+const { MesDepenses } = require(repo + '/lib/mes-depenses');
+const { Spending } = require(repo + '/lib/spending');
+const { TricountCards } = require(repo + '/lib/tricount-cards');
+const { BankBox } = require(repo + '/lib/bank-box');
+const { MasterKey } = require(repo + '/lib/master-key');
+const secrets = require(repo + '/lib/secrets');
+
+const eq = assert.deepStrictEqual;
+const sum = (o) => Object.values(o).reduce((n, v) => n + v, 0);
+// ---------- un monde inventé ----------
+const NAMES = ['Ana', 'Bilal', 'Chloé', 'Dov'];
+const group = (o = {}) => ({ id: 'g1', at: Date.parse('2026-05-01T10:00:00'), name: 'Bateau', start: null, end: null, people: [{ id: 'me', name: 'Toi', parts: 1 }, ...NAMES.map((name, i) => ({ id: 'p' + i, name, parts: 1 }))], costs: [], notes: [], lists: {}, who: {}, links: {}, said: {}, spent: {}, ...o });
+const list = (id, title, entries, names = NAMES) => ({ id, title, currency: 'EUR', me: 'moi', members: [{ uuid: 'moi', name: 'Testeur' }, ...names.map((name, i) => ({ uuid: 'u' + i, name }))], error: null, readAt: 1, entries: entries.map((e) => ({ key: `${id}:${e.uuid}`, kind: 'expense', active: true, foreign: false, coherent: true, currency: 'EUR', local: null, category: '', ...e })) });
+const even = (amount, ids = ['moi', 'u0', 'u1', 'u2', 'u3']) => Object.fromEntries(ids.map((u) => [u, amount / ids.length]));
+const op = (ref, label, amount, day) => ({ ref, label, amount, bookedOn: day, paidOn: day });
+const spend = (id, desc, amount, date, o = {}) => ({ id, desc, note: '', amount, category: 'Loisirs', date, myShare: null, sharedWith: '', ...o });
+const boat = (o = {}) => group({ costs: [{ id: 'c1', label: 'Bateau', total: 100000, by: 'me' }], notes: [{ id: 'n1', kind: 'pay', cost: 'c1', amount: 40000, date: '2026-05' }], ...o });
+const rest = (v, name) => v.people.find((p) => p.name === name).rest;
+
+function shares() {
+  eq(split(1000, { a: 1, b: 1, me: 1 }), { me: 334, a: 333, b: 333 }, 'le centime en trop : pour moi');
+  eq(split(1001, { me: 1, a: 1, b: 1 }), { me: 334, a: 334, b: 333 });
+  eq(split(9000, { me: 1, couple: 2, enfant: 0 }), { me: 3000, couple: 6000 });
+  eq(split(500, { me: 0.5, a: 1.5 }), { me: 125, a: 375 });
+  eq(split(0, { me: 1, a: 1 }), { me: 0, a: 0 });
+  for (let t = 1; t < 400; t += 7) for (const parts of [{ me: 1, a: 1, b: 1 }, { me: 2, a: 1, b: 1.5, c: 0 }, { a: 1, b: 1, c: 1, d: 1, e: 1, f: 1, me: 1 }]) assert.strictEqual(sum(split(t, parts)), t, 'jamais un centime perdu');
+  eq([gap('2026-05-10', '2026-05-13'), gap('2026-05', '2026-05-31'), gap('2026-05', '2026-06-02'), gap('2026-05', '2026-06'), gap('2026-03-28', '2026-03-30')], [3, 0, 2, 1, 2]);
+}
+
+function deposit() {
+  // acompte noté à la main (plus vieux que la banque), solde retrouvé à la banque
+  const w = { lists: [], ops: [op('solde', 'VIREMENT VERS PORT DE PLAISANCE', -600, '2026-07-20'), op('autre', 'ACHAT CB BOULANGERIE', -600.5, '2026-07-21')] };
+  let v = compute(boat(), w);
+  eq([v.total, v.myShare, v.mine[0].rest, rest(v, 'Ana')], [100000, 20000, 60000, 20000], 'la part vaut pour le prix total, même payé en partie');
+  const ask = v.asks.find((a) => a.kind === 'pay');
+  eq([v.asks.length, ask.id, ask.choices[0].does], [1, 'pay:solde', [['link', 'b:solde', { pay: 'c1' }]]]);
+  assert.match(ask.why, /ce qu'il restait à payer/);
+  v = compute(boat({ links: { 'b:solde': { pay: 'c1' } } }), w);
+  eq([v.mine[0].rest, v.mine[0].pays.map((p) => p.from), v.asks.length, v.myShare], [0, ['hand', 'bank'], 0, 20000]);
+  // l'acompte noté, retrouvé plus tard à la banque : une question, puis il remplace la ligne notée
+  const w2 = { lists: [], ops: [op('ac', 'VIR LOUEUR', -400, '2026-05-12')] };
+  v = compute(boat(), w2);
+  eq(v.asks[0].choices[0].does, [['link', 'b:ac', { pay: 'c1', same: 'n:n1' }]]);
+  v = compute(boat({ links: { 'b:ac': { pay: 'c1', same: 'n:n1' } } }), w2);
+  eq([v.mine[0].pays.length, v.mine[0].pays[0].amount, v.mine[0].rest], [1, 40000, 60000], 'l\'acompte ne compte qu\'une fois');
+  // payé plus que prévu : demandé, la part ne bouge pas avant la réponse
+  v = compute(boat({ links: { 'b:x': { pay: 'c1' } } }), { ops: [op('x', 'VIR LOUEUR', -700, '2026-07-20')] });
+  eq([v.total, v.asks[0].kind, v.holds, v.asks[0].choices[0].does], [100000, 'over', true, [['total', 'c1', 110000]]]);
+  // sans prix total : ce qui est payé
+  v = compute(boat({ costs: [{ id: 'c1', label: 'Bateau', total: null, by: 'me' }] }), {});
+  eq([v.total, v.myShare, v.mine[0].rest], [40000, 8000, 0]);
+}
+
+function tricounts() {
+  // un tricount entier : ses propres parts ; un ami a payé une ligne ; un revenu et une devise à part
+  const trip = list('T1', 'Vacances', [
+    { uuid: 'a', date: '2026-07-01', desc: 'Location', amount: 100, payer: 'moi', shares: { moi: 33.33, u0: 33.33, u1: 33.33 } },
+    { uuid: 'b', date: '2026-07-02', desc: 'Courses', amount: 30, payer: 'u0', shares: { moi: 10, u0: 10, u1: 10 } },
+    { uuid: 'c', date: '2026-07-03', desc: 'Caution', kind: 'income', amount: 50, payer: 'moi', shares: { moi: 50 } },
+    { uuid: 'd', date: '2026-07-03', desc: 'Taxi', amount: 12, currency: 'USD', foreign: true, payer: 'moi', shares: { moi: 12 } },
+    { uuid: 'e', date: '2026-07-04', desc: 'Musée', amount: 20, foreign: true, payer: 'moi', shares: { moi: 10, u1: 10 } },
+    { uuid: 'z', date: '2026-07-04', desc: 'Effacée', amount: 90, active: false, payer: 'moi', shares: { moi: 90 } },
+    { uuid: 'r', date: '2026-07-20', desc: 'Remboursement', kind: 'refund', amount: 33.33, payer: 'u1', shares: { moi: 33.33 } },
+  ], NAMES.slice(0, 2));
+  const g = group({ people: group().people.slice(0, 3), lists: { T1: { all: true, keys: [] } }, who: { 'T1:u0': 'p0', 'T1:u1': 'p1' } });
+  let v = compute(g, { lists: [trip] });
+  eq([v.total, v.myShare, rest(v, 'Ana'), rest(v, 'Bilal')], [13000, 4334, 2333, 0], 'Ana doit sa part moins la mienne ; le centime perdu par Tricount est pour celui qui a payé');
+  eq(v.apart.map((x) => x.label), ['Caution', 'Taxi']);
+  eq([v.asks.length, v.asks[0].kind], [1, 'eur']);
+  v = compute({ ...g, said: { 'eur:T1:e': 'yes' } }, { lists: [trip] });
+  eq([v.total, v.myShare, rest(v, 'Bilal')], [15000, 5334, 1000]);
+  // des lignes choisies dans un tricount qui sert à tout
+  const some = { ...g, lists: { T1: { all: false, keys: ['T1:b'] } } };
+  v = compute(some, { lists: [trip] });
+  eq([v.total, v.myShare, rest(v, 'Ana')], [3000, 1000, -1000], 'ici, c\'est moi qui dois');
+  // une ligne choisie dans un groupe n'est plus dans le tricount entier de l'autre
+  eq(compute(g, { lists: [trip] }, [{ ...some, id: 'g2' }]).total, 10000);
+  // le même nom ne suffit pas quand il y en a deux ; un membre inconnu est demandé
+  const twins = list('T2', 'Tout', [{ uuid: 'a', date: '2026-07-01', desc: 'Resto', amount: 60, payer: 'moi', shares: { moi: 20, u0: 20, u1: 20 } }], ['Ana', 'Ana']);
+  v = compute(group({ lists: { T2: { all: true, keys: [] } } }), { lists: [twins] });
+  eq(v.asks.filter((a) => a.kind === 'who').length, 2);
+  eq(v.people.filter((p) => p.guest).length, 2, 'compté à son nom en attendant');
+  v = compute(group({ lists: { T2: { all: true, keys: [] } }, who: { 'T2:u0': 'p0', 'T2:u1': 'none' } }), { lists: [twins] });
+  eq([v.asks.length, rest(v, 'Ana')], [0, 2000]);
+  // un tricount débranché, ou « qui es-tu » pas encore dit : rien ne part
+  eq(compute(g, {}).blind, true);
+  eq(compute(g, { lists: [{ ...trip, me: null }] }).needMe.map((x) => [x.id, x.members.length]), [['T1', 3]]);
+}
+
+function sameCost() {
+  // l'achat noté à la main est aussi dans un tricount, en deux lignes : une question, compté une fois
+  const t = list('T1', 'Entre nous', [
+    { uuid: 'a', date: '2026-05-10', desc: 'Acompte bateau', amount: 400, payer: 'moi', shares: even(400) },
+    { uuid: 'b', date: '2026-07-20', desc: 'Solde bateau', amount: 600, payer: 'moi', shares: { moi: 200, u0: 400 } },
+    { uuid: 'c', date: '2026-07-21', desc: 'Glaces', amount: 15, payer: 'moi', shares: even(15) },
+  ]);
+  const g = boat({ lists: { T1: { all: true, keys: [] } } });
+  let v = compute(g, { lists: [t] });
+  eq([v.total, v.asks[0].kind, v.holds], [101500, 'cost', true]);
+  eq(v.asks[0].choices[0].does, [['link', 't:T1:a', { same: 'c1' }], ['link', 't:T1:b', { same: 'c1' }]]);
+  v = compute({ ...g, links: { 't:T1:a': { same: 'c1' }, 't:T1:b': { same: 'c1' } } }, { lists: [t] });
+  eq([v.total, v.asks.length, rest(v, 'Ana'), v.myShare], [101500, 0, 48000 + 300, 8000 + 20000 + 300], 'les parts du Tricount');
+  v = compute({ ...g, said: { 'cost:c1:t:T1:a': 'no', 'cost:c1:t:T1:b': 'no' } }, { lists: [t] });
+  eq([v.total, v.asks.length], [201500, 0]);
+  // la même dépense dans deux tricounts
+  const u = list('T2', 'Coloc', [{ uuid: 'x', date: '2026-07-21', desc: 'Glace', amount: 15, payer: 'moi', shares: even(15) }]);
+  v = compute(group({ lists: { T1: { all: true, keys: [] }, T2: { all: true, keys: [] } } }), { lists: [t, u] });
+  eq([v.total, v.asks.map((a) => a.kind)], [101500, ['cost']]);
+}
+
+function refunds() {
+  const s = (id, place, amount, date, from = 'p0') => ({ id, place, from, to: 'me', amount, date });
+  const n = (list, said = {}) => merge(list, said).map((m) => [m.ids.length, m.check]);
+  eq(n([s('b:1', 'bank', 5000, '2026-07-10'), s('t:a', 'T1', 5000, '2026-07-11'), s('t:b', 'T2', 5000, '2026-07-10')]), [[3, false]], 'deux Tricounts et la banque : une fois');
+  eq(n([s('b:1', 'bank', 5000, '2026-07-10'), s('t:a', 'T1', 5000, '2026-08-11')]), [[2, true]], 'un mois d\'écart : une fois, et demandé');
+  eq(n([s('b:1', 'bank', 5000, '2026-07-10'), s('t:a', 'T1', 5000, '2026-08-11')], { 'same:b:1|t:a': 'two' }), [[1, false], [1, false]]);
+  eq(n([s('b:1', 'bank', 5000, '2026-07-10'), s('t:a', 'T1', 5000, '2026-08-11')], { 'same:b:1|t:a': 'yes' }), [[2, false]]);
+  eq(n([s('b:1', 'bank', 5000, '2026-07-10'), s('b:2', 'bank', 5000, '2026-07-11'), s('t:a', 'T1', 5000, '2026-07-10')]), [[2, true], [1, false]], 'deux virements égaux : lequel ? demandé, jamais trois');
+  eq(n([s('b:1', 'bank', 5000, '2026-07-10'), s('t:a', 'T1', 5000, '2026-07-10', 'p1')]).length, 2, 'deux personnes');
+  eq(n([s('b:1', 'bank', 5000, '2026-07-10'), s('t:a', 'T1', 5001, '2026-07-10')]).length, 2, 'deux montants');
+
+  // avant le paiement, à la banque et dans un autre tricount pris pour ce groupe
+  const other = list('T9', 'Bazar', [
+    { uuid: 'r', date: '2026-04-29', desc: 'Remboursement', kind: 'refund', amount: 200, payer: 'u0', shares: { moi: 200 } },
+    { uuid: 'p', date: '2026-04-30', desc: 'Pour le bateau', amount: 200, payer: 'u1', shares: { moi: 200 } },
+    { uuid: 'q', date: '2026-04-30', desc: 'Pizza', amount: 20, payer: 'u1', shares: { moi: 10, u1: 10 } },
+  ]);
+  const w = { lists: [other], ops: [op('v1', 'VIREMENT DE ANA DURAND', 200, '2026-04-30'), op('v2', 'VIREMENT DE CHLOE', 80, '2026-05-02'), op('v3', 'VIREMENT DE BANANA SA', 200, '2026-05-02')] };
+  let v = compute(boat(), w);
+  const kinds = v.asks.map((a) => [a.kind, a.choices.length]);
+  eq(kinds, [['back', 2], ['back', 2], ['back', 2], ['back', 2], ['back', 5]]);
+  assert(v.asks.some((a) => a.choices[0].does.some((d) => d[0] === 'hide' && d[1] === 'T9:p')), 'la « dépense » d\'un ami pour moi seul quitte « À valider »');
+  assert.match(v.asks[4].note + v.asks[4].text, /BANANA.*C'est qui/, 'un bout de mot n\'est pas un prénom : le montant seul, donc « qui ? », en dernier');
+  eq(rest(v, 'Ana'), 20000, 'rien de compté sans réponse');
+  v = compute(boat({ links: { 'b:v1': { back: 'p0' }, 't:T9:r': { back: 'p0' }, 't:T9:p': { back: 'p1' }, 'b:v2': { back: 'p2' } } }), w);
+  eq([rest(v, 'Ana'), rest(v, 'Bilal'), rest(v, 'Chloé'), rest(v, 'Dov')], [0, 0, 12000, 20000]);
+  eq(v.moves.find((m) => m.from === 'p0').places, ['bank', 'T9'], 'vu à deux endroits, compté une fois');
+  // plusieurs bons noms et bons montants : une seule question
+  v = compute(boat(), { ops: [op('v1', 'VIREMENT DE ANA', 200, '2026-05-30'), op('v2', 'VIR INST BILAL', 200, '2026-06-02')] });
+  eq([v.asks.length, v.asks[0].kind, v.asks[0].items.map((i) => i.name)], [1, 'backs', ['Ana', 'Bilal']]);
+  eq(compute(boat({ said: { batch: 'no' } }), { ops: [op('v1', 'VIREMENT DE ANA', 200, '2026-05-30'), op('v2', 'VIR INST BILAL', 200, '2026-06-02')] }).asks.map((a) => a.kind), ['back', 'back']);
+  // déjà noté dans le tricount du groupe, et vu sur le compte : dit, pas ajouté, pas demandé
+  const t = list('T1', 'Bateau', [{ uuid: 'a', date: '2026-07-01', desc: 'Bateau', amount: 1000, payer: 'moi', shares: even(1000) }, { uuid: 'r', date: '2026-07-10', desc: 'Remb', kind: 'refund', amount: 200, payer: 'u0', shares: { moi: 200 } }]);
+  v = compute(group({ lists: { T1: { all: true, keys: [] } } }), { lists: [t], ops: [op('v1', 'VIREMENT DE ANA', 200, '2026-07-11')] });
+  eq([rest(v, 'Ana'), v.asks.length, v.moves[0].echo], [0, 0, 'b:v1']);
+  // un virement pris par un autre groupe n'est plus proposé ici
+  eq(compute(boat(), { ops: [op('v1', 'VIREMENT DE ANA', 200, '2026-05-30')] }, [group({ id: 'g2', links: { 'b:v1': { back: 'p0' } } })]).asks.length, 0);
+  // trop rendu, et ce que je rends moi-même
+  v = compute(boat({ notes: [{ id: 'a', kind: 'back', who: 'p0', amount: 25000, date: '2026-06-01' }, { id: 'b', kind: 'back', who: 'p0', out: true, amount: 5000, date: '2026-06-03' }] }), {});
+  eq(rest(v, 'Ana'), 0);
+}
+
+function budget() {
+  const ops = [op('solde', 'VIREMENT VERS PORT', -600, '2026-07-20')];
+  const g = boat({ links: { 'b:solde': { pay: 'c1' } } });
+  const w = (expenses, more = {}) => ({ lists: [], ops, expenses, marks: {}, ...more });
+  // rien encore : une seule part, sur le paiement de la banque ; l'acompte n'en porte plus
+  let b = compute(g, w([])).budget;
+  eq([b.counted, b.left, b.todo.map((t) => [t.key, t.part])], [0, 20000, [['b:solde', 20000]]]);
+  // le reste de la part passe sur le paiement suivant quand le premier est plus petit
+  b = compute(boat({ costs: [{ id: 'c1', label: 'Bateau', total: 100000, by: 'me' }], people: group().people.slice(0, 2), links: g.links, notes: g.notes.concat(boat().notes) }), w([])).budget;
+  eq([b.left, b.todo.map((t) => t.part), b.todo.reduce((n, t) => n + t.part, 0)], [50000, [50000], 50000]);
+  b = compute(boat({ people: group().people.slice(0, 1), links: g.links }), w([])).budget;
+  eq(b.todo.map((t) => [t.key, t.part]), [['b:solde', 60000], ['n:n1', 40000]], 'jamais plus que chaque paiement');
+  // envoyée : plus rien à ajouter, et l'autre paiement propose 0
+  const sent = spend('E1', 'Bateau', 600, '2026-07-20', { myShare: 200, sharedWith: 'Bateau' });
+  const marks = { solde: { status: 'sent', id: 'E1' } };
+  b = compute(g, w([sent], { marks })).budget;
+  eq([b.counted, b.left, b.todo.length, b.alerts.length], [20000, 0, 0, 0]);
+  // envoyée depuis l'autre écran, sans lien : « partagée avec Bateau » suffit
+  eq(compute(boat(), { expenses: [sent] }).budget.left, 0);
+  // une dépense du même montant, sans lien : demandé, et rien ne part avant
+  let v = compute(g, w([spend('E2', 'Port', 600, '2026-07-21')]));
+  eq([v.asks[0].kind, v.holds, v.asks[0].choices[0].does], ['spent', true, [['spent', 'E2', 'b:solde']]]);
+  v = compute({ ...g, spent: { E2: 'b:solde' } }, w([spend('E2', 'Port', 600, '2026-07-21')]));
+  eq([v.budget.counted, v.budget.left, v.budget.alerts[0].kind, v.budget.alerts[0].amount], [60000, 0, 'over', 40000]);
+  // une dépense qui ne porte que la part, sur l'acompte et sur le solde : 80 € de trop
+  v = compute({ ...g, spent: { A: 'n:n1', B: 'b:solde' } }, w([spend('A', 'Acompte', 400, '2026-05-12', { myShare: 80 }), spend('B', 'Solde', 600, '2026-07-20', { myShare: 200 })]));
+  eq([v.budget.counted, v.budget.alerts.map((a) => [a.kind, a.amount])], [28000, [['over', 8000]]]);
+  // double compte : la dépense à ma part, et le remboursement noté en rentrée d'argent
+  const back = { ...g, notes: [...g.notes, { id: 'r', kind: 'back', who: 'p0', amount: 20000, date: '2026-07-25' }] };
+  const income = spend('R', 'Virement Ana', 200, '2026-07-26', { category: 'Revenus' });
+  v = compute(back, w([sent, income], { marks }));
+  eq(v.budget.alerts.map((a) => [a.kind, a.amount]), [['twice', 20000]]);
+  assert.match(v.budget.alerts[0].title, /Compté deux fois : 200\s€/);
+  // l'autre façon juste : dépenses entières, remboursements en rentrées ; rien à dire, rien à ajouter
+  v = compute({ ...back, spent: { A: 'n:n1', B: 'b:solde' } }, w([spend('A', 'Acompte', 400, '2026-05-12'), spend('B', 'Solde', 600, '2026-07-20'), income]));
+  eq([v.budget.whole, v.budget.alerts, v.budget.todo, v.budget.left], [true, [], [], 0]);
+  // une ligne de tricount envoyée par sa carte
+  const t = list('T1', 'Bateau', [{ uuid: 'a', date: '2026-07-01', desc: 'Port', amount: 100, payer: 'moi', shares: even(100) }, { uuid: 'b', date: '2026-07-02', desc: 'Courses', amount: 50, payer: 'u0', shares: even(50) }]);
+  const gt = group({ lists: { T1: { all: true, keys: [] } } });
+  v = compute(gt, { lists: [t], expenses: [spend('P', 'Port', 100, '2026-07-01', { myShare: 20, note: `réf. cortex ${typedRef(idOf('T1:a'))}` })] });
+  eq([v.budget.counted, v.budget.left, v.budget.todo.map((x) => [x.key, x.part, x.owed])], [2000, 1000, [['t:T1:b', 1000, 'Ana']]]);
+  // l'acompte et le solde du tricount, l'un envoyé à la part de tout le projet : l'autre n'ajoute rien
+  v = compute(gt, { lists: [t], tri: { 'T1:a': { status: 'sent', remoteId: 'P' } }, expenses: [spend('P', 'Port', 100, '2026-07-01', { myShare: 30 })] });
+  eq([v.budget.left, v.budget.todo.length], [0, 0]);
+  // banque verrouillée : des paiements reliés ne se voient plus, donc rien ne part
+  eq(compute(g, { expenses: [], blind: true }).blind, true);
+  eq(viewOf(g, compute(g, { lists: [], expenses: [], blind: true }), { lists: [] }).budget.ready, false);
+}
+
+function hints() {
+  const w = { lists: [], ops: null, expenses: [] };
+  const solde = op('s', 'VIR LOUEUR DU LAC', -600, '2026-07-20');
+  let h = hintOf(solde, [boat()], w);
+  eq([h.id, h.people, h.total, h.myShare, h.already], ['g1', 5, 1000, 200, 0]);
+  assert.match(h.why, /1\s000\s€ en tout\. Ta part est 200\s€\./);
+  h = hintOf(solde, [boat()], { ...w, expenses: [spend('E1', 'Acompte', 400, '2026-05-12', { myShare: 200, sharedWith: 'Bateau' })] });
+  eq([h.myShare, h.already], [0, 200], 'la part déjà comptée sur l\'acompte');
+  h = hintOf(solde, [boat()], { ...w, expenses: [spend('E1', 'Acompte', 400, '2026-05-12', { myShare: 80, sharedWith: 'Bateau' })] });
+  eq([h.myShare, h.already], [120, 80]);
+  eq(hintOf(op('x', 'ACHAT CB BOULANGERIE', -12, '2026-07-20'), [boat()], w), null);
+  eq(hintOf(solde, [boat(), boat({ id: 'g2', name: 'Voile' })], w), null, 'deux groupes possibles : aucun');
+  eq(hintOf(solde, [boat({ said: { 'op:s': 'no' } })], w), null, '« Non » vaut aussi pour la carte');
+  h = hintOf(op('r', 'VIREMENT DE ANA', 200, '2026-07-21'), [boat()], w);
+  eq([h.myShare, h.refund], [0, { name: 'Ana', skip: true }]);
+}
+
+function ideas() {
+  const now = Date.parse('2026-08-01T10:00:00');
+  const trip = list('T1', 'Vacances au lac', [{ uuid: 'a', date: '2026-07-01', desc: 'Port', amount: 100, payer: 'moi', shares: even(100) }]);
+  const all = list('T2', 'Entre nous', [{ uuid: 'a', date: '2025-01-01', desc: 'Resto', amount: 30, payer: 'moi', shares: even(30) }, { uuid: 'b', date: '2026-07-11', desc: 'Planche', amount: 240, payer: 'moi', shares: even(240) }]);
+  eq(ideasOf([], { lists: [trip, all] }, {}, now).map((i) => [i.id, i.title, i.names.length]), [['e:T2:b', 'Planche', 4], ['l:T1', 'Vacances au lac', 4]]);
+  eq(ideasOf([], { lists: [trip, all] }, { 'l:T1': 1, 'e:T2:b': 1 }, now), []);
+  eq(ideasOf([group({ lists: { T1: { all: true, keys: [] } } })], { lists: [trip] }, {}, now), []);
+  eq(ideasOf([], { lists: [{ ...trip, me: null }] }, {}, now), []);
+}
+
+// ---------- la classe : choix gardés, gestes, annuler, envoi ----------
+async function kept() {
+  const mk = new MasterKey({ dir: path.join(scratch, 'groupes-mk') });
+  await mk.unlock('mot de passe des essais');
+  secrets.useMasterKey(mk);
+  const app = await fakeApp();
+  const dir = path.join(scratch, 'groupes');
+  const client = new MesDepenses({ dir });
+  await client.connect({ url: app.url, key: WRITE });
+  const bank = fakeBank([op('solde', 'VIREMENT VERS PORT LIBELLE-SECRET', -600, '2026-12-10'), op('ana', 'VIREMENT DE ANA', 200, '2026-12-11')]);
+  const trip = list('T1', 'Vacances au lac', [{ uuid: 'a', date: '2026-12-01', desc: 'Port', amount: 100, payer: 'moi', shares: even(100) }, { uuid: 'b', date: '2026-12-02', desc: 'Pour moi', amount: 200, payer: 'u1', shares: { moi: 200 } }]);
+  const lists = [trip];
+  const tricount = { status: () => ({ lists: lists.map(({ entries, ...l }) => ({ ...l, count: entries.length })) }), entries: (id) => lists.find((l) => l.id === id).entries, refreshDue: async () => {} };
+  const now = () => Date.parse('2026-12-23T10:00:00');
+  const open = () => {
+    const spending = new Spending({ items: new Map() }, { dir, client, now });
+    const tricountCards = new TricountCards({ dir, tricount, spending, client, now });
+    const bankBox = new BankBox({ dir, bank, spending, client, now });
+    return new Groups({ dir, tricount, tricountCards, spending, client, bank, bankBox, now });
+  };
+  const G = open();
+  await assert.rejects(G.create({ name: '  ' }), /nom/);
+  await assert.rejects(G.create({ name: 'X', people: ['Ana', 'ana'] }), /deux/);
+  let v = await G.create({ name: 'Bateau <b>', people: NAMES, total: '1000', label: 'Location' });
+  const id = v.id;
+  eq([v.count, v.total, v.myShare, v.owed, v.asks[0].kind], [5, 100000, 20000, 80000, 'backs']);
+  v = await G.answer(id, v.asks[0].id, 'one');
+  eq(v.asks[0].kind, 'back');
+  assert(!JSON.stringify(v).includes('"does"'), 'les effets d\'une réponse ne sortent pas');
+  await assert.rejects(G.note(id, { kind: 'pay', cost: v.costs[0].id, amount: 'abc', date: '2026-10' }), /Montant/);
+  await assert.rejects(G.note(id, { kind: 'pay', cost: v.costs[0].id, amount: '4', date: '2026-13' }), /Date/);
+  v = await G.note(id, { kind: 'pay', cost: v.costs[0].id, amount: '400', date: '2026-10' });
+  eq([v.unpaid, v.pays.map((p) => p.label)], [60000, ['Acompte, Location', 'Reste, Location']]);
+  const q = v.asks.find((a) => a.kind === 'pay');
+  await assert.rejects(G.answer(id, 'pay:rien', 'yes'), (e) => e.status === 409);
+  await assert.rejects(G.send(id, { key: 'n:x', part: 1 }), (e) => e.status === 409);
+  v = await G.answer(id, q.id, 'yes');
+  eq([v.unpaid, v.pays[1].label, v.pays[1].from, v.undo], [0, 'Solde, Location', 'bank', true]);
+  v = await G.undo(id);
+  eq([v.unpaid, v.undo], [60000, false]);
+  await assert.rejects(G.undo(id), (e) => e.status === 409);
+  v = await G.answer(id, q.id, 'yes');
+  v = await G.answer(id, v.asks.find((a) => a.kind === 'back').id, 'yes');
+  eq([v.settled, v.owing, v.owed], [1, 4, 60000]);
+
+  // sur le disque : chiffré, ni libellé de banque en mémoire du groupe
+  const raw = fs.readFileSync(G.file, 'utf8');
+  assert(!/Bateau|Location|Ana/.test(raw), 'chiffré en entier');
+  assert(!/LIBELLE-SECRET|VIREMENT/.test(await secrets.unprotect(raw)), 'aucun libellé de la banque');
+  eq((await open().one(id)).owed, 60000, 'relu tel quel');
+
+  // l'envoi : ma part une seule fois, même en double clic, même depuis deux écrans
+  const todo = v.budget.todo;
+  eq([todo.length, todo[0].key, todo[0].part, v.budget.ready], [1, 'b:solde', 20000, true]);
+  const f = { key: 'b:solde', part: 20000, category: 'Loisirs' };
+  await assert.rejects(G.send(id, { ...f, part: 60000 }), (e) => e.status === 409, 'jamais un autre montant');
+  const [a, b] = await Promise.allSettled([G.send(id, f), G.send(id, f)]);
+  eq([a.status, b.status, app.db.expenses.length], ['fulfilled', 'rejected', 1]);
+  eq([app.db.expenses[0].amount, app.db.expenses[0].myShare, app.db.expenses[0].sharedWith, app.db.expenses[0].date], [600, 200, 'Bateau <b>', '2026-12-10']);
+  v = a.value.group;
+  eq([v.budget.counted, v.budget.left, v.budget.todo.length, v.budget.alerts], [20000, 0, 0, []]);
+  const h = await G.hintFor({ ref: 'ana', label: 'VIREMENT DE ANA', amount: 200, bookedOn: '2026-12-11', paidOn: null });
+  eq([h.myShare, h.refund.name, h.already], [0, 'Ana', 200]);
+
+  // banque verrouillée : rien n'est perdu, rien ne part
+  bank.fail = 'verrouillée';
+  v = await G.one(id);
+  eq([v.blind, v.budget.ready], [true, false]);
+  await assert.rejects(G.send(id, f), (e) => e.status === 409);
+  eq(await G.hintFor({ ref: 'q', label: 'X', amount: -600, bookedOn: '2026-12-11', paidOn: null }), null);
+  bank.fail = null;
+
+  // une « dépense » d'un ami qui est un remboursement : sa carte quitte « À valider », et revient si on annule
+  let ask = (await G.one(id)).asks.find((x) => x.kind === 'back');
+  assert.match(ask.why, /À valider/);
+  await G.answer(id, ask.id, 'yes');
+  eq(G.tricountCards.marks['T1:b'].status, 'ignored');
+  await G.undo(id);
+  assert.notStrictEqual(G.tricountCards.marks['T1:b']?.status, 'ignored');
+  await G.answer(id, ask.id, 'yes');
+  v = await G.drop(id, 't:T1:b');
+  assert.notStrictEqual(G.tricountCards.marks['T1:b']?.status, 'ignored');
+  eq(v.asks.filter((x) => x.id === ask.id), [], 'retiré par moi : plus demandé');
+
+  // un groupe tout prêt, d'un clic ; un tricount entier n'est que dans un groupe
+  const idea = (await G.list()).ideas[0];
+  eq([idea.id, idea.title], ['l:T1', 'Vacances au lac']);
+  const w = await G.create({ idea: idea.id });
+  eq([w.name, w.count, w.total, w.asks.filter((x) => x.kind === 'who')], ['Vacances au lac', 5, 30000, []]);
+  eq((await G.list()).ideas, []);
+  await assert.rejects(G.pick(id, 'T1', { all: true }), (e) => e.status === 409);
+  v = await G.pick(id, 'T1', { keys: ['T1:a', 'T1:faux'] });
+  eq([v.total, (await G.one(w.id)).total], [110000, 20000], 'une ligne choisie passe avant le Tricount entier');
+  eq((await G.lines(w.id, 'T1')).lines.map((l) => [l.key, l.taken]), [['T1:b', false], ['T1:a', true]]);
+  // personnes : pas de retrait silencieux d'un remboursement
+  await assert.rejects(G.save(id, { people: ['Bilal'] }), /déjà un remboursement/);
+  v = await G.one(id);
+  v = await G.save(id, { name: 'Voilier', people: [{ id: 'me', parts: 1 }, ...v.people.map((p) => ({ id: p.id, name: p.name, parts: p.name === 'Dov' ? 2 : 1 }))] });
+  eq([v.name, v.people.find((p) => p.name === 'Dov').due], ['Voilier', 33333 + 2000]);
+  // un achat noté, payé par une amie : ma part, sans débit bancaire, reconnue après l'envoi
+  let o = await G.create({ name: 'Tente', people: ['Ana'] });
+  o = await G.note(o.id, { kind: 'pay', label: 'Tente', by: o.people[0].id, amount: '90', date: '2026-12-15' });
+  eq([o.owe, o.budget.todo.map((t) => [t.part, t.owed])], [4500, [[4500, 'Ana']]]);
+  const before = app.db.expenses.length;
+  const sent = await G.send(o.id, { key: o.budget.todo[0].key, part: 4500, category: 'Loisirs' });
+  eq([app.db.expenses.length - before, app.db.expenses[before].amount, sent.group.budget.counted, sent.group.budget.todo], [1, 45, 4500, []]);
+  assert.match(app.db.expenses[before].note, /sans débit bancaire/);
+  // un paiement noté à la main, dont seul le mois est connu : le jour est demandé
+  o = await G.create({ name: 'Kayak', people: ['Ana'] });
+  o = await G.note(o.id, { kind: 'pay', label: 'Kayak', amount: '70', date: '2026-10' });
+  await assert.rejects(G.send(o.id, { key: o.budget.todo[0].key, part: 3500, category: 'Loisirs' }), /jour/);
+  eq((await G.send(o.id, { key: o.budget.todo[0].key, part: 3500, category: 'Loisirs', date: '2026-10-04' })).group.budget.counted, 3500);
+
+  // supprimer, puis annuler
+  await G.remove(id);
+  await assert.rejects(G.one(id), (e) => e.status === 404);
+  eq((await G.list()).gone, { id, name: 'Voilier' });
+  eq((await G.undo(id)).name, 'Voilier');
+  await new Promise((r) => setTimeout(r, 20));
+  app.server.close();
+}
+
+(async () => {
+  shares(); deposit(); tricounts(); sameCost(); refunds(); budget(); hints(); ideas();
+  assert.strictEqual(sendId({ id: 'g' }, 'n').length, 44);
+  await kept();
+  console.log('groupes : parts, acompte, doublons, budget, choix gardés OK');
+  process.exit(0);
+})().catch((e) => { console.error(e); process.exit(1); });

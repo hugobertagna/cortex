@@ -153,6 +153,20 @@ const REFUSED = [
   ['POST', '/api/bank-cards/mail', { key: 'x' }, "Seul l'utilisateur regarde les opérations de sa banque."],
   ['POST', '/api/bank-cards/propose', { key: 'x' }, "Seul l'utilisateur regarde les opérations de sa banque."],
   ['POST', '/api/bank-cards/link', { count: 1 }, "Seul l'utilisateur regarde les opérations de sa banque."],
+  ['GET', '/api/groups', null, "Seul l'utilisateur regarde et règle ses groupes."],
+  ['GET', '/api/groups/one?id=x', null, "Seul l'utilisateur regarde et règle ses groupes."],
+  ['GET', '/api/groups/lines?id=x&list=y', null, "Seul l'utilisateur regarde et règle ses groupes."],
+  ['POST', '/api/groups/new', { name: '' }, "Seul l'utilisateur regarde et règle ses groupes."],
+  ['POST', '/api/groups/dismiss', { idea: 'x' }, "Seul l'utilisateur regarde et règle ses groupes."],
+  ['POST', '/api/groups/save', { id: 'x' }, "Seul l'utilisateur regarde et règle ses groupes."],
+  ['POST', '/api/groups/note', { id: 'x' }, "Seul l'utilisateur regarde et règle ses groupes."],
+  ['POST', '/api/groups/lines', { id: 'x' }, "Seul l'utilisateur regarde et règle ses groupes."],
+  ['POST', '/api/groups/answer', { id: 'x' }, "Seul l'utilisateur regarde et règle ses groupes."],
+  ['POST', '/api/groups/drop', { id: 'x' }, "Seul l'utilisateur regarde et règle ses groupes."],
+  ['POST', '/api/groups/remove', { id: 'x' }, "Seul l'utilisateur regarde et règle ses groupes."],
+  ['POST', '/api/groups/undo', { id: 'x' }, "Seul l'utilisateur regarde et règle ses groupes."],
+  ['POST', '/api/groups/send', { id: 'x' }, "Seul l'utilisateur ajoute ses dépenses dans Mes Dépenses."],
+  ['POST', '/api/groups/same', { id: 'x' }, "Seul l'utilisateur ajoute ses dépenses dans Mes Dépenses."],
 ];
 
 // the guarded routes, as the code has them: `if (p === '…' && m === '…') {` then (after comments) the refusal

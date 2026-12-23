@@ -76,6 +76,7 @@ function connectEvents() {
   es.onmessage = async (ev) => {
     const msg = JSON.parse(ev.data);
     if (['actions', 'mail-actions', 'profile', 'spending', 'tricount', 'bank', 'bank-cards'].includes(msg.type)) pendingChanged(); // « À valider »
+    groupsChanged(msg); // l'onglet « Groupes » de l'écran Argent, s'il est ouvert
     if (msg.type === 'semantic') { onSemanticEvent(msg.status); return; }
     if (msg.type === 'auto-sort') { window.CortexAutoSort.event(msg); return; }
     if (msg.type === 'spend-batch') { spendBatchEvent(msg); return; } // « Envoyer plusieurs », d'ici ou d'un autre écran

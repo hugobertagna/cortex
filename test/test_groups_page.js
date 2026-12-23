@@ -1,0 +1,297 @@
+// L'onglet « Groupes » de l'écran Argent (public/groups-view.js, public/app/groups.js, public/m/groups.js) dans Chromium : un
+// groupe tout prêt d'un clic, « Nouveau groupe » une question à la fois, acompte noté à la main, questions, ma part ajoutée
+// une fois, doublon demandé, retirer et annuler, geste Retour du téléphone, rien de redessiné pendant une saisie, un nom
+// piégé reste du texte ; PC et téléphone, clair et sombre. Fausse banque, faux Tricounts, faux Mes Dépenses, tout est inventé ;
+// sauté sans Playwright. CORTEX_SHOTS : le dossier des captures.
+/* global document, window, getComputedStyle, openGroups, mGroups -- dans page.evaluate, côté page */
+'use strict';
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+const env = require('./env');
+const [repo, scratch] = env.args;
+const base = fs.mkdtempSync(path.join(scratch, 'groups-page-'));
+process.env.CORTEX_DATA_DIR = path.join(base, 'data');
+process.env.CORTEX_TRICOUNT_API = 'http://127.0.0.1:9'; // jamais le vrai
+const secrets = require(repo + '/lib/secrets');
+const { MasterKey } = require(repo + '/lib/master-key');
+const { dataDir } = require(repo + '/lib/items');
+const { MesDepenses } = require(repo + '/lib/mes-depenses');
+const { fakeApp, WRITE } = require('./fakes/mes-depenses');
+const { fakeBank } = require('./fakes/bank');
+
+const ymd = (ago) => { const d = new Date(Date.now() - ago * 864e5); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const NAMES = ['Ana', 'Bilal', 'Chloé', 'Dov', 'Élise'];
+const list = (id, title, entries, me = 'moi', names = NAMES) => ({ id, title, currency: 'EUR', me, members: [{ uuid: 'moi', name: 'Testeur' }, ...names.map((name, i) => ({ uuid: 'u' + i, name }))], error: null, readAt: Date.now(), entries: entries.map((e) => ({ key: `${id}:${e.uuid}`, kind: 'expense', active: true, foreign: false, coherent: true, currency: 'EUR', local: null, category: '', ...e })) });
+const even = (amount, ids) => Object.fromEntries(ids.map((u) => [u, amount / ids.length]));
+const back = (uuid, ago, amount, u, desc = 'Remboursement') => ({ uuid, date: ymd(ago), desc, kind: 'refund', amount, payer: u, shares: { moi: amount } });
+const EVIL = 'Zoé <img src=x onerror="window.piege=1">';
+const world = () => [
+  list('T1', 'Entre nous', [
+    { uuid: 'pizza', date: ymd(300), desc: 'Pizzas', amount: 48, payer: 'moi', shares: even(48, ['moi', 'u0', 'u1']) },
+    back('r1', 40, 250, 'u0'), back('r2', 38, 250, 'u1'),
+    { uuid: 'cine', date: ymd(20), desc: 'Cinéma', amount: 24, payer: 'u0', shares: even(24, ['moi', 'u0']) },
+  ]),
+  list('T2', 'Anniversaire de Zoé', [
+    { uuid: 'gateau', date: ymd(12), desc: 'Gâteau', amount: 36, payer: 'moi', shares: even(36, ['moi', 'u0', 'u1']) },
+    { uuid: 'cadeau', date: ymd(11), desc: 'Cadeau', amount: 90, payer: 'u1', shares: even(90, ['moi', 'u0', 'u1']) },
+  ], 'moi', ['Ana', 'Bilal']),
+  list('T3', EVIL, [{ uuid: 'x', date: ymd(5), desc: 'X', amount: 10, payer: 'moi', shares: { moi: 5, u0: 5 } }], null, [EVIL]),
+];
+const ops = () => [
+  { ref: 'solde', label: 'VIREMENT VERS PORT DE BRETAGNE', amount: -900, bookedOn: ymd(6), paidOn: ymd(6) },
+  { ref: 'chloe', label: 'VIREMENT DE CHLOE INVENTEE', amount: 250, bookedOn: ymd(30), paidOn: null },
+  { ref: 'cafe', label: 'ACHAT CB CAFE', amount: -4, bookedOn: ymd(6), paidOn: ymd(6) },
+];
+
+(async () => {
+  let browser = null;
+  try { browser = await require('playwright').chromium.launch(); } catch (e) {
+    if (process.env.CORTEX_TEST_BROWSER === '1') throw e;
+    console.log('groupes, écrans : sautés (pas de Chromium) OK');
+    return;
+  }
+  const mk = new MasterKey({ dir: path.join(base, 'mk') });
+  await mk.unlock('mot de passe des essais');
+  secrets.useMasterKey(mk);
+  const vaultDir = path.join(base, 'notes');
+  fs.mkdirSync(vaultDir, { recursive: true });
+  const app = await fakeApp();
+  await new MesDepenses({ dir: dataDir(vaultDir) }).connect({ url: app.url, key: WRITE });
+  const bank = fakeBank(ops());
+  const srv = await require(repo + '/server').startServer({ vaultDir, port: 0, log: () => {}, bank });
+  const at = `http://localhost:${srv.port}`;
+  const G = srv.groups;
+  let lists = [];
+  Object.assign(G.tricount, { status: () => ({ lists: lists.map(({ entries, ...l }) => ({ ...l, count: entries.length })) }), entries: (id) => lists.find((l) => l.id === id).entries, refreshDue: async () => 0, choose: (id, me) => { lists.find((l) => l.id === id).me = me; return {}; } });
+  const reset = async () => {
+    lists = world();
+    Object.assign(bank, { state: 'ok', list: ops(), fail: null });
+    Object.assign(app.db, { expenses: [], refs: {}, fail: null });
+    srv.bankBox.state = { v: 1, ready: false, marks: {}, links: {}, early: {} };
+    Object.assign(srv.spending.state, { mails: {}, manual: {}, refused: {} });
+    G.tricountCards.marks && Object.keys(G.tricountCards.marks).forEach((k) => delete G.tricountCards.marks[k]);
+    Object.assign(G, { state: { v: 1, groups: [], dismissed: {} }, before: null, soon: null });
+    await srv.spending._remote(true);
+  };
+
+  async function run({ phone, theme }) {
+    await reset();
+    const who = `${phone ? 'telephone' : 'pc'}-${theme}`;
+    const ctx = await browser.newContext({ locale: 'fr-FR', timezoneId: 'Europe/Paris', viewport: phone ? { width: 390, height: 844 } : { width: 1440, height: 900 }, deviceScaleFactor: phone ? 2 : 1, isMobile: phone, hasTouch: phone });
+    await env.browserTrust(ctx, srv);
+    await ctx.addInitScript((t) => { localStorage.setItem('cortexTheme', t); localStorage.setItem('cortexView', 'day'); }, theme);
+    const page = await ctx.newPage();
+    page.setDefaultTimeout(8000);
+    const errors = [];
+    // un worktree sans node_modules n'a ni marked ni le reste de /vendor/ : sans effet sur cet écran
+    page.on('pageerror', (e) => { if (!/marked is not defined/.test(e.message)) errors.push(e.message); });
+    page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource|\/vendor\//.test(m.text())) errors.push(m.text()); });
+    await page.goto(at + (phone ? '/m.html' : '/'), { waitUntil: 'load' });
+    await page.waitForFunction((p) => typeof (p ? window.mGroups : window.openGroups) === 'function', phone);
+    await page.waitForTimeout(400);
+    // le cadre de l'écran Argent est une autre branche : ici, une boîte nue par-dessus la page
+    await page.evaluate(async (p) => {
+      const box = document.createElement('div');
+      box.id = 'gpBox';
+      box.style.cssText = `position:fixed;inset:0;z-index:40;overflow:auto;background:var(--st-app);padding:${p ? '14px' : '16px 24px'}`;
+      box.innerHTML = '<div id="gpHost"></div>';
+      document.body.append(box);
+      await (p ? mGroups : openGroups)(document.getElementById('gpHost'));
+    }, phone);
+    const $ = (s) => page.locator('#gpHost ' + s);
+    const text = async () => (await page.locator('#gpHost').innerText()).replace(/[\u00a0\u202f]/g, ' ');
+    const press = async (name, s = 'button') => { await $(s).filter({ hasText: name }).first().click(); await page.waitForFunction(() => !document.querySelector('#gpHost.gp-busy')); };
+    const shot = async (name) => { if (process.env.CORTEX_SHOTS) { await page.waitForTimeout(150); await page.evaluate(() => document.getElementById('gpBox').scrollTo(0, 0)); const h = await page.evaluate(() => document.getElementById('gpBox').scrollHeight); const v = page.viewportSize(); if (h > v.height) await page.setViewportSize({ width: v.width, height: Math.min(h, 2400) }); await page.screenshot({ path: path.join(process.env.CORTEX_SHOTS, `${name}-${who}.png`) }); await page.setViewportSize(v); } };
+    const fits = async (what) => {
+      const wide = await page.evaluate(() => [...document.querySelectorAll('#gpHost *')].filter((x) => { const r = x.getBoundingClientRect(); return r.width && r.right > document.documentElement.clientWidth + 1; }).map((x) => x.className || x.tagName).slice(0, 5));
+      assert.deepStrictEqual(wide, [], `${who}, ${what} : rien ne déborde`);
+      if (!phone) return;
+      const small = await page.evaluate(() => [...document.querySelectorAll('#gpHost :is(button, summary, select, input:not([type="checkbox"]))')].filter((x) => { const r = x.getBoundingClientRect(); return r.width && r.height < 43.5; }).map((x) => `${x.className} ${x.textContent.slice(0, 20)}`));
+      assert.deepStrictEqual(small, [], `${who}, ${what} : assez grand pour le doigt`);
+    };
+
+    // ---- vide : un groupe tout prêt, et « tu es qui ? » ; le nom piégé reste du texte
+    let t = await text();
+    assert.match(t, /Anniversaire de Zoé/);
+    assert.match(t, /Tu? es qui|tu es qui/);
+    assert(!/Entre nous/.test(t), 'un Tricount qui sert à tout n\'est pas un groupe');
+    assert.strictEqual(await page.evaluate(() => window.piege), undefined);
+    assert.strictEqual(await $('img').count(), 0);
+    await fits('liste vide');
+    await shot('1-tout-pret');
+    await press('Créer ce groupe');
+    t = await text();
+    assert.match(t, /Anniversaire de Zoé[\s\S]*En tout\s*126 €[\s\S]*Ta part\s*42 €/);
+    assert.match(t, /Payé par les autres \(1\)/);
+    // une dépense de Mes Dépenses qui ressemble : demandé avant tout envoi, puis « C'est la même »
+    app.db.expenses.push({ id: 'patis', desc: 'Gâteau', note: '', amount: 36, category: 'Alimentation', date: ymd(30), myShare: 12, sharedWith: 'Ana' });
+    await press('Ajouter ma part');
+    await $('[name="category"]').selectOption('Alimentation');
+    for (let i = 0; i < 2 && !(await $('.gp-like b').count()); i++) { await $('form[data-form="send"] [type="submit"]').click(); await page.waitForTimeout(300); }
+    assert.match(await $('.gp-like').innerText(), /Gâteau, 36/);
+    await fits('ressemble');
+    await press('C\'est la même');
+    assert.match(await text(), /Dans ton budget : (12|42) €/);
+    app.db.expenses = [];
+    await press('Groupes');
+    assert.match(await text(), /1 groupe/);
+
+    // ---- nouveau groupe : une question à la fois
+    await press('Nouveau groupe');
+    await page.keyboard.press('Enter');
+    assert.match(await text(), /Donne un nom/);
+    await shot('2-nouveau');
+    await page.keyboard.type('Voilier en Bretagne');
+    await page.keyboard.press('Enter');
+    assert.match(await text(), /C'est dans un Tricount/);
+    await fits('nouveau');
+    await press('Suivant');
+    await page.keyboard.type('Ana, Bilal et Chloé');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('ana');
+    await page.keyboard.press('Enter');
+    assert.match(await text(), /y est déjà/);
+    await $('[name="person"]').fill('');
+    for (const n of ['Dov', 'Élise']) await press(n);
+    await shot('3-avec-qui');
+    await fits('personnes');
+    await press('Suivant');
+    await page.keyboard.type('1500');
+    await press('Créer le groupe');
+    t = await text();
+    assert.match(t, /Voilier en Bretagne\s*à 6[\s\S]*1 500 €[\s\S]*Ta part\s*250 €[\s\S]*On te doit encore\s*1 250 €/);
+
+    // ---- les remboursements trouvés dans l'autre Tricount et à la banque : une question pour tous
+    assert.match(t, /Ces 3 remboursements ont le bon nom et le bon montant/);
+    await fits('groupe');
+    await shot('4-question');
+    await press('Oui, tous');
+    t = await text();
+    assert.match(t, /On te doit encore\s*500 €[\s\S]*3 sur 5/);
+    assert.match(t, /Chloé\s*Virement reçu/);
+    assert.match(t, /Dov\s*Rien trouvé/);
+
+    // ---- l'acompte, plus vieux que la banque : noté à la main, avec le mois seulement
+    await press('Noter un paiement', 'summary');
+    const pay = $('form[data-form="pay"]');
+    await pay.locator('[name="amount"]').fill('600');
+    // un changement venu d'ailleurs n'efface pas ce qui est tapé
+    await page.evaluate(() => window.groupsChanged({ type: 'groups' }));
+    await page.waitForTimeout(500);
+    assert.strictEqual(await pay.locator('[name="amount"]').inputValue(), '600', 'la saisie reste');
+    await pay.locator('[name="month"]').check();
+    const m = ymd(150).slice(0, 7);
+    await pay.locator('[name="date"]').fill(m);
+    await fits('saisie');
+    await pay.locator('[type="submit"]').click();
+    await page.waitForFunction(() => /pas retrouvé/.test(document.getElementById('gpHost').innerText));
+    t = await text();
+    assert.match(t, /900 € payés[\s\S]*C'est pour « Voilier en Bretagne »/);
+    assert.match(t, /exactement ce qu'il restait à payer/);
+    assert(await $('.gp-go').isDisabled(), 'pas d\'envoi avant la réponse');
+    await $('.gp-ask .gp-yes').click();
+    await $('.gp-ask').waitFor({ state: 'detached' });
+    t = await text();
+    assert.match(t, /Acompte, Voilier en Bretagne\s*Noté par toi, pas retrouvé[\s\S]*Solde, Voilier en Bretagne\s*Sur ton compte/);
+    assert.strictEqual(await page.evaluate(() => Math.max(...[...document.querySelectorAll('#gpHost .gp-tile')].map((x) => getComputedStyle(x).gridTemplateColumns.split(' ').length))), 1, 'une colonne par tuile');
+    await shot('5-groupe');
+    await fits('groupe réglé');
+
+    // ---- ma part, une fois ; une dépense qui ressemble est demandée
+    app.db.expenses.push({ id: 'deja', desc: 'Port de Bretagne', note: '', amount: 900, category: 'Loisirs', date: ymd(16), myShare: null, sharedWith: '' });
+    await press('Ajouter ma part');
+    await $('[name="category"]').selectOption('Loisirs');
+    await shot('6-ajouter');
+    await fits('ajouter');
+    await $('form[data-form="send"] [type="submit"]').click();
+    await $('.gp-ask').waitFor();
+    assert.match(await text(), /Dans Mes Dépenses, il y a « Port de Bretagne », 900 €/);
+    assert.strictEqual(app.db.expenses.length, 1, 'rien d\'envoyé avant la réponse');
+    await press('Non', '.gp-ask button');
+    await press('Ajouter ma part');
+    await $('[name="category"]').selectOption('Loisirs');
+    await $('form[data-form="send"] [type="submit"]').click();
+    await page.waitForFunction(() => /Ta part y est/.test(document.getElementById('gpHost').innerText));
+    assert.deepStrictEqual(app.db.expenses.slice(1).map((e) => [e.amount, e.myShare, e.sharedWith]), [[900, 250, 'Voilier en Bretagne']]);
+    assert.match(await text(), /Dans ton budget : 250 €/);
+
+    // ---- un double compte est dit
+    app.db.expenses.push({ id: 'rentree', desc: 'Virement Chloé', note: '', amount: 250, category: 'Revenus', date: ymd(30), myShare: null, sharedWith: '' });
+    await srv.spending._remote(true);
+    await page.evaluate(() => window.groupsChanged({ type: 'spending' }));
+    await $('.c-say.bad').waitFor();
+    assert.match(await text(), /Compté deux fois : 250 €/);
+    await shot('7-double-compte');
+
+    // ---- noter un remboursement, le retirer (deux clics), annuler
+    await $('.gp-p summary').filter({ hasText: 'Dov' }).click();
+    const dov = $('.gp-p').filter({ hasText: 'Dov' });
+    await dov.locator('[name="amount"]').fill('100,50');
+    await shot('8-noter');
+    await fits('noter un remboursement');
+    await dov.locator('[type="submit"]').click();
+    await page.waitForFunction(() => /100,50\s€ rendus/.test(document.getElementById('gpHost').innerText));
+    await dov.locator('.gp-x').click();
+    assert.match(await dov.innerText(), /Retirer \?/);
+    await dov.locator('.gp-x').click();
+    await page.waitForFunction(() => !/100,50/.test(document.getElementById('gpHost').innerText));
+    await press('Annuler');
+    assert.match(await text(), /100,50 € rendus/);
+
+    // ---- modifier : dates, parts ; les lignes d'un Tricount
+    await press('Modifier');
+    await $('[name="start"]').fill(ymd(3));
+    await $('[name="end"]').fill(ymd(1));
+    await $('.gp-er').last().locator('[name="parts"]').fill('2');
+    await shot('9-modifier');
+    await fits('modifier');
+    await press('Enregistrer');
+    assert.match(await text(), / au [\s\S]*, à 6/);
+    await press('Modifier');
+    await $('.gp-m').filter({ hasText: 'Entre nous' }).getByRole('button').click();
+    await $('.gp-ls').waitFor();
+    assert.match(await text(), /Tout ce Tricount[\s\S]*Cinéma/);
+    await shot('10-lignes');
+    await fits('lignes');
+    await $('.gp-ls label').filter({ hasText: 'Cinéma' }).locator('input').check();
+    await press('Enregistrer');
+    assert.match(await text(), /Payé par les autres \(1\)/);
+
+    // ---- le geste Retour du téléphone : d'une page à la fois
+    if (phone) {
+      await press('Modifier');
+      await page.goBack();
+      await $('.gp-top').waitFor();
+      await page.goBack();
+      await $('.gp-rows').waitFor();
+      await $('.gp-row').filter({ hasText: 'Voilier' }).click();
+      await $('.gp-top').waitFor();
+    }
+
+    // ---- banque verrouillée : dit, et rien ne part
+    bank.state = 'locked';
+    await page.evaluate(() => window.groupsChanged({ type: 'bank' }));
+    await page.waitForFunction(() => /banque est verrouillée/.test(document.getElementById('gpHost').innerText));
+    bank.state = 'ok';
+
+    // ---- supprimer se confirme et s'annule
+    await press('Modifier');
+    await press('Supprimer ce groupe');
+    await press('Oui, supprimer');
+    assert.match(await text(), /« Voilier en Bretagne » est supprimé/);
+    await press('Annuler');
+    assert.match(await text(), /Voilier en Bretagne\s/);
+    await press('Groupes');
+    assert.match(await text(), /2 groupes/);
+    await shot('0-liste');
+    await fits('liste');
+    assert.deepStrictEqual(errors, [], who);
+    await ctx.close();
+  }
+
+  for (const phone of [false, true]) for (const theme of ['dark', 'light']) await run({ phone, theme });
+  await browser.close();
+  console.log('groupes, écrans : PC et téléphone, clair et sombre OK');
+  process.exit(0);
+})().catch((e) => { console.error(e); process.exit(1); });
