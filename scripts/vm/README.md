@@ -191,6 +191,25 @@ Ces deux dossiers sont créés par `setup.sh`. Sur une VM déjà installée, une
 (sans le premier, les relais du PC n'apparaissent pas : leur `ssh` échoue, noté seulement dans le journal du PC).
 Pour essayer ailleurs : `CORTEX_RELAY_DIR`, `CORTEX_UPDATE_STATE`.
 
+## La banque
+
+Facultatif. Le service `cortex-banque` garde la clé et lit le compte courant (La Banque Postale, par Enable Banking), hors
+de portée de Cortex. Ce qui est protégé, et ce qui ne l'est pas : [docs/banque/SECURITE.md](../../docs/banque/SECURITE.md).
+Une fois, à la main (se relance sans casse) :
+
+    ssh oracle-vm 'curl -fsSL https://raw.githubusercontent.com/hugobertagna/cortex/develop/scripts/vm/banque.sh | sudo bash'
+
+Puis dans Cortex : téléphone, ⋯ → **Banque** ; PC, Réglages → Mes Dépenses, Tricount → **Banque**. Avant cette commande, rien
+ne change sur la VM et l'écran reste caché.
+
+Elle met aussi la mise à jour automatique à l'abri : root la lance depuis `/usr/local/lib/cortex/update.sh` et installe ce
+qui vient de `/opt/cortex-source`, sa propre copie du dépôt. **Ensuite, ne lance plus en root un script de
+`/home/cortex/cortex`** : prends le même dans `/opt/cortex-source/scripts/vm/`.
+
+- Journal : `sudo journalctl -u cortex-banque` (jamais une opération, un code ni un secret).
+- Après un redémarrage de la VM, ou une mise à jour du service lui-même, la banque attend ton mot de passe Cortex.
+- Retirer : dans Cortex, « Tout effacer », puis la même commande terminée par `| sudo bash -s remove`.
+
 ## Mises à jour automatiques
 
 `cortex-update.timer` lance `scripts/vm/update.sh` toutes les 15 minutes : nouvelle version de la branche suivie →
