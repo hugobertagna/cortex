@@ -28,7 +28,6 @@ async function loadNotes() {
     if (k && !state.byName.has(k)) state.byName.set(k, n);
   }
   renderTree();
-  renderTags();
   renderRecent();
   journalChanged(); // the calendar of the journal, once the changes stop (public/app/journal.js)
 }
@@ -379,6 +378,3 @@ function showCtx(e, items) {
   if (e.buttons) document.addEventListener('pointerup', () => setTimeout(show), { once: true }); // Linux, macOS: the button is still down, its release would close the menu
   else show();
 }
-
-
-async function renderTags() { /* tags are searched with #tag in the search view */ }

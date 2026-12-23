@@ -19,9 +19,7 @@
 .tree.flat { padding: 0 8px 12px; } .tree.flat .file { width: 100%; padding-left: 8px; border: 0; background: none; font: inherit; text-align: left; } .tree.flat .file:hover { background: var(--hover); } .tree.flat .file.active { background: var(--sel); font-weight: 600; }
 .tree-empty { padding: 4px 10px 10px 27px; color: var(--fg2); font-size: 13px; line-height: 1.45; }
 .tree-empty-btn { display: block; margin-top: 8px; min-height: 36px; padding: 0 14px; background: var(--st-well); border: 0; border-radius: var(--r-ctl); color: var(--fg); font-weight: 600; font-size: 13.5px; } .tree-empty-btn:hover { background: var(--sel); }
-.tag-list { flex: 1; display: flex; flex-wrap: wrap; gap: 5px; align-content: flex-start; overflow: auto; }
-.tag, .tag-chip { color: var(--tag); background: var(--tag-bg); border-radius: 10px; padding: 0 7px; font-size: 12px; cursor: pointer; text-decoration: none; }
-.tag-chip small { color: var(--fg3); margin-left: 4px; }
+.tag { color: var(--tag); background: var(--tag-bg); border-radius: 10px; padding: 0 7px; font-size: 12px; cursor: pointer; text-decoration: none; }
 /* onglets de la zone centrale (public/tabs.js) : le trait de « Liens / Assistant » sous celui qui est à l'écran ; un aperçu a son nom en italique */
 /* la zone centrale : la vue de l'onglet et, à côté, une seconde note en lecture seule */
 .stage { flex: 1; min-height: 0; display: flex; }
@@ -119,7 +117,7 @@
 .legend div { display: flex; gap: 7px; align-items: center; cursor: pointer; }
 .legend div:hover { color: var(--fg); }
 .legend i { width: 6px; height: 6px; border-radius: 50%; display: inline-block; }
-.graph-tooltip, .float-tooltip-kap { background: color-mix(in srgb, var(--bg1) 90%, transparent) !important; border: 1px solid var(--line2); color: var(--fg) !important; font: 12px var(--sans) !important; border-radius: 7px !important; padding: 4px 8px !important; }
+.float-tooltip-kap { background: color-mix(in srgb, var(--bg1) 90%, transparent) !important; border: 1px solid var(--line2); color: var(--fg) !important; font: 12px var(--sans) !important; border-radius: 7px !important; padding: 4px 8px !important; }
 /* version history */
 .hist-modal { padding-top: 6vh; }
 /* flashcards: the decks on the home page, the review window (one card, its answer, four answers) */
@@ -202,7 +200,7 @@
 .hist-preview .ln.gap { color: var(--fg3); font-style: italic; padding-top: 4px; padding-bottom: 4px; }
 .hist-empty { padding: 30px; color: var(--fg3); font: 13px/1.6 var(--sans); white-space: normal; }
 @media (max-width: 640px) { .hist-body { flex-direction: column; } .hist-list { width: auto; max-height: 34%; border-right: 0; border-bottom: 1px solid var(--line); } }
-.view .tree, .view .spaces, .view .results, .view .find-results { flex: 1; overflow: auto; }
+.view .tree, .view .results, .view .find-results { flex: 1; overflow: auto; }
 
 /* ---------- journal calendar ---------- */
 .cal { padding: 4px 12px 10px; }
@@ -254,19 +252,6 @@
 .b3-label { font: 500 11px var(--sans); color: rgba(235,232,255,.82); text-shadow: 0 0 6px rgba(0,0,0,.95), 0 0 12px rgba(120,100,255,.35); white-space: nowrap; letter-spacing: .2px; transition: opacity .25s; pointer-events: none; }
 .b3-label.hub { font-size: 12px; font-weight: 600; color: #fff; }
 .b3-label.dim { opacity: .08; }
-.b3-tip { display: flex; flex-direction: column; gap: 1px; font: 12px var(--sans); }
-.b3-tip b { color: #fff; font-weight: 600; }
-.b3-tip span { color: var(--fg3); font-size: 11px; }
-.scene-tooltip { background: rgba(8,8,14,.85) !important; border: 1px solid rgba(201,195,255,.25); border-radius: 8px !important; padding: 6px 10px !important; backdrop-filter: blur(8px); }
-.brain-card { position: absolute; right: 18px; bottom: 44px; width: 300px; z-index: 7; padding: 14px 16px; border-radius: 14px; background: rgba(10,10,18,.72); border: 1px solid rgba(201,195,255,.22); backdrop-filter: blur(14px); box-shadow: 0 20px 60px rgba(0,0,0,.6), 0 0 40px rgba(120,100,255,.12); animation: bcIn .25s ease-out; }
-@keyframes bcIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
-.bc-title { font-size: 15px; font-weight: 650; color: #fff; word-break: break-word; }
-.bc-meta { font-size: 11.5px; color: var(--fg3); margin-top: 3px; }
-.bc-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
-.bc-tags span { font-size: 11px; color: var(--tag); background: var(--tag-bg); border-radius: 8px; padding: 0 6px; }
-.bc-tags:empty { display: none; }
-.bc-actions { display: flex; gap: 6px; margin-top: 12px; }
-.bc-actions button { flex: 1; padding: 6px 10px; font-size: 12.5px; }
 
 /* note panel inside the 3D brain */
 .b3-label.live { font-size: 12.5px; font-weight: 600; color: #fff; text-shadow: 0 0 8px rgba(0,0,0,1), 0 0 18px rgba(150,130,255,.6); }

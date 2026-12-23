@@ -137,7 +137,12 @@ const skip = (why) => {
       await wait(async () => !(await shown('#btnPending')), 'zéro : rien à l\'écran');
       pend.total = 6;
 
-      // ---- l'assistant par-dessus : la page ne bouge pas, Échap ferme et rend le focus ----
+      // ---- un mail reste entier à côté de l'assistant dès 1280 px ; ailleurs il passe par-dessus ----
+      const apart = () => page.evaluate(() => document.querySelector('.layout > .main').getBoundingClientRect().right <= document.querySelector('#rightPanel').getBoundingClientRect().left);
+      assert.ok(await apart(), 'le mail et l\'assistant côte à côte');
+      await page.click('#actHome');
+      assert.ok(!(await apart()), 'l\'accueil dessous');
+      // ---- par-dessus : la page ne bouge pas, Échap ferme et rend le focus ----
       await page.evaluate(() => document.querySelector('#rightPanel .ai-head [data-panel-close]').click());
       const before = await page.$eval('.layout > .main', (m) => m.getBoundingClientRect().width);
       await page.click('#actAI');
@@ -175,6 +180,19 @@ const skip = (why) => {
       await page.evaluate(() => { accState.list = [{ id: 'z', type: 'gmail', label: 'Moi', error: 'refusé', errorCode: 'auth', lastSync: 1 }]; renderHealth(); });
       assert.match(await page.getAttribute('#actPrefs', 'aria-label') || '', /à réparer/);
 
+      // ---- Cortex ne répond pas : jamais « introuvable », l'onglet reste ----
+      await page.route('**/api/note?id=*', (r) => r.abort());
+      await page.evaluate("Tabs.open(tabs, 'Beta', { pin: true }); openNote('Beta')");
+      assert.doesNotMatch(await page.textContent('#toast'), /[Ii]ntrouvable/);
+      assert.ok(await page.evaluate("tabs.list.some((t) => t.id === 'Beta')"), 'son onglet reste');
+      await page.unroute('**/api/note?id=*');
+
+      // ---- une fenêtre fermée rend le clavier à ce qui l'avait ----
+      await page.focus('#actNotes');
+      await page.evaluate(() => { document.querySelector('#fcModal').classList.remove('hidden'); document.querySelector('#fcModal [data-close], #fcModal button').focus(); });
+      await page.evaluate(() => document.querySelector('#fcModal').classList.add('hidden'));
+      await wait(async () => await focus() === 'actNotes', 'le focus rendu');
+
       // ---- ＋ : une tâche, sans quitter l'écran ; annulée ; la saisie reste à la fermeture ----
       await page.focus('#actNotes');
       await page.keyboard.press('Control+Shift+N');
@@ -190,7 +208,7 @@ const skip = (why) => {
       await page.keyboard.press('Enter');
       await wait(() => fs.readFileSync(path.join(root, 'Tâches.md'), 'utf8').includes('Acheter du pain ' + theme), 'la tâche écrite');
       await wait(async () => !(await shown('#addModal')), 'la fenêtre fermée');
-      assert.match(await page.textContent('#toast'), /Tâche ajoutée · Acheter du pain/);
+      assert.match(await page.textContent('#toast'), /Tâche ajoutée : Acheter du pain/);
       assert.strictEqual((await at()).screen, 'notes', 'l\'écran n\'a pas changé');
       await page.click('#toast button');
       await wait(() => !fs.readFileSync(path.join(root, 'Tâches.md'), 'utf8').includes('Acheter du pain ' + theme), 'annulée');

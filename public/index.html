@@ -62,7 +62,6 @@
       <span id="sbLive" class="live" role="status"></span>
       <button type="button" class="c-b pending-btn hidden" id="btnPending" title="Ce qui attend ton oui"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9.5h14v10H5zM7 6.5h10M9 3.5h6"/></svg><span>À valider</span><b class="c-num" id="pendingN"></b></button>
       <button id="btnDaily" class="hidden"></button>
-      <button id="btnTheme" class="hidden"></button>
     </header>
     <div id="frameMenu" class="frame-menu" popover="auto" role="menu"></div>
 
@@ -108,8 +107,6 @@
         </div>
       </div>
 
-      <div id="tagList" class="hidden"></div>
-      <span id="sbVault" class="hidden"></span>
 
       <!-- Obsidian-like vault switcher -->
       <div class="side-bottom">
@@ -404,7 +401,7 @@
         <div class="dash" id="dash">
           <section class="t-hero c-seyes c-on-ink" aria-labelledby="dashDate">
             <div class="hero-day">
-              <h1 id="dashDate">Aujourd'hui</h1>
+              <h1 id="dashDate" tabindex="-1">Aujourd'hui</h1>
               <p id="dashSummary">&nbsp;</p>
             </div>
             <!-- la case unique (public/add-box.js) ; sous elle, par-dessus les tuiles : ce qu'elle a compris, puis ce qui vient d'être ajouté (public/added.js) -->
@@ -421,6 +418,7 @@
             <!-- les dossiers branchés dont Cortex peut apprendre (lib/learn-docs.js) : une ligne, le bloc entier dans #dashLearnModal -->
             <div id="dashLearnBand" class="band" hidden>
               <p id="dashLearnLine"></p>
+              <button type="button" class="c-b text" id="dashLearnNo">Non merci</button>
               <button type="button" class="c-b" id="dashLearnOpen">Voir</button>
             </div>
             <!-- le dimanche et le lundi matin : le bilan de la semaine (public/app/weekly.js, lib/weekly.js) -->
@@ -579,7 +577,6 @@
             <label><input type="checkbox" class="c-ck" id="gOrphans" checked>Notes sans lien</label>
             <label><input type="checkbox" class="c-ck" id="gHubs" checked>Pages de sujet</label>
           </div></details>
-          <select id="gColor" class="hidden"><option value="folder">dossier</option></select>
           <button type="button" id="gFit" class="c-ib" title="Recentrer" aria-label="Recentrer la carte"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.500 9V4.500H9M15 4.500h4.500V9M19.500 15v4.500H15M9 19.500H4.500V15M10 12h4M12 10v4"/></svg></button>
           <button type="button" id="gClose" class="c-ib" title="Fermer (Échap)" aria-label="Fermer la carte"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg></button>
         </div>

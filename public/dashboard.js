@@ -346,6 +346,7 @@
     if (!decks.length && !aside.length) return;
     const waiting = f.due + f.fresh;
     $('#dashCardsCount').innerHTML = waiting ? `<b class="c-num">${waiting}</b> <span>${waiting > 1 ? 'fiches' : 'fiche'}<span class="fc-long"> à revoir aujourd'hui</span></span>` : '<span>Fiches à jour</span>';
+    if (!waiting && document.activeElement === $('#dashCardsAll')) $('#dashDate').focus({ preventScroll: true }); // tout est revu : le bouton s'en va, pas le clavier
     $('#dashCardsAll').classList.toggle('hidden', !waiting);
     paint('#dashCards', decks.map((d, i) => {
       const n = d.due + d.fresh;

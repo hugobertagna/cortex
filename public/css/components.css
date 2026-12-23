@@ -17,6 +17,7 @@
 .c-b.danger { background: none; color: var(--danger); } .c-b.danger:hover { background: var(--hover); }
 .c-b:disabled { background: var(--st-well); color: var(--muted); cursor: default; transform: none; }
 :is(.c-b, .c-ib, .c-num)[hidden] { display: none; }
+:is(.c-b, .c-chip, .c-fact) > .c-num { position: relative; top: 1.5px; } /* les chiffres de Bahnschrift sont plus hauts dans leur ligne */
 .c-b .i { width: 17px; height: 17px; }
 .c-ib { width: 36px; height: 36px; display: inline-grid; place-items: center; border-radius: var(--r-ctl); color: var(--fg2); flex: none; }
 .c-ib:hover { background: var(--hover); color: var(--fg); } .c-ib.on { background: var(--sel); color: var(--accent); }

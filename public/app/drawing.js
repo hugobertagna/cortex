@@ -20,7 +20,6 @@ function loadDrawEditor() {
   return drawLib;
 }
 const drawTheme = () => (document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark'); // set by public/theme.js
-const isDrawingId = (id) => /\.excalidraw$/i.test(String(id || ''));
 function setDrawSave(s) { setDocSave(s); } // the same place as the Word editor's: « Enregistrement… », « Enregistré »
 
 async function fetchDrawing(id) {

@@ -34,7 +34,6 @@
 .card .row :is(a, button) { display: inline-flex; align-items: center; min-height: 44px; padding: 8px 15px; border: 0; border-radius: var(--r-ctl); background: var(--st-well); color: var(--fg); font: inherit; font-size: 15px; font-weight: 600; text-decoration: none; }
 .card .row .no { margin-right: auto; padding: 8px; background: none; color: var(--fg2); } .card .row .go { background: var(--accent); color: var(--on-accent); }
 .card[data-edit] .row :is(a, button) { padding: 8px 11px; } .card .row .danger { background: none; border: 1px solid var(--line2); color: var(--danger); } .card .row .wait { font-variant-numeric: tabular-nums; } .card .row button:disabled { background: var(--st-well); color: var(--muted); }
-.dwarn button { min-height: 44px; margin-left: 4px; padding: 5px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--fg); font: inherit; font-size: 14px; }
 
 /* les conversations gardées, par jour */
 #convs { flex: 1; overflow-y: auto; padding: 0 14px 24px; -webkit-overflow-scrolling: touch; }
