@@ -32,7 +32,7 @@ const { start, MO } = require('./fakes/money-page');
     await card.locator('[data-k="p-amount-1"]').fill('10');
     assert.match(await card.locator('.mo-left').innerText(), /Il te reste 242\s€ à dépenser/);
     // une relecture pendant la saisie n'efface rien ; Entrée n'enregistre pas ; une erreur est dite, tout reste
-    await page.evaluate(() => window.moneyReload());
+    await page.evaluate(() => window.moneyEvent());
     await page.keyboard.press('Enter');
     await page.waitForTimeout(200);
     assert.deepStrictEqual([db.plans, await card.locator('[data-k="p-name-1"]').inputValue()], [{}, 'Forfait']);
@@ -78,7 +78,7 @@ const { start, MO } = require('./fakes/money-page');
     await page.locator('[data-money-go="-1"]').click();
     db.plans[MO].income = 100;
     await page.waitForFunction(() => document.querySelectorAll('.mo-row').length === 9);
-    await page.evaluate(() => window.moneyReload());
+    await page.evaluate(() => window.moneyEvent());
     await planSays(page, '136\\s€ de plus que prévu');
     await page.locator('[data-money-go="-1"]').click();
     await page.waitForFunction(() => document.querySelectorAll('.mo-row').length === 1 && !document.querySelector('.mo-plan'));

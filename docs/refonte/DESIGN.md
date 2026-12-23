@@ -200,13 +200,13 @@ Liste à gauche, mail à droite. Lignes : heure ou date dans la marge, expédite
 
 Les touches à une lettre ne marchent que si le focus est dans la liste ou le mail, jamais dans un champ.
 
-### À valider et Dépenses
+### À valider et Argent
 
 Le même composant : liste à gauche, **une** carte à droite, « 1 sur 15 », flèches.
 
 - **À valider** : 15 dépenses (une ligne, qui mène à Dépenses), puis mails, agenda, notes, profil. « Trier pour moi » et « Enlever les doublons » sont sous les lignes du profil (M6).
-- **Dépenses** : onglets « À ranger » et « Récurrentes ». Groupes comptés, dans l'ordre à faire : « Nouvelles », « À comparer », « Rentrées d'argent ». Une ligne d'aide au-dessus de la carte dit quoi faire et combien il en reste. Flèche ↶ : ignorées récemment, à remettre. Bas de liste : « Plus anciennes ».
-- **Carte de dépense** : une question en grand (« Tu l'ajoutes à Mes Dépenses ? »), le nom et le montant, la catégorie en boutons (obligatoire, la devinée déjà choisie), le budget du mois, « Non, ignorer » et « Oui, l'ajouter ». Date, partage, relevé et « Tout modifier » sont dans « Détails ». Le formulaire entier ne s'ouvre que par « Tout modifier » (M5).
+- **Argent** : trois onglets, « Mon compte », « Dépenses », « Groupes ». « Mon compte » a trois colonnes : le mois, les opérations par jour (la lettre du marchand, son nom, ce qu'elle est, le montant), la carte de celle qui est choisie. Des filtres comptés au-dessus de la liste : tout, à ajouter, à comparer, rentrées, Tricount et mails, récurrentes. « Ajouter » sur la ligne quand il n'y a rien à décider, « Ajouter… » ou « Regarder » quand la carte pose une question. Pas de solde. Sans banque reliée, la liste est celle des achats des mails et de Tricount.
+- **Carte de dépense** : une question en grand (« Tu l'ajoutes à tes dépenses ? »), le montant, le nom, « Pas encore dans tes dépenses » avec l'heure de la vérification, la catégorie en boutons (déjà choisie, avec sa raison), le partage proposé et « On t'a déjà remboursé ? », le budget du mois, « Ignorer » et « Ajouter » (« Ajouter, ma part 53 € » quand une part est proposée). Date, partage, relevé et « Tout modifier » sont dans « Détails ». Le formulaire entier ne s'ouvre que par « Tout modifier » (M5).
 - Doublon : « C'est la même dépense ? » avec la raison ; « Oui, la même » et « Non, l'ajouter ». Fin de la pile : « C'est fini ».
 - Montant à vérifier : la carte s'ouvre avec le montant en champ, bouton éteint tant qu'il est vide. Remboursement ou devise : comme aujourd'hui, jamais prête.
 - Dans la pile, un clic = une carte. Pour plusieurs, **« Envoyer plusieurs »** : une liste à cocher relue par l'utilisateur, seules les sûres cochées d'avance, les autres à part avec leur raison ; le bouton dit le nombre et le total exacts de ce qui part, et une phrase dit avant l'envoi que Cortex ne sait pas retirer une dépense partie. Pas de « Tout envoyer » sans liste.
@@ -259,10 +259,10 @@ Ctrl+P et Ctrl+Maj+F recherche. Ctrl+N case d'ajout sur « Note », Ctrl+Maj+N c
 
 ## 4. Téléphone
 
-Onglets : **Aujourd'hui, Mails, ＋, Notes, Assistant**. Il s'ouvre sur Aujourd'hui, sauf lien (`#sante`, `?web=`, partage) ou réponse en cours. Le geste retour ferme la couche du dessus (`openLayer`, `dropLayer`), jamais l'appli tant qu'il en reste une.
+Onglets : **Aujourd'hui, Mails, Argent, Notes, Assistant** ; ＋ est dans l'en-tête de chaque écran. Il s'ouvre sur Aujourd'hui, sauf lien (`#sante`, `?web=`, partage) ou réponse en cours. Le geste retour ferme la couche du dessus (`openLayer`, `dropLayer`), jamais l'appli tant qu'il en reste une.
 
 - Tout ce qui se touche fait 44 × 44 au moins. La case de 24 px a une zone de 48.
-- L'action principale est en bas, sous le pouce. Rien d'important en haut à droite sauf recherche et ⋯.
+- L'action principale est en bas, sous le pouce. Rien d'important en haut à droite sauf recherche, ＋ et ⋯.
 - `env(safe-area-inset-*)` en haut et en bas. `100dvh`. Le clavier ne cache jamais le bouton : la feuille suit `visualViewport`.
 - Thème : celui du téléphone par défaut, réglable.
 
@@ -276,6 +276,7 @@ Onglets : **Aujourd'hui, Mails, ＋, Notes, Assistant**. Il s'ouvre sur Aujourd'
 | **Mails** | la liste ; un mail plein écran, « Répondre » et « Demander » en bas ; archiver, en faire une tâche et ⋯ en haut |
 | **Répondre** | plein écran ; dicter ou dire quoi écrire ; envoyer attend 5 s. Fermer garde le texte |
 | **À valider** | une carte ; Ignorer et l'action en bas. Pas de balayage : trop facile de se tromper avec de l'argent |
+| **Argent** | un bloc d'encre : dépensé ce mois et « N à ajouter » ; puis le compte par jour. Une ligne à décider ouvre sa carte en page, une ligne rangée une feuille |
 | **Notes** | noter une idée, micro, photo ; journal du jour ; modifiées récemment ; recherche. Lire, cocher, réviser |
 | **Assistant** | la conversation, l'horloge pour les anciennes, l'onde pour le mode vocal. Les `[[liens]]` et les sources s'ouvrent (M1, M2) |
 | **Réviser** | la fiche ; « Montrer la réponse », puis quatre boutons avec leur délai |
@@ -388,7 +389,7 @@ Inventaire de la section 7 de l'audit. **Même** : même endroit, nouveau dessin
 | Tâches, retards, événements | Aujourd'hui, feuilles |
 | Mois, bilan | ⋯ ; bilan aussi en ligne dimanche et lundi matin |
 | Contrôles, fiches, reprendre un paquet | lignes d'Aujourd'hui ; paquets dans l'écran Réviser |
-| Dépenses, Tricount, ajouter une dépense | À valider ; ＋ |
+| Dépenses, Tricount, ajouter une dépense | Argent, À valider ; ＋ |
 | Notes : chercher, filtres, lire, PDF, plein écran d'une photo | Notes, recherche |
 | Note rapide, journal du jour, photo, galerie | Notes et ＋ |
 | Garder la page, noter le lien, partage Android | ＋, type Lien ; le partage l'ouvre rempli |

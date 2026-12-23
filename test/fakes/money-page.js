@@ -1,6 +1,6 @@
 // Le démarrage partagé par les essais de l'onglet « Dépenses » dans Chromium (test_money_page, test_money_options) : un faux
-// Mes Dépenses, un vrai serveur Cortex, l'onglet dessiné seul dans la page. Tout est inventé.
-/* global document, openMoney, mMoney, innerWidth -- dans page.evaluate, côté page */
+// Mes Dépenses, un vrai serveur Cortex, l'onglet dans le cadre de l'écran Argent. Tout est inventé.
+/* global document, goScreen, innerWidth -- dans page.evaluate, côté page */
 'use strict';
 const assert = require('assert');
 const fs = require('fs');
@@ -59,14 +59,8 @@ async function start(name) {
     page.on('pageerror', (e) => errors.push(String(e)));
     page.on('request', (r) => { if (!r.url().startsWith(at) && !/^(data|blob):/.test(r.url())) errors.push('hors du serveur : ' + r.url()); });
     await page.goto(at + (phone ? '/m.html' : '/'));
-    await page.waitForFunction(() => typeof (typeof openMoney === 'function' ? openMoney : mMoney) === 'function');
-    await page.evaluate(({ phone: p, month: mo }) => { // le cadre à onglets est fait ailleurs : l'onglet est dessiné seul
-      const el = document.createElement('div');
-      el.id = 'essai';
-      el.style.cssText = `position:fixed;inset:0;z-index:40;background:var(--st-app);overflow:auto;padding:${p ? '12px 12px 40px' : '14px'}`;
-      document.body.append(el);
-      (p ? mMoney : openMoney)(el, { month: mo });
-    }, { phone, month });
+    // dans le vrai cadre de l'écran Argent (public/app/account.js, public/m/account.js)
+    await page.evaluate((mo) => goScreen(document.querySelector('#acSpend') ? 'account' : 'spend', { tab: 'spend', month: mo }), month);
     await page.waitForFunction(() => document.querySelector('.mo') && !document.querySelector('.mo').hasAttribute('aria-busy'));
     return page;
   }
