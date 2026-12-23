@@ -70,63 +70,96 @@ async function route() {
 
 // ---------------- live updates from disk (AI edits) ----------------
 function connectEvents() {
-  const es = new EventSource('/api/events');
-  es.onopen = () => { $('#sbLive').textContent = ''; pendingChanged(); };
-  es.onerror = () => { $('#sbLive').textContent = 'Cortex ne répond plus, nouvel essai…'; };
-  es.onmessage = async (ev) => {
-    const msg = JSON.parse(ev.data);
-    if (['actions', 'mail-actions', 'profile', 'spending', 'tricount', 'bank', 'bank-cards'].includes(msg.type)) pendingChanged(); // « À valider »
-    groupsChanged(msg); // l'onglet « Groupes » de l'écran Argent, s'il est ouvert
-    if (msg.type === 'semantic') { onSemanticEvent(msg.status); return; }
-    if (msg.type === 'auto-sort') { window.CortexAutoSort.event(msg); return; }
-    if (msg.type === 'spend-batch') { spendBatchEvent(msg); return; } // « Envoyer plusieurs », d'ici ou d'un autre écran
-    if (msg.type === 'profile') { onProfileEvent(msg.suggestions, msg.sorts, msg.sorting); return; }
-    if (msg.type === 'mail-actions') { onMailActionsEvent(msg); return; }
-    if (msg.type === 'spending') { spendingBlock(); moneyEvent(); return; } // une carte de Mes Dépenses envoyée ou ignorée ailleurs
-    if (msg.type === 'tricount') { tricountBlock(); return; } // une carte envoyée ailleurs, un tricount relu
-    if (msg.type === 'bank-cards') { bankBlock(); return; } // une opération traitée ailleurs
-    if (msg.type === 'bank') { bankChanged(); bankBlock(); spendingBlock(); return; } // la banque relue, reliée ou débranchée : les mails suivent
-    if (msg.type === 'actions') { onActionsEvent(msg); return; }
-    if (msg.type === 'deduce') { onDeduceEvent(msg); return; }
-    if (msg.type === 'learn') { onLearnEvent(msg); return; }
-    if (msg.type === 'accounts') { onAccountsEvent(msg.accounts); window.Dashboard?.changed(); refreshReminders(); return; }
-    if (msg.type === 'tasks') { window.Dashboard?.changed(); refreshReminders(); journalChanged({ school: true }); refreshQueries(); return; }
-    if (msg.type === 'reminders') { refreshReminders(); return; } // set from another page of this PC
-    if (msg.type === 'onlyoffice') { window.OfficeEdit?.onEvent(msg); return; }
-    if (msg.type === 'ocr') { onOcrEvent(msg); reviewOnOcr(msg); return; } // text recognition: its download, the file being read (public/app/ocr.js)
-    if (msg.type !== 'change') return;
-    window.Dashboard?.changed();
-    refreshReminders(); // a task written by hand in a note
-    refreshQueries(); // the automatic lists on screen (public/app/markdown.js)
-    await loadNotes();
-    clearTimeout(cfState.timer);
-    cfState.timer = setTimeout(refreshConflicts, 1500); // OneDrive may just have dropped a conflict copy
-    if (msg.ids.includes('Moi')) loadProfile(); // the profile note was edited
-    refreshGraph();
-    if (sideState.id && msg.ids.includes(sideState.id)) openSide(sideState.id, { keep: true }); // the note beside changed on the disk
-    const cur = state.current;
-    if (!cur) return;
-    if (msg.ids.includes(cur.id)) {
-      let note;
-      try { note = await followDisk(cur); } catch { if (state.current === cur) toast('La note ouverte a été supprimée sur le disque'); return; }
-      if (!note || state.current !== cur) return; // another note was opened meanwhile: never show (nor convert) the old one
-      if (note.kind === 'doc' && docState.id === cur.id) { // the Word document in the editor
-        cur.data = note;
-        if (docState.handle) onDocDiskChange(note);
-        else if (docState.loading) docState.recheck = true; // its bytes are being asked for: ask again if the answer is « pending »
-        else showPdf(note); // was waiting for its text to be read: opens in the editor now
-        return;
-      }
-      if (note.kind === 'doc' && drawState.id === cur.id) { // the drawing in its editor (public/app/drawing.js)
-        cur.data = note;
-        if (drawState.handle) onDrawDiskChange(note); else if (!drawState.loading) showPdf(note);
-        return;
-      }
-      if (note.kind === 'doc' || note.kind === 'pdf') { cur.data = note; showPdf(note); return; }
+  window.CortexLive.connect({ // public/live.js : se rebranche tout seul
+    message: onLive,
+    open: (again) => { if (again) readAgain(); else pendingChanged(); },
+    lost: (yes) => { $('#sbLive').textContent = yes ? 'Cortex se rebranche…' : ''; },
+    // rien n'est quitté d'office : ce qui est tapé reste à l'écran. Reconnecté dans un autre onglet, la page repart seule
+    signIn: () => { $('#sbLive').innerHTML = 'Ta session est finie. <button type="button" class="c-b" id="sbSignIn">Se reconnecter</button>'; },
+  });
+}
+$('#sbLive').addEventListener('click', (e) => { if (e.target.closest('#sbSignIn')) location.reload(); }); // la page de connexion, puis ici
+// de nouveau branché : ce qui a pu changer sans être dit est relu, comme si chaque événement arrivait. Ce qui est en train
+// d'être tapé reste : les mêmes chemins que les événements, et la note ouverte seulement si son fichier a changé
+function readAgain() {
+  spendReload();
+  moneyEvent();
+  bankChanged();
+  groupsChanged({ type: 'groups' });
+  spendState.batch?.load();
+  if (screenState.name === 'pending') waitMany().load();
+  pendingChanged(0);
+  loadProfile();
+  loadMailCards();
+  api('/api/accounts').then(onAccountsEvent, () => {});
+  window.Dashboard?.changed();
+  refreshReminders();
+  refreshQueries();
+  journalChanged({ school: true });
+  loadLearn();
+  if (deduceSt.running) loadDeduce();
+  const chat = aiState.chatId; // les cartes de la conversation ; sans onActionsEvent, qui dirait « Mail envoyé » d'une carte partie
+  api('/api/actions?chat=' + encodeURIComponent(chat)).then((r) => { if (aiState.chatId === chat) { aiActions = r.actions || []; renderActions(); } }, () => {});
+  if (chatsState.open) renderChats();
+  diskChanged(null).catch(() => {}); // coupé de nouveau : relu au prochain branchement
+}
+async function onLive(msg) {
+  if (['actions', 'mail-actions', 'profile', 'spending', 'tricount', 'bank', 'bank-cards'].includes(msg.type)) pendingChanged(); // « À valider »
+  groupsChanged(msg); // l'onglet « Groupes » de l'écran Argent, s'il est ouvert
+  if (msg.type === 'semantic') { onSemanticEvent(msg.status); return; }
+  if (msg.type === 'auto-sort') { window.CortexAutoSort.event(msg); return; }
+  if (msg.type === 'spend-batch') { spendBatchEvent(msg); return; } // « Envoyer plusieurs », d'ici ou d'un autre écran
+  if (msg.type === 'profile') { onProfileEvent(msg.suggestions, msg.sorts, msg.sorting); return; }
+  if (msg.type === 'mail-actions') { onMailActionsEvent(msg); return; }
+  if (msg.type === 'spending') { spendingBlock(); moneyEvent(); return; } // une carte de Mes Dépenses envoyée ou ignorée ailleurs
+  if (msg.type === 'tricount') { tricountBlock(); return; } // une carte envoyée ailleurs, un tricount relu
+  if (msg.type === 'bank-cards') { bankBlock(); return; } // une opération traitée ailleurs
+  if (msg.type === 'bank') { bankChanged(); bankBlock(); spendingBlock(); return; } // la banque relue, reliée ou débranchée : les mails suivent
+  if (msg.type === 'actions') { onActionsEvent(msg); return; }
+  if (msg.type === 'deduce') { onDeduceEvent(msg); return; }
+  if (msg.type === 'learn') { onLearnEvent(msg); return; }
+  if (msg.type === 'accounts') { onAccountsEvent(msg.accounts); window.Dashboard?.changed(); refreshReminders(); return; }
+  if (msg.type === 'tasks') { window.Dashboard?.changed(); refreshReminders(); journalChanged({ school: true }); refreshQueries(); return; }
+  if (msg.type === 'reminders') { refreshReminders(); return; } // set from another page of this PC
+  if (msg.type === 'onlyoffice') { window.OfficeEdit?.onEvent(msg); return; }
+  if (msg.type === 'ocr') { onOcrEvent(msg); reviewOnOcr(msg); return; } // text recognition: its download, the file being read (public/app/ocr.js)
+  if (msg.type === 'change') await diskChanged(msg.ids);
+}
+// des notes ont changé sur le disque ; ids : null, on ne sait pas lesquelles, l'index d'avant et le nouveau le disent
+async function diskChanged(ids) {
+  window.Dashboard?.changed();
+  refreshReminders(); // a task written by hand in a note
+  refreshQueries(); // the automatic lists on screen (public/app/markdown.js)
+  const was = state.byId;
+  await loadNotes();
+  if (!ids) ids = [...new Set([...was.keys(), ...state.byId.keys()])].filter((id) => was.get(id)?.mtime !== state.byId.get(id)?.mtime);
+  clearTimeout(cfState.timer);
+  cfState.timer = setTimeout(refreshConflicts, 1500); // OneDrive may just have dropped a conflict copy
+  if (ids.includes('Moi')) loadProfile(); // the profile note was edited
+  refreshGraph();
+  if (sideState.id && ids.includes(sideState.id)) openSide(sideState.id, { keep: true }); // the note beside changed on the disk
+  const cur = state.current;
+  if (!cur) return;
+  if (ids.includes(cur.id)) {
+    let note;
+    try { note = await followDisk(cur); } catch { if (state.current === cur) toast('La note ouverte a été supprimée sur le disque'); return; }
+    if (!note || state.current !== cur) return; // another note was opened meanwhile: never show (nor convert) the old one
+    if (note.kind === 'doc' && docState.id === cur.id) { // the Word document in the editor
       cur.data = note;
-      renderSidePanels(note);
-    } else refreshCurrentMeta();
-  };
+      if (docState.handle) onDocDiskChange(note);
+      else if (docState.loading) docState.recheck = true; // its bytes are being asked for: ask again if the answer is « pending »
+      else showPdf(note); // was waiting for its text to be read: opens in the editor now
+      return;
+    }
+    if (note.kind === 'doc' && drawState.id === cur.id) { // the drawing in its editor (public/app/drawing.js)
+      cur.data = note;
+      if (drawState.handle) onDrawDiskChange(note); else if (!drawState.loading) showPdf(note);
+      return;
+    }
+    if (note.kind === 'doc' || note.kind === 'pdf') { cur.data = note; showPdf(note); return; }
+    cur.data = note;
+    renderSidePanels(note);
+  } else refreshCurrentMeta();
 }
 
 // ---------------- boot ----------------

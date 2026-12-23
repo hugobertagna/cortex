@@ -60,7 +60,7 @@ function openSpendAdd() {
   const show = () => modal.classList.remove('hidden');
   spendAdd = spendAdd || window.CortexSpendAdd.mount($('#spendAddBody'), {
     phone: false, get: (p) => api(p), post: (p, body) => api(p, { method: 'POST', body }), say: (e) => CortexErrors.explain(e, { where: 'page' }).message,
-    toast, show, close: () => modal.classList.add('hidden'), changed: () => spendingBlock(),
+    toast, show, close: () => modal.classList.add('hidden'), changed: () => moneyAgain(),
   });
   show();
   spendAdd.open();
@@ -101,7 +101,6 @@ registerScreen('spend', {
     spendTab(spendState.tab);
     moneyTab(tab || moneyState.tab, opts);
     spendReload();
-    loadMonth();
     return true;
   },
 });
@@ -142,20 +141,22 @@ function spendPile() {
       if (it.key[0] === 'b') { if (did) moneyState.done.set(it.key, { ...did, at: bankState.seq }); else moneyState.done.delete(it.key); } else if (line) spendState.done.set(it.key, { ...it, line }); else spendState.done.delete(it.key);
       drawSpendList();
     },
-    reload: () => { clearTimeout(spendSoon); spendSoon = setTimeout(spendReload, 500); },
+    reload: () => { clearTimeout(spendSoon); spendSoon = setTimeout(moneyAgain, 500); },
   });
   return spendState.pile;
 }
 const spendItems = () => window.CortexSpending.items(spendSrc());
 const spendWaits = () => spendItems().filter((it) => !spendState.done.has(it.key) && !moneyState.done.has(it.key)); // sans ce qui vient de partir
 const spendSrc = () => ({ mails: spendOn() ? spendState.data : null, tri: triState.data?.account?.connected ? triState.data : null, bank: bankState.data?.connected && spendOn() ? bankState.data : null });
+// après un geste d'ici : les listes et le mois, sans attendre l'événement du serveur (le flux peut être coupé)
+function moneyAgain() { moneyEvent(); return spendReload(); }
 function spendReload(how) { return Promise.all([spendingBlock(how), tricountBlock(how), bankBlock(how)]); }
 function spendOlder() { spendState.all = triState.all = bankState.all = true; spendReload(); }
 // ---------- « Envoyer plusieurs » (public/spend-batch.js) : à la place de la liste et de la carte ----------
 function spendBatch() {
   spendState.batch = spendState.batch || window.CortexSpendBatch.mount($('#spBatchIn'), {
     get: (p) => api(p), post: spendPost, say: sayFr, older: spendOlder, onState: drawMany,
-    reload: () => { clearTimeout(spendSoon); spendSoon = setTimeout(spendReload, 300); },
+    reload: () => { clearTimeout(spendSoon); spendSoon = setTimeout(moneyAgain, 300); },
   });
   return spendState.batch;
 }
@@ -205,8 +206,9 @@ function drawSpendList() {
   const list = $('#spList');
   const page = (html ? `<div class="c-page">${html}</div>` : '') + (older ? `<button type="button" class="c-b sorts-more" data-sp-do="older">Plus anciennes (${older})</button>` : '');
   const out = (ignored.length ? `<details class="sorts-ign sp-igns"${open ? ' open' : ''}><summary>Ignorées récemment (${ignored.length})</summary>${ignored.map((x) => `<div class="sp-ign"><span class="c-grow c-cut">${esc(x.merchant)}${x.amount == null ? '' : `, ${esc(euro(x.amount))}`}</span><button type="button" class="c-b text" data-sp-back="${esc(x.key)}" data-from="${esc(x.from || '')}" aria-label="Remettre : ${esc(x.merchant)}">Remettre</button></div>`).join('')}</details>` : '');
-  paintList(list, bankOn() ? acList(acRows(), all, { othersHtml: page, folds: window.CortexBankCards.foldsHtml(spendSrc(), list), ignored: out })
-    : (page || `<p class="sorts-none">${moneyState.q ? 'Rien pour ces mots.' : spendState.data ? 'Les achats de tes mails et de Tricount arrivent ici.' : '<span class="c-sk"></span>'}</p>`) + out, moneyState.look || spendState.at);
+  const listHtml = bankOn() ? acList(acRows(), all, { othersHtml: page, folds: window.CortexBankCards.foldsHtml(spendSrc(), list), ignored: out })
+    : (page || `<p class="sorts-none">${moneyState.q ? 'Rien pour ces mots.' : spendState.data ? 'Les achats de tes mails et de Tricount arrivent ici.' : '<span class="c-sk"></span>'}</p>`) + out;
+  if (!acTools.held(listHtml)) paintList(list, listHtml, moneyState.look || spendState.at);
   acStops();
   drawSeen();
   drawMonth();
