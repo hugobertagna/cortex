@@ -150,6 +150,9 @@ const until = async (fn, what, ms = 5000) => {
       }, top);
       const bad = await fit();
       assert.deepStrictEqual(bad, [], `tuiles coupées à 1440 × 900, rangée du haut ${top} : ${bad.join(' ; ')}`);
+      // the longest date, in the wide letters of a PC without Bahnschrift (Linux, macOS)
+      const cutDate = await page.evaluate(() => { const h = document.querySelector('#dashDate'); const was = h.innerHTML; h.innerHTML = 'Mercredi <span>30 septembre</span>'; h.style.fontFamily = 'Verdana, "DejaVu Sans", sans-serif'; const over = h.scrollWidth - h.clientWidth; h.innerHTML = was; h.style.fontFamily = ''; return over; });
+      assert.ok(cutDate <= 1, `date coupée, rangée du haut ${top} : ${cutDate} px`);
     }
     await page.evaluate(() => { for (const id of ['#dashExamsBlock', '#dashCardsBlock']) document.querySelector(id).classList.add('hidden'); document.querySelector('.dash-grid').dataset.top = 'none'; });
     // all of them shown (« + 9 autres »): the column of the day gets longer than the tile, the page does not

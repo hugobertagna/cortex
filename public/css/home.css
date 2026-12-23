@@ -272,7 +272,7 @@
 .t-hero .link-btn { color: var(--on-ink); font-size: 12px; font-weight: 500; padding: 3px 7px; border-radius: 9px; }
 .t-hero .link-btn:hover { background: color-mix(in srgb, currentColor 12%, transparent); color: var(--on-ink); }
 .t-hero :focus-visible { outline-color: var(--on-ink) !important; }
-#dashDate { font-size: clamp(26px, 9cqw, 50px); font-family: var(--num); line-height: 1.05; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#dashDate { font-size: clamp(26px, 8cqw, 50px); font-family: var(--num); line-height: 1.05; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #dashDate::first-letter { text-transform: uppercase; }
 #dashDate span { font-weight: 300; }
 .dash-ribbon:empty { display: none; }
