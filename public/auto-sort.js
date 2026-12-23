@@ -39,7 +39,8 @@
       if (focus) (m.report.querySelector('summary') || m.sw).focus();
     }
   }
-  function take(st) { if (st?.done) { last = st; draw(); } }
+  // un état plus vieux que celui à l'écran (une réponse arrivée après l'événement qui la suit) est ignoré
+  function take(st) { if (st?.done && !(last && st.rev < last.rev)) { last = st; draw(); } }
 
   function mount(box, host, { report = true } = {}) {
     box.classList.add('as-box');

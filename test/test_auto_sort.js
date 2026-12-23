@@ -374,8 +374,12 @@ async function page() {
           assert.strictEqual(await sw.isChecked(), false, who + ' : éteinte');
           assert.match(await pg.textContent(box), /Tout s'annule/);
           await shot(pg, who + '-eteinte');
-          // allumée : trie tout de suite, sans rien envoyer ; le compteur suit
+          // allumée : trie tout de suite, sans rien envoyer ; le compteur suit. Sa réponse (« en cours ») arrive après la fin du
+          // tri, dite par l'autre chemin : elle ne la recouvre pas
+          await pg.route('**/api/auto-sort', async (r) => { const got = await r.fetch(); if (r.request().method() === 'POST') await until(async () => { const s = await call('/api/auto-sort'); return !s.running && s.done.lines.length; }, 'trié'); await new Promise((ok) => { setTimeout(ok, 150); }); await r.fulfill({ response: got }); });
           await sw.click();
+          await pg.waitForResponse((r) => r.url().endsWith('/api/auto-sort') && r.request().method() === 'POST');
+          await pg.waitForTimeout(100);
           await pg.waitForFunction((b) => /1 doublon retiré, 1 dépense déjà là/.test(document.querySelector(`${b} summary`)?.textContent) && !document.querySelector(`${b} .as-busy`).textContent, box);
           assert.strictEqual(note(), VIE.replace("- J'habite à Lyon\n", ''));
           assert.ok(!app.db.seen.some((x) => x.method === 'POST'), 'aucune dépense envoyée');
