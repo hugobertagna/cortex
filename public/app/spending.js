@@ -1,10 +1,10 @@
-// Mes Dépenses (l'appli de budget de l'utilisateur) dans la page du PC : sa clé dans la fenêtre Mails et agendas (#accSpend),
+// Mes Dépenses (l'appli de budget de l'utilisateur) dans la page du PC : sa clé dans Réglages (#accSpend),
 // l'écran Dépenses (#spendView : la liste à gauche, une carte à la fois à droite, public/spending-view.js, avec celles de
 // Tricount ; « Récurrentes », lib/expenses.js) et « Ajouter une dépense » (#dashSpendAdd, public/spend-add.js). Rien ne
 // part sans le clic « Ajouter à Mes Dépenses » de sa carte (lib/routes/spending.js, lib/routes/tricount.js).
 const spendState = { data: null, again: null, all: false, seq: 0, tab: null, pile: null, at: null, done: new Map() }; // done : les lignes traitées restent à leur place
 
-// ---------- la clé, dans la fenêtre Mails et agendas ----------
+// ---------- la clé, dans Réglages ----------
 async function renderSpendAccount() {
   const box = $('#accSpend');
   let st;
@@ -165,7 +165,7 @@ function drawSpendList() {
   const says = [
     spendOn() && (d.error || d.account.error) && [`<b>Mes Dépenses.</b> ${esc(d.error || d.account.error)}`, 'retry', 'Réessayer', ' bad'],
     spendOn() && t && (t.stopped?.message || t.lists.find((l) => l.error)?.error || (!d.error && t.error)) && [`<b>Tricount.</b> ${esc(t.stopped?.message || t.lists.find((l) => l.error)?.error || t.error)}`, 'accounts', 'Voir', ' bad'],
-    spendOn() && who.length && [`${esc(who.join(', '))} : dis qui tu es dans Mails et agendas.`, 'accounts', 'Choisir', ''],
+    spendOn() && who.length && [`${esc(who.join(', '))} : dis qui tu es dans les Réglages.`, 'accounts', 'Choisir', ''],
   ].filter(Boolean).map(([text, act, label, cls]) => `<div class="c-say${cls}">${icon('warn')}<div class="c-grow">${text}</div><button type="button" class="c-b" data-sp-do="${act}">${label}</button></div>`).join('');
   if ($('#spSay').innerHTML !== says) $('#spSay').innerHTML = says;
   $('#spScan').classList.toggle('hidden', !spendOn());
@@ -188,7 +188,7 @@ $('#spendView').addEventListener('click', async (e) => {
     return;
   }
   const act = e.target.closest('[data-sp-do]')?.dataset.spDo;
-  if (act === 'accounts') openAccounts();
+  if (act === 'accounts') openPrefs('money');
   else if (act === 'add') openSpendAdd();
   else if (act === 'retry') { spendingBlock({ fresh: true }); tricountBlock({ fresh: true }); } else if (act === 'older') { spendState.all = triState.all = true; e.target.closest('button').disabled = true; spendingBlock(); tricountBlock(); }
 });

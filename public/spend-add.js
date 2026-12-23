@@ -118,7 +118,7 @@
       if (!data.categories) { line.hidden = false; line.textContent = 'Lecture de Mes Dépenses…'; }
       let r;
       try { r = await host.get('/api/spending/form' + (fresh ? '?fresh=1' : '')); } catch (e) { r = { error: host.say(e) }; }
-      const error = r.error || (r.account && !r.account.connected ? 'Mes Dépenses n\'est plus branché : remets sa clé dans Mails et agendas.' : '');
+      const error = r.error || (r.account && !r.account.connected ? 'Mes Dépenses n\'est plus branché : remets sa clé dans Réglages, « Mes Dépenses ».' : '');
       line.hidden = !error;
       if (error) { line.innerHTML = `${esc(error)} <button type="button" class="spa-btn" data-spa="reload">Réessayer</button>`; return; }
       data = r;

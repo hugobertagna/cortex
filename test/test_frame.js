@@ -161,16 +161,15 @@ const skip = (why) => {
       assert.ok(await shown('#rpLinks'));
       await page.keyboard.press('Control+l');
 
-      // ---- Réglages : chaque ligne ouvre sa fenêtre ----
-      for (const [label, win] of [['Ce PC', '#prefsModal'], ['Mails et agendas', '#accModal'], ['Dossiers de notes', '#vaultManager'], ['Santé de Cortex', '#healthModal'], ['Corbeille', '#trashModal'], ['Accès à distance', '#remoteBox'], ['Aide et raccourcis', '#helpModal']]) {
-        await page.click('#actPrefs');
-        await page.click(`#frameMenu [role="menuitem"]:has(b:text-is("${label}"))`);
-        await wait(() => shown(win), label + ' ouvre ' + win);
-        await page.evaluate((s) => document.querySelector(s).classList.add('hidden'), win);
+      // ---- Réglages : l'engrenage ouvre l'écran, ses rubriques changent sur place (détail : test_prefs_screen) ----
+      await page.click('#actPrefs');
+      for (const [label, win] of [['Mails et agendas', '#accShare'], ['Dossiers de notes', '#prefsTrash'], ['Ce PC', '#prefsRemote'], ['Santé de Cortex', '#healthSummary'], ['Aide et raccourcis', '.help-cols']]) {
+        await page.click(`#prefsNav button:has-text("${label}")`);
+        await wait(() => shown(win), label + ' montre ' + win);
       }
-      await page.click('#actPrefs');
-      await page.click('#actPrefs');
-      assert.strictEqual(await page.$eval('#frameMenu', (m) => m.matches(':popover-open')), false, 'un second clic referme');
+      assert.strictEqual(await page.getAttribute('#actPrefs', 'aria-current'), 'page');
+      await page.keyboard.press('Escape');
+      await wait(async () => !(await shown('#prefsView')), 'Échap referme les Réglages');
       // le point rouge : un compte à réparer
       assert.strictEqual(await page.$eval('#actPrefs', (b) => b.classList.contains('alert')), false);
       await page.evaluate(() => { accState.list = [{ id: 'z', type: 'gmail', label: 'Moi', error: 'refusé', errorCode: 'auth', lastSync: 1 }]; renderHealth(); });

@@ -36,7 +36,7 @@ async function ocrRecognize(id) {
   if (!st?.installed) {
     if (st?.remote) { toast('La reconnaissance du texte s\'installe sur le PC où Cortex tourne.', 4000); return; }
     ocrState.want = id; // read as soon as the languages are there
-    await openPrefs();
+    await openPrefs('ai');
     $('#prefsOcr').scrollIntoView({ block: 'nearest' });
     $('#ocrInstall')?.focus();
     return;
@@ -69,7 +69,7 @@ function onOcrEvent(msg) {
   else if (error) toastError(new Error(error));
   const cur = state.current?.data;
   if (cur?.kind === 'pdf') renderPdfInfo(cur);
-  if (!$('#prefsModal').classList.contains('hidden') && $('#ocrState')) renderOcrPrefs();
+  if (prefsShown('ai') && $('#ocrState')) renderOcrPrefs();
 }
 
 // ---------- Réglages → Reconnaissance du texte ----------

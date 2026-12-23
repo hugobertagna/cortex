@@ -211,7 +211,7 @@ async function onScreen() {
     assert.strictEqual((await fetch(srv.url + '/api/spending/account', { method: 'POST', headers: { 'X-Cortex': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ url: app.url, key: WRITE }) })).status, 200);
     assert.strictEqual(tri.st.seen.length, 0, 'rien n\'est demandé à Tricount avant un lien collé');
     await page.click('#actPrefs');
-    await page.click('#frameMenu [role=menuitem]:has-text("Mails et agendas")');
+    await page.click('#prefsNav button:has-text("Tricount")');
     await page.click('#accTricount summary');
     await page.fill('#accTriForm [name=link]', 'https://exemple.fr/x');
     await page.click('#accTriForm [type=submit]');
@@ -223,7 +223,6 @@ async function onScreen() {
     await page.selectOption('[data-tri-me]', 'm-moi');
     await page.waitForFunction(() => document.querySelector('[data-tri-me]')?.options.length === 2);
     await page.locator('#accTricount').screenshot({ path: path.join(scratch, 'tricount-comptes.png') });
-    await page.click('#accModal [data-close]');
     await page.click('#actSpend');
     const show = async (name) => { await page.locator('#spList [data-k]:not([aria-disabled])', { hasText: name }).click(); const c = page.locator('#spPile .sp-card', { hasText: name }); await c.waitFor(); return c; };
     await page.locator('#spList [data-k]', { hasText: 'Pizza' }).waitFor();

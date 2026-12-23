@@ -1,4 +1,4 @@
-/* Cortex page — le cadre : la barre à cinq, le bouton ＋, « À valider » et le menu Réglages (docs/refonte/DESIGN.md,
+/* Cortex page — le cadre : la barre à cinq, le bouton ＋, « À valider » et le point de Réglages (docs/refonte/DESIGN.md,
    « Cadre »). Un écran se déclare par registerScreen('mails', { open(args) {}, close() {} }) et s'ouvre par
    goScreen('mails', args), qui allume la barre et met le focus sur son titre. `over: true` : une fenêtre ou un panneau
    par-dessus l'écran en cours, qui reste allumé.
@@ -8,8 +8,8 @@
 'use strict';
 const screens = {};
 const screenState = { name: 'today', side: 'files', last: { notes: null, mails: null } }; // last : ce qui y était ouvert
-const RAIL = { today: '#actHome', mails: '#actMails', notes: '#actNotes', spend: '#actSpend', pending: '#btnPending' };
-const FULL = ['spend', 'pending']; // sur toute la largeur, sans note ouverte : leur liste et leur pile
+const RAIL = { today: '#actHome', mails: '#actMails', notes: '#actNotes', spend: '#actSpend', pending: '#btnPending', prefs: '#actPrefs' };
+const FULL = ['spend', 'pending', 'prefs']; // sur toute la largeur, sans note ouverte : leur liste et leur pile
 function registerScreen(name, def) { screens[name] = def; }
 async function goScreen(name, args = {}) {
   const next = screens[name];
@@ -179,6 +179,7 @@ registerScreen('notes', {
     return reopen(lastOpen(false), 'notes');
   },
 });
+registerScreen('prefs', { open: (args) => showPrefs(args), title: () => '#prefsH-' + prefsState.rub }); // public/app/prefs.js
 registerScreen('add', { over: true, open: ({ kind, text } = {}) => openAdd(kind, text) });
 registerScreen('assistant', { over: true, open: () => { setPanel(true); return setRightTab('ai'); } });
 for (const [name, sel] of [...Object.entries(RAIL), ['add', '#actAdd']]) $(sel).addEventListener('click', () => goScreen(name));
@@ -294,12 +295,13 @@ async function showCard(a) {
   card?.querySelector('button, input, textarea')?.focus();
 }
 
-// ---------- Réglages : le menu des fenêtres d'aujourd'hui, et son point rouge ----------
+// ---------- Réglages : le point rouge de l'engrenage ----------
 const alertState = { accounts: 0, health: 0, timer: null };
 function markSettings() {
   const on = alertState.accounts + alertState.health > 0;
   $('#actPrefs').classList.toggle('alert', on);
   if (on) $('#actPrefs').setAttribute('aria-label', 'Réglages : quelque chose est à réparer'); else $('#actPrefs').removeAttribute('aria-label');
+  if (screenState.name === 'prefs') drawRubrics(); // la même pastille sur la rubrique
 }
 async function readHealth() { // le carnet de santé, toutes les 10 min comme le serveur
   clearTimeout(alertState.timer);
@@ -307,23 +309,6 @@ async function readHealth() { // le carnet de santé, toutes les 10 min comme le
   try { alertState.health = ((await api('/api/health')).items || []).filter((i) => i.level === 'bad').length; } catch { return; }
   markSettings();
 }
-function settingsMenu() {
-  const acc = alertState.accounts;
-  openFrameMenu($('#actPrefs'), 'Réglages', [
-    { icon: 'sun', label: 'Ce PC', sub: 'Apparence, rappels, mises à jour', run: () => openPrefs() },
-    { icon: 'mail', label: 'Mails et agendas', sub: acc ? `${acc} ${acc > 1 ? 'comptes ont' : 'compte a'} besoin de toi` : 'École, Mes Dépenses, Tricount aussi', alert: acc > 0, run: () => openAccounts() },
-    { icon: 'folder', label: 'Dossiers de notes', sub: 'Changer, brancher, débrancher', run: () => openVaultManager() },
-    cfState.list.length && { icon: 'warn', label: 'Notes modifiées sur deux PC', sub: `${cfState.list.length} à choisir`, alert: true, run: () => $('#conflictBar').click() },
-    { icon: 'star', label: 'Assistant', sub: 'Compte Claude, web, ce qu\'il apprend', run: async () => { await goScreen('assistant'); showAISetup(true); } },
-    { icon: 'heart', label: 'Santé de Cortex', sub: alertState.health ? `${alertState.health} à réparer` : 'Ce qui marche, ce qui est à réparer', alert: alertState.health > 0, run: () => openHealth() },
-    { icon: 'trash', label: 'Corbeille', run: () => openTrash() },
-    { icon: 'lock', label: 'Accès à distance', run: () => openRemote() },
-    state.selfUpdate && { icon: 'update', label: 'Mise à jour', run: () => openSelfUpdate() },
-    { icon: 'help', label: 'Aide et raccourcis', sub: 'F1', run: () => toggleHelp(true) },
-  ].filter(Boolean));
-}
-menuButton('#actPrefs', settingsMenu);
-
 // ---------- ＋ : la case unique (public/add-box.js) par-dessus l'écran en cours ----------
 const addState = { box: null, back: null, readAt: 0 };
 const addIds = new Map(); // l'id d'une phrase jusqu'à son ajout : renvoyée après une réponse perdue, elle ne s'écrit pas deux fois
