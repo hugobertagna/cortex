@@ -92,4 +92,19 @@ for (const u of ['https://accounts.google.com/o/oauth2/v2/auth?client_id=x', 'ht
 assert.ok(read('lib/google.js').includes("'https://accounts.google.com/o/oauth2/v2/auth'"), 'la page de connexion Google a changé : mets EXTERNAL_OK à jour');
 assert.ok(!opens('https://accounts.google.com/signin') && !opens('https://evil.example/'), 'la liste reste fermée');
 
+// --- icons: every icon named in a script is drawn (a missing one shows nothing, without an error). The PC adds its own to
+// those of public/icons.js; a shared script and the phone only have those.
+const { PATHS } = require(path.join(repo, 'public/icons.js'));
+const core = read('public/app/core.js');
+const own = new Set([...core.slice(core.indexOf('ICON_PATHS = '), core.indexOf('const icon = ')).matchAll(/^\s+'?([\w-]+)'?: '/gm)].map((m) => m[1]));
+const phone = pageScripts('/', 'm.html').map((s) => [s.file, s.text]);
+const onPhone = new Set(phone.map(([f]) => f));
+let named = 0;
+for (const [f, js] of [...scripts, ...phone]) for (const [, name] of js.matchAll(/(?<![\w$])(?:icon|DI)\('([\w-]+)'\)/g)) {
+  named++;
+  assert.ok(Object.hasOwn(PATHS, name) || (!onPhone.has(f) && own.has(name)), `${f} : l'icône « ${name} » n'existe pas`);
+}
+assert.ok(named > 80, 'icônes introuvables dans les scripts');
+for (const name of ['mail', 'note', 'cal', 'clip', 'globe', 'folder', 'coin', 'star']) assert.ok(Object.hasOwn(PATHS, name), `public/icons.js : « ${name} », donnée par une liste, n'existe pas`);
+
 console.log('interface : OK');
