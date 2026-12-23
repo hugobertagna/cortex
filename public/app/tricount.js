@@ -1,4 +1,4 @@
-// Tricount dans la page du PC : les liens collés dans la fenêtre Mails et agendas (#accTricount) et ce que l'écran Dépenses
+// Tricount dans la page du PC : les liens collés dans Réglages (#accTricount) et ce que l'écran Dépenses
 // montre (tricountBlock ; la liste et la pile sont dans public/app/spending.js). Lecture seule : Cortex n'écrit jamais
 // dans un tricount, et rien ne part dans Mes Dépenses sans un clic (lib/routes/tricount.js).
 // Titres, noms et libellés viennent d'autres personnes : toujours échappés.
@@ -6,7 +6,7 @@ const triState = { data: null, all: false, seq: 0 };
 const triPost = (what, body) => api('/api/tricount/' + what, { method: 'POST', body });
 const triWhen = (t) => new Date(t).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
-// ---------- Mails et agendas : coller un lien, « Qui es-tu ? », retirer ----------
+// ---------- Réglages : coller un lien, « Qui es-tu ? », retirer ----------
 async function renderTricounts() {
   const box = $('#accTricount');
   let d;
@@ -78,5 +78,5 @@ async function tricountBlock({ fresh = false } = {}) {
   if (seq !== triState.seq) return;
   triState.data = d;
   drawSpend();
-  if (d && !$('#accModal').classList.contains('hidden')) drawTricounts(d);
+  if (d && prefsShown('money')) drawTricounts(d);
 }

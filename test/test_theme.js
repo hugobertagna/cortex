@@ -251,7 +251,7 @@ for (const f of ['public/login.html', 'public/bienvenue.html']) {
     assert.strictEqual(s.stored, null, 'rien n\'est écrit tant que rien n\'est choisi');
 
     // Réglages → Apparence → Clair
-    await page.evaluate(() => openPrefs());
+    await page.evaluate(() => openPrefs('look'));
     await page.waitForSelector('#prefsAppearance:not([hidden]) input[value="light"]');
     assert.ok(await page.isChecked('#prefsAppearance input[value="dark"]'), '« Sombre » coché');
     assert.deepStrictEqual(await page.$$eval('#prefsAppearance label', (l) => l.map((x) => x.textContent.trim())), ['Sombre', 'Clair', 'Comme le système']);
@@ -262,9 +262,9 @@ for (const f of ['public/login.html', 'public/bienvenue.html']) {
     assert.ok(contrast(s.fg, s.bg) >= 4.5, 'texte lisible sur le fond clair');
     assert.strictEqual(s.stored, 'light', 'gardé sur ce PC');
     assert.strictEqual(s.meta, Theme.BG.light);
-    // the modal itself is light too
-    const box = await page.$eval('#prefsModal .acc-box', (el) => getComputedStyle(el).backgroundColor);
-    assert.ok(isLight(box), 'la fenêtre Réglages est claire : ' + box);
+    // the screen itself is light too
+    const box = await page.$eval('#prefsView', (el) => getComputedStyle(el).backgroundColor);
+    assert.ok(isLight(box), 'l\'écran Réglages est clair : ' + box);
     await page.keyboard.press('Escape');
 
     // a reload keeps it, from the first paint (the <head> script, before the scripts of the page)

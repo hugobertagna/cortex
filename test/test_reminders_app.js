@@ -38,7 +38,7 @@ async function settingsPage(base, cookie) {
     const p = await ctx.newPage();
     await p.goto(base + '/');
     await p.waitForFunction(() => typeof openPrefs === 'function' && document.readyState === 'complete');
-    await p.evaluate(() => openPrefs());
+    await p.evaluate(() => openPrefs('reminders'));
     await p.waitForFunction(() => document.querySelector('#remPerm')?.textContent);
     return p;
   };

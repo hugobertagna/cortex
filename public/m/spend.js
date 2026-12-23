@@ -3,19 +3,7 @@
 // et « Ajouter une dépense ». Rien ne part sans un toucher sur sa carte.
 'use strict';
 const pendBox = $('#pendBox');
-const pend = { total: 0, kind: null, data: {}, errors: {}, seq: 0, piles: null, timer: 0 };
-// ---------- la ligne d'Aujourd'hui : elle se met à jour seule, et disparaît quand rien n'attend ----------
-function pendRow() { pendCount(); return `<div class="pendrow">${pendLine()}</div>`; }
-const pendLine = () => (pend.total ? `<button type="button" class="goline" data-pend aria-haspopup="dialog">${CortexIcons.icon('pile')}<span class="grow">À valider</span><span class="c-num">${pend.total}</span>${CortexIcons.icon('right')}</button>` : '');
-function pendTotal(n) {
-  pend.total = n;
-  const row = day.querySelector('.pendrow');
-  if (row && row.innerHTML !== pendLine()) row.innerHTML = pendLine();
-}
-async function pendCount() { try { pendTotal((await getJson('/api/pending', { headers: { 'X-Cortex': '1' } })).total || 0); } catch { /* la ligne garde ce qu'elle disait */ } }
-const spendHtml = () => pendRow(); // appelée par loadDay (public/m/day.js)
-const tricountHtml = () => ''; // les dépenses de Tricount sont dans la même page
-
+const pend = { kind: null, data: {}, errors: {}, seq: 0, piles: null, timer: 0 };
 // ---------- la page ----------
 const PEND_KINDS = { spend: 'Dépenses', ...window.CortexPending.GROUPS };
 function pendItems() {
@@ -69,7 +57,6 @@ function pendDraw() {
   piles.rest.set(rest.filter((x) => x.group === pend.kind));
 }
 async function pendLoad() {
-  pendCount();
   if (pendBox.hidden) return;
   const seq = ++pend.seq;
   const read = async (k, url) => {
@@ -91,7 +78,7 @@ function openPending() {
   pendLoad();
 }
 function pendClose() { closePanel('pend', pendBox); loadDay(); }
-// un événement du serveur (listen, public/m/review.js) : la ligne, et la page si elle est ouverte
+// un événement du serveur (listen, public/m/review.js) : la page, si elle est ouverte ; la ligne d'Aujourd'hui est dans day.js
 function pendChanged(ev) {
   if (['actions', 'mail-actions', 'profile', 'spending', 'tricount'].includes(ev.type)) { clearTimeout(pend.timer); pend.timer = setTimeout(pendLoad, 500); }
 }

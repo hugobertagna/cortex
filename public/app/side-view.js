@@ -111,6 +111,7 @@ function showView(v) {
   $('#voidView').classList.toggle('hidden', v !== 'void');
   $('#spendView').classList.toggle('hidden', v !== 'spend');
   $('#pendView').classList.toggle('hidden', v !== 'pending');
+  $('#prefsView').classList.toggle('hidden', v !== 'prefs');
   $('#btnGraph').classList.toggle('active', v === 'graph');
   $('#layout').dataset.main = v; // frame.css hides the write / read switch outside a note
   syncScreen(v); // the button lit in the bar, the column on the left (public/app/screens.js)

@@ -51,12 +51,8 @@ document.addEventListener('keydown', (e) => {
   if (map[k] && !e.shiftKey && !e.altKey) { e.preventDefault(); map[k](); }
 });
 window.addEventListener('popstate', route);
-// help: menu Réglages and F1 (Escape and the cross close it like every other window)
-function toggleHelp(on = $('#helpModal').classList.contains('hidden')) {
-  $('#helpModal').classList.toggle('hidden', !on);
-  if (on) $('#helpModal [data-close]').focus();
-}
-$('#helpModal').addEventListener('click', (e) => { if (e.target.id === 'helpModal') toggleHelp(false); });
+// help: a page of Réglages; F1 again goes back
+function toggleHelp(on = !prefsShown('help')) { return on ? openPrefs('help') : closePrefs(); }
 document.addEventListener('keydown', (e) => { if (e.key === 'F1') { e.preventDefault(); toggleHelp(); } });
 // back to the dashboard: the open note is left like with the browser's Back, the tabs stay
 function goHome() {
@@ -159,7 +155,10 @@ function connectEvents() {
   startUpdates(); // the application only: a new version of Cortex (public/app/updates.js)
   api('/api/accounts').then(onAccountsEvent, () => {}); // an account to repair: the dot on « Réglages », the line on the home page
   senseStatus().then(renderAiSense); // the invitation of the assistant's panel
-  route();
+  // le téléphone (« Ce que voit Cortex » → Ajouter ou reconnecter un compte) ouvre la page complète sur les comptes
+  const rub = { '#comptes': 'mail', '#sante': 'health' }[location.hash];
+  if (rub) history.replaceState(null, '', location.pathname);
+  route().then(() => { if (rub) openPrefs(rub); });
   refreshConflicts();
   setTimeout(readHealth, 4000); // the dot on « Réglages »
   if (location.hash.replace(/^#\/?/, '')) window.Dashboard?.money(); // opened on a note: is there anything for « Dépenses » ?
