@@ -50,12 +50,17 @@ assert.ok(!buildArgs({ vault: vv, chatId: 'c', browser: true, mode: 'interview' 
   const routes = fs.readFileSync(path.join(repo, 'lib', 'routes', 'actions.js'), 'utf8');
   assert.match(routes, /'\/api\/actions\/web'/);
   // les cartes sur le téléphone et sur le PC : « Oui, réserve » / « C'est fait » renvoient le message à l'assistant
-  for (const file of ['public/m.js', 'public/app/actions.js']) {
+  for (const file of ['public/m/chat.js', 'public/pending-view.js']) {
     const js = fs.readFileSync(path.join(repo, file), 'utf8');
-    assert.ok(js.includes("'web_booking'") && js.includes("'site_login'"), file + ' : les deux cartes');
+    assert.ok(/\bweb_booking\b/.test(js) && /\bsite_login\b/.test(js), file + ' : les deux cartes');
     assert.ok(js.includes("'/api/actions/web'"), file + ' : la route');
     assert.ok(js.includes('/bureau'), file + ' : le lien vers le navigateur du serveur');
     assert.ok(/r\.resume/.test(js), file + ' : le message de reprise envoyé');
   }
+  // sur le PC, dans leur conversation seulement : jamais dans « À valider »
+  const { items } = require(path.join(repo, 'public', 'pending-view.js'));
+  const cards = [{ ...b, id: 'b' }, { ...l, id: 'l' }];
+  assert.strictEqual(items({ actions: cards }).length, 0);
+  assert.deepStrictEqual(items({ actions: cards, chat: true }).map((x) => x.key), ['a:b', 'a:l']);
   console.log('web actions: OK');
 })().catch((e) => { console.error(e); process.exit(1); });

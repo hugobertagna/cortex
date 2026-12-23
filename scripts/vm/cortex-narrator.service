@@ -1,0 +1,23 @@
+[Unit]
+Description=La voix narrateur de Cortex (Supertonic 3, local seulement)
+After=network.target
+
+[Service]
+User=cortex
+WorkingDirectory=/home/cortex/.cortex/narrator
+# 127.0.0.1:5052 seulement ; Cortex lui parle par lib/tts.js (CORTEX_NARRATOR_URL). Voix : CORTEX_NARRATOR_VOICE
+Environment=CORTEX_NARRATOR_VOICE=M1 CORTEX_NARRATOR_DIR=/home/cortex/.cortex/narrator/model OMP_NUM_THREADS=2 HF_HUB_OFFLINE=1 PYTHONDONTWRITEBYTECODE=1
+ExecStart=/home/cortex/.cortex/narrator/venv/bin/python /home/cortex/cortex/scripts/vm/tts_server.py
+Restart=on-failure
+RestartSec=10
+# ni internet, ni écriture : du code tiers qui ne fait que parler
+IPAddressDeny=any
+IPAddressAllow=localhost
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=yes
+MemoryMax=1500M
+
+[Install]
+WantedBy=multi-user.target

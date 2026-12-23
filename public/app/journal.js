@@ -96,15 +96,14 @@ function renderJournal() {
   // the selected day: its daily note + every note modified that day
   const { notes, activity } = dailyIndex();
   const todayKey = ymd(now);
-  // « Aujourd'hui » stays in sight once the calendar has left today (another day picked, another month shown);
-  // on today it is only shown on hover, like the actions of the other panels
-  $('#calToday').parentElement.classList.toggle('shown', calState.sel !== todayKey || month !== CortexCal.monthOf(now));
+  // « Aujourd'hui » once the calendar has left today (another day picked, another month shown)
+  $('#calToday').classList.toggle('hidden', calState.sel === todayKey && month === CortexCal.monthOf(now));
   $('#calDayTitle').textContent = CortexCal.dayName(calState.sel);
   $('#calOpenDay').textContent = notes.has(calState.sel) ? 'Ouvrir la note du jour' : (calState.sel > todayKey ? 'Préparer la note de ce jour' : 'Créer la note de ce jour');
   const list = (activity.get(calState.sel) || []).filter((n) => n.id !== notes.get(calState.sel)).sort((a, b) => b.mtime - a.mtime);
   $('#calDayList').innerHTML = list.length
-    ? `<div class="muted" style="padding:0 14px 4px">Notes modifiées ce jour-là</div>` + list.map((n) => `<div class="file ${state.current?.id === n.id ? 'active' : ''}" data-id="${esc(n.id)}" title="${esc(n.id)}">${esc(n.id.split('/').pop())}<span class="r-where" style="margin-left:auto">${new Date(n.mtime).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}</span></div>`).join('')
-    : '<div class="muted" style="padding:0 14px">Aucune autre note modifiée ce jour-là.</div>';
+    ? `<div class="muted" style="padding:0 8px 4px">Notes modifiées ce jour-là</div>` + list.map((n) => `<button type="button" class="file ${state.current?.id === n.id ? 'active' : ''}" data-id="${esc(n.id)}" title="${esc(n.id)}">${esc(n.id.split('/').pop())}<span class="r-where" style="margin-left:auto">${new Date(n.mtime).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}</span></button>`).join('')
+    : '<div class="muted" style="padding:0 8px">Aucune autre note modifiée ce jour-là.</div>';
 }
 // calendar events of the accounts: the list of the selected day (their dot is drawn by the grid)
 function renderAgenda(list) {
@@ -112,7 +111,7 @@ function renderAgenda(list) {
   let box = $('#calAgenda');
   if (!box) { box = document.createElement('div'); box.id = 'calAgenda'; $('#calDayList').before(box); }
   box.innerHTML = day.length
-    ? `<div class="muted" style="padding:0 14px 4px">Agenda</div><div class="cal-events">${day.map((e) => `<div class="cal-ev" data-id="${esc(e.id)}"><span class="t">${e.allDay ? 'journée' : new Date(e.start).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}</span><span class="w">${esc(e.title)}${e.location ? `<small>${esc(e.location)}</small>` : ''}</span></div>`).join('')}</div>`
+    ? `<div class="muted" style="padding:0 14px 4px">Agenda</div><div class="cal-events">${day.map((e) => `<button type="button" class="cal-ev" data-id="${esc(e.id)}"><span class="t">${e.allDay ? 'journée' : new Date(e.start).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}</span><span class="w">${esc(e.title)}${e.location ? `<small>${esc(e.location)}</small>` : ''}</span></button>`).join('')}</div>`
     : '';
 }
 document.addEventListener('click', (e) => { const ev = e.target.closest('.cal-ev[data-id]'); if (ev) openNote(ev.dataset.id); });
@@ -174,10 +173,9 @@ $('#calDayList').addEventListener('click', (e) => { const f = e.target.closest('
 const calShift = (n) => { closeAsk(); calState.month = CortexCal.shiftMonth(calState.month, n); calState.focus = null; renderJournal(); };
 $('#calPrev').addEventListener('click', () => calShift(-1));
 $('#calNext').addEventListener('click', () => calShift(1));
-$('#calToday').addEventListener('click', () => { closeAsk(); const t = new Date(); calState.month = CortexCal.monthOf(t); calState.sel = calState.focus = ymd(t); renderJournal(); });
+$('#calToday').addEventListener('click', () => { closeAsk(); const t = new Date(); calState.month = CortexCal.monthOf(t); calState.sel = calState.focus = ymd(t); renderJournal(); $('#calGrid [tabindex="0"]')?.focus(); });
+// the last notes opened: shown by the search when nothing is typed (public/app/switcher.js)
 function renderRecent() {
-  state.recent = state.recent.filter((id) => state.byId.has(id));
-  $('#recentList').innerHTML = state.recent.map((id) => `<div class="file ${state.current?.id === id ? 'active' : ''}" data-id="${esc(id)}" title="${esc(id)}">${esc(id.split('/').pop())}</div>`).join('') || '<div class="muted">Les notes que tu ouvres apparaîtront ici.</div>';
+  state.recent = state.recent.filter((id) => state.byId.has(id) || /^(Mail|Agenda|Drive)\//.test(id)); // un mail n'est pas dans la liste des notes
 }
-$('#recentList').addEventListener('click', (e) => { const f = e.target.closest('.file'); if (f) openNote(f.dataset.id); });
 document.addEventListener('click', (e) => { if (e.target.closest('[data-first-note]')) $('#btnNew').click(); });

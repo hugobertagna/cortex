@@ -436,7 +436,7 @@ assert.ok(!/innerHTML = [^;]*b\.(text|notes)/.test(page), 'jamais les notes en H
 assert.ok(!/redémarrera après/.test(page), 'pas de redémarrage promis qui n\'aurait pas lieu');
 assert.ok(/if \(!await updApi\.download\(\)\) renderUpdates\(await updApi\.state\(\)\)/.test(page), 'un téléchargement refusé : le bouton revient');
 assert.ok(page.includes('id="updGo"') && /\$\('#updGo'\)\.hidden = !v\.action/.test(page), 'Réglages : le bouton de la version qui attend');
-const css = read('public/style.css').split('\n').filter((l) => /^\.upd-|^\.prefs-sec p\.warn/.test(l));
+const css = require('./env').cssText().split('\n').filter((l) => /^\.upd-|^\.prefs-sec p\.warn/.test(l));
 assert.ok(css.length >= 8);
 for (const l of css) assert.ok(!/#[0-9a-f]{3,8}\b|rgba?\(/i.test(l), 'pas de couleur écrite en dur : ' + l);
 assert.ok(!/ellipsis|nowrap/.test(css.find((l) => l.startsWith('.upd-text'))), 'le texte de la bande passe à la ligne, jamais coupé (fenêtre étroite)');

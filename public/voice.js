@@ -1,4 +1,4 @@
-// Cortex sur téléphone : outils de la page mobile (public/m.js), sans dépendance au navigateur pour être
+// Cortex sur téléphone : outils de la page mobile (public/m/), sans dépendance au navigateur pour être
 // testés par require(). Le flux de l'assistant (événements « data: {…} »), le texte lu à voix haute
 // (le Markdown devient des phrases simples) et le choix d'une voix française.
 (function (root) {
@@ -21,7 +21,7 @@
   }
 
   // Markdown -> texte à lire : liens, emphases et titres deviennent du texte, le code et les tableaux un mot
-  function speakable(md) {
+  function speakable(md, max = MAX_SPEECH) {
     let s = String(md || '')
       .replace(/```[\s\S]*?(```|$)/g, '\n(code)\n')
       .replace(/(^|\n)(\|[^\n]*\|[ \t]*(\n|$))+/g, '\n(tableau)\n')
@@ -30,13 +30,15 @@
       .replace(/https?:\/\/\S+/g, '(lien)')
       .replace(/`([^`]*)`/g, '$1')
       .replace(/(\*\*|__)(.+?)\1/g, '$2')
-      .replace(/(\*|_)(\S(?:.*?\S)?)\1/g, '$2');
+      .replace(/(\*|_)(\S(?:.*?\S)?)\1/g, '$2')
+      .replace(/\*+/g, '') // une emphase coupée entre deux phrases
+      .replace(/\s?(?:\p{Extended_Pictographic}|\p{Emoji_Modifier}|\p{Regional_Indicator}|\u200D|\uFE0F)+/gu, '');
     const lines = s.split('\n')
       .map((l) => l.replace(/^\s*(#{1,6}\s+|[-*+]\s+|\d+[.)]\s+|>\s?)/, '').trim())
       .filter(Boolean)
       .map((l) => (PLACEHOLDERS.has(l) || /[.!?…:;]$/.test(l) ? l : l + '.'));
     s = lines.join(' ');
-    return s.length > MAX_SPEECH ? s.slice(0, MAX_SPEECH - 2).replace(/\s+\S*$/, '') + ' …' : s;
+    return s.length > max ? s.slice(0, max - 2).replace(/\s+\S*$/, '') + ' …' : s;
   }
 
   // une voix fr-FR, sinon une autre voix française, sinon aucune (la voix par défaut)
@@ -45,30 +47,70 @@
     return list.find((v) => /^fr[-_]FR/i.test(v.lang)) || list.find((v) => /^fr/i.test(v.lang)) || null;
   }
 
+  // un point qui ne finit pas une phrase : une abréviation, une initiale, le numéro d'une ligne de liste
+  const ABBR = /(?:^|[\s('’«])(?:M|MM|Mme|Mmes|Mlle|Dr|Pr|Me|St|Ste|art|chap|ex|env|fig|cf|p|pp|no|vol|tél|[A-Z])\.$|(?:^|\n)\s*\d+\.$/;
+
   // le mode vocal lit la réponse pendant qu'elle arrive : combien de caractères du reste non lu sont bons à dire
   // maintenant (jusqu'à la dernière phrase finie, jamais au milieu d'un bloc de code) ; à la fin, tout le reste
   function speechCut(rest, final) {
     rest = String(rest || '');
     if (final) return rest.length;
-    const m = /^[\s\S]*(?:[.!?…:;](?=\s)|\n)/.exec(rest);
-    if (!m) return 0;
-    return (m[0].match(/```/g) || []).length % 2 ? 0 : m[0].length;
+    const re = /[.!?…:;](?=\s)|\n/g;
+    let end = 0;
+    for (let m; (m = re.exec(rest));) if (m[0] !== '.' || !ABBR.test(rest.slice(Math.max(0, m.index - 12), m.index + 1))) end = m.index + 1;
+    return (rest.slice(0, end).match(/```/g) || []).length % 2 ? 0 : end;
   }
 
   // un texte à dire en morceaux de quelques phrases (la voix du serveur commence vite, sans attendre tout le texte)
-  function chunks(text, max = 280) {
+  // la première phrase part seule : le premier son vient plus tôt
+  function chunks(text, max = 240) {
     const out = [];
     let cur = '';
+    const parts = [];
     for (const part of String(text || '').split(/(?<=[.!?…;:])\s+/)) {
       if (!part) continue;
-      if (cur && (cur + ' ' + part).length > max) { out.push(cur); cur = part; } else cur = cur ? cur + ' ' + part : part;
+      if (parts.length && ABBR.test(parts[parts.length - 1])) parts[parts.length - 1] += ' ' + part; else parts.push(part);
+    }
+    for (const part of parts) {
+      if (cur && ((cur + ' ' + part).length > max || (!out.length && cur.length > 40))) { out.push(cur); cur = part; } else cur = cur ? cur + ' ' + part : part;
       while (cur.length > max * 2) { const i = cur.lastIndexOf(' ', max) > 0 ? cur.lastIndexOf(' ', max) : max; out.push(cur.slice(0, i)); cur = cur.slice(i).trim(); }
     }
     if (cur) out.push(cur);
     return out;
   }
 
-  const api = { parseEvents, speakable, pickVoice, speechCut, chunks };
+  // la fin de ta phrase, entendue au niveau du micro (push toutes les ~50 ms) : 'start' (tu parles), 'end' (tu t'es tu),
+  // 'none' (personne), 'long' (trop long), sinon ''. Le bruit de fond = les moments les plus calmes des dernières
+  // secondes ; au tout début il est supposé faible, sinon une voix qui commence aussitôt passerait pour du bruit.
+  function vad({ nobody = 20000, long = 60000 } = {}) {
+    const seen = [];
+    let t0 = 0;
+    let loud = 0;
+    let first = 0;
+    let last = 0;
+    return {
+      push(lvl, now) {
+        if (!t0) t0 = now;
+        seen.push(lvl);
+        if (seen.length > 80) seen.shift();
+        let floor = [...seen].sort((a, b) => a - b)[Math.floor(seen.length / 10)];
+        if (now - t0 < 1500) floor = Math.min(floor, 0.02);
+        // une fois la phrase commencée, une voix qui baisse compte encore
+        const over = lvl > (first ? Math.max(0.009, floor * 1.8) : Math.max(0.012, floor * 2.6));
+        loud = over ? loud + 1 : 0;
+        if (!first) {
+          if (loud >= 3) { first = last = now; return 'start'; }
+          return now - t0 > nobody ? 'none' : '';
+        }
+        if (over) last = now;
+        // après un début court (« Euh… »), un peu plus de patience
+        if (now - last > (last - first < 1500 ? 1600 : 1200)) return 'end';
+        return now - t0 > long ? 'long' : '';
+      },
+    };
+  }
+
+  const api = { parseEvents, speakable, pickVoice, speechCut, chunks, vad };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.CortexVoice = api;
 })(typeof self !== 'undefined' ? self : this);

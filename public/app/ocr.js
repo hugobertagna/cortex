@@ -20,7 +20,7 @@ function ocrPdfInfo(note) {
   const read = note.ocr?.pages || [];
   if (read.length) {
     const which = read.length === note.numPages ? 'texte reconnu sur ce PC' : `pages ${read.join(', ')} : texte reconnu sur ce PC`;
-    return { status: `texte lisible par Claude · <span class="warn" title="Reconnu à partir des images du scan : un nom ou un chiffre peut être mal lu">${esc(which)}, peut contenir des erreurs</span>${note.ocr.limited ? ` <span class="warn">(les ${note.ocr.limited} premières pages scannées seulement)</span>` : ''}`, button: null };
+    return { status: `<span class="warn" title="Reconnu à partir des images du scan : un nom ou un chiffre peut être mal lu">${esc(which)}, peut contenir des erreurs</span>${note.ocr.limited ? ` <span class="warn">(les ${note.ocr.limited} premières pages scannées seulement)</span>` : ''}`, button: null };
   }
   if (note.ocr) return { status: note.textStatus === 'empty' ? '<span class="warn">PDF scanné : aucun texte reconnu</span>' : '', button: null };
   if (!note.blankPages) return { status: '', button: null };
@@ -36,7 +36,7 @@ async function ocrRecognize(id) {
   if (!st?.installed) {
     if (st?.remote) { toast('La reconnaissance du texte s\'installe sur le PC où Cortex tourne.', 4000); return; }
     ocrState.want = id; // read as soon as the languages are there
-    await openPrefs();
+    await openPrefs('ai');
     $('#prefsOcr').scrollIntoView({ block: 'nearest' });
     $('#ocrInstall')?.focus();
     return;
@@ -69,7 +69,7 @@ function onOcrEvent(msg) {
   else if (error) toastError(new Error(error));
   const cur = state.current?.data;
   if (cur?.kind === 'pdf') renderPdfInfo(cur);
-  if (!$('#prefsModal').classList.contains('hidden') && $('#ocrState')) renderOcrPrefs();
+  if (prefsShown('ai') && $('#ocrState')) renderOcrPrefs();
 }
 
 // ---------- Réglages → Reconnaissance du texte ----------

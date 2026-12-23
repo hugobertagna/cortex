@@ -1,6 +1,6 @@
 // Le carnet de santé en HTML (GET /api/health, lib/health.js) : une ligne par élément, rouge d'abord, « il y a … »,
 // et le bouton qui répare (data-health-act, data-id). Partagé par la page du PC (public/app/health.js), le téléphone
-// (public/m.js) et les tests (require). Tout texte est échappé : un nom de compte ou une erreur ne devient jamais du HTML.
+// (public/m/settings.js) et les tests (require). Tout texte est échappé : un nom de compte ou une erreur ne devient jamais du HTML.
 (function (root) {
   'use strict';
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

@@ -12,6 +12,8 @@ const post = async (url, body) => {
   return j;
 };
 const say = (t) => { $('err').textContent = t || ''; };
+// un brouillon du téléphone (public/m/kept.js) trop vieux est effacé, même si personne ne se reconnecte ; jamais montré ici
+try { const kept = JSON.parse(localStorage.getItem('cortexTyped')); if (kept && !(Date.now() - kept.at < 6 * 3600e3)) localStorage.removeItem('cortexTyped'); } catch { /* rien */ }
 let step = null; // { ticket, options } de l'étape 2
 // le serveur a redémarré : la session de cet appareil ne suffit plus, la clé des secrets attend le mot de passe
 const restarted = /[?&]verrou=1(&|$)/.test(String(location.search || ''));

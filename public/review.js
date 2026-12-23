@@ -1,6 +1,6 @@
 /* « Réviser ce document » and « Interroge-moi » on a document: what the assistant is asked, and what the button says,
    from where the document stands (GET /api/flashcards/document, lib/review.js). Shared by the page
-   (public/app/review.js), the phone (public/m.js) and the tests (require).
+   (public/app/review.js), the phone (public/m/notes.js) and the tests (require).
    The request goes as the user's own words: the document's name or title never goes in it as text (a file name may
    come from anyone: an attachment, a shared folder), only its id, written as a JSON string for read_note, said to be
    data; what the document says arrives framed as a third party's text anyway (lib/third-party.js). */

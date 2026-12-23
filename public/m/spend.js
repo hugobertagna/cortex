@@ -1,0 +1,143 @@
+// Cortex sur téléphone : « À valider » (docs/refonte/DESIGN.md), une page ouverte depuis Aujourd'hui : dépenses, mails,
+// rendez-vous, notes et profil, une carte à la fois (public/spending-view.js, public/pending-view.js, public/pile.js) ;
+// et « Ajouter une dépense ». Rien ne part sans un toucher sur sa carte.
+'use strict';
+const pendBox = $('#pendBox');
+const pend = { kind: null, data: {}, errors: {}, seq: 0, piles: null, timer: 0 };
+// ---------- la page ----------
+const PEND_KINDS = { spend: 'Dépenses', ...window.CortexPending.GROUPS };
+function pendItems() {
+  const { mails, tri, cards, found, me } = pend.data;
+  const src = { mails: mails?.account?.connected ? mails : null, tri: tri?.account?.connected ? tri : null };
+  const rest = window.CortexPending.items({ actions: cards?.actions || [], found: found?.pending || [], writable: found?.writable || [], chosen: found?.chosen || null, profile: me?.suggestions || [] });
+  return { src, spend: window.CortexSpending.items(src), rest };
+}
+function pendEmpty() {
+  const { spend, rest } = pendItems();
+  const left = Object.keys(PEND_KINDS).filter((k) => k !== pend.kind && (k === 'spend' ? spend : rest.filter((x) => x.group === k)).length);
+  if (!pend.ready) return '<div class="c-void"><p>Lecture…</p></div>';
+  if (left.length) return `<div class="c-void">${CortexIcons.icon('check')}<b>C'est tout pour ça</b><p>Il reste d'autres choses à valider.</p><button type="button" class="c-b main" data-pend-kind="${left[0]}">Voir la suite : ${esc(PEND_KINDS[left[0]])}</button></div>`;
+  if (Object.keys(pend.errors).length) return `<div class="c-void">${CortexIcons.icon('warn')}<b>Rien à montrer pour l'instant</b><p>Une liste ne se lit pas : la raison est en haut.</p></div>`;
+  return `<div class="c-void">${CortexIcons.icon('pile')}<b>Tout est rangé</b><p>Cortex relit tes mails tout seul. Ce qui attend ton accord arrive ici.</p>${pend.data.mails?.account?.connected ? '<button type="button" class="c-b main" data-pend-add>Ajouter une dépense</button>' : ''}</div>`;
+}
+function pendPiles() {
+  const top = () => { pendBox.querySelector('.scr').scrollTop = 0; };
+  const h = {
+    phone: true, post, get: (p) => getJson(p, { headers: { 'X-Cortex': '1' } }), say: (e) => said(e).message, hint: 'Rien ne part sans ton doigt', empty: pendEmpty,
+    onShow: top, onDone: () => { navigator.vibrate?.(18); }, reload: () => { clearTimeout(pend.timer); pend.timer = setTimeout(pendLoad, 500); },
+  };
+  pend.piles = pend.piles || {
+    spend: window.CortexSpending.pile($('#spPile'), h),
+    rest: window.CortexPending.pile($('#pvPile'), {
+      ...h, changed() {},
+      async openChat(a) { pendClose(); if (!await openChat(a.chatId)) toast('Cette conversation n\'est plus gardée. Sa carte reste dans « À valider ».', 4000); },
+    }),
+  };
+  return pend.piles;
+}
+function pendDraw() {
+  const { src, spend, rest } = pendItems();
+  const n = (k) => (k === 'spend' ? spend : rest.filter((x) => x.group === k)).length;
+  const kinds = Object.keys(PEND_KINDS).filter(n);
+  // la sorte à l'écran reste, même vide : ce qu'on vient d'y faire est dit là, et s'annule là
+  if (!pend.kind || (!n(pend.kind) && !pend.touched)) pend.kind = kinds[0] || 'spend';
+  const chips = kinds.map((k) => `<button type="button" class="c-chip" data-pend-kind="${k}" aria-pressed="${k === pend.kind}">${esc(PEND_KINDS[k])} <span class="c-num">${n(k)}</span></button>`).join('');
+  if ($('#pendKinds').innerHTML !== chips) {
+    const had = document.activeElement?.closest('#pendKinds [data-pend-kind]')?.dataset.pendKind;
+    $('#pendKinds').innerHTML = chips;
+    if (had) $(`#pendKinds [data-pend-kind="${had}"]`)?.focus();
+  }
+  const errors = [...new Set(Object.values(pend.errors))];
+  const say = errors.map((t) => `<div class="c-say bad" role="alert">${CortexIcons.icon('warn')}<div class="c-grow">${esc(t)}<br><button type="button" class="c-b" data-pend-retry>Réessayer</button></div></div>`).join('');
+  if ($('#pendSay').innerHTML !== say) $('#pendSay').innerHTML = say;
+  $('#spPile').hidden = pend.kind !== 'spend';
+  $('#pvPile').hidden = pend.kind === 'spend';
+  const piles = pendPiles();
+  piles.spend.set(src);
+  piles.rest.set(rest.filter((x) => x.group === pend.kind));
+}
+async function pendLoad() {
+  if (pendBox.hidden) return;
+  const seq = ++pend.seq;
+  const read = async (k, url) => {
+    try { const r = await getJson(url, { headers: { 'X-Cortex': '1' } }); if (seq === pend.seq) { pend.data[k] = r; delete pend.errors[k]; } } catch (e) { if (seq === pend.seq && e.name !== 'AbortError') pend.errors[k] = said(e).message; }
+  };
+  await Promise.all([read('mails', '/api/spending'), read('tri', '/api/tricount'), read('cards', '/api/pending?cards=1'), read('found', '/api/mail-actions'), read('me', '/api/profile')]);
+  if (seq !== pend.seq) return;
+  // Mes Dépenses et Tricount répondent, mais disent ne pas pouvoir lire : la raison reste au-dessus des cartes
+  const { mails, tri } = pend.data;
+  const why = { mailsWhy: mails?.account?.connected && (mails.error || mails.account.error), triWhy: tri?.account?.connected && tri.lists?.length && (tri.stopped?.message || tri.error || tri.lists.find((l) => l.error)?.error) };
+  for (const [k, t] of Object.entries(why)) if (t) pend.errors[k] = t; else delete pend.errors[k];
+  pend.ready = true;
+  if (pendBox.hidden) return;
+  if (pend.back) pendRestore(); else pendDraw();
+}
+// « Trier tout seul ce qui est sûr » (public/auto-sort.js) : en haut des cartes, et dans Réglages (public/m/settings.js)
+const autoSortHost = { get: (p) => getJson(p, { headers: { 'X-Cortex': '1' } }), post, say: (e) => said(e).message, toast };
+function autoSortShow(box, opts) {
+  if (box.firstChild) window.CortexAutoSort.load(autoSortHost); else window.CortexAutoSort.mount(box, autoSortHost, opts);
+}
+function openPending() {
+  autoSortShow($('#pendAuto'));
+  openPanel('pend', pendBox, pendClose);
+  pend.kind = null; pend.touched = false;
+  pendDraw();
+  pendLoad();
+}
+function pendClose() { closePanel('pend', pendBox); loadDay(); }
+// un événement du serveur (listen, public/m/review.js) : la page, si elle est ouverte ; la ligne d'Aujourd'hui est dans day.js
+function pendChanged(ev) {
+  if (['actions', 'mail-actions', 'profile', 'spending', 'tricount'].includes(ev.type)) { clearTimeout(pend.timer); pend.timer = setTimeout(pendLoad, 500); }
+}
+$('#pendBack').addEventListener('click', () => pendClose());
+pendBox.addEventListener('click', (e) => {
+  const kind = e.target.closest('[data-pend-kind]');
+  const mail = e.target.closest('[data-note]');
+  if (e.target.closest('.pend-pile')) pend.touched = true;
+  if (kind) { pend.kind = kind.dataset.pendKind; pend.touched = true; pendDraw(); if (!kind.isConnected) $('#pendTitle').focus(); } else if (mail) openMail(mail.dataset.note);
+  else if (e.target.closest('[data-pend-add]')) spendOpen(); else if (e.target.closest('[data-pend-retry]')) pendLoad();
+});
+
+// « Ajouter une dépense » : tapée à la main, avec la photo du ticket (public/spend-add.js) ; une saisie pas partie reste
+const spendBox = $('#spendBox');
+let spendAdd = null;
+function spendShow() { openPanel('spend', spendBox, spendClose); }
+function spendClose() { closePanel('spend', spendBox); }
+const spendForm = () => {
+  spendAdd = spendAdd || window.CortexSpendAdd.mount($('#spendBody'), {
+    phone: true, get: (p) => getJson(p, { headers: { 'X-Cortex': '1' } }), post, say: (e) => said(e).message,
+    toast, shrink: shrinkPhoto, show: spendShow, close: spendClose, changed: () => { navigator.vibrate?.(18); loadDay(); pendLoad(); },
+  });
+  return spendAdd;
+};
+function spendOpen() { spendForm(); spendShow(); spendAdd.open(); }
+// la session finie : la carte à l'écran avec ce qui y est changé, puis la dépense tapée (kept.js)
+registerKept('pend', {
+  save() {
+    if (pendBox.hidden) return null;
+    if (pend.back) return pend.back;
+    const el = pendBox.querySelector('.pend-pile:not([hidden]) .c-card');
+    return { kind: pend.kind, key: pend.piles[pend.kind === 'spend' ? 'spend' : 'rest'].key(), v: el && changedIn(el) };
+  },
+  restore(v) { openPending(); pend.back = v; },
+});
+function pendRestore() {
+  const v = pend.back;
+  pend.back = null;
+  Object.assign(pend, { kind: v.kind, touched: true });
+  pendDraw();
+  const pile = pend.piles[v.kind === 'spend' ? 'spend' : 'rest'];
+  if (pile.key() !== v.key) pile.go(v.key);
+  if (!v.v) return;
+  if (pile.key() !== v.key) { toast('La carte que tu modifiais n\'est plus à valider.', 5000); return; }
+  pendBox.querySelector('.pend-pile:not([hidden]) .c-card :is([data-pv=edit], [data-sp-all])')?.click(); // ses champs, ouverts
+  fillIn(pendBox.querySelector('.pend-pile:not([hidden]) .c-card'), v.v);
+}
+registerKept('spend', {
+  save() { const v = spendAdd?.save(); return v && { ...v, open: !spendBox.hidden }; },
+  restore(v) { spendForm().restore(v); if (v.open) spendOpen(); return v.photo && 'La photo du ticket n\'est pas gardée : reprends-la.'; },
+});
+$('#spendClose').addEventListener('click', spendClose);
+day.addEventListener('click', (e) => {
+  if (e.target.closest('[data-spend-add]')) spendOpen(); else if (e.target.closest('[data-pend]')) openPending();
+});

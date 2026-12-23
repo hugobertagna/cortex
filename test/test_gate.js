@@ -119,7 +119,7 @@ const ask = (port, p, { method = 'GET', headers = {}, body } = {}) => new Promis
     const page = await raw(origin + '/');
     assert.strictEqual(page.status, 401);
     assert.match(await page.text(), /Ouvre Cortex par son application[\s\S]*npm run serve/);
-    assert.strictEqual((await raw(origin + '/style.css')).status, 200);
+    assert.strictEqual((await raw(origin + '/css/tokens.css')).status, 200);
     // with it: the header (mcp.js) or the cookie (the page)
     assert.strictEqual((await raw(origin + '/api/notes', { headers: T })).status, 200);
     assert.strictEqual((await raw(origin + '/api/notes', { headers: { Cookie: `a=b; ${localAuth.cookieName(port)}=${srv.token}` } })).status, 200);

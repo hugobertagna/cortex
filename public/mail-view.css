@@ -1,6 +1,6 @@
 /* Un mail (public/mail-view.js), le même sur le PC (index.html, onglet et vue d'à côté) et le téléphone (m.html) :
    seules des variables des deux palettes ; --st-… vient du PC, sa valeur de repli du téléphone. */
-.mv { --mv-tile: var(--st-tile, var(--card)); --mv-line: var(--st-line, var(--line)); --mv-well: var(--st-well, var(--bg)); container-type: inline-size;
+.mv { --mv-tile: var(--st-tile); --mv-line: var(--st-line); --mv-well: var(--st-well); container-type: inline-size;
   box-sizing: border-box; max-width: 780px; background: var(--mv-tile); border: 1px solid var(--mv-line); border-radius: 22px; padding: 22px 28px 18px; color: var(--fg); }
 .mv .mv-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px 14px; align-items: start; padding: 0 0 18px; margin: 0 0 20px; border: 0; border-bottom: 1px solid var(--mv-line); }
 .mv .mv-av { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; font-size: 18px; font-weight: 650; background: var(--accent); color: var(--on-accent); }
@@ -63,5 +63,12 @@
 .mv-phone .mv-btn { min-height: 44px; justify-content: center; }
 .mv-phone :is(.mv-fold, .mv-raw) > summary { padding-top: 10px; padding-bottom: 10px; }
 .side-body .mv { padding: 18px 18px 12px; }
-/* la liste des pièces jointes du PC (.mail-att de style.css), dans la feuille du mail */
+/* la liste des pièces jointes du PC (.mail-att de css/mails.css), dans la feuille du mail */
 .mv .mail-att { max-width: none; margin: -8px 0 18px; } .mv .mail-att small { color: var(--fg2); }
+
+/* transférer : les pièces du mail qui partent avec lui (public/mail-forward.js) */
+.fw { min-width: 0; margin: 0; padding: 0; border: 0; } .fw legend { padding: 0 0 4px; font-size: 13px; font-weight: 600; color: var(--fg); } .fw .fw-sum { font-weight: 400; color: var(--fg2); }
+.fw .fw-row { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 4px 0; border-top: 1px solid var(--st-line); font-size: 14px; line-height: 1.4; cursor: pointer; }
+.fw .fw-name { flex: 1; min-width: 0; overflow-wrap: anywhere; } .fw .fw-row small { flex: none; font-size: 12.5px; color: var(--fg2); font-variant-numeric: tabular-nums; }
+.fw .fw-row:has(input:disabled) { cursor: default; } .fw .fw-row.bad .fw-name { color: var(--danger); font-weight: 600; } .fw .fw-row .fw-risk { display: block; color: var(--warn); font-weight: 400; }
+.fw-note { margin: 0; padding: 4px 0; font-size: 12.5px; line-height: 1.45; color: var(--fg2); }

@@ -5,6 +5,62 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 
 ## [Non publié]
 
+## [1.10.0] - 2026-12-23
+
+- **Cortex refait**, sur le PC et le téléphone : Aujourd'hui, Mails, Notes, Assistant.
+- **＋ Ajouter** comprend ta phrase : tâche, rendez-vous, note ou dépense.
+- **Tes mails** : lire, répondre, transférer avec les pièces jointes, archiver.
+- **Une seule recherche** pour tout, et un texte tapé n'est plus perdu.
+- **Formules de maths** dessinées dans tes notes.
+
+### Tous les jours
+
+- **Aujourd'hui** remplace l'accueil : ta journée dans l'ordre des heures, ce qu'il y a à réviser, puis les six jours suivants, qui s'ouvrent heure par heure. Le texte d'une tâche se change depuis son menu. Rien ne bouge si Windows demande de réduire les animations.
+- **Cinq écrans à gauche** : Aujourd'hui, Mails, Notes, Dépenses, Assistant. En haut : la recherche, « À valider » et Réglages. L'assistant s'ouvre par-dessus la page.
+- **＋ Ajouter** : une seule case. « coiffeur vendredi 15h30 » va à l'agenda, « courses 34,20 € » dans Mes Dépenses (au clic seulement). Tout se corrige avant l'ajout. La saisie rapide (Ctrl+Alt+Espace) marche pareil.
+- **Tes mails, un vrai écran** : la liste à gauche, le mail à droite, ta réponse dessous. Elle part cinq secondes après ton clic, jamais deux fois, et ton texte reste gardé si tu changes d'écran. Archiver s'annule.
+- Sous Windows, un mail n'est plus refusé à tort avec « disque plein ? ». Quand Cortex ne peut vraiment rien noter, rien ne part et il dit pourquoi.
+- **Transférer un mail emporte ses pièces jointes**, sur PC et téléphone : elles sont listées et cochées, tu retires celles que tu veux. Si une pièce ne se lit pas, rien ne part et Cortex dit laquelle. Une réponse ne joint toujours rien.
+- **Une seule recherche** (Ctrl+P, Ctrl+Maj+F, ou la loupe du téléphone) : notes, mails, rendez-vous, fichiers et commandes ensemble. Le mail dont tu tapes l'objet arrive en premier. Filtres « Mails », « Rendez-vous », « Fichiers » et « Plus récents ».
+- **Dépenses et À valider** ont leur écran : une carte à la fois, un clic par envoi. Une dépense ignorée se remet pendant un mois.
+- **Trier tout seul ce qui est sûr** (éteint d'office, dans « À valider » et Réglages, PC et téléphone) : Cortex retire de ton profil une ligne en double quand celle qui reste dit tout ce qu'elle disait, et range une dépense déjà dans Mes Dépenses quand il n'y a aucun doute. Il n'envoie aucune dépense et n'ajoute aucune tâche. Un bilan court dit ce qui a été fait ; tout s'annule, une chose à la fois ou d'un coup. « Trier pour moi » suit les mêmes règles, et « À valider » ne compte plus une carte qui ne demande plus rien.
+- **Notes** : ＋ et ⋯ toujours visibles, dossiers au clavier, plan et liens dans un seul panneau, documents dans le même cadre que les notes.
+- **Un texte tapé n'est plus jamais perdu** : si l'écriture échoue, la note reste ouverte et Cortex réessaie. Si un autre PC a changé la même note, les deux textes sont réunis, ou tu choisis.
+- **Assistant** : quatre questions de ta journée, une carte à la fois, le début d'une réponse gardé si le réseau coupe.
+- **Réglages** (l'engrenage, ou Ctrl+,) : tout dans une seule vue de dix rubriques. Un point rouge dit qu'un compte est en panne ; il passe en premier et se répare en un clic. « Comptes » s'appelle maintenant « Mails et agendas ».
+- **Nouvelle apparence** « encre et cahier », en clair et en sombre, la même sur le PC et le téléphone.
+- **Le clavier** suit : une fenêtre fermée le rend à ce qui l'avait, ↓ entre dans les listes. Un mail, une dépense ou une carte à valider reste entier à côté de l'assistant dès 1280 px.
+
+### Pour les cours
+
+- **Formules et encadrés** : `$u_{n+1}$`, `$$…$$` et `> [!note]` sont dessinés dans tes notes, sur PC et sur téléphone. Un prix reste un prix, et la note reste la même dans Obsidian.
+
+### Sur le téléphone
+
+- **Cinq onglets** : Aujourd'hui, Mails, ＋, Notes, Assistant. Le mois, le bilan et les réglages sont sous ⋯. Retour ferme ce qui est ouvert.
+- **Mails** : lire, répondre (tapé, dicté ou écrit par l'assistant), transférer, archiver avec cinq secondes pour annuler, en faire une tâche.
+- **Aujourd'hui** : la journée heure par heure, une feuille pour chaque tâche, rendez-vous ou contrôle, la révision en plein écran. Glisse une tâche vers la droite pour la supprimer, avec cinq secondes pour annuler.
+- **Assistant** : les liens et les sources s'ouvrent, un bouton arrête la réponse, une carte se modifie avant de partir.
+- Une conversation à voix haute avec Cortex, mains libres. L'écran dit toujours s'il t'écoute, réfléchit, parle ou a un souci ; un toucher suffit pour repartir, sans répéter ce que tu as dit. Son étoile suit ta voix.
+- Petits écrans, texte agrandi, téléphone couché, clavier ouvert : tout reste lisible. Retour revient au mail après « Demander ».
+- Session finie pendant que tu écris ou que tu parles : après la connexion, ta saisie revient là où tu étais (dépense, ＋, note, réponse, question, dernière phrase dite), et rien ne part tout seul. Elle attend six heures au plus, sur ce téléphone ; « Verrouiller » l'efface. Une photo est à reprendre.
+
+### Sur ton serveur
+
+- **Une voix de narrateur** (facultative) : dix voix à écouter dans `docs/voix/`. Tu l'installes avec `scripts/vm/narrator.sh`, qui garde Piper si elle est trop lente ou en panne. Le texte ne sort pas de ton serveur. Les heures, les prix et les dates sont mieux dits, par Piper aussi.
+- **La voix passe avant l'index de la recherche par le sens** : l'index attend, puis reprend là où il en était. Après un redémarrage, un texte inchangé n'est plus analysé une seconde fois.
+- **Un fichier remplacé d'un coup** (Word, Excel, une synchro) reste suivi : page à jour et versions gardées, sans redémarrer.
+
+### Corrigé
+
+- La réponse à un mail venu de l'Outlook d'un PC part de cette boîte, plus de Gmail.
+- Un mail dont la carte disparaît pendant « Part dans N s » ne part plus.
+- « Voir » sous un mail ouvre la bonne carte.
+
+### À savoir
+
+- L'accueil s'appelle « Aujourd'hui », et la « Version complète » du téléphone n'existe plus : tout se fait depuis ses cinq onglets.
+
 ## [1.9.0] - 2026-12-23
 
 - **Nouvel accueil** : ta semaine, tes contrôles et tes tâches sur un seul écran, en clair ou en sombre.

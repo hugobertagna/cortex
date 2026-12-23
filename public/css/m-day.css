@@ -1,0 +1,67 @@
+/* L'écran Aujourd'hui du téléphone (public/m/day.js, public/m/day-sheet.js) : la page à marge, la bande de ce qui attend, la
+   feuille d'une ligne ; et le mois de ⋯. Les composants c- sont dans components.css. */
+#day { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; -webkit-overflow-scrolling: touch; }
+#dayIn { min-height: 100%; display: flex; flex-direction: column; } #dayIn > * { flex: none; } #dayIn > :last-child { flex: 1 0 auto; }
+#dayIn > .c-page, .dsay, .dmoney { background: var(--st-tile); } #dayIn > .c-page { padding-bottom: 20px; }
+#dayIn .c-ln { min-height: 46px; padding: 11px 12px 11px 0; border-radius: 0; } #dayIn .c-ln .t { font-size: 16px; line-height: 22px; overflow-wrap: anywhere; } #dayIn .c-ln .w { font-size: 15px; line-height: 22px; }
+#dayIn .c-flag { width: 14px; height: 14px; } #sub { text-wrap: balance; }
+#dayIn .c-ln small { font-size: 14px; line-height: 19px; } #dayIn button.c-ln:focus-visible, .gorow:focus-visible { outline-offset: -3px; }
+#dayIn .c-sec { margin: 0; padding-top: 14px; font-size: 14px; line-height: 21px; } #dayIn .hol { color: var(--hol); }
+#dayIn .c-now { margin: 12px 0 18px; } #dayIn .c-now span { left: 0; text-align: right; font-size: 15px; } /* texte agrandi : collée au bord, jamais dehors */ #dayIn .c-page > .c-now:first-child { margin-top: 26px; }
+#dayIn .c-ln .c-sk { margin-top: 5px; } #dayIn .c-ln .w .c-sk { width: 34px; margin-left: auto; } #dayIn > [aria-busy] { padding-top: 12px; }
+/* la case fait 24 px, sa zone 48 ; le texte prend toute la hauteur de la ligne */
+.trow .c-ck { width: 24px; height: 24px; } .ckz { flex: none; display: grid; place-items: center; width: 48px; height: 48px; margin: -13px -12px; }
+.trow .ttext { flex: 1; min-width: 0; min-height: 44px; margin: -11px 0; padding: 11px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; } .ttext small { display: block; color: var(--muted); }
+.trow.done .ttext { color: var(--muted); }
+/* une tâche glissée à droite : elle suit le doigt, « Supprimer » dessous (day-swipe.js) ; le défilement reste au téléphone */
+.trow { touch-action: pan-y pinch-zoom; } .trow.swipe { overflow: hidden; } .trow.swipe > :is(.w, .t) { transform: translateX(var(--dx, 0)); }
+.swdel { position: absolute; z-index: 1; inset: 0 auto 0 0; width: var(--dx, 0); overflow: hidden; display: flex; align-items: center; gap: 8px; padding-left: 18px; background: color-mix(in srgb, var(--danger) 16%, var(--st-tile)); color: var(--danger); white-space: nowrap; } .swdel .i { flex: none; } .swdel b { font-size: 15px; font-weight: 600; }
+.swdel.far { background: var(--danger); color: var(--st-tile); } .trow.settle > :is(.w, .t) { transition: transform var(--t2) var(--ease); } .trow.settle > .swdel { transition: width var(--t2) var(--ease); }
+.t-more { display: block; min-height: 44px; margin-left: calc(var(--gut) + 14px); padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-size: 15px; font-weight: 600; }
+.dayvoid { padding: 12px 18px 12px calc(var(--gut) + 14px); } .dayvoid p { margin: 4px 0 0; color: var(--fg2); } .dnone { margin: 0; padding: 4px 18px 6px calc(var(--gut) + 14px); color: var(--muted); font-size: 15px; }
+.dsay { display: grid; gap: 8px; padding: 10px 12px; } .dsay .c-say { font-size: 15px; } .dsay .c-b { min-height: 44px; background: var(--card); }
+.fresh-add { background: color-mix(in srgb, var(--accent) 16%, transparent); box-shadow: inset 3px 0 0 var(--accent); }
+/* ce qui attend : une rangée par chose, un nombre */
+#dayIn .band { padding: 10px 0; background: var(--st-app); } #dayIn .band .gorow:first-child { border-top: 0; }
+.gorow { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 8px 14px 8px 18px; border: 0; border-top: 1px solid var(--st-line); background: var(--st-tile); color: var(--fg); font: inherit; text-align: left; }
+.gorow > .i:first-child { color: var(--accent); } .gorow > .i:last-child { width: 18px; color: var(--muted); } .gorow b { display: block; font-weight: 650; } .gorow small { display: block; color: var(--muted); font-size: 14px; line-height: 19px; } .gorow .c-num { font-size: 19px; font-weight: 600; }
+.gorow:disabled { color: var(--muted); }
+/* tirer pour relire : l'étoile descend, puis tourne */
+#pull { height: 0; overflow: hidden; display: grid; place-items: center; background: var(--st-app); } #pull svg { width: 24px; height: 24px; fill: var(--muted); } #pull.ready svg { fill: var(--accent); } #pull.busy svg { animation: c-spin 1s linear infinite; }
+
+/* la feuille d'une ligne */
+#daySheetTitle { font-size: 20px; line-height: 1.25; overflow-wrap: anywhere; } #daySheet .shwhen { margin: 0; font-size: 16px; color: var(--fg2); } #daySheet .shwhen.late { color: var(--late); } #daySheet .shsmall { margin: 2px 0 0; color: var(--muted); }
+#daySheet .c-chips { margin: 14px 0 6px; } #daySheet .c-chip { position: relative; min-height: 44px; padding: 0 15px; font-size: 15px; } #daySheet .c-chip:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+#daySheet .c-chip input { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; margin: 0; padding: 0; opacity: 0; font-size: 16px; } #daySheet .c-chip input::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: 100%; }
+#daySheet .acts { margin-top: 6px; } #daySheet .row { margin-top: 14px; } #daySheet .row .c-b { flex: 1; min-height: 50px; font-size: 15.5px; } #daySheet :is(.c-chip, .c-b) { border: 0; } #daySheet .danger { border: 1px solid var(--line2); }
+.shform { display: grid; gap: 12px; margin-top: 14px; } .shform .row { margin-top: 0 !important; } .shform .c-in { min-height: 46px; margin: 0; font: inherit; font-size: 16px; } .shform .c-fld { font-size: 14px; } .shtwo { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } .shtwo .c-in { width: 100%; min-width: 0; }
+.shbig { width: 100%; min-height: 50px !important; margin: 14px 0 4px; font-size: 16px; } .shnext { margin: 14px 0 0; font-size: 14px; color: var(--fg2); } .shsay .c-say { margin-top: 12px; font-size: 15px; } .act:disabled .i { color: inherit; }
+@media (prefers-reduced-motion: reduce) { #pull.busy svg { animation: none; } }
+
+#dadded { --ad-bg: var(--card); --ad-fg: var(--fg); --ad-ok: var(--ok); --ad-ok-fg: var(--bg); --ad-bad: var(--err); }
+#dadded button { min-height: 44px; min-width: 44px; }
+
+/* « Mois »: the calendar of the daily notes (public/journal-cal.js) */
+.dmbtn { min-height: 44px; margin: 8px 0; padding: 0 14px; border-radius: 10px; border: 0; background: var(--st-well); color: var(--fg); font: inherit; font-size: 14px; font-weight: 600; }
+.dmonth { border: 1px solid var(--line); background: var(--card); border-radius: 12px; padding: 8px 10px 6px; margin: 6px 0 10px; }
+.dmnav { display: flex; align-items: center; justify-content: space-between; } .dmnav b { font-size: 15px; } .dmnav b::first-letter { text-transform: uppercase; }
+.dmnav button { min-width: 44px; min-height: 44px; border: 0; background: none; color: var(--fg2); font-size: 22px; }
+.dmgrid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
+.dmgrid .dow { font-size: 11px; color: var(--fg3); text-align: center; padding: 2px 0; }
+.dmgrid button { position: relative; min-height: 44px; border: 0; border-radius: 9px; background: none; color: var(--fg2); font: inherit; font-size: 15px; font-variant-numeric: tabular-nums; }
+.dmgrid button.out { opacity: .45; } .dmgrid button.today { box-shadow: inset 0 0 0 1px var(--fg3); color: var(--fg); }
+.dmgrid button.has-note { color: var(--fg); font-weight: 600; }
+.dmgrid button.has-note::after, .dmlegend i.nd { content: ''; position: absolute; left: 50%; bottom: 4px; width: 5px; height: 5px; margin-left: -2.5px; border-radius: 50%; background: var(--accent); }
+.dmgrid button.has-note.w2::after { width: 7px; height: 7px; margin-left: -3.5px; bottom: 3px; }
+.dmgrid button.has-note.w3::after { width: 9px; height: 9px; margin-left: -4.5px; bottom: 2px; }
+.dmgrid .mks { position: absolute; left: 5px; top: 5px; display: flex; gap: 2px; }
+.dmgrid .mk, .dmlegend i { display: inline-block; width: 6px; height: 6px; border-radius: 50%; }
+.dmgrid .mk.hw, .dmlegend i.hw { background: var(--hol); } .dmgrid .mk.ex, .dmlegend i.ex { background: var(--err); border-radius: 1px; }
+.dmgrid button.off, .dmgrid button.vac, .dmlegend i.off { background: color-mix(in srgb, var(--fg3) 14%, transparent); }
+.dmgrid button.off, .dmgrid button.vac { color: var(--fg3); }
+.dmlegend { margin: 6px 0 0; font-size: 12px; color: var(--fg3); } .dmlegend i { margin: 0 3px 0 8px; vertical-align: 0; } .dmlegend i:first-child { margin-left: 0; }
+.dmlegend i.nd { position: static; margin-left: 0; }
+.dnote { color: var(--fg2); font-size: 14.5px; margin: 14px 0 0; }
+.dnote button { background: none; border: 0; padding: 0; color: var(--accent); font: inherit; min-height: 44px; min-width: 44px; text-decoration: underline; }
+/* les cartes de dépenses, en bas de l'écran */
+.dmoney { padding: 4px 18px 24px; border-top: 10px solid var(--st-app); } .dmoney h3 { margin: 18px 0 2px; font-size: 14px; font-weight: 650; color: var(--fg2); }

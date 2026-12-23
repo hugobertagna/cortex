@@ -172,13 +172,30 @@
     return { amount: found.amount, desc, date: day.date, category: desc ? sayCategory(rest.replace(/\u0001/g, ' '), categories) : null };
   }
 
+  /** Où parseExpense lit le montant et le jour, dans la phrase telle que tapée : [{ from, to, what: 'amount' | 'date' }]. */
+  function marks(input, now = new Date()) {
+    let text = String(input || '').replace(/[\r\n\t\u0001]/g, ' ').slice(0, 300); // même longueur que ce qui est tapé
+    const out = [];
+    for (const [rx, read] of WHEN) {
+      const m = rx.exec(text);
+      if (!m) continue;
+      const d = read(m, now);
+      if (d === undefined) continue;
+      if (d) out.push({ from: m.index, to: m.index + m[0].trimEnd().length, what: 'date' });
+      text = text.slice(0, m.index) + '\u0001'.repeat(m[0].length) + text.slice(m.index + m[0].length);
+    }
+    const a = findAmount(text.replace(/\u0001+/g, (x) => ' ' + '\u0001'.repeat(x.length - 1)));
+    if (a.amount != null) out.push({ from: a.index, to: a.index + a.length, what: 'amount' });
+    return out.sort((x, y) => x.from - y.from);
+  }
+
   // un montant tapé (« 2,50 », « 1 234,50 € ») ; null s'il n'est pas clair (« 2.505 », « 1.234,50 »)
   function readAmount(v) {
     const t = String(v ?? '').replace(/[\s\u00a0\u202f€]/g, '');
     return /^\d{1,7}(?:[.,]\d{1,2})?$/.test(t) ? Number(t.replace(',', '.')) : null;
   }
 
-  const api = { parseExpense, readAmount, shopCategory, sayCategory, fold, ymd };
+  const api = { parseExpense, marks, readAmount, shopCategory, sayCategory, fold, ymd };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.CortexSpendParse = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -134,8 +134,7 @@ async function exportDocPdf() {
   if (!id || btn.disabled) return;
   const word = id === docState.id;
   btn.disabled = true;
-  const label = btn.textContent;
-  btn.textContent = 'Conversion en PDF… (jusqu’à une minute)';
+  toast('Conversion en PDF… (jusqu’à une minute)', 90000);
   try {
     if (window.OfficeEdit?.isOpen(id) && !await OfficeEdit.save()) { toast('Export annulé : le fichier n’a pas pu être enregistré', 4000); return; }
     if (window.SheetGrid?.isOpen(id)) await SheetGrid.settle(); // the cell being typed in the grid is in the file
@@ -155,7 +154,7 @@ async function exportDocPdf() {
     }
   } catch (e) {
     toast('Export impossible : ' + e.message, 4500);
-  } finally { btn.disabled = false; btn.textContent = label; }
+  } finally { btn.disabled = false; }
 }
 $('#docExport').addEventListener('click', exportDocPdf);
 // the editor's bytes -> PUT /api/office, only over the file they come from (base: its mtime).

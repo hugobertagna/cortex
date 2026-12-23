@@ -1,12 +1,12 @@
-// Tricount dans la page du PC : les liens collés dans la fenêtre Comptes (#accTricount) et le bloc de l'accueil
-// (#dashTriBlock, fenêtre « Dépenses »), dont les cartes viennent de public/spending-view.js. Lecture seule : Cortex
-// n'écrit jamais dans un tricount, et rien ne part dans Mes Dépenses sans un clic (lib/routes/tricount.js).
+// Tricount dans la page du PC : les liens collés dans Réglages (#accTricount) et ce que l'écran Dépenses
+// montre (tricountBlock ; la liste et la pile sont dans public/app/spending.js). Lecture seule : Cortex n'écrit jamais
+// dans un tricount, et rien ne part dans Mes Dépenses sans un clic (lib/routes/tricount.js).
 // Titres, noms et libellés viennent d'autres personnes : toujours échappés.
 const triState = { data: null, all: false, seq: 0 };
 const triPost = (what, body) => api('/api/tricount/' + what, { method: 'POST', body });
 const triWhen = (t) => new Date(t).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
-// ---------- Comptes : coller un lien, « Qui es-tu ? », retirer ----------
+// ---------- Réglages : coller un lien, « Qui es-tu ? », retirer ----------
 async function renderTricounts() {
   const box = $('#accTricount');
   let d;
@@ -68,83 +68,15 @@ $('#accTricount').addEventListener('click', async (e) => {
   try { await triPost(what === 'forget' ? 'remove' : what, what === 'forget' ? { all: true } : { id }); } catch (err) { toastError(err); }
   renderTricounts();
 });
-$('#actAccounts').addEventListener('click', renderTricounts);
 
-// ---------- les cartes de l'accueil ----------
+// ---------- ce que l'écran Dépenses montre ----------
 async function tricountBlock({ fresh = false } = {}) {
-  const block = $('#dashTriBlock');
   const seq = ++triState.seq;
   let d = null;
   const query = [fresh ? 'fresh=1' : '', triState.all ? 'all=1' : ''].filter(Boolean).join('&');
-  try { d = await api('/api/tricount' + (query ? '?' + query : '')); } catch { /* le bloc reste caché */ }
+  try { d = await api('/api/tricount' + (query ? '?' + query : '')); } catch { d = triState.data; } // ce qui était lu reste
   if (seq !== triState.seq) return;
   triState.data = d;
-  block.classList.toggle('hidden', !d?.lists.length || !d.account?.connected);
-  if (!block.classList.contains('hidden')) drawTricountCards(d);
-  if (d && !$('#accModal').classList.contains('hidden')) drawTricounts(d);
-  window.Dashboard?.moneyChanged();
+  drawSpend();
+  if (d && prefsShown('money')) drawTricounts(d);
 }
-function drawTricountCards(d) {
-  // une carte en cours de saisie n'est pas redessinée sous les doigts de l'utilisateur
-  const open = document.activeElement?.closest?.('#dashTriBlock .sp-card');
-  if (open && [...d.cards, ...d.likely, ...d.apart].some((c) => c.key === open.dataset.sp)) return;
-  const S = window.CortexSpending;
-  const err = d.stopped?.message || d.error || d.lists.find((l) => l.error)?.error || '';
-  $('#dashTriErr').classList.toggle('hidden', !err);
-  $('#dashTriErr').textContent = err;
-  $('#dashTriCount').textContent = d.cards.length ? `${d.cards.length} à voir` : '';
-  $('#dashTriChanges').innerHTML = d.changes.map(S.changeHtml).join('');
-  const who = d.lists.filter((l) => !l.me).map((l) => `« ${l.title} »`);
-  $('#dashTriNotes').textContent = who.length ? `${who.join(', ')} : dis qui tu es dans Comptes.` : '';
-  $('#dashTri').innerHTML = d.cards.length ? d.cards.map((c) => S.cardHtml(c, d)).join('') : (err || who.length === d.lists.length ? '' : '<div class="acc-empty">Rien de nouveau dans tes tricounts.</div>');
-  $('#dashTriOld').classList.toggle('hidden', !d.older);
-  $('#dashTriOld').textContent = `Voir aussi les plus anciennes (${d.older})`;
-  for (const [id, list, title] of [['#dashTriLikely', d.likely, 'Probablement déjà dans Mes Dépenses'], ['#dashTriApart', d.apart, 'Remboursements et montants à vérifier']]) {
-    $(id).classList.toggle('hidden', !list.length);
-    $(id).querySelector('summary').textContent = `${title} (${list.length})`;
-    $(id).querySelector('.sp-list').innerHTML = list.map((c) => S.cardHtml(c, d)).join('');
-  }
-}
-window.CortexSpending?.wire($('#dashTriBlock'), () => triState.data || {});
-$('#dashTriOld').addEventListener('click', () => { triState.all = true; tricountBlock(); });
-$('#dashTriScan').addEventListener('click', async (e) => {
-  const b = e.currentTarget;
-  b.disabled = true;
-  b.textContent = 'Lecture…';
-  for (const l of triState.data?.lists || []) {
-    try { await triPost('refresh', { id: l.id }); } catch (err) { toastError(err); if (['version', 'refused'].includes(err.data?.code)) break; }
-  }
-  await tricountBlock({ fresh: true });
-  b.disabled = false;
-  b.textContent = 'Relire';
-});
-$('#dashTriBlock').addEventListener('submit', async (e) => {
-  const form = e.target.closest('.sp-card');
-  if (!form) return;
-  e.preventDefault();
-  const btn = form.querySelector('[type=submit]');
-  if (!btn) return;
-  btn.disabled = true;
-  const f = window.CortexSpending.fields(form);
-  try {
-    const r = await triPost('send', f);
-    toast(r.already ? `« ${r.expense.desc} » était déjà dans Mes Dépenses` : `« ${f.desc} » ajoutée à Mes Dépenses`, 3500);
-    form.remove();
-  } catch (err) {
-    toastError(err);
-    if (err.data?.maybe?.length && form.isConnected) { window.CortexSpending.showMaybe(form, err.data.maybe); return; }
-  }
-  btn.disabled = false;
-  tricountBlock();
-});
-$('#dashTriBlock').addEventListener('click', async (e) => {
-  const seen = e.target.closest('[data-sp-seen]');
-  const same = e.target.closest('[data-sp-same]');
-  const key = seen?.dataset.spSeen || e.target.closest('.sp-card')?.dataset.sp;
-  const act = seen ? ['seen', null] : same ? ['same', 'Notée comme déjà dans Mes Dépenses'] : e.target.closest('[data-sp-ignore]') ? ['ignore', 'Dépense ignorée'] : null;
-  if (!key || !act) return;
-  e.target.closest('button').disabled = true;
-  try { await triPost(act[0], { key, remoteId: same?.dataset.spSame }); if (act[1]) toast(act[1], 2500); } catch (err) { toastError(err); }
-  document.activeElement?.blur();
-  tricountBlock();
-});

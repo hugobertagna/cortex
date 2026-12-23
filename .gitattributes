@@ -1,3 +1,5 @@
 # scripts lus par Linux (VM) : toujours des fins de ligne LF, même extraits sur Windows
 *.sh text eol=lf
 scripts/vm/* text eol=lf
+# un correctif se relit octet par octet
+*.patch text eol=lf

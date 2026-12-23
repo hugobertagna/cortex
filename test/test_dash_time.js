@@ -1,4 +1,4 @@
-// Temps de l'accueil : ruban, frise, anneau (public/dash-time.js, pur, partagé page et tests).
+// Temps de l'accueil : frise, anneau (public/dash-time.js, pur, partagé page et tests).
 const path = require('path');
 const assert = require('assert');
 process.env.TZ = 'Europe/Paris'; // the hours below are those of a PC in France, whatever the machine running the tests
@@ -11,8 +11,6 @@ const day = [ev(16, 8, 10), ev(16, 10.25, 12.25), ev(16, 13.5, 15.5), ev(16, 15.
 const items = D.timed(day, '2026-12-16');
 assert.deepStrictEqual(items.map((i) => [i.start, i.end]), [[8, 10], [10.25, 12.25], [13.5, 15.5], [15.75, 17.75]]);
 assert.deepStrictEqual(D.dayRange(items), { from: 8, to: 21 });
-assert.deepStrictEqual(D.ribbon(items, { from: 8, to: 21 })[0], { ev: day[0], left: 0, width: 15.38 });
-assert.deepStrictEqual(D.ticks({ from: 8, to: 21 }), [8, 10, 12, 14, 16, 18, 20]);
 assert.strictEqual(D.phase(items[0], 14 + 10 / 60), 'past');
 assert.strictEqual(D.phase(items[2], 14 + 10 / 60), 'cur');
 assert.strictEqual(D.phase(items[3], 14 + 10 / 60), '');
@@ -33,7 +31,6 @@ assert.ok(f.every((x) => x.top >= 0 && x.height > 0 && x.top + x.height <= 100))
 const T = [{ done: true, doneAt: '2026-12-16' }, { done: true, doneAt: '2026-12-15' }, { done: false, due: '2026-12-16' }, { done: false, due: '2026-12-10' }, { done: false, due: '2026-12-17' }, { done: false }];
 assert.deepStrictEqual(D.ring(T, '2026-12-16'), { done: 1, total: 3 });
 assert.deepStrictEqual(D.ring([], '2026-12-16'), { done: 0, total: 0 });
-assert.deepStrictEqual(['xc', 'x', 'c', 'none'], [[1, 1], [1, 0], [0, 1], [0, 0]].map(([x, c]) => D.topLayout({ exams: !!x, cards: !!c })));
 // le passage à l'heure d'été ne décale rien
 assert.deepStrictEqual(D.timed([{ start: new Date(2026, 2, 29, 9).toISOString(), end: new Date(2026, 2, 29, 10).toISOString() }], '2026-03-29').map((i) => [i.start, i.end]), [[9, 10]]);
 console.log('dash-time: OK');

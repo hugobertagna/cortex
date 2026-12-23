@@ -1,0 +1,109 @@
+/* L'assistant (public/app/{assistant,actions,ai-settings,chats}.js) : la conversation et ses cartes, les conversations
+   gardées, ses réglages. Le panneau lui-même est dans frame.css, les cartes dans spending.css (.pv-*). */
+.rp-ai { flex: 1; min-height: 0; display: flex; flex-direction: column; font-size: 14px; }
+.sidebar.right:has(> #rpAI:not(.hidden)) { animation: ai-in var(--t2) var(--ease); } @keyframes ai-in { from { transform: translateX(30px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .sidebar.right:has(> #rpAI:not(.hidden)) { animation: none; } }
+.rp-body { flex: 1; overflow: auto; padding: 14px 14px 30px; }
+.ai-head { flex: none; min-height: 52px; display: flex; align-items: center; gap: 2px; padding: 8px 10px 4px 18px; } .ai-head #aiSetupBack { margin-left: -10px; }
+.ai-title { flex: 1; min-width: 0; font-size: 16px; font-weight: 650; }
+.ai-flow { flex: 1; min-height: 0; overflow: auto; padding: 6px 18px 16px; display: flex; flex-direction: column; gap: 14px; }
+.ai-flow > :empty { display: none; }
+.ai-log { display: flex; flex-direction: column; gap: 14px; } .ai-log:has(.ai-empty) { flex: 1; }
+/* une carte qui attend reste sous les yeux au-dessus des réglages ou du branchement, un envoi demandé au-dessus de la liste aussi */
+.rp-ai:is(.setting, .listing) .ai-flow > :is(.ai-log, #aiMore, .ai-sense), .rp-ai.setting > .ai-flow:not(:has(.c-pile:not([hidden]))), .rp-ai.listing > :is(.ai-compose, .ai-flow:not(:has([data-left]))) { display: none; }
+.rp-ai:is(.setting, .listing) > .ai-flow { flex: 0 1 auto; max-height: 60%; }
+
+/* vide : quatre questions de la journée */
+.ai-empty { margin: auto 0; display: grid; gap: 8px; } .ai-empty .c-void { padding: 0 0 12px; } .ai-empty .c-void .i { width: 34px; height: 34px; fill: var(--accent); stroke: none; }
+.ai-asks { display: grid; gap: 8px; align-content: start; min-height: 192px; } .ai-asks .c-b { justify-content: flex-start; min-height: 42px; padding: 8px 14px; font-weight: 500; white-space: normal; overflow-wrap: anywhere; line-height: 1.35; }
+.ai-who { margin: 6px 0 0; text-align: center; font-size: 13px; color: var(--muted); } .ai-who .c-b { min-height: 30px; color: var(--accent); }
+
+/* la conversation */
+.ai-msg.user { align-self: flex-end; max-width: 86%; background: var(--ink); color: var(--on-ink); border-radius: 16px 16px 4px 16px; padding: 9px 14px; font-size: 14px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ai-msg.bot { min-width: 0; display: grid; gap: 8px; font-size: 14.5px; line-height: 1.55; } .ai-msg.bot > * { min-width: 0; } .ai-msg.bot > :empty { display: none; }
+.ai-body.markdown { font-size: 14.5px; line-height: 1.55; overflow-wrap: anywhere; } .ai-body > :first-child { margin-top: 0; } .ai-body > :last-child { margin-bottom: 0; }
+.ai-body :is(h1, h2, h3) { font-size: 15.5px; margin: 1em 0 .4em; } .ai-body pre code { font-size: 12.5px; }
+.ai-doing { display: flex; align-items: center; gap: 10px; color: var(--fg2); font-size: 13.5px; } .ai-doing[hidden] { display: none; } .ai-doing .c-spin { color: var(--accent); }
+.ai-did { font-size: 13px; color: var(--muted); } .ai-did summary { width: fit-content; cursor: pointer; min-height: 24px; line-height: 24px; } .ai-did summary:hover { color: var(--fg); }
+.ai-step { display: block; max-width: 100%; padding: 2px 0 2px 16px; border: 0; background: none; color: var(--fg2); font: inherit; text-align: left; overflow-wrap: anywhere; } button.ai-step { cursor: pointer; border-radius: var(--r-in); } button.ai-step:hover { color: var(--fg); text-decoration: underline; text-underline-offset: 3px; }
+.ai-step.err { padding-left: 0; font-size: 13px; color: var(--late); }
+.ai-sources { display: flex; flex-wrap: wrap; gap: 6px; } .ai-sources .c-chip { min-height: 30px; padding: 0 11px; } .ai-sources .c-chip:hover { background: var(--hover); }
+.ai-error .c-b { display: flex; margin-top: 10px; min-height: 32px; background: var(--st-tile); } .ai-error .c-b:hover { background: var(--sel); }
+.ai-stopped { margin: 0; color: var(--muted); font-size: 13.5px; }
+.ai-resumed { align-self: center; color: var(--muted); font-size: 12.5px; }
+#aiMore .c-say { align-items: center; } #aiMore .c-b { min-height: 32px; background: var(--st-tile); }
+
+/* ses cartes, une à la fois ; Copier et Brouillon attendent « Modifier », la place manque */
+#aiActions .sorts-pile { width: 100%; } #aiActions .c-pos { margin-bottom: 8px; } #aiActions .c-pos .c-num { font-size: 15px; } #aiActions .c-pos .c-cut { font-size: 13px; }
+#aiActions .c-card { padding: 14px 16px; gap: 10px; box-shadow: none; background: var(--st-well); } #aiActions .c-pile > .under { background: var(--st-well); }
+#aiActions .pv-card { gap: 10px; } #aiActions .pv-name { font-size: 15.5px; } #aiActions .pv-acts { gap: 6px; margin: 0 -16px -14px; padding: 6px 16px 14px; bottom: -16px; background: var(--st-well); } #aiActions .pv-acts .c-b { min-height: 38px; padding: 0 12px; }
+#aiActions :is(.pv-acts .c-b:not(.main, .text, .danger), .c-quote, .c-say) { background: var(--st-tile); } #aiActions .pv-acts .c-b.text { padding: 0 8px; } #aiActions .c-quote { max-height: 210px; font-size: 13.5px; }
+#aiActions .pv-acts.wait [data-main]:disabled { background: var(--st-tile); }
+#aiActions .pv-card:has([data-pv="edit"][aria-expanded="false"]):has([data-main]) :is([data-pv="copy"], [data-pile-act="draft"]) { display: none; }
+.ai-all { display: grid; gap: 8px; font-size: 13.5px; } .ai-all-list { max-height: 210px; overflow: auto; display: grid; gap: 10px; padding: 10px 14px; border: 1px solid var(--st-line); border-radius: var(--r-card); }
+
+/* la case, et le modèle à son pied */
+.ai-compose { flex: none; padding: 0 12px 12px; }
+.ai-ctx { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 2px 8px; } .ai-ctx:empty { display: none; } .ai-ctx .c-chip { min-height: 28px; max-width: 100%; padding: 0 2px 0 10px; font-size: 12.5px; }
+.ai-ctx button { display: grid; place-items: center; width: 24px; height: 24px; border: 0; border-radius: 50%; background: none; color: var(--fg2); cursor: pointer; } .ai-ctx button:hover { background: var(--sel); color: var(--fg); } .ai-ctx button .i { width: 13px; height: 13px; }
+.ai-input-wrap { border: 1px solid var(--line2); border-radius: 16px; background: var(--bg); padding: 4px 6px 6px; } .ai-input-wrap:has(textarea:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }
+#aiInput { display: block; width: 100%; resize: none; border: 0; outline: none; /* le contour est celui de .ai-input-wrap */ background: none; color: var(--fg); font: inherit; font-size: 14.5px; line-height: 1.45; max-height: 160px; padding: 9px 8px 5px; } #aiInput::placeholder { color: var(--muted); opacity: 1; }
+.ai-foot { position: relative; display: flex; align-items: center; gap: 2px; } .ai-foot .c-ib { width: 32px; height: 32px; } .ai-foot .c-ib[hidden] { display: none; }
+.ai-send { width: 36px; height: 36px; border: 0; border-radius: var(--r-ctl); background: var(--accent); color: var(--on-accent); display: grid; place-items: center; flex: none; cursor: pointer; }
+.ai-send:hover { background: color-mix(in srgb, var(--accent) 88%, var(--fg)); } .ai-send.stop { background: var(--st-well); color: var(--fg); } .ai-send.stop .i { fill: currentColor; }
+.ai-model-btn { display: inline-flex; align-items: center; gap: 6px; min-width: 0; min-height: 32px; border: 0; border-radius: var(--r-ctl); padding: 0 8px; background: none; color: var(--fg2); font: inherit; font-size: 13px; white-space: nowrap; cursor: pointer; }
+.ai-model-btn:hover, .ai-model-btn[aria-expanded="true"] { background: var(--hover); color: var(--fg); } .ai-model-btn .i { width: 14px; height: 14px; } .ai-model-effort { color: var(--muted); }
+.ai-model-menu { position: absolute; left: 0; bottom: calc(100% + 6px); z-index: 30; width: min(320px, 100%); background: var(--st-tile); border: 1px solid var(--line2); border-radius: var(--r-card); box-shadow: var(--shadow); padding: 6px; font-size: 13.5px; }
+.ai-model-menu .mi { display: flex; align-items: center; gap: 8px; width: 100%; background: none; border: 0; border-radius: var(--r-ctl); padding: 7px 10px; color: var(--fg); text-align: left; }
+.ai-model-menu .mi:hover, .ai-model-menu .mi:focus-visible { background: var(--hover); }
+.ai-model-menu .mi-main { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.ai-model-menu .mi-hint { font-size: 12.5px; color: var(--muted); }
+.ai-model-menu .mi-badge { align-self: flex-start; margin-top: 3px; font-size: 12.5px; color: var(--fg2); }
+.ai-model-menu .mi-def { font-size: 12.5px; color: var(--muted); margin-left: 6px; }
+.ai-model-menu .mi-check { width: 16px; color: var(--accent); flex: none; text-align: center; }
+.ai-model-menu .mi-key { color: var(--muted); font: 500 12.5px var(--num); width: 12px; text-align: right; flex: none; }
+.ai-model-menu .mi-sep { height: 1px; background: var(--st-line); margin: 5px 4px; }
+.ai-model-menu .mi-val { color: var(--muted); }
+.ai-model-menu .mi-chev { width: 14px; height: 14px; fill: none; stroke: var(--fg2); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform var(--t1); }
+.ai-model-menu .mi.open .mi-chev { transform: rotate(90deg); }
+.ai-model-menu .mi-sub { padding-left: 14px; } .ai-model-menu .mi-sub .mi { padding: 5px 10px; }
+
+/* les conversations gardées, par jour */
+.ai-chats { flex: 1; min-height: 0; display: flex; flex-direction: column; } .ai-chats-head { flex: none; display: flex; gap: 6px; padding: 2px 12px 8px 18px; } .ai-chats-head .c-in { flex: 1; min-width: 0; }
+.ai-chats-list { flex: 1; min-height: 0; overflow-y: auto; } .ai-chats-list .c-page { --gut: 74px; padding-bottom: 10px; } .ai-chats-list .c-sec { margin: 0; }
+.ai-chat-item { display: flex; align-items: center; padding-right: 10px; } .ai-chat-item .c-ln { flex: 1; min-width: 0; } .ai-chat-item .c-ln:focus-visible { outline-offset: -2px; } .ai-chat-item .c-cut { display: block; } .ai-chat-item .cur .c-cut:first-child { font-weight: 600; }
+.ai-chat-del { flex: none; min-width: 34px; min-height: 34px; padding: 0 8px; border: 0; border-radius: var(--r-ctl); background: none; color: var(--muted); font: inherit; font-size: 13px; white-space: nowrap; cursor: pointer; } .ai-chat-del .i { width: 16px; height: 16px; }
+.ai-chat-del:hover { background: var(--hover); color: var(--fg); } .ai-chat-del.sure { color: var(--danger); font-weight: 600; }
+.ai-chats-empty { margin: 0; padding: 24px 18px; color: var(--fg2); } .ai-chats-note { flex: none; margin: 0; padding: 8px 18px 14px; color: var(--muted); font-size: 12.5px; }
+#aiConvs[aria-expanded="true"] { color: var(--accent); background: var(--sel); }
+
+/* ses réglages */
+.ai-setup { flex: 1; min-height: 0; overflow: auto; padding: 4px 18px 24px; font-size: 13.5px; line-height: 1.5; color: var(--fg2); } .ai-setup :is(b, h3) { color: var(--fg); font-weight: 650; }
+.ai-setup h3 { margin: 0 0 6px; font-size: 16px; } .ai-setup p { margin: 0 0 10px; } .ai-setup a { color: var(--link); }
+.ai-account { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; margin: 6px 0 12px; background: var(--st-well); border-radius: var(--r-card); } .ai-account .c-b.text { align-self: flex-start; margin-left: -10px; min-height: 32px; } .ai-account > :empty { display: none; }
+.ai-account-state { display: flex; align-items: center; gap: 8px; min-width: 0; overflow-wrap: anywhere; color: var(--fg); } .ai-account-state i { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex: none; }
+.ai-account-state.ok i { background: var(--ok); } .ai-account-state.wait i { background: var(--med); }
+.ai-engine { font-size: 13px; } .ai-login { min-height: 42px; }
+.ai-hint { display: block; font-size: 12.5px; color: var(--muted); margin-top: 6px; } .ai-account .ai-hint { margin: 0; }
+.ai-api, .ai-me { border-top: 1px solid var(--st-line); padding: 6px 0; } .ai-me { padding: 14px 0; } .ai-me h3 { font-size: 14px; }
+.ai-api > summary { cursor: pointer; color: var(--fg); font-size: 14px; font-weight: 600; min-height: 36px; line-height: 36px; } .ai-api > summary:hover { color: var(--accent); } .ai-api > p { margin: 4px 0 10px; }
+.ai-me-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; } #aiProfileWait { color: var(--accent); }
+.ai-key-row { display: flex; gap: 6px; margin: 6px 0; } .ai-key-row input { flex: 1; min-width: 0; min-height: 36px; background: var(--bg); border: 1px solid var(--line2); border-radius: var(--r-ctl); padding: 6px 10px; color: var(--fg); font-family: var(--mono); font-size: 13px; }
+.ai-setup-msg { min-height: 18px; margin-top: 8px; font-size: 13px; } .ai-setup-msg.err { color: var(--late); } .ai-setup-msg.ok { color: var(--ok); }
+.ai-web-toggle { display: flex; align-items: flex-start; gap: 8px; margin: 8px 0; color: var(--fg); cursor: pointer; } .ai-web-toggle input { flex: none; margin: 3px 0 0; }
+.ai-web-sites { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; } .ai-web-site { display: inline-flex; align-items: center; gap: 2px; min-height: 28px; background: var(--st-well); border-radius: 99px; padding: 0 2px 0 11px; font-size: 13px; color: var(--fg); }
+.ai-web-site button { display: grid; place-items: center; width: 24px; height: 24px; border: 0; border-radius: 50%; background: none; color: var(--fg2); cursor: pointer; } .ai-web-site button .i { width: 12px; height: 12px; } .ai-web-site button:hover { background: var(--sel); color: var(--danger); }
+.ai-deduce-run { display: flex; align-items: center; gap: 8px; margin: 6px 0 10px; } .ai-deduce-run .ai-hint { flex: 1; margin: 0; }
+.ai-deduce-scope { font-size: 12.5px; margin: 0 0 10px; } .ai-deduce-scope p { margin: 0 0 6px; } .ai-deduce-scope td input[type="checkbox"] { margin: 0; vertical-align: middle; }
+.ai-deduce-scope table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; } .ai-deduce-scope :is(th, td) { padding: 4px; text-align: right; border-bottom: 1px solid var(--st-line); } .ai-deduce-scope th { color: var(--muted); font-weight: 500; }
+.ai-deduce-scope :is(th, td):first-child { text-align: left; overflow-wrap: anywhere; }
+.ai-deduce-read { margin: 0 0 10px; } .ai-deduce-read summary { cursor: pointer; min-height: 28px; line-height: 28px; } #aiLearnBar { margin: -4px 0 10px; }
+.ai-journal { display: flex; flex-direction: column; gap: 4px; max-height: 220px; overflow: auto; margin-top: 4px; } .ai-jline { display: flex; align-items: baseline; gap: 8px; font-size: 12.5px; } .ai-jwhen { color: var(--muted); font-family: var(--num); flex: none; } .ai-jfact { flex: 1; min-width: 0; overflow-wrap: anywhere; } .ai-jline .link-btn { flex: none; font-size: 12.5px; padding: 3px 8px; }
+
+/* la recherche par le sens (public/app/search.js), proposée sous les questions d'une conversation vide ; son téléchargement se suit partout */
+.ai-flow:has(.ai-msg) > .ai-sense:has(#aiSenseLater) { display: none; }
+.ai-sense { flex: none; margin: 0; font-size: 13px; border: 0; border-radius: var(--r-card); background: var(--st-well); } .ai-sense small { font-size: 12.5px; color: var(--muted); }
+.ai-sense-acts { display: flex; align-items: center; gap: 4px; margin-top: 10px; } .ai-sense-acts .btn-primary { margin-top: 0; } .ai-sense .sense-bar { margin-top: 8px; }
+
+/* les explications des formulaires de Comptes (public/app/accounts.js) */
+.psugg-why { color: var(--fg3); font-size: 11px; margin-top: 2px; }

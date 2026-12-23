@@ -1,5 +1,5 @@
 // « Ajouter une dépense » : tapée à la main, sans mail, envoyée à Mes Dépenses au clic (POST /api/spending/add,
-// lib/spending.js). La même fenêtre sur l'accueil du PC (public/app/spending.js) et le téléphone (public/m.js) ; styles
+// lib/spending.js). La même fenêtre sur l'accueil du PC (public/app/spending.js) et le téléphone (public/m/spend.js) ; styles
 // dans public/spend-add.css, champs et lignes « Déjà dans Mes Dépenses ? » de public/spending-view.js.
 // - La phrase remplit les champs que l'utilisateur n'a pas touchés (public/spend-parse.js) ; Entrée n'envoie jamais.
 // - Chaque saisie a un id, gardé tant qu'elle n'est pas partie (fenêtre fermée, erreur, réponse perdue) : le serveur
@@ -51,7 +51,8 @@
   /**
    * box : l'élément à remplir ; host : { phone, get(chemin), post(chemin, corps), say(erreur) → texte, toast(texte, ms),
    * shrink(fichier) (facultatif : réduit la photo avant l'envoi), show(), close(), changed() }
-   * → { open } : à appeler quand la fenêtre se montre
+   * → { open } : à appeler quand la fenêtre se montre ; save() → la saisie et son id (sans la photo), rien si elle est vide ;
+   * restore(v) la remet : le téléphone, quand la session se termine (public/m/kept.js)
    */
   function mount(box, host) {
     box.classList.add('spa');
@@ -98,6 +99,7 @@
       if (photo) img.src = photo.url; else img.removeAttribute('src');
       $('.spa-name').textContent = photo ? name : '';
       $('.spa-pic').hidden = !photo;
+      $('.spa-after [data-spa=again]').hidden = !photo;
     }
     function reset() {
       id = newId();
@@ -118,7 +120,7 @@
       if (!data.categories) { line.hidden = false; line.textContent = 'Lecture de Mes Dépenses…'; }
       let r;
       try { r = await host.get('/api/spending/form' + (fresh ? '?fresh=1' : '')); } catch (e) { r = { error: host.say(e) }; }
-      const error = r.error || (r.account && !r.account.connected ? 'Mes Dépenses n\'est plus branché : remets sa clé dans Comptes.' : '');
+      const error = r.error || (r.account && !r.account.connected ? 'Mes Dépenses n\'est plus branché : remets sa clé dans Réglages, « Mes Dépenses ».' : '');
       line.hidden = !error;
       if (error) { line.innerHTML = `${esc(error)} <button type="button" class="spa-btn" data-spa="reload">Réessayer</button>`; return; }
       data = r;
@@ -177,6 +179,7 @@
             : `« ${f.desc} » était déjà dans Mes Dépenses : rien n'est parti deux fois.`;
         host.changed();
         if (photo) {
+          sent = true;
           go.textContent = 'Envoi de la photo…';
           if (!await sendPhoto()) return;
           text += ', avec sa photo';
@@ -249,6 +252,31 @@
         if (!sent && !busy && !touched.has('date')) fromPhrase(); // rouverte un autre jour
         load();
         if (!sent) el.phrase.focus();
+      },
+      save() {
+        if (sent) return { id, sent };
+        if (!el.phrase.value && !touched.size && !photo) return null;
+        return { id, touched: [...touched], photo: Boolean(photo), v: Object.fromEntries([...el].filter((x) => x.name).map((x) => [x.name, x.type === 'checkbox' ? x.checked : x.value])) };
+      },
+      restore(o) {
+        reset();
+        id = o.id;
+        if (o.sent) { // la dépense est partie, pas sa photo
+          sent = true;
+          $('.spa-why').textContent = 'Il manque la photo du ticket : reprends-la.';
+          form.hidden = true;
+          $('.spa-after').hidden = false;
+          return;
+        }
+        touched = new Set(o.touched);
+        for (const [n, v] of Object.entries(o.v)) {
+          if (el[n].type === 'checkbox') { el[n].checked = v; continue; }
+          el[n].value = v;
+          if (v && el[n].value !== v) { el[n].add(new Option(v, v)); el[n].value = v; } // les listes ne sont pas encore lues (load)
+        }
+        $('.sp-share').hidden = !el.shared.checked;
+        $('.spa-more').open = Boolean(o.v.eventId || o.v.note);
+        budget();
       },
     };
   }

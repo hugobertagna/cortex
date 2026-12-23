@@ -1,8 +1,8 @@
-// Les notes sur le téléphone (public/m.html + public/m.js) : la note rapide (POST /api/capture, lib/capture.js) écrite
+// Les notes sur le téléphone (public/m.html + public/m/notes.js) : la note rapide (POST /api/capture, lib/capture.js) écrite
 // sous « ## Notes rapides » de la note du jour, les notes récentes (/api/notes?recent=), le texte d'une note, d'un PDF
 // ou d'un document sans jamais lire un fichier « en ligne uniquement » (/api/note?text=1), la porte du mode serveur,
 // et, si Playwright est là, un essai dans Chromium en téléphone (recherche, lien, retour, case, note rapide).
-/* global window, document, history, location, $, state, nstate, render, bodyHtml, setView, dayTime -- dans page.evaluate, côté page */
+/* global window, document, history, location, $, state, nstate, render, bodyHtml, goScreen, dayTime -- dans page.evaluate, côté page */
 const fs = require('fs');
 const path = require('path');
 const assert = require('assert');
@@ -279,12 +279,12 @@ function files(dir, rel = '') {
   rs.close(); rs.server.closeAllConnections?.();
 
   // ---------- the page: no route that would read or fetch a file, its words ----------
-  const mjs = fs.readFileSync(path.join(repo, 'public', 'm.js'), 'utf8');
+  const mjs = require('./env').phoneText();
   const mhtml = fs.readFileSync(path.join(repo, 'public', 'm.html'), 'utf8');
-  for (const route of ['/api/cloud-read', '/api/file', '/api/office', '/api/drive/read', '/api/mail/attachment']) assert.ok(!mjs.includes(route), `m.js ne doit pas appeler ${route}`);
+  for (const route of ['/api/cloud-read', '/api/file', '/api/office', '/api/drive/read', '/api/mail/attachment']) assert.ok(!mjs.includes(route), `public/m/ ne doit pas appeler ${route}`);
   assert.match(mjs, /\/api\/note\?text=1&id=/, 'the text only');
   assert.strictEqual(Number(/const MAX_CAPTURE = (\d+)/.exec(mjs)?.[1]), MAX_CAPTURE, 'the page says the limit of lib/capture.js');
-  assert.match(mhtml, /id="notesBtn"[^>]*aria-label="[^"]+"[^>]*aria-pressed="false"/);
+  assert.match(mhtml, /id="notesBtn"[^>]*>[\s\S]*?<span>Notes<\/span>/, 'the tab says its name');
   assert.ok(!/\bvaults?\b|\bvolumes?\b/i.test(mhtml.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/g, '')), 'one word per thing');
 
   await browser();
@@ -312,7 +312,7 @@ async function browser() {
     + '<table background="https:\\\\pirate2.example\\a.png"><tr><td background="\\\\pirate3.example\\b.png">c</td></tr></table>\n\n'
     + '<svg><image href="https://pirate4.example/s.png"></image></svg><style>@import url(https://pirate5.example/c.css)</style>\n\n'
     + '<video poster="/api/file?id=PDF/Facture.pdf&probe=poster"></video><object data="/api/file?id=PDF/Facture.pdf&probe=object"></object>\n\n'
-    + '- [ ] Case de la sonde\n\n' + 'Ligne\n'.repeat(80) + '\n## Fin de la note\n\nC\'est la fin.\n');
+    + '- [ ] Case de la sonde\n\n' + 'Ligne\n'.repeat(600) + '\n## Fin de la note\n\nC\'est la fin.\n');
   w(path.join(mount, 'Cours.md'), '# Cours\n\n- [ ] Réviser le chapitre 3\n');
   fs.writeFileSync(path.join(vaultDir, '.cortex.json'), JSON.stringify({ mounts: [{ name: '@Cours', path: mount }] })); require('./env').trustMounts(vaultDir);
   const srv = await startServer({ vaultDir, port: 0, log: () => {} });
@@ -326,79 +326,71 @@ async function browser() {
   page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
   page.on('request', (q) => asked.push(q.method() + ' ' + q.url()));
   const none = async (sel, msg) => assert.strictEqual(await page.$$eval(sel, (l) => l.length), 0, msg); // never an ElementHandle in a message
-  const touch = async (sel) => { const b = await page.locator(sel).first().boundingBox(); assert.ok(b && b.width >= 40 && b.height >= 40, `${sel} : ${JSON.stringify(b)}`); };
+  const touch = async (sel) => { const b = await page.locator(sel).first().boundingBox(); assert.ok(b && b.width >= 43.5 && b.height >= 43.5, `${sel} : ${JSON.stringify(b)}`); };
   const fetched = () => asked.filter((u) => /\/api\/(file|cloud-read)\b|\/file\//.test(u) || !u.includes(`//localhost:${srv.port}/`));
   try {
     await page.goto(`http://localhost:${srv.port}/m.html`);
     await page.click('#notesBtn');
     await page.waitForSelector('#nlist .nitem');
-    assert.strictEqual(await page.getAttribute('#notesBtn', 'aria-pressed'), 'true');
-    assert.strictEqual(await page.getAttribute('#q', 'placeholder'), 'Note rapide…');
+    assert.strictEqual(await page.getAttribute('#notesBtn', 'aria-current'), 'page');
+    assert.strictEqual(await page.getAttribute('#q', 'placeholder'), 'Noter une idée');
+    await page.click('#find');
     // search as you type: the excerpt highlighted, the rest escaped
     await page.fill('#nq', 'plombier');
-    await page.waitForFunction(() => document.querySelectorAll('#nlist .nitem').length === 2);
-    assert.ok(await page.$('#nlist mark'));
-    await none('#nlist b b, #nlist img, #nlist script', 'a title or an excerpt never becomes HTML');
-    assert.ok((await page.textContent('#nlist')).includes('Piège <b>gras</b>'), 'the title as text');
+    await page.waitForFunction(() => document.querySelectorAll('#nfound .nitem').length === 2);
+    assert.ok(await page.$('#nfound mark'));
+    await none('#nfound b b, #nfound img, #nfound script', 'a title or an excerpt never becomes HTML');
+    assert.ok((await page.textContent('#nfound')).includes('plombier'), 'the note itself');
     // only the mails, then by date
     for (const [uid, subject, days] of [[1, 'Le plombier passe demain', 2], [2, 'Plombier', 9]]) {
       const m = require(repo + '/lib/items').mailItem({ uid, date: Date.now() - days * 864e5, subject, text: 'Bonjour', from: { address: 'x@exemple.fr' } }, { id: 'essai', label: 'Moi' });
       srv.vault.items.set(m.id, m);
     }
     srv.vault._ver++;
-    const titles = () => page.$$eval('#nlist .nitem b', (l) => l.map((b) => b.textContent).join('|'));
-    const titlesAre = (want) => page.waitForFunction((x) => [...document.querySelectorAll('#nlist .nitem b')].map((b) => b.textContent).join('|') === x, want);
-    await touch('#nmails');
+    const titles = () => page.$$eval('#nfound .nitem b', (l) => l.map((b) => b.textContent).join('|'));
+    const titlesAre = (want) => page.waitForFunction((x) => [...document.querySelectorAll('#nfound .nitem b')].map((b) => b.textContent).join('|') === x, want);
+    await touch('#nkinds [data-k="mails"]');
     await touch('#nrecent');
-    await page.click('#nmails');
+    await page.click('#nkinds [data-k="mails"]');
     await titlesAre('Plombier|Le plombier passe demain');
-    assert.strictEqual(await page.getAttribute('#nmails', 'aria-pressed'), 'true');
+    assert.strictEqual(await page.getAttribute('#nkinds [data-k="mails"]', 'aria-pressed'), 'true');
     await page.click('#nrecent');
     await titlesAre('Le plombier passe demain|Plombier');
     await page.fill('#nq', '');
-    await page.waitForFunction(() => document.querySelector('#nhead').textContent === 'Derniers mails');
+    await page.waitForFunction(() => document.querySelectorAll('#nfound .nitem').length === 2 && !document.querySelector('#nfound mark'));
     assert.strictEqual(await titles(), 'Le plombier passe demain|Plombier');
-    await page.click('#nmails');
+    await page.click('#nkinds [data-k="all"]');
     await page.click('#nrecent');
     srv.vault.items.clear(); srv.vault._ver++;
     await page.fill('#nq', 'plombier');
-    await page.waitForFunction(() => document.querySelectorAll('#nlist .nitem').length === 2);
+    await page.waitForFunction(() => document.querySelectorAll('#nfound .nitem').length === 2);
     // the PDF: its text
-    await page.click('#nlist .nitem >> text=Facture.pdf');
+    await page.click('#nfound .nitem >> text=Facture.pdf');
     await page.waitForSelector('#nbody .ntext');
     assert.match(await page.textContent('#nbody'), /Page 1\s*Facture du plombier 240 euros/);
     await page.click('#nback');
-    await page.waitForSelector('#nfind:not([hidden])');
+    await page.waitForSelector('#nsearch:not([hidden])');
     // the search fails (Cortex stopped): said in place of the results, with no count of the search before, « Réessayer » big enough
     await page.route('**/api/search*', (r) => r.abort());
     await page.fill('#nq', 'réunion');
-    await page.waitForSelector('#nlist [data-nretry]');
-    assert.strictEqual(await page.textContent('#nhead'), 'Recherche impossible');
-    await touch('#nlist [data-nretry]');
+    await page.waitForSelector('#nfound [data-nretry]');
+    assert.match(await page.textContent('#nfound'), /La recherche ne répond pas/);
+    await touch('#nfound [data-nretry]');
     await page.unroute('**/api/search*');
-    await page.click('#nlist [data-nretry]');
-    await page.waitForSelector('#nlist .nitem b >> text=Réunion');
-    assert.match(await page.textContent('#nhead'), /résultat/);
+    await page.click('#nfound [data-nretry]');
+    await page.waitForSelector('#nfound .nitem b >> text=Réunion');
+    assert.match(await page.textContent('#nsay'), /résultat/);
     for (let i = errors.length - 1; i >= 0; i--) if (/ERR_FAILED/.test(errors[i])) errors.splice(i, 1); // the request cut on purpose
     // a note, its link followed, then the phone's back gesture
     await page.fill('#nq', 'alpha');
-    await page.waitForSelector('#nlist .nitem b >> text=Alpha');
-    await page.click('#nlist .nitem b >> text=Alpha');
+    await page.waitForSelector('#nfound .nitem b >> text=Alpha');
+    await page.click('#nfound .nitem b >> text=Alpha');
     await page.waitForSelector('#nbody .tick');
     assert.strictEqual(await page.textContent('#ntitle'), 'Alpha');
     assert.strictEqual(await page.textContent('#nwhere'), 'Projets · modifiée ' + await page.evaluate(() => dayTime(nstate.open.mtime)));
     await none('#nbody img, #nbody script', 'no image, no script');
     await none('#nbody .nfixed', 'its boxes are the user\'s: no word about it');
     assert.ok((await page.textContent('#nbody')).includes('[[pas un lien]]'), 'code stays code');
-    // un écran ouvert depuis le menu ⋯ : Retour le ferme, sans quitter la page (le menu fermé juste avant ne l'emporte pas)
-    for (const [item, box] of [['#seeing', '#seenBox'], ['#voiceset', '#vsetBox']]) {
-      await page.click('#more');
-      await page.click(item);
-      await page.waitForFunction((b) => !document.querySelector(b).hidden && history.state?.layer, box);
-      await page.goBack();
-      await page.waitForFunction((b) => document.querySelector(b).hidden, box);
-      assert.ok(page.url().includes('m.html') && await page.$('#ntitle'), 'toujours dans Cortex');
-    }
     await page.click('#nbody a.wl >> text=la réunion');
     await page.waitForFunction(() => document.querySelector('#ntitle').textContent === 'Réunion');
     await page.goBack();
@@ -412,27 +404,27 @@ async function browser() {
     const box = await page.$('#nbody input[aria-label="Écrire le plan"]');
     assert.ok(box, 'the box is named by its task');
     const tick = await (await box.evaluateHandle((x) => x.closest('.tick'))).asElement().boundingBox();
-    assert.ok(tick.width >= 40 && tick.height >= 40, 'a 40 px touch area: ' + JSON.stringify(tick));
+    assert.ok(tick.width >= 43.5 && tick.height >= 43.5, 'a 44 px touch area: ' + JSON.stringify(tick));
     await page.tap('#nbody input[aria-label="Écrire le plan"]');
     await page.waitForFunction(() => document.querySelector('#nbody input[aria-label="Écrire le plan"]')?.checked && !document.querySelector('#nbody input[data-line]').disabled);
     assert.match(fs.readFileSync(path.join(vaultDir, 'Projets', 'Alpha.md'), 'utf8'), /^- \[x\] Écrire le plan ✅ \d{4}-\d\d-\d\d$/m);
     assert.match(fs.readFileSync(path.join(vaultDir, 'Projets', 'Alpha.md'), 'utf8'), /^- \[ \] Choisir le nom$/m, 'only that one');
     await page.click('#nback');
-    await page.waitForSelector('#nfind:not([hidden])');
+    await page.waitForSelector('#nsearch:not([hidden])');
 
     // a note of a plugged folder: its boxes shown, not tickable from here, and it says so
     await page.fill('#nq', 'chapitre');
-    await page.click('#nlist .nitem b >> text=Cours');
+    await page.click('#nfound .nitem b >> text=Cours');
     await page.waitForSelector('#nbody .tick');
     assert.deepStrictEqual(await page.$$eval('#nbody .tick input', (l) => l.map((x) => [x.disabled, 'line' in x.dataset])), [[true, false]]);
     assert.match(await page.textContent('#nbody .nfixed'), /ne se cochent pas d'ici/);
     await page.click('#nback');
-    await page.waitForSelector('#nfind:not([hidden])');
+    await page.waitForSelector('#nsearch:not([hidden])');
 
     // a note that tries to fetch a file or the internet by itself: nothing goes out; an anchor link stays in the page
     const sent = fetched().length;
     await page.fill('#nq', 'sonde');
-    await page.click('#nlist .nitem b >> text=Sonde');
+    await page.click('#nfound .nitem b >> text=Sonde');
     await page.waitForSelector('#nbody a[data-anchor]');
     await page.waitForTimeout(500);
     assert.deepStrictEqual(fetched().slice(sent), [], 'nothing fetched by opening the note');
@@ -442,8 +434,8 @@ async function browser() {
     await page.waitForFunction(() => document.querySelector('#nread').scrollTop > 100);
     assert.deepStrictEqual(await page.evaluate(() => [history.length, history.state.note, location.hash]), [steps, 'Sonde', ''], 'no step in the history');
     await page.click('#nback');
-    await page.waitForSelector('#nfind:not([hidden])');
-    // the phone's assistant: the same answer loads nothing either (render() of m.js)
+    await page.waitForSelector('#nsearch:not([hidden])');
+    // the phone's assistant: the same answer loads nothing either (render() of public/m/core.js)
     await page.evaluate(() => { const d = document.createElement('div'); d.id = 'probe'; d.hidden = true; d.innerHTML = render('Réponse <img src="https:\\\\pirate6.example\\?d=adresse"> <img src="https:pirate7.example/x.png">'); document.body.append(d); });
     await page.waitForTimeout(400);
     assert.deepStrictEqual(fetched().slice(sent), [], 'nothing fetched by an answer');
@@ -452,6 +444,8 @@ async function browser() {
     const cut = await page.evaluate(() => bodyHtml({ kind: 'md', content: '# Long\n\n```\ncode', truncated: true, tasks: false }));
     assert.ok(/Le texte est long/.test(cut) && /<pre><code>code\n?<\/code><\/pre>/.test(cut), cut);
 
+    await page.click('#nsback');
+    await page.waitForSelector('#nfind:not([hidden])');
     // « Journal du jour » before any quick note: today on the PC, said not written yet (no 404 asked for)
     await page.click('#ntoday');
     await page.waitForSelector('#nbody .ninfo >> text=Pas encore de journal');
@@ -483,9 +477,9 @@ async function browser() {
     // an answer of the assistant on its way does not hold the quick note (nor the reverse)
     assert.deepStrictEqual(await page.evaluate(() => {
       state.busy = true;
-      setView('chat');
-      const chat = $('#send').disabled;
-      setView('notes');
+      goScreen('chat');
+      const chat = $('#send').getAttribute('aria-label') === 'Arrêter la réponse'; // it stops the answer, sends nothing
+      goScreen('notes');
       const notesView = $('#send').disabled;
       state.busy = false;
       return [chat, notesView];

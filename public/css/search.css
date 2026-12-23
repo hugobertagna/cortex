@@ -1,0 +1,43 @@
+/* Rechercher (public/app/switcher.js) : une feuille, la ligne à marge de components.css */
+#switcher { padding-top: 64px; }
+.sw-sheet { width: min(720px, calc(100vw - 48px)); max-height: calc(100vh - 88px); display: flex; flex-direction: column; background: var(--st-tile); border: 1px solid var(--line2); border-radius: var(--r-tile); box-shadow: var(--shadow); overflow: hidden; }
+.sw-top { flex: none; display: flex; align-items: center; gap: 12px; padding: 0 16px 0 20px; } .sw-top > .i { flex: none; width: 19px; height: 19px; color: var(--muted); } .sw-top .c-spin { color: var(--muted); }
+.sw-top input { flex: 1; min-width: 0; min-height: 56px; border: 0; background: none; color: var(--fg); font: inherit; font-size: 18px; } .sw-top input::placeholder { color: var(--muted); }
+.sw-top input:focus-visible { outline: none; } .sw-top:has(input:focus-visible) { box-shadow: inset 0 -2px 0 var(--accent); } /* le trait sous le champ dit où on tape */
+.sw-filters { flex: none; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 10px 16px 12px; } #swHere { max-width: 220px; }
+.sw-scroll { min-height: 0; overflow-y: auto; border-top: 1px solid var(--st-line); padding: 4px 0 8px; --gut: 84px; } #switcherList:empty { display: none; }
+/* rien trouvé : le dire d'abord, puis « Créer la note » */
+.sw-scroll:has(#swMsg .c-void) { display: flex; flex-direction: column; } .sw-scroll:has(#swMsg .c-void) #swMsg { order: -1; }
+.sw-item { border-radius: 0; cursor: pointer; padding-right: 18px; } .sw-item.sel { background: var(--sel); } .sw-item .i { width: 18px; height: 18px; margin-top: 1px; color: var(--muted); }
+.sw-item .t b { font-weight: 600; overflow-wrap: anywhere; } .sw-item .t small { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; } .sw-item.sel :is(small, .i) { color: var(--fg2); }
+.sw-item.create { margin-top: 4px; }
+#swMsg .c-say { margin: 10px 16px; align-items: center; } #swMsg .c-say .c-b { background: var(--st-tile); }
+.sw-tips { margin: 8px 16px 4px; font-size: 13px; color: var(--fg2); } .sw-tips summary { padding: 8px 4px; cursor: pointer; width: fit-content; border-radius: var(--r-ctl); } .sw-tips summary:hover { color: var(--fg); }
+.sw-tips p { margin: 2px 4px 10px; } .sw-tips :is(.sense-card, .sense-status) { margin: 12px 0 6px; padding-inline: 14px; }
+.ac-item { padding: 6px 12px; cursor: pointer; display: flex; gap: 10px; align-items: baseline; border-radius: 6px; color: var(--fg2); }
+.ac-item small { color: var(--fg3); font-size: 11px; margin-left: auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 55%; }
+.ac-item.sel { background: var(--bg3); color: var(--fg); }
+.ac-item.create { color: var(--fg3); font-style: italic; }
+.autocomplete { position: fixed; z-index: 60; min-width: 240px; max-width: 420px; background: var(--bg2); border: 1px solid var(--line2); border-radius: 9px; box-shadow: var(--shadow); padding: 3px; font-size: 13px; }
+.ac-item { padding: 4px 9px; }
+
+/* ---------- search by meaning ---------- */
+.sense-card { margin: 4px 12px 10px; padding: 12px; border: 1px solid var(--line2); border-radius: 10px; background: var(--bg2); font-size: 12px; line-height: 1.55; color: var(--fg2); }
+.sense-card b { color: var(--fg); font-weight: 600; display: block; margin-bottom: 4px; font-size: 12.5px; }
+.sense-card .btn-primary { margin-top: 10px; }
+.sense-card small { display: block; color: var(--fg3); margin-top: 8px; font-size: 11px; }
+.sense-bar { height: 4px; border-radius: 2px; background: var(--bg3); overflow: hidden; margin-top: 8px; }
+.sense-bar i { display: block; height: 100%; background: var(--accent); transition: width .3s; }
+.sense-status { padding: 0 14px 6px; font-size: 11px; color: var(--fg3); }
+.sense-status .link-btn { font-size: 11px; padding: 0; }
+
+/* explorer filter */
+.find-row { padding: 0 10px 6px; }
+.find-row input { width: 100%; background: var(--bg2); border: 1px solid var(--line2); border-radius: 6px; padding: 5px 9px; color: var(--fg); }
+.find-row input:focus { border-color: color-mix(in srgb, var(--accent) 40%, transparent); }
+.find-results { flex: 1; overflow: auto; padding-bottom: 20px; }
+.find-item { height: 24px; display: flex; align-items: center; gap: 7px; padding: 0 12px; cursor: pointer; color: var(--fg2); }
+.find-item:hover, .find-item.sel { background: var(--hover); color: var(--fg); }
+.find-item .r-title { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.find-item .r-where { flex: none; max-width: 45%; font-size: 11px; color: var(--fg3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.find-item.is-folder .r-title { color: var(--fg); }

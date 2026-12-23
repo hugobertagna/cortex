@@ -2,6 +2,8 @@
    A classic script of public/index.html, sharing its globals with the others (see public/app/core.js). */
 'use strict';
 // ---------------- PDF notes ----------------
+const plural = (n, word) => `${n} ${word}${n > 1 ? 's' : ''}`;
+const infoLine = (first, ...rest) => [`<b>${esc(first)}</b>`, ...rest.filter(Boolean)].join(' · ');
 const fmtSize = (b) => (b > 1048576 ? (b / 1048576).toFixed(1) + ' Mo' : Math.max(1, Math.round(b / 1024)) + ' Ko');
 function showPdf(note) {
   renderReview(note); // « Réviser ce document » (public/app/review.js)
@@ -14,7 +16,7 @@ function showPdf(note) {
   $('#btnBrain').classList.toggle('hidden', item);
   $('#pdfPane').classList.toggle('hidden', !pdf);
   showDoc(note);
-  ['#btnCopy', '#btnPrint', '#btnFormat', '#btnHistory'].forEach((s) => $(s).classList.toggle('hidden', file));
+  ['#btnCopy', '#btnPrint', '#btnHistory'].forEach((s) => $(s).classList.toggle('hidden', file));
   setMode(state.mode); // hides the editor panes for a PDF
   if (!pdf) { if ($('#pdfFrame').getAttribute('src')) $('#pdfFrame').setAttribute('src', 'about:blank'); return; }
   // online only: the server gives no address to load; « Lire ce fichier » downloads it when the user asks
@@ -29,15 +31,14 @@ function showPdf(note) {
 }
 function renderPdfInfo(note) {
   const status = {
-    ok: `texte lisible par Claude${note.numPages ? '' : ''}`,
     pending: '<span class="warn">extraction du texte en cours…</span>',
-    empty: '<span class="warn">PDF scanné : Claude le lira en images</span>',
+    empty: '<span class="warn">PDF scanné, sans texte</span>',
     error: '<span class="warn">texte illisible</span>',
     cloud: '<span class="warn">en ligne uniquement</span>',
   }[note.textStatus] || (note.fileUrl ? '' : '<span class="warn">en ligne uniquement</span>');
   // text recognition (public/app/ocr.js): pages read on this PC, or « Reconnaître le texte » for a scan
   const ocr = ocrPdfInfo(note);
-  $('#pdfInfo').innerHTML = `<b>${note.numPages ? note.numPages + ' pages' : 'PDF'}</b> · ${fmtSize(note.size || 0)} · ${ocr.status || status}`;
+  $('#pdfInfo').innerHTML = infoLine(note.numPages ? plural(note.numPages, 'page') : 'PDF', fmtSize(note.size || 0), ocr.status || status);
   $('#pdfOcr').classList.toggle('hidden', !ocr.button);
   if (ocr.button) $('#pdfOcr').textContent = ocr.button;
   $('#sbWords').textContent = '';
@@ -79,7 +80,7 @@ function docHtml(note) {
   // the document's own "<" are text, not HTML (else "ACME <SAS>" would lose "<SAS>")
   // one line of the document = one paragraph (Markdown would glue single lines together), list items stay grouped
   const md = note.content.replace(/</g, '&lt;').replace(/\n(?!- )/g, '\n\n').replace(/^--- diapo (\d+) ---$/gm, '\n---\n\n<small>Diapo $1</small>\n').replace(/^\s*---\n/, '');
-  return renderMarkdown(md);
+  return renderMarkdown(md, { formulas: false });
 }
 function showDoc(note) {
   if (pvState.id && pvState.id !== note.id) closeDocPreview(); // another note: the Excel / PowerPoint file is left
@@ -125,9 +126,9 @@ function showDoc(note) {
   showDocText(docHtml(note), note);
 }
 function renderDocInfo(note) {
-  const status = { ok: 'texte lisible par Claude', pending: '<span class="warn">lecture en cours…</span>', cloud: '<span class="warn">en ligne uniquement</span>', error: '<span class="warn">illisible</span>', empty: '<span class="warn">pas de texte</span>' }[note.textStatus] || '';
+  const status = { pending: '<span class="warn">lecture en cours…</span>', cloud: '<span class="warn">en ligne uniquement</span>', error: '<span class="warn">illisible</span>', empty: note.docType === 'excalidraw' ? '' : 'sans texte' }[note.textStatus] || '';
   const said = note.ocr?.image ? '<span class="warn">texte reconnu sur ce PC, peut contenir des erreurs</span>' : status;
-  $('#docInfo').innerHTML = `<b>${esc(note.typeLabel || note.docType)}</b> · ${fmtSize(note.size || 0)}${note.words ? ' · ' + note.words + ' mots' : ''} · ${said}`;
+  $('#docInfo').innerHTML = infoLine(note.typeLabel || note.docType, fmtSize(note.size || 0), note.words && plural(note.words, 'mot'), said);
 }
 // the text view (all documents but Word, Excel and PowerPoint, and those while they cannot be shown otherwise)
 function showDocText(html, note) {

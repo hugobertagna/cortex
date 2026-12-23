@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="fr" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Cortex, fondations</title>
+<style>/* Les deux palettes de la refonte, prêtes à remplacer celles de public/style.css (PR 0b).
+   Mêmes noms qu'aujourd'hui, plus les nouveaux du dernier bloc. Contrastes vérifiés : voir DESIGN.md, « Couleurs ». */
+:root, .keep-dark {
+  color-scheme: dark;
+  --bg: #15122a; --bg1: #1b1734; --bg2: #221d40; --bg3: #2b254e;
+  --line: #2f2953; --line2: #443c70;
+  --fg: #f1effb; --fg2: #c0bada; --fg3: #a39dc2;
+  --accent: #b9aeff; --accent-dim: rgba(185,174,255,.12);
+  --link: #b9aeff; --ghost: #7f78a3; --tag: #8fddc3; --tag-bg: rgba(143,221,195,.10);
+  --crit: #ff8dab; --high: #ff9fb6; --med: #f5d565; --low: #8fc0ff; --ok: #8fddc3;
+  --code-bg: #110e23;
+  --shadow: 0 18px 50px rgba(8,5,24,.6);
+  --on-fg: #15122a; --fg-body: #e4e0f4; --dot: #ffffff; --glow: rgba(185,174,255,.6);
+  --bg0: #110e23; --rail-bg: #15122a; --hover: #262047; --sel: #332b62; --sep: #4c4478; --check-line: #857dae; --muted: #a39dc2;
+  --scroll: #352e5c; --scroll-hover: #4a4279; --frame-bg: #1b1734;
+  --overlay: rgba(10,7,26,.62); --overlay-strong: rgba(10,7,26,.8); --shade: rgba(8,5,24,.7);
+  --mark: rgba(255,226,122,.26); --warn: #f7c56b; --danger: #ff9fb6; --del-fg: #ffb9c9; --add-fg: #c4f0e1;
+  --sub-l: 0.83; --sub-c: 0.11;
+  --doc-word: #8fbcff; --doc-sheet: #86dcaa; --doc-slide: #ffab80; --doc-pdf: #ffb893; --doc-other: #a39dc2;
+  --tint-0: #b9aeff; --tint-1: #9fd4ff; --tint-2: #ffd6a5; --tint-3: #b9f5e1; --tint-4: #ffc2d6;
+  --tint-5: #e3d9ff; --tint-6: #a8c5ff; --tint-7: #fff1b8; --tint-8: #c2f0ff; --tint-9: #ffcfb0;
+  --map-bg: #0f0c20; --map-sky: #ffffff; --map-sky-a: 1; --map-core: #ffffff; --map-label: #e9e6f7;
+  --map-ghost: #5d567f; --map-ghost-core: #7f78a3; --map-plain: #ffffff; --map-pdf: #ffb893; --map-doc: #9cc8ff;
+  --map-link: rgba(185,174,255,.10); --map-link-tag: rgba(143,221,195,.12); --map-link-on: rgba(220,215,255,.65); --map-link-off: rgba(185,174,255,.03);
+  --st-app: #15122a; --st-tile: #1f1a3b; --st-line: #342d5a; --st-well: #2a244b; --st-today: #362e66; --on-accent: #17122f;
+  --st-pill: #17122f; --st-pill-fg: #ffffff; --st-mint: #9fe6cf; --st-mint-fg: #06281f;
+  --st-glare: rgba(255,255,255,.08); --st-shadow: rgba(8,5,24,.5);
+  /* nouveaux */
+  --ink: #4c3cc9; --on-ink: #ffffff; --on-ink2: #ddd8ff; --ink-well: #17122f; --ink-well-fg: #f1effb; --ink-well-fg2: #b3accf;
+  --margin: #e0567f; --late: #ff9fb6; --hl: #ffe27a; --hl-fg: #2b2100;
+}
+[data-theme="light"] {
+  color-scheme: light;
+  --bg: #ffffff; --bg1: #f7f6fc; --bg2: #f1eff9; --bg3: #e7e4f4;
+  --line: #e2dff0; --line2: #cbc6e0;
+  --fg: #1b1730; --fg2: #4f4968; --fg3: #615b7b;
+  --accent: #4a3ac7; --accent-dim: rgba(74,58,199,.08);
+  --link: #4a3ac7; --ghost: #8d87a6; --tag: #0d694f; --tag-bg: rgba(13,105,79,.08);
+  --crit: #b3204f; --high: #b3204f; --med: #735600; --low: #1b62bd; --ok: #0d694f;
+  --code-bg: #f5f4fb;
+  --shadow: 0 18px 50px rgba(38,28,96,.18);
+  --on-fg: #ffffff; --fg-body: #262140; --dot: #4a3ac7; --glow: rgba(74,58,199,.35);
+  --bg0: #f3f1fa; --rail-bg: #ebe9f5; --hover: #efedf8; --sel: #e4dffb; --sep: #b5afcf; --check-line: #837c9f; --muted: #615b7b;
+  --scroll: #cdc8e2; --scroll-hover: #b0a9cc; --frame-bg: #ebe9f5;
+  --overlay: rgba(27,23,48,.34); --overlay-strong: rgba(255,255,255,.9); --shade: rgba(38,28,96,.16);
+  --mark: rgba(255,214,64,.5); --warn: #8a5200; --danger: #b3204f; --del-fg: #9c1a43; --add-fg: #0d694f;
+  --sub-l: 0.46; --sub-c: 0.14;
+  --doc-word: #1f5bbd; --doc-sheet: #17703c; --doc-slide: #b03a09; --doc-pdf: #a83d18; --doc-other: #615b7b;
+  --tint-0: #4a3ac7; --tint-1: #1f7fc4; --tint-2: #b8660f; --tint-3: #13856a; --tint-4: #c23b72;
+  --tint-5: #7a5fd0; --tint-6: #3563d6; --tint-7: #9a7a00; --tint-8: #0e8aa8; --tint-9: #c25a24;
+  --map-bg: #faf9fe; --map-sky: #4a3ac7; --map-sky-a: 0.35; --map-core: #262140; --map-label: #262140;
+  --map-ghost: #a8a2c0; --map-ghost-core: #8d87a6; --map-plain: #3a3458; --map-pdf: #c2581c; --map-doc: #2b6fc4;
+  --map-link: rgba(74,58,199,.16); --map-link-tag: rgba(19,133,106,.2); --map-link-on: rgba(74,58,199,.65); --map-link-off: rgba(74,58,199,.05);
+  --st-app: #ebe9f5; --st-tile: #ffffff; --st-line: #dcd8ec; --st-well: #f3f1fa; --st-today: #e9e4ff; --on-accent: #ffffff;
+  --st-pill: #ffffff; --st-pill-fg: #1b1730; --st-mint: #bdf0df; --st-mint-fg: #06281f;
+  --st-glare: rgba(255,255,255,.5); --st-shadow: rgba(38,28,96,.16);
+  /* nouveaux */
+  --ink: #4a3ac7; --on-ink: #ffffff; --on-ink2: #ddd8ff; --ink-well: #ffffff; --ink-well-fg: #1b1730; --ink-well-fg2: #5b5575;
+  --margin: #e0567f; --late: #b3204f; --hl: #ffe27a; --hl-fg: #2b2100;
+}
+/* Composants communs, PC et téléphone. Repris tels quels dans public/css/base.css (PR 0b). */
+:root {
+  --num: Bahnschrift, "DIN Alternate", "DIN 2014", "Roboto Condensed", system-ui, sans-serif;
+  --sans: "Segoe UI Variable Text", "Segoe UI", -apple-system, system-ui, Roboto, sans-serif;
+  --mono: "Cascadia Code", Consolas, ui-monospace, monospace;
+  --r-tile: 20px; --r-card: 14px; --r-ctl: 10px; --r-in: 6px;
+  --t1: 120ms; --t2: 220ms; --t3: 420ms;
+  --ease: cubic-bezier(.2,.8,.2,1);
+  --spring: linear(0, .32 8%, .76 18%, 1.04 30%, 1.06 38%, 1.01 55%, 1);
+  --gut: 68px; /* largeur de la marge */
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; }
+body { background: var(--st-app); color: var(--fg); font: 14px/1.45 var(--sans); -webkit-font-smoothing: antialiased; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; background: none; border: 0; padding: 0; text-align: inherit; }
+h1, h2, h3, p { margin: 0; }
+h2 { font-size: 15px; font-weight: 650; }
+a { color: var(--link); }
+[hidden] { display: none !important; }
+:where(button, a, input, select, textarea, summary, [tabindex]):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.on-ink :focus-visible { outline-color: #fff; }
+.i { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.i.fill { fill: currentColor; stroke: none; }
+.num { font-family: var(--num); font-variant-numeric: tabular-nums; }
+::placeholder { color: var(--muted); opacity: 1; }
+.i[data-n=more] { stroke-width: 3; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.mut { color: var(--muted); } .f2 { color: var(--fg2); } .late { color: var(--late); }
+.grow { flex: 1; min-width: 0; } .row { display: flex; align-items: center; gap: 8px; } .wrap { flex-wrap: wrap; }
+.cut { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* boutons : un plein par écran, les autres discrets */
+.b { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 36px; padding: 0 14px; border-radius: var(--r-ctl); font-weight: 600; font-size: 13.5px; white-space: nowrap; background: var(--st-well); color: var(--fg); transition: background var(--t1), transform var(--t1); }
+.b:hover { background: var(--sel); } .b:active { transform: scale(.97); }
+.b.main { background: var(--accent); color: var(--on-accent); } .b.main:hover { background: color-mix(in srgb, var(--accent) 88%, var(--fg)); }
+.b.text { background: none; color: var(--fg2); } .b.text:hover { background: var(--hover); color: var(--fg); }
+.b.danger { background: none; color: var(--danger); } .b.danger:hover { background: var(--hover); }
+.b:disabled { background: var(--st-well); color: var(--muted); cursor: default; transform: none; }
+.b .i { width: 17px; height: 17px; }
+.ib { width: 36px; height: 36px; display: inline-grid; place-items: center; border-radius: var(--r-ctl); color: var(--fg2); flex: none; }
+.ib:hover { background: var(--hover); color: var(--fg); } .ib.on { background: var(--sel); color: var(--accent); }
+kbd { font: 11px var(--num); color: var(--muted); border: 1px solid var(--line2); border-radius: 5px; padding: 1px 6px; }
+
+/* puces de choix */
+.chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.chip { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 12px; border-radius: 99px; background: var(--st-well); color: var(--fg2); font-size: 13px; font-weight: 550; white-space: nowrap; }
+.chip:hover { color: var(--fg); } .chip[aria-pressed="true"], .chip[aria-selected="true"] { background: var(--accent); color: var(--on-accent); }
+.chip .i { width: 15px; height: 15px; }
+.chip.src { background: none; border: 1px solid var(--line2); max-width: 100%; }
+.tabs { display: flex; gap: 2px; } .tabs button { min-height: 34px; padding: 0 11px; border-radius: var(--r-ctl); color: var(--fg2); font-weight: 600; font-size: 13.5px; }
+.tabs button .num { font-size: 13px; margin-left: 4px; color: var(--muted); } .tabs button[aria-selected="true"] { background: var(--st-well); color: var(--fg); }
+.tabs button:hover { color: var(--fg); }
+
+/* surligneur : ce que Cortex a compris, un contrôle, un mot trouvé */
+.hl { background: var(--hl); color: var(--hl-fg); border-radius: 3px; padding: 0 3px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.found { background: var(--mark); color: inherit; border-radius: 3px; }
+
+/* tuile, et page à marge : à gauche du filet QUAND, à droite QUOI */
+.tile { background: var(--st-tile); border-radius: var(--r-tile); border: 1px solid var(--st-line); min-width: 0; min-height: 0; position: relative; }
+.th { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 8px 10px 4px 18px; }
+.page { position: relative; }
+.page::before { content: ""; position: absolute; left: var(--gut); top: 0; bottom: 0; width: 1.5px; background: var(--margin); z-index: 1; pointer-events: none; }
+.ln { display: grid; grid-template-columns: calc(var(--gut) - 12px) 1fr auto; column-gap: 26px; align-items: start; width: 100%; min-height: 40px; padding: 9px 12px 9px 0; position: relative; border-radius: var(--r-in); }
+.ln .w { font: 500 14px/20px var(--num); font-variant-numeric: tabular-nums; text-align: right; color: var(--fg2); white-space: nowrap; }
+.ln .t { font-size: 14px; line-height: 20px; min-width: 0; } .ln .t small { display: block; color: var(--muted); font-size: 12.5px; line-height: 17px; }
+.ln.is-late .w { color: var(--late); font-weight: 600; } .ln.past { color: var(--muted); } .ln.past .w { color: var(--muted); }
+button.ln:hover, .ln.hov:hover { background: var(--hover); }
+.ln .subj { font-weight: 650; color: oklch(var(--sub-l) var(--sub-c) var(--h)); }
+.sec { display: block; padding: 12px 12px 2px calc(var(--gut) + 14px); font-size: 12.5px; font-weight: 650; color: var(--fg2); }
+.sec.late { color: var(--late); }
+/* l'heure qu'il est : l'étoile de Cortex dans la marge */
+.now { position: relative; height: 0; margin: 12px 0 14px; z-index: 2; }
+.now::after { content: ""; position: absolute; left: var(--gut); right: 0; top: 0; height: 1.5px; background: var(--accent); }
+.now svg { position: absolute; left: calc(var(--gut) - 10px); top: -11px; width: 22px; height: 22px; fill: var(--accent); stroke: var(--st-tile); stroke-width: 3; paint-order: stroke; z-index: 1; }
+.now span { position: absolute; right: calc(100% - var(--gut) + 14px); top: -9px; font: 600 14px/18px var(--num); color: var(--accent); background: var(--st-tile); }
+
+/* réglure Seyès : seulement sur le bloc d'encre */
+.seyes { background-color: var(--ink); background-image: linear-gradient(rgba(255,255,255,.16) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.09) 1px, transparent 1px), linear-gradient(rgba(255,255,255,.055) 1px, transparent 1px); background-size: 100% 32px, 32px 100%, 100% 8px; }
+
+/* case à cocher */
+.ck { width: 20px; height: 20px; margin: 0; appearance: none; border: 1.8px solid var(--check-line); border-radius: 6px; display: grid; place-items: center; flex: none; cursor: pointer; transition: background var(--t1), border-color var(--t1); }
+.ck::after { content: ""; width: 11px; height: 6px; margin-top: -3px; border-left: 2.2px solid var(--on-accent); border-bottom: 2.2px solid var(--on-accent); transform: rotate(-45deg) scale(0); transition: transform var(--t2) var(--spring); }
+.ck:checked { background: var(--accent); border-color: var(--accent); } .ck:checked::after { transform: rotate(-45deg) scale(1); }
+.tk { display: flex; gap: 10px; align-items: flex-start; } .tk .x { background: linear-gradient(currentColor, currentColor) 0 55% / 0 1.5px no-repeat; transition: background-size var(--t3) var(--ease), color var(--t2); }
+.tk:has(:checked) .x { background-size: 100% 1.5px; color: var(--muted); }
+.flag { color: var(--late); width: 14px; height: 14px; vertical-align: -2px; margin-right: 4px; }
+
+/* champs */
+.fld { display: grid; gap: 5px; font-size: 12.5px; color: var(--fg2); font-weight: 550; }
+.in { width: 100%; min-height: 38px; padding: 8px 12px; border-radius: var(--r-ctl); border: 1px solid var(--line2); background: var(--bg); color: var(--fg); font-size: 14px; font-weight: 400; }
+.in::placeholder { color: var(--muted); opacity: 1; } textarea.in { resize: vertical; line-height: 1.5; }
+.sw { width: 42px; height: 26px; appearance: none; margin: 0; border-radius: 99px; background: var(--sep); position: relative; cursor: pointer; transition: background var(--t2); flex: none; }
+.sw::after { content: ""; position: absolute; left: 3px; top: 3px; width: 20px; height: 20px; border-radius: 50%; background: var(--st-tile); transition: transform var(--t2) var(--ease); }
+.sw:checked { background: var(--accent); } .sw:checked::after { transform: translateX(16px); }
+
+/* avis : une phrase, une cause, un geste */
+.say { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border-radius: var(--r-card); background: var(--st-well); color: var(--fg2); font-size: 13.5px; }
+.say b { color: var(--fg); } .say .i { margin-top: 1px; color: var(--warn); } .say.bad .i { color: var(--late); } .say.ok .i { color: var(--ok); }
+.void { display: grid; justify-items: center; align-content: center; gap: 8px; text-align: center; padding: 28px 20px; color: var(--fg2); }
+.void b { color: var(--fg); font-size: 16px; } .void p { max-width: 38ch; } .void .star { width: 34px; height: 34px; fill: var(--accent); }
+.sk { display: block; height: 12px; border-radius: 6px; background: var(--st-well); animation: sk 1.4s ease-in-out infinite alternate; } @keyframes sk { to { opacity: .45; } }
+.spin { width: 16px; height: 16px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: spin .8s linear infinite; flex: none; } @keyframes spin { to { transform: rotate(1turn); } }
+.meter { height: 6px; border-radius: 4px; background: var(--st-well); overflow: hidden; display: flex; gap: 2px; } .meter i { display: block; background: var(--check-line); border-radius: 0 4px 4px 0; } .meter i.add { background: var(--accent); } .meter.over i.add { background: var(--late); }
+
+/* case d'ajout */
+.add { position: relative; display: flex; align-items: center; gap: 6px; background: var(--ink-well); color: var(--ink-well-fg); border-radius: 16px; padding: 6px 6px 6px 16px; min-height: 54px; }
+.add-in { position: relative; flex: 1; min-width: 0; height: 28px; font-size: 16px; line-height: 28px; }
+.add-in input, .add-in .ghost { position: absolute; inset: 0; width: 100%; font: inherit; line-height: 28px; padding: 0; border: 0; background: none; white-space: pre; overflow: hidden; letter-spacing: 0; }
+.add-in input { color: inherit; outline: none; z-index: 1; } .add-in .ghost { color: transparent; pointer-events: none; }
+.add-in input::placeholder { color: var(--ink-well-fg2); opacity: 1; }
+.add-in .ghost mark { background: var(--hl); color: transparent; border-radius: 3px; box-shadow: 0 0 0 2px var(--hl); animation: ink var(--t2) var(--ease); } @keyframes ink { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(-2px); } }
+.add.typed .add-in input { color: var(--ink-well-fg); } .add.typed .add-in.marks input { color: transparent; caret-color: var(--ink-well-fg); }
+.add.typed .ghost { color: var(--ink-well-fg); } .add.typed .ghost mark { color: var(--hl-fg); }
+.add-got { display: grid; gap: 12px; }
+.kinds { display: flex; gap: 4px; flex-wrap: wrap; } .kinds button { min-height: 34px; padding: 0 11px; border-radius: 99px; color: var(--fg2); font-weight: 600; font-size: 13px; display: inline-flex; gap: 6px; align-items: center; } .kinds button .i { width: 16px; height: 16px; }
+.kinds button:hover { background: var(--hover); } .kinds button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+.facts { display: flex; flex-wrap: wrap; gap: 6px; } .fact { display: inline-flex; gap: 7px; align-items: center; min-height: 34px; padding: 0 12px; border: 1px solid var(--line2); border-radius: var(--r-ctl); font-size: 13.5px; } .fact .i { width: 16px; height: 16px; color: var(--muted); } .fact.miss { border-style: dashed; color: var(--fg2); }
+
+/* la pile : une carte à la fois */
+.pile { position: relative; } .pile > .under { position: absolute; left: 14px; right: 14px; bottom: -8px; height: 40px; border-radius: 0 0 var(--r-tile) var(--r-tile); background: var(--st-tile); border: 1px solid var(--st-line); opacity: .65; }
+.card { position: relative; background: var(--st-tile); border: 1px solid var(--st-line); border-radius: var(--r-tile); padding: 18px 20px; display: grid; gap: 14px; box-shadow: 0 6px 20px var(--st-shadow); }
+.card.go-ok { animation: gok .32s var(--ease) forwards; } .card.go-no { animation: gno .26s ease-in forwards; } .card.come { animation: come .3s var(--ease); }
+@keyframes gok { to { transform: translateX(46px) rotate(1.5deg); opacity: 0; } } @keyframes gno { to { transform: translateY(26px); opacity: 0; } } @keyframes come { from { transform: translateY(10px) scale(.98); opacity: 0; } }
+.amount { font: 600 40px/1 var(--num); letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
+.quote { padding: 12px 14px; background: var(--st-well); border-radius: var(--r-card); white-space: pre-line; font-size: 14px; line-height: 1.55; }
+.old { color: var(--muted); text-decoration: line-through; }
+
+/* entrée de la page : la ligne se pose, une fois par ouverture ; l'étoile descend sa marge */
+.enter .ln, .enter .sec { animation: put var(--t3) var(--ease) backwards; animation-delay: calc(var(--n, 0) * 28ms); } @keyframes put { from { opacity: 0; transform: translateX(-8px); } }
+.enter .page::before { transform-origin: top; animation: rule .6s var(--ease); } @keyframes rule { from { transform: scaleY(0); } }
+.enter .now svg { animation: fall .75s var(--ease) backwards; } @keyframes fall { from { transform: translateY(var(--fall, -160px)) rotate(-90deg); } }
+.fresh { animation: sweep 1.6s var(--ease); } @keyframes sweep { 0% { background: linear-gradient(var(--mark), var(--mark)) 0 / 0 100% no-repeat; } 35%, 70% { background: linear-gradient(var(--mark), var(--mark)) 0 / 100% 100% no-repeat; } 100% { background: linear-gradient(transparent, transparent) 0 / 100% 100% no-repeat; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; } }
+
+/* barre de la maquette, pas de Cortex */
+#mk { position: fixed; right: 10px; bottom: 10px; z-index: 999; display: flex; gap: 6px; align-items: center; background: #111; color: #fff; padding: 6px 8px; border-radius: 10px; font: 12px var(--sans); } #mk select, #mk button { background: #333; color: #fff; border: 0; border-radius: 6px; padding: 5px 8px; }
+
+body{overflow:auto;height:auto;background:var(--st-app)} main{max-width:1180px;margin:0 auto;padding:0 28px 90px;display:grid;gap:44px} main>section{display:grid;gap:16px} h2{font:600 26px/1.2 var(--num)} header.seyes{color:var(--on-ink);padding:44px 28px;margin-bottom:36px} header h1{font:600 48px/1.05 var(--num)} header p{color:var(--on-ink2);max-width:62ch;margin-top:10px;font-size:17px;line-height:1.5}
+.sw-l{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:10px} .swa{border-radius:14px;background:var(--st-tile);overflow:hidden;font-size:13px} .swa i{display:block;height:58px;border-bottom:1px solid var(--st-line)} .swa div{padding:9px 12px} .swa b{display:block} .row2{display:flex;flex-wrap:wrap;gap:10px;align-items:center} .pan{background:var(--st-tile);border-radius:20px;padding:20px} .ic{display:grid;justify-items:center;gap:6px;width:76px;font-size:12px;color:var(--muted)} .ic .i{color:var(--fg);width:24px;height:24px} .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px} .mv{display:flex;gap:16px;align-items:center;min-height:48px;border-top:1px solid var(--st-line)} .mv p{flex:1}
+</style></head><body><header class="seyes on-ink"><h1>Fondations de Cortex</h1><p>Une page de cahier. À gauche du filet rouge, quand. À droite, quoi. Un seul bloc d'encre par écran, un seul bouton plein, et le surligneur pour ce que Cortex a compris.</p></header><main id="m"></main>
+<script>'use strict';
+const P = {
+  today: 'M6.5 3.5h11a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2zM9 3.5v17M12 9h4.5M12 13h3',
+  mail: 'M5 5.5h14a1.5 1.5 0 0 1 1.5 1.5v10a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 17V7A1.5 1.5 0 0 1 5 5.500zM4 7l8 6 8-6',
+  note: 'M14 3.500H7A1.5 1.5 0 0 0 5.5 5v14A1.5 1.5 0 0 0 7 20.500h10a1.5 1.5 0 0 0 1.5-1.500V8zM14 3.500V8h4.500M9 12.500h6M9 16h4',
+  coin: 'M3.5 7.500h15a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2zM3.5 7.5 15 4.500v3M16.5 13.500h.01',
+  star: 'M12 2.500c.9 5.4 4.1 8.6 9.5 9.5-5.4.9-8.6 4.1-9.5 9.5-.9-5.4-4.1-8.6-9.5-9.5 5.4-.9 8.6-4.1 9.5-9.500z',
+  plus: 'M12 5v14M5 12h14', search: 'M10.5 4.500a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM15 15l5 5',
+  gear: 'M4 7.500h9M17 7.500h3M4 16.500h3M11 16.500h9M15 5v5M9 14v5', check: 'M5 12.500l4.5 4.500L19 7.5', x: 'M6.5 6.500l11 11M17.5 6.500l-11 11',
+  reply: 'M10 6 4.5 11.5 10 17M4.5 11.500H14a5.5 5.5 0 0 1 5.5 5.500v1.5', replyall: 'M12 6l-5.5 5.500L12 17M7.5 6 2 11.5 7.5 17M7 11.500h8a5.5 5.5 0 0 1 5.5 5.500v1.5', archive: 'M4 5h16v4H4zM5.5 9v9.500a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1V9M10 13h4',
+  clip: 'M19.5 11.600l-7.4 7.400a4.6 4.6 0 0 1-6.5-6.500l7.8-7.800a3 3 0 0 1 4.3 4.300l-7.8 7.800a1.5 1.5 0 0 1-2.2-2.200l7.1-7.1',
+  mic: 'M12 3.500a2.8 2.8 0 0 1 2.8 2.800v5a2.8 2.8 0 0 1-5.6 0v-5A2.8 2.8 0 0 1 12 3.500zM6 11.500a6 6 0 0 0 12 0M12 17.500v3', cam: 'M4 8h3.500L9 5.500h6L16.5 8H20v11H4zM12 10.200a3 3 0 1 0 0 6 3 3 0 0 0 0-6z', photo: 'M4 5h16v14H4zM4 16l4.5-4.5 4 4 3-3L20 17M15.5 8.500h.01',
+  pile: 'M5 9.500h14v10H5zM7 6.500h10M9 3.500h6', clock: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4.500l3 2', flag: 'M6 20.500V4M6 5h11l-2.5 3.500L17 12H6', cards: 'M8 7h11.500v13H8zM5 16.500V4h11', trash: 'M4.5 7h15M9.5 7V4.500h5V7M6.5 7l.8 12.500h9.400L17.5 7',
+  more: 'M5.5 12h.01M12 12h.01M18.5 12h.01', down: 'M6.5 9.5 12 15l5.5-5.5', right: 'M9.5 6.5 15 12l-5.5 5.5', left: 'M14.5 6.5 9 12l5.5 5.5', send: 'M12 19V5M6 11l6-6 6 6', stop: 'M7 7h10v10H7z', link: 'M10 14a4 4 0 0 0 5.7 0l3-3A4 4 0 0 0 13 5.300l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3A4 4 0 0 0 11 18.700l1-1',
+  folder: 'M3.5 6.500A1.5 1.5 0 0 1 5 5h4l2 2.500h8A1.5 1.5 0 0 1 20.5 9v8.500A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.500z', cal: 'M5 5.500h14v14H5zM5 10h14M9 3.500v4M15 3.500v4', bell: 'M6.5 16.500V11a5.5 5.5 0 0 1 11 0v5.500l1.5 1.500H5zM10.5 20.500h3', heart: 'M3.5 12h4l2.5-6 4 12 2.5-6h4', warn: 'M12 4.5 3.5 19h17zM12 10v4M12 16.500h.01', undo: 'M4 9h10.500a5 5 0 0 1 0 10H8M4 9l4-4M4 9l4 4', wave: 'M4 10.500v3M8 7.500v9M12 4.500v15M16 7.500v9M20 10.500v3',
+  lock: 'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3', pc: 'M4 5h16v11H4zM9 20h6M12 16v4', globe: 'M12 3.500a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM3.5 12h17M12 3.500c2.4 2.5 3.5 5.3 3.5 8.500s-1.1 6-3.5 8.500c-2.4-2.5-3.5-5.3-3.5-8.500S9.6 6 12 3.500z', pen: 'M4.5 19.500l1.2-4.300L15.6 5.300a1.5 1.5 0 0 1 2.1 0l1 1a1.5 1.5 0 0 1 0 2.100l-9.9 9.900z', book: 'M5 5.500A2 2 0 0 1 7 3.500h12v14H7a2 2 0 0 0-2 2zM5 19.500a1.5 1.5 0 0 0 1.5 1.500H19v-3.5', help: 'M12 3.500a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM9.8 9.500a2.3 2.3 0 1 1 3.2 2.100c-.7.3-1 .8-1 1.600M12 16.500h.01', map: 'M6 6.500h.01M18 8h.01M12 13h.01M7 19h.01M17.5 18h.01M6 6.500l6 6.5 6-5M12 13l-5 6M12 13l5.5 5', sun: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.400M18.4 5.6 17 7M7 17l-1.4 1.4', pin: 'M12 21s6.5-6 6.5-11a6.5 6.5 0 0 0-13 0c0 5 6.5 11 6.5 11zM12 7.700a2.3 2.3 0 1 0 0 4.6 2.3 2.3 0 0 0 0-4.600z', term: 'M4 5h16v14H4zM7.5 9.5 10 12l-2.5 2.500M12.5 15h4', side: 'M4 5h16v14H4zM14.5 5v14', user: 'M12 4.500a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM5 20c.8-3.6 3.5-5.5 7-5.500s6.2 1.9 7 5.5',
+};
+const I = (n, c = '') => `<svg class="i ${c}" viewBox="0 0 24 24" data-n="${n}" aria-hidden="true"><path d="${P[n]}"/></svg>`;
+const STAR = (c = 'star') => `<svg class="${c}" viewBox="0 0 24 24" aria-hidden="true"><path d="${P.star}"/></svg>`;
+const $ = (s, r = document) => r.querySelector(s); const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const q = new URLSearchParams(location.search);
+let etat = q.get('etat') || 'normal';
+document.documentElement.dataset.theme = q.get('theme') || 'dark';
+let n = 0; const nn = () => `style="--n:${n++}"`;
+const euro = (v) => v.toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' });
+// une ligne de page à marge
+const line = (w, t, { sub = '', cls = '', end = '', tag = 'div', attr = '' } = {}) => `<${tag} class="ln ${cls}" ${attr} ${nn()}><span class="w">${w}</span><span class="t">${t}${sub ? `<small>${sub}</small>` : ''}</span>${end}</${tag}>`;
+const task = (w, t, { h = null, subj = '', flag = false, done = false, cls = '', sub = '', end = '' } = {}) => `<div class="ln hov ${cls}" ${nn()}><span class="w">${w}</span><span class="t tk"><input type="checkbox" class="ck" ${done ? 'checked' : ''} aria-label="${esc(t)}"><span><span class="x">${flag ? I('flag', 'flag') : ''}${subj ? `<span class="subj" style="--h:${h}">${subj}</span> ` : ''}${t}</span>${sub ? `<small>${sub}</small>` : ''}</span></span>${end}</div>`;
+const NOW = `<div class="now" aria-label="Il est 10 h 20"><span>10:20</span>${STAR('')}</div>`;
+const DAY = () => ({
+  late: task('11 déc.', "Résilier l'ancienne assurance", { cls: 'is-late' }) + task('21 déc.', 'Envoyer le dossier de logement', { cls: 'is-late', flag: true }),
+  ev: line('8:00', "2 cours jusqu'à 10 h", { sub: 'Maths, anglais', cls: 'past', tag: 'button' }) + NOW + line('11:00', 'Point avec le tuteur', { sub: 'Bureau 204, dans 40 min', tag: 'button' }) + line('14:00', 'Kiné', { sub: 'Lyon 3', tag: 'button' }) + line('18:00', 'Entraînement de basket', { sub: 'Gymnase Bellecombe', tag: 'button' }),
+  todo: task('', 'Exercices 12 à 18 page 94', { subj: 'Maths', h: 172 }) + task('', 'Appeler mamie') + task('', 'Payer la cotisation du club', { done: true }),
+});
+const SPEND = [
+  { m: 'Amazon', a: 34.99, d: '23 déc.', c: 'Loisirs', b: [0, 34.99, 50], s: 'Confirmation de votre commande', n: 'Commande AM778800' },
+  { m: 'SNCF Connect', a: 27, d: '21 déc.', c: 'Transport', b: [41, 27, 60], s: 'Votre billet Lyon Annecy', n: 'Aller du 27 décembre', over: 1 },
+  { m: 'Boulanger', a: 119, d: '19 déc.', c: 'Loisirs', b: [35, 119, 50], s: 'Votre facture', n: 'Casque audio', maybe: 'Ressemble à « Casque », 119,00 €, le 19 décembre, déjà dans Mes Dépenses.', over: 1 },
+  { m: 'Pizzeria Roma', a: 13.5, d: '18 déc.', c: 'Bar et sorties', b: [22, 13.5, 60], s: 'Tricount « Week-end », payé par Jules', n: 'Ta part, sans débit bancaire' },
+];
+// ce que la case d'ajout comprend : seulement pour la maquette (la vraie lecture : task-parse, spend-parse)
+function understand(v) {
+  const got = {}; const marks = [];
+  const take = (re, k, f) => { const m = re.exec(v); if (m) { got[k] = f ? f(m) : m[0]; marks.push([m.index, m[0].length]); } };
+  take(/https?:\/\/\S+/, 'url'); take(/\b\d+(?:[.,]\d{1,2})?\s?(?:€|euros?)/i, 'money');
+  take(/\b(aujourd'hui|demain|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|hier)\b/i, 'day'); take(/\b\d{1,2}\s?h\s?\d{0,2}\b/i, 'hour');
+  take(/\b(maths?|anglais|svt|histoire|physique)\b/i, 'subj'); take(/\b(note|noter)\s?:/i, 'note');
+  got.kind = got.url ? 'lien' : got.note ? 'note' : got.money ? 'dep' : got.hour ? 'rdv' : got.subj ? 'devoir' : 'tache';
+  marks.sort((a, b) => a[0] - b[0]); let out = ''; let at = 0;
+  for (const [i, l] of marks) { if (i < at) continue; out += esc(v.slice(at, i)) + `<mark>${esc(v.slice(i, i + l))}</mark>`; at = i + l; }
+  return { ...got, html: out + esc(v.slice(at)) };
+}
+const KINDS = [['tache', 'Tâche', 'check'], ['devoir', 'Devoir', 'book'], ['rdv', 'Rendez-vous', 'cal'], ['dep', 'Dépense', 'coin'], ['note', 'Note', 'note'], ['lien', 'Lien à lire', 'link']];
+const DATES = { "aujourd'hui": '23 déc.', hier: 'mar. 22 déc.', demain: 'jeu. 24 déc.', jeudi: 'jeu. 24 déc.', vendredi: 'ven. 25 déc.', samedi: 'sam. 26 déc.', dimanche: 'dim. 27 déc.', lundi: 'lun. 28 déc.', mardi: 'mar. 29 déc.', mercredi: 'mer. 30 déc.' };
+function factsHtml(g, k) {
+  const f = (ic, t, miss) => `<button type="button" class="fact${miss ? ' miss' : ''}">${I(ic)}${t}</button>`;
+  const d = g.day ? DATES[g.day.toLowerCase()] : '';
+  if (k === 'rdv') return f('cal', d || 'Quel jour ?', !d) + f('clock', g.hour ? g.hour.replace(/\s/g, '') + ', 1 h' : 'Quelle heure ?', !g.hour) + f('pin', 'Lieu', 1) + f('folder', 'Agenda perso');
+  if (k === 'dep') return f('coin', g.money ? euro(Number(g.money.replace(/[^\d,.]/g, '').replace(',', '.'))) : 'Combien ?', !g.money) + f('cal', d || "Aujourd'hui") + f('folder', 'Bar et sorties') + f('user', 'Partagée ?', 1) + f('cam', 'Photo du reçu', 1);
+  if (k === 'note') return f('folder', 'Journal du jour') + f('pen', 'Ouvrir en grand', 1);
+  if (k === 'lien') return f('globe', 'Garder la page') + f('link', 'Noter le lien seulement', 1);
+  if (k === 'devoir') return f('book', g.subj || 'Matière', !g.subj) + f('cal', d || 'Pour quand ?', !d) + f('flag', 'Important', 1);
+  return f('cal', d || 'Sans date', !d) + f('folder', 'Projet', 1) + f('flag', 'Important', 1);
+}
+const VERB = { tache: 'Ajouter la tâche', devoir: 'Ajouter le devoir', rdv: "Mettre à l'agenda", dep: 'Envoyer à Mes Dépenses', note: 'Noter', lien: 'Garder la page' };
+function addBox(id, ph) { return `<div class="add" id="${id}">${I('plus')}<div class="add-in"><div class="ghost" aria-hidden="true"></div><input aria-label="Ajouter une tâche, un rendez-vous, une dépense ou une note" placeholder="${ph}" autocomplete="off"></div></div>`; }
+function wireAdd(box, panel, onKind) {
+  const inp = $('input', box); let forced = null;
+  const draw = () => {
+    const g = understand(inp.value); const k = forced || g.kind;
+    box.classList.toggle('typed', !!inp.value); $('.add-in', box).classList.toggle('marks', /<mark/.test(g.html)); $('.ghost', box).innerHTML = g.html;
+    panel.innerHTML = `<div class="add-got"><div class="kinds" role="group" aria-label="C'est">${KINDS.map(([a, b, c]) => `<button type="button" data-k="${a}" aria-pressed="${a === k}">${I(c)}${b}</button>`).join('')}</div><div class="facts">${factsHtml(g, k)}</div><div class="row"><span class="mut grow" style="font-size:12.5px">${k === 'dep' ? 'Rien ne part avant ton clic.' : (document.getElementById('tel') ? '' : 'Entrée pour ajouter')}</span><button type="button" class="b main" data-go>${VERB[k]}</button></div></div>`;
+    onKind?.(k, !!inp.value);
+    $$('[data-k]', panel).forEach((b) => { b.onclick = () => { forced = b.dataset.k; draw(); inp.focus(); }; });
+  };
+  inp.oninput = () => { forced = null; draw(); }; draw(); return (v) => { inp.value = v; draw(); };
+}
+const say = (ic, t, act = '', cls = '') => `<div class="say ${cls}" role="status">${I(ic)}<div class="grow">${t}</div>${act}</div>`;
+const voidBox = (t, p, a = '') => `<div class="void">${STAR()}<b>${t}</b><p>${p}</p>${a}</div>`;
+const skel = (k) => Array.from({ length: k }, (_, i) => `<div class="ln"><span class="w"><i class="sk" style="width:34px;margin:4px 0 0 auto"></i></span><span class="t"><i class="sk" style="width:${70 - (i * 17) % 40}%;margin-top:4px"></i></span></div>`).join('');
+function mk(screens, go, states) {
+  if (q.has('nu')) return;
+  const d = document.createElement('div'); d.id = 'mk';
+  d.innerHTML = `Maquette <select aria-label="Écran">${screens.map((s) => `<option value="${s}">${s}</option>`).join('')}</select><select aria-label="État">${states.map((s) => `<option${s === etat ? ' selected' : ''}>${s}</option>`).join('')}</select><button>Thème</button>`;
+  document.body.append(d); const [a, b] = $$('select', d); a.value = location.hash.slice(1) || screens[0];
+  a.onchange = () => { location.hash = a.value; }; b.onchange = () => { etat = b.value; go(); }; window.addEventListener('hashchange', () => { a.value = location.hash.slice(1); });
+  $('button', d).onclick = () => { const r = document.documentElement; r.dataset.theme = r.dataset.theme === 'dark' ? 'light' : 'dark'; };
+}
+
+const V=(k)=>getComputedStyle(document.documentElement).getPropertyValue(k).trim();
+const draw=()=>{const sw=(l)=>`<div class="sw-l">${l.map(([k,t])=>`<div class="swa"><i style="background:var(${k})"></i><div><b>${t}</b><span class="mut">${k}<br>${V(k)}</span></div></div>`).join('')}</div>`;
+$('#m').innerHTML=`<section><h2>Couleurs</h2>${sw([['--ink','Encre, un bloc par écran'],['--accent','Agir'],['--margin','Le filet de marge'],['--late','En retard'],['--hl','Surligneur : compris'],['--mark','Mot trouvé'],['--st-mint','Fait, révisé'],['--st-app','Fond'],['--st-tile','Page, tuile'],['--st-well','Creux, champ'],['--st-line','Ligne'],['--fg','Texte'],['--fg2','Texte second'],['--muted','Texte discret'],['--danger','Danger'],['--ok','Réussi']])}</section>
+<section><h2>Lettres</h2><div class="pan" style="display:grid;gap:14px"><div style="font:600 48px/1.05 var(--num)">Mercredi 23 déc. 10:20 34,99 €</div><p class="mut">Bahnschrift, sur iPhone DIN Alternate : dates, heures, montants, titres d'écran. 48, 33, 28, 23, 18, 15.</p><div style="font-size:21px;font-weight:650">Point avec le tuteur, bureau 204</div><p style="font-size:16px;line-height:1.55;max-width:66ch">Segoe UI Variable, sur iPhone San Francisco : tout le reste. 21 titre, 16 lecture, 15 liste, 13,5 détail. Jamais sous 12,5 pixels sur PC, ni sous 13 pour une phrase au téléphone.</p></div></section>
+<section><h2>Boutons et choix</h2><div class="pan row2"><button class="b main">Mettre à l'agenda</button><button class="b">Modifier</button><button class="b text">Ignorer</button><button class="b" style="color:var(--danger)">Supprimer</button><button class="b main" disabled><i class="spin"></i>Envoi…</button><button class="ib" aria-label="Exemple">${I('more')}</button><button class="chip" aria-pressed="true">Tout</button><button class="chip" aria-pressed="false">Mails</button><button class="fact">${I('cal')}ven. 25 déc.</button><button class="fact miss">${I('pin')}Lieu</button><input type="checkbox" class="ck" checked aria-label="Fait"><input type="checkbox" class="ck" aria-label="À faire"><input type="checkbox" class="sw" checked aria-label="Oui"></div></section>
+<section><h2>La page à marge</h2><div class="two"><div class="pan" style="padding:14px 0"><div class="page" id="demo" style="min-height:0">${DAY().ev}</div></div><div class="pan" style="display:grid;gap:12px;align-content:start">${say('warn','<b>Pas envoyée : Mes Dépenses ne répond pas.</b> Rien n\'est perdu.','<button class="b">Réessayer</button>','bad')}<div>coiffeur <span class="hl">vendredi</span> <span class="hl">15h30</span></div><div>Votre <mark class="found">attestation</mark> d'assurance</div><div class="meter"><i style="width:60%"></i><i class="add" style="width:18%"></i></div>${skel(2)}</div></div></section>
+<section><h2>Icônes</h2><div class="pan row2">${Object.keys(P).map((k)=>`<span class="ic">${I(k)}${k}</span>`).join('')}</div></section>
+<section><h2>Mouvements</h2><div class="pan"><div class="mv"><p><b>Ouvrir la journée</b><br><span class="mut">Le filet se trace, l'étoile tombe à l'heure, les lignes se posent. 420 ms, une fois par ouverture.</span></p><button class="b" id="r1">Rejouer</button></div><div class="mv"><p><b>Ajouter</b><br><span class="mut">La ligne posée se fait surligner puis redevient calme. 4 s.</span></p><button class="b" id="r2">Rejouer</button></div><div class="mv"><p><b>Cocher</b><br><span class="mut">Le trait se dessine, la phrase se barre. 220 ms.</span></p><label class="tk"><input type="checkbox" class="ck"><span class="x">Appeler mamie</span></label></div></div></section>`;
+const d=$('#demo');$('#r1').onclick=()=>{d.classList.remove('enter');void d.offsetWidth;d.classList.add('enter');d.scrollIntoView({block:'center'})};$('#r2').onclick=()=>{const l=d.querySelectorAll('.ln')[2];l.classList.remove('fresh');void l.offsetWidth;l.classList.add('fresh');d.scrollIntoView({block:'center'})};};
+draw(); mk(['fondations'],draw,['normal']); new MutationObserver(draw).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+</script></body></html>

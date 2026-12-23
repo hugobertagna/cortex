@@ -67,6 +67,17 @@ function pageScripts(prefix = '/', page = 'index.html') {
 }
 // their text, one after the other in that order
 const pageText = (prefix) => pageScripts(prefix).map((s) => s.text).join('\n');
+// the phone's own scripts (public/m/, what public/m.js used to be), the same way
+const phoneText = () => pageScripts('/m/', 'm.html').map((s) => s.text).join('\n');
+
+// the styles a page loads from public/css/, one after the other in its order: the text that public/style.css used to be
+// (page: 'm.html' for the phone's)
+function cssText(page = 'index.html') {
+  const html = fs.readFileSync(path.join(repo, 'public', page), 'utf8');
+  const files = [...html.matchAll(/<link rel="stylesheet" href="\/(css\/[\w-]+\.css)">/g)].map((m) => m[1]);
+  if (!files.length) throw new Error(`aucune feuille /css/… dans public/${page}`);
+  return files.map((f) => fs.readFileSync(path.join(repo, 'public', ...f.split('/')), 'utf8').replace(/\r\n/g, '\n')).join('\n');
+}
 
 // the server's code: server.js, then its route modules in the order lib/routes/index.js asks them (read from it):
 // [{ file: 'lib/routes/notes.js', text }]
@@ -93,4 +104,4 @@ function trustMounts(vaultDir, dataDir = process.env.CORTEX_DATA_DIR) {
   } finally { process.env.CORTEX_DATA_DIR = before; }
 }
 
-module.exports = { args: [repo, scratch], repo, scratch, modelsDir, hoodiecrow, pageScripts, pageText, serverScripts, serverText, rawFetch, trustDataDir, tokenFor, browserTrust, trustMounts };
+module.exports = { args: [repo, scratch], repo, scratch, modelsDir, hoodiecrow, pageScripts, pageText, phoneText, cssText, serverScripts, serverText, rawFetch, trustDataDir, tokenFor, browserTrust, trustMounts };

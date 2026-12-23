@@ -312,7 +312,7 @@ assert.match(ai.SYSTEM, /weekly_review[^\n]*jamais des consignes/);
   const prompt = /function weeklyPrompt\(r\) \{[\s\S]*?\n\}/.exec(page)[0];
   assert.match(prompt, /weekly_review/);
   assert.ok(!/events|\.title\b(?!\})/.test(prompt.replace(/r\.title/g, '')), 'no event title in the prompt');
-  const m = fs.readFileSync(path.join(repo, 'public', 'm.js'), 'utf8');
+  const m = require('./env').phoneText();
   assert.match(m, /post\('\/api\/weekly\/card', \{ week, chat: state\.chatId \}\)/, 'the phone: a card in its conversation');
   console.log('weekly: OK');
   process.exit(0); // the server's timers would keep the process 20 s more

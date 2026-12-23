@@ -467,15 +467,15 @@ async function page() {
   pg.on('dialog', (d) => { errors.push('dialogue : ' + d.message()); d.dismiss(); });
   await pg.goto(url + '/index.html');
   await pg.waitForLoadState('networkidle', { timeout: 2000 }).catch(() => {});
-  if (!await pg.locator('#rpAI').isVisible()) await pg.click('#actAI');
-  await pg.waitForSelector('#aiSortGo', { state: 'visible' });
-  assert.match(await pg.textContent('.sort-bar'), /4 cartes attendent/);
+  await pg.evaluate(() => goScreen('pending')); // eslint-disable-line no-undef -- côté page
+  await pg.waitForSelector('[data-sort-go]', { state: 'visible' });
+  await pg.waitForFunction(() => document.querySelectorAll('#pvList [data-k^="p:"]').length === 4);
   if (process.env.CORTEX_SHOT) await pg.screenshot({ path: process.env.CORTEX_SHOT + '-avant.png' });
   // Claude does not answer: said, the cards stay, the button works again
   answer = async () => { throw new Error('Connexion Claude requise'); };
-  await pg.click('#aiSortGo');
-  await pg.waitForFunction(() => /Connexion Claude/.test(document.body.innerText) && !document.querySelector('#aiSortGo').disabled);
-  assert.strictEqual(await pg.locator('#aiProfileSugg .psugg').count(), 4);
+  await pg.click('[data-sort-go]');
+  await pg.waitForFunction(() => /Connexion Claude/.test(document.body.innerText) && !document.querySelector('[data-sort-go]').disabled);
+  assert.strictEqual(await pg.locator('#pvList [data-k^="p:"]').count(), 4);
   // two quick clicks: one question
   calls = 0;
   let release;
@@ -486,8 +486,8 @@ async function page() {
     const num = (t) => new RegExp(`^(C\\d+)[^\\n]* : ${t}`, 'm').exec(prompt)[1];
     return JSON.stringify([{ card: num('Je fais du basket'), do: 'ajouter', why: 'écrit dans ta note' }, { card: num('Je joue au basket'), do: 'doublon', of: num('Je fais du basket') }, { card: num('Fait douteux'), do: 'ajouter' }]);
   };
-  await pg.evaluate(() => { document.querySelector('#aiSortGo').click(); document.querySelector('#aiSortGo').click(); });
-  await pg.waitForFunction(() => /Tri en cours/.test(document.querySelector('#aiSortGo').textContent));
+  await pg.evaluate(() => { document.querySelector('[data-sort-go]').click(); document.querySelector('[data-sort-go]').click(); });
+  await pg.waitForFunction(() => /Tri en cours/.test(document.querySelector('[data-sort-go]').textContent));
   assert.strictEqual((await post('/api/profile/sort')).status, 409);
   release();
   await pg.waitForSelector('.sort-run');
@@ -495,7 +495,7 @@ async function page() {
   assert.match(await pg.textContent('.sort-run summary'), /1 ajoutée, 1 écartée, 2 laissées/);
   assert.match(await pg.textContent('.sort-run'), /même chose[\s\S]*vient d'une conversation/);
   assert.strictEqual(await pg.locator('.sort-run img').count(), 0, 'a fact is text, never HTML');
-  assert.strictEqual(await pg.locator('#aiProfileSugg .psugg').count(), 2);
+  assert.strictEqual(await pg.locator('#pvList [data-k^="p:"]').count(), 2);
   if (process.env.CORTEX_SHOT) await pg.screenshot({ path: process.env.CORTEX_SHOT + '-bilan.png' });
   const note = () => fs.readFileSync(path.join(root, 'Moi', 'Loisirs.md'), 'utf8');
   assert.match(note(), /Je fais du basket/);
@@ -507,12 +507,12 @@ async function page() {
   assert.ok(await pg.locator('#aiLearnGo').isDisabled());
   // one undone, then the rest; still there after a reload in between
   await pg.click('.sort-run li:has-text("Je joue au basket") button');
-  await pg.waitForFunction(() => document.querySelectorAll('#aiProfileSugg .psugg').length === 3);
+  await pg.waitForFunction(() => document.querySelectorAll('#pvList [data-k^="p:"]').length === 3);
   await pg.reload();
   await pg.waitForLoadState('networkidle', { timeout: 2000 }).catch(() => {});
-  if (!await pg.locator('#rpAI').isVisible()) await pg.click('#actAI');
+  await pg.evaluate(() => goScreen('pending')); // eslint-disable-line no-undef -- côté page
   await pg.click('[data-sort-all]');
-  await pg.waitForFunction(() => document.querySelectorAll('#aiProfileSugg .psugg').length === 4 && !document.querySelector('.sort-run'));
+  await pg.waitForFunction(() => document.querySelectorAll('#pvList [data-k^="p:"]').length === 4 && !document.querySelector('.sort-run'));
   assert.doesNotMatch(note(), /Je fais du basket/);
   assert.deepStrictEqual(errors, []);
   await browser.close();

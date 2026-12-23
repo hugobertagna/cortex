@@ -2,7 +2,7 @@
 // avec leur vrai site, adresses de suivi jamais étalées, blocs répétés, citations et signature repliées, texte d'origine ;
 // un mail piégé (HTML, faux liens, pixels), le temps de lecture d'un texte fait pour ralentir, et dans Chromium le PC
 // (onglet, vue d'à côté) et le téléphone, en clair et en sombre : rien ne sort du serveur d'essai.
-/* global window, document, getComputedStyle, state, openNote, openSide, openNoteView, setView -- dans page.evaluate, côté page */
+/* global window, document, getComputedStyle, state, openNote, openSide, openNoteView, goScreen -- dans page.evaluate, côté page */
 const fs = require('fs');
 const path = require('path');
 const assert = require('assert');
@@ -93,7 +93,7 @@ for (const r of [mails.shop, mails.reply]) {
   assert.ok(Mail.head({}).includes('Expéditeur inconnu') && Mail.head(undefined, undefined));
 }
 
-// its style: only the variables of the two palettes (as test_theme asks of style.css), nothing loaded
+// its style: only the variables of the two palettes (as test_theme asks of public/css/), nothing loaded
 assert.ok(!/#[0-9a-f]{3,8}\b|\brgba?\(|url\(|@import/i.test(fs.readFileSync(path.join(repo, 'public', 'mail-view.css'), 'utf8')), 'mail-view.css : couleurs des palettes seulement');
 
 // ---------- a trap ----------
@@ -178,14 +178,14 @@ const skip = (why) => {
       const ctx = await chrome.newContext({ ...(phone ? pw.devices['iPhone 13'] : { viewport: { width: 1440, height: 900 } }), deviceScaleFactor: 1, colorScheme: 'dark' });
       await browserTrust(ctx, srv);
       await ctx.route('**/*', (r) => { const u = new URL(r.request().url()); if (u.origin === origin || ['data:', 'blob:'].includes(u.protocol)) return r.continue(); bad.push(`${at} : ${u.href}`); return r.abort(); });
-      await ctx.addInitScript(() => { try { localStorage.setItem('cortexTheme', 'dark'); localStorage.setItem('cortex.graph3d', 'false'); } catch { /* */ } });
+      await ctx.addInitScript((ph) => { try { if (!ph) localStorage.setItem('cortexTheme', 'dark'); localStorage.setItem('cortex.graph3d', 'false'); } catch { /* */ } }, phone); // the phone: « Comme le système »
       const page = await ctx.newPage();
       page.setDefaultTimeout(20000);
       page.on('pageerror', (e) => bad.push(`${at} : ${e.message}`));
       page.on('console', (m) => { if (m.type() === 'error') bad.push(`${at} : ${m.text()}`); });
       await page.goto(origin + (phone ? '/m.html' : '/'), { waitUntil: 'load' });
-      if (phone) await page.evaluate(() => setView('notes')); else await page.waitForFunction(() => state.notes?.length && state.vaultPath);
-      const root = phone ? '#nbody' : '#docBody';
+      if (phone) await page.evaluate(() => goScreen('notes')); else await page.waitForFunction(() => state.notes?.length && state.vaultPath);
+      const root = phone ? '#mailIn' : '#docBody';
       const open = async (k) => {
         await page.evaluate(([id, ph]) => (ph ? openNoteView(id) : openNote(id)), [ids[k], phone]);
         await page.waitForFunction(([s, who]) => document.querySelector(`${s} .mv .mv-name`)?.textContent === who, [root, mails[k].from.name]);
@@ -209,7 +209,7 @@ const skip = (why) => {
       await page.locator('.mv-raw summary').click();
       await page.waitForFunction(() => document.querySelector('.mv-raw pre').textContent.includes('[Voir en ligne](https://manage'));
       if (!phone) {
-        assert.ok(await page.locator('#docAsk').isVisible(), '« Demander à Claude »');
+        assert.ok(await page.locator('#mailActs [data-ma="ask"]').isVisible(), '« Demander »');
         assert.strictEqual(await page.locator('.mv [data-att-read], .mv [data-att-save]').count(), 2);
         await page.evaluate((id) => openSide(id), ids.reply);
         assert.strictEqual(await page.evaluate(() => document.querySelector('#preview').innerHTML), '', 'un mail n\'est pas lu comme une note, même caché');

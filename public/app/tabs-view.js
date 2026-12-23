@@ -22,7 +22,6 @@ function renderTabs() {
   const rows = Tabs.labels(tabs);
   const stop = rows.some((l) => l.active) ? null : rows[0]?.id; // the keyboard always reaches one tab
   $('#tabBar').classList.toggle('hidden', !rows.length);
-  $('#tabHome').classList.toggle('active', tabs.active == null);
   list.innerHTML = rows.map((l) => {
     const where = l.id === Tabs.GRAPH ? 'Carte du cerveau' : Tabs.find(tabs, l.id).title || l.id;
     const tip = l.preview ? where + ' · aperçu : double-clic pour le garder ouvert' : where;
@@ -56,9 +55,15 @@ function showHome() { // the dashboard ; the tabs stay open, none is on screen
   setTitle();
 }
 const setHash = (id) => { const h = '#/' + encodeURI(id || ''); if (location.hash !== h && (id || location.hash.replace(/^#\/?/, ''))) history.replaceState(null, '', h); };
-// after a tab went away: its neighbour comes on screen, or the dashboard when nothing is left
+// after a tab went away: its neighbour comes on screen; nothing left: Notes and Mails stay, with their list
 function landOn(next) {
-  if (next == null) { setHash(''); showHome(); renderTree(); return; }
+  if (next == null) {
+    setHash(''); renderTree();
+    if (FULL.includes(screenState.name)) return undefined; // Dépenses, À valider : un onglet fermé derrière n'y change rien
+    return screenState.name === 'today' ? showHome() : showVoid(screenState.name);
+  }
+  // closing the last mail stays in Mails, it does not jump to a note (and the other way round)
+  if (next !== Tabs.GRAPH && screenState.name !== 'today' && isMail(next) !== (screenState.name === 'mails')) return reopen(lastTab(screenState.name === 'mails'), screenState.name);
   if (next === Tabs.GRAPH) { if (!state.current) { setHash(''); renderTree(); } return openGraph(); }
   if (next === state.current?.id) return activateTab(next);
   setHash(next); // in the place of the closed one, so that Back does not open it again
@@ -70,6 +75,7 @@ function dropTab(id, { gone = true } = {}) {
   const shown = tabs.active === id;
   const loaded = state.current?.id === id;
   if (loaded) { closeDocPreview(); state.current = null; }
+  forgetOpen((x) => x === id);
   const next = Tabs.close(tabs, id, { gone });
   if (shown) return landOn(next);
   if (loaded) { setHash(''); renderTree(); }
@@ -95,9 +101,9 @@ async function closeTabs(keep = null) { // all of them, or all but one
     state.current = null;
   }
   if (keep == null) Tabs.closeAll(tabs); else Tabs.closeOthers(tabs, keep);
+  forgetOpen((x) => x !== keep);
   landOn(keep);
 }
-$('#tabHome').addEventListener('click', () => goHome());
 $('#tabList').addEventListener('click', (e) => {
   const tab = e.target.closest('.tab');
   if (!tab) return;

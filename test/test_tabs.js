@@ -145,14 +145,14 @@ ok(t.closed.length === 20 && T.reopen(t) === 'N29', 'on ne se souvient que des 2
 ok(Array.isArray(T.restore([{ id: 'A' }]).closed), 'une session restaurée peut fermer et rouvrir');
 
 // --- la page est branchée
-const css = fs.readFileSync(path.join(repo, 'public', 'style.css'), 'utf8');
+const css = require('./env').cssText();
 const app = pageText('/app/');
 ok(/draggable="true"/.test(app) && /Tabs\.move\(tabs, tabDrag\.id/.test(app), 'un onglet se glisse à la souris');
-ok(/\.graph-view \{ position: absolute; inset: 80px 0 0;/.test(css), 'la carte laisse voir la barre du haut et les onglets');
+ok(/\.graph-view \{ position: absolute; inset: 40px 0 0;/.test(css), 'la carte laisse voir la barre du haut et les onglets');
 ok(/\.panes\.mode-split #editor, \.panes\.mode-split \.preview \{ padding-bottom: 28px; \}/.test(css), 'fenêtre étroite : les deux volets ne se chevauchent plus');
 const html = fs.readFileSync(path.join(repo, 'public', 'index.html'), 'utf8');
 ok(html.indexOf('src="/tabs.js"') > 0 && html.indexOf('src="/tabs.js"') < html.indexOf(`src="${pageScripts('/app/')[0].src}"`), 'tabs.js est chargé avant les scripts de la page');
-ok(/id="tabBar"/.test(html) && /id="tabList"[^>]*role="tablist"/.test(html) && /id="tabHome"[^>]*aria-label="Aujourd'hui"/.test(html), 'la bande d\'onglets est dans la page, avec le retour à « Aujourd\'hui »');
+ok(/id="tabBar"/.test(html) && /id="tabList"[^>]*role="tablist"/.test(html) && /id="actHome"/.test(html), 'la bande d\'onglets est dans la page ; le retour à « Aujourd\'hui » est dans la barre');
 ok(/Tabs\.open\(tabs, note\.id/.test(app), 'ouvrir une note ouvre son onglet');
 ok(/if \(file\) return keepTab\(file\.dataset\.id, \{ later: true \}\)/.test(app), 'double-clic dans l\'arbre : l\'onglet est gardé');
 ok(/keepTab\(state\.current\.id\)/.test(app) && /keepTab\(docState\.id\)/.test(app), 'modifier une note ou un document Word garde son onglet');

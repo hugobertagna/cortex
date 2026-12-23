@@ -6,7 +6,7 @@
 // page and the phone. With Playwright: the button on a PDF and on a picture, the click that opens the assistant with
 // the request (the engine is never called: its route is intercepted), « Reconnaître le texte et réviser » on a scan
 // (a fake recognition engine), no assistant set up, and the phone.
-/* global document, state, openNote, openNoteView, aiState -- dans page.evaluate, côté page */
+/* global document, window, state, openNote, openNoteView, aiState -- dans page.evaluate, côté page */
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -238,12 +238,15 @@ const svg = (t, wd = 1240, h = 700) => Buffer.from(`<svg xmlns="http://www.w3.or
       assert.ok(await page.evaluate(() => !document.querySelector('#rpAI').classList.contains('hidden')), "le panneau de l'assistant ouvert");
       await page.waitForFunction(() => !aiState.busy);
       // « Interroge-moi »
-      await page.click('#btnQuiz');
+      await page.evaluate(() => window.closePanel()); // l'assistant passe par-dessus la note
+      await page.click('#btnNoteMore');
+      await page.click('#frameMenu [role=menuitem]:has-text("Interroge-moi")');
       await wait(() => asked.length === 2, 'le quiz envoyé');
       assert.match(asked[1].text, /^Interroge-moi sur le document de mon cerveau dont l'id est "Cours\/Maths\/Chapitre 2.pdf"/);
       await page.waitForFunction(() => !aiState.busy);
 
       // online only: the button says « Lire ce fichier » first; its click sends nothing
+      await page.evaluate(() => window.closePanel());
       await open('En ligne.pdf');
       await wait(async () => /lis d'abord/.test((await reviewBtn()).text), 'le bouton du fichier en ligne');
       assert.strictEqual((await reviewBtn()).quiz, false);
@@ -254,6 +257,7 @@ const svg = (t, wd = 1240, h = 700) => Buffer.from(`<svg xmlns="http://www.w3.or
       // a scan: « Reconnaître le texte et réviser », then the review once the text is there
       await open('Cours/SVT/Poly scanne.pdf');
       await wait(async () => (await reviewBtn()).text === 'Reconnaître le texte et réviser', 'le bouton du scan');
+      await page.evaluate(() => window.closePanel());
       await page.click('#btnReview');
       await wait(() => asked.length === 3, 'la révision après la reconnaissance', 10000);
       assert.deepStrictEqual(calls, ['Poly scanne.pdf'], 'ce fichier seulement, au clic');
@@ -264,6 +268,7 @@ const svg = (t, wd = 1240, h = 700) => Buffer.from(`<svg xmlns="http://www.w3.or
       // the journal with a photo of a handout: its photo recognized, then the note and the photo reviewed
       await open('Journal/2026-12-08');
       await wait(async () => (await reviewBtn()).text === 'Reconnaître le texte et réviser', 'le bouton de la note du jour');
+      await page.evaluate(() => window.closePanel());
       await page.click('#btnReview');
       await wait(() => asked.length === 4, 'la révision de la note et de sa photo', 10000);
       assert.ok(asked[3].text.includes('"Journal/Photos/poly.jpg" (texte reconnu'), asked[3].text);
@@ -280,6 +285,7 @@ const svg = (t, wd = 1240, h = 700) => Buffer.from(`<svg xmlns="http://www.w3.or
         await page.screenshot({ path: path.join(shots, 'image-clair.png') });
         await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'));
       }
+      await page.evaluate(() => window.closePanel());
       await page.click('#btnReview');
       await wait(() => asked.length === 5, 'la révision de l\'image');
       assert.strictEqual(JSON.parse(JSON.stringify(asked[4].text)).includes('"Journal/Photos/poly.jpg"'), true);
@@ -295,6 +301,7 @@ const svg = (t, wd = 1240, h = 700) => Buffer.from(`<svg xmlns="http://www.w3.or
       engine = null;
       await open('Cours/Maths/Chapitre 2.pdf');
       await wait(async () => (await reviewBtn()).shown, 'le bouton');
+      await page.evaluate(() => window.closePanel());
       await page.click('#btnReview');
       await page.waitForFunction(() => /pas encore réglé/.test(document.querySelector('#toast').textContent));
       await page.waitForFunction(() => !document.querySelector('#aiSetup').classList.contains('hidden')); // the assistant's settings
@@ -332,7 +339,7 @@ const svg = (t, wd = 1240, h = 700) => Buffer.from(`<svg xmlns="http://www.w3.or
     for (const id of ['btnReview', 'btnQuiz']) assert.ok(index.includes(`id="${id}"`), id);
     for (const id of ['nrev', 'nrevGo', 'nquiz', 'nrevNote']) assert.ok(mhtml.includes(`id="${id}"`), id);
     assert.ok(index.indexOf('src="/review.js"') > 0 && index.indexOf('src="/app/review.js"') < index.indexOf('src="/app/boot.js"'));
-    assert.ok(mhtml.indexOf('src="/review.js"') < mhtml.indexOf('src="/m.js"'));
+    assert.ok(mhtml.indexOf('src="/review.js"') < mhtml.indexOf('src="/m/core.js"'));
   } finally {
     if (browser) await browser.close();
     srv.close();
