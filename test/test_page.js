@@ -5,7 +5,7 @@
 // d'essai : rien ne part sur Internet.
 // Playwright n'est pas une dépendance de Cortex : sans lui ou sans navigateur, la suite est sautée, sauf avec
 // CORTEX_TEST_BROWSER=1 (la CI sur Linux), où c'est un échec.
-/* global document, history, setScope, searchFor, runSearch, state, openNote, getComputedStyle, window, spendState, learnSt:writable, renderLearn -- dans page.evaluate, côté page */
+/* global document, history, setScope, searchFor, runSearch, state, openNote, getComputedStyle, window, spendState, moneyChanged, learnSt:writable, renderLearn -- dans page.evaluate, côté page */
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -132,31 +132,30 @@ const until = async (fn, what, ms = 5000) => {
     assert.ok(await page.evaluate(() => { const d = document.querySelector('.home'); return d.scrollWidth <= d.clientWidth; }), 'pas de débordement à l\'horizontale');
     await page.setViewportSize({ width: 1440, height: 900 });
 
-    // the expenses: « Dépenses » of the bar opens their window; the source of a card opens its mail, and the window closes
-    step = 'fenêtre des dépenses';
+    // the expenses: « Dépenses » of the bar opens their screen; a card opens its mail
+    step = 'écran des dépenses';
     await page.evaluate(() => {
       window.spendingBlock = async () => {}; spendState.seq++; // the real (empty) answer, late, would take the place of this card
       const card = { key: 'k1', mails: ['Alpha'], subject: 'Votre commande', merchant: 'Boutique', date: '2026-12-10', desc: 'Commande', amount: 12, category: '', maybe: [] };
-      document.querySelector('#dashSpend').innerHTML = window.CortexSpending.cardHtml(card, { categories: [], events: [] });
-      document.querySelector('#dashSpendBlock').classList.remove('hidden');
-      spendState.data = { account: { connected: true }, cards: [card], likely: [] };
-      window.Dashboard.moneyChanged();
+      window.testMoney = { account: { connected: true }, cards: [card], likely: [], categories: [], events: [], spent: {} };
+      spendState.data = window.testMoney;
+      moneyChanged();
     });
     const spendAct = () => page.evaluate(() => { const b = document.querySelector('#actSpend'); return [b.getClientRects().length > 0, b.classList.contains('alert')]; });
     assert.deepStrictEqual(await spendAct(), [true, false], '« Dépenses » dans la barre');
     // a key revoked in Mes Dépenses, or no answer: a dot on the button
     for (const d of [{ account: { connected: true, error: 'Mes Dépenses refuse la clé.' }, cards: [], likely: [] }, { account: { connected: true }, cards: [], likely: [], error: 'Mes Dépenses ne répond pas.' }]) {
-      await page.evaluate((x) => { spendState.data = x; window.Dashboard.moneyChanged(); }, d);
+      await page.evaluate((x) => { spendState.data = { categories: [], events: [], ...x }; moneyChanged(); }, d);
       assert.deepStrictEqual(await spendAct(), [true, true], 'un problème de Mes Dépenses se voit dans la barre');
     }
-    await page.evaluate(() => { spendState.data = { account: { connected: true }, cards: [], likely: [] }; window.Dashboard.moneyChanged(); });
+    await page.evaluate(() => { spendState.data = window.testMoney; moneyChanged(); });
     assert.deepStrictEqual(await spendAct(), [true, false]);
     await page.click('#actSpend');
-    await until(() => shown('#dashMoneyModal'), 'la fenêtre des dépenses');
-    assert.strictEqual(await page.evaluate(() => getComputedStyle(document.querySelector('#dashMoneyModal .dash-modal-body h2')).marginTop), '0px', 'les règles de la fenêtre');
-    await page.click('#dashSpend .sp-src');
+    await until(() => shown('#spPile .sp-card'), 'l\'écran des dépenses');
+    assert.strictEqual(await page.evaluate(() => { const d = document.documentElement; return d.scrollWidth - d.clientWidth; }), 0);
+    await page.click('#spPile [data-note]');
     await until(async () => (await current()) === 'Alpha', 'le mail de la carte ouvert');
-    assert.ok(!(await shown('#dashMoneyModal')), 'la fenêtre fermée');
+    assert.ok(!(await shown('#spendView')), 'l\'écran des dépenses quitté');
     await page.keyboard.press('Control+Shift+D');
     await until(() => page.evaluate(() => document.querySelector('#layout')?.dataset.main === 'empty'), 'retour à l\'accueil');
     // « Apprendre de tes dossiers »: its window closes when nothing is left to ask and nothing runs

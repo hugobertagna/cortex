@@ -5,7 +5,7 @@
    the test to come with « Prévoir les révisions », « Interroge-moi » and « Créer des fiches ».
    Flashcards (lib/flashcards.js, public/flashcards.js): what waits today, the decks in #dashDecks.
    Uses the globals of the page (public/app/, loaded before): $, $$, esc, icon, store, api, toast, toastError, openNote, openAccounts,
-   evDays, askAssistant, openReview, openWeekly, weeklyTime, weeklyDefault, remState, REM_APP, spendState, spendingBlock,
+   evDays, askAssistant, openReview, openWeekly, weeklyTime, weeklyDefault, remState, REM_APP, expensesBlock, spendingBlock,
    tricountBlock, openNewModal, goScreen, openFrameMenu, menuButton, addSend, addTold, addPhoto (public/app/screens.js) ;
    CortexAdd (public/add-box.js), CortexAdded (public/added.js), CortexDashTime (public/dash-time.js).
    What is drawn is drawn again only when it changes (paint): the minute that passes takes neither the focus nor the scroll. */
@@ -102,64 +102,12 @@
     money();
   }
   function money() {
-    expensesBlock();
-    spendingBlock(); // public/app/spending.js : les dépenses des mails pour Mes Dépenses
+    expensesBlock(); // public/app/spending.js : celles qui reviennent, « Dépenses » de la barre
+    spendingBlock(); // les dépenses des mails pour Mes Dépenses
     tricountBlock(); // public/app/tricount.js : celles de Tricount
   }
   let soon = 0;
   const reload = () => { clearTimeout(soon); soon = setTimeout(load, 200); };
-
-  // ---------- « Mes dépenses récurrentes » (lib/expenses.js): the bills that come back, an increase in red ----------
-  const euro = (v) => v == null ? '—' : v.toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' });
-  const PACE = { mensuel: '/mois', trimestriel: '/trimestre', annuel: '/an' };
-  function renderExpenses(r) {
-    st.expenses = r || null;
-    const list = r?.list || [];
-    $('#dashExpBlock').classList.toggle('hidden', !list.length);
-    moneyChanged();
-    if (!list.length) return;
-    const missing = list.reduce((s, x) => s + x.missing, 0);
-    $('#dashExpCount').textContent = `≈ ${euro(r.total)} par mois`;
-    $('#dashExpRead').classList.toggle('hidden', !missing || !r.canRead);
-    $('#dashExp').innerHTML = list.map((x) => {
-      const up = x.increase ? `<span class="exp-up" title="Avant : ${esc(euro(x.previous))}">+${esc(euro(Math.round((x.last - x.previous) * 100) / 100))} depuis ${esc(fmt(new Date(x.since), { month: 'long', year: 'numeric' }))}</span>` : '';
-      const amount = x.last != null ? `${euro(x.last)}${PACE[x.pace] || ''}` : x.missing ? 'montant dans le PDF' : '—';
-      return `<div class="xrow"><span class="xwhen${x.increase ? ' soon' : ''}">${esc(amount)}</span>`
-        + `<div class="xbody"><button type="button" class="xtitle" data-note="${esc(x.mail)}" title="Ouvrir la dernière : ${esc(x.label)}">${esc(x.name)}</button>`
-        + `<span class="xdate">${esc(x.pace)} · dernière le ${esc(fmt(dayOf(x.lastDate), { day: 'numeric', month: 'short' }))}${up ? ' · ' : ''}${up}</span></div><div class="xacts"></div></div>`;
-    }).join('');
-  }
-  async function expensesBlock() {
-    try { renderExpenses(await api('/api/expenses')); } catch { $('#dashExpBlock').classList.add('hidden'); moneyChanged(); }
-  }
-  // « Dépenses » in the bar: there when a block of its window (#dashMoneyModal) has something, with a dot when Mes
-  // Dépenses refuses the key or does not answer (said in the window)
-  function moneyChanged() {
-    const shown = (id) => !$(id).classList.contains('hidden');
-    const b = $('#actSpend');
-    b.classList.toggle('hidden', !['#dashSpendBlock', '#dashTriBlock', '#dashExpBlock'].some(shown));
-    const sp = spendState.data;
-    const err = Boolean(sp?.account?.connected && shown('#dashSpendBlock') && (sp.error || sp.account.error));
-    b.classList.toggle('alert', err);
-    if (err) b.setAttribute('aria-description', 'Mes Dépenses a un problème'); else b.removeAttribute('aria-description');
-  }
-  const moneyModal = $('#dashMoneyModal');
-  moneyModal.addEventListener('click', (e) => { // a mail of the window (a bill, the source of a card): the window closes, the mail opens
-    const note = e.target.closest('[data-note]');
-    if (note) { moneyModal.classList.add('hidden'); openNote(note.dataset.note); }
-  });
-  $('#dashExpRead').addEventListener('click', async (e) => {
-    const b = e.currentTarget;
-    b.disabled = true;
-    b.textContent = 'Lecture…';
-    try {
-      const r = await api('/api/expenses/read', { method: 'POST' });
-      renderExpenses(r);
-      toast(r.failed ? `${r.read} PDF lus, ${r.failed} injoignables (boîte mail hors ligne ?)` : `${r.read} PDF lus`, 3500);
-    } catch (err) { toastError(err); }
-    b.disabled = false;
-    b.textContent = 'Lire les montants des PDF';
-  });
 
   // ---------- the weekly review (public/app/weekly.js): a discreet line on Sunday and Monday morning ----------
   let weeklySeq = 0;
@@ -1040,7 +988,6 @@
     health(list) { troubles = list || []; renderHealth(); },
     async newProject() { await goScreen('today'); projectForm(true); },
     money, // read without the home page on screen (boot.js)
-    moneyChanged, // public/app/spending.js, after each drawing of #dashSpendBlock
   };
   if (!$('#emptyView').classList.contains('hidden')) window.Dashboard.shown(true);
 })();

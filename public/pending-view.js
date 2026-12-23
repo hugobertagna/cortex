@@ -1,0 +1,268 @@
+// « À valider » (docs/refonte/DESIGN.md) : ce que l'assistant a préparé (mail, rangement, agenda, note), ce que Cortex a
+// trouvé dans les mails, et ce qu'il propose de retenir. Une carte à la fois (public/pile.js), la même sur l'écran du PC
+// (public/app/pending.js) et la page du téléphone (public/m/spend.js) ; partagée avec les tests par require. Rien ne part,
+// ne change ni ne s'écrit sans le clic de sa carte ; un mail laisse cinq secondes pour se raviser. Tout est échappé.
+(function (root) {
+  'use strict';
+  const { icon } = typeof module === 'object' && module.exports ? require('./icons') : root.CortexIcons;
+  const LIMITS = { send: 5, tick: 1000 }; // secondes pour annuler un mail ; les essais les raccourcissent
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const TIDY = { read: 'Marquer comme lus', archive: 'Archiver', trash: 'Mettre à la corbeille' };
+  const nameOf = (from) => String(from || '').replace(/<[^>]*>/, '').replace(/"/g, '').trim() || String(from || '');
+  const day = (iso, o) => new Date(iso).toLocaleDateString('fr-FR', o);
+  const whenOf = (iso) => (iso ? new Date(iso).toLocaleString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : '');
+  const size = (n) => (n >= 1048576 ? `${(n / 1048576).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} Mo` : `${Math.max(1, Math.round((n || 0) / 1024))} Ko`);
+  const localInput = (iso) => { const d = new Date(iso); return new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 16); };
+  const foundWhen = (c) => {
+    const long = { weekday: 'long', day: 'numeric', month: 'long' };
+    if (c.type === 'task') return c.due ? 'avant le ' + day(c.due + 'T12:00:00', long) : 'sans date';
+    if (c.allDay) return day(c.start + 'T12:00:00', long) + ', pas d\'heure dans le mail (9 h par défaut)';
+    return whenOf(c.start) + (c.end ? ' à ' + new Date(c.end).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : '');
+  };
+
+  // ---------- ce qui attend, dans l'ordre : mails, agenda, notes, profil ----------
+  const GROUPS = { mail: 'Mails', agenda: 'Agenda', note: 'Notes', profile: 'Profil' };
+  const KIND = {
+    mail: ['mail', 'mail', 'Mail'], mail_tidy: ['mail', 'archive', 'Rangement de ta boîte'], event: ['agenda', 'cal', 'Rendez-vous'],
+    event_update: ['agenda', 'cal', 'Rendez-vous à modifier'], event_delete: ['agenda', 'cal', 'Rendez-vous à supprimer'], note: ['note', 'note', 'Note'],
+  };
+  function items({ actions = [], found = [], writable = [], chosen = null, profile = [] }) {
+    const out = [];
+    for (const a of actions) {
+      if (!KIND[a.type]) continue; // une réservation, un site : dans leur conversation seulement
+      const [group, ic, kind] = KIND[a.type];
+      const label = a.type === 'mail_tidy' ? `${TIDY[a.op]} : ${a.items.length} mail${a.items.length > 1 ? 's' : ''}` : a.subject || a.title || a.current?.title || kind;
+      out.push({ key: 'a:' + a.id, group, icon: ic, label, sub: a.type === 'mail' && a.reply ? 'Réponse' : kind, a });
+    }
+    for (const c of found) out.push({ key: 'f:' + c.id, group: 'agenda', icon: c.type === 'task' ? 'check' : 'cal', label: c.title || c.text, sub: c.type === 'task' ? 'Tâche trouvée dans un mail' : 'Rendez-vous trouvé dans un mail', c, writable: c.type === 'event' && !chosen && writable.length > 1 ? writable : [] });
+    for (const s of profile) out.push({ key: 'p:' + s.id, group: 'profile', icon: 'user', label: s.fact, sub: s.remove ? 'À retirer de ton profil' : s.replaces ? 'À corriger dans ton profil' : 'À retenir sur toi', s });
+    const order = Object.keys(GROUPS);
+    return out.sort((x, y) => order.indexOf(x.group) - order.indexOf(y.group)); // tri stable : l'ordre reçu, dans chaque groupe
+  }
+
+  // ---------- les cartes ----------
+  const say = (html, cls = '') => `<div class="c-say${cls}" role="note">${icon('warn')}<div class="c-grow">${html}</div></div>`;
+  const head = (title, sub, more = '') => `<div class="pv-head"><div class="c-grow"><b class="pv-name">${esc(title)}</b><div class="pv-sub">${sub}</div></div>${more}</div>`;
+  const field = (label, name, value, attrs = '') => `<label class="c-fld">${label}<input class="c-in" name="${name}" value="${esc(value ?? '')}" ${attrs}></label>`;
+  const EDIT = '<button type="button" class="c-b" data-pv="edit" aria-expanded="false">Modifier</button>';
+  const main = (text, cls = 'main', attrs = '') => `<button type="button" class="c-b ${cls}" data-main ${attrs}>${text}</button>`;
+  // en bas : Ignorer à gauche, les gestes à droite, le principal en dernier
+  const foot = (rest, skip = 'Ignorer') => `<div data-pile-say></div><div class="pv-acts"><button type="button" class="c-b text" data-skip>${skip}</button><span class="c-grow"></span>${rest}</div>`;
+  const form = (it, inside) => `<form class="pv-card" data-pv-kind="${it.a ? it.a.type : it.c ? 'found' : 'profile'}" autocomplete="off">${inside}</form>`;
+  const unknownBox = (list) => `<label class="c-say pv-known" data-unknown>${icon('warn')}<span class="c-grow"><b>Première fois que tu écris à ${esc(list.join(', '))}.</b> Vérifie l'adresse, puis coche.</span><input type="checkbox" class="c-ck" name="known" aria-label="Adresse vérifiée"></label>`;
+
+  function mailCard(a, chat) {
+    const who = `${a.reply ? 'Réponse à' : 'À'} <span data-show="to">${esc(a.to)}</span>${a.cc ? `, copie à <span data-show="cc">${esc(a.cc)}</span>` : ''}${a.from ? `, depuis ${esc(a.from)}` : ''}`;
+    const unknown = a.unknown || [];
+    return `${head(a.subject || 'Sans objet', who, chat)}
+      ${a.reply ? `<p class="pv-why">En réponse à ${esc(a.reply.from)}, « ${esc(a.reply.subject)} » (cité sous ton texte)</p>` : ''}
+      ${unknown.length ? unknownBox(unknown) : ''}${a.blocked ? say(esc(a.blocked), ' bad') : ''}${a.autoError ? say(`<b>L'envoi a échoué.</b> ${esc(a.autoError)}`, ' bad') : ''}
+      <div class="c-quote" data-view>${esc(a.body)}</div>
+      <div class="pv-edit" hidden>${field('À', 'to', a.to, 'inputmode="email"')}${a.cc ? field('Copie', 'cc', a.cc, 'inputmode="email"') : ''}${field('Objet', 'subject', a.subject)}
+        <label class="c-fld">Texte<textarea class="c-in" name="body" rows="8">${esc(a.body)}</textarea></label></div>
+      ${a.files?.length ? `<div class="c-facts">${a.files.map((f) => `<span class="c-fact fixed">${icon('clip')}<span>${esc(f.name)}, ${size(f.size)}</span></span>`).join('')}</div>` : ''}
+      ${foot(`<button type="button" class="c-b text" data-pv="copy">Copier</button>${a.canSend ? `<button type="button" class="c-b" data-pile-act="draft">Brouillon</button>${EDIT}${main('Envoyer', 'main', unknown.length ? 'disabled' : '')}` : EDIT}`)}`;
+  }
+  function eventCard(a, chat) {
+    const [first, ...others] = a.targets || [];
+    return `${head(a.title, esc(whenOf(a.start)), chat)}${a.place || a.notes ? `<p class="pv-text">${[a.place, a.notes].filter(Boolean).map(esc).join('<br>')}</p>` : ''}
+      ${first ? '' : say('<b>Aucun agenda où écrire.</b> Ajoute-le par Google Agenda ou par le fichier .ics.')}
+      <div class="c-facts">${a.google ? `<a class="c-fact" href="${esc(a.google)}" target="_blank" rel="noopener">${icon('link')}<span>Google Agenda</span></a>` : ''}<button type="button" class="c-fact" data-pv="ics">${icon('cal')}<span>Fichier .ics</span></button></div>
+      ${foot(`${others.map((t) => `<button type="button" class="c-b" data-pile-act="cal" data-acct="${esc(t.id)}">Ajouter à ${esc(t.label)}</button>`).join('')}${first ? main(`Ajouter à ${esc(first.label)}`, 'main', `data-acct="${esc(first.id)}"`) : ''}`)}`;
+  }
+  function changeCard(a, chat) {
+    const del = a.type === 'event_delete';
+    const now = a.current;
+    const row = (label, from, to) => (to === undefined || to === from ? '' : `<div class="pv-change"><span>${label}</span><s class="c-old">${esc(from || 'rien')}</s><b>${esc(to || 'rien')}</b></div>`);
+    const rows = del ? '' : row('Titre', now.title, a.title) + row('Début', whenOf(now.start), a.start && whenOf(a.start)) + row('Fin', whenOf(now.end), a.end && whenOf(a.end))
+      + row('Lieu', now.place, a.place) + (a.notes !== undefined ? row('Notes', 'celles d\'avant', a.notes) : '');
+    const once = now.recurring && !a.blocked;
+    return `${head(now.title, `${esc(whenOf(now.start))}${now.calendar ? `, agenda « ${esc(now.calendar)} »` : ''}`, chat)}${rows}
+      ${once ? '<p class="pv-why">Il se répète : seule cette fois change, pas les autres.</p>' : ''}${a.blocked ? say(esc(a.blocked), ' bad') : ''}
+      ${foot(a.blocked ? '' : main(`${del ? 'Supprimer' : 'Modifier'}${once ? ' cette fois' : ''}`, del ? 'danger' : 'main'))}`;
+  }
+  function noteCard(a, chat) {
+    const where = a.folder ? `dans ${esc(a.folder.split('/').join(', '))}${a.newFolder ? ' (nouveau dossier)' : ''}` : 'dans ton dossier de notes';
+    return `${head(a.title, `Note ${where}`, chat)}
+      <div class="c-quote pv-note" data-view tabindex="0" aria-label="Texte de la note">${esc(a.body)}</div>
+      <div class="pv-edit" hidden>${field('Nom de la note', 'title', a.title)}${field('Dossier', 'folder', a.folder, 'placeholder="Vide : à la racine du dossier de notes"')}
+        <label class="c-fld">Texte<textarea class="c-in" name="body" rows="9">${esc(a.body)}</textarea></label></div>
+      ${a.renamed ? `<p class="pv-why">Une note porte déjà ce nom : celle-ci s'appellera « ${esc(a.target.split('/').pop())} », l'autre ne change pas.</p>` : ''}
+      ${foot(`<button type="button" class="c-b text" data-pv="copy">Copier</button>${EDIT}${main('Enregistrer dans mes notes')}`)}`;
+  }
+  function tidyCard(a, chat) {
+    return `${head(`${TIDY[a.op]} : ${a.items.length} mail${a.items.length > 1 ? 's' : ''}`, 'Décoche ceux à laisser', chat)}
+      <div class="pv-list">${a.items.map((it) => `<label><input type="checkbox" class="c-ck" data-mid="${esc(it.id)}" checked><span class="c-grow"><b>${esc(nameOf(it.from))}</b> ${esc(it.subject)}</span><time>${esc(day(it.date, { day: 'numeric', month: 'short' }))}</time></label>`).join('')}</div>
+      ${a.op === 'trash' ? '<p class="pv-why">La corbeille de ta boîte mail garde ces mails 30 jours.</p>' : ''}${a.blocked ? say(esc(a.blocked), ' bad') : ''}
+      ${foot(a.blocked ? '' : main(TIDY[a.op], a.op === 'trash' ? 'danger' : 'main'))}`;
+  }
+  function foundCard({ c, writable }) {
+    const start = c.type === 'event' && (c.allDay ? c.start + 'T09:00' : localInput(c.start));
+    const end = c.type === 'event' && (c.allDay ? c.start + 'T10:00' : c.end ? localInput(c.end) : '');
+    return `${head(c.title || c.text, `${esc(foundWhen(c))}${c.place ? `, ${esc(c.place)}` : ''}`, c.mailId ? `<button type="button" class="c-b text" data-note="${esc(c.mailId)}">Voir le mail</button>` : '')}
+      ${c.subject ? `<p class="pv-why">Trouvé dans le mail « ${esc(c.subject)} »</p>` : ''}${c.why ? say(esc(c.why)) : ''}
+      <div class="pv-edit" hidden>${c.type === 'task' ? field('Tâche', 'text', c.text) + field('Pour quand', 'due', c.due, 'type="date"')
+    : field('Titre', 'title', c.title) + field('Début', 'start', start, 'type="datetime-local"') + field('Fin', 'end', end, 'type="datetime-local"') + field('Lieu', 'place', c.place)}</div>
+      ${writable.length ? `<label class="c-fld">Agenda<select class="c-in" name="calendar">${writable.map((w, i) => `<option value="${i}">${esc(w.label === w.of ? w.label : `${w.label} (${w.of})`)}</option>`).join('')}</select></label>` : ''}
+      ${foot(`${EDIT}${main(c.type === 'task' ? 'Ajouter à mes tâches' : 'Ajouter à mon agenda')}`)}`;
+  }
+  function profileCard({ s }) {
+    const where = `${s.fiche ? `fiche ${esc(s.fiche.slice(4))}` : 'ton profil'}${s.section ? `, ${esc(s.section)}` : ''}`;
+    if (s.remove) return `${head('Retirer cette ligne ?', where)}<div class="c-quote c-old">${esc(s.fact)}</div>${s.reason ? `<p class="pv-why">${esc(s.reason)}</p>` : ''}${foot(main('Retirer'), 'Garder')}`;
+    return `${head(s.fact, `${s.replaces ? 'Correction pour' : 'À ajouter à'} ${where}`)}${s.replaces ? `<div class="pv-change"><span>Remplace</span><s class="c-old">${esc(s.replaces)}</s></div>` : ''}
+      ${s.reason ? `<p class="pv-why">${esc(s.reason)}</p>` : ''}<div class="pv-edit" hidden>${field('À retenir', 'fact', s.fact)}</div>
+      ${foot(`${EDIT}${main(s.replaces ? 'Remplacer' : 'Ajouter')}`)}`;
+  }
+  // opts.chat : « La conversation »
+  function cardHtml(it, opts = {}) {
+    if (it.c) return form(it, foundCard(it));
+    if (it.s) return form(it, profileCard(it));
+    const chat = opts.chat ? '<button type="button" class="c-b text" data-pv="chat">La conversation</button>' : '';
+    const make = { mail: mailCard, mail_tidy: tidyCard, event: eventCard, event_update: changeCard, event_delete: changeCard, note: noteCard }[it.a.type];
+    return form(it, make(it.a, chat));
+  }
+
+  // ---------- les gestes ----------
+  // h : { post(chemin, corps), get(chemin), say(erreur), hint, empty, onShow(it), onDone(it, dit | null), reload(),
+  //   openChat(a), changed(quoi, réponse) }
+  function pile(box, h) {
+    let now = null;
+    const val = (el, n) => el.querySelector(`[name="${n}"]`)?.value;
+    const tell = async (run) => { try { return await run(); } catch (e) { if (e.status === 404) h.reload?.(); throw Object.assign(new Error(h.say(e)), { status: e.status, data: e.data }); } };
+    const done = (it, said, line, undo) => { h.onDone?.(it, line); h.reload?.(); return { said, undo }; };
+
+    // « Part dans 4 s » : rien ne part si on annule, ou si la carte n'est plus à l'écran
+    function countdown(el, b) {
+      return new Promise((resolve) => {
+        let left = LIMITS.send;
+        const stop = root.document.createElement('button');
+        stop.type = 'button'; stop.className = 'c-b'; stop.textContent = 'Annuler'; stop.dataset.pvStop = '';
+        const had = el.contains(root.document.activeElement);
+        b.before(stop);
+        el.querySelector('.pv-acts').classList.add('wait'); // le reste revient si on annule
+        if (had) stop.focus();
+        const end = (go) => { clearInterval(timer); stop.remove(); el.querySelector('.pv-acts').classList.remove('wait'); b.textContent = go ? 'Envoi…' : 'Envoyer'; resolve(go); };
+        const show = () => { b.textContent = `Part dans ${left} s`; };
+        const timer = setInterval(() => {
+          if (!el.isConnected || !el.getClientRects().length) return end(false);
+          if (--left <= 0) return end(true);
+          show();
+        }, LIMITS.tick);
+        stop.addEventListener('click', () => end(false));
+        show();
+      });
+    }
+    async function sendMail(it, el, b) {
+      const body = { id: it.a.id, to: val(el, 'to'), cc: val(el, 'cc'), subject: val(el, 'subject'), body: val(el, 'body'), confirmUnknown: Boolean(el.querySelector('[name="known"]')?.checked) };
+      if (!await countdown(el, b)) return false;
+      try {
+        const r = await tell(() => h.post('/api/actions/send', body));
+        return done(it, `Mail envoyé à ${r.to}`, 'Envoyé');
+      } catch (e) {
+        b.textContent = 'Réessayer';
+        if (e.data?.unknown?.length) { el.querySelector('[data-unknown]')?.remove(); el.querySelector('.pv-head').insertAdjacentHTML('afterend', unknownBox(e.data.unknown)); b.textContent = 'Envoyer'; }
+        throw e;
+      }
+    }
+    const event = async (it, acct) => {
+      await tell(() => h.post('/api/actions/event', { id: it.a.id, accountId: acct }));
+      const line = { event: 'Ajouté', event_update: 'Modifié', event_delete: 'Supprimé' }[it.a.type];
+      return done(it, `« ${it.label} » : ${{ event: 'dans ton agenda', event_update: 'modifié', event_delete: 'supprimé de ton agenda' }[it.a.type]}`, line);
+    };
+    async function run(it, { el, button }) {
+      const b = button || el.querySelector('[data-main]');
+      if (it.c) {
+        const inputs = [...el.querySelectorAll('.pv-edit input')];
+        // tout ou rien : un début changé part avec sa fin, telles qu'elles sont montrées
+        const changes = !el.querySelector('.pv-edit').hidden || inputs.some((i) => i.value !== i.defaultValue) ? Object.fromEntries(inputs.map((i) => [i.name, i.value])) : {};
+        const w = it.writable[Number(val(el, 'calendar'))];
+        const { done: d } = await tell(() => h.post('/api/mail-actions/accept', { id: it.c.id, changes, ...(w ? { accountId: w.account, calendarId: w.id } : {}) }));
+        return done(it, d.label, 'Ajouté', d.undo && (async () => { await tell(() => h.post('/api/mail-actions/undo', { id: d.id })); h.onDone?.(it, null); h.reload?.(); }));
+      }
+      if (it.s) {
+        const fact = val(el, 'fact')?.trim();
+        const r = await tell(() => h.post('/api/profile/accept', { id: it.s.id, fact: fact && fact !== it.s.fact ? fact : undefined }));
+        h.changed?.('profile', r);
+        const said = r.removed ? 'Ligne retirée de ton profil' : r.status === 'gardé' ? 'Gardée : l\'autre ligne qui le disait n\'est plus là' : r.status === 'introuvable' ? 'Cette ligne n\'est plus dans ton profil'
+          : r.added ? `Ajouté à ton profil (${r.section})` : 'Déjà dans ton profil';
+        return done(it, said, r.removed ? 'Retirée' : 'Ajouté');
+      }
+      const a = it.a;
+      if (a.type === 'mail') return sendMail(it, el, b);
+      if (a.type === 'mail_tidy') {
+        const only = [...el.querySelectorAll('[data-mid]:checked')].map((i) => i.dataset.mid);
+        const r = await tell(() => h.post('/api/actions/tidy', { id: a.id, only }));
+        return done(it, `${TIDY[a.op]} : ${r.done} mail${r.done > 1 ? 's' : ''}`, 'Fait');
+      }
+      if (a.type === 'note') {
+        const r = await tell(() => h.post('/api/actions/note', { id: a.id, title: val(el, 'title'), folder: val(el, 'folder'), body: val(el, 'body') }));
+        h.changed?.('note', r);
+        return done(it, `Note « ${r.id.split('/').pop()} » enregistrée${r.renamed ? ' (ce nom était déjà pris)' : ''}`, 'Enregistrée');
+      }
+      return event(it, b.dataset.acct);
+    }
+    async function skip(it) {
+      const [path, id] = it.c ? ['/api/mail-actions/dismiss', it.c.id] : it.s ? ['/api/profile/dismiss', it.s.id] : ['/api/actions/dismiss', it.a.id];
+      await tell(() => h.post(path, { id }));
+      return done(it, it.s?.remove ? 'Gardée dans ton profil' : `« ${it.label} » : ignoré`, it.s?.remove ? 'Gardée' : 'Ignoré');
+    }
+    const acts = {
+      cal: (it, { button }) => event(it, button.dataset.acct),
+      draft: async (it, { el }) => {
+        const r = await tell(() => h.post('/api/actions/draft', { id: it.a.id, to: val(el, 'to'), cc: val(el, 'cc'), subject: val(el, 'subject'), body: val(el, 'body') }));
+        return done(it, `Brouillon enregistré dans « ${r.box} », il t'attend dans ta boîte mail`, 'Brouillon');
+      },
+    };
+    const p = root.CortexPile.mount(box, { key: (it) => it.key, card: (it) => cardHtml(it, { chat: Boolean(h.openChat) }), main: run, skip, acts, hint: h.hint, empty: h.empty, onShow: (it) => { now = it; h.onShow?.(it); } });
+
+    const note = (el, text) => { const x = el.querySelector('[data-pile-say]'); x.setAttribute('role', 'status'); x.textContent = text; };
+    async function ics(a) {
+      const r = await h.get('/api/actions/ics?id=' + encodeURIComponent(a.id));
+      const link = root.document.createElement('a');
+      link.href = URL.createObjectURL(new Blob([r.ics], { type: 'text/calendar' }));
+      link.download = (r.name || 'evenement').replace(/[\\/:*?"<>|]/g, '').slice(0, 60) + '.ics';
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 5000);
+    }
+    box.addEventListener('submit', (e) => e.preventDefault()); // rien ne part par Entrée
+    box.addEventListener('click', async (e) => {
+      const b = e.target.closest('[data-pv]');
+      if (!b || !now) return;
+      const el = b.closest('.pv-card');
+      if (b.dataset.pv === 'edit') {
+        const on = b.getAttribute('aria-expanded') !== 'true';
+        b.setAttribute('aria-expanded', String(on));
+        b.textContent = on ? 'Refermer' : 'Modifier';
+        el.querySelector('.pv-edit').hidden = !on;
+        const view = el.querySelector('[data-view]');
+        if (view) { view.hidden = on; view.textContent = val(el, 'body'); }
+        if (on) (el.querySelector(now.a?.type === 'mail' ? '[name="body"]' : '.pv-edit input')).focus();
+        return;
+      }
+      try {
+        if (b.dataset.pv === 'chat') return h.openChat(now.a);
+        if (b.dataset.pv === 'ics') return await ics(now.a);
+        await navigator.clipboard.writeText(now.a.type === 'note' ? val(el, 'body') : `À : ${val(el, 'to')}\nObjet : ${val(el, 'subject')}\n\n${val(el, 'body')}`);
+        note(el, 'Copié');
+      } catch (err) { note(el, h.say(err)); }
+    });
+    box.addEventListener('input', (e) => {
+      const el = e.target.closest('.pv-card');
+      if (!el) return;
+      const b = el.querySelector('[data-main]');
+      const n = e.target.name;
+      if (n === 'known' && b) b.disabled = !e.target.checked;
+      if (now?.a?.type !== 'mail') { if (now?.a?.type === 'mail_tidy' && b) b.disabled = !el.querySelector('[data-mid]:checked'); return; }
+      const shown = el.querySelector(`[data-show="${n}"]`);
+      if (shown) shown.textContent = e.target.value;
+      if (n === 'subject') el.querySelector('.pv-name').textContent = e.target.value || 'Sans objet';
+      // l'adresse a changé : ce qui était coché valait pour l'autre ; le serveur dira si celle-ci est nouvelle
+      if ((n === 'to' || n === 'cc') && el.querySelector('[data-unknown]')) { el.querySelector('[data-unknown]').remove(); if (b) b.disabled = false; }
+    });
+    return p;
+  }
+
+  const api = { items, cardHtml, pile, GROUPS, LIMITS };
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  else root.CortexPending = api;
+})(typeof window !== 'undefined' ? window : globalThis);

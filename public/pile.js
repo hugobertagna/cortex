@@ -2,9 +2,11 @@
 // quand celle-ci est traitée. Un clic = une carte : aucun « tout envoyer », et le focus revient sur la carte, jamais sur le
 // bouton de la suivante (Entrée deux fois de suite n'en envoie pas deux). Styles : public/css/components.css.
 //
-//   CortexPile.mount(box, { items, key, card(item), main(item), skip(item), empty }) → { set(items), next(), prev() }
+//   CortexPile.mount(box, { items, key, card(item), main(item, at), skip(item, at), acts, empty }) → { set(items), next(), prev() }
 //     key(item) → son nom, stable ; card(item) → le contenu de la carte, HTML déjà échappé par l'appelant ou élément ;
 //     ses boutons : data-main et data-skip ; data-pile-say : la place des erreurs (sinon en bas de la carte) ;
+//     acts : { nom: fn(item, at) }, d'autres boutons [data-pile-act="nom"] qui font partir la carte (« C'est la même »,
+//     « Brouillon ») ; at = { el: la carte, button: le bouton cliqué, s'il y en a un } ;
 //     main et skip rendent (ou promettent) ce qui est dit de la carte partie (« Boulanger : ajoutée »), ou
 //     { said, undo } pour offrir « Annuler », ou false : la carte reste. Un échec reste sur la carte, avec sa raison ;
 //     empty : HTML (échappé) montré quand il n'y a plus rien, ou fonction qui le rend ; hint : la phrase du haut au
@@ -15,12 +17,13 @@
   const { icon } = root.CortexIcons;
   const LEAVE = 320; // c-gok, public/css/components.css
 
-  function mount(box, { items = [], key = (x) => x.id, card, main, skip = null, empty = '', hint = '', onShow = () => {} }) {
+  function mount(box, { items = [], key = (x) => x.id, card, main, skip = null, acts = {}, empty = '', hint = '', onShow = () => {} }) {
     const doc = box.ownerDocument;
     let list = [];
     let at = 0;
     let busy = false;
     let undo = null;
+    let want = null; // the card asked for while another one leaves
     let said = hint;
     let touched = false; // something typed in this card: a refresh does not erase it
     let shown = null; // { key, json }
@@ -44,7 +47,7 @@
       $('[data-undo]').hidden = !undo;
       // not disabled: the focus would be lost at the last card
       for (const [s, off] of [['[data-prev]', at <= 0], ['[data-next]', at >= list.length - 1]]) { $(s).setAttribute('aria-disabled', String(off)); $(s).hidden = !list.length; }
-      pos.hidden = !list.length && !said && !undo;
+      pos.hidden = !list.length && (!said || said === hint) && !undo;
       pile.querySelector('.under').hidden = at >= list.length - 1;
     }
     // come: from = the card had the focus, the new one takes it
@@ -54,7 +57,7 @@
       none.hidden = Boolean(it);
       none.innerHTML = it ? '' : (typeof empty === 'function' ? empty() : empty);
       head();
-      if (!it) { shown = null; if (focus) { none.tabIndex = -1; none.focus(); } onShow(null); return; }
+      if (!it) { shown = null; el.replaceChildren(); if (focus) { none.tabIndex = -1; none.focus(); } onShow(null); return; }
       const fresh = el.cloneNode(false);
       fresh.className = `c-card${come && !calm() ? ' c-come' : ''}`;
       fresh.removeAttribute('aria-busy');
@@ -82,18 +85,18 @@
       p.innerHTML = `<div class="c-say bad">${icon('warn')}<div class="c-grow"></div></div>`;
       p.querySelector('.c-grow').textContent = text;
     }
-    async function act(run, way) {
+    async function act(run, way, button = null) {
       const it = cur();
       if (busy || !it || !run) return;
       const mine = el;
-      busy = true;
+      busy = true; want = null;
       const had = box.contains(doc.activeElement);
-      const buttons = [...mine.querySelectorAll('[data-main], [data-skip]')].filter((b) => !b.disabled);
+      const buttons = [...mine.querySelectorAll('[data-main], [data-skip], [data-pile-act]')].filter((b) => !b.disabled);
       mine.setAttribute('aria-busy', 'true');
       for (const b of buttons) b.disabled = true;
       mine.querySelector('[data-pile-say]')?.replaceChildren();
       let out; let err = null;
-      try { out = await run(it); } catch (e) { err = e; }
+      try { out = await run(it, { el: mine, button }); } catch (e) { err = e; }
       if (err || out === false) {
         busy = false;
         mine.removeAttribute('aria-busy');
@@ -110,6 +113,8 @@
       if (i >= 0) list.splice(i, 1);
       at = Math.max(0, Math.min(i >= 0 ? i : at, list.length - 1));
       said = String(res.said || '');
+      const w = want === null ? -1 : list.findIndex((x) => String(key(x)) === want);
+      if (w >= 0) at = w;
       undo = typeof res.undo === 'function' ? { it, at: i, run: res.undo } : null;
       draw({ come: true, focus: had });
     }
@@ -144,8 +149,9 @@
     box.addEventListener('click', (e) => {
       const b = e.target.closest('button');
       if (!b) return;
-      if (b.matches('[data-main]')) act(main, 'c-go-ok');
-      else if (b.matches('[data-skip]')) act(skip, 'c-go-no');
+      if (b.matches('[data-main]')) act(main, 'c-go-ok', b);
+      else if (b.matches('[data-skip]')) act(skip, 'c-go-no', b);
+      else if (b.matches('[data-pile-act]')) act(acts[b.dataset.pileAct], 'c-go-ok', b);
       else if (b.matches('[data-prev]')) move(at - 1);
       else if (b.matches('[data-next]')) move(at + 1);
       else if (b.matches('[data-undo]')) back();
@@ -161,7 +167,7 @@
       set,
       next: () => move(at + 1),
       prev: () => move(at - 1),
-      go: (k) => move(list.findIndex((x) => String(key(x)) === String(k))),
+      go: (k) => (busy ? Boolean(want = String(k)) : move(list.findIndex((x) => String(key(x)) === String(k)))),
     };
   }
 

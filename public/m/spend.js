@@ -1,33 +1,109 @@
-// Cortex sur téléphone : les dépenses de la vue « Aujourd'hui » (Mes Dépenses, Tricount) et « Ajouter une dépense ».
+// Cortex sur téléphone : « À valider » (docs/refonte/DESIGN.md), une page ouverte depuis Aujourd'hui : dépenses, mails,
+// rendez-vous, notes et profil, une carte à la fois (public/spending-view.js, public/pending-view.js, public/pile.js) ;
+// et « Ajouter une dépense ». Rien ne part sans un toucher sur sa carte.
 'use strict';
-// ---------- Mes Dépenses : les cartes des dépenses des mails (public/spending-view.js, lib/routes/spending.js) ----------
-let daySpend = null;
-let spendAll = false;
-const SPEND_PHONE = 3;
-function spendHtml(d) {
-  daySpend = d && d.account?.connected ? d : null;
-  if (!daySpend || (!d.cards.length && !d.likely.length && !d.error)) return '';
-  const S = window.CortexSpending;
-  const shown = spendAll ? d.cards : d.cards.slice(0, SPEND_PHONE);
-  return `<h3>Dépenses à ajouter</h3>${d.error || d.account.error ? `<p class="dnote">${esc(d.error || d.account.error)}</p>` : ''}`
-    + `<div class="sp-list">${shown.map((c) => S.cardHtml(c, d, { phone: true })).join('')}</div>`
-    + (d.cards.length > shown.length ? `<button type="button" class="dmbtn" data-spall>Voir les ${d.cards.length - shown.length} autres</button>` : '')
-    + (d.likely.length ? `<details class="sp-likely"><summary>Probablement déjà dans Mes Dépenses (${d.likely.length})</summary><div class="sp-list">${d.likely.map((c) => S.cardHtml(c, d, { phone: true })).join('')}</div></details>` : '');
+const pendBox = $('#pendBox');
+const pend = { total: 0, kind: null, data: {}, errors: {}, seq: 0, piles: null, timer: 0 };
+// ---------- la ligne d'Aujourd'hui : elle se met à jour seule, et disparaît quand rien n'attend ----------
+function pendRow() { pendCount(); return `<div class="pendrow">${pendLine()}</div>`; }
+const pendLine = () => (pend.total ? `<button type="button" class="goline" data-pend aria-haspopup="dialog">${CortexIcons.icon('pile')}<span class="grow">À valider</span><span class="c-num">${pend.total}</span>${CortexIcons.icon('right')}</button>` : '');
+function pendTotal(n) {
+  pend.total = n;
+  const row = day.querySelector('.pendrow');
+  if (row && row.innerHTML !== pendLine()) row.innerHTML = pendLine();
 }
-// celles de Tricount : les mêmes cartes ; brancher un tricount se fait dans Réglages, Mails et agendas
-let dayTri = null;
-function tricountHtml(d) {
-  dayTri = d && d.account?.connected && d.lists.length ? d : null;
-  if (!dayTri) return '';
-  const S = window.CortexSpending;
-  const err = d.stopped?.message || d.error || d.lists.find((l) => l.error)?.error;
-  const cards = (list) => `<div class="sp-list">${list.map((c) => S.cardHtml(c, d, { phone: true })).join('')}</div>`;
-  const more = (title, list) => (list.length ? `<details class="sp-likely"><summary>${title} (${list.length})</summary>${cards(list)}</details>` : '');
-  const body = (err ? `<p class="dnote">${esc(err)}</p>` : '') + d.changes.map(S.changeHtml).join('') + (d.cards.length ? cards(d.cards) : '')
-    + more('Probablement déjà dans Mes Dépenses', d.likely) + more('Remboursements et montants à vérifier', d.apart);
-  return body && `<h3>Dépenses de Tricount</h3>${body}`;
+async function pendCount() { try { pendTotal((await getJson('/api/pending', { headers: { 'X-Cortex': '1' } })).total || 0); } catch { /* la ligne garde ce qu'elle disait */ } }
+const spendHtml = () => pendRow(); // appelée par loadDay (public/m/day.js)
+const tricountHtml = () => ''; // les dépenses de Tricount sont dans la même page
+
+// ---------- la page ----------
+const PEND_KINDS = { spend: 'Dépenses', ...window.CortexPending.GROUPS };
+function pendItems() {
+  const { mails, tri, cards, found, me } = pend.data;
+  const src = { mails: mails?.account?.connected ? mails : null, tri: tri?.account?.connected ? tri : null };
+  const rest = window.CortexPending.items({ actions: cards?.actions || [], found: found?.pending || [], writable: found?.writable || [], chosen: found?.chosen || null, profile: me?.suggestions || [] });
+  return { src, spend: window.CortexSpending.items(src), rest };
 }
-window.CortexSpending.wire(day, () => dayTri || daySpend || {}); // les deux listes portent les mêmes catégories et budgets
+function pendEmpty() {
+  const { spend, rest } = pendItems();
+  const left = Object.keys(PEND_KINDS).filter((k) => k !== pend.kind && (k === 'spend' ? spend : rest.filter((x) => x.group === k)).length);
+  if (!pend.ready) return '<div class="c-void"><p>Lecture…</p></div>';
+  if (left.length) return `<div class="c-void">${CortexIcons.icon('check')}<b>C'est tout pour ça</b><p>Il reste d'autres choses à valider.</p><button type="button" class="c-b main" data-pend-kind="${left[0]}">Voir la suite : ${esc(PEND_KINDS[left[0]])}</button></div>`;
+  if (Object.keys(pend.errors).length) return `<div class="c-void">${CortexIcons.icon('warn')}<b>Rien à montrer pour l'instant</b><p>Une liste ne se lit pas : la raison est en haut.</p></div>`;
+  return `<div class="c-void">${CortexIcons.icon('pile')}<b>Tout est rangé</b><p>Cortex relit tes mails tout seul. Ce qui attend ton accord arrive ici.</p>${pend.data.mails?.account?.connected ? '<button type="button" class="c-b main" data-pend-add>Ajouter une dépense</button>' : ''}</div>`;
+}
+function pendPiles() {
+  const top = () => { pendBox.querySelector('.scr').scrollTop = 0; };
+  const h = {
+    phone: true, post, get: (p) => getJson(p, { headers: { 'X-Cortex': '1' } }), say: (e) => said(e).message, hint: 'Rien ne part sans ton doigt', empty: pendEmpty,
+    onShow: top, onDone: () => { navigator.vibrate?.(18); }, reload: () => { clearTimeout(pend.timer); pend.timer = setTimeout(pendLoad, 500); },
+  };
+  pend.piles = pend.piles || {
+    spend: window.CortexSpending.pile($('#spPile'), h),
+    rest: window.CortexPending.pile($('#pvPile'), {
+      ...h, changed() {},
+      async openChat(a) { pendClose(); if (!await openChat(a.chatId)) toast('Cette conversation n\'est plus gardée. Sa carte reste dans « À valider ».', 4000); },
+    }),
+  };
+  return pend.piles;
+}
+function pendDraw() {
+  const { src, spend, rest } = pendItems();
+  const n = (k) => (k === 'spend' ? spend : rest.filter((x) => x.group === k)).length;
+  const kinds = Object.keys(PEND_KINDS).filter(n);
+  // la sorte à l'écran reste, même vide : ce qu'on vient d'y faire est dit là, et s'annule là
+  if (!pend.kind || (!n(pend.kind) && !pend.touched)) pend.kind = kinds[0] || 'spend';
+  const chips = kinds.map((k) => `<button type="button" class="c-chip" data-pend-kind="${k}" aria-pressed="${k === pend.kind}">${esc(PEND_KINDS[k])} <span class="c-num">${n(k)}</span></button>`).join('');
+  if ($('#pendKinds').innerHTML !== chips) {
+    const had = document.activeElement?.closest('#pendKinds [data-pend-kind]')?.dataset.pendKind;
+    $('#pendKinds').innerHTML = chips;
+    if (had) $(`#pendKinds [data-pend-kind="${had}"]`)?.focus();
+  }
+  const errors = [...new Set(Object.values(pend.errors))];
+  const say = errors.map((t) => `<div class="c-say bad" role="alert">${CortexIcons.icon('warn')}<div class="c-grow">${esc(t)}<br><button type="button" class="c-b" data-pend-retry>Réessayer</button></div></div>`).join('');
+  if ($('#pendSay').innerHTML !== say) $('#pendSay').innerHTML = say;
+  $('#spPile').hidden = pend.kind !== 'spend';
+  $('#pvPile').hidden = pend.kind === 'spend';
+  const piles = pendPiles();
+  piles.spend.set(src);
+  piles.rest.set(rest.filter((x) => x.group === pend.kind));
+}
+async function pendLoad() {
+  pendCount();
+  if (pendBox.hidden) return;
+  const seq = ++pend.seq;
+  const read = async (k, url) => {
+    try { const r = await getJson(url, { headers: { 'X-Cortex': '1' } }); if (seq === pend.seq) { pend.data[k] = r; delete pend.errors[k]; } } catch (e) { if (seq === pend.seq && e.name !== 'AbortError') pend.errors[k] = said(e).message; }
+  };
+  await Promise.all([read('mails', '/api/spending'), read('tri', '/api/tricount'), read('cards', '/api/pending?cards=1'), read('found', '/api/mail-actions'), read('me', '/api/profile')]);
+  if (seq !== pend.seq) return;
+  // Mes Dépenses et Tricount répondent, mais disent ne pas pouvoir lire : la raison reste au-dessus des cartes
+  const { mails, tri } = pend.data;
+  const why = { mailsWhy: mails?.account?.connected && (mails.error || mails.account.error), triWhy: tri?.account?.connected && tri.lists?.length && (tri.stopped?.message || tri.error || tri.lists.find((l) => l.error)?.error) };
+  for (const [k, t] of Object.entries(why)) if (t) pend.errors[k] = t; else delete pend.errors[k];
+  pend.ready = true;
+  if (!pendBox.hidden) pendDraw();
+}
+function pendOpen() {
+  openPanel('pend', pendBox, pendClose);
+  pend.kind = null; pend.touched = false;
+  pendDraw();
+  pendLoad();
+}
+function pendClose() { closePanel('pend', pendBox); loadDay(); }
+// un événement du serveur (listen, public/m/review.js) : la ligne, et la page si elle est ouverte
+function pendChanged(ev) {
+  if (['actions', 'mail-actions', 'profile', 'spending', 'tricount'].includes(ev.type)) { clearTimeout(pend.timer); pend.timer = setTimeout(pendLoad, 500); }
+}
+$('#pendBack').addEventListener('click', () => pendClose());
+pendBox.addEventListener('click', (e) => {
+  const kind = e.target.closest('[data-pend-kind]');
+  const mail = e.target.closest('[data-note]');
+  if (e.target.closest('.pend-pile')) pend.touched = true;
+  if (kind) { pend.kind = kind.dataset.pendKind; pend.touched = true; pendDraw(); if (!kind.isConnected) $('#pendTitle').focus(); } else if (mail) openMail(mail.dataset.note);
+  else if (e.target.closest('[data-pend-add]')) spendOpen(); else if (e.target.closest('[data-pend-retry]')) pendLoad();
+});
+
 // « Ajouter une dépense » : tapée à la main, avec la photo du ticket (public/spend-add.js) ; une saisie pas partie reste
 const spendBox = $('#spendBox');
 let spendAdd = null;
@@ -36,48 +112,12 @@ function spendClose() { closePanel('spend', spendBox); }
 function spendOpen() {
   spendAdd = spendAdd || window.CortexSpendAdd.mount($('#spendBody'), {
     phone: true, get: (p) => getJson(p, { headers: { 'X-Cortex': '1' } }), post, say: (e) => said(e).message,
-    toast, shrink: shrinkPhoto, show: spendShow, close: spendClose, changed: () => { navigator.vibrate?.(18); loadDay(); },
+    toast, shrink: shrinkPhoto, show: spendShow, close: spendClose, changed: () => { navigator.vibrate?.(18); loadDay(); pendLoad(); },
   });
   spendShow();
   spendAdd.open();
 }
 $('#spendClose').addEventListener('click', spendClose);
-day.addEventListener('submit', async (e) => {
-  const form = e.target.closest('.sp-card');
-  if (!form) return;
-  e.preventDefault();
-  const btn = form.querySelector('[type=submit]');
-  btn.disabled = true;
-  const f = window.CortexSpending.fields(form);
-  try {
-    await post(form.dataset.spFrom === 'tricount' ? '/api/tricount/send' : '/api/spending/send', f);
-    toast(`« ${f.desc} » ajoutée à Mes Dépenses`, 3000);
-    navigator.vibrate?.(18);
-    document.activeElement?.blur();
-    loadDay();
-  } catch (err) {
-    btn.disabled = false;
-    toast(said(err).message, 5000);
-    if (err.data?.maybe?.length && form.isConnected) window.CortexSpending.showMaybe(form, err.data.maybe);
-  }
-});
-day.addEventListener('click', async (e) => {
-  if (e.target.closest('[data-spend-add]')) { spendOpen(); return; }
-  if (e.target.closest('[data-spall]')) { spendAll = true; loadDay(); return; }
-  const seen = e.target.closest('[data-sp-seen]');
-  const form = e.target.closest('.sp-card');
-  if (!form && !seen) return;
-  const key = seen ? seen.dataset.spSeen : form.dataset.sp;
-  const from = form?.dataset.spFrom === 'tricount' ? '/api/tricount/' : '/api/spending/';
-  const act = seen ? ['/api/tricount/seen', { key }, 'Vu'] : e.target.closest('[data-sp-ignore]') ? [from + 'ignore', { key }, 'Dépense ignorée']
-    : e.target.closest('[data-sp-same]') ? [from + 'same', { key, remoteId: e.target.closest('[data-sp-same]').dataset.spSame }, 'Notée comme déjà dans Mes Dépenses']
-      : e.target.closest('[data-sp-read]') ? ['/api/spending/read', { key }, null] : null;
-  if (!act) return;
-  e.target.closest('button').disabled = true;
-  try {
-    const r = await post(act[0], act[1]);
-    toast(act[2] || (r.amount == null ? 'Pas de montant trouvé dans le PDF : tape-le' : 'Montant lu dans le PDF'), 3000);
-  } catch (err) { toast(said(err).message, 5000); }
-  document.activeElement?.blur();
-  loadDay();
+day.addEventListener('click', (e) => {
+  if (e.target.closest('[data-spend-add]')) spendOpen(); else if (e.target.closest('[data-pend]')) pendOpen();
 });

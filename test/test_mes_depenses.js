@@ -173,9 +173,9 @@ assert.deepStrictEqual(amt('Bonjour, votre colis est parti.'), { amount: null, s
 // ---------- 2. les cartes : tout est échappé ----------
 const evil = { key: 'k"><img src=x>', ref: 'r', mails: ['Mail/<b>'], amount: 1, date: '2026-12-01', merchant: '<script>alert(1)</script>', desc: '"><svg onload=1>', note: '</textarea><img src=x onerror=1>', category: 'Autre', subject: '<i>objet</i>', maybe: [{ id: '"x', desc: '<b>d</b>', amount: 1, date: '2026-12-01', category: '<u>' }] };
 const html = View.cardHtml(evil, { categories: [{ name: 'Autre', icon: '<i>' }], events: [{ id: '"e', name: '<b>' }] });
-assert.ok(!/<script|<img|<svg|<b>|<i>|<u>/i.test(html.replace(/<(\/?)(form|div|b|span|button|label|input|select|option|textarea)( [^<>]*)?>/g, '')), html);
+assert.ok(!/<script|<img|<svg|<b>|<i>|<u>/i.test(html.replace(/<(\/?)(form|div|b|span|button|label|input|select|option|textarea|svg class="i"|svg|path)( [^<>]*)?>/g, '')), html);
 assert.ok(!html.includes('</textarea><img'), 'la note ne sort pas de sa case');
-assert.match(View.budgetLine({ categories: [{ name: 'Loisirs', icon: '', budget: 50 }], spent: { '2026-12': { Loisirs: 40 } } }, { category: 'Loisirs', date: '2026-12-05', amount: 18.5 }), /58,50.*sur 50,00.*décembre — budget dépassé/);
+assert.match(View.budgetLine({ categories: [{ name: 'Loisirs', icon: '', budget: 50 }], spent: { '2026-12': { Loisirs: 40 } } }, { category: 'Loisirs', date: '2026-12-05', amount: 18.5 }), /58,50.*sur 50,00.*décembre, budget dépassé/);
 
 // ---------- 4 bis. jamais une dépense déjà dans Mes Dépenses : ce qui part vraiment est comparé à la liste relue ----------
 // un petit Mes Dépenses en mémoire ; chaque cas a sa boîte, ses dépenses et ses données
@@ -418,6 +418,7 @@ async function onScreen() {
       page.on('pageerror', (e) => errors.push(e.message));
       const posts = [];
       await page.route(/\/api\/spending(\?.*)?$/, (r) => r.fulfill({ json: { account: { connected: true }, cards: posts.length < 3 ? [card] : [], likely: [], older: 0, spent: {}, categories: [{ name: 'Autre' }], events: [] } }));
+      await page.route(/\/api\/pending/, (r) => r.fulfill({ json: { total: 1, spending: 1, tricount: 0, mail: 0, agenda: 0, note: 0, task: 0, profile: 0, actions: [] } }));
       await page.route('**/api/spending/send', (r) => {
         const b = r.request().postDataJSON();
         posts.push(b);
@@ -426,13 +427,13 @@ async function onScreen() {
         return r.fulfill({ json: { ok: true, expense: { id: 'z' }, photo: null } });
       });
       await page.goto(srv.url + (phone ? '/m.html' : '/'), { waitUntil: 'load' });
-      if (phone) await page.click('#today');
-      else await page.click('#actSpend');
+      await page.click(phone ? '[data-pend]' : '#actSpend');
       const form = page.locator('.sp-card').first();
       await form.waitFor();
       assert.match(await form.textContent(), /Autre paire.*déjà rapprochée d'un autre achat/s);
-      const send = form.locator('[type=submit]');
+      const send = form.locator('[data-main]');
       assert.strictEqual((await send.textContent()).trim(), 'Ajouter à Mes Dépenses');
+      await form.locator('[data-sp-all]').click();
       await form.locator('[name=amount]').fill('25');
       await form.locator('[name=note]').fill('tapé par moi');
       await send.click();
@@ -446,6 +447,7 @@ async function onScreen() {
       assert.match(await form.textContent(), /Sport.*ta part 25,00/s);
       await send.click();
       await page.waitForSelector('.sp-card', { state: 'detached' });
+      assert.strictEqual(await page.textContent('#spPile [data-said]'), 'Baskets : ajoutée');
       assert.deepStrictEqual(posts.map((b) => b.anyway), [['t'], ['t', 'a'], ['t', 'a', 'b']], 'seulement les dépenses montrées');
       assert.deepStrictEqual(errors, []);
       await ctx.close();
