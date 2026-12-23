@@ -95,7 +95,7 @@ const ops = () => [
     await page.evaluate(async (p) => {
       const box = document.createElement('div');
       box.id = 'gpBox';
-      box.style.cssText = `position:fixed;inset:0;z-index:40;overflow:auto;background:var(--st-app);padding:${p ? '14px' : '16px 24px'}`;
+      box.style.cssText = `position:fixed;inset:0;z-index:40;overflow:auto;background:var(--st-app);padding:${p ? '0' : '16px 24px'}`;
       box.innerHTML = '<div id="gpHost"></div>';
       document.body.append(box);
       await (p ? mGroups : openGroups)(document.getElementById('gpHost'));
@@ -397,6 +397,15 @@ const ops = () => [
     assert.match(await text(), /2 reliés à tes Tricounts/);
     assert.strictEqual(await page.evaluate(() => window.piege), undefined);
     assert.deepStrictEqual(errors, [], who);
+    // ---- dans le vrai écran Argent : l'onglet, un groupe, et rien qui dépasse
+    await page.evaluate(() => document.getElementById('gpBox').remove());
+    const host = phone ? '#acGroups' : '#moGroups';
+    if (phone) { await page.click('#moneyTab'); await page.click('#acTabGroups'); } else { await page.evaluate(() => window.goScreen('spend')); await page.click('#moTabGroups'); }
+    await page.locator(`${host} .gp-row`).filter({ hasText: 'Voilier' }).click();
+    await page.locator(`${host} .gp-top`).waitFor();
+    assert.deepStrictEqual(await page.evaluate((h) => [...document.querySelectorAll(h + ' *')].filter((x) => { const r = x.getBoundingClientRect(); return r.width && r.right > document.documentElement.clientWidth + 1; }).map((x) => x.className), host), [], `${who}, dans l'écran Argent`);
+    if (process.env.CORTEX_SHOTS) { await page.waitForTimeout(200); await page.screenshot({ path: path.join(process.env.CORTEX_SHOTS, `17-ecran-argent-${who}.png`) }); }
+    if (phone) { await page.goBack(); await page.locator(`${host} .gp-rows`).first().waitFor(); }
     assert.deepStrictEqual(errors, [], who);
     await ctx.close();
   }

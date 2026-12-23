@@ -1,0 +1,459 @@
+// L'écran Argent, onglet « Mon compte » (public/app/account.js, public/spend-account.js) : toutes les opérations par jour et leur état,
+// les filtres, chercher, « Ajouter » depuis une ligne, la carte choisie, sa part et l'argent déjà reçu, un transfert entre ses
+// comptes, le mois et les deux autres onglets s'ils existent, banque verrouillée, Mes Dépenses injoignable, 200 opérations, clavier.
+// Fausse banque, faux Mes Dépenses, faux groupes : tout est inventé ; sauté sans Playwright. CORTEX_SHOTS : le dossier des captures.
+/* global document, innerWidth, window, goScreen -- dans page.evaluate, côté page */
+'use strict';
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+const env = require('./env');
+const [repo, scratch] = env.args;
+const base = fs.mkdtempSync(path.join(scratch, 'account-page-'));
+process.env.CORTEX_DATA_DIR = path.join(base, 'data');
+process.env.CORTEX_TRICOUNT_API = 'http://127.0.0.1:9'; // jamais le vrai
+const secrets = require(repo + '/lib/secrets');
+const { MasterKey } = require(repo + '/lib/master-key');
+const { dataDir } = require(repo + '/lib/items');
+const { MesDepenses } = require(repo + '/lib/mes-depenses');
+const { fakeApp, WRITE } = require('./fakes/mes-depenses');
+const { fakeBank, op } = require('./fakes/bank');
+
+const ymd = (ago) => { const d = new Date(Date.now() - ago * 864e5); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const plain = (t) => t.replace(/[\u00a0\u202f]/g, ' ');
+const bare = (ref, label, amount, ago) => ({ ref, label, amount, bookedOn: ymd(ago), paidOn: null });
+
+function world() {
+  const there = [op('TEPAL', 23.4, ymd(1), { ref: 't1' }), op('NAVIO', 41, ymd(3), { ref: 't2' }), op('TEPAL', 12.6, ymd(6), { ref: 't3' })];
+  return {
+    ops: [
+      op('LE COMPTOIR', 18, ymd(0), { ref: 'bar' }), op('ORLINE', 7.8, ymd(0), { ref: 'orline' }), ...there,
+      bare('lina', 'VIREMENT A MLE LINA DORVAL GITE DU PRINTEMPS', -212, 1), bare('save', 'VIREMENT DE LIVRET INVENTE', 212, 1), op('ZEPHYR', 12, ymd(2), { ref: 'zephyr' }),
+      op('KERBO', 9.9, ymd(2), { ref: 'k1' }), op('KERBO', 9.9, ymd(5), { ref: 'k2' }), // deux achats identiques, à trois jours
+      bare('out', 'VIREMENT A LIVRET INVENTE', -150, 4), bare('in', 'VIREMENT DE LIVRET INVENTE', 150, 4),
+      bare('pay', 'VIREMENT DE M. ARNO VESTRI PIZZAS', 14, 4), bare('sub', 'PRELEVEMENT DE TELEFIB REF : AB12', -15.5, 7),
+      { ref: 'evil', label: 'ACHAT CB <img src=x onerror="window.piege=1"> "\'', amount: -3.33, bookedOn: ymd(9), paidOn: ymd(9) },
+    ],
+    shops: [{ word: 'tepal', name: 'Tepal', category: 'Alimentation' }, { word: 'comptoir', name: 'Le Comptoir', category: 'Loisirs' }, { word: 'orline', name: 'Orline', category: 'Transport' }, { word: 'telefib', name: 'Telefib', category: 'Abonnements' }, { word: 'kerbo', name: 'Kerbo', category: 'Loisirs' }],
+    expenses: [...there.map((o, i) => ({ id: 'e' + i, desc: i === 1 ? 'Navio' : 'Tepal', note: '', amount: -o.amount, category: 'Alimentation', date: o.paidOn, myShare: null, sharedWith: '' })),
+      { id: 'E9', desc: 'Pizza avec Zoé', note: '', amount: 12, category: 'Loisirs', date: ymd(3), myShare: null, sharedWith: '' }],
+  };
+}
+// un groupe inventé : le gîte de Lina, à quatre
+const hint = (o) => (o.ref === 'lina' ? { id: 'g1', name: 'Gîte du printemps', people: 4, total: 212, myShare: 53, already: 0, why: 'Le motif du virement parle du gîte.' } : null);
+
+(async () => {
+  let pw = null;
+  let browser = null;
+  try { pw = require('playwright'); browser = await pw.chromium.launch(); } catch (e) {
+    if (process.env.CORTEX_TEST_BROWSER === '1') throw e;
+    console.log('mon compte : sauté (pas de Chromium) OK');
+    return;
+  }
+  const mk = new MasterKey({ dir: path.join(base, 'mk') });
+  await mk.unlock('mot de passe des essais');
+  secrets.useMasterKey(mk);
+  const vaultDir = path.join(base, 'notes');
+  fs.mkdirSync(vaultDir, { recursive: true });
+  const app = await fakeApp();
+  await new MesDepenses({ dir: dataDir(vaultDir) }).connect({ url: app.url, key: WRITE });
+  const bank = fakeBank([]);
+  const srv = await require(repo + '/server').startServer({ vaultDir, port: 0, log: () => {}, bank });
+  const at = `http://localhost:${srv.port}`;
+  const reset = async (more = {}) => {
+    const w = { ...world(), ...more };
+    Object.assign(bank, { state: 'ok', error: null, fail: null, list: w.ops });
+    Object.assign(srv.spending.state, { mails: {}, manual: {}, refused: {} });
+    Object.assign(app.db, { expenses: w.expenses, shops: w.shops, refs: {}, fail: null, bank: true, seen: [] });
+    srv.bankBox.state = { v: 1, ready: false, marks: {}, links: {}, early: {} };
+    srv.bankBox.hintFor = hint;
+    srv.bankBox._forget?.();
+    await srv.spending.list({ fresh: true });
+    await srv.bankBox.list({ fresh: true });
+  };
+  const errors = [];
+  const shots = process.env.CORTEX_SHOTS;
+  const snap = async (m, name) => { if (shots) { await m.waitForTimeout(250); await m.screenshot({ path: path.join(shots, `compte-${m.who}-${name}.png`) }); } };
+  async function open(scheme, { sisters = true, width = 1440, height = 900 } = {}) {
+    const ctx = await browser.newContext({ viewport: { width, height }, colorScheme: scheme, reducedMotion: 'reduce' });
+    await env.browserTrust(ctx, srv);
+    await ctx.addInitScript((s) => { localStorage.setItem('cortexTheme', s); }, scheme);
+    if (sisters) { // « Dépenses » et le mois, tels que leurs fichiers les donneront ; « Groupes » est le vrai
+      await ctx.addInitScript(() => {
+        window.calls = [];
+        window.CortexMoney = { monthHtml: (d) => `<div class="c-amount">${d.spent} €</div><p>dépensés sur ${d.planned} € prévus</p>` };
+        window.openMoney = (el, o) => { window.calls.push(['spend', o]); el.textContent = 'Mes dépenses de ' + (o.month || 'ce mois'); };
+      });
+      await ctx.route('**/api/money/month?*', (r) => r.fulfill({ json: { month: new URL(r.request().url()).searchParams.get('month'), spent: 321, planned: 700, categories: [], at: Date.now() } }));
+    }
+    const m = await ctx.newPage();
+    m.setDefaultTimeout(15000);
+    m.on('pageerror', (e) => errors.push(e.message));
+    m.who = `${scheme === 'light' ? 'clair' : 'sombre'}`;
+    await m.goto(at + '/', { waitUntil: 'load' });
+    await m.waitForFunction(async () => { const v = document.querySelector('#spendView'); if (v.classList.contains('hidden')) await goScreen('spend'); return !v.classList.contains('hidden') && document.querySelector('#spList :is([data-k], .c-void)'); }, null, { polling: 150 });
+    return m;
+  }
+
+  async function openPhone(scheme) {
+    const ctx = await browser.newContext({ ...pw.devices['iPhone 13'], deviceScaleFactor: 2, colorScheme: scheme, reducedMotion: 'reduce' });
+    await env.browserTrust(ctx, srv);
+    await ctx.addInitScript(() => {
+      window.CortexMoney = {};
+      window.mMoney = (el) => { el.textContent = 'Mes dépenses'; };
+    });
+    await ctx.route('**/api/money/month?*', (r) => r.fulfill({ json: { month: new URL(r.request().url()).searchParams.get('month'), spent: 321, planned: 700, categories: [], at: Date.now() } }));
+    const m = await ctx.newPage();
+    m.setDefaultTimeout(15000);
+    m.on('pageerror', (e) => errors.push(e.message));
+    m.who = `telephone-${scheme === 'light' ? 'clair' : 'sombre'}`;
+    await m.goto(at + '/m.html', { waitUntil: 'load' });
+    await m.click('#moneyTab');
+    await m.waitForSelector('#acList [data-k]');
+    return m;
+  }
+  const row = (m, ref) => m.locator(`#spList [data-k="b:${ref}"]`);
+  const line = async (m, ref) => plain(await row(m, ref).innerText()).replace(/\s+/g, ' ').slice(2);
+  const add = (m, ref) => m.locator(`#spList [data-ac-add="b:${ref}"]`);
+  const card = (m) => m.locator('#spPile .sp-card');
+  const text = async (m, sel = '#spPile .sp-card') => plain(await m.innerText(sel));
+  const tabs = async (m) => (await m.locator('#spendTabs [role=tab]').allInnerTexts()).map((x) => x.replace(/\s+/g, ' ').trim());
+  const until = (m, fn, arg) => m.waitForFunction(fn, arg);
+  const state = (m, ref, want) => until(m, ([r, w]) => document.querySelector(`#spList [data-k="b:${r}"]`)?.dataset.state === w, [ref, want]);
+  const fits = async (m, what) => {
+    const out = await m.evaluate(() => [...document.querySelectorAll('.topbar *, #spendView *')].filter((x) => { const r = x.getClientRects()[0]; return r && r.width > 1 && !x.closest('.c-sr') && (r.right > innerWidth + 1 || r.left < -1); }).map((x) => x.className || x.tagName).slice(0, 5));
+    assert.deepStrictEqual(out, [], `${m.who}, ${what} : rien ne sort de l'écran`);
+  };
+
+  try {
+    // ---------- tout le compte, par jour ----------
+    await reset();
+    let m = await open('light');
+    assert.strictEqual(await m.locator('#spList [data-k^="b:"]').count(), 15, 'toutes les opérations, pas seulement celles à ajouter');
+    assert.deepStrictEqual(await tabs(m), ['Tout', 'À ajouter 8', 'À comparer 2', 'Rentrées 3', 'Récurrentes']);
+    assert.match(await m.innerText('#spList .ac-dt >> nth=0'), /^[A-ZÉ][a-zé]+ \d+(er)? [a-zéû]+$/);
+    assert.match(await line(m, 't1'), /^Tepal .*Alimentation −23,40 €$/);
+    assert.strictEqual(await row(m, 't1').locator('small .i').count(), 1, 'déjà dedans : cochée');
+    assert.match(await line(m, 'lina'), /pour « Gîte du printemps »/);
+    assert.match(await line(m, 'in'), /^Virement de Livret Invente Même montant parti le même jour : un transfert \? \+150,00 €$/);
+    assert.strictEqual(await add(m, 'in').count(), 0, 'la question est posée une fois, sur le paiement');
+    assert.strictEqual(await m.evaluate(() => window.piege), undefined);
+    await fits(m, 'tout');
+    assert.ok(!/solde/i.test(await m.innerText('#spendView')));
+    assert.strictEqual(await m.getAttribute('#moneyOpen', 'href'), app.url);
+    await snap(m, '1-tout');
+
+    // ---------- « Ajouter » depuis la liste : d'un clic, sans quitter sa ligne ----------
+    let n = app.db.expenses.length;
+    await add(m, 'orline').click();
+    await add(m, 'bar').click(); // sans attendre la première : l'une après l'autre
+    await state(m, 'orline', 'there');
+    await state(m, 'bar', 'there');
+    assert.deepStrictEqual(app.db.expenses.slice(n).map((x) => [x.desc, x.amount, x.category]), [['Orline', 7.8, 'Transport'], ['Le Comptoir', 18, 'Loisirs']]);
+    assert.match(await line(m, 'orline'), /Transport −7,80 €$/);
+    assert.strictEqual(await add(m, 'orline').count(), 0);
+    // déjà rangée : ce qu'elle est devenue, à la place de la carte
+    await row(m, 'orline').click();
+    assert.match(await text(m, '#spSeen'), /−7,80 €\s+Orline[\s\S]*Dans tes dépenses\s+Catégorie : Transport\.\s+Voir dans Dépenses/);
+    await fits(m, 'déjà rangée');
+    await snap(m, '3-deja-rangee');
+    // deux achats identiques à trois jours : chacun son ajout, et le second dit qu'il y en a une autre
+    n = app.db.expenses.length;
+    await add(m, 'k1').click();
+    await state(m, 'k1', 'there');
+    await row(m, 'k2').click();
+    await until(m, () => document.querySelector('#spPile .sp-card')?.dataset.sp === 'k2');
+    await until(m, () => /Une autre de 9,90/.test(document.querySelector('#spPile .sp-proof')?.innerText.replace(/[\u00a0\u202f]/g, ' ') || ''));
+    assert.match(await text(m), /Pas encore dans tes dépenses, sans doute\s+Une autre de 9,90 € : « Kerbo », le .+\. Vérifié à \d+ h \d\d/);
+    await snap(m, '4-deux-identiques');
+    await card(m).locator('[data-main]').click();
+    await state(m, 'k2', 'there');
+    assert.strictEqual(app.db.expenses.length, n + 2, 'deux achats, deux dépenses');
+
+    // ---------- quelque chose à décider : le bouton ouvre la carte, rien ne part ----------
+    n = app.db.expenses.length;
+    await add(m, 'lina').click();
+    await until(m, () => document.querySelector('#spPile .sp-card')?.dataset.sp === 'lina');
+    let t = await text(m);
+    assert.match(t, /^Tu l'ajoutes à tes dépenses \?\s+212,00 €\s+Virement à Lina Dorval\s+Gite du printemps/);
+    assert.match(t, /Pas encore dans tes dépenses\s+Aucune autre de 212,00 €, vérifié à \d+ h \d\d/);
+    assert.match(t, /Pour le groupe « Gîte du printemps »\s+Le motif du virement parle du gîte\.\s+Total, à 4\s+212,00 €\s+Ta part\s+53,00 €/);
+    assert.match(t, /Ignorer\s+Ajouter en entier\s+Ajouter, ma part 53,00 €$/);
+    assert.match(t, /Le même jour, 212,00 € sont arrivés\.[\s\S]*Si c'est ton épargne, tu pourras ignorer cette rentrée/, 'un vrai achat payé avec son épargne : dit, jamais « ignorer les deux »');
+    assert.strictEqual(app.db.expenses.length, n);
+    await fits(m, 'groupe');
+    await snap(m, '2-groupe');
+    // « On t'a déjà remboursé ? » : payé moins reçu, calculé et montré avant l'envoi
+    await card(m).locator('[data-got=open]').click();
+    await card(m).locator('.bk-in', { hasText: 'Arno Vestri' }).locator('input').check();
+    await until(m, () => /ma part 198,00/.test(document.querySelector('#spPile .sp-acts').innerText.replace(/[\u00a0\u202f]/g, ' ')));
+    await card(m).locator('[data-got-typed]').fill('100');
+    await until(m, () => /ma part 98,00/.test(document.querySelector('#spPile .sp-acts').innerText.replace(/[\u00a0\u202f]/g, ' ')));
+    assert.strictEqual(await card(m).locator('[data-sp-mypart]').isVisible(), false, 'une seule part à la fois');
+    await fits(m, 'remboursé');
+    await snap(m, '5-deja-rembourse');
+    await card(m).locator('[data-got=close]').click();
+    assert.match(await text(m), /Ajouter en entier\s+Ajouter, ma part 53,00 €$/);
+    await card(m).locator('[data-sp-mypart]').click();
+    await state(m, 'lina', 'there');
+    let e = app.db.expenses.at(-1);
+    assert.deepStrictEqual([e.amount, e.myShare, e.sharedWith, e.category], [212, 53, 'Gîte du printemps', 'Loisirs']);
+    await until(m, () => /ta part 53,00/.test(document.querySelector('#spList [data-k="b:lina"]').innerText.replace(/[\u00a0\u202f]/g, ' ')));
+
+    // l'argent venu de l'épargne pour la payer : une question à lui seul
+    await add(m, 'save').click();
+    await until(m, () => document.querySelector('#spPile .sp-card')?.dataset.sp === 'save');
+    assert.match(await text(m), /^C'est ton épargne \?[\s\S]*Le même jour, 212,00 € sont partis[\s\S]*Oui, l'ignorer\s+Non, la noter$/);
+    await card(m).locator('[data-pile-act=both]').click();
+    await state(m, 'save', 'ignored');
+    await state(m, 'lina', 'there');
+
+    // ---------- le même montant entré et sorti le même jour : demandé ----------
+    await add(m, 'out').click();
+    await until(m, () => document.querySelector('#spPile .sp-card')?.dataset.sp === 'out');
+    t = await text(m);
+    assert.match(t, /^Juste un transfert entre tes comptes \?[\s\S]*Le même jour, 150,00 € sont arrivés\.[\s\S]*Oui, ignorer les deux\s+Non, l'ajouter$/);
+    await fits(m, 'transfert');
+    await snap(m, '6-transfert');
+    n = app.db.expenses.length;
+    await card(m).locator('[data-pile-act=both]').click();
+    await state(m, 'out', 'ignored');
+    await state(m, 'in', 'ignored');
+    await m.click('#spPile [data-undo]');
+    await state(m, 'out', 'new');
+    await state(m, 'in', 'new');
+    await row(m, 'out').click();
+    await until(m, () => document.querySelector('#spPile .sp-card')?.dataset.sp === 'out');
+    await card(m).locator('[data-pile-act=both]').click();
+    await state(m, 'in', 'ignored');
+    assert.strictEqual(app.db.expenses.length, n, 'rien n\'est parti');
+    // ignorée, puis remise
+    await row(m, 'in').click();
+    await m.click('#spSeen [data-ac-do=unignore]');
+    await state(m, 'in', 'new');
+
+    // ---------- à comparer ----------
+    await m.click('#spendTabs [data-sp-tab=compare]');
+    assert.deepStrictEqual(await m.locator('#spList [data-k]').evaluateAll((l) => l.map((x) => x.dataset.k)), ['b:zephyr', 'b:t2']);
+    await add(m, 'zephyr').click();
+    assert.match(await text(m), /^C'est la même dépense \?[\s\S]*Pizza avec Zoé/);
+    n = app.db.expenses.length;
+    await card(m).locator('[data-sp-same]').click();
+    await m.click('#spendTabs [data-sp-tab=all]');
+    await state(m, 'zephyr', 'there');
+    assert.strictEqual(app.db.expenses.length, n);
+
+    // ---------- supprimée dans Mes Dépenses : dit, et proposée de nouveau ----------
+    delete app.db.refs.orline;
+    app.db.expenses = app.db.expenses.filter((x) => x.desc !== 'Orline');
+    await m.click('#spScan');
+    await state(m, 'orline', 'gone');
+    await row(m, 'orline').click();
+    assert.match(await text(m, '#spSeen'), /Retirée de tes dépenses/);
+    await m.click('#spSeen [data-ac-do=again]');
+    await state(m, 'orline', 'new');
+    await until(m, () => document.querySelector('#spPile .sp-card')?.dataset.sp === 'orline' && !document.querySelector('#spPile').classList.contains('hidden'));
+
+    // ---------- chercher ----------
+    await m.keyboard.press('Control+p');
+    assert.strictEqual(await m.evaluate(() => document.activeElement.id), 'acFind');
+    await m.keyboard.type('kerbo');
+    assert.strictEqual(await m.locator('#spList [data-k]').count(), 2);
+    await m.fill('#acFind', '15,5');
+    assert.deepStrictEqual(await m.locator('#spList [data-k]').evaluateAll((l) => l.map((x) => x.dataset.k)), ['b:sub']);
+    await m.fill('#acFind', 'rien du tout');
+    assert.match(await m.innerText('#spList'), /Aucune opération pour « rien du tout »/);
+    await m.fill('#acFind', 'telefib');
+    await m.keyboard.press('Escape');
+    assert.strictEqual(await m.inputValue('#acFind'), '');
+    // le clavier : la case, puis la liste, puis « Ajouter » de la même ligne
+    await m.focus('#acFind');
+    await m.keyboard.press('ArrowDown');
+    await m.keyboard.press('Home');
+    const first = await m.evaluate(() => document.activeElement.dataset.k);
+    assert.ok(first, 'la première ligne');
+    await m.keyboard.press('ArrowDown');
+    assert.notStrictEqual(await m.evaluate(() => document.activeElement.dataset.k), first);
+    await m.evaluate(() => document.querySelector('#spList [data-k="b:sub"]').focus());
+    await m.keyboard.press('Enter');
+    await until(m, () => document.querySelector('#spPile .sp-card')?.dataset.sp === 'sub');
+    await m.evaluate(() => document.querySelector('#spList [data-k="b:sub"]').focus());
+    await m.keyboard.press('Tab');
+    assert.strictEqual(await m.evaluate(() => document.activeElement.dataset.acAdd), 'b:sub');
+    await m.keyboard.press('Enter');
+    await state(m, 'sub', 'there');
+    assert.strictEqual(await m.evaluate(() => document.activeElement.dataset.k), 'b:sub', 'le focus reste sur sa ligne');
+
+    // ---------- le mois, et les deux autres onglets ----------
+    assert.match(plain(await m.innerText('#acMonth')), /321 €\s+dépensés sur 700 € prévus/);
+    assert.strictEqual(await m.locator('#acMonth [aria-label="Mois suivant"]').isDisabled(), true);
+    await m.click('#acMonth [data-mo-open]');
+    assert.match(await m.innerText('#moSpend'), /^Mes dépenses de \d{4}-\d\d$/);
+    assert.strictEqual(await m.locator('#moAccount').isVisible() || await m.locator('#acFind').isVisible(), false);
+    await m.focus('#moTabSpend');
+    await m.keyboard.press('ArrowRight');
+    await m.locator('#moGroups .gp').getByRole('button', { name: 'Nouveau groupe' }).waitFor(); // le vrai onglet (public/app/groups.js)
+    await snap(m, 'groupes');
+    await m.keyboard.press('Home');
+    assert.strictEqual(await m.locator('#moAccount').isVisible(), true);
+    await m.context().close();
+
+    // ---------- fenêtres plus étroites, sombre ----------
+    await reset();
+    for (const [w, h] of [[1920, 1080], [1280, 720], [1000, 700]]) {
+      m = await open('dark', { width: w, height: h });
+      m.who += '-' + w;
+      await fits(m, 'largeur ' + w);
+      await snap(m, '1-tout');
+      await m.context().close();
+    }
+    // sans les deux autres onglets ni le mois : l'écran marche seul
+    m = await open('dark', { sisters: false });
+    m.who += '-seul';
+    assert.deepStrictEqual([await m.locator('#moTabGroups').isVisible(), await m.locator('#moTabSpend').isVisible(), await m.locator('#acMonth').isVisible()], [true, false, false]);
+    await snap(m, '1-tout');
+    await m.context().close();
+
+    // ---------- Mes Dépenses injoignable : « pas vérifié », jamais « pas encore dans tes dépenses » ----------
+    const { call } = srv.spending.client;
+    srv.spending.client.call = async () => { throw new Error('Mes Dépenses ne répond pas.'); };
+    srv.spending.rescan();
+    srv.bankBox._forget?.();
+    m = await open('light');
+    m.who += '-muette';
+    await until(m, () => document.querySelector('#spList [data-k="b:bar"]')?.dataset.state === 'unchecked');
+    t = await m.innerText('#spendView');
+    assert.match(t, /Pas vérifié/);
+    assert.ok(!/Pas encore dans tes dépenses|Aucune autre/.test(t));
+    assert.strictEqual(await m.locator('#spList .ac-add').count(), 0, 'rien à ajouter sans avoir vérifié');
+    await row(m, 'bar').click();
+    assert.match(await text(m, '#spSeen'), /Pas vérifié[\s\S]*Réessayer/);
+    await snap(m, '1-tout');
+    srv.spending.client.call = call;
+    await m.click('#spSeen [data-sp-do=retry]');
+    await state(m, 'bar', 'new');
+    await m.context().close();
+
+    // ---------- banque verrouillée ----------
+    Object.assign(bank, { state: 'locked', fail: 'La banque est verrouillée.' });
+    srv.bankBox._forget?.();
+    m = await open('light');
+    m.who += '-verrouillee';
+    await m.getByText('Ta banque est verrouillée').waitFor();
+    assert.strictEqual(await m.locator('#spList [data-k^="b:"]').count(), 0);
+    await snap(m, '1-tout');
+    await m.context().close();
+
+    // ---------- le téléphone ----------
+    for (const scheme of ['light', 'dark']) {
+      await reset();
+      bank.fail = null; bank.state = 'ok';
+      m = await openPhone(scheme);
+      const line2 = (ref) => m.locator(`#acList [data-k="b:${ref}"]`);
+      const add2 = (ref) => m.locator(`#acList [data-ac-add="b:${ref}"]`);
+      const is = (ref, want) => until(m, ([r, w]) => document.querySelector(`#acList [data-k="b:${r}"]`)?.dataset.state === w, [ref, want]);
+      const shows = (ref) => until(m, (r) => !document.querySelector('#pendBox').hidden && document.querySelector('#spPile .sp-card')?.dataset.sp === r, ref);
+      const big = async (what) => {
+        assert.strictEqual(await m.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `${m.who}, ${what} : rien ne déborde`);
+        assert.deepStrictEqual(await m.evaluate(() => [...document.querySelectorAll('#account button, #top button, #tabs button, #acSheet button, #acSheet a, #pendBox button')].filter((x) => { const r = x.getClientRects()[0]; return r && r.width > 1 && (r.height < 43.5 || r.right > innerWidth + 1); }).map((x) => x.textContent.trim() || x.id)), [], `${m.who}, ${what} : 44 px, dans l'écran`);
+      };
+      assert.deepStrictEqual(await m.$$eval('#tabs button', (l) => l.map((b) => b.textContent.trim())), ['Aujourd\'hui', 'Mails', 'Argent', 'Notes', 'Assistant']);
+      assert.strictEqual(await m.getAttribute('#moneyTab', 'aria-current'), 'page');
+      assert.match(plain(await m.innerText('#acHead')), /^Dépensé en [a-zéû]+\s+321,00 €\s+8 à ajouter$/);
+      assert.strictEqual(await m.locator('#acList [data-k]').count(), 15);
+      await big('tout');
+      await snap(m, '1-tout');
+      // d'un toucher, sans quitter la liste
+      let k = app.db.expenses.length;
+      await add2('orline').click();
+      await add2('bar').click();
+      await is('orline', 'there');
+      await is('bar', 'there');
+      assert.strictEqual(app.db.expenses.length, k + 2);
+      assert.strictEqual(await m.isVisible('#pendBox'), false);
+      // à décider : la carte par-dessus, et Retour ramène à la liste
+      await add2('lina').click();
+      await shows('lina');
+      assert.match(plain(await m.innerText('#spPile .sp-card')), /^Tu l'ajoutes à tes dépenses \?\s+212,00 €[\s\S]*Pour le groupe « Gîte du printemps »/);
+      await big('groupe');
+      await snap(m, '2-groupe');
+      await m.goBack();
+      await until(m, () => document.querySelector('#pendBox').hidden);
+      assert.strictEqual(await m.isVisible('#account'), true);
+      await line2('lina').click();
+      await shows('lina');
+      await m.click('#spPile [data-sp-mypart]');
+      await until(m, () => /Lina Dorval : ajoutée/.test(document.querySelector('#spPile [data-said]').textContent));
+      await m.click('#pendBack');
+      await is('lina', 'there');
+      assert.strictEqual(app.db.expenses.at(-1).myShare, 53);
+      // déjà rangée : une feuille
+      await line2('orline').click();
+      await m.waitForSelector('#acSheet:not([hidden])');
+      assert.match(plain(await m.innerText('#acSheetIn')), /Dans tes dépenses\s+Catégorie : Transport/);
+      await big('déjà rangée');
+      await snap(m, '3-deja-rangee');
+      await m.keyboard.press('Escape');
+      await until(m, () => document.querySelector('#acSheet').hidden);
+      // « N à ajouter » ne garde qu'elles ; « Envoyer plusieurs » est là
+      await m.click('#acHead [data-ac-show]');
+      assert.deepStrictEqual(await m.locator('#acList [data-k]').evaluateAll((l) => l.map((x) => x.dataset.k).sort()), ['b:evil', 'b:k1', 'b:k2', 'b:out', 'b:sub']);
+      await big('à ajouter');
+      await snap(m, '4-a-ajouter');
+      await m.click('#acList [data-ac-many]');
+      await m.waitForSelector('#batchBox:not([hidden]) .sb-row');
+      await m.click('#batchBack');
+      await m.click('#acHead [data-ac-show]');
+      // chercher
+      await m.click('#find');
+      await m.fill('#acFind', 'kerbo');
+      assert.strictEqual(await m.locator('#acList [data-k]').count(), 2);
+      await m.click('#acFindX');
+      assert.strictEqual(await m.locator('#acList [data-k]').count(), 15);
+      // les deux autres onglets
+      await m.click('#acTabGroups');
+      await m.locator('#acGroups .gp').getByRole('button', { name: 'Nouveau groupe' }).waitFor();
+      await snap(m, 'groupes');
+      await m.click('#acTabMine');
+      // ＋ reste à portée, dans l'en-tête
+      await m.click('#plus');
+      await m.waitForSelector('#addBox:not([hidden])');
+      await m.click('#addClose');
+      // Mes Dépenses muette
+      srv.spending.client.call = async () => { throw new Error('Mes Dépenses ne répond pas.'); };
+      srv.spending.rescan();
+      srv.bankBox._forget();
+      await m.click('#today');
+      await m.click('#moneyTab');
+      await is('k1', 'unchecked');
+      assert.ok(!/Pas encore dans tes dépenses|Aucune autre/.test(await m.innerText('#account')));
+      await snap(m, '5-pas-verifie');
+      srv.spending.client.call = call;
+      await m.click('#acSay [data-pend-retry]');
+      await is('k1', 'new');
+      // la banque verrouillée
+      Object.assign(bank, { state: 'locked', fail: 'La banque est verrouillée.' });
+      srv.bankBox._forget();
+      await m.click('#today');
+      await m.click('#moneyTab');
+      await m.locator('#acList').getByText('Ta banque est verrouillée').waitFor();
+      await snap(m, '6-verrouillee');
+      Object.assign(bank, { state: 'ok', fail: null });
+      await m.context().close();
+    }
+
+    // ---------- 200 opérations, 3 000 dépenses : sans attendre ----------
+    const many = Array.from({ length: 200 }, (_, i) => op(['TEPAL', 'KERBO', 'ORLINE', 'NAVIO'][i % 4], 5 + i / 10, ymd(i % 60), { ref: 'm' + i }));
+    await reset({ ops: many, expenses: Array.from({ length: 3000 }, (_, i) => ({ id: 'x' + i, desc: 'Vieux', note: '', amount: 500 + i / 100, category: 'Autre', date: ymd(100 + i % 300), myShare: null, sharedWith: '' })) });
+    m = await open('light');
+    m.who += '-200';
+    await until(m, () => document.querySelectorAll('#spList [data-k]').length === 200);
+    const ms = await m.evaluate(() => { const rows = document.querySelectorAll('#spList [data-k]'); const t0 = performance.now(); for (let i = 0; i < 10; i++) { rows[i * 15].isConnected ? rows[i * 15].click() : document.querySelectorAll('#spList [data-k]')[i * 15].click(); void document.body.offsetHeight; } return (performance.now() - t0) / 10; });
+    console.log(`   200 opérations : ${Math.round(ms)} ms par clic`);
+    assert.ok(ms < 150, `un clic sur une ligne : ${Math.round(ms)} ms`);
+    await snap(m, '1-tout');
+    await m.context().close();
+    assert.deepStrictEqual(errors, []);
+    console.log('mon compte : OK');
+  } finally { await browser.close(); srv.close(); srv.server.closeAllConnections?.(); app.server.close(); app.server.closeAllConnections(); }
+})().catch((e) => { console.error(e); process.exitCode = 1; }).finally(() => setTimeout(() => process.exit(), 1500).unref());

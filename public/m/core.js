@@ -75,7 +75,7 @@ const submit = (text) => (state.view === 'notes' ? (isLink(text) ? keepPage(text
 //   el : sa <section> ; tab : l'id de son onglet ; title : son titre, un texte ou () => HTML déjà échappé ;
 //   box : la case du bas, [exemple, son nom, le bouton, le micro], si l'écran en a une ; search() : la loupe ;
 //   open(args) : à chaque arrivée, args.from : l'écran quitté ; again() : l'onglet touché quand on y est déjà ; close() : enregistre ce qui attend
-const TABS = { day: 'today', mails: 'mailsTab', notes: 'notesBtn', chat: 'chatTab' };
+const TABS = { day: 'today', mails: 'mailsTab', account: 'moneyTab', notes: 'notesBtn', chat: 'chatTab' };
 const screens = new Map();
 const registerScreen = (name, screen) => { screens.set(name, { tab: TABS[name], ...screen }); };
 const onScreen = () => screens.get(state.view);
