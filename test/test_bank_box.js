@@ -217,12 +217,12 @@ async function mailAndDates() {
 async function names() {
   const pay = { ref: 'v1', label: 'VIREMENT A MLE LINA DORVAL COURSES DU WEEK END', amount: -27.4, bookedOn: ymd(2), paidOn: null };
   const known = { ref: 'v2', label: 'VIREMENT A MR OSCAR VELIN LOYER', amount: -300, bookedOn: ymd(3), paidOn: null };
-  const t = await setup({ ops: [pay, known, op('T C R V LYON', 2.1, ymd(4))], shops: [{ word: 'oscar', name: 'Loyer coloc', category: 'Autre' }] });
+  const t = await setup({ ops: [pay, known, op('A B C D BREST', 2.1, ymd(4))], shops: [{ word: 'oscar', name: 'Loyer coloc', category: 'Autre' }] });
   const l = await t.box.list();
   const by = Object.fromEntries(l.cards.map((c) => [c.amount, c]));
   assert.deepStrictEqual([by[27.4].merchant, by[27.4].desc, by[27.4].bank.memo, by[27.4].bank.label], ['Virement à Lina Dorval', 'Virement à Lina Dorval', 'Courses du week end', pay.label]);
   assert.deepStrictEqual([by[300].merchant, by[300].bank.memo], ['Loyer coloc', 'Loyer']);
-  assert.strictEqual(by[2.1].merchant, 'TCRV Lyon');
+  assert.strictEqual(by[2.1].merchant, 'ABCD Brest');
   assert.strictEqual(t.box.nameFor('v1'), 'Virement à Lina Dorval');
   t.stop();
 }

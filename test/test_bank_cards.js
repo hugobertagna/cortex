@@ -37,14 +37,14 @@ assert.strictEqual(nameOf(''), 'Opération de la banque');
   // une société n'a pas de prénom : son nom reste entier
   is('VIREMENT DE SARL DUPIN ET FILS', 'Virement de SARL Dupin et Fils');
   is('VIREMENT DE CAISSE DES ECOLES', 'Virement de Caisse des Ecoles');
-  is('VIREMENT DE CAF DU RHONE', 'Virement de CAF du Rhone');
+  is('VIREMENT DE CAF DU NORD', 'Virement de CAF du Nord');
   // un sigle écrit lettre par lettre
-  is('ACHAT CB T C R V LYON 19.01.26 CARTE NUMERO 123', 'TCRV Lyon');
+  is('ACHAT CB A B C D BREST 19.01.26 CARTE NUMERO 123', 'ABCD Brest');
   is('PRELEVEMENT DE M A V O REF : AB12', 'MAVO');
   is('ACHAT CB LE COMPTOIR 19.01.26 CARTE NUMERO 123', 'Le Comptoir');
   is('', 'Opération de la banque');
   // le croisement ne lit que le texte brut
-  assert(one(op('T C R V LYON', 23.47, '2026-01-19'), [buy('Tcrv', 23.47, '2026-01-19')]).sure);
+  assert(one(op('A B C D BREST', 23.47, '2026-01-19'), [buy('Abcd', 23.47, '2026-01-19')]).sure);
 }
 
 // ---------- relié tout seul ----------
