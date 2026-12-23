@@ -2,8 +2,8 @@
 'use strict';
 function fakeBank(list = [], { connected = true } = {}) {
   const bank = {
-    list, connected, error: null, fail: null, reads: 0,
-    status: () => ({ connected: bank.connected, ...(bank.error ? { error: bank.error } : {}) }),
+    list, state: connected ? 'ok' : 'unlinked', error: null, fail: null, reads: 0,
+    status: async () => ({ installed: bank.state !== 'absent', state: bank.state, until: null, lastRead: null, error: bank.error }),
     async operations() { bank.reads++; if (bank.fail) throw Object.assign(new Error(bank.fail), { status: 423 }); return bank.list.map((o) => ({ ...o })); },
   };
   return bank;
