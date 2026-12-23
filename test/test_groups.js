@@ -22,7 +22,9 @@ const eq = assert.deepStrictEqual;
 const sum = (o) => Object.values(o).reduce((n, v) => n + v, 0);
 // ---------- un monde inventé ----------
 const NAMES = ['Ana', 'Bilal', 'Chloé', 'Dov'];
-const group = (o = {}) => ({ id: 'g1', at: Date.parse('2026-05-01T10:00:00'), name: 'Bateau', start: null, end: null, people: [{ id: 'me', name: 'Toi', parts: 1 }, ...NAMES.map((name, i) => ({ id: 'p' + i, name, parts: 1 }))], costs: [], notes: [], lists: {}, who: {}, links: {}, said: {}, spent: {}, ...o });
+// qui est qui dans T1 et T2, déjà dit
+const WHO = Object.fromEntries(['T1', 'T2'].flatMap((t) => NAMES.map((n, i) => [`${t}:u${i}`, 'p' + i])));
+const group = (o = {}) => ({ id: 'g1', at: Date.parse('2026-05-01T10:00:00'), name: 'Bateau', start: null, end: null, people: [{ id: 'me', name: 'Toi', parts: 1 }, ...NAMES.map((name, i) => ({ id: 'p' + i, name, parts: 1 }))], costs: [], notes: [], lists: {}, who: WHO, links: {}, said: {}, spent: {}, ok: {}, ...o });
 const list = (id, title, entries, names = NAMES) => ({ id, title, currency: 'EUR', me: 'moi', members: [{ uuid: 'moi', name: 'Testeur' }, ...names.map((name, i) => ({ uuid: 'u' + i, name }))], error: null, readAt: 1, entries: entries.map((e) => ({ key: `${id}:${e.uuid}`, kind: 'expense', active: true, foreign: false, coherent: true, currency: 'EUR', local: null, category: '', ...e })) });
 const even = (amount, ids = ['moi', 'u0', 'u1', 'u2', 'u3']) => Object.fromEntries(ids.map((u) => [u, amount / ids.length]));
 const op = (ref, label, amount, day) => ({ ref, label, amount, bookedOn: day, paidOn: day });
@@ -73,7 +75,7 @@ function tricounts() {
     { uuid: 'd', date: '2026-07-03', desc: 'Taxi', amount: 12, currency: 'USD', foreign: true, payer: 'moi', shares: { moi: 12 } },
     { uuid: 'e', date: '2026-07-04', desc: 'Musée', amount: 20, foreign: true, payer: 'moi', shares: { moi: 10, u1: 10 } },
     { uuid: 'z', date: '2026-07-04', desc: 'Effacée', amount: 90, active: false, payer: 'moi', shares: { moi: 90 } },
-    { uuid: 'r', date: '2026-07-20', desc: 'Remboursement', kind: 'refund', amount: 33.33, payer: 'u1', shares: { moi: 33.33 } },
+    { uuid: 'r', date: '2026-07-20', desc: 'Remboursement', kind: 'refund', coherent: false, amount: 33.33, payer: 'u1', shares: { moi: 33.33 } },
   ], NAMES.slice(0, 2));
   const g = group({ people: group().people.slice(0, 3), lists: { T1: { all: true, keys: [] } }, who: { 'T1:u0': 'p0', 'T1:u1': 'p1' } });
   let v = compute(g, { lists: [trip] });
@@ -90,11 +92,20 @@ function tricounts() {
   eq(compute(g, { lists: [trip] }, [{ ...some, id: 'g2' }]).total, 10000);
   // le même nom ne suffit pas quand il y en a deux ; un membre inconnu est demandé
   const twins = list('T2', 'Tout', [{ uuid: 'a', date: '2026-07-01', desc: 'Resto', amount: 60, payer: 'moi', shares: { moi: 20, u0: 20, u1: 20 } }], ['Ana', 'Ana']);
-  v = compute(group({ lists: { T2: { all: true, keys: [] } } }), { lists: [twins] });
+  v = compute(group({ who: {}, lists: { T2: { all: true, keys: [] } } }), { lists: [twins] });
   eq(v.asks.filter((a) => a.kind === 'who').length, 2);
   eq(v.people.filter((p) => p.guest).length, 2, 'compté à son nom en attendant');
   v = compute(group({ lists: { T2: { all: true, keys: [] } }, who: { 'T2:u0': 'p0', 'T2:u1': 'none' } }), { lists: [twins] });
   eq([v.asks.length, rest(v, 'Ana')], [0, 2000]);
+  // le même prénom, une seule fois de chaque côté : proposé, jamais réuni sans réponse
+  const one = list('T2', 'Tout 🌊', [{ uuid: 'a', date: '2026-07-01', desc: 'Resto', amount: 60, payer: 'moi', shares: { moi: 20, u0: 20, u1: 20 } }], ['Ana', '🐟 Bilal']);
+  const vague = group({ who: {}, lists: { T2: { all: true, keys: [] } } });
+  v = compute(vague, { lists: [one] });
+  eq([v.asks.length, v.asks[0].kind, v.asks[0].choices[0].v, rest(v, 'Bilal'), v.people.filter((p) => p.guest).length], [2, 'who', 'p0', 0, 2]);
+  const both = { ...one, members: one.members.map((m) => ({ ...m, name: m.name.replace('🐟 ', '') })) };
+  v = compute(vague, { lists: [both] });
+  eq([v.asks.length, v.asks[0].kind, v.asks[0].note, v.asks[0].choices[0].does, v.holds], [1, 'whos', 'Ana, Bilal', [['who', 'T2:u0', 'p0'], ['who', 'T2:u1', 'p1']], false]);
+  eq(compute({ ...vague, said: { 'whos:T2': 'no' } }, { lists: [both] }).asks.map((a) => a.kind), ['who', 'who']);
   // un tricount débranché, ou « qui es-tu » pas encore dit : rien ne part
   eq(compute(g, {}).blind, true);
   eq(compute(g, { lists: [{ ...trip, me: null }] }).needMe.map((x) => [x.id, x.members.length]), [['T1', 3]]);
@@ -216,17 +227,45 @@ function hints() {
   const w = { lists: [], ops: null, expenses: [] };
   const solde = op('s', 'VIR LOUEUR DU LAC', -600, '2026-07-20');
   let h = hintOf(solde, [boat()], w);
-  eq([h.id, h.people, h.total, h.myShare, h.already], ['g1', 5, 1000, 200, 0]);
+  eq([h.id, h.people, h.total, h.myShare, h.already, h.part], ['g1', 5, 1000, 200, 0, 200]);
   assert.match(h.why, /1\s000\s€ en tout\. Ta part est 200\s€\./);
   h = hintOf(solde, [boat()], { ...w, expenses: [spend('E1', 'Acompte', 400, '2026-05-12', { myShare: 200, sharedWith: 'Bateau' })] });
-  eq([h.myShare, h.already], [0, 200], 'la part déjà comptée sur l\'acompte');
+  eq([h.part, h.already], [0, 200], 'la part déjà comptée sur l\'acompte');
   h = hintOf(solde, [boat()], { ...w, expenses: [spend('E1', 'Acompte', 400, '2026-05-12', { myShare: 80, sharedWith: 'Bateau' })] });
-  eq([h.myShare, h.already], [120, 80]);
+  eq([h.part, h.already], [120, 80]);
+  // un autre achat, payé par une amie : ma part du groupe est plus grande, pas celle de cette opération
+  h = hintOf(solde, [boat({ costs: [...boat().costs, { id: 'c2', label: 'Courses', total: 50000, by: 'p0' }] })], w);
+  eq([h.myShare, h.already, h.part], [300, 0, 200]);
+  eq(hintOf(solde, [boat({ settled: 1 })], w), null, 'un groupe réglé ne propose plus rien');
   eq(hintOf(op('x', 'ACHAT CB BOULANGERIE', -12, '2026-07-20'), [boat()], w), null);
   eq(hintOf(solde, [boat(), boat({ id: 'g2', name: 'Voile' })], w), null, 'deux groupes possibles : aucun');
   eq(hintOf(solde, [boat({ said: { 'op:s': 'no' } })], w), null, '« Non » vaut aussi pour la carte');
   h = hintOf(op('r', 'VIREMENT DE ANA', 200, '2026-07-21'), [boat()], w);
-  eq([h.myShare, h.refund], [0, { name: 'Ana', skip: true }]);
+  eq([h.part, h.refund], [0, { name: 'Ana', skip: true }]);
+}
+
+function word() {
+  const ok = (upTo, up = true) => ({ upTo, up, at: Date.parse('2026-08-01T10:00:00') });
+  const ops = [op('v1', 'VIREMENT DE ANA', 200, '2026-06-01'), op('v2', 'VIREMENT DE BILAL', 80, '2026-06-02')];
+  // « M'a remboursé » : réglé sans preuve, plus rien de cherché pour elle
+  let v = compute(boat({ ok: { p0: ok(20000) } }), { ops });
+  eq([rest(v, 'Ana'), v.people.find((p) => p.name === 'Ana').word, v.asks.map((a) => a.kind)], [0, 20000, ['back']]);
+  // la preuve arrive après : jamais compté en plus ; en partie : le reste est toujours dit
+  const back = (amount) => ({ id: 'r', kind: 'back', who: 'p0', amount, date: '2026-07-25' });
+  for (const n of [20000, 5000]) { v = compute(boat({ ok: { p0: ok(20000) }, notes: [...boat().notes, back(n)] }), {}); eq([rest(v, 'Ana'), v.people.find((p) => p.name === 'Ana').word], [0, 20000 - n]); }
+  // une nouvelle dépense s'ajoute : elle seule reste due ; un prix qui baisse ne fait pas « trop rendu »
+  const more = (total) => boat({ ok: { p0: ok(20000) }, costs: [{ ...boat().costs[0], total }] });
+  eq([rest(compute(more(150000), {}), 'Ana'), rest(compute(more(80000), {}), 'Ana')], [10000, 0]);
+  // ce que je dois, réglé par moi
+  const owe = (o) => compute(group({ costs: [{ id: 'c2', label: 'Courses', total: 5000, by: 'p0' }], ...o }), {});
+  eq([rest(owe({}), 'Ana'), rest(owe({ ok: { p0: ok(-1000, false) } }), 'Ana')], [-1000, 0]);
+  // tout le monde : plus une question, même si la banque ou un tricount a de quoi demander
+  const all = boat({ settled: 1, ok: Object.fromEntries(['p0', 'p1', 'p2', 'p3'].map((p) => [p, ok(20000)])), links: { 'b:parti': { back: 'p0' } } });
+  v = compute(all, { ops });
+  eq([v.crowd.map((p) => p.rest), v.asks, v.lost, v.blind, v.myShare], [[0, 0, 0, 0], [], [], false, 20000]);
+  // sans preuve, mais notée en rentrée d'argent en plus de ma part : toujours dit
+  const sent = [spend('E', 'Bateau', 400, '2026-05-12', { myShare: 200, sharedWith: 'Bateau' }), spend('R', 'Virement Ana', 200, '2026-07-26', { category: 'Revenus' })];
+  eq(compute(all, { expenses: sent }).budget.alerts.map((a) => [a.kind, a.amount]), [['twice', 20000]]);
 }
 
 function ideas() {
@@ -301,7 +340,7 @@ async function kept() {
   v = a.value.group;
   eq([v.budget.counted, v.budget.left, v.budget.todo.length, v.budget.alerts], [20000, 0, 0, []]);
   const h = await G.hintFor({ ref: 'ana', label: 'VIREMENT DE ANA', amount: 200, bookedOn: '2026-12-11', paidOn: null });
-  eq([h.myShare, h.refund.name, h.already], [0, 'Ana', 200]);
+  eq([h.part, h.refund.name, h.already], [0, 'Ana', 200]);
 
   // banque verrouillée : rien n'est perdu, rien ne part
   bank.fail = 'verrouillée';
@@ -335,7 +374,8 @@ async function kept() {
   eq((await G.lines(w.id, 'T1')).lines.map((l) => [l.key, l.taken]), [['T1:b', false], ['T1:a', true]]);
   // personnes : pas de retrait silencieux d'un remboursement
   await assert.rejects(G.save(id, { people: ['Bilal'] }), /déjà un remboursement/);
-  v = await G.one(id);
+  v = await G.answer(id, 'whos:T1', 'yes'); // les mêmes prénoms, dits d'un clic
+  eq(v.people.filter((p) => p.guest), []);
   v = await G.save(id, { name: 'Voilier', people: [{ id: 'me', parts: 1 }, ...v.people.map((p) => ({ id: p.id, name: p.name, parts: p.name === 'Dov' ? 2 : 1 }))] });
   eq([v.name, v.people.find((p) => p.name === 'Dov').due], ['Voilier', 33333 + 2000]);
   // un achat noté, payé par une amie : ma part, sans débit bancaire, reconnue après l'envoi
@@ -355,10 +395,47 @@ async function kept() {
   o = await G.create({ name: 'Radeau', people: ['Ana'], total: '300' });
   const raft = op('raft', 'ACHAT CB RADEAU SERVICE', -300, '2026-12-20');
   bank.list.push(raft);
-  eq([(await G.hintFor(raft)).id, (await G.hintFor(raft)).myShare], [o.id, 150]);
+  eq([(await G.hintFor(raft)).id, (await G.hintFor(raft)).part], [o.id, 150]);
+  eq((await G.hintFor({ ref: 'raft', name: 'Radeau', memo: '', label: raft.label, amount: 300, income: false, date: '2026-12-20' })).part, 150, 'la forme de lib/bank-box.js');
   eq([await G.accept(o.id, raft), await G.accept('inconnu', raft)], [true, false]);
   o = await G.one(o.id);
   eq([o.unpaid, o.pays[0].from, o.asks.filter((x) => x.kind === 'pay')], [0, 'bank', []]);
+
+  // un gros achat qui n'est dans aucun Tricount : choisi sur le compte, le Tricount en complément
+  bank.list.push(op('gite1', 'ACHAT CB GITE LIBELLE-SECRET', -500, '2026-11-02'), op('gite2', 'ACHAT CB GITE LIBELLE-SECRET', -700, '2026-12-05'));
+  eq((await G.debits({ q: 'gite' })).rows.map((x) => [x.ref, x.amount]), [['gite2', 70000], ['gite1', 50000]]);
+  eq((await G.debits({ q: '700' })).rows.map((x) => x.ref), ['gite2']);
+  lists.push(list('T7', '🏔️ Au long cours', [{ uuid: 'c', date: '2026-12-06', desc: 'Courses', amount: 60, payer: 'u0', shares: { moi: 20, u0: 20, u1: 20 } }], ['Ana', 'Zed']));
+  await assert.rejects(G.create({ name: 'Gîte', people: ['Ana'], total: '100', ops: ['gite1'] }), /plus que le prix/);
+  o = await G.create({ name: 'Gîte', people: ['Ana', 'Chloé'], ops: ['gite1'], lists: { T7: 'all' } });
+  eq([o.paid, o.total, o.count, o.asks.map((a) => a.kind)], [50000, 56000, 5, ['who']], 'Ana du Tricount : demandé');
+  o = await G.answer(o.id, o.asks[0].id, o.people.find((p) => p.name === 'Ana' && !p.guest).id);
+  eq([o.count, o.people.find((p) => p.name === 'Ana').rest], [4, 12500 - 2000]);
+  await assert.rejects(G.link(o.id, { ref: 'gite1' }), (e) => e.status === 409);
+  o = await G.link(o.id, { ref: 'gite2', cost: o.costs[0].id });
+  eq([o.paid, o.total, o.myShare, o.pays.length], [120000, 126000, 32000, 2]);
+  assert(!/LIBELLE-SECRET/i.test(await secrets.unprotect(fs.readFileSync(G.file, 'utf8'))), 'toujours aucun libellé');
+  // une personne prise dans un Tricount par son nom affiché : pas de question
+  const known = await G.create({ name: 'Cadeau', people: [{ name: 'Ana', who: 'T7:u0' }], total: '40', lists: { T7: 'some' } });
+  eq((await G.pick(known.id, 'T7', { keys: ['T7:c'] })).asks.filter((a) => /^who/.test(a.kind)), []);
+  await G.remove(known.id);
+  // « M'a remboursé », puis tout le monde ; chaque geste s'annule, « Rouvrir » le défait
+  const ana = o.people.find((p) => p.name === 'Ana').id;
+  o = await G.settle(o.id, { who: ana });
+  eq([o.people.find((p) => p.id === ana).rest, o.people.find((p) => p.id === ana).wordAt, o.closed], [0, '2026-12-23', null]);
+  await assert.rejects(G.settle(o.id, { who: ana }), (e) => e.status === 409);
+  const owed = o.owed;
+  o = await G.settle(o.id, { who: 'all' });
+  eq([o.owed, o.closed, o.asks, o.myShare, o.undo], [0, '2026-12-23', [], 32000, true]);
+  eq((await G.list()).groups.filter((x) => x.id === o.id).map((x) => [x.done, x.closed, x.asks, x.owed]), [[true, true, 0, 0]]);
+  eq((await G.undo(o.id)).owed, owed);
+  await G.settle(o.id, { who: 'all' });
+  o = await G.settle(o.id, { who: 'all', on: false });
+  eq([o.closed, o.owed, o.people.find((p) => p.id === ana).rest], [null, owed, 0], 'rouvert : ce qui a été dit une par une reste');
+  o = await G.settle(o.id, { who: ana, on: false });
+  assert(o.people.find((p) => p.id === ana).rest > 0);
+  o = await G.save(o.id, { archived: true });
+  eq([o.archived, (await G.list()).groups.find((x) => x.id === o.id).done], [true, true]);
 
   // supprimer, puis annuler
   await G.remove(id);
@@ -370,7 +447,7 @@ async function kept() {
 }
 
 (async () => {
-  shares(); deposit(); tricounts(); sameCost(); refunds(); budget(); hints(); ideas();
+  shares(); deposit(); tricounts(); sameCost(); refunds(); budget(); hints(); word(); ideas();
   assert.strictEqual(sendId({ id: 'g' }, 'n').length, 44);
   await kept();
   console.log('groupes : parts, acompte, doublons, budget, choix gardés OK');

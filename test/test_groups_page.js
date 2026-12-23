@@ -63,7 +63,8 @@ const ops = () => [
   const at = `http://localhost:${srv.port}`;
   const G = srv.groups;
   let lists = [];
-  Object.assign(G.tricount, { status: () => ({ lists: lists.map(({ entries, ...l }) => ({ ...l, count: entries.length })) }), entries: (id) => lists.find((l) => l.id === id).entries, refreshDue: async () => 0, choose: (id, me) => { lists.find((l) => l.id === id).me = me; return {}; } });
+  const reread = [];
+  Object.assign(G.tricount, { status: () => ({ lists: lists.map(({ entries, ...l }) => ({ ...l, count: entries.length })) }), entries: (id) => lists.find((l) => l.id === id).entries, refreshDue: async () => 0, refresh: async (id) => { reread.push(id); return {}; }, choose: (id, me) => { lists.find((l) => l.id === id).me = me; return {}; } });
   const reset = async () => {
     lists = world();
     Object.assign(bank, { state: 'ok', list: ops(), fail: null });
@@ -122,8 +123,8 @@ const ops = () => [
     await shot('1-tout-pret');
     await press('Créer ce groupe');
     t = await text();
-    assert.match(t, /Anniversaire de Farah[\s\S]*En tout\s*126 €[\s\S]*Ta part\s*42 €/);
-    assert.match(t, /Payé par les autres \(1\)/);
+    assert.match(t, /Anniversaire de Farah[\s\S]*126 € en tout[\s\S]*Tu as payé\s*36 €[\s\S]*Ta part\s*42 €[\s\S]*Tu dois\s*18 €/);
+    assert.match(t, /Ce que tu as payé[\s\S]*Qui t'a remboursé[\s\S]*Ce que tu dois[\s\S]*Payé par les autres \(1\)/, 'dans cet ordre');
     // une dépense de Mes Dépenses qui ressemble : demandé avant tout envoi, puis « C'est la même »
     app.db.expenses.push({ id: 'patis', desc: 'Gâteau', note: '', amount: 36, category: 'Alimentation', date: ymd(30), myShare: 12, sharedWith: 'Ana' });
     await press('Ajouter ma part');
@@ -158,9 +159,17 @@ const ops = () => [
     await fits('personnes');
     await press('Suivant');
     await page.keyboard.type('1500');
+    // l'achat peut n'être dans aucun Tricount : son paiement se choisit sur le compte, et se retire
+    assert.match(await text(), /PORT DE BRETAGNE|Port de Bretagne/i);
+    assert(!/Cafe/i.test(await text()), 'pas les petits achats');
+    await press(/Port de Bretagne/i);
+    assert.strictEqual(await $('.gp-debit[aria-pressed="true"]').count(), 1);
+    await fits('gros achat');
+    await shot('3b-gros-achat');
+    await press(/Port de Bretagne/i);
     await press('Créer le groupe');
     t = await text();
-    assert.match(t, /Voilier en Bretagne\s*à 6[\s\S]*1 500 €[\s\S]*Ta part\s*250 €[\s\S]*On te doit encore\s*1 250 €/);
+    assert.match(t, /Voilier en Bretagne\s*à 6[\s\S]*1 500 € en tout[\s\S]*Ta part\s*250 €[\s\S]*On te doit\s*1 250 €/);
 
     // ---- les remboursements trouvés dans l'autre Tricount et à la banque : une question pour tous
     assert.match(t, /Ces 3 remboursements ont le bon nom et le bon montant/);
@@ -168,9 +177,10 @@ const ops = () => [
     await shot('4-question');
     await press('Oui, tous');
     t = await text();
-    assert.match(t, /On te doit encore\s*500 €[\s\S]*3 sur 5/);
+    assert.match(t, /On te doit\s*500 €[\s\S]*3 sur 5/);
     assert.match(t, /Chloé\s*Virement reçu/);
-    assert.match(t, /Dov\s*Rien trouvé/);
+    assert.match(t, /Dov\s*Te doit sa part/);
+    assert(!/trouvé/.test(t), 'jamais « pas trouvé » : une preuve n\'est pas demandée');
 
     // ---- l'acompte, plus vieux que la banque : noté à la main, avec le mois seulement
     await press('Noter un paiement', 'summary');
@@ -185,7 +195,7 @@ const ops = () => [
     await pay.locator('[name="date"]').fill(m);
     await fits('saisie');
     await pay.locator('[type="submit"]').click();
-    await page.waitForFunction(() => /pas retrouvé/.test(document.getElementById('gpHost').innerText));
+    await page.waitForFunction(() => /Acompte, /.test(document.getElementById('gpHost').innerText));
     t = await text();
     assert.match(t, /900 € payés[\s\S]*C'est pour « Voilier en Bretagne »/);
     assert.match(t, /exactement ce qu'il restait à payer/);
@@ -193,7 +203,7 @@ const ops = () => [
     await $('.gp-ask .gp-yes').click();
     await $('.gp-ask').waitFor({ state: 'detached' });
     t = await text();
-    assert.match(t, /Acompte, Voilier en Bretagne\s*Noté par toi, pas retrouvé[\s\S]*Solde, Voilier en Bretagne\s*Sur ton compte/);
+    assert.match(t, /Acompte, Voilier en Bretagne\s*Noté par toi[\s\S]*Solde, Voilier en Bretagne\s*Sur ton compte/);
     assert.strictEqual(await page.evaluate(() => Math.max(...[...document.querySelectorAll('#gpHost .gp-tile')].map((x) => getComputedStyle(x).gridTemplateColumns.split(' ').length))), 1, 'une colonne par tuile');
     await shot('5-groupe');
     await fits('groupe réglé');
@@ -257,6 +267,51 @@ const ops = () => [
     await $('.gp-ls label').filter({ hasText: 'Cinéma' }).locator('input').check();
     await press('Enregistrer');
     assert.match(await text(), /Payé par les autres \(1\)/);
+    await press('Relire');
+    assert.deepStrictEqual(reread.splice(0), ['T1'], 'relu au clic');
+
+    // ---- « M'a remboursé », d'un clic et sans preuve ; puis tout le monde ; chacun s'annule
+    const rowOf = (n) => $('.gp-pr').filter({ hasText: n });
+    await rowOf('Dov').locator('.gp-ok-b').click();
+    await page.waitForFunction(() => /Tu l'as dit/.test(document.getElementById('gpHost').innerText));
+    assert.strictEqual(await rowOf('Dov').locator('.gp-ok-b').count(), 0);
+    await shot('11-m-a-rembourse');
+    await fits('remboursé');
+    await press('Annuler');
+    assert.strictEqual(await rowOf('Dov').locator('.gp-ok-b').count(), 1);
+    await press('Tout le monde m\'a remboursé');
+    t = await text();
+    assert.match(t, /Tout le monde t'a remboursé\s*Tu l'as dit le/);
+    assert(!/On te doit/.test(t) && !(await $('.gp-ask').count()), 'plus une question');
+    await shot('12-regle');
+    await fits('réglé');
+    await press('Voir le détail', 'summary');
+    await fits('réglé, détail');
+    await press('Groupes');
+    assert.match(await text(), /Réglés ou rangés \(1\)/);
+    assert(!(await $('.gp-row').filter({ hasText: 'Voilier' }).isVisible()), 'replié');
+    await shot('13-liste-reglee');
+    await fits('liste réglée');
+    await press('Réglés ou rangés', 'summary');
+    await $('.gp-row').filter({ hasText: 'Voilier' }).click();
+    await $('.gp-top').waitFor();
+    await press('Rouvrir');
+    assert.match(await text(), /On te doit/);
+
+    // ---- un autre achat, choisi sur le compte ; chercher ne perd pas la saisie
+    await press('Choisir sur mon compte');
+    await $('[name="find"]').fill('caf');
+    await page.waitForFunction(() => /cafe/i.test(document.querySelector('#gpHost .gp-debits').innerText));
+    await $('[name="cost"]').selectOption('');
+    await $('[name="label"]').fill('Le café');
+    await shot('14-mon-compte');
+    await fits('mon compte');
+    await $('.gp-debit').click();
+    await $('.gp-top').waitFor();
+    assert.match(await text(), /Le café\s*Sur ton compte/);
+    // le cadre redonne l'élément : la page reste
+    await page.evaluate((p) => (p ? mGroups : openGroups)(document.getElementById('gpHost')), phone);
+    assert.strictEqual(await $('.gp-top').count(), 1);
 
     // ---- le geste Retour du téléphone : d'une page à la fois
     if (phone) {
@@ -275,7 +330,14 @@ const ops = () => [
     await page.waitForFunction(() => /banque est verrouillée/.test(document.getElementById('gpHost').innerText));
     bank.state = 'ok';
 
-    // ---- supprimer se confirme et s'annule
+    // ---- ranger, ressortir ; supprimer se confirme et s'annule
+    await press('Modifier');
+    await press('Ranger ce groupe');
+    await press('Réglés ou rangés', 'summary');
+    await $('.gp-row').filter({ hasText: 'Voilier' }).click();
+    await $('.gp-top').waitFor();
+    await press('Modifier');
+    await press('Ressortir ce groupe');
     await press('Modifier');
     await press('Supprimer ce groupe');
     await press('Oui, supprimer');
@@ -286,6 +348,26 @@ const ops = () => [
     assert.match(await text(), /2 groupes/);
     await shot('0-liste');
     await fits('liste');
+
+    // ---- un Tricount au long cours : 30 personnes, 120 lignes, des émojis, les mêmes prénoms que dans le groupe
+    const crowd = [...NAMES, ...Array.from({ length: 24 }, (_, i) => `${['🐙', '🦊', '🌵'][i % 3]} Prénom${i} Un Nom Assez Long`)];
+    const all = ['moi', ...crowd.map((_, i) => 'u' + i)];
+    lists.push(list('T4', '🏝️🎉 Les copains, tout le temps, depuis toujours 👨‍👩‍👧‍👦', Array.from({ length: 120 }, (_, i) => ({ uuid: 'l' + i, date: ymd(200 - i), desc: `Dépense ${i} 🍕`, amount: 60, payer: i % 2 ? 'u' + (i % 29) : 'moi', shares: even(60, all) })), 'moi', crowd));
+    const big = await G.create({ name: '🏝️ Tout le monde', people: ['Ana', 'Bilal'], total: '310', lists: { T4: 'all' } });
+    await page.evaluate(([p, id]) => (p ? mGroups : openGroups)(document.getElementById('gpHost'), { id }), [phone, big.id]);
+    await $('.gp-top').filter({ hasText: 'Tout le monde' }).waitFor();
+    assert.match(await text(), /ce sont les mêmes personnes que dans ce groupe \?\s*[\s\S]*Ana, Bilal/);
+    assert.strictEqual(await page.evaluate(() => [...document.querySelectorAll('#gpHost .gp-pay')].filter((x) => x.checkVisibility()).length), 6, 'une longue liste est repliée');
+    await press('55 autres paiements', 'summary');
+    await fits('30 personnes, tout déplié');
+    await press('55 autres paiements', 'summary');
+    await fits('30 personnes');
+    await shot('15-trente');
+    await press('Oui, tous');
+    assert.match(await text(), /à 30, 7 510 € en tout/);
+    await press('Les copains', '.c-chip');
+    await $('.gp-ls').waitFor();
+    await fits('120 lignes');
     assert.deepStrictEqual(errors, [], who);
     await ctx.close();
   }

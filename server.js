@@ -326,6 +326,8 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   spending.bank = bankBox;
   // the shared projects of the « Argent » screen, across the Tricounts, the bank and what the user notes by hand
   const groups = new Groups({ dir: dataDir(VAULT_DIR), tricount, tricountCards, spending, client: mesDepenses, bank, bankBox });
+  bankBox.hintFor = (op) => groups.hintFor(op); // the card of an operation: its group, and the part to count
+  bankBox.joinGroup = async (id, op) => { if (await groups.accept(id, op)) broadcast({ type: 'groups' }); };
   // several checked expenses, sent one by one after one click; goes on when the page is closed, never resumed by itself
   const spendBatch = new SpendBatch({
     dir: dataDir(VAULT_DIR), spending, tricountCards, bankBox,

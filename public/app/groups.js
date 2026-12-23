@@ -3,13 +3,15 @@
 'use strict';
 const groupViews = new Map(); // élément → son écran
 function openGroups(el, { id = null } = {}) {
-  if (!groupViews.has(el)) {
+  const known = groupViews.has(el);
+  if (!known) {
     groupViews.set(el, window.CortexGroups.mount(el, {
       get: (u) => api(u), post: (u, body) => api(u, { method: 'POST', body }), toast: (t) => toast(t, 4000),
       say: (e) => window.CortexErrors.explain(e).message, prefs: () => openPrefs('money'),
     }));
   }
-  return groupViews.get(el).open(id);
+  const view = groupViews.get(el);
+  return known && !id ? view.again() : view.open(id);
 }
 // un geste fait ailleurs, une dépense ajoutée, un tricount ou la banque relus
 function groupsChanged({ type }) {
