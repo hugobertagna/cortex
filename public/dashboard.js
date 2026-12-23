@@ -56,6 +56,9 @@
     }
     render();
     weeklyLine();
+    money();
+  }
+  function money() {
     expensesBlock();
     spendingBlock(); // public/app/spending.js : les dépenses des mails pour Mes Dépenses
     tricountBlock(); // public/app/tricount.js : celles de Tricount
@@ -89,6 +92,7 @@
   function moneyChanged() {
     const has = ['#dashSpendBlock', '#dashTriBlock', '#dashExpBlock'].some((id) => !$(id).classList.contains('hidden'));
     $('#dashTabMoney').classList.toggle('hidden', !has);
+    $('#actSpend').classList.toggle('hidden', !has); // « Dépenses » in the bar
     $('#dashMoreTile [data-pane="money"]').classList.toggle('hidden', !has);
     renderMoney();
     syncMoreTabs();
@@ -1074,7 +1078,7 @@
   document.addEventListener('visibilitychange', () => { if (!document.hidden && st.visible) load(); });
 
   // ---------- accounts that no longer update (public/errors.js troubles): what happened and the button that repairs ----------
-  // « × » hides a line until its problem changes (kept in the page's storage); the dot on « Comptes » stays
+  // « × » hides a line until its problem changes (kept in the page's storage); the dot on « Réglages » stays
   const HIDDEN = 'cortexHealthHidden';
   const hiddenLines = () => { try { return JSON.parse(localStorage.getItem(HIDDEN) || '{}'); } catch { return {}; } };
   const REPAIR = { reconnect: 'Reconnecter', sync: 'Réessayer' };
@@ -1086,10 +1090,10 @@
     const shown = troubles.filter((t) => hidden[t.id] !== t.key);
     st.health = shown;
     box.hidden = !shown.length;
-    if (shown.length > 2) { // beyond two accounts: one line, « Comptes » to see them, « × » hides them all
+    if (shown.length > 2) { // beyond two accounts: one line, « Mails et agendas » to see them, « × » hides them all
       box.innerHTML = `<div class="dh-row" data-aid="*"><span class="dh-dot" aria-hidden="true"></span>`
         + `<p class="dh-text"><b>${shown.length} comptes</b> ne se mettent plus à jour</p>`
-        + `<div class="dh-acts"><button type="button" class="link-btn small" data-dh="open">Comptes</button>${HIDE_BTN('Masquer ces avertissements')}</div></div>`;
+        + `<div class="dh-acts"><button type="button" class="link-btn small" data-dh="open">Mails et agendas</button>${HIDE_BTN('Masquer ces avertissements')}</div></div>`;
       return;
     }
     box.innerHTML = shown.map((t) => {
@@ -1097,7 +1101,7 @@
       return `<div class="dh-row" data-aid="${esc(t.id)}"><span class="dh-dot" aria-hidden="true"></span>`
         + `<p class="dh-text"><b>${esc(t.label)}</b> ${esc(t.text)}</p>`
         + `<div class="dh-acts"><button type="button" class="dh-go" data-dh="${esc(t.action)}">${esc(label)}</button>`
-        + `<button type="button" class="link-btn small" data-dh="open">Comptes</button>`
+        + `<button type="button" class="link-btn small" data-dh="open">Mails et agendas</button>`
         + `${HIDE_BTN('Masquer cet avertissement')}</div></div>`;
     }).join('');
   }
@@ -1183,6 +1187,7 @@
     shown(visible) { if (visible && !st.visible) enter(); st.visible = visible; if (visible) load(); },
     changed() { if (st.visible) reload(); else st.stale = true; },
     health(list) { troubles = list || []; renderHealth(); },
+    money, // read without the home page on screen (boot.js)
     moneyChanged, // public/app/spending.js, after each drawing of #dashSpendBlock
   };
   syncAdd();

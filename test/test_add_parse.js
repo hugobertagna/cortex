@@ -264,7 +264,7 @@ async function box() {
       await page.route('**/api/spending/form', (r) => r.fulfill({ contentType: 'application/json', body: '{"account":{"connected":false}}' }));
       await page.reload();
       await type('Kiné demain 15h, 20 €');
-      await notice(/Aucun agenda que Cortex peut modifier\. Branche-le dans Comptes/);
+      await notice(/Aucun agenda que Cortex peut modifier\. Branche-le dans la fenêtre de Cortex, « Mails et agendas »/);
       assert.deepStrictEqual([await kind(), await page.isVisible('[data-k=spend]'), await page.isVisible('[data-go]')], ['event', false, false]);
       if (shots) await page.screenshot({ path: path.join(shots, 'case-sans-agenda-dark.png') });
       await page.press('#capInput', 'Enter');

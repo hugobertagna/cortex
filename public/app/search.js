@@ -11,12 +11,13 @@ $('#search').addEventListener('keydown', (e) => {
   if (e.key === 'Escape') { $('#search').value = ''; runSearch(); }
   if (e.key === 'Enter') { const first = $('#searchResults .result'); if (first) openNote(first.dataset.id); }
 });
-function searchFor(q) { filters.mails = false; switchView('search'); $('#search').value = q; runSearch(); }
+function searchFor(q) { switchView('search'); $('#search').value = q; runSearch(); }
 // « Mails » and « Plus récents d'abord », under the field: for the search by words only
 const filters = { mails: false, recent: false };
 function renderFilters() {
   $('#searchMails').setAttribute('aria-pressed', String(filters.mails));
   $('#searchRecent').setAttribute('aria-pressed', String(filters.recent));
+  $('#searchTitle').textContent = screenState.name === 'mails' ? 'Mails' : 'Chercher dans le texte';
 }
 for (const [sel, key] of [['#searchMails', 'mails'], ['#searchRecent', 'recent']]) {
   $(sel).addEventListener('click', () => {
@@ -34,7 +35,7 @@ $('#searchScope').addEventListener('click', (e) => { if (e.target.closest('#sear
 // ---------- search by meaning (local model, off until turned on) ----------
 const sense = { on: store.get('searchSense', false), status: null };
 async function senseStatus() { sense.status = await api('/api/semantic/status').catch(() => null); return sense.status; }
-function renderSenseBtn() { $('#searchSense').setAttribute('aria-pressed', String(sense.on)); $('#search').placeholder = sense.on ? 'Décris ce que tu cherches…' : 'Mots, "phrase", #tag, dossier:…'; }
+function renderSenseBtn() { $('#searchSense').setAttribute('aria-pressed', String(sense.on)); $('#search').placeholder = screenState.name === 'mails' ? 'Chercher un mail' : sense.on ? 'Décris ce que tu cherches…' : 'Mots, "phrase", #tag, dossier:…'; }
 $('#searchSense').addEventListener('click', async () => {
   sense.on = !sense.on; store.set('searchSense', sense.on); renderSenseBtn();
   if (sense.on) { filters.mails = false; filters.recent = false; renderFilters(); }
@@ -175,6 +176,7 @@ async function runSearch() {
   };
   box.innerHTML = res.length
     ? res.map((r) => `<div class="result" data-id="${esc(r.id)}" title="${esc(r.id)}"><span class="r-title">${hlName(r.kind === 'mail' || r.kind === 'event' || r.kind === 'remote' || r.kind === 'drive' ? r.title : r.id.split('/').pop(), r.terms)}${r.kind === 'pdf' || r.kind === 'doc' ? `<span class="r-kind">${esc(r.id.split('.').pop().toUpperCase())}</span>` : r.kind === 'mail' ? '<span class="r-kind">MAIL</span>' : r.kind === 'event' ? '<span class="r-kind">AGENDA</span>' : r.kind === 'remote' ? '<span class="r-kind">AUTRE PC</span>' : r.kind === 'drive' ? '<span class="r-kind">DRIVE</span>' : ''}</span><span class="r-where">${esc(r.kind === 'mail' ? day(r.mtime) : hint(r.id))}</span>${snip(r.hits?.[0])}</div>`).join('')
+    : mails && !q ? `<div class="empty">${hasBox() ? 'Pas encore de mail : la première lecture de ta boîte est en cours.' : 'Aucune boîte branchée.'}</div>`
     : '<div class="empty">Aucun résultat<br><small>Astuce : vérifie le dossier sélectionné, ou retire un filtre.</small></div>';
 }
 const SEARCH_HELP = `<div class="search-help"><b>Chercher dans tes notes</b><br>

@@ -161,7 +161,7 @@
       const list = factsOf(v);
       drawFacts(list);
       const stuck = v.kind === 'event' && ctx.canEvent === false;
-      const n = notice || (stuck ? { text: connect ? 'Aucun agenda que Cortex peut modifier.' : 'Aucun agenda que Cortex peut modifier. Branche-le dans Comptes, dans la fenêtre de Cortex.', acts: [{ label: 'En faire une tâche', run: asTask }, ...(connect ? [{ label: 'Brancher un agenda', run: connect }] : [])] } : null);
+      const n = notice || (stuck ? { text: connect ? 'Aucun agenda que Cortex peut modifier.' : 'Aucun agenda que Cortex peut modifier. Branche-le dans la fenêtre de Cortex, « Mails et agendas ».', acts: [{ label: 'En faire une tâche', run: asTask }, ...(connect ? [{ label: 'Brancher un agenda', run: connect }] : [])] } : null);
       drawNotice(n);
       go.hidden = stuck;
       go.disabled = busy;

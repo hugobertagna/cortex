@@ -210,7 +210,8 @@ async function onScreen() {
     await page.goto(srv.url, { waitUntil: 'load' });
     assert.strictEqual((await fetch(srv.url + '/api/spending/account', { method: 'POST', headers: { 'X-Cortex': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ url: app.url, key: WRITE }) })).status, 200);
     assert.strictEqual(tri.st.seen.length, 0, 'rien n\'est demandé à Tricount avant un lien collé');
-    await page.click('#actAccounts');
+    await page.click('#actPrefs');
+    await page.click('#frameMenu [role=menuitem]:has-text("Mails et agendas")');
     await page.click('#accTricount summary');
     await page.fill('#accTriForm [name=link]', 'https://exemple.fr/x');
     await page.click('#accTriForm [type=submit]');

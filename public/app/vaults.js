@@ -38,7 +38,7 @@ async function toggleVaultMenu() {
     <div class="vm-item" data-act="open">Ouvrir un autre dossier de notes…</div>
     <div class="vm-item" data-act="add">Brancher un dossier…</div>
     <div class="vm-item" data-act="manage">Gérer les dossiers…</div>
-    <div class="vm-item" data-act="trash">Corbeille…</div>
+    <div class="vm-item" data-act="trash">Corbeille…</div>${state.terminal ? '<div class="vm-item" data-act="term">Terminal</div>' : ''}
     <div class="vm-item" data-act="remote">Accès à distance…</div>
     <div class="vm-item" data-act="prefs">Réglages…</div>${state.selfUpdate ? '<div class="vm-item" data-act="self-update">Mise à jour…</div>' : ''}`;
   m.classList.remove('hidden');
@@ -54,6 +54,7 @@ $('#vaultMenu').addEventListener('click', async (e) => {
   if (it.dataset.act === 'add') return addFolderToBrain();
   if (it.dataset.act === 'manage') return openVaultManager();
   if (it.dataset.act === 'trash') return openTrash();
+  if (it.dataset.act === 'term') return toggleTerminal();
   if (it.dataset.act === 'remote') return openRemote();
   if (it.dataset.act === 'prefs') return openPrefs();
   if (it.dataset.act === 'self-update') return openSelfUpdate(); // seulement lancé depuis le code (public/app/self-update.js)

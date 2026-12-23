@@ -87,6 +87,6 @@
   /* la réglure Seyès, sur le bloc d'encre seulement */
   --seyes: linear-gradient(color-mix(in srgb, var(--on-ink) 16%, transparent) 1px, transparent 1px), linear-gradient(90deg, color-mix(in srgb, var(--on-ink) 9%, transparent) 1px, transparent 1px), linear-gradient(color-mix(in srgb, var(--on-ink) 5.5%, transparent) 1px, transparent 1px);
   --seyes-size: 100% 32px, 32px 100%, 100% 8px;
-  --rail: 84px; /* the dock (72px) and its 12px margin */
+  --rail: 84px; /* the bar of the screens (public/css/frame.css) */
   --st-r: var(--r-tile);
 }

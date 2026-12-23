@@ -398,13 +398,14 @@ $('#accShare').addEventListener('submit', async (e) => {
 async function openAccounts() {
   $('#accModal').classList.remove('hidden');
   renderShare();
+  renderSpendAccount();
+  renderTricounts();
   // ouverte depuis un autre appareil (le téléphone, sur le serveur) : Google y renvoie au serveur (identifiant web)
   if (accState.remote === undefined) accState.remote = await api('/api/remote').then((r) => Boolean(r.remote)).catch(() => false);
   accState.list = await api('/api/accounts').catch(() => []);
   renderAccounts();
   renderAccForm();
 }
-$('#actAccounts').addEventListener('click', openAccounts);
 $('#accAddOpen').addEventListener('click', () => { $('#accAdd').classList.add('open'); $('#accAdd').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); });
 // le téléphone (« Ce que voit Cortex » → Ajouter ou reconnecter un compte) ouvre la page complète sur les comptes
 if (location.hash === '#comptes') { history.replaceState(null, '', location.pathname); setTimeout(openAccounts, 300); }
@@ -488,13 +489,12 @@ function onAccountsEvent(list) {
   if (!$('#viewJournal').classList.contains('hidden')) renderJournal();
 }
 
-// ---------- accounts that need the user (public/errors.js troubles): a dot on « Comptes », a line on the home page ----------
+// ---------- accounts that need the user (public/errors.js troubles): a dot on « Réglages », a line on the home page ----------
 function renderHealth() {
   const list = CortexErrors.troubles(accState.list);
-  const btn = $('#actAccounts');
-  btn.classList.toggle('alert', list.length > 0);
-  btn.title = list.length ? `Comptes : ${list.length > 1 ? `${list.length} comptes ont besoin de toi` : 'un compte a besoin de toi'}` : 'Comptes : mails et agendas';
-  if (list.length) btn.setAttribute('aria-label', btn.title); else btn.removeAttribute('aria-label');
+  alertState.accounts = list.length;
+  markSettings(); // public/app/screens.js
+  if (screenState.name === 'mails') { drawVoid(); if (!$('#search').value.trim()) runSearch(); } // a box just plugged in, its first mails
   window.Dashboard?.health(list);
 }
 // Google or Microsoft ended Cortex's access: the same sign-in again, in the Accounts window

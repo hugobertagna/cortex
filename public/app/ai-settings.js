@@ -1,7 +1,7 @@
 /* Cortex page — right panel tabs, the assistant's state, login, learn from my mails, web, model picker.
    A classic script of public/index.html, sharing its globals with the others (see public/app/core.js). */
 'use strict';
-// ---------------- right panel tabs + AI chat ("Demander au cerveau") ----------------
+// ---------------- right panel + AI chat ----------------
 const aiState = { chatId: newChatId(), mode: 'chat', busy: false, ctrl: null, useNote: true, useScope: true, useProfile: true, configured: null };
 const chatsState = { open: false, timer: null, del: null }; // the list of the conversations kept
 const profileState = { exists: false, filled: false, suggestions: [], sorts: [], sorting: false };
@@ -9,21 +9,12 @@ function newChatId() { return 'c' + Date.now().toString(36) + Math.random().toSt
 
 function setRightTab(tab) {
   store.set('rpTab', tab);
-  $$('.rp-tabs [data-rp]').forEach((b) => b.classList.toggle('active', b.dataset.rp === tab));
   $('#rpLinks').classList.toggle('hidden', tab !== 'links');
   $('#rpAI').classList.toggle('hidden', tab !== 'ai');
-  $('#layout').classList.toggle('ai-wide', tab === 'ai');
-  $('#actAI').classList.toggle('active', tab === 'ai' && state.panel);
-  if (tab === 'ai') openAI();
-  else if (state.current) renderLocalGraph();
+  markPanel(); // public/app/screens.js
+  if (tab === 'ai') return openAI();
+  if (state.current) renderLocalGraph();
 }
-$$('.rp-tabs [data-rp]').forEach((b) => b.addEventListener('click', () => setRightTab(b.dataset.rp)));
-$('#actAI').addEventListener('click', () => {
-  const onAI = store.get('rpTab', 'links') === 'ai';
-  if (state.panel && onAI) { setPanel(false); $('#actAI').classList.remove('active'); return; }
-  setPanel(true);
-  setRightTab('ai');
-});
 
 async function aiStatus() {
   const s = await api('/api/ai/status').catch(() => ({ engine: null, account: {}, api: {} }));
@@ -115,7 +106,7 @@ function deduceDone(s) {
 function deduceScope(o) {
   if (!o) return '';
   const f = (k) => (k || 0).toLocaleString('fr-FR');
-  if (!o.mails) return '<p>Aucun mail sur ce PC : branche une boîte mail dans <b>Comptes</b>.</p>';
+  if (!o.mails) return '<p>Aucun mail sur ce PC : branche une boîte mail dans <b>Mails et agendas</b>.</p>';
   const aside = (b) => b.promos + b.other + b.older + (b.dupes || 0);
   const why = (b) => `${f(b.promos)} pubs et newsletters, ${f(b.other)} perso ou sans mot administratif${b.dupes ? `, ${f(b.dupes)} transferts d'un mail déjà compté` : ''}${b.older ? `, ${f(b.older)} de plus de ${o.monthsBack} mois` : ''}`;
   return `<p>Cortex lit seulement tes <b>mails</b> (pas les fichiers du Drive, de OneDrive ni tes notes). Sur ce PC : <b>${f(o.mails)}</b> mails dans ${o.boxes.length > 1 ? `${o.boxes.length} boîtes` : '1 boîte'}.

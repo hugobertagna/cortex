@@ -44,9 +44,10 @@ for (const f of [...fs.readdirSync(path.join(repo, 'public')).filter((n) => n.en
 assert.ok(html.includes('id="askModal"') && /function askText\(/.test(pageText('/app/')), 'la fenêtre askText existe');
 
 // --- the rail: every button says what it is, in words
-const rail = html.slice(html.indexOf('<nav class="activity">'), html.indexOf('</nav>'));
+const rail = html.slice(html.indexOf('<nav class="activity"'), html.indexOf('</nav>'));
 const buttons = rail.split('<button').slice(1);
-assert.ok(buttons.length >= 9, 'la barre a ses boutons');
+// Ajouter, les cinq écrans, Réglages : les mots et l'ordre de docs/refonte/DESIGN.md, les mêmes que sur le téléphone
+assert.deepStrictEqual(buttons.map((b) => (b.match(/class="act-label">([^<]+)</) || [])[1]), ['Ajouter', "Aujourd'hui", 'Mails', 'Notes', 'Dépenses', 'Assistant', 'Réglages'], 'la barre a ses boutons');
 for (const b of buttons) {
   assert.ok(/class="act-label">[^<]+</.test(b), 'un bouton de la barre sans libellé : ' + b.slice(0, 80));
   assert.ok(/title="[^"]+"/.test(b), 'un bouton de la barre sans info-bulle : ' + b.slice(0, 80));
@@ -61,7 +62,7 @@ const words = [
   ...[...visible.matchAll(/\s(?:title|placeholder|aria-label)="([^"]*)"/g)].map((m) => m[1]),
   ...visible.replace(/<[^>]+>/g, '\n').split('\n').map((s) => s.trim()).filter(Boolean),
 ];
-const banned = /\bvaults?\b|\bvolumes?\b|\bSplit\b|\bgraphe\b|appli desktop/i;
+const banned = /\bvaults?\b|\bvolumes?\b|\bSplit\b|\bgraphe\b|appli desktop|Fantômes|Isolées|Constellation|Demander au cerveau|\bHubs?\b|Aller à une note|fenêtre Comptes/i;
 for (const w of words) assert.ok(!banned.test(w), `terme à éviter dans l'interface : « ${w.slice(0, 100)} »`);
 
 // the same labels built by the scripts and by the Electron menu

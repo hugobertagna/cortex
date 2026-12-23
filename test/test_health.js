@@ -285,15 +285,16 @@ const by = (items, id) => items.find((i) => i.id === id);
             watch(page, errors);
             await page.goto(srv.url + '/', { waitUntil: 'load' });
             await page.waitForFunction(() => typeof openHealth === 'function');
-            await page.click('#actHealth');
+            await page.click('#actPrefs');
+    await page.click('#frameMenu [role=menuitem]:has-text("Santé")');
             await page.waitForSelector('#healthModal:not(.hidden) .health-row');
             const rows = await page.$$eval('#healthList .health-row', (els) => els.map((e) => e.dataset.hid));
             const want = (await (await fetch(url)).json()).items.map((i) => i.id);
             assert.deepStrictEqual(rows.slice().sort(), want.slice().sort(), `${theme} : une ligne par élément de la route`);
             assert.ok(rows.includes('relay:ecole'), `${theme} : le relais du PC`);
             assert.ok((await page.textContent('#healthSummary')).length > 0, 'la phrase du haut');
-            assert.ok(await page.isVisible('#actHealth .act-label'), 'le bouton porte un libellé');
-            // un bouton qui répare un compte ouvre Comptes devant, pas derrière la fenêtre Santé
+            assert.ok(await page.isVisible('#actPrefs .act-label'), 'le bouton porte un libellé');
+            // un bouton qui répare un compte ouvre « Mails et agendas » devant, pas derrière la fenêtre Santé
             if (theme === 'dark') {
               await page.evaluate(() => { $('#healthList').innerHTML = CortexHealth.html([{ id: 'account:zz', label: 'Gmail', level: 'bad', text: 'x', action: 'reconnect' }]); });
               await page.click('#healthList [data-health-act="reconnect"]');
@@ -301,7 +302,8 @@ const by = (items, id) => items.find((i) => i.id === id);
               await page.waitForSelector('#accModal:not(.hidden)');
               errors.length = 0; // compte inventé : rien à reconnecter
               await page.click('#accModal [data-close]');
-              await page.click('#actHealth');
+              await page.click('#actPrefs');
+    await page.click('#frameMenu [role=menuitem]:has-text("Santé")');
               await page.waitForSelector('#healthModal:not(.hidden) .health-row');
             }
             // « Ranger » : les anciennes copies des fichiers de Cortex vont dans la corbeille, la ligne disparaît

@@ -108,9 +108,10 @@ function showView(v) {
   $('#noteView').classList.toggle('hidden', v !== 'note');
   $('#emptyView').classList.toggle('hidden', v !== 'empty');
   $('#graphView').classList.toggle('hidden', v !== 'graph');
+  $('#voidView').classList.toggle('hidden', v !== 'void');
   $('#btnGraph').classList.toggle('active', v === 'graph');
-  $('#actHome').classList.toggle('active', v === 'empty');
   $('#layout').dataset.main = v; // frame.css hides the write / read switch outside a note
+  syncScreen(v); // the button lit in the bar, the column on the left (public/app/screens.js)
   if (v === 'empty') renderStats();
   window.Dashboard?.shown(v === 'empty'); // the home page is the dashboard (public/dashboard.js)
 }
