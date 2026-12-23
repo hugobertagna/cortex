@@ -42,6 +42,14 @@
 .sp-mrow { display: flex; align-items: center; gap: 10px; } .sp-mrow span { flex: 1; min-width: 0; } .sp-mrow .c-b, .sorts .c-say .c-b { background: var(--st-tile); min-height: 32px; } .sp-mrow .c-b:hover, .sorts .c-say .c-b:hover { background: var(--sel); }
 .sp-acts, .pv-acts { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; } :is(.sp-acts, .pv-acts) .c-b { min-height: 42px; }
 
+/* une opération de la banque (public/bank-view.js) : les dates, l'agenda, le mail, puis le relevé tel quel */
+.bk { display: grid; gap: 12px; } .bk-row { display: flex; align-items: flex-start; gap: 10px; font-size: 14.5px; } .bk-row > .i { flex: none; width: 18px; height: 18px; margin-top: 1px; color: var(--fg2); }
+.bk-row small { display: block; color: var(--fg2); font-size: 13px; } .bk-row.mid { align-items: center; } .bk-row.mid .c-b.text { margin-left: 0; } .bk-mail:empty { display: none; } .bk-soft { color: var(--fg2); } .bk-row.ask { padding: 12px 14px; border-radius: var(--r-card); background: var(--st-well); }
+.bk-one { padding: 6px 0; } .bk-one + .bk-one { border-top: 1px solid var(--st-line); } .bk-acts { display: flex; flex-wrap: wrap; gap: 4px 8px; margin-top: 4px; } .bk .c-b { min-height: 32px; } .bk .c-b.text { padding: 0 6px; margin-left: -6px; }
+.bk-row.ask .c-b:not(.text) { background: var(--st-tile); } .bk-mail:focus { outline: none; /* reçoit le focus après un geste sur le mail : pas une commande */ } .bk-label { margin: 0; color: var(--muted); font-size: 12.5px; }
+.bk-duo { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .bk-side { display: grid; gap: 10px; } .bk-cell { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 12px; border-radius: var(--r-in); background: var(--st-tile); color: var(--fg); } .bk-cell small { color: var(--fg2); font-size: 12.5px; } .bk-cell .c-b { margin-top: 8px; }
+.bk-there { display: flex; align-items: center; gap: 8px; margin: 0; padding: 8px 18px; color: var(--fg2); font-size: 13.5px; } .bk-there .i { width: 16px; height: 16px; color: var(--ok); }
+
 /* la carte d'« À valider » (public/pending-view.js) */
 .pv-card p { margin: 0; } .pv-acts.wait > :not(.c-grow, [data-main], [data-pv-stop]) { display: none; } .pv-acts.wait [data-main]:disabled { background: var(--st-well); color: var(--fg); transition: none; } .pv-edit { display: grid; gap: 10px; } .pv-card .c-quote { max-height: 38vh; overflow: auto; } .pv-known { cursor: pointer; } .pv-known .c-ck { align-self: center; }
 .pv-change { display: grid; grid-template-columns: 72px 1fr; gap: 2px 10px; font-size: 14px; } .pv-change span { color: var(--fg2); } .pv-change :is(s, b) { grid-column: 2; } .pv-change span + s { grid-row: 1; }

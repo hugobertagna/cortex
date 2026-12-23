@@ -7,8 +7,8 @@ const pend = { kind: null, data: {}, errors: {}, seq: 0, piles: null, timer: 0 }
 // ---------- la page ----------
 const PEND_KINDS = { spend: 'Dépenses', ...window.CortexPending.GROUPS };
 function pendItems() {
-  const { mails, tri, cards, found, me } = pend.data;
-  const src = { mails: mails?.account?.connected ? mails : null, tri: tri?.account?.connected ? tri : null };
+  const { mails, tri, bank, cards, found, me } = pend.data;
+  const src = { mails: mails?.account?.connected ? mails : null, tri: tri?.account?.connected ? tri : null, bank: bank?.connected && bank.account?.connected ? bank : null };
   const rest = window.CortexPending.items({ actions: cards?.actions || [], found: found?.pending || [], writable: found?.writable || [], chosen: found?.chosen || null, profile: me?.suggestions || [] });
   return { src, spend: window.CortexSpending.items(src), rest };
 }
@@ -51,6 +51,9 @@ function pendDraw() {
   const say = errors.map((t) => `<div class="c-say bad" role="alert">${CortexIcons.icon('warn')}<div class="c-grow">${esc(t)}<br><button type="button" class="c-b" data-pend-retry>Réessayer</button></div></div>`).join('');
   if ($('#pendSay').innerHTML !== say) $('#pendSay').innerHTML = say;
   $('#spPile').hidden = pend.kind !== 'spend';
+  // « N opérations déjà là », les achats qui attendent leur débit : sous la carte
+  const low = pend.kind === 'spend' ? window.CortexBank.lowHtml(src, $('#pendLow details')?.open) : '';
+  if ($('#pendLow').dataset.was !== low) { $('#pendLow').dataset.was = low; $('#pendLow').innerHTML = low; }
   $('#pvPile').hidden = pend.kind === 'spend';
   const piles = pendPiles();
   piles.spend.set(src);
@@ -65,12 +68,12 @@ async function pendLoad() {
   const read = async (k, url) => {
     try { const r = await getJson(url, { headers: { 'X-Cortex': '1' } }); if (seq === pend.seq) { pend.data[k] = r; delete pend.errors[k]; } } catch (e) { if (seq === pend.seq && e.name !== 'AbortError') pend.errors[k] = said(e).message; }
   };
-  await Promise.all([read('mails', '/api/spending' + (pend.all ? '?all=1' : '')), read('tri', '/api/tricount' + (pend.all ? '?all=1' : '')), read('cards', '/api/pending?cards=1'), read('found', '/api/mail-actions'), read('me', '/api/profile')]);
+  await Promise.all([read('mails', '/api/spending' + (pend.all ? '?all=1' : '')), read('tri', '/api/tricount' + (pend.all ? '?all=1' : '')), read('bank', '/api/bank-cards' + (pend.all ? '?all=1' : '')), read('cards', '/api/pending?cards=1'), read('found', '/api/mail-actions'), read('me', '/api/profile')]);
   if (seq !== pend.seq) return;
   profMany().load();
   // Mes Dépenses et Tricount répondent, mais disent ne pas pouvoir lire : la raison reste au-dessus des cartes
-  const { mails, tri } = pend.data;
-  const why = { mailsWhy: mails?.account?.connected && (mails.error || mails.account.error), triWhy: tri?.account?.connected && tri.lists?.length && (tri.stopped?.message || tri.error || tri.lists.find((l) => l.error)?.error) };
+  const { mails, tri, bank } = pend.data;
+  const why = { bankWhy: bank?.account?.connected && window.CortexBank.says(bank, mails?.error).map((x) => x.text).join(' '), mailsWhy: mails?.account?.connected && (mails.error || mails.account.error), triWhy: tri?.account?.connected && tri.lists?.length && (tri.stopped?.message || tri.error || tri.lists.find((l) => l.error)?.error) };
   for (const [k, t] of Object.entries(why)) if (t) pend.errors[k] = t; else delete pend.errors[k];
   pend.ready = true;
   if (pendBox.hidden) return;
@@ -92,13 +95,15 @@ function pendClose() { closePanel('pend', pendBox); loadDay(); }
 // un événement du serveur (listen, public/m/review.js) : la page, si elle est ouverte ; la ligne d'Aujourd'hui est dans day.js
 function pendChanged(ev) {
   if (ev.type === 'spend-batch') { pend.batch?.event(ev); return; }
-  if (['actions', 'mail-actions', 'profile', 'spending', 'tricount'].includes(ev.type)) { clearTimeout(pend.timer); pend.timer = setTimeout(pendLoad, 500); }
+  if (['actions', 'mail-actions', 'profile', 'spending', 'tricount', 'bank', 'bank-cards'].includes(ev.type)) { clearTimeout(pend.timer); pend.timer = setTimeout(pendLoad, 500); }
 }
 $('#pendBack').addEventListener('click', () => pendClose());
 pendBox.addEventListener('click', (e) => {
   const kind = e.target.closest('[data-pend-kind]');
   const mail = e.target.closest('[data-note]');
+  const now = e.target.closest('[data-bk-now]');
   if (e.target.closest('.pend-pile')) pend.touched = true;
+  if (now) { now.disabled = true; post('/api/bank-cards/propose', { key: now.dataset.bkNow }).then(pendLoad, (x) => { now.disabled = false; toast(said(x).message, 4000); }); return; }
   if (kind) { pend.kind = kind.dataset.pendKind; pend.touched = true; pendDraw(); if (!kind.isConnected) $('#pendTitle').focus(); } else if (mail) openMail(mail.dataset.note);
   else if (e.target.closest('[data-pend-add]')) spendOpen(); else if (e.target.closest('[data-pend-retry]')) pendLoad();
 });
