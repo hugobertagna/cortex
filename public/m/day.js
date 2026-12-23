@@ -1,21 +1,28 @@
-// Cortex sur téléphone : l'écran « Aujourd'hui » (tâches, devoirs, agenda, contrôles), et la page « Mois et bilan » de ⋯.
+// Cortex sur téléphone : l'écran « Aujourd'hui », celui qui s'ouvre. Une page de cahier : à gauche du filet QUAND, à droite
+// QUOI. Mêmes textes et même ordre que l'accueil du PC (public/dashboard.js) : en retard, les rendez-vous avec l'étoile à
+// l'heure qu'il est, à faire, puis ce qui attend (À valider, Réviser, le prochain contrôle), puis les six jours suivants.
+// Une ligne touchée ouvre sa feuille (day-sheet.js). Et la page « Mois et bilan » de ⋯.
 'use strict';
-// ---------- Aujourd'hui : tâches, devoirs et agenda (les cases à cocher des notes, lib/tasks.js) ----------
 const T = window.CortexTasks;
 const day = $('#day');
-const dayTitle = () => { const n = new Date(); return `${esc(n.toLocaleDateString('fr-FR', { weekday: 'long' }).replace(/^./, (c) => c.toUpperCase()))} <span>${esc(n.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }))}</span>`; };
+const dayIn = $('#dayIn');
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+const DI = window.CortexIcons.icon;
+const fmtDay = (d, o) => d.toLocaleDateString('fr-FR', o);
+const dayTitle = () => { const n = new Date(); return `${esc(fmtDay(n, { weekday: 'long' }).replace(/^./, (c) => c.toUpperCase()))} <span>${esc(fmtDay(n, { day: 'numeric', month: 'short' }))}</span>`; };
 registerScreen('day', {
   el: day, title: dayTitle, search: () => goScreen('notes', { search: true }),
-  open: () => { if (!day.innerHTML) { $('#sub').textContent = 'Un instant…'; day.innerHTML = '<p class="dnote">Chargement…</p>'; } loadDay(); },
-  again: () => day.scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }),
+  open: () => { drawDay(); loadDay(); },
+  again: () => day.scrollTo({ top: 0, behavior: calm.matches ? 'auto' : 'smooth' }),
 });
-let dayRows = [];
-let dayExams = []; // the tests on screen, by data-plan / data-quiz / data-cards
-let dayDecks = []; // the decks of flashcards on screen, by data-deck
-let dayAside = []; // the decks set aside, by data-fc-back
-const lessonsOpen = new Set(); // the days whose lessons are shown, kept when the view is drawn again
+// data : la dernière journée lue, gardée à l'écran quand Cortex ne répond plus ; rows, events : ce que montre l'écran
+const dv = { data: null, td: '', at: 0, error: null, seq: 0, accounts: [], money: null, shared: null, pending: null, rows: [], html: '', entered: false, allLate: false, all: new Set(), hidden: new Set() };
+const lessonsOpen = new Set(); // les jours dont les cours sont montrés un par un
 const hueOf = (name) => { let h = 7; for (const c of T.plain(name || '')) h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
 const hm = (iso) => new Date(iso).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+const hour = (iso) => hm(iso).replace(/^0/, '');
+const plural = (n, one, many = one + 's') => `${n} ${n > 1 ? many : one}`;
+const listed = (l) => (l.length > 1 ? `${l.slice(0, -1).join(', ')} et ${l[l.length - 1]}` : l[0] || '');
 function eventDays(e) { // les jours (heure du téléphone) que couvre un événement
   const s = new Date(e.start);
   let end = new Date(e.end || e.start);
@@ -24,12 +31,321 @@ function eventDays(e) { // les jours (heure du téléphone) que couvre un évén
   for (let d = new Date(s.getFullYear(), s.getMonth(), s.getDate()); d <= end && out.length < 60; d.setDate(d.getDate() + 1)) out.push(T.ymd(d));
   return out;
 }
-// an account that no longer updates (public/errors.js troubles): said here; a new sign-in or password is given on the PC
-function warnings(list) {
-  return window.CortexErrors.troubles(list).map((t) => `<div class="dwarn"><div><b>${esc(t.label)}</b> ${esc(t.text)}`
-    + (t.action === 'sync' ? `<button type="button" data-sync="${esc(t.id)}">Réessayer</button>` : '<small style="display:block;margin-top:4px;color:var(--fg3)">À réparer dans Cortex sur ton PC (Réglages → Mails et agendas).</small>')
-    + '</div></div>').join('');
+
+// ---------- les lignes ----------
+const EXAM_WORD = /(?<!\p{L})(contr[ôo]les?|interros?|interrogations?|DS|bac blanc|[ée]preuves?|tests?)(?!\p{L})/iu;
+function markExam(text, exam) { // le mot qui fait un contrôle, surligné
+  const m = exam && EXAM_WORD.exec(text);
+  return m ? `${esc(text.slice(0, m.index))}<span class="c-hl">${esc(m[0])}</span>${esc(text.slice(m.index + m[0].length))}` : esc(text);
 }
+const isExam = (text, o) => window.CortexSchool.isExam(text, o);
+const small1 = (s) => (/^\p{Lu}\p{Ll}/u.test(s) ? s[0].toLowerCase() + s.slice(1) : s); // « Maths » dans une phrase ; « SVT » reste
+// ce sur quoi porte un contrôle : « Contrôle sur les dérivées » → « les dérivées », rien pour « DS »
+const examOn = (title) => { const m = EXAM_WORD.exec(title); return m?.index === 0 ? title.slice(m[0].length).replace(/^\s*(?:sur|:)?\s*/, '') : title; };
+const subjHtml = (s) => (s ? `<span class="c-subj" style="--h:${hueOf(s)}">${esc(s)}</span> ` : '');
+function dayShort(ymd, td) {
+  const n = Math.round((T.fromYmd(ymd) - T.fromYmd(td)) / 864e5);
+  return n === 0 ? 'auj.' : n === 1 ? 'demain' : n === -1 ? 'hier' : fmtDay(T.fromYmd(ymd), { day: 'numeric', month: 'short' });
+}
+const taskKey = (t) => `t:${t.note}#${t.line}`;
+const FLAG = DI('flag').replace('class="i"', 'class="i c-flag"').replace('aria-hidden="true"', 'role="img" aria-label="Important"');
+// une tâche : sa case (la zone touchée fait 48 px), son texte, qui ouvre sa feuille
+function taskLine(t, { when = '', late = false } = {}) {
+  const i = dv.rows.push(t) - 1;
+  return `<div class="c-ln trow${late && !t.done ? ' c-is-late' : ''}${t.done ? ' done' : ''}" data-i="${i}"><span class="w">${esc(when)}</span><div class="t c-tk">`
+    + `<label class="ckz"><input type="checkbox" class="c-ck" data-k="c${esc(taskKey(t))}"${t.done ? ' checked' : ''}${dv.error ? ' disabled' : ''} aria-label="${esc((t.done ? 'Rouvrir : ' : 'Terminer : ') + t.text)}"></label>`
+    + `<button type="button" class="ttext" data-k="${esc(taskKey(t))}" aria-haspopup="dialog"><span class="x">${t.important && !t.done ? FLAG : ''}${subjHtml(t.subject)}${markExam(t.text, !t.done && isExam(t.text, { school: t.kind === 'devoir' }))}</span>${t.project ? `<small>${esc(t.project)}</small>` : ''}</button></div></div>`;
+}
+const endOf = (e) => new Date(e.end || new Date(e.start).getTime() + 36e5); // sans fin : une heure
+const byHour = (a, b) => (a.allDay === b.allDay ? a.start.localeCompare(b.start) : a.allDay ? -1 : 1);
+const isLesson = (e) => e.lesson && !e.allDay && !isExam(e.title, { lesson: true }); // un contrôle de l'emploi du temps reste à part
+function eventLine(e, ymd, now) {
+  const today = ymd === dv.td;
+  const over = today && !e.allDay && endOf(e) <= now;
+  const cur = today && !e.allDay && !over && new Date(e.start) <= now;
+  const min = Math.ceil((new Date(e.start) - now) / 6e4);
+  const small = [e.location, cur && e.end ? `jusqu'à ${hour(e.end)}` : today && !e.allDay && min > 0 && min <= 60 ? `dans ${min} min` : ''].filter(Boolean).join(', ');
+  const when = e.allDay ? 'jour' : T.ymd(new Date(e.start)) === ymd ? hour(e.start) : 'suite';
+  return `<button type="button" class="c-ln${over ? ' past' : ''}" data-ev="${esc(e.id)}" data-k="${esc(`e:${ymd}:${e.id}`)}" aria-haspopup="dialog"><span class="w">${when}</span><span class="t">${markExam(e.title, !over && isExam(e.title, { lesson: e.lesson }))}${small ? `<small>${esc(small)}</small>` : ''}</span></button>`;
+}
+// les rendez-vous d'un jour ; les cours en une ligne, qui s'ouvre ; aujourd'hui, l'étoile avant le premier à venir
+function eventLines(evs, ymd, now) {
+  const lessons = evs.filter(isLesson).sort(byHour);
+  const group = lessons.length > 1;
+  const shown = group && lessonsOpen.has(ymd);
+  let html = '';
+  let star = ymd === dv.td;
+  let first = true;
+  for (const e of evs.slice().sort(byHour)) {
+    const lesson = group && isLesson(e);
+    if (lesson && !shown && !first) continue;
+    if (star && !e.allDay && new Date(e.start) > now) { html += starLine(now); star = false; }
+    if (lesson && first) {
+      first = false;
+      if (!shown) { html += lessonsLine(lessons, ymd, now); continue; }
+      html += `<button type="button" class="t-more" data-lessons="${ymd}" data-k="l:${ymd}" aria-expanded="true">Regrouper les cours</button>`;
+    }
+    html += eventLine(e, ymd, now);
+  }
+  return html + (star ? starLine(now) : '');
+}
+const starLine = (now) => `<div class="c-now" aria-hidden="true"><span>${hour(now)}</span>${DI('star')}</div>`;
+function lessonsLine(list, ymd, now) {
+  const end = new Date(Math.max(...list.map(endOf)));
+  const today = ymd === dv.td;
+  const cur = today && list.find((x) => new Date(x.start) <= now && endOf(x) > now);
+  const next = today && !cur && list.find((x) => new Date(x.start) > now);
+  const names = [...new Set(list.map((x) => x.title))];
+  const small = cur ? `Maintenant : ${cur.title}${cur.location ? ` (${cur.location})` : ''}` : next && next !== list[0] ? `Ensuite : ${next.title} à ${hour(next.start)}` : names.slice(0, 4).join(', ') + (names.length > 4 ? '…' : '');
+  return `<button type="button" class="c-ln${today && end <= now ? ' past' : ''}" data-lessons="${ymd}" data-k="l:${ymd}" aria-expanded="false"><span class="w">${hour(list[0].start)}</span><span class="t">${list.length} cours jusqu'à ${hour(end)}<small>${esc(small)}</small></span></button>`;
+}
+const goRow = (icon, title, small, attr, n = 0) => `<button type="button" class="gorow" ${attr} data-k="g:${icon}">${DI(icon)}<span class="grow"><b>${title}</b>${small ? `<small>${esc(small)}</small>` : ''}</span>${n ? `<span class="c-num">${n}</span>` : ''}${DI('right')}</button>`;
+const WEEKLY = goRow('today', 'Bilan de la semaine', 'Ce que tu as fait, ce qui reste, ce qui vient', 'data-weekly');
+
+// ---------- ce qui ne va pas : une phrase, une cause, un geste ----------
+const sayLine = (html, button = '', bad = true) => `<div class="c-say${bad ? ' bad' : ''}" role="status">${DI('warn')}<div class="grow">${html}</div>${button}</div>`;
+// un compte qui ne se met plus à jour (public/errors.js) ; une connexion ou un mot de passe se redonne sur le PC
+function troubleHtml() {
+  const list = window.CortexErrors.troubles(dv.accounts);
+  if (!list.length) return '';
+  if (list.length > 1) return sayLine(`<b>${list.length} comptes ne se mettent plus à jour</b> : ${esc(listed(list.map((t) => t.label)))}.`, '<button type="button" class="c-b" data-health>Voir</button>', false);
+  const [t] = list;
+  return t.action === 'sync' ? sayLine(`<b>${esc(t.label)}</b> ${esc(t.text)}`, `<button type="button" class="c-b" data-sync="${esc(t.id)}">Réessayer</button>`, false)
+    : sayLine(`<b>${esc(t.label)}</b> ${esc(t.text)} Ça se fait dans Cortex sur ton PC.`, '', false);
+}
+function errorHtml() {
+  if (!dv.error) return '';
+  const min = Math.round((Date.now() - dv.at) / 6e4);
+  const age = min < 1 ? 'telle que lue à l\'instant' : `d'il y a ${min < 60 ? `${min} min` : min < 1440 ? `${Math.round(min / 60)} h` : plural(Math.round(min / 1440), 'jour')}`;
+  return sayLine(`<b>${dv.error}</b> ${dv.data ? `Voici ta journée ${age}. Tu ne peux rien ajouter pour l'instant.` : 'Réessaie dans un instant.'}`, '<button type="button" class="c-b" data-retry>Réessayer</button>');
+}
+
+// ---------- dessiner ----------
+const LATE_FIRST = 3;
+const FAR = 12; // « Plus tard » et « Sans date » : les premières, puis un bouton
+function drawDay({ tick = false } = {}) {
+  if (dayTyping()) return;
+  const now = new Date();
+  const td = T.ymd(now);
+  if (state.view === 'day') $('#title').innerHTML = dayTitle(); // minuit est passé
+  $('#sub').setAttribute('aria-live', tick ? 'off' : 'polite'); // chaque minute, rien n'est annoncé
+  dv.td = td;
+  dv.rows = [];
+  const d = dv.data;
+  if (!d) {
+    $('#sub').textContent = dv.error ? '' : 'Un instant…';
+    paintDay(dv.error ? `<div class="dsay">${errorHtml()}</div>` : `<div class="c-page" aria-busy="true">${Array.from({ length: 10 }, (_, i) => `<div class="c-ln"><span class="w"><i class="c-sk"></i></span><span class="t"><i class="c-sk" style="width:${70 - (i * 17) % 40}%"></i></span></div>`).join('')}</div>`);
+    return;
+  }
+  const tasks = (d.tasks || []).filter((t) => !dv.hidden.has(t.note + t.raw));
+  const fresh = (t) => !t.done || t.doneAt === td; // faite aujourd'hui : elle reste, à décocher
+  const late = tasks.filter((t) => t.due && t.due < td && fresh(t));
+  const due = tasks.filter((t) => t.due === td).sort((a, b) => Number(a.done) - Number(b.done));
+  const events = (d.events || []).filter((e) => eventDays(e).includes(td));
+  $('#sub').innerHTML = subHtml(d, late, due, events, now);
+
+  let html = errorHtml() + troubleHtml();
+  if (html) html = `<div class="dsay">${html}</div>`;
+  html += '<div class="c-page">';
+  const over = late.filter((t) => !t.done);
+  if (late.length) {
+    const all = dv.allLate || over.length <= LATE_FIRST + 1;
+    let left = LATE_FIRST;
+    html += '<h2 class="c-sec late">En retard</h2>' + (all ? late : late.filter((t) => t.done || left-- > 0)).map((t) => taskLine(t, { when: dayShort(t.due, td), late: true })).join('');
+    if (!all) html += `<button type="button" class="t-more" data-more="late" data-k="m:late">Voir les ${over.length - LATE_FIRST} autres</button>`;
+  }
+  const none = !late.length && !due.length && !events.length;
+  html += eventLines(events, td, now);
+  if (due.length) html += `<h2 class="c-sec">À faire aujourd'hui</h2>${due.map((t) => taskLine(t)).join('')}`;
+  const agenda = d.calendars ? '' : ' Pour voir tes rendez-vous, branche ton agenda depuis ton PC.';
+  if (none) html += `<div class="dayvoid"><b>Rien de prévu aujourd'hui.</b><p>Touche ＋ et écris comme tu parles : «&nbsp;DM de maths pour jeudi&nbsp;».${agenda}</p></div>`;
+  html += '</div>';
+
+  const band = bandHtml(d, td, now);
+  if (band) html += `<div class="band">${band}</div>`;
+  const next = nextHtml(d, tasks, td, now);
+  if (next) html += `<div class="c-page">${next}</div>`;
+  if (!pendingPage()) { // les cartes de dépenses, tant que la page « À valider » n'existe pas (public/m/spend.js)
+    const money = (dv.money?.account?.connected ? '<button type="button" class="dmbtn" data-spend-add aria-haspopup="dialog">Ajouter une dépense</button>' : '') + spendHtml(dv.money) + tricountHtml(dv.shared);
+    if (money) html += `<div class="dmoney">${money}</div>`;
+  }
+  paintDay(html);
+}
+// « 2 en retard, tuteur dans 40 min » : ce qui attend, puis ce qui vient
+function subHtml(d, late, due, events, now) {
+  const ferie = (d.holidays || []).find((h) => h.date === dv.td)?.name;
+  const n = late.filter((t) => !t.done).length;
+  const todo = due.filter((t) => !t.done).length;
+  const timed = events.filter((e) => !e.allDay).sort(byHour);
+  const next = timed.find((e) => new Date(e.start) > now);
+  const cur = !next && timed.find((e) => endOf(e) > now);
+  const min = next && Math.ceil((new Date(next.start) - now) / 6e4);
+  return [ferie ? `Férié, ${esc(ferie)}` : '', n ? `<b>${n} en retard</b>` : '', !n && todo ? `${todo} à faire` : '',
+    next ? `${esc(next.title)} ${min <= 60 ? `dans&nbsp;${min}&nbsp;min` : `à&nbsp;${hour(next.start)}`}` : cur ? `en ce moment ${esc(cur.title)}` : ''].filter(Boolean).join(', ').replace(/^e/, 'E') || 'Ta journée est libre.';
+}
+// ce qui attend une décision, des fiches, le prochain contrôle ; le bilan le dimanche et le lundi matin
+const pendingPage = () => typeof window.openPending === 'function'; // la page « À valider » (public/m/spend.js)
+const PENDING = [['spending', 'dépenses'], ['tricount', 'dépenses'], ['mail', 'mails'], ['agenda', 'rendez-vous'], ['note', 'notes'], ['task', 'tâches'], ['profile', 'profil']];
+function bandHtml(d, td, now) {
+  let html = '';
+  const p = dv.pending;
+  if (p?.total) html += goRow('pile', 'À valider', listed([...new Set(PENDING.filter(([k]) => p[k]).map(([, name]) => name))]).replace(/ et (?=[^ ]*$)/, ', ').replace(/^./, (c) => c.toUpperCase()), 'data-pending', p.total);
+  const f = d.flashcards;
+  if (f && (f.decks.length || f.aside.length)) {
+    const names = f.decks.filter((k) => k.due + k.fresh).map((k) => k.name);
+    const small = !names.length ? 'Rien à revoir aujourd\'hui' : names.length > 3 ? `${names.length} paquets de fiches` : `Fiches ${listed(names.map(small1).map((x) => (/^[aeiouyhàâéèêëîïôöûü]/i.test(x) ? `d'${x}` : `de ${x}`)))}`;
+    html += goRow('cards', 'Réviser', small, 'data-review', f.due + f.fresh);
+  }
+  const [x, ...others] = d.exams || [];
+  if (x) html += goRow('flag', `<span class="c-hl">Contrôle ${esc(x.countdown)}</span>`, [x.subject, examOn(x.title), others.length ? `et ${plural(others.length, 'autre')} ensuite` : ''].filter(Boolean).join(', '), 'data-exam="0"');
+  if (now.getDay() === 0 || (now.getDay() === 1 && now.getHours() < 12)) html += WEEKLY;
+  return html;
+}
+function nextHtml(d, tasks, td, now) {
+  let html = '';
+  for (let i = 1; i < 7; i++) {
+    const date = T.addDays(now, i);
+    const ymd = T.ymd(date);
+    const covers = (d.events || []).filter((e) => eventDays(e).includes(ymd));
+    const evs = covers.filter((e) => !e.vacances);
+    const mine = tasks.filter((t) => t.due === ymd).sort((a, b) => Number(a.done) - Number(b.done));
+    const ferie = (d.holidays || []).find((h) => h.date === ymd)?.name;
+    if (!evs.length && !mine.length && !ferie) continue;
+    const off = ferie || (covers.length > evs.length ? 'vacances' : '');
+    const name = fmtDay(date, { weekday: 'long', day: 'numeric' });
+    html += `<h2 class="c-sec">${esc(i === 1 ? `Demain, ${name}` : name.replace(/^./, (c) => c.toUpperCase()))}${off ? `, <span class="${ferie ? 'hol' : ''}">${esc(off)}</span>` : ''}</h2>`
+      + (evs.length || mine.length ? eventLines(evs, ymd, now) + mine.map((t) => taskLine(t)).join('') : '<p class="dnone">Rien de prévu.</p>');
+  }
+  const last = T.ymd(T.addDays(now, 6));
+  const far = (key, title, list) => {
+    if (!list.length) return '';
+    const all = dv.all.has(key) || list.length <= FAR + 1;
+    return `<h2 class="c-sec">${title}</h2>` + (all ? list : list.slice(0, FAR)).map((t) => taskLine(t, { when: t.due ? dayShort(t.due, td) : '' })).join('')
+      + (all ? '' : `<button type="button" class="t-more" data-more="${key}" data-k="m:${key}">Voir les ${list.length - FAR} autres</button>`);
+  };
+  return html + far('later', 'Plus tard', tasks.filter((t) => !t.done && t.due && t.due > last)) + far('undated', 'Sans date', tasks.filter((t) => !t.done && !t.due));
+}
+// une carte de Mes Dépenses en cours de saisie n'est pas redessinée sous les doigts
+const dayTyping = () => Boolean(document.activeElement?.closest?.('.sp-card') && day.contains(document.activeElement));
+// rien n'a changé : rien n'est redessiné ; sinon la place et le focus restent (celui de l'écran, ou celui que rendra la feuille)
+function paintDay(html) {
+  if (html === dv.html) return;
+  const top = day.scrollTop;
+  const key = dayIn.contains(document.activeElement) ? document.activeElement.dataset.k : null;
+  const back = panels[0] && dayIn.contains(panels[0].from) ? panels[0].from.dataset.k : null;
+  dv.html = html;
+  dayIn.innerHTML = html;
+  const find = (k) => k && [...dayIn.querySelectorAll('[data-k]')].find((x) => x.dataset.k === k);
+  if (key) find(key)?.focus({ preventScroll: true });
+  if (back) panels[0].from = find(back) || $('#title');
+  day.scrollTop = top;
+  if (dv.data && !dv.entered) { // la page se pose une fois, à l'ouverture
+    dv.entered = true;
+    let n = 0;
+    for (const x of dayIn.querySelectorAll('.c-ln, .c-sec')) x.style.setProperty('--n', Math.min(n++, 14));
+    dayIn.classList.add('c-enter');
+    setTimeout(() => dayIn.classList.remove('c-enter'), 1300);
+  }
+  markDay();
+}
+
+// ---------- lire ----------
+const quiet = (path, none = null) => getJson(path, { headers: { 'X-Cortex': '1' } }).catch(() => none);
+async function loadDay() {
+  const seq = ++dv.seq;
+  const td = T.ymd(new Date());
+  const more = Promise.all([quiet('/api/accounts', []), ...(pendingPage() ? [null, null, quiet('/api/pending')] : [quiet('/api/spending'), quiet('/api/tricount'), null])]).then(([accounts, money, shared, pending]) => {
+    if (seq === dv.seq) Object.assign(dv, { accounts, money, shared, pending });
+  });
+  try {
+    const data = await getJson('/api/dashboard?days=7&from=' + td, { headers: { 'X-Cortex': '1' } });
+    if (seq !== dv.seq) return;
+    Object.assign(dv, { data, error: null, at: Date.now() });
+  } catch (e) {
+    if (seq !== dv.seq || e.name === 'AbortError') return;
+    dv.error = e.status ? `Ta journée ne se relit pas : ${esc(said(e).message)}` : 'Le Cortex de ton serveur ne répond pas.';
+    drawDay();
+    drawSheet();
+    return;
+  }
+  // le reste arrive d'ordinaire en même temps : on l'attend un peu, pour ne pas faire bouger la page
+  await Promise.race([more, new Promise((r) => setTimeout(r, 500))]);
+  if (seq !== dv.seq) return;
+  drawDay();
+  drawSheet();
+  more.then(() => { if (seq === dv.seq) drawDay(); });
+}
+// l'heure avance (l'étoile, « dans 40 min ») ; minuit passé, le téléphone rallumé ou le réseau revenu : la journée est relue
+setInterval(() => { if (state.view !== 'day' || document.hidden) return; if (dv.td && dv.td !== T.ymd(new Date())) loadDay(); else drawDay({ tick: true }); }, 30e3);
+const dayBack = () => { if (state.view === 'day' && !document.hidden && dv.data) loadDay(); };
+document.addEventListener('visibilitychange', dayBack);
+window.addEventListener('online', () => { if (state.view === 'day') loadDay(); });
+
+// tirer vers le bas, tout en haut de la page : relire
+const pull = $('#pull');
+const PULL = 70;
+let pullAt = null;
+const pullTo = (h) => { pull.style.height = h + 'px'; pull.classList.toggle('ready', h >= PULL / 2); };
+day.addEventListener('touchstart', (e) => { pullAt = e.touches.length === 1 && day.scrollTop <= 0 && !pull.classList.contains('busy') ? e.touches[0].clientY : null; }, { passive: true });
+day.addEventListener('touchmove', (e) => { if (pullAt === null) return; const y = e.touches[0].clientY - pullAt; if (y < 0 || day.scrollTop > 0) { pullAt = null; pullTo(0); } else pullTo(Math.min(y / 2, 56)); }, { passive: true });
+for (const ev of ['touchend', 'touchcancel']) day.addEventListener(ev, async () => {
+  if (pullAt === null) return;
+  pullAt = null;
+  if (!pull.classList.contains('ready') || ev === 'touchcancel') { pullTo(0); return; }
+  pull.classList.add('busy');
+  await loadDay();
+  pull.classList.remove('busy');
+  pullTo(0);
+}, { passive: true });
+
+let dayFresh = null; // la tâche qui vient d'être ajoutée (public/m/add.js), surlignée un moment
+function markDay() {
+  if (!dayFresh || Date.now() > dayFresh.until) { dayFresh = null; return; }
+  const f = dayFresh;
+  const row = [...dayIn.querySelectorAll('.trow')].find((r) => { const t = dv.rows[r.dataset.i]; return t.note === f.note && t.line === f.line && t.raw === f.raw; });
+  if (!row) return;
+  row.classList.add('fresh-add');
+  if (!f.seen) { f.seen = true; row.scrollIntoView({ block: 'nearest' }); setTimeout(() => { if (dayFresh === f) dayFresh = null; for (const r of dayIn.querySelectorAll('.fresh-add')) r.classList.remove('fresh-add'); }, 4000); }
+}
+
+// ---------- toucher ----------
+const taskRef = (t) => ({ note: t.note, line: t.line, raw: t.raw });
+// cochée tout de suite ; la liste est relue une fois le trait fini
+async function tickTask(t, on) {
+  const sent = Date.now();
+  t.done = on; t.doneAt = on ? T.ymd(new Date()) : null;
+  for (const r of dayIn.querySelectorAll('.trow')) { if (dv.rows[r.dataset.i] === t) { r.classList.toggle('done', on); r.querySelector('.c-ck').checked = on; } }
+  if (on) navigator.vibrate?.(18); // un petit retour sous le doigt, sur Android
+  try { await post('/api/tasks/toggle', { ...taskRef(t), done: on }); } catch (err) { toast(err.status === 409 ? 'La tâche a changé ailleurs. La liste est à jour, recommence.' : said(err).message, 4000); }
+  await new Promise((r) => setTimeout(r, calm.matches ? 0 : Math.max(0, 440 - (Date.now() - sent))));
+  dv.html = ''; // la page a été changée à la main : ce que dit le serveur est redessiné
+  loadDay();
+}
+day.addEventListener('change', (e) => { const t = e.target.matches('.trow .c-ck') && dv.rows[e.target.closest('.trow').dataset.i]; if (t) tickTask(t, e.target.checked); });
+day.addEventListener('click', async (e) => {
+  const on = (sel) => e.target.closest(sel);
+  const text = on('.ttext');
+  if (text) { openSheet('task', dv.rows[text.closest('.trow').dataset.i]); return; }
+  const ev = on('[data-ev]');
+  if (ev) { openSheet('event', dv.data.events.find((x) => x.id === ev.dataset.ev)); return; }
+  if (on('[data-exam]')) { openSheet('exam', dv.data.exams[0]); return; }
+  const les = on('[data-lessons]');
+  if (les) { const k = les.dataset.lessons; if (!lessonsOpen.delete(k)) lessonsOpen.add(k); drawDay(); return; }
+  const more = on('[data-more]');
+  if (more) { if (more.dataset.more === 'late') dv.allLate = true; else dv.all.add(more.dataset.more); drawDay(); return; }
+  if (on('[data-retry]')) { on('[data-retry]').disabled = true; dv.html = ''; loadDay(); return; }
+  if (on('[data-pending]')) { window.openPending(); return; }
+  if (on('[data-review]')) { const f = dv.data.flashcards; const [k] = f.decks; if (f.decks.length === 1) openReview(k.key, k.name); else openReview(null, ''); return; }
+  if (on('[data-health]')) { healthOpen(); return; }
+  if (on('[data-weekly]')) { showWeekly(on('[data-weekly]')); return; }
+  const s = on('[data-sync]');
+  if (s) {
+    s.disabled = true;
+    s.textContent = 'Un instant…';
+    try { await post('/api/accounts/sync', { id: s.dataset.sync }); } catch (err) { toast(said(err).message, 5000); s.disabled = false; s.textContent = 'Réessayer'; }
+  }
+});
+
 // « Mois »: the calendar of the daily notes (public/journal-cal.js, GET /api/journal/month), read only: a day with a note
 // opens it in the view Notes; the phone never creates the note of another day (it writes one line in today's)
 const monthBox = $('#monthBox');
@@ -44,7 +360,6 @@ function monthHtml() {
       : `<p class="dnote">${monthView.error ? esc(monthView.error) : 'Chargement…'}</p>`)
     + '<p class="dmlegend"><i class="nd"></i>note du jour <i class="hw"></i>devoir <i class="ex"></i>contrôle <i class="off"></i>férié, vacances</p></div>';
 }
-const WEEKLY = '<div class="drow fcd"><span class="tx">Bilan de la semaine<small>Ce que tu as fait, ce qui reste, ce qui vient</small></span><button type="button" data-weekly>Voir</button></div>';
 const drawMonth = () => { monthIn.innerHTML = monthHtml() + `<div class="band">${WEEKLY}</div>`; };
 function monthOpen() {
   monthView.month = monthView.month || window.CortexCal.monthOf(new Date());
@@ -68,178 +383,6 @@ async function loadMonth() {
   }
   drawMonth();
 }
-async function loadDay() {
-  // une carte de Mes Dépenses en cours de saisie n'est pas redessinée sous les doigts de l'utilisateur
-  if (document.activeElement?.closest?.('.sp-card') && day.contains(document.activeElement)) return;
-  const td = T.ymd(new Date());
-  let d;
-  const accounts = fetch('/api/accounts', { headers: { 'X-Cortex': '1' } }).then((r) => (r.ok ? r.json() : [])).catch(() => []);
-  // Mes Dépenses (lib/spending.js) : les dépenses des mails, ajoutées au clic
-  const spend = fetch('/api/spending', { headers: { 'X-Cortex': '1' } }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
-  const shared = fetch('/api/tricount', { headers: { 'X-Cortex': '1' } }).then((r) => (r.ok ? r.json() : null)).catch(() => null); // Tricount (lib/tricount-cards.js)
-  try {
-    const r = await fetch('/api/dashboard?days=7&from=' + td, { headers: { 'X-Cortex': '1' } });
-    d = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(d.error || 'erreur ' + r.status);
-  } catch (e) {
-    $('#sub').textContent = '';
-    day.innerHTML = `<p class="dnote">Tes tâches ne se chargent pas. ${esc(said(e).message)} <button type="button" data-retry>Réessayer</button></p>`;
-    return;
-  }
-  const now = new Date();
-  dayRows = [];
-  const task = (t, { due = false } = {}) => {
-    const i = dayRows.push(t) - 1;
-    const label = due && t.due ? `<small class="${t.due < td && !t.done ? 'late' : ''}">${esc(T.dueLabel(t.due))}</small>` : '';
-    return `<label class="drow${t.done ? ' done' : ''}"><input type="checkbox" data-i="${i}"${t.done ? ' checked' : ''}><span class="tx">${t.subject ? `<b style="--h:${hueOf(t.subject)}">${esc(t.subject)}</b>` : ''}${esc(t.text)}${t.project ? `<small>${esc(t.project)}</small>` : ''}${label}</span></label>`;
-  };
-  const event = (e, ymd) => {
-    const past = ymd === td && !e.allDay && new Date(e.end || e.start) < now;
-    return `<div class="drow${past ? ' past' : ''}"><span class="tm">${e.allDay ? 'jour' : T.ymd(new Date(e.start)) === ymd ? hm(e.start) : 'suite'}</span><span class="tx">${esc(e.title)}${e.location ? `<small>${esc(e.location)}</small>` : ''}</span></div>`;
-  };
-  const tasks = d.tasks || [];
-  const open = tasks.filter((t) => !t.done);
-  const late = open.filter((t) => t.due && t.due < td);
-  const byDay = new Map();
-  for (const e of d.events || []) for (const k of eventDays(e)) { if (!byDay.has(k)) byDay.set(k, []); byDay.get(k).push(e); }
-  const holidays = new Map((d.holidays || []).map((h) => [h.date, h.name]));
-  // the lessons of a timetable (Pronote) in one line that opens; a test written there stays on its own
-  const S = window.CortexSchool;
-  const isLesson = (e) => e.lesson && !e.allDay && !S.isExam(e.title, { lesson: true });
-  const lessons = (list, ymd) => {
-    if (list.length < 2) return list.map((e) => event(e, ymd)).join('');
-    const end = list.reduce((m, x) => (new Date(x.end || x.start) > new Date(m) ? x.end || x.start : m), list[0].end || list[0].start);
-    const names = [...new Set(list.map((x) => x.title))];
-    return `<details class="dles" data-day="${ymd}"${lessonsOpen.has(ymd) ? ' open' : ''}><summary class="drow"><span class="tm">${hm(list[0].start)}</span><span class="tx">${list.length} cours jusqu'à ${hm(end)}<small>${esc(names.slice(0, 4).join(', ') + (names.length > 4 ? '…' : ''))}</small></span></summary>`
-      + list.map((e) => event(e, ymd)).join('') + '</details>';
-  };
-  $('#title').innerHTML = state.view === 'day' ? dayTitle() : $('#title').innerHTML; // past midnight
-  // « 2 en retard, tuteur dans 40 min » : what waits, then what comes next today
-  const dueToday = open.filter((t) => t.due === td).length;
-  const ferie = holidays.get(td);
-  const next = (byDay.get(td) || []).filter((e) => !e.allDay && new Date(e.start) > now && T.ymd(new Date(e.start)) === td).sort((a, b) => a.start.localeCompare(b.start))[0];
-  const mins = next && Math.max(1, Math.round((new Date(next.start) - now) / 60000));
-  $('#sub').innerHTML = [ferie ? `Férié, ${esc(ferie)}` : '', late.length ? `<b>${late.length} en retard</b>` : '', !late.length && dueToday ? `${dueToday} à faire` : '',
-    next ? `${esc(next.title)} ${mins < 60 ? `dans ${mins} min` : `à ${hm(next.start)}`}` : ''].filter(Boolean).join(', ') || (open.length ? `${open.length} tâche${open.length > 1 ? 's' : ''} en attente` : 'Ta journée est libre.');
-  let html = '';
-  html += warnings(await accounts);
-  const money = await spend;
-  if (money?.account?.connected) html += '<button type="button" class="dmbtn" data-spend-add aria-haspopup="dialog">Ajouter une dépense</button>';
-  // Sunday and Monday morning: the weekly review (lib/weekly.js), shown in the conversation on a « Note » card
-  if (now.getDay() === 0 || (now.getDay() === 1 && now.getHours() < 12)) {
-    html += WEEKLY;
-  }
-  // the tests of the next three weeks (lib/school.js): when, revisions, « Interroge-moi »
-  dayExams = d.exams || [];
-  if (dayExams.length) {
-    html += '<h3>Contrôles</h3>' + dayExams.map((x, i) => {
-      const todo = x.revisions.filter((k) => !x.planned.includes(k));
-      return `<div class="drow xm"><span class="tm x${x.date === td ? ' now' : ''}">${esc(x.countdown)}</span><span class="tx">${x.subject ? `<b style="--h:${hueOf(x.subject)}">${esc(x.subject)}</b>` : ''}${esc(x.title)}<small>${esc(new Date(x.date + 'T12:00:00').toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' }))}${x.time ? ' · ' + hm(x.time) : ''}</small></span>`
-        + `<span class="xb">${todo.length ? `<button type="button" data-plan="${i}">Prévoir les révisions</button>` : x.revisions.length ? '<small>Révisions prévues</small>' : ''}<button type="button" data-quiz="${i}">Interroge-moi</button><button type="button" data-cards="${i}">Créer des fiches</button></span></div>`;
-    }).join('');
-  }
-  // the flashcards of the notes (#flashcards, lib/flashcards.js): what waits today, deck by deck
-  const fc = d.flashcards;
-  dayDecks = fc?.decks || [];
-  dayAside = fc?.aside || []; // set aside on the home page of the PC: not proposed here either, « Reprendre » brings one back
-  if (dayDecks.length || dayAside.length) {
-    html += `<h3>Révisions</h3><p class="dnote fcsum">${esc(F.countText(fc.due + fc.fresh))}</p>` + dayDecks.map((k, i) => `<div class="drow fcd"><span class="tx">${esc(k.name)}<small>${esc(F.deckLine(k))}</small></span>`
-      + `<button type="button" data-deck="${i}"${k.due + k.fresh ? '' : ' disabled'}>Réviser</button></div>`).join('');
-    if (dayAside.length) {
-      html += `<p class="dnote fcaside">${esc(F.asideText(dayAside.length))} : ` + dayAside.map((k, i) => `${esc(k.name)} · <button type="button" data-fc-back="${i}" aria-label="Reprendre le paquet ${esc(k.name)}">Reprendre</button>`).join(', ') + '</p>';
-    }
-  }
-  html += spendHtml(money) + tricountHtml(await shared);
-  if (late.length) html += '<h3 class="late">En retard</h3>' + late.map((t) => task(t, { due: true })).join('');
-  let last = td;
-  for (let i = 0; i < 7; i++) {
-    const date = T.addDays(now, i);
-    const ymd = T.ymd(date);
-    last = ymd;
-    const evs = (byDay.get(ymd) || []).slice().sort((a, b) => (a.allDay === b.allDay ? a.start.localeCompare(b.start) : a.allDay ? -1 : 1));
-    const mine = tasks.filter((t) => t.due === ymd).sort((a, b) => Number(a.done) - Number(b.done));
-    const hol = holidays.get(ymd);
-    if (!evs.length && !mine.length && !hol && i) continue;
-    html += `<h3${i ? '' : ' class="now"'}>${i === 0 ? "Aujourd'hui" : i === 1 ? 'Demain' : esc(date.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric' }))}${hol ? ` <span class="hol">· ${esc(hol)}, férié</span>` : ''}</h3>`;
-    const les = evs.filter(isLesson);
-    const at = les.length ? evs.indexOf(les[0]) : -1;
-    html += evs.map((e, k) => (isLesson(e) ? (k === at ? lessons(les, ymd) : '') : event(e, ymd))).join('') + mine.map((t) => task(t)).join('');
-    if (!evs.length && !mine.length) html += '<p class="dnote" style="margin-top:4px">Rien de prévu.</p>';
-  }
-  const later = open.filter((t) => t.due && t.due > last);
-  const undated = open.filter((t) => !t.due);
-  if (later.length) html += '<h3>Plus tard</h3>' + later.slice(0, 12).map((t) => task(t, { due: true })).join('') + (later.length > 12 ? `<p class="dnote">et ${later.length - 12} de plus</p>` : '');
-  if (undated.length) html += '<h3>Sans date</h3>' + undated.slice(0, 12).map((t) => task(t)).join('') + (undated.length > 12 ? `<p class="dnote">et ${undated.length - 12} de plus</p>` : '');
-  if (!tasks.length && !(d.events || []).length) html += '<p class="dnote">Touche ＋ pour ajouter ta première tâche : « DM de maths pour jeudi », « appeler mamie demain ».</p>';
-  const top = day.scrollTop;
-  day.innerHTML = html;
-  day.scrollTop = top;
-  markDay();
-}
-let dayFresh = null; // the task just added (public/m/add.js), marked in the list for a moment
-function markDay() {
-  if (!dayFresh || Date.now() > dayFresh.until) { dayFresh = null; return; }
-  const f = dayFresh;
-  const row = [...day.querySelectorAll('.drow')].find((r) => { const c = r.querySelector('input[data-i]'); const t = c && dayRows[c.dataset.i]; return t && t.note === f.note && t.line === f.line && t.raw === f.raw; });
-  if (!row) return;
-  row.classList.add('fresh-add');
-  if (!f.seen) { f.seen = true; row.scrollIntoView({ block: 'nearest' }); setTimeout(() => { if (dayFresh === f) dayFresh = null; for (const r of day.querySelectorAll('.fresh-add')) r.classList.remove('fresh-add'); }, 4000); }
-}
-day.addEventListener('change', async (e) => {
-  const t = dayRows[e.target.dataset?.i];
-  if (!t) return;
-  e.target.closest('.drow').classList.toggle('done', e.target.checked);
-  if (e.target.checked) navigator.vibrate?.(18); // un petit retour sous le doigt, sur Android
-  try { await post('/api/tasks/toggle', { note: t.note, line: t.line, raw: t.raw, done: e.target.checked }); } catch (err) { toast(said(err).message, 4000); }
-  loadDay();
-});
-// the lessons of a day stay shown when the view is drawn again (a task ticked, a sync): 'toggle' does not bubble
-day.addEventListener('toggle', (e) => {
-  const d = e.target;
-  if (!d.matches?.('details.dles')) return;
-  if (d.open) lessonsOpen.add(d.dataset.day); else lessonsOpen.delete(d.dataset.day);
-}, true);
-day.addEventListener('click', async (e) => {
-  if (e.target.closest('[data-retry]')) loadDay();
-  const plan = e.target.closest('[data-plan]');
-  if (plan) {
-    const x = dayExams[plan.dataset.plan];
-    plan.disabled = true;
-    try {
-      const r = await post('/api/school/revisions', { key: x.key });
-      toast(r.added ? `Révisions ajoutées : ${r.days.map((k) => T.dueLabel(k).toLowerCase()).join(' et ')}` : 'Les révisions étaient déjà prévues.', 3500);
-    } catch (err) { toast(said(err).message, 5000); }
-    loadDay();
-    return;
-  }
-  const deck = e.target.closest('[data-deck]');
-  if (deck) { const k = dayDecks[deck.dataset.deck]; if (k) openReview(k.key, k.name); return; }
-  const fback = e.target.closest('[data-fc-back]');
-  if (fback) { // a deck set aside, taken back (POST /api/flashcards/aside): proposed again here and on the PC
-    const k = dayAside[fback.dataset.fcBack];
-    if (!k) return;
-    fback.disabled = true;
-    try { await post('/api/flashcards/aside', { deck: k.key, aside: false }); toast(`« ${k.name} » est de nouveau proposé.`, 3500); } catch (err) { toast(said(err).message, 5000); }
-    loadDay();
-    return;
-  }
-  const weekly = e.target.closest('[data-weekly]');
-  if (weekly) { showWeekly(weekly); return; }
-  const quiz = e.target.closest('[data-quiz], [data-cards]');
-  if (quiz) {
-    const S = window.CortexSchool;
-    const x = dayExams[quiz.dataset.quiz ?? quiz.dataset.cards];
-    const text = quiz.dataset.quiz ? S.quizPrompt(x, T.ymd(new Date())) : S.cardsPrompt(x, T.ymd(new Date()));
-    askHere(text);
-    return;
-  }
-  const s = e.target.closest('[data-sync]');
-  if (s) {
-    s.disabled = true;
-    s.textContent = 'Synchronisation…';
-    try { await post('/api/accounts/sync', { id: s.dataset.sync }); } catch (err) { toast(said(err).message, 5000); s.disabled = false; s.textContent = 'Réessayer'; }
-  }
-});
 // the week that ends (Monday morning: the one before), on a card of this conversation: read here, saved by its button
 async function showWeekly(btn) {
   const n = new Date();

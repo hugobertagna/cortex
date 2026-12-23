@@ -336,7 +336,7 @@ const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0
       for (const scheme of ['light', 'dark']) {
         const m = await open({ scheme });
         const look = async (name) => { await m.waitForTimeout(350); for (const x of await small(m)) wrong.push(`${name} ${scheme} : ${x}`); if (shots) await m.screenshot({ path: path.join(shots, `${name}-${scheme}.png`) }); };
-        await m.waitForSelector('#day .drow');
+        await m.waitForSelector('#day .trow');
         await look('aujourdhui');
         await m.click('#plus');
         await m.fill('#addInput', 'DM de maths pour jeudi');
