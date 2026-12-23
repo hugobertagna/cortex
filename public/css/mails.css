@@ -22,7 +22,7 @@
 @media (min-width: 761px) and (max-width: 999px) { .layout[data-screen="mails"] { --side: 250px; } #viewMails { --gut: 54px; } #viewMails .c-ln { column-gap: 22px; } }
 #viewMails h2 { margin: 0; font-size: 17px; font-weight: 680; } #mailsTitle:focus { outline-offset: 2px; }
 #viewMails .c-th { flex: none; } :is(#viewMails .c-th, .mail-acts, .mr-ft) .c-ib .i { width: 18px; height: 18px; } #viewMails h2 { flex: 1 0 auto; } #mlBox { min-width: 0; } #mlBox[hidden] { display: none; }
-#mlSay:not(:empty) { display: grid; gap: 8px; padding: 2px 12px 8px; } #mlSay .c-say { flex-wrap: wrap; } #mlSay .c-grow { min-width: 160px; } #mlSay .c-b { min-height: 32px; }
+#mlSay:not(:empty) { display: grid; gap: 8px; padding: 2px 12px 8px; } #mlSay .c-say { flex-wrap: wrap; } #mlSay .c-grow { min-width: 180px; } #mlSay .c-b { margin-left: auto; } #mlSay .c-b { min-height: 32px; }
 #mlList { position: relative; flex: 1; min-height: 0; overflow-y: auto; padding: 0 6px 12px 0; }
 /* le filet suit toute la liste, pas seulement ce qui se voit */
 #mlList.c-page::before { display: none; } #mlList.c-page { background: linear-gradient(var(--margin), var(--margin)) var(--gut) 0 / 1.5px 100% no-repeat local; }

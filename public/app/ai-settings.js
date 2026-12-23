@@ -247,7 +247,8 @@ function renderLearn() {
   $('#dashLearnBand').hidden = !ask.length && !s.running;
   if (!ask.length && !s.running) $('#dashLearnModal').classList.add('hidden'); // nothing left to ask: its window would stay open and empty
   $('#dashLearnLine').textContent = s.running ? `Lecture de tes documents : ${f(s.done)} / ${f(s.total)} (${pct} %)`
-    : `Cortex peut lire ${n(ask.length, 'dossier', 'dossiers')} pour compléter ton profil`;
+    : `Lire ${ask.length === 1 ? `« ${ask[0].label} » (${n(ask[0].docs, 'document', 'documents')})` : n(ask.length, 'dossier', 'dossiers')} pour compléter ton profil ?`;
+  $('#dashLearnNo').hidden = Boolean(s.running);
   $('#dashLearnRun').classList.toggle('hidden', !s.running);
   $('#dashLearnRun').innerHTML = s.running ? `<div class="head"><span>Lecture de tes documents : <b>${f(s.done)}</b> / ${f(s.total)} (${pct} %)</span><button type="button" class="link-btn" data-learn-stop>Arrêter</button></div>
     <div class="learn-bar"><i style="width:${pct}%"></i></div>` : '';
@@ -306,6 +307,12 @@ $('#dashLearn').addEventListener('click', (e) => {
   const no = e.target.closest('[data-learn-no]');
   if (yes) { yes.disabled = true; setLearnVolume(yes.dataset.learnYes, true).then(() => toast('Lecture lancée : suis-la dans Réglages de l\'assistant → Apprendre de mes documents', 4000)); }
   if (no) { no.disabled = true; setLearnVolume(no.dataset.learnNo, false); }
+});
+// refusé d'un clic : la bande ne revient pas chaque jour ; les cases des Réglages restent
+$('#dashLearnNo').addEventListener('click', async () => {
+  for (const v of learnSt.ask || []) await setLearnVolume(v.name, false);
+  toast('Noté. Ça se change dans Réglages, Assistant.', 4000);
+  $('#dashInput').focus();
 });
 $('#dashLearnOpen').addEventListener('click', () => { $('#dashLearnModal').classList.remove('hidden'); $('#dashLearnModal [data-close]').focus(); });
 $('#dashLearnRun').addEventListener('click', (e) => { if (e.target.closest('[data-learn-stop]')) api('/api/learn/stop', { method: 'POST' }).catch(() => {}); });

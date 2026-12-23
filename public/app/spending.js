@@ -116,7 +116,7 @@ function spendEmpty() {
   const d = spendState.data;
   const box = (title, text, act) => `<div class="c-void">${icon('coin')}<b>${title}</b><p>${text}</p>${act}</div>`;
   if (!d) return box('Dépenses', 'Lecture de tes dépenses…', '');
-  if (!spendOn()) return box('Mes Dépenses n\'est pas branché', 'Branche ton appli de budget : les achats de tes mails et de Tricount s\'y ajoutent d\'un clic.', '<button type="button" class="c-b main" data-sp-do="accounts">Mails et agendas</button>');
+  if (!spendOn()) return box('Mes Dépenses n\'est pas branché', 'Branche ton appli de budget : les achats de tes mails et de Tricount s\'y ajoutent d\'un clic.', '<button type="button" class="c-b main" data-sp-do="accounts">Brancher Mes Dépenses</button>');
   if (d.error || triState.data?.error) return box('Rien à montrer pour l\'instant', 'La liste ne se lit pas : la raison est à gauche.', '<button type="button" class="c-b" data-sp-do="retry">Réessayer</button>');
   return box('Tout est rangé', 'Aucune dépense à envoyer. Cortex relit tes mails tout seul.', `<button type="button" class="c-b main" data-sp-do="add">${icon('plus')}Ajouter une dépense</button>`);
 }

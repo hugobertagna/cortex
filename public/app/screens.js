@@ -111,6 +111,10 @@ function listStops(box, at) {
   }
   if (stop || rows[0]) (stop || rows[0]).tabIndex = 0;
 }
+// du titre d'un écran, ↓ entre dans sa liste
+for (const [title, list] of [['#mailsTitle', '#mlList'], ['#spendTitle', '#spList'], ['#pendTitle', '#pvList']]) {
+  $(title)?.addEventListener('keydown', (e) => { const row = e.key === 'ArrowDown' && $(list + ' [tabindex="0"]'); if (row) { e.preventDefault(); row.focus(); } });
+}
 function listKeys(box) {
   box.addEventListener('keydown', (e) => {
     const row = e.target.closest('[data-k]');
@@ -215,6 +219,20 @@ $('#rightPanel').addEventListener('keydown', (e) => {
   closePanel();
 });
 
+// ---------- une fenêtre fermée rend le clavier à ce qui l'avait, sinon au titre de l'écran ----------
+const winState = { back: null };
+document.addEventListener('focusin', (e) => { if (!e.target.closest('.modal, #toast')) winState.back = e.target; });
+const winWatch = new MutationObserver((list) => {
+  for (const { target: m, oldValue } of list) {
+    if (!m.classList.contains('hidden') || String(oldValue).split(' ').includes('hidden')) continue;
+    const at = document.activeElement;
+    if (at !== document.body && !m.contains(at)) continue; // ce qui s'ouvre ensuite l'a déjà pris
+    const b = winState.back;
+    (b?.isConnected && b.getClientRects().length ? b : $(screens[screenState.name]?.title?.() || '#actHome'))?.focus({ preventScroll: true });
+  }
+});
+$$('.modal').forEach((m) => winWatch.observe(m, { attributes: true, attributeFilter: ['class'], attributeOldValue: true }));
+
 // ---------- un menu sous un bouton du cadre (Réglages, les boîtes) ----------
 const menuState = { of: null, run: [], pressed: false };
 // items : [{ icon, label, sub, count, alert, danger, run }] ; at : { x, y }, le menu d'un clic droit (showCtx d'explorer.js)
@@ -318,6 +336,7 @@ function addId(key) {
   return id;
 }
 async function openAdd(kind = null, text = null) {
+  if (!kind && text == null) { const el = homeBox(); if (el) { el.focus(); return; } }
   if (!addState.box) {
     addState.box = CortexAdd.mount($('#addBox'), {
       id: 'addInput', always: true, photo: true, submit: addSubmit,
@@ -337,6 +356,14 @@ async function openAdd(kind = null, text = null) {
   const ctx = await CortexAddParse.context(api).catch(() => null);
   if (!ctx || ctx.canEvent === null) addState.readAt = 0; // pas de réponse : redemandé la prochaine fois
   if (ctx) box.context(ctx);
+}
+// ＋ sur Aujourd'hui : la même case est déjà là, le curseur y va (pas une seconde par-dessus), sauf si l'assistant la couvre
+function homeBox() {
+  if (screenState.name !== 'today') return null;
+  const el = $('#dashInput');
+  el.scrollIntoView({ block: 'nearest' });
+  const r = el.getBoundingClientRect();
+  return [r.left + 4, r.right - 4].every((x) => $('#dashAdd').contains(document.elementFromPoint(x, r.top + r.height / 2))) ? el : null;
 }
 function closeAdd() {
   $('#addModal').classList.add('hidden'); // ce qui est tapé reste
@@ -360,19 +387,19 @@ async function addSubmit(kind, value) {
   if (kind === 'event') setTimeout(() => window.Dashboard?.changed(), 2500); // l'agenda est relu après l'écriture
   if (kind === 'spend') spendingBlock();
 }
-// « Rendez-vous ajouté · Coiffeur · vendredi 25 décembre, 15:30 », et de quoi l'annuler
+// « Rendez-vous ajouté : Coiffeur, vendredi 25 décembre, 15:30 », et de quoi l'annuler
 function addTold(kind, v, r) {
   const A = CortexAdded;
-  const line = (x) => [x.head, x.title, ...x.lines].filter(Boolean).join(' · ');
+  const line = (x) => `${x.head} : ${[x.title, ...x.lines.map((l) => l[0].toLowerCase() + l.slice(1))].filter(Boolean).join(', ')}`;
   const undo = (path, body) => ({ label: 'Annuler', run: async () => { try { await api(path, { method: 'POST', body }); toast('Ajout annulé'); setTimeout(() => window.Dashboard?.changed(), 1500); } catch (e) { toastError(e); } } });
   if (kind === 'event') {
     const start = new Date(`${v.date}T${v.time}:00`);
     const end = v.end ? new Date(`${v.date}T${v.end}:00`) : new Date(start.getTime() + 36e5);
     return [line(A.event({ title: r.title || v.title, start, end, calendar: v.calendar?.label || v.calendar?.calendar || 'agenda' })), 8000, r.undo ? undo('/api/calendar/event', { op: 'undo', undo: r.undo }) : null];
   }
-  if (kind === 'spend') return [r.already ? `« ${v.title} » était déjà dans Mes Dépenses : rien n'est parti deux fois.` : `Dépense ajoutée à Mes Dépenses · ${v.title}`, 6000];
+  if (kind === 'spend') return [r.already ? `« ${v.title} » était déjà dans Mes Dépenses : rien n'est parti deux fois.` : `Dépense ajoutée à Mes Dépenses : ${v.title}`, 6000];
   if (kind === 'note' || (kind === 'link' && !v.keep)) return ['Noté dans le journal du jour', 4000];
-  if (kind === 'link') return [`Page gardée · ${r.title}`, 6000, { label: 'Ouvrir', run: () => openNote(r.id, { pin: true }) }];
+  if (kind === 'link') return [`Page gardée : ${r.title}`, 6000, { label: 'Ouvrir', run: () => openNote(r.id, { pin: true }) }];
   const t = r.task;
   return [line(A.task(t)), 8000, undo('/api/tasks/remove', { note: t.note, line: t.line, raw: t.raw })];
 }

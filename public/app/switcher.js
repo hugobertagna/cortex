@@ -139,7 +139,7 @@ function swItemOf(id) {
   const m = /^(Mail|Agenda|Drive)\/.*?([^/]*?)(?: · [^·]*)?$/.exec(id);
   if (!m) return null;
   const d = /^(\d{4}-\d\d-\d\d)(?: \d\d[h:]?\d\d)? (.*)$/.exec(m[2]);
-  return { id, kind: { Mail: 'mail', Agenda: 'event', Drive: 'drive' }[m[1]], title: d ? d[2] : m[2], when: d ? new Date(d[1] + 'T12:00:00') : null };
+  return { id, kind: { Mail: 'mail', Agenda: 'event', Drive: 'drive' }[m[1]], title: d ? d[2] : m[2], when: d ? new Date(d[1] + 'T12:00:00') : null }; // le jour seulement : son heure n'est pas dans le nom
 }
 function swGroups(q) {
   if (!q && sw.kind === 'all' && !sw.recent) {
@@ -175,7 +175,7 @@ function swRow(it) {
   if (it.more) return ['more', swPlain('right', it.more === 'mails' ? 'Tous les mails trouvés' : 'Tous les rendez-vous trouvés')];
   const where = prettyPath(it.id.split('/').slice(0, -1).join('/'));
   if (it.excerpt !== undefined) return ['', CortexSearch.line({ ...it, hits: [{ text: it.excerpt, ranges: [] }] }, { where })];
-  return ['', CortexSearch.line(it.when ? { ...it, mtime: it.when } : it, { where })];
+  return ['', CortexSearch.line(it.when ? { ...it, mtime: it.when, day: true } : it, { where })];
 }
 function swDraw() {
   const q = swQuery();
@@ -234,6 +234,14 @@ async function swSense(q) {
   $('#sw-' + sw.sel)?.scrollIntoView({ block: 'nearest' });
 }
 function swKind(k) { sw.kind = k; swAsk(0); $('#switcherInput').focus(); }
+// ce qu'on vient de choisir reçoit le clavier : la case où écrire, sinon le texte à faire défiler
+function focusOpened(id) {
+  if (state.current?.id !== id || !$('#switcher').classList.contains('hidden')) return;
+  const el = ['#editor', '#docBody', '#preview'].map((s) => $(s)).find((x) => x && !x.readOnly && x.checkVisibility());
+  if (!el) return;
+  if (el.id !== 'editor' && !el.hasAttribute('tabindex')) el.tabIndex = -1;
+  el.focus({ preventScroll: true });
+}
 async function swPick(i, { side = false } = {}) {
   const it = sw.items[i];
   if (!it) return;
@@ -244,8 +252,9 @@ async function swPick(i, { side = false } = {}) {
   if (it.create) return createNote(it.create, { folder: state.current?.data?.folder });
   if (it.folder) { await switchView('files'); return setScope(it.folder); }
   if (side && it.kind !== 'task') return openSide(it.id);
-  if (it.kind !== 'task') return openNote(it.id, { pin: true }); // choisi : un onglet qui reste
-  await openNote(it.note, { pin: true });
+  await openNote(it.kind === 'task' ? it.note : it.id, { pin: true }); // choisi : un onglet qui reste
+  focusOpened(it.kind === 'task' ? it.note : it.id);
+  if (it.kind !== 'task') return;
   if (state.current?.id === it.note && state.mode !== 'read') gotoLine(Number(it.id.slice(it.id.lastIndexOf('#') + 1)));
 }
 $('#switcherInput').addEventListener('input', () => swAsk());

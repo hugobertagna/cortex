@@ -58,6 +58,11 @@ function setup() {
   assert.strictEqual(prompts.length, 0, 'no volume on: nothing leaves the PC');
   assert.throws(() => L.setVolume('@Inconnu', true), /Dossier inconnu/);
 
+  const view = L.overview;
+  L.overview = () => view.call(L).map((x) => ({ ...x, empty: x.docs }));
+  assert.deepStrictEqual(L.ask(), [], 'no document has any text: nothing to propose');
+  L.overview = view;
+
   // « Pas celui-là »: never proposed again, never read
   L.setVolume(NOTES, false);
   assert.deepStrictEqual(L.ask().map((x) => x.name), ['@Docs']);
