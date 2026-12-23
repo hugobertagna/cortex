@@ -57,10 +57,31 @@ function fakeApp() {
       if (req.method !== 'GET' && key === READ) return out(403, { error: 'Cette clé API est en lecture seule.' });
       const b = body ? JSON.parse(body) : {};
       const u = new URL(req.url, 'http://x');
-      if (u.pathname === '/api/categories') return out(200, db.categories);
-      if (u.pathname === '/api/events') return out(200, db.events);
+      if (['/api/categories', '/api/events'].includes(u.pathname)) { // renommer une catégorie change ses dépenses
+        const isCat = u.pathname === '/api/categories';
+        const list = isCat ? db.categories : db.events;
+        if (req.method === 'GET') return out(200, list);
+        const cut = db.failEdit;
+        db.failEdit = null;
+        if (cut === 'drop') return req.socket.destroy();
+        const name = String(b.name || '').trim().slice(0, isCat ? 30 : 40);
+        if (!name) return out(400, { error: 'Le nom est requis.' });
+        const old = list.find((x) => x.id === b.id);
+        if (req.method === 'PUT' && !old) return out(404, { error: 'Introuvable.' });
+        if (list.some((x) => x !== old && x.name.toLowerCase() === name.toLowerCase())) return out(409, { error: 'Existe déjà.' });
+        const next = { name, icon: b.icon || '🏷️', ...(isCat ? { color: /^#[0-9a-f]{3,6}$/i.test(b.color || '') ? b.color : '#6b7280', budget: b.budget > 0 ? b.budget : null } : {}) };
+        if (old) { if (isCat) for (const e of db.expenses) if (e.category === old.name) e.category = name; Object.assign(old, next); } else list.push({ id: 'n' + ++n, ...next });
+        return cut === 'lost' ? req.socket.destroy() : out(old ? 200 : 201, old || list[list.length - 1]);
+      }
       if (u.pathname === '/api/photo' && req.method === 'GET') { const d = db.photos[u.searchParams.get('id')]; return d ? out(200, { data: d }) : out(404, { error: 'Pas de photo.' }); }
-      if (u.pathname === '/api/photo' && req.method === 'PUT') { if (db.failPhoto) return out(413, { error: 'Image trop lourde.' }); db.photos[b.id] = b.data; return out(200, { ok: true }); }
+      if (u.pathname === '/api/photo') {
+        if (req.method === 'PUT' && db.failPhoto) return out(413, { error: 'Image trop lourde.' });
+        const id = req.method === 'PUT' ? b.id : u.searchParams.get('id');
+        if (req.method === 'PUT') db.photos[id] = b.data; else delete db.photos[id];
+        const e = db.expenses.find((x) => x.id === id);
+        if (e && 'hasPhoto' in e) e.hasPhoto = req.method === 'PUT';
+        return out(200, { ok: true });
+      }
       if (u.pathname === '/api/bank' && db.bank) {
         if (req.method !== 'POST') return out(405, { error: 'Méthode non autorisée.' });
         const no = (code, name, more = {}) => out(code, { error: 'Refusé : ' + name, code: name, ...more });
@@ -93,7 +114,7 @@ function fakeApp() {
         }
         if (!b.desc || !/^\d{4}-\d\d-\d\d$/.test(b.date) || String(b.note || '').length > 280) return no(400, 'invalid');
         if (b.category !== 'Revenus' && !db.categories.some((c) => c.name === b.category)) return no(400, 'unknown_category');
-        if ((b.amount > 0) !== (b.category === 'Revenus')) return no(400, 'wrong_category');
+        if (b.category !== 'Virements internes' && (b.amount > 0) !== (b.category === 'Revenus')) return no(400, 'wrong_category');
         const seen = look(b);
         if (seen.expenseId && !(b.notSameAs || []).includes(seen.expenseId)) return no(409, 'looks_known', { state: seen.state, expenseId: seen.expenseId, linked: false, existing: seen.existing });
         const e = { id: 'x' + ++n, desc: b.desc, note: b.note || '', amount: Math.abs(b.amount), category: b.category, date: b.date, myShare: b.myShare ?? null, sharedWith: b.sharedWith || '', eventId: null };
