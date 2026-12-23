@@ -29,6 +29,7 @@ const { Tricount } = require('./lib/tricount'); // the user's tricounts, read-on
 const { TricountCards } = require('./lib/tricount-cards');
 const { Bank } = require('./lib/bank'); // the bank, read by a separate service of the server (scripts/vm/banque/)
 const { BankDoor } = require('./lib/bank-door');
+const { BankBox, outings } = require('./lib/bank-box');
 const { MesDepenses } = require('./lib/mes-depenses'); // the user's budget app (its API key, encrypted)
 const { Interviews } = require('./lib/interview');
 const { Chats } = require('./lib/chats');
@@ -134,7 +135,7 @@ const HOW_TO_OPEN = (port) => `<!DOCTYPE html>
 <p>Lancé par <code>npm run serve</code> ? Ouvre l'adresse d'ouverture affichée dans la fenêtre de commande (elle commence par <code>http://localhost:${port}/?k=</code>). Elle ne sert qu'une fois : la suivante s'y affiche aussitôt.</p>
 </body></html>`;
 
-function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console.log, remote = process.env.CORTEX_REMOTE === '1', server: serverMode = process.env.CORTEX_SERVER === '1' } = {}) {
+function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console.log, remote = process.env.CORTEX_REMOTE === '1', server: serverMode = process.env.CORTEX_SERVER === '1', bank = new Bank() } = {}) {
   const VAULT_DIR = path.resolve(vaultDir || path.join(__dirname, 'vault'));
   require('./lib/net').patient(); // the services given time to answer, even while Cortex is busy
   // mode serveur : les secrets des comptes sous la clé maîtresse (lib/master-key.js), verrouillée jusqu'à la connexion
@@ -318,10 +319,14 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   // Tricount, read by the sharing links the user pasted (CORTEX_TRICOUNT_API: a fake one on this PC, for the tests)
   const tricount = new Tricount({ dir: dataDir(VAULT_DIR), ...(process.env.CORTEX_TRICOUNT_API ? { base: process.env.CORTEX_TRICOUNT_API } : {}) });
   const tricountCards = new TricountCards({ dir: dataDir(VAULT_DIR), tricount, spending, client: mesDepenses });
+  // the operations of the user's bank, crossed with the purchases of the mails and the agenda (lib/bank-box.js). `bank`
+  // gives status() and operations(); without a bank connected, nothing shows and nothing changes
+  const bankBox = new BankBox({ dir: dataDir(VAULT_DIR), bank, spending, client: mesDepenses, events: (from, to) => outings(vault, accounts.list(), from, to), onChange: () => broadcast({ type: 'bank-cards' }) });
+  spending.bank = bankBox;
   // several checked expenses, sent one by one after one click; goes on when the page is closed, never resumed by itself
   const spendBatch = new SpendBatch({
-    dir: dataDir(VAULT_DIR), spending, tricountCards,
-    onChange: ({ end = false } = {}) => { broadcast({ type: 'spend-batch', ...spendBatch.status() }); if (end) { broadcast({ type: 'spending' }); broadcast({ type: 'tricount' }); } },
+    dir: dataDir(VAULT_DIR), spending, tricountCards, bankBox,
+    onChange: ({ end = false } = {}) => { broadcast({ type: 'spend-batch', ...spendBatch.status() }); if (end) { broadcast({ type: 'spending' }); broadcast({ type: 'tricount' }); broadcast({ type: 'bank-cards' }); } },
   });
   // « Trier tout seul ce qui est sûr » (off by default): the profile's cards and the expenses already in Mes Dépenses
   const autoSort = new AutoSort({
@@ -420,7 +425,6 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   });
   remoteAuth.onRevoke = closeStreams;
   // la banque (service à part sur la VM : lib/bank.js) : ce Cortex n'en a ni la clé, ni l'accord
-  const bank = new Bank();
   const bankDoor = new BankDoor({ bank, remoteAuth, file: path.join(dataDir(VAULT_DIR), 'bank.json'), changed: () => broadcast({ type: 'bank' }) });
   const expiryTimer = setInterval(() => { for (const id of sessionStreams.keys()) if (!remoteAuth.alive(id)) closeStreams(id); }, 60000);
   expiryTimer.unref?.();
@@ -741,7 +745,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     get PORT() { return PORT; },
     VAULT_DIR, REMOTE_ON, vault, previews, clients, broadcast, semantic, giveWay, profile,
     profileChanged, sorter, autoSort, accounts, mailActions, deducer, deduceChanged, runDeduce, learner, learnChanged, interviews, chats, remShown, sensor,
-    checkProfile: () => checkProfile(profile, (o) => aiClaude.complete(o)), expenses, spending, spendBatch, mesDepenses, tricount, tricountCards, bank, bankDoor,
+    checkProfile: () => checkProfile(profile, (o) => aiClaude.complete(o)), expenses, spending, spendBatch, mesDepenses, tricount, tricountCards, bank, bankBox, bankDoor,
     chatGen, chatRuns, actions, eventBusy, eventUndo, once, actionsLog, remoteAuth, masterKey, onedrive, odMount, backup, push, relay, invite, odFile, odRead, listMounts, addMount, freshAgenda,
     removeMount, machineName, send, readBody, serveVaultFile, allowedFile, resolveFile, localDate,
     today, fillTemplate, dailyBody, noteSummary, ooStatus, cloudOnly, fileCloudOnly, CLOUD_FILE, ASSET_EXT, ocrQueue, selfUpdate,
@@ -983,12 +987,12 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
         log(`Cortex prêt → ${url} | Vault: ${VAULT_DIR} | Notes: ${vault.notes.size}`);
         log(`Pour ouvrir Cortex dans un navigateur de ce PC (adresse à usage unique) → ${bootUrl()}`);
         resolve({
-          server, url, port: PORT, vault, accounts, actions, profile, sorter, spending, spendBatch, tricountCards,
+          server, url, port: PORT, vault, accounts, actions, profile, sorter, spending, spendBatch, tricountCards, bankBox,
           token: LOCAL_TOKEN, // the application sets it as its cookie (electron/main.js); the tests send it
           bootUrl, // the address that sets it once in a browser (npm run serve, --open)
           // resolves when the shells of the terminal are over: awaited before leaving the process (lib/term.js, kill).
           // exiting: called from the process 'exit' event, where nothing can be awaited.
-          close: ({ exiting = false } = {}) => { const shells = exiting ? term.killAtExit() : term.killAll(); spendBatch.close(); watcher.close(); accounts.stopWatch(); bankDoor.stop(); onedrive?.stop(); server.close(); clearInterval(expiryTimer); localAuth.removeToken(PORT, LOCAL_TOKEN); ocrQueue.stop(); ocr.store.flush(); if (ooEditor) ooEditor.then((e) => e.close(), () => {}); return Promise.resolve(shells).then(() => {}); },
+          close: ({ exiting = false } = {}) => { const shells = exiting ? term.killAtExit() : term.killAll(); spendBatch.close(); bankBox.close(); watcher.close(); accounts.stopWatch(); bankDoor.stop(); onedrive?.stop(); server.close(); clearInterval(expiryTimer); localAuth.removeToken(PORT, LOCAL_TOKEN); ocrQueue.stop(); ocr.store.flush(); if (ooEditor) ooEditor.then((e) => e.close(), () => {}); return Promise.resolve(shells).then(() => {}); },
         });
       };
       // mode serveur : la vue du Chrome du serveur (lib/desktop-view.js), même porte d'entrée que le reste

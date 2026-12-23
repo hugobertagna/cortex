@@ -144,6 +144,15 @@ const REFUSED = [
   ['POST', '/api/bank/link', {}, "Seul l'utilisateur regarde et règle sa banque."],
   ['POST', '/api/bank/read', {}, "Seul l'utilisateur regarde et règle sa banque."],
   ['POST', '/api/bank/remove', {}, "Seul l'utilisateur regarde et règle sa banque."],
+  ['GET', '/api/bank-cards', null, "Seul l'utilisateur regarde les opérations de sa banque."],
+  ['GET', '/api/bank-cards/mails?key=x', null, "Seul l'utilisateur regarde les opérations de sa banque."],
+  ['POST', '/api/bank-cards/send', { key: 'x' }, "Seul l'utilisateur regarde les opérations de sa banque."],
+  ['POST', '/api/bank-cards/same', { key: 'x' }, "Seul l'utilisateur regarde les opérations de sa banque."],
+  ['POST', '/api/bank-cards/ignore', { key: 'x' }, "Seul l'utilisateur regarde les opérations de sa banque."],
+  ['POST', '/api/bank-cards/unignore', { key: 'x' }, "Seul l'utilisateur regarde les opérations de sa banque."],
+  ['POST', '/api/bank-cards/mail', { key: 'x' }, "Seul l'utilisateur regarde les opérations de sa banque."],
+  ['POST', '/api/bank-cards/propose', { key: 'x' }, "Seul l'utilisateur regarde les opérations de sa banque."],
+  ['POST', '/api/bank-cards/link', { count: 1 }, "Seul l'utilisateur regarde les opérations de sa banque."],
 ];
 
 // the guarded routes, as the code has them: `if (p === '…' && m === '…') {` then (after comments) the refusal

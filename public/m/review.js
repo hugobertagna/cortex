@@ -158,7 +158,7 @@ function listen() {
     if (ev.type === 'bank') bankChanged();
     // une carte validée sur le PC part aussi d'ici : la page « À valider » ouverte, et son nombre sur Aujourd'hui
     if (typeof window.pendChanged === 'function') window.pendChanged(ev);
-    if (['tasks', 'change', 'accounts', 'actions', 'mail-actions', 'profile', 'spending', 'tricount'].includes(ev.type) && state.view === 'day') { clearTimeout(listen.t); listen.t = setTimeout(loadDay, 300); }
+    if (['tasks', 'change', 'accounts', 'actions', 'mail-actions', 'profile', 'spending', 'tricount', 'bank', 'bank-cards'].includes(ev.type) && state.view === 'day') { clearTimeout(listen.t); listen.t = setTimeout(loadDay, 300); }
     if ((ev.type === 'change' || ev.type === 'accounts') && state.view === 'mails') mailsChanged();
     if ((ev.type === 'tasks' || ev.type === 'change') && onScreen().el === notes) notesChanged(ev.ids);
   };

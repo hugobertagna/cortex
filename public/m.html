@@ -129,7 +129,7 @@
 <!-- ce qui attend un oui : dépenses, mails, rendez-vous, notes, profil (public/m/spend.js) ; un mail s'ouvre par-dessus -->
 <section id="pendBox" class="panel page" hidden role="dialog" aria-modal="true" aria-labelledby="pendTitle">
   <div class="bar"><button type="button" class="icon" id="pendBack" aria-label="Retour"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6.5 9 12l5.5 5.5"/></svg></button><h2 id="pendTitle" tabindex="-1">À valider</h2></div>
-  <div class="scr pend"><div id="pendAuto"></div><div id="pendKinds" class="c-chips" role="group" aria-label="Ce qui attend"></div><div id="pendSay"></div><button type="button" class="c-b" id="pendMany" hidden></button><button type="button" class="c-b" id="profMany" hidden></button><div id="spPile" class="pend-pile" hidden></div><div id="pvPile" class="pend-pile" hidden></div></div>
+  <div class="scr pend"><div id="pendAuto"></div><div id="pendKinds" class="c-chips" role="group" aria-label="Ce qui attend"></div><div id="pendSay"></div><button type="button" class="c-b" id="pendMany" hidden></button><button type="button" class="c-b" id="profMany" hidden></button><div id="spPile" class="pend-pile" hidden></div><div id="pvPile" class="pend-pile" hidden></div><div id="pendLow"></div></div>
 </section>
 <!-- « Envoyer plusieurs » (public/spend-batch.js), par-dessus les cartes -->
 <section id="batchBox" class="panel page" hidden role="dialog" aria-modal="true" aria-labelledby="batchTitle">
@@ -281,6 +281,7 @@
 <script src="/icons.js"></script>
 <script src="/pile.js"></script>
 <script src="/search-view.js"></script>
+<script src="/bank-card-view.js"></script>
 <script src="/spending-view.js"></script>
 <script src="/pending-view.js"></script>
 <script src="/auto-sort.js"></script>

@@ -6,7 +6,7 @@
    Flashcards (lib/flashcards.js, public/flashcards.js): what waits today, the decks in #dashDecks.
    Uses the globals of the page (public/app/, loaded before): $, $$, esc, icon, store, api, toast, toastError, openNote, openAccounts,
    evDays, askAssistant, openReview, openWeekly, weeklyTime, weeklyDefault, remState, REM_APP, expensesBlock, spendingBlock,
-   tricountBlock, openNewModal, goScreen, openFrameMenu, menuButton, addSend, addTold, addPhoto (public/app/screens.js) ;
+   tricountBlock, bankBlock, openNewModal, goScreen, openFrameMenu, menuButton, addSend, addTold, addPhoto (public/app/screens.js) ;
    CortexAdd (public/add-box.js), CortexAdded (public/added.js), CortexDashTime (public/dash-time.js).
    What is drawn is drawn again only when it changes (paint): the minute that passes takes neither the focus nor the scroll. */
 (() => {
@@ -105,6 +105,7 @@
     expensesBlock(); // public/app/spending.js : celles qui reviennent, « Dépenses » de la barre
     spendingBlock(); // les dépenses des mails pour Mes Dépenses
     tricountBlock(); // public/app/tricount.js : celles de Tricount
+    bankBlock(); // public/app/bank-cards.js : les opérations de la banque
   }
   let soon = 0;
   const reload = () => { clearTimeout(soon); soon = setTimeout(load, 200); };
