@@ -2,7 +2,7 @@
 // celle de la maquette (mercredi 23 décembre 2026, 10:19, heure de Paris). Tout ce qui écrit : le vrai serveur, de vraies
 // notes et un faux agenda iCloud. Sauté sans Playwright. CORTEX_DAY_SCENE filtre les scènes ; CORTEX_SHOTS = dossier des
 // captures (390 × 844).
-/* global window, document, innerHeight, getComputedStyle, loadDay, openPending, Touch, TouchEvent -- dans page.evaluate, côté page */
+/* global window, document, innerHeight, getComputedStyle, loadDay, Touch, TouchEvent -- dans page.evaluate, côté page */
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -372,20 +372,17 @@ const EMPTY = { today: TD, open: 0, calendars: 0, writable: [], projects: [], re
       await says(n, '#rend', /Rien à revoir.*Tes prochaines fiches reviennent demain\./);
       await snap(n, 'jour-reviser-vide');
     },
-    async 'À valider : la ligne quand sa page existe, sinon les cartes'() {
+    async 'À valider : sa ligne ouvre la page, « Ajouter une dépense » reste'() {
       const m = await open({ fix: DAY(), wait: false });
-      const old = await m.evaluate(() => typeof openPending !== 'function');
-      if (old) {
-        await row(m, 'Kiné').waitFor();
-        assert.strictEqual(await m.locator('#day .gorow >> text=À valider').count(), 0);
-        await m.evaluate(() => { window.openPending = () => {}; });
-      }
       await m.route('**/api/pending*', (r) => r.fulfill({ json: { total: 20, spending: 12, tricount: 1, mail: 5, agenda: 2, note: 0, task: null, profile: 0 } }));
       await m.evaluate(() => loadDay());
       await says(m, '#day .gorow', /À valider.*Dépenses, mails, rendez-vous.*20/);
       await snap(m, 'jour');
       assert.strictEqual(await m.locator('#day button.gorow[data-pend]').count(), 1, 'spend.js écoute [data-pend]');
-      if (!old) { await m.click('#day [data-pend]'); await m.waitForSelector('#pendBox:not([hidden])'); await m.goBack(); await m.waitForSelector('#pendBox', { state: 'hidden' }); }
+      await m.click('#day [data-pend]');
+      await m.waitForSelector('#pendBox:not([hidden])');
+      await m.goBack();
+      await m.waitForSelector('#pendBox', { state: 'hidden' });
       // « Ajouter une dépense » reste là, même quand Mes Dépenses met longtemps à répondre
       assert.strictEqual(await m.locator('#day [data-spend-add]').count(), 0, 'pas branché');
       let answer; const slow = new Promise((r) => { answer = r; });
