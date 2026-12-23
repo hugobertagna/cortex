@@ -24,8 +24,9 @@
 #pendAuto { padding: 0 4px 10px; } #pendAuto .as-row:has(:checked) small:not(.as-busy) { display: none; /* allumée, la place va aux cartes */ } #pendAuto .sort-run { margin-top: 0; } #moreAuto .as-row { padding: 12px 18px; background: var(--card); border-top: 1px solid var(--st-line); }
 .as-box .as-row { min-height: 44px; } .as-box .as-row small { font-size: 14px; } .as-box .sort-run { font-size: 15px; margin-top: 10px; } .as-box .sort-run summary { min-height: 44px; line-height: 1.35; padding: 11px 0; } .as-box .sort-run .c-b { min-height: 44px; font-size: 15px; } .as-box .sort-run :is(h4, li small) { font-size: 14px; }
 /* « Envoyer plusieurs » (public/spend-batch.js) */
-#pendMany { flex: none; min-height: 46px; margin-bottom: 10px; background: var(--card); white-space: normal; } #pendMany[hidden] { display: none; }
-#batchBox .scr { padding-bottom: 0 !important; } #batchIn { flex: 1 0 auto; } #batchIn .sb-foot { background: var(--st-app); padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
+#pendMany, #profMany { flex: none; min-height: 46px; margin-bottom: 10px; background: var(--card); white-space: normal; } :is(#pendMany, #profMany)[hidden] { display: none; }
+:is(#batchBox, #manyBox) .scr { padding-bottom: 0 !important; } :is(#batchIn, #manyIn) { flex: 1 0 auto; } .panel .sb .sb-foot { background: var(--st-app); padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
 .pend .sb-head h3 { font-size: 15.5px; } .pend .sb-who { font-size: 15.5px; } .pend .sb-who small, .pend :is(.sb-aside, .sb-note) { font-size: 14px; } .pend .sb-live { font-size: 15px; }
 .pend .sb :is(.c-b) { min-height: 44px; } .pend .sb-line { min-height: 60px; padding-right: 0; } .pend .sb-edit { padding-left: 4px; padding-right: 0; } .pend .sb-acts .main { flex: 1 1 100%; min-height: 50px; font-size: 16px; white-space: normal; }
 .pend .sb-acts .c-grow { display: none; }
+.pend .pm-pair { font-size: 15.5px; } .pend .pm-pair small { font-size: 14px; } .pend .pm-report summary { min-height: 44px; line-height: 44px; }

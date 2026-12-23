@@ -48,6 +48,7 @@ function toldPending(text) { if (screenState.name !== 'pending') toast(text, 600
 function onProfileEvent(suggestions, sorts, sorting) {
   if (sorting !== undefined) profileState.sorting = sorting;
   if (sorts) profileState.sorts = sorts;
+  if (screenState.name === 'pending') waitMany().load();
   const before = profileState.suggestions.length;
   profileState.suggestions = suggestions || [];
   drawPending();
@@ -84,7 +85,7 @@ async function onMailActionsEvent(msg) {
 }
 
 // ---------- l'écran ----------
-const waitState = { pile: null, at: null };
+const waitState = { pile: null, at: null, many: null };
 registerScreen('pending', {
   title: () => '#pendTitle',
   async open({ key } = {}) {
@@ -94,6 +95,7 @@ registerScreen('pending', {
     loadProfile(); // chacune redessine l'écran
     loadMailCards();
     readPending();
+    waitMany().load();
     return true;
   },
 });
@@ -137,6 +139,24 @@ function drawPending() {
   box.classList.toggle('hidden', !html);
   if (box.dataset.was !== html || box.querySelector('button:disabled:not([data-sort-go])')) { box.dataset.was = html; box.innerHTML = html; }
 }
+// « Retirer plusieurs » (public/profile-many.js) : à la place de la liste et de la carte
+function waitMany() {
+  waitState.many = waitState.many || window.CortexProfileMany.mount($('#pvManyIn'), {
+    get: (p) => api(p), post: (p, body) => api(p, { method: 'POST', body }), say: (e) => CortexErrors.explain(e, { where: 'page' }).message, toast: (t) => toast(t, 3500),
+    onState() {
+      const text = waitState.many?.entry() || '';
+      $('#pvMany').textContent = text;
+      $('#pvMany').classList.toggle('hidden', !text);
+    },
+  });
+  return waitState.many;
+}
+function showMany(on) {
+  $('#pendView').classList.toggle('batching', on);
+  (on ? $('#pvBatchT') : $('#pvMany').classList.contains('hidden') ? $('#pendTitle') : $('#pvMany')).focus({ preventScroll: true });
+}
+$('#pvMany').addEventListener('click', () => showMany(true));
+$('#pvManyBack').addEventListener('click', () => showMany(false));
 // « Trier tout seul ce qui est sûr » (public/auto-sort.js) : ici, et dans Réglages, rubrique Assistant
 const autoSortHost = { get: (p) => api(p), post: (p, body) => api(p, { method: 'POST', body }), say: (e) => e.message, toast: (t) => toast(t, 3500) };
 window.CortexAutoSort.mount($('#pvAuto'), autoSortHost);
