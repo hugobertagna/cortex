@@ -16,7 +16,7 @@ const thisMonth = () => { const d = new Date(); return `${d.getFullYear()}-${Str
 const MONEY = {
   account: { panel: '#moAccount', has: () => true },
   spend: { panel: '#moSpend', has: () => typeof openMoney === 'function', draw: (el, o) => openMoney(el, o) }, // eslint-disable-line no-undef -- public/app/money.js, s'il est là
-  groups: { panel: '#moGroups', has: () => typeof openGroups === 'function', draw: (el, o) => openGroups(el, o) }, // eslint-disable-line no-undef -- public/app/groups.js, s'il est là
+  groups: { panel: '#moGroups', has: () => typeof openGroups === 'function', draw: (el, o) => openGroups(el, o) },
 };
 /** Un onglet de l'écran Argent ; opts : { month } pour « Dépenses », { id } pour « Groupes » */
 function moneyTab(name, opts = {}) {

@@ -8,7 +8,7 @@ const Acc = window.CortexAccount;
 const MONEY = {
   account: { el: '#acMine', has: () => true },
   spend: { el: '#acSpend', has: () => typeof mMoney === 'function', draw: (el, o) => mMoney(el, o) }, // eslint-disable-line no-undef -- public/m/money.js, s'il est là
-  groups: { el: '#acGroups', has: () => typeof mGroups === 'function', draw: (el, o) => mGroups(el, o) }, // eslint-disable-line no-undef -- public/m/groups.js, s'il est là
+  groups: { el: '#acGroups', has: () => typeof mGroups === 'function', draw: (el, o) => mGroups(el, o) },
 };
 // done : « b:ref » → { state, category, at }, fait ici et pas encore redit par le serveur ; month : GET /api/money/month
 const ac = { tab: 'account', show: 'all', q: '', done: new Map(), sending: new Set(), chain: Promise.resolve(), month: null, look: null };

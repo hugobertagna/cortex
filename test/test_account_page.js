@@ -80,12 +80,11 @@ const hint = (o) => (o.ref === 'lina' ? { id: 'g1', name: 'Gîte du printemps', 
     await env.browserTrust(ctx, srv);
     await ctx.addInitScript((s) => { localStorage.setItem('cortexTheme', s); }, scheme);
     for (const f of ['money-view.js', 'app/money.js']) await ctx.route('**/' + f, (r) => r.fulfill({ contentType: 'text/javascript', body: '' })); // le vrai onglet « Dépenses » : test_money_page
-    if (sisters) { // les deux autres onglets et le mois, à la place des vrais
+    if (sisters) { // « Dépenses » et le mois, tels que leurs fichiers les donneront ; « Groupes » est le vrai
       await ctx.addInitScript(() => {
         window.calls = [];
         window.CortexMoney = { monthHtml: (d) => `<div class="c-amount">${d.spent} €</div><p>dépensés sur ${d.planned} € prévus</p>` };
         window.openMoney = (el, o) => { window.calls.push(['spend', o]); el.textContent = 'Mes dépenses de ' + (o.month || 'ce mois'); };
-        window.openGroups = (el, o) => { window.calls.push(['groups', o]); el.textContent = 'Mes groupes'; };
       });
       await ctx.route('**/api/money/month?*', (r) => r.fulfill({ json: { month: new URL(r.request().url()).searchParams.get('month'), spent: 321, planned: 700, categories: [], at: Date.now() } }));
     }
@@ -106,7 +105,6 @@ const hint = (o) => (o.ref === 'lina' ? { id: 'g1', name: 'Gîte du printemps', 
       window.CortexMoney = {};
       window.moneyReload = () => {};
       window.mMoney = (el) => { el.textContent = 'Mes dépenses'; };
-      window.mGroups = (el) => { el.textContent = 'Mes groupes'; };
     });
     await ctx.route('**/api/money/month?*', (r) => r.fulfill({ json: { month: new URL(r.request().url()).searchParams.get('month'), spent: 321, planned: 700, categories: [], at: Date.now() } }));
     const m = await ctx.newPage();
@@ -353,7 +351,8 @@ const hint = (o) => (o.ref === 'lina' ? { id: 'g1', name: 'Gîte du printemps', 
     assert.strictEqual(await m.locator('#moAccount').isVisible() || await m.locator('#acFind').isVisible(), false);
     await m.focus('#moTabSpend');
     await m.keyboard.press('ArrowRight');
-    assert.strictEqual(await m.innerText('#moGroups'), 'Mes groupes');
+    await m.locator('#moGroups .gp').getByRole('button', { name: 'Nouveau groupe' }).waitFor(); // le vrai onglet (public/app/groups.js)
+    await snap(m, 'groupes');
     await m.keyboard.press('Home');
     assert.strictEqual(await m.locator('#moAccount').isVisible(), true);
     await m.context().close();
@@ -370,7 +369,7 @@ const hint = (o) => (o.ref === 'lina' ? { id: 'g1', name: 'Gîte du printemps', 
     // sans les deux autres onglets ni le mois : l'écran marche seul
     m = await open('dark', { sisters: false });
     m.who += '-seul';
-    assert.deepStrictEqual([await m.locator('#moneyTabs').isVisible(), await m.locator('#acMonth').isVisible()], [false, false]);
+    assert.deepStrictEqual([await m.locator('#moTabGroups').isVisible(), await m.locator('#moTabSpend').isVisible(), await m.locator('#acMonth').isVisible()], [true, false, false]);
     await snap(m, '1-tout');
     await m.context().close();
 
@@ -502,7 +501,8 @@ const hint = (o) => (o.ref === 'lina' ? { id: 'g1', name: 'Gîte du printemps', 
       await until(m, () => /encore 1/.test(document.querySelector('#acRead').innerText));
       // les deux autres onglets
       await m.click('#acTabGroups');
-      assert.strictEqual(await m.innerText('#acGroups'), 'Mes groupes');
+      await m.locator('#acGroups .gp').getByRole('button', { name: 'Nouveau groupe' }).waitFor();
+      await snap(m, 'groupes');
       await m.click('#acTabMine');
       // ＋ reste à portée, dans l'en-tête
       await m.click('#plus');

@@ -156,6 +156,7 @@ function listen() {
     if (ev.type === 'actions' && ev.chatId === state.chatId) { state.actions = ev.actions || []; renderActions(); }
     if (ev.type === 'auto-sort') window.CortexAutoSort.event(ev);
     if (ev.type === 'bank') bankChanged();
+    groupsChanged(ev);
     if (ev.type === 'spending') moneyReload();
     // une carte validée sur le PC part aussi d'ici : la page « À valider » ouverte, et son nombre sur Aujourd'hui
     if (typeof window.pendChanged === 'function') window.pendChanged(ev);
