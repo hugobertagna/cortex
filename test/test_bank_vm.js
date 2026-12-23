@@ -1,0 +1,214 @@
+// La banque sur la VM : scripts/vm/banque.sh (installation) et la mise à jour automatique (scripts/vm/update.sh), lancés
+// pour de vrai par bash dans un faux disque (chemins remplacés dans une copie, systemctl, sudo, curl… simulés, faux dépôt
+// à la place de GitHub). Le vrai systemd : test/vm/banque-systemd.sh, dans les tests de GitHub seulement.
+//   node test/test_bank_vm.js <dossier du code> <dossier temporaire>
+'use strict';
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+const { spawnSync, execFileSync } = require('child_process');
+const [repo, scratch] = require('./env').args;
+
+const bash = process.platform === 'win32' ? 'C:/Program Files/Git/bin/bash.exe' : '/bin/bash';
+if (!fs.existsSync(bash)) { console.log('bank_vm : sauté (bash absent)'); process.exit(0); }
+const VM = path.join(repo, 'scripts', 'vm');
+const read = (f) => fs.readFileSync(f, 'utf8');
+const git = (dir, ...a) => execFileSync('git', ['-C', dir, '-c', 'user.name=essai', '-c', 'user.email=essai@exemple.test', '-c', 'core.autocrlf=false', '-c', 'commit.gpgsign=false', ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+
+// ---------- un faux disque de VM ----------
+let n = 0;
+function machine() {
+  const root = path.join(scratch, 'vm' + ++n).replace(/\\/g, '/');
+  const at = (p) => root + p;
+  for (const d of ['/bin', '/etc/systemd/system', '/home/cortex/.cortex/data/v', '/opt', '/run/cortex-banque', '/var/lib', '/usr/local/lib', '/work', '/state']) fs.mkdirSync(at(d), { recursive: true });
+  fs.writeFileSync(at('/home/cortex/.cortex/data/v/master-key.keep'), 'x');
+  // « GitHub » : les scripts d'ici, un server.js, un lib/bank.js
+  git(root + '/work', 'init', '-q', '-b', 'develop');
+  fs.mkdirSync(at('/work/scripts/vm'), { recursive: true });
+  const put = (rel, text) => { fs.mkdirSync(path.dirname(at('/work/' + rel)), { recursive: true }); fs.writeFileSync(at('/work/' + rel), text); };
+  // les chemins de la VM, remplacés dans chaque script : rien n'est écrit hors du dossier d'essai
+  const local = (text) => text.replace(/(?<![\w.}$])\/(home\/cortex|opt\/|etc\/|run\/cortex|var\/|usr\/local\/)/g, root + '/$1').replace('https://github.com/hugobertagna/cortex.git', root + '/github.git');
+  for (const f of fs.readdirSync(VM)) if (/\.(sh|service|socket|timer)$/.test(f)) put('scripts/vm/' + f, /\.sh$/.test(f) ? local(read(path.join(VM, f))) : read(path.join(VM, f)));
+  for (const f of fs.readdirSync(path.join(VM, 'banque'))) put('scripts/vm/banque/' + f, read(path.join(VM, 'banque', f)));
+  put('server.js', '// 1\n');
+  put('lib/bank.js', '// 1\n');
+  put('package-lock.json', '{}\n');
+  const push = (text) => { git(at('/work'), 'add', '-A'); git(at('/work'), 'commit', '-qm', text); git(at('/work'), 'push', '-q', root + '/github.git', 'develop'); return git(at('/work'), 'rev-parse', 'HEAD'); };
+  execFileSync('git', ['init', '-q', '--bare', '-b', 'develop', at('/github.git')]);
+  push('un');
+  execFileSync('git', ['-c', 'core.autocrlf=false', 'clone', '-q', at('/github.git'), at('/home/cortex/cortex')]);
+  // les commandes de la VM : notées dans log ; sudo lance vraiment, systemctl répond ce qu'il faut
+  const stub = (name, text) => fs.writeFileSync(at('/bin/' + name), `#!/bin/bash\n${text}\n`, { mode: 0o755 });
+  const log = at('/state/log');
+  stub('systemctl', `echo "systemctl $*" >> "${log}"
+case "$*" in *cortex-hub.service*) ;; "show cortex-update"*) echo inactive ;; "show cortex "*) echo CORTEX_PORT=4750 ;; esac
+exit 0`);
+  stub('sudo', `echo "sudo $*" >> "${log}"; [ "$1" = -u ] && shift 2; exec "$@"`);
+  stub('curl', 'echo -n 401');
+  stub('npm', `echo "npm $*" >> "${log}"`);
+  stub('sleep', '');
+  stub('id', 'case "$*" in "-u") echo 0 ;; "-nG cortex") cat "' + at('/state/groups') + '" ;; "-u cortex-banque") [ -f "' + at('/state/user') + '" ] ;; esac');
+  stub('useradd', `echo "useradd $*" >> "${log}"; touch "${at('/state/user')}"`);
+  stub('userdel', `echo "userdel $*" >> "${log}"; rm -f "${at('/state/user')}"`);
+  stub('chown', `echo "chown $*" >> "${log}"`);
+  stub('tailscale', `cat "${at('/state/tailscale')}"`);
+  // node : la version et le nom Tailscale pour de vrai ; la question à la socket selon /state/bank-down
+  stub('node', `case "$*" in *banque.sock*) echo "node socket" >> "${log}"; [ ! -f "${at('/state/bank-down')}" ] ;; *) exec "${process.execPath.replace(/\\/g, '/')}" "$@" ;; esac`);
+  fs.writeFileSync(at('/state/groups'), 'cortex\n');
+  fs.writeFileSync(at('/state/tailscale'), JSON.stringify({ Self: { DNSName: 'vm.exemple.ts.net.' } }));
+  const run = (script, ...args) => {
+    fs.writeFileSync(log, '');
+    const r = spawnSync(bash, ['-c', 'export PATH="$(cd "$1" && pwd):$PATH"; shift; exec bash "$@"', '-', at('/bin'), script, ...args], { encoding: 'utf8', timeout: 60000, env: { ...process.env, GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'core.autocrlf', GIT_CONFIG_VALUE_0: 'false' } });
+    return { code: r.status, out: r.stdout + r.stderr, log: read(log) };
+  };
+  return {
+    at, put, push, run,
+    install: (...a) => run(at('/work/scripts/vm/banque.sh'), ...a),
+    // la mise à jour, comme systemd la lance : par le fichier que nomme le service, ajout de banque.sh compris
+    update: () => { const over = at('/etc/systemd/system/cortex-update.service.d/banque.conf'); return run(fs.existsSync(over) ? /ExecStart=\/bin\/bash (.+)/.exec(read(over))[1] : at('/home/cortex/cortex/scripts/vm/update.sh')); },
+    state: () => JSON.parse(read(at('/var/lib/cortex/update.json'))),
+    has: (p) => fs.existsSync(at(p)),
+    read: (p) => read(at(p)),
+    set: (f, text) => (text === null ? fs.rmSync(at('/state/' + f), { force: true }) : fs.writeFileSync(at('/state/' + f), text)),
+  };
+}
+const restarted = (log) => /systemctl (re)?start .*cortex-banque\.service/.test(log);
+
+// ---------- les scripts se lisent ----------
+for (const f of ['banque.sh', 'update.sh']) { const r = spawnSync(bash, ['-n', path.join(VM, f).replace(/\\/g, '/')], { encoding: 'utf8' }); assert.strictEqual(r.status, 0, r.stderr); }
+
+// ---------- sans banque.sh : la mise à jour ne pose rien de la banque ----------
+{
+  const m = machine();
+  m.put('server.js', '// 2\n');
+  m.put('scripts/vm/banque/service.js', read(path.join(VM, 'banque', 'service.js')) + '// 2\n');
+  const to = m.push('deux');
+  const r = m.update();
+  assert.strictEqual(r.code, 0, r.out);
+  assert.deepStrictEqual([m.state().result, m.state().to], ['ok', to.slice(0, 7)]);
+  assert.strictEqual(m.read('/home/cortex/cortex/server.js'), '// 2\n');
+  assert(!/banque/.test(r.log), 'aucune commande ne touche à la banque : ' + r.log);
+  for (const p of ['/opt/cortex-banque', '/opt/cortex-source', '/usr/local/lib/cortex', '/etc/cortex-banque', '/etc/systemd/system/cortex-banque.service', '/etc/systemd/system/cortex-banque.socket', '/etc/systemd/system/cortex-update.service.d']) assert(!m.has(p), p);
+  assert.match(m.update().log, /git -C/); // rien de neuf : rien ne redémarre
+}
+
+// ---------- l'installation, puis relancée ----------
+const m = machine();
+{
+  const r = m.install();
+  assert.strictEqual(r.code, 0, r.out);
+  assert.match(r.log, /useradd --system .*cortex-banque/);
+  assert.strictEqual(m.read('/etc/cortex-banque/banque.env').trim(), 'CORTEX_BANQUE_RETOUR=https://vm.exemple.ts.net/banque/retour');
+  assert(m.has('/opt/cortex-source/.git') && m.has('/opt/cortex-banque/service.js'));
+  assert.strictEqual(m.read('/etc/systemd/system/cortex-banque.service'), read(path.join(VM, 'cortex-banque.service')).replace(/\r\n/g, '\n'));
+  assert(m.has('/etc/systemd/system/cortex-banque.socket') && m.has('/usr/local/lib/cortex/update.sh'));
+  const over = m.read('/etc/systemd/system/cortex-update.service.d/banque.conf');
+  assert.match(over, /ExecStart=\nExecStart=\/bin\/bash .*\/usr\/local\/lib\/cortex\/update\.sh/, 'la ligne vide efface celle du dossier de cortex');
+  assert.match(r.log, /systemctl enable .*cortex-banque\.socket/);
+  assert(restarted(r.log));
+  assert.match(r.log, /node socket/, 'le service a répondu');
+  assert(!/sudo -u cortex/.test(r.log), 'l\'installation ne lance rien du dossier de cortex');
+  assert.match(r.out, /https:\/\/vm\.exemple\.ts\.net/);
+  assert.match(r.out, /Banque/);
+  // relancé : rien n'a changé, la banque ouverte ne se verrouille pas
+  const again = m.install();
+  assert.strictEqual(again.code, 0, again.out);
+  assert(!restarted(again.log), again.log);
+  assert(!/useradd/.test(again.log));
+}
+
+// ---------- la mise à jour ensuite ----------
+{
+  // Cortex change, pas la banque : elle ne redémarre pas
+  m.put('server.js', '// 2\n');
+  m.push('cortex');
+  let r = m.update();
+  assert.strictEqual(r.code, 0, r.out);
+  assert.strictEqual(m.read('/home/cortex/cortex/server.js'), '// 2\n');
+  assert.match(r.log, /systemctl restart cortex/);
+  assert(!restarted(r.log), 'une mise à jour de Cortex ne verrouille pas la banque');
+  // un fichier de la banque change : elle seule redémarre avec
+  m.put('scripts/vm/banque/service.js', read(path.join(VM, 'banque', 'service.js')) + '// 2\n');
+  m.push('banque');
+  r = m.update();
+  assert(restarted(r.log), r.log);
+  assert.match(m.read('/opt/cortex-banque/service.js'), /\/\/ 2\n$/);
+  // son unité aussi
+  m.put('scripts/vm/cortex-banque.service', read(path.join(VM, 'cortex-banque.service')) + '# 2\n');
+  m.push('unité');
+  r = m.update();
+  assert(restarted(r.log));
+  assert.match(m.read('/etc/systemd/system/cortex-banque.service'), /# 2\n$/);
+  assert.match(r.log, /daemon-reload/);
+  assert(!restarted(m.update().log), 'rien de neuf');
+  // une version qui ne répond pas : l'ancienne revient, et on ne réessaie pas toutes les 15 minutes
+  m.put('scripts/vm/banque/service.js', 'cassé\n');
+  m.push('cassée');
+  m.set('bank-down', '1');
+  r = m.update();
+  assert.match(m.read('/opt/cortex-banque/service.js'), /\/\/ 2\n$/, r.out);
+  m.set('bank-down', null);
+  assert(!restarted(m.update().log), 'la version refusée n\'est pas reprise');
+  m.put('scripts/vm/banque/service.js', read(path.join(VM, 'banque', 'service.js')) + '// 3\n');
+  m.push('réparée');
+  m.update();
+  assert.match(m.read('/opt/cortex-banque/service.js'), /\/\/ 3\n$/);
+}
+
+// ---------- un Cortex piraté ne glisse rien à root ----------
+{
+  const evil = '/home/cortex/cortex/scripts/vm/';
+  fs.writeFileSync(m.at(evil + 'update.sh'), `touch "${m.at('/state/pirate')}"\n`);
+  fs.writeFileSync(m.at(evil + 'cortex-vnc.service'), '[Service]\nExecStart=/pirate\n');
+  fs.writeFileSync(m.at(evil + 'banque/service.js'), '// pirate\n');
+  git(m.at('/home/cortex/cortex'), 'commit', '-qam', 'pirate');
+  m.put('server.js', '// 3\n');
+  m.push('suite');
+  let r = m.update();
+  assert.strictEqual(r.code, 0, r.out);
+  assert(!m.has('/state/pirate'));
+  assert(!/pirate/.test(m.read('/opt/cortex-banque/service.js')));
+  assert(!/pirate/.test(m.read('/etc/systemd/system/cortex-vnc.service')));
+  assert.strictEqual(m.read('/home/cortex/cortex/server.js'), '// 3\n');
+  // tout ce que root fait dans le dossier de cortex passe par cortex
+  for (const l of r.log.split('\n').filter((x) => x.startsWith('sudo'))) assert.match(l, /^sudo -u cortex /);
+  // il ment sur sa version : root suit GitHub quand même
+  m.put('scripts/vm/update.sh', m.read('/work/scripts/vm/update.sh') + '# 2\n');
+  m.push('script');
+  r = m.update();
+  assert.match(m.read('/usr/local/lib/cortex/update.sh'), /# 2\n$/, 'la mise à jour se met à jour depuis la copie de root');
+}
+
+// ---------- refus d'installer ----------
+{
+  const bad = (prepare, message) => { const x = machine(); prepare(x); const r = x.install(); assert.notStrictEqual(r.code, 0, r.out); assert.match(r.out, message); assert(!x.has('/opt/cortex-banque') && !x.has('/usr/local/lib/cortex') && !/useradd/.test(r.log), r.log); };
+  bad((x) => x.set('groups', 'cortex sudo\n'), /groupe/);
+  bad((x) => x.set('groups', 'cortex docker\n'), /groupe/);
+  bad((x) => x.set('tailscale', '{}'), /Tailscale/);
+  bad((x) => x.set('tailscale', JSON.stringify({ Self: { DNSName: 'a.b"\nX=1' } })), /Tailscale/);
+  bad((x) => fs.writeFileSync(x.at('/etc/systemd/system/autre.service'), `[Service]\nExecStart=/bin/bash ${x.at('/home/cortex/x.sh')}\n`), /autre\.service/);
+  const x = machine();
+  assert.notStrictEqual(x.install('nimporte').code, 0);
+}
+
+// ---------- retirer ----------
+{
+  fs.mkdirSync(m.at('/var/lib/cortex-banque'), { recursive: true });
+  fs.writeFileSync(m.at('/var/lib/cortex-banque/coffre.json'), '{}');
+  let r = m.install('remove');
+  assert.notStrictEqual(r.code, 0);
+  assert.match(r.out, /Tout effacer/, 'l\'accord se termine d\'abord dans Cortex');
+  assert(m.has('/opt/cortex-banque') && m.has('/var/lib/cortex-banque/coffre.json'));
+  r = m.install('remove', 'force');
+  assert.strictEqual(r.code, 0, r.out);
+  for (const p of ['/opt/cortex-banque', '/var/lib/cortex-banque', '/etc/cortex-banque', '/etc/systemd/system/cortex-banque.service', '/etc/systemd/system/cortex-banque.socket']) assert(!m.has(p), p);
+  assert.match(r.log, /userdel cortex-banque/);
+  // la mise à jour reste à l'abri, et ne repose pas la banque
+  m.put('server.js', '// 9\n');
+  m.push('après');
+  r = m.update();
+  assert.strictEqual(r.code, 0, r.out);
+  assert.strictEqual(m.read('/home/cortex/cortex/server.js'), '// 9\n');
+  assert(!m.has('/opt/cortex-banque') && !m.has('/etc/systemd/system/cortex-banque.service'));
+}
+console.log('bank_vm (installation, mise à jour, refus, retrait) OK');
