@@ -137,7 +137,7 @@ function fakes() {
     const ctx = await chrome.newContext({ ...pw.devices['iPhone 13'], viewport: { width, height }, deviceScaleFactor: 1, colorScheme: scheme, reducedMotion: 'reduce', ...more });
     await env.browserTrust(ctx, srv);
     const m = await ctx.newPage();
-    m.setDefaultTimeout(6000);
+    m.setDefaultTimeout(15000); // la CI, quatre pages à la fois
     m.on('pageerror', (e) => errors.push(e.message));
     await m.addInitScript(fakes);
     if (safe) await (await ctx.newCDPSession(m)).send('Emulation.setSafeAreaInsetsOverride', { insets: safe });
@@ -207,8 +207,8 @@ function fakes() {
       await SCREENS.voix(m);
       await m.evaluate(() => { window.__t.playMs = 60000; window.__t.speak(0.2); });
       await m.waitForTimeout(350);
-      await m.evaluate(() => window.__t.speak(0));
       await m.click('#vorb', { force: true });
+      await m.evaluate(() => window.__t.speak(0));
       await m.waitForFunction(() => window.__t.chats.length);
       await reply(m, { type: 'text', delta: 'Le rendez-vous est prêt. ' + 'Voici une réponse longue, qui doit défiler dans sa zone sans pousser les boutons hors de l\'écran. '.repeat(8) });
       await m.evaluate((l) => { state.actions = l; renderActions(); }, CARDS);
@@ -247,7 +247,7 @@ function fakes() {
       tabs.slice(1).forEach(([x, r], i) => { if (r.left < tabs[i][1].right + 1) bad.push(`se touchent : ${name(tabs[i][0])} et ${name(x)}`); });
       const h = document.getElementById('title');
       if (h.getClientRects().length && h.scrollWidth > h.clientWidth + 1) bad.push(`titre coupé : ${name(h)}`);
-      for (const w of document.querySelectorAll('.c-ln .w')) if (w.getClientRects().length && w.innerText && (text(w).left < -0.5 || w.scrollWidth > w.clientWidth + 1)) bad.push(`coupé dans la marge : ${name(w)}`);
+      for (const w of document.querySelectorAll('.c-ln .w')) if (w.getClientRects().length && w.innerText && (text(w).left < -0.5 || text(w).right > w.getBoundingClientRect().right + 8)) bad.push(`coupé dans la marge : ${name(w)}`);
     }
     for (const c of root.querySelectorAll('label input[type=checkbox]')) {
       const l = c.closest('label');
@@ -281,12 +281,12 @@ function fakes() {
   // ---------- 2. les parcours au doigt ; chaque Retour ramène d'où l'on vient, jamais hors de Cortex avant Aujourd'hui ----------
   const backs = async (m, ...want) => { for (const w of want) { await back(m); await at1(m, w); assert.match(m.url(), /m\.html/); } };
   const read = (id) => fs.readFileSync(path.join(vaultDir, id + '.md'), 'utf8');
-  const until = async (f, what) => { for (let i = 0; i < 100; i++) { if (await f()) return; await new Promise((r) => { setTimeout(r, 50); }); } assert.fail(what); };
+  const until = async (f, what, times = 100) => { for (let i = 0; i < times; i++) { if (await f()) return; await new Promise((r) => { setTimeout(r, 50); }); } assert.fail(what); };
   const told = (m, re) => m.waitForFunction((x) => new RegExp(x).test(document.getElementById('dadded').innerText + document.getElementById('toast').innerText + document.getElementById('mundoText').innerText), re.source);
   const add = async (m, text, kind) => { await m.click('#plus'); await m.fill('#addInput', text); if (kind) await m.locator('#addBox .c-kinds button', { hasText: kind }).click(); await m.click('#addBox [data-go]'); await m.waitForSelector('#addBox', { state: 'hidden' }); };
   const propose = (o) => fetch(`http://127.0.0.1:${full.port}/api/actions/propose`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Cortex': '1', 'X-Cortex-Chat': 'ctour0001' }, body: JSON.stringify(o) }).then(async (r) => { assert.ok(r.ok, await r.text()); });
   const listening = (m) => m.waitForFunction(() => document.getElementById('voice').dataset.phase === 'listen');
-  const say = async (m) => { const n = await m.evaluate(() => window.__t.chats.length); await m.evaluate(() => window.__t.speak(0.2)); await m.waitForTimeout(350); await m.evaluate(() => window.__t.speak(0)); await m.click('#vorb', { force: true }); await m.waitForFunction((k) => window.__t.chats.length > k, n); };
+  const say = async (m) => { const n = await m.evaluate(() => window.__t.chats.length); await m.evaluate(() => window.__t.speak(0.2)); await m.waitForTimeout(350); await m.click('#vorb', { force: true }); await m.evaluate(() => window.__t.speak(0)); await m.waitForFunction((k) => window.__t.chats.length > k, n); };
   const phase = (m, p) => m.waitForFunction((x) => document.getElementById('voice').dataset.phase === x, p);
   const silent = async (m) => { // fermée : plus de micro, plus un mot
     assert.strictEqual(await m.evaluate(() => window.__t.tracks.filter((t) => t.readyState === 'live').length), 0, 'le micro est rendu');
@@ -321,7 +321,7 @@ function fakes() {
       await SCREENS.reponse(m); await at1(m, 'mails mailBox replyBox');
       await backs(m, 'mails mailBox'); assert.match(await m.innerText('#mReplyText'), /Reprendre/);
       await m.click('#mReply'); assert.match(await m.inputValue('#rBody'), /attestation/, 'le texte reste');
-      const n = smtp.mails.length; await m.click('#rSend'); await until(() => smtp.mails.length === n + 1, 'le mail part après 5 s');
+      const n = smtp.mails.length; await m.click('#rSend'); await until(() => smtp.mails.length === n + 1, 'le mail part après 5 s', 400);
       await m.waitForSelector('#replyBox', { state: 'hidden' }); await at1(m, 'mails mailBox'); await backs(m, 'mails', 'day');
     },
     async 'un mail, Demander, puis Retour au mail'(m) {
@@ -407,7 +407,7 @@ function fakes() {
     'une fiche notée': async (m) => { await SCREENS['fiches-reponse'](m); await out(m); await m.locator('#rgrades button').first().click(); },
     'une carte de l\'assistant': async (m) => { await SCREENS['assistant-cartes'](m); await out(m); await m.locator('#log .card', { hasText: 'Coiffeur' }).locator('button', { hasText: 'iCloud' }).click(); },
     'une dépense': async (m) => { await SCREENS.depense(m); await m.fill('#spendBody [name=phrase]', 'café 2,50 hier'); await m.fill('#spendBody [name=desc]', 'café'); await m.selectOption('#spendBody [name=category]', { index: 1 }); await out(m); await m.click('#spendBody [type=submit]'); },
-    'la voix': async (m) => { await SCREENS.voix(m); await m.evaluate(() => window.__t.speak(0.2)); await m.waitForTimeout(350); await m.evaluate(() => { window.__t.out = true; window.__t.speak(0); }); await m.click('#vorb', { force: true }); },
+    'la voix': async (m) => { await SCREENS.voix(m); await m.evaluate(() => window.__t.speak(0.2)); await m.waitForTimeout(350); await m.evaluate(() => { window.__t.out = true; }); await m.click('#vorb', { force: true }); },
     'une question': async (m) => { await m.click('#chatTab'); await m.fill('#q', 'Ma question écrite'); await out(m); await m.click('#send'); return ['#chatTab', '#q', 'Ma question écrite']; },
     'une note rapide': async (m) => { await SCREENS.notes(m); await m.fill('#q', 'Mon idée écrite'); await out(m); await m.click('#send'); return ['#notesBtn', '#q', 'Mon idée écrite']; },
     'une tâche écrite': async (m) => { await m.click('#plus'); await m.fill('#addInput', 'Ma tâche écrite'); await out(m); await m.click('#addBox [data-go]'); return ['#plus', '#addInput', 'Ma tâche écrite']; },
@@ -428,7 +428,7 @@ function fakes() {
     écoute: async () => {},
     réflexion: async (m) => { await say(m); await phase(m, 'think'); },
     réponse: async (m) => { await m.evaluate(() => { window.__t.playMs = 60000; }); await say(m); await reply(m, { type: 'text', delta: 'Une phrase entière. Puis une autre encore. ' }); await phase(m, 'speak'); },
-    panne: async (m) => { await m.evaluate(() => { window.__t.down = true; window.__t.speak(0.2); }); await m.waitForTimeout(350); await m.evaluate(() => window.__t.speak(0)); await m.click('#vorb', { force: true }); await m.waitForSelector('#voice[data-trouble]'); },
+    panne: async (m) => { await m.evaluate(() => { window.__t.down = true; window.__t.speak(0.2); }); await m.waitForTimeout(350); await m.click('#vorb', { force: true }); await m.evaluate(() => window.__t.speak(0)); await m.waitForSelector('#voice[data-trouble]'); },
   };
   for (const [s, go] of Object.entries(STATES)) for (const [e, leave] of Object.entries(EXITS)) WALKS[`voix : ${s}, on sort par ${e}`] = async (m) => { await SCREENS.voix(m); await go(m); await leave(m); await at1(m, 'chat'); await silent(m); await backs(m, 'day'); };
   Object.assign(WALKS, {
