@@ -1,0 +1,70 @@
+# Le service qui garde la clé de la banque et lit les opérations (scripts/vm/banque/, docs/banque/SECURITE.md).
+# Installé par scripts/vm/banque.sh, jamais par setup.sh. Son code est à root (/opt/cortex-banque), ses secrets dans
+# /var/lib/cortex-banque (0700), à son utilisateur seul. Il ne redémarre que si ses propres fichiers changent : un
+# redémarrage le verrouille jusqu'au mot de passe Cortex.
+[Unit]
+Description=Cortex : la banque
+Requires=cortex-banque.socket
+After=cortex-banque.socket network-online.target
+Wants=network-online.target
+
+[Service]
+User=cortex-banque
+Group=cortex-banque
+ExecStart=/usr/bin/node /opt/cortex-banque/service.js
+Environment=NODE_ENV=production TZ=Europe/Paris
+# CORTEX_BANQUE_RETOUR : l'adresse de retour, écrite par banque.sh, à root
+EnvironmentFile=/etc/cortex-banque/banque.env
+StateDirectory=cortex-banque
+StateDirectoryMode=0700
+WorkingDirectory=/var/lib/cortex-banque
+Restart=on-failure
+RestartSec=10
+RestartPreventExitStatus=78
+
+# rien de la mémoire sur le disque
+LimitCORE=0
+MemorySwapMax=0
+MemoryMax=600M
+TasksMax=64
+UMask=0077
+
+# ni privilège, ni autre programme que Node
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+PrivateUsers=yes
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources @debug
+SystemCallErrorNumber=EPERM
+NoExecPaths=/
+ExecPaths=/usr/bin/node /usr/lib /lib
+
+# ni le disque des autres, ni les appareils, ni le noyau
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateIPC=yes
+ProtectProc=invisible
+ProcSubset=pid
+ProtectClock=yes
+ProtectHostname=yes
+ProtectControlGroups=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+RemoveIPC=yes
+KeyringMode=private
+InaccessiblePaths=-/srv -/etc/cortex -/opt/cortex-source
+
+# le réseau : internet, et le DNS de la VM ; ni Cortex, ni les autres services de la VM, ni le réseau Tailscale
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+SocketBindDeny=any
+IPAddressDeny=localhost link-local multicast 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 100.64.0.0/10 fc00::/7
+IPAddressAllow=127.0.0.53/32 100.100.100.100/32

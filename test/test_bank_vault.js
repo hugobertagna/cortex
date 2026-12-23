@@ -1,0 +1,159 @@
+// Le service cortex-banque, ce qui se teste sans réseau : le coffre (scripts/vm/banque/coffre.js), le certificat et la
+// lecture des opérations. Données inventées.
+'use strict';
+const assert = require('assert');
+const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
+const [repo, scratch] = require('./env').args;
+const dir = path.join(repo, 'scripts', 'vm', 'banque');
+const { Coffre, KDF } = require(path.join(dir, 'coffre'));
+const { createCertificate } = require(path.join(dir, 'certificat'));
+const { readOperations, merge, paidOn } = require(path.join(dir, 'operations'));
+
+const PASS = 'un mot de passe inventé';
+const code = (c) => (e) => { assert.strictEqual(e.code, c, e.stack); return true; };
+
+async function coffre() {
+  const home = path.join(scratch, 'coffre');
+  fs.mkdirSync(home, { recursive: true });
+  const v = new Coffre({ dir: home });
+  assert.strictEqual(v.exists, false);
+  assert.strictEqual(v.unlocked, false);
+  assert.throws(() => v.save({}), code('locked'));
+  await assert.rejects(v.create('trop court', {}), code('password'));
+  await v.create(PASS, { key: 'CLE-SECRETE', operations: ['ACHAT CB SECRET'] });
+  await assert.rejects(v.create(PASS, {}), code('exists'), 'jamais écrasé');
+  assert.strictEqual(v.content.key, 'CLE-SECRETE');
+  v.save({ ...v.content, agreement: 'ACCORD-SECRET' });
+
+  // sur le disque : rien de lisible, ni la clé du coffre
+  const files = fs.readdirSync(home);
+  assert.deepStrictEqual(files, ['coffre.json'], 'pas de fichier temporaire laissé');
+  const raw = fs.readFileSync(path.join(home, 'coffre.json'), 'utf8');
+  for (const s of ['CLE-SECRETE', 'ACCORD-SECRET', 'ACHAT', PASS, v._key.toString('hex'), v._key.toString('base64')]) assert(!raw.includes(s), s);
+  if (process.platform !== 'win32') assert.strictEqual(fs.statSync(path.join(home, 'coffre.json')).mode & 0o777, 0o600);
+  assert.deepStrictEqual(KDF, require(path.join(repo, 'lib', 'share')).KDF, 'les réglages scrypt de lib/share.js');
+
+  // un autre démarrage : verrouillé jusqu'au mot de passe
+  const w = new Coffre({ dir: home });
+  assert.strictEqual(w.exists, true);
+  assert.strictEqual(w.unlocked, false);
+  assert.strictEqual(w.content, null);
+  await assert.rejects(w.unlock('un autre mot de passe'), code('password'));
+  assert.strictEqual(w.unlocked, false);
+  await w.unlock(PASS);
+  assert.strictEqual(w.content.agreement, 'ACCORD-SECRET');
+
+  // nouveau mot de passe : l'ancien est exigé, puis ne sert plus
+  await assert.rejects(w.rewrap('mauvais mot de passe', 'le nouveau mot de passe'), code('password'));
+  await assert.rejects(w.rewrap(PASS, 'court'), code('password'));
+  await w.rewrap(PASS, 'le nouveau mot de passe');
+  const x = new Coffre({ dir: home });
+  await assert.rejects(x.unlock(PASS), code('password'));
+  await x.unlock('le nouveau mot de passe');
+  assert.strictEqual(x.content.key, 'CLE-SECRETE');
+
+  // un octet changé, un scrypt affaibli, deux boîtes échangées : refusés
+  const j = JSON.parse(fs.readFileSync(path.join(home, 'coffre.json'), 'utf8'));
+  const put = (o) => fs.writeFileSync(path.join(home, 'coffre.json'), JSON.stringify(o));
+  const flip = Buffer.from(j.content, 'base64'); flip[40] ^= 1;
+  put({ ...j, content: flip.toString('base64') });
+  await assert.rejects(new Coffre({ dir: home }).unlock('le nouveau mot de passe'), code('damaged'));
+  put({ ...j, kdf: { ...j.kdf, N: 1024 } });
+  await assert.rejects(new Coffre({ dir: home }).unlock('le nouveau mot de passe'), code('damaged'));
+  put({ ...j, content: j.key });
+  await assert.rejects(new Coffre({ dir: home }).unlock('le nouveau mot de passe'), code('damaged'));
+  fs.writeFileSync(path.join(home, 'coffre.json'), '{ abîmé');
+  const broken = new Coffre({ dir: home });
+  assert.strictEqual(broken.exists, true, 'abîmé, pas absent : jamais recréé par-dessus');
+  await assert.rejects(broken.unlock('le nouveau mot de passe'), code('damaged'));
+  await assert.rejects(broken.create(PASS, {}), code('exists'));
+  broken.destroy();
+  assert.strictEqual(broken.exists, false);
+}
+
+async function certificat() {
+  const now = new Date('2026-01-10T12:00:00Z');
+  const c = await createCertificate(now);
+  const x = new crypto.X509Certificate(c.certificate);
+  assert(x.checkPrivateKey(crypto.createPrivateKey(c.key)), 'la clé est celle du certificat');
+  assert(x.verify(x.publicKey), 'signé par elle-même');
+  assert.strictEqual(x.publicKey.asymmetricKeyDetails.modulusLength, 4096);
+  assert.strictEqual(new Date(x.validTo).toISOString(), c.until.toISOString());
+  assert.strictEqual(c.until.toISOString(), '2027-01-10T12:00:00.000Z');
+  assert(!/PRIVATE/.test(c.certificate));
+  assert(!/@|\.ts\.net/.test(x.subject), 'rien de personnel : il part chez Enable Banking');
+}
+
+const tx = (o = {}) => ({ entry_reference: 'R1', status: 'BOOK', credit_debit_indicator: 'DBIT', transaction_amount: { amount: '12.50', currency: 'EUR' }, booking_date: '2026-01-21', remittance_information: ['ACHAT CB CAFE INVENTE 19.01.26'], ...o });
+
+function operations() {
+  const { operations: list, skipped } = readOperations([
+    tx(),
+    tx({ entry_reference: 'R2', credit_debit_indicator: 'CRDT', transaction_amount: { amount: '50', currency: 'EUR' }, remittance_information: ['VIREMENT DE', 'PERSONNE INVENTEE'] }),
+    tx({ entry_reference: 'R3', status: 'PDNG' }), // en attente : jamais rendue
+    tx({ entry_reference: 'R4', status: 'HOLD' }),
+    tx({ entry_reference: 'R5', remittance_information: ['ACHAT CB EN COURS'] }), // en attente, écrit dans le libellé
+    tx({ entry_reference: 'R6', status: 'CNCL' }),
+    tx({ entry_reference: 'R7', transaction_amount: { amount: '3.00', currency: 'USD' } }),
+    tx({ entry_reference: 'R8', transaction_amount: { amount: '-3.00', currency: 'EUR' } }),
+    tx({ entry_reference: 'R9', credit_debit_indicator: 'AUTRE' }),
+    tx({ entry_reference: 'R10', booking_date: '1970-01-01', value_date: null }),
+    tx({ entry_reference: 'R11', booking_date: null, value_date: '2026-01-20', remittance_information: [], creditor: { name: 'MARCHAND\u0000 INVENTE' } }),
+    null, 'texte',
+  ]);
+  assert.deepStrictEqual(list, [
+    { ref: 'R1', label: 'ACHAT CB CAFE INVENTE 19.01.26', amount: -12.5, bookedOn: '2026-01-21', paidOn: '2026-01-19' },
+    { ref: 'R2', label: 'VIREMENT DE PERSONNE INVENTEE', amount: 50, bookedOn: '2026-01-21', paidOn: null },
+    { ref: 'R11', label: 'MARCHAND INVENTE', amount: -12.5, bookedOn: '2026-01-20', paidOn: null },
+  ]);
+  assert.strictEqual(skipped, 6, 'illisibles : comptées, pas tues');
+
+  // la date du paiement : une vraie date, proche de celle de la banque, sinon rien
+  assert.strictEqual(paidOn('ACHAT CB X 30.12.25', '2026-01-02'), '2025-12-30');
+  assert.strictEqual(paidOn('ACHAT CB X 19.01.26 CARTE 12.34.56', '2026-01-21'), '2026-01-19');
+  assert.strictEqual(paidOn('ACHAT CB X 31.02.26', '2026-03-02'), null);
+  assert.strictEqual(paidOn('ACHAT CB X 19.01.24', '2026-01-21'), null, 'sans rapport');
+  assert.strictEqual(paidOn('ACHAT CB X 25.01.26', '2026-01-21'), null, "payée après la date de la banque : ce n'est pas elle");
+  assert.strictEqual(paidOn('VIREMENT REF 119.01.261', '2026-01-21'), null);
+
+  // réunir deux lectures qui se recouvrent : chaque opération une fois, la référence gardée
+  let kept = merge([], list, { since: '2025-01-01' });
+  assert.strictEqual(kept.length, 3);
+  assert.strictEqual(kept[0].bookedOn, '2026-01-21');
+  kept = merge(kept, list, { since: '2025-01-01' });
+  assert.strictEqual(kept.length, 3);
+  // sans référence : deux cafés pareils le même jour restent deux, et se retrouvent à la lecture suivante
+  const twins = () => readOperations([tx({ entry_reference: null }), tx({ entry_reference: undefined })]).operations;
+  let two = merge([], twins(), { since: '2025-01-01' });
+  assert.strictEqual(two.length, 2);
+  assert.notStrictEqual(two[0].ref, two[1].ref);
+  const refs = two.map((o) => o.ref);
+  two = merge(two, twins(), { since: '2025-01-01' });
+  assert.deepStrictEqual(two.map((o) => o.ref), refs);
+  // une même référence pour deux montants : deux opérations, et la première garde sa référence
+  const clash = readOperations([tx({ transaction_amount: { amount: '99.00', currency: 'EUR' } })]).operations;
+  const three = merge(kept, clash, { since: '2025-01-01' });
+  assert.strictEqual(three.length, 4);
+  assert.strictEqual(three.find((o) => o.ref === 'R1').amount, -12.5);
+  assert.strictEqual(merge(three, clash, { since: '2025-01-01' }).length, 4);
+  // un libellé précisé plus tard : la même opération, mise à jour
+  const relabel = readOperations([tx({ remittance_information: ['ACHAT CB CAFE INVENTE PARIS 19.01.26'] })]).operations;
+  const four = merge(kept, relabel, { since: '2025-01-01' });
+  assert.strictEqual(four.length, 3);
+  assert.match(four.find((o) => o.ref === 'R1').label, /PARIS/);
+  // dans une même lecture : la même ligne reçue deux fois compte une fois, un autre libellé fait une autre opération
+  const pages = readOperations([tx(), tx(), tx({ remittance_information: ['ACHAT CB AUTRE INVENTE 19.01.26'] })]).operations;
+  assert.strictEqual(pages.length, 2);
+  assert.notStrictEqual(pages[0].ref, pages[1].ref);
+  // les vieilles s'effacent
+  assert.deepStrictEqual(merge(kept, [], { since: '2026-01-21' }).map((o) => o.ref).sort(), ['R1', 'R2']);
+}
+
+(async () => {
+  await coffre();
+  await certificat();
+  operations();
+  console.log('bank_vault (coffre, certificat, opérations) OK');
+})().catch((e) => { console.error(e); process.exit(1); });
