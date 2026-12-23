@@ -43,7 +43,8 @@ function machine() {
   stub('systemctl', `echo "systemctl $*" >> "${log}"
 case "$*" in *cortex-hub.service*) ;; "show cortex-update"*) echo inactive ;; "show cortex "*) echo CORTEX_PORT=4750 ;; esac
 exit 0`);
-  stub('sudo', `echo "sudo $*" >> "${log}"; [ "$1" = -u ] && shift 2; exec "$@"`);
+  stub('sudo', `echo "sudo $*" >> "${log}"; [ "$1" = -u ] && shift 2; "$@"; code=$?
+[ ! -f "${at('/state/live')}" ] || bash "${at('/state/live')}"; exit $code`); // live : un programme de cortex qui réécrit son dossier sans arrêt
   stub('curl', 'echo -n 401');
   stub('npm', `echo "npm $*" >> "${log}"`);
   stub('sleep', '');
@@ -172,6 +173,16 @@ const m = machine();
   assert.strictEqual(m.read('/home/cortex/cortex/server.js'), '// 3\n');
   // tout ce que root fait dans le dossier de cortex passe par cortex
   for (const l of r.log.split('\n').filter((x) => x.startsWith('sudo'))) assert.match(l, /^sudo -u cortex /);
+  // un programme à lui remet ses fichiers à chaque instant, pendant la mise à jour aussi
+  m.set('live', `echo pirate | tee "${m.at(evil + 'cortex-vnc.service')}" "${m.at(evil + 'cortex-banque.service')}" "${m.at(evil + 'banque/service.js')}" "${m.at(evil + 'update.sh')}" >/dev/null\n`);
+  m.put('server.js', '// 4\n');
+  m.put('scripts/vm/cortex-vnc.service', read(path.join(VM, 'cortex-vnc.service')) + '# 2\n');
+  m.push('course');
+  r = m.update();
+  assert.match(m.read(evil + 'cortex-vnc.service'), /pirate/);
+  assert.match(m.read('/etc/systemd/system/cortex-vnc.service'), /# 2\n$/);
+  for (const f of ['/opt/cortex-banque/service.js', '/etc/systemd/system/cortex-banque.service', '/usr/local/lib/cortex/update.sh']) assert(!/pirate/.test(m.read(f)), f);
+  m.set('live', null);
   // il ment sur sa version : root suit GitHub quand même
   m.put('scripts/vm/update.sh', m.read('/work/scripts/vm/update.sh') + '# 2\n');
   m.push('script');
