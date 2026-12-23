@@ -391,7 +391,7 @@ const status = async (fn) => { try { await fn(); return 200; } catch (e) { retur
           page.on('dialog', (d) => d.accept());
           await page.goto(srv.url + '/', { waitUntil: 'load' });
           await page.waitForFunction(() => typeof openPrefs === 'function');
-          await page.evaluate(() => openPrefs());
+          await page.evaluate(() => openPrefs('pc'));
           await page.waitForSelector('#prefsPcs .pc-card');
           const text = await page.textContent('#prefsPcs');
           assert.match(text, /Mes PC/); assert.match(text, /PC-MAISON/); assert.match(text, /OneDrive – ECOLE/); assert.match(text, /à jour, à l'instant/); assert.match(text, /12 fichiers/);
@@ -411,7 +411,7 @@ const status = async (fn) => { try { await fn(); return 200; } catch (e) { retur
             assert.deepStrictEqual(fs.readdirSync(outbox).filter((f) => f.endsWith('.json')), [n1]);
             // « Abandonner » : un autre mail en échec, retiré au clic (confirmé)
             await post('/api/relay/outbox/take', { id: 'pcpage1', addresses: ['a@ecole.fr'] }); await post('/api/relay/outbox/done', { id: 'pcpage1', name: n1, ok: false, detail: 'encore' });
-            await page.evaluate(() => openPrefs()); await page.waitForSelector('#prefsPcs .pc-mail');
+            await page.evaluate(() => openPrefs('pc')); await page.waitForSelector('#prefsPcs .pc-mail');
             await page.click('#prefsPcs [data-mail-drop]');
             await page.waitForFunction(() => !document.querySelector('#prefsPcs .pc-mail'));
             assert.deepStrictEqual((await (await fetch(srv.url + '/api/relay/pcs')).json()).unsent, []);
@@ -444,8 +444,8 @@ const status = async (fn) => { try { await fn(); return 200; } catch (e) { retur
         page.on('console', (m) => { if (m.type() === 'error') errors.push('console : ' + m.text()); }); // ni route demandée pour rien (404)
         await page.goto(srv2.url + '/', { waitUntil: 'load' });
         await page.waitForFunction(() => typeof openPrefs === 'function');
-        await page.evaluate(() => openPrefs());
-        await page.waitForFunction(() => !document.querySelector('#prefsAppearance').hidden);
+        await page.evaluate(() => openPrefs('pc'));
+        await page.waitForFunction(() => document.querySelector('#prefsRemote').offsetParent && !/^\s*$/.test(document.querySelector('#remoteState').textContent));
         assert.strictEqual(await page.isHidden('#prefsPcs'), true, 'pas le serveur du propriétaire : section absente');
         assert.deepStrictEqual(errors, []);
         await ctx.close();

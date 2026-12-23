@@ -90,15 +90,6 @@
 .markdown .props-table { font-size: 12.5px; margin: 0 0 1.4em; display: table; color: var(--fg2); }
 .markdown .props-table td { border: 0; padding: 1px 14px 1px 0; }
 .markdown .props-table td:first-child { color: var(--fg3); width: 1%; white-space: nowrap; }
-.callout { border-radius: 8px; padding: 10px 14px; margin: 1em 0; border-left: 2px solid var(--c, var(--fg3)); background: var(--bg2); }
-.callout-title { font-weight: 600; color: var(--c, var(--fg)); margin-bottom: 2px; display: flex; gap: 7px; align-items: center; font-size: 14px; }
-.callout > :last-child { margin-bottom: 0; } .callout p:first-of-type { margin-top: 0; }
-.callout-note, .callout-info, .callout-low { --c: var(--low); }
-.callout-tip, .callout-success { --c: var(--ok); }
-.callout-warning, .callout-question, .callout-medium { --c: var(--med); }
-.callout-danger, .callout-bug, .callout-critical { --c: var(--crit); }
-.callout-high { --c: var(--high); }
-.callout-example, .callout-quote { --c: var(--accent); }
 .embed { border-left: 2px solid var(--accent); background: var(--bg2); border-radius: 0 8px 8px 0; padding: 4px 16px; margin: 1em 0; }
 .embed-title { font-size: 11.5px; color: var(--fg3); cursor: pointer; }
 :is(.link-list, .outline) button { display: block; width: 100%; border: 0; background: none; font: inherit; text-align: left; }

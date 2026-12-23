@@ -24,6 +24,7 @@
   <link rel="stylesheet" href="/css/home.css">
   <link rel="stylesheet" href="/spend-add.css">
   <link rel="stylesheet" href="/mail-view.css">
+  <link rel="stylesheet" href="/note-view.css">
   <link rel="stylesheet" href="/added.css">
 </head>
 <body>
@@ -49,7 +50,7 @@
         <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5c.9 5.4 4.1 8.6 9.5 9.5-5.4.9-8.6 4.1-9.5 9.5-.9-5.4-4.1-8.6-9.5-9.5 5.4-.9 8.6-4.1 9.5-9.5z"/></svg><span class="act-label">Assistant</span>
       </button>
       <div class="act-spacer"></div>
-      <button type="button" class="act" id="actPrefs" title="Réglages, mails et agendas, santé, aide" aria-haspopup="menu" aria-expanded="false">
+      <button type="button" class="act" id="actPrefs" title="Réglages : tes comptes, tes dossiers, ce PC, l'aide (Ctrl+,)">
         <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7.5h9M17 7.5h3M4 16.5h3M11 16.5h9M15 5v5M9 14v5"/></svg><span class="act-label">Réglages</span>
       </button>
     </nav>
@@ -156,6 +157,146 @@
           <div id="pvSort" class="sorts-low ai-sort" aria-live="polite"></div>
         </div>
         <div class="sorts-stage"><div id="pvPile" class="sorts-pile"></div></div>
+      </section>
+      <!-- Réglages (public/app/prefs.js) : dix rubriques, une à l'écran -->
+      <section id="prefsView" class="prefs-view c-tile hidden" aria-label="Réglages">
+        <nav id="prefsNav" class="prefs-nav" aria-label="Rubriques des réglages"></nav>
+        <div id="prefsBody" class="prefs-body">
+          <button type="button" class="c-ib prefs-close" id="prefsClose" title="Fermer (Échap)" aria-label="Fermer les réglages"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+          <section class="prefs-page" data-rub="look" aria-labelledby="prefsH-look" hidden>
+            <h1 id="prefsH-look" tabindex="-1">Apparence</h1>
+            <section class="prefs-sec" id="prefsAppearance" hidden></section>
+          </section>
+          <section class="prefs-page" data-rub="mail" aria-labelledby="prefsH-mail" hidden>
+            <h1 id="prefsH-mail" tabindex="-1">Mails et agendas</h1>
+            <p class="prefs-lead">Cortex lit ces comptes et les garde sur ce PC. Il n'envoie et ne change rien sans ton clic.</p>
+            <div id="accList" class="acc-list"></div>
+            <div class="c-row c-wrap" id="accActs"><button type="button" class="c-b" id="accAddOpen" aria-expanded="false" aria-controls="accAdd"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Brancher un compte</button><button type="button" class="c-b text" id="accAll">Tout relire</button></div>
+            <div class="acc-add" id="accAdd">
+              <h2 id="accAddTitle">Brancher un compte</h2>
+              <div class="c-chips" id="accTypes">
+                <button type="button" class="c-chip" data-acc="gall">Google (mails, agenda, Drive)</button><button type="button" class="c-chip" data-acc="outlook">Outlook / Hotmail</button><button type="button" class="c-chip" data-acc="icloud">iCloud Calendrier</button><button type="button" class="c-chip" data-acc="gmail">Gmail par mot de passe</button>
+              </div>
+              <div id="accSlot"><form id="accForm" class="acc-form" autocomplete="off"></form></div>
+            </div>
+            <div id="accFav" class="acc-share acc-fav hidden"></div>
+            <div id="accShare" class="acc-share"></div>
+            <details class="acc-privacy"><summary>Où sont gardées mes données ?</summary><p>Mails et agendas sont téléchargés sur chaque PC, hors de ton dossier de notes : <code id="accDataDir">%USERPROFILE%\.cortex\data</code>. <span id="accSecrets">Mots de passe et liens privés chiffrés par Windows</span> ; partagés entre tes PC, ils ne sont lisibles qu'avec ton mot de passe Cortex. Dans un agenda, rien ne change sans ton clic sur une carte de l'assistant. De Google Drive, seule la liste des fichiers est gardée : leur contenu reste chez Google. Claude ne voit que ce que l'assistant lit pour te répondre.</p></details>
+          </section>
+          <section class="prefs-page" data-rub="school" aria-labelledby="prefsH-school" hidden>
+            <h1 id="prefsH-school" tabindex="-1">École</h1>
+            <p class="prefs-lead">Ton emploi du temps et tes vacances, à leur place dans Aujourd'hui.</p>
+            <div id="schoolList" class="acc-list"></div>
+            <div class="c-row c-wrap"><button type="button" class="c-b" data-acc-open="pronote"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Brancher Pronote</button><button type="button" class="c-b" data-acc-open="school"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Ajouter des vacances</button></div>
+            <div id="schoolSlot"></div>
+            <div class="opt"><div class="c-grow"><label for="accHolidays"><b>Jours fériés</b></label><p id="accHolidaysWhy">Calculés sur ce PC (Pâques, Ascension, Pentecôte…), sans rien demander à Internet.</p></div><select id="accHolidays" aria-describedby="accHolidaysWhy"></select></div>
+          </section>
+          <section class="prefs-page" data-rub="money" aria-labelledby="prefsH-money" hidden>
+            <h1 id="prefsH-money" tabindex="-1">Mes Dépenses, Tricount</h1>
+            <p class="prefs-lead">Cortex te propose des dépenses. Aucune ne part sans ton clic sur sa carte.</p>
+            <div id="accSpend" class="acc-share acc-spend"></div>
+            <div id="accTricount" class="acc-share acc-spend hidden"></div>
+          </section>
+          <section class="prefs-page" data-rub="folders" aria-labelledby="prefsH-folders" hidden>
+            <h1 id="prefsH-folders" tabindex="-1">Dossiers de notes</h1>
+            <div class="opt"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2h8.5A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/></svg><div class="c-grow"><b id="vmName"></b><p id="vmCurrent" class="cut"></p><p id="vmHint" class="prefs-help"></p></div><button type="button" id="vmOpen" class="c-b">Ouvrir un autre…</button></div>
+            <div id="vmVaults"></div>
+            <div class="opt" id="prefsConfRow" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 2.8 19.500h18.400zM12 10v4.500M12 17h.01"/></svg><div class="c-grow"><b>Notes modifiées sur deux PC</b><p id="prefsConfText"></p></div><button type="button" class="c-b main" id="prefsConflicts">Choisir</button></div>
+            <div class="opt"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 7h15M9.5 7V4.500h5V7M6.5 7l.8 12.500h9.400L17.5 7"/></svg><div class="c-grow"><b>Corbeille</b><p>Ce que tu as supprimé, à remettre à sa place.</p></div><button type="button" class="c-b" id="prefsTrash">Ouvrir</button></div>
+            <h2>Dossiers branchés</h2>
+            <p class="prefs-help">Un dossier branché reste où il est : ses notes et ses documents apparaissent dans la recherche, sur la carte et pour l'assistant.</p>
+            <div id="vmMounts" class="vm-mounts"></div>
+            <p class="prefs-help" id="volAway" hidden>Les dossiers se branchent et se débranchent sur le PC où Cortex tourne.</p>
+            <div id="volBox">
+              <h2>Brancher un dossier</h2>
+              <p class="prefs-help">Coche ce que Cortex peut lire. Rien n'est copié ni envoyé. Un fichier OneDrive ou Google Drive « en ligne uniquement » n'est pas téléchargé sans ton accord.</p>
+              <div class="c-row c-wrap"><button type="button" id="vmAdd" class="c-b">Choisir un dossier…</button><span id="volBusy" class="prefs-help" role="status"></span></div>
+              <div id="volList" class="vol-list"></div>
+              <div class="opt"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 5h17v11h-17zM9 20h6M12 16v4"/></svg><div class="c-grow"><b>Ce PC s'appelle « <span id="volPcName">…</span> »</b><p id="volPcOthers"></p></div><button type="button" id="volPcRename" class="c-b" title="Le nom qui s'affiche sur tes autres PC">Renommer</button></div>
+            </div>
+          </section>
+          <section class="prefs-page" data-rub="ai" aria-labelledby="prefsH-ai" hidden>
+            <h1 id="prefsH-ai" tabindex="-1">Assistant</h1>
+            <p class="prefs-lead">Il propose, c'est toi qui valides.</p>
+            <div class="opt"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5c.9 5.4 4.1 8.6 9.5 9.5-5.4.9-8.6 4.1-9.5 9.500-.9-5.4-4.1-8.6-9.5-9.500 5.4-.9 8.6-4.1 9.5-9.500z"/></svg><div class="c-grow"><b>Son compte et ce qu'il peut faire</b><p>Compte Claude ou clé, web, ce qu'il apprend de tes mails et documents, ton profil, la recherche par le sens.</p></div><button type="button" class="c-b" id="prefsAi">Régler</button></div>
+            <section class="prefs-sec" id="prefsOcr" hidden></section>
+          </section>
+          <section class="prefs-page" data-rub="reminders" aria-labelledby="prefsH-reminders" hidden>
+            <h1 id="prefsH-reminders" tabindex="-1">Rappels</h1>
+            <section class="prefs-sec" id="prefsReminders" hidden></section>
+          </section>
+          <section class="prefs-page" data-rub="pc" aria-labelledby="prefsH-pc" hidden>
+            <h1 id="prefsH-pc" tabindex="-1">Ce PC</h1>
+            <section class="prefs-sec" id="prefsTray" hidden></section>
+            <section class="prefs-sec" id="prefsUpdates" hidden></section>
+            <div class="opt" id="prefsSelfRow" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.500 10.500 12 15l4.500-4.500M5 19.500h14"/></svg><div class="c-grow"><b>Mise à jour de Cortex</b><p>Récupère le nouveau code. Un fichier modifié sur ce PC n'est jamais touché.</p></div><button type="button" class="c-b" id="prefsSelfUpdate">Chercher…</button></div>
+            <section class="prefs-sec" id="prefsPcs" hidden></section>
+            <section class="prefs-sec" id="prefsRemote">
+              <h4>Accès à distance</h4>
+              <p>Ouvre ton Cortex depuis ton téléphone ou un autre PC, avec ton <b>mot de passe Cortex</b> : le même que pour retrouver tes comptes sur tes autres PC. S'il n'existe pas encore, celui que tu tapes ici le crée.</p>
+              <p id="remoteState" class="remote-state" role="status"></p>
+              <label class="prefs-row"><input type="checkbox" id="remoteOn"> Autoriser l'accès depuis un autre appareil</label>
+              <form id="remoteForm" class="c-row c-wrap"><input type="password" id="remotePw" class="c-in" aria-label="Mot de passe Cortex" placeholder="Ton mot de passe Cortex" autocomplete="new-password"><button type="submit" id="remotePwSave" class="c-b">Enregistrer</button></form>
+              <details class="acc-privacy"><summary>Comment y arriver depuis dehors ?</summary><p>Conseillé : <b>Tailscale</b> sur ce PC et sur l'appareil, puis <code>tailscale serve 4747</code> ici. Tu ouvres ensuite l'adresse https de ce PC dans le navigateur. Le terminal reste bloqué à distance.</p></details>
+            </section>
+          </section>
+          <section class="prefs-page" data-rub="health" aria-labelledby="prefsH-health" hidden>
+            <h1 id="prefsH-health" tabindex="-1">Santé de Cortex</h1>
+            <p id="healthSummary" class="health-summary" aria-live="polite"></p>
+            <div id="healthList"></div>
+          </section>
+          <section class="prefs-page" data-rub="help" aria-labelledby="prefsH-help" hidden>
+            <h1 id="prefsH-help" tabindex="-1">Aide et raccourcis</h1>
+            <div class="help-cols">
+            <div>
+              <h2>Où trouver quoi</h2>
+              <ul class="help-list">
+                <li><b>Ajouter</b> : écris comme tu parles, « coiffeur vendredi 15h30 ». Cortex comprend si c'est une tâche, un devoir, un rendez-vous, une dépense ou une note.</li>
+                <li><b>Aujourd'hui</b> : ta journée et ta semaine, avec tes tâches, tes devoirs, ton agenda et tes projets.</li>
+                <li><b>Mails</b> : tes derniers mails, et la recherche dans tes boîtes.</li>
+                <li><b>Notes</b> : tes dossiers, ceux que tu as branchés (OneDrive, disques), et ton journal, une note par jour. La corbeille est dans le menu du dossier de notes, en bas à gauche, et dans Réglages.</li>
+                <li><b>Dépenses</b> : celles à envoyer à Mes Dépenses, celles qui reviennent.</li>
+                <li><b>Assistant</b> : pose une question à tes notes. Il propose, c'est toi qui valides.</li>
+                <li><b>Rechercher</b>, en haut : une note, un mail, un rendez-vous, une tâche, un mot dans tes textes, et aussi la carte, le terminal, la corbeille. Rien de tapé : ce que tu as ouvert en dernier.</li>
+                <li><b>À valider</b>, en haut à droite : ce qui attend ton oui. Rien ne part avant.</li>
+                <li><b>Réglages</b> : tes comptes, tes dossiers, l'assistant, les rappels, ce PC, et ce qui est à réparer.</li>
+              </ul>
+              <h2>Écrire une note</h2>
+              <ul class="help-list">
+                <li><code>[[Nom d'une note]]</code> crée un lien vers cette note.</li>
+                <li><code>#sujet</code> pose un tag, pour retrouver les notes d'un même sujet.</li>
+                <li><code>- [ ] à faire</code> crée une tâche : elle apparaît dans Aujourd'hui.</li>
+                <li>Une image se colle avec <kbd>Ctrl</kbd> <kbd>V</kbd>. Tout est enregistré tout seul.</li>
+              </ul>
+            </div>
+            <div>
+              <h2>Raccourcis</h2>
+              <dl class="help-keys">
+              <dt><kbd>Ctrl</kbd> <kbd>P</kbd></dt><dd>Rechercher</dd>
+              <dt><kbd>Ctrl</kbd> <kbd>Maj</kbd> <kbd>N</kbd></dt><dd>Ajouter (dans un navigateur : <kbd>Alt</kbd> <kbd>N</kbd>)</dd>
+              <dt><kbd>Ctrl</kbd> <kbd>N</kbd></dt><dd>Noter quelque chose</dd>
+              <dt><kbd>Ctrl</kbd> <kbd>J</kbd></dt><dd>Journal du jour</dd>
+              <dt><kbd>Ctrl</kbd> <kbd>E</kbd></dt><dd>Écrire, lire, ou les deux</dd>
+              <dt><kbd>Ctrl</kbd> <kbd>L</kbd></dt><dd>Liens et plan d'une note</dd>
+              <dt><kbd>Ctrl</kbd> <kbd>G</kbd></dt><dd>Carte du cerveau</dd>
+              <dt><kbd>Ctrl</kbd> <kbd>W</kbd></dt><dd>Fermer l'onglet</dd>
+              <dt><kbd>Ctrl</kbd> <kbd>Tab</kbd></dt><dd>Onglet suivant</dd>
+              <dt><kbd>Ctrl</kbd> <kbd>Maj</kbd> <kbd>T</kbd></dt><dd>Rouvrir l'onglet fermé</dd>
+              <dt><kbd>Ctrl</kbd> <kbd>clic</kbd></dt><dd>Ouvrir à côté</dd>
+              <dt><kbd>Ctrl</kbd> <kbd>Maj</kbd> <kbd>D</kbd></dt><dd>Aujourd'hui</dd>
+              <dt><kbd>Ctrl</kbd> <kbd>Maj</kbd> <kbd>E</kbd></dt><dd>Notes</dd>
+              <dt><kbd>Ctrl</kbd> <kbd>Maj</kbd> <kbd>F</kbd></dt><dd>Chercher dans le texte</dd>
+              <dt><kbd>Ctrl</kbd> <kbd>Maj</kbd> <kbd>J</kbd></dt><dd>Calendrier du journal</dd>
+              <dt><kbd>Ctrl</kbd> <kbd>,</kbd></dt><dd>Réglages</dd>
+              <dt><kbd>Ctrl</kbd> <kbd>²</kbd></dt><dd>Terminal</dd>
+              <dt><kbd>Ctrl</kbd> <kbd>Maj</kbd> <kbd>A</kbd></dt><dd>Assistant</dd>
+              <dt><kbd>Ctrl</kbd> <kbd>Maj</kbd> <kbd>H</kbd></dt><dd>Historique d'une note</dd>
+              <dt><kbd>F1</kbd></dt><dd>Cette aide</dd>
+              </dl>
+            </div>
+            </div>
+          </section>
+        </div>
       </section>
       <section id="noteView" class="note-view hidden">
         <div class="note-head">
@@ -620,47 +761,11 @@
     </div>
   </div>
 
-  <!-- "Dossiers branchés": OneDrive, Google Drive, disks and folders plugged into the brain -->
-  <div id="volModal" class="modal acc-modal hidden">
-    <div class="acc-box" role="dialog" aria-labelledby="volHeading">
-      <div class="hist-head"><h3 id="volHeading">Dossiers branchés</h3><button class="icon-btn small" data-close title="Fermer (Échap)">✕</button></div>
-      <div class="acc-body">
-        <div class="vol-pc"><span>Ce PC : <b id="volPcName">…</b></span><button id="volPcRename" class="btn-ghost small" title="Le nom qui s'affiche sur tes autres PC">Renommer</button><span id="volPcOthers" class="vol-pc-others"></span></div>
-        <p class="vol-intro">Coche ce que Cortex peut lire. Les fichiers restent où ils sont : rien n'est copié ni envoyé. Notes, PDF, Word, Excel, PowerPoint… sont trouvables et lisibles par l'assistant. Les fichiers OneDrive / Google Drive « en ligne uniquement » ne sont pas téléchargés sans ton accord.</p>
-        <div id="volList" class="vol-list"></div>
-        <div class="vol-foot"><button id="volPick" class="btn-ghost small">Choisir un autre dossier…</button><span id="volBusy" class="vol-busy"></span></div>
-      </div>
-    </div>
-  </div>
-
   <!-- OneDrive conflict copies: keep one version or merge -->
   <div id="cfModal" class="modal acc-modal hidden">
     <div class="acc-box cf-box" role="dialog" aria-labelledby="cfHeading">
       <div class="hist-head"><h3 id="cfHeading">Conflits OneDrive</h3><button class="icon-btn small" data-close title="Fermer (Échap)">✕</button></div>
       <div class="acc-body" id="cfBody"></div>
-    </div>
-  </div>
-
-  <!-- connected accounts: mail and calendars -->
-  <div id="accModal" class="modal acc-modal hidden">
-    <div class="acc-box" role="dialog" aria-labelledby="accHeading">
-      <div class="hist-head"><h3 id="accHeading">Mails et agendas</h3><button class="icon-btn small" data-close title="Fermer (Échap)">✕</button></div>
-      <div class="acc-body">
-        <div id="accShare" class="acc-share"></div>
-        <div id="accList" class="acc-list"></div>
-        <div id="accFav" class="acc-share acc-fav hidden"></div>
-        <div id="accSpend" class="acc-share acc-spend"></div>
-        <div id="accTricount" class="acc-share acc-spend hidden"></div>
-        <div class="acc-add" id="accAdd">
-          <button type="button" class="acc-add-open" id="accAddOpen">＋ Ajouter un compte</button>
-          <div class="acc-add-title">Ajouter un compte</div>
-          <div class="seg acc-types" id="accTypes">
-            <button data-acc="gmail">Gmail</button><button data-acc="outlook">Outlook / Hotmail</button><button data-acc="gall">Google (mails, agenda, Drive)</button><button data-acc="icloud">iCloud Calendrier</button><button data-acc="school">École</button>
-          </div>
-          <form id="accForm" class="acc-form" autocomplete="off"></form>
-          <details class="acc-privacy"><summary>Où sont gardées mes données ?</summary><p>Mails et agendas sont téléchargés sur chaque PC, hors de ton dossier de notes : <code id="accDataDir">%USERPROFILE%\.cortex\data</code>. <span id="accSecrets">Mots de passe et liens privés chiffrés par Windows</span> ; partagés entre tes PC, ils ne sont lisibles qu'avec ton mot de passe Cortex. Dans un agenda, rien ne change sans ton clic sur une carte de l'assistant. De Google Drive, seule la liste des fichiers est gardée : leur contenu reste chez Google. Claude ne voit que ce que l'assistant lit pour te répondre.</p></details>
-        </div>
-      </div>
     </div>
   </div>
 
@@ -737,17 +842,6 @@
     </form>
   </div>
 
-  <!-- vault manager (Obsidian "Manage vaults" style) -->
-  <div id="remoteBox" class="modal vm-modal hidden">
-    <div class="remote-box">
-      <h3>Accès à distance</h3>
-      <p class="remote-help">Ouvre ton Cortex depuis ton téléphone ou un autre PC, avec ton <b>mot de passe Cortex</b> (le même que pour retrouver tes comptes sur tes autres PC ; s'il n'existe pas encore, celui que tu tapes ici le crée). Conseillé : <b>Tailscale</b> sur ce PC et sur l'appareil, puis <code>tailscale serve 4747</code> ici ; tu ouvres ensuite l'adresse https de ce PC dans le navigateur. Le terminal reste bloqué à distance.</p>
-      <div id="remoteState" class="remote-state"></div>
-      <label class="remote-row"><input type="checkbox" id="remoteOn"> Autoriser l'accès depuis un autre appareil</label>
-      <div class="remote-row"><input type="password" id="remotePw" placeholder="Ton mot de passe Cortex" autocomplete="new-password"><button id="remotePwSave" class="btn-ghost small">Enregistrer</button></div>
-      <div class="remote-row end"><button id="remoteClose" class="btn-ghost small">Fermer</button></div>
-    </div>
-  </div>
   <!-- flashcards: a review, one card at a time, the answer then « À revoir / Difficile / Bien / Facile » (public/app/flashcards.js) -->
   <div id="fcModal" class="modal acc-modal hidden">
     <div class="acc-box fc-box" role="dialog" aria-labelledby="fcHeading">
@@ -800,16 +894,6 @@
       <div class="trash-foot"><span id="trashCount"></span><button type="button" id="trashEmpty" class="btn-ghost small danger">Vider la corbeille</button></div>
     </div>
   </div>
-  <!-- le carnet de santé (public/app/health.js, GET /api/health) : ce qui marche, ce qui est à réparer -->
-  <div id="healthModal" class="modal acc-modal hidden">
-    <div class="acc-box health-box" role="dialog" aria-labelledby="healthHeading">
-      <div class="hist-head"><h3 id="healthHeading">Santé de Cortex</h3><button class="icon-btn small" data-close title="Fermer (Échap)" aria-label="Fermer">✕</button></div>
-      <div class="acc-body">
-        <p id="healthSummary" class="health-summary" aria-live="polite"></p>
-        <div id="healthList"></div>
-      </div>
-    </div>
-  </div>
   <!-- « Mise à jour » d'un Cortex lancé depuis le code (public/app/self-update.js, lib/self-update.js) : git pull au clic -->
   <div id="selfUpdModal" class="modal acc-modal hidden">
     <div class="acc-box su-box" role="dialog" aria-labelledby="suHeading">
@@ -850,114 +934,6 @@
       </div>
     </div>
   </div>
-  <!-- help: where things are, how to write a note, shortcuts (menu Réglages, F1) -->
-  <div id="prefsModal" class="modal acc-modal hidden">
-    <div class="acc-box prefs-box" role="dialog" aria-labelledby="prefsHeading">
-      <div class="hist-head"><h3 id="prefsHeading">Réglages</h3><button class="icon-btn small" data-close title="Fermer (Échap)" aria-label="Fermer">✕</button></div>
-      <div class="acc-body" id="prefsBody">
-        <p class="prefs-help">Les réglages de ce PC. Ceux de l'assistant sont dans son panneau, ceux de tes boîtes et de tes agendas dans Mails et agendas.</p>
-
-        <!-- Apparence : thème clair ou sombre -->
-        <section class="prefs-sec" id="prefsAppearance" hidden></section>
-
-        <!-- Rappels : notifications de ce PC -->
-        <section class="prefs-sec" id="prefsReminders" hidden></section>
-
-        <!-- Près de l'horloge : icône, démarrage avec Windows, raccourci de la saisie rapide (application seulement) -->
-        <section class="prefs-sec" id="prefsTray" hidden></section>
-
-        <!-- Mises à jour de l'application -->
-        <section class="prefs-sec" id="prefsUpdates" hidden></section>
-
-        <!-- Mes PC : ceux qui envoient leurs fichiers et leurs mails à ce Cortex (public/app/pcs.js) -->
-        <section class="prefs-sec" id="prefsPcs" hidden></section>
-
-        <!-- Reconnaissance du texte : PDF scannés et images (public/app/ocr.js) -->
-        <section class="prefs-sec" id="prefsOcr" hidden></section>
-
-        <p class="prefs-help" id="prefsEmpty">Rien à régler pour l'instant.</p>
-      </div>
-    </div>
-  </div>
-  <div id="helpModal" class="modal acc-modal hidden">
-    <div class="acc-box" role="dialog" aria-labelledby="helpHeading">
-      <div class="hist-head"><h3 id="helpHeading">Aide</h3><button class="icon-btn small" data-close title="Fermer (Échap)" aria-label="Fermer">✕</button></div>
-      <div class="acc-body help-cols">
-        <div>
-          <h4>Où trouver quoi</h4>
-          <ul class="help-list">
-            <li><b>Ajouter</b> : écris comme tu parles, « coiffeur vendredi 15h30 ». Cortex comprend si c'est une tâche, un devoir, un rendez-vous, une dépense ou une note.</li>
-            <li><b>Aujourd'hui</b> : ta journée et ta semaine, avec tes tâches, tes devoirs, ton agenda et tes projets.</li>
-            <li><b>Mails</b> : tes derniers mails, et la recherche dans tes boîtes.</li>
-            <li><b>Notes</b> : tes dossiers, ceux que tu as branchés (OneDrive, disques), et ton journal, une note par jour. La corbeille est dans le menu du dossier de notes, en bas à gauche.</li>
-            <li><b>Dépenses</b> : celles à envoyer à Mes Dépenses, celles qui reviennent.</li>
-            <li><b>Assistant</b> : pose une question à tes notes. Il propose, c'est toi qui valides.</li>
-            <li><b>Rechercher</b>, en haut : une note, un mail, un rendez-vous, une tâche, un mot dans tes textes, et aussi la carte, le terminal, la corbeille. Rien de tapé : ce que tu as ouvert en dernier.</li>
-            <li><b>À valider</b>, en haut à droite : ce qui attend ton oui. Rien ne part avant.</li>
-            <li><b>Réglages</b> : tes mails et agendas, tes dossiers, la santé de Cortex, ce PC.</li>
-          </ul>
-          <h4>Écrire une note</h4>
-          <ul class="help-list">
-            <li><code>[[Nom d'une note]]</code> crée un lien vers cette note.</li>
-            <li><code>#sujet</code> pose un tag, pour retrouver les notes d'un même sujet.</li>
-            <li><code>- [ ] à faire</code> crée une tâche : elle apparaît dans Aujourd'hui.</li>
-            <li>Une image se colle avec <kbd>Ctrl</kbd> <kbd>V</kbd>. Tout est enregistré tout seul.</li>
-          </ul>
-        </div>
-        <div>
-          <h4>Raccourcis</h4>
-          <dl class="help-keys">
-          <dt><kbd>Ctrl</kbd> <kbd>P</kbd></dt><dd>Rechercher</dd>
-          <dt><kbd>Ctrl</kbd> <kbd>Maj</kbd> <kbd>N</kbd></dt><dd>Ajouter (dans un navigateur : <kbd>Alt</kbd> <kbd>N</kbd>)</dd>
-          <dt><kbd>Ctrl</kbd> <kbd>N</kbd></dt><dd>Noter quelque chose</dd>
-          <dt><kbd>Ctrl</kbd> <kbd>J</kbd></dt><dd>Journal du jour</dd>
-          <dt><kbd>Ctrl</kbd> <kbd>E</kbd></dt><dd>Écrire, lire, ou les deux</dd>
-          <dt><kbd>Ctrl</kbd> <kbd>L</kbd></dt><dd>Liens et plan d'une note</dd>
-          <dt><kbd>Ctrl</kbd> <kbd>G</kbd></dt><dd>Carte du cerveau</dd>
-          <dt><kbd>Ctrl</kbd> <kbd>W</kbd></dt><dd>Fermer l'onglet</dd>
-          <dt><kbd>Ctrl</kbd> <kbd>Tab</kbd></dt><dd>Onglet suivant</dd>
-          <dt><kbd>Ctrl</kbd> <kbd>Maj</kbd> <kbd>T</kbd></dt><dd>Rouvrir l'onglet fermé</dd>
-          <dt><kbd>Ctrl</kbd> <kbd>clic</kbd></dt><dd>Ouvrir à côté</dd>
-          <dt><kbd>Ctrl</kbd> <kbd>Maj</kbd> <kbd>D</kbd></dt><dd>Aujourd'hui</dd>
-          <dt><kbd>Ctrl</kbd> <kbd>Maj</kbd> <kbd>E</kbd></dt><dd>Notes</dd>
-          <dt><kbd>Ctrl</kbd> <kbd>Maj</kbd> <kbd>F</kbd></dt><dd>Chercher dans le texte</dd>
-          <dt><kbd>Ctrl</kbd> <kbd>Maj</kbd> <kbd>J</kbd></dt><dd>Calendrier du journal</dd>
-          <dt><kbd>Ctrl</kbd> <kbd>,</kbd></dt><dd>Réglages de ce PC</dd>
-          <dt><kbd>Ctrl</kbd> <kbd>²</kbd></dt><dd>Terminal</dd>
-          <dt><kbd>Ctrl</kbd> <kbd>Maj</kbd> <kbd>A</kbd></dt><dd>Assistant</dd>
-          <dt><kbd>Ctrl</kbd> <kbd>Maj</kbd> <kbd>H</kbd></dt><dd>Historique d'une note</dd>
-          <dt><kbd>F1</kbd></dt><dd>Cette aide</dd>
-          </dl>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <div id="vaultManager" class="modal vm-modal hidden">
-    <div class="vm-box">
-      <div class="vm-left">
-        <div class="vm-left-head">Dossiers de notes</div>
-        <div id="vmVaults" class="vm-vaults"></div>
-      </div>
-      <div class="vm-right">
-        <button class="vm-close head-btn" data-close title="Fermer">✕</button>
-        <div class="vm-brand"><span class="vm-star"></span><div><b>Cortex</b><small id="vmCurrent"></small></div></div>
-
-        <div class="vm-row">
-          <div><b>Ouvrir un autre dossier de notes</b><small>Choisis un dossier de notes Markdown : Cortex l'ouvre à la place de celui-ci.</small></div>
-          <button id="vmOpen" class="btn-primary">Ouvrir</button>
-        </div>
-        <div class="vm-row">
-          <div><b>Brancher un dossier au cerveau</b><small>Le dossier reste à sa place : ses notes apparaissent dans la recherche, sur la carte et pour l'assistant.</small></div>
-          <button id="vmAdd" class="btn-ghost">Brancher</button>
-        </div>
-
-        <div class="vm-section">Dossiers branchés</div>
-        <div id="vmMounts" class="vm-mounts"></div>
-        <div id="vmHint" class="vm-hint"></div>
-      </div>
-    </div>
-  </div>
 
   <div id="autocomplete" class="autocomplete hidden"></div>
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
@@ -989,6 +965,7 @@
   <script src="/sheet-calc.js"></script>
   <script src="/tabs.js"></script>
   <script src="/note-merge.js"></script>
+  <script src="/note-view.js"></script>
   <script src="/journal-cal.js"></script>
   <script src="/dash-time.js"></script>
   <script src="/pile.js"></script>

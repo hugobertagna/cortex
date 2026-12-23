@@ -1,11 +1,4 @@
 .exp-up { color: var(--danger); font-weight: 600; }
-.acc-spend .acc-err { color: var(--high); margin-top: 4px; }
-.acc-spend .row { display: flex; gap: 6px; margin-top: 6px; }
-.acc-spend summary { cursor: pointer; }
-.acc-spend .acc-form { flex-wrap: nowrap; align-items: stretch; }
-.acc-spend .acc-form input { flex: none; }
-.tri-row { border-top: 1px solid var(--line); padding: 8px 0; margin-top: 8px; display: flex; flex-direction: column; gap: 6px; }
-.tri-row select { background: var(--bg); border: 1px solid var(--line2); border-radius: 7px; padding: 4px 8px; color: var(--fg); font: inherit; max-width: 100%; }
 
 /* Dépenses et À valider (#spendView, #pendView) : la liste à gauche, une carte à la fois à droite (public/pile.js) */
 .sorts { flex: 1; min-width: 0; min-height: 0; display: grid; grid-template-columns: 330px minmax(0, 1fr); gap: 12px; }

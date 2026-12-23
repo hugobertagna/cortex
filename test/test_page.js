@@ -5,7 +5,7 @@
 // d'essai : rien ne part sur Internet.
 // Playwright n'est pas une dépendance de Cortex : sans lui ou sans navigateur, la suite est sautée, sauf avec
 // CORTEX_TEST_BROWSER=1 (la CI sur Linux), où c'est un échec.
-/* global document, history, searchFor, sw, state, openNote, getComputedStyle, window, spendState, moneyChanged, learnSt:writable, renderLearn -- dans page.evaluate, côté page */
+/* global document, history, searchFor, sw, state, openNote, getComputedStyle, window, spendState, moneyChanged, learnSt:writable, renderLearn, openAccForm -- dans page.evaluate, côté page */
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -543,9 +543,9 @@ const until = async (fn, what, ms = 5000) => {
 
     step = 'Réglages';
     await page.keyboard.press('Control+,');
-    await until(() => shown('#prefsModal'), 'les Réglages');
+    await until(() => shown('#prefsView'), 'les Réglages');
     await esc();
-    await until(async () => !(await shown('#prefsModal')), 'les Réglages fermés');
+    await until(async () => !(await shown('#prefsView')), 'les Réglages fermés');
 
     step = 'assistant';
     await page.keyboard.press('Control+Shift+A');
@@ -568,14 +568,15 @@ const until = async (fn, what, ms = 5000) => {
 
     step = 'comptes';
     await page.click('#actPrefs');
-    await page.click('#frameMenu [role=menuitem]:has-text("Mails et agendas")');
-    await until(() => shown('#accModal'), 'la fenêtre Comptes');
+    await page.click('#prefsNav button:has-text("Mails et agendas")');
+    await until(() => shown('#accShare'), 'la rubrique Mails et agendas');
+    if (!(await shown('#accTypes'))) await page.evaluate(() => openAccForm('gall')); // aucun compte : « Brancher un compte » n'est pas encore là
     for (const t of await page.$$eval('#accTypes [data-acc]', (bs) => bs.map((b) => b.dataset.acc))) {
       await page.click(`#accTypes [data-acc="${t}"]`);
       await page.waitForTimeout(80);
     }
     await esc();
-    await until(async () => !(await shown('#accModal')), 'Comptes fermé');
+    await until(async () => !(await shown('#prefsView')), 'les Réglages fermés');
 
     step = 'corbeille';
     await page.keyboard.press('Control+Shift+E');

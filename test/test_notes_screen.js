@@ -1,6 +1,6 @@
 // L'écran Notes du PC : la colonne et son menu, l'arbre au clavier, la note et son ⋯, le plan et les liens, la barre
 // d'écriture, un PDF dans le même cadre, les filtres de la carte repliés (docs/refonte/DESIGN.md, « Notes »).
-/* global document, state, window, getComputedStyle, openNote */
+/* global document, state, window, getComputedStyle, openNote, renderTree */
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -96,8 +96,9 @@ function onePage(text) {
     assert.deepStrictEqual(await menu(), ['Ouvrir', 'Ouvrir à côté', 'Renommer ou déplacer', 'Copier le lien [[ ]]', 'Supprimer']);
     await key('ArrowDown');
     assert.strictEqual(await page.evaluate(() => document.activeElement.textContent.trim()), 'Ouvrir à côté');
+    await page.evaluate(() => renderTree()); // une note a changé pendant que le menu est ouvert
     await key('Escape'); await closed();
-    assert.strictEqual(await at(), 'Idées', 'le focus revient à la ligne');
+    await until(async () => await at() === 'Idées', 'le focus revient à la ligne');
     await page.click('#tree [data-folder="Cours/Maths"] > .row', { button: 'right' });
     await pick('Ne voir que ce dossier');
     await until(async () => (await page.$$('#tree [role="treeitem"]')).length === 2, 'Maths seulement');
