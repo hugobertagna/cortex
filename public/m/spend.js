@@ -18,18 +18,18 @@ function pendEmpty() {
   if (!pend.ready) return '<div class="c-void"><p>Lecture…</p></div>';
   if (left.length) return `<div class="c-void">${CortexIcons.icon('check')}<b>C'est tout pour ça</b><p>Il reste d'autres choses à valider.</p><button type="button" class="c-b main" data-pend-kind="${left[0]}">Voir la suite : ${esc(PEND_KINDS[left[0]])}</button></div>`;
   if (Object.keys(pend.errors).length) return `<div class="c-void">${CortexIcons.icon('warn')}<b>Rien à montrer pour l'instant</b><p>Une liste ne se lit pas : la raison est en haut.</p></div>`;
-  return `<div class="c-void">${CortexIcons.icon('pile')}<b>Tout est rangé</b><p>Cortex relit tes mails tout seul. Ce qui attend ton accord arrive ici.</p>${pend.data.mails?.account?.connected ? '<button type="button" class="c-b main" data-pend-add>Ajouter une dépense</button>' : ''}</div>`;
+  return `<div class="c-void">${CortexIcons.icon('check')}<b>C'est fini</b><p>Tu as répondu à tout. Cortex relit tes mails tout seul. Ce qui attend ton accord arrive ici.</p>${pend.data.mails?.account?.connected ? '<button type="button" class="c-b main" data-pend-add>Ajouter une dépense</button>' : ''}</div>`;
 }
 function pendPiles() {
   const top = () => { pendBox.querySelector('.scr').scrollTop = 0; };
   const h = {
-    phone: true, post, get: (p) => getJson(p, { headers: { 'X-Cortex': '1' } }), say: (e) => said(e).message, hint: 'Rien ne part sans ton doigt', empty: pendEmpty,
+    post, get: (p) => getJson(p, { headers: { 'X-Cortex': '1' } }), say: (e) => said(e).message, empty: pendEmpty,
     onShow: top, onDone: () => { navigator.vibrate?.(18); }, reload: () => { clearTimeout(pend.timer); pend.timer = setTimeout(pendLoad, 500); },
   };
   pend.piles = pend.piles || {
     spend: window.CortexSpending.pile($('#spPile'), h),
     rest: window.CortexPending.pile($('#pvPile'), {
-      ...h, changed() {},
+      ...h, hint: 'Rien ne part sans ton doigt', changed() {},
       async openChat(a) { pendClose(); if (!await openChat(a.chatId)) toast('Cette conversation n\'est plus gardée. Sa carte reste dans « À valider ».', 4000); },
     }),
   };
@@ -51,8 +51,8 @@ function pendDraw() {
   const say = errors.map((t) => `<div class="c-say bad" role="alert">${CortexIcons.icon('warn')}<div class="c-grow">${esc(t)}<br><button type="button" class="c-b" data-pend-retry>Réessayer</button></div></div>`).join('');
   if ($('#pendSay').innerHTML !== say) $('#pendSay').innerHTML = say;
   $('#spPile').hidden = pend.kind !== 'spend';
-  // « N opérations déjà là », les achats qui attendent leur débit : sous la carte
-  const low = pend.kind === 'spend' ? window.CortexBankCards.lowHtml(src, $('#pendLow details')?.open) : '';
+  // « N opérations déjà là », les achats qui attendent leur débit ou que la banque n'a pas : sous la carte
+  const low = pend.kind === 'spend' ? window.CortexBankCards.lowHtml(src, $('#pendLow')) : '';
   if ($('#pendLow').dataset.was !== low) { $('#pendLow').dataset.was = low; $('#pendLow').innerHTML = low; }
   $('#pvPile').hidden = pend.kind === 'spend';
   const piles = pendPiles();
@@ -105,7 +105,7 @@ pendBox.addEventListener('click', (e) => {
   const link = e.target.closest('[data-bk-link]');
   if (e.target.closest('.pend-pile')) pend.touched = true;
   if (link) { link.disabled = true; post('/api/bank-cards/link', { count: Number(link.dataset.bkLink) }).catch((x) => toast(said(x).message, 4000)).then(pendLoad); return; }
-  if (now) { now.disabled = true; post('/api/bank-cards/propose', { key: now.dataset.bkNow }).then(pendLoad, (x) => { now.disabled = false; toast(said(x).message, 4000); }); return; }
+  if (now) { now.disabled = true; post('/api/bank-cards/propose', { key: now.dataset.bkNow }).then(pendLoad).then(() => { pend.piles.spend.go(window.CortexSpending.keyOf('mail', now.dataset.bkNow)); $('#spPile .c-card').focus(); }, (x) => { now.disabled = false; toast(said(x).message, 4000); }); return; }
   if (kind) { pend.kind = kind.dataset.pendKind; pend.touched = true; pendDraw(); if (!kind.isConnected) $('#pendTitle').focus(); } else if (mail) openMail(mail.dataset.note);
   else if (e.target.closest('[data-pend-add]')) spendOpen(); else if (e.target.closest('[data-pend-retry]')) pendLoad(true);
 });

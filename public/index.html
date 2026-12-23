@@ -44,7 +44,7 @@
       <button type="button" class="act" id="actNotes" title="Notes : tes dossiers et ton journal (Ctrl+Maj+E)">
         <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8zM14 3v5h5"/></svg><span class="act-label">Notes</span>
       </button>
-      <button type="button" class="act hidden" id="actSpend" title="Dépenses : celles à envoyer, celles qui reviennent">
+      <button type="button" class="act hidden" id="actSpend" title="Dépenses : celles à ranger, celles qui reviennent">
         <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5h15a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2zM3.5 7.5 15 4.5v3M16.5 13.5h.01"/></svg><span class="act-label">Dépenses</span>
       </button>
       <button type="button" class="act" id="actAI" title="Assistant (Ctrl+Maj+A)" aria-expanded="false" aria-controls="rightPanel">
@@ -139,9 +139,10 @@
       <section id="spendView" class="sorts hidden" aria-labelledby="spendTitle">
         <div class="c-tile sorts-list">
           <div class="c-th"><h2 id="spendTitle" class="c-sr" tabindex="-1">Dépenses</h2>
-            <div class="c-tabs" id="spendTabs" role="tablist" aria-label="Dépenses"><button type="button" role="tab" id="spTabSend" data-sp-tab="send" aria-controls="spSend" aria-selected="true">À envoyer<span class="c-num" id="spN"></span></button><button type="button" role="tab" id="spTabAgain" data-sp-tab="again" aria-controls="dashExpBlock" aria-selected="false" tabindex="-1">Récurrentes</button></div><span class="c-grow"></span>
+            <div class="c-tabs" id="spendTabs" role="tablist" aria-label="Dépenses"><button type="button" role="tab" id="spTabSend" data-sp-tab="send" aria-controls="spSend" aria-selected="true">À ranger<span class="c-num" id="spN"></span></button><button type="button" role="tab" id="spTabAgain" data-sp-tab="again" aria-controls="dashExpBlock" aria-selected="false" tabindex="-1">Récurrentes</button></div><span class="c-grow"></span>
             <button type="button" class="c-ib hidden" id="dashSpendAdd" title="Ajouter une dépense" aria-label="Ajouter une dépense" aria-haspopup="dialog"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><button type="button" class="c-ib hidden" id="spScan" title="Relire mes mails et Tricount : ce que tu as ignoré reste ignoré" aria-label="Relire mes mails et Tricount"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h10.5a5 5 0 0 1 0 10H8M4 9l4-4M4 9l4 4"/></svg></button></div>
-          <div id="spSend" class="sorts-scroll" role="tabpanel" aria-labelledby="spTabSend"><div id="spSay" class="sorts-say"></div><button type="button" class="c-b sorts-many hidden" id="spMany"></button><div id="spList"></div></div>
+          <div id="spSend" class="sorts-scroll" role="tabpanel" aria-labelledby="spTabSend"><div id="spSay" class="sorts-say"></div><div id="spList"></div></div>
+          <div id="spLow" class="sp-many"><button type="button" class="c-b hidden" id="spMany"></button></div>
           <!-- les factures qui reviennent, trouvées dans les mails (lib/expenses.js) -->
           <div id="dashExpBlock" class="sorts-scroll hidden" role="tabpanel" aria-labelledby="spTabAgain"><div id="dashExp"></div></div>
         </div>
@@ -266,7 +267,7 @@
                 <li><b>Aujourd'hui</b> : ta journée et ta semaine, avec tes tâches, tes devoirs, ton agenda et tes projets.</li>
                 <li><b>Mails</b> : tes derniers mails, et la recherche dans tes boîtes.</li>
                 <li><b>Notes</b> : tes dossiers, ceux que tu as branchés (OneDrive, disques), et ton journal, une note par jour. La corbeille est dans le menu du dossier de notes, en bas à gauche, et dans Réglages.</li>
-                <li><b>Dépenses</b> : celles à envoyer à Mes Dépenses, celles qui reviennent.</li>
+                <li><b>Dépenses</b> : celles à ranger dans Mes Dépenses, celles qui reviennent.</li>
                 <li><b>Assistant</b> : pose une question à tes notes. Il propose, c'est toi qui valides.</li>
                 <li><b>Rechercher</b>, en haut : une note, un mail, un rendez-vous, une tâche, un mot dans tes textes, et aussi la carte, le terminal, la corbeille. Rien de tapé : ce que tu as ouvert en dernier.</li>
                 <li><b>À valider</b>, en haut à droite : ce qui attend ton oui. Rien ne part avant.</li>

@@ -1,5 +1,7 @@
-// Ce qu'une carte de la banque a de plus qu'une carte de mail (lib/bank-box.js) : les deux dates, le mail relié ou demandé,
-// l'agenda du jour, la dépense qui ressemble côte à côte ; et ce qui se dit autour des cartes (déjà là, achats en attente).
+// Ce qu'une carte de la banque a de plus qu'une carte de mail (lib/bank-box.js). À voir tout de suite (`asksHtml`) : une vraie
+// question de l'agenda, le mail relié ou à confirmer ; le reste dans « Détails » (`restHtml`) : texte exact du relevé, date de
+// la banque, agenda du jour, « Aucun mail trouvé ». La dépense qui ressemble est côte à côte (`duoHtml`). Autour des cartes
+// (`lowHtml`) : déjà là, achats qui attendent leur débit, achats vus seulement dans les mails.
 // Utilisé par public/spending-view.js, sur le PC et le téléphone ; partagé avec les tests par require. Un libellé de banque,
 // un mail et un titre d'agenda sont les textes d'un tiers : tout est échappé. Styles : public/css/spending.css.
 (function (root) {
@@ -14,21 +16,19 @@
   const plural = (n, one, many) => `${n} ${n > 1 ? many : one}`;
   const row = (ic, html, cls = '') => `<div class="bk-row${cls}">${icon(ic)}<div class="c-grow">${html}</div></div>`;
 
-  // ---------- les dates : la vraie d'abord, celle de la banque en petit ----------
-  function datesHtml({ income, bank }) {
-    const { paidOn, bookedOn } = bank;
-    if (income) return row('cal', `<b>Reçu le ${esc(day(paidOn || bookedOn))}</b>${paidOn && paidOn !== bookedOn ? `<small>sur ton compte le ${esc(day(bookedOn))}</small>` : ''}`);
-    if (!paidOn) return row('cal', `<b>Date de la banque : ${esc(day(bookedOn))}</b><small>Le relevé ne dit pas le jour du paiement.</small>`);
-    if (paidOn === bookedOn) return row('cal', `<b>Payé le ${esc(day(paidOn))}</b><small>débité le même jour</small>`);
-    return row('cal', `<b>Payé le ${esc(day(paidOn))}</b><small>débité le ${esc(day(bookedOn))}</small>`);
+  // ---------- les dates : la vraie sous le nom, celle de la banque dans « Détails » ----------
+  const whenText = ({ income, bank: { paidOn, bookedOn } }) => `${income ? 'Reçu' : paidOn ? 'Payé' : 'Sur ton compte'} le ${day(paidOn || bookedOn)}`;
+  function datesHtml({ income, bank: { paidOn, bookedOn } }) {
+    if (!paidOn) return income ? '' : row('cal', `Date de la banque : ${esc(day(bookedOn))}<small>Le relevé ne dit pas le jour du paiement.</small>`);
+    return row('cal', paidOn === bookedOn ? `${income ? 'Sur ton compte' : 'Débité'} le même jour` : `${income ? 'Sur ton compte' : 'Débité'} le ${esc(day(bookedOn))}`);
   }
 
   // ---------- l'agenda du jour du paiement : une aide, jamais une réponse ----------
   const hour = (t) => { const d = new Date(t); return `${d.getHours()} h${d.getMinutes() ? ` ${String(d.getMinutes()).padStart(2, '0')}` : ''}`; };
   const event = (e, on) => `${esc(e.title || 'Sans titre')}${e.allDay || e.day !== on ? '' : `, ${esc(hour(e.start))}`}${e.location ? ` <span class="bk-soft">(${esc(e.location)})</span>` : ''}`;
-  function agendaHtml({ bank }) {
+  function agendaHtml({ bank }, ask) {
     const a = bank.agenda;
-    if (!a) return '';
+    if (!a || ask !== Boolean(a.near)) return '';
     const that = a.events.length ? `Ce jour-là : ${a.events.map((e) => event(e, bank.paidOn)).join(' · ')}${a.more ? ` et ${plural(a.more, 'autre', 'autres')}` : ''}` : '';
     if (a.near) return row('warn', `<b>${esc(a.near.title || 'Sans titre')} : ton agenda dit le ${esc(near(a.near.day, bank.paidOn))}, payé le ${esc(near(bank.paidOn, a.near.day))}.</b>${that ? `<small>${that}</small>` : ''}`, ' ask');
     return row('clock', that || '<span class="bk-soft">Rien dans ton agenda ce jour-là.</span>');
@@ -55,14 +55,21 @@
   const foundHtml = (list) => '<span data-pile-hold></span>' + (list.length ? `<b>Quel mail ?</b>${list.map((m) => `<div class="bk-one"><div class="bk-t">${mailLine(m)}</div><div class="bk-acts">${see(m)}${use(m, 'C\'est lui')}</div></div>`).join('')}` : '<span class="bk-soft">Aucun mail d\'achat autour de cette date.</span>')
     + '<div class="bk-acts"><button type="button" class="c-b text" data-bk-back>Refermer</button></div>';
 
-  /** Le milieu d'une carte : dates, mail, agenda */
-  const factsHtml = (card) => `<div class="bk">${datesHtml(card)}${agendaHtml(card)}<div class="bk-mail" data-bk-mail>${mailHtml(card.bank.mail, card.income)}</div><p class="bk-label"><span>Sur ton relevé :</span> ${esc(card.bank.label)}</p></div>`;
+  const mailZone = (card) => `<div class="bk-mail" data-bk-mail>${mailHtml(card.bank.mail, card.income)}</div>`;
+  const hasMail = ({ bank: { mail } }) => Boolean(mail.sure || mail.maybe.length);
+  /** Ce qui se voit sans rien ouvrir : la question de l'agenda, le mail relié ou à confirmer */
+  function asksHtml(card) {
+    const html = agendaHtml(card, true) + (hasMail(card) ? mailZone(card) : '');
+    return html && `<div class="bk">${html}</div>`;
+  }
+  /** Dans « Détails » */
+  const restHtml = (card) => `<div class="bk"><div class="bk-row">${icon('note')}<div class="c-grow">Sur ton relevé<small class="bk-label">${esc(card.bank.label)}</small></div></div>${datesHtml(card)}${agendaHtml(card, false)}${hasMail(card) ? '' : mailZone(card)}</div>`;
 
-  /** « Peut-être déjà là » : l'opération et la dépense de Mes Dépenses côte à côte */
+  /** « À comparer » : l'opération et la dépense de Mes Dépenses côte à côte ; plusieurs possibles : un « Oui » sous chacune */
   function duoHtml(card, list) {
-    const cell = (title, name, amount, date, small, end = '') => `<div class="bk-cell"><small>${title}</small><b>${esc(name)}</b><span class="sp-amt">${esc(euro(amount))}</span><span>${esc(day(date))}</span>${small ? `<small>${esc(small)}</small>` : ''}${end}</div>`;
-    return `<div class="sp-maybe sp-like" role="note"><b>La même dépense ?</b><div class="bk-duo">${cell('Ta banque', card.merchant, card.amount, card.date, card.bank.paidOn ? '' : 'date de la banque')}
-      <div class="bk-side">${list.map((x) => cell('Déjà dans Mes Dépenses', x.desc, x.amount, x.date, [x.category, x.myShare != null ? `ta part ${euro(x.myShare)}` : ''].filter(Boolean).join(', '), `<button type="button" class="c-b" data-pile-act="same" data-sp-same="${esc(x.id)}">C'est la même</button>`)).join('')}</div></div></div>`;
+    const cell = (title, name, amount, date, small, end = '') => `<div class="bk-cell"><small>${title}</small><b class="sp-name">${esc(name)}</b><span class="sp-amt">${esc(euro(amount))}</span><span>${esc(day(date))}</span>${small ? `<small>${esc(small)}</small>` : ''}${end}</div>`;
+    return `<div class="sp-maybe sp-like" role="note"><div class="bk-duo">${cell('Sur ton compte', card.merchant, card.amount, card.date, [card.bank.memo, card.bank.paidOn ? '' : 'date de la banque'].filter(Boolean).join(', '))}
+      <div class="bk-side">${list.map((x) => cell('Déjà dans Mes Dépenses', x.desc, x.amount, x.date, [x.category, x.myShare != null ? `ta part ${euro(x.myShare)}` : ''].filter(Boolean).join(', '), list.length > 1 ? `<button type="button" class="c-b" data-pile-act="same" data-sp-same="${esc(x.id)}">Oui, c'est elle</button>` : '')).join('')}</div></div></div>`;
   }
 
   // ---------- autour des cartes ----------
@@ -81,12 +88,15 @@
     if (!loose) return said && `<div class="bk-link">${said}</div>`;
     return `<div class="bk-link">${said}<p>${loose > 1 ? `${loose} dépenses ne sont pas encore reliées` : 'Une dépense n\'est pas encore reliée'} à ta banque. Relier ajoute la date et le texte de la banque. Nom, montant, date et catégorie ne changent pas.</p><button type="button" class="c-b" data-bk-link="${loose}">Relier à ma banque</button></div>`;
   }
-  /** Une ligne pour ce qui est déjà rangé, une autre pour les achats qui attendent leur débit */
-  function lowHtml({ mails, bank }, open = false) {
+  /** Ce qui n'attend aucune réponse : déjà rangé, achats qui attendent leur débit, achats que la banque n'a pas (elle fait
+   *  foi). was : l'élément où c'était écrit, pour garder ouvert ce qui l'était */
+  function lowHtml({ mails, bank }, was = null) {
     if (!bank?.connected) return '';
-    const waiting = mails?.waiting || [];
+    const line = (w) => `<div class="sp-ign"><span class="c-grow">${esc(w.merchant)}${w.amount == null ? '' : `, ${esc(euro(w.amount))}`}, ${esc(day(w.date))}</span>${w.mail ? `<button type="button" class="c-b text" data-note="${esc(w.mail)}" aria-label="Voir le mail de ${esc(w.merchant)}">Voir</button>` : ''}<button type="button" class="c-b text" data-bk-now="${esc(w.key)}" aria-label="Ajouter : ${esc(w.merchant)}">Ajouter…</button></div>`;
+    const fold = (cls, list, title, text) => (list?.length ? `<details class="sorts-ign ${cls}"${was?.querySelector('.' + cls)?.open ? ' open' : ''}><summary>${title}</summary><p class="sp-when">${text}</p>${list.map(line).join('')}</details>` : '');
     return (bank.there ? `<p class="bk-there">${icon('check')}${plural(bank.there, 'opération déjà là', 'opérations déjà là')}</p>${linkHtml(bank)}` : '')
-      + (waiting.length ? `<details class="sorts-ign bk-wait"${open ? ' open' : ''}><summary>${plural(waiting.length, 'achat attend son débit', 'achats attendent leur débit')}</summary><p class="sp-when">Vus dans tes mails, pas encore sur ton compte. Sans débit après trois semaines, Cortex te demande.</p>${waiting.map((w) => `<div class="sp-ign"><span class="c-grow">${esc(w.merchant)}${w.amount == null ? '' : `, ${esc(euro(w.amount))}`}, ${esc(day(w.date))}</span><button type="button" class="c-b text" data-bk-now="${esc(w.key)}" aria-label="Proposer maintenant : ${esc(w.merchant)}">Proposer maintenant</button></div>`).join('')}</details>` : '');
+      + fold('bk-wait', mails?.waiting, plural(mails?.waiting?.length, 'achat attend son débit', 'achats attendent leur débit'), 'Vus dans tes mails, pas encore sur ton compte. Leur débit fera une carte.')
+      + fold('bk-off', mails?.offBank, `Vus dans tes mails, pas sur ton compte (${mails?.offBank?.length})`, 'Trois semaines après, ta banque n\'a toujours pas ce débit. Payé autrement ? Tu peux l\'ajouter.');
   }
 
   /** Les gestes du mail d'une carte. h : { get, post, say, reload } ; rien ne part dans Mes Dépenses d'ici */
@@ -122,7 +132,7 @@
     });
   }
 
-  const api = { factsHtml, duoHtml, mailHtml, says, lowHtml, wire };
+  const api = { whenText, asksHtml, restHtml, duoHtml, mailHtml, says, lowHtml, wire };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.CortexBankCards = api;
 })(typeof window !== 'undefined' ? window : globalThis);

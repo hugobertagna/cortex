@@ -159,6 +159,7 @@ async function onScreen() {
       await page.click(SP + '[data-undo]');
       await wait(async () => last()[0] === '/api/spending/unignore' && (await page.textContent(SP + '.sp-name')) === 'Station', 'Station revenue');
       // sa part : le budget suit ; vide, elle ne part pas
+      await page.click(SP + '.sp-more summary');
       await page.click(SP + '[data-sp-open="shared"]');
       await page.click(SP + '[data-sp-split="2"]');
       assert.match(await page.textContent(SP + '[data-sp-open="shared"]'), /ta part 19,10/);
@@ -170,7 +171,8 @@ async function onScreen() {
 
       // celle qui ressemble : ses raisons, « C'est la même »
       await go('m:l');
-      assert.strictEqual((await page.textContent(SP + '[data-main]')).trim(), 'Ajouter quand même');
+      assert.strictEqual((await page.textContent(SP + '[data-main]')).trim(), 'Non, l\'ajouter');
+      assert.strictEqual(await page.textContent(SP + '.sp-q'), 'C\'est la même dépense ?');
       await page.click(SP + '[data-sp-same="y"]');
       await said(SP, /rien n'est parti/);
       assert.deepStrictEqual(last(), ['/api/spending/same', { key: 'l', remoteId: 'y' }]);

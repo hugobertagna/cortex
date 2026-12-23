@@ -42,7 +42,17 @@
 .sp-mrow { display: flex; align-items: center; gap: 10px; } .sp-mrow span { flex: 1; min-width: 0; } .sp-mrow .c-b, .sorts .c-say .c-b { background: var(--st-tile); min-height: 32px; } .sp-mrow .c-b:hover, .sorts .c-say .c-b:hover { background: var(--sel); }
 .sp-acts, .pv-acts { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; } :is(.sp-acts, .pv-acts) .c-b { min-height: 42px; }
 
-/* une opération de la banque (public/bank-card-view.js) : les dates, l'agenda, le mail, puis le relevé tel quel */
+/* une carte = une question, en grand, au-dessus de ce dont elle parle ; les réponses en bas, le reste dans « Détails » */
+.sp-help { margin: 0 0 10px; color: var(--fg2); font-size: 14px; line-height: 1.4; } .sp-help[hidden] { display: none; }
+.sp-q { margin: 0; font-size: 25px; line-height: 1.2; font-weight: 700; letter-spacing: -.015em; text-wrap: balance; }
+.sp-card .sp-head { gap: 14px; } .sp-card .sp-sum { flex: none; flex-direction: column; align-items: flex-end; gap: 3px; } .sp-card .c-amount { font-size: 28px; white-space: nowrap; } .sp-part { font-size: 13.5px; } .sp-part:empty { display: none; }
+.sp-day { display: flex; align-items: center; flex-wrap: wrap; gap: 0 8px; margin-top: 2px; color: var(--fg2); font-size: 14px; }
+.sp-cat { display: grid; gap: 8px; } .sp-catq { font-size: 14.5px; font-weight: 650; } .sp-catq small { margin-left: 4px; color: var(--fg2); font-size: 13px; font-weight: 400; }
+.sp-miss { margin: 0; color: var(--late); font-size: 13.5px; font-weight: 600; } .sp-miss:empty { display: none; }
+.sp-more { border-top: 1px solid var(--st-line); } .sp-more summary { min-height: 40px; line-height: 40px; color: var(--fg2); font-size: 13.5px; cursor: pointer; } .sp-more summary:hover { color: var(--fg); } .sp-morein { display: grid; gap: 14px; padding: 4px 0 10px; }
+.sp-sec .c-num { margin-left: 4px; } .sorts-ign .sp-when { margin: 2px 0 4px; }
+
+/* une opération de la banque (public/bank-card-view.js) : l'agenda, le mail ; les dates et le relevé tel quel dans « Détails » */
 .bk { display: grid; gap: 12px; } .bk-row { display: flex; align-items: flex-start; gap: 10px; font-size: 14.5px; } .bk-row > .i { flex: none; width: 18px; height: 18px; margin-top: 1px; color: var(--fg2); }
 .bk-row small { display: block; color: var(--fg2); font-size: 13px; } .bk-row.mid { align-items: center; } .bk-row.mid .c-b.text { margin-left: 0; } .bk-mail:empty { display: none; } .bk-soft { color: var(--fg2); } .bk-row.ask { padding: 12px 14px; border-radius: var(--r-card); background: var(--st-well); }
 .bk-one { padding: 6px 0; } .bk-one + .bk-one { border-top: 1px solid var(--st-line); } .bk-acts { display: flex; flex-wrap: wrap; gap: 4px 8px; margin-top: 4px; } .bk .c-b { min-height: 32px; } .bk .c-b.text { padding: 0 6px; margin-left: -6px; }
@@ -58,6 +68,7 @@
 .pv-list span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .pv-list time { color: var(--muted); font-size: 13px; }
 
 /* « Envoyer plusieurs » (public/spend-batch.js) : la liste à cocher, une ligne par dépense */
+.sp-many { flex: none; padding: 10px 14px; border-top: 1px solid var(--st-line); } .sp-many:has(> .hidden) { display: none; } .sp-many .c-b { width: 100%; }
 .sorts-many { margin: 4px 14px 10px; width: calc(100% - 28px); } .sb-view { display: none; }
 .sorts.batching > :not(.sb-view) { display: none; } .sorts.batching > .sb-view { display: flex; flex-direction: column; grid-column: 1 / -1; grid-row: 1 / -1; min-height: 0; overflow: hidden; }
 .sb-view .c-th { flex: none; } .sb-scroll { flex: 1; min-height: 0; overflow: auto; } .sb-scroll > div { width: min(760px, 100%); min-height: 100%; margin: 0 auto; padding: 0 16px; }

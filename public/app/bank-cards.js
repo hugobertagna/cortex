@@ -12,11 +12,11 @@ async function bankBlock({ fresh = false } = {}) {
   bankState.data = d;
   drawSpend();
 }
-// « Relier à ma banque » (les dépenses déjà là) ; « Proposer maintenant » : un achat d'un mail qui attend encore son débit
+// « Relier à ma banque » (les dépenses déjà là) ; « Ajouter… » : un achat vu dans un mail et pas sur le compte devient la carte à l'écran
 $('#spendView').addEventListener('click', async (e) => {
   const b = e.target.closest('[data-bk-now], [data-bk-link]');
   if (!b) return;
   b.disabled = true;
   if (b.dataset.bkLink) { try { await spendPost('/api/bank-cards/link', { count: Number(b.dataset.bkLink) }); } catch (err) { toastError(err); } await bankBlock(); return; }
-  try { await spendPost('/api/bank-cards/propose', { key: b.dataset.bkNow }); await spendingBlock(); } catch (err) { b.disabled = false; toastError(err); }
+  try { await spendPost('/api/bank-cards/propose', { key: b.dataset.bkNow }); await spendingBlock(); spendState.pile?.go(window.CortexSpending.keyOf('mail', b.dataset.bkNow)); $('#spPile .c-card')?.focus(); } catch (err) { b.disabled = false; toastError(err); }
 });

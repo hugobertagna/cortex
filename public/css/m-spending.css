@@ -10,9 +10,9 @@
 /* la carte prend la page : ses boutons restent en bas de l'écran, même quand elle est courte */
 .pend .c-card { min-width: 0; padding: 18px 16px 0; grid-template-columns: minmax(0, 1fr); align-items: stretch; overflow-wrap: anywhere; font-size: 15.5px; }
 .pend :is(.sp-card, .pv-card) { display: flex; flex-direction: column; align-items: stretch; gap: 16px; background: none; border: 0; padding: 0; }
-.pend :is(.sp-name, .pv-name) { font-size: 18px; } .pend :is(.sp-from, .pv-sub, .pv-why) { font-size: 14.5px; } .pend .c-amount { font-size: 46px; line-height: 1.1; min-height: 48px; }
-.pend :is(.sp-head, .pv-head) .c-b { min-height: 44px; margin: -8px -6px 0 0; } .pend a.c-fact { text-decoration: none; } .pend .c-say .c-b { max-width: 100%; white-space: normal; text-align: left; }
-.pend :is(.sp-head, .pv-head) { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; } .pend :is(.sp-head, .pv-head) > .c-grow { display: contents; } .pend :is(.sp-from, .pv-sub) { grid-column: 1 / -1; grid-row: 2; } .pend .sp-mrow { flex-wrap: wrap; } .pend .sp-mrow span { flex: 1 1 100%; } .pend :is(.sp-mrow, .c-say) .c-b { min-height: 44px; background: var(--card); }
+.pend :is(.sp-name, .pv-name) { font-size: 18px; } .pend :is(.sp-from, .sp-day, .sp-help, .pv-sub, .pv-why) { font-size: 14.5px; } .pend button.c-amount { min-height: 44px; }
+.pend .pv-head .c-b { min-height: 44px; margin: -8px -6px 0 0; } .pend .sp-day .c-b { min-height: 44px; } .pend a.c-fact { text-decoration: none; } .pend .c-say .c-b { max-width: 100%; white-space: normal; text-align: left; }
+.pend .pv-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; } .pend .pv-head > .c-grow { display: contents; } .pend .pv-sub { grid-column: 1 / -1; grid-row: 2; } .pend .sp-mrow { flex-wrap: wrap; } .pend .sp-mrow span { flex: 1 1 100%; } .pend :is(.sp-mrow, .c-say) .c-b { min-height: 44px; background: var(--card); }
 .pend :is(.sp-maybe, .c-say, .sp-budget) { font-size: 14.5px; } .pend .sp-share .sp-split .c-b { min-height: 44px; background: var(--st-well); }
 .pend :is(.sp-grid label, .c-fld) { font-size: 14px; } .pend :is(.c-in, .sp-grid input:not([type="checkbox"]), .sp-grid select, .sp-grid textarea) { min-height: 46px; font-size: 16px; }
 .pend label.sp-check { min-height: 44px; font-size: 15px; } .pend .pv-list { max-height: none; } .pend .pv-list label { min-height: 48px; font-size: 15px; } .pend .pv-card .c-quote { max-height: none; } .pend .pv-text { font-size: 15.5px; }
@@ -20,8 +20,13 @@
 .pend :is(.sp-acts, .pv-acts) .c-b { order: 1; min-height: 50px; font-size: 15.5px; padding: 0 14px; } .pend :is(.sp-acts, .pv-acts) .c-grow { order: 2; flex: 1 1 100%; height: 0; margin-top: -8px; }
 .pend :is(.sp-acts, .pv-acts) .c-b[data-skip] { order: 3; } .pend :is(.sp-acts, .pv-acts) .c-b[data-main] { order: 4; flex: 1 1 0; } .pend .pv-acts [data-pv-stop] { order: 3; }
 .pend .c-pile-none { flex: 1; display: grid; } .pend .c-pile-none:empty { display: none; } .pend .c-pile-none:focus { outline: none; /* reçoit le focus quand la dernière carte part : pas une commande */ } .pend .c-void { font-size: 15.5px; } .pend .c-void .c-b { min-height: 48px; margin-top: 8px; padding: 0 18px; } .pend .c-void > .i { width: 32px; height: 32px; color: var(--accent); }
-/* une opération de la banque (public/bank-card-view.js) : le montant à côté du nom, les questions au-dessus des boutons */
-.pend [data-sp-from="bank"] { gap: 12px; } .pend .sp-head .c-amount { grid-column: 2; grid-row: 1 / span 2; align-self: center; font-size: 28px; min-height: 0; white-space: nowrap; }
+/* « Ignorer », « Non » et « Oui » sur une ligne */
+.pend .sp-acts [data-pile-act] { order: 4; flex: 1 1 auto; } .pend .sp-acts:has([data-pile-act]) .c-b { padding: 0 10px; } .pend .sp-acts:has([data-pile-act]) [data-main] { flex: 1 1 auto; }
+.pend .sp-cat [data-sp-pick]:nth-of-type(4):not([aria-pressed="true"]) { display: none; /* deux lignes au plus : la carte se lit sans défiler */ }
+/* la question, la catégorie sous le pouce, « Détails » (public/spending-view.js) */
+.pend .sp-card { gap: 14px; } .pend .sp-q { font-size: 24px; } .pend .c-amount { font-size: 26px; } .pend .sp-cat .c-chip { min-height: 44px; font-size: 15px; background: var(--st-well); } .pend .sp-cat .c-chip[aria-pressed="true"] { background: var(--accent); }
+.pend .sp-catq { font-size: 15.5px; } .pend :is(.sp-catq small, .sp-miss, .sp-part) { font-size: 14px; } .pend .sp-more summary { min-height: 44px; line-height: 44px; font-size: 15px; }
+/* une opération de la banque (public/bank-card-view.js) */
 .pend :is(.bk-row, .bk-cell) { font-size: 15.5px; } .pend :is(.bk-row, .bk-cell) small, .pend .bk-label { font-size: 14px; } .pend .bk .c-b, .pend .bk-cell .c-b, #pendLow .c-b { min-height: 44px; white-space: normal; } .pend .bk-cell { background: var(--card); }
 #pendLow { padding: 0 4px 14px; } #pendLow:empty { display: none; } #pendLow .bk-there { padding: 6px 0; font-size: 14.5px; } #pendLow .bk-link { padding: 0 0 8px 24px; font-size: 14.5px; } #pendLow details { padding: 0; font-size: 15px; } #pendLow summary { min-height: 44px; line-height: 44px; } #pendLow .sp-when { font-size: 14px; }
 /* « Trier tout seul ce qui est sûr » (public/auto-sort.js) */
