@@ -251,7 +251,7 @@ const until = async (fn, what, ms = 5000) => {
       events: [ev('l1', 'Maths', 0, '08:00', '09:00', { lesson: true }), ev('l2', 'Anglais', 0, '09:00', '10:00', { lesson: true }), ev('now', 'Cours long', 0, '10:00', '12:00', { location: 'Salle 3' }), ev('next', 'Point <b>gras</b>', 0, '11:15'), ev('soir', LONG, 0, '18:00', '19:00', { location: 'Gymnase' }),
         ev('d1', 'Appel court', 1, '10:00', '10:30'), ev('d2', 'Réunion <b>gras</b>', 1, '10:15', '11:15', { location: 'Salle <i>4</i>' }), ev('d3', LONG, 1, '11:00', '13:00'), { ...ev('v', 'Vacances de Noël - Zone A', 2, '00:00'), allDay: true, vacances: true }],
       tasks: Array.from({ length: 12 }, (_, i) => ({ text: (i % 3 ? 'DM sur les suites ' : LONG + ' ') + i, subject: i % 2 ? 'Maths' : 'Sciences économiques et sociales', note: 'Tâches', noteTitle: 'Tâches', line: 200 + i, raw: '- [ ] x', due: plus(i - 3), done: false, kind: i % 4 ? 'devoir' : 'task' })),
-      exams: [{ key: 'x1', title: 'Contrôle commun de sciences économiques', subject: 'Maths', date: plus(8), countdown: 'dans 8 jours', revisions: [plus(5)], planned: [] }, { key: 'x2', title: 'Oral blanc', subject: 'Français', date: plus(14), countdown: 'dans 14 jours', revisions: [plus(11)], planned: [plus(11)] }],
+      exams: [{ key: 'x1', title: 'Contrôle commun de sciences économiques et sociales sur la mondialisation', subject: 'Maths', date: plus(8), countdown: 'dans 8 jours', revisions: [plus(5)], planned: [] }, { key: 'x2', title: 'Oral blanc', subject: 'Français', date: plus(14), countdown: 'dans 14 jours', revisions: [plus(11)], planned: [plus(11)] }],
       flashcards: { due: 9, fresh: 5, decks: [{ key: 'maths', name: 'Maths', due: 9, fresh: 5, total: 40 }], aside: [] },
       holidays: [{ date: plus(3), name: 'Noël' }], projects: [{ name: 'Permis', note: 'Projets/Delta', done: 3, total: 8, next: { text: 'Déposer le dossier' } }], readLater: [{ id: 'Alpha', title: 'Un article', site: 'exemple.fr', saved: plus(-1) }],
       calendars: 1,
@@ -330,6 +330,15 @@ const until = async (fn, what, ms = 5000) => {
           if (!t.matches('.wd') && (r.bottom > T.bottom + 1 || r.top < T.top - 1) && !e.closest('.t-scroll, .week, .exam')) out.push('sort en bas de ' + n);
           if (e.matches('.c-b')) { const g = document.createRange(); g.selectNodeContents(e); if (new Set([...g.getClientRects()].filter((x) => x.width > 1).map((x) => Math.round(x.top / 8))).size > 1) out.push('sur deux lignes : ' + n); }
         }
+      }
+      // « Prévoir les révisions » : entier, au-dessus des fiches, sous la souris, sans défiler, même sous un titre de deux lignes
+      const plan = document.querySelector('#dashExamPlan');
+      if (plan.getClientRects().length && home.scrollHeight <= home.clientHeight + 1) {
+        const P = plan.getBoundingClientRect(); const F = document.querySelector('#dashCardsBlock').getBoundingClientRect();
+        if (F.height && P.bottom > F.top + 1) out.push('« Prévoir les révisions » passe sous les fiches');
+        const over = document.querySelector('#rightPanel').getBoundingClientRect(); // l'assistant ouvert par-dessus la page
+        const x = P.left + P.width / 2;
+        if (!(over.width && x > over.left)) for (const y of [P.top + 3, P.bottom - 3]) if (document.elementFromPoint(x, y) !== plan) out.push('« Prévoir les révisions » est couvert');
       }
       return [...new Set(out)];
     });
