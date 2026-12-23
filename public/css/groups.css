@@ -63,5 +63,5 @@
 /* étroit, ou au doigt */
 @container gp (max-width: 900px) { .gp-w { display: none; } .gp-n { display: inline; } }
 @container gp (max-width: 520px) { .gp-top { padding: 20px 18px; } .gp-top dl { width: 100%; gap: 10px 28px; } .gp-top dd { font-size: 26px; } .gp-top dt { font-size: 12.5px; } .gp-tile { padding: 16px 14px; } .gp-step { padding: 20px 16px; } .gp-ask { padding: 16px; } }
-.gp-phone .gp { font-size: 15px; } .gp-phone .gp :is(.c-b, .c-chip, .gp-check, .gp-add summary) { min-height: 44px; } .gp-phone .gp :is(.c-ib, .gp-x) { min-width: 44px; height: 44px; } .gp-phone .gp :is(input:not(.c-ck), select) { min-height: 46px; font-size: 16px; }
+.gp-phone { padding: 6px 14px 24px; } .gp-phone .gp { font-size: 15px; } .gp-phone .gp :is(.c-b, .c-chip, .gp-check, .gp-add summary) { min-height: 44px; } .gp-phone .gp :is(.c-ib, .gp-x) { min-width: 44px; height: 44px; } .gp-phone .gp :is(input:not(.c-ck), select) { min-height: 46px; font-size: 16px; }
 .gp-phone .gp-pay .gp-x { margin: -12px -10px -12px 0; } .gp-phone .gp .c-b { font-size: 15px; } .gp-phone .gp .c-chip { font-size: 14px; }
