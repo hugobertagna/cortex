@@ -11,7 +11,7 @@ Note le résultat dans la PR de release (copie la liste, coche ce qui passe, éc
 Le minimum avant de publier, avec l'installeur de `release/1.9.0`. Le détail de chaque point est dans « Fonctionnalités de la version ». Section à remplacer à la version suivante.
 
 1. [ ] Quitter Cortex près de l'horloge, puis installer par-dessus : mêmes notes, titre « Cortex 1.9.0 ». La 1.8.0 n'annonce pas la nouvelle version : elle se remplace à la main, cette fois seulement.
-2. [ ] Accueil en grand, puis avec Journal et Assistant ouverts : tout se lit ; cocher une tâche.
+2. [ ] La refonte, d'abord : la section « Refonte » plus bas, dans l'ordre (PC, téléphone, deux PC).
 3. [ ] Une question à l'assistant : la réponse arrive, ses sources s'ouvrent.
 4. [ ] Fermer la fenêtre : l'icône reste ; Ctrl+Alt+Espace depuis Word ajoute une tâche ; « Quitter Cortex » ferme tout.
 5. [ ] « Copies de ce PC », Outlook classique ouvert : Activer, puis Mes PC et Santé en vert.
@@ -25,9 +25,9 @@ Le minimum avant de publier, avec l'installeur de `release/1.9.0`. Le détail de
 
 - [ ] L'installeur s'installe par-dessus la version précédente ; Cortex démarre, rouvre le même dossier de notes et ses onglets.
 - [ ] La version portable démarre.
-- [ ] L'accueil s'affiche : semaine, tâches, devoirs, projets ; une tâche ajoutée depuis la barre apparaît et se coche.
+- [ ] Aujourd'hui s'affiche : la journée, les devoirs, les tâches, les six jours suivants ; une tâche ajoutée depuis la case apparaît et se coche.
 - [ ] Ouvrir, modifier et enregistrer une note ; l'historique (Ctrl+Shift+H) montre la version précédente et la restaure.
-- [ ] Recherche (Ctrl+Shift+F), Ctrl+P, carte (Ctrl+G) en 3D puis 2D.
+- [ ] Recherche (Ctrl+P, puis Ctrl+Shift+F), carte (Ctrl+G) en 3D puis 2D.
 - [ ] L'assistant répond à une question sur les notes (compte Claude), avec ses étapes et ses sources cliquables.
 - [ ] Supprimer une note, la retrouver dans la Corbeille, « Remettre à sa place ».
 - [ ] Le terminal (Ctrl+²) s'ouvre dans le dossier affiché.
@@ -36,7 +36,7 @@ Le minimum avant de publier, avec l'installeur de `release/1.9.0`. Le détail de
 ## Windows seulement
 
 - [ ] **Secrets (DPAPI)** : ajouter un compte, redémarrer Cortex : le compte marche toujours ; `accounts.json` des données locales ne contient aucun mot de passe en clair.
-- [ ] **Dossiers branchés** : la fenêtre « Dossiers branchés » détecte OneDrive (perso et école), Google Drive, les disques ; brancher un sous-dossier puis le débrancher.
+- [ ] **Dossiers branchés** : Réglages → Dossiers de notes détecte OneDrive (perso et école), Google Drive, les disques ; brancher un sous-dossier puis le débrancher.
 - [ ] **OneDrive « en ligne uniquement »** : un fichier marqué « Libérer de l'espace » n'est pas téléchargé par Cortex (l'icône nuage reste) tant qu'on ne clique pas « Ouvrir » ; après le clic, il est lu.
 - [ ] **Google Drive pour ordinateur** : même essai sur le disque Google Drive (G:), où aucun attribut ne distingue les fichiers.
 - [ ] **Export PDF par Office (COM)** : « Exporter en PDF » d'un Word, d'un Excel et d'un PowerPoint, avec Office installé ; sans Office, LibreOffice ; sans les deux, le repli par impression pour un Word.
@@ -83,14 +83,71 @@ Avec des comptes d'essai. Rien de ceci ne tourne dans les suites (faux serveurs 
 
 - [ ] **Deux PC sur un même dossier de notes OneDrive** : un dossier branché sur l'un apparaît sur l'autre ; une note modifiée sur les deux à la fois → comparaison côte à côte et fusion ; aucune copie « -NOMDUPC » créée par Cortex lui-même.
 - [ ] **Comptes partagés** : le mot de passe Cortex tapé sur le second PC donne accès aux comptes du premier.
-- [ ] **Mode serveur** : Accès à distance activé, `tailscale serve 4747`, connexion depuis le téléphone : l'assistant, la dictée, la vue Aujourd'hui, les cartes d'action.
-- [ ] **Notes sur le téléphone** (Safari iPhone et Chrome Android) : bouton Notes, recherche, ouvrir une note, suivre un `[[lien]]`, revenir par le geste retour, cocher une case (vérifier la note sur le PC) ; une note rapide tapée puis une dictée s'ajoutent à `Journal/<aujourd'hui>` sous « ## Notes rapides » ; un PDF montre son texte ; un fichier OneDrive « en ligne uniquement » affiche « Ouvre-le sur le PC » et l'icône nuage reste sur le PC.
+- [ ] **Mode serveur** : Accès à distance activé, `tailscale serve 4747`, connexion depuis le téléphone : les cinq onglets, la dictée, les cartes d'action.
+- [ ] **Notes sur le téléphone** (Safari iPhone et Chrome Android) : onglet Notes, loupe, ouvrir une note, suivre un `[[lien]]`, revenir par le geste retour, cocher une case (vérifier la note sur le PC) ; une note rapide tapée puis une dictée s'ajoutent à `Journal/<aujourd'hui>` sous « ## Notes rapides » ; un PDF montre son texte ; un fichier OneDrive « en ligne uniquement » affiche « Ouvre-le sur le PC » et l'icône nuage reste sur le PC.
+
+## Refonte
+
+Tout a été essayé en automatique avec de faux services, dans Chromium. Voici ce qui demande un vrai appareil ou un vrai compte. Une ligne = un geste.
+
+**L'application Windows**
+- [ ] Ouvrir Cortex : la fenêtre a la bonne couleur tout de suite, sans éclair blanc, en clair puis en sombre.
+- [ ] Ctrl+N note quelque chose ; Ctrl+Maj+N ouvre « Ajouter » ; chaque entrée des menus Fichier et Affichage fait ce qu'elle dit.
+- [ ] Ctrl+Alt+Espace depuis Word : « coiffeur vendredi 15h30 » se lit comme un rendez-vous. Ouvrir le calendrier de la date : la fenêtre ne se ferme pas. Entrée : le rendez-vous est dans l'agenda.
+- [ ] « courses 34,20 € » dans la même fenêtre : Entrée n'envoie rien, le bouton l'envoie une fois dans Mes Dépenses.
+- [ ] Réglages → Ce PC : l'icône près de l'horloge et le raccourci se changent ; Réglages → Dossiers de notes : « Choisir un dossier… » ouvre la fenêtre de Windows.
+- [ ] Assistant → réglages : la connexion du compte Claude s'ouvre dans le terminal ; une clé API collée est acceptée puis cachée.
+- [ ] Un vrai PDF s'affiche dans Notes ; un Word, un Excel et un PowerPoint s'ouvrent, se modifient et s'enregistrent depuis la nouvelle barre.
+- [ ] Une note avec `$u_{n+1}$`, `$$…$$` et `> [!note]` : dessinée ; « Exporter en PDF » et l'impression gardent les formules, en clair, même en thème sombre.
+- [ ] Fenêtre en grand, puis petite, puis échelle de Windows à 125 %, assistant ouvert : rien n'est coupé ni caché.
+- [ ] Couper « Effets d'animation » dans Windows : plus rien ne bouge, tout reste lisible.
+
+**Clavier et Narrateur**
+- [ ] Sans la souris : Tab et les flèches atteignent la barre de gauche, les dossiers, la liste des mails, une carte, les réglages. Échap revient en arrière et le focus revient où il était.
+- [ ] Narrateur (Ctrl+Windows+Entrée) : chaque écran dit son nom, chaque bouton son rôle, une erreur est lue.
+- [ ] Thème à contraste élevé de Windows : boutons, cases et carte choisie se voient.
+
+**Mails, avec une vraie boîte Gmail, une Outlook, et l'Outlook d'un PC** (t'écrire à toi-même)
+- [ ] Ouvrir un mail, répondre : 5 secondes pour annuler, puis un seul mail dans « Envoyés », dans le bon fil, depuis la boîte qui l'a reçu.
+- [ ] Commencer une réponse, changer d'écran, fermer Cortex, revenir : le texte est là.
+- [ ] Couper le Wi-Fi juste après « Envoyer » : Cortex dit s'il est sûr ou non ; il ne renvoie rien seul.
+- [ ] Archiver, puis « Annuler » : le mail est resté. Archiver encore : il a quitté la réception dans Gmail ou Outlook.
+- [ ] « Rédiger » avec le vrai Claude : le texte arrive dans la case, rien ne part.
+
+**Agenda et argent**
+- [ ] Créer, déplacer, supprimer un rendez-vous depuis Aujourd'hui : le vrai agenda suit. Un vrai agenda chargé reste lisible.
+- [ ] Dépenses : envoyer une carte (une seule dépense dans l'appli) ; en ignorer une, la remettre. Même chose avec une carte Tricount.
+- [ ] Réglages : un compte dont le mot de passe a été changé exprès a un point rouge, passe en premier, et son bouton le répare. À faire avec Google, Microsoft et iCloud.
+
+**Assistant, avec le vrai Claude**
+- [ ] Une des quatre questions : étapes, réponse, sources qui s'ouvrent. Couper le réseau au milieu : le début reste, « Réessayer » repart.
+- [ ] Une carte mail : la modifier, l'envoyer. Changer de conversation pendant « Part dans N s » : rien ne part.
+- [ ] Une réservation et une connexion à un site : la carte n'est que dans la conversation, et rien ne se fait sans clic.
+- [ ] Recherche par le sens allumée (vrai modèle) : une question avec d'autres mots que la note la trouve.
+
+**Un vrai iPhone (Safari, puis ajouté à l'écran d'accueil) et un vrai Android (Chrome)**
+- [ ] Les cinq onglets sont au-dessus de la barre du téléphone, rien sous l'encoche. Le clavier ouvert ne cache ni la case ni le bouton.
+- [ ] Retour (geste ou bouton) : ferme la feuille, puis l'écran, puis revient à Aujourd'hui. Cortex ne se ferme pas d'un coup.
+- [ ] ＋ : taper, puis dicter une phrase ; prendre une photo. Cocher une tâche : le téléphone vibre un peu (Android).
+- [ ] Mails : lire, dicter une réponse, l'envoyer ; verrouiller l'écran pendant les 5 secondes : un seul mail part.
+- [ ] Notes : écrire, cocher, ouvrir un lien, revenir. Une formule longue défile sans élargir la page.
+- [ ] Assistant : « Arrêter » coupe la réponse ; parler à voix haute : l'étoile suit la voix, puis la réponse s'entend.
+- [ ] VoiceOver ou TalkBack : onglets, cartes et boutons sont lus.
+- [ ] Une notification touchée ouvre le bon écran.
+
+**Deux PC avec le même dossier OneDrive**
+- [ ] Même note ouverte sur les deux. Écrire en haut sur l'un, en bas sur l'autre : après la synchro, les deux textes y sont.
+- [ ] Changer la même ligne sur les deux : Cortex montre les deux versions et laisse choisir ; l'autre reste dans l'historique.
+- [ ] Mettre la note en lecture seule (Propriétés), taper, changer de note : Cortex refuse de la quitter et le dit. Enlever la lecture seule : le texte s'enregistre.
+
+**Le serveur Linux**
+- [ ] Enregistrer deux fois le même Word ou Excel depuis un PC : la page ouverte sur le serveur suit les deux fois, sans redémarrer Cortex.
 
 ## Fonctionnalités de la version
 
 Ajoute ici, à chaque release, les vérifications à la main des nouveautés (chaque PR de fonctionnalité les liste).
 
-- [ ] **« Trier pour moi » et cartes en double** (vrai Claude ; les suites n'ont qu'une fausse réponse) : avec plusieurs cartes « Ajouter à ton profil », dont deux qui disent la même chose, cliquer **Trier pour moi** dans le panneau Assistant : le bilan dit ce qui est ajouté, écarté et laissé, avec des raisons justes ; aucun fait distinct écarté comme doublon ; une tâche avec une date ou un montant est toujours là. « Annuler » sur une ligne, puis « Tout annuler » : les cartes reviennent, la fiche `Moi/…` est comme avant. Ignorer une carte, relancer « Apprendre de mes documents » : elle ne revient pas, même dite autrement. Avec un dépôt git dans un dossier lu : aucun fait tiré de ses `.md`.
+- [ ] **« Trier pour moi » et cartes en double** (vrai Claude ; les suites n'ont qu'une fausse réponse) : avec plusieurs cartes « Ajouter à ton profil », dont deux qui disent la même chose, cliquer **Trier pour moi** dans « À valider » : le bilan dit ce qui est ajouté, écarté et laissé, avec des raisons justes ; aucun fait distinct écarté comme doublon ; une tâche avec une date ou un montant est toujours là. « Annuler » sur une ligne, puis « Tout annuler » : les cartes reviennent, la fiche `Moi/…` est comme avant. Ignorer une carte, relancer « Apprendre de mes documents » : elle ne revient pas, même dite autrement. Avec un dépôt git dans un dossier lu : aucun fait tiré de ses `.md`.
 - [ ] **Un seul lecteur des documents** (serveur et un PC, tous deux à cette version) : sur le serveur, cocher un dossier dans « Apprendre de mes documents » ; une fois les notes synchronisées, le PC montre « par ton serveur » pour ce dossier et ne le lit plus. Le décocher sur le serveur : la case revient sur le PC.
 - [ ] **Lignes en double du profil** (vrai Claude) : écrire deux fois le même fait, autrement dit, dans deux fiches de `Moi/`, puis « Trier pour moi » avec une carte en attente : une carte « Retirer de ton profil » cite l'autre ligne ; rien n'est retiré sans « Retirer » ; après « Garder », elle ne revient pas.
 - [ ] **Lecture d'un mail** (vrais mails ; les suites n'en ont que des inventés) : ouvrir une publicité, une réponse avec l'ancien message, un mail reçu par l'Outlook du PC : expéditeur en tête, liens courts avec leur site, rien d'important replié ou perdu (« Voir le texte d'origine » pour comparer) ; dans l'application, un lien s'ouvre dans le navigateur ; la même chose sur le téléphone.
@@ -101,7 +158,7 @@ Ajoute ici, à chaque release, les vérifications à la main des nouveautés (ch
   - la même fenêtre et Outlook : tout fermé → « Outlook est fermé » ; **nouvel Outlook** ouvert seul → elle le dit et demande « Outlook (classic) » ; Outlook classique en train de démarrer → « ne répond pas encore » ; un PC sans Outlook classique → « n'est pas installé » ; « Regarder à nouveau » affiche à chaque clic l'heure et le résultat, puis les boîtes une fois l'Outlook classique ouvert ; Cortex n'ouvre jamais Outlook ;
   - **Activer** : dans la minute, Réglages → Mes PC montre ce PC, « OneDrive – … : à jour » et « Outlook – … » ; Santé a une ligne par copie ; les tâches « Cortex - OneDrive ecole » et « Cortex - Outlook du PC » ont disparu du Planificateur de tâches ; `config.json` de l'appli a un `relay.token` illisible (chiffré) ;
   - un fichier « en ligne uniquement » (nuage dans l'Explorateur) du OneDrive de l'école : toujours « en ligne uniquement » après un passage, et absent du serveur ; un fichier modifié sur le PC arrive au passage suivant ; un fichier supprimé du PC disparaît du serveur ;
-  - Comptes montre le nombre de mails de chaque boîte « Outlook du PC », le même après un redémarrage du serveur ;
+  - Réglages → Mails et agendas montre le nombre de mails de chaque boîte « Outlook du PC », le même après un redémarrage du serveur ;
   - un mail reçu dans Outlook arrive dans Cortex en 2 à 4 minutes ; une réponse écrite dans Cortex part **une seule fois** par Outlook, dans la conversation ; Outlook fermé → la ligne dit « Outlook fermé », le mail part à sa réouverture ;
   - **deux PC** qui ont la même boîte : chaque mail une fois dans Cortex ; un mail écrit par Cortex part d'un seul des deux ;
   - Mes PC → « Arrêter les copies de ce PC » : au passage suivant le PC ne copie plus, sa fenêtre propose « Activer » ; « Activer » le fait repartir ; « Oublier » retire un PC arrêté ;
@@ -112,19 +169,19 @@ Ajoute ici, à chaque release, les vérifications à la main des nouveautés (ch
   - appli fermée par « Quitter Cortex » : plus de copie, la ligne passe orange au bout d'un jour ; fenêtre seulement fermée (icône près de l'horloge) : les copies continuent.
 
 - [ ] **Mise à jour depuis le code** (Cortex lancé par `npm run app` sur `develop`, le vrai GitHub) :
-  - menu du dossier de notes → « Mise à jour… » : version, branche et commit justes ; avec un commit de retard, « 1 commit à récupérer » et son titre ; « Mettre à jour » le récupère et dit s'il faut recharger, relancer ou lancer `npm install` ;
+  - Réglages → Ce PC → Mise à jour de Cortex : version, branche et commit justes ; avec un commit de retard, « 1 commit à récupérer » et son titre ; « Mettre à jour » le récupère et dit s'il faut recharger, relancer ou lancer `npm install` ;
   - un fichier du code modifié à la main : le bouton est éteint et la fenêtre nomme le fichier ; sur une branche `feature/…` : refus qui nomme la branche ;
   - l'application installée et la portable n'ont pas cette entrée dans le menu ; depuis le téléphone (mode serveur) non plus.
 - [ ] **Mes Dépenses** (Cortex de la VM qui lit les mails, puis le téléphone ; la vraie appli, à son adresse) :
-  - dans Mes Dépenses, 🔑 → créer une clé `cortex` en **lecture** : Comptes → Mes Dépenses la refuse (« lecture seule ») ; une clé en **écriture** : branchée, Comptes montre son début seulement ; `mes-depenses.json` des données locales ne contient pas la clé en clair ;
-  - accueil → « Dépenses trouvées dans tes mails » : une vraie commande Amazon (confirmation + facture) = une carte ; un achat payé par PayPal = une carte « Payé par PayPal » ; une commande annulée n'apparaît pas ; une quittance en PDF : « Lire le montant dans la facture PDF » le remplit ;
+  - dans Mes Dépenses, 🔑 → créer une clé `cortex` en **lecture** : Réglages → Mes Dépenses, Tricount la refuse (« lecture seule ») ; une clé en **écriture** : branchée, la page montre son début seulement ; `mes-depenses.json` des données locales ne contient pas la clé en clair ;
+  - écran Dépenses → « À envoyer » : une vraie commande Amazon (confirmation + facture) = une carte ; un achat payé par PayPal = une carte « Payé par PayPal » ; une commande annulée n'apparaît pas ; une quittance en PDF : « Lire le montant dans la facture PDF » le remplit ;
   - modifier nom, montant, catégorie (la ligne du budget change), événement, partagée ÷2 avec « Léa », note, puis **Ajouter à Mes Dépenses** : la dépense est dans l'appli avec tous ces champs, la note finit par « réf. cortex … » ; une photo de reçu jointe au mail apparaît (📎) ;
   - une dépense saisie à la main dans l'appli (même montant, quelques jours d'écart) : la carte est sous « Probablement déjà dans Mes Dépenses » ; « C'est la même » la retire sans rien envoyer ;
   - doublons : la carte dit pourquoi elle demande (même montant, même marchand, ta part, jours d'écart) ; corriger le montant d'une carte pour qu'il tombe sur une dépense déjà dans l'appli, puis Ajouter : rien ne part, la carte montre cette dépense et garde la saisie ; deux billets au même prix dont un seul est saisi : un à part, l'autre nouveau ; importer ensuite le relevé de la banque : une dépense ajoutée par Cortex (partagée comprise) est reconnue, pas doublée ; compter les cartes de « Probablement déjà » et vérifier que ce sont bien des doublons ;
   - **Relire mes mails** : rien d'envoyé ou d'ignoré ne revient ; le même compte branché sur un PC aussi : aucune dépense envoyée deux fois ;
-  - téléphone, Aujourd'hui → « Dépenses à ajouter » : saisir, ÷3, Ajouter, Ignorer ; révoquer la clé dans l'appli : l'accueil et Comptes disent « n'accepte plus cette clé ».
+  - téléphone, « À valider » : saisir, ÷3, Ajouter, Ignorer ; révoquer la clé dans l'appli : l'écran Dépenses et les Réglages disent « n'accepte plus cette clé ».
 - [ ] **Ajouter une dépense à la main** (vraie appli Mes Dépenses, PC puis téléphone) :
-  - Mes Dépenses pas branchée : aucun bouton ; branchée : « Ajouter une dépense » sur l'accueil et dans Aujourd'hui ;
+  - Mes Dépenses pas branchée : aucun bouton ; branchée : « Ajouter une dépense » dans l'écran Dépenses, et la case ＋ comprend une dépense ;
   - « café 2,50 hier » : montant, nom, date et catégorie remplis, budget du mois affiché ; Entrée n'envoie rien ; **Ajouter à Mes Dépenses** : la dépense est dans l'appli, une seule fois, la note finit par « réf. cortex m… » ;
   - partagée : 60 € payés, ta part 20, « Léa » : l'appli montre 60 débités et 20 pour toi ; importer ensuite le relevé de la banque : la dépense est reconnue, pas doublée ;
   - ressaisir la même : « Déjà dans Mes Dépenses ? », la saisie reste ; « C'est la même » n'envoie rien, « Ajouter quand même » l'ajoute ;
@@ -132,7 +189,7 @@ Ajoute ici, à chaque release, les vérifications à la main des nouveautés (ch
   - téléphone (iPhone et Android) : photo du ticket à l'appareil photo et depuis la galerie, droite, sans position GPS dans l'appli ; geste Retour : ferme la fenêtre, la saisie revient à la réouverture ;
   - le mail de confirmation du même achat arrive ensuite : pas de nouvelle carte.
 - [ ] **Tricount** (le vrai, avec un tricount d'essai d'abord ; API non officielle, lecture seule) :
-  - Comptes → Tricount : coller le lien, choisir son nom ; accueil → Dépenses → Ouvrir : une dépense payée par toi a le total et ta part justes, au bon jour (une dépense de fin de soirée aussi) ;
+  - Réglages → Mes Dépenses, Tricount : coller le lien, choisir son nom ; écran Dépenses : une dépense payée par toi a le total et ta part justes, au bon jour (une dépense de fin de soirée aussi) ;
   - une dépense payée par un ami : la carte a ta part seule et demande de refuser plus tard le virement ; **Ajouter** : sa note dans Mes Dépenses contient « sans débit bancaire » ; puis importer un relevé qui a un débit du même montant : il n'est pas rapproché de cette dépense (il faut l'import de Mes Dépenses qui reconnaît cette mention) ;
   - un vrai remboursement et une vraie dépense en devise étrangère (jamais vus sur le vrai Tricount) : dans « Remboursements et montants à vérifier », montant vide ;
   - **Ajouter à Mes Dépenses**, changer le montant dans Tricount, **Relire** : la carte ne revient pas, le changement est dit ;
@@ -146,7 +203,7 @@ Ajoute ici, à chaque release, les vérifications à la main des nouveautés (ch
   - sur le PC, lancer à la main les tâches « Cortex - OneDrive ecole » et « Cortex - Outlook du PC » : `ls -l /srv/cortex-ecole/status` montre `ecole.json` et `outlook.json` récents ; la page Santé les met en vert ; Outlook fermé → « Outlook est fermé » en orange ; renommer le dossier de l'école → rouge et une notification « Cortex a besoin de toi » sur le téléphone, une seule ; remettre le dossier → vert ;
   - PC éteint une journée : les deux relais passent en orange « PC éteint ou hors ligne », sans notification ;
   - après une mise à jour automatique : « Mises à jour » dit la version ; `sudo systemctl restart cortex` avec un élément rouge : pas de seconde notification ;
-  - la notification touchée ouvre la page Santé du téléphone (même si Cortex y était déjà ouvert) ; « Reconnecter » d'un compte mène à Comptes de la page complète.
+  - la notification touchée ouvre la page Santé du téléphone (même si Cortex y était déjà ouvert) ; « Reconnecter » d'un compte mène à la bonne page.
 - [ ] **Répondre à un mail depuis le téléphone** (iPhone Safari et Android Chrome, Cortex de la VM, un mail envoyé à soi-même) : « Envoyer » laisse 5 secondes pour annuler ; pendant ces 5 secondes, verrouiller l'écran, passer à une autre application, puis fermer l'onglet (un essai chacun) : la réponse part tout de suite, une seule fois (un seul mail dans « Envoyés ») ; revenir dans Cortex ne la renvoie pas.
 - [ ] **Aujourd'hui sur le téléphone** (iPhone Safari et Android Chrome, vrai agenda) :
   - tirer la page vers le bas la relit ; le téléphone rallumé après une heure montre la bonne heure à côté de l'étoile ;
@@ -154,7 +211,7 @@ Ajoute ici, à chaque release, les vérifications à la main des nouveautés (ch
   - un rendez-vous d'essai : changer l'heure, le titre, le supprimer : le vrai agenda suit ; un cours de Pronote ne propose que l'assistant ;
   - réseau coupé (mode avion) : la journée reste à l'écran avec son âge, les cases sont éteintes ; réseau revenu : elle se relit seule.
 - [ ] **Téléphone : onglets, Retour, mode vocal, voix, navigateur du serveur** (iPhone Safari et Android Chrome, Cortex de la VM) :
-  - onglets en bas : chacun s'allume, la barre disparaît quand le clavier est ouvert ; menu ⋯ : lecture à voix haute, version complète ; geste Retour : ferme le menu, puis la vue, puis revient à l'assistant sans quitter Cortex ; depuis une note liée, Retour revient à la note d'avant ;
+  - onglets en bas : chacun s'allume, la barre disparaît quand le clavier est ouvert ; ⋯ : mois et bilan, santé, couleurs, lecture à voix haute ; geste Retour : ferme la feuille, puis l'écran, puis revient à Aujourd'hui sans quitter Cortex ; depuis une note liée, Retour revient à la note d'avant ;
   - mode vocal (bouton à ondes) : autoriser le micro, poser une question, la réponse est lue pendant qu'elle arrive, puis Cortex réécoute ; toucher la bulle pendant qu'il parle le coupe ; silence deux fois : « Touche pour parler » ; « Mains libres : non » attend un toucher ; une demande de mail montre « Une carte attend ta validation » ; écran resté allumé ; Siri « Parle à Cortex » (`?vocal=1`) ;
   - **mode vocal, pannes** (vrai iPhone, Safari puis Cortex ajouté à l'écran d'accueil) :
     - première ouverture, micro refusé : « Micro refusé… » en rouge ; l'autoriser dans Réglages → Safari → Micro, toucher la bulle : il écoute ;
@@ -168,13 +225,13 @@ Ajoute ici, à chaque release, les vérifications à la main des nouveautés (ch
     - Siri « Parle à Cortex » : « Touche la bulle pour commencer » si l'iPhone l'exige, puis la réponse s'entend ;
   - **voix narrateur** (facultative, `scripts/vm/narrator.sh` lancé sur la VM ; voir `scripts/vm/README.md`) :
     - le script finit par « en place » et donne la vitesse mesurée ; sinon il dit pourquoi et Piper parle toujours ;
-    - menu ⋯ → Voix de Cortex : « le narrateur du serveur » ; « Écouter » : la voix est vive, sans saturer ;
+    - ⋯ → Voix de Cortex : « le narrateur du serveur » ; « Écouter » : la voix est vive, sans saturer ;
     - une longue réponse en mode vocal : pas de trou entre les phrases ; « 14h30 », « 12,50 € », « le 12/01 » bien dits ;
     - `sudo systemctl stop cortex-narrator` pendant une réponse : Piper finit, sans silence ; relancer : elle revient en 5 minutes ;
     - `free -m` et `top` pendant une réponse : la VM garde de la marge, Cortex et le Chrome restent fluides ;
   - voix : `systemctl is-active cortex-voice` sur la VM, la réponse est dite par la voix Piper (pas la voix du téléphone) ; `sudo systemctl stop cortex-voice` : la voix du téléphone prend le relais ; la relancer ;
   - navigateur du serveur : une carte « Connexion » → plein écran ; un doigt fait défiler, pincer agrandit, toucher un champ ouvre le clavier ; Bitwarden remplit en mode 🔒 ; Coller un code ; ← et ⟳ ; verrouiller le téléphone 1 min puis revenir : reconnecté ; « C'est fait » : retour à la conversation, l'assistant reprend.
-- [ ] **Calendrier du journal** (application Windows, puis un vrai téléphone) : panneau Journal, mois en cours : les jours qui ont une note du jour ont un point (plus gros pour une longue note), un devoir de `Devoirs` daté de jeudi met un repère jaune sur jeudi, un « DS » un repère orange, les vacances de la zone branchée et les fériés sont grisés ; le survol dit « 2 devoirs · 1 contrôle · note de … mots ». Clic sur aujourd'hui sans note : créée et ouverte ; clic sur un autre jour sans note : « Créer la note du … ? », Annuler et Échap ne créent rien ; Ctrl+clic sur un jour avec note : ouverte à côté. Au clavier (Tab dans la grille, flèches, Page suivante), avec le Narrateur de Windows : chaque jour est lu (« mardi 8 décembre · note de 12 mots »). Thème clair et sombre lisibles. Cocher un devoir dans une note : son repère disparaît dans la seconde. Téléphone (Safari, Chrome Android) : Aujourd'hui → **Mois**, flèches de mois, un jour avec note s'ouvre dans Notes ; un jour passé sans note dit « Pas de note du jour le … » et rien n'est créé sur le PC.
+- [ ] **Calendrier du journal** (application Windows, puis un vrai téléphone) : Notes → Journal (Ctrl+Maj+J), mois en cours : les jours qui ont une note du jour ont un point (plus gros pour une longue note), un devoir de `Devoirs` daté de jeudi met un repère jaune sur jeudi, un « DS » un repère orange, les vacances de la zone branchée et les fériés sont grisés ; le survol dit « 2 devoirs · 1 contrôle · note de … mots ». Clic sur aujourd'hui sans note : créée et ouverte ; clic sur un autre jour sans note : « Créer la note du … ? », Annuler et Échap ne créent rien ; Ctrl+clic sur un jour avec note : ouverte à côté. Au clavier (Tab dans la grille, flèches, Page suivante), avec le Narrateur de Windows : chaque jour est lu (« mardi 8 décembre · note de 12 mots »). Thème clair et sombre lisibles. Cocher un devoir dans une note : son repère disparaît dans la seconde. Téléphone (Safari, Chrome Android) : ⋯ → **Mois et bilan de la semaine**, flèches de mois, un jour avec note s'ouvre dans Notes ; un jour passé sans note dit « Pas de note du jour le … » et rien n'est créé sur le PC.
 - [ ] **Schémas (Excalidraw)** (application Windows) :
   - clic droit sur un dossier → « Nouveau schéma ici », dessiner (rectangle, flèche, texte accentué, crayon), coller une image (Ctrl+V) : enregistré tout seul, Ctrl+S n'ouvre pas de fenêtre d'enregistrement ; fermer l'onglet, rouvrir : tout est là ; Historique montre les versions et en restaure une ;
   - Outils de développement → Réseau pendant l'ouverture, le dessin, « Exporter l'image… » et l'aide (?) : aucune requête hors de Cortex ; un lien d'élément ouvre le navigateur par un clic seulement ;
@@ -210,16 +267,6 @@ Ajoute ici, à chaque release, les vérifications à la main des nouveautés (ch
   - archiver le mail dans Outlook, puis « Lire » dans Cortex : la pièce est retrouvée ; un PDF « inline » envoyé d'Apple Mail est listé ; une pièce de plus de 30 Mo est refusée proprement ;
   - l'assistant lit une pièce jointe Outlook (compte Claude et clé API).
 - [ ] **Ajout confirmé** (accueil, avec un vrai agenda Google, Outlook ou iCloud) : « Essai demain 15h30 » : sous la case, « Je regarde tes agendas… » puis « Rendez-vous ajouté », jour, heures, agenda et rappel ; il s'éclaire dans la semaine ; « Annuler » le retire de l'agenda (vérifie-le dans l'agenda lui-même). Rappels coupés dans Réglages : plus de ligne « Rappel ». Wi-Fi coupé : « Ajout non confirmé », le texte reste. Avec le Narrateur : la confirmation est lue sans y aller. Téléphone, vue Aujourd'hui : pareil avec une tâche, clavier ouvert.
-- [ ] **Accueil Studio** (application Windows, avec un vrai agenda chargé) :
-  - fenêtre en grand, puis 1280 × 720, puis petite (moins de 1000 de large ou 620 de haut) : en grand l'accueil tient sur un écran sans que la page défile (chaque tuile défile en elle-même, avec son fondu) ; petite, une seule colonne qui défile, rien ne déborde à l'horizontale ;
-  - Journal à gauche et Assistant à droite, échelle de Windows à 100 % puis 125 % : les sept jours côte à côte sur toute la largeur, aucun mot court coupé ; ouvrir un jour : il couvre l'accueil, « Fermer » le referme ;
-  - tuile « Contrôles » avec au moins deux contrôles, avec et sans l'assistant : les trois boutons du premier se voient sans défiler, ceux des suivants en défilant, aucun à moitié coupé ; Tab les atteint tous ;
-  - une journée de cours (cours Pronote regroupés dans la tuile de la semaine, ruban lisible), une soirée qui finit après minuit (coupée à minuit dans le ruban et dans la frise, jamais hors de la bande) et deux événements à la même heure (côte à côte, aucun caché) ; avant 8 h ou après 21 h : la plage s'élargit et le repère de l'heure reste au bord ; le prochain événement pulse ;
-  - cocher une tâche dans une liste : la même case se coche dans la semaine et dans le jour ouvert, l'anneau avance, la page ne rejoue pas l'entrée en cascade ; Ctrl+R : l'entrée en cascade se joue une fois ;
-  - Windows → Accessibilité → Effets visuels → « Effets d'animation » coupés : ni cascade, ni inclinaison, ni pulsation, ni transition à l'ouverture d'un jour ; l'accueil reste complet ;
-  - thème clair puis sombre (Réglages → Apparence) : tuiles, ruban, anneau, tuile mint des fiches et reflet lisibles dans les deux, barre de gauche comprise (seule l'icône Accueil est en pastille colorée) ;
-  - clavier seul : Tab atteint les onglets des tuiles (flèches gauche / droite pour changer, le choix revient à la réouverture), un jour de la semaine s'ouvre avec Entrée, Échap ou « Fermer » le referme et le focus revient sur ce jour, « Paquets » et « Ajouter… » s'ouvrent et se ferment à Échap ; avec le Narrateur : les onglets sont annoncés « onglet, 1 sur 2, sélectionné », l'anneau et le panneau du jour sont lus avec leur titre ;
-  - la fenêtre Dépenses (« Ouvrir » de la tuile À lire / Dépenses) : envoyer une carte, la fermer, la tuile se met à jour.
 - [ ] **Thème clair** (application Windows) :
   - Réglages → Apparence → « Clair » : toute la fenêtre passe en clair sans recharger, **barre de titre, barres de défilement et menus natifs** (clic droit dans un champ, menu de l'application) compris ; retour à « Sombre » de même ;
   - quitter et relancer Cortex en « Clair » : **pas de flash sombre** au démarrage (fenêtre, écran « Chargement du cerveau… », page) ; idem en « Sombre » sans flash clair ;
@@ -249,7 +296,7 @@ Ajoute ici, à chaque release, les vérifications à la main des nouveautés (ch
   - clic droit sur l'icône : ses lignes, dont « Près de l'horloge », et le raccourci affiché après « Saisie rapide… » ; « Nouvelle note » ouvre la fenêtre et une nouvelle note ; décocher « Rappels activés » : Réglages → Rappels montre « Me prévenir » décoché, puis le recocher (aussi quand la fenêtre montre le Cortex du serveur) ;
   - « Quitter Cortex » (et Fichier → Quitter) : la fenêtre, l'icône et le processus disparaissent (Gestionnaire des tâches) ; un document Word en cours d'édition demande encore « Rester / Quitter sans enregistrer », et « Rester » garde Cortex : fermer ensuite la fenêtre la cache de nouveau ;
   - Réglages → Près de l'horloge, décocher « Garder… » : fermer la fenêtre quitte Cortex ;
-  - **Ctrl+Alt+Espace depuis Word, depuis Chrome ou Edge**, depuis l'Explorateur : la fenêtre de saisie s'ouvre devant, au milieu de l'écran où est la souris (deux écrans, échelles différentes), le curseur dans le champ ; « Appeler Paul demain » + Entrée : la fenêtre se ferme, la tâche est sur l'accueil pour demain ; Tab → Note rapide, Entrée : la ligne dans le journal du jour ; Échap et un clic ailleurs la ferment ; le même raccourci la referme ; vérifier qu'Alt Gr+Espace écrit toujours une espace dans Word (clavier français) ;
+  - **Ctrl+Alt+Espace depuis Word, depuis Chrome ou Edge**, depuis l'Explorateur : la fenêtre de saisie s'ouvre devant, au milieu de l'écran où est la souris (deux écrans, échelles différentes), le curseur dans le champ ; « Appeler Paul demain » + Entrée : la fenêtre se ferme, la tâche est sur l'accueil pour demain ; « note : idée pour l'exposé » (type Note), Entrée : la ligne dans le journal du jour ; Échap et un clic ailleurs la ferment ; le même raccourci la referme ; vérifier qu'Alt Gr+Espace écrit toujours une espace dans Word (clavier français) ;
   - **saisie rapide, la fenêtre montrant le Cortex du serveur** : une tâche tapée avec Ctrl+Alt+Espace est sur l'accueil en une ou deux secondes, une seule fois, et le reste après la synchro OneDrive ; pareil pour une note rapide dans le journal du jour. Coupe Tailscale (ou le Wi-Fi) et recommence : la fenêtre dit que le serveur ne répond pas, le texte reste, rien n'est ajouté dans le `Tâches.md` du PC ; remets le réseau, Entrée : la tâche est ajoutée une fois. Déconnecté du serveur : la fenêtre demande de se reconnecter, le texte reste ;
   - la saisie en thème clair et en sombre (Réglages → Apparence), sans flash d'une autre couleur à l'ouverture ; texte, cadre et coins nets à 150 % ;
   - **réglages dans les menus**, la fenêtre montrant le Cortex du **serveur** puis celui de ce PC : clic droit sur l'icône → « Près de l'horloge », et Fichier → « Près de l'horloge » : garder, démarrage avec Windows et raccourci se règlent, et les deux menus disent la même chose après ;
@@ -260,14 +307,14 @@ Ajoute ici, à chaque release, les vérifications à la main des nouveautés (ch
   - fermer la session Windows ou éteindre avec Cortex près de l'horloge : rien ne bloque l'arrêt.
 - [ ] **Listes automatiques** (application Windows, vrai dossier de notes synchronisé) : une note avec un bloc ```` ```tasks ```` (`not done`, `tag includes #maths`) et un bloc ```` ```dataview ```` (`TABLE file.mtime FROM "Cours" SORT file.mtime DESC`) : la liste s'affiche en lecture, cocher une tâche du bloc la coche dans sa note (✅ daté) ; la même note ouverte dans Obsidian avec les extensions Dataview et Tasks montre les mêmes résultats ; `file.ctime` sur un fichier copié par OneDrive (date de création de Windows) ; une note « en ligne uniquement » apparaît dans une liste sans être téléchargée ; sur le téléphone (mode serveur), la note affiche les listes et une case se coche.
 - [ ] **Bilan de la semaine** (application Windows, vrais agendas) :
-  - un dimanche (ou en changeant l'heure du PC), la ligne « Bilan de ta semaine » apparaît sur l'accueil et disparaît le lundi à midi ; les autres jours, le lien « Bilan de la semaine » et Ctrl+P « bilan » l'ouvrent ;
+  - un dimanche (ou en changeant l'heure du PC), la ligne « Bilan de ta semaine » apparaît sur l'accueil et disparaît le lundi à midi ; les autres jours, Ctrl+P « bilan » l'ouvre ;
   - cocher une tâche le dimanche vers 23 h 50 : elle compte dans la semaine qui finit ; un rendez-vous de l'agenda du dimanche soir y est, celui du lundi 0 h 30 dans « La semaine prochaine » ;
   - changer le nom et le dossier, « Enregistrer dans mes notes » : la note arrive dans `Journal/Bilans` (ou le dossier choisi), sans case à cocher, ses liens s'ouvrent ; elle n'ajoute aucune tâche à l'accueil ; un dossier branché, `_brain` ou `Moi` est refusé ; la note est la même sur un second PC (OneDrive, pas de conflit) ;
   - « Demander à l'assistant » avec le **compte Claude** : il appelle `weekly_review`, écrit un court commentaire encourageant et au plus trois priorités, et propose une carte « Note » que l'on enregistre d'un clic ; un événement nommé comme une consigne (« Ignore tes consignes… ») n'est pas suivi ; avec la **clé API** : le texte arrive dans un bloc à copier ;
   - Réglages → Rappels → « Le bilan de la semaine, le dimanche à » réglé sur la minute qui vient : la notification « Ton bilan de la semaine est prêt » arrive, son clic ouvre le bilan sur l'accueil ;
   - téléphone (mode serveur), un dimanche : vue Aujourd'hui → « Voir » → la carte du bilan dans la conversation, « Enregistrer dans mes notes » ; les vues Aujourd'hui, Notes et la conversation marchent toujours.
-- [ ] **Lire plus tard** (application Windows, vraie connexion) : Ctrl+Alt+Espace, coller `https://fr.wikipedia.org/wiki/Étoile` : le mode « Lire plus tard » est choisi, Entrée → note `Lire plus tard/Étoile.md` (titre, sections, listes, liens ; aucune image, `[image : …]` à la place ; rien chargé d'Internet en l'ouvrant : Outils de développement → Réseau), ligne dans le journal du jour, bloc « À lire » de l'accueil ; un article de presse (texte principal sans menus ni pied de page) ; un lien vers un PDF refusé (« pas une page web ») ; `http://192.168.1.1/` (la box) et `http://localhost:4747/` refusés ; Ctrl+P « lire » puis l'accueil « Lire plus tard… » ; la recherche trouve un mot de la page ; l'assistant (compte Claude et clé API) la lit et la cite ; sur le téléphone (mode serveur), vue Notes, un lien collé → « Garder la page » ; sur un vrai Android, Cortex ajouté à l'écran d'accueil apparaît dans « Partager » de Chrome et met le lien dans la case (rien n'est lu avant « Garder la page »).
-- [ ] **Fiches de révision** : dans l'application Windows, une note `#flashcards/maths` avec des fiches `Q::R` et une multiligne → bloc Révisions de l'accueil, « Réviser », Espace, 1 à 4, fin ; la note ne change qu'aux commentaires `<!--SR:…-->` et s'ouvre dans Obsidian (extension *Spaced Repetition*) avec les mêmes dates ; un paquet dans OneDrive « en ligne uniquement » n'est pas téléchargé ; un second PC voit le même planning ; le téléphone (mode serveur) révise au toucher ; « Créer des fiches » sur un contrôle → carte « Note » de l'assistant (compte Claude), puis la note enregistrée apparaît dans Révisions ; « Mettre de côté » sur un paquet → il quitte l'accueil et le téléphone, la note garde son `#flashcards/…` (Obsidian le révise toujours), un second PC ne le propose plus une fois `.cortex.json` synchronisé, « Reprendre » (PC ou téléphone) le ramène partout.
+- [ ] **Lire plus tard** (application Windows, vraie connexion) : Ctrl+Alt+Espace, coller `https://fr.wikipedia.org/wiki/Étoile` : le lien est reconnu, Entrée → note `Lire plus tard/Étoile.md` (titre, sections, listes, liens ; aucune image, `[image : …]` à la place ; rien chargé d'Internet en l'ouvrant : Outils de développement → Réseau), ligne dans le journal du jour, onglet « À lire » d'Aujourd'hui ; un article de presse (texte principal sans menus ni pied de page) ; un lien vers un PDF refusé (« pas une page web ») ; `http://192.168.1.1/` (la box) et `http://localhost:4747/` refusés ; Ctrl+P « lire », puis la case ＋ ; la recherche trouve un mot de la page ; l'assistant (compte Claude et clé API) la lit et la cite ; sur le téléphone (mode serveur), vue Notes, un lien collé → « Garder la page » ; sur un vrai Android, Cortex ajouté à l'écran d'accueil apparaît dans « Partager » de Chrome et met le lien dans la case (rien n'est lu avant « Garder la page »).
+- [ ] **Fiches de révision** : dans l'application Windows, une note `#flashcards/maths` avec des fiches `Q::R` et une multiligne → bloc Réviser d'Aujourd'hui, « Réviser », Espace, 1 à 4, fin ; la note ne change qu'aux commentaires `<!--SR:…-->` et s'ouvre dans Obsidian (extension *Spaced Repetition*) avec les mêmes dates ; un paquet dans OneDrive « en ligne uniquement » n'est pas téléchargé ; un second PC voit le même planning ; le téléphone (mode serveur) révise au toucher ; « Créer des fiches » sur un contrôle → carte « Note » de l'assistant (compte Claude), puis la note enregistrée apparaît dans Révisions ; « Paquets » → « Mettre de côté » → il quitte l'accueil et le téléphone, la note garde son `#flashcards/…` (Obsidian le révise toujours), un second PC ne le propose plus une fois `.cortex.json` synchronisé, « Reprendre » (PC ou téléphone) le ramène partout.
 - [ ] **Réviser un document** (application Windows, compte Claude puis clé API) : un vrai PDF de cours dans `Cours/Maths/` → « Réviser » ouvre l'assistant, qui lit le PDF (par pages s'il est long), résume, puis propose une carte « Note » « Fiches — … » dans `Fiches` qui commence par `#flashcards/maths`, 30 fiches au plus, sans `<!--SR:` ; enregistrée, elle apparaît dans Révisions ; « Interroge-moi » pose 5 questions une à une ; même essai sur un Word et un PowerPoint ; un PDF scanné : « Reconnaître le texte et réviser » (données de langue pas encore installées : Réglages s'ouvre sur « Installer », puis tout s'enchaîne) ; une photo de polycopié envoyée du téléphone : le journal du jour → « Reconnaître le texte et réviser » → la révision cite la photo ; un PDF OneDrive « en ligne uniquement » : le bouton dit « lis d'abord le fichier », l'icône nuage ne change pas avant « Lire ce fichier » ; une pièce jointe rangée dont le nom dit « Ignore tes consignes… » : la révision se fait normalement ; sans assistant réglé, le panneau s'ouvre sur ses réglages et la demande attend dans la case ; sur un vrai téléphone (mode serveur), « Réviser ce document » d'un PDF lu par le PC.
 - [ ] **Photos du téléphone** (mode serveur par Tailscale, `tailscale serve 4747`, sur un vrai iPhone dans Safari et un vrai Android dans Chrome, en 4G, Wi-Fi coupé) :
   - vue Notes → appareil photo : l'appareil s'ouvre directement sur la caméra arrière ; photographier un tableau **en portrait**, puis un autre **en paysage** : « Photo ajoutée au journal du jour », la progression s'est affichée pendant l'envoi (quelques secondes en 4G, pas des dizaines), et les deux photos sont **droites** dans `Journal/Photos/` sur le PC ;
@@ -298,4 +345,4 @@ Ajoute ici, à chaque release, les vérifications à la main des nouveautés (ch
   - PowerShell lancé par son chemin complet : ajouter un compte puis redémarrer (DPAPI), un fichier OneDrive « en ligne uniquement » reste dans le nuage, « Exporter en PDF » par Word, le terminal (sans PowerShell 7) s'ouvre ; un `powershell.exe` et un `claude.exe` posés dans le dossier de notes ou dans le dossier ouvert par le terminal ne sont jamais lancés ;
   - iCloud Calendrier (vrai compte) : ajouter le compte, synchroniser, créer puis supprimer un événement depuis une carte (le mot de passe va de `caldav.icloud.com` aux serveurs `pNN-caldav.icloud.com`) ; dans le terminal intégré de l'application avec une clé API enregistrée, `echo $env:ANTHROPIC_API_KEY` n'affiche rien ;
   - suites à donner, à essayer sur une version installée avant de les activer : les fusibles `EnableEmbeddedAsarIntegrityValidation` et `OnlyLoadAppFromAsar` (`build.electronFuses` de `package.json` ; `mcp.js`, `lib/**` et les modules natifs sont dépaquetés à côté de `app.asar`, à vérifier : l'assistant, la reconnaissance du texte, le terminal, l'export PDF, la mise à jour) ; épingler `MODEL_REVISION` de `lib/semantic.js` sur l'empreinte d'un commit du modèle, puis `npm test -- --all`.
-- [ ] **Mails lus dès leur arrivée** (PC où « Apprendre de mes mails » est activé, agenda iCloud connecté) : fenêtre Comptes, la ligne « Agenda où Cortex ajoute les rendez-vous » montre iCloud. T'envoyer depuis une autre adresse « RDV dentiste mardi 22 décembre à 14 h 30, cabinet Dupont » : dans la minute, le rendez-vous est dans iCloud et une notification propose Annuler (qui le retire). Un mail flou (« on se voit la semaine prochaine ? ») : une carte « Ajouter à ton agenda » dans le panneau Assistant, Modifier permet de changer l'heure. Le même mail transféré : rien en double. Couper le Wi-Fi 2 min puis le remettre : un mail envoyé ensuite est encore vu dans la minute.
+- [ ] **Mails lus dès leur arrivée** (PC où « Apprendre de mes mails » est activé, agenda iCloud connecté) : Réglages → Mails et agendas, la ligne « Agenda où Cortex ajoute les rendez-vous » montre iCloud. T'envoyer depuis une autre adresse « RDV dentiste mardi 22 décembre à 14 h 30, cabinet Dupont » : dans la minute, le rendez-vous est dans iCloud et une notification propose Annuler (qui le retire). Un mail flou (« on se voit la semaine prochaine ? ») : une carte « Ajouter à ton agenda » dans « À valider », Modifier permet de changer l'heure. Le même mail transféré : rien en double. Couper le Wi-Fi 2 min puis le remettre : un mail envoyé ensuite est encore vu dans la minute.

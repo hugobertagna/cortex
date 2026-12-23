@@ -176,7 +176,7 @@ lignes de Santé (« Copie du OneDrive de l'école », « Outlook du PC ») disp
 
 ## Santé de Cortex
 
-La page **Santé** (bouton « Santé » du PC, menu ⋯ → Santé de Cortex du téléphone, `GET /api/health`, `lib/health.js`)
+La page **Santé** (Réglages → Santé de Cortex sur le PC, ⋯ → Santé de Cortex sur le téléphone, `GET /api/health`, `lib/health.js`)
 dit ce qui marche et ce qui est à réparer. Le Cortex de `cortex.service` est le **propriétaire** (`CORTEX_OWNER=1`) :
 il voit aussi le OneDrive monté, les relais du PC, les mises à jour et la place sur le disque ; un Cortex invité ne
 voit que ses comptes, sa synchro, sa connexion Claude et sa sauvegarde. Un élément qui passe au rouge envoie une
