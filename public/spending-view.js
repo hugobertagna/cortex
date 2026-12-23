@@ -151,13 +151,13 @@
       ${card.needsRead ? sayBox(`<b>Le montant est dans la facture PDF.</b>${data.canRead ? ' <button type="button" class="c-b" data-sp-read>Lire le montant dans la facture PDF</button>' : ' Tape-le ici.'}`) : ''}
       ${bank ? '' : `<div class="sp-grid" hidden><label class="sp-wide" data-f="amount" hidden>${card.owed ? 'Ta part (€)' : 'Montant (€)'}<input class="c-in" name="amount" type="number" step="0.01" min="0.01" inputmode="decimal" required value="${card.amount == null ? '' : esc(card.amount)}" placeholder="0,00"></label></div>`}
       ${bank ? Bank.proofHtml(card, data.readAt) + Bank.asksHtml(card) : ''}
-      ${like.length ? '' : cat}
+      ${like.length || same?.main ? '' : cat}
       ${bank && !like.length ? Bank.partHtml(card) : ''}
       ${card.image && data.canPhoto ? `<label class="sp-check"><input class="c-ck" type="checkbox" name="photo" checked> Joindre la photo du reçu (${esc(card.image.name)})</label>` : ''}
       <div class="sp-bud">${card.income || like.length ? '' : meterHtml(data, { category: f.category, date: card.date, amount: card.amount, mine: part ? part.part : f.shared ? card.myShare : null })}</div>
       <details class="sp-more"><summary>Détails</summary><div class="sp-morein">
         ${bank ? Bank.restHtml(card) : ''}
-        ${like.length ? cat : ''}
+        ${like.length || same?.main ? cat : ''}
         <div class="c-facts">${chips}</div>
         <div class="sp-grid" hidden>
           <label class="sp-wide" data-f="desc" hidden>Nom de la dépense<input class="c-in" name="desc" maxlength="60" required value="${esc(card.desc)}"></label>

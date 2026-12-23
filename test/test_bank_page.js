@@ -73,7 +73,7 @@ function world() {
     for (const m of w.mails) srv.vault.items.set(m.id, m);
     Object.assign(srv.spending.state, { mails: {}, manual: {}, refused: {} });
     Object.assign(app.db, { expenses: w.expenses, shops: w.shops, refs: {}, fail: null, seen: [] });
-    srv.bankBox.state = { v: 1, ready: false, marks: {}, links: {}, early: {} };
+    srv.bankBox.state = { v: 1, ready: false, marks: {}, links: {}, early: {}, cats: {} };
     srv.bankBox.events = () => w.events;
     srv.bankBox.linking = null;
     srv.spendBatch.gapMs = 5;

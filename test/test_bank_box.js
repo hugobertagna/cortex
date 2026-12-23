@@ -147,6 +147,18 @@ async function twins() {
   t.stop();
 }
 
+// une dépense rangée garde son mail à portée
+async function mailOfRow() {
+  const t = await setup({ ops: [op('PAYPAL VELTA', 31.42, ymd(4), { ref: 'v' })], mails: [bill('Velta', 31.42, 5)] });
+  await t.box.list();
+  await t.box.send('v', { desc: 'Velta', category: 'Loisirs' });
+  const [r] = (await t.box.list()).rows;
+  assert.deepStrictEqual([r.state, Boolean(r.mail.id)], ['there', true]);
+  assert.match(r.mail.subject, /^Votre facture Velta/);
+  const { seenHtml } = require(repo + '/public/spend-account.js');
+  assert(seenHtml(r).includes(`data-note="${r.mail.id.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}"`));
+  t.stop();
+}
 async function mailAndDates() {
   const bar = op('LE COMPTOIR', 18, ymd(3));
   const shop = op('PAYPAL VELTA', 31.42, ymd(4));
@@ -648,6 +660,6 @@ async function routes() {
   const mk = new MasterKey({ dir: path.join(base, 'mk') });
   await mk.unlock('mot de passe des essais');
   secrets.useMasterKey(mk); // sans PowerShell à chaque écriture
-  for (const f of [firstTime, linkAll, twins, mailAndDates, names, before, received, account, inside, many, sending, lateAnswer, troubles, batch, routes]) { try { await f(); } catch (e) { e.message = f.name + ' : ' + e.message; throw e; } }
+  for (const f of [firstTime, linkAll, twins, mailOfRow, mailAndDates, names, before, received, account, inside, many, sending, lateAnswer, troubles, batch, routes]) { try { await f(); } catch (e) { e.message = f.name + ' : ' + e.message; throw e; } }
   console.log('cartes de la banque OK');
 })().catch((e) => { console.error(e); process.exitCode = 1; }).finally(() => setTimeout(() => process.exit(), 1500).unref());
