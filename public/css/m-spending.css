@@ -27,6 +27,7 @@
 .pend .sp-card { gap: 14px; } .pend .sp-q { font-size: 24px; } .pend .c-amount { font-size: 26px; } .pend .sp-cat .c-chip { min-height: 44px; font-size: 15px; background: var(--st-well); } .pend .sp-cat .c-chip[aria-pressed="true"] { background: var(--accent); }
 .pend .sp-catq { font-size: 15.5px; } .pend :is(.sp-catq small, .sp-miss, .sp-part) { font-size: 14px; } .pend .sp-more summary { min-height: 44px; line-height: 44px; font-size: 15px; }
 /* une opération de la banque (public/bank-card-view.js) */
+.pend .bk-say label { font-size: 15.5px; } .pend .bk-say .c-in { font: inherit; font-size: 16px; font-weight: 400; } .pend .bk-heard { font-size: 14.5px; } .pend .bk-heard .c-b { min-height: 44px; }
 .pend :is(.bk-row, .bk-cell) { font-size: 15.5px; } .pend :is(.bk-row, .bk-cell) small, .pend .bk-label { font-size: 14px; } .pend .bk .c-b, .pend .bk-cell .c-b, #pendLow .c-b { min-height: 44px; white-space: normal; } .pend .bk-cell { background: var(--card); }
 #pendLow { padding: 0 4px 14px; } #pendLow:empty { display: none; } #pendLow .bk-there { padding: 6px 0; font-size: 14.5px; } #pendLow .bk-link { padding: 0 0 8px 24px; font-size: 14.5px; } #pendLow details { padding: 0; font-size: 15px; } #pendLow summary { min-height: 44px; line-height: 44px; } #pendLow .sp-when { font-size: 14px; }
 /* « Trier tout seul ce qui est sûr » (public/auto-sort.js) */

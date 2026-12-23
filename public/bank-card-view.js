@@ -2,6 +2,8 @@
 // question de l'agenda, le mail relié ou à confirmer ; le reste dans « Détails » (`restHtml`) : texte exact du relevé, date de
 // la banque, agenda du jour, « Aucun mail trouvé ». La dépense qui ressemble est côte à côte (`duoHtml`). Autour des cartes
 // (`lowHtml`) : déjà là, achats qui attendent leur débit, achats vus seulement dans les mails.
+// « C'était quoi ? » (`saidHtml`, `sayer`) : sa phrase, lue par le serveur (lib/spend-said.js), remplit le nom, la note et la
+// catégorie de la carte ; ce qu'il a changé lui-même ne bouge plus. Ce qui est tapé est gardé par carte, jusqu'à l'envoi.
 // Utilisé par public/spending-view.js, sur le PC et le téléphone ; partagé avec les tests par require. Un libellé de banque,
 // un mail et un titre d'agenda sont les textes d'un tiers : tout est échappé. Styles : public/css/spending.css.
 (function (root) {
@@ -64,6 +66,85 @@
     const after = m.back ? '' : !income ? ' Si cet argent vient d\'un autre de tes comptes, il ne comptera pas comme un revenu.' // une vraie dépense : dit seulement
       : decide !== 'inside' ? '' : inside ? ` Cortex la notera dans « ${esc(inside)} » : ni revenu ni dépense, ton budget ne change pas.` : ' Rien ne partira dans Mes Dépenses : ton budget ne change pas.';
     return row('undo', `<b>Le même jour, ${esc(euro(amount))} ${m.income ? (m.back ? 'te sont rendus' : 'sont arrivés') : (m.back ? 'étaient partis' : 'sont partis')}.</b><small>« ${esc(m.name)} »${m.state === 'ignored' ? ', ignorée' : ''}${after && '.' + after}</small>`, ['mirror', 'inside'].includes(decide) ? ' ask' : '');
+  }
+
+  // ---------- « C'était quoi ? » ----------
+  // seulement sur une dépense à ajouter : ni question sur un doublon ou un virement interne, ni rentrée, ni envoi pas confirmé
+  function saidHtml(card, room) {
+    if (card.income || card.noForm || card.retry || (card.maybe || []).length || askOf(card)) return '';
+    return `<div class="bk-say"><label>C'était quoi ?<input class="c-in" name="said" maxlength="${room}" enterkeyhint="done" placeholder="Ex : ma part du cadeau de Zoé"></label><div class="bk-heard" data-bk-heard hidden><p role="status"></p><button type="button" class="c-b text" data-bk-edit>Modifier</button></div></div>`;
+  }
+  const FILLED = ['desc', 'note', 'category'];
+  const SAY_WAIT = 600; // une courte pause
+  /** refresh(form) : la carte après un changement → { restore(form, card), settle(form), forget(clé) } */
+  function sayer(box, h, refresh) {
+    const drafts = new Map(); // clé → { said, own: ce qu'il a changé lui-même, asked, got, wait, error, timer }
+    const shown = () => { const form = box.querySelector('form.sp-card'); return form?.elements.said ? form : null; };
+    const draftOf = (key) => { if (!drafts.has(key)) drafts.set(key, { said: '', own: {}, asked: '', got: null, wait: null, error: '', timer: 0 }); return drafts.get(key); };
+    function put(form, d) {
+      const { was } = form;
+      for (const n of FILLED) form.elements[n].value = d.own[n] ?? (n === 'category' && was.picked ? null : d.got?.[n]) ?? was[n];
+      const why = form.querySelector('.sp-catq small');
+      if (why) why.textContent = d.own.category != null ? 'choisie par toi' : d.got?.category && !was.picked ? 'd\'après ta phrase' : was.why;
+      heard(form, d);
+      refresh(form);
+    }
+    function heard(form, d) {
+      const zone = form.querySelector('[data-bk-heard]');
+      zone.hidden = !d.got && !d.error;
+      zone.querySelector('button').hidden = !d.got;
+      const html = d.error ? `Ta phrase n'est pas encore lue. ${esc(d.error)}` : d.got ? `Nom : <b>${esc(form.elements.desc.value)}</b>${d.got.category && form.elements.category.value === d.got.category ? `. Catégorie : ${esc(d.got.category)}` : ''}${form.elements.note.value === d.got.note ? '. Note : ta phrase' : ''}` : '';
+      const p = zone.querySelector('p');
+      if (p.innerHTML !== html) p.innerHTML = html;
+    }
+    function ask(key) {
+      const d = draftOf(key);
+      const text = d.said.trim();
+      clearTimeout(d.timer);
+      const show = () => { const form = shown(); if (form?.dataset.sp === key) put(form, d); };
+      if (text === d.asked) return d.wait;
+      Object.assign(d, { asked: text, error: '', wait: null });
+      if (!text) { d.got = null; show(); return null; }
+      d.wait = h.post('/api/bank-cards/explain', { key, text }).then((got) => { if (d.asked === text) Object.assign(d, { got, wait: null }); }, (e) => { if (d.asked === text) Object.assign(d, { asked: null, got: null, error: h.say(e), wait: null }); }).then(show);
+      return d.wait;
+    }
+    const mine = (e) => { const form = e.target.closest('form.sp-card'); return form?.elements.said ? form : null; };
+    box.addEventListener('input', (e) => {
+      const form = mine(e);
+      if (!form) return;
+      const { name, value } = e.target;
+      const key = form.dataset.sp;
+      if (name === 'said') {
+        const d = draftOf(key);
+        d.said = value;
+        clearTimeout(d.timer);
+        if (value.trim()) d.timer = setTimeout(ask, SAY_WAIT, key); else ask(key);
+      } else if (FILLED.includes(name)) {
+        const d = draftOf(key);
+        d.own[name] = value;
+        if (name === 'category') { const why = form.querySelector('.sp-catq small'); if (why) why.textContent = 'choisie par toi'; }
+        heard(form, d);
+      }
+    });
+    box.addEventListener('change', (e) => { if (e.target.name === 'said' && mine(e)) ask(mine(e).dataset.sp); }); // le champ quitté, ou Entrée
+    return {
+      restore(form, card) {
+        if (!form.elements.said) return;
+        form.was = { desc: form.elements.desc.value, note: form.elements.note.value, category: form.elements.category.value, picked: card.picked, why: form.querySelector('.sp-catq small')?.textContent };
+        const d = drafts.get(card.key);
+        if (!d) return;
+        form.elements.said.value = d.said;
+        put(form, d);
+      },
+      // avant un envoi : la phrase tapée à l'instant est lue d'abord ; pas lue, rien ne part
+      async settle(form) {
+        if (!form.elements.said || !drafts.has(form.dataset.sp)) return;
+        const d = drafts.get(form.dataset.sp);
+        await ask(form.dataset.sp);
+        if (d.error) throw new Error(`Rien n'est parti : ta phrase n'est pas lue. ${d.error}`);
+      },
+      forget: (key) => { clearTimeout(drafts.get(key)?.timer); drafts.delete(key); },
+    };
   }
 
   // ---------- sa part : proposée avec sa raison, un bouton à elle en bas de la carte ----------
@@ -255,7 +336,7 @@
     });
   }
 
-  const api = { whenText, asksHtml, restHtml, duoHtml, mailHtml, proofHtml, askOf, partHtml, partOf, askApart, says, lowHtml, foldsHtml, looseHtml, wire };
+  const api = { whenText, asksHtml, restHtml, duoHtml, mailHtml, proofHtml, askOf, partHtml, partOf, askApart, says, lowHtml, foldsHtml, looseHtml, saidHtml, sayer, wire };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.CortexBankCards = api;
 })(typeof window !== 'undefined' ? window : globalThis);
