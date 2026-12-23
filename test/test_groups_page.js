@@ -25,14 +25,14 @@ const NAMES = ['Ana', 'Bilal', 'Chloé', 'Dov', 'Élise'];
 const list = (id, title, entries, me = 'moi', names = NAMES) => ({ id, title, currency: 'EUR', me, members: [{ uuid: 'moi', name: 'Testeur' }, ...names.map((name, i) => ({ uuid: 'u' + i, name }))], error: null, readAt: Date.now(), entries: entries.map((e) => ({ key: `${id}:${e.uuid}`, kind: 'expense', active: true, foreign: false, coherent: true, currency: 'EUR', local: null, category: '', ...e })) });
 const even = (amount, ids) => Object.fromEntries(ids.map((u) => [u, amount / ids.length]));
 const back = (uuid, ago, amount, u, desc = 'Remboursement') => ({ uuid, date: ymd(ago), desc, kind: 'refund', amount, payer: u, shares: { moi: amount } });
-const EVIL = 'Zoé <img src=x onerror="window.piege=1">';
+const EVIL = 'Farah <img src=x onerror="window.piege=1">';
 const world = () => [
   list('T1', 'Entre nous', [
     { uuid: 'pizza', date: ymd(300), desc: 'Pizzas', amount: 48, payer: 'moi', shares: even(48, ['moi', 'u0', 'u1']) },
     back('r1', 40, 250, 'u0'), back('r2', 38, 250, 'u1'),
     { uuid: 'cine', date: ymd(20), desc: 'Cinéma', amount: 24, payer: 'u0', shares: even(24, ['moi', 'u0']) },
   ]),
-  list('T2', 'Anniversaire de Zoé', [
+  list('T2', 'Anniversaire de Farah', [
     { uuid: 'gateau', date: ymd(12), desc: 'Gâteau', amount: 36, payer: 'moi', shares: even(36, ['moi', 'u0', 'u1']) },
     { uuid: 'cadeau', date: ymd(11), desc: 'Cadeau', amount: 90, payer: 'u1', shares: even(90, ['moi', 'u0', 'u1']) },
   ], 'moi', ['Ana', 'Bilal']),
@@ -113,7 +113,7 @@ const ops = () => [
 
     // ---- vide : un groupe tout prêt, et « tu es qui ? » ; le nom piégé reste du texte
     let t = await text();
-    assert.match(t, /Anniversaire de Zoé/);
+    assert.match(t, /Anniversaire de Farah/);
     assert.match(t, /Tu? es qui|tu es qui/);
     assert(!/Entre nous/.test(t), 'un Tricount qui sert à tout n\'est pas un groupe');
     assert.strictEqual(await page.evaluate(() => window.piege), undefined);
@@ -122,7 +122,7 @@ const ops = () => [
     await shot('1-tout-pret');
     await press('Créer ce groupe');
     t = await text();
-    assert.match(t, /Anniversaire de Zoé[\s\S]*En tout\s*126 €[\s\S]*Ta part\s*42 €/);
+    assert.match(t, /Anniversaire de Farah[\s\S]*En tout\s*126 €[\s\S]*Ta part\s*42 €/);
     assert.match(t, /Payé par les autres \(1\)/);
     // une dépense de Mes Dépenses qui ressemble : demandé avant tout envoi, puis « C'est la même »
     app.db.expenses.push({ id: 'patis', desc: 'Gâteau', note: '', amount: 36, category: 'Alimentation', date: ymd(30), myShare: 12, sharedWith: 'Ana' });

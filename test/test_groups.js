@@ -57,8 +57,8 @@ function deposit() {
   v = compute(boat({ links: { 'b:ac': { pay: 'c1', same: 'n:n1' } } }), w2);
   eq([v.mine[0].pays.length, v.mine[0].pays[0].amount, v.mine[0].rest], [1, 40000, 60000], 'l\'acompte ne compte qu\'une fois');
   // payé plus que prévu : demandé, la part ne bouge pas avant la réponse
-  v = compute(boat({ links: { 'b:x': { pay: 'c1' } } }), { ops: [op('x', 'VIR LOUEUR', -700, '2026-07-20')] });
-  eq([v.total, v.asks[0].kind, v.holds, v.asks[0].choices[0].does], [100000, 'over', true, [['total', 'c1', 110000]]]);
+  v = compute(boat({ links: { 'b:x': { pay: 'c1' } } }), { ops: [op('x', 'VIR LOUEUR', -800, '2026-07-20')] });
+  eq([v.total, v.asks[0].kind, v.holds, v.asks[0].choices[0].does], [100000, 'over', true, [['total', 'c1', 120000]]]);
   // sans prix total : ce qui est payé
   v = compute(boat({ costs: [{ id: 'c1', label: 'Bateau', total: null, by: 'me' }] }), {});
   eq([v.total, v.myShare, v.mine[0].rest], [40000, 8000, 0]);

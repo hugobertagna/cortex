@@ -150,7 +150,7 @@
     const list = steps(dr, d);
     const at = list.indexOf(dr.step);
     const q = {
-      name: () => `<h2 class="gp-h" tabindex="-1">C'est pour quoi ?</h2><label class="c-fld"><span class="c-sr">Nom du groupe</span><input class="c-in gp-big" name="name" maxlength="60" autocomplete="off" placeholder="Vacances d'été, cadeau pour Zoé…" value="${esc(dr.name)}"></label>`,
+      name: () => `<h2 class="gp-h" tabindex="-1">C'est pour quoi ?</h2><label class="c-fld"><span class="c-sr">Nom du groupe</span><input class="c-in gp-big" name="name" maxlength="60" autocomplete="off" placeholder="Vacances d'été, cadeau pour Farah…" value="${esc(dr.name)}"></label>`,
       lists: () => `<h2 class="gp-h" tabindex="-1">C'est dans un Tricount ?</h2><p>Tu peux en choisir plusieurs, ou aucun. Cortex les lit, il n'y change rien.</p>${d.lists.filter((l) => l.me).map((l) => `<fieldset class="gp-tri"><legend>${esc(l.title)}</legend><div class="c-chips">${[['', 'Non'], ['some', 'Quelques lignes'], ...(l.used ? [] : [['all', 'En entier']])].map(([v, t]) => `<button type="button" class="c-chip" data-gp="pick" data-id="${esc(l.id)}" data-v="${v}" aria-pressed="${(dr.lists[l.id] || '') === v}">${t}</button>`).join('')}</div>${l.used ? `<small>En entier dans « ${esc(l.used)} »</small>` : ''}</fieldset>`).join('')}`,
       people: () => {
         const fixed = membersOf(dr, d, 'all');
