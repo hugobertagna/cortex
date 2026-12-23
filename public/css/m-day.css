@@ -1,0 +1,67 @@
+.dwarn { display: flex; gap: 10px; align-items: flex-start; margin: 10px 0 4px; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--warn) 35%, transparent); background: color-mix(in srgb, var(--warn) 7%, transparent); border-radius: 12px; font-size: 14px; color: var(--fg2); }
+.dwarn::before { content: ''; flex: none; width: 8px; height: 8px; margin-top: 7px; border-radius: 50%; background: var(--warn); }
+.dwarn b { color: var(--fg); } .dwarn div { flex: 1; min-width: 0; } .dwarn button { margin: 6px 0 0; display: block; }
+#dadded { --ad-bg: var(--card); --ad-fg: var(--fg); --ad-ok: var(--ok); --ad-ok-fg: var(--bg); --ad-bad: var(--err); }
+#dadded:has(+ #f[hidden]) { display: none; }
+#dadded.show { margin: 0 12px 8px; }
+#dadded button { min-height: 44px; min-width: 44px; }
+.fresh-add { border-radius: 8px; box-shadow: inset 0 0 0 2px var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); }
+#day { flex: 1; overflow-y: auto; padding: 14px 14px 24px; -webkit-overflow-scrolling: touch; }
+#day h2 { margin: 0 0 2px; font-size: 21px; letter-spacing: -.01em; } #day h2::first-letter { text-transform: uppercase; }
+#day .sum { color: var(--fg2); font-size: 14.5px; margin: 0 0 6px; }
+/* « Mois »: the calendar of the daily notes (public/journal-cal.js) */
+.dhead { display: flex; align-items: baseline; gap: 10px; } .dhead h2 { flex: 1; min-width: 0; }
+.dmbtn { flex: none; min-height: 36px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--line); background: none; color: var(--accent); font: inherit; font-size: 14px; }
+.dmbtn[aria-expanded="true"] { border-color: var(--accent); }
+.dmonth { border: 1px solid var(--line); background: var(--card); border-radius: 12px; padding: 8px 10px 6px; margin: 6px 0 10px; }
+.dmnav { display: flex; align-items: center; justify-content: space-between; } .dmnav b { font-size: 15px; } .dmnav b::first-letter { text-transform: uppercase; }
+.dmnav button { min-width: 44px; min-height: 40px; border: 0; background: none; color: var(--fg2); font-size: 22px; }
+.dmgrid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
+.dmgrid .dow { font-size: 11px; text-transform: uppercase; color: var(--fg3); text-align: center; padding: 2px 0; }
+.dmgrid button { position: relative; min-height: 42px; border: 0; border-radius: 9px; background: none; color: var(--fg2); font: inherit; font-size: 15px; font-variant-numeric: tabular-nums; }
+.dmgrid button.out { opacity: .45; } .dmgrid button.today { box-shadow: inset 0 0 0 1px var(--fg3); color: var(--fg); }
+.dmgrid button.has-note { color: var(--fg); font-weight: 600; }
+.dmgrid button.has-note::after, .dmlegend i.nd { content: ''; position: absolute; left: 50%; bottom: 4px; width: 5px; height: 5px; margin-left: -2.5px; border-radius: 50%; background: var(--accent); }
+.dmgrid button.has-note.w2::after { width: 7px; height: 7px; margin-left: -3.5px; bottom: 3px; }
+.dmgrid button.has-note.w3::after { width: 9px; height: 9px; margin-left: -4.5px; bottom: 2px; }
+.dmgrid .mks { position: absolute; left: 5px; top: 5px; display: flex; gap: 2px; }
+.dmgrid .mk, .dmlegend i { display: inline-block; width: 6px; height: 6px; border-radius: 50%; }
+.dmgrid .mk.hw, .dmlegend i.hw { background: var(--hol); } .dmgrid .mk.ex, .dmlegend i.ex { background: var(--err); border-radius: 1px; }
+.dmgrid button.off, .dmgrid button.vac, .dmlegend i.off { background: color-mix(in srgb, var(--fg3) 14%, transparent); }
+.dmgrid button.off, .dmgrid button.vac { color: var(--fg3); }
+.dmlegend { margin: 6px 0 0; font-size: 12px; color: var(--fg3); } .dmlegend i { margin: 0 3px 0 8px; vertical-align: 0; } .dmlegend i:first-child { margin-left: 0; }
+.dmlegend i.nd { position: static; margin-left: 0; }
+#day h3 { margin: 18px 0 2px; font-size: 13px; font-weight: 600; color: var(--fg2); } #day h3::first-letter { text-transform: uppercase; }
+#day h3.late { color: var(--err); } #day h3.now { color: var(--accent); }
+.drow { display: flex; align-items: flex-start; gap: 12px; min-height: 44px; padding: 10px 2px; border-bottom: 1px solid var(--line); }
+.drow:last-child { border-bottom: 0; }
+.drow input { appearance: none; -webkit-appearance: none; flex: none; width: 22px; height: 22px; margin: 1px 0 0; border: 1.5px solid var(--tick); border-radius: 7px; display: grid; place-items: center; }
+.drow input:checked { background: var(--accent); border-color: var(--accent); }
+.drow input:checked::after { content: ''; width: 10px; height: 5px; border-left: 2px solid var(--on-accent); border-bottom: 2px solid var(--on-accent); transform: translateY(-1px) rotate(-45deg); }
+.drow input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.drow .tx { flex: 1; min-width: 0; word-wrap: break-word; }
+.drow .tx b { font-weight: 600; color: oklch(var(--sub-l) var(--sub-c) var(--h, 280)); margin-right: 6px; font-size: 14px; }
+.drow .tx small { display: block; color: var(--fg3); font-size: 13px; }
+.drow .tx small.late { color: var(--err); }
+.drow.done .tx { color: var(--fg3); text-decoration: line-through; }
+.drow .tm { flex: none; width: 46px; color: var(--time); font-variant-numeric: tabular-nums; font-size: 14.5px; }
+.drow.past, .drow.past .tm { color: var(--fg3); }
+/* school: a public holiday, the lessons of a timetable in one line that opens, the tests to come */
+#day .hol { color: var(--hol); font-weight: 600; }
+.dles > summary { list-style: none; cursor: pointer; } .dles > summary::-webkit-details-marker { display: none; }
+.dles > summary .tx::after { content: ' ›'; color: var(--fg3); } .dles[open] > summary .tx::after { content: ' ⌄'; }
+.dles > .drow { padding-left: 16px; }
+.drow.xm .tm.x { width: auto; min-width: 78px; color: var(--accent); font-size: 13.5px; font-weight: 600; } .drow.xm .tm.now { color: var(--err); }
+.drow.xm { flex-wrap: wrap; row-gap: 8px; }
+.drow .xb { flex-basis: 100%; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.drow .xb small { color: var(--fg3); font-size: 13px; }
+.drow .xb button { min-height: 36px; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--fg); font: inherit; font-size: 14px; }
+.dnote { color: var(--fg2); font-size: 14.5px; margin: 14px 0 0; }
+/* flashcards: the decks in « Aujourd'hui », the review at full screen, the four answers under the thumb */
+#day .fcsum { margin: 2px 0 0; }
+#day .fcaside { margin: 6px 0 0; }
+#day .fcaside button { padding: 10px 4px; }
+.drow.fcd { align-items: center; }
+.drow.fcd button { flex: none; min-height: 40px; padding: 6px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--fg); font: inherit; font-size: 14px; }
+.drow.fcd button:disabled { opacity: .45; }
+.dnote button { background: none; border: 0; padding: 0; color: var(--accent); font: inherit; text-decoration: underline; }
