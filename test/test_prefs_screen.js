@@ -1,7 +1,7 @@
 // L'écran Réglages du PC (public/app/prefs.js) dans Chromium : dix rubriques dans une seule vue, chaque ancien point
 // d'entrée ouvre la sienne, un compte en panne se voit et se répare en un clic, aucun mot de passe ne reste dans un
 // champ, tout au clavier, clair et sombre, sans rien qui dépasse. CORTEX_SHOTS = dossier des captures.
-/* global document, window, innerHeight, state, goScreen, screenState, getComputedStyle, openPrefs, openAccounts, openHealth, toggleHelp, openVolumes, openVaultManager, openRemote, openNote, onAccountsEvent, CortexHealth */
+/* global document, window, innerHeight, state, goScreen, screenState, getComputedStyle, openPrefs, openAccounts, openHealth, toggleHelp, openVolumes, openVaultManager, openRemote, openNote, onAccountsEvent */
 'use strict';
 const assert = require('assert');
 const fs = require('fs');
@@ -222,9 +222,9 @@ const NAMES = ['Apparence', 'Mails et agendas', 'École', 'Mes Dépenses, Tricou
 
       // ---- la santé : « Reconnecter » mène au compte, dans la même vue ----
       accounts = [...sane, ill];
+      // la réponse est celle de l'essai : la vraie dépend de la machine (sans Claude Code, aucune ligne)
+      await page.route(/\/api\/health$/, (r) => json(r, { owner: false, items: [{ id: 'account:o1', label: 'Outlook école', level: 'bad', text: 'x', action: 'reconnect' }] }));
       await page.evaluate(() => openHealth());
-      await page.waitForSelector('#healthList .health-row');
-      await page.evaluate(() => { document.querySelector('#healthList').innerHTML = CortexHealth.html([{ id: 'account:o1', label: 'Outlook école', level: 'bad', text: 'x', action: 'reconnect' }]); });
       posts.length = 0;
       await page.click('#healthList [data-health-act="reconnect"]');
       await at('mail');
