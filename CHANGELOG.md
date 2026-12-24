@@ -12,6 +12,13 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 - **Abonnements surveillés** (écran Argent, « Récurrentes », PC et téléphone). Cortex trouve dans les débits de ta banque ce qui revient chaque mois, trimestre ou année : le prix, le jour, le prochain débit, le total par mois et ce qu'il reste à venir ce mois-ci. Des courses, un loyer ou un virement à un ami n'y sont pas ; dans le doute, rien.
 - **Une alerte, une seule fois**, quand un prix augmente, qu'un essai devient payant, qu'un abonnement est débité deux fois ou revient après un arrêt. « Je l'ai résilié » : Cortex te prévient s'il est encore débité. « Ce n'est pas un abonnement » l'enlève.
 - **Le point argent** dans la fenêtre du bilan de la semaine (sur le téléphone, dans « Mois et bilan ») : dépensé cette semaine et ce mois, budgets dépassés, abonnements à venir, cartes à valider. Il reste sur l'écran : ni dans la note du bilan, ni donné à l'assistant.
+- **Groupes : ta part reste à ajouter** quand seuls des remboursements sont notés dans Mes Dépenses. Cortex croyait le prix déjà noté et cachait le bouton.
+- **Groupes : « Compté deux fois » ne vise plus « Remboursements reçus »**, où un remboursement est à sa place. Il vise ceux notés en « Revenus », et une dépense notée au seul montant de ta part. La carte de la banque propose « Remboursements reçus » si tu as cette catégorie.
+- **Groupes : un seul achat remboursé.** Touche le nom d'un achat, puis « Tout le monde m'a remboursé cet achat ». Le groupe reste ouvert : ce qu'on te doit pour le reste, et ce que tu dois, ne bougent pas. Tu peux retirer une personne, ou tout annuler.
+- **Groupes : tout régler dit d'abord ce que ça arrête**, et propose de régler un seul achat.
+- **Groupes : un achat a son nom.** Après « Choisir sur mon compte », Cortex demande « C'est quoi ? » et le prix en tout si tu n'as pas tout payé. Le nom et le prix se corrigent ensuite en touchant l'achat, sans passer par « Modifier ».
+- **Groupes : moins de questions.** Un virement dont le motif parle d'autre chose n'est plus demandé, sauf si son montant va avec le groupe.
+- **Groupes : après « M'a remboursé »**, une dépense que cette personne paie ensuite pour toi se voit bien dans « Tu dois ».
 
 ## [1.11.0] - 2026-12-23
 
