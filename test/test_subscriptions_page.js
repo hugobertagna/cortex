@@ -209,7 +209,7 @@ function world() {
       await m.goto(at + '/m.html', { waitUntil: 'load' });
       await m.click('#moneyTab');
       await m.waitForSelector('#acList .rb-entry');
-      assert.match(plain(await m.innerText('#acList .rb-entry')), /Récurrentes : 60,87 € par mois 2 choses à voir/);
+      assert.match(plain(await m.innerText('#acList .rb-entry')), /Récurrentes, 60,87 € par mois 2 à voir/);
       await snap(m, `telephone-compte-${who}`);
       await m.click('#acList .rb-entry');
       await m.waitForSelector('#subsBody .rb-row');
@@ -222,7 +222,7 @@ function world() {
       await m.click('#subsBody [data-rb-say="ended"]');
       await until(m, () => /Résiliés \(1\)/.test(document.querySelector('#subsBody').textContent));
       await m.click('#subsBack');
-      await until(m, () => document.querySelector('#subsBox').hidden && !document.querySelector('#acList .rb-hot')?.textContent.includes('2 choses'));
+      await until(m, () => document.querySelector('#subsBox').hidden && !document.querySelector('#acList .rb-hot')?.textContent.includes('2 à voir'));
       // « Mois et bilan »
       await m.evaluate(() => { goScreen('day'); window.monthOpen(); });
       await m.waitForSelector('#monthIn .rb-point dl');

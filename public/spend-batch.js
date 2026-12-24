@@ -248,7 +248,7 @@
       clearTimeout(clock);
       if (wait) clock = setTimeout(foot, 250);
       const note = wait ? (batch.stopping ? 'Un instant…' : 'Rien n\'est encore parti.') : run ? (batch.stopping ? 'Celle en cours finit, puis l\'envoi s\'arrête.' : 'Tu peux fermer : l\'envoi continue, le bilan sera ici.')
-        : [c.length > go.length ? `${plural(c.length - go.length, 'cochée')} ne ${c.length - go.length > 1 ? 'partent' : 'part'} pas : il ${c.length - go.length > 1 ? 'leur' : 'lui'} manque quelque chose.` : '', 'Une fois partie, une dépense se retire dans Mes Dépenses, pas ici.'].filter(Boolean).join(' ');
+        : [c.length > go.length ? `${plural(c.length - go.length, 'cochée')} ne ${c.length - go.length > 1 ? 'partent' : 'part'} pas : il ${c.length - go.length > 1 ? 'leur' : 'lui'} manque quelque chose.` : '', 'Une fois partie, une dépense se retire dans l\'onglet « Dépenses ».'].filter(Boolean).join(' ');
       put($('.sb-note'), note);
       put($('.sb-prog'), wait ? `Départ dans ${wait} s` : run ? `${sent} sur ${batch.items.length} envoyées` : '');
       $('.sb-prog').hidden = !run;
@@ -424,7 +424,7 @@
         const n = offered(all).length;
         if (batch.running && until > Date.now()) return 'Envoi dans quelques secondes';
         if (batch.running) return `Envoi en cours, ${batch.items.filter((i) => i.status === 'sent').length} sur ${batch.items.length}`;
-        return batch.items.length ? `Bilan : ${summary(batch)}` : n > 1 ? `Envoyer plusieurs (${n})` : '';
+        return batch.items.length ? `Bilan : ${summary(batch)}` : n > 1 ? 'Envoyer plusieurs' : '';
       },
       set(next) { src = next; all = root.CortexSpending.items(src); draw(); },
       running: () => batch.running,

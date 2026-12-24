@@ -308,6 +308,7 @@ async function screen() {
       await card.locator('[data-sp-mypart]').click();
       await until(() => app.db.expenses.length === 3);
       eq([app.db.expenses[2].amount, app.db.expenses[2].myShare], [20, 10]);
+      if (!phone) await m.click('#spSeen [data-ac-do=back]'); // choisie sur sa ligne : l'écran y est resté
       // l'argent de Zoé : pas la moitié du repas, donc une question ; « Oui » le note en remboursement
       await go('b:z');
       await card.filter({ hasText: 'C\'est le remboursement de Zoé' }).waitFor();

@@ -117,6 +117,7 @@ const REFUSED = [
   ['DELETE', '/api/spending/account', null, "Seul l'utilisateur branche Mes Dépenses."],
   ['GET', '/api/spending', null, "Seul l'utilisateur regarde et ajoute ses dépenses dans Mes Dépenses."],
   ['POST', '/api/spending/send', { key: 'mail:x' }, "Seul l'utilisateur regarde et ajoute ses dépenses dans Mes Dépenses."],
+  ['POST', '/api/spending/undo', { undo: 'x' }, "Seul l'utilisateur regarde et ajoute ses dépenses dans Mes Dépenses."],
   ['GET', '/api/spending/form', null, "Seul l'utilisateur regarde et ajoute ses dépenses dans Mes Dépenses."],
   ['POST', '/api/spending/add', { id: 'x' }, "Seul l'utilisateur regarde et ajoute ses dépenses dans Mes Dépenses."],
   ['POST', '/api/spending/photo', { id: 'x' }, "Seul l'utilisateur regarde et ajoute ses dépenses dans Mes Dépenses."],

@@ -6,8 +6,9 @@
    appuie sur le bouton de sa carte, et l'ouvre seulement si quelque chose est à décider.
    A classic script of public/index.html, sharing its globals with the others (see public/app/core.js). */
 'use strict';
-// done : « b:ref » → { state, category, at }, ce qui vient d'être fait ici et que le serveur n'a pas encore redit
-const moneyState = { q: '', look: null, done: new Map(), sending: new Set(), stay: new Set(), chain: Promise.resolve(), month: null, monthData: null, monthSeq: 0, tab: 'account' };
+// done : « b:ref » → { state, category, at }, ce qui vient d'être fait ici et que le serveur n'a pas encore redit ;
+// from : l'opération choisie sur sa ligne ; après la réponse, l'écran revient à elle, pas à une autre question
+const moneyState = { q: '', look: null, from: null, done: new Map(), sending: new Set(), stay: new Set(), chain: Promise.resolve(), month: null, monthData: null, monthSeq: 0, tab: 'account' };
 const bankOn = () => Boolean(bankState.data?.connected);
 const acRows = () => window.CortexAccount.rowsOf(bankOn() ? bankState.data : null, moneyState.done);
 const thisMonth = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
@@ -136,6 +137,7 @@ async function acSend(key) {
   while (pile.busy()) await new Promise((r) => setTimeout(r, 40));
   moneyState.look = null;
   let ok = false;
+  moneyState.from = key;
   spendPick(key);
   try { ok = await pile.press(key); } catch (e) { toastError(e); }
   moneyState.sending.delete(key);
@@ -147,10 +149,31 @@ async function acSend(key) {
 function acLook(key) {
   const waits = spendWaits().some((it) => it.key === key);
   moneyState.look = waits ? null : key;
+  moneyState.from = waits && key[0] === 'b' ? key : null;
   if (waits) { spendGo(key); spendPile().hold(); }
   drawSeen();
   listStops($('#spList'), moneyState.look || spendState.at);
   acStops();
+}
+/** Une carte vient de partir (line), ou revient (null) : son bandeau, et sa ligne si c'est elle qu'on avait choisie */
+function acSaid(it, line, did, more) {
+  moneyState.added = moneyState.added || window.CortexAdded.mount($('#spAdded'), { say: (t) => toast(t, 6000), home: () => $('#spList [aria-current]') });
+  if (!line) { if (moneyState.told === it.key) moneyState.added.close(); return; }
+  if (!more || moneyState.from !== it.key) return; // la pile le dit elle-même, au-dessus de la carte suivante
+  const back = document.activeElement === document.body || $('#spPile').contains(document.activeElement); // son bouton, éteint pendant l'envoi, a pu perdre le focus
+  Object.assign(moneyState, { from: null, look: it.key, told: it.key });
+  moneyState.stay.add(it.key);
+  drawSpendList();
+  for (const s of ['#spSeen', '#spAdded']) CortexPile.hold($(s));
+  if (back) $$('#spList [data-k]').find((r) => r.dataset.k === it.key)?.focus();
+  moneyState.added.done(window.CortexSpending.saidOf(it, line, did, more), more.undo && (async () => {
+    moneyState.told = null; // le bandeau dit lui-même la suite
+    try { await more.undo(); } catch (e) { moneyState.told = it.key; throw e; }
+    spendPile().free(it.key);
+    moneyState.stay.delete(it.key);
+    await moneyAgain(); // sa carte n'est peut-être plus dans la liste lue
+    if (moneyState.look === it.key) acLook(it.key);
+  }));
 }
 function drawSeen() {
   const box = $('#spSeen');
@@ -166,6 +189,8 @@ function drawSeen() {
   box.innerHTML = html;
   if (had) (row ? box : $('#spPile .c-card')).focus({ preventScroll: true });
 }
+// une réponse perdue puis retrouvée : « Continuer » montre l'opération choisie, pas une autre question
+$('#spPile').addEventListener('click', (e) => { if (e.target.closest('[data-pile-on]') && moneyState.from) { const key = moneyState.from; moneyState.from = null; moneyState.look = key; drawSeen(); CortexPile.hold($('#spSeen')); } });
 $('#spSeen').addEventListener('click', async (e) => {
   const month = e.target.closest('[data-ac-month]');
   if (month) { moneyTab('spend', { month: month.dataset.acMonth }); return; }
@@ -202,7 +227,7 @@ async function loadMonth() {
 }
 function drawMonth() {
   const box = $('#acMonth');
-  const { monthName, shiftMonth, waitingIn } = window.CortexAccount;
+  const { monthName, shiftMonth, waitText, counts } = window.CortexAccount;
   const on = monthOn() && Boolean(moneyState.monthData);
   box.classList.toggle('hidden', !on);
   $('#moAccount').classList.toggle('has-month', on);
@@ -210,12 +235,12 @@ function drawMonth() {
   const mo = moneyState.month;
   const name = monthName(mo);
   const cap = name[0].toUpperCase() + name.slice(1);
-  const n = waitingIn(acRows(), mo);
+  const wait = waitText(acRows(), mo);
   const html = `<div class="ac-mo"><button type="button" class="c-ib" data-mo-go="${shiftMonth(mo, -1)}" aria-label="Mois précédent">${icon('left')}</button>
       ${MONEY.spend.has() ? `<button type="button" class="c-b text ac-mo-n" data-mo-open title="Voir les dépenses de ${esc(name)}">${esc(cap)}</button>` : `<b class="ac-mo-n">${esc(cap)}</b>`}
       <button type="button" class="c-ib" data-mo-go="${shiftMonth(mo, 1)}" aria-label="Mois suivant"${mo >= thisMonth() ? ' disabled' : ''}>${icon('right')}</button></div>
     <div class="ac-mo-in">${window.CortexMoney.monthHtml(moneyState.monthData)}</div>
-    ${n ? `<button type="button" class="ac-wait" data-sp-tab-go="add"><b>${n > 1 ? `${n} paiements` : 'Un paiement'} à ajouter</b><span>${n > 1 ? 'Ils ne sont pas encore comptés' : 'Il n\'est pas encore compté'} dans ce total.</span></button>` : ''}`;
+    ${wait ? `<button type="button" class="ac-wait" data-sp-tab-go="add"><b>${counts(acRows()).add} à ajouter</b><span>${wait}</span></button>` : ''}`;
   if (box.dataset.was === html) return;
   const had = box.contains(document.activeElement) ? document.activeElement.getAttribute('aria-label') || '' : null;
   box.dataset.was = html;

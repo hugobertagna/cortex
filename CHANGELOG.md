@@ -5,6 +5,10 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 
 ## [Non publié]
 
+- **Une dépense ajoutée se reprend tout de suite.** Après « Ajouter », un bandeau dit « Ajoutée » avec « Annuler » : la dépense est retirée de Mes Dépenses et la ligne attend de nouveau. Seulement celle que Cortex vient d'ajouter, pendant dix minutes, et jamais si tu l'as changée depuis.
+- **Mon compte : tu reviens à ta ligne.** Une carte ouverte depuis une opération te ramène à cette opération, pas à une autre question.
+- **Des nombres qui disent la même chose partout.** Un seul « N à ajouter ». « 2 autres » n'ouvre que ces deux-là. Le budget d'une carte dit « avec celle-ci ». Sur iPhone aussi, « Dépensé en décembre » dit quand des paiements n'y sont pas encore comptés.
+- **iPhone, Mon compte : tes opérations sont visibles dès l'ouverture.** Récurrentes, « À noter dans Tricount » et les autres dépenses tiennent sur une ligne chacun. Ce que Cortex a ajouté tout seul à un Tricount, ou n'a pas osé ajouter, reste visible.
 - **Déjà dans un Tricount : ta part, même sans groupe.** Un paiement noté dans un Tricount propose « Ajouter, ma part », aussi quand la ligne vient d'être écrite par Cortex. Si le lien n'est que probable, la carte demande.
 - **Comptée au prix entier ?** Après « Oui, la même », Cortex dit quand la dépense compte tout le prix et propose « Corriger ma part ». Rien ne change sans ton clic.
 - **L'argent rendu par un ami n'est plus un revenu.** S'il te rend sa part d'une dépense partagée, « Remboursements reçus » est choisi, avec la raison ; dans le doute, la carte demande.
@@ -13,7 +17,7 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 - **Un envoi dont la réponse se perd est dit clairement.** La carte reste à l'écran avec son message, puis écrit « ajoutée » si la dépense est bien partie, et la suivante ne vient qu'avec « Continuer ».
 - **Virement entre tes comptes : la question est posée des deux côtés.** Après « Oui » sur l'argent arrivé, ou si le virement part vers un livret, la sortie n'est plus proposée comme une dépense. Un achat payé avec ton épargne reste une dépense.
 - **Les liens et propriétés à côté d'une note sont bien les siens.** Changer de note pendant un rafraîchissement pouvait y laisser ceux de la précédente.
-- **« À valider » se vide en quelques clics.** Tes dépenses sont rangées en lots, le plus sûr en haut : « Déjà dans tes dépenses », « À relier à ta banque », « Même achat vu deux fois », « À ajouter », « Trop vieux pour servir ». Chaque lot dit combien, et pourquoi. Tu l'ouvres, tu décoches ce qui ne va pas, un seul clic range le reste. « Annuler » remet tout le lot.
+- **« À valider » se vide en quelques clics.** Tes dépenses sont rangées en lots, le plus sûr en haut : « Déjà dans tes dépenses », « À relier à ta banque », « Même achat vu deux fois », « Prêtes à partir », « Trop vieux pour servir ». Chaque lot dit combien, et pourquoi. Tu l'ouvres, tu décoches ce qui ne va pas, un seul clic range le reste. « Annuler » remet tout le lot.
 - **Au moindre doute, une question.** Un lot ne prend que le même montant au centime, un nom qui va avec, trois jours d'écart au plus et une seule possibilité. Deux cafés au même prix, un nom différent : c'est dans « Cortex hésite », une carte à la fois. Un remboursement noté n'est jamais pris pour une dépense.
 - **Relier à ta banque** se fait aussi en un clic. Rien n'est ajouté ni effacé dans Mes Dépenses. Tu as dix secondes pour annuler ; ensuite, un lien ne se défait plus d'ici. Les dépenses plus vieilles que ce que ta banque montre ne comptent plus comme du travail.
 - **Déjà rangé** : tout ce qui est parti d'un clic pendant un mois, et ce qui a disparu tout seul parce que tu l'avais déjà ajouté à la main. Chaque ligne se remet.

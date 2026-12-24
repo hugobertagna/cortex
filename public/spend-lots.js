@@ -24,7 +24,7 @@
     known: { title: 'Déjà dans tes dépenses', why: 'Même prix, même nom, à trois jours près au plus.', text: 'Ces achats sont déjà dans Mes Dépenses. Les ranger enlève leur carte. Rien n\'est ajouté ni changé.', go: (n) => `Ranger ${plural(n, 'carte')}` },
     link: { title: 'À relier à ta banque', why: 'Déjà notées, et leur paiement est sur ton compte.', text: 'Relier ajoute la date et le texte de la banque à la dépense. Nom, montant, date et catégorie ne changent pas. Tu as dix secondes pour annuler. Ensuite, un lien ne se défait plus d\'ici.', go: (n) => `Relier ${plural(n, 'dépense')}` },
     twice: { title: 'Même achat vu deux fois', why: 'Vu à deux endroits : une seule carte suffit.', text: 'Cortex garde la carte de Tricount ou de ta banque, et range l\'autre. Rien n\'est envoyé.', go: (n) => `Ranger ${plural(n, 'doublon')}` },
-    add: { title: 'À ajouter', why: 'Montant, date et catégorie sûrs. Rien ne part avant ton clic.' },
+    add: { title: 'Prêtes à partir', why: 'Montant, date et catégorie sûrs. Rien ne part avant ton clic.' },
     old: { title: 'Trop vieux pour servir', why: 'Vus il y a plus de deux mois, sans réponse.', text: 'Ces achats ont plus de deux mois. Les ranger enlève leur carte. Rien n\'est envoyé.', go: (n) => `Ranger ${plural(n, 'carte')}` },
   };
   const itemsOf = (d, id) => d?.lots.find((l) => l.id === id)?.items || [];

@@ -50,7 +50,7 @@
   /** Ce que dit la ligne sous le nom : { text, icon } ; card : sa carte, si elle attend une réponse */
   function subOf(r, card) {
     const cat = r.category;
-    if (r.state === 'there') return { icon: 'check', text: [cat || 'Déjà dans tes dépenses', r.expense?.myShare != null ? `ta part ${euro(r.expense.myShare)}` : ''].filter(Boolean).join(', ') };
+    if (r.state === 'there') return { icon: 'check', text: [cat ? `${r.income ? 'Notée' : 'Ajoutée'}, ${cat}` : 'Déjà dans tes dépenses', r.expense?.myShare != null ? `ta part ${euro(r.expense.myShare)}` : ''].filter(Boolean).join(', ') };
     if (r.state === 'gone') return { text: 'Retirée de tes dépenses' };
     if (r.state === 'ignored') return { text: ASIDE[r.why]?.[0] || 'Ignorée' };
     if (r.state === 'used') return { icon: 'check', text: r.usedFor ? `Comptée dans ta part de « ${r.usedFor} »` : 'Comptée dans ta part d\'une dépense' };
@@ -86,7 +86,7 @@
     const pick = !sending && canPick(r, card);
     return `<div class="ac-row${pick ? ' has-cat' : ''}${act ? ' has-act' : ''}${['ignored', 'used', 'gone'].includes(r.state) ? ' off' : ''}"><button type="button" class="ac-ln" data-k="b:${esc(r.ref)}" data-state="${r.state}">`
       + `<span class="ac-dot" style="--t:var(--tint-${tint(r.category || r.name)})" aria-hidden="true">${esc((r.name.replace(/^Virement (?:à|de|d') ?/, '').match(/[\p{L}\d]/u) || ['?'])[0].toUpperCase())}</span>`
-      + `<span class="ac-t"><b>${esc(r.name)}</b><small>${sub.icon ? icon(sub.icon) + '<span class="c-sr">Dans tes dépenses : </span>' : ''}<span>${esc(sub.text)}</span></small></span>`
+      + `<span class="ac-t"><b>${esc(r.name)}</b><small>${sub.icon ? icon(sub.icon) : ''}<span>${esc(sub.text)}</span></small></span>`
       + `<span class="ac-amt${r.income ? ' in' : ''}">${esc(signed(r))}</span></button>`
       + (act ? `<button type="button" class="c-b ac-add" data-ac-add="b:${esc(r.ref)}"${act.open ? ' data-ac-open' : ''} tabindex="-1" aria-label="${esc(`${act.label.replace('…', '')} : ${what}`)}"${sending ? ' disabled' : ''}>${sending ? '<span class="c-spin"></span>Envoi' : `${act.plus ? icon('plus') : ''}${act.label}`}</button>` : '') + (pick ? catHtml(r, card, picking) : '') + '</div>';
   }
@@ -158,6 +158,12 @@
   }
   /** Les paiements de ce mois que le total ne compte pas encore */
   const waitingIn = (rows, month) => rows.filter((r) => inShow.add(r) && r.date.slice(0, 7) === month).length;
+
+  /** Ce que le total du mois ne dit pas ; sans nombre : le seul « à ajouter » de l'écran est celui de counts() */
+  function waitText(rows, month) {
+    const n = waitingIn(rows, month);
+    return !n ? '' : n > 1 ? 'Des paiements n\'y sont pas encore comptés.' : 'Un paiement n\'y est pas encore compté.';
+  }
 
   // ---------- les filtres, la dernière lecture et la catégorie d'une ligne : les mêmes sur le PC et le téléphone ----------
   // show : ce qui est montré, quand l'écran n'a pas ses propres onglets pour ça (le téléphone)
@@ -256,7 +262,7 @@
     } };
   }
 
-  const api = { SHOWS, TODO, tint, dayTitle, dayFr, monthName, shiftMonth, hourFr, signed, finder, subOf, actOf, rowHtml, twice, rowsOf, cardsOf, counts, listHtml, nothing, seenHtml, spentIn, waitingIn, readHtml, tools };
+  const api = { SHOWS, TODO, tint, dayTitle, dayFr, monthName, shiftMonth, hourFr, signed, finder, subOf, actOf, rowHtml, twice, rowsOf, cardsOf, counts, listHtml, nothing, seenHtml, spentIn, waitText, readHtml, tools };
   if (node) module.exports = api;
   else root.CortexAccount = api;
 })(typeof window !== 'undefined' ? window : globalThis);

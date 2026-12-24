@@ -97,7 +97,7 @@ function world() {
     assert.deepStrictEqual(await m.evaluate(() => [...document.querySelectorAll('.sl *, .sl-in *')].filter((x) => { const r = x.getClientRects()[0]; return r && r.width > 1 && !x.closest('.c-sr') && (r.right > innerWidth + 1 || r.left < -1); }).map((x) => x.className || x.tagName).slice(0, 5)), [], `${m.who}, ${what} : rien ne sort de l'écran`);
     if (m.phone) assert.deepStrictEqual(await m.evaluate(() => [...document.querySelectorAll('.sl button, #lotBox button, .sl-in label')].filter((x) => x.getClientRects().length && x.offsetHeight < 44).map((x) => x.textContent)), [], `${m.who}, ${what} : 44 px`);
   };
-  const ALL = [['Déjà dans tes dépenses', 3], ['À relier à ta banque', 25], ['Même achat vu deux fois', 1], ['À ajouter', 5], ['Trop vieux pour servir', 2]];
+  const ALL = [['Déjà dans tes dépenses', 3], ['À relier à ta banque', 25], ['Même achat vu deux fois', 1], ['Prêtes à partir', 5], ['Trop vieux pour servir', 2]];
 
   async function tour(phone, scheme) {
     await reset();

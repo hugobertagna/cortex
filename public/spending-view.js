@@ -30,7 +30,7 @@
   }
   function budgetLine(data, f) {
     const b = budgetOf(data, f);
-    return b ? `<span class="sp-budget${b.over ? ' over' : ''}">${esc(b.cat.icon)} ${esc(f.category)} : ${esc(euro(b.after))} sur ${esc(euro(b.cat.budget))} en ${esc(b.month)}${b.over ? ', budget dépassé' : ''}</span>` : '';
+    return b ? `<span class="sp-budget${b.over ? ' over' : ''}">${esc(b.cat.icon)} ${esc(f.category)} : ${esc(euro(b.after))} avec celle-ci, sur ${esc(euro(b.cat.budget))} en ${esc(b.month)}${b.over ? ', budget dépassé' : ''}</span>` : '';
   }
   // la même chose en barre : gris, ce qui est déjà dépensé ; en couleur, cette dépense
   function meterHtml(data, f) {
@@ -39,7 +39,7 @@
     const top = Math.max(b.cat.budget, b.after) || 1;
     const w = (v) => Math.round(Math.max(0, Math.min(1, v / top)) * 1000) / 10;
     return `<div class="c-meter${b.over ? ' over' : ''}" aria-hidden="true"><i style="width:${w(b.before)}%"></i><i class="c-add" style="width:${w(b.add)}%"></i></div>
-      <p class="sp-budget${b.over ? ' over' : ''}">${esc(f.category)} en ${esc(b.month)} : <b>${esc(euro(b.after))}</b> sur ${esc(euro(b.cat.budget))}${b.over ? ', budget dépassé' : ''}</p>`;
+      <p class="sp-budget${b.over ? ' over' : ''}">${esc(f.category)} en ${esc(b.month)} : <b>${esc(euro(b.after))}</b> avec celle-ci, sur ${esc(euro(b.cat.budget))}${b.over ? ', budget dépassé' : ''}</p>`;
   }
 
   function options(list, selected, { none = null } = {}) {
@@ -370,6 +370,15 @@
     const parts = ORDER.map((g) => [all.filter((it) => it.group === g).length, LEFT[g]]).filter(([n]) => n).map(([n, [one, many = one]]) => `${n} ${n > 1 ? many : one}`);
     return `Réponds à chaque carte. Il en reste ${parts.length > 1 ? `${all.length} : ` : ''}${parts.join(', ')}.`;
   }
+  /** Ce qu'une réponse vient de faire, pour le bandeau de « Mon compte » (public/added.js) */
+  function saidOf(it, line, did, { text = '' } = {}) {
+    const added = ['Ajoutée', 'Notée'].includes(line);
+    const more = added ? text.replace(/^(ajoutée|notée)(, )?/, '') : text === line.toLowerCase() ? '' : text;
+    return {
+      head: line, title: it.name, undone: added ? 'Ajout annulé' : 'Elle attend de nouveau',
+      lines: [added && it.amount != null && euro(it.amount), did?.share != null && `ta part ${euro(did.share)}`, did?.category, more && more[0].toUpperCase() + more.slice(1)].filter(Boolean),
+    };
+  }
   // pourquoi une dépense n'est pas partie, sans jamais dire « pas envoyée » d'un envoi dont on ne sait rien
   function failure(e, message) {
     const d = e.data || {};
@@ -390,8 +399,8 @@
     const fromOf = (it) => (it?.change ? 'tricount' : it?.card.from || 'mail');
     const dataOf = (it) => src[{ mail: 'mails', tricount: 'tri', bank: 'bank' }[fromOf(it)]] || {};
     const base = (it) => FROM[fromOf(it)][1];
-    // did : { state, category }, pour la ligne de « Mon compte »
-    const done = (it, text, line, undo, did = null) => { left = left.filter((x) => x.key !== it.key); h.onDone?.(it, line, did); h.reload?.(); return { said: `${it.name} : ${text}`, undo }; };
+    // did : { state, category }, pour la ligne de « Mon compte » ; le dernier argument : ce que dit son bandeau (saidOf)
+    const done = (it, text, line, undo, did = null) => { left = left.filter((x) => x.key !== it.key); h.onDone?.(it, line, did, { text, undo }); h.reload?.(); return { said: `${it.name} : ${text}`, undo }; };
     const stale = (e, it) => { // traitée ailleurs : elle s'en va, avec la raison ; changée : la liste est relue
       if (e.data?.done) return done(it, e.message.replace(/^Cette dépense est /, '').replace(/^Elle est /, 'elle est '), 'Déjà traitée');
       if (e.status === 404 || e.status === 409) h.reload?.();
@@ -435,7 +444,11 @@
         const r = await h.post(base(it) + 'send', f);
         said.forget(it.card.key);
         const photo = r.photo && r.photo !== 'ok' ? `, sans la photo du reçu (${r.photo})` : '';
-        return done(it, r.already ? 'elle était déjà dans Mes Dépenses, rien n\'est parti deux fois' : it.card.income ? 'notée' : `ajoutée${photo}`, r.already ? 'Déjà là' : it.card.income ? 'Notée' : 'Ajoutée', null, { state: 'there', category: f.category });
+        return done(it, r.already ? 'elle était déjà dans Mes Dépenses, rien n\'est parti deux fois' : it.card.income ? 'notée' : `ajoutée${photo}`, r.already ? 'Déjà là' : it.card.income ? 'Notée' : 'Ajoutée', r.undo ? async () => {
+          await tell(() => h.post('/api/spending/undo', { undo: r.undo }));
+          h.onDone?.(it, null);
+          h.reload?.();
+        } : null, { state: 'there', category: f.category, share: r.expense?.myShare ?? null });
       } catch (e) {
         const got = e.data?.received; // une rentrée déjà notée : la question est dans la zone « déjà remboursé »
         const like = got ? null : e.data?.maybe;
@@ -558,7 +571,7 @@
     };
   }
 
-  const api = { cardHtml, changeHtml, fields, showMaybe, items, pile, byLine, GROUPS, FROM, keyOf, failure, budgetLine, meterHtml, helpText, esc, euro, NOTE_ROOM };
+  const api = { cardHtml, changeHtml, fields, showMaybe, items, pile, byLine, GROUPS, FROM, keyOf, failure, budgetLine, meterHtml, helpText, saidOf, esc, euro, NOTE_ROOM };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.CortexSpending = api;
 })(typeof window !== 'undefined' ? window : globalThis);

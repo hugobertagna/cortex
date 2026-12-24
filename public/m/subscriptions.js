@@ -9,7 +9,7 @@ async function subsLoad() {
   try { subs.data = await getJson('/api/subscriptions', { headers: { 'X-Cortex': '1' } }); } catch { return; } // ce qui était lu reste
   subsDraw();
 }
-const subsEntry = () => window.CortexSubs.entryHtml(subs.data);
+const subsEntry = () => window.CortexSubs.entryHtml(subs.data, { brief: true });
 function subsDraw() {
   if (subsBox.hidden) return;
   const d = subs.data;

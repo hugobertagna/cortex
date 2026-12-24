@@ -120,7 +120,7 @@ const eur = (c) => (c / 100).toLocaleString('fr-FR', { style: 'currency', curren
         assert.match(await m.innerText('.sb-aside'), /Une autre garde sa carte/);
         assert.match(await row(m, 'Jumel').innerText(), /même prix qu'une autre/);
         assert.match(await row(m, 'Zinzolin0').innerText(), /catégorie à vérifier/);
-        assert.match(await m.innerText('.sb-note'), /se retire dans Mes Dépenses, pas ici/);
+        assert.match(await m.innerText('.sb-note'), /se retire dans l.onglet « Dépenses »/);
         await fits(m, who);
         await snap(m, `lot-${who}-liste`);
         // une coche de moins, une corrigée : le bouton suit au centime, les coches restent
