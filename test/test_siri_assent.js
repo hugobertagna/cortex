@@ -137,6 +137,19 @@ async function expense() {
     const money = (o) => { plan = { money: true }; return siri('Combien j\'ai dépensé en mars ? ' + ++n, o); };
     r = await money(); assert.match(r.say, /pas le droit de toucher à ton argent/); assert.doesNotMatch(r.say, AMOUNT);
     await pc('/api/siri/set', { id, money: true }); r = await money(); assert.match(r.say, AMOUNT); const old = r.chat;
+    // la vraie dépense dite (lib/spend-say.js) : allumé, une seule, même si l'iPhone n'a rien reçu et renvoie la phrase
+    const spent = () => app.db.expenses.length; const had = spent(); const LUNCH = 'Ajoute 12,34 € de resto ce midi'; q = asked.length;
+    await siri(LUNCH, { lost: 'read' }); r = await siri(LUNCH, { next: 'début' }); assert.match(r.say, /Ajoutée à Mes Dépenses : Resto, 12,34/); assert.strictEqual(spent(), had + 1);
+    await siri(LUNCH); assert.strictEqual(spent(), had + 1, 'redite après la réponse'); await siri('Non');
+    const TAXI = 'Ajoute 21,43 € de taxi ce midi'; await Promise.all([siri(TAXI, { lost: 'sent' }), siri(TAXI), siri(TAXI)]); await siri(TAXI, { next: 'début' }); assert.strictEqual(spent(), had + 2, 'trois envois ensemble');
+    // éteint pendant sa question : elle n'est jamais redite, la réponse et « annule » n'écrivent rien
+    const ODD = 'Ajoute 23,45 € de zorglub hier'; r = await siri(ODD); assert.match(r.say, /Zorglub.*catégorie/); assert.strictEqual(r.more, 'encore');
+    await pc('/api/siri/set', { id, money: false });
+    for (const [t, next] of [['', 'attends'], [ODD, 'début'], ['Loisirs', 'encore'], ['Je valide', 'encore'], ['Annule', 'encore'], ['Ajoute 12 € de resto', 'encore'], ['Quel temps fera-t-il ?', 'encore']]) {
+      r = await siri(t, { next }); assert.doesNotMatch(r.say, /12,34|21,43|23,45|zorglub|catégorie/i, t); if (/^Ajoute/.test(t)) assert.match(r.say, /pas le droit de toucher à ton argent/);
+    }
+    assert.strictEqual(spent(), had + 2); assert.ok(!asked.slice(q).some((a) => /12,34|21,43|23,45|zorglub/i.test(a.text + a.history)), 'rien au modèle');
+    await pc('/api/siri/set', { id, money: true });
     // éteint, puis Cortex redémarré : cette conversation ne revient ni à l'iPhone ni au modèle
     await pc('/api/siri/set', { id, money: false });
     r = await siri('Et par rapport à février ?'); assert.notStrictEqual(r.chat, old); assert.doesNotMatch(asked.at(-1).history, AMOUNT);

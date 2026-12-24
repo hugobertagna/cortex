@@ -173,6 +173,11 @@ internet et le type de ton navigateur : Cortex ne le fait pas.
 
 ## Ce qui est gardé
 
+« Ajoute 12 € de resto ce midi », dit à l'assistant : Cortex lit la phrase lui-même et l'ajoute à Mes Dépenses, sans Claude
+(`lib/spend-say.js`). Ni la phrase, ni la réponse ne partent chez Claude, seulement « une dépense a été ajoutée » ; l'échange est gardé
+chiffré comme les autres. Aucun outil de l'assistant n'écrit une dépense : un texte lu ne peut pas en ajouter une. Une phrase que Cortex
+ne reconnaît pas (« j'ai mangé pour 12 € ») va à Claude comme toute question, et n'ajoute rien.
+
 Un échange avec l'assistant sur ton argent est gardé **chiffré** avec la conversation : ta question, sa réponse, ses étapes, et le nom de
 la conversation si elle commence par lui. Sont chiffrés tous ceux où l'argent a été lu, ceux qui en parlent ou citent un montant lu, et, dans
 cette conversation, toute réponse tirée d'aucun outil (« c'est beaucoup ? »). Les autres (un rendez-vous, une tâche) sont gardés comme
