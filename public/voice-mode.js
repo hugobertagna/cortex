@@ -195,7 +195,7 @@
   // ---------- la conversation ----------
   // d.phase(nom, texte, souci) nom : 'idle' | 'listen' | 'think' | 'speak' ; d.heard(texte) ; d.answer(markdown) ;
   // d.level(0…1) ; d.waiting(n cartes à valider) ; d.cards() leur nombre ; d.hands() mains libres ; d.busy() une réponse
-  // en cours ; d.abort() ; d.ask(texte, { retry, onText, onStep }) → { answer, error, again, offer } ou null ; d.money(vrai / faux) montre son bouton
+  // en cours ; d.abort() ; d.ask(texte, { retry, onText, onSay, onStep }) → { answer, error, again, offer } ou null ; d.money(vrai / faux) montre son bouton
   // « Allumer et répondre », et offer() → { text, retry, drop } ou { error } ;
   // d.transcribe(base64, signal) ; d.explain(erreur) en français
   function voiceTalk(d, out) {
@@ -397,8 +397,10 @@
     }
 
     // ----- demander, dire -----
-    // la réponse lue pendant qu'elle arrive : chaque phrase finie part dans la file
+    // ce que Cortex choisit de dire (lib/aloud.js) ; sans lui, la réponse lue pendant qu'elle arrive : chaque phrase
+    // finie part dans la file
     function feed(answer, final) {
+      if (st.told) return;
       const rest = answer.slice(st.spoken);
       const n = speechCut(rest, final);
       if (!n) return;
@@ -410,6 +412,7 @@
       const gen = turn();
       st.misses = 0;
       st.spoken = 0;
+      st.told = false;
       st.away = false;
       st.silent = false;
       st.asking = true;
@@ -426,6 +429,7 @@
       const r = await d.ask(text, {
         retry,
         onText: (a) => { if (!live(gen)) return; wait(); d.answer(a); feed(a, false); },
+        onSay: (t) => { if (!live(gen)) return; wait(); st.told = true; const say = speakable(t, Infinity); if (say) out.say(say); },
         onStep: (label) => { if (!live(gen)) return; wait(); if (!out.talking()) phase('think', label + '…'); },
       });
       if (!live(gen)) return;

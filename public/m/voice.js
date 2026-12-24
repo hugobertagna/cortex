@@ -56,7 +56,7 @@ const talk = window.CortexTalk.voiceTalk({
   busy: () => state.busy,
   abort: () => state.ctrl?.abort(),
   // une réponse proposée puis touchée est écrite par l'assistant, pas dite par toi : elle prépare une carte, elle n'écrit rien seule
-  ask: (text, { retry, onText, onStep }) => { spoken = null; return send(text, { retry, said: text !== touched, voice: { onText, onStep } }); },
+  ask: (text, { retry, onText, onSay, onStep }) => { spoken = null; return send(text, { retry, said: text !== touched, voice: { onText, onSay, onStep } }); },
   transcribe: (audio, signal) => { spoken = { audio }; return hear(audio, signal); },
   explain: (e) => said(e).message,
 }, vout);
