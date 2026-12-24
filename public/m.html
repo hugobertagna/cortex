@@ -22,6 +22,7 @@
 <link rel="stylesheet" href="/css/m-base.css">
 <link rel="stylesheet" href="/css/m-frame.css">
 <link rel="stylesheet" href="/css/m-chat.css">
+<link rel="stylesheet" href="/css/answer.css">
 <link rel="stylesheet" href="/css/m-day.css">
 <link rel="stylesheet" href="/css/spending.css">
 <link rel="stylesheet" href="/css/direct.css">
@@ -291,6 +292,7 @@
     <button type="button" id="vorb" class="vorb" aria-label="Parler"><span class="ring"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5c.9 5.4 4.1 8.6 9.5 9.5-5.4.9-8.6 4.1-9.5 9.5-.9-5.4-4.1-8.6-9.5-9.5 5.4-.9 8.6-4.1 9.5-9.5z"/></svg></button>
     <p id="vstate" class="vstate" role="status">Touche pour parler</p>
     <div id="vbot" class="vbot" aria-live="polite"></div>
+    <div id="vsay" class="vsay" hidden></div>
     <div id="vcards" class="vcards" hidden><span id="vcardsText"></span><button type="button" id="vcardsGo">Voir</button></div>
   </div>
   <div class="vfoot"><button type="button" id="vhands" aria-pressed="true">Mains libres : oui</button><button type="button" id="vtype">Écrire</button></div>
@@ -303,6 +305,7 @@
 <script src="/vendor/marked.js"></script>
 <script src="/vendor/purify.js"></script>
 <script src="/safe-html.js"></script>
+<script src="/answer.js"></script>
 <script src="/voice.js"></script>
 <script src="/voice-mode.js"></script>
 <script src="/errors.js"></script>

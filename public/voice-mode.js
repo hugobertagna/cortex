@@ -413,6 +413,7 @@
       st.asking = true;
       const cards = d.cards();
       d.answer('');
+      d.offer?.('');
       d.waiting(0);
       phase('think');
       for (let i = 0; d.busy() && i < 40; i++) await sleep(50); // la réponse d'avant, qu'on vient de couper
@@ -430,6 +431,7 @@
       st.asking = false;
       if (!r) { trouble('Une réponse est déjà en cours. Touche pour l\'arrêter et parler.'); return; }
       if (r.answer) feed(r.answer, true);
+      d.offer?.(r.error ? '' : r.say || ''); // des réponses à toucher, sous ce qu'il dit
       const again = r.again ? () => { r.again(); d.heard(text); ask(text, true); } : null;
       const tail = again ? ' Touche pour reposer la question.' : ' Touche pour parler.';
       if (r.error) st.after = () => trouble((st.away ? 'La réponse a été coupée pendant que tu étais ailleurs.' : r.error) + tail, again);
@@ -512,6 +514,17 @@
       out.stop();
       st.lock?.release().catch(() => {});
       st.lock = null;
+    };
+    // une réponse proposée, touchée : posée telle quelle, sans attendre la fin de ce qu'il dit
+    talk.say = (text) => {
+      if (!st.open || !text) return;
+      if (d.busy()) d.abort();
+      out.stop();
+      out.unlock();
+      micClose();
+      st.after = null;
+      d.heard(text);
+      ask(text);
     };
     // la bulle touchée
     talk.tap = () => {

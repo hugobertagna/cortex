@@ -97,6 +97,25 @@ const iso = (n, h, m) => day(n, h, m).toISOString();
       assert.match(F.find(/Podologue/), new RegExp(`DTSTART[^:]*:${iso(4, 11).replace(/[-:]|\.\d+/g, '')}`)); assert.deepStrictEqual(await buttons(), ['Annuler', 'Modifier']);
       assert.ok((await p.innerText(v.strip)).includes(`Podologue, ${day(4).toLocaleDateString('fr-FR', { weekday: 'long' })}`), 'la ligne dit le nouveau jour');
 
+      // ---------- beside a fold: the line, « Annuler » and « Modifier » stay in sight ----------
+      await ask('ajoute vaccin demain à 16h et dis-moi où me garer', [[{ text: 'Le parking est rue des Lilas.\n\n### Plus de détails\nIl ouvre à 7 h.\n' }, act({ type: 'event', title: 'Vaccin', start: iso(1, 16) })[0]], 'Ok.']);
+      await p.waitForSelector(`${v.strip} [data-dr="undo"]`); await idle();
+      assert.match(await last(), /Le parking est rue des Lilas\.\s+Ajouté : Vaccin[\s\S]*Plus de détails/, at);
+      assert.deepStrictEqual([await buttons(), await p.locator(`details ${v.strip}, details [data-dr]`).count(), await p.getByText('Il ouvre à 7 h.').isVisible()], [['Annuler', 'Modifier'], 0, false], at);
+      await fits('pli'); await shot('pli');
+      // the question of Cortex, once, with its own answers; the model's are left out
+      await ask('ajoute piano demain à mon agenda', [act({ type: 'event', title: 'Piano', start: iso(1, 12) }), 'À quelle heure ?\nChoix : Midi | 18 h']);
+      await p.waitForSelector(`${v.strip} [data-dr-say]`); await idle();
+      assert.deepStrictEqual([(await last()).trim(), await p.locator('[data-say]:visible').count(), (await buttons()).length], ['À quelle heure ?', 0, 3], at);
+      // an answer the model offers and he touches: its words, not his; a card, nothing written alone
+      await v.fresh(p);
+      await ask('des idées pour demain ?', ['Une séance de cinéma.\nSuite : Ajoute cinéma demain à 20h à mon agenda']);
+      await p.waitForSelector('[data-say]:visible'); await idle();
+      M.script([act({ type: 'event', title: 'Cinéma', start: iso(1, 20) }), 'Une carte est prête.']);
+      await p.click('[data-say]:visible'); await p.waitForSelector(v.card); await idle();
+      assert.strictEqual(count(/Cinéma/), 0, `${at} : rien d'écrit`);
+      await v.fresh(p);
+
       // ---------- refused: said in place, nothing touched ----------
       await ask('ajoute garagiste demain à 8h à mon agenda', [act({ type: 'event', title: 'Garagiste', start: iso(1, 8) }), 'Ok.']);
       await p.waitForSelector(`${v.strip} [data-dr="undo"]`); await idle();
