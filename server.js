@@ -574,7 +574,9 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   };
   loadRemote();
   setTimeout(publishCatalogue, Number(process.env.CORTEX_CATALOGUE_DELAY_MS) || 30000).unref?.(); // after PDFs and documents had time to be read (env: tests)
-  const catTimer = setInterval(() => { publishCatalogue(); }, 30 * 60 * 1000); // at most every 30 min
+  const oldTraces = () => { try { require('./lib/voice-trace').prune(dataDir(VAULT_DIR)); } catch (e) { console.error('trace de la voix :', e.message); } }; // 7 jours
+  oldTraces();
+  const catTimer = setInterval(() => { publishCatalogue(); oldTraces(); }, 30 * 60 * 1000); // at most every 30 min
   catTimer.unref?.();
   const remoteTimer = setInterval(loadRemote, 60000); // another PC published (OneDrive brought it)
   remoteTimer.unref?.();
