@@ -81,7 +81,7 @@ const eur = (c) => (c / 100).toLocaleString('fr-FR', { style: 'currency', curren
   const enter = async (m) => {
     if (m.phone) { if (await m.isHidden('#pendBox')) await m.click('[data-pend]'); } else {
       // la page qui démarre remet l'accueil à la fin (boot.js) : l'écran est redemandé jusqu'à ce qu'il y soit
-      await m.waitForFunction(async () => { if (document.querySelector('#spendView').classList.contains('hidden')) await goScreen('spend'); return document.querySelector('#spMany:not(.hidden), #spLots [data-sl="add"]') && !document.querySelector('#spendView').classList.contains('hidden'); }, null, { polling: 150 });
+      await m.waitForFunction(() => { if (document.querySelector('#spendView').classList.contains('hidden')) goScreen('spend'); return document.querySelector('#spMany:not(.hidden), #spLots [data-sl="add"]') && !document.querySelector('#spendView').classList.contains('hidden'); }, null, { polling: 150 });
     }
     // le lot « À ajouter », ou le bouton du bas quand il n'y en a pas
     await m.locator(m.phone ? '#pendMany:visible, #pendLots [data-sl="add"]' : '#spMany:visible, #spLots [data-sl="add"]').first().click();

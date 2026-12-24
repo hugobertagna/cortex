@@ -390,14 +390,15 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   const bookings = new (require('./lib/bookings').Bookings)({ vault, accounts, actions, direct, log: (e) => actionsLog(e) });
   // « ajoute 12 € de resto »: an expense by the user's own words, without the model (lib/spend-say.js). What it did and what it
   // asks show with the rest
-  const spendSay = new SpendSay({ spending, undo: spendUndo, client: mesDepenses, changed: () => broadcast({ type: 'spending' }),
+  const spendSay = new SpendSay({ spending, undo: spendUndo, client: mesDepenses, tricount: tricountWrite,
+    changed: () => { broadcast({ type: 'spending' }); broadcast({ type: 'tricount' }); },
     tell: (chatId) => broadcast({ type: 'actions', chatId, actions: actions.list(chatId), ...direct.view(chatId) }) });
   const directView = direct.view.bind(direct);
   direct.view = (chatId) => spendSay.with(chatId, directView(chatId));
   const assents = new (require('./lib/assent-run').Assent)({ actions, direct }); // « je valide », said or typed
   // Siri on an iPhone (lib/siri.js): the voice of a locked phone says the user's money only if he allowed it for that iPhone
   const { Siri, MONEY_SHUT } = require('./lib/siri');
-  const siri = new Siri({ dir: dataDir(VAULT_DIR), direct, actions, assents,
+  const siri = new Siri({ dir: dataDir(VAULT_DIR), direct, actions, assents, unheard: (chat) => spendSay.unheard(chat),
     // read in it before a restart too: the kept exchange says it, encrypted or not (lib/chats.js)
     moneyTouched: (chat) => moneyAnswer.touched(chat) || Boolean(chats.get(chat)?.turns?.some((t) => t.money)),
     hold: (chat, text) => { const h = actions.hold(chat, text); if (h) broadcast({ type: 'actions', chatId: chat, actions: actions.list(chat), ...direct.view(chat) }); return h; } });
@@ -1089,7 +1090,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
           server, url, port: PORT, vault, accounts, actions, profile, sorter, spending, money, spendBatch, spendLots, tricountCards, tricountWrite, tricountAuto, bankBox, groups, subscriptions, moneyAnswer,
           token: LOCAL_TOKEN, // the application sets it as its cookie (electron/main.js); the tests send it
           bootUrl, // the address that sets it once in a browser (npm run serve, --open)
-          direct, // what the assistant does at once (lib/direct-run.js), for the tests
+          direct, spendSay, // what the assistant does at once (lib/direct-run.js, lib/spend-say.js), for the tests
           // resolves when the shells of the terminal are over: awaited before leaving the process (lib/term.js, kill).
           // exiting: called from the process 'exit' event, where nothing can be awaited.
           close: ({ exiting = false } = {}) => { const shells = exiting ? term.killAtExit() : term.killAll(); spendBatch.close(); money.close(); bankBox.close(); watcher.close(); accounts.stopWatch(); bankDoor.stop(); onedrive?.stop(); server.close(); clearInterval(expiryTimer); localAuth.removeToken(PORT, LOCAL_TOKEN); ocrQueue.stop(); ocr.store.flush(); if (ooEditor) ooEditor.then((e) => e.close(), () => {}); return Promise.resolve(shells).then(() => {}); },
