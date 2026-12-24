@@ -416,7 +416,7 @@ async function searchByApp(a) {
   const base = process.env.CORTEX_API_URL;
   if (!base) return null;
   try {
-    const r = await fetch(`${base}/api/search/ask?${new URLSearchParams({ q: String(a.query || ''), ...(a.words?.length ? { words: [].concat(a.words).join('|') } : {}), ...(a.folder ? { folder: String(a.folder) } : {}), ...(a.limit ? { limit: String(a.limit) } : {}) })}`, { headers: { 'X-Cortex': '1' }, signal: AbortSignal.timeout(15000) });
+    const r = await fetch(`${base}/api/search/ask?${new URLSearchParams({ q: String(a.query || ''), ...(a.words?.length ? { words: [].concat(a.words).join('|') } : {}), ...(a.folder ? { folder: String(a.folder) } : {}), ...(a.limit ? { limit: String(a.limit) } : {}) })}`, { headers: { 'X-Cortex': '1' }, signal: AbortSignal.timeout(6000) }); // it answers in 3 s, read or not
     return r.ok ? await r.json() : null;
   } catch { return null; }
 }
