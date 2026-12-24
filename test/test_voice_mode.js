@@ -262,7 +262,7 @@ async function browser() {
       await t.ev(() => { // le faux son finit aussitôt : « speak » peut passer entre deux coups d'œil
         const el = document.getElementById('voice');
         window.__t.phases = [];
-        new MutationObserver(() => window.__t.phases.push(el.dataset.phase)).observe(el, { attributeFilter: ['data-phase'] });
+        new window.MutationObserver(() => window.__t.phases.push(el.dataset.phase)).observe(el, { attributeFilter: ['data-phase'] });
         window.__t.chats[0].push('Il fait beau. Tu peux');
       });
       await t.until(() => window.__t.phases.includes('speak'), 'il parle');
