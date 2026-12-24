@@ -152,7 +152,7 @@ Ajoute ici, à chaque release, les vérifications à la main des nouveautés (ch
   - à la main, déverrouillé : une question courte, puis une autre qui la suit, puis « merci » ;
   - « Dis Siri, Cortex », déverrouillé puis **verrouillé** : est-ce qu'il écoute, est-ce que la réponse est **dite** et non montrée ? Le début ou la fin de la phrase manque-t-il ?
   - une question longue (« résume mes mails de la semaine ») : « Je cherche », puis la réponse, sans rien redire ;
-  - une réponse de plusieurs phrases, dite en entier ; Cortex pose une question, répondre « non » : la conversation continue ;
+  - une réponse longue : une ou deux phrases dites, puis « La suite est dans Cortex. » ; « la suite » en dit plus ; Cortex pose une question, répondre « non » : la conversation continue ;
   - avec des écouteurs, puis en **CarPlay**, à l'arrêt : écoute et voix ;
   - « ajoute la tâche acheter du pain », puis « annule » : une seule tâche, puis plus aucune ;
   - « propose-moi un créneau pour courir » : la carte est lue jusqu'à « Je valide ? » ; « je valide » l'ajoute une fois. Relancer Siri et dire « oui » : la carte est relue avant ;
@@ -366,6 +366,7 @@ Ajoute ici, à chaque release, les vérifications à la main des nouveautés (ch
 - [ ] **Téléphone : onglets, Retour, mode vocal, voix, navigateur du serveur** (iPhone Safari et Android Chrome, Cortex de la VM) :
   - onglets en bas : chacun s'allume, la barre disparaît quand le clavier est ouvert ; ⋯ : mois et bilan, santé, couleurs, lecture à voix haute ; geste Retour : ferme la feuille, puis l'écran, puis revient à Aujourd'hui sans quitter Cortex ; depuis une note liée, Retour revient à la note d'avant ;
   - mode vocal (bouton à ondes) : autoriser le micro, poser une question, la réponse est lue pendant qu'elle arrive, puis Cortex réécoute ; toucher la bulle pendant qu'il parle le coupe ; silence deux fois : « Touche pour parler » ; « Mains libres : non » attend un toucher ; une demande de mail montre « Une carte attend ta validation » ; écran resté allumé ; Siri « Parle à Cortex » (`?vocal=1`) ;
+  - **mode vocal, il parle peu** (vrai Claude) : « combien j'ai dépensé au restaurant ce mois-ci ? » : une phrase ou deux, sans annonce ni excuse ; « et par rapport au mois dernier ? » : la comparaison seulement ; « ajoute … ce soir à 19 h 30 » : « C'est noté, ce soir à 19 h 30. » ; une carte : dite une fois, puis « Je valide ? » ; « lis-moi le mail de … » : lu plus longuement ; la suite du texte est à l'écran ;
   - **mode vocal, pannes** (vrai iPhone, Safari puis Cortex ajouté à l'écran d'accueil) :
     - première ouverture, micro refusé : « Micro refusé… » en rouge ; l'autoriser dans Réglages → Safari → Micro, toucher la bulle : il écoute ;
     - la voix sort du haut-parleur, assez fort, micro ouvert (et avec le bouton silencieux, et des AirPods) ;
