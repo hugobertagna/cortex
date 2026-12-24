@@ -5,12 +5,7 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 
 ## [Non publié]
 
-- **Les cartes de l'assistant ne se valident que par toi.** Envoyer un mail, ranger la boîte, écrire ou supprimer un rendez-vous, accepter une action sur le web, ignorer une carte : Cortex refuse maintenant ces gestes aux outils de l'assistant, comme il le faisait déjà pour les notes et les tâches.
-- **Une question ou un refus n'ajoute plus de tâche.** « C'est quoi ce virement urgent ? » ou « n'ajoute surtout pas le virement urgent » laissaient l'assistant écrire la tâche. Il faut maintenant que ta phrase en demande une, ou en dise une (« poster la lettre vendredi »). Et si la date n'est pas la tienne : une carte, pas une mauvaise date.
-- **Plusieurs jours d'un coup.** « Ajoute ski du 26 au 30 décembre » écrit les cinq jours entiers, sans te demander l'heure ; avant, seul le 26 restait. « Modifier » garde le nombre de jours.
-- **« Ajoute un repas le 25 » pose la question.** Tu touches l'heure, même sans dire « agenda » ; avant, une carte arrivait avec une heure inventée.
-- **Double clic sur « Envoyer » (PC).** Le second clic n'arrête plus la réponse.
-- **Réponse coupée après un ajout.** Ce qui a été ajouté est écrit au-dessus de « Annuler » et « Modifier ».
+- **Un ami te rend sa part avant que tu aies ajouté la dépense ?** Ce n'est plus un revenu : Cortex retrouve l'achat dans ton Tricount, ou parmi les paiements encore à ajouter, et choisit « Remboursements reçus ». Deux achats possibles, un motif qui parle d'autre chose, une dépense notée en entier : la carte demande.
 - **Un mail ne part plus sans que tu l'aies demandé.** « Montre-le-moi avant de l'envoyer », « est-ce que je dois envoyer… », « rappelle-moi d'envoyer… » faisaient partir le mail au bout de 8 secondes. Maintenant, seul un ordre clair l'envoie (« envoie-le », « envoie un mail à Paul », « écris à Paul et envoie »), et seulement vers la personne que tu nommes, à qui tu as déjà écrit. Au moindre doute : une carte et ton clic. « Non attends » arrête un envoi en cours.
 - **Un mail parti laisse une ligne.** « Mail envoyé à Paul » reste dans la conversation, sur le PC et sur iPhone.
 - **Une dépense ajoutée se reprend tout de suite.** Après « Ajouter », un bandeau dit « Ajoutée » avec « Annuler » : la dépense est retirée de Mes Dépenses et la ligne attend de nouveau. Seulement celle que Cortex vient d'ajouter, pendant dix minutes, et jamais si tu l'as changée depuis.
@@ -76,6 +71,12 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 - **Groupes : un virement entre tes comptes n'est plus pris pour un achat.** Rangé en « Virements internes », il ne bloque plus « Ajouter ma part », et il n'est compté ni comme dépense ni comme remboursement. Si tu avais répondu « Oui » par erreur, l'achat redevient à ajouter.
 - **Argent : « La proposer de nouveau »** ouvre toujours la carte de l'opération. Parfois, elle n'apparaissait pas.
 - **Sécurité : « Envoyer plusieurs » n'écrit plus le nom ni le montant d'une opération de ta banque sur le disque**, même quand il explique pourquoi une autre dépense a été laissée. L'écran, lui, le dit toujours. `docs/banque/SECURITE.md` dit aussi ce qui part vers Tricount et ce que Cortex garde.
+- **Une question ou un refus n'ajoute plus de tâche.** « C'est quoi ce virement urgent ? » ou « n'ajoute surtout pas le virement urgent » laissaient l'assistant écrire la tâche. Il faut maintenant que ta phrase en demande une, ou en dise une (« poster la lettre vendredi »). Et si la date n'est pas la tienne : une carte, pas une mauvaise date.
+- **Plusieurs jours d'un coup.** « Ajoute ski du 26 au 30 décembre » écrit les cinq jours entiers, sans te demander l'heure ; avant, seul le 26 restait. « Modifier » garde le nombre de jours.
+- **« Ajoute un repas le 25 » pose la question.** Tu touches l'heure, même sans dire « agenda » ; avant, une carte arrivait avec une heure inventée.
+- **Double clic sur « Envoyer » (PC).** Le second clic n'arrête plus la réponse.
+- **Réponse coupée après un ajout.** Ce qui a été ajouté est écrit au-dessus de « Annuler » et « Modifier ».
+- **Les cartes de l'assistant ne se valident que par toi.** Envoyer un mail, ranger la boîte, écrire ou supprimer un rendez-vous, accepter une action sur le web, ignorer une carte : Cortex refuse maintenant ces gestes aux outils de l'assistant, comme il le faisait déjà pour les notes et les tâches.
 
 ## [1.11.0] - 2026-12-23
 

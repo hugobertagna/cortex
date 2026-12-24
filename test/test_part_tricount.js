@@ -30,10 +30,11 @@ const line = (uuid, desc, amount, date, shares, o = {}) => ({ uuid, desc, amount
 const REFUNDS = { id: 'rr', name: 'Remboursements reçus', icon: '', color: '#888', budget: null };
 
 let n = 0;
-async function world({ ops, entries = [], expenses = [], refunds = true, written = {} }) {
+async function world({ ops, entries = [], expenses = [], refunds = true, written = {}, shops = [] }) {
   const app = await fakeApp();
   if (refunds) app.db.categories.push({ ...REFUNDS });
   app.db.expenses = expenses;
+  app.db.shops = shops;
   const dir = path.join(scratch, 'part-' + (++n));
   const client = new MesDepenses({ dir });
   await client.connect({ url: app.url, key: WRITE });
@@ -184,6 +185,72 @@ async function friend() {
   c = await w.card('r');
   eq([c.category, c.hint.kind, c.hint.sure], ['Remboursements reçus', 'tricount', true]);
   w.close();
+}
+
+// ---------- l'ami rend avant que la dépense soit ajoutée : jamais « Revenus » d'office ----------
+async function early() {
+  const third = (v) => ({ moi: v / 3, u0: v / 3, u1: v / 3 });
+  const pub = (o = {}) => line('p', 'Taverne du Port', 75, '2026-12-08', third(75), o);
+  const pay = op('p', 'ACHAT CB TAVERNE DU PORT', -75, '2026-12-08');
+  const ana = (ref, amount, day, more = '') => op(ref, 'VIREMENT DE ANA DURAND' + more, amount, day);
+  const say = (c) => [c.category, c.hint?.sure ?? null, c.hint?.refund?.name ?? null];
+  const PROPOSED = ['Remboursements reçus', true, 'Ana'];
+  const ASKED = ['Revenus', false, 'Ana'];
+  const NOTHING = ['Revenus', null, null];
+  const one = async (o, ref = 'r') => { const w = await world(o); const c = await w.card(ref); w.close(); return c; };
+
+  // le virement d'abord, la dépense ensuite : seule sa part compte, rien deux fois
+  let w = await world({ ops: [ana('r', 25, '2026-12-10'), pay], entries: [pub()] });
+  let c = await w.card('r');
+  eq([say(c), c.decide, c.hint.name, c.hint.total, c.hint.myShare], [PROPOSED, 'part', 'Taverne du Port', 75, 25]);
+  assert.match(html(c), /Pour « Taverne du Port »/);
+  await w.box.send('r', { ...c, hint: c.hint.id });
+  const p = await w.card('p');
+  eq([p.hint.part, p.hint.sure], [25, true]);
+  await w.box.send('p', { ...p, hint: p.hint.id, shared: true, myShare: 25, sharedWith: p.hint.name });
+  eq(w.app.db.expenses.map((e) => [e.category === 'Remboursements reçus', e.amount, e.myShare]), [[true, 25, null], [false, 75, 25]]);
+  const month = await w.money.month('2026-12');
+  eq([month.income, month.spent], [0, 25], JSON.stringify(month));
+  w.close();
+  // la dépense d'abord : la même réponse, une seule ligne
+  const noted = (o) => spend('E1', 'Taverne du Port', 75, '2026-12-08', o);
+  eq(say(await one({ ops: [ana('r', 25, '2026-12-10')], entries: [pub()], expenses: [noted({ myShare: 25, sharedWith: 'La coloc' })] })), PROPOSED);
+  // des parts inégales : la sienne, pas la moyenne
+  eq(say(await one({ ops: [ana('r', 30, '2026-12-10')], entries: [pub({ shares: { moi: 25, u0: 30, u1: 20 } })], expenses: [noted({ myShare: 25, sharedWith: 'La coloc' })] })), PROPOSED);
+
+  // le doute : demandé
+  const two = line('q', 'Quilles', 50, '2026-12-05', half(50));
+  eq(say(await one({ ops: [ana('r', 25, '2026-12-10')], entries: [pub(), two] })), ASKED, 'deux lignes possibles');
+  eq(say(await one({ ops: [ana('r', 25, '2026-12-10')], entries: [pub()], expenses: [noted()] })), ASKED, 'notée au prix entier');
+  eq(say(await one({ ops: [ana('r', 25, '2026-12-10', ' VENTE VELO')], entries: [pub()] })), ASKED, 'le motif parle d\'autre chose');
+  w = await world({ ops: [ana('r', 25, '2026-12-10'), ana('s', 25, '2026-12-14')], entries: [pub()] });
+  eq([say(await w.card('r')), say(await w.card('s'))], [PROPOSED, ASKED], 'déjà rendue par le premier virement');
+  // cochée quand même dans « Envoyer plusieurs » : elle attend sa carte
+  eq([await w.box.asksPart('r'), await w.box.asksPart('s')], [false, true]);
+  w.close();
+
+  // une vraie rentrée n'est pas prise
+  for (const [label, amount, o] of [
+    ['VIREMENT DE ANA DURAND', 24, {}], // autre montant
+    ['VIREMENT DE SOCIETE DORVAL SALAIRE', 25, {}], ['VIREMENT DE ZOE MARTIN', 25, {}], // personne du Tricount
+    ['REMISE CHEQUE ANA', 25, {}], // pas un virement
+    ['VIREMENT DE ANA DURAND', 25, { payer: 'u1' }], ['VIREMENT DE ANA DURAND', 25, { date: '2026-06-01' }], ['VIREMENT DE ANA DURAND', 25, { active: false }],
+    ['VIREMENT DE ANA DURAND', 25, { currency: 'USD', foreign: true }], ['VIREMENT DE ANA DURAND', 25, { shares: { moi: 50, u1: 25 } }], // pas payée par lui, vieille, retirée, étrangère, sans elle
+  ]) eq(say(await one({ ops: [op('r', label, amount, '2026-12-10')], entries: [pub(o)] })), NOTHING, label + JSON.stringify(o));
+
+  // un paiement encore à ajouter, dont Mes Dépenses propose le partage : pareil
+  const shop = [{ word: 'cineroc', name: 'Cineroc', category: 'Loisirs', share: 2, with: 'Ana' }];
+  const film = op('f', 'ACHAT CB CINEROC', -22, '2026-12-08');
+  w = await world({ ops: [ana('r', 11, '2026-12-10'), film], shops: shop });
+  eq((await w.card('f')).suggest, { part: 11, with: 'Ana' });
+  c = await w.card('r');
+  eq([say(c), c.hint.name], [PROPOSED, 'Cineroc']);
+  await w.box.send('r', { ...c, hint: c.hint.id });
+  eq(w.app.db.expenses.map((e) => e.category), ['Remboursements reçus']);
+  w.close();
+  eq(say(await one({ ops: [ana('r', 11, '2026-12-10'), film, op('g', 'ACHAT CB CINEROC', -22, '2026-12-09')], shops: shop })), ASKED);
+  // le même paiement, vu aussi dans le Tricount : une seule ligne
+  eq(say(await one({ ops: [ana('r', 11, '2026-12-10'), film], shops: shop, entries: [line('c', 'Cineroc', 22, '2026-12-08', half(22))] })), PROPOSED);
 }
 
 // ---------- à la fois un virement entre ses comptes et un partage : une seule question, la plus sûre, sans réponse en avant ----------
@@ -345,7 +412,7 @@ const ymd = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.
 
 (async () => {
   const only = process.env.ONLY;
-  for (const f of [bought, written, lots, same, friend, both, rest, screen]) if (!only || only === f.name) await f();
+  for (const f of [bought, written, lots, same, friend, early, both, rest, screen]) if (!only || only === f.name) await f();
   console.log('ma part sans groupe : Tricount, question, prix entier corrigé, ami qui rend OK');
   process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });
