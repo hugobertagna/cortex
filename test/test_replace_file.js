@@ -110,7 +110,7 @@ const ID = (n) => String(n).padStart(32, '0');
 
   // ---------- personne n'écrit plus « fichier temporaire puis renommage » à la main ----------
   // déplacements d'un fichier de l'utilisateur, d'un mail ou d'un ancien cache : ce ne sont pas des remplacements
-  const MOVES = { 'accounts.js': 1, 'bank-box.js': 1, 'groups.js': 1, 'history.js': 1, 'internal-copies.js': 1, 'pdf.js': 1, 'relay.js': 3, 'semantic.js': 1, 'tricount-cards.js': 1, 'tricount-write.js': 1, 'vault.js': 2, 'replace-file.js': 2 };
+  const MOVES = { 'accounts.js': 1, 'bank-box.js': 1, 'groups.js': 1, 'history.js': 1, 'internal-copies.js': 1, 'pdf.js': 1, 'relay.js': 3, 'semantic.js': 1, 'subscriptions-box.js': 1, 'tricount-cards.js': 1, 'tricount-write.js': 1, 'vault.js': 2, 'replace-file.js': 2 };
   const seen = {};
   for (const f of fs.readdirSync(path.join(repo, 'lib'), { recursive: true }).filter((x) => x.endsWith('.js'))) {
     const n = (fs.readFileSync(path.join(repo, 'lib', f), 'utf8').match(/fs\.(?:promises\.rename|renameSync)\(/g) || []).length;

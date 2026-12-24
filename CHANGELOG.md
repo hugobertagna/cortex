@@ -7,6 +7,9 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 
 - **Ajouter au Tricount** (écran Argent, PC et téléphone). Depuis une opération de ta banque ou une dépense, Cortex remplit le tricount, le nom, le montant, la date et le partage comme la dernière fois. Tu lis le résumé, tu cliques, la ligne est dans Tricount. Une ligne qui ressemble est montrée d'abord, et « Annuler » retire celle que tu viens d'ajouter. Rien ne part sans ton clic.
 - **À noter dans Tricount** : ce que tu notes chaque mois dans un tricount, que ta banque a débité et qui n'y est pas encore, est proposé en haut de « Mon compte ». « Ignorer » vaut pour ce mois.
+- **Abonnements surveillés** (écran Argent, « Récurrentes », PC et téléphone). Cortex trouve dans les débits de ta banque ce qui revient chaque mois, trimestre ou année : le prix, le jour, le prochain débit, le total par mois et ce qu'il reste à venir ce mois-ci. Des courses, un loyer ou un virement à un ami n'y sont pas ; dans le doute, rien.
+- **Une alerte, une seule fois**, quand un prix augmente, qu'un essai devient payant, qu'un abonnement est débité deux fois ou revient après un arrêt. « Je l'ai résilié » : Cortex te prévient s'il est encore débité. « Ce n'est pas un abonnement » l'enlève.
+- **Le point argent** dans la fenêtre du bilan de la semaine (sur le téléphone, dans « Mois et bilan ») : dépensé cette semaine et ce mois, budgets dépassés, abonnements à venir, cartes à valider. Il reste sur l'écran : ni dans la note du bilan, ni donné à l'assistant.
 
 ## [1.11.0] - 2026-12-23
 
