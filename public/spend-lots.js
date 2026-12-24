@@ -4,6 +4,7 @@
 // (public/spend-batch.js) ; « Cortex hésite » : les cartes, une par une. « Déjà rangé » : ce qui est parti d'ici, et ce qui a
 // disparu tout seul, à remettre ligne par ligne ou d'un coup.
 // - Ce qui arrive ou change pendant qu'un lot est ouvert n'est jamais coché tout seul. Décochée, une ligne redevient une carte.
+// - « Cortex hésite » reste tant qu'il y a des questions, même sans aucun lot. Un tri qui ne se lit pas est dit (troubleHtml).
 // - Relier attend dix secondes (« Annuler ») : Mes Dépenses ne sait pas défaire un lien.
 // Les noms viennent d'un mail, de Tricount ou de la banque : toujours échappés. Styles : public/css/spending.css.
 (function (root) {
@@ -69,18 +70,26 @@
   }
   const amountOf = (x) => (x.amount == null ? '' : `<span class="sp-amt">${x.income ? '+' : ''}${esc(euro(x.amount))}</span>`);
 
-  /** La liste des lots ; brief : une seule ligne (« Mon compte » du téléphone) */
-  function listHtml(d, { brief = false, said = null } = {}) {
-    if (!d?.ready) return '';
+  // le tri ne se lit pas : 'slow' (il tarde), 'fail' ; old : ce qui est montré dessous date d'avant
+  function troubleHtml(trouble, old) {
+    if (!trouble) return '';
+    const text = trouble === 'slow' ? '<b>Le tri prend du temps.</b> En attendant, tes cartes sont toutes là, une par une.'
+      : `<b>Cortex n'arrive pas à trier tes cartes.</b> ${old ? 'Ce que tu vois ici date d\'avant.' : 'Elles sont toutes là, une par une.'} Rien n'est perdu.`;
+    return `<div class="sl-run sl-bad" role="status"><span class="c-grow">${text}</span>${trouble === 'fail' ? '<button type="button" class="c-b" data-sl-retry>Réessayer</button>' : ''}</div>`;
+  }
+  /** La liste des lots ; brief : une seule ligne (« Mon compte » du téléphone) ; trouble : troubleHtml */
+  function listHtml(d, { brief = false, said = null, trouble = null } = {}) {
+    if (!d?.ready) return brief ? '' : troubleHtml(trouble, false);
     const n = d.lots.length;
-    if (brief) return n ? `<button type="button" class="ac-else" data-sl-all><span class="c-grow">${n > 1 ? `${n} lots à ranger, un clic chacun` : 'Un lot à ranger d\'un clic'}</span>${icon('right')}</button>` : '';
+    const line = n ? (n > 1 ? `${n} lots à ranger, un clic chacun` : 'Un lot à ranger d\'un clic') : d.doubt ? `Cortex hésite : ${plural(d.doubt, 'question')}` : '';
+    if (brief) return line && `<button type="button" class="ac-else" data-sl-all><span class="c-grow">${line}</span>${icon('right')}</button>`;
     const row = (attr, title, why, num) => `<button type="button" class="sl-row" ${attr}><span class="c-grow"><b>${title}</b><small>${esc(why)}</small></span>${num ? `<span class="c-num">${num}</span>` : ''}${icon('right')}</button>`;
     const run = d.linking && !d.linking.end;
     const rows = d.lots.filter((l) => !(run && l.id === 'link')).map((l) => row(`data-sl="${l.id}"`, LOTS[l.id].title, LOTS[l.id].why, l.items.length));
     if (!run && d.pairs.length && !itemsOf(d, 'link').length) rows.push(row('data-sl="link"', 'Des liens à vérifier', 'Déjà notées. À regarder une par une, sans urgence.', d.pairs.length));
-    if (rows.length && d.doubt) rows.push(row('data-sl-doubt', 'Cortex hésite', 'Une question par carte.', d.doubt));
+    if (d.doubt) rows.push(row('data-sl-doubt', 'Cortex hésite', 'Une question par carte.', d.doubt));
     const trace = d.runs.reduce((s, r) => s + r.items.length, 0) + d.typed.length;
-    return `${said ? `<div class="sl-said" tabindex="-1" role="status"><span class="c-grow">${esc(said.text)}</span>${said.undo ? '<button type="button" class="c-b text" data-sl-undo-last>Annuler</button>' : ''}</div>` : ''}${linkingHtml(d.linking)}${rows.length ? `<div class="sl-list" role="group" aria-label="À ranger d'un coup">${rows.join('')}</div>` : ''}${rows.length && d.tooOld ? `<p class="sl-note">${esc(oldText(d.tooOld))}</p>` : ''}${trace ? `<button type="button" class="c-b text sl-trace" data-sl="done">Déjà rangé (${trace})</button>` : ''}`;
+    return `${said ? `<div class="sl-said" tabindex="-1" role="status"><span class="c-grow">${esc(said.text)}</span>${said.undo ? '<button type="button" class="c-b text" data-sl-undo-last>Annuler</button>' : ''}</div>` : ''}${troubleHtml(trouble, true)}${linkingHtml(d.linking)}${rows.length ? `<div class="sl-list" role="group" aria-label="Ce qui attend">${rows.join('')}</div>` : ''}${rows.length && d.tooOld ? `<p class="sl-note">${esc(oldText(d.tooOld))}</p>` : ''}${trace ? `<button type="button" class="c-b text sl-trace" data-sl="done">Déjà rangé (${trace})</button>` : ''}`;
   }
   // relier : l'attente, l'avancée, puis le bilan ; le compte à rebours n'est lu qu'une fois par un lecteur d'écran
   function linkingHtml(l) {
@@ -120,6 +129,7 @@
     const goBtn = page.querySelector('[data-sl-go]');
     let d = null;
     let known = false;
+    let trouble = null; // les lots ne se lisent pas : dit à l'écran (troubleHtml)
     let first = 0;
     let seq = 0;
     let soon = 0;
@@ -158,7 +168,7 @@
     const ticked = () => itemsOf(d, at).filter((x) => on.get(x.key) !== false);
     function draw() {
       const v = shown();
-      for (const l of lists) put(l.el, listHtml(v, { brief: l.brief, said }));
+      for (const l of lists) put(l.el, listHtml(v, { brief: l.brief, said, trouble }));
       if (at && v) {
         meet();
         put(inside, pageHtml(v));
@@ -186,13 +196,19 @@
     }
     async function load() {
       const me = ++seq;
-      if (!first) first = setTimeout(() => { if (!known) { known = true; host.onState?.(); } }, KNOWN_MS);
+      if (!first) first = setTimeout(() => { if (!known) { known = true; trouble = 'slow'; draw(); host.onState?.(); } }, KNOWN_MS);
       let r = null;
       let failed = false;
       try { r = await host.get('/api/spending/lots'); } catch { failed = true; } // serveur plus ancien ou muet
       if (me !== seq) return;
-      if (failed || r.error) { if (!known) { known = true; host.onState?.(); } return; } // les derniers lots restent
+      if (failed || r.error) { // les derniers lots restent ; told : la page le dit déjà
+        trouble = r?.told ? null : 'fail';
+        draw();
+        if (!known) { known = true; host.onState?.(); }
+        return;
+      }
       known = true;
+      trouble = null;
       d = r;
       take(r.linking);
       if (at && at !== 'done' && !itemsOf(d, at).length && !(at === 'link' && (d.pairs.length || (d.linking && !d.linking.end)))) close();
@@ -266,6 +282,7 @@
       if (!b || b.disabled) return;
       const has = (a) => b.hasAttribute(a);
       if (has('data-sl-all')) host.all?.();
+      else if (has('data-sl-retry')) again();
       else if (has('data-sl-doubt')) host.cards();
       else if (b.dataset.sl === 'add') host.batch();
       else if (b.dataset.sl) open(b.dataset.sl);

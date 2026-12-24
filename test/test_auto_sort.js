@@ -291,7 +291,7 @@ async function money() {
   // Tricount dit peut-être le même achat : le doute vaut aussi entre les deux
   const buy = { key: 't', amount: 20, date: ago(5), merchant: 'Fnoc', open: true };
   const marked = [];
-  const tri = (list) => ({ purchases: () => list, markSettled: (k, id) => { marked.push([k, id]); }, on: () => true });
+  const tri = (list) => ({ purchases: () => list, together: (run) => run(), markSettled: (k, id) => { marked.push([k, id]); }, on: () => true });
   w = await make([bill('Fnoc', 20, 5)], [spent('r', 'Fnoc', 20, 5)], tri([buy]));
   assert.strictEqual(await w.go(), 0);
   w = await make([], [spent('r', 'Fnoc', 20, 5)], tri([buy]));
