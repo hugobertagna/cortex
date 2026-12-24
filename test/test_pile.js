@@ -81,6 +81,16 @@ assert.ok(!/tout envoyer"|Tout envoyer</.test(read('pile.js')), 'aucun bouton «
         assert.deepStrictEqual([await log(), await card()], [[], 'Achat 3'], 'une carte qui vient d\'arriver ne part pas');
         assert.strictEqual(await page.locator('[data-main]').isEnabled(), true, 'le bouton n\'est pas dit éteint');
         await page.fill('.c-card input', 'vite'); // écrire n'attend pas
+        // « Annuler l'envoi » d'un mail non plus
+        assert.deepStrictEqual(await page.evaluate(() => {
+          const b = Object.assign(document.createElement('button'), { onclick: () => { b.done = true; } });
+          b.dataset.pv = 'hold';
+          document.querySelector('.c-new').append(b);
+          b.click();
+          const out = [b.done, getComputedStyle(b).pointerEvents];
+          b.remove();
+          return out;
+        }), [true, 'auto']);
         await page.waitForTimeout(750);
         await page.evaluate(() => { window.pile.go(2); });
         await settled();

@@ -231,8 +231,11 @@ function pendRestore() {
   if (pile.key() !== v.key) { if (v.kind === 'spend') pendGo(v.key); else pile.go(v.key); }
   if (!v.v) return;
   if (pile.key() !== v.key) { toast('La carte que tu modifiais n\'est plus à valider.', 5000); return; }
-  pendBox.querySelector('.pend-pile:not([hidden]) .c-card :is([data-pv=edit], [data-sp-all])')?.click(); // ses champs, ouverts
-  fillIn(pendBox.querySelector('.pend-pile:not([hidden]) .c-card'), v.v);
+  const el = pendBox.querySelector('.pend-pile:not([hidden]) .c-card');
+  el.classList.remove('c-new'); // ce clic-ci n'est pas un second appui : la carte n'attend qu'après
+  el.querySelector(':is([data-pv=edit], [data-sp-all])')?.click(); // ses champs, ouverts : jamais un texte rendu sans être montré
+  fillIn(el, v.v);
+  pile.hold();
 }
 // les coches et les corrections d'« Envoyer plusieurs », après la page « À valider » (l'ordre des registerKept)
 registerKept('batch', {

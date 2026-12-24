@@ -32,6 +32,7 @@
   // le doigt et la souris passent à côté (css/components.css) ; le clavier, et ce qui passerait quand même, s'arrêtent ici
   root.document?.addEventListener('click', (e) => {
     if (!e.target.closest?.('.c-new') || !e.target.closest('button, a, summary, select, [type=checkbox], [type=radio]')) return;
+    if (e.target.closest('[data-pv=hold]')) return; // « Annuler l'envoi » d'un mail n'attend jamais
     e.preventDefault();
     e.stopPropagation();
   }, true);
