@@ -87,10 +87,10 @@ const until = async (ok, what) => { for (let i = 0; i < 600; i++) { if (await ok
 
     // l'assistant ne décide pas d'arrêter à sa place : refusé, et sans effet
     const own = await counting('Dossier-assistant');
-    assert.strictEqual((await post('/api/actions/cancel-send', { id: own.id }, { 'X-Cortex-Chat': own.chat })).status, 403);
+    assert.strictEqual((await post('/api/actions/cancel-send', { id: own.id }, { 'X-Cortex-Chat': own.chat })).status, 403, 'annuler est refusé à l\'assistant');
     assert.ok((await cards(own.chat))[0].autoAt, 'la carte compte toujours');
     await own.ring();
-    assert.strictEqual(sent('Dossier-assistant'), 1);
+    assert.strictEqual(sent('Dossier-assistant'), 1, 'l\'envoi continue');
 
     // son clic sur « Envoyer » pendant le délai prend la main : un seul mail
     const tap = await counting('Dossier-clic');
@@ -118,10 +118,13 @@ const until = async (ok, what) => { for (let i = 0; i < 600; i++) { if (await ok
     const leaving = late.ring();
     await until(() => sent('Dossier-tard') === 1, 'le serveur de mail a reçu le mail');
     assert.strictEqual((await post('/api/actions/cancel-send', { id: late.id })).status, 409, 'trop tard, et il le dit');
-    assert.strictEqual((await post('/api/actions/send', { id: late.id })).status, 409);
+    // un clic, puis le minuteur encore : refusés tout de suite, ou un second mail arrive au serveur et l'essai le voit
+    const click = post('/api/actions/send', { id: late.id });
+    await Promise.race([click, until(() => sent('Dossier-tard') > 1, 'un refus ou un second mail')]);
     const again = late.ring();
     free(); await Promise.all([leaving, again]); box.mode = 'ok';
-    assert.strictEqual(sent('Dossier-tard'), 1);
+    assert.strictEqual((await click).status, 409, 'un clic pendant l\'envoi est refusé');
+    assert.strictEqual(sent('Dossier-tard'), 1, 'jamais deux fois');
 
     // le serveur de mail refuse : la carte reste avec la raison, et ne repart pas seule
     const bad = await counting('Dossier-refuse');
@@ -129,7 +132,7 @@ const until = async (ok, what) => { for (let i = 0; i < 600; i++) { if (await ok
     await bad.ring();
     box.mode = 'ok';
     await bad.ring();
-    assert.strictEqual(sent('Dossier-refuse'), 0);
+    assert.strictEqual(sent('Dossier-refuse'), 0, 'un envoi refusé ne repart pas seul');
     const [left] = await cards(bad.chat);
     assert.ok(left && !left.autoAt && left.autoError, 'la raison est sur la carte');
 
