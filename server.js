@@ -30,6 +30,7 @@ const { Spending } = require('./lib/spending'); // the expenses of the mails, se
 const { Tricount } = require('./lib/tricount'); // the user's tricounts, by their sharing link
 const { TricountCards } = require('./lib/tricount-cards');
 const { TricountWrite } = require('./lib/tricount-write'); // « Ajouter au Tricount », on the user's click
+const { TricountAuto, TICK_MS } = require('./lib/tricount-auto');
 const { Bank } = require('./lib/bank'); // the bank, read by a separate service of the server (scripts/vm/banque/)
 const { BankDoor } = require('./lib/bank-door');
 const { BankBox, outings } = require('./lib/bank-box');
@@ -331,6 +332,9 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   const bankBox = new BankBox({ dir: dataDir(VAULT_DIR), bank, spending, client: mesDepenses, events: (from, to) => outings(vault, accounts.list(), from, to), onChange: () => broadcast({ type: 'bank-cards' }) });
   spending.bank = bankBox;
   const tricountWrite = new TricountWrite({ dir: dataDir(VAULT_DIR), tricount, cards: tricountCards, bankBox, spending });
+  // a subscription the user switched on: its line is written when the bank shows the next debit (lib/tricount-auto.js)
+  const tricountAuto = new TricountAuto({ write: tricountWrite, notify, onChange: () => broadcast({ type: 'tricount' }) });
+  const autoTick = () => { if (!(masterKey && !masterKey.unlocked)) tricountAuto.tick().catch((e) => console.error('tricount :', e.message)); };
   // the shared projects of the « Argent » screen, across the Tricounts, the bank and what the user notes by hand
   const groups = new Groups({ dir: dataDir(VAULT_DIR), tricount, tricountCards, spending, client: mesDepenses, bank, bankBox });
   bankBox.hintFor = (op) => groups.hintFor(op); // the card of an operation: its group, and the part to count
@@ -464,7 +468,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   });
   remoteAuth.onRevoke = closeStreams;
   // la banque (service à part sur la VM : lib/bank.js) : ce Cortex n'en a ni la clé, ni l'accord
-  const bankDoor = new BankDoor({ bank, remoteAuth, file: path.join(dataDir(VAULT_DIR), 'bank.json'), changed: () => broadcast({ type: 'bank' }) });
+  const bankDoor = new BankDoor({ bank, remoteAuth, file: path.join(dataDir(VAULT_DIR), 'bank.json'), changed: () => { broadcast({ type: 'bank' }); autoTick(); } });
   const expiryTimer = setInterval(() => { for (const id of sessionStreams.keys()) if (!remoteAuth.alive(id)) closeStreams(id); }, 60000);
   expiryTimer.unref?.();
   // the secret of this launch (lib/local-auth.js): asked of every request of this PC to /api/ and /file/; the
@@ -784,7 +788,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     get PORT() { return PORT; },
     VAULT_DIR, REMOTE_ON, vault, previews, clients, broadcast, semantic, giveWay, profile,
     profileChanged, sorter, autoSort, accounts, mailActions, deducer, deduceChanged, runDeduce, learner, learnChanged, interviews, chats, remShown, sensor,
-    checkProfile: () => checkProfile(profile, (o) => aiClaude.complete(o)), expenses, spending, money, spendBatch, mesDepenses, tricount, tricountCards, tricountWrite, bank, bankBox, bankDoor, groups, subscriptions, moneyAnswer,
+    checkProfile: () => checkProfile(profile, (o) => aiClaude.complete(o)), expenses, spending, money, spendBatch, mesDepenses, tricount, tricountCards, tricountWrite, tricountAuto, autoTick, bank, bankBox, bankDoor, groups, subscriptions, moneyAnswer,
     chatGen, chatRuns, actions, direct, eventBusy, eventUndo, once, actionsLog, remoteAuth, masterKey, onedrive, odMount, backup, push, relay, invite, odFile, odRead, listMounts, addMount, freshAgenda,
     removeMount, machineName, send, readBody, serveVaultFile, allowedFile, resolveFile, localDate,
     today, fillTemplate, dailyBody, noteSummary, ooStatus, cloudOnly, fileCloudOnly, CLOUD_FILE, ASSET_EXT, ocrQueue, selfUpdate,
@@ -1002,6 +1006,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
         process.env.CORTEX_API_URL = `http://127.0.0.1:${PORT}`; // the MCP server (Claude account engine) asks us for search by meaning
         if (semantic.enabled) semantic.start();
         bankDoor.watch();
+        setInterval(autoTick, TICK_MS).unref();
         // le carnet de santé (lib/health.js) : un élément qui passe au rouge (compte, sauvegarde, relais du PC…),
         // le téléphone prévenu une fois par panne, même après un redémarrage ; pas pendant l'attente du verrouillage
         if (push) {
@@ -1028,7 +1033,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
         log(`Cortex prêt → ${url} | Vault: ${VAULT_DIR} | Notes: ${vault.notes.size}`);
         log(`Pour ouvrir Cortex dans un navigateur de ce PC (adresse à usage unique) → ${bootUrl()}`);
         resolve({
-          server, url, port: PORT, vault, accounts, actions, profile, sorter, spending, money, spendBatch, tricountCards, tricountWrite, bankBox, groups, subscriptions, moneyAnswer,
+          server, url, port: PORT, vault, accounts, actions, profile, sorter, spending, money, spendBatch, tricountCards, tricountWrite, tricountAuto, bankBox, groups, subscriptions, moneyAnswer,
           token: LOCAL_TOKEN, // the application sets it as its cookie (electron/main.js); the tests send it
           bootUrl, // the address that sets it once in a browser (npm run serve, --open)
           direct, // what the assistant does at once (lib/direct-run.js), for the tests
