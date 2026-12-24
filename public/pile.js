@@ -154,6 +154,7 @@
       if (w >= 0) at = w;
       undo = typeof res.undo === 'function' ? { it, at: i, run: res.undo } : null;
       draw({ come: true, focus: had });
+      return true; // pas `gone` : la liste relue pendant son départ l'a déjà oubliée
     }
     async function back() {
       const u = undo;
@@ -230,8 +231,7 @@
         if ((ended || String(key(cur())) !== String(k)) && !move(list.findIndex((x) => String(key(x)) === String(k)))) return false;
         const b = el.querySelector('[data-main]');
         if (!b) return false;
-        await act(main, 'c-go-ok', b);
-        return gone.has(String(k));
+        return Boolean(await act(main, 'c-go-ok', b));
       },
       /** Annulée ailleurs que par « Annuler » d'ici (un bandeau) : la carte revient avec la liste */
       free(k) {

@@ -259,6 +259,18 @@ async function box() {
       // Échap closes the open fact first, then the window (the field emptied)
       await page.click('[data-f=date]'); await page.keyboard.press('Escape');
       assert.deepStrictEqual([await active(), (await page.inputValue('#capInput')).length > 0], ['date', true]);
+      // slow: sent before the calendars are read, it waits for them, then goes
+      let free; const go = new Promise((r) => { free = r; });
+      await page.route('**/api/calendar/favorite', async (r) => { await go; await r.continue(); });
+      await page.reload();
+      await type('Dentiste demain 9h');
+      await page.press('#capInput', 'Enter');
+      await page.waitForSelector('[data-go]:disabled .c-spin');
+      assert.strictEqual((await page.textContent('.c-add-note')).trim(), '', 'elle attend, rien à refaire');
+      free();
+      await done(/Dentiste/);
+      await page.unroute('**/api/calendar/favorite');
+      assert.match(ics.pop(), /Dentiste/);
       // no calendar, no Mes Dépenses: said, never sent
       await page.route('**/api/calendar/favorite', (r) => r.fulfill({ contentType: 'application/json', body: '{"writable":[],"chosen":null}' }));
       await page.route('**/api/spending/form', (r) => r.fulfill({ contentType: 'application/json', body: '{"account":{"connected":false}}' }));

@@ -154,6 +154,15 @@ assert.ok(!/tout envoyer"|Tout envoyer</.test(read('pile.js')), 'aucun bouton «
         await page.waitForFunction(() => document.querySelector('[data-n]').textContent.endsWith('sur 3'));
         assert.deepStrictEqual([await log(), await card(), await pos()], [['skip 3', 'undo 3'], 'Achat 2', '1 sur 3']);
         await page.evaluate(() => { window.pile.go(3); });
+        // « Ajouter » d'une ligne, la liste relue sans elle pendant que sa carte s'en va : elle est partie, press le dit
+        assert.strictEqual(await page.evaluate(async () => {
+          const p = window.pile.press(4);
+          while (!document.querySelector('.c-go-ok') && window.pile.busy()) await new Promise((r) => setTimeout(r, 5));
+          window.pile.set([2, 3].map((i) => window.item(i)));
+          return p;
+        }), true, 'partie');
+        assert.deepStrictEqual(await log(), ['main 4']);
+        await page.evaluate(() => { window.pile.set([]); window.pile.set([2, 3, 4].map((i) => window.item(i))); window.pile.go(3); });
         // the last ones: the empty state, the focus not lost
         for (const [n, next] of [[3, 'Achat 4'], [4, 'Achat 2']]) { await settled(); await page.click('[data-main]'); await until(next); assert.deepStrictEqual(await log(), ['main ' + n]); }
         await settled(); await page.focus('[data-main]'); await page.keyboard.press('Enter');
