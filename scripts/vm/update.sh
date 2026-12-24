@@ -3,6 +3,7 @@
 # si la branche suivie a avancé, prend le nouveau code, réinstalle les modules si la liste a changé, redémarre
 # Cortex, et revient à la version d'avant s'il ne repart pas. Rien ne se fait tant que Cortex se verrouillerait au
 # redémarrage (« Rester ouvert » non choisi) : la lecture des mails s'arrêterait jusqu'à la prochaine connexion.
+# Personne n'est coupé : elle attend que plus personne ne parle à Cortex (quiet, plus bas).
 set -u
 APP=/home/cortex/cortex
 # La banque installée (scripts/vm/banque.sh, docs/banque/SECURITE.md) : ce script est alors lancé depuis SELF, et tout ce
@@ -17,6 +18,44 @@ as() { sudo -u cortex "$@"; }
 # le résultat de chaque passage, lu par le carnet de santé de Cortex (lib/health.js readUpdate)
 STATE=/var/lib/cortex/update.json
 state() { mkdir -p "$(dirname "$STATE")" && printf '{"at":%s,"result":"%s","from":"%s","to":"%s"%s}\n' "$(date +%s%3N)" "$1" "${OLD:0:7}" "${NEW:0:7}" "${BANKSTATE:+,\"bank\":\"$BANKSTATE\"}" > "$STATE.tmp" && chmod 644 "$STATE.tmp" && mv -f "$STATE.tmp" "$STATE"; }
+# ---------- personne n'est coupé ----------
+# Le code n'est posé, et Cortex redémarré, qu'au calme : chaque Cortex du serveur le dit par le seul code HTTP de /calme
+# (lib/calm.js) : 423 une réponse ou un envoi en cours, 425 quelqu'un parlait il y a moins de trois minutes. Rien de ce
+# qu'il écrit n'est lu. Tout autre code (version plus ancienne, Cortex en panne) : rien à attendre.
+# Après 45 minutes, trois minutes de silence ne sont plus demandées ; après 2 heures, plus rien : un Cortex détourné qui
+# se dirait toujours occupé ne retient pas les mises à jour. L'attente se compte depuis WAIT, que root seul écrit.
+WAIT=/var/lib/cortex/update-wait
+port_of() { systemctl show "$1" -p Environment --value | tr ' ' '\n' | grep '^CORTEX_PORT=' | tail -1 | cut -d= -f2; }
+# les ports de tous les Cortex qui redémarrent ensemble : le propriétaire, puis les autres personnes (add-user.sh)
+ports() {
+  local p u; p=$(port_of cortex); echo "${p:-4747}"
+  for u in $(others); do u=${u#cortex@}; sed -n 's/^CORTEX_PORT=\([0-9]\{2,5\}\)$/\1/p' "/etc/cortex/users/${u%.service}.env" 2>/dev/null; done
+}
+# 0 : au calme ; 1 : on parlait il y a peu ; 2 : une réponse en cours
+talk() {
+  local p code t=0
+  for p in $(ports); do
+    code=$(curl -s -o /dev/null -w '%{http_code}' -m 5 "http://127.0.0.1:$p/calme")
+    [ "$code" = 423 ] && return 2
+    [ "$code" = 425 ] && t=1
+  done
+  return $t
+}
+# attend dix minutes au plus ; le passage suivant de la minuterie reprend, avec la version la plus récente
+quiet() {
+  local start now t tries=60
+  mkdir -p "$(dirname "$WAIT")"
+  while :; do
+    now=$(date +%s); start=$(cat "$WAIT" 2>/dev/null)
+    [[ "$start" =~ ^[0-9]{1,12}$ ]] && [ "$start" -le "$now" ] || { start=$now; echo "$now" > "$WAIT"; }
+    talk; t=$?
+    [ $t = 0 ] && return 0
+    [ $((now - start)) -ge 2700 ] && [ $t = 1 ] && return 0
+    [ $((now - start)) -ge 7200 ] && { echo "occupé depuis deux heures : la mise à jour passe quand même"; return 0; }
+    tries=$((tries - 1)); [ $tries -gt 0 ] || return 1
+    sleep 10
+  done
+}
 OLD=; NEW=; BANKSTATE= # refused : la version de la banque ne tenait pas ; failed : pas posée
 # le service de la banque tient : on le demande à systemd, pas à sa socket, que cortex pourrait encombrer
 bank_holds() { for i in 1 2 3 4; do sleep 1; systemctl is-active -q cortex-banque.service || return 1; done; }
@@ -71,12 +110,16 @@ fi
 as git -C "$APP" fetch -q origin "$BRANCH" || { echo "fetch impossible"; state fetch-failed; exit 0; }
 OLD=$(as git -C "$APP" rev-parse HEAD)
 [ -n "$SAFE" ] || NEW=$(as git -C "$APP" rev-parse "origin/$BRANCH")
-[ "$OLD" = "$NEW" ] && { state ok; exit 0; }
+[ "$OLD" = "$NEW" ] && { rm -f "$WAIT"; state ok; exit 0; }
 if [ -z "$DATA" ] || [ ! -f "$DATA/master-key.keep" ]; then
   echo "nouvelle version $NEW en attente : Cortex se verrouillerait au redémarrage (choisir « Rester ouvert »)"
   state waiting
   exit 0
 fi
+# les autres personnes du serveur (add-user.sh) et l'aiguillage : le même code, redémarrés ensemble
+others() { systemctl list-units --type=service --state=active --plain --no-legend 'cortex@*' 'cortex-hub.service' | awk '{print $1}'; }
+# avant de toucher au moindre fichier : l'ancien Cortex servirait sinon les nouvelles pages
+quiet || { echo "nouvelle version $NEW prête : quelqu'un parle à Cortex, elle attend"; state talking; exit 0; }
 echo "mise à jour $OLD -> $NEW"
 as git -C "$APP" reset -q --hard "$NEW"
 [ -f /etc/cortex/hub.json ] && { if [ -n "$SAFE" ]; then as chmod -R a+rX "$APP"; else chmod -R a+rX "$APP"; fi; }
@@ -91,11 +134,12 @@ for u in cortex cortex-display cortex-chrome cortex-vnc cortex-onedrive cortex-u
   done
 done
 [ -n "${RELOAD:-}" ] && systemctl daemon-reload
-# les autres personnes du serveur (add-user.sh) et l'aiguillage : le même code
-others() { systemctl list-units --type=service --state=active --plain --no-legend 'cortex@*' 'cortex-hub.service' | awk '{print $1}'; }
+# une question posée pendant l'installation des modules : sa réponse finit d'abord (deux minutes au plus)
+for i in $(seq 1 24); do talk; [ $? = 2 ] || break; sleep 5; done
+rm -f "$WAIT"
 systemctl restart cortex $(others)
 # le port de Cortex (4750 derrière l'aiguillage, 4747 sinon)
-PORT=$(systemctl show cortex -p Environment --value | tr ' ' '\n' | grep '^CORTEX_PORT=' | tail -1 | cut -d= -f2)
+PORT=$(port_of cortex)
 for i in $(seq 1 20); do
   sleep 3
   # Cortex répond (n'importe quel code HTTP) : la porte d'entrée refuse une page sans le secret local (401), mais
