@@ -477,6 +477,32 @@ const EMPTY = { today: TD, open: 0, calendars: 0, writable: [], projects: [], re
       assert.deepStrictEqual(cal[2], ['delete', 'u1']);
       await m.waitForFunction(() => !/Dentiste/.test(document.querySelector('#day').innerText));
     },
+    async 'un rendez-vous qui a changé d\'identifiant, pendant que la journée se relit déjà'() {
+      const m = await open({ fix: DAY() });
+      const moved = DAY();
+      const id = moved.events.find((e) => e.title === 'Dentiste').id;
+      moved.events.find((e) => e.title === 'Dentiste').id = 'autre';
+      const asked = [];
+      const reads = [];
+      await m.route('**/api/calendar/event', (r) => {
+        const b = r.request().postDataJSON();
+        asked.push([b.op, b.event]);
+        return b.event === 'autre' ? r.fulfill({ json: { ok: true } }) : r.fulfill({ status: 400, json: { error: 'Événement introuvable : donne son identifiant exact.' } });
+      });
+      await m.route('**/api/dashboard?*', (r) => { reads.push(() => r.fulfill({ json: moved })); });
+      const read = async (n) => { for (let i = 0; i < 200 && reads.length < n; i++) await m.waitForTimeout(25); assert.ok(reads.length >= n, 'la journée est relue'); };
+      await openEvent(m, 'Dentiste');
+      await act(m, 'Supprimer de l\'agenda').click();
+      await m.click('#daySheet .danger');
+      await read(1); // introuvable : la page relit la journée pour le retrouver…
+      await m.evaluate(() => { loadDay(); }); // … et une autre relecture la double, comme celle qui suit une écriture
+      await read(2);
+      await reads[0]();
+      await m.waitForTimeout(150); // la première réponse est arrivée, la seconde pas encore
+      await reads[1]();
+      await shut(m);
+      assert.deepStrictEqual(asked, [['delete', id], ['delete', 'autre']]);
+    },
     async 'un rendez-vous qui ne se modifie pas, ou se répète'() {
       const m = await open({ fix: DAY() });
       await row(m, '2 cours').click();

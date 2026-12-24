@@ -1,0 +1,1 @@
+- **Rendez-vous sur le téléphone.** Changer un rendez-vous puis le supprimer ou le changer encore aussitôt ne dit plus parfois « Événement introuvable » : la page attend toujours la relecture la plus récente de ta journée.
