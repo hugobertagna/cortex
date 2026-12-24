@@ -38,6 +38,7 @@
     let forced = usual; // chosen by the user: kept until the add
     let fix = {}; // what the user corrected: the sentence no longer changes it
     let edit = null; // the fact being corrected
+    let wrote = null; // { words, at }: its day and its hour, and when they were written: « demain » typed before midnight stays that day
     let busy = false;
     let notice = null; // { text, acts: [{ label, run }] }
     let seenMarks = new Set();
@@ -58,12 +59,16 @@
     const go = $('[data-go]');
 
     // ---------- what is on screen ----------
+    const understood = (t, kind) => A.understand(input.value, t, { subjects: ctx.subjects, categories: ctx.categories, canSpend: ctx.canSpend, kind });
+    const whenWords = () => understood(now(), forced).marks.filter((m) => m.what === 'date' || m.what === 'time').map((m) => input.value.slice(m.from, m.to)).join(' ');
+    // the words of its day changed: read from now on; another word of the sentence is not another day
+    function dated() { const words = whenWords(); if (words !== (wrote?.words || '')) wrote = words ? { words, at: now() } : null; }
     const has = (k) => Object.prototype.hasOwnProperty.call(fix, k);
     function read() {
       // « Dentiste demain », then an hour given in its fact: it becomes an appointment
       let kind = forced || (has('time') && fix.time ? 'event' : null);
       if (kind === 'spend' && !ctx.canSpend) kind = null;
-      const u = A.understand(input.value, now(), { subjects: ctx.subjects, categories: ctx.categories, canSpend: ctx.canSpend, kind });
+      const u = understood(wrote ? new Date(wrote.at) : now(), kind);
       const v = { ...u, raw: input.value, project: null, place: '', calendar: ctx.calendar, keep: true, shared: false, myShare: null, sharedWith: '', photo: null, ...fix };
       if (v.kind === 'event' && !v.date && v.time) v.date = T.ymd(now());
       return v;
@@ -300,7 +305,7 @@
       usual = next;
     }
     function clear() {
-      input.value = '';
+      input.value = ''; wrote = null;
       usual = next;
       forced = usual; fix = {}; edit = null; notice = null;
       render();
@@ -308,6 +313,7 @@
 
     input.addEventListener('input', () => {
       if (!input.value.trim()) { fix = {}; settle(); } // started again
+      dated();
       edit = null; notice = null;
       render();
     });
@@ -354,13 +360,13 @@
     render();
     return {
       focus: () => input.focus(),
-      set(text, kind) { input.value = String(text ?? ''); fix = {}; edit = null; notice = null; usual = next; forced = kind || usual; render(); },
+      set(text, kind) { if (String(text ?? '') !== input.value) wrote = null; input.value = String(text ?? ''); fix = {}; edit = null; notice = null; usual = next; forced = kind || usual; dated(); render(); },
       clear, fail,
       usual(kind) { next = kind || opts.kind || null; settle(); render(); },
       // ce qui est tapé, à garder puis à rendre (le téléphone, session finie) ; une photo ne l'est pas, c'est dit
-      save() { const { photo: pic, ...rest } = fix; return input.value.trim() ? { text: input.value, kind: forced, fix: rest, photo: Boolean(pic) } : null; },
-      restore(v) { input.value = v.text; forced = v.kind; fix = { ...v.fix }; edit = null; notice = null; render(); },
-      refresh: () => render(), // « demain » read again at the hour it is
+      save() { const { photo: pic, ...rest } = fix; return input.value.trim() ? { text: input.value, kind: forced, fix: rest, photo: Boolean(pic), wrote: wrote && { ...wrote, at: +wrote.at } } : null; },
+      restore(v) { input.value = v.text; forced = v.kind; fix = { ...v.fix }; edit = null; notice = null; wrote = v.wrote || null; dated(); render(); },
+      refresh: () => render(), // « Demain » becomes « Aujourd'hui » once the night has passed: the same day, named as it is now
       context(c) { ctx = { ...NONE, ...c }; render(); },
       kind: () => read().kind,
       photo(file) { fix.photo = file; notice = null; render(); },

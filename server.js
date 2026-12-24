@@ -400,10 +400,13 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       const doubt = chat ? moneyAnswer.doubt(chat, t) : null;
       const { why, due, other } = !chat ? {} : doubt ? { why: doubt } : direct.taskGate(chat, { type: 'task', text: String(t.text || ''), due: t.due || null });
       if (why) {
-        actions.propose(chat, actionsLib.cleanAction({ type: 'task', ...t }));
+        const once = direct.once(chat, { type: 'task', due: t.due || null });
+        actions.propose(chat, { ...actionsLib.cleanAction({ type: 'task', ...t }), ...(once ? { once } : {}) });
         broadcast({ type: 'actions', chatId: chat, actions: actions.list(chat), ...direct.view(chat) });
-        return { card: `Rien n'est écrit : une carte propose cette tâche à l'utilisateur, qui l'ajoute d'un clic (${why}). Dis-le en une phrase courte.` };
+        return { card: `Rien n'est écrit : une carte propose cette tâche à l'utilisateur, qui l'ajoute d'un clic (${why}).${once ? ` ${once} La carte le dit : dis-le aussi.` : ''} Dis-le en une phrase courte.` };
       }
+      const there = chat ? direct.taskThere(chat, due ? { ...t, due } : t) : null;
+      if (there) return { ...there.task, tell: there.tell };
       const task = tasksLib.addTask(vault, due ? { ...t, due } : t);
       tasksAdded.push(Date.now()); // only what was really written counts
       broadcast({ type: 'tasks' });

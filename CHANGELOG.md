@@ -52,6 +52,12 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 - **« À valider » se vide tout seul** : une carte s'en va quand sa date est passée, ou quand la même chose a été faite autrement.
 - **Une remarque sur la date ?** (« demain est férié ») L'assistant te donne deux ou trois jours à toucher : « Garder vendredi 25 », « Lundi 28 ».
 - **« Demain » après minuit** : entre minuit et 5 h, c'est la journée qui commence, dans ce que l'assistant répond comme dans ce que Cortex écrit. Il écrit tout de suite, dit le jour en entier (« jeudi 24 décembre ») et propose l'autre jour à toucher. Une date en clair ne change pas, la saisie rapide non plus.
+- **iPhone : un double appui sur « Envoyer » n'annule plus le mail.** Et un envoi annulé est dit : « Envoi annulé : le mail attend sur la carte. »
+- **« Annuler » ou « Modifier » sans réponse** (réseau coupé) : Cortex regarde ce qui s'est vraiment passé et le dit, au lieu d'une erreur.
+- **Redemander après une coupure n'écrit plus en double.** La même tâche, la même note ou le même rendez-vous : « Déjà dans tes tâches », avec « Annuler ».
+- **« Chaque mardi » : Cortex dit qu'il n'écrit qu'une seule fois.** Il ne sait pas répéter un rendez-vous ni une tâche ; avant, il ne le disait pas.
+- **« Ajouté : … » dit aussi le lieu et l'heure de fin**, quand tu les as donnés.
+- **Une phrase écrite avant minuit garde son jour.** « Demain » tapé le soir dans une page restée ouverte ne glisse plus d'un jour si tu ajoutes après minuit.
 - **Toujours ton clic** pour un mail vers une adresse nouvelle, inviter quelqu'un, supprimer un événement, ranger tes mails, ton profil. Leurs cartes sont plus courtes : une action, le reste derrière « Plus ».
 - **Un mail ou un document ne peut rien faire écrire** : seul ton message compte. Dans le doute, Cortex montre la carte. Si une date vient d'un mail, il te le dit.
 - **Ajouter au Tricount** (écran Argent, PC et téléphone). Depuis une opération de ta banque ou une dépense, Cortex remplit le tricount, le nom, le montant, la date et le partage comme la dernière fois. Tu lis le résumé, tu cliques, la ligne est dans Tricount. Une ligne qui ressemble est montrée d'abord, et « Annuler » retire celle que tu viens d'ajouter. Rien ne part sans ton clic.

@@ -73,6 +73,7 @@ const aiDirect = CortexDirect.mount($('#aiDirect'), {
   post: (path, body) => api(path, { method: 'POST', body }), say: (e) => CortexErrors.explain(e, { where: 'page' }).message,
   open: (id) => openNote(id, { pin: true }),
   answer: () => (aiState.busy ? null : [...$$('#aiLog .ai-msg.bot .ai-body')].at(-1)?.textContent ?? null),
+  reader: () => { const p = '/api/actions?chat=' + encodeURIComponent(aiState.chatId); return () => api(p); },
   // touched while the answer still ends: said right after it
   async send(text) { const chat = aiState.chatId; while (aiState.busy) await new Promise((r) => setTimeout(r, 60)); if (aiState.chatId === chat) aiAsk(text, { said: true }); },
 });

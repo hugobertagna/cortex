@@ -4,6 +4,7 @@
 (function (root) {
   'use strict';
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const WAITS = [0, 700, 1500, 3000]; // ms between two readings of what became of a click without an answer
   const mins = (hm) => { const [h, m] = String(hm).split(':').map(Number); return h * 60 + m; };
   const hm = (n) => { const x = ((n % 1440) + 1440) % 1440; return `${String(Math.floor(x / 60)).padStart(2, '0')}:${String(x % 60).padStart(2, '0')}`; };
   const field = (label, name, value, type = 'text') => `<label class="c-fld">${label}<input class="c-in" type="${type}" name="${name}" value="${esc(value)}"></label>`;
@@ -23,6 +24,7 @@
 
   /**
    * h: { post(path, body), say(error) -> text, send(text): the user's own answer, open(note id), changed(),
+   * reader(): a function that reads this conversation's { done, undone } again (/api/actions),
    * answer(): the text of the last answer on screen, null while it is being written }
    */
   function mount(box, h) {
@@ -45,6 +47,52 @@
     const tell = (text) => { say.textContent = text; box.hidden = !text && !now.ask && !now.done.length; };
     const shut = (row, focus) => { row.querySelector('form')?.remove(); const b = row.querySelector('[data-dr="edit"]'); b?.setAttribute('aria-expanded', 'false'); if (focus) b?.focus(); shown = ''; draw(); };
 
+    // no clear answer (the network cut, Cortex restarting): what really happened is read again. -> { undone: line } |
+    // { entry } still there | null: Cortex does not say
+    const unclear = (e) => !e.status || e.status >= 500 || e.status === 404;
+    async function look(read, id) {
+      let entry = null;
+      for (const wait of WAITS) {
+        await new Promise((r) => setTimeout(r, wait));
+        const v = await read().catch(() => null);
+        const gone = v?.undone?.find((x) => x.id === id);
+        if (gone) return { undone: gone.line };
+        entry = v?.done?.find((x) => x.id === id) || null;
+        if (entry && !entry.busy) return { entry };
+      }
+      return null;
+    }
+    const drop = (e, line) => {
+      now = { ...now, done: now.done.filter((x) => x.id !== e.id) };
+      shown = ''; done.querySelectorAll('form').forEach((f) => f.remove());
+      tell(line); draw(); h.changed?.();
+    };
+    async function undo(e) {
+      const read = h.reader();
+      try { drop(e, (await h.post('/api/actions/undo', { id: e.id })).line); } catch (err) {
+        if (!unclear(err)) throw err;
+        tell('Pas de réponse. Cortex vérifie…');
+        const mine = () => now.done.some((x) => x.id === e.id) || !now.done.length; // another conversation meanwhile: nothing to say there
+        const r = await look(read, e.id);
+        if (!mine()) return;
+        if (r?.undone) drop(e, r.undone);
+        else tell(r ? `Pas annulé : « ${e.title} » est toujours là. Réessaie.` : `Cortex ne répond pas : impossible de dire si « ${e.title} » est annulé. Regarde avant de recommencer.`);
+      }
+    }
+    // the same for « Modifier » and another day: told as saved only when Cortex says so
+    async function edit(e, body) {
+      const read = h.reader();
+      try { return await h.post('/api/actions/edit', { id: e.id, ...body }); } catch (err) {
+        if (!unclear(err)) throw err;
+        tell('Pas de réponse. Cortex vérifie…');
+        const x = (await look(read, e.id))?.entry;
+        if (!x) throw err;
+        const same = (a) => JSON.stringify([a.line, a.edit, a.days || null]);
+        if (same(x) === same(e)) throw Object.assign(new Error('Pas enregistré : Cortex n\'a pas répondu. Réessaie.'), { status: 409 });
+        return { now: { line: x.line, title: x.title, edit: x.edit, days: x.days || null } };
+      }
+    }
+
     async function run(b, fn) {
       const all = [...box.querySelectorAll('button')];
       all.forEach((x) => { x.disabled = true; });
@@ -53,7 +101,7 @@
     const save = (row) => run(null, async () => {
       const f = row.querySelector('form');
       const on = (n) => f.elements[n];
-      const r = await h.post('/api/actions/edit', { id: row.dataset.drId, title: on('title').value, day: on('day').value, ...(on('allDay') ? { allDay: on('allDay').checked, place: on('place').value, ...(on('allDay').checked ? {} : { start: on('start').value, end: on('end').value }) } : {}) });
+      const r = await edit(now.done.find((e) => e.id === row.dataset.drId), { title: on('title').value, day: on('day').value, ...(on('allDay') ? { allDay: on('allDay').checked, place: on('place').value, ...(on('allDay').checked ? {} : { start: on('start').value, end: on('end').value }) } : {}) });
       f.remove(); shown = '';
       now = { ...now, done: now.done.map((e) => (e.id === row.dataset.drId ? { ...e, ...r.now, edited: true } : e)) };
       tell(''); draw(); h.changed?.();
@@ -70,7 +118,7 @@
       if (what === 'open') h.open(e.note);
       else if (what === 'day') run(b, async () => {
         const { day } = b.dataset;
-        const r = await h.post('/api/actions/edit', { id: e.id, ...(day ? { day } : { keep: true }) });
+        const r = await edit(e, day ? { day } : { keep: true });
         now = { ...now, done: now.done.map((x) => (x.id === e.id ? { ...x, ...r.now, ...(day ? { edited: true } : {}) } : x)) };
         done.querySelectorAll('form').forEach((f) => f.remove());
         shown = ''; tell(''); draw(); h.changed?.();
@@ -88,12 +136,7 @@
           if (i.target.name === 'allDay') f.querySelector('.dr-hours').hidden = i.target.checked;
           if (i.target.name === 'start' && i.target.value) { f.elements.end.value = hm(mins(f.elements.end.value) + mins(i.target.value) - mins(from)); from = i.target.value; } // it keeps its length
         });
-      } else if (what === 'undo') run(b, async () => {
-        const r = await h.post('/api/actions/undo', { id: e.id });
-        now = { ...now, done: now.done.filter((x) => x.id !== e.id) };
-        shown = ''; done.querySelectorAll('form').forEach((f) => f.remove());
-        tell(r.line); draw(); h.changed?.();
-      });
+      } else if (what === 'undo') run(b, () => undo(e));
     });
     box.addEventListener('submit', (ev) => { ev.preventDefault(); save(ev.target.closest('[data-dr-id]')); });
     box.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && ev.target.closest('form')) { ev.stopPropagation(); shut(ev.target.closest('[data-dr-id]'), true); } });
