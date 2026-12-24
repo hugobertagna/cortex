@@ -517,8 +517,9 @@
     const sig = JSON.stringify([st.data?.writable, st.data?.subjects, (st.data?.projects || []).map((p) => p.name)]);
     if (!st.data || (sig === ctx.sig && Date.now() - ctx.at < 3e5)) return;
     ctx = { at: Date.now(), sig };
-    const c = await window.CortexAddParse.context((p) => (p.startsWith('/api/dashboard') ? Promise.resolve(st.data) : api(p))).catch(() => null);
-    if (c) addBox.context(c); else ctx.at = 0;
+    const asked = window.CortexAddParse.context((p) => (p.startsWith('/api/dashboard') ? Promise.resolve(st.data) : api(p))).catch(() => null);
+    addBox.context(asked);
+    if (!await asked) ctx.at = 0;
   }
 
   // ---------- what was just added: the card under the box (public/added.js), and its line highlighted ----------

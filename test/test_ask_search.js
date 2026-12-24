@@ -26,6 +26,7 @@ const { loadItems, dataDir } = lib('items');
   assert.deepStrictEqual(span('le mail de Paul la semaine dernière'), ['2026-12-07', '2026-12-13']);
   assert.deepStrictEqual(span('l\'avis de janvier'), ['2026-01-01', '2026-01-31']);
   assert.deepStrictEqual(span('le véto avant Noël'), [null, '2026-12-23']);
+  assert.deepStrictEqual(span('mon avis d\'avant celui du 4 juillet'), [null, '2026-07-03']);
   assert.strictEqual(when('mais non', now), null);
   assert.strictEqual(when('la recette du gâteau', now), null);
 
@@ -71,6 +72,19 @@ const { loadItems, dataDir } = lib('items');
   const box = /Résiliation prise en compte/;
   assert.ok(!real(await ask(v, 'c\'est quoi déjà pour le modem', { now })).slice(0, 3).some((x) => box.test(x.id)));
   assert.ok(real(await ask(v, 'c\'est quoi déjà pour le modem', { words: ['box', 'routeur'], now })).slice(0, 3).some((x) => box.test(x.id)));
+
+  // ---------- a conversation goes on: the whole question said again, or an incomplete one refused ----------
+  const lost = [];
+  for (const f of set.follows) {
+    const r = real(await ask(v, f.query, { words: f.words, now })).slice(0, 3).find((x) => f.src.test(x.id));
+    if (!r || !f.facts.every((x) => x.test(r.text))) lost.push(f.id);
+  }
+  assert.deepStrictEqual(lost, []);
+  for (const t of ['et l\'autre ?', 'et celui d\'avant ?', 'et le prochain ?', 'et pour elle ?']) {
+    const r = await ask(v, t, { now });
+    assert.ok(r.length === 1 && r[0].kind === 'nothing' && /incomplète/.test(r[0].note), t);
+  }
+  assert.ok(real(await ask(v, 'mes derniers mails', { now })).length, 'the latest ones, still');
 
   // ---------- nothing: said, with what was looked at ----------
   const [none] = await ask(v, 'c\'est quoi le code de mon casier à la piscine', { words: ['vestiaire', 'cadenas'], now });
@@ -179,11 +193,18 @@ const { loadItems, dataDir } = lib('items');
   assert.strictEqual(licorne[0].kind, 'nothing');
   assert.ok(licorne.length <= 7, 'a few that look like it, not sixteen');
   assert.notStrictEqual((await ask(big, 'la recette du gratin de licorne', { now, semantic: { near: async () => (await cooking.near()).slice(0, 1) } }))[0].kind, 'nothing', 'one that stands out by its meaning answers');
+  // every word known, never together: the word that says the most is missing from all the recipes
+  const put = (i, subject, text) => { const it = lib('items').mailItem({ uid: 900000 + i, date: new Date(now - i * 864e5).toISOString(), subject, text, from: { name: 'Cuisine Facile', address: 'n@cuisine.example' } }, { id: 'g1', label: 'Gmail' }); big.items.set(it.id, it); };
+  for (let i = 0; i < 8; i++) put(i, 'Nos idées', 'La recette du gratin de courge, simple et rapide. Une autre recette : la soupe au fromage.');
+  put(20, 'Déguisements', 'Le costume de licorne est en solde.');
+  big._ver++;
+  for (const words of [[], ['semaine']]) assert.strictEqual((await ask(big, 'la recette du gratin de licorne', { words, now }))[0].kind, 'nothing', words.join());
+  assert.notStrictEqual((await ask(big, 'la recette du gratin de courge', { now }))[0].kind, 'nothing');
   // Google slow: the rest answers without it, sooner when the answer is already there
   const times = {};
   const t5 = performance.now();
   const without = await ask(v, 'garage mort vent', { now, times, drive: () => new Promise(() => {}) });
-  assert.ok(performance.now() - t5 < 1400 && real(without).length && without.some((x) => x.kind === 'drive' && !x.id), Math.round(performance.now() - t5) + ' ms');
+  assert.ok(performance.now() - t5 < 1200 && real(without).length && without.some((x) => x.kind === 'drive' && !x.id), Math.round(performance.now() - t5) + ' ms');
   assert.ok(times.total >= times.words && times.read >= 0 && times.google === undefined, JSON.stringify(times));
   console.log('ask-search tests OK');
 })().catch((e) => { console.error(e); process.exit(1); });

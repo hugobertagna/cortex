@@ -388,7 +388,8 @@ Ajoute ici, à chaque release, les vérifications à la main des nouveautés (ch
     - Siri « Parle à Cortex » : « Touche la bulle pour commencer » si l'iPhone l'exige, puis la réponse s'entend ;
   - **qui m'écoute** (vrai iPhone, dans Safari PUIS depuis l'écran d'accueil : les deux se comportent autrement ; noter la version d'iOS) :
     - première ouverture : « Apple écoute » en haut ; dire une phrase, la réponse est lue, puis redire une phrase sans rien toucher, cinq tours de suite : chaque phrase est entendue ;
-    - si une écoute reste muette : en 6 secondes environ, « Répète, je t'écoute. », puis « Cortex écoute », et la phrase répétée est comprise ; à l'ouverture suivante, soit une courte phrase est dite avant l'écoute d'Apple, soit Cortex écoute : jamais une bulle qui attend pour rien ;
+    - se taire 10 secondes, puis parler : l'écran reste sur « Je t'écoute… », « Apple écoute », et la phrase est comprise ; se taire 20 secondes : « Touche pour parler », sans erreur ; toucher la bulle sans parler : il réécoute ;
+    - si Apple reste muette alors que tu parles : toucher la bulle, redire, toucher encore : « Répète, je t'écoute. », « Cortex écoute », et la phrase est comprise ; la suivante revient à « Apple écoute » ;
     - Réglages de l'iPhone → Siri et Dictée coupés : le mode vocal marche quand même, par l'oreille de Cortex ; micro refusé : c'est dit, un toucher réessaie ;
     - verrouiller pendant qu'Apple écoute, attendre une minute, déverrouiller : il réécoute, sans point orange entre-temps ;
     - en voiture, fenêtres fermées puis Bluetooth : comparer Apple et Cortex sur les mêmes trois phrases ;

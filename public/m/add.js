@@ -108,9 +108,10 @@ let addRead = 0;
 async function addLearn() {
   if (Date.now() - addRead < 60e3) return;
   addRead = Date.now();
-  const ctx = await window.CortexAddParse.context((p) => getJson(p, { headers: { 'X-Cortex': '1' } }));
+  const asked = window.CortexAddParse.context((p) => getJson(p, { headers: { 'X-Cortex': '1' } }));
+  adder.context(asked);
+  const ctx = await asked;
   if (ctx.canEvent === null) addRead = 0; // pas de réponse : redemandé la prochaine fois
-  adder.context(ctx);
 }
 function addOpen({ text = null, kind = null, mail = null } = {}) {
   added.close();

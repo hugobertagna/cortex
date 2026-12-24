@@ -69,6 +69,21 @@ Rien de tout cela n'est dans le dépôt.
 ## L'écoute d'Apple
 
 Elle passe d'abord, mais elle a un défaut ouvert chez WebKit ([321436](https://bugs.webkit.org/show_bug.cgi?id=321436)) : sur iOS 26.6 et 27,
-après un son lu ou une écoute coupée, elle dit écouter et n'entend rien, sans erreur. Cortex attend 6 secondes, passe à sa
-propre oreille et le retient pour ce téléphone. D'après ce signalement, une courte phrase dite par la voix du téléphone juste
-avant l'écoute évite souvent le défaut : c'est essayé avant d'abandonner Apple pour la journée. Jamais vérifié ici sur un vrai iPhone.
+après un son lu ou une écoute coupée, elle dit écouter et n'entend rien, sans erreur.
+
+Premier essai sur un vrai iPhone (24 décembre 2026) : Apple comprend bien, mais Cortex la remplaçait trop vite. Six secondes de
+silence passaient pour de la surdité. Un silence n'est donc plus une panne : Apple est relancée après une courte pause, 20 secondes
+en tout. Cortex ne prend une phrase que sur deux preuves de suite, et la suivante revient à Apple.
+
+Ce que Safari dit vraiment (code de WebKit lu ce jour-là, `Source/WebCore/Modules/speech`) :
+
+- `soundstart` existe mais n'est jamais envoyé ;
+- `speechstart` part avec le premier mot reconnu, pas avec le premier son ;
+- une Apple sourde n'envoie que `start` et `audiostart`, comme pendant un silence.
+
+Sans toucher, une page ne peut donc pas distinguer une Apple sourde d'un silence. Ce qui le prouve : deux touchers « j'ai fini »
+sans un mot reconnu.
+
+Encore des hypothèses, à voir sur l'iPhone : qu'Apple finisse seule sur un silence, et qu'elle réécoute bien sans toucher après une
+pause d'une demi-seconde. D'après le signalement, une courte phrase dite par la voix du téléphone juste avant l'écoute évite souvent
+le défaut : c'est fait après deux phrases perdues de suite.
