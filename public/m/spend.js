@@ -18,6 +18,7 @@ function pendGo(key) { pend.pick = key; pendDraw(); pend.piles.spend.go(key); }
 function pendEmpty() {
   const { spend, rest } = pendItems();
   if (pend.ready && pend.kind === 'spend' && !pendLots().known()) return '<div class="c-void"><p>Lecture…</p></div>';
+  if (pend.kind === 'spend' && !pend.from && pend.data.tri?.later?.asks) return `<div class="c-void">${CortexIcons.icon('check')}<b>Plus de carte</b><p>Il reste ta part, au-dessus.</p></div>`;
   if (pend.kind === 'spend' && !pend.from && pendLots().count()) return `<div class="c-void">${CortexIcons.icon('check')}<b>Plus de question</b><p>Le reste est rangé en lots, au-dessus : un toucher par lot.</p></div>`;
   const left = Object.keys(PEND_KINDS).filter((k) => k !== pend.kind && (k === 'spend' ? spend : rest.filter((x) => x.group === k)).length);
   if (!pend.ready) return '<div class="c-void"><p>Lecture…</p></div>';
@@ -71,7 +72,7 @@ function pendPiles() {
 }
 function pendDraw() {
   const { src, spend, rest } = pendItems();
-  const n = (k) => (k === 'spend' ? spend.length + pendLots().asks() : rest.filter((x) => x.group === k).length);
+  const n = (k) => (k === 'spend' ? spend.length + pendLots().asks() + (src.tri?.later?.asks || 0) : rest.filter((x) => x.group === k).length);
   const kinds = Object.keys(PEND_KINDS).filter((k) => n(k) || (k === 'spend' && pendLots().count()));
   // la sorte à l'écran reste, même vide : ce qu'on vient d'y faire est dit là, et s'annule là
   if (!pend.kind || (!kinds.includes(pend.kind) && !pend.touched)) pend.kind = kinds[0] || 'spend';
@@ -87,6 +88,8 @@ function pendDraw() {
   pendBox.classList.toggle('from-ac', pend.from); // ouverte depuis « Mon compte » : la carte, sans le reste
   $('#pendTitle').textContent = !pend.from ? 'À valider' : pend.others ? 'Tricount et mails' : 'Mon compte';
   $('#spPile').hidden = pend.kind !== 'spend';
+  for (const s of ['#pendPart', '#pendWaits']) $(s).hidden = pend.kind !== 'spend' || Boolean(pend.from);
+  window.CortexTricountPart.set(pend.data.tri);
   $('#pendLots').hidden = pend.kind !== 'spend' || Boolean(pend.from) || !src.mails;
   // « N opérations déjà là », les achats qui attendent leur débit ou que la banque n'a pas : sous la carte
   const low = pend.kind === 'spend' ? window.CortexBankCards.lowHtml(src, $('#pendLow')) : '';
@@ -127,6 +130,8 @@ async function pendRead(again) { // again === true : « Réessayer »
 function pendAgain() { acEvent({ type: 'spending' }); return pendLoad(); }
 // « Trier tout seul ce qui est sûr » (public/auto-sort.js) : en haut des cartes, et dans Réglages (public/m/settings.js)
 const autoSortHost = { get: (p) => getJson(p, { headers: { 'X-Cortex': '1' } }), post, say: (e) => said(e).message, toast };
+window.CortexTricountPart.lost($('#pendPart'), autoSortHost); // une part réglée sans virement, comptée nulle part
+window.CortexTricountPart.waits($('#pendWaits')); // et, sous les cartes, ce qui attend son remboursement
 function autoSortShow(box, opts) {
   if (box.firstChild) window.CortexAutoSort.load(autoSortHost); else window.CortexAutoSort.mount(box, autoSortHost, opts);
 }

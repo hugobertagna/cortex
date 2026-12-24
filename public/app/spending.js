@@ -128,6 +128,7 @@ function spendEmpty() {
   if (d.error || triState.data?.error || bankState.data?.error) return box('Rien à montrer pour l\'instant', 'La liste ne se lit pas : la raison est à gauche.', '<button type="button" class="c-b" data-sp-do="retry">Réessayer</button>');
   if (!spendKnown()) return box('Dépenses', 'Lecture de tes dépenses…', '');
   if (spendLots().count() && !spendAsks().length) return box('Plus de question', 'Le reste est rangé en lots, à gauche : un clic par lot.', '');
+  if (triState.data?.later?.asks) return box('Plus de carte', 'Il reste ta part, à gauche.', '');
   const left = spendAsks().length;
   if (left) return box('Rien de plus ici', `Il reste ${left > 1 ? `${left} réponses` : 'une réponse'} à donner ailleurs.`, '<button type="button" class="c-b main" data-sp-tab-go="all">Tout voir</button>');
   return box('C\'est fini', bankState.data?.connected ? 'Plus rien à ranger. Les prochaines opérations de ta banque arrivent ici.' : 'Plus rien à ranger. Cortex relit tes mails tout seul.', `<button type="button" class="c-b main" data-sp-do="add">${icon('plus')}Ajouter une dépense</button>`);
@@ -246,7 +247,7 @@ function drawSpendList() {
       const n = rows.filter((x) => x.group === group && !x.line).length; // les lignes d'ici
       html += `<span class="c-sec sp-sec" role="heading" aria-level="3">${GROUPS[group]}${n ? ` <span class="c-num">${n}</span>` : ''}</span>`;
     }
-    html += `<button type="button" class="c-ln${it.line ? ' done' : ''}" data-k="${esc(it.key)}"${it.line ? ' aria-disabled="true"' : ''}><span class="w">${it.line ? icon('check') : esc(spDay(it.date))}</span><span class="t">${esc(it.name)}${it.line ? `<small>${esc(it.line)}</small>` : it.key[0] === 't' ? '<small>Tricount</small>' : ''}</span><span class="sp-amt">${it.amount == null ? '' : `${it.group === 'income' ? '+' : ''}${esc(euro(it.amount))}`}</span></button>`;
+    html += `<button type="button" class="c-ln${it.line ? ' done' : ''}" data-k="${esc(it.key)}"${it.line ? ' aria-disabled="true"' : ''}><span class="w">${it.line ? icon('check') : esc(spDay(it.date))}</span><span class="t">${esc(it.name)}${it.line ? `<small>${esc(it.line)}</small>` : it.key[0] === 't' ? `<small>Tricount${it.card?.title ? ` « ${esc(it.card.title)} »` : ''}</small>` : ''}</span><span class="sp-amt">${it.amount == null ? '' : `${it.group === 'income' ? '+' : ''}${esc(euro(it.amount))}`}</span></button>`;
   }
   const older = (spendState.data?.older || 0) + (triState.data?.older || 0);
   const ignored = [...(spendOn() ? spendState.data.ignored || [] : []), ...(triState.data?.ignored || [])].sort((a, b) => b.at - a.at); // celles de la banque sont sur leur ligne

@@ -29,7 +29,7 @@ async function cards() {
     if (!client.status().connected) await client.connect({ url: app.url, key: WRITE });
     const tricount = new Tricount({ dir, base: tri.base, now });
     const spending = new Spending({ items: new Map() }, { dir, client, now });
-    return { dir, tricount, spending, cards: new TricountCards({ dir, tricount, spending, client, now }) };
+    return { dir, tricount, spending, cards: new TricountCards({ dir, settings: () => ({ tricountPart: { when: 'now' } }), /* sa part tout de suite ; d'office : test_part_tricount */ tricount, spending, client, now }) };
   };
   let a = await open('cartes-a');
   const { id } = await a.tricount.add(URL_OK, { click: true });
@@ -200,6 +200,7 @@ async function onScreen() {
   const vaultDir = fs.mkdtempSync(path.join(scratch, 'tricount-ecran-'));
   fs.writeFileSync(path.join(vaultDir, 'Note.md'), '# Note\n');
   const srv = await require(repo + '/server').startServer({ vaultDir, port: 0, log: () => {} });
+  srv.accounts._setSetting('tricountPart', { when: 'now' }); // sa part tout de suite ; d'office : test_tricount_part_page
   const errors = [];
   try {
     const ctx = await chrome.newContext({ viewport: { width: 1300, height: 900 } });

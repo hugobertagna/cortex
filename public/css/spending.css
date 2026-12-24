@@ -27,7 +27,7 @@
 /* la carte d'une dépense (public/spending-view.js) ; les champs servent aussi à « Ajouter une dépense » (public/spend-add.js) */
 .sp-card, .pv-card { display: grid; gap: 14px; margin: 0; min-width: 0; } .sp-card > *, .pv-card > * { min-width: 0; }
 .sp-head, .pv-head { display: flex; align-items: flex-start; gap: 8px; } :is(.sp-head, .pv-head) .c-b { flex: none; min-height: 32px; }
-.sp-name, .pv-name { font-size: 17px; line-height: 1.3; font-weight: 650; } .sp-from, .pv-sub, .pv-why { color: var(--muted); font-size: 13.5px; }
+.sp-name, .pv-name { font-size: 17px; line-height: 1.3; font-weight: 650; } .sp-from, .pv-sub, .pv-why { color: var(--muted); font-size: 13.5px; } .sp-from.sp-tri { color: var(--fg); font-weight: 600; } /* quel Tricount */
 .sp-sum { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; } .sp-part { color: var(--fg2); } button.c-amount { padding: 0; border: 0; background: none; color: inherit; cursor: pointer; border-radius: var(--r-in); }
 :is(.sp-sum, .sp-grid, .sp-grid [data-f], .sp-share, .pv-edit)[hidden] { display: none; }
 .sp-card [data-pile-say]:empty, .pv-card [data-pile-say]:empty, .sp-card .sp-bud:empty { display: none; }
@@ -104,3 +104,6 @@
 .pm-pair { display: grid; gap: 4px; font-size: 14.5px; } .pm-pair small { color: var(--fg2); font-size: 13px; } .pm-l { display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: 4px; align-items: baseline; }
 .pm-gone { font-weight: 600; } .pm-row :is(.pm-where, .pm-lost, .pm-why) { padding-left: 52px; } .pm-pair .pm-why { color: var(--fg); font-weight: 550; } .pm-why:empty { display: none; }
 .pm-report summary { cursor: pointer; min-height: 32px; line-height: 32px; } .pm-report .c-row { display: flex; flex-wrap: wrap; gap: 8px; } .sb-report ul.pm-gones { list-style: none; padding: 0; } .pm-gones li { display: flex; align-items: center; gap: 8px; }
+/* « Quand un ami paie, ma part compte » (public/tricount-part.js) */
+.tp-lost p { margin: 4px 0 0; } .tp-lost .c-row { flex-wrap: wrap; margin-top: 10px; } .tp-lost .c-b:not(.main, .text) { background: var(--st-tile); } .tp-form { display: grid; gap: 10px; margin-top: 10px; } .tp-form .c-row { margin-top: 0; } .tp-msg:empty { display: none; }
+.tp-waits summary { line-height: 1.35; padding: 7px 0; } .tp-waits .sp-ign { padding: 4px 0; overflow-wrap: anywhere; } .tp-waits small { display: block; color: var(--fg2); font-size: 12.5px; } .tp-pick .as-row { padding: 6px 0; align-items: flex-start; }

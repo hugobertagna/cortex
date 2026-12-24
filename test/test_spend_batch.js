@@ -77,7 +77,7 @@ async function batches() {
       if (!client.status().connected) await client.connect({ url: app.url, key: WRITE });
       w.s = new Spending({ items: new Map(mails.map((m) => [m.id, m])) }, { dir, client, own: () => new Set(['moi@x.fr']), now: () => Date.now() + w.t });
       const list = { id: 'T1', title: 'Annecy', me: 'moi', members: [{ uuid: 'moi', name: 'Moi' }, { uuid: 'paul', name: 'Paul' }] };
-      w.tri = new TricountCards({ dir, spending: w.s, client, tricount: { status: () => ({ lists: [list] }), entries: () => tri } });
+      w.tri = new TricountCards({ dir, settings: () => ({ tricountPart: { when: 'now' } }), /* sa part tout de suite ; d'office : test_part_tricount */ spending: w.s, client, tricount: { status: () => ({ lists: [list] }), entries: () => tri } });
       w.b = new SpendBatch({ dir, spending: w.s, tricountCards: w.tri, gapMs: 5, onChange: (e) => w.events.push(e) });
       app.db.seen = [];
     };

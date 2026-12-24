@@ -127,7 +127,7 @@
     const sum = `<div class="sp-sum"${card.amount == null ? ' hidden' : ''}>${bank || card.noForm ? `<span class="c-amount">${card.income ? '+' : ''}${esc(euro(card.amount))}</span>` : `<button type="button" class="c-amount" data-sp-open="amount" aria-expanded="${amountOpen}" title="Corriger le montant">${esc(euro(card.amount))}</button>`}<span class="sp-part" data-sp-part>${card.owed ? 'ta part' : partText(f)}</span></div>`;
     const from = bank ? esc(bank.memo) : facts;
     const see = card.mails.length && !bank ? `<button type="button" class="c-b text" data-note="${esc(card.mails[0])}">Voir le mail</button>` : '';
-    const head = `<div class="sp-head">${sum}<div class="c-grow"><b class="sp-name">${esc(card.merchant)}</b>${from ? `<div class="sp-from">${from}</div>` : ''}<div class="sp-day"><span data-sp-day>${bank ? esc(Bank.whenText(card)) : dayText(card.date)}</span>${see}</div></div></div>`;
+    const head = `<div class="sp-head">${sum}<div class="c-grow"><b class="sp-name">${esc(card.merchant)}</b>${from ? `<div class="sp-from${card.title ? ' sp-tri' : ''}">${from}</div>` : ''}<div class="sp-day"><span data-sp-day>${bank ? esc(Bank.whenText(card)) : dayText(card.date)}</span>${see}</div></div></div>`;
     const open = `<form class="sp-card" data-sp="${esc(card.key)}"${card.from ? ` data-sp-from="${esc(card.from)}"` : ''}${card.owed ? ' data-sp-owed="1"' : ''}${card.income ? ' data-sp-income="1"' : ''}${card.hint ? ` data-hint="${esc(card.hint.id)}"${card.hint.sure === false ? ' data-hint-ask="1"' : ''}${card.hint.out && card.decide === 'part' ? ' data-hint-out="1"' : ''}` : ''} autocomplete="off">`;
     if (card.noForm) { // rien à ajouter : dit, et retiré au clic
       return `${open}<h3 class="sp-q">Rien à ajouter</h3>${head}${sayBox(esc(card.alert))}<div class="sp-acts"><span class="c-grow"></span><button type="button" class="c-b main" data-skip>Ignorer</button></div></form>`;
@@ -332,7 +332,7 @@
     if (c.whole) {
       const { amount, share, date } = c.whole;
       return `<div class="sp-card sp-change"><div class="sp-head"><div class="c-grow"><b class="sp-name">${esc(c.desc)}</b><div class="sp-from">Le ${dayFr(date)}, Tricount « ${esc(c.title)} »</div></div></div>${sayBox(`<b>Comptée au prix entier.</b> Mes Dépenses compte ${esc(euro(amount))}. Ta part dans Tricount : ${esc(euro(share))}.`)}
-      <p class="sp-when">Corriger garde le montant et met ta part à ${esc(euro(share))}.</p><div data-pile-say></div><div class="sp-acts"><button type="button" class="c-b text" data-pile-act="whole">Laisser</button><span class="c-grow"></span><button type="button" class="c-b main" data-main data-sp-whole="${esc(c.key)}">Corriger ma part</button></div></div>`;
+      <p class="sp-when">Corriger garde le montant et met ta part à ${esc(euro(share))}.${c.whole.then ? ` Ce prix entier compte aussi tes parts payées par tes amis : Cortex te proposera d'ajouter ${esc(euro(c.whole.then))} juste après.` : ''}</p><div data-pile-say></div><div class="sp-acts"><button type="button" class="c-b text" data-pile-act="whole">Laisser</button><span class="c-grow"></span><button type="button" class="c-b main" data-main data-sp-whole="${esc(c.key)}">Corriger ma part</button></div></div>`;
     }
     const say = (s) => `${euro0(s.amount, s.currency)}${s.share !== s.amount ? ` (ta part ${euro0(s.share, s.currency)})` : ''} le ${dayFr(s.date)}`;
     const text = !c.now ? `<b>Supprimée de Tricount.</b> Elle est toujours dans Mes Dépenses (${esc(say(c.was))}).`
@@ -431,7 +431,7 @@
       tried = 'main';
       if (it.change?.whole) {
         try { await tell(() => h.post('/api/tricount/share', { key: it.change.key, rev: it.change.whole.rev })); } catch (e) { h.reload?.(); throw e; }
-        return done(it, `ta part est maintenant de ${euro(it.change.whole.share)}`, 'Corrigée');
+        return done(it, `ta part est maintenant de ${euro(it.change.whole.share)}${it.change.whole.then ? `. Il reste ${euro(it.change.whole.then)} à ajouter, en haut` : ''}`, 'Corrigée');
       }
       if (it.change) {
         await tell(() => h.post('/api/tricount/seen', { key: it.change.key }));

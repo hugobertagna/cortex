@@ -31,7 +31,7 @@ const line = (uuid, desc, amount, date, shares, o = {}) => ({ uuid, desc, amount
 const REFUNDS = { id: 'rr', name: 'Remboursements reçus', icon: '', color: '#888', budget: null };
 
 let n = 0;
-async function world({ ops, entries = [], expenses = [], refunds = true, written = {}, shops = [] }) {
+async function world({ ops, entries = [], expenses = [], refunds = true, written = {}, shops = [], part = { when: 'now' } }) {
   const app = await fakeApp();
   if (refunds) app.db.categories.push({ ...REFUNDS });
   app.db.expenses = expenses;
@@ -44,7 +44,8 @@ async function world({ ops, entries = [], expenses = [], refunds = true, written
   const tricount = { status: () => ({ lists: lists.map(({ entries: e, ...l }) => ({ ...l, count: e.length })) }), entries: (id) => lists.find((l) => l.id === id).entries, refreshDue: async () => {} };
   const now = () => Date.parse('2026-12-23T10:00:00');
   const spending = new Spending({ items: new Map() }, { dir, client, now });
-  const cards = new TricountCards({ dir, tricount, spending, client, now });
+  const kept = part ? { tricountPart: part } : {};
+  const cards = new TricountCards({ dir, tricount, spending, client, now, settings: () => kept, setSetting: (k, v) => { kept[k] = v; } });
   const box = new BankBox({ dir, bank, spending, client, now });
   const G = new Groups({ dir, tricount, tricountCards: cards, spending, client, bank, bankBox: box, now });
   G.written = async () => written;
@@ -52,6 +53,7 @@ async function world({ ops, entries = [], expenses = [], refunds = true, written
   box.joinGroup = (id, o, how) => G.accept(id, o, how);
   box.leaveGroup = (o, did) => G.release(o, did);
   cards.paidParts = () => G.paidParts();
+  cards.unseenBacks = () => G.unseenBacks();
   const read = () => { G.soon = null; return box.list({ fresh: true, all: true }); };
   const card = async (ref) => { const l = await read(); return [...l.cards, ...l.likely, ...l.income].find((c) => c.key === ref); };
   return { app, box, G, cards, spending, dir, now, money: new Money({ client, spending, now }), read, card, lists, close: () => app.server.close() };
@@ -349,7 +351,7 @@ async function payback() {
   let t = await w.cards.list({ fresh: true, all: true });
   let p = t.apart.find((x) => x.key === 'T1:p');
   assert(p && !t.cards.some((x) => x.key === 'T1:p'), JSON.stringify(t.cards));
-  assert.match(p.alert, /Ton virement à Ana .*le 23 décembre, est déjà dans tes dépenses/);
+  assert.match(p.alert, /Ton remboursement à Ana .*le 23 décembre, est déjà dans tes dépenses/);
   assert.match(View.cardHtml(p, { categories: [], events: [], spent: {} }), /class="c-b main" data-skip>Ignorer/);
   w.close();
 
@@ -381,8 +383,8 @@ async function payback() {
   c = await w.card('v');
   eq(say(c), ['ask', false, 'part']);
   h = html(c);
-  assert.match(h, /Peut-être noté dans Tricount « La coloc », le 23 décembre : tu rembourses Ana \?/);
-  assert(/data-bk-who[^>]*>Oui, c'est bien Ana</.test(h), h);
+  assert.match(h, /Noté dans Tricount « La coloc », le 23 décembre : c'est ce remboursement à Ana \?/);
+  assert(/data-bk-who>Oui, c'est bien Ana</.test(h) && /data-bk-who="no">Non</.test(h), h);
   eq(btn(h).map((b) => b[1]), [false, false]);
   await w.box.ignore('v', 'settled');
   eq([w.G.state.ties.yes, (await queue(w)).includes('T1:r')], [{}, true], 'laisser le virement ne dit pas que c\'est elle');
@@ -422,6 +424,305 @@ async function payback() {
   w = await start({ entries: [pizza] });
   c = await w.card('v');
   eq([c.hint?.out ?? null, /Tu l'ajoutes à tes dépenses/.test(html(c))], [null, true]);
+  w.close();
+}
+
+// ---------- « ma part compte quand je rembourse », d'office : plus aucune question, son virement compte, et ce qui se règle sans virement est dit ----------
+async function later() {
+  const TO_ANA = 'VIREMENT A ANA DURAND REMBOURSEMENT TRICOUNT';
+  const back = (uuid, amount, date, to = 'u0') => line(uuid, 'Remboursement', amount, date, { [to]: amount }, { kind: 'refund', coherent: false });
+  const owed = (uuid, desc, mine, date, payer = 'u0', o = {}) => line(uuid, desc, mine * 2, date, { moi: mine, [payer]: mine }, { payer, ...o });
+  const same = (key, id) => ({ [key]: { status: 'same', at: 1, remoteId: id, desc: 'x', snap: null } });
+  const pizza = owed('p', 'Pizza', 6, '2026-12-18', 'u0', { category: 'FOOD_AND_DRINK' });
+  const taxi = owed('q', 'Taxi', 4, '2026-12-20', 'u0', { category: 'TRANSPORT' });
+  const entries = [pizza, taxi, back('r', 10, '2026-12-23')];
+  const ops = [op('v', TO_ANA, -10, '2026-12-23')];
+  const SINCE = { when: 'back', since: '2026-12-01' };
+  const list = async (w) => { w.G.soon = null; const t = await w.cards.list({ fresh: true, all: true }); return { ...t, keys: [...t.cards, ...t.likely, ...t.apart].map((c) => c.key).sort() }; };
+  const lost = async (w) => (await list(w)).later.lost;
+  const add = { desc: 'Ma part', date: '2026-12-21', category: 'Transport' };
+
+  // d'office, sans aucun réglage gardé : rien à demander, tout reste à lire, rien n'est marqué ni envoyé
+  let w = await world({ ops, entries: [...entries, line('s', 'Rendu', 5, '2026-12-19', { moi: 5 }, { kind: 'refund', payer: 'u0', coherent: false })], part: null });
+  let t = await list(w);
+  eq([t.keys, t.part, t.older, w.cards.marks, w.app.db.expenses.length], [[], 'back', 0, {}, 0]);
+  eq([t.later.count, t.later.amount, t.later.lost, t.later.rows.map((x) => [x.name, x.amount, x.by, x.to, x.refund])], [2, 10, [], [['Remboursement', 10, undefined, 'Ana', true], ['Taxi', 4, 'Ana', undefined, false], ['Rendu', 5, 'Ana', undefined, true], ['Pizza', 6, 'Ana', undefined, false]]]);
+  eq(w.cards.part().since, '2026-12-23', 'compte à partir de ce jour');
+  w.close();
+
+  // son virement est proposé une fois, avec la catégorie de ce qu'il règle ; « tout de suite » rend les cartes et leur texte
+  w = await world({ ops, entries, part: null });
+  let c = await w.card('v');
+  eq([c.hint.out.advice, c.hint.sure, c.category, c.guessed, c.categoryWhy], ['add', true, 'Alimentation', true, 'il règle surtout « Pizza »']);
+  assert.match(html(c), /Tu comptes ta part quand tu rembourses/);
+  assert.throws(() => w.cards.setPart('jamais'), /illisible/);
+  w.cards.setPart('now');
+  t = await list(w);
+  eq([t.keys, t.part, t.later, (await w.card('v')).hint.out.advice], [['T1:p', 'T1:q', 'T1:r'], 'now', null, 'ask']);
+  assert.match(t.cards[0].alert, /comptée maintenant/);
+  // le virement ajouté, puis il change d'avis : ses parts ne reviennent pas comme de nouvelles dépenses
+  w.cards.setPart('back');
+  c = await w.card('v');
+  await w.box.send('v', { ...c, hint: c.hint.id });
+  eq([w.app.db.expenses.length, w.app.db.expenses[0].category, await w.card('v')], [1, 'Alimentation', undefined]);
+  w.cards.setPart('now');
+  eq([w.app.db.expenses.length, (await list(w)).keys], [1, []]);
+  w.close();
+
+  // une part déjà ajoutée avant, puis remboursée : son virement ne se propose pas comme une dépense de plus
+  const spent = (id, desc, v, day) => spend(id, desc, v, day);
+  w = await world({ ops, entries, part: SINCE, expenses: [spent('E1', 'Pizza', 6, '2026-12-18'), spent('E2', 'Taxi', 4, '2026-12-20')] });
+  Object.assign(w.cards.marks, same('T1:p', 'E1'), same('T1:q', 'E2'));
+  eq([(await w.card('v')).hint.out.advice, await lost(w)], ['counted', []]);
+  w.close();
+  // une seule des deux : une question, jamais « Ajouter » d'avance
+  w = await world({ ops, entries, part: SINCE, expenses: [spent('E1', 'Pizza', 6, '2026-12-18')] });
+  Object.assign(w.cards.marks, same('T1:p', 'E1'));
+  eq((await w.card('v')).hint.out.advice, 'ask');
+  w.close();
+
+  // compensée sans virement : il a payé les courses pour Ana. Comptée nulle part, donc dite, et ajoutée d'un clic
+  const netted = [pizza, taxi, line('k', 'Courses', 20, '2026-12-21', half(20))];
+  w = await world({ ops: [], entries: netted, part: SINCE });
+  eq(await lost(w), [{ id: 'T1', title: 'La coloc', amount: 10, date: '2026-12-21', desc: 'Ma part, La coloc', category: 'Alimentation', unsure: false }]);
+  await assert.rejects(w.cards.lost('T1', 3, add), /a changé/);
+  await assert.rejects(w.cards.lost('T2', 10, add), /a changé/);
+  await w.cards.lost('T1', 10, { ...add, amount: '999', noDebit: false });
+  let [e] = w.app.db.expenses;
+  eq([w.app.db.expenses.length, e.amount, e.category, /sans débit bancaire/.test(e.note)], [1, 10, 'Transport', true], 'le montant vient de Cortex, et la banque ne la cherche pas');
+  t = (await list(w)).later;
+  eq([t.lost, t.count, t.amount, t.rows.map((x) => x.done), w.cards.waiting().rows], [[], 0, 0, [true, true], []], 'ces parts n\'attendent plus rien');
+  await assert.rejects(w.cards.lost('T1', 10, add), /a changé/, 'jamais deux fois');
+  // un autre Cortex, qui ne le sait pas : la même référence, donc toujours une seule dépense
+  w.cards.setSetting('tricountPart', SINCE);
+  eq([(await w.cards.lost('T1', 10, add)).already, w.app.db.expenses.length], [true, 1]);
+  // une nouvelle compensation se dit seule ; « Ne pas la compter » n'envoie rien
+  w.lists[0].entries.push(owed('z', 'Glace', 3, '2026-12-22'), line('y', 'Pain', 6, '2026-12-22', half(6)));
+  eq((await lost(w)).map((x) => x.amount), [3]);
+  await w.cards.lost('T1', 3);
+  eq([await lost(w), w.app.db.expenses.length], [[], 1]);
+  // il change d'avis : ces parts reviennent, avec un avertissement, jamais prêtes à partir
+  w.cards.setPart('now');
+  t = await list(w);
+  eq([t.cards.filter((x) => x.owed).length, t.apart.map((x) => x.apart)], [0, ['settled', 'settled', 'settled']]);
+  w.close();
+  // à moitié : 10 dus, 4 compensés, 6 encore dus ; l'assistant le dit
+  w = await world({ ops: [], entries: [pizza, taxi, line('k', 'Pain', 8, '2026-12-21', half(8))], part: SINCE });
+  eq([(await lost(w)).map((x) => x.amount), w.cards.waiting().owe], [[4], 6]);
+  w.cards.setPart('now');
+  eq(w.cards.waiting(), null);
+  w.close();
+  // il avait déjà ajouté ces parts lui-même : rien de perdu ; tapées à la main, sans lien : « peut-être », dit
+  w = await world({ ops: [], entries: netted, part: SINCE, expenses: [spent('E1', 'Pizza', 6, '2026-12-18'), spent('E2', 'Taxi', 4, '2026-12-20')] });
+  eq((await lost(w)).map((x) => x.unsure), [true]);
+  Object.assign(w.cards.marks, same('T1:p', 'E1'), same('T1:q', 'E2'));
+  eq(await lost(w), []);
+  w.close();
+  // une compensation d'avant le réglage n'est pas la sienne ; une devise étrangère : on ne sait pas, donc dit
+  w = await world({ ops: [], entries: [owed('a', 'Vieux', 5, '2025-01-05'), line('b', 'Vieux aussi', 10, '2025-01-06', half(10))], part: SINCE });
+  eq(await lost(w), []);
+  w.lists[0].entries.push({ ...owed('d', 'Resto', 5, '2026-12-20'), foreign: true });
+  eq([await lost(w), (await list(w)).later.unread, w.cards.waiting().owe], [[], true, null]);
+  w.close();
+
+  // rendu en espèces : aucun virement sur le compte, donc dit au même endroit, après une semaine, et jamais une carte
+  const cash = [owed('m', 'Marché', 7, '2026-12-05'), back('n', 7, '2026-12-08')];
+  w = await world({ ops: [], entries: cash, part: SINCE });
+  eq([(await list(w)).keys, (await lost(w)).map((x) => [x.id, x.who, x.amount, x.date])], [[], [['T1:n', 'Ana', 7, '2026-12-08']]]);
+  // la banque illisible en ce moment : rien n'est affirmé
+  const real = w.cards.unseenBacks;
+  w.cards.unseenBacks = async () => null;
+  eq(await lost(w), []);
+  w.cards.unseenBacks = real;
+  await w.cards.lost('T1:n', 7, add);
+  [e] = w.app.db.expenses;
+  eq([e.amount, /sans débit bancaire/.test(e.note), await lost(w)], [7, true, []]);
+  w.cards.setPart('now');
+  t = await list(w);
+  eq([t.cards, t.apart.map((x) => [x.key, x.apart])], [[], [['T1:m', 'settled']]], 'sa part ne se propose plus comme une dépense de plus');
+  w.close();
+  // pas dit : noté avant le réglage, depuis moins d'une semaine, déjà compté par ses parts, ou vu sur le compte
+  for (const x of [{ part: { when: 'back', since: '2026-12-10' } }, { entries: [cash[0], back('n', 7, '2026-12-20')] }, { marks: same('T1:m', 'E1'), expenses: [spent('E1', 'Marché', 7, '2026-12-05')] }, { ops: [op('v', TO_ANA, -7, '2026-12-09')] }]) {
+    w = await world({ ops: [], entries: cash, part: SINCE, ...x });
+    Object.assign(w.cards.marks, x.marks);
+    eq(await lost(w), []);
+    w.close();
+  }
+}
+
+// ---------- il a payé un achat pour tous, noté au prix entier : l'avance compte déjà ce qui se compense. Chaque cas : le total final de Mes Dépenses ----------
+async function advance() {
+  const SINCE = { when: 'back', since: '2026-12-01' };
+  const three = (mine, a, b) => ({ moi: mine, u0: a, u1: b });
+  // il paie 60 (sa part 12, donc 48 d'avance) ; ses parts des achats des autres : 45 ; tout se compense. Sa vraie dépense : 57
+  const mine = line('k', 'Kayak', 60, '2026-12-18', three(12, 24, 24));
+  const others = [line('p', 'Repas', 75, '2026-12-19', three(25, 25, 25), { payer: 'u0' }), line('q', 'Gîte', 60, '2026-12-20', three(20, 20, 20), { payer: 'u1' })];
+  const same = (key, id) => ({ [key]: { status: 'same', at: 1, remoteId: id, desc: 'x', snap: null } });
+  const add = { desc: 'Ma part', date: '2026-12-21', category: 'Loisirs' };
+  const whole = () => spend('K', 'Kayak', 60, '2026-12-18');
+  const part = () => ({ ...whole(), myShare: 12 });
+  const start = (o = {}) => world({ ops: [], entries: [mine, ...others], part: SINCE, ...o });
+  const list = async (w) => { w.G.soon = null; return w.cards.list({ fresh: true, all: true }); };
+  const lost = async (w) => (await list(w)).later.lost;
+  const total = (w) => Math.round(w.app.db.expenses.reduce((n, x) => n + (x.category === 'Revenus' ? -1 : 1) * Number(x.myShare ?? x.amount), 0) * 100) / 100;
+  const fix = (w, c) => w.cards.fix(c.key, c.whole.rev, w.money);
+
+  // relié, au prix entier : rien à ajouter ; les deux gestes sont dits ensemble, et le total finit juste
+  let w = await start({ expenses: [whole()] });
+  Object.assign(w.cards.marks, same('T1:k', 'K'));
+  let t = await list(w);
+  eq([t.later.lost, total(w)], [[], 60]);
+  await assert.rejects(w.cards.lost('T1', 45, add), /a changé/);
+  let c = t.changes.find((x) => x.whole);
+  eq([c.whole.share, c.whole.then], [12, 45]);
+  assert.match(View.changeHtml(c).replace(/&nbsp;|\s/g, ' '), /te proposera d'ajouter 45,00 €/);
+  await fix(w, c);
+  eq([(await lost(w)).map((x) => [x.amount, Boolean(x.hold)]), total(w)], [[[45, false]], 12]);
+  await w.cards.lost('T1', 45, add);
+  eq([await lost(w), total(w)], [[], 57]);
+  // l'inverse : remis au prix entier après avoir ajouté sa part. Dit, à un seul endroit, avec la correction
+  Object.assign(w.app.db.expenses.find((x) => x.id === 'K'), { myShare: null });
+  t = await list(w);
+  eq([total(w), t.later.lost.map((x) => [x.over, x.amount, x.fix.key, x.fix.share]), t.changes.filter((x) => x.whole)], [105, [[true, 45, 'T1:k', 12]], []]);
+  await assert.rejects(w.cards.lost('T1', 45, add), /a changé/, 'jamais une seconde fois');
+  await assert.rejects(w.cards.lost('T1', 45), /a changé/);
+  await w.cards.fix('T1:k', t.later.lost[0].fix.rev, w.money);
+  eq([await lost(w), total(w)], [[], 57]);
+  // sa part retirée de Mes Dépenses : plus rien n'est compté deux fois
+  Object.assign(w.app.db.expenses.find((x) => x.id === 'K'), { myShare: null });
+  w.app.db.expenses = w.app.db.expenses.filter((x) => x.id === 'K');
+  eq([await lost(w), total(w)], [[], 60]);
+  w.close();
+
+  // envoyé par Cortex à sa part, puis remis au prix entier dans l'appli : la vraie dépense compte, pas la marque
+  w = await start({ expenses: [part()] });
+  Object.assign(w.cards.marks, { 'T1:k': { ...same('T1:k', 'K')['T1:k'], status: 'sent' } });
+  eq((await lost(w)).map((x) => x.amount), [45]);
+  const shownThen = w.app.db.expenses[0];
+  Object.assign(shownThen, { myShare: null });
+  await assert.rejects(w.cards.lost('T1', 45, add), /a changé/, 'Mes Dépenses est relu avant l\'ajout');
+  eq(total(w), 60);
+  w.close();
+
+  // il ressemble seulement : pas d'« Ajouter » avant sa réponse
+  w = await start({ expenses: [whole()] });
+  t = await list(w);
+  eq([t.likely.map((x) => x.key), t.later.lost.map((x) => [x.amount, x.hold])], [['T1:k'], [[45, { name: 'Kayak', amount: 60, date: '2026-12-18', card: true }]]]);
+  await assert.rejects(w.cards.lost('T1', 45, add), /d'abord/);
+  eq(total(w), 60);
+  Object.assign(w.cards.marks, same('T1:k', 'K')); // « C'est la même »
+  eq(await lost(w), []);
+  w.close();
+  // il ressemble à une dépense déjà à sa part : la réponse ne change rien, donc c'est sûr
+  w = await start({ expenses: [part()] });
+  eq((await lost(w)).map((x) => [x.amount, x.hold]), [[45, undefined]]);
+  await w.cards.lost('T1', 45, add);
+  eq(total(w), 57);
+  w.close();
+  // « Ne pas la compter » reste possible sans répondre
+  w = await start({ expenses: [whole()] });
+  await w.cards.lost('T1', 45);
+  eq([await lost(w), total(w)], [[], 60]);
+  w.close();
+
+  // un achat entier ne couvre que son avance : 48 d'avance, 70 de parts, dont 22 compensées par un achat à sa part
+  w = await start({ entries: [mine, ...others, line('g', 'Glaces', 50, '2026-12-21', { moi: 25, u0: 25 }, { payer: 'u0' }), line('h', 'Essence', 44, '2026-12-21', { moi: 22, u1: 22 })], expenses: [whole(), { ...spend('H', 'Essence', 44, '2026-12-21'), myShare: 22 }] });
+  Object.assign(w.cards.marks, same('T1:k', 'K'), same('T1:h', 'H'));
+  eq((await lost(w)).map((x) => x.amount), [22]);
+  await assert.rejects(w.cards.lost('T1', 22, add), /ressemble/, 'une dépense de 22 est déjà là : montrée d\'abord');
+  await w.cards.lost('T1', 22, { ...add, anyway: ['H'] });
+  eq(total(w), 104, '12 + 22 + 70');
+  w.close();
+
+  // payé avant le réglage, compensé après : l'avance vaut toujours
+  w = await start({ entries: [{ ...mine, date: '2026-08-02' }, ...others], expenses: [{ ...whole(), date: '2026-08-02' }] });
+  Object.assign(w.cards.marks, same('T1:k', 'K'));
+  eq([await lost(w), total(w)], [[], 60]);
+  w.close();
+
+  // une partie rendue par virement, notée en « Revenus » : elle a déjà réduit l'avance
+  const rendu = (v) => line('r', 'Rendu', v, '2026-12-22', { moi: v }, { kind: 'refund', payer: 'u0', coherent: false });
+  const income = (v) => spend('R', 'Virement de Ana', v, '2026-12-22', { category: 'Revenus' });
+  w = await start({ entries: [mine, ...others, rendu(3)], expenses: [whole(), income(3)] });
+  Object.assign(w.cards.marks, same('T1:k', 'K'));
+  eq([await lost(w), total(w), w.cards.waiting().owe], [[], 57, 0]);
+  w.close();
+  w = await start({ entries: [mine, ...others, rendu(30)], expenses: [whole(), income(30)] });
+  Object.assign(w.cards.marks, same('T1:k', 'K'));
+  eq([await lost(w), total(w), w.cards.waiting().owe], [[], 30, 27], '30 puis son virement de 27 : 57');
+  w.close();
+
+  // l'assistant : réglé, donc plus « pas dans ses dépenses »
+  w = await start({ expenses: [whole()] });
+  eq(w.cards.waiting(), { owe: 0, rows: [] });
+  w.close();
+}
+
+// ---------- un surnom dans Tricount, le vrai prénom sur le relevé : demandé, retenu pour cette personne, jamais relié sur un simple montant ----------
+async function nickname() {
+  const D = '2026-12-20';
+  const LABEL = 'VIREMENT INSTANTANE A PAUL DURAND REMBOURSEMENT TRICOUNT TENNIS';
+  const lists = (names, entries, o = {}) => [{ id: 'T1', title: 'Tennis', currency: 'EUR', me: 'moi', members: [{ uuid: 'moi', name: 'Testeur' }, ...names.map((name, i) => ({ uuid: 'u' + i, name }))], error: null, readAt: 1, entries: entries.map((e) => ({ ...e, key: 'T1:' + e.uuid })), ...o }];
+  const back = (uuid, amount, date) => line(uuid, 'Remboursement', amount, date, { u0: amount }, { kind: 'refund', coherent: false });
+  const court = line('c', 'Terrain', 20, '2026-12-15', { moi: 10, u0: 10 }, { payer: 'u0' });
+  const at = async (o) => { const w = await world({ part: null, ...o }); w.lists.splice(0, w.lists.length, ...o.lists); w.G.soon = null; return w; };
+  const say = (c) => [c.hint?.sure ?? null, c.hint?.out?.advice ?? null];
+  const cases = {
+    'un autre membre porte ce prénom': { lists: lists(['Zouz', 'Paul'], [court, back('r', 10, D)]), ops: [op('v', LABEL, -10, D)] },
+    'un autre virement du même montant, plus tard, à son surnom': { lists: lists(['Zouz'], [court, back('r', 10, D)]), ops: [op('v', LABEL, -10, D), op('x', 'VIREMENT A ZOUZ', -10, '2026-12-23')] },
+    'un libellé sans le mot virement': { lists: lists(['Zouz'], [court, back('r', 10, D)]), ops: [op('v', 'PAUL DURAND REMBOURSEMENT TRICOUNT TENNIS', -10, D)] },
+  };
+  for (const [name, o] of Object.entries(cases)) {
+    const w = await at(o);
+    const c = await w.card('v');
+    eq(say(c), [false, 'ask'], name);
+    const h = html(c);
+    assert.match(h, /Noté dans Tricount « Tennis », le 20 décembre : c'est ce remboursement à Zouz \?/);
+    assert.match(h, /Ajoute-le une fois : tes parts ne compteront pas en plus/);
+    eq((await w.G._world()).ties.links.length, 0, `${name} : rien n'est relié tout seul`);
+    await w.box.confirmWho('v');
+    eq(say(await w.card('v')), [true, 'add'], name);
+    eq(w.app.db.expenses.length, 0, 'répondre n\'envoie rien');
+    w.close();
+  }
+
+  // « Oui » : le virement suivant à la même personne est reconnu, même quand le premier est sorti de la banque
+  const two = lists(['Zouz', 'Paul'], [court, back('r', 10, D), line('d', 'Balles', 14, '2026-12-21', { moi: 7, u0: 7 }, { payer: 'u0' }), back('s', 7, '2026-12-22')]);
+  let w = await at({ lists: two, ops: [op('v', LABEL, -10, D), op('n', 'VIREMENT A PAUL DURAND', -7, '2026-12-22')] });
+  eq((await w.card('n')).hint, null, 'sans un mot de Tricount, un prénom d\'un autre membre ne se devine pas');
+  await w.box.confirmWho('v');
+  eq(say(await w.card('n')), [true, 'add']);
+  assert(!JSON.stringify(w.G.state.ties.who).includes('Paul'), 'une empreinte, jamais un nom');
+  delete w.G.state.ties.yes['b:v'];
+  w.G.soon = null;
+  eq(say(await w.card('n')), [true, 'add'], 'la réponse vaut pour la personne');
+  // le lien défait dans Groupes : elle ne vaut plus
+  await w.G.tied({ not: 'b:n' });
+  eq(w.G.state.ties.who, {});
+  w.close();
+
+  // « Non » : plus demandé pour cette personne, et le virement reste une dépense comme une autre
+  w = await at({ lists: two, ops: [op('v', LABEL, -10, D), op('n', LABEL, -7, '2026-12-22')] });
+  await w.box.confirmWho('v', true);
+  eq([(await w.card('v')).hint, (await w.card('n')).hint], [null, null]);
+  w.close();
+
+  // le même montant seul, un autre jour, ou un motif qui ne dit rien : pas cette question
+  for (const [label, day] of [['VIREMENT A PAUL DURAND', D], [LABEL, '2026-12-28'], ['VIREMENT A PAUL DURAND CADEAU', D]]) {
+    w = await at({ lists: lists(['Zouz', 'Paul'], [court, back('r', 10, D)]), ops: [op('v', label, -10, day)] });
+    eq((await w.card('v')).hint, null, label);
+    w.close();
+  }
+
+  // un Tricount d'essai avec la même ligne : celui que le motif nomme d'abord, « Non » passe à l'autre, jamais les deux
+  const real = lists(['Zouz'], [court, back('r', 10, D)]);
+  const trial = lists(['Zouz'], [], { id: 'T0', title: 'Essai', entries: [{ ...back('r', 10, D), key: 'T0:r' }] });
+  w = await at({ lists: [...trial, ...real], ops: [op('v', LABEL, -10, D)] });
+  let c = await w.card('v');
+  eq([say(c), c.hint.name], [[false, 'ask'], 'Tennis']);
+  await w.box.confirmWho('v', true);
+  c = await w.card('v');
+  eq([say(c)[0], c.hint.name], [false, 'Essai']);
   w.close();
 }
 
@@ -615,11 +916,11 @@ async function screen() {
       // un autre nom que dans Tricount : « peut-être », puis « Oui, c'est bien … ». Ses parts y sont déjà : « Déjà compté », et rien ne part
       const listId = Object.keys(srv.tricountCards.purchases().reduce((o, x) => ({ ...o, [x.key.split(':')[0]]: 1 }), {}))[0];
       await stage('ZOE', [was, spend('G', 'Goûter', 6, ago(3)), spend('B', 'Bus', 4, ago(2))], { [`${listId}:v-gouter`]: noted('G'), [`${listId}:v-bus`]: noted('B') });
-      assert.match(await card.innerText(), /Peut-être noté dans Tricount/);
+      assert.match(await card.innerText(), /c'est ce remboursement à Bob .*\?/);
       eq(await card.locator('.sp-acts .main').count(), 0);
       await shot('rembourse-peut-etre');
       await calm('rembourser, peut-être');
-      await card.locator('[data-bk-who]').click();
+      await card.locator('[data-bk-who]:not([data-bk-who="no"])').click();
       await card.locator('[data-pile-act="settled"].main').waitFor();
       eq(await m.evaluate(() => window.piege), undefined);
       await shot('rembourse-deja-compte');
@@ -645,7 +946,7 @@ const ymd = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.
 
 (async () => {
   const only = process.env.ONLY;
-  for (const f of [bought, written, lots, inside, same, friend, early, payback, both, rest, screen]) if (!only || only === f.name) await f();
+  for (const f of [bought, written, lots, inside, same, friend, early, payback, later, advance, nickname, both, rest, screen]) if (!only || only === f.name) await f();
   console.log('ma part sans groupe : Tricount, question, prix entier corrigé, ami qui rend OK');
   process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });

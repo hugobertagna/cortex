@@ -43,7 +43,7 @@
   };
   const itemsOf = (d, id) => d?.lots.find((l) => l.id === id)?.items || [];
   const oldText = (o) => (o ? `${o.count > 1 ? `${o.count} dépenses datent` : 'Une dépense date'} d'avant le ${stop(dayFr(o.since))} Ta banque ne remonte pas si loin : rien à faire.` : '');
-  const seenBy = (x) => (x.key[0] === 'b' ? 'à ta banque' : x.key[0] === 't' ? 'dans Tricount' : 'dans un mail');
+  const seenBy = (x) => (x.key[0] === 'b' ? 'à ta banque' : x.key[0] === 't' ? `dans Tricount${x.title ? ` « ${x.title} »` : ''}` : 'dans un mail');
   const glue = (t) => t.replace(/« /g, '«\u00a0').replace(/ »/g, '\u00a0»'); // un guillemet ne reste pas seul en bout de ligne
   const mineOf = (x) => `ta dépense « ${x.to.desc} » du ${dayFr(x.to.date)}`;
   // ce que la ligne d'un lot dit sous son nom
@@ -51,7 +51,7 @@
     const day = dayFr(x.date);
     if (id === 'known') return `${day}, vu ${seenBy(x)}. C'est déjà ${mineOf(x)}`;
     if (id === 'link') return `Paiement du ${day}, pour ${mineOf(x)}`;
-    if (id === 'twice') return `${day}, vu ${seenBy(x)}. La carte qui reste : ${x.to.desc}, ${dayFr(x.to.date)}, vue ${seenBy({ key: x.behind })}`;
+    if (id === 'twice') return `${day}, vu ${seenBy(x)}. La carte qui reste : ${x.to.desc}, ${dayFr(x.to.date)}, vue ${seenBy({ key: x.behind, title: x.to.title })}`;
     return `${day}, vu ${seenBy(x)}`;
   }
   // la première ligne du lot, dite en une phrase
@@ -59,7 +59,7 @@
     const what = `« ${x.name} »${id === 'link' ? ' de' : ','} ${euro(x.amount)}`;
     if (id === 'known') return `${what}, vu ${seenBy(x)}, est déjà ${mineOf(x)}`;
     if (id === 'link') return `le paiement ${what}, le ${dayFr(x.date)}, va avec ${mineOf(x)}`;
-    if (id === 'twice') return `${what}, vu ${seenBy(x)}, est le même achat que « ${x.to.desc} », vu ${seenBy({ key: x.behind })}`;
+    if (id === 'twice') return `${what}, vu ${seenBy(x)}, est le même achat que « ${x.to.desc} », vu ${seenBy({ key: x.behind, title: x.to.title })}`;
     return '';
   }
   function tellHtml(id, items) {

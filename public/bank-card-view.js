@@ -170,7 +170,7 @@
     const { hint: h, suggest: s, income } = card;
     let html = '';
     if (h?.out && !h.rival) {
-      return `<div class="bk-part"><b>${glue(h.out.text)}</b><small>${glue(h.why)}</small>${h.sure ? '' : `<div class="bk-acts"><button type="button" class="c-b bk-who" data-bk-who>Oui, c'est bien ${esc(h.out.name)}</button></div>`}</div>`;
+      return `<div class="bk-part"><b>${glue(h.out.text)}</b><small>${glue(h.why)}</small>${h.sure ? '' : `<div class="bk-acts"><button type="button" class="c-b bk-who" data-bk-who>Oui, c'est bien ${esc(h.out.name)}</button><button type="button" class="c-b text" data-bk-who="no">Non</button></div>`}</div>`;
     }
     if (h?.out) html = `<div class="bk-part"><b>${hintTitle(card)}</b></div>`;
     else if (h) {
@@ -324,7 +324,7 @@
       if (b.hasAttribute('data-bk-who')) { // la même personne sous deux noms : la carte est redite ensuite
         b.disabled = true;
         say.replaceChildren();
-        try { await h.post('/api/bank-cards/who', { key }); h.reload(); } catch (err) { bad(err); }
+        try { await h.post('/api/bank-cards/who', { key, ...(b.dataset.bkWho === 'no' ? { no: true } : {}) }); h.reload(); } catch (err) { bad(err); }
         return;
       }
       const zone = form.querySelector('[data-bk-mail]');

@@ -77,6 +77,7 @@ async function tricountBlock({ fresh = false } = {}) {
   try { d = await api('/api/tricount' + (query ? '?' + query : '')); } catch { d = triState.data; } // ce qui était lu reste
   if (seq !== triState.seq) return;
   triState.data = d;
+  window.CortexTricountPart.set(d);
   drawSpend();
   if (d && prefsShown('money')) drawTricounts(d);
 }

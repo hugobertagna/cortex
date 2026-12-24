@@ -157,7 +157,7 @@
             <div class="c-tabs" id="spendTabs" role="tablist" aria-label="Montrer"></div><span class="ac-tools">
             <button type="button" class="c-ib hidden" id="dashSpendAdd" title="Ajouter une dépense" aria-label="Ajouter une dépense" aria-haspopup="dialog"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><button type="button" class="c-ib hidden" id="spScan" title="Relire mes mails et Tricount : ce que tu as ignoré reste ignoré" aria-label="Relire mes mails et Tricount"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h10.5a5 5 0 0 1 0 10H8M4 9l4-4M4 9l4 4"/></svg></button></span></div>
           <div id="acBar" class="ac-bar"><div id="acFilters" class="ac-filters"></div><div id="acRead" class="ac-read"></div></div>
-          <div id="spSend" class="sorts-scroll" role="tabpanel" aria-labelledby="spTabSend"><div id="spSay" class="sorts-say"></div><div id="spLots" class="sl hidden"></div><div id="spList"></div></div>
+          <div id="spSend" class="sorts-scroll" role="tabpanel" aria-labelledby="spTabSend"><div id="spSay" class="sorts-say"></div><div id="spPart" class="sorts-say"></div><div id="spLots" class="sl hidden"></div><div id="spList"></div><div id="spWaits"></div></div>
           <div id="spLow" class="sp-many"><button type="button" class="c-b hidden" id="spMany"></button></div>
           <!-- les abonnements de la banque (public/app/subscriptions.js) et les factures des mails (lib/expenses.js) -->
           <div id="dashExpBlock" class="sorts-scroll hidden" role="tabpanel" aria-labelledby="spTabAgain"><div id="dashExp"></div></div>
@@ -231,6 +231,7 @@
             <p class="prefs-lead">Cortex te propose des dépenses. Aucune ne part sans ton clic sur sa carte.</p>
             <div id="accSpend" class="acc-share acc-spend"></div>
             <div id="accTricount" class="acc-share acc-spend hidden"></div>
+            <section class="prefs-sec" id="prefsTriPart" hidden></section>
             <div id="accBank" hidden></div>
           </section>
           <section class="prefs-page" data-rub="folders" aria-labelledby="prefsH-folders" hidden>
@@ -1048,6 +1049,7 @@
   <script src="/direct.js"></script>
   <script src="/auto-sort.js"></script>
   <script src="/assistant-money.js"></script>
+  <script src="/tricount-part.js"></script>
   <script src="/spend-parse.js"></script>
   <script src="/spend-batch.js"></script>
   <script src="/spend-lots.js"></script>

@@ -172,8 +172,8 @@
     const short = !b.todo.length && b.left && b.counted && v.pays.length && !v.unpaid;
     const line = short ? `Il manque ${esc(eur(b.left))}. Tes paiements y sont déjà : corrige « ma part » dans Mes Dépenses.` : !b.todo.length && b.left ? 'Choisis ou note un paiement pour ajouter ta part.' : b.whole ? 'Tu notes le prix entier et chaque remboursement en « Revenus » : c\'est juste aussi, ta part n\'est pas à ajouter.'
       : v.moves ? 'Un remboursement vu à plusieurs endroits ne compte qu\'une fois.' : b.left && b.counted ? `Il reste ${esc(eur(b.left))} de ta part à ajouter.` : '';
-    const box = `<div class="gp-budget"><b>Dans ton budget : ${num(b.counted)}</b>${line ? `<p>${line}</p>` : ''}</div>`;
-    if (!b.todo.length) return `${alerts}${box}${!b.whole && v.myShare && !b.left && !b.alerts.length ? `<p class="gp-done">${icon('check')}Ta part y est.</p>` : ''}`;
+    const box = `<div class="gp-budget"><b>Dans ton budget : ${num(b.counted)}</b>${line ? `<p>${line}</p>` : ''}${b.later ? `<p>Ta part des achats payés par les autres, ${esc(eur(b.later))}, comptera quand tu les rembourseras.</p>` : ''}</div>`;
+    if (!b.todo.length) return `${alerts}${box}${!b.whole && v.myShare && !b.left && !b.later && !b.alerts.length ? `<p class="gp-done">${icon('check')}Ta part y est.</p>` : ''}`;
     if (!b.ready && v.closed && !v.blind && !ui.send) return `${alerts}${box}${btn('send', 'Ajouter ma part à mes dépenses', 'main gp-go')}`;
     if (!b.ready) return `${alerts}${box}<button type="button" class="c-b main gp-go" disabled>Ajouter ma part à mes dépenses</button><p class="gp-small">${v.blind ? 'Quand tout se lira de nouveau.' : 'Réponds d\'abord à la question en haut : elle change peut-être ta part.'}</p>`;
     return `${alerts}${box}${ui.send ? sendHtml(v) : btn('send', b.counted ? `Ajouter le reste de ma part, ${esc(eur(b.left))}` : 'Ajouter ma part à mes dépenses', 'main gp-go')}`;

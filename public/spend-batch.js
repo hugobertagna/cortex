@@ -203,7 +203,7 @@
         ck.setAttribute('aria-label', `${name}, ${r.cents ? amount : 'montant à taper'}`);
         put(li.querySelector('b'), name);
         put(li.querySelector('.sp-amt'), amount);
-        put(li.querySelector('.sb-what'), [dayFr(r.values.date), r.values.category || null, r.card.from === 'tricount' ? 'Tricount' : r.card.bank?.mail.sure ? 'mail relié' : null, asks(r.card), r.values.shared && !r.missing ? `ta part ${euro(cents(r.values.myShare) / 100)}` : null].filter(Boolean).join(', '));
+        put(li.querySelector('.sb-what'), [dayFr(r.values.date), r.values.category || null, r.card.from === 'tricount' ? `Tricount « ${r.card.title} »` : r.card.bank?.mail.sure ? 'mail relié' : null, asks(r.card), r.values.shared && !r.missing ? `ta part ${euro(cents(r.values.myShare) / 100)}` : null].filter(Boolean).join(', '));
         const state = b && (batch.running || b.status === 'sent') ? { sending: 'envoi…', sent: b.why ? `envoyée, ${b.why}` : 'envoyée', unsure: b.why, left: b.why }[b.status] : null;
         put(li.querySelector('.sb-why'), state || r.missing || notes.get(r.key) || r.look || '');
         li.classList.toggle('sent', b?.status === 'sent');
