@@ -46,13 +46,15 @@
 
   // mise de côté, et pourquoi : la ligne, puis la phrase
   const ASIDE = { inside: ['Virement entre tes comptes', 'Ni revenu ni dépense : elle ne compte pas dans ton budget.'], refund: ['Remboursement déjà compté', 'Ta dépense ne compte que ta part. En « Revenus », cet argent compterait deux fois.'] };
+  // un doublon rangé d'un lot (lib/spend-lots.js) : la carte qui reste répond pour les deux
+  const asideOf = (r) => (r.why === 'twice' ? [r.twin ? `Même achat que « ${r.twin} », dans Tricount` : 'Même achat qu\'une autre carte', r.twin ? 'Une seule carte suffit : réponds sur la carte de Tricount. Cortex regardera ensuite cette ligne de nouveau.' : 'Une seule carte suffit pour les deux.'] : ASIDE[r.why]);
   // ---------- une ligne ----------
   /** Ce que dit la ligne sous le nom : { text, icon } ; card : sa carte, si elle attend une réponse */
   function subOf(r, card) {
     const cat = r.category;
     if (r.state === 'there') return { icon: 'check', text: [cat ? `${r.income ? 'Notée' : 'Ajoutée'}, ${cat}` : 'Déjà dans tes dépenses', r.expense?.myShare != null ? `ta part ${euro(r.expense.myShare)}` : ''].filter(Boolean).join(', ') };
     if (r.state === 'gone') return { text: 'Retirée de tes dépenses' };
-    if (r.state === 'ignored') return { text: ASIDE[r.why]?.[0] || 'Ignorée' };
+    if (r.state === 'ignored') return { text: asideOf(r)?.[0] || 'Ignorée' };
     if (r.state === 'used') return { icon: 'check', text: r.usedFor ? `Comptée dans ta part de « ${r.usedFor} »` : 'Comptée dans ta part d\'une dépense' };
     if (r.state === 'unchecked') return { text: 'Pas vérifié' };
     if (r.state === 'unsure') return { text: 'Envoi pas confirmé' };
@@ -140,7 +142,7 @@
     const [mark, title, text, act] = {
       there: ['check', r.income ? 'Notée dans tes dépenses' : 'Dans tes dépenses', [r.category && `Catégorie : ${r.category}.`, e?.myShare != null && `Ta part : ${euro(e.myShare)}${e.sharedWith ? `, avec ${e.sharedWith}` : ''}.`, e && e.date !== r.date && `Datée du ${dayFr(e.date)}.`].filter(Boolean).join(' '), see],
       gone: ['warn', 'Retirée de tes dépenses', 'Elle y était, elle n\'y est plus. Supprimée exprès ? Rien à faire.', '<button type="button" class="c-b main" data-ac-do="again">La proposer de nouveau</button>'],
-      ignored: [r.why ? 'check' : 'x', ...(ASIDE[r.why] || ['Ignorée', 'Elle ne compte pas dans tes dépenses.']), '<button type="button" class="c-b main" data-ac-do="unignore">La remettre à ajouter</button>'],
+      ignored: [r.why ? 'check' : 'x', ...(asideOf(r) || ['Ignorée', 'Elle ne compte pas dans tes dépenses.']), `<button type="button" class="c-b${r.why === 'twice' ? '' : ' main'}" data-ac-do="unignore">La remettre à ajouter</button>`],
       used: ['check', 'Déjà comptée', `Cet argent réduit ta part${r.usedFor ? ` de « ${r.usedFor} »` : ' d\'une dépense'}. Il ne compte pas aussi comme une rentrée.`, ''],
       unchecked: off ? ['warn', 'Pas vérifié', 'Mes Dépenses n\'est pas branché. Cortex ne sait pas si cette opération y est déjà.', phone ? '' : '<button type="button" class="c-b main" data-sp-do="accounts">Brancher Mes Dépenses</button>'] : ['warn', 'Pas vérifié', 'Cortex n\'a pas pu lire Mes Dépenses. Il ne sait pas si cette opération y est déjà.', '<button type="button" class="c-b main" data-sp-do="retry">Réessayer</button>'],
     }[r.state] || ['clock', 'Un instant…', '', ''];
@@ -159,9 +161,13 @@
   /** Les paiements de ce mois que le total ne compte pas encore */
   const waitingIn = (rows, month) => rows.filter((r) => inShow.add(r) && r.date.slice(0, 7) === month).length;
 
-  /** Ce que le total du mois ne dit pas ; sans nombre : le seul « à ajouter » de l'écran est celui de counts() */
-  function waitText(rows, month) {
+  /** Ce que le total du mois ne dit pas. « N à ajouter » (counts()) compte tous les mois montrés : s'il y en a d'un autre mois,
+   *  combien sont de celui-ci ; others : le dire aussi quand il n'y en a aucun */
+  function waitText(rows, month, { others = false } = {}) {
     const n = waitingIn(rows, month);
+    const name = monthName(month).split(' ')[0];
+    const of = /^[ao]/.test(name) ? `d'${name}` : `de ${name}`;
+    if (n < counts(rows).add) return n ? `Dont ${n} ${of}, pas encore compté${n > 1 ? 's' : ''} ici.` : others ? `Aucun ${of}.` : '';
     return !n ? '' : n > 1 ? 'Des paiements n\'y sont pas encore comptés.' : 'Un paiement n\'y est pas encore compté.';
   }
 

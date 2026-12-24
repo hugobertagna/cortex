@@ -22,6 +22,7 @@ const { fakeBank, op } = require('./fakes/bank');
 const ymd = (ago) => { const d = new Date(Date.now() - ago * 864e5); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const plain = (t) => t.replace(/[\u00a0\u202f]/g, ' ');
 const INSIDE = 'Virements internes';
+const WAIT = '(Des paiements n.y sont pas encore comptés|Dont \\d+ d.+, pas encore comptés? ici|Aucun d.+)\\.'; // selon le jour, une partie est du mois d'avant
 const bare = (ref, label, amount, ago) => ({ ref, label, amount, bookedOn: ymd(ago), paidOn: null });
 
 function world() {
@@ -39,6 +40,19 @@ function world() {
     expenses: [...there.map((o, i) => ({ id: 'e' + i, desc: i === 1 ? 'Navio' : 'Tepal', note: '', amount: -o.amount, category: 'Alimentation', date: o.paidOn, myShare: null, sharedWith: '' })),
       { id: 'E9', desc: 'Pizza avec Zoé', note: '', amount: 12, category: 'Loisirs', date: ymd(3), myShare: null, sharedWith: '' }],
   };
+}
+// « 8 à ajouter » compte tous les mois montrés : à côté du total d'un mois, ce qui est de ce mois se dit (sans page)
+{
+  const A = require(repo + '/public/spend-account.js');
+  const rows = (...days) => days.map((date, i) => ({ ref: 'r' + i, date, amount: 5, state: 'new', income: false }));
+  const say = (list, month) => A.waitText(list, month, { others: true });
+  assert.strictEqual(say(rows('2026-12-02', '2026-12-04'), '2026-12'), 'Des paiements n\'y sont pas encore comptés.');
+  assert.strictEqual(say(rows('2026-12-02'), '2026-12'), 'Un paiement n\'y est pas encore compté.');
+  assert.strictEqual(say(rows('2026-12-02', '2026-12-04', '2026-11-30'), '2026-12'), 'Dont 2 de décembre, pas encore comptés ici.');
+  assert.strictEqual(say(rows('2026-10-02', '2026-11-30'), '2026-10'), 'Dont 1 d\'octobre, pas encore compté ici.');
+  assert.strictEqual(say(rows('2026-11-28', '2026-11-30'), '2026-12'), 'Aucun de décembre.');
+  assert.strictEqual(A.waitText(rows('2026-11-28'), '2026-12'), '', 'le PC : rien à dire de ce mois');
+  assert.strictEqual(say([], '2026-12'), '');
 }
 // un groupe inventé : le gîte de Lina, à quatre
 const hint = (o) => (o.ref === 'lina' ? { id: 'g1', name: 'Gîte du printemps', people: 4, total: 212, myShare: 53, already: 0, why: 'Le motif du virement parle du gîte.' } : null);
@@ -97,7 +111,7 @@ const hint = (o) => (o.ref === 'lina' ? { id: 'g1', name: 'Gîte du printemps', 
     return m;
   }
 
-  async function openPhone(scheme) {
+  async function openPhone(scheme, ready = '#acList [data-k]') {
     const ctx = await browser.newContext({ ...pw.devices['iPhone 13'], deviceScaleFactor: 2, colorScheme: scheme, reducedMotion: 'reduce' });
     await env.browserTrust(ctx, srv);
     for (const f of ['money-view.js', 'm/money.js']) await ctx.route('**/' + f, (r) => r.fulfill({ contentType: 'text/javascript', body: '' }));
@@ -113,7 +127,7 @@ const hint = (o) => (o.ref === 'lina' ? { id: 'g1', name: 'Gîte du printemps', 
     m.who = `telephone-${scheme === 'light' ? 'clair' : 'sombre'}`;
     await m.goto(at + '/m.html', { waitUntil: 'load' });
     await m.click('#moneyTab');
-    await m.waitForSelector('#acList [data-k]');
+    await m.waitForSelector(ready);
     return m;
   }
   const row = (m, ref) => m.locator(`#spList [data-k="b:${ref}"]`);
@@ -259,7 +273,7 @@ const hint = (o) => (o.ref === 'lina' ? { id: 'g1', name: 'Gîte du printemps', 
     assert.strictEqual(app.db.expenses.length, n, 'elle n\'est plus dans Mes Dépenses');
     // un seul nombre « à ajouter » sur l'écran
     const left = await m.innerText('#spTab-add .c-num');
-    if (await m.isVisible('#acMonth .ac-wait')) assert.match(plain(await m.innerText('#acMonth .ac-wait')), new RegExp(`^${left} à ajouter\\s+Des paiements n.y sont pas encore comptés\\.$`));
+    if (await m.isVisible('#acMonth .ac-wait')) assert.match(plain(await m.innerText('#acMonth .ac-wait')), new RegExp(`^${left} à ajouter\\s+${WAIT}$`));
     assert.ok(!/plusieurs \(/.test(await m.innerText('#moAccount')));
 
     // ---------- la catégorie, changée sur la ligne ----------
@@ -425,6 +439,29 @@ const hint = (o) => (o.ref === 'lina' ? { id: 'g1', name: 'Gîte du printemps', 
     await snap(m, '1-tout');
     await m.context().close();
 
+    // ---------- l'iPhone sans banque reliée : le bouton est là dès l'ouverture, sans passer par « ⋯ » ----------
+    await reset();
+    bank.fail = null; bank.state = 'unlinked';
+    srv.bankBox._forget?.();
+    m = await openPhone('dark', '#acList .c-void');
+    m.who += '-sans-banque';
+    await m.locator('#acList [data-ac-bank]').waitFor();
+    assert.match(await m.innerText('#acList'), /Ton compte n'est pas relié\s+Relie ta banque pour voir tes opérations ici, jour par jour\.\s+Relier ma banque/);
+    await snap(m, '1-tout');
+    await m.tap('#acList [data-ac-bank]');
+    await until(m, () => !document.querySelector('#bankBox').hidden);
+    await m.context().close();
+    // pas installée sur le serveur : rien de demandé qu'il ne puisse faire
+    bank.state = 'absent';
+    srv.bankBox._forget?.();
+    m = await openPhone('light', '#acList .c-void');
+    m.who += '-pas-installee';
+    await until(m, () => /pas installée/.test(document.querySelector('#acList').textContent));
+    assert.doesNotMatch(await m.innerText('#acList'), /Relie/);
+    assert.strictEqual(await m.locator('#acList [data-ac-bank]').count(), 0);
+    await snap(m, '1-tout');
+    await m.context().close();
+
     // ---------- le téléphone ----------
     for (const scheme of ['light', 'dark']) {
       await reset();
@@ -447,7 +484,8 @@ const hint = (o) => (o.ref === 'lina' ? { id: 'g1', name: 'Gîte du printemps', 
       };
       assert.deepStrictEqual(await m.$$eval('#tabs button', (l) => l.map((b) => b.textContent.trim())), ['Aujourd\'hui', 'Mails', 'Argent', 'Notes', 'Assistant']);
       assert.strictEqual(await m.getAttribute('#moneyTab', 'aria-current'), 'page');
-      assert.match(plain(await m.innerText('#acHead')), /^Dépensé en [a-zéû]+\s+321,00 €\s+8 à ajouter\s+Des paiements n.y sont pas encore comptés\.$/);
+      assert.match(plain(await m.innerText('#acHead')), /^Dépensé en [a-zéû]+\s+321,00 €\s+8 à ajouter\s+/);
+      assert.match(plain(await m.innerText('#acHead')).trim(), new RegExp(WAIT + '$'));
       assert.strictEqual(await m.locator('#acList [data-k]').count(), 15);
       await big('tout');
       await snap(m, '1-tout');
@@ -667,6 +705,21 @@ const hint = (o) => (o.ref === 'lina' ? { id: 'g1', name: 'Gîte du printemps', 
       await m.waitForTimeout(300);
       assert.deepStrictEqual([app.db.expenses.length, await now()], [k + 1, null], 'réessayer n\'envoie pas une autre dépense');
       if (await m.isVisible('#spPile [data-pile-on]')) await m.tap('#spPile [data-pile-on]'); // l'un de ces appuis a pu être le sien
+      await until(m, () => document.querySelector('#pendBox').hidden);
+      // « Annuler » est là aussi quand la réponse s'est perdue
+      await m.route('**/api/bank-cards/send', lose, { times: 1 });
+      await m.locator('#acList [data-k="b:k2"]').tap();
+      await until(m, () => document.querySelector('#spPile .sp-card')?.dataset.sp === 'k2');
+      await m.waitForTimeout(750);
+      await m.locator(MAIN).tap();
+      await until(m, () => /Kerbo : ajoutée/.test(document.querySelector('#spPile .c-card').textContent) || /Ajoutée/.test(document.querySelector('#dadded').textContent));
+      assert.strictEqual(app.db.expenses.length, k + 2);
+      await snap(m, '7b-perdue-annuler');
+      await m.tap(await m.isVisible('#dadded .added-undo') ? '#dadded .added-undo' : '#spPile [data-undo]');
+      await until(m, () => document.querySelector('#spPile .sp-card')?.dataset.sp === 'k2' || document.querySelector('#acList [data-k="b:k2"]')?.dataset.state === 'new');
+      assert.strictEqual(app.db.expenses.length, k + 1, 'retirée de Mes Dépenses');
+      await snap(m, '7c-annulee');
+      if (await m.isVisible('#pendBox')) await m.goBack();
       await until(m, () => document.querySelector('#pendBox').hidden);
       // la même chose depuis « Ajouter » d'une ligne
       await m.route('**/api/bank-cards/send', lose, { times: 1 });

@@ -122,6 +122,16 @@ assert.ok(!/tout envoyer"|Tout envoyer</.test(read('pile.js')), 'aucun bouton «
         assert.strictEqual(await card(), 'Achat 2 : ajoutée', 'relue encore : toujours pas la suivante');
         await page.click('[data-pile-on]');
         assert.deepStrictEqual([await card(), await pos(), await log()], ['Achat 3', '1 sur 2', ['main 2']]);
+        // elle peut dire comment l'annuler : la carte revient
+        await page.evaluate(() => { window.deny = 'Peut-être partie.'; window.now = null; });
+        await page.click('[data-main]');
+        await page.waitForSelector('[data-pile-say] .c-say');
+        await page.evaluate(() => { window.now = { said: 'Achat 3 : ajoutée', undo: async () => { window.log.push('undo 3'); } }; window.pile.set([window.item(4)]); });
+        assert.deepStrictEqual([await card(), await said(), await page.isVisible('[data-undo]')], ['Achat 3 : ajoutée', 'Achat 3 : ajoutée', true]);
+        await page.click('[data-undo]');
+        await until('Achat 3');
+        assert.deepStrictEqual([await log(), await page.isVisible('[data-undo]')], [['main 3', 'undo 3'], false]);
+        await page.evaluate(() => { window.now = null; window.deny = 'Peut-être partie.'; window.pile.set([3, 4].map((i) => window.item(i))); });
         // relue pendant l'envoi : la réponse seule s'est perdue, elle est partie
         await page.click('[data-main]');
         await page.evaluate(() => { window.now = 'Achat 3 : ajoutée'; window.pile.set([window.item(4)]); });

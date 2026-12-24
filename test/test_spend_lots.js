@@ -25,6 +25,7 @@ const { MoneyAnswer } = require(repo + '/lib/money-answer');
 const { BankBox } = require(repo + '/lib/bank-box');
 const { SpendBatch } = require(repo + '/lib/spend-batch');
 const { SpendLots, pairs } = require(repo + '/lib/spend-lots');
+const Account = require(repo + '/public/spend-account');
 const { bankPairs, settle } = require(repo + '/lib/spend-settle');
 const { row } = require(repo + '/public/spend-batch');
 const { fakeApp, WRITE } = require('./fakes/mes-depenses');
@@ -219,6 +220,51 @@ async function twice() {
   u.stop();
 }
 
+// ---------- la ligne de banque d'un doublon dit à quoi elle est rattachée ----------
+async function attached() {
+  const t = await setup({ ops: [op('ZOLA', 44, ymd(3), { ref: 'z' })], tri: [shared('1', 'Zola <b>resto', 44, 3)] });
+  const row = async () => (await t.box.list({ fresh: true })).rows.find((r) => r.ref === 'z');
+  await t.take('twice', 1);
+  let r = await row();
+  assert.deepStrictEqual([r.state, r.why, r.twin], ['ignored', 'twice', 'Zola <b>resto']);
+  assert.strictEqual(Account.subOf(r).text, 'Même achat que « Zola <b>resto », dans Tricount');
+  const html = Account.seenHtml(r);
+  assert.match(html, /Même achat que « Zola &lt;b&gt;resto », dans Tricount/);
+  assert.match(html, /réponds sur la carte de Tricount/);
+  assert(!/Ignorée|ne compte pas/.test(html), html);
+  // remise à la main : une ligne comme les autres
+  await t.box.undoIgnore(['z']);
+  r = await row();
+  assert.deepStrictEqual([r.state, r.twin], ['new', undefined]);
+  // rangée, puis sa carte ajoutée : elle est dans les dépenses, plus « même achat »
+  await t.take('twice', 2);
+  const [card] = (await t.cards.list()).cards;
+  await t.cards.send(card.key, { ...card, amount: '44.00', myShare: '22.00' });
+  await t.view();
+  assert.strictEqual((await row()).twin, undefined);
+  t.stop();
+}
+
+// ---------- « Déjà dans tes dépenses », mais au prix entier : dit avant, et la part se corrige après ----------
+async function whole() {
+  const t = await setup({ expenses: [spent('r1', 'Zola', 50, 3), spent('r2', 'Fnoc', 30, 4, { myShare: 15 }), spent('r3', 'Lunor', 12, 5), spent('r4', 'Bob', 6, 4, { category: 'Revenus' })],
+    tri: [shared('1', 'Zola', 50, 3), shared('2', 'Fnoc', 30, 4), shared('3', 'Lunor', 12, 5)] });
+  const known = await t.lot('known');
+  assert.deepStrictEqual(Object.fromEntries(known.map((x) => [x.name, x.share ?? null])), { Zola: 25, Fnoc: null, Lunor: null }, 'Lunor : Bob a rendu sa part, notée en « Revenus »');
+  await t.take('known', 1);
+  let { changes } = await t.cards.list({ fresh: true });
+  assert.deepStrictEqual(changes.map((c) => [c.key, c.whole.amount, c.whole.share]), [['L:1', 50, 25]]);
+  assert.strictEqual(t.posts(), 0, 'rien n\'est corrigé sans le clic');
+  await t.lots.undo({ id: ID(1) });
+  assert.deepStrictEqual((await t.cards.list({ fresh: true })).changes, [], 'annulé : sa carte est revenue, elle demandera elle-même');
+  // rangée toute seule, sans clic : pas de question de plus
+  t.spending.state.back = {};
+  await settle({ spending: t.spending, tricountCards: t.cards });
+  ({ changes } = await t.cards.list({ fresh: true }));
+  assert.deepStrictEqual([t.cards.isSettled('L:1'), changes], [true, []]);
+  t.stop();
+}
+
 // ---------- relier à la banque ----------
 async function link() {
   const list = [['LUNOR', 10], ['ZOLA', 20], ['FNOC', 30], ['BRICO', 40]];
@@ -346,7 +392,7 @@ async function unticked() {
   const t = await setup({
     tri: [shared('1', 'Fnoc', 49.99, 5), shared('2', 'Zola', 12, 4), shared('3', 'Vieux', 77, 90), shared('4', 'Ancien', 78, 100)],
     ops: [op('LUNOR', 18.4, ymd(5)), op('TEPAL', 23.4, ymd(9))], shops: [shop('lunor', 'Lunor'), shop('tepal', 'Tepal')],
-    expenses: [spent('r1', 'Fnoc', 49.99, 5), spent('r2', 'Zola', 12, 4), spent('l', 'Lunor', 18.4, 5), spent('t', 'Tepal', 23.4, 9), spent('vieille', 'Avant', 5, 100)],
+    expenses: [spent('r1', 'Fnoc', 49.99, 5, { myShare: 25 }), spent('r2', 'Zola', 12, 4), spent('l', 'Lunor', 18.4, 5), spent('t', 'Tepal', 23.4, 9), spent('vieille', 'Avant', 5, 100)],
   });
   await t.view();
   const split = async (lot, run, keep) => {
@@ -513,10 +559,49 @@ function assistant() {
   for (const f of ['mcp.js', ...lib.map((x) => 'lib/' + x)]) assert(!/spending\/lots|bank-cards|spend-?lots|spend-?batch|bank-?box|linkSome/i.test(fs.readFileSync(path.join(repo, f), 'utf8')), f);
 }
 
+// ---------- un même marchand, une même catégorie, d'où que vienne la carte ----------
+async function sameShop() {
+  const past = [...Array.from({ length: 6 }, (_, i) => spent('p' + i, 'Petit' + i, 10, 40 + i, { category: 'Alimentation' })), ...Array.from({ length: 6 }, (_, i) => spent('g' + i, 'Grand' + i, 90, 40 + i, { category: 'Loisirs' }))];
+  const t = await setup({
+    expenses: past, shops: [{ word: 'muziko', name: 'Muziko', category: 'Abonnements' }],
+    ops: [op('MUZIKO', 11.99, ymd(3), { ref: 'mz' }), op('ZEPHYR', 9, ymd(2), { ref: 'z1' }), op('ZEPHYR', 88, ymd(6), { ref: 'z2' }), op('LUNOR', 14, ymd(2), { ref: 'l1' })],
+    tri: [shared('1', 'Muziko', 23.5, 20), shared('2', 'Zephyr', 95, 12), shared('3', 'Vakoda', 11, 5), shared('4', 'Vakoda', 97, 9)],
+  });
+  const all = async () => {
+    const [b, c] = [await t.box.list(), await t.cards.list()];
+    return Object.fromEntries([...b.cards, ...b.likely, ...c.cards, ...c.likely].map((x) => [x.key.replace('L:', 't'), x]));
+  };
+  let c = await all();
+  // ce que Mes Dépenses sait de ce marchand vaut aussi pour sa carte de Tricount, avec sa raison
+  assert.strictEqual(c.mz.category, 'Abonnements');
+  assert.strictEqual(c.t1.category, 'Abonnements');
+  assert.match(c.t1.categoryWhy, /comme « Muziko » sur ton compte/);
+  // personne ne le connaît : la même devinée partout, petit ou gros montant, et toujours dite devinée
+  assert.deepStrictEqual([c.z1.category, c.z2.category, c.t2.category, c.t3.category, c.t4.category], ['Alimentation', 'Alimentation', 'Alimentation', 'Alimentation', 'Alimentation']);
+  assert.deepStrictEqual([c.z2.guessed, c.t2.guessed, c.t4.guessed], [true, true, true]);
+  // sa dernière dépense de ce nom passe toujours avant
+  t.db.expenses.push(spent('m1', 'Muziko', 11.99, 60, { category: 'Loisirs' }));
+  t.spending.cache = null;
+  c = await all();
+  assert.deepStrictEqual([c.t1.category, /^comme « Muziko » le/.test(c.t1.categoryWhy)], ['Loisirs', true]);
+  // la banque muette ou verrouillée : les cartes de Tricount restent, sans elle
+  t.bank.fail = 'La banque est verrouillée.'; t.bank.state = 'locked';
+  c = await all();
+  assert.deepStrictEqual([c.t1.category, c.t2.category !== undefined], ['Loisirs', true]);
+  t.stop();
+}
+async function sameShopByMail() {
+  const t = await setup({ expenses: [], shops: [{ word: 'muziko', name: 'Muziko', category: 'Abonnements' }], ops: [op('MUZIKO', 11.99, ymd(9), { ref: 'mz' })], mails: [bill('Muziko', 7.5, 40)] });
+  const [card] = (await t.spending.list({ all: true })).cards;
+  const [mine] = (await t.box.list()).cards;
+  assert.deepStrictEqual([card?.category, card?.guessed], ['Abonnements', mine.guessed], 'à relire ici si elle l\'est sur la carte de la banque');
+  t.stop();
+}
+
 (async () => {
   const mk = new MasterKey({ dir: path.join(base, 'mk') });
   await mk.unlock('mot de passe des essais');
   secrets.useMasterKey(mk); // sans PowerShell à chaque écriture
-  for (const f of [rules, assistant, mails, refunds, automatic, counted, unticked, devices, twice, link, stopped, routes]) { try { await f(); } catch (e) { e.message = f.name + ' : ' + e.message; throw e; } }
+  for (const f of [rules, assistant, mails, refunds, automatic, counted, unticked, devices, twice, attached, whole, sameShop, sameShopByMail, link, stopped, routes]) { try { await f(); } catch (e) { e.message = f.name + ' : ' + e.message; throw e; } }
   console.log('lots OK');
 })().catch((e) => { console.error(e); process.exitCode = 1; }).finally(() => setTimeout(() => process.exit(), 1500).unref());

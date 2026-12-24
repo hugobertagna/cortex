@@ -107,7 +107,7 @@
     }
     const same = (a, b) => String(key(a)) === String(key(b));
     // « Continuer » : la suivante, ou plus rien
-    function on(focus = true) { ended = null; said = ''; draw({ come: true, focus }); }
+    function on(focus = true) { ended = undo = null; said = ''; draw({ come: true, focus }); }
     function warn(text) {
       let p = el.querySelector('[data-pile-say]');
       if (!p) { p = doc.createElement('div'); p.dataset.pileSay = ''; el.append(p); }
@@ -129,7 +129,7 @@
       try { out = await run(it, { el: mine, button }); } catch (e) { err = e; }
       if (err && !list.some((x) => same(x, it))) { // la liste relue pendant l'envoi ne l'a plus : la réponse seule s'est perdue
         const text = went(it);
-        if (text == null) { list.splice(Math.min(at, list.length), 0, it); at = Math.min(at, list.length - 1); } else { out = { said: text }; err = null; }
+        if (text == null) { list.splice(Math.min(at, list.length), 0, it); at = Math.min(at, list.length - 1); } else { out = typeof text === 'string' ? { said: text } : text; err = null; }
       }
       if (err || out === false) {
         busy = false;
@@ -180,7 +180,11 @@
       const lost = stuck && !busy && !list.some((x) => same(x, stuck.it));
       if (lost) {
         const text = went(stuck.it);
-        if (text == null) list.splice(Math.min(at, list.length), 0, stuck.it); else { ended = said = text; stuck = undo = null; }
+        if (text == null) list.splice(Math.min(at, list.length), 0, stuck.it); else {
+          const { said: now, undo: run } = typeof text === 'string' ? { said: text } : text;
+          undo = typeof run === 'function' ? { it: stuck.it, at, run } : null;
+          ended = said = now; stuck = null;
+        }
       }
       const i = was === null ? 0 : list.findIndex((x) => String(key(x)) === was);
       at = i >= 0 ? i : Math.max(0, Math.min(at, list.length - 1));

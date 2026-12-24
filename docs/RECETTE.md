@@ -205,6 +205,7 @@ Ajoute ici, à chaque release, les vérifications à la main des nouveautés (ch
   - « Mon compte » : comparer une semaine avec l'appli de la banque, rien ne manque, les montants et les jours sont justes ; ce qui est déjà dans Mes Dépenses a sa coche ;
   - « Ajouter » sur une ligne simple : la dépense arrive une fois, la ligne prend sa coche ; deux « Ajouter » de suite : les deux partent ;
   - « Annuler » sur le bandeau « Ajoutée » : la dépense n'est plus dans l'appli, la ligne propose de nouveau « Ajouter » ; l'ajouter encore : une seule dépense, avec le lien de la banque. Changer la dépense dans l'appli avant « Annuler » : Cortex refuse et le dit ;
+  - iPhone : « Ajouter », puis couper tout de suite le réseau ; le remettre : la carte dit « ajoutée », avec « Annuler », et une seule dépense est dans l'appli ;
   - ouvrir une carte depuis une ligne au milieu de la liste, « Ajouter » : retour à cette ligne ; iPhone : la première opération se voit sans défiler ;
   - payer avec de l'argent viré le jour même depuis un autre compte : la rentrée demande « C'est un virement entre tes comptes ? » ; « Oui » la note dans « Virements internes » et le total du mois de l'appli ne bouge pas ; le paiement reste à ajouter ;
   - changer une catégorie sur une ligne (liste du navigateur, puis celle de l'iPhone) : la ligne et sa carte disent la nouvelle, l'ajout part avec ;

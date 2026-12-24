@@ -26,7 +26,7 @@ function subsDraw(line) {
   const missing = d.mails.some((x) => x.missing) && spendState.again?.canRead;
   const mails = d.mails.length ? `<h3 class="rb-h">Factures vues dans tes mails</h3><div class="c-page">${d.mails.map(line).join('')}</div>${missing ? '<button type="button" class="c-b sorts-more" id="dashExpRead">Lire les montants des PDF</button>' : ''}` : '';
   paintList($('#dashExp'), V.listHtml(d) + mails, s ? 's:' + s.key : null);
-  const html = s ? V.oneHtml(s) : '';
+  const html = s ? V.oneHtml(s, d) : '';
   const box = $('#spAgain');
   if (box.dataset.was !== html) { box.dataset.was = html; box.innerHTML = html; }
   return true;

@@ -25,8 +25,14 @@ const ok = (t) => console.log('ok -', t);
   const music = ['2026-09-07', '2026-10-07', '2026-11-07', '2026-12-07'].map((d) => card('ZIKMU.COM PARIS', 10.99, d));
   const r = see(music, '2026-12-20');
   assert.deepStrictEqual(r.list.map((s) => [s.price, s.pace, s.on, s.last, s.next, s.late, s.perMonth, s.times]), [[1099, 1, 7, '2026-12-07', '2027-01-07', false, 1099, 1]]);
-  assert.deepStrictEqual(r.month, { total: 1099, left: 0, count: 0 }, 'rien de plus en décembre');
-  assert.deepStrictEqual(see(music, '2027-01-02', { asOf: '2027-01-02' }).month, { total: 1099, left: 1099, count: 1 }, 'à venir en janvier');
+  assert.deepStrictEqual(r.month, { total: 1099, left: 0, count: 0, late: 0 }, 'rien de plus en décembre');
+  assert.deepStrictEqual(see(music, '2027-01-02', { asOf: '2027-01-02' }).month, { total: 1099, left: 1099, count: 1, late: 0 }, 'à venir en janvier');
+  assert.deepStrictEqual(see(music, '2027-01-07', { asOf: '2027-01-07' }).month, { total: 1099, left: 1099, count: 1, late: 0 }, 'le jour même aussi');
+  // son jour est passé : plus jamais « à venir », que la banque ait été lue depuis (en retard) ou non (on ne sait pas)
+  for (const [today, asOf] of [['2027-01-10', '2027-01-10'], ['2027-01-24', '2027-01-03']]) {
+    const l = see(music, today, { asOf });
+    assert.deepStrictEqual([l.month, l.list[0].late], [{ total: 1099, left: 0, count: 0, late: 1099 }, true], today);
+  }
   assert.deepStrictEqual(r.alerts, []);
   assert.deepStrictEqual(names(see(music.slice(0, 2), '2026-10-20')), [], 'deux débits d\'un inconnu ne suffisent pas');
   assert.strictEqual(see(['2026-10-07', '2026-11-07'].map((d) => card('NETFLIX.COM AMSTERDAM', 13.49, d)), '2026-11-20').list.length, 1, 'deux suffisent pour une enseigne qui ne vend que cela');

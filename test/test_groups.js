@@ -706,6 +706,30 @@ async function sameOne() {
 }
 
 // un seul achat remboursé, dans un groupe qui continue : les autres dettes, dans les deux sens, ne bougent pas
+// la part d'une ligne de Tricount : la catégorie de sa carte, que Mes Dépenses connaît par la banque
+async function sameCategory() {
+  const app = await fakeApp();
+  app.db.shops = [{ word: 'muziko', name: 'Muziko', category: 'Abonnements' }];
+  const dir = path.join(scratch, 'groupes-categorie');
+  const client = new MesDepenses({ dir });
+  await client.connect({ url: app.url, key: WRITE });
+  const bank = fakeBank([op('mz', 'ACHAT CB MUZIKO 15.12.26', -12, '2026-12-15')]);
+  const trip = list('T1', 'Coloc', [{ uuid: 'a', date: '2026-11-20', desc: 'Muziko', amount: 30, payer: 'moi', shares: even(30, ['moi', 'u0', 'u1']) }]);
+  const tricount = { status: () => ({ lists: [trip] }), entries: () => trip.entries, refreshDue: async () => {} };
+  const now = () => Date.parse('2026-12-23T10:00:00');
+  const spending = new Spending({ items: new Map() }, { dir, client, now });
+  const bankBox = new BankBox({ dir, bank, spending, client, now });
+  spending.bank = bankBox;
+  const tricountCards = new TricountCards({ dir, tricount, spending, client, now });
+  const G = new Groups({ dir, tricount, tricountCards, spending, client, bank, bankBox, now });
+  let g = await G.create({ name: 'Coloc', people: ['Ana', 'Bilal'] });
+  g = await G.pick(g.id, 'T1', { all: true });
+  assert(g.budget.todo[0].key.startsWith('t:'), JSON.stringify(g.budget.todo));
+  const [card] = (await tricountCards.list({ all: true })).cards;
+  eq([card.category, g.category, g.guessed], ['Abonnements', 'Abonnements', card.guessed]);
+  app.server.close();
+}
+
 function onePurchase() {
   const at = Date.parse('2026-06-20T10:00:00');
   // le bateau : 1 000 € à cinq, payé par moi ; puis les courses du Tricount, payées par moi (30 € à cinq) et par Ana (100 €)
@@ -868,6 +892,7 @@ async function buying() {
   await kept();
   await cards();
   await sameOne();
+  await sameCategory();
   console.log('groupes : parts, acompte, doublons, budget, choix gardés OK');
   process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });

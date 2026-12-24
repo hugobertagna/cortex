@@ -5,6 +5,13 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 
 ## [Non publié]
 
+- **Même achat vu deux fois : la ligne dit où il est.** Une fois rangée, la ligne de ta banque ne dit plus « Ignorée » mais « Même achat que « Le Comptoir », dans Tricount ».
+- **« Déjà dans tes dépenses » dit quand c'est le prix entier.** Si Mes Dépenses compte tout le prix alors que ton Tricount dit ta part, la ligne le montre, et une carte te propose ensuite de corriger ta part. Rien ne change sans ton clic.
+- **« N à ajouter » dit combien sont de ce mois.** À côté du total de décembre : « Dont 21 de décembre, pas encore comptés ici ».
+- **« Annuler » reste là quand la connexion a coupé.** Si la réponse d'un ajout s'est perdue et que Cortex retrouve la dépense, tu peux encore la reprendre. Jamais une dépense qui y était avant.
+- **Un prélèvement dont le jour est passé n'est plus « à venir ».** Il est dit à part, « pas encore vu sur ton compte », et son argent reste de côté.
+- **iPhone, sans banque reliée : le bouton « Relier ma banque » est là dès l'ouverture.** Si ton serveur ne sait pas lire un compte, l'écran le dit au lieu de te le demander.
+- **Un même magasin, une même catégorie.** Ce que Mes Dépenses sait d'un magasin sert aussi pour ses cartes de Tricount, de tes mails et de tes groupes. Si personne ne le connaît, la catégorie devinée est la même partout.
 - **Mes Dépenses en panne pendant un envoi à plusieurs.** L'écran ne dit plus « Rien à envoyer d'ici » : il dit que la liste n'a pas pu être relue, et la relit tout seul. Tes coches restent.
 - **Argent, petits défauts.** Sur PC, « Cortex hésite » ouvre toujours une question, et « Tricount et mails » et « Voir les … qui attendent » annoncent le bon nombre. Sur iPhone, le clavier ne cache plus « Reçu autrement », et le premier « Ajouter » se voit en entier.
 - **iPhone, « À valider » : « Ajouter » n'est là que si tu vois la dépense.** Quand les lots poussent la carte hors de l'écran, son bouton ne reste plus seul en bas. Si tu défiles, la barre redit le nom et le montant. Après une réponse, la carte suivante est en vue.

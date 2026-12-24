@@ -36,23 +36,23 @@
   /** Le total par mois et ce qui doit encore partir */
   function sumHtml(d) {
     const spread = d.list.some((s) => s.pace > 1);
-    return `<div class="rb-sum"><div><span>Par mois</span><b class="c-num">${esc(euro(d.month.total))}</b></div><div><span>Encore à venir ce mois-ci</span><b class="c-num">${esc(euro(d.month.left))}</b></div>${spread ? '<small>Un prix au trimestre ou à l\'année est réparti sur ses mois.</small>' : ''}</div>`;
+    return `<div class="rb-sum"><div><span>Par mois</span><b class="c-num">${esc(euro(d.month.total))}</b></div><div><span>Encore à venir ce mois-ci</span><b class="c-num">${esc(euro(d.month.left))}</b></div>${d.month.late ? `<small>${esc(euro(d.month.late))} attendus avant aujourd'hui, pas encore vus sur ton compte.</small>` : ''}${spread ? '<small>Un prix au trimestre ou à l\'année est réparti sur ses mois.</small>' : ''}</div>`;
   }
   const row = (s, open) => `<button type="button" class="c-ln rb-row" data-k="s:${esc(s.key)}"${open === undefined ? '' : ` aria-expanded="${open}"`}><span class="w">${esc(s.late ? 'attendu' : short(s.next))}</span><span class="t">${esc(s.name)}<small>${esc(whenOf(s))}</small></span><span class="sp-amt">${esc(euro(s.price * s.times))}</span></button>`;
   const aside = (list, title, back) => (list.length ? `<details class="rb-fold"><summary>${title} (${list.length})</summary>${list.map((s) => `<div class="rb-back"><span class="c-grow">${esc(s.name)}<small>${esc(euro(s.price))} ${PER[s.pace]}</small></span><button type="button" class="c-b" data-rb-say="" data-rb-key="${esc(s.key)}" aria-label="${back} : ${esc(s.name)}">${back}</button></div>`).join('')}</details>` : '');
   /** open : sur le téléphone, la ligne ouverte (son détail est dessous) ; undefined : le détail est à côté */
   function listHtml(d, { open } = {}) {
     const say = d.partial && d.list.length ? '<p class="rb-note">Mes Dépenses ne répond pas : un abonnement au trimestre ou à l\'année peut manquer.</p>' : '';
-    const rows = d.list.map((s) => (open === undefined ? row(s) : row(s, open === s.key) + (open === s.key ? `<div class="rb-in">${oneHtml(s)}</div>` : ''))).join('');
+    const rows = d.list.map((s) => (open === undefined ? row(s) : row(s, open === s.key) + (open === s.key ? `<div class="rb-in">${oneHtml(s, d)}</div>` : ''))).join('');
     return `${d.alerts.length ? `<div class="rb-alerts">${d.alerts.map(alertHtml).join('')}</div>` : ''}${d.list.length ? `${sumHtml(d)}<h3 class="rb-h">Prochains débits</h3><div class="c-page">${rows}</div>` : ''}${say}
       ${d.list.length ? '' : `<div class="c-void">${icon('coin')}<b>Pas d'abonnement trouvé</b><p>Un débit du même prix, à la même date trois mois de suite, se range ici.</p></div>`}
       ${aside(d.ended, 'Résiliés', 'Il continue')}${aside(d.not, 'Pas des abonnements', 'Remettre')}`;
   }
   /** Un abonnement : ses débits, et ce que l'utilisateur en dit */
-  function oneHtml(s) {
+  function oneHtml(s, { lastRead = null } = {}) {
     return `<div class="c-card rb-one"><div><b class="sp-name">${esc(s.name)}</b><div class="sp-from">${esc(whenOf(s))}</div></div>
       <div class="sp-sum"><span class="c-amount">${esc(euro(s.price * s.times))}</span><span class="sp-part">${PER[s.pace]}</span></div>
-      <p class="sp-when">${s.late ? `Attendu le ${esc(dayFr(s.next))}, pas encore débité.` : `Prochain débit vers le ${esc(dayFr(s.next))}.`}</p>
+      <p class="sp-when">${s.late ? `Attendu le ${esc(dayFr(s.next))}${lastRead && new Date(lastRead).toLocaleDateString('sv') < s.next ? '. Ta banque n\'a pas été relue depuis.' : ', pas encore débité.'}` : `Prochain débit vers le ${esc(dayFr(s.next))}.`}</p>
       <ul class="rb-paid" aria-label="Derniers débits">${s.paid.slice(0, 6).map((p) => `<li><span>${esc(dayFr(p.day))}</span><span class="c-num">${esc(euro(p.price))}</span></li>`).join('')}</ul>
       <div class="sp-acts rb-say"><button type="button" class="c-b" data-rb-say="ended" data-rb-key="${esc(s.key)}">Je l'ai résilié</button><button type="button" class="c-b text" data-rb-say="not" data-rb-key="${esc(s.key)}">Ce n'est pas un abonnement</button></div></div>`;
   }
