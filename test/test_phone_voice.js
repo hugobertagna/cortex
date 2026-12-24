@@ -40,8 +40,8 @@ assert.ok(vjs.includes("navigator.wakeLock.request('screen')"), "l'écran reste 
 assert.ok(/LIMITS\.STALL_MS/.test(vjs), 'une synthèse bloquée ne fige pas la conversation');
 // la logique ne connaît pas la mise en page : une refonte de l'écran ne la touche pas
 assert.ok(!/querySelector|getElementById|innerHTML|\$\(/.test(vjs), 'public/voice-mode.js sans élément de la page');
-// une carte préparée se valide au doigt : le mode vocal s'arrête et la montre
-assert.ok(mjs.includes('attend ta validation'), 'une carte à valider est signalée');
+// une carte préparée se valide au doigt ou d'un « ok » : le mode vocal le dit
+assert.ok(mjs.includes('attend ton accord'), 'une carte à valider est signalée');
 
 // ---------- la page ----------
 const html = read('public/m.html');

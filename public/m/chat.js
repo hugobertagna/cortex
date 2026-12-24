@@ -229,7 +229,7 @@ async function send(text, { retry = false, voice = null, said: own = false } = {
     const res = await fetch('/api/ai/chat', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Cortex': '1' },
-      body: JSON.stringify({ chatId: state.chatId, text, context: { ...(voice ? { voice: true } : {}), ...(state.about ? { note: state.about.id } : {}) }, useProfile: true, mode: 'chat', retry, said: own }),
+      body: JSON.stringify({ chatId: state.chatId, text, context: { ...(voice ? { voice: true } : {}), ...(state.about ? { note: state.about.id } : {}) }, useProfile: true, mode: 'chat', retry, said: own, cards: voice ? [] : cardsSeen() }),
       signal: state.ctrl.signal,
     });
     if (res.status === 401) { signIn(); return null; }
@@ -304,7 +304,7 @@ async function send(text, { retry = false, voice = null, said: own = false } = {
   return { answer: window.CortexAnswer.spoken(answer), say: answer ? window.CortexAnswer.sayHtml(window.CortexAnswer.parse(answer)) : '', error: body.querySelector('.error .msg')?.textContent || '', again: !wrote && (bot.querySelector('.again') || !answer.trim()) ? drop : null, offer: yes && (() => moneyOn(yes)) };
 }
 
-// ---------- cartes d'action (mail, rangement de mails, agenda) : rien ne se fait sans ton doigt ----------
+// ---------- cartes d'action (mail, rangement de mails, agenda) : rien ne se fait sans ton doigt ou ton « ok » ----------
 const TIDY = { read: 'Marquer comme lus', archive: 'Archiver', trash: 'Mettre à la corbeille' };
 const SEND_DELAY = 5; // secondes pour changer d'avis après « Envoyer »
 const when = (iso) => (iso ? new Date(iso).toLocaleString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '');
@@ -384,6 +384,9 @@ function allBarHtml() {
 }
 // le compte à rebours d'un envoi direct (data-left = l'heure du départ)
 setInterval(() => { for (const el of document.querySelectorAll('[data-left]')) el.textContent = String(Math.max(0, Math.ceil((Number(el.dataset.left) - Date.now()) / 1000))); }, 500);
+// what he has under his eyes when he answers « ok » (lib/assent-run.js); a card he is changing waits for its button.
+// The voice screen covers them: there, Cortex reads them aloud
+const cardsSeen = () => state.actions.filter((a) => cardOf(a.id)).map((a) => ({ id: a.id, rev: a.rev, edited: cardOf(a.id).matches('[data-edit]') && Boolean(changedIn(cardOf(a.id))) }));
 const cardOf = (id) => log.querySelector(`.card[data-aid="${CSS.escape(id)}"]`);
 let cardsBack = {}; // id -> ses champs modifiés, en attendant que Cortex rende la carte
 registerKept('cards', {
