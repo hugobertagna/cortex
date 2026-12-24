@@ -3,7 +3,8 @@
 // - lost(box, host) : en haut d'« À valider », et là seulement, une part réglée sans virement, donc comptée nulle part :
 //   « Ajouter » (nom, date, catégorie, puis un second clic) ou « Ne pas la compter ». `hold` : un achat payé pour tous la compte
 //   peut-être déjà, à dire d'abord ; `over` : comptée deux fois, avec « Corriger ma part » ;
-// - waits(box) : ce que ce choix tait, repliés, à lire. set(d) : ce que répond GET /api/tricount.
+// - waits(box, host) : ce que ce choix tait, repliés, à lire ; ce qu'il a payé pour d'autres (sa part est 0) ; et ses « Oui, la même »,
+//   à défaire (/api/tricount/unsame ; host.back(clé) : sa carte revient). set(d) : ce que répond GET /api/tricount.
 // host = { get, post, say, toast }. Titres et noms viennent d'autres personnes : toujours échappés.
 (function (root) {
   'use strict';
@@ -24,7 +25,7 @@
       const box = (title, text, acts) => `<div class="c-say tp-lost" role="note" data-tp="${esc(x.id)}"${x.over ? ' data-tp-over' : ''}><div class="c-grow"><b>${title}</b><p>${text}</p>${acts ? `
         <div class="c-row">${acts}</div>` : ''}</div></div>`;
       const no = '<button type="button" class="c-b text" data-tp-no>Ne pas la compter</button>';
-      if (x.over) return box(`${esc(eur(x.amount))} comptés deux fois`, `Dans « ${esc(x.title)} », tu as ajouté ta part, et « ${esc(x.name)} » est noté au prix entier, qui la compte déjà. ${x.fix ? `Corriger met ta part de « ${esc(x.name)} » à ${esc(eur(x.fix.share))}.` : `Dans Mes Dépenses, mets seulement ta part de « ${esc(x.name)} ».`}`, x.fix && '<button type="button" class="c-b" data-tp-fix>Corriger ma part</button>');
+      if (x.over) return box(`${esc(eur(x.amount))} comptés deux fois`, `Dans « ${esc(x.title)} », tu as ajouté ta part, et « ${esc(x.name)} » est noté au prix entier, qui la compte déjà. ${x.fix ? `Corriger met ta part de « ${esc(x.fix.desc || x.name)} », dans Mes Dépenses, à ${esc(eur(x.fix.share))}.` : `Dans Mes Dépenses, mets seulement ta part de « ${esc(x.name)} ».`}`, x.fix && '<button type="button" class="c-b" data-tp-fix>Corriger ma part</button>');
       if (x.hold) return box(`${esc(eur(x.amount))} de ta part, peut-être déjà comptés`, `Dans « ${esc(x.title)} », ils sont réglés par ce que tu as payé pour les autres. « ${esc(x.hold.name)} » (${esc(eur(x.hold.amount))}, le ${esc(day(x.hold.date))}) semble noté au prix entier, qui les compte déjà. ${x.hold.card ? `Réponds d'abord pour « ${esc(x.hold.name)} », plus bas.` : 'Si c\'est bien lui, ne la compte pas.'}`, no);
       const how = x.who ? `Tu as remboursé ${esc(x.who)} le ${esc(day(x.date))} (« ${esc(x.title)} »). Cortex ne voit pas ce virement sur ton compte.` : `Dans « ${esc(x.title)} », tu l'as réglée en payant autre chose pour les autres, sans virement.`;
       return box(`${esc(eur(x.amount))} de ta part, comptés nulle part`, `${how}${x.unsure ? ' Tu l\'as peut-être déjà notée : regarde avant.' : ''}`, `<button type="button" class="c-b" data-tp-open>Ajouter à mes dépenses</button>${no}`);
@@ -91,7 +92,33 @@
     const title = l.count ? `Payé par tes amis (${l.count})${l.amount ? `, ta part : ${esc(eur(l.amount))}` : ''}` : `Réglé avec tes amis (${l.rows.length})`;
     return `<summary>${title}</summary><p class="sp-when">Rien à faire : ta part compte quand tu rembourses, par ton virement. Ça se change dans Réglages.</p>${l.rows.map(line).join('')}`;
   }
-  function waits(box) { folds.push({ box, was: null }); draw(); }
+  // payé en entier pour d'autres : rien à compter
+  function othersHtml(d) {
+    if (!d?.others?.length) return '';
+    return `<summary>Payé pour d'autres (${d.others.length})</summary><p class="sp-when">Rien à faire : ta part est de 0 €.</p>${d.others.map((x) => `<div class="sp-ign"><span class="c-grow">${esc(x.name)}, ${esc(eur(x.amount))}<small>Pour ${esc(x.to)}, ${esc(day(x.date))}, « ${esc(x.title)} »</small></span></div>`).join('')}`;
+  }
+  // ses « Oui, la même » : les deux noms, et de quoi se dédire
+  function linkedHtml(d) {
+    if (!d?.linked?.length) return '';
+    const line = (x) => `<div class="sp-ign"><span class="c-grow">${esc(x.name)}${x.amount == null ? '' : `, ${esc(eur(x.amount))}`}, ${esc(day(x.date))}<small>${x.to ? `La même que « ${esc(x.to.desc)} », ${esc(eur(x.to.amount))}, ${esc(day(x.to.date))}` : 'Sa dépense n\'est plus dans Mes Dépenses'}</small></span><button type="button" class="c-b text" data-tp-unsame="${esc(x.key)}" aria-label="Défaire : ${esc(x.name)}">Défaire</button></div>`;
+    return `<summary>Dites « la même » (${d.linked.length})</summary><p class="sp-when">Défaire rend sa carte. Rien ne bouge dans Mes Dépenses.</p>${d.linked.map(line).join('')}`;
+  }
+  function waits(box, host) {
+    folds.push({ box, was: null });
+    box.addEventListener('click', async (e) => {
+      const b = e.target.closest('[data-tp-unsame]');
+      if (!b || b.disabled) return;
+      b.disabled = true;
+      try {
+        const r = await host.post('/api/tricount/unsame', { key: b.dataset.tpUnsame });
+        host.toast(r.left ? `Lien défait. Ta part de « ${r.left.desc} » est restée à ${eur(r.left.share)} : remets-la dans l'onglet « Dépenses ».` : 'Lien défait, sa carte revient');
+        host.back(b.dataset.tpUnsame);
+      } catch (err) { b.disabled = false; host.toast(host.say(err)); }
+      await load(host);
+      box.querySelector('[data-tp-fold="linked"] summary')?.focus({ preventScroll: true });
+    });
+    draw();
+  }
 
   // ---------- le choix ----------
   function drawPick() {
@@ -120,12 +147,17 @@
       n.open = null;
       if (n.was !== html || n.box.querySelector('.tp-form')) { n.was = html; n.box.innerHTML = html; }
     }
-    const fold = waitsHtml(data);
-    for (const n of folds) if (n.was !== fold) { const open = n.box.firstChild?.open; n.was = fold; n.box.innerHTML = fold && `<details class="sorts-ign tp-waits"${open ? ' open' : ''}>${fold}</details>`; }
+    const parts = [['waits', waitsHtml(data)], ['others', othersHtml(data)], ['linked', linkedHtml(data)]].filter(([, h]) => h);
+    const fold = parts.map(([, h]) => h).join('');
+    for (const n of folds) if (n.was !== fold) {
+      const open = [...n.box.querySelectorAll('[data-tp-fold][open]')].map((x) => x.dataset.tpFold);
+      n.was = fold;
+      n.box.innerHTML = parts.map(([k, h]) => `<details class="sorts-ign tp-waits" data-tp-fold="${k}"${open.includes(k) ? ' open' : ''}>${h}</details>`).join('');
+    }
   }
   function set(d) { if (d) { data = d; draw(); } }
   const load = async (host) => { try { set(await host.get('/api/tricount')); } catch { /* ce qui était lu reste */ } };
 
-  root.CortexTricountPart = { mount, lost, waits, set, lostHtml, waitsHtml };
+  root.CortexTricountPart = { mount, lost, waits, set, lostHtml, waitsHtml, othersHtml, linkedHtml };
   if (typeof module !== 'undefined') module.exports = root.CortexTricountPart;
 })(typeof window !== 'undefined' ? window : globalThis);

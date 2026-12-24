@@ -228,7 +228,7 @@
   function duoHtml(card, list) {
     const cell = (title, name, amount, date, small, end = '') => `<div class="bk-cell"><small>${title}</small><b class="sp-name">${esc(name)}</b><span class="sp-amt">${esc(euro(amount))}</span><span>${esc(day(date))}</span>${small ? `<small>${esc(small)}</small>` : ''}${end}</div>`;
     return `<div class="sp-maybe sp-like" role="note"><div class="bk-duo">${cell('Sur ton compte', card.merchant, card.amount, card.date, [card.bank.memo, card.bank.paidOn ? '' : 'date de la banque'].filter(Boolean).join(', '))}
-      <div class="bk-side">${list.map((x) => cell('Déjà dans Mes Dépenses', x.desc, x.amount, x.date, [x.category, x.myShare != null ? `ta part ${euro(x.myShare)}` : ''].filter(Boolean).join(', '), list.length > 1 ? `<button type="button" class="c-b" data-pile-act="same" data-sp-same="${esc(x.id)}">Oui, c'est elle</button>` : '')).join('')}</div></div></div>`;
+      <div class="bk-side">${list.map((x) => cell('Déjà dans Mes Dépenses', x.desc, x.amount, x.date, [x.category, x.myShare != null ? `ta part ${euro(x.myShare)}` : ''].filter(Boolean).join(', '), list.length > 1 ? `<button type="button" class="c-b" data-pile-act="same" data-sp-same="${esc(x.id)}">Oui, c'est elle</button>` : '')).join('')}</div></div>${list.every((x) => x.priceOnly) ? '<p class="sp-when">Seul le prix est pareil.</p>' : ''}</div>`;
   }
 
   // ---------- autour des cartes ----------

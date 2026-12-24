@@ -1,0 +1,4 @@
+- **« Oui, la même » n'est plus poussé quand seul le prix est pareil.** Ni un mot commun, ni le même jour : la carte dit « seul le prix est pareil », et aucun bouton n'est mis en avant.
+- **« Oui, la même » d'une carte Tricount se défait.** « Annuler » juste après, puis « Défaire » sous les cartes, dans « Dites « la même » », pendant trois mois. « Corriger ma part » montre maintenant les deux noms, avec « Ce n'est pas la même ».
+- **Un achat payé en entier pour quelqu'un d'autre ne demande plus rien.** Ta part est de 0 € : il se lit sous les cartes, « Payé pour d'autres ».
+- **Une avance pour deux, déjà rendue dans un plus gros virement, est signalée.** La carte dit « peut-être déjà dans ton virement du … » au lieu de proposer l'ajout.

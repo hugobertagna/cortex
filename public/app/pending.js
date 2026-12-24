@@ -174,7 +174,7 @@ onPrefsOpen('#prefsAutoSort', (section) => {
 });
 onPrefsOpen('#prefsTriPart', (section) => window.CortexTricountPart.mount(section, autoSortHost)); // « Quand un ami paie, ma part compte »
 window.CortexTricountPart.lost($('#spPart'), autoSortHost);
-window.CortexTricountPart.waits($('#spWaits'));
+window.CortexTricountPart.waits($('#spWaits'), { ...autoSortHost, back: (key) => { spendState.done.delete('t:' + key); spendPile().free('t:' + key); tricountBlock(); } });
 listKeys($('#pvList'));
 $('#pvSort').addEventListener('click', onSortClick);
 $('#pendView').addEventListener('click', (e) => {

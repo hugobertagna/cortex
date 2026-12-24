@@ -151,6 +151,65 @@ const { fakeApp, WRITE } = require('./fakes/mes-depenses');
       srv.tricountCards.marks = {};
       reread();
 
+      // un billet de train au prix de la pizza, quatre jours plus tôt : la carte ne pousse pas « Oui, la même », et ce oui se défait
+      const ago = (d) => new Date(Date.now() - d * 864e5).toLocaleDateString('sv-SE');
+      const manual = app.db.expenses;
+      app.db.expenses = [whole({ id: 'TRAIN', desc: 'Billet de train <img src=x onerror="window.piege=1">', date: ago(4) })];
+      const velo = JSON.parse(JSON.stringify(row('e-pizza')));
+      Object.assign(velo.RegistryEntry, { uuid: 'e-velo', description: 'Réparation du vélo' });
+      const [a0, a1] = velo.RegistryEntry.allocations;
+      const [none, all] = [{ ...a0.amount, value: '0.00' }, { ...velo.RegistryEntry.amount }];
+      for (const [x, v] of [[a0, all], [a1, none]]) { x.amount = { ...v }; x.amount_local = { ...v }; }
+      reg.all_registry_entry.push(velo);
+      await srv.tricountCards.tricount.refresh(id, { click: true });
+      reread();
+      const mark = () => srv.tricountCards.marks[pizza.key]?.remoteId || null;
+      const wait = async (want) => { for (let i = 0; i < 100 && mark() !== want; i++) await m.waitForTimeout(100); assert.strictEqual(mark(), want); };
+      await at('valider');
+      const ask = m.locator('#spPile .sp-card', { hasText: 'Au même prix dans Mes Dépenses' });
+      await ask.waitFor();
+      assert.match(await ask.textContent(), /seul le prix est pareil, 4 jours d'écart/);
+      assert.strictEqual(await ask.locator('.sp-acts .main').count(), 0);
+      await shot('meme-prix');
+      await flat('même prix');
+      await ask.locator('[data-pile-act="same"]').click();
+      await wait('TRAIN');
+      await m.locator('#spPile [data-undo]:visible').click();
+      await wait(null);
+      await ask.waitFor();
+      await ask.locator('[data-pile-act="same"]').click();
+      await wait('TRAIN');
+      await card.locator('[data-sp-whole]').waitFor();
+      assert.match(await card.textContent(), /Billet de train.*« Pizza » du Tricount.*Seul le prix est pareil/s);
+      assert.strictEqual(await card.locator('.sp-acts .main').count(), 0);
+      await shot('deux-noms');
+      await flat('deux noms');
+      await card.locator('[data-pile-act="unsame"]').click();
+      await wait(null);
+      await ask.waitFor();
+      // plus tard, depuis la liste repliée ; et le vélo payé pour Bob se lit, sans carte
+      srv.tricountCards._mark(pizza, 'm-moi', 'same', 'TRAIN');
+      await at('valider');
+      assert.match(await fold.locator('[data-tp-fold="others"]').textContent(), /Payé pour d'autres \(1\).*ta part est de 0 €.*Réparation du vélo, 20,00\s€Pour Bob/s);
+      await fold.locator('[data-tp-fold="others"] summary').click();
+      const linked = fold.locator('[data-tp-fold="linked"]');
+      await linked.locator('summary').click();
+      assert.match(await linked.textContent(), /Pizza, 20,00.*La même que « Billet de train/s);
+      await linked.scrollIntoViewIfNeeded();
+      await shot('defaire');
+      await flat('défaire');
+      await linked.locator('[data-tp-unsame]').click();
+      await wait(null);
+      await linked.waitFor({ state: 'detached' });
+      await ask.waitFor();
+      assert.strictEqual(app.db.expenses.length === 1 && app.db.expenses[0].myShare, null, 'rien n\'est écrit dans Mes Dépenses');
+      reg.all_registry_entry.pop();
+      await srv.tricountCards.tricount.refresh(id, { click: true });
+      app.db.expenses = manual;
+      srv.tricountCards.marks = {};
+      srv.tricountCards.back = {};
+      reread();
+
       // « tout de suite » rend la carte, avec un avertissement puisqu'il vient d'ajouter cette part ; revenir la tait
       await set('back', 'now');
       await m.locator(box).scrollIntoViewIfNeeded();

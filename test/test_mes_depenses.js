@@ -288,7 +288,7 @@ async function duplicates() {
       assert.deepStrictEqual(c.maybe.map((x) => x.id), ['a']);
       await refused(sp.send(c.key, { ...c, anyway: true }), ['a']);
       const e = await refused(sp.send(c.key, { ...c, amount: '25', anyway: ['a'] }), ['b']);
-      assert.ok(e.maybe[0].why.includes('même montant'));
+      assert.deepStrictEqual([e.maybe[0].why[0], e.maybe[0].priceOnly], ['seul le prix est pareil', true]);
       assert.strictEqual(db.posts.length, 0);
       await sp.send(c.key, { ...c, amount: '25', anyway: ['a', 'b'] });
       assert.strictEqual(db.posts.length, 1);

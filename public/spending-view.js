@@ -51,7 +51,7 @@
   const likeLine = (x) => `« ${esc(x.desc)} » · ${esc(euro(x.amount))}${x.myShare != null ? ` (ta part ${esc(euro(x.myShare))})` : ''} · ${esc(dayFr(x.date))} · ${esc(x.category)}`;
   const maybeText = (x) => `<div class="sp-mrow"><span>${likeLine(x)}${x.why?.length ? ` — ${esc(x.why.join(', '))}` : ''}</span></div>`;
   const maybeRow = (x) => `<div class="sp-mrow"><span>${likeLine(x)}${x.why?.length ? ` — ${esc(x.why.join(', '))}` : ''}</span><button type="button" class="c-b" data-pile-act="same" data-sp-same="${esc(x.id)}">${YES_ONE}</button></div>`;
-  const maybeBox = (list, one = maybeRow) => `<div class="sp-maybe sp-like" role="note"><b>Déjà dans Mes Dépenses</b>${list.map(one).join('')}</div>`;
+  const maybeBox = (list, one = maybeRow) => `<div class="sp-maybe sp-like" role="note"><b>${list.every((x) => x.priceOnly) ? 'Au même prix dans Mes Dépenses' : 'Déjà dans Mes Dépenses'}</b>${list.map(one).join('')}</div>`;
 
   // ce que dit une puce ; `miss` : rien encore
   function chip(name, form) {
@@ -139,7 +139,7 @@
     const last = ['refund', 'settled'].includes(card.apart); // un remboursement : « Ignorer » d'abord
     const part = bank && !like.length ? Bank.partOf(card) : null; // sa part : un bouton à elle, jamais appliquée d'avance
     const same = bank && !like.length ? Bank.askOf(card) : null; // le même montant dans l'autre sens, un remboursement : c'est la seule question
-    const calm = last || like.length || part || (same && !same.go); // rien n'est deviné : pas de bouton en avant
+    const calm = last || card.apart === 'advance' || like.length || part || (same && !same.go); // rien n'est deviné : pas de bouton en avant
     const back = card.hint?.out && same?.act === 'settled'; // un remboursement noté dans un Tricount : dit d'abord, avant la catégorie
     const room = card.owed ? NOTE_ROOM - NO_DEBIT.length - 3 : NOTE_ROOM;
     const cat = catHtml(card, data, cats, f.category);
@@ -181,7 +181,7 @@
       <div data-pile-say></div>
       <div class="sp-acts">
         ${same ? `<button type="button" class="c-b${same.main ? ' main' : ''}" data-pile-act="${same.act}">${esc(same.yes)}</button>` : `<button type="button" class="c-b ${last ? 'main' : 'text'}" data-skip>Ignorer</button>`}<span class="c-grow"></span>
-        <button type="button" class="c-b${calm ? '' : ' main'}" data-main data-say="${esc(like.length ? NO : same ? same.no : part ? ALL : yes(card.income))}"${card.amount == null ? ' disabled' : ''}>${esc(like.length ? NO : same ? same.no : part ? ALL : yes(card.income))}</button>${part ? `<button type="button" class="c-b${card.hint?.sure === false ? '' : ' main'}" data-main data-sp-mypart="${part.part}" data-with="${esc(part.with)}">${esc(partYes(part.part))}</button>` : ''}${one ? `<button type="button" class="c-b main" data-pile-act="same" data-sp-same="${esc(like[0].id)}">Oui, la même</button>` : ''}
+        <button type="button" class="c-b${calm ? '' : ' main'}" data-main data-say="${esc(like.length ? NO : same ? same.no : part ? ALL : yes(card.income))}"${card.amount == null ? ' disabled' : ''}>${esc(like.length ? NO : same ? same.no : part ? ALL : yes(card.income))}</button>${part ? `<button type="button" class="c-b${card.hint?.sure === false ? '' : ' main'}" data-main data-sp-mypart="${part.part}" data-with="${esc(part.with)}">${esc(partYes(part.part))}</button>` : ''}${one ? `<button type="button" class="c-b${like[0].priceOnly ? '' : ' main'}" data-pile-act="same" data-sp-same="${esc(like[0].id)}">Oui, la même</button>` : ''}
       </div>
     </form>`;
   }
@@ -330,9 +330,11 @@
   // une dépense de Tricount modifiée ou supprimée après son envoi (lib/tricount-cards.js) : dite, rien n'est corrigé
   function changeHtml(c) {
     if (c.whole) {
-      const { amount, share, date } = c.whole;
-      return `<div class="sp-card sp-change"><div class="sp-head"><div class="c-grow"><b class="sp-name">${esc(c.desc)}</b><div class="sp-from">Le ${dayFr(date)}, Tricount « ${esc(c.title)} »</div></div></div>${sayBox(`<b>Comptée au prix entier.</b> Mes Dépenses compte ${esc(euro(amount))}. Ta part dans Tricount : ${esc(euro(share))}.`)}
-      <p class="sp-when">Corriger garde le montant et met ta part à ${esc(euro(share))}.${c.whole.then ? ` Ce prix entier compte aussi tes parts payées par tes amis : Cortex te proposera d'ajouter ${esc(euro(c.whole.then))} juste après.` : ''}</p><div data-pile-say></div><div class="sp-acts"><button type="button" class="c-b text" data-pile-act="whole">Laisser</button><span class="c-grow"></span><button type="button" class="c-b main" data-main data-sp-whole="${esc(c.key)}">Corriger ma part</button></div></div>`;
+      const { amount, share, date, priceOnly } = c.whole;
+      // les deux noms, toujours : corriger change la dépense de Mes Dépenses, pas la ligne du Tricount
+      return `<div class="sp-card sp-change"><div class="sp-head"><div class="c-grow"><b class="sp-name">${esc(c.desc)}</b><div class="sp-from">Dans Mes Dépenses, le ${dayFr(date)}</div></div></div>
+      <p class="sp-when">${priceOnly ? 'Tu l\'as dite la même que' : 'C\'est'} « ${esc(c.line)} » du Tricount « ${esc(c.title)} », le ${dayFr(c.lineDate)}.${priceOnly ? ' <b>Seul le prix est pareil.</b>' : ''}</p>${sayBox(`<b>Comptée au prix entier.</b> Mes Dépenses compte ${esc(euro(amount))}. Ta part dans Tricount : ${esc(euro(share))}.`)}
+      <p class="sp-when">Corriger garde le montant et met ta part à ${esc(euro(share))}.${c.whole.then ? ` Ce prix entier compte aussi tes parts payées par tes amis : Cortex te proposera d'ajouter ${esc(euro(c.whole.then))} juste après.` : ''}</p><div data-pile-say></div><div class="sp-acts"><button type="button" class="c-b text" data-pile-act="whole">Laisser</button>${c.mine ? `<button type="button" class="c-b${priceOnly ? '' : ' text'}" data-pile-act="unsame">Ce n'est pas la même</button>` : ''}<span class="c-grow"></span><button type="button" class="c-b${priceOnly ? ' text' : ' main'}" data-main data-sp-whole="${esc(c.key)}">Corriger ma part</button></div></div>`;
     }
     const say = (s) => `${euro0(s.amount, s.currency)}${s.share !== s.amount ? ` (ta part ${euro0(s.share, s.currency)})` : ''} le ${dayFr(s.date)}`;
     const text = !c.now ? `<b>Supprimée de Tricount.</b> Elle est toujours dans Mes Dépenses (${esc(say(c.was))}).`
@@ -527,17 +529,24 @@
     }
     const settled = (it) => aside(it, 'settled', it.card.hint?.out?.advice === 'counted' ? 'déjà compté dans tes parts, rien n\'est parti' : 'pas ajouté, rien n\'est parti');
     const whole = async (it) => { await tell(() => h.post('/api/tricount/share', { key: it.change.key, keep: true })); return done(it, 'laissée au prix entier', 'Laissée'); };
+    // le lien d'une carte de Tricount se défait : sa carte revient, rien ne bouge dans Mes Dépenses
+    const leftText = (r) => (r?.left ? `. Dans Mes Dépenses, ta part de « ${r.left.desc} » est restée à ${euro(r.left.share)} : remets-la dans l'onglet « Dépenses »` : '');
+    const unsame = async (it) => { const r = await tell(() => h.post('/api/tricount/unsame', { key: it.change.key })); h.onDone?.({ key: keyOf('tricount', it.change.key) }, null); p.free(keyOf('tricount', it.change.key)); return done(it, `ce n'est plus la même que « ${it.change.line} »${leftText(r)}`, 'Lien défait'); };
     async function same(it, { button }) {
       tried = 'same';
       let r;
       try { r = await tell(() => h.post(base(it) + 'same', { key: it.card.key, remoteId: button.dataset.spSame })); } catch (e) { const gone = stale(e, it); if (gone) return gone; throw e; }
       const like = it.card.maybe.find((x) => String(x.id) === button.dataset.spSame);
-      return done(it, r?.whole ? 'déjà là, mais au prix entier. Une carte propose de corriger ta part' : 'déjà dans Mes Dépenses, rien n\'est parti', 'Déjà là', null, { state: 'there', category: like?.category });
+      return done(it, r?.whole ? 'déjà là, mais au prix entier. Une carte propose de corriger ta part' : 'déjà dans Mes Dépenses, rien n\'est parti', 'Déjà là', fromOf(it) !== 'tricount' ? null : async () => {
+        await tell(() => h.post('/api/tricount/unsame', { key: it.card.key }));
+        h.onDone?.(it, null);
+        h.reload?.();
+      }, { state: 'there', category: like?.category });
     }
     const said = Bank.sayer(box, h, (form) => refresh(form, dataOf(now)));
     const p = root.CortexPile.mount(box, {
       key: (it) => it.key, card: (it) => (it.change ? changeHtml(it.change) : cardHtml(it.card, dataOf(it))),
-      main, skip, went, acts: { same, both, inside, refund, settled, whole }, empty: h.empty, onShow: (it) => { now = it; say(); const form = box.querySelector('.sp-card'); if (it?.card && form) { openStart(form, it.card); said.restore(form, it.card); } h.onShow?.(it); },
+      main, skip, went, acts: { same, unsame, both, inside, refund, settled, whole }, empty: h.empty, onShow: (it) => { now = it; say(); const form = box.querySelector('.sp-card'); if (it?.card && form) { openStart(form, it.card); said.restore(form, it.card); } h.onShow?.(it); },
     });
     box.prepend(help);
     function openStart(form, card) { if (!card.noForm && (card.amount == null || card.unsure)) openField(form, 'amount', true, false); }
