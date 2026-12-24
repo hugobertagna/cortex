@@ -52,7 +52,10 @@ function phrases() {
   assert.deepStrictEqual([a('desc', 'C\'était du pain'), a('desc', 'Quel temps fait-il'), a('desc', 'ajoute une tâche'), a('desc', 'tu as compris')], [{ desc: 'Pain' }, null, null, null]);
   assert.deepStrictEqual([a('category', 'bar soirée'), a('category', 'Dans Alimentation.'), a('category', 'autre chose')].map((x) => x?.category), ['Bar/Soirée', 'Alimentation', undefined]);
   assert.deepStrictEqual([a('share', 'La moitié'), a('share', 'Tout est pour moi'), a('share', '15 €'), a('share', '50 €')], [{ share: 20 }, { share: null }, { share: 15 }, null]);
-  assert.deepStrictEqual(['oui', 'C\'est la même', 'Ajouter quand même', 'non', 'ne l\'ajoute pas', 'ok', 'non pas ça'].map((x) => a('same', x)?.same), [true, true, false, false, undefined, undefined, undefined]);
+  const same = (l) => l.map((x) => a('same', x)?.same);
+  assert.deepStrictEqual(same(['oui', 'je valide', 'ok ajoute-la', 'Ajouter quand même', 'non, c\'est une autre']), [false, false, false, false, false], 'ajoutée');
+  assert.deepStrictEqual(same(['non', 'attends', 'C\'est la même', 'oui, c\'est la même', 'n\'ajoute rien']), [true, true, true, true, true], 'pas ajoutée');
+  assert.deepStrictEqual(same(['non pas ça', 'peut-être', 'oui mais demain', 'c\'est quoi celle-là ?', '« oui »']), Array(5).fill(undefined));
   const t0 = process.cpuUsage();
   for (const x of ['ajoute ' + 'un '.repeat(50), 'cent '.repeat(32), '1 euro et '.repeat(16)]) { readOrder(x); digits(x.repeat(3)); }
   assert.ok(process.cpuUsage(t0).user < 500e3, 'lecture sans retour en arrière');
@@ -108,12 +111,12 @@ function phrases() {
 
     // ---------- doublon possible : une question, rien d'écrit ----------
     r = await ask('csay00002', 'ajoute 12 € de resto');
-    assert.match(r.text.replace(/\s/g, ' '), /^Pas encore ajoutée\. Il y a déjà « Resto Chez Ada », 12,00 €, aujourd'hui dans Mes Dépenses : c'est la même \?$/);
-    assert.deepStrictEqual([labels(r), names().length, r.model], [['C\'est la même', 'Ajouter quand même'], 1, 0]);
+    assert.match(r.text.replace(/\s/g, ' '), /^Pas encore ajoutée\. Il y a déjà « Resto Chez Ada », 12,00 €, aujourd'hui dans Mes Dépenses\. Je l'ajoute quand même \?$/);
+    assert.deepStrictEqual([labels(r), names().length, r.model], [['Ajouter quand même', 'C\'est la même'], 1, 0]);
     r = await ask('csay00002', 'C\'est la même');
     assert.deepStrictEqual([/je n'ai rien ajouté/.test(r.text), names().length, r.ask], [true, 1, null]);
     await ask('csay00002', 'ajoute 12 € de resto');
-    r = await ask('csay00002', 'Ajouter quand même');
+    r = await ask('csay00002', 'je valide');
     assert.deepStrictEqual([/^Ajoutée/.test(r.text), names().length], [true, 2]);
     // la question ne vaut plus après un autre message
     await ask('csay00002', 'ajoute 12 € de resto');
@@ -195,6 +198,24 @@ function phrases() {
     assert.match(r.text, /^Annulé : Pain/);
     assert.ok([...F.ics.values()].some((x) => /Kiné/.test(x.data)), 'le rendez-vous d\'avant reste');
 
+    // une carte attend : « ok » après la question d'une dépense, ou après son ajout, ne la valide pas
+    {
+      const c = 'csay00008';
+      const say = async (text, steps = []) => { const v = await (await fetch(`${srv.url}/api/actions?chat=${c}`)).json(); return ask(c, text, steps, { cards: v.actions.map((x) => ({ id: x.id, rev: x.rev })) }); };
+      r = await say('et la semaine prochaine, tu proposes quoi ?', [[{ name: 'prepare_action', input: { type: 'event', title: 'Escalade', start: day(5, 17).toISOString() } }], 'Je te propose ça.']);
+      assert.strictEqual(r.actions.length, 1, r.text);
+      await say('ajoute une dépense');
+      r = await say('ok');
+      assert.deepStrictEqual([r.text, r.actions.length], ['Combien, en tout ?', 1], 'la question reste');
+      await say('4 euros');
+      r = await say('du pain');
+      assert.match(r.text, /^Ajoutée .*Pain/);
+      r = await say('ok');
+      assert.deepStrictEqual([r.actions.length, r.model, /Escalade.*Je valide \?$/.test(r.text)], [1, 0, true], 'nommée d\'abord : ' + r.text);
+      r = await say('oui');
+      assert.deepStrictEqual([r.actions.length, /Ajouté : Escalade/.test(r.text)], [0, true]);
+    }
+
     // ---------- « ce midi », dit après minuit ----------
     {
       night.LIMITS.until = 5;
@@ -235,7 +256,7 @@ function phrases() {
       await shot('ajoutee');
       await say('ajoute 12 € de resto');
       await p.waitForSelector(`${strip} [data-dr-say]`); await idle();
-      assert.deepStrictEqual(await p.locator(`${strip} button:visible`).allInnerTexts(), ['C\'est la même', 'Ajouter quand même'], at);
+      assert.deepStrictEqual(await p.locator(`${strip} button:visible`).allInnerTexts(), ['Ajouter quand même', 'C\'est la même'], at);
       assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), at);
       await shot('doublon');
       await p.click(`${strip} [data-dr-say="Ajouter quand même"]`);

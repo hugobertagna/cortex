@@ -323,7 +323,10 @@
       // l'adresse a changé : ce qui était coché valait pour l'autre ; le serveur dira si celle-ci est nouvelle
       if ((n === 'to' || n === 'cc') && el.querySelector('[data-unknown]')) { el.querySelector('[data-unknown]').remove(); if (b) b.disabled = false; }
     });
-    return { ...p, set(list) { keys = new Set(list.map((it) => it.key)); p.set(list); } };
+    // is something of the card on screen written over, and not saved yet? -> its key
+    const other = (x) => (/^(?:checkbox|radio)$/.test(x.type) ? x.checked !== x.defaultChecked : x.options ? x.selectedIndex !== Math.max(0, [...x.options].findIndex((o) => o.defaultSelected)) : x.value !== x.defaultValue);
+    const edited = () => (now && [...box.querySelectorAll('.pv-card [name]')].some(other) ? now.key : null);
+    return { ...p, edited, set(list) { keys = new Set(list.map((it) => it.key)); p.set(list); } };
   }
 
   const api = { items, cardHtml, changes, pile, GROUPS, LIMITS };

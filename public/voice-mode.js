@@ -440,20 +440,31 @@
       else if (r.offer) {
         st.offer = r.offer;
         d.money(true);
-        st.after = () => idle('Touche le bouton, ou la bulle pour parler'); // au doigt, comme une carte : le micro reste fermé
+        st.after = () => idle('Touche le bouton, ou la bulle pour parler'); // au doigt : le micro reste fermé
       } else if (!r.answer.trim()) st.after = () => trouble('Je n\'ai pas eu de réponse.' + tail, again);
       else if (st.silent) st.after = () => trouble(NO_VOICE);
       else {
         st.after = () => {
           const added = d.cards() - cards;
-          if (added > 0) { d.waiting(added); idle('Touche pour continuer à parler'); } // une carte se valide au doigt : on s'arrête là
-          else if (hidden()) pause();
+          if (added > 0) d.waiting(added); // lue à voix haute par Cortex : « ok » suffit, donc on réécoute
+          if (hidden()) pause();
           else if (d.hands()) later(() => { if (live(gen)) listen(); }, 350); // le haut-parleur libéré d'abord
           else idle();
         };
       }
       settle();
     }
+    // ce qui se finit tout seul (un mail parti) : dit, puis on réécoute ; jamais par-dessus ce qui est dit ou se cherche
+    talk.tell = (text) => {
+      if (!st.open || !text || st.asking || st.phase === 'think' || st.cap?.speech || hidden()) return;
+      if (st.phase === 'speak') { out.say(text); return; }
+      const again = st.phase === 'listen';
+      turn();
+      micClose();
+      d.answer(text);
+      st.after = () => { if (again) listen(); else idle(); };
+      out.say(text);
+    };
     // « Allumer et répondre », touché : la même question repart, et sa réponse est dite
     talk.accept = async () => {
       const offer = st.offer;
