@@ -392,13 +392,14 @@ Ajoute ici, à chaque release, les vérifications à la main des nouveautés (ch
     - fermer le mode vocal pendant la demande d'autorisation du micro, puis autoriser : pas de point orange ;
     - Siri « Parle à Cortex » : « Touche la bulle pour commencer » si l'iPhone l'exige, puis la réponse s'entend ;
   - **qui m'écoute** (vrai iPhone, dans Safari PUIS depuis l'écran d'accueil : les deux se comportent autrement ; noter la version d'iOS) :
-    - première ouverture : « Apple écoute » en haut ; dire une phrase, la réponse est lue, puis parler sans rien toucher, cinq tours de suite : « Cortex écoute », et chaque phrase est entendue, aussi après une longue réponse ; ensuite lire la trace (`docs/voix/oreille.md`) ;
+    - ouvrir le mode vocal, parler tout de suite, puis cinq tours sans rien toucher, dont une longue réponse : chaque phrase est entendue ; ensuite lire la trace (`docs/voix/oreille.md`) : `cortex` partout, `max` au-dessus de 0 ;
+    - pendant que Cortex répond, micro ouvert : sa voix sort du haut-parleur, assez fort ; pareil en Bluetooth, en voiture ;
     - se taire 10 secondes, puis parler : l'écran reste sur « Je t'écoute… », et la phrase est comprise ; se taire 25 secondes : « Touche pour parler », sans erreur ;
     - écouter une musique ou prendre un appel pendant le mode vocal, puis parler : entendu, ou « Touche pour parler », jamais « Je t'écoute » pour rien ;
     - Réglages de l'iPhone → Siri et Dictée coupés : le mode vocal marche quand même, par l'oreille de Cortex ; micro refusé : c'est dit, un toucher réessaie ;
-    - verrouiller pendant qu'Apple écoute, attendre une minute, déverrouiller : il réécoute, sans point orange entre-temps ;
+    - verrouiller pendant l'écoute, attendre une minute, déverrouiller : « Touche la bulle pour parler », sans point orange entre-temps ;
     - en voiture, fenêtres fermées puis Bluetooth : comparer Apple et Cortex sur les mêmes trois phrases ;
-    - ⋯ → « Qui m'écoute » → Cortex : la phrase dit que rien ne va chez Apple, et le mode vocal dit « Cortex écoute » ; revenir à Apple : la phrase dit que la voix peut passer par ses serveurs ;
+    - ⋯ → « Qui m'écoute » : Cortex d'office, la phrase dit que rien ne va chez Apple ; choisir Apple : la phrase dit que la voix peut passer par ses serveurs, et le mode vocal dit « Apple écoute » ; revenir à Cortex ;
     - dire le nom de quelqu'un à qui tu as écrit : bien orthographié, et la ligne « entendu … » le montre ; « Corriger » : changer un mot, envoyer ; « Répéter » : redire ; après un rendez-vous ou une dépense ajoutés de travers, « Corriger » annule le faux avant d'ajouter le bon : un seul dans l'agenda, une seule dans Mes Dépenses ;
   - **oreille Parakeet** (facultative, `scripts/vm/ears.sh` lancé sur la VM ; voir `scripts/vm/README.md`) :
     - le script finit par « Parakeet écoute » et donne le temps mesuré pour 5 secondes de parole (attendu : 1 à 2 s) ; sinon il dit pourquoi, et Whisper est remis ;
