@@ -256,7 +256,13 @@ assert.throws(() => T.addProject(vault, ' / '), /Donne un nom/);
       };
       return { call, kill: () => child.kill() };
     };
-    const viaApp = mcp({ CORTEX_API_URL: srv.url, CORTEX_CHAT_ID: 'c2' });
+    // in a conversation where the user asked for nothing: a card, nothing written (lib/direct-run.js)
+    const inChat = mcp({ CORTEX_API_URL: srv.url, CORTEX_CHAT_ID: 'c2' });
+    try {
+      assert.match(JSON.stringify(await inChat.call('add_task', { text: 'Tâche soufflée' })), /une carte propose cette tâche/);
+      assert.ok(!fs.existsSync(path.join(dir, 'Tâches.md')) || !fs.readFileSync(path.join(dir, 'Tâches.md'), 'utf8').includes('soufflée'));
+    } finally { inChat.kill(); }
+    const viaApp = mcp({ CORTEX_API_URL: srv.url });
     try {
       const made = await viaApp.call('add_task', { text: 'Réviser le chapitre 3', due: '2026-12-09', kind: 'devoir', subject: 'Histoire-Géo', important: true });
       assert.deepStrictEqual([made.ok, made.note, made.text, made.due, made.subject], [true, 'Devoirs', 'Réviser le chapitre 3', '2026-12-09', 'Histoire-Géo']);
@@ -292,11 +298,19 @@ assert.throws(() => T.addProject(vault, ' / '), /Donne un nom/);
     assert.match(arg(aiClaude.buildArgs({ vault: srv.vault, chatId: 'c' }), '--system-prompt'), /add_task l'écrit tout de suite/);
     assert.strictEqual(aiClaude.describe('mcp__cortex__add_task', { text: 'DM', kind: 'devoir', due: '2026-12-10' }).label, 'Note le devoir : « DM » pour le 2026-12-10');
     // the hook the API-key engine uses (lib/ai.js): same rules as the routes
+    const asks = (chat, text) => srv.direct.begin(chat, { text, said: true, fresh: true }); // the user's own message
+    asks('c3', 'ajoute la tâche Par la clé API');
     const viaHook = srv.vault.assistantTasks.add({ text: 'Par la clé API' }, 'c3');
+    asks('c3', 'coche la tâche Par la clé API');
     assert.strictEqual(srv.vault.assistantTasks.toggle(`${viaHook.note}#${viaHook.line}`, true, 'c3').text, 'Par la clé API');
-    const beforeBrake = 2; // the two tasks the assistant added above (through the app, and the hook)
+    const beforeBrake = 1; // the task the assistant added above (the hook)
     // from the assistant (its conversation id in the header): a brake of 40 tasks an hour
-    for (let i = 0; i < 40 - beforeBrake; i++) assert.strictEqual((await api('/api/tasks', { text: 'Tâche ' + i }, { 'X-Cortex-Chat': 'c1' })).status, 200);
+    for (let i = 0; i < 40 - beforeBrake; i++) {
+      asks('c1', `ajoute la tâche numéro${i}`);
+      const r = await api('/api/tasks', { text: `numéro${i}` }, { 'X-Cortex-Chat': 'c1' });
+      assert.deepStrictEqual([r.status, r.card], [200, undefined]);
+    }
+    asks('c1', 'ajoute la tâche De trop');
     assert.match((await api('/api/tasks', { text: 'De trop' }, { 'X-Cortex-Chat': 'c1' })).error, /Beaucoup de tâches/);
     assert.strictEqual((await api('/api/tasks', { text: 'Par la page' })).status, 200, 'the user is never slowed down');
     console.log('tasks: OK');

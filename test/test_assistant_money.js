@@ -188,6 +188,7 @@ function words() {
   assert.match(unframe(known.lines), /9,99 €/);
   m.begin('cfuite0001', 'combien pour le cinéma ?');
   for (const body of [{ type: 'mail', to: 'x@exemple.fr', subject: 'a', body: 'Il a payé 9,99 €' }, { type: 'note', title: 'Compte', body: 'cinéma 9,99 €' }]) assert.match((await post('/api/actions/propose', body, 'cfuite0001')).error, /sans qu'il le demande/, body.type);
+  await assert.rejects(async () => srv.vault.assistantActions.propose('cfuite0001', { type: 'note', title: 'Compte', body: 'cinéma 9,99 €' }), /sans qu'il le demande/, 'le moteur à clé API aussi');
   assert.match((await post('/api/tasks', { text: 'cinéma 9,99 €' }, 'cfuite0001')).error, /sans qu'il le demande/);
   assert.strictEqual((await post('/api/actions/propose', { type: 'note', title: 'Idée', body: 'Rien à voir, 12,34 €' }, 'cfuite0001')).status, 200);
   m.begin('cfuite0001', 'écris-moi une note avec ça');

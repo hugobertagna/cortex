@@ -53,7 +53,7 @@ const talk = window.CortexTalk.voiceTalk({
   hands: () => hands,
   busy: () => state.busy,
   abort: () => state.ctrl?.abort(),
-  ask: (text, { retry, onText, onStep }) => { spoken = null; return send(text, { retry, voice: { onText, onStep } }); },
+  ask: (text, { retry, onText, onStep }) => { spoken = null; return send(text, { retry, said: true, voice: { onText, onStep } }); },
   transcribe: (audio, signal) => { spoken = { audio }; return hear(audio, signal); },
   explain: (e) => said(e).message,
 }, vout);

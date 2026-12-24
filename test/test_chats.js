@@ -234,8 +234,8 @@ const fakeApi = http.createServer((req, res) => {
     const mJs = require('./env').phoneText();
     assert.match(appJs, /async function openChat\(id, \{ quiet = false \} = \{\}\) \{\n\s*\/\/[^\n]*\n\s*if \(!quiet && id === aiState\.chatId[^\n]*closeChats\(\); return true; \}/);
     assert.match(mJs, /async function openChat\(id, \{ quiet = false \} = \{\}\) \{\n\s*\/\/[^\n]*\n\s*if \(!quiet && id === state\.chatId[^\n]*return true; \}/);
-    assert.match(appJs, /aiAsk\(again, \{ retry: true \}\)/);
-    assert.match(mJs, /send\(text, \{ retry: true \}\)/);
+    assert.match(appJs, /aiAsk\(again, \{ retry: true, said \}\)/);
+    assert.match(mJs, /send\(text, \{ retry: true, said: own \}\)/);
     assert.match(appJs, /const lastChatKey = \(\) => 'lastChat:' \+ \(state\.vaultPath/);
     assert.ok(!/'lastChat'/.test(appJs), 'never one key for every folder of notes');
     assert.match(appJs, /setRightTab\('ai'\);\n\s*closeChats\(\);/, '« Interroge-moi » closes the list');

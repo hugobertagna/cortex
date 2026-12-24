@@ -161,10 +161,10 @@ function readAgain() {
   if (state.view === 'mails') mailsChanged();
   pend.batch?.load();
   const chat = state.chatId; // les cartes de la conversation
-  getJson('/api/actions?chat=' + encodeURIComponent(chat)).then((r) => { if (state.chatId === chat) { state.actions = r.actions || []; renderActions(); } }).catch(() => {});
+  getJson('/api/actions?chat=' + encodeURIComponent(chat)).then((r) => { if (state.chatId === chat) { state.actions = r.actions || []; renderActions(); drawDirect(r); } }).catch(() => {});
 }
 function onLive(ev) {
-  if (ev.type === 'actions' && ev.chatId === state.chatId) { state.actions = ev.actions || []; renderActions(); }
+  if (ev.type === 'actions' && ev.chatId === state.chatId) { state.actions = ev.actions || []; renderActions(); drawDirect(ev); }
   if (ev.type === 'assistant-money') window.CortexAssistantMoney.event(ev);
   if (ev.type === 'auto-sort') window.CortexAutoSort.event(ev);
   if (ev.type === 'bank') bankChanged();
