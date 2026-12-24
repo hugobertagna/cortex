@@ -1,0 +1,1 @@
+- **« Ajoute 12 € de resto ce midi ».** Dis-le ou écris-le à l'assistant, PC ou iPhone : la dépense part dans Mes Dépenses, avec « Annuler ». S'il manque quelque chose, ou si elle ressemble à une dépense déjà notée, Cortex pose une question et n'ajoute rien avant ta réponse. Seule ta phrase compte : jamais un mail, une page ou un document lu.

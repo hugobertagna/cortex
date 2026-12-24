@@ -102,7 +102,6 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 - **L'assistant lit ton argent sans que tu aies à l'allumer.** Dès que Mes Dépenses ou ta banque est branchée, il répond à tes questions d'argent. Tu peux l'éteindre dans Réglages, « Assistant » : ça reste éteint. La phrase sous l'interrupteur dit ce qu'il lit et à qui ça part.
 - **Une question d'argent ne fait plus perdre la conversation.** Les réponses sur ton agenda, tes notes ou tes mails y sont gardées comme ailleurs. Celles sur ton argent sont gardées aussi, chiffrées : tu les relis en rouvrant la conversation, même après un redémarrage. Si Cortex est verrouillé, il te dit de le déverrouiller.
 - **« Quel vélo acheter à moins de 500 € ? » garde le web.** Un prix dans ta question ne suffit plus à le fermer : seulement une question sur ton argent à toi.
-- **« Ajoute 12 € de resto ce midi ».** Dis-le ou écris-le à l'assistant, PC ou iPhone : la dépense part dans Mes Dépenses, avec « Annuler ». S'il manque quelque chose, ou si elle ressemble à une dépense déjà notée, Cortex pose une question et n'ajoute rien avant ta réponse. Seule ta phrase compte : jamais un mail, une page ou un document lu.
 
 ## [1.11.0] - 2026-12-23
 
