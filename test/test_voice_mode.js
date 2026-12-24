@@ -259,8 +259,13 @@ async function browser() {
       await t.speak();
       await t.chat(1);
       await t.in('think');
-      await t.ev(() => window.__t.chats[0].push('Il fait beau. Tu peux'));
-      await t.in('speak');
+      await t.ev(() => { // le faux son finit aussitôt : « speak » peut passer entre deux coups d'œil
+        const el = document.getElementById('voice');
+        window.__t.phases = [];
+        new MutationObserver(() => window.__t.phases.push(el.dataset.phase)).observe(el, { attributeFilter: ['data-phase'] });
+        window.__t.chats[0].push('Il fait beau. Tu peux');
+      });
+      await t.until(() => window.__t.phases.includes('speak'), 'il parle');
       await t.ev(() => { window.__t.chats[0].push(' sortir.'); window.__t.chats[0].end(); });
       await t.in('listen');
       assert.deepStrictEqual(await t.ev(() => window.__t.tts), ['Il fait beau.', 'Tu peux sortir.']);
