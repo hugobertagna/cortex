@@ -414,6 +414,15 @@ const direct = window.CortexDirect.mount(directBox, {
 function sentLine(text) { [...log.querySelectorAll('.bot .body')].pop()?.append(Object.assign(document.createElement('p'), { textContent: text })); stick(true); }
 function drawDirect(v) { direct.set(v); if (!directBox.hidden) { placeDirect(); stick(true); } }
 function placeDirect() { const last = [...log.children].filter((x) => x.matches('.bot, .me')).pop(); if (last && last.nextElementSibling !== directBox) last.after(directBox); }
+// the cards of the conversation on screen, read from Cortex. Said live meanwhile, they are newer than this answer, which
+// may have been written before a card: it would take away the card and its « Annuler l'envoi »
+let cardsTold = 0;
+async function readCards() {
+  const chat = state.chatId; const told = cardsTold;
+  const r = await getJson('/api/actions?chat=' + encodeURIComponent(chat));
+  if (state.chatId !== chat || cardsTold !== told) return;
+  state.actions = r.actions || []; renderActions(); drawDirect(r);
+}
 function renderActions() {
   // une carte en train de compter avant l'envoi, ou modifiée au doigt, reste en place
   const counting = new Map([...log.querySelectorAll('.card:is([data-sending], [data-edit])')].map((c) => [c.dataset.aid, c]));
@@ -611,7 +620,7 @@ async function openChat(id, { quiet = false } = {}) {
   renderActions();
   direct.clear();
   // the cards it prepared and not yet validated, while Cortex keeps them
-  getJson('/api/actions?chat=' + encodeURIComponent(id)).then((r) => { if (state.chatId === id) { state.actions = r.actions || []; renderActions(); drawDirect(r); } }).catch(() => {});
+  readCards().catch(() => {});
   // brought back by itself, the view stays as chosen (« Aujourd'hui » too): the conversation waits behind it
   if (!quiet) { goScreen('chat'); }
   log.setAttribute('aria-live', 'off'); // an old conversation is shown, not read aloud by a screen reader

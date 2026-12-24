@@ -82,7 +82,7 @@ assert.strictEqual(store.request('c2'), null);
 assert.strictEqual(store.request('c1', Date.now() + 11 * 60e3), null);
 
 // ---------- à l'écran, PC et iPhone : la ligne reste sous la réponse ----------
-/* global document, window, aiState, state -- dans page.evaluate */
+/* global document, window, requestAnimationFrame, aiState, state -- dans page.evaluate */
 async function screens({ srv, M, box, wait, card }) {
   let pw; let chrome;
   try { pw = require('./browser'); chrome = await pw.chromium.launch(); } catch (e) { if (process.env.CORTEX_TEST_BROWSER === '1') throw e; console.log('écrans sautés : ' + e.message.split('\n')[0]); return; }
@@ -127,6 +127,28 @@ async function screens({ srv, M, box, wait, card }) {
       await p.getByText('De rien.').waitFor();
       assert.strictEqual(await p.getByText('Mail envoyé à Paul Martin', { exact: true }).count() >= 1, true, name + ' : elle reste après la question suivante');
       await wait(100);
+
+      // la page relit ses cartes en s'ouvrant : une réponse d'avant la carte, arrivée après elle, ne l'efface pas
+      let free; let asked;
+      const go = new Promise((r) => { free = r; }); const empty = new Promise((r) => { asked = r; });
+      await p.route('**/api/actions?chat=*', async (r) => { const was = await r.fetch(); asked(await was.json()); await go; await r.fulfill({ response: was }); });
+      await p.reload(); await v.open(p);
+      assert.deepStrictEqual((await empty).actions, [], name + ' : lue avant la carte');
+      await p.getByText('De rien.').waitFor(); // sa conversation est revenue
+      M.script(['Je l\'envoie aussi.']);
+      await p.fill(v.box, 'Envoie un mail à Paul'); await p.press(v.box, 'Enter');
+      if (name === 'phone') await p.evaluate(() => { if (document.querySelector('#q').value.trim()) document.querySelector('#f').requestSubmit(); });
+      await p.getByText('Je l\'envoie aussi.').waitFor();
+      const again = await card(await p.evaluate(v.chat), { subject: 'Tard ' + name });
+      assert.strictEqual(again.auto, true, name);
+      const stop = p.getByText('Annuler l\'envoi').first();
+      await stop.waitFor();
+      const old = p.waitForResponse('**/api/actions?chat=*');
+      free();
+      await (await old).finished();
+      await p.evaluate(() => new Promise((r) => { requestAnimationFrame(() => requestAnimationFrame(r)); }));
+      assert.ok(await stop.isVisible(), name + ' : la carte qui compte reste à l\'écran');
+      due.length = 0; // ce mail-là ne part pas
       assert.deepStrictEqual(errors, [], name);
       await ctx.close();
     }

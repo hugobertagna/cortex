@@ -37,7 +37,7 @@ async function openProfile() {
 
 // ---------- the cards of this conversation (a mail, mails to tidy, an agenda event, a note, a booking): the user decides ----------
 let aiActions = [];
-const aiCards = { chat: null, pile: null, all: false, seen: new Set() }; // all: « Tout modifier » under way
+const aiCards = { chat: null, pile: null, all: false, seen: new Set(), told: 0 }; // all: « Tout modifier » under way; told: how many times Cortex has said them live
 const eventSent = new Set(); // cards already posted to /api/actions/event (released if it fails)
 async function eventOnce(id, accountId, calendarId) {
   if (eventSent.has(id)) throw new Error('Cette carte est déjà en cours.');
@@ -92,8 +92,17 @@ function renderActions() {
   aiCards.pile.set(list);
   if (list[0]?.a.autoAt) aiCards.pile.go(list[0].key); // it leaves by itself: always on screen, with « Annuler l'envoi »
 }
+// the cards of the conversation on screen, read from Cortex. Said live meanwhile, they are newer than this answer, which
+// may have been written before a card: it would take away the card and its « Annuler l'envoi »
+async function readCards() {
+  const chat = aiState.chatId; const { told } = aiCards;
+  const r = await api('/api/actions?chat=' + encodeURIComponent(chat));
+  if (aiState.chatId !== chat || aiCards.told !== told) return;
+  aiActions = r.actions || []; renderActions(); aiDirect.set(r);
+}
 function onActionsEvent(msg) {
   if (msg.chatId !== aiState.chatId) return;
+  aiCards.told++;
   const was = aiActions;
   aiDirect.set(msg);
   aiActions = msg.actions || [];

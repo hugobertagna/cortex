@@ -4,7 +4,7 @@
 //    rien ne déborde, tout ce qui se touche fait 44 px, l'action du bas est à l'écran ;
 // 2. les parcours au doigt et le geste Retour ; 3. clavier ouvert, réseau coupé puis revenu, session finie ; 4. la voix.
 // Sauté sans Playwright. CORTEX_TOUR_SCENE filtre les scènes, CORTEX_TOUR_SIZE les tailles ; CORTEX_SHOTS = dossier des captures.
-/* global window, document, AudioContext, HTMLMediaElement, innerWidth, innerHeight, getComputedStyle, state, renderActions, history -- dans page.evaluate, côté page */
+/* global window, document, AudioContext, HTMLMediaElement, innerWidth, innerHeight, getComputedStyle, state, onLive, history -- dans page.evaluate, côté page */
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -195,7 +195,7 @@ function fakes() {
       await reply(m, { type: 'tool', label: 'Cherche dans tes notes' }, { type: 'text', delta: `Tu en es à la **limite** : voir [[Cours/Suites numériques]].\n\n1. Relire la preuve\n2. Refaire l'exercice 12\n\n| Suite | Terme général | Limite |\n|---|---|---|\n| arithmétique | u0 + nr | infinie |\n\nhttps://exemple.fr/une/adresse/vraiment/tres/longue/qui/ne/se/coupe/pas` }, { type: 'sources', items: [{ kind: 'note', id: 'Cours/Suites numériques', label: 'Suites numériques' }, { kind: 'web', url: 'https://exemple.fr/', label: 'exemple.fr' }] }, 'end');
       await m.waitForSelector('.bot .srcs');
     },
-    'assistant-cartes': async (m) => { await SCREENS['assistant-reponse'](m); await m.evaluate((l) => { state.actions = l; renderActions(); }, CARDS); },
+    'assistant-cartes': async (m) => { await SCREENS['assistant-reponse'](m); await m.evaluate((l) => { onLive({ type: 'actions', chatId: state.chatId, actions: l }); }, CARDS); },
     conversations: async (m) => { await m.click('#chatTab'); await m.click('#chats'); await m.waitForSelector('#clist .citem, #clist .dnote'); await m.waitForTimeout(150); },
     fiches: async (m) => { await m.click('#day [data-review]'); await m.waitForSelector('#rq p, #rq *'); await m.waitForSelector('#rshow:not([hidden])'); },
     'fiches-reponse': async (m) => { await SCREENS.fiches(m); await m.click('#rshow'); },
@@ -216,7 +216,7 @@ function fakes() {
       await m.evaluate(() => window.__t.speak(0));
       await m.waitForFunction(() => window.__t.chats.length);
       await reply(m, { type: 'text', delta: 'Le rendez-vous est prêt. ' + 'Voici une réponse longue, qui doit défiler dans sa zone sans pousser les boutons hors de l\'écran. '.repeat(8) });
-      await m.evaluate((l) => { state.actions = l; renderActions(); }, CARDS);
+      await m.evaluate((l) => { onLive({ type: 'actions', chatId: state.chatId, actions: l }); }, CARDS);
       await m.waitForFunction(() => document.getElementById('voice').dataset.phase === 'speak');
       await m.waitForFunction(() => !document.getElementById('vcards').hidden).catch(() => {});
     },
@@ -439,13 +439,13 @@ function fakes() {
   Object.assign(WALKS, {
     async 'voix, mains libres coupé : une carte, et le micro reste fermé'(m) {
       await SCREENS.voix(m); await m.click('#vhands'); assert.match(await m.innerText('#vhands'), /non/); await listening(m); await say(m);
-      await reply(m, { type: 'text', delta: 'Le rendez-vous est prêt.' }); await m.evaluate((l) => { state.actions = l; renderActions(); }, CARDS.slice(1)); await reply(m, 'end');
+      await reply(m, { type: 'text', delta: 'Le rendez-vous est prêt.' }); await m.evaluate((l) => { onLive({ type: 'actions', chatId: state.chatId, actions: l }); }, CARDS.slice(1)); await reply(m, 'end');
       await m.waitForSelector('#vcards:not([hidden])'); await phase(m, 'idle'); await silent(m);
       await m.click('#vcardsGo'); await at1(m, 'chat'); assert.ok(await m.locator('#log .card').last().isVisible()); await silent(m);
     },
     async 'voix : une carte proposée se montre au doigt'(m) {
       await SCREENS.voix(m); await say(m);
-      await reply(m, { type: 'text', delta: 'Le rendez-vous est prêt.' }); await m.evaluate((l) => { state.actions = l; renderActions(); }, CARDS.slice(1)); await reply(m, 'end');
+      await reply(m, { type: 'text', delta: 'Le rendez-vous est prêt.' }); await m.evaluate((l) => { onLive({ type: 'actions', chatId: state.chatId, actions: l }); }, CARDS.slice(1)); await reply(m, 'end');
       await m.waitForSelector('#vcards:not([hidden])'); await listening(m); assert.ok(await m.evaluate(() => window.__t.tracks.some((t) => t.readyState === 'live')), 'il réécoute : « ok » suffit');
       assert.match(await m.innerText('#vcardsText'), /dis « ok », ou touche-/); await snap(m, 'clair-voix-carte'); assert.deepStrictEqual(await look(m), []);
       await m.setViewportSize({ width: 844, height: 390 }); assert.deepStrictEqual(await look(m), []); await snap(m, 'paysage-voix-carte'); await m.setViewportSize({ width: 390, height: 844 });
