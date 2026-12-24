@@ -16,7 +16,8 @@ const forgetKey = (k) => { try { localStorage.removeItem(k); } catch { /* naviga
 function typedNow() {
   const drafts = { ...state.drafts };
   if (onScreen().box) drafts[state.view] = q.value;
-  if (state.asking) drafts.chat = [state.asking, drafts.chat].filter((x) => x?.trim()).join('\n'); // une question partie sans réponse
+  const asked = state.asking || state.unsent?.text;
+  if (asked) drafts.chat = [asked, drafts.chat].filter((x) => x?.trim()).join('\n'); // une question partie sans réponse
   const parts = {};
   for (const [name, k] of keepers) {
     let v = null;
@@ -40,6 +41,7 @@ function signIn() {
   if (state.leaving) return;
   state.leaving = true;
   keepTyped();
+  dropUnsent(); // it comes back in the box, once
   location.replace('/login.html');
 }
 // rendue telle quelle par Retour depuis la page de connexion : relue, sinon elle n'écouterait plus aucun refus
@@ -49,7 +51,10 @@ function forgetTyped() {
   forgetKey(TYPED);
   forgetKey(REPLIES);
   live.clear();
+  dropUnsent();
 }
+// la question que Cortex n'a pas reçue (chat.js) : plus gardée ici
+function dropUnsent() { if (state.unsent || lastChat()?.unsent) { state.unsent = null; remember(); } }
 const typedLeft = () => { const v = typedNow(); return Boolean(keptReplies().length || Object.keys(v.drafts).length || Object.keys(v.parts).length); };
 
 // rendu une fois, puis effacé ; trop vieux : effacé seulement

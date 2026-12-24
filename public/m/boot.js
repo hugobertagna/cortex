@@ -14,6 +14,7 @@ $('#new').addEventListener('click', () => {
   stopSpeaking();
   fetch('/api/ai/reset', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Cortex': '1' }, body: JSON.stringify({ chatId: state.chatId }) }).catch(() => {});
   state.chatId = newId();
+  state.unsent = null;
   aboutMail(null);
   state.actions = [];
   renderActions();

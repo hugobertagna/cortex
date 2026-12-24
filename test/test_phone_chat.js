@@ -66,13 +66,14 @@ function fakes() {
   const errors = [];
   const failed = [];
 
-  async function open({ scheme = 'light', chat = true, ...more } = {}) {
+  async function open({ scheme = 'light', chat = true, init = null, ...more } = {}) {
     const ctx = await chrome.newContext({ ...pw.devices['iPhone 13'], viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, colorScheme: scheme, reducedMotion: 'reduce', ...more });
     await env.browserTrust(ctx, srv);
     const m = await ctx.newPage();
     m.setDefaultTimeout(6000);
     m.on('pageerror', (e) => errors.push(e.message));
     await m.addInitScript(fakes);
+    if (init) await m.addInitScript(init);
     await m.goto(`http://localhost:${srv.port}/m.html`, { waitUntil: 'load' });
     if (chat) { await m.click('#chatTab'); await m.waitForSelector('.empty'); }
     return m;
@@ -80,7 +81,7 @@ function fakes() {
   const shot = async (m, name) => { if (shots) { await m.waitForTimeout(420); await m.screenshot({ path: path.join(shots, name + '.png') }); } };
   const flat = async (m, sel) => (await m.innerText(sel)).replace(/\s+/g, ' ').trim();
   const says = async (m, sel, re) => { try { await m.waitForFunction(([s, r]) => new RegExp(r, 'i').test((document.querySelector(s)?.innerText || '').replace(/\s+/g, ' ')), [sel, re.source], { timeout: 5000 }); } catch { throw new Error(`attendu ${re} dans ${sel}, lu : ${await flat(m, sel).catch(() => '(absent)')}`); } };
-  const ask = async (m, text = 'Où en sont les suites ?') => { const n = await m.evaluate(() => window.__t.chats.length); await m.fill('#q', text); await m.click('#send'); await m.waitForFunction((k) => window.__t.chats.length > k, n); };
+  const ask = async (m, text = 'Où en sont les suites ?', more = 1) => { const n = await m.evaluate(() => window.__t.chats.length) - 1 + more; await m.fill('#q', text); await m.click('#send'); await m.waitForFunction((k) => window.__t.chats.length > k, n); };
   const ev = (m, ...list) => m.evaluate((l) => { const c = window.__t.chats.at(-1); for (const e of l) if (e === 'end') c.end(); else if (e === 'cut') c.cut(); else c.ev(e); }, list);
   const MAIL = { id: 'a1', type: 'mail', to: 'hugo@x.exemple', subject: 'Planning de janvier', body: 'Bonjour Hugo,\n\nJe suis là le 4.', canSend: true, from: 'moi@gmail.com' };
   const cards = (m, list) => m.evaluate((l) => { state.actions = l; if (document.querySelector('.empty')) document.querySelector('#log').innerHTML = ''; renderActions(); }, list);
@@ -197,6 +198,36 @@ function fakes() {
       await m.waitForFunction(() => window.__t.asked.length === 2);
       assert.deepStrictEqual(await m.evaluate(() => [window.__t.asked[1].text, window.__t.asked[1].retry]), ['Et demain ?', true]);
       assert.strictEqual(await m.locator('.me').count(), 1);
+    }],
+    // la page jetée par l'iPhone, puis rouverte (lib/chats-open.js, state.unsent)
+    ['une question que Cortex n\'a pas reçue : revenue, renvoyée une fois, au doigt', async () => {
+      const m = await open();
+      await m.evaluate(() => { window.__t.down = true; });
+      await ask(m, 'Ajoute la tâche acheter du pain', 0);
+      await says(m, '.bot', /Réessayer/);
+      await m.reload();
+      await says(m, '#log', /Ajoute la tâche acheter du pain.*Cortex ne l'a pas reçue.*Réessayer/);
+      assert.deepStrictEqual(await m.evaluate(() => window.__t.asked.length), 0, 'rien ne part tout seul');
+      assert.deepStrictEqual(await fits(m, '#log'), []);
+      await shot(m, 'chat-pas-recue');
+      await m.click('.again');
+      await m.waitForFunction(() => window.__t.asked.length === 1);
+      assert.deepStrictEqual(await m.evaluate(() => [window.__t.asked[0].text, window.__t.asked[0].said, window.__t.asked[0].retry]), ['Ajoute la tâche acheter du pain', true, true]);
+      assert.deepStrictEqual([await m.locator('.me').count(), await m.locator('.again').count()], [1, 0]);
+      await ev(m, { type: 'text', delta: 'C\'est fait.' }); await ev(m, 'end');
+      await m.waitForFunction(() => !state.busy);
+      assert.strictEqual(await m.evaluate(() => JSON.parse(localStorage.getItem('cortexChat')).unsent), undefined);
+    }],
+    ['une réponse coupée par un redémarrage : Réessayer, sauf si quelque chose a été écrit', async () => {
+      for (const [id, turn, again] of [['ccoupe0001', { q: 'Et mes mails ?', said: true }, 1], ['ccoupe0002', { q: 'Ajoute une tâche', said: true, wrote: true }, 0]]) {
+        fs.mkdirSync(path.join(dir, 'chats-open'), { recursive: true });
+        fs.writeFileSync(path.join(dir, 'chats-open', id + '.json'), JSON.stringify({ at: Date.now() - 36e5, pid: 1, money: false, turn }));
+        const m = await open({ chat: false, init: `localStorage.setItem('cortexChat', JSON.stringify({ id: '${id}', at: Date.now(), busy: true }))` });
+        await says(m, '#log', again ? /Et mes mails \?.*Cortex s'est arrêté pendant sa réponse\..*Réessayer/ : /Cortex s'est arrêté.*vérifie-le avant de reposer/);
+        assert.strictEqual(await m.locator('.again').count(), again);
+        if (again) { await m.click('.again'); await m.waitForFunction(() => window.__t.asked.length === 1); assert.deepStrictEqual(await m.evaluate(() => [window.__t.asked[0].chatId, window.__t.asked[0].text, window.__t.asked[0].said]), [id, turn.q, true]); }
+        new Chats(dir).remove(id); // les autres scènes lisent la liste
+      }
     }],
     ['après une écriture, pas de Réessayer', async () => {
       const m = await open();
