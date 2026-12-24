@@ -27,3 +27,5 @@
 .ta-open { justify-self: start; }
 /* sur la fiche d'une dépense déjà ajoutée */
 .ta-in { display: grid; gap: 8px; padding: 8px 12px; border-radius: var(--r-card); background: var(--st-well); font-size: 14px; } .ta-in-line { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; min-height: 36px; overflow-wrap: anywhere; } .ta-in-line > .i { flex: none; width: 17px; height: 17px; color: var(--ok); } .ta-in-line .c-grow { min-width: min(200px, 70%); } .ta-in-acts { display: flex; flex-wrap: wrap; gap: 6px; } .ta-in-acts:empty { display: none; } .ta-in small { display: block; font-size: 13px; color: var(--fg2); } .ta-in .c-b:not(.text) { background: var(--st-tile); }
+/* au doigt, partout où ces boutons vont (la fiche, « Mon compte », la fenêtre) : 44 px au moins */
+@media (pointer: coarse) { :is(.ta, .ta-due, .ta-in) .c-b, .c-b.ta-open { min-height: 44px; } }

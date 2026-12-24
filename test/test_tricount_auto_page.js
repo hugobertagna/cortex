@@ -76,6 +76,7 @@ const debit = (ago, amount = 11.99) => ({ ref: `m${ago}`, label: 'PRLV SEPA MUZI
     const box = page.locator(phone ? '#triBox' : '#triAddModal');
     const due = page.locator('.ta-due');
     const snap = async (name) => {
+      if (who === 'telephone') assert.deepStrictEqual(await page.evaluate(() => [...document.querySelectorAll('#triBox button, .ta-due button, .ta-due summary, [data-tri-add]')].filter((x) => x.getClientRects().length && x.getBoundingClientRect().height < 43.5).map((x) => x.textContent)), [], 'trop petit pour le doigt : ' + name);
       if (shots) { fs.mkdirSync(shots, { recursive: true }); await page.waitForTimeout(300); await page.screenshot({ path: path.join(shots, `auto-${who}-${name}.png`) }); }
       const wide = await page.evaluate((s) => [...document.querySelectorAll(`${s} *, .ta-due *`)].filter((x) => x.offsetParent && x.getBoundingClientRect().right > innerWidth + 1).map((x) => x.className || x.tagName), phone ? '#triBox' : '#triAddModal');
       assert.deepStrictEqual(wide, [], 'déborde : ' + name);
