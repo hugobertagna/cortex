@@ -33,7 +33,7 @@ for (const f of ['lib/ai.js', 'lib/ai-claude.js']) {
 }
 const mjs = require('./env').phoneText();
 assert.ok(mjs.includes('...(voice ? { voice: true } : {})'), 'la page demande une réponse à voix haute en mode vocal');
-assert.ok(/if \(!voice\) say\(answer\)/.test(mjs), 'le mode vocal lit lui-même, pas deux fois');
+assert.ok(/if \(!voice\) say\(window\.CortexAnswer\.spoken\(answer\)\)/.test(mjs), 'le mode vocal lit lui-même, pas deux fois');
 const vjs = read('public/voice-mode.js');
 assert.ok(vjs.includes('speechCut(rest, final)'), 'lu pendant que la réponse arrive');
 assert.ok(vjs.includes("navigator.wakeLock.request('screen')"), "l'écran reste allumé");

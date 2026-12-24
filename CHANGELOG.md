@@ -5,6 +5,13 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 
 ## [Non publié]
 
+- **Des réponses plus courtes.** L'assistant répond d'abord en une ou deux lignes ; le reste est sous « Plus de détails ». Les sources sont sous la réponse, pas dans le texte. Un tableau large se lit en lignes sur téléphone et dans le panneau.
+- **Des réponses à toucher.** Quand l'assistant hésite, il propose deux ou trois boutons, à l'écran comme à la voix.
+- **Plus juste** : il compare deux documents sur le même sujet et dit lequel est le plus récent, connaît les rendez-vous qui attendent ton accord, cite la tâche déjà notée, comprend « demain » après minuit, et dit si l'expéditeur d'un mail d'alerte est vérifié.
+- **Plus rapide** : il lit plusieurs choses à la fois, et trouve ton prochain contrôle même dans plus de trois semaines.
+- **Plus de message technique ni d'anglais** dans une réponse. Une page ouverte dans le navigateur de Cortex se montre en image.
+- **Dictée** : elle connaît les noms de tes matières et de tes contacts.
+- **Vie privée** : l'adresse du compte Claude connecté n'arrive plus à l'assistant.
 - **L'assistant fait ce que tu demandes, tout de suite.** « Demain j'ai repas de Noël chez Paul, ajoute-le à mon calendrier » : il demande l'heure (« Midi », « Soir », « Toute la journée »), puis c'est dans ton agenda. Une ligne, « Annuler », « Modifier », rien d'autre. Pareil pour déplacer un rendez-vous, changer son titre, son lieu ou sa durée, créer une note, compléter une note, ajouter ou cocher une tâche. PC, téléphone et mode vocal.
 - **Ton agenda par défaut est respecté** : plus de choix entre plusieurs agendas, sauf si tu en nommes un autre.
 - **« Annuler » remet tout comme avant**, et refuse si l'événement ou la note a changé depuis.
@@ -32,6 +39,9 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
   - Ces réponses ne sont pas gardées sur le disque : après un redémarrage de Cortex, il faut reposer la question.
   - Pendant ces questions le web est fermé, sauf si tu demandes toi-même de chercher sur le web.
 - L'assistant n'ouvre plus jamais le site d'une banque, même ajouté à ses sites de confiance.
+- **« On t'a déjà remboursé ? » accepte une rentrée notée en « Remboursements reçus ».** Elle ne compte pas dans ton budget : ta part est donc juste. Notée en « Revenus », elle reste refusée, et Cortex dit quoi faire. Le même argent ne réduit toujours qu'une dépense.
+- **Groupes : un virement entre tes comptes n'est plus pris pour un achat.** Rangé en « Virements internes », il ne bloque plus « Ajouter ma part », et il n'est compté ni comme dépense ni comme remboursement. Si tu avais répondu « Oui » par erreur, l'achat redevient à ajouter.
+- **Argent : « La proposer de nouveau »** ouvre toujours la carte de l'opération. Parfois, elle n'apparaissait pas.
 - **Sécurité : « Envoyer plusieurs » n'écrit plus le nom ni le montant d'une opération de ta banque sur le disque**, même quand il explique pourquoi une autre dépense a été laissée. L'écran, lui, le dit toujours. `docs/banque/SECURITE.md` dit aussi ce qui part vers Tricount et ce que Cortex garde.
 
 ## [1.11.0] - 2026-12-23

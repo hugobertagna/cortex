@@ -130,6 +130,13 @@ function answerHtml(md) {
   }
   return tpl.innerHTML;
 }
+// la réponse mise en forme (public/answer.js) : l'essentiel, le reste plié ; sous elle, la capture du navigateur et les
+// réponses à toucher (la dernière réponse seulement)
+const fillShown = (body, md) => window.CortexAnswer.fill(body, md, answerHtml);
+const extraHtml = (chatId, parts, shots = []) => {
+  const html = shots.map((id) => window.CortexAnswer.shotHtml(chatId, id)).join('') + (parts ? window.CortexAnswer.sayHtml(parts) : '');
+  return html && `<div class="ans-extra">${html}</div>`;
+};
 const SRC_ICON = { note: 'note', mail: 'mail', event: 'cal', attachment: 'clip', web: 'globe', drive: 'folder', money: 'coin' };
 const srcsHtml = (items) => `<div class="srcs">${items.map((s) => {
   const inside = `${window.CortexIcons.icon(SRC_ICON[s.kind] || 'note')}<span class="c-cut">${esc(s.label)}</span>`;
@@ -175,8 +182,11 @@ function linkTap(e) {
 const errorHtml = (text, { title = '', again = false } = {}) => `<div class="error c-say bad">${window.CortexIcons.icon('warn')}<div class="grow">${title ? `<b>${title}</b> ` : ''}<span class="msg">${esc(text)}</span>${again ? '<button type="button" class="c-b again">Réessayer</button>' : ''}</div></div>`;
 const STOPPED = '<p class="stopped">Réponse arrêtée.</p>';
 // la réponse finie, ce qu'il a fait tient en une ligne à déplier
-const didHtml = (labels) => (labels.length ? `<details class="did"><summary>${labels.length} étape${labels.length > 1 ? 's' : ''}</summary>${labels.map((l) => `<div class="step">${esc(l)}</div>`).join('')}</details>` : '');
-const stepErr = (label, err) => `<div class="step err">${esc(label)} : ${esc(err)}</div>`;
+// steps : { label, err? } ; ce qui a échoué en route y est aussi
+const didHtml = (steps) => {
+  const n = steps.filter((s) => !s.err).length || steps.length;
+  return n ? `<details class="did"><summary>${n} étape${n > 1 ? 's' : ''}</summary>${steps.map((s) => (s.err ? `<div class="step err">${esc(s.label)} : ${esc(s.err)}</div>` : `<div class="step">${esc(s.label)}</div>`)).join('')}</details>` : '';
+};
 
 // ---------- discussion ----------
 function grow() { q.style.height = 'auto'; q.style.height = Math.min(q.scrollHeight, 140) + 'px'; }
@@ -189,6 +199,7 @@ async function send(text, { retry = false, voice = null, said: own = false } = {
   unlockVoice();
   stopSpeaking();
   if (log.querySelector('.empty')) log.innerHTML = '';
+  log.querySelectorAll('.ans-acts').forEach((x) => x.remove()); // les réponses proposées à la question d'avant
   if (q.value.trim() === text) q.value = ''; // une question dite, ou proposée, n'efface pas celle qui s'écrit
   grow();
   direct.clear();
@@ -197,13 +208,14 @@ async function send(text, { retry = false, voice = null, said: own = false } = {
   if (own) bot.dataset.said = '1';
   bot.className = 'bot';
   bot.setAttribute('aria-busy', 'true'); // lue une fois finie, pas mot à mot
-  bot.innerHTML = '<div class="steps"></div><div class="body"></div><div class="doing" role="status"><i class="c-spin"></i><span>Je réfléchis…</span></div>';
+  bot.innerHTML = '<div class="steps"></div><div class="body ans-box"></div><div class="doing" role="status"><i class="c-spin"></i><span>Je réfléchis…</span></div>';
   log.appendChild(bot);
   stick(true);
   const steps = bot.querySelector('.steps');
   const body = bot.querySelector('.body');
   const doing = bot.querySelector('.doing');
   const did = [];
+  const shots = [];
   let answer = '';
   let needBreak = false;
   let wrote = false; // a task added or a card prepared by this answer: no « Réessayer » (it would be done twice)
@@ -231,23 +243,26 @@ async function send(text, { retry = false, voice = null, said: own = false } = {
       if (done) break;
       const r = parseEvents(buf + dec.decode(value, { stream: true }));
       buf = r.rest;
+      const low = atBottom(); // the view follows what comes, however tall it is (a capture, the choices)
       for (const ev of r.events) {
         if (ev.type === 'text' && ev.delta) {
           if (needBreak && answer.trim()) answer = answer.replace(/\s*$/, '\n\n');
           needBreak = false;
           answer += ev.delta;
-          body.innerHTML = answerHtml(answer);
+          fillShown(body, answer);
           doing.hidden = true;
-          voice?.onText(answer);
+          voice?.onText(window.CortexAnswer.spoken(answer));
         } else if (ev.type === 'tool') {
           needBreak = true;
           if (ev.write) { wrote = true; bot.dataset.wrote = '1'; }
           voice?.onStep(ev.label);
-          if (!ev.quiet) did.push(ev.label);
+          if (!ev.quiet) did.push({ label: ev.label });
           doing.querySelector('span').textContent = ev.label;
           doing.hidden = false;
         } else if (ev.type === 'tool_error') {
-          steps.insertAdjacentHTML('beforeend', stepErr(ev.label, ev.message)); // said in French by Cortex
+          did.push({ label: ev.label, err: ev.message }); // said in French by Cortex
+        } else if (ev.type === 'shot') {
+          shots.push(ev.id);
         } else if (ev.type === 'sources' && Array.isArray(ev.items)) {
           // what it read: a web page or a Drive file opens in the browser, the rest here
           bot.querySelector('.srcs')?.remove();
@@ -256,22 +271,24 @@ async function send(text, { retry = false, voice = null, said: own = false } = {
           // already said in French by Cortex: not translated again
           body.insertAdjacentHTML('beforeend', errorHtml(ev.message, { again: ev.retry }));
         }
-        stick();
+        stick(low);
       }
     }
     if (!answer.trim() && !body.querySelector('.error')) body.innerHTML = '<span class="typing">(pas de réponse)</span>';
-    if (!voice) say(answer); // le mode vocal lit lui-même, phrase par phrase
+    if (!voice) say(window.CortexAnswer.spoken(answer)); // le mode vocal lit lui-même, phrase par phrase
   } catch (e) {
     state.asking = null;
     // cut off: asked again only if nothing was written yet
     body.insertAdjacentHTML('beforeend', e.name === 'AbortError' ? STOPPED : errorHtml(said(e).message + (wrote ? ' ' + window.CortexErrors.WROTE : ''), { title: 'L\'assistant n\'a pas répondu.', again: !wrote }));
   } finally {
     state.busy = false;
+    const low = atBottom();
     doing.remove();
-    steps.insertAdjacentHTML('afterbegin', didHtml(did));
+    steps.innerHTML = didHtml(did);
+    body.insertAdjacentHTML('afterend', extraHtml(chatId, answer && !body.querySelector('.error, .stopped') ? window.CortexAnswer.parse(answer) : null, shots));
     bot.removeAttribute('aria-busy');
     sendState();
-    stick();
+    stick(low);
     if (state.chatId === chatId) remember(); // kept on the PC (lib/chats.js): back when the phone wakes up
   }
   // « Réessayer » : the failed question and its answer go, the same question is asked again in their place
@@ -283,7 +300,7 @@ async function send(text, { retry = false, voice = null, said: own = false } = {
   });
   const yes = bot.querySelector('[data-money-yes]');
   // offer: « Allumer et répondre », shown by the voice screen too; again: the voice asks the same question once more (never after something was written)
-  return { answer, error: body.querySelector('.error .msg')?.textContent || '', again: !wrote && (bot.querySelector('.again') || !answer.trim()) ? drop : null, offer: yes && (() => moneyOn(yes)) };
+  return { answer: window.CortexAnswer.spoken(answer), say: answer ? window.CortexAnswer.sayHtml(window.CortexAnswer.parse(answer)) : '', error: body.querySelector('.error .msg')?.textContent || '', again: !wrote && (bot.querySelector('.again') || !answer.trim()) ? drop : null, offer: yes && (() => moneyOn(yes)) };
 }
 
 // ---------- cartes d'action (mail, rangement de mails, agenda) : rien ne se fait sans ton doigt ----------
@@ -436,8 +453,10 @@ log.addEventListener('input', (e) => { // une autre adresse : elle se confirme �
 });
 log.addEventListener('click', async (e) => {
   if (linkTap(e)) return;
-  const chip = e.target.closest('[data-q]');
-  if (chip) return send(chip.dataset.q);
+  const chip = e.target.closest('[data-q], [data-say]');
+  if (chip) return send(chip.dataset.q || chip.dataset.say); // ses mots ne sont pas les tiens (said) : une carte, jamais une écriture seule
+  const shot = e.target.closest('.ans-shot');
+  if (shot) return showPhoto(shot.querySelector('img'));
   if (e.target.closest('[data-voice]')) return openVoice();
   const old = e.target.closest('.recent [data-open]');
   if (old) return openChat(old.dataset.open);
@@ -541,11 +560,13 @@ const convs = $('#convs');
 function remember() { store.set('cortexChat', JSON.stringify({ id: state.chatId, at: Date.now(), ...(state.busy ? { busy: true } : {}) })); }
 const lastChat = () => { try { return JSON.parse(store.get('cortexChat') || 'null'); } catch { return null; } };
 const TRASH = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 7h15M9.5 7V4.8h5V7M6.5 7l.9 12.2a1 1 0 0 0 1 .8h7.2a1 1 0 0 0 1-.8L17.5 7M10 11v5.5M14 11v5.5"/></svg>';
-function turnHtml(t) {
-  const steps = didHtml((t.steps || []).filter((s) => !s.err).map((s) => s.label)) + (t.steps || []).filter((s) => s.err).map((s) => stepErr(s.label, s.err)).join('');
+function turnHtml(t, i, all) {
+  const steps = didHtml(t.steps || []);
+  const box = document.createElement('template').content.ownerDocument.createElement('div'); // inerte : rien ne s'y charge
+  const parts = t.a ? fillShown(box, t.a) : null;
   const srcs = t.sources?.length ? srcsHtml(t.sources) : '';
   const err = t.error ? errorHtml(t.error) : t.stopped ? STOPPED : '';
-  return `<div class="me">${esc(t.q)}</div><div class="bot"${t.wrote ? ' data-wrote="1"' : ''}><div class="steps">${steps}</div><div class="body">${t.a ? answerHtml(t.a) : ''}${err}</div>${srcs}</div>`;
+  return `<div class="me">${esc(t.q)}</div><div class="bot"${t.wrote ? ' data-wrote="1"' : ''}><div class="steps">${steps}</div><div class="body ans-box">${box.innerHTML}${err}</div>${extraHtml(state.chatId, i === all.length - 1 && !err ? parts : null, t.shots)}${srcs}</div>`;
 }
 const dayTime = (t) => new Date(t).toLocaleString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 async function openChat(id, { quiet = false } = {}) {

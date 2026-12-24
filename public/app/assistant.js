@@ -108,6 +108,10 @@ $('#aiLog').addEventListener('click', (e) => {
   if (money) { if (panelFloats()) closePanel(); goScreen('spend', money); return; } // the panel would hide what it opens
   const yes = e.target.closest('[data-money-yes]');
   if (yes) { aiMoneyOn(yes); return; }
+  const say = e.target.closest('[data-say]');
+  if (say) { if (!aiState.busy) { aiInput.focus(); aiAsk(say.dataset.say); } return; }
+  const shot = e.target.closest('.ans-shot');
+  if (shot) { shot.setAttribute('aria-expanded', String(shot.getAttribute('aria-expanded') !== 'true')); return; }
   const page = e.target.closest('.ai-sources [data-url]');
   if (page) { window.open(page.dataset.url, '_blank', 'noopener'); return; } // the app opens it in the browser
   const link = e.target.closest('.wikilink, [data-note]');
@@ -169,12 +173,11 @@ function aiShowError(bot, message, { title = '', update = false, again = null, s
   bot.append(box);
 }
 const AI_STOPPED = '<p class="ai-stopped">Réponse arrêtée.</p>';
-// what it did, once the answer is there: one line to unfold; what failed stays in sight
+// what it did, once the answer is there: one line to unfold, with what failed on the way
 function stepsHtml(steps) {
   const did = steps.filter((s) => !s.err);
-  const line = (s) => (s.id ? `<button type="button" class="ai-step" data-note="${esc(s.id)}">${esc(s.label)}</button>` : `<div class="ai-step">${esc(s.label)}</div>`);
-  return (did.length ? `<details class="ai-did"><summary>${did.length} étape${did.length > 1 ? 's' : ''}</summary>${did.map(line).join('')}</details>` : '')
-    + steps.filter((s) => s.err).map((s) => `<div class="ai-step err">${esc(s.label)} : ${esc(s.err)}</div>`).join('');
+  const line = (s) => (s.err ? `<div class="ai-step err">${esc(s.label)} : ${esc(s.err)}</div>` : s.id ? `<button type="button" class="ai-step" data-note="${esc(s.id)}">${esc(s.label)}</button>` : `<div class="ai-step">${esc(s.label)}</div>`);
+  return steps.length ? `<details class="ai-did"><summary>${did.length || steps.length} étape${(did.length || steps.length) > 1 ? 's' : ''}</summary>${steps.map(line).join('')}</details>` : '';
 }
 // what this answer proposed for the profile: it waits in « À valider », said under the answer
 function aiMore(n = 0) {
@@ -253,14 +256,22 @@ function sourceChip(s) {
 
 // an answer of the assistant, written in Markdown: nothing loads from the internet by itself (public/safe-html.js),
 // note names shown rather than full paths (the path stays in the tooltip)
+// (public/answer.js: the essential first, the rest folded). Gives back what goes below it: answers to click
 function fillAnswer(body, answer) {
-  body.innerHTML = neutralizeRemote(renderMarkdown(answer));
+  const parts = CortexAnswer.fill(body, answer, (md) => neutralizeRemote(renderMarkdown(md)));
   body.querySelectorAll('.wikilink').forEach((a) => {
     if (a.textContent.includes('/') && a.textContent === a.dataset.target) {
       a.title = prettyPath(a.textContent);
       a.textContent = a.textContent.split('/').pop();
     }
   });
+  return parts;
+}
+// under an answer: the captures of the browser it shows, and the answers or the follow-up it offers (last one only)
+function answerExtras(bot, chatId, parts, shots = [], { last = true } = {}) {
+  bot.querySelector('.ans-extra')?.remove();
+  const html = shots.map((id) => CortexAnswer.shotHtml(chatId, id)).join('') + (last && parts ? CortexAnswer.sayHtml(parts) : '');
+  if (html) bot.querySelector('.ai-body').insertAdjacentHTML('afterend', `<div class="ans-extra">${html}</div>`);
 }
 
 // said: typed or touched by the user, not written by the page: only such words may write at once (lib/direct-run.js)
@@ -268,16 +279,20 @@ async function aiAsk(text, { retry = false, said = false } = {}) {
   const chatId = aiState.chatId;
   const log = $('#aiLog');
   if (log.querySelector('.ai-empty')) log.innerHTML = '';
+  log.querySelectorAll('.ans-acts').forEach((x) => x.remove()); // the answers offered to the question before
   log.insertAdjacentHTML('beforeend', `<div class="ai-msg user">${esc(text)}</div>`);
   const bot = document.createElement('div');
   if (said) bot.dataset.said = '1';
   bot.className = 'ai-msg bot';
   bot.setAttribute('aria-busy', 'true'); // read once finished, not word by word
-  bot.innerHTML = '<div class="ai-steps"></div><div class="ai-body markdown"></div><div class="ai-doing" role="status"><i class="c-spin"></i><span>Je réfléchis…</span></div><div class="ai-sources"></div>';
+  bot.innerHTML = '<div class="ai-steps"></div><div class="ai-body markdown ans-box"></div><div class="ai-doing" role="status"><i class="c-spin"></i><span>Je réfléchis…</span></div><div class="ai-sources"></div>';
   log.appendChild(bot);
   const body = bot.querySelector('.ai-body');
   const doing = bot.querySelector('.ai-doing');
   const steps = [];
+  const shots = [];
+  // at the bottom before what was just drawn: the view follows it, however tall it is (a capture, the choices)
+  const follow = (draw) => { const low = aiFlow.scrollHeight - aiFlow.scrollTop - aiFlow.clientHeight < 120; draw(); aiStick(low); };
   const stick = () => aiStick(false);
   aiMore();
   aiDirect.clear();
@@ -290,8 +305,7 @@ async function aiAsk(text, { retry = false, said = false } = {}) {
   let renderTimer = null;
   const renderAnswer = () => {
     renderTimer = null;
-    fillAnswer(body, answer);
-    stick();
+    follow(() => fillAnswer(body, answer));
   };
   const context = {
     note: aiState.useNote && state.current ? state.current.id : null,
@@ -344,6 +358,8 @@ async function aiAsk(text, { retry = false, said = false } = {}) {
           stick();
         } else if (ev.type === 'tool_error') {
           steps.push({ label: ev.label, err: ev.message }); // said in French by Cortex
+        } else if (ev.type === 'shot') {
+          shots.push(ev.id);
         } else if (ev.type === 'sources') {
           bot.querySelector('.ai-sources').innerHTML = (ev.items || ev.ids.map((id) => ({ kind: 'note', id, label: id.split('/').pop() }))).map(sourceChip).join('');
         } else if (ev.type === 'error') {
@@ -362,8 +378,11 @@ async function aiAsk(text, { retry = false, said = false } = {}) {
   } finally {
     clearTimeout(renderTimer);
     if (answer) renderAnswer();
-    doing.remove();
-    bot.querySelector('.ai-steps').innerHTML = stepsHtml(steps);
+    follow(() => {
+      answerExtras(bot, chatId, answer && !bot.querySelector('.ai-error, .ai-stopped') ? CortexAnswer.parse(answer) : null, shots);
+      doing.remove();
+      bot.querySelector('.ai-steps').innerHTML = stepsHtml(steps);
+    });
     bot.removeAttribute('aria-busy');
     aiState.busy = false;
     aiState.asked = null; // the double-click guard of askAssistant holds only while that question is answered

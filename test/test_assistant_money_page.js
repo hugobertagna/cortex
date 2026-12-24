@@ -10,6 +10,7 @@ const http = require('http');
 const path = require('path');
 
 const asked = [];
+let fold = ''; // une partie repliée à la fin de la réponse
 let next = null; // ce que le faux modèle demande : l'entrée de read_my_money
 const sse = (res, content, stop) => {
   res.writeHead(200, { 'content-type': 'text/event-stream' });
@@ -33,7 +34,7 @@ const api = http.createServer((req, res) => {
     const last = body.messages.at(-1).content;
     const r = Array.isArray(last) && last[0].type === 'tool_result' ? JSON.parse(last[0].content) : null;
     const text = !r ? 'Bonjour.' : r.off ? r.say : r.last ? `**${r.total}** en tout, dernier paiement le ${r.last}.` : r.bank?.not_added_yet && !r.count ? 'Un paiement vu à la banque, pas encore dans tes dépenses.' : `Tu as dépensé **${r.total}** ce mois-là. Il te reste **${r.budget?.left}** de budget.`;
-    sse(res, { text }, 'end_turn');
+    sse(res, { text: text + (r ? fold : '') }, 'end_turn');
   });
 });
 
@@ -55,6 +56,7 @@ const api = http.createServer((req, res) => {
     for (const theme of ['dark', 'light']) {
       const what = `${phone ? 'iphone' : 'pc'}-${theme === 'dark' ? 'sombre' : 'clair'}`;
       await setting(false);
+      fold = theme === 'light' ? '\n\n### Plus de détails\n\nLe reste de la réponse.' : '';
       const page = await T.open({ phone, theme });
       const ask = async (text, input) => {
         next = input;
@@ -85,6 +87,8 @@ const api = http.createServer((req, res) => {
       const [a, b] = await page.evaluate(() => [...document.querySelector('.am-offer').children].map((x) => x.getBoundingClientRect().toJSON()));
       assert(a.bottom <= b.top && Math.abs(a.left - b.left) < 1, 'le bouton, puis la phrase');
       await T.shot(page, `allumer-${what}`);
+      const outside = async (sel) => assert.deepStrictEqual(await page.evaluate((s) => { const b = [...document.querySelectorAll(s)].find((x) => x.closest('.bot')); const d = [...b.closest('.bot').querySelectorAll('details')].find((x) => /Plus de détails/.test(x.innerText)); return [Boolean(d), Boolean(d?.open), Boolean(b.closest('details'))]; }, sel), [Boolean(fold), false, false], `${what} : ${sel} hors du pli`);
+      await outside('[data-money-yes]');
       const before = asked.length;
       next = { about: 'spent', month: '2026-03' };
       await yes.click();
@@ -92,6 +96,7 @@ const api = http.createServer((req, res) => {
       await chip.waitFor();
       await page.waitForFunction(() => !document.querySelector('[aria-busy]'));
       assert(T.srv.moneyAnswer.on(), what);
+      await outside('[data-money-go]');
       assert.deepStrictEqual([await mine.count(), await mine.innerText(), await yes.count()], [1, 'Combien j\'ai dépensé en mars ?', 0], 'la même question, une fois');
       assert.match(await log.innerText(), /Tu as dépensé/);
       const first = JSON.stringify(asked[before].messages);

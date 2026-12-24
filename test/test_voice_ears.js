@@ -68,7 +68,7 @@ assert.strictEqual(fresh(undefined).usable, true, 'par défaut : 127.0.0.1:5051'
     const parts = [];
     req.on('data', (d) => parts.push(d));
     req.on('end', () => {
-      got.push([req.method, req.url, Buffer.concat(parts)]);
+      got.push([req.method, req.url, Buffer.concat(parts), req.headers['x-cortex-words']]);
       if (req.url === '/health') { res.writeHead(200); res.end('{"ok":true}'); return; }
       res.writeHead(reply ? 200 : 400, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify(reply || { error: 'son illisible' }));
@@ -81,6 +81,9 @@ assert.strictEqual(fresh(undefined).usable, true, 'par défaut : 127.0.0.1:5051'
     assert.strictEqual(await stt.transcribe(Buffer.from('OggS-son')), 'Bonjour Cortex');
     const sent = got.find((g) => g[1] === '/transcribe');
     assert.strictEqual(sent[2].toString(), 'OggS-son', 'le son passe tel quel');
+    assert.strictEqual(sent[3], undefined);
+    await stt.transcribe(Buffer.from('OggS-noms'), { words: ['SVT', 'Mme Perrin'] });
+    assert.match(Buffer.from(got.at(-1)[3], 'base64').toString(), /SVT.*Mme Perrin/, 'les noms connus aident la dictée');
     await assert.rejects(stt.transcribe(Buffer.alloc(0)), (e) => e.status === 400);
     await assert.rejects(stt.transcribe(Buffer.alloc(stt.MAX_AUDIO + 1)), (e) => e.status === 413);
     reply = null;

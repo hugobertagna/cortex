@@ -378,6 +378,8 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     return tasksAdded.length < max;
   };
   // what the assistant may do with tasks (mcp.js through the routes, lib/ai.js directly): add one, tick one. Never in the interview.
+  // the cards not validated yet, for lib/ai.js (mcp.js goes through /api/actions/waiting)
+  vault.assistantCards = (days) => require('./lib/assist').waiting({ actions, mails: mailActions, ...days });
   vault.assistantTasks = {
     add(t, chat) {
       if (chat && interviews.has(chat)) throw new Error("Pas de tâche pendant l'entretien.");
@@ -385,7 +387,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       if (chat) moneyAnswer.guard(chat, t);
       // in a conversation, only what the user's message asks for is written; else a card (a tool without a
       // conversation, an MCP client of the user, writes as before)
-      const why = chat ? direct.taskGate(chat, { type: 'task', text: String(t.text || '') }) : null;
+      const why = chat ? moneyAnswer.doubt(chat, t) || direct.taskGate(chat, { type: 'task', text: String(t.text || '') }) : null;
       if (why) {
         actions.propose(chat, actionsLib.cleanAction({ type: 'task', ...t }));
         broadcast({ type: 'actions', chatId: chat, actions: actions.list(chat), ...direct.view(chat) });

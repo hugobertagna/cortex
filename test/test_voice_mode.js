@@ -245,6 +245,22 @@ async function browser() {
       await t.in('listen');
       assert.strictEqual(await t.m.isVisible('#vmoney'), false);
     }],
+    ['il hésite : des boutons à toucher', {}, async (t) => {
+      await t.open();
+      await t.speak();
+      await t.chat(1);
+      await t.ev(() => { window.__t.chats[0].push('Quel jour ?\n\nChoix : Vendredi 25 | Samedi 26'); window.__t.chats[0].end(); });
+      await t.m.waitForSelector('#vsay button');
+      assert.deepStrictEqual(await t.m.locator('#vsay button').allInnerTexts(), ['Vendredi 25', 'Samedi 26']);
+      assert.ok(await t.ev(() => [...document.querySelectorAll('#vsay button')].every((b) => b.getBoundingClientRect().height >= 44)));
+      await t.in('listen');
+      assert.deepStrictEqual(await t.ev(() => window.__t.tts), ['Quel jour ?'], 'les choix se touchent, ils ne se lisent pas');
+      if (process.env.CORTEX_SHOTS) await t.m.screenshot({ path: path.join(process.env.CORTEX_SHOTS, 'voix-choix.png') });
+      await t.m.click('#vsay button >> nth=1');
+      await t.chat(2);
+      assert.match(await t.ev(() => JSON.stringify(window.__t.chats[1].body ?? document.querySelector('#vyou')?.textContent)), /Samedi 26/);
+      assert.ok(!await t.m.isVisible('#vsay'), 'les boutons de la question d\'avant s\'en vont');
+    }],
     ['fermé pendant la demande du micro', { mic: 'attend' }, async (t) => {
       await t.open();
       await t.until(() => window.__t.allow, 'la demande du micro');
