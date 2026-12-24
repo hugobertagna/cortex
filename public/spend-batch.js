@@ -104,6 +104,7 @@
   const MONTHS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
   const dayFr = (d) => { const [, m, j] = String(d).split('-').map(Number); return m ? `${j === 1 ? '1er' : j} ${MONTHS[m - 1]}` : ''; };
   const say = (html, cls = '') => `<div class="c-say${cls}">${icon(cls === ' ok' ? 'check' : 'warn')}<div class="c-grow">${html}</div></div>`;
+  const AGAIN_MS = 4000;
   const newId = () => 'lot-' + [...root.crypto.getRandomValues(new Uint8Array(12))].map((x) => x.toString(16).padStart(2, '0')).join('');
 
   // host : { get, post, say(erreur) → français, reload(), older() : montrer les plus anciennes, onState(état) }
@@ -136,13 +137,22 @@
     let undo = null; // les dépenses qu'on vient d'ignorer
     let until = 0; // l'heure du départ, à l'horloge d'ici : rien n'est parti avant
     let clock = 0;
+    let again = 0; // une liste pas lue : le prochain essai
+    let pause = AGAIN_MS;
     const looks = (c) => [c.amount, c.date, Boolean(c.unsure), c.myShare ?? ''].join('|');
     const checked = () => list.filter((r) => on.get(r.key));
+    // Mes Dépenses ou la banque n'a pas répondu : ses dépenses manquent ici, elles ne sont pas parties. Relu tout seul tant qu'on regarde
+    const lost = () => [src.mails, src.bank, src.tri].find((d) => d?.error)?.error || null;
+    function retry() {
+      if (!lost()) { clearTimeout(again); again = 0; pause = AGAIN_MS; return; }
+      if (again) return;
+      again = setTimeout(() => { again = 0; if (box.getClientRects().length && !batch.running && !busy) { pause = Math.min(pause * 2, 30e3); host.reload(); } retry(); }, pause);
+    }
 
     // ---------- les lignes ----------
     function meet() {
       // une source est « lue » une fois, puis une fois avec ses plus anciennes : là seulement les sûres sont cochées
-      const read = (w) => { const d = src[SOURCES[w][1]]; return d && w + (d.older ? '' : ' entière'); };
+      const read = (w) => { const d = src[SOURCES[w][1]]; return d && !d.error && w + (d.older ? '' : ' entière'); };
       for (const r of list) {
         const late = from[read(r.key[0])];
         if (!on.has(r.key)) { on.set(r.key, !late && r.sure); if (late && r.sure) notes.set(r.key, 'nouvelle, à voir'); }
@@ -223,7 +233,8 @@
       const older = (src.mails?.older || 0) + (src.tri?.older || 0) + (src.bank?.older || 0);
       const t = [report(),
         undo ? `<div class="sb-undo"><span class="c-grow">${plural(undo.n, 'ignorée')}</span><button type="button" class="c-b text" data-sb-undo>Annuler</button></div>` : '',
-        !list.length && !batch.items.length ? `<div class="c-void">${icon('check')}<b>Rien à envoyer d'ici</b><p>${src.bank ? 'Les opérations de ta banque arrivent ici.' : src.mails || src.tri ? 'Les achats de tes mails et de Tricount arrivent ici.' : 'Lecture…'}</p></div>` : '',
+        lost() && !batch.running ? say(`<b>La liste n'a pas pu être relue.</b> ${esc(lost())}${/[.!?]$/.test(lost()) ? '' : '.'} Cortex réessaie tout seul : ce qui attend revient ici.<br><button type="button" class="c-b" data-sb-again>Réessayer</button>`, ' bad') : '',
+        !list.length && !batch.items.length && !lost() ? `<div class="c-void">${icon('check')}<b>Rien à envoyer d'ici</b><p>${src.bank ? 'Les opérations de ta banque arrivent ici.' : src.mails || src.tri ? 'Les achats de tes mails et de Tricount arrivent ici.' : 'Lecture…'}</p></div>` : '',
         aside && !batch.running ? `<p class="sb-aside">${aside > 1 ? `${aside} autres gardent leur carte : à comparer, ou à vérifier.` : 'Une autre garde sa carte : à comparer, ou à vérifier.'}</p>` : '',
         older && !batch.running ? `<button type="button" class="c-b text" data-sb-older>Plus anciennes (${older})</button>` : ''].join('');
       if (top.dataset.was !== t) { top.dataset.was = t; top.innerHTML = t; }
@@ -374,6 +385,7 @@
       if (b.hasAttribute('data-sb-send')) go();
       else if (b.hasAttribute('data-sb-ignore')) ignore();
       else if (b.hasAttribute('data-sb-undo')) bringBack();
+      else if (b.hasAttribute('data-sb-again')) host.reload();
       else if (b.hasAttribute('data-sb-older')) { b.disabled = true; host.older(); }
       else if (b.hasAttribute('data-sb-stop')) { if (Date.now() - went > 800) host.post('/api/spending/batch/stop', {}).then(take, (x) => live(host.say(x))); }
       else if (b.hasAttribute('data-sb-seen')) host.post('/api/spending/batch/seen', {}).then(take, (x) => live(host.say(x)));
@@ -426,7 +438,7 @@
         if (batch.running) return `Envoi en cours, ${batch.items.filter((i) => i.status === 'sent').length} sur ${batch.items.length}`;
         return batch.items.length ? `Bilan : ${summary(batch)}` : n > 1 ? 'Envoyer plusieurs' : '';
       },
-      set(next) { src = next; all = root.CortexSpending.items(src); draw(); },
+      set(next) { src = next; all = root.CortexSpending.items(src); draw(); retry(); },
       running: () => batch.running,
       busy: () => batch.running || batch.items.length > 0, // un envoi en cours, ou son bilan pas encore vu
       // les coches et les corrections, gardées par le téléphone quand la session finit

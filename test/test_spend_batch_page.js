@@ -2,7 +2,7 @@
 // Ce qui est coché d'avance, le nombre et le total du bouton à chaque coche, corriger sans perdre les coches, écarter et
 // remettre, un clic = un envoi (double clic, réponse perdue, deux écrans), l'arrêt au milieu, le bilan, la session finie.
 // Faux Mes Dépenses, faux Tricount, achats inventés ; sauté sans Playwright. CORTEX_SHOTS : le dossier des captures.
-/* global document, innerWidth, goScreen -- dans page.evaluate, côté page */
+/* global document, innerWidth, goScreen, pendLoad, spendReload -- dans page.evaluate, côté page */
 'use strict';
 const assert = require('assert');
 const fs = require('fs');
@@ -254,6 +254,26 @@ const eur = (c) => (c / 100).toLocaleString('fr-FR', { style: 'currency', curren
     await pc.waitForTimeout(200);
     assert.ok(await pc.locator('.sb-report').isVisible() && await pc.locator('[data-sb-stop]').isHidden(), 'le plus vieux état ne gagne pas');
     await pc.unroute('**/api/spending/batch');
+
+    // ---------- Mes Dépenses muette pendant qu'on coche : dit, jamais « rien à envoyer », et relu tout seul ----------
+    await reset([bill('Baker', 20, 5), bill('Lunor', 7, 4)]);
+    const { client } = srv.spending;
+    for (const m of [pc, tel]) {
+      await m.reload({ waitUntil: 'load' });
+      await enter(m);
+      await m.waitForFunction(() => document.querySelectorAll('.sb-row').length === 2);
+      await row(m, 'Lunor').locator('.c-ck').uncheck();
+      client.call = async () => { throw new Error('Mes Dépenses ne répond pas.'); };
+      srv.spending.cache = null;
+      await m.evaluate(() => (typeof pendLoad === 'function' ? pendLoad(true) : spendReload({ fresh: true })));
+      await m.waitForFunction(() => /La liste n'a pas pu être relue/.test(document.querySelector('.sb-top').textContent));
+      assert.ok(!(await m.innerText('.sb')).includes('Rien à envoyer'));
+      await fits(m, 'panne').catch((e) => { if (!/null/.test(String(e))) throw e; }); // sans ligne, pas de barre du bas
+      await snap(m, `lot-${m.phone ? 'telephone' : 'pc'}-panne`);
+      delete client.call; // elle répond de nouveau : rien à toucher
+      await m.waitForFunction(() => document.querySelectorAll('.sb-row').length === 2 && !/pas pu être relue/.test(document.querySelector('.sb-top').textContent));
+      assert.deepStrictEqual([await main(m), app.db.expenses.length], [said(1, 2000), 0], 'ses coches sont là, rien n\'est parti');
+    }
 
     // ---------- une dépense qui arrive pendant qu'on coche n'entre pas dans le total ----------
     await reset([bill('Baker', 20, 5)].concat(bill('Lunor', 7, 4)));

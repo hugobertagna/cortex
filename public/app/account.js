@@ -180,7 +180,7 @@ function drawSeen() {
   const row = moneyState.look && spendState.tab !== 'again' ? acRows().find((r) => 'b:' + r.ref === moneyState.look) : null;
   if (moneyState.look && !row && bankState.data) moneyState.look = null;
   const { url } = spendState.data?.account || {};
-  const html = row ? window.CortexAccount.seenHtml(row, { url: url || '', money: MONEY.spend.has(), todo: spendWaits().length, off: !spendOn(), tricount: bankState.data?.tricount }) : '';
+  const html = row ? window.CortexAccount.seenHtml(row, { url: url || '', money: MONEY.spend.has(), todo: spendWaits().filter(spendOnly() || (() => true)).length, off: !spendOn(), tricount: bankState.data?.tricount }) : '';
   box.classList.toggle('hidden', !row);
   $('#spPile').classList.toggle('hidden', Boolean(row) || spendState.tab === 'again');
   if (box.dataset.was === html) return;

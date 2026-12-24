@@ -2,7 +2,7 @@
 // ordre, une ligne décochée, un seul clic, « Annuler » ; relier attend, s'annule, puis se dit ; une paire douteuse ; « Déjà
 // rangé » ; « Envoyer plusieurs » attend aussi ; réponse perdue ; deux écrans ; clavier. Fausse banque, faux Mes Dépenses, faux
 // Tricount, tout est inventé ; sauté sans Playwright. CORTEX_SHOTS : le dossier des captures.
-/* global document, window, innerWidth, requestAnimationFrame, goScreen, pend, pendGo, pendLoad, spendGo, spendReload, spendState -- dans page.evaluate, côté page */
+/* global document, window, innerWidth, requestAnimationFrame, goScreen, acLook, acRows, spendTab, pend, pendGo, pendLoad, spendGo, spendReload, spendState -- dans page.evaluate, côté page */
 'use strict';
 const assert = require('assert');
 const fs = require('fs');
@@ -117,6 +117,22 @@ function world() {
     assert.strictEqual(await m.evaluate(() => window.piege), undefined);
     await fits(m, 'les lots');
     await snap(m, '1-lots');
+
+    if (!phone) {
+      // une opération déjà rangée à droite : son bouton dit le nombre de la pile, et « Cortex hésite » montre une question
+      const kept = await m.evaluate(() => { const r = acRows().find((x) => x.state === 'there'); acLook('b:' + r.ref); return r.ref; });
+      assert.ok(kept);
+      assert.match(await m.innerText('#spSeen [data-ac-do=back]'), new RegExp(`^Voir les ${asks} qui attendent$`));
+      await m.locator(`${box} .sl-row`).last().click();
+      await m.waitForFunction(() => document.querySelector('#spSeen').classList.contains('hidden') && document.activeElement.classList.contains('c-card'));
+      assert.ok(await m.isVisible('#spPile .sp-card'));
+      // « Tricount et mails » : le titre compte ses lignes, pas celles du compte
+      await m.evaluate(() => spendTab('else'));
+      const [title, lines] = await m.evaluate(() => [Number(document.querySelector('#spList .sp-sec .c-num')?.textContent || 0), document.querySelectorAll('#spList .c-ln[data-k]').length]);
+      assert.ok(lines && title <= lines, `${title} annoncées, ${lines} lignes`);
+      await m.evaluate(() => spendTab('all'));
+      await until(m, '#spPile [data-n]', new RegExp(`^\\d+ sur ${asks}$`));
+    }
 
     // déjà dans tes dépenses : une ligne décochée au clavier, un seul clic, « Annuler »
     await m.focus(`${box} [data-sl="known"]`);

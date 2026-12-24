@@ -5,6 +5,8 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 
 ## [Non publié]
 
+- **Mes Dépenses en panne pendant un envoi à plusieurs.** L'écran ne dit plus « Rien à envoyer d'ici » : il dit que la liste n'a pas pu être relue, et la relit tout seul. Tes coches restent.
+- **Argent, petits défauts.** Sur PC, « Cortex hésite » ouvre toujours une question, et « Tricount et mails » et « Voir les … qui attendent » annoncent le bon nombre. Sur iPhone, le clavier ne cache plus « Reçu autrement », et le premier « Ajouter » se voit en entier.
 - **iPhone, « À valider » : « Ajouter » n'est là que si tu vois la dépense.** Quand les lots poussent la carte hors de l'écran, son bouton ne reste plus seul en bas. Si tu défiles, la barre redit le nom et le montant. Après une réponse, la carte suivante est en vue.
 - **« Envoyer plusieurs » ne fait plus une dépense d'un virement entre tes comptes.** La ligne dit la question, et même cochée elle reste : « sa carte te demande ».
 - **Un ami te rend sa part avant que tu aies ajouté la dépense ?** Ce n'est plus un revenu : Cortex retrouve l'achat dans ton Tricount, ou parmi les paiements encore à ajouter, et choisit « Remboursements reçus ». Deux achats possibles, un motif qui parle d'autre chose, une dépense notée en entier : la carte demande.
