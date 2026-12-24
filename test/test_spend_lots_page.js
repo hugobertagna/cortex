@@ -140,7 +140,8 @@ function world() {
     await m.keyboard.press('Enter');
     await m.waitForSelector('.sl-in .sl-item');
     assert.strictEqual(await m.locator('.sl-in input:checked').count(), 3, 'tout est coché');
-    assert.match(await m.innerText('.sl-in'), /Dans tes dépenses : Location canoë/);
+    assert.match(await m.innerText('.sl-in'), /déjà ta dépense « Location canoë »/);
+    assert.match(plain(await m.innerText('.sl-tell')), /sont déjà dans Mes Dépenses.*Rien n'est ajouté, changé ni effacé.*Par exemple : « (Location canoë|Pizzas .*|Péage) », [\d,]+ €, vu dans Tricount/);
     // notée au prix entier : dit sur sa ligne, avant de ranger ; une question viendra après
     assert.strictEqual(plain(await m.innerText('.sl-item:has-text("Location canoë") .sb-why')), 'Notée au prix entier. Ta part dans Tricount : 48,00 €.');
     assert.strictEqual(await m.locator('.sl-item:has-text("Pizzas") .sb-why').count(), 0);
@@ -171,7 +172,13 @@ function world() {
     const before = JSON.stringify(app.db.expenses.map((e) => [e.id, e.desc, e.amount, e.date, e.category]));
     await enter(m, 'link');
     assert.ok(!(await m.innerText('.sl-in')).includes('..'));
-    assert.match(await m.innerText('.sl-in'), /Nom, montant, date et catégorie ne changent pas[\s\S]*25 lignes[\s\S]*Cortex hésite[\s\S]*2 paiements au même prix/);
+    assert.match(await m.innerText('.sl-in'), /25 lignes[\s\S]*Cortex hésite[\s\S]*2 paiements au même prix/);
+    // se comprend sans aide : déjà notées, rien d'ajouté ni payé, à quoi ça sert, et la première ligne en exemple
+    const tell = plain(await m.innerText('.sl-tell'));
+    for (const re of [/sont déjà notées/, /Rien n'est ajouté, rien n'est payé, ton total ne change pas/, /quel paiement de ta banque va avec/, /plus jamais proposés, donc pas de doublon/, /dix secondes pour annuler/]) assert.match(tell, re);
+    const [one1, sum1] = await m.evaluate(() => [document.querySelector('.sl-item b').innerText, document.querySelector('.sl-item .sp-amt').innerText]);
+    assert.match(tell, new RegExp(`Par exemple : le paiement « ${one1} » de ${plain(sum1)}, le .* va avec ta dépense « `));
+    assert.match(await m.innerText('[data-sl-go]'), /^Relier 25 dépenses à leur paiement$/);
     await fits(m, 'relier');
     await snap(m, '3-relier');
     await m.click('[data-sl-go]');
@@ -184,7 +191,7 @@ function world() {
     srv.bankBox.linkWaitMs = 0;
     await enter(m, 'link');
     await m.click('[data-sl-go]');
-    await until(m, `${box} .sl-run`, /25 dépenses reliées\./);
+    await until(m, `${box} .sl-run`, /25 dépenses reliées à leur paiement\. Rien n'a été ajouté/);
     assert.strictEqual(app.db.links, 25);
     assert.strictEqual(JSON.stringify(app.db.expenses.map((e) => [e.id, e.desc, e.amount, e.date, e.category])), before);
     // la paire douteuse, seule : « Ce n'est pas la même » rend une carte
@@ -196,7 +203,7 @@ function world() {
 
     // les doublons et le trop vieux ; « Déjà rangé » les rend un par un
     await enter(m, 'twice');
-    assert.match(await m.innerText('.sl-in'), /La carte qui reste : Le Comptoir, .* vue dans Tricount/);
+    assert.match(await m.innerText('.sl-in'), /Par exemple : « .*omptoir », .*44,00.€, vu à ta banque, est le même achat que « Le Comptoir », vu dans Tricount/);
     await m.click('[data-sl-go]');
     await until(m, `${box} .sl-said`, /1 rangée\./);
     // la ligne de la banque dit à quoi elle est rattachée

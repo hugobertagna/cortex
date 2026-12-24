@@ -235,6 +235,7 @@
         undo ? `<div class="sb-undo"><span class="c-grow">${plural(undo.n, 'ignorée')}</span><button type="button" class="c-b text" data-sb-undo>Annuler</button></div>` : '',
         lost() && !batch.running ? say(`<b>La liste n'a pas pu être relue.</b> ${esc(lost())}${/[.!?]$/.test(lost()) ? '' : '.'} Cortex réessaie tout seul : ce qui attend revient ici.<br><button type="button" class="c-b" data-sb-again>Réessayer</button>`, ' bad') : '',
         !list.length && !batch.items.length && !lost() ? `<div class="c-void">${icon('check')}<b>Rien à envoyer d'ici</b><p>${src.bank ? 'Les opérations de ta banque arrivent ici.' : src.mails || src.tri ? 'Les achats de tes mails et de Tricount arrivent ici.' : 'Lecture…'}</p></div>` : '',
+        list.length && !batch.running && !batch.items.length ? '<p class="sb-aside"><b>Ces achats ne sont pas encore dans Mes Dépenses.</b> Ton clic les y ajoute, une seule fois. Décoche ceux dont tu ne veux pas.</p>' : '',
         aside && !batch.running ? `<p class="sb-aside">${aside > 1 ? `${aside} autres gardent leur carte : à comparer, ou à vérifier.` : 'Une autre garde sa carte : à comparer, ou à vérifier.'}</p>` : '',
         older && !batch.running ? `<button type="button" class="c-b text" data-sb-older>Plus anciennes (${older})</button>` : ''].join('');
       if (top.dataset.was !== t) { top.dataset.was = t; top.innerHTML = t; }
