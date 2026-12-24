@@ -5,7 +5,7 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const { spawnSync } = require('child_process');
-const [repo] = require('./env').args;
+const [repo, scratch] = require('./env').args;
 
 const run = (...a) => spawnSync(process.execPath, [path.join(repo, 'test', 'run.js'), '--list', ...a], { encoding: 'utf8' });
 const list = (...a) => { const r = run(...a); assert.strictEqual(r.status, 0, r.stderr); return r.stdout.trim().split('\n'); };
@@ -22,4 +22,13 @@ for (const os of ['windows-latest', 'ubuntu-latest']) {
   assert.deepStrictEqual(parts.flatMap((p) => list('--part=' + p)).sort(), [...every].sort(), `${os} : ${parts.join(', ')}`);
 }
 for (const bad of ['--part', '--part=0/4', '--part=5/4', '--part=2']) assert.strictEqual(run(bad).status, 2, bad);
+// a red suite says how it stopped, even one that wrote nothing (a copy of the runner, beside two suites of its own)
+const fake = fs.mkdtempSync(path.join(scratch, 'run-'));
+fs.copyFileSync(path.join(repo, 'test', 'run.js'), path.join(fake, 'run.js'));
+fs.writeFileSync(path.join(fake, 'test_muette.js'), 'process.exit(3);\n');
+fs.writeFileSync(path.join(fake, 'test_bavarde.js'), "console.log('presque'); process.exit(1);\n");
+const red = spawnSync(process.execPath, [path.join(fake, 'run.js')], { encoding: 'utf8' });
+assert.strictEqual(red.status, 1, red.stderr);
+assert.match(red.stdout, /✗ muette .*code de sortie 3, signal aucun, après [\d.]+ s, pas coupée par le délai, aucune sortie/);
+assert.match(red.stdout, /✗ bavarde .*code de sortie 1, signal aucun, après [\d.]+ s, pas coupée par le délai\r?\n {4}presque/);
 console.log('parts des essais : OK');
