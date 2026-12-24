@@ -1,0 +1,1 @@
+- **Une méthode écrite pour livrer plus vite.** Chaque nouvelle conversation lit la même page courte : petits changements, essais utiles ici, tout le reste sur GitHub.

@@ -1,6 +1,6 @@
 # Cortex — notes pour Claude
 
-Second cerveau local en Markdown : appli Electron + serveur Node, interface sans build (`public/`), serveur MCP (`mcp.js`). Windows d'abord. Réponds en **français**.
+Second cerveau local en Markdown : appli Electron + serveur Node, interface sans build (`public/`), serveur MCP (`mcp.js`). Windows d'abord. Réponds en **français**. Avant de changer le code, lis `docs/CADENCE.md` : découper en petites PR, quoi lancer ici et quoi laisser à GitHub, ce que la relecture reçoit.
 
 ## Git (voir CONTRIBUTING.md)
 - Git flow sans barrière : `main` = versions publiées, `develop` = la suite, `feature/*`, `release/X.Y.Z`, `hotfix/*`.
