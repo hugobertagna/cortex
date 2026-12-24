@@ -5,7 +5,7 @@
 // de ce que tu as dit n'est perdu sur une coupure ; le micro n'est ouvert que mode vocal ouvert et écran allumé.
 (function (root) {
   'use strict';
-  const { speakable, pickVoice, speechCut, chunks, vad, earNow, earAfter, earLost } = root.CortexVoice;
+  const { speakable, pickVoice, speechCut, chunks, vad } = root.CortexVoice;
   // les attentes, en ms (raccourcies par les essais)
   const LIMITS = {
     TTS_MS: 20000, // une phrase fabriquée par le serveur ; au-delà, la voix du téléphone
@@ -18,13 +18,16 @@
     REC_QUIET_MS: 2500, // reconnaissance du téléphone : le silence après lequel on l'arrête nous-mêmes (la couper peut la rendre sourde ensuite)
     REC_FINAL_MS: 700, // … une fois sa phrase déclarée finie
     REC_STOP_MS: 2500, // … et l'attente de sa fin, que Safari n'annonce pas toujours
-    REC_AGAIN_MS: 500, // elle a fini sans un mot : la pause avant de la relancer, plus longue à chaque fois (jamais de boucle rapide)
-    CUE_MS: 3000, // la courte phrase du téléphone avant de l'écouter
+    APPLE_MS: 4500, // Apple n'a pas donné un mot : l'oreille du serveur continue, sans rien dire
+    FREE_MS: 500, // … une fois Apple arrêtée, qui l'annonce : l'iPhone n'a qu'un micro
+    OPEN_MS: 700, // un micro plus long à ouvrir : on le dit
+    DEAD_MS: 1500, // un micro ouvert qui ne donne rien, pas même du souffle : rouvert
+    CUE_MS: 3000, // une courte phrase, tout de suite, par la voix du téléphone
     FIX_MS: 1500, // les noms propres vérifiés par Cortex ; au-delà, le texte tel quel
     WAKE_MS: 1200, // le son du micro qui démarre (l'iPhone peut exiger un toucher)
   };
   const NO_VOICE = 'Je n\'ai pas de voix ici : lis ma réponse. Touche pour parler.';
-  const REPEAT = 'Répète, je t\'écoute.';
+  const MISSED = 'Je n\'ai pas eu le début. Répète.';
   const hidden = () => document.visibilityState === 'hidden';
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -214,23 +217,28 @@
   // en cours ; d.abort() ; d.ask(texte, { retry, onText, onSay, onStep }) → { answer, error, again, offer } ou null ; d.money(vrai / faux) montre son bouton
   // « Allumer et répondre », et offer() → { text, retry, drop } ou { error } ;
   // d.transcribe(base64, signal) → { text, fixes } ; d.fix(texte, signal) → de même ; d.explain(erreur) en français ;
-  // d.ear() qui écoute sur un iPhone : 'apple' (essayée d'abord) ou 'cortex' (jamais Apple) ; '' ailleurs ;
-  // d.kept(état ?) ce que la reconnaissance d'Apple a donné ici, lu ou gardé ; d.who('apple' | 'cortex', perdue ?) : qui écoute là,
-  // et si Apple a perdu plusieurs phrases de suite
+  // d.ear() qui écoute sur un iPhone : 'apple' (après un toucher) ou 'cortex' (jamais Apple) ; '' ailleurs ;
+  // d.who('apple' | 'cortex') : qui écoute là ; d.trace(écoute) : la trace d'une écoute (lib/voice-trace.js), jamais un mot
   function voiceTalk(d, out) {
     const Rec = root.SpeechRecognition || root.webkitSpeechRecognition;
     const mic = { stream: null, ctx: null, an: null, buf: null, opening: null };
-    const st = { open: false, gen: 0, phase: 'idle', misses: 0, redo: null, cap: null, rec: null, spoken: 0, asking: false, silent: false, resume: false, away: false, lock: null, doubt: '', relay: false, sign: '', signs: 0, tries: 0, timers: new Set() };
+    const st = { open: false, gen: 0, phase: 'idle', misses: 0, redo: null, cap: null, rec: null, spoken: 0, asking: false, silent: false, resume: false, away: false, lock: null, trace: null, timers: new Set() };
     const talk = { supported: () => Boolean(Rec || micOk() || (out.ears === null && canRecord())), isOpen: () => st.open };
-    // ----- la reconnaissance d'Apple : essayée d'abord, jamais crue sur parole -----
+    // Apple comprend très bien juste après un toucher ; ensuite l'iPhone la laisse souvent sourde, sans le dire (bugs.webkit.org
+    // 321436), et rien ne la distingue d'un silence. Elle n'écoute donc que la phrase qui suit un toucher ; toutes les
+    // autres sont pour l'oreille du serveur, dont le niveau du micro montre qu'elle entend.
     const wants = () => d.ear?.() || '';
-    const ear = () => earNow(d.kept?.(), navigator.userAgent);
-    const learn = (how) => { st.doubt = ''; if (wants() === 'apple') d.kept?.(earAfter(ear(), how)); };
     const canRecord = () => Boolean(root.MediaRecorder && navigator.mediaDevices?.getUserMedia);
     const micOk = () => Boolean(out.ears && canRecord());
 
     function phase(p, text, trouble) { st.phase = p; d.phase(p, text || '', Boolean(trouble)); }
     const idle = (text) => { micClose(); phase('idle', text); };
+    // ----- la trace : qui a écouté, combien de temps, ce que le téléphone a annoncé, le niveau ; pour ne plus deviner -----
+    const jot = (t, name) => { if (t && t.events.length < 24) t.events.push([name, Date.now() - t.from]); };
+    function traceNew(ear, touch) { traceEnd('quitte'); st.trace = { ear, touch: Boolean(touch), from: Date.now(), events: [], max: 0 }; return st.trace; }
+    const traceTake = () => { const t = st.trace; st.trace = null; if (t) t.ms = Date.now() - t.from; return t; }; // l'écoute est finie, son résultat vient
+    const traceGot = (t, got) => { if (t) d.trace?.({ ear: t.ear, touch: t.touch, ms: t.ms, events: t.events, max: t.max, got }); };
+    function traceEnd(got) { traceGot(traceTake(), got); }
     // un souci : dit à l'écran ; redo = ce que fait le prochain toucher (sinon : écouter)
     function trouble(text, redo) { micClose(); st.redo = redo || null; phase('idle', text, true); }
     function later(f, ms) { const t = setTimeout(() => { st.timers.delete(t); f(); }, ms); st.timers.add(t); return t; }
@@ -238,6 +246,7 @@
     function calm() { for (const t of st.timers) { clearTimeout(t); clearInterval(t); } st.timers.clear(); d.level(0); }
     // une nouvelle étape : tout ce que l'ancienne attendait ne compte plus
     function turn() {
+      traceEnd('quitte');
       calm();
       capDrop();
       recDrop();
@@ -256,7 +265,7 @@
         const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
         if (!st.open || hidden()) { for (const t of stream.getTracks()) t.stop(); return; } // fermé pendant la demande
         mic.stream = stream;
-        for (const t of stream.getTracks()) t.addEventListener('ended', () => { if (mic.stream === stream) micLost(); });
+        for (const t of stream.getTracks()) t.addEventListener('ended', () => { if (mic.stream === stream) micLost(true); });
         const AC = root.AudioContext || root.webkitAudioContext;
         mic.ctx = new AC();
         mic.an = mic.ctx.createAnalyser();
@@ -280,11 +289,22 @@
       for (const v of mic.buf) sum += v * v;
       return Math.sqrt(sum / mic.buf.length);
     }
-    // un appel, une autre appli : ce qui était déjà dit part, sinon on le dit
-    function micLost() {
-      if (st.cap?.speech) { capSend(); return; }
-      const was = st.phase === 'listen';
-      if (was) { turn(); trouble('Le micro s\'est coupé (appel, autre appli). Touche pour reprendre.'); } else micClose();
+    // un appel, une autre appli, un micro muet : ce qui était déjà dit part ; sinon rouvert, et si rien n'y fait, dit
+    function micLost(gone) {
+      const c = st.cap;
+      if (c?.speech) { capSend(); return; }
+      if (st.phase !== 'listen') { micClose(); return; }
+      if (c && c.again < 2 && (c.alive || !c.again) && !hidden()) {
+        jot(st.trace, 'rouvert');
+        calm();
+        capDrop();
+        micClose();
+        listenMic(c.gen, { quiet: true, touch: c.touch, relay: c.relay, again: c.again + 1 });
+        return;
+      }
+      traceEnd(gone ? 'coupe' : 'muet');
+      turn();
+      trouble(gone ? 'Le micro s\'est coupé (appel, autre appli). Touche pour reprendre.' : 'Je n\'entends rien du micro. Touche pour parler.');
     }
     function capDrop() { const c = st.cap; st.cap = null; if (c) { try { c.rec.stop(); } catch { /* déjà arrêté */ } } }
     function capSend(text) {
@@ -292,10 +312,11 @@
       if (!c) return;
       st.cap = null;
       calm();
-      if (!c.speech) { capStopRec(c); if (st.relay) { turn(); idle(); } else miss("Je n'ai rien entendu. Touche pour parler."); return; }
+      if (!c.speech) { capStopRec(c); traceEnd('silence'); if (wants() === 'apple') { turn(); idle(); } else miss("Je n'ai rien entendu. Touche pour parler."); return; }
+      const trace = traceTake();
       phase('think', text || 'Je t\'ai entendu, je transcris…');
       let once = false;
-      const go = () => { if (once) return; once = true; if (live(c.gen)) transcribe(new Blob(c.parts, { type: c.rec.mimeType || c.type || 'audio/webm' })); };
+      const go = () => { if (once) return; once = true; if (live(c.gen)) transcribe(new Blob(c.parts, { type: c.rec.mimeType || c.type || 'audio/webm' }), trace, c.cut); else traceGot(trace, 'quitte'); };
       c.rec.onstop = go;
       capStopRec(c);
       later(go, 1500); // la fin de l'enregistrement pas annoncée
@@ -305,44 +326,72 @@
       if (d.hands() && ++st.misses < 3) listen(); else { turn(); idle(text); }
     }
 
-    async function listenMic(gen, text) {
-      phase('think', text || 'J\'ouvre le micro…');
+    // tu parlais déjà quand l'oreille du serveur a pris la suite d'Apple : une phrase sans son début peut dire le contraire
+    // (« n'envoie pas »), elle ne part jamais
+    async function sayAgain() {
+      const gen = turn();
+      phase('think', MISSED);
+      await out.cue(MISSED);
+      if (!live(gen)) return;
+      if (hidden()) { pause(); return; }
+      listenMic(gen, { quiet: true });
+    }
+
+    // o.touch : tu viens de toucher ; o.quiet : l'écran ne change pas pendant que le micro s'ouvre ; o.relay : à la suite
+    // d'Apple, qui a pu perdre des mots ; o.again : combien de fois rouvert
+    async function listenMic(gen, o = {}) {
+      const opening = () => phase('think', 'J\'ouvre le micro…');
+      const trace = o.again ? st.trace : traceNew('cortex', o.touch);
+      if (mic.stream?.active) jot(trace, 'garde');
+      const slow = o.quiet ? later(opening, LIMITS.OPEN_MS) : opening();
       try { await micOpen(); } catch (e) {
         if (!live(gen)) return;
+        clearTimeout(slow);
+        traceEnd(e?.name === 'NotAllowedError' ? 'refus' : 'coupe');
         trouble(e?.name === 'NotAllowedError' ? 'Micro refusé. Autorise le micro pour Cortex dans les réglages du navigateur, puis touche la bulle.'
           : e?.name === 'NotFoundError' ? 'Aucun micro trouvé. Touche pour réessayer.'
             : 'Le micro est pris par une autre appli (un appel ?). Touche pour réessayer.');
         return;
       }
       if (!live(gen)) { if (!st.open) micClose(); return; }
-      if (!mic.stream) return;
-      // sans geste (page ouverte par Siri), l'iPhone garde le son arrêté : ne pas prétendre écouter
+      if (!mic.stream) { clearTimeout(slow); if (hidden()) pause(); return; }
+      // sans geste (page ouverte par Siri), ou après la voix de Cortex, l'iPhone garde parfois le son arrêté : ne pas prétendre écouter
       for (let i = 0; mic.ctx?.state !== 'running' && i * 50 < LIMITS.WAKE_MS; i++) await sleep(50);
       if (!live(gen)) return;
-      if (mic.ctx?.state !== 'running') { phase('idle', 'Touche la bulle pour commencer.'); return; }
+      clearTimeout(slow);
+      if (hidden()) { pause(); return; }
+      if (mic.ctx?.state !== 'running') {
+        if (!o.again && o.quiet) { jot(trace, 'rouvert'); micClose(); listenMic(gen, { ...o, again: 1 }); return; }
+        traceEnd('muet');
+        idle('Touche la bulle pour commencer.');
+        return;
+      }
       const type = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm', 'audio/ogg;codecs=opus'].find((t) => root.MediaRecorder.isTypeSupported?.(t)) || '';
       let rec;
       try { rec = new MediaRecorder(mic.stream, type ? { mimeType: type } : undefined); } catch { trouble('Le téléphone refuse d\'enregistrer. Touche pour réessayer.'); return; }
-      const cap = { rec, type, gen, parts: [], speech: false };
+      const cap = { rec, type, gen, parts: [], speech: false, cut: false, alive: false, again: o.again || 0, touch: o.touch, relay: o.relay };
       rec.ondataavailable = (e) => { if (e.data?.size) cap.parts.push(e.data); };
-      rec.onerror = () => { if (st.cap === cap) micLost(); };
+      rec.onerror = () => { if (st.cap === cap) micLost(true); };
       try { rec.start(250); } catch { trouble('Le micro s\'est coupé. Touche pour reprendre.'); return; }
       st.cap = cap;
       d.heard('');
-      phase('listen', text);
-      const shown = () => d.who?.('cortex', earLost(ear()));
-      shown();
+      phase('listen');
+      d.who?.('cortex');
       const level = vad({ nobody: LIMITS.NOBODY_MS, long: LIMITS.LONG_MS });
-      let dead = 0;
+      const from = Date.now();
+      let sound = from;
       every(() => {
         if (st.cap !== cap) return;
-        // le son interrompu par le téléphone : aucun niveau ne viendrait plus
-        dead = mic.ctx?.state === 'running' ? 0 : dead + 1;
-        if (dead > 30) { micLost(); return; }
+        const now = Date.now();
         const lvl = micLevel();
+        // un vrai micro a toujours un peu de souffle : zéro tout rond, ou le son interrompu par le téléphone, et rien ne viendrait plus.
+        // (rouvert deux fois et vivant à chaque fois : ce téléphone rend le silence par des zéros, il écoute bien)
+        if (mic.ctx?.state === 'running' && (lvl > 0 || (cap.alive && cap.again >= 2))) { sound = now; if (lvl > 0) cap.alive = true; }
+        if (now - sound > LIMITS.DEAD_MS) { micLost(); return; }
+        if (trace) trace.max = Math.max(trace.max, lvl);
         d.level(Math.min(1, lvl * 12));
-        const e = level.push(lvl, Date.now());
-        if (e === 'start' && st.doubt) { learn(st.doubt); shown(); } // tu parles bien, et Apple n'avait rien entendu
+        const e = level.push(lvl, now);
+        if (e === 'start') { jot(trace, 'parle'); cap.cut = Boolean(cap.relay) && now - from < 500; }
         if (e === 'start') { cap.speech = true; phase('listen', 'Je t\'écoute… (je réponds quand tu te tais)'); }
         else if (e === 'end') capSend();
         else if (e === 'long') capSend('Une minute de parole : j\'envoie ce que tu as dit…');
@@ -356,73 +405,53 @@
       fr.readAsDataURL(blob);
     });
     // l'enregistrement est gardé jusqu'à ce qu'il soit compris : une coupure du réseau ne fait rien répéter
-    async function transcribe(blob) {
+    async function transcribe(blob, trace, cut) {
       const gen = turn();
       phase('think', 'Je t\'ai entendu, je transcris…');
       const c = new AbortController();
       const t = setTimeout(() => c.abort(), LIMITS.STT_MS);
       let got = null;
       try { got = await d.transcribe(await b64(blob), c.signal); } catch (e) {
+        traceGot(trace, 'panne');
         if (!live(gen)) return;
         if (e.status === 503 && Rec && wants() !== 'cortex') { out.ears = false; trouble('L\'oreille du serveur ne répond pas : je passe à celle du téléphone. Touche et répète.'); return; }
         const why = e.name === 'AbortError' ? 'La transcription est trop longue.' : d.explain(e);
-        trouble(`${why} Touche pour renvoyer ce que tu as dit.`, () => transcribe(blob));
+        trouble(`${why} Touche pour renvoyer ce que tu as dit.`, () => transcribe(blob, null, cut));
         return;
       } finally { clearTimeout(t); }
-      if (!live(gen)) return;
       const text = String(got?.text || '').trim();
+      traceGot(trace, !text ? 'vide' : cut ? 'debut' : 'mots');
+      if (!live(gen)) return;
       if (!text) { miss('Je n\'ai pas compris. Touche pour répéter.'); return; }
+      if (cut) { sayAgain(); return; }
       d.heard(text, got.fixes);
       ask(text);
     }
 
     // ----- la reconnaissance du téléphone : d'abord sur iPhone, ailleurs sans l'oreille du serveur -----
     function recDrop() { const r = st.rec; st.rec = null; if (r) { r.onend = r.onresult = r.onerror = null; try { r.abort(); } catch { /* déjà arrêtée */ } } }
-    // Apple a perdu ta phrase, preuves à l'appui : l'oreille du serveur la prend, celle-là seulement, et dira si tu parlais
-    // bien (st.doubt). « Répète » seulement si tu avais pu parler : refusée, Apple n'a jamais écouté
-    async function handOver(why) {
+    // Apple n'a pas donné un mot (silence, sourde, refusée, sans réseau : elle ne dit pas lequel) : l'oreille du serveur
+    // continue la même écoute, sans rien dire ni changer à l'écran. Faux : elle n'est pas là
+    function relay(got) {
+      if (!micOk() && (out.ears !== null || !canRecord())) return false;
+      const r = st.rec;
+      const missed = Date.now() - (st.trace?.from || 0) > 500; // elle a eu le temps de perdre des mots
+      traceEnd(got);
       const gen = turn();
-      const text = why === 'refused' ? '' : REPEAT;
-      if (text) {
-        phase('think', text);
-        await out.cue(text);
+      const go = async () => {
+        if (out.ears === null) await out.check(); // refusée avant même que le serveur ait dit s'il a une oreille
         if (!live(gen)) return;
-        if (hidden()) { pause(); return; }
-      }
-      st.doubt = why === 'network' ? '' : why;
-      st.relay = true;
-      listenMic(gen, text);
-    }
-    // une preuve qu'Apple n'entend pas (why : 'deaf', 'refused', 'network') : deux de suite, et Cortex prend la phrase ; une
-    // seule, on la relance. Faux : personne pour prendre la suite
-    function lost(gen, why, until) {
-      st.signs = st.sign === why ? st.signs + 1 : 1;
-      st.sign = why;
-      if (st.signs < (earLost(ear()) ? 1 : 2)) recAgain(gen, until);
-      else if (micOk()) handOver(why);
-      else return false;
+        if (micOk()) listenMic(gen, { quiet: true, relay: missed }); else idle('Touche la bulle pour parler.');
+      };
+      if (!r) { go(); return true; }
+      const free = later(() => { r.onend = null; go(); }, LIMITS.FREE_MS);
+      r.onend = () => { r.onend = null; clearTimeout(free); go(); };
       return true;
     }
-    // elle a fini sans un mot, et ce n'est pas une panne : on la relance après une pause, sans rien changer à l'écran
-    function recAgain(gen, until) {
-      calm();
-      recDrop();
-      const wait = LIMITS.REC_AGAIN_MS * Math.min(++st.tries, 4);
-      if (until - Date.now() < wait * 2) { turn(); idle(); return; }
-      st.rec = { finish: () => { if (!lost(gen, 'deaf', Date.now() + LIMITS.NOBODY_MS)) recAgain(gen, Date.now() + LIMITS.NOBODY_MS); }, abort() {} }; // touchée pendant la pause
-      later(() => { if (live(gen)) listenRec(gen, until); }, wait);
-    }
-    // until : une écoute relancée, et l'heure où l'on s'arrête si personne n'a parlé (le temps se compte en tout)
-    async function listenRec(gen, until) {
+    function listenRec(gen, touch) {
       micClose(); // les deux ensemble : l'iPhone rend l'un des deux muet
       const first = wants() === 'apple';
-      if (first && !until && ear().step !== 'plain') {
-        phase('think', 'À toi dans un instant…');
-        await out.cue('À toi, je t\'écoute.');
-        if (!live(gen)) return;
-        if (hidden()) { pause(); return; }
-      }
-      if (!until) until = Date.now() + LIMITS.NOBODY_MS;
+      const trace = traceNew(first ? 'apple' : 'tel', touch);
       const r = new Rec();
       st.rec = r;
       r.lang = 'fr-FR';
@@ -430,21 +459,15 @@
       r.continuous = false;
       let heard = '';
       let quiet = 0;
-      let tapped = false;
       const end = async (over) => {
         if (!live(gen) || st.rec !== r) return;
         if (over) { r.onend = r.onresult = r.onerror = null; st.rec = null; } else recDrop(); // finie d'elle-même : ne pas la couper
         const said = heard.trim();
         if (!said) {
-          if (!first) { miss("Je n'ai rien entendu. Touche pour parler."); return; }
-          // tu parlais (elle l'a senti, ou tu dis avoir fini) et rien n'est venu : une preuve ; sinon, un silence
-          const more = Date.now() + LIMITS.NOBODY_MS;
-          if (tapped || r.speech) { if (!lost(gen, 'deaf', more)) recAgain(gen, more); return; }
-          if (st.sign !== 'deaf') st.sign = '';
-          recAgain(gen, until);
+          if (!first) { traceEnd('rien'); miss("Je n'ai rien entendu. Touche pour parler."); } else if (!relay('rien')) { traceEnd('rien'); turn(); idle(); }
           return;
         }
-        learn('ok');
+        traceEnd('mots');
         calm();
         phase('think');
         const c = new AbortController();
@@ -457,13 +480,18 @@
         ask(text);
       };
       const stop = () => { try { r.stop(); } catch { /* déjà arrêtée */ } later(() => end(false), LIMITS.REC_STOP_MS); };
-      r.finish = () => { tapped = true; stop(); };
-      r.onspeechstart = () => { r.speech = true; };
-      const nobody = later(stop, Math.max(0, until - Date.now()));
+      r.finish = () => { jot(trace, 'touche'); stop(); };
+      for (const n of ['start', 'audiostart', 'soundstart', 'speechend', 'soundend', 'audioend', 'nomatch']) r['on' + n] = () => jot(trace, n);
+      r.onspeechstart = () => { r.speech = true; jot(trace, 'speechstart'); };
+      const pass = first ? later(() => relay('attente'), LIMITS.APPLE_MS) : 0;
+      const nobody = later(stop, LIMITS.NOBODY_MS);
       r.onresult = (e) => {
         if (!live(gen)) return;
         heard = Array.from(e.results).map((x) => x[0].transcript).join('');
         if (!heard.trim()) return;
+        if (!r.words) jot(trace, 'result');
+        r.words = true;
+        clearTimeout(pass);
         r.speech = true;
         d.heard(heard);
         clearTimeout(nobody);
@@ -471,29 +499,33 @@
         quiet = later(stop, e.results[e.results.length - 1].isFinal ? LIMITS.REC_FINAL_MS : LIMITS.REC_QUIET_MS);
       };
       r.onerror = (e) => {
+        jot(trace, 'error:' + e.error);
         if (!live(gen)) return;
-        // refusée, sans réseau : deux fois de suite, l'oreille du serveur n'en a pas besoin (un micro refusé, elle le dira)
-        const bad = { 'not-allowed': 'refused', 'service-not-allowed': 'refused', 'language-not-supported': 'refused', network: 'network' }[e.error];
-        if (first && !heard && bad && lost(gen, bad, until)) return;
+        const bad = { 'not-allowed': 'refus', 'service-not-allowed': 'refus', 'language-not-supported': 'refus', 'audio-capture': 'coupe', network: 'reseau' }[e.error];
+        if (first && !heard && bad && relay(bad)) return; // un micro refusé, l'oreille du serveur le dira
         const why = { 'not-allowed': 'Touche la bulle pour parler (autorise le micro si le téléphone le demande).', 'service-not-allowed': 'La dictée du téléphone est coupée : active-la dans ses réglages (iPhone : Clavier, Dictée), puis touche la bulle.', network: 'La reconnaissance du téléphone a besoin d\'Internet. Touche pour réessayer.', 'audio-capture': 'Le micro est pris par une autre appli. Touche pour réessayer.' }[e.error];
-        if (why) { turn(); trouble(why); }
+        if (why) { traceEnd(bad); turn(); trouble(why); }
       };
-      r.onend = () => end(true);
+      r.onend = () => { jot(trace, 'end'); end(true); };
       d.heard('');
       d.who?.(first ? 'apple' : '');
       phase('listen');
-      try { r.start(); } catch { if (!first || !lost(gen, 'refused', until)) { turn(); idle('Touche la bulle pour parler.'); } }
+      try { r.start(); } catch { if (!first || !relay('refus')) { turn(); idle('Touche la bulle pour parler.'); } }
     }
 
-    function listen() {
+    // touch : tu viens de toucher l'écran, la seule fois où Apple écoute vraiment
+    function listen(touch) {
       if (!st.open) return;
       out.stop();
       const gen = turn();
       if (hidden()) { pause(); return; }
-      Object.assign(st, { doubt: '', relay: false, sign: '', signs: 0, tries: 0 });
-      if (Rec && wants() === 'apple') listenRec(gen);
-      else if (micOk()) listenMic(gen);
-      else if (Rec && wants() !== 'cortex') listenRec(gen);
+      if (Rec && wants() === 'apple' && touch) listenRec(gen, touch);
+      else if (micOk()) listenMic(gen, { touch, quiet: !touch });
+      else if (Rec && wants() === 'apple') {
+        phase('think');
+        out.check().then(() => { if (!live(gen)) return; if (micOk() && !hidden()) listenMic(gen, { quiet: true }); else idle('Touche la bulle pour parler.'); });
+      }
+      else if (Rec && wants() !== 'cortex') listenRec(gen, touch);
       else trouble('Je ne peux pas t\'entendre : l\'oreille du serveur ne répond pas. Touche pour réessayer, ou écris.', start);
     }
 
@@ -630,7 +662,7 @@
         if (out.ears === null || !Rec) { phase('think', 'Je me prépare…'); await Promise.race([known, sleep(3000)]); }
         if (!live(gen)) return;
       } else out.check();
-      listen();
+      listen(true);
     }
     talk.open = () => {
       if (st.open) return;
@@ -683,7 +715,7 @@
       st.after = null;
       st.misses = 0;
       st.resume = false;
-      listen();
+      listen(true);
     };
     // la bulle touchée
     talk.tap = () => {
@@ -701,7 +733,7 @@
       st.after = null;
       st.misses = 0;
       st.resume = false;
-      listen();
+      listen(true);
     };
     return talk;
   }

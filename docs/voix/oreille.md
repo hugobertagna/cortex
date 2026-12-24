@@ -66,24 +66,47 @@ Un silence, un souffle ou un bruit de route sans parole : Parakeet n'invente rie
 
 Rien de tout cela n'est dans le dépôt.
 
-## L'écoute d'Apple
+## Qui écoute, et quand
 
-Elle passe d'abord, mais elle a un défaut ouvert chez WebKit ([321436](https://bugs.webkit.org/show_bug.cgi?id=321436)) : sur iOS 26.6 et 27,
-après un son lu ou une écoute coupée, elle dit écouter et n'entend rien, sans erreur.
+Apple n'écoute que la phrase qui suit un toucher (ouvrir le mode vocal, toucher la bulle). Toutes les autres sont pour l'oreille
+du serveur. Sa précision compte donc beaucoup : voir les mesures plus haut.
 
-Premier essai sur un vrai iPhone (24 décembre 2026) : Apple comprend bien, mais Cortex la remplaçait trop vite. Six secondes de
-silence passaient pour de la surdité. Un silence n'est donc plus une panne : Apple est relancée après une courte pause, 20 secondes
-en tout. Cortex ne prend une phrase que sur deux preuves de suite, et la suivante revient à Apple.
+Pourquoi : la reconnaissance d'Apple a un défaut ouvert chez WebKit ([321436](https://bugs.webkit.org/show_bug.cgi?id=321436)). Après un son
+lu ou une écoute coupée, elle dit écouter et n'entend rien, sans erreur. Deux essais sur un vrai iPhone, le 24 décembre 2026 :
 
-Ce que Safari dit vraiment (code de WebKit lu ce jour-là, `Source/WebCore/Modules/speech`) :
+1. Six secondes sans un mot passaient pour de la surdité : Cortex remplaçait Apple trop vite, avec une phrase d'excuse.
+2. Apple relancée sans toucher après chaque silence : une phrase sur trois entendue. Elle marche après un toucher, plus ensuite.
 
-- `soundstart` existe mais n'est jamais envoyé ;
-- `speechstart` part avec le premier mot reconnu, pas avec le premier son ;
-- une Apple sourde n'envoie que `start` et `audiostart`, comme pendant un silence.
+Une page ne peut pas voir qu'Apple est sourde (code de WebKit lu ce jour-là, `Source/WebCore/Modules/speech`) : `soundstart` n'est
+jamais envoyé, `speechstart` part avec le premier mot reconnu, et une Apple sourde n'envoie que `start` et `audiostart`, comme
+pendant un silence. L'oreille du serveur, elle, a le niveau du micro.
 
-Sans toucher, une page ne peut donc pas distinguer une Apple sourde d'un silence. Ce qui le prouve : deux touchers « j'ai fini »
-sans un mot reconnu.
+- Apple n'a pas donné un mot en 4,5 secondes : l'oreille du serveur continue, sans rien dire ni changer l'écran.
+- Il parlait déjà à ce moment-là : la phrase a perdu son début (« n'envoie pas » deviendrait « envoie »). Elle ne part pas, et Cortex
+  dit « Je n'ai pas eu le début. Répète. ».
+- Le micro ouvert ne donne que des zéros pendant 1,5 seconde : il est rouvert. Toujours rien : « Touche pour parler ».
+- Pas d'oreille du serveur : après une réponse, « Touche la bulle pour parler ».
 
-Encore des hypothèses, à voir sur l'iPhone : qu'Apple finisse seule sur un silence, et qu'elle réécoute bien sans toucher après une
-pause d'une demi-seconde. D'après le signalement, une courte phrase dite par la voix du téléphone juste avant l'écoute évite souvent
-le défaut : c'est fait après deux phrases perdues de suite.
+## La trace des écoutes
+
+Une ligne par écoute, pour savoir pourquoi une phrase n'a pas été entendue. **Aucun mot, aucun son.** Elle reste sur le serveur,
+dans `voice-trace.jsonl` des données locales de Cortex (0600), 400 lignes au plus, effacée après 7 jours. L'assistant n'y a pas accès.
+
+```json
+{"at":"2026-12-24T18:00:00.000Z","ear":"cortex","touch":false,"got":"mots","ms":2400,"max":0.1235,"events":[["garde",0],["parle",640]],"ios":"26.6","app":true}
+```
+
+| Champ | Ce qu'il dit |
+|---|---|
+| `ear` | `apple`, `cortex` (l'oreille du serveur), `tel` (la reconnaissance d'un autre téléphone) |
+| `touch` | l'écoute suit un toucher |
+| `ms` | sa durée |
+| `max` | le niveau le plus fort du micro, de 0 à 1 ; une voix compte à partir de 0,012 environ. Toujours 0 pour Apple, qui ne le donne pas |
+| `events` | ce que Safari a annoncé, avec l'instant en ms ; et `touche` (« j'ai fini »), `parle` (voix détectée), `garde` (micro resté ouvert depuis l'écoute d'avant), `rouvert` |
+| `ios`, `app` | la version annoncée par Safari ; ouvert depuis l'écran d'accueil |
+
+`got`, le résultat : `mots` ; `vide` (voix entendue, rien de compris) ; `silence` ; `attente` (Apple muette 4,5 s) ; `rien` (Apple a fini
+sans un mot) ; `refus` ; `reseau` ; `debut` (le début a manqué) ; `muet` (micro sans aucun son) ; `coupe` (micro pris) ; `panne` (la
+transcription a échoué) ; `quitte` (arrêtée par un geste ou l'écran verrouillé).
+
+Pour la lire sur la VM : `find /home/cortex/.cortex/data -name voice-trace.jsonl -exec tail -n 60 {} +`, en tant que `cortex`.

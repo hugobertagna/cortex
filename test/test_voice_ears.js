@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const http = require('http');
 const assert = require('assert');
-const [repo] = require('./env').args;
+const [repo, scratch] = require('./env').args;
 const read = (f) => fs.readFileSync(path.join(repo, f), 'utf8');
 
 // l'envoi direct d'un mail : ses phrases sont dans test_send_asked, son délai, son annulation et ce qui compte comme ses
@@ -17,7 +17,7 @@ const mjs = require('./env').phoneText();
 const vjs = read('public/voice-mode.js');
 assert.ok(vjs.includes("ask('/api/stt')") && mjs.includes("post('/api/stt', { audio }, { signal })"), 'Whisper quand le serveur l\'a');
 assert.ok(/echoCancellation: true/.test(vjs) && /new MediaRecorder\(mic\.stream/.test(vjs));
-assert.ok(/wants\(\) === 'apple'[^\n]*listenRec\(gen\);\s*else if \(micOk\(\)\) listenMic\(gen\);\s*else if \(Rec && wants\(\) !== 'cortex'\) listenRec\(gen\);/.test(vjs), 'Apple si on la veut et qu\'elle marche, l\'oreille de Cortex sinon ; « Cortex » choisi, jamais Apple');
+assert.ok(/wants\(\) === 'apple' && touch\) listenRec\(gen, touch\);\s*else if \(micOk\(\)\) listenMic\(gen, [^\n]*\);\s*else if \(Rec && wants\(\) === 'apple'\) \{/.test(vjs), 'Apple seulement après un toucher, l\'oreille de Cortex sinon ; « Cortex » choisi, jamais Apple');
 // l'installation : faster-whisper sur 127.0.0.1:5051, la voix d'homme par défaut
 const py = read('scripts/vm/stt_server.py');
 assert.ok(py.includes("ThreadingHTTPServer(('127.0.0.1', PORT)") && /language='fr'/.test(py) && /vad_filter=True/.test(py));
@@ -40,6 +40,28 @@ const reqs = read('scripts/vm/ears-requirements.txt').split('\n').filter((l) => 
 for (const l of reqs) assert.match(l, /^[\w-]+==[\d.]+ .*--hash=sha256:[0-9a-f]{64}/, l);
 const drop = read('scripts/vm/cortex-ears-parakeet.conf');
 assert.ok(/IPAddressDeny=any\nIPAddressAllow=localhost/.test(drop) && /ProtectSystem=strict/.test(drop) && /CORTEX_STT_MODEL=parakeet/.test(drop));
+
+// ---------- la trace des écoutes (lib/voice-trace.js) : des nombres et des noms connus, jamais un mot ; 7 jours ----------
+{
+  const T = require(path.join(repo, 'lib', 'voice-trace.js'));
+  const dir = fs.mkdtempSync(path.join(scratch, 'trace-'));
+  const file = path.join(dir, 'voice-trace.jsonl');
+  const rows = () => fs.readFileSync(file, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  const now = Date.parse('2026-12-24T18:00:00Z');
+  const DAY = 24 * 3600 * 1000;
+  assert.strictEqual(T.add(dir, { ear: 'cortex', touch: false, got: 'mots', ms: 2400.4, max: 0.123456, events: [['garde', 0], ['parle', 640.2], ['mon code est 1234', 3], 'x'], ios: '26.6', app: true, text: 'un secret', at: 'hier' }, now), true);
+  assert.deepStrictEqual(rows(), [{ at: '2026-12-24T18:00:00.000Z', ear: 'cortex', touch: false, got: 'mots', ms: 2400, max: 0.1235, events: [['garde', 0], ['parle', 640]], ios: '26.6', app: true }], 'ni le texte, ni un nom inconnu');
+  for (const bad of [null, {}, { ear: 'apple', got: 'un secret' }, { ear: 'un secret', got: 'mots' }]) assert.strictEqual(T.add(dir, bad, now), false);
+  T.add(dir, { ear: 'apple', got: 'attente', ios: 'un secret', max: NaN, ms: -4 }, now + DAY);
+  assert.deepStrictEqual([rows().length, rows()[1].ios, rows()[1].max, rows()[1].ms], [2, '', 0, 0]);
+  T.prune(dir, now + 7 * DAY);
+  assert.deepStrictEqual(rows().map((r) => r.ear), ['apple'], 'plus de 7 jours : effacée');
+  T.prune(dir, now + 8 * DAY);
+  assert.strictEqual(fs.existsSync(file), false, 'effacée même si l\'on ne parle plus');
+  for (let i = 0; i < T.MAX + 5; i++) T.add(dir, { ear: 'apple', got: 'mots', ms: i }, now);
+  assert.deepStrictEqual([rows().length, rows().at(-1).ms], [T.MAX, T.MAX + 4], 'courte');
+  if (process.platform !== 'win32') assert.strictEqual(fs.statSync(file).mode & 0o777, 0o600);
+}
 
 // ---------- lib/stt.js contre un faux Whisper ----------
 const fresh = (url) => {
