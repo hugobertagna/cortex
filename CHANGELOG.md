@@ -5,6 +5,7 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 
 ## [Non publié]
 
+- **Les cartes de l'assistant ne se valident que par toi.** Envoyer un mail, ranger la boîte, écrire ou supprimer un rendez-vous, accepter une action sur le web, ignorer une carte : Cortex refuse maintenant ces gestes aux outils de l'assistant, comme il le faisait déjà pour les notes et les tâches.
 - **Une question ou un refus n'ajoute plus de tâche.** « C'est quoi ce virement urgent ? » ou « n'ajoute surtout pas le virement urgent » laissaient l'assistant écrire la tâche. Il faut maintenant que ta phrase en demande une, ou en dise une (« poster la lettre vendredi »). Et si la date n'est pas la tienne : une carte, pas une mauvaise date.
 - **Plusieurs jours d'un coup.** « Ajoute ski du 26 au 30 décembre » écrit les cinq jours entiers, sans te demander l'heure ; avant, seul le 26 restait. « Modifier » garde le nombre de jours.
 - **« Ajoute un repas le 25 » pose la question.** Tu touches l'heure, même sans dire « agenda » ; avant, une carte arrivait avec une heure inventée.
