@@ -43,6 +43,11 @@ const api = http.createServer((req, res) => {
   process.env.ANTHROPIC_BASE_URL = `http://127.0.0.1:${api.address().port}`;
   process.env.ANTHROPIC_API_KEY = 'test-not-a-real-key';
   const [, scratch] = require('./env').args;
+  // comme sur le serveur : les secrets chiffrés par la clé maîtresse, aussi là où rien d'autre ne les chiffre
+  const secrets = require('../lib/secrets');
+  const mk = new (require('../lib/master-key').MasterKey)({ dir: fs.mkdtempSync(path.join(scratch, 'mk-')) });
+  await mk.unlock('mot de passe inventé');
+  secrets.useMasterKey(mk);
   process.env.CORTEX_CLAUDE_PATH = path.join(scratch, 'aucun');
   process.env.CORTEX_CLAUDE_DIR = path.join(scratch, 'claude');
   const { fakeBank, op } = require('./fakes/bank');
@@ -166,7 +171,6 @@ const api = http.createServer((req, res) => {
   assert.match(JSON.stringify(again), /Tu as dépensé/);
   assert.strictEqual(again.title, 'Combien j\'ai dépensé en mars ?');
   // rouverte à l'écran : Cortex déverrouillé, elle se relit ; verrouillé, une phrase le dit
-  const secrets = require('../lib/secrets');
   for (const phone of [false, true]) {
     const page = await T.open({ phone, theme: 'dark' });
     const show = (at) => at.evaluate(([p, c]) => { if (p) goScreen('chat'); else if (!document.querySelector('#aiInput').offsetParent) document.querySelector('#actAI').click(); return window.openChat(c); }, [phone, id]);
@@ -175,12 +179,11 @@ const api = http.createServer((req, res) => {
     await log.getByText('Tu as dépensé').first().waitFor();
     await page.context().close();
     const locked = await T.open({ phone, theme: 'light' });
-    const lock = secrets.locked;
-    secrets.locked = () => true;
+    mk.lock();
     await show(locked);
     await locked.locator(phone ? '#log' : '#aiLog').getByText('Cortex est verrouillé : déverrouille-le pour la relire').first().waitFor();
     await T.shot(locked, `verrouille-${phone ? 'iphone' : 'pc'}`);
-    secrets.locked = lock;
+    await mk.unlock('mot de passe inventé');
     await locked.context().close();
   }
   assert.deepStrictEqual(T.errors, []);
