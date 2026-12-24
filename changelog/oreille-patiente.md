@@ -1,0 +1,1 @@
+- **iPhone, mode vocal : tu peux réfléchir avant de parler.** Un silence n'est plus pris pour une panne : Cortex continue d'écouter avec Apple, sans message, et s'arrête calmement après une vingtaine de secondes. Il ne prend le relais que si Apple rate vraiment ta phrase deux fois de suite, dit seulement « Répète, je t'écoute. », et revient à Apple dès la phrase d'après.
