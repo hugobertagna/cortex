@@ -5,6 +5,7 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 
 ## [Non publié]
 
+- **« À relier à ta banque » en prend plus d'un coup.** Plusieurs dépenses au même prix chez le même marchand (un ticket chaque semaine, un café) ? Le jour exact les départage, et elles passent dans le lot. Deux achats identiques le même jour, ou un nom différent, restent une question. Rien n'est relié sans ton clic, et tu as toujours dix secondes pour annuler.
 - **Les essais automatiques finissent plus vite.** Environ 4 minutes au lieu de 7 à chaque envoi, avec les mêmes suites, et un miroir lent ne les bloque plus vingt minutes.
 - **« À relier à ta banque » s'explique tout seul.** L'écran dit que ces dépenses sont déjà notées, que rien n'est ajouté ni payé, que ton total ne change pas, et à quoi ça sert : Cortex ne te les proposera plus. Avec un exemple, ta première ligne. Les autres lots sont relus de la même façon.
 - **Un virement qui rembourse un ami dit qu'il est noté dans ton Tricount.** « Noté dans Tricount « La coloc », le 23 décembre : tu rembourses Ana. » Si le nom n'est pas le même, c'est « Peut-être », et « Oui, c'est bien Ana » le retient.

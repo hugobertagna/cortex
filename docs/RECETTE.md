@@ -324,7 +324,7 @@ Ajoute ici, à chaque release, les vérifications à la main des nouveautés (ch
   - les parts citées sont bien celles que ce virement règle, et ce qui est dit « déjà dans Mes Dépenses » y est ;
   - « Déjà compté, ne pas ajouter » n'ajoute rien, et « Remettre » rend la carte ;
   - « Ajouter » : une seule dépense, les parts réglées ne sont plus proposées ; « Annuler » les rend ;
-- [ ] **« À relier à ta banque »** : lire l'écran sans aide ; après, le total du mois est le même.
+- [ ] **« À relier à ta banque »** : lire l'écran sans aide ; plusieurs dépenses au même prix chez le même marchand sont dans le lot, chacune à côté du paiement de son jour ; après, le total du mois est le même.
 - [ ] **Tricount** (le vrai, avec un tricount d'essai d'abord ; API non officielle) :
   - Réglages → Mes Dépenses, Tricount : coller le lien, choisir son nom ; écran Dépenses : une dépense payée par toi a le total et ta part justes, au bon jour (une dépense de fin de soirée aussi) ;
   - une dépense payée par un ami : la carte a ta part seule et demande de refuser plus tard le virement ; **Ajouter** : sa note dans Mes Dépenses contient « sans débit bancaire » ; puis importer un relevé qui a un débit du même montant : il n'est pas rapproché de cette dépense (il faut l'import de Mes Dépenses qui reconnaît cette mention) ;

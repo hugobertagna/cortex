@@ -95,9 +95,25 @@ function rules() {
   assert.deepStrictEqual(why([pay('a', 20, 3)], [side('1', 20, 7)]), ['4 jours d\'écart']);
   assert.deepStrictEqual(why([pay('a', 20, 3)], [side('1', 20, 3, 'Cadeau')]), ['le nom est différent']);
   assert.deepStrictEqual(why([pay('a', 20, 3)], [side('1', 20, 3, 'Cadeau')], undefined, 'cadeau'), [null], 'le nom que Mes Dépenses a appris');
-  assert.deepStrictEqual(why([pay('a', 20, 3)], [side('1', 20, 3), side('2', 20, 9)]), ['2 dépenses au même prix']);
+  assert.deepStrictEqual(why([pay('a', 20, 3)], [side('1', 20, 4), side('2', 20, 9)]), ['2 dépenses au même prix']);
   assert.deepStrictEqual(why([pay('a', 20, 3)], [side('1', 20, 3)], [pay('a', 20, 3), pay('b', 20, 3)]), ['2 paiements au même prix']);
   assert.deepStrictEqual(why([pay('a', 20, 3)], [side('1', 20.01, 3)]), [], 'un centime de trop : pas la même');
+  // plusieurs au même prix : le jour exact départage, si chacun est le seul de l'autre ce jour-là
+  const days = (ops, free, more = []) => bankPairs(ops.map(([o, id]) => ({ op: o, id, name: '', facts: { words: ['zola'], glued: 'zola' } })), free, [...ops.map(([o]) => o), ...more], (o) => o.paidOn || o.bookedOn, (e, income) => !income).map((x) => x.why);
+  const booked = (ref, amount, ago) => ({ ref, amount: -amount, bookedOn: ymd(ago), paidOn: null });
+  assert.deepStrictEqual(days([[pay('a', 20, 3), '1'], [pay('b', 20, 5), '2'], [pay('c', 20, 8), '3']], [side('1', 20, 3), side('2', 20, 5), side('3', 20, 8)]), [null, null, null]);
+  assert.deepStrictEqual(days([[pay('a', 20, 3), '1']], [side('1', 20, 3), side('2', 20, 4)], [pay('b', 20, 5)]), [null], 'les autres ne sont pas de ce jour');
+  assert.deepStrictEqual(days([[pay('a', 20, 3), '2']], [side('1', 20, 3), side('2', 20, 4)]), ['2 dépenses au même prix'], 'Mes Dépenses en désigne une autre');
+  assert.deepStrictEqual(days([[pay('a', 20, 3), '1'], [pay('b', 20, 5), '2']], [side('1', 20, 3, 'Cadeau'), side('2', 20, 5)]), ['2 dépenses au même prix', null], 'un autre nom : un doute');
+  assert.deepStrictEqual(days([[pay('a', 20, 3), '1']], [side('1', 20, 3), side('2', 20, 3, 'Fnoc')]), ['2 dépenses au même prix'], 'deux dépenses ce jour-là');
+  assert.deepStrictEqual(days([[pay('a', 20, 3), '1']], [side('1', 20, 3), side('2', 20, 6)], [pay('b', 20, 3)]), ['2 dépenses au même prix'], 'deux paiements ce jour-là');
+  assert.deepStrictEqual(days([[pay('a', 20, 3), '1'], [pay('b', 20, 3), '2']], [side('1', 20, 3), side('2', 20, 3)]), ['2 dépenses au même prix', '2 dépenses au même prix'], 'jumeaux : l\'un est peut-être partagé, un lien ne se défait pas');
+  // la banque ne dit pas le jour du paiement, seulement celui où elle l'a inscrit : achetés les 4 et 3, inscrits les 3 et 2
+  assert.deepStrictEqual(days([[booked('a', 20, 3), '2'], [booked('b', 20, 2), '1']], [side('1', 20, 4), side('2', 20, 3)]), ['2 dépenses au même prix', '2 dépenses au même prix'], 'décalés d\'un jour : « même jour » se trompe');
+  assert.deepStrictEqual(days([[booked('a', 20, 3), '1'], [booked('b', 20, 5), '2']], [side('1', 20, 3), side('2', 20, 5)]), [null, null], 'chacun a le sien : rien n\'est décalé');
+  assert.deepStrictEqual(days([[booked('a', 20, 3), '1']], [side('1', 20, 3), side('2', 20, 5, 'Fnoc')]), [null], 'l\'autre est d\'un autre marchand');
+  assert.deepStrictEqual(days([[booked('a', 20, 3), '1']], [side('1', 20, 3)], [booked('b', 20, 2)]), ['2 paiements au même prix']);
+  assert.deepStrictEqual(days([[booked('a', 20, 3), '1']], [side('1', 20, 3), side('2', 20, 2, 'Fnoc')], [booked('b', 20, 2)]), ['2 dépenses au même prix'], 'la dépense d\'un autre marchand n\'explique pas l\'autre paiement');
 }
 
 // ---------- déjà dans tes dépenses, à ajouter, trop vieux, les autres ----------
@@ -287,6 +303,17 @@ async function link() {
   assert.deepStrictEqual([second.noted, row({ key: 'b:' + second.key, name: 'x', card: second }).sure], [true, false], 'jamais cochée d\'avance');
   const before = JSON.stringify(t.db.expenses);
   const items = lot.map((x) => ({ key: x.key, to: x.to.id }));
+
+  // le même prix chaque semaine : un clic, chacun avec sa dépense du jour
+  const weeks = [4, 11, 18, 25];
+  const w = await setup({ wait: 0, shops, ops: weeks.map((n) => op('ZOLA', 7.5, ymd(n))), expenses: weeks.map((n) => spent('w' + n, 'Zola', 7.5, n)) });
+  const weekly = await w.lot('link');
+  assert.deepStrictEqual([weekly.length, (await w.view()).pairs], [4, []]);
+  assert(weekly.every((x) => x.to.date === x.date));
+  await w.lots.apply({ id: ID(9), lot: 'link', items: weekly.map((x) => ({ key: x.key, to: x.to.id })) });
+  await w.box.linked;
+  assert.deepStrictEqual([w.db.links, w.db.expenses.length], [4, 4]);
+  w.stop();
 
   // « Annuler » avant le départ : rien n'est parti
   let r = await t.lots.apply({ id: ID(1), lot: 'link', items });
