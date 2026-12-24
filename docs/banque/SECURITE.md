@@ -45,7 +45,8 @@ nouveau (à la banque ou dans Mes Dépenses), jamais seulement parce que le temp
 - Mes Dépenses pas branchée : rien n'y part.
 
 **Tricount** : « Ajouter au Tricount » depuis une opération envoie à Tricount le nom, le montant, la date et le partage que
-tu lis dans le résumé, à ton clic seulement, une ligne à la fois. Les membres de ce tricount les voient. Ni la référence de la
+tu lis dans le résumé, à ton clic seulement, une ligne à la fois. Une dépense que tu dis ou écris à l'assistant (« et mets-le
+dans le Tricount … ») peut y aller aussi : Cortex, pas le modèle, relit la ligne et attend ton oui. Les membres de ce tricount les voient. Ni la référence de la
 banque ni son libellé d'origine ne partent d'eux-mêmes ; un nom que tu laisses tel quel vient de ce libellé.
 
 Rien ne va à un autre service, sauf ce qui suit.

@@ -2,7 +2,7 @@
 // les filtres, chercher, « Ajouter » depuis une ligne, sa catégorie changée sur place, la carte choisie, sa part et l'argent déjà reçu,
 // un virement entre ses comptes, « Relire » et la fin de l'accord, le mois et les deux autres onglets s'ils existent, banque verrouillée, Mes Dépenses injoignable, 200 opérations, clavier.
 // Fausse banque, faux Mes Dépenses, faux groupes : tout est inventé ; sauté sans Playwright. CORTEX_SHOTS : le dossier des captures.
-/* global document, innerWidth, innerHeight, window, goScreen, bankBlock, pend, subs, pendLoad, subsLoad, acDraw -- dans page.evaluate, côté page */
+/* global document, innerWidth, innerHeight, window, goScreen, bankBlock, pend, subs, pendLoad, subsLoad, acDraw, spendState -- dans page.evaluate, côté page */
 'use strict';
 const assert = require('assert');
 const fs = require('fs');
@@ -125,7 +125,7 @@ const hint = (o) => (o.ref === 'lina' ? { id: 'g1', name: 'Gîte du printemps', 
     m.on('pageerror', (e) => errors.push(e.message));
     m.who = `${scheme === 'light' ? 'clair' : 'sombre'}`;
     await m.goto(at + '/', { waitUntil: 'load' });
-    await m.waitForFunction(async () => { const v = document.querySelector('#spendView'); if (v.classList.contains('hidden')) await goScreen('spend'); return !v.classList.contains('hidden') && document.querySelector('#spList :is([data-k], .c-void)'); }, null, { polling: 150 });
+    await m.waitForFunction(() => { const v = document.querySelector('#spendView'); if (v.classList.contains('hidden')) goScreen('spend'); return !v.classList.contains('hidden') && spendState.read && document.querySelector('#spList :is([data-k], .c-void)'); }, null, { polling: 150 }); // tout est lu, pas seulement la première liste arrivée
     return m;
   }
 

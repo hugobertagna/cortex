@@ -327,6 +327,13 @@ Ajoute ici, à chaque release, les vérifications à la main des nouveautés (ch
   - **Ajouter à Mes Dépenses**, changer le montant dans Tricount, **Relire** : la carte ne revient pas, le changement est dit ;
   - dans l'appli Tricount : aucun membre en plus, aucun nom changé, aucune notification ;
   - plus de 7 jours après : **Relire** marche encore (reconnexion).
+- [ ] **Dépense dite, avec le Tricount** (tricount d'essai d'abord, vraie appli Mes Dépenses, iPhone au micro, en mode vocal et par Siri ; les suites n'ont que des faux) :
+  - « ajoute 32 € de courses, et mets-le dans le Tricount … » : Cortex relit le nom, le montant, le Tricount et le partage ; rien n'est écrit avant « oui » ; ensuite une seule ligne dans l'appli Tricount, et le total avec ta part dans Mes Dépenses ;
+  - « partagé en … », « seulement avec … », « sans … » : relu avec le nouveau partage ; un nom de Tricount mal dicté est reconnu, ou demandé ;
+  - une dépense dite seule, puis « mets-la aussi dans le Tricount … » : ta part change dans Mes Dépenses ;
+  - « annule » : partie des deux ; ligne changée dans l'appli avant : refusé, et dit ;
+  - quelques jours après, le débit de la banque : « à comparer » avec cette dépense, jamais « à ajouter » ; reliée, ta part reste ;
+  - Siri, argent éteint pour cet iPhone : rien n'est lu ni écrit.
 - [ ] **Ajouter au Tricount** (dans un tricount d'essai, jamais d'abord dans un vrai groupe) :
   - Argent, une opération du compte puis une dépense de l'onglet « Dépenses » : **Ajouter au Tricount**, lire le résumé, un clic ; dans l'appli Tricount : une seule ligne, bon nom, montant, jour, payeur, parts ; aucun membre ni nom changé, les autres lignes intactes ;
   - regarder sur le téléphone d'un autre membre ce qu'il voit (notification, historique) : jamais mesuré ;
