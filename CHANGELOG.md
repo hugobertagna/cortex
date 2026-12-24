@@ -5,6 +5,7 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 
 ## [Non publié]
 
+- **Payé par un ami : compter ta part quand tu rembourses.** Un réglage, éteint de base (Réglages → Mes Dépenses, Tricount ; sur iPhone, dans Réglages). Allumé, ce que tes amis paient ne te demande plus rien : c'est ton virement qui est proposé, une fois. Une part réglée sans virement, parce que tu as payé autre chose pour les autres, est dite à l'écran, pour ne pas être oubliée. Éteins-le, les cartes reviennent.
 - **Les essais automatiques finissent plus vite.** Environ 4 minutes au lieu de 7 à chaque envoi, avec les mêmes suites, et un miroir lent ne les bloque plus vingt minutes.
 - **« À relier à ta banque » s'explique tout seul.** L'écran dit que ces dépenses sont déjà notées, que rien n'est ajouté ni payé, que ton total ne change pas, et à quoi ça sert : Cortex ne te les proposera plus. Avec un exemple, ta première ligne. Les autres lots sont relus de la même façon.
 - **Un virement qui rembourse un ami dit qu'il est noté dans ton Tricount.** « Noté dans Tricount « La coloc », le 23 décembre : tu rembourses Ana. » Si le nom n'est pas le même, c'est « Peut-être », et « Oui, c'est bien Ana » le retient.

@@ -172,6 +172,8 @@ onPrefsOpen('#prefsAutoSort', (section) => {
   section.hidden = false;
   if (!section.firstChild) window.CortexAutoSort.mount(section, autoSortHost, { report: false });
 });
+onPrefsOpen('#prefsTriPart', (section) => window.CortexTricountPart.mount(section, autoSortHost)); // « compter ma part quand je rembourse »
+window.CortexTricountPart.notice($('#spPart'), autoSortHost);
 listKeys($('#pvList'));
 $('#pvSort').addEventListener('click', onSortClick);
 $('#pendView').addEventListener('click', (e) => {

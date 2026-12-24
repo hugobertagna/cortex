@@ -151,7 +151,7 @@
 <!-- ce qui attend un oui : dépenses, mails, rendez-vous, notes, profil (public/m/spend.js) ; un mail s'ouvre par-dessus -->
 <section id="pendBox" class="panel page" hidden role="dialog" aria-modal="true" aria-labelledby="pendTitle">
   <div class="bar"><button type="button" class="icon" id="pendBack" aria-label="Retour"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6.5 9 12l5.5 5.5"/></svg></button><h2 id="pendTitle" tabindex="-1">À valider</h2></div>
-  <div class="scr pend"><div id="pendKinds" class="c-chips" role="group" aria-label="Ce qui attend"></div><div id="pendSay"></div><div id="pendLots" class="sl" hidden></div><div id="spPile"class="pend-pile" hidden></div><div id="pvPile" class="pend-pile" hidden></div><!-- sous les cartes : ce qui n'attend pas de réponse --><button type="button" class="c-b" id="pendMany" hidden></button><button type="button" class="c-b" id="profMany" hidden></button><div id="pendLow"></div><div id="pendAuto"></div></div>
+  <div class="scr pend"><div id="pendKinds" class="c-chips" role="group" aria-label="Ce qui attend"></div><div id="pendSay"></div><div id="pendPart" hidden></div><div id="pendLots" class="sl" hidden></div><div id="spPile"class="pend-pile" hidden></div><div id="pvPile" class="pend-pile" hidden></div><!-- sous les cartes : ce qui n'attend pas de réponse --><button type="button" class="c-b" id="pendMany" hidden></button><button type="button" class="c-b" id="profMany" hidden></button><div id="pendLow"></div><div id="pendAuto"></div></div>
 </section>
 <!-- un lot ouvert (public/spend-lots.js), par-dessus les cartes -->
 <section id="lotBox" class="panel page" hidden role="dialog" aria-modal="true" aria-labelledby="lotTitle">
@@ -224,6 +224,7 @@
     </div>
     <div class="band"><button type="button" class="opt" id="bankBtn" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.500 12 4.500l8 5zM6.500 10v7M10.200 10v7M13.800 10v7M17.500 10v7M4 19.500h16"/></svg><span class="grow"><b>Banque</b><small id="bankLine"></small></span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6.5 15 12l-5.5 5.5"/></svg></button></div>
     <div class="band" id="moreAuto"></div>
+    <div class="band" id="moreTriPart" hidden></div>
     <div class="band" id="moreMoney"></div>
     <p class="dnote">Les comptes et les dossiers se règlent sur le PC.</p>
   </div>
@@ -349,6 +350,7 @@
 <script src="/direct.js"></script>
 <script src="/auto-sort.js"></script>
 <script src="/assistant-money.js"></script>
+<script src="/tricount-part.js"></script>
 <script src="/spend-parse.js"></script>
 <script src="/spend-batch.js"></script>
 <script src="/spend-lots.js"></script>

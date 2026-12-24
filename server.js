@@ -331,7 +331,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   const money = new Money({ client: mesDepenses, spending, onChange: () => broadcast({ type: 'spending' }) });
   // Tricount, read by the sharing links the user pasted (CORTEX_TRICOUNT_API: a fake one on this PC, for the tests)
   const tricount = new Tricount({ dir: dataDir(VAULT_DIR), ...(process.env.CORTEX_TRICOUNT_API ? { base: process.env.CORTEX_TRICOUNT_API } : {}) });
-  const tricountCards = new TricountCards({ dir: dataDir(VAULT_DIR), tricount, spending, client: mesDepenses });
+  const tricountCards = new TricountCards({ dir: dataDir(VAULT_DIR), tricount, spending, client: mesDepenses, settings: () => accounts.settings(), setSetting: (k, v) => accounts._setSetting(k, v) });
   // the operations of the user's bank, crossed with the purchases of the mails and the agenda (lib/bank-box.js). `bank`
   // gives status() and operations(); without a bank connected, nothing shows and nothing changes
   const bankBox = new BankBox({ dir: dataDir(VAULT_DIR), bank, spending, client: mesDepenses, events: (from, to) => outings(vault, accounts.list(), from, to), onChange: () => broadcast({ type: 'bank-cards' }) });
@@ -347,6 +347,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   bankBox.hintFor = (op) => groups.hintFor(op); // the card of an operation: its group, and the part to count
   bankBox.joinGroup = async (id, op, how) => { const did = await groups.accept(id, op, how); if (did) broadcast({ type: 'groups' }); if (did && how) broadcast({ type: 'tricount' }); return did; };
   bankBox.leaveGroup = async (op, did) => { await groups.release(op, did); broadcast({ type: 'groups' }); broadcast({ type: 'tricount' }); };
+  tricountCards.seenRefunds = () => groups.refundsSeen();
   tricountCards.paidParts = () => groups.paidParts(); // his shares that a transfer already settled
   // what the assistant may read of all this, when the user switched it on: a question, an answer (lib/money-answer.js)
   const moneyAnswer = new MoneyAnswer({ money, bankBox, groups, settings: () => accounts.settings(), setSetting: (k, v) => accounts._setSetting(k, v), onRead: (chat) => aiClaude.hideSession(chat), stillDue: (ref) => spendLots.stillDue(ref) });

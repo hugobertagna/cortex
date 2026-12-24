@@ -87,6 +87,8 @@ function pendDraw() {
   pendBox.classList.toggle('from-ac', pend.from); // ouverte depuis « Mon compte » : la carte, sans le reste
   $('#pendTitle').textContent = !pend.from ? 'À valider' : pend.others ? 'Tricount et mails' : 'Mon compte';
   $('#spPile').hidden = pend.kind !== 'spend';
+  $('#pendPart').hidden = pend.kind !== 'spend' || Boolean(pend.from);
+  window.CortexTricountPart.set(pend.data.tri);
   $('#pendLots').hidden = pend.kind !== 'spend' || Boolean(pend.from) || !src.mails;
   // « N opérations déjà là », les achats qui attendent leur débit ou que la banque n'a pas : sous la carte
   const low = pend.kind === 'spend' ? window.CortexBankCards.lowHtml(src, $('#pendLow')) : '';
@@ -127,6 +129,7 @@ async function pendRead(again) { // again === true : « Réessayer »
 function pendAgain() { acEvent({ type: 'spending' }); return pendLoad(); }
 // « Trier tout seul ce qui est sûr » (public/auto-sort.js) : en haut des cartes, et dans Réglages (public/m/settings.js)
 const autoSortHost = { get: (p) => getJson(p, { headers: { 'X-Cortex': '1' } }), post, say: (e) => said(e).message, toast };
+window.CortexTricountPart.notice($('#pendPart'), autoSortHost); // une part réglée sans virement, comptée nulle part
 function autoSortShow(box, opts) {
   if (box.firstChild) window.CortexAutoSort.load(autoSortHost); else window.CortexAutoSort.mount(box, autoSortHost, opts);
 }
