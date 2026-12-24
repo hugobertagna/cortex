@@ -14,7 +14,7 @@ const tasksLib = require('./lib/tasks');
 const brief = require('./lib/brief');
 const assist = require('./lib/assist');
 const weekly = require('./lib/weekly');
-const { withDrive } = require('./lib/search');
+const { ask } = require('./lib/ask-search');
 const thirdParty = require('./lib/third-party'); // a mail's or a document's text: framed, data only
 const moneyTool = require('./lib/money-tool'); // read_my_money: what the user lets the assistant read of their money
 const localAuth = require('./lib/local-auth');
@@ -67,12 +67,13 @@ const TOOLS = [
   },
   {
     name: 'search_notes',
-    description: 'Full-text search across the whole brain: notes, connected folders, documents, mails, calendar (title + content), accent/case-insensitive with typo tolerance. When a Google Drive account is connected and the Cortex app is open, Google also searches INSIDE the Drive files with the same words: those results have kind "drive" and are read with read_drive_file. Query syntax: words, "exact phrase", -word to exclude, #tag or -#tag, titre:word (title only), dossier:name (folder), type:pdf, type:note, type:mail, type:agenda or type:drive, apres:YYYY-MM-DD / avant:YYYY-MM-DD (modified date), tri:date (latest first instead of most relevant). Every word must match: when nothing clear comes back, search again with fewer or other words before concluding. Returns ids, tags, dates and matching snippets, then the open tasks about the same words (kind "task": already in the user\'s list).',
+    description: 'THE search: one call looks through the whole brain at once (notes, connected folders, documents, mails, calendar and, with the Cortex app open, inside the Google Drive files), by the words, by the meaning, by the sound of a name a dictation misheard, and by the time said ("la semaine dernière", "en mars"). Pass the question as the user said it: no word is compulsory. Best first; the first results carry enough text to answer from ("whole": all of it, nothing more to open). "without": words of the question absent from that source; "heard": the name understood; "period": not from the time asked; "unread": a file whose text Cortex does not have, only its name. A first entry of kind "nothing" means nothing clear was found anywhere: say so in one sentence instead of searching again. Kind "drive" with a fileId: read with read_drive_file. Kind "task": already in the user\'s list. Optional operators, all strict: "exact phrase", -word, #tag, titre:word, dossier:name, type:pdf|note|mail|agenda|drive, apres:YYYY-MM-DD, avant:YYYY-MM-DD, tri:date.',
     inputSchema: {
       type: 'object',
       properties: {
-        query: { type: 'string', description: 'e.g. "ssrf #finding", "\\"reverse proxy\\" -nginx", "docker dossier:Projets apres:2026-01-01"' },
-        limit: { type: 'number', description: 'Max results (default 20)' },
+        query: { type: 'string', description: 'The question as it was said, names and dates included, e.g. "combien coûte une coupe chez le coiffeur", "le mail de la mairie en mars", "nginx type:pdf"' },
+        words: { type: 'array', items: { type: 'string' }, maxItems: 6, description: 'Up to 6 other words the source may use for the same thing (synonyms, the usual term), e.g. for "modem": ["box", "routeur"]. Saves a second search.' },
+        limit: { type: 'number', description: 'Max results (default 8)' },
         folder: { type: 'string', description: 'Restrict to notes whose id starts with this folder' },
       },
       required: ['query'],
@@ -318,7 +319,7 @@ const TOOLS = [
   },
   {
     name: 'search_by_meaning',
-    description: 'Semantic search (by meaning, runs locally in Cortex): finds passages about the topic even when they use other words than the query (synonyms, paraphrases, other language). Best for "do I already have / have I done / what do I know about...". Returns the closest notes with the relevant passage. Needs the Cortex app to be open with "recherche par le sens" turned on; combine with search_notes for exact words.',
+    description: 'Semantic search (by meaning, runs locally in Cortex): finds passages about the topic even when they use other words than the query (synonyms, paraphrases, other language). Best for "do I already have / have I done / what do I know about...". Returns the closest notes with the relevant passage. Needs the Cortex app to be open with "recherche par le sens" turned on. Only for a broad question: search_notes already searches by meaning.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -409,7 +410,19 @@ function freshen() {
   try { vault.remote = remoteItems(readMachines(VAULT_DIR), thisMachine().id); } catch { /* none */ }
 }
 
+// the one search of the assistant (lib/ask-search.js): made by the running app, which has the notes read, the model of the
+// search by meaning and the Google sign-in; without it, from the notes read here, by words
+async function searchByApp(a) {
+  const base = process.env.CORTEX_API_URL;
+  if (!base) return null;
+  try {
+    const r = await fetch(`${base}/api/search/ask?${new URLSearchParams({ q: String(a.query || ''), ...(a.words?.length ? { words: [].concat(a.words).join('|') } : {}), ...(a.folder ? { folder: String(a.folder) } : {}), ...(a.limit ? { limit: String(a.limit) } : {}) })}`, { headers: { 'X-Cortex': '1' }, signal: AbortSignal.timeout(15000) });
+    return r.ok ? await r.json() : null;
+  } catch { return null; }
+}
+
 async function callToolBare(name, a = {}) {
+  if (name === 'search_notes') { const found = await searchByApp(a); if (found) return found; }
   freshen();
   if (CHANGES.test(name)) lastScan = 0; // what it writes is read again
   switch (name) {
@@ -593,7 +606,7 @@ async function callToolBare(name, a = {}) {
       };
     }
     case 'search_notes':
-      return assist.richer(vault, withDrive(vault.search(a.query, { limit: a.limit || 20, folder: a.folder }), await driveAlso(a.query, a.folder)), a.query);
+      return assist.richer(vault, await ask(vault, a.query, { words: a.words, limit: a.limit, folder: a.folder, drive: process.env.CORTEX_API_URL ? (text) => driveAlso(text, a.folder) : null }), a.query);
     case 'read_note': {
       const n = vault.read(a.id);
       if ((!n || !isProfileNote(n.id)) && await inInterview()) throw new Error("Pendant l'entretien, read_note ne lit que la note Moi et ses fiches « Moi/… ».");
@@ -661,8 +674,8 @@ function handle(msg) {
         serverInfo: { name: 'cortex-brain', version: '1.0.0' },
         instructions: [
           "Cortex is the user's local second brain: their Markdown notes linked with [[wikilinks]], their documents (PDF, Word, Excel, PowerPoint), their mails and calendars (ids starting with Mail/ and Agenda/), the Google Drive files shared with them when that account is connected (ids starting with Drive/: names only, search_drive and read_drive_file for the contents), their tasks, homework and projects, and their profile. The user writes in French: answer in French.",
-          'Where to start: my_day for their schedule, tasks and recent mails; next_tests for their next school test; weekly_review for the review of a week; about_me for who they are (before personal advice, forms, or writing in their name); brain_overview then search_notes / search_by_meaning / read_note / graph_neighbors for what they know and keep.',
-          'Look everywhere before you conclude: search_notes covers the notes, the mails, the calendar and, with the app open, the contents of the Google Drive files (results of kind "drive", read with read_drive_file, even when a mail already seems to answer). A mail\'s attachments (its line « Pièces jointes ») are read with read_mail_attachment: a convocation, a timetable or an invoice is often there rather than in the mail\'s text. When a search returns nothing clear, try fewer or other words. What several people organise together is often in a shared Drive document. When two sources disagree, say so and prefer the most recent and most detailed one; when a source contradicts the profile, propose the correction (propose_profile_update with replaces).',
+          'Where to start: my_day for their schedule, tasks and recent mails; next_tests for their next school test; weekly_review for the review of a week; about_me for who they are (before personal advice, forms, or writing in their name); search_notes for what they know and keep (then read_note or graph_neighbors when its excerpts are not enough).',
+          'Look everywhere before you conclude: search_notes covers the notes, the mails, the calendar and, with the app open, the contents of the Google Drive files (results of kind "drive", read with read_drive_file, even when a mail already seems to answer). A mail\'s attachments (its line « Pièces jointes ») are read with read_mail_attachment: a convocation, a timetable or an invoice is often there rather than in the mail\'s text. A first entry of kind "nothing" means that nothing clear exists: say so in one sentence, or search once more with a really different word. What several people organise together is often in a shared Drive document. When two sources disagree, say so and prefer the most recent and most detailed one; when a source contradicts the profile, propose the correction (propose_profile_update with replaces).',
           'When you work for them elsewhere (a browser, a terminal, another app), look in Cortex first for the facts you need (an address, a reference number, a date, a document) instead of asking or guessing.',
           'Writing: add_task and complete_task for their to-do list; write_note to save knowledge (link new notes to existing ones with [[wikilinks]], add #tags). Mails, calendar changes and notes go through prepare_action (with the Cortex app open): in a conversation of Cortex, what the user\'s message clearly asks for in their agenda or notes is written at once and said by Cortex; the rest is validated by the user on a card. Calendars that can be changed: iCloud, Outlook and Google Agenda connected with the Google sign-in (a calendar connected by an iCal link is read only: the card says so). For several events at once, prepare one event_update per event that really changes, each new time read from its source.',
           'Flashcards (« fais-moi des fiches sur… »): look for their lessons first, then prepare a note card (prepare_action, type "note"; never write_note), title « Fiches - <Matière> - <chapitre> », folder "Fiches", whose body starts with the deck tag #flashcards/<subject> (lowercase, no accents nor spaces: #flashcards/maths; #flashcards alone without a subject), then one card per line, « Question::Réponse » in French (one idea per card, a short answer from their lessons). A long answer: the question, a line « ? » alone, the answer on the next lines, then an empty line. 10 to 20 cards. Never write nor change a <!--SR:…--> comment: the planning is written by the user\'s own review in Cortex (home page, « Révisions »).',
