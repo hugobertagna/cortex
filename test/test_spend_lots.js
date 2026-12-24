@@ -17,6 +17,9 @@ const { mailItem } = require(repo + '/lib/items');
 const { Spending } = require(repo + '/lib/spending');
 const { MesDepenses } = require(repo + '/lib/mes-depenses');
 const { TricountCards } = require(repo + '/lib/tricount-cards');
+const { Tricount } = require(repo + '/lib/tricount');
+const { TricountWrite } = require(repo + '/lib/tricount-write');
+const { TricountAuto } = require(repo + '/lib/tricount-auto');
 const { BankBox } = require(repo + '/lib/bank-box');
 const { SpendBatch } = require(repo + '/lib/spend-batch');
 const { SpendLots, pairs } = require(repo + '/lib/spend-lots');
@@ -24,6 +27,7 @@ const { bankPairs, settle } = require(repo + '/lib/spend-settle');
 const { row } = require(repo + '/public/spend-batch');
 const { fakeApp, WRITE } = require('./fakes/mes-depenses');
 const { fakeBank, op } = require('./fakes/bank');
+const fakeTri = require('./fakes/tricount');
 
 const ymd = (ago) => { const d = new Date(Date.now() - ago * 864e5); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 let uid = 0;
@@ -35,7 +39,7 @@ const ID = (n) => 'lot-' + String(n).padStart(20, '0');
 const refused = (status, re) => (e) => { assert.strictEqual(e.status, status, e.message); if (re) assert.match(e.message, re); return true; };
 
 let n = 0;
-async function setup({ mails = [], ops = null, shops = [], expenses = [], tri = [], wait = 0 } = {}) {
+async function setup({ mails = [], ops = null, shops = [], expenses = [], tri = [], wait = 0, real = null } = {}) {
   const dir = path.join(base, 's' + ++n);
   fs.mkdirSync(dir);
   const app = await fakeApp();
@@ -46,7 +50,7 @@ async function setup({ mails = [], ops = null, shops = [], expenses = [], tri = 
   const items = new Map(mails.map((m) => [m.id, m]));
   const bank = fakeBank(ops || [], { connected: Boolean(ops) });
   const list = { id: 'L', title: 'Week-end', me: 'me', members: [{ uuid: 'me', name: 'Moi' }, { uuid: 'bob', name: 'Bob' }] };
-  const tricount = { status: () => ({ lists: tri.length ? [list] : [] }), entries: () => tri };
+  const tricount = real?.(dir) || { status: () => ({ lists: tri.length ? [list] : [] }), entries: () => tri };
   const t = { dir, app, db: app.db, bank, items, tri, off: 0, auto: false, changes: 0 };
   // un autre lancement, ou le même Cortex vu d'un autre appareil : les mêmes fichiers
   t.boot = () => {
@@ -402,6 +406,59 @@ async function refunds() {
   t.stop();
 }
 
+// ---------- la ligne que Cortex ajoute seul à un Tricount (lib/tricount-auto.js) : ni carte, ni lot avec son prélèvement ----------
+async function automatic() {
+  const { fake, URL_OK, entry, eur, MOI, BOB } = fakeTri;
+  // le prélèvement du mois, il y a quelques jours, et ceux des deux mois d'avant
+  const last = new Date(Date.now() - 2 * 864e5);
+  const at = (back) => new Date(last.getFullYear(), last.getMonth() - back, Math.min(last.getDate(), 28), 12);
+  const day = (d) => ymd((Date.now() - d) / 864e5);
+  const debit = (back) => ({ ref: 'muz' + back, label: 'PRLV SEPA MUZIKO', amount: -11.99, bookedOn: day(at(back)), paidOn: null });
+  const line = (id, back) => entry(id, { description: 'Muziko', date: day(at(back)) + ' 11:00:00.000000', category: 'ENTERTAINMENT', amount: eur('-11.99'), membership_owned: MOI, allocations: [[MOI, eur('-6.00')], [BOB, eur('-5.99')]] });
+  for (const lose of [null, 'after']) { // la réponse de Tricount arrive, ou se perd
+    const net = await fake();
+    net.st.registry.all_registry_entry = [line('a', 2), line('b', 1)];
+    const t = await setup({ ops: [debit(2), debit(1)], shops: [shop('muziko', 'Muziko')], real: (dir) => new Tricount({ dir, base: net.base }) });
+    const { tricount } = t.cards;
+    const l = await tricount.add(URL_OK);
+    await tricount.choose(l.id, 'm-moi');
+    const now = () => Date.now() + t.off;
+    const write = new TricountWrite({ dir: t.dir, tricount, cards: t.cards, bankBox: t.box, spending: t.spending, now });
+    const auto = new TricountAuto({ write, now });
+    t.off = at(0) - 864e5 - Date.now(); // allumé la veille du prélèvement
+    const [h] = (await auto.view()).habits;
+    await auto.enable(h.key, h);
+    t.off = 0;
+    t.bank.list = [debit(2), debit(1), debit(0)];
+    net.st.lose = lose;
+    await auto.tick();
+    net.st.lose = null;
+    const added = net.st.registry.all_registry_entry.slice(2).map((x) => x.RegistryEntry);
+    assert.deepStrictEqual(added.map((x) => x.date.slice(0, 10)), [day(at(0))], 'la ligne est bien dans le tricount');
+    await tricount.refresh(l.id, { click: true });
+    const mine = 't:' + l.id + ':' + added[0].uuid;
+    const check = async (what) => {
+      const v = await t.view();
+      assert.ifError(v.error);
+      const tri = await t.cards.list({ fresh: true, all: true });
+      assert(![...tri.cards, ...tri.likely, ...(tri.changes || [])].some((c) => mine.endsWith(c.key)), what + ' : pas de carte');
+      assert(!JSON.stringify([v.lots, v.pairs, v.hold, v.typed]).includes(added[0].uuid), what + ' : dans aucun lot');
+      return v;
+    };
+    let v = await check('ajoutée');
+    assert(!v.lots.filter((x) => x.id !== 'add').some((x) => x.items.some((i) => i.key === 'b:muz0')), 'son prélèvement n\'est rangé avec rien');
+    assert((await t.box.list({ fresh: true })).cards.some((c) => c.key === 'muz0' || c.ref === 'muz0'), 'il reste à ajouter, une fois');
+    t.boot(); // redémarré
+    await check('après un redémarrage');
+    await t.box.send('muz0', { desc: 'Muziko', category: 'Loisirs' });
+    v = await check('le prélèvement envoyé');
+    assert.strictEqual(t.db.expenses.length, 1, 'une seule dépense');
+    t.stop();
+    net.server.close();
+    net.server.closeAllConnections();
+  }
+}
+
 // ---------- l'assistant, même sans carte (lib/direct-run.js), n'a aucun chemin vers les lots ----------
 function assistant() {
   const lib = fs.readdirSync(path.join(repo, 'lib')).filter((f) => /^(ai|direct|actions|brief|third-party)[\w-]*\.js$/.test(f));
@@ -413,6 +470,6 @@ function assistant() {
   const mk = new MasterKey({ dir: path.join(base, 'mk') });
   await mk.unlock('mot de passe des essais');
   secrets.useMasterKey(mk); // sans PowerShell à chaque écriture
-  for (const f of [rules, assistant, mails, refunds, unticked, devices, twice, link, stopped, routes]) { try { await f(); } catch (e) { e.message = f.name + ' : ' + e.message; throw e; } }
+  for (const f of [rules, assistant, mails, refunds, automatic, unticked, devices, twice, link, stopped, routes]) { try { await f(); } catch (e) { e.message = f.name + ' : ' + e.message; throw e; } }
   console.log('lots OK');
 })().catch((e) => { console.error(e); process.exitCode = 1; }).finally(() => setTimeout(() => process.exit(), 1500).unref());

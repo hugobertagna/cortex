@@ -258,6 +258,13 @@ function world() {
     await alone.route('**/api/spending/lots', (r) => r.abort());
     await alone.reload({ waitUntil: 'load' });
     await alone.waitForFunction(async () => { if (document.querySelector('#spendView').classList.contains('hidden')) await goScreen('spend'); return document.querySelector('#spPile .sp-card') && Number(/\d+$/.exec(document.querySelector('#spPile [data-n]').textContent)) > 20; }, null, { polling: 150 }).catch(async () => { throw new Error('sans les lots : ' + await alone.innerText('#spPile')); });
+    // sur le téléphone, elle ne répond jamais : les cartes ne l'attendent que quelques secondes
+    await alone.context().close();
+    const mute = await open(true, 'dark');
+    await mute.route('**/api/spending/lots', () => {});
+    await mute.reload({ waitUntil: 'load' });
+    await mute.click('[data-pend]');
+    await mute.waitForSelector('#spPile .sp-card');
     assert.deepStrictEqual(errors, []);
     console.log('lots, écrans : OK');
   } finally { await browser.close(); }

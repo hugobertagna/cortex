@@ -253,7 +253,8 @@
       foot();
     });
     return {
-      load, changed, close: () => { at = null; },
+      load: () => Promise.race([load(), new Promise((r) => { setTimeout(r, KNOWN_MS); })]), // l'écran ne l'attend pas plus
+      changed, close: () => { at = null; },
       /** Cette carte est dans un lot : elle n'a pas de question à poser */
       holds: (key) => (d?.ready && d.hold[key]) || null,
       /** Les lots sont lus, ou ne viendront pas */
