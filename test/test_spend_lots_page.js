@@ -84,10 +84,14 @@ function world() {
     m.setDefaultTimeout(15000);
     m.on('pageerror', (e) => errors.push(e.message));
     Object.assign(m, { phone, who: `${phone ? 'telephone' : 'pc'}-${scheme === 'light' ? 'clair' : 'sombre'}`, box: phone ? '#pendLots' : '#spLots' });
+    // connexion lente : les cartes de la banque, les premières de la pile, arrivent en dernier ; elle s'ouvre quand même sur « 1 sur N »
+    await m.route('**/api/bank-cards*', async (r) => { const out = await r.fetch(); await new Promise((ok) => { setTimeout(ok, 600); }); await r.fulfill({ response: out }); });
     await m.goto(at + (phone ? '/m.html' : '/'), { waitUntil: 'load' });
     if (phone) await m.click('[data-pend]');
     else await m.waitForFunction(async () => { const v = document.querySelector('#spendView'); if (v.classList.contains('hidden')) await goScreen('spend'); return !v.classList.contains('hidden') && document.querySelector('#spLots .sl-row'); }, null, { polling: 150 });
     await m.waitForSelector(`${m.box} .sl-row`);
+    await m.waitForSelector('#spPile .sp-card');
+    await m.unrouteAll({ behavior: 'wait' });
     return m;
   }
   const lots = (m) => m.locator(`${m.box} .sl-row`).evaluateAll((l) => l.map((b) => [b.querySelector('b').textContent, Number(b.querySelector('.c-num').textContent)]));

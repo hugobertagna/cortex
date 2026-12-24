@@ -225,9 +225,17 @@ async function onScreen() {
     await page.selectOption('[data-tri-me]', 'm-moi');
     await page.waitForFunction(() => document.querySelector('[data-tri-me]')?.options.length === 2);
     await page.locator('#accTricount').screenshot({ path: path.join(scratch, 'tricount-comptes.png') });
+    // connexion lente : la ligne est touchée avant que la pile sache quoi montrer. C'est sa carte qui vient, pas la première
+    let free; const go = new Promise((r) => { free = r; });
+    await page.route('**/api/spending/lots', async (r) => { await go; await r.continue(); });
     await page.click('#actSpend');
     const show = async (name) => { await page.locator('#spList [data-k]:not([aria-disabled])', { hasText: name }).click(); const c = page.locator('#spPile .sp-card', { hasText: name }); await c.waitFor(); return c; };
     await page.locator('#spList [data-k]', { hasText: 'Pizza' }).waitFor();
+    await page.locator('#spList [data-k]', { hasText: 'Pizza' }).click();
+    free();
+    await page.locator('#spPile .sp-card').waitFor();
+    assert.match(await page.locator('#spPile .sp-card').innerText(), /Pizza/, 'la carte de la ligne touchée');
+    await page.unroute('**/api/spending/lots');
     await show('Pizza');
     const pizza = page.locator('#spPile .sp-card', { hasText: 'Pizza' });
     await pizza.locator('.sp-more summary').click();

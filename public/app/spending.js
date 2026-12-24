@@ -126,7 +126,7 @@ function spendEmpty() {
   if (!spendOn()) return box('Mes Dépenses n\'est pas branché', 'Branche ton appli de budget : les achats de tes mails et de Tricount s\'y ajoutent d\'un clic.', '<button type="button" class="c-b main" data-sp-do="accounts">Brancher Mes Dépenses</button>');
   if (bankState.data?.shut) return box('Rien à montrer pour l\'instant', 'Tes opérations reviennent dès que ta banque est déverrouillée.', '');
   if (d.error || triState.data?.error || bankState.data?.error) return box('Rien à montrer pour l\'instant', 'La liste ne se lit pas : la raison est à gauche.', '<button type="button" class="c-b" data-sp-do="retry">Réessayer</button>');
-  if (!spendLots().known()) return box('Dépenses', 'Lecture de tes dépenses…', '');
+  if (!spendKnown()) return box('Dépenses', 'Lecture de tes dépenses…', '');
   if (spendLots().count() && !spendAsks().length) return box('Plus de question', 'Le reste est rangé en lots, à gauche : un clic par lot.', '');
   const left = spendAsks().length;
   if (left) return box('Rien de plus ici', `Il reste ${left > 1 ? `${left} réponses` : 'une réponse'} à donner ailleurs.`, '<button type="button" class="c-b main" data-sp-tab-go="all">Tout voir</button>');
@@ -155,11 +155,18 @@ const spendWaits = () => spendItems().filter((it) => !spendState.done.has(it.key
 const spendHeld = (key) => key !== spendState.pick && key !== spendState.pile?.begun() && Boolean(spendLots().holds(key));
 const spendAsks = () => spendWaits().filter((it) => !spendHeld(it.key));
 function spendPick(key) { if (spendState.pick !== key) { spendState.pick = key; drawSpend(); } }
-function spendGo(key) { spendPick(key); spendPile().go(key); }
+// touchée avant que la pile sache quoi montrer : c'est sur elle qu'elle s'ouvre (drawSpend)
+function spendGo(key) { spendState.want = spendKnown() ? null : key; spendPick(key); spendPile().go(key); }
 const spendSrc = () => ({ mails: spendOn() ? spendState.data : null, tri: triState.data?.account?.connected ? triState.data : null, bank: bankState.data?.connected && spendOn() ? bankState.data : null });
 // après un geste d'ici : les listes et le mois, sans attendre l'événement du serveur (le flux peut être coupé)
 function moneyAgain() { moneyEvent(); return spendReload(); }
-function spendReload(how) { return Promise.all([spendLots().load(), spendingBlock(how), tricountBlock(how), bankBlock(how)]); }
+function spendReload(how) {
+  const all = Promise.all([spendLots().load(), spendingBlock(how), tricountBlock(how), bankBlock(how)]);
+  // la première fois : la pile attend que tout soit lu, sinon elle s'ouvre sur la première arrivée, pas sur la première
+  if (!spendState.read) Promise.race([all, new Promise((r) => { setTimeout(r, 4000); })]).finally(() => { if (!spendState.read) { spendState.read = true; drawSpend(); } });
+  return all;
+}
+const spendKnown = () => Boolean(spendState.read) && spendLots().known();
 function spendOlder() { spendState.all = triState.all = bankState.all = true; spendReload(); }
 // ---------- « À ranger d'un coup » (public/spend-lots.js) : les lots au-dessus des lignes, un lot ouvert à la place de tout ----------
 function spendLots() {
@@ -205,7 +212,7 @@ $('#spBatchBack').addEventListener('click', () => showBatch(false));
 // ce que la pile montre : sur un filtre de la banque, toutes ses cartes ; ailleurs, seulement celles qui posent une question ; null : tout
 function spendOnly() {
   const { tab } = spendState;
-  const asks = (it) => spendLots().known() && !spendHeld(it.key);
+  const asks = (it) => spendKnown() && !spendHeld(it.key);
   if (!bankOn()) return asks;
   if (moneyState.q) return null;
   const group = { add: 'ready', compare: 'likely', income: 'income' }[tab];
@@ -216,6 +223,7 @@ function drawSpend() {
   if ($('#spendView').classList.contains('hidden')) return;
   const { tab } = spendState;
   spendPile().set(spendSrc(), bankOn() ? { rows: acRows(), only: spendOnly(), help: false } : { only: spendOnly() });
+  if (spendState.want && spendKnown()) { const key = spendState.want; spendState.want = null; spendPile().go(key); }
   $('#spLots').classList.toggle('hidden', !spendOn() || Boolean(moneyState.q) || Boolean(bankState.data?.shut) || !['all', 'else'].includes(tab));
   if (spendOn()) spendBatch().set(spendSrc());
   drawMany();
