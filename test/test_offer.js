@@ -76,6 +76,19 @@ const t0 = Date.now(); D.mention('on mange samedi midi, '.repeat(20), now); D.me
   await scene('autre chose que oui : la question tombe', async (c) => {
     await tell(c, 'Aviron', 2, 14); await ask(c, 'quel temps fait-il', ['Beau.']); await ask(c, 'oui', ['MODELE']); assert.strictEqual(count('Aviron'), 0);
   });
+  // « À quelle heure ? » : jamais reposée quand il ne sait pas ou renonce
+  for (const [i, no] of ['je sais pas', 'euh je ne sais pas encore', 'aucune idée', 'on verra', 'attends', 'plus tard'].entries()) await scene(`« À quelle heure ? », « ${no} »`, async (c) => {
+    const t = ['Karting', 'Musée', 'Patinoire', 'Laser', 'Aquarium', 'Bibliothèque'][i]; const add = act({ title: t, start: ymd(8), suggest: undefined });
+    let r = await ask(c, `ajoute ${t} ${wd(8)} prochain`.replace(wd(8) + ' prochain', 'le ' + day(8).getDate()) + ' à mon agenda', [add, 'Ok.']); assert.match(r.text, /À quelle heure \?$/);
+    r = await ask(c, no, [add, 'Ok.']); assert.doesNotMatch(r.text, /\?/); assert.match(r.text, /quand tu la sais/); assert.strictEqual(count(t), 0);
+    await ask(c, `à ${9 + i}h`, ['MODELE']); assert.strictEqual(count(t), 1, 'son heure, plus tard, répond encore');
+  });
+  await scene('« À quelle heure ? », « non laisse tomber »', async (c) => {
+    const add = act({ title: 'Escalade', start: ymd(8), suggest: undefined });
+    await ask(c, `ajoute Escalade le ${day(8).getDate()} à mon agenda`, [add, 'Ok.']);
+    let r = await ask(c, 'non laisse tomber', [add, 'Ok.']); assert.deepStrictEqual([r.text, r.ask], ["D'accord, je n'ajoute rien.", null]);
+    r = await ask(c, 'à 18h', ['Ok.']); assert.strictEqual(count('Escalade'), 0);
+  });
   await scene('déjà dans l\'agenda : rien', async (c) => { const r = await tell(c, 'Escrime', 2, 8); assert.deepStrictEqual([r.text, r.actions.length], ['Bonne idée.', 0]); });
   await scene('sans heure : une seule question de plus, après son oui', async (c) => {
     let r = await ask(c, `${wd(4)} soir on va au Théâtre`, [act({ title: 'Théâtre', start: ymd(4) }), 'Bonne idée.']);
