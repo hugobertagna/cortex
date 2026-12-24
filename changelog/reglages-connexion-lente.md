@@ -1,0 +1,1 @@
+- **Réglages ouvert dès le démarrage.** Avec une connexion lente, « Dossiers de notes » restait sans nom, et « Mes PC » et « Mise à jour » n'apparaissaient pas avant de rouvrir l'écran : il se remplit maintenant dès que Cortex répond.

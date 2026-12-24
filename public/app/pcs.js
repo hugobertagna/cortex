@@ -35,6 +35,7 @@ function pcMail(u) {
 }
 
 async function drawPcs(section) {
+  await state.known;
   if (!state.relayHere) { section.innerHTML = ''; return; } // ce Cortex ne reçoit pas de copies : rien à montrer, rien à demander
   let data;
   try { data = await api('/api/relay/pcs'); } catch (e) {

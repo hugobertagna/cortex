@@ -182,6 +182,7 @@ async function diskChanged(ids) {
   loadLearn(); // the volumes Cortex may learn from: proposed on the home page (public/app/ai-settings.js)
   state.termToken = info.termToken;
   state.terminal = Boolean(info.terminal);
+  state.tellKnown(); // Réglages, ouvert avant cette réponse, se remplit
   const savedTermH = store.get('termH', '');
   if (savedTermH) $('.main').style.setProperty('--term-h', savedTermH);
   $('#vaultName').textContent = baseName(info.vault);
