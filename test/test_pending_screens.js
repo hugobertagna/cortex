@@ -216,6 +216,7 @@ async function onScreen() {
       if (phone) await page.click('[data-pend]');
       await go('a:m1');
       if (await main.isDisabled()) await page.check(PV + '[name=known]');
+      await page.click(PV + '[data-pv="more"]');
       await page.click(PV + '[data-pv="edit"]');
       await page.fill(PV + '[name=body]', 'Changé');
       await main.click();
@@ -246,6 +247,7 @@ async function onScreen() {
       await page.click(PV + '[data-undo]');
       await wait(() => last()[0] === '/api/mail-actions/undo', 'annulé');
       await go('a:n1');
+      await page.click(PV + '[data-pv="more"]');
       await page.click(PV + '[data-pv="edit"]');
       await page.fill(PV + '[name=title]', 'Autre');
       await main.click();

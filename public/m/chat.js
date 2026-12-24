@@ -22,6 +22,7 @@ function aboutMail(m) {
 }
 $('#aboutX').addEventListener('click', () => { aboutMail(null); q.focus(); });
 function askHere(text) {
+  text = String(text).trim(); // as submit() compares it with what the box holds
   goScreen('chat');
   if (q.value.trim() && q.value.trim() !== text) { toast('Envoie d\'abord ta question en cours, ou efface-la.', 3500); return; }
   // the assistant still answers: the question waits in the box (send() would drop it)

@@ -118,6 +118,13 @@ const iso = (n, h, m) => day(n, h, m).toISOString();
       assert.strictEqual(new Set(all).size, all.length, `jamais deux boutons du même nom : ${all}`);
       await card.locator(v.main).first().click();
       await p.waitForFunction((s) => !document.querySelector(s), v.card); assert.strictEqual(count(/banque/), 1);
+
+      // ---------- the same left in the box while the assistant answers, sent from there: still the page's words ----------
+      await v.fresh(p);
+      await p.evaluate(({ n, t }) => { const st = n === 'pc' ? aiState : state; st.busy = true; const go = n === 'pc' ? askAssistant : askHere; return Promise.resolve(go(t)).then(() => { st.busy = false; }); }, { n: name, t: 'ajoute Rendez-vous impôts après-demain à 9h à mon agenda\n' });
+      M.script([act({ type: 'event', title: 'Rendez-vous impôts', start: iso(2, 9) }), 'Une carte est prête.']);
+      await p.focus(v.box); await p.evaluate((n) => { if (n === 'pc') window.aiSubmit(); else document.querySelector('#f').requestSubmit(); }, name);
+      await p.waitForSelector(v.card); assert.strictEqual(count(/impôts/), 0, `${at} : rien d'écrit`);
       await ctx.close();
     }
     assert.deepStrictEqual(errors, []);

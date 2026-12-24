@@ -9,5 +9,5 @@
 .dr-form .c-fld { display: grid; gap: 4px; min-width: 0; margin: 0; } .dr-form .c-in { width: 100%; min-width: 0; }
 .dr-all { display: flex; align-items: center; gap: 8px; min-height: 32px; width: fit-content; font-size: 13.5px; cursor: pointer; }
 .dr-when { display: grid; gap: 10px; } .dr-hours { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .dr-hours[hidden] { display: none; }
-.dr-form .main { grid-column: 1; justify-self: end; } /* .main est aussi la colonne centrale de la page */
+.dr-form .main { grid-area: auto; justify-self: end; } /* .main est aussi la colonne centrale de la page */
 .dr.big { gap: 10px; } .dr.big .c-b { min-height: 46px; padding: 0 16px; font-size: 15px; } .dr.big .dr-line { font-size: 16px; } .dr.big :is(.dr-was, .dr-say, .dr-all) { font-size: 15px; } .dr.big .dr-all { min-height: 44px; } .dr.big .c-in { min-height: 46px; font-size: 16px; }

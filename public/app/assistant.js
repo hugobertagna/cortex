@@ -182,6 +182,7 @@ function aiSubmit() {
 // and answers, without touching what the user is typing in its box; not set up yet, or busy, the question waits in
 // the box (aiState.waiting) when it is empty or holds an older question put there the same way
 async function askAssistant(text) {
+  text = String(text).trim(); // as the box gives it back: aiSubmit tells it from the user's own words
   setPanel(true);
   setRightTab('ai');
   closeChats(); // the list of conversations steps aside: the question, its answer and the box must show

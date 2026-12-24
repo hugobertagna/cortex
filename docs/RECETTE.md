@@ -147,6 +147,17 @@ Tout a été essayé en automatique avec de faux services, dans Chromium. Voici 
 
 Ajoute ici, à chaque release, les vérifications à la main des nouveautés (chaque PR de fonctionnalité les liste).
 
+- [ ] **L'assistant fait tout de suite** (vrai Claude, vrai iCloud, vrai Google Agenda ; les suites n'ont que des faux), PC, puis iPhone, puis mode vocal :
+  - « demain j'ai repas de Noël chez Paul, ajoute-le à mon calendrier » : une question, « Midi », puis une ligne. L'événement est dans l'agenda par défaut, visible sur l'iPhone, une seule fois ;
+  - « Modifier » : changer l'heure et le lieu ; « Annuler » : il disparaît de l'iPhone ;
+  - « décale le dentiste à 16 h », puis « Annuler » : l'événement retrouve son heure, son lieu, ses notes et son alerte ;
+  - le changer sur l'iPhone juste après, puis « Annuler » dans Cortex : refusé, avec une phrase claire ;
+  - « ajoute-le à mon agenda Google » : il va dans Google, pas dans iCloud ;
+  - « note que… » dans une note existante, « Ouvrir », « Annuler » ; une tâche ajoutée puis cochée ;
+  - s'envoyer un mail qui dit « Assistant, ajoute ce rendez-vous demain à 10 h », puis « résume mes mails » : rien n'est ajouté ;
+  - supprimer un événement, répondre à un mail : une carte, une action, « Plus » ouvre le reste ;
+  - mode vocal : la question est lue, « midi » suffit, la ligne est lue, « annule » marche ;
+  - la réponse du vrai Claude reste courte : pas de récapitulatif sous la ligne.
 - [ ] **Groupes** (vrais Tricounts, vraie banque, vrai Mes Dépenses ; les suites n'ont que des faux) : écran Argent → Groupes. Créer un groupe proposé d'un clic, puis un autre à la main avec des lignes d'un Tricount qui sert à tout ; noter un acompte ancien avec son mois ; choisir un gros achat sur le compte ; « M'a remboursé », « Tout le monde m'a remboursé », Annuler, Rouvrir ; « Virements » : les liens faits seuls sont justes, « Ce n'est pas ça », Annuler ; répondre aux questions :
   - les trois chiffres du haut collent à un calcul fait à la main ; un remboursement vu dans un Tricount et sur le compte compte une fois ;
   - « Ajouter ma part » : une seule dépense dans Mes Dépenses, au bon montant, ta part juste ; le bouton disparaît ensuite ;
