@@ -601,6 +601,7 @@
     }
     return load();
   }
+  const tickInTurn = T.ticker((body) => api('/api/tasks/toggle', { method: 'POST', body }));
   // at once, before the answer: every line of the same task and the ring; the lists are drawn again once the note is
   // written, and not before the end of the stroke
   async function toggle(box) {
@@ -620,10 +621,10 @@
     }
     if (st.data) renderRing(st.data.tasks || [], td);
     const sent = Date.now();
-    try { await api('/api/tasks/toggle', { method: 'POST', body: { ...ref(t), done: on } }); } catch (e) {
-      toast(e.status === 409 ? 'Cette note a changé entre-temps : liste mise à jour.' : e.message, 3500);
-    }
+    const { last, error } = await tickInTurn(t, on, st.rows);
+    if (error) toast(error.status === 409 ? 'Cette note a changé entre-temps : liste mise à jour.' : error.message, 3500);
     await new Promise((r) => setTimeout(r, calm.matches ? 0 : Math.max(0, 440 - (Date.now() - sent))));
+    if (!last) return; // the next tick reads again
     painted.clear(); // the page was changed by hand: what the server says is drawn, even if it is what was there before
     load();
   }
