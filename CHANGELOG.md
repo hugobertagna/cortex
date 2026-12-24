@@ -5,6 +5,8 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 
 ## [Non publié]
 
+- **iPhone, « À valider » : « Ajouter » n'est là que si tu vois la dépense.** Quand les lots poussent la carte hors de l'écran, son bouton ne reste plus seul en bas. Si tu défiles, la barre redit le nom et le montant. Après une réponse, la carte suivante est en vue.
+- **« Envoyer plusieurs » ne fait plus une dépense d'un virement entre tes comptes.** La ligne dit la question, et même cochée elle reste : « sa carte te demande ».
 - **Une dépense ajoutée se reprend tout de suite.** Après « Ajouter », un bandeau dit « Ajoutée » avec « Annuler » : la dépense est retirée de Mes Dépenses et la ligne attend de nouveau. Seulement celle que Cortex vient d'ajouter, pendant dix minutes, et jamais si tu l'as changée depuis.
 - **Mon compte : tu reviens à ta ligne.** Une carte ouverte depuis une opération te ramène à cette opération, pas à une autre question.
 - **Des nombres qui disent la même chose partout.** Un seul « N à ajouter ». « 2 autres » n'ouvre que ces deux-là. Le budget d'une carte dit « avec celle-ci ». Sur iPhone aussi, « Dépensé en décembre » dit quand des paiements n'y sont pas encore comptés.

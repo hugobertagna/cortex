@@ -2,7 +2,7 @@
 // ordre, une ligne décochée, un seul clic, « Annuler » ; relier attend, s'annule, puis se dit ; une paire douteuse ; « Déjà
 // rangé » ; « Envoyer plusieurs » attend aussi ; réponse perdue ; deux écrans ; clavier. Fausse banque, faux Mes Dépenses, faux
 // Tricount, tout est inventé ; sauté sans Playwright. CORTEX_SHOTS : le dossier des captures.
-/* global document, window, innerWidth, goScreen, pend, pendGo, pendLoad, spendGo, spendReload, spendState -- dans page.evaluate, côté page */
+/* global document, window, innerWidth, requestAnimationFrame, goScreen, pend, pendGo, pendLoad, spendGo, spendReload, spendState -- dans page.evaluate, côté page */
 'use strict';
 const assert = require('assert');
 const fs = require('fs');
@@ -213,6 +213,46 @@ function world() {
   try {
     await Promise.resolve();
     for (const phone of [false, true]) for (const scheme of ['light', 'dark']) await tour(phone, scheme);
+
+    // ---------- téléphone : « Ajouter » n'est là qu'avec le nom et le montant de sa carte ----------
+    await reset();
+    const one = await open(true, 'light');
+    const bar = () => one.evaluate(() => {
+      const scr = document.querySelector('#pendBox .scr');
+      const box = scr.getBoundingClientRect();
+      const acts = document.querySelector('#spPile .sp-acts');
+      const r = document.querySelector('#spPile [data-main]').getBoundingClientRect();
+      const seen = (x) => { const a = x.getBoundingClientRect(); return a.top >= box.top - 1 && a.bottom <= Math.min(box.bottom, acts.getBoundingClientRect().top) + 1; };
+      return { there: r.top < box.bottom && r.bottom > box.top, card: [...document.querySelectorAll('#spPile :is(.sp-name, .c-amount)')].every(seen), of: acts.dataset.of || '', top: scr.scrollTop, name: document.querySelector('#spPile .sp-name').textContent, amount: document.querySelector('#spPile .c-amount').textContent };
+    });
+    const safe = async (what) => { const b = await bar(); assert.ok(!b.there || b.card || (b.of.includes(b.name) && b.of.includes(b.amount)), `${what} : ${JSON.stringify(b)}`); return b; };
+    assert.strictEqual((await safe('à l\'arrivée')).there, false, 'les lots cachent la carte : pas de bouton');
+    await snap(one, 'pile-1-arrivee');
+    for (let y = 0, shown = 0; ; y += 40) {
+      const at0 = await one.evaluate(async (v) => { const s = document.querySelector('#pendBox .scr'); s.scrollTop = v; await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); return s.scrollTop; }, y);
+      const b = await safe(`défilé de ${y}`);
+      if (b.there) shown++;
+      if (at0 < y) { assert.ok(shown, 'en défilant, « Ajouter » arrive'); break; }
+    }
+    await snap(one, 'pile-2-bas');
+    // une réponse, ou la flèche : la carte suivante est en vue, pas les lots
+    await one.click('#spPile [data-next]');
+    await one.waitForFunction(() => /^2 sur/.test(document.querySelector('#spPile [data-n]').textContent));
+    let b1 = await safe('la suivante');
+    assert.ok(b1.card && b1.there, 'son nom, son montant et son bouton : ' + JSON.stringify(b1));
+    await one.waitForFunction(() => !document.querySelector('.c-new'));
+    await one.click('#spPile [data-skip]');
+    await one.waitForFunction((n) => document.querySelector('#spPile .sp-name')?.textContent !== n || document.querySelector('#spPile [data-said]').textContent, b1.name);
+    await one.waitForFunction(() => !document.querySelector('#spPile [aria-busy]'));
+    b1 = await safe('après une réponse');
+    assert.ok(b1.card && b1.there, JSON.stringify(b1));
+    await snap(one, 'pile-3-suivante');
+    // refermée, rouverte : les lots d'abord
+    await one.click('#pendBack');
+    await one.click('[data-pend]');
+    await one.waitForSelector('#pendLots .sl-row');
+    assert.deepStrictEqual([(await safe('rouverte')).there, (await bar()).top], [false, 0]);
+    await one.context().close();
 
     // ---------- deux écrans ; la réponse du clic perdue ; Échap ----------
     await reset();
