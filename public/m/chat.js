@@ -256,6 +256,8 @@ async function send(text, { retry = false, voice = null, said: own = false } = {
           voice?.onText(window.CortexAnswer.spoken(answer));
         } else if (ev.type === 'say') {
           voice?.onSay(ev.more ? 'La suite est à l\'écran.' : ev.text);
+        } else if (ev.type === 'leaves') { // heard here: a mail about to leave may count (lib/send-seen.js)
+          if (voice && talk.isOpen()) for (const id of ev.ids) post('/api/actions/shown', { id, said: true }).catch(() => {});
         } else if (ev.type === 'tool') {
           needBreak = true;
           if (ev.write) { wrote = true; bot.dataset.wrote = '1'; }
@@ -373,7 +375,7 @@ function cardHtml(a, edit = false) {
     : `<b>${esc(a.subject)}</b><div class="k">à ${esc(a.to)}${a.cc ? `, copie à ${esc(a.cc)}` : ''}${a.from ? `, depuis ${esc(a.from)}` : ''}</div><div class="note-text">${esc(a.body)}</div>`;
   return `${open}${text}
       ${a.files && a.files.length ? `<div class="k">Joint : ${a.files.map((f) => esc(f.name)).join(', ')}</div>` : ''}
-      ${a.unknown && a.unknown.length ? `<div class="warn">Tu n'as jamais écrit à ${esc(a.unknown.join(', '))}. Vérifie l'adresse.</div>` : ''}${blocked}${a.autoAt ? `<div class="warn">Envoi demandé : il part dans <b data-left="${a.autoAt}">${Math.max(0, Math.ceil((a.autoAt - Date.now()) / 1000))}</b> s.</div>` : ''}${a.autoError ? `<div class="warn">L'envoi direct a échoué : ${esc(a.autoError)}</div>` : ''}
+      ${a.unknown && a.unknown.length ? `<div class="warn">Tu n'as jamais écrit à ${esc(a.unknown.join(', '))}. Vérifie l'adresse.</div>` : ''}${blocked}${a.autoAt ? `<div class="warn">${window.CortexSendSeen.leavesHtml(a)}</div>` : a.autoLate ? `<div class="warn">${window.CortexSendSeen.LATE}</div>` : ''}${a.autoError ? `<div class="warn">L'envoi direct a échoué : ${esc(a.autoError)}</div>` : ''}
       ${a.autoAt ? rowOf('<button data-act="cancel-auto" class="go">Annuler l\'envoi</button>')
     : !a.canSend ? rowOf('<button data-act="copy" class="go">Copier</button>', modify)
       : rowOf('<button data-act="send" class="go">Envoyer</button>', `${modify}<button data-act="draft">Brouillon</button><button data-act="copy">Copier</button>`)}`;
@@ -424,7 +426,13 @@ async function readCards() {
   if (state.chatId !== chat || cardsTold !== told) return;
   state.actions = r.actions || []; renderActions(); drawDirect(r);
 }
+// a mail about to leave by itself counts once its card is under his eyes (public/send-seen.js)
+const sendSeen = window.CortexSendSeen.watch({
+  cards: () => state.actions.filter((a) => a.autoAt).map((a) => ({ a, stop: cardOf(a.id)?.querySelector('[data-act=cancel-auto]') })),
+  post, changed: () => renderActions(),
+});
 function renderActions() {
+  sendSeen.look();
   // une carte en train de compter avant l'envoi, ou modifiée au doigt, reste en place
   const counting = new Map([...log.querySelectorAll('.card:is([data-sending], [data-edit])')].map((c) => [c.dataset.aid, c]));
   const leaving = [...log.querySelectorAll('[data-act=cancel-auto]')].map((b) => b.closest('.card').dataset.aid);

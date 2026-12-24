@@ -81,7 +81,13 @@ const aiDirect = CortexDirect.mount($('#aiDirect'), {
   // touched while the answer still ends: said right after it
   async send(text) { const chat = aiState.chatId; while (aiState.busy) await new Promise((r) => setTimeout(r, 60)); if (aiState.chatId === chat) aiAsk(text, { said: true }); },
 });
+// a mail about to leave by itself counts once its card is under his eyes (public/send-seen.js)
+const aiSeen = CortexSendSeen.watch({
+  cards: () => aiActions.filter((a) => a.autoAt).map((a) => ({ a, stop: $(`#aiActions [data-mail="${CSS.escape(a.id)}"]`) })),
+  post: (path, body) => api(path, { method: 'POST', body }), changed: () => renderActions(),
+});
 function renderActions() {
+  aiSeen.look();
   const box = $('#aiActions');
   // another conversation: its cards leave the page, and a mail counting down with them does not leave
   if (aiCards.chat !== aiState.chatId) { box.replaceChildren(); aiCards.pile = null; aiCards.chat = aiState.chatId; }

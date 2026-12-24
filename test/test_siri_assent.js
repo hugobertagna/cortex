@@ -120,9 +120,9 @@ async function expense() {
     await siri('Bonjour', { chat: 'cneuve0002' }); await propose(MAIL('Samedi midi'));
     r = await siri('Je valide');
     assert.match(r.say, /part à paul@exemple\.fr dans 25 secondes/); assert.doesNotMatch(r.say, /quelques secondes/); assert.strictEqual(r.more, 'encore');
-    let left = (await cardsOf(r))[0].autoAt - Date.now(); assert.ok(left > 20e3 && left <= 25e3, String(left));
+    let left = (await cardsOf(r))[0].autoAt - Date.now(); assert.ok(left > 24e3 && left <= 25e3 + r.say.length * A.LIMITS.letter, `25 secondes après l'avoir entendu : ${left}`);
     r = await siri('Attends'); assert.match(r.say, /ne part pas/); assert.strictEqual((await cardsOf(r))[0].autoAt, null);
-    A.LIMITS.autoSendVoice = 700;
+    A.LIMITS.autoSendVoice = 700; A.LIMITS.letter = 0;
     const again = async () => { r = await siri('Je valide'); if (/Je valide \?$/.test(r.say)) r = await siri('Oui'); assert.match(r.say, /part à/); };
     for (const stop of ['Stop', 'Non', 'Laisse tomber', 'Attends attends']) {
       await again(); r = await siri(stop, { next: stop === 'Stop' ? 'début' : 'encore' }); assert.match(r.say, /ne part pas/, stop); await wait(900); assert.strictEqual(box.mails.length, 0, stop);
@@ -130,7 +130,8 @@ async function expense() {
     // l'accord perdu, redit : un seul mail
     r = await siri('Je valide'); assert.match(r.say, /Je valide \?$/);
     await siri('Oui', { lost: 'read' }); r = await siri('Oui', { next: 'début' }); assert.match(r.say, /part à/); await siri('Merci');
-    await wait(1500); assert.strictEqual(box.mails.length, 1, 'parti une fois');
+    for (let i = 0; i < 400 && !box.mails.length; i++) await wait(25);
+    await wait(900); assert.strictEqual(box.mails.length, 1, 'parti une fois');
     // quelqu'un à qui il n'a jamais écrit : l'adresse est dite, puis demandée
     await propose(MAIL('Devis', 'Bonjour.', 'inconnu@exemple.net')); r = await siri('Je valide'); assert.match(r.say, /jamais écrit à inconnu@exemple\.net.*quand même \?$/); assert.strictEqual(box.mails.length, 1);
     r = await siri('Non'); assert.match(r.say, /rien n'est validé/);

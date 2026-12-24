@@ -1,6 +1,7 @@
 // L'envoi direct d'un mail demandé par l'utilisateur, une fois sa carte affichée (lib/routes/actions.js) : il part au
 // bout du délai, « Annuler l'envoi » l'arrête, un clic prend la main, et le même mail ne part jamais deux fois. Par les
 // vraies routes et un faux SMTP ; quand il part tout seul se décide dans test_send_asked.
+// Ici sa carte est toujours vue ; quand elle ne l'est pas : test_send_seen.
 // Le délai ne s'attend pas : l'essai garde le minuteur de chaque envoi (`due`) et le fait sonner lui-même. Rien ne
 // dépend donc de la vitesse de la machine.
 'use strict';
@@ -57,6 +58,9 @@ const until = async (ok, what) => { for (let i = 0; i < 600; i++) { if (await ok
     const armed = due.length;
     const r = await post('/api/actions/propose', { type: 'mail', to: PAUL, subject, body: 'Bonjour Paul, voici le dossier.' }, { 'X-Cortex-Chat': chat });
     assert.strictEqual(r.auto, true, subject + ' : il l\'a demandé');
+    assert.strictEqual(due.length, armed, 'aucun délai avant que la carte soit vue');
+    assert.strictEqual((await post('/api/actions/shown', { id: r.id })).status, 200);
+    assert.strictEqual((await post('/api/actions/shown', { id: r.id, kept: true })).status, 200);
     assert.strictEqual(due.length, armed + 1, 'un minuteur, du délai prévu');
     assert.strictEqual(box.mails.filter((m) => m.raw.includes(subject)).length, 0, 'rien ne part avant la fin du délai');
     const [c] = await cards(chat);
