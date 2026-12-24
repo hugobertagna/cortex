@@ -1,7 +1,7 @@
 // L'assistant sur le PC (public/app/{assistant,actions,ai-settings,chats}.js) dans Chromium : sans moteur, vide, en
 // cours, arrêté, coupé ; ses cartes une à la fois ; ses conversations ; son profil. Le moteur et les gestes sont faux :
 // le flux est tenu par l'essai, rien ne part.
-/* global document, window, aiState, renderActions, goScreen, CortexTheme, getComputedStyle -- dans page.evaluate, côté page */
+/* global document, window, aiState, onActionsEvent, goScreen, CortexTheme, getComputedStyle -- dans page.evaluate, côté page */
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -92,7 +92,7 @@ const update = (id, title) => ({ id, type: 'event_update', current: { title, sta
     return p;
   };
   // eslint-disable-next-line no-undef -- aiActions : un « let » de public/app/actions.js, côté page
-  const show = (p, list) => p.evaluate((l) => { aiActions = l; renderActions(); }, list);
+  const show = (p, list) => p.evaluate((l) => { onActionsEvent({ chatId: aiState.chatId, actions: l }); }, list);
   const text = (p, sel) => p.evaluate((s) => document.querySelector(s)?.innerText || '', sel);
   const asked = (p) => p.evaluate(() => window.asked);
   const ask = async (p, q) => { await p.fill('#aiInput', q); await p.press('#aiInput', 'Enter'); await p.waitForSelector('.ai-doing'); };

@@ -1,7 +1,7 @@
 // L'assistant et l'habillage du mode vocal sur le téléphone (public/m/chat.js, public/m/voice.js) dans Chromium, contre le
 // vrai serveur ; le flux de la réponse et l'envoi des cartes sont simulés dans la page : jamais le vrai Claude, aucun mail.
 // Sauté sans Playwright. CORTEX_CHAT_SCENE filtre les scènes ; CORTEX_SHOTS = dossier des captures (390 × 844).
-/* global window, document, innerWidth, getComputedStyle, AudioContext, DOMMatrix, state, renderActions -- dans page.evaluate */
+/* global window, document, innerWidth, getComputedStyle, AudioContext, DOMMatrix, state, onLive, renderActions -- dans page.evaluate */
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -83,7 +83,7 @@ function fakes() {
   const ask = async (m, text = 'Où en sont les suites ?') => { const n = await m.evaluate(() => window.__t.chats.length); await m.fill('#q', text); await m.click('#send'); await m.waitForFunction((k) => window.__t.chats.length > k, n); };
   const ev = (m, ...list) => m.evaluate((l) => { const c = window.__t.chats.at(-1); for (const e of l) if (e === 'end') c.end(); else if (e === 'cut') c.cut(); else c.ev(e); }, list);
   const MAIL = { id: 'a1', type: 'mail', to: 'hugo@x.exemple', subject: 'Planning de janvier', body: 'Bonjour Hugo,\n\nJe suis là le 4.', canSend: true, from: 'moi@gmail.com' };
-  const cards = (m, list) => m.evaluate((l) => { state.actions = l; if (document.querySelector('.empty')) document.querySelector('#log').innerHTML = ''; renderActions(); }, list);
+  const cards = (m, list) => m.evaluate((l) => { if (document.querySelector('.empty')) document.querySelector('#log').innerHTML = ''; onLive({ type: 'actions', chatId: state.chatId, actions: l }); }, list);
   const fits = (m, sel) => m.evaluate((s) => {
     const bad = [...document.querySelectorAll(`${s} :is(button, a, summary, input, textarea)`)].filter((x) => x.getClientRects().length && !x.closest('p, li')).filter((x) => { const r = x.getBoundingClientRect(); return r.height < 43.5 || r.width < 43.5; }).map((x) => x.outerHTML.slice(0, 90));
     if (document.documentElement.scrollWidth > innerWidth) bad.push('la page dépasse');
