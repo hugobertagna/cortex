@@ -492,17 +492,6 @@ const hint = (o) => (o.ref === 'lina' ? { id: 'g1', name: 'Gîte du printemps', 
       assert.match(plain(await m.innerText('#spPile .sp-card')), /^Tu l'ajoutes à tes dépenses \?\s+212,00 €[\s\S]*Pour le groupe « Gîte du printemps »/);
       await big('groupe');
       await snap(m, '2-groupe');
-      // le clavier ouvert : « Reçu autrement » reste au-dessus de « Ignorer / Ajouter »
-      const was = m.viewportSize();
-      await until(m, () => !document.querySelector('#spPile .c-new'));
-      await m.click('#spPile [data-got=open]');
-      await m.waitForSelector('[data-got-typed]');
-      await m.focus('[data-got-typed]');
-      await m.setViewportSize({ width: was.width, height: 360 });
-      await until(m, () => { const i = document.querySelector('[data-got-typed]').getBoundingClientRect(); return i.top > 0 && i.bottom <= document.querySelector('#spPile .sp-acts').getBoundingClientRect().top; });
-      await snap(m, '2a-clavier');
-      await m.setViewportSize(was);
-      await m.click('#spPile [data-got=close]');
       await m.goBack();
       await until(m, () => document.querySelector('#pendBox').hidden);
       assert.strictEqual(await m.isVisible('#account'), true);

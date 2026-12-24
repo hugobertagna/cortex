@@ -166,7 +166,7 @@ function spendLots() {
   spendState.lots = spendState.lots || window.CortexSpendLots.mount({ lists: [{ el: $('#spLots') }], page: $('#spLotIn') }, {
     get: (p) => api(p), post: spendPost, say: sayFr, onState: () => drawSpend(), batch: () => showBatch(true),
     reload: () => { clearTimeout(spendSoon); spendSoon = setTimeout(moneyAgain, 300); },
-    cards: () => { moneyState.look = moneyState.from = null; spendTab('all'); drawSpend(); const it = spendAsks()[0]; if (it) spendGo(it.key); $('#spPile .c-card')?.focus(); },
+    cards: () => { spendTab('all'); const it = spendAsks()[0]; if (it) spendGo(it.key); $('#spPile .c-card')?.focus(); },
     show(on, title) {
       $('#moAccount').classList.toggle('lotting', on);
       CortexPile.hold($('#moAccount'));
@@ -202,20 +202,13 @@ function showBatch(on) {
 }
 $('#spMany').addEventListener('click', () => showBatch(true));
 $('#spBatchBack').addEventListener('click', () => showBatch(false));
-// ce que la pile montre : sur un filtre de la banque, toutes ses cartes ; ailleurs, seulement celles qui posent une question ; null : tout
-function spendOnly() {
-  const { tab } = spendState;
-  const asks = (it) => spendLots().known() && !spendHeld(it.key);
-  if (!bankOn()) return asks;
-  if (moneyState.q) return null;
-  const group = { add: 'ready', compare: 'likely', income: 'income' }[tab];
-  if (group) return (it) => it.key[0] === 'b' && it.group === group;
-  return tab === 'else' ? (it) => asks(it) && it.key[0] !== 'b' : asks;
-}
 function drawSpend() {
   if ($('#spendView').classList.contains('hidden')) return;
   const { tab } = spendState;
-  spendPile().set(spendSrc(), bankOn() ? { rows: acRows(), only: spendOnly(), help: false } : { only: spendOnly() });
+  const only = { add: (it) => it.key[0] === 'b' && it.group === 'ready', compare: (it) => it.key[0] === 'b' && it.group === 'likely', income: (it) => it.key[0] === 'b' && it.group === 'income', else: (it) => it.key[0] !== 'b' }[tab];
+  // sur un filtre de la banque, toutes ses cartes ; ailleurs, seulement celles qui posent une question
+  const asks = (it) => spendLots().known() && !spendHeld(it.key);
+  spendPile().set(spendSrc(), bankOn() ? { rows: acRows(), only: moneyState.q ? null : ['add', 'compare', 'income'].includes(tab) ? only : (it) => asks(it) && (!only || only(it)), help: false } : { only: asks });
   $('#spLots').classList.toggle('hidden', !spendOn() || Boolean(moneyState.q) || Boolean(bankState.data?.shut) || !['all', 'else'].includes(tab));
   if (spendOn()) spendBatch().set(spendSrc());
   drawMany();
@@ -235,7 +228,7 @@ function drawSpendList() {
   for (const it of rows) {
     if (it.group !== group) { // nommé, avec ce qui y attend encore
       group = it.group;
-      const n = rows.filter((x) => x.group === group && !x.line).length; // les lignes d'ici
+      const n = all.filter((x) => x.group === group).length;
       html += `<span class="c-sec sp-sec" role="heading" aria-level="3">${GROUPS[group]}${n ? ` <span class="c-num">${n}</span>` : ''}</span>`;
     }
     html += `<button type="button" class="c-ln${it.line ? ' done' : ''}" data-k="${esc(it.key)}"${it.line ? ' aria-disabled="true"' : ''}><span class="w">${it.line ? icon('check') : esc(spDay(it.date))}</span><span class="t">${esc(it.name)}${it.line ? `<small>${esc(it.line)}</small>` : it.key[0] === 't' ? '<small>Tricount</small>' : ''}</span><span class="sp-amt">${it.amount == null ? '' : `${it.group === 'income' ? '+' : ''}${esc(euro(it.amount))}`}</span></button>`;

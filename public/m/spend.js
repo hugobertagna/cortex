@@ -38,8 +38,6 @@ function pendBar() {
   const at = says.map((x) => x.getBoundingClientRect());
   const of = at.some((r) => r.top < view.top - 1) ? says.map((x) => x.textContent.trim()).join(' · ') : '';
   if ((bar.dataset.of || '') !== of) { if (of) bar.dataset.of = of; else delete bar.dataset.of; }
-  const pad = `${bar.offsetHeight + (of ? 8 : 34)}px`; // un champ où l'on écrit s'arrête au-dessus d'elle (fitPanels, public/m/core.js), sa ligne en plus comprise
-  if (pendScr.style.scrollPaddingBottom !== pad) pendScr.style.scrollPaddingBottom = pad;
   bar.classList.toggle('below', at.some((r) => r.bottom > view.bottom - bar.offsetHeight + 1));
 }
 pendScr.addEventListener('scroll', pendBar, { passive: true });

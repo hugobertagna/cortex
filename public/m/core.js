@@ -184,14 +184,10 @@ function closePanel(name, el) {
 document.addEventListener('click', (e) => { const p = panels[panels.length - 1]; if (p && e.target === p.el && p.el.classList.contains('vset')) p.close(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !e.defaultPrevented) panels[panels.length - 1]?.close(); });
 // la feuille suit ce que le clavier laisse voir (Safari ne réduit pas la page)
-let fitted = 0;
 function fitPanels() {
   const v = window.visualViewport;
   document.documentElement.style.setProperty('--vvh', v.height + 'px');
   document.documentElement.style.setProperty('--vvt', v.offsetTop + 'px');
-  // le clavier vient de réduire la page : le champ où l'on écrit reste au-dessus de la barre des cartes (scroll-padding de .pend)
-  if (typing(document.activeElement) && document.activeElement.closest('.pend') && fitted !== v.height) document.activeElement.scrollIntoView({ block: 'nearest' });
-  fitted = v.height;
 }
 if (window.visualViewport) { for (const ev of ['resize', 'scroll']) window.visualViewport.addEventListener(ev, fitPanels); }
 
