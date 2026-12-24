@@ -6,7 +6,7 @@ const fs = require('fs');
 const path = require('path');
 const { execFileSync, spawnSync } = require('child_process');
 const [repo, scratch] = require('./env').args;
-const { touched, changedFiles, opensPage, read } = require('./changed');
+const { touched, changedFiles, opensPage, readsText, read } = require('./changed');
 
 // ---------- les règles ----------
 const own = path.join(scratch, 'petit');
@@ -27,6 +27,7 @@ put('test/test_dossier.js', "fs.readdirSync(path.join(repo, 'lib')).length;");
 put('test/test_page_lue.js', "require('./env').pageText();");
 put('test/test_dit.js', '');
 put('test/test_partout.js', "require('../lib/partout');");
+put('test/test_mot.js', "const read = (f) => fs.readFileSync(path.join(repo, f), 'utf8'); assert.match(read('lib/partout.js'), /mot/);");
 for (let i = 0; i < 40; i++) put(`test/test_n${i}.js`, "require('../lib/partout');");
 put('CLAUDE.md', '- `lib/seul.js` : rien ne le nomme. Testé par `test_dit`.\n- autre ligne, `test_n1`.\n');
 const pick = (files, seconds) => { const t = touched(files, own, undefined, seconds); return { ...t, names: [...t.run.keys()] }; };
@@ -42,8 +43,8 @@ has(['test/test_dit.js'], 'dit');
 has(['docs/x.md']);
 const common = pick(['lib/partout.js']);
 assert.deepStrictEqual(common.common, ['lib/partout.js']);
-assert.deepStrictEqual(common.names.sort(), ['dossier', 'partout'], 'un fichier de tout le monde : les plus proches');
-assert.ok(common.left.includes('n1') && common.left.length + common.names.length === 48, 'toutes les autres sont dites');
+assert.deepStrictEqual(common.names.sort(), ['dossier', 'mot', 'partout'], 'un fichier de tout le monde : les plus proches, et celles qui en lisent les mots');
+assert.ok(common.left.includes('n1') && common.left.length + common.names.length === 49, 'toutes les autres sont dites');
 // les courtes d'abord, puis la plus proche du changement
 const order = pick(['test/test_ecran.js', 'lib/soupe.js'], (n) => ({ ecran: 60, soupe: 50 }[n] || 1)).names;
 assert.deepStrictEqual(order.slice(-2), ['ecran', 'soupe']);
@@ -69,6 +70,14 @@ sure('lib/routes/nouveau.js', 'routes');
 assert.ok(opensPage('money_page', real), 'par test/fakes/money-page.js');
 const every = Object.keys(real.text).filter((f) => /^test\/test_/.test(f)).length;
 for (const f of ['server.js', 'lib/vault.js', 'test/env.js']) assert.ok(touched([f], repo, real).run.size < every / 3, `${f} ne lance pas presque tout`);
+
+for (const [suite, file, want] of [["fs.readFileSync(path.join(repo, 'lib', 'ai.js'))", 'lib/ai.js', true], ["const t = read('lib/ai.js'); fs.readFileSync(f)", 'lib/ai.js', true], ["read('lib/routes/ai.js'); fs.readFileSync(f)", 'lib/ai.js', false],
+  ["require('../lib/ai.js'); fs.readFileSync(f)", 'lib/ai.js', false], ["spawn(node, [path.join(repo, 'server.js')]); fs.readFileSync(f)", 'server.js', false], ["// read('lib/ai.js')\nfs.readFileSync(f)", 'lib/ai.js', false]]) assert.strictEqual(readsText(suite, file), want, suite);
+// les rouges du 24 décembre, vus seulement sur GitHub : des mots du code comparés, dans des fichiers de tout le monde
+sure('mcp.js', 'note_card');
+sure('lib/routes/actions.js', 'voice_ears');
+sure('lib/routes/ai.js', 'voice_ears');
+sure('lib/direct-run.js', 'tasks');
 
 // ---------- la commande ----------
 const run = (...a) => spawnSync(process.execPath, [path.join(repo, 'test', 'run.js'), '--list', ...a], { encoding: 'utf8' });

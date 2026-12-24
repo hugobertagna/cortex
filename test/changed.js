@@ -7,7 +7,8 @@
 //   - the suites that CLAUDE.md gives on the line that speaks of this file ;
 //   - the suites that read a whole folder of the code (load order, words on screen, theme…).
 // A file that most suites name (server.js, lib/vault.js, test/env.js) says nothing of where the risk is: only the suites
-// closest to it are taken, and the others are named as left to GitHub.
+// closest to it are taken, those that read it as text among them (they compare its words, so any change may break them),
+// and the others are named as left to GitHub.
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -42,6 +43,23 @@ function namer(file) {
   return new RegExp(`(?<![\\w-])${escaped(base)}(?![\\w-])|['"\`/]${escaped(stem)}['"\`]`);
 }
 
+// does this suite read the file as text? Its name with the extension in a string, which is not only what it requires or
+// starts: read('lib/ai.js'), path.join(repo, 'lib', 'ai.js'), ['public/m/chat.js', …]
+function readsText(suite, file) {
+  if (!/\breadFileSync\(/.test(suite)) return false;
+  const code = suite.replace(/^\s*\/\/.*$/gm, '');
+  const base = escaped(path.posix.basename(file));
+  const dir = path.posix.dirname(file).split('/').pop();
+  const whole = new RegExp(`['"\`](?:[\\w./-]*/)?${base}['"\`]`, 'g');
+  return [...code.matchAll(whole)].some((m) => {
+    const before = code.slice(Math.max(0, m.index - 60), m.index);
+    if (/(?:require|spawn\w*|fork|execFile\w*)\([^)]*$/.test(before) && !/readFileSync\([^)]*$/.test(before)) return false;
+    const said = m[0].slice(1, -1);
+    if (said.includes('/')) return file.endsWith(said) || said.endsWith('/' + file);
+    return !file.includes('/') || new RegExp(`['"\`/]${escaped(dir)}['"\`/]`).test(before);
+  });
+}
+
 // does this suite open Chromium, itself or by a helper of test/fakes/?
 function opensPage(name, { text }) {
   const seen = new Set();
@@ -71,6 +89,7 @@ function touched(files, repo, world = read(repo), seconds = () => 1) {
     for (const n of list) { near[n] = (near[n] || 0) + weight / list.length; if (!run.has(n)) run.set(n, why); }
   };
   const naming = (file) => { const re = namer(file); return suites.filter((n) => re.test(of(n))); };
+  const wide = (n) => !opensPage(n, world);
   const told = (file) => {
     const base = path.posix.basename(file);
     return notes.filter((l) => l.includes(file) || l.includes('`' + base + '`')).flatMap((l) => [...l.matchAll(/\btest_(\w+)/g)].map((m) => m[1]));
@@ -91,13 +110,12 @@ function touched(files, repo, world = read(repo), seconds = () => 1) {
     if (named.length > COMMON) {
       common.push(file);
       const stem = path.posix.basename(file).replace(/\.\w+$/, '').replace(/-/g, '_');
-      named = named.filter((n) => n.split('_').includes(stem) || n.startsWith(stem));
+      named = named.filter((n) => n.split('_').includes(stem) || n.startsWith(stem) || (wide(n) && readsText(of(n), file)));
     }
     take(named, file + via);
     take(close, file + ' (CLAUDE.md)');
   }
   // the suites that read whole folders: any file there may break them, a new one too. Not those that open a page.
-  const wide = (n) => !opensPage(n, world);
   for (const n of suites.filter(wide)) {
     for (const [, dirs] of of(n).matchAll(/readdirSync\(path\.join\(repo((?:, '[\w.-]+')+)\)/g)) {
       const dir = [...dirs.matchAll(/'([\w.-]+)'/g)].map((m) => m[1]).join('/') + '/';
@@ -117,4 +135,4 @@ function changedFiles(repo, from) {
   return [...new Set([...git('diff', '--name-only', '--no-renames', base), ...git('ls-files', '--others', '--exclude-standard')])].sort();
 }
 
-module.exports = { touched, changedFiles, opensPage, read };
+module.exports = { touched, changedFiles, opensPage, readsText, read };
