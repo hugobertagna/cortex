@@ -82,10 +82,12 @@ async function tricountBlock({ fresh = false } = {}) {
 }
 
 // ---------- « Ajouter au Tricount » (public/tricount-add.js) ----------
+// une ligne écrite ou retirée : les cartes, « À noter », et la fiche ouverte (compte ou dépense)
+function triChanged() { bankBlock(); moneyEvent(); return tricountBlock(); }
 let triFrom = null; // le bouton cliqué : le focus y revient
 window.CortexTricountAdd.mount($('#triAddBody'), {
   get: (p) => api(p), post: (p, body) => api(p, { method: 'POST', body }), say: (e) => CortexErrors.explain(e, { where: 'page' }).message, toast,
   show: () => { triFrom = document.activeElement; $('#triAddModal').classList.remove('hidden'); },
   close: () => { $('#triAddModal').classList.add('hidden'); if (triFrom?.isConnected) triFrom.focus({ preventScroll: true }); },
-  changed: () => tricountBlock(), due: () => triState.data?.due,
+  changed: () => triChanged(), due: () => triState.data?.due,
 });

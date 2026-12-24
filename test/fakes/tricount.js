@@ -81,6 +81,7 @@ function fake() {
           assert.deepStrictEqual(Object.keys(b).sort(), ['allocations', 'amount', 'category', 'date', 'description', 'membership_uuid_owner', 'status', 'type_transaction', 'uuid']);
           id = 9000 + ++st.n;
           if (!line(b.uuid) && !st.dead.has(b.uuid)) { // un uuid connu : le premier contenu reste ; retiré : il ne revient pas
+            st.keeps?.(b); // Tricount garde autre chose que ce qu'il a reçu
             const who = (x) => st.registry.memberships.find((m) => m.RegistryMembershipNonUser.uuid === x);
             st.made.set(id, b.uuid);
             st.registry.all_registry_entry.push(entry(b.uuid, { id, description: b.description, date: b.date, category: b.category, amount: b.amount, membership_owned: who(b.membership_uuid_owner), allocations: b.allocations.map((a) => [who(a.membership_uuid), a.amount]) }));

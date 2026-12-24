@@ -168,7 +168,7 @@ function onLive(ev) {
   if (ev.type === 'auto-sort') window.CortexAutoSort.event(ev);
   if (ev.type === 'bank') bankChanged();
   groupsChanged(ev);
-  if (ev.type === 'spending') moneyReload();
+  if (ev.type === 'spending' || ev.type === 'tricount') moneyReload();
   // une carte validée sur le PC part aussi d'ici : la page « À valider » ouverte, et son nombre sur Aujourd'hui
   if (typeof window.pendChanged === 'function') window.pendChanged(ev);
   if (['tasks', 'change', 'accounts', 'actions', 'mail-actions', 'profile', 'spending', 'tricount', 'bank', 'bank-cards'].includes(ev.type) && state.view === 'day') { clearTimeout(onLive.t); onLive.t = setTimeout(loadDay, 300); }
