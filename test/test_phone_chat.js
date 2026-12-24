@@ -196,9 +196,10 @@ function fakes() {
     ['carte mail : modifier, envoyer ce qui est écrit', async () => {
       const m = await open();
       await cards(m, [MAIL]);
-      assert.match(await flat(m, '.card'), /^Planning de janvier à hugo@x\.exemple.* Bonjour Hugo, Je suis là le 4\. Ignorer Modifier Envoyer$/);
+      assert.match(await flat(m, '.card'), /^Planning de janvier à hugo@x\.exemple.* Bonjour Hugo, Je suis là le 4\. Ignorer Plus Envoyer$/);
       assert.deepStrictEqual(await fits(m, '.card'), []);
       await shot(m, 'chat-carte');
+      await m.click('[data-act=more]');
       await m.click('[data-act=edit]');
       await m.fill('.card [data-f=body]', 'Bonjour Hugo, le 5.');
       await m.evaluate(() => renderActions()); // Cortex redit les cartes : la saisie reste
@@ -220,6 +221,7 @@ function fakes() {
       const m = await open();
       await m.evaluate(() => { window.__t.reply['/api/actions/send'] = [{ error: 'Tu n\'as jamais écrit à zoe@x.exemple.' }, 409]; });
       await cards(m, [MAIL]);
+      await m.click('[data-act=more]');
       await m.click('[data-act=edit]');
       await m.fill('.card [data-f=to]', 'zoe@x.exemple');
       await m.click('[data-act=send]');
@@ -233,7 +235,8 @@ function fakes() {
     ['carte note : modifier, enregistrer ; sans envoi possible, copier', async () => {
       const m = await open();
       await cards(m, [{ id: 'n1', type: 'note', title: 'Bilan', folder: 'Notes', body: 'Texte', target: 'Notes/Bilan' }, { ...MAIL, id: 'a2', canSend: false }]);
-      assert.match(await flat(m, '[data-aid=a2]'), /Ignorer Copier$/);
+      assert.match(await flat(m, '[data-aid=a2]'), /Ignorer Plus Copier$/);
+      await m.click('[data-aid=n1] [data-act=more]');
       await m.click('[data-aid=n1] [data-act=edit]');
       await m.fill('[data-f=title]', 'Bilan de décembre');
       await m.click('[data-act=note]');
