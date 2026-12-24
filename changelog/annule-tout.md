@@ -1,0 +1,2 @@
+- **« Finalement, annule tout » annule des deux côtés.** Une réservation que l'assistant vient de faire et son rendez-vous dans l'agenda s'en vont ensemble, tout de suite, sans carte : « C'est annulé, sur Planity et dans ton agenda. » L'agenda ne change qu'une fois l'annulation confirmée par le site, et « Annuler » y remet le rendez-vous. Des frais, ou une réservation plus ancienne : une seule question, qui dit les deux.
+- **Les cartes finies s'en vont.** Une réservation refaite, annulée ou passée, un rendez-vous déjà dans l'agenda : leur carte ne reste plus à l'écran.
