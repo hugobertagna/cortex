@@ -166,6 +166,11 @@ const ops = () => [
     await fits('personnes');
     await press('Suivant');
     await page.keyboard.type('1500');
+    await $('[name="label"]').fill('');
+    await $('[name="total"]').fill('1500');
+    await page.keyboard.press('Enter');
+    assert.match(await text(), /Dis ce que c'est/, 'un achat a son nom, pas celui du groupe');
+    await $('[name="label"]').fill('Le voilier');
     // l'achat peut n'être dans aucun Tricount : son paiement se choisit sur le compte, et se retire
     assert.match(await text(), /PORT DE BRETAGNE|Port de Bretagne/i);
     assert(!/Cafe/i.test(await text()), 'pas les petits achats');
@@ -204,13 +209,13 @@ const ops = () => [
     await pay.locator('[type="submit"]').click();
     await page.waitForFunction(() => /Acompte, /.test(document.getElementById('gpHost').innerText));
     t = await text();
-    assert.match(t, /900 € payés[\s\S]*C'est pour « Voilier en Bretagne »/);
+    assert.match(t, /900 € payés[\s\S]*C'est pour « Le voilier »/);
     assert.match(t, /exactement ce qu'il restait à payer/);
     assert(await $('.gp-go').isDisabled(), 'pas d\'envoi avant la réponse');
     await $('.gp-ask .gp-yes').click();
     await $('.gp-ask').waitFor({ state: 'detached' });
     t = await text();
-    assert.match(t, /Acompte, Voilier en Bretagne\s*Noté par toi[\s\S]*Solde, Voilier en Bretagne\s*Sur ton compte/);
+    assert.match(t, /Acompte, Le voilier\s*Noté par toi[\s\S]*Solde, Le voilier\s*Sur ton compte/);
     assert.strictEqual(await page.evaluate(() => Math.max(...[...document.querySelectorAll('#gpHost .gp-tile')].map((x) => getComputedStyle(x).gridTemplateColumns.split(' ').length))), 1, 'une colonne par tuile');
     await shot('5-groupe');
     await fits('groupe réglé');
@@ -286,7 +291,50 @@ const ops = () => [
     await fits('remboursé');
     await press('Annuler');
     assert.strictEqual(await rowOf('Dov').locator('.gp-ok-b').count(), 1);
+    // tout le groupe : ce que ça arrête est dit avant, rien ne change au premier clic
     await press('Tout le monde m\'a remboursé');
+    t = await text();
+    assert.match(t, /Régler tout le groupe \?[\s\S]*ne cherchera plus les remboursements[\s\S]*Tu pourras rouvrir[\s\S]*Un seul achat est remboursé[\s\S]*Le voilier/);
+    assert.match(t, /On te doit/);
+    await fits('régler le groupe');
+    await shot('11b-regler-le-groupe');
+    await press('Pas maintenant');
+    assert(!/Régler tout le groupe/.test(await text()));
+
+    await press('Modifier');
+    await $('.gp-er').last().locator('[name="parts"]').fill('1');
+    await press('Enregistrer');
+
+    // ---- un seul achat remboursé : le groupe reste ouvert, ce que je dois reste, et s'annule
+    await press('Tout le monde m\'a remboursé');
+    await press('Le voilier', '.gp-all-q .c-chip');
+    t = await text();
+    assert.match(t, /Le voilier\s*1 500 € en tout\. Ta part[\s\S]*La part de chacun\s*Ana\s*Ne te doit plus rien\s*250 €[\s\S]*Dov\s*250 €[\s\S]*Tout le monde m'a remboursé cet achat[\s\S]*le groupe reste ouvert/);
+    await fits('un achat');
+    await shot('18-un-achat');
+    await press('Tout le monde m\'a remboursé cet achat');
+    await $('.gp-top').waitFor();
+    t = await text();
+    assert.match(t, /Tu dois\s*12 €/, 'ce que je dois à Ana ne se compense pas');
+    assert(!/On te doit/.test(t) && !/Tout le monde t'a remboursé/.test(t));
+    assert.match(t, /Solde, Le voilier\s*Sur ton compte\. Remboursé/);
+    assert.match(t, /5 sur 5/);
+    assert.match(t, /Chloé\s*Virement reçu[\s\S]*Élise\s*Tu l'as dit/, 'un remboursement vu reste dit comme tel');
+    await shot('19-achat-rembourse');
+    await fits('achat remboursé');
+    await press('Solde, Le voilier');
+    assert.match(await text(), /Remboursé par tous[\s\S]*Tu l'as dit le/);
+    await $('.gp-owed li').filter({ hasText: 'Dov' }).getByRole('button').click();
+    await $('.gp-top').waitFor();
+    assert.match(await text(), /4 sur 5/, 'tous sauf Dov');
+    await press('Annuler');
+    assert.match(await text(), /5 sur 5/);
+
+    await press('Solde, Le voilier');
+    await press('Ce n\'est pas réglé');
+    await $('.gp-top').waitFor();
+    await press('Tout le monde m\'a remboursé');
+    await press('Oui, tout est réglé');
     t = await text();
     assert.match(t, /Tout le monde t'a remboursé\s*Tu l'as dit le/);
     assert(!/On te doit/.test(t) && !(await $('.gp-ask').count()), 'plus une question');
@@ -309,13 +357,39 @@ const ops = () => [
     await press('Choisir sur mon compte');
     await $('[name="find"]').fill('caf');
     await page.waitForFunction(() => /cafe/i.test(document.querySelector('#gpHost .gp-debits').innerText));
-    await $('[name="cost"]').selectOption('');
-    await $('[name="label"]').fill('Le café');
+    assert.strictEqual(await $('[name="cost"]').inputValue(), '', 'tout est payé : un nouvel achat');
     await shot('14-mon-compte');
     await fits('mon compte');
+    // son nom et son prix, demandés tout de suite ; le nom de la banque est proposé, rien n'est gardé avant
     await $('.gp-debit').click();
+    await $('form[data-form="take"]').waitFor();
+    assert.match(await text(), /C'est quoi \?\s*4 €[\s\S]*Prix en tout, si tu n'as pas tout payé/);
+    assert.strictEqual(await $('[name="label"]').inputValue(), 'Cafe');
+    assert.strictEqual((await G.list()).groups.find((g) => g.name === 'Voilier en Bretagne').total, 152400, 'rien de gardé');
+    await fits('c\'est quoi');
+    if (phone) await page.goBack(); else await press('Un autre paiement');
+    await $('.gp-debit').first().click();
+    await $('[name="label"]').fill('');
+    await $('[type="submit"]').click();
+    await page.waitForFunction(() => /Dis ce que c'est/.test(document.querySelector('#gpHost .gp-err').textContent));
+    await $('[name="label"]').fill('Le café');
+    await $('[name="total"]').fill('8');
+    await shot('20-c-est-quoi');
+    await $('[type="submit"]').click();
     await $('.gp-top').waitFor();
-    assert.match(await text(), /Le café\s*Sur ton compte/);
+    assert.match(await text(), /Acompte, Le café\s*Sur ton compte/);
+    // corrigé depuis sa ligne, sans « Modifier »
+    await press('Acompte, Le café');
+    await $('form[data-form="cost"] [name="label"]').fill('Cafés du port');
+    await $('form[data-form="cost"] [name="total"]').fill('');
+    await fits('corriger');
+    await $('form[data-form="cost"] [type="submit"]').click();
+    await $('.gp-top').waitFor();
+    assert.match(await text(), /Cafés du port\s*Sur ton compte/);
+    await press('Modifier');
+    assert.strictEqual(await $('[data-form="save"] [name="label"]').count(), 0);
+    assert.match(await text(), /Nom du groupe/);
+    await press('Voilier en Bretagne');
     // le cadre redonne l'élément : la page reste
     await page.evaluate((p) => (p ? mGroups : openGroups)(document.getElementById('gpHost')), phone);
     assert.strictEqual(await $('.gp-top').count(), 1);

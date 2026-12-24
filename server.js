@@ -34,6 +34,7 @@ const { Bank } = require('./lib/bank'); // the bank, read by a separate service 
 const { BankDoor } = require('./lib/bank-door');
 const { BankBox, outings } = require('./lib/bank-box');
 const { Groups } = require('./lib/groups');
+const { Subscriptions } = require('./lib/subscriptions-box');
 const { MesDepenses } = require('./lib/mes-depenses'); // the user's budget app (its API key, encrypted)
 const { Interviews } = require('./lib/interview');
 const { Chats } = require('./lib/chats');
@@ -337,6 +338,8 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   const moneyAnswer = new MoneyAnswer({ money, bankBox, groups, settings: () => accounts.settings(), setSetting: (k, v) => accounts._setSetting(k, v), onRead: (chat) => aiClaude.hideSession(chat) });
   vault.assistantMoney = (chat, a) => moneyAnswer.read(chat, a);
   aiClaude.sweepSessions(); // a stop of Cortex in the middle of such an answer
+  // the subscriptions found in the debits, watched (lib/subscriptions.js); only reads the bank and Mes Dépenses
+  const subscriptions = new Subscriptions({ dir: dataDir(VAULT_DIR), vault, bankBox, spending, client: mesDepenses, expenses });
   // several checked expenses, sent one by one after one click; goes on when the page is closed, never resumed by itself
   const spendBatch = new SpendBatch({
     dir: dataDir(VAULT_DIR), spending, tricountCards, bankBox,
@@ -760,7 +763,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     get PORT() { return PORT; },
     VAULT_DIR, REMOTE_ON, vault, previews, clients, broadcast, semantic, giveWay, profile,
     profileChanged, sorter, autoSort, accounts, mailActions, deducer, deduceChanged, runDeduce, learner, learnChanged, interviews, chats, remShown, sensor,
-    checkProfile: () => checkProfile(profile, (o) => aiClaude.complete(o)), expenses, spending, money, spendBatch, mesDepenses, tricount, tricountCards, tricountWrite, bank, bankBox, bankDoor, groups, moneyAnswer,
+    checkProfile: () => checkProfile(profile, (o) => aiClaude.complete(o)), expenses, spending, money, spendBatch, mesDepenses, tricount, tricountCards, tricountWrite, bank, bankBox, bankDoor, groups, subscriptions, moneyAnswer,
     chatGen, chatRuns, actions, eventBusy, eventUndo, once, actionsLog, remoteAuth, masterKey, onedrive, odMount, backup, push, relay, invite, odFile, odRead, listMounts, addMount, freshAgenda,
     removeMount, machineName, send, readBody, serveVaultFile, allowedFile, resolveFile, localDate,
     today, fillTemplate, dailyBody, noteSummary, ooStatus, cloudOnly, fileCloudOnly, CLOUD_FILE, ASSET_EXT, ocrQueue, selfUpdate,
@@ -1002,7 +1005,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
         log(`Cortex prêt → ${url} | Vault: ${VAULT_DIR} | Notes: ${vault.notes.size}`);
         log(`Pour ouvrir Cortex dans un navigateur de ce PC (adresse à usage unique) → ${bootUrl()}`);
         resolve({
-          server, url, port: PORT, vault, accounts, actions, profile, sorter, spending, money, spendBatch, tricountCards, tricountWrite, bankBox, groups, moneyAnswer,
+          server, url, port: PORT, vault, accounts, actions, profile, sorter, spending, money, spendBatch, tricountCards, tricountWrite, bankBox, groups, subscriptions, moneyAnswer,
           token: LOCAL_TOKEN, // the application sets it as its cookie (electron/main.js); the tests send it
           bootUrl, // the address that sets it once in a browser (npm run serve, --open)
           // resolves when the shells of the terminal are over: awaited before leaving the process (lib/term.js, kill).

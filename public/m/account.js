@@ -88,7 +88,7 @@ function acListHtml(rows) {
   const list = html || `<p class="ac-none">${esc(Acc.nothing(ac.show, ac.q, f))}</p>`;
   const older = bank.oldRows ? `<button type="button" class="c-b ac-more" data-ac-older>Plus anciennes (${bank.oldRows})</button>` : '';
   if (ac.q || f.mon || f.cat) return `${total}${list}${older}`;
-  return `${ac.show === 'all' ? window.CortexTricountAdd.dueHtml(pend.data.tri?.due) + elseLine : ''}${many ? `<button type="button" class="c-b ac-many" data-ac-many>${esc(many)}</button>` : ''}${list}${older}${ac.show === 'all' ? window.CortexBankCards.looseHtml(bank, $('#acList')) + window.CortexBankCards.foldsHtml(acSrc(), $('#acList')) : ''}`;
+  return `${ac.show === 'all' ? subsEntry() + window.CortexTricountAdd.dueHtml(pend.data.tri?.due) + elseLine : ''}${many ? `<button type="button" class="c-b ac-many" data-ac-many>${esc(many)}</button>` : ''}${list}${older}${ac.show === 'all' ? window.CortexBankCards.looseHtml(bank, $('#acList')) + window.CortexBankCards.foldsHtml(acSrc(), $('#acList')) : ''}`;
 }
 function acSayHtml() {
   const { bank, mails } = pend.data;

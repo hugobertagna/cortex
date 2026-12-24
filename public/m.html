@@ -29,6 +29,7 @@
 <link rel="stylesheet" href="/css/groups.css">
 <link rel="stylesheet" href="/css/money.css">
 <link rel="stylesheet" href="/css/tricount.css">
+<link rel="stylesheet" href="/css/subscriptions.css">
 <link rel="stylesheet" href="/css/m-spending.css">
 <link rel="stylesheet" href="/css/m-review.css">
 <link rel="stylesheet" href="/css/m-notes.css">
@@ -225,6 +226,11 @@
   <div class="bar"><button type="button" class="icon" id="moneyBack" aria-label="Retour aux dépenses"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6.5 9 12l5.5 5.5"/></svg></button><h2 id="moneyTitle" tabindex="-1">Dépense</h2></div>
   <div class="scr"><div id="moneyCard" class="mo-phone"></div></div>
 </section>
+<!-- les abonnements de l'écran Argent (public/m/subscriptions.js) -->
+<section id="subsBox" class="panel page" hidden role="dialog" aria-modal="true" aria-labelledby="subsTitle">
+  <div class="bar"><button type="button" class="icon" id="subsBack" aria-label="Retour à ton compte"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6.5 9 12l5.5 5.5"/></svg></button><h2 id="subsTitle" tabindex="-1">Récurrentes</h2></div>
+  <div class="scr"><div id="subsBody" class="rb-phone"></div></div>
+</section>
 <section id="monthBox" class="panel page" hidden role="dialog" aria-modal="true" aria-labelledby="monthTitle">
   <div class="bar"><button type="button" class="icon" id="monthBack" aria-label="Retour"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6.5 9 12l5.5 5.5"/></svg></button><h2 id="monthTitle" tabindex="-1">Mois et bilan</h2></div>
   <div class="scr" id="monthIn"></div>
@@ -325,6 +331,7 @@
 <script src="/profile-many.js"></script>
 <script src="/spend-add.js"></script>
 <script src="/tricount-add.js"></script>
+<script src="/subscriptions-view.js"></script>
 <script src="/money-plan.js"></script>
 <script src="/money-sets.js"></script>
 <script src="/money-view.js"></script>
@@ -342,6 +349,7 @@
 <script src="/m/spend.js"></script>
 <script src="/m/account.js"></script>
 <script src="/m/tricount.js"></script>
+<script src="/m/subscriptions.js"></script>
 <script src="/m/review.js"></script>
 <script src="/m/notes.js"></script>
 <script src="/m/add.js"></script>
