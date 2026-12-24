@@ -5,6 +5,7 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 
 ## [Non publié]
 
+- **Les essais automatiques finissent plus vite.** Environ 4 minutes au lieu de 7 à chaque envoi, avec les mêmes suites, et un miroir lent ne les bloque plus vingt minutes.
 - **Même achat vu deux fois : la ligne dit où il est.** Une fois rangée, la ligne de ta banque ne dit plus « Ignorée » mais « Même achat que « Le Comptoir », dans Tricount ».
 - **« Déjà dans tes dépenses » dit quand c'est le prix entier.** Si Mes Dépenses compte tout le prix alors que ton Tricount dit ta part, la ligne le montre, et une carte te propose ensuite de corriger ta part. Rien ne change sans ton clic.
 - **« N à ajouter » dit combien sont de ce mois.** À côté du total de décembre : « Dont 21 de décembre, pas encore comptés ici ».
