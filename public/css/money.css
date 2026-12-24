@@ -10,7 +10,7 @@
 .mo-nav { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin: 0 -8px; } .mo-name { margin: 0; font-size: 16px; font-weight: 650; text-align: center; }
 .mo-name button { min-height: 36px; padding: 0 10px; border: 0; border-radius: var(--r-ctl); background: none; color: inherit; font: inherit; cursor: pointer; } .mo-name button:hover { background: var(--hover); }
 .mo-total { display: grid; gap: 6px; color: var(--fg2); } .mo-total .c-amount { color: var(--fg); overflow-wrap: anywhere; } .mo-total .c-sk { width: 60%; height: 34px; }
-.mo-versus { color: var(--fg2); font-size: 13.5px; }
+:is(.mo-versus, .mo-budget) { color: var(--fg2); font-size: 13.5px; overflow-wrap: anywhere; }
 .mo-in { color: var(--ok); font-size: 13.5px; }
 .mo-cats { list-style: none; margin: 0 -8px; padding: 0; display: grid; gap: 4px; }
 .mo-cat { display: grid; gap: 6px; width: 100%; padding: 7px 8px; border: 0; border-radius: var(--r-ctl); background: none; color: var(--fg); font: inherit; text-align: left; }
@@ -74,7 +74,7 @@ button.mo-cat { cursor: pointer; } button.mo-cat:hover { background: var(--hover
 .mo-plan { display: grid; gap: 6px; padding: 12px; margin-inline: -4px; border-radius: var(--r-card); background: var(--st-well); } .mo-plan p { margin: 0; } .mo-plan b { font-size: 20px; } .mo-plan .c-b { margin-top: 4px; background: var(--st-tile); } .mo-plan .c-b:hover { background: var(--sel); }
 .mo-pane > fieldset { min-width: 0; margin: 12px 0; padding: 0; border: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; } .mo-pane > p { margin: 4px 0; } .mo-pane .mo-wide { grid-column: 1 / -1; } .mo-pane > fieldset h3 { margin-bottom: 0; } .mo-more-charge { justify-self: start; }
 .mo-pane > fieldset > ul { margin: 0; display: grid; gap: 10px; } .mo-charge { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding: 12px; border: 1px solid var(--st-line); border-radius: var(--r-card); } .mo-charge-end { display: flex; justify-content: flex-end; align-items: center; } .mo-charge-end .mo-fact { flex: 1; }
-.mo-left { font-weight: 600; } .mo-sets:has(.mo-acts) { display: flex; flex-direction: column; min-height: 100%; padding-bottom: 0; } .mo-sets:has(.mo-acts) .mo-pane { flex: 1; display: flex; flex-direction: column; } .mo-pane > .mo-acts { margin-top: auto; }
+.mo-pane [aria-invalid="true"] { border-color: var(--danger); box-shadow: 0 0 0 1px var(--danger); } .mo-charge > .c-say, .mo-pane > fieldset > .c-say { grid-column: 1 / -1; } .mo-left { font-weight: 600; } .mo-sets:has(.mo-acts) { display: flex; flex-direction: column; min-height: 100%; padding-bottom: 0; } .mo-sets:has(.mo-acts) .mo-pane { flex: 1; display: flex; flex-direction: column; } .mo-pane > .mo-acts { margin-top: auto; }
 
 /* moins de place : la dépense ouverte prend celle de la liste ; très étroit et sur le téléphone, tout se suit */
 @container mo (max-width: 1040px) {
@@ -91,7 +91,7 @@ button.mo-cat { cursor: pointer; } button.mo-cat:hover { background: var(--hover
   .mo-phone .mo-search { flex-basis: 100%; } .mo-phone .mo-tools > .c-b { flex: 1 1 auto; justify-content: center; } .mo-phone .mo-row { min-height: 62px; } .mo-phone .mo-cat { min-height: 46px; align-content: center; } .mo-phone .mo-fold summary { min-height: 44px; line-height: 44px; }
   .mo-phone :is(.mo-what, .mo-cat, .mo-day h3, .mo-fact, .c-say, .mo-sum) { font-size: 15.5px; } .mo-phone :is(.mo-what small, .mo-amt small, .mo-cat small, .mo-two small, .c-fld) { font-size: 14px; } .mo-phone .mo-amt .c-num { font-size: 17px; }
   .mo-phone .mo-side > * + :is(.mo-plan, .mo-sets-b) { margin-top: 10px; }
-  .mo-phone .mo-hist button { min-height: 86px; font-size: 13px; } .mo-phone .mo-set { min-height: 50px; font-size: 15.5px; } .mo-phone :is(.mo-versus, .mo-hint, .mo-set small, .mo-sets h3) { font-size: 14px; }
+  .mo-phone .mo-hist button { min-height: 86px; font-size: 13px; } .mo-phone .mo-set { min-height: 50px; font-size: 15.5px; } .mo-phone :is(.mo-versus, .mo-budget, .mo-hint, .mo-set small, .mo-sets h3) { font-size: 14px; }
   .mo-phone .mo-more { order: 5; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .mo-phone .mo-check { min-height: 44px; font-size: 15.5px; } .mo-phone .c-ck { width: 24px; height: 24px; }
 }

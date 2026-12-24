@@ -349,6 +349,7 @@ async function openAdd(kind = null, text = null) {
   const box = addState.box;
   if ($('#addModal').classList.contains('hidden')) addState.back = document.activeElement;
   $('#addModal').classList.remove('hidden');
+  if (!box.busy()) box.usual(screenState.name === 'spend' ? 'spend' : null); // ouvert depuis Argent : une dépense
   if (!box.busy()) { if (text != null || kind) box.set(text ?? box.text(), kind); else if (!box.failed()) box.refresh(); }
   box.focus();
   if (Date.now() - addState.readAt < 60e3) return;

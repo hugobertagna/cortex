@@ -9,6 +9,7 @@ const fs = require('fs');
 const path = require('path');
 const env = require('./env');
 const [repo, scratch] = env.args;
+const { planHtml } = require(repo + '/public/money-plan');
 const base = fs.mkdtempSync(path.join(scratch, 'assistant-money-'));
 process.env.CORTEX_DATA_DIR = path.join(base, 'data');
 process.env.CORTEX_CLAUDE_DIR = path.join(base, 'claude');
@@ -63,7 +64,7 @@ function words() {
     spend('e1', 'Resto Chez Ada', 48.1, inMonth(month, 1), 'Alimentation', { myShare: 24.05, sharedWith: 'Zoé Martin' }),
     spend('e2', 'Courses Milou', 38.15, inMonth(month, 1), 'Alimentation', { note: `code ${IBAN} secret-de-note` }),
     spend('e3', 'Cinéma', 9.99, inMonth(month, 1), 'Loisirs'),
-    spend('e4', 'Virement à Lina Dorval', 20, inMonth(month, 1), 'Loisirs'),
+    spend('e4', 'Virement à Lina Dorval', 20, inMonth(month, 1), 'Transport'), // sans budget
     spend('e5', 'Baby-sitting', 60, inMonth(month, 1), 'Revenus'),
     spend('e6', 'Cinéma', 8.5, inMonth(lastMonth, 1), 'Loisirs'),
     spend('e7', 'Resto Chez Ada', 31.2, inMonth(lastMonth, 1), 'Alimentation'),
@@ -120,8 +121,8 @@ function words() {
   assert.strictEqual(euros(s.total), Math.round(screen.spent * 100));
   assert.strictEqual(euros(s.total), 2405 + 3815 + 999 + 2000, 'sa part, sans les revenus');
   assert.deepStrictEqual(s.categories.map((c) => [c.name, euros(c.total)]), screen.categories.map((c) => [c.name, Math.round(c.spent * 100)]));
-  assert.deepStrictEqual([euros(s.income), euros(s.budget.planned)], [6000, Math.round(screen.planned * 100)]);
-  assert.strictEqual(euros(s.budget.left), 25000 - 9219, 'dépensé sur prévu, comme l\'écran');
+  assert.deepStrictEqual([euros(s.income), euros(s.budget.planned), euros(s.budget.spent), s.budget.left], [6000, 25000, Math.round(screen.budget.spent * 100), undefined]);
+  assert.notStrictEqual(screen.budget.spent, screen.spent, 'l\'essai a des dépenses sans budget');
   assert.strictEqual(euros(s.compared.total_before), Math.round(screen.before.spent * 100));
   assert.strictEqual(euros(s.compared.until_today), Math.round(screen.before.here * 100));
   assert.match(unframe(s.shops), /^Courses Milou : 38,15 € \(1 fois\)\nResto Chez Ada : 24,05 €/);
@@ -132,22 +133,44 @@ function words() {
   assert.match(s.say.join(' '), /3 paiements de la banque \(85,92 €\) ne sont pas encore dans les dépenses/);
   const milou = await ask({ about: 'find', query: 'milou' });
   assert.deepStrictEqual([euros(milou.total), milou.count, milou.last, unframe(milou.lines).split('\n').length], [3815, 1, `${inMonth(month, 1).split('-').reverse().join('/')}, 38,15 €`, 1]);
-  // « Préparer le mois » : ce qu'il reste, comme la colonne de l'écran ; pas préparé, rien n'est dit
-  assert.strictEqual(s.left_to_spend, undefined);
+  // un seul « reste », celui de l'écran, mot pour mot : ses budgets d'abord, puis « Préparer le mois » une fois rempli
+  const shown = async (mo = month) => {
+    const html = planHtml(await get('/api/money/plan?month=' + mo), false, (await get('/api/money/month?month=' + mo)).budget);
+    const all = [...html.matchAll(/<b class="c-num">(.*?)<\/b>/g)].map((x) => x[1]);
+    assert(all.length <= 1, 'un seul reste à l\'écran');
+    return { amount: all[0], html };
+  };
+  assert.strictEqual(s.left_to_spend.month, (await shown()).amount);
+  assert.strictEqual(euros(s.left_to_spend.month), 25000 - Math.round(screen.budget.spent * 100), 'les seules catégories avec un budget');
+  assert.match(s.left_to_spend.note, /budgets/);
+  app.db.today = ymd(new Date());
   const plan = await post('/api/money/plan', { month, base: (await get('/api/money/plan?month=' + month)).rev, income: 500, savings: 50, charges: [] });
   assert.strictEqual(plan.status, 200, plan.error);
   app.db.seen.length = 0; // ce réglage est de l'utilisateur
-  const left = (await get('/api/money/plan?month=' + month)).remaining;
   const ready = await ask({ about: 'spent', month });
-  const same = (said, v) => assert.strictEqual(said && euros(said), v ? Math.round(v.left * 100) : undefined);
-  same(ready.left_to_spend.month, left.month);
-  same(ready.left_to_spend.week, left.week || null);
-  same(ready.left_to_spend.today, left.day || null);
+  const now = await shown();
+  assert.deepStrictEqual([ready.left_to_spend.month, ready.budget.left], [now.amount, undefined], '« Préparer le mois » rempli : le sien seul');
+  assert.notStrictEqual(now.amount, s.left_to_spend.month);
+  assert.match(ready.left_to_spend.note, /Préparer le mois/);
+  assert(now.html.includes(`Cette semaine ${ready.left_to_spend.week}, aujourd&#39;hui ${ready.left_to_spend.today}`));
+  // la même chose dépassé, et quand le reste ne se lit pas : pas de chiffre, et c'est dit
+  const spentBig = app.db.expenses.push(spend('gros', 'Gros achat', 900, inMonth(month, 1), 'Loisirs'));
+  srv.spending.cache = null;
+  const over = await ask({ about: 'spent', month });
+  assert.deepStrictEqual([over.left_to_spend.over, over.left_to_spend.month], [(await shown()).amount, undefined]);
+  assert.match((await shown()).html, /de plus que prévu/);
+  app.db.expenses.splice(spentBig - 1, 1);
+  srv.spending.cache = null;
+  const { plan: readPlan } = srv.money;
+  srv.money.plan = async () => { throw new Error('en panne'); };
+  const blind = await ask({ about: 'spent', month });
+  assert.deepStrictEqual([blind.left_to_spend, /n'a pas pu être lu/.test(blind.say.join(' '))], [undefined, true]);
+  srv.money.plan = readPlan;
   // un mois fini, une catégorie, une période, deux mois
   const past = await ask({ about: 'spent', month: lastMonth });
   assert.strictEqual(euros(past.total), Math.round((await get('/api/money/month?month=' + lastMonth)).spent * 100));
   const cat = await ask({ about: 'spent', month, category: 'loisir' });
-  assert.deepStrictEqual([cat.category, euros(cat.total), euros(cat.budget.left), cat.link.go.cat], ['Loisirs', 2999, 2001, 'Loisirs']);
+  assert.deepStrictEqual([cat.category, euros(cat.total), euros(cat.budget.left), cat.link.go.cat], ['Loisirs', 999, 4001, 'Loisirs']);
   assert.strictEqual(euros((await ask({ about: 'spent', from: inMonth(lastMonth, 28), to: inMonth(lastMonth, 28) })).total), 190);
   assert.strictEqual(euros((await ask({ about: 'spent', from: lastMonth, to: month })).total), euros(s.total) + euros(past.total));
   const resto = await ask({ about: 'find', category: 'restos' });

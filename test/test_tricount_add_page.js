@@ -84,7 +84,10 @@ const three = (total, a, b, c) => ({ amount: eur(`-${total}`), membership_owned:
         if (shots) { fs.mkdirSync(shots, { recursive: true }); await page.waitForTimeout(300); await page.screenshot({ path: path.join(shots, `tricount-${who}-${theme === 'dark' ? 'sombre' : 'clair'}-${name}.png`) }); }
         const wide = await page.evaluate((s) => [...document.querySelectorAll(`${s} *, .ta-due *`)].filter((x) => x.offsetParent && x.getBoundingClientRect().right > innerWidth + 1).map((x) => x.className || x.tagName), phone ? '#triBox' : '#triAddModal');
         assert.deepStrictEqual(wide, [], 'déborde : ' + name);
+        await m.touch(name);
       },
+      // au doigt : 44 px au moins, partout où ces boutons vont
+      touch: async (name) => { if (phone) assert.deepStrictEqual(await page.evaluate(() => [...document.querySelectorAll('#triBox button, .ta-due button, .ta-due summary, .ta-in button, [data-tri-add]')].filter((x) => x.getClientRects().length && x.getBoundingClientRect().height < 43.5).map((x) => x.textContent)), [], 'trop petit : ' + name); },
       form: () => box.locator('.ta-form').waitFor(),
       go: () => box.locator('[type=submit]'),
       close: () => ctx.close(),
@@ -128,6 +131,7 @@ const three = (total, a, b, c) => ({ amount: eur(`-${total}`), membership_owned:
     const row = m.page.locator('[data-k="b:bar"]').first();
     await row.click();
     const btn = m.page.locator('[data-tri-add="bank:bar"]:visible');
+    await m.touch('la fiche de la banque');
     await btn.click();
     await m.form();
     assert.strictEqual(await m.box.locator('[name=desc]').inputValue(), 'Le Comptoir');
