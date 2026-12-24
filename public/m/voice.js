@@ -39,7 +39,7 @@ async function hearBack(audio, { at, who }) { // at : son âge ne repart pas de 
 }
 // ---------- qui écoute, sur un iPhone : Apple (essayée d'abord : elle comprend très bien) ou l'oreille de Cortex ----------
 const APPLE = Boolean(window.webkitSpeechRecognition) && (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
-const EAR_WHY = { apple: 'Apple te comprend très bien ; ta voix peut passer par ses serveurs. Si elle n\'entend plus, Cortex prend la suite.', cortex: 'Ta voix reste entre ton téléphone et ton serveur : rien ne va chez Apple.' };
+const EAR_WHY = { apple: 'L\'écoute de ton iPhone, celle d\'Apple : ta voix peut passer par ses serveurs. Si elle n\'entend plus, Cortex prend la suite.', cortex: 'Ta voix reste entre ton téléphone et ton serveur : rien ne va chez Apple.' };
 const earChoice = () => (APPLE ? (store.get('cortexEar') === 'cortex' ? 'cortex' : 'apple') : '');
 function earKept(v) {
   if (v) store.set('cortexEarTried', JSON.stringify(v));

@@ -22,11 +22,11 @@ Temps : une phrase de 5 secondes, deux fils, sur un PC de bureau (modèle seul, 
 | Whisper `small`, beam 1 | 35,6 % (20 %) | 12,6 % (20 %) | 3,2 s | 4,6 s (mesuré avant) |
 | Whisper `small`, beam 5 | 33,2 % (20 %) | 10,7 % (20 %) | 3,9 s | environ 6 s |
 | Whisper `medium`, beam 1 | 28,7 % (32 %) | | 8,4 s | environ 12 s |
-| Whisper `medium`, beam 5 | en cours | | 11,3 s | environ 17 s |
+| Whisper `medium`, beam 5 | 28,7 % (36 %) | | 11,3 s | environ 17 s |
 | Whisper `large-v3-turbo`, beam 1 | 27,2 % (36 %) | | 11,4 s | environ 17 s |
 | Whisper `large-v3-turbo`, beam 5 | 26,9 % (40 %) | | 13,7 s | environ 20 s |
 | Whisper distillé français, beam 1 | 28,1 % (36 %) | | 12,1 s | environ 18 s |
-| Whisper distillé français, beam 5 | en cours | | | |
+| Whisper distillé français, beam 5 | 27,5 % (36 %) | | | |
 
 Sur 50 enregistrements : Parakeet 17,8 % au téléphone, 6,2 % en lecture, 10,1 % en lecture avec un bruit de route simulé ;
 `base` 38,6 %, 29,4 % et 54,4 %. L'écart reste le même : deux fois moins de mots faux au téléphone, cinq fois moins en voiture.
