@@ -25,6 +25,21 @@ assert.strictEqual(store.history('mabcdef2', { maxTurns: 3 }).map((t) => t.q).jo
 assert.strictEqual(store.history('mabcdef2', { maxTurns: 50, maxChars: 50 }).length, 2, 'the newest within the size');
 store.record('cabcdef3', { q: 'Arrêtée', a: '', stopped: true });
 assert.deepStrictEqual(store.history('cabcdef3'), [], 'an answer without text is not given back');
+// a hidden turn (the user's money): « Mail envoyé à Paul » added to it stays in memory, and does not change what may go back
+{
+  const money = new Chats(path.join(scratch, 'chats-money'));
+  const file = () => fs.readFileSync(path.join(scratch, 'chats-money', 'chats', 'cmoney001.json'), 'utf8');
+  money.record('cmoney001', { q: 'Combien ?', a: 'Tu as payé 12,34 €.' }, { hidden: true, clear: false });
+  money.add('cmoney001', 'Mail envoyé à Paul');
+  assert.match(money.get('cmoney001').turns[0].a, /12,34 €[^]*Mail envoyé à Paul$/);
+  assert.deepStrictEqual(money.history('cmoney001', { money: false }), [], 'switched off: still not given back');
+  money.record('cmoney001', { q: 'Écris à Paul', a: 'Le mail est prêt.' }, { hidden: true, clear: true });
+  money.add('cmoney001', 'Mail envoyé à Paul');
+  assert.deepStrictEqual(money.history('cmoney001', { money: false }).map((t) => [t.q, /Mail envoyé à Paul$/.test(t.a)]), [['Écris à Paul', true]], 'the turn without money, and its line');
+  assert.strictEqual(money.history('cmoney001').length, 2);
+  assert(!('clear' in money.get('cmoney001').turns[1]), 'not for the page');
+  assert(!/12,34|Mail envoy|prêt/.test(file()), 'nothing of it on the disk: ' + file());
+}
 // « Réessayer »: the failed (or cut) answer to the same question is replaced, never one that worked
 const retry = new Chats(fs.mkdtempSync(path.join(scratch, 'chats-retry-')));
 retry.record('cretry01', { q: 'Q', a: 'Début', error: 'Claude est surchargé' });

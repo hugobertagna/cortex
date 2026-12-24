@@ -9,31 +9,13 @@ const [repo] = require('./env').args;
 const read = (f) => fs.readFileSync(path.join(repo, f), 'utf8');
 const A = require(repo + '/lib/actions.js');
 
-// ---------- « envoie-le » : seuls ses mots comptent, une négation l'emporte ----------
-for (const t of ["Tu peux envoyer le mail au pire c'est un test", 'Envoie un mail à Paul pour lui dire bonjour', 'envoie-le', 'Vas-y envoie', "Tu peux l'envoyer à Lionel ?", 'Expédie-le'])
-  assert.strictEqual(A.sendAsked(t), true, t);
-for (const t of ['Prépare un mail pour Lionel', "Ne l'envoie pas encore", "Prépare-le sans l'envoyer", "Mets-le en brouillon, ne l'envoie pas", "Ne pas l'envoyer", "N'envoie rien", 'Pas encore envoyer', '', null])
-  assert.strictEqual(A.sendAsked(t), false, String(t));
-const mail = { type: 'mail', canSend: true, blocked: null, unknown: [] };
-assert.strictEqual(A.autoSendable(mail, 'envoie-le'), true);
-assert.strictEqual(A.autoSendable(mail, 'prépare-le'), false, 'pas demandé : la carte attend');
-assert.strictEqual(A.autoSendable({ ...mail, unknown: ['x@y.fr'] }, 'envoie-le'), false, 'jamais vers une adresse inconnue');
-assert.strictEqual(A.autoSendable({ ...mail, canSend: false }, 'envoie-le'), false, 'une boîte qui ne peut pas envoyer');
-assert.strictEqual(A.autoSendable({ ...mail, blocked: 'non' }, 'envoie-le'), false);
-assert.strictEqual(A.autoSendable({ ...mail, type: 'event_delete' }, 'envoie-le'), false, 'seulement un mail');
-assert.ok(A.AUTO_SEND_MS >= 5000, 'le temps d\'annuler');
-// la question en cours, par conversation, oubliée au bout de 10 minutes
-const store = new A.Actions();
-store.noteAsked('c1', 'envoie-le');
-assert.strictEqual(store.askedText('c1'), 'envoie-le');
-assert.strictEqual(store.askedText('c2'), '');
-assert.strictEqual(store.askedText('c1', Date.now() + 11 * 60e3), '');
+// l'envoi direct d'un mail : ses phrases sont dans test_send_asked
+assert.ok(A.LIMITS.autoSend >= 5000, 'le temps d\'annuler');
 // la route : la carte part seule après le délai, « Annuler l'envoi » l'arrête, un clic de l'utilisateur prend la main
 const routes = read('lib/routes/actions.js');
-assert.ok(/autoSendable\(a, actions\.askedText\(chat\)\)/.test(routes), 'décidé par la question de l\'utilisateur');
 assert.ok(/'\/api\/actions\/cancel-send'/.test(routes) && /a\.autoAt = null/.test(routes));
 assert.ok(/if \(!a \|\| !a\.autoAt \|\| a\.busy\) return;/.test(routes), 'une carte annulée ou partie ne repart pas');
-assert.ok(/actions\?\.noteAsked\(id, text\)/.test(read('lib/routes/ai.js')), 'la question notée à chaque message');
+assert.ok(/noteAsked\(id, text, \{ said: said === true,/.test(read('lib/routes/ai.js')), 'seulement ce qu\'il a tapé ou dit');
 for (const [f, button] of [['public/m/chat.js', 'data-act="cancel-auto"'], ['public/pending-view.js', 'data-pv="hold"']]) assert.ok(read(f).includes(button) && read(f).includes("'/api/actions/cancel-send'"), f);
 
 // ---------- l'écoute du mode vocal : micro ouvert, fin de phrase au silence, envoi à /api/stt ----------
