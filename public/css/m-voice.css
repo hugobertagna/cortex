@@ -26,6 +26,9 @@
 .vsay { flex: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 14px; } .vsay[hidden] { display: none; } .vsay .ans-acts { justify-content: center; } .vsay .c-b { min-height: 48px; padding: 0 16px; border: 0; border-radius: var(--r-card); background: var(--on-ink); color: var(--ink); font-size: 15.5px; font-weight: 600; }
 .vfoot { flex: none; display: flex; gap: 8px; justify-content: center; padding: 14px 12px 20px; }
 @media (max-height: 640px) { .vyou { min-height: 48px; margin-top: 4px; } .vorb { width: 150px; height: 150px; margin: 14px 0 10px; } .vorb svg { width: 104px; height: 104px; } }
+/* « Corriger » et « Répéter » prennent leur place sur l'étoile : rien ne descend sous les boutons du bas */
+@media (orientation: portrait) { .vrow:not([hidden]) ~ .vorb { width: 136px; height: 136px; margin: 12px 0 8px; } .vrow:not([hidden]) ~ .vorb svg { width: 94px; height: 94px; } }
+@media (orientation: portrait) and (max-height: 640px) { .vrow:not([hidden]) ~ .vorb { width: 96px; height: 96px; margin: 8px 0 6px; } .vrow:not([hidden]) ~ .vorb svg { width: 66px; height: 66px; } }
 /* couché : l'étoile à gauche, les mots à droite ; rien ne passe sous les boutons */
 @media (max-height: 480px) and (orientation: landscape) {
   .vmid { display: grid; grid-template: "orb you" auto "orb names" auto "orb fix" auto "orb state" auto "orb bot" minmax(0, 1fr) "orb say" auto "orb cards" auto / 200px minmax(0, 1fr); column-gap: 24px; justify-items: start; text-align: left; }
