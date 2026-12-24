@@ -175,6 +175,53 @@ assert.deepStrictEqual([
     assert.deepStrictEqual([count(t + '\r'), count(t + 'bis'), r.actions.map((a) => a.current.title)], [0, 1, [t + 'bis']]);
     assert.match(r.text, /^Supprimé/); assert.strictEqual((await post('/api/actions/undo', { id: r.done[0].id })).status, 200); assert.strictEqual(count(t + '\r'), 1);
   });
+  await scene('réservé : dans l\'agenda tout seul, une phrase, sans carte ; puis « annule tout »', async (c, s, t) => {
+    await ask(c, 'réserve-moi une coupe', [web(BOOK(s)), 'Voilà.']);
+    const name = `Coupe chez Salon ${n}`; const ev = { type: 'event', title: t, start: s.when };
+    let r = await ask(c, 'je valide', [web(DONE(s, { outcome: 'booked' })), act(ev), 'Réservé !']);
+    assert.deepStrictEqual([count(name), count(t), r.actions.length, r.done.length], [1, 0, 0, 1], r.text);
+    assert.match(r.text, /^C'est réservé, et dans ton agenda\./);
+    r = await ask(c, 'OK c\'est tout bon ben ajoute à mon calendrier et puis nickel', [act(ev), 'Ok.']);
+    assert.deepStrictEqual([r.text, count(name), count(t), r.actions.length], ['Déjà dans ton agenda.', 1, 0, 0]);
+    r = await ask(c, 'annule tout', [web(CANCEL(s)), web(DONE(s)), 'Ok.']);
+    assert.deepStrictEqual([r.text, count(name)], ["C'est annulé, sur Planity et dans ton agenda.", 0]);
+  });
+  await scene('réservé, et l\'agenda l\'avait déjà : dit, jamais demandé', async (c, s, t) => {
+    await ask('cavant' + n, `ajoute ${t} le ${new Date(s.when).getDate()} à 10h`, [act({ type: 'event', title: t, start: s.when }), 'Ok.']); await idOf(t);
+    await ask(c, 'réserve-moi une coupe', [web(BOOK(s)), 'Voilà.']);
+    const r = await ask(c, 'je valide', [web(DONE(s, { outcome: 'booked' })), 'Ok.']);
+    assert.deepStrictEqual([r.text, count(`Coupe chez Salon ${n}`), r.actions.length], ["C'est réservé, déjà dans ton agenda.", 0, 0]);
+  });
+  await scene('le mail du site avant ou après : jamais deux fois le rendez-vous', async (c, s) => {
+    const { findSame } = require(repo + '/lib/mail-actions'); const later = (w) => new Date(Date.parse(w) + 30 * 60e3).toISOString();
+    const mail = `Rendez-vous Planity ${n}`;
+    await srv.accounts.eventWrite('ic', 'create', { ev: { title: mail, start: s.when, end: later(s.when), place: '', notes: '' } });
+    await ask(c, 'réserve-moi une coupe', [web(BOOK({ ...s, site: 'Planity · Studio Exemple' })), 'Voilà.']);
+    await idle(); for (const [k, x] of srv.vault.items) if (x.kind === 'event' && x.event.summary === mail) srv.vault.items.delete(k); // écrit à l'instant : Cortex ne l'a pas encore relu
+    let r = await ask(c, 'je valide', [web(DONE(s, { outcome: 'booked' })), 'Ok.']);
+    assert.deepStrictEqual([r.text, count('Coupe chez Studio Exemple'), r.actions.length], ["C'est réservé, déjà dans ton agenda.", 0, 0]);
+    const s2 = { ...s, when: iso(2 + n, 16), site: 'Planity · Institut Exemple' };
+    await ask(c + 'b', 'réserve-moi un soin', [web(BOOK({ ...s2, what: 'Soin' })), 'Voilà.']);
+    r = await ask(c + 'b', 'je valide', [web(DONE(s2, { outcome: 'booked' })), web(DONE(s2, { outcome: 'booked' })), 'Ok.']);
+    assert.strictEqual(count('SUMMARY:Soin chez Institut Exemple'), 1, r.text); await idOf('Soin chez Institut Exemple');
+    const events = [...srv.vault.items.values()].filter((i) => i.kind === 'event').map((i) => i.event);
+    assert.ok(findSame({ title: 'Votre rendez-vous', place: 'Institut Exemple, 1 rue Exemple', start: s2.when, end: later(s2.when) }, events).same, 'le mail lu après');
+  });
+  await scene('le site refuse, ou personne n\'a validé : rien dans l\'agenda', async (c, s) => {
+    await ask(c, 'réserve-moi une coupe', [web(BOOK(s)), web(DONE(s, { outcome: 'booked' })), 'Voilà.']);
+    assert.strictEqual(count(`Coupe chez Salon ${n}`), 0);
+    const r = await ask(c, 'je valide', [web(DONE(s, { outcome: 'failed', reason: 'créneau pris' })), web(DONE(s, { outcome: 'booked' })), 'Ok.']);
+    assert.strictEqual(count(`Coupe chez Salon ${n}`), 0); assert.match(r.text, /^Pas réservé sur Planity : créneau pris\./);
+  });
+  await scene('« c\'est valide » vaut pour toutes les cartes dites ensemble', async (c, s, t) => {
+    for (const x of ['un', 'deux']) await ask('cavant' + n, `ajoute ${t}${x} le ${new Date(s.when).getDate()} à ${x === 'un' ? 10 : 15}h`, [act({ type: 'event', title: t + x, start: iso(2 + n, x === 'un' ? 10 : 15) }), 'Ok.']);
+    const ids = [await idOf(t + 'un'), await idOf(t + 'deux')];
+    const V = { context: { voice: true } };
+    let r = await ask(c, `supprime ${t}un et ${t}deux`, [ids.flatMap((id) => act({ type: 'event_delete', event: id })), 'Voilà.'], V);
+    assert.strictEqual(r.actions.length, 2, r.text);
+    r = await ask(c, 'C\'est valide', ['Ok.'], V);
+    assert.deepStrictEqual([r.actions.length, count(t)], [0, 0], r.text);
+  });
   await scene('une carte déjà réglée s\'en va au message suivant', async (c, s, t) => {
     await ask(c, `ajoute ${t} le ${new Date(s.when).getDate()} à 10h`, [act({ type: 'event', title: t, start: s.when }), 'Ok.']); await idOf(t); await new Promise((r) => { setTimeout(r, 600); }); // l'agenda relu par les cartes
     await ask(c, 'autre chose ?', [act({ type: 'event', title: t, start: s.when }), 'Voilà.']);

@@ -345,7 +345,7 @@ function cardHtml(a, edit = false) {
   // le navigateur du serveur : une réservation à valider, un site où te connecter toi-même
   if (a.type === 'web_booking' || a.type === 'web_cancel') {
     const off = a.type === 'web_cancel';
-    return `${open}<div class="k">${off ? 'Annuler la réservation' : 'Réservation'}, ${esc(a.site)}</div><b>${esc(a.what)}</b> ${esc(when(a.when))}${a.details ? `<div style="white-space:pre-wrap;margin-top:4px">${esc(a.details)}</div>` : ''}${a.fee ? `<div class="warn">Frais d'annulation : ${esc(String(a.fee).replace('.', ','))} €</div>` : ''}${a.event ? `<div>« ${esc(a.event.title)} » s'en va aussi de ton agenda.</div>` : ''}
+    return `${open}<div class="k">${off ? 'Annuler la réservation' : 'Réservation'}, ${esc(a.site)}</div><b>${esc(a.what)}</b> ${esc(when(a.when))}${a.details ? `<div style="white-space:pre-wrap;margin-top:4px">${esc(a.details)}</div>` : ''}${a.fee ? `<div class="warn">Frais d'annulation : ${esc(String(a.fee).replace('.', ','))} €</div>` : ''}${a.event ? `<div>« ${esc(a.event.title)} » s'en va aussi de ton agenda.</div>` : ''}${off ? '' : '<div>Confirmée, elle ira aussi dans ton agenda.</div>'}
       <div class="row"><button data-act="web" class="${off ? 'danger' : 'go'}">${off ? 'Oui, annule' : 'Oui, réserve'}</button>${a.url ? `<a href="${esc(a.url)}" target="_blank" rel="noopener noreferrer">Voir la page</a>` : ''}${ignore}</div></div>`;
   }
   if (a.type === 'site_login') {

@@ -181,6 +181,10 @@ const paul = 'paul@exemple.fr';
     assert.match(JSON.stringify(M.requests[0].messages.at(-1)), /a validé la réservation : Coupe/);
     c = chatId(); await door(c, { type: 'web_booking', site: 'train.example', what: 'Billet', when: iso(3, 10), details: 'Total 24 €' });
     r = await ask(c, 'je valide'); assert.deepStrictEqual([r.actions.length, r.calls], [1, 0]); assert.match(r.text, /pa[iy]/i);
+    c = chatId(); await door(c, { type: 'web_booking', site: 'coiffeur.example', what: 'Coupe', when: iso(3, 10), details: 'Payé sur place mais frais d\'annulation 10 €' });
+    r = await ask(c, 'je valide'); assert.deepStrictEqual([r.actions.length, r.calls], [1, 0]); assert.doesNotMatch(r.text, /10 €/);
+    c = chatId(); await door(c, { type: 'web_booking', site: 'coiffeur.example', what: 'Coupe', when: iso(3, 10), details: '21 €, payé au salon' });
+    r = await ask(c, 'je valide', ['Réservé.']); assert.deepStrictEqual([r.actions.length, r.calls > 0], [0, true]);
   });
 
   await scene('à la voix : Cortex lit la carte, puis « ok »', async () => {
