@@ -51,6 +51,30 @@ const iso = (n, h, m) => day(n, h, m).toISOString();
       };
       await v.fresh(p);
 
+      // ---------- « ok » is worth the click on the card he sees; never on one he is changing ----------
+      await ask('tu proposes quoi pour bouger ?', [act({ type: 'event', title: 'Escalade', start: iso(6, 10) }), 'Je te propose ça.']);
+      await p.waitForSelector(v.card); await idle();
+      await shot('accord-carte');
+      if (name === 'pc') await p.locator(`${v.card} ${v.more}`).first().click().catch(() => {});
+      await ask('ok je valide', []); await idle();
+      await p.waitForSelector(`${v.strip} [data-dr="undo"]`);
+      assert.match(await last(), /^Ajouté : Escalade, .* à 10 h, iCloud/, at);
+      assert.deepStrictEqual([await p.locator(v.card).count(), count(/Escalade/), await buttons()], [0, 1, ['Annuler', 'Modifier']], at);
+      await shot('accord-fait');
+      // a card he is changing: his words are only on this screen
+      await ask('tu proposes quoi d\'autre ?', [act({ type: 'note', title: 'Bagages', body: '- pull' }), 'Je te propose ça.']);
+      await p.waitForSelector(v.card); await idle();
+      await p.locator(`${v.card} ${v.more}`).first().click(); await p.locator(`${v.card} :is([data-pv="edit"], [data-act="edit"])`).first().click().catch(() => {});
+      await p.locator(`${v.card} :is([name="title"], [data-f="title"])`).first().fill('Bagages de Léa');
+      await ask('ok', []); await idle();
+      assert.match(await last(), /Tu es en train de modifier cette carte[\s\S]*touche son bouton/, at); assert.ok(![...srv.vault.notes.keys()].includes('Bagages'), at);
+      await v.fresh(p);
+
+      await ask('tu proposes quoi pour bouger ?', [act({ type: 'event', title: 'Escalade', start: iso(9, 10) }), 'Je te propose ça.']);
+      await p.waitForSelector(v.card); await idle(); await ask('vas-y', []); await p.waitForSelector(`${v.strip} [data-dr="undo"]`); await idle();
+      await p.click(`${v.strip} [data-dr="undo"]`); await p.waitForFunction((s) => /Annulé : Escalade/.test(document.querySelector(s)?.innerText || ''), v.strip);
+      await v.fresh(p);
+
       // ---------- the question, touched ----------
       await ask("demain j'ai repas de noël chez X, ajoute-le à mon calendrier", [act({ type: 'event', title: 'Repas de Noël chez X', start: iso(1, 12) }), "Je te demande l'heure."]);
       await p.waitForSelector(`${v.strip} [data-dr-say]`); await idle();
