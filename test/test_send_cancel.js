@@ -119,8 +119,9 @@ const until = async (ok, what) => { for (let i = 0; i < 600; i++) { if (await ok
     await until(() => sent('Dossier-tard') === 1, 'le serveur de mail a reçu le mail');
     assert.strictEqual((await post('/api/actions/cancel-send', { id: late.id })).status, 409, 'trop tard, et il le dit');
     // un clic, puis le minuteur encore : refusés tout de suite, ou un second mail arrive au serveur et l'essai le voit
-    const click = post('/api/actions/send', { id: late.id });
-    await Promise.race([click, until(() => sent('Dossier-tard') > 1, 'un refus ou un second mail')]);
+    let answered = false;
+    const click = post('/api/actions/send', { id: late.id }).finally(() => { answered = true; });
+    await until(() => answered || sent('Dossier-tard') > 1, 'un refus ou un second mail');
     const again = late.ring();
     free(); await Promise.all([leaving, again]); box.mode = 'ok';
     assert.strictEqual((await click).status, 409, 'un clic pendant l\'envoi est refusé');
