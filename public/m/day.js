@@ -353,7 +353,7 @@ day.addEventListener('click', async (e) => {
 // opens it in the view Notes; the phone never creates the note of another day (it writes one line in today's)
 const monthBox = $('#monthBox');
 const monthIn = $('#monthIn');
-const monthView = { month: null, days: null };
+const monthView = { month: null, days: null, point: '' };
 function monthHtml() {
   const C = window.CortexCal;
   const m = monthView.month;
@@ -363,12 +363,13 @@ function monthHtml() {
       : `<p class="dnote">${monthView.error ? esc(monthView.error) : 'Chargement…'}</p>`)
     + '<p class="dmlegend"><i class="nd"></i>note du jour <i class="hw"></i>devoir <i class="ex"></i>contrôle <i class="off"></i>férié, vacances</p></div>';
 }
-const drawMonth = () => { monthIn.innerHTML = monthHtml() + `<div class="band">${WEEKLY}</div>`; };
+const drawMonth = () => { monthIn.innerHTML = monthHtml() + `<div class="band">${monthView.point}${WEEKLY}</div>`; };
 function monthOpen() {
   monthView.month = monthView.month || window.CortexCal.monthOf(new Date());
   drawMonth();
   openPanel('month', monthBox, monthClose);
   loadMonth();
+  pointLoad(weekShown()).then((html) => { if (html !== monthView.point) { monthView.point = html; drawMonth(); } });
 }
 function monthClose() { closePanel('month', monthBox); }
 $('#monthBtn').addEventListener('click', monthOpen);
@@ -387,9 +388,9 @@ async function loadMonth() {
   drawMonth();
 }
 // the week that ends (Monday morning: the one before), on a card of this conversation: read here, saved by its button
+function weekShown() { const n = new Date(); return T.ymd(T.addDays(n, n.getDay() === 1 && n.getHours() < 12 ? -7 : 0)); }
 async function showWeekly(btn) {
-  const n = new Date();
-  const week = T.ymd(T.addDays(n, n.getDay() === 1 && n.getHours() < 12 ? -7 : 0));
+  const week = weekShown();
   btn.disabled = true;
   try {
     const r = await post('/api/weekly/card', { week, chat: state.chatId });
