@@ -292,6 +292,20 @@ function words() {
   assert.deepStrictEqual([owed.owed_to_user, owed.user_owes], ['12,50 €', '3,00 €']);
   assert.strictEqual(unframe(owed.lines), 'Week-end de Zoé · Zoé · lui doit 12,50 €\nWeek-end de Zoé · Paul · il doit 3,00 €');
   assert.match(owed.say.join(' '), /question attend/);
+  assert.doesNotMatch(owed.say.join(' '), /quand il remboursera/);
+  // « ma part compte quand je rembourse » : ce qu'il doit n'est pas dans ses dépenses, et c'est dit, avec ou sans total
+  let waits = { owe: 17.5, rows: [{ name: 'Pizza du port', date: inMonth(month, 1), amount: 6 }] };
+  const late = new MoneyAnswer({ money: srv.money, bankBox: srv.bankBox, groups, settings: () => ({ assistantMoney: true }), setSetting() {}, waiting: () => waits });
+  late.begin('c2', 'combien j\'ai dépensé ?');
+  assert.match((await late.read('c2', { about: 'owed' })).say.join(' '), /quand il remboursera/);
+  const sum = await late.read('c2', { about: 'spent' });
+  assert.strictEqual(sum.owed_to_friends_not_counted_yet, '17,50 €');
+  assert.match(sum.say.join(' '), /doit encore 17,50 € à des amis.*pas dans le total/);
+  const pizza = await late.read('c2', { about: 'find', query: 'pizza' });
+  assert.match(pizza.say.join(' '), /1 achat payé par un ami y ressemble \(sa part : 6,00 €\)/);
+  assert.strictEqual((await late.read('c2', { about: 'spent', month: lastMonth })).owed_to_friends_not_counted_yet, undefined, 'un mois fini ne le redit pas');
+  waits = null; // « tout de suite »
+  assert.strictEqual((await late.read('c2', { about: 'spent' })).owed_to_friends_not_counted_yet, undefined);
 
   srv.close();
   srv.server.closeAllConnections?.();

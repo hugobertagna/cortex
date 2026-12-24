@@ -216,9 +216,15 @@ function budget() {
   const gt = group({ lists: { T1: { all: true, keys: [] } } });
   v = compute(gt, { lists: [t], expenses: [spend('P', 'Port', 100, '2026-07-01', { myShare: 20, note: `réf. cortex ${typedRef(idOf('T1:a'))}` })] });
   eq([v.budget.counted, v.budget.left, v.budget.todo.map((x) => [x.key, x.part, x.owed])], [2000, 1000, [['t:T1:b', 1000, 'Ana']]]);
-  // « compter ma part quand je rembourse » : rien à ajouter pour ce qu'Ana a payé, et c'est dit
+  // « ma part compte quand je rembourse » : rien à ajouter pour ce qu'Ana a payé, et c'est dit
   v = compute(...((g, w) => [g, { ...w, later: true }])(gt, { lists: [t], expenses: [spend('P', 'Port', 100, '2026-07-01', { myShare: 20, note: `réf. cortex ${typedRef(idOf('T1:a'))}` })] }));
   eq([v.budget.counted, v.budget.left, v.budget.later, v.budget.todo], [2000, 0, 1000, []]);
+  // il a rendu à Ana, et ajouté son virement : c'est sa part, plus rien n'attend ; notée aussi pour elle-même, elle est de trop
+  const repaid = { ...t, entries: [...t.entries, { ...t.entries.find((e) => e.key === 'T1:b'), key: 'T1:z', kind: 'refund', desc: 'Remboursement', amount: 10, payer: 'moi', shares: { a: 10 }, date: '2026-07-20', coherent: false }] };
+  const both = [spend('P', 'Port', 100, '2026-07-01', { myShare: 20, note: `réf. cortex ${typedRef(idOf('T1:a'))}` }), spend('V', 'Virement à Ana', 10, '2026-07-21')];
+  const after = (expenses, tri = {}) => compute({ ...gt, links: { 'b:v': { back: 'p0' } } }, { lists: [repaid], later: true, bank: 'ok', ops: [op('v', 'VIREMENT A ANA', -10, '2026-07-21')], marks: { v: { status: 'sent', id: 'V' } }, tri, expenses }).budget;
+  eq([after(both)].map((b) => [b.counted, b.left, b.later, b.alerts.map((a) => a.kind)]), [[3000, 0, 0, []]]);
+  eq(after([...both, spend('X', 'Essence', 10, '2026-07-02')], { 'T1:b': { status: 'sent', remoteId: 'X' } }).alerts.map((a) => [a.kind, a.amount]), [['over', 1000]]);
   // l'acompte et le solde du tricount, l'un envoyé à la part de tout le projet : l'autre n'ajoute rien
   v = compute(gt, { lists: [t], tri: { 'T1:a': { status: 'sent', remoteId: 'P' } }, expenses: [spend('P', 'Port', 100, '2026-07-01', { myShare: 30 })] });
   eq([v.budget.left, v.budget.todo.length], [0, 0]);

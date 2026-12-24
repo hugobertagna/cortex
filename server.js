@@ -347,10 +347,10 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   bankBox.hintFor = (op) => groups.hintFor(op); // the card of an operation: its group, and the part to count
   bankBox.joinGroup = async (id, op, how) => { const did = await groups.accept(id, op, how); if (did) broadcast({ type: 'groups' }); if (did && how) broadcast({ type: 'tricount' }); return did; };
   bankBox.leaveGroup = async (op, did) => { await groups.release(op, did); broadcast({ type: 'groups' }); broadcast({ type: 'tricount' }); };
-  tricountCards.seenRefunds = () => groups.refundsSeen();
+  tricountCards.unseenBacks = () => groups.unseenBacks(); // his refunds whose money shows nowhere
   tricountCards.paidParts = () => groups.paidParts(); // his shares that a transfer already settled
   // what the assistant may read of all this, when the user switched it on: a question, an answer (lib/money-answer.js)
-  const moneyAnswer = new MoneyAnswer({ money, bankBox, groups, settings: () => accounts.settings(), setSetting: (k, v) => accounts._setSetting(k, v), onRead: (chat) => aiClaude.hideSession(chat), stillDue: (ref) => spendLots.stillDue(ref) });
+  const moneyAnswer = new MoneyAnswer({ money, bankBox, groups, settings: () => accounts.settings(), setSetting: (k, v) => accounts._setSetting(k, v), onRead: (chat) => aiClaude.hideSession(chat), stillDue: (ref) => spendLots.stillDue(ref), waiting: () => tricountCards.waiting() });
   vault.assistantMoney = (chat, a) => moneyAnswer.read(chat, a);
   aiClaude.sweepSessions(); // a stop of Cortex in the middle of such an answer
   // the subscriptions found in the debits, watched (lib/subscriptions.js); only reads the bank and Mes Dépenses

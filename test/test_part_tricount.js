@@ -31,7 +31,7 @@ const line = (uuid, desc, amount, date, shares, o = {}) => ({ uuid, desc, amount
 const REFUNDS = { id: 'rr', name: 'Remboursements reçus', icon: '', color: '#888', budget: null };
 
 let n = 0;
-async function world({ ops, entries = [], expenses = [], refunds = true, written = {}, shops = [], part }) {
+async function world({ ops, entries = [], expenses = [], refunds = true, written = {}, shops = [], part = { when: 'now' } }) {
   const app = await fakeApp();
   if (refunds) app.db.categories.push({ ...REFUNDS });
   app.db.expenses = expenses;
@@ -53,7 +53,7 @@ async function world({ ops, entries = [], expenses = [], refunds = true, written
   box.joinGroup = (id, o, how) => G.accept(id, o, how);
   box.leaveGroup = (o, did) => G.release(o, did);
   cards.paidParts = () => G.paidParts();
-  cards.seenRefunds = () => G.refundsSeen();
+  cards.unseenBacks = () => G.unseenBacks();
   const read = () => { G.soon = null; return box.list({ fresh: true, all: true }); };
   const card = async (ref) => { const l = await read(); return [...l.cards, ...l.likely, ...l.income].find((c) => c.key === ref); };
   return { app, box, G, cards, spending, dir, now, money: new Money({ client, spending, now }), read, card, lists, close: () => app.server.close() };
@@ -351,7 +351,7 @@ async function payback() {
   let t = await w.cards.list({ fresh: true, all: true });
   let p = t.apart.find((x) => x.key === 'T1:p');
   assert(p && !t.cards.some((x) => x.key === 'T1:p'), JSON.stringify(t.cards));
-  assert.match(p.alert, /Ton virement à Ana .*le 23 décembre, est déjà dans tes dépenses/);
+  assert.match(p.alert, /Ton remboursement à Ana .*le 23 décembre, est déjà dans tes dépenses/);
   assert.match(View.cardHtml(p, { categories: [], events: [], spent: {} }), /class="c-b main" data-skip>Ignorer/);
   w.close();
 
@@ -427,89 +427,127 @@ async function payback() {
   w.close();
 }
 
-// ---------- « compter ma part quand je rembourse » : les parts se taisent, son virement compte, et ce qui se compense est dit ----------
+// ---------- « ma part compte quand je rembourse », d'office : plus aucune question, son virement compte, et ce qui se règle sans virement est dit ----------
 async function later() {
   const TO_ANA = 'VIREMENT A ANA DURAND REMBOURSEMENT TRICOUNT';
   const back = (uuid, amount, date, to = 'u0') => line(uuid, 'Remboursement', amount, date, { [to]: amount }, { kind: 'refund', coherent: false });
-  const owed = (uuid, desc, mine, date, payer = 'u0') => line(uuid, desc, mine * 2, date, { moi: mine, [payer]: mine }, { payer });
+  const owed = (uuid, desc, mine, date, payer = 'u0', o = {}) => line(uuid, desc, mine * 2, date, { moi: mine, [payer]: mine }, { payer, ...o });
   const same = (key, id) => ({ [key]: { status: 'same', at: 1, remoteId: id, desc: 'x', snap: null } });
-  const pizza = owed('p', 'Pizza', 6, '2026-12-18');
-  const taxi = owed('q', 'Taxi', 4, '2026-12-20');
+  const pizza = owed('p', 'Pizza', 6, '2026-12-18', 'u0', { category: 'FOOD_AND_DRINK' });
+  const taxi = owed('q', 'Taxi', 4, '2026-12-20', 'u0', { category: 'TRANSPORT' });
   const entries = [pizza, taxi, back('r', 10, '2026-12-23')];
   const ops = [op('v', TO_ANA, -10, '2026-12-23')];
+  const SINCE = { when: 'back', since: '2026-12-01' };
   const list = async (w) => { w.G.soon = null; const t = await w.cards.list({ fresh: true, all: true }); return { ...t, keys: [...t.cards, ...t.likely, ...t.apart].map((c) => c.key).sort() }; };
+  const lost = async (w) => (await list(w)).later.lost;
+  const add = { desc: 'Ma part', date: '2026-12-21', category: 'Transport' };
 
-  // de base, rien ne change ; « quand je rembourse » les tait sans rien marquer ; changer d'avis les rend
-  let w = await world({ ops, entries });
-  eq([(await list(w)).keys, (await list(w)).part, (await w.card('v')).hint.out.advice], [['T1:p', 'T1:q', 'T1:r'], 'now', 'ask']);
-  assert.throws(() => w.cards.setPart('jamais'), /illisible/);
-  w.cards.setPart('back');
+  // d'office, sans aucun réglage gardé : rien à demander, tout reste à lire, rien n'est marqué ni envoyé
+  let w = await world({ ops, entries: [...entries, line('s', 'Rendu', 5, '2026-12-19', { moi: 5 }, { kind: 'refund', payer: 'u0', coherent: false })], part: null });
   let t = await list(w);
-  eq([t.keys, t.part, t.later, w.cards.marks], [[], 'back', { count: 2, amount: 10, owe: 0, lost: [] }, {}]);
-  const c = await w.card('v');
-  eq([c.hint.out.advice, c.hint.sure], ['add', true], 'son virement est proposé');
+  eq([t.keys, t.part, t.older, w.cards.marks, w.app.db.expenses.length], [[], 'back', 0, {}, 0]);
+  eq([t.later.count, t.later.amount, t.later.lost, t.later.rows.map((x) => [x.name, x.amount, x.by, x.to, x.refund])], [2, 10, [], [['Remboursement', 10, undefined, 'Ana', true], ['Taxi', 4, 'Ana', undefined, false], ['Rendu', 5, 'Ana', undefined, true], ['Pizza', 6, 'Ana', undefined, false]]]);
+  eq(w.cards.part().since, '2026-12-23', 'compte à partir de ce jour');
+  w.close();
+
+  // son virement est proposé une fois, avec la catégorie de ce qu'il règle ; « tout de suite » rend les cartes et leur texte
+  w = await world({ ops, entries, part: null });
+  let c = await w.card('v');
+  eq([c.hint.out.advice, c.hint.sure, c.category, c.guessed, c.categoryWhy], ['add', true, 'Alimentation', true, 'il règle surtout « Pizza »']);
   assert.match(html(c), /Tu comptes ta part quand tu rembourses/);
+  assert.throws(() => w.cards.setPart('jamais'), /illisible/);
   w.cards.setPart('now');
-  eq([(await list(w)).keys, w.cards.marks], [['T1:p', 'T1:q', 'T1:r'], {}]);
+  t = await list(w);
+  eq([t.keys, t.part, t.later, (await w.card('v')).hint.out.advice], [['T1:p', 'T1:q', 'T1:r'], 'now', null, 'ask']);
+  assert.match(t.cards[0].alert, /comptée maintenant/);
   // le virement ajouté, puis il change d'avis : ses parts ne reviennent pas comme de nouvelles dépenses
   w.cards.setPart('back');
-  await w.box.send('v', { ...(await w.card('v')), hint: (await w.card('v')).hint.id });
+  c = await w.card('v');
+  await w.box.send('v', { ...c, hint: c.hint.id });
+  eq([w.app.db.expenses.length, w.app.db.expenses[0].category, await w.card('v')], [1, 'Alimentation', undefined]);
   w.cards.setPart('now');
   eq([w.app.db.expenses.length, (await list(w)).keys], [1, []]);
   w.close();
 
-  // une part déjà ajoutée, puis remboursée : son virement ne se propose pas comme une dépense de plus
+  // une part déjà ajoutée avant, puis remboursée : son virement ne se propose pas comme une dépense de plus
   const spent = (id, desc, v, day) => spend(id, desc, v, day);
-  w = await world({ ops, entries, part: { when: 'back', since: '2026-12-01' }, expenses: [spent('E1', 'Pizza', 6, '2026-12-18'), spent('E2', 'Taxi', 4, '2026-12-20')] });
+  w = await world({ ops, entries, part: SINCE, expenses: [spent('E1', 'Pizza', 6, '2026-12-18'), spent('E2', 'Taxi', 4, '2026-12-20')] });
   Object.assign(w.cards.marks, same('T1:p', 'E1'), same('T1:q', 'E2'));
-  eq((await w.card('v')).hint.out.advice, 'counted');
-  eq((await list(w)).later.lost, []);
+  eq([(await w.card('v')).hint.out.advice, await lost(w)], ['counted', []]);
   w.close();
   // une seule des deux : une question, jamais « Ajouter » d'avance
-  w = await world({ ops, entries, part: { when: 'back', since: '2026-12-01' }, expenses: [spent('E1', 'Pizza', 6, '2026-12-18')] });
+  w = await world({ ops, entries, part: SINCE, expenses: [spent('E1', 'Pizza', 6, '2026-12-18')] });
   Object.assign(w.cards.marks, same('T1:p', 'E1'));
   eq((await w.card('v')).hint.out.advice, 'ask');
   w.close();
 
-  // compensée sans virement : il a payé les courses pour Ana. Compté nulle part, donc dit, une fois
+  // compensée sans virement : il a payé les courses pour Ana. Comptée nulle part, donc dite, et ajoutée d'un clic
   const netted = [pizza, taxi, line('k', 'Courses', 20, '2026-12-21', half(20))];
-  w = await world({ ops: [], entries: netted, part: { when: 'back', since: '2026-12-01' } });
-  t = await list(w);
-  eq([t.later.lost, t.later.owe], [[{ id: 'T1', title: 'La coloc', amount: 10 }], 0]);
-  assert.throws(() => w.cards.lostDone('T1', 3), /a changé/);
-  w.cards.lostDone('T1', 10);
-  eq((await list(w)).later.lost, []);
-  // il change d'avis et revient : ce qui est noté le reste ; une nouvelle compensation se dit seule
-  w.cards.setPart('now'); w.cards.setPart('back');
-  eq((await list(w)).later.lost, []);
+  w = await world({ ops: [], entries: netted, part: SINCE });
+  eq(await lost(w), [{ id: 'T1', title: 'La coloc', amount: 10, date: '2026-12-21', desc: 'Ma part, La coloc', category: 'Alimentation', unsure: false }]);
+  await assert.rejects(w.cards.lost('T1', 3, add), /a changé/);
+  await assert.rejects(w.cards.lost('T2', 10, add), /a changé/);
+  await w.cards.lost('T1', 10, { ...add, amount: '999', noDebit: false });
+  let [e] = w.app.db.expenses;
+  eq([w.app.db.expenses.length, e.amount, e.category, /sans débit bancaire/.test(e.note)], [1, 10, 'Transport', true], 'le montant vient de Cortex, et la banque ne la cherche pas');
+  t = (await list(w)).later;
+  eq([t.lost, t.count, t.amount, t.rows.map((x) => x.done), w.cards.waiting().rows], [[], 0, 0, [true, true], []], 'ces parts n\'attendent plus rien');
+  await assert.rejects(w.cards.lost('T1', 10, add), /a changé/, 'jamais deux fois');
+  // un autre Cortex, qui ne le sait pas : la même référence, donc toujours une seule dépense
+  w.cards.setSetting('tricountPart', SINCE);
+  eq([(await w.cards.lost('T1', 10, add)).already, w.app.db.expenses.length], [true, 1]);
+  // une nouvelle compensation se dit seule ; « Ne pas la compter » n'envoie rien
   w.lists[0].entries.push(owed('z', 'Glace', 3, '2026-12-22'), line('y', 'Pain', 6, '2026-12-22', half(6)));
-  eq((await list(w)).later.lost.map((x) => x.amount), [3]);
+  eq((await lost(w)).map((x) => x.amount), [3]);
+  await w.cards.lost('T1', 3);
+  eq([await lost(w), w.app.db.expenses.length], [[], 1]);
+  // il change d'avis : ces parts reviennent, avec un avertissement, jamais prêtes à partir
+  w.cards.setPart('now');
+  t = await list(w);
+  eq([t.cards.filter((x) => x.owed).length, t.apart.map((x) => x.apart)], [0, ['settled', 'settled', 'settled']]);
   w.close();
-  // à moitié : 10 dus, 4 compensés, 6 encore dus
-  w = await world({ ops: [], entries: [pizza, taxi, line('k', 'Pain', 8, '2026-12-21', half(8))], part: { when: 'back', since: '2026-12-01' } });
-  eq([(await list(w)).later.lost.map((x) => x.amount), (await list(w)).later.owe], [[4], 6]);
+  // à moitié : 10 dus, 4 compensés, 6 encore dus ; l'assistant le dit
+  w = await world({ ops: [], entries: [pizza, taxi, line('k', 'Pain', 8, '2026-12-21', half(8))], part: SINCE });
+  eq([(await lost(w)).map((x) => x.amount), w.cards.waiting().owe], [[4], 6]);
+  w.cards.setPart('now');
+  eq(w.cards.waiting(), null);
   w.close();
-  // il avait déjà ajouté ces parts lui-même : rien de perdu
-  w = await world({ ops: [], entries: netted, part: { when: 'back', since: '2026-12-01' }, expenses: [spent('E1', 'Pizza', 6, '2026-12-18'), spent('E2', 'Taxi', 4, '2026-12-20')] });
+  // il avait déjà ajouté ces parts lui-même : rien de perdu ; tapées à la main, sans lien : « peut-être », dit
+  w = await world({ ops: [], entries: netted, part: SINCE, expenses: [spent('E1', 'Pizza', 6, '2026-12-18'), spent('E2', 'Taxi', 4, '2026-12-20')] });
+  eq((await lost(w)).map((x) => x.unsure), [true]);
   Object.assign(w.cards.marks, same('T1:p', 'E1'), same('T1:q', 'E2'));
-  eq((await list(w)).later.lost, []);
+  eq(await lost(w), []);
   w.close();
   // une compensation d'avant le réglage n'est pas la sienne ; une devise étrangère : on ne sait pas, donc dit
-  w = await world({ ops: [], entries: [owed('a', 'Vieux', 5, '2025-01-05'), line('b', 'Vieux aussi', 10, '2025-01-06', half(10))], part: { when: 'back', since: '2026-12-01' } });
-  eq((await list(w)).later.lost, []);
+  w = await world({ ops: [], entries: [owed('a', 'Vieux', 5, '2025-01-05'), line('b', 'Vieux aussi', 10, '2025-01-06', half(10))], part: SINCE });
+  eq(await lost(w), []);
   w.lists[0].entries.push({ ...owed('d', 'Resto', 5, '2026-12-20'), foreign: true });
-  eq([(await list(w)).later.lost, (await list(w)).later.unread], [[], true]);
+  eq([await lost(w), (await list(w)).later.unread, w.cards.waiting().owe], [[], true, null]);
   w.close();
 
-  // rendu en espèces : aucun virement sur le compte, donc sa carte reste (après une semaine)
-  w = await world({ ops: [], entries: [owed('m', 'Marché', 7, '2026-12-05'), back('n', 7, '2026-12-08')], part: { when: 'back', since: '2026-12-01' } });
+  // rendu en espèces : aucun virement sur le compte, donc dit au même endroit, après une semaine, et jamais une carte
+  const cash = [owed('m', 'Marché', 7, '2026-12-05'), back('n', 7, '2026-12-08')];
+  w = await world({ ops: [], entries: cash, part: SINCE });
+  eq([(await list(w)).keys, (await lost(w)).map((x) => [x.id, x.who, x.amount, x.date])], [[], [['T1:n', 'Ana', 7, '2026-12-08']]]);
+  // la banque illisible en ce moment : rien n'est affirmé
+  const real = w.cards.unseenBacks;
+  w.cards.unseenBacks = async () => null;
+  eq(await lost(w), []);
+  w.cards.unseenBacks = real;
+  await w.cards.lost('T1:n', 7, add);
+  [e] = w.app.db.expenses;
+  eq([e.amount, /sans débit bancaire/.test(e.note), await lost(w)], [7, true, []]);
+  w.cards.setPart('now');
   t = await list(w);
-  eq(t.keys, ['T1:n']);
-  assert.match(t.apart[0].alert, /ne voit pas ce virement/);
-  // la banque illisible en ce moment : rien n'est affirmé, sa carte attend
-  w.cards.seenRefunds = async () => null;
-  eq((await list(w)).keys, []);
+  eq([t.cards, t.apart.map((x) => [x.key, x.apart])], [[], [['T1:m', 'settled']]], 'sa part ne se propose plus comme une dépense de plus');
   w.close();
+  // pas dit : noté avant le réglage, depuis moins d'une semaine, déjà compté par ses parts, ou vu sur le compte
+  for (const x of [{ part: { when: 'back', since: '2026-12-10' } }, { entries: [cash[0], back('n', 7, '2026-12-20')] }, { marks: same('T1:m', 'E1'), expenses: [spent('E1', 'Marché', 7, '2026-12-05')] }, { ops: [op('v', TO_ANA, -7, '2026-12-09')] }]) {
+    w = await world({ ops: [], entries: cash, part: SINCE, ...x });
+    Object.assign(w.cards.marks, x.marks);
+    eq(await lost(w), []);
+    w.close();
+  }
 }
 
 // ---------- à la fois un virement entre ses comptes et un partage : une seule question, la plus sûre, sans réponse en avant ----------

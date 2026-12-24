@@ -1,67 +1,125 @@
-// « Payé par un ami : compter ma part quand je rembourse » (lib/tricount-cards.js, routes /api/tricount/part et /lost), le même
-// sur le PC et le téléphone : l'interrupteur de Réglages (éteint de base : tout de suite), ce qu'il tait, et la ligne d'« À valider »
-// qui dit une part réglée sans virement, donc comptée nulle part, jusqu'à « C'est noté ».
-// mount(box, host), notice(box, host) ; set(d) : ce que répond GET /api/tricount. host = { get, post, say, toast }.
-// Les titres des tricounts viennent d'autres personnes : toujours échappés.
+// « Quand un ami paie, ma part compte » (lib/tricount-cards.js, routes /api/tricount/part et /lost), le même sur le PC et le téléphone :
+// - mount(box, host) : le choix, dans Réglages : quand je rembourse (d'office), ou tout de suite ;
+// - lost(box, host) : en haut d'« À valider », et là seulement, une part réglée sans virement, donc comptée nulle part :
+//   « Ajouter » (nom, date, catégorie, puis un second clic) ou « Ne pas la compter » ;
+// - waits(box) : ce que ce choix tait, repliés, à lire. set(d) : ce que répond GET /api/tricount.
+// host = { get, post, say, toast }. Titres et noms viennent d'autres personnes : toujours échappés.
 (function (root) {
   'use strict';
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const eur = (n) => Number(n).toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' });
+  const day = (d) => new Date(d + 'T12:00:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' });
+  const CHOICES = [['back', 'Quand je rembourse', 'Son achat ne te demande rien. Ton virement te sera proposé comme dépense.'], ['now', 'Tout de suite', 'Ta part est proposée dès son achat. Ton virement ne comptera pas.']];
   let data = null;
-  let sw = null; // { box, host }
-  const notes = [];
+  let pick = null; // { box, host }
+  const losts = [];
+  const folds = [];
 
-  function waitText(d) {
-    const l = d.later;
-    if (!l) return '';
-    const some = l.count ? `${l.count} dépense${l.count > 1 ? 's' : ''} payée${l.count > 1 ? 's' : ''} par un ami ne demande${l.count > 1 ? 'nt' : ''} plus rien${l.amount ? ` (ta part : ${eur(l.amount)})` : ''}. ` : '';
-    return `${some}Ton virement te sera proposé comme dépense. Si tu éteins, les cartes reviennent.`;
-  }
+  // ---------- une part réglée sans virement ----------
   function lostHtml(d) {
-    const l = d?.part === 'back' ? d.later : null;
+    const l = d?.later;
     if (!l) return '';
-    const rows = l.lost.map((x) => `<div class="c-say" role="note"><div class="c-grow"><b>${esc(eur(x.amount))} de ta part, comptés nulle part</b><p>Dans « ${esc(x.title)} », tu les as réglés en payant autre chose pour les autres, sans virement. Ajoute-les à la main dans tes dépenses si tu veux les compter.</p><button type="button" class="c-b" data-tp-done="${esc(x.id)}" data-tp-amount="${esc(x.amount)}">C'est noté</button></div></div>`).join('');
-    return rows + (l.unread ? '<div class="c-say" role="note"><div class="c-grow">Un de tes tricounts a une ligne que Cortex ne sait pas compter : il ne peut pas dire si une part y a été réglée sans virement.</div></div>' : '');
+    const rows = l.lost.map((x) => {
+      const how = x.who ? `Tu as remboursé ${esc(x.who)} le ${esc(day(x.date))} (« ${esc(x.title)} »). Cortex ne voit pas ce virement sur ton compte.` : `Dans « ${esc(x.title)} », tu l'as réglée en payant autre chose pour les autres, sans virement.`;
+      return `<div class="c-say tp-lost" role="note" data-tp="${esc(x.id)}"><div class="c-grow"><b>${esc(eur(x.amount))} de ta part, comptés nulle part</b><p>${how}${x.unsure ? ' Tu l\'as peut-être déjà notée : regarde avant.' : ''}</p>
+        <div class="c-row"><button type="button" class="c-b" data-tp-open>Ajouter à mes dépenses</button><button type="button" class="c-b text" data-tp-no>Ne pas la compter</button></div></div></div>`;
+    }).join('');
+    return rows + (l.unread ? '<div class="c-say" role="note"><div class="c-grow">Un de tes Tricounts a une ligne que Cortex ne sait pas compter : il ne peut pas dire si une part y a été réglée sans virement.</div></div>' : '');
   }
-  function draw() {
-    if (sw && data) {
-      const i = sw.box.querySelector('input');
-      sw.box.hidden = !data.lists?.length;
-      i.checked = data.part === 'back';
-      i.disabled = !data.part; // serveur plus ancien
-      sw.box.querySelector('[data-tp-wait]').textContent = waitText(data);
-    }
-    const html = lostHtml(data);
-    for (const n of notes) if (n.was !== html) { n.was = html; n.box.innerHTML = html; }
-  }
-  function set(d) { if (d) { data = d; draw(); } }
-  const load = async (host) => { try { set(await host.get('/api/tricount')); } catch { /* ce qui était lu reste */ } };
-
-  function mount(box, host) {
-    if (!sw) {
-      box.classList.add('as-box');
-      box.innerHTML = `<label class="as-row"><span class="c-grow"><b>Payé par un ami : compter ma part quand je rembourse</b><small>Éteint, ta part est proposée dès qu'un ami paie. Allumé, seul ton virement compte.</small><small data-tp-wait role="status"></small></span><input type="checkbox" class="c-sw" role="switch" data-tp-on disabled></label>`;
-      sw = { box, host };
-      box.hidden = true;
-      box.querySelector('input').addEventListener('change', async (e) => {
-        try { await host.post('/api/tricount/part', { when: e.target.checked ? 'back' : 'now' }); await load(host); } catch (err) { host.toast(host.say(err)); draw(); }
-      });
-    }
-    return load(host);
-  }
-  function notice(box, host) {
-    notes.push({ box, was: '' });
-    box.addEventListener('click', async (e) => {
-      const b = e.target.closest('[data-tp-done]');
-      if (!b) return;
-      b.disabled = true;
-      try { await host.post('/api/tricount/lost', { id: b.dataset.tpDone, amount: Number(b.dataset.tpAmount) }); } catch (err) { host.toast(host.say(err)); }
+  const formHtml = (x, cats) => `<form class="tp-form" autocomplete="off" novalidate>
+    <label class="c-fld">Nom<input class="c-in" name="desc" maxlength="60" value="${esc(x.desc)}"></label>
+    <label class="c-fld">Date<input class="c-in" name="date" type="date" value="${esc(x.date)}"></label>
+    <label class="c-fld">Catégorie<select class="c-in" name="category"><option value="">Choisir…</option>${cats.map((c) => `<option value="${esc(c.name)}"${c.name === x.category ? ' selected' : ''}>${esc(`${c.icon || ''} ${c.name}`.trim())}</option>`).join('')}</select></label>
+    <p class="tp-msg" role="alert"></p>
+    <div class="c-row"><button type="submit" class="c-b main">Ajouter ${esc(eur(x.amount))}</button><button type="button" class="c-b text" data-tp-shut>Annuler</button></div></form>`;
+  async function send(n, row, b, body) {
+    b.disabled = true;
+    try {
+      await n.host.post('/api/tricount/lost', body);
+      n.open = null;
+      n.host.toast(body.add ? `${eur(body.amount)} ajoutés à Mes Dépenses` : 'Cette part ne sera pas comptée');
+      await load(n.host);
+      n.box.querySelector('button')?.focus({ preventScroll: true });
+    } catch (e) {
       b.disabled = false;
-      await load(host);
+      const like = body.add && e.data?.maybe;
+      if (!body.add || !b.isConnected) { n.host.toast(n.host.say(e)); await load(n.host); return; }
+      row.querySelector('.tp-msg').textContent = like?.length ? `Déjà dans Mes Dépenses ? ${like.map((x) => `« ${x.desc} », ${eur(x.amount)}, le ${day(String(x.date).slice(0, 10))}`).join(' ; ')}.` : n.host.say(e);
+      if (like?.length) { n.anyway = like.map((x) => String(x.id)); b.textContent = 'Ajouter quand même'; }
+    }
+  }
+  function lost(box, host) {
+    const n = { box, host, was: '', open: null, anyway: [] };
+    losts.push(n);
+    const rowOf = (e) => { const row = e.target.closest('[data-tp]'); return { row, x: data?.later?.lost.find((y) => y.id === row?.dataset.tp) }; };
+    box.addEventListener('click', (e) => {
+      const { row, x } = rowOf(e);
+      if (!x) return;
+      if (e.target.closest('[data-tp-no]')) send(n, row, e.target.closest('button'), { id: x.id, amount: x.amount });
+      else if (e.target.closest('[data-tp-open]')) {
+        Object.assign(n, { open: x.id, anyway: [] });
+        row.querySelector('.c-row').outerHTML = formHtml(x, (data.categories || []).filter((c) => !/^(?:revenus|remboursements? re[çc]us?|virements? internes?)$/i.test(c.name)));
+        row.querySelector(x.category ? '[type=submit]' : 'select').focus();
+      } else if (e.target.closest('[data-tp-shut]')) { n.open = null; n.was = ''; draw(); box.querySelector(`[data-tp="${CSS.escape(x.id)}"] [data-tp-open]`)?.focus(); }
+    });
+    // ce qui est changé n'est plus ce que « quand même » voulait dire
+    box.addEventListener('input', (e) => { const b = e.target.form?.querySelector('[type=submit]'); const { x } = rowOf(e); if (b && x && !b.disabled) { n.anyway = []; b.textContent = `Ajouter ${eur(x.amount)}`; e.target.form.querySelector('.tp-msg').textContent = ''; } });
+    box.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const { row, x } = rowOf(e);
+      const f = e.target.elements;
+      const b = e.target.querySelector('[type=submit]');
+      if (!x || b.disabled) return;
+      const lack = ['desc', 'date', 'category'].find((k) => !f[k].value.trim());
+      if (lack) { row.querySelector('.tp-msg').textContent = `Il manque ${{ desc: 'le nom', date: 'la date', category: 'la catégorie' }[lack]}.`; f[lack].focus(); return; }
+      send(n, row, b, { id: x.id, amount: x.amount, add: { desc: f.desc.value.trim(), date: f.date.value, category: f.category.value, anyway: n.anyway } });
     });
     draw();
   }
 
-  root.CortexTricountPart = { mount, notice, set, lostHtml, waitText };
+  // ---------- ce qui attend son remboursement ----------
+  function waitsHtml(d) {
+    const l = d?.later;
+    if (!l?.rows.length) return '';
+    const line = (x) => `<div class="sp-ign"><span class="c-grow">${esc(x.name)}${x.amount == null ? '' : `, ${esc(eur(x.amount))}`}<small>${x.to ? `Remboursé à ${esc(x.to)}` : `${x.refund ? 'Remboursé' : 'Payé'} par ${esc(x.by)}`}, ${esc(day(x.date))}, « ${esc(x.title)} »${x.done ? '. Ta part est déjà ajoutée.' : ''}</small></span></div>`;
+    const title = l.count ? `Payé par tes amis (${l.count})${l.amount ? `, ta part : ${esc(eur(l.amount))}` : ''}` : `Réglé avec tes amis (${l.rows.length})`;
+    return `<summary>${title}</summary><p class="sp-when">Rien à faire : ta part compte quand tu rembourses, par ton virement. Ça se change dans Réglages.</p>${l.rows.map(line).join('')}`;
+  }
+  function waits(box) { folds.push({ box, was: null }); draw(); }
+
+  // ---------- le choix ----------
+  function drawPick() {
+    if (!pick || !data) return;
+    pick.box.hidden = !data.lists?.length || !data.part; // rien à régler, ou un serveur plus ancien
+    for (const r of pick.box.querySelectorAll('input')) { r.checked = r.value === data.part; r.disabled = false; }
+  }
+  function mount(box, host) {
+    if (!pick) {
+      box.classList.add('as-box', 'tp-pick');
+      box.innerHTML = `<div role="radiogroup" aria-labelledby="tpTitle"><h4 id="tpTitle">Quand un ami paie, ma part compte</h4>${CHOICES.map(([v, name, text]) => `<label class="as-row"><input type="radio" name="tpWhen" value="${v}" disabled><span class="c-grow"><b>${name}</b><small>${text}</small></span></label>`).join('')}</div>`;
+      pick = { box, host };
+      box.hidden = true;
+      box.addEventListener('change', async (e) => {
+        try { await host.post('/api/tricount/part', { when: e.target.value }); await load(host); } catch (err) { host.toast(host.say(err)); drawPick(); }
+      });
+    }
+    return load(host);
+  }
+
+  function draw() {
+    drawPick();
+    const html = lostHtml(data);
+    for (const n of losts) {
+      if (n.open && data?.later?.lost.some((x) => x.id === n.open)) continue; // ce qu'il remplit reste
+      n.open = null;
+      if (n.was !== html || n.box.querySelector('.tp-form')) { n.was = html; n.box.innerHTML = html; }
+    }
+    const fold = waitsHtml(data);
+    for (const n of folds) if (n.was !== fold) { const open = n.box.firstChild?.open; n.was = fold; n.box.innerHTML = fold && `<details class="sorts-ign tp-waits"${open ? ' open' : ''}>${fold}</details>`; }
+  }
+  function set(d) { if (d) { data = d; draw(); } }
+  const load = async (host) => { try { set(await host.get('/api/tricount')); } catch { /* ce qui était lu reste */ } };
+
+  root.CortexTricountPart = { mount, lost, waits, set, lostHtml, waitsHtml };
   if (typeof module !== 'undefined') module.exports = root.CortexTricountPart;
 })(typeof window !== 'undefined' ? window : globalThis);

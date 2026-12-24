@@ -1,6 +1,7 @@
 /* global document, window, innerWidth, moreOpen, openPrefs */
-// « Payé par un ami : compter ma part quand je rembourse » à l'écran (PC et iPhone) : l'interrupteur, les cartes qui se taisent et
-// reviennent, la part réglée sans virement dite une fois. Faux Tricount, faux Mes Dépenses, aucune banque. Données inventées.
+// « Quand un ami paie, ma part compte » à l'écran (PC et iPhone) : d'office quand je rembourse, plus rien à valider mais tout à lire ; le
+// choix de Réglages rend les cartes ; une part réglée sans virement s'ajoute d'un clic. Faux Tricount, faux Mes Dépenses, aucune
+// banque. Données inventées.
 const [repo, scratch] = require('./env').args;
 const { browserTrust } = require('./env');
 const assert = require('assert');
@@ -39,7 +40,11 @@ const { fakeApp, WRITE } = require('./fakes/mes-depenses');
     const { id } = await srv.tricountCards.tricount.add(URL_OK, { click: true });
     srv.tricountCards.tricount.choose(id, 'm-moi');
     for (const phone of [false, true]) {
-      srv.accounts._setSetting('tricountPart', null);
+      srv.accounts._setSetting('tricountPart', null); // jamais réglé
+      srv.tricountCards.marks = {};
+      app.db.expenses = [];
+      srv.spending.state.manual = {};
+      srv.spending.cache = null;
       const ctx = await chrome.newContext({ ...(phone ? pw.devices['iPhone 13'] : { viewport: { width: 1440, height: 900 } }), colorScheme: phone ? 'light' : 'dark', reducedMotion: 'reduce' });
       await browserTrust(ctx, srv);
       const m = await ctx.newPage();
@@ -53,38 +58,70 @@ const { fakeApp, WRITE } = require('./fakes/mes-depenses');
         if (where === 'reglages') { if (phone) await m.evaluate(() => moreOpen()); else await m.evaluate(() => openPrefs('money')); } else if (phone) await m.click('[data-pend]'); else await m.click('#actSpend');
       };
       const box = phone ? '#moreTriPart' : '#prefsTriPart';
-      const sw = m.locator(`${box} [data-tp-on]`);
-      const set = async (on) => {
+      const set = async (from, to) => {
         await at('reglages');
-        await sw.waitFor();
-        await m.waitForFunction((b) => !document.querySelector(b + ' [data-tp-on]').disabled, box);
-        assert.strictEqual(await sw.isChecked(), !on);
-        await sw.scrollIntoViewIfNeeded();
-        await sw.click();
-        await m.waitForFunction(([b, v]) => /reviennent/.test(document.querySelector(b + ' [data-tp-wait]').textContent) === v, [box, on]);
+        await m.locator(`${box} input[value="${from}"]:checked:enabled`).waitFor();
+        const done = m.waitForResponse((r) => r.url().endsWith('/api/tricount') && r.request().method() === 'GET');
+        await m.locator(`${box} label`, { has: m.locator(`input[value="${to}"]`) }).click();
+        await done;
+        await m.locator(`${box} input[value="${to}"]:checked:enabled`).waitFor();
+        assert.strictEqual(srv.tricountCards.part().when, to);
       };
-      assert.strictEqual(await cards(), 1, 'de base, sa part est proposée');
-      await set(true);
-      assert.match(await m.locator(`${box} [data-tp-wait]`).textContent(), /1 dépense payée par un ami ne demande plus rien \(ta part : 10,00\s€\)/);
-      await shot('reglage');
-      await flat('réglage');
-      assert.strictEqual(await cards(), 0);
+      assert.strictEqual(await cards(), 0, 'd\'office, sa part ne demande rien');
 
+      // plus rien à valider pour elle, mais elle se lit encore
       await at('valider');
       const note = m.locator(phone ? '#pendPart' : '#spPart');
-      await note.locator('[data-tp-done]').waitFor();
+      const fold = m.locator(phone ? '#pendWaits' : '#spWaits');
+      await note.locator('[data-tp-open]').waitFor();
       assert.match(await note.textContent(), /10,00\s€ de ta part, comptés nulle part/);
-      await shot('nulle-part');
-      await flat('nulle part');
-      await note.locator('[data-tp-done]').click();
-      await note.locator('[data-tp-done]').waitFor({ state: 'detached' });
+      assert.match(await fold.locator('summary').textContent(), /Payé par tes amis \(1\), ta part : 10,00\s€/);
+      await fold.locator('summary').click();
+      assert.match(await fold.textContent(), /Payé par Bob/);
+      await fold.scrollIntoViewIfNeeded();
+      await shot('a-lire');
+      await flat('à lire');
 
-      await set(false);
-      assert.strictEqual(await cards(), 1, 'changer d\'avis rend la carte');
+      // l'ajouter : rien ne part avant le second clic, ni sans catégorie ; une relecture n'efface pas ce qui est rempli
+      await note.locator('[data-tp-open]').click();
+      const form = note.locator('.tp-form');
+      await form.locator('[name=desc]').fill('Ma part du week-end');
+      await form.locator('[name=category]').selectOption('');
+      await form.locator('[type=submit]').click();
+      assert.match(await form.locator('.tp-msg').textContent(), /Il manque la catégorie/);
+      await m.evaluate(async () => { const d = await (await fetch('/api/tricount')).json(); d.later.amount = 11; window.CortexTricountPart.set(d); });
+      assert.strictEqual(await form.locator('[name=desc]').inputValue(), 'Ma part du week-end');
+      await form.locator('[name=category]').selectOption('Loisirs');
+      assert.strictEqual(await form.locator('.tp-msg').textContent(), '', 'le manque comblé ne se dit plus');
+      await form.scrollIntoViewIfNeeded();
+      await shot('ajouter');
+      await flat('ajouter');
+      assert.strictEqual(app.db.expenses.length, 0);
+      // une dépense qui y ressemble est arrivée entre-temps : montrée, et rien ne part sans un clic de plus
+      const day = await form.locator('[name=date]').inputValue();
+      app.db.expenses = [{ id: 'DEJA', desc: 'Ma part du week-end', note: '', amount: 10, category: 'Loisirs', date: day, myShare: null, sharedWith: '', eventId: null, hasPhoto: false, bankDate: null }];
+      await form.locator('[type=submit]').click();
+      await form.locator('[type=submit]', { hasText: 'Ajouter quand même' }).waitFor();
+      assert.match(await form.locator('.tp-msg').textContent(), /Déjà dans Mes Dépenses \? « Ma part du week-end », 10,00/);
+      assert.strictEqual(app.db.expenses.length, 1);
+      await form.locator('[type=submit]').click();
+      await note.locator('[data-tp]').waitFor({ state: 'detached' });
+      assert.deepStrictEqual(app.db.expenses.filter((e) => e.id !== 'DEJA').map((e) => [e.desc, e.amount, e.category, /sans débit bancaire/.test(e.note)]), [['Ma part du week-end', 10, 'Loisirs', true]]);
+
+      // « tout de suite » rend la carte, avec un avertissement puisqu'il vient d'ajouter cette part ; revenir la tait
+      await set('back', 'now');
+      await m.locator(box).scrollIntoViewIfNeeded();
+      await shot('reglage');
+      await flat('réglage');
+      assert.strictEqual(await cards(), 1);
+      await at('valider');
+      await m.waitForFunction((s) => document.querySelector(s) && !document.querySelector(s).textContent, phone ? '#pendWaits' : '#spWaits');
+      await set('now', 'back');
+      assert.strictEqual(await cards(), 0);
       assert.strictEqual(await m.evaluate(() => window.piege), undefined);
       await ctx.close();
     }
-    assert.deepStrictEqual([errors, app.db.expenses.length], [[], 0], 'rien envoyé');
+    assert.deepStrictEqual([errors, app.db.expenses.length], [[], 2], 'un seul envoi, au clic');
     console.log('ma part au remboursement, écrans : OK');
   } finally {
     await chrome.close();
