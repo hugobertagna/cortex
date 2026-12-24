@@ -72,6 +72,22 @@ const cal = { account: 'icloud', calendar: 'Travail', label: 'Travail', id: null
   assert.deepStrictEqual(L.findSame({ title: 'Banque', start: future(30, 16), end: future(30, 17) }, agenda), {});
   assert.ok(L.findSame({ title: 'Anniversaire Lionel', start: future(30, 0).slice(0, 10), allDay: true }, [{ start: future(30, 0).slice(0, 10), allDay: true, summary: 'Anniv Lionel' }]).same, 'journée entière');
   assert.match(L.sameLabel(agenda[0]), /^déjà dans l'agenda « Google » : « Coupe homme »/);
+  // une journée entière et un rendez-vous à une heure : pas le même, même avec un mot commun. L'agenda donne la journée par son
+  // minuit local en heure universelle (la veille au soir à Paris) : elle ne déborde pas sur la veille
+  const midnight = (d) => new Date(future(d, 0)).toISOString();
+  const stay = { calendar: 'Perso', summary: 'Chalet noël du club', start: midnight(33), end: midnight(40), allDay: true };
+  const meal = (d) => ({ title: 'Repas de Noël chez les Martin', start: future(d, 12), end: future(d, 13) });
+  assert.deepStrictEqual(L.findSame(meal(32), [stay]), {}, 'la veille du séjour : rien');
+  assert.deepStrictEqual(L.findSame(meal(34), [stay]), {}, 'pendant le séjour : rien non plus');
+  const feast = { calendar: 'Jours fériés', summary: 'Noël', start: midnight(32), end: midnight(33), allDay: true };
+  assert.strictEqual(L.findSame(meal(32), [feast]).same, undefined, 'un jour férié ne vaut pas le repas de ce jour');
+  assert.ok(L.findSame(meal(32), [feast]).clash, 'la même journée, un mot commun : trouvé dans un mail, l\'utilisateur décide');
+  assert.deepStrictEqual(L.findSame(meal(33), [feast]), {});
+  assert.ok(L.findSame({ title: 'Dentiste', start: midnight(30), allDay: true }, [{ summary: 'Dentiste Morel', start: fs1, end: fe1 }]).same, 'sans heure, déjà là avec la sienne');
+  assert.ok(L.findSame({ title: 'Chalet du club', start: midnight(33), end: midnight(40), allDay: true }, [stay]).same, 'le même séjour');
+  assert.deepStrictEqual(L.findSame({ title: 'Noël du bureau', start: midnight(36), end: midnight(37), allDay: true }, [stay]), {}, 'une journée au milieu du séjour');
+  assert.doesNotMatch(L.sameLabel(stay), /Invalid/);
+  assert.ok(L.sameLabel(stay).includes(`(${new Date(future(33, 0)).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })})`), L.sameLabel(stay));
   // le routage : le même → rien d'écrit ; autre chose à la même heure → une carte
   const w0 = written.length;
   const fresh = { ...deps, freshEvents: async () => agenda };
