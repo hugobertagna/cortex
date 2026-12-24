@@ -71,7 +71,9 @@ function pendDraw() {
   profManyDraw();
   piles.rest.set(rest.filter((x) => x.group === pend.kind));
 }
-async function pendLoad(again) { // again === true : « Réessayer »
+// dépassée par une autre lecture (un événement du serveur), elle attend celle-là : après `await`, les listes sont à jour
+function pendLoad(again) { return (pend.last = pendRead(again)); }
+async function pendRead(again) { // again === true : « Réessayer »
   const wide = !pendBox.hidden && !pend.from; // « Mon compte » ne demande que les dépenses
   if (pendBox.hidden && !acShown()) return;
   const seq = pend.loading = ++pend.seq;
@@ -79,7 +81,7 @@ async function pendLoad(again) { // again === true : « Réessayer »
     try { const r = await getJson(url, { headers: { 'X-Cortex': '1' } }); if (seq === pend.seq) { pend.data[k] = r; delete pend.errors[k]; } } catch (e) { if (seq === pend.seq && e.name !== 'AbortError') pend.errors[k] = said(e).message; }
   };
   await Promise.all([pendLots().load(), subsLoad(), read('mails', '/api/spending' + (pend.all ? '?all=1' : '')), read('tri', '/api/tricount' + (pend.all ? '?all=1' : '')), read('bank', '/api/bank-cards?' + (pend.all ? 'all=1&' : '') + (again === true ? 'fresh=1' : '')), ...(wide ? [read('cards', '/api/pending?cards=1'), read('found', '/api/mail-actions'), read('me', '/api/profile')] : [])]);
-  if (seq !== pend.seq) return;
+  if (seq !== pend.seq) return pend.last;
   pend.loading = 0;
   if (wide) profMany().load();
   if (!pend.errors.bank) for (const [k, v] of ac.done) if (v.at < seq) ac.done.delete(k); // redit par le serveur

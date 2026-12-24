@@ -6,11 +6,18 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 ## [Non publié]
 
 - **« À valider » se vide en quelques clics.** Tes dépenses sont rangées en lots, le plus sûr en haut : « Déjà dans tes dépenses », « À relier à ta banque », « Même achat vu deux fois », « À ajouter », « Trop vieux pour servir ». Chaque lot dit combien, et pourquoi. Tu l'ouvres, tu décoches ce qui ne va pas, un seul clic range le reste. « Annuler » remet tout le lot.
-- **Au moindre doute, une question.** Un lot ne prend que le même montant au centime, un nom qui va avec, trois jours d'écart au plus et une seule possibilité. Deux cafés au même prix, un nom différent : c'est dans « Cortex hésite », une carte à la fois.
+- **Au moindre doute, une question.** Un lot ne prend que le même montant au centime, un nom qui va avec, trois jours d'écart au plus et une seule possibilité. Deux cafés au même prix, un nom différent : c'est dans « Cortex hésite », une carte à la fois. Un remboursement noté n'est jamais pris pour une dépense.
 - **Relier à ta banque** se fait aussi en un clic. Rien n'est ajouté ni effacé dans Mes Dépenses. Tu as dix secondes pour annuler ; ensuite, un lien ne se défait plus d'ici. Les dépenses plus vieilles que ce que ta banque montre ne comptent plus comme du travail.
 - **Déjà rangé** : tout ce qui est parti d'un clic pendant un mois, et ce qui a disparu tout seul parce que tu l'avais déjà ajouté à la main. Chaque ligne se remet.
 - **Le nombre d'« À valider »** ne compte plus que tes décisions : une par question, une par lot.
 - **Envoyer plusieurs dépenses** attend dix secondes avant de partir, avec « Annuler ». Un paiement au même prix qu'une dépense déjà notée n'est plus coché d'avance.
+- **Des réponses plus courtes.** L'assistant répond d'abord en une ou deux lignes ; le reste est sous « Plus de détails ». Les sources sont sous la réponse, pas dans le texte. Un tableau large se lit en lignes sur téléphone et dans le panneau.
+- **Des réponses à toucher.** Quand l'assistant hésite, il propose deux ou trois boutons, à l'écran comme à la voix.
+- **Plus juste** : il compare deux documents sur le même sujet et dit lequel est le plus récent, connaît les rendez-vous qui attendent ton accord, cite la tâche déjà notée, comprend « demain » après minuit, et dit si l'expéditeur d'un mail d'alerte est vérifié.
+- **Plus rapide** : il lit plusieurs choses à la fois, et trouve ton prochain contrôle même dans plus de trois semaines.
+- **Plus de message technique ni d'anglais** dans une réponse. Une page ouverte dans le navigateur de Cortex se montre en image.
+- **Dictée** : elle connaît les noms de tes matières et de tes contacts.
+- **Vie privée** : l'adresse du compte Claude connecté n'arrive plus à l'assistant.
 - **L'assistant fait ce que tu demandes, tout de suite.** « Demain j'ai repas de Noël chez Paul, ajoute-le à mon calendrier » : il demande l'heure (« Midi », « Soir », « Toute la journée »), puis c'est dans ton agenda. Une ligne, « Annuler », « Modifier », rien d'autre. Pareil pour déplacer un rendez-vous, changer son titre, son lieu ou sa durée, créer une note, compléter une note, ajouter ou cocher une tâche. PC, téléphone et mode vocal.
 - **Ton agenda par défaut est respecté** : plus de choix entre plusieurs agendas, sauf si tu en nommes un autre.
 - **« Annuler » remet tout comme avant**, et refuse si l'événement ou la note a changé depuis.
@@ -33,6 +40,9 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 - **Groupes : un achat a son nom.** Après « Choisir sur mon compte », Cortex demande « C'est quoi ? » et le prix en tout si tu n'as pas tout payé. Le nom et le prix se corrigent ensuite en touchant l'achat, sans passer par « Modifier ».
 - **Groupes : moins de questions.** Un virement dont le motif parle d'autre chose n'est plus demandé, sauf si son montant va avec le groupe.
 - **Groupes : après « M'a remboursé »**, une dépense que cette personne paie ensuite pour toi se voit bien dans « Tu dois ».
+- **« On t'a déjà remboursé ? » accepte une rentrée notée en « Remboursements reçus ».** Elle ne compte pas dans ton budget : ta part est donc juste. Notée en « Revenus », elle reste refusée, et Cortex dit quoi faire. Le même argent ne réduit toujours qu'une dépense.
+- **Groupes : un virement entre tes comptes n'est plus pris pour un achat.** Rangé en « Virements internes », il ne bloque plus « Ajouter ma part », et il n'est compté ni comme dépense ni comme remboursement. Si tu avais répondu « Oui » par erreur, l'achat redevient à ajouter.
+- **Argent : « La proposer de nouveau »** ouvre toujours la carte de l'opération. Parfois, elle n'apparaissait pas.
 - **Sécurité : « Envoyer plusieurs » n'écrit plus le nom ni le montant d'une opération de ta banque sur le disque**, même quand il explique pourquoi une autre dépense a été laissée. L'écran, lui, le dit toujours. `docs/banque/SECURITE.md` dit aussi ce qui part vers Tricount et ce que Cortex garde.
 
 ## [1.11.0] - 2026-12-23

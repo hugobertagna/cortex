@@ -147,6 +147,10 @@ Tout a été essayé en automatique avec de faux services, dans Chromium. Voici 
 
 Ajoute ici, à chaque release, les vérifications à la main des nouveautés (chaque PR de fonctionnalité les liste).
 
+- [ ] **Réponses de l'assistant** (vrai Claude, PC et iPhone) : « c'est quand mon prochain contrôle ? », « qu'est-ce que j'ai samedi ? » avec un rendez-vous en attente, un mail d'alerte reçu : réponse en une ou deux lignes, le reste plié, ni anglais ni narration ;
+  - « montre-moi la page de … » : l'image s'affiche, sur l'iPhone aussi ; supprimer la conversation, l'image n'est plus servie ;
+  - `node scripts/assistant-essai.js` avant et après un changement de consigne ;
+  - voix : dicter un nom de professeur et une date (vrai Whisper du serveur, après mise à jour du service `cortex-voice`) ; une demande floue donne des boutons.
 - [ ] **L'assistant fait tout de suite** (vrai Claude, vrai iCloud, vrai Google Agenda ; les suites n'ont que des faux), PC, puis iPhone, puis mode vocal :
   - « demain j'ai repas de Noël chez Paul, ajoute-le à mon calendrier » : une question, « Midi », puis une ligne. L'événement est dans l'agenda par défaut, visible sur l'iPhone, une seule fois ;
   - « Modifier » : changer l'heure et le lieu ; « Annuler » : il disparaît de l'iPhone ;

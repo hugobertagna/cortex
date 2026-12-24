@@ -18,6 +18,7 @@ fs.writeFileSync(path.join(root, 'Idées.md'), '# Idées\n');
 const REFUSED = [
   ['GET', '/api/ai/chats', null, "L'assistant ne relit pas les conversations."],
   ['GET', '/api/ai/chat?id=c1', null, "L'assistant ne relit pas les conversations."],
+  ['GET', '/api/ai/shot?chat=c1&id=x', null, "L'assistant ne relit pas les captures."],
   ['DELETE', '/api/ai/chat?id=c1', null, "Seul l'utilisateur supprime une conversation."],
   ['DELETE', '/api/note?id=' + encodeURIComponent('Idées'), null, "L'assistant ne supprime pas de note."],
   ['POST', '/api/trash/delete', { all: true }, "Seul l'utilisateur supprime définitivement."],

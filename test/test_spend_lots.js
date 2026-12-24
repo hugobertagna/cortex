@@ -20,7 +20,7 @@ const { TricountCards } = require(repo + '/lib/tricount-cards');
 const { BankBox } = require(repo + '/lib/bank-box');
 const { SpendBatch } = require(repo + '/lib/spend-batch');
 const { SpendLots, pairs } = require(repo + '/lib/spend-lots');
-const { bankPairs } = require(repo + '/lib/spend-settle');
+const { bankPairs, settle } = require(repo + '/lib/spend-settle');
 const { row } = require(repo + '/public/spend-batch');
 const { fakeApp, WRITE } = require('./fakes/mes-depenses');
 const { fakeBank, op } = require('./fakes/bank');
@@ -362,10 +362,57 @@ async function unticked() {
   t.stop();
 }
 
+// ---------- un remboursement noté dans Mes Dépenses n'est jamais une dépense : ni rangé, ni relié à un paiement ----------
+async function refunds() {
+  const back = (id, desc, amount, ago, more = {}) => spent(id, desc, amount, ago, { category: 'Remboursements reçus', ...more });
+  // un achat vu dans un mail ou dans Tricount, au même prix et au même nom qu'un remboursement noté, même tapé dans Cortex
+  let t = await setup({
+    mails: [bill('Fnoc', 49.99, 5), bill('Zola', 12, 4), bill('Brico', 30, 3)], tri: [shared('p', 'Pizzas', 41, 6)],
+    expenses: [back('r1', 'Fnoc', 49.99, 4), back('r2', 'Pizzas', 41, 6), back('r3', 'Zola', 12, 4, { note: 'réf. cortex m0a1b2c3d' }), spent('i', 'Brico', 30, 3, { category: 'Virements internes' })],
+  });
+  let v = await t.view();
+  assert.ifError(v.error);
+  assert.deepStrictEqual([v.lots.filter((l) => l.id === 'known'), v.typed], [[], []]);
+  assert.strictEqual(v.doubt, 4, 'chacun garde sa carte');
+  assert.strictEqual(await settle({ spending: t.spending, tricountCards: t.cards }), 0, '« Trier tout seul » non plus');
+  t.stop();
+
+  // sur le compte : le paiement et l'argent rendu, même nom, même montant ; seule la rentrée va avec le remboursement
+  const v1 = (ref, label, amount, ago) => ({ ref, label, amount, bookedOn: ymd(ago), paidOn: null });
+  const pay = v1('pay', 'VIREMENT A MLE LINA DORVAL', -25, 6);
+  t = await setup({ ops: [pay], shops: [shop('dorval', 'Dorval')], expenses: [back('R1', 'Dorval', 25, 5)] });
+  t.db.categories.push({ id: 'rr', name: 'Remboursements reçus', icon: '', color: '#888', budget: null });
+  v = await t.view();
+  assert.deepStrictEqual([v.lots, v.pairs, v.doubt], [[], [], 1], 'le paiement seul : une question, même si l\'appli le croit déjà là');
+  await t.lots.apply({ id: ID(91), lot: 'link', items: [{ key: 'b:pay', to: 'R1' }] }); // une vieille page, ou une demande forgée
+  await t.box.linked;
+  assert.deepStrictEqual([t.db.links, t.box.linkState().done], [0, 0]);
+  t.bank.list = [pay, v1('got', 'VIREMENT DE MLE LINA DORVAL', 25, 5), v1('villa', 'VIREMENT A VILLA DES PINS', -90, 3)];
+  t.boot();
+  v = await t.view();
+  assert.deepStrictEqual((await t.lot('link')).map((x) => [x.key, x.to.id, x.income]), [['b:got', 'R1', true]]);
+
+  // cette rentrée réduit une part : reliée, elle la réduit toujours, et une seule fois
+  assert.strictEqual((await t.box.send('villa', { desc: 'Villa', category: 'Loisirs', shared: true, received: { refs: ['got'] } })).expense.myShare, 65);
+  await t.take('link', 92);
+  await t.box.linked;
+  assert.deepStrictEqual([t.db.refs.got, t.db.refs.pay, t.box.state.marks.got.for, t.box.state.marks.got.loose], ['R1', undefined, 'villa', undefined]);
+  assert.strictEqual((await t.box.incomes('pay')).find((x) => x.ref === 'got').free, false);
+  assert.strictEqual(t.db.expenses.length, 2);
+  t.stop();
+}
+
+// ---------- l'assistant, même sans carte (lib/direct-run.js), n'a aucun chemin vers les lots ----------
+function assistant() {
+  const lib = fs.readdirSync(path.join(repo, 'lib')).filter((f) => /^(ai|direct|actions|brief|third-party)[\w-]*\.js$/.test(f));
+  assert.ok(lib.includes('direct-run.js') && lib.includes('ai-claude.js') && lib.includes('actions.js'));
+  for (const f of ['mcp.js', ...lib.map((x) => 'lib/' + x)]) assert(!/spending\/lots|bank-cards|spend-?lots|spend-?batch|bank-?box|linkSome/i.test(fs.readFileSync(path.join(repo, f), 'utf8')), f);
+}
+
 (async () => {
   const mk = new MasterKey({ dir: path.join(base, 'mk') });
   await mk.unlock('mot de passe des essais');
   secrets.useMasterKey(mk); // sans PowerShell à chaque écriture
-  for (const f of [rules, mails, unticked, devices, twice, link, stopped, routes]) { try { await f(); } catch (e) { e.message = f.name + ' : ' + e.message; throw e; } }
+  for (const f of [rules, assistant, mails, refunds, unticked, devices, twice, link, stopped, routes]) { try { await f(); } catch (e) { e.message = f.name + ' : ' + e.message; throw e; } }
   console.log('lots OK');
 })().catch((e) => { console.error(e); process.exitCode = 1; }).finally(() => setTimeout(() => process.exit(), 1500).unref());

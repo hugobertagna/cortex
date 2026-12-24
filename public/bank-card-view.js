@@ -163,7 +163,7 @@
   const GOT = '<button type="button" class="c-b text" data-got="open">On t\'a déjà remboursé ?</button>';
   const STATE = { used: 'déjà comptée ailleurs', there: 'déjà notée comme rentrée', unsure: 'envoi pas confirmé' };
   const gotHtml = (list) => `<span data-pile-hold></span><b>Qu'as-tu déjà reçu pour cette dépense ?</b>
-    ${list.map((x) => `<label class="bk-in${x.free ? '' : ' off'}"><input class="c-ck" type="checkbox" value="${esc(x.ref)}" data-got-in${x.free ? '' : ' disabled'}><span class="c-grow">${esc(x.name)}<small>${esc([x.memo, day(x.date), x.free ? '' : STATE[x.state]].filter(Boolean).join(', '))}</small></span><span class="sp-amt">+${esc(euro(x.amount))}</span></label>`).join('') || '<small>Aucune rentrée sur ton compte autour de cette date.</small>'}
+    ${list.map((x) => `<label class="bk-in${x.free ? '' : ' off'}"><input class="c-ck" type="checkbox" value="${esc(x.ref)}" data-got-in${x.free ? '' : ' disabled'}><span class="c-grow">${esc(x.name)}<small>${esc([x.memo, day(x.date), x.free ? (x.state === 'there' ? 'notée en remboursement reçu' : '') : STATE[x.state]].filter(Boolean).join(', '))}</small></span><span class="sp-amt">+${esc(euro(x.amount))}</span></label>`).join('') || '<small>Aucune rentrée sur ton compte autour de cette date.</small>'}
     <label class="bk-typed">Reçu autrement (€)<input class="c-in" inputmode="decimal" autocomplete="off" data-got-typed placeholder="0,00"></label>
     <div class="bk-sum" data-got-sum role="status"></div><div class="bk-acts"><button type="button" class="c-b text" data-got="close">Ne rien enlever</button></div>`;
   /** L'argent choisi est peut-être déjà noté comme rentrée : demandé ici, `apart` dit que c'en est une autre */
@@ -259,7 +259,7 @@
         if (me !== turn) return;
         if (r.noted.length) { askApart(form, r.noted); return; }
         form.received = { ...r, typed, apart: zone.apart };
-        sum.innerHTML = `<b>${esc(r.text)}</b><small>${refs.length ? 'Ce que tu as choisi ne sera pas proposé comme rentrée.' : 'Si tu l\'as déjà noté comme rentrée, ne l\'enlève pas ici.'}</small>`;
+        sum.innerHTML = `<b>${esc(r.text)}</b><small>${refs.length ? 'Ce que tu as choisi ne sera pas proposé comme rentrée.' : 'Si tu l\'as déjà noté en « Revenus », ne l\'enlève pas ici.'}</small>`;
       } catch (err) {
         if (me !== turn) return;
         if (err.data?.maybe?.length) { askApart(form, err.data.maybe); return; }
