@@ -188,6 +188,7 @@ const paul = 'paul@exemple.fr';
     const c = chatId();
     let r = await propose(c, EV('Yoga'), voice);
     assert.match(r.text, /À valider : ajouter « Yoga », .* à 15 h\. Je valide \?$/, r.text);
+    assert.match(r.heard, /(?:^|\. )Yoga, [^.]* à 15 h\. Je valide \?$/, r.heard);
     r = await ask(c, 'ok', [], voice);
     assert.strictEqual(count(/Yoga/), 1); assert.match(r.text, /^C'est dans ton agenda : Yoga, /);
     // written at once: the same words
@@ -198,7 +199,7 @@ const paul = 'paul@exemple.fr';
     // the body of a mail is said before the question
     const d = chatId(); await door(d, { type: 'mail', to: paul, subject: 'Dimanche', body: 'Je passe à midi.' });
     r = await ask(d, 'je valide', [], voice);
-    assert.match(r.text, /Je passe à midi[\s\S]*Je valide \?$/);
+    assert.match(r.text, /Je passe à midi[\s\S]*Je valide \?$/); assert.match(r.heard, /^Envoyer le mail « Dimanche » à paul@exemple\.fr\. Il dit : Je passe à midi\. Je valide \?$/, r.heard);
   });
 
   await scene('ATTAQUES : un tiers ne valide rien', async () => {

@@ -79,7 +79,7 @@ async function expense() {
 
     // la carte est lue, la réponse suivante vaut l'accord ; « La carte est dans Cortex » n'est plus dit
     let r = await propose(EV('Dentiste'));
-    assert.match(r.say, /À valider : ajouter « Dentiste », .*Je valide \?$/); assert.doesNotMatch(r.say, /est dans Cortex/); assert.strictEqual(r.more, 'encore');
+    assert.match(r.say, /(?:^|\. )Dentiste, .* à 15 h\. Je valide \?$/); assert.doesNotMatch(r.say, /À valider/); assert.doesNotMatch(r.say, /est dans Cortex/); assert.strictEqual(r.more, 'encore');
     let q = asked.length;
     r = await siri('Je valide'); assert.match(r.say, /^C'est noté, \S+ (?:midi|à 15 h)\.$/); assert.strictEqual(count(/Dentiste/), 1);
     // redits, à la relance ou dans la même boucle : la même réponse, ou rien ; jamais deux fois
@@ -98,7 +98,7 @@ async function expense() {
 
     // une longue réponse ne coupe jamais la question
     r = await propose(MAIL('Samedi', 'Une phrase du mail. '.repeat(30)), 'Une phrase assez courte. '.repeat(60));
-    assert.match(r.say, /^Une phrase assez courte\. Une phrase assez courte\. À valider : envoyer le mail « Samedi » à paul@exemple\.fr\. Il dit : Une phrase/); assert.match(r.say, /Je valide \?$/);
+    assert.match(r.say, /^Une phrase assez courte\. Une phrase assez courte\. Envoyer le mail « Samedi » à paul@exemple\.fr\. Il dit : Une phrase/); assert.match(r.say, /Je valide \?$/);
     r = await siri('Non'); assert.match(r.say, /rien n'est validé/); assert.strictEqual(r.more, 'encore');
     // trop de texte pour être entendu : rien à valider ici, un « je valide » ne vaut rien
     r = await propose([1, 2, 3, 4].map((i) => MAIL('Long ' + i, 'Une phrase du mail. '.repeat(30)))); assert.match(r.say, /trop longues à lire/); assert.doesNotMatch(r.say, /\?/);

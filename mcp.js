@@ -71,7 +71,7 @@ const TOOLS = [
     inputSchema: {
       type: 'object',
       properties: {
-        query: { type: 'string', description: 'The question as it was said, names and dates included, e.g. "combien coûte une coupe chez le coiffeur", "le mail de la mairie en mars", "nginx type:pdf"' },
+        query: { type: 'string', description: 'The question as it was said, names and dates included. A follow-up (« et l\'autre ? », « et celui d\'avant ? ») does not say its subject: say the whole question again, with the subject and the name it is about. E.g. "combien coûte une coupe chez le coiffeur", "le mail de la mairie en mars", "nginx type:pdf"' },
         words: { type: 'array', items: { type: 'string' }, maxItems: 6, description: 'Up to 6 other words the source may use for the same thing (synonyms, the usual term), e.g. for "modem": ["box", "routeur"]. Saves a second search.' },
         limit: { type: 'number', description: 'Max results (default 8)' },
         folder: { type: 'string', description: 'Restrict to notes whose id starts with this folder' },

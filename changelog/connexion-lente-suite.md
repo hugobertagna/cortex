@@ -1,0 +1,1 @@
+- **Connexion lente, suite.** Un rendez-vous ajouté avant que Cortex ait lu tes agendas les attend et part, au lieu de dire « Cortex ne répond pas encore ». Dans Argent, la fiche d'une dépense ajoutée ne s'ouvre plus toute seule, et deux clics sur « Mois précédent » reculent bien de deux mois.

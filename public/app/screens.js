@@ -354,9 +354,10 @@ async function openAdd(kind = null, text = null) {
   box.focus();
   if (Date.now() - addState.readAt < 60e3) return;
   addState.readAt = Date.now();
-  const ctx = await CortexAddParse.context(api).catch(() => null);
+  const asked = CortexAddParse.context(api).catch(() => null);
+  box.context(asked);
+  const ctx = await asked;
   if (!ctx || ctx.canEvent === null) addState.readAt = 0; // pas de réponse : redemandé la prochaine fois
-  if (ctx) box.context(ctx);
 }
 // ＋ sur Aujourd'hui : la même case est déjà là, le curseur y va (pas une seconde par-dessus), sauf si l'assistant la couvre
 function homeBox() {

@@ -234,13 +234,14 @@ function drawMonth() {
   $('#moAccount').classList.toggle('has-month', on);
   if (!on) return;
   const mo = moneyState.month;
+  const read = moneyState.monthData.month === mo; // un autre mois demandé : son nom tout de suite, jamais avec les montants d'avant
   const name = monthName(mo);
   const cap = name[0].toUpperCase() + name.slice(1);
   const wait = waitText(acRows(), mo);
   const html = `<div class="ac-mo"><button type="button" class="c-ib" data-mo-go="${shiftMonth(mo, -1)}" aria-label="Mois précédent">${icon('left')}</button>
       ${MONEY.spend.has() ? `<button type="button" class="c-b text ac-mo-n" data-mo-open title="Voir les dépenses de ${esc(name)}">${esc(cap)}</button>` : `<b class="ac-mo-n">${esc(cap)}</b>`}
       <button type="button" class="c-ib" data-mo-go="${shiftMonth(mo, 1)}" aria-label="Mois suivant"${mo >= thisMonth() ? ' disabled' : ''}>${icon('right')}</button></div>
-    <div class="ac-mo-in">${window.CortexMoney.monthHtml(moneyState.monthData)}</div>
+    <div class="ac-mo-in">${read ? window.CortexMoney.monthHtml(moneyState.monthData) : '<p class="mo-total"><i class="c-sk"></i><span class="c-sr">Lecture en cours</span></p>'}</div>
     ${wait ? `<button type="button" class="ac-wait" data-sp-tab-go="add"><b>${counts(acRows()).add} à ajouter</b><span>${wait}</span></button>` : ''}`;
   if (box.dataset.was === html) return;
   const had = box.contains(document.activeElement) ? document.activeElement.getAttribute('aria-label') || '' : null;
@@ -250,7 +251,7 @@ function drawMonth() {
 }
 $('#acMonth').addEventListener('click', (e) => {
   const go = e.target.closest('[data-mo-go]');
-  if (go) { moneyState.month = go.dataset.moGo; loadMonth(); } else if (e.target.closest('[data-mo-open]')) moneyTab('spend', { month: moneyState.month });
+  if (go) { moneyState.month = go.dataset.moGo; drawMonth(); loadMonth(); } else if (e.target.closest('[data-mo-open]')) moneyTab('spend', { month: moneyState.month });
 });
 $('#spendView').addEventListener('click', (e) => {
   const add = e.target.closest('[data-ac-add]');

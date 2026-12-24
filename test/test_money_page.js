@@ -207,6 +207,18 @@ const View = require(repo + '/public/money-view.js');
     await page.locator('#moTabAccount').click();
     await page.waitForSelector('#acMonth:not(.hidden) .mo-month');
     assert.strictEqual(await page.locator('#acMonth .mo-nav').count(), 0, 'un seul nom de mois');
+    { // connexion lente : deux clics reculent de deux mois, et un mois n'est jamais montré avec les montants d'un autre
+      let free; const go = new Promise((r) => { free = r; });
+      await page.route('**/api/money/month?*', async (r) => { await go; await r.fallback(); });
+      const [first, before] = [await page.locator('#acMonth [data-mo-go]').first().getAttribute('data-mo-go'), await page.innerText('#acMonth .mo-total')];
+      for (let i = 0; i < 2; i++) await page.locator('#acMonth [data-mo-go]').first().click();
+      const two = new Date(Number(first.slice(0, 4)), Number(first.slice(5)) - 1 - 2, 15, 12);
+      assert.strictEqual(await page.locator('#acMonth [data-mo-go]').first().getAttribute('data-mo-go'), `${two.getFullYear()}-${String(two.getMonth() + 1).padStart(2, '0')}`);
+      assert.notStrictEqual(await page.innerText('#acMonth .mo-total'), before, 'les montants d\'avant ne restent pas');
+      free();
+      await page.waitForSelector('#acMonth .mo-total:not(:has(.c-sk))');
+      await page.unroute('**/api/money/month?*');
+    }
     for (let i = 0; i < 40 && await page.locator('#acMonth [data-mo-go]').first().getAttribute('data-mo-go') !== '2026-02'; i++) { await page.locator('#acMonth [data-mo-go]').first().click(); await page.waitForTimeout(60); }
     await page.waitForFunction(() => /180,67/.test(document.querySelector('#acMonth').textContent));
     assert.match(await page.locator('#acMonth').innerText(), /^Mars[^\n]*\s+180,67\s€\s+dépensés\s[\s\S]*138,35\s€ sur 250\s€ de budget[\s\S]*Loisirs/);
