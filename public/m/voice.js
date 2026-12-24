@@ -45,9 +45,9 @@ function earKept(v) {
   if (v) store.set('cortexEarTried', JSON.stringify(v));
   try { return JSON.parse(store.get('cortexEarTried')); } catch { return null; }
 }
-function earShow(who = earChoice()) {
+function earShow(who = earChoice(), lost = false) {
   $('#vear').hidden = $('#earRow').hidden = $('#earPick').hidden = !APPLE;
-  $('#vear').textContent = who === 'apple' ? 'Apple écoute' : earChoice() === 'apple' ? 'Cortex écoute, Apple n\'entend pas' : 'Cortex écoute';
+  $('#vear').textContent = who === 'apple' ? 'Apple écoute' : lost && earChoice() === 'apple' ? 'Cortex écoute, Apple n\'entend pas' : 'Cortex écoute';
   $('#earWhy').textContent = EAR_WHY[earChoice()] || '';
   for (const b of document.querySelectorAll('[data-ear]')) b.setAttribute('aria-pressed', String(b.dataset.ear === earChoice()));
 }
@@ -118,7 +118,7 @@ const talk = window.CortexTalk.voiceTalk({
   heard: (text, fixes) => { before = new Set(direct.did().map((e) => e.id)); acted.clear(); if (text !== touched) touched = ''; heardShow(text, fixes); spoken = text ? { text } : null; },
   ear: earChoice,
   kept: earKept,
-  who: (who) => { if (APPLE) earShow(who); },
+  who: (who, lost) => { if (APPLE) earShow(who, lost); },
   fix: (text, signal) => post('/api/stt/names', { text }, { signal }),
   answer: (md) => { $('#vbot').innerHTML = answerHtml(md); $('#vbot').scrollTop = $('#vbot').scrollHeight; },
   offer: (html) => { $('#vsay').innerHTML = html; $('#vsay').hidden = !html; },
