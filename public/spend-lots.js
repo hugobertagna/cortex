@@ -19,24 +19,53 @@
   const stop = (text) => text.replace(/\.*$/, '.'); // « 21 déc. » finit déjà la phrase
   const KNOWN_MS = 4000; // la liste en lots ne vient pas : toutes les cartes se montrent, comme sans elle
 
-  // l'ordre est celui du serveur ; why : dans la liste ; text : une fois ouvert ; go : le bouton
+  // l'ordre est celui du serveur ; why : dans la liste ; une fois ouvert : lead (ce qui se passe, l'essentiel), text, off (décocher) ; go : le bouton
   const LOTS = {
-    known: { title: 'Déjà dans tes dépenses', why: 'Même prix, même nom, à trois jours près au plus.', text: 'Ces achats sont déjà dans Mes Dépenses. Les ranger enlève leur carte. Rien n\'est ajouté ni changé.', go: (n) => `Ranger ${plural(n, 'carte')}` },
-    link: { title: 'À relier à ta banque', why: 'Déjà notées, et leur paiement est sur ton compte.', text: 'Relier ajoute la date et le texte de la banque à la dépense. Nom, montant, date et catégorie ne changent pas. Tu as dix secondes pour annuler. Ensuite, un lien ne se défait plus d\'ici.', go: (n) => `Relier ${plural(n, 'dépense')}` },
-    twice: { title: 'Même achat vu deux fois', why: 'Vu à deux endroits : une seule carte suffit.', text: 'Cortex garde la carte de Tricount ou de ta banque, et range l\'autre. Rien n\'est envoyé.', go: (n) => `Ranger ${plural(n, 'doublon')}` },
-    add: { title: 'Prêtes à partir', why: 'Montant, date et catégorie sûrs. Rien ne part avant ton clic.' },
-    old: { title: 'Trop vieux pour servir', why: 'Vus il y a plus de deux mois, sans réponse.', text: 'Ces achats ont plus de deux mois. Les ranger enlève leur carte. Rien n\'est envoyé.', go: (n) => `Ranger ${plural(n, 'carte')}` },
+    known: {
+      title: 'Déjà dans tes dépenses', why: 'Déjà notées : leur carte ne sert plus.', lead: 'Ces achats sont déjà dans Mes Dépenses. Rien n\'est ajouté, changé ni effacé.',
+      text: 'Ranger enlève seulement leur carte d\'ici. Même prix, même nom, à trois jours près au plus.', off: 'Ce n\'est pas le même achat ? Décoche-le : il garde sa carte.', go: (n) => `Ranger ${plural(n, 'carte')}`,
+    },
+    link: {
+      title: 'À relier à ta banque', why: 'Déjà notées. Cortex a retrouvé leur paiement sur ton compte.', lead: 'Ces dépenses sont déjà notées. Rien n\'est ajouté, rien n\'est payé, ton total ne change pas.',
+      text: 'Relier dit seulement à Cortex quel paiement de ta banque va avec chaque dépense. Son nom, son prix et sa catégorie restent ; seuls la date et le texte de la banque s\'y notent. Ces paiements ne te seront plus jamais proposés, donc pas de doublon. Tu as dix secondes pour annuler. Ensuite, un lien ne se défait plus d\'ici.',
+      off: 'Un paiement ne va pas avec sa dépense ? Décoche la ligne : Cortex te demandera à part.', go: (n) => `Relier ${plural(n, 'dépense')} à ${n > 1 ? 'leur' : 'son'} paiement`,
+    },
+    twice: {
+      title: 'Même achat vu deux fois', why: 'Un achat, deux cartes : une seule suffit.', lead: 'Le même achat a ici deux cartes. Cortex en garde une et range l\'autre. Rien n\'est envoyé.',
+      text: 'La carte qui reste te demandera quoi faire. Comme ça, tu ne l\'ajoutes pas deux fois.', off: 'Ce sont deux achats ? Décoche la ligne : chacun garde sa carte.', go: (n) => `Ranger ${plural(n, 'doublon')}`,
+    },
+    add: { title: 'Prêtes à partir', why: 'Pas encore dans tes dépenses. Tu relis, puis tu envoies.' },
+    old: {
+      title: 'Trop vieux pour servir', why: 'Vus il y a plus de deux mois, sans réponse.', lead: 'Ces achats ont plus de deux mois et attendent toujours. Ranger enlève leur carte. Rien n\'est envoyé dans Mes Dépenses.',
+      text: '', off: 'Tu veux en ajouter un ? Décoche-le : il garde sa carte.', go: (n) => `Ranger ${plural(n, 'carte')}`,
+    },
   };
   const itemsOf = (d, id) => d?.lots.find((l) => l.id === id)?.items || [];
   const oldText = (o) => (o ? `${o.count > 1 ? `${o.count} dépenses datent` : 'Une dépense date'} d'avant le ${stop(dayFr(o.since))} Ta banque ne remonte pas si loin : rien à faire.` : '');
   const seenBy = (x) => (x.key[0] === 'b' ? 'à ta banque' : x.key[0] === 't' ? 'dans Tricount' : 'dans un mail');
+  const glue = (t) => t.replace(/« /g, '«\u00a0').replace(/ »/g, '\u00a0»'); // un guillemet ne reste pas seul en bout de ligne
+  const mineOf = (x) => `ta dépense « ${x.to.desc} » du ${dayFr(x.to.date)}`;
   // ce que la ligne d'un lot dit sous son nom
   function subOf(id, x) {
     const day = dayFr(x.date);
-    if (id === 'known') return `${day}, vu ${seenBy(x)}. Dans tes dépenses : ${x.to.desc}, ${dayFr(x.to.date)}`;
-    if (id === 'link') return `Payée le ${stop(day)} Dans tes dépenses : ${x.to.desc}, ${dayFr(x.to.date)}`;
+    if (id === 'known') return `${day}, vu ${seenBy(x)}. C'est déjà ${mineOf(x)}`;
+    if (id === 'link') return `Paiement du ${day}, pour ${mineOf(x)}`;
     if (id === 'twice') return `${day}, vu ${seenBy(x)}. La carte qui reste : ${x.to.desc}, ${dayFr(x.to.date)}, vue ${seenBy({ key: x.behind })}`;
     return `${day}, vu ${seenBy(x)}`;
+  }
+  // la première ligne du lot, dite en une phrase
+  function exampleOf(id, x) {
+    const what = `« ${x.name} »${id === 'link' ? ' de' : ','} ${euro(x.amount)}`;
+    if (id === 'known') return `${what}, vu ${seenBy(x)}, est déjà ${mineOf(x)}`;
+    if (id === 'link') return `le paiement ${what}, le ${dayFr(x.date)}, va avec ${mineOf(x)}`;
+    if (id === 'twice') return `${what}, vu ${seenBy(x)}, est le même achat que « ${x.to.desc} », vu ${seenBy({ key: x.behind })}`;
+    return '';
+  }
+  function tellHtml(id, items) {
+    const { lead, text, off } = LOTS[id];
+    const x = items.find((y) => y.amount != null);
+    const say = x && exampleOf(id, x);
+    return `<div class="sl-tell"><p><b>${esc(lead)}</b></p>${text ? `<p>${esc(text)}</p>` : ''}${say ? `<p class="sl-eg">Par exemple : ${esc(glue(stop(say)))}</p>` : ''}${items.some((y) => y.share != null) ? '<p>Pour celles notées au prix entier, une carte te proposera de corriger ta part.</p>' : ''}<p>${esc(off)}</p></div>`;
   }
   const amountOf = (x) => (x.amount == null ? '' : `<span class="sp-amt">${x.income ? '+' : ''}${esc(euro(x.amount))}</span>`);
 
@@ -56,7 +85,7 @@
   // relier : l'attente, l'avancée, puis le bilan ; le compte à rebours n'est lu qu'une fois par un lecteur d'écran
   function linkingHtml(l) {
     if (!l) return '';
-    if (l.end) return `<div class="sl-run"><span class="c-grow" role="status">${l.done ? `${plural(l.done, 'dépense reliée', 'dépenses reliées')}.` : l.stopping ? 'Annulé : rien n\'est relié.' : 'Rien n\'est relié.'}${l.left && l.done ? ` ${plural(l.left, 'laissée')}${l.why || l.stopping ? '' : `, ${l.left > 1 ? 'elles ont' : 'elle a'} changé entre-temps`}.` : ''}${l.why ? ` ${esc(l.why)}` : ''}</span><button type="button" class="c-b text" data-sl-seen>Vu</button></div>`;
+    if (l.end) return `<div class="sl-run"><span class="c-grow" role="status">${l.done ? `${plural(l.done, 'dépense reliée', 'dépenses reliées')} à ${l.done > 1 ? 'leur' : 'son'} paiement. Rien n'a été ajouté.` : l.stopping ? 'Annulé : rien n\'est relié.' : 'Rien n\'est relié.'}${l.left && l.done ? ` ${plural(l.left, 'laissée')}${l.why || l.stopping ? '' : `, ${l.left > 1 ? 'elles ont' : 'elle a'} changé entre-temps`}.` : ''}${l.why ? ` ${esc(l.why)}` : ''}</span><button type="button" class="c-b text" data-sl-seen>Vu</button></div>`;
     const text = l.stopping ? 'Celle en cours finit, puis ça s\'arrête.' : l.waits ? `<span aria-hidden="true">${plural(l.total, 'dépense à relier', 'dépenses à relier')}, départ dans <b data-sl-wait></b></span><span class="c-sr" role="status">Départ dans dix secondes</span>` : `${l.done} sur ${l.total} reliées…`;
     return `<div class="sl-run"><span class="c-grow">${text}</span>${l.stopping ? '' : `<button type="button" class="c-b" data-sl-stop>${l.waits ? 'Annuler' : 'Arrêter'}</button>`}</div>`;
   }
@@ -64,11 +93,11 @@
   function lotHtml(d, id, { on = () => true, fresh = () => false } = {}) {
     const items = itemsOf(d, id);
     const busy = id === 'link' && d.linking && !d.linking.end;
-    const line = (x) => `<li class="sl-item"><label class="sl-line"><input type="checkbox" class="c-ck" data-sl-ck="${esc(x.key)}"${on(x.key) ? ' checked' : ''}><span class="sb-who"><b>${esc(x.name)}</b><small>${esc(subOf(id, x))}</small>${x.share != null ? `<small class="sb-why">Notée au prix entier. Ta part dans Tricount : ${esc(euro(x.share))}.</small>` : ''}${fresh(x.key) ? '<small class="sb-why">nouvelle, à voir</small>' : ''}</span>${amountOf(x)}</label></li>`;
-    const pair = (x) => `<li class="sl-item sl-pair"><div class="sl-line"><span class="sb-who"><b>${esc(x.name)}</b><small>${esc(subOf('link', x))}</small><small class="sb-why">${esc(x.why)}</small></span>${amountOf(x)}</div><div class="c-row"><button type="button" class="c-b" data-sl-same="${esc(x.key)}" data-to="${esc(x.to.id)}" aria-label="C'est la même : ${esc(x.name)}"${busy ? ' disabled' : ''}>C'est la même</button><button type="button" class="c-b text" data-sl-apart="${esc(x.key)}" aria-label="Ce n'est pas la même : ${esc(x.name)}"${busy ? ' disabled' : ''}>Ce n'est pas la même</button></div></li>`;
+    const line = (x) => `<li class="sl-item"><label class="sl-line"><input type="checkbox" class="c-ck" data-sl-ck="${esc(x.key)}"${on(x.key) ? ' checked' : ''}><span class="sb-who"><b>${esc(x.name)}</b><small>${esc(glue(subOf(id, x)))}</small>${x.share != null ? `<small class="sb-why">Notée au prix entier. Ta part dans Tricount : ${esc(euro(x.share))}.</small>` : ''}${fresh(x.key) ? '<small class="sb-why">nouvelle, à voir</small>' : ''}</span>${amountOf(x)}</label></li>`;
+    const pair = (x) => `<li class="sl-item sl-pair"><div class="sl-line"><span class="sb-who"><b>${esc(x.name)}</b><small>${esc(glue(subOf('link', x)))}</small><small class="sb-why">${esc(x.why)}</small></span>${amountOf(x)}</div><div class="c-row"><button type="button" class="c-b" data-sl-same="${esc(x.key)}" data-to="${esc(x.to.id)}" aria-label="C'est la même : ${esc(x.name)}"${busy ? ' disabled' : ''}>C'est la même</button><button type="button" class="c-b text" data-sl-apart="${esc(x.key)}" aria-label="Ce n'est pas la même : ${esc(x.name)}"${busy ? ' disabled' : ''}>Ce n'est pas la même</button></div></li>`;
     const all = items.length ? `<div class="sb-head"><h3>${plural(items.length, 'ligne')}</h3><span class="c-grow"></span><button type="button" class="c-b text" data-sl-tick>${items.every((x) => on(x.key)) ? 'Tout décocher' : 'Tout cocher'}</button></div><ul>${items.map(line).join('')}</ul>` : '';
-    return (id === 'link' ? linkingHtml(d.linking) : '') + (items.length ? `<p class="sb-aside">${esc(LOTS[id].text)}${items.some((x) => x.share != null) ? ' Pour celles notées au prix entier, une carte te proposera de corriger ta part.' : ''}</p><p class="sb-aside">Décoche ce qui ne va pas : ça redevient une carte, à part.</p>` : '') + (busy ? '' : all)
-      + (id === 'link' && d.pairs.length ? `<div class="sb-head"><h3>Cortex hésite</h3> <span class="c-num">${d.pairs.length}</span></div><p class="sb-aside">Ces dépenses sont déjà notées. Les relier ne presse pas.</p><ul>${d.pairs.map(pair).join('')}</ul>` : '')
+    return (id === 'link' ? linkingHtml(d.linking) : '') + (items.length && !busy ? tellHtml(id, items) : '') + (busy ? '' : all)
+      + (id === 'link' && d.pairs.length ? `<div class="sb-head"><h3>Cortex hésite</h3> <span class="c-num">${d.pairs.length}</span></div><p class="sb-aside">Ces dépenses sont déjà notées. Pour chacune : est-ce que ce paiement va avec ? Rien ne presse.</p><ul>${d.pairs.map(pair).join('')}</ul>` : '')
       + (id === 'link' && d.tooOld ? `<p class="sl-note">${esc(oldText(d.tooOld))}</p>` : '');
   }
   /** « Déjà rangé » : chaque lot parti d'ici, puis ce qui a disparu tout seul */

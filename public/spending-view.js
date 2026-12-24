@@ -128,7 +128,7 @@
     const from = bank ? esc(bank.memo) : facts;
     const see = card.mails.length && !bank ? `<button type="button" class="c-b text" data-note="${esc(card.mails[0])}">Voir le mail</button>` : '';
     const head = `<div class="sp-head">${sum}<div class="c-grow"><b class="sp-name">${esc(card.merchant)}</b>${from ? `<div class="sp-from">${from}</div>` : ''}<div class="sp-day"><span data-sp-day>${bank ? esc(Bank.whenText(card)) : dayText(card.date)}</span>${see}</div></div></div>`;
-    const open = `<form class="sp-card" data-sp="${esc(card.key)}"${card.from ? ` data-sp-from="${esc(card.from)}"` : ''}${card.owed ? ' data-sp-owed="1"' : ''}${card.income ? ' data-sp-income="1"' : ''}${card.hint ? ` data-hint="${esc(card.hint.id)}"${card.hint.sure === false ? ' data-hint-ask="1"' : ''}` : ''} autocomplete="off">`;
+    const open = `<form class="sp-card" data-sp="${esc(card.key)}"${card.from ? ` data-sp-from="${esc(card.from)}"` : ''}${card.owed ? ' data-sp-owed="1"' : ''}${card.income ? ' data-sp-income="1"' : ''}${card.hint ? ` data-hint="${esc(card.hint.id)}"${card.hint.sure === false ? ' data-hint-ask="1"' : ''}${card.hint.out && card.decide === 'part' ? ' data-hint-out="1"' : ''}` : ''} autocomplete="off">`;
     if (card.noForm) { // rien à ajouter : dit, et retiré au clic
       return `${open}<h3 class="sp-q">Rien à ajouter</h3>${head}${sayBox(esc(card.alert))}<div class="sp-acts"><span class="c-grow"></span><button type="button" class="c-b main" data-skip>Ignorer</button></div></form>`;
     }
@@ -136,10 +136,11 @@
     const what = like.length && bank ? Bank.duoHtml(card, like) // le nom et le montant y sont déjà
       : head + (like.length ? maybeBox(like, one ? maybeText : maybeRow)
         : card.taken ? `<div class="sp-maybe" role="note" data-sp-taken="${esc(card.taken.id)}">Ressemble à ${likeLine(card.taken)}, déjà rapprochée d'un autre achat.</div>` : '');
-    const last = card.apart === 'refund'; // un remboursement : « Ignorer » d'abord
+    const last = ['refund', 'settled'].includes(card.apart); // un remboursement : « Ignorer » d'abord
     const part = bank && !like.length ? Bank.partOf(card) : null; // sa part : un bouton à elle, jamais appliquée d'avance
     const same = bank && !like.length ? Bank.askOf(card) : null; // le même montant dans l'autre sens, un remboursement : c'est la seule question
-    const calm = last || like.length || part || same; // rien n'est deviné : pas de bouton en avant
+    const calm = last || like.length || part || (same && !same.go); // rien n'est deviné : pas de bouton en avant
+    const back = card.hint?.out && same?.act === 'settled'; // un remboursement noté dans un Tricount : dit d'abord, avant la catégorie
     const room = card.owed ? NOTE_ROOM - NO_DEBIT.length - 3 : NOTE_ROOM;
     const cat = catHtml(card, data, cats, f.category);
     const chips = [bank ? '' : chipBtn('date', f), card.owed || card.income ? '' : chipBtn('shared', f), `<button type="button" class="c-fact" data-sp-all aria-expanded="false">${icon('pen')}<span>Tout modifier</span></button>`].join('');
@@ -151,11 +152,12 @@
       ${card.unsure ? sayBox('<b>Montant à vérifier.</b> Le mail ne dit pas clairement le total.') : ''}
       ${card.needsRead ? sayBox(`<b>Le montant est dans la facture PDF.</b>${data.canRead ? ' <button type="button" class="c-b" data-sp-read>Lire le montant dans la facture PDF</button>' : ' Tape-le ici.'}`) : ''}
       ${bank ? '' : `<div class="sp-grid" hidden><label class="sp-wide" data-f="amount" hidden>${card.owed ? 'Ta part (€)' : 'Montant (€)'}<input class="c-in" name="amount" type="number" step="0.01" min="0.01" inputmode="decimal" required value="${card.amount == null ? '' : esc(card.amount)}" placeholder="0,00"></label></div>`}
-      ${bank ? Bank.proofHtml(card, data.readAt) + Bank.asksHtml(card) : ''}
+      ${back ? Bank.partHtml(card) : ''}
+      ${bank ? (back && !card.proof?.count ? '' : Bank.proofHtml(card, data.readAt)) + Bank.asksHtml(card) : ''}
       ${bank?.agenda?.near ? Bank.saidHtml(card, room) : '' /* une question de l'agenda se voit sans défiler */}
       ${like.length || same?.main ? '' : cat}
-      ${bank && !like.length ? Bank.partHtml(card) : ''}
-      ${bank && !card.income && data.tricount ? root.CortexTricountAdd.spot(data.tricount, 'bank:' + card.key, !like.length && !same?.main && !(card.hint?.kind === 'tricount' && card.hint.sure)) : ''}
+      ${bank && !like.length && !back ? Bank.partHtml(card) : ''}
+      ${bank && !card.income && data.tricount && !card.hint?.out ? root.CortexTricountAdd.spot(data.tricount, 'bank:' + card.key, !like.length && !same?.main && !(card.hint?.kind === 'tricount' && card.hint.sure)) : ''}
       ${card.image && data.canPhoto ? `<label class="sp-check"><input class="c-ck" type="checkbox" name="photo" checked> Joindre la photo du reçu (${esc(card.image.name)})</label>` : ''}
       <div class="sp-bud"${same?.act === 'inside' ? ' hidden' : '' /* ni revenu ni dépense */}>${card.income || like.length ? '' : meterHtml(data, { category: f.category, date: card.date, amount: card.amount, mine: part ? part.part : f.shared ? card.myShare : null })}</div>
       <details class="sp-more"><summary>Détails</summary><div class="sp-morein">
@@ -194,7 +196,7 @@
       sharedWith: shared ? v('sharedWith').trim() : '', photo: Boolean(form.elements.photo?.checked),
       ...(form.dataset.spOwed ? { owed: true } : {}),
       ...(v('said').trim() ? { said: true } : {}), // expliquée pour cette fois : pas une habitude
-      ...(form.dataset.hint && !form.received && (form.dataset.byPart || (form.dataset.spIncome && !form.dataset.hintAsk)) ? { hint: form.dataset.hint } : {}), // le groupe qui donne sa part
+      ...(form.dataset.hint && !form.received && (form.dataset.byPart || form.dataset.hintOut || (form.dataset.spIncome && !form.dataset.hintAsk)) ? { hint: form.dataset.hint } : {}), // le groupe qui donne sa part
       ...(form.received ? { received: { refs: form.received.refs, typed: form.received.typed || null, apart: form.received.apart } } : {}),
       anyway: [...form.querySelectorAll('[data-sp-same], [data-sp-taken]')].map((b) => b.dataset.spSame ?? b.dataset.spTaken), // « quand même » : les dépenses montrées, rien d'autre
     };
@@ -523,6 +525,7 @@
       delete form.dataset.hintAsk; // « oui » : ce que l'indice demandait est vrai
       return main(it, { ...ctx, button: form.querySelector('[data-main]') }).then((r) => { if (!r) back(); return r; }, (e) => { back(); throw e; });
     }
+    const settled = (it) => aside(it, 'settled', it.card.hint?.out?.advice === 'counted' ? 'déjà compté dans tes parts, rien n\'est parti' : 'pas ajouté, rien n\'est parti');
     const whole = async (it) => { await tell(() => h.post('/api/tricount/share', { key: it.change.key, keep: true })); return done(it, 'laissée au prix entier', 'Laissée'); };
     async function same(it, { button }) {
       tried = 'same';
@@ -534,7 +537,7 @@
     const said = Bank.sayer(box, h, (form) => refresh(form, dataOf(now)));
     const p = root.CortexPile.mount(box, {
       key: (it) => it.key, card: (it) => (it.change ? changeHtml(it.change) : cardHtml(it.card, dataOf(it))),
-      main, skip, went, acts: { same, both, inside, refund, whole }, empty: h.empty, onShow: (it) => { now = it; say(); const form = box.querySelector('.sp-card'); if (it?.card && form) { openStart(form, it.card); said.restore(form, it.card); } h.onShow?.(it); },
+      main, skip, went, acts: { same, both, inside, refund, settled, whole }, empty: h.empty, onShow: (it) => { now = it; say(); const form = box.querySelector('.sp-card'); if (it?.card && form) { openStart(form, it.card); said.restore(form, it.card); } h.onShow?.(it); },
     });
     box.prepend(help);
     function openStart(form, card) { if (!card.noForm && (card.amount == null || card.unsure)) openField(form, 'amount', true, false); }

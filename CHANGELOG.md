@@ -6,6 +6,9 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 ## [Non publié]
 
 - **Les essais automatiques finissent plus vite.** Environ 4 minutes au lieu de 7 à chaque envoi, avec les mêmes suites, et un miroir lent ne les bloque plus vingt minutes.
+- **« À relier à ta banque » s'explique tout seul.** L'écran dit que ces dépenses sont déjà notées, que rien n'est ajouté ni payé, que ton total ne change pas, et à quoi ça sert : Cortex ne te les proposera plus. Avec un exemple, ta première ligne. Les autres lots sont relus de la même façon.
+- **Un virement qui rembourse un ami dit qu'il est noté dans ton Tricount.** « Noté dans Tricount « La coloc », le 23 décembre : tu rembourses Ana. » Si le nom n'est pas le même, c'est « Peut-être », et « Oui, c'est bien Ana » le retient.
+- **Ce virement et tes parts ne comptent plus deux fois.** Si tes parts sont déjà dans Mes Dépenses, « Déjà compté, ne pas ajouter » est proposé d'abord. Si tu ajoutes d'habitude tes virements à cette personne, c'est « Ajouter », et les parts qu'il règle ne te sont plus proposées ; « Annuler » les rend. Dans le doute, une question.
 - **Même achat vu deux fois : la ligne dit où il est.** Une fois rangée, la ligne de ta banque ne dit plus « Ignorée » mais « Même achat que « Le Comptoir », dans Tricount ».
 - **« Déjà dans tes dépenses » dit quand c'est le prix entier.** Si Mes Dépenses compte tout le prix alors que ton Tricount dit ta part, la ligne le montre, et une carte te propose ensuite de corriger ta part. Rien ne change sans ton clic.
 - **« N à ajouter » dit combien sont de ce mois.** À côté du total de décembre : « Dont 21 de décembre, pas encore comptés ici ».

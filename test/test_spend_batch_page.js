@@ -117,7 +117,7 @@ const eur = (c) => (c / 100).toLocaleString('fr-FR', { style: 'currency', curren
         assert.strictEqual(await main(m), said(54, c), who);
         assert.strictEqual(await checked(m), 54);
         assert.ok(!(await m.innerText('.sb-list')).includes('Roxy'), 'peut-être déjà là : elle garde sa carte');
-        assert.match(await m.innerText('.sb-aside'), /Une autre garde sa carte/);
+        assert.match(await m.locator('.sb-aside').last().innerText(), /Une autre garde sa carte/);
         assert.match(await row(m, 'Jumel').innerText(), /même prix qu'une autre/);
         assert.match(await row(m, 'Zinzolin0').innerText(), /catégorie à vérifier/);
         assert.match(await m.innerText('.sb-note'), /se retire dans l.onglet « Dépenses »/);
