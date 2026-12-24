@@ -304,15 +304,20 @@
     }
     const go = (view, more = {}) => { Object.assign(st, { send: false, all: false }, more, { view }); draw({ focus: true }); host.moved?.(view); };
     const broken = (e) => { el.innerHTML = `<div class="gp">${say(esc(host.say(e)), 'bad', `<div>${btn('again', 'Réessayer')} ${st.view === 'list' ? '' : btn('back', 'Groupes', 'text')}</div>`)}</div>`; };
-    async function load({ focus = false } = {}) {
+    // une saisie, un envoi ou une autre page : rien ne se redessine tout seul
+    const held = () => st.busy || st.dirty || st.send || !['one', 'list', 'ties', 'cost'].includes(st.view);
+    // quiet : personne ne l'a demandée (changed)
+    async function load({ focus = false, quiet = false } = {}) {
       const seq = ++st.seq;
       try {
         const [d, v, t] = await Promise.all([host.get('/api/groups'), st.id && st.view !== 'list' && st.view !== 'new' ? host.get('/api/groups/one?id=' + encodeURIComponent(st.id)) : null, st.view === 'ties' ? host.get('/api/groups/transfers') : null]);
         if (seq !== st.seq) return;
+        if (quiet && held()) { st.late = true; return; } // il a commencé à taper pendant la lecture
         Object.assign(st, { d, v, t });
         draw({ focus });
       } catch (e) {
         if (seq !== st.seq) return;
+        if (quiet && held()) { st.late = true; return; }
         if (e.status === 404 && st.id) { st.id = null; st.view = 'list'; await load({ focus }); return; }
         broken(e);
       }
@@ -328,9 +333,9 @@
     // quelque chose a changé ailleurs : relu, sauf pendant une saisie ou un envoi (relu juste après)
     function changed() {
       if (!st.d || !el.isConnected) return;
-      if (st.busy || st.dirty || st.send || ['new', 'edit', 'lines', 'bank', 'name'].includes(st.view)) { st.late = true; return; }
+      if (held()) { st.late = true; return; }
       clearTimeout(changed.t);
-      changed.t = setTimeout(() => { if (!st.busy && !st.dirty && !st.send && ['one', 'list', 'ties', 'cost'].includes(st.view)) load(); }, 250);
+      changed.t = setTimeout(() => { if (held()) st.late = true; else load({ quiet: true }); }, 250);
     }
     const errorAt = (form, text) => { const p = form?.querySelector('.gp-err'); if (p) p.textContent = text; else host.toast(text); };
     async function act(run, form = null) {

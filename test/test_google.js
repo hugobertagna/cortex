@@ -254,7 +254,7 @@ google.listen(0, '127.0.0.1', async () => {
     assert.deepStrictEqual(both.results.map((r) => [r.fileId, r.partial]), [['longL0001', undefined], ['docA00001', true]], 'the files holding every word first');
     q0 = seen.queries.length;
     await acc.driveSearch('fournisseur');
-    assert.strictEqual(seen.queries.length - q0, 1, 'one word: one question to Google');
+    assert.deepStrictEqual(seen.queries.slice(q0).map((q) => /fournisseur/.test(q) || q), [true], 'one word: one question to Google');
 
     // ---------- a long file: whole for the page, in parts or by passages for the assistant, kept in memory only ----------
     const c0 = seen.content.length;
