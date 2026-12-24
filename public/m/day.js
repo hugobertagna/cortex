@@ -317,14 +317,17 @@ function markDay() {
 
 // ---------- toucher ----------
 const taskRef = (t) => ({ note: t.note, line: t.line, raw: t.raw });
+const tickInTurn = T.ticker((b) => post('/api/tasks/toggle', b));
 // cochée tout de suite ; la liste est relue une fois le trait fini
 async function tickTask(t, on) {
   const sent = Date.now();
   t.done = on; t.doneAt = on ? T.ymd(new Date()) : null;
   for (const r of dayIn.querySelectorAll('.trow')) { if (dv.rows[r.dataset.i] === t) { r.classList.toggle('done', on); r.querySelector('.c-ck').checked = on; } }
   if (on) navigator.vibrate?.(18); // un petit retour sous le doigt, sur Android
-  try { await post('/api/tasks/toggle', { ...taskRef(t), done: on }); } catch (err) { toast(err.status === 409 ? 'La tâche a changé ailleurs. La liste est à jour, recommence.' : said(err).message, 4000); }
+  const { last, error } = await tickInTurn(t, on, dv.rows);
+  if (error) toast(error.status === 409 ? 'La tâche a changé ailleurs. La liste est à jour, recommence.' : said(error).message, 4000);
   await new Promise((r) => setTimeout(r, calm.matches ? 0 : Math.max(0, 440 - (Date.now() - sent))));
+  if (!last) return; // le geste suivant relit
   dv.html = ''; // la page a été changée à la main : ce que dit le serveur est redessiné
   loadDay();
 }

@@ -86,8 +86,24 @@ function phrases() {
   }
 }
 
+// une annulation encore en route, et déjà la dépense suivante : la suivante garde son « Annuler », que l'autre aboutisse ou non
+async function meanwhile() {
+  for (const ok of [true, false]) {
+    let end;
+    const say = new SpendSay({ undo: { undo: () => new Promise((y, n) => { end = () => (ok ? y() : n(new Error('changée depuis'))); }), keep: (from, id, r) => ({ ...r, undo: 'jeton2' }) },
+      spending: { add: async () => ({ ok: true, expense: { id: 'e2', desc: 'Train', amount: 40, date: '2026-12-22', category: 'Transport' } }) }, client: { status: () => ({ connected: true }) } });
+    say._chat('c').done = { id: 'un', token: 'jeton1', title: 'Resto', line: 'Ajoutée : Resto' };
+    const first = say.undo('un').catch((e) => e.message);
+    say.take('c', 'ajoute 40 € de train');
+    await say._add('c', { amount: 40, desc: 'Train', date: '2026-12-22', category: 'Transport', share: null, anyway: [] }, 'k', 'i'.repeat(32));
+    end(); await first;
+    assert.deepStrictEqual(say.with('c', {}).done.map((x) => x.title), ['Train'], `annulation ${ok ? 'faite' : 'refusée'}`);
+  }
+}
+
 (async () => {
   phrases();
+  await meanwhile();
   const mk = new MasterKey({ dir: fs.mkdtempSync(path.join(scratch, 'mk-')) });
   await mk.unlock('mot de passe inventé');
   secrets.useMasterKey(mk); // comme sur le serveur

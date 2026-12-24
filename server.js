@@ -1054,7 +1054,8 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
         ALLOWED_HOSTS = new Set([`127.0.0.1:${PORT}`, `localhost:${PORT}`]);
         process.env.CORTEX_API_URL = `http://127.0.0.1:${PORT}`; // the MCP server (Claude account engine) asks us for search by meaning
         if (semantic.enabled) semantic.start();
-        setTimeout(() => { require('./lib/ask-search').prepare(vault).catch(() => {}); }, 8000).unref(); // the words ready before the first question
+        // the words read before the first question, half of one processor at most
+        setTimeout(() => { require('./lib/ask-search').prepare(vault, { rest: 15 }).catch(() => {}); }, 8000).unref();
         bankDoor.watch();
         setInterval(autoTick, TICK_MS).unref();
         // le carnet de santé (lib/health.js) : un élément qui passe au rouge (compte, sauvegarde, relais du PC…),

@@ -1,0 +1,1 @@
+- **Une tâche cochée puis décochée vite.** Avec une connexion lente, le second geste était refusé (« La tâche a changé ailleurs ») et la case revenait cochée. Chaque geste compte maintenant, sur le PC et le téléphone.

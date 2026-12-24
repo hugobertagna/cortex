@@ -119,5 +119,85 @@ const { loadItems, dataDir } = lib('items');
   const t0 = performance.now();
   await ask(v, 'le ' + 'garage mort vent '.repeat(60), { now });
   assert.ok(performance.now() - t0 < 3000, 'a long question stays quick');
+  // a real brain: many texts of one endless line, read for the first time after a start
+  const line = 'le Réseau de la Table 12 AVEC DES TITRES EN CAPITALES . Puis Une Phrase '.repeat(300);
+  for (let i = 0; i < 80; i++) v.write('Longs/Texte ' + i, line + i);
+  const t1 = performance.now();
+  await ask(v, 'réseau', { now });
+  assert.ok(performance.now() - t1 < 5000, 'long lines are read once: ' + Math.round(performance.now() - t1) + ' ms');
+  // figures without end, read once too: a sheet, a statement
+  v.write('Longs/Relevé', 'zorglub ' + '12 345 '.repeat(20000));
+  v.write('Longs/Numéro', 'zorglub ' + '7'.repeat(120000));
+  const t2 = performance.now();
+  assert.ok(real(await ask(v, 'combien pour zorglub', { now })).length);
+  assert.ok(performance.now() - t2 < 2000, 'figures are read once: ' + Math.round(performance.now() - t2) + ' ms');
+
+  // ---------- just started, nothing read yet: an answer in time, from what is read, and said ----------
+  const fresh = () => { const x = new Vault(vaultDir); x.scan(); lib('items').loadItems(x); return x; };
+  const late = fresh();
+  const t3 = performance.now();
+  const early = await ask(late, 'réseau', { now, wait: 1 });
+  assert.ok(performance.now() - t3 < 1500, 'never waits longer: ' + Math.round(performance.now() - t3) + ' ms');
+  const partial = early.find((x) => x.kind === 'partial');
+  assert.ok(partial && /reste \d+ sources/.test(partial.note), 'what is not read is said');
+  assert.ok(!/Tout a été regardé/.test(JSON.stringify(early)));
+  // operators: only among what is read, never the rest at once
+  assert.ok((await ask(fresh(), 'dossier:Longs réseau', { now, wait: 1 })).some((x) => x.kind === 'partial'));
+  const alone = await ask(fresh(), 'réseau', { now, wait: 1, drive: () => new Promise(() => {}) });
+  assert.ok(alone.some((x) => x.kind === 'drive' && !x.id), 'Google that never answers: said, not waited for');
+  await prepare(late);
+  assert.ok(!(await ask(late, 'réseau', { now })).some((x) => x.kind === 'partial'), 'all read: nothing more to say');
+  // read again after a scan: the same source never twice
+  late.scan(); lib('items').loadItems(late);
+  const again = real(await ask(late, 'réseau', { now, wait: 1 })).map((x) => x.id);
+  assert.strictEqual(new Set(again).size, again.length);
+  // two questions at once read the brain together, once
+  const both = fresh();
+  assert.strictEqual(prepare(both), prepare(both));
+  await prepare(both);
+
+  // ---------- the shape of a real mailbox, long lines, addresses and tokens (14 000 mails by default: by hand) ----------
+  const big = fresh();
+  for (const r of set.mailbox(5000)) { const it = lib('items').mailItem(r, { id: 'g1', label: 'Gmail' }); big.items.set(it.id, it); }
+  big._ver++;
+  let held = 0; let last = performance.now();
+  const beat = setInterval(() => { held = Math.max(held, performance.now() - last); last = performance.now(); }, 5);
+  const t4 = performance.now();
+  const cold = await ask(big, 'combien ça a coûté la révision au garage mort vent', { now });
+  const coldMs = performance.now() - t4;
+  await prepare(big);
+  clearInterval(beat);
+  assert.strictEqual(real(cold)[0].id, 'Vie/Voiture', 'the notes are read first');
+  assert.ok(coldMs < 6000, `cold: ${Math.round(coldMs)} ms`);
+  assert.ok(held < 1000, `the server is never held: ${Math.round(held)} ms`);
+  const { names, df } = bookOf(big);
+  assert.ok(names.size < 40000 && names.size < df.size / 5, `${names.size} names for ${df.size} words`);
+  assert.ok([...names.keys()].every((w) => w.length <= 20 && !/\d/.test(w)));
+  const each = [];
+  for (const q of set.questions.slice(0, 20)) { const at = performance.now(); await ask(big, q.said, { words: q.words, now }); each.push(performance.now() - at); }
+  each.sort((a, b) => a - b);
+  assert.ok(each[10] < 1500, `warm: ${Math.round(each[10])} ms in the middle`);
+  // every object made again by a sync, the same texts: nothing is read again
+  const texts = new Set(bookOf(big).docs.values());
+  for (const it of [...big.items.values()]) big.items.set(it.id, { ...it });
+  big._ver++;
+  await prepare(big);
+  assert.ok([...bookOf(big).docs.values()].every((d) => texts.has(d)));
+  assert.strictEqual(bookOf(big).docs.size, big.notes.size + big.items.size);
+
+  // what is not there: one common word is not an answer, nor a subject shared by many (a meaning close to eight mails)
+  const mails = [...big.items.values()].filter((n) => n.kind === 'mail').slice(100, 108);
+  const cooking = { near: async () => mails.map((n) => ({ id: n.id, note: n, score: 0.9, far: 6, chunk: [0, 200] })) };
+  const google = async () => Array.from({ length: 8 }, (_, i) => ({ id: 'Drive/f' + i, kind: 'drive', title: 'Fichier ' + i, fileId: 'f' + i, partial: true, snippets: [] }));
+  const licorne = await ask(big, 'la recette du gratin de licorne', { now, semantic: cooking, drive: google });
+  assert.strictEqual(licorne[0].kind, 'nothing');
+  assert.ok(licorne.length <= 7, 'a few that look like it, not sixteen');
+  assert.notStrictEqual((await ask(big, 'la recette du gratin de licorne', { now, semantic: { near: async () => (await cooking.near()).slice(0, 1) } }))[0].kind, 'nothing', 'one that stands out by its meaning answers');
+  // Google slow: the rest answers without it, sooner when the answer is already there
+  const times = {};
+  const t5 = performance.now();
+  const without = await ask(v, 'garage mort vent', { now, times, drive: () => new Promise(() => {}) });
+  assert.ok(performance.now() - t5 < 1400 && real(without).length && without.some((x) => x.kind === 'drive' && !x.id), Math.round(performance.now() - t5) + ' ms');
+  assert.ok(times.total >= times.words && times.read >= 0 && times.google === undefined, JSON.stringify(times));
   console.log('ask-search tests OK');
 })().catch((e) => { console.error(e); process.exit(1); });
