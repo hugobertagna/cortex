@@ -326,7 +326,6 @@ Ajoute ici, à chaque release, les vérifications à la main des nouveautés (ch
   - les parts citées sont bien celles que ce virement règle, et ce qui est dit « déjà dans Mes Dépenses » y est ;
   - « Déjà compté, ne pas ajouter » n'ajoute rien, et « Remettre » rend la carte ;
   - « Ajouter » : une seule dépense, les parts réglées ne sont plus proposées ; « Annuler » les rend ;
-- [ ] **« À relier à ta banque »** : lire l'écran sans aide ; après, le total du mois est le même.
 - [ ] **Compter ma part quand je rembourse** (vraie banque, vrai Tricount), PC puis iPhone : allumer, les cartes « payée par un ami » partent ; le virement suivant à un ami est proposé une fois ; éteindre, les cartes reviennent, sauf celles qu'un virement ajouté a réglées.
 - [ ] **« À relier à ta banque »** : lire l'écran sans aide ; plusieurs dépenses au même prix chez le même marchand sont dans le lot, chacune à côté du paiement de son jour ; après, le total du mois est le même.
 - [ ] **Tricount** (le vrai, avec un tricount d'essai d'abord ; API non officielle) :
