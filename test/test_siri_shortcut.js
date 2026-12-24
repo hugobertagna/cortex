@@ -124,6 +124,16 @@ async function talk() {
   assert.strictEqual(s.shutsMoney(m1), false, 'la page, elle, n\'est pas touchée');
   touched = true; const m2 = (await ask('Et le reste')).chat; assert.notStrictEqual(m2, m1);
   s.set(id, { money: true }); answer = async (b, res) => { assert.strictEqual(s.shutsMoney(b.chatId), false); res.end(); }; assert.strictEqual((await ask('Et alors')).chat, m2); touched = false;
+  // éteint juste après, ou pendant : la réponse gardée n'est redite ni aux mêmes mots, ni à « attends »
+  const rich = async (b, res) => { res.write('data: {"type":"text","delta":"1 234,56 €."}\n\n'); res.end(); };
+  answer = rich; assert.match((await ask('Mon total')).say, /1 234/); s.set(id, { money: false }); answer = async (b, res) => { res.end(); };
+  assert.match((await ask('', { next: WAIT })).say, /perdu le fil/); assert.doesNotMatch((await ask('Mon total', { next: 'début' })).say, /1 234/);
+  s.set(id, { money: true }); answer = async (b, res) => { await sleep(120); return rich(b, res); }; assert.strictEqual((await ask('Mon total à moi')).more, WAIT); s.set(id, { money: false });
+  assert.doesNotMatch((await ask('', { next: WAIT })).say, /1 234/); await sleep(150); assert.doesNotMatch((await ask('', { next: WAIT })).say, /1 234/);
+  // la question d'une dépense dite (direct.view la montre aussi) : tue ; celle d'un rendez-vous : dite
+  answer = async (b, res) => { res.write('data: {"type":"text","delta":"Bien."}\n\n'); res.end(); };
+  const asks = async (what, words) => { s.direct = { view: () => ({ ask: { what, text: 'Resto, 12 €, quelle catégorie ?', choices: [] } }) }; const x = (await ask(words)).say; s.direct = null; return x; };
+  assert.strictEqual(await asks('category', 'Un'), 'Bien.'); assert.match(await asks('hour', 'Deux'), /Resto/); s.set(id, { money: true }); assert.match(await asks('category', 'Trois'), /Resto/);
 
   // les actions de l'iPhone : cochées seulement, sans le modèle
   n = calls.length;
