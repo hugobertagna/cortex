@@ -5,8 +5,6 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 
 ## [Non publié]
 
-- **Assistant et argent : les noms entiers ne sortent plus.** D'un virement, l'assistant lit un prénom (« Virement à Léa »), une enseigne, ou « Un virement » au moindre doute, jamais le motif. Dans tes dépenses, « Remboursement Karim Benali » ou « Loyer à Mme Bernadette Fontaine » ne donnent que le prénom ; « Remboursement SNCF » reste entier.
-- **Éteindre « L'assistant peut lire mon argent » vaut aussi pour la conversation ouverte.** Ses réponses d'avant sur ton argent restent à l'écran mais ne repartent plus à l'assistant, qui recommence sans elles.
 - **Un mail ne part plus sans que tu l'aies demandé.** « Montre-le-moi avant de l'envoyer », « est-ce que je dois envoyer… », « rappelle-moi d'envoyer… » faisaient partir le mail au bout de 8 secondes. Maintenant, seul un ordre clair l'envoie (« envoie-le », « envoie un mail à Paul », « écris à Paul et envoie »), et seulement vers la personne que tu nommes, à qui tu as déjà écrit. Au moindre doute : une carte et ton clic. « Non attends » arrête un envoi en cours.
 - **Un mail parti laisse une ligne.** « Mail envoyé à Paul » reste dans la conversation, sur le PC et sur iPhone.
 - **Une dépense ajoutée se reprend tout de suite.** Après « Ajouter », un bandeau dit « Ajoutée » avec « Annuler » : la dépense est retirée de Mes Dépenses et la ligne attend de nouveau. Seulement celle que Cortex vient d'ajouter, pendant dix minutes, et jamais si tu l'as changée depuis.
@@ -72,6 +70,8 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 - **Groupes : un virement entre tes comptes n'est plus pris pour un achat.** Rangé en « Virements internes », il ne bloque plus « Ajouter ma part », et il n'est compté ni comme dépense ni comme remboursement. Si tu avais répondu « Oui » par erreur, l'achat redevient à ajouter.
 - **Argent : « La proposer de nouveau »** ouvre toujours la carte de l'opération. Parfois, elle n'apparaissait pas.
 - **Sécurité : « Envoyer plusieurs » n'écrit plus le nom ni le montant d'une opération de ta banque sur le disque**, même quand il explique pourquoi une autre dépense a été laissée. L'écran, lui, le dit toujours. `docs/banque/SECURITE.md` dit aussi ce qui part vers Tricount et ce que Cortex garde.
+- **Assistant et argent : les noms entiers ne sortent plus.** D'un virement, l'assistant lit un prénom (« Virement à Léa »), une enseigne, ou « Un virement » au moindre doute, jamais le motif. Dans tes dépenses, « Remboursement Karim Benali » ou « Loyer à Mme Bernadette Fontaine » ne donnent que le prénom ; « Remboursement SNCF » reste entier.
+- **Éteindre « L'assistant peut lire mon argent » vaut aussi pour la conversation ouverte.** Ses réponses d'avant sur ton argent restent à l'écran mais ne repartent plus à l'assistant, qui recommence sans elles.
 
 ## [1.11.0] - 2026-12-23
 
