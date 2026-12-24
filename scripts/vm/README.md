@@ -64,8 +64,8 @@ deux fois moins de mots faux au téléphone et plus rapide que `base` ([mesures]
 
     ssh oracle-vm 'sudo bash /opt/cortex-source/scripts/vm/ears.sh'
 
-`/opt/cortex-source` est la copie que root seul écrit (posée par `banque.sh`, plus bas). Elle suit GitHub toute seule, en
-15 minutes au plus : « No such file » veut dire que cette version n'y est pas encore. Sans la banque installée, ce dossier
+`/opt/cortex-source` est la copie que root seul écrit (posée par `banque.sh`, plus bas). Elle suit GitHub toute seule, d'ordinaire en
+15 minutes : « No such file » veut dire que cette version n'y est pas encore. Sans la banque installée, ce dossier
 n'existe pas : le même script est dans `/home/cortex/cortex/scripts/vm/`, et il refuse de partir de là si l'autre existe.
 
 Le script télécharge environ 700 Mo (versions et empreintes fixées : `ears-requirements.txt`, `ears-model.sha256`), les range

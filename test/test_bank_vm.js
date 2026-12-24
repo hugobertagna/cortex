@@ -252,6 +252,6 @@ for (const f of ['setup.sh', 'add-user.sh', 'narrator.sh', 'ears.sh']) {
   v.push('oreille');
   assert.strictEqual(v.update().code, 0);
   assert.strictEqual(v.read('/opt/cortex-source/scripts/vm/ears.sh'), '# nouvelle\n');
-  for (const f of ['scripts/vm/README.md', 'docs/voix/oreille.md', 'scripts/vm/ears.sh']) assert(!/bash \/home\/cortex\/cortex\/scripts\/vm\/ears\.sh/.test(read(path.join(repo, f))), f);
+  for (const f of ['scripts/vm/README.md', 'docs/voix/oreille.md', 'scripts/vm/ears.sh']) assert(!/bash \/home\/cortex\/cortex\/scripts\/vm\/ears\.sh/.test(read(path.join(VM, '..', '..', f))), f);
 }
 console.log('bank_vm (installation, mise à jour, refus, retrait) OK');
