@@ -3,7 +3,7 @@
 // ---------- mode vocal : une vraie conversation à voix haute, mains libres ----------
 // Tu parles, Cortex envoie dès que tu te tais, lit sa réponse phrase par phrase pendant qu'elle arrive, puis réécoute.
 // Toucher la bulle : t'écouter tout de suite (et couper la parole à Cortex), ou envoyer ce que tu as dit. Les
-// échanges restent dans la conversation à l'écrit ; une carte préparée (mail, agenda…) attend ton doigt, jamais ta voix.
+// échanges restent dans la conversation à l'écrit ; une carte préparée (mail, agenda…) est lue à voix haute et attend ton doigt ou ton « ok ».
 // Toute la logique est dans public/voice-mode.js ; ici, seulement l'affichage et la question posée à l'assistant.
 const vEl = $('#voice');
 let hands = store.get('cortexHands') !== '0';
@@ -82,9 +82,9 @@ const talk = window.CortexTalk.voiceTalk({
   answer: (md) => { $('#vbot').innerHTML = answerHtml(md); $('#vbot').scrollTop = $('#vbot').scrollHeight; },
   offer: (html) => { $('#vsay').innerHTML = html; $('#vsay').hidden = !html; },
   level: (n) => { $('#vorb').style.setProperty('--lvl', n.toFixed(2)); },
-  waiting: (n) => { $('#vcardsText').textContent = n > 1 ? `${n} cartes attendent ta validation.` : 'Une carte attend ta validation.'; $('#vcards').hidden = !n; },
+  waiting: (n) => { $('#vcardsText').textContent = n > 1 ? `${n} cartes attendent ton accord : dis « ok », ou touche-les.` : 'Une carte attend ton accord : dis « ok », ou touche-la.'; $('#vcards').hidden = !n; },
   money: (on) => { $('#vmoney').hidden = !on; },
-  cards: () => state.actions.filter((a) => !a.autoAt).length, // un mail qui part seul n'attend pas ton doigt
+  cards: () => state.actions.filter((a) => !a.autoAt).length, // un mail qui part seul n'attend plus rien
   hands: () => hands,
   busy: () => state.busy,
   abort: () => state.ctrl?.abort(),

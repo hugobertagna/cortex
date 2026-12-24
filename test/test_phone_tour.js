@@ -427,7 +427,7 @@ function fakes() {
       assert.strictEqual(await m.inputValue(kept[1]), kept[2]);
     };
   }
-  // ---------- 4. la voix : on en sort toujours, et une carte attend le doigt ----------
+  // ---------- 4. la voix : on en sort toujours ; une carte attend le doigt ou un « ok », donc le micro se rouvre ----------
   const EXITS = { 'la croix': (m) => m.click('#vclose'), Retour: back, 'Écrire': (m) => m.click('#vtype') };
   const STATES = {
     écoute: async () => {},
@@ -437,10 +437,17 @@ function fakes() {
   };
   for (const [s, go] of Object.entries(STATES)) for (const [e, leave] of Object.entries(EXITS)) WALKS[`voix : ${s}, on sort par ${e}`] = async (m) => { await SCREENS.voix(m); await go(m); await leave(m); await at1(m, 'chat'); await silent(m); await backs(m, 'day'); };
   Object.assign(WALKS, {
+    async 'voix, mains libres coupé : une carte, et le micro reste fermé'(m) {
+      await SCREENS.voix(m); await m.click('#vhands'); assert.match(await m.innerText('#vhands'), /non/); await listening(m); await say(m);
+      await reply(m, { type: 'text', delta: 'Le rendez-vous est prêt.' }); await m.evaluate((l) => { state.actions = l; renderActions(); }, CARDS.slice(1)); await reply(m, 'end');
+      await m.waitForSelector('#vcards:not([hidden])'); await phase(m, 'idle'); await silent(m);
+      await m.click('#vcardsGo'); await at1(m, 'chat'); assert.ok(await m.locator('#log .card').last().isVisible()); await silent(m);
+    },
     async 'voix : une carte proposée se montre au doigt'(m) {
       await SCREENS.voix(m); await say(m);
       await reply(m, { type: 'text', delta: 'Le rendez-vous est prêt.' }); await m.evaluate((l) => { state.actions = l; renderActions(); }, CARDS.slice(1)); await reply(m, 'end');
-      await m.waitForSelector('#vcards:not([hidden])'); await phase(m, 'idle'); await snap(m, 'clair-voix-carte'); assert.deepStrictEqual(await look(m), []);
+      await m.waitForSelector('#vcards:not([hidden])'); await listening(m); assert.ok(await m.evaluate(() => window.__t.tracks.some((t) => t.readyState === 'live')), 'il réécoute : « ok » suffit');
+      assert.match(await m.innerText('#vcardsText'), /dis « ok », ou touche-/); await snap(m, 'clair-voix-carte'); assert.deepStrictEqual(await look(m), []);
       await m.setViewportSize({ width: 844, height: 390 }); assert.deepStrictEqual(await look(m), []); await snap(m, 'paysage-voix-carte'); await m.setViewportSize({ width: 390, height: 844 });
       await m.click('#vcardsGo'); await at1(m, 'chat');
       const r = await m.locator('#log .card').last().evaluate((x) => { const b = x.getBoundingClientRect(); return [b.top, b.bottom, document.getElementById('f').getBoundingClientRect().top]; });
