@@ -1,6 +1,6 @@
 /* global document, window, innerWidth, moreOpen, openPrefs */
 // « Quand un ami paie, ma part compte » à l'écran (PC et iPhone) : d'office quand je rembourse, plus rien à valider mais tout à lire ; le
-// choix de Réglages rend les cartes ; une part réglée sans virement s'ajoute d'un clic. Faux Tricount, faux Mes Dépenses, aucune
+// choix de Réglages rend les cartes ; une part réglée sans virement s'ajoute d'un clic, jamais si un achat au prix entier la compte déjà. Faux Tricount, faux Mes Dépenses, aucune
 // banque. Données inventées.
 const [repo, scratch] = require('./env').args;
 const { browserTrust } = require('./env');
@@ -68,10 +68,35 @@ const { fakeApp, WRITE } = require('./fakes/mes-depenses');
         assert.strictEqual(srv.tricountCards.part().when, to);
       };
       assert.strictEqual(await cards(), 0, 'd\'office, sa part ne demande rien');
+      const note = m.locator(phone ? '#pendPart' : '#spPart');
+      const pizza = srv.tricountCards.tricount.entries(id).find((x) => x.uuid === 'e-pizza');
+      const whole = (o = {}) => ({ id: 'PIZZA', desc: pizza.desc, note: '', amount: 20, category: 'Loisirs', date: pizza.date, myShare: null, sharedWith: '', eventId: null, hasPhoto: false, bankDate: null, ...o });
+      const reread = () => { srv.spending.cache = null; };
+
+      // sa pizza semble notée au prix entier, qui compte déjà cette part : pas d'« Ajouter » avant sa réponse
+      app.db.expenses = [whole()];
+      reread();
+      await at('valider');
+      await note.locator('[data-tp]').waitFor();
+      assert.match(await note.textContent(), /10,00\s€ de ta part, peut-être déjà comptés.*Réponds d'abord pour « Pizza », plus bas/s);
+      assert.deepStrictEqual([await note.locator('[data-tp-open]').count(), await note.locator('[data-tp-no]').count()], [0, 1]);
+      await shot('peut-etre');
+      await flat('peut-être');
+      // « C'est la même » : rien à ajouter ; la carte dit la correction et ce qui s'ajoutera ensuite
+      srv.tricountCards._mark(pizza, 'm-moi', 'same', 'PIZZA');
+      await at('valider');
+      const card = m.locator('.sp-change');
+      await card.locator('[data-sp-whole]').waitFor();
+      assert.match(await card.textContent(), /met ta part à 10,00\s€.*te proposera d'ajouter 10,00\s€ juste après/s);
+      assert.strictEqual(await note.textContent(), '');
+      await shot('prix-entier');
+      await flat('prix entier');
+      srv.tricountCards.marks = {};
+      app.db.expenses = [];
+      reread();
 
       // plus rien à valider pour elle, mais elle se lit encore
       await at('valider');
-      const note = m.locator(phone ? '#pendPart' : '#spPart');
       const fold = m.locator(phone ? '#pendWaits' : '#spWaits');
       await note.locator('[data-tp-open]').waitFor();
       assert.match(await note.textContent(), /10,00\s€ de ta part, comptés nulle part/);
@@ -107,6 +132,24 @@ const { fakeApp, WRITE } = require('./fakes/mes-depenses');
       await form.locator('[type=submit]').click();
       await note.locator('[data-tp]').waitFor({ state: 'detached' });
       assert.deepStrictEqual(app.db.expenses.filter((e) => e.id !== 'DEJA').map((e) => [e.desc, e.amount, e.category, /sans débit bancaire/.test(e.note)]), [['Ma part du week-end', 10, 'Loisirs', true]]);
+
+      // il remet ensuite sa pizza au prix entier : comptée deux fois, dit au même endroit, corrigé d'un clic
+      app.db.expenses.push(whole());
+      reread();
+      srv.tricountCards._mark(pizza, 'm-moi', 'same', 'PIZZA');
+      await at('valider');
+      await note.locator('[data-tp-fix]').waitFor();
+      assert.match(await note.textContent(), /10,00\s€ comptés deux fois/);
+      assert.strictEqual((await (await m.request.get(srv.url + '/api/pending')).json()).tricount, 1, 'compté dans la pastille, même sans carte');
+      assert.strictEqual(await m.locator('.sp-change').count(), 0, 'à un seul endroit');
+      await shot('deux-fois');
+      await flat('deux fois');
+      await note.locator('[data-tp-fix]').click();
+      await note.locator('[data-tp]').waitFor({ state: 'detached' });
+      assert.strictEqual(Number(app.db.expenses.find((x) => x.id === 'PIZZA').myShare), 10);
+      app.db.expenses = app.db.expenses.filter((x) => x.id !== 'PIZZA');
+      srv.tricountCards.marks = {};
+      reread();
 
       // « tout de suite » rend la carte, avec un avertissement puisqu'il vient d'ajouter cette part ; revenir la tait
       await set('back', 'now');

@@ -550,6 +550,114 @@ async function later() {
   }
 }
 
+// ---------- il a payé un achat pour tous, noté au prix entier : l'avance compte déjà ce qui se compense. Chaque cas : le total final de Mes Dépenses ----------
+async function advance() {
+  const SINCE = { when: 'back', since: '2026-12-01' };
+  const three = (mine, a, b) => ({ moi: mine, u0: a, u1: b });
+  // il paie 60 (sa part 12, donc 48 d'avance) ; ses parts des achats des autres : 45 ; tout se compense. Sa vraie dépense : 57
+  const mine = line('k', 'Kayak', 60, '2026-12-18', three(12, 24, 24));
+  const others = [line('p', 'Repas', 75, '2026-12-19', three(25, 25, 25), { payer: 'u0' }), line('q', 'Gîte', 60, '2026-12-20', three(20, 20, 20), { payer: 'u1' })];
+  const same = (key, id) => ({ [key]: { status: 'same', at: 1, remoteId: id, desc: 'x', snap: null } });
+  const add = { desc: 'Ma part', date: '2026-12-21', category: 'Loisirs' };
+  const whole = () => spend('K', 'Kayak', 60, '2026-12-18');
+  const part = () => ({ ...whole(), myShare: 12 });
+  const start = (o = {}) => world({ ops: [], entries: [mine, ...others], part: SINCE, ...o });
+  const list = async (w) => { w.G.soon = null; return w.cards.list({ fresh: true, all: true }); };
+  const lost = async (w) => (await list(w)).later.lost;
+  const total = (w) => Math.round(w.app.db.expenses.reduce((n, x) => n + (x.category === 'Revenus' ? -1 : 1) * Number(x.myShare ?? x.amount), 0) * 100) / 100;
+  const fix = (w, c) => w.cards.fix(c.key, c.whole.rev, w.money);
+
+  // relié, au prix entier : rien à ajouter ; les deux gestes sont dits ensemble, et le total finit juste
+  let w = await start({ expenses: [whole()] });
+  Object.assign(w.cards.marks, same('T1:k', 'K'));
+  let t = await list(w);
+  eq([t.later.lost, total(w)], [[], 60]);
+  await assert.rejects(w.cards.lost('T1', 45, add), /a changé/);
+  let c = t.changes.find((x) => x.whole);
+  eq([c.whole.share, c.whole.then], [12, 45]);
+  assert.match(View.changeHtml(c).replace(/&nbsp;|\s/g, ' '), /te proposera d'ajouter 45,00 €/);
+  await fix(w, c);
+  eq([(await lost(w)).map((x) => [x.amount, Boolean(x.hold)]), total(w)], [[[45, false]], 12]);
+  await w.cards.lost('T1', 45, add);
+  eq([await lost(w), total(w)], [[], 57]);
+  // l'inverse : remis au prix entier après avoir ajouté sa part. Dit, à un seul endroit, avec la correction
+  Object.assign(w.app.db.expenses.find((x) => x.id === 'K'), { myShare: null });
+  t = await list(w);
+  eq([total(w), t.later.lost.map((x) => [x.over, x.amount, x.fix.key, x.fix.share]), t.changes.filter((x) => x.whole)], [105, [[true, 45, 'T1:k', 12]], []]);
+  await assert.rejects(w.cards.lost('T1', 45, add), /a changé/, 'jamais une seconde fois');
+  await assert.rejects(w.cards.lost('T1', 45), /a changé/);
+  await w.cards.fix('T1:k', t.later.lost[0].fix.rev, w.money);
+  eq([await lost(w), total(w)], [[], 57]);
+  // sa part retirée de Mes Dépenses : plus rien n'est compté deux fois
+  Object.assign(w.app.db.expenses.find((x) => x.id === 'K'), { myShare: null });
+  w.app.db.expenses = w.app.db.expenses.filter((x) => x.id === 'K');
+  eq([await lost(w), total(w)], [[], 60]);
+  w.close();
+
+  // envoyé par Cortex à sa part, puis remis au prix entier dans l'appli : la vraie dépense compte, pas la marque
+  w = await start({ expenses: [part()] });
+  Object.assign(w.cards.marks, { 'T1:k': { ...same('T1:k', 'K')['T1:k'], status: 'sent' } });
+  eq((await lost(w)).map((x) => x.amount), [45]);
+  const shownThen = w.app.db.expenses[0];
+  Object.assign(shownThen, { myShare: null });
+  await assert.rejects(w.cards.lost('T1', 45, add), /a changé/, 'Mes Dépenses est relu avant l\'ajout');
+  eq(total(w), 60);
+  w.close();
+
+  // il ressemble seulement : pas d'« Ajouter » avant sa réponse
+  w = await start({ expenses: [whole()] });
+  t = await list(w);
+  eq([t.likely.map((x) => x.key), t.later.lost.map((x) => [x.amount, x.hold])], [['T1:k'], [[45, { name: 'Kayak', amount: 60, date: '2026-12-18', card: true }]]]);
+  await assert.rejects(w.cards.lost('T1', 45, add), /d'abord/);
+  eq(total(w), 60);
+  Object.assign(w.cards.marks, same('T1:k', 'K')); // « C'est la même »
+  eq(await lost(w), []);
+  w.close();
+  // il ressemble à une dépense déjà à sa part : la réponse ne change rien, donc c'est sûr
+  w = await start({ expenses: [part()] });
+  eq((await lost(w)).map((x) => [x.amount, x.hold]), [[45, undefined]]);
+  await w.cards.lost('T1', 45, add);
+  eq(total(w), 57);
+  w.close();
+  // « Ne pas la compter » reste possible sans répondre
+  w = await start({ expenses: [whole()] });
+  await w.cards.lost('T1', 45);
+  eq([await lost(w), total(w)], [[], 60]);
+  w.close();
+
+  // un achat entier ne couvre que son avance : 48 d'avance, 70 de parts, dont 22 compensées par un achat à sa part
+  w = await start({ entries: [mine, ...others, line('g', 'Glaces', 50, '2026-12-21', { moi: 25, u0: 25 }, { payer: 'u0' }), line('h', 'Essence', 44, '2026-12-21', { moi: 22, u1: 22 })], expenses: [whole(), { ...spend('H', 'Essence', 44, '2026-12-21'), myShare: 22 }] });
+  Object.assign(w.cards.marks, same('T1:k', 'K'), same('T1:h', 'H'));
+  eq((await lost(w)).map((x) => x.amount), [22]);
+  await assert.rejects(w.cards.lost('T1', 22, add), /ressemble/, 'une dépense de 22 est déjà là : montrée d\'abord');
+  await w.cards.lost('T1', 22, { ...add, anyway: ['H'] });
+  eq(total(w), 104, '12 + 22 + 70');
+  w.close();
+
+  // payé avant le réglage, compensé après : l'avance vaut toujours
+  w = await start({ entries: [{ ...mine, date: '2026-08-02' }, ...others], expenses: [{ ...whole(), date: '2026-08-02' }] });
+  Object.assign(w.cards.marks, same('T1:k', 'K'));
+  eq([await lost(w), total(w)], [[], 60]);
+  w.close();
+
+  // une partie rendue par virement, notée en « Revenus » : elle a déjà réduit l'avance
+  const rendu = (v) => line('r', 'Rendu', v, '2026-12-22', { moi: v }, { kind: 'refund', payer: 'u0', coherent: false });
+  const income = (v) => spend('R', 'Virement de Ana', v, '2026-12-22', { category: 'Revenus' });
+  w = await start({ entries: [mine, ...others, rendu(3)], expenses: [whole(), income(3)] });
+  Object.assign(w.cards.marks, same('T1:k', 'K'));
+  eq([await lost(w), total(w), w.cards.waiting().owe], [[], 57, 0]);
+  w.close();
+  w = await start({ entries: [mine, ...others, rendu(30)], expenses: [whole(), income(30)] });
+  Object.assign(w.cards.marks, same('T1:k', 'K'));
+  eq([await lost(w), total(w), w.cards.waiting().owe], [[], 30, 27], '30 puis son virement de 27 : 57');
+  w.close();
+
+  // l'assistant : réglé, donc plus « pas dans ses dépenses »
+  w = await start({ expenses: [whole()] });
+  eq(w.cards.waiting(), { owe: 0, rows: [] });
+  w.close();
+}
+
 // ---------- un surnom dans Tricount, le vrai prénom sur le relevé : demandé, retenu pour cette personne, jamais relié sur un simple montant ----------
 async function nickname() {
   const D = '2026-12-20';
@@ -838,7 +946,7 @@ const ymd = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.
 
 (async () => {
   const only = process.env.ONLY;
-  for (const f of [bought, written, lots, inside, same, friend, early, payback, later, nickname, both, rest, screen]) if (!only || only === f.name) await f();
+  for (const f of [bought, written, lots, inside, same, friend, early, payback, later, advance, nickname, both, rest, screen]) if (!only || only === f.name) await f();
   console.log('ma part sans groupe : Tricount, question, prix entier corrigé, ami qui rend OK');
   process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });

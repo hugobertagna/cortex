@@ -1,7 +1,8 @@
 // « Quand un ami paie, ma part compte » (lib/tricount-cards.js, routes /api/tricount/part et /lost), le même sur le PC et le téléphone :
 // - mount(box, host) : le choix, dans Réglages : quand je rembourse (d'office), ou tout de suite ;
 // - lost(box, host) : en haut d'« À valider », et là seulement, une part réglée sans virement, donc comptée nulle part :
-//   « Ajouter » (nom, date, catégorie, puis un second clic) ou « Ne pas la compter » ;
+//   « Ajouter » (nom, date, catégorie, puis un second clic) ou « Ne pas la compter ». `hold` : un achat payé pour tous la compte
+//   peut-être déjà, à dire d'abord ; `over` : comptée deux fois, avec « Corriger ma part » ;
 // - waits(box) : ce que ce choix tait, repliés, à lire. set(d) : ce que répond GET /api/tricount.
 // host = { get, post, say, toast }. Titres et noms viennent d'autres personnes : toujours échappés.
 (function (root) {
@@ -20,9 +21,13 @@
     const l = d?.later;
     if (!l) return '';
     const rows = l.lost.map((x) => {
+      const box = (title, text, acts) => `<div class="c-say tp-lost" role="note" data-tp="${esc(x.id)}"${x.over ? ' data-tp-over' : ''}><div class="c-grow"><b>${title}</b><p>${text}</p>${acts ? `
+        <div class="c-row">${acts}</div>` : ''}</div></div>`;
+      const no = '<button type="button" class="c-b text" data-tp-no>Ne pas la compter</button>';
+      if (x.over) return box(`${esc(eur(x.amount))} comptés deux fois`, `Dans « ${esc(x.title)} », tu as ajouté ta part, et « ${esc(x.name)} » est noté au prix entier, qui la compte déjà. ${x.fix ? `Corriger met ta part de « ${esc(x.name)} » à ${esc(eur(x.fix.share))}.` : `Dans Mes Dépenses, mets seulement ta part de « ${esc(x.name)} ».`}`, x.fix && '<button type="button" class="c-b" data-tp-fix>Corriger ma part</button>');
+      if (x.hold) return box(`${esc(eur(x.amount))} de ta part, peut-être déjà comptés`, `Dans « ${esc(x.title)} », ils sont réglés par ce que tu as payé pour les autres. « ${esc(x.hold.name)} » (${esc(eur(x.hold.amount))}, le ${esc(day(x.hold.date))}) semble noté au prix entier, qui les compte déjà. ${x.hold.card ? `Réponds d'abord pour « ${esc(x.hold.name)} », plus bas.` : 'Si c\'est bien lui, ne la compte pas.'}`, no);
       const how = x.who ? `Tu as remboursé ${esc(x.who)} le ${esc(day(x.date))} (« ${esc(x.title)} »). Cortex ne voit pas ce virement sur ton compte.` : `Dans « ${esc(x.title)} », tu l'as réglée en payant autre chose pour les autres, sans virement.`;
-      return `<div class="c-say tp-lost" role="note" data-tp="${esc(x.id)}"><div class="c-grow"><b>${esc(eur(x.amount))} de ta part, comptés nulle part</b><p>${how}${x.unsure ? ' Tu l\'as peut-être déjà notée : regarde avant.' : ''}</p>
-        <div class="c-row"><button type="button" class="c-b" data-tp-open>Ajouter à mes dépenses</button><button type="button" class="c-b text" data-tp-no>Ne pas la compter</button></div></div></div>`;
+      return box(`${esc(eur(x.amount))} de ta part, comptés nulle part`, `${how}${x.unsure ? ' Tu l\'as peut-être déjà notée : regarde avant.' : ''}`, `<button type="button" class="c-b" data-tp-open>Ajouter à mes dépenses</button>${no}`);
     }).join('');
     return rows + (l.unread ? '<div class="c-say" role="note"><div class="c-grow">Un de tes Tricounts a une ligne que Cortex ne sait pas compter : il ne peut pas dire si une part y a été réglée sans virement.</div></div>' : '');
   }
@@ -32,12 +37,12 @@
     <label class="c-fld">Catégorie<select class="c-in" name="category"><option value="">Choisir…</option>${cats.map((c) => `<option value="${esc(c.name)}"${c.name === x.category ? ' selected' : ''}>${esc(`${c.icon || ''} ${c.name}`.trim())}</option>`).join('')}</select></label>
     <p class="tp-msg" role="alert"></p>
     <div class="c-row"><button type="submit" class="c-b main">Ajouter ${esc(eur(x.amount))}</button><button type="button" class="c-b text" data-tp-shut>Annuler</button></div></form>`;
-  async function send(n, row, b, body) {
+  async function send(n, row, b, body, fix = null) {
     b.disabled = true;
     try {
-      await n.host.post('/api/tricount/lost', body);
+      await n.host.post(fix ? '/api/tricount/share' : '/api/tricount/lost', body);
       n.open = null;
-      n.host.toast(body.add ? `${eur(body.amount)} ajoutés à Mes Dépenses` : 'Cette part ne sera pas comptée');
+      n.host.toast(fix ? `Ta part est maintenant de ${eur(fix.share)}` : body.add ? `${eur(body.amount)} ajoutés à Mes Dépenses` : 'Cette part ne sera pas comptée');
       await load(n.host);
       n.box.querySelector('button')?.focus({ preventScroll: true });
     } catch (e) {
@@ -51,11 +56,12 @@
   function lost(box, host) {
     const n = { box, host, was: '', open: null, anyway: [] };
     losts.push(n);
-    const rowOf = (e) => { const row = e.target.closest('[data-tp]'); return { row, x: data?.later?.lost.find((y) => y.id === row?.dataset.tp) }; };
+    const rowOf = (e) => { const row = e.target.closest('[data-tp]'); return { row, x: data?.later?.lost.find((y) => y.id === row?.dataset.tp && Boolean(y.over) === row.hasAttribute('data-tp-over')) }; };
     box.addEventListener('click', (e) => {
       const { row, x } = rowOf(e);
       if (!x) return;
-      if (e.target.closest('[data-tp-no]')) send(n, row, e.target.closest('button'), { id: x.id, amount: x.amount });
+      if (e.target.closest('[data-tp-fix]')) send(n, row, e.target.closest('button'), { key: x.fix.key, rev: x.fix.rev }, x.fix);
+      else if (e.target.closest('[data-tp-no]')) send(n, row, e.target.closest('button'), { id: x.id, amount: x.amount });
       else if (e.target.closest('[data-tp-open]')) {
         Object.assign(n, { open: x.id, anyway: [] });
         row.querySelector('.c-row').outerHTML = formHtml(x, (data.categories || []).filter((c) => !/^(?:revenus|remboursements? re[çc]us?|virements? internes?)$/i.test(c.name)));
@@ -110,7 +116,7 @@
     drawPick();
     const html = lostHtml(data);
     for (const n of losts) {
-      if (n.open && data?.later?.lost.some((x) => x.id === n.open)) continue; // ce qu'il remplit reste
+      if (n.open && data?.later?.lost.some((x) => x.id === n.open && !x.over && !x.hold)) continue; // ce qu'il remplit reste
       n.open = null;
       if (n.was !== html || n.box.querySelector('.tp-form')) { n.was = html; n.box.innerHTML = html; }
     }

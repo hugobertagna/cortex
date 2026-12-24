@@ -332,7 +332,7 @@
     if (c.whole) {
       const { amount, share, date } = c.whole;
       return `<div class="sp-card sp-change"><div class="sp-head"><div class="c-grow"><b class="sp-name">${esc(c.desc)}</b><div class="sp-from">Le ${dayFr(date)}, Tricount « ${esc(c.title)} »</div></div></div>${sayBox(`<b>Comptée au prix entier.</b> Mes Dépenses compte ${esc(euro(amount))}. Ta part dans Tricount : ${esc(euro(share))}.`)}
-      <p class="sp-when">Corriger garde le montant et met ta part à ${esc(euro(share))}.</p><div data-pile-say></div><div class="sp-acts"><button type="button" class="c-b text" data-pile-act="whole">Laisser</button><span class="c-grow"></span><button type="button" class="c-b main" data-main data-sp-whole="${esc(c.key)}">Corriger ma part</button></div></div>`;
+      <p class="sp-when">Corriger garde le montant et met ta part à ${esc(euro(share))}.${c.whole.then ? ` Ce prix entier compte aussi tes parts payées par tes amis : Cortex te proposera d'ajouter ${esc(euro(c.whole.then))} juste après.` : ''}</p><div data-pile-say></div><div class="sp-acts"><button type="button" class="c-b text" data-pile-act="whole">Laisser</button><span class="c-grow"></span><button type="button" class="c-b main" data-main data-sp-whole="${esc(c.key)}">Corriger ma part</button></div></div>`;
     }
     const say = (s) => `${euro0(s.amount, s.currency)}${s.share !== s.amount ? ` (ta part ${euro0(s.share, s.currency)})` : ''} le ${dayFr(s.date)}`;
     const text = !c.now ? `<b>Supprimée de Tricount.</b> Elle est toujours dans Mes Dépenses (${esc(say(c.was))}).`
@@ -431,7 +431,7 @@
       tried = 'main';
       if (it.change?.whole) {
         try { await tell(() => h.post('/api/tricount/share', { key: it.change.key, rev: it.change.whole.rev })); } catch (e) { h.reload?.(); throw e; }
-        return done(it, `ta part est maintenant de ${euro(it.change.whole.share)}`, 'Corrigée');
+        return done(it, `ta part est maintenant de ${euro(it.change.whole.share)}${it.change.whole.then ? `. Il reste ${euro(it.change.whole.then)} à ajouter, en haut` : ''}`, 'Corrigée');
       }
       if (it.change) {
         await tell(() => h.post('/api/tricount/seen', { key: it.change.key }));
