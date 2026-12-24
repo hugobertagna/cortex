@@ -429,9 +429,10 @@ async function callToolBare(name, a = {}) {
         const r = await fetch(`${base}/api/tasks`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Cortex': '1', 'X-Cortex-Chat': process.env.CORTEX_CHAT_ID || '' }, body: JSON.stringify(t) });
         const j = await r.json();
         if (!r.ok) throw new Error(j.error || 'add_task failed');
-        task = j.task;
+        if (j.card) return { ok: true, written: false, note: j.card };
+        task = { ...j.task, tell: j.tell };
       } else { task = tasksLib.addTask(vault, t); lastScan = 0; }
-      return { ok: true, id: `${task.note}#${task.line}`, note: task.note, text: task.text, due: task.due || null, ...(task.subject ? { subject: task.subject } : {}), tell: 'Written in the note. Tell the user in one line what you added and where.' };
+      return { ok: true, id: `${task.note}#${task.line}`, note: task.note, text: task.text, due: task.due || null, ...(task.subject ? { subject: task.subject } : {}), tell: task.tell || 'Written in the note. Tell the user in one line what you added and where.' };
     }
     case 'complete_task': {
       const done = a.done !== false;
@@ -440,7 +441,7 @@ async function callToolBare(name, a = {}) {
         const r = await fetch(`${base}/api/tasks/toggle`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Cortex': '1', 'X-Cortex-Chat': process.env.CORTEX_CHAT_ID || '' }, body: JSON.stringify({ id: a.task, done }) });
         const j = await r.json();
         if (!r.ok) throw new Error(j.error || 'complete_task failed');
-        return { ok: true, done, text: j.text || null };
+        return { ok: true, done, text: j.text || null, ...(j.tell ? { tell: j.tell } : {}) };
       }
       const ref = tasksLib.byId(vault, a.task);
       tasksLib.toggleTask(vault, { ...ref, done });
@@ -473,7 +474,8 @@ async function callToolBare(name, a = {}) {
       const j = await r.json();
       if (!r.ok) throw new Error(j.error || 'prepare_action failed');
       if (j.auto) return { ok: true, note: 'The user asked you to send it: Cortex sends this mail by itself in a few seconds, unless they cancel on the card. Say in one line that you are sending it (« Je l\'envoie »), never ask them to click.' };
-      return { ok: true, note: 'Shown to the user as a card; they decide. Tell them in one line what you prepared.', ...(j.warning ? { warning: j.warning } : {}) };
+      if (j.tell) return { ok: true, written: Boolean(j.did), note: j.tell };
+      return { ok: true, written: false, note: `Shown to the user as a card; they decide${j.why ? ` (not written at once: ${j.why})` : ''}. Tell them in one short sentence what you prepared.`, ...(j.warning ? { warning: j.warning } : {}) };
     }
     case 'edit_profile': {
       const base = process.env.CORTEX_API_URL;

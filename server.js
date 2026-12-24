@@ -354,6 +354,8 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   const once = new (require('./lib/once').Once)(dataDir(VAULT_DIR)); // a line of the quick capture sent twice (its answer lost) is written once
   const eventBusy = new Set(); // cards being written: a double click never writes the same event (or note) twice
   const eventUndo = new Map(); // undo id -> the event just created from the home page, for « Annuler » (lib/routes/actions.js)
+  // what the user asks the assistant for, done at once when their own words ask for it (lib/direct-run.js)
+  const direct = new (require('./lib/direct-run').Direct)({ vault, accounts, actions, broadcast: (e) => broadcast(e), log: (e) => actionsLog(e) });
   // tasks added by the assistant: a brake, so that a runaway (or tricked) one cannot flood the list
   const tasksAdded = [];
   const tasksBrake = (now = Date.now(), max = 40) => {
@@ -365,17 +367,27 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     add(t, chat) {
       if (chat && interviews.has(chat)) throw new Error("Pas de tâche pendant l'entretien.");
       if (!tasksBrake()) throw new Error("Beaucoup de tâches ajoutées en une heure : l'utilisateur ajoutera les suivantes lui-même.");
+      // in a conversation, only what the user's message asks for is written; else a card (a tool without a
+      // conversation, an MCP client of the user, writes as before)
+      const why = chat ? direct.taskGate(chat, { type: 'task', text: String(t.text || '') }) : null;
+      if (why) {
+        actions.propose(chat, actionsLib.cleanAction({ type: 'task', ...t }));
+        broadcast({ type: 'actions', chatId: chat, actions: actions.list(chat), ...direct.view(chat) });
+        return { card: `Rien n'est écrit : une carte propose cette tâche à l'utilisateur, qui l'ajoute d'un clic (${why}). Dis-le en une phrase courte.` };
+      }
       const task = tasksLib.addTask(vault, t);
       tasksAdded.push(Date.now()); // only what was really written counts
       broadcast({ type: 'tasks' });
-      return task;
+      return chat ? { ...task, tell: direct.taskDone(chat, 'task', task)?.tell } : task;
     },
     toggle(id, done, chat) {
       if (chat && interviews.has(chat)) throw new Error("Pas de tâche pendant l'entretien.");
       const ref = tasksLib.byId(vault, id);
+      const why = chat ? direct.taskGate(chat, { type: 'task_done', text: ref.text }) : null;
+      if (why) throw new Error("Rien n'est coché : l'utilisateur n'a pas dit dans son message que c'est fait. Demande-lui en une phrase, ou laisse-le cocher.");
       const out = tasksLib.toggleTask(vault, { ...ref, done });
       broadcast({ type: 'tasks' });
-      return { ...out, text: ref.text };
+      return { ...out, text: ref.text, ...(chat ? { tell: direct.taskDone(chat, done ? 'task_done' : 'task_open', { ...ref, ...out, text: ref.text })?.tell } : {}) };
     },
   };
   // what the user let Cortex do (a mail sent, an event changed...): a plain journal, out of the vault
@@ -755,10 +767,12 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     VAULT_DIR, REMOTE_ON, vault, previews, clients, broadcast, semantic, giveWay, profile,
     profileChanged, sorter, autoSort, accounts, mailActions, deducer, deduceChanged, runDeduce, learner, learnChanged, interviews, chats, remShown, sensor,
     checkProfile: () => checkProfile(profile, (o) => aiClaude.complete(o)), expenses, spending, money, spendBatch, mesDepenses, tricount, tricountCards, tricountWrite, bank, bankBox, bankDoor, groups,
-    chatGen, chatRuns, actions, eventBusy, eventUndo, once, actionsLog, remoteAuth, masterKey, onedrive, odMount, backup, push, relay, invite, odFile, odRead, listMounts, addMount, freshAgenda,
+    chatGen, chatRuns, actions, direct, eventBusy, eventUndo, once, actionsLog, remoteAuth, masterKey, onedrive, odMount, backup, push, relay, invite, odFile, odRead, listMounts, addMount, freshAgenda,
     removeMount, machineName, send, readBody, serveVaultFile, allowedFile, resolveFile, localDate,
     today, fillTemplate, dailyBody, noteSummary, ooStatus, cloudOnly, fileCloudOnly, CLOUD_FILE, ASSET_EXT, ocrQueue, selfUpdate,
   };
+  // the same single door for the API-key engine, inside this process (lib/ai.js), as for mcp.js (/api/actions/propose)
+  vault.assistantActions = { propose: (chat, input) => require('./lib/routes/actions').propose(shared, chat, input) };
   async function api(req, res, url) {
     const ctx = { ...shared, req, res, url, p: url.pathname, q: url.searchParams, m: req.method, NEXT };
     for (const route of ROUTES) if (await route(ctx) !== NEXT) return;
