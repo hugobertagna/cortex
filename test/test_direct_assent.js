@@ -35,7 +35,7 @@ const paul = 'paul@exemple.fr';
     const cards = extra.cards || await onScreen(chat);
     const r = await fetch(srv.url + '/api/ai/chat', { method: 'POST', headers: { 'X-Cortex': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ chatId: chat, text, said: true, ...extra, cards }) });
     const evs = (await r.text()).split('\n\n').filter((x) => x.startsWith('data: ')).map((x) => JSON.parse(x.slice(6)));
-    return { text: evs.filter((e) => e.type === 'text').map((e) => e.delta).join('').trim(), evs, ...(await view(chat)), calls: M.requests.length, told: M.answers().map((b) => b.content).join('\n') };
+    return { text: evs.filter((e) => e.type === 'text').map((e) => e.delta).join('').trim(), heard: evs.filter((e) => e.type === 'say' && e.text).map((e) => e.text).join(' '), evs, ...(await view(chat)), calls: M.requests.length, told: M.answers().map((b) => b.content).join('\n') };
   };
   const act = (input) => [{ name: 'prepare_action', input }];
   const both = (...l) => l.map((input) => ({ name: 'prepare_action', input }));
@@ -237,6 +237,122 @@ const paul = 'paul@exemple.fr';
     const c = chatId(); await propose(c, EV('Rameur'));
     const a = await ask(c, 'je valide'); const b = await ask(c, 'je valide', ['Quoi ?'], { retry: true });
     assert.deepStrictEqual([b.text, b.calls, count(/Rameur/)], [a.text, 0, 1]);
+  });
+
+  // ---------- his first real try, by voice: the words the phone wrote (names invented) ----------
+  const V = { context: { voice: true }, cards: [] };
+  const spoken = async (title, at0 = undefined) => { const c = chatId(); const r = await propose(c, at0 || EV(title), V); assert.match(r.text, /Je valide \?$/, r.text); return c; };
+  await scene('un oui, puis une question dans la même phrase : les deux', async () => {
+    const c = await spoken('Aquarelle');
+    const r = await ask(c, 'Oui, tu peux valider. Au passage, est-ce que tu peux me dire combien j\'ai dépensé ce mois-là au restaurant ?', ['Quarante euros.'], V);
+    assert.strictEqual(count(/Aquarelle/), 1);
+    assert.match(r.text, /^C'est dans ton agenda : Aquarelle, [\s\S]*Quarante euros\.$/);
+    assert.match(r.heard, /^C'est noté[^?]*Quarante euros\.$/, 'entendu : ' + r.heard);
+    assert.strictEqual(r.calls, 1, 'la question a eu sa réponse');
+    assert.deepStrictEqual([r.actions.length, r.done.length], [0, 1], '« Annuler » reste');
+    // sent again: written once
+    await ask(c, 'Oui, tu peux valider. Au passage, est-ce que tu peux me dire combien j\'ai dépensé ce mois-là au restaurant ?', ['Quarante euros.'], { ...V, retry: true });
+    assert.strictEqual(count(/Aquarelle/), 1);
+  });
+  await scene('un oui et une suite, sans question juste avant', async () => {
+    let c = chatId(); await propose(c, EV('Politesse'));
+    let r = await ask(c, 'Parfait. Au fait, il fait quel temps demain ?', ['Beau.']);
+    assert.deepStrictEqual([r.calls, count(/Politesse/)], [1, 0], 'une politesse n\'est pas un accord');
+    c = chatId(); await ask(c, 'tu proposes quoi ?', [both(EV('Poney'), EV('Voile')), 'Deux idées.']);
+    r = await ask(c, 'Je valide. Il fait quel temps demain ?', ['Beau.']);
+    assert.match(r.text, /^Beau\.[\s\S]*Poney[\s\S]*Voile[\s\S]*Les deux \?$/); assert.strictEqual(count(/Poney|Voile/), 0);
+    r = await ask(c, 'oui'); assert.strictEqual(count(/Poney|Voile/), 2);
+    // the same by voice: the answer, then his question, heard to its end
+    c = chatId(); await ask(c, 'tu proposes quoi ?', [both(EV('Luge'), EV('Ski')), 'Deux idées.']);
+    r = await ask(c, 'Je valide. Il fait quel temps demain ?', ['Beau.'], V); assert.match(r.heard, /^(?:Beau\. )?[\s\S]*Luge[\s\S]*Ski[\s\S]*Les deux \?$/, 'entendu : ' + r.heard);
+
+  });
+  await scene('« je valide » mal entendu', async () => {
+    let i = 0;
+    for (const t of ['Ouïj balide.', 'Ouïe, Jevalide.']) {
+      const title = 'Sieste ' + 'abc'[i++]; const c = await spoken(title); const r = await ask(c, t, [], V);
+      assert.deepStrictEqual([r.calls, count(new RegExp(title))], [0, 1], t);
+    }
+    for (const t of ['Ouais c\'est bon, je vais lire.', 'Allez, je te plaigne.', 'je balise']) {
+      const title = 'Couture ' + 'abc'[i++ % 3]; const c = await spoken(title);
+      let r = await ask(c, t, [], V);
+      assert.deepStrictEqual([r.calls, r.text, count(new RegExp(title))], [0, 'Dis oui ou non.', 0], t); assert.strictEqual(r.heard, 'Dis oui ou non.');
+      r = await ask(c, 'Ouïe', [], V);
+      assert.deepStrictEqual([r.calls, count(new RegExp(title))], [0, 1], t + ' puis ouïe');
+    }
+    // never for ever: after two short questions, his words go to the assistant
+    { const c = await spoken('Boucle'); for (const n of [0, 0, 1]) { const r = await ask(c, 'je balise', ['Pardon ?'], V); assert.strictEqual(r.calls, n); } assert.strictEqual(count(/Boucle/), 0); }
+    for (const t of ['je vais lire le mail', 'oui mais demain', 'oui, à 13 h', 'non je balide', 'attends']) { const c = await spoken('Intact'); await ask(c, t, ['Bien.'], V); assert.strictEqual(count(/Intact/), 0, t); }
+    // typed, or without the question just before: by its letters only
+    { const c = chatId(); await propose(c, EV('Tapé')); const r = await ask(c, 'Ouïj balide.', ['Pardon ?']); assert.deepStrictEqual([r.calls, count(/Tapé/)], [1, 0]); }
+  });
+  // « Corriger » (public/m/voice.js): what these words did is taken back first, then the right ones are said
+  await scene('l\'accord mal entendu, puis corrigé : une seule fois', async () => {
+    let c = await spoken('Origami'); let r = await ask(c, 'ouïe je balide', [], V); assert.strictEqual(count(/Origami/), 1);
+    assert.strictEqual(await undo(r), 200); assert.strictEqual(count(/Origami/), 0);
+    r = await ask(c, 'oui je valide', [], V);
+    assert.deepStrictEqual([r.calls, r.actions.length, count(/Origami/)], [0, 0, 1], r.text); assert.match(r.heard, /^C'est noté/);
+    await ask(c, 'oui je valide', ['Oui ?'], V); assert.strictEqual(count(/Origami/), 1, 'pas deux fois');
+    // corrected to something else: nothing comes back
+    c = await spoken('Poterie'); r = await ask(c, 'ouïe je balide', [], V); await undo(r);
+    r = await ask(c, 'il fait quel temps ?', ['Beau.'], V); await ask(c, 'oui', ['Oui ?'], V); assert.strictEqual(count(/Poterie/), 0);
+    // taken back, and « non »: neither
+    c = await spoken('Vannerie'); r = await ask(c, 'ouïe je balide', [], V); await undo(r); await ask(c, 'non', ['Bien.'], V); await ask(c, 'oui', ['Oui ?'], V); assert.strictEqual(count(/Vannerie/), 0);
+    // understood neither as a yes nor as a no, then corrected
+    for (const t of ['Ouais c\'est bon, je vais lire.', 'Oui je balaie le salon.']) {
+      const title = 'Tissage ' + t.length; c = await spoken(title); await ask(c, t, ['Pardon ?'], V);
+      r = await ask(c, 'oui je valide', [], V); if (/\?$/.test(r.text)) r = await ask(c, 'oui', [], V);
+      assert.strictEqual(count(new RegExp(title)), 1, t + ' : ' + r.text);
+    }
+  });
+  await scene('un mail, une suppression : un oui clair seulement', async () => {
+    const n = box.mails.length;
+    const c = chatId(); await door(c, { type: 'mail', to: paul, subject: 'Strict', body: 'Salut.' }); await ask(c, 'je valide', [], V);
+    let r = await ask(c, 'Ouïj balide.', [], V);
+    assert.deepStrictEqual([r.text, r.actions[0].autoAt || null, box.mails.length], ['Dis oui ou non.', null, n]);
+    r = await ask(c, 'Ouïe', [], V); assert.deepStrictEqual([r.text, r.actions[0].autoAt || null], ['Dis oui ou non.', null]);
+    r = await ask(c, 'oui', [], V); assert.ok(r.actions[0].autoAt || box.mails.length > n, r.text);
+    await fresh();
+    const d = chatId(); await propose(d, EV('Escrime')); await ask(d, 'je valide'); await fresh();
+    await ask(d, 'et demain ?', [act({ type: 'event_delete', event: eventId(/Escrime/) }), 'Voilà.'], V);
+    r = await ask(d, 'Ouïj balide.', [], V); assert.deepStrictEqual([r.text, count(/Escrime/)], ['Dis oui ou non.', 1]);
+    r = await ask(d, 'je valide', [], V); assert.strictEqual(count(/Escrime/), 0, r.text);
+  });
+  await scene('il redit la carte', async () => {
+    const x = day(++free); const wd = x.toLocaleDateString('fr-FR', { weekday: 'long' });
+    const said = (h) => 'Oui, tu peux mettre le repas chez les jamais ' + wd + ' ' + x.getDate() + ' à ' + h + 'h, tu peux valider, tu peux le mettre.';
+    const card = { type: 'event', title: 'Repas chez les Jamet', start: iso(free, 12) };
+    const n = count(/Repas chez les Jamet/);
+    let c = await spoken('', card); let r = await ask(c, said(13), [], V);
+    assert.deepStrictEqual([r.calls, count(/Repas chez les Jamet/)], [0, n]); assert.match(r.text, /la carte dit .* à 12 h\. Je valide comme sur la carte \?$/);
+    r = await ask(c, 'oui', [], V); assert.strictEqual(count(/Repas chez les Jamet/), n + 1);
+    c = await spoken('', { ...card, title: 'Repas de fête chez les Jamet', start: iso(++free, 12) });
+    const y = day(free); r = await ask(c, 'Oui, tu peux mettre le repas chez les jamais ' + y.toLocaleDateString('fr-FR', { weekday: 'long' }) + ' ' + y.getDate() + ' à 12h, tu peux valider, tu peux le mettre.', [], V);
+    assert.deepStrictEqual([r.calls, count(/Repas de fête chez les Jamet/)], [0, 1], r.text);
+  });
+  await scene('déjà dans l\'agenda : dit lequel, demande, et un oui l\'ajoute', async () => {
+    const n = ++free;
+    let c = await spoken('', EV('Tennis de table', n, 10)); await ask(c, 'je valide', [], V); await fresh();
+    c = await spoken('', { ...EV('Tennis au parc', n, 10) });
+    let r = await ask(c, 'Oui je valide.', [], V);
+    assert.match(r.text, /déjà dans [\s\S]*« Tennis de table »[\s\S]*Je l'ajoute quand même \?$/, r.text); assert.match(r.heard, /^C'est déjà dans [\s\S]*« Tennis de table »[\s\S]*Je l'ajoute quand même \?$/, 'entendu : ' + r.heard);
+    assert.deepStrictEqual([r.actions.length, count(/Tennis au parc/)], [1, 0]);
+    // that answer lost on the way, the same words sent again: the same question, never its answer
+    { const q = r.text; r = await ask(c, 'Oui je valide.', [], { ...V, retry: true }); assert.deepStrictEqual([r.text, count(/Tennis au parc/)], [q, 0]); }
+    r = await ask(c, 'non', [], V); assert.deepStrictEqual([r.text, count(/Tennis au parc/)], ['D\'accord, rien n\'est validé.', 0]);
+    await ask(c, 'je valide', [], V); r = await ask(c, 'je valide', [], V); assert.match(r.text, /quand même \?$/);
+    r = await ask(c, 'oui, ajoute-le quand même', [], V);
+    assert.deepStrictEqual([r.calls, r.actions.length, count(/Tennis au parc/)], [0, 0, 1], r.text);
+    // the door of the page, by his click only, and only against the event it was shown; never the assistant
+    const d = chatId(); await propose(d, EV('Tennis de nuit', n, 10)); const a = (await view(d)).actions[0];
+    const body = { id: a.id, accountId: a.targets[0].id, calendarId: a.targets[0].calendarId };
+    const no = await post('/api/actions/event', body); const seen = { uid: no.dup?.uid, start: no.dup?.start };
+    assert.ok(no.status === 400 && /Tennis/.test(no.dup?.label) && seen.uid && +new Date(seen.start) === +day(n, 10), JSON.stringify(no));
+    for (const w of [{ force: true }, { anyway: true }, { anyway: {} }, { anyway: { ...seen, uid: 'autre' } }, { anyway: { ...seen, start: iso(n, 11) } }, { anyway: { uid: seen.uid } }]) {
+      const r2 = await post('/api/actions/event', { ...body, ...w }); assert.deepStrictEqual([r2.status, r2.dup?.uid, count(/Tennis de nuit/)], [400, seen.uid, 0], JSON.stringify(w));
+    }
+    assert.strictEqual((await post('/api/actions/event', { ...body, anyway: seen }, { 'X-Cortex-Chat': d })).status, 403);
+    assert.deepStrictEqual([(await post('/api/actions/event', { ...body, anyway: seen })).status, count(/Tennis de nuit/)], [200, 1]);
   });
 
   for (const f of fails) console.error('ÉCHEC ' + f + '\n');

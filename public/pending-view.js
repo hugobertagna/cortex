@@ -203,7 +203,13 @@
       }
     }
     const event = async (it, b) => {
-      await tell(() => h.post('/api/actions/event', { id: it.a.id, accountId: b.dataset.acct, calendarId: b.dataset.cal || undefined }));
+      try {
+        await tell(() => h.post('/api/actions/event', { id: it.a.id, accountId: b.dataset.acct, calendarId: b.dataset.cal || undefined, anyway: b.pvAnyway }));
+      } catch (e) {
+        const dup = e.data?.dup; // déjà dans un agenda : la carte dit lequel, le même bouton l'ajoute quand même
+        if (dup) { b.pvAnyway = { uid: dup.uid, start: dup.start }; b.textContent = 'Ajouter quand même'; }
+        throw e;
+      }
       const line = { event: 'Ajouté', event_update: 'Modifié', event_delete: 'Supprimé' }[it.a.type];
       return done(it, `« ${it.label} » : ${{ event: 'dans ton agenda', event_update: 'modifié', event_delete: 'supprimé de ton agenda' }[it.a.type]}`, line);
     };

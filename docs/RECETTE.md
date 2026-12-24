@@ -198,6 +198,7 @@ Ajoute ici, à chaque release, les vérifications à la main des nouveautés (ch
 - [ ] **« Je valide », sans les mains** (vrai iPhone, vrai Claude, vrai iCloud, vraie boîte mail ; les suites n'ont que des faux) :
   - mode vocal, mains libres : « ajoute ce soir repas chez les Untel, et demain midi repas chez Paul » : « demain midi » est ajouté et dit, l'heure de ce soir est demandée ; « 19 h 30 » l'ajoute ;
   - « propose-moi un créneau pour courir » : la carte est lue, « Je valide ? », le micro se rouvre seul ; « ok » l'ajoute, et c'est dit ; l'iPhone montre un seul rendez-vous ; « annule » l'enlève ;
+  - répondre à « Je valide ? » en marmonnant, en redisant la carte, puis « oui, et au passage, quel temps demain ? » : validée une fois, la question a sa réponse ; un marmonnement donne « Dis oui ou non. » ;
   - « non », « attends », « pas encore » : rien n'est écrit ; deux cartes et « ok » : « Les deux ? » ;
   - un mail vers soi : le texte est lu, « je valide », « attends » l'arrête, « je valide » l'envoie, et « Mail envoyé à… » est dit ;
   - avec la radio ou le bruit de la route : rien n'est validé tout seul ;
