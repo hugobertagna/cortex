@@ -33,7 +33,7 @@ const api = http.createServer((req, res) => {
     if (next) { const input = next; next = null; return sse(res, { name: 'read_my_money', input }, 'tool_use'); }
     const last = body.messages.at(-1).content;
     const r = Array.isArray(last) && last[0].type === 'tool_result' ? JSON.parse(last[0].content) : null;
-    const text = !r ? 'Bonjour.' : r.off ? r.say : r.last ? `**${r.total}** en tout, dernier paiement le ${r.last}.` : r.bank?.not_added_yet && !r.count ? 'Un paiement vu à la banque, pas encore dans tes dépenses.' : `Tu as dépensé **${r.total}** ce mois-là. Il te reste **${r.budget?.left}** de budget.`;
+    const text = !r ? 'Bonjour.' : r.off ? r.say : r.last ? `**${r.total}** en tout, dernier paiement le ${r.last}.` : r.bank?.not_added_yet && !r.count ? 'Un paiement vu à la banque, pas encore dans tes dépenses.' : `Tu as dépensé **${r.total}** ce mois-là. Il te reste **${r.left_to_spend?.month}** de budget.`;
     sse(res, { text: text + (r ? fold : '') }, 'end_turn');
   });
 });

@@ -10,7 +10,8 @@
 //     « Ouvrir en grand » d'une note ; always : le panneau reste, même vide ; id : celui du champ ; label, placeholder ;
 //     cam(kind) : montre l'appareil photo et l'appelle (le téléphone) ; kind() et photo(fichier) disent le type et joignent
 //     une photo à la dépense ; now() : l'heure qu'il est. context(ctx) donne ce que la case doit savoir (CortexAddParse.context) ; busy() dit si un
-//     ajout est en cours ; back() ferme la puce ouverte, et dit s'il y en avait une.
+//     ajout est en cours ; usual(type) : le type proposé là d'où la case s'ouvre (« Dépense » depuis Argent), tant que rien
+//     n'est tapé et que l'utilisateur n'en a pas choisi un autre ; back() ferme la puce ouverte, et dit s'il y en avait une.
 //     submit rend une promesse : tenue, la case se vide (sauf si elle vaut false) ; rejetée, la phrase reste et l'avis dit
 //     pourquoi (e.maybe : les dépenses qui ressemblent, « Ajouter quand même » les envoie dans value.anyway).
 // Tout ce qui vient de l'utilisateur passe par esc.
@@ -32,7 +33,9 @@
     const { submit, mic = null, cam = null, photo = false, connect = null, openBig = null, always = false, now = () => new Date() } = opts;
     const id = opts.id || `cadd${++boxes}`;
     let ctx = NONE;
-    let forced = opts.kind || null; // chosen by the user: kept until the add
+    let usual = opts.kind || null; // the kind of the screen it is opened from
+    let next = usual; // the one to take once the box is empty
+    let forced = usual; // chosen by the user: kept until the add
     let fix = {}; // what the user corrected: the sentence no longer changes it
     let edit = null; // the fact being corrected
     let busy = false;
@@ -290,14 +293,21 @@
       render();
       input.focus();
     }
+    // a sentence already there keeps its kind; an empty box takes the one of its screen, unless the user chose another
+    function settle() {
+      if (input.value.trim() || usual === next) return;
+      if (forced === usual) forced = next;
+      usual = next;
+    }
     function clear() {
       input.value = '';
-      forced = opts.kind || null; fix = {}; edit = null; notice = null;
+      usual = next;
+      forced = usual; fix = {}; edit = null; notice = null;
       render();
     }
 
     input.addEventListener('input', () => {
-      if (!input.value.trim()) fix = {}; // started again
+      if (!input.value.trim()) { fix = {}; settle(); } // started again
       edit = null; notice = null;
       render();
     });
@@ -344,8 +354,9 @@
     render();
     return {
       focus: () => input.focus(),
-      set(text, kind) { input.value = String(text ?? ''); fix = {}; edit = null; notice = null; forced = kind || opts.kind || null; render(); },
+      set(text, kind) { input.value = String(text ?? ''); fix = {}; edit = null; notice = null; usual = next; forced = kind || usual; render(); },
       clear, fail,
+      usual(kind) { next = kind || opts.kind || null; settle(); render(); },
       // ce qui est tapé, à garder puis à rendre (le téléphone, session finie) ; une photo ne l'est pas, c'est dit
       save() { const { photo: pic, ...rest } = fix; return input.value.trim() ? { text: input.value, kind: forced, fix: rest, photo: Boolean(pic) } : null; },
       restore(v) { input.value = v.text; forced = v.kind; fix = { ...v.fix }; edit = null; notice = null; render(); },

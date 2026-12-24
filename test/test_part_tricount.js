@@ -235,10 +235,10 @@ async function screen() {
     const { id } = await srv.tricountCards.tricount.add(URL_OK, { click: true });
     srv.tricountCards.tricount.choose(id, 'm-moi');
     for (const phone of [false, true]) {
-      app.db.expenses = [spend('E1', 'Le grand repas', 52, today, { myShare: 26, sharedWith: 'Zoé' }), spend('E2', 'Cinebox', 14.6, today)];
+      app.db.expenses = [spend('E1', 'Le grand repas', 52, today, { myShare: 26, sharedWith: 'Zoé' }), spend('E2', 'Soirée film', 14.6, today)];
       app.db.refs = {};
-      bank.list = [op('p', 'ACHAT CB PIZZA', -20, today), op('z', 'VIREMENT DE ZOE MARTIN', 40, today)];
-      srv.bankBox.state = { v: 1, ready: false, marks: {}, links: {}, early: {}, cats: {} };
+      bank.list = [op('p', phone ? 'ACHAT CB LA FABBRICA' : 'ACHAT CB PIZZA', -20, today), op('z', 'VIREMENT DE ZOE MARTIN', 40, today)];
+      srv.bankBox.state = { v: 1, ready: false, marks: {}, links: {}, early: {}, cats: {}, apart: {} };
       srv.tricountCards.marks = {};
       srv.spending.rescan();
       await srv.spending.list({ fresh: true });
@@ -257,8 +257,10 @@ async function screen() {
       const shot = async (name) => { if (process.env.CORTEX_SHOTS) await m.screenshot({ path: path.join(process.env.CORTEX_SHOTS, `part-${phone ? 'tel' : 'pc'}-${name}.png`) }); };
       const calm = async (what) => assert.strictEqual(await m.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `${what} : rien ne déborde`);
       // déjà dans le Tricount : ma part, d'un clic
-      await go('b:p');
+      // même nom que la ligne du Tricount : rangés ensemble dans un lot, mais sa ligne de « Mon compte » ouvre encore sa carte
+      if (phone) await go('b:p'); else await m.click('#spList [data-k="b:p"]');
       await card.filter({ hasText: 'Dans le Tricount' }).waitFor();
+      eq(await card.locator('[data-tri-add]').count(), 0, 'déjà dans un Tricount : pas de seconde ligne');
       await shot('tricount');
       await calm('tricount');
       await card.locator('[data-sp-mypart]').click();

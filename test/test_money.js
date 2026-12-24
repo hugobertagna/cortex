@@ -48,11 +48,12 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const cases = {
   'le mois : ta part, les budgets, sans revenus ni virements': async ({ money }) => {
     const m = await money.month('2031-05');
-    assert.deepStrictEqual([m.month, m.spent, m.planned, m.income], ['2031-05', 37.3, 250, 100]);
+    assert.deepStrictEqual([m.month, m.spent, m.income], ['2031-05', 37.3, 100]);
+    assert.deepStrictEqual(m.budget, { planned: 250, spent: 35.1, names: ['Alimentation', 'Loisirs'] }, 'sans Transport, qui n\'a pas de budget');
     assert.deepStrictEqual(m.categories.map((c) => [c.name, c.spent, c.budget]), [['Alimentation', 20.1, 200], ['Loisirs', 15, 50], ['Transport', 2.2, null]]);
     assert.ok(m.at > 0);
     const empty = await money.month('2031-06');
-    assert.deepStrictEqual([empty.spent, empty.count, empty.planned], [0, 0, 250]);
+    assert.deepStrictEqual([empty.spent, empty.count, empty.budget.planned, empty.budget.spent], [0, 0, 250, 0]);
     for (const bad of ['2031-13', '2031', '../x', '2031-05-04']) assert.strictEqual((await no(money.month(bad))).status, 400);
     assert.strictEqual((await money.month()).month, '2031-05', 'sans mois : celui d\'aujourd\'hui');
   },
@@ -295,7 +296,7 @@ const cases = {
     db.failEdit = 'drop';
     assert.ok((await no(money.setPlan({ ...set, base: (await money.plan('2031-05')).rev }))).unsure);
     db.noKakeibo = true;
-    assert.deepStrictEqual(await money.plan('2031-05'), { month: '2031-05', old: true }, 'une appli sans kakeibo : rien ne se montre');
+    assert.deepStrictEqual(await money.plan('2031-05'), { month: '2031-05', old: true, phase: 'en_cours' }, 'une appli sans kakeibo : rien ne se montre');
   },
   'photo du ticket : ajoutée sans métadonnées, retirée ; pas une image : refusée': async ({ money, db, of }) => {
     const jpg = await require('sharp')({ create: { width: 40, height: 30, channels: 3, background: '#c33' } }).withExif({ IFD0: { Copyright: 'secret' } }).jpeg().toBuffer();

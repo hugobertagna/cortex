@@ -155,7 +155,7 @@
       ${bank?.agenda?.near ? Bank.saidHtml(card, room) : '' /* une question de l'agenda se voit sans défiler */}
       ${like.length || same?.main ? '' : cat}
       ${bank && !like.length ? Bank.partHtml(card) : ''}
-      ${bank && !card.income && data.tricount ? root.CortexTricountAdd.spot(data.tricount, 'bank:' + card.key, !like.length && !same?.main) : ''}
+      ${bank && !card.income && data.tricount ? root.CortexTricountAdd.spot(data.tricount, 'bank:' + card.key, !like.length && !same?.main && !(card.hint?.kind === 'tricount' && card.hint.sure)) : ''}
       ${card.image && data.canPhoto ? `<label class="sp-check"><input class="c-ck" type="checkbox" name="photo" checked> Joindre la photo du reçu (${esc(card.image.name)})</label>` : ''}
       <div class="sp-bud">${card.income || like.length ? '' : meterHtml(data, { category: f.category, date: card.date, amount: card.amount, mine: part ? part.part : f.shared ? card.myShare : null })}</div>
       <details class="sp-more"><summary>Détails</summary><div class="sp-morein">
