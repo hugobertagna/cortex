@@ -97,7 +97,9 @@ const home = () => { const d = path.join(scratch, 'service' + ++folder); fs.mkdi
   assert.strictEqual(st.error, null);
   assert.strictEqual(st.count, 3, "la première lecture suit l'accord, sans l'opération en attente");
   assert.strictEqual(st.readsLeft, 3);
-  const { operations } = await ask('read');
+  const { operations, waiting } = await ask('read');
+  assert.deepStrictEqual(waiting, [{ label: 'ACHAT CB PAS ENCORE PASSE', amount: -5, on: '2026-03-10' }], 'en cours : à part');
+  assert(!operations.some((o) => /PAS ENCORE/.test(o.label)));
   assert.deepStrictEqual(operations[0], { ref: 'T3', label: 'ACHAT CB LIBRAIRIE EXEMPLE 07.03.26', amount: -23.9, bookedOn: '2026-03-09', paidOn: '2026-03-07' });
 
   // ---------- rien de secret ne sort, ni sur la socket, ni sur le disque ----------
@@ -107,20 +109,22 @@ const home = () => { const d = path.join(scratch, 'service' + ++folder); fs.mkdi
   const disk = fs.readFileSync(path.join(at, 'coffre.json'), 'utf8');
   for (const s of secrets) { assert(!said.includes(s), s); assert(!disk.includes(s), s); }
   for (const s of ['FR76000', 'TITULAIRE']) assert(!JSON.stringify(b.vault.content).includes(s), 'IBAN et nom : pas gardés, même chiffrés');
-  assert(!disk.includes('LIBRAIRIE') && !disk.includes(APPLICATION));
+  assert(!disk.includes('LIBRAIRIE') && !disk.includes('PAS ENCORE') && !disk.includes(APPLICATION));
 
-  // ---------- une lecture par jour, avec recouvrement ; au clic, 4 en 24 h ----------
+  // ---------- trois lectures par jour, matin, midi et soir, avec recouvrement ; au clic aussi, 4 en 24 h ----------
   const reads = () => eb.calls.filter((c) => /transactions$/.test(c.path) && !c.query.continuation_key).length;
   let n = reads();
   await b.tick();
-  assert.strictEqual(reads(), n, 'déjà lue aujourd\'hui');
+  assert.strictEqual(reads(), n, 'vient d\'être lue');
   clock += DAY;
-  eb.st.transactions.unshift(tx('T4', '2026-03-10', 'ACHAT CB PAS ENCORE PASSE 09.03.26', -5));
+  eb.st.transactions.unshift(tx('T4', '2026-03-10', 'ACHAT CB PAS ENCORE PASSE 09.03.26', -5.4));
+  eb.st.transactions = eb.st.transactions.filter((t) => t.entry_reference !== 'P1'); // passée, sous une autre référence, un autre montant
   await b.tick();
   assert.strictEqual(reads(), ++n);
   const from = eb.calls.filter((c) => /transactions$/.test(c.path)).at(-1).query.date_from;
   assert.strictEqual(from, day(clock - DAY - 10 * DAY), 'dix jours de recouvrement avant la dernière lecture');
   assert.strictEqual((await ask('status')).count, 4);
+  assert.deepStrictEqual((await ask('read')).waiting, [], 'la liste d\'attente est remplacée en entier');
   await b.tick();
   assert.strictEqual(reads(), n);
   for (let i = 0; i < 3; i++) { clock += 60e3; await ask('read', { fresh: true }); }
@@ -129,10 +133,54 @@ const home = () => { const d = path.join(scratch, 'service' + ++folder); fs.mkdi
   assert.strictEqual(reads(), n + 3, 'la cinquième ne part pas');
   assert.strictEqual((await ask('read')).operations.length, 4, 'ce qui est gardé se lit toujours');
 
+  // ---------- une semaine sans y toucher : matin, midi et soir, et toujours une lecture pour son clic ----------
+  {
+    const at0 = clock;
+    const before = b.vault.content;
+    b.vault.save = (c) => { b.vault.content = c; }; // des centaines d'enregistrements de suite : pas sur le disque
+    const hours = [];
+    const most = (list) => Math.max(...list.map((t) => list.filter((x) => x > t - DAY && x <= t).length));
+    clock = Date.parse('2026-03-14T00:00:00');
+    const auto = [];
+    for (const end = clock + 7 * DAY; clock < end; clock += 10 * 60e3) {
+      const had = reads();
+      await b.tick();
+      if (reads() > had) { auto.push(clock); hours.push(new Date(clock).getHours()); }
+      const { readsLeft, lastRead } = await ask('status');
+      assert(readsLeft >= 1 || clock - lastRead < 40 * 60e3, 'il reste une lecture pour lui, sauf si le compte vient d\'être lu');
+    }
+    // la première, en retard, à minuit : celle du soir saute une fois, puis tout revient à l'heure
+    assert.strictEqual(hours.join(' '), '0 6 13' + ' 6 13 19'.repeat(6));
+    assert(most(auto) <= 4);
+    // il clique le matin : midi et soir se font quand même, et jamais plus de quatre en 24 heures
+    const all = [...auto.slice(-3)];
+    let clicks = 0;
+    for (const end = clock + 5 * DAY; clock < end; clock += 10 * 60e3) {
+      const had = reads();
+      await b.tick();
+      if (reads() > had) all.push(clock);
+      if (new Date(clock).getHours() === 10 && new Date(clock).getMinutes() === 0) {
+        const { readsLeft } = await ask('status');
+        if (readsLeft) { await ask('read', { fresh: true }); all.push(clock); clicks++; }
+      }
+    }
+    assert(clicks >= 4, `${clicks} clics acceptés`);
+    assert(most(all) <= 4, 'la règle européenne, clics compris');
+    assert(all.length - 3 >= 5 * 3, `${all.length - 3} lectures en cinq jours`);
+    clock = at0;
+    delete b.vault.save;
+    b.vault.save(before);
+  }
+
   // ---------- une lecture en échec : dite, sans rien perdre, réessayée 6 heures plus tard ----------
   clock += 2 * DAY;
+  eb.st.transactions.unshift(tx('P2', day(clock), 'ACHAT CB BIENTOT PASSE', -8, { status: 'HOLD' }));
+  await b.tick();
+  assert.strictEqual((await ask('read')).waiting.length, 1);
+  clock += DAY;
   eb.st.fail = (c) => (/transactions$/.test(c.path) ? [400, 'ASPSP_ERROR'] : null);
   await b.tick();
+  assert.strictEqual((await ask('read')).waiting.length, 1, 'une lecture ratée ne change rien');
   st = await ask('status');
   assert.strictEqual(st.error.code, 'bank');
   assert.strictEqual(st.error.at, clock);
@@ -256,6 +304,12 @@ const home = () => { const d = path.join(scratch, 'service' + ++folder); fs.mkdi
   await ask('finish', { state: l.state, code: eb.agree() });
   await b.idle();
   assert.deepStrictEqual((await ask('read')).operations.map((o) => o.ref), ['A1']);
+  assert.deepStrictEqual((await ask('read')).waiting, []);
+  // un coffre d'avant cette version n'a ni liste d'attente ni compte des lectures seules
+  { const old = { ...b.vault.content }; delete old.waiting; delete old.alone; b.vault.save(old); }
+  assert.deepStrictEqual((await ask('read')).waiting, []);
+  assert.strictEqual((await ask('status')).state, 'ok');
+  b._save({ waiting: [{ label: 'ACHAT CB EN COURS', amount: -1, on: null }] });
 
   // ---------- retirer ----------
   eb.st.fail = (c) => (c.method === 'DELETE' ? [500, 'X'] : null);
@@ -265,6 +319,7 @@ const home = () => { const d = path.join(scratch, 'service' + ++folder); fs.mkdi
   assert.deepStrictEqual(await ask('remove'), { state: 'unlinked', closed: true });
   assert.strictEqual(eb.st.sessions.size, 0);
   assert.deepStrictEqual(b.vault.content.operations, []);
+  assert.deepStrictEqual(b.vault.content.waiting, []);
   assert.strictEqual((await ask('prepare')).certificate, certificate, 'la clé reste, pour relier de nouveau');
   assert.deepStrictEqual(await ask('remove', { all: true }), { state: 'new', closed: true });
   assert.deepStrictEqual(fs.readdirSync(at), []);
