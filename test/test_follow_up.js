@@ -10,6 +10,9 @@ const { LIMITS } = require(repo + '/lib/direct-run');
 // ---------- lire : seulement un jour ou une heure, autour d'un mot qui corrige ----------
 const now = new Date(2027, 0, 6, 10);
 for (const t of ['plutôt demain', 'non, demain', 'en fait demain', 'finalement à 10h', 'non pas à 9h, à 10h', 'plutôt à neuf à demi', 'plutôt à 9,30', 'mets-le plutôt demain', 'pardon, samedi', 'je voulais dire samedi à midi']) assert.deepStrictEqual(D.correction(t, now), { sure: true }, t);
+// deux jours ou deux heures : jamais sûr, un événement ne va qu'à un seul moment
+for (const t of ['plutôt demain et samedi', 'plutôt samedi et dimanche à 10h', 'non, à 10h et à 14h', 'finalement du 8 au 10 janvier']) assert.notStrictEqual(D.correction(t, now)?.sure, true, t);
+for (const t of ['plutôt demain de 10h à 11h', 'plutôt demain soir à 8h']) assert.deepStrictEqual(D.correction(t, now), { sure: true }, t);
 for (const t of ['demain', 'à 10h', 'et si on disait demain ?', 'plutôt demain ?']) assert.deepStrictEqual(D.correction(t, now), { sure: false }, t);
 for (const t of ['et demain', 'demain aussi', 'ajoute demain à 10h', 'non', 'plutôt chez Paul', 'plutôt un autre jour', 'mets le dentiste plutôt demain', 'pareil samedi', '', 'non, il a dit demain']) assert.strictEqual(D.correction(t, now), null, t);
 
@@ -38,7 +41,7 @@ for (const t of ['et demain', 'demain aussi', 'ajoute demain à 10h', 'non', 'pl
     throw new Error('introuvable : ' + t);
   };
   let n = 0;
-  const NAMES = 'Kiné Piscine Garage Coiffeur Banque Escrime Poterie Judo Opticien Bricolage Chorale Vétérinaire Jardinage Photo Escalade Solfège Aviron Menuiserie Tennis Pharmacie Couture Théâtre Plombier Danse Mécanique Boxe'.split(' ');
+  const NAMES = 'Kiné Piscine Garage Coiffeur Banque Escrime Poterie Judo Opticien Bricolage Chorale Vétérinaire Jardinage Photo Escalade Solfège Aviron Menuiserie Tennis Pharmacie Couture Théâtre Plombier Danse Mécanique Boxe Yoga Zumba Accordéon Broderie Cirque Dessin Équitation Flûte Guitare Harpe Imprimeur Judokas Kayak Luge Magie Natation Origami'.split(' ');
   const fails = [];
   const scene = async (name, fn) => { try { await fn(NAMES[n++], 'cfollow' + String(n).padStart(3, '0')); } catch (e) { fails.push(`${name} : ${e.message.split('\n').slice(0, 8).join('\n')}`); } };
   const add = (c, t) => ask(c, `ajoute ${t} le ${day(3).getDate()} à 9h`, [act({ type: 'event', title: t, start: iso(3, 9) }), 'Ok.']);
@@ -100,6 +103,19 @@ for (const t of ['et demain', 'demain aussi', 'ajoute demain à 10h', 'non', 'pl
     assert.deepStrictEqual([at(t), r.actions.length], [[stamp(3, 9)], 1]);
   });
 
+  for (const how of ['event', 'event_update']) await scene(`« plutôt demain et samedi » (${how}) : jamais deux déplacements du même`, async (t, c) => {
+    await add(c, t); const id = await idOf(t);
+    const to = (d) => act(how === 'event' ? { type: 'event', title: t, start: iso(d, 9) } : { type: 'event_update', event: id, start: iso(d, 9) });
+    const r = await ask(c, `plutôt demain et ${day(4).toLocaleDateString('fr-FR', { weekday: 'long' })}`, [to(1), to(4), 'Ok.']);
+    assert.deepStrictEqual([at(t), r.actions.map((a) => a.type).sort()], [[stamp(3, 9)], how === 'event' ? ['event', 'event_update'] : ['event_update']], r.text);
+    if (how === 'event') { await ask(c, 'les deux'); assert.deepStrictEqual(at(t).sort(), [stamp(1, 9), stamp(4, 9)]); }
+  });
+  await scene('un seul jour dit, deux déplacements du modèle : le premier seul', async (t, c) => {
+    await add(c, t); const id = await idOf(t);
+    const r = await ask(c, 'plutôt demain à 11h', [act({ type: 'event_update', event: id, start: iso(1, 11) }), act({ type: 'event_update', event: id, start: iso(5, 11) }), 'Ok.']);
+    assert.deepStrictEqual([at(t), r.actions.length], [[stamp(1, 11)], 0]);
+  });
+
   // une carte montrée : la nouvelle la remplace
   await scene('carte, « plutôt demain »', async (t, c) => {
     await ask(c, 'tu proposes quoi ?', [act({ type: 'event', title: t, start: iso(3, 13) }), 'Voilà.']);
@@ -109,7 +125,7 @@ for (const t of ['et demain', 'demain aussi', 'ajoute demain à 10h', 'non', 'pl
   });
 
   // deux cartes : l'une, puis « et l'autre ? »
-  const TWO = ['Alpiniste', 'Bowling', 'Croisière', 'Dégustation', 'Échecs', 'Fanfare', 'Golf', 'Hockey']; // deux noms par scène
+  const TWO = ['Alpiniste', 'Bowling', 'Croisière', 'Dégustation', 'Échecs', 'Fanfare', 'Golf', 'Hockey', 'Igloo', 'Jonglage', 'Karting', 'Lutte', 'Marathon', 'Nautisme', 'Orgue', 'Patinage', 'Quilles', 'Rugby', 'Surf', 'Trampoline']; // deux noms par scène
   const two = (c, a, b) => ask(c, 'tu proposes quoi ?', [[...act({ type: 'event', title: a, start: iso(6, 7 + n % 12) }), ...act({ type: 'event', title: b, start: iso(7, 7 + n % 12) })], 'Voilà.']);
   await scene('« et l\'autre ? »', async (t, c) => {
     const [a, b] = TWO.splice(0, 2);
@@ -123,6 +139,42 @@ for (const t of ['et demain', 'demain aussi', 'ajoute demain à 10h', 'non', 'pl
     const [a, b] = TWO.splice(0, 2);
     await two(c, a, b); await ask(c, `ok pour ${a}`);
     await ask(c, "ok pour l'autre aussi", ['MODELE']); assert.strictEqual(at(b).length, 1);
+  });
+  // « ok pour l'autre » : les mêmes barrières que « je valide »
+  const MARKS = require(repo + '/lib/assent');
+  const screen = async (c, more) => (await (await fetch(`${srv.url}/api/actions?chat=${c}`)).json()).actions.map((a) => ({ id: a.id, rev: a.rev || MARKS.mark(a), ...more }));
+  for (const said of ["ok pour l'autre", "et l'autre ?"]) await scene(`« ${said} », carte en cours de modification`, async (t, c) => {
+    const [a, b] = TWO.splice(0, 2);
+    await two(c, a, b); await ask(c, `ok pour ${a}`);
+    const r = await ask(c, said, ['MODELE'], { cards: await screen(c, { edited: true }) });
+    assert.match(r.text, /^Tu es en train de modifier cette carte/); assert.deepStrictEqual([at(b).length, r.actions.length], [0, 1]);
+  });
+  await scene('« ok pour l\'autre », une autre version à l\'écran', async (t, c) => {
+    const [a, b] = TWO.splice(0, 2);
+    await two(c, a, b); await ask(c, `ok pour ${a}`);
+    const r = await ask(c, "ok pour l'autre", ['MODELE'], { cards: await screen(c, { rev: 'vieille' }) });
+    assert.match(r.text, /Je valide \?$/); assert.strictEqual(at(b).length, 0);
+  });
+  await scene('« ok pour l\'autre », un mail : relu, demandé', async (t, c) => {
+    const [a] = TWO.splice(0, 1);
+    await ask(c, 'tu proposes quoi ?', ['Voilà.']);
+    for (const x of [{ type: 'event', title: a, start: iso(6, 20) }, { type: 'mail', to: 'lea@exemple.fr', subject: 'Bonjour', body: 'Un petit mot.' }]) assert.strictEqual((await post('/api/actions/propose', x, { 'X-Cortex-Chat': c })).status, 200);
+    await ask(c, `ok pour ${a}`, [], { cards: await screen(c, {}) }); assert.strictEqual(at(a).length, 1);
+    const r = await ask(c, "ok pour l'autre", ['MODELE'], { cards: await screen(c, {}) });
+    assert.match(r.text, /Un petit mot.*Je valide \?$/s); assert.strictEqual(r.actions.length, 1);
+  });
+  await scene('« ok pour l\'autre », une suppression : relue, demandée', async (t, c) => {
+    const [a] = TWO.splice(0, 1);
+    await add('cs' + n, t); const id = await idOf(t);
+    await ask(c, 'tu proposes quoi ?', [[...act({ type: 'event', title: a, start: iso(6, 21) }), ...act({ type: 'event_delete', event: id })], 'Voilà.']);
+    await ask(c, `ok pour ${a}`);
+    const r = await ask(c, "ok pour l'autre", ['MODELE'], { cards: await screen(c, {}) });
+    assert.match(r.text, /supprimer.*Je valide \?$/s); assert.strictEqual(at(t).length, 1);
+  });
+  await scene('une réponse de Cortex entre les deux : « l\'autre » ne vaut plus', async (t, c) => {
+    const [a, b] = TWO.splice(0, 2);
+    await two(c, a, b); await ask(c, `ok pour ${a}`); await ask(c, 'annule');
+    await ask(c, "ok pour l'autre", ['MODELE']); assert.strictEqual(at(b).length, 0);
   });
   await scene('« et l\'autre ? » sans carte validée avant : pour l\'assistant', async (t, c) => {
     const [a, b] = TWO.splice(0, 2);
