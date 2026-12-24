@@ -20,6 +20,7 @@ function claim(label) {
   return new Promise((resolve) => {
     const waiting = new Set();
     const server = net.createServer((s) => {
+      s.unref(); // who waits must not keep alive a suite that has finished: each would wait for the other
       waiting.add(s);
       s.on('error', () => {}).on('close', () => waiting.delete(s));
       s.write(JSON.stringify({ label, pid: process.pid, since: Date.now() - t0 }) + '\n');
