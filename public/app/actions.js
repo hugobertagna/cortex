@@ -37,7 +37,7 @@ async function openProfile() {
 
 // ---------- the cards of this conversation (a mail, mails to tidy, an agenda event, a note, a booking): the user decides ----------
 let aiActions = [];
-const aiCards = { chat: null, pile: null, all: false }; // all: « Tout modifier » under way
+const aiCards = { chat: null, pile: null, all: false, seen: new Set() }; // all: « Tout modifier » under way
 const eventSent = new Set(); // cards already posted to /api/actions/event (released if it fails)
 async function eventOnce(id, accountId, calendarId) {
   if (eventSent.has(id)) throw new Error('Cette carte est déjà en cours.');
@@ -46,8 +46,12 @@ async function eventOnce(id, accountId, calendarId) {
 }
 // le compte à rebours d'un envoi direct (data-left = l'heure du départ)
 setInterval(() => { for (const el of document.querySelectorAll('[data-left]')) el.textContent = String(Math.max(0, Math.ceil((Number(el.dataset.left) - Date.now()) / 1000))); }, 500);
+// what the user has had under his eyes when he answers « ok » (lib/assent-run.js): the pile shows one card at a time;
+// one he is changing waits for its button
+const aiCardsSeen = () => aiActions.filter((a) => aiCards.seen.has(a.rev)).map((a) => ({ id: a.id, rev: a.rev, edited: aiCards.pile?.edited() === 'a:' + a.id }));
 function aiPile(box) {
   return CortexPending.pile(box, {
+    onShow: (it) => { if (it?.a?.rev) aiCards.seen.add(it.a.rev); },
     post: (path, body) => (path === '/api/actions/event' ? eventOnce(body.id, body.accountId, body.calendarId) : api(path, { method: 'POST', body })), get: (path) => api(path),
     say: (e) => CortexErrors.explain(e, { where: 'page' }).message,
     reload: () => pendingChanged(600), resume: (text) => askAssistant(text), changed: noteSaved,

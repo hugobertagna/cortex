@@ -259,8 +259,13 @@ assert.throws(() => T.addProject(vault, ' / '), /Donne un nom/);
     // in a conversation where the user asked for nothing: a card, nothing written (lib/direct-run.js)
     const inChat = mcp({ CORTEX_API_URL: srv.url, CORTEX_CHAT_ID: 'c2' });
     try {
-      assert.match(JSON.stringify(await inChat.call('add_task', { text: 'Tâche soufflée' })), /une carte propose cette tâche/);
-      assert.ok(!fs.existsSync(path.join(dir, 'Tâches.md')) || !fs.readFileSync(path.join(dir, 'Tâches.md'), 'utf8').includes('soufflée'));
+      const notes = () => Object.fromEntries(fs.readdirSync(dir).filter((x) => x.endsWith('.md')).map((x) => [x, fs.readFileSync(path.join(dir, x), 'utf8')]));
+      const before = notes();
+      const told = await inChat.call('add_task', { text: 'Tâche soufflée' });
+      assert.strictEqual(told.written, false);
+      assert.match(told.note, /Rien n'est encore écrit : une carte est affichée[\s\S]*en disant « je valide »[\s\S]*jamais que c'est à lui de l'ajouter/);
+      assert.deepStrictEqual(notes(), before, 'aucune note touchée');
+      assert.deepStrictEqual((await (await fetch(srv.url + '/api/actions?chat=c2')).json()).actions.map((x) => [x.type, x.text]), [['task', 'Tâche soufflée']]);
     } finally { inChat.kill(); }
     const viaApp = mcp({ CORTEX_API_URL: srv.url });
     try {

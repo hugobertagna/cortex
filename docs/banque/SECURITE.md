@@ -50,11 +50,12 @@ banque ni son libellé d'origine ne partent d'eux-mêmes ; un nom que tu laisses
 
 Rien ne va à un autre service, sauf ce qui suit.
 
-### Vers Claude, si tu l'allumes
+### Vers Claude, sauf si tu l'éteins
 
-« L'assistant peut lire mon argent » (Réglages, « Assistant ») est **éteint au départ**, et toi seul peux l'allumer, là
-ou d'un clic sur « Allumer et répondre », sous la réponse à ta première question d'argent. L'assistant ne le peut pas. Éteint, rien ne va à
-Claude. Allumé, quand tu poses une question d'argent, Cortex fait le calcul et envoie à Claude, par le compte branché à Cortex :
+« L'assistant peut lire mon argent » (Réglages, « Assistant ») est **allumé de base dès que Mes Dépenses ou la banque est branchée**.
+Toi seul peux l'éteindre ou le rallumer, là, ou d'un clic sur « Allumer et répondre » sous une réponse quand c'est éteint ; éteint par
+toi, il le reste. L'assistant ne peut pas y toucher. Éteint, rien ne va à Claude. Allumé, quand tu poses une question d'argent, Cortex
+fait le calcul et envoie à Claude, par le compte branché à Cortex :
 
 - des totaux (par catégorie, par marchand, par mois), tes budgets, ce que des amis te doivent ;
 - **8 lignes au plus par réponse, 40 par heure** en tout : date, nom, montant, catégorie, et si la dépense est déjà notée.
@@ -79,6 +80,7 @@ Le coffre reste dans `cortex-banque`. À côté, Cortex garde tes réponses dans
 | `bank-cards.json` | des références et tes choix ; ta part, le temps qu'un envoi soit confirmé | en entier |
 | `groups.json` | des références, et ce que tu as tapé (noms, montants des groupes) | en entier |
 | `tricount-writes.json` | la référence, et la ligne envoyée à Tricount | en entier |
+| `chats/`, `chat-shots/` | les échanges de l'assistant sur ton argent (« Ce qui est gardé ») | ces échanges, oui |
 | `subscriptions.json` | tes réponses sur les abonnements, par empreintes : ni nom, ni montant | en entier |
 | `spend-batch.json` (« Envoyer plusieurs ») | des références seulement | non |
 | `tricount.json`, `tricount-cards.json` | rien de la banque, mais les lignes lues dans tes Tricounts, donc aussi celles ajoutées depuis une opération : nom, montant, date | non, sauf le lien et les jetons |
@@ -171,10 +173,15 @@ internet et le type de ton navigateur : Cortex ne le fait pas.
 
 ## Ce qui est gardé
 
-Une réponse de l'assistant sur ton argent n'est **pas écrite sur le disque** : le fichier de la conversation garde ta question (avec tes
-mots, montants compris si tu en as tapé) et une phrase à la place de la réponse. La réponse reste en mémoire jusqu'à l'arrêt de Cortex.
-C'est vrai aussi pour la suite de la même conversation. Une page du web montrée dans cette conversation n'y est pas gardée non
-plus, et une question proposée par l'assistant, que tu touches, est gardée sans ses montants.
+Un échange avec l'assistant sur ton argent est gardé **chiffré** avec la conversation : ta question, sa réponse, ses étapes, et le nom de
+la conversation si elle commence par lui. Sont chiffrés tous ceux où l'argent a été lu, ceux qui en parlent ou citent un montant lu, et, dans
+cette conversation, toute réponse tirée d'aucun outil (« c'est beaucoup ? »). Les autres (un rendez-vous, une tâche) sont gardés comme
+ailleurs, en clair. Une page du web montrée dans cette conversation est chiffrée aussi. La clé (`chats.key`) est elle-même chiffrée avec
+la clé des secrets de Cortex : verrouillé, Cortex montre « déverrouille-le pour la relire » ; **avec « Rester déverrouillé », une copie du
+disque ouvre aussi ces échanges**. Hors de Windows et du serveur, rien ne chiffre les secrets : la réponse reste alors en mémoire jusqu'à
+l'arrêt de Cortex, et le fichier garde ta question et une phrase à sa place. Une question proposée par l'assistant, que tu touches, est
+gardée sans ses montants.
+Après un redémarrage, l'assistant retrouve ces échanges si l'interrupteur est allumé ; ils repartent alors à Claude avec ta question.
 Claude Code, lui, écrit la conversation dans son dossier pendant qu'il répond, **en
 clair** : Cortex l'efface dès la réponse finie, ou à son redémarrage s'il a été coupé. Un disque copié pile à ce moment la contiendrait, et
 effacer un fichier n'enlève pas toujours ses traces du disque. Lue à voix haute, elle l'est par la voix du serveur ou du téléphone,

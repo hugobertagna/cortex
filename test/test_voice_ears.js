@@ -14,8 +14,10 @@ assert.ok(A.LIMITS.autoSend >= 5000, 'le temps d\'annuler');
 // la route : la carte part seule après le délai, « Annuler l'envoi » l'arrête, un clic de l'utilisateur prend la main
 const routes = read('lib/routes/actions.js');
 assert.ok(/'\/api\/actions\/cancel-send'/.test(routes) && /a\.autoAt = null/.test(routes));
-assert.ok(/if \(!a \|\| !a\.autoAt \|\| a\.busy\) return;/.test(routes), 'une carte annulée ou partie ne repart pas');
-assert.ok(/noteAsked\(id, text, \{ said: said === true,/.test(read('lib/routes/ai.js')), 'seulement ce qu\'il a tapé ou dit');
+assert.ok(/if \(!a \|\| !a\.autoAt \|\| a\.busy \|\| Date\.now\(\) < a\.autoAt - 100\) return;/.test(routes), 'une carte annulée ou partie ne repart pas, ni avant son heure');
+const aiRoute = read('lib/routes/ai.js');
+assert.ok(/noteAsked\(id, asks, \{ said: mine,/.test(aiRoute), 'seulement ce qu\'il a tapé ou dit');
+assert.deepStrictEqual([...aiRoute.matchAll(/(?<![\w.])mine = ([^;]+);/g)].map((x) => x[1]), ['said === true', 'false'], 'ses mots, ou le texte d\'une réservation reprise : jamais remis à vrai');
 for (const [f, button] of [['public/m/chat.js', 'data-act="cancel-auto"'], ['public/pending-view.js', 'data-pv="hold"']]) assert.ok(read(f).includes(button) && read(f).includes("'/api/actions/cancel-send'"), f);
 
 // ---------- l'écoute du mode vocal : micro ouvert, fin de phrase au silence, envoi à /api/stt ----------

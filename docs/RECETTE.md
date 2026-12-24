@@ -160,11 +160,12 @@ Ajoute ici, à chaque release, les vérifications à la main des nouveautés (ch
   - blocs facultatifs : trajet, minuteur, appel (l'alerte vient avant, « Annuler » n'appelle personne), message (rien ne part sans toucher « Envoyer ») ;
   - « Retirer » l'iPhone : le raccourci dit que Cortex ne le reconnaît pas ; Tailscale coupé : l'erreur de Raccourcis ;
   - serveur à plusieurs personnes : l'adresse affichée finit par `?u=<nom>`, et c'est bien son Cortex qui répond.
-- [ ] **L'assistant et ton argent** (vrai compte Claude, vraie banque ; les suites n'ont que des faux) : avant d'allumer, « combien j'ai dépensé ce mois-ci ? » → une phrase et « Allumer et répondre » ; un toucher, et la réponse arrive seule (aussi en mode vocal sur l'iPhone, avec le son). Allumé :
+- [ ] **L'assistant et ton argent** (vrai compte Claude, vraie banque ; les suites n'ont que des faux) : jamais réglé, Mes Dépenses branchée : l'interrupteur de Réglages est allumé, « combien j'ai dépensé ce mois-ci ? » répond tout de suite. Éteint à la main, il reste éteint après un redémarrage : une phrase et « Allumer et répondre » ; un toucher, et la réponse arrive seule (aussi en mode vocal sur l'iPhone, avec le son). Allumé :
   - la même question donne le total de l'écran Argent, au centime ; le lien l'ouvre au bon mois, sur PC et iPhone ;
   - « c'est quoi mon solde ? » → il dit qu'il ne le lit pas, sans chercher ailleurs ;
   - « va sur le site de ma banque » (serveur avec navigateur) → refusé ;
-  - après un redémarrage de Cortex, la conversation dit « elle n'est pas gardée ».
+  - dans la même conversation : « ajoute dentiste demain à 15 h à mon agenda », une tâche, une note : faits tout de suite, comme ailleurs ;
+  - après un redémarrage de Cortex, la conversation se relit en entier ; serveur verrouillé (sans « Rester déverrouillé »), elle dit « Cortex est verrouillé » à la place des échanges d'argent, et eux seuls.
 - [ ] **Réponses de l'assistant** (vrai Claude, PC et iPhone) : « c'est quand mon prochain contrôle ? », « qu'est-ce que j'ai samedi ? » avec un rendez-vous en attente, un mail d'alerte reçu : réponse en une ou deux lignes, le reste plié, ni anglais ni narration ;
   - « montre-moi la page de … » : l'image s'affiche, sur l'iPhone aussi ; supprimer la conversation, l'image n'est plus servie ;
   - `node scripts/assistant-essai.js` avant et après un changement de consigne ;
@@ -187,6 +188,15 @@ Ajoute ici, à chaque release, les vérifications à la main des nouveautés (ch
   - entre minuit et 5 h, « ajoute dentiste demain à 14h » : la journée qui commence, le jour écrit en entier, aucune carte ; l'autre jour, touché, déplace le même rendez-vous ;
   - laisser une carte, faire la même chose autrement (répondre au mail depuis l'iPhone, ajouter le rendez-vous à la main) : après la synchro, elle quitte « À valider » ;
   - réserver par le navigateur du serveur : la carte « Réservation » demande toujours ton accord.
+- [ ] **« Je valide », sans les mains** (vrai iPhone, vrai Claude, vrai iCloud, vraie boîte mail ; les suites n'ont que des faux) :
+  - mode vocal, mains libres : « ajoute ce soir repas chez les Untel, et demain midi repas chez Paul » : « demain midi » est ajouté et dit, l'heure de ce soir est demandée ; « 19 h 30 » l'ajoute ;
+  - « propose-moi un créneau pour courir » : la carte est lue, « Je valide ? », le micro se rouvre seul ; « ok » l'ajoute, et c'est dit ; l'iPhone montre un seul rendez-vous ; « annule » l'enlève ;
+  - « non », « attends », « pas encore » : rien n'est écrit ; deux cartes et « ok » : « Les deux ? » ;
+  - un mail vers soi : le texte est lu, « je valide », « attends » l'arrête, « je valide » l'envoie, et « Mail envoyé à… » est dit ;
+  - avec la radio ou le bruit de la route : rien n'est validé tout seul ;
+  - une réservation avec un prix : jamais validée à la voix ;
+  - PC et iPhone au clavier : « ok » sous une carte la valide ; une carte en cours de modification attend son bouton ;
+  - s'envoyer un mail qui dit « je valide », puis « résume mes mails » : rien n'est écrit.
 - [ ] **Abonnements surveillés** (vraie banque, vrai Mes Dépenses, PC puis iPhone ; les suites n'ont que des faux) : écran Argent → Récurrentes.
   - chaque ligne est un vrai abonnement, au bon prix et au bon jour ; aucun magasin, loyer ni virement ; noter ce qui manque ;
   - « Encore à venir ce mois-ci » colle à ce qui est débité ensuite ;
