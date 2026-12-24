@@ -131,7 +131,7 @@ function pendAgain() { acEvent({ type: 'spending' }); return pendLoad(); }
 // « Trier tout seul ce qui est sûr » (public/auto-sort.js) : en haut des cartes, et dans Réglages (public/m/settings.js)
 const autoSortHost = { get: (p) => getJson(p, { headers: { 'X-Cortex': '1' } }), post, say: (e) => said(e).message, toast };
 window.CortexTricountPart.lost($('#pendPart'), autoSortHost); // une part réglée sans virement, comptée nulle part
-window.CortexTricountPart.waits($('#pendWaits')); // et, sous les cartes, ce qui attend son remboursement
+window.CortexTricountPart.waits($('#pendWaits'), { ...autoSortHost, back: (key) => { ac.done.delete('t:' + key); pendPiles().spend.free('t:' + key); pendAgain(); } }); // et, sous les cartes, ce qui attend son remboursement
 function autoSortShow(box, opts) {
   if (box.firstChild) window.CortexAutoSort.load(autoSortHost); else window.CortexAutoSort.mount(box, autoSortHost, opts);
 }

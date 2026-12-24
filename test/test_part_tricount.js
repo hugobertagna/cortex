@@ -782,6 +782,145 @@ async function rest() {
   eq(shopKey(readable('PRLV SEPA CINEBOX').name), 'cinebox', 'deux prélèvements ne sont pas un même marchand');
 }
 
+// ---------- même prix seul, défaire « la même », payé pour un autre, avance pour deux ----------
+
+async function price() {
+  const text = (h) => h.replace(/&nbsp;|\s/g, ' ');
+  const main = (h) => (/<button[^>]*class="c-b main"[^>]*>([^<]*)/.exec(h) || [])[1] ?? null;
+  const entries = [line('a', 'Réparation vélo', 15, '2026-12-08', { moi: 5, u0: 10 }), line('b', 'Concert Zénith', 40, '2026-12-08', half(40)), line('c', 'Taxi', 18, '2026-12-08', half(18))];
+  const w = await world({ ops: [], entries, expenses: [spend('E1', 'Billet de train', 15, '2026-12-12'), spend('E2', 'Zenith', 40, '2026-12-11'), spend('E3', 'Trajet', 18, '2026-12-08')] });
+  const l = await w.cards.list({ fresh: true });
+  const of = (k) => l.likely.find((c) => c.key === 'T1:' + k);
+  eq(['a', 'b', 'c'].map((k) => Boolean(of(k).maybe[0].priceOnly)), [true, false, false], 'un mot commun ou le même jour : comme avant');
+  eq(of('a').maybe[0].why, ['seul le prix est pareil', '4 jours d\'écart']);
+  let h = text(html(of('a')));
+  eq(main(h), null, 'ni « Oui » ni « Non » en avant');
+  assert(/Au même prix dans Mes Dépenses/.test(h) && !/<b>Déjà dans Mes Dépenses/.test(h) && /seul le prix est pareil/.test(h) && /data-sp-same="E1"/.test(h), h);
+  h = text(html(of('b')));
+  eq(main(h), 'Oui, la même');
+  assert(/<b>Déjà dans Mes Dépenses/.test(h), h);
+  // il la dit quand même la même : la correction montre les deux noms, n'est pas en avant, et le lien se défait là
+  eq((await w.cards.same('T1:a', 'E1')).whole, true);
+  let c = (await w.cards.list({ fresh: true })).changes.find((x) => x.key === 'T1:a');
+  eq([c.line, c.desc, c.whole.priceOnly], ['Réparation vélo', 'Billet de train', true]);
+  h = text(View.changeHtml(c));
+  assert(/« Réparation vélo »/.test(h) && />Billet de train</.test(h) && /data-pile-act="unsame"/.test(h) && main(h) === null && /Corriger ma part/.test(h), h);
+  await w.cards.same('T1:b', 'E2');
+  c = (await w.cards.list({ fresh: true })).changes.find((x) => x.key === 'T1:b');
+  h = text(View.changeHtml(c));
+  assert(/« Concert Zénith »/.test(h) && />Zenith</.test(h) && main(h) === 'Corriger ma part', h);
+  w.close();
+
+  // la même règle pour une opération de la banque, dont le lien ne se défait pas
+  for (const [label, desc, date, want] of [['ACHAT CB VELOCITE', 'Billet de train', '2026-12-12', true], ['ACHAT CB VELOCITE', 'Velocite', '2026-12-10', false], ['ACHAT CB VELOCITE', 'Billet de train', '2026-12-08', false]]) {
+    const b = await world({ ops: [op('v', label, -15, '2026-12-08')], expenses: [spend('E1', desc, 15, date)] });
+    const l2 = await b.box.list({ fresh: true, all: true });
+    const card = l2.likely.find((x) => x.key === 'v');
+    if (card) { eq([Boolean(card.maybe[0].priceOnly), main(text(html(card)))], want ? [true, null] : [false, 'Oui, la même'], desc + date); if (want) assert.match(html(card), /Seul le prix est pareil/); } else assert(!want, 'pas de carte à comparer');
+    b.close();
+  }
+}
+
+// ---------- « Oui, la même » d'une carte Tricount se défait : tout de suite, et plus tard ----------
+async function unsame() {
+  const entries = [line('a', 'Réparation vélo', 15, '2026-12-08', { u0: 15 }), line('b', 'Pizza', 30, '2026-12-08', half(30)), line('c', 'Taxi', 18, '2026-12-08', half(18))];
+  const w = await world({ ops: [], entries, expenses: [spend('E1', 'Billet de train', 15, '2026-12-12'), spend('E2', 'Pizza', 30, '2026-12-08'), spend('E3', 'Taxi', 18, '2026-12-08')] });
+  const list = () => w.cards.list({ fresh: true });
+  await w.cards.same('T1:a', 'E1');
+  await w.cards.same('T1:b', 'E2');
+  let l = await list();
+  eq(l.linked.map((x) => [x.key, x.name, x.to?.desc]), [['T1:a', 'Réparation vélo', 'Billet de train'], ['T1:b', 'Pizza', 'Pizza']]);
+  eq([l.changes.map((c) => c.key).sort(), l.likely.map((c) => c.key)], [['T1:a', 'T1:b'], ['T1:c']]);
+  eq(await w.cards.unsame('T1:b'), { ok: true, left: null });
+  l = await list();
+  eq([l.linked.map((x) => x.key), l.changes.map((c) => c.key), l.likely.map((c) => c.key).sort()], [['T1:a'], ['T1:a'], ['T1:b', 'T1:c']], 'sa carte revient, plus de « Corriger ma part »');
+  await assert.rejects(w.cards.unsame('T1:b'), (e) => e.status === 409);
+  // sa part avait été corrigée : la dépense n'est pas touchée, et c'est dit
+  await w.cards.fix('T1:a', l.changes[0].whole.rev, w.money);
+  const before = JSON.stringify(w.app.db.expenses);
+  eq(await w.cards.unsame('T1:a'), { ok: true, left: { desc: 'Billet de train', share: 0 } });
+  eq(JSON.stringify(w.app.db.expenses), before, 'rien ne s\'écrit dans Mes Dépenses');
+  // une dépense supprimée depuis : le lien se voit encore, et se défait
+  await w.cards.same('T1:c', 'E3');
+  w.app.db.expenses = w.app.db.expenses.filter((e) => e.id !== 'E3');
+  eq((await list()).linked.map((x) => [x.key, x.to]), [['T1:c', null]]);
+  eq(await w.cards.unsame('T1:c'), { ok: true, left: null });
+  eq((await list()).cards.map((c) => c.key), ['T1:c']);
+  // envoyée, ajoutée au Tricount par Cortex, ou reliée depuis la carte de la banque : rien à défaire ici
+  const m = (o) => ({ status: 'same', at: Date.parse('2026-12-20'), remoteId: 'E2', desc: 'x', snap: null, ...o });
+  for (const o of [{ status: 'sent' }, { status: 'ignored' }, { written: true }, { bank: true }]) {
+    w.cards.marks = { 'T1:b': m(o) };
+    eq((await list()).linked, []);
+    await assert.rejects(w.cards.unsame('T1:b'), (e) => e.status === 409);
+    assert(w.cards.marks['T1:b']);
+  }
+  w.cards.marks = {};
+  w.cards.counted('T1:b', 'E2');
+  eq([w.cards.marks['T1:b'].bank, (await list()).linked], [true, []]);
+  w.close();
+}
+
+// ---------- payé en entier pour quelqu'un d'autre : rangé, lisible, sans question ----------
+async function others() {
+  const entries = [line('a', 'Réparation vélo', 15, '2026-12-08', { u0: 15 }), line('b', 'Cadeau', 24, '2026-12-08', { moi: 0, u0: 12, u1: 12 }), line('c', 'Taxi', 18, '2026-12-08', half(18))];
+  const keys = (l) => ['cards', 'likely', 'apart'].flatMap((k) => l[k].map((c) => c.key));
+  for (const part of [{ when: 'now' }, { when: 'back', since: '2026-12-01' }]) {
+    // rien qui y ressemble, ou seulement au même prix : pas de carte, et la ligne se lit
+    let w = await world({ ops: [], entries, part, expenses: [spend('E1', 'Billet de train', 15, '2026-12-12')] });
+    let l = await w.cards.list({ fresh: true });
+    eq([keys(l), l.others], [['T1:c'], [{ key: 'T1:a', name: 'Réparation vélo', title: 'La coloc', date: '2026-12-08', amount: 15, to: 'Ana' }, { key: 'T1:b', name: 'Cadeau', title: 'La coloc', date: '2026-12-08', amount: 24, to: 'Ana, Bilal' }]]);
+    w.close();
+    // notée au prix entier sous son nom : elle compte à tort, donc la question reste utile ; déjà à 0 : plus rien à demander
+    for (const [myShare, want] of [[null, ['T1:a', 'T1:c']], [0, ['T1:c']]]) {
+      w = await world({ ops: [], entries, part, expenses: [spend('E1', 'Réparation du vélo', 15, '2026-12-09', { myShare })] });
+      l = await w.cards.list({ fresh: true });
+      eq(keys(l).sort(), want);
+      w.close();
+    }
+  }
+  // compensé par une part à lui : jamais « réponds d'abord » pour une carte qui n'existe pas
+  const w = await world({ ops: [], part: { when: 'back', since: '2026-12-01' }, entries: [line('a', 'Réparation vélo', 15, '2026-12-08', { u0: 15 }), line('d', 'Repas', 30, '2026-12-10', half(30), { payer: 'u0' })], expenses: [spend('E1', 'Billet de train', 15, '2026-12-12')] });
+  eq((await w.cards.list({ fresh: true })).later.lost.map((x) => [x.amount, x.hold]), [[15, undefined]]);
+  w.close();
+}
+
+// ---------- il a avancé pour deux, et son virement à l'ami compte déjà les deux parts ----------
+async function ahead() {
+  // la coloc : Ana a payé le repas (sa part 10) et les courses (12,13) ; il lui rend 22,13, mais son virement est de 32,13.
+  // À deux : il a noté 20 pour lui et Zoé, sa part 10
+  const T1 = [line('m', 'Repas', 40, '2026-12-05', { moi: 10, u0: 20, u1: 10 }, { payer: 'u0' }), line('n', 'Courses', 24.26, '2026-12-06', half(24.26), { payer: 'u0' }), line('r', 'Rendu', 22.13, '2026-12-10', { u0: 22.13 }, { kind: 'refund' })];
+  const two = (o = {}) => ({ id: 'T2', title: 'À deux', currency: 'EUR', me: 'moi', members: [{ uuid: 'moi', name: 'Testeur' }, { uuid: 'z', name: 'Zoé' }], error: null, readAt: 1, entries: [{ ...line('p', 'Resto', 20, '2026-12-05', { moi: 10, z: 10 }), key: 'T2:p', ...o }] });
+  const start = async ({ expenses, entries = T1, pair = [two()], ops = [] }) => { const w = await world({ ops, entries, expenses }); w.lists.push(...pair); return w; };
+  const back = (o = {}) => spend('V', 'Virement à Ana Durand', 32.13, '2026-12-11', o);
+  const cardOf = async (w) => { w.G.soon = null; const l = await w.cards.list({ fresh: true }); return [...l.cards, ...l.likely, ...l.apart].find((c) => c.key === 'T2:p'); };
+  let w = await start({ expenses: [back()] });
+  let c = await cardOf(w);
+  eq(c.apart, 'advance');
+  assert.match(c.alert.replace(/\s/g, ' '), /Peut-être déjà dans ton virement à Ana du 11 décembre \(32,13 €\).*dépasse de 10,00 €/);
+  const h = html(c);
+  assert(!/class="c-b main"/.test(h) && /data-skip/.test(h) && /data-main/.test(h), h);
+  w.close();
+  // le nom n'est que sur le relevé
+  w = await start({ expenses: [back({ desc: 'Remboursement' })], ops: [op('v', 'VIREMENT A ANA DURAND', -32.13, '2026-12-11')] });
+  await w.box._load();
+  w.box.state.marks.v = { status: 'sent', at: 1, id: 'V' };
+  eq((await cardOf(w)).apart, 'advance');
+  w.close();
+  // un seul de ces points manque : la carte habituelle
+  const no = {
+    'un centime d\'écart': { expenses: [back({ amount: 32.14 })] },
+    'le virement n\'est pas noté': { expenses: [] },
+    'noté en remboursement reçu': { expenses: [back({ category: 'Remboursements reçus' })] },
+    'à quelqu\'un d\'autre': { expenses: [back({ desc: 'Virement à Bilal' })] },
+    'un mois après': { expenses: [back({ date: '2027-01-15' })] },
+    'pas la même part': { expenses: [back({ amount: 31.13 })], pair: [two({ amount: 18, shares: { moi: 9, z: 9 } })] },
+    'un autre jour': { expenses: [back()], pair: [two({ date: '2026-12-01' })] },
+    'deux avances possibles': { expenses: [back()], pair: [{ ...two(), entries: [...two().entries, { ...line('q', 'Bar', 20, '2026-12-05', { moi: 10, z: 10 }), key: 'T2:q' }] }] },
+    'deux virements possibles': { expenses: [back(), { ...back(), id: 'V2', date: '2026-12-12' }] },
+  };
+  for (const [what, o] of Object.entries(no)) { w = await start(o); c = await cardOf(w); eq(c?.apart ?? null, null, what); assert(c, what); w.close(); }
+}
+
 // ---------- à l'écran, PC et téléphone : ma part d'un clic, la question, la part corrigée ----------
 async function screen() {
   let pw;
@@ -946,7 +1085,7 @@ const ymd = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.
 
 (async () => {
   const only = process.env.ONLY;
-  for (const f of [bought, written, lots, inside, same, friend, early, payback, later, advance, nickname, both, rest, screen]) if (!only || only === f.name) await f();
+  for (const f of [bought, written, lots, inside, same, friend, early, payback, later, advance, nickname, both, rest, price, unsame, others, ahead, screen]) if (!only || only === f.name) await f();
   console.log('ma part sans groupe : Tricount, question, prix entier corrigé, ami qui rend OK');
   process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });

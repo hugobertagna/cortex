@@ -175,6 +175,7 @@ const REFUSED = [
   ['POST', '/api/tricount/ignore', { key: 'x' }, "Seul l'utilisateur ajoute ses dépenses dans Mes Dépenses."],
   ['POST', '/api/tricount/unignore', { key: 'x' }, "Seul l'utilisateur ajoute ses dépenses dans Mes Dépenses."],
   ['POST', '/api/tricount/same', { key: 'x' }, "Seul l'utilisateur ajoute ses dépenses dans Mes Dépenses."],
+  ['POST', '/api/tricount/unsame', { key: 'x' }, "Seul l'utilisateur ajoute ses dépenses dans Mes Dépenses."],
   ['GET', '/api/tricount/write', null, "Seul l'utilisateur écrit dans ses tricounts."],
   ['POST', '/api/tricount/write', { id: 'x' }, "Seul l'utilisateur écrit dans ses tricounts."],
   ['POST', '/api/tricount/write/undo', { uuid: 'x' }, "Seul l'utilisateur écrit dans ses tricounts."],
