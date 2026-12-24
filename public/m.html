@@ -64,7 +64,7 @@
   <div id="acTabs" class="c-tabs" role="tablist" aria-label="Argent" hidden><button type="button" role="tab" id="acTabMine" data-mo="account" aria-controls="acMine" aria-selected="true">Mon compte</button><button type="button" role="tab" id="acTabSpend" data-mo="spend" aria-controls="acSpend" aria-selected="false" tabindex="-1">Dépenses</button><button type="button" role="tab" id="acTabGroups" data-mo="groups" aria-controls="acGroups" aria-selected="false" tabindex="-1">Groupes</button></div>
   <div id="acMine">
     <div id="acFindBox" role="search" hidden><input id="acFind" type="search" class="c-in" placeholder="Un nom, un montant" aria-label="Rechercher un nom, un montant" autocomplete="off" enterkeyhint="search"><button type="button" class="icon" id="acFindX" aria-label="Fermer la recherche"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg></button></div>
-    <div id="acFilters" class="ac-filters" hidden></div><div id="acHead"></div><div id="acRead" class="ac-read"></div><div id="acSay"></div><div id="acList"></div>
+    <div id="acFilters" class="ac-filters" hidden></div><div id="acHead"></div><div id="acRead" class="ac-read"></div><div id="acSay"></div><div id="acLots" hidden></div><div id="acList"></div>
   </div>
   <div id="acSpend" role="tabpanel" aria-labelledby="acTabSpend" hidden></div>
   <div id="acGroups" role="tabpanel" aria-labelledby="acTabGroups" hidden></div>
@@ -150,7 +150,12 @@
 <!-- ce qui attend un oui : dépenses, mails, rendez-vous, notes, profil (public/m/spend.js) ; un mail s'ouvre par-dessus -->
 <section id="pendBox" class="panel page" hidden role="dialog" aria-modal="true" aria-labelledby="pendTitle">
   <div class="bar"><button type="button" class="icon" id="pendBack" aria-label="Retour"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6.5 9 12l5.5 5.5"/></svg></button><h2 id="pendTitle" tabindex="-1">À valider</h2></div>
-  <div class="scr pend"><div id="pendKinds" class="c-chips" role="group" aria-label="Ce qui attend"></div><div id="pendSay"></div><div id="spPile" class="pend-pile" hidden></div><div id="pvPile" class="pend-pile" hidden></div><!-- sous les cartes : ce qui n'attend pas de réponse --><button type="button" class="c-b" id="pendMany" hidden></button><button type="button" class="c-b" id="profMany" hidden></button><div id="pendLow"></div><div id="pendAuto"></div></div>
+  <div class="scr pend"><div id="pendKinds" class="c-chips" role="group" aria-label="Ce qui attend"></div><div id="pendSay"></div><div id="pendLots" class="sl" hidden></div><div id="spPile"class="pend-pile" hidden></div><div id="pvPile" class="pend-pile" hidden></div><!-- sous les cartes : ce qui n'attend pas de réponse --><button type="button" class="c-b" id="pendMany" hidden></button><button type="button" class="c-b" id="profMany" hidden></button><div id="pendLow"></div><div id="pendAuto"></div></div>
+</section>
+<!-- un lot ouvert (public/spend-lots.js), par-dessus les cartes -->
+<section id="lotBox" class="panel page" hidden role="dialog" aria-modal="true" aria-labelledby="lotTitle">
+  <div class="bar"><button type="button" class="icon" id="lotBack" aria-label="Retour"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6.5 9 12l5.5 5.5"/></svg></button><h2 id="lotTitle" tabindex="-1">Un lot</h2></div>
+  <div class="scr pend"><div id="lotIn"></div></div>
 </section>
 <!-- « Envoyer plusieurs » (public/spend-batch.js), par-dessus les cartes -->
 <section id="batchBox" class="panel page" hidden role="dialog" aria-modal="true" aria-labelledby="batchTitle">
@@ -334,6 +339,7 @@
 <script src="/assistant-money.js"></script>
 <script src="/spend-parse.js"></script>
 <script src="/spend-batch.js"></script>
+<script src="/spend-lots.js"></script>
 <script src="/profile-many.js"></script>
 <script src="/spend-add.js"></script>
 <script src="/tricount-add.js"></script>

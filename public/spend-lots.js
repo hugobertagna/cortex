@@ -1,0 +1,272 @@
+// « À ranger d'un coup » (écran Argent du PC, « À valider » du téléphone) : les cartes en quelques lots, le plus sûr en haut, chacun
+// avec son nombre et sa raison ; un lot s'ouvre, tout y est coché, un seul bouton. Le tri est fait par le serveur
+// (lib/spend-lots.js, GET /api/spending/lots), qui relit tout au clic. « À ajouter » ouvre « Envoyer plusieurs »
+// (public/spend-batch.js) ; « Cortex hésite » : les cartes, une par une. « Déjà rangé » : ce qui est parti d'ici, et ce qui a
+// disparu tout seul, à remettre ligne par ligne ou d'un coup.
+// - Ce qui arrive ou change pendant qu'un lot est ouvert n'est jamais coché tout seul. Décochée, une ligne redevient une carte.
+// - Relier attend dix secondes (« Annuler ») : Mes Dépenses ne sait pas défaire un lien.
+// Les noms viennent d'un mail, de Tricount ou de la banque : toujours échappés. Styles : public/css/spending.css.
+(function (root) {
+  'use strict';
+  const node = typeof module === 'object' && module.exports;
+  const { icon } = node ? require('./icons') : root.CortexIcons;
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const euro = (v) => Number(v).toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' });
+  const plural = (n, one, many = one + 's') => `${n} ${n > 1 ? many : one}`;
+  const MONTHS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+  const dayFr = (d) => { const [y, m, j] = String(d || '').split('-').map(Number); return m ? `${j === 1 ? '1er' : j} ${MONTHS[m - 1]}${y === new Date().getFullYear() ? '' : ` ${y}`}` : ''; };
+  const ymd = (t) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+  const stop = (text) => text.replace(/\.*$/, '.'); // « 21 déc. » finit déjà la phrase
+  const KNOWN_MS = 4000; // la liste en lots ne vient pas : toutes les cartes se montrent, comme sans elle
+
+  // l'ordre est celui du serveur ; why : dans la liste ; text : une fois ouvert ; go : le bouton
+  const LOTS = {
+    known: { title: 'Déjà dans tes dépenses', why: 'Même prix, même nom, à trois jours près au plus.', text: 'Ces achats sont déjà dans Mes Dépenses. Les ranger enlève leur carte. Rien n\'est ajouté ni changé.', go: (n) => `Ranger ${plural(n, 'carte')}` },
+    link: { title: 'À relier à ta banque', why: 'Déjà notées, et leur paiement est sur ton compte.', text: 'Relier ajoute la date et le texte de la banque à la dépense. Nom, montant, date et catégorie ne changent pas. Tu as dix secondes pour annuler. Ensuite, un lien ne se défait plus d\'ici.', go: (n) => `Relier ${plural(n, 'dépense')}` },
+    twice: { title: 'Même achat vu deux fois', why: 'Vu à deux endroits : une seule carte suffit.', text: 'Cortex garde la carte de Tricount ou de ta banque, et range l\'autre. Rien n\'est envoyé.', go: (n) => `Ranger ${plural(n, 'doublon')}` },
+    add: { title: 'À ajouter', why: 'Montant, date et catégorie sûrs. Rien ne part avant ton clic.' },
+    old: { title: 'Trop vieux pour servir', why: 'Vus il y a plus de deux mois, sans réponse.', text: 'Ces achats ont plus de deux mois. Les ranger enlève leur carte. Rien n\'est envoyé.', go: (n) => `Ranger ${plural(n, 'carte')}` },
+  };
+  const itemsOf = (d, id) => d?.lots.find((l) => l.id === id)?.items || [];
+  const oldText = (o) => (o ? `${o.count > 1 ? `${o.count} dépenses datent` : 'Une dépense date'} d'avant le ${stop(dayFr(o.since))} Ta banque ne remonte pas si loin : rien à faire.` : '');
+  const seenBy = (x) => (x.key[0] === 'b' ? 'à ta banque' : x.key[0] === 't' ? 'dans Tricount' : 'dans un mail');
+  // ce que la ligne d'un lot dit sous son nom
+  function subOf(id, x) {
+    const day = dayFr(x.date);
+    if (id === 'known') return `${day}, vu ${seenBy(x)}. Dans tes dépenses : ${x.to.desc}, ${dayFr(x.to.date)}`;
+    if (id === 'link') return `Payée le ${stop(day)} Dans tes dépenses : ${x.to.desc}, ${dayFr(x.to.date)}`;
+    if (id === 'twice') return `${day}, vu ${seenBy(x)}. La carte qui reste : ${x.to.desc}, ${dayFr(x.to.date)}, vue ${seenBy({ key: x.behind })}`;
+    return `${day}, vu ${seenBy(x)}`;
+  }
+  const amountOf = (x) => (x.amount == null ? '' : `<span class="sp-amt">${x.income ? '+' : ''}${esc(euro(x.amount))}</span>`);
+
+  /** La liste des lots ; brief : une seule ligne (« Mon compte » du téléphone) */
+  function listHtml(d, { brief = false, said = null } = {}) {
+    if (!d?.ready) return '';
+    const n = d.lots.length;
+    if (brief) return n ? `<button type="button" class="ac-else" data-sl-all><span class="c-grow">${n > 1 ? `${n} lots à ranger, un clic chacun` : 'Un lot à ranger d\'un clic'}</span>${icon('right')}</button>` : '';
+    const row = (attr, title, why, num) => `<button type="button" class="sl-row" ${attr}><span class="c-grow"><b>${title}</b><small>${esc(why)}</small></span>${num ? `<span class="c-num">${num}</span>` : ''}${icon('right')}</button>`;
+    const run = d.linking && !d.linking.end;
+    const rows = d.lots.filter((l) => !(run && l.id === 'link')).map((l) => row(`data-sl="${l.id}"`, LOTS[l.id].title, LOTS[l.id].why, l.items.length));
+    if (!run && d.pairs.length && !itemsOf(d, 'link').length) rows.push(row('data-sl="link"', 'Des liens à vérifier', 'Déjà notées. À regarder une par une, sans urgence.', d.pairs.length));
+    if (rows.length && d.doubt) rows.push(row('data-sl-doubt', 'Cortex hésite', 'Une question par carte.', d.doubt));
+    const trace = d.runs.reduce((s, r) => s + r.items.length, 0) + d.typed.length;
+    return `${said ? `<div class="sl-said" tabindex="-1" role="status"><span class="c-grow">${esc(said.text)}</span>${said.undo ? '<button type="button" class="c-b text" data-sl-undo-last>Annuler</button>' : ''}</div>` : ''}${linkingHtml(d.linking)}${rows.length ? `<div class="sl-list" role="group" aria-label="À ranger d'un coup">${rows.join('')}</div>` : ''}${rows.length && d.tooOld ? `<p class="sl-note">${esc(oldText(d.tooOld))}</p>` : ''}${trace ? `<button type="button" class="c-b text sl-trace" data-sl="done">Déjà rangé (${trace})</button>` : ''}`;
+  }
+  // relier : l'attente, l'avancée, puis le bilan ; le compte à rebours n'est lu qu'une fois par un lecteur d'écran
+  function linkingHtml(l) {
+    if (!l) return '';
+    if (l.end) return `<div class="sl-run"><span class="c-grow" role="status">${l.done ? `${plural(l.done, 'dépense reliée', 'dépenses reliées')}.` : l.stopping ? 'Annulé : rien n\'est relié.' : 'Rien n\'est relié.'}${l.left && l.done ? ` ${plural(l.left, 'laissée')}${l.why || l.stopping ? '' : `, ${l.left > 1 ? 'elles ont' : 'elle a'} changé entre-temps`}.` : ''}${l.why ? ` ${esc(l.why)}` : ''}</span><button type="button" class="c-b text" data-sl-seen>Vu</button></div>`;
+    const text = l.stopping ? 'Celle en cours finit, puis ça s\'arrête.' : l.waits ? `<span aria-hidden="true">${plural(l.total, 'dépense à relier', 'dépenses à relier')}, départ dans <b data-sl-wait></b></span><span class="c-sr" role="status">Départ dans dix secondes</span>` : `${l.done} sur ${l.total} reliées…`;
+    return `<div class="sl-run"><span class="c-grow">${text}</span>${l.stopping ? '' : `<button type="button" class="c-b" data-sl-stop>${l.waits ? 'Annuler' : 'Arrêter'}</button>`}</div>`;
+  }
+  /** Le haut et les lignes d'un lot ouvert ; on(key) : cochée ; fresh(key) : arrivée ou changée depuis l'ouverture */
+  function lotHtml(d, id, { on = () => true, fresh = () => false } = {}) {
+    const items = itemsOf(d, id);
+    const busy = id === 'link' && d.linking && !d.linking.end;
+    const line = (x) => `<li class="sl-item"><label class="sl-line"><input type="checkbox" class="c-ck" data-sl-ck="${esc(x.key)}"${on(x.key) ? ' checked' : ''}><span class="sb-who"><b>${esc(x.name)}</b><small>${esc(subOf(id, x))}</small>${fresh(x.key) ? '<small class="sb-why">nouvelle, à voir</small>' : ''}</span>${amountOf(x)}</label></li>`;
+    const pair = (x) => `<li class="sl-item sl-pair"><div class="sl-line"><span class="sb-who"><b>${esc(x.name)}</b><small>${esc(subOf('link', x))}</small><small class="sb-why">${esc(x.why)}</small></span>${amountOf(x)}</div><div class="c-row"><button type="button" class="c-b" data-sl-same="${esc(x.key)}" data-to="${esc(x.to.id)}" aria-label="C'est la même : ${esc(x.name)}"${busy ? ' disabled' : ''}>C'est la même</button><button type="button" class="c-b text" data-sl-apart="${esc(x.key)}" aria-label="Ce n'est pas la même : ${esc(x.name)}"${busy ? ' disabled' : ''}>Ce n'est pas la même</button></div></li>`;
+    const all = items.length ? `<div class="sb-head"><h3>${plural(items.length, 'ligne')}</h3><span class="c-grow"></span><button type="button" class="c-b text" data-sl-tick>${items.every((x) => on(x.key)) ? 'Tout décocher' : 'Tout cocher'}</button></div><ul>${items.map(line).join('')}</ul>` : '';
+    return (id === 'link' ? linkingHtml(d.linking) : '') + (items.length ? `<p class="sb-aside">${esc(LOTS[id].text)}</p><p class="sb-aside">Décoche ce qui ne va pas : ça redevient une carte, à part.</p>` : '') + (busy ? '' : all)
+      + (id === 'link' && d.pairs.length ? `<div class="sb-head"><h3>Cortex hésite</h3> <span class="c-num">${d.pairs.length}</span></div><p class="sb-aside">Ces dépenses sont déjà notées. Les relier ne presse pas.</p><ul>${d.pairs.map(pair).join('')}</ul>` : '')
+      + (id === 'link' && d.tooOld ? `<p class="sl-note">${esc(oldText(d.tooOld))}</p>` : '');
+  }
+  /** « Déjà rangé » : chaque lot parti d'ici, puis ce qui a disparu tout seul */
+  function doneHtml(d) {
+    const line = (x, act, sub) => `<li class="sl-item"><div class="sl-line"><span class="sb-who"><b>${esc(x.name || x.merchant)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span>${amountOf(x)}${act}</div></li>`;
+    const runs = d.runs.map((r) => `<section><div class="sb-head"><h3>${LOTS[r.lot].title}, ${esc(dayFr(ymd(r.at)))}</h3><span class="c-grow"></span><button type="button" class="c-b text" data-sl-undo="${esc(r.id)}" aria-label="Tout annuler : ${LOTS[r.lot].title}">Tout annuler</button></div><ul>${r.items.map((x) => line(x, `<button type="button" class="c-b text" data-sl-undo="${esc(r.id)}" data-key="${esc(x.key)}" aria-label="Remettre : ${esc(x.name)}">Remettre</button>`, dayFr(x.date))).join('')}</ul></section>`).join('');
+    const typed = d.typed.length ? `<section><div class="sb-head"><h3>Rangées toutes seules</h3></div><p class="sb-aside">Tu les avais déjà ajoutées à la main.</p><ul>${d.typed.map((x) => line(x, `<button type="button" class="c-b text" data-sl-apart="${esc(x.key)}" aria-label="Ce n'est pas la même : ${esc(x.merchant)}">Pas la même</button>`, `Dans tes dépenses : ${x.to.desc}, ${dayFr(x.to.date)}`)).join('')}</ul></section>` : '';
+    return (runs || typed ? `<p class="sb-aside">Rien n'est perdu. Remise, une ligne redevient une carte. Un lot s'annule pendant un mois.</p>${runs}${typed}` : `<div class="c-void">${icon('check')}<b>Rien de rangé ici</b><p>Tout est revenu à sa place.</p></div>`) + (d.tooOld ? `<p class="sl-note">${esc(oldText(d.tooOld))}</p>` : '');
+  }
+
+  /**
+   * lists : [{ el, brief }] ; page : l'élément du lot ouvert. host : { get, post, say(erreur) → français, show(ouvert, titre), batch() :
+   * ouvrir « Envoyer plusieurs », cards() : aller aux cartes, all() : ouvrir la page entière, onState(), reload() : relire les listes }
+   */
+  function mount({ lists, page }, host) {
+    page.classList.add('sb');
+    page.innerHTML = '<div class="sl-in"></div><div class="sb-live" role="status"></div><div class="sb-foot"><div class="sb-acts"><span class="c-grow"></span><button type="button" class="c-b main" data-sl-go></button></div></div>';
+    const inside = page.querySelector('.sl-in');
+    const live = page.querySelector('.sb-live');
+    const goBtn = page.querySelector('[data-sl-go]');
+    let d = null;
+    let known = false;
+    let first = 0;
+    let seq = 0;
+    let soon = 0;
+    let at = null; // le lot ouvert
+    let on = new Map(); // clé → cochée
+    let sig = new Map(); // clé → ce que disait la ligne quand elle a été cochée
+    const late = new Set();
+    let id = null; // un geste sans réponse : le même numéro au prochain essai
+    let busy = false;
+    let said = null;
+    let hidden = null; // le bilan d'un lien déjà vu
+    let until = 0; // l'heure du départ, à l'horloge d'ici
+    let clock = 0;
+    const newId = () => 'lot-' + [...root.crypto.getRandomValues(new Uint8Array(12))].map((x) => x.toString(16).padStart(2, '0')).join('');
+    const sigOf = (x) => [x.to?.id, x.to?.desc, x.behind, x.amount, x.date].join('|');
+    const shown = () => d && { ...d, linking: d.linking && !(d.linking.end && d.linking.id === hidden) ? d.linking : null };
+
+    // n'écrit que ce qui a changé ; le focus reste sur le même geste
+    function put(el, html) {
+      if (el.dataset.was === html) return;
+      const f = el.contains(document.activeElement) ? document.activeElement : null;
+      const same = f && [...f.attributes].filter((a) => a.name.startsWith('data-')).map((a) => `[${a.name}="${CSS.escape(a.value)}"]`).join('');
+      el.dataset.was = html;
+      el.innerHTML = html;
+      if (f) ((f.className === 'sl-said' && el.querySelector('.sl-said')) || (same && el.querySelector(same)) || el.querySelector('button:not(:disabled), input') || el.closest('[role]')?.querySelector('h2'))?.focus({ preventScroll: true });
+    }
+    function meet() {
+      if (!at || at === 'done') return;
+      for (const x of itemsOf(d, at)) {
+        const s = sigOf(x);
+        if (sig.get(x.key) === s) continue;
+        if (sig.size || late.has(x.key)) { on.set(x.key, false); late.add(x.key); }
+        sig.set(x.key, s);
+      }
+    }
+    const ticked = () => itemsOf(d, at).filter((x) => on.get(x.key) !== false);
+    function draw() {
+      const v = shown();
+      for (const l of lists) put(l.el, listHtml(v, { brief: l.brief, said }));
+      if (at && v) {
+        meet();
+        put(inside, pageHtml(v));
+        foot();
+      }
+      tick();
+    }
+    const pageHtml = (v) => (at === 'done' ? doneHtml(v) : lotHtml(v, at, { on: (k) => on.get(k) !== false, fresh: (k) => late.has(k) }));
+    function foot() {
+      const n = at === 'done' ? 0 : ticked().length;
+      page.querySelector('.sb-foot').hidden = at === 'done' || !itemsOf(d, at).length || (at === 'link' && d.linking && !d.linking.end);
+      goBtn.textContent = busy ? 'Un instant…' : n ? LOTS[at]?.go(n) : 'Rien de coché';
+      goBtn.disabled = busy || !n;
+    }
+    function tick() {
+      clearTimeout(clock);
+      const left = Math.max(0, Math.ceil((until - Date.now()) / 1000));
+      for (const b of [...lists.map((l) => l.el), inside].flatMap((el) => [...el.querySelectorAll('[data-sl-wait]')])) b.textContent = `${left} s`;
+      if (until && left) clock = setTimeout(tick, 250); else if (until) { until = 0; changed(300); }
+    }
+    function take(l) {
+      if (!d) return;
+      d.linking = l;
+      until = l?.waits ? Date.now() + l.waits : 0;
+    }
+    async function load() {
+      const me = ++seq;
+      if (!first) first = setTimeout(() => { if (!known) { known = true; host.onState?.(); } }, KNOWN_MS);
+      let r = null;
+      let failed = false;
+      try { r = await host.get('/api/spending/lots'); } catch { failed = true; } // serveur plus ancien ou muet
+      if (me !== seq) return;
+      if (failed || r.error) { if (!known) { known = true; host.onState?.(); } return; } // les derniers lots restent
+      known = true;
+      d = r;
+      take(r.linking);
+      if (at && at !== 'done' && !itemsOf(d, at).length && !(at === 'link' && (d.pairs.length || (d.linking && !d.linking.end)))) close();
+      draw();
+      host.onState?.();
+    }
+    function changed(ms = 400) { clearTimeout(soon); soon = setTimeout(load, ms); }
+
+    function open(name) {
+      at = name;
+      on = new Map(); sig = new Map(); late.clear();
+      id = said = null;
+      live.textContent = '';
+      for (const x of itemsOf(d, name)) sig.set(x.key, sigOf(x));
+      if (!sig.size) sig.set('', '');
+      draw();
+      host.show(true, name === 'done' ? 'Déjà rangé' : LOTS[name].title);
+    }
+    function close() { if (!at) return; at = null; host.show(false); }
+    const showSaid = () => lists.map((l) => l.el.querySelector('.sl-said')).find((x) => x?.getClientRects().length)?.focus({ preventScroll: true });
+
+    // un geste : la réponse perdue se redemande avec le même numéro, rien n'est rangé deux fois
+    async function ask(path, body, then) {
+      if (busy) return;
+      busy = true;
+      live.textContent = '';
+      draw();
+      try {
+        const r = await host.post('/api/spending/lots/' + path, body);
+        id = null;
+        busy = false;
+        await then(r);
+      } catch (e) {
+        busy = false;
+        if (e.status) id = null;
+        const text = e.status ? host.say(e) : 'Cortex n\'a pas répondu. Réessaie : rien ne se fera deux fois.';
+        if (at) live.textContent = text; else said = { text };
+        draw();
+        if (e.status) changed(0);
+      }
+    }
+    const again = async () => { host.reload(); await load(); };
+    function go() {
+      const lot = at;
+      const go1 = ticked();
+      if (!go1.length) return;
+      const no = itemsOf(d, lot).filter((x) => !go1.includes(x) && !late.has(x.key)).map((x) => x.key);
+      const run = id = id || newId();
+      ask('apply', { id: run, lot, items: go1.map((x) => ({ key: x.key, to: x.to?.id })), no }, async (r) => {
+        if (r.linking) { said = null; hidden = null; take(r.linking); close(); draw(); return; }
+        const left = r.left ? ` ${plural(r.left, 'laissée')} : ${r.left > 1 ? 'elles ont' : 'elle a'} changé entre-temps.` : '';
+        d.lots = d.lots.map((l) => (l.id === lot ? { ...l, items: l.items.filter((x) => late.has(x.key) && !go1.includes(x)) } : l)).filter((l) => l.items.length); // tout de suite : le même lot ne se reclique pas
+        said = { text: `${r.done ? `${plural(r.done, 'rangée')}.` : 'Rien n\'est rangé.'}${left}`, undo: r.done ? run : null };
+        close();
+        draw();
+        showSaid();
+        await again();
+      });
+    }
+    function undo(run, key = null) {
+      ask('undo', { id: run, key }, async (r) => {
+        said = { text: r.undone ? (key ? 'Remise : elle a de nouveau sa carte.' : `${plural(r.undone, 'remise')}.`) : 'Déjà annulé.' };
+        if (at) live.textContent = said.text;
+        await again();
+        if (!at) showSaid();
+      });
+    }
+    function onClick(e) {
+      const b = e.target.closest('button');
+      if (!b || b.disabled) return;
+      const has = (a) => b.hasAttribute(a);
+      if (has('data-sl-all')) host.all?.();
+      else if (has('data-sl-doubt')) host.cards();
+      else if (b.dataset.sl === 'add') host.batch();
+      else if (b.dataset.sl) open(b.dataset.sl);
+      else if (has('data-sl-undo-last')) undo(said.undo);
+      else if (has('data-sl-undo')) undo(b.dataset.slUndo, b.dataset.key || null);
+      else if (has('data-sl-seen')) { hidden = d.linking?.id; draw(); }
+      else if (has('data-sl-stop')) ask('stop', {}, async (r) => { take(r.linking); draw(); changed(600); });
+      else if (has('data-sl-same')) { id = id || newId(); ask('same', { id, key: b.dataset.slSame, to: b.dataset.to }, async (r) => { hidden = null; take(r.linking); draw(); }); } else if (has('data-sl-apart')) ask('apart', { key: b.dataset.slApart }, async () => { live.textContent = 'Elle a de nouveau sa carte.'; await again(); });
+      else if (has('data-sl-tick')) { const all = ticked().length === itemsOf(d, at).length; for (const x of itemsOf(d, at)) on.set(x.key, !all); draw(); } else if (has('data-sl-go')) go();
+    }
+    for (const el of [...lists.map((l) => l.el), page]) el.addEventListener('click', onClick);
+    page.addEventListener('change', (e) => { const k = e.target.dataset.slCk; if (k === undefined) return; on.set(k, e.target.checked);
+      inside.querySelector('[data-sl-tick]').textContent = ticked().length === itemsOf(d, at).length ? 'Tout décocher' : 'Tout cocher';
+      inside.dataset.was = pageHtml(shown()); // déjà à l'écran : les lignes ne sont pas refaites
+      foot();
+    });
+    return {
+      load: () => Promise.race([load(), new Promise((r) => { setTimeout(r, KNOWN_MS); })]), // l'écran ne l'attend pas plus
+      changed, close: () => { at = null; },
+      /** Cette carte est dans un lot : elle n'a pas de question à poser */
+      holds: (key) => (d?.ready && d.hold[key]) || null,
+      /** Les lots sont lus, ou ne viendront pas */
+      known: () => known,
+      count: () => (d?.ready ? d.lots.length : 0),
+      asks: () => (d?.ready ? d.count.lots : 0),
+      opened: () => at,
+      has: (name) => itemsOf(d, name).length > 0,
+    };
+  }
+
+  const api = { mount, listHtml, lotHtml, doneHtml, linkingHtml, LOTS };
+  if (node) module.exports = api;
+  else root.CortexSpendLots = api;
+})(typeof window !== 'undefined' ? window : globalThis);

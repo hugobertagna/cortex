@@ -21,6 +21,7 @@ const { Deducer, TRUSTED_SENDERS } = require('./lib/deduce');
 const { DocLearner } = require('./lib/learn-docs');
 const { ProfileSorter } = require('./lib/profile-sort'); // « Trier pour moi », and the duplicates among the proposals
 const { SpendBatch } = require('./lib/spend-batch'); // « Envoyer plusieurs »
+const { SpendLots } = require('./lib/spend-lots'); // the cards in lots
 const { MoneyAnswer } = require('./lib/money-answer'); // « L'assistant peut lire mon argent »
 const { AutoSort } = require('./lib/auto-sort'); // « Trier tout seul ce qui est sûr »
 const { checkProfile } = require('./lib/profile-check'); // « Vérifier mon profil »: corrections proposed, one by one
@@ -340,14 +341,14 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   bankBox.hintFor = (op) => groups.hintFor(op); // the card of an operation: its group, and the part to count
   bankBox.joinGroup = async (id, op) => { if (await groups.accept(id, op)) broadcast({ type: 'groups' }); };
   // what the assistant may read of all this, when the user switched it on: a question, an answer (lib/money-answer.js)
-  const moneyAnswer = new MoneyAnswer({ money, bankBox, groups, settings: () => accounts.settings(), setSetting: (k, v) => accounts._setSetting(k, v), onRead: (chat) => aiClaude.hideSession(chat) });
+  const moneyAnswer = new MoneyAnswer({ money, bankBox, groups, settings: () => accounts.settings(), setSetting: (k, v) => accounts._setSetting(k, v), onRead: (chat) => aiClaude.hideSession(chat), stillDue: (ref) => spendLots.stillDue(ref) });
   vault.assistantMoney = (chat, a) => moneyAnswer.read(chat, a);
   aiClaude.sweepSessions(); // a stop of Cortex in the middle of such an answer
   // the subscriptions found in the debits, watched (lib/subscriptions.js); only reads the bank and Mes Dépenses
   const subscriptions = new Subscriptions({ dir: dataDir(VAULT_DIR), vault, bankBox, spending, client: mesDepenses, expenses });
   // several checked expenses, sent one by one after one click; goes on when the page is closed, never resumed by itself
   const spendBatch = new SpendBatch({
-    dir: dataDir(VAULT_DIR), spending, tricountCards, bankBox,
+    dir: dataDir(VAULT_DIR), spending, tricountCards, bankBox, delayMs: 10e3, // nothing leaves before: « Annuler »
     onChange: ({ end = false } = {}) => { broadcast({ type: 'spend-batch', ...spendBatch.status() }); if (end) { broadcast({ type: 'spending' }); broadcast({ type: 'tricount' }); broadcast({ type: 'bank-cards' }); } },
   });
   // « Trier tout seul ce qui est sûr » (off by default): the profile's cards and the expenses already in Mes Dépenses
@@ -355,6 +356,8 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     settings: () => accounts.settings(), setSetting: (k, v) => accounts._setSetting(k, v), sorter, spending, tricountCards,
     onChange: ({ money = false } = {}) => { broadcast({ type: 'auto-sort', ...autoSort.status() }); if (money) { broadcast({ type: 'spending' }); broadcast({ type: 'tricount' }); } },
   });
+  // the cards of the « Argent » screen, put in lots answered in one click (lib/spend-lots.js)
+  const spendLots = new SpendLots({ dir: dataDir(VAULT_DIR), spending, tricountCards, bankBox, autoSort, onChange: () => { for (const type of ['spending', 'tricount', 'bank-cards']) broadcast({ type }); broadcast({ type: 'auto-sort', ...autoSort.status() }); } });
   // the interview may look in the papers (mails and their attachments, documents): what it finds is only proposed
   const interviews = new Interviews(profile, { vault, attachmentText: async (it, att) => (await accounts.attachmentRead({ id: it.id, name: att.name, max: 4000 })).text });
   // the conversations with the assistant, kept in the local data to be reopened (lib/chats.js)
@@ -789,7 +792,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     get PORT() { return PORT; },
     VAULT_DIR, REMOTE_ON, vault, previews, clients, broadcast, semantic, giveWay, profile,
     profileChanged, sorter, autoSort, accounts, mailActions, deducer, deduceChanged, runDeduce, learner, learnChanged, interviews, chats, remShown, sensor,
-    checkProfile: () => checkProfile(profile, (o) => aiClaude.complete(o)), expenses, spending, money, spendBatch, mesDepenses, tricount, tricountCards, tricountWrite, tricountAuto, autoTick, bank, bankBox, bankDoor, groups, subscriptions, moneyAnswer,
+    checkProfile: () => checkProfile(profile, (o) => aiClaude.complete(o)), expenses, spending, money, spendBatch, spendLots, mesDepenses, tricount, tricountCards, tricountWrite, tricountAuto, autoTick, bank, bankBox, bankDoor, groups, subscriptions, moneyAnswer,
     chatGen, chatRuns, actions, direct, eventBusy, eventUndo, once, actionsLog, remoteAuth, masterKey, onedrive, odMount, backup, push, relay, invite, odFile, odRead, listMounts, addMount, freshAgenda,
     removeMount, machineName, send, readBody, serveVaultFile, allowedFile, resolveFile, localDate,
     today, fillTemplate, dailyBody, noteSummary, ooStatus, cloudOnly, fileCloudOnly, CLOUD_FILE, ASSET_EXT, ocrQueue, selfUpdate,
@@ -1034,7 +1037,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
         log(`Cortex prêt → ${url} | Vault: ${VAULT_DIR} | Notes: ${vault.notes.size}`);
         log(`Pour ouvrir Cortex dans un navigateur de ce PC (adresse à usage unique) → ${bootUrl()}`);
         resolve({
-          server, url, port: PORT, vault, accounts, actions, profile, sorter, spending, money, spendBatch, tricountCards, tricountWrite, tricountAuto, bankBox, groups, subscriptions, moneyAnswer,
+          server, url, port: PORT, vault, accounts, actions, profile, sorter, spending, money, spendBatch, spendLots, tricountCards, tricountWrite, tricountAuto, bankBox, groups, subscriptions, moneyAnswer,
           token: LOCAL_TOKEN, // the application sets it as its cookie (electron/main.js); the tests send it
           bootUrl, // the address that sets it once in a browser (npm run serve, --open)
           direct, // what the assistant does at once (lib/direct-run.js), for the tests

@@ -173,6 +173,8 @@
     return {
       set,
       key: () => (cur() ? String(key(cur())) : null),
+      /** La carte où quelque chose est commencé (tapé, ouvert), ou null : elle ne part pas dans un lot */
+      begun: () => (cur() && (touched || el.querySelector('[data-pile-hold]')) ? String(key(cur())) : null),
       next: () => move(at + 1),
       prev: () => move(at - 1),
       /** « Ajouter » d'une ligne de liste : le bouton principal de cette carte, comme si on l'avait touché → true si elle est partie */

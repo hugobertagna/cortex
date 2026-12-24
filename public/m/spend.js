@@ -10,10 +10,15 @@ function pendItems() {
   const { mails, tri, bank, cards, found, me } = pend.data;
   const src = { mails: mails?.account?.connected ? mails : null, tri: tri?.account?.connected ? tri : null, bank: bank?.connected && bank.account?.connected ? bank : null };
   const rest = window.CortexPending.items({ actions: cards?.actions || [], found: found?.pending || [], writable: found?.writable || [], chosen: found?.chosen || null, profile: me?.suggestions || [] });
-  return { src, spend: window.CortexSpending.items(src), rest };
+  return { src, spend: window.CortexSpending.items(src).filter((it) => !pendHeld(it.key)), rest };
 }
+// dans un lot (public/spend-lots.js), une carte n'a pas de question à poser, sauf celle qu'on a choisie sur sa ligne ou commencée
+const pendHeld = (key) => key !== pend.pick && key !== pend.piles?.spend.begun() && Boolean(pendLots().holds(key));
+function pendGo(key) { pend.pick = key; pendDraw(); pend.piles.spend.go(key); }
 function pendEmpty() {
   const { spend, rest } = pendItems();
+  if (pend.ready && pend.kind === 'spend' && !pendLots().known()) return '<div class="c-void"><p>Lecture…</p></div>';
+  if (pend.kind === 'spend' && !pend.from && pendLots().count()) return `<div class="c-void">${CortexIcons.icon('check')}<b>Plus de question</b><p>Le reste est rangé en lots, au-dessus : un toucher par lot.</p></div>`;
   const left = Object.keys(PEND_KINDS).filter((k) => k !== pend.kind && (k === 'spend' ? spend : rest.filter((x) => x.group === k)).length);
   if (!pend.ready) return '<div class="c-void"><p>Lecture…</p></div>';
   if (left.length && !pend.from) return `<div class="c-void">${CortexIcons.icon('check')}<b>C'est tout pour ça</b><p>Il reste d'autres choses à valider.</p><button type="button" class="c-b main" data-pend-kind="${left[0]}">Voir la suite : ${esc(PEND_KINDS[left[0]])}</button></div>`;
@@ -38,11 +43,11 @@ function pendPiles() {
 }
 function pendDraw() {
   const { src, spend, rest } = pendItems();
-  const n = (k) => (k === 'spend' ? spend : rest.filter((x) => x.group === k)).length;
-  const kinds = Object.keys(PEND_KINDS).filter(n);
+  const n = (k) => (k === 'spend' ? spend.length + pendLots().asks() : rest.filter((x) => x.group === k).length);
+  const kinds = Object.keys(PEND_KINDS).filter((k) => n(k) || (k === 'spend' && pendLots().count()));
   // la sorte à l'écran reste, même vide : ce qu'on vient d'y faire est dit là, et s'annule là
-  if (!pend.kind || (!n(pend.kind) && !pend.touched)) pend.kind = kinds[0] || 'spend';
-  const chips = kinds.map((k) => `<button type="button" class="c-chip" data-pend-kind="${k}" aria-pressed="${k === pend.kind}">${esc(PEND_KINDS[k])} <span class="c-num">${n(k)}</span></button>`).join('');
+  if (!pend.kind || (!kinds.includes(pend.kind) && !pend.touched)) pend.kind = kinds[0] || 'spend';
+  const chips = kinds.map((k) => `<button type="button" class="c-chip" data-pend-kind="${k}" aria-pressed="${k === pend.kind}">${esc(PEND_KINDS[k])}${n(k) ? ` <span class="c-num">${n(k)}</span>` : ''}</button>`).join('');
   if ($('#pendKinds').innerHTML !== chips) {
     const had = document.activeElement?.closest('#pendKinds [data-pend-kind]')?.dataset.pendKind;
     $('#pendKinds').innerHTML = chips;
@@ -54,12 +59,13 @@ function pendDraw() {
   pendBox.classList.toggle('from-ac', pend.from); // ouverte depuis « Mon compte » : la carte, sans le reste
   $('#pendTitle').textContent = pend.from ? 'Mon compte' : 'À valider';
   $('#spPile').hidden = pend.kind !== 'spend';
+  $('#pendLots').hidden = pend.kind !== 'spend' || Boolean(pend.from) || !src.mails;
   // « N opérations déjà là », les achats qui attendent leur débit ou que la banque n'a pas : sous la carte
   const low = pend.kind === 'spend' ? window.CortexBankCards.lowHtml(src, $('#pendLow')) : '';
   if ($('#pendLow').dataset.was !== low) { $('#pendLow').dataset.was = low; $('#pendLow').innerHTML = low; }
   $('#pvPile').hidden = pend.kind === 'spend';
   const piles = pendPiles();
-  piles.spend.set(src, pend.from ? { rows: acRows(), help: false } : {});
+  piles.spend.set(src, { only: (it) => pendLots().known() && !pendHeld(it.key), ...(pend.from ? { rows: acRows(), help: false } : {}) });
   if (src.mails) pendBatch().set(src);
   pendMany();
   profManyDraw();
@@ -70,12 +76,13 @@ function pendLoad(again) { return (pend.last = pendRead(again)); }
 async function pendRead(again) { // again === true : « Réessayer »
   const wide = !pendBox.hidden && !pend.from; // « Mon compte » ne demande que les dépenses
   if (pendBox.hidden && !acShown()) return;
-  const seq = ++pend.seq;
+  const seq = pend.loading = ++pend.seq;
   const read = async (k, url) => {
     try { const r = await getJson(url, { headers: { 'X-Cortex': '1' } }); if (seq === pend.seq) { pend.data[k] = r; delete pend.errors[k]; } } catch (e) { if (seq === pend.seq && e.name !== 'AbortError') pend.errors[k] = said(e).message; }
   };
-  await Promise.all([subsLoad(), read('mails', '/api/spending' + (pend.all ? '?all=1' : '')), read('tri', '/api/tricount' + (pend.all ? '?all=1' : '')), read('bank', '/api/bank-cards?' + (pend.all ? 'all=1&' : '') + (again === true ? 'fresh=1' : '')), ...(wide ? [read('cards', '/api/pending?cards=1'), read('found', '/api/mail-actions'), read('me', '/api/profile')] : [])]);
+  await Promise.all([pendLots().load(), subsLoad(), read('mails', '/api/spending' + (pend.all ? '?all=1' : '')), read('tri', '/api/tricount' + (pend.all ? '?all=1' : '')), read('bank', '/api/bank-cards?' + (pend.all ? 'all=1&' : '') + (again === true ? 'fresh=1' : '')), ...(wide ? [read('cards', '/api/pending?cards=1'), read('found', '/api/mail-actions'), read('me', '/api/profile')] : [])]);
   if (seq !== pend.seq) return pend.last;
+  pend.loading = 0;
   if (wide) profMany().load();
   if (!pend.errors.bank) for (const [k, v] of ac.done) if (v.at < seq) ac.done.delete(k); // redit par le serveur
   // Mes Dépenses et Tricount répondent, mais disent ne pas pouvoir lire : la raison reste au-dessus des cartes
@@ -98,14 +105,13 @@ function autoSortShow(box, opts) {
 function pendFrom(key) {
   Object.assign(pend, { from: true, kind: 'spend', touched: true });
   openPanel('pend', pendBox, pendClose);
-  pendDraw();
-  pend.piles.spend.go(key);
+  pendGo(key);
 }
 function openPending() {
   pend.from = false;
   autoSortShow($('#pendAuto'));
   openPanel('pend', pendBox, pendClose);
-  pend.kind = null; pend.touched = false; pend.all = false;
+  pend.kind = null; pend.touched = false; pend.all = false; pend.pick = null;
   pendDraw();
   pendLoad();
 }
@@ -117,13 +123,11 @@ function pendChanged(ev) {
   if (['actions', 'mail-actions', 'profile', 'spending', 'tricount', 'bank', 'bank-cards', 'subscriptions'].includes(ev.type)) { clearTimeout(pend.timer); pend.timer = setTimeout(pendLoad, 500); }
 }
 $('#pendBack').addEventListener('click', () => pendClose());
-// « Relier à ma banque », un achat vu dans un mail et pas sur le compte : sous les cartes, et sous « Mon compte »
+// un achat vu dans un mail et pas sur le compte : sous les cartes, et sous « Mon compte »
 function pendLowClick(e) {
   const now = e.target.closest('[data-bk-now]');
-  const link = e.target.closest('[data-bk-link]');
-  if (link) { link.disabled = true; post('/api/bank-cards/link', { count: Number(link.dataset.bkLink) }).catch((x) => toast(said(x).message, 4000)).then(pendLoad); }
-  if (now) { now.disabled = true; post('/api/bank-cards/propose', { key: now.dataset.bkNow }).then(pendLoad).then(() => { if (pendBox.hidden) pendFrom(null); pend.piles.spend.go(window.CortexSpending.keyOf('mail', now.dataset.bkNow)); $('#spPile .c-card').focus(); }, (x) => { now.disabled = false; toast(said(x).message, 4000); }); }
-  return Boolean(now || link);
+  if (now) { now.disabled = true; post('/api/bank-cards/propose', { key: now.dataset.bkNow }).then(pendLoad).then(() => { if (pendBox.hidden) pendFrom(null); pendGo(window.CortexSpending.keyOf('mail', now.dataset.bkNow)); $('#spPile .c-card').focus(); }, (x) => { now.disabled = false; toast(said(x).message, 4000); }); }
+  return Boolean(now);
 }
 pendBox.addEventListener('click', (e) => {
   const kind = e.target.closest('[data-pend-kind]');
@@ -133,6 +137,21 @@ pendBox.addEventListener('click', (e) => {
   if (kind) { pend.kind = kind.dataset.pendKind; pend.touched = true; pendDraw(); if (!kind.isConnected) $('#pendTitle').focus(); } else if (mail) openMail(mail.dataset.note);
   else if (e.target.closest('[data-pend-back]')) pendClose(); else if (e.target.closest('[data-pend-add]')) spendOpen(); else if (e.target.closest('[data-pend-retry]')) pendLoad(true);
 });
+
+// « À ranger d'un coup » (public/spend-lots.js) : les lots au-dessus des cartes, une ligne dans « Mon compte », une page par lot
+const lotBox = $('#lotBox');
+function pendLots() {
+  pend.lots = pend.lots || window.CortexSpendLots.mount({ lists: [{ el: $('#pendLots') }, { el: $('#acLots'), brief: true }], page: $('#lotIn') }, {
+    get: (p) => getJson(p, { headers: { 'X-Cortex': '1' } }), post, say: (e) => said(e).message, batch: () => batchOpen(),
+    onState: () => { if (pend.loading) return; /* pendLoad dessine tout à la fin */ acDraw(); if (!pendBox.hidden && !pend.back) pendDraw(); }, reload: () => { clearTimeout(pend.timer); pend.timer = setTimeout(pendAgain, 300); },
+    all: () => { openPending(); pend.kind = 'spend'; pend.touched = true; pendDraw(); },
+    cards: () => { $('#spPile').scrollIntoView({ block: 'start' }); $('#spPile .c-card').focus({ preventScroll: true }); },
+    show(on, title) { if (!on) { closePanel('lot', lotBox); return; } $('#lotTitle').textContent = title; openPanel('lot', lotBox, lotClose); lotBox.querySelector('.scr').scrollTop = 0; },
+  });
+  return pend.lots;
+}
+function lotClose() { pendLots().close(); closePanel('lot', lotBox); }
+$('#lotBack').addEventListener('click', lotClose);
 
 // « Envoyer plusieurs » (public/spend-batch.js) : une page par-dessus les cartes
 const batchBox = $('#batchBox');
@@ -144,7 +163,8 @@ function pendBatch() {
   return pend.batch;
 }
 function pendMany() {
-  const text = (pend.kind === 'spend' && pend.data.mails?.account?.connected && pend.batch?.entry()) || '';
+  // le lot « À ajouter » ouvre déjà cette liste
+  const text = (pend.kind === 'spend' && pend.data.mails?.account?.connected && (pend.batch?.busy() || !pendLots().has('add') || pend.from) && pend.batch?.entry()) || '';
   $('#pendMany').textContent = text;
   $('#pendMany').hidden = !text;
 }
@@ -199,7 +219,7 @@ function pendRestore() {
   Object.assign(pend, { kind: v.kind, touched: true });
   pendDraw();
   const pile = pend.piles[v.kind === 'spend' ? 'spend' : 'rest'];
-  if (pile.key() !== v.key) pile.go(v.key);
+  if (pile.key() !== v.key) { if (v.kind === 'spend') pendGo(v.key); else pile.go(v.key); }
   if (!v.v) return;
   if (pile.key() !== v.key) { toast('La carte que tu modifiais n\'est plus à valider.', 5000); return; }
   pendBox.querySelector('.pend-pile:not([hidden]) .c-card :is([data-pv=edit], [data-sp-all])')?.click(); // ses champs, ouverts

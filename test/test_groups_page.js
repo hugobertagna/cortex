@@ -69,7 +69,7 @@ const ops = () => [
     lists = world();
     Object.assign(bank, { state: 'ok', list: ops(), fail: null });
     Object.assign(app.db, { expenses: [], refs: {}, fail: null });
-    srv.bankBox.state = { v: 1, ready: false, marks: {}, links: {}, early: {}, cats: {} };
+    srv.bankBox.state = { v: 1, ready: false, marks: {}, links: {}, early: {}, cats: {}, apart: {} };
     Object.assign(srv.spending.state, { mails: {}, manual: {}, refused: {} });
     G.tricountCards.marks && Object.keys(G.tricountCards.marks).forEach((k) => delete G.tricountCards.marks[k]);
     Object.assign(G, { state: { v: 1, groups: [], dismissed: {}, ties: { yes: {}, no: {} } }, tieBefore: null, before: null, soon: null });
