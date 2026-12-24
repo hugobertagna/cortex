@@ -5,10 +5,10 @@
    the test to come with « Prévoir les révisions », « Interroge-moi » and « Créer des fiches ».
    Flashcards (lib/flashcards.js, public/flashcards.js): what waits today, the decks in #dashDecks.
    The days (events, public holidays) are kept by CortexDays (public/agenda-days.js): the arrows of « Les jours suivants » draw what
-   is already read, and never read the rest of the page again.
+   is already read, and never read the rest of the page again. « Calendrier » shows the same days in large (public/big-calendar.js).
    Uses the globals of the page (public/app/, loaded before): $, $$, esc, icon, store, api, toast, toastError, openNote, openAccounts,
    askAssistant, openReview, openWeekly, weeklyTime, weeklyDefault, remState, REM_APP, expensesBlock, spendingBlock,
-   tricountBlock, bankBlock, openNewModal, goScreen, openFrameMenu, menuButton, addSend, addTold, addPhoto (public/app/screens.js) ;
+   tricountBlock, bankBlock, openNewModal, goScreen, openFrameMenu, menuButton, openAdd, addSend, addTold, addPhoto (public/app/screens.js) ;
    CortexAdd (public/add-box.js), CortexAdded (public/added.js), CortexDashTime (public/dash-time.js).
    What is drawn is drawn again only when it changes (paint): the minute that passes takes neither the focus nor the scroll. */
 (() => {
@@ -49,7 +49,10 @@
   const firstDay = () => plusDays(today(), 1 + DAYS * st.page); // of « Les jours suivants »
   const agenda = window.CortexDays.create({
     read: (from, days) => api(`/api/dashboard?only=days&from=${from}&days=${days}`),
-    changed: (from, to) => { if (st.visible && from <= plusDays(firstDay(), DAYS - 1) && to >= firstDay()) drawDays(); },
+    changed: (from, to) => {
+      if (st.visible && from <= plusDays(firstDay(), DAYS - 1) && to >= firstDay()) drawDays();
+      big.refresh();
+    },
   });
 
   // ---------- drawing: only what changed, the focus given back ----------
@@ -109,7 +112,7 @@
     money();
   }
   // the six days shown, those before and those after: an arrow finds them already read
-  const aim = () => agenda.want(plusDays(firstDay(), -DAYS), plusDays(firstDay(), 2 * DAYS - 1));
+  const aim = () => { if (!big.isOpen()) agenda.want(plusDays(firstDay(), -DAYS), plusDays(firstDay(), 2 * DAYS - 1)); }; // the calendar over the page wants its own weeks
   function money() {
     expensesBlock(); // public/app/spending.js : celles qui reviennent, « Dépenses » de la barre
     spendingBlock(); // les dépenses des mails pour Mes Dépenses
@@ -204,6 +207,7 @@
     restoreFocus(focus);
     if (st.enter) enter();
     markFresh();
+    big.refresh();
   }
   // « Les jours suivants » alone: an arrow, or its days just read
   function drawDays() {
@@ -731,9 +735,9 @@
   let evCur = null;
   let evSeq = 0; // one per opening of the window: a write ending later never closes or unlocks another event's
   const hmOf = (iso) => { const d = new Date(iso); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
-  function openEvent(anchor) {
-    const e = agenda.find(anchor.dataset.ev);
-    if (!e) return openNote(anchor.dataset.ev);
+  function openEvent(id, anchor) {
+    const e = agenda.find(id);
+    if (!e) return openNote(id);
     evCur = e;
     evSeq++;
     const s = new Date(e.start);
@@ -807,6 +811,28 @@
     const end = new Date(s.getTime() + len);
     if (end.getDate() === s.getDate()) $('#evPopEnd').value = hmOf(end.toISOString());
   });
+
+  // ---------- the calendar in large (public/big-calendar.js): the same days, the same windows ----------
+  const due = { of: null, days: new Map() }; // the tasks of st.data by day
+  function tasksOn(ymd) {
+    const list = st.data?.tasks || [];
+    if (due.of !== list) {
+      due.of = list; due.days = new Map();
+      for (const t of list) if (t.due) { if (!due.days.has(t.due)) due.days.set(t.due, []); due.days.get(t.due).push(t); }
+      for (const l of due.days.values()) l.sort((a, b) => Number(a.done) - Number(b.done));
+    }
+    return due.days.get(ymd) || [];
+  }
+  const big = window.CortexBigCal.mount($('#calModal'), {
+    day: agenda.day, tasks: tasksOn, want: agenda.want, group: lessonsGrouped, hour,
+    again() { agenda.old(); },
+    mark: (text, x) => (x.start ? marked(text, S.isExam(text, { lesson: x.lesson })) : subj(x.subject) + marked(text, !x.done && S.isExam(text, { school: x.kind === 'devoir' }))),
+    openEvent, openTask: (task, anchor) => openPop(anchor, task),
+    add: (ymd) => openAdd('event', null, ymd), // public/app/screens.js
+    closed: aim,
+  });
+  $('#dashCalOpen').addEventListener('click', big.open);
+
   // ---------- events ----------
   const dash = $('#dash');
   dash.addEventListener('change', (e) => { if (e.target.classList.contains('tcheck')) toggle(e.target); });
@@ -832,7 +858,7 @@
     if (put) { const d = st.decks[put.closest('[data-deck]').dataset.deck]; return d && setAside(d, true); }
     const back = t.closest('[data-fc-back]');
     if (back) { const d = st.aside[back.dataset.fcBack]; return d && setAside(d, false); }
-    const ev = t.closest('[data-ev]'); if (ev) return e.ctrlKey || e.metaKey ? openNote(ev.dataset.ev) : openEvent(ev);
+    const ev = t.closest('[data-ev]'); if (ev) return e.ctrlKey || e.metaKey ? openNote(ev.dataset.ev) : openEvent(ev.dataset.ev, ev);
     const note = t.closest('[data-note]'); if (note) return openNote(note.dataset.note);
     const more = t.closest('[data-more]');
     if (more) {
@@ -1006,7 +1032,7 @@
     shown(visible) {
       const comes = visible && !st.visible;
       st.visible = visible;
-      if (!visible) return;
+      if (!visible) { big.close(); return; }
       if (comes) { st.enter = true; if (st.data) render(); }
       load();
     },

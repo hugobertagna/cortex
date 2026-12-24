@@ -3,7 +3,8 @@
 // qui est compris ; la lecture elle-même reste dans public/task-parse.js (parseQuick) et public/spend-parse.js
 // (parseExpense). Pur, partagé par la page, la saisie rapide (public/capture.js), le téléphone, l'application
 // (lib/capture-app.js) et les tests (require).
-//   understand(texte, maintenant, { subjects, categories, canSpend, kind }) → ce qui est compris (kind : type forcé)
+//   understand(texte, maintenant, { subjects, categories, canSpend, kind, day }) → ce qui est compris (kind : type forcé ;
+//     day : le jour touché dans le calendrier, pris si la phrase n'en dit pas)
 //   missing(type, valeur) → ce qui manque avant d'ajouter ; request(type, valeur, id) → la route et son corps
 //   context(get) → ce que la case doit savoir (matières, projets, agendas, Mes Dépenses)
 // Le premier vrai gagne : un lien seul, « note : », un montant en euros, une heure, une matière ou un mot d'école, sinon
@@ -33,10 +34,10 @@
    * → { kind, marks: [{ from, to, what }], title, date, time, end, amount, subject, category, url, important }
    * Ce qui n'est pas dit est null. kind forcé : la même phrase, lue comme ce type.
    */
-  function understand(text, now = new Date(), { subjects = [], categories = [], canSpend = false, kind = null } = {}) {
+  function understand(text, now = new Date(), { subjects = [], categories = [], canSpend = false, kind = null, day = null } = {}) {
     const raw = String(text || '');
     const mine = subjects.filter((x) => !T.SUBJECTS.includes(x)); // les autres sont connues : « musique » seul n'est pas un devoir
-    const q = T.parseQuick(raw, now, { subjects: mine });
+    const q = T.parseQuick(raw, now, { subjects: mine, day });
     const url = (URL_RE.exec(raw) || [])[0] || null;
     const note = NOTE_RE.exec(raw);
     const school = q.kind === 'devoir' || isSchool(raw);
@@ -47,7 +48,7 @@
             : q.event ? 'event'
               : school ? 'devoir' : 'task';
     const out = { kind: k, marks: [], title: '', date: null, time: null, end: null, amount: null, subject: null, category: null, url, important: false };
-    const seen = (...what) => T.marks(raw, now, { subjects: mine }).filter((m) => what.includes(m.what));
+    const seen = (...what) => T.marks(raw, now, { subjects: mine, day }).filter((m) => what.includes(m.what));
     if (k === 'link') {
       const from = url ? raw.indexOf(url) : 0;
       return { ...out, title: url || raw.trim(), marks: url ? [{ from, to: from + url.length, what: 'url' }] : [] };
@@ -62,7 +63,7 @@
     }
     if (k === 'event') {
       const e = q.event;
-      return { ...out, title: e ? e.title : q.text, date: e ? e.date : q.due, time: e ? e.start : null, end: e ? e.end : null, marks: seen('date', 'time') };
+      return { ...out, title: e ? e.title : q.text, date: e ? e.date : q.due || day, time: e ? e.start : null, end: e ? e.end : null, marks: seen('date', 'time') };
     }
     if (k === 'devoir') return { ...out, title: q.text, date: q.due, subject: q.subject, important: q.important, marks: seen('date', 'subject', 'important') };
     // « Maths : exercices 4 à 7 » voulu en tâche : la matière n'a plus de case à elle, elle reste dans le texte

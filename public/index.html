@@ -525,6 +525,7 @@
                 <h2 id="dashWeekTitle">Les jours suivants</h2>
                 <button type="button" class="c-b text" id="dashToday" hidden>Aujourd'hui</button>
                 <button type="button" class="c-b text" data-action="weekly">Bilan de la semaine</button>
+                <button type="button" class="c-b" id="dashCalOpen" aria-haspopup="dialog">Calendrier</button>
                 <button type="button" class="c-ib" id="dashPrev" title="Six jours avant" aria-label="Six jours avant"></button>
                 <button type="button" class="c-ib" id="dashNext" title="Six jours après" aria-label="Six jours après"></button>
               </div>
@@ -783,6 +784,19 @@
     </aside>
   </div>
 
+  <!-- le calendrier en grand (public/big-calendar.js), avant la case ＋ qui s'ouvre par-dessus -->
+  <div id="calModal" class="modal acc-modal hidden" data-sticky>
+    <div class="acc-box bc-box" role="dialog" aria-modal="true" aria-labelledby="bcTitle">
+      <div class="c-th"><h2 id="bcTitle" class="bc-title" aria-live="polite"></h2>
+        <button type="button" class="c-b bc-today">Aujourd'hui</button>
+        <button type="button" class="c-ib bc-close" title="Fermer (Échap)" aria-label="Fermer"></button></div>
+      <div class="bc-bad c-say bad" role="status" hidden><span class="c-grow">Une partie de l'agenda ne se charge pas.</span><button type="button" class="c-b bc-again">Réessayer</button></div>
+      <div class="bc-names" aria-hidden="true"><span>lun.</span><span>mar.</span><span>mer.</span><span>jeu.</span><span>ven.</span><span>sam.</span><span>dim.</span></div>
+      <div class="bc-scroll" role="grid" aria-label="Semaines, de haut en bas" tabindex="-1"><div class="bc-all" role="rowgroup"></div></div>
+    </div>
+  </div>
+  <div id="bcDay" class="dash-pop" popover role="dialog" aria-labelledby="bcDayTitle"></div>
+
   <!-- le bouton ＋ : la case unique (public/add-box.js) par-dessus l'écran en cours -->
   <div id="addModal" class="modal hidden">
     <div class="add-sheet c-seyes c-on-ink" role="dialog" aria-modal="true" aria-label="Ajouter"><div id="addBox"></div></div>
@@ -1025,6 +1039,7 @@
   <script src="/journal-cal.js"></script>
   <script src="/dash-time.js"></script>
   <script src="/agenda-days.js"></script>
+  <script src="/big-calendar.js"></script>
   <script src="/pile.js"></script>
   <script src="/bank-card-view.js"></script>
   <script src="/spending-view.js"></script>
