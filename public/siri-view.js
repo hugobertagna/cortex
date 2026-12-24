@@ -73,7 +73,8 @@
   /** host : { get, post, say(erreur) → texte, toast } → { refresh(), clear() } : clear oublie la clé montrée */
   function mount(box, host, { origin = root.location?.origin || '' } = {}) {
     const url = new URL('/api/siri/ask', origin || 'http://localhost');
-    const ui = { key: '', name: '', error: '', address: url.href, tailnet: /\.ts\.net$/.test(url.hostname) };
+    let left = 0; // the screen was left: a key that arrives after is not shown
+    const ui = { key: '', keyOf: '', name: '', error: '', address: url.href, tailnet: /\.ts\.net$/.test(url.hostname) };
     let st = null;
     let shown = '';
     let who = null;
@@ -114,14 +115,14 @@
       const act = el.dataset.siri;
       if (act === 'copy-key') { copy('key'); return; }
       if (act === 'copy-address') { copy('address'); return; }
-      if (act === 'create') { el.disabled = true; run(async () => { ui.key = (await send('/api/siri/create', { name: box.querySelector('[name=siriName]').value })).key; box.querySelector('[name=siriName]').value = ''; }).finally(() => { el.disabled = false; }); return; }
-      if (act === 'remove' && root.confirm(REMOVE)) run(async () => { await send('/api/siri/remove', { id: idOf(el) }); ui.key = ''; });
+      if (act === 'create') { el.disabled = true; const n = left; run(async () => { const r = await send('/api/siri/create', { name: box.querySelector('[name=siriName]').value }); if (n === left) { ui.key = r.key; ui.keyOf = r.id; } box.querySelector('[name=siriName]').value = ''; }).finally(() => { el.disabled = false; }); return; }
+      if (act === 'remove' && root.confirm(REMOVE)) { const id = idOf(el); run(async () => { await send('/api/siri/remove', { id }); if (id === ui.keyOf) ui.key = ''; }); }
     });
     box.addEventListener('change', (e) => {
       if (e.target.matches('[data-siri-money]')) run(() => send('/api/siri/set', { id: idOf(e.target), money: e.target.checked }));
       if (e.target.matches('[data-siri-app]')) run(() => send('/api/siri/set', { id: idOf(e.target), apps: [...e.target.closest('details').querySelectorAll('[data-siri-app]')].filter((x) => x.checked).map((x) => x.dataset.siriApp) }));
     });
-    return { refresh, clear() { ui.key = ''; ui.error = ''; if (st) draw(); } };
+    return { refresh, clear() { left++; ui.key = ''; ui.error = ''; if (st) draw(); } };
   }
 
   root.CortexSiri = { mount, html };

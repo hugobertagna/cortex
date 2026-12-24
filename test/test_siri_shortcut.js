@@ -36,7 +36,7 @@ function phone() {
   assert.deepStrictEqual([read('Envoie un SMS à Zoé').need, read('Envoie un SMS à Zoé').action], ['message', undefined]);
   // ce qui désigne un texte de quelqu'un d'autre, ou demande autre chose avec : à l'assistant, qui répond par des mots
   for (const s of ['Emmène-moi à mon prochain rendez-vous', "Emmène-moi à l'adresse du mail", 'Emmène-moi là-bas', 'Emmène-moi à cette adresse', 'Emmène-moi à la réunion', 'Appelle-le',
-    "Appelle le numéro du mail", 'Appelle celui qui m\'a écrit', "Envoie un SMS à celui qui m'a écrit pour dire oui", 'Appelle Paul et envoie-lui un mail', 'Emmène-moi à Bron. Ajoute une tâche', "Rappelle-moi d'appeler Paul", "J'ai appelé Paul",
+    "Appelle le numéro du mail", 'Appelle celui qui m\'a écrit', "Appelle la personne qui vient de m'écrire", 'Emmène-moi au lieu indiqué dans le message de Paul', "Envoie un SMS à celui qui m'a écrit pour dire oui", 'Appelle Paul et envoie-lui un mail', 'Emmène-moi à Bron. Ajoute une tâche', "Rappelle-moi d'appeler Paul", "J'ai appelé Paul",
     'Le mail dit : appelle Paul', 'Lis « appelle Paul »', 'Envoie un mail à Paul pour dire oui', 'Mes tâches', '', 'a'.repeat(5000), 'emmène-moi à ' + 'a '.repeat(150)]) assert.strictEqual(read(s), null, s.slice(0, 60));
   assert.deepStrictEqual(['1h30', 'une heure', 'un quart d\'heure', 'trente minutes', '0 minute', '30 heures', 'midi'].map(minutesOf), [90, 60, 15, 30, null, null, null]);
   // une phrase tordue ne prend pas de temps
@@ -101,7 +101,11 @@ async function talk() {
   setTimeout(() => end(), 20);
   assert.strictEqual((await ask('Ma journée', { next: WAIT, lost: true })).say, 'Trois rendez-vous.');
   assert.strictEqual((await ask('Ma journée')).say, 'Trois rendez-vous.', 'réponse perdue en route : redite, rien de refait');
-  assert.strictEqual(calls.length, n + 1);
+  // un relais croit l'avoir remise : le raccourci relancé avec les mêmes mots la reçoit ; continuer avec eux redemande
+  assert.strictEqual((await ask('Ma journée', { next: 'début' })).say, 'Trois rendez-vous.'); assert.strictEqual(calls.length, n + 1);
+  const more = ask('Ma journée', { next: MORE }); await sleep(10); end(); await more; assert.strictEqual(calls.length, n + 2);
+  // « stop » pendant qu'il cherche : il arrête vraiment
+  await ask('Envoie-le'); const bye = await ask('Stop', { next: 'début' }); assert.deepStrictEqual([bye.more, aborted], [END, 1]); assert.match(bye.say, /arrête/); aborted = 0; await sleep(10);
   // autre chose pendant qu'il cherche : la première s'arrête avant
   await ask('Cherche ça'); const p = ask('Non, plutôt ça'); await sleep(20); assert.strictEqual(aborted, 1); end(); assert.strictEqual((await p).say, 'Trois rendez-vous.');
   // la même demande deux fois à la suite, pendant que l'ancienne s'arrête : une seule question
@@ -134,6 +138,7 @@ async function talk() {
 
   // réglages : seulement ce qui existe
   for (const bad of [{ apps: ['rm'] }, { apps: ['constructor'] }, { apps: 'appel' }, { money: 'oui' }]) assert.throws(() => s.set(id, bad), { status: 400 });
+  s.set(id, { money: false }); assert.throws(() => s.set(id, { money: true, apps: ['rm'] })); assert.strictEqual(s.list()[0].money, false, 'refusé : rien n\'est pris');
   for (const bad of ['x', '__proto__', undefined]) assert.throws(() => s.remove(bad), { status: 404 });
   // trop de questions en une heure
   answer = async (b, res) => { res.end(); }; let last; for (let i = 0; i < 61; i++) last = await ask('Question ' + i); assert.strictEqual(last.more, END); assert.match(last.say, /plus tard/);

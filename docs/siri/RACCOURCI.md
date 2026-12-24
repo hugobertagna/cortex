@@ -50,7 +50,7 @@ Siri lance un raccourci de l'iPhone. Il écoute, envoie le texte à ton Cortex, 
 
 Réponse, toujours 200 une fois la clé acceptée : `{ say, chat, more }`, et au plus une action : `action` (`trajet`, `minuteur`, `appel`, `message`) avec `to`, `body` ou `minutes`. Un refus (401, 403, 429) porte aussi `say` et `more: "fin"`.
 
-La même phrase renvoyée pendant que sa réponse s'écrit, ou jamais arrivée, rend cette réponse : rien n'est demandé ni écrit deux fois.
+La même phrase renvoyée pendant que sa réponse s'écrit, ou renvoyée au lancement suivant (`next` : `début`, trois minutes au plus), rend cette réponse : rien n'est demandé ni écrit deux fois.
 
 ## Ce qui protège
 
