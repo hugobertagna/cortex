@@ -38,6 +38,18 @@ retry.record('cretry01', { q: 'Encore une autre', a: 'R' }, { retry: true });
 assert.strictEqual(retry.get('cretry01').turns.length, 4, 'only the same question replaces');
 retry.record('cretry01', { q: 'Encore une autre', a: 'R2' });
 assert.strictEqual(retry.get('cretry01').turns.length, 5, 'without the flag, asked again by hand: both stay');
+// « Allumer et répondre » (the money was off): the same question replaces its « je ne peux pas encore », except when that answer also added a task
+const offer = [{ kind: 'money', label: 'Allumer et répondre', go: { set: true } }];
+retry.record('cmoney01', { q: 'Combien ?', a: 'Pas encore.', sources: offer }, { session: 's1' });
+assert.deepStrictEqual([retry.offered('cmoney01', 'Combien ?'), retry.offered('cmoney01', 'Autre'), retry.offered('crien0001', 'x')], [true, false, false]);
+retry.leave('cmoney01');
+assert.strictEqual(retry.session('cmoney01'), null, 'its session is not resumed');
+retry.record('cmoney01', { q: 'Combien ?', a: '12 €' }, { retry: true, hidden: true });
+assert.deepStrictEqual(retry.get('cmoney01').turns.map((x) => x.a), ['12 €']);
+retry.record('cmoney02', { q: 'Combien ? Et ajoute du lait', a: 'Ajouté.', sources: offer, wrote: true });
+assert.strictEqual(retry.offered('cmoney02', 'Combien ? Et ajoute du lait'), false);
+retry.record('cmoney02', { q: 'Combien ? Et ajoute du lait', a: 'R' }, { retry: true });
+assert.strictEqual(retry.get('cmoney02').turns.length, 2, 'what it wrote stays said');
 // the list: latest first, searched without accents or capitals, in questions and answers
 const ids = store.list().map((x) => x.id);
 assert.deepStrictEqual(ids, ['cabcdef3', 'mabcdef2', 'cabcdef1']);
@@ -222,8 +234,8 @@ const fakeApi = http.createServer((req, res) => {
     const mJs = require('./env').phoneText();
     assert.match(appJs, /async function openChat\(id, \{ quiet = false \} = \{\}\) \{\n\s*\/\/[^\n]*\n\s*if \(!quiet && id === aiState\.chatId[^\n]*closeChats\(\); return true; \}/);
     assert.match(mJs, /async function openChat\(id, \{ quiet = false \} = \{\}\) \{\n\s*\/\/[^\n]*\n\s*if \(!quiet && id === state\.chatId[^\n]*return true; \}/);
-    assert.match(appJs, /aiAsk\(again, \{ retry: true \}\)/);
-    assert.match(mJs, /send\(text, \{ retry: true \}\)/);
+    assert.match(appJs, /aiAsk\(again, \{ retry: true, said \}\)/);
+    assert.match(mJs, /send\(text, \{ retry: true, said: own \}\)/);
     assert.match(appJs, /const lastChatKey = \(\) => 'lastChat:' \+ \(state\.vaultPath/);
     assert.ok(!/'lastChat'/.test(appJs), 'never one key for every folder of notes');
     assert.match(appJs, /setRightTab\('ai'\);\n\s*closeChats\(\);/, '« Interroge-moi » closes the list');

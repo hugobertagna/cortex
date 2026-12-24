@@ -17,7 +17,7 @@ const chatWhen = (t) => {
 };
 function turnHtml(t) {
   const failed = t.error ? `<div class="c-say bad ai-error">${icon('warn')}<div class="c-grow">${esc(t.error)}</div></div>` : t.stopped ? AI_STOPPED : '';
-  return `<div class="ai-msg user">${esc(t.q)}</div><div class="ai-msg bot"><div class="ai-steps">${stepsHtml(t.steps || [])}</div><div class="ai-body markdown" data-answer="1"></div>`
+  return `<div class="ai-msg user">${esc(t.q)}</div><div class="ai-msg bot"${t.wrote ? ' data-wrote="1"' : ''}><div class="ai-steps">${stepsHtml(t.steps || [])}</div><div class="ai-body markdown ans-box" data-answer="1"></div>`
     + `<div class="ai-sources">${(t.sources || []).map(sourceChip).join('')}</div>${failed}</div>`;
 }
 function renderChatTurns(c) {
@@ -26,7 +26,11 @@ function renderChatTurns(c) {
   setTimeout(() => log.setAttribute('aria-live', 'polite'), 1000);
   log.innerHTML = `<div class="ai-resumed">Conversation commencée ${esc(chatWhen(c.created || c.updated))}</div>` + c.turns.map(turnHtml).join('');
   const bodies = log.querySelectorAll('[data-answer]');
-  c.turns.forEach((t, i) => { if (bodies[i]) fillAnswer(bodies[i], t.a || ''); });
+  c.turns.forEach((t, i) => {
+    if (!bodies[i]) return;
+    const parts = fillAnswer(bodies[i], t.a || '');
+    answerExtras(bodies[i].closest('.ai-msg'), c.id, parts, t.shots, { last: i === c.turns.length - 1 && !t.error });
+  });
   aiMore();
   aiStick();
 }
@@ -48,9 +52,9 @@ async function openChat(id, { quiet = false } = {}) {
   aiState.useNote = true;
   aiState.useScope = true;
   aiState.useProfile = true;
-  aiActions = []; renderActions();
+  aiActions = []; renderActions(); aiDirect.clear();
   // the cards it prepared and not yet validated, while this run of Cortex keeps them
-  api('/api/actions?chat=' + encodeURIComponent(id)).then((r) => { if (aiState.chatId === id) { aiActions = r.actions || []; renderActions(); } }).catch(() => {});
+  api('/api/actions?chat=' + encodeURIComponent(id)).then((r) => { if (aiState.chatId === id) { aiActions = r.actions || []; renderActions(); aiDirect.set(r); } }).catch(() => {});
   closeChats();
   renderChatTurns(c);
   renderAiCtx();
@@ -119,7 +123,7 @@ $('#aiChatsList').addEventListener('click', async (e) => {
     if (del.dataset.del === aiState.chatId && aiState.busy) aiState.ctrl?.abort();
     await api('/api/ai/chat?id=' + encodeURIComponent(del.dataset.del), { method: 'DELETE' });
     if (del.dataset.del === aiState.chatId) { // the one on screen: a new one starts
-      aiState.chatId = newChatId(); aiActions = []; renderActions(); store.set(lastChatKey(), null); renderAiEmpty();
+      aiState.chatId = newChatId(); aiActions = []; renderActions(); aiDirect.clear(); store.set(lastChatKey(), null); renderAiEmpty();
     }
     toast('Conversation supprimée');
     renderChats();

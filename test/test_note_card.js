@@ -105,7 +105,7 @@ assert.strictEqual(noteContent({ title: 'Plan', body: '---\n\n- a' }), '# Plan\n
   assert.match(claude, /type "note"/, 'the assistant knows the card');
   assert.strictEqual(require(repo + '/lib/ai-claude').describe('mcp__cortex__prepare_action', { type: 'note', title: 'Plan' }).label, 'Prépare la note « Plan »');
   const mcp = fs.readFileSync(path.join(repo, 'mcp.js'), 'utf8');
-  assert.match(mcp, /enum: \['mail', 'mail_tidy', 'event', 'event_update', 'event_delete', 'note', 'web_booking', 'site_login'\]/);
+  assert.match(mcp, /enum: \['mail', 'mail_tidy', 'event', 'event_update', 'event_delete', 'note', 'note_add', 'web_booking', 'site_login', 'other_days'\]/);
   assert.match(mcp, /folder: \{ type: 'string'/);
   // a card the user changed and left is not redrawn when another card changes (its text would be lost)
   const pile = fs.readFileSync(path.join(repo, 'public', 'pile.js'), 'utf8');

@@ -158,7 +158,7 @@ google.listen(0, '127.0.0.1', async () => {
     assert.deepStrictEqual([onceW[0], onceW[1], onceW[2], onceW[3].summary, onceW[3].recurringEventId], ['PUT', ME, 'serie001_20270105T180000Z', 'Entraînement (gymnase B)', 'serie001'], 'the time itself, still part of its series');
     await until(() => !acc.running.has(id));
     const fresh = await card({ type: 'event', title: 'Match amical', start: at(20, '15:00') });
-    assert.deepStrictEqual(fresh.targets, [{ id, label: 'Google Agenda' }], 'a new event may go to the Google calendar');
+    assert.deepStrictEqual(fresh.targets, [{ id, calendarId: ME, calendar: 'Mon agenda', label: 'Google Agenda' }], 'a new event may go to the Google calendar');
 
     // ---------- moved, created, deleted at Google; then read again ----------
     await acc.eventWrite(id, 'update', { uid: move.uid, changes: { start: move.start, end: move.end, place: 'Palais des sports' } });

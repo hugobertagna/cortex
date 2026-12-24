@@ -92,7 +92,7 @@
    * L'onglet entier dans `el`. host : { phone, get(chemin), post(chemin, corps), say(erreur) → texte, toast(texte, ms), shrink(fichier) (une photo réduite),
    * add() (« Ajouter une dépense »), connect() (les réglages de Mes Dépenses), page (téléphone) : { el, open(titre), close() },
    * la page où s'ouvre une dépense }
-   * → { show({ month }), refresh(), closed() (la page s'est fermée), save(), restore(v) }
+   * → { show({ month, q, cat }), refresh(), closed() (la page s'est fermée), save(), restore(v) }
    */
   function mount(el, host) {
     const st = { month: thisMonth(), q: '', cat: '', event: '', only: '', sort: 'date', more: false, panel: '', plan: null, again: null, data: null, key: '', error: '', loading: false, seq: 0, code: null, sel: null, focus: null, undo: null, open: {}, timer: null };
@@ -196,8 +196,13 @@
         if (dirty(d)) d.gone = true; else { drafts.delete(st.sel); select1(null); }
       }
     }
-    function show({ month } = {}) {
+    // q, cat : une recherche déjà faite (le lien sous une réponse de l'assistant)
+    function show({ month, q, cat } = {}) {
       if (month) { st.month = month; clearSearch(); }
+      if (q || cat) {
+        Object.assign(st, { q: q || '', cat: cat || '', event: '', only: '', sort: 'date' });
+        search.value = st.q;
+      }
       load();
       // les factures qui reviennent, trouvées dans les mails (lib/expenses.js) : une aide, jamais une erreur
       host.get('/api/expenses').then((r) => { st.again = r?.list?.length ? r : null; render(); }, () => {});
@@ -326,7 +331,7 @@
           ${field('note', `<textarea class="c-in" name="note" data-k="f-note" rows="3" maxlength="${Number(e.noteRoom) || 280}">${esc(v.note)}</textarea>`, 'mo-wide')}
         </fieldset>
         ${photoHtml(d)}
-        ${st.data?.tricount && e.kind === 'spend' && !e.noDebit && !d.gone && !dirty(d) ? root.CortexTricountAdd.button('spend:' + e.id) : ''}
+        ${st.data?.tricount && e.kind === 'spend' ? root.CortexTricountAdd.spot(st.data.tricount, 'spend:' + e.id, !e.noDebit && !d.gone && !dirty(d)) : ''}
         ${readonly() ? '' : d.ask ? `<div class="mo-acts mo-ask"><p><b>Supprimer « ${esc(e.desc || e.category)} » ?</b> Elle quitte Mes Dépenses${e.bankDate ? '. L\'opération de ta banque ne la proposera pas de nouveau' : ''}.</p><button type="button" class="c-b danger" data-mo="remove" data-k="remove"${d.busy ? ' disabled' : ''}>Supprimer</button><button type="button" class="c-b" data-mo="keep" data-k="keep">Garder</button></div>`
         : `<div class="mo-acts"><button type="button" class="c-b main" data-mo="save" data-k="save"${lock || d.conflict || !dirty(d) ? ' disabled' : ''}>${d.busy ? '<span class="c-spin"></span>Enregistrement…' : 'Enregistrer'}</button><button type="button" class="c-b text" data-mo="reset" data-k="reset"${dirty(d) && !d.busy && !d.conflict ? '' : ' hidden'}>Annuler</button><span class="c-grow"></span><button type="button" class="c-b danger" data-mo="ask" data-k="ask"${d.busy || d.gone ? ' disabled' : ''}>Supprimer</button></div>`}
       </form>`;

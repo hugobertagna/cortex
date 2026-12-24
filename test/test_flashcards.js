@@ -386,8 +386,7 @@ assert.deepStrictEqual(UI.GRADES.map((g) => g.id), F.GRADES, 'the page and the s
   for (const [name, text] of [['clé API', ai.SYSTEM], ['compte Claude', claude.SYSTEM_ACTIONS]]) {
     for (const w of ['#flashcards/', 'Question::Réponse', '« ? » seule', '<!--SR:', 'Fiches - <Matière> - <chapitre>']) assert.ok(text.includes(w), `${name} : ${w}`);
   }
-  assert.ok(claude.SYSTEM_ACTIONS.includes('carte note') && claude.SYSTEM_ACTIONS.includes('folder "Fiches"'), 'the Claude account prepares a « Note » card');
-  assert.ok(ai.SYSTEM.includes('bloc de code'), 'the API key engine, without cards, gives the text to paste');
+  for (const t of [ai.SYSTEM, claude.SYSTEM_ACTIONS]) assert.ok(t.includes('carte note') && t.includes('folder "Fiches"'), 'both engines prepare a « Note » card');
   const count = (t) => (/(?:de|De) 10 à (\d+) fiches|10 to (\d+) cards/.exec(t) || []).slice(1).find(Boolean);
   const mcpText = fs.readFileSync(repo + '/mcp.js', 'utf8');
   assert.deepStrictEqual([ai.SYSTEM, claude.SYSTEM_ACTIONS, mcpText, S.cardsPrompt({ title: 'DS', date: TODAY }, TODAY)].map(count), ['20', '20', '20', '20'], 'the same number of cards everywhere');

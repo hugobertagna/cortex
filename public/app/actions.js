@@ -39,16 +39,16 @@ async function openProfile() {
 let aiActions = [];
 const aiCards = { chat: null, pile: null, all: false }; // all: « Tout modifier » under way
 const eventSent = new Set(); // cards already posted to /api/actions/event (released if it fails)
-async function eventOnce(id, accountId) {
+async function eventOnce(id, accountId, calendarId) {
   if (eventSent.has(id)) throw new Error('Cette carte est déjà en cours.');
   eventSent.add(id);
-  try { return await api('/api/actions/event', { method: 'POST', body: { id, accountId } }); } catch (e) { eventSent.delete(id); throw e; }
+  try { return await api('/api/actions/event', { method: 'POST', body: { id, accountId, calendarId } }); } catch (e) { eventSent.delete(id); throw e; }
 }
 // le compte à rebours d'un envoi direct (data-left = l'heure du départ)
 setInterval(() => { for (const el of document.querySelectorAll('[data-left]')) el.textContent = String(Math.max(0, Math.ceil((Number(el.dataset.left) - Date.now()) / 1000))); }, 500);
 function aiPile(box) {
   return CortexPending.pile(box, {
-    post: (path, body) => (path === '/api/actions/event' ? eventOnce(body.id, body.accountId) : api(path, { method: 'POST', body })), get: (path) => api(path),
+    post: (path, body) => (path === '/api/actions/event' ? eventOnce(body.id, body.accountId, body.calendarId) : api(path, { method: 'POST', body })), get: (path) => api(path),
     say: (e) => CortexErrors.explain(e, { where: 'page' }).message,
     reload: () => pendingChanged(600), resume: (text) => askAssistant(text), changed: noteSaved,
   });
@@ -68,6 +68,13 @@ function drawAll() {
   box.innerHTML = ready.length < 2 && !aiCards.all ? '' : `<div class="ai-all-list" tabindex="0" role="group" aria-label="Ce qui change">${ready.map((a) => `<div><b>${esc(a.current.title)}</b>${CortexPending.changes(a)}</div>`).join('')}</div>
     <div class="c-row"><span class="c-grow">${ready.length > 1 ? `${ready.length} rendez-vous à modifier` : ''}</span><button type="button" class="c-b" data-act-all${aiCards.all ? ' disabled' : ''}>${aiCards.all ? 'Modification…' : `Tout modifier (${ready.length})`}</button></div>`;
 }
+// what the assistant did at once, and its question: under its answer (public/direct.js)
+const aiDirect = CortexDirect.mount($('#aiDirect'), {
+  post: (path, body) => api(path, { method: 'POST', body }), say: (e) => CortexErrors.explain(e, { where: 'page' }).message,
+  open: (id) => openNote(id, { pin: true }),
+  // touched while the answer still ends: said right after it
+  async send(text) { const chat = aiState.chatId; while (aiState.busy) await new Promise((r) => setTimeout(r, 60)); if (aiState.chatId === chat) aiAsk(text, { said: true }); },
+});
 function renderActions() {
   const box = $('#aiActions');
   // another conversation: its cards leave the page, and a mail counting down with them does not leave
@@ -82,12 +89,13 @@ function renderActions() {
 function onActionsEvent(msg) {
   if (msg.chatId !== aiState.chatId) return;
   const was = aiActions;
+  aiDirect.set(msg);
   aiActions = msg.actions || [];
   // a mail asked for (« envoie-le ») that left by itself: said, its card is gone
   for (const a of was) if (a.autoAt && a.autoAt <= Date.now() + 500 && !aiActions.some((x) => x.id === a.id)) toast(`Mail envoyé à ${a.to}`, 4000);
   const more = aiActions.some((a) => !was.some((x) => x.id === a.id));
   renderActions();
-  if (more) aiStick();
+  if (more || msg.ask || msg.done?.length) aiStick(more);
 }
 $('#aiAll').addEventListener('click', async (e) => {
   if (!e.target.closest('[data-act-all]') || aiCards.all) return;

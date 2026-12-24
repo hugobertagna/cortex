@@ -2,7 +2,7 @@
 'use strict';
 const moneyViews = new Map(); // élément → l'onglet qui y est dessiné
 /** Dessine l'onglet dans `el`, une fois ; ensuite, le relit (aussi à l'événement `spending` : moneyEvent, account.js). month : 'AAAA-MM', sinon celui qui y était. */
-function openMoney(el, { month } = {}) {
+function openMoney(el, { month, q, cat } = {}) {
   for (const old of moneyViews.keys()) if (!old.isConnected) moneyViews.delete(old);
   if (!moneyViews.has(el)) {
     moneyViews.set(el, window.CortexMoney.mount(el, {
@@ -10,5 +10,5 @@ function openMoney(el, { month } = {}) {
       toast, add: () => openSpendAdd(), connect: () => openPrefs('money'),
     }));
   }
-  moneyViews.get(el).show({ month });
+  moneyViews.get(el).show({ month, q, cat });
 }

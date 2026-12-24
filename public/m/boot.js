@@ -17,6 +17,7 @@ $('#new').addEventListener('click', () => {
   aboutMail(null);
   state.actions = [];
   renderActions();
+  direct.clear();
   store.set('cortexChat', ''); // the one left stays in « Conversations »
   goScreen('chat');
   empty();

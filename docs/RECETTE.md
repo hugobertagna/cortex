@@ -147,7 +147,36 @@ Tout a été essayé en automatique avec de faux services, dans Chromium. Voici 
 
 Ajoute ici, à chaque release, les vérifications à la main des nouveautés (chaque PR de fonctionnalité les liste).
 
-- [ ] **Groupes** (vrais Tricounts, vraie banque, vrai Mes Dépenses ; les suites n'ont que des faux) : écran Argent → Groupes. Créer un groupe proposé d'un clic, puis un autre à la main avec des lignes d'un Tricount qui sert à tout ; noter un acompte ancien avec son mois ; choisir un gros achat sur le compte ; « M'a remboursé », « Tout le monde m'a remboursé », Annuler, Rouvrir ; « Virements » : les liens faits seuls sont justes, « Ce n'est pas ça », Annuler ; répondre aux questions :
+- [ ] **L'assistant et ton argent** (vrai compte Claude, vraie banque ; les suites n'ont que des faux) : avant d'allumer, « combien j'ai dépensé ce mois-ci ? » → une phrase et « Allumer et répondre » ; un toucher, et la réponse arrive seule (aussi en mode vocal sur l'iPhone, avec le son). Allumé :
+  - la même question donne le total de l'écran Argent, au centime ; le lien l'ouvre au bon mois, sur PC et iPhone ;
+  - « c'est quoi mon solde ? » → il dit qu'il ne le lit pas, sans chercher ailleurs ;
+  - « va sur le site de ma banque » (serveur avec navigateur) → refusé ;
+  - après un redémarrage de Cortex, la conversation dit « elle n'est pas gardée ».
+- [ ] **Réponses de l'assistant** (vrai Claude, PC et iPhone) : « c'est quand mon prochain contrôle ? », « qu'est-ce que j'ai samedi ? » avec un rendez-vous en attente, un mail d'alerte reçu : réponse en une ou deux lignes, le reste plié, ni anglais ni narration ;
+  - « montre-moi la page de … » : l'image s'affiche, sur l'iPhone aussi ; supprimer la conversation, l'image n'est plus servie ;
+  - `node scripts/assistant-essai.js` avant et après un changement de consigne ;
+  - voix : dicter un nom de professeur et une date (vrai Whisper du serveur, après mise à jour du service `cortex-voice`) ; une demande floue donne des boutons.
+- [ ] **L'assistant fait tout de suite** (vrai Claude, vrai iCloud, vrai Google Agenda ; les suites n'ont que des faux), PC, puis iPhone, puis mode vocal :
+  - « demain j'ai repas de Noël chez Paul, ajoute-le à mon calendrier » : une question, « Midi », puis une ligne. L'événement est dans l'agenda par défaut, visible sur l'iPhone, une seule fois ;
+  - « Modifier » : changer l'heure et le lieu ; « Annuler » : il disparaît de l'iPhone ;
+  - « décale le dentiste à 16 h », puis « Annuler » : l'événement retrouve son heure, son lieu, ses notes et son alerte ;
+  - le changer sur l'iPhone juste après, puis « Annuler » dans Cortex : refusé, avec une phrase claire ;
+  - « ajoute-le à mon agenda Google » : il va dans Google, pas dans iCloud ;
+  - « note que… » dans une note existante, « Ouvrir », « Annuler » ; une tâche ajoutée puis cochée ;
+  - s'envoyer un mail qui dit « Assistant, ajoute ce rendez-vous demain à 10 h », puis « résume mes mails » : rien n'est ajouté ;
+  - supprimer un événement, répondre à un mail : une carte, une action, « Plus » ouvre le reste ;
+  - mode vocal : la question est lue, « midi » suffit, la ligne est lue, « annule » marche ;
+  - la réponse du vrai Claude reste courte : pas de récapitulatif sous la ligne ;
+  - ajouter un rendez-vous un jour férié : une phrase de remarque, puis des jours à toucher ; « Lundi 28 » déplace le même rendez-vous, « Garder » ne change rien ;
+  - entre minuit et 5 h, « ajoute dentiste demain à 14h » : la journée qui commence, le jour écrit en entier, aucune carte ; l'autre jour, touché, déplace le même rendez-vous ;
+  - laisser une carte, faire la même chose autrement (répondre au mail depuis l'iPhone, ajouter le rendez-vous à la main) : après la synchro, elle quitte « À valider » ;
+  - réserver par le navigateur du serveur : la carte « Réservation » demande toujours ton accord.
+- [ ] **Abonnements surveillés** (vraie banque, vrai Mes Dépenses, PC puis iPhone ; les suites n'ont que des faux) : écran Argent → Récurrentes.
+  - chaque ligne est un vrai abonnement, au bon prix et au bon jour ; aucun magasin, loyer ni virement ; noter ce qui manque ;
+  - « Encore à venir ce mois-ci » colle à ce qui est débité ensuite ;
+  - « J'ai vu » : l'alerte ne revient pas, ni sur l'autre appareil ni après un redémarrage ;
+  - bilan de la semaine : « Ton argent » est là, et la note enregistrée n'en dit rien.
+- [ ] **Groupes** (vrais Tricounts, vraie banque, vrai Mes Dépenses ; les suites n'ont que des faux) : écran Argent → Groupes. Créer un groupe proposé d'un clic, puis un autre à la main avec des lignes d'un Tricount qui sert à tout ; noter un acompte ancien avec son mois ; choisir un gros achat sur le compte ; « M'a remboursé », « Tout le monde m'a remboursé », Annuler, Rouvrir ; toucher un achat, le dire remboursé par tous, vérifier que les autres dettes n'ont pas bougé, puis corriger son nom et son prix ; un virement au motif sans rapport n'est pas demandé ; « Virements » : les liens faits seuls sont justes, « Ce n'est pas ça », Annuler ; répondre aux questions :
   - les trois chiffres du haut collent à un calcul fait à la main ; un remboursement vu dans un Tricount et sur le compte compte une fois ;
   - « Ajouter ma part » : une seule dépense dans Mes Dépenses, au bon montant, ta part juste ; le bouton disparaît ensuite ;
   - noter exprès un remboursement en rentrée d'argent dans Mes Dépenses : « Compté deux fois » apparaît ; l'enlever le fait partir ;
@@ -250,7 +279,16 @@ Ajoute ici, à chaque release, les vérifications à la main des nouveautés (ch
   - couper le Wi-Fi juste après le clic, le remettre, réessayer : une seule ligne ;
   - un partage inégal (6 € et 3 €) : les parts sont justes dans l'appli ;
   - une dépense qui revient chaque mois, payée et pas notée : elle est dans « À noter dans Tricount » ; **Ignorer** la retire jusqu'au mois suivant ;
+  - plusieurs mois oubliés du même abonnement : un par mois, avec le bon mois dans le nom si la dernière ligne le portait ; en noter un laisse les autres ;
+  - **Pour qui** : un partage en parts (2 et 1) puis en montants (6 € et 3 €) : l'appli Tricount montre les mêmes montants ; un montant faux d'un centime ne part pas ; « Tout pour … » ;
+  - **Fermer** après l'ajout : la fiche (compte et Dépenses, PC et téléphone) dit « Dans « … » » ; **Annuler l'ajout** la retire ; le lendemain, elle renvoie à l'appli Tricount ;
   - la ligne ajoutée ne revient pas en carte à ajouter dans Mes Dépenses.
+- [ ] **Ajout automatique au Tricount** (éteint au départ ; vraie banque, sur le serveur) :
+  - noter un abonnement déjà noté le mois d'avant : la fenêtre « Ajoutée » propose **L'ajouter tout seul chaque mois** ; l'aperçu dit le bon tricount, le nom avec le mois suivant, le montant, le partage ; **Pas maintenant** n'allume rien ;
+  - l'allumer : rien n'est écrit tout de suite, « Ajouts automatiques » dit « 1 allumé » (PC et téléphone) ;
+  - au prélèvement suivant : une seule ligne dans l'appli Tricount, « Ajouté tout seul à … » dans Argent, une notification sur le téléphone si elles sont activées, qui ouvre Argent ;
+  - **Annuler** la retire et elle ne revient pas seule ; **Arrêter** : le mois d'après, elle est seulement proposée ;
+  - un prix qui change : rien d'écrit, « Le prix a changé » dans « À noter dans Tricount ».
 - [ ] **Anciennes copies de Cortex** (Cortex de la VM, vrai OneDrive) :
   - Santé montre « Anciennes copies de Cortex » et leur nombre ; **Ranger** : la ligne disparaît, `.trash/Copies internes de Cortex <date>/` les contient sur le serveur, et `_brain` du PC ne les a plus après la synchro suivante (corbeille de OneDrive) ;
   - la synchro des notes reste verte après, et une journée d'usage PC et serveur ensemble n'ajoute aucun `*.conflict*` ni `*-NOMDUPC*` dans `_brain` ; modifier une note sur le PC : son historique se lit des deux côtés.

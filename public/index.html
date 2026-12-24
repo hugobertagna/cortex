@@ -19,13 +19,16 @@
   <link rel="stylesheet" href="/css/docs.css">
   <link rel="stylesheet" href="/css/mails.css">
   <link rel="stylesheet" href="/css/assistant.css">
+  <link rel="stylesheet" href="/css/answer.css">
   <link rel="stylesheet" href="/css/prefs.css">
   <link rel="stylesheet" href="/css/spending.css">
+  <link rel="stylesheet" href="/css/direct.css">
   <link rel="stylesheet" href="/css/account.css">
   <link rel="stylesheet" href="/css/bank.css">
   <link rel="stylesheet" href="/css/groups.css">
   <link rel="stylesheet" href="/css/money.css">
   <link rel="stylesheet" href="/css/tricount.css">
+  <link rel="stylesheet" href="/css/subscriptions.css">
   <link rel="stylesheet" href="/css/home.css">
   <link rel="stylesheet" href="/spend-add.css">
   <link rel="stylesheet" href="/mail-view.css">
@@ -155,7 +158,7 @@
           <div id="acBar" class="ac-bar"><div id="acFilters" class="ac-filters"></div><div id="acRead" class="ac-read"></div></div>
           <div id="spSend" class="sorts-scroll" role="tabpanel" aria-labelledby="spTabSend"><div id="spSay" class="sorts-say"></div><div id="spList"></div></div>
           <div id="spLow" class="sp-many"><button type="button" class="c-b hidden" id="spMany"></button></div>
-          <!-- les factures qui reviennent, trouvées dans les mails (lib/expenses.js) -->
+          <!-- les abonnements de la banque (public/app/subscriptions.js) et les factures des mails (lib/expenses.js) -->
           <div id="dashExpBlock" class="sorts-scroll hidden" role="tabpanel" aria-labelledby="spTabAgain"><div id="dashExp"></div></div>
         </div>
         <div class="sorts-stage"><div id="spPile" class="sorts-pile"></div><div id="spSeen" class="sorts-pile hidden" tabindex="-1" role="group" aria-label="Opération choisie"></div><div id="spAgain" class="sorts-pile hidden"></div></div>
@@ -246,6 +249,7 @@
             <h1 id="prefsH-ai" tabindex="-1">Assistant</h1>
             <p class="prefs-lead">Il propose, c'est toi qui valides.</p>
             <div class="opt"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5c.9 5.4 4.1 8.6 9.5 9.5-5.4.9-8.6 4.1-9.5 9.500-.9-5.4-4.1-8.6-9.5-9.500 5.4-.9 8.6-4.1 9.5-9.500z"/></svg><div class="c-grow"><b>Son compte et ce qu'il peut faire</b><p>Compte Claude ou clé, web, ce qu'il apprend de tes mails et documents, ton profil, la recherche par le sens.</p></div><button type="button" class="c-b" id="prefsAi">Régler</button></div>
+            <section class="prefs-sec" id="prefsAssistantMoney" hidden></section>
             <section class="prefs-sec" id="prefsAutoSort" hidden></section>
             <section class="prefs-sec" id="prefsOcr" hidden></section>
           </section>
@@ -676,6 +680,7 @@
         </div>
         <div id="aiFlow" class="ai-flow">
           <div id="aiLog" class="ai-log" role="log" aria-live="polite" aria-label="Conversation"></div>
+          <div id="aiDirect" hidden></div>
           <div id="aiMore"></div>
           <div id="aiAll" class="ai-all hidden"></div>
           <div id="aiActions"></div>
@@ -957,6 +962,8 @@
         </div>
         <button class="icon-btn small" data-close title="Fermer (Échap)" aria-label="Fermer">✕</button></div>
       <div class="acc-body weekly-body">
+        <!-- le point argent : jamais dans la note (public/app/subscriptions.js) -->
+        <div id="weeklyMoney" class="rb-point" hidden></div>
         <div id="weeklyPreview" class="weekly-preview markdown"></div>
         <div id="weeklyCard" class="psugg weekly-card" hidden>
           <div class="psugg-head"><span>Note · rien n'est enregistré sans toi</span></div>
@@ -987,6 +994,7 @@
   <script type="module" src="/brain3d.js"></script>
   <script src="/safe-html.js"></script>
   <script src="/errors.js"></script>
+  <script src="/answer.js"></script>
   <script src="/live.js"></script>
   <script src="/icons.js"></script>
   <script src="/task-parse.js"></script>
@@ -1012,12 +1020,15 @@
   <script src="/spending-view.js"></script>
   <script src="/spend-account.js"></script>
   <script src="/pending-view.js"></script>
+  <script src="/direct.js"></script>
   <script src="/auto-sort.js"></script>
+  <script src="/assistant-money.js"></script>
   <script src="/spend-parse.js"></script>
   <script src="/spend-batch.js"></script>
   <script src="/profile-many.js"></script>
   <script src="/spend-add.js"></script>
   <script src="/tricount-add.js"></script>
+  <script src="/subscriptions-view.js"></script>
   <script src="/money-plan.js"></script>
   <script src="/money-sets.js"></script>
   <script src="/money-view.js"></script>
@@ -1065,6 +1076,7 @@
   <script src="/app/screens.js"></script>
   <script src="/app/spending.js"></script>
   <script src="/app/account.js"></script>
+  <script src="/app/subscriptions.js"></script>
   <script src="/app/tricount.js"></script>
   <script src="/app/bank.js"></script>
   <script src="/app/bank-cards.js"></script>
