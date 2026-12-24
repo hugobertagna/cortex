@@ -57,6 +57,16 @@ ok('une autre heure : une autre empreinte', A.mark(card) !== A.mark({ ...card, s
 const t0 = Date.now(); read('je valide '.repeat(20000)); A.refuses('non '.repeat(20000)); ok('un long texte ne bloque rien', Date.now() - t0 < 500);
 console.log(`${n - bad}/${n}`);
 if (bad) process.exitCode = 1;
+// ---------- cards made in the same millisecond keep their order, and the newest ones are kept ----------
+{
+  const { Actions } = require(repo + '/lib/actions');
+  const real = Date.now; Date.now = () => 1000;
+  try {
+    const l = new Actions();
+    for (let i = 1; i <= 12; i++) l.propose('c', { type: 'note', title: `Note ${i}`, body: 'x' });
+    assert.deepStrictEqual(l.list('c').map((a) => a.title), Array.from({ length: 10 }, (_, i) => `Note ${12 - i}`), 'la plus récente d\'abord, les deux premières parties');
+  } finally { Date.now = real; }
+}
 // ---------- what both engines are told: a yes is enough, he never has to add it himself ----------
 {
   const assist = require(repo + '/lib/assist'); const { RULES_FR } = require(repo + '/lib/direct-run'); const D2 = require(repo + '/lib/direct');
