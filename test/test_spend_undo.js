@@ -183,8 +183,82 @@ async function fromTricount() {
   t.stop();
 }
 
+// la réponse s'est perdue, puis la dépense est retrouvée : c'est bien ce clic qui l'a écrite, donc « Annuler » est là.
+// Trouvée là sans qu'on sache qui l'a écrite : jamais
+async function afterACut() {
+  const mail = mailItem({ uid: 1, messageId: '<u1@x>', to: [{ address: 'moi@x.fr' }], from: { name: 'Velta', address: 'facture@velta.fr' }, subject: 'Votre facture Velta', date: new Date(Date.now() - 2 * 864e5), text: 'Merci pour votre achat.\nTotal payé : 12,00 €' }, { account: 'moi', accountName: 'Moi' });
+  const t = await setup({ ops: ['a', 'b', 'c', 'd', 'e'].map((ref, i) => op('ORLINE', 7 + i, day(1 + i), { ref })) });
+  const f = (ref) => ({ desc: 'Orline ' + ref, category: 'Loisirs' });
+  const send = async (ref, more) => t.undo.keep('bank', ref, await t.box.send(ref, { ...f(ref), ...more }));
+  const n = () => t.db.expenses.length;
+  await t.box.list();
+  // entre Cortex et Mes Dépenses : écrite, réponse perdue, retrouvée par le second appel du même clic
+  t.db.fail = 'lost';
+  const a = await send('a');
+  assert.deepStrictEqual([a.already, Boolean(a.undo), n()], [true, true, 1]);
+  await t.undo.undo(a.undo);
+  assert.strictEqual(n(), 0);
+  // deux appels sans réponse, puis un nouveau clic
+  t.db.fail = 'lost';
+  const real = t.client.call.bind(t.client);
+  let cut = 0;
+  t.client.call = async (m, p, b) => { const r = await real(m, p, b).catch((e) => { throw e; }); if (p === '/api/bank' && b.action === 'add' && cut-- > 0) throw Object.assign(new Error('coupé'), { status: 502 }); return r; };
+  t.db.fail = null; cut = 2;
+  await assert.rejects(t.box.send('b', f('b')), (e) => e.unsure === true);
+  const b = await send('b');
+  assert.deepStrictEqual([b.already, Boolean(b.undo), n()], [true, true, 1]);
+  // entre l'écran et Cortex : le second appui rend le même « Annuler », un seul pour la dépense
+  const twice = await send('b');
+  assert.deepStrictEqual([twice.already, twice.undo, n()], [true, b.undo, 1]);
+  assert.strictEqual(t.undo.tokenOf('bank', 'b'), b.undo);
+  await t.undo.undo(twice.undo);
+  assert.deepStrictEqual([n(), t.undo.tokenOf('bank', 'b')], [0, null]);
+  // déjà là avant ce clic (un autre Cortex) : rien à annuler d'ici
+  t.db.expenses.push({ id: 'autre', desc: 'Orline c', note: '', amount: 9, category: 'Loisirs', date: day(3), myShare: null, sharedWith: '', eventId: null });
+  t.db.refs.c = 'autre';
+  t.spending.cache = null;
+  cut = 1;
+  const c = await send('c');
+  assert.deepStrictEqual([c.already, c.undo], [true, undefined], 'elle y était avant');
+  // Cortex redémarré entre les deux clics : plus de preuve, pas d'« Annuler »
+  cut = 2;
+  await assert.rejects(t.box.send('d', f('d')), (e) => e.unsure === true);
+  t.box.tried.clear();
+  assert.strictEqual((await send('d')).undo, undefined);
+  // arrivée au premier essai, puis la carte dit autre chose : ce n'est plus ce qu'il voit, pas d'« Annuler »
+  cut = 2;
+  await assert.rejects(t.box.send('e', f('e')), (e) => e.unsure === true);
+  assert.strictEqual((await send('e', { desc: 'Autre nom' })).undo, undefined);
+  t.stop();
+
+  // un mail, puis une ligne de Tricount : arrivée après coup, retrouvée par sa référence au nouvel essai
+  const { HOLD_MS } = require(repo + '/lib/spending');
+  const m = await setup({ mails: [mail] });
+  const card = (await m.spending.list()).cards[0];
+  const fields = { desc: 'Velta', amount: '12', date: card.date, category: 'Loisirs' };
+  m.db.fail = 'late';
+  await assert.rejects(m.spending.send(card.key, fields), (e) => e.unsure === true);
+  m.db.arrive();
+  m.clock.t += HOLD_MS + 1;
+  const r = m.undo.keep('mail', card.key, await m.spending.send(card.key, fields));
+  assert.deepStrictEqual([r.already, Boolean(r.undo), m.db.expenses.length], [true, true, 1]);
+  await m.undo.undo(r.undo);
+  assert.deepStrictEqual([m.db.expenses.length, (await m.spending.list({ fresh: true })).cards.length], [0, 1]);
+  const id = 'a'.repeat(32);
+  m.db.fail = 'late';
+  await assert.rejects(m.spending.add(id, fields), (e) => e.unsure === true);
+  m.db.arrive();
+  m.clock.t += HOLD_MS + 1;
+  const typed = await m.spending.add(id, fields);
+  assert.deepStrictEqual([typed.already, typed.mine], [true, true]);
+  const later = await m.spending.add(id, fields);
+  assert.deepStrictEqual([later.already, later.mine], [true, undefined], 'un second appui rend l\'« Annuler » déjà donné, jamais un nouveau');
+  m.stop();
+}
+
 (async () => {
   await fromTheBank();
+  await afterACut();
   await withMoneyBack();
   await fromAMail();
   await fromTricount();

@@ -683,6 +683,21 @@ const hint = (o) => (o.ref === 'lina' ? { id: 'g1', name: 'Gîte du printemps', 
       assert.deepStrictEqual([app.db.expenses.length, await now()], [k + 1, null], 'réessayer n\'envoie pas une autre dépense');
       if (await m.isVisible('#spPile [data-pile-on]')) await m.tap('#spPile [data-pile-on]'); // l'un de ces appuis a pu être le sien
       await until(m, () => document.querySelector('#pendBox').hidden);
+      // « Annuler » est là aussi quand la réponse s'est perdue
+      await m.route('**/api/bank-cards/send', lose, { times: 1 });
+      await m.locator('#acList [data-k="b:k2"]').tap();
+      await until(m, () => document.querySelector('#spPile .sp-card')?.dataset.sp === 'k2');
+      await m.waitForTimeout(750);
+      await m.locator(MAIN).tap();
+      await until(m, () => /Kerbo : ajoutée/.test(document.querySelector('#spPile .c-card').textContent) || /Ajoutée/.test(document.querySelector('#dadded').textContent));
+      assert.strictEqual(app.db.expenses.length, k + 2);
+      await snap(m, '7b-perdue-annuler');
+      await m.tap(await m.isVisible('#dadded .added-undo') ? '#dadded .added-undo' : '#spPile [data-undo]');
+      await until(m, () => document.querySelector('#spPile .sp-card')?.dataset.sp === 'k2' || document.querySelector('#acList [data-k="b:k2"]')?.dataset.state === 'new');
+      assert.strictEqual(app.db.expenses.length, k + 1, 'retirée de Mes Dépenses');
+      await snap(m, '7c-annulee');
+      if (await m.isVisible('#pendBox')) await m.goBack();
+      await until(m, () => document.querySelector('#pendBox').hidden);
       // la même chose depuis « Ajouter » d'une ligne
       await m.route('**/api/bank-cards/send', lose, { times: 1 });
       await at2('orline').tap();

@@ -416,8 +416,15 @@
       const of = fromOf(it);
       const state = of === 'bank' ? d.rows?.find((r) => r.ref === key)?.state : !d.cards ? null : d.ignored?.some((x) => x.key === key) ? 'ignored' : of === 'mail' && src.bank ? 'away' : 'there';
       const text = { there: tried === 'same' ? 'déjà dans Mes Dépenses' : income ? 'notée' : 'ajoutée', ignored: 'ignorée', away: 'elle n\'attend plus de réponse' }[state];
-      return text ? `${it.name} : ${text}` : null;
+      if (!text) return null;
+      return { said: `${it.name} : ${text}`, undo: tried === 'main' && state === 'there' ? takeBack(it, { from: of, key }) : null };
     }
+    // « Annuler » d'un ajout ; which : son jeton, ou la carte quand la réponse s'est perdue
+    const takeBack = (it, which) => async () => {
+      await tell(() => h.post('/api/spending/undo', which));
+      h.onDone?.(it, null);
+      h.reload?.();
+    };
     async function main(it, { el, button }) {
       tried = 'main';
       if (it.change?.whole) {
@@ -444,11 +451,9 @@
         const r = await h.post(base(it) + 'send', f);
         said.forget(it.card.key);
         const photo = r.photo && r.photo !== 'ok' ? `, sans la photo du reçu (${r.photo})` : '';
-        return done(it, r.already ? 'elle était déjà dans Mes Dépenses, rien n\'est parti deux fois' : it.card.income ? 'notée' : `ajoutée${photo}`, r.already ? 'Déjà là' : it.card.income ? 'Notée' : 'Ajoutée', r.undo ? async () => {
-          await tell(() => h.post('/api/spending/undo', { undo: r.undo }));
-          h.onDone?.(it, null);
-          h.reload?.();
-        } : null, { state: 'there', category: f.category, share: r.expense?.myShare ?? null });
+        const there = r.already && !r.undo; // avec « Annuler » : c'est ce clic qui l'a ajoutée, sa réponse s'était perdue
+        const word = it.card.income ? 'notée' : 'ajoutée';
+        return done(it, there ? 'elle était déjà dans Mes Dépenses, rien n\'est parti deux fois' : r.already ? `${word}, une seule fois` : `${word}${photo}`, there ? 'Déjà là' : it.card.income ? 'Notée' : 'Ajoutée', r.undo ? takeBack(it, { undo: r.undo }) : null, { state: 'there', category: f.category, share: r.expense?.myShare ?? null });
       } catch (e) {
         const got = e.data?.received; // une rentrée déjà notée : la question est dans la zone « déjà remboursé »
         const like = got ? null : e.data?.maybe;
