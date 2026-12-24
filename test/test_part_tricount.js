@@ -17,6 +17,8 @@ const { Spending } = require(repo + '/lib/spending');
 const { Money } = require(repo + '/lib/money');
 const { TricountCards } = require(repo + '/lib/tricount-cards');
 const { BankBox } = require(repo + '/lib/bank-box');
+const { SpendLots } = require(repo + '/lib/spend-lots');
+const { SpendBatch } = require(repo + '/lib/spend-batch');
 const { readable, nameOf } = require(repo + '/lib/bank-cards');
 const { shopKey } = require(repo + '/lib/subscriptions');
 const View = require(repo + '/public/spending-view.js');
@@ -48,7 +50,7 @@ async function world({ ops, entries = [], expenses = [], refunds = true, written
   box.joinGroup = (id, o) => G.accept(id, o);
   const read = () => { G.soon = null; return box.list({ fresh: true, all: true }); };
   const card = async (ref) => { const l = await read(); return [...l.cards, ...l.likely, ...l.income].find((c) => c.key === ref); };
-  return { app, box, G, cards, spending, money: new Money({ client, spending, now }), read, card, lists, close: () => app.server.close() };
+  return { app, box, G, cards, spending, dir, now, money: new Money({ client, spending, now }), read, card, lists, close: () => app.server.close() };
 }
 const half = (v) => ({ moi: v / 2, u0: v / 2 });
 const html = (c) => View.cardHtml(c, { categories: (c.allowed || []).map((name) => ({ name })), events: [], spent: {}, readAt: 1 }).replace(/&#39;/g, '\'');
@@ -86,6 +88,40 @@ async function written() {
   // « en entier » : rien n'est relié ; « ma part » : relié, et l'autre paiement n'est plus demandé
   await w.box.send('y', { desc: 'Repas', category: 'Loisirs', shared: true, myShare: '11', sharedWith: 'La coloc', hint: c.hint.id });
   eq([w.G.state.ties.yes, (await w.card('x')).hint ?? null], [{ 'b:y': ['t:T1:a'] }, null]);
+  w.close();
+}
+
+// ---------- les lots (lib/spend-lots.js) : une part proposée n'est jamais cochée d'avance, ni envoyée au prix entier ----------
+async function lots() {
+  const ops = [op('film', 'PRLV SEPA CINEBOX', -14.6, '2026-12-05'), op('x', 'ACHAT CB ALPHA', -22, '2026-12-10'), op('y', 'ACHAT CB BETA', -22, '2026-12-17'), op('p', 'ACHAT CB GAMMA', -9, '2026-12-06'), op('q', 'ACHAT CB DELTA', -31, '2026-12-08')];
+  const entries = [line('a', 'Cinebox', 14.6, '2026-12-05', half(14.6)), line('b', 'Repas du midi', 22, '2026-12-13', half(22))];
+  const w = await world({ ops, entries });
+  w.app.db.shops = ['Cinebox', 'Alpha', 'Beta', 'Gamma', 'Delta'].map((name) => ({ word: name.toLowerCase(), name, category: 'Loisirs' }));
+  w.spending.rescan();
+  const L = new SpendLots({ dir: w.dir, spending: w.spending, tricountCards: w.cards, bankBox: w.box, now: w.now });
+  const batch = new SpendBatch({ dir: w.dir, spending: w.spending, tricountCards: w.cards, bankBox: w.box, gapMs: 1 });
+  const view = async () => { w.G.soon = null; const v = await L.view({ fresh: true }); assert.ifError(v.error); return v; };
+  const lot = (v, id) => (v.lots.find((l) => l.id === id)?.items || []).map((i) => i.key).sort();
+  let v = await view();
+  eq([(await w.card('film')).hint.sure, (await w.card('x')).hint?.sure, (await w.card('y')).hint?.sure], [true, false, false]);
+  eq(lot(v, 'add').filter((k) => k[0] === 'b'), ['b:p', 'b:q'], 'ni la part sûre, ni la part à confirmer');
+  eq(lot(v, 'known').concat(lot(v, 'link')), []);
+  // cochée à la main, ou avant que la part soit connue : le serveur la laisse, et le dit
+  const items = ['film', 'x', 'p'].map((key) => { const o = ops.find((z) => z.ref === key); return { key, from: 'bank', name: key, was: { amount: -o.amount, date: o.paidOn }, twins: [], fields: { desc: key, amount: String(-o.amount), date: o.paidOn, category: 'Loisirs', shared: false } }; });
+  batch.start({ id: 'lot-aaaaaaaaaaaaaaaaaaaa', items, count: 3, cents: 4560 });
+  await batch.done;
+  eq(batch.status().items.map((i) => i.status), ['left', 'left', 'sent']);
+  assert.match(batch.status().items[1].why, /partage/);
+  eq(w.app.db.expenses.map((e) => e.amount), [9]);
+  // le paiement et sa ligne de Tricount : un seul achat, compté à ma part
+  v = await view();
+  eq(lot(v, 'twice'), ['b:film']);
+  await L.apply({ id: 'lot-bbbbbbbbbbbbbbbbbbbb', lot: 'twice', items: [{ key: 'b:film' }] });
+  await w.cards.send('T1:a', { desc: 'Cinebox', amount: '14.6', date: '2026-12-05', category: 'Loisirs', shared: true, myShare: '7.3', sharedWith: 'La coloc' });
+  v = await view();
+  eq(w.app.db.expenses.map((e) => [e.amount, e.myShare]).pop(), [14.6, 7.3]);
+  assert(!lot(v, 'add').includes('b:film'));
+  eq(w.app.db.expenses.length, 2);
   w.close();
 }
 
@@ -264,7 +300,7 @@ const ymd = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.
 
 (async () => {
   const only = process.env.ONLY;
-  for (const f of [bought, written, same, friend, rest, screen]) if (!only || only === f.name) await f();
+  for (const f of [bought, written, lots, same, friend, rest, screen]) if (!only || only === f.name) await f();
   console.log('ma part sans groupe : Tricount, question, prix entier corrigé, ami qui rend OK');
   process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });

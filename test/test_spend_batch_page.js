@@ -57,7 +57,7 @@ const eur = (c) => (c / 100).toLocaleString('fr-FR', { style: 'currency', curren
     Object.assign(srv.spending.state, { mails: {}, manual: {}, refused: {} });
     Object.assign(srv.tricountCards, { marks: {} });
     app.db.expenses = expenses; app.db.fail = null; app.db.seen = [];
-    b.gapMs = 5;
+    Object.assign(b, { gapMs: 5, delayMs: 0 }); // l'attente avant le départ : test_spend_lots_page
     srv.spending.rescan();
     await srv.spending.list({ fresh: true });
   };
@@ -81,9 +81,10 @@ const eur = (c) => (c / 100).toLocaleString('fr-FR', { style: 'currency', curren
   const enter = async (m) => {
     if (m.phone) { if (await m.isHidden('#pendBox')) await m.click('[data-pend]'); } else {
       // la page qui démarre remet l'accueil à la fin (boot.js) : l'écran est redemandé jusqu'à ce qu'il y soit
-      await m.waitForFunction(async () => { if (document.querySelector('#spendView').classList.contains('hidden')) await goScreen('spend'); return !document.querySelector('#spMany').classList.contains('hidden') && !document.querySelector('#spendView').classList.contains('hidden'); }, null, { polling: 150 });
+      await m.waitForFunction(async () => { if (document.querySelector('#spendView').classList.contains('hidden')) await goScreen('spend'); return document.querySelector('#spMany:not(.hidden), #spLots [data-sl="add"]') && !document.querySelector('#spendView').classList.contains('hidden'); }, null, { polling: 150 });
     }
-    await m.click(m.phone ? '#pendMany' : '#spMany');
+    // le lot « À ajouter », ou le bouton du bas quand il n'y en a pas
+    await m.locator(m.phone ? '#pendMany:visible, #pendLots [data-sl="add"]' : '#spMany:visible, #spLots [data-sl="add"]').first().click();
     await m.waitForSelector('.sb-row, .sb .c-void');
   };
   const main = (m) => m.innerText('[data-sb-send]');
@@ -217,7 +218,7 @@ const eur = (c) => (c / 100).toLocaleString('fr-FR', { style: 'currency', curren
     }
     await pc.locator('[data-sb-all]').click(); await pc.locator('[data-sb-all]').click();
     assert.strictEqual(await row(pc, 'Lunor').locator('.c-ck').isChecked(), false, '« Tout cocher » ne reprend pas l\'incertaine');
-    assert.strictEqual((await pc.innerText('.sb')).split('1 incertaine').length, 2, 'le bilan est dit une fois');
+    assert.strictEqual((await pc.innerText('#spBatchIn')).split('1 incertaine').length, 2, 'le bilan est dit une fois');
     await snap(tel, 'lot-telephone-bilan-coupure');
     app.db.arrive();
 

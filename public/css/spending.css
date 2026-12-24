@@ -66,7 +66,6 @@
 .bk-got { display: grid; gap: 8px; font-size: 14px; } .bk-got > .c-b.text { justify-self: start; margin-left: -14px; } .bk-got:has([data-got-sum]) { padding: 14px 16px; border-radius: var(--r-card); background: var(--st-well); }
 .bk-in { display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; } .bk-in.off { color: var(--fg2); cursor: default; } .bk-typed { display: grid; gap: 4px; color: var(--fg2); font-size: 13px; } .bk-typed .c-in { max-width: 160px; } .bk-sum:empty { display: none; } .bk-got .bk-acts .c-b { min-height: 34px; } .bk-got .bk-acts .c-b:not(.text) { background: var(--st-tile); }
 .bk-there { display: flex; align-items: center; gap: 8px; margin: 0; padding: 8px 18px; color: var(--fg2); font-size: 13.5px; } .bk-there .i { width: 16px; height: 16px; color: var(--ok); }
-.bk-link { margin: 0; padding: 0 18px 8px 42px; color: var(--fg2); font-size: 13px; } .bk-link p { margin: 0 0 8px; }
 
 /* la carte d'« À valider » (public/pending-view.js) */
 .pv-card p { margin: 0; } .pv-acts.wait > :not(.c-grow, [data-main], [data-pv-stop]) { display: none; } .pv-acts.wait [data-main]:disabled { background: var(--st-well); color: var(--fg); transition: none; } .pv-edit { display: grid; gap: 10px; } .pv-card .c-quote { max-height: 38vh; overflow: auto; } .pv-known { cursor: pointer; } .pv-known .c-ck { align-self: center; }
@@ -77,7 +76,7 @@
 /* « Envoyer plusieurs » (public/spend-batch.js) : la liste à cocher, une ligne par dépense */
 .sp-many { flex: none; padding: 10px 14px; border-top: 1px solid var(--st-line); } .sp-many:has(> .hidden) { display: none; } .sp-many .c-b { width: 100%; }
 .sorts-many { margin: 4px 14px 10px; width: calc(100% - 28px); } .sb-view { display: none; }
-.sorts.batching > :not(.sb-view) { display: none; } .sorts.batching > .sb-view { display: flex; flex-direction: column; grid-column: 1 / -1; grid-row: 1 / -1; min-height: 0; overflow: hidden; }
+.sorts.batching > *, .sorts.lotting > * { display: none; } .sorts.batching > .sb-view:not(.sl-view), .sorts.lotting > .sl-view { display: flex; flex-direction: column; grid-column: 1 / -1; grid-row: 1 / -1; min-height: 0; overflow: hidden; }
 .sb-view .c-th { flex: none; } .sb-scroll { flex: 1; min-height: 0; overflow: auto; } .sb-scroll > div { width: min(760px, 100%); min-height: 100%; margin: 0 auto; padding: 0 16px; }
 .sb { display: flex; flex-direction: column; overflow-wrap: anywhere; } .sb-top { display: grid; gap: 8px; justify-items: start; } .sb-top > :is(.sb-report, .c-void, .sb-undo) { justify-self: stretch; }
 .sb-report ul { margin: 6px 0; padding-left: 18px; } .sb-report p { margin: 6px 0; } .sb-report .c-b { background: var(--st-tile); margin-top: 4px; } .sb-aside, .sb-note { margin: 0; color: var(--fg2); font-size: 13.5px; }
@@ -91,6 +90,14 @@
 .sb-edit .c-row { display: flex; flex-wrap: wrap; gap: 8px; } .sb-edit label[hidden] { display: none; }
 .sb-foot { position: sticky; bottom: 0; z-index: 2; margin-top: auto; padding: 10px 0 14px; background: var(--st-tile); border-top: 1px solid var(--st-line); display: grid; gap: 8px; } .sb-foot[hidden] { display: none; }
 .sb-acts { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; } .sb-acts .c-b { min-height: 42px; } .sb-acts .main, .sb-prog { font-variant-numeric: tabular-nums; text-align: center; } .sb-prog { justify-self: start; font-size: 16px; } .sb :is(.sb-prog, .c-b)[hidden] { display: none; }
+/* « À ranger d'un coup » (public/spend-lots.js) : les lots, puis les lignes d'un lot ouvert */
+.sl { display: grid; gap: 6px; padding: 0 14px 10px; } .sl.hidden, .sl[hidden], .sl:empty { display: none; } .sl-list { overflow: hidden; border-radius: var(--r-card); background: var(--st-well); }
+.sl-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 7px 10px 7px 14px; border: 0; background: none; color: var(--fg); font: inherit; text-align: left; cursor: pointer; } .sl-row + .sl-row { border-top: 1px solid var(--st-line); } .sl-row:hover { background: var(--sel); } .sl-row:focus-visible { outline-offset: -3px; }
+.sl-row b { display: block; font-size: 14.5px; line-height: 20px; font-weight: 650; } .sl-row small { display: block; color: var(--fg2); font-size: 13px; line-height: 18px; } .sl-row > .i { flex: none; width: 16px; height: 16px; color: var(--fg2); }
+.sl-note { margin: 0; padding: 0 4px; color: var(--fg2); font-size: 13px; } .sl-trace { justify-self: start; min-height: 32px; margin-left: -10px; }
+.sl-said, .sl-run { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 6px 8px 6px 14px; border-radius: var(--r-card); background: var(--st-well); font-size: 14px; font-variant-numeric: tabular-nums; } .sl-run .c-b:not(.text) { background: var(--st-tile); }
+.sl-in ul { list-style: none; margin: 0; padding: 0; } .sl-in > .sb-aside, .sl-in > .sl-run { margin: 4px 0 6px; } .sl-in > .sl-note { padding: 14px 0; } .sl-item { border-top: 1px solid var(--st-line); }
+.sl-line { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 9px 6px; } label.sl-line { cursor: pointer; } label.sl-line:hover { background: var(--hover); } .sl-line > .c-ck { flex: none; } .sl-line .sp-amt { flex: none; } .sl-pair .c-row { padding: 0 6px 12px; }
 /* « Retirer plusieurs » (public/profile-many.js) : la ligne qui part et celle qui reste */
 .pm-row { border-top: 1px solid var(--st-line); } .pm-row label { display: grid; grid-template-columns: 44px minmax(0, 1fr); padding: 12px 6px 12px 0; cursor: pointer; } .pm-row label:hover { background: var(--hover); } .pm-row .c-ck { justify-self: center; margin-top: 2px; }
 .pm-pair { display: grid; gap: 4px; font-size: 14.5px; } .pm-pair small { color: var(--fg2); font-size: 13px; } .pm-l { display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: 4px; align-items: baseline; }
