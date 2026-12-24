@@ -53,6 +53,14 @@ const skip = (why) => {
     await p.clock.runFor(6200);
     assert.deepStrictEqual(await sent(), ['a1']);
 
+    // un double clic : compté une fois, pas annulé par son second clic
+    await show([card('a1b')]);
+    await p.dblclick('#aiActions [data-main]');
+    assert.ok(await p.isVisible('#aiActions [data-pv-stop]'), 'le compte continue');
+    await p.clock.runFor(6200);
+    assert.deepStrictEqual(await sent(), ['a1', 'a1b']);
+    await p.evaluate(() => window.__sent.pop());
+
     // une nouvelle conversation pendant le compte à rebours : rien ne part
     await show([card('a2')]);
     await p.click('#aiActions [data-main]');

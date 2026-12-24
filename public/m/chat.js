@@ -319,11 +319,12 @@ function cardHtml(a, edit = false) {
   const ignore = '<button data-act="dismiss" class="no">Ignorer</button>';
   const modify = edit ? '' : '<button data-act="edit">Modifier</button>';
   const blocked = a.blocked ? `<div class="warn">${esc(a.blocked)}</div>` : '';
+  const single = a.once ? `<div class="warn">${esc(a.once)}</div>` : ''; // « tous les mardis » : écrit une fois
   if (a.type === 'event') {
     const [first, ...others] = a.targets || [];
     const add = (t, cls) => `<button data-act="cal" data-acct="${esc(t.id)}" data-cal="${esc(t.calendarId || '')}" class="${cls}">Ajouter à ${esc(t.label)}</button>`;
     const web = (cls) => `<a href="${esc(a.google)}" class="${cls}" target="_blank" rel="noopener">Ouvrir Google Agenda sur le web</a>`;
-    return `${open}<div class="k">Agenda, ${esc(a.allDay ? `${dayLong(a.start)}, toute la journée` : when(a.start))}</div><b>${esc(a.title)}</b>${a.place ? `, ${esc(a.place)}` : ''}
+    return `${open}<div class="k">Agenda, ${esc(a.allDay ? `${dayLong(a.start)}, toute la journée` : when(a.start))}</div><b>${esc(a.title)}</b>${a.place ? `, ${esc(a.place)}` : ''}${single}
       ${rowOf(first ? add(first, 'go') : web('go'), others.map((t) => add(t, '')).join('') + (first ? web('') : '') + '<button data-act="ics">Fichier .ics</button>')}`;
   }
   if (a.type === 'event_update' || a.type === 'event_delete') {
@@ -356,7 +357,7 @@ function cardHtml(a, edit = false) {
     return `${open}${edit ? field('body', 'Texte', a.body) : `<b>${esc(a.title)}</b><div class="k">Ajouter à la fin de cette note</div><div class="note-text">${esc(a.body)}</div>`}
       ${rowOf('<button data-act="note" class="go">Ajouter</button>', `${modify}<button data-act="copy-note">Copier</button>`)}`;
   }
-  if (a.type === 'task') return `${open}<div class="k">Tâche${a.due ? `, pour ${esc(dayLong(a.due + 'T12:00:00'))}` : ''}</div><b>${esc(a.text)}</b>${rowOf('<button data-act="task" class="go">Ajouter</button>')}`;
+  if (a.type === 'task') return `${open}<div class="k">Tâche${a.due ? `, pour ${esc(dayLong(a.due + 'T12:00:00'))}` : ''}</div><b>${esc(a.text)}</b>${single}${rowOf('<button data-act="task" class="go">Ajouter</button>')}`;
   if (a.type === 'mail_tidy') {
     return `${open}<div class="k">${TIDY[a.op]}, ${a.items.length} mail${a.items.length > 1 ? 's' : ''}</div>
       <div class="list">${a.items.slice(0, 30).map((it) => `<div><b>${esc(String(it.from || '').replace(/<[^>]*>/, '').trim())}</b> ${esc(it.subject)}</div>`).join('')}${a.items.length > 30 ? `<div>… et ${a.items.length - 30} autres</div>` : ''}</div>${blocked}
@@ -398,6 +399,7 @@ const directBox = Object.assign(document.createElement('div'), { id: 'direct', c
 const direct = window.CortexDirect.mount(directBox, {
   post, say: (e) => said(e).message, open: (id) => openNoteView(id),
   answer: () => (state.busy ? null : [...log.querySelectorAll('.bot .body')].pop()?.textContent ?? null),
+  reader: () => { const p = '/api/actions?chat=' + encodeURIComponent(state.chatId); return () => getJson(p); },
   async send(text) { const chat = state.chatId; while (state.busy) await new Promise((r) => setTimeout(r, 60)); if (state.chatId === chat) send(text, { said: true }); },
 });
 // un mail parti seul (« envoie-le ») : la ligne que la conversation garde (lib/direct-run.js)
@@ -407,9 +409,11 @@ function placeDirect() { const last = [...log.children].filter((x) => x.matches(
 function renderActions() {
   // une carte en train de compter avant l'envoi, ou modifiée au doigt, reste en place
   const counting = new Map([...log.querySelectorAll('.card:is([data-sending], [data-edit])')].map((c) => [c.dataset.aid, c]));
+  const leaving = [...log.querySelectorAll('[data-act=cancel-auto]')].map((b) => b.closest('.card').dataset.aid);
   log.querySelectorAll('.card').forEach((c) => { if (!counting.has(c.dataset.aid) || !state.actions.some((a) => a.id === c.dataset.aid)) c.remove(); });
   log.insertAdjacentHTML('beforeend', allBarHtml());
   for (const a of state.actions) if (!counting.has(a.id)) log.insertAdjacentHTML('beforeend', cardHtml(a));
+  for (const id of leaving) if (state.actions.some((a) => a.id === id && !a.autoAt)) window.CortexPile.hold(cardOf(id)?.querySelector('[data-act=send]')); // « Envoyer » à la place d'« Annuler l'envoi »
   // revenu de la connexion : une carte modifiée l'est encore
   for (const a of state.actions) {
     if (!cardsBack[a.id]) continue;
@@ -423,7 +427,9 @@ function renderActions() {
 function sendCard(card, a, b) {
   const lock = (on) => { for (const x of card.querySelectorAll('[data-f]')) x.readOnly = on; };
   const reset = () => { clearInterval(card._tick); delete card.dataset.sending; lock(false); b.textContent = 'Envoyer'; b.classList.remove('wait'); };
-  if (card.dataset.sending) return reset();
+  // le second appui d'un double appui tombe sur ce même bouton : il ne compte pas (public/pile.js)
+  window.CortexPile.hold(b);
+  if (card.dataset.sending) { reset(); toast('Envoi annulé : le mail attend sur la carte.', 4000); return; }
   let left = SEND_DELAY;
   card.dataset.sending = '1';
   b.classList.add('wait');

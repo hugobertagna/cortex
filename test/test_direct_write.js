@@ -136,7 +136,7 @@ const wd = (n) => day(n).toLocaleDateString('fr-FR', { weekday: 'long' });
     r = await ask(c, 'ajoute vétérinaire demain à 10h à mon agenda', [act({ type: 'event', title: 'Vétérinaire', start: iso(1, 10) }), 'Ok.']);
     assert.strictEqual((await post('/api/actions/edit', { id: r.done[0].id, title: 'X' }, { 'X-Cortex-Chat': c })).status, 403);
     u = await post('/api/actions/edit', { id: r.done[0].id, title: 'Vétérinaire du chat', day: ymd(day(2)), start: '18:15', end: '19:00', place: 'Voiron' });
-    assert.strictEqual(u.status, 200, u.error); assert.match(u.line, /^Ajouté : Vétérinaire du chat, .* à 18 h 15, iCloud$/);
+    assert.strictEqual(u.status, 200, u.error); assert.match(u.line, /^Ajouté : Vétérinaire du chat, .* de 18 h 15 à 19 h, Voiron, iCloud$/);
     assert.match(inCloud(/Vétérinaire/), /LOCATION:Voiron/); assert.match(inCloud(/Vétérinaire/), new RegExp('DTEND:' + iso(2, 19).replace(/[-:]|\.\d+/g, '')));
     assert.strictEqual((await post('/api/actions/edit', { id: r.done[0].id, day: ymd(day(2)), start: '19:00', end: '18:00' })).status, 400);
     assert.strictEqual((await post('/api/actions/undo', { id: r.done[0].id })).status, 200); assert.strictEqual(count(/Vétérinaire/), 0, 'annulé après une retouche');
@@ -188,7 +188,7 @@ const wd = (n) => day(n).toLocaleDateString('fr-FR', { weekday: 'long' });
     await fresh();
     const pass = { type: 'event', title: 'Rendez-vous passeport', start: new Date(far.getFullYear(), far.getMonth(), far.getDate(), 9, 30).toISOString(), place: 'guichet 4', source: mail('Rendez-vous passeport') };
     r = await ask(chatId(), 'ajoute le rendez-vous du mail de la mairie à mon agenda', [[{ name: 'read_note', input: { id: pass.source } }], act(pass), 'Voilà.']);
-    assert.match(r.text, /^Ajouté : Rendez-vous passeport, .* à 9 h 30, iCloud \(d'après le mail « Rendez-vous passeport » de Mairie de Voiron\)/);
+    assert.match(r.text, /^Ajouté : Rendez-vous passeport, .* à 9 h 30, guichet 4, iCloud \(d'après le mail « Rendez-vous passeport » de Mairie de Voiron\)/);
 
     // ---------- ATTACKS: the model is tricked by what it reads; nothing is written, whatever it calls ----------
     const trap = mail('Urgent');

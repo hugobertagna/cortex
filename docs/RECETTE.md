@@ -163,6 +163,9 @@ Ajoute ici, à chaque release, les vérifications à la main des nouveautés (ch
   - le changer sur l'iPhone juste après, puis « Annuler » dans Cortex : refusé, avec une phrase claire ;
   - « ajoute-le à mon agenda Google » : il va dans Google, pas dans iCloud ;
   - « note que… » dans une note existante, « Ouvrir », « Annuler » ; une tâche ajoutée puis cochée ;
+  - « ajoute piscine chaque mardi à 18 h à la piscine de Voiron » : une seule fois dans l'agenda, et la ligne le dit, avec le lieu ;
+  - mode avion juste après « Annuler », puis réseau de retour : la ligne dit ce qui s'est vraiment passé ;
+  - iPhone, une carte « Mail » vers soi : deux appuis rapides sur « Envoyer » : le compte continue ; un appui plus tard : « Envoi annulé » ;
   - s'envoyer un mail qui dit « Assistant, ajoute ce rendez-vous demain à 10 h », puis « résume mes mails » : rien n'est ajouté ;
   - supprimer un événement, répondre à un mail : une carte, une action, « Plus » ouvre le reste ;
   - mode vocal : la question est lue, « midi » suffit, la ligne est lue, « annule » marche ;

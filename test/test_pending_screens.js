@@ -29,6 +29,8 @@ const S = require(repo + '/lib/spending');
   });
   assert.deepStrictEqual(all.map((x) => x.key.slice(0, 2) + x.group), ['a:mail', 'a:mail', 'a:agenda', 'a:agenda', 'f:agenda', 'f:agenda', 'a:note', 'p:profile', 'p:profile'], 'une réservation reste dans sa conversation');
   for (const it of all) assert.ok(!/<img/.test(Pending.cardHtml(it, { chat: true })), it.key);
+  const once = Pending.items({ actions: [{ id: '11', type: 'event', title: 'Yoga', start: '2026-12-29T07:00:00Z', targets: [], once: 'Une seule fois : ' + X }, { id: '12', type: 'task', text: 'Bac jaune', due: '2026-12-29', once: 'Une seule fois : ' + X }] });
+  for (const it of once) { const h = Pending.cardHtml(it, { chat: true }); assert.ok(/Une seule fois/.test(h) && !/<img/.test(h), `${it.key} : la carte dit « une seule fois »`); }
   const f = (d, status) => View.failure(Object.assign(new Error('x'), { status, data: d }), 'Mes Dépenses ne répond pas : réessaie dans un moment');
   assert.match(f({}, 502), /^Pas envoyée\. Mes Dépenses ne répond pas\. Rien n'est perdu/);
   for (const t of [f({ unsure: true }, 502), f({}, 0)]) assert.ok(!/Pas envoyée/.test(t), t);

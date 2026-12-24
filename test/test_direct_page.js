@@ -85,6 +85,27 @@ const iso = (n, h, m) => day(n, h, m).toISOString();
       await p.waitForFunction((s) => /Annulé : Repas de Noël/.test(document.querySelector(s)?.innerText || ''), v.strip);
       assert.deepStrictEqual([await buttons(), count(/Repas/)], [[], 0], at);
 
+      // ---------- « Annuler » without an answer: what really happened is read again, and said ----------
+      const said = (re) => p.waitForFunction(([s, r]) => new RegExp(r).test(document.querySelector(`${s} .dr-say`)?.textContent || ''), [v.strip, re.source]);
+      await v.fresh(p);
+      await ask('ajoute orthodontiste demain à 10h à mon agenda', [act({ type: 'event', title: 'Orthodontiste', start: iso(1, 10) }), 'Ok.']);
+      await p.waitForSelector(`${v.strip} [data-dr="undo"]`); await idle();
+      await p.route('**/api/actions/undo', (route) => route.abort()); // never reached Cortex
+      await p.click(`${v.strip} [data-dr="undo"]`); await said(/Pas annulé : « Orthodontiste » est toujours là/);
+      assert.deepStrictEqual([await buttons(), count(/Orthodontiste/)], [['Annuler', 'Modifier'], 1], at);
+      await p.route('**/api/actions?chat=*', (route) => route.abort()); // Cortex does not answer at all
+      await p.click(`${v.strip} [data-dr="undo"]`); await said(/impossible de dire si « Orthodontiste » est annulé/);
+      await p.unroute('**/api/actions?chat=*'); await p.unroute('**/api/actions/undo');
+      // « Modifier »: saved, its answer lost
+      await p.route('**/api/actions/edit', async (route) => { await route.fetch(); await route.abort(); });
+      await p.click(`${v.strip} [data-dr="edit"]`); await p.fill(`${v.strip} [name="place"]`, 'Voiron'); await p.click(`${v.strip} [data-dr="save"]`);
+      await p.waitForFunction((s) => /Voiron/.test(document.querySelector(`${s} .dr-line`)?.textContent || '') && !document.querySelector(`${s} form`), v.strip);
+      assert.match(F.find(/Orthodontiste/), /LOCATION:Voiron/);
+      await p.route('**/api/actions/undo', async (route) => { await route.fetch(); await route.abort(); }); // done, its answer lost
+      await p.click(`${v.strip} [data-dr="undo"]`); await said(/^Annulé : Orthodontiste$/);
+      assert.deepStrictEqual([await buttons(), count(/Orthodontiste/)], [[], 0], at);
+      await p.unroute('**/api/actions/undo'); await p.unroute('**/api/actions/edit');
+
       // ---------- the answer cut off after it was written: what was added is said above « Annuler » ----------
       await p.route('**/api/ai/chat', async (route) => { await route.fetch(); await route.abort(); });
       await ask('ajoute kiosque demain à 9h à mon agenda', [act({ type: 'event', title: 'Kiosque', start: iso(1, 9) }), 'Ok.']);

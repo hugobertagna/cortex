@@ -101,7 +101,7 @@
     close();
   });
   $('#capClose').addEventListener('click', close);
-  // shown again by the shortcut: the field ready, the date of today read again (the window stays open for days)
+  // shown again by the shortcut: the field ready, its day named as it is today (the window stays open for days)
   if (bridge) {
     bridge.onOpen(() => {
       say('');

@@ -223,13 +223,52 @@ function fakes() {
       await m.click('[data-act=send]');
       await says(m, '[data-act=send]', /Annuler \(\d s\)/);
       assert.strictEqual(await m.isEditable('.card [data-f=body]'), false, 'rien ne change pendant le compte');
+      const calm = () => m.waitForFunction(() => !document.querySelector('.c-new'));
+      await calm(); // un second appui immédiat ne compterait pas
       await m.click('[data-act=send]');
       await says(m, '[data-act=send]', /^Envoyer$/);
+      await calm();
       assert.strictEqual(await m.isEditable('.card [data-f=body]'), true);
       assert.strictEqual(await m.evaluate(() => window.__t.posts.length), 0);
       await m.click('[data-act=send]');
       await m.waitForFunction(() => window.__t.posts.length, null, { timeout: 8000 });
       assert.deepStrictEqual(await m.evaluate(() => window.__t.posts), [['/api/actions/send', { id: 'a1', to: 'hugo@x.exemple', subject: 'Planning de janvier', body: 'Bonjour Hugo, le 5.', confirmUnknown: false }]]);
+    }],
+    ['carte mail : un double appui n\'annule pas, un envoi annulé est dit', async () => {
+      const m = await open();
+      await cards(m, [MAIL]);
+      const at = async (sel) => { const b = await m.locator(sel).boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
+      const tap = (xy) => m.touchscreen.tap(...xy);
+      const xy = await at('[data-act=send]');
+      await tap(xy); await tap(xy);
+      await m.waitForTimeout(300);
+      assert.match(await flat(m, '[data-act=send]'), /^Annuler \(\d s\)$/, 'le second appui ne compte pas');
+      assert.strictEqual(await m.isVisible('#toast.on, #toast.show'), false);
+      await m.waitForFunction(() => window.__t.posts.length, null, { timeout: 8000 });
+      assert.strictEqual(await m.evaluate(() => window.__t.posts.length), 1);
+      // « tous les mardis » : la carte dit qu'une seule fois sera écrite
+      await cards(m, [{ id: 'e1', type: 'event', title: 'Yoga', start: '2026-12-29T07:00:00Z', targets: [], once: 'Une seule fois : Cortex ne répète pas les rendez-vous.' }, { id: 't1', type: 'task', text: 'Bac jaune', once: 'Une seule fois : Cortex ne répète pas les tâches.' }]);
+      assert.match(await flat(m, '[data-aid=e1]'), /Une seule fois : Cortex ne répète pas les rendez-vous/);
+      assert.match(await flat(m, '[data-aid=t1]'), /Une seule fois : Cortex ne répète pas les tâches/);
+      // plus tard, un appui annule, et le dit ; deux appuis ne relancent pas l'envoi
+      await cards(m, [{ ...MAIL, id: 'a2' }]);
+      await m.click('[data-aid=a2] [data-act=send]');
+      await m.waitForTimeout(900);
+      const xy2 = await at('[data-aid=a2] [data-act=send]');
+      await tap(xy2); await tap(xy2);
+      await says(m, '#toast', /Envoi annulé : le mail attend sur la carte/);
+      await m.waitForTimeout(300);
+      assert.strictEqual(await flat(m, '[data-aid=a2] [data-act=send]'), 'Envoyer');
+      // « Annuler l'envoi » d'un mail qui part seul : « Envoyer » arrive à sa place, le second appui ne l'envoie pas
+      await cards(m, [{ ...MAIL, id: 'a3', autoAt: Date.now() + 60e3 }]);
+      const xy3 = await at('[data-act=cancel-auto]');
+      await tap(xy3);
+      await cards(m, [{ ...MAIL, id: 'a3' }]); // ce que dit Cortex
+      await tap(await at('[data-aid=a3] [data-act=send]'));
+      await m.waitForTimeout(300);
+      assert.strictEqual(await flat(m, '[data-aid=a3] [data-act=send]'), 'Envoyer');
+      await m.waitForTimeout(600);
+      await m.click('[data-aid=a3] [data-act=send]'); await says(m, '[data-aid=a3] [data-act=send]', /Annuler/);
     }],
     ['carte mail : une adresse nouvelle se confirme, changée elle se reconfirme', async () => {
       const m = await open();

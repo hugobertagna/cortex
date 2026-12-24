@@ -73,10 +73,12 @@
   // la page de Google, préremplie : rien à voir avec un agenda branché, son nom le dit
   const WEBCAL = (a, cls) => (a.google ? `<a class="${cls}" href="${esc(a.google)}" target="_blank" rel="noopener">Ouvrir Google Agenda sur le web</a>` : '');
   const eventWhen = (a) => (a.allDay ? `${day(a.start, { weekday: 'long', day: 'numeric', month: 'long' })}${new Date(a.end) - new Date(a.start) > 90e6 ? ` au ${day(new Date(new Date(a.end) - 6e4), { weekday: 'long', day: 'numeric', month: 'long' })}` : ''}, toute la journée` : whenOf(a.start));
+  // « tous les mardis » : Cortex n'écrit qu'une fois, la carte le dit
+  const once = (a) => (a.once ? `<p class="pv-why">${esc(a.once)}</p>` : '');
   function eventCard(a, chat) {
     const [first, ...others] = a.targets || [];
     const to = (t) => `data-acct="${esc(t.id)}" data-cal="${esc(t.calendarId || '')}"`;
-    return `${head(a.title, esc(eventWhen(a)), chat)}${a.place || a.notes ? `<p class="pv-text">${[a.place, a.notes].filter(Boolean).map(esc).join('<br>')}</p>` : ''}
+    return `${head(a.title, esc(eventWhen(a)), chat)}${a.place || a.notes ? `<p class="pv-text">${[a.place, a.notes].filter(Boolean).map(esc).join('<br>')}</p>` : ''}${once(a)}
       ${first ? '' : say('<b>Aucun agenda où écrire.</b> Ajoute-le par Google Agenda ou par le fichier .ics.')}
       ${foot(first ? main(`Ajouter à ${esc(first.label)}`, 'main', to(first)) : WEBCAL(a, 'c-b main'), 'Ignorer', `${others.map((t) => `<button type="button" class="c-b" data-pile-act="cal" ${to(t)}>Ajouter à ${esc(t.label)}</button>`).join('')}${first ? WEBCAL(a, 'c-b') : ''}<button type="button" class="c-b" data-pv="ics">Fichier .ics</button>`)}`;
   }
@@ -110,7 +112,7 @@
       <div class="pv-edit" hidden><label class="c-fld">Texte<textarea class="c-in" name="body" rows="6">${esc(a.body)}</textarea></label></div>${foot(main('Ajouter'), 'Ignorer', `${EDIT}${COPY}`)}`;
   }
   function taskCard(a, chat) {
-    return `${head(a.text, `Tâche${a.due ? `, pour ${esc(day(a.due + 'T12:00:00', { weekday: 'long', day: 'numeric', month: 'long' }))}` : ''}`, chat)}
+    return `${head(a.text, `Tâche${a.due ? `, pour ${esc(day(a.due + 'T12:00:00', { weekday: 'long', day: 'numeric', month: 'long' }))}` : ''}`, chat)}${once(a)}
       <div class="pv-edit" hidden>${field('Tâche', 'text', a.text)}${field('Pour quand', 'due', a.due, 'type="date"')}</div>${foot(main('Ajouter'), 'Ignorer', EDIT)}`;
   }
   function tidyCard(a, chat) {
