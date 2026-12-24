@@ -9,7 +9,7 @@
 //     « Photo du reçu » sur une dépense (value.photo = le fichier) ; connect() : « Brancher un agenda » ; openBig(texte) :
 //     « Ouvrir en grand » d'une note ; always : le panneau reste, même vide ; id : celui du champ ; label, placeholder ;
 //     cam(kind) : montre l'appareil photo et l'appelle (le téléphone) ; kind() et photo(fichier) disent le type et joignent
-//     une photo à la dépense ; now() : l'heure qu'il est. context(ctx) donne ce que la case doit savoir (CortexAddParse.context) ; busy() dit si un
+//     une photo à la dépense ; now() : l'heure qu'il est. context(ctx) donne ce que la case doit savoir (CortexAddParse.context), ou sa promesse : un rendez-vous envoyé avant elle l'attend ; busy() dit si un
 //     ajout est en cours ; usual(type) : le type proposé là d'où la case s'ouvre (« Dépense » depuis Argent), tant que rien
 //     n'est tapé et que l'utilisateur n'en a pas choisi un autre ; back() ferme la puce ouverte, et dit s'il y en avait une.
 //     submit rend une promesse : tenue, la case se vide (sauf si elle vaut false) ; rejetée, la phrase reste et l'avis dit
@@ -26,6 +26,7 @@
   const KINDS = [['task', 'Tâche', 'check'], ['devoir', 'Devoir', 'book'], ['event', 'Rendez-vous', 'cal'], ['spend', 'Dépense', 'coin'], ['note', 'Note', 'note'], ['link', 'Lien à lire', 'link']];
   const VERB = { task: 'Ajouter la tâche', devoir: 'Ajouter le devoir', event: "Mettre à l'agenda", spend: 'Envoyer à Mes Dépenses', note: 'Noter', link: 'Garder la page' };
   const DOING = { task: 'Ajout…', devoir: 'Ajout…', event: 'Ajout à l\'agenda…', spend: 'Envoi…', note: 'Ajout…', link: 'Lecture de la page…' };
+  const WAIT_MS = 5000; // un rendez-vous attend la lecture des agendas, pas plus
   const NONE = { subjects: [], projects: [], calendars: [], calendar: null, canEvent: null, canSpend: false, categories: [] };
   let boxes = 0;
 
@@ -40,6 +41,7 @@
     let edit = null; // the fact being corrected
     let wrote = null; // { words, at }: its day and its hour, and when they were written: « demain » typed before midnight stays that day
     let busy = false;
+    let coming = null; // ce que la case doit savoir, en cours de lecture
     let notice = null; // { text, acts: [{ label, run }] }
     let seenMarks = new Set();
 
@@ -256,11 +258,22 @@
       setKind('task');
       input.focus();
     }
+    function hold(on) {
+      busy = on;
+      input.readOnly = on; // what is typed meanwhile would go with the sentence
+      if (on) input.setAttribute('aria-busy', 'true'); else input.removeAttribute('aria-busy');
+    }
     async function send(extra = {}) {
       if (busy) return;
       edit = null;
-      const v = { ...read(), ...extra };
+      let v = { ...read(), ...extra };
       const { kind } = v;
+      if (kind === 'event' && ctx.canEvent === null && !v.calendar && coming) { // les agendas arrivent : elle les attend, sans rien redemander
+        hold(true); notice = null; render();
+        await Promise.race([coming, new Promise((r) => { setTimeout(r, WAIT_MS); })]);
+        hold(false); render();
+        v = { ...read(), ...extra };
+      }
       if (kind === 'event' && ctx.canEvent === false) return;
       if (kind === 'event' && ctx.canEvent === null && !v.calendar) { notice = { text: 'Cortex ne répond pas encore : tes agendas ne sont pas lus. Réessaie, ou garde ta phrase en tâche.', acts: [{ label: 'En faire une tâche', run: asTask }] }; render(); return; }
       const lack = A.missing(kind, v);
@@ -271,15 +284,11 @@
         if (name === 'text') input.focus(); else openFact(name);
         return;
       }
-      busy = true; notice = null;
-      input.readOnly = true; // what is typed meanwhile would go with the sentence
-      input.setAttribute('aria-busy', 'true');
+      hold(true); notice = null;
       render();
       let out; let err = null;
       try { out = await submit(kind, v); } catch (e) { err = e; }
-      busy = false;
-      input.readOnly = false;
-      input.removeAttribute('aria-busy');
+      hold(false);
       if (err) {
         const acts = [];
         if (kind === 'event') acts.push({ label: 'En faire une tâche', run: asTask });
@@ -367,7 +376,10 @@
       save() { const { photo: pic, ...rest } = fix; return input.value.trim() ? { text: input.value, kind: forced, fix: rest, photo: Boolean(pic), wrote: wrote && { ...wrote, at: +wrote.at } } : null; },
       restore(v) { input.value = v.text; forced = v.kind; fix = { ...v.fix }; edit = null; notice = null; wrote = v.wrote || null; dated(); render(); },
       refresh: () => render(), // « Demain » becomes « Aujourd'hui » once the night has passed: the same day, named as it is now
-      context(c) { ctx = { ...NONE, ...c }; render(); },
+      context(c) {
+        if (typeof c?.then !== 'function') { if (c) { ctx = { ...NONE, ...c }; render(); } return; }
+        const mine = coming = c.then((x) => x, () => null).then((x) => { if (coming === mine) coming = null; if (x) { ctx = { ...NONE, ...x }; render(); } });
+      },
       kind: () => read().kind,
       photo(file) { fix.photo = file; notice = null; render(); },
       busy: () => busy,
