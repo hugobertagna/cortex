@@ -56,12 +56,14 @@ const ask = (port, p, { method = 'GET', headers = {}, body } = {}) => new Promis
     let t = 1e12;
     const r2 = new Remote({ dir: path.join(base, 'rmod2'), now: () => t });
     await r2.setPassword('un mot de passe long');
-    for (let i = 0; i < 60; i++) await r2.login('faux', 'a' + i);
+    // tries four at a time, as many as the brake computes at once: each one is a real scrypt
+    const four = (from, who) => Promise.all([0, 1, 2, 3].map((k) => r2.login('faux', who + (from + k))));
+    for (let i = 0; i < 60; i += 4) await four(i, 'a');
     await assert.rejects(r2.login('un mot de passe long', 'b'), /Trop d'essais en ce moment/);
     t += 61_000;
     assert.ok(await r2.login('un mot de passe long', 'b'), 'a minute later');
     // the table of addresses stays bounded
-    for (let i = 0; i < 1100; i++) { t += 1001; await r2.login('faux', 'c' + i); }
+    for (let i = 0; i < 1100; i += 4) { t += 4004; await four(i, 'c'); }
     assert.ok(r2.fails.size <= 1000, 'bounded: ' + r2.fails.size);
     // the address: Tailscale's identity, else the LAST X-Forwarded-For (the first ones come from the client)
     const req = (headers) => ({ headers, socket: { remoteAddress: '127.0.0.1' } });

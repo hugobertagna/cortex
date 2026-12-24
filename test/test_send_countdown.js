@@ -31,6 +31,7 @@ const skip = (why) => {
     let engine = 'account'; // le même essai partout, que Claude Code soit installé sur ce PC ou non
     await ctx.route('**/api/ai/status', (r) => r.fulfill({ json: { engine, account: { installed: true, loggedIn: Boolean(engine) }, api: {} } }));
     const p = await ctx.newPage();
+    await p.clock.install(); // the 5 seconds of each countdown are played by the clock of the page, not waited for
     await p.goto(`http://127.0.0.1:${srv.port}/`, { waitUntil: 'load' });
     await p.waitForFunction(() => typeof renderActions === 'function' && document.querySelector('#aiActions'));
     // l'envoi est relevé, jamais fait ; le panneau de l'assistant est ouvert
@@ -49,44 +50,44 @@ const skip = (why) => {
     // la carte reste : le mail part après 5 secondes (le relevé fonctionne)
     await show([card('a1')]);
     await p.click('#aiActions [data-main]');
-    await p.waitForTimeout(6200);
+    await p.clock.runFor(6200);
     assert.deepStrictEqual(await sent(), ['a1']);
 
     // une nouvelle conversation pendant le compte à rebours : rien ne part
     await show([card('a2')]);
     await p.click('#aiActions [data-main]');
-    await p.waitForTimeout(1500);
+    await p.clock.runFor(1500);
     await show([]); // ce que font « Nouvelle conversation » et l'ouverture d'une autre conversation
-    await p.waitForTimeout(5500);
+    await p.clock.runFor(5500);
     assert.deepStrictEqual(await sent(), ['a1'], 'la carte disparue n\'envoie rien');
 
     // la carte redessinée sans elle, une autre à sa place : rien ne part non plus
     await show([card('a3')]);
     await p.click('#aiActions [data-main]');
-    await p.waitForTimeout(1200);
+    await p.clock.runFor(1200);
     await show([card('a4')]);
-    await p.waitForTimeout(5500);
+    await p.clock.runFor(5500);
     assert.deepStrictEqual(await sent(), ['a1']);
 
     // le panneau fermé : la carte n'est plus à l'écran, rien ne part
     await show([card('a5')]);
     await p.click('#aiActions [data-main]');
-    await p.waitForTimeout(1200);
+    await p.clock.runFor(1200);
     await p.evaluate(() => setPanel(false));
-    await p.waitForTimeout(5500);
+    await p.clock.runFor(5500);
     assert.deepStrictEqual(await sent(), ['a1'], 'panneau fermé : rien ne part');
     // une autre conversation à l'écran (ses cartes, une pile neuve), puis « Annuler » : rien ne part
     await p.evaluate(() => { setPanel(true); setRightTab('ai'); });
     await show([card('a6')]);
     await p.click('#aiActions [data-main]');
-    await p.waitForTimeout(1200);
+    await p.clock.runFor(1200);
     // eslint-disable-next-line no-undef -- côté page
     await p.evaluate((c) => { aiState.chatId = 'autre'; aiActions = [c]; renderActions(); }, card('a7'));
-    await p.waitForTimeout(5500);
+    await p.clock.runFor(5500);
     assert.deepStrictEqual(await sent(), ['a1'], 'autre conversation : rien ne part');
     await p.click('#aiActions [data-main]');
     await p.click('#aiActions [data-pv-stop]');
-    await p.waitForTimeout(5500);
+    await p.clock.runFor(5500);
     assert.deepStrictEqual(await sent(), ['a1'], '« Annuler » : rien ne part');
     assert.ok(await p.isEnabled('#aiActions [data-main]'), 'la carte attend toujours');
 
@@ -98,10 +99,10 @@ const skip = (why) => {
     await p.click('#aiActions [data-main]');
     await p.click('#aiActions [data-pv-stop]');
     await p.click('#aiActions [data-main]');
-    await p.waitForTimeout(6200);
+    await p.clock.runFor(6200);
     assert.deepStrictEqual(await sent(), ['a1', 'a7']);
     // un envoi demandé dans la conversation : visible et annulable là, et devant la liste des conversations
-    await show([{ ...card('a8'), autoAt: Date.now() + 60e3 }]);
+    await show([{ ...card('a8'), autoAt: (await p.evaluate(() => Date.now())) + 60e3 }]);
     assert.ok(await p.isVisible('#aiActions [data-pv="hold"]'), 'sans moteur : « Annuler l\'envoi »');
     engine = 'account';
     await p.evaluate(() => setRightTab('ai'));

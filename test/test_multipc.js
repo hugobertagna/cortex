@@ -21,16 +21,14 @@ w(path.join(vaultDir, 'Accueil.md'), '# Accueil');
 // an old config, written by PC A with absolute paths
 fs.writeFileSync(path.join(vaultDir, '.cortex.json'), JSON.stringify({ mounts: [{ name: '@Projets', path: path.join(odA, 'Projets') }, { name: '@Photos', path: diskA, label: 'Photos' }] }));
 
-let port = 4911;
 function startPc(tag, od) {
-  const p = port++;
   require('./env').trustDataDir(path.join(base, 'data-' + tag)); // its secret (lib/local-auth.js), sent by fetch()
   const env = { ...process.env, CORTEX_DATA_DIR: path.join(base, 'data-' + tag), CORTEX_CATALOGUE_DELAY_MS: '300', CORTEX_CLOUD_ROOTS: JSON.stringify(od ? { onedrive: od } : {}) };
-  const proc = spawn(process.execPath, [path.join(repo, 'server.js'), '--vault', vaultDir, '--port', String(p)], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+  const proc = spawn(process.execPath, [path.join(repo, 'server.js'), '--vault', vaultDir, '--port', '0'], { env, stdio: ['ignore', 'pipe', 'pipe'] });
   let out = '';
   proc.stdout.on('data', (d) => { out += d; });
   proc.stderr.on('data', (d) => { out += d; });
-  const url = `http://127.0.0.1:${p}`;
+  let url = ''; // a port given by the system, read in its first line: a fixed one may belong to another test run
   const api = async (u, opt = {}) => {
     const r = await fetch(url + u, { method: opt.method || 'GET', headers: { 'Content-Type': 'application/json', 'X-Cortex': '1' }, body: opt.body ? JSON.stringify(opt.body) : undefined });
     const j = await r.json();
@@ -38,7 +36,11 @@ function startPc(tag, od) {
     return j;
   };
   const ready = (async () => {
-    for (let i = 0; i < 600; i++) { try { await api('/api/info'); return; } catch { await new Promise((r) => setTimeout(r, 100)); } }
+    for (let i = 0; i < 600; i++) {
+      const port = out.match(/Cortex prêt → http:\/\/localhost:(\d+)/)?.[1];
+      if (port) { url = `http://127.0.0.1:${port}`; try { await api('/api/info'); return; } catch { /* not yet */ } }
+      await new Promise((r) => setTimeout(r, 100));
+    }
     throw new Error('server ' + tag + ' did not start:\n' + out);
   })();
   return { api, ready, stop: () => new Promise((r) => { proc.on('exit', r); proc.kill(); }), log: () => out };

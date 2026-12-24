@@ -14,10 +14,13 @@ w(path.join(disk, 'xampp', 'notes.md'), '# xampp');
 w(path.join(disk, 'Users', 'alex', 'GNS3', 'lab.md'), '# lab');
 w(path.join(od, 'Cours', 'Réseau.md'), '# Réseau');
 w(path.join(od, 'Documents', 'CV.md'), '# CV');
-const port = 4931;
+let port; // given by the system, read in its first line: a fixed one may belong to another test run
 require('./env').trustDataDir(path.join(base, 'data')); // its secret (lib/local-auth.js), sent by fetch()
 const env = { ...process.env, CORTEX_DATA_DIR: path.join(base, 'data'), CORTEX_CLOUD_ROOTS: JSON.stringify({ onedrive: od }) };
-const proc = spawn(process.execPath, [path.join(repo, 'server.js'), '--vault', vaultDir, '--port', String(port)], { env, stdio: 'ignore' });
+const proc = spawn(process.execPath, [path.join(repo, 'server.js'), '--vault', vaultDir, '--port', '0'], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+let out = '';
+proc.stdout.on('data', (d) => { out += d; });
+proc.stderr.on('data', (d) => { out += d; });
 const api = async (u, opt = {}) => {
   const r = await fetch(`http://127.0.0.1:${port}${u}`, { method: opt.method || 'GET', headers: { 'Content-Type': 'application/json', 'X-Cortex': '1' }, body: opt.body ? JSON.stringify(opt.body) : undefined });
   const j = await r.json();
@@ -25,7 +28,12 @@ const api = async (u, opt = {}) => {
   return j;
 };
 (async () => {
-  for (let i = 0; i < 600; i++) { try { await api('/api/info'); break; } catch { await new Promise((r) => setTimeout(r, 100)); } }
+  for (let i = 0; ; i++) {
+    port = out.match(/Cortex prêt → http:\/\/localhost:(\d+)/)?.[1];
+    if (port) { try { await api('/api/info'); break; } catch { /* not yet */ } }
+    assert.ok(i < 600, 'server did not start:\n' + out);
+    await new Promise((r) => setTimeout(r, 100));
+  }
   await api('/api/mounts', { method: 'POST', body: { path: disk, label: 'Windows-SSD (C:)' } });
   // the OneDrive inside C: can be plugged too (before: "déjà inclus")
   const r = await api('/api/mounts', { method: 'POST', body: { path: od, label: 'OneDrive personnel' } });
