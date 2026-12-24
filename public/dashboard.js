@@ -4,8 +4,10 @@
    School (public/school.js, lib/school.js): public and school holidays next to the date, the lessons of a timetable grouped,
    the test to come with « Prévoir les révisions », « Interroge-moi » and « Créer des fiches ».
    Flashcards (lib/flashcards.js, public/flashcards.js): what waits today, the decks in #dashDecks.
+   The days (events, public holidays) are kept by CortexDays (public/agenda-days.js): the arrows of « Les jours suivants » draw what
+   is already read, and never read the rest of the page again.
    Uses the globals of the page (public/app/, loaded before): $, $$, esc, icon, store, api, toast, toastError, openNote, openAccounts,
-   evDays, askAssistant, openReview, openWeekly, weeklyTime, weeklyDefault, remState, REM_APP, expensesBlock, spendingBlock,
+   askAssistant, openReview, openWeekly, weeklyTime, weeklyDefault, remState, REM_APP, expensesBlock, spendingBlock,
    tricountBlock, bankBlock, openNewModal, goScreen, openFrameMenu, menuButton, addSend, addTold, addPhoto (public/app/screens.js) ;
    CortexAdd (public/add-box.js), CortexAdded (public/added.js), CortexDashTime (public/dash-time.js).
    What is drawn is drawn again only when it changes (paint): the minute that passes takes neither the focus nor the scroll. */
@@ -23,11 +25,10 @@
     aside: [], // the decks set aside, by data-fc-back
     data: null, error: null, seq: 0, visible: false, stale: true,
     page: 0, // « Les jours suivants »: how many times six days away
-    first: null, // first day shown there (AAAA-MM-JJ)
     rows: [], // the tasks on screen, by data-i
+    weekRows: [], // those of « Les jours suivants », by data-wi
     allTasks: false, allLate: false,
     pop: null, // the task whose menu is open
-    todayEvents: [],
     health: [], // the accounts in trouble on screen
     openDay: null, // the day opened (AAAA-MM-JJ)
     fresh: null, // what was just added, highlighted where it shows: { hit(task) | hitEvent(event), until, seen }
@@ -43,6 +44,13 @@
   const hue = (name) => { let h = 7; for (const c of T.plain(name || '')) h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
   const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
   for (const [id, name] of [['#dashExamMore', 'more'], ['#dashDecksBtn', 'cards'], ['#dashPrev', 'left'], ['#dashNext', 'right']]) $(id).innerHTML = icon(name);
+
+  // ---------- the days already read (public/agenda-days.js) ----------
+  const firstDay = () => plusDays(today(), 1 + DAYS * st.page); // of « Les jours suivants »
+  const agenda = window.CortexDays.create({
+    read: (from, days) => api(`/api/dashboard?only=days&from=${from}&days=${days}`),
+    changed: (from, to) => { if (st.visible && from <= plusDays(firstDay(), DAYS - 1) && to >= firstDay()) drawDays(); },
+  });
 
   // ---------- drawing: only what changed, the focus given back ----------
   const BOXES = ['#dashSummary', '#dashDay', '#dashExam', '#dashHomework', '#dashTasks', '#dashProjects', '#dashRead', '#dashWeek', '#dashDayOpen', '#dashCards', '#dashCardsAside'];
@@ -80,27 +88,28 @@
     const seq = ++st.seq;
     st.stale = false;
     if (!st.data) skeleton();
-    const td = today();
-    const first = plusDays(td, 1 + DAYS * st.page);
-    const last = plusDays(first, DAYS - 1);
-    // today is always read with the days shown (42 days at most: beyond, the events of today are those of the last load)
-    const from = first < td ? first : td;
-    const span = Math.round((dayOf(last > td ? last : td) - dayOf(from)) / 864e5) + 1;
-    const ask = span <= 42 ? { from, days: span } : { from: first, days: DAYS };
+    // the two weeks of today with those before and after: today, and the six days on each side of those shown first
+    const days = window.CortexDays.SPAN * window.CortexDays.MOST;
+    const from = window.CortexDays.startOf(window.CortexDays.blockOf(today()) - 1);
+    const held = agenda.hold(from, days);
     try {
-      const d = await api(`/api/dashboard?from=${ask.from}&days=${ask.days}`);
+      const d = await api(`/api/dashboard?from=${from}&days=${days}`);
       if (seq !== st.seq) return;
-      st.data = d; st.error = null; st.first = first;
-      if (span <= 42) st.todayEvents = (d.events || []).filter((e) => evDays(e).includes(td));
+      agenda.old(); // the other days are read again when they are wanted
+      agenda.put(from, days, d);
+      st.data = d; st.error = null;
     } catch (e) {
       if (seq !== st.seq) return;
       st.error = e.message || 'Erreur';
-    }
+    } finally { held(); }
     render();
+    if (!st.error) aim();
     readContext();
     weeklyLine();
     money();
   }
+  // the six days shown, those before and those after: an arrow finds them already read
+  const aim = () => agenda.want(plusDays(firstDay(), -DAYS), plusDays(firstDay(), 2 * DAYS - 1));
   function money() {
     expensesBlock(); // public/app/spending.js : celles qui reviennent, « Dépenses » de la barre
     spendingBlock(); // les dépenses des mails pour Mes Dépenses
@@ -177,10 +186,10 @@
     st.rows = [];
     const tasks = d.tasks || [];
     const fresh = (t) => !t.done || t.doneAt === td; // a task ticked today stays in sight, to untick it
-    const events = st.todayEvents.filter((e) => evDays(e).includes(td));
+    const { events, holiday } = agenda.day(td);
 
     $('#dashDate').innerHTML = `${esc(fmt(now, { weekday: 'long' }))} <span>${esc(fmt(now, { day: 'numeric', month: 'long' }))}</span>`;
-    renderSummary(d, tasks, events, td, now);
+    renderSummary(holiday, tasks, events, td, now);
     renderRing(tasks, td);
     renderDay(d, tasks.filter((t) => t.due && t.due < td && fresh(t)), tasks.filter((t) => t.due === td), events, td, now);
     renderReview(d, td);
@@ -191,20 +200,28 @@
     renderRead(d.readLater || []);
     lists.sync();
     renderWeek(d, td);
-    if (st.openDay) { if (st.openDay >= st.first && st.openDay <= plusDays(st.first, DAYS - 1)) drawDay(st.openDay); else closeDay({ focus: false }); }
+    if (st.openDay) { if (st.openDay >= firstDay() && st.openDay <= plusDays(firstDay(), DAYS - 1)) drawDay(st.openDay); else closeDay({ focus: false }); }
     restoreFocus(focus);
     if (st.enter) enter();
     markFresh();
   }
+  // « Les jours suivants » alone: an arrow, or its days just read
+  function drawDays() {
+    if (st.error && !st.data) return; // the page says it does not load
+    const focus = keepFocus();
+    renderWeek(st.data || {}, today());
+    if (st.openDay) drawDay(st.openDay);
+    restoreFocus(focus);
+    markFresh();
+  }
 
   // the sentence: what is late (a click shows it), what is to do, then the next appointment
-  function renderSummary(d, tasks, events, td, now) {
+  function renderSummary(holiday, tasks, events, td, now) {
     const open = tasks.filter((t) => !t.done);
     const late = open.filter((t) => t.due && t.due < td).length;
     const due = open.filter((t) => t.due === td).length;
     const out = [];
-    const holiday = (d.holidays || []).find((h) => h.date === td);
-    if (holiday) out.push(`Férié : ${esc(holiday.name)}.`);
+    if (holiday) out.push(`Férié : ${esc(holiday)}.`);
     const todo = [late && `<button type="button" data-late="1">${late} en retard</button>`, due && `${plural(due, 'chose', 'choses')} à faire`].filter(Boolean);
     if (todo.length) out.push(todo.join(' et ') + '.');
     const timed = events.filter((e) => !e.allDay).sort((a, b) => a.start.localeCompare(b.start));
@@ -411,32 +428,37 @@
   }
 
   // ---------- the six days after: a click on a day opens it in the tile ----------
-  function dayOff(d, ymd) { // on the right of the date: a public holiday, else the school holidays (their name on hover)
-    const name = (d.holidays || []).find((h) => h.date === ymd)?.name;
-    if (name) return [name, name];
-    const e = (d.events || []).find((x) => x.vacances && evDays(x).includes(ymd));
+  function dayOff({ holiday, events }) { // on the right of the date: a public holiday, else the school holidays (their name on hover)
+    if (holiday) return [holiday, holiday];
+    const e = events.find((x) => x.vacances);
     return e ? ['vacances', e.title] : ['', ''];
   }
   function renderWeek(d, td) {
-    const first = dayOf(st.first);
+    const first = dayOf(firstDay());
     const last = T.addDays(first, DAYS - 1);
     $('#dashWeekTitle').textContent = !st.page ? 'Les jours suivants'
       : `Du ${first.getMonth() === last.getMonth() ? first.getDate() : fmt(first, { day: 'numeric', month: 'long' })} au ${fmt(last, { day: 'numeric', month: 'long' })}`;
     $('#dashToday').hidden = !st.page;
+    st.weekRows = [];
     const cols = [];
+    let waits = false; let bad = false;
     for (let i = 0; i < DAYS; i++) {
       const date = T.addDays(first, i);
       const ymd = T.ymd(date);
-      const evs = (d.events || []).filter((e) => !e.vacances && evDays(e).includes(ymd));
+      const read = agenda.day(ymd);
+      if (!read.known) { if (read.failed) bad = true; else waits = true; }
+      const evs = read.events.filter((e) => !e.vacances);
       const tasks = (d.tasks || []).filter((t) => t.due === ymd).sort((a, b) => Number(a.done) - Number(b.done));
       const lines = lessonsGrouped(evs).map((e) => (e.lessons ? `<span class="wi"><span class="c-num">${hour(e.start)}</span> ${e.lessons.length} cours</span>`
         : `<span class="wi" data-we="${esc(e.id)}">${e.allDay || T.ymd(new Date(e.start)) !== ymd ? '' : `<span class="c-num">${hour(e.start)}</span> `}${marked(e.title, S.isExam(e.title, { lesson: e.lesson }))}</span>`))
-        .concat(tasks.map((t) => `<span class="wi todo${t.done ? ' done' : ''}" data-wi="${st.rows.push(t) - 1}">${subj(t.subject)}${marked(t.text, !t.done && S.isExam(t.text, { school: t.kind === 'devoir' }))}</span>`));
-      const [off, offName] = dayOff(d, ymd);
+        .concat(tasks.map((t) => `<span class="wi todo${t.done ? ' done' : ''}" data-wi="${st.weekRows.push(t) - 1}">${subj(t.subject)}${marked(t.text, !t.done && S.isExam(t.text, { school: t.kind === 'devoir' }))}</span>`));
+      if (!read.known && !read.failed) lines.unshift('<i class="c-sk"></i><i class="c-sk"></i>');
+      const [off, offName] = dayOff(read);
       const label = [`Ouvrir ${fmt(date, { weekday: 'long', day: 'numeric', month: 'long' })}`, offName, evs.length && plural(evs.length, 'rendez-vous', 'rendez-vous'), todoCount(tasks) && `${todoCount(tasks)} à faire`].filter(Boolean).join(', ');
       cols.push(`<button type="button" class="wd${ymd < td ? ' past' : ''}" data-open-day="${ymd}" aria-label="${esc(label)}"><span class="wh"><b class="c-num">${date.getDate()}</b><small>${ymd === td ? 'auj.' : fmt(date, { weekday: 'short' })}</small>${off ? `<em title="${esc(offName)}">${esc(off)}</em>` : ''}</span>${lines.join('')}</button>`);
     }
-    $('#dashWeek').removeAttribute('aria-busy');
+    if (waits) $('#dashWeek').setAttribute('aria-busy', 'true'); else $('#dashWeek').removeAttribute('aria-busy');
+    if (bad) cols.push(`<div class="t-hint" role="status"><p>L'agenda de ces jours ne se charge pas.</p><button type="button" class="c-b" data-days-retry>Réessayer</button></div>`);
     paint('#dashWeek', cols.join(''));
   }
 
@@ -446,7 +468,7 @@
     const box = $('#dashDayOpen');
     const td = today();
     const date = dayOf(ymd);
-    const evs = (st.data?.events || []).filter((e) => evDays(e).includes(ymd)); // each lesson on its own
+    const { events: evs, holiday } = agenda.day(ymd); // each lesson on its own
     const items = D.timed(evs, ymd);
     const range = D.dayRange(items);
     const span = range.to - range.from;
@@ -461,7 +483,6 @@
         + `<span class="c-num">${esc(hour(e.start))}</span><span class="bw"><b>${esc(e.title)}</b>${e.location ? `<small>${esc(e.location)}</small>` : ''}</span></button>`;
     });
     const line = ymd === td && nowH >= range.from && nowH <= range.to ? `<i class="fnow" style="top:${at(nowH)}%" aria-hidden="true"></i>` : '';
-    const holiday = (st.data?.holidays || []).find((h) => h.date === ymd)?.name;
     const tags = (holiday ? `<span class="dtag">${esc(holiday)}</span>` : '') + evs.filter((e) => e.allDay).map((e) => `<button type="button" class="dtag" data-ev="${esc(e.id)}">${esc(e.title)}</button>`).join('');
     const mine = (st.data?.tasks || []).filter((t) => t.due === ymd).sort((a, b) => Number(a.done) - Number(b.done));
     const long = fmt(date, { weekday: 'long', day: 'numeric', month: 'long' });
@@ -532,8 +553,8 @@
     if (!f) return;
     const now = Date.now();
     if (now > (f.seen ? f.seen + FRESH_MS : f.until)) { st.fresh = null; return; }
-    const ids = new Set(f.hitEvent ? [...(st.data?.events || []), ...st.todayEvents].filter(f.hitEvent).map((e) => e.id) : []);
-    const els = [...$$('#dash [data-i], #dash [data-wi]').filter((r) => f.hit?.(st.rows[r.dataset.i ?? r.dataset.wi])),
+    const ids = new Set(f.hitEvent ? agenda.all().filter(f.hitEvent).map((e) => e.id) : []);
+    const els = [...$$('#dash [data-i], #dash [data-wi]').filter((r) => f.hit?.(r.dataset.i ? st.rows[r.dataset.i] : st.weekRows[r.dataset.wi])),
       ...$$('#dashDay [data-ev], #dashWeek [data-we], #dashDayOpen [data-ev]').filter((e) => ids.has(e.dataset.ev || e.dataset.we))];
     if (!els.length) return;
     if (!f.seen) {
@@ -553,7 +574,7 @@
 
   async function submitAdd(kind, value) {
     added.close();
-    const before = new Set((st.data?.events || []).map((e) => e.id));
+    const before = new Set(agenda.all().map((e) => e.id));
     let sent;
     try { sent = await addSend(kind, value); } catch (e) { // refused, or its answer lost on the way: never « pas ajouté » for sure
       const f = A.failure(e, { where: kind === 'event' ? 'ton agenda' : kind === 'spend' ? 'Mes Dépenses' : kind === 'task' || kind === 'devoir' ? 'ta liste' : 'ton journal' });
@@ -711,7 +732,7 @@
   let evSeq = 0; // one per opening of the window: a write ending later never closes or unlocks another event's
   const hmOf = (iso) => { const d = new Date(iso); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
   function openEvent(anchor) {
-    const e = [...(st.data?.events || []), ...st.todayEvents].find((x) => x.id === anchor.dataset.ev); // the ribbon: today, whatever week is shown
+    const e = agenda.find(anchor.dataset.ev);
     if (!e) return openNote(anchor.dataset.ev);
     evCur = e;
     evSeq++;
@@ -821,12 +842,13 @@
       render();
       return $$(late ? '#dashDay .c-is-late .ttext' : '#dashTasks .ttext')[n]?.focus(); // the first line that was hidden
     }
+    if (t.closest('[data-days-retry]')) { agenda.old(); aim(); return drawDays(); }
     if (t.closest('[data-retry]')) { st.error = null; return load(); }
     if (t.closest('[data-accounts]')) return openAccounts();
   });
   // Escape closes the opened day, not when it closes a popover first (the decks: #dashDecks is in #dash)
   dash.addEventListener('keydown', (e) => { if (e.key === 'Escape' && st.openDay && !e.defaultPrevented && !$$('[popover]').some((x) => x.matches(':popover-open'))) { e.stopPropagation(); closeDay(); } });
-  const move = (by) => { st.page = by === null ? 0 : st.page + by; load(); };
+  const move = (by) => { st.page = by === null ? 0 : st.page + by; aim(); drawDays(); };
   $('#dashPrev').addEventListener('click', () => move(-1));
   $('#dashNext').addEventListener('click', () => move(1));
   $('#dashToday').addEventListener('click', () => { move(null); $('#dashNext').focus(); });
