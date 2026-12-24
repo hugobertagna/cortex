@@ -250,6 +250,9 @@ Ajoute ici, à chaque release, les vérifications à la main des nouveautés (ch
   - couper le Wi-Fi juste après le clic, le remettre, réessayer : une seule ligne ;
   - un partage inégal (6 € et 3 €) : les parts sont justes dans l'appli ;
   - une dépense qui revient chaque mois, payée et pas notée : elle est dans « À noter dans Tricount » ; **Ignorer** la retire jusqu'au mois suivant ;
+  - plusieurs mois oubliés du même abonnement : un par mois, avec le bon mois dans le nom si la dernière ligne le portait ; en noter un laisse les autres ;
+  - **Pour qui** : un partage en parts (2 et 1) puis en montants (6 € et 3 €) : l'appli Tricount montre les mêmes montants ; un montant faux d'un centime ne part pas ; « Tout pour … » ;
+  - **Fermer** après l'ajout : la fiche (compte et Dépenses, PC et téléphone) dit « Dans « … » » ; **Annuler l'ajout** la retire ; le lendemain, elle renvoie à l'appli Tricount ;
   - la ligne ajoutée ne revient pas en carte à ajouter dans Mes Dépenses.
 - [ ] **Anciennes copies de Cortex** (Cortex de la VM, vrai OneDrive) :
   - Santé montre « Anciennes copies de Cortex » et leur nombre ; **Ranger** : la ligne disparaît, `.trash/Copies internes de Cortex <date>/` les contient sur le serveur, et `_brain` du PC ne les a plus après la synchro suivante (corbeille de OneDrive) ;
