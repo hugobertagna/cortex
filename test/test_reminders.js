@@ -254,6 +254,8 @@ const fake = http.createServer((req, res) => {
   const until = async (fn, what) => { for (let i = 0; i < 100; i++) { const v = await fn(); if (v) return v; await new Promise((r) => setTimeout(r, 100)); } throw new Error('attendu : ' + what); };
   try {
     // nothing connected: the default setting, no reminder yet
+    // no public holiday: on 25 December (and the eve of one) a morning reminder would be there with nothing connected
+    assert.strictEqual((await api('/api/school', 'POST', { holidays: 'none' })).status, 200);
     let g = await api('/api/reminders');
     assert.deepStrictEqual([g.status, g.settings, g.reminders], [200, R.DEFAULTS, []]);
     assert.ok(!Number.isNaN(Date.parse(g.now)));
