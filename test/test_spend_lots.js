@@ -20,6 +20,8 @@ const { TricountCards } = require(repo + '/lib/tricount-cards');
 const { Tricount } = require(repo + '/lib/tricount');
 const { TricountWrite } = require(repo + '/lib/tricount-write');
 const { TricountAuto } = require(repo + '/lib/tricount-auto');
+const { Money } = require(repo + '/lib/money');
+const { MoneyAnswer } = require(repo + '/lib/money-answer');
 const { BankBox } = require(repo + '/lib/bank-box');
 const { SpendBatch } = require(repo + '/lib/spend-batch');
 const { SpendLots, pairs } = require(repo + '/lib/spend-lots');
@@ -459,6 +461,51 @@ async function automatic() {
   }
 }
 
+// ---------- read_my_money (lib/money-answer.js) : reliée ou rangée par un lot, une dépense compte une fois ----------
+async function counted() {
+  const t = await setup({
+    ops: [op('LUNOR', 10, ymd(5)), op('ZOLA', 20, ymd(6)), op('FNOC', 30, ymd(4)), op('BRICO', 41, ymd(3))],
+    shops: [shop('lunor', 'Lunor'), shop('zola', 'Zola'), shop('fnoc', 'Fnoc'), shop('brico', 'Brico')],
+    tri: [shared('g', 'Fnoc', 30, 4), shared('c', 'Cinex', 12, 7)],
+    expenses: [spent('e1', 'Lunor', 10, 5), spent('e2', 'Zola', 20, 6), spent('e3', 'Cinex', 12, 7)],
+  });
+  const money = new Money({ client: t.spending.client, spending: t.spending });
+  const answer = new MoneyAnswer({ money, bankBox: t.box, groups: null, settings: () => ({ assistantMoney: true }), setSetting() {}, stillDue: (ref) => t.lots.stillDue(ref) });
+  answer.on = () => true;
+  const ask = async () => {
+    answer.asked = []; answer.given = [];
+    answer.begin('c', 'combien ?');
+    const r = await answer.read('c', { about: 'spent', from: ymd(30), to: ymd(0) });
+    const n = r.bank.not_added_yet;
+    return [r.total, r.count, n.count, n.total].map((x) => String(x).replace(/\s/g, ' '));
+  };
+  const first = ['42,00 €', '3', '2', '71,00 €']; // Fnoc et Brico pas encore ajoutées
+  assert.deepStrictEqual(await ask(), first);
+  // « À relier », puis « Déjà dans tes dépenses » : rien ne change
+  assert.strictEqual((await t.lot('link')).length, 2);
+  await t.take('link', 1);
+  await t.box.linked;
+  assert.strictEqual(t.db.links, 2);
+  assert.deepStrictEqual(await ask(), first, 'reliées');
+  assert.deepStrictEqual(await t.take('known', 2), { done: 1, left: 0 });
+  assert.deepStrictEqual(await ask(), first, 'rangée');
+  // « Même achat vu deux fois » : le paiement est derrière la ligne de Tricount, qui attend encore
+  assert.deepStrictEqual((await t.lot('twice')).map((x) => x.key[0]), ['b']);
+  await t.take('twice', 3);
+  assert.deepStrictEqual(await ask(), first, 'toujours pas dans les dépenses');
+  // la ligne de Tricount est ajoutée : une dépense, avant et après la relecture des lots
+  const g = (await t.cards.list()).cards.find((c) => c.merchant === 'Fnoc');
+  await t.cards.send(g.key, { ...g, amount: '30.00', myShare: '15.00' });
+  const last = ['57,00 €', '4', '1', '41,00 €'];
+  assert.deepStrictEqual(await ask(), last, 'ajoutée');
+  await t.view();
+  assert.deepStrictEqual(await ask(), last, 'puis relue');
+  // annuler un lot ne la fait pas compter deux fois
+  await t.lots.undo({ id: ID(2) });
+  assert.deepStrictEqual(await ask(), last, 'annulé');
+  t.stop();
+}
+
 // ---------- l'assistant, même sans carte (lib/direct-run.js), n'a aucun chemin vers les lots ----------
 function assistant() {
   const lib = fs.readdirSync(path.join(repo, 'lib')).filter((f) => /^(ai|direct|actions|brief|third-party)[\w-]*\.js$/.test(f));
@@ -470,6 +517,6 @@ function assistant() {
   const mk = new MasterKey({ dir: path.join(base, 'mk') });
   await mk.unlock('mot de passe des essais');
   secrets.useMasterKey(mk); // sans PowerShell à chaque écriture
-  for (const f of [rules, assistant, mails, refunds, automatic, unticked, devices, twice, link, stopped, routes]) { try { await f(); } catch (e) { e.message = f.name + ' : ' + e.message; throw e; } }
+  for (const f of [rules, assistant, mails, refunds, automatic, counted, unticked, devices, twice, link, stopped, routes]) { try { await f(); } catch (e) { e.message = f.name + ' : ' + e.message; throw e; } }
   console.log('lots OK');
 })().catch((e) => { console.error(e); process.exitCode = 1; }).finally(() => setTimeout(() => process.exit(), 1500).unref());

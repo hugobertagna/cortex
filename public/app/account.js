@@ -31,6 +31,7 @@ function moneyTab(name, opts = {}) {
     $(MONEY[b.dataset.mo].panel).classList.toggle('hidden', !on);
   }
   $('#moneyTabs').classList.toggle('hidden', Object.values(MONEY).filter((t) => t.has()).length < 2); // seul, il ne dit rien
+  if (name === 'account' && opts.q) { spendTab('all'); acTools.clear(); moneyState.look = null; moneyState.q = $('#acFind').value = opts.q; } // le lien sous une réponse de l'assistant
   if (name === 'account') { drawSpend(); loadMonth(); } else MONEY[name].draw($(MONEY[name].panel), opts);
 }
 $('#moneyTabs').addEventListener('click', (e) => { const b = e.target.closest('[data-mo]'); if (b) moneyTab(b.dataset.mo); });

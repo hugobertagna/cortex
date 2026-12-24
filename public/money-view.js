@@ -92,7 +92,7 @@
    * L'onglet entier dans `el`. host : { phone, get(chemin), post(chemin, corps), say(erreur) → texte, toast(texte, ms), shrink(fichier) (une photo réduite),
    * add() (« Ajouter une dépense »), connect() (les réglages de Mes Dépenses), page (téléphone) : { el, open(titre), close() },
    * la page où s'ouvre une dépense }
-   * → { show({ month }), refresh(), closed() (la page s'est fermée), save(), restore(v) }
+   * → { show({ month, q, cat }), refresh(), closed() (la page s'est fermée), save(), restore(v) }
    */
   function mount(el, host) {
     const st = { month: thisMonth(), q: '', cat: '', event: '', only: '', sort: 'date', more: false, panel: '', plan: null, again: null, data: null, key: '', error: '', loading: false, seq: 0, code: null, sel: null, focus: null, undo: null, open: {}, timer: null };
@@ -196,8 +196,13 @@
         if (dirty(d)) d.gone = true; else { drafts.delete(st.sel); select1(null); }
       }
     }
-    function show({ month } = {}) {
+    // q, cat : une recherche déjà faite (le lien sous une réponse de l'assistant)
+    function show({ month, q, cat } = {}) {
       if (month) { st.month = month; clearSearch(); }
+      if (q || cat) {
+        Object.assign(st, { q: q || '', cat: cat || '', event: '', only: '', sort: 'date' });
+        search.value = st.q;
+      }
       load();
       // les factures qui reviennent, trouvées dans les mails (lib/expenses.js) : une aide, jamais une erreur
       host.get('/api/expenses').then((r) => { st.again = r?.list?.length ? r : null; render(); }, () => {});

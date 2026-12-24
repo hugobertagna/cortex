@@ -4,7 +4,7 @@
 const moneyBox = $('#moneyBox');
 const money = { el: null, view: null, kept: null };
 /** Dessine l'onglet dans `el`, une fois ; ensuite, le relit. month : 'AAAA-MM', sinon celui qui y était. */
-function mMoney(el, { month } = {}) {
+function mMoney(el, { month, q, cat } = {}) {
   if (money.el !== el) {
     money.el = el;
     const card = $('#moneyCard').cloneNode(false); // un autre onglet dessiné avant : ses écoutes partent avec sa fiche
@@ -16,7 +16,7 @@ function mMoney(el, { month } = {}) {
       page: { el: card, open: (title) => { $('#moneyTitle').textContent = title; openPanel('money', moneyBox, moneyClose); }, close: () => closePanel('money', moneyBox) },
     });
   }
-  if (money.kept) { money.view.restore(money.kept); money.kept = null; } else money.view.show({ month });
+  if (money.kept) { money.view.restore(money.kept); money.kept = null; } else money.view.show({ month, q, cat });
 }
 function moneyClose() { closePanel('money', moneyBox); money.view.closed(); }
 $('#moneyBack').addEventListener('click', () => moneyClose());

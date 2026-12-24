@@ -48,7 +48,24 @@ nouveau (à la banque ou dans Mes Dépenses), jamais seulement parce que le temp
 tu lis dans le résumé, à ton clic seulement, une ligne à la fois. Les membres de ce tricount les voient. Ni la référence de la
 banque ni son libellé d'origine ne partent d'eux-mêmes ; un nom que tu laisses tel quel vient de ce libellé.
 
-Rien ne va à Claude, ni à aucun autre service.
+Rien ne va à un autre service, sauf ce qui suit.
+
+### Vers Claude, si tu l'allumes
+
+« L'assistant peut lire mon argent » (Réglages, « Assistant ») est **éteint au départ**, et toi seul peux l'allumer, là
+ou d'un clic sur « Allumer et répondre », sous la réponse à ta première question d'argent. L'assistant ne le peut pas. Éteint, rien ne va à
+Claude. Allumé, quand tu poses une question d'argent, Cortex fait le calcul et envoie à Claude, par le compte branché à Cortex :
+
+- des totaux (par catégorie, par marchand, par mois), tes budgets, ce que des amis te doivent ;
+- **8 lignes au plus par réponse, 40 par heure** en tout : date, nom, montant, catégorie, et si la dépense est déjà notée.
+
+Une opération de la banque y est réduite au nom du marchand, ou au **prénom** pour un virement. Ne partent jamais : l'IBAN, une référence,
+un numéro, le motif d'un virement, tes notes, un nom de famille reconnu. Un libellé d'une forme inconnue devient « Autre opération de la
+banque ». Mais ce tri se fait sur du texte : un nom de famille écrit dans le nom d'une dépense que tu as tapée toi-même
+(« Cadeau Zoé Martin ») peut passer s'il n'est connu nulle part ailleurs.
+
+**Ce compte Claude peut être à quelqu'un d'autre** : cette personne, et Anthropic, peuvent alors voir ces questions et ces réponses.
+Cortex ne peut pas les reprendre une fois parties. L'éteindre arrête la suite, pas ce qui est déjà parti.
 
 ## Ce que Cortex garde sur son disque
 
@@ -71,7 +88,8 @@ Ces fichiers sont dans les sauvegardes de Cortex, elles-mêmes chiffrées.
 
 | Attaque | Réponse | Ce qui reste |
 |---|---|---|
-| Un mail ou un document piégé trompe l'assistant | toutes les routes de la banque, de ses cartes, de Mes Dépenses, de Tricount, des groupes, des abonnements et du point argent de la semaine sont refusées à l'assistant ; aucun de ses outils ne les connaît ; il ne lit pas les données locales de Cortex ; le Chrome du serveur ne s'ouvre pas sur Cortex | **une dépense déjà ajoutée** se lit sur le site de Mes Dépenses ou de Tricount si tu t'y connectes dans le Chrome du serveur, que l'assistant conduit. N'y ouvre pas ces comptes |
+| Un mail ou un document piégé trompe l'assistant | éteint : aucun de ses outils ne lit l'argent. Allumé : un seul outil, en lecture, qui ne marche que pendant une réponse à toi ; quelques lignes par heure ; web et navigateur fermés dans cette conversation, sauf si tu demandes le web ; une carte (mail, note) ou une tâche qui cite un montant lu est refusée si tu n'as rien demandé d'écrire ; et rien n'est écrit sans carte avec un tel montant, sauf si ta phrase demande de l'écrire (« ajoute le total à ma note »). Les routes `/api/bank`, `/api/bank-cards`, `/api/money`, `/api/groups`, `/api/tricount`, les abonnements et le point argent de la semaine lui restent refusées ; il ne lit pas les données locales de Cortex ; le Chrome du serveur ne s'ouvre pas sur Cortex | **des totaux et 40 lignes par heure** peuvent arriver dans la réponse à l'écran, donc chez Claude. Si tu demandes toi-même le web, ou un mail, dans la même question, un texte piégé pourrait y glisser un montant : relis la carte. Le refus reconnaît un montant écrit en chiffres, pas en toutes lettres. Et **une dépense déjà ajoutée** se lit sur le site de Mes Dépenses ou de Tricount si tu t'y connectes dans le Chrome du serveur, que l'assistant conduit : n'y ouvre pas ces comptes |
+| L'assistant est envoyé sur le site d'une banque | refusé par une liste de banques et par les noms qui se disent « banque » : sites de confiance, lecture du web, et chaque adresse ouverte dans le navigateur du serveur (`lib/bank-guard.js`) | une banque absente de la liste et au nom sans « banque » ; un lien **cliqué** dans une page n'est pas vérifié. Il ne tape jamais de mot de passe |
 | Cortex lui-même est piraté | il ne peut lire ni le dossier ni la mémoire du service (autre utilisateur, dossier 0700) : pas de clé, pas d'accord | **il peut demander les opérations**, faire retirer l'accord, encombrer la socket, et **voir le mot de passe Cortex quand tu le tapes**. Changer d'application Enable Banking demande ce mot de passe : sans l'avoir vu, il ne peut pas faire relier ta banque à la sienne ; après l'avoir vu, si |
 | Cortex piraté essaie de devenir root par la mise à jour automatique | `banque.sh` met `update.sh`, les services et le code de la banque à l'abri dans des dossiers de root, pris directement sur GitHub | voir « La mise à jour » |
 | Copie du disque de la VM (sauvegarde, hébergeur, disque jeté) | coffre en AES-256-GCM ; sa clé est elle-même chiffrée par ton mot de passe (scrypt, N = 2^17) et n'est jamais écrite en clair. « Rester déverrouillé » de Cortex n'y change rien | **on peut essayer des mots de passe hors ligne** : sa longueur fait la sécurité. Le hachage de connexion de Cortex (`remote.json`), sur le même disque, est plus rapide à essayer |
@@ -150,11 +168,22 @@ internet et le type de ton navigateur : Cortex ne le fait pas.
 
 ## Ce qui est gardé
 
+Une réponse de l'assistant sur ton argent n'est **pas écrite sur le disque** : le fichier de la conversation garde ta question (avec tes
+mots, montants compris si tu en as tapé) et une phrase à la place de la réponse. La réponse reste en mémoire jusqu'à l'arrêt de Cortex.
+C'est vrai aussi pour la suite de la même conversation. Une page du web montrée dans cette conversation n'y est pas gardée non
+plus, et une question proposée par l'assistant, que tu touches, est gardée sans ses montants.
+Claude Code, lui, écrit la conversation dans son dossier pendant qu'il répond, **en
+clair** : Cortex l'efface dès la réponse finie, ou à son redémarrage s'il a été coupé. Un disque copié pile à ce moment la contiendrait, et
+effacer un fichier n'enlève pas toujours ses traces du disque. Lue à voix haute, elle l'est par la voix du serveur ou du téléphone,
+jamais par ElevenLabs.
+
 90 jours lus la première fois, puis 10 jours de recouvrement à chaque lecture. Une opération s'efface du coffre 180 jours après sa
 date. « Retirer » termine l'accord chez Enable Banking et efface les opérations ; « Tout effacer » efface aussi la clé. Le coffre n'est
 **pas** dans les sauvegardes de Cortex : une VM perdue se relie de nouveau.
 
 ## Pas vérifié
 
+- L'assistant et ton argent : essayé avec le vrai Claude Code contre un faux Claude, et des données inventées. Pas avec le vrai Claude, ni
+  le vrai navigateur du serveur.
 - L'adresse de retour en `ts.net` : la documentation d'Enable Banking ne dit rien des adresses qu'elle accepte.
 - La fin du certificat (un an) : elle ne dit pas ce qui se passe après, ni si on peut le remplacer. Cortex prévient 14 jours avant.

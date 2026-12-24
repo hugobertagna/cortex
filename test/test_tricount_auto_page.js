@@ -1,7 +1,7 @@
 // « L'ajouter tout seul chaque mois » dans la page (public/tricount-add.js), PC sombre et téléphone clair : proposé après une
 // ligne notée, ce qui sera écrit, allumé, la ligne du mois suivant (banque relue, heure du serveur avancée), annuler, arrêter,
 // un doute. Faux Tricount, fausse banque, tout est inventé ; sauté sans Playwright. CORTEX_SHOTS : dossier des captures.
-/* global document, innerWidth, window, goScreen, location -- dans page.evaluate, côté page */
+/* global tabState, document, innerWidth, window, goScreen, location -- dans page.evaluate, côté page */
 'use strict';
 const assert = require('assert');
 const fs = require('fs');
@@ -68,9 +68,11 @@ const debit = (ago, amount = 11.99) => ({ ref: `m${ago}`, label: 'PRLV SEPA MUZI
     page.setDefaultTimeout(8000);
     page.on('pageerror', (e) => errors.push(String(e)));
     page.on('request', (r) => { if (!r.url().startsWith(at) && !/^(data|blob):/.test(r.url())) errors.push('hors du serveur : ' + r.url()); });
+    // le PC finit de démarrer en montrant l'accueil : ouvert avant, l'écran Argent serait remplacé
+    const argent = async () => { await page.waitForFunction(() => tabState.ready); await page.evaluate(() => goScreen('spend', {})); };
     await page.goto(at + (phone ? '/m.html' : '/'));
     if (phone) await page.evaluate(() => { location.hash = '#argent'; }); // l'adresse de la notification
-    else await page.evaluate(() => goScreen('spend', {}));
+    else await argent();
     const box = page.locator(phone ? '#triBox' : '#triAddModal');
     const due = page.locator('.ta-due');
     const snap = async (name) => {
@@ -124,7 +126,7 @@ const debit = (ago, amount = 11.99) => ({ ref: `m${ago}`, label: 'PRLV SEPA MUZI
     bank.more.push(debit(-58, 13.99));
     await api('/api/bank/read', {});
     await page.reload();
-    if (!phone) await page.evaluate(() => goScreen('spend', {})); else await page.evaluate(() => goScreen('account'));
+    if (!phone) await argent(); else await page.evaluate(() => goScreen('account'));
     await seen(/Muziko 13,99 €[\s\S]*Pas ajouté tout seul\. Le prix a changé : 13,99 € au lieu de 11,99 €\./);
     assert.strictEqual(lines().length, 1);
     await due.locator('summary').click();

@@ -137,9 +137,11 @@ const extraHtml = (chatId, parts, shots = []) => {
   const html = shots.map((id) => window.CortexAnswer.shotHtml(chatId, id)).join('') + (parts ? window.CortexAnswer.sayHtml(parts) : '');
   return html && `<div class="ans-extra">${html}</div>`;
 };
-const SRC_ICON = { note: 'note', mail: 'mail', event: 'cal', attachment: 'clip', web: 'globe', drive: 'folder' };
+const SRC_ICON = { note: 'note', mail: 'mail', event: 'cal', attachment: 'clip', web: 'globe', drive: 'folder', money: 'coin' };
 const srcsHtml = (items) => `<div class="srcs">${items.map((s) => {
   const inside = `${window.CortexIcons.icon(SRC_ICON[s.kind] || 'note')}<span class="c-cut">${esc(s.label)}</span>`;
+  if (s.go?.set) return window.CortexAssistantMoney.offer();
+  if (s.kind === 'money') return `<button type="button" class="c-chip src" ${window.CortexAssistantMoney.attr(s)}>${inside}</button>`;
   return s.url ? `<a class="c-chip src" href="${esc(s.url)}" target="_blank" rel="noopener">${inside}</a>` : s.id ? `<button type="button" class="c-chip src" data-src="${esc(s.id)}">${inside}</button>` : `<span class="c-chip src">${inside}</span>`;
 }).join('')}</div>`;
 // un mail s'ouvre par-dessus ; une note va dans Notes, et Retour revient à la conversation
@@ -151,7 +153,25 @@ function openFrom(id) {
   openNoteView(id);
 }
 window.addEventListener('popstate', (e) => { if (!quietPop && e.state?.view === 'chat' && !e.state.note && state.view === 'notes' && e.state.tok && e.state.tok === layers.get('view')?.tok) goScreen('chat'); });
+// « Allumer et répondre » : il laisse l'assistant lire son argent → { text, retry, drop } la même question à reposer, ou { error }
+async function moneyOn(b) {
+  const wait = { error: 'Attends la fin de la réponse en cours.' };
+  if (state.busy) return wait;
+  unlockVoice(); // pendant le geste : la réponse peut être lue à voix haute
+  b.disabled = true;
+  try { await window.CortexAssistantMoney.turnOn(autoSortHost); } catch (e) { return { error: said(e).message }; } finally { b.disabled = false; }
+  if (state.busy) return wait;
+  const bot = b.closest('.bot');
+  const mine = bot.previousElementSibling;
+  // une tâche ajoutée ne l'est pas deux fois ; une réponse plus ancienne reste à sa place
+  const retry = !bot.dataset.wrote && bot === [...log.querySelectorAll('.bot')].at(-1);
+  return { text: bot.dataset.wrote ? 'C\'est allumé : réponds à ma question sur mon argent.' : mine.textContent, retry, own: !bot.dataset.wrote && Boolean(bot.dataset.said), drop: () => { if (retry) { mine.remove(); bot.remove(); } else b.closest('.am-offer').remove(); } };
+}
 function linkTap(e) {
+  const money = window.CortexAssistantMoney.goOf(e.target); // l'écran Argent
+  if (money) { goScreen('account', money); return true; }
+  const yes = e.target.closest('[data-money-yes]');
+  if (yes) { moneyOn(yes).then((r) => { if (r.error) { toast(r.error, 5000); return; } r.drop(); send(r.text, { retry: r.retry, said: r.own }); }); return true; }
   const a = e.target.closest('a.wl, [data-src]');
   if (!a) return false;
   e.preventDefault();
@@ -185,6 +205,7 @@ async function send(text, { retry = false, voice = null, said: own = false } = {
   direct.clear();
   log.insertAdjacentHTML('beforeend', `<div class="me">${esc(text)}</div>`);
   const bot = document.createElement('div');
+  if (own) bot.dataset.said = '1';
   bot.className = 'bot';
   bot.setAttribute('aria-busy', 'true'); // lue une fois finie, pas mot à mot
   bot.innerHTML = '<div class="steps"></div><div class="body ans-box"></div><div class="doing" role="status"><i class="c-spin"></i><span>Je réfléchis…</span></div>';
@@ -233,7 +254,7 @@ async function send(text, { retry = false, voice = null, said: own = false } = {
           voice?.onText(window.CortexAnswer.spoken(answer));
         } else if (ev.type === 'tool') {
           needBreak = true;
-          if (ev.write) wrote = true;
+          if (ev.write) { wrote = true; bot.dataset.wrote = '1'; }
           voice?.onStep(ev.label);
           if (!ev.quiet) did.push({ label: ev.label });
           doing.querySelector('span').textContent = ev.label;
@@ -277,8 +298,9 @@ async function send(text, { retry = false, voice = null, said: own = false } = {
     drop();
     send(text, { retry: true, said: own }); // the PC replaces the failed answer it kept, as here
   });
-  // again: the voice asks the same question once more (never after something was written)
-  return { answer: window.CortexAnswer.spoken(answer), say: answer ? window.CortexAnswer.sayHtml(window.CortexAnswer.parse(answer)) : '', error: body.querySelector('.error .msg')?.textContent || '', again: !wrote && (bot.querySelector('.again') || !answer.trim()) ? drop : null };
+  const yes = bot.querySelector('[data-money-yes]');
+  // offer: « Allumer et répondre », shown by the voice screen too; again: the voice asks the same question once more (never after something was written)
+  return { answer: window.CortexAnswer.spoken(answer), say: answer ? window.CortexAnswer.sayHtml(window.CortexAnswer.parse(answer)) : '', error: body.querySelector('.error .msg')?.textContent || '', again: !wrote && (bot.querySelector('.again') || !answer.trim()) ? drop : null, offer: yes && (() => moneyOn(yes)) };
 }
 
 // ---------- cartes d'action (mail, rangement de mails, agenda) : rien ne se fait sans ton doigt ----------
@@ -544,7 +566,7 @@ function turnHtml(t, i, all) {
   const parts = t.a ? fillShown(box, t.a) : null;
   const srcs = t.sources?.length ? srcsHtml(t.sources) : '';
   const err = t.error ? errorHtml(t.error) : t.stopped ? STOPPED : '';
-  return `<div class="me">${esc(t.q)}</div><div class="bot"><div class="steps">${steps}</div><div class="body ans-box">${box.innerHTML}${err}</div>${extraHtml(state.chatId, i === all.length - 1 && !err ? parts : null, t.shots)}${srcs}</div>`;
+  return `<div class="me">${esc(t.q)}</div><div class="bot"${t.wrote ? ' data-wrote="1"' : ''}><div class="steps">${steps}</div><div class="body ans-box">${box.innerHTML}${err}</div>${extraHtml(state.chatId, i === all.length - 1 && !err ? parts : null, t.shots)}${srcs}</div>`;
 }
 const dayTime = (t) => new Date(t).toLocaleString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 async function openChat(id, { quiet = false } = {}) {

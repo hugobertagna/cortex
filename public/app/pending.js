@@ -164,6 +164,10 @@ $('#pvManyBack').addEventListener('click', () => showMany(false));
 // « Trier tout seul ce qui est sûr » (public/auto-sort.js) : ici, et dans Réglages, rubrique Assistant
 const autoSortHost = { get: (p) => api(p), post: (p, body) => api(p, { method: 'POST', body }), say: (e) => e.message, toast: (t) => toast(t, 3500) };
 window.CortexAutoSort.mount($('#pvAuto'), autoSortHost);
+onPrefsOpen('#prefsAssistantMoney', (section) => { // « L'assistant peut lire mon argent » (public/assistant-money.js)
+  section.hidden = false;
+  if (section.firstChild) window.CortexAssistantMoney.load(); else window.CortexAssistantMoney.mount(section, autoSortHost);
+});
 onPrefsOpen('#prefsAutoSort', (section) => {
   section.hidden = false;
   if (!section.firstChild) window.CortexAutoSort.mount(section, autoSortHost, { report: false });

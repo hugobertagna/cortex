@@ -58,11 +58,13 @@ document.addEventListener('keydown', (e) => { if (e.key === 'F1') { e.preventDef
 function goHome() {
   if (location.hash.replace(/^#\/?/, '')) { history.pushState(null, '', '#/'); route(); } else showHome();
 }
-async function route() {
+// first : la fin du démarrage ; un écran déjà choisi pendant qu'il se faisait reste, l'accueil n'en prend pas la place
+async function route({ first = false } = {}) {
   const id = decodeURI(location.hash.replace(/^#\/?/, ''));
   if (id) openNote(id, { push: false });
   else {
     if (!await leaveCurrent()) return;
+    if (first && screenState.name !== 'today' && !state.current) { tabs.active = null; renderTabs(); renderTree(); return; }
     closeDocPreview();
     state.current = null; showHome(); renderTree();
   }
@@ -107,6 +109,7 @@ async function onLive(msg) {
   if (['actions', 'mail-actions', 'profile', 'spending', 'tricount', 'bank', 'bank-cards', 'accounts', 'tasks'].includes(msg.type)) pendingChanged(); // « À valider »
   groupsChanged(msg); // l'onglet « Groupes » de l'écran Argent, s'il est ouvert
   if (msg.type === 'semantic') { onSemanticEvent(msg.status); return; }
+  if (msg.type === 'assistant-money') { window.CortexAssistantMoney.event(msg); return; }
   if (msg.type === 'auto-sort') { window.CortexAutoSort.event(msg); return; }
   if (msg.type === 'spend-batch') { spendBatchEvent(msg); return; } // « Envoyer plusieurs », d'ici ou d'un autre écran
   if (msg.type === 'profile') { onProfileEvent(msg.suggestions, msg.sorts, msg.sorting); return; }
@@ -188,7 +191,7 @@ async function diskChanged(ids) {
   const savedSide = store.get('side', null); // the note that was beside, and its width
   if (store.get('sideW', '')) $('#sideView').style.setProperty('--side-w', store.get('sideW', ''));
   if (savedSide?.vault === info.vault && state.byId.has(savedSide.id)) openSide(savedSide.id);
-  sideView(store.get('view', 'files') === 'journal' ? 'journal' : 'files');
+  if (screenState.name !== 'mails') sideView(store.get('view', 'files') === 'journal' ? 'journal' : 'files');
   setRightTab(store.get('rpTab', 'links'));
   connectEvents();
   loadMailCards(); // what the mails held (public/app/pending.js)
@@ -199,8 +202,10 @@ async function diskChanged(ids) {
   // le téléphone (« Ce que voit Cortex » → Ajouter ou reconnecter un compte) ouvre la page complète sur les comptes
   const rub = { '#comptes': 'mail', '#sante': 'health' }[location.hash];
   if (rub) history.replaceState(null, '', location.pathname);
-  route().then(() => { if (rub) openPrefs(rub); });
+  route({ first: true }).then(() => {
+    if (rub) openPrefs(rub);
+    if (screenState.name !== 'today' || location.hash.replace(/^#\/?/, '')) window.Dashboard?.money(); // not on the home page: is there anything for « Argent » ?
+  });
   refreshConflicts();
   setTimeout(readHealth, 4000); // the dot on « Réglages »
-  if (location.hash.replace(/^#\/?/, '')) window.Dashboard?.money(); // opened on a note: is there anything for « Dépenses » ?
 })();
