@@ -15,7 +15,7 @@ const files = fs.readdirSync(path.join(repo, 'test')).filter((f) => /^test_\w+\.
 assert.deepStrictEqual([...every].sort(), files.sort(), 'toutes les suites, sauf la recherche par le sens');
 
 const yml = fs.readFileSync(path.join(repo, '.github', 'workflows', 'test.yml'), 'utf8');
-assert.ok(/run: npm test -- --part=\$\{\{ matrix\.part \}\} --jobs=\d+/.test(yml), 'test.yml donne sa part à chaque machine');
+assert.ok(/run: npm test -- --part=\$\{\{ matrix\.part \}\} --jobs=\d+ --pages=\d+\n/.test(yml.replace(/\r/g, '')), 'test.yml donne sa part à chaque machine');
 for (const os of ['windows-latest', 'ubuntu-latest']) {
   const parts = [...yml.matchAll(new RegExp(`- \\{ os: ${os}, part: (\\d+/\\d+) \\}`, 'g'))].map((x) => x[1]);
   assert.ok(parts.length, os);
@@ -29,9 +29,10 @@ const loads = [1, 2, 3, 4, 5].map((n) => list(`--part=${n}/5`).reduce((sum, name
 const fair = Math.max(Math.max(...weights), weights.reduce((a, b) => a + b, 0) / 5); // no share can be under the longest suite
 assert.ok(Math.max(...loads) <= fair + 5, `parts mal pesées : ${loads.join(', ')}`);
 for (const system of ['linux', 'win32']) assert.deepStrictEqual(Object.keys(times[system]).filter((n) => !files.includes(n)), [], `${system} : durations.json pèse une suite qui n'existe plus`);
-for (const bad of ['--part', '--part=0/4', '--part=5/4', '--part=2', '--jobs', '--jobs=0']) assert.strictEqual(run(bad).status, 2, bad);
+for (const bad of ['--part', '--part=0/4', '--part=5/4', '--part=2', '--jobs', '--jobs=0', '--pages', '--pages=0']) assert.strictEqual(run(bad).status, 2, bad);
 // a red suite says how it stopped, even one that wrote nothing (a copy of the runner, beside two suites of its own)
-const fake = fs.mkdtempSync(path.join(scratch, 'run-'));
+const fake = path.join(fs.mkdtempSync(path.join(scratch, 'run-')), 'test'); // as in the repository: test/changed.js reads what is in `test/`
+fs.mkdirSync(fake);
 for (const f of ['run.js', 'changed.js', 'turn.js']) fs.copyFileSync(path.join(repo, 'test', f), path.join(fake, f));
 fs.writeFileSync(path.join(fake, 'test_muette.js'), 'process.exit(3);\n');
 fs.writeFileSync(path.join(fake, 'test_bavarde.js'), "console.log('presque'); process.exit(1);\n");
@@ -46,6 +47,22 @@ const duo = spawnSync(process.execPath, [path.join(fake, 'run.js'), '--jobs=2', 
 assert.strictEqual(duo.status, 1, duo.stderr);
 assert.strictEqual((duo.stdout.match(/✓ duo_[ab] /g) || []).length, 2, duo.stdout);
 assert.match(duo.stdout, /2\/3 suites OK · échecs : muette/);
+// --pages=2: never three page suites together, the third place goes to another one, and every suite still runs
+fs.writeFileSync(path.join(fake, 'browser.js'), '');
+for (const n of [1, 2, 3, 4]) {
+  fs.writeFileSync(path.join(fake, `test_ecran_${n}.js`), `// require('./${'browser'}')
+const fs = require('fs'); const path = require('path'); const mine = path.join(__dirname, 'ouvert-${n}');
+fs.writeFileSync(mine, ''); let most = 0; const look = () => { most = Math.max(most, fs.readdirSync(__dirname).filter((f) => f.startsWith('ouvert-')).length); };
+const t = setInterval(look, 20); setTimeout(() => { clearInterval(t); fs.rmSync(mine); console.log('ensemble ' + most); }, 700);\n`);
+  fs.writeFileSync(path.join(fake, `test_ecran_sans_${n}.js`), "console.log('OK');\n");
+}
+const together = (...a) => {
+  const r = spawnSync(process.execPath, [path.join(fake, 'run.js'), '--jobs=3', ...a, 'ecran'], { encoding: 'utf8', timeout: 60000, env: { ...process.env, CI: '1' } });
+  assert.match(r.stdout, /8\/8 suites OK/, r.stdout + r.stderr);
+  return Math.max(...[...r.stdout.matchAll(/ensemble (\d)/g)].map((x) => Number(x[1])));
+};
+assert.strictEqual(together(), 3, 'sans limite, trois écrans à la fois');
+assert.strictEqual(together('--pages=2'), 2);
 // the measures, read back from the logs of GitHub: the middle one, the short suites left out
 const { durations } = require(path.join(repo, 'scripts', 'suite-times.js'));
 const log = (s) => `2026-12-24T08:35:00Z ✓ live            ${s} s  OK\n2026-12-24T08:35:01Z ✓ tabs             0.1 s  OK\n✗ page  9 s`;
