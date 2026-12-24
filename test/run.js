@@ -30,6 +30,13 @@ if (!suites.length) { console.error('Aucun test ne correspond.'); process.exit(2
 
 if (args.includes('--list')) { console.log(suites.map((s) => s.name).join('\n')); process.exit(0); }
 
+// how a red suite stopped: on a loaded PC some stop with nothing written at all, and then this is all there is
+function howItEnded(r, out, seconds) {
+  const code = r.status === null ? 'aucun' : r.status > 255 ? `${r.status} (0x${r.status.toString(16).toUpperCase()})` : String(r.status);
+  const cut = !r.error ? 'pas coupée par le délai' : r.error.code === 'ETIMEDOUT' ? 'coupée par le délai de 10 min' : `coupée : ${r.error.code || r.error.message}`;
+  return `code de sortie ${code}, signal ${r.signal || 'aucun'}, après ${seconds} s, ${cut}${out.trim() ? '' : ', aucune sortie'}`;
+}
+
 const base = fs.mkdtempSync(path.join(os.tmpdir(), 'cortex-tests-'));
 const results = [];
 for (const s of suites) {
@@ -44,8 +51,9 @@ for (const s of suites) {
   // Windows sometimes aborts a test process at exit while a server socket is still closing; the
   // test has passed when its last line says so ("... OK")
   const ok = r.status === 0 || (/\bOK\b/.test(last) && /UV_HANDLE_CLOSING/.test(out) && !/Error/.test(out));
+  const seconds = Math.round((Date.now() - t0) / 100) / 10;
   results.push({ ...s, ok, ms: Date.now() - t0 });
-  console.log(`${ok ? '✓' : '✗'} ${s.name.padEnd(14)} ${String(Math.round((Date.now() - t0) / 100) / 10).padStart(5)} s  ${ok ? last.slice(0, 90) : ''}`);
+  console.log(`${ok ? '✓' : '✗'} ${s.name.padEnd(14)} ${String(seconds).padStart(5)} s  ${ok ? last.slice(0, 90) : howItEnded(r, out, seconds)}`);
   if (!ok) console.log(out.split('\n').map((l) => '    ' + l).join('\n'));
 }
 // a shell of a suite may still hold its folder for a moment under Windows (EBUSY): retried, then left in the temp folder
