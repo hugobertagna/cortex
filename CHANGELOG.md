@@ -5,7 +5,7 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 
 ## [Non publié]
 
-- **Essais : l'envoi direct d'un mail est vérifié par le vrai geste.** Annulé, il ne part pas ; un clic prend la main ; jamais deux fois, jamais avant son heure. Avant, un essai comparait seulement les mots du code.
+- **Les essais automatiques finissent plus vite.** Environ 4 minutes au lieu de 7 à chaque envoi, avec les mêmes suites, et un miroir lent ne les bloque plus vingt minutes.
 - **« À relier à ta banque » s'explique tout seul.** L'écran dit que ces dépenses sont déjà notées, que rien n'est ajouté ni payé, que ton total ne change pas, et à quoi ça sert : Cortex ne te les proposera plus. Avec un exemple, ta première ligne. Les autres lots sont relus de la même façon.
 - **Un virement qui rembourse un ami dit qu'il est noté dans ton Tricount.** « Noté dans Tricount « La coloc », le 23 décembre : tu rembourses Ana. » Si le nom n'est pas le même, c'est « Peut-être », et « Oui, c'est bien Ana » le retient.
 - **Ce virement et tes parts ne comptent plus deux fois.** Si tes parts sont déjà dans Mes Dépenses, « Déjà compté, ne pas ajouter » est proposé d'abord. Si tu ajoutes d'habitude tes virements à cette personne, c'est « Ajouter », et les parts qu'il règle ne te sont plus proposées ; « Annuler » les rend. Dans le doute, une question.
@@ -103,6 +103,9 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 - **Sécurité : « Envoyer plusieurs » n'écrit plus le nom ni le montant d'une opération de ta banque sur le disque**, même quand il explique pourquoi une autre dépense a été laissée. L'écran, lui, le dit toujours. `docs/banque/SECURITE.md` dit aussi ce qui part vers Tricount et ce que Cortex garde.
 - **Assistant et argent : les noms entiers ne sortent plus.** D'un virement, l'assistant lit un prénom (« Virement à Léa »), une enseigne, ou « Un virement » au moindre doute, jamais le motif. Dans tes dépenses, « Remboursement Karim Benali » ou « Loyer à Mme Bernadette Fontaine » ne donnent que le prénom ; « Remboursement SNCF » reste entier.
 - **Éteindre « L'assistant peut lire mon argent » vaut aussi pour la conversation ouverte.** Ses réponses d'avant sur ton argent restent à l'écran mais ne repartent plus à l'assistant, qui recommence sans elles.
+- **L'assistant lit ton argent sans que tu aies à l'allumer.** Dès que Mes Dépenses ou ta banque est branchée, il répond à tes questions d'argent. Tu peux l'éteindre dans Réglages, « Assistant » : ça reste éteint. La phrase sous l'interrupteur dit ce qu'il lit et à qui ça part.
+- **Une question d'argent ne fait plus perdre la conversation.** Les réponses sur ton agenda, tes notes ou tes mails y sont gardées comme ailleurs. Celles sur ton argent sont gardées aussi, chiffrées : tu les relis en rouvrant la conversation, même après un redémarrage. Si Cortex est verrouillé, il te dit de le déverrouiller.
+- **« Quel vélo acheter à moins de 500 € ? » garde le web.** Un prix dans ta question ne suffit plus à le fermer : seulement une question sur ton argent à toi.
 
 ## [1.11.0] - 2026-12-23
 

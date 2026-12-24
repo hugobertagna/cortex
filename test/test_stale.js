@@ -69,6 +69,12 @@ goes('mails déjà archivés', { type: 'mail_tidy', op: 'archive', items: [{ id:
 stays('il en reste un', { type: 'mail_tidy', op: 'archive', items: [{ id: 'Mail/1' }, { id: 'Mail/2' }] }, { mailOf: (id) => ({ archived: id === 'Mail/1' }) });
 
 // la liste des cartes : la carte montrée à l'instant reste dans sa conversation, même si l'agenda l'avait déjà
+{
+  // deux cartes dans la même milliseconde : toujours la plus récente d'abord
+  const two = new Actions(); const real = Date.now; Date.now = () => 1e12;
+  try { for (const title of ['Piscine', 'Cinéma']) two.propose('c', { type: 'event', title, start: '2030-01-02T15:00:00.000Z' }); } finally { Date.now = real; }
+  assert.deepStrictEqual(two._of('c').map((a) => a.title), ['Cinéma', 'Piscine']);
+}
 const store = new Actions();
 let gone = false;
 store.stale = () => gone;
