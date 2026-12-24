@@ -1023,6 +1023,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
           server, url, port: PORT, vault, accounts, actions, profile, sorter, spending, money, spendBatch, tricountCards, tricountWrite, bankBox, groups, subscriptions,
           token: LOCAL_TOKEN, // the application sets it as its cookie (electron/main.js); the tests send it
           bootUrl, // the address that sets it once in a browser (npm run serve, --open)
+          direct, // what the assistant does at once (lib/direct-run.js), for the tests
           // resolves when the shells of the terminal are over: awaited before leaving the process (lib/term.js, kill).
           // exiting: called from the process 'exit' event, where nothing can be awaited.
           close: ({ exiting = false } = {}) => { const shells = exiting ? term.killAtExit() : term.killAll(); spendBatch.close(); money.close(); bankBox.close(); watcher.close(); accounts.stopWatch(); bankDoor.stop(); onedrive?.stop(); server.close(); clearInterval(expiryTimer); localAuth.removeToken(PORT, LOCAL_TOKEN); ocrQueue.stop(); ocr.store.flush(); if (ooEditor) ooEditor.then((e) => e.close(), () => {}); return Promise.resolve(shells).then(() => {}); },

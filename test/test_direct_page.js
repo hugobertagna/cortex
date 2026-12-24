@@ -16,6 +16,7 @@ const iso = (n, h, m) => day(n, h, m).toISOString();
   let pw; let chrome;
   try { pw = require('./browser'); chrome = await pw.chromium.launch(); } catch (e) { if (must) throw e; console.log('direct page: OK (sauté : ' + e.message.split('\n')[0] + ')'); return; }
   const { F, M, srv, close } = await start(repo, scratch);
+  require(repo + '/lib/direct-run').LIMITS.read = 0; // the agenda is emptied between two schemes: always read again
   const act = (input) => [{ name: 'prepare_action', input }];
   const count = (re) => [...F.ics.values()].filter((r) => re.test(r.data)).length;
   const errors = []; let page = null;

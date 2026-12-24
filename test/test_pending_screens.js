@@ -231,6 +231,7 @@ async function onScreen() {
       await said(PV, /Archiver : 1 mail/);
       assert.deepStrictEqual(last(), ['/api/actions/tidy', { id: 't1', only: ['2'] }]);
       await go('a:e1');
+      await page.click(PV + '[data-pv="more"]');
       await page.click(PV + '[data-acct="g2"]');
       await said(PV, /Coiffeur.*dans ton agenda/);
       assert.deepStrictEqual(last(), ['/api/actions/event', { id: 'e1', accountId: 'g2' }]);
