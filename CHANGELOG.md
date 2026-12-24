@@ -5,6 +5,10 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 
 ## [Non publié]
 
+- **Déjà dans un Tricount : ta part, même sans groupe.** Un paiement noté dans un Tricount propose « Ajouter, ma part », aussi quand la ligne vient d'être écrite par Cortex. Si le lien n'est que probable, la carte demande.
+- **Comptée au prix entier ?** Après « Oui, la même », Cortex dit quand la dépense compte tout le prix et propose « Corriger ma part ». Rien ne change sans ton clic.
+- **L'argent rendu par un ami n'est plus un revenu.** S'il te rend sa part d'une dépense partagée, « Remboursements reçus » est choisi, avec la raison ; dans le doute, la carte demande.
+- **Groupes, « Ajouter ma part »** montre la date du paiement et la même catégorie que « Mon compte ». Un prélèvement ne s'appelle plus « Prlv … ».
 - **Un écran choisi pendant que Cortex démarre reste ouvert.** Avant, cliquer tout de suite sur Mails ou Réglages pouvait te ramener à l'accueil une seconde plus tard.
 - **Un abonnement partagé s'ajoute tout seul à ton Tricount** (éteint au départ). Après avoir noté un mois, « L'ajouter tout seul chaque mois » montre ce qui sera écrit : tricount, nom, montant, partage. Tu l'allumes, abonnement par abonnement. Ensuite, quand ta banque montre le prélèvement suivant, la ligne est écrite, une seule fois. Elle se voit dans l'écran Argent, avec « Annuler » pendant 24 h et « Arrêter ». Au moindre doute (prix, membres ou partage changés, ligne qui ressemble, deux prélèvements le même mois…), rien n'est écrit : « À noter dans Tricount » te le propose et dit pourquoi.
 - **Des réponses plus courtes.** L'assistant répond d'abord en une ou deux lignes ; le reste est sous « Plus de détails ». Les sources sont sous la réponse, pas dans le texte. Un tableau large se lit en lignes sur téléphone et dans le panneau.
