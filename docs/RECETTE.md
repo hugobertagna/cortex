@@ -151,6 +151,11 @@ Ajoute ici, à chaque release, les vérifications à la main des nouveautés (ch
   - « montre-moi la page de … » : l'image s'affiche, sur l'iPhone aussi ; supprimer la conversation, l'image n'est plus servie ;
   - `node scripts/assistant-essai.js` avant et après un changement de consigne ;
   - voix : dicter un nom de professeur et une date (vrai Whisper du serveur, après mise à jour du service `cortex-voice`) ; une demande floue donne des boutons.
+- [ ] **Abonnements surveillés** (vraie banque, vrai Mes Dépenses, PC puis iPhone ; les suites n'ont que des faux) : écran Argent → Récurrentes.
+  - chaque ligne est un vrai abonnement, au bon prix et au bon jour ; aucun magasin, loyer ni virement ; noter ce qui manque ;
+  - « Encore à venir ce mois-ci » colle à ce qui est débité ensuite ;
+  - « J'ai vu » : l'alerte ne revient pas, ni sur l'autre appareil ni après un redémarrage ;
+  - bilan de la semaine : « Ton argent » est là, et la note enregistrée n'en dit rien.
 - [ ] **Groupes** (vrais Tricounts, vraie banque, vrai Mes Dépenses ; les suites n'ont que des faux) : écran Argent → Groupes. Créer un groupe proposé d'un clic, puis un autre à la main avec des lignes d'un Tricount qui sert à tout ; noter un acompte ancien avec son mois ; choisir un gros achat sur le compte ; « M'a remboursé », « Tout le monde m'a remboursé », Annuler, Rouvrir ; toucher un achat, le dire remboursé par tous, vérifier que les autres dettes n'ont pas bougé, puis corriger son nom et son prix ; un virement au motif sans rapport n'est pas demandé ; « Virements » : les liens faits seuls sont justes, « Ce n'est pas ça », Annuler ; répondre aux questions :
   - les trois chiffres du haut collent à un calcul fait à la main ; un remboursement vu dans un Tricount et sur le compte compte une fois ;
   - « Ajouter ma part » : une seule dépense dans Mes Dépenses, au bon montant, ta part juste ; le bouton disparaît ensuite ;

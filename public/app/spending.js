@@ -270,6 +270,7 @@ $('#spScan').addEventListener('click', async (e) => {
 const PACE = { mensuel: 'par mois', trimestriel: 'par trimestre', annuel: 'par an' };
 async function expensesBlock() {
   try { spendState.again = await api('/api/expenses'); } catch { spendState.again = null; }
+  loadSubs();
   drawAgain();
   moneyChanged();
 }
@@ -282,6 +283,7 @@ function drawAgain() {
     const up = x.increase ? `<span class="exp-up">+${esc(euro(Math.round((x.last - x.previous) * 100) / 100))} depuis ${esc(new Date(x.since).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' }))}, avant ${esc(euro(x.previous))}</span>` : '';
     return `<button type="button" class="c-ln" data-k="${esc(x.mail)}" data-note="${esc(x.mail)}" title="Ouvrir la dernière : ${esc(x.label)}"><span class="w">${esc(spDay(x.lastDate))}</span><span class="t">${esc(x.name)}<small>${esc(PACE[x.pace] || x.pace)}</small>${up}</span><span class="sp-amt">${x.last != null ? esc(euro(x.last)) : x.missing ? 'dans le PDF' : ''}</span></button>`;
   };
+  if (subsDraw(line)) return; // la banque est lue : ses abonnements d'abord
   paintList($('#dashExp'), list.length ? `<div class="c-page">${list.map(line).join('')}</div>` : '<p class="sorts-none">Les factures qui reviennent chaque mois, trimestre ou année se rangent ici.</p>', null);
   const missing = list.reduce((s, x) => s + x.missing, 0);
   const html = list.length ? `<div class="c-card"><div><b class="sp-name">Ce qui revient</b><div class="sp-from">Factures et reçus trouvés dans tes mails</div></div><div class="sp-sum"><span class="c-amount">≈ ${esc(euro(r.total))}</span><span class="sp-part">par mois</span></div>
@@ -290,7 +292,7 @@ function drawAgain() {
   if ($('#spAgain').dataset.was !== html) { $('#spAgain').dataset.was = html; $('#spAgain').innerHTML = html; }
 }
 listKeys($('#dashExp'));
-$('#spAgain').addEventListener('click', async (e) => {
+$('#moAccount').addEventListener('click', async (e) => {
   const b = e.target.closest('#dashExpRead');
   if (!b) return;
   b.disabled = true;
@@ -301,6 +303,7 @@ $('#spAgain').addEventListener('click', async (e) => {
     toast(r.failed ? `${r.read} PDF lus, ${r.failed} injoignables (boîte mail hors ligne ?)` : `${r.read} PDF lus`, 3500);
   } catch (err) { toastError(err); }
   delete $('#spAgain').dataset.was;
+  loadSubs();
   drawAgain();
   moneyChanged();
 });

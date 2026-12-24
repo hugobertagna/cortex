@@ -195,6 +195,10 @@ const REFUSED = [
   ['POST', '/api/groups/undo', { id: 'x' }, "Seul l'utilisateur regarde et règle ses groupes."],
   ['POST', '/api/groups/send', { id: 'x' }, "Seul l'utilisateur ajoute ses dépenses dans Mes Dépenses."],
   ['POST', '/api/groups/same', { id: 'x' }, "Seul l'utilisateur ajoute ses dépenses dans Mes Dépenses."],
+  ['GET', '/api/subscriptions', null, "Seul l'utilisateur regarde ses abonnements."],
+  ['POST', '/api/subscriptions/say', { key: 'x' }, "Seul l'utilisateur répond sur ses abonnements."],
+  ['POST', '/api/subscriptions/seen', { ids: [] }, "Seul l'utilisateur répond sur ses abonnements."],
+  ['GET', '/api/money-week', null, "Seul l'utilisateur voit le point argent de sa semaine."],
 ];
 
 // the guarded routes, as the code has them: `if (p === '…' && m === '…') {` then (after comments) the refusal
