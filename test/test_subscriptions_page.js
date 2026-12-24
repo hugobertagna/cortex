@@ -39,6 +39,16 @@ function world() {
   ];
 }
 
+// ---------- un débit dont le jour est passé, sans page ----------
+{
+  const s = { key: 'k', name: 'Salle Krono', price: 29.9, times: 1, pace: 1, on: 5, last: '2026-11-05', next: '2026-12-05', late: true, perMonth: 29.9, paid: [] };
+  const d = { connected: true, list: [s], ended: [], not: [], alerts: [], month: { total: 29.9, left: 0, count: 0, late: 29.9 } };
+  const text = (html) => plain(html.replace(/<[^>]*>/g, ' '));
+  assert.match(text(View.listHtml({ ...d, lastRead: Date.parse('2026-12-03T08:00') })), /Encore à venir ce mois-ci 0,00 € 29,90 € attendus avant aujourd'hui, pas encore vus sur ton compte\./);
+  assert.match(text(View.oneHtml(s, { lastRead: Date.parse('2026-12-03T08:00') })), /Attendu le 5 décembre\. Ta banque n'a pas été relue depuis\./);
+  assert.match(text(View.oneHtml(s, { lastRead: Date.parse('2026-12-08T08:00') })), /Attendu le 5 décembre, pas encore débité\./);
+}
+
 // ---------- le point argent, sans page ----------
 {
   const month = { spent: 612.4, budget: { planned: 430, spent: 406 }, categories: [{ name: 'Loisirs', spent: 92, budget: 80 }, { name: 'Transport', spent: 43, budget: 40 }, { name: 'Alimentation', spent: 210, budget: 250 }, { name: 'Sorties', spent: 61, budget: 60 }, { name: 'Autre', spent: 9, budget: null }] };

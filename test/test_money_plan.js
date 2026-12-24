@@ -63,6 +63,17 @@ const { start, MO } = require('./fakes/money-page');
     assert.deepStrictEqual([db.plans[MO].income, db.plans[MO].savings], [300, 55]);
     await card.locator('[data-mp="reset"]').click();
     assert.deepStrictEqual([await card.locator('[name="income"]').inputValue(), await card.locator('[name="savings"]').inputValue()], ['300', '55']);
+    // le jour d'une charge est passé et rien ne lui ressemble dans les dépenses : elle n'est plus « à venir »
+    db.plans[MO].charges.push({ id: 'l', name: 'Box <b>', amount: 20, day: 5, category: null });
+    await page.evaluate(() => window.moneyEvent());
+    await planSays(page, '\\b10\\s€ de charges fixes encore à venir[\\s\\S]*Box <b>, prévue le 5 : pas retrouvée dans tes dépenses\\. Ses 20\\s€ restent de côté');
+    db.plans[MO].charges.push({ id: 'k', name: 'Cantine', amount: 5.5, day: 22, category: null });
+    await page.evaluate(() => window.moneyEvent());
+    await planSays(page, '\\b10\\s€ de charges fixes encore à venir[\\s\\S]*2 charges fixes prévues avant aujourd\'hui : pas retrouvées dans tes dépenses \\(Box <b>, Cantine\\)\\. Leurs 25,50\\s€ restent de côté');
+    await shot(page, 'pc-kakeibo-passee');
+    db.plans[MO].charges.splice(2);
+    await page.evaluate(() => window.moneyEvent());
+    await page.waitForFunction(() => document.querySelectorAll('.mo-charge').length === 2 && !/retrouvée/.test(document.querySelector('.mo-plan').textContent));
     // retirer une charge, puis fermer : le focus revient
     await card.locator('[data-k="p-less-1"]').click();
     await card.locator('[data-mp="save"]').click();

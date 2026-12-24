@@ -29,6 +29,21 @@
     return { from: 'budget', over: left < 0, amount: euro(Math.abs(left)) };
   }
 
+  // les charges fixes pas encore retrouvées dans les dépenses ; celles dont le jour est passé ne sont plus « à venir »
+  function chargesSay(p) {
+    if (p.phase === 'passe' || !(p.pending > 0)) return [];
+    const [y, m] = p.month.split('-').map(Number);
+    const today = p.today || new Date().toLocaleDateString('sv');
+    const past = p.phase !== 'en_cours' ? [] : p.charges.filter((c) => !c.paid && `${p.month}-${String(Math.min(c.day, new Date(y, m, 0).getDate())).padStart(2, '0')}` < today);
+    const late = past.reduce((n, c) => n + Math.round(c.amount * 100), 0) / 100;
+    const next = Math.round((p.pending - late) * 100) / 100;
+    return [
+      next > 0 && `${euro(next)} de charges fixes encore à venir, déjà mises de côté`,
+      past.length === 1 && `${past[0].name}, prévue le ${past[0].day === 1 ? '1er' : past[0].day} : pas retrouvée dans tes dépenses. Ses ${euro(late)} restent de côté.`,
+      past.length > 1 && `${past.length} charges fixes prévues avant aujourd'hui : pas retrouvées dans tes dépenses (${past.map((c) => c.name).join(', ')}). Leurs ${euro(late)} restent de côté.`,
+    ];
+  }
+
   /** Ce qu'il reste, l'épargne et le bouton, pour la colonne du mois. p : GET /api/money/plan ; budget : celui du mois. */
   function planHtml(p, readonly, budget) {
     if (!p) return '';
@@ -42,7 +57,7 @@
     const lines = [
       left?.from !== 'plan' && 'Donne tes revenus attendus pour voir ce qu\'il te reste en tout.',
       left?.week && `Cette semaine ${left.week}, aujourd'hui ${left.day}`,
-      p.phase !== 'passe' && p.pending > 0 && `${euro(p.pending)} de charges fixes encore à venir, déjà mises de côté`,
+      ...chargesSay(p),
       p.goal > 0 && (p.phase !== 'passe' ? `Épargne prévue : ${euro(p.goal)}` : p.received > 0 ? `Épargne : ${euro(p.saved)}, pour ${euro(p.goal)} prévus` : `Épargne prévue : ${euro(p.goal)}. Tes revenus de ce mois ne sont pas notés : l'épargne réelle n'est pas connue.`),
     ].filter(Boolean);
     return `<div class="mo-plan">${big}${lines.map((t) => `<p class="mo-hint">${esc(t)}</p>`).join('')}${button('Préparer le mois')}</div>`;
