@@ -5,6 +5,8 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 
 ## [Non publié]
 
+- **iPhone, « À valider » : « Ajouter » n'est là que si tu vois la dépense.** Quand les lots poussent la carte hors de l'écran, son bouton ne reste plus seul en bas. Si tu défiles, la barre redit le nom et le montant. Après une réponse, la carte suivante est en vue.
+- **« Envoyer plusieurs » ne fait plus une dépense d'un virement entre tes comptes.** La ligne dit la question, et même cochée elle reste : « sa carte te demande ».
 - **Un ami te rend sa part avant que tu aies ajouté la dépense ?** Ce n'est plus un revenu : Cortex retrouve l'achat dans ton Tricount, ou parmi les paiements encore à ajouter, et choisit « Remboursements reçus ». Deux achats possibles, un motif qui parle d'autre chose, une dépense notée en entier : la carte demande.
 - **Un mail ne part plus sans que tu l'aies demandé.** « Montre-le-moi avant de l'envoyer », « est-ce que je dois envoyer… », « rappelle-moi d'envoyer… » faisaient partir le mail au bout de 8 secondes. Maintenant, seul un ordre clair l'envoie (« envoie-le », « envoie un mail à Paul », « écris à Paul et envoie »), et seulement vers la personne que tu nommes, à qui tu as déjà écrit. Au moindre doute : une carte et ton clic. « Non attends » arrête un envoi en cours.
 - **Un mail parti laisse une ligne.** « Mail envoyé à Paul » reste dans la conversation, sur le PC et sur iPhone.

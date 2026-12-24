@@ -19,6 +19,8 @@
 .pend :is(.sp-acts, .pv-acts) { position: sticky; bottom: 0; z-index: 2; margin: auto -16px 0; padding: 10px 14px 12px; background: var(--card); border-top: 1px solid var(--st-line); border-radius: 0 0 var(--r-tile) var(--r-tile); }
 .pend :is(.sp-acts, .pv-acts) .c-b { order: 1; min-height: 50px; font-size: 15.5px; padding: 0 14px; } .pend :is(.sp-acts, .pv-acts) .c-grow { order: 2; flex: 1 1 100%; height: 0; margin-top: -8px; }
 .pend :is(.sp-acts, .pv-acts) .c-b[data-skip] { order: 3; } .pend :is(.sp-acts, .pv-acts) .c-b[data-main] { order: 4; flex: 1 1 0; } .pend .pv-acts [data-pv-stop] { order: 3; }
+/* la carte plus bas que l'écran : ses boutons l'attendent ; défilée vers le haut : la barre dit de quoi elle répond (pendBar, public/m/spend.js) */
+.pend :is(.sp-acts, .pv-acts).below { position: static; } .pend :is(.sp-acts, .pv-acts)[data-of]::before { content: attr(data-of); order: 0; flex: 1 1 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14.5px; font-weight: 600; color: var(--fg); }
 .pend .c-pile-none { flex: 1; display: grid; } .pend .c-pile-none:empty { display: none; } .pend .c-pile-none:focus { outline: none; /* reçoit le focus quand la dernière carte part : pas une commande */ } .pend .c-void { font-size: 15.5px; } .pend .c-void .c-b { min-height: 48px; margin-top: 8px; padding: 0 18px; } .pend .c-void > .i { width: 32px; height: 32px; color: var(--accent); }
 /* « Ignorer », « Non » et « Oui » sur une ligne */
 .pend .sp-acts [data-pile-act] { order: 4; flex: 1 1 auto; } .pend .sp-acts:has([data-pile-act]) .c-b { padding: 0 10px; } .pend .sp-acts:has([data-pile-act]) [data-main] { flex: 1 1 auto; }

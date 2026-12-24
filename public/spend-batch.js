@@ -62,15 +62,15 @@
     const mail = card.bank?.mail.maybe.length ? 'un mail à confirmer, sur sa carte' : null;
     // sa carte pose une question : un partage proposé, ou le même montant rendu par le marchand
     const ask = card.decide === 'part' && edit.myShare == null && !values.shared ? 'un partage proposé, sur sa carte' : card.decide === 'mirror' ? 'même montant rendu, sur sa carte' : card.decide === 'inside' ? 'peut-être un virement entre tes comptes, sur sa carte' : card.noted ? 'même prix qu\'une déjà notée' : null;
-    const look = missing ? null : card.unsure && edit.amount == null ? 'montant à vérifier' : card.guessed && edit.category == null ? 'catégorie à vérifier' : ask || mail;
-    return { key: item.key, item, card, values, cents: c, missing, look, twins: [], sure: !missing && !card.unsure && !card.guessed && !ask && !mail };
+    const look = missing ? null : card.unsure && edit.amount == null ? 'montant à vérifier' : ask || (card.guessed && edit.category == null ? 'catégorie à vérifier' : mail);
+    return { key: item.key, item, card, values, cents: c, missing, ask, look, twins: [], sure: !missing && !card.unsure && !card.guessed && !ask && !mail };
   }
   function rows(items, edits = new Map()) {
     const list = items.map((i) => row(i, edits.get(i.key)));
     const same = twins(list.map((r) => ({ key: r.key, name: r.item.name, amount: (r.cents || 0) / 100, date: r.values.date })));
     for (const r of list) {
       r.twins = same.get(r.key) || [];
-      if (r.twins.length) { r.sure = false; if (!r.missing && r.look !== 'montant à vérifier') r.look = 'même prix qu\'une autre'; }
+      if (r.twins.length) { r.sure = false; if (!r.missing && !r.ask && r.look !== 'montant à vérifier') r.look = 'même prix qu\'une autre'; }
     }
     return list;
   }

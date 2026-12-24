@@ -126,6 +126,26 @@ async function lots() {
   w.close();
 }
 
+// ---------- « Envoyer plusieurs » : un virement entre ses comptes, coché quand même, attend sa réponse ----------
+async function inside() {
+  const w = await world({ ops: [op('out', 'VIREMENT VERS LIVRET A', -150, '2026-12-05'), op('p', 'ACHAT CB GAMMA', -9, '2026-12-06')], entries: [] });
+  eq([(await w.card('out')).decide, (await w.card('p')).decide === 'inside'], ['inside', false]);
+  const batch = new SpendBatch({ dir: w.dir, spending: w.spending, tricountCards: w.cards, bankBox: w.box, gapMs: 1 });
+  const item = (key, amount, date, category) => ({ key, from: 'bank', name: key, was: { amount, date }, twins: [], fields: { desc: key, amount: String(amount), date, category } });
+  batch.start({ id: 'lot-cccccccccccccccccccc', items: [item('out', 150, '2026-12-05', 'Autre'), item('p', 9, '2026-12-06', 'Loisirs')], count: 2, cents: 15900 });
+  await batch.done;
+  eq(batch.status().items.map((i) => i.status), ['left', 'sent']);
+  assert.match(batch.status().items[0].why, /virement entre tes comptes.*sa carte te demande/);
+  eq(w.app.db.expenses.map((e) => e.amount), [9], 'aucune fausse dépense');
+  // sa catégorie choisie « Virements internes » : c'est sa réponse
+  w.app.db.categories.push({ id: 'vi', name: 'Virements internes', icon: '', budget: null });
+  batch.seen();
+  batch.start({ id: 'lot-dddddddddddddddddddd', items: [item('out', 150, '2026-12-05', 'Virements internes')], count: 1, cents: 15000 });
+  await batch.done;
+  eq([batch.status().items[0].status, w.app.db.expenses.at(-1).category], ['sent', 'Virements internes']);
+  w.close();
+}
+
 // ---------- « Oui, la même » : comptée au prix entier, dite, corrigée au clic ----------
 async function same() {
   const entries = [line('a', 'Cinebox', 14.6, '2026-12-05', half(14.6)), line('b', 'Pizza', 30, '2026-12-07', half(30)), line('c', 'Taxi', 18, '2026-12-08', half(18))];
@@ -227,6 +247,10 @@ async function early() {
   eq([say(await w.card('r')), say(await w.card('s'))], [PROPOSED, ASKED], 'déjà rendue par le premier virement');
   // cochée quand même dans « Envoyer plusieurs » : elle attend sa carte
   eq([await w.box.asksPart('r'), await w.box.asksPart('s')], [false, true]);
+  const lot = new SpendBatch({ dir: w.dir, spending: w.spending, tricountCards: w.cards, bankBox: w.box, gapMs: 1 });
+  lot.start({ id: 'lot-eeeeeeeeeeeeeeeeeeee', items: [{ key: 's', from: 'bank', name: 's', was: { amount: 25, date: '2026-12-14' }, twins: [], fields: { desc: 's', amount: '25', date: '2026-12-14', category: 'Revenus' } }], count: 1, cents: 2500 });
+  await lot.done;
+  eq([lot.status().items[0].status, lot.status().items[0].why, w.app.db.expenses.length], ['left', 'c\'est peut-être de l\'argent rendu : sa carte te demande', 0]);
   w.close();
 
   // une vraie rentrée n'est pas prise
@@ -412,7 +436,7 @@ const ymd = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.
 
 (async () => {
   const only = process.env.ONLY;
-  for (const f of [bought, written, lots, same, friend, early, both, rest, screen]) if (!only || only === f.name) await f();
+  for (const f of [bought, written, lots, inside, same, friend, early, both, rest, screen]) if (!only || only === f.name) await f();
   console.log('ma part sans groupe : Tricount, question, prix entier corrigé, ami qui rend OK');
   process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });

@@ -26,16 +26,42 @@ function pendEmpty() {
   if (pend.from) return `<div class="c-void">${CortexIcons.icon('check')}<b>C'est fini</b><p>${pend.others ? 'Plus rien de Tricount ni de tes mails.' : 'Tout ton compte est à jour.'}</p><button type="button" class="c-b main" data-pend-back>Revoir mon compte</button></div>`;
   return `<div class="c-void">${CortexIcons.icon('check')}<b>C'est fini</b><p>Tu as répondu à tout. Cortex relit tes mails tout seul. Ce qui attend ton accord arrive ici.</p>${pend.data.mails?.account?.connected ? '<button type="button" class="c-b main" data-pend-add>Ajouter une dépense</button>' : ''}</div>`;
 }
+// « Ajouter » ne répond que d'une carte qu'on voit : tant que son nom et son montant sont plus bas (les lots la poussent), ses boutons
+// restent à leur place, au bout de la carte ; une fois défilés vers le haut, la barre les redit
+const pendScr = pendBox.querySelector('.scr');
+function pendBar() {
+  const bar = pendScr.querySelector('.pend-pile:not([hidden]) .c-card :is(.sp-acts, .pv-acts)');
+  if (!bar) return;
+  const card = bar.closest('.c-card');
+  const says = [...card.querySelectorAll('.c-amount, .sp-name, .pv-name')].filter((x) => x.getClientRects().length);
+  const view = pendScr.getBoundingClientRect();
+  const at = says.map((x) => x.getBoundingClientRect());
+  const of = at.some((r) => r.top < view.top - 1) ? says.map((x) => x.textContent.trim()).join(' · ') : '';
+  if ((bar.dataset.of || '') !== of) { if (of) bar.dataset.of = of; else delete bar.dataset.of; }
+  bar.classList.toggle('below', at.some((r) => r.bottom > view.bottom - bar.offsetHeight + 1));
+}
+pendScr.addEventListener('scroll', pendBar, { passive: true });
+pendScr.addEventListener('animationend', pendBar);
+{ const seen = new ResizeObserver(pendBar); for (const x of [pendScr, ...pendScr.children]) seen.observe(x); }
+// une autre carte : en vue si l'on répondait déjà aux cartes, sinon la page depuis le haut ; la même, relue : rien ne bouge
+pendBox.addEventListener('click', (e) => { pend.on = Boolean(e.target.closest('.pend-pile')); }, true);
+function pendShow(it) {
+  if (it?.key !== pend.showing) {
+    pend.showing = it?.key;
+    const pile = pend.on && pendScr.querySelector('.pend-pile:not([hidden])');
+    pendScr.scrollTop = pile ? pendScr.scrollTop + pile.getBoundingClientRect().top - pendScr.getBoundingClientRect().top : 0;
+  }
+  pendBar();
+}
 function pendPiles() {
-  const top = () => { pendBox.querySelector('.scr').scrollTop = 0; };
   const h = {
     post, get: (p) => getJson(p, { headers: { 'X-Cortex': '1' } }), say: (e) => said(e).message, empty: pendEmpty,
-    onShow: top, onDone: (it, line, did, more) => { navigator.vibrate?.(18); acDone(it, did); acSaid(it, line, did, more); }, reload: () => { clearTimeout(pend.timer); pend.timer = setTimeout(pendAgain, 500); },
+    onShow: (it) => { if (pend.kind === 'spend') pendShow(it); }, onDone: (it, line, did, more) => { navigator.vibrate?.(18); acDone(it, did); acSaid(it, line, did, more); }, reload: () => { clearTimeout(pend.timer); pend.timer = setTimeout(pendAgain, 500); },
   };
   pend.piles = pend.piles || {
     spend: window.CortexSpending.pile($('#spPile'), h),
     rest: window.CortexPending.pile($('#pvPile'), {
-      ...h, hint: 'Rien ne part sans ton doigt', changed() {},
+      ...h, onShow: (it) => { if (pend.kind !== 'spend') pendShow(it); }, hint: 'Rien ne part sans ton doigt', changed() {},
       async openChat(a) { pendClose(); if (!await openChat(a.chatId)) toast('Cette conversation n\'est plus gardée. Sa carte reste dans « À valider ».', 4000); },
     }),
   };
@@ -70,6 +96,7 @@ function pendDraw() {
   pendMany();
   profManyDraw();
   piles.rest.set(rest.filter((x) => x.group === pend.kind));
+  pendBar();
 }
 // dépassée par une autre lecture (un événement du serveur), elle attend celle-là : après `await`, les listes sont à jour
 function pendLoad(again) { return (pend.last = pendRead(again)); }
@@ -116,6 +143,8 @@ function openPending() {
   pend.from = false;
   autoSortShow($('#pendAuto'));
   openPanel('pend', pendBox, pendClose);
+  pend.on = false;
+  pendScr.scrollTop = 0;
   pend.kind = null; pend.touched = false; pend.all = false; pend.pick = null;
   pendLeave();
   pendDraw();
