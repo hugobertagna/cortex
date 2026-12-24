@@ -112,6 +112,18 @@
     }
     return { html: html && html + '</div>', shown: seen.length, total: q || cat || mon ? totalHtml(seen) : '' };
   }
+  /** Les opérations en cours (`waiting` de lib/bank-box.js), au-dessus des autres : à lire seulement. Ni bouton ni total : leur
+   *  montant peut changer, et ajoutée maintenant, une dépense pourrait revenir avec le débit. f : { show, q, cat, mon, now } */
+  function waitingHtml(bank, { show = 'all', q = '', cat = '', mon = '', now = new Date() } = {}) {
+    if (cat || mon || (!q && show !== 'all')) return '';
+    const list = (bank?.waiting || []).map((w) => ({ ...w, category: '' })).filter(finder(q));
+    if (!list.length) return '';
+    const ymd = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const when = (d) => (!d ? 'Date pas encore connue' : d === ymd ? 'Aujourd\'hui' : dayTitle(d, null, now));
+    return `<div class="ac-day ac-soon" role="group" aria-label="En cours"><h3 class="ac-dt">En cours</h3><p>Le montant peut encore changer. Tu pourras l'ajouter à tes dépenses une fois débité.</p>${list.map((w) => `<div class="ac-row"><div class="ac-ln">`
+      + `<span class="ac-dot" aria-hidden="true">${icon('clock')}</span><span class="ac-t"><b>${esc(w.name)}</b><small><span>${esc([w.memo, when(w.date)].filter(Boolean).join(', '))}</span></small></span>`
+      + `<span class="ac-amt${w.income ? ' in' : ''}">${esc(signed(w))}</span></div></div>`).join('')}</div>`;
+  }
   /** → (événement, clé) : vrai pour un second appui au même endroit, tombé sur une autre ligne parce que la liste a bougé */
   function twice() {
     let last = null;
@@ -268,7 +280,7 @@
     } };
   }
 
-  const api = { SHOWS, TODO, tint, dayTitle, dayFr, monthName, shiftMonth, hourFr, signed, finder, subOf, actOf, rowHtml, twice, rowsOf, cardsOf, counts, listHtml, nothing, seenHtml, spentIn, waitText, readHtml, tools };
+  const api = { SHOWS, TODO, tint, dayTitle, dayFr, monthName, shiftMonth, hourFr, signed, finder, subOf, actOf, rowHtml, twice, rowsOf, cardsOf, counts, listHtml, waitingHtml, nothing, seenHtml, spentIn, waitText, readHtml, tools };
   if (node) module.exports = api;
   else root.CortexAccount = api;
 })(typeof window !== 'undefined' ? window : globalThis);

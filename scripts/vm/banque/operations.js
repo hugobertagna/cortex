@@ -1,5 +1,7 @@
 // Les transactions d'Enable Banking -> les opérations rendues à Cortex, { ref, label, amount, bookedOn, paidOn }. Pur.
-// Une transaction en attente n'est jamais rendue ; une transaction illisible est comptée (skipped), jamais devinée.
+// Une transaction illisible est comptée (skipped), jamais devinée.
+// Une transaction en cours n'est jamais une opération : elle va à part, dans `waiting` { label, amount, on }. Sa référence,
+// son libellé, sa date et son montant peuvent encore changer : elle n'a donc pas de référence, et `merge` ne la voit jamais.
 'use strict';
 const crypto = require('crypto');
 
@@ -9,6 +11,7 @@ const isDay = (d) => {
   const t = new Date(d);
   return !Number.isNaN(t.getTime()) && t.toISOString().slice(0, 10) === d;
 };
+const WAITS = ['PDNG', 'HOLD']; // en attente, bloquée ; annulée, refusée, prévue : jetées
 // ce que la banque écrit pour une opération pas encore passée, même marquée comptabilisée
 const PENDING = /^(?:ACHAT C\.?B\.? EN COURS|VIREMENT INSTANTANE (?:DEBIT|CREDIT)$)/i;
 const plain = (s) => String(s ?? '').slice(0, 5000).replace(/[\p{Cc}\p{Cf}\p{Co}\p{Cn}]/gu, ' ').replace(/\s+/g, ' ').trim();
@@ -80,24 +83,29 @@ function paidOn(label, bookedOn) {
 }
 
 // une transaction -> ce qui en sert, et rien d'autre : le reste d'une page est oublié aussitôt. null : à ne pas rendre
-function pick(t) {
+// today : au plus tard, le jour d'un achat en cours dont la banque ne donne que le libellé
+function pick(t, today = null) {
   if (!t || typeof t !== 'object') return { skipped: true };
-  if (t.status !== 'BOOK') return null; // en attente, bloquée, annulée, refusée, prévue
+  const waits = WAITS.includes(t.status);
+  if (t.status !== 'BOOK' && !waits) return null;
   const label = labelOf(t);
-  if (PENDING.test(label)) return null;
   const cents = centsOf(t);
+  if (waits || PENDING.test(label)) {
+    const by = [t.booking_date, t.value_date].find(isDay);
+    return cents ? { waits: true, ref: refOf(t), label, cents, on: isDay(t.transaction_date) ? t.transaction_date : paidOn(label, by || today) || by || null } : null;
+  }
   const bookedOn = [t.booking_date, t.value_date, t.transaction_date].find(isDay);
   if (cents === null || !bookedOn) return { skipped: true };
   return { ref: refOf(t), label, cents, bookedOn };
 }
-const readOperations = (transactions) => settle(transactions.map(pick));
+const readOperations = (transactions, today) => settle(transactions.map((t) => pick(t, today)));
 // toutes les pages ensemble
 function settle(picked) {
   const operations = [];
   let skipped = 0;
   const same = new Map(); // sans référence : le rang parmi les opérations pareilles du même jour
   for (const x of picked) {
-    if (!x) continue;
+    if (!x || x.waits) continue;
     if (x.skipped) { skipped++; continue; }
     const { label, cents, bookedOn } = x;
     let { ref } = x;
@@ -109,7 +117,18 @@ function settle(picked) {
     }
     operations.push({ ref, label, amount: cents / 100, bookedOn, paidOn: paidOn(label, bookedOn) });
   }
-  return { operations: apart(operations), skipped };
+  return { operations: apart(operations), waiting: waitingOf(picked), skipped };
+}
+// en cours : reçue deux fois, ou déjà débitée dans la même lecture sous la même référence et pour le même montant, elle
+// n'est pas redite. Sans référence, deux lignes pareilles sont deux achats.
+function waitingOf(picked) {
+  const seen = new Set(picked.filter((x) => x?.ref && !x.waits && !x.skipped).map((x) => `${x.ref}|${x.cents}`));
+  return picked.filter((x) => {
+    if (!x?.waits) return false;
+    const id = `${x.ref}|${x.cents}`;
+    if (!x.ref) return true;
+    return !seen.has(id) && Boolean(seen.add(id));
+  }).map(({ label, cents, on }) => ({ label, amount: cents / 100, on })).sort((a, b) => (b.on || '9').localeCompare(a.on || '9'));
 }
 // une même ligne reçue deux fois (pages qui se recouvrent) compte une fois ; même référence, même jour, même montant mais
 // un autre libellé : deux opérations, jamais une perdue en silence

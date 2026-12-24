@@ -1,0 +1,2 @@
+- **Tes achats en cours se voient.** Dans « Mon compte », ce que ta banque n'a pas encore débité est tout en haut, sous « En cours ». À lire seulement : le montant peut encore changer, tu l'ajoutes à tes dépenses une fois débité. PC et téléphone.
+- **La banque est lue matin, midi et soir**, au lieu d'une fois par jour. Une quatrième lecture reste pour ton clic.

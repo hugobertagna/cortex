@@ -2,7 +2,7 @@
 // les filtres, chercher, « Ajouter » depuis une ligne, sa catégorie changée sur place, la carte choisie, sa part et l'argent déjà reçu,
 // un virement entre ses comptes, « Relire » et la fin de l'accord, le mois et les deux autres onglets s'ils existent, banque verrouillée, Mes Dépenses injoignable, 200 opérations, clavier.
 // Fausse banque, faux Mes Dépenses, faux groupes : tout est inventé ; sauté sans Playwright. CORTEX_SHOTS : le dossier des captures.
-/* global document, innerWidth, innerHeight, window, goScreen, pend, subs, pendLoad, subsLoad, acDraw, spendState -- dans page.evaluate, côté page */
+/* global document, innerWidth, innerHeight, window, goScreen, bankBlock, pend, subs, pendLoad, subsLoad, acDraw, spendState -- dans page.evaluate, côté page */
 'use strict';
 const assert = require('assert');
 const fs = require('fs');
@@ -23,6 +23,7 @@ const ymd = (ago) => { const d = new Date(Date.now() - ago * 864e5); return `${d
 const plain = (t) => t.replace(/[\u00a0\u202f]/g, ' ');
 const INSIDE = 'Virements internes';
 const WAIT = '(Des paiements n.y sont pas encore comptés|Dont \\d+ d.+, pas encore comptés? ici|Aucun d.+)\\.'; // selon le jour, une partie est du mois d'avant
+const WAITS = () => [{ label: 'ACHAT CB EN COURS ORVANE', amount: -12.4, on: ymd(0) }, { label: 'ACHAT CB EN COURS', amount: -90, on: null }];
 const bare = (ref, label, amount, ago) => ({ ref, label, amount, bookedOn: ymd(ago), paidOn: null });
 
 function world() {
@@ -54,6 +55,23 @@ function world() {
   assert.strictEqual(A.waitText(rows('2026-11-28'), '2026-12'), '', 'le PC : rien à dire de ce mois');
   assert.strictEqual(say([], '2026-12'), '');
 }
+// en cours : au-dessus, sans bouton ; cherchée comme les autres ; dans aucun filtre qui compte ou qui agit (sans page)
+{
+  const A = require(repo + '/public/spend-account.js');
+  const waiting = [{ name: 'Orvane', memo: '', amount: 12.4, income: false, date: '2026-12-24' }, { name: '<img src=x>', memo: 'Pizzas', amount: 9, income: true, date: null }];
+  const now = new Date(2026, 11, 24, 15);
+  const html = plain(A.waitingHtml({ waiting }, { show: 'all', now }));
+  assert.match(html, /En cours/);
+  assert.match(html, /[Ll]e montant peut encore changer/);
+  assert.match(html, /Aujourd&#39;hui/);
+  assert.match(html, /Date pas encore connue/);
+  assert(html.includes('−12,40 €') && html.includes('+9,00 €') && html.includes('&lt;img') && !html.includes('<img'));
+  assert(!/<button|data-k=|data-ac-/.test(html), 'rien à toucher');
+  assert.strictEqual(A.waitingHtml({ waiting: [] }, { show: 'all' }) + A.waitingHtml(null, {}) + A.waitingHtml({}, { show: 'all' }), '');
+  for (const f of [{ show: 'add' }, { show: 'income' }, { show: 'all', cat: 'Loisirs' }, { show: 'all', mon: '2026-12' }, { show: 'all', q: 'velta' }]) assert.strictEqual(A.waitingHtml({ waiting }, f), '', JSON.stringify(f));
+  assert.match(A.waitingHtml({ waiting }, { show: 'all', q: 'orv' }), /Orvane/);
+  assert(!/Orvane/.test(A.waitingHtml({ waiting }, { show: 'add', q: 'pizza' })), 'une recherche regarde tout le compte');
+}
 // un groupe inventé : le gîte de Lina, à quatre
 const hint = (o) => (o.ref === 'lina' ? { id: 'g1', name: 'Gîte du printemps', people: 4, total: 212, myShare: 53, already: 0, why: 'Le motif du virement parle du gîte.' } : null);
 
@@ -77,7 +95,7 @@ const hint = (o) => (o.ref === 'lina' ? { id: 'g1', name: 'Gîte du printemps', 
   const at = `http://localhost:${srv.port}`;
   const reset = async (more = {}) => {
     const w = { ...world(), ...more };
-    Object.assign(bank, { state: 'ok', error: null, fail: null, list: w.ops, more: [], lastRead: Date.now() - 60e3, until: Date.now() + 90 * 864e5, readsLeft: 2 });
+    Object.assign(bank, { state: 'ok', error: null, fail: null, list: w.ops, waits: w.waits || [], more: [], lastRead: Date.now() - 60e3, until: Date.now() + 90 * 864e5, readsLeft: 2 });
     Object.assign(srv.spending.state, { mails: {}, manual: {}, refused: {} });
     Object.assign(app.db, { categories: [...app.db.categories.filter((c) => c.name !== INSIDE), { id: 'c9', name: INSIDE, icon: '🔁', color: '#888', budget: null }], expenses: w.expenses, shops: w.shops, refs: {}, fail: null, bank: true, seen: [] });
     srv.bankBox.state = { v: 1, ready: false, marks: {}, links: {}, early: {}, cats: {}, apart: {} };
@@ -160,6 +178,23 @@ const hint = (o) => (o.ref === 'lina' ? { id: 'g1', name: 'Gîte du printemps', 
     assert.ok(!/solde/i.test(await m.innerText('#spendView')));
     assert.strictEqual(await m.getAttribute('#moneyOpen', 'href'), app.url);
     await snap(m, '1-tout');
+
+    // ---------- en cours : tout en haut, sans bouton, comptées nulle part ----------
+    bank.waits = WAITS();
+    await m.evaluate(() => bankBlock());
+    assert.match(plain(await m.innerText('#spList > :first-child')), /^En cours\s+Le montant peut encore changer\.[\s\S]*Orvane\s+Aujourd'hui\s+−12,40 €[\s\S]*Opération de la banque\s+Date pas encore connue\s+−90,00 €$/);
+    assert.strictEqual(await m.locator('#spList .ac-soon button').count(), 0);
+    assert.deepStrictEqual(await tabs(m), ['Tout', 'À ajouter 8', 'À comparer 2', 'Rentrées 3', 'Récurrentes']);
+    assert.strictEqual(await m.locator('#spList [data-k^="b:"]').count(), 15);
+    await fits(m, 'en cours');
+    await snap(m, '1-en-cours');
+    await m.fill('#acFind', 'orvane');
+    assert.match(plain(await m.innerText('#spList')), /En cours[\s\S]*Orvane/);
+    assert(!/Opération de la banque|0 opération/.test(await m.innerText('#spList')));
+    await m.fill('#acFind', '');
+    bank.waits = [];
+    await m.evaluate(() => bankBlock());
+    assert.strictEqual(await m.locator('#spList .ac-soon').count(), 0, 'débitées : plus rien en cours');
 
     // ---------- « Ajouter » depuis la liste : d'un clic, sans quitter sa ligne ----------
     let n = app.db.expenses.length;
@@ -488,6 +523,15 @@ const hint = (o) => (o.ref === 'lina' ? { id: 'g1', name: 'Gîte du printemps', 
       assert.match(plain(await m.innerText('#acHead')).trim(), new RegExp(WAIT + '$'));
       assert.strictEqual(await m.locator('#acList [data-k]').count(), 15);
       await big('tout');
+      bank.waits = WAITS();
+      await m.evaluate(() => pendLoad());
+      assert.match(plain(await m.innerText('#acList > :first-child')), /^En cours\s+Le montant peut encore changer\.[\s\S]*Orvane\s+Aujourd'hui\s+−12,40 €/);
+      assert.match(plain(await m.innerText('#acHead')), /321,00 €\s+8 à ajouter/, 'le total ne bouge pas');
+      await big('en cours');
+      await snap(m, 'en-cours');
+      bank.waits = [];
+      await m.evaluate(() => pendLoad());
+      await until(m, () => !document.querySelector('#acList .ac-soon'));
       await snap(m, '1-tout');
       // tout ce qui peut être au-dessus de la liste, une ligne chacun : la première opération se lit sans défiler
       await m.evaluate(() => {

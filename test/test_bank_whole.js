@@ -78,7 +78,8 @@ const bill = (uid, shop, amount, ago) => mailItem({ uid, messageId: `<w${uid}@x>
   assert.deepStrictEqual(l.cards.map((c) => [c.key, c.merchant, c.amount, c.date, c.bank.bookedOn, c.category, c.bank.mail.sure?.merchant]), [['W1', 'Velta', 31.42, ymd(5), ymd(3), 'Loisirs', 'Velta']]);
   assert.deepStrictEqual(l.income.map((c) => [c.key, c.amount, c.bank.paidOn]), [['W3', 40, null]]);
   assert.strictEqual(l.there, 1, 'Tepal est déjà dans Mes Dépenses');
-  assert(!JSON.stringify(l).includes('ATTENTE'), 'en attente à la banque : pas montrée');
+  assert.deepStrictEqual(l.waiting, [{ name: 'Attente', memo: '', amount: 7, income: false, date: ymd(0) }], 'en cours à la banque : à part');
+  assert(!/attente/i.test(JSON.stringify({ ...l, waiting: null })), 'ni carte, ni ligne, ni total');
   assert.deepStrictEqual(await mails(), [[], ['Mirvo']], 'Velta a son opération, Mirvo attend son débit');
   assert.strictEqual(app.db.expenses.length, 1, "rien n'est parti sans clic");
   // ---------- le clic : une dépense, une seule ----------
@@ -112,6 +113,67 @@ const bill = (uid, shop, amount, ago) => mailItem({ uid, messageId: `<w${uid}@x>
   await state('ok');
   l = await cards();
   assert.deepStrictEqual([l.bankError, l.income.length, l.cards.length], [undefined, 1, 0]);
+  // ---------- en cours, puis débitée : jamais deux cartes, jamais deux dépenses, rien d'envoyé avant le débit ----------
+  {
+    let sent = '';
+    app.server.on('request', (req) => req.on('data', (d) => { sent += d; }));
+    const base = eb.st.transactions.filter((t) => t.status === 'BOOK');
+    const wait = (ref, shop, amount, o = {}) => ({ ...tx(ref, null, `ACHAT CB EN COURS ${shop}`, amount), status: 'PDNG', transaction_date: ymd(0), ...o });
+    const read = async (...more) => {
+      service._save({ reads: [], alone: [] }); // l'essai lit plus de quatre fois
+      eb.st.transactions = [...more, ...base];
+      await call('/api/bank/read', {});
+      const x = await cards();
+      assert.ifError(x.error); assert.ifError(x.bankError);
+      return { waiting: x.waiting.map((w) => [w.name, w.amount]), cards: [...x.cards, ...x.likely].map((c2) => [c2.merchant, c2.amount]), rows: x.rows.length, spent: x.spent, x };
+    };
+    const count = app.db.expenses.length;
+    const start = await read();
+    assert.deepStrictEqual([start.waiting, start.cards], [[], []]);
+    // le même montant, une autre référence, un autre libellé
+    let r = await read(wait('P1', 'ORVANE', -12.4));
+    assert.deepStrictEqual([r.waiting, r.cards, r.rows, r.spent], [[['Orvane', 12.4]], [], start.rows, start.spent], 'comptée nulle part');
+    assert(!/orvane/i.test(sent), 'pas envoyée à Mes Dépenses');
+    const same = tx('D1', ymd(0), paid('ORVANE SAS', 0), -12.4);
+    r = await read(same);
+    assert.deepStrictEqual([r.waiting, r.cards, r.rows], [[], [['Orvane SAS', 12.4]], start.rows + 1]);
+    base.push(same);
+    // le montant a changé : la station bloque 90 €, puis débite 61,30 €
+    r = await read(wait(null, 'STATION BRUMEL', -90, { status: 'HOLD' }));
+    assert.deepStrictEqual([r.waiting, r.cards.length], [[['Station Brumel', 90]], 1]);
+    const fuel = tx('D2', ymd(0), paid('STATION BRUMEL', 0), -61.3);
+    r = await read(fuel);
+    assert.deepStrictEqual([r.waiting, r.cards.length, r.cards.filter((c2) => c2[1] === 90).length], [[], 2, 0]);
+    base.push(fuel);
+    // disparue : la banque l'a annulée
+    r = await read(wait('P3', 'HOTEL SAVIGNOL', -150));
+    assert.deepStrictEqual(r.waiting, [['Hotel Savignol', 150]]);
+    r = await read(tx('P3', null, 'HOTEL SAVIGNOL', -150, { status: 'CNCL' }));
+    assert.deepStrictEqual([r.waiting, r.cards.length], [[], 2], 'plus rien');
+    // deux achats pareils le même jour, débités l'un après l'autre
+    const pair = [wait('P4', 'KERVAL', -3.2), wait('P5', 'KERVAL', -3.2)];
+    r = await read(...pair);
+    assert.deepStrictEqual([r.waiting.length, r.cards.length], [2, 2]);
+    const [k1, k2] = [1, 2].map((i) => tx('K' + i, ymd(0), paid('KERVAL', 0), -3.2));
+    r = await read(k1, pair[1]);
+    assert.deepStrictEqual([r.waiting.length, r.cards.length], [1, 3]);
+    r = await read(k1, k2);
+    assert.deepStrictEqual([r.waiting.length, r.cards.length], [0, 4], 'deux achats, deux cartes');
+    base.push(k1, k2);
+    assert.strictEqual(app.db.expenses.length, count, 'rien n\'est parti sans clic');
+    // ajoutée à la main pendant l'attente, avec sa part : c'est le total qui la fait reconnaître, et sa part reste
+    app.db.shops.push({ word: 'mirandol', name: 'Mirandol', category: 'Loisirs' });
+    r = await read(wait('P6', 'MIRANDOL', -48));
+    app.db.expenses.push({ id: 'MAIN', desc: 'Mirandol', note: '', amount: 48, category: 'Loisirs', date: ymd(0), myShare: 16, sharedWith: 'Lina' });
+    r = await read(wait('P6', 'MIRANDOL', -48));
+    assert.deepStrictEqual([r.waiting.length, r.cards.length], [1, 4]);
+    const shared = tx('D6', ymd(0), paid('MIRANDOL', 0), -48);
+    r = await read(shared);
+    assert.deepStrictEqual([r.waiting.length, r.cards.length], [0, 4], 'pas de nouvelle carte');
+    const seen = r.x.rows.find((o) => o.ref === 'D6');
+    assert.deepStrictEqual([seen.state, seen.expense.id, seen.expense.myShare], ['there', 'MAIN', 16]);
+    assert.strictEqual(app.db.expenses.length, count + 1);
+  }
   // le service tombe : en panne, pas « pas installée »
   service.stop();
   await new Promise((r) => door.close(r));

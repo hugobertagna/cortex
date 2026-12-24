@@ -97,10 +97,11 @@ function acListHtml(rows) {
   const { f } = acTools;
   const { html, total } = Acc.listHtml(rows, bank, { show: ac.show, q: ac.q, ...f, sending: ac.sending, stay: ac.stay });
   const many = ac.show === 'add' && !ac.q ? pend.batch?.entry() : '';
-  const list = html || `<p class="ac-none">${esc(Acc.nothing(ac.show, ac.q, f))}</p>`;
+  const soon = Acc.waitingHtml(bank, { show: ac.show, q: ac.q, ...f });
+  const list = html || (soon && ac.q ? '' : `<p class="ac-none">${esc(Acc.nothing(ac.show, ac.q, f))}</p>`);
   const older = bank.oldRows ? `<button type="button" class="c-b ac-more" data-ac-older>Plus anciennes (${bank.oldRows})</button>` : '';
-  if (ac.q || f.mon || f.cat) return `${total}${list}${older}`;
-  return `${ac.show === 'all' ? subsEntry() + window.CortexTricountAdd.dueHtml(pend.data.tri?.due, pend.data.tri?.auto, { fold: true }) + elseLine : ''}${many ? `<button type="button" class="c-b ac-many" data-ac-many>${esc(many)}</button>` : ''}${list}${older}${ac.show === 'all' ? window.CortexBankCards.foldsHtml(acSrc(), $('#acList')) : ''}`;
+  if (ac.q || f.mon || f.cat) return `${soon}${html || !soon ? total : ''}${list}${older}`;
+  return `${soon}${ac.show === 'all' ? subsEntry() + window.CortexTricountAdd.dueHtml(pend.data.tri?.due, pend.data.tri?.auto, { fold: true }) + elseLine : ''}${many ? `<button type="button" class="c-b ac-many" data-ac-many>${esc(many)}</button>` : ''}${list}${older}${ac.show === 'all' ? window.CortexBankCards.foldsHtml(acSrc(), $('#acList')) : ''}`;
 }
 function acSayHtml() {
   const { bank, mails } = pend.data;

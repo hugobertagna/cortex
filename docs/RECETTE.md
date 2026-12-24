@@ -242,6 +242,8 @@ Ajoute ici, à chaque release, les vérifications à la main des nouveautés (ch
 - [ ] **La page se rebranche seule** (vrai serveur, vrai relais https, PC puis iPhone ; `test_live` a un faux relais) : laisser l'écran Argent ouvert pendant une mise à jour du serveur : « Cortex se rebranche… » s'affiche puis disparaît sans recharger, un texte en cours de saisie reste, puis une dépense ajoutée sur l'autre appareil arrive. iPhone verrouillé dix minutes, puis rouvert : l'écran est à jour.
 - [ ] **Écran « Argent »** (vraie banque, vrai Mes Dépenses, PC puis iPhone ; les suites n'ont que des faux) :
   - « Mon compte » : comparer une semaine avec l'appli de la banque, rien ne manque, les montants et les jours sont justes ; ce qui est déjà dans Mes Dépenses a sa coche ;
+  - « En cours », tout en haut : payer par carte, puis « Relire » : l'achat y est (noter au bout de combien de temps), sans bouton. Une fois débité, il quitte « En cours » et devient une seule ligne à ajouter. Un plein d'essence ou un hôtel : le montant débité est le bon ;
+  - trois lectures sans clic dans la journée (vers 6 h, 13 h, 19 h), et il en reste une pour « Relire » ;
   - « Ajouter » sur une ligne simple : la dépense arrive une fois, la ligne prend sa coche ; deux « Ajouter » de suite : les deux partent ;
   - « Annuler » sur le bandeau « Ajoutée » : la dépense n'est plus dans l'appli, la ligne propose de nouveau « Ajouter » ; l'ajouter encore : une seule dépense, avec le lien de la banque. Changer la dépense dans l'appli avant « Annuler » : Cortex refuse et le dit ;
   - iPhone : « Ajouter », puis couper tout de suite le réseau ; le remettre : la carte dit « ajoutée », avec « Annuler », et une seule dépense est dans l'appli ;

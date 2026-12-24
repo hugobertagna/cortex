@@ -32,7 +32,7 @@ async function startFakeBank({ dir, operations = OPERATIONS, state = 'ok', until
     unlock: ({ password: given, old }) => { if ((old || given) !== st.passwordNow) fail('password', 'Ce mot de passe n\'ouvre pas la banque.'); st.passwordNow = given; if (st.state === 'locked') st.state = 'ok'; return view(); },
     link: ({ application, password: given }) => { if (application && given !== st.passwordNow) fail('password', given ? 'Ce mot de passe n\'ouvre pas la banque.' : 'Tape ton mot de passe Cortex pour utiliser cette application.'); return ({ url: 'https://tilisy.enablebanking.com/essai', state: 'e'.repeat(43), expiresAt: Date.now() + 600e3 }); },
     finish: () => { st.state = 'ok'; return view(); },
-    read: ({ fresh }) => { if (st.state === 'locked') fail('locked', LOCKED); if (!['ok', 'renew', 'expired'].includes(st.state)) fail('unlinked', "La banque n'est pas reliée."); if (fresh) st.lastRead = Date.now(); return { operations: st.operations, lastRead: st.lastRead }; },
+    read: ({ fresh }) => { if (st.state === 'locked') fail('locked', LOCKED); if (!['ok', 'renew', 'expired'].includes(st.state)) fail('unlinked', "La banque n'est pas reliée."); if (fresh) st.lastRead = Date.now(); return { operations: st.operations, ...(st.waiting === undefined ? {} : { waiting: st.waiting }), lastRead: st.lastRead }; },
     remove: () => { st.state = 'new'; return view(); },
   };
   const server = net.createServer((c) => {
