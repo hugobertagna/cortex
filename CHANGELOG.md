@@ -71,6 +71,8 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 - **Groupes : un virement entre tes comptes n'est plus pris pour un achat.** Rangé en « Virements internes », il ne bloque plus « Ajouter ma part », et il n'est compté ni comme dépense ni comme remboursement. Si tu avais répondu « Oui » par erreur, l'achat redevient à ajouter.
 - **Argent : « La proposer de nouveau »** ouvre toujours la carte de l'opération. Parfois, elle n'apparaissait pas.
 - **Sécurité : « Envoyer plusieurs » n'écrit plus le nom ni le montant d'une opération de ta banque sur le disque**, même quand il explique pourquoi une autre dépense a été laissée. L'écran, lui, le dit toujours. `docs/banque/SECURITE.md` dit aussi ce qui part vers Tricount et ce que Cortex garde.
+- **Assistant et argent : les noms entiers ne sortent plus.** D'un virement, l'assistant lit un prénom (« Virement à Léa »), une enseigne, ou « Un virement » au moindre doute, jamais le motif. Dans tes dépenses, « Remboursement Karim Benali » ou « Loyer à Mme Bernadette Fontaine » ne donnent que le prénom ; « Remboursement SNCF » reste entier.
+- **Éteindre « L'assistant peut lire mon argent » vaut aussi pour la conversation ouverte.** Ses réponses d'avant sur ton argent restent à l'écran mais ne repartent plus à l'assistant, qui recommence sans elles.
 
 ## [1.11.0] - 2026-12-23
 

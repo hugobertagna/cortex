@@ -59,13 +59,16 @@ Claude. Allumé, quand tu poses une question d'argent, Cortex fait le calcul et 
 - des totaux (par catégorie, par marchand, par mois), tes budgets, ce que des amis te doivent ;
 - **8 lignes au plus par réponse, 40 par heure** en tout : date, nom, montant, catégorie, et si la dépense est déjà notée.
 
-Une opération de la banque y est réduite au nom du marchand, ou au **prénom** pour un virement. Ne partent jamais : l'IBAN, une référence,
-un numéro, le motif d'un virement, tes notes, un nom de famille reconnu. Un libellé d'une forme inconnue devient « Autre opération de la
-banque ». Mais ce tri se fait sur du texte : un nom de famille écrit dans le nom d'une dépense que tu as tapée toi-même
-(« Cadeau Zoé Martin ») peut passer s'il n'est connu nulle part ailleurs.
+Une opération de la banque y est réduite au nom du marchand, ou au **prénom** pour un virement ; sans prénom connu, « Un virement ». Ne
+partent jamais : l'IBAN, une référence, un numéro, le motif d'un virement, tes notes, un nom de famille reconnu. Un libellé d'une forme
+inconnue devient « Autre opération de la banque ». Dans le nom d'une dépense que tu as tapée, le nom de famille est retiré après une
+civilité, à côté d'un prénom connu, et après « remboursement », « loyer », « prêt », « cadeau »… (`lib/private-names.js`). Mais ce tri se
+fait sur du texte : un prénom rare et son nom ailleurs dans une phrase (« Balade Xavierine Dupontel »), ou un nom de famille écrit seul,
+peuvent passer.
 
 **Ce compte Claude peut être à quelqu'un d'autre** : cette personne, et Anthropic, peuvent alors voir ces questions et ces réponses.
-Cortex ne peut pas les reprendre une fois parties. L'éteindre arrête la suite, pas ce qui est déjà parti.
+Cortex ne peut pas les reprendre une fois parties. L'éteindre arrête la suite, pas ce qui est déjà parti : même dans une conversation
+commencée avant, les réponses sur ton argent ne sont plus redonnées à Claude, qui repart sur une session neuve.
 
 ## Ce que Cortex garde sur son disque
 

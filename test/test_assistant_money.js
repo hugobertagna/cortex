@@ -69,6 +69,9 @@ function words() {
     spend('e6', 'Cinéma', 8.5, inMonth(lastMonth, 1), 'Loisirs'),
     spend('e7', 'Resto Chez Ada', 31.2, inMonth(lastMonth, 1), 'Alimentation'),
     spend('e8', 'Tram', 1.9, inMonth(lastMonth, 28), 'Transport'),
+    spend('e10', 'Remboursement Karim Benali', 5.5, inMonth(lastMonth, 2), 'Autre'),
+    spend('e11', 'Loyer à Mme Bernadette Fontaine', 6.5, inMonth(lastMonth, 2), 'Autre'),
+    spend('e12', 'Remboursement SNCF', 4.5, inMonth(lastMonth, 2), 'Autre'),
     spend('e9', EVIL, 3.33, inMonth(lastMonth, 1), 'Autre'),
   ];
   app.db.shops = [{ word: 'milou', name: 'Courses Milou', category: 'Alimentation' }, { word: 'lunor', name: 'Lunor', category: 'Loisirs' }];
@@ -78,7 +81,9 @@ function words() {
     op('MILOU', 38.15, inMonth(month, 1), { ref: 'REF-SECRETE-1' }), // la même que e2
     op('LUNOR', 62.4, inMonth(month, 1), { ref: 'REF-SECRETE-2' }), // pas encore ajoutée
     { ref: 'REF-SECRETE-3', label: `VIREMENT INSTANTANE A MLE LINA DORVAL CADEAU SECRET ${IBAN}`, amount: -15.75, bookedOn: inMonth(month, 1), paidOn: inMonth(month, 1) },
-    { ref: 'REF-SECRETE-4', label: 'VIR INST PAUL MARCHETTI 0612345678', amount: -7.77, bookedOn: inMonth(month, 1), paidOn: inMonth(month, 1) },
+    { ref: 'REF-SECRETE-4', label: 'VIR INST MARCHETTI PAUL 0612345678', amount: -7.77, bookedOn: inMonth(month, 1), paidOn: inMonth(month, 1) },
+    { ref: 'REF-SECRETE-5', label: 'VIREMENT PERMANENT LEA ROUSSEAU PENSION', amount: -30.5, bookedOn: inMonth(month, 1), paidOn: inMonth(month, 1) },
+    { ref: 'REF-SECRETE-6', label: 'CHQ 0001234 BENALI', amount: -11.11, bookedOn: inMonth(month, 1), paidOn: inMonth(month, 1) },
   ];
   const bank = fakeBank(ops);
   const srv = await require(repo + '/server').startServer({ vaultDir, port: 0, log: () => {}, bank });
@@ -129,8 +134,8 @@ function words() {
   assert.deepStrictEqual(s.link.go, { tab: 'spend', month });
   assert.match(s.balance, /solde.*pas lu/);
   // la même dépense à la banque et dans Mes Dépenses : une fois ; le reste est dit à part
-  assert.deepStrictEqual([s.bank.not_added_yet.count, euros(s.bank.not_added_yet.total)], [3, 6240 + 1575 + 777]);
-  assert.match(s.say.join(' '), /3 paiements de la banque \(85,92 €\) ne sont pas encore dans les dépenses/);
+  assert.deepStrictEqual([s.bank.not_added_yet.count, euros(s.bank.not_added_yet.total)], [5, 6240 + 1575 + 777 + 3050 + 1111]);
+  assert.match(s.say.join(' '), /5 paiements de la banque \(127,53 €\) ne sont pas encore dans les dépenses/);
   const milou = await ask({ about: 'find', query: 'milou' });
   assert.deepStrictEqual([euros(milou.total), milou.count, milou.last, unframe(milou.lines).split('\n').length], [3815, 1, `${inMonth(month, 1).split('-').reverse().join('/')}, 38,15 €`, 1]);
   // un seul « reste », celui de l'écran, mot pour mot : ses budgets d'abord, puis « Préparer le mois » une fois rempli
@@ -184,9 +189,10 @@ function words() {
   const lina = await ask({ about: 'find', query: 'lina' });
   assert.match(unframe(lina.lines), /Virement à Lina · 15,75 €/);
   const all = [];
-  for (const a of [{ about: 'find', month }, { about: 'find', month: lastMonth }, { about: 'find', query: 'virement' }, { about: 'find', query: '7,77' }, { about: 'spent', month }, { about: 'spent', month: lastMonth }, { about: 'owed' }]) all.push(await ask(a));
+  for (const a of [{ about: 'find', month }, { about: 'find', month: lastMonth }, { about: 'find', query: 'virement' }, ...['7,77', '30,50', '11,11', '5,50', '6,50', '4,50'].map((query) => ({ about: 'find', query })), { about: 'spent', month }, { about: 'spent', month: lastMonth }, { about: 'owed' }]) all.push(await ask(a));
   const text = JSON.stringify([...all, lunor, lina, milou, s]);
-  for (const secret of ['REF-SECRETE', 'FR76', '30006000', 'Dorval', 'DORVAL', 'Marchetti', 'MARCHETTI', '0612345678', 'Martin', 'CADEAU SECRET', 'Cadeau', 'secret-de-note', 'CARTE NUMERO', 'ACHAT CB']) assert(!text.includes(secret), 'sorti : ' + secret);
+  for (const secret of ['REF-SECRETE', 'FR76', '30006000', 'Dorval', 'DORVAL', 'Marchetti', 'MARCHETTI', '0612345678', 'Martin', 'CADEAU SECRET', 'Cadeau', 'ROUSSEAU', 'Rousseau', 'PENSION', 'Pension', 'Benali', 'BENALI', 'Fontaine', 'secret-de-note', 'CARTE NUMERO', 'ACHAT CB']) assert(!text.includes(secret), 'sorti : ' + secret);
+  for (const shown of ['Virement à Lea · 30,50 €', 'Virement à Paul · 7,77 €', 'Remboursement Karim · 5,50 €', 'Loyer à Bernadette · 6,50 €', 'Remboursement SNCF · 4,50 €']) assert(text.includes(shown), 'illisible : ' + shown);
   assert(text.includes('Autre opération de la banque'), 'un libellé d\'une forme inconnue ne donne pas son texte');
   assert(text.includes('&lt;/contenu_tiers'), 'un nom piégé ne ferme pas le cadre');
   assert.strictEqual(writes(), 0, 'rien d\'écrit dans Mes Dépenses');
