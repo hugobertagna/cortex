@@ -50,6 +50,11 @@
 .gp-budget { padding: 14px 16px; border-radius: var(--r-card); background: var(--st-well); } .gp-budget p { margin-top: 5px; color: var(--fg2); } .gp-go, .gp-wide { width: 100%; min-height: 44px; } .gp .c-b.main { grid-area: auto; /* .main est aussi la colonne du milieu de la page (frame.css) */ }
 .gp .c-say ul { margin: 6px 0; font-size: 13px; } .gp .c-say p { margin: 4px 0; }
 
+/* un achat : son nom ouvre sa page */
+.gp .gp-open { display: grid; align-content: start; width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; border-radius: var(--r-ctl); } .gp-open b { text-decoration: underline; text-decoration-color: var(--st-line); text-underline-offset: 4px; } .gp-open:hover b { text-decoration-color: currentcolor; } .gp-phone .gp-open { min-height: 44px; }
+.gp-owed li { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 5px 0; border-bottom: 1px solid var(--st-line); } .gp-owed li > .c-num { font-weight: 600; } .gp-wide .i { flex: none; }
+.gp-all-q .gp-send-t { line-height: 1.5; } .gp-all-q .c-chip { background: var(--st-tile); }
+
 /* les formulaires */
 .gp-form { display: grid; gap: 12px; } .gp .c-fld, .gp .c-in { min-width: 0; } .gp-add .gp-form { padding: 6px 0 10px; } .gp-two { display: grid; gap: 12px; align-items: end; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); } .gp-two .gp-check { grid-column: 1 / -1; }
 .gp-new { display: grid; gap: 12px; } .gp-new[hidden] { display: none; } .gp-check { display: flex; align-items: center; gap: 10px; min-height: 34px; cursor: pointer; font-size: 13.5px; }

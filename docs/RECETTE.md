@@ -159,6 +159,7 @@ Ajoute ici, à chaque release, les vérifications à la main des nouveautés (ch
   - mode vocal : la question est lue, « midi » suffit, la ligne est lue, « annule » marche ;
   - la réponse du vrai Claude reste courte : pas de récapitulatif sous la ligne.
 - [ ] **Groupes** (vrais Tricounts, vraie banque, vrai Mes Dépenses ; les suites n'ont que des faux) : écran Argent → Groupes. Créer un groupe proposé d'un clic, puis un autre à la main avec des lignes d'un Tricount qui sert à tout ; noter un acompte ancien avec son mois ; choisir un gros achat sur le compte ; « M'a remboursé », « Tout le monde m'a remboursé », Annuler, Rouvrir ; « Virements » : les liens faits seuls sont justes, « Ce n'est pas ça », Annuler ; répondre aux questions :
+- [ ] **Groupes** (vrais Tricounts, vraie banque, vrai Mes Dépenses ; les suites n'ont que des faux) : écran Argent → Groupes. Créer un groupe proposé d'un clic, puis un autre à la main avec des lignes d'un Tricount qui sert à tout ; noter un acompte ancien avec son mois ; choisir un gros achat sur le compte ; « M'a remboursé », « Tout le monde m'a remboursé », Annuler, Rouvrir ; toucher un achat, le dire remboursé par tous, vérifier que les autres dettes n'ont pas bougé, puis corriger son nom et son prix ; un virement au motif sans rapport n'est pas demandé ; « Virements » : les liens faits seuls sont justes, « Ce n'est pas ça », Annuler ; répondre aux questions :
   - les trois chiffres du haut collent à un calcul fait à la main ; un remboursement vu dans un Tricount et sur le compte compte une fois ;
   - « Ajouter ma part » : une seule dépense dans Mes Dépenses, au bon montant, ta part juste ; le bouton disparaît ensuite ;
   - noter exprès un remboursement en rentrée d'argent dans Mes Dépenses : « Compté deux fois » apparaît ; l'enlever le fait partir ;
@@ -261,6 +262,9 @@ Ajoute ici, à chaque release, les vérifications à la main des nouveautés (ch
   - couper le Wi-Fi juste après le clic, le remettre, réessayer : une seule ligne ;
   - un partage inégal (6 € et 3 €) : les parts sont justes dans l'appli ;
   - une dépense qui revient chaque mois, payée et pas notée : elle est dans « À noter dans Tricount » ; **Ignorer** la retire jusqu'au mois suivant ;
+  - plusieurs mois oubliés du même abonnement : un par mois, avec le bon mois dans le nom si la dernière ligne le portait ; en noter un laisse les autres ;
+  - **Pour qui** : un partage en parts (2 et 1) puis en montants (6 € et 3 €) : l'appli Tricount montre les mêmes montants ; un montant faux d'un centime ne part pas ; « Tout pour … » ;
+  - **Fermer** après l'ajout : la fiche (compte et Dépenses, PC et téléphone) dit « Dans « … » » ; **Annuler l'ajout** la retire ; le lendemain, elle renvoie à l'appli Tricount ;
   - la ligne ajoutée ne revient pas en carte à ajouter dans Mes Dépenses.
 - [ ] **Anciennes copies de Cortex** (Cortex de la VM, vrai OneDrive) :
   - Santé montre « Anciennes copies de Cortex » et leur nombre ; **Ranger** : la ligne disparaît, `.trash/Copies internes de Cortex <date>/` les contient sur le serveur, et `_brain` du PC ne les a plus après la synchro suivante (corbeille de OneDrive) ;
