@@ -16,6 +16,7 @@ const { MesDepenses } = require(repo + '/lib/mes-depenses');
 const { BankBox } = require(repo + '/lib/bank-box');
 const { Tricount } = require(repo + '/lib/tricount');
 const { TricountCards } = require(repo + '/lib/tricount-cards');
+const { BankApp } = require(repo + '/lib/bank-app');
 const { SpendUndo, KEEP_MS } = require(repo + '/lib/spend-undo');
 const { fakeApp, WRITE } = require('./fakes/mes-depenses');
 const { fakeBank, op } = require('./fakes/bank');
@@ -45,7 +46,11 @@ async function setup({ ops = [], mails = [] } = {}) {
 
 async function fromTheBank() {
   const t = await setup({ ops: [op('VELTA', 12, day(2), { ref: 'v' }), op('ORLINE', 7.8, day(1), { ref: 'o' }), op('VIR JEAN', -5, day(1), { ref: 'in' })] });
-  const add = async (ref, more = {}) => t.undo.keep('bank', ref, await t.box.send(ref, { desc: ref, category: 'Loisirs', ...more }));
+  const add = async (ref, more = {}) => {
+    const r = t.undo.keep('bank', ref, await t.box.send(ref, { desc: ref, category: 'Loisirs', ...more }));
+    await t.undo.added.get(r.undo)?.print; // relue avant que l'essai ne la change
+    return r;
+  };
   const keys = async () => (await t.box.list()).cards.map((c) => c.key).sort();
   await t.box.list();
   const r = await add('v');
@@ -65,6 +70,14 @@ async function fromTheBank() {
   await assert.rejects(t.undo.undo(again.undo), refused(409, /a changé/));
   assert.deepStrictEqual([t.db.expenses.length, t.deletes()], [1, 1]);
   t.db.expenses[0].amount = 12;
+  // sa note, son événement, sa photo : à lui aussi, même si le nom et le montant n'ont pas bougé
+  for (const [k, v] of [['note', 'avec Zoé'], ['eventId', 'ev1'], ['hasPhoto', true], ['sharedWith', 'Zoé']]) {
+    const was = t.db.expenses[0][k];
+    t.db.expenses[0][k] = k === 'note' ? `${v} · ${was}` : v;
+    await assert.rejects(t.undo.undo(again.undo), refused(409, /a changé/), k);
+    t.db.expenses[0][k] = was;
+  }
+  assert.deepStrictEqual([t.db.expenses.length, t.deletes()], [1, 1]);
   // Mes Dépenses en panne : dit, rien de perdu, et un nouvel essai marche
   t.db.failEdit = 500;
   await assert.rejects(t.undo.undo(again.undo), refused(502, /n'a pas été supprimée/));
@@ -86,6 +99,18 @@ async function fromTheBank() {
   const late = await add('o');
   t.clock.t += KEEP_MS + 1000;
   await assert.rejects(t.undo.undo(late.undo), refused(404, /onglet « Dépenses »/));
+  // l'appli a relié une dépense d'avant au lieu d'en écrire une : jamais d'« Annuler », elle n'est pas de Cortex
+  const old = new BankApp({ call: async () => ({ outcome: 'linked', expense: { id: 'x', desc: 'Loyer', amount: 9, date: day(3) } }) });
+  const tied = await old.add({ ref: 'q' }, {});
+  assert.strictEqual(tied.linked, true);
+  assert.strictEqual(t.undo.keep('bank', 'q', { ok: true, ...tied }).undo, undefined);
+  // pas relue juste après l'ajout : rien n'est retiré à l'aveugle
+  const read = t.money._current;
+  t.money._current = async () => { throw new Error('coupé'); };
+  const blind = t.undo.keep('bank', 'o', { ok: true, expense: { id: t.db.expenses[0].id } });
+  await new Promise((r) => { setImmediate(r); });
+  t.money._current = read;
+  await assert.rejects(t.undo.undo(blind.undo), refused(409, /pas pu relire/));
   assert.strictEqual(t.undo.keep('bank', 'o', { ok: true, already: true, expense: { id: 'x' } }).undo, undefined);
   for (const bad of [undefined, '', 'x', {}, '__proto__']) await assert.rejects(t.undo.undo(bad), refused(404, /Trop tard/));
   assert.strictEqual(t.db.expenses.length, 1);
