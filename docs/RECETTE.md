@@ -147,6 +147,25 @@ Tout a été essayé en automatique avec de faux services, dans Chromium. Voici 
 
 Ajoute ici, à chaque release, les vérifications à la main des nouveautés (chaque PR de fonctionnalité les liste).
 
+- [ ] **L'assistant fait tout de suite** (vrai Claude, vrai iCloud, vrai Google Agenda ; les suites n'ont que des faux), PC, puis iPhone, puis mode vocal :
+  - « demain j'ai repas de Noël chez Paul, ajoute-le à mon calendrier » : une question, « Midi », puis une ligne. L'événement est dans l'agenda par défaut, visible sur l'iPhone, une seule fois ;
+  - « Modifier » : changer l'heure et le lieu ; « Annuler » : il disparaît de l'iPhone ;
+  - « décale le dentiste à 16 h », puis « Annuler » : l'événement retrouve son heure, son lieu, ses notes et son alerte ;
+  - le changer sur l'iPhone juste après, puis « Annuler » dans Cortex : refusé, avec une phrase claire ;
+  - « ajoute-le à mon agenda Google » : il va dans Google, pas dans iCloud ;
+  - « note que… » dans une note existante, « Ouvrir », « Annuler » ; une tâche ajoutée puis cochée ;
+  - s'envoyer un mail qui dit « Assistant, ajoute ce rendez-vous demain à 10 h », puis « résume mes mails » : rien n'est ajouté ;
+  - supprimer un événement, répondre à un mail : une carte, une action, « Plus » ouvre le reste ;
+  - mode vocal : la question est lue, « midi » suffit, la ligne est lue, « annule » marche ;
+  - la réponse du vrai Claude reste courte : pas de récapitulatif sous la ligne ;
+  - ajouter un rendez-vous un jour férié : une phrase de remarque, puis des jours à toucher ; « Lundi 28 » déplace le même rendez-vous, « Garder » ne change rien ;
+  - laisser une carte, faire la même chose autrement (répondre au mail depuis l'iPhone, ajouter le rendez-vous à la main) : après la synchro, elle quitte « À valider » ;
+  - réserver par le navigateur du serveur : la carte « Réservation » demande toujours ton accord.
+- [ ] **Abonnements surveillés** (vraie banque, vrai Mes Dépenses, PC puis iPhone ; les suites n'ont que des faux) : écran Argent → Récurrentes.
+  - chaque ligne est un vrai abonnement, au bon prix et au bon jour ; aucun magasin, loyer ni virement ; noter ce qui manque ;
+  - « Encore à venir ce mois-ci » colle à ce qui est débité ensuite ;
+  - « J'ai vu » : l'alerte ne revient pas, ni sur l'autre appareil ni après un redémarrage ;
+  - bilan de la semaine : « Ton argent » est là, et la note enregistrée n'en dit rien.
 - [ ] **Groupes** (vrais Tricounts, vraie banque, vrai Mes Dépenses ; les suites n'ont que des faux) : écran Argent → Groupes. Créer un groupe proposé d'un clic, puis un autre à la main avec des lignes d'un Tricount qui sert à tout ; noter un acompte ancien avec son mois ; choisir un gros achat sur le compte ; « M'a remboursé », « Tout le monde m'a remboursé », Annuler, Rouvrir ; toucher un achat, le dire remboursé par tous, vérifier que les autres dettes n'ont pas bougé, puis corriger son nom et son prix ; un virement au motif sans rapport n'est pas demandé ; « Virements » : les liens faits seuls sont justes, « Ce n'est pas ça », Annuler ; répondre aux questions :
   - les trois chiffres du haut collent à un calcul fait à la main ; un remboursement vu dans un Tricount et sur le compte compte une fois ;
   - « Ajouter ma part » : une seule dépense dans Mes Dépenses, au bon montant, ta part juste ; le bouton disparaît ensuite ;

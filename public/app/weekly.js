@@ -26,6 +26,8 @@ async function loadWeekly(week) {
   weeklyState.armed = false;
   $('#weeklyPreview').innerHTML = '<p class="dash-empty">Chargement…</p>';
   $('#weeklyCard').hidden = true;
+  $('#weeklyMoney').hidden = true;
+  weeklyMoney(week);
   let r;
   try {
     r = await api('/api/weekly/card', { method: 'POST', body: { week } });

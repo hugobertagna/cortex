@@ -28,6 +28,10 @@ const REFUSED = [
   ['POST', '/api/mail-actions/dismiss', { id: 'x' }, "Ces cartes se valident d'un clic, pas par l'assistant."],
   ['POST', '/api/mail-actions/undo', { id: 'x' }, "Ces cartes se valident d'un clic, pas par l'assistant."],
   ['POST', '/api/actions/note', { id: 'x' }, "L'assistant propose la note sur une carte : c'est l'utilisateur qui l'enregistre."],
+  ['POST', '/api/actions/task', { id: 'x' }, "L'assistant propose la tâche sur une carte : c'est l'utilisateur qui l'ajoute."],
+  ['POST', '/api/actions/undo', { id: 'x' }, "Seul l'utilisateur annule ce que Cortex vient de faire."],
+  ['POST', '/api/actions/edit', { id: 'x' }, "Seul l'utilisateur retouche ce que Cortex vient de faire."],
+  ['POST', '/api/ai/chat', { chatId: 'c1', text: 'ajoute dentiste demain à 10h', said: true }, "L'assistant ne pose pas de question à la place de l'utilisateur."],
   ['POST', '/api/accounts/google', { client: '' }, "Seul l'utilisateur branche un compte."],
   ['POST', '/api/accounts/renew', { id: 'x', value: 'y' }, "Seul l'utilisateur change le mot de passe ou le lien d'un compte."],
   ['POST', '/api/mail/attachment/save', { id: 'x', n: 0 }, "L'assistant ne range pas de fichier dans les notes : il le propose à l'utilisateur."],
@@ -199,6 +203,10 @@ const REFUSED = [
   ['POST', '/api/groups/undo', { id: 'x' }, "Seul l'utilisateur regarde et règle ses groupes."],
   ['POST', '/api/groups/send', { id: 'x' }, "Seul l'utilisateur ajoute ses dépenses dans Mes Dépenses."],
   ['POST', '/api/groups/same', { id: 'x' }, "Seul l'utilisateur ajoute ses dépenses dans Mes Dépenses."],
+  ['GET', '/api/subscriptions', null, "Seul l'utilisateur regarde ses abonnements."],
+  ['POST', '/api/subscriptions/say', { key: 'x' }, "Seul l'utilisateur répond sur ses abonnements."],
+  ['POST', '/api/subscriptions/seen', { ids: [] }, "Seul l'utilisateur répond sur ses abonnements."],
+  ['GET', '/api/money-week', null, "Seul l'utilisateur voit le point argent de sa semaine."],
 ];
 
 // the guarded routes, as the code has them: `if (p === '…' && m === '…') {` then (after comments) the refusal

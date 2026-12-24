@@ -640,6 +640,35 @@ async function batch() {
   t.stop();
 }
 
+// la même dépense vue par la banque et par un Tricount : la raison dite à l'écran cite l'opération, jamais sur le disque
+async function batchReasons() {
+  const a = op('SECRETBAR', 1234.56, ymd(3));
+  const t = await setup({ ops: [a] });
+  await t.box.list();
+  const date = a.paidOn;
+  const maybe = [{ id: 'z', desc: 'Secretbar', amount: 1234.56 }];
+  const tricountCards = { shown: () => ({ amount: 1234.56, date }), send: async () => { throw Object.assign(new Error('Elle y est peut-être déjà.'), { status: 409, maybe }); }, wasSent: () => false };
+  const make = (more = {}) => new SpendBatch({ dir: t.dir, spending: t.spending, tricountCards, bankBox: t.box, gapMs: 1, ...more });
+  const raw = () => fs.readFileSync(path.join(t.dir, 'spend-batch.json'), 'utf8');
+  const item = (from, key, twins) => ({ key, from, name: from === 'bank' ? 'Secretbar' : 'Sortie', was: { amount: 1234.56, date }, twins, fields: { desc: from === 'bank' ? 'Secretbar' : 'Sortie', amount: 1234.56, date, category: 'Loisirs' } });
+  // pas vue à l'écran : laissée, avec sa raison
+  let lot = make();
+  lot.start({ id: 'lot-' + '2'.padStart(20, '0'), items: [item('bank', a.ref, []), item('tricount', 'T1:1', [])], count: 2, cents: 246912 });
+  await lot.done;
+  assert.deepStrictEqual(lot.status().items.map((i) => i.status), ['sent', 'left'], JSON.stringify(lot.status()));
+  assert.match(lot.status().items[1].why, /Secretbar.*1\D?234,56.*vient de partir/);
+  assert(!/secret/i.test(raw()), raw());
+  assert.match(make().status().items[1].why, /^elle ressemble à une autre, qui vient de partir$/, 'après un redémarrage, la raison sans le nom');
+  // vue et cochée, mais Mes Dépenses l'a déjà : même règle
+  lot = make();
+  lot.start({ id: 'lot-' + '3'.padStart(20, '0'), items: [item('tricount', 'T1:2', [])], count: 1, cents: 123456 });
+  await lot.done;
+  assert.match(lot.status().items[0].why, /Secretbar.*déjà dans Mes Dépenses/);
+  assert(!/secret/i.test(raw()), raw());
+  assert.match(make().status().items[0].why, /^elle ressemble à une dépense déjà dans Mes Dépenses/);
+  t.stop();
+}
+
 // par les routes, sur un vrai Cortex : la banque donnée au démarrage, rien dans le journal
 async function routes() {
   const a = op('SECRETBAR', 18.4, ymd(3));
@@ -673,6 +702,6 @@ async function routes() {
   const mk = new MasterKey({ dir: path.join(base, 'mk') });
   await mk.unlock('mot de passe des essais');
   secrets.useMasterKey(mk); // sans PowerShell à chaque écriture
-  for (const f of [firstTime, linkMany, twins, mailOfRow, mailAndDates, names, before, received, account, inside, many, sending, lateAnswer, troubles, batch, routes]) { try { await f(); } catch (e) { e.message = f.name + ' : ' + e.message; throw e; } }
+  for (const f of [firstTime, linkMany, twins, mailOfRow, mailAndDates, names, before, received, account, inside, many, sending, lateAnswer, troubles, batch, batchReasons, routes]) { try { await f(); } catch (e) { e.message = f.name + ' : ' + e.message; throw e; } }
   console.log('cartes de la banque OK');
 })().catch((e) => { console.error(e); process.exitCode = 1; }).finally(() => setTimeout(() => process.exit(), 1500).unref());

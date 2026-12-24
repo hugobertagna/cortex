@@ -80,7 +80,7 @@ $('#acFind').addEventListener('keydown', (e) => {
 function acTabs(others) {
   const { SHOWS, counts } = window.CortexAccount;
   if (!bankOn()) return [['all', 'À ranger', others.length], ['again', SHOWS.again, 0]];
-  const n = { ...counts(acRows()), else: others.length };
+  const n = { ...counts(acRows()), else: others.length, again: subsAlerts() };
   // sans carte, cet onglet garde ce qui se consulte : achats en attente ou pas sur le compte, plus anciennes, ignorées
   const { mails, tri } = spendSrc();
   const rest = [mails?.waiting, mails?.offBank, mails?.ignored, tri?.ignored].some((l) => l?.length) || mails?.older || tri?.older;
@@ -112,7 +112,7 @@ function acList(rows, all, { othersHtml, folds, ignored }) {
   const more = (n) => (n ? `<button type="button" class="c-b sorts-more" data-sp-do="older">Plus anciennes (${n})</button>` : '');
   if (!d.shut && (q || f.mon || f.cat)) return `${total}${html || `<p class="sorts-none">${esc(A.nothing(show, q, f))}</p>`}${f.mon || f.cat ? '' : othersHtml}${more(d.oldRows)}`;
   if (d.shut) return `<div class="c-void">${icon('lock')}<b>Ta banque est verrouillée</b><p>Tape ton mot de passe Cortex pour revoir ton compte.</p><button type="button" class="c-b main" data-sp-do="accounts">Déverrouiller</button></div>${others.length ? acElse(others.length) : ''}`;
-  const top = show === 'all' ? window.CortexTricountAdd.dueHtml(triState.data?.due) + (others.length ? acElse(others.length) : '') : '';
+  const top = show === 'all' ? subsLine() + window.CortexTricountAdd.dueHtml(triState.data?.due) + (others.length ? acElse(others.length) : '') : '';
   return `${top}${html || `<p class="sorts-none">${esc(A.nothing(show, ''))}</p>`}${more(d.oldRows)}`;
 }
 const acElse = (n) => `<button type="button" class="ac-else" data-sp-tab-go="else"><span class="c-grow">${n > 1 ? `${n} autres dépenses` : 'Une autre dépense'} à regarder, ${n > 1 ? 'vues' : 'vue'} dans Tricount ou tes mails</span>${icon('right')}</button>`;
