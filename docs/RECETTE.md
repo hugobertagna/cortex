@@ -163,6 +163,7 @@ Ajoute ici, à chaque release, les vérifications à la main des nouveautés (ch
   - mode vocal : la question est lue, « midi » suffit, la ligne est lue, « annule » marche ;
   - la réponse du vrai Claude reste courte : pas de récapitulatif sous la ligne ;
   - ajouter un rendez-vous un jour férié : une phrase de remarque, puis des jours à toucher ; « Lundi 28 » déplace le même rendez-vous, « Garder » ne change rien ;
+  - entre minuit et 5 h, « ajoute dentiste demain à 14h » : la journée qui commence, le jour écrit en entier, aucune carte ; l'autre jour, touché, déplace le même rendez-vous ;
   - laisser une carte, faire la même chose autrement (répondre au mail depuis l'iPhone, ajouter le rendez-vous à la main) : après la synchro, elle quitte « À valider » ;
   - réserver par le navigateur du serveur : la carte « Réservation » demande toujours ton accord.
 - [ ] **Abonnements surveillés** (vraie banque, vrai Mes Dépenses, PC puis iPhone ; les suites n'ont que des faux) : écran Argent → Récurrentes.
