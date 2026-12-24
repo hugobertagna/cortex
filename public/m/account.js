@@ -11,7 +11,8 @@ const MONEY = {
   groups: { el: '#acGroups', has: () => typeof mGroups === 'function', draw: (el, o) => mGroups(el, o) },
 };
 // done : « b:ref » → { state, category, at }, fait ici et pas encore redit par le serveur ; month : GET /api/money/month
-const ac = { tab: 'account', show: 'all', q: '', done: new Map(), sending: new Set(), chain: Promise.resolve(), month: null, look: null };
+const ac = { tab: 'account', show: 'all', q: '', done: new Map(), sending: new Set(), stay: new Set(), chain: Promise.resolve(), month: null, look: null }; // stay : ajoutées depuis ce filtre, encore à leur place
+const acTwice = Acc.twice();
 const acShown = () => state.view === 'account' && !covered();
 const acBank = () => (pend.data.bank?.connected ? pend.data.bank : null);
 const acRows = () => Acc.rowsOf(acBank(), ac.done);
@@ -83,7 +84,7 @@ function acListHtml(rows) {
   if (!acBank()) return `${elseLine}<div class="c-void">${CortexIcons.icon('coin')}<b>Ton compte n'est pas relié</b><p>${mails?.account?.connected ? 'Relie ta banque pour voir tes opérations ici, jour par jour.' : 'Branche d\'abord Mes Dépenses sur ton ordinateur, dans Réglages.'}</p>${$('#bankBtn').hidden ? '' : '<button type="button" class="c-b main" data-ac-bank>Relier ma banque</button>'}</div>`;
   if (bank.shut) return `<div class="c-void">${CortexIcons.icon('lock')}<b>Ta banque est verrouillée</b><p>Tape ton mot de passe Cortex pour revoir ton compte.</p><button type="button" class="c-b main" data-ac-bank>Déverrouiller</button></div>${elseLine}`;
   const { f } = acTools;
-  const { html, total } = Acc.listHtml(rows, bank, { show: ac.show, q: ac.q, ...f, sending: ac.sending });
+  const { html, total } = Acc.listHtml(rows, bank, { show: ac.show, q: ac.q, ...f, sending: ac.sending, stay: ac.stay });
   const many = ac.show === 'add' && !ac.q ? pend.batch?.entry() : '';
   const list = html || `<p class="ac-none">${esc(Acc.nothing(ac.show, ac.q, f))}</p>`;
   const older = bank.oldRows ? `<button type="button" class="c-b ac-more" data-ac-older>Plus anciennes (${bank.oldRows})</button>` : '';
@@ -108,7 +109,8 @@ function acDraw() {
   if (!acShown() || ac.tab !== 'account') return;
   if (pend.ready && pendBox.hidden) { pendPiles().spend.set(acSrc(), { rows: acRows(), help: false }); if (acSrc().mails) pendBatch().set(acSrc()); }
   const rows = acRows();
-  if (ac.show === 'add' && !Acc.counts(rows).add && !ac.sending.size) ac.show = 'all';
+  if (ac.show !== ac.stay.show) { ac.stay = new Set(); ac.stay.show = ac.show; }
+  if (ac.show === 'add' && !Acc.counts(rows).add && !ac.sending.size && !ac.stay.size) ac.show = 'all';
   acPut($('#acHead'), acHeadHtml(rows));
   acTools.draw(acBank(), rows);
   acPut($('#acSay'), acSayHtml());
@@ -125,7 +127,7 @@ function acOpen(key) {
   if (acCards().some((it) => it.key === key)) { pendFrom(key); return; }
   ac.look = key;
   acSheetDraw();
-  if (ac.look) openPanel('acsheet', $('#acSheet'), acSheetClose);
+  if (ac.look) { openPanel('acsheet', $('#acSheet'), acSheetClose); window.CortexPile.hold($('#acSheetIn')); }
 }
 function acSheetDraw() {
   const r = acRows().find((x) => 'b:' + x.ref === ac.look);
@@ -163,6 +165,7 @@ function acAdd(key) {
     let ok = false;
     try { ok = await pile.press(key); } catch (e) { toast(said(e).message, 4000); }
     ac.sending.delete(key);
+    if (ok) ac.stay.add(key);
     acDraw();
     if (!ok && acShown() && pendBox.hidden) acOpen(key);
   });
@@ -185,6 +188,7 @@ $('#acMine').addEventListener('click', (e) => {
   const row = on('[data-k]');
   const show = on('[data-ac-show]');
   if (pendLowClick(e)) return;
+  if (add && acTwice(e, add.dataset.acAdd)) return;
   if (add) { if (add.hasAttribute('data-ac-open')) acOpen(add.dataset.acAdd); else acAdd(add.dataset.acAdd); } else if (row) acOpen(row.dataset.k);
   else if (show) { ac.show = show.dataset.acShow; acDraw(); } else if (on('[data-ac-bank]')) bankOpen(); else if (on('[data-ac-many]')) batchOpen();
   else if (on('[data-ac-older]')) { on('[data-ac-older]').disabled = true; pend.all = true; pendLoad(); } else if (on('[data-pend-retry]')) pendLoad(true);

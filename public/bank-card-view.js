@@ -53,19 +53,23 @@
   // ---------- le même montant dans l'autre sens, le même jour : demandé, jamais affirmé ----------
   /** La question de la carte, et ses deux réponses ; null : rien à demander. act : ce que fait « Oui » (acts de
    *  public/spending-view.js) ; main : la réponse proposée. Un achat rendu : les deux lignes s'ignorent. Une rentrée du montant
-   *  d'un paiement du même jour : sans doute son propre argent, le paiement reste une dépense. Un remboursement déjà compté : pas noté */
-  function askOf({ decide, income, hint, bank: { mirror: m } = {} }) {
+   *  d'un paiement du même jour : sans doute son propre argent, le paiement reste une dépense. L'autre moitié d'un virement
+   *  interne, ou un virement vers son épargne : la même question ; vers quelqu'un, aucune réponse n'est proposée. Un
+   *  remboursement déjà compté : pas noté */
+  function askOf({ decide, income, hint, bank: { mirror: m, saves } = {} }) {
     const no = income ? 'Non, une vraie rentrée' : 'Non, l\'ajouter';
-    if (decide === 'inside') return { ask: 'C\'est un virement entre tes comptes ?', yes: 'Oui, entre mes comptes', no, act: 'inside', main: true };
+    if (decide === 'inside') return { ask: 'C\'est un virement entre tes comptes ?', yes: 'Oui, entre mes comptes', no, act: 'inside', main: Boolean(income || saves) };
     if (decide === 'part' && hint?.refund?.skip) return { ask: `C'est le remboursement de ${hint.refund.name} ?`, yes: 'Oui, ne pas la noter', no: 'Non, la noter', act: 'refund', main: true };
     if (decide !== 'mirror' || !m) return null;
     return { ask: 'Cet achat a été annulé ?', yes: m.state === 'new' ? 'Oui, ignorer les deux' : 'Oui, l\'ignorer', no: income ? 'Non, la noter' : no, act: 'both' };
   }
   function mirrorHtml({ income, amount, decide, inside, bank: { mirror: m } }) {
-    if (!m || (m.state === 'ignored' && !income)) return '';
-    const after = m.back ? '' : !income ? ' Si cet argent vient d\'un autre de tes comptes, il ne comptera pas comme un revenu.' // une vraie dépense : dit seulement
-      : decide !== 'inside' ? '' : inside ? ` Cortex la notera dans « ${esc(inside)} » : ni revenu ni dépense, ton budget ne change pas.` : ' Rien ne partira dans Mes Dépenses : ton budget ne change pas.';
-    return row('undo', `<b>Le même jour, ${esc(euro(amount))} ${m.income ? (m.back ? 'te sont rendus' : 'sont arrivés') : (m.back ? 'étaient partis' : 'sont partis')}.</b><small>« ${esc(m.name)} »${m.state === 'ignored' ? ', ignorée' : ''}${after && '.' + after}</small>`, ['mirror', 'inside'].includes(decide) ? ' ask' : '');
+    const noted = decide !== 'inside' ? '' : inside ? `Cortex la notera dans « ${esc(inside)} » : ni revenu ni dépense, ton budget ne change pas.` : 'Rien ne partira dans Mes Dépenses : ton budget ne change pas.';
+    if (!m) return noted && row('undo', `<b>On dirait un virement vers ton épargne.</b><small>${noted}</small>`, ' ask');
+    if (m.state === 'ignored' && !income && !noted) return '';
+    const after = m.back ? '' : noted ? ` ${noted}` : !income ? ' Si cet argent vient d\'un autre de tes comptes, il ne comptera pas comme un revenu.' // une vraie dépense : dit seulement
+      : '';
+    return row('undo', `<b>Le même jour, ${esc(euro(amount))} ${m.income ? (m.back ? 'te sont rendus' : 'sont arrivés') : (m.back ? 'étaient partis' : 'sont partis')}.</b><small>« ${esc(m.name)} »${m.state === 'ignored' && !m.inside ? ', ignorée' : ''}${after && '.' + after}</small>`, ['mirror', 'inside'].includes(decide) ? ' ask' : '');
   }
 
   // ---------- « C'était quoi ? » ----------
@@ -158,7 +162,7 @@
       html = `<div class="bk-part"><b>Pour le groupe « ${esc(h.name)} »${income ? ' ?' : ''}</b>${h.why ? `<small>${esc(h.why)}</small>` : ''}${sums([[h.people ? `Total, à ${h.people}` : 'Total', h.total], ['Ta part', h.myShare], ['Déjà comptée', h.already || null]])}
         ${income ? '' : `<small>${h.part === 0 ? 'Ta part est déjà comptée : le reste, les autres te le remboursent.' : 'Les autres te remboursent le reste : il ne compte pas dans ton budget.'}</small>`}</div>`;
     } else if (s) html = `<div class="bk-part"><b>Partagée${s.with ? ` avec ${esc(s.with)}` : ''} ?</b><small>Tu partages d'habitude ce marchand.</small>${sums([['Ta part serait de', s.part]])}</div>`;
-    return html + (income ? '' : `<div class="bk-got" data-bk-got>${GOT}</div>`);
+    return html + (income || askOf(card)?.act === 'inside' ? '' : `<div class="bk-got" data-bk-got>${GOT}</div>`);
   }
   const GOT = '<button type="button" class="c-b text" data-got="open">On t\'a déjà remboursé ?</button>';
   const STATE = { used: 'déjà comptée ailleurs', there: 'déjà notée comme rentrée', unsure: 'envoi pas confirmé' };

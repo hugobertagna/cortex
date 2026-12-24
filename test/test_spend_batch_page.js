@@ -224,7 +224,7 @@ const eur = (c) => (c / 100).toLocaleString('fr-FR', { style: 'currency', curren
 
     // ---------- deux écrans à la fois : une seule fois ; l'autre voit l'envoi ----------
     await reset(Array.from({ length: 8 }, (_, i) => bill(WORDS[i], 10 + i, 3 + i)));
-    for (const m of [pc, tel]) { await m.reload({ waitUntil: 'load' }); await enter(m); await m.waitForFunction(() => document.querySelectorAll('.sb-row').length === 8); }
+    for (const m of [pc, tel]) { await m.reload({ waitUntil: 'load' }); await enter(m); await m.waitForFunction(() => document.querySelectorAll('.sb-row').length === 8 && !document.querySelector('.c-new')); }
     b.gapMs = 60;
     await Promise.all([pc, tel].map((m) => m.evaluate(() => document.querySelector('[data-sb-send]').click()))); // au même instant
     for (const m of [pc, tel]) await m.waitForSelector('[data-sb-stop]:not([hidden])');
