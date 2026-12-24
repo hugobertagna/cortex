@@ -6,6 +6,7 @@
 //   npm test -- --part=2/4  the second share out of four: the four weigh the same (test/durations.json) and together
 //                            they are every suite, once each (test.yml)
 //   npm test -- --jobs=3    three suites at the same time (test.yml ; one by default: others work on this PC)
+//   npm test -- --jobs=3 --pages=2   and among them, two that open Chromium at most: the third place goes to the others
 //   npm test -- --changed    the suites this branch touches since develop (test/changed.js), the short ones then the
 //                            closest, for 5 minutes at most (as GitHub counts them, a loaded PC is slower); it names the others, which GitHub runs at the push.
 //                            --changed=origin/main: since that branch; --minutes=30: for longer
@@ -30,6 +31,8 @@ const [, nth, of] = (/^--part=(\d+)\/(\d+)$/.exec(part || '--part=1/1') || []).m
 if (!(nth >= 1 && nth <= of)) { console.error('--part=2/4 : la deuxième part sur quatre.'); process.exit(2); }
 const [, jobs] = (/^--jobs=(\d+)$/.exec(args.find((a) => a.startsWith('--jobs')) || '--jobs=1') || []).map(Number);
 if (!(jobs >= 1)) { console.error('--jobs=3 : trois suites à la fois.'); process.exit(2); }
+const [, pages] = (/^--pages=(\d+)$/.exec(args.find((a) => a.startsWith('--pages')) || `--pages=${jobs}`) || []).map(Number);
+if (!(pages >= 1)) { console.error('--pages=2 : deux suites d\'écran à la fois au plus.'); process.exit(2); }
 
 // how long each suite takes on this system, in seconds, measured on GitHub (scripts/suite-times.js). Only the suites that
 // weigh are written there: a new one counts for one second until the next measure, and is never forgotten.
@@ -134,7 +137,19 @@ async function run(s) {
 
 (async () => {
   const waiting = [...suites];
-  const one = async () => { while (waiting.length) await run(waiting.shift()); };
+  let open = 0; // the suites that have Chromium open
+  const next = () => {
+    const i = waiting.findIndex((s) => open < pages || !opensPage(s.name, world));
+    return i < 0 ? null : waiting.splice(i, 1)[0]; // only page suites left: those that are open take them one by one
+  };
+  const one = async () => {
+    for (let s = next(); s; s = next()) {
+      const page = opensPage(s.name, world);
+      open += page;
+      await run(s);
+      open -= page;
+    }
+  };
   await Promise.all(Array.from({ length: jobs }, one));
   // a shell of a suite may still hold its folder for a moment under Windows (EBUSY): retried, then left in the temp folder
   if (!keep) { try { fs.rmSync(base, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch (e) { console.error(`(dossier d'essai laissé : ${e.code || e.message})`); } }
