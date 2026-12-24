@@ -3,13 +3,15 @@
    ne se montre tant que la banque n'est pas reliée. La relier : Réglages. */
 'use strict';
 const bankState = { data: null, all: false, seq: 0 };
-async function bankBlock({ fresh = false } = {}) {
+// dépassée par une autre lecture (un événement du serveur), elle attend celle-là : après `await`, la liste est à jour
+function bankBlock(how) { return (bankState.last = bankRead(how)); }
+async function bankRead({ fresh = false } = {}) {
   const seq = ++bankState.seq;
   let d = null;
   let ok = true;
   const query = [fresh ? 'fresh=1' : '', bankState.all ? 'all=1' : ''].filter(Boolean).join('&');
   try { d = await api('/api/bank-cards' + (query ? '?' + query : '')); } catch { d = bankState.data; ok = false; } // ce qui était lu reste
-  if (seq !== bankState.seq) return;
+  if (seq !== bankState.seq) return bankState.last;
   bankState.data = d;
   if (ok) for (const [k, v] of moneyState.done) if (v.at < seq) moneyState.done.delete(k); // redit par le serveur
   drawSpend();
