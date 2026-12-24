@@ -71,12 +71,26 @@
     return `<div class="ta-in">${lines.map((x, i) => `<div class="ta-in-line">${icon('check')}<div class="c-grow"><b>Dans « ${esc(x.title)} »</b>${x.undo ? '' : '<small>Pour la retirer, passe par l\'appli Tricount.</small>'}</div><div class="ta-in-acts">${i ? '' : `<button type="button" class="c-b" data-tri-add="${esc(from)}" data-k="tri" aria-label="Voir la ligne dans Tricount">Voir</button>`}${x.undo ? `<button type="button" class="c-b text" data-tri-undo="${esc(x.uuid)}" data-k="tri-undo">Annuler l'ajout</button>` : ''}</div></div>`).join('')}</div>`;
   }
   const skipped = new Map(); // ignorées à l'instant : « Remettre » reste là jusqu'au rechargement
-  /** « À noter dans Tricount », en haut de « Mon compte ». due : `due` de GET /api/tricount */
-  function dueHtml(due) {
+  let unfolded = false; // « Ajouts automatiques » déplié : gardé quand la liste se redessine
+  const owes = (people) => people.map((x) => `${x.name ? esc(x.name) : 'toi'} ${esc(eur(x.c))}`).join(', ');
+  /** Ce qui s'est ajouté tout seul cette semaine, et les abonnements à allumer ou arrêter. auto : `auto` de GET /api/tricount */
+  function autoHtml(auto) {
+    const { rules = [], habits = [], added = [] } = auto || {};
+    const stop = (key, what) => `<button type="button" class="c-b text" data-tri-stop="${esc(key)}" aria-label="Arrêter d'ajouter ${esc(what)} tout seul">Arrêter</button>`;
+    const news = added.map((a) => `<div class="ta-row">${icon('check')}<div class="c-grow"><b>${esc(a.desc)}</b> <span class="c-num">${esc(euro(a.amount))}</span><small>Ajouté tout seul à « ${esc(a.title)} », débité le ${esc(dayFr(a.date))}${a.undo ? '' : '. Pour le retirer, passe par l\'appli Tricount'}</small></div>${a.undo ? `<button type="button" class="c-b" data-tri-undo="${esc(a.uuid)}" aria-label="Annuler l'ajout de ${esc(a.desc)}">Annuler</button>` : ''}${a.key ? stop(a.key, a.desc) : ''}</div>`).join('');
+    const odd = rules.some((r) => r.note || r.changed);
+    const on = rules.map((r) => `<div class="ta-row"><div class="c-grow"><b>${esc(r.desc)}</b> <span class="c-num">${esc(euro(r.amount))}</span><small>${r.note ? esc(r.note) : r.changed ? 'Le prix, le partage ou les membres ont changé : rien n\'est ajouté.' : `Le prochain, dans « ${esc(r.title)} » : ${owes(r.people)}`}</small></div>${r.changed && !r.note ? `<button type="button" class="c-b" data-tri-auto="${esc(r.key)}" aria-label="Revoir ${esc(r.desc)}">Revoir</button>` : ''}${stop(r.key, r.desc)}</div>`).join('');
+    const off = habits.map((h) => `<div class="ta-row"><div class="c-grow"><b>${esc(h.desc)}</b> <span class="c-num">${esc(euro(h.amount))}</span><small>« ${esc(h.title)} » · éteint</small></div><button type="button" class="c-b" data-tri-auto="${esc(h.key)}" aria-label="Ajouter ${esc(h.desc)} tout seul chaque mois">Allumer</button></div>`).join('');
+    const count = rules.length ? `${rules.length} allumé${rules.length > 1 ? 's' : ''}${odd ? ', à regarder' : ''}` : 'aucun';
+    return news + (on || off ? `<details class="ta-auto" data-ta-auto${unfolded ? ' open' : ''}><summary>${icon('right')}<span class="c-grow">Ajouts automatiques</span><small>${count}</small></summary>${on}${off}</details>` : '');
+  }
+  /** « À noter dans Tricount », en haut de « Mon compte ». due, auto : ceux de GET /api/tricount */
+  function dueHtml(due, auto) {
+    const more = autoHtml(auto);
     const list = [...(due || []).filter((d) => !skipped.has(d.key)).map((d) => ({ d })), ...[...skipped.values()].map((d) => ({ d, off: true }))].sort((a, b) => b.d.date.localeCompare(a.d.date));
-    if (!list.length) return '';
-    return `<section class="ta-due" aria-label="À noter dans Tricount"><h3>À noter dans Tricount</h3>${list.map(({ d, off }) => `<div class="ta-row${off ? ' off' : ''}"><div class="c-grow"><b>${esc(d.desc)}</b> <span class="c-num">${esc(euro(d.amount))}</span><small>${off ? 'Ignorée pour ce mois' : `Débitée le ${esc(dayFr(d.date))}, pas encore dans « ${esc(d.title)} »`}</small></div>
-      ${off ? `<button type="button" class="c-b text" data-tri-back="${esc(d.key)}">Remettre</button>` : `<button type="button" class="c-b" data-tri-add="due:${esc(d.key)}" aria-label="Noter ${esc(d.desc)} dans Tricount">Noter</button><button type="button" class="c-b text" data-tri-skip="${esc(d.key)}" aria-label="Ignorer ${esc(d.desc)} pour ce mois">Ignorer</button>`}</div>`).join('')}</section>`;
+    if (!list.length && !more) return '';
+    return `<section class="ta-due" aria-label="Tricount">${list.length ? '<h3>À noter dans Tricount</h3>' : '<h3>Tricount</h3>'}${list.map(({ d, off }) => `<div class="ta-row${off ? ' off' : ''}"><div class="c-grow"><b>${esc(d.desc)}</b> <span class="c-num">${esc(euro(d.amount))}</span><small>${off ? 'Ignorée pour ce mois' : `Débitée le ${esc(dayFr(d.date))}, pas encore dans « ${esc(d.title)} »`}</small>${d.why && !off ? `<small class="ta-why">Pas ajouté tout seul. ${esc(d.why)}</small>` : ''}</div>
+      ${off ? `<button type="button" class="c-b text" data-tri-back="${esc(d.key)}">Remettre</button>` : `<button type="button" class="c-b" data-tri-add="due:${esc(d.key)}" aria-label="Noter ${esc(d.desc)} dans Tricount">Noter</button><button type="button" class="c-b text" data-tri-skip="${esc(d.key)}" aria-label="Ignorer ${esc(d.desc)} pour ce mois">Ignorer</button>`}</div>`).join('')}${more}</section>`;
   }
 
   /**
@@ -211,7 +225,7 @@
     const at = (attr, u) => `[${attr}="${CSS.escape(u)}"]`;
     function draw(focus) {
       if (st.after) {
-        box.innerHTML = `${st.after.html}<div data-ta-say role="alert"></div><div class="ta-acts">${st.after.undo ? `<button type="button" class="c-b" data-ta-undo="${esc(st.after.undo)}">Annuler</button>` : ''}<button type="button" class="c-b main" data-ta="close">Fermer</button></div>`;
+        box.innerHTML = `${st.after.html}${st.after.offer ? `<button type="button" class="c-b" data-tri-auto="${esc(st.after.offer.key)}">${st.after.offer.changed ? 'Reprendre l\'ajout automatique' : 'L\'ajouter tout seul chaque mois'}</button>` : ''}<div data-ta-say role="alert"></div><div class="ta-acts">${st.after.undo ? `<button type="button" class="c-b" data-ta-undo="${esc(st.after.undo)}">Annuler</button>` : ''}${st.after.auto ? '<button type="button" class="c-b" data-ta="close">Pas maintenant</button><button type="button" class="c-b main" data-ta="on">L\'ajouter tout seul</button>' : '<button type="button" class="c-b main" data-ta="close">Fermer</button>'}</div>`;
       } else if (st.error) box.innerHTML = `${say(esc(st.error))}<div class="ta-acts"><button type="button" class="c-b" data-ta="retry">Réessayer</button></div>`;
       else if (!st.lists) box.innerHTML = '<div class="c-void" role="status"><span class="c-spin"></span><p>Un instant…</p></div>';
       else if (st.done.length && !st.more) box.innerHTML = `${st.done.map(doneHtml).join('')}<div data-ta-say role="alert"></div><div class="ta-acts"><button type="button" class="c-b text" data-ta="more">En ajouter une autre</button><button type="button" class="c-b main" data-ta="close">Fermer</button></div>`;
@@ -252,6 +266,31 @@
       } catch (e) { if (mine !== seq) return; st.error = host.say(e); }
       draw(true);
     }
+    // « L'ajouter tout seul chaque mois » : ce qui sera écrit, puis son clic
+    async function loadAuto(key) {
+      const mine = ++seq;
+      st = { from: null, id: null, anyway: [], busy: false };
+      draw();
+      try {
+        const next = await host.get('/api/tricount/auto?key=' + encodeURIComponent(key));
+        if (mine !== seq) return;
+        st.next = next;
+        st.after = { auto: true, html: `<div class="ta-sum"><p>Quand ta banque montrera le prochain prélèvement, Cortex écrira tout seul dans « ${esc(next.title)} » :</p><p><b>${esc(next.desc)}</b>, <b class="c-num">${esc(euro(next.amount))}</b>, payée par toi</p><p>Partage : ${owes(next.people)}</p></div><p class="ta-hint">Puis pareil chaque mois. Si le prix, les membres ou le partage change, rien n'est écrit : Cortex te le demande. Tu peux annuler une ligne pendant 24 h, et arrêter quand tu veux. Tout le groupe voit ces lignes.</p>` };
+      } catch (e) { if (mine !== seq) return; st.after = { html: say(esc(host.say(e))) }; }
+      draw(true);
+    }
+    async function turnOn(b) {
+      const mine = seq;
+      const { next } = st;
+      b.disabled = true;
+      try {
+        await host.post('/api/tricount/auto', { key: next.key, on: true, seen: { desc: next.desc, amount: next.amount, shares: next.shares } });
+        host.changed();
+        if (mine !== seq) return;
+        st.after = { html: say(`<b>C'est allumé.</b> Le prochain : ${esc(next.desc)}, dans « ${esc(next.title)} ». Pour l'arrêter : écran Argent, « Ajouts automatiques ».`, 'check', 'ok') };
+        draw(true);
+      } catch (e) { b.disabled = false; if (mine === seq) put(say(esc(host.say(e)))); }
+    }
     async function send() {
       if (st.busy) return;
       const miss = lack();
@@ -273,7 +312,7 @@
         if (mine !== seq) { host.toast(`« ${r.desc} » ajoutée à « ${r.title} »`, 4000); return; }
         // relue dans Tricount : ce qui y est vraiment, part par part
         const off = l.members.filter((m) => (r.shares[m.uuid] || 0) !== (body.shares[m.uuid] || 0)).map((m) => `${m.uuid === l.me ? 'toi' : esc(m.name)} ${esc(eur(r.shares[m.uuid] || 0))} au lieu de ${esc(eur(body.shares[m.uuid] || 0))}`);
-        st.after = { undo: r.undo ? r.uuid : null, html: say(`<b>${r.already ? 'Elle était déjà arrivée' : 'Ajoutée'} dans « ${esc(r.title)} »</b><br>${esc(r.desc)}, ${esc(euro(r.amount))}, le ${esc(dayFr(r.date))}.<br>${oweHtml(r.shares, l)}`, 'check', 'ok')
+        st.after = { undo: r.undo ? r.uuid : null, offer: r.differs ? null : r.auto, html: say(`<b>${r.already ? 'Elle était déjà arrivée' : 'Ajoutée'} dans « ${esc(r.title)} »</b><br>${esc(r.desc)}, ${esc(euro(r.amount))}, le ${esc(dayFr(r.date))}.<br>${oweHtml(r.shares, l)}`, 'check', 'ok')
           + (r.differs ? say(`<b>Tricount n'a pas gardé ce que tu as tapé.</b> ${off.length ? `Le partage : ${off.join(', ')}. ` : ''}${r.undo ? 'Annule, ou corrige' : 'Corrige'}-la dans l'appli Tricount.`) : '') };
         draw(true);
       } catch (e) {
@@ -323,6 +362,7 @@
       const b = e.target.closest('button');
       if (!b) return;
       if (b.dataset.taUndo) { undo(b); return; }
+      if (b.dataset.triAuto) { loadAuto(b.dataset.triAuto); return; }
       const { taMode, taAll, taRest, taStep, u } = b.dataset;
       if (taMode) { setMode(taMode); redo(at('data-ta-mode', taMode)); return; }
       if (taAll) { Object.assign(st.v, { mode: 'even', who: new Set([taAll]), own: true }); redo(at('data-ta-all', taAll)); return; }
@@ -336,11 +376,18 @@
         return;
       }
       const act = b.dataset.ta;
-      if (act === 'close') host.close(); else if (act === 'retry') load(st.from); else if (act === 'more') { st.more = true; draw(true); } else if (act === 'last') { setShares(lastTime().shares); st.v.own = true; redo('[data-ta=last]'); }
+      if (act === 'on') turnOn(b); else if (act === 'close') host.close(); else if (act === 'retry') load(st.from); else if (act === 'more') { st.more = true; draw(true); } else if (act === 'last') { setShares(lastTime().shares); st.v.own = true; redo('[data-ta=last]'); }
     });
+    root.document.addEventListener('toggle', (e) => { if (e.target.matches?.('[data-ta-auto]')) unfolded = e.target.open; }, true);
     root.document.addEventListener('click', async (e) => {
-      const b = e.target.closest('[data-tri-add], [data-tri-skip], [data-tri-back], [data-tri-undo]');
-      if (!b) return;
+      const b = e.target.closest('[data-tri-add], [data-tri-skip], [data-tri-back], [data-tri-undo], [data-tri-auto], [data-tri-stop]');
+      if (!b || box.contains(b)) return;
+      if (b.dataset.triAuto) { host.show(); loadAuto(b.dataset.triAuto); return; }
+      if (b.dataset.triStop) {
+        b.disabled = true;
+        try { await host.post('/api/tricount/auto', { key: b.dataset.triStop, on: false }); host.toast('Arrêté : Cortex ne l\'ajoute plus tout seul', 4000); host.changed(); } catch (err) { b.disabled = false; host.toast(host.say(err), 6000); }
+        return;
+      }
       if (b.dataset.triAdd) { host.show(); load(b.dataset.triAdd); return; }
       if (b.dataset.triUndo) { // « Annuler l'ajout », sur la fiche : sans ouvrir la fenêtre
         const was = b.textContent;

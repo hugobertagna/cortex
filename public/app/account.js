@@ -31,6 +31,7 @@ function moneyTab(name, opts = {}) {
     $(MONEY[b.dataset.mo].panel).classList.toggle('hidden', !on);
   }
   $('#moneyTabs').classList.toggle('hidden', Object.values(MONEY).filter((t) => t.has()).length < 2); // seul, il ne dit rien
+  if (name === 'account' && opts.q) { spendTab('all'); acTools.clear(); moneyState.look = null; moneyState.q = $('#acFind').value = opts.q; } // le lien sous une réponse de l'assistant
   if (name === 'account') { drawSpend(); loadMonth(); } else MONEY[name].draw($(MONEY[name].panel), opts);
 }
 $('#moneyTabs').addEventListener('click', (e) => { const b = e.target.closest('[data-mo]'); if (b) moneyTab(b.dataset.mo); });
@@ -112,7 +113,7 @@ function acList(rows, all, { othersHtml, folds, ignored }) {
   const more = (n) => (n ? `<button type="button" class="c-b sorts-more" data-sp-do="older">Plus anciennes (${n})</button>` : '');
   if (!d.shut && (q || f.mon || f.cat)) return `${total}${html || `<p class="sorts-none">${esc(A.nothing(show, q, f))}</p>`}${f.mon || f.cat ? '' : othersHtml}${more(d.oldRows)}`;
   if (d.shut) return `<div class="c-void">${icon('lock')}<b>Ta banque est verrouillée</b><p>Tape ton mot de passe Cortex pour revoir ton compte.</p><button type="button" class="c-b main" data-sp-do="accounts">Déverrouiller</button></div>${others.length ? acElse(others.length) : ''}`;
-  const top = show === 'all' ? subsLine() + window.CortexTricountAdd.dueHtml(triState.data?.due) + (others.length ? acElse(others.length) : '') + window.CortexBankCards.looseHtml(d, $('#spList')) : '';
+  const top = show === 'all' ? subsLine() + window.CortexTricountAdd.dueHtml(triState.data?.due, triState.data?.auto) + (others.length ? acElse(others.length) : '') + window.CortexBankCards.looseHtml(d, $('#spList')) : '';
   return `${top}${html || `<p class="sorts-none">${esc(A.nothing(show, ''))}</p>`}${more(d.oldRows)}`;
 }
 const acElse = (n) => `<button type="button" class="ac-else" data-sp-tab-go="else"><span class="c-grow">${n > 1 ? `${n} autres dépenses` : 'Une autre dépense'} à regarder, ${n > 1 ? 'vues' : 'vue'} dans Tricount ou tes mails</span>${icon('right')}</button>`;

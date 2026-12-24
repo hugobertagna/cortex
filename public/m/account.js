@@ -44,6 +44,7 @@ function acTab(name, opts = {}) {
     $(t.el).hidden = b.dataset.mo !== name;
   }
   $('#acTabs').hidden = Object.values(MONEY).filter((t) => t.has()).length < 2; // seul, il ne dit rien
+  if (name === 'account' && opts.q) { acTools.clear(); ac.show = 'all'; ac.q = $('#acFind').value = opts.q; $('#acFindBox').hidden = $('#acFilters').hidden = false; }
   if (name === 'account') { acDraw(); acMonthLoad(); } else MONEY[name].draw($(MONEY[name].el), opts);
 }
 $('#acTabs').addEventListener('click', (e) => { const b = e.target.closest('[data-mo]'); if (b) { acTab(b.dataset.mo); account.scrollTop = 0; } });
@@ -87,7 +88,7 @@ function acListHtml(rows) {
   const list = html || `<p class="ac-none">${esc(Acc.nothing(ac.show, ac.q, f))}</p>`;
   const older = bank.oldRows ? `<button type="button" class="c-b ac-more" data-ac-older>Plus anciennes (${bank.oldRows})</button>` : '';
   if (ac.q || f.mon || f.cat) return `${total}${list}${older}`;
-  return `${ac.show === 'all' ? subsEntry() + window.CortexTricountAdd.dueHtml(pend.data.tri?.due) + elseLine : ''}${many ? `<button type="button" class="c-b ac-many" data-ac-many>${esc(many)}</button>` : ''}${list}${older}${ac.show === 'all' ? window.CortexBankCards.looseHtml(bank, $('#acList')) + window.CortexBankCards.foldsHtml(acSrc(), $('#acList')) : ''}`;
+  return `${ac.show === 'all' ? subsEntry() + window.CortexTricountAdd.dueHtml(pend.data.tri?.due, pend.data.tri?.auto) + elseLine : ''}${many ? `<button type="button" class="c-b ac-many" data-ac-many>${esc(many)}</button>` : ''}${list}${older}${ac.show === 'all' ? window.CortexBankCards.looseHtml(bank, $('#acList')) + window.CortexBankCards.foldsHtml(acSrc(), $('#acList')) : ''}`;
 }
 function acSayHtml() {
   const { bank, mails } = pend.data;

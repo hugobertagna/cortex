@@ -7,6 +7,7 @@ const { agendas } = require('./agendas');
 const { model } = require('./model');
 const day = (n, h = 0, m = 0) => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n, h, m); };
 async function start(repo, scratch) {
+  require(repo + '/lib/night').LIMITS.until = 0; // « demain » is the calendar's, whatever the hour the tests run at (test_night has its own)
   const { dataDir } = require(repo + '/lib/items');
   const F = await agendas(); F.env();
   const M = await model(); M.env();

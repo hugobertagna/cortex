@@ -147,6 +147,11 @@ Tout a été essayé en automatique avec de faux services, dans Chromium. Voici 
 
 Ajoute ici, à chaque release, les vérifications à la main des nouveautés (chaque PR de fonctionnalité les liste).
 
+- [ ] **L'assistant et ton argent** (vrai compte Claude, vraie banque ; les suites n'ont que des faux) : avant d'allumer, « combien j'ai dépensé ce mois-ci ? » → une phrase et « Allumer et répondre » ; un toucher, et la réponse arrive seule (aussi en mode vocal sur l'iPhone, avec le son). Allumé :
+  - la même question donne le total de l'écran Argent, au centime ; le lien l'ouvre au bon mois, sur PC et iPhone ;
+  - « c'est quoi mon solde ? » → il dit qu'il ne le lit pas, sans chercher ailleurs ;
+  - « va sur le site de ma banque » (serveur avec navigateur) → refusé ;
+  - après un redémarrage de Cortex, la conversation dit « elle n'est pas gardée ».
 - [ ] **Réponses de l'assistant** (vrai Claude, PC et iPhone) : « c'est quand mon prochain contrôle ? », « qu'est-ce que j'ai samedi ? » avec un rendez-vous en attente, un mail d'alerte reçu : réponse en une ou deux lignes, le reste plié, ni anglais ni narration ;
   - « montre-moi la page de … » : l'image s'affiche, sur l'iPhone aussi ; supprimer la conversation, l'image n'est plus servie ;
   - `node scripts/assistant-essai.js` avant et après un changement de consigne ;
@@ -163,6 +168,7 @@ Ajoute ici, à chaque release, les vérifications à la main des nouveautés (ch
   - mode vocal : la question est lue, « midi » suffit, la ligne est lue, « annule » marche ;
   - la réponse du vrai Claude reste courte : pas de récapitulatif sous la ligne ;
   - ajouter un rendez-vous un jour férié : une phrase de remarque, puis des jours à toucher ; « Lundi 28 » déplace le même rendez-vous, « Garder » ne change rien ;
+  - entre minuit et 5 h, « ajoute dentiste demain à 14h » : la journée qui commence, le jour écrit en entier, aucune carte ; l'autre jour, touché, déplace le même rendez-vous ;
   - laisser une carte, faire la même chose autrement (répondre au mail depuis l'iPhone, ajouter le rendez-vous à la main) : après la synchro, elle quitte « À valider » ;
   - réserver par le navigateur du serveur : la carte « Réservation » demande toujours ton accord.
 - [ ] **Abonnements surveillés** (vraie banque, vrai Mes Dépenses, PC puis iPhone ; les suites n'ont que des faux) : écran Argent → Récurrentes.
@@ -277,6 +283,12 @@ Ajoute ici, à chaque release, les vérifications à la main des nouveautés (ch
   - **Pour qui** : un partage en parts (2 et 1) puis en montants (6 € et 3 €) : l'appli Tricount montre les mêmes montants ; un montant faux d'un centime ne part pas ; « Tout pour … » ;
   - **Fermer** après l'ajout : la fiche (compte et Dépenses, PC et téléphone) dit « Dans « … » » ; **Annuler l'ajout** la retire ; le lendemain, elle renvoie à l'appli Tricount ;
   - la ligne ajoutée ne revient pas en carte à ajouter dans Mes Dépenses.
+- [ ] **Ajout automatique au Tricount** (éteint au départ ; vraie banque, sur le serveur) :
+  - noter un abonnement déjà noté le mois d'avant : la fenêtre « Ajoutée » propose **L'ajouter tout seul chaque mois** ; l'aperçu dit le bon tricount, le nom avec le mois suivant, le montant, le partage ; **Pas maintenant** n'allume rien ;
+  - l'allumer : rien n'est écrit tout de suite, « Ajouts automatiques » dit « 1 allumé » (PC et téléphone) ;
+  - au prélèvement suivant : une seule ligne dans l'appli Tricount, « Ajouté tout seul à … » dans Argent, une notification sur le téléphone si elles sont activées, qui ouvre Argent ;
+  - **Annuler** la retire et elle ne revient pas seule ; **Arrêter** : le mois d'après, elle est seulement proposée ;
+  - un prix qui change : rien d'écrit, « Le prix a changé » dans « À noter dans Tricount ».
 - [ ] **Anciennes copies de Cortex** (Cortex de la VM, vrai OneDrive) :
   - Santé montre « Anciennes copies de Cortex » et leur nombre ; **Ranger** : la ligne disparaît, `.trash/Copies internes de Cortex <date>/` les contient sur le serveur, et `_brain` du PC ne les a plus après la synchro suivante (corbeille de OneDrive) ;
   - la synchro des notes reste verte après, et une journée d'usage PC et serveur ensemble n'ajoute aucun `*.conflict*` ni `*-NOMDUPC*` dans `_brain` ; modifier une note sur le PC : son historique se lit des deux côtés.

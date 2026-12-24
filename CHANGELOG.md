@@ -5,6 +5,7 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 
 ## [Non publié]
 
+- **Un abonnement partagé s'ajoute tout seul à ton Tricount** (éteint au départ). Après avoir noté un mois, « L'ajouter tout seul chaque mois » montre ce qui sera écrit : tricount, nom, montant, partage. Tu l'allumes, abonnement par abonnement. Ensuite, quand ta banque montre le prélèvement suivant, la ligne est écrite, une seule fois. Elle se voit dans l'écran Argent, avec « Annuler » pendant 24 h et « Arrêter ». Au moindre doute (prix, membres ou partage changés, ligne qui ressemble, deux prélèvements le même mois…), rien n'est écrit : « À noter dans Tricount » te le propose et dit pourquoi.
 - **Des réponses plus courtes.** L'assistant répond d'abord en une ou deux lignes ; le reste est sous « Plus de détails ». Les sources sont sous la réponse, pas dans le texte. Un tableau large se lit en lignes sur téléphone et dans le panneau.
 - **Des réponses à toucher.** Quand l'assistant hésite, il propose deux ou trois boutons, à l'écran comme à la voix.
 - **Plus juste** : il compare deux documents sur le même sujet et dit lequel est le plus récent, connaît les rendez-vous qui attendent ton accord, cite la tâche déjà notée, comprend « demain » après minuit, et dit si l'expéditeur d'un mail d'alerte est vérifié.
@@ -18,6 +19,7 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 - **« Envoie-le » marche comme avant** : le mail part après quelques secondes, le temps d'annuler, vers quelqu'un à qui tu as déjà écrit.
 - **« À valider » se vide tout seul** : une carte s'en va quand sa date est passée, ou quand la même chose a été faite autrement.
 - **Une remarque sur la date ?** (« demain est férié ») L'assistant te donne deux ou trois jours à toucher : « Garder vendredi 25 », « Lundi 28 ».
+- **« Demain » après minuit** : entre minuit et 5 h, c'est la journée qui commence, dans ce que l'assistant répond comme dans ce que Cortex écrit. Il écrit tout de suite, dit le jour en entier (« jeudi 24 décembre ») et propose l'autre jour à toucher. Une date en clair ne change pas, la saisie rapide non plus.
 - **Toujours ton clic** pour un mail vers une adresse nouvelle, inviter quelqu'un, supprimer un événement, ranger tes mails, ton profil. Leurs cartes sont plus courtes : une action, le reste derrière « Plus ».
 - **Un mail ou un document ne peut rien faire écrire** : seul ton message compte. Dans le doute, Cortex montre la carte. Si une date vient d'un mail, il te le dit.
 - **Ajouter au Tricount** (écran Argent, PC et téléphone). Depuis une opération de ta banque ou une dépense, Cortex remplit le tricount, le nom, le montant, la date et le partage comme la dernière fois. Tu lis le résumé, tu cliques, la ligne est dans Tricount. Une ligne qui ressemble est montrée d'abord, et « Annuler » retire celle que tu viens d'ajouter. Rien ne part sans ton clic.
@@ -34,6 +36,11 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 - **Groupes : un achat a son nom.** Après « Choisir sur mon compte », Cortex demande « C'est quoi ? » et le prix en tout si tu n'as pas tout payé. Le nom et le prix se corrigent ensuite en touchant l'achat, sans passer par « Modifier ».
 - **Groupes : moins de questions.** Un virement dont le motif parle d'autre chose n'est plus demandé, sauf si son montant va avec le groupe.
 - **Groupes : après « M'a remboursé »**, une dépense que cette personne paie ensuite pour toi se voit bien dans « Tu dois ».
+- **L'assistant répond à tes questions d'argent**, sur PC et téléphone : « combien j'ai dépensé en restos ? », « il me reste combien ce mois-ci ? », « quand j'ai payé le train ? », « qui me doit de l'argent ? ». Cortex fait le calcul, comme dans l'écran Argent, et un lien sous la réponse ouvre cet écran au bon endroit. C'est **éteint au départ** : à ta première question d'argent, « Allumer et répondre » l'allume et répond, d'un seul toucher, à la voix aussi. Tu l'éteins dans Réglages, « Assistant ». Ses réponses passent par le compte Claude branché à Cortex : son propriétaire peut les voir.
+  - Il ne change rien. Il ne reçoit que des totaux et quelques lignes, jamais tout le compte, ni un IBAN, une référence, un motif de virement ou un nom de famille. Le solde n'est pas lu.
+  - Ces réponses ne sont pas gardées sur le disque : après un redémarrage de Cortex, il faut reposer la question.
+  - Pendant ces questions le web est fermé, sauf si tu demandes toi-même de chercher sur le web.
+- L'assistant n'ouvre plus jamais le site d'une banque, même ajouté à ses sites de confiance.
 - **« On t'a déjà remboursé ? » accepte une rentrée notée en « Remboursements reçus ».** Elle ne compte pas dans ton budget : ta part est donc juste. Notée en « Revenus », elle reste refusée, et Cortex dit quoi faire. Le même argent ne réduit toujours qu'une dépense.
 - **Groupes : un virement entre tes comptes n'est plus pris pour un achat.** Rangé en « Virements internes », il ne bloque plus « Ajouter ma part », et il n'est compté ni comme dépense ni comme remboursement. Si tu avais répondu « Oui » par erreur, l'achat redevient à ajouter.
 - **Argent : « La proposer de nouveau »** ouvre toujours la carte de l'opération. Parfois, elle n'apparaissait pas.

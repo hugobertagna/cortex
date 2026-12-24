@@ -21,6 +21,7 @@ const { Deducer, TRUSTED_SENDERS } = require('./lib/deduce');
 const { DocLearner } = require('./lib/learn-docs');
 const { ProfileSorter } = require('./lib/profile-sort'); // « Trier pour moi », and the duplicates among the proposals
 const { SpendBatch } = require('./lib/spend-batch'); // « Envoyer plusieurs »
+const { MoneyAnswer } = require('./lib/money-answer'); // « L'assistant peut lire mon argent »
 const { AutoSort } = require('./lib/auto-sort'); // « Trier tout seul ce qui est sûr »
 const { checkProfile } = require('./lib/profile-check'); // « Vérifier mon profil »: corrections proposed, one by one
 const { Expenses } = require('./lib/expenses'); // « Mes dépenses récurrentes »: the bills found in the mails
@@ -29,6 +30,7 @@ const { Spending } = require('./lib/spending'); // the expenses of the mails, se
 const { Tricount } = require('./lib/tricount'); // the user's tricounts, by their sharing link
 const { TricountCards } = require('./lib/tricount-cards');
 const { TricountWrite } = require('./lib/tricount-write'); // « Ajouter au Tricount », on the user's click
+const { TricountAuto, TICK_MS } = require('./lib/tricount-auto');
 const { Bank } = require('./lib/bank'); // the bank, read by a separate service of the server (scripts/vm/banque/)
 const { BankDoor } = require('./lib/bank-door');
 const { BankBox, outings } = require('./lib/bank-box');
@@ -330,10 +332,17 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   const bankBox = new BankBox({ dir: dataDir(VAULT_DIR), bank, spending, client: mesDepenses, events: (from, to) => outings(vault, accounts.list(), from, to), onChange: () => broadcast({ type: 'bank-cards' }) });
   spending.bank = bankBox;
   const tricountWrite = new TricountWrite({ dir: dataDir(VAULT_DIR), tricount, cards: tricountCards, bankBox, spending });
+  // a subscription the user switched on: its line is written when the bank shows the next debit (lib/tricount-auto.js)
+  const tricountAuto = new TricountAuto({ write: tricountWrite, notify, onChange: () => broadcast({ type: 'tricount' }) });
+  const autoTick = () => { if (!(masterKey && !masterKey.unlocked)) tricountAuto.tick().catch((e) => console.error('tricount :', e.message)); };
   // the shared projects of the « Argent » screen, across the Tricounts, the bank and what the user notes by hand
   const groups = new Groups({ dir: dataDir(VAULT_DIR), tricount, tricountCards, spending, client: mesDepenses, bank, bankBox });
   bankBox.hintFor = (op) => groups.hintFor(op); // the card of an operation: its group, and the part to count
   bankBox.joinGroup = async (id, op) => { if (await groups.accept(id, op)) broadcast({ type: 'groups' }); };
+  // what the assistant may read of all this, when the user switched it on: a question, an answer (lib/money-answer.js)
+  const moneyAnswer = new MoneyAnswer({ money, bankBox, groups, settings: () => accounts.settings(), setSetting: (k, v) => accounts._setSetting(k, v), onRead: (chat) => aiClaude.hideSession(chat) });
+  vault.assistantMoney = (chat, a) => moneyAnswer.read(chat, a);
+  aiClaude.sweepSessions(); // a stop of Cortex in the middle of such an answer
   // the subscriptions found in the debits, watched (lib/subscriptions.js); only reads the bank and Mes Dépenses
   const subscriptions = new Subscriptions({ dir: dataDir(VAULT_DIR), vault, bankBox, spending, client: mesDepenses, expenses });
   // several checked expenses, sent one by one after one click; goes on when the page is closed, never resumed by itself
@@ -379,23 +388,25 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     add(t, chat) {
       if (chat && interviews.has(chat)) throw new Error("Pas de tâche pendant l'entretien.");
       if (!tasksBrake()) throw new Error("Beaucoup de tâches ajoutées en une heure : l'utilisateur ajoutera les suivantes lui-même.");
+      if (chat) moneyAnswer.guard(chat, t);
       // in a conversation, only what the user's message asks for is written; else a card (a tool without a
       // conversation, an MCP client of the user, writes as before)
-      const why = chat ? direct.taskGate(chat, { type: 'task', text: String(t.text || '') }) : null;
+      const doubt = chat ? moneyAnswer.doubt(chat, t) : null;
+      const { why, due, other } = !chat ? {} : doubt ? { why: doubt } : direct.taskGate(chat, { type: 'task', text: String(t.text || ''), due: t.due || null });
       if (why) {
         actions.propose(chat, actionsLib.cleanAction({ type: 'task', ...t }));
         broadcast({ type: 'actions', chatId: chat, actions: actions.list(chat), ...direct.view(chat) });
         return { card: `Rien n'est écrit : une carte propose cette tâche à l'utilisateur, qui l'ajoute d'un clic (${why}). Dis-le en une phrase courte.` };
       }
-      const task = tasksLib.addTask(vault, t);
+      const task = tasksLib.addTask(vault, due ? { ...t, due } : t);
       tasksAdded.push(Date.now()); // only what was really written counts
       broadcast({ type: 'tasks' });
-      return chat ? { ...task, tell: direct.taskDone(chat, 'task', task)?.tell } : task;
+      return chat ? { ...task, tell: direct.taskDone(chat, 'task', task, other)?.tell } : task;
     },
     toggle(id, done, chat) {
       if (chat && interviews.has(chat)) throw new Error("Pas de tâche pendant l'entretien.");
       const ref = tasksLib.byId(vault, id);
-      const why = chat ? direct.taskGate(chat, { type: 'task_done', text: ref.text }) : null;
+      const { why } = chat ? direct.taskGate(chat, { type: 'task_done', text: ref.text }) : {};
       if (why) throw new Error("Rien n'est coché : l'utilisateur n'a pas dit dans son message que c'est fait. Demande-lui en une phrase, ou laisse-le cocher.");
       const out = tasksLib.toggleTask(vault, { ...ref, done });
       broadcast({ type: 'tasks' });
@@ -458,7 +469,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   });
   remoteAuth.onRevoke = closeStreams;
   // la banque (service à part sur la VM : lib/bank.js) : ce Cortex n'en a ni la clé, ni l'accord
-  const bankDoor = new BankDoor({ bank, remoteAuth, file: path.join(dataDir(VAULT_DIR), 'bank.json'), changed: () => broadcast({ type: 'bank' }) });
+  const bankDoor = new BankDoor({ bank, remoteAuth, file: path.join(dataDir(VAULT_DIR), 'bank.json'), changed: () => { broadcast({ type: 'bank' }); autoTick(); } });
   const expiryTimer = setInterval(() => { for (const id of sessionStreams.keys()) if (!remoteAuth.alive(id)) closeStreams(id); }, 60000);
   expiryTimer.unref?.();
   // the secret of this launch (lib/local-auth.js): asked of every request of this PC to /api/ and /file/; the
@@ -778,7 +789,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     get PORT() { return PORT; },
     VAULT_DIR, REMOTE_ON, vault, previews, clients, broadcast, semantic, giveWay, profile,
     profileChanged, sorter, autoSort, accounts, mailActions, deducer, deduceChanged, runDeduce, learner, learnChanged, interviews, chats, remShown, sensor,
-    checkProfile: () => checkProfile(profile, (o) => aiClaude.complete(o)), expenses, spending, money, spendBatch, mesDepenses, tricount, tricountCards, tricountWrite, bank, bankBox, bankDoor, groups, subscriptions,
+    checkProfile: () => checkProfile(profile, (o) => aiClaude.complete(o)), expenses, spending, money, spendBatch, mesDepenses, tricount, tricountCards, tricountWrite, tricountAuto, autoTick, bank, bankBox, bankDoor, groups, subscriptions, moneyAnswer,
     chatGen, chatRuns, actions, direct, eventBusy, eventUndo, once, actionsLog, remoteAuth, masterKey, onedrive, odMount, backup, push, relay, invite, odFile, odRead, listMounts, addMount, freshAgenda,
     removeMount, machineName, send, readBody, serveVaultFile, allowedFile, resolveFile, localDate,
     today, fillTemplate, dailyBody, noteSummary, ooStatus, cloudOnly, fileCloudOnly, CLOUD_FILE, ASSET_EXT, ocrQueue, selfUpdate,
@@ -996,6 +1007,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
         process.env.CORTEX_API_URL = `http://127.0.0.1:${PORT}`; // the MCP server (Claude account engine) asks us for search by meaning
         if (semantic.enabled) semantic.start();
         bankDoor.watch();
+        setInterval(autoTick, TICK_MS).unref();
         // le carnet de santé (lib/health.js) : un élément qui passe au rouge (compte, sauvegarde, relais du PC…),
         // le téléphone prévenu une fois par panne, même après un redémarrage ; pas pendant l'attente du verrouillage
         if (push) {
@@ -1022,7 +1034,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
         log(`Cortex prêt → ${url} | Vault: ${VAULT_DIR} | Notes: ${vault.notes.size}`);
         log(`Pour ouvrir Cortex dans un navigateur de ce PC (adresse à usage unique) → ${bootUrl()}`);
         resolve({
-          server, url, port: PORT, vault, accounts, actions, profile, sorter, spending, money, spendBatch, tricountCards, tricountWrite, bankBox, groups, subscriptions,
+          server, url, port: PORT, vault, accounts, actions, profile, sorter, spending, money, spendBatch, tricountCards, tricountWrite, tricountAuto, bankBox, groups, subscriptions, moneyAnswer,
           token: LOCAL_TOKEN, // the application sets it as its cookie (electron/main.js); the tests send it
           bootUrl, // the address that sets it once in a browser (npm run serve, --open)
           direct, // what the assistant does at once (lib/direct-run.js), for the tests

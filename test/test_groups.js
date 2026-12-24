@@ -471,7 +471,8 @@ async function kept() {
 
   // sur le disque : chiffré, ni libellé de banque en mémoire du groupe
   const raw = fs.readFileSync(G.file, 'utf8');
-  assert(!/Bateau|Location|Ana/.test(raw), 'chiffré en entier');
+  assert(!/Bateau|Location/.test(raw), 'chiffré en entier'); // pas « Ana » : trois lettres sortent par hasard d'un texte chiffré
+  assert.throws(() => JSON.parse(raw), 'chiffré en entier');
   assert(!/LIBELLE-SECRET|VIREMENT/.test(await secrets.unprotect(raw)), 'aucun libellé de la banque');
   eq((await open().one(id)).owed, 60000, 'relu tel quel');
 
