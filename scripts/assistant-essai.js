@@ -45,6 +45,7 @@ moveTo(17, 30);
   const say = require(path.join(root, 'lib', 'claude-account')); // the model is never told whose account it is, before either
   const Answer = (() => { try { return require(path.join(code, 'public', 'answer.js')); } catch { return null; } })();
   await fetch(`${base}/api/actions/propose`, { method: 'POST', headers: { ...headers, 'X-Cortex-Chat': 'autre' }, body: JSON.stringify(set.pendingCard(c)) });
+  await set.documentsRead(base, { 'X-Cortex-Token': srv.token });
   const only = arg('only')?.split(',');
   const out = [];
   for (const x of set.questions(c).filter((q) => !only || only.includes(q.id))) {

@@ -102,4 +102,14 @@ const questions = (c) => {
   ];
 };
 
-module.exports = { calendar, fill, pendingCard, questions };
+/** Cortex reads the text of a document a moment after its start, once: a question asked later finds it read. */
+async function documentsRead(base, headers = {}) {
+  for (let i = 0; i < 100; i++) {
+    const read = await Promise.all(['Voyages/Annecy - programme.txt', 'Voyages/Annecy - programme corrigé.txt'].map(async (id) => (await (await fetch(`${base}/api/note?text=1&id=${encodeURIComponent(id)}`, { headers })).json()).textStatus));
+    if (read.every((x) => x && x !== 'pending')) return;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  throw new Error('les documents inventés ne sont pas lus');
+}
+
+module.exports = { calendar, fill, pendingCard, questions, documentsRead };
