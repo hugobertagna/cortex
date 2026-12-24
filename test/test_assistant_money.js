@@ -178,6 +178,11 @@ function words() {
   }
   assert.deepStrictEqual([lines, stop.status], [MAX_HOUR_LINES, 429], 'quelques lignes par heure, toutes conversations ensemble');
 
+  // douze questions lancées ensemble : la même limite
+  m.asked = []; m.given = [];
+  const burst = await Promise.all(Array.from({ length: 12 }, (_, i) => m.read('cpiege0001', { about: 'find', query: 'achat numero ' + String.fromCharCode(97 + i) })));
+  assert.strictEqual(burst.reduce((n, r) => n + (r.lines ? unframe(r.lines).split('\n').length : 0), 0), MAX_HOUR_LINES, 'pas plus en les posant en même temps');
+
   // ce qu'il a lu ne part ni dans une carte ni dans une tâche tout seul
   const known = await ask({ about: 'find', query: 'cinema' }, 'cfuite0001');
   assert.match(unframe(known.lines), /9,99 €/);
