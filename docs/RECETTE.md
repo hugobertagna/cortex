@@ -162,6 +162,11 @@ Ajoute ici, à chaque release, les vérifications à la main des nouveautés (ch
   - blocs facultatifs : trajet, minuteur, appel (l'alerte vient avant, « Annuler » n'appelle personne), message (rien ne part sans toucher « Envoyer ») ;
   - « Retirer » l'iPhone : le raccourci dit que Cortex ne le reconnaît pas ; Tailscale coupé : l'erreur de Raccourcis ;
   - serveur à plusieurs personnes : l'adresse affichée finit par `?u=<nom>`, et c'est bien son Cortex qui répond.
+- [ ] **Un mail demandé ne part que vu ou dit** (vrai iPhone, vraie boîte, un mail à toi-même à chaque fois) :
+  - « envoie-moi un mail… » tapé, puis verrouiller tout de suite, attendre trois minutes : rien n'est parti, la carte dit « Pas encore envoyé » ;
+  - la même chose, verrouiller au bout de cinq secondes : il part ;
+  - en mode vocal, puis par Siri : à qui et l'objet sont dits, et il part 25 secondes après la fin de la phrase, jamais avant ;
+  - la demande sur l'iPhone, la même conversation ouverte sur le PC : un seul mail.
 - [ ] **L'assistant et ton argent** (vrai compte Claude, vraie banque ; les suites n'ont que des faux) : jamais réglé, Mes Dépenses branchée : l'interrupteur de Réglages est allumé, « combien j'ai dépensé ce mois-ci ? » répond tout de suite. Éteint à la main, il reste éteint après un redémarrage : une phrase et « Allumer et répondre » ; un toucher, et la réponse arrive seule (aussi en mode vocal sur l'iPhone, avec le son). Allumé :
   - la même question donne le total de l'écran Argent, au centime ; le lien l'ouvre au bon mois, sur PC et iPhone ;
   - « c'est quoi mon solde ? » → il dit qu'il ne le lit pas, sans chercher ailleurs ;

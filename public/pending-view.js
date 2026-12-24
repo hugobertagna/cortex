@@ -6,6 +6,7 @@
 (function (root) {
   'use strict';
   const { icon } = typeof module === 'object' && module.exports ? require('./icons') : root.CortexIcons;
+  const SendSeen = typeof module === 'object' && module.exports ? require('./send-seen') : root.CortexSendSeen;
   const LIMITS = { send: 5, tick: 1000 }; // secondes pour annuler un mail ; les essais les raccourcissent
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const TIDY = { read: 'Marquer comme lus', archive: 'Archiver', trash: 'Mettre à la corbeille' };
@@ -62,12 +63,12 @@
     const unknown = a.unknown || [];
     return `${head(a.subject || 'Sans objet', who, chat)}
       ${a.reply ? `<p class="pv-why">En réponse à ${esc(a.reply.from)}, « ${esc(a.reply.subject)} » (cité sous ton texte)</p>` : ''}
-      ${unknown.length ? unknownBox(unknown) : ''}${a.blocked ? say(esc(a.blocked), ' bad') : ''}${a.autoError ? say(`<b>L'envoi a échoué.</b> ${esc(a.autoError)}`, ' bad') : ''}${a.autoAt ? say(`<b>Envoi demandé.</b> Il part dans <b class="c-num" data-left="${Number(a.autoAt)}">${Math.max(0, Math.ceil((a.autoAt - Date.now()) / 1000))}</b> s.`) : ''}
+      ${unknown.length ? unknownBox(unknown) : ''}${a.blocked ? say(esc(a.blocked), ' bad') : ''}${a.autoError ? say(`<b>L'envoi a échoué.</b> ${esc(a.autoError)}`, ' bad') : ''}${a.autoAt ? say(SendSeen.leavesHtml(a)) : a.autoLate ? say(SendSeen.LATE) : ''}
       <div class="c-quote" data-view>${esc(a.body)}</div>
       <div class="pv-edit" hidden>${field('À', 'to', a.to, 'inputmode="email"')}${a.cc ? field('Copie', 'cc', a.cc, 'inputmode="email"') : ''}${field('Objet', 'subject', a.subject)}
         <label class="c-fld">Texte<textarea class="c-in" name="body" rows="8">${esc(a.body)}</textarea></label></div>
       ${a.files?.length ? `<div class="c-facts">${a.files.map((f) => `<span class="c-fact fixed">${icon('clip')}<span>${esc(f.name)}, ${size(f.size)}</span></span>`).join('')}</div>` : ''}
-      ${a.autoAt ? foot('<button type="button" class="c-b main" data-pv="hold">Annuler l\'envoi</button>')
+      ${a.autoAt ? foot(`<button type="button" class="c-b main" data-pv="hold" data-mail="${esc(a.id)}">Annuler l'envoi</button>`)
     : foot(a.canSend ? main('Envoyer', 'main', unknown.length ? 'disabled' : '') : '<button type="button" class="c-b main" data-pv="copy">Copier</button>', 'Ignorer', `${EDIT}${a.canSend ? `<button type="button" class="c-b" data-pile-act="draft">Brouillon</button>${COPY}` : ''}`)}`;
   }
   // la page de Google, préremplie : rien à voir avec un agenda branché, son nom le dit

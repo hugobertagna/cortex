@@ -157,7 +157,7 @@ async function route() {
     r = await ask('caloud07', 'Envoie un mail à paul@exemple.fr pour dire que je viens samedi', []);
     ai.ask = real;
     assert.ok(r.evs.length && (await (await fetch(`${srv.url}/api/actions?chat=caloud07`)).json()).actions[0].autoAt, 'le compte à rebours');
-    assert.strictEqual(r.said, 'Le mail « Samedi » part à paul@exemple.fr. Dis « attends » pour l\'arrêter.');
+    assert.strictEqual(r.said, 'Le mail « Samedi » part à paul@exemple.fr dans 25 secondes. Dis « attends » pour l\'arrêter.');
     // une question de Cortex : entière, une fois
     r = await ask('caloud02', 'Ajoute coiffeur demain', [[{ name: 'prepare_action', input: { type: 'event', title: 'Coiffeur', start: day(1).toLocaleDateString('sv-SE') } }], 'À quelle heure veux-tu ton rendez-vous ?']);
     assert.match(r.said, /^[^?]*quelle heure \?$/i, r.said);

@@ -33,6 +33,7 @@ const REFUSED = [
   ['POST', '/api/actions/send', { id: 'x' }, "L'assistant prépare un mail sur une carte : c'est l'utilisateur qui l'envoie."],
   ['POST', '/api/actions/draft', { id: 'x' }, "L'assistant prépare un mail sur une carte : c'est l'utilisateur qui le garde en brouillon."],
   ['POST', '/api/actions/cancel-send', { id: 'x' }, "Seul l'utilisateur arrête un envoi."],
+  ['POST', '/api/actions/shown', { id: 'x' }, "Seule la page dit qu'un mail a été vu ou entendu."],
   ['POST', '/api/actions/tidy', { id: 'x' }, "L'assistant propose un rangement sur une carte : c'est l'utilisateur qui valide."],
   ['POST', '/api/actions/event', { id: 'x' }, "L'assistant propose l'événement sur une carte : c'est l'utilisateur qui valide."],
   ['POST', '/api/actions/web', { id: 'x' }, "L'assistant propose une action sur le web : c'est l'utilisateur qui l'accepte."],

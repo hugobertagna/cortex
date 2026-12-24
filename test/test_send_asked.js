@@ -174,7 +174,9 @@ async function screens({ srv, M, box, wait, card }) {
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const post = async (p, b, h = {}) => { const r = await fetch(srv.url + p, { method: 'POST', headers: { 'X-Cortex': '1', 'Content-Type': 'application/json', ...h }, body: JSON.stringify(b) }); const t = await r.text(); let j = {}; try { j = JSON.parse(t); } catch { /* un flux */ } return { status: r.status, text: t, ...j }; };
   const get = async (p) => (await fetch(srv.url + p, { headers: { 'X-Cortex': '1' } })).json();
-  const card = (chat, x = {}) => post('/api/actions/propose', { type: 'mail', to: paul.address, subject: 'Dossier', body: 'Bonjour Paul, voici le dossier.', ...x }, { 'X-Cortex-Chat': chat });
+  // la page montre chaque carte, comme à l'écran (lib/send-seen.js) : ce qui ne part pas ici ne part pas pour une autre raison
+  const seen = async (r) => { if (r.id) await post('/api/actions/shown', { id: r.id, kept: true }); return r; };
+  const card = async (chat, x = {}) => seen(await post('/api/actions/propose', { type: 'mail', to: paul.address, subject: 'Dossier', body: 'Bonjour Paul, voici le dossier.', ...x }, { 'X-Cortex-Chat': chat }));
   let n = 0;
   const turn = async (text, x = {}) => { const chat = 'cenvoi' + String(++n).padStart(4, '0'); M.script(['Le mail est prêt.']); await post('/api/ai/chat', { chatId: chat, text, said: true, ...x }); return chat; };
   const waits = async (chat) => (await get('/api/actions?chat=' + chat)).actions.map((a) => Boolean(a.autoAt));

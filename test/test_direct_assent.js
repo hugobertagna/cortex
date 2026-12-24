@@ -35,6 +35,9 @@ const paul = 'paul@exemple.fr';
     const cards = extra.cards || await onScreen(chat);
     const r = await fetch(srv.url + '/api/ai/chat', { method: 'POST', headers: { 'X-Cortex': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ chatId: chat, text, said: true, ...extra, cards }) });
     const evs = (await r.text()).split('\n\n').filter((x) => x.startsWith('data: ')).map((x) => JSON.parse(x.slice(6)));
+    // the page: a mail about to leave is said aloud, or its card is on the screen (lib/send-seen.js)
+    for (const id of evs.filter((e) => e.type === 'leaves').flatMap((e) => e.ids)) await post('/api/actions/shown', { id, said: true });
+    for (const a of extra.context?.voice ? [] : (await view(chat)).actions) if (a.type === 'mail') await post('/api/actions/shown', { id: a.id, kept: true });
     return { text: evs.filter((e) => e.type === 'text').map((e) => e.delta).join('').trim(), heard: evs.filter((e) => e.type === 'say' && e.text).map((e) => e.text).join(' '), evs, ...(await view(chat)), calls: M.requests.length, told: M.answers().map((b) => b.content).join('\n') };
   };
   const act = (input) => [{ name: 'prepare_action', input }];
