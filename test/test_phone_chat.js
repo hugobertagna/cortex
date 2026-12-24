@@ -154,6 +154,20 @@ function fakes() {
       assert.strictEqual(await m.evaluate(() => typeof window.PWNED), 'undefined');
       assert.strictEqual(await m.locator('.bot [onclick], .bot [onerror], .bot [href^=javascript], .bot img[src^=http]').count(), 0);
     }],
+    ['M1 : l\'essentiel d\'abord, le reste plié, des réponses à toucher', async () => {
+      const m = await open();
+      await ask(m);
+      await ev(m, { type: 'text', delta: 'Quel jour pour le coiffeur ?\n\n### Plus de détails\n| Jour | Heure | Lieu | Prix |\n|---|---|---|---|\n| Vendredi | 15 h | Salon Lumière | 24 € |\n\nChoix : Vendredi 25 | Samedi 26' }, 'end');
+      await m.waitForSelector('.ans-acts button');
+      assert.strictEqual((await m.innerText('.bot .body')).trim().replace(/\s+/g, ' '), 'Quel jour pour le coiffeur ? Plus de détails');
+      assert.ok(await m.evaluate(() => [...document.querySelectorAll('.ans-acts button, .ans-more summary')].every((b) => b.getBoundingClientRect().height >= 44)), 'assez grand pour le doigt');
+      await m.click('.ans-more summary');
+      assert.deepStrictEqual(await fits(m, '#log'), []);
+      await shot(m, 'chat-choix');
+      await m.click('.ans-acts button >> nth=0');
+      await m.waitForFunction(() => [...document.querySelectorAll('.me, .user')].some((x) => x.innerText.trim() === 'Vendredi 25'));
+      assert.strictEqual(await m.locator('.ans-acts').count(), 0);
+    }],
     ['M2 : les sources s\'ouvrent', async () => {
       const m = await open();
       await ask(m);

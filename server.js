@@ -361,6 +361,8 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     return tasksAdded.length < max;
   };
   // what the assistant may do with tasks (mcp.js through the routes, lib/ai.js directly): add one, tick one. Never in the interview.
+  // the cards not validated yet, for lib/ai.js (mcp.js goes through /api/actions/waiting)
+  vault.assistantCards = (days) => require('./lib/assist').waiting({ actions, mails: mailActions, ...days });
   vault.assistantTasks = {
     add(t, chat) {
       if (chat && interviews.has(chat)) throw new Error("Pas de tâche pendant l'entretien.");
