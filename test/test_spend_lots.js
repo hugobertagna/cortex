@@ -625,10 +625,32 @@ async function sameShopByMail() {
   t.stop();
 }
 
+// beaucoup de vieux mails rangés d'un coup : la boîte n'est pas relue une fois par carte (24 décembre 2026 : 275 cartes figeaient tout Cortex)
+async function manyOld() {
+  const reads = async (count) => {
+    const t = await setup({ mails: Array.from({ length: count }, (_, i) => bill('Boutik' + i, 10 + i, 100 + i)) });
+    const cards = t.spending._cards.bind(t.spending);
+    let n = 0;
+    t.spending._cards = () => { n++; return cards(); };
+    const cost = async (f) => { n = 0; const r = await f(); return [n, r]; };
+    const [take, said] = await cost(() => t.take('old', 1));
+    assert.strictEqual(said.done, count);
+    const [view, seen] = await cost(() => t.view());
+    assert.strictEqual(seen.runs[0].items.length, count);
+    const [again] = await cost(() => t.lots.apply({ id: ID(1), lot: 'old', items: [{ key: 'm:x' }] }));
+    const [undo, back] = await cost(() => t.lots.undo({ id: ID(1) }));
+    assert.strictEqual(back.undone, count);
+    assert.strictEqual((await t.lot('old')).length, count);
+    t.stop();
+    return { take, view, again, undo };
+  };
+  assert.deepStrictEqual(await reads(40), await reads(3), 'autant de lectures de la boîte pour 40 cartes que pour 3');
+}
+
 (async () => {
   const mk = new MasterKey({ dir: path.join(base, 'mk') });
   await mk.unlock('mot de passe des essais');
   secrets.useMasterKey(mk); // sans PowerShell à chaque écriture
-  for (const f of [rules, assistant, mails, refunds, automatic, counted, unticked, devices, twice, attached, whole, sameShop, sameShopByMail, link, stopped, routes]) { try { await f(); } catch (e) { e.message = f.name + ' : ' + e.message; throw e; } }
+  for (const f of [rules, manyOld, assistant, mails, refunds, automatic, counted, unticked, devices, twice, attached, whole, sameShop, sameShopByMail, link, stopped, routes]) { try { await f(); } catch (e) { e.message = f.name + ' : ' + e.message; throw e; } }
   console.log('lots OK');
 })().catch((e) => { console.error(e); process.exitCode = 1; }).finally(() => setTimeout(() => process.exit(), 1500).unref());

@@ -1,0 +1,1 @@
+- **Argent ne se fige plus après « Ranger ».** Ranger beaucoup de vieux mails d'un coup faisait relire toute la boîte une fois par carte, à chaque page : Cortex pouvait rester bloqué près d'une minute. Elle n'est plus lue qu'une fois.
