@@ -16,7 +16,7 @@ registerScreen('day', {
   again: () => day.scrollTo({ top: 0, behavior: calm.matches ? 'auto' : 'smooth' }),
 });
 // data : la dernière journée lue, gardée à l'écran quand Cortex ne répond plus ; rows, events : ce que montre l'écran
-const dv = { data: null, td: '', at: 0, error: null, seq: 0, accounts: [], money: null, pending: null, rows: [], html: '', entered: false, allLate: false, all: new Set(), hidden: new Set(), held: 0, skipped: false };
+const dv = { data: null, td: '', at: 0, error: null, seq: 0, read: null, accounts: [], money: null, pending: null, rows: [], html: '', entered: false, allLate: false, all: new Set(), hidden: new Set(), held: 0, skipped: false };
 const lessonsOpen = new Set(); // les jours dont les cours sont montrés un par un
 const hueOf = (name) => { let h = 7; for (const c of T.plain(name || '')) h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
 const hm = (iso) => new Date(iso).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
@@ -252,7 +252,9 @@ function paintDay(html) {
 
 // ---------- lire ----------
 const quiet = (path, none = null) => getJson(path, { headers: { 'X-Cortex': '1' } }).catch(() => none);
-async function loadDay() {
+// une relecture doublée par une autre attend celle-là : qui a demandé la journée a toujours la plus récente, jamais l'ancienne
+function loadDay() { return (dv.read = readDay()); }
+async function readDay() {
   const seq = ++dv.seq;
   const td = T.ymd(new Date());
   const more = Promise.all([quiet('/api/accounts', []), quiet('/api/pending', dv.pending)]).then(([accounts, pending]) => {
@@ -260,10 +262,11 @@ async function loadDay() {
   });
   try {
     const data = await getJson('/api/dashboard?days=7&from=' + td, { headers: { 'X-Cortex': '1' } });
-    if (seq !== dv.seq) return;
+    if (seq !== dv.seq) return dv.read;
     Object.assign(dv, { data, error: null, at: Date.now() });
   } catch (e) {
-    if (seq !== dv.seq || e.name === 'AbortError') return;
+    if (seq !== dv.seq) return dv.read;
+    if (e.name === 'AbortError') return;
     dv.error = e.status ? `Ta journée ne se relit pas : ${esc(said(e).message)}` : 'Le Cortex de ton serveur ne répond pas.';
     drawDay();
     drawSheet();
@@ -271,7 +274,7 @@ async function loadDay() {
   }
   // le reste arrive d'ordinaire en même temps : on l'attend un peu, pour ne pas faire bouger la page
   await Promise.race([more, new Promise((r) => setTimeout(r, 500))]);
-  if (seq !== dv.seq) return;
+  if (seq !== dv.seq) return dv.read;
   drawDay();
   drawSheet();
   more.then(() => { if (seq === dv.seq) drawDay(); });

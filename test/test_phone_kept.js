@@ -138,6 +138,16 @@ function fakes() {
   }
   // la session finit : son cookie ne vaut plus rien
   const out = async (m) => { await m.evaluate(() => { window.__t.out = true; }); await m.context().clearCookies(); };
+  // un geste une fois la session finie : refusé, il mène à la connexion. Une demande de fond (la journée relue, un compte)
+  // a pu être refusée juste avant et y mener déjà : le geste n'a alors plus rien à toucher, et ce qui est tapé est gardé pareil
+  const last = async (m, gesture) => {
+    const left = m.waitForURL(/login\.html/);
+    left.catch(() => {}); // dit plus bas
+    const done = gesture();
+    await Promise.race([done, left.catch(() => {})]).catch(() => {}); // un geste raté sans départ : l'attente d'après le dit
+    done.catch(() => {});
+    await left;
+  };
   // la page voit que la session est finie, et part : sa réponse n'est pas attendue, elle partirait avec elle. Une autre
   // demande refusée a pu la faire partir avant : seul compte l'écran de connexion
   const seen = async (m) => {
@@ -193,8 +203,7 @@ function fakes() {
     async 'une dépense de sa feuille : tous les champs, le même numéro'(m) {
       const v = await spend(m);
       await out(m);
-      await m.click('#spendBody [type=submit]');
-      await m.waitForURL(/login\.html/);
+      await last(m, () => m.click('#spendBody [type=submit]'));
       const [id] = sentIds(m, '/api/spending/add');
       await again(m, v.desc);
       await spendBack(m, v);
@@ -232,7 +241,7 @@ function fakes() {
       await m.waitForSelector('#spendBody .spa-msg:not([hidden])');
       await m.unroute('**/api/spending/add');
       await out(m);
-      await m.click('#spendBody [type=submit]');
+      await last(m, () => m.click('#spendBody [type=submit]'));
       await again(m, 'Cahier perdu');
       await m.click('#spendBody [type=submit]');
       await told(m, /déjà/);
@@ -263,7 +272,7 @@ function fakes() {
       for (const [f, n, v] of [['date', 'date', dayN(4)], ['time', 'time', '17:15'], ['place', 'place', 'Salle 12']]) { await m.click(`#addBox button[data-f=${f}]`); await m.fill(`#addBox [name=${n}]`, v); await m.press(`#addBox [name=${n}]`, 'Enter'); }
       const facts = await m.innerText('#addBox .c-facts');
       await out(m);
-      await m.click('#addBox [data-go]');
+      await last(m, () => m.click('#addBox [data-go]'));
       await again(m, 'prof de piano');
       await vis(m, '#addBox');
       assert.strictEqual(await value(m, '#addInput'), 'Voir le prof de piano');
@@ -281,7 +290,7 @@ function fakes() {
       await m.waitForSelector('#addBox .c-add-note .c-say');
       await m.unroute('**/api/tasks');
       await out(m);
-      await m.click('#addBox [data-go]');
+      await last(m, () => m.click('#addBox [data-go]'));
       await again(m, 'attestation signée');
       await vis(m, '#addBox');
       await m.click('#addBox [data-go]');
@@ -295,7 +304,7 @@ function fakes() {
       await m.waitForFunction((d) => document.getElementById('nbody').dataset.id === 'Journal/' + d && !document.getElementById('f').hidden, dayN(0));
       await m.fill('#q', 'Idée : un exposé sur les abeilles');
       await out(m);
-      await m.click('#send');
+      await last(m, () => m.click('#send'));
       await again(m, 'abeilles');
       await vis(m, '#nread');
       await m.waitForFunction((d) => document.getElementById('nbody').dataset.id === 'Journal/' + d, dayN(0));
@@ -309,7 +318,7 @@ function fakes() {
       await m.click('#notesBtn');
       await m.fill('#q', 'Le tableau du cours');
       await out(m);
-      await m.setInputFiles('#galIn', { name: 'tableau.png', mimeType: 'image/png', buffer: PNG });
+      await last(m, () => m.setInputFiles('#galIn', { name: 'tableau.png', mimeType: 'image/png', buffer: PNG }));
       await again(m, 'Le tableau du cours');
       await becomes(m, '#q', 'Le tableau du cours');
       await told(m, /photo[\s\S]*reprends-la/);
@@ -319,7 +328,7 @@ function fakes() {
       await reply(m, 'Bonjour Madame,\n\nVoici mon attestation.');
       await m.fill('#rAsk', 'plus poli');
       await out(m);
-      await m.click('#rWrite');
+      await last(m, () => m.click('#rWrite'));
       await again(m, 'Voici mon attestation');
       await vis(m, '#replyBox');
       assert.strictEqual(await value(m, '#rBody'), 'Bonjour Madame,\n\nVoici mon attestation.');
@@ -371,7 +380,7 @@ function fakes() {
       await m.click('#mAsk');
       await m.fill('#q', 'Que me demande-t-elle ?');
       await out(m);
-      await m.click('#send');
+      await last(m, () => m.click('#send'));
       await again(m, 'Que me demande');
       await becomes(m, '#q', 'Que me demande-t-elle ?');
       await vis(m, '#about');
@@ -383,8 +392,7 @@ function fakes() {
     async 'la voix : dite, pas encore transcrite'(m) {
       await voice(m);
       await out(m);
-      await m.click('#vorb', { force: true });
-      await m.waitForURL(/login\.html/);
+      await last(m, () => m.click('#vorb', { force: true }));
       await again(m);
       await becomes(m, '#q', 'Rappelle-moi de rendre le livre');
       assert.strictEqual(await m.evaluate(() => window.__t.stt), 1);
@@ -394,8 +402,7 @@ function fakes() {
     async 'la voix : au retour, Cortex ne répond pas ; la phrase attend la prochaine ouverture'(m) {
       await voice(m);
       await out(m);
-      await m.click('#vorb', { force: true });
-      await m.waitForURL(/login\.html/);
+      await last(m, () => m.click('#vorb', { force: true }));
       const at0 = JSON.parse(await kept(m)).at;
       await m.addInitScript(() => { if (!sessionStorage.getItem('entend')) window.__t.deaf = true; });
       await login(m);
@@ -424,7 +431,7 @@ function fakes() {
       await m.click('#daySheet [data-act=text]');
       await m.fill('#daySheet [name=text]', 'Appeler mamie pour Noël');
       await out(m);
-      await m.click('#daySheet [type=submit]');
+      await last(m, () => m.click('#daySheet [type=submit]'));
       await again(m, 'mamie pour Noël');
       await vis(m, '#daySheet');
       assert.strictEqual(await value(m, '#daySheet [name=text]'), 'Appeler mamie pour Noël');
@@ -472,8 +479,7 @@ function fakes() {
     async 'trop vieux : effacé, jamais rendu'(m) {
       await m.click('#plus'); await m.fill('#addInput', 'Une vieille idée');
       await out(m);
-      await m.click('#addBox [data-go]');
-      await m.waitForURL(/login\.html/);
+      await last(m, () => m.click('#addBox [data-go]'));
       await m.evaluate((k) => { const v = JSON.parse(localStorage.getItem(k)); v.at -= 6.1 * 3600e3; localStorage.setItem(k, JSON.stringify(v)); }, KEY);
       await m.reload();
       assert.strictEqual(await kept(m), null, 'la page de connexion efface déjà un brouillon trop vieux');
@@ -513,8 +519,7 @@ function fakes() {
       await m.waitForFunction(() => document.getElementById('hubLine').textContent === 'Camille');
       await m.click('#plus'); await m.fill('#addInput', 'Le secret de Camille');
       await out(m);
-      await m.click('#addBox [data-go]');
-      await m.waitForURL(/login\.html/);
+      await last(m, () => m.click('#addBox [data-go]'));
       me = 'Sacha';
       await again(m, 'secret de Camille');
       await m.waitForTimeout(500);

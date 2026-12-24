@@ -1,0 +1,1 @@
+- **Essais plus sûrs.** L'essai des textes gardés après une session finie ne rougit plus au hasard.
