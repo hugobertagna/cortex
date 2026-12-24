@@ -54,7 +54,7 @@ async function openChat(id, { quiet = false } = {}) {
   aiState.useProfile = true;
   aiActions = []; renderActions(); aiDirect.clear();
   // the cards it prepared and not yet validated, while this run of Cortex keeps them
-  api('/api/actions?chat=' + encodeURIComponent(id)).then((r) => { if (aiState.chatId === id) { aiActions = r.actions || []; renderActions(); aiDirect.set(r); } }).catch(() => {});
+  readCards().catch(() => {});
   closeChats();
   renderChatTurns(c);
   renderAiCtx();

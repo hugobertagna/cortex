@@ -303,7 +303,7 @@ async function showCard(a) {
     aiState.mode = 'chat';
     aiState.chatId = a.chatId;
   }
-  try { const r = await api('/api/actions?chat=' + encodeURIComponent(a.chatId)); if (aiState.chatId === a.chatId) { aiActions = r.actions || []; renderActions(); } } catch (e) { toastError(e); }
+  try { await readCards(); } catch (e) { toastError(e); }
   closeChats();
   aiCards.pile?.go('a:' + a.id);
   const card = $('#aiActions .c-card');

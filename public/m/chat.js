@@ -179,7 +179,7 @@ function linkTap(e) {
   return true;
 }
 // ce qui n'a pas marché : la phrase est dans .msg (le mode vocal la redit)
-const errorHtml = (text, { title = '', again = false } = {}) => `<div class="error c-say bad">${window.CortexIcons.icon('warn')}<div class="grow">${title ? `<b>${title}</b> ` : ''}<span class="msg">${esc(text)}</span>${again ? '<button type="button" class="c-b again">Réessayer</button>' : ''}</div></div>`;
+const errorHtml = (text, { title = '', again = false } = {}) => `<div class="error c-say bad">${window.CortexIcons.icon('warn')}<div class="grow">${title ? `<b>${title}</b> ` : ''}<span class="msg">${esc(text)}</span>${again ? `<button type="button" class="c-b again"${again === 'kept' ? ' data-kept' : ''}>Réessayer</button>` : ''}</div></div>`;
 const STOPPED = '<p class="stopped">Réponse arrêtée.</p>';
 // la réponse finie, ce qu'il a fait tient en une ligne à déplier
 // steps : { label, err? } ; ce qui a échoué en route y est aussi
@@ -222,6 +222,7 @@ async function send(text, { retry = false, voice = null, said: own = false } = {
   state.busy = true;
   state.since = Date.now();
   sendState();
+  state.unsent = { text, said: own, who: $('#hubLine').textContent }; // until Cortex has it: a page discarded meanwhile offers it again (restoreChat)
   state.ctrl = new AbortController();
   remember(); // known before its answer: a page discarded meanwhile (phone locked) finds it again
   state.asking = text; // pas encore reçue par Cortex : la session finie, elle revient dans la case (kept.js)
@@ -234,6 +235,7 @@ async function send(text, { retry = false, voice = null, said: own = false } = {
     });
     if (res.status === 401) { signIn(); return null; }
     state.asking = null;
+    if (res.status < 500) { state.unsent = null; remember(); } // Cortex keeps it from here (lib/chats-open.js)
     if (!res.ok || !res.body) throw new Error((await res.json().catch(() => ({}))).error || res.statusText);
     const reader = res.body.getReader();
     const dec = new TextDecoder();
@@ -280,6 +282,7 @@ async function send(text, { retry = false, voice = null, said: own = false } = {
     if (!voice) say(window.CortexAnswer.spoken(answer)); // le mode vocal lit lui-même, phrase par phrase
   } catch (e) {
     state.asking = null;
+    if (e.name === 'AbortError') state.unsent = null;
     // cut off: asked again only if nothing was written yet
     body.insertAdjacentHTML('beforeend', e.name === 'AbortError' ? STOPPED : errorHtml(said(e).message + (wrote ? ' ' + window.CortexErrors.WROTE : ''), { title: 'L\'assistant n\'a pas répondu.', again: !wrote }));
   } finally {
@@ -411,6 +414,15 @@ const direct = window.CortexDirect.mount(directBox, {
 function sentLine(text) { [...log.querySelectorAll('.bot .body')].pop()?.append(Object.assign(document.createElement('p'), { textContent: text })); stick(true); }
 function drawDirect(v) { direct.set(v); if (!directBox.hidden) { placeDirect(); stick(true); } }
 function placeDirect() { const last = [...log.children].filter((x) => x.matches('.bot, .me')).pop(); if (last && last.nextElementSibling !== directBox) last.after(directBox); }
+// the cards of the conversation on screen, read from Cortex. Said live meanwhile, they are newer than this answer, which
+// may have been written before a card: it would take away the card and its « Annuler l'envoi »
+let cardsTold = 0;
+async function readCards() {
+  const chat = state.chatId; const told = cardsTold;
+  const r = await getJson('/api/actions?chat=' + encodeURIComponent(chat));
+  if (state.chatId !== chat || cardsTold !== told) return;
+  state.actions = r.actions || []; renderActions(); drawDirect(r);
+}
 function renderActions() {
   // une carte en train de compter avant l'envoi, ou modifiée au doigt, reste en place
   const counting = new Map([...log.querySelectorAll('.card:is([data-sending], [data-edit])')].map((c) => [c.dataset.aid, c]));
@@ -572,7 +584,7 @@ log.addEventListener('click', async (e) => {
 const BACK_MS = 6 * 3600e3; // a locked phone may reload the page: the conversation of the last hours comes back
 const convs = $('#convs');
 // busy : une réponse est en cours (la page rouverte à ce moment-là montre l'assistant : boot.js)
-function remember() { store.set('cortexChat', JSON.stringify({ id: state.chatId, at: Date.now(), ...(state.busy ? { busy: true } : {}) })); }
+function remember() { store.set('cortexChat', JSON.stringify({ id: state.chatId, at: Date.now(), ...(state.busy ? { busy: true } : {}), ...(state.unsent ? { unsent: state.unsent } : {}) })); }
 const lastChat = () => { try { return JSON.parse(store.get('cortexChat') || 'null'); } catch { return null; } };
 const TRASH = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 7h15M9.5 7V4.8h5V7M6.5 7l.9 12.2a1 1 0 0 0 1 .8h7.2a1 1 0 0 0 1-.8L17.5 7M10 11v5.5M14 11v5.5"/></svg>';
 function turnHtml(t, i, all) {
@@ -580,8 +592,10 @@ function turnHtml(t, i, all) {
   const box = document.createElement('template').content.ownerDocument.createElement('div'); // inerte : rien ne s'y charge
   const parts = t.a ? fillShown(box, t.a) : null;
   const srcs = t.sources?.length ? srcsHtml(t.sources) : '';
-  const err = t.error ? errorHtml(t.error) : t.stopped ? STOPPED : '';
-  return `<div class="me">${esc(t.q)}</div><div class="bot"${t.wrote ? ' data-wrote="1"' : ''}><div class="steps">${steps}</div><div class="body ans-box">${box.innerHTML}${err}</div>${extraHtml(state.chatId, i === all.length - 1 && !err ? parts : null, t.shots)}${srcs}</div>`;
+  // the last question had no answer, and nothing was written: it can be asked again, once (its place is taken)
+  const again = i === all.length - 1 && !t.wrote && !t.unread && Boolean(t.error || (t.stopped && !t.a));
+  const err = t.error ? errorHtml(t.error + (t.wrote && i === all.length - 1 ? ' ' + window.CortexErrors.WROTE : ''), { again: again && 'kept' }) : again ? errorHtml('La réponse a été coupée.', { again: 'kept' }) : t.stopped ? STOPPED : '';
+  return `<div class="me">${esc(t.q)}</div><div class="bot"${t.wrote ? ' data-wrote="1"' : ''}${t.said ? ' data-said="1"' : ''}><div class="steps">${steps}</div><div class="body ans-box">${box.innerHTML}${err}</div>${extraHtml(state.chatId, i === all.length - 1 && !err ? parts : null, t.shots)}${srcs}</div>`;
 }
 const dayTime = (t) => new Date(t).toLocaleString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 async function openChat(id, { quiet = false } = {}) {
@@ -590,9 +604,10 @@ async function openChat(id, { quiet = false } = {}) {
   const was = state.chatId;
   let c;
   try { c = await getJson('/api/ai/chat?id=' + encodeURIComponent(id)); } catch (e) {
-    if (quiet) store.set('cortexChat', ''); else if (e.name !== 'AbortError') toast(said(e).message, 4000);
+    if (quiet) { if (e.status === 404) store.set('cortexChat', ''); else if (e.name !== 'AbortError') return null; } else if (e.name !== 'AbortError') toast(said(e).message, 4000);
     return false;
   }
+  if (quiet && c?.running && lastChat()?.unsent) return null; // it was received after all: what became of it is known in a moment
   if (!c?.turns?.length) return false;
   // brought back by itself: never over what was done meanwhile (a question, ＋, the list opened)
   if (quiet && (state.busy || convState.open || state.chatId !== was || log.querySelector('.me'))) return false;
@@ -605,13 +620,14 @@ async function openChat(id, { quiet = false } = {}) {
   renderActions();
   direct.clear();
   // the cards it prepared and not yet validated, while Cortex keeps them
-  getJson('/api/actions?chat=' + encodeURIComponent(id)).then((r) => { if (state.chatId === id) { state.actions = r.actions || []; renderActions(); drawDirect(r); } }).catch(() => {});
+  readCards().catch(() => {});
   // brought back by itself, the view stays as chosen (« Aujourd'hui » too): the conversation waits behind it
   if (!quiet) { goScreen('chat'); }
   log.setAttribute('aria-live', 'off'); // an old conversation is shown, not read aloud by a screen reader
   log.innerHTML = `<div class="resumed">Conversation commencée le ${esc(dayTime(c.created || c.updated))}</div>` + c.turns.map(turnHtml).join('');
   setTimeout(() => log.setAttribute('aria-live', 'polite'), 1000); // the next answers are read again
   stick(true);
+  state.unsent = null;
   remember();
   return true;
 }
@@ -678,7 +694,7 @@ $('#clist').addEventListener('click', async (e) => {
     // the one on screen still answering: stopped first, and not read aloud (the PC drops it too)
     if (del.dataset.del === state.chatId && state.busy) { state.ctrl?.abort(); stopSpeaking(); }
     await getJson('/api/ai/chat?id=' + encodeURIComponent(del.dataset.del), { method: 'DELETE', headers: { 'X-Cortex': '1' } });
-    if (del.dataset.del === state.chatId) { state.chatId = newId(); state.actions = []; renderActions(); store.set('cortexChat', ''); empty(); }
+    if (del.dataset.del === state.chatId) { state.chatId = newId(); state.unsent = null; state.actions = []; renderActions(); store.set('cortexChat', ''); empty(); }
     toast('Conversation supprimée');
     loadConvs();
   } catch (err) { if (err.name !== 'AbortError') toast(said(err).message, 4000); }
@@ -686,8 +702,39 @@ $('#clist').addEventListener('click', async (e) => {
 async function restoreChat() {
   const last = lastChat();
   if (!last?.id || Date.now() - (last.at || 0) > BACK_MS) return;
-  await openChat(last.id, { quiet: true });
+  const was = state.chatId;
+  const mine = last.unsent?.text ? last.unsent : null;
+  if (mine) state.unsent = mine; // the session over meanwhile: it goes back in the box (kept.js)
+  let r = await openChat(last.id, { quiet: true });
+  // Cortex restarts: null = no answer yet
+  for (let i = 0; r === null && i < 20 && state.chatId === was && !state.busy; i++) { await new Promise((ok) => { setTimeout(ok, 3000); }); r = await openChat(last.id, { quiet: true }); }
+  if (r === null || !mine || state.leaving) return;
+  if (state.unsent === mine) state.unsent = null;
+  if (state.busy || convState.open) return;
+  // several people on this server: given back to the same one only
+  if (mine.who && (await getJson('/hub/me').catch(() => null))?.label !== mine.who) return;
+  // a question that never reached Cortex (it would be in the conversation): shown again, sent by his finger only
+  const shown = log.querySelectorAll('.me');
+  if (state.chatId !== last.id && (state.chatId !== was || shown.length)) return;
+  if (shown.length && shown[shown.length - 1].textContent === mine.text) return;
+  state.chatId = last.id;
+  if (!shown.length) log.innerHTML = '';
+  log.insertAdjacentHTML('beforeend', `<div class="me">${esc(mine.text)}</div><div class="bot"${mine.said ? ' data-said="1"' : ''}><div class="steps"></div><div class="body ans-box">${errorHtml('Cortex ne l\'a pas reçue.', { again: 'kept' })}</div></div>`);
+  state.unsent = mine;
+  remember();
+  stick(true);
 }
+// « Réessayer » under a question brought back: its place is taken by the same one, asked again
+log.addEventListener('click', (e) => {
+  const b = e.target.closest('.again[data-kept]');
+  if (!b) return;
+  if (state.busy) { toast('Attends la fin de la réponse en cours.'); return; }
+  const bot = b.closest('.bot');
+  const me = bot.previousElementSibling;
+  const text = me.textContent;
+  me.remove(); bot.remove();
+  send(text, { retry: true, said: Boolean(bot.dataset.said) });
+});
 
 // ---------- le navigateur du serveur, ouvert depuis une carte « Connexion » : au retour, la conversation reprend ----------
 log.addEventListener('click', (e) => { if (e.target.closest('a[data-desk]')) { stopSpeaking(); remember(); } });

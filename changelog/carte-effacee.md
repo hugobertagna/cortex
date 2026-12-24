@@ -1,0 +1,1 @@
+- **Une carte de l'assistant ne s'efface plus toute seule.** À l'ouverture de Cortex ou d'une conversation, une réponse en retard pouvait retirer une carte qui venait d'arriver, avec son « Annuler l'envoi ». PC et téléphone.

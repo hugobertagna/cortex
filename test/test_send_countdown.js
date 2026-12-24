@@ -1,7 +1,7 @@
 // « Envoyer » sur une carte de mail laisse 5 secondes pour annuler. Si la carte disparaît pendant ce temps (nouvelle
 // conversation, autre conversation ouverte, carte redessinée sans elle, panneau fermé), le mail ne part pas : jamais
 // un envoi dont l'utilisateur ne voit plus la carte. Dans Chromium, sur la vraie page (envoi remplacé par un relevé).
-/* global document, window, renderActions, setPanel, setRightTab -- dans page.evaluate, côté page */
+/* global document, window, onActionsEvent, setPanel, setRightTab -- dans page.evaluate, côté page */
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -44,7 +44,7 @@ const skip = (why) => {
     });
     const card = (id) => ({ id, type: 'mail', to: 'ami@exemple.fr', cc: '', subject: 'Bonjour', body: 'Texte', from: 'moi@gmail.com', canSend: true, unknown: [], files: [] });
     // eslint-disable-next-line no-undef -- aiActions : un « let » de public/app/actions.js, côté page
-    const show = (list) => p.evaluate((l) => { aiActions = l; renderActions(); }, list);
+    const show = (list) => p.evaluate((l) => { onActionsEvent({ chatId: aiState.chatId, actions: l }); }, list);
     const sent = () => p.evaluate(() => window.__sent.map((b) => b.id));
 
     // la carte reste : le mail part après 5 secondes (le relevé fonctionne)
@@ -90,7 +90,7 @@ const skip = (why) => {
     await p.click('#aiActions [data-main]');
     await p.clock.runFor(1200);
     // eslint-disable-next-line no-undef -- côté page
-    await p.evaluate((c) => { aiState.chatId = 'autre'; aiActions = [c]; renderActions(); }, card('a7'));
+    await p.evaluate((c) => { aiState.chatId = 'autre'; onActionsEvent({ chatId: 'autre', actions: [c] }); }, card('a7'));
     await p.clock.runFor(5500);
     assert.deepStrictEqual(await sent(), ['a1'], 'autre conversation : rien ne part');
     await p.click('#aiActions [data-main]');
