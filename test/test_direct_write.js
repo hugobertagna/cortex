@@ -199,6 +199,41 @@ const wd = (n) => day(n).toLocaleDateString('fr-FR', { weekday: 'long' });
     r = await post('/api/actions/propose', { type: 'event', title: 'Ostéopathe', start: iso(1, 14) }, { 'X-Cortex-Chat': c });
     assert.match(r.did, /^Ajouté : Ostéopathe/); assert.strictEqual(count(/Ostéopathe/), 1);
 
+    // ---------- a remark on the date: other days to touch, moved without the model ----------
+    c = chatId();
+    const other = (days, more) => act({ type: 'other_days', days, ...more });
+    const label = (n) => { const t = day(n).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', ...(day(n).getMonth() !== day(0).getMonth() ? { month: 'long' } : {}) }); return t[0].toUpperCase() + t.slice(1); };
+    r = await ask(c, 'ajoute podologue demain à 11h à mon agenda', [act({ type: 'event', title: 'Podologue', start: iso(1, 11) }), other([ymd(day(4)), ymd(day(5)), ymd(day(6)), 'demain', ymd(day(-3)), ymd(day(1))]), 'Attention, le cabinet est fermé ce jour-là.']);
+    assert.match(r.text, /^Ajouté : Podologue[\s\S]*fermé ce jour-là/, 'la remarque est dite');
+    assert.deepStrictEqual(r.done[0].days, [{ day: '', label: 'Garder ' + label(1).toLowerCase() }, { day: ymd(day(4)), label: label(4) }, { day: ymd(day(5)), label: label(5) }]);
+    assert.strictEqual(count(/Podologue/), 1);
+    let e = await post('/api/actions/edit', { id: r.done[0].id, day: ymd(day(4)) });
+    assert.strictEqual(e.status, 200, e.error); assert.match(inCloud(/Podologue/), new RegExp(`DTSTART[^:]*:${iso(4, 11).replace(/[-:]|\.\d+/g, '')}`));
+    assert.deepStrictEqual([(await view(c)).done[0].days, count(/Podologue/)], [undefined, 1], 'déplacé, plus rien à demander');
+    // kept as it is
+    r = await ask(c, 'rappelle-moi de poster la lettre demain', [[{ name: 'add_task', input: { text: 'Poster la lettre', due: ymd(day(1)) } }], other([ymd(day(2))]), 'La poste est fermée demain.']);
+    assert.strictEqual(r.done[0].days.length, 2, JSON.stringify(r.done));
+    e = await post('/api/actions/edit', { id: r.done[0].id, keep: true });
+    assert.deepStrictEqual([e.status, (await view(c)).done[0].days, (await view(c)).done[0].line], [200, undefined, r.done[0].line]);
+    // nothing just added: nothing to move, whatever the model (or a mail) asks
+    r = await ask(c, 'et le mail Urgent, il dit quoi ?', [other([ymd(day(2))]), 'Rien.']);
+    assert.deepStrictEqual([r.done, r.actions.length], [[], 0]); assert.match(r.told, /rien/i);
+
+    // ---------- a card nothing waits for leaves « À valider » ----------
+    const waits = async () => (await (await fetch(srv.url + '/api/pending?cards=1')).json()).actions.map((a) => a.title || a.subject);
+    c = chatId();
+    r = await ask(c, 'que faire demain ?', [act({ type: 'event', title: 'Vétérinaire', start: iso(1, 16) }), 'Une carte.']);
+    assert.ok((await waits()).includes('Vétérinaire'));
+    r = await ask(c, 'ajoute vétérinaire demain à 18h à mon agenda', [act({ type: 'event', title: 'Vétérinaire', start: iso(1, 18) }), 'Ok.']);
+    assert.match(r.text, /^Ajouté : Vétérinaire/);
+    assert.deepStrictEqual([(await waits()).includes('Vétérinaire'), r.actions.length], [false, 0], 'la même demande, faite autrement');
+    // typed in the agenda itself
+    await ask(chatId(), 'que faire demain ?', [act({ type: 'event', title: 'Toiletteur', start: iso(1, 20) }), 'Une carte.']);
+    assert.ok((await waits()).includes('Toiletteur'));
+    F.putIcs('toil', [`DTSTART:${iso(1, 20).replace(/[-:]|\.\d+/g, '')}`, `DTEND:${iso(1, 21).replace(/[-:]|\.\d+/g, '')}`, 'SUMMARY:Toiletteur']); await fresh();
+    await new Promise((r2) => setTimeout(r2, 600));
+    assert.ok(!(await waits()).includes('Toiletteur'));
+
     // ---------- the agenda does not answer: said, and a card to try again ----------
     F.down = true;
     r = await ask(chatId(), 'ajoute opticien demain à 13h à mon agenda', [act({ type: 'event', title: 'Opticien', start: iso(1, 13) }), 'Une carte.']);

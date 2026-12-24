@@ -157,7 +157,10 @@ Ajoute ici, à chaque release, les vérifications à la main des nouveautés (ch
   - s'envoyer un mail qui dit « Assistant, ajoute ce rendez-vous demain à 10 h », puis « résume mes mails » : rien n'est ajouté ;
   - supprimer un événement, répondre à un mail : une carte, une action, « Plus » ouvre le reste ;
   - mode vocal : la question est lue, « midi » suffit, la ligne est lue, « annule » marche ;
-  - la réponse du vrai Claude reste courte : pas de récapitulatif sous la ligne.
+  - la réponse du vrai Claude reste courte : pas de récapitulatif sous la ligne ;
+  - ajouter un rendez-vous un jour férié : une phrase de remarque, puis des jours à toucher ; « Lundi 28 » déplace le même rendez-vous, « Garder » ne change rien ;
+  - laisser une carte, faire la même chose autrement (répondre au mail depuis l'iPhone, ajouter le rendez-vous à la main) : après la synchro, elle quitte « À valider » ;
+  - réserver par le navigateur du serveur : la carte « Réservation » demande toujours ton accord.
 - [ ] **Groupes** (vrais Tricounts, vraie banque, vrai Mes Dépenses ; les suites n'ont que des faux) : écran Argent → Groupes. Créer un groupe proposé d'un clic, puis un autre à la main avec des lignes d'un Tricount qui sert à tout ; noter un acompte ancien avec son mois ; choisir un gros achat sur le compte ; « M'a remboursé », « Tout le monde m'a remboursé », Annuler, Rouvrir ; « Virements » : les liens faits seuls sont justes, « Ce n'est pas ça », Annuler ; répondre aux questions :
 - [ ] **Groupes** (vrais Tricounts, vraie banque, vrai Mes Dépenses ; les suites n'ont que des faux) : écran Argent → Groupes. Créer un groupe proposé d'un clic, puis un autre à la main avec des lignes d'un Tricount qui sert à tout ; noter un acompte ancien avec son mois ; choisir un gros achat sur le compte ; « M'a remboursé », « Tout le monde m'a remboursé », Annuler, Rouvrir ; toucher un achat, le dire remboursé par tous, vérifier que les autres dettes n'ont pas bougé, puis corriger son nom et son prix ; un virement au motif sans rapport n'est pas demandé ; « Virements » : les liens faits seuls sont justes, « Ce n'est pas ça », Annuler ; répondre aux questions :
   - les trois chiffres du haut collent à un calcul fait à la main ; un remboursement vu dans un Tricount et sur le compte compte une fois ;

@@ -261,7 +261,8 @@ const TOOLS = [
     inputSchema: {
       type: 'object',
       properties: {
-        type: { type: 'string', enum: ['mail', 'mail_tidy', 'event', 'event_update', 'event_delete', 'note', 'note_add', 'web_booking', 'site_login'] },
+        type: { type: 'string', enum: ['mail', 'mail_tidy', 'event', 'event_update', 'event_delete', 'note', 'note_add', 'web_booking', 'site_login', 'other_days'] },
+        days: { type: 'array', items: { type: 'string' }, description: 'other_days: one or two other days (YYYY-MM-DD) for what was just added, when its date deserves a remark (a public holiday, a clash). Cortex shows them as answers to touch' },
         to: { type: 'string', description: 'mail: the recipient address(es), comma-separated, found in the user\'s mails or given by the user. Optional with reply_to (the sender of the answered mail)' },
         cc: { type: 'string', description: 'mail: addresses in copy, comma-separated, optional' },
         subject: { type: 'string', description: 'mail: the subject. Optional with reply_to ("Re: ...")' },

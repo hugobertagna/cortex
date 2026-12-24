@@ -104,7 +104,7 @@ function readAgain() {
   diskChanged(null).catch(() => {}); // coupé de nouveau : relu au prochain branchement
 }
 async function onLive(msg) {
-  if (['actions', 'mail-actions', 'profile', 'spending', 'tricount', 'bank', 'bank-cards'].includes(msg.type)) pendingChanged(); // « À valider »
+  if (['actions', 'mail-actions', 'profile', 'spending', 'tricount', 'bank', 'bank-cards', 'accounts', 'tasks'].includes(msg.type)) pendingChanged(); // « À valider »
   groupsChanged(msg); // l'onglet « Groupes » de l'écran Argent, s'il est ouvert
   if (msg.type === 'semantic') { onSemanticEvent(msg.status); return; }
   if (msg.type === 'auto-sort') { window.CortexAutoSort.event(msg); return; }

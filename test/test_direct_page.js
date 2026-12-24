@@ -83,6 +83,19 @@ const iso = (n, h, m) => day(n, h, m).toISOString();
       await p.waitForFunction((s) => /Annulé : Repas de Noël/.test(document.querySelector(s)?.innerText || ''), v.strip);
       assert.deepStrictEqual([await buttons(), count(/Repas/)], [[], 0], at);
 
+      // ---------- a remark on the date: other days to touch ----------
+      const ymd = (n) => { const d = day(n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+      await ask('ajoute podologue demain à 11h à mon agenda', [act({ type: 'event', title: 'Podologue', start: iso(1, 11) }), act({ type: 'other_days', days: [ymd(4), ymd(5)] }), 'Attention, demain est férié : le cabinet sera sûrement fermé.']);
+      await p.waitForSelector(`${v.strip} [data-day="${ymd(4)}"]`); await idle();
+      assert.match(await last(), /^Ajouté : Podologue[\s\S]*férié/, at);
+      const days = await buttons();
+      assert.deepStrictEqual([days.length, /^Garder /.test(days[0]), days[3], days[4]], [5, true, 'Annuler', 'Modifier'], `${at} : ${days}`);
+      await fits('autres jours'); await shot('jours');
+      await p.click(`${v.strip} [data-day="${ymd(4)}"]`);
+      await p.waitForFunction((s) => !document.querySelector(`${s} [data-day]`), v.strip);
+      assert.match(F.find(/Podologue/), new RegExp(`DTSTART[^:]*:${iso(4, 11).replace(/[-:]|\.\d+/g, '')}`)); assert.deepStrictEqual(await buttons(), ['Annuler', 'Modifier']);
+      assert.ok((await p.innerText(v.strip)).includes(`Podologue, ${day(4).toLocaleDateString('fr-FR', { weekday: 'long' })}`), 'la ligne dit le nouveau jour');
+
       // ---------- refused: said in place, nothing touched ----------
       await ask('ajoute garagiste demain à 8h à mon agenda', [act({ type: 'event', title: 'Garagiste', start: iso(1, 8) }), 'Ok.']);
       await p.waitForSelector(`${v.strip} [data-dr="undo"]`); await idle();

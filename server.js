@@ -37,6 +37,7 @@ const { MesDepenses } = require('./lib/mes-depenses'); // the user's budget app 
 const { Interviews } = require('./lib/interview');
 const { Chats } = require('./lib/chats');
 const actionsLib = require('./lib/actions');
+const staleLib = require('./lib/stale');
 const { MailActions, route: mailRoute, dedupe: mailDedupe } = require('./lib/mail-actions');
 const tasksLib = require('./lib/tasks');
 const remindersLib = require('./lib/reminders');
@@ -351,6 +352,12 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   const chatGen = new Map(); // chatId -> deletions: an answer that ends after its conversation was deleted is not kept
   const chatRuns = new Map(); // chatId -> answers being written (AbortController), stopped by a deletion
   const actions = new actionsLib.Actions();
+  // a card whose date is over, or whose request was done another way, leaves « À valider » (lib/stale.js). The world is
+  // read once for all the cards of a same list
+  let world = null;
+  const staleWorld = () => { if (!world || Date.now() - world.now > 500) world = staleLib.worldOf({ vault, accounts, listTasks: tasksLib.listTasks }); return world; };
+  actions.stale = (a, more) => staleLib.stale(a, Object.assign(Object.create(staleWorld()), more));
+  mailActions.stale = (c) => staleLib.stale({ ...c, chatId: '', turn: 0 }, staleWorld());
   const once = new (require('./lib/once').Once)(dataDir(VAULT_DIR)); // a line of the quick capture sent twice (its answer lost) is written once
   const eventBusy = new Set(); // cards being written: a double click never writes the same event (or note) twice
   const eventUndo = new Map(); // undo id -> the event just created from the home page, for « Annuler » (lib/routes/actions.js)

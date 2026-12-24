@@ -16,7 +16,9 @@
       <div class="dr-when">${field('Jour', 'day', v.day, 'date')}<div class="dr-hours"${v.allDay ? ' hidden' : ''}>${field('Début', 'start', v.start || '12:00', 'time')}${field('Fin', 'end', v.end || '13:00', 'time')}</div></div>${field('Lieu', 'place', v.place)}`;
   }
   // several things done by one answer: each says which one it is
-  const rowHtml = (e, many) => `<div class="dr-row" data-dr-id="${esc(e.id)}">${many || e.edited ? `<p class="dr-line">${esc(e.line)}</p>` : ''}${e.before ? `<p class="dr-was">Avant : ${esc(e.before)}</p>` : ''}
+  // a remark on its date: the other days, to touch (« Garder vendredi 25 », « Lundi 28 »)
+  const daysHtml = (e) => (e.days ? `<div class="dr-ask" role="group" aria-label="Quel jour pour ${esc(e.title)} ?">${e.days.map((d) => `<button type="button" class="c-b" data-dr="day" data-day="${esc(d.day)}">${esc(d.label)}</button>`).join('')}</div>` : '');
+  const rowHtml = (e, many) => `<div class="dr-row" data-dr-id="${esc(e.id)}">${many || e.edited ? `<p class="dr-line">${esc(e.line)}</p>` : ''}${e.before ? `<p class="dr-was">Avant : ${esc(e.before)}</p>` : ''}${daysHtml(e)}
     <div class="dr-acts"><button type="button" class="c-b" data-dr="undo" aria-label="Annuler : ${esc(e.title)}">Annuler</button>${e.edit ? `<button type="button" class="c-b" data-dr="edit" aria-expanded="false" aria-label="Modifier : ${esc(e.title)}">Modifier</button>` : e.note ? `<button type="button" class="c-b" data-dr="open" aria-label="Ouvrir : ${esc(e.title)}">Ouvrir</button>` : ''}</div></div>`;
 
   /** h: { post(path, body), say(error) -> text, send(text): the user's own answer, open(note id), changed() } */
@@ -29,7 +31,7 @@
     const draw = () => {
       const a = askHtml(now.ask);
       if (ask.dataset.id !== (now.ask?.id || '')) { ask.dataset.id = now.ask?.id || ''; ask.innerHTML = a; }
-      const key = JSON.stringify(now.done.map((e) => [e.id, e.line, e.edited]));
+      const key = JSON.stringify(now.done.map((e) => [e.id, e.line, e.edited, e.days]));
       // a form being filled in stays as it is: only what is done elsewhere redraws
       if (key !== shown && !(done.querySelector('form') && now.done.some((e) => e.id === done.querySelector('form').closest('[data-dr-id]').dataset.drId && !e.changed))) { shown = key; done.innerHTML = now.done.map((e) => rowHtml(e, now.done.length > 1)).join(''); }
       box.hidden = !now.ask && !now.done.length && !say.textContent;
@@ -60,6 +62,14 @@
       if (!e) return;
       const what = b.dataset.dr;
       if (what === 'open') h.open(e.note);
+      else if (what === 'day') run(b, async () => {
+        const { day } = b.dataset;
+        const r = await h.post('/api/actions/edit', { id: e.id, ...(day ? { day } : { keep: true }) });
+        now = { ...now, done: now.done.map((x) => (x.id === e.id ? { ...x, ...r.now, ...(day ? { edited: true } : {}) } : x)) };
+        done.querySelectorAll('form').forEach((f) => f.remove());
+        shown = ''; tell(''); draw(); h.changed?.();
+        done.querySelector(`[data-dr-id="${e.id}"] [data-dr="undo"]`)?.focus();
+      });
       else if (what === 'edit') {
         if (row.querySelector('form')) { shut(row, true); return; }
         b.setAttribute('aria-expanded', 'true');
