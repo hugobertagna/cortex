@@ -192,6 +192,21 @@ assert.deepStrictEqual([
     const r = await ask(c, 'je valide', [web(DONE(s, { outcome: 'booked' })), 'Ok.']);
     assert.deepStrictEqual([r.text, count(`Coupe chez Salon ${n}`), r.actions.length], ["C'est réservé, déjà dans ton agenda.", 0, 0]);
   });
+  await scene('le mail du site avant ou après : jamais deux fois le rendez-vous', async (c, s) => {
+    const { findSame } = require(repo + '/lib/mail-actions'); const later = (w) => new Date(Date.parse(w) + 30 * 60e3).toISOString();
+    const mail = `Rendez-vous Planity ${n}`;
+    await srv.accounts.eventWrite('ic', 'create', { ev: { title: mail, start: s.when, end: later(s.when), place: '', notes: '' } });
+    await ask(c, 'réserve-moi une coupe', [web(BOOK({ ...s, site: 'Planity · Studio Exemple' })), 'Voilà.']);
+    await idle(); for (const [k, x] of srv.vault.items) if (x.kind === 'event' && x.event.summary === mail) srv.vault.items.delete(k); // écrit à l'instant : Cortex ne l'a pas encore relu
+    let r = await ask(c, 'je valide', [web(DONE(s, { outcome: 'booked' })), 'Ok.']);
+    assert.deepStrictEqual([r.text, count('Coupe chez Studio Exemple'), r.actions.length], ["C'est réservé, déjà dans ton agenda.", 0, 0]);
+    const s2 = { ...s, when: iso(2 + n, 16), site: 'Planity · Institut Exemple' };
+    await ask(c + 'b', 'réserve-moi un soin', [web(BOOK({ ...s2, what: 'Soin' })), 'Voilà.']);
+    r = await ask(c + 'b', 'je valide', [web(DONE(s2, { outcome: 'booked' })), web(DONE(s2, { outcome: 'booked' })), 'Ok.']);
+    assert.strictEqual(count('SUMMARY:Soin chez Institut Exemple'), 1, r.text); await idOf('Soin chez Institut Exemple');
+    const events = [...srv.vault.items.values()].filter((i) => i.kind === 'event').map((i) => i.event);
+    assert.ok(findSame({ title: 'Votre rendez-vous', place: 'Institut Exemple, 1 rue Exemple', start: s2.when, end: later(s2.when) }, events).same, 'le mail lu après');
+  });
   await scene('le site refuse, ou personne n\'a validé : rien dans l\'agenda', async (c, s) => {
     await ask(c, 'réserve-moi une coupe', [web(BOOK(s)), web(DONE(s, { outcome: 'booked' })), 'Voilà.']);
     assert.strictEqual(count(`Coupe chez Salon ${n}`), 0);
