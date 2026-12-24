@@ -138,6 +138,12 @@ function fakes() {
   }
   // la session finit : son cookie ne vaut plus rien
   const out = async (m) => { await m.evaluate(() => { window.__t.out = true; }); await m.context().clearCookies(); };
+  // la page voit que la session est finie, et part : sa réponse n'est pas attendue, elle partirait avec elle. Une autre
+  // demande refusée a pu la faire partir avant : seul compte l'écran de connexion
+  const seen = async (m) => {
+    await m.evaluate(() => { if (typeof checkLock === 'function') checkLock(); }).catch((e) => { if (!/context was destroyed|navigat/i.test(e.message)) throw e; });
+    await m.waitForURL(/login\.html/);
+  };
   const kept = (m) => m.evaluate((k) => localStorage.getItem(k), KEY);
   // la page de connexion, où rien de ce qui était tapé n'est montré, puis la connexion ; rien ne part tout seul
   const WRITES = /^\/api\/(tasks|calendar|spending\/(add|photo|send)|capture|mail\/(reply|tidy)|read-later|ai\/chat|actions)/;
@@ -201,21 +207,21 @@ function fakes() {
       assert.strictEqual(money.db.expenses.length, n + 1);
       // partie : une autre fin de session ne la rend pas
       await out(m);
-      await m.evaluate(() => checkLock());
+      await seen(m);
       await again(m);
       assert.ok(await m.isHidden('#spendBox'));
     },
     async 'une dépense, la session finie par une autre demande ; « Tout effacer » l\'oublie'(m) {
       const v = await spend(m, { desc: 'Piles pour la lampe', amount: '7,10', shared: false, myShare: '', sharedWith: '' });
       await out(m);
-      await m.evaluate(() => checkLock());
+      await seen(m);
       await again(m, v.desc);
       await spendBack(m, v);
       await m.fill(SP('phrase'), 'pain 1,20');
       assert.strictEqual(await value(m, SP('desc')), v.desc, 'la phrase ne change pas un champ déjà tapé');
       await m.click('#spendBody [data-spa=clear]');
       await out(m);
-      await m.evaluate(() => checkLock());
+      await seen(m);
       await again(m);
       assert.strictEqual(await m.evaluate(() => document.querySelector('#spendBody [name=desc]')?.value || ''), '');
     },
@@ -351,7 +357,7 @@ function fakes() {
       const parts = () => m.locator('#rParts input').evaluateAll((l) => l.map((x) => x.checked));
       assert.deepStrictEqual(await parts(), [true, false]);
       await out(m);
-      await m.evaluate(() => checkLock());
+      await seen(m);
       await again(m, 'papa@exemple.fr');
       await vis(m, '#replyBox');
       assert.match(await m.innerText('#replyTitle'), /Transférer/);
@@ -430,7 +436,7 @@ function fakes() {
       await m.fill('#daySheet [name=start]', '14:20');
       await m.fill('#daySheet [name=end]', '15:05');
       await out(m);
-      await m.evaluate(() => checkLock());
+      await seen(m);
       await again(m, '14:20');
       await vis(m, '#daySheet');
       assert.deepStrictEqual([await value(m, '#daySheet [name=start]'), await value(m, '#daySheet [name=end]')], ['14:20', '15:05']);
@@ -445,7 +451,7 @@ function fakes() {
       await m.click('#pvPile [data-pv=edit]');
       await m.fill('#pvPile [name=body]', 'Texte que j\'ai refait.');
       await out(m);
-      await m.evaluate(() => checkLock());
+      await seen(m);
       await again(m, 'refait');
       await vis(m, '#pvPile [name=body]');
       assert.strictEqual(await value(m, '#pvPile [name=body]'), 'Texte que j\'ai refait.');
@@ -457,7 +463,7 @@ function fakes() {
       await m.click('#log .card [data-act=edit]');
       await m.fill('#log .card [data-f=body]', 'Écrit dans le chat.');
       await out(m);
-      await m.evaluate(() => checkLock());
+      await seen(m);
       await again(m, 'dans le chat');
       await vis(m, '#log .card [data-f=body]');
       assert.strictEqual(await value(m, '#log .card [data-f=body]'), 'Écrit dans le chat.');
