@@ -90,7 +90,8 @@ const at = (n, h, m = 0) => { const d = new Date(); return new Date(d.getFullYea
     let under = 0; let most = 0;
     page.on('pageerror', (e) => errors.push(e.message));
     const isDays = (r) => r.url().includes('only=days');
-    page.on('request', (r) => { if (isDays(r)) { asked.push(r.url()); most = Math.max(most, ++under); } if (r.method() !== 'GET') sent.push(new URL(r.url()).pathname); });
+    let lastRead = Date.now(); // of the agenda: an add makes the page read it again, twice and later
+    page.on('request', (r) => { if (r.url().includes('/api/dashboard')) lastRead = Date.now(); if (isDays(r)) { asked.push(r.url()); most = Math.max(most, ++under); } if (r.method() !== 'GET') sent.push(new URL(r.url()).pathname); });
     for (const k of ['requestfinished', 'requestfailed']) page.on(k, (r) => { if (isDays(r)) under--; });
     const shot = async (name) => { if (process.env.CORTEX_SHOTS) await page.screenshot({ path: path.join(process.env.CORTEX_SHOTS, name + '.png') }); };
     const cell = (day) => `#calModal [data-day="${day}"]`;
@@ -178,7 +179,8 @@ const at = (n, h, m = 0) => { const d = new Date(); return new Date(d.getFullYea
     await page.waitForFunction((l) => l.includes(document.querySelector('.bc-title').textContent), [month(plus(0))]);
 
     // ---------- a year scrolled ----------
-    asked.length = 0; most = under;
+    while (under || Date.now() - lastRead < 3500) await new Promise((r) => { setTimeout(r, 100); });
+    asked.length = 0; most = 0;
     const run = await page.evaluate(async () => {
       const s = document.querySelector('.bc-scroll');
       const h = document.querySelector('.bc-w').offsetHeight;
@@ -193,7 +195,9 @@ const at = (n, h, m = 0) => { const d = new Date(); return new Date(d.getFullYea
       return { rows, slow };
     });
     assert.ok(run.rows <= 11, `${run.rows} weeks in the page`); // seven at most touch the screen, two more on each side
-    assert.ok(asked.length <= 25, `${asked.length} requests for a year`);
+    const blocks = asked.flatMap((u) => { const q = new URL(u).searchParams; return Array.from({ length: q.get('days') / 14 }, (_, i) => T.ymd(T.addDays(T.fromYmd(q.get('from')), i * 14))); });
+    assert.ok(blocks.length > 5 && new Set(blocks).size === blocks.length, 'no day asked twice: ' + blocks.join(' '));
+    assert.ok(blocks.length <= 26 + 4, `${blocks.length} fortnights for a year, and what is read ahead`);
     assert.ok(most <= 2, `${most} at the same time`);
     const far = await page.evaluate(() => { const l = [...document.querySelectorAll('.bc-w')]; return l[Math.floor(l.length / 2)].children[3].dataset.day; });
     assert.ok(far > plus(330), far);
