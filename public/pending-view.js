@@ -124,7 +124,7 @@
   // le navigateur du serveur : une réservation à valider, un site où te connecter toi-même ; ensuite l'assistant reprend
   function bookingCard(a) {
     const off = a.type === 'web_cancel';
-    return `${head(a.what, `${off ? 'Annuler la réservation' : 'Réservation'}, ${esc(a.site)}, ${esc(whenOf(a.when))}`)}${a.details ? `<div class="c-quote">${esc(a.details)}</div>` : ''}${a.fee ? say(`Frais d'annulation : <b>${esc(String(a.fee).replace('.', ','))} €</b>`) : ''}${a.event ? `<p class="pv-why">« ${esc(a.event.title)} » s'en va aussi de ton agenda.</p>` : ''}
+    return `${head(a.what, `${off ? 'Annuler la réservation' : 'Réservation'}, ${esc(a.site)}, ${esc(whenOf(a.when))}`)}${a.details ? `<div class="c-quote">${esc(a.details)}</div>` : ''}${a.fee ? say(`Frais d'annulation : <b>${esc(String(a.fee).replace('.', ','))} €</b>`) : ''}${a.event ? `<p class="pv-why">« ${esc(a.event.title)} » s'en va aussi de ton agenda.</p>` : ''}${off ? '' : '<p class="pv-why">Confirmée, elle ira aussi dans ton agenda.</p>'}
       ${a.url ? `<div class="c-facts"><a class="c-fact" href="${esc(a.url)}" target="_blank" rel="noopener noreferrer">${icon('link')}<span>Voir la page</span></a></div>` : ''}
       ${foot(off ? main('Oui, annule', 'danger') : main('Oui, réserve'))}`;
   }

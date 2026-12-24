@@ -20,7 +20,7 @@ assert.deepStrictEqual(l, { type: 'site_login', site: 'Planity', url: 'https://w
 assert.throws(() => cleanAction({ type: 'site_login', url: 'https://x.fr' }), /site/);
 assert.throws(() => cleanAction({ type: 'site_login', site: 'X', url: 'javascript:alert(1)' }), /adresse/);
 // le message qui reprend la conversation après le clic
-assert.strictEqual(resumeText(b), "L'utilisateur a validé la réservation : Coupe homme chez Planity · Salon Lina, le " + new Date(b.when).toLocaleString('fr-FR', { timeZone: 'Europe/Paris', weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) + '. Fais-la maintenant, puis dis-moi ce qui a été confirmé par le site.');
+assert.strictEqual(resumeText(b), "L'utilisateur a validé la réservation : Coupe homme chez Planity · Salon Lina, le " + new Date(b.when).toLocaleString('fr-FR', { timeZone: 'Europe/Paris', weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) + `. Fais-la maintenant. Dès que le site a confirmé, ou si c'est impossible, appelle prepare_action type "web_done" (outcome "booked" ou "failed") : Cortex l'ajoute lui-même à son agenda et le lui dit. Puis dis-moi seulement ce que le site ajoute d'utile.`);
 assert.strictEqual(resumeText(l), "Je me suis connecté à Planity. Reprends là où tu t'étais arrêté.");
 // l'outil prepare_action du serveur MCP connaît les deux types
 const mcp = fs.readFileSync(path.join(repo, 'mcp.js'), 'utf8');

@@ -47,7 +47,9 @@ ok('réservation', line({ type: 'web_booking', what: 'Coupe', site: 'coiffeur.ex
 ok('jamais de lien ni de mise en forme', !/[[\]<>*`]/.test(line({ type: 'event', title: '**Virement** [ici](https://x.example) <b>', start: at(28, 10) })));
 
 // ---------- payer, jamais à la voix ----------
-for (const d of ['Total 24 €', 'payer sur place 30 euros', 'achat de deux billets', 'carte bancaire enregistrée', 'acompte demandé']) ok('paiement : ' + d, A.pays({ type: 'web_booking', what: 'Table', details: d }));
+for (const d of ['Total 24 €', 'payer sur place 30 euros, acompte de 10 €', 'carte bancaire demandée, le reste au salon', '25 €, 10 € prélevés en cas d\'absence, payé au salon', 'payer en ligne ou sur place', 'Payer au moment de la réservation 25 €', '10 € par carte, le reste sur place', 'payer 5 € pour confirmer, puis au salon', 'à payer au site', 'achat de deux billets', 'carte bancaire enregistrée', 'acompte demandé']) ok('paiement : ' + d, A.pays({ type: 'web_booking', what: 'Table', details: d }));
+for (const d of ['25 €, payé au salon', 'payer sur place 30 euros', 'Coupe 25 €. Paiement sur place, aucun acompte.', '25 € à régler au cabinet', 'Prix 30 €, pas de paiement en ligne', 'Rien à payer maintenant, 18 euros sur place', 'payable sur place par carte bancaire', 'Paiement au salon : 25 €, en CB ou en espèces']) ok('payé là-bas : ' + d, !A.pays({ type: 'web_booking', what: 'Coupe', details: d }));
+ok('le prix se dit', /, 25 € à payer sur place$/.test(A.lineOf({ type: 'web_booking', what: 'Coupe', site: 'Salon Exemple', when: '2026-12-29T09:00:00Z', details: '25 €, payé au salon' })));
 ok('une table sans payer', !A.pays({ type: 'web_booking', what: 'Table pour deux', details: 'Près de la fenêtre' }));
 
 // ---------- une carte changée se voit ----------
