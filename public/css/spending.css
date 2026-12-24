@@ -27,7 +27,7 @@
 /* la carte d'une dépense (public/spending-view.js) ; les champs servent aussi à « Ajouter une dépense » (public/spend-add.js) */
 .sp-card, .pv-card { display: grid; gap: 14px; margin: 0; min-width: 0; } .sp-card > *, .pv-card > * { min-width: 0; }
 .sp-head, .pv-head { display: flex; align-items: flex-start; gap: 8px; } :is(.sp-head, .pv-head) .c-b { flex: none; min-height: 32px; }
-.sp-name, .pv-name { font-size: 17px; line-height: 1.3; font-weight: 650; } .sp-from, .pv-sub, .pv-why { color: var(--muted); font-size: 13.5px; }
+.sp-name, .pv-name { font-size: 17px; line-height: 1.3; font-weight: 650; } .sp-from, .pv-sub, .pv-why { color: var(--muted); font-size: 13.5px; } .sp-from.sp-tri { color: var(--fg); font-weight: 600; } /* quel Tricount */
 .sp-sum { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; } .sp-part { color: var(--fg2); } button.c-amount { padding: 0; border: 0; background: none; color: inherit; cursor: pointer; border-radius: var(--r-in); }
 :is(.sp-sum, .sp-grid, .sp-grid [data-f], .sp-share, .pv-edit)[hidden] { display: none; }
 .sp-card [data-pile-say]:empty, .pv-card [data-pile-say]:empty, .sp-card .sp-bud:empty { display: none; }

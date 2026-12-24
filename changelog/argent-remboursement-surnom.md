@@ -1,0 +1,1 @@
+- **Un ami qui a un surnom dans Tricount.** Un virement qui parle de Tricount ou de remboursement, du même montant et du même jour, demande maintenant si c'est ce remboursement. Ta réponse vaut pour les prochains virements à cette personne. Le titre du Tricount se lit sur chaque carte et dans la liste.

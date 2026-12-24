@@ -62,6 +62,7 @@ const ops = () => [
   const srv = await require(repo + '/server').startServer({ vaultDir, port: 0, log: () => {}, bank });
   const at = `http://localhost:${srv.port}`;
   const G = srv.groups;
+  G.tricountCards.setPart('now'); // sa part tout de suite ; « quand je rembourse », d'office, est vérifié plus bas
   let lists = [];
   const reread = [];
   Object.assign(G.tricount, { status: () => ({ lists: lists.map(({ entries, ...l }) => ({ ...l, count: entries.length })) }), entries: (id) => lists.find((l) => l.id === id).entries, refreshDue: async () => 0, refresh: async (id) => { reread.push(id); return {}; }, choose: (id, me) => { lists.find((l) => l.id === id).me = me; return {}; } });
@@ -140,6 +141,12 @@ const ops = () => [
       await press('Relire');
       await page.waitForTimeout(300);
     }
+    // d'office, elle attend son virement : dite, sans rien à ajouter
+    G.tricountCards.setPart('back');
+    await press('Relire');
+    await page.waitForFunction(() => !document.querySelector('#gpHost .gp-go'));
+    assert.match(await text(), /30(?:,00)?\s€, comptera quand tu les rembourseras/);
+    G.tricountCards.setPart('now');
     reread.length = 0;
     app.db.expenses = [];
     await press('Groupes');
