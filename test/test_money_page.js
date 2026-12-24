@@ -7,6 +7,8 @@
 const assert = require('assert');
 const [repo] = require('./env').args;
 const { start, MO, EVIL } = require('./fakes/money-page');
+// the fake month is fixed: once its year is past, the screen writes it next to a day
+const YEAR = MO.startsWith(`${new Date().getFullYear()}-`) ? '' : ` ${MO.slice(0, 4)}`;
 const View = require(repo + '/public/money-view.js');
 
 // ---------- sans navigateur ----------
@@ -68,7 +70,7 @@ const View = require(repo + '/public/money-view.js');
     await page.keyboard.press('Enter');
     assert.match(await page.evaluate(() => document.activeElement.textContent), /Billets de train/, 'Entrée ouvre et mène à la fiche');
     const card = page.locator('.mo-card');
-    assert.match(await card.innerText(), /Débitée le 24 mars, reliée à ta banque/);
+    assert.match(await card.innerText(), new RegExp(`Débitée le 24 mars${YEAR}, reliée à ta banque`));
     assert.strictEqual(await card.locator('[name="note"]').inputValue(), 'aller simple', 'la référence ne se montre pas');
     assert.ok(!(await card.locator('[name="category"]').innerText()).includes('Revenus'), 'un débit de la banque ne devient pas un revenu');
     assert.ok(await act(page, 'save').isDisabled(), 'rien de changé');

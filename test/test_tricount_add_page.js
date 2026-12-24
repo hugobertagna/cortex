@@ -190,6 +190,8 @@ const three = (total, a, b, c) => ({ amount: eur(`-${total}`), membership_owned:
     // ---------- depuis une dépense de Mes Dépenses ; une ligne qui ressemble ----------
     st.registry.all_registry_entry.push(entry('double', { description: 'Marché', date: `${ymd(4)} 11:00:00.000000`, amount: eur('-42.31'), membership_owned: LINA, allocations: [[LINA, eur('-42.31')]] }));
     m = await open(who, theme, 'spend');
+    // the expense is three days old: from the 1st to the 3rd, it is listed with last month
+    if (ymd(3).slice(0, 7) !== ymd(0).slice(0, 7)) await m.page.locator('[data-money-go="-1"]').click();
     await m.page.locator('.mo-row[data-mo-id="e1"]').click();
     await m.page.locator('[data-tri-add="spend:e1"]').click();
     await m.form();

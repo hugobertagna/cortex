@@ -96,7 +96,8 @@ const eml = ({ from, to = 'moi@gmail.com', cc, subject, date, id, text, file }) 
   const scenes = {
     async 'la liste : groupes, marge, trombone, la suite en défilant'() {
       const m = await open();
-      assert.deepStrictEqual((await m.$$eval('#mlist .c-sec', (l) => l.map((x) => x.textContent))).slice(0, 3), ['Aujourd\'hui', 'Hier', 'Plus tôt']);
+      const older = at(2, 9, 0).getFullYear(); // the first days of January, the older mails are last year's
+      assert.deepStrictEqual((await m.$$eval('#mlist .c-sec', (l) => l.map((x) => x.textContent))).slice(0, 3), ['Aujourd\'hui', 'Hier', older === now.getFullYear() ? 'Plus tôt' : `En ${older}`]);
       assert.strictEqual(await rows(m), 50);
       assert.match(await row(m, CLAIRE).textContent(), /Claire Durand.*Attestation à rendre avant vendredi.*Bonjour Camille/);
       assert.strictEqual(await row(m, 'Votre billet').locator('.i path:not([d="undefined"])').count(), 1, 'le trombone');
