@@ -3,7 +3,7 @@
 // vraie connexion, dans Chromium en iPhone 13 ; faux Gmail et faux SMTP, faux agenda, faux Mes Dépenses, faux assistant.
 // Rien ne part tout seul, rien ne part deux fois ; gardé peu de temps, jamais montré avant la connexion, effacé par
 // « Verrouiller ». Sauté sans Playwright. CORTEX_KEPT_SCENE filtre les scènes, CORTEX_SHOTS = dossier des captures.
-/* global window, document, AudioContext, HTMLMediaElement, PageTransitionEvent, state, checkLock -- dans page.evaluate, côté page */
+/* global window, document, AudioContext, HTMLMediaElement, PageTransitionEvent, MediaRecorder, state, checkLock -- dans page.evaluate, côté page */
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -45,6 +45,13 @@ function fakes() {
   };
   let gain = null;
   W.speak = (v) => { W.level = v; if (gain) gain.gain.value = v * 1.414; };
+  // le son vraiment enregistré : sous une machine chargée, un délai fixe touchait la bulle avant le premier morceau
+  const record = MediaRecorder.prototype.start;
+  MediaRecorder.prototype.start = function start(...a) {
+    W.recorded = 0;
+    this.addEventListener('dataavailable', (e) => { W.recorded += e.data.size; });
+    return record.apply(this, a);
+  };
   navigator.mediaDevices.getUserMedia = async () => {
     const ctx = new AudioContext();
     const osc = ctx.createOscillator();
@@ -174,7 +181,7 @@ function fakes() {
   const sentIds = (m, p) => m.posts.filter((x) => x.path === p).map((x) => JSON.parse(x.body).id || JSON.parse(x.body).once);
   async function mail(m) { await m.click('#mailsTab'); await m.locator('#mlist [data-mid]', { hasText: SUBJECT }).click(); await vis(m, '#mReply'); }
   async function reply(m, text) { await mail(m); await m.click('#mReply'); await m.waitForFunction(() => document.querySelector('#rToLine').textContent.includes('@')); await m.fill('#rBody', text); }
-  async function voice(m) { if (await m.isVisible('#chatTab')) await m.click('#chatTab'); await m.click('#talk'); await m.waitForFunction(() => document.getElementById('voice').dataset.phase === 'listen'); await m.evaluate(() => window.__t.speak(0.2)); await m.waitForTimeout(400); }
+  async function voice(m) { if (await m.isVisible('#chatTab')) await m.click('#chatTab'); await m.click('#talk'); await m.waitForFunction(() => document.getElementById('voice').dataset.phase === 'listen'); await m.evaluate(() => window.__t.speak(0.2)); await m.waitForFunction(() => window.__t.recorded > 0); }
 
   const SCENES = {
     async 'une dépense de sa feuille : tous les champs, le même numéro'(m) {
