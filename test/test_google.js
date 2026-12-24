@@ -178,6 +178,11 @@ google.listen(0, '127.0.0.1', async () => {
     acc2.cancelFlow(again.flowId);
     // sur le PC, le même compte web ne sert pas d'identifiant de bureau
     await assert.rejects(() => acc2.startGoogle({ what: 'drive' }), /Application de bureau/);
+    // sa synchro finie avant la suite : le faux Google coupe une réponse, elle est redemandée une seconde après, et tomberait
+    // au milieu des questions comptées plus bas
+    await until(() => !acc2.running.has(wacc.id) && acc2.list().find((x) => x.id === wacc.id)?.lastSync);
+    const phone = acc2.list().find((x) => x.id === wacc.id);
+    assert.deepStrictEqual([phone.error, phone.files], [null, 6], 'la liste du second compte est entière aussi');
     acc2.stop?.();
 
     // ---------- the list of files: shared with me, and inside the shared folders ----------
@@ -216,7 +221,7 @@ google.listen(0, '127.0.0.1', async () => {
     const vault2 = new Vault(root).scan();
     require(repo + '/lib/items').loadItems(vault2);
     assert.strictEqual([...vault2.items.values()].filter((i) => i.kind === 'drive').length, 6);
-    assert.strictEqual(seen.queries.length, before);
+    assert.deepStrictEqual(seen.queries.slice(before), []);
 
     // ---------- search: Google looks into the files itself ----------
     const found = await acc.driveSearch('fournisseur');
@@ -249,7 +254,7 @@ google.listen(0, '127.0.0.1', async () => {
     // no file holds the three words: the one that holds two of them is still found, marked partial
     const soft = await acc.driveSearch('caution chèque Orcières');
     assert.deepStrictEqual(soft.results.map((r) => [r.fileId, r.partial]), [['longL0001', true]]);
-    assert.deepStrictEqual(seen.queries.slice(q0).map((q) => q.startsWith('(')), [false, true], 'every word, then any of them');
+    assert.deepStrictEqual(seen.queries.slice(q0).map((q) => (/caution/.test(q) ? q.startsWith('(') : q)), [false, true], 'every word, then any of them');
     const both = await acc.driveSearch('réunion caution');
     assert.deepStrictEqual(both.results.map((r) => [r.fileId, r.partial]), [['longL0001', undefined], ['docA00001', true]], 'the files holding every word first');
     q0 = seen.queries.length;
