@@ -109,6 +109,29 @@
 .fcrow { display: flex; align-items: center; gap: 4px; padding: 6px 4px 6px 8px; } .fcrow b { font-weight: 600; overflow-wrap: anywhere; } .fcrow small { display: block; color: var(--muted); font-size: 12.5px; } .fcrow .c-b { flex: none; padding: 0 10px; }
 .dash-aside { margin: 6px 0 0; padding: 8px 8px 2px; border-top: 1px solid var(--st-line); color: var(--fg2); font-size: 12.5px; line-height: 1.9; } .dash-aside .link-btn { padding: 1px 4px; text-decoration: underline; text-underline-offset: 3px; }
 
+/* ---------- le calendrier en grand (public/big-calendar.js) : les semaines défilent, cinq à l'écran ---------- */
+#calModal { padding-top: 4vh; } .acc-box.bc-box { width: min(1240px, calc(100vw - 32px)); height: 92vh; max-height: 92vh; }
+.bc-title { flex: 1; min-width: 0; margin: 0; font: 600 24px/1.2 var(--num); } .bc-bad { flex: none; margin: 0 14px 10px; align-items: center; } .bc-bad[hidden] { display: none; }
+.bc-names { flex: none; display: grid; grid-template-columns: repeat(7, 1fr); padding-bottom: 6px; border-bottom: 1px solid var(--line2); color: var(--fg2); font-size: 12.5px; } .bc-names span { padding-left: 10px; }
+.bc-names, .bc-scroll { scrollbar-width: thin; scrollbar-gutter: stable; overflow: hidden auto; } .bc-scroll { flex: 1; min-height: 0; overscroll-behavior: contain; outline-offset: -2px; }
+.bc-all { position: relative; overflow: hidden; } .bc-w { position: absolute; left: 0; right: 0; display: grid; grid-template-columns: repeat(7, 1fr); contain: layout style; }
+.bc-d { display: flex; align-items: baseline; gap: 6px; min-width: 0; padding: 5px 8px 0 6px; overflow: hidden; border-left: 1px solid var(--st-line); border-top: 1px solid var(--st-line); cursor: pointer; } .bc-d:first-child { border-left-color: transparent; }
+/* le mois change : un trait plus fort en escalier */
+.bc-d.top { border-top-color: var(--check-line); } .bc-d.first:not(:first-child) { border-left-color: var(--check-line); }
+.bc-d.we, .bc-d.vac { background: var(--st-well); } .bc-d:hover { background: var(--hover); } .bc-d:focus-visible { outline-offset: -2px; }
+.bc-n { flex: none; padding: 0 4px; border-radius: var(--r-in); font-size: 13px; font-weight: 600; white-space: nowrap; } .bc-n b { font-size: 16px; line-height: 22px; font-weight: 600; } .bc-n:hover { background: var(--sel); }
+.bc-d.today .bc-n { background: var(--accent); color: var(--on-accent); } .bc-d.past .bc-n { color: var(--muted); }
+.bc-d em { flex: 1; min-width: 0; color: var(--med); font-size: 11.5px; font-style: normal; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bc-i { position: absolute; inset: 0; pointer-events: none; } .bc-i > * { position: absolute; } .bc-i > .c-sk { height: 10px; margin-top: 5px; }
+.bc-e { box-sizing: border-box; height: 19px; padding: 0 5px; border-radius: 5px; pointer-events: auto; cursor: pointer; font-size: 12.5px; line-height: 19px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .bc-e:hover { background: var(--sel); }
+.bc-e > .c-num { color: var(--fg2); font-weight: 600; } .bc-e .c-subj { font-weight: 650; color: oklch(var(--sub-l) var(--sub-c) var(--h)); }
+.bc-e.bar { border-left: 3px solid var(--ok); background: color-mix(in srgb, var(--ok) 18%, var(--st-tile)); font-weight: 600; } .bc-e.bar:hover { background: color-mix(in srgb, var(--ok) 28%, var(--st-tile)); }
+.bc-e.cut-l { border-left: 0; border-radius: 0 5px 5px 0; margin-left: -4px; } .bc-e.cut-r { border-radius: 5px 0 0 5px; } .bc-e.cut-l.cut-r { border-radius: 0; }
+.bc-e.past, .bc-e.todo { color: var(--fg2); } .bc-e.todo { padding-left: 18px; } .bc-e.todo::before { content: ""; position: absolute; left: 5px; top: 5px; width: 9px; height: 9px; box-sizing: border-box; border: 1.5px solid var(--check-line); border-radius: 3px; }
+.bc-e.done { color: var(--muted); text-decoration: line-through; } .bc-e.done::before { background: var(--check-line); } .bc-e.more { color: var(--accent); font-weight: 650; }
+#bcDay { width: 320px; --gut: 62px; } #bcDay:popover-open { display: flex; flex-direction: column; gap: 8px; max-height: min(480px, calc(100vh - 16px)); } #bcDay > b { padding: 2px 6px; font-size: 15px; } #bcDay > .c-b { flex: none; } .bc-off { margin: 0; padding: 0 6px; color: var(--med); font-size: 13px; }
+.bc-list { min-height: 0; overflow: hidden auto; scrollbar-width: thin; } .bc-list .c-ln { grid-template-columns: calc(var(--gut) - 12px) minmax(0, 1fr); column-gap: 12px; min-height: 34px; padding-block: 6px; } .bc-list .c-ln .t { overflow-wrap: anywhere; }
+
 /* ---------- les paliers ---------- */
 @container home (min-width: 1480px) and (min-height: 760px) {
   .t-hero { padding: 24px 24px 24px 30px; } .t-hero h1 { font-size: 52px; } #dashSummary { font-size: 15.5px; line-height: 22px; }
