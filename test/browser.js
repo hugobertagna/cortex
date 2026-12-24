@@ -40,6 +40,7 @@ function silentVoice() {
 }
 
 async function launch(o = {}) {
+  await require('./turn').keep(); // one browser suite at a time on this PC, whatever the conversation
   const browser = await chromium.launch({ ...o, args: [...new Set([...(o.args || []), '--mute-audio'])] });
   const newContext = browser.newContext.bind(browser);
   browser.newContext = async (...a) => {

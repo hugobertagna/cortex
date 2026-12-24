@@ -6,4 +6,4 @@
 
 - [ ] `npm run check`
 - [ ] Essayé dans l'appli (`Cortex.cmd` ou `npm run app`)
-- [ ] Une ligne dans `CHANGELOG.md`, section [Non publié]
+- [ ] Une ligne dans `changelog/<sujet>.md` (pas dans `CHANGELOG.md` : conflit avec les autres PR)

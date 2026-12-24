@@ -26,8 +26,8 @@ gh pr create --base develop --fill
 ```
 
 - Messages de commit au format [Conventional Commits](https://www.conventionalcommits.org/fr/) : `feat(search): …`, `fix(accounts): …`, `docs: …`, `chore: …`.
-- Ajoute une ligne dans `CHANGELOG.md`, section **[Non publié]**.
-- Avant de fusionner, `npm test` (les suites de tests, ~40 s) ou au moins `npm run check` (syntaxe + démarrage du serveur) évite les mauvaises surprises.
+- Ajoute une ligne dans un fichier à toi, `changelog/<sujet>.md` (voir `changelog/README.md`) : écrite dans `CHANGELOG.md`, elle serait en conflit avec chaque autre PR.
+- Avant d'envoyer, `npm test -- --changed` (les suites que ta branche touche) évite les mauvaises surprises ; GitHub passe toutes les autres.
 - Fusionne toi-même : `gh pr merge --merge --delete-branch`.
 
 ## Une release
@@ -39,6 +39,7 @@ git switch develop
 git pull
 git switch -c release/1.1.0
 npm version 1.1.0 --no-git-tag-version   # package.json + package-lock.json
+node scripts/changelog.js                        # changelog/*.md → CHANGELOG.md, section [Non publié]
 # CHANGELOG.md : renommer [Non publié] en [1.1.0] - AAAA-MM-JJ, en garder une vide au-dessus
 git commit -am "chore(release): 1.1.0"
 git push -u origin release/1.1.0
@@ -146,6 +147,7 @@ npm test         # toutes les suites de tests
 ```powershell
 npm test                  # tout, sauf la recherche par le sens
 npm test -- --all         # + recherche par le sens (télécharge un modèle de ~280 Mo la première fois)
+npm test -- --changed     # seulement les suites que ta branche touche depuis develop ; dit celles laissées à GitHub
 npm test -- mail share    # seulement les suites dont le nom contient « mail » ou « share »
 node test/test_search.js  # une suite seule
 ```
