@@ -61,7 +61,7 @@
             : values.shared && (share == null || share > c) ? 'ta part à taper' : null;
     const mail = card.bank?.mail.maybe.length ? 'un mail à confirmer, sur sa carte' : null;
     // sa carte pose une question : un partage proposé, ou le même montant rendu par le marchand
-    const ask = card.decide === 'part' && edit.myShare == null && !values.shared ? 'un partage proposé, sur sa carte' : card.decide === 'mirror' ? 'même montant rendu, sur sa carte' : card.decide === 'inside' ? 'peut-être un virement entre tes comptes, sur sa carte' : card.noted ? 'même prix qu\'une déjà notée' : null;
+    const ask = card.decide === 'part' && edit.myShare == null && !values.shared ? (card.hint?.out ? 'un remboursement noté dans Tricount, sur sa carte' : 'un partage proposé, sur sa carte') : card.decide === 'mirror' ? 'même montant rendu, sur sa carte' : card.decide === 'inside' ? 'peut-être un virement entre tes comptes, sur sa carte' : card.noted ? 'même prix qu\'une déjà notée' : null;
     const look = missing ? null : card.unsure && edit.amount == null ? 'montant à vérifier' : ask || (card.guessed && edit.category == null ? 'catégorie à vérifier' : mail);
     return { key: item.key, item, card, values, cents: c, missing, ask, look, twins: [], sure: !missing && !card.unsure && !card.guessed && !ask && !mail };
   }
@@ -235,6 +235,7 @@
         undo ? `<div class="sb-undo"><span class="c-grow">${plural(undo.n, 'ignorée')}</span><button type="button" class="c-b text" data-sb-undo>Annuler</button></div>` : '',
         lost() && !batch.running ? say(`<b>La liste n'a pas pu être relue.</b> ${esc(lost())}${/[.!?]$/.test(lost()) ? '' : '.'} Cortex réessaie tout seul : ce qui attend revient ici.<br><button type="button" class="c-b" data-sb-again>Réessayer</button>`, ' bad') : '',
         !list.length && !batch.items.length && !lost() ? `<div class="c-void">${icon('check')}<b>Rien à envoyer d'ici</b><p>${src.bank ? 'Les opérations de ta banque arrivent ici.' : src.mails || src.tri ? 'Les achats de tes mails et de Tricount arrivent ici.' : 'Lecture…'}</p></div>` : '',
+        list.length && !batch.running && !batch.items.length ? '<p class="sb-aside"><b>Ces achats ne sont pas encore dans Mes Dépenses.</b> Ton clic les y ajoute, une seule fois. Décoche ceux dont tu ne veux pas.</p>' : '',
         aside && !batch.running ? `<p class="sb-aside">${aside > 1 ? `${aside} autres gardent leur carte : à comparer, ou à vérifier.` : 'Une autre garde sa carte : à comparer, ou à vérifier.'}</p>` : '',
         older && !batch.running ? `<button type="button" class="c-b text" data-sb-older>Plus anciennes (${older})</button>` : ''].join('');
       if (top.dataset.was !== t) { top.dataset.was = t; top.innerHTML = t; }

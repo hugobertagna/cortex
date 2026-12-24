@@ -125,11 +125,11 @@ function world() {
     // le lot « À relier à ta banque » : dit ce que ça change, un seul clic, rien avant
     const lots = phone ? '#pendLots' : '#spLots';
     await m.click(`${lots} [data-sl="link"]`);
-    assert.match(await m.innerText('.sl-in'), /Nom, montant, date et catégorie ne changent pas[\s\S]*180 lignes/);
+    assert.match(await m.innerText('.sl-in'), /Rien n'est ajouté, rien n'est payé, ton total ne change pas\.[\s\S]*180 lignes/);
     assert.deepStrictEqual(app.db.refs, {});
     await snap(m, '0-deja-la');
     await m.click('[data-sl-go]');
-    await m.waitForFunction((s) => /180 dépenses reliées\./.test(document.querySelector(s).innerText), lots);
+    await m.waitForFunction((s) => /180 dépenses reliées à leur paiement\./.test(document.querySelector(s).innerText), lots);
     await m.click(`${lots} [data-sl-seen]`);
     assert.strictEqual(await m.locator(`${lots} [data-sl="link"]`).count(), 0);
     assert.strictEqual(Object.keys(app.db.refs).length, 180);

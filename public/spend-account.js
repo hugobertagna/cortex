@@ -45,7 +45,7 @@
   }
 
   // mise de côté, et pourquoi : la ligne, puis la phrase
-  const ASIDE = { inside: ['Virement entre tes comptes', 'Ni revenu ni dépense : elle ne compte pas dans ton budget.'], refund: ['Remboursement déjà compté', 'Ta dépense ne compte que ta part. En « Revenus », cet argent compterait deux fois.'] };
+  const ASIDE = { inside: ['Virement entre tes comptes', 'Ni revenu ni dépense : elle ne compte pas dans ton budget.'], refund: ['Remboursement déjà compté', 'Ta dépense ne compte que ta part. En « Revenus », cet argent compterait deux fois.'], settled: ['Remboursement laissé de côté', 'Tes parts comptent déjà cet argent, ou le compteront : ce virement compterait deux fois.'] };
   // un doublon rangé d'un lot (lib/spend-lots.js) : la carte qui reste répond pour les deux
   const asideOf = (r) => (r.why === 'twice' ? [r.twin ? `Même achat que « ${r.twin} », dans Tricount` : 'Même achat qu\'une autre carte', r.twin ? 'Une seule carte suffit : réponds sur la carte de Tricount. Cortex regardera ensuite cette ligne de nouveau.' : 'Une seule carte suffit pour les deux.'] : ASIDE[r.why]);
   // ---------- une ligne ----------
@@ -62,7 +62,7 @@
     if (card?.decide === 'mirror') return { text: 'Même montant rendu le même jour : annulé ?' };
     if (card?.decide === 'inside') return { text: 'Virement entre tes comptes ?' };
     const h = card?.hint;
-    const more = h?.kind === 'tricount' && !r.income ? `dans « ${h.name} »${h.sure ? '' : ' ?'}` : h && h.kind && h.kind !== 'group' ? `rendu par ${h.refund.name}${h.sure ? '' : ' ?'}` : h ? `pour « ${h.name} »${r.income ? ' ?' : ''}` : card?.suggest ? `partagé${card.suggest.with ? ` avec ${card.suggest.with}` : ''} ?` : '';
+    const more = h?.out ? `tu rembourses ${h.out.name}${h.sure ? '' : ' ?'}` : h?.kind === 'tricount' && !r.income ? `dans « ${h.name} »${h.sure ? '' : ' ?'}` : h && h.kind && h.kind !== 'group' ? `rendu par ${h.refund.name}${h.sure ? '' : ' ?'}` : h ? `pour « ${h.name} »${r.income ? ' ?' : ''}` : card?.suggest ? `partagé${card.suggest.with ? ` avec ${card.suggest.with}` : ''} ?` : '';
     return { text: [cat + (card?.decide === 'category' ? ' ?' : ''), more].filter(Boolean).join(', ') };
   }
   /** Le bouton d'une ligne : { label, open } ; open : il montre la carte au lieu d'envoyer */
@@ -71,7 +71,7 @@
     if (r.state === 'likely') return { label: 'Comparer', open: true };
     if (r.state === 'unsure') return { label: 'Réessayer', open: true };
     if (card.decide === 'mirror') return r.income && r.mirror.state === 'new' ? null : { label: 'Regarder', open: true }; // demandé une fois, sur le paiement
-    if (card.decide === 'inside') return { label: 'Regarder', open: true };
+    if (card.decide === 'inside' || card.hint?.out?.advice === 'counted') return { label: 'Regarder', open: true };
     return { label: `${r.income ? 'Noter' : 'Ajouter'}${card.decide ? '…' : ''}`, open: Boolean(card.decide), plus: true };
   }
   // la catégorie se change sur la ligne quand c'est la seule chose qu'elle dit

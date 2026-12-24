@@ -60,6 +60,8 @@
     const no = income ? 'Non, une vraie rentrée' : hint?.part != null ? 'Non, l\'ajouter en entier' : 'Non, l\'ajouter';
     if (decide === 'inside') return { ask: 'C\'est un virement entre tes comptes ?', yes: 'Oui, entre mes comptes', no, act: 'inside', main: Boolean(income || saves) && !hint };
     if (decide === 'part' && hint?.refund?.skip) return { ask: `C'est le remboursement de ${hint.refund.name} ?`, yes: hint.refund.to ? 'Oui, un remboursement' : 'Oui, ne pas la noter', no: hint.refund.to ? 'Non, un revenu' : 'Non, la noter', act: 'refund', main: hint.sure !== false };
+    // un remboursement noté dans un Tricount (`out` de lib/groups.js) : go = « Ajouter » est la réponse proposée
+    if (decide === 'part' && hint?.out) { const { advice } = hint.out; return { ask: 'Ajouter ce remboursement ?', yes: advice === 'counted' ? 'Déjà compté, ne pas ajouter' : 'Ne pas l\'ajouter', no: advice === 'counted' ? 'Ajouter quand même' : 'Ajouter', act: 'settled', main: advice === 'counted', go: advice === 'add' }; }
     if (decide !== 'mirror' || !m) return null;
     return { ask: 'Cet achat a été annulé ?', yes: m.state === 'new' ? 'Oui, ignorer les deux' : 'Oui, l\'ignorer', no: income ? 'Non, la noter' : no, act: 'both' };
   }
@@ -153,7 +155,7 @@
 
   // ---------- sa part : proposée avec sa raison, un bouton à elle en bas de la carte ----------
   /** → null ou { part, with } */
-  const partOf = ({ hint: h, suggest: s, income, sharedWith }) => (income ? null : h && h.part != null ? { part: h.part, with: h.name.slice(0, 60) } : s ? { part: s.part, with: s.with || sharedWith || '' } : null);
+  const partOf = ({ hint: h, suggest: s, income, sharedWith }) => (income || h?.out ? null : h && h.part != null ? { part: h.part, with: h.name.slice(0, 60) } : s ? { part: s.part, with: s.with || sharedWith || '' } : null);
   const sums = (list) => `<dl class="bk-sums">${list.filter(([, v]) => v != null).map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(euro(v))}</dd></div>`).join('')}</dl>`;
   function hintTitle(card) {
     const { hint: h, income } = card;
@@ -163,10 +165,15 @@
     if (h.kind !== 'tricount') return `Pour le groupe « ${esc(h.name)} »${income ? q : ''}`;
     return h.sure || !h.line ? `Dans le Tricount « ${esc(h.name)} »${h.sure ? '' : q}` : `C'est « ${esc(h.line)} » du Tricount « ${esc(h.name)} » ?`;
   }
+  const glue = (t) => esc(t).replace(/« /g, '«&nbsp;').replace(/ »/g, '&nbsp;»'); // un guillemet ne reste pas seul en bout de ligne
   function partHtml(card) {
     const { hint: h, suggest: s, income } = card;
     let html = '';
-    if (h) {
+    if (h?.out && !h.rival) {
+      return `<div class="bk-part"><b>${glue(h.out.text)}</b><small>${glue(h.why)}</small>${h.sure ? '' : `<div class="bk-acts"><button type="button" class="c-b bk-who" data-bk-who>Oui, c'est bien ${esc(h.out.name)}</button></div>`}</div>`;
+    }
+    if (h?.out) html = `<div class="bk-part"><b>${hintTitle(card)}</b></div>`;
+    else if (h) {
       html = `<div class="bk-part"><b>${hintTitle(card)}</b>${h.why ? `<small>${esc(h.why)}</small>` : ''}${sums([[h.people ? `Total, à ${h.people}` : 'Total', h.total], ['Ta part', h.myShare], ['Déjà comptée', h.already || null]])}
         ${income ? '' : `<small>${h.myShare === 0 ? 'Rien n\'est pour toi : les autres te remboursent tout.' : h.part === 0 ? 'Ta part est déjà comptée : le reste, les autres te le remboursent.' : 'Les autres te remboursent le reste : il ne compte pas dans ton budget.'}</small>`}</div>`;
     } else if (s) html = `<div class="bk-part"><b>Partagée${s.with ? ` avec ${esc(s.with)}` : ''} ?</b><small>Tu partages d'habitude ce marchand.</small>${sums([['Ta part serait de', s.part]])}</div>`;
@@ -304,15 +311,26 @@
       } catch (err) { b.disabled = false; zone.insertAdjacentHTML('beforeend', `<div class="c-say bad" role="alert">${icon('warn')}<div class="c-grow">${esc(h.say(err))}</div></div>`); }
     });
     box.addEventListener('click', async (e) => {
-      const b = e.target.closest('[data-bk], [data-bk-no], [data-bk-find], [data-bk-back]');
+      const b = e.target.closest('[data-bk], [data-bk-no], [data-bk-find], [data-bk-back], [data-bk-who]');
       const form = b?.closest('.sp-card');
       if (!form || b.disabled) return;
-      const zone = form.querySelector('[data-bk-mail]');
       const key = form.dataset.sp;
+      const say = form.querySelector('[data-pile-say]');
+      const bad = (err) => {
+        say.setAttribute('role', 'alert');
+        say.innerHTML = `<div class="c-say bad">${icon('warn')}<div class="c-grow">${esc(h.say(err))}</div></div>`;
+        b.disabled = false;
+      };
+      if (b.hasAttribute('data-bk-who')) { // la même personne sous deux noms : la carte est redite ensuite
+        b.disabled = true;
+        say.replaceChildren();
+        try { await h.post('/api/bank-cards/who', { key }); h.reload(); } catch (err) { bad(err); }
+        return;
+      }
+      const zone = form.querySelector('[data-bk-mail]');
       const put = (html) => { zone.innerHTML = html; zone.tabIndex = -1; zone.focus(); };
       if (b.hasAttribute('data-bk-back')) { put(zone.was); return; }
       b.disabled = true;
-      const say = form.querySelector('[data-pile-say]');
       say.replaceChildren();
       try {
         if (b.hasAttribute('data-bk-find')) {
@@ -326,11 +344,7 @@
         const r = await h.post('/api/bank-cards/mail', { key, mail: b.dataset.bk ?? null, not: no == null ? [] : JSON.parse(no) });
         put(mailHtml(r.mail));
         h.reload();
-      } catch (err) {
-        say.setAttribute('role', 'alert');
-        say.innerHTML = `<div class="c-say bad">${icon('warn')}<div class="c-grow">${esc(h.say(err))}</div></div>`;
-        b.disabled = false;
-      }
+      } catch (err) { bad(err); }
     });
   }
 
