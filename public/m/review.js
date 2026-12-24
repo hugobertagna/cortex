@@ -151,17 +151,21 @@ $('#rlist').addEventListener('click', async (e) => {
 function listen() {
   window.CortexLive.connect({ // public/live.js : se rebranche tout seul
     message: onLive, signIn,
-    open: (again) => { if (again) readAgain(); },
+    open: (again) => { if (again) readAgain(); else readCards(); },
     lost: (yes) => { $('#live').textContent = yes ? 'Cortex se rebranche…' : ''; },
   });
+}
+// les cartes de la conversation, aussi au premier branchement : une question posée avant lui a pu en préparer une
+function readCards() {
+  const chat = state.chatId;
+  getJson('/api/actions?chat=' + encodeURIComponent(chat)).then((r) => { if (state.chatId === chat) { state.actions = r.actions || []; renderActions(); drawDirect(r); } }).catch(() => {});
 }
 // de nouveau branché : l'écran affiché relit ce qui a pu changer sans être dit ; les autres se relisent en s'ouvrant
 function readAgain() {
   for (const type of ['spending', 'groups', 'bank', 'tasks', 'mail-actions']) onLive({ type }); // les attentes se confondent
   if (state.view === 'mails') mailsChanged();
   pend.batch?.load();
-  const chat = state.chatId; // les cartes de la conversation
-  getJson('/api/actions?chat=' + encodeURIComponent(chat)).then((r) => { if (state.chatId === chat) { state.actions = r.actions || []; renderActions(); drawDirect(r); } }).catch(() => {});
+  readCards();
 }
 function onLive(ev) {
   if (ev.type === 'actions' && ev.chatId === state.chatId) { state.actions = ev.actions || []; renderActions(); drawDirect(ev); if (ev.sent) { sentLine(ev.sent); talk.tell(ev.sent); } }
