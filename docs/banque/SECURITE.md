@@ -155,7 +155,7 @@ un script de root, posé ailleurs, qui en appellerait un de `cortex`.
 Une version de la banque qui ne démarre pas, ou qui n'a pas pu être posée, laisse l'ancienne en place, et Santé le dit.
 
 Reste à ta charge : **ne lance plus en root un script de `/home/cortex/cortex`**, même si une notice l'écrit encore : prends le même
-dans `/opt/cortex-source/scripts/vm/`. `setup.sh`, `add-user.sh` et `narrator.sh` prennent alors leurs fichiers dans la copie de root.
+dans `/opt/cortex-source/scripts/vm/`. `setup.sh`, `add-user.sh`, `narrator.sh` et `ears.sh` prennent alors leurs fichiers dans la copie de root.
 `banque.sh` ne répare pas une VM déjà piratée avant lui.
 
 ## Combien de lectures par jour

@@ -301,7 +301,36 @@
     return d.toLocaleDateString('fr-FR', opts);
   }
 
-  const api = { parseLine, formatLine, setDone, setDue, parseQuick, findWhen, marks, findSubject, dueLabel, oneLine, ymd, addDays, fromYmd, plain, SUBJECTS: SUBJECTS.map((s) => s[0]) };
+  // ---------- cocher, à l'écran ----------
+  /**
+   * Cochée puis décochée avant la première réponse : la ligne de la note a déjà changé, et le second geste, envoyé avec
+   * l'ancienne, serait refusé (409). Les gestes d'une même tâche partent donc l'un après l'autre, avec la ligne à jour.
+   * send({ note, line, raw, done }) -> { raw }. ticker(t, done, rows : les tâches à l'écran, la même peut y être deux fois)
+   * -> { error, last : aucun geste ne suit }
+   */
+  function ticker(send) {
+    const going = new Map();
+    return async function tick(t, done, rows = []) {
+      const { note, line } = t;
+      const key = `${note}#${line}`;
+      const g = going.get(key) || { turn: Promise.resolve(), tasks: new Set(), left: 0 };
+      going.set(key, g);
+      g.left++;
+      for (const x of [t, ...rows]) if (x.note === note && x.line === line) g.tasks.add(x);
+      const mine = g.turn.then(async () => {
+        const { raw } = t;
+        const r = await send({ note, line, raw, done });
+        if (r?.raw) for (const x of g.tasks) if (x.raw === raw) x.raw = r.raw;
+      }).then(() => null, (e) => e);
+      g.turn = mine;
+      const error = await mine;
+      const last = --g.left === 0;
+      if (last) going.delete(key);
+      return { error, last };
+    };
+  }
+
+  const api = { ticker, parseLine, formatLine, setDone, setDue, parseQuick, findWhen, marks, findSubject, dueLabel, oneLine, ymd, addDays, fromYmd, plain, SUBJECTS: SUBJECTS.map((s) => s[0]) };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.CortexTasks = api;
 })(typeof self !== 'undefined' ? self : this);

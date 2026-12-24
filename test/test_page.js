@@ -201,15 +201,22 @@ const until = async (fn, what, ms = 5000) => {
     assert.deepStrictEqual([await page.textContent('#dashRingDone'), await page.textContent('#dashRingTotal')], ['0', '16'], '15 en retard et une pour aujourd\'hui');
     let release;
     const held = new Promise((r) => { release = r; });
-    await page.route('**/api/tasks/toggle', async (r) => { await held; return r.fallback(); });
+    const toggles = [];
+    await page.route('**/api/tasks/toggle', async (r) => { const out = await r.fetch(); toggles.push([r.request().postDataJSON().done, out.status()]); await held; return r.fulfill({ response: out }); });
+    await page.route('**/api/dashboard*', async (r) => { await held; return r.fallback(); });
     await page.click('#dashTasks .trow:has-text("Appeler mamie") .tcheck');
     await until(() => page.evaluate(() => document.querySelector('#dashRingDone').textContent === '1'), 'l\'anneau avance');
     const mamie = await page.evaluate(() => [...document.querySelectorAll('.trow')].filter((r) => r.textContent.includes('Appeler mamie')).map((r) => r.classList.contains('done') && r.querySelector('.tcheck').checked));
     assert.ok(mamie.length === 2 && mamie.every(Boolean), 'cochée partout (journée et liste) : ' + mamie);
-    const answered = page.waitForResponse((r) => r.url().includes('/api/tasks/toggle'));
+    // décochée puis recochée, l'une dans la journée, l'autre dans la liste, avant la première réponse : chaque geste compte
+    await until(() => toggles.length === 1, 'la première coche partie');
+    await page.click('#dashDay .trow:has-text("Appeler mamie") .tcheck');
+    await page.click('#dashTasks .trow:has-text("Appeler mamie") .tcheck');
     release();
-    await answered;
+    await until(() => toggles.length === 3, 'les trois gestes partis');
+    assert.deepStrictEqual(toggles, [[true, 200], [false, 200], [true, 200]], 'aucun geste refusé');
     await page.unroute('**/api/tasks/toggle');
+    await page.unroute('**/api/dashboard*');
     const tasksMd = () => fs.readFileSync(path.join(vaultDir, 'Tâches.md'), 'utf8');
     await until(() => tasksMd().includes('- [x] Appeler mamie'), 'la case écrite dans la note');
     await page.reload({ waitUntil: 'load' });

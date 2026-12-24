@@ -1,0 +1,1 @@
+- **« Combien j'ai payé chez… » marche même si le nom est mal entendu.** Quand aucune dépense ne porte le nom dicté, l'assistant cherche le seul marchand qui sonne pareil, et te dit lequel il a compris. S'il hésite entre deux, il ne choisit pas.
