@@ -198,7 +198,18 @@ const ops = () => [
     // ---- l'acompte, plus vieux que la banque : noté à la main, avec le mois seulement
     await press('Noter un paiement', 'summary');
     const pay = $('form[data-form="pay"]');
+    // une relecture déjà partie quand il commence à taper : sa réponse n'efface rien non plus
+    let free; const go = new Promise((r) => { free = r; });
+    let asked = 0;
+    await page.route('**/api/groups/one?*', async (r) => { asked++; const out = await r.fetch(); await go; await r.fulfill({ response: out }); });
+    await page.evaluate(() => window.groupsChanged({ type: 'groups' }));
+    for (let i = 0; i < 100 && !asked; i++) await page.waitForTimeout(30);
+    assert.strictEqual(asked, 1, 'la relecture est partie');
     await pay.locator('[name="amount"]').fill('600');
+    const answered = page.waitForResponse((r) => r.url().includes('/api/groups/one'));
+    free();
+    await answered;
+    await page.unroute('**/api/groups/one?*');
     // un changement venu d'ailleurs n'efface pas ce qui est tapé
     await page.evaluate(() => window.groupsChanged({ type: 'groups' }));
     await page.waitForTimeout(500);
