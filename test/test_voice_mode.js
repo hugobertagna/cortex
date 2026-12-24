@@ -2,7 +2,7 @@
 // silence, son bloqué par l'iPhone, voix du serveur absente ou muette, réseau perdu, Cortex interrompu en pleine
 // réponse, écran verrouillé et retour. À chaque fois, l'écran dit la vérité et un toucher suffit pour repartir.
 // Dans Chromium, avec un faux micro (un vrai flux audio réglé par l'essai) et un faux serveur vocal : aucun son joué.
-/* global window, document, AudioContext, HTMLMediaElement, Window, addEventListener, state, onLive */ // dans les page.evaluate
+/* global window, document, AudioContext, HTMLMediaElement, Window, addEventListener, state, talk, onLive */ // dans les page.evaluate
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -599,6 +599,20 @@ async function browser() {
       await t.ev(() => window.__t.hide(false));
       await t.apple(2);
       await t.chat(1);
+    }],
+    ['iPhone : un mail parti se dit, puis on réécoute ; jamais par-dessus ta phrase', { apple: ['Bonjour toi'] }, async (t) => {
+      await t.open();
+      await t.in('listen');
+      await t.ev(() => { window.__t.live.onspeechstart(); talk.tell('Mail envoyé à Paul.'); });
+      assert.deepStrictEqual(await t.ev(() => [window.__t.cuts, document.getElementById('voice').dataset.phase]), [0, 'listen'], 'tu parles : rien ne te coupe');
+      await t.apple(1);
+      await t.chat(1);
+      await t.ev(() => { window.__t.chats[0].push('Bonjour.'); window.__t.chats[0].end(); });
+      await t.until(() => window.__t.sessions >= 2 && window.__t.live, 'il réécoute');
+      await t.ev(() => talk.tell('Mail envoyé à Paul.'));
+      await t.until(() => window.__t.tts.includes('Mail envoyé à Paul.'), 'dit');
+      await t.apple(3);
+      await t.chat(2);
     }],
     ['iPhone : « Cortex » choisi, jamais Apple', { apple: ['Bonjour toi'] }, async (t) => {
       await t.open();

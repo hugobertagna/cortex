@@ -424,12 +424,13 @@
       const stop = () => { try { r.stop(); } catch { /* déjà arrêtée */ } later(() => end(false), LIMITS.REC_STOP_MS); };
       r.finish = () => { tapped = true; stop(); };
       const deaf = first ? later(() => { if (spare()) handOver('deaf'); }, LIMITS.REC_DEAF_MS) : 0;
-      r.onspeechstart = () => clearTimeout(deaf);
+      r.onspeechstart = () => { r.speech = true; clearTimeout(deaf); };
       const nobody = later(stop, LIMITS.NOBODY_MS);
       r.onresult = (e) => {
         if (!live(gen)) return;
         heard = Array.from(e.results).map((x) => x[0].transcript).join('');
         if (!heard.trim()) return;
+        r.speech = true;
         d.heard(heard);
         clearTimeout(deaf);
         clearTimeout(nobody);
@@ -527,7 +528,7 @@
     }
     // ce qui se finit tout seul (un mail parti) : dit, puis on réécoute ; jamais par-dessus ce qui est dit ou se cherche
     talk.tell = (text) => {
-      if (!st.open || !text || st.asking || st.phase === 'think' || st.cap?.speech || hidden()) return;
+      if (!st.open || !text || st.asking || st.phase === 'think' || st.cap?.speech || st.rec?.speech || hidden()) return;
       if (st.phase === 'speak') { out.say(text); return; }
       const again = st.phase === 'listen';
       turn();
