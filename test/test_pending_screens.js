@@ -51,7 +51,8 @@ const S = require(repo + '/lib/spending');
 // ---------- à l'écran ----------
 const day = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const at = (n, h) => { const d = new Date(); d.setDate(d.getDate() + n); d.setHours(h, 30, 0, 0); return d.toISOString(); };
-const base = { categories: [{ name: 'Loisirs', budget: 80 }, { name: 'Autre' }], events: [], spent: { [day(0).slice(0, 7)]: { Loisirs: 62.4 } } };
+// the cards are up to two days old: on the 1st and 2nd of a month, their budget is last month's
+const base = { categories: [{ name: 'Loisirs', budget: 80 }, { name: 'Autre' }], events: [], spent: Object.fromEntries([0, -1, -2].map((n) => [day(n).slice(0, 7), { Loisirs: 62.4 }])) };
 const card = (key, merchant, amount, n, o = {}) => ({ key, ref: key, mails: ['Mail/' + key], merchant, desc: merchant, amount, date: day(n), category: 'Loisirs', subject: 'Commande', note: '', maybe: [], ...o });
 const like = (id, amount) => ({ id, desc: 'Achat ' + id, amount, date: day(-1), category: 'Loisirs', myShare: null, why: ['même montant'] });
 const DATA = {
