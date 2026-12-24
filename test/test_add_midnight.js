@@ -1,7 +1,7 @@
 // La case d'ajout quand minuit passe pendant qu'une phrase attend dedans (public/add-box.js) : « demain » garde le jour
 // du moment où il a été écrit, et ce qui part est le jour que la puce montre. L'accueil, ＋ sur le PC, ＋ sur le téléphone,
 // dans Chromium, l'horloge de la page avancée. Données inventées. Sauté sans Playwright.
-/* global openAdd, addOpen */
+/* global document, openAdd, addOpen */
 'use strict';
 process.env.TZ = 'Europe/Paris';
 const fs = require('fs');
@@ -37,12 +37,19 @@ const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0
       p.setDefaultTimeout(8000);
       p.on('pageerror', (e) => errors.push(`${name} : ${e.message}`));
       await p.clock.install({ time: day(0, 23, 57) });
+      // a slow answer, as on a busy machine: ＋ closes only once it has arrived
+      await p.route('**/api/tasks', async (r) => { const a = await r.fetch(); await new Promise((x) => setTimeout(x, 400)); await r.fulfill({ response: a }); });
       await p.goto(srv.url + v.url);
       await p.waitForSelector(name === 'téléphone' ? '#plus' : '#dashInput');
       await p.clock.runFor(1500);
       const id = name.replace(/\W/g, '');
       const chip = () => p.locator(`${v.panel} [data-f=date]`).innerText();
-      const send = async (word) => { await p.click(`${v.panel} [data-go]`); for (let i = 0; i < 100 && !due(word); i++) { await p.clock.runFor(100); await new Promise((r) => setTimeout(r, 30)); } return due(word); };
+      // added when the page says so: its box emptied, and ＋ closed by itself (the file is written before the page has its answer)
+      const send = async (word) => {
+        await p.click(`${v.panel} [data-go]`);
+        await p.waitForFunction(([s, closes]) => { const b = document.querySelector(s); return !b.value && !b.readOnly && (!closes || !b.getClientRects().length); }, [v.box, v.box === '#addInput']);
+        return due(word);
+      };
       const short = (n) => day(n).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
 
       // typed at 23 h 57, sent at 0 h 03
