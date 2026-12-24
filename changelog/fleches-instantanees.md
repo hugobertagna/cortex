@@ -1,0 +1,1 @@
+- **Les flèches de « Les jours suivants » répondent tout de suite.** Sur Aujourd'hui, les six jours d'avant et d'après sont lus d'avance : un clic les montre aussitôt, même si le serveur est lent. Des jours pas encore lus montrent leurs dates et tes tâches, et se remplissent seuls. Un rendez-vous qui finit à minuit n'apparaît plus le lendemain.
