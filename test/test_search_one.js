@@ -185,8 +185,8 @@ const until = async (fn, what, ms = 8000) => { for (const t = Date.now() + ms; D
     await page.keyboard.press('Enter');
     assert.ok(await shown('#switcher'), 'attend la réponse');
     free();
+    await until(async () => !(await shown('#switcher')), 'la recherche refermée'); // ce mail est déjà ouvert depuis le début : lui seul ne dit rien
     await until(() => page.evaluate((id) => state.current?.id === id, exact), 'le mail « test » ouvert');
-    assert.strictEqual(await shown('#switcher'), false);
     await page.unroute('**/api/search?*');
 
     // ---- Ctrl+Entrée : à côté ; un dossier ; une tâche ----
