@@ -129,7 +129,8 @@ async function route() {
     let r = await ask('caloud01', 'Ajoute repas chez les Martin demain à 19 h 30', [[act('Repas chez les Martin', 1, 19, 30), act('Goûter chez les Morel', 3, 12)],
       'C\'est ajouté. Pour le deuxième, j\'ai compris « goûter chez les Morel » et je l\'ai mis à midi. Il attend ton accord.']);
     assert.strictEqual(count1(/Martin/), 1);
-    assert.match(r.said, /^C'est noté, demain à 19 h 30\. À valider : ajouter « Goûter chez les Morel », [^.]*\. Je valide \?$/);
+    assert.match(r.said, /^C'est noté, demain à 19 h 30\. Goûter chez les Morel, \S+ midi\. Je valide \?$/);
+    assert.match(r.text, /À valider : ajouter « Goûter chez les Morel », .* à 12 h\. Je valide \?$/, 'à l\'écran, la carte entière');
     assert.ok(count(r.said) <= 25, r.said);
     assert.match(r.text, /C'est dans ton agenda : Repas chez les Martin, .*iCloud/, 'à l\'écran, la ligne entière');
     assert.ok(r.evs.every((e) => !('own' in e)));
@@ -143,7 +144,7 @@ async function route() {
     await srv.accounts.sync('ic');
     const gone = [...srv.vault.items.values()].find((i) => i.kind === 'event' && /Morel/.test(i.title));
     r = await ask('caloud06', 'Supprime le goûter chez les Morel', [[{ name: 'prepare_action', input: { type: 'event_delete', event: gone.id } }], 'C\'est supprimé.']);
-    assert.match(r.said, /^À valider : supprimer .*Morel.*12 h.*Je valide \?$/);
+    assert.match(r.said, /^Supprimer « Goûter chez les Morel », .*12 h\. Je valide \?$/, 'ce qui part, en entier');
     r = await ask('caloud06', 'Je valide', []);
     assert.match(r.said, /^Supprimé : Goûter chez les Morel, .*12 h/);
     // « envoie-le » : à qui il part et son objet, dits par Cortex, même si le modèle se trompe ou n'en dit rien
@@ -170,4 +171,22 @@ async function route() {
   } finally { await close(); }
 }
 
-(async () => { heard(); lines(); await route(); console.log('aloud: OK'); })().catch((e) => { console.error(e); process.exitCode = 1; });
+// ---------- a card, as it is asked about ----------
+function cards() {
+  const { heardOf } = require(repo + '/lib/assent');
+  const now = new Date(2026, 11, 24, 12); const at = (d, h, m = 0) => new Date(2026, 11, d, h, m).toISOString();
+  const is = (a, want) => assert.strictEqual(heardOf(a, now), want);
+  is({ type: 'event', title: 'Repas chez Zoé', start: at(25, 12) }, 'Repas chez Zoé, demain midi');
+  is({ type: 'event', title: 'Repas', place: 'Voiron', start: at(24, 19, 30) }, 'Repas, ce soir à 19 h 30, Voiron');
+  is({ type: 'event', title: 'Dentiste', start: at(28, 15), notes: 'x' }, 'Dentiste, lundi à 15 h, avec des notes');
+  is({ type: 'event_update', current: { title: 'Dentiste', start: at(25, 14) }, start: at(28, 15) }, 'Modifier Dentiste, demain à 14 h : lundi à 15 h');
+  is({ type: 'event_update', current: { title: 'Dentiste', start: at(25, 14), recurring: true }, title: 'Dentiste de Zoé' }, 'Modifier Dentiste, demain à 14 h, cette fois seulement : titre Dentiste de Zoé');
+  is({ type: 'task', text: 'Acheter du pain', due: '2026-12-25' }, 'Tâche Acheter du pain, pour demain');
+  // what touches someone else or cannot be taken back: its own words, whole
+  const { lineOf } = require(repo + '/lib/assent');
+  for (const a of [{ type: 'mail', subject: 'Samedi', to: 'paul@exemple.fr' }, { type: 'event_delete', current: { title: 'Dentiste', start: at(25, 14) } }, { type: 'mail_tidy', op: 'trash', items: [1, 2] }]) {
+    assert.strictEqual(heardOf(a, now).toLowerCase(), lineOf(a, now).toLowerCase());
+  }
+}
+
+(async () => { heard(); lines(); cards(); await route(); console.log('aloud: OK'); })().catch((e) => { console.error(e); process.exitCode = 1; });
