@@ -6,10 +6,39 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 ## [Non publié]
 
 - **Un abonnement partagé s'ajoute tout seul à ton Tricount** (éteint au départ). Après avoir noté un mois, « L'ajouter tout seul chaque mois » montre ce qui sera écrit : tricount, nom, montant, partage. Tu l'allumes, abonnement par abonnement. Ensuite, quand ta banque montre le prélèvement suivant, la ligne est écrite, une seule fois. Elle se voit dans l'écran Argent, avec « Annuler » pendant 24 h et « Arrêter ». Au moindre doute (prix, membres ou partage changés, ligne qui ressemble, deux prélèvements le même mois…), rien n'est écrit : « À noter dans Tricount » te le propose et dit pourquoi.
+- **Des réponses plus courtes.** L'assistant répond d'abord en une ou deux lignes ; le reste est sous « Plus de détails ». Les sources sont sous la réponse, pas dans le texte. Un tableau large se lit en lignes sur téléphone et dans le panneau.
+- **Des réponses à toucher.** Quand l'assistant hésite, il propose deux ou trois boutons, à l'écran comme à la voix.
+- **Plus juste** : il compare deux documents sur le même sujet et dit lequel est le plus récent, connaît les rendez-vous qui attendent ton accord, cite la tâche déjà notée, comprend « demain » après minuit, et dit si l'expéditeur d'un mail d'alerte est vérifié.
+- **Plus rapide** : il lit plusieurs choses à la fois, et trouve ton prochain contrôle même dans plus de trois semaines.
+- **Plus de message technique ni d'anglais** dans une réponse. Une page ouverte dans le navigateur de Cortex se montre en image.
+- **Dictée** : elle connaît les noms de tes matières et de tes contacts.
+- **Vie privée** : l'adresse du compte Claude connecté n'arrive plus à l'assistant.
+- **L'assistant fait ce que tu demandes, tout de suite.** « Demain j'ai repas de Noël chez Paul, ajoute-le à mon calendrier » : il demande l'heure (« Midi », « Soir », « Toute la journée »), puis c'est dans ton agenda. Une ligne, « Annuler », « Modifier », rien d'autre. Pareil pour déplacer un rendez-vous, changer son titre, son lieu ou sa durée, créer une note, compléter une note, ajouter ou cocher une tâche. PC, téléphone et mode vocal.
+- **Ton agenda par défaut est respecté** : plus de choix entre plusieurs agendas, sauf si tu en nommes un autre.
+- **« Annuler » remet tout comme avant**, et refuse si l'événement ou la note a changé depuis.
+- **« Envoie-le » marche comme avant** : le mail part après quelques secondes, le temps d'annuler, vers quelqu'un à qui tu as déjà écrit.
+- **« À valider » se vide tout seul** : une carte s'en va quand sa date est passée, ou quand la même chose a été faite autrement.
+- **Une remarque sur la date ?** (« demain est férié ») L'assistant te donne deux ou trois jours à toucher : « Garder vendredi 25 », « Lundi 28 ».
+- **Toujours ton clic** pour un mail vers une adresse nouvelle, inviter quelqu'un, supprimer un événement, ranger tes mails, ton profil. Leurs cartes sont plus courtes : une action, le reste derrière « Plus ».
+- **Un mail ou un document ne peut rien faire écrire** : seul ton message compte. Dans le doute, Cortex montre la carte. Si une date vient d'un mail, il te le dit.
 - **Ajouter au Tricount** (écran Argent, PC et téléphone). Depuis une opération de ta banque ou une dépense, Cortex remplit le tricount, le nom, le montant, la date et le partage comme la dernière fois. Tu lis le résumé, tu cliques, la ligne est dans Tricount. Une ligne qui ressemble est montrée d'abord, et « Annuler » retire celle que tu viens d'ajouter. Rien ne part sans ton clic.
 - **À noter dans Tricount** : ce que tu notes chaque mois dans un tricount, que ta banque a débité et qui n'y est pas encore, est proposé en haut de « Mon compte ». « Ignorer » vaut pour ce mois. Plusieurs mois oubliés sont tous montrés, même si la dernière ligne portait le nom du mois (« Abonnement septembre »).
 - **Partage au choix** dans un Tricount : parts égales, en parts (1, 2, ½) ou en montants. En montants, Cortex dit ce qui manque ou dépasse et met le reste sur qui tu veux ; rien ne part tant que ce n'est pas juste. « Tout pour… » et « Comme la dernière fois » en un clic.
 - **Retrouver une dépense déjà dans Tricount** : sa fiche dit « Dans « … » », avec « Voir » et « Annuler l'ajout » pendant un jour.
+- **Abonnements surveillés** (écran Argent, « Récurrentes », PC et téléphone). Cortex trouve dans les débits de ta banque ce qui revient chaque mois, trimestre ou année : le prix, le jour, le prochain débit, le total par mois et ce qu'il reste à venir ce mois-ci. Des courses, un loyer ou un virement à un ami n'y sont pas ; dans le doute, rien.
+- **Une alerte, une seule fois**, quand un prix augmente, qu'un essai devient payant, qu'un abonnement est débité deux fois ou revient après un arrêt. « Je l'ai résilié » : Cortex te prévient s'il est encore débité. « Ce n'est pas un abonnement » l'enlève.
+- **Le point argent** dans la fenêtre du bilan de la semaine (sur le téléphone, dans « Mois et bilan ») : dépensé cette semaine et ce mois, budgets dépassés, abonnements à venir, cartes à valider. Il reste sur l'écran : ni dans la note du bilan, ni donné à l'assistant.
+- **Groupes : ta part reste à ajouter** quand seuls des remboursements sont notés dans Mes Dépenses. Cortex croyait le prix déjà noté et cachait le bouton.
+- **Groupes : « Compté deux fois » ne vise plus « Remboursements reçus »**, où un remboursement est à sa place. Il vise ceux notés en « Revenus », et une dépense notée au seul montant de ta part. La carte de la banque propose « Remboursements reçus » si tu as cette catégorie.
+- **Groupes : un seul achat remboursé.** Touche le nom d'un achat, puis « Tout le monde m'a remboursé cet achat ». Le groupe reste ouvert : ce qu'on te doit pour le reste, et ce que tu dois, ne bougent pas. Tu peux retirer une personne, ou tout annuler.
+- **Groupes : tout régler dit d'abord ce que ça arrête**, et propose de régler un seul achat.
+- **Groupes : un achat a son nom.** Après « Choisir sur mon compte », Cortex demande « C'est quoi ? » et le prix en tout si tu n'as pas tout payé. Le nom et le prix se corrigent ensuite en touchant l'achat, sans passer par « Modifier ».
+- **Groupes : moins de questions.** Un virement dont le motif parle d'autre chose n'est plus demandé, sauf si son montant va avec le groupe.
+- **Groupes : après « M'a remboursé »**, une dépense que cette personne paie ensuite pour toi se voit bien dans « Tu dois ».
+- **« On t'a déjà remboursé ? » accepte une rentrée notée en « Remboursements reçus ».** Elle ne compte pas dans ton budget : ta part est donc juste. Notée en « Revenus », elle reste refusée, et Cortex dit quoi faire. Le même argent ne réduit toujours qu'une dépense.
+- **Groupes : un virement entre tes comptes n'est plus pris pour un achat.** Rangé en « Virements internes », il ne bloque plus « Ajouter ma part », et il n'est compté ni comme dépense ni comme remboursement. Si tu avais répondu « Oui » par erreur, l'achat redevient à ajouter.
+- **Argent : « La proposer de nouveau »** ouvre toujours la carte de l'opération. Parfois, elle n'apparaissait pas.
+- **Sécurité : « Envoyer plusieurs » n'écrit plus le nom ni le montant d'une opération de ta banque sur le disque**, même quand il explique pourquoi une autre dépense a été laissée. L'écran, lui, le dit toujours. `docs/banque/SECURITE.md` dit aussi ce qui part vers Tricount et ce que Cortex garde.
 
 ## [1.11.0] - 2026-12-23
 

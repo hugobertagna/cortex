@@ -37,6 +37,7 @@ async function hearBack(audio, { at, who }) { // at : son âge ne repart pas de 
   if (spoken?.audio === audio) spoken = null;
   if (text) putBack('chat', text); else toast('Ta dernière phrase dite est à redire.', 5000);
 }
+let touched = ''; // la réponse proposée qu'on vient de toucher
 const talk = window.CortexTalk.voiceTalk({
   phase: (p, text, trouble) => {
     vEl.dataset.phase = p;
@@ -44,15 +45,17 @@ const talk = window.CortexTalk.voiceTalk({
     $('#vstate').textContent = text || PHASE[p];
     $('#vorb').setAttribute('aria-label', trouble ? 'Réessayer' : ORB[p]);
   },
-  heard: (text) => { $('#vyou').textContent = text; spoken = text ? { text } : null; },
+  heard: (text) => { if (text !== touched) touched = ''; $('#vyou').textContent = text; spoken = text ? { text } : null; },
   answer: (md) => { $('#vbot').innerHTML = answerHtml(md); $('#vbot').scrollTop = $('#vbot').scrollHeight; },
+  offer: (html) => { $('#vsay').innerHTML = html; $('#vsay').hidden = !html; },
   level: (n) => { $('#vorb').style.setProperty('--lvl', n.toFixed(2)); },
   waiting: (n) => { $('#vcardsText').textContent = n > 1 ? `${n} cartes attendent ta validation.` : 'Une carte attend ta validation.'; $('#vcards').hidden = !n; },
   cards: () => state.actions.filter((a) => !a.autoAt).length, // un mail qui part seul n'attend pas ton doigt
   hands: () => hands,
   busy: () => state.busy,
   abort: () => state.ctrl?.abort(),
-  ask: (text, { retry, onText, onStep }) => { spoken = null; return send(text, { retry, voice: { onText, onStep } }); },
+  // une réponse proposée puis touchée est écrite par l'assistant, pas dite par toi : elle prépare une carte, elle n'écrit rien seule
+  ask: (text, { retry, onText, onStep }) => { spoken = null; return send(text, { retry, said: text !== touched, voice: { onText, onStep } }); },
   transcribe: (audio, signal) => { spoken = { audio }; return hear(audio, signal); },
   explain: (e) => said(e).message,
 }, vout);
@@ -76,6 +79,7 @@ function closeVoice() {
   stick(true);
 }
 $('#vorb').addEventListener('click', talk.tap);
+$('#vsay').addEventListener('click', (e) => { const b = e.target.closest('[data-say]'); if (b) { touched = b.dataset.say; talk.say(touched); } });
 $('#vclose').addEventListener('click', closeVoice);
 $('#vbot').addEventListener('click', (e) => { if (e.target.closest('a.wl')) { closeVoice(); linkTap(e); } });
 $('#vhands').addEventListener('click', () => vHands(!hands));

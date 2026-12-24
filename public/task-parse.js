@@ -301,7 +301,7 @@
     return d.toLocaleDateString('fr-FR', opts);
   }
 
-  const api = { parseLine, formatLine, setDone, setDue, parseQuick, marks, findSubject, dueLabel, oneLine, ymd, addDays, fromYmd, plain, SUBJECTS: SUBJECTS.map((s) => s[0]) };
+  const api = { parseLine, formatLine, setDone, setDue, parseQuick, findWhen, marks, findSubject, dueLabel, oneLine, ymd, addDays, fromYmd, plain, SUBJECTS: SUBJECTS.map((s) => s[0]) };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.CortexTasks = api;
 })(typeof self !== 'undefined' ? self : this);

@@ -4,6 +4,7 @@
 #   GET  /health      → {"ok": true, "model": "small"}
 #   POST /transcribe  → le son enregistré par le téléphone (webm/opus, mp4/aac, ogg, wav), réponse {"text": "..."}
 # Rien ne part sur internet : le modèle est téléchargé une fois à l'installation.
+import base64
 import json
 import os
 import re
@@ -20,6 +21,8 @@ MAX = 10 * 1024 * 1024
 # ce que Whisper « entend » parfois dans un silence ou un bruit (sous-titres de vidéos de son apprentissage)
 GHOST = re.compile(r"amara\.org|sous-titr|merci d'avoir regard|abonnez-vous|^\W*(?:merci|musique)\W*$", re.I)
 
+PROMPT = "Conversation en français avec Cortex, mon assistant."
+
 model = WhisperModel(MODEL, device='cpu', compute_type='int8', cpu_threads=os.cpu_count() or 2,
                      download_root=os.environ.get('CORTEX_STT_DIR') or None)
 lock = threading.Lock()  # un seul calcul à la fois : deux processeurs, mieux vaut finir vite l'un puis l'autre
@@ -32,12 +35,21 @@ def decode(data):
     return np.frombuffer(out, np.int16).astype(np.float32) / 32768.0
 
 
-def transcribe(data):
+def known(header):
+    # les noms que Cortex connaît (lib/stt.js) : du texte court, sur une ligne
+    try:
+        text = base64.b64decode(header or '', validate=True).decode('utf8')
+    except ValueError:
+        return ''
+    return re.sub(r'\s+', ' ', text).strip()[:600]
+
+
+def transcribe(data, words=''):
     audio = decode(data)
     with lock:
         segments, info = model.transcribe(audio, language='fr', beam_size=1, vad_filter=True,
                                           condition_on_previous_text=False,
-                                          initial_prompt="Conversation en français avec Cortex, mon assistant.")
+                                          initial_prompt=PROMPT + (f" On y parle de : {words}." if words else ''))
         parts = [s.text.strip() for s in segments if s.no_speech_prob < 0.7]
     text = ' '.join(p for p in parts if p and not GHOST.search(p)).strip()
     return text, info.duration
@@ -65,7 +77,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(413, {'error': 'son vide ou trop long'})
         data = self.rfile.read(n)
         try:
-            text, duration = transcribe(data)
+            text, duration = transcribe(data, known(self.headers.get('X-Cortex-Words')))
         except Exception as e:  # un son illisible
             return self.reply(400, {'error': f'son illisible : {e}'[:200]})
         return self.reply(200, {'text': text, 'duration': round(duration, 2)})

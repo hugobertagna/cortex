@@ -129,7 +129,8 @@ const update = (id, title) => ({ id, type: 'event_update', current: { title, sta
     await p.waitForSelector('.ai-did');
     assert.ok(!await seen(p, '.ai-doing'));
     assert.strictEqual(await text(p, '.ai-did summary'), '2 étapes');
-    assert.match(await text(p, '.ai-step.err'), /Lit un PDF : Fichier absent/);
+    assert.ok(!await p.isVisible('.ai-step.err'), 'une étape en échec ne s\'étale pas sous la question');
+    assert.match(await p.textContent('.ai-did .ai-step.err'), /Lit un PDF : Fichier absent/, 'elle est dans les étapes, à déplier');
     assert.strictEqual(await p.getAttribute('#aiSend', 'aria-label'), 'Envoyer');
     // l'étape et la source s'ouvrent au clavier
     await p.focus('.ai-did summary');
@@ -147,6 +148,23 @@ const update = (id, title) => ({ id, type: 'event_update', current: { title, sta
     assert.strictEqual(await p.getAttribute('#aiClip', 'aria-pressed'), 'false');
     await p.click('#aiClip');
     assert.strictEqual(await p.locator('#aiCtx [data-drop="note"]').count(), 1);
+
+    // ---------- l'essentiel d'abord : le reste plié, des réponses à cliquer, la capture en image, un tableau large en lignes ----------
+    await ask(p, 'Je suis libre quand ?');
+    await p.evaluate(() => { window.push({ type: 'text', delta: 'Deux jours possibles.\n\n### Plus de détails\n| Jour | Heure | Lieu | Prix |\n|---|---|---|---|\n| Vendredi | 15 h | Salon | 24 € |\n\nSources : [[Cours/Suites]]\nChoix : Vendredi 25 | Samedi 26' }, { type: 'shot', id: 'a'.repeat(24) }); window.finish(); });
+    await p.waitForSelector('.ans-acts button');
+    assert.deepStrictEqual(await p.locator('.ans-acts button').allInnerTexts(), ['Vendredi 25', 'Samedi 26']);
+    assert.strictEqual((await text(p, '.ai-msg.bot:last-child .ai-body')).trim().replace(/\s+/g, ' '), 'Deux jours possibles. Plus de détails', 'le reste est plié, la ligne des sources ne s\'écrit pas');
+    await p.click('.ai-msg.bot:last-child .ans-more summary');
+    assert.strictEqual(await p.evaluate(() => getComputedStyle(document.querySelector('.ans-wide td')).display), 'flex', 'un tableau large tient dans le panneau');
+    assert.ok(await p.evaluate(() => { const l = document.querySelector('.ai-flow'); return l.scrollWidth <= l.clientWidth; }));
+    assert.match(await p.getAttribute('.ans-shot img', 'src'), /^\/api\/ai\/shot\?chat=[\w-]+&id=a{24}$/);
+    await p.click('.ans-acts button >> nth=1');
+    await p.waitForSelector('.ai-doing');
+    assert.strictEqual((await asked(p)).at(-1).text, 'Samedi 26', 'le bouton envoie ce qu\'il écrit');
+    assert.strictEqual(await p.locator('.ans-acts').count(), 0, 'les réponses de la question d\'avant s\'en vont');
+    await p.evaluate(() => { window.push({ type: 'text', delta: 'Noté.' }); window.finish(); });
+    await p.waitForFunction(() => !document.querySelector('.ai-doing'));
 
     // ---------- arrêté, coupé : le début reste ; Réessayer refait la même question, sauf si quelque chose a été écrit ----------
     await ask(p, 'Et ensuite ?');
@@ -180,7 +198,8 @@ const update = (id, title) => ({ id, type: 'event_update', current: { title, sta
     assert.match(await text(p, '#aiActions'), /1 sur 4/);
     assert.ok(!await seen(p, '#aiAll'), 'une seule modification : pas de « Tout modifier »');
     assert.ok(await p.isDisabled('#aiActions [data-main]'), 'adresse jamais écrite : à cocher d\'abord');
-    assert.ok(!await seen(p, '#aiActions [data-pv="copy"]'), 'Copier attend « Modifier » (panneau étroit)');
+    assert.ok(!await seen(p, '#aiActions [data-pv="copy"]'), 'Copier est derrière « Plus »');
+    await p.click('#aiActions [data-pv="more"]');
     await p.click('#aiActions [data-pv="edit"]');
     assert.ok(await seen(p, '#aiActions [data-pv="copy"]') && await seen(p, '#aiActions .pv-edit'));
     await p.click('#aiActions .c-ck');
@@ -223,7 +242,7 @@ const update = (id, title) => ({ id, type: 'event_update', current: { title, sta
     assert.ok(!await seen(p, '#aiCompose'));
     await p.click('#aiChatsList [data-open]');
     await p.waitForFunction(() => aiState.chatId === 'kvieux' && document.querySelector('.ai-did'));
-    assert.match(await text(p, '#aiLog'), /Les suites \?[\s\S]*1 étape[\s\S]*Lit un PDF : Fichier absent[\s\S]*Une suite avance\.[\s\S]*Suites/);
+    assert.match(await text(p, '#aiLog'), /Les suites \?[\s\S]*1 étape[\s\S]*Une suite avance\.[\s\S]*Suites/);
     await p.click('#aiConvs');
     await p.waitForSelector('#aiChatsList [data-del]');
     await p.click('#aiChatsList [data-del]');

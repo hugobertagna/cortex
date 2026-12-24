@@ -26,6 +26,7 @@
   const KIND = {
     mail: ['mail', 'mail', 'Mail'], mail_tidy: ['mail', 'archive', 'Rangement de ta boîte'], event: ['agenda', 'cal', 'Rendez-vous'],
     event_update: ['agenda', 'cal', 'Rendez-vous à modifier'], event_delete: ['agenda', 'cal', 'Rendez-vous à supprimer'], note: ['note', 'note', 'Note'],
+    note_add: ['note', 'note', 'Ajout à une note'], task: ['agenda', 'check', 'Tâche'],
   };
   const WEB = { web_booking: ['web', 'globe', 'Réservation'], site_login: ['web', 'lock', 'Connexion'] };
   // chat : les cartes d'une conversation, dans son ordre, un mail qui part tout seul d'abord
@@ -49,9 +50,10 @@
   const head = (title, sub, more = '') => `<div class="pv-head"><div class="c-grow"><b class="pv-name">${esc(title)}</b><div class="pv-sub">${sub}</div></div>${more}</div>`;
   const field = (label, name, value, attrs = '') => `<label class="c-fld">${label}<input class="c-in" name="${name}" value="${esc(value ?? '')}" ${attrs}></label>`;
   const EDIT = '<button type="button" class="c-b" data-pv="edit" aria-expanded="false">Modifier</button>';
+  const COPY = '<button type="button" class="c-b" data-pv="copy">Copier</button>';
   const main = (text, cls = 'main', attrs = '') => `<button type="button" class="c-b ${cls}" data-main ${attrs}>${text}</button>`;
-  // en bas : Ignorer à gauche, les gestes à droite, le principal en dernier
-  const foot = (rest, skip = 'Ignorer') => `<div data-pile-say></div><div class="pv-acts"><button type="button" class="c-b text" data-skip>${skip}</button><span class="c-grow"></span>${rest}</div>`;
+  // en bas : Ignorer à gauche, le geste principal à droite ; tout le reste derrière « Plus » (more)
+  const foot = (rest, skip = 'Ignorer', more = '') => `<div data-pile-say></div>${more ? `<div class="pv-more" hidden>${more}</div>` : ''}<div class="pv-acts"><button type="button" class="c-b text" data-skip>${skip}</button><span class="c-grow"></span>${more ? '<button type="button" class="c-b text" data-pv="more" aria-expanded="false">Plus</button>' : ''}${rest}</div>`;
   const form = (it, inside) => `<form class="pv-card" data-pv-kind="${it.a ? it.a.type : it.c ? 'found' : 'profile'}" autocomplete="off">${inside}</form>`;
   const unknownBox = (list) => `<label class="c-say pv-known" data-unknown>${icon('warn')}<span class="c-grow"><b>Première fois que tu écris à ${esc(list.join(', '))}.</b> Vérifie l'adresse, puis coche.</span><input type="checkbox" class="c-ck" name="known" aria-label="Adresse vérifiée"></label>`;
 
@@ -65,14 +67,18 @@
       <div class="pv-edit" hidden>${field('À', 'to', a.to, 'inputmode="email"')}${a.cc ? field('Copie', 'cc', a.cc, 'inputmode="email"') : ''}${field('Objet', 'subject', a.subject)}
         <label class="c-fld">Texte<textarea class="c-in" name="body" rows="8">${esc(a.body)}</textarea></label></div>
       ${a.files?.length ? `<div class="c-facts">${a.files.map((f) => `<span class="c-fact fixed">${icon('clip')}<span>${esc(f.name)}, ${size(f.size)}</span></span>`).join('')}</div>` : ''}
-      ${foot(a.autoAt ? '<button type="button" class="c-b main" data-pv="hold">Annuler l\'envoi</button>' : `<button type="button" class="c-b text" data-pv="copy">Copier</button>${a.canSend ? `<button type="button" class="c-b" data-pile-act="draft">Brouillon</button>${EDIT}${main('Envoyer', 'main', unknown.length ? 'disabled' : '')}` : EDIT}`)}`;
+      ${a.autoAt ? foot('<button type="button" class="c-b main" data-pv="hold">Annuler l\'envoi</button>')
+    : foot(a.canSend ? main('Envoyer', 'main', unknown.length ? 'disabled' : '') : '<button type="button" class="c-b main" data-pv="copy">Copier</button>', 'Ignorer', `${EDIT}${a.canSend ? `<button type="button" class="c-b" data-pile-act="draft">Brouillon</button>${COPY}` : ''}`)}`;
   }
+  // la page de Google, préremplie : rien à voir avec un agenda branché, son nom le dit
+  const WEBCAL = (a, cls) => (a.google ? `<a class="${cls}" href="${esc(a.google)}" target="_blank" rel="noopener">Ouvrir Google Agenda sur le web</a>` : '');
+  const eventWhen = (a) => (a.allDay ? `${day(a.start, { weekday: 'long', day: 'numeric', month: 'long' })}${new Date(a.end) - new Date(a.start) > 90e6 ? ` au ${day(new Date(new Date(a.end) - 6e4), { weekday: 'long', day: 'numeric', month: 'long' })}` : ''}, toute la journée` : whenOf(a.start));
   function eventCard(a, chat) {
     const [first, ...others] = a.targets || [];
-    return `${head(a.title, esc(whenOf(a.start)), chat)}${a.place || a.notes ? `<p class="pv-text">${[a.place, a.notes].filter(Boolean).map(esc).join('<br>')}</p>` : ''}
+    const to = (t) => `data-acct="${esc(t.id)}" data-cal="${esc(t.calendarId || '')}"`;
+    return `${head(a.title, esc(eventWhen(a)), chat)}${a.place || a.notes ? `<p class="pv-text">${[a.place, a.notes].filter(Boolean).map(esc).join('<br>')}</p>` : ''}
       ${first ? '' : say('<b>Aucun agenda où écrire.</b> Ajoute-le par Google Agenda ou par le fichier .ics.')}
-      <div class="c-facts">${a.google ? `<a class="c-fact" href="${esc(a.google)}" target="_blank" rel="noopener">${icon('link')}<span>Google Agenda</span></a>` : ''}<button type="button" class="c-fact" data-pv="ics">${icon('cal')}<span>Fichier .ics</span></button></div>
-      ${foot(`${others.map((t) => `<button type="button" class="c-b" data-pile-act="cal" data-acct="${esc(t.id)}">Ajouter à ${esc(t.label)}</button>`).join('')}${first ? main(`Ajouter à ${esc(first.label)}`, 'main', `data-acct="${esc(first.id)}"`) : ''}`)}`;
+      ${foot(first ? main(`Ajouter à ${esc(first.label)}`, 'main', to(first)) : WEBCAL(a, 'c-b main'), 'Ignorer', `${others.map((t) => `<button type="button" class="c-b" data-pile-act="cal" ${to(t)}>Ajouter à ${esc(t.label)}</button>`).join('')}${first ? WEBCAL(a, 'c-b') : ''}<button type="button" class="c-b" data-pv="ics">Fichier .ics</button>`)}`;
   }
   // tout ce qui change, l'ancien et le nouveau
   function changes(a) {
@@ -96,7 +102,16 @@
       <div class="pv-edit" hidden>${field('Nom de la note', 'title', a.title)}${field('Dossier', 'folder', a.folder, 'placeholder="Vide : à la racine du dossier de notes"')}
         <label class="c-fld">Texte<textarea class="c-in" name="body" rows="9">${esc(a.body)}</textarea></label></div>
       ${a.renamed ? `<p class="pv-why">Une note porte déjà ce nom : celle-ci s'appellera « ${esc(a.target.split('/').pop())} », l'autre ne change pas.</p>` : ''}
-      ${foot(`<button type="button" class="c-b text" data-pv="copy">Copier</button>${EDIT}${main('Enregistrer')}`)}`;
+      ${foot(main('Enregistrer'), 'Ignorer', `${EDIT}${COPY}`)}`;
+  }
+  // un ajout à la fin d'une note, une tâche : ce que l'assistant n'a pas osé écrire sans ton oui (lib/direct.js)
+  function addCard(a, chat) {
+    return `${head(a.title, 'Ajouter à la fin de cette note', chat)}<div class="c-quote pv-note" data-view tabindex="0" aria-label="Texte à ajouter">${esc(a.body)}</div>
+      <div class="pv-edit" hidden><label class="c-fld">Texte<textarea class="c-in" name="body" rows="6">${esc(a.body)}</textarea></label></div>${foot(main('Ajouter'), 'Ignorer', `${EDIT}${COPY}`)}`;
+  }
+  function taskCard(a, chat) {
+    return `${head(a.text, `Tâche${a.due ? `, pour ${esc(day(a.due + 'T12:00:00', { weekday: 'long', day: 'numeric', month: 'long' }))}` : ''}`, chat)}
+      <div class="pv-edit" hidden>${field('Tâche', 'text', a.text)}${field('Pour quand', 'due', a.due, 'type="date"')}</div>${foot(main('Ajouter'), 'Ignorer', EDIT)}`;
   }
   function tidyCard(a, chat) {
     return `${head(`${TIDY[a.op]} : ${a.items.length} mail${a.items.length > 1 ? 's' : ''}`, 'Décoche ceux à laisser', chat)}
@@ -138,7 +153,7 @@
     if (it.c) return form(it, foundCard(it));
     if (it.s) return form(it, profileCard(it));
     const chat = opts.chat ? '<button type="button" class="c-b text" data-pv="chat">La conversation</button>' : '';
-    const make = { mail: mailCard, mail_tidy: tidyCard, event: eventCard, event_update: changeCard, event_delete: changeCard, note: noteCard, web_booking: bookingCard, site_login: loginCard }[it.a.type];
+    const make = { mail: mailCard, mail_tidy: tidyCard, event: eventCard, event_update: changeCard, event_delete: changeCard, note: noteCard, note_add: addCard, task: taskCard, web_booking: bookingCard, site_login: loginCard }[it.a.type];
     return form(it, make(it.a, chat));
   }
 
@@ -185,8 +200,8 @@
         throw e;
       }
     }
-    const event = async (it, acct) => {
-      await tell(() => h.post('/api/actions/event', { id: it.a.id, accountId: acct }));
+    const event = async (it, b) => {
+      await tell(() => h.post('/api/actions/event', { id: it.a.id, accountId: b.dataset.acct, calendarId: b.dataset.cal || undefined }));
       const line = { event: 'Ajouté', event_update: 'Modifié', event_delete: 'Supprimé' }[it.a.type];
       return done(it, `« ${it.label} » : ${{ event: 'dans ton agenda', event_update: 'modifié', event_delete: 'supprimé de ton agenda' }[it.a.type]}`, line);
     };
@@ -215,6 +230,11 @@
         const r = await tell(() => h.post('/api/actions/tidy', { id: a.id, only }));
         return done(it, `${TIDY[a.op]} : ${r.done} mail${r.done > 1 ? 's' : ''}`, 'Fait');
       }
+      if (a.type === 'note_add') {
+        const r = await tell(() => h.post('/api/actions/note', { id: a.id, body: val(el, 'body') }));
+        h.changed?.('note', r);
+        return done(it, `Ajouté à la note « ${a.title} »`, 'Ajouté');
+      }
       if (a.type === 'note') {
         const r = await tell(() => h.post('/api/actions/note', { id: a.id, title: val(el, 'title'), folder: val(el, 'folder'), body: val(el, 'body') }));
         h.changed?.('note', r);
@@ -225,7 +245,11 @@
         if (r.resume) h.resume?.(r.resume);
         return done(it, a.type === 'web_booking' ? 'Réservation validée' : `Connecté à ${a.site}`, 'Fait');
       }
-      return event(it, b.dataset.acct);
+      if (a.type === 'task') {
+        const r = await tell(() => h.post('/api/actions/task', { id: a.id, text: val(el, 'text'), due: val(el, 'due') }));
+        return done(it, `« ${r.text} » : dans tes tâches`, 'Ajoutée');
+      }
+      return event(it, b);
     }
     async function skip(it) {
       const [path, id] = it.c ? ['/api/mail-actions/dismiss', it.c.id] : it.s ? ['/api/profile/dismiss', it.s.id] : ['/api/actions/dismiss', it.a.id];
@@ -233,7 +257,7 @@
       return done(it, it.s?.remove ? 'Gardée dans ton profil' : `« ${it.label} » : ignoré`, it.s?.remove ? 'Gardée' : 'Ignoré');
     }
     const acts = {
-      cal: (it, { button }) => event(it, button.dataset.acct),
+      cal: (it, { button }) => event(it, button),
       draft: async (it, { el }) => {
         const r = await tell(() => h.post('/api/actions/draft', { id: it.a.id, to: val(el, 'to'), cc: val(el, 'cc'), subject: val(el, 'subject'), body: val(el, 'body') }));
         return done(it, `Brouillon enregistré dans « ${r.box} », il t'attend dans ta boîte mail`, 'Brouillon');
@@ -255,6 +279,13 @@
       const b = e.target.closest('[data-pv]');
       if (!b || !now) return;
       const el = b.closest('.pv-card');
+      if (b.dataset.pv === 'more') {
+        const on = b.getAttribute('aria-expanded') !== 'true';
+        b.setAttribute('aria-expanded', String(on)); b.textContent = on ? 'Moins' : 'Plus';
+        el.querySelector('.pv-more').hidden = !on;
+        if (on) el.querySelector('.pv-more').firstElementChild.focus();
+        return;
+      }
       if (b.dataset.pv === 'edit') {
         const on = b.getAttribute('aria-expanded') !== 'true';
         b.setAttribute('aria-expanded', String(on));
@@ -262,7 +293,7 @@
         el.querySelector('.pv-edit').hidden = !on;
         const view = el.querySelector('[data-view]');
         if (view) { view.hidden = on; view.textContent = val(el, 'body'); }
-        if (on) (el.querySelector(now.a?.type === 'mail' ? '[name="body"]' : '.pv-edit input')).focus();
+        if (on) (el.querySelector(now.a?.type === 'mail' || now.a?.type === 'note_add' ? '[name="body"]' : '.pv-edit input')).focus();
         return;
       }
       try {
@@ -273,7 +304,7 @@
           try { await h.post('/api/actions/cancel-send', { id: now.a.id }); note(el, 'Envoi annulé : le mail attend sur la carte.'); h.reload?.(); } catch (err) { b.disabled = false; throw err; }
           return;
         }
-        await navigator.clipboard.writeText(now.a.type === 'note' ? val(el, 'body') : `À : ${val(el, 'to')}\nObjet : ${val(el, 'subject')}\n\n${val(el, 'body')}`);
+        await navigator.clipboard.writeText(now.a.type !== 'mail' ? val(el, 'body') : `À : ${val(el, 'to')}\nObjet : ${val(el, 'subject')}\n\n${val(el, 'body')}`);
         note(el, 'Copié');
       } catch (err) { note(el, h.say(err)); }
     });

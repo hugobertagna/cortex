@@ -19,11 +19,12 @@
 .vcards { flex: none; display: flex; align-items: center; gap: 12px; margin-top: 14px; font-size: 15px; text-align: left; } .vcards[hidden] { display: none; }
 .vcards button, .vfoot button { min-height: 48px; padding: 0 18px; border: 0; border-radius: var(--r-card); background: color-mix(in srgb, var(--ink) 58%, var(--scrim)); color: var(--on-ink); font: inherit; font-size: 15.5px; font-weight: 600; cursor: pointer; }
 .vcards button, .vfoot button[aria-pressed="true"] { background: var(--on-ink); color: var(--ink); }
+.vsay { flex: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 14px; } .vsay[hidden] { display: none; } .vsay .ans-acts { justify-content: center; } .vsay .c-b { min-height: 48px; padding: 0 16px; border: 0; border-radius: var(--r-card); background: var(--on-ink); color: var(--ink); font-size: 15.5px; font-weight: 600; }
 .vfoot { flex: none; display: flex; gap: 8px; justify-content: center; padding: 14px 12px 20px; }
 @media (max-height: 640px) { .vyou { min-height: 48px; margin-top: 4px; } .vorb { width: 150px; height: 150px; margin: 14px 0 10px; } .vorb svg { width: 104px; height: 104px; } }
 /* couché : l'étoile à gauche, les mots à droite ; rien ne passe sous les boutons */
 @media (max-height: 480px) and (orientation: landscape) {
-  .vmid { display: grid; grid-template: "orb you" auto "orb state" auto "orb bot" minmax(0, 1fr) "orb cards" auto / 200px minmax(0, 1fr); column-gap: 24px; justify-items: start; text-align: left; }
+  .vmid { display: grid; grid-template: "orb you" auto "orb state" auto "orb bot" minmax(0, 1fr) "orb say" auto "orb cards" auto / 200px minmax(0, 1fr); column-gap: 24px; justify-items: start; text-align: left; }
   .vyou { grid-area: you; min-height: 0; max-width: none; max-height: 2.8em; margin: 0 0 8px; } .vorb { grid-area: orb; align-self: center; justify-self: center; margin: 0; } .vstate { grid-area: state; }
-  .vbot { grid-area: bot; align-self: stretch; max-width: none; margin-top: 8px; } .vcards { grid-area: cards; margin-top: 8px; } .vfoot { padding: 10px 12px; }
+  .vbot { grid-area: bot; align-self: stretch; max-width: none; margin-top: 8px; } .vcards { grid-area: cards; margin-top: 8px; } .vsay { grid-area: say; margin-top: 8px; justify-content: flex-start; } .vfoot { padding: 10px 12px; }
 }

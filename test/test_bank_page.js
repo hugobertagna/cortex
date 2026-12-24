@@ -312,6 +312,29 @@ function world() {
     await tour(false, 'dark');
     await tour(true, 'dark');
 
+    // « La proposer de nouveau » pendant qu'un événement du serveur relit aussi la liste : la carte vient quand même
+    for (const phone of [false, true]) {
+      await reset();
+      srv.bankBox.state.marks.sub = { status: 'sent', at: 1, id: 'supprimee' };
+      const p = await open(phone, 'light');
+      if (phone) { await p.click('#pendBack'); await p.click('#moneyTab'); }
+      const box = phone ? '#acSheetIn' : '#spSeen';
+      await p.click(`${phone ? '#acList' : '#spList'} [data-k="b:sub"]`);
+      let reads = 0;
+      await p.route((u) => u.pathname === '/api/bank-cards', async (r) => {
+        const first = ++reads === 1;
+        if (first) await p.evaluate((x) => { if (x) window.pendLoad(); else window.bankBlock(); }, phone);
+        await new Promise((ok) => setTimeout(ok, first ? 300 : 900));
+        await r.continue().catch(() => {}); // page fermée
+      });
+      await p.click(`${box} [data-ac-do=again]`);
+      await p.waitForSelector('#spPile .sp-card[data-sp=sub]').catch(() => assert.fail(`${p.who} : la carte de l'opération proposée de nouveau n'est pas venue`));
+      assert.ok(reads > 1, 'deux lectures à la fois');
+      assert.strictEqual(await p.isVisible(box), false);
+      await p.unrouteAll({ behavior: 'ignoreErrors' });
+      await p.context().close();
+    }
+
     // une appli trop ancienne : dit, et les mails gardent leur carte
     await reset();
     app.db.bank = false;

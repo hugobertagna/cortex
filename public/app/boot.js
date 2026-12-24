@@ -99,12 +99,12 @@ function readAgain() {
   loadLearn();
   if (deduceSt.running) loadDeduce();
   const chat = aiState.chatId; // les cartes de la conversation ; sans onActionsEvent, qui dirait « Mail envoyé » d'une carte partie
-  api('/api/actions?chat=' + encodeURIComponent(chat)).then((r) => { if (aiState.chatId === chat) { aiActions = r.actions || []; renderActions(); } }, () => {});
+  api('/api/actions?chat=' + encodeURIComponent(chat)).then((r) => { if (aiState.chatId === chat) { aiActions = r.actions || []; renderActions(); aiDirect.set(r); } }, () => {});
   if (chatsState.open) renderChats();
   diskChanged(null).catch(() => {}); // coupé de nouveau : relu au prochain branchement
 }
 async function onLive(msg) {
-  if (['actions', 'mail-actions', 'profile', 'spending', 'tricount', 'bank', 'bank-cards'].includes(msg.type)) pendingChanged(); // « À valider »
+  if (['actions', 'mail-actions', 'profile', 'spending', 'tricount', 'bank', 'bank-cards', 'accounts', 'tasks'].includes(msg.type)) pendingChanged(); // « À valider »
   groupsChanged(msg); // l'onglet « Groupes » de l'écran Argent, s'il est ouvert
   if (msg.type === 'semantic') { onSemanticEvent(msg.status); return; }
   if (msg.type === 'auto-sort') { window.CortexAutoSort.event(msg); return; }
@@ -113,6 +113,7 @@ async function onLive(msg) {
   if (msg.type === 'mail-actions') { onMailActionsEvent(msg); return; }
   if (msg.type === 'spending') { spendingBlock(); moneyEvent(); return; } // une carte de Mes Dépenses envoyée ou ignorée ailleurs
   if (msg.type === 'tricount') { triChanged(); return; } // une carte envoyée ailleurs, un tricount relu
+  if (msg.type === 'subscriptions') { loadSubs(); return; } // répondu ailleurs : « Récurrentes »
   if (msg.type === 'bank-cards') { bankBlock(); return; } // une opération traitée ailleurs
   if (msg.type === 'bank') { bankChanged(); bankBlock(); spendingBlock(); return; } // la banque relue, reliée ou débranchée : les mails suivent
   if (msg.type === 'actions') { onActionsEvent(msg); return; }

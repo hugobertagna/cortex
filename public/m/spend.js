@@ -65,15 +65,17 @@ function pendDraw() {
   profManyDraw();
   piles.rest.set(rest.filter((x) => x.group === pend.kind));
 }
-async function pendLoad(again) { // again === true : « Réessayer »
+// dépassée par une autre lecture (un événement du serveur), elle attend celle-là : après `await`, les listes sont à jour
+function pendLoad(again) { return (pend.last = pendRead(again)); }
+async function pendRead(again) { // again === true : « Réessayer »
   const wide = !pendBox.hidden && !pend.from; // « Mon compte » ne demande que les dépenses
   if (pendBox.hidden && !acShown()) return;
   const seq = ++pend.seq;
   const read = async (k, url) => {
     try { const r = await getJson(url, { headers: { 'X-Cortex': '1' } }); if (seq === pend.seq) { pend.data[k] = r; delete pend.errors[k]; } } catch (e) { if (seq === pend.seq && e.name !== 'AbortError') pend.errors[k] = said(e).message; }
   };
-  await Promise.all([read('mails', '/api/spending' + (pend.all ? '?all=1' : '')), read('tri', '/api/tricount' + (pend.all ? '?all=1' : '')), read('bank', '/api/bank-cards?' + (pend.all ? 'all=1&' : '') + (again === true ? 'fresh=1' : '')), ...(wide ? [read('cards', '/api/pending?cards=1'), read('found', '/api/mail-actions'), read('me', '/api/profile')] : [])]);
-  if (seq !== pend.seq) return;
+  await Promise.all([subsLoad(), read('mails', '/api/spending' + (pend.all ? '?all=1' : '')), read('tri', '/api/tricount' + (pend.all ? '?all=1' : '')), read('bank', '/api/bank-cards?' + (pend.all ? 'all=1&' : '') + (again === true ? 'fresh=1' : '')), ...(wide ? [read('cards', '/api/pending?cards=1'), read('found', '/api/mail-actions'), read('me', '/api/profile')] : [])]);
+  if (seq !== pend.seq) return pend.last;
   if (wide) profMany().load();
   if (!pend.errors.bank) for (const [k, v] of ac.done) if (v.at < seq) ac.done.delete(k); // redit par le serveur
   // Mes Dépenses et Tricount répondent, mais disent ne pas pouvoir lire : la raison reste au-dessus des cartes
@@ -112,7 +114,7 @@ function pendClose() { closePanel('pend', pendBox); pend.from = false; if (state
 function pendChanged(ev) {
   if (ev.type === 'spend-batch') { pend.batch?.event(ev); return; }
   acEvent(ev);
-  if (['actions', 'mail-actions', 'profile', 'spending', 'tricount', 'bank', 'bank-cards'].includes(ev.type)) { clearTimeout(pend.timer); pend.timer = setTimeout(pendLoad, 500); }
+  if (['actions', 'mail-actions', 'profile', 'spending', 'tricount', 'bank', 'bank-cards', 'subscriptions'].includes(ev.type)) { clearTimeout(pend.timer); pend.timer = setTimeout(pendLoad, 500); }
 }
 $('#pendBack').addEventListener('click', () => pendClose());
 // « Relier à ma banque », un achat vu dans un mail et pas sur le compte : sous les cartes, et sous « Mon compte »

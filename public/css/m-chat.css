@@ -32,6 +32,7 @@
 .card .c-fld { display: grid; gap: 4px; margin-bottom: 10px; font-size: 14px; } .card .c-in { width: 100%; min-height: 46px; margin: 0; font: inherit; font-size: 16px; font-weight: 400; } .card textarea.c-in { resize: vertical; } .card .c-in:read-only { color: var(--muted); }
 .card .row { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 14px; }
 .card .row :is(a, button) { display: inline-flex; align-items: center; min-height: 44px; padding: 8px 15px; border: 0; border-radius: var(--r-ctl); background: var(--st-well); color: var(--fg); font: inherit; font-size: 15px; font-weight: 600; text-decoration: none; }
+.card .rest { margin-top: 10px; } .card .rest[hidden] { display: none; } .card .row .plus { background: none; color: var(--fg2); }
 .card .row .no { margin-right: auto; padding: 8px; background: none; color: var(--fg2); } .card .row .go { background: var(--accent); color: var(--on-accent); }
 .card[data-edit] .row :is(a, button) { padding: 8px 11px; } .card .row .danger { background: none; border: 1px solid var(--line2); color: var(--danger); } .card .row .wait { font-variant-numeric: tabular-nums; } .card .row button:disabled { background: var(--st-well); color: var(--muted); }
 

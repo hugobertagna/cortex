@@ -22,13 +22,16 @@
 <link rel="stylesheet" href="/css/m-base.css">
 <link rel="stylesheet" href="/css/m-frame.css">
 <link rel="stylesheet" href="/css/m-chat.css">
+<link rel="stylesheet" href="/css/answer.css">
 <link rel="stylesheet" href="/css/m-day.css">
 <link rel="stylesheet" href="/css/spending.css">
+<link rel="stylesheet" href="/css/direct.css">
 <link rel="stylesheet" href="/css/account.css">
 <link rel="stylesheet" href="/css/bank.css">
 <link rel="stylesheet" href="/css/groups.css">
 <link rel="stylesheet" href="/css/money.css">
 <link rel="stylesheet" href="/css/tricount.css">
+<link rel="stylesheet" href="/css/subscriptions.css">
 <link rel="stylesheet" href="/css/m-spending.css">
 <link rel="stylesheet" href="/css/m-review.css">
 <link rel="stylesheet" href="/css/m-notes.css">
@@ -224,6 +227,11 @@
   <div class="bar"><button type="button" class="icon" id="moneyBack" aria-label="Retour aux dépenses"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6.5 9 12l5.5 5.5"/></svg></button><h2 id="moneyTitle" tabindex="-1">Dépense</h2></div>
   <div class="scr"><div id="moneyCard" class="mo-phone"></div></div>
 </section>
+<!-- les abonnements de l'écran Argent (public/m/subscriptions.js) -->
+<section id="subsBox" class="panel page" hidden role="dialog" aria-modal="true" aria-labelledby="subsTitle">
+  <div class="bar"><button type="button" class="icon" id="subsBack" aria-label="Retour à ton compte"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6.5 9 12l5.5 5.5"/></svg></button><h2 id="subsTitle" tabindex="-1">Récurrentes</h2></div>
+  <div class="scr"><div id="subsBody" class="rb-phone"></div></div>
+</section>
 <section id="monthBox" class="panel page" hidden role="dialog" aria-modal="true" aria-labelledby="monthTitle">
   <div class="bar"><button type="button" class="icon" id="monthBack" aria-label="Retour"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6.5 9 12l5.5 5.5"/></svg></button><h2 id="monthTitle" tabindex="-1">Mois et bilan</h2></div>
   <div class="scr" id="monthIn"></div>
@@ -284,6 +292,7 @@
     <button type="button" id="vorb" class="vorb" aria-label="Parler"><span class="ring"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5c.9 5.4 4.1 8.6 9.5 9.5-5.4.9-8.6 4.1-9.5 9.5-.9-5.4-4.1-8.6-9.5-9.5 5.4-.9 8.6-4.1 9.5-9.5z"/></svg></button>
     <p id="vstate" class="vstate" role="status">Touche pour parler</p>
     <div id="vbot" class="vbot" aria-live="polite"></div>
+    <div id="vsay" class="vsay" hidden></div>
     <div id="vcards" class="vcards" hidden><span id="vcardsText"></span><button type="button" id="vcardsGo">Voir</button></div>
   </div>
   <div class="vfoot"><button type="button" id="vhands" aria-pressed="true">Mains libres : oui</button><button type="button" id="vtype">Écrire</button></div>
@@ -296,6 +305,7 @@
 <script src="/vendor/marked.js"></script>
 <script src="/vendor/purify.js"></script>
 <script src="/safe-html.js"></script>
+<script src="/answer.js"></script>
 <script src="/voice.js"></script>
 <script src="/voice-mode.js"></script>
 <script src="/errors.js"></script>
@@ -317,12 +327,14 @@
 <script src="/spending-view.js"></script>
 <script src="/spend-account.js"></script>
 <script src="/pending-view.js"></script>
+<script src="/direct.js"></script>
 <script src="/auto-sort.js"></script>
 <script src="/spend-parse.js"></script>
 <script src="/spend-batch.js"></script>
 <script src="/profile-many.js"></script>
 <script src="/spend-add.js"></script>
 <script src="/tricount-add.js"></script>
+<script src="/subscriptions-view.js"></script>
 <script src="/money-plan.js"></script>
 <script src="/money-sets.js"></script>
 <script src="/money-view.js"></script>
@@ -340,6 +352,7 @@
 <script src="/m/spend.js"></script>
 <script src="/m/account.js"></script>
 <script src="/m/tricount.js"></script>
+<script src="/m/subscriptions.js"></script>
 <script src="/m/review.js"></script>
 <script src="/m/notes.js"></script>
 <script src="/m/add.js"></script>

@@ -68,7 +68,7 @@ const getJson = async (url, opts) => {
   if (!r.ok) throw Object.assign(new Error(j.error || r.statusText), { status: r.status });
   return j;
 };
-const submit = (text) => (state.view === 'notes' ? (isLink(text) ? keepPage(text) : capture(text)) : send(text));
+const submit = (text) => (state.view === 'notes' ? (isLink(text) ? keepPage(text) : capture(text)) : send(text, { said: text.trim() !== state.asked }));
 
 // ---------- les écrans : un par onglet ; chacun s'inscrit depuis son script, goScreen en change ----------
 // registerScreen(nom, { el, tab, title, box, search, open(args), again(), close() })
