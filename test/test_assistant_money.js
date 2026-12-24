@@ -207,6 +207,12 @@ function words() {
   const lunor = await ask({ about: 'find', query: 'Lunor' });
   assert.deepStrictEqual([euros(lunor.total), lunor.bank.not_added_yet.count, lunor.link.go], [0, 1, { tab: 'account', q: 'Lunor' }]);
   assert.match(unframe(lunor.lines), /Lunor · 62,40 € · à la banque, pas encore dans les dépenses/);
+  // un marchand mal dicté : le seul nom qui sonne pareil est cherché, et c'est dit ; rien qui ressemble : rien
+  const heard = await ask({ about: 'find', query: 'chez lue nord' });
+  assert.deepStrictEqual([heard.searched, heard.bank.not_added_yet.count, heard.link.go.q], ['lunor', 1, 'lunor']);
+  assert.ok(JSON.stringify(heard).includes('« lunor » sonne pareil'), JSON.stringify(heard));
+  assert.ok(!JSON.stringify(await ask({ about: 'find', query: 'zanzibar' })).includes('sonne pareil'));
+  for (const query of ['dort val', 'ben ali', 'fond taine']) assert.ok(!/dorval|benali|fontaine|sonne pareil/i.test(JSON.stringify(await ask({ about: 'find', query }))), `un nom de famille ne sort pas par le son : ${query}`);
   const lina = await ask({ about: 'find', query: 'lina' });
   assert.match(unframe(lina.lines), /Virement à Lina · 15,75 €/);
   const all = [];
