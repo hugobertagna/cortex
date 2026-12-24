@@ -5,6 +5,13 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 
 ## [Non publié]
 
+- **Des réponses plus courtes.** L'assistant répond d'abord en une ou deux lignes ; le reste est sous « Plus de détails ». Les sources sont sous la réponse, pas dans le texte. Un tableau large se lit en lignes sur téléphone et dans le panneau.
+- **Des réponses à toucher.** Quand l'assistant hésite, il propose deux ou trois boutons, à l'écran comme à la voix.
+- **Plus juste** : il compare deux documents sur le même sujet et dit lequel est le plus récent, connaît les rendez-vous qui attendent ton accord, cite la tâche déjà notée, comprend « demain » après minuit, et dit si l'expéditeur d'un mail d'alerte est vérifié.
+- **Plus rapide** : il lit plusieurs choses à la fois, et trouve ton prochain contrôle même dans plus de trois semaines.
+- **Plus de message technique ni d'anglais** dans une réponse. Une page ouverte dans le navigateur de Cortex se montre en image.
+- **Dictée** : elle connaît les noms de tes matières et de tes contacts.
+- **Vie privée** : l'adresse du compte Claude connecté n'arrive plus à l'assistant.
 - **Ajouter au Tricount** (écran Argent, PC et téléphone). Depuis une opération de ta banque ou une dépense, Cortex remplit le tricount, le nom, le montant, la date et le partage comme la dernière fois. Tu lis le résumé, tu cliques, la ligne est dans Tricount. Une ligne qui ressemble est montrée d'abord, et « Annuler » retire celle que tu viens d'ajouter. Rien ne part sans ton clic.
 - **À noter dans Tricount** : ce que tu notes chaque mois dans un tricount, que ta banque a débité et qui n'y est pas encore, est proposé en haut de « Mon compte ». « Ignorer » vaut pour ce mois. Plusieurs mois oubliés sont tous montrés, même si la dernière ligne portait le nom du mois (« Abonnement septembre »).
 - **Partage au choix** dans un Tricount : parts égales, en parts (1, 2, ½) ou en montants. En montants, Cortex dit ce qui manque ou dépasse et met le reste sur qui tu veux ; rien ne part tant que ce n'est pas juste. « Tout pour… » et « Comme la dernière fois » en un clic.

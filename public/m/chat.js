@@ -218,6 +218,7 @@ async function send(text, { retry = false, voice = null } = {}) {
       if (done) break;
       const r = parseEvents(buf + dec.decode(value, { stream: true }));
       buf = r.rest;
+      const low = atBottom(); // the view follows what comes, however tall it is (a capture, the choices)
       for (const ev of r.events) {
         if (ev.type === 'text' && ev.delta) {
           if (needBreak && answer.trim()) answer = answer.replace(/\s*$/, '\n\n');
@@ -245,7 +246,7 @@ async function send(text, { retry = false, voice = null } = {}) {
           // already said in French by Cortex: not translated again
           body.insertAdjacentHTML('beforeend', errorHtml(ev.message, { again: ev.retry }));
         }
-        stick();
+        stick(low);
       }
     }
     if (!answer.trim() && !body.querySelector('.error')) body.innerHTML = '<span class="typing">(pas de réponse)</span>';
@@ -256,12 +257,13 @@ async function send(text, { retry = false, voice = null } = {}) {
     body.insertAdjacentHTML('beforeend', e.name === 'AbortError' ? STOPPED : errorHtml(said(e).message + (wrote ? ' ' + window.CortexErrors.WROTE : ''), { title: 'L\'assistant n\'a pas répondu.', again: !wrote }));
   } finally {
     state.busy = false;
+    const low = atBottom();
     doing.remove();
     steps.innerHTML = didHtml(did);
     body.insertAdjacentHTML('afterend', extraHtml(chatId, answer && !body.querySelector('.error, .stopped') ? window.CortexAnswer.parse(answer) : null, shots));
     bot.removeAttribute('aria-busy');
     sendState();
-    stick();
+    stick(low);
     if (state.chatId === chatId) remember(); // kept on the PC (lib/chats.js): back when the phone wakes up
   }
   // « Réessayer » : the failed question and its answer go, the same question is asked again in their place

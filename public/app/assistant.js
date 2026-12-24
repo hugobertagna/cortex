@@ -262,6 +262,8 @@ async function aiAsk(text, { retry = false } = {}) {
   const doing = bot.querySelector('.ai-doing');
   const steps = [];
   const shots = [];
+  // at the bottom before what was just drawn: the view follows it, however tall it is (a capture, the choices)
+  const follow = (draw) => { const low = aiFlow.scrollHeight - aiFlow.scrollTop - aiFlow.clientHeight < 120; draw(); aiStick(low); };
   const stick = () => aiStick(false);
   aiMore();
   if (!aiActions.length && aiCards.pile) { $('#aiActions').replaceChildren(); aiCards.pile = null; } // « Mail envoyé » : said long enough
@@ -273,8 +275,7 @@ async function aiAsk(text, { retry = false } = {}) {
   let renderTimer = null;
   const renderAnswer = () => {
     renderTimer = null;
-    fillAnswer(body, answer);
-    stick();
+    follow(() => fillAnswer(body, answer));
   };
   const context = {
     note: aiState.useNote && state.current ? state.current.id : null,
@@ -347,9 +348,11 @@ async function aiAsk(text, { retry = false } = {}) {
   } finally {
     clearTimeout(renderTimer);
     if (answer) renderAnswer();
-    answerExtras(bot, chatId, answer && !bot.querySelector('.ai-error, .ai-stopped') ? CortexAnswer.parse(answer) : null, shots);
-    doing.remove();
-    bot.querySelector('.ai-steps').innerHTML = stepsHtml(steps);
+    follow(() => {
+      answerExtras(bot, chatId, answer && !bot.querySelector('.ai-error, .ai-stopped') ? CortexAnswer.parse(answer) : null, shots);
+      doing.remove();
+      bot.querySelector('.ai-steps').innerHTML = stepsHtml(steps);
+    });
     bot.removeAttribute('aria-busy');
     aiState.busy = false;
     aiState.asked = null; // the double-click guard of askAssistant holds only while that question is answered

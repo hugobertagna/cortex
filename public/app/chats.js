@@ -26,7 +26,11 @@ function renderChatTurns(c) {
   setTimeout(() => log.setAttribute('aria-live', 'polite'), 1000);
   log.innerHTML = `<div class="ai-resumed">Conversation commencée ${esc(chatWhen(c.created || c.updated))}</div>` + c.turns.map(turnHtml).join('');
   const bodies = log.querySelectorAll('[data-answer]');
-  c.turns.forEach((t, i) => { if (bodies[i]) fillAnswer(bodies[i], t.a || ''); });
+  c.turns.forEach((t, i) => {
+    if (!bodies[i]) return;
+    const parts = fillAnswer(bodies[i], t.a || '');
+    answerExtras(bodies[i].closest('.ai-msg'), c.id, parts, t.shots, { last: i === c.turns.length - 1 && !t.error });
+  });
   aiMore();
   aiStick();
 }

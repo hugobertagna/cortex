@@ -4,14 +4,15 @@
 .ans-more > div { padding: 4px 0 0 12px; border-left: 2px solid var(--line2); } .ans-more > div > :first-child { margin-top: 0; } .ans-more > div > :last-child { margin-bottom: 0; }
 .ans-acts { display: flex; flex-wrap: wrap; gap: 8px; } .ans-acts .c-b { min-height: 38px; white-space: normal; text-align: left; }
 .ans-shot { display: block; width: 100%; padding: 0; border: 1px solid var(--line2); border-radius: 12px; overflow: hidden; background: none; cursor: zoom-in; }
-.ans-shot img { display: block; width: 100%; max-height: 260px; object-fit: cover; object-position: top; }
-.ans-shot[aria-expanded="true"] { cursor: zoom-out; } .ans-shot[aria-expanded="true"] img { max-height: none; object-fit: contain; }
+.ans-shot img { display: block; width: 100%; height: 240px; /* sa place est prise avant qu'elle arrive */ object-fit: cover; object-position: top; }
+.ans-extra { display: grid; gap: 10px; margin-top: 10px; }
+.ans-shot[aria-expanded="true"] { cursor: zoom-out; } .ans-shot[aria-expanded="true"] img { height: auto; object-fit: contain; }
 .ans-box { container-type: inline-size; }
 @container (max-width: 560px) {
-  table.ans-wide, table.ans-wide :is(tbody, tr, td) { display: block; border: 0; }
+  table.ans-wide, table.ans-wide :is(tbody, tr, td) { display: block; }
   table.ans-wide { overflow: visible; } table.ans-wide thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   table.ans-wide tr { margin: 0 0 8px; padding: 10px 12px; border: 1px solid var(--line2); border-radius: 12px; background: none; }
-  table.ans-wide td { display: flex; gap: 12px; justify-content: space-between; padding: 2px 0; text-align: right; } table.ans-wide td:empty { display: none; }
+  .ans-box table.ans-wide td { display: flex; gap: 12px; border: 0; justify-content: space-between; padding: 2px 0; text-align: right; } table.ans-wide td:empty { display: none; }
   table.ans-wide td::before { content: attr(data-th); flex: none; max-width: 48%; color: var(--muted); text-align: left; font-weight: 400; }
   table.ans-wide td:first-child { font-weight: 650; text-align: left; } table.ans-wide td:first-child::before { content: none; }
 }
