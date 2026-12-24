@@ -105,5 +105,11 @@ const { loadItems, dataDir } = lib('items');
   const t0 = performance.now();
   await ask(v, 'le ' + 'garage mort vent '.repeat(60), { now });
   assert.ok(performance.now() - t0 < 3000, 'a long question stays quick');
+  // a real brain: many texts of one endless line, read for the first time after a start
+  const line = 'le Réseau de la Table 12 AVEC DES TITRES EN CAPITALES . Puis Une Phrase '.repeat(300);
+  for (let i = 0; i < 80; i++) v.write('Longs/Texte ' + i, line + i);
+  const t1 = performance.now();
+  await ask(v, 'réseau', { now });
+  assert.ok(performance.now() - t1 < 5000, 'long lines are read once: ' + Math.round(performance.now() - t1) + ' ms');
   console.log('ask-search tests OK');
 })().catch((e) => { console.error(e); process.exit(1); });
