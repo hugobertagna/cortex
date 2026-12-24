@@ -193,11 +193,18 @@ const { loadItems, dataDir } = lib('items');
   assert.strictEqual(licorne[0].kind, 'nothing');
   assert.ok(licorne.length <= 7, 'a few that look like it, not sixteen');
   assert.notStrictEqual((await ask(big, 'la recette du gratin de licorne', { now, semantic: { near: async () => (await cooking.near()).slice(0, 1) } }))[0].kind, 'nothing', 'one that stands out by its meaning answers');
+  // every word known, never together: the word that says the most is missing from all the recipes
+  const put = (i, subject, text) => { const it = lib('items').mailItem({ uid: 900000 + i, date: new Date(now - i * 864e5).toISOString(), subject, text, from: { name: 'Cuisine Facile', address: 'n@cuisine.example' } }, { id: 'g1', label: 'Gmail' }); big.items.set(it.id, it); };
+  for (let i = 0; i < 8; i++) put(i, 'Nos idées', 'La recette du gratin de courge, simple et rapide. Une autre recette : la soupe au fromage.');
+  put(20, 'Déguisements', 'Le costume de licorne est en solde.');
+  big._ver++;
+  for (const words of [[], ['semaine']]) assert.strictEqual((await ask(big, 'la recette du gratin de licorne', { words, now }))[0].kind, 'nothing', words.join());
+  assert.notStrictEqual((await ask(big, 'la recette du gratin de courge', { now }))[0].kind, 'nothing');
   // Google slow: the rest answers without it, sooner when the answer is already there
   const times = {};
   const t5 = performance.now();
   const without = await ask(v, 'garage mort vent', { now, times, drive: () => new Promise(() => {}) });
-  assert.ok(performance.now() - t5 < 1400 && real(without).length && without.some((x) => x.kind === 'drive' && !x.id), Math.round(performance.now() - t5) + ' ms');
+  assert.ok(performance.now() - t5 < 1200 && real(without).length && without.some((x) => x.kind === 'drive' && !x.id), Math.round(performance.now() - t5) + ' ms');
   assert.ok(times.total >= times.words && times.read >= 0 && times.google === undefined, JSON.stringify(times));
   console.log('ask-search tests OK');
 })().catch((e) => { console.error(e); process.exit(1); });
