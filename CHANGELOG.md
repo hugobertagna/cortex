@@ -5,6 +5,7 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 
 ## [Non publié]
 
+- **Un ami te rend sa part avant que tu aies ajouté la dépense ?** Ce n'est plus un revenu : Cortex retrouve l'achat dans ton Tricount, ou parmi les paiements encore à ajouter, et choisit « Remboursements reçus ». Deux achats possibles, un motif qui parle d'autre chose, une dépense notée en entier : la carte demande.
 - **Une dépense ajoutée se reprend tout de suite.** Après « Ajouter », un bandeau dit « Ajoutée » avec « Annuler » : la dépense est retirée de Mes Dépenses et la ligne attend de nouveau. Seulement celle que Cortex vient d'ajouter, pendant dix minutes, et jamais si tu l'as changée depuis.
 - **Mon compte : tu reviens à ta ligne.** Une carte ouverte depuis une opération te ramène à cette opération, pas à une autre question.
 - **Des nombres qui disent la même chose partout.** Un seul « N à ajouter ». « 2 autres » n'ouvre que ces deux-là. Le budget d'une carte dit « avec celle-ci ». Sur iPhone aussi, « Dépensé en décembre » dit quand des paiements n'y sont pas encore comptés.
