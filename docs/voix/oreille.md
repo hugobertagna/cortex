@@ -68,18 +68,27 @@ Rien de tout cela n'est dans le dépôt.
 
 ## Qui écoute, et quand
 
-Apple n'écoute que la phrase qui suit un toucher (ouvrir le mode vocal, toucher la bulle). Toutes les autres sont pour l'oreille
-du serveur. Sa précision compte donc beaucoup : voir les mesures plus haut.
+Sur un iPhone, l'oreille du serveur écoute toutes les phrases. Apple ne sert que si l'utilisateur la choisit dans « Qui m'écoute » ;
+même alors, elle n'écoute que la phrase qui suit un toucher.
 
-Pourquoi : la reconnaissance d'Apple a un défaut ouvert chez WebKit ([321436](https://bugs.webkit.org/show_bug.cgi?id=321436)). Après un son
-lu ou une écoute coupée, elle dit écouter et n'entend rien, sans erreur. Deux essais sur un vrai iPhone, le 24 décembre 2026 :
+Le micro et le son de la page s'ouvrent dans le toucher, et restent ouverts jusqu'à la fin de la conversation. Fermés par un appel ou
+l'écran verrouillé, ils attendent un nouveau toucher. Un niveau à zéro ne ferme rien : l'iPhone filtre le bruit, un silence peut
+valoir zéro. L'écran dit « Je n'entends rien encore. Parle, puis touche la bulle. », et la bulle envoie l'enregistrement.
+
+Pourquoi pas Apple : la reconnaissance d'Apple a un défaut ouvert chez WebKit ([321436](https://bugs.webkit.org/show_bug.cgi?id=321436)). Après un son
+lu ou une écoute coupée, elle dit écouter et n'entend rien, sans erreur. Trois essais sur un vrai iPhone, le 24 décembre 2026 :
 
 1. Six secondes sans un mot passaient pour de la surdité : Cortex remplaçait Apple trop vite, avec une phrase d'excuse.
 2. Apple relancée sans toucher après chaque silence : une phrase sur trois entendue. Elle marche après un toucher, plus ensuite.
+3. Six écoutes sur six ratées : Apple muette même après un toucher, puis le micro de la page, ouvert sans toucher 4,5 secondes plus
+   tard, à zéro tout rond, même rouvert. Cause pas prouvée : la session audio laissée par Apple, le toucher manquant, ou un simple
+   silence pris pour une panne. D'où les trois changements : pas d'Apple, le micro dans le toucher, zéro ne ferme plus rien.
 
 Une page ne peut pas voir qu'Apple est sourde (code de WebKit lu ce jour-là, `Source/WebCore/Modules/speech`) : `soundstart` n'est
 jamais envoyé, `speechstart` part avec le premier mot reconnu, et une Apple sourde n'envoie que `start` et `audiostart`, comme
 pendant un silence. L'oreille du serveur, elle, a le niveau du micro.
+
+Quand Apple est choisie :
 
 - Apple n'a pas donné un mot en 4,5 secondes : l'oreille du serveur continue, sans rien dire ni changer l'écran.
 - Il parlait déjà à ce moment-là : la phrase a perdu son début (« n'envoie pas » deviendrait « envoie »). Elle ne part pas, et Cortex
