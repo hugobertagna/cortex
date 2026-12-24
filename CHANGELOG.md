@@ -5,6 +5,8 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 
 ## [Non publié]
 
+- **Un mail ne part plus sans que tu l'aies demandé.** « Montre-le-moi avant de l'envoyer », « est-ce que je dois envoyer… », « rappelle-moi d'envoyer… » faisaient partir le mail au bout de 8 secondes. Maintenant, seul un ordre clair l'envoie (« envoie-le », « envoie un mail à Paul », « écris à Paul et envoie »), et seulement vers la personne que tu nommes, à qui tu as déjà écrit. Au moindre doute : une carte et ton clic. « Non attends » arrête un envoi en cours.
+- **Un mail parti laisse une ligne.** « Mail envoyé à Paul » reste dans la conversation, sur le PC et sur iPhone.
 - **Une dépense ajoutée se reprend tout de suite.** Après « Ajouter », un bandeau dit « Ajoutée » avec « Annuler » : la dépense est retirée de Mes Dépenses et la ligne attend de nouveau. Seulement celle que Cortex vient d'ajouter, pendant dix minutes, et jamais si tu l'as changée depuis.
 - **Mon compte : tu reviens à ta ligne.** Une carte ouverte depuis une opération te ramène à cette opération, pas à une autre question.
 - **Des nombres qui disent la même chose partout.** Un seul « N à ajouter ». « 2 autres » n'ouvre que ces deux-là. Le budget d'une carte dit « avec celle-ci ». Sur iPhone aussi, « Dépensé en décembre » dit quand des paiements n'y sont pas encore comptés.
