@@ -378,6 +378,18 @@ Ajoute ici, à chaque release, les vérifications à la main des nouveautés (ch
     - mode avion juste après avoir parlé : « Touche pour renvoyer ce que tu as dit » ; le couper, toucher : la question part sans la répéter ;
     - fermer le mode vocal pendant la demande d'autorisation du micro, puis autoriser : pas de point orange ;
     - Siri « Parle à Cortex » : « Touche la bulle pour commencer » si l'iPhone l'exige, puis la réponse s'entend ;
+  - **qui m'écoute** (vrai iPhone, dans Safari PUIS depuis l'écran d'accueil : les deux se comportent autrement ; noter la version d'iOS) :
+    - première ouverture : « Apple écoute » en haut ; dire une phrase, la réponse est lue, puis redire une phrase sans rien toucher, cinq tours de suite : chaque phrase est entendue ;
+    - si une écoute reste muette : en 6 secondes environ, « Répète, je t'écoute. », puis « Cortex écoute », et la phrase répétée est comprise ; à l'ouverture suivante, soit une courte phrase est dite avant l'écoute d'Apple, soit Cortex écoute : jamais une bulle qui attend pour rien ;
+    - Réglages de l'iPhone → Siri et Dictée coupés : le mode vocal marche quand même, par l'oreille de Cortex ; micro refusé : c'est dit, un toucher réessaie ;
+    - verrouiller pendant qu'Apple écoute, attendre une minute, déverrouiller : il réécoute, sans point orange entre-temps ;
+    - en voiture, fenêtres fermées puis Bluetooth : comparer Apple et Cortex sur les mêmes trois phrases ;
+    - ⋯ → « Qui m'écoute » → Cortex : la phrase dit que rien ne va chez Apple, et le mode vocal dit « Cortex écoute » ; revenir à Apple : la phrase dit que la voix peut passer par ses serveurs ;
+    - dire le nom de quelqu'un à qui tu as écrit : bien orthographié, et la ligne « entendu … » le montre ; « Corriger » : changer un mot, envoyer ; « Répéter » : redire ; après un rendez-vous ou une dépense ajoutés de travers, « Corriger » annule le faux avant d'ajouter le bon : un seul dans l'agenda, une seule dans Mes Dépenses ;
+  - **oreille Parakeet** (facultative, `scripts/vm/ears.sh` lancé sur la VM ; voir `scripts/vm/README.md`) :
+    - le script finit par « Parakeet écoute » et donne le temps mesuré pour 5 secondes de parole (attendu : 1 à 2 s) ; sinon il dit pourquoi, et Whisper est remis ;
+    - « Cortex » choisi : dix phrases à soi, dont des très courtes (« oui », « non », « annule », « je valide ») ; un message d'une minute ;
+    - après la mise à jour suivante de Cortex et après un redémarrage de la VM, `curl -s 127.0.0.1:5051/health` dit toujours `parakeet` ; `ears.sh remove` rend Whisper ;
   - **voix narrateur** (facultative, `scripts/vm/narrator.sh` lancé sur la VM ; voir `scripts/vm/README.md`) :
     - le script finit par « en place » et donne la vitesse mesurée ; sinon il dit pourquoi et Piper parle toujours ;
     - ⋯ → Voix de Cortex : « le narrateur du serveur » ; « Écouter » : la voix est vive, sans saturer ;

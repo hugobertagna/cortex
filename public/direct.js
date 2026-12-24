@@ -144,6 +144,17 @@
     return {
       /** v: { done, ask } as /api/actions and its events give them; nothing in v: not said, so nothing changes. */
       set(v) { if (!v || !('done' in v)) return; now = { done: v.done || [], ask: v.ask || null }; draw(); },
+      /** What this answer did and « Annuler » can take back: [{ id, line }]. */
+      did() { return now.done.map((e) => ({ id: e.id, line: e.line })); },
+      /** The same as « Annuler » for these ids, one by one -> the line of the first one still there, else ''. */
+      async takeBack(ids) {
+        for (const e of now.done.filter((x) => ids.includes(x.id))) {
+          await undo(e);
+          const left = now.done.find((x) => x.id === e.id);
+          if (left) return left.line;
+        }
+        return '';
+      },
       /** The answer is over, whole or cut off. */
       check() { draw(); },
       /** Another question, another conversation: what was done stays done, its buttons go. */
