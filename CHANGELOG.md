@@ -5,6 +5,7 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 
 ## [Non publié]
 
+- **Essais : l'envoi direct d'un mail est vérifié par le vrai geste.** Annulé, il ne part pas ; un clic prend la main ; jamais deux fois, jamais avant son heure. Avant, un essai comparait seulement les mots du code.
 - **« À relier à ta banque » s'explique tout seul.** L'écran dit que ces dépenses sont déjà notées, que rien n'est ajouté ni payé, que ton total ne change pas, et à quoi ça sert : Cortex ne te les proposera plus. Avec un exemple, ta première ligne. Les autres lots sont relus de la même façon.
 - **Un virement qui rembourse un ami dit qu'il est noté dans ton Tricount.** « Noté dans Tricount « La coloc », le 23 décembre : tu rembourses Ana. » Si le nom n'est pas le même, c'est « Peut-être », et « Oui, c'est bien Ana » le retient.
 - **Ce virement et tes parts ne comptent plus deux fois.** Si tes parts sont déjà dans Mes Dépenses, « Déjà compté, ne pas ajouter » est proposé d'abord. Si tu ajoutes d'habitude tes virements à cette personne, c'est « Ajouter », et les parts qu'il règle ne te sont plus proposées ; « Annuler » les rend. Dans le doute, une question.
