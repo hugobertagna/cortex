@@ -2,7 +2,7 @@
 // part pas au prix entier, un lien seulement probable est une question, l'argent rendu par un ami n'est pas un revenu, et une
 // dépense dite « la même » mais comptée en entier se corrige au clic. Tout est inventé ; ni vraie banque, ni vrai Tricount.
 process.env.TZ = 'Europe/Paris';
-/* global document, innerWidth, pend, spendState -- dans page.evaluate, côté page */
+/* global document, window, innerWidth, pend, spendState -- dans page.evaluate, côté page */
 const fs = require('fs');
 const path = require('path');
 const assert = require('assert');
@@ -20,6 +20,7 @@ const { BankBox } = require(repo + '/lib/bank-box');
 const { SpendLots } = require(repo + '/lib/spend-lots');
 const { SpendBatch } = require(repo + '/lib/spend-batch');
 const { readable, nameOf } = require(repo + '/lib/bank-cards');
+const { settled } = require(repo + '/lib/payback');
 const { shopKey } = require(repo + '/lib/subscriptions');
 const View = require(repo + '/public/spending-view.js');
 
@@ -48,13 +49,15 @@ async function world({ ops, entries = [], expenses = [], refunds = true, written
   const G = new Groups({ dir, tricount, tricountCards: cards, spending, client, bank, bankBox: box, now });
   G.written = async () => written;
   box.hintFor = (o) => G.hintFor(o);
-  box.joinGroup = (id, o) => G.accept(id, o);
+  box.joinGroup = (id, o, how) => G.accept(id, o, how);
+  box.leaveGroup = (o, did) => G.release(o, did);
+  cards.paidParts = () => G.paidParts();
   const read = () => { G.soon = null; return box.list({ fresh: true, all: true }); };
   const card = async (ref) => { const l = await read(); return [...l.cards, ...l.likely, ...l.income].find((c) => c.key === ref); };
   return { app, box, G, cards, spending, dir, now, money: new Money({ client, spending, now }), read, card, lists, close: () => app.server.close() };
 }
 const half = (v) => ({ moi: v / 2, u0: v / 2 });
-const html = (c) => View.cardHtml(c, { categories: (c.allowed || []).map((name) => ({ name })), events: [], spent: {}, readAt: 1 }).replace(/&#39;/g, '\'');
+const html = (c) => View.cardHtml(c, { categories: (c.allowed || []).map((name) => ({ name })), events: [], spent: {}, readAt: 1 }).replace(/&#39;/g, '\'').replace(/&nbsp;/g, ' ');
 
 // ---------- un achat déjà dans un Tricount, sans aucun groupe ----------
 async function bought() {
@@ -277,6 +280,151 @@ async function early() {
   eq(say(await one({ ops: [ana('r', 11, '2026-12-10'), film], shops: shop, entries: [line('c', 'Cineroc', 22, '2026-12-08', half(22))] })), PROPOSED);
 }
 
+// ---------- son virement qui rembourse quelqu'un, noté dans un Tricount : dit, et jamais compté en plus de ses parts ----------
+async function payback() {
+  const TO_ANA = 'VIREMENT A ANA DURAND REMBOURSEMENT TRICOUNT';
+  const back = (uuid, amount, date, to = 'u0') => line(uuid, 'Remboursement', amount, date, { [to]: amount }, { kind: 'refund', coherent: false }); // comme lib/tricount.js le lit
+  const owed = (uuid, desc, mine, date, payer = 'u0') => line(uuid, desc, mine * 2, date, { moi: mine, [payer]: mine }, { payer });
+  const pizza = owed('p', 'Pizza', 6, '2026-12-18');
+  const taxi = owed('q', 'Taxi', 4, '2026-12-20');
+  const partIn = (id, desc, v, date) => spend(id, desc, v, date);
+  const same = (key, id) => ({ [key]: { status: 'same', at: 1, remoteId: id, desc: 'x', snap: null } });
+  const base = { ops: [op('v', TO_ANA, -10, '2026-12-23')], entries: [pizza, taxi, back('r', 10, '2026-12-23')] };
+  const start = async (o = {}, marks = {}) => { const w = await world({ ...base, ...o, expenses: [...(o.expenses || [])] }); Object.assign(w.cards.marks, marks); return w; };
+  const say = (c) => [c.hint.out.advice, c.hint.sure, c.decide];
+  const btn = (h) => [...h.matchAll(/<button type="button" class="([^"]*)"[^>]*(?:data-pile-act="settled"|data-main)[^>]*>([^<]*)</g)].map((m) => [m[2], /main/.test(m[1])]);
+  const queue = async (w) => { const t = await w.cards.list({ fresh: true, all: true }); return [...t.cards, ...t.likely, ...t.apart].map((c) => c.key).sort(); };
+
+  // ses deux parts sont déjà dans Mes Dépenses : « ne pas ajouter » d'abord
+  const both = [partIn('E1', 'Pizza', 6, '2026-12-18'), partIn('E2', 'Taxi', 4, '2026-12-20')];
+  const marks = { ...same('T1:p', 'E1'), ...same('T1:q', 'E2') };
+  let w = await start({ expenses: both }, marks);
+  let c = await w.card('v');
+  eq(say(c), ['counted', true, 'part']);
+  let h = html(c);
+  assert.match(h, /Noté dans Tricount « La coloc », le 23 décembre : tu rembourses Ana\./);
+  assert(/Pizza, 6\s€/.test(h) && /Taxi, 4\s€/.test(h) && /une seconde fois/.test(h), h);
+  eq(btn(h), [['Déjà compté, ne pas ajouter', true], ['Ajouter quand même', false]]);
+  assert(!/Pas encore dans tes dépenses/.test(h), 'rien qui dise le contraire');
+  assert(!/déjà remboursé/.test(h) && !/data-tri-add/.test(h) && !/Les autres te remboursent/.test(h), h);
+  eq(await w.box.asksPart('v'), 'out', '« Envoyer plusieurs » laisse sa carte');
+  // rangée : rien n'est parti, la carte « remboursement » de Tricount ne redemande pas ; « Annuler » rend les deux
+  eq(await queue(w), ['T1:r']);
+  await w.box.ignore('v', 'settled');
+  const row = (await w.read()).rows.find((r) => r.ref === 'v');
+  eq([row.state, row.why, await queue(w), w.app.db.expenses.length], ['ignored', 'settled', [], 2]);
+  await w.box.undoIgnore(['v']);
+  eq([(await w.card('v')).hint.out.advice, await queue(w), w.G.state.ties.yes], ['counted', ['T1:r'], {}]);
+  // l'ajouter quand même reste possible, une fois
+  c = await w.card('v');
+  await w.box.send('v', { ...c, hint: c.hint.id });
+  eq([w.app.db.expenses.length, await queue(w)], [3, []]);
+  w.close();
+
+  // aucune part comptée, et son virement d'avant à Ana est dans Mes Dépenses : « Ajouter », puis ses parts ne sont plus proposées
+  const before = { ops: [...base.ops, op('u', TO_ANA, -15, '2026-12-01')], entries: [owed('o', 'Courses', 15, '2026-11-28'), back('s', 15, '2026-12-01'), ...base.entries] };
+  w = await start(before);
+  await w.box.send('u', { ...(await w.card('u')), hint: null });
+  c = await w.card('v');
+  eq(say(c), ['add', true, 'part']);
+  h = html(c);
+  assert(/ne te seront plus proposées/.test(h) && /Pizza/.test(h) && !/Courses/.test(h), h);
+  eq(btn(h), [['Ne pas l\'ajouter', false], ['Ajouter', true]]);
+  assert((await queue(w)).includes('T1:p'));
+  const sent = await w.box.send('v', { ...c, hint: c.hint.id });
+  const rest = await queue(w);
+  eq(rest.filter((k) => ['T1:p', 'T1:q', 'T1:r'].includes(k)), [], 'réglées par ce virement');
+  eq(w.app.db.expenses.length, 2);
+  // sa dépense retirée (« Annuler ») : elles reviennent
+  w.app.db.expenses = w.app.db.expenses.filter((e) => e.id !== sent.expense.id);
+  w.box.unsend('v', sent.expense.id);
+  w.cards.uncount(sent.expense.id);
+  eq((await queue(w)).filter((k) => ['T1:p', 'T1:q', 'T1:r'].includes(k)), ['T1:p', 'T1:q', 'T1:r']);
+  w.close();
+
+  // un virement noté avant : la part qu'il règle ne se propose plus comme une nouvelle dépense, et rien n'est rangé seul
+  w = await start({ ops: [op('v', TO_ANA, -10, '2026-12-23')] });
+  await w.box.send('v', { ...(await w.card('v')), hint: null });
+  delete w.cards.marks['T1:p'];
+  let t = await w.cards.list({ fresh: true, all: true });
+  let p = t.apart.find((x) => x.key === 'T1:p');
+  assert(p && !t.cards.some((x) => x.key === 'T1:p'), JSON.stringify(t.cards));
+  assert.match(p.alert, /Ton virement à Ana .*le 23 décembre, est déjà dans tes dépenses/);
+  assert.match(View.cardHtml(p, { categories: [], events: [], spent: {} }), /class="c-b main" data-skip>Ignorer/);
+  w.close();
+
+  // le doute : une question, aucune réponse en avant
+  const ask = async (o, m, more) => {
+    const x = await start(o, m);
+    const card = await x.card('v');
+    x.close();
+    const page = html(card);
+    eq([card.hint.out.advice, btn(page).map((b) => b[1])], ['ask', [false, false]], page);
+    for (const re of [].concat(more)) assert.match(page, re);
+    return card;
+  };
+  await ask({ expenses: [both[0]] }, same('T1:p', 'E1'), [/Déjà dans Mes Dépenses : « Pizza, 6\s€ »/, /Pas encore dans Mes Dépenses : « Taxi, 4\s€ »/, /pas les deux/]); // une part sur deux
+  await ask({ expenses: both }, {}, /Peut-être déjà dans Mes Dépenses/); // tapées à la main
+  await ask({}, {}, /Pas encore dans Mes Dépenses/); // aucune habitude
+  await ask({ ops: [op('v', TO_ANA, -20, '2026-12-23')], entries: [pizza, taxi, back('r', 20, '2026-12-23')], expenses: both }, marks, [/Déjà dans Mes Dépenses/, /en compterait une partie deux fois/]); // 10 € de parts pour 20 € rendus : le reste n'est pas expliqué
+  await ask({ entries: [back('r', 10, '2026-12-23')] }, {}, /ne trouve pas/); // rien à régler
+  await ask({ entries: [pizza, owed('z', 'Musée', 9, '2026-12-19'), back('r', 10, '2026-12-23')], expenses: [] }, {}, /Pas encore/); // le compte ne tombe pas juste
+  // un virement d'avant qu'il a laissé de côté n'est pas une habitude
+  w = await start(before);
+  await w.box.ignore('u');
+  eq((await w.card('v')).hint.out.advice, 'ask');
+  w.close();
+
+  // un surnom dans Tricount : « peut-être », jusqu'à ce qu'il dise que c'est la bonne personne
+  const nick = 'VIREMENT A ZOE MARTIN REMBOURSEMENT TRICOUNT';
+  w = await start({ ops: [op('v', nick, -10, '2026-12-23')], expenses: both }, marks);
+  c = await w.card('v');
+  eq(say(c), ['ask', false, 'part']);
+  h = html(c);
+  assert.match(h, /Peut-être noté dans Tricount « La coloc », le 23 décembre : tu rembourses Ana \?/);
+  assert(/data-bk-who[^>]*>Oui, c'est bien Ana</.test(h), h);
+  eq(btn(h).map((b) => b[1]), [false, false]);
+  await w.box.ignore('v', 'settled');
+  eq([w.G.state.ties.yes, (await queue(w)).includes('T1:r')], [{}, true], 'laisser le virement ne dit pas que c\'est elle');
+  await w.box.undoIgnore('v');
+  await w.box.confirmWho('v');
+  c = await w.card('v');
+  eq(say(c), ['counted', true, 'part']);
+  assert(!/data-bk-who/.test(html(c)));
+  await w.box.ignore('v', 'settled');
+  await w.box.undoIgnore('v');
+  eq((await w.card('v')).hint.sure, true, 'sa réponse reste');
+  w.close();
+
+  // ajoutée alors que la situation a changé depuis l'écran : rien ne part
+  w = await start();
+  c = await w.card('v');
+  Object.assign(w.cards.marks, same('T1:p', 'E1'), same('T1:q', 'E2'));
+  w.app.db.expenses.push(...both);
+  w.spending.cache = null;
+  await assert.rejects(w.box.send('v', { ...c, hint: c.hint.id }), (e) => e.status === 409 && /rien n'est parti/i.test(e.message));
+  eq(w.app.db.expenses.length, 2);
+  w.close();
+
+  // ce qu'un remboursement règle : seulement ce qui tombe juste, jamais ce qu'un remboursement d'avant a déjà réglé
+  const list = (...entries) => ({ id: 'T1', me: 'moi', entries: entries.map((e) => ({ ...e, key: 'T1:' + e.uuid })) });
+  const rule = (l, key = 'r', other = 'u0') => { const x = settled(l, ['t:T1:' + key], other); return [x.parts.map((y) => y.key.slice(3)), x.exact]; };
+  const r = back('r', 10, '2026-12-23');
+  eq(rule(list(pizza, taxi, r)), [['p', 'q'], true]);
+  eq(rule(list(pizza, owed('q', 'Taxi', 4, '2026-12-20', 'u1'), r)), [['p', 'q'], true], 'il rend tout à une seule personne');
+  eq(rule(list(owed('o', 'Courses', 15, '2026-11-28'), back('s', 15, '2026-12-01'), pizza, taxi, r)), [['p', 'q'], true]);
+  eq(rule(list(owed('o', 'Courses', 10, '2026-11-28'), back('s', 10, '2026-12-01'), r))[1], false, 'déjà réglée une fois');
+  eq(rule(list(pizza, owed('m', 'Musée', 8, '2026-12-19'), line('b', 'Bus', 8, '2026-12-20', half(8)), r))[1], false, 'ce qu\'Ana lui devait est déduit');
+  eq(rule(list(pizza, owed('m', 'Musée', 10, '2026-12-19'), r)), [['m'], true], 'une seule part de ce montant');
+  eq(rule(list(pizza, taxi, owed('z', 'Cinéma', 7, '2026-12-24'), r)), [['p', 'q'], true], 'ce qui vient après n\'en est pas');
+
+  // pas un remboursement noté : la carte d'avant
+  w = await start({ entries: [pizza] });
+  c = await w.card('v');
+  eq([c.hint?.out ?? null, /Tu l'ajoutes à tes dépenses/.test(html(c))], [null, true]);
+  w.close();
+}
+
 // ---------- à la fois un virement entre ses comptes et un partage : une seule question, la plus sûre, sans réponse en avant ----------
 async function both() {
   const quiet = (c, ask) => {
@@ -420,6 +568,67 @@ async function screen() {
       eq(app.db.expenses[1].myShare, null);
       await card.locator('[data-sp-whole]').click();
       await until(() => app.db.expenses[1].myShare === 7.3);
+
+      // son virement rend à Bob ses parts : d'habitude il le note, donc « Ajouter », et ses parts ne se proposent plus
+      const ago = (d) => { const x = new Date(Date.now() - d * 864e5); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
+      const [moi, bob] = ['m-moi', 'm-bob'].map((u) => tri.st.registry.memberships.find((x) => x.RegistryMembershipNonUser.uuid === u));
+      const kept = JSON.parse(JSON.stringify(tri.st.registry.all_registry_entry));
+      const put = (uuid, desc, mine, day, rend) => {
+        const e = JSON.parse(JSON.stringify(kept[0]));
+        const [a, z] = rend ? [eur('0'), eur(mine)] : [eur(`-${mine}`), eur(`-${mine}`)];
+        Object.assign(e.RegistryEntry, { uuid, description: desc, date: `${day} 12:00:00.000000`, amount: eur(rend ? mine : `-${(mine * 2).toFixed(2)}`), membership_owned: rend ? moi : bob, type_transaction: rend ? 'BALANCE' : 'NORMAL' });
+        const one = e.RegistryEntry.allocations[0];
+        e.RegistryEntry.allocations = [[moi, a], [bob, z]].map(([who, v]) => ({ ...one, membership: who, amount: v, amount_local: v }));
+        tri.st.registry.all_registry_entry.push(e);
+      };
+      tri.st.registry.all_registry_entry = [];
+      put('v-courses', 'Courses', '12.00', ago(16)); put('v-rendu', 'Remboursement', '12.00', ago(15), true);
+      put('v-gouter', 'Goûter', '6.00', ago(3)); put('v-bus', 'Bus', '4.00', ago(2)); put('v-rendu2', 'Remboursement', '10.00', today, true);
+      await srv.tricountCards.tricount.refresh(id, { click: true });
+      const stage = async (name, expenses, marks) => {
+        app.db.expenses = expenses;
+        app.db.refs = {};
+        bank.list = [op('u', `VIREMENT A ${name} MARTIN REMBOURSEMENT TRICOUNT`, -12, ago(15)), op('v', `VIREMENT A ${name} MARTIN REMBOURSEMENT TRICOUNT`, -10, today)];
+        srv.bankBox.state = { v: 1, ready: true, marks: { u: { status: 'sent', at: Date.now(), id: 'H' } }, links: {}, early: {}, cats: {}, apart: {} };
+        srv.tricountCards.marks = marks;
+        srv.groups.soon = null;
+        srv.groups.state.ties = { yes: {}, no: {} };
+        srv.spending.rescan();
+        await srv.spending.list({ fresh: true });
+        await m.reload({ waitUntil: 'load' });
+        if (phone) await m.click('[data-pend]'); else await m.click('#actSpend');
+        await m.waitForSelector('#spPile .sp-card');
+        await go('b:v');
+        await card.filter({ hasText: /noté dans Tricount/i }).waitFor();
+      };
+      const was = spend('H', 'Virement à Bob', 12, ago(15));
+      const noted = (key) => ({ status: 'same', at: 1, remoteId: key, desc: 'x', snap: null });
+      const settledMarks = () => ['v-gouter', 'v-bus', 'v-rendu2'].filter((u) => Object.keys(srv.tricountCards.marks).some((k) => k.endsWith(':' + u)));
+      await stage('BOB', [was], {});
+      await shot('rembourse-ajouter');
+      await calm('rembourser, ajouter');
+      await card.locator('[data-main]').click();
+      await until(() => app.db.expenses.length === 2);
+      await until(() => settledMarks().length === 3);
+      const undone = await m.evaluate(async () => (await fetch('/api/spending/undo', { method: 'POST', headers: { 'content-type': 'application/json', 'x-cortex': '1' }, body: JSON.stringify({ from: 'bank', key: 'v' }) })).status);
+      eq([undone, app.db.expenses.length, settledMarks()], [200, 1, []], '« Annuler » rend ses parts');
+      // un autre nom que dans Tricount : « peut-être », puis « Oui, c'est bien … ». Ses parts y sont déjà : « Déjà compté », et rien ne part
+      const listId = Object.keys(srv.tricountCards.purchases().reduce((o, x) => ({ ...o, [x.key.split(':')[0]]: 1 }), {}))[0];
+      await stage('ZOE', [was, spend('G', 'Goûter', 6, ago(3)), spend('B', 'Bus', 4, ago(2))], { [`${listId}:v-gouter`]: noted('G'), [`${listId}:v-bus`]: noted('B') });
+      assert.match(await card.innerText(), /Peut-être noté dans Tricount/);
+      eq(await card.locator('.sp-acts .main').count(), 0);
+      await shot('rembourse-peut-etre');
+      await calm('rembourser, peut-être');
+      await card.locator('[data-bk-who]').click();
+      await card.locator('[data-pile-act="settled"].main').waitFor();
+      eq(await m.evaluate(() => window.piege), undefined);
+      await shot('rembourse-deja-compte');
+      await calm('rembourser, déjà compté');
+      await card.locator('[data-pile-act="settled"]').click();
+      await until(() => srv.bankBox.state.marks.v?.why === 'settled');
+      eq([app.db.expenses.length, settledMarks().length], [3, 3]);
+      tri.st.registry.all_registry_entry = kept;
+      await srv.tricountCards.tricount.refresh(id, { click: true });
       await ctx.close();
     }
     eq(errors, []);
@@ -436,7 +645,7 @@ const ymd = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.
 
 (async () => {
   const only = process.env.ONLY;
-  for (const f of [bought, written, lots, inside, same, friend, early, both, rest, screen]) if (!only || only === f.name) await f();
+  for (const f of [bought, written, lots, inside, same, friend, early, payback, both, rest, screen]) if (!only || only === f.name) await f();
   console.log('ma part sans groupe : Tricount, question, prix entier corrigé, ami qui rend OK');
   process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });
