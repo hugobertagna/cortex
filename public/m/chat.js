@@ -398,6 +398,8 @@ const direct = window.CortexDirect.mount(directBox, {
   post, say: (e) => said(e).message, open: (id) => openNoteView(id),
   async send(text) { const chat = state.chatId; while (state.busy) await new Promise((r) => setTimeout(r, 60)); if (state.chatId === chat) send(text, { said: true }); },
 });
+// un mail parti seul (« envoie-le ») : la ligne que la conversation garde (lib/direct-run.js)
+function sentLine(text) { [...log.querySelectorAll('.bot .body')].pop()?.append(Object.assign(document.createElement('p'), { textContent: text })); stick(true); }
 function drawDirect(v) { direct.set(v); if (!directBox.hidden) { placeDirect(); stick(true); } }
 function placeDirect() { const last = [...log.children].filter((x) => x.matches('.bot, .me')).pop(); if (last && last.nextElementSibling !== directBox) last.after(directBox); }
 function renderActions() {

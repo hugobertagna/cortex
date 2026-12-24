@@ -410,6 +410,7 @@ async function browser() {
       assert.strictEqual(a.length, 2);
       assert.strictEqual(a[1].text, a[0].text);
       assert.strictEqual(a[1].retry, true, 'à la place de la réponse ratée');
+      assert.deepStrictEqual(a.map((x) => x.said), [true, true], 'dit à la voix : ce sont ses mots (lib/send-asked.js, lib/direct.js)');
       assert.strictEqual(await t.ev(() => document.querySelectorAll('#log .me').length), 1, 'la question écrite une fois');
     }],
     ['réponse vide', {}, async (t) => { await t.open(); await t.speak(); await t.chat(1); await t.ev(() => window.__t.chats[0].end()); await t.says('pas eu de réponse'); await t.in('idle'); }],

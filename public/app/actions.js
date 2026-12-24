@@ -91,11 +91,11 @@ function onActionsEvent(msg) {
   const was = aiActions;
   aiDirect.set(msg);
   aiActions = msg.actions || [];
-  // a mail asked for (« envoie-le ») that left by itself: said, its card is gone
-  for (const a of was) if (a.autoAt && a.autoAt <= Date.now() + 500 && !aiActions.some((x) => x.id === a.id)) toast(`Mail envoyé à ${a.to}`, 4000);
+  if (msg.sent) toast(msg.sent, 4000); // it left by itself, maybe with the panel closed
   const more = aiActions.some((a) => !was.some((x) => x.id === a.id));
+  if (msg.sent) [...document.querySelectorAll('#aiLog .ai-msg.bot .ai-body')].pop()?.append(Object.assign(document.createElement('p'), { textContent: msg.sent })); // the line kept with the conversation
   renderActions();
-  if (more || msg.ask || msg.done?.length) aiStick(more);
+  if (more || msg.sent || msg.ask || msg.done?.length) aiStick(more);
 }
 $('#aiAll').addEventListener('click', async (e) => {
   if (!e.target.closest('[data-act-all]') || aiCards.all) return;
