@@ -6,6 +6,9 @@
 //   npm test -- --part=2/4  the second share out of four: the four weigh the same (test/durations.json) and together
 //                            they are every suite, once each (test.yml)
 //   npm test -- --jobs=3    three suites at the same time (test.yml ; one by default: others work on this PC)
+//   npm test -- --changed    the suites this branch touches since develop (test/changed.js), the short ones then the
+//                            closest, for 5 minutes at most (as GitHub counts them, a loaded PC is slower); it names the others, which GitHub runs at the push.
+//                            --changed=origin/main: since that branch; --minutes=30: for longer
 //   --list                   only the names of the suites that would run
 //   --keep                   keep the temp folders (to look at what a test wrote)
 'use strict';
@@ -13,6 +16,8 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { spawn } = require('child_process');
+const { touched, changedFiles, opensPage, read } = require('./changed');
+const turn = require('./turn');
 
 const SLOW = new Set(['semantic']);
 const LIMIT_MS = 10 * 60 * 1000; // of one suite
@@ -42,11 +47,42 @@ function shareOf(list) {
   });
 }
 
-const suites = shareOf(fs.readdirSync(__dirname)
+const repo = path.join(__dirname, '..');
+const world = read(repo);
+let suites = shareOf(fs.readdirSync(__dirname)
   .filter((f) => /^test_\w+\.js$/.test(f))
   .map((f) => ({ file: f, name: f.slice(5, -3) }))
   .filter((s) => (filters.length ? filters.some((x) => s.name.includes(x)) : all || !SLOW.has(s.name))));
 if (!suites.length) { console.error('Aucun test ne correspond.'); process.exit(2); }
+
+const since = /^--changed(?:=(.+))?$/.exec(args.find((a) => a.startsWith('--changed')) || '');
+if (since) {
+  const minutes = Number((/^--minutes=(\d+)$/.exec(args.find((a) => a.startsWith('--minutes')) || '--minutes=5') || [])[1]);
+  if (!(minutes >= 1)) { console.error('--minutes=10 : dix minutes de suites au plus.'); process.exit(2); }
+  const from = since[1] || 'origin/develop';
+  let files;
+  try { files = changedFiles(repo, from); } catch (e) { console.error(`Impossible de comparer avec ${from} : ${String(e.stderr || e.message).trim()}`); process.exit(2); }
+  // here Chromium is there: a page suite takes what it takes on Linux, even if GitHub skips it on Windows
+  const seconds = (n) => Math.max(1, times.linux?.[n] || 0, times[process.platform]?.[n] || 0);
+  const { run: near, common } = touched(files, repo, world, seconds);
+  const known = new Map(suites.map((s) => [s.name, s]));
+  const chosen = [];
+  const later = [];
+  let total = 0;
+  for (const n of near.keys()) {
+    if (!known.has(n)) continue;
+    if (chosen.length && total + seconds(n) > minutes * 60) { later.push(n); continue; }
+    chosen.push(known.get(n));
+    total += seconds(n);
+  }
+  const say = (line) => console.error(line); // --list keeps its own output
+  say(`${files.length} fichiers changés depuis ${from} : ${chosen.length} suites ici, environ ${Math.ceil(total / 60)} min au rythme de GitHub, deux à trois fois plus sur un PC chargé.`);
+  if (common.length) say(`Trop de suites lisent ${common.join(', ')} : seulement les plus proches ici.`);
+  if (later.length) say(`Touchées aussi, laissées à GitHub (--minutes=${Math.ceil([...near.keys()].reduce((sum, n) => sum + seconds(n), 0) / 60)} pour les passer ici) : ${later.join(', ')}`);
+  say(`GitHub passe les ${known.size} suites à chaque envoi : c'est lui qui a le dernier mot.\n`);
+  suites = chosen;
+  if (!suites.length) { console.log('Aucune suite touchée.'); process.exit(0); }
+}
 
 if (args.includes('--list')) { console.log(suites.map((s) => s.name).join('\n')); process.exit(0); }
 
@@ -80,8 +116,11 @@ const results = [];
 async function run(s) {
   const tmp = path.join(base, s.name);
   fs.mkdirSync(tmp, { recursive: true });
+  const heavy = opensPage(s.name, world);
+  const release = heavy ? await turn.take(`${s.name} (${path.basename(repo)})`) : null;
   const t0 = Date.now();
-  const r = await launch(path.join(__dirname, s.file), { ...process.env, CORTEX_TEST_TMP: tmp, CORTEX_DATA_DIR: path.join(tmp, 'data') });
+  const r = await launch(path.join(__dirname, s.file), { ...process.env, CORTEX_TEST_TMP: tmp, CORTEX_DATA_DIR: path.join(tmp, 'data'), ...(heavy && { [turn.HELD]: 'held' }) });
+  if (release) await release();
   const lines = r.out.trim().split('\n').filter((l) => l.trim());
   const last = lines.filter((l) => !/UV_HANDLE_CLOSING/.test(l)).pop() || '';
   // Windows sometimes aborts a test process at exit while a server socket is still closing; the
