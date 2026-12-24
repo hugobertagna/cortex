@@ -274,4 +274,21 @@ const WORDS = [
 ];
 questions.forEach((x, i) => { x.words = WORDS[i]; });
 
-module.exports = { NOW, now, ymd, brain, mailbox, fill, questions };
+// A conversation goes on: [what was asked, what follows, the source and the facts wanted, held?]. A search knows nothing of
+// what came before: the assistant says the whole question again. `query` and `words` were written, like WORDS, by a real
+// Claude that saw these exchanges (question, short answer, what follows) and nothing of this brain.
+const follow = (id, before, said, query, words, src, facts, more = {}) => ({ id, kind: 'suite', before, said, query, words, src, facts, ...more });
+const follows = [
+  follow('suite-avant', 'il est de combien mon dernier avis d\'échéance', 'et celui d\'avant ?', 'il est de combien mon avis d\'échéance pour le scooter d\'avant celui du 4 juillet', ['cotisation', 'assurance', 'prime', 'montant'], /avis d'échéance · 1$/, [/128,40/]),
+  follow('suite-guitare', 'qu\'est-ce que Paul m\'a dit sur le gîte', 'et pour la guitare ?', 'qu\'est-ce que Paul m\'a dit pour la guitare', ['instrument', 'cordes', 'prêt'], /guitare/, [/corde de mi/], { held: true }),
+  follow('suite-prix', 'c\'est quand mon rendez-vous chez le coiffeur', 'et c\'est combien là-bas ?', 'c\'est combien chez le coiffeur, au salon Le Guellec', ['tarif', 'prix', 'coupe'], /Vie\/Le Guellec/, [/23 €/]),
+  follow('suite-course', 'le kiné il fait combien de séances', 'et je peux recourir quand ?', 'je peux recourir quand, d\'après le kiné M. Abgrall', ['course', 'footing', 'reprise', 'sport', 'running'], /Santé\/Genou/, [/décembre/]),
+  follow('suite-prochain', 'c\'était quand mon dernier rendez-vous chez le dentiste', 'et le prochain ?', 'c\'est quand mon prochain rendez-vous chez le dentiste', ['consultation', 'contrôle', 'détartrage'], /2027-06-10 .*Dentiste/, [/10 juin 2027/]),
+  follow('suite-modele', 'Tanguy il veut quoi', 'c\'est quel modèle déjà ?', 'c\'est quel modèle le micro que Tanguy veut que je lui rapporte samedi', ['microphone', 'référence', 'marque'], /Projets\/Podcast/, [/Vosk M2/]),
+  follow('suite-telephone', 'l\'adresse du dentiste', 'et son téléphone ?', 'le téléphone du dentiste au 3 place du Marché', ['numéro', 'cabinet', 'contact'], /Vie\/Dentiste/, [/04 00 00 00 11/], { held: true }),
+  follow('suite-assurance', 'combien je paie de loyer', 'et l\'assurance ?', 'combien je paie d\'assurance pour mon logement', ['habitation', 'cotisation', 'échéance', 'prime', 'mensualité'], /avis d'échéance · 1$/, [/128,40/]),
+  follow('suite-autre', 'c\'est quoi une suite géométrique', 'et l\'autre ?', 'c\'est quoi une suite arithmétique, l\'autre sorte de suite que la suite géométrique', ['raison', 'récurrence', 'terme'], /Suites/, [/même raison r/], { held: true }),
+  follow('suite-papa', 'j\'ai noté quoi comme cadeau pour maman', 'et pour papa ?', 'j\'ai noté quoi comme cadeau pour papa', ['idée', 'offrir', 'Noël', 'anniversaire'], /Idées\/Cadeaux/, [/lampe frontale/]),
+];
+
+module.exports = { NOW, now, ymd, brain, mailbox, fill, questions, follows };
