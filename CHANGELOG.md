@@ -5,8 +5,6 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 
 ## [Non publié]
 
-- **« Dis Siri, Cortex ».** Tu parles à Siri, Cortex répond par la voix de ton iPhone, puis t'écoute encore. Le raccourci se monte une fois, en 12 étapes : ⋯, « Dis Siri, Cortex » sur l'iPhone. Chaque iPhone a sa clé, montrée une seule fois, qui n'ouvre que ça et se retire d'un clic. Il peut aussi lancer un trajet, un minuteur, un appel ou un message, si tu le veux ; un appel et un message te demandent toujours. Cortex lit la carte et demande « Je valide ? » : ta réponse suffit, et un mail attend 25 secondes, le temps de dire « attends ». Ton argent reste fermé à Siri, sauf si tu l'allumes pour cet iPhone.
-- **Mode vocal : « non » n'est plus suivi de la même question.** Cortex disait « rien n'est validé », puis relisait la carte aussitôt.
 - **« À relier à ta banque » s'explique tout seul.** L'écran dit que ces dépenses sont déjà notées, que rien n'est ajouté ni payé, que ton total ne change pas, et à quoi ça sert : Cortex ne te les proposera plus. Avec un exemple, ta première ligne. Les autres lots sont relus de la même façon.
 - **Un virement qui rembourse un ami dit qu'il est noté dans ton Tricount.** « Noté dans Tricount « La coloc », le 23 décembre : tu rembourses Ana. » Si le nom n'est pas le même, c'est « Peut-être », et « Oui, c'est bien Ana » le retient.
 - **Ce virement et tes parts ne comptent plus deux fois.** Si tes parts sont déjà dans Mes Dépenses, « Déjà compté, ne pas ajouter » est proposé d'abord. Si tu ajoutes d'habitude tes virements à cette personne, c'est « Ajouter », et les parts qu'il règle ne te sont plus proposées ; « Annuler » les rend. Dans le doute, une question.
