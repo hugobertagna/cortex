@@ -51,7 +51,7 @@ const { agendas } = require('./fakes/agendas');
 
     // ---------- changed, then given back exactly as it was ----------
     F.putIcs('d1', ['DTSTART;TZID=Europe/Paris:20261228T140000', 'DTEND;TZID=Europe/Paris:20261228T150000', 'SUMMARY:Dentiste', 'LOCATION:Lyon', 'X-APPLE-TRAVEL:12', 'BEGIN:VALARM', 'ACTION:DISPLAY', 'TRIGGER:-PT30M', 'END:VALARM']);
-    const was = F.find(/UID:d1/);
+    const was = F.find(/UID:d1\b/);
     F.google.get(F.USER).set('g1', { id: 'g1', etag: '"g1"', sequence: 3, summary: 'Dentiste', location: 'Lyon', start: { dateTime: '2026-12-28T14:00:00+01:00', timeZone: 'Europe/Paris' }, end: { dateTime: '2026-12-28T15:00:00+01:00', timeZone: 'Europe/Paris' }, reminders: { useDefault: false }, colorId: '4' });
     F.outlook.set('o1', { id: 'o1', iCalUId: 'u1', type: 'singleInstance', subject: 'Dentiste', isAllDay: false, start: { dateTime: '2026-12-28T13:00:00.0000000', timeZone: 'UTC' }, end: { dateTime: '2026-12-28T14:00:00.0000000', timeZone: 'UTC' }, location: { displayName: 'Lyon', address: { city: 'Lyon' } }, attendees: [], body: { contentType: 'html', content: '<b>Carte</b>' } });
     const seen = { go: JSON.stringify({ ...F.google.get(F.USER).get('g1') }), ou: JSON.stringify(F.outlook.get('o1')) };
@@ -67,7 +67,7 @@ const { agendas } = require('./fakes/agendas');
       assert.strictEqual(back.print, before.print, id + ' : comme avant');
       await assert.rejects(() => acc.eventRestore(id, which, { print: after.print, before: before.raw }), CHANGED, id + ' : une seule fois');
     }
-    assert.strictEqual(F.find(/UID:d1/), was, 'iCloud : le fichier entier, au caractère près');
+    assert.strictEqual(F.find(/UID:d1\b/), was, 'iCloud : le fichier entier, au caractère près');
     const g = { ...F.google.get(F.USER).get('g1') };
     for (const k of ['etag', 'updated', 'sequence', 'status']) delete g[k];
     const { etag, sequence, ...g0 } = JSON.parse(seen.go);
@@ -76,7 +76,7 @@ const { agendas } = require('./fakes/agendas');
     assert.deepStrictEqual(o, JSON.parse(seen.ou), 'Outlook : le texte mis en forme et le lieu entiers');
     // changed on another device between the look and the write: nothing is written
     const now = await acc.eventPeek('ic', { uid: 'd1' });
-    F.touch(/UID:d1/, 'LOCATION:Lyon', 'LOCATION:Grenoble');
+    F.touch(/UID:d1\b/, 'LOCATION:Lyon', 'LOCATION:Grenoble');
     await assert.rejects(() => acc.eventWrite('ic', 'update', { uid: 'd1', changes, expect: now.print }), CHANGED);
 
     // ---------- guests, a series: said, so that Cortex never writes them alone ----------
@@ -94,7 +94,7 @@ const { agendas } = require('./fakes/agendas');
     await acc.eventWrite('go', 'update', { uid: `${wd.id}@${F.USER}`, changes: { start: ev.start, end: ev.end, allDay: false } });
     assert.strictEqual((await acc.eventPeek('go', { uid: `${wd.id}@${F.USER}` })).allDay, false);
     await acc.eventWrite('ic', 'update', { uid: 'd1', changes: { start: day.start, end: day.end, allDay: true } });
-    assert.match(F.find(/UID:d1/), /DTSTART;VALUE=DATE:20261228\r\n/);
+    assert.match(F.find(/UID:d1\b/), /DTSTART;VALUE=DATE:20261228\r\n/);
     console.log('event state OK');
   } catch (e) { console.error(e); process.exitCode = 1; }
   await F.close();
