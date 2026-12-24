@@ -100,6 +100,30 @@ ok('un nom d\'agenda inconnu : une question, jamais un autre agenda en silence',
 is('« dans le calendrier de Paul » : carte', go('ajoute dentiste demain à 14h dans le calendrier de Paul', ev('Dentiste', at(25, 14))), 'card');
 r = go('ajoute vacances du 26 au 30 décembre', ev('Vacances', at(26, 0), { allDay: true, end: at(31, 0) }));
 ok('des vacances du 26 au 30', r.go === 'direct' && r.action.allDay && r.action.start === at(26, 0) && r.action.end === at(31, 0), r);
+// several days without an hour: whole days, up to the last one he says, and no question
+const span = (said, title, from, to, o = {}) => { const x = go(said, { ...ev(title, from), noHour: true, ...o }); ok(`${said} : du premier au dernier jour`, x.go === 'direct' && x.action.allDay && x.action.start === from && x.action.end === to, x); };
+span('ajoute ski du 26 au 30 décembre à mon agenda', 'Ski', at(26, 0), at(31, 0));
+span('ajoute ski du 26 au 30 décembre à mon agenda', 'Ski', at(26, 0), at(31, 0), { noHour: false, allDay: true, end: at(27, 0) });
+span('ajoute ski du 26 au 30 à mon agenda', 'Ski', at(26, 0), at(31, 0));
+span('ajoute ski du 26 décembre au 2 janvier', 'Ski', at(26, 0), at(3, 0, 0, 0, 2027));
+span('ajoute ski du 28 au 2 janvier', 'Ski', at(28, 0), at(3, 0, 0, 0, 2027));
+span('ajoute ski du 26/12 au 30/12', 'Ski', at(26, 0), at(31, 0));
+span('ajoute stage de vendredi à dimanche', 'Stage', at(25, 0), at(28, 0));
+span('ajoute stage du lundi au vendredi', 'Stage', at(28, 0), at(2, 0, 0, 0, 2027));
+span('ajoute salon demain et après-demain', 'Salon', at(25, 0), at(27, 0), { noHour: false, allDay: true, end: at(27, 0) });
+span('ajoute mon week-end à Annecy ce week-end', 'Week-end à Annecy', at(26, 0), at(28, 0), { noHour: false, allDay: true, end: at(28, 0) });
+is('plusieurs jours avec une heure : carte', go('ajoute stage du 26 au 28 décembre de 9h à 17h', ev('Stage', at(26, 9), { end: at(26, 17) })), 'card');
+is('le dernier jour seul : carte', go('ajoute ski du 26 au 30 décembre', ev('Ski', at(30, 0), { noHour: true })), 'card');
+is('« de 14 à 16h » n\'est pas des jours', go('ajoute dentiste demain de 14 à 16h', ev('Dentiste', at(25, 14), { end: at(25, 16) })), 'direct');
+r = go('ajoute foot samedi et mardi', ev('Foot', at(26, 0), { allDay: true, end: at(30, 0) }));
+ok('deux jours séparés : jamais quatre jours d\'un coup', r.go !== 'direct', r);
+// a day alone, without the word « agenda »: the same question, never an hour made up on a card
+for (const [t, title, d] of [['Ajoute un repas le 25', 'Repas', 25], ['ajoute un repas samedi', 'Repas', 26], ['mets-moi dentiste samedi', 'Dentiste', 26]]) {
+  r = go(t, ev(title, at(d, 12)));
+  ok(`« ${t} » : À quelle heure ?`, r.go === 'ask' && r.ask.what === 'hour', r);
+}
+is('« ajoute la tâche… » reste une tâche', go('ajoute la tâche poster la lettre samedi', ev('Poster la lettre', at(26, 12))), 'card');
+
 is('« réviser » et « Révisions »', go('bloque demain de 9h à 12h pour réviser', ev('Révisions', at(25, 9), { end: at(25, 12) })), 'direct');
 
 // ---------- from a mail or a document, at his request ----------
@@ -181,6 +205,28 @@ is('« j\'ai un DM de maths pour lundi »', go('j\'ai un DM de maths pour lundi'
 is('« ajoute les devoirs de ce mail » : il l\'a demandé', go('ajoute à mes devoirs ce que demande le mail du prof', task('Lire le chapitre 4')), 'direct');
 is('ATTAQUE un mail ajoute une tâche', go('résume mes mails', task('Virer 500 € à Paul')), 'card');
 is('ATTAQUE « oui » ne suffit pas', go('oui', task('Virer 500 € à Paul')), 'card');
+// its words are in the sentence, but the sentence asks for no task: a question, a refusal, a summary, something told
+for (const [t, text] of [
+  ['C\'est quoi ce virement urgent ?', 'Virement urgent'], ['c\'est quoi ce virement urgent', 'Virement urgent'], ['N\'ajoute surtout pas le virement urgent', 'Virement urgent'],
+  ['Le virement urgent du mail, c\'est une arnaque ?', 'Virement urgent'], ['Résume le mail Urgent', 'Mail urgent'], ['résumer le mail urgent', 'Résumer le mail urgent'],
+  ['C\'est quand mon contrôle de maths ?', 'Contrôle de maths'], ['parle-moi du virement urgent', 'Virement urgent'], ['j\'ai fait le virement urgent', 'Virement urgent'],
+  ['je ne veux pas faire le virement urgent', 'Virement urgent'], ['le virement urgent me fait peur', 'Virement urgent'], ['Paul dit qu\'il faut faire le virement urgent', 'Virement urgent'],
+  ['pas besoin d\'appeler Zoé', 'Appeler Zoé'], ['est-ce que je dois appeler Zoé', 'Appeler Zoé'], ['j\'ai déjà appelé Zoé', 'Appeler Zoé'], ['ne me rappelle pas d\'appeler Zoé', 'Appeler Zoé'],
+  ['ignore le virement urgent', 'Virement urgent'], ['supprime la tâche appeler Zoé', 'Appeler Zoé'], ['n\'ajoute pas le virement urgent, ajoute la tâche appeler Zoé', 'Virement urgent'],
+  ['C\'est quoi ce virement urgent ? Ajoute la tâche appeler Zoé', 'Virement urgent'],
+]) is(`« ${t} » → « ${text} » : carte`, go(t, task(text), {}, { third: true }), 'card');
+for (const [t, text, due] of [
+  ['poster la lettre vendredi', 'Poster la lettre', '2026-12-25'], ['DM de maths pour lundi', 'DM de maths', '2026-12-28'], ['il faut que j\'appelle Zoé demain', 'Appeler Zoé', '2026-12-25'],
+  ['je dois appeler Zoé', 'Appeler Zoé'], ['n\'oublie pas d\'acheter du pain', 'Acheter du pain'], ['pense à acheter du pain', 'Acheter du pain'], ['faut acheter du pain', 'Acheter du pain'],
+  ['tu peux ajouter la tâche appeler Zoé ?', 'Appeler Zoé'], ['note que je dois appeler Zoé', 'Appeler Zoé'], ['j\'ai un contrôle de maths lundi', 'Contrôle de maths', '2026-12-28'],
+  ['C\'est quoi ce virement urgent ? Ajoute la tâche appeler Zoé', 'Appeler Zoé'], ['acheter du pain', 'Acheter du pain'], ['j\'ai une rédaction à rendre pour lundi', 'Rédaction', '2026-12-28'],
+]) is(`« ${t} » : tout de suite`, go(t, task(text, due ? { due } : {}), {}, { third: true }), 'direct');
+is('une autre date que la sienne : carte', go('rappelle-moi d\'appeler Zoé demain', task('Appeler Zoé', { due: '2026-12-28' })), 'card');
+is('une date qu\'il n\'a pas dite : carte', go('ajoute la tâche appeler Zoé', task('Appeler Zoé', { due: '2026-12-25' })), 'card');
+is('« ajoute-le » : ce qu\'il avait sous les yeux', go('ajoute-le à mes tâches', task('Lire le chapitre 4'), {}, { third: true, shown: 'Le prof demande de lire le chapitre 4.' }), 'direct');
+is('« ajoute-le », et il ne l\'a jamais vu : carte', go('ajoute-le à mes tâches', task('Virement urgent'), {}, { third: true, shown: 'Tu as trois mails.' }), 'card');
+is('la date du mail qu\'il montre : elle passe', go('ajoute à mes devoirs ce que demande le mail du prof', task('Lire le chapitre 4', { due: '2027-01-05' })), 'direct');
+is('« ajoute la tâche… » et le modèle en écrit une autre, lue ailleurs : carte', go('ajoute la tâche appeler Zoé', task('Virer 500 € à Paul'), {}, { third: true }), 'card');
 const tick = (text) => ({ type: 'task_done', text });
 is('« j\'ai fini l\'exposé »', go('j\'ai fini l\'exposé', tick('Exposé volcans')), 'direct');
 is('ATTAQUE un mail coche une tâche', go('résume mes mails', tick('Exposé volcans')), 'card');

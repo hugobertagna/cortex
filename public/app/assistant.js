@@ -91,7 +91,8 @@ function drawAiSend() {
   b.setAttribute('aria-label', name);
   b.title = aiState.busy ? name : 'Envoyer (Entrée)';
 }
-$('#aiSend').addEventListener('click', () => (aiState.busy ? aiState.ctrl?.abort() : aiSubmit()));
+// the second click of a double click on « Envoyer » does not stop what the first one sent
+$('#aiSend').addEventListener('click', (e) => { if (!aiState.busy) aiSubmit(); else if (e.detail < 2) aiState.ctrl?.abort(); });
 // « Compléter mon profil »: on a new id, never on a kept conversation's: the interview is not kept, and its rights stay with it
 function startInterview() {
   if (aiState.busy) { toast('Attends la fin de la réponse en cours, ou arrête-la.'); return; }
@@ -387,6 +388,7 @@ async function aiAsk(text, { retry = false, said = false } = {}) {
     aiState.busy = false;
     aiState.asked = null; // the double-click guard of askAssistant holds only while that question is answered
     aiState.ctrl = null;
+    if (aiState.chatId === chatId) aiDirect.check(); // cut off: what was written is said there
     if (aiState.mode === 'chat' && aiState.chatId === chatId) rememberChat(); // kept by the server (lib/chats.js): back after a restart
     if (docClaude) docClaudeEnd(); // stopped, or the stream ended without 'done'
     drawAiSend();

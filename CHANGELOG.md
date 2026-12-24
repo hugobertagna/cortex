@@ -42,6 +42,12 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 - **L'assistant fait ce que tu demandes, tout de suite.** « Demain j'ai repas de Noël chez Paul, ajoute-le à mon calendrier » : il demande l'heure (« Midi », « Soir », « Toute la journée »), puis c'est dans ton agenda. Une ligne, « Annuler », « Modifier », rien d'autre. Pareil pour déplacer un rendez-vous, changer son titre, son lieu ou sa durée, créer une note, compléter une note, ajouter ou cocher une tâche. PC, téléphone et mode vocal.
 - **Ton agenda par défaut est respecté** : plus de choix entre plusieurs agendas, sauf si tu en nommes un autre.
 - **« Annuler » remet tout comme avant**, et refuse si l'événement ou la note a changé depuis.
+- **Une question ou un refus n'ajoute plus de tâche.** « C'est quoi ce virement urgent ? » ou « n'ajoute surtout pas le virement urgent » laissaient l'assistant écrire la tâche. Il faut maintenant que ta phrase en demande une, ou en dise une (« poster la lettre vendredi »). Et si la date n'est pas la tienne : une carte, pas une mauvaise date.
+- **Plusieurs jours d'un coup.** « Ajoute ski du 26 au 30 décembre » écrit les cinq jours entiers, sans te demander l'heure ; avant, seul le 26 restait. « Modifier » garde le nombre de jours.
+- **« Ajoute un repas le 25 » pose la question.** Tu touches l'heure, même sans dire « agenda » ; avant, une carte arrivait avec une heure inventée.
+- **Les cartes de l'assistant ne se valident que par toi.** Envoyer un mail, ranger la boîte, écrire ou supprimer un rendez-vous, accepter une action sur le web, ignorer une carte : Cortex refuse maintenant ces gestes aux outils de l'assistant, comme il le faisait déjà pour les notes et les tâches.
+- **Double clic sur « Envoyer » (PC).** Le second clic n'arrête plus la réponse.
+- **Réponse coupée après un ajout.** Ce qui a été ajouté est écrit au-dessus de « Annuler » et « Modifier ».
 - **« Envoie-le » marche comme avant** : le mail part après quelques secondes, le temps d'annuler, vers quelqu'un à qui tu as déjà écrit.
 - **« À valider » se vide tout seul** : une carte s'en va quand sa date est passée, ou quand la même chose a été faite autrement.
 - **Une remarque sur la date ?** (« demain est férié ») L'assistant te donne deux ou trois jours à toucher : « Garder vendredi 25 », « Lundi 28 ».

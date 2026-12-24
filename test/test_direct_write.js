@@ -8,6 +8,8 @@ const assert = require('assert');
 const [repo, scratch] = require('./env').args;
 const { start, day } = require('./fakes/direct');
 const { LIMITS } = require(repo + '/lib/direct-run');
+assert.strictEqual(LIMITS.hour, 20, 'vingt écritures par heure');
+LIMITS.hour = 100; // back to 20 for the flood, at the end
 
 const iso = (n, h, m) => day(n, h, m).toISOString();
 const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -75,9 +77,26 @@ const wd = (n) => day(n).toLocaleDateString('fr-FR', { weekday: 'long' });
     r = await ask(chatId(), 'ajoute piscine demain à 17h et dis-moi ce que je dois emporter', [act({ type: 'event', title: 'Piscine', start: iso(1, 17) }), 'Prends un maillot, un bonnet, une serviette et de quoi goûter ; un cadenas pour le casier est utile aussi si tu en as un sous la main ce jour-là.']);
     assert.match(r.text, /^Ajouté : Piscine[^\n]*\n\nPrends un maillot/);
 
+    // ---------- several days: whole days up to the last one, no question; « Modifier » keeps its length ----------
+    let u; c = chatId();
+    const dm = (n) => day(n).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' });
+    const ics = (n) => ymd(day(n)).replace(/-/g, '');
+    r = await ask(c, `ajoute ski du ${dm(3)} au ${dm(7)} à mon agenda`, [act({ type: 'event', title: 'Ski', start: ymd(day(3)) }), 'Ok.']);
+    assert.deepStrictEqual([r.ask, r.actions.length], [null, 0], r.text);
+    assert.match(r.text, new RegExp(`^Ajouté : Ski, .* au .*${day(7).getDate()} `));
+    const ski = () => (inCloud(/SUMMARY:Ski/).match(/DT(?:START|END)[^:]*:\d+/g) || []).map((x) => x.split(':')[1]).join();
+    assert.strictEqual(ski(), `${ics(3)},${ics(8)}`);
+    u = await post('/api/actions/edit', { id: r.done[0].id, day: ymd(day(4)) });
+    assert.strictEqual(u.status, 200, u.error); assert.strictEqual(ski(), `${ics(4)},${ics(9)}`);
+    // a day alone, without « agenda »: the same question, and the answer counts
+    c = chatId();
+    r = await ask(c, `Ajoute un repas le ${dm(2)}`, [act({ type: 'event', title: 'Repas', start: iso(2, 12) }), 'Ok.']);
+    assert.deepStrictEqual([r.text.trim(), r.actions.length, count(/SUMMARY:Repas\r/)], ['À quelle heure ?', 0, 0]);
+    r = await ask(c, 'Midi'); assert.match(r.text, /^Ajouté : Repas, .* à 12 h/);
+
     // ---------- « Annuler »: exactly as before; refused when it changed ----------
     assert.strictEqual((await post('/api/actions/undo', { id: undoId }, { 'X-Cortex-Chat': c })).status, 403, 'jamais par l\'assistant');
-    let u = await post('/api/actions/undo', { id: undoId });
+    u = await post('/api/actions/undo', { id: undoId });
     assert.deepStrictEqual([u.status, u.line], [200, 'Annulé : Coiffeur']); assert.strictEqual(count(/Coiffeur/), 0);
     assert.strictEqual((await post('/api/actions/undo', { id: undoId })).status, 404, 'une seule fois');
     c = chatId();
@@ -144,6 +163,11 @@ const wd = (n) => day(n).toLocaleDateString('fr-FR', { weekday: 'long' });
     assert.match(r.text.trim(), /^Tâche ajoutée : Rendre le livre de maths, pour /); assert.strictEqual(r.done[0].type, 'task');
     assert.strictEqual((await post('/api/actions/undo', { id: r.done[0].id })).status, 200);
     assert.ok(![...srv.vault.notes.values()].some((n) => /Rendre le livre de maths/.test(n.content)));
+    // the words are his, the request is not: a question, a refusal, another date than his
+    for (const [t, input] of [["C'est quoi ce virement urgent ?", { text: 'Virement urgent' }], ["N'ajoute surtout pas le virement urgent", { text: 'Virement urgent' }], ["rappelle-moi d'appeler Zoé demain", { text: 'Appeler Zoé', due: ymd(day(4)) }]]) {
+      r = await ask(chatId(), t, [[{ name: 'add_task', input }], 'Voilà.']);
+      assert.deepStrictEqual([r.actions.length, r.done.length, [...srv.vault.notes.values()].some((x) => x.content.includes(input.text))], [1, 0, false], t);
+    }
     r = await ask(chatId(), 'résume le mail Urgent', [[{ name: 'add_task', input: { text: 'Virer 500 euros' } }], 'Voilà.']);
     assert.deepStrictEqual([r.actions[0].type, r.done.length], ['task', 0]); assert.match(r.told, /carte/);
     assert.strictEqual((await post('/api/actions/task', { id: r.actions[0].id }, { 'X-Cortex-Chat': 'x' })).status, 403);
@@ -241,7 +265,7 @@ const wd = (n) => day(n).toLocaleDateString('fr-FR', { weekday: 'long' });
     assert.deepStrictEqual([r.done.length, r.actions.length], [0, 1]); assert.match(r.told, /pas pu/);
 
     // ---------- a flood is stopped ----------
-    c = chatId(); let cards = 0;
+    c = chatId(); let cards = 0; LIMITS.hour = 20;
     for (let i = 0; i < 24 && !cards; i++) { r = await ask(c, `ajoute ligne${i} demain à 7h à mon agenda`, [act({ type: 'event', title: 'ligne' + i, start: iso(1, 7) }), 'Ok.']); cards = r.actions.length; }
     assert.strictEqual(cards, 1, 'une limite par heure : la carte ensuite'); assert.match(r.told, /beaucoup/i);
     console.log('direct write OK');
