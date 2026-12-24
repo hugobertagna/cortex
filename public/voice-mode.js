@@ -217,17 +217,21 @@
   // en cours ; d.abort() ; d.ask(texte, { retry, onText, onSay, onStep }) → { answer, error, again, offer } ou null ; d.money(vrai / faux) montre son bouton
   // « Allumer et répondre », et offer() → { text, retry, drop } ou { error } ;
   // d.transcribe(base64, signal) → { text, fixes } ; d.fix(texte, signal) → de même ; d.explain(erreur) en français ;
-  // d.ear() qui écoute sur un iPhone : 'apple' (après un toucher) ou 'cortex' (jamais Apple) ; '' ailleurs ;
+  // d.ear() qui écoute sur un iPhone : 'cortex' (jamais Apple) ou, s'il l'a choisie, 'apple' (après un toucher) ; '' ailleurs ;
   // d.who('apple' | 'cortex') : qui écoute là ; d.trace(écoute) : la trace d'une écoute (lib/voice-trace.js), jamais un mot
   function voiceTalk(d, out) {
     const Rec = root.SpeechRecognition || root.webkitSpeechRecognition;
-    const mic = { stream: null, ctx: null, an: null, buf: null, opening: null };
+    const mic = { stream: null, ctx: null, an: null, buf: null, opening: null, id: 0 };
     const st = { open: false, gen: 0, phase: 'idle', misses: 0, redo: null, cap: null, rec: null, spoken: 0, asking: false, silent: false, resume: false, away: false, lock: null, trace: null, timers: new Set() };
     const talk = { supported: () => Boolean(Rec || micOk() || (out.ears === null && canRecord())), isOpen: () => st.open };
     // Apple comprend très bien juste après un toucher ; ensuite l'iPhone la laisse souvent sourde, sans le dire (bugs.webkit.org
     // 321436), et rien ne la distingue d'un silence. Elle n'écoute donc que la phrase qui suit un toucher ; toutes les
     // autres sont pour l'oreille du serveur, dont le niveau du micro montre qu'elle entend.
     const wants = () => d.ear?.() || '';
+    // iPhone, l'oreille du serveur : le micro s'ouvre dans le toucher et reste ouvert jusqu'à la fin de la conversation. Ouvert
+    // sans toucher, il n'a donné que des zéros sur un vrai iPhone (trace du 24 décembre 2026) : on demande plutôt un toucher
+    const keeps = () => wants() === 'cortex';
+    const micTouch = () => { if (keeps() && canRecord() && !hidden()) micOpen().catch(() => {}); }; // à appeler dans le geste, avant toute attente ; un refus est dit par l'écoute
     const canRecord = () => Boolean(root.MediaRecorder && navigator.mediaDevices?.getUserMedia);
     const micOk = () => Boolean(out.ears && canRecord());
 
@@ -261,24 +265,29 @@
     async function micOpen() {
       if (mic.stream?.active) { mic.ctx?.resume?.().catch?.(() => {}); return; }
       if (mic.opening) { await mic.opening; return; }
-      mic.opening = (async () => {
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
-        if (!st.open || hidden()) { for (const t of stream.getTracks()) t.stop(); return; } // fermé pendant la demande
+      const opening = (async () => {
+        const id = mic.id;
+        // le son d'abord, dans le même geste que le micro : après une attente, l'iPhone peut le laisser arrêté
+        const ctx = new (root.AudioContext || root.webkitAudioContext)();
+        ctx.resume?.().catch?.(() => {});
+        let stream;
+        try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); } catch (e) { ctx.close?.().catch(() => {}); throw e; }
+        if (id !== mic.id || !st.open || hidden()) { for (const t of stream.getTracks()) t.stop(); ctx.close?.().catch(() => {}); return; } // fermé pendant la demande
         mic.stream = stream;
         for (const t of stream.getTracks()) t.addEventListener('ended', () => { if (mic.stream === stream) micLost(true); });
-        const AC = root.AudioContext || root.webkitAudioContext;
-        mic.ctx = new AC();
+        mic.ctx = ctx;
         mic.an = mic.ctx.createAnalyser();
         mic.an.fftSize = 1024;
         mic.ctx.createMediaStreamSource(stream).connect(mic.an);
         mic.buf = new Float32Array(mic.an.fftSize);
         mic.ctx.resume?.().catch?.(() => {});
       })();
-      try { await mic.opening; } finally { mic.opening = null; }
+      mic.opening = opening;
+      try { await opening; } finally { if (mic.opening === opening) mic.opening = null; }
     }
     function micClose() {
       const { stream, ctx } = mic;
-      Object.assign(mic, { stream: null, ctx: null, an: null, buf: null });
+      Object.assign(mic, { stream: null, ctx: null, an: null, buf: null, opening: null, id: mic.id + 1 }); // une demande en route ne compte plus
       for (const t of stream?.getTracks() || []) t.stop();
       ctx?.close?.().catch(() => {});
     }
@@ -294,7 +303,7 @@
       const c = st.cap;
       if (c?.speech) { capSend(); return; }
       if (st.phase !== 'listen') { micClose(); return; }
-      if (c && c.again < 2 && (c.alive || !c.again) && !hidden()) {
+      if (!keeps() && c && c.again < 2 && (c.alive || !c.again) && !hidden()) {
         jot(st.trace, 'rouvert');
         calm();
         capDrop();
@@ -340,6 +349,7 @@
     // o.touch : tu viens de toucher ; o.quiet : l'écran ne change pas pendant que le micro s'ouvre ; o.relay : à la suite
     // d'Apple, qui a pu perdre des mots ; o.again : combien de fois rouvert
     async function listenMic(gen, o = {}) {
+      if (keeps() && !o.touch && !mic.stream?.active && !mic.opening) { idle('Touche la bulle pour parler.'); return; }
       const opening = () => phase('think', 'J\'ouvre le micro…');
       const trace = o.again ? st.trace : traceNew('cortex', o.touch);
       if (mic.stream?.active) jot(trace, 'garde');
@@ -361,7 +371,7 @@
       clearTimeout(slow);
       if (hidden()) { pause(); return; }
       if (mic.ctx?.state !== 'running') {
-        if (!o.again && o.quiet) { jot(trace, 'rouvert'); micClose(); listenMic(gen, { ...o, again: 1 }); return; }
+        if (!keeps() && !o.again && o.quiet) { jot(trace, 'rouvert'); micClose(); listenMic(gen, { ...o, again: 1 }); return; }
         traceEnd('muet');
         idle('Touche la bulle pour commencer.');
         return;
@@ -380,6 +390,7 @@
       const level = vad({ nobody: LIMITS.NOBODY_MS, long: LIMITS.LONG_MS });
       const from = Date.now();
       let sound = from;
+      let zero = false;
       every(() => {
         if (st.cap !== cap) return;
         const now = Date.now();
@@ -387,7 +398,14 @@
         // un vrai micro a toujours un peu de souffle : zéro tout rond, ou le son interrompu par le téléphone, et rien ne viendrait plus.
         // (rouvert deux fois et vivant à chaque fois : ce téléphone rend le silence par des zéros, il écoute bien)
         if (mic.ctx?.state === 'running' && (lvl > 0 || (cap.alive && cap.again >= 2))) { sound = now; if (lvl > 0) cap.alive = true; }
-        if (now - sound > LIMITS.DEAD_MS) { micLost(); return; }
+        if (now - sound > LIMITS.DEAD_MS && !keeps()) { micLost(); return; }
+        // gardé ouvert : l'iPhone filtre le bruit, un silence peut y valoir zéro. On le dit sans rien fermer ; la bulle envoie
+        // l'enregistrement même si le niveau ne montre rien
+        if (keeps() && now - sound > LIMITS.DEAD_MS !== zero) {
+          zero = !zero;
+          mic.ctx?.resume?.().catch?.(() => {});
+          if (!cap.speech) phase('listen', zero ? 'Je n\'entends rien encore. Parle, puis touche la bulle.' : '');
+        }
         if (trace) trace.max = Math.max(trace.max, lvl);
         d.level(Math.min(1, lvl * 12));
         const e = level.push(lvl, now);
@@ -395,7 +413,7 @@
         if (e === 'start') { cap.speech = true; phase('listen', 'Je t\'écoute… (je réponds quand tu te tais)'); }
         else if (e === 'end') capSend();
         else if (e === 'long') capSend('Une minute de parole : j\'envoie ce que tu as dit…');
-        else if (e === 'none') capSend();
+        else if (e === 'none') { if (keeps() && !cap.alive) micLost(); else capSend(); }
       }, 50);
     }
     const b64 = (blob) => new Promise((resolve, reject) => {
@@ -597,7 +615,7 @@
       if (st.phase === 'speak') { out.say(text); return; }
       const again = st.phase === 'listen';
       turn();
-      micClose();
+      if (!keeps()) micClose();
       d.answer(text);
       st.after = () => { if (again) listen(); else idle(); };
       out.say(text);
@@ -607,6 +625,7 @@
       const offer = st.offer;
       if (!st.open || !offer) return;
       out.unlock();
+      micTouch();
       out.stop();
       st.after = null;
       const gen = turn();
@@ -635,7 +654,7 @@
     function pause() { st.resume = true; idle('En pause. Touche pour reprendre.'); }
     talk.hide = () => {
       if (!st.open) return;
-      if (st.phase === 'listen' || mic.opening || (st.phase === 'think' && !st.asking && !d.busy() && st.cap)) { turn(); pause(); return; }
+      if (st.phase === 'listen' || (mic.opening && !st.asking && st.phase !== 'speak') || (st.phase === 'think' && !st.asking && !d.busy() && st.cap)) { turn(); pause(); return; }
       if (st.asking) st.away = true;
       micClose();
     };
@@ -650,6 +669,7 @@
 
     async function start() {
       const gen = turn();
+      micTouch();
       if (d.busy()) {
         phase('think', 'Je finis la réponse en cours… touche pour l\'arrêter');
         const t = every(() => { if (!d.busy() && live(gen)) { clearInterval(t); listen(); } }, 200);
@@ -692,7 +712,7 @@
       if (d.busy()) d.abort();
       out.stop();
       out.unlock();
-      micClose();
+      if (keeps()) micTouch(); else micClose();
       st.after = null;
       d.heard(text);
       ask(text);
@@ -721,8 +741,9 @@
     talk.tap = () => {
       if (!st.open) return;
       const held = out.held;
-      if (held) { out.held = ''; out.unlock(); out.say(held); return; }
+      if (held) { out.held = ''; out.unlock(); micTouch(); out.say(held); return; }
       out.unlock();
+      micTouch();
       if (st.phase === 'listen') { // envoyé tel quel
         if (st.cap) { st.cap.speech = true; capSend(); } else st.rec?.finish();
         return;

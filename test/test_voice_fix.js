@@ -35,7 +35,7 @@ const { fakeApp, WRITE } = require('./fakes/mes-depenses');
         const r = window.__rec; const res = [Object.assign([{ transcript: t, confidence: 0.9 }], { isFinal: true })];
         r.onspeechstart?.(); r.onresult?.({ resultIndex: 0, results: res }); setTimeout(() => r.onend?.(), 0);
       };
-      localStorage.setItem('cortexEar', 'apple');
+      localStorage.setItem('cortexEarPick', 'apple');
     });
     const p = await ctx.newPage();
     p.setDefaultTimeout(12000);

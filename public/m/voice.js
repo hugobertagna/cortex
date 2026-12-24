@@ -37,21 +37,23 @@ async function hearBack(audio, { at, who }) { // at : son âge ne repart pas de 
   if (spoken?.audio === audio) spoken = null;
   if (text) putBack('chat', text); else toast('Ta dernière phrase dite est à redire.', 5000);
 }
-// ---------- qui écoute, sur un iPhone : Apple après un toucher (elle comprend très bien, puis devient souvent sourde), l'oreille de Cortex ensuite ----------
+// ---------- qui écoute, sur un iPhone : l'oreille de Cortex. Apple, souvent sourde dans une page sans le dire, seulement choisie dans « Qui m'écoute » ----------
 const APPLE = Boolean(window.webkitSpeechRecognition) && (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
 const IOS = (/ OS (\d+(?:_\d+)*) like Mac/.exec(navigator.userAgent)?.[1] || '').replace(/_/g, '.'); // pour la trace
-const EAR_WHY = { apple: 'Quand tu touches la bulle, c\'est l\'écoute de ton iPhone, celle d\'Apple : ta voix peut passer par ses serveurs. Ensuite, Cortex écoute.', cortex: 'Ta voix reste entre ton téléphone et ton serveur : rien ne va chez Apple.' };
-const earChoice = () => (APPLE ? (store.get('cortexEar') === 'cortex' ? 'cortex' : 'apple') : '');
+const EAR_WHY = { apple: 'L\'écoute de ton iPhone, celle d\'Apple, quand tu touches la bulle : ta voix peut passer par ses serveurs. Souvent, elle n\'entend rien ; Cortex prend alors la suite.', cortex: 'Ta voix reste entre ton téléphone et ton serveur : rien ne va chez Apple.' };
+// un nouveau nom : l'ancien choix (cortexEar) disait Apple d'office
+const earChoice = () => (APPLE ? (store.get('cortexEarPick') === 'apple' ? 'apple' : 'cortex') : '');
 let earWho = ''; // qui écoute là
 function earShow(who = earChoice()) {
   earWho = who;
-  $('#vear').hidden = $('#earRow').hidden = $('#earPick').hidden = !APPLE;
+  $('#earRow').hidden = $('#earPick').hidden = !APPLE;
+  $('#vear').hidden = earChoice() !== 'apple'; // Cortex écoute toujours : rien à dire ni à changer là
   $('#vear').textContent = who === 'apple' ? 'Apple écoute' : 'Cortex écoute';
   $('#earWhy').textContent = EAR_WHY[earChoice()] || '';
   for (const b of document.querySelectorAll('[data-ear]')) b.setAttribute('aria-pressed', String(b.dataset.ear === earChoice()));
 }
 function earSet(who) {
-  store.set('cortexEar', who);
+  store.set('cortexEarPick', who);
   earShow();
 }
 // ---------- ce qui a été entendu : montré, corrigé, répété ----------

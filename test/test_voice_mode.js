@@ -74,13 +74,25 @@ function fakes(opt) {
   const W = (window.__t = { asked: [], tts: [], stt: [], said: [], played: [], tracks: [], chats: [], flying: 0, maxFlying: 0, ears: true, voice: true, play: 'ok', ttsMode: 'ok', sttText: 'Quel temps fait-il ?', sttFail: 0, mic: 'ok', ...opt });
   // le micro : un vrai flux audio, au niveau choisi
   let gain = null;
+  // choisie dans « Qui m'écoute » ; sinon (t.old) l'ancien réglage, qui disait Apple d'office
+  if (opt.apple || opt.rec) localStorage.setItem(opt.old ? 'cortexEar' : 'cortexEarPick', 'apple');
+  // dans le geste même d'un toucher, avant toute attente
+  let click = false;
+  addEventListener('click', () => { click = true; }, true);
+  addEventListener('click', () => { click = false; });
+  W.opened = []; // chaque micro demandé : dans un geste ?
+  W.sounds = []; // et chaque son ouvert par la page
+  const AC = window.AudioContext;
+  window.AudioContext = class extends AC { constructor() { super(); W.sounds.push(click); } };
   W.level = (v) => { W.lvl = v; if (gain && !gain.mute) gain.gain.value = Math.max(v, 0.001) * 1.414; };
+  W.revive = () => { gain.mute = false; W.level(0); };
   W.deaden = () => { gain.mute = true; gain.gain.value = 0; }; // la piste ouverte, muette d'un coup
   navigator.mediaDevices.getUserMedia = async () => {
+    W.opened.push(click);
     if (W.mic === 'refus') throw new DOMException('non', 'NotAllowedError');
     if (W.mic === 'pris') throw new DOMException('pris', 'NotReadableError');
     if (W.mic === 'attend') await new Promise((r) => { W.allow = r; });
-    const ctx = new AudioContext();
+    const ctx = new AC();
     const osc = ctx.createOscillator();
     gain = ctx.createGain();
     gain.mute = W.mute > 0;
@@ -728,23 +740,103 @@ async function browser() {
       await t.free();
       await t.chat(2);
     }],
-    ['iPhone : « Cortex » choisi, jamais Apple', { apple: ['Bonjour toi'] }, async (t) => {
+    ['iPhone : six phrases, un seul toucher ; un seul micro, ouvert dans ce toucher, jamais Apple', { apple: ['Bonjour toi'], old: true, playMs: 120 }, async (t) => {
+      const long = Array.from({ length: 6 }, (_, i) => `Voici la phrase numéro ${i} de la réponse, assez longue pour compter.`).join(' ');
+      await t.open();
+      assert.strictEqual(await t.m.isVisible('#vear'), false);
+      await t.free();
+      await t.chat(1);
+      await t.shot('oreille-cortex-doffice');
+      for (let n = 2; n <= 6; n++) { await t.answer(n - 2, n === 3 ? long : 'Bien.'); await t.free(); await t.chat(n); }
+      assert.deepStrictEqual(await t.heard(), ['cortex! mots', ...Array(5).fill('cortex mots')]);
+      assert.deepStrictEqual(await t.ev(() => [window.__t.sessions, window.__t.opened, window.__t.sounds]), [0, [true], [true]], 'Apple jamais appelée, même pour essayer');
+      await t.answer(5);
+      await t.alive();
+      await t.ev(() => talk.tell('Mail envoyé à Paul.')); // le micro reste ouvert pendant qu'il le dit
+      await t.until(() => window.__t.tts.includes('Mail envoyé à Paul.'), 'dit');
+      await t.free();
+      await t.chat(7);
+      assert.strictEqual(await t.ev(() => window.__t.opened.length), 1);
+      await t.m.click('#vclose');
+      assert.strictEqual(await t.ev(() => window.__t.micOn()), false, 'fermé avec la conversation');
+    }],
+    ['iPhone : le serveur met du temps à dire qu\'il a une oreille, le micro est quand même ouvert dans le toucher', { apple: ['Bonjour toi'], old: true }, async (t) => {
+      // eslint-disable-next-line no-undef
+      await t.ev(() => { vout.ears = null; const c = vout.check; vout.check = async () => { await new Promise((r) => setTimeout(r, 500)); return c(); }; });
+      await t.open();
+      await t.free();
+      await t.chat(1);
+      assert.deepStrictEqual(await t.ev(() => [window.__t.sessions, window.__t.opened, window.__t.sounds]), [0, [true], [true]]);
+    }],
+    ['iPhone : un niveau à zéro ne ferme pas le micro, et la bulle envoie quand même', { apple: ['Bonjour toi'], old: true, mute: 1 }, async (t) => {
+      await t.ev(() => { window.CortexTalk.LIMITS.NOBODY_MS = 4000; });
+      await t.open();
+      await t.says('Je n.entends rien encore. Parle, puis touche la bulle');
+      assert.strictEqual(await t.phase(), 'listen');
+      await t.shot('oreille-niveau-zero');
+      await t.tap(); // le niveau ment peut-être : l'enregistrement part
+      await t.chat(1);
+      await t.answer(0);
+      await t.says('rien encore');
+      await t.ev(() => window.__t.revive()); // le son revient : la phrase est entendue
+      await t.says('^Je t.écoute');
+      await t.free();
+      await t.chat(2);
+      assert.deepStrictEqual(await t.ev(() => [window.__t.opened, window.__t.sessions]), [[true], 0], 'le même micro');
+    }],
+    ['iPhone : rien du tout, dit franchement ; le toucher rouvre', { apple: ['Bonjour toi'], old: true, mute: 1 }, async (t) => {
+      await t.open();
+      await t.says('rien du micro. Touche pour parler');
+      await t.in('idle');
+      assert.strictEqual(await t.ev(() => window.__t.micOn()), false);
+      await t.tap();
+      await t.free();
+      await t.chat(1);
+      assert.deepStrictEqual(await t.heard(), ['cortex! muet', 'cortex! mots']);
+      assert.deepStrictEqual(await t.ev(() => window.__t.opened), [true, true]);
+    }],
+    ['iPhone : appel, écran verrouillé : jamais rouvert sans toucher', { apple: ['Bonjour toi'], old: true }, async (t) => {
+      await t.open();
+      await t.alive();
+      await t.ev(() => { const k = window.__t.tracks[0]; k.stop(); k.dispatchEvent(new Event('ended')); });
+      await t.says('micro s.est coupé');
+      await t.tap();
+      await t.alive();
+      await t.ev(() => window.__t.hide(true));
+      await t.in('idle');
+      assert.strictEqual(await t.ev(() => window.__t.micOn()), false, 'rien n\'écoute, écran verrouillé');
+      await t.ev(() => window.__t.hide(false));
+      await t.says('Touche la bulle pour parler');
+      await t.tap();
+      await t.free();
+      await t.chat(1);
+      await t.ev(() => window.__t.hide(true)); // verrouillé pendant la réponse
+      await t.ev(() => window.__t.hide(false));
+      await t.answer(0);
+      await t.says('Touche');
+      await t.in('idle');
+      // une phrase corrigée part ; verrouillé juste après, pendant que le micro s'ouvre : la question continue
+      await t.ev(() => { window.__t.mic = 'attend'; talk.say('Et demain ?'); window.__t.hide(true); });
+      await t.chat(2);
+      await t.ev(() => window.__t.hide(false));
+      assert.deepStrictEqual(await t.ev(() => [window.__t.opened, window.__t.sessions]), [[true, true, true, false], 0]);
+    }],
+    ['iPhone : Apple ou Cortex, choisis dans « Qui m\'écoute »', { apple: ['Bonjour toi'] }, async (t) => {
       await t.open();
       await t.in('listen');
-      await t.m.click('#vear');
+      await t.m.click('#vear'); // Apple choisie : touchée, Cortex prend, et le reste
       await t.until(() => window.__t.micOn(), 'l\'oreille de Cortex');
-      assert.strictEqual(await t.m.innerText('#vear'), 'Cortex écoute');
-      await t.shot('oreille-cortex-choisi');
+      assert.strictEqual(await t.m.isVisible('#vear'), false);
       await t.speak();
       await t.chat(1);
-      await t.ev(() => { window.__t.chats[0].push('Un.'); window.__t.chats[0].end(); });
+      await t.answer(0, 'Un.');
       await t.in('listen');
       const n = await t.ev(() => window.__t.sessions);
       await t.m.click('#vclose');
       await t.ev(async () => { window.__t.ears = false; await vout.check(); }); // eslint-disable-line no-undef
       await t.open();
       await t.says('oreille du serveur ne répond pas');
-      assert.strictEqual(await t.ev(() => window.__t.sessions), n, 'même en panne : sa voix ne part pas chez Apple');
+      assert.deepStrictEqual(await t.ev(() => [window.__t.sessions, window.__t.micOn()]), [n, false], 'même en panne : sa voix ne part pas chez Apple');
       await t.m.click('#vclose');
       await t.m.click('#today');
       await t.m.click('#more');
@@ -752,7 +844,7 @@ async function browser() {
       assert.match(await t.m.innerText('#earWhy'), /rien ne va chez Apple/);
       await t.shot('oreille-reglage');
       await t.m.click('[data-ear="apple"]');
-      assert.match(await t.m.innerText('#earWhy'), /peut passer par ses serveurs. Ensuite, Cortex écoute/);
+      assert.match(await t.m.innerText('#earWhy'), /peut passer par ses serveurs/);
       assert.strictEqual(await t.m.getAttribute('[data-ear="apple"]', 'aria-pressed'), 'true');
     }],
     ['iPhone sans l\'oreille de Cortex : Apple seule', { apple: ['Bonjour toi'], ears: false }, async (t) => {
