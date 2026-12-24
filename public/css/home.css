@@ -71,7 +71,7 @@
 .wi { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; margin-top: 5px; overflow-wrap: anywhere; hyphens: auto; } .wi > .c-num { color: var(--fg2); font-weight: 600; }
 .wi .c-subj { font-weight: 650; color: oklch(var(--sub-l) var(--sub-c) var(--h)); }
 .wi.todo { padding-left: 15px; position: relative; } .wi.todo::before { content: ""; position: absolute; left: 0; top: 4px; width: 9px; height: 9px; box-sizing: border-box; border: 1.5px solid var(--check-line); border-radius: 3px; } .wi.done { color: var(--muted); text-decoration: line-through; } .wi.done::before { background: var(--check-line); }
-.wd.past { color: var(--muted); } .wd > .c-sk { margin: 6px 0; }
+.wd.past { color: var(--muted); } .wd > .c-sk { margin: 6px 0; } .week > .t-hint { grid-column: 1 / -1; padding: 8px 10px; }
 .t-week .c-th .c-b { flex: none; min-height: 34px; padding: 0 10px; } .t-week .c-th .c-ib { flex: none; }
 
 /* un jour ouvert, à la place de la semaine : la frise, et ce qu'il y a à faire */

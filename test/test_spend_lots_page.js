@@ -295,6 +295,41 @@ function world() {
     assert.deepStrictEqual([(await safe('rouverte')).there, (await bar()).top], [false, 0]);
     await one.context().close();
 
+    // ---------- plus un seul lot : « Cortex hésite » reste ; un tri illisible se dit ----------
+    for (const phone of [false, true]) {
+      await reset();
+      const m = await open(phone, phone ? 'dark' : 'light');
+      const asks = 'Cortex hésite';
+      tri = [];
+      app.db.expenses = app.db.expenses.filter((e) => /^o/.test(e.id));
+      bank.list = [op('SARL DUPIN', 63.1, ymd(5), { ref: 'seul1' })];
+      srv.bankBox.state.marks = {};
+      srv.bankBox._forget();
+      await srv.spending.list({ fresh: true });
+      await m.reload({ waitUntil: 'load' });
+      if (phone) await m.click('[data-pend]'); else await m.waitForFunction(() => { if (document.querySelector('#spendView').classList.contains('hidden')) goScreen('spend'); return document.querySelector('#spLots .sl-row'); }, null, { polling: 150 });
+      await m.waitForSelector(`${m.box} [data-sl-doubt]`);
+      assert.deepStrictEqual(await lots(m), [[asks, 1]], `${m.who} : aucun lot, une question`);
+      await fits(m, 'une question');
+      await snap(m, '7-hesite-seul');
+      await m.click(`${m.box} [data-sl-doubt]`);
+      assert.ok(await m.isVisible('#spPile .sp-card'));
+      if (phone) assert.match(await m.evaluate(() => document.querySelector('#acLots').textContent), /Cortex hésite : 1 question/);
+      // illisible : dit, avec « Réessayer » ; les cartes restent
+      await m.route('**/api/spending/lots', (r) => r.fulfill({ status: 500, json: { error: 'x' } }));
+      await m.reload({ waitUntil: 'load' });
+      if (phone) await m.click('[data-pend]'); else await m.waitForFunction(() => { if (document.querySelector('#spendView').classList.contains('hidden')) goScreen('spend'); return document.querySelector('#spLots .sl-bad'); }, null, { polling: 150 });
+      await until(m, m.box, /Cortex n'arrive pas à trier tes cartes\. Elles sont toutes là, une par une\. Rien n'est perdu\./);
+      await m.waitForSelector('#spPile .sp-card');
+      await fits(m, 'illisible');
+      await snap(m, '8-illisible');
+      await m.unrouteAll({ behavior: 'wait' });
+      await m.click(`${m.box} [data-sl-retry]`);
+      await m.waitForSelector(`${m.box} [data-sl-doubt]`);
+      assert.strictEqual(await m.locator(`${m.box} .sl-bad`).count(), 0);
+      await m.context().close();
+    }
+
     // ---------- deux écrans ; la réponse du clic perdue ; Échap ----------
     await reset();
     const pc = await open(false, 'light');

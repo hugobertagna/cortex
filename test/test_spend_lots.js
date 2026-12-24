@@ -14,7 +14,7 @@ process.env.CORTEX_TRICOUNT_API = 'http://127.0.0.1:9'; // jamais le vrai
 const secrets = require(repo + '/lib/secrets');
 const { MasterKey } = require(repo + '/lib/master-key');
 const { mailItem } = require(repo + '/lib/items');
-const { Spending } = require(repo + '/lib/spending');
+const { Spending, sideOf } = require(repo + '/lib/spending');
 const { MesDepenses } = require(repo + '/lib/mes-depenses');
 const { TricountCards } = require(repo + '/lib/tricount-cards');
 const { Tricount } = require(repo + '/lib/tricount');
@@ -625,10 +625,102 @@ async function sameShopByMail() {
   t.stop();
 }
 
+// beaucoup de vieux mails rangés d'un coup : la boîte n'est pas relue une fois par carte (24 décembre 2026 : 275 cartes figeaient tout Cortex)
+async function manyOld() {
+  const reads = async (count) => {
+    const t = await setup({ mails: Array.from({ length: count }, (_, i) => bill('Boutik' + i, 10 + i, 100 + i)) });
+    const cards = t.spending._cards.bind(t.spending);
+    let n = 0;
+    t.spending._cards = () => { n++; return cards(); };
+    const cost = async (f) => { n = 0; const r = await f(); return [n, r]; };
+    const [take, said] = await cost(() => t.take('old', 1));
+    assert.strictEqual(said.done, count);
+    const [view, seen] = await cost(() => t.view());
+    assert.strictEqual(seen.runs[0].items.length, count);
+    const [again] = await cost(() => t.lots.apply({ id: ID(1), lot: 'old', items: [{ key: 'm:x' }] }));
+    const [undo, back] = await cost(() => t.lots.undo({ id: ID(1) }));
+    assert.strictEqual(back.undone, count);
+    assert.strictEqual((await t.lot('old')).length, count);
+    t.stop();
+    return { take, view, again, undo };
+  };
+  assert.deepStrictEqual(await reads(40), await reads(3), 'autant de lectures de la boîte pour 40 cartes que pour 3');
+}
+
+// les mêmes boucles ailleurs : la banque, la boîte, Tricount et le disque sont demandés autant de fois pour 30 cartes que pour 3
+async function noLoops() {
+  const count = async (n) => {
+    const each = (f) => Array.from({ length: n }, (_, i) => f(i));
+    const n1 = { box: 0, tri: 0, disk: 0 };
+    const spy = (o, name, k) => { const real = o[name]; o[name] = (...a) => { n1[k]++; return real.apply(o, a); }; };
+    const write = secrets.writePrivate;
+    secrets.writePrivate = (...a) => { n1.disk++; return write(...a); };
+    let t = await setup({
+      mails: each((i) => bill('Boutik' + i, 10 + i, 5)), tri: each((i) => shared('t' + i, 'Gite' + i, 700 + i, 9)),
+      expenses: [...each((i) => spent('r' + i, 'Boutik' + i, 10 + i, 5)), ...each((i) => spent('t' + i, 'Gite' + i, 700 + i, 9))],
+    });
+    spy(t.spending, '_cards', 'box'); spy(t.cards, '_all', 'tri');
+    const cost = async (f) => { Object.assign(n1, { box: 0, tri: 0, disk: 0 }); const from = t.bank.reads; await f(); return [n1.box, n1.tri, n1.disk, t.bank.reads - from]; };
+    const out = {};
+    const known = (await t.lot('known')).map((x) => ({ key: x.key, to: x.to.id }));
+    assert.strictEqual(known.length, 2 * n);
+    out.ranger = await cost(() => t.lots.apply({ id: ID(1), lot: 'known', items: known }));
+    assert.strictEqual(t.lots.state.runs[0].keys.length, 2 * n);
+    out.regarder = await cost(() => t.view());
+    out.annuler = await cost(() => t.lots.undo({ id: ID(1) }));
+    assert.strictEqual((await t.lot('known')).length, 2 * n);
+    out.garder = await cost(() => t.lots.apply({ id: ID(2), lot: 'known', items: known.slice(0, 1), no: known.slice(1).map((x) => x.key) }));
+    assert.strictEqual((await t.lot('known')).length, 0, 'décochées : elles gardent leur carte');
+    // n mails rangés derrière n paiements qui attendent encore
+    t.stop();
+    t = await setup({ mails: each((i) => bill('Boutik' + i, 10 + i, 5)), ops: each((i) => op('DUPIN', 300 + i, ymd(4), { ref: 'o' + i })) });
+    await t.view();
+    const mails = t.spending._cards().map((c) => c.key);
+    t.spending.ignore(mails);
+    mails.forEach((k, i) => { t.lots.state.behind['m:' + k] = 'b:o' + i; });
+    spy(t.spending, '_cards', 'box'); spy(t.cards, '_all', 'tri');
+    out.derriere = await cost(() => t.view());
+    assert.strictEqual(Object.keys(t.lots.state.behind).length, n, 'leurs paiements attendent : elles restent de côté');
+    out.ignorer = await cost(() => t.box.ignore(each((i) => 'o' + i)));
+    await t.view();
+    assert.strictEqual(Object.keys(t.lots.state.behind).length, 0, 'répondus : elles reviennent');
+    secrets.writePrivate = write;
+    t.stop();
+    return out;
+  };
+  assert.deepStrictEqual(await count(30), await count(3));
+}
+// un tri illisible est dit : par la liste de Mes Dépenses (`told`), sinon par l'écran des lots
+async function unread() {
+  const t = await setup({ mails: [bill('Zola', 12, 4)], expenses: [spent('r', 'Zola', 12, 4)] });
+  const list = t.spending.list.bind(t.spending);
+  t.spending.list = async (o) => ({ ...await list(o), error: 'Mes Dépenses ne répond pas.' });
+  let v = await t.view();
+  assert.deepStrictEqual([v.ready, v.told, v.error], [false, true, 'Mes Dépenses ne répond pas.']);
+  t.spending.list = list;
+  t.box.list = async () => { throw new Error('illisible'); };
+  v = await t.view();
+  assert.deepStrictEqual([v.ready, v.told, v.error], [false, undefined, 'illisible']);
+  t.stop();
+}
+// un mail n'est lu qu'une fois, mais relu s'il change ; pareil pour une dépense de l'appli
+async function readAgain() {
+  const m = bill('Zola', 12, 4);
+  const t = await setup({ mails: [m], expenses: [spent('r', 'Autre', 99, 4)] });
+  assert.strictEqual(t.spending._cards()[0].amount, 12);
+  m.content = m.content.replace(/12/g, '13');
+  assert.strictEqual(t.spending._cards()[0].amount, 13);
+  const e = { id: 1, desc: 'Zola', note: '', amount: 5, date: ymd(1) };
+  assert.strictEqual(sideOf(e), sideOf(e));
+  e.amount = 6; e.note = 'réf. cortex 0123abcd';
+  assert.deepStrictEqual([sideOf(e).amount, sideOf(e).ref], [6, '0123abcd']);
+  t.stop();
+}
+
 (async () => {
   const mk = new MasterKey({ dir: path.join(base, 'mk') });
   await mk.unlock('mot de passe des essais');
   secrets.useMasterKey(mk); // sans PowerShell à chaque écriture
-  for (const f of [rules, assistant, mails, refunds, automatic, counted, unticked, devices, twice, attached, whole, sameShop, sameShopByMail, link, stopped, routes]) { try { await f(); } catch (e) { e.message = f.name + ' : ' + e.message; throw e; } }
+  for (const f of [rules, manyOld, noLoops, readAgain, unread, assistant, mails, refunds, automatic, counted, unticked, devices, twice, attached, whole, sameShop, sameShopByMail, link, stopped, routes]) { try { await f(); } catch (e) { e.message = f.name + ' : ' + e.message; throw e; } }
   console.log('lots OK');
 })().catch((e) => { console.error(e); process.exitCode = 1; }).finally(() => setTimeout(() => process.exit(), 1500).unref());
