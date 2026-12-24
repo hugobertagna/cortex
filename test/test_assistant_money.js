@@ -105,6 +105,12 @@ function words() {
   for (const [p, body] of [['/api/money/edit', { id: 'e1', base: 'x', set: { amount: 1 } }], ['/api/money/remove', { id: 'e1' }], ['/api/bank-cards/send', { ref: 'REF-SECRETE-2' }], ['/api/spending/add', {}], ['/api/tricount/write', {}], ['/api/groups/new', { name: 'x' }]]) {
     assert.strictEqual((await post(p, body, 'cessai0001')).status, 403, p + ' reste refusée');
   }
+  // « L'ajouter tout seul chaque mois » : ni lu, ni allumé, ni arrêté par lui, même pendant une réponse sur l'argent
+  assert.strictEqual((await ask({ about: 'spent', month }, 'cauto00001')).status, 200);
+  for (const body of [undefined, { key: 'x', on: true, seen: {} }, { key: 'x', on: false }]) {
+    const r = await fetch(at + '/api/tricount/auto?key=x', { method: body ? 'POST' : 'GET', headers: { 'X-Cortex': '1', 'Content-Type': 'application/json', 'X-Cortex-Chat': 'cauto00001' }, body: body && JSON.stringify(body) });
+    assert.deepStrictEqual([r.status, (await r.json()).error], [403, "Seul l'utilisateur règle ses ajouts automatiques."]);
+  }
 
   // ---------- juste au centime, comme l'écran ----------
   const screen = await get('/api/money/month?month=' + month);

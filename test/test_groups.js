@@ -471,7 +471,8 @@ async function kept() {
 
   // sur le disque : chiffré, ni libellé de banque en mémoire du groupe
   const raw = fs.readFileSync(G.file, 'utf8');
-  assert(!/Bateau|Location|Ana/.test(raw), 'chiffré en entier');
+  // un guillemet = du JSON lisible ; jamais un nom court comme « Ana », que le base64 du chiffré contient parfois par hasard
+  assert(!/Bateau|Location|"/.test(raw), 'chiffré en entier');
   assert(!/LIBELLE-SECRET|VIREMENT/.test(await secrets.unprotect(raw)), 'aucun libellé de la banque');
   eq((await open().one(id)).owed, 60000, 'relu tel quel');
 
