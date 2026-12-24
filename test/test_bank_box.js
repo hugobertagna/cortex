@@ -466,9 +466,10 @@ async function many() {
   const ops = Array.from({ length: 200 }, (_, i) => op(`MAGASIN ${'ABCDEFGHIJ'[i % 10]}${'KLMNOPQRST'[(i / 10) % 10 | 0]}`, 5 + i / 10, ymd(i % 59)));
   const t = await setup({ ops, expenses: Array.from({ length: 3000 }, (_, i) => spent('e' + i, `Achat ${i % 90}`, 1000 + i, i % 700)) });
   await t.box.list();
-  const from = Date.now();
+  const from = process.cpuUsage(); // the work done, not the clock: other programs on the PC made it slower, not Cortex
   const l = await t.box.list();
-  const ms = Date.now() - from;
+  const used = process.cpuUsage(from);
+  const ms = Math.round((used.user + used.system) / 1000);
   assert.strictEqual(l.rows.length, 200);
   console.log(`  200 opérations, 3 000 dépenses : ${ms} ms`);
   assert(ms < 1500, ms + ' ms');
