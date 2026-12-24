@@ -28,7 +28,8 @@ const { checkProfile } = require('./lib/profile-check'); // « Vérifier mon pro
 const { Expenses } = require('./lib/expenses'); // « Mes dépenses récurrentes »: the bills found in the mails
 const { Money } = require('./lib/money'); // every expense of Mes Dépenses, read and changed from Cortex (« Dépenses » of the Argent screen)
 const { SpendUndo } = require('./lib/spend-undo'); // « Annuler » right after « Ajouter »
-const { Spending } = require('./lib/spending'); // the expenses of the mails, sent to the user's Mes Dépenses at a click
+const { SpendSay } = require('./lib/spend-say'); // « ajoute 12 € de resto », typed or dictated to the assistant
+const { Spending, typedRef } = require('./lib/spending'); // the expenses of the mails, sent to the user's Mes Dépenses at a click
 const { Tricount } = require('./lib/tricount'); // the user's tricounts, by their sharing link
 const { TricountCards } = require('./lib/tricount-cards');
 const { TricountWrite } = require('./lib/tricount-write'); // « Ajouter au Tricount », on the user's click
@@ -333,7 +334,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   // gives status() and operations(); without a bank connected, nothing shows and nothing changes
   const bankBox = new BankBox({ dir: dataDir(VAULT_DIR), bank, spending, client: mesDepenses, events: (from, to) => outings(vault, accounts.list(), from, to), onChange: () => broadcast({ type: 'bank-cards' }) });
   spending.bank = bankBox;
-  const spendUndo = new SpendUndo({ money, boxes: { bank: bankBox, mail: spending, tricount: tricountCards } }); // « Annuler » right after « Ajouter »
+  const spendUndo = new SpendUndo({ money, boxes: { bank: bankBox, mail: spending, tricount: tricountCards, said: { unsend: (id, expense) => spending.unsendRef(typedRef(id), expense) } } }); // « Annuler » right after « Ajouter »
   const tricountWrite = new TricountWrite({ dir: dataDir(VAULT_DIR), tricount, cards: tricountCards, bankBox, spending });
   // a subscription the user switched on: its line is written when the bank shows the next debit (lib/tricount-auto.js)
   const tricountAuto = new TricountAuto({ write: tricountWrite, notify, onChange: () => broadcast({ type: 'tricount' }) });
@@ -381,6 +382,12 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   const eventUndo = new Map(); // undo id -> the event just created from the home page, for « Annuler » (lib/routes/actions.js)
   // what the user asks the assistant for, done at once when their own words ask for it (lib/direct-run.js)
   const direct = new (require('./lib/direct-run').Direct)({ vault, accounts, actions, broadcast: (e) => broadcast(e), log: (e) => actionsLog(e), chatLog: chats });
+  // « ajoute 12 € de resto »: an expense by the user's own words, without the model (lib/spend-say.js). What it did and what it
+  // asks show with the rest
+  const spendSay = new SpendSay({ spending, undo: spendUndo, client: mesDepenses, changed: () => broadcast({ type: 'spending' }),
+    tell: (chatId) => broadcast({ type: 'actions', chatId, actions: actions.list(chatId), ...direct.view(chatId) }) });
+  const directView = direct.view.bind(direct);
+  direct.view = (chatId) => spendSay.with(chatId, directView(chatId));
   // tasks added by the assistant: a brake, so that a runaway (or tricked) one cannot flood the list
   const tasksAdded = [];
   const tasksBrake = (now = Date.now(), max = 40) => {
@@ -799,7 +806,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     VAULT_DIR, REMOTE_ON, vault, previews, clients, broadcast, semantic, giveWay, profile,
     profileChanged, sorter, autoSort, accounts, mailActions, deducer, deduceChanged, runDeduce, learner, learnChanged, interviews, chats, remShown, sensor,
     checkProfile: () => checkProfile(profile, (o) => aiClaude.complete(o)), expenses, spending, spendUndo, money, spendBatch, spendLots, mesDepenses, tricount, tricountCards, tricountWrite, tricountAuto, autoTick, bank, bankBox, bankDoor, groups, subscriptions, moneyAnswer,
-    chatGen, chatRuns, actions, direct, eventBusy, eventUndo, once, actionsLog, remoteAuth, masterKey, onedrive, odMount, backup, push, relay, invite, odFile, odRead, listMounts, addMount, freshAgenda,
+    chatGen, chatRuns, actions, direct, spendSay, eventBusy, eventUndo, once, actionsLog, remoteAuth, masterKey, onedrive, odMount, backup, push, relay, invite, odFile, odRead, listMounts, addMount, freshAgenda,
     removeMount, machineName, send, readBody, serveVaultFile, allowedFile, resolveFile, localDate,
     today, fillTemplate, dailyBody, noteSummary, ooStatus, cloudOnly, fileCloudOnly, CLOUD_FILE, ASSET_EXT, ocrQueue, selfUpdate,
   };
