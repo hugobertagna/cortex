@@ -59,6 +59,8 @@ const until = async (fn, what, ms = 5000) => {
   const { startServer } = require(repo + '/server');
   const srv = await startServer({ vaultDir, port: 0, fallbackPort: false, log: () => {} });
   const origin = `http://127.0.0.1:${srv.port}`;
+  // no public holiday: on 1 January or 25 December the sentence of the home page would begin by naming it
+  assert.strictEqual((await fetch(origin + '/api/school', { method: 'POST', headers: { 'X-Cortex': '1', 'Content-Type': 'application/json' }, body: '{"holidays":"none"}' })).status, 200);
   const errors = [];
   const away = [];
   // every page of the test: errors collected, and nothing but the test server reached (the rest is refused)
