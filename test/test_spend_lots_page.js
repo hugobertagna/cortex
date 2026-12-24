@@ -2,7 +2,7 @@
 // ordre, une ligne décochée, un seul clic, « Annuler » ; relier attend, s'annule, puis se dit ; une paire douteuse ; « Déjà
 // rangé » ; « Envoyer plusieurs » attend aussi ; réponse perdue ; deux écrans ; clavier. Fausse banque, faux Mes Dépenses, faux
 // Tricount, tout est inventé ; sauté sans Playwright. CORTEX_SHOTS : le dossier des captures.
-/* global document, window, innerWidth, requestAnimationFrame, goScreen, acLook, acRows, spendTab, pend, pendGo, pendLoad, spendGo, spendReload, spendState -- dans page.evaluate, côté page */
+/* global document, window, innerWidth, requestAnimationFrame, goScreen, acLook, acRows, spendTab, pend, pendGo, pendLoad, spendGo, spendReload, spendItems, spendState -- dans page.evaluate, côté page */
 'use strict';
 const assert = require('assert');
 const fs = require('fs');
@@ -88,7 +88,7 @@ function world() {
     await m.route('**/api/bank-cards*', async (r) => { const out = await r.fetch(); await new Promise((ok) => { setTimeout(ok, 600); }); await r.fulfill({ response: out }); });
     await m.goto(at + (phone ? '/m.html' : '/'), { waitUntil: 'load' });
     if (phone) await m.click('[data-pend]');
-    else await m.waitForFunction(async () => { const v = document.querySelector('#spendView'); if (v.classList.contains('hidden')) await goScreen('spend'); return !v.classList.contains('hidden') && document.querySelector('#spLots .sl-row'); }, null, { polling: 150 });
+    else await m.waitForFunction(() => { const v = document.querySelector('#spendView'); if (v.classList.contains('hidden')) goScreen('spend'); return !v.classList.contains('hidden') && document.querySelector('#spLots .sl-row'); }, null, { polling: 150 });
     await m.waitForSelector(`${m.box} .sl-row`);
     await m.waitForSelector('#spPile .sp-card');
     await m.unrouteAll({ behavior: 'wait' });
@@ -323,7 +323,7 @@ function world() {
       srv.bankBox._forget();
       await srv.bankBox.list({ fresh: true });
       await m.reload({ waitUntil: 'load' });
-      if (m.phone) await m.click('[data-pend]'); else await m.waitForFunction(async () => { if (document.querySelector('#spendView').classList.contains('hidden')) await goScreen('spend'); return document.querySelector('#spLots .sl-row'); }, null, { polling: 150 });
+      if (m.phone) await m.click('[data-pend]'); else await m.waitForFunction(() => { if (document.querySelector('#spendView').classList.contains('hidden')) goScreen('spend'); return document.querySelector('#spLots .sl-row'); }, null, { polling: 150 });
       await m.waitForSelector(`${m.box} [data-sl="known"]`);
       assert.strictEqual(await m.locator(`${m.box} [data-sl="add"]`).count(), 0, 'une seule prête : sa carte');
       const pick = (k) => m.evaluate(([key, phone]) => (phone ? pendGo(key) : spendGo(key)), [k, m.phone]);
@@ -340,9 +340,14 @@ function world() {
     // la liste en lots ne se lit pas : toutes les cartes, comme avant
     await tel.context().close();
     const alone = await open(false, 'dark');
+    const shown = () => Number(/\d+$/.exec(document.querySelector('#spPile [data-n]')?.textContent)?.[0] || 0);
+    const asked = await alone.evaluate(shown); // avec les lots : seulement les questions
     await alone.route('**/api/spending/lots', (r) => r.abort());
     await alone.reload({ waitUntil: 'load' });
-    await alone.waitForFunction(async () => { if (document.querySelector('#spendView').classList.contains('hidden')) await goScreen('spend'); return document.querySelector('#spPile .sp-card') && Number(/\d+$/.exec(document.querySelector('#spPile [data-n]').textContent)) > 20; }, null, { polling: 150 }).catch(async () => { throw new Error('sans les lots : ' + await alone.innerText('#spPile')); });
+    await alone.waitForFunction(() => { if (document.querySelector('#spendView').classList.contains('hidden')) goScreen('spend'); return spendState.read && document.querySelector('#spPile .sp-card'); }, null, { polling: 150 }).catch(async () => { throw new Error('sans les lots : ' + await alone.innerText('#spPile')); });
+    const every = await alone.evaluate(() => spendItems().length);
+    assert.ok(every > asked && asked > 0, `des cartes étaient dans les lots : ${asked} sur ${every}`);
+    assert.strictEqual(await alone.evaluate(shown), every, 'sans les lots, toutes les cartes');
     // sur le téléphone, elle ne répond jamais : les cartes ne l'attendent que quelques secondes
     await alone.context().close();
     const mute = await open(true, 'dark');
