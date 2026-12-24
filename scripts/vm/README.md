@@ -229,7 +229,9 @@ qui vient de `/opt/cortex-source`, sa propre copie du dépôt. **Ensuite, ne lan
 
 `cortex-update.timer` lance `scripts/vm/update.sh` toutes les 15 minutes : nouvelle version de la branche suivie →
 modules réinstallés si besoin → Cortex redémarré → retour à la version d'avant s'il ne répond pas en une minute.
-Rien ne se fait tant que le serveur se verrouillerait au redémarrage. Journal : `journalctl -u cortex-update`.
+Rien ne se fait tant que le serveur se verrouillerait au redémarrage. Elle attend aussi que plus personne ne parle à
+Cortex depuis trois minutes, sur aucun des Cortex du serveur ; après 45 minutes, seulement la fin de la réponse en cours ;
+après deux heures, elle passe. Journal : `journalctl -u cortex-update`.
 
 ## Sauvegardes
 

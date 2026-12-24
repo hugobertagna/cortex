@@ -44,9 +44,11 @@ const state = {
   graph: null, localGraph: null,
   scope: store.get('scope', ''), // folder focus: only this folder in tree, search and brain
   panel: store.get('panel', false), // right panel (links, constellation, outline)
+  known: null, // a promise, kept once boot.js has read /api/info: what follows, the folder of notes, selfUpdate… A screen opened before waits for it
   relayHere: false, // this Cortex receives the copies of PCs (lib/relay.js): « Mes PC » of Réglages
   appName: 'Cortex', // the window's title, with the version once /api/info answered (« Cortex 1.8.0 (ad1c445) »)
 };
+state.known = new Promise((told) => { state.tellKnown = told; });
 // the window's title: « Ma note — Cortex 1.8.0 (ad1c445) », or the name alone on the dashboard
 function setTitle(name) { document.title = name ? `${name} — ${state.appName}` : state.appName; }
 
