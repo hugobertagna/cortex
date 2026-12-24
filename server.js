@@ -380,7 +380,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   const eventBusy = new Set(); // cards being written: a double click never writes the same event (or note) twice
   const eventUndo = new Map(); // undo id -> the event just created from the home page, for « Annuler » (lib/routes/actions.js)
   // what the user asks the assistant for, done at once when their own words ask for it (lib/direct-run.js)
-  const direct = new (require('./lib/direct-run').Direct)({ vault, accounts, actions, broadcast: (e) => broadcast(e), log: (e) => actionsLog(e) });
+  const direct = new (require('./lib/direct-run').Direct)({ vault, accounts, actions, broadcast: (e) => broadcast(e), log: (e) => actionsLog(e), chatLog: chats });
   // tasks added by the assistant: a brake, so that a runaway (or tricked) one cannot flood the list
   const tasksAdded = [];
   const tasksBrake = (now = Date.now(), max = 40) => {
