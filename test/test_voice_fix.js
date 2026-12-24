@@ -56,6 +56,7 @@ const { fakeApp, WRITE } = require('./fakes/mes-depenses');
       await p.fill('#veditText', text);
       await p.click('#vedit [type="submit"]');
     };
+    const hush = () => p.evaluate(() => { document.querySelector('#toast').textContent = ''; }); // le message d'avant n'est pas pris pour le suivant
     const said = (re) => p.waitForFunction((x) => new RegExp(x).test(document.body.textContent) && !document.querySelector('#vedit [type="submit"]').disabled, re.source);
 
     // ---------- une dépense : 12 € entendus pour 15 ----------
@@ -73,6 +74,7 @@ const { fakeApp, WRITE } = require('./fakes/mes-depenses');
     await fixTo('Ajoute 18 € de resto');
     await said(/a changé depuis dans Mes Dépenses.*Rien de nouveau n'est parti/);
     assert.deepStrictEqual([spent(), await p.inputValue('#veditText')], [[15], 'Ajoute 18 € de resto'], 'dit, rien de nouveau, et sa phrase reste');
+    await hush();
     await p.click('#veditNo');
     await said(/Rien de nouveau n'est parti/);
     assert.deepStrictEqual([spent(), await p.isVisible('#vedit')], [[15], true], '« Annuler et répéter » non plus');
