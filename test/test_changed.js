@@ -75,9 +75,9 @@ for (const [suite, file, want] of [["fs.readFileSync(path.join(repo, 'lib', 'ai.
   ["require('../lib/ai.js'); fs.readFileSync(f)", 'lib/ai.js', false], ["spawn(node, [path.join(repo, 'server.js')]); fs.readFileSync(f)", 'server.js', false], ["// read('lib/ai.js')\nfs.readFileSync(f)", 'lib/ai.js', false]]) assert.strictEqual(readsText(suite, file), want, suite);
 // les rouges du 24 décembre, vus seulement sur GitHub : des mots du code comparés, dans des fichiers de tout le monde
 sure('mcp.js', 'note_card');
-sure('lib/routes/actions.js', 'voice_ears');
-sure('lib/routes/ai.js', 'voice_ears');
-sure('lib/direct-run.js', 'tasks');
+const readers = (file) => Object.keys(real.text).map((f) => /^test\/test_(\w+)\.js$/.exec(f)?.[1]).filter((n) => n && !opensPage(n, real) && readsText(real.text[`test/test_${n}.js`], file));
+assert.ok(readers('lib/ai.js').length, 'lib/ai.js est lu comme du texte par des suites');
+for (const f of ['mcp.js', 'lib/ai.js', 'lib/ai-claude.js', 'lib/direct-run.js', 'lib/routes/actions.js', 'lib/routes/ai.js']) sure(f, ...readers(f));
 
 // ---------- la commande ----------
 const run = (...a) => spawnSync(process.execPath, [path.join(repo, 'test', 'run.js'), '--list', ...a], { encoding: 'utf8' });
