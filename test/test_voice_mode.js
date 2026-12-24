@@ -2,7 +2,7 @@
 // silence, son bloqué par l'iPhone, voix du serveur absente ou muette, réseau perdu, Cortex interrompu en pleine
 // réponse, écran verrouillé et retour. À chaque fois, l'écran dit la vérité et un toucher suffit pour repartir.
 // Dans Chromium, avec un faux micro (un vrai flux audio réglé par l'essai) et un faux serveur vocal : aucun son joué.
-/* global window, document, AudioContext, HTMLMediaElement, Window, addEventListener */ // dans les page.evaluate
+/* global window, document, AudioContext, HTMLMediaElement, Window, addEventListener, state, onLive */ // dans les page.evaluate
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -244,6 +244,30 @@ async function browser() {
       await t.tap();
       await t.in('listen');
       assert.strictEqual(await t.m.isVisible('#vmoney'), false);
+    }],
+    ['une carte : il écoute, « ok » suffit', {}, async (t) => {
+      const sent = (n) => t.ev((i) => { const b = window.__t.asked[i]; return [b.said, b.context.voice, b.cards]; }, n);
+      await t.open();
+      await t.speak();
+      await t.chat(1);
+      await t.ev(() => {
+        state.actions = [{ id: 'c1', rev: 'r1', type: 'event', title: 'Piscine', start: '2030-01-01T10:00:00.000Z', end: '2030-01-01T11:00:00.000Z', targets: [], google: '#' }];
+        window.__t.chats[0].push('À valider : ajouter « Piscine », mardi à 11 h. Je valide ?'); window.__t.chats[0].end();
+      });
+      await t.in('listen'); // les mains prises : jamais arrêté à attendre le doigt
+      assert.match(await t.m.innerText('#vcards'), /dis « ok », ou touche-la/);
+      if (process.env.CORTEX_SHOTS) await t.m.screenshot({ path: path.join(process.env.CORTEX_SHOTS, 'voix-carte.png') });
+      await t.ev(() => { window.__t.sttText = 'Je valide.'; });
+      await t.speak();
+      await t.chat(2);
+      assert.deepStrictEqual(await sent(1), [true, true, []], 'ses mots ; l\'écran vocal cache les cartes, Cortex les a lues');
+      await t.ev(() => { state.actions = []; window.__t.chats[1].push('C\'est dans ton agenda : Piscine.'); window.__t.chats[1].end(); });
+      await t.in('listen');
+      assert.ok((await t.ev(() => window.__t.tts)).some((x) => /dans ton agenda/.test(x)), 'il le dit');
+      // un mail parti pendant qu'il écoute : dit, puis il réécoute ; pendant qu'on parle : jamais par-dessus
+      await t.ev(() => onLive({ type: 'actions', chatId: state.chatId, actions: [], done: [], undone: [], ask: null, sent: 'Mail envoyé à Paul Martin' }));
+      await t.until(() => window.__t.tts.some((x) => /Mail envoyé à Paul Martin/.test(x)), 'le mail parti est dit');
+      await t.in('listen');
     }],
     ['il hésite : des boutons à toucher', {}, async (t) => {
       await t.open();

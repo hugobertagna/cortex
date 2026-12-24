@@ -391,6 +391,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   };
   // what the assistant may do with tasks (mcp.js through the routes, lib/ai.js directly): add one, tick one. Never in the interview.
   // the cards not validated yet, for lib/ai.js (mcp.js goes through /api/actions/waiting)
+  const assents = new (require('./lib/assent-run').Assent)({ actions, direct }); // « je valide », said or typed
   vault.assistantCards = (days) => require('./lib/assist').waiting({ actions, mails: mailActions, ...days });
   vault.assistantTasks = {
     add(t, chat) {
@@ -405,7 +406,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
         const once = direct.once(chat, { type: 'task', due: t.due || null });
         actions.propose(chat, { ...actionsLib.cleanAction({ type: 'task', ...t }), ...(once ? { once } : {}) });
         broadcast({ type: 'actions', chatId: chat, actions: actions.list(chat), ...direct.view(chat) });
-        return { card: `Rien n'est écrit : une carte propose cette tâche à l'utilisateur, qui l'ajoute d'un clic (${why}).${once ? ` ${once} La carte le dit : dis-le aussi.` : ''} Dis-le en une phrase courte.` };
+        return { card: `${require('./lib/assist').cardNote(why)}${once ? ` ${once} La carte le dit : dis-le aussi.` : ''}` };
       }
       const there = chat ? direct.taskThere(chat, due ? { ...t, due } : t) : null;
       if (there) return { ...there.task, tell: there.tell };
@@ -801,7 +802,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     VAULT_DIR, REMOTE_ON, vault, previews, clients, broadcast, semantic, giveWay, profile,
     profileChanged, sorter, autoSort, accounts, mailActions, deducer, deduceChanged, runDeduce, learner, learnChanged, interviews, chats, remShown, sensor,
     checkProfile: () => checkProfile(profile, (o) => aiClaude.complete(o)), expenses, spending, spendUndo, money, spendBatch, spendLots, mesDepenses, tricount, tricountCards, tricountWrite, tricountAuto, autoTick, bank, bankBox, bankDoor, groups, subscriptions, moneyAnswer,
-    chatGen, chatRuns, actions, direct, eventBusy, eventUndo, once, actionsLog, remoteAuth, masterKey, onedrive, odMount, backup, push, relay, invite, odFile, odRead, listMounts, addMount, freshAgenda,
+    chatGen, chatRuns, actions, direct, assents, eventBusy, eventUndo, once, actionsLog, remoteAuth, masterKey, onedrive, odMount, backup, push, relay, invite, odFile, odRead, listMounts, addMount, freshAgenda,
     removeMount, machineName, send, readBody, serveVaultFile, allowedFile, resolveFile, localDate,
     today, fillTemplate, dailyBody, noteSummary, ooStatus, cloudOnly, fileCloudOnly, CLOUD_FILE, ASSET_EXT, ocrQueue, selfUpdate,
   };
