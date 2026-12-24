@@ -1,0 +1,351 @@
+// Ma part sans groupe (lib/groups.js hintFor, lib/bank-box.js, lib/tricount-cards.js) : un achat déjà noté dans un Tricount ne
+// part pas au prix entier, un lien seulement probable est une question, l'argent rendu par un ami n'est pas un revenu, et une
+// dépense dite « la même » mais comptée en entier se corrige au clic. Tout est inventé ; ni vraie banque, ni vrai Tricount.
+process.env.TZ = 'Europe/Paris';
+/* global document, innerWidth, pend, spendState -- dans page.evaluate, côté page */
+const fs = require('fs');
+const path = require('path');
+const assert = require('assert');
+const { args: [repo, scratch], browserTrust } = require('./env');
+const { URL_OK, eur, fake } = require('./fakes/tricount');
+const { dataDir } = require(repo + '/lib/items');
+const { Groups } = require(repo + '/lib/groups');
+const { fakeApp, WRITE } = require('./fakes/mes-depenses');
+const { fakeBank } = require('./fakes/bank');
+const { MesDepenses } = require(repo + '/lib/mes-depenses');
+const { Spending } = require(repo + '/lib/spending');
+const { Money } = require(repo + '/lib/money');
+const { TricountCards } = require(repo + '/lib/tricount-cards');
+const { BankBox } = require(repo + '/lib/bank-box');
+const { SpendLots } = require(repo + '/lib/spend-lots');
+const { SpendBatch } = require(repo + '/lib/spend-batch');
+const { readable, nameOf } = require(repo + '/lib/bank-cards');
+const { shopKey } = require(repo + '/lib/subscriptions');
+const View = require(repo + '/public/spending-view.js');
+
+const eq = assert.deepStrictEqual;
+const op = (ref, label, amount, day) => ({ ref, label, amount, bookedOn: day, paidOn: day });
+const spend = (id, desc, amount, date, o = {}) => ({ id, desc, note: '', amount, category: 'Loisirs', date, myShare: null, sharedWith: '', ...o });
+const line = (uuid, desc, amount, date, shares, o = {}) => ({ uuid, desc, amount, date, shares, payer: 'moi', kind: 'expense', active: true, foreign: false, coherent: true, currency: 'EUR', local: null, category: '', ...o });
+const REFUNDS = { id: 'rr', name: 'Remboursements reçus', icon: '', color: '#888', budget: null };
+
+let n = 0;
+async function world({ ops, entries = [], expenses = [], refunds = true, written = {} }) {
+  const app = await fakeApp();
+  if (refunds) app.db.categories.push({ ...REFUNDS });
+  app.db.expenses = expenses;
+  const dir = path.join(scratch, 'part-' + (++n));
+  const client = new MesDepenses({ dir });
+  await client.connect({ url: app.url, key: WRITE });
+  const bank = fakeBank(ops);
+  const lists = [{ id: 'T1', title: 'La coloc', currency: 'EUR', me: 'moi', members: [{ uuid: 'moi', name: 'Testeur' }, { uuid: 'u0', name: 'Ana' }, { uuid: 'u1', name: 'Bilal' }], error: null, readAt: 1, entries: entries.map((e) => ({ ...e, key: 'T1:' + e.uuid })) }];
+  const tricount = { status: () => ({ lists: lists.map(({ entries: e, ...l }) => ({ ...l, count: e.length })) }), entries: (id) => lists.find((l) => l.id === id).entries, refreshDue: async () => {} };
+  const now = () => Date.parse('2026-12-23T10:00:00');
+  const spending = new Spending({ items: new Map() }, { dir, client, now });
+  const cards = new TricountCards({ dir, tricount, spending, client, now });
+  const box = new BankBox({ dir, bank, spending, client, now });
+  const G = new Groups({ dir, tricount, tricountCards: cards, spending, client, bank, bankBox: box, now });
+  G.written = async () => written;
+  box.hintFor = (o) => G.hintFor(o);
+  box.joinGroup = (id, o) => G.accept(id, o);
+  const read = () => { G.soon = null; return box.list({ fresh: true, all: true }); };
+  const card = async (ref) => { const l = await read(); return [...l.cards, ...l.likely, ...l.income].find((c) => c.key === ref); };
+  return { app, box, G, cards, spending, dir, now, money: new Money({ client, spending, now }), read, card, lists, close: () => app.server.close() };
+}
+const half = (v) => ({ moi: v / 2, u0: v / 2 });
+const html = (c) => View.cardHtml(c, { categories: (c.allowed || []).map((name) => ({ name })), events: [], spent: {}, readAt: 1 }).replace(/&#39;/g, '\'');
+
+// ---------- un achat déjà dans un Tricount, sans aucun groupe ----------
+async function bought() {
+  const w = await world({ ops: [op('film', 'PRLV SEPA CINEBOX', -14.6, '2026-12-05'), op('seul', 'ACHAT CB LIBRAIRIE', -9, '2026-12-06')], entries: [line('a', 'Cinebox', 14.6, '2026-12-05', half(14.6))] });
+  const c = await w.card('film');
+  assert(c.hint, 'la part est proposée sans groupe');
+  eq([c.hint.kind, c.hint.sure, c.hint.name, c.hint.people, c.hint.total, c.hint.part, c.hint.already, c.decide], ['tricount', true, 'La coloc', 2, 14.6, 7.3, 0, 'part']);
+  const h = html(c);
+  assert(/Dans le Tricount « La coloc »/.test(h) && !/Pour le groupe/.test(h) && /data-sp-mypart="7.3"/.test(h), h);
+  eq((await w.card('seul')).hint ?? null, null, 'pas dans le Tricount : rien');
+  await w.box.send('film', { desc: 'Cinebox', category: 'Loisirs', shared: true, myShare: '7.3', sharedWith: 'La coloc', hint: c.hint.id });
+  const [e] = w.app.db.expenses;
+  eq([w.app.db.expenses.length, e.amount, e.myShare, e.sharedWith], [1, 14.6, 7.3, 'La coloc'], 'le prix débité, et ma part');
+  const t = await w.cards.list({ fresh: true, all: true });
+  eq([t.cards, t.likely, t.changes, w.cards.marks['T1:a'].remoteId], [[], [], [], String(e.id)], 'la carte de Tricount n\'est pas reproposée');
+  w.close();
+}
+
+// ---------- la ligne que Cortex vient d'écrire : sûre, même si un autre paiement du même prix la dispute ----------
+async function written() {
+  const ops = [op('x', 'ACHAT CB ALPHA', -22, '2026-12-05'), op('y', 'ACHAT CB BETA', -22, '2026-12-06')];
+  const entries = [line('a', 'Repas du midi', 22, '2026-12-06', half(22))];
+  let w = await world({ ops, entries, written: { 'b:y': 'T1:a' } });
+  eq([(await w.card('y')).hint?.part, (await w.card('y')).hint?.sure, (await w.card('x')).hint ?? null], [11, true, null]);
+  w.close();
+  // sans elle : deux paiements possibles, donc une question, jamais une part appliquée seule
+  w = await world({ ops, entries });
+  const c = await w.card('y');
+  eq([c.hint.sure, c.hint.part, c.shared, c.myShare, c.decide], [false, 11, false, null, 'part']);
+  const h = html(c);
+  assert(/C'est « Repas du midi »/.test(h) && !/class="c-b main"[^>]*data-sp-mypart/.test(h), h);
+  // « en entier » : rien n'est relié ; « ma part » : relié, et l'autre paiement n'est plus demandé
+  await w.box.send('y', { desc: 'Repas', category: 'Loisirs', shared: true, myShare: '11', sharedWith: 'La coloc', hint: c.hint.id });
+  eq([w.G.state.ties.yes, (await w.card('x')).hint ?? null], [{ 'b:y': ['t:T1:a'] }, null]);
+  w.close();
+}
+
+// ---------- les lots (lib/spend-lots.js) : une part proposée n'est jamais cochée d'avance, ni envoyée au prix entier ----------
+async function lots() {
+  const ops = [op('film', 'PRLV SEPA CINEBOX', -14.6, '2026-12-05'), op('x', 'ACHAT CB ALPHA', -22, '2026-12-10'), op('y', 'ACHAT CB BETA', -22, '2026-12-17'), op('p', 'ACHAT CB GAMMA', -9, '2026-12-06'), op('q', 'ACHAT CB DELTA', -31, '2026-12-08')];
+  const entries = [line('a', 'Cinebox', 14.6, '2026-12-05', half(14.6)), line('b', 'Repas du midi', 22, '2026-12-13', half(22))];
+  const w = await world({ ops, entries });
+  w.app.db.shops = ['Cinebox', 'Alpha', 'Beta', 'Gamma', 'Delta'].map((name) => ({ word: name.toLowerCase(), name, category: 'Loisirs' }));
+  w.spending.rescan();
+  const L = new SpendLots({ dir: w.dir, spending: w.spending, tricountCards: w.cards, bankBox: w.box, now: w.now });
+  const batch = new SpendBatch({ dir: w.dir, spending: w.spending, tricountCards: w.cards, bankBox: w.box, gapMs: 1 });
+  const view = async () => { w.G.soon = null; const v = await L.view({ fresh: true }); assert.ifError(v.error); return v; };
+  const lot = (v, id) => (v.lots.find((l) => l.id === id)?.items || []).map((i) => i.key).sort();
+  let v = await view();
+  eq([(await w.card('film')).hint.sure, (await w.card('x')).hint?.sure, (await w.card('y')).hint?.sure], [true, false, false]);
+  eq(lot(v, 'add').filter((k) => k[0] === 'b'), ['b:p', 'b:q'], 'ni la part sûre, ni la part à confirmer');
+  eq(lot(v, 'known').concat(lot(v, 'link')), []);
+  // cochée à la main, ou avant que la part soit connue : le serveur la laisse, et le dit
+  const items = ['film', 'x', 'p'].map((key) => { const o = ops.find((z) => z.ref === key); return { key, from: 'bank', name: key, was: { amount: -o.amount, date: o.paidOn }, twins: [], fields: { desc: key, amount: String(-o.amount), date: o.paidOn, category: 'Loisirs', shared: false } }; });
+  batch.start({ id: 'lot-aaaaaaaaaaaaaaaaaaaa', items, count: 3, cents: 4560 });
+  await batch.done;
+  eq(batch.status().items.map((i) => i.status), ['left', 'left', 'sent']);
+  assert.match(batch.status().items[1].why, /partage/);
+  eq(w.app.db.expenses.map((e) => e.amount), [9]);
+  // le paiement et sa ligne de Tricount : un seul achat, compté à ma part
+  v = await view();
+  eq(lot(v, 'twice'), ['b:film']);
+  await L.apply({ id: 'lot-bbbbbbbbbbbbbbbbbbbb', lot: 'twice', items: [{ key: 'b:film' }] });
+  await w.cards.send('T1:a', { desc: 'Cinebox', amount: '14.6', date: '2026-12-05', category: 'Loisirs', shared: true, myShare: '7.3', sharedWith: 'La coloc' });
+  v = await view();
+  eq(w.app.db.expenses.map((e) => [e.amount, e.myShare]).pop(), [14.6, 7.3]);
+  assert(!lot(v, 'add').includes('b:film'));
+  eq(w.app.db.expenses.length, 2);
+  w.close();
+}
+
+// ---------- « Oui, la même » : comptée au prix entier, dite, corrigée au clic ----------
+async function same() {
+  const entries = [line('a', 'Cinebox', 14.6, '2026-12-05', half(14.6)), line('b', 'Pizza', 30, '2026-12-07', half(30)), line('c', 'Taxi', 18, '2026-12-08', half(18))];
+  const w = await world({ ops: [], entries, expenses: [spend('E1', 'Cinebox', 14.6, '2026-12-05', { note: 'à garder' }), spend('E2', 'Pizza', 30, '2026-12-07', { myShare: 15, sharedWith: 'La coloc' }), spend('E3', 'Taxi', 18, '2026-12-08'), spend('R', 'Virement de Ana', 9, '2026-12-09', { category: 'Revenus' })] });
+  await w.cards.list({ fresh: true });
+  eq((await w.cards.same('T1:a', 'E1')).whole, true);
+  eq((await w.cards.same('T1:b', 'E2')).whole, false, 'déjà à ma part');
+  await w.cards.same('T1:c', 'E3');
+  const l = await w.cards.list({ fresh: true });
+  eq(l.changes.map((c) => [c.key, c.whole.amount, c.whole.share]), [['T1:a', 14.6, 7.3]], 'Ana a rendu le taxi, noté en « Revenus » : juste aussi, donc pas proposé');
+  const [it] = View.items({ tri: l }).filter((x) => x.change);
+  assert.strictEqual(it.group, 'whole');
+  const h = View.changeHtml(it.change);
+  assert(/prix entier/.test(h) && /Corriger ma part/.test(h) && /Laisser/.test(h), h);
+  eq(w.app.db.expenses.find((e) => e.id === 'E1').myShare, null, 'rien ne part sans le clic');
+  await assert.rejects(w.cards.fix('T1:a', 'vieux', w.money), (e) => e.status === 409);
+  await w.cards.fix('T1:a', it.change.whole.rev, w.money);
+  const e1 = w.app.db.expenses.find((e) => e.id === 'E1');
+  eq([e1.amount, e1.myShare, e1.sharedWith, e1.note], [14.6, 7.3, 'La coloc', 'à garder']);
+  eq((await w.cards.list({ fresh: true })).changes, []);
+  w.app.db.expenses.pop(); // sans ce revenu, le taxi est à corriger ; laissé : plus demandé
+  eq((await w.cards.list({ fresh: true })).changes.map((c) => c.key), ['T1:c']);
+  w.cards.keepWhole('T1:c');
+  eq((await w.cards.list({ fresh: true })).changes, []);
+  w.close();
+}
+
+// ---------- l'argent rendu par un ami, sans groupe ----------
+async function friend() {
+  const dinner = (o = {}) => spend('E1', 'Le grand repas', 52, '2026-12-04', { myShare: 26, sharedWith: 'Ana', ...o });
+  let w = await world({ ops: [op('r', 'VIREMENT DE ANA DURAND', 26, '2026-12-10')], expenses: [dinner()] });
+  let c = await w.card('r');
+  eq([c.category, c.hint?.kind, c.hint?.sure, c.hint?.refund], ['Remboursements reçus', 'friend', true, { name: 'Ana', skip: false }]);
+  assert.match(html(c), /Le grand repas/);
+  assert.match(c.categoryWhy, /remboursement de Ana/);
+  // un autre montant, une autre personne à côté : demandé
+  w.close();
+  w = await world({ ops: [op('r', 'VIREMENT DE ANA DURAND', 40, '2026-12-10'), op('z', 'VIREMENT DE ZOE MARTIN', 26, '2026-12-10'), op('s', 'VIREMENT SOCIETE DORVAL', 26, '2026-12-11')], expenses: [dinner()] });
+  c = await w.card('r');
+  eq([c.category, c.hint?.sure, c.hint?.refund], ['Revenus', false, { name: 'Ana', skip: true, to: 'Remboursements reçus' }]);
+  const h = html(c);
+  assert(/C'est le remboursement de Ana \?/.test(h) && /Oui, un remboursement/.test(h) && !/class="c-b main"/.test(h), h);
+  eq([(await w.card('z')).hint ?? null, (await w.card('s')).hint ?? null], [null, null]);
+  w.close();
+  // déjà rendu une fois : le second virement du même montant est demandé
+  w = await world({ ops: [op('r', 'VIREMENT DE ANA DURAND', 26, '2026-12-22')], expenses: [dinner(), spend('R1', 'Virement de Ana', 26, '2026-12-06', { category: 'Remboursements reçus' })] });
+  eq((await w.card('r')).hint?.sure, false);
+  w.close();
+  // pas partagée, ou trop vieille : un revenu comme avant ; partagée sous le nom du Tricount : retrouvé par ses membres
+  for (const [e, want] of [[dinner({ myShare: null }), null], [dinner({ date: '2026-06-01' }), null], [dinner({ sharedWith: 'La coloc', amount: 78 }), true]]) {
+    w = await world({ ops: [op('r', 'VIREMENT DE ANA DURAND', 26, '2026-12-10')], expenses: [e], entries: [line('zz', 'Autre', 5, '2026-01-01', { moi: 5 })] });
+    eq((await w.card('r')).hint?.sure ?? null, want);
+    w.close();
+  }
+  // la ligne « remboursement » du Tricount
+  w = await world({ ops: [op('r', 'VIREMENT DE ANA DURAND', 33, '2026-12-10')], entries: [line('b', 'Rendu', 33, '2026-12-10', { moi: 33 }, { kind: 'refund', payer: 'u0' })] });
+  c = await w.card('r');
+  eq([c.category, c.hint.kind, c.hint.sure], ['Remboursements reçus', 'tricount', true]);
+  w.close();
+}
+
+// ---------- à la fois un virement entre ses comptes et un partage : une seule question, la plus sûre, sans réponse en avant ----------
+async function both() {
+  const quiet = (c, ask) => {
+    const h = html(c);
+    eq([h.match(/<h3 class="sp-q">([^<]*)</)[1], /class="c-b main"/.test(h)], [ask, false], h);
+    eq((h.replace(/<details[\s\S]*<\/details>/, '').match(/ \?<\/(h3|b)>/g) || []).length, 1, 'une seule question : ' + h);
+    return h;
+  };
+  const INSIDE = "C'est un virement entre tes comptes ?";
+  const meal = spend('E1', 'Le grand repas', 52, '2026-12-04', { myShare: 26, sharedWith: 'Ana' });
+  // la rentrée d'Ana, sa part exacte, et le même montant parti le même jour
+  let w = await world({ ops: [op('r', 'VIREMENT DE ANA DURAND', 26, '2026-12-10'), op('o', 'ACHAT CB LIBRAIRIE', -26, '2026-12-10')], expenses: [meal] });
+  let c = await w.card('r');
+  eq([c.decide, c.category, c.hint.sure, c.hint.refund.to], ['part', 'Revenus', false, 'Remboursements reçus'], 'rien de choisi d\'avance');
+  assert(/C'est un virement entre mes comptes/.test(quiet(c, "C'est le remboursement de Ana ?")), 'l\'autre réponse reste possible, dans « Détails »');
+  eq((await w.card('o')).decide === 'inside', false, 'l\'achat reste une dépense');
+  w.close();
+  // une ligne « rendu » du Tricount que deux rentrées se disputent : le virement interne d'abord
+  w = await world({ ops: [op('r', 'VIREMENT RECU', 33, '2026-12-10'), op('s', 'VIREMENT RECU BIS', 33, '2026-12-11'), op('o', 'VIREMENT EMIS', -33, '2026-12-10')], entries: [line('b', 'Rendu', 33, '2026-12-10', { moi: 33 }, { kind: 'refund', payer: 'u0' })] });
+  c = await w.card('r');
+  eq([c.decide, c.hint.kind, c.hint.sure], ['inside', 'tricount', false]);
+  quiet(c, INSIDE);
+  w.close();
+  // un virement vers son livret, au prix exact d'une ligne du Tricount : pas une dépense d'office, et sa part reste proposée
+  w = await world({ ops: [op('v', 'VIREMENT VERS LIVRET A', -44, '2026-12-05')], entries: [line('a', 'Courses', 44, '2026-12-05', half(44))] });
+  c = await w.card('v');
+  eq([c.decide, c.hint.part, c.hint.sure], ['inside', 22, false]);
+  const h = quiet(c, INSIDE);
+  assert(/Non, l'ajouter en entier/.test(h) && /data-sp-mypart="22"/.test(h) && /Peut-être « Courses » du Tricount/.test(h), h);
+  w.close();
+  // un achat annulé par le marchand le jour même, noté dans le Tricount
+  w = await world({ ops: [op('a', 'ACHAT CB LIBRAIRIE', -18, '2026-12-05'), op('b', 'REMBOURSEMENT CB LIBRAIRIE', 18, '2026-12-05')], entries: [line('a', 'Librairie', 18, '2026-12-05', half(18))] });
+  c = await w.card('a');
+  eq([c.decide, c.hint.part], ['mirror', 9]);
+  quiet(c, 'Cet achat a été annulé ?');
+  w.close();
+  // seul, chacun garde sa réponse proposée
+  w = await world({ ops: [op('r', 'VIREMENT DE ANA DURAND', 26, '2026-12-10'), op('v', 'VIREMENT VERS LIVRET A', -44, '2026-12-05')], expenses: [meal] });
+  eq([(await w.card('r')).category, (await w.card('v')).decide, /class="c-b main"/.test(html(await w.card('v')))], ['Remboursements reçus', 'inside', true]);
+  w.close();
+}
+
+// ---------- la catégorie des groupes, et « Prlv » ----------
+async function rest() {
+  const w = await world({ ops: [op('d', 'ACHAT CB RESTAURANT DU PORT', -80, '2026-12-05')] });
+  let g = await w.G.create({ name: 'Voile', people: ['Ana'], total: '80' });
+  g = await w.G.link(g.id, { ref: 'd', cost: g.costs[0].id });
+  const card = await w.card('d');
+  eq([g.budget.todo[0].date, g.category, (await w.G.one(g.id)).category], ['2026-12-05', card.category, card.category], 'la même que dans Mon compte');
+  await w.box.setCategory('d', 'Loisirs');
+  eq((await w.G.one(g.id)).category, 'Loisirs', 'changée sur sa ligne : ici aussi');
+  w.close();
+  eq([readable('PRLV SEPA CINEBOX').name, readable('PRELEVEMENT CINEBOX').name, nameOf('PRLV CINEBOX')], ['Cinebox', 'Cinebox', 'Cinebox']);
+  eq(shopKey(readable('PRLV SEPA CINEBOX').name), 'cinebox', 'deux prélèvements ne sont pas un même marchand');
+}
+
+// ---------- à l'écran, PC et téléphone : ma part d'un clic, la question, la part corrigée ----------
+async function screen() {
+  let pw;
+  let chrome;
+  try { pw = require('./browser'); chrome = await pw.chromium.launch(); } catch (e) {
+    if (process.env.CORTEX_TEST_BROWSER === '1') throw e;
+    console.log('ma part, écrans : sautés (pas de Chromium)');
+    return;
+  }
+  const tri = await fake();
+  const base = fs.mkdtempSync(path.join(scratch, 'part-ecran-'));
+  process.env.CORTEX_DATA_DIR = path.join(base, 'data');
+  process.env.CORTEX_TRICOUNT_API = tri.base;
+  const today = ymd();
+  const add = (uuid, desc, amount, mine) => {
+    const e = JSON.parse(JSON.stringify(tri.st.registry.all_registry_entry.find((x) => x.RegistryEntry.uuid === 'e-pizza')));
+    Object.assign(e.RegistryEntry, { uuid, description: desc, amount: eur(`-${amount}`) });
+    e.RegistryEntry.allocations.forEach((a, i) => { a.amount = eur(`-${i ? (amount - mine).toFixed(2) : mine}`); });
+    tri.st.registry.all_registry_entry.push(e);
+  };
+  tri.st.registry.all_registry_entry = tri.st.registry.all_registry_entry.filter((x) => x.RegistryEntry.uuid === 'e-pizza');
+  add('e-cine', 'Cinebox', '14.60', '7.30');
+  for (const e of tri.st.registry.all_registry_entry) e.RegistryEntry.date = `${today} 12:00:00.000000`;
+  const vaultDir = path.join(base, 'notes');
+  fs.mkdirSync(vaultDir);
+  const app = await fakeApp();
+  app.db.categories.push({ ...REFUNDS });
+  await new MesDepenses({ dir: dataDir(vaultDir) }).connect({ url: app.url, key: WRITE });
+  const bank = fakeBank([]);
+  const srv = await require(repo + '/server').startServer({ vaultDir, port: 0, log: () => {}, bank });
+  const errors = [];
+  try {
+    const { id } = await srv.tricountCards.tricount.add(URL_OK, { click: true });
+    srv.tricountCards.tricount.choose(id, 'm-moi');
+    for (const phone of [false, true]) {
+      app.db.expenses = [spend('E1', 'Le grand repas', 52, today, { myShare: 26, sharedWith: 'Zoé' }), spend('E2', 'Soirée film', 14.6, today)];
+      app.db.refs = {};
+      bank.list = [op('p', phone ? 'ACHAT CB LA FABBRICA' : 'ACHAT CB PIZZA', -20, today), op('z', 'VIREMENT DE ZOE MARTIN', 40, today)];
+      srv.bankBox.state = { v: 1, ready: false, marks: {}, links: {}, early: {}, cats: {}, apart: {} };
+      srv.tricountCards.marks = {};
+      srv.spending.rescan();
+      await srv.spending.list({ fresh: true });
+      const ctx = await chrome.newContext({ ...(phone ? pw.devices['iPhone 13'] : { viewport: { width: 1440, height: 900 } }), colorScheme: phone ? 'light' : 'dark', reducedMotion: 'reduce' });
+      await browserTrust(ctx, srv);
+      const m = await ctx.newPage();
+      m.setDefaultTimeout(15000);
+      m.on('pageerror', (e) => errors.push(e.message));
+      await m.goto(srv.url + (phone ? '/m.html' : ''), { waitUntil: 'load' });
+      if (phone) await m.click('[data-pend]'); else await m.click('#actSpend');
+      await m.waitForSelector('#spPile .sp-card');
+      const go = async (key) => {
+        await m.waitForFunction(([k, tel]) => { const p = tel ? pend.piles.spend : spendState.pile; if (p.busy()) return false; p.go(k); return p.key() === k; }, [key, phone], { polling: 100 });
+      };
+      const card = m.locator('#spPile .sp-card');
+      const shot = async (name) => { if (process.env.CORTEX_SHOTS) await m.screenshot({ path: path.join(process.env.CORTEX_SHOTS, `part-${phone ? 'tel' : 'pc'}-${name}.png`) }); };
+      const calm = async (what) => assert.strictEqual(await m.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `${what} : rien ne déborde`);
+      // déjà dans le Tricount : ma part, d'un clic
+      // même nom que la ligne du Tricount : rangés ensemble dans un lot, mais sa ligne de « Mon compte » ouvre encore sa carte
+      if (phone) await go('b:p'); else await m.click('#spList [data-k="b:p"]');
+      await card.filter({ hasText: 'Dans le Tricount' }).waitFor();
+      eq(await card.locator('[data-tri-add]').count(), 0, 'déjà dans un Tricount : pas de seconde ligne');
+      await shot('tricount');
+      await calm('tricount');
+      await card.locator('[data-sp-mypart]').click();
+      await until(() => app.db.expenses.length === 3);
+      eq([app.db.expenses[2].amount, app.db.expenses[2].myShare], [20, 10]);
+      if (!phone) await m.click('#spSeen [data-ac-do=back]'); // choisie sur sa ligne : l'écran y est resté
+      // l'argent de Zoé : pas la moitié du repas, donc une question ; « Oui » le note en remboursement
+      await go('b:z');
+      await card.filter({ hasText: 'C\'est le remboursement de Zoé' }).waitFor();
+      await shot('question');
+      await calm('question');
+      await card.locator('[data-pile-act="refund"]').click();
+      await until(() => app.db.expenses.length === 4);
+      eq([app.db.expenses[3].amount, app.db.expenses[3].category], [40, 'Remboursements reçus']);
+      // « Oui, la même » : la carte suivante propose de corriger la part
+      const cine = `t:${srv.tricountCards.purchases().find((x) => x.merchant === 'Cinebox').key}`;
+      await go(cine);
+      await card.locator('[data-pile-act="same"]').click();
+      await until(() => Object.values(srv.tricountCards.marks).some((x) => x.desc === 'Cinebox' && x.status === 'same'));
+      await go('c:' + cine.slice(2));
+      await card.filter({ hasText: 'Comptée au prix entier' }).waitFor();
+      await shot('part-a-corriger');
+      await calm('part à corriger');
+      eq(app.db.expenses[1].myShare, null);
+      await card.locator('[data-sp-whole]').click();
+      await until(() => app.db.expenses[1].myShare === 7.3);
+      await ctx.close();
+    }
+    eq(errors, []);
+  } finally {
+    await chrome.close();
+    srv.close();
+    srv.server.closeAllConnections?.();
+    tri.server.close();
+    app.server.close();
+  }
+}
+const until = async (ok) => { for (let i = 0; i < 150; i++) { if (ok()) return; await new Promise((r) => { setTimeout(r, 100); }); } assert(ok(), String(ok)); };
+const ymd = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+
+(async () => {
+  const only = process.env.ONLY;
+  for (const f of [bought, written, lots, same, friend, both, rest, screen]) if (!only || only === f.name) await f();
+  console.log('ma part sans groupe : Tricount, question, prix entier corrigé, ami qui rend OK');
+  process.exit(0);
+})().catch((e) => { console.error(e); process.exit(1); });

@@ -55,11 +55,11 @@
    *  public/spending-view.js) ; main : la réponse proposée. Un achat rendu : les deux lignes s'ignorent. Une rentrée du montant
    *  d'un paiement du même jour : sans doute son propre argent, le paiement reste une dépense. L'autre moitié d'un virement
    *  interne, ou un virement vers son épargne : la même question ; vers quelqu'un, aucune réponse n'est proposée. Un
-   *  remboursement déjà compté : pas noté */
+   *  remboursement déjà compté : pas noté. Un partage possible aussi (hint.rival) : une seule question, aucune réponse proposée */
   function askOf({ decide, income, hint, bank: { mirror: m, saves } = {} }) {
-    const no = income ? 'Non, une vraie rentrée' : 'Non, l\'ajouter';
-    if (decide === 'inside') return { ask: 'C\'est un virement entre tes comptes ?', yes: 'Oui, entre mes comptes', no, act: 'inside', main: Boolean(income || saves) };
-    if (decide === 'part' && hint?.refund?.skip) return { ask: `C'est le remboursement de ${hint.refund.name} ?`, yes: 'Oui, ne pas la noter', no: 'Non, la noter', act: 'refund', main: true };
+    const no = income ? 'Non, une vraie rentrée' : hint?.part != null ? 'Non, l\'ajouter en entier' : 'Non, l\'ajouter';
+    if (decide === 'inside') return { ask: 'C\'est un virement entre tes comptes ?', yes: 'Oui, entre mes comptes', no, act: 'inside', main: Boolean(income || saves) && !hint };
+    if (decide === 'part' && hint?.refund?.skip) return { ask: `C'est le remboursement de ${hint.refund.name} ?`, yes: hint.refund.to ? 'Oui, un remboursement' : 'Oui, ne pas la noter', no: hint.refund.to ? 'Non, un revenu' : 'Non, la noter', act: 'refund', main: hint.sure !== false };
     if (decide !== 'mirror' || !m) return null;
     return { ask: 'Cet achat a été annulé ?', yes: m.state === 'new' ? 'Oui, ignorer les deux' : 'Oui, l\'ignorer', no: income ? 'Non, la noter' : no, act: 'both' };
   }
@@ -155,12 +155,20 @@
   /** → null ou { part, with } */
   const partOf = ({ hint: h, suggest: s, income, sharedWith }) => (income ? null : h && h.part != null ? { part: h.part, with: h.name.slice(0, 60) } : s ? { part: s.part, with: s.with || sharedWith || '' } : null);
   const sums = (list) => `<dl class="bk-sums">${list.filter(([, v]) => v != null).map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(euro(v))}</dd></div>`).join('')}</dl>`;
+  function hintTitle(card) {
+    const { hint: h, income } = card;
+    const q = askOf(card) ? '' : ' ?'; // la question est déjà en haut
+    if (h.rival && !h.first) return `Peut-être ${h.kind === 'tricount' ? `${h.line ? `« ${esc(h.line)} » du` : 'dans le'} Tricount` : 'pour le groupe'} « ${esc(h.name)} »`;
+    if (h.kind === 'friend') return `Pour « ${esc(h.name)} »${h.sure ? '' : q}`;
+    if (h.kind !== 'tricount') return `Pour le groupe « ${esc(h.name)} »${income ? q : ''}`;
+    return h.sure || !h.line ? `Dans le Tricount « ${esc(h.name)} »${h.sure ? '' : q}` : `C'est « ${esc(h.line)} » du Tricount « ${esc(h.name)} » ?`;
+  }
   function partHtml(card) {
     const { hint: h, suggest: s, income } = card;
     let html = '';
     if (h) {
-      html = `<div class="bk-part"><b>Pour le groupe « ${esc(h.name)} »${income ? ' ?' : ''}</b>${h.why ? `<small>${esc(h.why)}</small>` : ''}${sums([[h.people ? `Total, à ${h.people}` : 'Total', h.total], ['Ta part', h.myShare], ['Déjà comptée', h.already || null]])}
-        ${income ? '' : `<small>${h.part === 0 ? 'Ta part est déjà comptée : le reste, les autres te le remboursent.' : 'Les autres te remboursent le reste : il ne compte pas dans ton budget.'}</small>`}</div>`;
+      html = `<div class="bk-part"><b>${hintTitle(card)}</b>${h.why ? `<small>${esc(h.why)}</small>` : ''}${sums([[h.people ? `Total, à ${h.people}` : 'Total', h.total], ['Ta part', h.myShare], ['Déjà comptée', h.already || null]])}
+        ${income ? '' : `<small>${h.myShare === 0 ? 'Rien n\'est pour toi : les autres te remboursent tout.' : h.part === 0 ? 'Ta part est déjà comptée : le reste, les autres te le remboursent.' : 'Les autres te remboursent le reste : il ne compte pas dans ton budget.'}</small>`}</div>`;
     } else if (s) html = `<div class="bk-part"><b>Partagée${s.with ? ` avec ${esc(s.with)}` : ''} ?</b><small>Tu partages d'habitude ce marchand.</small>${sums([['Ta part serait de', s.part]])}</div>`;
     return html + (income || askOf(card)?.act === 'inside' ? '' : `<div class="bk-got" data-bk-got>${GOT}</div>`);
   }
@@ -207,7 +215,7 @@
   }
   /** Dans « Détails » */
   const restHtml = (card) => `<div class="bk"><div class="bk-row">${icon('note')}<div class="c-grow">Sur ton relevé<small class="bk-label">${esc(card.bank.label)}</small></div></div>${datesHtml(card)}${agendaHtml(card, false)}${hasMail(card) ? '' : mailZone(card)}
-    ${askOf(card) || card.maybe?.length || card.retry ? '' : `<div class="bk-row">${icon('undo')}<div class="c-grow"><button type="button" class="c-b text" data-pile-act="inside">C'est un virement entre mes comptes</button></div></div>`}</div>`;
+    ${(askOf(card) && !(card.hint?.rival && card.hint.first)) || card.maybe?.length || card.retry ? '' : `<div class="bk-row">${icon('undo')}<div class="c-grow"><button type="button" class="c-b text" data-pile-act="inside">C'est un virement entre mes comptes</button></div></div>`}</div>`;
 
   /** « À comparer » : l'opération et la dépense de Mes Dépenses côte à côte ; plusieurs possibles : un « Oui » sous chacune */
   function duoHtml(card, list) {

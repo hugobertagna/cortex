@@ -169,6 +169,7 @@ const REFUSED = [
   ['GET', '/api/tricount/auto', null, "Seul l'utilisateur règle ses ajouts automatiques."],
   ['POST', '/api/tricount/auto', { key: 'x', on: true }, "Seul l'utilisateur règle ses ajouts automatiques."],
   ['POST', '/api/tricount/skip', { key: 'x' }, "Seul l'utilisateur écrit dans ses tricounts."],
+  ['POST', '/api/tricount/share', { key: 'x' }, "Seul l'utilisateur change ses dépenses."],
   ['POST', '/api/tricount/seen', { key: 'x' }, "Seul l'utilisateur ajoute ses dépenses dans Mes Dépenses."],
   ['GET', '/api/bank', null, "Seul l'utilisateur regarde et règle sa banque."],
   ['POST', '/api/bank/prepare', {}, "Seul l'utilisateur regarde et règle sa banque."],

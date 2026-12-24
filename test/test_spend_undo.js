@@ -140,6 +140,20 @@ async function fromTricount() {
   const again = await send(); // sans le souvenir de l'envoi d'avant, qui la dirait déjà partie
   assert(!again.already);
   assert.strictEqual(t.db.expenses.length, 1);
+  // la ligne comptée par un ajout depuis la banque (lib/groups.js) : retirée avec lui, la ligne attend de nouveau
+  await t.undo.undo(again.undo);
+  for (const written of [false, true]) {
+    if (written) cards.tie(pizza.key, { desc: 'Pizza' });
+    const key = 'w' + written;
+    t.undo.boxes.other = { unsend: async () => {} };
+    const e = await t.client.call('POST', '/api/expenses', { desc: 'Pizza', amount: 30, category: 'Loisirs', date: day(1) });
+    const r2 = t.undo.keep('other', key, { ok: true, expense: { id: e.id } });
+    cards.counted(pizza.key, e.id);
+    assert.strictEqual(cards.marks[pizza.key].remoteId, String(e.id));
+    await t.undo.undo(r2.undo);
+    assert.strictEqual(await has(), !written);
+    assert.strictEqual(cards.marks[pizza.key]?.remoteId ?? null, null);
+  }
   tri.server?.close();
   t.stop();
 }

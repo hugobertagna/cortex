@@ -100,6 +100,10 @@ const three = (total, a, b, c) => ({ amount: eur(`-${total}`), membership_owned:
     let m = await open(who, theme, null);
     const due = m.page.locator('.ta-due');
     await due.waitFor();
+    if (who === 'telephone') { // une ligne, qui s'ouvre et le reste
+      assert.match(plain(await due.innerText()), /^À noter dans Tricount\s+1$/);
+      await due.locator('summary').click();
+    }
     assert.match(plain(await due.innerText()), /À noter dans Tricount[\s\S]*Loyer 640,00 €[\s\S]*pas encore dans « Coloc des Lilas »/);
     await m.snap('a-noter');
     await due.locator('[data-tri-skip]').click();

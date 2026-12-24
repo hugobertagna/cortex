@@ -155,8 +155,8 @@
     const t = v.budget.todo[0];
     const month = t.date.length === 7;
     return `<form class="gp-form gp-send" data-form="send" data-key="${esc(t.key)}" data-part="${t.part}">
-      <p class="gp-send-t"><b>${esc(t.label)}</b>${t.owed ? `Payé par ${esc(t.owed)}. Ta part : ${num(t.part)}` : t.part < t.amount ? `Paiement de ${num(t.amount)}, dont ta part : ${num(t.part)}` : `Paiement de ${num(t.amount)}`}</p>
-      ${v.budget.todo.length > 1 ? `<p class="gp-small">Ta part est sur ${v.budget.todo.length} paiements. Tu les ajoutes un par un.</p>` : ''}
+      <p class="gp-send-t"><b>${esc(t.label)}, ${esc(full(t.date))}</b>${t.owed ? `Payé par ${esc(t.owed)}. Ta part : ${num(t.part)}` : t.part < t.amount ? `Paiement de ${num(t.amount)}, dont ta part : ${num(t.part)}` : `Paiement de ${num(t.amount)}`}</p>
+      ${v.budget.todo.length > 1 ? `<p class="gp-small">Il en reste ${v.budget.todo.length}, de dates différentes. Tu les ajoutes un par un.</p>` : ''}
       <div class="gp-two"><label class="c-fld">Catégorie${v.guessed ? ' (devinée)' : ''}<select class="c-in" name="category" required><option value="">Choisis</option>${(v.categories || []).map((c) => `<option value="${esc(c.name)}"${c.name === v.category ? ' selected' : ''}>${esc(`${c.icon} ${c.name}`.trim())}</option>`).join('')}</select></label>
       ${month ? `<label class="c-fld">Quel jour de ${LONG[t.date.slice(5) - 1]} ?<input class="c-in" type="date" name="date" min="${t.date}-01" max="${t.date}-${new Date(t.date.slice(0, 4), Number(t.date.slice(5)), 0).getDate()}" value="${t.date}-01" required></label>` : ''}</div>
       <div class="gp-like"></div>${formEnd(`Ajouter ${esc(eur(t.part))}`, btn('unsend', 'Pas maintenant', 'text'))}</form>`;

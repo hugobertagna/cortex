@@ -60,7 +60,7 @@
     if (card?.decide === 'mirror') return { text: 'Même montant rendu le même jour : annulé ?' };
     if (card?.decide === 'inside') return { text: 'Virement entre tes comptes ?' };
     const h = card?.hint;
-    const more = h ? `pour « ${h.name} »${r.income ? ' ?' : ''}` : card?.suggest ? `partagé${card.suggest.with ? ` avec ${card.suggest.with}` : ''} ?` : '';
+    const more = h?.kind === 'tricount' && !r.income ? `dans « ${h.name} »${h.sure ? '' : ' ?'}` : h && h.kind && h.kind !== 'group' ? `rendu par ${h.refund.name}${h.sure ? '' : ' ?'}` : h ? `pour « ${h.name} »${r.income ? ' ?' : ''}` : card?.suggest ? `partagé${card.suggest.with ? ` avec ${card.suggest.with}` : ''} ?` : '';
     return { text: [cat + (card?.decide === 'category' ? ' ?' : ''), more].filter(Boolean).join(', ') };
   }
   /** Le bouton d'une ligne : { label, open } ; open : il montre la carte au lieu d'envoyer */
