@@ -218,7 +218,9 @@ async function onScreen() {
     await page.waitForFunction(() => /lien de partage/.test(document.querySelector('#accTriMsg')?.textContent));
     await page.fill('#accTriForm [name=link]', URL_OK);
     await page.click('#accTriForm [type=submit]');
-    await page.waitForSelector('[data-tri-me]');
+    // the link is encrypted before the answer (DPAPI: a PowerShell, long on a loaded PC); a failure says what the page says
+    await page.waitForSelector('[data-tri-me], #accTriMsg.err', { timeout: 90000 });
+    assert.ok(await page.locator('[data-tri-me]').count(), 'le tricount n\'est pas lu : ' + await page.textContent('#accTriMsg'));
     assert.strictEqual(await page.locator('#accTricount img').count(), 0, 'un nom piégé est échappé');
     await page.selectOption('[data-tri-me]', 'm-moi');
     await page.waitForFunction(() => document.querySelector('[data-tri-me]')?.options.length === 2);
@@ -276,6 +278,7 @@ async function onScreen() {
     await phone.goto(srv.url + '/m.html', { waitUntil: 'load' });
     await phone.click('[data-pend]');
     await phone.locator('#spPile .sp-card').waitFor();
+    await phone.waitForFunction(() => pendItems().spend.some((x) => x.name === 'Bar')); // the first card may come before the list is whole
     await phone.evaluate(() => { const it = pendItems().spend.find((x) => x.name === 'Bar'); pend.piles.spend.go(it.key); });
     const bar = phone.locator('.sp-card', { hasText: 'Bar' });
     await bar.waitFor();

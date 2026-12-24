@@ -1,7 +1,7 @@
 // The proposals waiting next to the assistant: never the same fact twice (a copy of a document, a fact waiting or
 // turned down told again to Claude, the duplicates compared), and « Trier pour moi » (lib/profile-sort.js): at the
 // user's click, what Claude says is checked, everything can be undone, a failure changes nothing. Then the page.
-/* global document */
+/* global document, tabState */
 const fs = require('fs');
 const path = require('path');
 const assert = require('assert');
@@ -465,8 +465,10 @@ async function page() {
   const errors = [];
   pg.on('pageerror', (e) => errors.push(e.message));
   pg.on('dialog', (d) => { errors.push('dialogue : ' + d.message()); d.dismiss(); });
+  // the page has finished starting: its start ends on the home screen, over one opened too early
+  const booted = () => pg.waitForFunction(() => typeof tabState !== 'undefined' && tabState.ready);
   await pg.goto(url + '/index.html');
-  await pg.waitForLoadState('networkidle', { timeout: 2000 }).catch(() => {});
+  await booted();
   await pg.evaluate(() => goScreen('pending')); // eslint-disable-line no-undef -- côté page
   await pg.waitForSelector('[data-sort-go]', { state: 'visible' });
   await pg.waitForFunction(() => document.querySelectorAll('#pvList [data-k^="p:"]').length === 4);
@@ -488,6 +490,9 @@ async function page() {
   };
   await pg.evaluate(() => { document.querySelector('[data-sort-go]').click(); document.querySelector('[data-sort-go]').click(); });
   await pg.waitForFunction(() => /Tri en cours/.test(document.querySelector('[data-sort-go]').textContent));
+  // the button says it before the request leaves: wait for the server to be asking, else the call below is the one that sorts
+  for (let i = 0; !calls && i < 1000; i++) await new Promise((ok) => setTimeout(ok, 20));
+  assert.strictEqual(calls, 1);
   assert.strictEqual((await post('/api/profile/sort')).status, 409);
   release();
   await pg.waitForSelector('.sort-run');
@@ -509,7 +514,7 @@ async function page() {
   await pg.click('.sort-run li:has-text("Je joue au basket") button');
   await pg.waitForFunction(() => document.querySelectorAll('#pvList [data-k^="p:"]').length === 3);
   await pg.reload();
-  await pg.waitForLoadState('networkidle', { timeout: 2000 }).catch(() => {});
+  await booted();
   await pg.evaluate(() => goScreen('pending')); // eslint-disable-line no-undef -- côté page
   await pg.click('[data-sort-all]');
   await pg.waitForFunction(() => document.querySelectorAll('#pvList [data-k^="p:"]').length === 4 && !document.querySelector('.sort-run'));
