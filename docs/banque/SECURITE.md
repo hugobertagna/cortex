@@ -46,7 +46,8 @@ nouveau (à la banque ou dans Mes Dépenses), jamais seulement parce que le temp
 
 ### Vers Claude, si tu l'allumes
 
-« L'assistant peut lire mon argent » (Réglages, « Assistant ») est **éteint au départ**, et toi seul peux l'allumer. Éteint, rien ne va à
+« L'assistant peut lire mon argent » (Réglages, « Assistant ») est **éteint au départ**, et toi seul peux l'allumer, là
+ou d'un clic sur « Allumer et répondre », sous la réponse à ta première question d'argent. L'assistant ne le peut pas. Éteint, rien ne va à
 Claude. Allumé, quand tu poses une question d'argent, Cortex fait le calcul et envoie à Claude, par le compte branché à Cortex :
 
 - des totaux (par catégorie, par marchand, par mois), tes budgets, ce que des amis te doivent ;

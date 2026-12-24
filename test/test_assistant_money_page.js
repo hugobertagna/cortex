@@ -1,7 +1,7 @@
 // « L'assistant peut lire mon argent », à l'écran (Chromium, PC et iPhone 13, clair et sombre) : l'interrupteur éteint
-// d'office dans Réglages, le bouton qui y mène, une question posée à une fausse API, le lien qui ouvre l'écran Argent au bon
+// d'office, « Allumer et répondre » qui l'allume et repose la question d'un seul clic, une question posée à une fausse API, le lien qui ouvre l'écran Argent au bon
 // endroit, et rien de la réponse dans la conversation gardée sur le disque. Tout est inventé.
-/* global document, goScreen -- dans page.evaluate, côté page */
+/* global document, goScreen, window -- dans page.evaluate, côté page */
 'use strict';
 process.env.TZ = 'Europe/Paris';
 const assert = require('assert');
@@ -70,19 +70,45 @@ const api = http.createServer((req, res) => {
       const openChat = () => page.evaluate((p) => { if (p) goScreen('chat'); else if (!document.querySelector('#aiInput').offsetParent) document.querySelector('#actAI').click(); }, phone);
       await toChat();
 
-      // éteint : une phrase, et le bouton qui mène à l'interrupteur
-      let chip = await ask('Combien j\'ai dépensé en mars ?', { about: 'spent', month: '2026-03' });
-      assert.match(await chip.innerText(), /Allumer dans Réglages/, what);
-      await chip.click();
+      // éteint : une phrase, et un seul bouton, qui allume et repose la question à la place
+      const log = page.locator(phone ? '#log' : '#aiLog');
+      const mine = log.locator(phone ? '.me' : '.ai-msg.user');
+      next = { about: 'spent', month: '2026-03' };
+      await page.fill(phone ? '#q' : '#aiInput', 'Combien j\'ai dépensé en mars ?');
+      if (phone) await page.click('#send'); else await page.press('#aiInput', 'Enter');
+      const yes = page.locator('[data-money-yes]:visible');
+      const sent = Date.now();
+      try { await yes.waitFor({ timeout: 25000 }); if (process.env.CORTEX_TIMES) console.log(what, Date.now() - sent, 'ms'); } catch (e) { throw new Error(`${what} : pas de bouton (${(await log.innerText()).replace(/\s+/g, ' ').slice(0, 300)} | case : ${await page.inputValue(phone ? '#q' : '#aiInput')} | demandes : ${asked.length})`, { cause: e }); }
+      await page.waitForFunction(() => !document.querySelector('[aria-busy]'));
+      assert.match(await log.innerText(), /Je ne peux pas encore lire ton argent.*compte Claude branché\s: son propriétaire peut les voir/s);
+      assert.deepStrictEqual([await yes.count(), await log.locator('[data-money-go]').count(), T.srv.moneyAnswer.on()], [1, 0, false], 'éteint d\'office');
+      const [a, b] = await page.evaluate(() => [...document.querySelector('.am-offer').children].map((x) => x.getBoundingClientRect().toJSON()));
+      assert(a.bottom <= b.top && Math.abs(a.left - b.left) < 1, 'le bouton, puis la phrase');
+      await T.shot(page, `allumer-${what}`);
+      const before = asked.length;
+      next = { about: 'spent', month: '2026-03' };
+      await yes.click();
+      let chip = log.locator('[data-money-go]');
+      await chip.waitFor();
+      await page.waitForFunction(() => !document.querySelector('[aria-busy]'));
+      assert(T.srv.moneyAnswer.on(), what);
+      assert.deepStrictEqual([await mine.count(), await mine.innerText(), await yes.count()], [1, 'Combien j\'ai dépensé en mars ?', 0], 'la même question, une fois');
+      assert.match(await log.innerText(), /Tu as dépensé/);
+      const first = JSON.stringify(asked[before].messages);
+      assert(first.includes('Combien j\'ai dépensé en mars') && !first.includes('Je ne peux pas encore'), 'il repart sans son refus');
+
+      // le même interrupteur, dans Réglages : allumé, et il s'éteint là
+      await page.evaluate((p) => { if (p) window.moreOpen(); else { window.closePanel(); window.openPrefs('ai', { to: '#prefsAssistantMoney' }); } }, phone);
       const sw = page.locator('[data-money-on]:visible');
       await sw.waitFor();
-      assert.strictEqual(await sw.isChecked(), false, 'éteint d\'office');
       assert.match(await page.locator('.as-row:visible', { hasText: 'lire mon argent' }).innerText(), /compte Claude branché.*quelqu'un d'autre/s);
       await page.waitForFunction(() => { const x = [...document.querySelectorAll('[data-money-on]')].find((e) => e.offsetParent); return x && !x.disabled; });
+      assert.strictEqual(await sw.isChecked(), true, 'allumé par le bouton');
+      const until = async (on) => { for (let i = 0; i < 40 && T.srv.moneyAnswer.on() !== on; i++) await new Promise((r) => setTimeout(r, 50)); assert.strictEqual(T.srv.moneyAnswer.on(), on, what); };
       await sw.click();
-      await page.waitForFunction(() => [...document.querySelectorAll('[data-money-on]')].some((e) => e.offsetParent && e.checked));
-      for (let i = 0; i < 40 && !T.srv.moneyAnswer.on(); i++) await new Promise((r) => setTimeout(r, 50));
-      assert(T.srv.moneyAnswer.on(), what);
+      await until(false);
+      await sw.click();
+      await until(true);
       await T.shot(page, `reglage-${what}`);
       assert.deepStrictEqual(await page.evaluate(() => [...document.querySelectorAll('.as-row')].filter((x) => x.offsetParent && x.scrollWidth > x.clientWidth + 1).length), 0);
 

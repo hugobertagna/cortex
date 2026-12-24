@@ -195,7 +195,8 @@
   // ---------- la conversation ----------
   // d.phase(nom, texte, souci) nom : 'idle' | 'listen' | 'think' | 'speak' ; d.heard(texte) ; d.answer(markdown) ;
   // d.level(0…1) ; d.waiting(n cartes à valider) ; d.cards() leur nombre ; d.hands() mains libres ; d.busy() une réponse
-  // en cours ; d.abort() ; d.ask(texte, { retry, onText, onStep }) → { answer, error, again } ou null ;
+  // en cours ; d.abort() ; d.ask(texte, { retry, onText, onStep }) → { answer, error, again, offer } ou null ; d.offer(vrai / faux) montre son bouton
+  // « Allumer et répondre », et offer() → { text, retry, drop } ou { error } ;
   // d.transcribe(base64, signal) ; d.explain(erreur) en français
   function voiceTalk(d, out) {
     const Rec = root.SpeechRecognition || root.webkitSpeechRecognition;
@@ -219,6 +220,7 @@
       recDrop();
       st.redo = null;
       st.asking = false;
+      if (st.offer) { st.offer = null; d.offer(false); }
       return ++st.gen;
     }
     const live = (gen) => st.open && gen === st.gen;
@@ -433,7 +435,11 @@
       const again = r.again ? () => { r.again(); d.heard(text); ask(text, true); } : null;
       const tail = again ? ' Touche pour reposer la question.' : ' Touche pour parler.';
       if (r.error) st.after = () => trouble((st.away ? 'La réponse a été coupée pendant que tu étais ailleurs.' : r.error) + tail, again);
-      else if (!r.answer.trim()) st.after = () => trouble('Je n\'ai pas eu de réponse.' + tail, again);
+      else if (r.offer) {
+        st.offer = r.offer;
+        d.offer(true);
+        st.after = () => idle('Touche le bouton, ou la bulle pour parler'); // au doigt, comme une carte : le micro reste fermé
+      } else if (!r.answer.trim()) st.after = () => trouble('Je n\'ai pas eu de réponse.' + tail, again);
       else if (st.silent) st.after = () => trouble(NO_VOICE);
       else {
         st.after = () => {
@@ -446,6 +452,22 @@
       }
       settle();
     }
+    // « Allumer et répondre », touché : la même question repart, et sa réponse est dite
+    talk.accept = async () => {
+      const offer = st.offer;
+      if (!st.open || !offer) return;
+      out.unlock();
+      out.stop();
+      st.after = null;
+      const gen = turn();
+      phase('think');
+      const r = await offer();
+      if (!live(gen)) return;
+      if (r.error) { st.offer = offer; d.offer(true); trouble(r.error + ' Touche pour réessayer.', talk.accept); return; }
+      r.drop();
+      d.heard(r.text);
+      ask(r.text, r.retry);
+    };
     function settle() {
       if (!st.open || st.asking || !st.after || out.talking() || out.held) return;
       const f = st.after;

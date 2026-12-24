@@ -104,9 +104,10 @@ $('#aiLog').addEventListener('click', (e) => {
   if (e.target.closest('[data-interview]')) { startInterview(); return; }
   const q = e.target.closest('[data-q]');
   if (q) { if (!aiState.busy) aiAsk(q.dataset.q); return; }
-  const money = window.CortexAssistantMoney.goOf(e.target); // the « Argent » screen, or the switch in Réglages
-  if (money) { if (panelFloats()) closePanel(); // it would hide what it opens
-    if (money.set) openPrefs('ai', { to: '#prefsAssistantMoney' }); else goScreen('spend', money); return; }
+  const money = window.CortexAssistantMoney.goOf(e.target); // the « Argent » screen
+  if (money) { if (panelFloats()) closePanel(); goScreen('spend', money); return; } // the panel would hide what it opens
+  const yes = e.target.closest('[data-money-yes]');
+  if (yes) { aiMoneyOn(yes); return; }
   const page = e.target.closest('.ai-sources [data-url]');
   if (page) { window.open(page.dataset.url, '_blank', 'noopener'); return; } // the app opens it in the browser
   const link = e.target.closest('.wikilink, [data-note]');
@@ -119,6 +120,24 @@ $('#aiLog').addEventListener('click', (e) => {
   const tag = e.target.closest('.tag');
   if (tag) searchFor('#' + tag.dataset.tag);
 });
+
+// « Allumer et répondre »: the user lets the assistant read their money, and the same question is asked again in its place
+async function aiMoneyOn(b) {
+  const busy = () => { if (aiState.busy) toast('Attends la fin de la réponse en cours, ou arrête-la.'); return aiState.busy; };
+  if (busy()) return;
+  b.disabled = true;
+  try { await window.CortexAssistantMoney.turnOn(autoSortHost); } catch (e) { b.disabled = false; toastError(e); return; }
+  b.disabled = false;
+  if (busy()) return;
+  const bot = b.closest('.ai-msg');
+  const mine = bot.previousElementSibling;
+  const text = mine.textContent;
+  // a task it added is not added twice, and an older answer stays where it is
+  const again = !bot.dataset.wrote && bot === [...$$('#aiLog .ai-msg.bot')].at(-1);
+  if (again) { mine.remove(); bot.remove(); } else b.closest('.am-offer').remove();
+  aiInput.focus(); // its button is gone
+  aiAsk(bot.dataset.wrote ? 'C\'est allumé : réponds à ma question sur mon argent.' : text, { retry: again });
+}
 
 // an answer that failed: what happened, in French, and the way out (« Réessayer » asks the same question again)
 function aiShowError(bot, message, { title = '', update = false, again = null } = {}) {
@@ -221,7 +240,8 @@ const SOURCE_KIND = {
   attachment: ['clip', 'Pièce jointe'], web: ['globe', 'Page web'],
 };
 function sourceChip(s) {
-  if (s.kind === 'money') return `<button type="button" class="c-chip src" ${window.CortexAssistantMoney.attr(s)}>${icon(s.go?.set ? 'gear' : 'coin')}<span class="c-cut">${esc(s.label)}</span></button>`;
+  if (s.go?.set) return window.CortexAssistantMoney.offer();
+  if (s.kind === 'money') return `<button type="button" class="c-chip src" ${window.CortexAssistantMoney.attr(s)}>${icon('coin')}<span class="c-cut">${esc(s.label)}</span></button>`;
   const [ic, what] = SOURCE_KIND[s.kind] || SOURCE_KIND.note;
   const tip = s.url ? `${what}, ${s.url}` : s.kind === 'attachment' ? `${what} du mail « ${s.of || ''} »` : s.kind === 'note' ? prettyPath(s.id) : `${what}, ${s.label}`;
   const open = s.url ? `data-url="${esc(s.url)}"` : `data-note="${esc(s.id)}"`;
@@ -311,7 +331,7 @@ async function aiAsk(text, { retry = false } = {}) {
           if (!renderTimer) renderTimer = setTimeout(renderAnswer, 60);
         } else if (ev.type === 'tool') {
           needBreak = true;
-          if (ev.write) wrote = true;
+          if (ev.write) { wrote = true; bot.dataset.wrote = '1'; }
           steps.push({ label: ev.label, id: ev.id });
           doing.lastElementChild.textContent = ev.label;
           doing.hidden = false;

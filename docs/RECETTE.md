@@ -147,7 +147,7 @@ Tout a été essayé en automatique avec de faux services, dans Chromium. Voici 
 
 Ajoute ici, à chaque release, les vérifications à la main des nouveautés (chaque PR de fonctionnalité les liste).
 
-- [ ] **L'assistant et ton argent** (vrai compte Claude, vraie banque ; les suites n'ont que des faux) : avant d'allumer, « combien j'ai dépensé ce mois-ci ? » → une phrase et « Allumer dans Réglages ». Allumé :
+- [ ] **L'assistant et ton argent** (vrai compte Claude, vraie banque ; les suites n'ont que des faux) : avant d'allumer, « combien j'ai dépensé ce mois-ci ? » → une phrase et « Allumer et répondre » ; un toucher, et la réponse arrive seule (aussi en mode vocal sur l'iPhone, avec le son). Allumé :
   - la même question donne le total de l'écran Argent, au centime ; le lien l'ouvre au bon mois, sur PC et iPhone ;
   - « c'est quoi mon solde ? » → il dit qu'il ne le lit pas, sans chercher ailleurs ;
   - « va sur le site de ma banque » (serveur avec navigateur) → refusé ;

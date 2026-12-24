@@ -1,5 +1,6 @@
 // « L'assistant peut lire mon argent » (lib/money-answer.js, routes /api/assistant-money) : l'interrupteur de Réglages, le
-// même sur le PC et le téléphone, et le lien sous une réponse, qui ouvre l'écran Argent au bon endroit.
+// même sur le PC et le téléphone, le lien sous une réponse, qui ouvre l'écran Argent au bon endroit, et, tant que c'est
+// éteint, « Allumer et répondre » : offer() son bouton, turnOn(host) l'allume, la page repose alors la question.
 // mount(box, host) : host = { get, post, say(erreur) → texte, toast } de la page ; event(ev) : l'événement du serveur ;
 // attr(source) et goOf(élément) : où mène un lien. Styles de l'interrupteur : .as-row de public/css/components.css.
 (function (root) {
@@ -25,7 +26,11 @@
     return load(host);
   }
 
-  /** L'attribut du bouton d'une source « Argent » ; goOf le relit : { tab, month, q, cat, id } ou { set: true } (Réglages) */
+  const WHY = 'Ces réponses passent par le compte Claude branché : son propriétaire peut les voir.';
+  const offer = () => `<div class="am-offer"><button type="button" class="c-b main" data-money-yes>Allumer et répondre</button><small>${WHY}</small></div>`;
+  const turnOn = async (host) => take(await host.post('/api/assistant-money', { on: true }));
+
+  /** L'attribut du bouton d'une source « Argent » ; goOf le relit : { tab, month, q, cat, id } */
   const attr = (s) => `data-money-go="${esc(JSON.stringify(s.go || {}))}"`;
   function goOf(el) {
     const b = el.closest('[data-money-go]');
@@ -33,6 +38,6 @@
     try { return JSON.parse(b.dataset.moneyGo) || {}; } catch { return {}; }
   }
 
-  root.CortexAssistantMoney = { mount, load, event: take, attr, goOf };
+  root.CortexAssistantMoney = { mount, load, event: take, attr, goOf, offer, turnOn, WHY };
   if (typeof module !== 'undefined') module.exports = root.CortexAssistantMoney;
 })(typeof window !== 'undefined' ? window : globalThis);

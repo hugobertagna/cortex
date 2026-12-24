@@ -92,7 +92,7 @@ function words() {
   assert.deepStrictEqual(await get('/api/assistant-money'), { on: false });
   const off = await ask({ about: 'spent' });
   assert.deepStrictEqual([off.status, off.off, off.link.go.set, Object.keys(off).sort().join()], [200, true, true, 'link,off,say,status']);
-  assert.match(off.say, /Réglages/);
+  assert.match(off.say, /«\sAllumer et répondre\s»/);
   assert(!m.touched('cessai0001'), 'éteint : la conversation reste gardée comme avant');
   assert.strictEqual((await post('/api/assistant-money', { on: true }, 'cessai0001')).status, 403, 'pas par l\'assistant');
   assert.strictEqual((await post('/api/assistant-money', { on: 'oui' })).status, 400);

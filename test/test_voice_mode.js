@@ -144,13 +144,18 @@ function fakes(opt) {
       if (W.sttFail > 0) { W.sttFail--; throw new TypeError('Failed to fetch'); }
       return json({ text: W.sttText });
     }
+    if (p === '/api/assistant-money' && o.method === 'POST') {
+      if (W.moneyFail > 0) { W.moneyFail--; throw new TypeError('Failed to fetch'); }
+      W.moneyOn = JSON.parse(o.body).on;
+      return json({ on: W.moneyOn });
+    }
     if (p === '/api/ai/chat' && o.method === 'POST') {
       W.asked.push(JSON.parse(o.body));
       if (W.chatFail > 0) { W.chatFail--; throw new TypeError('Failed to fetch'); }
       let c;
       const body = new ReadableStream({ start(x) { c = x; } });
       const enc = new TextEncoder();
-      const chat = { push: (t) => c.enqueue(enc.encode(`data: ${JSON.stringify({ type: 'text', delta: t })}\n\n`)), end: () => c.close(), cut: () => c.error(new TypeError('network error')) };
+      const chat = { event: (ev) => c.enqueue(enc.encode(`data: ${JSON.stringify(ev)}\n\n`)), push: (t) => c.enqueue(enc.encode(`data: ${JSON.stringify({ type: 'text', delta: t })}\n\n`)), end: () => c.close(), cut: () => c.error(new TypeError('network error')) };
       o.signal?.addEventListener('abort', () => { chat.aborted = true; try { c.error(new DOMException('coupé', 'AbortError')); } catch { /* déjà fini */ } });
       W.chats.push(chat);
       return new Response(body, { headers: { 'Content-Type': 'text/event-stream' } });
@@ -209,6 +214,36 @@ async function browser() {
       await t.in('listen');
       assert.deepStrictEqual(await t.ev(() => window.__t.tts), ['Il fait beau.', 'Tu peux sortir.']);
       assert.deepStrictEqual(await t.ev(() => window.__t.said), [], 'une seule voix');
+    }],
+    ['son argent pas encore permis : un toucher allume et répond', {}, async (t) => {
+      const off = (n) => t.ev((i) => { const c = window.__t.chats[i]; c.push('Je ne peux pas encore lire ton argent.'); c.event({ type: 'sources', items: [{ kind: 'money', label: 'Allumer et répondre', go: { set: true } }] }); c.end(); }, n);
+      await t.open();
+      await t.speak();
+      await t.chat(1);
+      await off(0);
+      await t.says('Touche le bouton');
+      await t.m.waitForTimeout(600);
+      assert.deepStrictEqual([await t.phase(), await t.ev(() => window.__t.micOn())], ['idle', false], 'il attend le doigt, micro fermé');
+      assert.match(await t.m.innerText('#vmoney'), /son propriétaire peut les voir/);
+      if (process.env.CORTEX_SHOTS) await t.m.screenshot({ path: path.join(process.env.CORTEX_SHOTS, 'allumer-voix-iphone.png') });
+      await t.ev(() => { window.__t.moneyFail = 1; });
+      await t.m.click('#vmoneyGo'); // Cortex ne répond pas : dit, et le bouton reste
+      await t.says('Touche pour réessayer');
+      assert.strictEqual(await t.ev(() => window.__t.chats.length), 1);
+      await t.m.click('#vmoneyGo');
+      await t.chat(2);
+      assert.deepStrictEqual(await t.ev(() => [window.__t.moneyOn, window.__t.asked[1].text === window.__t.asked[0].text, window.__t.asked[1].retry, document.getElementById('vmoney').hidden]), [true, true, true, true]);
+      await t.ev(() => { window.__t.chats[1].push('Tu as dépensé douze euros.'); window.__t.chats[1].end(); });
+      await t.in('listen');
+      assert.ok((await t.ev(() => window.__t.tts)).includes('Tu as dépensé douze euros.'), 'la réponse est dite');
+      assert.strictEqual(await t.m.locator('#log .me').count(), 1, 'la question une seule fois');
+      await t.speak(); // et parler, au lieu de toucher le bouton, l'enlève
+      await t.chat(3);
+      await off(2);
+      await t.says('Touche le bouton');
+      await t.tap();
+      await t.in('listen');
+      assert.strictEqual(await t.m.isVisible('#vmoney'), false);
     }],
     ['fermé pendant la demande du micro', { mic: 'attend' }, async (t) => {
       await t.open();
