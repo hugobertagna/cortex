@@ -250,7 +250,7 @@ function world() {
     await fits(m, 'rentrée');
     await snap(m, '7-rentree');
     await card(m).locator('[data-skip]').click();
-    await m.click('#spPile [data-undo]');
+    await m.locator('#spPile [data-undo]:visible, .added-undo:visible').click(); // au-dessus de la pile, ou sur le bandeau d'une carte choisie sur sa ligne
     await m.waitForSelector('.sp-card[data-sp=pay]');
     await m.waitForTimeout(700); // les listes relues : elle reste à l'écran
     assert.strictEqual(await card(m).getAttribute('data-sp'), 'pay');

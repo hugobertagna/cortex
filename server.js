@@ -27,6 +27,7 @@ const { AutoSort } = require('./lib/auto-sort'); // « Trier tout seul ce qui es
 const { checkProfile } = require('./lib/profile-check'); // « Vérifier mon profil »: corrections proposed, one by one
 const { Expenses } = require('./lib/expenses'); // « Mes dépenses récurrentes »: the bills found in the mails
 const { Money } = require('./lib/money'); // every expense of Mes Dépenses, read and changed from Cortex (« Dépenses » of the Argent screen)
+const { SpendUndo } = require('./lib/spend-undo'); // « Annuler » right after « Ajouter »
 const { Spending } = require('./lib/spending'); // the expenses of the mails, sent to the user's Mes Dépenses at a click
 const { Tricount } = require('./lib/tricount'); // the user's tricounts, by their sharing link
 const { TricountCards } = require('./lib/tricount-cards');
@@ -332,6 +333,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   // gives status() and operations(); without a bank connected, nothing shows and nothing changes
   const bankBox = new BankBox({ dir: dataDir(VAULT_DIR), bank, spending, client: mesDepenses, events: (from, to) => outings(vault, accounts.list(), from, to), onChange: () => broadcast({ type: 'bank-cards' }) });
   spending.bank = bankBox;
+  const spendUndo = new SpendUndo({ money, boxes: { bank: bankBox, mail: spending, tricount: tricountCards } }); // « Annuler » right after « Ajouter »
   const tricountWrite = new TricountWrite({ dir: dataDir(VAULT_DIR), tricount, cards: tricountCards, bankBox, spending });
   // a subscription the user switched on: its line is written when the bank shows the next debit (lib/tricount-auto.js)
   const tricountAuto = new TricountAuto({ write: tricountWrite, notify, onChange: () => broadcast({ type: 'tricount' }) });
@@ -792,7 +794,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     get PORT() { return PORT; },
     VAULT_DIR, REMOTE_ON, vault, previews, clients, broadcast, semantic, giveWay, profile,
     profileChanged, sorter, autoSort, accounts, mailActions, deducer, deduceChanged, runDeduce, learner, learnChanged, interviews, chats, remShown, sensor,
-    checkProfile: () => checkProfile(profile, (o) => aiClaude.complete(o)), expenses, spending, money, spendBatch, spendLots, mesDepenses, tricount, tricountCards, tricountWrite, tricountAuto, autoTick, bank, bankBox, bankDoor, groups, subscriptions, moneyAnswer,
+    checkProfile: () => checkProfile(profile, (o) => aiClaude.complete(o)), expenses, spending, spendUndo, money, spendBatch, spendLots, mesDepenses, tricount, tricountCards, tricountWrite, tricountAuto, autoTick, bank, bankBox, bankDoor, groups, subscriptions, moneyAnswer,
     chatGen, chatRuns, actions, direct, eventBusy, eventUndo, once, actionsLog, remoteAuth, masterKey, onedrive, odMount, backup, push, relay, invite, odFile, odRead, listMounts, addMount, freshAgenda,
     removeMount, machineName, send, readBody, serveVaultFile, allowedFile, resolveFile, localDate,
     today, fillTemplate, dailyBody, noteSummary, ooStatus, cloudOnly, fileCloudOnly, CLOUD_FILE, ASSET_EXT, ocrQueue, selfUpdate,

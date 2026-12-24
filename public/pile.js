@@ -228,6 +228,11 @@
         await act(main, 'c-go-ok', b);
         return gone.has(String(k));
       },
+      /** Annulée ailleurs que par « Annuler » d'ici (un bandeau) : la carte revient avec la liste */
+      free(k) {
+        gone.delete(String(k));
+        if (undo && String(key(undo.it)) === String(k)) { undo = null; said = ''; head(); }
+      },
       busy: () => busy,
       /** La pile vient d'apparaître (une page ouverte, un autre onglet) : sa carte aussi */
       hold: () => hold(el),

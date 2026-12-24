@@ -2,7 +2,7 @@
 // les filtres, chercher, « Ajouter » depuis une ligne, sa catégorie changée sur place, la carte choisie, sa part et l'argent déjà reçu,
 // un virement entre ses comptes, « Relire » et la fin de l'accord, le mois et les deux autres onglets s'ils existent, banque verrouillée, Mes Dépenses injoignable, 200 opérations, clavier.
 // Fausse banque, faux Mes Dépenses, faux groupes : tout est inventé ; sauté sans Playwright. CORTEX_SHOTS : le dossier des captures.
-/* global document, innerWidth, window, goScreen -- dans page.evaluate, côté page */
+/* global document, innerWidth, innerHeight, window, goScreen, pend, subs, pendLoad, subsLoad, acDraw -- dans page.evaluate, côté page */
 'use strict';
 const assert = require('assert');
 const fs = require('fs');
@@ -240,6 +240,28 @@ const hint = (o) => (o.ref === 'lina' ? { id: 'g1', name: 'Gîte du printemps', 
     await state(m, 'pay', 'there');
     assert.strictEqual(app.db.expenses.at(-1).category, INSIDE);
 
+    // ---------- la réponse donnée : sa ligne, pas une autre question, et « Annuler » ----------
+    n = app.db.expenses.length;
+    await row(m, 'sub').click();
+    await until(m, () => document.querySelector('#spPile .sp-card')?.dataset.sp === 'sub' && !document.querySelector('.c-new'));
+    await card(m).locator('[data-main]').click();
+    await until(m, () => /Telefib/.test(document.querySelector('#spAdded').textContent));
+    assert.match(plain(await m.innerText('#spAdded .added-tx')).replace(/\n+/g, ' '), /^Ajoutée Telefib 15,50 €/);
+    assert.deepStrictEqual(await m.evaluate(() => [document.querySelector('#spSeen .ac-seen')?.dataset.acSeen, document.querySelector('#spPile').classList.contains('hidden'), document.activeElement.dataset.k]), ['sub', true, 'b:sub']);
+    assert.match(plain(await row(m, 'sub').innerText()), /Ajoutée, /);
+    await fits(m, 'ajoutée');
+    await snap(m, '6c-ajoutee');
+    await until(m, () => !document.querySelector('.c-new'));
+    await m.click('#spAdded .added-undo');
+    await state(m, 'sub', 'new');
+    await until(m, () => document.querySelector('#spPile .sp-card')?.dataset.sp === 'sub' && document.querySelector('#spSeen').classList.contains('hidden'));
+    assert.match(await m.innerText('#spAdded'), /Ajout annulé/);
+    assert.strictEqual(app.db.expenses.length, n, 'elle n\'est plus dans Mes Dépenses');
+    // un seul nombre « à ajouter » sur l'écran
+    const left = await m.innerText('#spTab-add .c-num');
+    if (await m.isVisible('#acMonth .ac-wait')) assert.match(plain(await m.innerText('#acMonth .ac-wait')), new RegExp(`^${left} à ajouter\\s+Des paiements n.y sont pas encore comptés\\.$`));
+    assert.ok(!/plusieurs \(/.test(await m.innerText('#moAccount')));
+
     // ---------- la catégorie, changée sur la ligne ----------
     const cat = (ref) => m.locator(`#spList [data-ac-cat="b:${ref}"]`);
     assert.strictEqual(await cat('sub').innerText(), 'Abonnements');
@@ -412,16 +434,48 @@ const hint = (o) => (o.ref === 'lina' ? { id: 'g1', name: 'Gîte du printemps', 
       const add2 = (ref) => m.locator(`#acList [data-ac-add="b:${ref}"]`);
       const is = (ref, want) => until(m, ([r, w]) => document.querySelector(`#acList [data-k="b:${r}"]`)?.dataset.state === w, [ref, want]);
       const shows = (ref) => until(m, (r) => !document.querySelector('#pendBox').hidden && document.querySelector('#spPile .sp-card')?.dataset.sp === r, ref);
+      const back = async (ref, re) => {
+        await until(m, () => document.querySelector('#pendBox').hidden && document.querySelector('#dadded.show'));
+        assert.match(plain(await m.innerText('#dadded .added-tx')).replace(/\n+/g, ' '), re);
+        assert.strictEqual(await m.evaluate(() => document.activeElement.dataset.k), 'b:' + ref, 'le focus est sur sa ligne');
+        assert.ok(await line2(ref).evaluate((x) => { const r = x.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }), 'et elle est à l\'écran');
+      };
+      const pendReal = async () => { await m.evaluate(() => Promise.all([pendLoad(), subsLoad()]).then(() => acDraw())); await until(m, () => !document.querySelector('#acList [data-ac-else]')); };
       const big = async (what) => {
         assert.strictEqual(await m.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `${m.who}, ${what} : rien ne déborde`);
         assert.deepStrictEqual(await m.evaluate(() => [...document.querySelectorAll('#account button, #top button, #tabs button, #acSheet button, #acSheet a, #pendBox button')].filter((x) => { const r = x.getClientRects()[0]; return r && r.width > 1 && (r.height < 43.5 || r.right > innerWidth + 1); }).map((x) => x.textContent.trim() || x.id)), [], `${m.who}, ${what} : 44 px, dans l'écran`);
       };
       assert.deepStrictEqual(await m.$$eval('#tabs button', (l) => l.map((b) => b.textContent.trim())), ['Aujourd\'hui', 'Mails', 'Argent', 'Notes', 'Assistant']);
       assert.strictEqual(await m.getAttribute('#moneyTab', 'aria-current'), 'page');
-      assert.match(plain(await m.innerText('#acHead')), /^Dépensé en [a-zéû]+\s+321,00 €\s+8 à ajouter$/);
+      assert.match(plain(await m.innerText('#acHead')), /^Dépensé en [a-zéû]+\s+321,00 €\s+8 à ajouter\s+Des paiements n.y sont pas encore comptés\.$/);
       assert.strictEqual(await m.locator('#acList [data-k]').count(), 15);
       await big('tout');
       await snap(m, '1-tout');
+      // tout ce qui peut être au-dessus de la liste, une ligne chacun : la première opération se lit sans défiler
+      await m.evaluate(() => {
+        pend.data.tri = { account: { connected: true }, lists: [], cards: [{ from: 'tricount', key: 'x:1', merchant: 'Gaz', desc: 'Gaz', category: 'Autre', note: '', amount: 20, date: '2026-12-01', mails: [], maybe: [] }, { from: 'tricount', key: 'x:2', merchant: 'Pain', desc: 'Pain', category: 'Autre', note: '', amount: 3, date: '2026-12-01', mails: [], maybe: [] }],
+          categories: [{ name: 'Autre', icon: '', budget: null }], events: [], spent: {}, due: [{ key: 'due1', desc: 'Muziko', amount: 11.99, date: '2026-12-21', title: 'Coloc des Lilas' }], auto: null };
+        subs.data = { connected: true, list: [{}], alerts: [{}], month: { total: 40.48, left: 12 } };
+        acDraw();
+      });
+      assert.match(plain(await m.innerText('#acList')).replace(/\n+/g, ' '), /^Récurrentes, 40,48 € par mois 1 à voir À noter dans Tricount 1 2 autres, vues dans Tricount ou tes mails(?: |$)/); // les jours pas encore peints ne sont pas dans innerText
+      assert.ok(await m.evaluate(() => {
+        const low = document.querySelector('#tabs').getBoundingClientRect().top;
+        const one = (s) => document.querySelector(s).getBoundingClientRect();
+        return ['.rb-entry', '.ta-fold', '[data-ac-else]'].every((s) => one('#acList ' + s).height <= 48) && one('#acList .ac-ln .ac-t b').bottom < low && one('#acList .ac-ln .ac-amt').bottom < low;
+      }), `${m.who} : la première opération est à l'écran`);
+      await snap(m, '1b-haut');
+      await m.click('#acList .ta-fold > summary');
+      await m.waitForSelector('#acList .ta-fold [data-tri-add]');
+      await big('Tricount déplié');
+      await m.evaluate(() => { acDraw(); return document.querySelector('#acList .ta-fold').open; }).then((o) => assert.ok(o, 'déplié : il le reste'));
+      await m.click('#acList .ta-fold > summary');
+      // « 2 autres » : ces deux-là, rien d'autre
+      await m.click('#acList [data-ac-else]');
+      await until(m, () => !document.querySelector('#pendBox').hidden && /^1 sur 2$/.test(document.querySelector('#spPile [data-n]').textContent));
+      assert.strictEqual(await m.innerText('#pendTitle'), 'Tricount et mails');
+      await m.click('#pendBack');
+      await pendReal(m);
       // d'un toucher, sans quitter la liste
       let k = app.db.expenses.length;
       await add2('orline').click();
@@ -433,6 +487,8 @@ const hint = (o) => (o.ref === 'lina' ? { id: 'g1', name: 'Gîte du printemps', 
       // à décider : la carte par-dessus, et Retour ramène à la liste
       await add2('lina').click();
       await shows('lina');
+      assert.strictEqual(await m.locator('#dadded.show').count(), 0, 'le bandeau d\'avant ne couvre pas la carte');
+      assert.ok(await m.isVisible('#spPile [data-undo]'), '« Annuler » reste au-dessus de la carte');
       assert.match(plain(await m.innerText('#spPile .sp-card')), /^Tu l'ajoutes à tes dépenses \?\s+212,00 €[\s\S]*Pour le groupe « Gîte du printemps »/);
       await big('groupe');
       await snap(m, '2-groupe');
@@ -442,9 +498,12 @@ const hint = (o) => (o.ref === 'lina' ? { id: 'g1', name: 'Gîte du printemps', 
       await line2('lina').click();
       await shows('lina');
       await m.click('#spPile [data-sp-mypart]');
-      await until(m, () => /Lina Dorval : ajoutée/.test(document.querySelector('#spPile [data-said]').textContent));
-      await m.click('#pendBack');
+      // retour à cette ligne, pas à une autre question, et de quoi se reprendre
+      await back('lina', /^Ajoutée Virement à Lina Dorval 212,00 € · ta part 53,00 € · Loisirs$/);
       await is('lina', 'there');
+      assert.match(plain(await line2('lina').innerText()), /Ajoutée, Loisirs/);
+      await big('ajoutée');
+      await snap(m, '2b-ajoutee');
       assert.strictEqual(app.db.expenses.at(-1).myShare, 53);
       // déjà rangée : une feuille
       await line2('orline').click();
@@ -490,9 +549,8 @@ const hint = (o) => (o.ref === 'lina' ? { id: 'g1', name: 'Gîte du printemps', 
       await big('entre ses comptes');
       await snap(m, '6-entre-mes-comptes');
       await m.click('#spPile [data-pile-act=inside]');
-      await until(m, () => /Livret Invente : notée/.test(document.querySelector('#spPile [data-said]').textContent));
+      await back('in', /^Notée/);
       assert.strictEqual(app.db.expenses.at(-1).category, INSIDE);
-      await m.click('#pendBack');
       await is('in', 'there');
       // « Relire »
       bank.more = [op('SORBIER', 6.2, ymd(0), { ref: 'sorbier' })];
@@ -541,7 +599,7 @@ const hint = (o) => (o.ref === 'lina' ? { id: 'g1', name: 'Gîte du printemps', 
       const mid = async (sel) => { const b = await m.locator(sel).boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
       const MAIN = '#spPile .sp-acts button.main';
       let k = app.db.expenses.length;
-      // la carte s'ouvre sous le doigt, puis la suivante arrive sous le doigt : trois appuis de suite, une seule dépense
+      // la carte s'ouvre sous le doigt, puis « Mon compte » revient sous le doigt : trois appuis de suite, une seule dépense
       await at2('lina').tap();
       await until(m, () => document.querySelector('#spPile .sp-card')?.dataset.sp === 'lina');
       let spot = await mid(MAIN);
@@ -551,14 +609,34 @@ const hint = (o) => (o.ref === 'lina' ? { id: 'g1', name: 'Gîte du printemps', 
       await m.waitForTimeout(700);
       spot = await mid(MAIN);
       await m.touchscreen.tap(...spot);
-      await until(m, () => { const c = document.querySelector('#spPile .sp-card'); return c && c.dataset.sp !== 'lina'; });
-      const next = await now();
+      await until(m, () => document.querySelector('#pendBox').hidden);
       await m.touchscreen.tap(...spot);
       await m.waitForTimeout(100);
       await m.touchscreen.tap(...spot);
       await m.waitForTimeout(900);
-      assert.deepStrictEqual([app.db.expenses.length, await now()], [k + 1, next], 'la suivante attend d\'être lue');
-      await m.click('#pendBack');
+      assert.deepStrictEqual([app.db.expenses.length, await m.isVisible('#pendBox'), await m.isVisible('#account'), await m.isVisible('#dadded .added-undo')], [k + 1, false, true, true], 'ni une autre carte, ni un autre écran, ni « Annuler »');
+      // « Annuler » : elle repart de Mes Dépenses, la ligne attend de nouveau
+      await m.tap('#dadded .added-undo');
+      await until(m, () => /Ajout annulé/.test(document.querySelector('#dadded').textContent) && document.querySelector('#acList [data-k="b:lina"]').dataset.state === 'new');
+      assert.strictEqual(app.db.expenses.length, k);
+      await snap(m, '8-annulee');
+      await m.waitForTimeout(1200); // les listes relues
+      assert.strictEqual(await m.locator('#acList [data-k="b:lina"]').getAttribute('data-state'), 'new');
+      // la même, ajoutée de nouveau : une seule fois
+      await at2('lina').tap();
+      await until(m, () => document.querySelector('#spPile .sp-card')?.dataset.sp === 'lina' && !document.querySelector('.c-new'));
+      await m.tap(MAIN);
+      await until(m, () => document.querySelector('#pendBox').hidden);
+      assert.strictEqual(app.db.expenses.length, k + 1);
+      await m.waitForTimeout(750);
+      await m.tap('#dadded .added-x');
+      // « Ajouter » d'une ligne : le même bandeau
+      await at2('bar').tap();
+      await until(m, () => /Ajoutée/.test(document.querySelector('#dadded').textContent) && /Le Comptoir/.test(document.querySelector('#dadded').textContent));
+      await m.tap('#dadded .added-undo');
+      await until(m, () => document.querySelector('#acList [data-k="b:bar"]').dataset.state === 'new');
+      assert.strictEqual(app.db.expenses.length, k + 1);
+      await m.waitForTimeout(750);
 
       // l'envoi arrive, sa réponse se perd : dit, puis « ajoutée », et jamais une autre carte sous le doigt
       const lose = async (route) => { await route.fetch(); await route.abort(); };
@@ -577,7 +655,8 @@ const hint = (o) => (o.ref === 'lina' ? { id: 'g1', name: 'Gîte du printemps', 
       await m.touchscreen.tap(...spot);
       await m.waitForTimeout(300);
       assert.deepStrictEqual([app.db.expenses.length, await now()], [k + 1, null], 'réessayer n\'envoie pas une autre dépense');
-      await m.click('#pendBack');
+      if (await m.isVisible('#spPile [data-pile-on]')) await m.tap('#spPile [data-pile-on]'); // l'un de ces appuis a pu être le sien
+      await until(m, () => document.querySelector('#pendBox').hidden);
       // la même chose depuis « Ajouter » d'une ligne
       await m.route('**/api/bank-cards/send', lose, { times: 1 });
       await at2('orline').tap();

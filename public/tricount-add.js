@@ -72,6 +72,7 @@
   }
   const skipped = new Map(); // ignorées à l'instant : « Remettre » reste là jusqu'au rechargement
   let unfolded = false; // « Ajouts automatiques » déplié : gardé quand la liste se redessine
+  let folded = true; // « À noter dans Tricount » du téléphone, pareil
   const owes = (people) => people.map((x) => `${x.name ? esc(x.name) : 'toi'} ${esc(eur(x.c))}`).join(', ');
   /** Ce qui s'est ajouté tout seul cette semaine, et les abonnements à allumer ou arrêter. auto : `auto` de GET /api/tricount */
   function autoHtml(auto) {
@@ -84,13 +85,17 @@
     const count = rules.length ? `${rules.length} allumé${rules.length > 1 ? 's' : ''}${odd ? ', à regarder' : ''}` : 'aucun';
     return news + (on || off ? `<details class="ta-auto" data-ta-auto${unfolded ? ' open' : ''}><summary>${icon('right')}<span class="c-grow">Ajouts automatiques</span><small>${count}</small></summary>${on}${off}</details>` : '');
   }
-  /** « À noter dans Tricount », en haut de « Mon compte ». due, auto : ceux de GET /api/tricount */
-  function dueHtml(due, auto) {
+  /** « À noter dans Tricount », en haut de « Mon compte ». due, auto : ceux de GET /api/tricount ; fold : une ligne, dépliable (le téléphone) */
+  function dueHtml(due, auto, { fold = false } = {}) {
     const more = autoHtml(auto);
     const list = [...(due || []).filter((d) => !skipped.has(d.key)).map((d) => ({ d })), ...[...skipped.values()].map((d) => ({ d, off: true }))].sort((a, b) => b.d.date.localeCompare(a.d.date));
     if (!list.length && !more) return '';
-    return `<section class="ta-due" aria-label="Tricount">${list.length ? '<h3>À noter dans Tricount</h3>' : '<h3>Tricount</h3>'}${list.map(({ d, off }) => `<div class="ta-row${off ? ' off' : ''}"><div class="c-grow"><b>${esc(d.desc)}</b> <span class="c-num">${esc(euro(d.amount))}</span><small>${off ? 'Ignorée pour ce mois' : `Débitée le ${esc(dayFr(d.date))}, pas encore dans « ${esc(d.title)} »`}</small>${d.why && !off ? `<small class="ta-why">Pas ajouté tout seul. ${esc(d.why)}</small>` : ''}</div>
-      ${off ? `<button type="button" class="c-b text" data-tri-back="${esc(d.key)}">Remettre</button>` : `<button type="button" class="c-b" data-tri-add="due:${esc(d.key)}" aria-label="Noter ${esc(d.desc)} dans Tricount">Noter</button><button type="button" class="c-b text" data-tri-skip="${esc(d.key)}" aria-label="Ignorer ${esc(d.desc)} pour ce mois">Ignorer</button>`}</div>`).join('')}${more}</section>`;
+    const rows = list.map(({ d, off }) => `<div class="ta-row${off ? ' off' : ''}"><div class="c-grow"><b>${esc(d.desc)}</b> <span class="c-num">${esc(euro(d.amount))}</span><small>${off ? 'Ignorée pour ce mois' : `Débitée le ${esc(dayFr(d.date))}, pas encore dans « ${esc(d.title)} »`}</small>${d.why && !off ? `<small class="ta-why">Pas ajouté tout seul. ${esc(d.why)}</small>` : ''}</div>
+      ${off ? `<button type="button" class="c-b text" data-tri-back="${esc(d.key)}">Remettre</button>` : `<button type="button" class="c-b" data-tri-add="due:${esc(d.key)}" aria-label="Noter ${esc(d.desc)} dans Tricount">Noter</button><button type="button" class="c-b text" data-tri-skip="${esc(d.key)}" aria-label="Ignorer ${esc(d.desc)} pour ce mois">Ignorer</button>`}</div>`).join('') + more;
+    const title = list.length ? 'À noter dans Tricount' : 'Tricount';
+    if (!fold) return `<section class="ta-due" aria-label="Tricount"><h3>${title}</h3>${rows}</section>`;
+    const left = list.filter((x) => !x.off).length;
+    return `<details class="ta-due ta-fold" data-ta-fold${folded ? '' : ' open'}><summary>${icon('right')}<span class="c-grow">${title}</span>${left ? `<small class="c-num">${left}</small>` : ''}</summary>${rows}</details>`;
   }
 
   /**
@@ -378,7 +383,7 @@
       const act = b.dataset.ta;
       if (act === 'on') turnOn(b); else if (act === 'close') host.close(); else if (act === 'retry') load(st.from); else if (act === 'more') { st.more = true; draw(true); } else if (act === 'last') { setShares(lastTime().shares); st.v.own = true; redo('[data-ta=last]'); }
     });
-    root.document.addEventListener('toggle', (e) => { if (e.target.matches?.('[data-ta-auto]')) unfolded = e.target.open; }, true);
+    root.document.addEventListener('toggle', (e) => { if (e.target.matches?.('[data-ta-auto]')) unfolded = e.target.open; else if (e.target.matches?.('[data-ta-fold]')) folded = !e.target.open; }, true);
     root.document.addEventListener('click', async (e) => {
       const b = e.target.closest('[data-tri-add], [data-tri-skip], [data-tri-back], [data-tri-undo], [data-tri-auto], [data-tri-stop]');
       if (!b || box.contains(b)) return;

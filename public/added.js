@@ -63,7 +63,7 @@
     closeBtn.setAttribute('aria-label', 'Fermer ce message');
     for (const b of [undoBtn, closeBtn]) { b.type = 'button'; b.hidden = true; }
     box.replaceChildren(sign, text, undoBtn, closeBtn);
-    let seq = 0; let timer = 0; let stay = 0; let undo = null; let over = false; let busy = false;
+    let seq = 0; let timer = 0; let stay = 0; let undo = null; let undone = ''; let over = false; let busy = false;
 
     const titleNow = () => text.querySelector('.added-t')?.textContent || '';
     const held = () => over || busy || box.contains(doc.activeElement);
@@ -72,10 +72,10 @@
       clearTimeout(timer);
       if (stay) timer = setTimeout(() => (held() || doc.hidden ? arm(AFTER) : close()), ms);
     }
-    function show(state, v, { ms = 0, onUndo = null } = {}) {
+    function show(state, v, { ms = 0, onUndo = null } = {}) { // v.undone : ce qui est dit après « Annuler », si ce n'est pas un ajout
       const had = box.contains(doc.activeElement);
       seq++;
-      stay = ms; undo = onUndo;
+      stay = ms; undo = onUndo; undone = v.undone || undone;
       box.dataset.state = state;
       sign.innerHTML = `<svg viewBox="0 0 24 24"><path d="${ICONS[state]}"/></svg>`;
       const head = el('b', 'added-h', v.head);
@@ -104,11 +104,11 @@
     }
     undoBtn.addEventListener('click', async () => {
       if (!undo || busy) return;
-      const mine = seq; const run = undo; const what = titleNow();
+      const mine = seq; const run = undo; const what = titleNow(); const back = undone || 'Ajout annulé';
       busy = true; undoBtn.setAttribute('aria-disabled', 'true'); undoBtn.textContent = 'Annulation…'; // not disabled: the focus would be lost
       let err = null;
       try { await run(); } catch (e) { err = e; }
-      const v = err ? { head: 'Pas annulé', title: what, lines: [err.message] } : { head: 'Ajout annulé', title: what, lines: [] };
+      const v = err ? { head: 'Pas annulé', title: what, lines: [err.message] } : { head: back, title: what, lines: [] };
       if (mine !== seq) return say(`${v.head} : ${[what, ...v.lines].filter(Boolean).join(' · ')}`); // another add is on the card
       // gone or changed meanwhile: trying again would not help
       if (err) show('bad', v, { onUndo: err.status === 404 || err.status === 409 ? null : run }); else show('ok', v, { ms: SOON });
@@ -120,7 +120,7 @@
     box.addEventListener('focusin', () => clearTimeout(timer));
     box.addEventListener('focusout', () => setTimeout(() => { if (!held()) arm(AFTER); }));
     return {
-      done: (v, onUndo = null) => show('ok', v, { ms: STAY, onUndo }),
+      done: (v, onUndo = null) => { undone = ''; show('ok', v, { ms: STAY, onUndo }); },
       wait: (head) => show('wait', { head }),
       fail: (v) => show('bad', v),
       close,

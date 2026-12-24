@@ -23,14 +23,14 @@ function pendEmpty() {
   if (!pend.ready) return '<div class="c-void"><p>Lecture…</p></div>';
   if (left.length && !pend.from) return `<div class="c-void">${CortexIcons.icon('check')}<b>C'est tout pour ça</b><p>Il reste d'autres choses à valider.</p><button type="button" class="c-b main" data-pend-kind="${left[0]}">Voir la suite : ${esc(PEND_KINDS[left[0]])}</button></div>`;
   if (Object.keys(pend.errors).length) return `<div class="c-void">${CortexIcons.icon('warn')}<b>Rien à montrer pour l'instant</b><p>Une liste ne se lit pas : la raison est en haut.</p></div>`;
-  if (pend.from) return `<div class="c-void">${CortexIcons.icon('check')}<b>C'est fini</b><p>Tout ton compte est à jour.</p><button type="button" class="c-b main" data-pend-back>Revoir mon compte</button></div>`;
+  if (pend.from) return `<div class="c-void">${CortexIcons.icon('check')}<b>C'est fini</b><p>${pend.others ? 'Plus rien de Tricount ni de tes mails.' : 'Tout ton compte est à jour.'}</p><button type="button" class="c-b main" data-pend-back>Revoir mon compte</button></div>`;
   return `<div class="c-void">${CortexIcons.icon('check')}<b>C'est fini</b><p>Tu as répondu à tout. Cortex relit tes mails tout seul. Ce qui attend ton accord arrive ici.</p>${pend.data.mails?.account?.connected ? '<button type="button" class="c-b main" data-pend-add>Ajouter une dépense</button>' : ''}</div>`;
 }
 function pendPiles() {
   const top = () => { pendBox.querySelector('.scr').scrollTop = 0; };
   const h = {
     post, get: (p) => getJson(p, { headers: { 'X-Cortex': '1' } }), say: (e) => said(e).message, empty: pendEmpty,
-    onShow: top, onDone: (it, line, did) => { navigator.vibrate?.(18); acDone(it, did); }, reload: () => { clearTimeout(pend.timer); pend.timer = setTimeout(pendAgain, 500); },
+    onShow: top, onDone: (it, line, did, more) => { navigator.vibrate?.(18); acDone(it, did); acSaid(it, line, did, more); }, reload: () => { clearTimeout(pend.timer); pend.timer = setTimeout(pendAgain, 500); },
   };
   pend.piles = pend.piles || {
     spend: window.CortexSpending.pile($('#spPile'), h),
@@ -57,7 +57,7 @@ function pendDraw() {
   const say = errors.map((t) => `<div class="c-say bad" role="alert">${CortexIcons.icon('warn')}<div class="c-grow">${esc(t)}<br><button type="button" class="c-b" data-pend-retry>Réessayer</button></div></div>`).join('');
   if ($('#pendSay').innerHTML !== say) $('#pendSay').innerHTML = say;
   pendBox.classList.toggle('from-ac', pend.from); // ouverte depuis « Mon compte » : la carte, sans le reste
-  $('#pendTitle').textContent = pend.from ? 'Mon compte' : 'À valider';
+  $('#pendTitle').textContent = !pend.from ? 'À valider' : pend.others ? 'Tricount et mails' : 'Mon compte';
   $('#spPile').hidden = pend.kind !== 'spend';
   $('#pendLots').hidden = pend.kind !== 'spend' || Boolean(pend.from) || !src.mails;
   // « N opérations déjà là », les achats qui attendent leur débit ou que la banque n'a pas : sous la carte
@@ -65,7 +65,7 @@ function pendDraw() {
   if ($('#pendLow').dataset.was !== low) { $('#pendLow').dataset.was = low; $('#pendLow').innerHTML = low; }
   $('#pvPile').hidden = pend.kind === 'spend';
   const piles = pendPiles();
-  piles.spend.set(src, { only: (it) => pendLots().known() && !pendHeld(it.key), ...(pend.from ? { rows: acRows(), help: false } : {}) });
+  piles.spend.set(src, { only: (it) => pendLots().known() && !pendHeld(it.key) && (!pend.from || !pend.others || it.key[0] !== 'b'), ...(pend.from ? { rows: acRows(), help: false } : {}) });
   if (src.mails) pendBatch().set(src);
   pendMany();
   profManyDraw();
@@ -101,9 +101,10 @@ const autoSortHost = { get: (p) => getJson(p, { headers: { 'X-Cortex': '1' } }),
 function autoSortShow(box, opts) {
   if (box.firstChild) window.CortexAutoSort.load(autoSortHost); else window.CortexAutoSort.mount(box, autoSortHost, opts);
 }
-/** La carte de cette opération, depuis « Mon compte » ; Retour y ramène */
-function pendFrom(key) {
-  Object.assign(pend, { from: true, kind: 'spend', touched: true });
+/** La carte de cette opération, depuis « Mon compte » ; une réponse, ou Retour, y ramène. others : les cartes de Tricount et des mails, seules */
+function pendFrom(key, others = false) {
+  Object.assign(pend, { from: true, others, kind: 'spend', touched: true });
+  if (added.state() === 'ok') added.close(); // le bandeau d'avant couvrirait cette carte ; « Annuler » reste au-dessus d'elle
   openPanel('pend', pendBox, pendClose);
   pendGo(key);
   pendHold();
@@ -140,6 +141,8 @@ pendBox.addEventListener('click', (e) => {
   const mail = e.target.closest('[data-note]');
   if (e.target.closest('.pend-pile')) pend.touched = true;
   if (pendLowClick(e)) return;
+  // une réponse perdue puis retrouvée : « Continuer » ramène à la ligne, comme une réponse
+  if (e.target.closest('[data-pile-on]') && pend.from && !pend.others) { pendClose(); window.CortexPile.hold($('#acMine')); return; }
   if (kind) { pendLeave(); pend.kind = kind.dataset.pendKind; pend.touched = true; pendDraw(); pendHold(); if (!kind.isConnected) $('#pendTitle').focus(); } else if (mail) openMail(mail.dataset.note);
   else if (e.target.closest('[data-pend-back]')) pendClose(); else if (e.target.closest('[data-pend-add]')) spendOpen(); else if (e.target.closest('[data-pend-retry]')) pendLoad(true);
 });

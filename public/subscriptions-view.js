@@ -57,10 +57,12 @@
       <div class="sp-acts rb-say"><button type="button" class="c-b" data-rb-say="ended" data-rb-key="${esc(s.key)}">Je l'ai résilié</button><button type="button" class="c-b text" data-rb-say="not" data-rb-key="${esc(s.key)}">Ce n'est pas un abonnement</button></div></div>`;
   }
   /** Le téléphone : une ligne en haut de « Mon compte », vide s'il n'y a rien à dire */
-  function entryHtml(d) {
+  // brief : une ligne (le téléphone) ; le détail est derrière
+  function entryHtml(d, { brief = false } = {}) {
     if (!d?.connected || d.shut || (!d.list.length && !d.alerts.length)) return '';
     const n = d.alerts.length;
     const sub = n ? `<small class="rb-hot">${n > 1 ? `${n} choses à voir` : esc(alertText(d.alerts[0]))}</small>` : `<small>Encore ${esc(euro(d.month.left))} à venir ce mois-ci</small>`;
+    if (brief) return `<button type="button" class="ac-else rb-entry" data-rb-open>${icon(n ? 'warn' : 'undo')}<span class="c-grow">Récurrentes, ${esc(euro(d.month.total))} par mois</span>${n ? `<small class="rb-hot">${n} à voir</small>` : ''}${icon('right')}</button>`;
     return `<button type="button" class="ac-else rb-entry" data-rb-open>${icon(n ? 'warn' : 'undo')}<span class="c-grow">Récurrentes : ${esc(euro(d.month.total))} par mois${sub}</span>${icon('right')}</button>`;
   }
   /** Le point argent du bilan : cinq lignes au plus, jamais dans la note */

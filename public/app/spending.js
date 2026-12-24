@@ -109,7 +109,7 @@ function spendTab(name) {
   const same = spendState.tab === name;
   spendState.tab = name;
   for (const [sel, again] of [['#spSend', false], ['#spLow', false], ['#dashExpBlock', true], ['#spAgain', true]]) $(sel).classList.toggle('hidden', again !== (name === 'again'));
-  if (!same) { moneyState.look = null; $('#spSend').scrollTop = 0; spendPile().leave(); }
+  if (!same) { moneyState.look = moneyState.from = null; $('#spSend').scrollTop = 0; spendPile().leave(); }
   if (moneyState.q && !same) { moneyState.q = ''; $('#acFind').value = ''; }
   drawSpend();
 }
@@ -139,10 +139,11 @@ function spendPile() {
   spendState.pile = spendState.pile || window.CortexSpending.pile($('#spPile'), {
     get: (p) => api(p), post: spendPost, say: sayFr, empty: spendEmpty,
     onShow: (it) => { spendState.at = it?.key ?? null; if (moneyState.look) return; listStops($('#spList'), spendState.at); acStops(); if ($('#spPile').contains(document.activeElement)) $('#spList [aria-current]')?.scrollIntoView({ block: 'nearest' }); }, // la pile répond seule (arrivée, relecture) : les lots, en haut, restent en vue
-    onDone: (it, line, did) => {
+    onDone: (it, line, did, more) => {
       // une opération de la banque garde sa ligne dans « Mon compte » ; les autres restent à leur place, cochées
       if (it.key[0] === 'b') { if (did) moneyState.done.set(it.key, { ...did, at: bankState.seq }); else moneyState.done.delete(it.key); } else if (line) spendState.done.set(it.key, { ...it, line }); else spendState.done.delete(it.key);
       drawSpendList();
+      acSaid(it, line, did, more);
     },
     reload: () => { clearTimeout(spendSoon); spendSoon = setTimeout(moneyAgain, 500); },
   });

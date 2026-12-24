@@ -20,6 +20,7 @@
 @container compte (min-width: 640px) { .ac .c-tabs:not(:has(#spTab-else)) { order: 0; margin-left: 0; } .ac .c-tabs:not(:has(#spTab-else)) button { padding: 0 8px; } }
 .ac .sorts-stage { background: var(--st-tile); border: 1px solid var(--st-line); border-radius: var(--r-tile); padding: 12px 22px 0; justify-items: stretch; } .ac .sorts-pile { width: 100%; }
 .ac .sorts-stage .c-card { padding: 6px 0 0; border: 0; border-radius: 0; background: none; box-shadow: none; } .ac .sorts-stage .c-pile > .under { display: none; }
+#spAdded { --ad-bg: var(--st-well); --ad-fg: var(--fg); --ad-ok: var(--ok); --ad-ok-fg: var(--st-tile); --ad-bad: var(--late); } #spAdded.show { margin: 4px 0 12px; }
 .ac .sorts-pile .sp-acts { margin: 0; padding: 10px 0 18px; border-radius: 0; }
 /* le bouton principal large, « Ignorer » à côté, l'autre réponse dessous */
 .ac .sp-acts .c-grow { display: none; } .ac .sp-acts .c-b { min-height: 46px; } .ac .sp-acts .main { order: 1; flex: 1 1 0; } .ac .sp-acts .text { order: 2; } .ac .sp-acts .c-b:not(.main, .text) { order: 3; flex: 1 1 100%; } .ac .sp-acts:not(:has(.main)) .c-b:not(.text) { order: 1; flex: 1 1 0; }
