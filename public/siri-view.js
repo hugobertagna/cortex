@@ -22,7 +22,7 @@
       <span class="siri-copy">${copy('address', 'Adresse')}</span>
       Touche la petite flèche. Méthode : <b>POST</b>.<br>En-têtes, ajoute ${w('Authorization')} avec cette valeur :
       <span class="siri-copy">${copy('key', 'Clé')}</span>
-      Corps de la requête : <b>JSON</b>. Ajoute deux champs « Texte » : ${w('text')} avec la variable « Texte dicté », et ${w('next')} avec la variable ${w('Suite')}.`,
+      Corps de la requête : <b>JSON</b>. Ajoute deux champs « Texte » : ${w('text')} avec la variable « Texte dicté », et ${w('next')} avec la variable ${w('Suite')}.<br><b>Pas « Texte »</b> pour ${w('next')} : Cortex croirait à chaque fois que tu viens de commencer, et tu ne pourrais rien valider.`,
     `<b>Obtenir la valeur du dictionnaire</b>. Clé : ${w('say')}, dans « Contenu de l'URL ».`,
     '<b>Énoncer le texte</b>. Touche la petite flèche : « Attendre la fin » allumé, langue français, et la voix de Siri si elle est proposée.',
     `<b>Obtenir la valeur du dictionnaire</b>. Clé : ${w('more')}, dans « Contenu de l'URL » (celui de l'action 6).`,
@@ -52,7 +52,7 @@
       <div class="siri-form"><label>Nom de cet iPhone<input name="siriName" maxlength="40" autocomplete="off" placeholder="Mon iPhone" value="${esc(ui.name || '')}"></label>${b('create', st.devices.length ? 'Ajouter un iPhone' : 'Faire une clé', ui.key ? '' : 'main')}</div>`
       : '<p class="siri-note">Ouvre cette page depuis ton iPhone, à l\'adresse de ton Cortex en <b>.ts.net</b> : Siri ne passe que par elle.</p>';
     return nb(`<h2>Dis Siri, Cortex</h2>
-      <p>Tu parles à Siri, Cortex répond par la voix de ton iPhone, puis t'écoute encore. Dis « merci » pour finir.</p>
+      <p>Tu parles à Siri, Cortex répond par la voix de ton iPhone, puis t'écoute encore. Dis « merci », ou tais-toi, pour finir.</p>
       <p class="siri-err" role="alert">${esc(ui.error || '')}</p>
       ${ui.key ? `<div class="siri-note" role="status"><p><b>Voici la clé. Elle ne sera plus jamais montrée.</b> Copie-la à l'étape 6. Qui l'a peut parler à ton Cortex : ne l'envoie à personne, ne partage pas le raccourci.</p></div>` : ''}
       ${list ? `<ul class="siri-list">${list}</ul>` : ''}
@@ -60,11 +60,13 @@
       ${ui.tailnet ? `<details data-steps${ui.key ? ' open' : ''}><summary>Monter le raccourci : 12 actions, une seule fois</summary>
         <p>Apple ne laisse pas Cortex te donner un raccourci tout fait. Ouvre l'app Raccourcis, touche +, nomme-le <b>Cortex</b>, puis ajoute ces actions. Leur nom peut changer un peu selon ton iPhone.</p>
         <ol class="siri-steps">${STEPS(copy).map((s) => `<li>${s}</li>`).join('')}</ol>
+        <p><b>Tu n'entends rien en mode silencieux ?</b> Réglages de l'iPhone, Siri, « Réponses de Siri » : choisis « Privilégier les réponses énoncées ».</p>
         <p>Lance-le une fois à la main et choisis « Toujours autoriser ». Puis dis : « Dis Siri, Cortex ».</p></details>
       <details><summary>Lui faire ouvrir un trajet, un minuteur, un appel, un message</summary>
         <p>Facultatif. Après l'action 8, ajoute ${get('action')}, puis un « Si » par ligne voulue. Coche ensuite la même ligne sur ton iPhone, plus haut.</p>
         <ul class="siri-steps">${Object.entries(DO).map(([k, t]) => `<li><b>Si</b> cette valeur <b>est</b> ${w(k)} : ${t}</li>`).join('')}</ul></details>
       <details><summary>À savoir</summary><ul class="siri-steps">
+        <li>Le premier mot se perd parfois. « Un rendez-vous chez le dentiste mardi à 10 h » suffit : Cortex l'ajoute, et « annule » l'enlève.</li>
         <li>Tailscale doit être allumé sur l'iPhone.</li>
         <li>iPhone perdu : retire-le ici, sa clé ne vaut plus rien.</li>
         <li>« Je cherche » veut dire que la réponse arrive : attends, il la dira.</li></ul></details>` : ''}`);

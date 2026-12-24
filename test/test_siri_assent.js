@@ -96,6 +96,19 @@ async function expense() {
     await propose(EV('Garage')); await Promise.all([siri('Je valide'), siri('Je valide'), siri('je valide !')]); assert.strictEqual(count(/Garage/), 1, 'trois fois ensemble');
     r = await siri('Annule'); assert.strictEqual(count(/Garage/), 0, r.say);
 
+    // Siri a mangé « Ajoute » : écrit tout de suite, sans carte, et « annule » l'enlève ; la phrase renvoyée ne l'écrit pas
+    // deux fois. Après une question de Cortex, ou au moindre doute, rien n'est écrit
+    const lone = async (words, title, o) => { plan = { cards: [{ type: 'event', title, start: day(9, 10).toISOString() }], say: 'Voilà.' }; return siri(words, o); };
+    const d9 = day(9); const at10 = `le ${d9.getDate()} ${d9.toLocaleDateString('fr-FR', { month: 'long' })} à 10h`;
+    await siri('Bonjour', { chat: 'cneuve0009' });
+    r = await lone(`Un rendez-vous chez le podologue ${at10}`, 'Podologue', { next: 'début' }); assert.strictEqual(count(/Podologue/), 1, r.say); assert.doesNotMatch(r.say, /valide|\?/); assert.match(r.say, /^C'est noté, .* à 10 h/);
+    assert.match(asked.at(-1).text, /^Ajoute un rendez-vous chez le podologue /); q = asked.length;
+    await siri(`Un rendez-vous chez le podologue ${at10}`, { next: 'début' }); assert.deepStrictEqual([asked.length, count(/Podologue/)], [q, 1]);
+    r = await siri('Annule'); assert.strictEqual(count(/Podologue/), 0, r.say);
+    for (const words of [`Le rendez-vous chez le notaire ${at10}`, `Un rendez-vous chez le notaire ${at10} si je peux`, `J'ai un rendez-vous chez le notaire ${at10} ?`]) { r = await lone(words, 'Notaire'); assert.strictEqual(count(/Notaire/), 0, `${words} : ${r.say}`); await siri('Non'); }
+    plan = { say: 'Quel rendez-vous veux-tu supprimer ?' }; await siri('Supprime un rendez-vous');
+    r = await lone(`Un rendez-vous chez le notaire ${at10}`, 'Notaire'); assert.strictEqual(count(/Notaire/), 0, 'une réponse, pas une demande : ' + r.say); assert.doesNotMatch(asked.at(-1).text, /^Ajoute/); await siri('Non');
+
     // une longue réponse ne coupe jamais la question
     r = await propose(MAIL('Samedi', 'Une phrase du mail. '.repeat(30)), 'Une phrase assez courte. '.repeat(60));
     assert.match(r.say, /^Une phrase assez courte\. Une phrase assez courte\. Envoyer le mail « Samedi » à paul@exemple\.fr\. Il dit : Une phrase/); assert.match(r.say, /Je valide \?$/);

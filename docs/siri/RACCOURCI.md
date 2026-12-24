@@ -2,7 +2,7 @@
 
 Siri lance un raccourci de l'iPhone. Il écoute, envoie le texte à ton Cortex, dit la réponse, puis écoute encore. Les étapes sont dans Cortex : Réglages, Assistant sur le PC ; ⋯, « Dis Siri, Cortex » sur l'iPhone. Cette page dit pourquoi le raccourci a cette forme, d'où vient chaque affirmation, et ce qui reste à essayer.
 
-**Rien ici n'a été essayé sur un vrai iPhone.** Les essais à faire sont dans [la recette](../RECETTE.md).
+**Essayé une première fois sur un vrai iPhone le 24 décembre 2026** : le raccourci répond à voix haute. Ce qu'on y a appris est plus bas, « Vu sur un vrai iPhone ». Les essais qui restent sont dans [la recette](../RECETTE.md).
 
 ## Tout fait, ou à la main ?
 
@@ -37,6 +37,12 @@ Siri lance un raccourci de l'iPhone. Il écoute, envoie le texte à ton Cortex, 
 - **Jamais plus de 20 secondes d'attente.** Sans réponse au bout de 12 secondes, Cortex dit « Je cherche. » et le raccourci redemande tout seul, 20 secondes au plus à chaque fois. Une réponse s'arrête après 5 minutes.
 - **Des mots pour les conditions** : `more` vaut `encore` (écoute-moi), `encore attends` (redemande sans écouter) ou `fin`.
 - **30 tours au plus** : le raccourci ne tourne jamais sans fin.
+
+## Vu sur un vrai iPhone
+
+- **Mode silencieux** : rien ne s'entend, sauf avec Réglages, Siri, « Réponses de Siri », « Privilégier les réponses énoncées ».
+- **`next` réglé sur « Texte » au lieu de la variable `Suite`** : il vaut alors toujours `début`. Les questions courtes marchent, les longues perdaient leur réponse. Cortex rend maintenant la réponse en route, ou jamais remise, à un `début` sans un mot ; deux silences de suite (moins d'une minute) finissent le raccourci. Quand c'est sûr (deux fois, sans aucun `encore` entre les deux : un `début` muet moins de 5 secondes après « encore attends » ou juste après « Je t'écoute », ou un « oui » à « Je valide ? » envoyé avec `début`), il le dit, une seule fois par iPhone : « Dans ton raccourci, next doit être Suite. » Avec ce réglage, un « oui » ne valide jamais rien : la carte est relue, et cette règle ne change pas.
+- **Le premier mot mangé** : « Ajoute un rendez-vous chez le dentiste mardi à 10 h » arrive sans « Ajoute ». Par Siri seulement, un rendez-vous avec son nom, un seul jour et une heure sûrs, et rien d'autre dans la phrase, vaut « Ajoute … » (`lib/siri-event.js`) ; « annule » l'enlève. Pas après une question de Cortex, qui en ferait une réponse. Au moindre doute, Cortex demande, comme avant. Limite : « est-ce que j'ai un rendez-vous chez le dentiste mardi à 10 h », si tout le début se perd, l'ajoute aussi (jamais en double s'il y est déjà).
 
 ## La route
 

@@ -15,6 +15,7 @@ process.env.CORTEX_DATA_DIR = path.join(base, 'data');
 require(repo + '/lib/ai-claude').status = async () => ({ loggedIn: false }); // jamais le vrai Claude de ce PC
 const { read, minutesOf, APPS } = require(repo + '/lib/phone-actions');
 const { Siri, toSay, MORE, WAIT, END } = require(repo + '/lib/siri');
+const { bareEvent } = require(repo + '/lib/siri-event');
 const HOST = 'vm.exemple.ts.net';
 const PW = 'mot de passe inventé';
 
@@ -157,6 +158,77 @@ async function talk() {
   for (let i = 0; i < 10; i++) s.create('n' + i); assert.throws(() => s.create('trop'), { status: 400 });
 }
 
+// un raccourci mal réglé, où next vaut toujours « début » au lieu de la variable Suite (vu sur un vrai iPhone) : la
+// réponse arrive quand même, il ne tourne pas sans fin, et c'est dit une fois
+async function wrongNext() {
+  let now = Date.UTC(2026, 11, 20, 10); let end; let n = 0; let question = '';
+  const engine = (b, res) => { n++; return new Promise((ok) => { end = (t = 'Deux mails.') => { res.write(`data: ${JSON.stringify({ type: 'text', delta: t })}\n\n`); res.end(); ok(); }; }); };
+  const assents = { spoken: () => ({ ask: question, cards: new Set() }), answers: (chat, t) => Boolean(question) && /^(?:oui|je valide)$/i.test(t), drop() { question = ''; } };
+  const dir = path.join(base, 'next');
+  const s = new Siri({ dir, assents, now: () => now, limits: { first: 40, next: 40, run: 5000 } });
+  const { id } = s.create('iPhone inventé');
+  // after : les secondes passées depuis la dernière réponse
+  const ask = (text, next = 'début', after = 2) => { now += after * 1000; return s.ask(id, { text, next }, engine).then(({ run, ...r }) => { if (run) run.given = true; return r; }); };
+  const HINT = /^Dans ton raccourci, next doit être Suite\. /;
+
+  // une longue réponse, puis « début » sans un mot : elle est rendue, une fois, et rien n'est redemandé
+  assert.deepStrictEqual([(await ask('Mes mails')).say, n], ['Je cherche.', 1]);
+  assert.strictEqual((await ask('')).more, WAIT);
+  setTimeout(() => end(), 10); let r = await ask('');
+  assert.match(r.say, /Deux mails\.$/); assert.match(r.say, HINT, 'deux « début » juste après « encore attends » : dit'); assert.deepStrictEqual([r.more, n], [MORE, 1]);
+  // puis le silence : demandé une fois, et c'est fini
+  r = await ask(''); assert.deepStrictEqual([r.say, r.more], ["Je t'écoute.", MORE]);
+  r = await ask('', 'début', 8); assert.deepStrictEqual([r.say, r.more], ['À plus tard.', END]);
+  // relancé plus tard, il écoute de nouveau ; un silence d'il y a longtemps ne compte pas
+  assert.strictEqual((await ask('', 'début', 5)).more, MORE); assert.strictEqual((await ask('', 'début', 300)).more, MORE);
+  // un mot entre deux silences : ce ne sont plus deux silences de suite
+  let p = ask('Et demain ?'); await sleep(5); end('Rien.'); await p; assert.strictEqual((await ask('')).more, MORE);
+  // une réponse finie mais jamais remise : rendue aussi ; trop vieille, ou rendue déjà : non
+  await ask('Et mardi ?', 'début', 60); end('Un cours.'); await sleep(5); assert.strictEqual((await ask('', 'début', 170)).say, 'Un cours.'); assert.strictEqual((await ask('')).say, "Je t'écoute.");
+  await ask('Et jeudi ?', 'début', 90); end('Un oral.'); await sleep(5); assert.strictEqual((await ask('', 'début', 200)).say, "Je t'écoute.");
+  // dit une seule fois, même après un redémarrage
+  assert.ok(JSON.parse(fs.readFileSync(path.join(dir, 'siri.json'), 'utf8')).devices[id].told);
+  await ask('Et samedi ?', 'début', 90); await ask(''); setTimeout(() => end('Rien.'), 10); assert.strictEqual((await ask('')).say, 'Rien.');
+
+  // un raccourci bien réglé n'entend jamais ce conseil : ni relancé une fois, ni lent
+  const good = s.create('Un autre').id; const say = (text, next, after = 2) => { now += after * 1000; return s.ask(good, { text, next }, engine).then(({ run, ...x }) => { if (run) run.given = true; return x; }); };
+  for (let i = 0; i < 3; i++) {
+    await say('Mes notes ' + i, 'début', 30); const x = await say('', 'début', 2); assert.doesNotMatch(x.say, /raccourci/); // relancé tout de suite
+    p = say('', WAIT); await sleep(5); end(); assert.strictEqual((await p).say, 'Deux mails.'); assert.strictEqual((await say('', MORE)).more, END);
+  }
+  for (let i = 0; i < 4; i++) { await say('Ma journée ' + i, 'début', 30); p = say('', 'début', 12); await sleep(5); end(); assert.doesNotMatch((await p).say, /raccourci/); }
+
+  // « oui » après « début » : la carte est toujours relue, jamais validée d'ici ; deux fois, le réglage est dit d'abord
+  const other = s.create('Le troisième').id; const yes = (text, after = 6) => { now += after * 1000; return s.ask(other, { text, next: 'début' }, async (b, res) => { assert.strictEqual(question, '', 'plus aucun accord ne compte'); question = 'Je valide ?'; res.write('data: {"type":"text","delta":"Dentiste, mardi. Je valide ?"}\n\n'); res.end(); }).then(({ run, ...x }) => { if (run) run.given = true; return x; }); };
+  assert.strictEqual((await yes('Propose un créneau')).say, 'Dentiste, mardi. Je valide ?');
+  assert.strictEqual((await yes('Oui')).say, 'Dentiste, mardi. Je valide ?');
+  assert.strictEqual((await yes('Je valide')).say, 'Dans ton raccourci, next doit être Suite. Dentiste, mardi. Je valide ?');
+}
+
+// la dictée lancée par Siri mange « Ajoute » : un nom de rendez-vous, un jour et une heure sûrs, rien d'autre
+function eaten() {
+  const now = new Date(2026, 11, 2, 11, 0); // un mercredi
+  const is = (t) => bareEvent(t, now);
+  for (const t of ['un rendez-vous chez le dentiste mardi à 10h', 'Un rendez-vous chez le dentiste mardi à 10 h.', 'rdv dentiste demain 14h30', 'Rendez-vous avec Paul le 12 janvier à 9 heures', 'un rendez-vous mardi à 10h chez le coiffeur',
+    'un nouveau rendez-vous chez le kiné pour demain à 14 heures 30', 'rdv kiné mardi prochain de 10h à 11h', 'un rendez-vous avec ma mère samedi midi', 'un rendez-vous chez le dentiste demain matin à dix heures', 'un rendez-vous au garage lundi à 8h dans mon agenda',
+    "un rendez-vous chez le médecin ce soir à 19 h, s'il te plaît", 'un rendez-vous avec la prof de maths jeudi à 17h15', 'un rendez-vous au lycée vendredi à 8h', 'un rendez-vous chez le dentiste le 15 à 10h', 'un rendez-vous chez le dentiste mardi après-midi à 3h', 'rdv coiffeur samedi 15 heures']) assert.strictEqual(is(t), true, t);
+  for (const t of [
+    // il manque quelque chose, ou ce n'est pas sûr
+    'un rendez-vous chez le dentiste', 'un rendez-vous chez le dentiste mardi', 'un rendez-vous chez le dentiste à 10h', 'un rendez-vous chez le dentiste mardi matin', 'un rendez-vous mardi à 10h', 'un rendez-vous chez le dentiste mardi ou mercredi à 10h', 'un rendez-vous chez le dentiste mardi à 10h ou 11h',
+    'un rendez-vous chez le dentiste mardi vers 10h', 'un rendez-vous chez le dentiste tous les mardis à 10h', 'un rendez-vous chez le dentiste du 12 au 14 décembre à 10h', 'un rendez-vous chez le dentiste mardi et jeudi à 10h',
+    'un rendez-vous chez le dentiste mardi à 3h', 'un rendez-vous chez le dentiste mardi 32 à 10h', 'un rendez-vous important mardi à 10h', 'un rendez-vous chez le dentiste mardi à 10h demain',
+    // une question, un passé, un état, une condition
+    'un rendez-vous chez le dentiste mardi à 10h ?', "j'ai un rendez-vous chez le dentiste mardi à 10h", "est-ce que j'ai un rendez-vous chez le dentiste mardi à 10h", 'un rendez-vous chez le dentiste mardi dernier à 10h', 'un rendez-vous chez le dentiste hier à 10h', 'un rendez-vous chez le dentiste le 1er décembre 2026 à 10h',
+    'un rendez-vous chez le dentiste aujourd\'hui à 9h', "un rendez-vous chez le dentiste mardi à 10h c'est possible", 'un rendez-vous chez le dentiste mardi à 10h si je peux', 'un rendez-vous chez le dentiste peut-être mardi à 10h', "un rendez-vous chez le dentiste mardi à 10h j'hésite", 'un rendez-vous chez le dentiste était prévu mardi à 10h', 'un rendez-vous chez le dentiste mardi à 10h ça me va', 'un rendez-vous possible mardi à 10h', 'un rendez-vous de moins mardi à 10h', 'un rendez-vous chez le dentiste en trop mardi à 10h', 'un rendez-vous chez le dentiste dit Paul mardi à 10h', 'un rendez-vous confirme mardi à 10h',
+    // un ordre contraire, un autre ordre, une suite
+    'un rendez-vous chez le dentiste annulé mardi à 10h', 'un rendez-vous à annuler mardi à 10h', 'un rendez-vous chez le dentiste mardi à 10h à supprimer', 'annule un rendez-vous chez le dentiste mardi à 10h', 'déplace un rendez-vous chez le dentiste mardi à 10h', 'un rendez-vous chez le dentiste mardi à 10h et un mail à Paul', 'un rendez-vous chez le dentiste mardi à 10h, des courses', 'un rendez-vous chez le dentiste mardi à 10h. Et mes mails', 'pas un rendez-vous chez le dentiste mardi à 10h', "n'ajoute pas un rendez-vous chez le dentiste mardi à 10h",
+    // un rendez-vous qui existe, ou celui de quelqu'un d'autre
+    'le rendez-vous chez le dentiste mardi à 10h', 'mon rendez-vous chez le dentiste mardi à 10h', 'un rendez-vous pour ma fille chez le pédiatre mardi à 10h', 'un rendez-vous de Paul mardi à 10h', 'un rendez-vous chez le dentiste de Paul mardi à 10h', 'un rendez-vous chez le dentiste de ma mère mardi à 10h', 'Paul a un rendez-vous chez le dentiste mardi à 10h', "un rendez-vous que Paul a mardi à 10h", 'un rendez-vous avec sa prof mardi à 10h', 'un rendez-vous chez le dentiste mardi à 10h de Paul',
+    // le texte de quelqu'un, ou autre chose qu'un rendez-vous
+    'un rendez-vous du mail de la mairie mardi à 10h', 'un rendez-vous « dentiste » mardi à 10h', 'Le mail dit : un rendez-vous chez le dentiste mardi à 10h', 'un film avec un rendez-vous mardi à 10h', 'le dentiste mardi à 10h', 'un rendez-vous avec Paul en invitant Zoé mardi à 10h', '', 'un rendez-vous ' + 'chez '.repeat(400) + 'mardi à 10h']) assert.strictEqual(is(t), false, t.slice(0, 90));
+  const t0 = Date.now(); for (const t of ['rdv ' + 'a '.repeat(900), 'rdv ' + '10h '.repeat(400), 'rdv ' + 'mardi '.repeat(300)]) is(t); assert.ok(Date.now() - t0 < 500, 'lecture bornée');
+}
+
 const http1 = (port, p, { method = 'GET', headers = {}, body } = {}) => new Promise((ok, ko) => {
   const r = http.request({ host: '127.0.0.1', port, path: p, method, headers: { ...headers, ...(body ? { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) } : {}) } }, (res) => {
     let b = ''; res.setEncoding('utf8'); res.on('data', (d) => { b += d; }); res.on('end', () => { let j = null; try { j = JSON.parse(b); } catch { /* a page */ } ok({ status: res.statusCode, headers: res.headers, body: b, json: j }); });
@@ -235,7 +307,7 @@ async function door() {
 }
 
 (async () => {
-  phone(); said(); await talk(); await door();
+  phone(); said(); eaten(); await talk(); await wrongNext(); await door();
   assert.deepStrictEqual(Object.keys(APPS), ['trajet', 'minuteur', 'appel', 'message']);
   console.log('siri_shortcut OK');
   process.exit(0);
