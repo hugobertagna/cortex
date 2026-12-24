@@ -2,7 +2,7 @@
 // lib/spending.js : même contrôle des doublons que les cartes, jamais deux fois même si la réponse se perd, le mail du
 // même achat ne redevient pas une carte), la photo sans GPS, les routes refusées à l'assistant et permises en mode
 // serveur, la fenêtre du PC et du téléphone dans Chromium (public/spend-add.js). Sur un faux Mes Dépenses, jamais le vrai.
-/* global document, getComputedStyle -- dans page.evaluate, côté page */
+/* global document, getComputedStyle, tabState -- dans page.evaluate, côté page */
 const fs = require('fs');
 const path = require('path');
 const assert = require('assert');
@@ -57,9 +57,10 @@ function phrases() {
   is('ciné samedi 19 12,50', 12.5, 'Ciné', '2026-12-19');
   assert.deepStrictEqual(wrong, []);
   assert.ok(Parse.parseExpense('a'.repeat(5000) + ' 2,50', now).desc.length <= 60);
-  const t0 = Date.now();
+  const t0 = process.cpuUsage(); // the work of the reading: the clock also counted the other programs of the PC
   Parse.parseExpense('1 '.repeat(5000), now, { categories: CATS });
-  assert.ok(Date.now() - t0 < 500, 'une longue phrase ne bloque pas la page');
+  const used = process.cpuUsage(t0);
+  assert.ok((used.user + used.system) / 1000 < 500, 'une longue phrase ne bloque pas la page');
   assert.deepStrictEqual(['2,50', '2.5', '1 234,50 €', '2.505', '1.234,50', '', '-3', 'abc'].map(Parse.readAmount), [2.5, 2.5, 1234.5, null, null, null, null, null]);
 }
 
@@ -300,7 +301,12 @@ async function onScreen() {
         page.on('pageerror', (e) => errors.push(e.message));
         const button = phone ? '[data-spend-add]' : '#dashSpendAdd';
         const box = page.locator(phone ? '#spendBox' : '#spendAddModal');
-        const load = async () => { await page.goto(srv.url + (phone ? '/m.html' : '/'), { waitUntil: 'load' }); if (phone) { await page.click('#today'); await page.waitForSelector('#day .c-page:not([aria-busy])'); } };
+        const load = async () => {
+          await page.goto(srv.url + (phone ? '/m.html' : '/'), { waitUntil: 'load' });
+          if (phone) { await page.click('#today'); await page.waitForSelector('#day .c-page:not([aria-busy])'); return; }
+          // started: its start ends on the home screen, which would cover « Argent » opened too early
+          await page.waitForFunction(() => typeof tabState !== 'undefined' && tabState.ready);
+        };
         // pas branché : pas de bouton
         const asked = page.waitForResponse(/\/api\/spending(\/form)?$/);
         await load();
