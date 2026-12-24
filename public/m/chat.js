@@ -566,7 +566,7 @@ log.addEventListener('click', async (e) => {
       if (eventSent.has(a.id)) return;
       b.disabled = true;
       eventSent.add(a.id);
-      await post('/api/actions/event', { id: a.id, accountId: b.dataset.acct, calendarId: b.dataset.cal || undefined });
+      await post('/api/actions/event', { id: a.id, accountId: b.dataset.acct, calendarId: b.dataset.cal || undefined, anyway: b.anyway });
       toast(a.type === 'event' ? 'Ajouté à ton agenda' : a.type === 'event_delete' ? 'Événement supprimé' : 'Événement modifié', 3500);
     } else if (act === 'web') { // réservation validée, connexion faite : l'assistant reprend
       b.disabled = true;
@@ -578,7 +578,15 @@ log.addEventListener('click', async (e) => {
       delete card.dataset.edit;
       await post('/api/actions/dismiss', { id: a.id });
     }
-  } catch (err) { eventSent.delete(a.id); b.disabled = false; toast(said(err).message, 5000); }
+  } catch (err) {
+    eventSent.delete(a.id); b.disabled = false;
+    const dup = err.data?.dup;
+    if (!dup) return toast(said(err).message, 5000);
+    // déjà dans un agenda : la carte dit lequel, le même bouton l'ajoute quand même
+    b.anyway = { uid: dup.uid, start: dup.start }; b.textContent = 'Ajouter quand même'; CortexPile.hold(b.parentElement);
+    const why = card.querySelector('[data-dup]') || Object.assign(document.createElement('div'), { className: 'warn' });
+    why.dataset.dup = ''; why.setAttribute('role', 'status'); why.textContent = err.message; card.querySelector('.row').before(why);
+  }
 });
 // ---------- conversations kept on the PC (lib/chats.js): the last one back when the page comes back, the list ----------
 const BACK_MS = 6 * 3600e3; // a locked phone may reload the page: the conversation of the last hours comes back

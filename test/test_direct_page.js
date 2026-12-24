@@ -75,6 +75,20 @@ const iso = (n, h, m) => day(n, h, m).toISOString();
       await p.click(`${v.strip} [data-dr="undo"]`); await p.waitForFunction((s) => /Annulé : Escalade/.test(document.querySelector(s)?.innerText || ''), v.strip);
       await v.fresh(p);
 
+      // ---------- already in an agenda: the card says which one, and « Ajouter quand même » is one more click ----------
+      await ask('tu proposes quoi pour souffler ?', [act({ type: 'event', title: 'Yoga doux', start: iso(12, 18) }), 'Je te propose ça.']);
+      await p.waitForSelector(v.card); await idle(); await ask('vas-y', []); await p.waitForSelector(`${v.strip} [data-dr="undo"]`); await idle(); await v.fresh(p);
+      await ask('tu proposes quoi pour souffler ?', [act({ type: 'event', title: 'Yoga au parc', start: iso(12, 18) }), 'Je te propose ça.']);
+      await p.waitForSelector(v.card); await idle();
+      const add = p.locator(`${v.card} :is(${v.main})`).first();
+      await add.click(); await p.locator(v.card, { hasText: 'Ajouter quand même' }).waitFor();
+      await add.evaluate((b) => b.click()); // a second tap at the same place
+      assert.match(await p.locator(v.card).innerText(), /déjà dans[\s\S]*Yoga doux/, at); assert.strictEqual(await add.innerText(), 'Ajouter quand même');
+      assert.ok((await add.boundingBox()).height >= v.min, at); await shot('doublon');
+      await p.waitForFunction(() => !document.querySelector('.c-new')); assert.strictEqual(count(/Yoga au parc/), 0, at);
+      await add.click(); await p.waitForFunction((s) => !document.querySelector(s), v.card); assert.strictEqual(count(/Yoga au parc/), 1, at);
+      await v.fresh(p);
+
       // ---------- the question, touched ----------
       await ask("demain j'ai repas de noël chez X, ajoute-le à mon calendrier", [act({ type: 'event', title: 'Repas de Noël chez X', start: iso(1, 12) }), "Je te demande l'heure."]);
       await p.waitForSelector(`${v.strip} [data-dr-say]`); await idle();
