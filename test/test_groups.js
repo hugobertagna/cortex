@@ -320,6 +320,37 @@ function word() {
   eq(compute(all, { expenses: sent }).budget.alerts.map((a) => [a.kind, a.amount]), [['twice', 20000]]);
 }
 
+// un virement entre ses comptes (« Virements internes »), du montant et du jour de l'achat : ni l'achat, ni un remboursement
+function insideNoted() {
+  const solde = op('solde', 'VIREMENT VERS PORT', -1200, '2026-07-20');
+  const g = boat({ costs: [{ id: 'c1', label: 'Le bateau', total: 120000, by: 'me' }], notes: [], links: { 'b:solde': { pay: 'c1' } } });
+  const part = compute(g, { lists: [], ops: [solde], expenses: [], marks: {} }).budget.left;
+  assert(part > 0);
+  const inside = (id, desc, amount, date, o = {}) => spend(id, desc, amount, date, { category: 'Virements internes', ...o });
+  const see = (expenses, more = {}, marks = {}) => compute({ ...g, ...more }, { lists: [], ops: [solde], expenses, marks });
+  const own = inside('V', 'Virement de mon livret', 1200, '2026-07-20');
+  const open = (v, why) => eq([v.holds, v.asks.filter((q) => q.kind === 'spent'), v.budget.counted, v.budget.left, v.budget.todo.map((t) => [t.key, t.part]), v.budget.alerts], [false, [], 0, part, [['b:solde', part]], []], why);
+  open(see([own]), 'jamais proposé');
+  open(see([own], { spent: { V: 'b:solde' } }), '« Oui » répondu par erreur avant : sans effet');
+  open(see([inside('V', 'Virement', 1200, '2026-07-20', { sharedWith: g.name })]), 'pas compté par son « partagée avec »');
+  // la vraie dépense, à côté, est toujours demandée
+  eq(see([own, spend('E', 'Bateau', 1200, '2026-07-21')]).asks.filter((q) => q.kind === 'spent').map((q) => q.id), ['spent:E:b:solde']);
+  // le paiement rangé lui-même en virement interne : pas une dépense comptée, et pas à ajouter une seconde fois
+  const v = see([own], {}, { solde: { status: 'sent', id: 'V' } });
+  eq([v.budget.counted, v.budget.todo], [0, []]);
+  // du montant d'un remboursement, au nom de la personne : pas un remboursement noté
+  const name = g.people.find((p) => p.id !== 'me').name;
+  const back = op('r', 'VIREMENT DE ' + name.toUpperCase(), 200, '2026-07-25');
+  const paid = { ...g, links: { ...g.links, 'b:r': { back: g.people.find((p) => p.id !== 'me').id } } };
+  const mine = spend('E', 'Bateau', 1200, '2026-07-20', { myShare: part / 100 });
+  const b = compute(paid, { lists: [], ops: [solde, back], expenses: [mine, inside('W', 'Virement ' + name, 200, '2026-07-25')], marks: { solde: { status: 'sent', id: 'E' }, r: { status: 'sent', id: 'W' } } }).budget;
+  eq([b.counted, b.left, b.alerts], [part, 0, []]);
+  // avant la plus vieille opération lue, il ne prouve pas une ligne de Tricount
+  const lists = [{ id: 'T1', title: 'Port', me: 'moi', members: [{ uuid: 'moi', name: 'Moi' }, { uuid: 'ana', name: 'Ana' }], entries: [{ key: 'T1:z', kind: 'refund', active: true, coherent: true, currency: 'EUR', payer: 'moi', amount: 45, date: '2026-05-02', desc: 'Remboursement', shares: { ana: 45 } }] }];
+  const t = tie({ lists, ops: [solde], expenses: [inside('X', 'Virement Ana', 45, '2026-05-02')] });
+  eq([t.links.length, t.asks.length], [0, 0]);
+}
+
 function transfers() {
   const T = (entries, names = NAMES) => list('T1', 'Coloc', entries, names);
   const got = (uuid, date, amount, u = 'u0') => ({ uuid, date, desc: 'Remb', kind: 'refund', coherent: false, amount, payer: u, shares: { moi: amount } });
@@ -659,6 +690,17 @@ async function sameOne() {
     eq(app.db.expenses.length, 1);
     await G.remove(g.id);
   }
+  // un virement interne du même montant dans l'appli : ni « la même », ni un obstacle à l'ajout de la part
+  app.db.categories.push({ id: 'vi', name: 'Virements internes', icon: '', color: '#888', budget: null });
+  app.db.expenses = [spend('livret', 'Virement de mon livret', 600, '2026-12-10', { category: 'Virements internes' })];
+  await spending._remote(true);
+  let g = await G.create({ name: 'Pédalo', people: ['Ana', 'Bilal'], total: '600' });
+  g = await G.link(g.id, { ref: 'solde', cost: g.costs[0].id });
+  eq([g.asks.length > 0, g.budget.todo.map((t) => t.part), g.categories.some((c) => c.name === 'Virements internes')], [false, [20000], false]);
+  const { key } = g.budget.todo[0];
+  await assert.rejects(G.same(g.id, key, 'livret'), /virement entre tes comptes/);
+  eq((await G.send(g.id, { key, part: 20000, category: 'Loisirs' })).group.budget.counted, 20000);
+  eq(app.db.expenses.map((e) => [e.id === 'livret', e.amount, e.myShare]), [[true, 600, null], [false, 600, 200]]);
   app.server.close();
 }
 
@@ -820,7 +862,7 @@ async function buying() {
 (async () => {
   onePurchase(); aims();
   await buying();
-  shares(); deposit(); tricounts(); sameCost(); refunds(); budget(); refundsNoted(); hints(); word(); transfers(); ideas();
+  shares(); deposit(); tricounts(); sameCost(); refunds(); budget(); refundsNoted(); insideNoted(); hints(); word(); transfers(); ideas();
   assert.strictEqual(sendId({ id: 'g' }, 'n').length, 44);
   await kept();
   await cards();
