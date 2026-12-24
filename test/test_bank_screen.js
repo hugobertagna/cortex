@@ -16,6 +16,7 @@ assert.strictEqual(View.html({ installed: false, state: 'absent' }), '');
 assert.strictEqual(View.html(null), '');
 const evil = View.html({ installed: true, state: 'ok', until: Date.now() + 9e9, lastRead: 1, count: 1, readsLeft: 1, redirect: '"><img src=x>', error: { message: '<img src=x onerror=alert(1)>', code: 'x', at: 1 } });
 assert.ok(!evil.includes('<img'), 'échappé');
+assert.match(evil, /Cortex lit tout seul matin, midi et soir\./);
 for (const state of ['new', 'locked', 'unlinked', 'ok', 'renew', 'expired', 'down', 'inconnu']) assert.ok(View.html({ installed: true, state }).length > 20, state);
 
 const base = fs.mkdtempSync(path.join(scratch, 'bank-screen-'));

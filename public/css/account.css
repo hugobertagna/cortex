@@ -47,6 +47,10 @@
 .ac-else { display: flex; align-items: center; gap: 8px; width: calc(100% - 16px); min-height: 44px; margin: 0 8px 6px; padding: 8px 10px; border: 0; border-radius: var(--r-ctl); background: var(--st-well); color: var(--fg); font: inherit; font-size: 13.5px; text-align: left; cursor: pointer; } .ac-else:hover { background: var(--sel); } .ac-else .i { flex: none; width: 16px; height: 16px; color: var(--fg2); }
 .ac .sorts-scroll .c-void { padding-top: 12vh; } .ac .sorts-scroll .c-void .c-b { grid-area: auto; } .ac .sorts-scroll .c-void > .i { width: 30px; height: 30px; color: var(--accent); }
 
+/* en cours à la banque : à lire, rien à toucher */
+.ac-soon { content-visibility: visible; margin: 0 8px 10px; padding: 0 0 4px; border-radius: var(--r-card); background: var(--st-well); } .ac-soon p { margin: 0; padding: 0 10px 4px; font-size: 13px; line-height: 18px; color: var(--fg2); }
+.ac-soon .ac-ln { cursor: default; } .ac-soon .ac-row:hover { background: none; } .ac-soon .ac-dot { background: var(--st-tile); color: var(--fg2); } .ac-soon .ac-dot .i { width: 18px; height: 18px; }
+
 /* les filtres et la dernière lecture, au-dessus des lignes */
 .ac-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 0 14px 8px 18px; } .ac-bar:not(:has(select, button)) { display: none; }
 .ac-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; } .ac-filters[hidden] { display: none; }

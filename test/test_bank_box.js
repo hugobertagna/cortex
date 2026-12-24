@@ -50,6 +50,38 @@ async function setup({ mails = [], ops = [], shops = [], expenses = [], events =
 }
 const refused = (status, re) => (e) => { assert.strictEqual(e.status, status, e.message); if (re) assert.match(e.message, re); return true; };
 
+// en cours : montrée, jamais envoyée, jamais comptée ; ce que la banque disait il y a trois jours n'est plus « en cours »
+async function waits() {
+  const t = await setup({ ops: [op('BAR DU COIN', 7.5, ymd(2))] });
+  t.bank.lastRead = t.clock.t - 3600e3;
+  const before = await t.box.list();
+  assert.deepStrictEqual(before.waiting, []);
+  t.bank.waits = [{ label: 'ACHAT CB EN COURS', amount: -4.2, on: null }, { label: 'ACHAT CB LUNOR 24.12.26 CARTE NUMERO 000', amount: -18, on: ymd(0) }, { label: 'VIREMENT DE M. ARNO VESTRI PIZZAS', amount: 14, on: ymd(1) }];
+  const asked = t.db.asked;
+  const l = await t.box.list();
+  assert.deepStrictEqual(l.waiting, [
+    { name: 'Opération de la banque', memo: '', amount: 4.2, income: false, date: null }, { name: 'Lunor', memo: '', amount: 18, income: false, date: ymd(0) }, { name: 'Virement d\'Arno Vestri', memo: 'Pizzas', amount: 14, income: true, date: ymd(1) },
+  ]);
+  assert.deepStrictEqual({ ...l, waiting: [] }, before, 'le reste ne bouge pas : ni carte, ni ligne, ni total');
+  assert.strictEqual(t.db.asked, asked, 'rien ne part à Mes Dépenses');
+  assert.deepStrictEqual((await t.box.list({ brief: true })).waiting, [], 'la pastille n\'en parle pas');
+  // Mes Dépenses débranchée : le compte se lit quand même
+  const off = t.client.status;
+  t.client.status = () => ({ connected: false });
+  assert.strictEqual((await t.box.list()).waiting.length, 3);
+  t.client.status = off;
+  const good = t.bank.waiting;
+  t.bank.waiting = async () => { throw new Error('illisible'); };
+  assert.deepStrictEqual(await t.box.list(), before, 'illisible : le compte se montre quand même');
+  t.bank.waiting = good;
+  t.clock.t += 2 * 864e5;
+  assert.deepStrictEqual((await t.box.list()).waiting, [], 'lue il y a plus de deux jours');
+  t.bank.lastRead = t.clock.t;
+  t.bank.state = 'expired';
+  assert.deepStrictEqual((await t.box.list()).waiting, [], 'accord fini : plus rien ne la mettrait à jour');
+  t.stop();
+}
+
 async function firstTime() {
   // trois mois d'opérations, presque toutes déjà dans Mes Dépenses : une ligne, pas des centaines de cartes
   const ops = Array.from({ length: 230 }, (_, i) => op('LUNOR', 10 + i / 100, ymd(i % 90)));
@@ -756,6 +788,6 @@ async function routes() {
   const mk = new MasterKey({ dir: path.join(base, 'mk') });
   await mk.unlock('mot de passe des essais');
   secrets.useMasterKey(mk); // sans PowerShell à chaque écriture
-  for (const f of [firstTime, linkMany, twins, mailOfRow, mailAndDates, names, before, received, refundsNoted, account, inside, many, sending, lateAnswer, troubles, batch, batchReasons, routes]) { try { await f(); } catch (e) { e.message = f.name + ' : ' + e.message; throw e; } }
+  for (const f of [waits, firstTime, linkMany, twins, mailOfRow, mailAndDates, names, before, received, refundsNoted, account, inside, many, sending, lateAnswer, troubles, batch, batchReasons, routes]) { try { await f(); } catch (e) { e.message = f.name + ' : ' + e.message; throw e; } }
   console.log('cartes de la banque OK');
 })().catch((e) => { console.error(e); process.exitCode = 1; }).finally(() => setTimeout(() => process.exit(), 1500).unref());

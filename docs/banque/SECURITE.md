@@ -1,6 +1,6 @@
 # La banque dans Cortex : ce qui est protégé, contre quoi, et ce qui ne l'est pas
 
-Cortex lit le compte courant (La Banque Postale) par [Enable Banking](https://enablebanking.com), une fois par jour, en
+Cortex lit le compte courant (La Banque Postale) par [Enable Banking](https://enablebanking.com), trois fois par jour, en
 **lecture seule**. Ce document dit où sont les secrets, qui peut les atteindre, et **ce qui reste possible**.
 
 ## Ce qu'on protège
@@ -167,9 +167,11 @@ dans `/opt/cortex-source/scripts/vm/`. `setup.sh`, `add-user.sh`, `narrator.sh` 
   conseille d'attendre 6 heures après un refus (`ASPSP_RATE_LIMIT_EXCEEDED`).
 - Rien n'est écrit pour La Banque Postale en particulier.
 
-Cortex en fait **une par jour**, et compte aussi tes clics : **4 au plus sur 24 heures**, la cinquième est refusée ici, sans
-rien envoyer. Un clic pourrait passer pour une demande de l'utilisateur, sans limite, mais il faudrait alors envoyer ton adresse
-internet et le type de ton navigateur : Cortex ne le fait pas.
+Cortex en fait **trois par jour** tout seul (vers 6 h, 13 h et 19 h), et compte aussi tes clics : **4 au plus sur 24 heures**, la
+cinquième est refusée ici, sans rien envoyer. La quatrième est gardée pour ton clic. Si tu cliques plus d'une fois, une lecture
+automatique attend ou saute. Celle qui suit un accord que tu viens de donner compte comme un clic.
+
+Un clic pourrait passer pour une demande de l'utilisateur, sans limite, mais il faudrait alors envoyer ton adresse internet et le type de ton navigateur : Cortex ne le fait pas.
 
 ## Ce qui est gardé
 
@@ -193,11 +195,20 @@ effacer un fichier n'enlève pas toujours ses traces du disque. Lue à voix haut
 jamais par ElevenLabs.
 
 90 jours lus la première fois, puis 10 jours de recouvrement à chaque lecture. Une opération s'efface du coffre 180 jours après sa
-date. « Retirer » termine l'accord chez Enable Banking et efface les opérations ; « Tout effacer » efface aussi la clé. Le coffre n'est
+date.
+
+Les opérations **en cours** (pas encore débitées) sont gardées à part, dans le même coffre : libellé masqué comme les autres, montant,
+date, sans référence. La liste est remplacée en entier à chaque lecture réussie ; annulées, refusées ou prévues, elles sont jetées. Cortex
+les montre dans « Mon compte », deux jours au plus après la dernière lecture, et c'est tout : rien n'en part à Mes Dépenses, à Tricount ni à
+Claude, rien n'est écrit sur le disque de Cortex. Elles n'ont pas de bouton : leur référence, leur nom et leur montant peuvent changer
+jusqu'au débit, et une dépense ajoutée trop tôt pourrait alors compter deux fois.
+
+« Retirer » termine l'accord chez Enable Banking et efface les opérations ; « Tout effacer » efface aussi la clé. Le coffre n'est
 **pas** dans les sauvegardes de Cortex : une VM perdue se relie de nouveau.
 
 ## Pas vérifié
 
+- Les opérations en cours : la banque en donne au moins certaines ; on ne sait pas si elle les donne toutes, ni combien de temps après l'achat.
 - L'assistant et ton argent : essayé avec le vrai Claude Code contre un faux Claude, et des données inventées. Pas avec le vrai Claude, ni
   le vrai navigateur du serveur.
 - L'adresse de retour en `ts.net` : la documentation d'Enable Banking ne dit rien des adresses qu'elle accepte.
