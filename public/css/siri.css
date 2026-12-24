@@ -1,0 +1,19 @@
+/* « Dis Siri, Cortex » (public/siri-view.js), le même écran dans Réglages du PC et la page ⋯ du téléphone : seulement les
+   variables que les deux pages ont. */
+.siri { font-size: 14px; line-height: 1.5; color: var(--fg2); overflow-wrap: anywhere; }
+.siri p { margin: 6px 0; } .siri b { color: var(--fg); } .siri small { display: block; font-size: 12.5px; color: var(--muted); font-weight: 400; }
+.siri-err { color: var(--danger); } .siri-err:empty { display: none; }
+.siri-note { margin: 10px 0; padding: 8px 14px; border-radius: var(--r-card); background: var(--st-well); }
+.siri-form { display: flex; align-items: end; flex-wrap: wrap; gap: 10px; margin: 12px 0; } .siri-form label { display: grid; gap: 4px; flex: 1 1 200px; max-width: 320px; font-size: 13px; }
+.siri-form input { width: 100%; box-sizing: border-box; min-height: 38px; padding: 8px 10px; border: 1px solid var(--line2); border-radius: var(--r-ctl); background: var(--bg); color: var(--fg); font: inherit; font-size: 14px; }
+.siri-list { list-style: none; margin: 12px 0; padding: 0; display: grid; gap: 10px; }
+.siri-dev { padding: 12px 14px; border: 1px solid var(--st-line); border-radius: var(--r-card); }
+.siri-top, .siri-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; } .siri-row { min-height: 44px; color: var(--fg); cursor: pointer; }
+.siri-top > span, .siri-row > span { min-width: 0; } .siri-row input { flex: none; }
+.siri details { border-top: 1px solid var(--st-line); } .siri-dev details { margin-top: 6px; } .siri summary { cursor: pointer; padding: 9px 0; color: var(--fg); }
+.siri-steps { margin: 8px 0; padding-left: 24px; } .siri-steps li { margin: 12px 0; } .siri-steps li::marker { color: var(--muted); }
+.siri code { padding: 1px 5px; border-radius: 5px; background: var(--st-well); color: var(--fg); font: 12.5px/1.5 var(--mono); }
+.siri-copy { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 8px 0; } .siri-copy code { flex: 1 1 220px; min-width: 0; padding: 8px 10px; }
+/* le téléphone : pour le doigt ; 16px, sinon l'iPhone agrandit la page au toucher d'un champ */
+.siri-phone { padding: 4px 16px 24px; font-size: 15px; } .siri-phone > h2 { display: none; /* la page a déjà son titre */ }
+.siri-phone :is(.c-b, .siri-form input) { min-height: 46px; } .siri-phone .siri-form input { font-size: 16px; } .siri-phone summary { padding: 13px 0; }

@@ -49,6 +49,7 @@ const tasksLib = require('./lib/tasks');
 const remindersLib = require('./lib/reminders');
 const { Remote, sessionCookie, clientKey, SESSION_DAYS } = require('./lib/remote');
 const { tokenPath } = require('./lib/routes/relay');
+const { ASK: SIRI_ASK } = require('./lib/routes/siri');
 const { MasterKey } = require('./lib/master-key');
 const passkeys = require('./lib/passkeys');
 const { OneDriveSync } = require('./lib/onedrive-sync');
@@ -390,6 +391,15 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     tell: (chatId) => broadcast({ type: 'actions', chatId, actions: actions.list(chatId), ...direct.view(chatId) }) });
   const directView = direct.view.bind(direct);
   direct.view = (chatId) => spendSay.with(chatId, directView(chatId));
+  const assents = new (require('./lib/assent-run').Assent)({ actions, direct }); // « je valide », said or typed
+  // Siri on an iPhone (lib/siri.js): the voice of a locked phone says the user's money only if he allowed it for that iPhone
+  const { Siri, MONEY_SHUT } = require('./lib/siri');
+  const siri = new Siri({ dir: dataDir(VAULT_DIR), direct, actions, assents,
+    // read in it before a restart too: the kept exchange says it, encrypted or not (lib/chats.js)
+    moneyTouched: (chat) => moneyAnswer.touched(chat) || Boolean(chats.get(chat)?.turns?.some((t) => t.money)),
+    hold: (chat, text) => { const h = actions.hold(chat, text); if (h) broadcast({ type: 'actions', chatId: chat, actions: actions.list(chat), ...direct.view(chat) }); return h; } });
+  const readMoney = moneyAnswer.read.bind(moneyAnswer);
+  moneyAnswer.read = async (chat, a) => (siri.shutsMoney(chat) ? { off: true, say: MONEY_SHUT } : readMoney(chat, a));
   // tasks added by the assistant: a brake, so that a runaway (or tricked) one cannot flood the list
   const tasksAdded = [];
   const tasksBrake = (now = Date.now(), max = 40) => {
@@ -398,7 +408,6 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   };
   // what the assistant may do with tasks (mcp.js through the routes, lib/ai.js directly): add one, tick one. Never in the interview.
   // the cards not validated yet, for lib/ai.js (mcp.js goes through /api/actions/waiting)
-  const assents = new (require('./lib/assent-run').Assent)({ actions, direct }); // « je valide », said or typed
   vault.assistantCards = (days) => require('./lib/assist').waiting({ actions, mails: mailActions, ...days });
   vault.assistantTasks = {
     add(t, chat) {
@@ -809,7 +818,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     VAULT_DIR, REMOTE_ON, vault, previews, clients, broadcast, semantic, giveWay, profile,
     profileChanged, sorter, autoSort, accounts, mailActions, deducer, deduceChanged, runDeduce, learner, learnChanged, interviews, chats, remShown, sensor,
     checkProfile: () => checkProfile(profile, (o) => aiClaude.complete(o)), expenses, spending, spendUndo, money, spendBatch, spendLots, mesDepenses, tricount, tricountCards, tricountWrite, tricountAuto, autoTick, bank, bankBox, bankDoor, groups, subscriptions, moneyAnswer,
-    chatGen, chatRuns, actions, direct, spendSay, assents, eventBusy, eventUndo, once, actionsLog, remoteAuth, masterKey, onedrive, odMount, backup, push, relay, invite, odFile, odRead, listMounts, addMount, freshAgenda,
+    chatGen, chatRuns, actions, direct, spendSay, assents, eventBusy, eventUndo, once, actionsLog, remoteAuth, masterKey, onedrive, odMount, backup, push, relay, siri, invite, odFile, odRead, listMounts, addMount, freshAgenda,
     removeMount, machineName, send, readBody, serveVaultFile, allowedFile, resolveFile, localDate,
     today, fillTemplate, dailyBody, noteSummary, ooStatus, cloudOnly, fileCloudOnly, CLOUD_FILE, ASSET_EXT, ocrQueue, selfUpdate,
   };
@@ -932,7 +941,23 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
         if (!relayPc) { relay.wrong(from); return send(res, 401, { error: 'Jeton de relais refusé : réactive les copies sur ce PC.' }); }
         req.cortexRelay = relayPc;
       }
-      const open = p === '/login.html' || p === '/login.js' || p === '/sw.js' || invitePath || Boolean(relayPc);
+      // la clé d'un iPhone pour Siri (lib/siri.js) : elle n'ouvre que cette route, et cette route ne s'ouvre que par elle
+      // (jamais par une session), à l'adresse Tailscale seulement, jamais depuis Internet (Funnel). « say » : le
+      // raccourci dit aussi un refus
+      let siriPhone = null;
+      if (p === SIRI_ASK) {
+        const no = (status, error, say) => send(res, status, { error, say, more: 'fin' });
+        const from = clientKey(req);
+        const host = String(req.headers.host || '').toLowerCase().split(':')[0];
+        if (!host.endsWith('.ts.net') || req.headers['tailscale-funnel-request']) return no(403, "Siri ne passe que par l'adresse Tailscale de Cortex.", "Je ne réponds que par l'adresse Tailscale de Cortex.");
+        if (siri.braked(from)) return no(429, "Trop d'essais ratés : réessaie dans dix minutes.", "Trop d'essais ratés. Réessaie dans dix minutes.");
+        const key = /^Bearer ([A-Za-z0-9_-]+)$/.exec(String(req.headers.authorization || ''));
+        siriPhone = key && siri.verify(key[1]);
+        if (!siriPhone) { siri.wrong(from); return no(401, 'Clé de Siri refusée.', 'Cortex ne reconnaît pas ce raccourci. Refais une clé dans Cortex, Réglages, Siri.'); }
+        if (restarted) return no(401, 'Cortex a redémarré : reconnecte-toi.', 'Cortex a redémarré. Ouvre-le et tape ton mot de passe.');
+        req.cortexSiri = siriPhone;
+      }
+      const open = p === '/login.html' || p === '/login.js' || p === '/sw.js' || invitePath || Boolean(relayPc) || Boolean(siriPhone);
       const known = open ? null : remoteAuth.session(sessionCookie(req));
       const sid = restarted ? null : known;
       if (!open && !sid) {
@@ -952,7 +977,8 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     try {
       if (url.pathname.startsWith('/api/')) {
         // Anti-CSRF: mutations need a custom header, which a cross-site page cannot send without a CORS preflight we never approve.
-        if (req.method !== 'GET' && req.headers['x-cortex'] !== '1') return send(res, 403, { error: 'Missing X-Cortex header' });
+        // (a request that carries the key of an iPhone was not made by a page: a browser never adds it by itself)
+        if (req.method !== 'GET' && req.headers['x-cortex'] !== '1' && !req.cortexSiri) return send(res, 403, { error: 'Missing X-Cortex header' });
         return await api(req, res, url);
       }
       // three.js ES modules for the 3D brain (only its build/ and examples/jsm/ folders)

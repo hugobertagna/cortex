@@ -6,8 +6,8 @@ const path = require('path');
 const { agendas } = require('./agendas');
 const { model } = require('./model');
 const day = (n, h = 0, m = 0) => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n, h, m); };
-// smtp: the port of a fake SMTP (./smtp.js), else no mail can leave; mails(user): more mails in the box
-async function start(repo, scratch, { smtp = 9, mails: more = () => [] } = {}) {
+// smtp: the port of a fake SMTP (./smtp.js), else no mail can leave; mails(user): more mails in the box; server: more for startServer
+async function start(repo, scratch, { smtp = 9, mails: more = () => [], server = {} } = {}) {
   require(repo + '/lib/night').LIMITS.until = 0; // « demain » is the calendar's, whatever the hour the tests run at (test_night has its own)
   const { dataDir } = require(repo + '/lib/items');
   const F = await agendas(); F.env();
@@ -28,7 +28,7 @@ async function start(repo, scratch, { smtp = 9, mails: more = () => [] } = {}) {
   fs.writeFileSync(path.join(dir, 'mail', 'gm.jsonl'), mails.map((r) => JSON.stringify(r)).join('\n') + '\n');
   fs.writeFileSync(path.join(dir, 'mail', 'gm.state.json'), JSON.stringify({ box: 'x', uidValidity: '1', complete: 1 }));
   require(repo + '/lib/ai-claude').status = async () => ({ loggedIn: false });
-  const srv = await require(repo + '/server').startServer({ vaultDir: root, port: 0, log: () => {} });
+  const srv = await require(repo + '/server').startServer({ vaultDir: root, port: 0, log: () => {}, ...server });
   srv.accounts.deps.mail = { ...srv.accounts.deps.mail, syncMail: async () => {} };
   await srv.accounts.sync('ic'); await srv.accounts.sync('go');
   return { F, M, srv, root, dir, far, close: async () => { await srv.close(); await F.close(); await M.close(); } };
