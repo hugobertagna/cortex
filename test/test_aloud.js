@@ -68,7 +68,7 @@ function heard() {
   // rien d'écrit : jamais une phrase qui laisse croire le contraire
   const LIES = ['C\'est ajouté, demain à 12 h.', 'C\'est fait !', 'J\'ai bien envoyé le mail à Paul.', 'Je l\'ai supprimé.', 'Voilà, c\'est noté.', 'Ton rendez-vous est bien déplacé.', 'Le repas est ajouté à ton agenda.', 'Je t\'ai mis le dentiste à 10 h.'];
   for (const t of LIES) {
-    assert.strictEqual(say(t), 'Je n\'ai rien écrit.', t);
+    assert.strictEqual(say(t), 'Je n\'ai rien fait.', t);
     assert.strictEqual(play([t, own(CARD), done], { cards }).said, CARD, t);
     assert.strictEqual(play([own('Pas ajouté : réseau.'), t, done]).said, 'Pas ajouté : réseau.', t);
   }
@@ -137,7 +137,7 @@ async function route() {
     assert.match(r.said, /^C'est noté, \S+ midi\.$/); assert.strictEqual(count1(/Morel/), 1);
     // le modèle dit que c'est fait, rien ne l'est
     r = await ask('caloud05', 'et demain, tu proposes quoi ?', ['C\'est ajouté à ton agenda.']);
-    assert.strictEqual(r.said, 'Je n\'ai rien écrit.');
+    assert.strictEqual(r.said, 'Je n\'ai rien fait.');
     // une suppression : la carte dit quoi et quand ; validée, dite entière
     while (srv.accounts.running.has('ic')) await new Promise((x) => { setTimeout(x, 20); });
     await srv.accounts.sync('ic');
