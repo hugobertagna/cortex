@@ -287,6 +287,7 @@ async function send(text, { retry = false, voice = null, said: own = false } = {
     steps.innerHTML = didHtml(did);
     body.insertAdjacentHTML('afterend', extraHtml(chatId, answer && !body.querySelector('.error, .stopped') ? window.CortexAnswer.parse(answer) : null, shots));
     bot.removeAttribute('aria-busy');
+    if (state.chatId === chatId) direct.check(); // cut off: what was written is said there
     sendState();
     stick(low);
     if (state.chatId === chatId) remember(); // kept on the PC (lib/chats.js): back when the phone wakes up
@@ -396,6 +397,7 @@ registerKept('cards', {
 const directBox = Object.assign(document.createElement('div'), { id: 'direct', className: 'big', hidden: true });
 const direct = window.CortexDirect.mount(directBox, {
   post, say: (e) => said(e).message, open: (id) => openNoteView(id),
+  answer: () => (state.busy ? null : [...log.querySelectorAll('.bot .body')].pop()?.textContent ?? null),
   async send(text) { const chat = state.chatId; while (state.busy) await new Promise((r) => setTimeout(r, 60)); if (state.chatId === chat) send(text, { said: true }); },
 });
 function drawDirect(v) { direct.set(v); if (!directBox.hidden) { placeDirect(); stick(true); } }

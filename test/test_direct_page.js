@@ -16,7 +16,7 @@ const iso = (n, h, m) => day(n, h, m).toISOString();
   let pw; let chrome;
   try { pw = require('./browser'); chrome = await pw.chromium.launch(); } catch (e) { if (must) throw e; console.log('direct page: OK (sauté : ' + e.message.split('\n')[0] + ')'); return; }
   const { F, M, srv, close } = await start(repo, scratch);
-  require(repo + '/lib/direct-run').LIMITS.read = 0; // the agenda is emptied between two schemes: always read again
+  Object.assign(require(repo + '/lib/direct-run').LIMITS, { read: 0, hour: 200 }); // the agenda is emptied between two schemes: always read again
   const act = (input) => [{ name: 'prepare_action', input }];
   const count = (re) => [...F.ics.values()].filter((r) => re.test(r.data)).length;
   const errors = []; let page = null;
@@ -63,6 +63,7 @@ const iso = (n, h, m) => day(n, h, m).toISOString();
       assert.strictEqual((await p.locator(v.me).last().innerText()).trim(), 'Midi');
       assert.match(await last(), /^Ajouté : Repas de Noël chez X, .* à 12 h, iCloud/);
       assert.deepStrictEqual(await buttons(), ['Annuler', 'Modifier'], at); assert.strictEqual(count(/Repas/), 1);
+      assert.strictEqual(await p.locator(`${v.strip} .dr-line`).count(), 0, 'dite une fois, dans la réponse');
       await fits('fait'); await shot('fait');
 
       // ---------- « Modifier » ----------
@@ -83,6 +84,21 @@ const iso = (n, h, m) => day(n, h, m).toISOString();
       await p.click(`${v.strip} [data-dr="undo"]`);
       await p.waitForFunction((s) => /Annulé : Repas de Noël/.test(document.querySelector(s)?.innerText || ''), v.strip);
       assert.deepStrictEqual([await buttons(), count(/Repas/)], [[], 0], at);
+
+      // ---------- the answer cut off after it was written: what was added is said above « Annuler » ----------
+      await p.route('**/api/ai/chat', async (route) => { await route.fetch(); await route.abort(); });
+      await ask('ajoute kiosque demain à 9h à mon agenda', [act({ type: 'event', title: 'Kiosque', start: iso(1, 9) }), 'Ok.']);
+      await p.waitForSelector(`${v.strip} [data-dr="undo"]`); await idle();
+      assert.ok(!/Ajouté/.test(await last()), `${at} : la réponse est coupée`);
+      assert.match(await p.locator(`${v.strip} .dr-line`).innerText(), /^Ajouté : Kiosque, .* à 9 h, iCloud$/, at);
+      await fits('coupée'); await shot('coupee');
+      await p.unroute('**/api/ai/chat');
+
+      // ---------- a double click on « Envoyer »: sent once, not stopped by its own second click ----------
+      await v.fresh(p);
+      M.script(['Bonjour à toi.']); await p.fill(v.box, 'bonjour');
+      await p.dblclick(name === 'pc' ? '#aiSend' : '#send'); await idle();
+      assert.match(await last(), /Bonjour à toi/, `${at} : double clic`);
 
       // ---------- a remark on the date: other days to touch ----------
       const ymd = (n) => { const d = day(n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };

@@ -5,6 +5,11 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 
 ## [Non publié]
 
+- **Une question ou un refus n'ajoute plus de tâche.** « C'est quoi ce virement urgent ? » ou « n'ajoute surtout pas le virement urgent » laissaient l'assistant écrire la tâche. Il faut maintenant que ta phrase en demande une, ou en dise une (« poster la lettre vendredi »). Et si la date n'est pas la tienne : une carte, pas une mauvaise date.
+- **Plusieurs jours d'un coup.** « Ajoute ski du 26 au 30 décembre » écrit les cinq jours entiers, sans te demander l'heure ; avant, seul le 26 restait. « Modifier » garde le nombre de jours.
+- **« Ajoute un repas le 25 » pose la question.** Tu touches l'heure, même sans dire « agenda » ; avant, une carte arrivait avec une heure inventée.
+- **Double clic sur « Envoyer » (PC).** Le second clic n'arrête plus la réponse.
+- **Réponse coupée après un ajout.** Ce qui a été ajouté est écrit au-dessus de « Annuler » et « Modifier ».
 - **Une dépense ajoutée se reprend tout de suite.** Après « Ajouter », un bandeau dit « Ajoutée » avec « Annuler » : la dépense est retirée de Mes Dépenses et la ligne attend de nouveau. Seulement celle que Cortex vient d'ajouter, pendant dix minutes, et jamais si tu l'as changée depuis.
 - **Mon compte : tu reviens à ta ligne.** Une carte ouverte depuis une opération te ramène à cette opération, pas à une autre question.
 - **Des nombres qui disent la même chose partout.** Un seul « N à ajouter ». « 2 autres » n'ouvre que ces deux-là. Le budget d'une carte dit « avec celle-ci ». Sur iPhone aussi, « Dépensé en décembre » dit quand des paiements n'y sont pas encore comptés.

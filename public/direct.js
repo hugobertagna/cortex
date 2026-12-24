@@ -18,22 +18,28 @@
   // several things done by one answer: each says which one it is
   // a remark on its date: the other days, to touch (« Garder vendredi 25 », « Lundi 28 »)
   const daysHtml = (e) => (e.days ? `<div class="dr-ask" role="group" aria-label="Quel jour pour ${esc(e.title)} ?">${e.days.map((d) => `<button type="button" class="c-b" data-dr="day" data-day="${esc(d.day)}">${esc(d.label)}</button>`).join('')}</div>` : '');
-  const rowHtml = (e, many) => `<div class="dr-row" data-dr-id="${esc(e.id)}">${many || e.edited ? `<p class="dr-line">${esc(e.line)}</p>` : ''}${e.before ? `<p class="dr-was">Avant : ${esc(e.before)}</p>` : ''}${daysHtml(e)}
+  const rowHtml = (e, line) => `<div class="dr-row" data-dr-id="${esc(e.id)}">${line || e.edited ? `<p class="dr-line">${esc(e.line)}</p>` : ''}${e.before ? `<p class="dr-was">Avant : ${esc(e.before)}</p>` : ''}${daysHtml(e)}
     <div class="dr-acts"><button type="button" class="c-b" data-dr="undo" aria-label="Annuler : ${esc(e.title)}">Annuler</button>${e.edit ? `<button type="button" class="c-b" data-dr="edit" aria-expanded="false" aria-label="Modifier : ${esc(e.title)}">Modifier</button>` : e.note ? `<button type="button" class="c-b" data-dr="open" aria-label="Ouvrir : ${esc(e.title)}">Ouvrir</button>` : ''}</div></div>`;
 
-  /** h: { post(path, body), say(error) -> text, send(text): the user's own answer, open(note id), changed() } */
+  /**
+   * h: { post(path, body), say(error) -> text, send(text): the user's own answer, open(note id), changed(),
+   * answer(): the text of the last answer on screen, null while it is being written }
+   */
   function mount(box, h) {
     box.classList.add('dr');
     box.innerHTML = '<div data-dr-ask></div><div data-dr-done></div><div class="dr-say" role="status"></div>';
     const [ask, done, say] = box.children;
     let now = { done: [], ask: null };
     let shown = '';
+    // an answer cut off did not say what was done: it is said here
+    const bare = (s) => String(s).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+    const unsaid = (e) => { const a = h.answer?.(); return typeof a === 'string' && !bare(a).includes(bare(e.line)); };
     const draw = () => {
       const a = askHtml(now.ask);
       if (ask.dataset.id !== (now.ask?.id || '')) { ask.dataset.id = now.ask?.id || ''; ask.innerHTML = a; }
-      const key = JSON.stringify(now.done.map((e) => [e.id, e.line, e.edited, e.days]));
+      const key = JSON.stringify(now.done.map((e) => [e.id, e.line, e.edited, e.days, unsaid(e)]));
       // a form being filled in stays as it is: only what is done elsewhere redraws
-      if (key !== shown && !(done.querySelector('form') && now.done.some((e) => e.id === done.querySelector('form').closest('[data-dr-id]').dataset.drId && !e.changed))) { shown = key; done.innerHTML = now.done.map((e) => rowHtml(e, now.done.length > 1)).join(''); }
+      if (key !== shown && !(done.querySelector('form') && now.done.some((e) => e.id === done.querySelector('form').closest('[data-dr-id]').dataset.drId && !e.changed))) { shown = key; done.innerHTML = now.done.map((e) => rowHtml(e, now.done.length > 1 || unsaid(e))).join(''); }
       box.hidden = !now.ask && !now.done.length && !say.textContent;
     };
     const tell = (text) => { say.textContent = text; box.hidden = !text && !now.ask && !now.done.length; };
@@ -95,6 +101,8 @@
     return {
       /** v: { done, ask } as /api/actions and its events give them; nothing in v: not said, so nothing changes. */
       set(v) { if (!v || !('done' in v)) return; now = { done: v.done || [], ask: v.ask || null }; draw(); },
+      /** The answer is over, whole or cut off. */
+      check() { draw(); },
       /** Another question, another conversation: what was done stays done, its buttons go. */
       clear() { now = { done: [], ask: null }; shown = ''; done.replaceChildren(); tell(''); draw(); },
     };
