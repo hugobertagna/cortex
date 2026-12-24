@@ -147,7 +147,14 @@ async function route() {
     r = await ask('caloud06', 'Je valide', []);
     assert.match(r.said, /^Supprimé : Goûter chez les Morel, .*12 h/);
     // « envoie-le » : à qui il part et son objet, dits par Cortex, même si le modèle se trompe ou n'en dit rien
-    r = await ask('caloud07', 'Envoie un mail à paul@exemple.fr pour lui dire que je viens samedi, envoie-le', [[{ name: 'prepare_action', input: { type: 'mail', to: 'paul@exemple.fr', subject: 'Samedi', body: 'Je viens samedi.' } }], 'C\'est envoyé.']);
+    const ai = require(repo + '/lib/ai'); const real = ai.ask;
+    ai.ask = async ({ chatId, emit }) => {
+      const p = await fetch(srv.url + '/api/actions/propose', { method: 'POST', headers: { 'X-Cortex': '1', 'Content-Type': 'application/json', 'X-Cortex-Chat': chatId }, body: JSON.stringify({ type: 'mail', to: 'paul@exemple.fr', subject: 'Samedi', body: 'Je viens samedi.' }) });
+      assert.strictEqual(p.status, 200);
+      emit({ type: 'text', delta: 'C\'est envoyé.' }); emit({ type: 'done' });
+    };
+    r = await ask('caloud07', 'Envoie un mail à paul@exemple.fr pour dire que je viens samedi', []);
+    ai.ask = real;
     assert.ok(r.evs.length && (await (await fetch(`${srv.url}/api/actions?chat=caloud07`)).json()).actions[0].autoAt, 'le compte à rebours');
     assert.strictEqual(r.said, 'Le mail « Samedi » part à paul@exemple.fr. Dis « attends » pour l\'arrêter.');
     // une question de Cortex : entière, une fois
