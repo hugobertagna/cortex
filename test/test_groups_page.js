@@ -143,6 +143,7 @@ const ops = () => [
     reread.length = 0;
     app.db.expenses = [];
     await press('Groupes');
+    await $('.gp-list').waitFor(); // la liste n'est pas encore dessinée juste après le clic
     assert.match(await text(), /1 groupe/);
 
     // ---- nouveau groupe : une question à la fois
@@ -343,6 +344,7 @@ const ops = () => [
     await press('Voir le détail', 'summary');
     await fits('réglé, détail');
     await press('Groupes');
+    await $('.gp-list').waitFor(); // la liste n'est pas encore dessinée juste après le clic
     assert.match(await text(), /Réglés ou rangés \(1\)/);
     assert(!(await $('.gp-row').filter({ hasText: 'Voilier' }).isVisible()), 'replié');
     await shot('13-liste-reglee');
@@ -426,6 +428,7 @@ const ops = () => [
     await press('Annuler');
     assert.match(await text(), /Voilier en Bretagne\s/);
     await press('Groupes');
+    await $('.gp-list').waitFor(); // la liste n'est pas encore dessinée juste après le clic
     assert.match(await text(), /2 groupes/);
     await shot('0-liste');
     await fits('liste');
