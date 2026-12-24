@@ -157,7 +157,7 @@
       ${bank && !like.length ? Bank.partHtml(card) : ''}
       ${bank && !card.income && data.tricount ? root.CortexTricountAdd.spot(data.tricount, 'bank:' + card.key, !like.length && !same?.main && !(card.hint?.kind === 'tricount' && card.hint.sure)) : ''}
       ${card.image && data.canPhoto ? `<label class="sp-check"><input class="c-ck" type="checkbox" name="photo" checked> Joindre la photo du reçu (${esc(card.image.name)})</label>` : ''}
-      <div class="sp-bud">${card.income || like.length ? '' : meterHtml(data, { category: f.category, date: card.date, amount: card.amount, mine: part ? part.part : f.shared ? card.myShare : null })}</div>
+      <div class="sp-bud"${same?.act === 'inside' ? ' hidden' : '' /* ni revenu ni dépense */}>${card.income || like.length ? '' : meterHtml(data, { category: f.category, date: card.date, amount: card.amount, mine: part ? part.part : f.shared ? card.myShare : null })}</div>
       <details class="sp-more"><summary>Détails</summary><div class="sp-morein">
         ${bank ? Bank.restHtml(card) : ''}
         ${like.length || same?.main ? cat : ''}
@@ -397,7 +397,20 @@
       if (e.status === 404 || e.status === 409) h.reload?.();
       return null;
     };
+    // une carte en échec n'attend plus de réponse : ce que les listes relues en disent, ou null si elles ne disent rien
+    let tried = '';
+    function went(it) {
+      const d = dataOf(it);
+      if (d.error || items(src).some((x) => x.key === it.key)) return null; // pas lue, ou seulement hors du filtre
+      if (it.change) return `${it.name} : ${it.change.whole ? 'elle n\'attend plus de réponse' : 'vue'}`;
+      const { key, income } = it.card;
+      const of = fromOf(it);
+      const state = of === 'bank' ? d.rows?.find((r) => r.ref === key)?.state : !d.cards ? null : d.ignored?.some((x) => x.key === key) ? 'ignored' : of === 'mail' && src.bank ? 'away' : 'there';
+      const text = { there: tried === 'same' ? 'déjà dans Mes Dépenses' : income ? 'notée' : 'ajoutée', ignored: 'ignorée', away: 'elle n\'attend plus de réponse' }[state];
+      return text ? `${it.name} : ${text}` : null;
+    }
     async function main(it, { el, button }) {
+      tried = 'main';
       if (it.change?.whole) {
         try { await tell(() => h.post('/api/tricount/share', { key: it.change.key, rev: it.change.whole.rev })); } catch (e) { h.reload?.(); throw e; }
         return done(it, `ta part est maintenant de ${euro(it.change.whole.share)}`, 'Corrigée');
@@ -471,9 +484,12 @@
       await said.settle(form);
       const { category } = form.elements;
       const was = category.value;
+      const ask = form.dataset.hintAsk;
+      const back = () => { category.value = was; if (!ask) delete form.dataset.hintAsk; };
       category.value = it.card.inside;
+      form.dataset.hintAsk = '1'; // ni un remboursement, ni pour un groupe
       form.received = null;
-      return main(it, ctx).then((r) => { if (!r) category.value = was; return r; }, (e) => { category.value = was; throw e; });
+      return main(it, ctx).then((r) => { if (!r) back(); return r; }, (e) => { back(); throw e; });
     }
     // son argent rendu : noté dans « Remboursements reçus », hors du budget ; sans cette catégorie, mis de côté
     async function refund(it, ctx) {
@@ -491,6 +507,7 @@
     }
     const whole = async (it) => { await tell(() => h.post('/api/tricount/share', { key: it.change.key, keep: true })); return done(it, 'laissée au prix entier', 'Laissée'); };
     async function same(it, { button }) {
+      tried = 'same';
       let r;
       try { r = await tell(() => h.post(base(it) + 'same', { key: it.card.key, remoteId: button.dataset.spSame })); } catch (e) { const gone = stale(e, it); if (gone) return gone; throw e; }
       const like = it.card.maybe.find((x) => String(x.id) === button.dataset.spSame);
@@ -499,7 +516,7 @@
     const said = Bank.sayer(box, h, (form) => refresh(form, dataOf(now)));
     const p = root.CortexPile.mount(box, {
       key: (it) => it.key, card: (it) => (it.change ? changeHtml(it.change) : cardHtml(it.card, dataOf(it))),
-      main, skip, acts: { same, both, inside, refund, whole }, empty: h.empty, onShow: (it) => { now = it; say(); const form = box.querySelector('.sp-card'); if (it?.card && form) { openStart(form, it.card); said.restore(form, it.card); } h.onShow?.(it); },
+      main, skip, went, acts: { same, both, inside, refund, whole }, empty: h.empty, onShow: (it) => { now = it; say(); const form = box.querySelector('.sp-card'); if (it?.card && form) { openStart(form, it.card); said.restore(form, it.card); } h.onShow?.(it); },
     });
     box.prepend(help);
     function openStart(form, card) { if (!card.noForm && (card.amount == null || card.unsure)) openField(form, 'amount', true, false); }

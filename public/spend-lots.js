@@ -196,6 +196,7 @@
         id = null;
         busy = false;
         await then(r);
+        for (const el of [...lists.map((x) => x.el), page]) root.CortexPile.hold(el); // les lignes ont bougé : un second appui ne répond pas à la suivante
       } catch (e) {
         busy = false;
         if (e.status) id = null;

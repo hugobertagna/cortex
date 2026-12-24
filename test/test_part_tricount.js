@@ -186,6 +186,48 @@ async function friend() {
   w.close();
 }
 
+// ---------- à la fois un virement entre ses comptes et un partage : une seule question, la plus sûre, sans réponse en avant ----------
+async function both() {
+  const quiet = (c, ask) => {
+    const h = html(c);
+    eq([h.match(/<h3 class="sp-q">([^<]*)</)[1], /class="c-b main"/.test(h)], [ask, false], h);
+    eq((h.replace(/<details[\s\S]*<\/details>/, '').match(/ \?<\/(h3|b)>/g) || []).length, 1, 'une seule question : ' + h);
+    return h;
+  };
+  const INSIDE = "C'est un virement entre tes comptes ?";
+  const meal = spend('E1', 'Le grand repas', 52, '2026-12-04', { myShare: 26, sharedWith: 'Ana' });
+  // la rentrée d'Ana, sa part exacte, et le même montant parti le même jour
+  let w = await world({ ops: [op('r', 'VIREMENT DE ANA DURAND', 26, '2026-12-10'), op('o', 'ACHAT CB LIBRAIRIE', -26, '2026-12-10')], expenses: [meal] });
+  let c = await w.card('r');
+  eq([c.decide, c.category, c.hint.sure, c.hint.refund.to], ['part', 'Revenus', false, 'Remboursements reçus'], 'rien de choisi d\'avance');
+  assert(/C'est un virement entre mes comptes/.test(quiet(c, "C'est le remboursement de Ana ?")), 'l\'autre réponse reste possible, dans « Détails »');
+  eq((await w.card('o')).decide === 'inside', false, 'l\'achat reste une dépense');
+  w.close();
+  // une ligne « rendu » du Tricount que deux rentrées se disputent : le virement interne d'abord
+  w = await world({ ops: [op('r', 'VIREMENT RECU', 33, '2026-12-10'), op('s', 'VIREMENT RECU BIS', 33, '2026-12-11'), op('o', 'VIREMENT EMIS', -33, '2026-12-10')], entries: [line('b', 'Rendu', 33, '2026-12-10', { moi: 33 }, { kind: 'refund', payer: 'u0' })] });
+  c = await w.card('r');
+  eq([c.decide, c.hint.kind, c.hint.sure], ['inside', 'tricount', false]);
+  quiet(c, INSIDE);
+  w.close();
+  // un virement vers son livret, au prix exact d'une ligne du Tricount : pas une dépense d'office, et sa part reste proposée
+  w = await world({ ops: [op('v', 'VIREMENT VERS LIVRET A', -44, '2026-12-05')], entries: [line('a', 'Courses', 44, '2026-12-05', half(44))] });
+  c = await w.card('v');
+  eq([c.decide, c.hint.part, c.hint.sure], ['inside', 22, false]);
+  const h = quiet(c, INSIDE);
+  assert(/Non, l'ajouter en entier/.test(h) && /data-sp-mypart="22"/.test(h) && /Peut-être « Courses » du Tricount/.test(h), h);
+  w.close();
+  // un achat annulé par le marchand le jour même, noté dans le Tricount
+  w = await world({ ops: [op('a', 'ACHAT CB LIBRAIRIE', -18, '2026-12-05'), op('b', 'REMBOURSEMENT CB LIBRAIRIE', 18, '2026-12-05')], entries: [line('a', 'Librairie', 18, '2026-12-05', half(18))] });
+  c = await w.card('a');
+  eq([c.decide, c.hint.part], ['mirror', 9]);
+  quiet(c, 'Cet achat a été annulé ?');
+  w.close();
+  // seul, chacun garde sa réponse proposée
+  w = await world({ ops: [op('r', 'VIREMENT DE ANA DURAND', 26, '2026-12-10'), op('v', 'VIREMENT VERS LIVRET A', -44, '2026-12-05')], expenses: [meal] });
+  eq([(await w.card('r')).category, (await w.card('v')).decide, /class="c-b main"/.test(html(await w.card('v')))], ['Remboursements reçus', 'inside', true]);
+  w.close();
+}
+
 // ---------- la catégorie des groupes, et « Prlv » ----------
 async function rest() {
   const w = await world({ ops: [op('d', 'ACHAT CB RESTAURANT DU PORT', -80, '2026-12-05')] });
@@ -302,7 +344,7 @@ const ymd = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.
 
 (async () => {
   const only = process.env.ONLY;
-  for (const f of [bought, written, lots, same, friend, rest, screen]) if (!only || only === f.name) await f();
+  for (const f of [bought, written, lots, same, friend, both, rest, screen]) if (!only || only === f.name) await f();
   console.log('ma part sans groupe : Tricount, question, prix entier corrigé, ami qui rend OK');
   process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });

@@ -97,10 +97,11 @@
   const rowsOf = (bank, done = new Map()) => (bank?.rows || []).map((r) => { const d = done.get('b:' + r.ref); return d?.state && TODO.includes(r.state) ? { ...r, ...(d.why ? { why: d.why } : {}), ...(d.category ? { category: d.category } : {}), state: d.state } : r; });
   /** Combien attendent dans chaque filtre */
   function counts(rows) { const n = (k) => rows.filter(inShow[k]).length; return { add: n('add'), compare: n('compare'), income: n('income') }; }
-  /** → { html, shown } ; sending : Set des clés en cours d'envoi */
-  function listHtml(rows, bank, { show = 'all', q = '', cat = '', mon = '', pick = null, sending = new Set() } = {}) {
+  /** → { html, shown } ; sending : Set des clés en cours d'envoi ; stay : Set des clés ajoutées d'ici, qui gardent leur place dans
+   *  le filtre (partie, une ligne ferait glisser la suivante sous le doigt) */
+  function listHtml(rows, bank, { show = 'all', q = '', cat = '', mon = '', pick = null, sending = new Set(), stay = new Set() } = {}) {
     const cards = cardsOf(bank);
-    const seen = rows.filter(q ? finder(q) : inShow[show] || inShow.all).filter((r) => (!cat || r.category === cat) && (!mon || r.date.slice(0, 7) === mon));
+    const seen = rows.filter(q ? finder(q) : (r) => (inShow[show] || inShow.all)(r) || stay.has('b:' + r.ref) || sending.has('b:' + r.ref)).filter((r) => (!cat || r.category === cat) && (!mon || r.date.slice(0, 7) === mon));
     let html = '';
     let day = null;
     for (const r of seen) {
@@ -108,6 +109,15 @@
       html += rowHtml(r, cards.get(r.ref), { sending: sending.has('b:' + r.ref), picking: pick === 'b:' + r.ref });
     }
     return { html: html && html + '</div>', shown: seen.length, total: q || cat || mon ? totalHtml(seen) : '' };
+  }
+  /** → (événement, clé) : vrai pour un second appui au même endroit, tombé sur une autre ligne parce que la liste a bougé */
+  function twice() {
+    let last = null;
+    return (e, key) => {
+      const bad = Boolean(last && e.detail && last.key !== key && e.timeStamp - last.t < 700 && Math.hypot(e.clientX - last.x, e.clientY - last.y) < 40);
+      if (!bad) last = { key, t: e.timeStamp, x: e.clientX, y: e.clientY };
+      return bad;
+    };
   }
   /** Ce que font ensemble les lignes cherchées ou filtrées */
   function totalHtml(list) {
@@ -246,7 +256,7 @@
     } };
   }
 
-  const api = { SHOWS, TODO, tint, dayTitle, dayFr, monthName, shiftMonth, hourFr, signed, finder, subOf, actOf, rowHtml, rowsOf, cardsOf, counts, listHtml, nothing, seenHtml, spentIn, waitingIn, readHtml, tools };
+  const api = { SHOWS, TODO, tint, dayTitle, dayFr, monthName, shiftMonth, hourFr, signed, finder, subOf, actOf, rowHtml, twice, rowsOf, cardsOf, counts, listHtml, nothing, seenHtml, spentIn, waitingIn, readHtml, tools };
   if (node) module.exports = api;
   else root.CortexAccount = api;
 })(typeof window !== 'undefined' ? window : globalThis);
