@@ -48,6 +48,7 @@ const { MailActions, route: mailRoute, dedupe: mailDedupe } = require('./lib/mai
 const tasksLib = require('./lib/tasks');
 const remindersLib = require('./lib/reminders');
 const { Remote, sessionCookie, clientKey, SESSION_DAYS } = require('./lib/remote');
+const calm = require('./lib/calm'); // la mise à jour du serveur attend que personne ne parle
 const { tokenPath } = require('./lib/routes/relay');
 const { ASK: SIRI_ASK } = require('./lib/routes/siri');
 const { MasterKey } = require('./lib/master-key');
@@ -848,6 +849,8 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     // older client or mcp.js
     const site = String(req.headers['sec-fetch-site'] || '');
     if (guarded && (site === 'cross-site' || site === 'same-site')) return send(res, 403, { error: "Demande venue d'un autre site : refusée." });
+    // « quelqu'un parle à Cortex ? », demandé par la mise à jour automatique du serveur : un code, rien d'autre
+    if (serverMode && calm.answer(req, res, { path: p, local, shared })) return;
     // la réponse de la banque après l'accord : sans session (lib/bank-door.js), jamais journalisée
     if ((local || REMOTE_ON) && await bankDoor.answer(req, res, url)) return;
     if (local) {

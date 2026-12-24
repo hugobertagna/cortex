@@ -254,6 +254,8 @@ async function send(text, { retry = false, voice = null, said: own = false } = {
           fillShown(body, answer);
           doing.hidden = true;
           voice?.onText(window.CortexAnswer.spoken(answer));
+        } else if (ev.type === 'say') {
+          voice?.onSay(ev.more ? 'La suite est à l\'écran.' : ev.text);
         } else if (ev.type === 'tool') {
           needBreak = true;
           if (ev.write) { wrote = true; bot.dataset.wrote = '1'; }

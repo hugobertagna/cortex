@@ -86,6 +86,12 @@ assert.strictEqual(store.request('c1', Date.now() + 11 * 60e3), null);
 async function screens({ srv, M, box, wait, card }) {
   let pw; let chrome;
   try { pw = require('./browser'); chrome = await pw.chromium.launch(); } catch (e) { if (process.env.CORTEX_TEST_BROWSER === '1') throw e; console.log('écrans sautés : ' + e.message.split('\n')[0]); return; }
+  // le délai sonne quand l'essai le dit, donc jamais avant que la page ait montré « Annuler l'envoi »
+  const DELAY = 8001; // une durée que personne d'autre ne demande
+  const due = [];
+  const real = global.setTimeout;
+  global.setTimeout = Object.assign((fn, ms, ...rest) => { if (ms !== DELAY) return real(fn, ms, ...rest); due.push(fn); return { unref() {} }; }, real);
+  const ring = () => { const now = Date.now; Date.now = () => now() + DELAY; try { due.pop()(); } finally { Date.now = now; } };
   try {
     for (const [name, v] of Object.entries({
       pc: { ctx: { viewport: { width: 1366, height: 768 } }, url: '/', box: '#aiInput', bot: '.ai-msg.bot', open: (p) => p.evaluate(() => { window.setPanel(true); window.setRightTab('ai'); }), chat: () => aiState.chatId },
@@ -95,16 +101,23 @@ async function screens({ srv, M, box, wait, card }) {
       await require('./env').browserTrust(ctx, srv);
       const p = await ctx.newPage(); p.setDefaultTimeout(8000);
       const errors = []; p.on('pageerror', (e) => errors.push(e.message));
+      // connexion lente : il demande avant que la page soit branchée aux nouvelles en direct ; la carte arrivée entre-temps se voit
+      let plug;
+      const late = new Promise((r) => { plug = r; });
+      await p.route('**/api/events', async (r) => { await late; await r.continue(); });
       await p.goto(srv.url + v.url); await v.open(p);
       const had = box.mails.length;
       M.script(['Je l\'envoie.']);
-      A.LIMITS.autoSend = 1500; // la réponse est finie avant l'envoi
+      A.LIMITS.autoSend = DELAY;
       await p.fill(v.box, 'Envoie un mail à Paul'); await p.press(v.box, 'Enter');
       if (name === 'phone') await p.evaluate(() => { if (document.querySelector('#q').value.trim()) document.querySelector('#f').requestSubmit(); });
       await p.getByText('Je l\'envoie.').waitFor();
       const chat = await p.evaluate(v.chat);
       assert.strictEqual((await card(chat, { subject: 'Écran ' + name })).auto, true, name);
+      plug();
       await p.getByText('Annuler l\'envoi').first().waitFor();
+      assert.deepStrictEqual([due.length, box.mails.length], [1, had], name + ' : rien ne part avant la fin du délai');
+      ring();
       const line = p.locator(v.bot).last().getByText('Mail envoyé à Paul Martin', { exact: true });
       await line.waitFor();
       assert.strictEqual(box.mails.length, had + 1, name);
@@ -117,7 +130,7 @@ async function screens({ srv, M, box, wait, card }) {
       assert.deepStrictEqual(errors, [], name);
       await ctx.close();
     }
-  } finally { await chrome.close(); }
+  } finally { global.setTimeout = real; await chrome.close(); }
 }
 
 // ---------- de bout en bout ----------

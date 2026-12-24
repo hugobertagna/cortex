@@ -269,6 +269,23 @@ async function browser() {
       await t.until(() => window.__t.tts.some((x) => /Mail envoyé à Paul Martin/.test(x)), 'le mail parti est dit');
       await t.in('listen');
     }],
+    ['Cortex choisit ce qui est dit : tout à l\'écran, peu à l\'oreille', {}, async (t) => {
+      await t.open();
+      await t.speak();
+      await t.chat(1);
+      await t.ev(() => {
+        const c = window.__t.chats[0];
+        c.event({ type: 'say', text: '' });
+        c.push('Il fera beau demain. Le vent sera faible. ');
+        c.event({ type: 'say', text: 'Il fera beau demain.' });
+        c.push('La mer sera calme.');
+        c.event({ type: 'say', more: true });
+        c.end();
+      });
+      await t.in('listen');
+      assert.deepStrictEqual(await t.ev(() => window.__t.tts), ['Il fera beau demain.', 'La suite est à l\'écran.']);
+      assert.match(await t.m.innerText('#vbot'), /Le vent sera faible\. La mer sera calme\./);
+    }],
     ['il hésite : des boutons à toucher', {}, async (t) => {
       await t.open();
       await t.speak();

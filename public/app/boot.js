@@ -74,13 +74,19 @@ async function route({ first = false } = {}) {
 function connectEvents() {
   window.CortexLive.connect({ // public/live.js : se rebranche tout seul
     message: onLive,
-    open: (again) => { if (again) readAgain(); else pendingChanged(); },
+    open: (again) => { if (again) { readAgain(); return; } pendingChanged(); readCards(); },
     lost: (yes) => { $('#sbLive').textContent = yes ? 'Cortex se rebranche…' : ''; },
     // rien n'est quitté d'office : ce qui est tapé reste à l'écran. Reconnecté dans un autre onglet, la page repart seule
     signIn: () => { $('#sbLive').innerHTML = 'Ta session est finie. <button type="button" class="c-b" id="sbSignIn">Se reconnecter</button>'; },
   });
 }
 $('#sbLive').addEventListener('click', (e) => { if (e.target.closest('#sbSignIn')) location.reload(); }); // la page de connexion, puis ici
+// les cartes de la conversation, aussi au premier branchement : une question posée avant lui a pu en préparer une.
+// Sans onActionsEvent, qui dirait « Mail envoyé » d'une carte partie
+function readCards() {
+  const chat = aiState.chatId;
+  api('/api/actions?chat=' + encodeURIComponent(chat)).then((r) => { if (aiState.chatId === chat) { aiActions = r.actions || []; renderActions(); aiDirect.set(r); } }, () => {});
+}
 // de nouveau branché : ce qui a pu changer sans être dit est relu, comme si chaque événement arrivait. Ce qui est en train
 // d'être tapé reste : les mêmes chemins que les événements, et la note ouverte seulement si son fichier a changé
 function readAgain() {
@@ -101,8 +107,7 @@ function readAgain() {
   journalChanged({ school: true });
   loadLearn();
   if (deduceSt.running) loadDeduce();
-  const chat = aiState.chatId; // les cartes de la conversation ; sans onActionsEvent, qui dirait « Mail envoyé » d'une carte partie
-  api('/api/actions?chat=' + encodeURIComponent(chat)).then((r) => { if (aiState.chatId === chat) { aiActions = r.actions || []; renderActions(); aiDirect.set(r); } }, () => {});
+  readCards();
   if (chatsState.open) renderChats();
   diskChanged(null).catch(() => {}); // coupé de nouveau : relu au prochain branchement
 }
@@ -182,6 +187,7 @@ async function diskChanged(ids) {
   loadLearn(); // the volumes Cortex may learn from: proposed on the home page (public/app/ai-settings.js)
   state.termToken = info.termToken;
   state.terminal = Boolean(info.terminal);
+  state.tellKnown(); // Réglages, ouvert avant cette réponse, se remplit
   const savedTermH = store.get('termH', '');
   if (savedTermH) $('.main').style.setProperty('--term-h', savedTermH);
   $('#vaultName').textContent = baseName(info.vault);

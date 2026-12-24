@@ -253,6 +253,23 @@ const NAMES = ['Apparence', 'Mails et agendas', 'École', 'Mes Dépenses, Tricou
       await page.click('#prefsNav [data-rub="pc"]');
       await wait(() => page.$eval('#remoteOn', (e) => e.disabled), 'l\'accès à distance ne se change pas d\'ici');
       remote = false; accounts = [...sane, ill];
+
+      // ---- connexion lente : ouvert avant que Cortex ait dit ce qu'il est, l'écran se remplit quand il répond ----
+      for (const [id, there] of [['folders', () => page.textContent('#vmName')], ['pc', async () => (await shown('#prefsPcs h4')) && (await shown('#prefsSelfRow'))]]) {
+        let free;
+        const held = new Promise((r) => { free = r; });
+        await page.route('**/api/info', async (r) => { await held; await json(r, { ...(await (await r.fetch()).json()), relay: true, selfUpdate: true }); });
+        await page.route('**/api/relay/pcs', (r) => json(r, { pcs: [], unsent: [] }));
+        await page.goto('about:blank');
+        await page.goto(srv.url + '/', { waitUntil: 'load' });
+        await page.click('#actPrefs');
+        await page.click(`#prefsNav [data-rub="${id}"]`);
+        await at(id);
+        assert.ok(!(await there()), id + ' : pas encore su');
+        free();
+        await wait(there, id + ' : rempli une fois la réponse là');
+        await page.unroute('**/api/info');
+      }
       assert.deepStrictEqual(errors, [], theme);
       await ctx.close();
     }
