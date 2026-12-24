@@ -32,7 +32,7 @@ for (const system of ['linux', 'win32']) assert.deepStrictEqual(Object.keys(time
 for (const bad of ['--part', '--part=0/4', '--part=5/4', '--part=2', '--jobs', '--jobs=0']) assert.strictEqual(run(bad).status, 2, bad);
 // a red suite says how it stopped, even one that wrote nothing (a copy of the runner, beside two suites of its own)
 const fake = fs.mkdtempSync(path.join(scratch, 'run-'));
-fs.copyFileSync(path.join(repo, 'test', 'run.js'), path.join(fake, 'run.js'));
+for (const f of ['run.js', 'changed.js', 'turn.js']) fs.copyFileSync(path.join(repo, 'test', f), path.join(fake, f));
 fs.writeFileSync(path.join(fake, 'test_muette.js'), 'process.exit(3);\n');
 fs.writeFileSync(path.join(fake, 'test_bavarde.js'), "console.log('presque'); process.exit(1);\n");
 const red = spawnSync(process.execPath, [path.join(fake, 'run.js')], { encoding: 'utf8' });
