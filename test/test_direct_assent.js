@@ -193,6 +193,8 @@ const paul = 'paul@exemple.fr';
     // written at once: the same words
     r = await ask(chatId(), 'ajoute tennis demain à 9h à mon agenda', [act(EV('Tennis', 1, 9)), 'Ok.'], voice);
     assert.match(r.text, /^C'est dans ton agenda : Tennis/);
+    // « non »: the card is not read again at once; it waits, silent
+    { const x = chatId(); await door(x, { type: 'mail', to: paul, subject: 'Silence', body: 'Salut.' }); let y = await ask(x, 'je valide', [], { cards: [], context: { voice: true } }); assert.match(y.text, /^Une carte attend : .*Je valide \?$/); y = await ask(x, 'non', [], { context: { voice: true } }); assert.strictEqual(y.text, 'D\'accord, rien n\'est validé.'); }
     // the body of a mail is said before the question
     const d = chatId(); await door(d, { type: 'mail', to: paul, subject: 'Dimanche', body: 'Je passe à midi.' });
     r = await ask(d, 'je valide', [], voice);

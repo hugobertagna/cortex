@@ -169,6 +169,7 @@ function onLive(ev) {
   if (ev.type === 'assistant-money') window.CortexAssistantMoney.event(ev);
   if (ev.type === 'auto-sort') window.CortexAutoSort.event(ev);
   if (ev.type === 'bank') bankChanged();
+  if (ev.type === 'siri') siriChanged();
   groupsChanged(ev);
   if (ev.type === 'spending' || ev.type === 'tricount') moneyReload();
   // une carte validée sur le PC part aussi d'ici : la page « À valider » ouverte, et son nombre sur Aujourd'hui

@@ -41,7 +41,7 @@ function firstRubric() {
   return ['mail', 'school', 'health'].find((r) => bad[r]) || prefsState.rub || 'mail';
 }
 // un mot de passe ou une clé tapés ne restent jamais dans un champ qu'on quitte
-function clearSecrets() { for (const i of $$('#prefsView input[type="password"]')) i.value = ''; }
+function clearSecrets() { for (const i of $$('#prefsView input[type="password"]')) i.value = ''; siriScreen.clear(); }
 
 function showRubric(id, { to = null } = {}) {
   if (prefsState.rub !== id) clearSecrets();

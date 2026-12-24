@@ -87,6 +87,7 @@ function readAgain() {
   spendReload();
   moneyEvent();
   bankChanged();
+  siriChanged();
   groupsChanged({ type: 'groups' });
   spendState.batch?.load();
   if (screenState.name === 'pending') waitMany().load();
@@ -120,6 +121,7 @@ async function onLive(msg) {
   if (msg.type === 'tricount') { triChanged(); return; } // une carte envoyée ailleurs, un tricount relu
   if (msg.type === 'subscriptions') { loadSubs(); return; } // répondu ailleurs : « Récurrentes »
   if (msg.type === 'bank-cards') { bankBlock(); return; } // une opération traitée ailleurs
+  if (msg.type === 'siri') { siriChanged(); return; }
   if (msg.type === 'bank') { bankChanged(); bankBlock(); spendingBlock(); return; } // la banque relue, reliée ou débranchée : les mails suivent
   if (msg.type === 'actions') { onActionsEvent(msg); return; }
   if (msg.type === 'deduce') { onDeduceEvent(msg); return; }

@@ -220,6 +220,11 @@ const REFUSED = [
   ['GET', '/api/subscriptions', null, "Seul l'utilisateur regarde ses abonnements."],
   ['POST', '/api/subscriptions/say', { key: 'x' }, "Seul l'utilisateur répond sur ses abonnements."],
   ['POST', '/api/subscriptions/seen', { ids: [] }, "Seul l'utilisateur répond sur ses abonnements."],
+  ['POST', '/api/siri/ask', { text: 'x' }, "L'assistant ne pose pas de question à la place de l'utilisateur."],
+  ['GET', '/api/siri', null, "Seul l'utilisateur règle Siri."],
+  ['POST', '/api/siri/create', { name: 'x' }, "Seul l'utilisateur règle Siri."],
+  ['POST', '/api/siri/set', { id: 'x' }, "Seul l'utilisateur règle Siri."],
+  ['POST', '/api/siri/remove', { id: 'x' }, "Seul l'utilisateur règle Siri."],
   ['GET', '/api/money-week', null, "Seul l'utilisateur voit le point argent de sa semaine."],
 ];
 
