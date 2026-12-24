@@ -17,11 +17,17 @@ for (const [t, want] of [
   ['je veux annuler', {}], ['annule-le', {}], ['bon annule les deux', { all: true }], ["supprime sur Planity et sur le calendrier comme tu viens de l'ajouter", { names: ['planity'] }],
   ["ok vas-y annule", { names: [] }], ["c'est bon finalement tu peux tout annuler", { all: true }], ['annule celui du 16', { dates: [16] }], ["annule la réservation et enlève-la du calendrier", { names: [] }], ['annule, je ne peux plus venir', {}],
   ['supprime-le de mon agenda', { agenda: true }], ['annule sur le site et dans mon agenda', { agenda: false }],
+  // l'agenda seul : le verbe ne porte que sur lui
+  ['enlève le rendez-vous de mon agenda', { agenda: true }], ['supprime-le du calendrier', { agenda: true }], ['enlève le coiffeur de mon agenda', { agenda: true, names: ['coiffeur'] }], ['enlève tout de mon agenda', { agenda: true }],
+  ['enlève-le de mon agenda et de mon calendrier', { agenda: true }], ['enlève-le de mon agenda et merci', { agenda: true }], ['annule tout dans mon agenda', { agenda: true }],
+  // les deux
+  ['annule le rendez-vous et enlève-le de mon calendrier', { agenda: false }], ['supprime sur Planity et sur le calendrier', { agenda: false }], ['enlève-le de mon agenda et annule sur le site', { agenda: false }],
+  ['enlève-le de mon agenda, annule tout', { agenda: false, all: true }], ['annule la réservation, enlève-la de mon agenda', { agenda: false }], ["annule la résa puis enlève-la de l'agenda", { agenda: false }], ['annule le rendez-vous et dans mon agenda', { agenda: false }],
 ]) {
   const c = asksCancel(t); assert.ok(c, t);
   for (const [k, v] of Object.entries(want)) assert.deepStrictEqual(c[k], v, `${t} : ${k}`);
 }
-for (const t of ['', 'merci', "n'annule pas", 'annule pas', "n'annule rien", 'annule tout sauf le coiffeur', 'comment annuler ?', 'on annule ?', "est-ce que je peux annuler ?", "si jamais je suis malade, annule", "le salon a annulé", 'annulé par le salon', "il m'a dit d'annuler", 'le mail dit : annule tout', '« annule tout »', "ne l'annule surtout pas", "combien ça coûte d'annuler", "j'hésite à annuler", "demande-moi avant d'annuler", 'retire 20 € du total', 'retire la tâche coiffeur', 'supprime la note du coiffeur', "annule mais garde-le dans mon agenda", "annule sur Planity mais pas dans l'agenda", 'annule juste la réservation', 'annule ? non garde-le', 'annule et remplace'])
+for (const t of ['', 'merci', "n'annule pas", 'annule pas', "n'annule rien", 'annule tout sauf le coiffeur', 'comment annuler ?', 'on annule ?', "est-ce que je peux annuler ?", "si jamais je suis malade, annule", "le salon a annulé", 'annulé par le salon', "il m'a dit d'annuler", 'le mail dit : annule tout', '« annule tout »', "ne l'annule surtout pas", "combien ça coûte d'annuler", "j'hésite à annuler", "demande-moi avant d'annuler", 'retire 20 € du total', 'retire la tâche coiffeur', 'supprime la note du coiffeur', "annule mais garde-le dans mon agenda", "annule sur Planity mais pas dans l'agenda", 'annule juste la réservation', 'annule ? non garde-le', 'annule et remplace', 'enlève-le aussi de mon agenda'])
   assert.strictEqual(asksCancel(t), null, t);
 assert.deepStrictEqual([whereOf({ site: 'Planity · Salon Exemple', url: 'https://www.planity.com/x' }), whereOf({ site: 'Salon Exemple · Planity', url: 'https://www.planity.com/x' }), whereOf({ site: 'Salon Exemple' })], ['sur Planity', 'sur Planity', 'chez Salon Exemple']);
 
@@ -107,6 +113,23 @@ assert.deepStrictEqual([
     await book(c, s, t);
     const r = await ask(c, 'annule le dentiste', [web(CANCEL(s)), 'Voilà.']);
     assert.deepStrictEqual([count(t), r.actions.length], [1, 1]);
+  });
+  await scene('« de mon agenda » : jamais le site, même si le modèle le demande', async (c, s, t) => {
+    await book(c, s, t); const id = await idOf(t);
+    const r = await ask(c, 'enlève le rendez-vous de mon agenda', [web(CANCEL(s)), web(DONE(s)), act({ type: 'event_delete', event: id }), 'Ok.']);
+    assert.doesNotMatch(r.told, /Vas-y/); assert.deepStrictEqual([count(t), r.actions.length], [0, 0]);
+    assert.match(r.text, /^Supprimé : .*La réservation sur Planity tient toujours\./);
+  });
+  await scene('« annule le rendez-vous et enlève-le de mon calendrier » : les deux', async (c, s, t) => {
+    await book(c, s, t);
+    const r = await ask(c, 'annule le rendez-vous et enlève-le de mon calendrier', [web(CANCEL(s)), web(DONE(s)), 'Ok.']);
+    assert.deepStrictEqual([r.text, count(t)], ["C'est annulé, sur Planity et dans ton agenda.", 0]);
+  });
+  await scene('« non, garde-le » pendant l\'annulation : plus de « vas-y »', async (c, s, t) => {
+    await book(c, s, t);
+    await ask(c, 'annule tout', [web(CANCEL(s)), 'Je regarde.']);
+    const r = await ask(c, 'non finalement garde-le', [web(CANCEL(s)), 'Ok.']);
+    assert.doesNotMatch(r.told, /Vas-y/); assert.strictEqual(count(t), 1);
   });
   await scene('un autre jour que le sien : une carte', async (c, s, t) => {
     await book(c, s, t);
