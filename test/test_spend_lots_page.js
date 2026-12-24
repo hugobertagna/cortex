@@ -19,6 +19,7 @@ const { MesDepenses } = require(repo + '/lib/mes-depenses');
 const { fakeApp, WRITE } = require('./fakes/mes-depenses');
 const { fakeBank, op } = require('./fakes/bank');
 
+const plain = (t) => t.replace(/[\u00a0\u202f]/g, ' ').replace(/\s+/g, ' ');
 const ymd = (ago) => { const d = new Date(Date.now() - ago * 864e5); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const SHOPS = [['tepal', 'Tepal', 'Alimentation'], ['velta', 'Velta', 'Autre'], ['roxy', 'Cinéma Roxy', 'Loisirs'], ['lunor', 'Lunor', 'Loisirs'], ['comptoir', 'Le Comptoir', 'Loisirs'], ['cafe', 'Café Bleu', 'Loisirs']];
 const EVIL = '<img src=x onerror="window.piege=1">';
@@ -30,7 +31,7 @@ function world() {
     ops: [...noted, op('CAFE BLEU', 2.5, ymd(6)), op('CAFE BLEU', 2.5, ymd(6)), ...[7.9, 14.2, 31.5, 9.4, 22.8].map((a, i) => op('LUNOR', a, ymd(2 + i))), op('COMPTOIR', 44, ymd(4)), op('SARL DUPIN', 63.1, ymd(5)), op('TEPAL', 1.05, ymd(80))],
     shops: SHOPS.map(([word, name, category]) => ({ word, name, category })),
     expenses: [...noted.map((o, i) => spent('n' + i, SHOPS[i % 3][1], -o.amount, 3 + i * 2)), spent('c', 'Café Bleu', 2.5, 6), spent('x', 'Tepal', 1.05, 80),
-      spent('k0', 'Location canoë', 96, 9), spent('k1', 'Pizzas', 41, 10), spent('k2', 'Péage', 18.6, 11), ...Array.from({ length: 38 }, (_, i) => spent('o' + i, 'Avant', 200 + i, 100 + i))],
+      spent('k0', 'Location canoë', 96, 9), spent('k1', 'Pizzas', 41, 10, { myShare: 20.5 }), spent('k2', 'Péage', 18.6, 11), ...Array.from({ length: 38 }, (_, i) => spent('o' + i, 'Avant', 200 + i, 100 + i))],
     tri: [shared('k0', 'Location canoë', 96, 9), shared('k1', 'Pizzas ' + EVIL, 41, 10), shared('k2', 'Péage', 18.6, 11), shared('t', 'Le Comptoir', 44, 4), shared('o1', 'Courses du gîte', 88, 90), shared('o2', 'Essence', 52, 95)],
   };
 }
@@ -140,6 +141,10 @@ function world() {
     await m.waitForSelector('.sl-in .sl-item');
     assert.strictEqual(await m.locator('.sl-in input:checked').count(), 3, 'tout est coché');
     assert.match(await m.innerText('.sl-in'), /Dans tes dépenses : Location canoë/);
+    // notée au prix entier : dit sur sa ligne, avant de ranger ; une question viendra après
+    assert.strictEqual(plain(await m.innerText('.sl-item:has-text("Location canoë") .sb-why')), 'Notée au prix entier. Ta part dans Tricount : 48,00 €.');
+    assert.strictEqual(await m.locator('.sl-item:has-text("Pizzas") .sb-why').count(), 0);
+    assert.match(await m.innerText('.sl-in'), /une carte te proposera de corriger ta part/);
     await fits(m, 'un lot');
     await snap(m, '2-deja-la');
     assert.strictEqual(await m.innerText('[data-sl-go]'), 'Ranger 3 cartes');
@@ -156,7 +161,7 @@ function world() {
     await until(m, `${box} .sl-said`, /2 rangées\./);
     assert.strictEqual(await m.evaluate(() => document.activeElement.className), 'sl-said', 'le clavier reste là où ça se dit');
     assert.strictEqual(await m.locator(`${box} [data-sl="known"]`).count(), 0, 'décochée : elle a sa carte');
-    await until(m, '#spPile [data-n]', new RegExp(` sur ${asks + 1}$`));
+    await until(m, '#spPile [data-n]', new RegExp(` sur ${asks + 2}$`)); // Péage, et la part du canoë
     await m.click(`${box} [data-sl-undo-last]`);
     await until(m, `${box} .sl-said`, /2 remises\./);
     await m.waitForSelector(`${box} [data-sl="known"]`);
@@ -194,6 +199,15 @@ function world() {
     assert.match(await m.innerText('.sl-in'), /La carte qui reste : Le Comptoir, .* vue dans Tricount/);
     await m.click('[data-sl-go]');
     await until(m, `${box} .sl-said`, /1 rangée\./);
+    // la ligne de la banque dit à quoi elle est rattachée
+    const twin = await m.evaluate(async () => { const { rows } = await (await fetch('/api/bank-cards')).json(); return rows.find((r) => r.why === 'twice'); });
+    assert.strictEqual(twin?.twin, 'Le Comptoir');
+    if (!phone) {
+      await until(m, `#spList [data-k="b:${twin.ref}"]`, /Même achat que « Le Comptoir », dans Tricount/);
+      await m.click(`#spList [data-k="b:${twin.ref}"]`);
+      await until(m, '#spSeen', /réponds sur la carte de Tricount/);
+      await snap(m, '5-meme-achat');
+    }
     await enter(m, 'old');
     await m.click('[data-sl-go]');
     await until(m, `${box} .sl-said`, /2 rangées\./);
