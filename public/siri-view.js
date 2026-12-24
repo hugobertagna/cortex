@@ -43,12 +43,13 @@
   function html(st, ui) {
     const list = st.devices.map((d) => `<li class="siri-dev" data-id="${esc(d.id)}">
         <div class="siri-top"><span><b>${esc(d.name)}</b><small>${d.last ? `A parlé ${esc(when(d.last))}` : `Clé faite le ${esc(day(d.first))}, pas encore utilisée`}</small></span>${b('remove', 'Retirer', 'danger', ` aria-label="Retirer ${esc(d.name)}"`)}</div>
-        <label class="siri-row"><span>Peut dire mon argent<small>Quelqu'un qui tient ton iPhone, même verrouillé, pourrait l'entendre.</small></span><input type="checkbox" class="c-sw" role="switch" data-siri-money${d.money ? ' checked' : ''}></label>
+        <label class="siri-row"><span>Peut toucher à mon argent<small>Quelqu'un qui tient ton iPhone, même verrouillé, pourrait l'entendre ou ajouter une dépense.</small></span><input type="checkbox" class="c-sw" role="switch" data-siri-money${d.money ? ' checked' : ''}></label>
         <details><summary>Ce que son raccourci sait faire d'autre</summary><p>Coche seulement ce que tu as ajouté au raccourci. Cortex ne le demande que pour ce que tu dis toi-même.</p>
         ${Object.entries(st.apps).map(([k, name]) => `<label class="siri-row"><span>${esc(name)}</span><input type="checkbox" data-siri-app="${esc(k)}"${d.apps.includes(k) ? ' checked' : ''}></label>`).join('')}</details></li>`).join('');
     const copy = (what, name) => (what === 'key' && !ui.key ? '<i>la clé n\'est plus affichée : fais-en une nouvelle</i>'
       : `<code data-siri-text="${what}">${esc(what === 'key' ? `Bearer ${ui.key}` : ui.address)}</code>${b(`copy-${what}`, `Copier ${what === 'key' ? 'la clé' : 'l\'adresse'}`, '', ` aria-label="Copier : ${name}"`)}`);
-    const make = ui.tailnet ? `<div class="siri-form"><label>Nom de cet iPhone<input name="siriName" maxlength="40" autocomplete="off" placeholder="Mon iPhone" value="${esc(ui.name || '')}"></label>${b('create', st.devices.length ? 'Ajouter un iPhone' : 'Faire une clé', ui.key ? '' : 'main')}</div>`
+    const make = ui.tailnet ? `<p class="siri-note" data-locked><b>iPhone verrouillé, quelqu'un d'autre peut demander tes mails et tes notes à Siri, et faire écrire à ta place.</b> Pour l'empêcher : Réglages de l'iPhone, Siri, coupe « Autoriser Siri à l'état verrouillé ».</p>
+      <div class="siri-form"><label>Nom de cet iPhone<input name="siriName" maxlength="40" autocomplete="off" placeholder="Mon iPhone" value="${esc(ui.name || '')}"></label>${b('create', st.devices.length ? 'Ajouter un iPhone' : 'Faire une clé', ui.key ? '' : 'main')}</div>`
       : '<p class="siri-note">Ouvre cette page depuis ton iPhone, à l\'adresse de ton Cortex en <b>.ts.net</b> : Siri ne passe que par elle.</p>';
     return nb(`<h2>Dis Siri, Cortex</h2>
       <p>Tu parles à Siri, Cortex répond par la voix de ton iPhone, puis t'écoute encore. Dis « merci » pour finir.</p>
@@ -65,7 +66,6 @@
         <ul class="siri-steps">${Object.entries(DO).map(([k, t]) => `<li><b>Si</b> cette valeur <b>est</b> ${w(k)} : ${t}</li>`).join('')}</ul></details>
       <details><summary>À savoir</summary><ul class="siri-steps">
         <li>Tailscale doit être allumé sur l'iPhone.</li>
-        <li>Siri peut répondre iPhone verrouillé : quelqu'un d'autre pourrait lui parler de tes mails et de tes notes. Pour l'éviter : Réglages de l'iPhone, Siri, coupe « Autoriser Siri à l'état verrouillé ».</li>
         <li>iPhone perdu : retire-le ici, sa clé ne vaut plus rien.</li>
         <li>« Je cherche » veut dire que la réponse arrive : attends, il la dira.</li></ul></details>` : ''}`);
   }

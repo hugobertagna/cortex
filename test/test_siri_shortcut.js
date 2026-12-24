@@ -181,7 +181,7 @@ async function door() {
     await pc('/api/assistant-money', { on: true });
     M.script([[{ name: 'read_my_money', input: { about: 'spent' } }], 'Pas ici.']);
     await siri({ text: 'Combien j\'ai dépensé ?', next: 'encore' });
-    assert.match(JSON.stringify(M.answers()), /pas le droit de lire ton argent sur cet iPhone/);
+    assert.match(JSON.stringify(M.answers()), /pas le droit de toucher à ton argent sur cet iPhone/);
 
     // ce que la clé n'ouvre pas : tout le reste
     const shut = [['GET', '/'], ['GET', '/m.html'], ['GET', '/index.html'], ['GET', '/api/info'], ['GET', '/api/notes'], ['GET', '/api/note?id=Id%C3%A9es'], ['GET', '/file/a.png'], ['GET', '/api/events'], ['GET', '/api/search?q=x'], ['GET', '/api/ai/chats'], ['POST', '/api/ai/chat'], ['GET', '/api/siri'], ['POST', '/api/siri/create'], ['POST', '/api/siri/set'], ['POST', '/api/siri/remove'],

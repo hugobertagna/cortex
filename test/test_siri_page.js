@@ -13,6 +13,9 @@ const { html } = require(repo + '/public/siri-view');
 {
   const out = html({ apps: { appel: 'Appel' }, devices: [{ id: '"><img src=x>', name: '<img src=x onerror=1>', first: 1, last: null, money: false, apps: [] }] }, { key: '', name: '"><b>', address: 'https://vm.exemple.ts.net/api/siri/ask', tailnet: true });
   assert.ok(!/<img/.test(out)); assert.strictEqual((out.match(/<ol class="siri-steps">([\s\S]*?)<\/ol>/)[1].match(/<li>/g) || []).length, 12);
+  // avant de faire la clé : qui tient l'iPhone verrouillé peut demander, et comment le couper
+  const first = html({ apps: {}, devices: [] }, { address: 'https://vm.exemple.ts.net/api/siri/ask', tailnet: true });
+  assert.match(first, /quelqu'un d'autre peut demander tes mails et tes notes à Siri[\s\S]*Autoriser Siri à l'état verrouillé[\s\S]*data-siri="create"/);
   assert.ok(!html({ apps: {}, devices: [] }, { address: 'http://localhost:1/api/siri/ask', tailnet: false }).includes('data-siri="create"'), 'pas de clé hors de Tailscale');
 }
 

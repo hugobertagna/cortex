@@ -52,10 +52,20 @@ Réponse, toujours 200 une fois la clé acceptée : `{ say, chat, more }`, et au
 
 La même phrase renvoyée pendant que sa réponse s'écrit, ou renvoyée au lancement suivant (`next` : `début`, trois minutes au plus), rend cette réponse : rien n'est demandé ni écrit deux fois.
 
+## « Je valide ? »
+
+Cortex lit la carte, puis demande. La réponse suivante du raccourci vaut le bouton de la carte (`lib/assent-run.js`), une seule fois.
+
+- La question est toujours dite en entier. Si les cartes sont trop longues (1 500 caractères), Cortex le dit, et un accord ne vaut rien.
+- Raccourci relancé (`next` : `début`) : personne ne sait si la question a été entendue. « Oui » la fait donc relire d'abord. Les mêmes mots, eux, rendent la réponse perdue.
+- Un mail validé part après 25 secondes. « Attends », « stop », « non », « laisse tomber » l'arrêtent.
+- « Envoie-le » dans la demande elle-même part en 8 secondes, comme dans la page : par Siri, c'est souvent trop court pour l'arrêter.
+
 ## Ce qui protège
 
 - La clé (32 octets au hasard) est montrée une fois ; Cortex n'en garde que l'empreinte. Elle n'ouvre que cette route, et cette route ne s'ouvre que par elle.
 - Elle ne marche que par l'adresse Tailscale (`.ts.net`), jamais par Funnel (Internet). Dix clés fausses en dix minutes : cette adresse attend.
-- **Un iPhone verrouillé peut répondre.** Qui le tient peut donc demander des mails et des notes. D'où : l'argent fermé d'office, iPhone par iPhone ; et le réglage d'iOS « Autoriser Siri à l'état verrouillé » à couper si ça gêne.
+- **Un iPhone verrouillé peut répondre.** Qui le tient peut donc demander des mails et des notes, et faire écrire à la place de l'utilisateur : la page le dit avant de faire la clé. D'où : l'argent fermé d'office, iPhone par iPhone ; et le réglage d'iOS « Autoriser Siri à l'état verrouillé » à couper si ça gêne.
 - Qui partage le raccourci partage la clé. iPhone perdu : « Retirer ». Changer le mot de passe Cortex ne retire pas les clés.
+- L'argent fermé vaut pour lire et pour écrire : une dépense dite à la voix est refusée (`shutSpend` de `lib/siri.js`), et une conversation où l'argent a été lu ne se reprend pas, même après un redémarrage.
 - Une action de l'iPhone est lue par du code simple dans la phrase de l'utilisateur (`lib/phone-actions.js`). Jamais dans la réponse du modèle, ni dans un mail, une page ou un document. « Emmène-moi à mon prochain rendez-vous » n'ouvre donc rien : l'assistant dit l'adresse, l'utilisateur la redit.

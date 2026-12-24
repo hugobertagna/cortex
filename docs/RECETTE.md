@@ -155,6 +155,8 @@ Ajoute ici, à chaque release, les vérifications à la main des nouveautés (ch
   - une réponse de plusieurs phrases, dite en entier ; Cortex pose une question, répondre « non » : la conversation continue ;
   - avec des écouteurs, puis en **CarPlay**, à l'arrêt : écoute et voix ;
   - « ajoute la tâche acheter du pain », puis « annule » : une seule tâche, puis plus aucune ;
+  - « propose-moi un créneau pour courir » : la carte est lue jusqu'à « Je valide ? » ; « je valide » l'ajoute une fois. Relancer Siri et dire « oui » : la carte est relue avant ;
+  - un mail à toi-même, « je valide », puis « attends » dès que Siri écoute : il ne part pas. **Compter les secondes** : la phrase de Siri doit finir bien avant les 25 secondes ;
   - si l'écoute échoue verrouillé ou en voiture : remplacer « Dicter du texte » par « Demander une entrée » et refaire ;
   - « combien j'ai dépensé ce mois-ci ? » : refusé, puis permis après l'interrupteur de cet iPhone ;
   - blocs facultatifs : trajet, minuteur, appel (l'alerte vient avant, « Annuler » n'appelle personne), message (rien ne part sans toucher « Envoyer ») ;

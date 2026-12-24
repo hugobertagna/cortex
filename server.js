@@ -384,10 +384,15 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   const eventUndo = new Map(); // undo id -> the event just created from the home page, for « Annuler » (lib/routes/actions.js)
   // what the user asks the assistant for, done at once when their own words ask for it (lib/direct-run.js)
   const direct = new (require('./lib/direct-run').Direct)({ vault, accounts, actions, broadcast: (e) => broadcast(e), log: (e) => actionsLog(e), chatLog: chats });
+  const assents = new (require('./lib/assent-run').Assent)({ actions, direct }); // « je valide », said or typed
   // Siri on an iPhone (lib/siri.js): the voice of a locked phone says the user's money only if he allowed it for that iPhone
-  const siri = new (require('./lib/siri').Siri)({ dir: dataDir(VAULT_DIR), direct, actions, moneyTouched: (chat) => moneyAnswer.touched(chat) });
+  const { Siri, MONEY_SHUT } = require('./lib/siri');
+  const siri = new Siri({ dir: dataDir(VAULT_DIR), direct, actions, assents,
+    // read in it before a restart too: the kept exchange says it, encrypted or not (lib/chats.js)
+    moneyTouched: (chat) => moneyAnswer.touched(chat) || Boolean(chats.get(chat)?.turns?.some((t) => t.money)),
+    hold: (chat, text) => { const h = actions.hold(chat, text); if (h) broadcast({ type: 'actions', chatId: chat, actions: actions.list(chat), ...direct.view(chat) }); return h; } });
   const readMoney = moneyAnswer.read.bind(moneyAnswer);
-  moneyAnswer.read = async (chat, a) => (siri.shutsMoney(chat) ? { off: true, say: "Siri n'a pas le droit de lire ton argent sur cet iPhone : ça s'allume dans Cortex, Réglages, Siri." } : readMoney(chat, a));
+  moneyAnswer.read = async (chat, a) => (siri.shutsMoney(chat) ? { off: true, say: MONEY_SHUT } : readMoney(chat, a));
   // tasks added by the assistant: a brake, so that a runaway (or tricked) one cannot flood the list
   const tasksAdded = [];
   const tasksBrake = (now = Date.now(), max = 40) => {
@@ -396,7 +401,6 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   };
   // what the assistant may do with tasks (mcp.js through the routes, lib/ai.js directly): add one, tick one. Never in the interview.
   // the cards not validated yet, for lib/ai.js (mcp.js goes through /api/actions/waiting)
-  const assents = new (require('./lib/assent-run').Assent)({ actions, direct }); // « je valide », said or typed
   vault.assistantCards = (days) => require('./lib/assist').waiting({ actions, mails: mailActions, ...days });
   vault.assistantTasks = {
     add(t, chat) {
