@@ -1,0 +1,1 @@
+- **Les nouveautés arrivent sans se gêner.** Chaque changement écrit sa ligne dans son propre fichier ; elles sont réunies à chaque version.
