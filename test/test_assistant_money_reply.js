@@ -20,7 +20,7 @@ const files = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((f) => (
 (async () => {
   const { M, srv, root, dir, close } = await start(repo, scratch);
   const app = await fakeApp();
-  const real = { status: aiClaude.status, ask: aiClaude.ask };
+  const real = { status: aiClaude.status, ask: aiClaude.ask, forgetSession: aiClaude.forgetSession };
   try {
     app.db.expenses = [{ id: 'e1', desc: 'Cours de voile', amount: 1234.56, category: 'Loisirs', date: '2026-03-04', note: '', myShare: null, sharedWith: '', eventId: null, hasPhoto: false, bankDate: null }];
     await srv.money.client.connect({ url: app.url, key: WRITE });
@@ -109,9 +109,35 @@ const files = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((f) => (
     assert.deepStrictEqual(disk(), [], 'toujours rien sur le disque');
     assert(JSON.parse(fs.readFileSync(path.join(dir, 'chats', 'creply0001.json'), 'utf8')).turns.every((t) => t.hidden));
 
+    // ---------- éteint au milieu d'une conversation : les montants déjà dits ne repartent plus au moteur ----------
+    const sent = () => JSON.stringify(M.requests.map((q) => q.messages));
+    await ask('creply0005', 'Combien j\'ai dépensé en mars ?', [read, 'Tu as dépensé 1 234,56 €, surtout la voile.']);
+    await ask('creply0005', 'et avant ?', ['Rien avant.']);
+    assert.match(sent(), AMOUNT, 'allumé : la suite s\'en souvient');
+    srv.moneyAnswer.set(false);
+    await ask('creply0005', 'On part quand en balade ?', ['Samedi, vers le lac.']);
+    assert(!AMOUNT.test(sent()) && !/surtout la voile/.test(sent()), 'éteint : ' + sent());
+    await ask('creply0005', 'et on emporte quoi ?', ['De l\'eau.']);
+    assert(!AMOUNT.test(sent()));
+    assert.match(sent(), /vers le lac/, 'ce qui s\'est dit depuis, lui, revient');
+    assert.match((await kept('creply0005')).turns[0].a, AMOUNT, 'l\'écran garde sa réponse');
+    assert.deepStrictEqual(disk(), []);
+
     // ---------- une capture du navigateur, avec le compte Claude ----------
     let reads = false;
     aiClaude.status = async () => ({ loggedIn: true });
+    // la même chose avec le compte Claude : ni sa session, ni l'échange redonné en texte
+    const got = [];
+    const forgot = [];
+    const { forgetSession } = aiClaude;
+    aiClaude.forgetSession = (c) => { forgot.push(c); forgetSession(c); };
+    aiClaude.ask = async ({ history, resume, emit }) => { got.push({ history, resume, forgot: forgot.length }); emit({ type: 'text', delta: 'Oui.' }); emit({ type: 'done' }); };
+    await ask('creply0005', 'il fera beau ?');
+    assert.deepStrictEqual([AMOUNT.test(got[0].history), /vers le lac/.test(got[0].history), got[0].resume, got[0].forgot], [false, true, null, 1], 'une session neuve : ' + got[0].history);
+    srv.moneyAnswer.set(true);
+    await ask('creply0005', 'et le budget ?');
+    assert.match(got[1].history, AMOUNT, 'rallumé : la conversation retrouve ses réponses');
+    aiClaude.forgetSession = forgetSession;
     aiClaude.ask = async ({ chatId, emit }) => {
       if (reads) await srv.moneyAnswer.read(chatId, { about: 'spent', month: '2026-03' });
       emit({ type: 'image', bytes: PNG });

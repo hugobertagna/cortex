@@ -5,6 +5,8 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 
 ## [Non publié]
 
+- **Assistant et argent : les noms entiers ne sortent plus.** D'un virement, l'assistant lit un prénom (« Virement à Léa »), une enseigne, ou « Un virement » au moindre doute, jamais le motif. Dans tes dépenses, « Remboursement Karim Benali » ou « Loyer à Mme Bernadette Fontaine » ne donnent que le prénom ; « Remboursement SNCF » reste entier.
+- **Éteindre « L'assistant peut lire mon argent » vaut aussi pour la conversation ouverte.** Ses réponses d'avant sur ton argent restent à l'écran mais ne repartent plus à l'assistant, qui recommence sans elles.
 - **Une dépense ajoutée se reprend tout de suite.** Après « Ajouter », un bandeau dit « Ajoutée » avec « Annuler » : la dépense est retirée de Mes Dépenses et la ligne attend de nouveau. Seulement celle que Cortex vient d'ajouter, pendant dix minutes, et jamais si tu l'as changée depuis.
 - **Mon compte : tu reviens à ta ligne.** Une carte ouverte depuis une opération te ramène à cette opération, pas à une autre question.
 - **Des nombres qui disent la même chose partout.** Un seul « N à ajouter ». « 2 autres » n'ouvre que ces deux-là. Le budget d'une carte dit « avec celle-ci ». Sur iPhone aussi, « Dépensé en décembre » dit quand des paiements n'y sont pas encore comptés.
