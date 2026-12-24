@@ -1,0 +1,1 @@
+- **Essais qui attendent vraiment (développement).** Onze attentes de huit suites ne regardaient qu'une fois et laissaient passer l'essai trop tôt : elles attendent, et `test_browser` refuse la forme fautive. `CORTEX_TEST_SLOW=250` ralentit la page pour trouver ces courses avant GitHub (`docs/CADENCE.md`).

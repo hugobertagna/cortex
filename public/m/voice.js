@@ -37,23 +37,21 @@ async function hearBack(audio, { at, who }) { // at : son âge ne repart pas de 
   if (spoken?.audio === audio) spoken = null;
   if (text) putBack('chat', text); else toast('Ta dernière phrase dite est à redire.', 5000);
 }
-// ---------- qui écoute, sur un iPhone : Apple (essayée d'abord : elle comprend très bien) ou l'oreille de Cortex ----------
+// ---------- qui écoute, sur un iPhone : Apple après un toucher (elle comprend très bien, puis devient souvent sourde), l'oreille de Cortex ensuite ----------
 const APPLE = Boolean(window.webkitSpeechRecognition) && (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
-const EAR_WHY = { apple: 'L\'écoute de ton iPhone, celle d\'Apple : ta voix peut passer par ses serveurs. Si elle n\'entend plus, Cortex prend la suite.', cortex: 'Ta voix reste entre ton téléphone et ton serveur : rien ne va chez Apple.' };
+const IOS = (/ OS (\d+(?:_\d+)*) like Mac/.exec(navigator.userAgent)?.[1] || '').replace(/_/g, '.'); // pour la trace
+const EAR_WHY = { apple: 'Quand tu touches la bulle, c\'est l\'écoute de ton iPhone, celle d\'Apple : ta voix peut passer par ses serveurs. Ensuite, Cortex écoute.', cortex: 'Ta voix reste entre ton téléphone et ton serveur : rien ne va chez Apple.' };
 const earChoice = () => (APPLE ? (store.get('cortexEar') === 'cortex' ? 'cortex' : 'apple') : '');
-function earKept(v) {
-  if (v) store.set('cortexEarTried', JSON.stringify(v));
-  try { return JSON.parse(store.get('cortexEarTried')); } catch { return null; }
-}
-function earShow(who = earChoice(), lost = false) {
+let earWho = ''; // qui écoute là
+function earShow(who = earChoice()) {
+  earWho = who;
   $('#vear').hidden = $('#earRow').hidden = $('#earPick').hidden = !APPLE;
-  $('#vear').textContent = who === 'apple' ? 'Apple écoute' : lost && earChoice() === 'apple' ? 'Cortex écoute, Apple n\'entend pas' : 'Cortex écoute';
+  $('#vear').textContent = who === 'apple' ? 'Apple écoute' : 'Cortex écoute';
   $('#earWhy').textContent = EAR_WHY[earChoice()] || '';
   for (const b of document.querySelectorAll('[data-ear]')) b.setAttribute('aria-pressed', String(b.dataset.ear === earChoice()));
 }
 function earSet(who) {
   store.set('cortexEar', who);
-  store.set('cortexEarTried', ''); // choisie de nouveau : essayée de nouveau
   earShow();
 }
 // ---------- ce qui a été entendu : montré, corrigé, répété ----------
@@ -117,8 +115,8 @@ const talk = window.CortexTalk.voiceTalk({
   },
   heard: (text, fixes) => { before = new Set(direct.did().map((e) => e.id)); acted.clear(); if (text !== touched) touched = ''; heardShow(text, fixes); spoken = text ? { text } : null; },
   ear: earChoice,
-  kept: earKept,
-  who: (who, lost) => { if (APPLE) earShow(who, lost); },
+  who: (who) => { if (APPLE) earShow(who); },
+  trace: (t) => { post('/api/voice/trace', { ...t, ios: IOS, app: Boolean(navigator.standalone) }).catch(() => {}); }, // sans réseau : perdue, tant pis
   fix: (text, signal) => post('/api/stt/names', { text }, { signal }),
   answer: (md) => { $('#vbot').innerHTML = answerHtml(md); $('#vbot').scrollTop = $('#vbot').scrollHeight; },
   offer: (html) => { $('#vsay').innerHTML = html; $('#vsay').hidden = !html; },
@@ -182,7 +180,7 @@ vEdit.addEventListener('submit', async (e) => {
   talk.say(touched || text);
 });
 $('#veditNo').addEventListener('click', repeat);
-$('#vear').addEventListener('click', () => { earSet(earChoice() === 'apple' ? 'cortex' : 'apple'); toast(EAR_WHY[earChoice()], 6000); talk.again(); });
+$('#vear').addEventListener('click', () => { earSet(earWho === 'apple' ? 'cortex' : 'apple'); toast(EAR_WHY[earChoice()], 6000); talk.again(); });
 $('#earPick').addEventListener('click', (e) => { const b = e.target.closest('[data-ear]'); if (b) earSet(b.dataset.ear); });
 $('#vclose').addEventListener('click', closeVoice);
 $('#vbot').addEventListener('click', (e) => { if (e.target.closest('a.wl')) { closeVoice(); linkTap(e); } });

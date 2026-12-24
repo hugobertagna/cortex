@@ -110,26 +110,7 @@
     };
   }
 
-  // La reconnaissance d'Apple dans une page : elle comprend très bien, mais l'iPhone la laisse parfois sourde après une
-  // écoute (elle dit écouter, rien ne vient, aucune erreur : bugs.webkit.org 321436). On la croit donc d'abord, à chaque
-  // phrase, et on compte celles qu'elle a perdues de suite alors que l'oreille de Cortex, elle, entendait parler. Un silence
-  // n'est jamais compté. step 'plain' : telle quelle ; 'cue' : une courte phrase de la voix du téléphone juste avant (ce qui
-  // la réveille, d'après les essais publiés là). how : 'ok' (des mots sont venus), 'deaf' (sourde), 'refused' (Siri et la
-  // dictée coupés). EAR_V : ce qu'une version d'avant avait retenu (un silence passait pour de la surdité) est oublié.
-  const EAR_V = 2;
-  const EAR_LOST = 2;
-  function earNow(kept, ua) {
-    const good = kept && kept.v === EAR_V && kept.ua === ua && ['plain', 'cue'].includes(kept.step) && kept.bad >= 0;
-    return good ? kept : { v: EAR_V, ua, step: 'plain', bad: 0 }; // l'iPhone mis à jour : tout est à revoir
-  }
-  function earAfter(ear, how) {
-    if (how === 'ok') return { ...ear, bad: 0 };
-    const bad = ear.bad + 1;
-    return { ...ear, step: how === 'deaf' && bad >= EAR_LOST ? 'cue' : ear.step, bad };
-  }
-  const earLost = (ear) => ear.bad >= EAR_LOST; // assez de preuves : dit à l'écran, et un seul raté suffit à passer la main
-
-  const api = { parseEvents, speakable, pickVoice, speechCut, chunks, vad, earNow, earAfter, earLost };
+  const api = { parseEvents, speakable, pickVoice, speechCut, chunks, vad };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.CortexVoice = api;
 })(typeof self !== 'undefined' ? self : this);

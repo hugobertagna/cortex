@@ -386,16 +386,19 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   const eventUndo = new Map(); // undo id -> the event just created from the home page, for « Annuler » (lib/routes/actions.js)
   // what the user asks the assistant for, done at once when their own words ask for it (lib/direct-run.js)
   const direct = new (require('./lib/direct-run').Direct)({ vault, accounts, actions, broadcast: (e) => broadcast(e), log: (e) => actionsLog(e), chatLog: chats });
+  // a booking made on a site and its appointment, called off together (lib/bookings.js)
+  const bookings = new (require('./lib/bookings').Bookings)({ vault, accounts, actions, direct, log: (e) => actionsLog(e) });
   // « ajoute 12 € de resto »: an expense by the user's own words, without the model (lib/spend-say.js). What it did and what it
   // asks show with the rest
-  const spendSay = new SpendSay({ spending, undo: spendUndo, client: mesDepenses, changed: () => broadcast({ type: 'spending' }),
+  const spendSay = new SpendSay({ spending, undo: spendUndo, client: mesDepenses, tricount: tricountWrite,
+    changed: () => { broadcast({ type: 'spending' }); broadcast({ type: 'tricount' }); },
     tell: (chatId) => broadcast({ type: 'actions', chatId, actions: actions.list(chatId), ...direct.view(chatId) }) });
   const directView = direct.view.bind(direct);
   direct.view = (chatId) => spendSay.with(chatId, directView(chatId));
   const assents = new (require('./lib/assent-run').Assent)({ actions, direct }); // « je valide », said or typed
   // Siri on an iPhone (lib/siri.js): the voice of a locked phone says the user's money only if he allowed it for that iPhone
   const { Siri, MONEY_SHUT } = require('./lib/siri');
-  const siri = new Siri({ dir: dataDir(VAULT_DIR), direct, actions, assents,
+  const siri = new Siri({ dir: dataDir(VAULT_DIR), direct, actions, assents, unheard: (chat) => spendSay.unheard(chat),
     // read in it before a restart too: the kept exchange says it, encrypted or not (lib/chats.js)
     moneyTouched: (chat) => moneyAnswer.touched(chat) || Boolean(chats.get(chat)?.turns?.some((t) => t.money)),
     hold: (chat, text) => { const h = actions.hold(chat, text); if (h) broadcast({ type: 'actions', chatId: chat, actions: actions.list(chat), ...direct.view(chat) }); return h; } });
@@ -573,7 +576,9 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   };
   loadRemote();
   setTimeout(publishCatalogue, Number(process.env.CORTEX_CATALOGUE_DELAY_MS) || 30000).unref?.(); // after PDFs and documents had time to be read (env: tests)
-  const catTimer = setInterval(() => { publishCatalogue(); }, 30 * 60 * 1000); // at most every 30 min
+  const oldTraces = () => { try { require('./lib/voice-trace').prune(dataDir(VAULT_DIR)); } catch (e) { console.error('trace de la voix :', e.message); } }; // 7 jours
+  oldTraces();
+  const catTimer = setInterval(() => { publishCatalogue(); oldTraces(); }, 30 * 60 * 1000); // at most every 30 min
   catTimer.unref?.();
   const remoteTimer = setInterval(loadRemote, 60000); // another PC published (OneDrive brought it)
   remoteTimer.unref?.();
@@ -819,7 +824,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     VAULT_DIR, REMOTE_ON, vault, previews, clients, broadcast, semantic, giveWay, profile,
     profileChanged, sorter, autoSort, accounts, mailActions, deducer, deduceChanged, runDeduce, learner, learnChanged, interviews, chats, remShown, sensor,
     checkProfile: () => checkProfile(profile, (o) => aiClaude.complete(o)), expenses, spending, spendUndo, money, spendBatch, spendLots, mesDepenses, tricount, tricountCards, tricountWrite, tricountAuto, autoTick, bank, bankBox, bankDoor, groups, subscriptions, moneyAnswer,
-    chatGen, chatRuns, actions, direct, spendSay, assents, eventBusy, eventUndo, once, actionsLog, remoteAuth, masterKey, onedrive, odMount, backup, push, relay, siri, invite, odFile, odRead, listMounts, addMount, freshAgenda,
+    chatGen, chatRuns, actions, direct, spendSay, assents, bookings, eventBusy, eventUndo, once, actionsLog, remoteAuth, masterKey, onedrive, odMount, backup, push, relay, siri, invite, odFile, odRead, listMounts, addMount, freshAgenda,
     removeMount, machineName, send, readBody, serveVaultFile, allowedFile, resolveFile, localDate,
     today, fillTemplate, dailyBody, noteSummary, ooStatus, cloudOnly, fileCloudOnly, CLOUD_FILE, ASSET_EXT, ocrQueue, selfUpdate,
   };
@@ -1087,7 +1092,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
           server, url, port: PORT, vault, accounts, actions, profile, sorter, spending, money, spendBatch, spendLots, tricountCards, tricountWrite, tricountAuto, bankBox, groups, subscriptions, moneyAnswer,
           token: LOCAL_TOKEN, // the application sets it as its cookie (electron/main.js); the tests send it
           bootUrl, // the address that sets it once in a browser (npm run serve, --open)
-          direct, // what the assistant does at once (lib/direct-run.js), for the tests
+          direct, spendSay, // what the assistant does at once (lib/direct-run.js, lib/spend-say.js), for the tests
           // resolves when the shells of the terminal are over: awaited before leaving the process (lib/term.js, kill).
           // exiting: called from the process 'exit' event, where nothing can be awaited.
           close: ({ exiting = false } = {}) => { const shells = exiting ? term.killAtExit() : term.killAll(); spendBatch.close(); money.close(); bankBox.close(); watcher.close(); accounts.stopWatch(); bankDoor.stop(); onedrive?.stop(); server.close(); clearInterval(expiryTimer); localAuth.removeToken(PORT, LOCAL_TOKEN); ocrQueue.stop(); ocr.store.flush(); if (ooEditor) ooEditor.then((e) => e.close(), () => {}); return Promise.resolve(shells).then(() => {}); },

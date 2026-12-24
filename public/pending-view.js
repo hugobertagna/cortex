@@ -28,7 +28,7 @@
     event_update: ['agenda', 'cal', 'Rendez-vous à modifier'], event_delete: ['agenda', 'cal', 'Rendez-vous à supprimer'], note: ['note', 'note', 'Note'],
     note_add: ['note', 'note', 'Ajout à une note'], task: ['agenda', 'check', 'Tâche'],
   };
-  const WEB = { web_booking: ['web', 'globe', 'Réservation'], site_login: ['web', 'lock', 'Connexion'] };
+  const WEB = { web_booking: ['web', 'globe', 'Réservation'], web_cancel: ['web', 'globe', 'Réservation à annuler'], site_login: ['web', 'lock', 'Connexion'] };
   // chat : les cartes d'une conversation, dans son ordre, un mail qui part tout seul d'abord
   function items({ actions = [], found = [], writable = [], chosen = null, profile = [], chat = false }) {
     const out = [];
@@ -123,9 +123,10 @@
   }
   // le navigateur du serveur : une réservation à valider, un site où te connecter toi-même ; ensuite l'assistant reprend
   function bookingCard(a) {
-    return `${head(a.what, `Réservation, ${esc(a.site)}, ${esc(whenOf(a.when))}`)}${a.details ? `<div class="c-quote">${esc(a.details)}</div>` : ''}
+    const off = a.type === 'web_cancel';
+    return `${head(a.what, `${off ? 'Annuler la réservation' : 'Réservation'}, ${esc(a.site)}, ${esc(whenOf(a.when))}`)}${a.details ? `<div class="c-quote">${esc(a.details)}</div>` : ''}${a.fee ? say(`Frais d'annulation : <b>${esc(String(a.fee).replace('.', ','))} €</b>`) : ''}${a.event ? `<p class="pv-why">« ${esc(a.event.title)} » s'en va aussi de ton agenda.</p>` : ''}
       ${a.url ? `<div class="c-facts"><a class="c-fact" href="${esc(a.url)}" target="_blank" rel="noopener noreferrer">${icon('link')}<span>Voir la page</span></a></div>` : ''}
-      ${foot(main('Oui, réserve'))}`;
+      ${foot(off ? main('Oui, annule', 'danger') : main('Oui, réserve'))}`;
   }
   function loginCard(a) {
     return `${head(`${a.site} : connecte-toi pour que je continue`, esc(a.reason || 'Connexion à un site'))}
@@ -155,7 +156,7 @@
     if (it.c) return form(it, foundCard(it));
     if (it.s) return form(it, profileCard(it));
     const chat = opts.chat ? '<button type="button" class="c-b text" data-pv="chat">La conversation</button>' : '';
-    const make = { mail: mailCard, mail_tidy: tidyCard, event: eventCard, event_update: changeCard, event_delete: changeCard, note: noteCard, note_add: addCard, task: taskCard, web_booking: bookingCard, site_login: loginCard }[it.a.type];
+    const make = { mail: mailCard, mail_tidy: tidyCard, event: eventCard, event_update: changeCard, event_delete: changeCard, note: noteCard, note_add: addCard, task: taskCard, web_booking: bookingCard, web_cancel: bookingCard, site_login: loginCard }[it.a.type];
     return form(it, make(it.a, chat));
   }
 
@@ -251,7 +252,7 @@
       if (WEB[a.type]) { // validée ou connecté : l'assistant reprend la conversation
         const r = await tell(() => h.post('/api/actions/web', { id: a.id }));
         if (r.resume) h.resume?.(r.resume);
-        return done(it, a.type === 'web_booking' ? 'Réservation validée' : `Connecté à ${a.site}`, 'Fait');
+        return done(it, a.type === 'web_booking' ? 'Réservation validée' : a.type === 'web_cancel' ? 'Annulation demandée' : `Connecté à ${a.site}`, 'Fait');
       }
       if (a.type === 'task') {
         const r = await tell(() => h.post('/api/actions/task', { id: a.id, text: val(el, 'text'), due: val(el, 'due') }));

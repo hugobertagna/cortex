@@ -325,6 +325,13 @@ Ajoute ici, à chaque release, les vérifications à la main des nouveautés (ch
   - **Ajouter à Mes Dépenses**, changer le montant dans Tricount, **Relire** : la carte ne revient pas, le changement est dit ;
   - dans l'appli Tricount : aucun membre en plus, aucun nom changé, aucune notification ;
   - plus de 7 jours après : **Relire** marche encore (reconnexion).
+- [ ] **Dépense dite, avec le Tricount** (tricount d'essai d'abord, vraie appli Mes Dépenses, iPhone au micro, en mode vocal et par Siri ; les suites n'ont que des faux) :
+  - « ajoute 32 € de courses, et mets-le dans le Tricount … » : Cortex relit le nom, le montant, le Tricount et le partage ; rien n'est écrit avant « oui » ; ensuite une seule ligne dans l'appli Tricount, et le total avec ta part dans Mes Dépenses ;
+  - « partagé en … », « seulement avec … », « sans … » : relu avec le nouveau partage ; un nom de Tricount mal dicté est reconnu, ou demandé ;
+  - une dépense dite seule, puis « mets-la aussi dans le Tricount … » : ta part change dans Mes Dépenses ;
+  - « annule » : partie des deux ; ligne changée dans l'appli avant : refusé, et dit ;
+  - quelques jours après, le débit de la banque : « à comparer » avec cette dépense, jamais « à ajouter » ; reliée, ta part reste ;
+  - Siri, argent éteint pour cet iPhone : rien n'est lu ni écrit.
 - [ ] **Ajouter au Tricount** (dans un tricount d'essai, jamais d'abord dans un vrai groupe) :
   - Argent, une opération du compte puis une dépense de l'onglet « Dépenses » : **Ajouter au Tricount**, lire le résumé, un clic ; dans l'appli Tricount : une seule ligne, bon nom, montant, jour, payeur, parts ; aucun membre ni nom changé, les autres lignes intactes ;
   - regarder sur le téléphone d'un autre membre ce qu'il voit (notification, historique) : jamais mesuré ;
@@ -380,9 +387,9 @@ Ajoute ici, à chaque release, les vérifications à la main des nouveautés (ch
     - fermer le mode vocal pendant la demande d'autorisation du micro, puis autoriser : pas de point orange ;
     - Siri « Parle à Cortex » : « Touche la bulle pour commencer » si l'iPhone l'exige, puis la réponse s'entend ;
   - **qui m'écoute** (vrai iPhone, dans Safari PUIS depuis l'écran d'accueil : les deux se comportent autrement ; noter la version d'iOS) :
-    - première ouverture : « Apple écoute » en haut ; dire une phrase, la réponse est lue, puis redire une phrase sans rien toucher, cinq tours de suite : chaque phrase est entendue ;
-    - se taire 10 secondes, puis parler : l'écran reste sur « Je t'écoute… », « Apple écoute », et la phrase est comprise ; se taire 20 secondes : « Touche pour parler », sans erreur ; toucher la bulle sans parler : il réécoute ;
-    - si Apple reste muette alors que tu parles : toucher la bulle, redire, toucher encore : « Répète, je t'écoute. », « Cortex écoute », et la phrase est comprise ; la suivante revient à « Apple écoute » ;
+    - première ouverture : « Apple écoute » en haut ; dire une phrase, la réponse est lue, puis parler sans rien toucher, cinq tours de suite : « Cortex écoute », et chaque phrase est entendue, aussi après une longue réponse ; ensuite lire la trace (`docs/voix/oreille.md`) ;
+    - se taire 10 secondes, puis parler : l'écran reste sur « Je t'écoute… », et la phrase est comprise ; se taire 25 secondes : « Touche pour parler », sans erreur ;
+    - écouter une musique ou prendre un appel pendant le mode vocal, puis parler : entendu, ou « Touche pour parler », jamais « Je t'écoute » pour rien ;
     - Réglages de l'iPhone → Siri et Dictée coupés : le mode vocal marche quand même, par l'oreille de Cortex ; micro refusé : c'est dit, un toucher réessaie ;
     - verrouiller pendant qu'Apple écoute, attendre une minute, déverrouiller : il réécoute, sans point orange entre-temps ;
     - en voiture, fenêtres fermées puis Bluetooth : comparer Apple et Cortex sur les mêmes trois phrases ;
