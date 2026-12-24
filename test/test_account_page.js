@@ -517,8 +517,9 @@ const hint = (o) => (o.ref === 'lina' ? { id: 'g1', name: 'Gîte du printemps', 
       await is('k1', 'unchecked');
       assert.ok(!/Pas encore dans tes dépenses|Aucune autre/.test(await m.innerText('#account')));
       await snap(m, '5-pas-verifie');
+      await m.waitForSelector('#acSay [data-pend-retry]');
       srv.spending.client.call = call;
-      await m.click('#acSay [data-pend-retry]');
+      await m.evaluate(() => document.querySelector('#acSay [data-pend-retry]')?.click()); // une relecture déjà en route a pu l'enlever
       await is('k1', 'new');
       // la banque verrouillée
       Object.assign(bank, { state: 'locked', fail: 'La banque est verrouillée.' });
