@@ -2,7 +2,7 @@
 // silence, son bloqué par l'iPhone, voix du serveur absente ou muette, réseau perdu, Cortex interrompu en pleine
 // réponse, écran verrouillé et retour. À chaque fois, l'écran dit la vérité et un toucher suffit pour repartir.
 // Dans Chromium, avec un faux micro (un vrai flux audio réglé par l'essai) et un faux serveur vocal : aucun son joué.
-/* global window, document, AudioContext, HTMLMediaElement, Window, addEventListener, state, talk, onLive */ // dans les page.evaluate
+/* global window, document, AudioContext, HTMLMediaElement, Window, addEventListener, state, talk, drawDirect, onLive */ // dans les page.evaluate
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -172,6 +172,14 @@ function fakes(opt) {
   const wait = (signal) => new Promise((_, no) => signal?.addEventListener('abort', () => no(new DOMException('coupé', 'AbortError'))));
   window.fetch = async (url, o = {}) => {
     const p = String(url);
+    if (W.did && p.startsWith('/api/actions?')) return json({ actions: [], done: W.did, running: W.running-- > 0 });
+    if (W.did && p === '/api/actions/undo') {
+      if (W.stuck) return json({ error: 'Mes Dépenses ne répond pas.' }, 409);
+      const { id } = JSON.parse(o.body);
+      W.took.push([id, W.asked.length]);
+      W.did = W.did.filter((x) => x.id !== id);
+      return json({ ok: true, line: 'Annulé' });
+    }
     if (W.down && p.startsWith('/api/')) throw new TypeError('Failed to fetch');
     if (p === '/api/tts' && !o.method) return json({ available: W.voice });
     if (p === '/api/stt' && !o.method) return json({ available: W.ears });
@@ -675,7 +683,36 @@ async function browser() {
       await t.m.fill('#veditText', 'ajoute le pain');
       await t.m.click('#vedit [type="submit"]');
       await t.chat(4);
-      assert.strictEqual(await t.ev(() => window.__t.asked[3].text), 'Je corrige ce que tu as entendu : ajoute le pain', 'déjà écrit : une correction, pas un second ajout');
+      assert.deepStrictEqual(await t.ev(() => [window.__t.asked[3].text, window.__t.asked[3].said]), ['Je corrige ce que tu as entendu : ajoute le pain', false], 'une carte, rien à annuler : une correction, jamais un second ajout');
+    }],
+    ['mal entendu, et déjà fait : corriger ou répéter le défait d\'abord', { sttText: 'Ajoute douze euros de resto' }, async (t) => {
+      const spent = (id, n) => ({ id, type: 'spend', line: `Ajoutée à Mes Dépenses : resto, ${n} €`, title: 'resto', undo: true, ready: true });
+      const did = (list) => t.ev((l) => { Object.assign(window.__t, { did: l, took: window.__t.took || [], running: 0 }); drawDirect({ done: l }); }, list);
+      await t.open();
+      await t.in('listen');
+      await did([spent('avant', 5)]); // la dépense d'avant : jamais touchée
+      await t.speak();
+      await t.chat(1);
+      await t.ev(() => window.__t.chats[0].push('Ajoutée à Mes Dépenses : resto, 12 €'));
+      await did([spent('avant', 5), spent('faux', 12)]);
+      await t.m.click('#vedits');
+      assert.match(await t.m.innerText('#veditWhy'), /annule d'abord : « Ajoutée à Mes Dépenses : resto, 12 € »/, 'dit avant');
+      assert.doesNotMatch(await t.m.innerText('#veditWhy'), /5 €/);
+      await t.shot('oreille-corriger-depense');
+      await t.m.fill('#veditText', 'Ajoute vingt euros de resto');
+      await t.ev(() => { window.__t.stuck = true; });
+      await t.m.click('#vedit [type="submit"]');
+      await t.until(() => /ne répond pas/.test(document.getElementById('voice').parentNode.textContent) && !document.querySelector('#vedit [type="submit"]').disabled, 'pas annulé : dit');
+      assert.deepStrictEqual([await t.ev(() => window.__t.asked.length), await t.m.inputValue('#veditText')], [1, 'Ajoute vingt euros de resto'], 'rien de nouveau, et sa phrase reste');
+      await t.ev(() => { window.__t.stuck = false; window.__t.running = 2; }); // le serveur finit encore : attendu
+      await t.m.click('#vedit [type="submit"]');
+      await t.chat(2);
+      assert.deepStrictEqual(await t.ev(() => [window.__t.took, window.__t.asked[1].text, window.__t.asked[1].said]), [[['faux', 1]], 'Ajoute vingt euros de resto', true], 'annulée avant, une seule fois ; ses mots tels quels');
+      await did([spent('faux2', 20)]);
+      assert.strictEqual(await t.m.innerText('#vredo'), 'Annuler et répéter');
+      await t.m.click('#vredo');
+      await t.in('listen');
+      assert.deepStrictEqual(await t.ev(() => window.__t.took.map((x) => x[0])), ['faux', 'faux2']);
     }],
     ['ouvert par Siri, sans geste', {}, async (t) => {
       await t.says('touche la bulle');

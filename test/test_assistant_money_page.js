@@ -1,6 +1,6 @@
-// « L'assistant peut lire mon argent », à l'écran (Chromium, PC et iPhone 13, clair et sombre) : l'interrupteur éteint
-// d'office, « Allumer et répondre » qui l'allume et repose la question d'un seul clic, une question posée à une fausse API, le lien qui ouvre l'écran Argent au bon
-// endroit, et rien de la réponse dans la conversation gardée sur le disque. Tout est inventé.
+// « L'assistant peut lire mon argent », à l'écran (Chromium, PC et iPhone 13, clair et sombre) : l'interrupteur allumé
+// de base ; éteint, « Allumer et répondre » qui l'allume et repose la question d'un seul clic, une question posée à une fausse API, le lien qui ouvre l'écran Argent au bon
+// endroit, et rien en clair de la conversation gardée sur le disque. Tout est inventé.
 /* global document, goScreen, window -- dans page.evaluate, côté page */
 'use strict';
 process.env.TZ = 'Europe/Paris';
@@ -43,12 +43,18 @@ const api = http.createServer((req, res) => {
   process.env.ANTHROPIC_BASE_URL = `http://127.0.0.1:${api.address().port}`;
   process.env.ANTHROPIC_API_KEY = 'test-not-a-real-key';
   const [, scratch] = require('./env').args;
+  // comme sur le serveur : les secrets chiffrés par la clé maîtresse, aussi là où rien d'autre ne les chiffre
+  const secrets = require('../lib/secrets');
+  const mk = new (require('../lib/master-key').MasterKey)({ dir: fs.mkdtempSync(path.join(scratch, 'mk-')) });
+  await mk.unlock('mot de passe inventé');
+  secrets.useMasterKey(mk);
   process.env.CORTEX_CLAUDE_PATH = path.join(scratch, 'aucun');
   process.env.CORTEX_CLAUDE_DIR = path.join(scratch, 'claude');
   const { fakeBank, op } = require('./fakes/bank');
   const T = await require('./fakes/money-page').start('assistant money page', { bank: fakeBank([op('LUNOR', 62.4, '2026-03-20')]) });
   if (!T) { api.close(); process.exit(0); }
   T.db.expenses = require('./fakes/money-page').world();
+  assert.deepStrictEqual([T.srv.moneyAnswer.on(), T.srv.accounts.settings().assistantMoney], [true, undefined], 'allumé de base : Mes Dépenses est branchée');
   const setting = async (on) => { T.srv.moneyAnswer.set(on); };
   const files = () => { const out = []; const walk = (d) => { for (const f of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, f.name); if (f.isDirectory()) walk(p); else out.push(p); } }; walk(path.join(T.base, 'data')); return out; };
 
@@ -83,7 +89,7 @@ const api = http.createServer((req, res) => {
       try { await yes.waitFor({ timeout: 25000 }); if (process.env.CORTEX_TIMES) console.log(what, Date.now() - sent, 'ms'); } catch (e) { throw new Error(`${what} : pas de bouton (${(await log.innerText()).replace(/\s+/g, ' ').slice(0, 300)} | case : ${await page.inputValue(phone ? '#q' : '#aiInput')} | demandes : ${asked.length})`, { cause: e }); }
       await page.waitForFunction(() => !document.querySelector('[aria-busy]'));
       assert.match(await log.innerText(), /Je ne peux pas encore lire ton argent.*compte Claude branché\s: son propriétaire peut les voir/s);
-      assert.deepStrictEqual([await yes.count(), await log.locator('[data-money-go]').count(), T.srv.moneyAnswer.on()], [1, 0, false], 'éteint d\'office');
+      assert.deepStrictEqual([await yes.count(), await log.locator('[data-money-go]').count(), T.srv.moneyAnswer.on()], [1, 0, false], 'éteint par lui');
       const [a, b] = await page.evaluate(() => [...document.querySelector('.am-offer').children].map((x) => x.getBoundingClientRect().toJSON()));
       assert(a.bottom <= b.top && Math.abs(a.left - b.left) < 1, 'le bouton, puis la phrase');
       await T.shot(page, `allumer-${what}`);
@@ -153,16 +159,33 @@ const api = http.createServer((req, res) => {
   assert(asked[0].tools.some((t) => t.name === 'read_my_money'));
   assert.match(JSON.stringify(asked[0].system), /Jamais le site d'une banque/);
   for (const no of ['aller simple', 'réf. cortex', 'CARTE NUMERO']) assert(!sent.includes(no), 'sorti : ' + no);
-  // les réponses d'argent ne sont pas sur le disque ; la page, elle, les a encore (en mémoire)
+  // les échanges d'argent sont chiffrés sur le disque ; la page, elle, les relit
   const kept = files().filter((f) => /[\\/]chats[\\/]/.test(f));
   assert.strictEqual(kept.length, 4);
   const total = String((await T.srv.money.month('2026-03')).spent);
   assert.strictEqual(total, '180.67');
   for (const f of files()) if (/\.(json|jsonl|txt|log)$/.test(f)) assert(!/180[.,]67|9,50|62,40/.test(fs.readFileSync(f, 'utf8')), 'un montant sur le disque : ' + f);
-  assert.match(fs.readFileSync(kept[0], 'utf8'), /elle n'est pas gardée/);
+  for (const f of kept) assert(!/dépens|argent|mars|cinéma|Lunor/i.test(fs.readFileSync(f, 'utf8').replace(/"sealed":"[^"]*"/g, '')), f);
   const id = path.basename(kept[0], '.json');
   const again = await (await fetch(`${T.at}/api/ai/chat?id=${id}`, { headers: { 'X-Cortex': '1' } })).json();
   assert.match(JSON.stringify(again), /Tu as dépensé/);
+  assert.strictEqual(again.title, 'Combien j\'ai dépensé en mars ?');
+  // rouverte à l'écran : Cortex déverrouillé, elle se relit ; verrouillé, une phrase le dit
+  for (const phone of [false, true]) {
+    const page = await T.open({ phone, theme: 'dark' });
+    const show = (at) => at.evaluate(([p, c]) => { if (p) goScreen('chat'); else if (!document.querySelector('#aiInput').offsetParent) document.querySelector('#actAI').click(); return window.openChat(c); }, [phone, id]);
+    const log = page.locator(phone ? '#log' : '#aiLog');
+    await show(page);
+    await log.getByText('Tu as dépensé').first().waitFor();
+    await page.context().close();
+    const locked = await T.open({ phone, theme: 'light' });
+    mk.lock();
+    await show(locked);
+    await locked.locator(phone ? '#log' : '#aiLog').getByText('Cortex est verrouillé : déverrouille-le pour la relire').first().waitFor();
+    await T.shot(locked, `verrouille-${phone ? 'iphone' : 'pc'}`);
+    await mk.unlock('mot de passe inventé');
+    await locked.context().close();
+  }
   assert.deepStrictEqual(T.errors, []);
   assert.strictEqual(T.db.seen.filter((x) => x.method !== 'GET' && x.url !== '/api/bank' && !/expenses$/.test(x.url)).length, 0);
   await T.close();

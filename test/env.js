@@ -41,16 +41,22 @@ const browserTrust = (ctx, srv) => ctx.addCookies(['127.0.0.1', 'localhost'].map
 const modelsDir = process.env.CORTEX_MODELS_DIR || path.join(os.homedir(), '.cortex', 'models');
 
 // fake Gmail: hoodiecrow-imap, installed on first use in test/.deps (kept out of package.json: it
-// is old and only needed here)
+// is old and only needed here). Several suites may need it at the same moment (npm test -- --jobs=3): each installs it
+// apart, and the first one ready gives its folder the name in one go. Never a half-installed one, nor two npm in one folder.
+function installOnce(deps, install) {
+  if (fs.existsSync(path.join(deps, 'node_modules'))) return;
+  console.error('(installation du faux serveur IMAP pour les tests : test/.deps)');
+  const mine = path.join(deps, 'en-cours-' + process.pid);
+  fs.mkdirSync(mine, { recursive: true });
+  try {
+    install(mine);
+    try { fs.renameSync(path.join(mine, 'node_modules'), path.join(deps, 'node_modules')); } catch (e) { if (!fs.existsSync(path.join(deps, 'node_modules'))) throw e; }
+  } finally { fs.rmSync(mine, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); }
+}
 function hoodiecrow() {
   const deps = path.join(__dirname, '.deps');
-  const mod = path.join(deps, 'node_modules', 'hoodiecrow-imap');
-  if (!fs.existsSync(mod)) {
-    console.error('(installation du faux serveur IMAP pour les tests : test/.deps)');
-    fs.mkdirSync(deps, { recursive: true });
-    execSync('npm install --no-save --no-audit --no-fund --prefix . hoodiecrow-imap@3.3.1', { cwd: deps, stdio: 'ignore' });
-  }
-  return require(mod);
+  installOnce(deps, (cwd) => execSync('npm install --no-save --no-audit --no-fund --prefix . hoodiecrow-imap@3.3.1', { cwd, stdio: 'ignore' }));
+  return require(path.join(deps, 'node_modules', 'hoodiecrow-imap'));
 }
 
 // the page's own scripts, in the order public/index.html loads them (read from it, never a list kept here):
@@ -104,4 +110,4 @@ function trustMounts(vaultDir, dataDir = process.env.CORTEX_DATA_DIR) {
   } finally { process.env.CORTEX_DATA_DIR = before; }
 }
 
-module.exports = { args: [repo, scratch], repo, scratch, modelsDir, hoodiecrow, pageScripts, pageText, phoneText, cssText, serverScripts, serverText, rawFetch, trustDataDir, tokenFor, browserTrust, trustMounts };
+module.exports = { args: [repo, scratch], repo, scratch, modelsDir, hoodiecrow, installOnce, pageScripts, pageText, phoneText, cssText, serverScripts, serverText, rawFetch, trustDataDir, tokenFor, browserTrust, trustMounts };

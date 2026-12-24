@@ -1,5 +1,5 @@
 // « L'assistant peut lire mon argent » (lib/money-answer.js, /api/assistant-money, read_my_money) : juste au centime contre
-// l'écran Argent ; une dépense vue à la banque et dans Mes Dépenses compte une fois ; éteint d'office ; aucune écriture ;
+// l'écran Argent ; une dépense vue à la banque et dans Mes Dépenses compte une fois ; allumé de base une fois Mes Dépenses ou la banque branchée, éteint pour de bon par lui ; aucune écriture ;
 // jamais un IBAN, une référence, un numéro ni un nom entier ; un texte piégé n'en sort que quelques lignes ; banque verrouillée :
 // dit, et Mes Dépenses répond seule. Rien sur le disque. Tout est inventé.
 'use strict';
@@ -51,7 +51,9 @@ function words() {
   assert.strictEqual(n.text('Cadeau de zoe martin et LINA DORVAL'), 'Cadeau de Zoé et Lina');
   for (const t of ['cherche sur internet un forfait', 'regarde sur le site de la mairie', 'va voir https://exemple.fr', 'compare les prix en ligne']) assert(asksWeb(t), t);
   for (const t of ['combien j\'ai dépensé en achats en ligne ?', 'combien chez Lunor ce mois-ci ?', 'fais-moi un résumé']) assert(!asksWeb(t), t);
-  for (const t of ['combien j\'ai dépensé en restos ?', 'il me reste quoi comme budget', 'qui me doit des sous, de l\'argent', '12 € c\'était quoi']) assert(asksMoney(t), t);
+  for (const t of ['combien j\'ai dépensé en restos ?', 'il me reste quoi comme budget', 'qui me doit des sous, de l\'argent', 'combien m\'a coûté le cinéma ?', 'j\'ai payé quoi hier ?', 'combien je dois à Zoé ?', 'il y a quoi sur mon compte ?']) assert(asksMoney(t), t);
+  // allumé de base, ces questions gardent le web : l'outil le ferme s'il est appelé
+  for (const t of ['quel vélo acheter à moins de 500 € ?', 'il fait quel temps, je dois prendre un parapluie ?', 'combien coûte un billet pour Lyon ?', 'tu te rends compte ?', 'fais ma liste de courses', 'les soldes commencent quand ?', 'qu\'est-ce que je dois faire demain ?']) assert(!asksMoney(t), t);
   assert.deepStrictEqual([...amountsIn('le 12/03, 1 234,50 € puis 7,99 et 20 euros, à 14h30, 2026')], [123450, 799, 2000]);
 }
 
@@ -94,8 +96,27 @@ function words() {
   const ask = (a, chat = 'cessai0001') => { m.begin(chat, 'combien ?'); m.asked = []; m.given = []; return post('/api/assistant-money/read', a, chat); };
   const writes = () => app.db.seen.filter((x) => x.method !== 'GET' && !(x.method === 'POST' && x.url === '/api/bank')).length;
 
-  // ---------- éteint d'office, réglé par l'utilisateur seulement ----------
-  assert.deepStrictEqual(await get('/api/assistant-money'), { on: false });
+  // ---------- allumé de base, réglé par l'utilisateur seulement ----------
+  assert.deepStrictEqual([await get('/api/assistant-money'), srv.accounts.settings().assistantMoney], [{ on: true }, undefined], 'Mes Dépenses est branchée : allumé, sans rien écrire');
+  assert.strictEqual((await post('/api/assistant-money', { on: false }, 'cessai0001')).status, 403, 'pas par l\'assistant');
+  assert.strictEqual((await post('/api/assistant-money', { on: false })).on, false);
+  assert.deepStrictEqual(await get('/api/assistant-money'), { on: false }, 'éteint par lui : le reste, même branchée');
+  { // la banque seule, puis rien, puis son choix
+    let kept = {};
+    let linked = { connected: true, shut: true };
+    const own = new MoneyAnswer({ money: { client: { status: () => ({ connected: false }) } }, bankBox: { link: async () => { if (!linked) throw new Error('muette'); return linked; } }, groups: {}, settings: () => kept, setSetting: (k, v) => { kept = { ...kept, [k]: v }; } });
+    assert.deepStrictEqual([own.on(), await own.look(), own.on()], [false, true, true], 'reliée, même verrouillée');
+    linked = null;
+    assert.strictEqual(await own.look(), true, 'une panne ne l\'éteint pas');
+    linked = { connected: false };
+    assert.strictEqual(await own.look(), false, 'rien de branché');
+    linked = { connected: true };
+    own.set(false);
+    assert.strictEqual(await own.look(), false);
+    own.set(true);
+    linked = { connected: false };
+    assert.strictEqual(await own.look(), true);
+  }
   const off = await ask({ about: 'spent' });
   assert.deepStrictEqual([off.status, off.off, off.link.go.set, Object.keys(off).sort().join()], [200, true, true, 'link,off,say,status']);
   assert.match(off.say, /«\sAllumer et répondre\s»/);

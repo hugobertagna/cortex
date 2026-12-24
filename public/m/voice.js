@@ -65,6 +65,40 @@ function heardShow(text, fixes = []) {
   $('#vnames').hidden = !fixes.length;
 }
 function editClose() { vEdit.hidden = true; $('#vyou').hidden = false; }
+// Cortex a déjà agi d'après la phrase mal entendue (12 € au lieu de 20) : la corriger ou la redire défait d'abord ce qu'il a
+// fait, sinon il y en aurait deux. Dit avant, sur le bouton et sous la case.
+let before = new Set(); // ce qui était fait avant cette phrase : jamais touché
+const wrongDone = () => direct.did().filter((e) => !before.has(e.id));
+function wrongShow() {
+  const lines = wrongDone().map((e) => `« ${e.line} »`);
+  $('#vredo').textContent = $('#veditNo').textContent = lines.length ? 'Annuler et répéter' : 'Répéter';
+  $('#veditWhy').textContent = lines.length ? `« Envoyer » annule d'abord : ${lines.join(', ')}.` : '';
+  $('#veditWhy').hidden = !lines.length;
+}
+// → vrai : plus rien de faux derrière. Faux : dit pourquoi, et rien de nouveau ne part.
+async function takeWrongBack() {
+  const chat = state.chatId;
+  try {
+    for (let i = 0; ; i++) { // la réponse coupée ici finit peut-être d'écrire là-bas
+      const r = await getJson('/api/actions?chat=' + encodeURIComponent(chat));
+      if (state.chatId !== chat) return false;
+      drawDirect(r);
+      if (!r.running) break;
+      if (i > 20) throw new Error('Cortex finit encore ce que tu as dit. Réessaie dans un instant.');
+      await new Promise((ok) => setTimeout(ok, 250));
+    }
+    const wrong = wrongDone();
+    if (!wrong.length) return true;
+    const left = await direct.takeBack(wrong.map((e) => e.id));
+    toast(left ? `Pas annulé : ${left}. Rien de nouveau n'est parti.` : `Annulé : ${wrong.map((e) => e.line).join(', ')}`, 6000);
+    return !left;
+  } catch (e) { toast(said(e).message, 6000); return false; }
+}
+async function repeat() {
+  vout.unlock(); // pendant le geste
+  talk.hold();
+  if (await takeWrongBack()) { editClose(); talk.again(); }
+}
 let touched = ''; // la réponse proposée qu'on vient de toucher
 const talk = window.CortexTalk.voiceTalk({
   phase: (p, text, trouble) => {
@@ -74,7 +108,7 @@ const talk = window.CortexTalk.voiceTalk({
     $('#vstate').textContent = text || PHASE[p];
     $('#vorb').setAttribute('aria-label', trouble ? 'Réessayer' : ORB[p]);
   },
-  heard: (text, fixes) => { if (text !== touched) touched = ''; heardShow(text, fixes); spoken = text ? { text } : null; },
+  heard: (text, fixes) => { before = new Set(direct.did().map((e) => e.id)); if (text !== touched) touched = ''; heardShow(text, fixes); spoken = text ? { text } : null; },
   ear: earChoice,
   kept: earKept,
   who: (who) => { if (APPLE) earShow(who); },
@@ -115,25 +149,32 @@ function closeVoice() {
 }
 $('#vorb').addEventListener('click', talk.tap);
 $('#vsay').addEventListener('click', (e) => { const b = e.target.closest('[data-say]'); if (b) { touched = b.dataset.say; talk.say(touched); } });
-$('#vredo').addEventListener('click', talk.again);
+$('#vredo').addEventListener('click', repeat);
 $('#vedits').addEventListener('click', () => {
   talk.hold();
   $('#veditText').value = $('#vyou').textContent;
   $('#vyou').hidden = $('#vfix').hidden = true;
   vEdit.hidden = false;
+  wrongShow();
   $('#veditText').focus();
 });
-vEdit.addEventListener('submit', (e) => {
+vEdit.addEventListener('submit', async (e) => {
   e.preventDefault();
   const text = $('#veditText').value.trim();
-  if (!text) return;
-  // Cortex a déjà écrit quelque chose d'après la phrase mal entendue : dit, pour qu'il le corrige au lieu de l'ajouter deux fois
-  const wrote = [...log.querySelectorAll('.bot')].at(-1)?.dataset.wrote;
-  touched = '';
+  const send = vEdit.querySelector('[type="submit"]');
+  if (!text || send.disabled) return;
+  send.disabled = true;
+  vout.unlock();
+  const wrong = wrongDone().length;
+  const ok = await takeWrongBack().finally(() => { send.disabled = false; });
+  if (!ok || !talk.isOpen()) return;
   editClose();
-  talk.say(wrote ? `Je corrige ce que tu as entendu : ${text}` : text);
+  // une carte, ou autre chose qui ne s'annule pas d'ici : dit à l'assistant. La phrase est alors de la page, pas de toi (said) : au plus une carte
+  const wrote = !wrong && [...log.querySelectorAll('.bot')].at(-1)?.dataset.wrote;
+  touched = wrote ? `Je corrige ce que tu as entendu : ${text}` : '';
+  talk.say(touched || text);
 });
-$('#veditNo').addEventListener('click', () => { editClose(); talk.again(); });
+$('#veditNo').addEventListener('click', repeat);
 $('#vear').addEventListener('click', () => { earSet(earChoice() === 'apple' ? 'cortex' : 'apple'); toast(EAR_WHY[earChoice()], 6000); talk.again(); });
 $('#earPick').addEventListener('click', (e) => { const b = e.target.closest('[data-ear]'); if (b) earSet(b.dataset.ear); });
 $('#vclose').addEventListener('click', closeVoice);

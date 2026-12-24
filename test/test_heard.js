@@ -30,6 +30,8 @@ same('Écris à Michèle.', ['Michel Morin']);
 same('Appelle Perin.', ['Claire Perrin', 'Luc Périn']); // deux connus se prononcent pareil : on ne choisit pas
 same('Je fais mes comptas et le perin du jardin.'); // un mot sans majuscule n'est pas un nom
 same('Perin arrive demain.'); // le premier mot a toujours sa majuscule : elle ne prouve rien
+// un montant, une heure, un jour, un oui ou un non ne changent jamais, même devant un nom de même son
+same('Ajoute à madame vingt euros, Samedi à Douze heures. Il dit Oui, elle dit Annule.', ['Marc Vint', 'Paul Samedy', 'Luc Douse', 'Jo Annul', 'Zoé Vingtt']);
 same('');
 assert.strictEqual(fix(null, null).text, '');
 { // une seule passe sur un long texte, borné

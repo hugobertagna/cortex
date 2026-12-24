@@ -407,7 +407,7 @@ const direct = window.CortexDirect.mount(directBox, {
 });
 // un mail parti seul (« envoie-le ») : la ligne que la conversation garde (lib/direct-run.js)
 function sentLine(text) { [...log.querySelectorAll('.bot .body')].pop()?.append(Object.assign(document.createElement('p'), { textContent: text })); stick(true); }
-function drawDirect(v) { direct.set(v); if (!directBox.hidden) { placeDirect(); stick(true); } }
+function drawDirect(v) { direct.set(v); wrongShow(); if (!directBox.hidden) { placeDirect(); stick(true); } }
 function placeDirect() { const last = [...log.children].filter((x) => x.matches('.bot, .me')).pop(); if (last && last.nextElementSibling !== directBox) last.after(directBox); }
 function renderActions() {
   // une carte en train de compter avant l'envoi, ou modifiée au doigt, reste en place
