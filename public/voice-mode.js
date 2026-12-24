@@ -14,6 +14,7 @@
     STT_MS: 45000, // la transcription
     NOBODY_MS: 20000, // personne ne parle
     LONG_MS: 60000, // la plus longue prise de parole
+    PROBE_MS: 600, // le niveau reste à zéro : l'enregistrement est relu, lui dit la vérité
     SLOW_MS: 20000, // une réponse qui tarde : on le dit
     REC_QUIET_MS: 2500, // reconnaissance du téléphone : le silence après lequel on l'arrête nous-mêmes (la couper peut la rendre sourde ensuite)
     REC_FINAL_MS: 700, // … une fois sa phrase déclarée finie
@@ -239,9 +240,18 @@
     const idle = (text) => { micClose(); phase('idle', text); };
     // ----- la trace : qui a écouté, combien de temps, ce que le téléphone a annoncé, le niveau ; pour ne plus deviner -----
     const jot = (t, name) => { if (t && t.events.length < 24) t.events.push([name, Date.now() - t.from]); };
-    function traceNew(ear, touch) { traceEnd('quitte'); st.trace = { ear, touch: Boolean(touch), from: Date.now(), events: [], max: 0 }; return st.trace; }
-    const traceTake = () => { const t = st.trace; st.trace = null; if (t) t.ms = Date.now() - t.from; return t; }; // l'écoute est finie, son résultat vient
-    const traceGot = (t, got) => { if (t) d.trace?.({ ear: t.ear, touch: t.touch, ms: t.ms, events: t.events, max: t.max, got }); };
+    function traceNew(ear, touch) { traceEnd('quitte'); st.trace = { ear, touch: Boolean(touch), from: Date.now(), events: [], max: 0, bytes: 0, rec: null }; return st.trace; }
+    // l'écoute est finie, son résultat vient ; l'état du micro à cet instant
+    const traceTake = () => {
+      const t = st.trace;
+      st.trace = null;
+      if (!t) return t;
+      t.ms = Date.now() - t.from;
+      const k = mic.stream?.getAudioTracks()[0];
+      if (k && t.ear === 'cortex') t.mic = { muted: k.muted, ready: k.readyState, ctx: mic.ctx?.state };
+      return t;
+    };
+    const traceGot = (t, got) => { if (t) d.trace?.({ ear: t.ear, touch: t.touch, ms: t.ms, events: t.events, max: t.max, bytes: t.bytes, rec: t.rec, ...t.mic, got }); };
     function traceEnd(got) { traceGot(traceTake(), got); }
     // un souci : dit à l'écran ; redo = ce que fait le prochain toucher (sinon : écouter)
     function trouble(text, redo) { micClose(); st.redo = redo || null; phase('idle', text, true); }
@@ -274,7 +284,12 @@
         try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); } catch (e) { ctx.close?.().catch(() => {}); throw e; }
         if (id !== mic.id || !st.open || hidden()) { for (const t of stream.getTracks()) t.stop(); ctx.close?.().catch(() => {}); return; } // fermé pendant la demande
         mic.stream = stream;
-        for (const t of stream.getTracks()) t.addEventListener('ended', () => { if (mic.stream === stream) micLost(true); });
+        for (const t of stream.getTracks()) {
+          t.addEventListener('ended', () => { if (mic.stream === stream) micLost(true); });
+          t.addEventListener('mute', () => { if (mic.stream === stream) jot(st.trace, 'muted'); });
+          t.addEventListener('unmute', () => { if (mic.stream === stream) jot(st.trace, 'unmuted'); });
+        }
+        ctx.addEventListener?.('statechange', () => { if (mic.ctx === ctx) jot(st.trace, 'ctx:' + ctx.state); });
         mic.ctx = ctx;
         mic.an = mic.ctx.createAnalyser();
         mic.an.fftSize = 1024;
@@ -380,7 +395,7 @@
       let rec;
       try { rec = new MediaRecorder(mic.stream, type ? { mimeType: type } : undefined); } catch { trouble('Le téléphone refuse d\'enregistrer. Touche pour réessayer.'); return; }
       const cap = { rec, type, gen, parts: [], speech: false, cut: false, alive: false, again: o.again || 0, touch: o.touch, relay: o.relay };
-      rec.ondataavailable = (e) => { if (e.data?.size) cap.parts.push(e.data); };
+      rec.ondataavailable = (e) => { if (!e.data?.size) return; cap.parts.push(e.data); if (trace) trace.bytes += e.data.size; };
       rec.onerror = () => { if (st.cap === cap) micLost(true); };
       try { rec.start(250); } catch { trouble('Le micro s\'est coupé. Touche pour reprendre.'); return; }
       st.cap = cap;
@@ -391,6 +406,8 @@
       const from = Date.now();
       let sound = from;
       let zero = false;
+      let probed = from;
+      let probing = false;
       every(() => {
         if (st.cap !== cap) return;
         const now = Date.now();
@@ -406,6 +423,18 @@
           mic.ctx?.resume?.().catch?.(() => {});
           if (!cap.speech) phase('listen', zero ? 'Je n\'entends rien encore. Parle, puis touche la bulle.' : '');
         }
+        if (keeps() && (zero || cap.file) && !probing && now - probed > LIMITS.PROBE_MS && (cap.file || !cap.speech)) {
+          probing = true;
+          recorded(cap).then((r) => {
+            probing = false;
+            probed = Date.now();
+            if (st.cap !== cap || !r) return;
+            cap.read = true;
+            if (trace) trace.rec = Math.max(trace.rec || 0, r.max);
+            if (r.start && !cap.speech) { cap.speech = cap.file = true; jot(trace, 'parle'); phase('listen', 'Je t\'écoute… (je réponds quand tu te tais)'); }
+            if (r.end && cap.file) capSend();
+          });
+        }
         if (trace) trace.max = Math.max(trace.max, lvl);
         d.level(Math.min(1, lvl * 12));
         const e = level.push(lvl, now);
@@ -413,8 +442,32 @@
         if (e === 'start') { cap.speech = true; phase('listen', 'Je t\'écoute… (je réponds quand tu te tais)'); }
         else if (e === 'end') capSend();
         else if (e === 'long') capSend('Une minute de parole : j\'envoie ce que tu as dit…');
-        else if (e === 'none') { if (keeps() && !cap.alive) micLost(); else capSend(); }
+        else if (e === 'none') {
+          // pas relu, donc pas prouvé vide : il part, l'oreille du serveur dira
+          if (keeps() && !cap.alive && !cap.speech && !cap.read && cap.parts.length) cap.speech = true;
+          if (keeps() && !cap.alive && !cap.speech) micLost(); else capSend();
+        }
       }, 50);
+    }
+    // le niveau mesuré en direct peut mentir (zéro alors que la voix s'enregistre) : relu dans l'enregistrement, avec la même
+    // détection de voix. Des octets seuls ne prouvent rien, un silence en donne aussi. → { max, start, end }, ou null s'il ne se lit pas
+    async function recorded(cap) {
+      try {
+        const OC = root.OfflineAudioContext || root.webkitOfflineAudioContext;
+        const bytes = await new Blob(cap.parts, { type: cap.rec.mimeType || cap.type || 'audio/webm' }).arrayBuffer();
+        const sound = (await new OC(1, 1, 16000).decodeAudioData(bytes)).getChannelData(0);
+        const voice = vad({ nobody: Infinity, long: Infinity });
+        const r = { max: 0, start: false, end: false };
+        for (let i = 0; i + 800 <= sound.length && !r.end; i += 800) { // 50 ms
+          let sum = 0;
+          for (let j = i; j < i + 800; j++) sum += sound[j] * sound[j];
+          const lvl = Math.sqrt(sum / 800);
+          r.max = Math.max(r.max, lvl);
+          const e = voice.push(lvl, 1 + i / 16);
+          if (e === 'start') r.start = true; else if (e === 'end') r.end = true;
+        }
+        return r;
+      } catch { return null; }
     }
     const b64 = (blob) => new Promise((resolve, reject) => {
       const fr = new FileReader();

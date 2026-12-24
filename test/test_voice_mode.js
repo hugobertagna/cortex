@@ -80,6 +80,10 @@ function fakes(opt) {
   let click = false;
   addEventListener('click', () => { click = true; }, true);
   addEventListener('click', () => { click = false; });
+  // le niveau en direct ment : zéro, alors que la voix s'enregistre
+  const trueLevel = window.AnalyserNode.prototype.getFloatTimeDomainData;
+  window.AnalyserNode.prototype.getFloatTimeDomainData = function get(b) { if (W.lie) b.fill(0); else trueLevel.call(this, b); };
+  if (opt.noDecode) window.OfflineAudioContext = undefined;
   W.opened = []; // chaque micro demandé : dans un geste ?
   W.sounds = []; // et chaque son ouvert par la page
   const AC = window.AudioContext;
@@ -237,7 +241,7 @@ async function browser() {
       await m.addInitScript(fakes, opt);
       await m.goto(`http://localhost:${srv.port}${url}`, { waitUntil: 'load' });
       // les attentes longues raccourcies pour l'essai
-      await m.evaluate(() => { const L = window.CortexTalk?.LIMITS; if (L) Object.assign(L, { TTS_MS: 700, STALL_MS: 700, NOBODY_MS: 900, SLOW_MS: 700, REC_QUIET_MS: 400, REC_STOP_MS: 300, REC_FINAL_MS: 200, APPLE_MS: 600, FREE_MS: 200, OPEN_MS: 400, DEAD_MS: 400, CUE_MS: 400, FIX_MS: 400, WAKE_MS: 400 }); });
+      await m.evaluate(() => { const L = window.CortexTalk?.LIMITS; if (L) Object.assign(L, { TTS_MS: 700, STALL_MS: 700, NOBODY_MS: 900, PROBE_MS: 100, SLOW_MS: 700, REC_QUIET_MS: 400, REC_STOP_MS: 300, REC_FINAL_MS: 200, APPLE_MS: 600, FREE_MS: 200, OPEN_MS: 400, DEAD_MS: 400, CUE_MS: 400, FIX_MS: 400, WAKE_MS: 400 }); });
       const t = {
         m,
         ev: (f, a) => m.evaluate(f, a),
@@ -784,6 +788,25 @@ async function browser() {
       await t.chat(2);
       assert.deepStrictEqual(await t.ev(() => [window.__t.opened, window.__t.sessions]), [[true], 0], 'le même micro');
     }],
+    ['iPhone : le niveau ment, l\'enregistrement a la voix : la phrase part sans toucher', { apple: ['Bonjour toi'], old: true, lie: true }, async (t) => {
+      await t.ev(() => { window.CortexTalk.LIMITS.NOBODY_MS = 6000; });
+      await t.open();
+      await t.says('rien encore');
+      await t.ev(() => window.__t.level(0.2));
+      await t.says('quand tu te tais');
+      await t.m.waitForTimeout(700); // il parle encore : rien ne part
+      assert.strictEqual(await t.phase(), 'listen');
+      await t.ev(() => window.__t.level(0));
+      await t.chat(1);
+      const { events, ms, at, ios, app, ...x } = (await t.ev(() => window.__t.traces))[0]; // eslint-disable-line no-unused-vars
+      assert.ok(x.rec > 0.05 && x.bytes > 500, 'la trace dit que la voix était enregistrée');
+      assert.deepStrictEqual({ ...x, rec: 0, bytes: 0 }, { ear: 'cortex', touch: true, got: 'mots', max: 0, rec: 0, bytes: 0, muted: false, ready: 'live', ctx: 'running' });
+    }],
+    ['iPhone : niveau à zéro et enregistrement illisible ici : il part quand même', { apple: ['Bonjour toi'], old: true, lie: true, noDecode: true }, async (t) => {
+      await t.open();
+      await t.chat(1);
+      assert.deepStrictEqual(await t.heard(), ['cortex! mots']);
+    }],
     ['iPhone : rien du tout, dit franchement ; le toucher rouvre', { apple: ['Bonjour toi'], old: true, mute: 1 }, async (t) => {
       await t.open();
       await t.says('rien du micro. Touche pour parler');
@@ -793,6 +816,7 @@ async function browser() {
       await t.free();
       await t.chat(1);
       assert.deepStrictEqual(await t.heard(), ['cortex! muet', 'cortex! mots']);
+      assert.strictEqual(await t.ev(() => window.__t.traces[0].rec < 0.001 && window.__t.traces[0].bytes > 0 && window.__t.stt.length), 1, 'des octets, mais du silence : pas envoyé');
       assert.deepStrictEqual(await t.ev(() => window.__t.opened), [true, true]);
     }],
     ['iPhone : appel, écran verrouillé : jamais rouvert sans toucher', { apple: ['Bonjour toi'], old: true }, async (t) => {
