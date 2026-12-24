@@ -50,4 +50,13 @@ assert.match(duo.stdout, /2\/3 suites OK · échecs : muette/);
 const { durations } = require(path.join(repo, 'scripts', 'suite-times.js'));
 const log = (s) => `2026-12-24T08:35:00Z ✓ live            ${s} s  OK\n2026-12-24T08:35:01Z ✓ tabs             0.1 s  OK\n✗ page  9 s`;
 assert.deepStrictEqual(durations([['linux', 70], ['linux', 72.4], ['linux', 300], ['win32', 4]].map(([system, s]) => ({ system, log: log(s) }))), { linux: { live: 72 }, win32: { live: 4 } });
+// the fake IMAP server, asked by three suites at the same moment: whole for each of them, and nothing left beside
+const deps = path.join(scratch, 'deps');
+const asks = `const { installOnce } = require(${JSON.stringify(path.join(repo, 'test', 'env.js'))}); const fs = require('fs'); const path = require('path');
+installOnce(${JSON.stringify(deps)}, (dir) => { const m = path.join(dir, 'node_modules'); fs.mkdirSync(m); fs.writeFileSync(path.join(m, 'a'), ''); Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 300); fs.writeFileSync(path.join(m, 'b'), ''); });
+if (fs.readdirSync(path.join(${JSON.stringify(deps)}, 'node_modules')).join() !== 'a,b') process.exit(1);`;
+for (const n of [1, 2, 3]) fs.writeFileSync(path.join(fake, `test_trio_${n}.js`), asks);
+const trio = spawnSync(process.execPath, [path.join(fake, 'run.js'), '--jobs=3', 'trio'], { encoding: 'utf8', timeout: 60000 });
+assert.strictEqual(trio.status, 0, trio.stdout + trio.stderr);
+assert.deepStrictEqual(fs.readdirSync(deps), ['node_modules']);
 console.log('parts des essais : OK');
