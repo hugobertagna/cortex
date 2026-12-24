@@ -228,8 +228,8 @@ const three = (total, a, b, c) => ({ amount: eur(`-${total}`), membership_owned:
     // sans ouvrir la fenêtre ; depuis le compte, l'opération de la même dépense ; après un jour, dans l'appli
     await m.box.locator('[data-ta=close]').click();
     const put = (n, from, desc, amount, day) => api('/api/tricount/write', { id: String(n).padStart(32, who === 'pc' ? 'a' : 'b'), from, list: l.id, desc, amount, date: day, shares: { 'm-lina': amount * 100 }, anyway: ['double'] });
-    await put(1, 'spend:e1', 'Courses', 42, ymd(3));
-    await card.locator('[data-tri-undo]').click();
+    const { uuid } = await put(1, 'spend:e1', 'Courses', 42, ymd(3));
+    await card.locator(`[data-tri-undo="${uuid}"]`).click(); // celle-ci : la fiche peut encore montrer la ligne retirée
     await m.page.locator('[data-tri-add="spend:e1"].ta-open').waitFor();
     assert.strictEqual(lines().length, 1);
     await put(2, 'spend:e2', 'Tepal', 23, ymd(1));
