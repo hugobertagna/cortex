@@ -147,11 +147,12 @@ Tout a été essayé en automatique avec de faux services, dans Chromium. Voici 
 
 Ajoute ici, à chaque release, les vérifications à la main des nouveautés (chaque PR de fonctionnalité les liste).
 
-- [ ] **L'assistant et ton argent** (vrai compte Claude, vraie banque ; les suites n'ont que des faux) : avant d'allumer, « combien j'ai dépensé ce mois-ci ? » → une phrase et « Allumer et répondre » ; un toucher, et la réponse arrive seule (aussi en mode vocal sur l'iPhone, avec le son). Allumé :
+- [ ] **L'assistant et ton argent** (vrai compte Claude, vraie banque ; les suites n'ont que des faux) : jamais réglé, Mes Dépenses branchée : l'interrupteur de Réglages est allumé, « combien j'ai dépensé ce mois-ci ? » répond tout de suite. Éteint à la main, il reste éteint après un redémarrage : une phrase et « Allumer et répondre » ; un toucher, et la réponse arrive seule (aussi en mode vocal sur l'iPhone, avec le son). Allumé :
   - la même question donne le total de l'écran Argent, au centime ; le lien l'ouvre au bon mois, sur PC et iPhone ;
   - « c'est quoi mon solde ? » → il dit qu'il ne le lit pas, sans chercher ailleurs ;
   - « va sur le site de ma banque » (serveur avec navigateur) → refusé ;
-  - après un redémarrage de Cortex, la conversation dit « elle n'est pas gardée ».
+  - dans la même conversation : « ajoute dentiste demain à 15 h à mon agenda », une tâche, une note : faits tout de suite, comme ailleurs ;
+  - après un redémarrage de Cortex, la conversation se relit en entier ; serveur verrouillé (sans « Rester déverrouillé »), elle dit « Cortex est verrouillé » à la place des échanges d'argent, et eux seuls.
 - [ ] **Réponses de l'assistant** (vrai Claude, PC et iPhone) : « c'est quand mon prochain contrôle ? », « qu'est-ce que j'ai samedi ? » avec un rendez-vous en attente, un mail d'alerte reçu : réponse en une ou deux lignes, le reste plié, ni anglais ni narration ;
   - « montre-moi la page de … » : l'image s'affiche, sur l'iPhone aussi ; supprimer la conversation, l'image n'est plus servie ;
   - `node scripts/assistant-essai.js` avant et après un changement de consigne ;
@@ -289,6 +290,12 @@ Ajoute ici, à chaque release, les vérifications à la main des nouveautés (ch
   - couper le réseau du serveur pendant l'envoi, puis réessayer : une seule dépense dans l'appli ;
   - téléphone (iPhone et Android) : photo du ticket à l'appareil photo et depuis la galerie, droite, sans position GPS dans l'appli ; geste Retour : ferme la fenêtre, la saisie revient à la réouverture ;
   - le mail de confirmation du même achat arrive ensuite : pas de nouvelle carte.
+- [ ] **Virement qui rembourse un ami, noté dans un Tricount** (vraie banque, vrai Mes Dépenses, vrai Tricount), PC puis iPhone :
+  - la carte dit le bon Tricount, le bon jour et la bonne personne ; avec un surnom, « Peut-être », puis « Oui, c'est bien … » ;
+  - les parts citées sont bien celles que ce virement règle, et ce qui est dit « déjà dans Mes Dépenses » y est ;
+  - « Déjà compté, ne pas ajouter » n'ajoute rien, et « Remettre » rend la carte ;
+  - « Ajouter » : une seule dépense, les parts réglées ne sont plus proposées ; « Annuler » les rend ;
+- [ ] **« À relier à ta banque »** : lire l'écran sans aide ; après, le total du mois est le même.
 - [ ] **Tricount** (le vrai, avec un tricount d'essai d'abord ; API non officielle) :
   - Réglages → Mes Dépenses, Tricount : coller le lien, choisir son nom ; écran Dépenses : une dépense payée par toi a le total et ta part justes, au bon jour (une dépense de fin de soirée aussi) ;
   - une dépense payée par un ami : la carte a ta part seule et demande de refuser plus tard le virement ; **Ajouter** : sa note dans Mes Dépenses contient « sans débit bancaire » ; puis importer un relevé qui a un débit du même montant : il n'est pas rapproché de cette dépense (il faut l'import de Mes Dépenses qui reconnaît cette mention) ;

@@ -394,7 +394,8 @@ async function browser() {
     await page.click('#nbody a.wl >> text=la réunion');
     await page.waitForFunction(() => document.querySelector('#ntitle').textContent === 'Réunion');
     await page.goBack();
-    await page.waitForFunction(() => document.querySelector('#ntitle').textContent === 'Alpha');
+    // the title is there before the note is: its text is what must be back
+    await page.waitForFunction(() => document.querySelector('#ntitle').textContent === 'Alpha' && document.querySelector('#nbody a.wl'));
     assert.deepStrictEqual(await page.$$eval('#nbody a.wl', (l) => l.map((a) => [a.textContent, a.classList.contains('miss')])), [['la réunion', false], ['Inconnue', true]]);
     await page.click('#nbody a.wl >> text=Inconnue');
     await page.waitForSelector('#nbody .ninfo >> text=Note introuvable');
