@@ -84,6 +84,7 @@ const debit = (ago, amount = 11.99) => ({ ref: `m${ago}`, label: 'PRLV SEPA MUZI
     const seen = async (re) => { for (let i = 0; i < 80; i++) { if (await due.count() && re.test(plain(await due.innerText()))) return; await page.waitForTimeout(100); } assert.match(await due.count() ? plain(await due.innerText()) : '', re); };
 
     // ---------- noter le mois, puis la proposition ; « Pas maintenant » n'allume rien ----------
+    if (phone) await due.locator('.ta-rest-of > summary').click(); // une ligne sur le téléphone, qui s'ouvre et le reste
     await due.locator('[data-tri-add]').click();
     await box.locator('.ta-form').waitFor();
     await box.locator('[type=submit]').click();
@@ -99,7 +100,7 @@ const debit = (ago, amount = 11.99) => ({ ref: `m${ago}`, label: 'PRLV SEPA MUZI
     assert.strictEqual(lines().length, 1);
 
     // ---------- réglable au même endroit ----------
-    await due.locator('summary').click();
+    await due.locator('.ta-auto > summary').click();
     await seen(/Ajouts automatiques\s+aucun[\s\S]*« Coloc des Lilas » · éteint/);
     await due.locator('[data-tri-auto]').click();
     await box.locator('[data-ta=on]').click();
@@ -110,6 +111,7 @@ const debit = (ago, amount = 11.99) => ({ ref: `m${ago}`, label: 'PRLV SEPA MUZI
     assert.strictEqual(lines().length, 1, 'allumer n\'écrit rien');
 
     // ---------- le mois suivant : « Relire » la banque suffit ----------
+    if (phone) await due.locator('.ta-rest-of > summary').click(); // replié : ce qui s'ajoute tout seul, et son « Annuler », se voit quand même
     ahead(28);
     bank.more.push(debit(-27));
     await api('/api/bank/read', {});
@@ -128,9 +130,11 @@ const debit = (ago, amount = 11.99) => ({ ref: `m${ago}`, label: 'PRLV SEPA MUZI
     await api('/api/bank/read', {});
     await page.reload();
     if (!phone) await argent(); else await page.evaluate(() => goScreen('account'));
+    if (phone) assert.strictEqual(await due.locator('.ta-rest-of').evaluate((x) => x.open), false, 'le reste est replié, le doute se voit');
     await seen(/Muziko 13,99 €[\s\S]*Pas ajouté tout seul\. Le prix a changé : 13,99 € au lieu de 11,99 €\./);
     assert.strictEqual(lines().length, 1);
-    await due.locator('summary').click();
+    if (phone) await due.locator('.ta-rest-of > summary').click();
+    await due.locator('.ta-auto > summary').click();
     await snap('doute');
     await due.locator('.ta-auto [data-tri-stop]').click();
     for (let i = 0; i < 50 && (await api('/api/tricount')).auto.rules.length; i++) await page.waitForTimeout(100);

@@ -8,7 +8,7 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 - **Une dépense ajoutée se reprend tout de suite.** Après « Ajouter », un bandeau dit « Ajoutée » avec « Annuler » : la dépense est retirée de Mes Dépenses et la ligne attend de nouveau. Seulement celle que Cortex vient d'ajouter, pendant dix minutes, et jamais si tu l'as changée depuis.
 - **Mon compte : tu reviens à ta ligne.** Une carte ouverte depuis une opération te ramène à cette opération, pas à une autre question.
 - **Des nombres qui disent la même chose partout.** Un seul « N à ajouter ». « 2 autres » n'ouvre que ces deux-là. Le budget d'une carte dit « avec celle-ci ». Sur iPhone aussi, « Dépensé en décembre » dit quand des paiements n'y sont pas encore comptés.
-- **iPhone, Mon compte : tes opérations sont visibles dès l'ouverture.** Récurrentes, « À noter dans Tricount » et les autres dépenses tiennent sur une ligne chacun.
+- **iPhone, Mon compte : tes opérations sont visibles dès l'ouverture.** Récurrentes, « À noter dans Tricount » et les autres dépenses tiennent sur une ligne chacun. Ce que Cortex a ajouté tout seul à un Tricount, ou n'a pas osé ajouter, reste visible.
 - **Déjà dans un Tricount : ta part, même sans groupe.** Un paiement noté dans un Tricount propose « Ajouter, ma part », aussi quand la ligne vient d'être écrite par Cortex. Si le lien n'est que probable, la carte demande.
 - **Comptée au prix entier ?** Après « Oui, la même », Cortex dit quand la dépense compte tout le prix et propose « Corriger ma part ». Rien ne change sans ton clic.
 - **L'argent rendu par un ami n'est plus un revenu.** S'il te rend sa part d'une dépense partagée, « Remboursements reçus » est choisi, avec la raison ; dans le doute, la carte demande.

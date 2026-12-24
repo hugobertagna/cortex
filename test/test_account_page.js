@@ -465,11 +465,11 @@ const hint = (o) => (o.ref === 'lina' ? { id: 'g1', name: 'Gîte du printemps', 
         return ['.rb-entry', '.ta-fold', '[data-ac-else]'].every((s) => one('#acList ' + s).height <= 48) && one('#acList .ac-ln .ac-t b').bottom < low && one('#acList .ac-ln .ac-amt').bottom < low;
       }), `${m.who} : la première opération est à l'écran`);
       await snap(m, '1b-haut');
-      await m.click('#acList .ta-fold > summary');
+      await m.click('#acList .ta-rest-of > summary');
       await m.waitForSelector('#acList .ta-fold [data-tri-add]');
       await big('Tricount déplié');
-      await m.evaluate(() => { acDraw(); return document.querySelector('#acList .ta-fold').open; }).then((o) => assert.ok(o, 'déplié : il le reste'));
-      await m.click('#acList .ta-fold > summary');
+      await m.evaluate(() => { acDraw(); return document.querySelector('#acList .ta-rest-of').open; }).then((o) => assert.ok(o, 'déplié : il le reste'));
+      await m.click('#acList .ta-rest-of > summary');
       // « 2 autres » : ces deux-là, rien d'autre
       await m.click('#acList [data-ac-else]');
       await until(m, () => !document.querySelector('#pendBox').hidden && /^1 sur 2$/.test(document.querySelector('#spPile [data-n]').textContent));
