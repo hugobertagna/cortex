@@ -61,7 +61,7 @@
             : values.shared && (share == null || share > c) ? 'ta part à taper' : null;
     const mail = card.bank?.mail.maybe.length ? 'un mail à confirmer, sur sa carte' : null;
     // sa carte pose une question : un partage proposé, ou le même montant rendu par le marchand
-    const ask = card.decide === 'part' && edit.myShare == null && !values.shared ? 'un partage proposé, sur sa carte' : card.decide === 'mirror' ? 'même montant rendu, sur sa carte' : card.decide === 'inside' ? 'peut-être un virement entre tes comptes, sur sa carte' : card.noted ? 'même prix qu\'une déjà notée' : null;
+    const ask = card.decide === 'part' && edit.myShare == null && !values.shared ? (card.hint?.out ? 'un remboursement noté dans Tricount, sur sa carte' : 'un partage proposé, sur sa carte') : card.decide === 'mirror' ? 'même montant rendu, sur sa carte' : card.decide === 'inside' ? 'peut-être un virement entre tes comptes, sur sa carte' : card.noted ? 'même prix qu\'une déjà notée' : null;
     const look = missing ? null : card.unsure && edit.amount == null ? 'montant à vérifier' : ask || (card.guessed && edit.category == null ? 'catégorie à vérifier' : mail);
     return { key: item.key, item, card, values, cents: c, missing, ask, look, twins: [], sure: !missing && !card.unsure && !card.guessed && !ask && !mail };
   }

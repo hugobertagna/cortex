@@ -140,7 +140,7 @@ function world() {
     await m.keyboard.press('Enter');
     await m.waitForSelector('.sl-in .sl-item');
     assert.strictEqual(await m.locator('.sl-in input:checked').count(), 3, 'tout est coché');
-    assert.match(await m.innerText('.sl-in'), /déjà ta dépense « Location canoë »/);
+    assert.match(plain(await m.innerText('.sl-in')), /déjà ta dépense « Location canoë »/);
     assert.match(plain(await m.innerText('.sl-tell')), /sont déjà dans Mes Dépenses.*Rien n'est ajouté, changé ni effacé.*Par exemple : « (Location canoë|Pizzas .*|Péage) », [\d,]+ €, vu dans Tricount/);
     // notée au prix entier : dit sur sa ligne, avant de ranger ; une question viendra après
     assert.strictEqual(plain(await m.innerText('.sl-item:has-text("Location canoë") .sb-why')), 'Notée au prix entier. Ta part dans Tricount : 48,00 €.');
@@ -203,7 +203,7 @@ function world() {
 
     // les doublons et le trop vieux ; « Déjà rangé » les rend un par un
     await enter(m, 'twice');
-    assert.match(await m.innerText('.sl-in'), /Par exemple : « .*omptoir », .*44,00.€, vu à ta banque, est le même achat que « Le Comptoir », vu dans Tricount/);
+    assert.match(plain(await m.innerText('.sl-in')), /Par exemple : « .*omptoir », .*44,00.€, vu à ta banque, est le même achat que « Le Comptoir », vu dans Tricount/);
     await m.click('[data-sl-go]');
     await until(m, `${box} .sl-said`, /1 rangée\./);
     // la ligne de la banque dit à quoi elle est rattachée
