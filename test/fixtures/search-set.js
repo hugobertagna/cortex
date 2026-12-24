@@ -95,6 +95,42 @@ function brain({ notes = 160, mails = 420, events = 160 } = {}) {
   return out;
 }
 
+/**
+ * The shape of a real mailbox (measured on one, nothing taken from it): thousands of newsletters and notices, lines of 300
+ * to 6 000 characters, web addresses with tokens, files written in letters, words and names by the ten thousand.
+ */
+function mailbox(count = 14000) {
+  const r = random(11);
+  const SYL = ['mar', 'tin', 'ro', 'che', 'val', 'du', 'pon', 'ga', 'lec', 'mor', 'ke', 'ri', 'lan', 'bre', 'so', 'vi', 'ta', 'no', 'fer', 'cha', 'ble', 'son', 'gou', 'net'];
+  const pick = (l) => l[Math.floor(r() * l.length)];
+  const word = () => Array.from({ length: 2 + Math.floor(r() * 3) }, () => pick(SYL)).join('');
+  const cap = (w) => w[0].toUpperCase() + w.slice(1);
+  const plain = [...new Set(LINES.join(' ').match(/\p{L}{2,}/gu))];
+  const rare = Array.from({ length: 60000 }, word);
+  const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+  const token = (n) => Array.from({ length: n }, () => LETTERS[Math.floor(r() * 64)]).join('');
+  const who = Array.from({ length: 900 }, () => ({ name: `${cap(word())} ${cap(word())}`, address: `${word()}@${word()}.example` }));
+  const piece = () => {
+    const x = r();
+    if (x < 0.02) return `https://${word()}.example/${token(8)}?u=${token(24 + Math.floor(r() * 90))}&d=${token(16)}`;
+    if (x < 0.022) return token(200);
+    if (x < 0.03) return `${Math.floor(r() * 900)},${10 + Math.floor(r() * 89)} €`;
+    if (x < 0.06) return cap(rare[Math.floor(r() * r() * rare.length)]);
+    return x < 0.3 ? rare[Math.floor(r() * r() * r() * rare.length)] : pick(plain);
+  };
+  const base = now();
+  return Array.from({ length: count }, (_, i) => {
+    let text = '';
+    for (let k = 1 + Math.floor(r() * 3); k--;) {
+      const long = 300 + Math.floor(r() * r() * 5700);
+      let line = '';
+      while (line.length < long) line += piece() + ' ';
+      text += line + '\n';
+    }
+    return { uid: 100000 + i, date: new Date(+base - r() * 900 * 864e5).toISOString(), from: pick(who), to: [{ address: 'moi@exemple.example' }], subject: `${pick(SUBJECTS)} : ${pick(plain)} ${r() < 0.3 ? cap(pick(rare)) : ''}`, labels: ['Boîte de réception'], text };
+  });
+}
+
 /** Writes it: the notes folder, and the caches of the mails and the agenda in the local data. */
 function fill({ vaultDir, dataDir, size }) {
   const b = brain(size);
@@ -238,4 +274,4 @@ const WORDS = [
 ];
 questions.forEach((x, i) => { x.words = WORDS[i]; });
 
-module.exports = { NOW, now, ymd, brain, fill, questions };
+module.exports = { NOW, now, ymd, brain, mailbox, fill, questions };
