@@ -1,0 +1,1 @@
+- **« Plutôt demain » change le rendez-vous, au lieu d'en ajouter un second.** Pareil pour « finalement à 10 h » ou « non, samedi », avec « Annuler ». Après deux cartes, « et l'autre ? » reprend celle qui reste. Et « pareil » donne la même heure au second rendez-vous.

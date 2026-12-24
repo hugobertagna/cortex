@@ -96,7 +96,7 @@ function world() {
     m.who = `${phone ? 'telephone' : 'pc'}-${scheme === 'light' ? 'clair' : 'sombre'}`;
     await m.goto(at + (phone ? '/m.html' : '/'), { waitUntil: 'load' });
     if (phone) await m.click('[data-pend]');
-    else await m.waitForFunction(async () => { const v = document.querySelector('#spendView'); if (v.classList.contains('hidden')) await goScreen('spend'); return !v.classList.contains('hidden') && document.querySelector('#spList [data-k]'); }, null, { polling: 150 });
+    else await m.waitForFunction(() => { const v = document.querySelector('#spendView'); if (v.classList.contains('hidden')) goScreen('spend'); return !v.classList.contains('hidden') && document.querySelector('#spList [data-k]'); }, null, { polling: 150 });
     await m.waitForSelector('#spPile .sp-card');
     return m;
   }

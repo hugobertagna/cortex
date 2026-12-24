@@ -36,6 +36,15 @@
 3. Rouge au hasard : cherche la cause. Un délai plus long ou une relance ne la corrige pas, elle la cache. Attends ce que l'écran doit montrer (`waitForFunction`, `waitForSelector`), jamais une durée.
 4. Sortie vide et code `0xC0000409` sur ce PC : Node s'est arrêté net, la suite n'a rien dit. Relance-la seule, et dis-le dans le compte rendu.
 
+Pour ne pas en créer d'autres, quand tu écris un essai :
+
+- Il vérifie **ce que le code fait**, jamais ses mots. Une regex sur `lib/…` rougit quand une autre conversation réécrit la ligne sans rien casser, et reste verte quand la ligne ne fait plus rien. Passe par la vraie route (modèle : `test_send_cancel`). Restent les gardes d'une règle du dépôt : route refusée, liste fermée, script oublié.
+- Il n'attend pas une durée : il tient lui-même le minuteur (`test_send_cancel`) ou attend ce qui doit arriver.
+- Une valeur tirée au hasard ne doit pas pouvoir ressembler à une valeur de l'essai.
+- `waitForFunction(async …)` n'attend rien : la promesse compte comme « vrai », Playwright s'arrête au premier regard. `test_browser` refuse cette forme.
+- **Cherche la course avant GitHub** : `CORTEX_TEST_SLOW=250 npm test -- <suite>` donne chaque réponse à la page 250 ms plus tard. Un rouge dit une course. Demande-toi d'abord si l'utilisateur la verrait avec une connexion lente : si oui, corrige Cortex, pas l'essai, et prouve-le avec une réponse retenue (`page.route`, modèle : `test_pile`). Une page dont l'horloge est truquée (`clock.install`) rougit toujours ainsi : ce n'est pas un défaut. GitHub ne règle jamais cette variable.
+- Casse exprès la ligne qu'il garde : s'il reste vert, il ne prouve rien.
+
 Une fusion demande les neuf tâches vertes, toujours.
 
 ## 4. Combien de conversations lourdes sur ce PC
@@ -53,7 +62,7 @@ Dans la PR, en une demi-page :
 - ce qui change pour l'utilisateur, en une phrase ;
 - la cause, pour un correctif ;
 - ce qui a été vérifié (suites, écran ouvert, captures si l'écran change) et **ce qui ne l'a pas été** ;
-- ce qui est risqué : argent, envoi de mail, suppression, sécurité ;
+- ce qui est risqué : argent, envoi de mail, suppression, sécurité.
 
 La ligne pour l'utilisateur va dans `changelog/<sujet>.md`, jamais dans `CHANGELOG.md` : sur 107 fusions de `develop`, 50 étaient en conflit à cause de lui.
 

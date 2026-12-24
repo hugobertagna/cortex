@@ -91,9 +91,9 @@ function relay() {
   // ce que chaque page montre : le bandeau, le total du mois, « Ajouter » de la première ligne, une dépense de l'autre onglet
   const PC = {
     name: 'PC', live: '#sbLive', add: '#spList [data-ac-add]', tab: (t) => `#moneyTabs [data-mo="${t}"]`,
-    go: (page) => page.waitForFunction(async () => {
+    go: (page) => page.waitForFunction(() => {
       const seen = () => Boolean(document.querySelector('#acMonth:not(.hidden) .mo-total')?.getClientRects().length);
-      if (!seen()) await goScreen('spend');
+      if (!seen()) goScreen('spend');
       return seen();
     }, null, { polling: 300 }),
     total: (page, t) => page.waitForFunction((x) => document.querySelector('#acMonth .mo-total')?.textContent.includes(x), t),

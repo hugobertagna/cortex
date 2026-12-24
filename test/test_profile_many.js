@@ -153,7 +153,7 @@ async function pages() {
     };
     const enter = async (m) => {
       if (m.phone) await m.click('[data-pend]');
-      else await m.waitForFunction(async () => { if (document.querySelector('#pendView').classList.contains('hidden')) await goScreen('pending'); return !document.querySelector('#pendView').classList.contains('hidden') && !document.querySelector('#pvMany').classList.contains('hidden'); }, null, { polling: 150 });
+      else await m.waitForFunction(() => { if (document.querySelector('#pendView').classList.contains('hidden')) goScreen('pending'); return !document.querySelector('#pendView').classList.contains('hidden') && !document.querySelector('#pvMany').classList.contains('hidden'); }, null, { polling: 150 });
       const b = m.phone ? '#profMany' : '#pvMany';
       await m.locator(b).waitFor();
       assert.strictEqual(await m.innerText(b), 'Retirer plusieurs (5)');

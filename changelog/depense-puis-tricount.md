@@ -1,0 +1,1 @@
+- **Une dépense tapée, puis le Tricount.** Après « Ajouter une dépense », sur PC et iPhone, la fenêtre propose « Ajouter au Tricount » si tu en as branché un.

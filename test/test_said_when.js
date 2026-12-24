@@ -52,6 +52,10 @@ const SET = [
   ['Ajoute dentiste ce soir à huit heures', '2027-01-06', '20:00'],
   ['Ajoute train mardi seize heures cinquante-deux', '2027-01-12', '16:52'],
   ['Ajoute train demain à dix-huit heures zéro cinq', '2027-01-07', '18:05'],
+  ['Ajoute dentiste Samedi 16 janvier à 9,30', '2027-01-16', '09:30'],
+  ['Ajoute demain à 9,30 le dentiste', '2027-01-07', '09:30'],
+  ['Ajoute dentiste demain vers 14,05', '2027-01-07', '14:05'],
+  ['Ajoute dentiste dès 8,15 demain', '2027-01-07', '08:15'],
   ['Ajoute dentiste demain à neuve heures', '2027-01-07', '09:00'],
   ['Ajoute dentiste demain à dix-neuf heures cinq', '2027-01-07', '19:05'],
   ['Ajoute dentiste le seize à neuf heures', '2027-01-16', '09:00'],
@@ -101,13 +105,17 @@ for (const bare of [false, true]) {
 }
 
 // phrases ordinaires : aucun jour, aucune heure n'y est inventé
-for (const t of ["j'ai couru dix kilomètres", 'lis-moi le mail de Jean Vier', 'deux mains sur le volant', 'il a neuf ans et demi', 'le prix passe de 12.50 à 14.30 euros', 'de neuf à dix ans', 'à dix reprises', 'à neuf cent mètres',
+for (const t of ["j'ai couru dix kilomètres", 'lis-moi le mail de Jean Vier', 'deux mains sur le volant', 'il a neuf ans et demi', 'le prix passe de 12.50 à 14.30 euros', 'des pommes à 9,30 €', 'des pommes à 9,30€', 'des pommes à 9,30 euros', 'des pommes à 9,30 le kilo', 'des pommes à 9,30 la barquette', 'un menu à 9,30 par personne',
+  'de 9,30 à 10,15 euros', 'de 9,30 à 10,15 le kilo', 'le prix passe de 9,30 à 10,15', 'ma moyenne passe de 9,30 à 10,15', 'à 9,75', 'à 25,30', 'à 9,3', 'à 9,305', 'de 9,30 à 10,75', 'de neuf à dix ans', 'à dix reprises', 'à neuf cent mètres',
   'ajoute 12 euros de resto', 'ça me dit rien', 'un an et demi', 'page quinze, exercice trois', 'prends deux demis', 'un repas pour deux trois amis']) assert.deepStrictEqual([tidy(t, now), D.hours(t).starts, [...D.days(t, now)]], [t, [], []], t);
 
 // une durée reste une durée, une plage reste une plage
 const has = (t, want) => { const { starts, ends, minutes } = D.hours(t); assert.deepStrictEqual({ starts, ends, minutes }, want, t); };
 has('demain à neuf heures pendant deux heures trente', { starts: ['09:00'], ends: [], minutes: 150 });
 has('demain de quatorze à seize heures', { starts: ['14:00'], ends: ['16:00'], minutes: null });
+has('de 9,30 à 10,15 demain', { starts: ['09:30'], ends: ['10:15'], minutes: null });
+has('demain entre 9.30 et 10.15', { starts: ['09:30'], ends: ['10:15'], minutes: null });
+has('demain de 9,30 à 11h', { starts: ['09:30'], ends: ['11:00'], minutes: null });
 has('demain de neuf heures trente à onze heures', { starts: ['09:30'], ends: ['11:00'], minutes: null });
 
 // « Dix-S » : seize ou dix-sept, c'est le jour dit qui décide ; sans lui, rien n'est deviné
@@ -127,6 +135,8 @@ const turn = { said: 'Ajoute dentiste Sam Dix-S Jean-Vier à neuf à demi', befo
 const cal = { account: 'a', id: 'c', calendar: 'c', label: 'Perso', type: 'caldav' };
 const act = (h, m) => ({ type: 'event', title: 'Dentiste', start: new Date(2027, 0, 16, h, m).toISOString(), end: new Date(2027, 0, 16, h + 1, m).toISOString() });
 const go = (a) => D.decide(a, turn, { now, saidAt: now, calendars: [cal], favorite: cal }).go;
+assert.deepStrictEqual([go(act(9, 30)), go(act(9, 0))], ['direct', 'card']);
+turn.said = 'Ajoute dentiste Samedi 16 janvier à 9,30';
 assert.deepStrictEqual([go(act(9, 30)), go(act(9, 0))], ['direct', 'card']);
 
 console.log(`said_when: OK (${SET.length} phrases)`);

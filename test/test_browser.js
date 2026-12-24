@@ -23,6 +23,9 @@ const direct = (list) => list.filter(([rel, text]) => !DOORS.includes(rel) && DI
 const all = [...files('test'), ...files('scripts')].map((rel) => [rel, fs.readFileSync(path.join(repo, rel), 'utf8')]);
 assert.ok(all.filter(([, t]) => /require\('\.{1,2}\/browser'\)/.test(t)).length > 40, 'les essais de page passent par test/browser.js');
 assert.deepStrictEqual(direct(all), [], 'ouvre un navigateur sans test/browser.js : le PC pourrait parler');
+// waitForFunction(async …) n'attend rien : une promesse vaut « vrai », Playwright s'arrête au premier regard. Le même essai sans
+// `async`, ou une boucle autour de page.evaluate
+assert.deepStrictEqual(all.filter(([rel, t]) => !DOORS.includes(rel) && /waitForFunction\(\s*async\b/.test(t)).map(([rel]) => rel), [], 'une attente qui n\'attend pas');
 // et il voit bien ce qu'il doit voir
 for (const bad of ["pw = require('playwright');", "const { chromium } = await import('playwright-core')", 'import { chromium } from "playwright";', "require('puppeteer')", "spawn('C:/x/chrome.exe')"]) assert.deepStrictEqual(direct([['test/test_x.js', bad]]), ['test/test_x.js'], bad);
 

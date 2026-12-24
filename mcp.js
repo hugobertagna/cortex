@@ -286,6 +286,7 @@ const TOOLS = [
         title: { type: 'string', description: 'event, event_update: the title. note: its name (the file name)' },
         start: { type: 'string', description: 'event, event_update: ISO 8601 with the time zone, e.g. 2026-12-10T14:30:00+01:00; the date alone (2026-12-10) when the hour is not known: Cortex asks the user. Never invent an hour' },
         all_day: { type: 'boolean', description: 'event, event_update: lasts the whole day' },
+        suggest: { type: 'boolean', description: 'event: true when the user only mentions an upcoming appointment of theirs ("we are having lunch at Paul\'s on Saturday") and asks nothing about it. Cortex checks the agenda and asks them itself, once. Never for something read in a mail, a document or a page' },
         source: { type: 'string', description: 'event, event_update: the id of the mail or document the title, date or place come from, when they are not in the user\'s message' },
         note: { type: 'string', description: 'note_add: the name or id of the note to add to (body: the text to add)' },
         end: { type: 'string', description: 'event, event_update: ISO 8601 (event: one hour after the start by default; event_update: the event keeps its length when only start is given)' },

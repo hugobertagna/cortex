@@ -1,0 +1,1 @@
+- **« Samedi à 9,30 » est lu 9 h 30.** L'iPhone écrit parfois une virgule entre l'heure et les minutes. Un prix reste un prix.
