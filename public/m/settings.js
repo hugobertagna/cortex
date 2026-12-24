@@ -207,12 +207,12 @@ healthBox.addEventListener('click', async (e) => {
   try { sessionStorage.setItem('cortexFull', '1'); } catch { /* */ }
   location.href = '/#comptes';
 });
-// l'adresse d'une notification : #sante, ou #jour (server.js). La page déjà ouverte la reçoit sans se recharger (hashchange)
+// l'adresse d'une notification : #sante, #jour ou #argent (server.js). La page déjà ouverte la reçoit sans se recharger (hashchange)
 function goHash() {
   const to = location.hash;
-  if (to !== '#sante' && to !== '#jour') return;
+  if (!['#sante', '#jour', '#argent'].includes(to)) return;
   history.replaceState(history.state, '', location.pathname + location.search);
-  if (to === '#sante') healthOpen(); else goScreen('day');
+  if (to === '#sante') healthOpen(); else goScreen(to === '#argent' ? 'account' : 'day');
 }
 window.addEventListener('hashchange', goHash);
 
