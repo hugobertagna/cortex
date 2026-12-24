@@ -1,7 +1,7 @@
 // « Ajouter au Tricount » et « À noter dans Tricount » dans la page (public/tricount-add.js), PC et téléphone, clair et sombre :
 // depuis une dépense et une opération de la banque, prérempli, partage, ligne qui ressemble, « Annuler », ignorer, clavier.
 // Faux Tricount, fausse banque, faux Mes Dépenses : tout est inventé ; sauté sans Playwright. CORTEX_SHOTS : dossier des captures.
-/* global document, innerWidth, window, goScreen -- dans page.evaluate, côté page */
+/* global document, innerWidth, window, goScreen, openSpendAdd, spendOpen -- dans page.evaluate, côté page */
 'use strict';
 const assert = require('assert');
 const fs = require('fs');
@@ -243,6 +243,47 @@ const three = (total, a, b, c) => ({ amount: eur(`-${total}`), membership_owned:
     assert.strictEqual(lines().length, 1);
     const html = await m.page.evaluate(() => window.CortexTricountAdd.spot({ lines: { 'spend:x': [{ uuid: 'u', title: '<b>A', undo: false }] } }, 'spend:x'));
     assert(/passe par l'appli Tricount/.test(html) && !/data-tri-undo|<b>A/.test(html));
+    // ---------- « Ajouter une dépense » tapée à la main : le Tricount est proposé juste après ----------
+    {
+      const add = m.page.locator(m.phone ? '#spendBox' : '#spendAddModal');
+      const open2 = () => m.page.evaluate((phone) => (phone ? spendOpen() : openSpendAdd()), m.phone);
+      const type = async (phrase) => {
+        await add.locator('[name=category] option', { hasText: 'Loisirs' }).waitFor({ state: 'attached' });
+        await add.locator('[name=phrase]').fill(phrase);
+        await add.locator('[name=category]').selectOption('Loisirs');
+        await add.locator('.spa-form [type=submit]').click();
+        await add.locator('.spa-next').waitFor();
+      };
+      const before = lines().length;
+      const had = app.db.expenses.length;
+      await open2();
+      await type('patinoire 27,30');
+      assert.match(plain(await add.innerText()), /« Patinoire » ajoutée à Mes Dépenses\./);
+      assert.strictEqual(lines().length, before, 'proposé, rien de parti');
+      await m.touch('après une dépense');
+      if (shots) await m.page.screenshot({ path: path.join(shots, `depense-puis-tricount-${who}.png`) });
+      await add.locator('[data-tri-add]').click();
+      await m.form();
+      await add.waitFor({ state: 'hidden' });
+      assert.deepStrictEqual([await m.box.locator('[name=desc]').inputValue(), await m.box.locator('[name=amount]').inputValue()], ['Patinoire', '27,30']);
+      assert.strictEqual(lines().length, before, 'encore son propre clic');
+      await m.go().click();
+      await m.box.getByText('Ajoutée dans').waitFor();
+      assert.deepStrictEqual(lines().slice(before).map((x) => [x.description, x.amount.value]), [['Patinoire', '-27.30']]);
+      await m.box.locator('[data-ta=close]').click();
+      await m.box.waitFor({ state: 'hidden' });
+      // « Terminé » ferme ; rouverte, la fenêtre est prête pour une autre dépense
+      await open2();
+      await type('manège 4,10');
+      await add.locator('[data-spa=end]').click();
+      await add.waitFor({ state: 'hidden' });
+      await open2();
+      await add.locator('.spa-form').waitFor();
+      assert.strictEqual(await add.locator('[name=phrase]').inputValue(), '');
+      assert.ok(await add.locator('.spa-next').isHidden());
+      assert.deepStrictEqual([lines().length, app.db.expenses.length], [before + 1, had + 2]);
+      app.db.expenses.length = had;
+    }
     // jamais une carte « Tricount » pour une ligne écrite d'ici
     assert.strictEqual((await api('/api/tricount')).cards.filter((c) => c.desc === 'Courses' && c.amount === 42.31).length, 0);
     assert.strictEqual(await m.page.evaluate(() => window.piege), undefined);
