@@ -99,7 +99,7 @@ function readAgain() {
   loadLearn();
   if (deduceSt.running) loadDeduce();
   const chat = aiState.chatId; // les cartes de la conversation ; sans onActionsEvent, qui dirait « Mail envoyé » d'une carte partie
-  api('/api/actions?chat=' + encodeURIComponent(chat)).then((r) => { if (aiState.chatId === chat) { aiActions = r.actions || []; renderActions(); } }, () => {});
+  api('/api/actions?chat=' + encodeURIComponent(chat)).then((r) => { if (aiState.chatId === chat) { aiActions = r.actions || []; renderActions(); aiDirect.set(r); } }, () => {});
   if (chatsState.open) renderChats();
   diskChanged(null).catch(() => {}); // coupé de nouveau : relu au prochain branchement
 }

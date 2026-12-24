@@ -25,6 +25,7 @@ function askHere(text) {
   goScreen('chat');
   if (q.value.trim() && q.value.trim() !== text) { toast('Envoie d\'abord ta question en cours, ou efface-la.', 3500); return; }
   // the assistant still answers: the question waits in the box (send() would drop it)
+  state.asked = text; // written by the page: sent from the box later, it is still not his own words
   if (state.busy) { q.value = text; grow(); toast("L'assistant répond encore : ta demande t'attend dans la case.", 3500); return; }
   send(text);
 }
@@ -159,7 +160,8 @@ const stepErr = (label, err) => `<div class="step err">${esc(label)} : ${esc(err
 // ---------- discussion ----------
 function grow() { q.style.height = 'auto'; q.style.height = Math.min(q.scrollHeight, 140) + 'px'; }
 
-async function send(text, { retry = false, voice = null } = {}) {
+// said: typed, dictated or touched by the user, not written by the page: only such words may write at once (lib/direct-run.js)
+async function send(text, { retry = false, voice = null, said: own = false } = {}) {
   text = String(text || '').trim();
   if (!text || state.busy) return null;
   const chatId = state.chatId;
@@ -168,6 +170,7 @@ async function send(text, { retry = false, voice = null } = {}) {
   if (log.querySelector('.empty')) log.innerHTML = '';
   if (q.value.trim() === text) q.value = ''; // une question dite, ou proposée, n'efface pas celle qui s'écrit
   grow();
+  direct.clear();
   log.insertAdjacentHTML('beforeend', `<div class="me">${esc(text)}</div>`);
   const bot = document.createElement('div');
   bot.className = 'bot';
@@ -192,7 +195,7 @@ async function send(text, { retry = false, voice = null } = {}) {
     const res = await fetch('/api/ai/chat', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Cortex': '1' },
-      body: JSON.stringify({ chatId: state.chatId, text, context: { ...(voice ? { voice: true } : {}), ...(state.about ? { note: state.about.id } : {}) }, useProfile: true, mode: 'chat', retry }),
+      body: JSON.stringify({ chatId: state.chatId, text, context: { ...(voice ? { voice: true } : {}), ...(state.about ? { note: state.about.id } : {}) }, useProfile: true, mode: 'chat', retry, said: own }),
       signal: state.ctrl.signal,
     });
     if (res.status === 401) { signIn(); return null; }
@@ -218,7 +221,7 @@ async function send(text, { retry = false, voice = null } = {}) {
           needBreak = true;
           if (ev.write) wrote = true;
           voice?.onStep(ev.label);
-          did.push(ev.label);
+          if (!ev.quiet) did.push(ev.label);
           doing.querySelector('span').textContent = ev.label;
           doing.hidden = false;
         } else if (ev.type === 'tool_error') {
@@ -254,7 +257,7 @@ async function send(text, { retry = false, voice = null } = {}) {
   bot.querySelector('.again')?.addEventListener('click', () => {
     if (state.busy) { toast('Attends la fin de la réponse en cours.'); return; }
     drop();
-    send(text, { retry: true }); // the PC replaces the failed answer it kept, as here
+    send(text, { retry: true, said: own }); // the PC replaces the failed answer it kept, as here
   });
   // again: the voice asks the same question once more (never after something was written)
   return { answer, error: body.querySelector('.error .msg')?.textContent || '', again: !wrote && (bot.querySelector('.again') || !answer.trim()) ? drop : null };
@@ -267,14 +270,20 @@ const when = (iso) => (iso ? new Date(iso).toLocaleString('fr-FR', { weekday: 's
 // ce que l'utilisateur a changé sur la carte ; rien si elle n'est pas ouverte
 const typedIn = (card) => Object.fromEntries([...card.querySelectorAll('[data-f]')].map((x) => [x.dataset.f, x.value]));
 const field = (f, label, value) => `<label class="c-fld">${label}${f === 'body' ? `<textarea class="c-in" data-f="body" rows="7">${esc(value)}</textarea>` : `<input class="c-in" data-f="${f}" value="${esc(value || '')}" autocomplete="off">`}</label>`;
+// en bas : Ignorer, « Plus » (tout le reste, replié), puis le geste principal
+const rowOf = (main, rest = '', ignore = '<button data-act="dismiss" class="no">Ignorer</button>') => `${rest ? `<div class="row rest" hidden>${rest}</div>` : ''}<div class="row">${ignore}${rest ? '<button data-act="more" class="plus" aria-expanded="false">Plus</button>' : ''}${main}</div></div>`;
+const dayLong = (iso) => new Date(iso).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' });
 function cardHtml(a, edit = false) {
   const open = `<div class="card" data-aid="${esc(a.id)}"${edit ? ' data-edit' : ''}>`;
   const ignore = '<button data-act="dismiss" class="no">Ignorer</button>';
   const modify = edit ? '' : '<button data-act="edit">Modifier</button>';
   const blocked = a.blocked ? `<div class="warn">${esc(a.blocked)}</div>` : '';
   if (a.type === 'event') {
-    return `${open}<div class="k">Agenda, ${esc(when(a.start))}</div><b>${esc(a.title)}</b>${a.place ? `, ${esc(a.place)}` : ''}
-      <div class="row">${(a.targets || []).map((t) => `<button data-act="cal" data-acct="${esc(t.id)}" class="go">Ajouter à ${esc(t.label)}</button>`).join('')}<a href="${esc(a.google)}" target="_blank" rel="noopener">Google Agenda</a><button data-act="ics">Fichier .ics</button>${ignore}</div></div>`;
+    const [first, ...others] = a.targets || [];
+    const add = (t, cls) => `<button data-act="cal" data-acct="${esc(t.id)}" data-cal="${esc(t.calendarId || '')}" class="${cls}">Ajouter à ${esc(t.label)}</button>`;
+    const web = (cls) => `<a href="${esc(a.google)}" class="${cls}" target="_blank" rel="noopener">Ouvrir Google Agenda sur le web</a>`;
+    return `${open}<div class="k">Agenda, ${esc(a.allDay ? `${dayLong(a.start)}, toute la journée` : when(a.start))}</div><b>${esc(a.title)}</b>${a.place ? `, ${esc(a.place)}` : ''}
+      ${rowOf(first ? add(first, 'go') : web('go'), others.map((t) => add(t, '')).join('') + (first ? web('') : '') + '<button data-act="ics">Fichier .ics</button>')}`;
   }
   if (a.type === 'event_update' || a.type === 'event_delete') {
     const del = a.type === 'event_delete';
@@ -299,8 +308,14 @@ function cardHtml(a, edit = false) {
   if (a.type === 'note') {
     return `${open}${edit ? field('title', 'Titre', a.title) + field('body', 'Texte', a.body) : `<b>${esc(a.renamed ? a.target.split('/').pop() : a.title)}</b><div class="k">Note dans ${esc(a.folder || 'ton dossier de notes')}</div>
       <div class="note-text">${esc(a.body)}</div>`}${a.renamed ? '<div class="k">Une note porte déjà ce nom : l\'autre ne change pas.</div>' : ''}
-      <div class="row">${ignore}<button data-act="copy-note">Copier</button>${modify}<button data-act="note" class="go">Enregistrer</button></div></div>`;
+      ${rowOf('<button data-act="note" class="go">Enregistrer</button>', `${modify}<button data-act="copy-note">Copier</button>`)}`;
   }
+  // un ajout à une note, une tâche : ce que l'assistant n'a pas osé écrire sans ton oui (lib/direct.js)
+  if (a.type === 'note_add') {
+    return `${open}${edit ? field('body', 'Texte', a.body) : `<b>${esc(a.title)}</b><div class="k">Ajouter à la fin de cette note</div><div class="note-text">${esc(a.body)}</div>`}
+      ${rowOf('<button data-act="note" class="go">Ajouter</button>', `${modify}<button data-act="copy-note">Copier</button>`)}`;
+  }
+  if (a.type === 'task') return `${open}<div class="k">Tâche${a.due ? `, pour ${esc(dayLong(a.due + 'T12:00:00'))}` : ''}</div><b>${esc(a.text)}</b>${rowOf('<button data-act="task" class="go">Ajouter</button>')}`;
   if (a.type === 'mail_tidy') {
     return `${open}<div class="k">${TIDY[a.op]}, ${a.items.length} mail${a.items.length > 1 ? 's' : ''}</div>
       <div class="list">${a.items.slice(0, 30).map((it) => `<div><b>${esc(String(it.from || '').replace(/<[^>]*>/, '').trim())}</b> ${esc(it.subject)}</div>`).join('')}${a.items.length > 30 ? `<div>… et ${a.items.length - 30} autres</div>` : ''}</div>${blocked}
@@ -311,10 +326,9 @@ function cardHtml(a, edit = false) {
   return `${open}${text}
       ${a.files && a.files.length ? `<div class="k">Joint : ${a.files.map((f) => esc(f.name)).join(', ')}</div>` : ''}
       ${a.unknown && a.unknown.length ? `<div class="warn">Tu n'as jamais écrit à ${esc(a.unknown.join(', '))}. Vérifie l'adresse.</div>` : ''}${blocked}${a.autoAt ? `<div class="warn">Envoi demandé : il part dans <b data-left="${a.autoAt}">${Math.max(0, Math.ceil((a.autoAt - Date.now()) / 1000))}</b> s.</div>` : ''}${a.autoError ? `<div class="warn">L'envoi direct a échoué : ${esc(a.autoError)}</div>` : ''}
-      <div class="row">${a.autoAt ? `${ignore}<button data-act="cancel-auto" class="go">Annuler l'envoi</button>`
-    : !a.canSend ? `${ignore}<button data-act="copy" class="go">Copier</button>`
-      : edit ? `${ignore}<button data-act="copy">Copier</button><button data-act="draft">Brouillon</button><button data-act="send" class="go">Envoyer</button>`
-        : `${ignore}${modify}<button data-act="send" class="go">Envoyer</button>`}</div></div>`;
+      ${a.autoAt ? rowOf('<button data-act="cancel-auto" class="go">Annuler l\'envoi</button>')
+    : !a.canSend ? rowOf('<button data-act="copy" class="go">Copier</button>', modify)
+      : rowOf('<button data-act="send" class="go">Envoyer</button>', `${modify}<button data-act="draft">Brouillon</button><button data-act="copy">Copier</button>`)}`;
 }
 // plusieurs changements d'agenda (les horaires des matchs d'une saison…) : un appui les valide tous
 const readyUpdates = () => state.actions.filter((a) => a.type === 'event_update' && !a.blocked);
@@ -338,6 +352,14 @@ registerKept('cards', {
   },
   restore(v) { cardsBack = v; if (state.actions.length) renderActions(); },
 });
+// what the assistant did at once, and its question (public/direct.js): right under its answer, before the cards
+const directBox = Object.assign(document.createElement('div'), { id: 'direct', className: 'big', hidden: true });
+const direct = window.CortexDirect.mount(directBox, {
+  post, say: (e) => said(e).message, open: (id) => openNoteView(id),
+  async send(text) { const chat = state.chatId; while (state.busy) await new Promise((r) => setTimeout(r, 60)); if (state.chatId === chat) send(text, { said: true }); },
+});
+function drawDirect(v) { direct.set(v); if (!directBox.hidden) { placeDirect(); stick(true); } }
+function placeDirect() { const last = [...log.children].filter((x) => x.matches('.bot, .me')).pop(); if (last && last.nextElementSibling !== directBox) last.after(directBox); }
 function renderActions() {
   // une carte en train de compter avant l'envoi, ou modifiée au doigt, reste en place
   const counting = new Map([...log.querySelectorAll('.card:is([data-sending], [data-edit])')].map((c) => [c.dataset.aid, c]));
@@ -432,6 +454,15 @@ log.addEventListener('click', async (e) => {
       link.href = URL.createObjectURL(new Blob([r.ics], { type: 'text/calendar' }));
       link.download = 'evenement.ics';
       link.click();
+    } else if (act === 'more') {
+      const on = b.getAttribute('aria-expanded') !== 'true';
+      b.setAttribute('aria-expanded', String(on)); b.textContent = on ? 'Moins' : 'Plus';
+      card.querySelector('.rest').hidden = !on;
+      if (on) card.querySelector('.rest').firstElementChild.focus();
+    } else if (act === 'task') {
+      b.disabled = true;
+      const r = await post('/api/actions/task', { id: a.id });
+      toast(`« ${r.text} » : dans tes tâches`, 3500);
     } else if (act === 'edit') {
       card.outerHTML = cardHtml(a, true);
       log.querySelector(`.card[data-aid="${CSS.escape(a.id)}"] [data-f=body]`).focus();
@@ -449,7 +480,7 @@ log.addEventListener('click', async (e) => {
       b.disabled = true;
       const r = await post('/api/actions/note', { id: a.id, ...typedIn(card) });
       delete card.dataset.edit;
-      toast(`Note « ${r.id.split('/').pop()} » enregistrée`, 3500);
+      toast(a.type === 'note_add' ? `Ajouté à la note « ${a.title} »` : `Note « ${r.id.split('/').pop()} » enregistrée`, 3500);
     } else if (act === 'copy-note') {
       await navigator.clipboard.writeText(typedIn(card).body ?? a.body);
       toast('Copié');
@@ -466,7 +497,7 @@ log.addEventListener('click', async (e) => {
       if (eventSent.has(a.id)) return;
       b.disabled = true;
       eventSent.add(a.id);
-      await post('/api/actions/event', { id: a.id, accountId: b.dataset.acct });
+      await post('/api/actions/event', { id: a.id, accountId: b.dataset.acct, calendarId: b.dataset.cal || undefined });
       toast(a.type === 'event' ? 'Ajouté à ton agenda' : a.type === 'event_delete' ? 'Événement supprimé' : 'Événement modifié', 3500);
     } else if (act === 'web') { // réservation validée, connexion faite : l'assistant reprend
       b.disabled = true;
@@ -513,8 +544,9 @@ async function openChat(id, { quiet = false } = {}) {
   aboutMail(null);
   state.actions = [];
   renderActions();
+  direct.clear();
   // the cards it prepared and not yet validated, while Cortex keeps them
-  getJson('/api/actions?chat=' + encodeURIComponent(id)).then((r) => { if (state.chatId === id) { state.actions = r.actions || []; renderActions(); } }).catch(() => {});
+  getJson('/api/actions?chat=' + encodeURIComponent(id)).then((r) => { if (state.chatId === id) { state.actions = r.actions || []; renderActions(); drawDirect(r); } }).catch(() => {});
   // brought back by itself, the view stays as chosen (« Aujourd'hui » too): the conversation waits behind it
   if (!quiet) { goScreen('chat'); }
   log.setAttribute('aria-live', 'off'); // an old conversation is shown, not read aloud by a screen reader
