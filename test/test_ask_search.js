@@ -26,6 +26,7 @@ const { loadItems, dataDir } = lib('items');
   assert.deepStrictEqual(span('le mail de Paul la semaine dernière'), ['2026-12-07', '2026-12-13']);
   assert.deepStrictEqual(span('l\'avis de janvier'), ['2026-01-01', '2026-01-31']);
   assert.deepStrictEqual(span('le véto avant Noël'), [null, '2026-12-23']);
+  assert.deepStrictEqual(span('mon avis d\'avant celui du 4 juillet'), [null, '2026-07-03']);
   assert.strictEqual(when('mais non', now), null);
   assert.strictEqual(when('la recette du gâteau', now), null);
 
@@ -71,6 +72,19 @@ const { loadItems, dataDir } = lib('items');
   const box = /Résiliation prise en compte/;
   assert.ok(!real(await ask(v, 'c\'est quoi déjà pour le modem', { now })).slice(0, 3).some((x) => box.test(x.id)));
   assert.ok(real(await ask(v, 'c\'est quoi déjà pour le modem', { words: ['box', 'routeur'], now })).slice(0, 3).some((x) => box.test(x.id)));
+
+  // ---------- a conversation goes on: the whole question said again, or an incomplete one refused ----------
+  const lost = [];
+  for (const f of set.follows) {
+    const r = real(await ask(v, f.query, { words: f.words, now })).slice(0, 3).find((x) => f.src.test(x.id));
+    if (!r || !f.facts.every((x) => x.test(r.text))) lost.push(f.id);
+  }
+  assert.deepStrictEqual(lost, []);
+  for (const t of ['et l\'autre ?', 'et celui d\'avant ?', 'et le prochain ?', 'et pour elle ?']) {
+    const r = await ask(v, t, { now });
+    assert.ok(r.length === 1 && r[0].kind === 'nothing' && /incomplète/.test(r[0].note), t);
+  }
+  assert.ok(real(await ask(v, 'mes derniers mails', { now })).length, 'the latest ones, still');
 
   // ---------- nothing: said, with what was looked at ----------
   const [none] = await ask(v, 'c\'est quoi le code de mon casier à la piscine', { words: ['vestiaire', 'cadenas'], now });

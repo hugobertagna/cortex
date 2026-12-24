@@ -1,0 +1,1 @@
+- **« Et celui d'avant ? », « et la guitare ? » : l'assistant garde le fil.** Il redit la question entière avant de chercher, au lieu de chercher des mots vides et de te rendre n'importe quoi.
