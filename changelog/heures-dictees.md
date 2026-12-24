@@ -1,0 +1,1 @@
+- **Les jours et les heures mal dictés sont compris.** « Neuf à demi » se lit 9 h 30, « dix heures quinze » 10 h 15, « Sam Dix-S Jean-Vier » samedi 16 janvier. Au moindre doute, Cortex montre toujours la carte au lieu d'écrire.
