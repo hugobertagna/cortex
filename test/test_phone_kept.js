@@ -3,7 +3,7 @@
 // vraie connexion, dans Chromium en iPhone 13 ; faux Gmail et faux SMTP, faux agenda, faux Mes Dépenses, faux assistant.
 // Rien ne part tout seul, rien ne part deux fois ; gardé peu de temps, jamais montré avant la connexion, effacé par
 // « Verrouiller ». Sauté sans Playwright. CORTEX_KEPT_SCENE filtre les scènes, CORTEX_SHOTS = dossier des captures.
-/* global window, document, AudioContext, HTMLMediaElement, PageTransitionEvent, state, checkLock -- dans page.evaluate, côté page */
+/* global window, document, AudioContext, HTMLMediaElement, PageTransitionEvent, MediaRecorder, state, checkLock -- dans page.evaluate, côté page */
 'use strict';
 const fs = require('fs');
 const path = require('path');

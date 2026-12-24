@@ -2,7 +2,7 @@
 // lib/spending.js : même contrôle des doublons que les cartes, jamais deux fois même si la réponse se perd, le mail du
 // même achat ne redevient pas une carte), la photo sans GPS, les routes refusées à l'assistant et permises en mode
 // serveur, la fenêtre du PC et du téléphone dans Chromium (public/spend-add.js). Sur un faux Mes Dépenses, jamais le vrai.
-/* global document, getComputedStyle -- dans page.evaluate, côté page */
+/* global document, getComputedStyle, tabState -- dans page.evaluate, côté page */
 const fs = require('fs');
 const path = require('path');
 const assert = require('assert');

@@ -1,7 +1,7 @@
 // The proposals waiting next to the assistant: never the same fact twice (a copy of a document, a fact waiting or
 // turned down told again to Claude, the duplicates compared), and « Trier pour moi » (lib/profile-sort.js): at the
 // user's click, what Claude says is checked, everything can be undone, a failure changes nothing. Then the page.
-/* global document */
+/* global document, tabState */
 const fs = require('fs');
 const path = require('path');
 const assert = require('assert');
