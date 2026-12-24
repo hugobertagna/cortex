@@ -158,13 +158,14 @@
     async function back() {
       const u = undo;
       if (!u || busy) return;
-      busy = true; stuck = ended = null;
+      busy = true; want = null; stuck = ended = null;
       try { await u.run(); } catch (e) { busy = false; said = e.message; head(); return; }
       busy = false;
       undo = null; said = '';
       gone.delete(String(key(u.it)));
       if (!list.some((x) => key(x) === key(u.it))) list.splice(Math.max(0, Math.min(u.at, list.length)), 0, u.it);
-      at = list.findIndex((x) => key(x) === key(u.it));
+      at = list.findIndex((x) => String(key(x)) === (want ?? String(key(u.it)))); // une autre demandée entre-temps : elle
+      if (at < 0) at = list.findIndex((x) => key(x) === key(u.it));
       kept = { it: u.it, until: Date.now() + 5000 };
       draw({ come: true, focus: true });
     }

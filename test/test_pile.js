@@ -34,7 +34,7 @@ assert.ok(!/tout envoyer"|Tout envoyer</.test(read('pile.js')), 'aucun bouton «
             items: [1, 2, 3, 4].map((i) => window.item(i)), hint: 'Rien ne part sans ton clic',
             card: (x) => `<div class="c-row"><b class="c-grow">${esc(x.name)}</b><span class="c-amount">12,50 €</span></div><input class="c-in" aria-label="Note"><div class="c-row"><button type="button" class="c-b text" data-skip>Ignorer</button><span class="c-grow"></span><button type="button" class="c-b main" data-main>Ajouter à Mes Dépenses</button></div>`,
             main: async (x) => { window.log.push('main ' + x.id); await new Promise((r) => setTimeout(r, 60)); if (window.deny) throw new Error(window.deny); if (window.stay) return false; return x.name + ' : ajoutée'; },
-            skip: async (x) => { window.log.push('skip ' + x.id); return { said: x.name + ' : ignorée', undo: async () => { window.log.push('undo ' + x.id); } }; },
+            skip: async (x) => { window.log.push('skip ' + x.id); return { said: x.name + ' : ignorée', undo: async () => { window.log.push('undo ' + x.id); await window.late; } }; },
             empty: `<div class="c-void">${CortexIcons.icon('check')}<b>Tout est rangé</b></div>`,
             went: () => window.now, onShow: (x) => window.seen.push(x && x.id),
           });
@@ -145,8 +145,17 @@ assert.ok(!/tout envoyer"|Tout envoyer</.test(read('pile.js')), 'aucun bouton «
         await page.click('[data-undo]');
         await until('Achat 3');
         assert.deepStrictEqual([await log(), await pos(), await page.isVisible('[data-undo]')], [['undo 3'], '2 sur 3', false]);
+        // « Annuler » lent, une autre carte demandée entre-temps : c'est elle qui vient, et la carte rendue reste à sa place
+        await settled(); await page.focus('.c-card'); await page.keyboard.press('i');
+        await until('Achat 4');
+        await page.evaluate(() => { window.late = new Promise((r) => { window.free = r; }); });
+        await page.click('[data-undo]');
+        await page.evaluate(() => { window.pile.go(2); window.free(); window.late = null; });
+        await page.waitForFunction(() => document.querySelector('[data-n]').textContent.endsWith('sur 3'));
+        assert.deepStrictEqual([await log(), await card(), await pos()], [['skip 3', 'undo 3'], 'Achat 2', '1 sur 3']);
+        await page.evaluate(() => { window.pile.go(3); });
         // the last ones: the empty state, the focus not lost
-        for (const [n, next] of [[3, 'Achat 4'], [4, 'Achat 2']]) { await page.click('[data-main]'); await until(next); assert.deepStrictEqual(await log(), ['main ' + n]); }
+        for (const [n, next] of [[3, 'Achat 4'], [4, 'Achat 2']]) { await settled(); await page.click('[data-main]'); await until(next); assert.deepStrictEqual(await log(), ['main ' + n]); }
         await settled(); await page.focus('[data-main]'); await page.keyboard.press('Enter');
         await page.waitForSelector('.c-void');
         assert.deepStrictEqual([await page.isVisible('.c-pile'), await said(), await page.evaluate(() => document.activeElement.className), await page.evaluate(() => window.seen.at(-1))], [false, 'Achat 2 : ajoutée', 'c-pile-none', null]);
