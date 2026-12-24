@@ -1,6 +1,7 @@
 // Une réponse sur l'argent, de la question à l'écran (vrai serveur, faux modèle, faux agenda, faux Mes Dépenses) : rien
-// ne s'en perd dans la mise en forme (lib/ai-screen.js), rien n'en va sur le disque (réponse courte de Cortex, captures,
-// bouton touché), et un montant lu n'est écrit sans carte (lib/direct-run.js) que si l'utilisateur l'a demandé.
+// ne s'en perd dans la mise en forme (lib/ai-screen.js), rien n'en va en clair sur le disque (réponse courte de Cortex,
+// captures, bouton touché), les autres échanges de la conversation y sont comme ailleurs, tout se relit après un
+// redémarrage, et un montant lu n'est écrit sans carte (lib/direct-run.js) que si l'utilisateur l'a demandé.
 'use strict';
 process.env.TZ = 'Europe/Paris';
 const assert = require('assert');
@@ -12,12 +13,18 @@ const { start, day } = require('./fakes/direct');
 const { fakeApp, WRITE } = require('./fakes/mes-depenses');
 const aiClaude = require(repo + '/lib/ai-claude');
 const Answer = require(repo + '/public/answer');
+const ai = require(repo + '/lib/ai');
+const secrets = require(repo + '/lib/secrets');
+const { MasterKey } = require(repo + '/lib/master-key');
 
 const AMOUNT = /1[ \u00a0\u202f]?234[,.]56|123456/; // le seul montant de l'essai
 const PNG = Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), Buffer.alloc(40)]);
 const files = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((f) => (f.isDirectory() ? files(path.join(d, f.name)) : [path.join(d, f.name)]));
 
 (async () => {
+  const mk = new MasterKey({ dir: fs.mkdtempSync(path.join(scratch, 'mk-')) });
+  await mk.unlock('mot de passe inventé');
+  secrets.useMasterKey(mk); // comme sur le serveur
   const { M, srv, root, dir, close } = await start(repo, scratch);
   const app = await fakeApp();
   const real = { status: aiClaude.status, ask: aiClaude.ask, forgetSession: aiClaude.forgetSession };
@@ -40,7 +47,12 @@ const files = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((f) => (
     const all = () => files(root).filter((f) => f.endsWith('.md')).map((f) => fs.readFileSync(f, 'utf8')).join('\n');
     const disk = () => files(dir).filter((f) => !/index|semantic/.test(f)).filter((f) => AMOUNT.test(fs.readFileSync(f, 'latin1')));
 
-    // ---------- éteint : la phrase et le bouton, même quand la réponse nomme une note ----------
+    const raw = (chat) => fs.readFileSync(path.join(dir, 'chats', chat + '.json'), 'utf8');
+    const clear = (chat) => JSON.parse(raw(chat)).turns.map((t) => (t.sealed ? null : t.q)); // null : chiffré
+
+    // ---------- éteint par lui : la phrase et le bouton, même quand la réponse nomme une note ----------
+    assert.strictEqual(srv.moneyAnswer.on(), true, 'Mes Dépenses branchée : allumé de base');
+    srv.moneyAnswer.set(false);
     let r = await ask('creply0001', 'Combien j\'ai dépensé en mars ?', [read, 'Je ne peux pas encore lire ton argent.\n\nSources : [[Courses]]']);
     assert.match(r.text, /Je ne peux pas encore lire ton argent/);
     assert(r.items.some((s) => s.kind === 'money' && s.go.set), 'le bouton reste : ' + JSON.stringify(r.items));
@@ -107,7 +119,54 @@ const files = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((f) => (
     const turns = (await kept('creply0001')).turns;
     assert.deepStrictEqual(turns.slice(-2).map((t) => t.q), ['Midi', 'Compare les … € avec février']);
     assert.deepStrictEqual(disk(), [], 'toujours rien sur le disque');
-    assert(JSON.parse(fs.readFileSync(path.join(dir, 'chats', 'creply0001.json'), 'utf8')).turns.every((t) => t.hidden));
+    // les questions sans argent, faites par un outil : gardées comme ailleurs ; le reste, chiffré
+    assert.deepStrictEqual(clear('creply0001'), [null, 'Ajoute une tâche : appeler Zoé', 'Ajoute une tâche : appeler Zoé', 'ajoute la tâche appeler mamie demain', 'ajoute la tâche appeler mamie demain', 'ajoute coiffeur demain à midi à mon agenda', 'ajoute du lait à ma note Courses', 'crée une note courses du mois avec du lait', null, 'ajoute dentiste demain à mon agenda', 'Midi', null]);
+
+    // ---------- après une question d'argent : rendez-vous, note, tâche, mail comme ailleurs, tout de suite et gardés ----------
+    const TURNS = [
+      ['ajoute kiné après-demain à 15h30 à mon agenda', act({ type: 'event', title: 'Kiné', start: day(2, 15, 30).toISOString() }), /Ajouté : Kiné/],
+      ['ajoute la tâche rendre les livres', add('Rendre les livres'), /Rendre les livres/],
+      ['crée une note Valise avec pull et brosse à dents', act({ type: 'note', title: 'Valise', body: 'pull et brosse à dents' }), /Valise/],
+      ['ajoute des oeufs à ma note Courses', act({ type: 'note_add', note: 'Courses', body: 'des oeufs' }), /Courses/],
+    ];
+    for (const [chat, before] of [['cailleurs1', false], ['cargent001', true]]) {
+      if (before) assert.match((await ask(chat, 'Combien j\'ai dépensé en mars ?', [read, 'Tu as dépensé 1 234,56 €.'])).text, AMOUNT);
+      if (before) srv.direct.sawThird(chat); // le nom d'un marchand compte comme le texte d'un tiers
+      for (const [text, step, line] of TURNS) {
+        r = await ask(chat, text, [step, 'Voilà.']);
+        assert.deepStrictEqual([r.actions.length, r.done.length, line.test(r.text)], [0, 1, true], `${chat}, ${text} : ${r.text} ${r.told}`);
+        const u = await fetch(srv.url + '/api/actions/undo', { method: 'POST', headers: head, body: JSON.stringify({ id: r.done[0].id }) });
+        assert.strictEqual(u.status, 200, text + ' : ' + await u.text());
+      }
+      assert.deepStrictEqual(clear(chat), [...(before ? [null] : []), ...TURNS.map((t) => t[0])]);
+      assert.match(raw(chat), /Kiné/);
+    }
+    // ce qui commente l'argent sans le nommer, et ce qui le cite, reste chiffré
+    r = await ask('cargent001', 'c\'est beaucoup ?', ['Plutôt, oui.']);
+    r = await ask('cargent001', 'j\'ai quoi samedi ?', [[{ name: 'list_tasks', input: {} }], 'Rien. Au fait, 1 234,56, c\'est beaucoup.']);
+    r = await ask('cargent001', 'et dimanche ?', [[{ name: 'list_tasks', input: {} }], 'Rien, et ton budget est vide.']);
+    r = await ask('cargent001', 'et lundi ?', [[{ name: 'list_tasks', input: {} }], 'Piscine.']);
+    assert.deepStrictEqual(clear('cargent001').slice(5), [null, null, null, 'et lundi ?']);
+    assert.deepStrictEqual(disk(), []);
+
+    // ---------- Cortex redémarré : la conversation se relit, et l'argent y reste gardé comme avant ----------
+    const restart = () => { ai.resetChat('cargent001'); srv.moneyAnswer.shared.clear(); };
+    restart();
+    assert.match((await kept('cargent001')).turns[0].a, AMOUNT);
+    r = await ask('cargent001', 'et mardi ?', [add('Mardi, 1 234,56 €'), 'Voilà.']);
+    assert.match(JSON.stringify(M.requests[0].messages), AMOUNT, 'l\'assistant s\'en souvient');
+    assert.match(r.told, /Les montants lus dans l'argent/, 'et n\'en écrit toujours rien');
+    assert.deepStrictEqual(disk(), []);
+    // verrouillé : une phrase à la place, rien au moteur ; les autres échanges se lisent
+    restart();
+    mk.lock();
+    const shutTurns = (await kept('cargent001')).turns;
+    assert.match(shutTurns[0].a, /Cortex est verrouillé/);
+    assert.strictEqual(shutTurns[1].q, TURNS[0][0]);
+    await ask('cargent001', 'et mercredi ?', ['Danse.']);
+    assert(!AMOUNT.test(JSON.stringify(M.requests)) && /Kiné/.test(JSON.stringify(M.requests)));
+    await mk.unlock('mot de passe inventé');
+    assert.match((await kept('cargent001')).turns[0].a, AMOUNT, 'déverrouillé : de retour');
 
     // ---------- éteint au milieu d'une conversation : les montants déjà dits ne repartent plus au moteur ----------
     const sent = () => JSON.stringify(M.requests.map((q) => q.messages));
@@ -149,7 +208,12 @@ const files = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((f) => (
     assert.strictEqual(shots(), 1, 'ailleurs, la capture se garde');
     reads = true;
     r = await ask('creply0003', 'cherche sur le web combien coûte la voile, et combien j\'ai payé');
-    assert.deepStrictEqual([r.evs.some((e) => e.type === 'shot'), shots(), disk().length], [false, 1, 0], 'avec l\'argent, jamais');
+    const pic = r.evs.find((e) => e.type === 'shot');
+    assert.deepStrictEqual([Boolean(pic), shots(), disk().length], [true, 2, 0]);
+    const plainShots = files(dir).filter((f) => f.includes('chat-shots') && fs.readFileSync(f).includes(PNG.subarray(0, 8)));
+    assert.strictEqual(plainShots.length, 1, 'avec l\'argent, chiffrée');
+    const seen = await fetch(`${srv.url}/api/ai/shot?chat=creply0003&id=${pic.id}`);
+    assert.deepStrictEqual([seen.status, seen.headers.get('content-type'), Buffer.from(await seen.arrayBuffer()).equals(PNG)], [200, 'image/png', true]);
 
     // ---------- le web fermé par la route, et ce qui a été lu compte comme le texte d'un tiers ----------
     const ways = [];

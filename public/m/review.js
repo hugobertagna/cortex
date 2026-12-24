@@ -165,6 +165,7 @@ function readAgain() {
 }
 function onLive(ev) {
   if (ev.type === 'actions' && ev.chatId === state.chatId) { state.actions = ev.actions || []; renderActions(); drawDirect(ev); if (ev.sent) sentLine(ev.sent); }
+  if (ev.type === 'spending' || ev.type === 'bank') window.CortexAssistantMoney.changed();
   if (ev.type === 'assistant-money') window.CortexAssistantMoney.event(ev);
   if (ev.type === 'auto-sort') window.CortexAutoSort.event(ev);
   if (ev.type === 'bank') bankChanged();
