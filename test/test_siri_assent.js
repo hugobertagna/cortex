@@ -80,21 +80,21 @@ async function expense() {
     let r = await propose(EV('Dentiste'));
     assert.match(r.say, /À valider : ajouter « Dentiste », .*Je valide \?$/); assert.doesNotMatch(r.say, /est dans Cortex/); assert.strictEqual(r.more, 'encore');
     let q = asked.length;
-    r = await siri('Je valide'); assert.match(r.say, /C'est dans ton agenda : Dentiste/); assert.strictEqual(count(/Dentiste/), 1);
+    r = await siri('Je valide'); assert.match(r.say, /^C'est noté, \S+ (?:midi|à 15 h)\.$/); assert.strictEqual(count(/Dentiste/), 1);
     // redits, à la relance ou dans la même boucle : la même réponse, ou rien ; jamais deux fois
     assert.strictEqual((await siri('Je valide', { next: 'début' })).say, r.say); assert.strictEqual(asked.length, q);
     await siri('Je valide'); assert.strictEqual(count(/Dentiste/), 1);
     for (const lost of ['sent', 'read']) {
       const title = 'Coiffeur ' + lost; await propose(EV(title));
       await siri('Je valide', { lost }); r = await siri('Je valide', { next: 'début' });
-      assert.match(r.say, new RegExp(`dans ton agenda : ${title}`), lost); assert.strictEqual(count(new RegExp(title)), 1, lost);
+      assert.match(r.say, /^C'est noté, /, lost); assert.strictEqual(count(new RegExp(title)), 1, lost);
     }
     await propose(EV('Garage')); await Promise.all([siri('Je valide'), siri('Je valide'), siri('je valide !')]); assert.strictEqual(count(/Garage/), 1, 'trois fois ensemble');
     r = await siri('Annule'); assert.strictEqual(count(/Garage/), 0, r.say);
 
     // une longue réponse ne coupe jamais la question
     r = await propose(MAIL('Samedi', 'Une phrase du mail. '.repeat(30)), 'Une phrase assez courte. '.repeat(60));
-    assert.match(r.say, /La suite est dans Cortex\. À valider : envoyer le mail « Samedi » à paul@exemple\.fr\. Il dit : Une phrase/); assert.match(r.say, /Je valide \?$/);
+    assert.match(r.say, /^Une phrase assez courte\. Une phrase assez courte\. À valider : envoyer le mail « Samedi » à paul@exemple\.fr\. Il dit : Une phrase/); assert.match(r.say, /Je valide \?$/);
     r = await siri('Non'); assert.match(r.say, /rien n'est validé/); assert.strictEqual(r.more, 'encore');
     // trop de texte pour être entendu : rien à valider ici, un « je valide » ne vaut rien
     r = await propose([1, 2, 3, 4].map((i) => MAIL('Long ' + i, 'Une phrase du mail. '.repeat(30)))); assert.match(r.say, /trop longues à lire/); assert.doesNotMatch(r.say, /\?/);
@@ -104,7 +104,7 @@ async function expense() {
     r = await siri('Bonjour', { chat: 'cneuve0001' }); // une conversation neuve, sans les cartes d'avant
     await propose(EV('Piscine'));
     r = await siri('Oui', { next: 'début' }); assert.match(r.say, /Piscine.*Je valide \?$/); assert.strictEqual(count(/Piscine/), 0);
-    r = await siri('Oui parfait merci'); assert.match(r.say, /Piscine/); assert.strictEqual(count(/Piscine/), 1, 'un accord, même avec « merci »');
+    r = await siri('Oui parfait merci'); assert.match(r.say, /^C'est noté, /); assert.strictEqual(count(/Piscine/), 1, 'un accord, même avec « merci »');
     // « merci » seul finit : la question ne vaut plus
     await propose(EV('Musée')); assert.strictEqual((await siri('Merci')).more, 'fin');
     r = await siri('Oui'); assert.strictEqual(count(/Musée/), 0, r.say);

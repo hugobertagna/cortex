@@ -33,7 +33,7 @@ Siri lance un raccourci de l'iPhone. Il écoute, envoie le texte à ton Cortex, 
 ## Les choix
 
 - **« Dicter du texte » plutôt que « Demander une entrée »** : on choisit la langue et la fin de l'écoute, et un « non » est un texte comme un autre. À remplacer par « Demander une entrée » si l'essai verrouillé ou en voiture échoue : le reste ne change pas.
-- **« Énoncer le texte » plutôt qu'« Afficher »** : rien à l'écran pendant la conduite. Pas d'étape « Ignorer Siri ». Cortex coupe à 700 caractères, à une fin de phrase.
+- **« Énoncer le texte » plutôt qu'« Afficher »** : rien à l'écran pendant la conduite. Pas d'étape « Ignorer Siri ». Cortex dit une ou deux phrases (`lib/aloud.js`), plus si on lui demande de lire ou d'expliquer, et jamais plus de 700 caractères.
 - **Jamais plus de 20 secondes d'attente.** Sans réponse au bout de 12 secondes, Cortex dit « Je cherche. » et le raccourci redemande tout seul, 20 secondes au plus à chaque fois. Une réponse s'arrête après 5 minutes.
 - **Des mots pour les conditions** : `more` vaut `encore` (écoute-moi), `encore attends` (redemande sans écouter) ou `fin`.
 - **30 tours au plus** : le raccourci ne tourne jamais sans fin.
