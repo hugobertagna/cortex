@@ -2,9 +2,10 @@
 // qui refuse, retarde, demande autre chose ou cite quelqu'un n'en est pas un. Tout est inventé.
 process.env.TZ = 'Europe/Paris';
 const assert = require('assert');
-const [repo] = require('./env').args;
+const [repo, scratch] = require('./env').args;
 const path = require('path');
 const A = require(path.join(repo, 'lib/assent'));
+const H = require(path.join(repo, 'lib/assent-heard'));
 let n = 0; let bad = 0;
 const ok = (name, c, info = '') => { n++; if (!c) bad++; console.log((c ? 'PASS ' : 'FAIL ') + name + (c ? '' : '  ' + (typeof info === 'string' ? info : JSON.stringify(info)))); };
 const read = (t) => A.readAssent(t);
@@ -54,6 +55,28 @@ const card = { id: 'a', type: 'event', title: 'Dentiste', start: at(28, 14), at:
 ok('la même carte : la même empreinte', A.mark(card) === A.mark({ ...card, at: 5, busy: true, autoAt: 9, rev: 'x' }));
 ok('une autre heure : une autre empreinte', A.mark(card) !== A.mark({ ...card, start: at(28, 15) }));
 
+// ---------- his first real try, by voice: what the phone wrote (names invented) ----------
+for (const t of ['Ouïj balide.', 'Ouïe, Jevalide.', 'je valite', 'cheval idée', 'je ballide', 'oui je valide', 'valide', 'je valide tout', 'ouïe', 'wi', 'ouais', 'oui']) ok('au son, un oui : ' + t, H.heardYes(t));
+for (const t of ['je balise', 'balise', 'valise', 'je vais lire', 'je vais lire le mail', 'Allez, je te plaigne.', 'Ouais c\'est bon, je vais lire.', 'invalide', 'non je valide', 'je valide pas', 'je ne balide pas', 'attends je valide', 'je balide mais demain', 'je balide à 13h', 'je valide ?', 'annule', 'allez', 'huit', '']) ok('au son, rien : ' + t, !H.heardYes(t));
+for (const t of ['Ouais c\'est bon, je vais lire.', 'Allez, je te plaigne.', 'je balise', 'je vais lire']) ok('pas compris, à redemander court : ' + t, H.garbled(t));
+for (const t of ['je vais lire le mail', 'oui mais demain', 'oui, à 13 h', 'non', 'jeudi', 'ajoute du pain', 'oui ajoute du pain', 'il pleut demain ?', 'je sais pas', 'attends', 'combien j\'ai dépensé', '']) ok('une vraie phrase, pour l\'assistant : ' + t, !H.garbled(t));
+
+const repas = { id: 'r', type: 'event', title: 'Repas chez les Jamet', start: at(25, 12), end: at(25, 14), place: '' };
+const again = (t, c = repas) => H.restates(t, c, now);
+for (const t of ['Oui, tu peux mettre le repas chez les jamais vendredi 25 à 12h, tu peux valider, tu peux le mettre.', 'oui mets le repas chez les Jamet demain midi', 'oui, demain à 12 h', 'Oui ajoute le repas chez les jamais, je valide', 'oui, le 25 décembre à midi']) ok('la carte redite : ' + t, again(t)?.same === true, again(t));
+for (const t of ['Oui, tu peux mettre le repas chez les jamais vendredi 25 à 13h, tu peux valider.', 'oui mets le repas chez les Jamet samedi à 12h', 'oui mets le repas chez les Jamet demain soir']) ok('un autre jour, une autre heure : ' + t, again(t)?.same === false, again(t));
+for (const t of ['oui, à 13 h', 'oui mais demain', 'oui, jamais', 'non, mets le repas vendredi 25 à 12h', 'ne mets pas le repas vendredi 25 à 12h', 'oui mets le repas chez les Jamet et le dentiste', 'mets le repas chez Paul', 'le repas chez les Jamet', 'attends, mets le repas demain midi', 'oui mets le repas chez les Jamet vendredi 25 à 12h si tu peux', 'oui le repas jamais', 'oui']) ok('pas la carte redite : ' + t, again(t) === null, again(t));
+ok('« samedi 6 » d\'un autre mois', again('oui mets le repas chez les jamais samedi 6 à 12h', { ...repas, start: new Date(2027, 1, 6, 12).toISOString() })?.same === true && again('oui mets le repas chez les jamais samedi 6 à 12h')?.same === false);
+ok('jamais un mail redit', H.restates('oui mets le mail samedi', { type: 'mail', subject: 'Samedi' }, now) === null);
+
+const cut = (t) => H.andThen(t, read);
+{
+  const r = cut('Oui, tu peux valider. Au passage, est-ce que tu peux me dire combien j\'ai dépensé ce mois-là au restaurant ?');
+  ok('un oui, puis une question', r?.yes.strong && r.rest === 'Au passage, est-ce que tu peux me dire combien j\'ai dépensé ce mois-là au restaurant ?', r);
+  for (const t of ['Je valide. Il fait quel temps demain ?', 'oui tu peux valider au passage combien j\'ai dépensé', 'Oui. Au fait, quand est mon prochain contrôle ?']) ok('un oui, puis la suite : ' + t, cut(t)?.rest, cut(t));
+  for (const t of ['Oui, tu peux valider. À 13 h plutôt.', 'Je valide. Mais à 13h', 'Je valide. Tu peux le mettre à 13 h ?', 'Je valide. Tu peux changer le lieu ?', 'Je valide. Non, attends.', 'Je valide. Au passage, ne le mets pas.', 'Oui. C\'est quoi l\'adresse ?', 'Il pleut demain ? Je valide.', 'Je valide. Au passage annule tout.', 'Je valide. Si c\'est chez Paul ?', 'je valide']) ok('pas un oui suivi d\'autre chose : ' + t, !cut(t), cut(t));
+}
+
 const t0 = Date.now(); read('je valide '.repeat(20000)); A.refuses('non '.repeat(20000)); ok('un long texte ne bloque rien', Date.now() - t0 < 500);
 console.log(`${n - bad}/${n}`);
 if (bad) process.exitCode = 1;
@@ -78,4 +101,14 @@ if (bad) process.exitCode = 1;
   assert.match(heard, /créer la note « Ski »\. Elle dit : .*gants.*masque.*Je valide \?$/);
   assert.match(assist.VOICE_HINT, /Cortex la lit lui-même/);
   assert.strictEqual(D2.aloud('Ajouté : Dentiste, lundi 28 à 14 h\n\nAjouté à la note : Courses'), 'C\'est dans ton agenda : Dentiste, lundi 28 à 14 h\n\nAjouté à la note : Courses');
+}
+{
+  // « No such tool available: prepare_action »: Claude Code knows the tools of Cortex by their whole name only
+  const { buildArgs } = require(repo + '/lib/ai-claude');
+  for (const mode of ['chat', 'interview']) {
+    const args = buildArgs({ vault: { root: scratch, mounts: [] }, chatId: 'cnoms', model: 'sonnet', mode });
+    const names = args[args.indexOf('--allowedTools') + 1].split(',').filter((x) => x.startsWith('mcp__cortex__'));
+    const said = (args.join('\n').match(/nom entier[^\n]*/) || [''])[0].match(/mcp__cortex__[a-z_]+/g) || [];
+    assert.ok(said.length > 0 && said.every((x) => names.includes(x)), mode + ' : ' + said.join(' '));
+  }
 }

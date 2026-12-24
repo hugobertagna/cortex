@@ -1,0 +1,3 @@
+- **« Je valide » mal entendu par l'iPhone passe quand même.** Juste après « Je valide ? », Cortex écoute le son : « Ouïe, Jevalide » vaut ton accord. S'il n'a pas compris, il demande seulement « Dis oui ou non. ». Un mail ou une suppression veulent toujours un oui clair.
+- **Un oui, et autre chose dans la même phrase.** « Oui, tu peux valider. Au passage, combien j'ai dépensé au restaurant ? » : la carte est validée et la question a sa réponse. Redire la carte avec ton oui marche aussi ; si le jour ou l'heure ne sont pas les siens, Cortex demande.
+- **Déjà dans ton agenda ?** Cortex dit avec quel rendez-vous ça se confond et demande « Je l'ajoute quand même ? ». Un oui l'ajoute, ou le bouton « Ajouter quand même » de la carte, sur le PC et le téléphone.

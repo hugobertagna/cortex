@@ -12,7 +12,8 @@ const { fakeSmtp } = require('./fakes/smtp');
 const { fakeApp, WRITE } = require('./fakes/mes-depenses');
 const ai = require(repo + '/lib/ai');
 const A = require(repo + '/lib/actions');
-const { shutSpend, toSay } = require(repo + '/lib/siri');
+const { shutSpend, toSay, LIMITS } = require(repo + '/lib/siri');
+LIMITS.hour = 500; // one iPhone asks more here than in an hour; the brake itself: test_siri_shortcut
 
 const HOST = 'vm.exemple.ts.net'; const paul = 'paul@exemple.fr';
 const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
@@ -89,6 +90,9 @@ async function expense() {
       await siri('Je valide', { lost }); r = await siri('Je valide', { next: 'début' });
       assert.match(r.say, /^C'est noté, /, lost); assert.strictEqual(count(new RegExp(title)), 1, lost);
     }
+    // heard wrong by the iPhone, right after the question
+    await propose(EV('Mercerie')); r = await siri('Allez, je te plaigne.'); assert.match(r.say, /^Dis oui ou non\.$/); assert.strictEqual(count(/Mercerie/), 0);
+    r = await siri('Ouïj balide.'); assert.strictEqual(count(/Mercerie/), 1, r.say);
     await propose(EV('Garage')); await Promise.all([siri('Je valide'), siri('Je valide'), siri('je valide !')]); assert.strictEqual(count(/Garage/), 1, 'trois fois ensemble');
     r = await siri('Annule'); assert.strictEqual(count(/Garage/), 0, r.say);
 

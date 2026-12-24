@@ -39,10 +39,10 @@ async function openProfile() {
 let aiActions = [];
 const aiCards = { chat: null, pile: null, all: false, seen: new Set(), told: 0 }; // all: « Tout modifier » under way; told: how many times Cortex has said them live
 const eventSent = new Set(); // cards already posted to /api/actions/event (released if it fails)
-async function eventOnce(id, accountId, calendarId) {
+async function eventOnce(id, accountId, calendarId, anyway) {
   if (eventSent.has(id)) throw new Error('Cette carte est déjà en cours.');
   eventSent.add(id);
-  try { return await api('/api/actions/event', { method: 'POST', body: { id, accountId, calendarId } }); } catch (e) { eventSent.delete(id); throw e; }
+  try { return await api('/api/actions/event', { method: 'POST', body: { id, accountId, calendarId, anyway } }); } catch (e) { eventSent.delete(id); throw e; }
 }
 // le compte à rebours d'un envoi direct (data-left = l'heure du départ)
 setInterval(() => { for (const el of document.querySelectorAll('[data-left]')) el.textContent = String(Math.max(0, Math.ceil((Number(el.dataset.left) - Date.now()) / 1000))); }, 500);
@@ -52,7 +52,7 @@ const aiCardsSeen = () => aiActions.filter((a) => aiCards.seen.has(a.rev)).map((
 function aiPile(box) {
   return CortexPending.pile(box, {
     onShow: (it) => { if (it?.a?.rev) aiCards.seen.add(it.a.rev); },
-    post: (path, body) => (path === '/api/actions/event' ? eventOnce(body.id, body.accountId, body.calendarId) : api(path, { method: 'POST', body })), get: (path) => api(path),
+    post: (path, body) => (path === '/api/actions/event' ? eventOnce(body.id, body.accountId, body.calendarId, body.anyway) : api(path, { method: 'POST', body })), get: (path) => api(path),
     say: (e) => CortexErrors.explain(e, { where: 'page' }).message,
     reload: () => pendingChanged(600), resume: (text) => askAssistant(text), changed: noteSaved,
   });
