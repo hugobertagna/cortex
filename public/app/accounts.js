@@ -4,7 +4,7 @@
 // ---------------- connected accounts: Gmail, Google / Outlook / iCloud calendars ----------------
 const ACC_ICON = { gmail: icon('mail'), ics: icon('calendar'), caldav: icon('cloud'), outlook: icon('mail'), google: icon('folder'), gcal: icon('calendar') };
 const ACC_FORMS = {
-  gall: { type: 'google', html: `<div><b>Un seul passage sur la page Google</b> branche tout ton compte : tes <b>mails</b> (lus et envoyés sans mot de passe d'application), tes <b>agendas</b> (à jour à la minute, modifiés seulement après ton clic sur une carte) et ton <b>Google Drive</b> (lecture seule). Cortex ne voit jamais ton mot de passe Google.</div>
+  gall: { type: 'google', html: `<div><b>Un seul passage sur la page Google</b> branche tout ton compte : tes <b>mails</b> (lus et envoyés sans mot de passe d'application), tes <b>agendas</b> (à jour à la minute, modifiés seulement quand tu le demandes) et ton <b>Google Drive</b> (lecture seule). Cortex ne voit jamais ton mot de passe Google.</div>
     <fieldset class="acc-parts">
       <label class="check"><input type="checkbox" name="part" value="mail" checked>Mails</label>
       <label class="check"><input type="checkbox" name="part" value="calendar" checked>Agenda</label>
@@ -34,7 +34,7 @@ const ACC_FORMS = {
     <div class="warn">Par ce lien, l'agenda est en lecture seule : l'assistant le lit mais ne peut rien y changer.</div>
     <div class="alt">Pour un agenda à jour tout de suite, et que l'assistant puisse aussi le <b>modifier</b> : <a href="#" data-acc-switch="gcal">connexion officielle Google</a>.</div>` },
   // Google Agenda with Google's own sign-in: read through the API, and changed when the user validates a card of the assistant
-  gcal: { type: 'google', what: 'calendar', html: `<div>Tes agendas Google <b>à jour à la minute</b> (un rendez-vous que Gmail ajoute est vu tout de suite), par la connexion officielle : tu te connectes sur le site de Google, Cortex ne voit jamais ton mot de passe. L'assistant peut aussi y ajouter, déplacer ou supprimer un rendez-vous, toujours après ton clic sur une carte.</div>
+  gcal: { type: 'google', what: 'calendar', html: `<div>Tes agendas Google <b>à jour à la minute</b> (un rendez-vous que Gmail ajoute est vu tout de suite), par la connexion officielle : tu te connectes sur le site de Google, Cortex ne voit jamais ton mot de passe. L'assistant peut aussi y ajouter, déplacer ou supprimer un rendez-vous, seulement quand tu le demandes.</div>
     <details id="gdGuide"><summary><b>Étape 1, chez Google (une seule fois, ≈ 2 min)</b> : autoriser l'agenda dans ton projet « Cortex »</summary><ol>
       <li>Pas encore de projet Google pour Cortex ? Fais d'abord les étapes de <a href="#" data-acc-switch="gdrive">Google Drive</a> (projet, écran d'autorisation, client « Application de bureau »). Ton Google Drive est déjà branché : passe à la suite.</li>
       <li>Ouvre <a href="#" data-ext="https://console.cloud.google.com/apis/library/calendar-json.googleapis.com">la fiche « Google Calendar API »</a> et clique <b>Activer</b>. Si la page dit « API activée » ou montre « Désactiver l'API », c'est déjà fait.</li>
