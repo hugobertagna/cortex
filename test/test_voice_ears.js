@@ -49,8 +49,8 @@ assert.ok(/IPAddressDeny=any\nIPAddressAllow=localhost/.test(drop) && /ProtectSy
   const rows = () => fs.readFileSync(file, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
   const now = Date.parse('2026-12-24T18:00:00Z');
   const DAY = 24 * 3600 * 1000;
-  assert.strictEqual(T.add(dir, { ear: 'cortex', touch: false, got: 'mots', ms: 2400.4, max: 0.123456, events: [['garde', 0], ['parle', 640.2], ['mon code est 1234', 3], 'x'], ios: '26.6', app: true, text: 'un secret', at: 'hier' }, now), true);
-  assert.deepStrictEqual(rows(), [{ at: '2026-12-24T18:00:00.000Z', ear: 'cortex', touch: false, got: 'mots', ms: 2400, max: 0.1235, events: [['garde', 0], ['parle', 640]], ios: '26.6', app: true }], 'ni le texte, ni un nom inconnu');
+  assert.strictEqual(T.add(dir, { ear: 'cortex', touch: false, got: 'mots', ms: 2400.4, max: 0.123456, events: [['garde', 0], ['parle', 640.2], ['mon code est 1234', 3], 'x'], ios: '26.6', app: true, muted: true, ready: 'live', ctx: 'un secret', bytes: 5120.4, rec: 0.2, text: 'un secret', at: 'hier' }, now), true);
+  assert.deepStrictEqual(rows(), [{ at: '2026-12-24T18:00:00.000Z', ear: 'cortex', touch: false, got: 'mots', ms: 2400, max: 0.1235, muted: true, ready: 'live', ctx: '', bytes: 5120, rec: 0.2, events: [['garde', 0], ['parle', 640]], ios: '26.6', app: true }], 'ni le texte, ni un nom inconnu');
   for (const bad of [null, {}, { ear: 'apple', got: 'un secret' }, { ear: 'un secret', got: 'mots' }]) assert.strictEqual(T.add(dir, bad, now), false);
   T.add(dir, { ear: 'apple', got: 'attente', ios: 'un secret', max: NaN, ms: -4 }, now + DAY);
   assert.deepStrictEqual([rows().length, rows()[1].ios, rows()[1].max, rows()[1].ms], [2, '', 0, 0]);

@@ -75,6 +75,9 @@ Le micro et le son de la page s'ouvrent dans le toucher, et restent ouverts jusq
 l'écran verrouillé, ils attendent un nouveau toucher. Un niveau à zéro ne ferme rien : l'iPhone filtre le bruit, un silence peut
 valoir zéro. L'écran dit « Je n'entends rien encore. Parle, puis touche la bulle. », et la bulle envoie l'enregistrement.
 
+Pendant ce temps, Cortex relit l'enregistrement sur le téléphone, toutes les 0,6 seconde : si la voix y est alors que le niveau dit zéro,
+la phrase part toute seule, comme d'habitude. Le nombre d'octets ne suffirait pas : un silence en donne aussi.
+
 Pourquoi pas Apple : la reconnaissance d'Apple a un défaut ouvert chez WebKit ([321436](https://bugs.webkit.org/show_bug.cgi?id=321436)). Après un son
 lu ou une écoute coupée, elle dit écouter et n'entend rien, sans erreur. Trois essais sur un vrai iPhone, le 24 décembre 2026 :
 
@@ -102,7 +105,7 @@ Une ligne par écoute, pour savoir pourquoi une phrase n'a pas été entendue. *
 dans `voice-trace.jsonl` des données locales de Cortex (0600), 400 lignes au plus, effacée après 7 jours. L'assistant n'y a pas accès.
 
 ```json
-{"at":"2026-12-24T18:00:00.000Z","ear":"cortex","touch":false,"got":"mots","ms":2400,"max":0.1235,"events":[["garde",0],["parle",640]],"ios":"26.6","app":true}
+{"at":"2026-12-24T18:00:00.000Z","ear":"cortex","touch":false,"got":"mots","ms":2400,"max":0.1235,"muted":false,"ready":"live","ctx":"running","bytes":38211,"rec":null,"events":[["garde",0],["parle",640]],"ios":"26.6","app":true}
 ```
 
 | Champ | Ce qu'il dit |
@@ -111,11 +114,20 @@ dans `voice-trace.jsonl` des données locales de Cortex (0600), 400 lignes au pl
 | `touch` | l'écoute suit un toucher |
 | `ms` | sa durée |
 | `max` | le niveau le plus fort du micro, de 0 à 1 ; une voix compte à partir de 0,012 environ. Toujours 0 pour Apple, qui ne le donne pas |
-| `events` | ce que Safari a annoncé, avec l'instant en ms ; et `touche` (« j'ai fini »), `parle` (voix détectée), `garde` (micro resté ouvert depuis l'écoute d'avant), `rouvert` |
+| `muted`, `ready`, `ctx` | à la fin de l'écoute (`cortex` seulement) : micro coupé par le téléphone, piste `live` ou `ended`, état du son de la page |
+| `bytes` | taille de l'enregistrement ; un silence en a aussi |
+| `rec` | niveau le plus fort relu dans l'enregistrement, seulement quand le niveau direct reste à zéro ; sinon `null` |
+| `events` | ce que Safari a annoncé, avec l'instant en ms ; et `touche` (« j'ai fini »), `parle` (voix détectée), `garde` (micro resté ouvert depuis l'écoute d'avant), `rouvert`, `muted` et `unmuted` (le téléphone coupe ou rend le micro), `ctx:…` (le son de la page change d'état) |
 | `ios`, `app` | la version annoncée par Safari ; ouvert depuis l'écran d'accueil |
 
 `got`, le résultat : `mots` ; `vide` (voix entendue, rien de compris) ; `silence` ; `attente` (Apple muette 4,5 s) ; `rien` (Apple a fini
 sans un mot) ; `refus` ; `reseau` ; `debut` (le début a manqué) ; `muet` (micro sans aucun son) ; `coupe` (micro pris) ; `panne` (la
 transcription a échoué) ; `quitte` (arrêtée par un geste ou l'écran verrouillé).
+
+Quand `max` vaut 0 :
+
+- `rec` plus grand que 0,01 : le micro marche, c'est la mesure du niveau qui ment ;
+- `rec` proche de 0 avec `muted` à `true` : l'iPhone a coupé le micro ;
+- `rec` proche de 0, `muted` à `false`, `ctx` à `running` : personne n'a parlé, ou l'iPhone donne un micro vide.
 
 Pour la lire sur la VM : `find /home/cortex/.cortex/data -name voice-trace.jsonl -exec tail -n 60 {} +`, en tant que `cortex`.
