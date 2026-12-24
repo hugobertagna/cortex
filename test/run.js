@@ -7,7 +7,7 @@
 //                            they are every suite, once each (test.yml)
 //   npm test -- --jobs=3    three suites at the same time (test.yml ; one by default: others work on this PC)
 //   npm test -- --changed    the suites this branch touches since develop (test/changed.js), the short ones then the
-//                            closest, for 5 minutes at most; it names the others, which GitHub runs at the push.
+//                            closest, for 5 minutes at most (as GitHub counts them, a loaded PC is slower); it names the others, which GitHub runs at the push.
 //                            --changed=origin/main: since that branch; --minutes=30: for longer
 //   --list                   only the names of the suites that would run
 //   --keep                   keep the temp folders (to look at what a test wrote)
@@ -76,7 +76,7 @@ if (since) {
     total += seconds(n);
   }
   const say = (line) => console.error(line); // --list keeps its own output
-  say(`${files.length} fichiers changés depuis ${from} : ${chosen.length} suites ici, environ ${Math.ceil(total / 60)} min.`);
+  say(`${files.length} fichiers changés depuis ${from} : ${chosen.length} suites ici, environ ${Math.ceil(total / 60)} min au rythme de GitHub, deux à trois fois plus sur un PC chargé.`);
   if (common.length) say(`Trop de suites lisent ${common.join(', ')} : seulement les plus proches ici.`);
   if (later.length) say(`Touchées aussi, laissées à GitHub (--minutes=${Math.ceil([...near.keys()].reduce((sum, n) => sum + seconds(n), 0) / 60)} pour les passer ici) : ${later.join(', ')}`);
   say(`GitHub passe les ${known.size} suites à chaque envoi : c'est lui qui a le dernier mot.\n`);
