@@ -127,6 +127,10 @@ function world() {
     await fits(m, 'un lot');
     await snap(m, '2-deja-la');
     assert.strictEqual(await m.innerText('[data-sl-go]'), 'Ranger 3 cartes');
+    // un second appui au même endroit que « 3 déjà dans tes dépenses » : rien n'est rangé sans être lu
+    await m.evaluate(() => document.querySelector('[data-sl-go]').click());
+    assert.strictEqual(await m.innerText('[data-sl-go]'), 'Ranger 3 cartes');
+    await m.waitForFunction(() => !document.querySelector('.c-new'));
     await m.focus('.sl-item:has-text("Péage") input');
     await m.keyboard.press('Space');
     assert.strictEqual(await m.innerText('[data-sl-go]'), 'Ranger 2 cartes');

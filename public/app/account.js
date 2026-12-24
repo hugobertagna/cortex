@@ -7,7 +7,7 @@
    A classic script of public/index.html, sharing its globals with the others (see public/app/core.js). */
 'use strict';
 // done : « b:ref » → { state, category, at }, ce qui vient d'être fait ici et que le serveur n'a pas encore redit
-const moneyState = { q: '', look: null, done: new Map(), sending: new Set(), chain: Promise.resolve(), month: null, monthData: null, monthSeq: 0, tab: 'account' };
+const moneyState = { q: '', look: null, done: new Map(), sending: new Set(), stay: new Set(), chain: Promise.resolve(), month: null, monthData: null, monthSeq: 0, tab: 'account' };
 const bankOn = () => Boolean(bankState.data?.connected);
 const acRows = () => window.CortexAccount.rowsOf(bankOn() ? bankState.data : null, moneyState.done);
 const thisMonth = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
@@ -106,10 +106,11 @@ function acList(rows, all, { othersHtml, folds, ignored }) {
   const d = bankState.data;
   const others = acOthers(all);
   const show = spendState.tab;
+  if (show !== moneyState.stay.show) { moneyState.stay = new Set(); moneyState.stay.show = show; } // ajoutées depuis ce filtre, encore à leur place
   if (show === 'else') return (othersHtml || '<p class="sorts-none">Rien d\'autre à regarder.</p>') + folds + ignored;
   const { q } = moneyState;
   const { f } = acTools;
-  const { html, total } = A.listHtml(rows, d, { show, q, ...f, sending: moneyState.sending });
+  const { html, total } = A.listHtml(rows, d, { show, q, ...f, sending: moneyState.sending, stay: moneyState.stay });
   const more = (n) => (n ? `<button type="button" class="c-b sorts-more" data-sp-do="older">Plus anciennes (${n})</button>` : '');
   if (!d.shut && (q || f.mon || f.cat)) return `${total}${html || `<p class="sorts-none">${esc(A.nothing(show, q, f))}</p>`}${f.mon || f.cat ? '' : othersHtml}${more(d.oldRows)}`;
   if (d.shut) return `<div class="c-void">${icon('lock')}<b>Ta banque est verrouillée</b><p>Tape ton mot de passe Cortex pour revoir ton compte.</p><button type="button" class="c-b main" data-sp-do="accounts">Déverrouiller</button></div>${others.length ? acElse(others.length) : ''}`;
@@ -122,6 +123,7 @@ function acStops() { for (const b of $$('#spList :is(.ac-add, button.ac-cat)')) 
 $('#spList').addEventListener('focusin', acStops);
 
 // ---------- « Ajouter » depuis une ligne ----------
+const acTwice = window.CortexAccount.twice();
 function acAdd(key) {
   if (moneyState.sending.has(key)) return;
   $$('#spList [data-k]').find((r) => r.dataset.k === key)?.focus({ preventScroll: true }); // le bouton s'en va : le focus reste sur sa ligne
@@ -137,6 +139,7 @@ async function acSend(key) {
   spendPick(key);
   try { ok = await pile.press(key); } catch (e) { toastError(e); }
   moneyState.sending.delete(key);
+  if (ok) moneyState.stay.add(key);
   if (!ok) acLook(key); // la raison est sur sa carte
   drawSpend();
 }
@@ -144,7 +147,7 @@ async function acSend(key) {
 function acLook(key) {
   const waits = spendWaits().some((it) => it.key === key);
   moneyState.look = waits ? null : key;
-  if (waits) spendGo(key);
+  if (waits) { spendGo(key); spendPile().hold(); }
   drawSeen();
   listStops($('#spList'), moneyState.look || spendState.at);
   acStops();
@@ -225,6 +228,7 @@ $('#acMonth').addEventListener('click', (e) => {
 });
 $('#spendView').addEventListener('click', (e) => {
   const add = e.target.closest('[data-ac-add]');
+  if (add && acTwice(e, add.dataset.acAdd)) return;
   if (add) { if (add.hasAttribute('data-ac-open')) { acLook(add.dataset.acAdd); $('#spPile .c-card')?.focus({ preventScroll: true }); } else acAdd(add.dataset.acAdd); return; }
   const go = e.target.closest('[data-sp-tab-go]');
   if (go) { spendTab(go.dataset.spTabGo); $('#spendTabs [aria-selected="true"]').focus(); }

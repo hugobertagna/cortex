@@ -226,10 +226,10 @@ const hint = (o) => (o.ref === 'lina' ? { id: 'g1', name: 'Gîte du printemps', 
     assert.strictEqual(app.db.expenses.at(-1).category, 'Revenus');
     await row(m, 'out').click();
     await until(m, () => document.querySelector('#spPile .sp-card')?.dataset.sp === 'out');
-    assert.match(await text(m), /^Tu l'ajoutes à tes dépenses \?/);
-    // une sortie n'est « entre ses comptes » que s'il le dit, dans « Détails »
-    await card(m).locator('.sp-more > summary').click();
-    await card(m).locator('.sp-more [data-pile-act=inside]').click();
+    // la sortie va vers un livret : la même question, jamais « Alimentation » d'un clic
+    assert.match(await text(m), /^C'est un virement entre tes comptes \?[\s\S]*Virement à Livret Invente[\s\S]*Cortex la notera dans « Virements internes »[\s\S]*Oui, entre mes comptes\s+Non, l'ajouter$/);
+    await snap(m, '6b-l-autre-moitie');
+    await card(m).locator('.sp-acts [data-pile-act=inside]').click();
     await state(m, 'out', 'there');
     assert.strictEqual(app.db.expenses.at(-1).category, INSIDE);
     // une rentrée que rien ne désigne : la même réponse, dans « Détails »
@@ -529,6 +529,62 @@ const hint = (o) => (o.ref === 'lina' ? { id: 'g1', name: 'Gîte du printemps', 
       await m.locator('#acList').getByText('Ta banque est verrouillée').waitFor();
       await snap(m, '6-verrouillee');
       Object.assign(bank, { state: 'ok', fail: null });
+      await m.context().close();
+    }
+
+    // ---------- le téléphone : un second appui, une réponse perdue ----------
+    {
+      await reset();
+      m = await openPhone('light');
+      const at2 = (ref) => m.locator(`#acList [data-ac-add="b:${ref}"]`);
+      const now = () => m.evaluate(() => document.querySelector('#spPile .sp-card')?.dataset.sp || null);
+      const mid = async (sel) => { const b = await m.locator(sel).boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
+      const MAIN = '#spPile .sp-acts button.main';
+      let k = app.db.expenses.length;
+      // la carte s'ouvre sous le doigt, puis la suivante arrive sous le doigt : trois appuis de suite, une seule dépense
+      await at2('lina').tap();
+      await until(m, () => document.querySelector('#spPile .sp-card')?.dataset.sp === 'lina');
+      let spot = await mid(MAIN);
+      await m.touchscreen.tap(...spot);
+      await m.waitForTimeout(200);
+      assert.deepStrictEqual([app.db.expenses.length, await now()], [k, 'lina'], 'l\'appui qui l\'ouvre ne l\'envoie pas');
+      await m.waitForTimeout(700);
+      spot = await mid(MAIN);
+      await m.touchscreen.tap(...spot);
+      await until(m, () => { const c = document.querySelector('#spPile .sp-card'); return c && c.dataset.sp !== 'lina'; });
+      const next = await now();
+      await m.touchscreen.tap(...spot);
+      await m.waitForTimeout(100);
+      await m.touchscreen.tap(...spot);
+      await m.waitForTimeout(900);
+      assert.deepStrictEqual([app.db.expenses.length, await now()], [k + 1, next], 'la suivante attend d\'être lue');
+      await m.click('#pendBack');
+
+      // l'envoi arrive, sa réponse se perd : dit, puis « ajoutée », et jamais une autre carte sous le doigt
+      const lose = async (route) => { await route.fetch(); await route.abort(); };
+      await m.route('**/api/bank-cards/send', lose, { times: 1 });
+      k = app.db.expenses.length;
+      await m.locator('#acList [data-k="b:k1"]').tap();
+      await until(m, () => document.querySelector('#spPile .sp-card')?.dataset.sp === 'k1');
+      await m.waitForTimeout(750);
+      spot = await mid(MAIN);
+      await m.touchscreen.tap(...spot);
+      await until(m, () => /Kerbo : ajoutée/.test(document.querySelector('#spPile .c-card').textContent));
+      assert.strictEqual(await now(), null, 'pas de carte suivante');
+      await snap(m, '7-reponse-perdue');
+      await m.touchscreen.tap(...spot); // il réessaie au même endroit
+      await m.waitForTimeout(900);
+      await m.touchscreen.tap(...spot);
+      await m.waitForTimeout(300);
+      assert.deepStrictEqual([app.db.expenses.length, await now()], [k + 1, null], 'réessayer n\'envoie pas une autre dépense');
+      await m.click('#pendBack');
+      // la même chose depuis « Ajouter » d'une ligne
+      await m.route('**/api/bank-cards/send', lose, { times: 1 });
+      await at2('orline').tap();
+      await until(m, () => document.querySelector('#acList [data-k="b:orline"]').dataset.state === 'there');
+      await m.waitForTimeout(1200);
+      assert.strictEqual(app.db.expenses.length, k + 2);
+      if (await m.isVisible('#pendBox')) assert.match(await m.innerText('#spPile .c-card'), /Orline : ajoutée/);
       await m.context().close();
     }
 

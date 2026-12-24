@@ -5,6 +5,9 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 
 ## [Non publié]
 
+- **Une carte qui vient d'arriver ne part plus par erreur.** Un second appui au même endroit, juste après « Ajouter », envoyait aussi la carte suivante sans que tu l'aies lue. Maintenant, une carte, un lot ou une liste qui vient de changer attend un peu moins d'une seconde avant de prendre un clic, au doigt, à la souris ou au clavier.
+- **Un envoi dont la réponse se perd est dit clairement.** La carte reste à l'écran avec son message, puis écrit « ajoutée » si la dépense est bien partie, et la suivante ne vient qu'avec « Continuer ».
+- **Virement entre tes comptes : la question est posée des deux côtés.** Après « Oui » sur l'argent arrivé, ou si le virement part vers un livret, la sortie n'est plus proposée comme une dépense. Un achat payé avec ton épargne reste une dépense.
 - **« À valider » se vide en quelques clics.** Tes dépenses sont rangées en lots, le plus sûr en haut : « Déjà dans tes dépenses », « À relier à ta banque », « Même achat vu deux fois », « À ajouter », « Trop vieux pour servir ». Chaque lot dit combien, et pourquoi. Tu l'ouvres, tu décoches ce qui ne va pas, un seul clic range le reste. « Annuler » remet tout le lot.
 - **Au moindre doute, une question.** Un lot ne prend que le même montant au centime, un nom qui va avec, trois jours d'écart au plus et une seule possibilité. Deux cafés au même prix, un nom différent : c'est dans « Cortex hésite », une carte à la fois. Un remboursement noté n'est jamais pris pour une dépense.
 - **Relier à ta banque** se fait aussi en un clic. Rien n'est ajouté ni effacé dans Mes Dépenses. Tu as dix secondes pour annuler ; ensuite, un lien ne se défait plus d'ici. Les dépenses plus vieilles que ce que ta banque montre ne comptent plus comme du travail.

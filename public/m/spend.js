@@ -106,13 +106,19 @@ function pendFrom(key) {
   Object.assign(pend, { from: true, kind: 'spend', touched: true });
   openPanel('pend', pendBox, pendClose);
   pendGo(key);
+  pendHold();
 }
+// la page vient de s'ouvrir, ou montre autre chose : le même appui ne répond pas à la carte qui arrive
+function pendHold() { for (const p of Object.values(pendPiles())) p.hold(); }
+function pendLeave() { for (const p of Object.values(pendPiles())) p.leave(); }
 function openPending() {
   pend.from = false;
   autoSortShow($('#pendAuto'));
   openPanel('pend', pendBox, pendClose);
   pend.kind = null; pend.touched = false; pend.all = false; pend.pick = null;
+  pendLeave();
   pendDraw();
+  pendHold();
   pendLoad();
 }
 function pendClose() { closePanel('pend', pendBox); pend.from = false; if (state.view === 'day') loadDay(); else acDraw(); }
@@ -134,7 +140,7 @@ pendBox.addEventListener('click', (e) => {
   const mail = e.target.closest('[data-note]');
   if (e.target.closest('.pend-pile')) pend.touched = true;
   if (pendLowClick(e)) return;
-  if (kind) { pend.kind = kind.dataset.pendKind; pend.touched = true; pendDraw(); if (!kind.isConnected) $('#pendTitle').focus(); } else if (mail) openMail(mail.dataset.note);
+  if (kind) { pendLeave(); pend.kind = kind.dataset.pendKind; pend.touched = true; pendDraw(); pendHold(); if (!kind.isConnected) $('#pendTitle').focus(); } else if (mail) openMail(mail.dataset.note);
   else if (e.target.closest('[data-pend-back]')) pendClose(); else if (e.target.closest('[data-pend-add]')) spendOpen(); else if (e.target.closest('[data-pend-retry]')) pendLoad(true);
 });
 
@@ -146,7 +152,10 @@ function pendLots() {
     onState: () => { if (pend.loading) return; /* pendLoad dessine tout à la fin */ acDraw(); if (!pendBox.hidden && !pend.back) pendDraw(); }, reload: () => { clearTimeout(pend.timer); pend.timer = setTimeout(pendAgain, 300); },
     all: () => { openPending(); pend.kind = 'spend'; pend.touched = true; pendDraw(); },
     cards: () => { $('#spPile').scrollIntoView({ block: 'start' }); $('#spPile .c-card').focus({ preventScroll: true }); },
-    show(on, title) { if (!on) { closePanel('lot', lotBox); return; } $('#lotTitle').textContent = title; openPanel('lot', lotBox, lotClose); lotBox.querySelector('.scr').scrollTop = 0; },
+    show(on, title) {
+      if (!on) { closePanel('lot', lotBox); pendHold(); window.CortexPile.hold($('#acMine')); return; }
+      $('#lotTitle').textContent = title; openPanel('lot', lotBox, lotClose); window.CortexPile.hold($('#lotIn')); lotBox.querySelector('.scr').scrollTop = 0;
+    },
   });
   return pend.lots;
 }
@@ -168,7 +177,7 @@ function pendMany() {
   $('#pendMany').textContent = text;
   $('#pendMany').hidden = !text;
 }
-function batchOpen() { pendBatch().load(); openPanel('batch', batchBox, batchClose); }
+function batchOpen() { pendBatch().load(); openPanel('batch', batchBox, batchClose); window.CortexPile.hold($('#batchIn')); }
 function batchClose() { closePanel('batch', batchBox); }
 $('#pendMany').addEventListener('click', batchOpen);
 $('#batchBack').addEventListener('click', batchClose);

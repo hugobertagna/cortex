@@ -110,6 +110,8 @@ button.c-ln:hover, .c-ln.hov:hover { background: var(--hover); }
 .c-pos .c-ib[aria-disabled="true"] { opacity: .4; cursor: default; } .c-pos .c-ib[aria-disabled="true"]:hover { background: none; }
 .c-pile { position: relative; } .c-pile[hidden], .c-pile > .under[hidden] { display: none; } .c-pile > .under { position: absolute; left: 14px; right: 14px; bottom: -8px; height: 40px; border-radius: 0 0 var(--r-tile) var(--r-tile); background: var(--st-tile); border: 1px solid var(--st-line); opacity: .65; }
 .c-card { position: relative; background: var(--st-tile); border: 1px solid var(--st-line); border-radius: var(--r-tile); padding: 18px 20px; display: grid; gap: 14px; box-shadow: 0 6px 20px var(--st-shadow); }
+/* arrivé à l'instant : un second appui au même endroit passe à côté (public/pile.js) */
+.c-new :is(button, a, summary, select, [type="checkbox"], [type="radio"], label:has([type="checkbox"], [type="radio"])) { pointer-events: none; }
 .c-card.c-go-ok { animation: c-gok .32s var(--ease) forwards; } .c-card.c-go-no { animation: c-gno .26s ease-in forwards; } .c-card.c-come { animation: c-come .3s var(--ease); }
 @keyframes c-gok { to { transform: translateX(46px) rotate(1.5deg); opacity: 0; } } @keyframes c-gno { to { transform: translateY(26px); opacity: 0; } } @keyframes c-come { from { transform: translateY(10px) scale(.98); opacity: 0; } }
 .c-amount { font: 600 40px/1 var(--num); letter-spacing: -.01em; font-variant-numeric: tabular-nums; }

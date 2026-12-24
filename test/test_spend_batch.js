@@ -42,7 +42,7 @@ function pure() {
   assert.deepStrictEqual(why({ unsure: true }, { amount: '20,00' }), [null, null, false], 'corrigée par lui : plus de doute, mais jamais cochée d\'avance');
   assert.deepStrictEqual(why({ amount: null, needsRead: true }), ['montant à taper', null, false]);
   assert.deepStrictEqual(why({ guessed: true, category: 'Autre' }), [null, 'catégorie à vérifier', false]);
-  assert.deepStrictEqual([why({ decide: 'part' }), why({ decide: 'mirror' })], [[null, 'un partage proposé, sur sa carte', false], [null, 'même montant rendu, sur sa carte', false]], 'une question : jamais cochée d\'avance');
+  assert.deepStrictEqual([why({ decide: 'part' }), why({ decide: 'mirror' }), why({ decide: 'inside' })], [[null, 'un partage proposé, sur sa carte', false], [null, 'même montant rendu, sur sa carte', false], [null, 'peut-être un virement entre tes comptes, sur sa carte', false]], 'une question : jamais cochée d\'avance');
   assert.deepStrictEqual(why({ decide: 'part' }, { shared: true, myShare: '5' }), [null, null, true]);
   assert.deepStrictEqual(why({}, { shared: true, myShare: '' }), ['ta part à taper', null, false]);
   assert.deepStrictEqual(why({}, { shared: true, myShare: '25' }), ['ta part à taper', null, false], 'plus que le montant');

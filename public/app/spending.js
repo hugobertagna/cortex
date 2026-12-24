@@ -109,7 +109,7 @@ function spendTab(name) {
   const same = spendState.tab === name;
   spendState.tab = name;
   for (const [sel, again] of [['#spSend', false], ['#spLow', false], ['#dashExpBlock', true], ['#spAgain', true]]) $(sel).classList.toggle('hidden', again !== (name === 'again'));
-  if (!same) { moneyState.look = null; $('#spSend').scrollTop = 0; }
+  if (!same) { moneyState.look = null; $('#spSend').scrollTop = 0; spendPile().leave(); }
   if (moneyState.q && !same) { moneyState.q = ''; $('#acFind').value = ''; }
   drawSpend();
 }
@@ -168,6 +168,7 @@ function spendLots() {
     cards: () => { spendTab('all'); const it = spendAsks()[0]; if (it) spendGo(it.key); $('#spPile .c-card')?.focus(); },
     show(on, title) {
       $('#moAccount').classList.toggle('lotting', on);
+      CortexPile.hold($('#moAccount'));
       if (on) { $('#spLotT').textContent = title; $('#spLot .sb-scroll').scrollTop = 0; }
       $(on ? '#spLotT' : '#spendTitle').focus({ preventScroll: true });
     },
@@ -195,6 +196,7 @@ function drawMany() {
 const lotAdds = (batch) => Boolean(spendState.lots?.has('add')) && ['all', 'else'].includes(spendState.tab) && !moneyState.q && !batch?.busy();
 function showBatch(on) {
   $('#moAccount').classList.toggle('batching', on);
+  CortexPile.hold($('#moAccount')); // le même appui ne fait rien de ce qui prend sa place
   (on ? $('#spBatchT') : $('#spMany').classList.contains('hidden') ? $('#spLots [data-sl="add"]') || $('#spendTitle') : $('#spMany')).focus({ preventScroll: true });
 }
 $('#spMany').addEventListener('click', () => showBatch(true));

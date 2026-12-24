@@ -370,7 +370,8 @@ async function inside() {
   const ops = [
     op('GITE DU LAC', 300, ymd(4), { ref: 'pay' }), wire('own', 'VIREMENT DE COMPTE BLEU', 300, 2), // débité deux jours après
     wire('out', 'VIREMENT A LIVRET BLEU', -80, 6), wire('in', 'VIREMENT DE LIVRET BLEU', 80, 6),
-    op('LUNOR', 9, ymd(1), { ref: 'lunor' }), op('ORBAN', 80, ymd(8), { ref: 'grp' }), wire('zoe', 'VIREMENT DE MME ZOE INVENTEE', 40, 5),
+    op('LUNOR', 9, ymd(1), { ref: 'lunor' }), op('ORBAN', 80, ymd(8), { ref: 'grp' }),
+    wire('to', 'VIREMENT A M. NOE INVENTE', -61, 9), wire('from', 'VIREMENT DE COMPTE VERT', 61, 9), op('MIRVO', 45, ymd(10), { ref: 'buy' }), wire('own2', 'VIREMENT DE LIVRET BLEU', 45, 10), wire('zoe', 'VIREMENT DE MME ZOE INVENTEE', 40, 5),
   ];
   const t = await setup({ ops, shops: [{ word: 'lunor', name: 'Lunor', category: 'Loisirs' }] });
   const card = async (k) => { const l = await t.box.list(); assert.ifError(l.error); return [...l.cards, ...l.likely, ...l.income].find((c) => c.key === k); };
@@ -398,11 +399,24 @@ async function inside() {
   await t.box.send('pay', { desc: 'Gîte', category: 'Loisirs' });
   assert.deepStrictEqual(t.db.expenses.map((e) => [e.amount, e.category]), [[300, 'Virements internes'], [300, 'Loisirs']]);
 
-  // « L'argent arrive de mon livret, puis je paie quelqu'un » : écarter la rentrée ne touche pas à la sortie, qui reste une dépense
+  // l'autre moitié : un virement vers un livret pose la même question, avant ou après la réponse sur la rentrée
+  c = await card('out');
+  assert.deepStrictEqual([c.decide, c.bank.saves, c.inside], ['inside', true, 'Virements internes']);
   await t.box.ignore('in', 'inside');
-  assert.deepStrictEqual([(await row('in')).state, (await row('out')).state, (await card('out')).decide], ['ignored', 'new', 'category']);
+  assert.deepStrictEqual([(await row('in')).state, (await row('out')).state, (await card('out')).decide], ['ignored', 'new', 'inside']);
   await t.box.undoIgnore('in');
-  // la sortie n'est un virement entre ses comptes que s'il le dit lui-même
+  // vers un autre de ses comptes, sans le mot livret : seulement après son « Oui » ; un achat du même prix reste une dépense
+  assert.strictEqual((await card('to')).decide, 'category', 'avant sa réponse, rien ne le dit');
+  await t.box.send('from', { desc: 'Compte vert', category: 'Virements internes' });
+  c = await card('to');
+  assert.deepStrictEqual([c.decide, c.bank.saves, c.bank.mirror.inside], ['inside', undefined, true]);
+  await t.box.send('own2', { desc: 'Livret', category: 'Virements internes' });
+  assert.notStrictEqual((await card('buy')).decide, 'inside', 'un vrai achat payé avec l\'épargne');
+  // une catégorie à lui pour son épargne : rien à demander
+  await t.box.setCategory('out', 'Loisirs');
+  assert.strictEqual((await card('out')).decide, null, 'choisie par lui');
+  await t.box.setCategory('out', 'Alimentation');
+  delete t.box.state.cats.out;
   await t.box.send('out', { desc: 'Livret bleu', category: 'Virements internes' });
   assert.deepStrictEqual([t.db.expenses.at(-1).category, (await row('in')).state, (await card('in')).decide], ['Virements internes', 'new', 'inside']);
 
@@ -434,7 +448,7 @@ async function inside() {
   await assert.rejects(t.box.send('grp', { ...f, hint: 'autre' }), refused(409));
   part = 0;
   await assert.rejects(t.box.send('grp', { ...f, myShare: 5 }), refused(409));
-  assert.deepStrictEqual([joined, t.db.expenses.length], [[], 4], 'rien n\'est parti');
+  assert.deepStrictEqual([joined, t.db.expenses.length], [[], 6], 'rien n\'est parti');
   await t.box.send('grp', { ...f, myShare: 0 });
   assert.deepStrictEqual([joined, t.db.expenses.at(-1).myShare, t.db.expenses.at(-1).sharedWith], [[['g', 'grp', 80]], 0, 'Lac']);
   await t.box.ignore('zoe', 'refund');
@@ -468,7 +482,7 @@ async function account() {
   assert.deepStrictEqual([by.out.mirror.ref, by.in.mirror.ref, by.out.mirror.name, by.new.mirror], ['in', 'out', by.in.name, null]);
   // ce qui se décide sur la carte, ce qui s'ajoute d'un clic
   const cards = Object.fromEntries([...l.cards, ...l.likely, ...l.income].map((c) => [c.key, c]));
-  assert.deepStrictEqual(['new', 'like', 'out', 'in', 'pay', 'twin1', 'twin2', 'grp', 'odd'].map((k) => cards[k].decide), [null, 'maybe', 'category', 'inside', null, 'category', 'category', 'part', 'category']);
+  assert.deepStrictEqual(['new', 'like', 'out', 'in', 'pay', 'twin1', 'twin2', 'grp', 'odd'].map((k) => cards[k].decide), [null, 'maybe', 'inside', 'inside', null, 'category', 'category', 'part', 'category']);
   // le groupe : demandé avec ce que la banque dit, seulement ce qui reste à compter, une panne n'enlève pas la carte
   assert.deepStrictEqual(asked.find((o) => o.ref === 'grp'), { ref: 'grp', name: 'Orban', memo: '', label: ops[9].label, amount: 80, income: false, date: ymd(8) });
   assert.deepStrictEqual([cards.grp.hint.id, cards.grp.hint.part, cards.grp.shared, cards.in.hint], ['7', 30, false, null]);
