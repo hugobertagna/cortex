@@ -148,7 +148,7 @@ const { dataDir } = require(repo + '/lib/items');
     // ---------- the agenda ----------
     const e = await propose({ type: 'event', title: 'Conseil de classe', start: '2026-12-15T18:00:00+01:00', place: 'Salle 12', calendar: 'Maison' });
     const evCard = (await cards())[0];
-    assert.deepStrictEqual(evCard.targets, [{ id: 'c1', label: 'iCloud' }]);
+    assert.deepStrictEqual(evCard.targets, [{ id: 'c1', calendarId: '', calendar: '', label: 'iCloud' }]);
     assert.match((await api('/api/actions/ics?id=' + e.id)).ics, /SUMMARY:Conseil de classe/);
     assert.match((await api('/api/actions/event', 'POST', { id: e.id, accountId: 'g1' })).error, /Agenda inconnu/);
     assert.strictEqual((await api('/api/actions/event', 'POST', { id: e.id, accountId: 'c1' })).status, 200);

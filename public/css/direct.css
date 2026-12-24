@@ -1,0 +1,13 @@
+/* Sous la réponse de l'assistant (public/direct.js) : ce qu'il vient de faire et sa question, le même sur le PC et le
+   téléphone (.dr.big : des boutons pour le doigt). */
+.dr { display: grid; gap: 8px; } .dr[hidden], .dr > :empty { display: none; }
+.dr-ask, .dr-acts { display: flex; flex-wrap: wrap; gap: 8px; } .dr-ask small { font-weight: 500; color: var(--fg2); }
+.dr [data-dr-done] { display: grid; gap: 12px; } .dr [data-dr-done]:empty { display: none; }
+.dr-row { display: grid; gap: 6px; min-width: 0; } .dr p { margin: 0; overflow-wrap: anywhere; }
+.dr-line { font-size: 14.5px; } .dr-was, .dr-say { font-size: 13.5px; color: var(--fg2); overflow-wrap: anywhere; }
+.dr-form { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--st-line); border-radius: var(--r-tile); background: var(--st-tile); }
+.dr-form .c-fld { display: grid; gap: 4px; min-width: 0; margin: 0; } .dr-form .c-in { width: 100%; min-width: 0; }
+.dr-all { display: flex; align-items: center; gap: 8px; min-height: 32px; width: fit-content; font-size: 13.5px; cursor: pointer; }
+.dr-when { display: grid; gap: 10px; } .dr-hours { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .dr-hours[hidden] { display: none; }
+.dr-form .main { grid-area: auto; justify-self: end; } /* .main est aussi la colonne centrale de la page */
+.dr.big { gap: 10px; } .dr.big .c-b { min-height: 46px; padding: 0 16px; font-size: 15px; } .dr.big .dr-line { font-size: 16px; } .dr.big :is(.dr-was, .dr-say, .dr-all) { font-size: 15px; } .dr.big .dr-all { min-height: 44px; } .dr.big .c-in { min-height: 46px; font-size: 16px; }

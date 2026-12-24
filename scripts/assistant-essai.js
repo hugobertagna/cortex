@@ -52,7 +52,7 @@ moveTo(17, 30);
     say.hide(process.env.CORTEX_CLAUDE_DIR || path.join(os.homedir(), '.cortex', 'claude'));
     moveTo(...(x.hour || [17, 30]));
     const t0 = performance.now();
-    const r = await fetch(`${base}/api/ai/chat`, { method: 'POST', headers, body: JSON.stringify({ chatId: 'essai' + x.id, text: x.q, context: x.voice ? { voice: true } : {} }) });
+    const r = await fetch(`${base}/api/ai/chat`, { method: 'POST', headers, body: JSON.stringify({ chatId: 'essai' + x.id, text: x.q, said: true, context: x.voice ? { voice: true } : {} }) });
     const res = { id: x.id, q: x.q, about: x.about, steps: 0, seconds: 0, first: null, text: '', labels: [], errors: [] };
     let buf = '';
     let brk = false;

@@ -434,6 +434,7 @@ function fakes() {
       const n = smtp.mails.length;
       await propose({ type: 'mail', to: 'claire.durand@ecole.exemple', subject: 'Sortie', body: 'Texte proposé.' });
       await m.evaluate(() => window.openPending());
+      await m.click('#pvPile [data-pv=more]');
       await m.click('#pvPile [data-pv=edit]');
       await m.fill('#pvPile [name=body]', 'Texte que j\'ai refait.');
       await out(m);
@@ -445,6 +446,7 @@ function fakes() {
       await m.click('#pendBack');
       // la même, dans la conversation
       await m.click('#chatTab'); await m.click('#chats'); await m.click('#clist [data-open=cgarde0001]');
+      await m.click('#log .card [data-act=more]');
       await m.click('#log .card [data-act=edit]');
       await m.fill('#log .card [data-f=body]', 'Écrit dans le chat.');
       await out(m);

@@ -52,9 +52,9 @@ async function openChat(id, { quiet = false } = {}) {
   aiState.useNote = true;
   aiState.useScope = true;
   aiState.useProfile = true;
-  aiActions = []; renderActions();
+  aiActions = []; renderActions(); aiDirect.clear();
   // the cards it prepared and not yet validated, while this run of Cortex keeps them
-  api('/api/actions?chat=' + encodeURIComponent(id)).then((r) => { if (aiState.chatId === id) { aiActions = r.actions || []; renderActions(); } }).catch(() => {});
+  api('/api/actions?chat=' + encodeURIComponent(id)).then((r) => { if (aiState.chatId === id) { aiActions = r.actions || []; renderActions(); aiDirect.set(r); } }).catch(() => {});
   closeChats();
   renderChatTurns(c);
   renderAiCtx();
@@ -123,7 +123,7 @@ $('#aiChatsList').addEventListener('click', async (e) => {
     if (del.dataset.del === aiState.chatId && aiState.busy) aiState.ctrl?.abort();
     await api('/api/ai/chat?id=' + encodeURIComponent(del.dataset.del), { method: 'DELETE' });
     if (del.dataset.del === aiState.chatId) { // the one on screen: a new one starts
-      aiState.chatId = newChatId(); aiActions = []; renderActions(); store.set(lastChatKey(), null); renderAiEmpty();
+      aiState.chatId = newChatId(); aiActions = []; renderActions(); aiDirect.clear(); store.set(lastChatKey(), null); renderAiEmpty();
     }
     toast('Conversation supprimée');
     renderChats();

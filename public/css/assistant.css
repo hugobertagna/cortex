@@ -39,7 +39,6 @@
 #aiActions .pv-card { gap: 10px; } #aiActions .pv-name { font-size: 15.5px; } #aiActions .pv-acts { gap: 6px; margin: 0 -16px -14px; padding: 6px 16px 14px; bottom: -16px; background: var(--st-well); } #aiActions .pv-acts .c-b { min-height: 38px; padding: 0 12px; }
 #aiActions :is(.pv-acts .c-b:not(.main, .text, .danger), .c-quote, .c-say) { background: var(--st-tile); } #aiActions .pv-acts .c-b.text { padding: 0 8px; } #aiActions .c-quote { max-height: 210px; font-size: 13.5px; }
 #aiActions .pv-acts.wait [data-main]:disabled { background: var(--st-tile); }
-#aiActions .pv-card:has([data-pv="edit"][aria-expanded="false"]):has([data-main]) :is([data-pv="copy"], [data-pile-act="draft"]) { display: none; }
 .ai-all { display: grid; gap: 8px; font-size: 13.5px; } .ai-all-list { max-height: 210px; overflow: auto; display: grid; gap: 10px; padding: 10px 14px; border: 1px solid var(--st-line); border-radius: var(--r-card); }
 
 /* la case, et le modèle à son pied */

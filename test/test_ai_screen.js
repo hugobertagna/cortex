@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const [repo, scratch] = require('./env').args;
 const Answer = require(repo + '/public/answer.js');
-const { screen, english, technical, STEP_FAILED, STOPPED } = require(repo + '/lib/ai-screen');
+const { screen, ownLines, english, technical, STEP_FAILED, STOPPED } = require(repo + '/lib/ai-screen');
 const { Shots, MAX_PER_CHAT } = require(repo + '/lib/ai-shots');
 
 // ---------- la forme : public/answer.js ----------
@@ -72,6 +72,38 @@ assert.deepStrictEqual([r.text, r.out.at(-1).message], ['Un bout', 'La limite es
 r = play([{ type: 'tool_error', label: 'Regarde la page', tool: 'x', message: 'No such tool available: x for "Camille"' }, { type: 'tool_error', label: 'Lit', message: 'Fichier absent' }, { type: 'error', message: 'TypeError: x is not a function at a.js:3' }]);
 assert.deepStrictEqual(r.out.map((e) => e.message), [STEP_FAILED, 'Fichier absent', STOPPED]);
 assert.ok(r.logs.some((l) => l.includes('No such tool available')) && !r.logs.join().includes('Camille'), 'le détail va au journal, sans ce qu\'il cite');
+
+// ---------- ce que Cortex dit lui-même (lib/direct-run.js) : ownLines, derrière le filtre ----------
+const { restates } = require(repo + '/lib/direct-run');
+const both = (events, offers = () => false) => {
+  let a = ''; let brk = false; // la page : un nouveau paragraphe après une étape
+  const own = ownLines({ restates, offers, out: (e) => { if (e.type === 'tool') brk = true; if (e.type === 'text') { if (brk && a.trim()) a = a.replace(/\s*$/, '\n\n'); brk = false; a += e.delta; } } });
+  const emit = screen({ out: own.emit, log: () => {} });
+  for (const e of events) if (e.own) own.say(e.own); else emit(e);
+  return Object.assign(Answer.parse(a), { a, spoken: Answer.spoken(a) });
+};
+const LINE = 'Ajouté : Dentiste, mardi 29 à 10 h, iCloud'; const ASK = 'À quelle heure ?';
+const act = { type: 'tool', label: 'x', write: true, quiet: true }; const end = { type: 'done' };
+for (const [what, before, after] of [['rien autour', '', ''], ['un aparté avant', 'Je vais noter ce rendez-vous.', ''], ['redit après', '', "C'est ajouté : dentiste mardi 29 à 10 h."], ['anglais après', '', 'Let me check the calendar.']]) {
+  p = both([...words(before), act, { own: LINE }, ...words(after), end]);
+  assert.strictEqual(p.main, LINE, what);
+}
+for (const line of ['Annulé : Dentiste', 'Déjà dans ton agenda : Let me go, mardi 29', 'Ajouté : The end, mardi 29 à 10 h', 'Pas ajouté : réseau.']) assert.strictEqual(both([act, { own: line }, end]).main, line, 'dite telle quelle');
+p = both([act, { own: LINE }, ...words('Attention, le magasin ferme à midi ce jour-là.'), end]);
+assert.strictEqual(p.main, `${LINE}\n\nAttention, le magasin ferme à midi ce jour-là.`, 'une vraie remarque reste');
+p = both([...words('Tu as deux trajets possibles.\n\n### Plus de détails\nLe bus 12.\nSuite : Montre les horaires'), act, { own: LINE }, ...words('Prends ta carte vitale.\n\n### Plus de détails\nEt ton ordonnance.'), end]);
+assert.deepStrictEqual([p.main, p.more, p.next], [`Tu as deux trajets possibles.\n\n${LINE}\n\nPrends ta carte vitale.`, 'Le bus 12.\n\nEt ton ordonnance.', ''], 'jamais sous « Plus de détails »');
+assert.ok(p.spoken.includes(LINE) && !p.spoken.includes('Le bus'), 'dite à la voix');
+for (const after of ['À quelle heure ?\nChoix : Midi | Soir', "Je te demande l'heure.\n**Choix** : 18 h | 19 h", 'Pense au cadeau de Paul.\n- Choix : Midi | 20 h']) {
+  p = both([act, { own: ASK }, ...words(after), end], () => true);
+  assert.deepStrictEqual([p.a.split(ASK).length, p.choices, /choix|20 h/i.test(p.a)], [2, [], false], 'une question, ses réponses une seule fois : ' + p.a);
+}
+assert.match(p.main, /Pense au cadeau de Paul\.$/);
+p = both([...words('Lequel ?\nChoix : Le bleu | Le rouge'), end]);
+assert.deepStrictEqual(p.choices, ['Le bleu', 'Le rouge'], 'sans question de Cortex, les choix restent');
+// la consigne suit ce que fait Cortex
+const { VOICE_HINT, FORM_FR } = require(repo + '/lib/assist');
+assert.ok(!/avant de noter/.test(VOICE_HINT) && /il le dit lui-même/.test(VOICE_HINT) && /ne se répète pas/.test(VOICE_HINT) && /Jamais pour ajouter à son agenda/.test(FORM_FR));
 
 // ---------- les captures ----------
 const JPG = Buffer.concat([Buffer.from('ffd8ffe000104a4649460001', 'hex'), Buffer.alloc(200, 1)]);

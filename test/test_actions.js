@@ -148,7 +148,7 @@ assert.strictEqual(g.searchParams.get('text'), 'Dentiste');
 
   // a new event: the agendas Cortex may write, the one asked for first
   const created = await prep({ type: 'event', title: 'Dentiste', start: '2026-12-10T13:30:00Z' });
-  assert.deepStrictEqual(created.targets, [{ id: 'c1', label: 'iCloud' }], 'neither the iCal link nor the read-only Outlook');
+  assert.deepStrictEqual(created.targets, [{ id: 'c1', calendarId: '', calendar: '', label: 'iCloud' }], 'neither the iCal link nor the read-only Outlook');
   assert.match(created.google, /^https:\/\/calendar\.google\.com\//);
   const both = await resolveAction(cleanAction({ type: 'event', title: 'X', start: '2026-12-10T13:30:00Z', calendar: 'hotmail' }), { ...ctx, accounts: [icloud, { ...outlookRo, write: true }] });
   assert.deepStrictEqual(both.targets.map((t) => t.id), ['o1', 'c1']);

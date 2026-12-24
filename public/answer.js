@@ -6,6 +6,7 @@
   'use strict';
   const MAX_CHOICE = 60;
   const MARK = '[[capture]]'; // où l'assistant montre la dernière capture du navigateur (lib/ai-shots.js)
+  const OWN = '\u2063'; // invisible, devant une ligne que Cortex dit lui-même après un pli : elle reste visible (lib/ai-screen.js)
   // un titre « Plus de détails », ou la même ligne en gras : ce qui suit est plié
   const FOLD = /^[ \t]*(?:#{1,6}[ \t]*\**|\*\*)Plus de détails\**[ \t]*:?\**[ \t]*$/im;
   // les lignes que Cortex montre autrement, écrites en fin de réponse
@@ -33,6 +34,12 @@
    */
   function parse(text) {
     let s = String(text || '').replace(/\r\n/g, '\n');
+    if (s.includes(OWN)) {
+      const all = s.split(OWN).map(parse);
+      const last = all[all.length - 1];
+      const join = (k) => all.map((p) => p[k].trim()).filter(Boolean).join('\n\n');
+      return { main: join('main'), more: join('more'), choices: last.choices, next: last.next, cited: [...new Set(all.flatMap((p) => p.cited))], shot: all.some((p) => p.shot) };
+    }
     let shot = s.includes(MARK);
     // « https://site.fr/home/a.png » n'est pas un chemin du serveur : rien de collé devant
     const drop = (m, at, line) => { if (/[\w./:-]/.test(line[at - 1] || '')) return m; shot = true; return ''; };
@@ -85,6 +92,7 @@
   // que Cortex montre autrement (toujours un début, pour ne rien redire)
   function spoken(text) {
     const s = String(text || '');
+    if (s.includes(OWN)) return s.split(OWN).map(spoken).join('');
     const m = /^[ \t]*(?:[-*][ \t]+)?(?:#{1,6}[ \t]*\**|\*\*)?[ \t]*(?:Plus de détails\b|(?:\**)(?:Choix|Suite|Sources?)\**[ \t]?:)/im.exec(s);
     return m ? s.slice(0, m.index) : s;
   }
@@ -117,7 +125,7 @@
   const shotUrl = (chat, id) => `/api/ai/shot?chat=${encodeURIComponent(chat)}&id=${encodeURIComponent(id)}`;
   const shotHtml = (chat, id) => `<button type="button" class="ans-shot" aria-label="Agrandir la capture du navigateur" aria-expanded="false"><img src="${esc(shotUrl(chat, id))}" alt="Capture de la page ouverte par Cortex"></button>`;
 
-  const api = { parse, spoken, fill, sayHtml, shotHtml, fitTables, MARK };
+  const api = { parse, spoken, fill, sayHtml, shotHtml, fitTables, MARK, OWN };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.CortexAnswer = api;
 })(typeof self !== 'undefined' ? self : this);

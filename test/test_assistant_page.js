@@ -198,7 +198,8 @@ const update = (id, title) => ({ id, type: 'event_update', current: { title, sta
     assert.match(await text(p, '#aiActions'), /1 sur 4/);
     assert.ok(!await seen(p, '#aiAll'), 'une seule modification : pas de « Tout modifier »');
     assert.ok(await p.isDisabled('#aiActions [data-main]'), 'adresse jamais écrite : à cocher d\'abord');
-    assert.ok(!await seen(p, '#aiActions [data-pv="copy"]'), 'Copier attend « Modifier » (panneau étroit)');
+    assert.ok(!await seen(p, '#aiActions [data-pv="copy"]'), 'Copier est derrière « Plus »');
+    await p.click('#aiActions [data-pv="more"]');
     await p.click('#aiActions [data-pv="edit"]');
     assert.ok(await seen(p, '#aiActions [data-pv="copy"]') && await seen(p, '#aiActions .pv-edit'));
     await p.click('#aiActions .c-ck');
