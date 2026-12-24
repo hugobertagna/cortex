@@ -240,8 +240,10 @@ window.addEventListener('beforeunload', (e) => {
 
 async function refreshCurrentMeta() {
   if (!state.current) return;
+  const id = state.current.id;
   try {
-    const note = await api('/api/note?id=' + encodeURIComponent(state.current.id));
+    const note = await api('/api/note?id=' + encodeURIComponent(id));
+    if (state.current?.id !== id) return; // another note was opened meanwhile: this answer is not about it
     state.current.data = note;
     renderSidePanels(note);
   } catch { /* deleted */ }

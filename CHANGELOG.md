@@ -5,6 +5,7 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 
 ## [Non publié]
 
+- **Les liens et propriétés à côté d'une note sont bien les siens.** Changer de note pendant un rafraîchissement pouvait y laisser ceux de la précédente.
 - **« À valider » se vide en quelques clics.** Tes dépenses sont rangées en lots, le plus sûr en haut : « Déjà dans tes dépenses », « À relier à ta banque », « Même achat vu deux fois », « À ajouter », « Trop vieux pour servir ». Chaque lot dit combien, et pourquoi. Tu l'ouvres, tu décoches ce qui ne va pas, un seul clic range le reste. « Annuler » remet tout le lot.
 - **Au moindre doute, une question.** Un lot ne prend que le même montant au centime, un nom qui va avec, trois jours d'écart au plus et une seule possibilité. Deux cafés au même prix, un nom différent : c'est dans « Cortex hésite », une carte à la fois. Un remboursement noté n'est jamais pris pour une dépense.
 - **Relier à ta banque** se fait aussi en un clic. Rien n'est ajouté ni effacé dans Mes Dépenses. Tu as dix secondes pour annuler ; ensuite, un lien ne se défait plus d'ici. Les dépenses plus vieilles que ce que ta banque montre ne comptent plus comme du travail.
