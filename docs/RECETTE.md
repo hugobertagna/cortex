@@ -147,6 +147,19 @@ Tout a été essayé en automatique avec de faux services, dans Chromium. Voici 
 
 Ajoute ici, à chaque release, les vérifications à la main des nouveautés (chaque PR de fonctionnalité les liste).
 
+- [ ] **« Dis Siri, Cortex »** (vrai iPhone, Tailscale allumé, vrai Claude ; les suites n'ont rien d'Apple), dans cet ordre :
+  - monter le raccourci avec la page de l'iPhone (⋯, « Dis Siri, Cortex ») : noter chaque nom d'action qui n'est pas celui écrit, et si une voix de Siri est proposée dans « Énoncer le texte » ;
+  - à la main, déverrouillé : une question courte, puis une autre qui la suit, puis « merci » ;
+  - « Dis Siri, Cortex », déverrouillé puis **verrouillé** : est-ce qu'il écoute, est-ce que la réponse est **dite** et non montrée ? Le début ou la fin de la phrase manque-t-il ?
+  - une question longue (« résume mes mails de la semaine ») : « Je cherche », puis la réponse, sans rien redire ;
+  - une réponse de plusieurs phrases, dite en entier ; Cortex pose une question, répondre « non » : la conversation continue ;
+  - avec des écouteurs, puis en **CarPlay**, à l'arrêt : écoute et voix ;
+  - « ajoute la tâche acheter du pain », puis « annule » : une seule tâche, puis plus aucune ;
+  - si l'écoute échoue verrouillé ou en voiture : remplacer « Dicter du texte » par « Demander une entrée » et refaire ;
+  - « combien j'ai dépensé ce mois-ci ? » : refusé, puis permis après l'interrupteur de cet iPhone ;
+  - blocs facultatifs : trajet, minuteur, appel (l'alerte vient avant, « Annuler » n'appelle personne), message (rien ne part sans toucher « Envoyer ») ;
+  - « Retirer » l'iPhone : le raccourci dit que Cortex ne le reconnaît pas ; Tailscale coupé : l'erreur de Raccourcis ;
+  - serveur à plusieurs personnes : l'adresse affichée finit par `?u=<nom>`, et c'est bien son Cortex qui répond.
 - [ ] **L'assistant et ton argent** (vrai compte Claude, vraie banque ; les suites n'ont que des faux) : avant d'allumer, « combien j'ai dépensé ce mois-ci ? » → une phrase et « Allumer et répondre » ; un toucher, et la réponse arrive seule (aussi en mode vocal sur l'iPhone, avec le son). Allumé :
   - la même question donne le total de l'écran Argent, au centime ; le lien l'ouvre au bon mois, sur PC et iPhone ;
   - « c'est quoi mon solde ? » → il dit qu'il ne le lit pas, sans chercher ailleurs ;

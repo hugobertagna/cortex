@@ -28,6 +28,7 @@
 <link rel="stylesheet" href="/css/direct.css">
 <link rel="stylesheet" href="/css/account.css">
 <link rel="stylesheet" href="/css/bank.css">
+<link rel="stylesheet" href="/css/siri.css">
 <link rel="stylesheet" href="/css/groups.css">
 <link rel="stylesheet" href="/css/money.css">
 <link rel="stylesheet" href="/css/tricount.css">
@@ -212,6 +213,7 @@
       <div id="themePick" class="optsub" role="group" aria-label="Couleurs de Cortex" hidden><button type="button" class="c-chip" data-theme-set="light">Clair</button><button type="button" class="c-chip" data-theme-set="dark">Sombre</button></div>
       <label class="opt"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.5v3M8 7.5v9M12 4.5v15M16 7.5v9M20 10.5v3"/></svg><span class="grow"><b>Lire les réponses à voix haute</b><small>Dans l'assistant</small></span><input type="checkbox" class="c-sw" role="switch" id="speak"></label>
       <button type="button" class="opt" id="voiceset"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5a2.8 2.8 0 0 1 2.8 2.8v5a2.8 2.8 0 0 1-5.6 0v-5A2.8 2.8 0 0 1 12 3.5zM6 11.5a6 6 0 0 0 12 0M12 17.5v3"/></svg><span class="grow"><b>Voix de Cortex</b><small id="voiceLine">Celle qui lit les réponses</small></span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6.5 15 12l-5.5 5.5"/></svg></button>
+      <button type="button" class="opt" id="siriBtn" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.500h10v17H7zM10.500 17.500h3M10 9.500v2M12 8v5M14 9.500v2"/></svg><span class="grow"><b>Dis Siri, Cortex</b><small id="siriLine"></small></span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6.5 15 12l-5.5 5.5"/></svg></button>
       <label class="opt" id="pushRow" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 16.5V11a5.5 5.5 0 0 1 11 0v5.5l1.5 1.5H5zM10.5 20.5h3"/></svg><span class="grow"><b>Me prévenir ici</b><small id="pushState">Seulement quand Cortex a besoin de toi</small></span><input type="checkbox" class="c-sw" role="switch" id="pushSw"></label>
     </div>
     <div class="band">
@@ -227,6 +229,10 @@
 <section id="bankBox" class="panel page" hidden role="dialog" aria-modal="true" aria-labelledby="bankTitle">
   <div class="bar"><button type="button" class="icon" id="bankBack" aria-label="Retour"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6.5 9 12l5.5 5.5"/></svg></button><h2 id="bankTitle" tabindex="-1">Banque</h2></div>
   <div class="scr"><div id="bankBody" class="bank-phone"></div></div>
+</section>
+<section id="siriBox" class="panel page" hidden role="dialog" aria-modal="true" aria-labelledby="siriTitle">
+  <div class="bar"><button type="button" class="icon" id="siriBack" aria-label="Retour"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6.5 9 12l5.5 5.5"/></svg></button><h2 id="siriTitle" tabindex="-1">Dis Siri, Cortex</h2></div>
+  <div class="scr"><div id="siriBody" class="siri-phone"></div></div>
 </section>
 <!-- une dépense de l'écran Argent (public/m/money.js) -->
 <section id="moneyBox" class="panel page" hidden role="dialog" aria-modal="true" aria-labelledby="moneyTitle">
@@ -349,6 +355,7 @@
 <script src="/money-view.js"></script>
 <script src="/health-view.js"></script>
 <script src="/bank-view.js"></script>
+<script src="/siri-view.js"></script>
 <script src="/groups-view.js"></script>
 <script src="/add-parse.js"></script>
 <script src="/add-box.js"></script>
@@ -370,6 +377,7 @@
 <script src="/m/reply.js"></script>
 <script src="/m/settings.js"></script>
 <script src="/m/bank.js"></script>
+<script src="/m/siri.js"></script>
 <script src="/m/groups.js"></script>
 <script src="/m/money.js"></script>
 <script src="/m/boot.js"></script>

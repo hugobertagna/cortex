@@ -104,8 +104,10 @@ async function talk() {
   assert.strictEqual(calls.length, n + 1);
   // autre chose pendant qu'il cherche : la première s'arrête avant
   await ask('Cherche ça'); const p = ask('Non, plutôt ça'); await sleep(20); assert.strictEqual(aborted, 1); end(); assert.strictEqual((await p).say, 'Trois rendez-vous.');
+  // la même demande deux fois à la suite, pendant que l'ancienne s'arrête : une seule question
+  await ask('Encore autre chose'); n = calls.length; const twice = [ask('Ajoute du pain'), ask('Ajoute du pain')]; await sleep(30); assert.strictEqual(calls.length, n + 1); assert.strictEqual(aborted, 2); assert.strictEqual(s.shutsMoney(calls[n].chatId), true, 'toujours sans l\'argent'); end(); await Promise.all(twice);
   // jamais finie : arrêtée
-  await ask('Sans fin'); await sleep(1600); assert.match((await ask('Sans fin', { next: WAIT })).say, /arrêté/); assert.strictEqual(aborted, 2);
+  await ask('Sans fin'); await sleep(1600); assert.match((await ask('Sans fin', { next: WAIT })).say, /arrêté/); assert.strictEqual(aborted, 3);
   // perdue (Cortex relancé) : dite, jamais une question faite avec « attends »
   n = calls.length; const again = await new Siri({ dir }).ask(id, { text: 'x', next: WAIT }, engine); assert.match(again.say, /perdu le fil/); assert.strictEqual(calls.length, n);
   // une panne se dit

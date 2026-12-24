@@ -5,6 +5,7 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 
 ## [Non publié]
 
+- **« Dis Siri, Cortex ».** Tu parles à Siri, Cortex répond par la voix de ton iPhone, puis t'écoute encore. Le raccourci se monte une fois, en 12 étapes : ⋯, « Dis Siri, Cortex » sur l'iPhone. Chaque iPhone a sa clé, montrée une seule fois, qui n'ouvre que ça et se retire d'un clic. Il peut aussi lancer un trajet, un minuteur, un appel ou un message, si tu le veux ; un appel et un message te demandent toujours. Ton argent n'est pas dit à voix haute, sauf si tu l'allumes pour cet iPhone.
 - **Même achat vu deux fois : la ligne dit où il est.** Une fois rangée, la ligne de ta banque ne dit plus « Ignorée » mais « Même achat que « Le Comptoir », dans Tricount ».
 - **« Déjà dans tes dépenses » dit quand c'est le prix entier.** Si Mes Dépenses compte tout le prix alors que ton Tricount dit ta part, la ligne le montre, et une carte te propose ensuite de corriger ta part. Rien ne change sans ton clic.
 - **« N à ajouter » dit combien sont de ce mois.** À côté du total de décembre : « Dont 21 de décembre, pas encore comptés ici ».
