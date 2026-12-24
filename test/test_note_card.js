@@ -123,7 +123,7 @@ const mcpTools = () => new Promise((resolve, reject) => {
   // the kinds of action the assistant may ask for: a closed list (one more is a decision, written here too), and lib/actions.js
   // knows each of them ("other_days" is answered before it, by lib/routes/actions.js)
   const { type, folder } = (await mcpTools()).find((t) => t.name === 'prepare_action').inputSchema.properties;
-  assert.deepStrictEqual([...type.enum].sort(), ['event', 'event_delete', 'event_update', 'mail', 'mail_tidy', 'note', 'note_add', 'other_days', 'site_login', 'web_booking']);
+  assert.deepStrictEqual([...type.enum].sort(), ['event', 'event_delete', 'event_update', 'mail', 'mail_tidy', 'note', 'note_add', 'other_days', 'site_login', 'web_booking', 'web_cancel', 'web_done']);
   for (const t of type.enum) if (t !== 'other_days') assert.throws(() => cleanAction({ type: t }), (e) => !/Type d'action inconnu/.test(e.message), t);
   assert.throws(() => cleanAction({ type: 'other' }), /Type d'action inconnu/);
   assert.strictEqual(folder.type, 'string');

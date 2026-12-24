@@ -386,6 +386,8 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   const eventUndo = new Map(); // undo id -> the event just created from the home page, for « Annuler » (lib/routes/actions.js)
   // what the user asks the assistant for, done at once when their own words ask for it (lib/direct-run.js)
   const direct = new (require('./lib/direct-run').Direct)({ vault, accounts, actions, broadcast: (e) => broadcast(e), log: (e) => actionsLog(e), chatLog: chats });
+  // a booking made on a site and its appointment, called off together (lib/bookings.js)
+  const bookings = new (require('./lib/bookings').Bookings)({ vault, accounts, actions, direct, log: (e) => actionsLog(e) });
   // « ajoute 12 € de resto »: an expense by the user's own words, without the model (lib/spend-say.js). What it did and what it
   // asks show with the rest
   const spendSay = new SpendSay({ spending, undo: spendUndo, client: mesDepenses, tricount: tricountWrite,
@@ -574,7 +576,9 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   };
   loadRemote();
   setTimeout(publishCatalogue, Number(process.env.CORTEX_CATALOGUE_DELAY_MS) || 30000).unref?.(); // after PDFs and documents had time to be read (env: tests)
-  const catTimer = setInterval(() => { publishCatalogue(); }, 30 * 60 * 1000); // at most every 30 min
+  const oldTraces = () => { try { require('./lib/voice-trace').prune(dataDir(VAULT_DIR)); } catch (e) { console.error('trace de la voix :', e.message); } }; // 7 jours
+  oldTraces();
+  const catTimer = setInterval(() => { publishCatalogue(); oldTraces(); }, 30 * 60 * 1000); // at most every 30 min
   catTimer.unref?.();
   const remoteTimer = setInterval(loadRemote, 60000); // another PC published (OneDrive brought it)
   remoteTimer.unref?.();
@@ -820,7 +824,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     VAULT_DIR, REMOTE_ON, vault, previews, clients, broadcast, semantic, giveWay, profile,
     profileChanged, sorter, autoSort, accounts, mailActions, deducer, deduceChanged, runDeduce, learner, learnChanged, interviews, chats, remShown, sensor,
     checkProfile: () => checkProfile(profile, (o) => aiClaude.complete(o)), expenses, spending, spendUndo, money, spendBatch, spendLots, mesDepenses, tricount, tricountCards, tricountWrite, tricountAuto, autoTick, bank, bankBox, bankDoor, groups, subscriptions, moneyAnswer,
-    chatGen, chatRuns, actions, direct, spendSay, assents, eventBusy, eventUndo, once, actionsLog, remoteAuth, masterKey, onedrive, odMount, backup, push, relay, siri, invite, odFile, odRead, listMounts, addMount, freshAgenda,
+    chatGen, chatRuns, actions, direct, spendSay, assents, bookings, eventBusy, eventUndo, once, actionsLog, remoteAuth, masterKey, onedrive, odMount, backup, push, relay, siri, invite, odFile, odRead, listMounts, addMount, freshAgenda,
     removeMount, machineName, send, readBody, serveVaultFile, allowedFile, resolveFile, localDate,
     today, fillTemplate, dailyBody, noteSummary, ooStatus, cloudOnly, fileCloudOnly, CLOUD_FILE, ASSET_EXT, ocrQueue, selfUpdate,
   };

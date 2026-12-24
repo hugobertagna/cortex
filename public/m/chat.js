@@ -345,9 +345,10 @@ function cardHtml(a, edit = false) {
       <div class="row">${a.blocked ? '' : `<button data-act="event" class="${del ? 'danger' : 'go'}">${del ? (once ? 'Supprimer cette fois' : 'Supprimer') : (once ? 'Modifier cette fois' : 'Modifier')}</button>`}${ignore}</div></div>`;
   }
   // le navigateur du serveur : une réservation à valider, un site où te connecter toi-même
-  if (a.type === 'web_booking') {
-    return `${open}<div class="k">Réservation, ${esc(a.site)}</div><b>${esc(a.what)}</b> ${esc(when(a.when))}${a.details ? `<div style="white-space:pre-wrap;margin-top:4px">${esc(a.details)}</div>` : ''}
-      <div class="row"><button data-act="web" class="go">Oui, réserve</button>${a.url ? `<a href="${esc(a.url)}" target="_blank" rel="noopener noreferrer">Voir la page</a>` : ''}${ignore}</div></div>`;
+  if (a.type === 'web_booking' || a.type === 'web_cancel') {
+    const off = a.type === 'web_cancel';
+    return `${open}<div class="k">${off ? 'Annuler la réservation' : 'Réservation'}, ${esc(a.site)}</div><b>${esc(a.what)}</b> ${esc(when(a.when))}${a.details ? `<div style="white-space:pre-wrap;margin-top:4px">${esc(a.details)}</div>` : ''}${a.fee ? `<div class="warn">Frais d'annulation : ${esc(String(a.fee).replace('.', ','))} €</div>` : ''}${a.event ? `<div>« ${esc(a.event.title)} » s'en va aussi de ton agenda.</div>` : ''}
+      <div class="row"><button data-act="web" class="${off ? 'danger' : 'go'}">${off ? 'Oui, annule' : 'Oui, réserve'}</button>${a.url ? `<a href="${esc(a.url)}" target="_blank" rel="noopener noreferrer">Voir la page</a>` : ''}${ignore}</div></div>`;
   }
   if (a.type === 'site_login') {
     return `${open}<div class="k">Connexion, ${esc(a.site)}</div><b>${esc(a.site)} : connecte-toi pour que je continue.</b>${a.reason ? `<div>${esc(a.reason)}</div>` : ''}

@@ -392,9 +392,9 @@ Ajoute ici, à chaque release, les vérifications à la main des nouveautés (ch
     - fermer le mode vocal pendant la demande d'autorisation du micro, puis autoriser : pas de point orange ;
     - Siri « Parle à Cortex » : « Touche la bulle pour commencer » si l'iPhone l'exige, puis la réponse s'entend ;
   - **qui m'écoute** (vrai iPhone, dans Safari PUIS depuis l'écran d'accueil : les deux se comportent autrement ; noter la version d'iOS) :
-    - première ouverture : « Apple écoute » en haut ; dire une phrase, la réponse est lue, puis redire une phrase sans rien toucher, cinq tours de suite : chaque phrase est entendue ;
-    - se taire 10 secondes, puis parler : l'écran reste sur « Je t'écoute… », « Apple écoute », et la phrase est comprise ; se taire 20 secondes : « Touche pour parler », sans erreur ; toucher la bulle sans parler : il réécoute ;
-    - si Apple reste muette alors que tu parles : toucher la bulle, redire, toucher encore : « Répète, je t'écoute. », « Cortex écoute », et la phrase est comprise ; la suivante revient à « Apple écoute » ;
+    - première ouverture : « Apple écoute » en haut ; dire une phrase, la réponse est lue, puis parler sans rien toucher, cinq tours de suite : « Cortex écoute », et chaque phrase est entendue, aussi après une longue réponse ; ensuite lire la trace (`docs/voix/oreille.md`) ;
+    - se taire 10 secondes, puis parler : l'écran reste sur « Je t'écoute… », et la phrase est comprise ; se taire 25 secondes : « Touche pour parler », sans erreur ;
+    - écouter une musique ou prendre un appel pendant le mode vocal, puis parler : entendu, ou « Touche pour parler », jamais « Je t'écoute » pour rien ;
     - Réglages de l'iPhone → Siri et Dictée coupés : le mode vocal marche quand même, par l'oreille de Cortex ; micro refusé : c'est dit, un toucher réessaie ;
     - verrouiller pendant qu'Apple écoute, attendre une minute, déverrouiller : il réécoute, sans point orange entre-temps ;
     - en voiture, fenêtres fermées puis Bluetooth : comparer Apple et Cortex sur les mêmes trois phrases ;
