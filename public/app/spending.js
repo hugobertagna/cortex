@@ -68,12 +68,13 @@ function openSpendAdd() {
 $('#dashSpendAdd').addEventListener('click', openSpendAdd);
 
 // ---------- l'écran Argent ----------
-async function spendingBlock({ fresh = false } = {}) {
+function spendingBlock(how) { return (spendState.last = spendingRead(how)); } // comme bankBlock : dépassée, elle attend la suivante
+async function spendingRead({ fresh = false } = {}) {
   const seq = ++spendState.seq;
   let d = null;
   const query = [fresh ? 'fresh=1' : '', spendState.all ? 'all=1' : ''].filter(Boolean).join('&');
   try { d = await api('/api/spending' + (query ? '?' + query : '')); } catch (e) { d = spendState.data && { ...spendState.data, error: CortexErrors.explain(e, { where: 'page' }).message }; }
-  if (seq !== spendState.seq) return;
+  if (seq !== spendState.seq) return spendState.last;
   spendState.data = d;
   $('#dashSpendAdd').classList.toggle('hidden', !d?.account?.connected);
   const { url } = d?.account || {};

@@ -317,6 +317,45 @@ async function received() {
   t.stop();
 }
 
+// une rentrée déjà notée en « Remboursements reçus » : Mes Dépenses ne la compte pas dans le budget, donc elle peut réduire ta part ;
+// en « Revenus », non. Une seule fois, et elle reste reliée à sa ligne de l'appli
+async function refundsNoted() {
+  const v = (ref, label, amount, ago) => ({ ref, label, amount, bookedOn: ymd(ago), paidOn: null });
+  const ops = [v('v', 'VIREMENT A VILLA DES PINS SARL', -900, 2), v('w', 'VIREMENT A SARL DUPIN', -400, 1), v('a', 'VIREMENT DE MLE LINA DORVAL', 300, 20), v('b', 'VIREMENT DE MR OSCAR VELIN', 200, 15), v('d', 'VIREMENT DE MR ANTON BRISE', 77, 9)];
+  const back = (id, desc, amount, ago, category = 'Remboursements reçus') => ({ ...spent(id, desc, amount, ago), category });
+  const t = await setup({ ops, shops: [{ word: 'dorval', name: 'Dorval', category: 'Remboursements reçus' }, { word: 'velin', name: 'Velin', category: 'Revenus' }],
+    expenses: [back('R1', 'Dorval', 300, 20), back('R2', 'Velin', 200, 15, 'Revenus'), back('R3', 'Anniversaire', 77, 8)] });
+  t.db.categories.push({ id: 'rr', name: 'Remboursements reçus', icon: '', color: '#888', budget: null });
+  await t.box.list({ fresh: true });
+  const seen = async (ref) => Object.fromEntries((await t.box.incomes(ref)).map((x) => [x.ref, [x.state, x.free]]));
+  assert.deepStrictEqual(await seen('v'), { a: ['there', true], b: ['there', false], d: ['new', true] });
+  assert.deepStrictEqual([(await t.box.share('v', { refs: ['a'] })).share, (await t.box.share('v', { refs: ['a', 'd'] })).share], [600, 523], 'd ressemble à R3, un remboursement : rien à demander');
+  await assert.rejects(t.box.share('v', { refs: ['a', 'b'] }), refused(409, /déjà notée.*deux fois.*« Remboursements reçus »/));
+  assert.deepStrictEqual([(await t.box.share('v', { typed: 300 })).noted, (await t.box.share('v', { typed: 200 })).noted.map((x) => x.id)], [[], ['R2']]);
+  const f = { desc: 'Villa', category: 'Loisirs', shared: true };
+  // refusée net : elle redevient libre, et reste reliée
+  t.db.fail = 400;
+  await assert.rejects(t.box.send('v', { ...f, received: { refs: ['a'] } }));
+  assert.deepStrictEqual([(await seen('w')).a, t.box.state.marks.a.id], [['there', true], 'R1']);
+  t.db.fail = null;
+  const r = await t.box.send('v', { ...f, received: { refs: ['a'] } });
+  assert.deepStrictEqual([r.expense.amount, r.expense.myShare, t.db.expenses.filter((e) => e.id === 'R1').length], [900, 600, 1]);
+  // jamais deux fois, même après un redémarrage
+  Object.assign(t, t.boot());
+  await t.box.list();
+  assert.deepStrictEqual([(await seen('w')).a, t.box.spentAs('a')], [['used', false], 'R1']);
+  await assert.rejects(t.box.share('w', { refs: ['a'] }), refused(409, /autre dépense/));
+  // supprimée de l'appli et proposée de nouveau : elle réduit toujours la part, donc pas un revenu
+  t.db.expenses = t.db.expenses.filter((e) => e.id !== 'R1');
+  t.db.refs = Object.fromEntries(Object.entries(t.db.refs).filter(([, id]) => id !== 'R1'));
+  await t.box.again('a');
+  assert(!(await t.box.list({ fresh: true })).income.some((c) => c.key === 'a'));
+  // rangée depuis en « Revenus » : regardé au moment de l'envoi
+  t.db.expenses.find((e) => e.id === 'R3').category = 'Revenus';
+  await assert.rejects(t.box.send('w', { ...f, desc: 'Dupin', received: { refs: ['d'] } }), (e) => e.status === 409 && e.maybe[0].id === 'R3');
+  t.stop();
+}
+
 // l'argent venu d'un autre de ses comptes, sa catégorie changée sur la ligne, ce que dit un groupe
 async function inside() {
   const wire = (ref, label, amount, ago) => ({ ref, label, amount, bookedOn: ymd(ago), paidOn: null });
@@ -665,6 +704,6 @@ async function routes() {
   const mk = new MasterKey({ dir: path.join(base, 'mk') });
   await mk.unlock('mot de passe des essais');
   secrets.useMasterKey(mk); // sans PowerShell à chaque écriture
-  for (const f of [firstTime, linkAll, twins, mailOfRow, mailAndDates, names, before, received, account, inside, many, sending, lateAnswer, troubles, batch, routes]) { try { await f(); } catch (e) { e.message = f.name + ' : ' + e.message; throw e; } }
+  for (const f of [firstTime, linkAll, twins, mailOfRow, mailAndDates, names, before, received, refundsNoted, account, inside, many, sending, lateAnswer, troubles, batch, routes]) { try { await f(); } catch (e) { e.message = f.name + ' : ' + e.message; throw e; } }
   console.log('cartes de la banque OK');
 })().catch((e) => { console.error(e); process.exitCode = 1; }).finally(() => setTimeout(() => process.exit(), 1500).unref());
