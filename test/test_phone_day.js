@@ -233,6 +233,17 @@ const EMPTY = { today: TD, open: 0, calendars: 0, writable: [], projects: [], re
       assert.ok(await box.isChecked(), 'faite aujourd\'hui : elle reste, à décocher');
       await box.uncheck();
       await until(() => /- \[ \] Acheter du pain/.test(note()), 'la note décochée');
+      // connexion lente : décochée avant la réponse à la coche. Le second geste attend le premier, et compte
+      const asked = []; let free; const go = new Promise((r) => { free = r; });
+      await m.route('**/api/tasks/toggle', async (r) => { asked.push(r.request().postDataJSON().done); const out = await r.fetch(); await go; await r.fulfill({ response: out }); });
+      await m.route('**/api/dashboard?*', async (r) => { await go; await r.continue(); });
+      await box.check();
+      await until(() => /- \[x\] Acheter du pain/.test(note()), 'la note cochée de nouveau');
+      await box.uncheck();
+      free();
+      await until(() => /- \[ \] Acheter du pain/.test(note()), 'décochée malgré la réponse en retard');
+      await m.waitForTimeout(700);
+      assert.deepStrictEqual([asked, await box.isChecked(), await m.getByText('La tâche a changé ailleurs').count()], [[true, false], false, 0]);
     },
     async 'une tâche : déplacer, changer le texte, ouvrir sa note'() {
       const m = await open();
