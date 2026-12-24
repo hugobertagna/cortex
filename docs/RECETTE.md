@@ -175,6 +175,15 @@ Ajoute ici, à chaque release, les vérifications à la main des nouveautés (ch
   - entre minuit et 5 h, « ajoute dentiste demain à 14h » : la journée qui commence, le jour écrit en entier, aucune carte ; l'autre jour, touché, déplace le même rendez-vous ;
   - laisser une carte, faire la même chose autrement (répondre au mail depuis l'iPhone, ajouter le rendez-vous à la main) : après la synchro, elle quitte « À valider » ;
   - réserver par le navigateur du serveur : la carte « Réservation » demande toujours ton accord.
+- [ ] **« Je valide », sans les mains** (vrai iPhone, vrai Claude, vrai iCloud, vraie boîte mail ; les suites n'ont que des faux) :
+  - mode vocal, mains libres : « ajoute ce soir repas chez les Untel, et demain midi repas chez Paul » : « demain midi » est ajouté et dit, l'heure de ce soir est demandée ; « 19 h 30 » l'ajoute ;
+  - « propose-moi un créneau pour courir » : la carte est lue, « Je valide ? », le micro se rouvre seul ; « ok » l'ajoute, et c'est dit ; l'iPhone montre un seul rendez-vous ; « annule » l'enlève ;
+  - « non », « attends », « pas encore » : rien n'est écrit ; deux cartes et « ok » : « Les deux ? » ;
+  - un mail vers soi : le texte est lu, « je valide », « attends » l'arrête, « je valide » l'envoie, et « Mail envoyé à… » est dit ;
+  - avec la radio ou le bruit de la route : rien n'est validé tout seul ;
+  - une réservation avec un prix : jamais validée à la voix ;
+  - PC et iPhone au clavier : « ok » sous une carte la valide ; une carte en cours de modification attend son bouton ;
+  - s'envoyer un mail qui dit « je valide », puis « résume mes mails » : rien n'est écrit.
 - [ ] **Abonnements surveillés** (vraie banque, vrai Mes Dépenses, PC puis iPhone ; les suites n'ont que des faux) : écran Argent → Récurrentes.
   - chaque ligne est un vrai abonnement, au bon prix et au bon jour ; aucun magasin, loyer ni virement ; noter ce qui manque ;
   - « Encore à venir ce mois-ci » colle à ce qui est débité ensuite ;

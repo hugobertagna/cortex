@@ -149,6 +149,20 @@ const files = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((f) => (
     assert.deepStrictEqual(clear('cargent001').slice(5), [null, null, null, 'et lundi ?']);
     assert.deepStrictEqual(disk(), []);
 
+    // ---------- « je valide » (lib/assent-run.js) : la carte se fait comme ailleurs, et la réponse est chiffrée là où l'argent a été lu ----------
+    const more = clear('cargent001').length;
+    for (const [chat, want] of [['cailleurs1', 'Je valide'], ['cargent001', null]]) {
+      const title = 'Rameur ' + chat.slice(1, 4);
+      r = await ask(chat, 'et la semaine prochaine, tu proposes quoi ?', [act({ type: 'event', title, start: day(want ? 6 : 7, 17).toISOString() }), 'Je te propose ça.']);
+      assert.strictEqual(r.actions.length, 1, r.text);
+      r = await ask(chat, 'Je valide', [], { cards: r.actions.map((x) => ({ id: x.id, rev: x.rev })) });
+      assert.deepStrictEqual([r.actions.length, r.text.includes(title), M.requests.length], [0, true, 0], r.text);
+      assert.strictEqual(clear(chat).at(-1), want, chat);
+      const last = (await kept(chat)).turns.at(-1);
+      assert.deepStrictEqual([last.q, last.a.includes(title)], ['Je valide', true], 'gardée avant la fin de la réponse, et relue');
+    }
+    assert.strictEqual(clear('cargent001').length, more + 2);
+
     // ---------- Cortex redémarré : la conversation se relit, et l'argent y reste gardé comme avant ----------
     const restart = () => { ai.resetChat('cargent001'); srv.moneyAnswer.shared.clear(); };
     restart();
