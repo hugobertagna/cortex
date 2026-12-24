@@ -161,9 +161,13 @@
   /** Les paiements de ce mois que le total ne compte pas encore */
   const waitingIn = (rows, month) => rows.filter((r) => inShow.add(r) && r.date.slice(0, 7) === month).length;
 
-  /** Ce que le total du mois ne dit pas ; sans nombre : le seul « à ajouter » de l'écran est celui de counts() */
-  function waitText(rows, month) {
+  /** Ce que le total du mois ne dit pas. « N à ajouter » (counts()) compte tous les mois montrés : s'il y en a d'un autre mois,
+   *  combien sont de celui-ci ; others : le dire aussi quand il n'y en a aucun */
+  function waitText(rows, month, { others = false } = {}) {
     const n = waitingIn(rows, month);
+    const name = monthName(month).split(' ')[0];
+    const of = /^[ao]/.test(name) ? `d'${name}` : `de ${name}`;
+    if (n < counts(rows).add) return n ? `Dont ${n} ${of}, pas encore compté${n > 1 ? 's' : ''} ici.` : others ? `Aucun ${of}.` : '';
     return !n ? '' : n > 1 ? 'Des paiements n\'y sont pas encore comptés.' : 'Un paiement n\'y est pas encore compté.';
   }
 

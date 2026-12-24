@@ -72,7 +72,7 @@ function acHeadHtml(rows) {
   const n = Acc.counts(rows).add;
   const btn = ac.show === 'add' ? '<button type="button" class="c-b" data-ac-show="all">Tout voir</button>' : n ? `<button type="button" class="c-b" data-ac-show="add">${n} à ajouter</button>` : '';
   if (spent == null && !btn) return '';
-  const wait = spent == null ? '' : Acc.waitText(rows, mo);
+  const wait = spent == null ? '' : Acc.waitText(rows, mo, { others: true });
   return `<div class="ac-ink c-seyes c-on-ink"><div class="grow"><span>${spent == null ? 'Pas encore dans tes dépenses' : `Dépensé en ${esc(Acc.monthName(mo).split(' ')[0])}`}</span>${spent == null ? '' : `<b>${esc(window.CortexSpending.euro(spent))}</b>`}</div>${btn}${wait && `<small>${wait}</small>`}</div>`;
 }
 
