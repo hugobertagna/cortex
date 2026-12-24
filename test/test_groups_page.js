@@ -273,9 +273,46 @@ const ops = () => [
     await fits('noter un remboursement');
     await dov.locator('[type="submit"]').click();
     await page.waitForFunction(() => /100,50\s€ rendus/.test(document.getElementById('gpHost').innerText));
-    await dov.locator('.gp-x').click();
-    assert.match(await dov.innerText(), /Retirer \?/);
-    await dov.locator('.gp-x').click();
+    // relu entre les deux clics : le bouton attend toujours sa confirmation, et la relecture se fait juste après
+    let reads = 0;
+    const count = (r) => { if (/\/api\/groups\/one\?/.test(r.url())) reads++; };
+    const x = dov.locator('.gp-x');
+    const armed = async () => {
+      await page.waitForTimeout(700); // la relecture qui suit l'ajout, ou le geste d'avant
+      await x.click();
+      assert.match(await dov.innerText(), /Retirer \?/);
+      reads = 0;
+      await page.evaluate(() => window.groupsChanged({ type: 'groups' }));
+      await page.waitForTimeout(700);
+      assert.deepStrictEqual([await x.innerText(), reads], ['Retirer ?', 0], `${who} : la confirmation attend, rien n'est redessiné`);
+    };
+    const after = async (why) => { for (let i = 0; i < 40 && !reads; i++) await page.waitForTimeout(100); assert.ok(reads, `${who} : relu une fois la confirmation ${why}`); };
+    page.on('request', count);
+    await armed();
+    await x.evaluate((b) => b.blur());
+    await after('annulée');
+    assert.match(await text(), /100,50 € rendus/);
+    if (phone && theme === 'dark') { // six secondes sans réponse : une fois suffit
+      await armed();
+      await page.waitForFunction(() => !document.querySelector('.gp-armed'), null, { timeout: 9000 });
+      await after('expirée');
+    }
+    // une lecture déjà partie quand le geste échoue : refaite, pas perdue
+    await page.route('**/api/groups/one?*', async (r) => { await new Promise((ok) => { setTimeout(ok, 1500); }); await r.continue().catch(() => {}); }, { times: 1 });
+    await page.route('**/api/groups/drop', (r) => r.fulfill({ status: 500, json: { error: 'essai' } }), { times: 1 });
+    await page.waitForTimeout(700);
+    reads = 0;
+    await page.evaluate(() => window.groupsChanged({ type: 'groups' }));
+    await after('lancée');
+    await x.click();
+    reads = 0;
+    await x.click();
+    await after('en échec');
+    assert.match(await text(), /100,50 € rendus/);
+    await armed();
+    await x.click();
+    await after('donnée');
+    page.off('request', count);
     await page.waitForFunction(() => !/100,50/.test(document.getElementById('gpHost').innerText));
     await press('Annuler');
     assert.match(await text(), /100,50 € rendus/);

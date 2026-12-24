@@ -288,7 +288,7 @@
   // ---------- l'écran ----------
   // host : { get(url), post(url, body), say(erreur) → texte, prefs() ou rien, moved(vue) : pour le geste Retour du téléphone }
   function mount(el, host) {
-    const st = { view: 'list', id: null, d: null, v: null, l: null, draft: null, cost: null, took: null, all: false, send: false, seq: 0, busy: false, dirty: false, late: false };
+    const st = { view: 'list', id: null, d: null, v: null, l: null, draft: null, cost: null, took: null, all: false, send: false, seq: 0, busy: false, dirty: false, late: false, reading: false };
     const $ = (s) => el.querySelector(s);
     const html = () => ({ list: () => listHtml(st.d), one: () => groupHtml(st.v, { send: st.send, all: st.all, prefs: Boolean(host.prefs) }), new: () => newHtml(st.draft, st.d), edit: () => editHtml(st.v, st.d), lines: () => linesHtml(st.l, st.v.name), bank: () => bankHtml(st.v, st.debits, st.q), name: () => nameHtml(st.took), cost: () => costHtml(st.v, st.cost) || groupHtml(st.v), ties: () => tiesHtml(st.t) }[st.view]());
     function draw({ focus = false } = {}) {
@@ -297,18 +297,20 @@
       const from = document.activeElement?.closest?.('[data-gp]');
       const again = from && el.contains(from) && !focus ? ['gp', 'id', 'line', 'v'].filter((k) => from.dataset[k] !== undefined).map((k) => `[data-${k}="${CSS.escape(from.dataset[k])}"]`).join('') : null;
       st.dirty = false;
-      st.late = false;
       el.innerHTML = html();
       if (!focus) for (const x of el.querySelectorAll('details[data-k]')) if (open.includes(x.dataset.k)) x.open = true; else if (shut.includes(x.dataset.k)) x.open = false;
       if (focus) { (['new', 'name'].includes(st.view) ? $('input') || $('.gp-h') : $('.gp-h'))?.focus({ preventScroll: true }); el.scrollIntoView?.({ block: 'nearest' }); } else if (again) (el.querySelector(again) || $('.gp-ask button') || $('.gp-h'))?.focus({ preventScroll: true });
+      if (st.late) changed(); // ce qui attendait la fin d'une saisie ou d'un geste
     }
     const go = (view, more = {}) => { Object.assign(st, { send: false, all: false }, more, { view }); draw({ focus: true }); host.moved?.(view); };
     const broken = (e) => { el.innerHTML = `<div class="gp">${say(esc(host.say(e)), 'bad', `<div>${btn('again', 'Réessayer')} ${st.view === 'list' ? '' : btn('back', 'Groupes', 'text')}</div>`)}</div>`; };
-    // une saisie, un envoi ou une autre page : rien ne se redessine tout seul
-    const held = () => st.busy || st.dirty || st.send || !['one', 'list', 'ties', 'cost'].includes(st.view);
+    // une saisie, un envoi, un bouton qui attend sa confirmation ou une autre page : rien ne se redessine tout seul
+    const held = () => st.busy || st.dirty || st.send || $('.gp-armed') || !['one', 'list', 'ties', 'cost'].includes(st.view);
     // quiet : personne ne l'a demandée (changed)
     async function load({ focus = false, quiet = false } = {}) {
       const seq = ++st.seq;
+      st.late = false; // ce qui change à partir d'ici redemande une lecture
+      st.reading = true;
       try {
         const [d, v, t] = await Promise.all([host.get('/api/groups'), st.id && st.view !== 'list' && st.view !== 'new' ? host.get('/api/groups/one?id=' + encodeURIComponent(st.id)) : null, st.view === 'ties' ? host.get('/api/groups/transfers') : null]);
         if (seq !== st.seq) return;
@@ -320,7 +322,7 @@
         if (quiet && held()) { st.late = true; return; }
         if (e.status === 404 && st.id) { st.id = null; st.view = 'list'; await load({ focus }); return; }
         broken(e);
-      }
+      } finally { if (seq === st.seq) st.reading = false; }
     }
     async function open(id = null, { focus = true } = {}) {
       Object.assign(st, { view: id ? 'one' : 'list', id, send: false, all: false });
@@ -341,7 +343,8 @@
     async function act(run, form = null) {
       if (st.busy) return;
       st.busy = true;
-      st.seq++; // une lecture partie avant ce geste ne le recouvre pas
+      st.seq++; // une lecture partie avant ce geste ne le recouvre pas : elle se refait après
+      if (st.reading) { st.late = true; st.reading = false; }
       el.classList.add('gp-busy');
       for (const b of form?.querySelectorAll('button[type="submit"]') || []) b.disabled = true;
       if (form) errorAt(form, '');
@@ -477,18 +480,23 @@
         }
       }, f),
     };
+    let disarm = null;
     el.addEventListener('click', (e) => {
       const b = e.target.closest('button[data-gp]');
       if (!b || !el.contains(b)) return;
-      if (b.dataset.arm && !b.classList.contains('gp-armed')) {
+      const sure = b.classList.contains('gp-armed');
+      disarm?.(); // confirmé, ou un autre bouton : celui d'avant n'attend plus
+      disarm = null;
+      if (b.dataset.arm && !sure) {
         const was = b.innerHTML;
         b.classList.add('gp-armed');
         b.textContent = b.dataset.arm;
         const label = b.getAttribute('aria-label');
         if (label) b.setAttribute('aria-label', `${label} : confirmer`);
-        const off = () => { if (!b.isConnected || !b.classList.contains('gp-armed')) return; b.classList.remove('gp-armed'); b.innerHTML = was; if (label) b.setAttribute('aria-label', label); };
-        b.addEventListener('blur', off, { once: true });
-        setTimeout(off, 6000);
+        const off = () => { clearTimeout(end); b.removeEventListener('blur', off); if (!b.isConnected || !b.classList.contains('gp-armed')) return; b.classList.remove('gp-armed'); b.innerHTML = was; if (label) b.setAttribute('aria-label', label); if (st.late) changed(); };
+        const end = setTimeout(off, 6000);
+        b.addEventListener('blur', off);
+        disarm = off;
         return;
       }
       if (b.dataset.gp !== 'send') st.anyway = b.dataset.gp === 'same' ? st.anyway : null;

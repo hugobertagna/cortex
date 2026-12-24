@@ -1,0 +1,1 @@
+- **« Retirer ? » tient jusqu'à ton second clic.** Dans les groupes, l'écran pouvait se mettre à jour entre les deux clics : le second redemandait au lieu de retirer. Il attend maintenant ta réponse, puis se met à jour juste après.
