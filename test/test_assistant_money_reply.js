@@ -7,6 +7,7 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const [repo, scratch] = require('./env').args;
+require('./fakes/clock'); // avant le serveur : l'heure se déplace
 const { start, day } = require('./fakes/direct');
 const { fakeApp, WRITE } = require('./fakes/mes-depenses');
 const aiClaude = require(repo + '/lib/ai-claude');
@@ -64,6 +65,24 @@ const files = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((f) => (
     r = await ask('creply0001', 'Ajoute une tâche : appeler Zoé', [add('Appeler Zoé'), 'Voilà.']);
     assert.match(all(), /Appeler Zoé/, 'sans montant, tout de suite comme avant');
     const act = (input) => [{ name: 'prepare_action', input }];
+
+    // ---------- à 0 h 30, « demain » et un montant lu : une carte ; sans le montant, écrite pour le jour qui commence ----------
+    const night = require(repo + '/lib/night');
+    const { ymd } = require(repo + '/public/task-parse');
+    const until = night.LIMITS.until;
+    night.LIMITS.until = 5;
+    process.env.CORTEX_TEST_CLOCK = String(day(1, 0, 30) - new Date()); // 0 h 30, la nuit qui vient
+    assert(night.isNight(new Date()));
+    const late = (text) => [{ name: 'add_task', input: { text, due: ymd(day(1)) } }]; // le « demain » du calendrier
+    const cards = r.actions.length;
+    r = await ask('creply0001', 'ajoute la tâche appeler mamie demain', [late('Appeler mamie, 1 234,56 €'), 'Voilà.']);
+    assert.deepStrictEqual([r.actions.length, r.done.length, /mamie/i.test(all())], [cards + 1, 0, false], r.told);
+    assert.match(r.told, /un montant lu dans son argent/);
+    r = await ask('creply0001', 'ajoute la tâche appeler mamie demain', [late('Appeler mamie'), 'Voilà.']);
+    assert.deepStrictEqual([r.actions.length, r.done.length, r.done[0].days.map((x) => x.day)], [cards + 1, 1, ['', ymd(day(1))]]);
+    assert(all().split('\n').some((l) => /Appeler mamie/.test(l) && l.includes(ymd(day(0)))), 'pour le jour qui commence');
+    delete process.env.CORTEX_TEST_CLOCK;
+    night.LIMITS.until = until;
     const tomorrow = day(1, 12).toISOString();
     for (const a of [{ type: 'event', title: 'Coiffeur', notes: 'dépensé 1 234,56 €', start: tomorrow }, { type: 'note_add', note: 'Courses', body: 'du lait (1 234,56 €)' }, { type: 'note', title: 'Courses du mois', body: 'du lait, 1 234,56 €' }]) {
       const n = r.actions.length;

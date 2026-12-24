@@ -391,21 +391,22 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
       if (chat) moneyAnswer.guard(chat, t);
       // in a conversation, only what the user's message asks for is written; else a card (a tool without a
       // conversation, an MCP client of the user, writes as before)
-      const why = chat ? moneyAnswer.doubt(chat, t) || direct.taskGate(chat, { type: 'task', text: String(t.text || '') }) : null;
+      const doubt = chat ? moneyAnswer.doubt(chat, t) : null;
+      const { why, due, other } = !chat ? {} : doubt ? { why: doubt } : direct.taskGate(chat, { type: 'task', text: String(t.text || ''), due: t.due || null });
       if (why) {
         actions.propose(chat, actionsLib.cleanAction({ type: 'task', ...t }));
         broadcast({ type: 'actions', chatId: chat, actions: actions.list(chat), ...direct.view(chat) });
         return { card: `Rien n'est écrit : une carte propose cette tâche à l'utilisateur, qui l'ajoute d'un clic (${why}). Dis-le en une phrase courte.` };
       }
-      const task = tasksLib.addTask(vault, t);
+      const task = tasksLib.addTask(vault, due ? { ...t, due } : t);
       tasksAdded.push(Date.now()); // only what was really written counts
       broadcast({ type: 'tasks' });
-      return chat ? { ...task, tell: direct.taskDone(chat, 'task', task)?.tell } : task;
+      return chat ? { ...task, tell: direct.taskDone(chat, 'task', task, other)?.tell } : task;
     },
     toggle(id, done, chat) {
       if (chat && interviews.has(chat)) throw new Error("Pas de tâche pendant l'entretien.");
       const ref = tasksLib.byId(vault, id);
-      const why = chat ? direct.taskGate(chat, { type: 'task_done', text: ref.text }) : null;
+      const { why } = chat ? direct.taskGate(chat, { type: 'task_done', text: ref.text }) : {};
       if (why) throw new Error("Rien n'est coché : l'utilisateur n'a pas dit dans son message que c'est fait. Demande-lui en une phrase, ou laisse-le cocher.");
       const out = tasksLib.toggleTask(vault, { ...ref, done });
       broadcast({ type: 'tasks' });
