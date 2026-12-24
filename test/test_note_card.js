@@ -5,6 +5,7 @@ const path = require('path');
 const assert = require('assert');
 const [repo, scratch] = require('./env').args;
 const { cleanAction, noteContent } = require(repo + '/lib/actions');
+const { spawn } = require('child_process');
 const { Sources, toolJson, webFetchOk } = require(repo + '/lib/ai-sources');
 
 // ---------- validation: a name that works on every PC, in the folder of notes ----------
@@ -104,15 +105,29 @@ assert.strictEqual(noteContent({ title: 'Plan', body: '---\n\n- a' }), '# Plan\n
   assert.match(api, /emit\(read\.event\(\)\)/);
   assert.match(claude, /type "note"/, 'the assistant knows the card');
   assert.strictEqual(require(repo + '/lib/ai-claude').describe('mcp__cortex__prepare_action', { type: 'note', title: 'Plan' }).label, 'Prépare la note « Plan »');
-  const mcp = fs.readFileSync(path.join(repo, 'mcp.js'), 'utf8');
-  assert.match(mcp, /enum: \['mail', 'mail_tidy', 'event', 'event_update', 'event_delete', 'note', 'note_add', 'web_booking', 'site_login', 'other_days'\]/);
-  assert.match(mcp, /folder: \{ type: 'string'/);
   // a card the user changed and left is not redrawn when another card changes (its text would be lost)
   const pile = fs.readFileSync(path.join(repo, 'public', 'pile.js'), 'utf8');
   assert.match(pile, /shown\?\.key === String\(key\(it\)\) && \(touched \|\| el\.querySelector\('\[data-pile-hold\]'\) \|\| shown\.json === JSON\.stringify\(it\)\)/);
 }
 
+// what the real mcp.js answers to tools/list
+const mcpTools = () => new Promise((resolve, reject) => {
+  const child = spawn(process.execPath, [path.join(repo, 'mcp.js'), '--vault', fs.mkdtempSync(path.join(scratch, 'note-card-mcp-'))], { env: { ...process.env, CORTEX_API_URL: '', CORTEX_CHAT_ID: '' }, stdio: ['pipe', 'pipe', 'ignore'] });
+  let buf = '';
+  child.stdout.on('data', (d) => { buf += d; if (buf.includes('\n')) { child.kill(); resolve(JSON.parse(buf.slice(0, buf.indexOf('\n'))).result.tools); } });
+  child.on('exit', () => reject(new Error('mcp.js: no answer to tools/list')));
+  child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }) + '\n');
+});
+
 (async () => {
+  // the kinds of action the assistant may ask for: a closed list (one more is a decision, written here too), and lib/actions.js
+  // knows each of them ("other_days" is answered before it, by lib/routes/actions.js)
+  const { type, folder } = (await mcpTools()).find((t) => t.name === 'prepare_action').inputSchema.properties;
+  assert.deepStrictEqual([...type.enum].sort(), ['event', 'event_delete', 'event_update', 'mail', 'mail_tidy', 'note', 'note_add', 'other_days', 'site_login', 'web_booking']);
+  for (const t of type.enum) if (t !== 'other_days') assert.throws(() => cleanAction({ type: t }), (e) => !/Type d'action inconnu/.test(e.message), t);
+  assert.throws(() => cleanAction({ type: 'other' }), /Type d'action inconnu/);
+  assert.strictEqual(folder.type, 'string');
+
   const root = fs.mkdtempSync(path.join(scratch, 'note-card-'));
   const plugged = fs.mkdtempSync(path.join(scratch, 'note-card-plug-'));
   fs.writeFileSync(path.join(root, 'Liste.md'), '# Liste\n\nà moi\n');
