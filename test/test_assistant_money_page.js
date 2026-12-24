@@ -1,0 +1,142 @@
+// « L'assistant peut lire mon argent », à l'écran (Chromium, PC et iPhone 13, clair et sombre) : l'interrupteur éteint
+// d'office dans Réglages, le bouton qui y mène, une question posée à une fausse API, le lien qui ouvre l'écran Argent au bon
+// endroit, et rien de la réponse dans la conversation gardée sur le disque. Tout est inventé.
+/* global document, goScreen -- dans page.evaluate, côté page */
+'use strict';
+process.env.TZ = 'Europe/Paris';
+const assert = require('assert');
+const fs = require('fs');
+const http = require('http');
+const path = require('path');
+
+const asked = [];
+let next = null; // ce que le faux modèle demande : l'entrée de read_my_money
+const sse = (res, content, stop) => {
+  res.writeHead(200, { 'content-type': 'text/event-stream' });
+  const w = (type, d) => res.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...d })}\n\n`);
+  w('message_start', { message: { id: 'msg_1', type: 'message', role: 'assistant', model: 'x', content: [], stop_reason: null, usage: { input_tokens: 1, output_tokens: 1 } } });
+  w('content_block_start', { index: 0, content_block: content.name ? { type: 'tool_use', id: 'toolu_1', name: content.name, input: {} } : { type: 'text', text: '' } });
+  w('content_block_delta', { index: 0, delta: content.name ? { type: 'input_json_delta', partial_json: JSON.stringify(content.input) } : { type: 'text_delta', text: content.text } });
+  w('content_block_stop', { index: 0 });
+  w('message_delta', { delta: { stop_reason: stop }, usage: { output_tokens: 5 } });
+  w('message_stop', {});
+  res.end();
+};
+const api = http.createServer((req, res) => {
+  let b = '';
+  req.on('data', (c) => { b += c; });
+  req.on('end', () => {
+    const body = JSON.parse(b || '{}');
+    if (!body.messages) { res.writeHead(404, { 'content-type': 'application/json' }); return res.end('{}'); }
+    asked.push(body);
+    if (next) { const input = next; next = null; return sse(res, { name: 'read_my_money', input }, 'tool_use'); }
+    const last = body.messages.at(-1).content;
+    const r = Array.isArray(last) && last[0].type === 'tool_result' ? JSON.parse(last[0].content) : null;
+    const text = !r ? 'Bonjour.' : r.off ? r.say : r.last ? `**${r.total}** en tout, dernier paiement le ${r.last}.` : r.bank?.not_added_yet && !r.count ? 'Un paiement vu à la banque, pas encore dans tes dépenses.' : `Tu as dépensé **${r.total}** ce mois-là. Il te reste **${r.budget?.left}** de budget.`;
+    sse(res, { text }, 'end_turn');
+  });
+});
+
+(async () => {
+  await new Promise((ok) => api.listen(0, '127.0.0.1', ok));
+  process.env.ANTHROPIC_BASE_URL = `http://127.0.0.1:${api.address().port}`;
+  process.env.ANTHROPIC_API_KEY = 'test-not-a-real-key';
+  const [, scratch] = require('./env').args;
+  process.env.CORTEX_CLAUDE_PATH = path.join(scratch, 'aucun');
+  process.env.CORTEX_CLAUDE_DIR = path.join(scratch, 'claude');
+  const { fakeBank, op } = require('./fakes/bank');
+  const T = await require('./fakes/money-page').start('assistant money page', { bank: fakeBank([op('LUNOR', 62.4, '2026-03-20')]) });
+  if (!T) { api.close(); process.exit(0); }
+  T.db.expenses = require('./fakes/money-page').world();
+  const setting = async (on) => { T.srv.moneyAnswer.set(on); };
+  const files = () => { const out = []; const walk = (d) => { for (const f of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, f.name); if (f.isDirectory()) walk(p); else out.push(p); } }; walk(path.join(T.base, 'data')); return out; };
+
+  for (const phone of [false, true]) {
+    for (const theme of ['dark', 'light']) {
+      const what = `${phone ? 'iphone' : 'pc'}-${theme === 'dark' ? 'sombre' : 'clair'}`;
+      await setting(false);
+      const page = await T.open({ phone, theme });
+      const ask = async (text, input) => {
+        next = input;
+        const chips = page.locator(`${phone ? '#log' : '#aiLog'} [data-money-go]`);
+        const had = await chips.count(); // la réponse d'avant a le sien
+        await page.fill(phone ? '#q' : '#aiInput', text);
+        await page.press(phone ? '#q' : '#aiInput', 'Enter');
+        if (phone && next) await page.click('#send');
+        await chips.nth(had).waitFor();
+        return chips.nth(had);
+      };
+      const toChat = async () => { await openChat(); await page.waitForSelector(`${phone ? '#q' : '#aiInput'}:visible`); };
+      const openChat = () => page.evaluate((p) => { if (p) goScreen('chat'); else if (!document.querySelector('#aiInput').offsetParent) document.querySelector('#actAI').click(); }, phone);
+      await toChat();
+
+      // éteint : une phrase, et le bouton qui mène à l'interrupteur
+      let chip = await ask('Combien j\'ai dépensé en mars ?', { about: 'spent', month: '2026-03' });
+      assert.match(await chip.innerText(), /Allumer dans Réglages/, what);
+      await chip.click();
+      const sw = page.locator('[data-money-on]:visible');
+      await sw.waitFor();
+      assert.strictEqual(await sw.isChecked(), false, 'éteint d\'office');
+      assert.match(await page.locator('.as-row:visible', { hasText: 'lire mon argent' }).innerText(), /compte Claude branché.*quelqu'un d'autre/s);
+      await page.waitForFunction(() => { const x = [...document.querySelectorAll('[data-money-on]')].find((e) => e.offsetParent); return x && !x.disabled; });
+      await sw.click();
+      await page.waitForFunction(() => [...document.querySelectorAll('[data-money-on]')].some((e) => e.offsetParent && e.checked));
+      for (let i = 0; i < 40 && !T.srv.moneyAnswer.on(); i++) await new Promise((r) => setTimeout(r, 50));
+      assert(T.srv.moneyAnswer.on(), what);
+      await T.shot(page, `reglage-${what}`);
+      assert.deepStrictEqual(await page.evaluate(() => [...document.querySelectorAll('.as-row')].filter((x) => x.offsetParent && x.scrollWidth > x.clientWidth + 1).length), 0);
+
+      // allumé : la réponse, puis Dépenses du bon mois
+      if (phone) await page.goBack();
+      await toChat();
+      chip = await ask('Et maintenant, combien en mars ?', { about: 'spent', month: '2026-03' });
+      assert.match(await chip.innerText(), /Dépenses, mars/);
+      const shown = await page.locator(phone ? '#log' : '#aiLog').innerText();
+      const month = await T.srv.money.month('2026-03');
+      const eur = (v) => v.toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' }).replace(/[\u00a0\u202f]/g, ' ');
+      assert(shown.replace(/[\u00a0\u202f]/g, ' ').includes(eur(month.spent)), what + ' : le même total que l\'écran');
+      await T.shot(page, `reponse-${what}`);
+      await chip.click();
+      await page.waitForSelector('.mo-total:visible');
+      assert((await page.locator('.mo-total:visible').first().innerText()).replace(/[\u00a0\u202f]/g, ' ').includes(eur(month.spent)));
+
+      // une recherche : l'écran s'ouvre déjà filtré
+      if (phone) await page.goBack();
+      await toChat();
+      chip = await ask('Combien j\'ai payé le cinéma ?', { about: 'find', query: 'cinéma' });
+      await chip.click();
+      await page.waitForFunction(() => { const i = document.querySelector('.mo-q'); return i?.offsetParent && i.value === 'cinéma' && document.querySelectorAll('.mo-row').length === 1; });
+      await T.shot(page, `argent-${what}`);
+      // vue à la banque seulement : « Mon compte », avec la recherche
+      if (phone) await page.goBack();
+      await toChat();
+      chip = await ask('Combien chez Lunor ?', { about: 'find', query: 'Lunor' });
+      await chip.click();
+      await page.waitForFunction(() => { const i = document.querySelector('#acFind'); return i?.offsetParent && i.value === 'Lunor'; });
+      await page.waitForFunction((p) => /Lunor/.test(document.querySelector(p ? '#acList' : '#spList')?.innerText || ''), phone);
+      await page.context().close();
+    }
+  }
+  // le modèle a reçu l'outil, la consigne, et rien de privé
+  const sent = JSON.stringify(asked);
+  assert(asked[0].tools.some((t) => t.name === 'read_my_money'));
+  assert.match(JSON.stringify(asked[0].system), /Jamais le site d'une banque/);
+  for (const no of ['aller simple', 'réf. cortex', 'CARTE NUMERO']) assert(!sent.includes(no), 'sorti : ' + no);
+  // les réponses d'argent ne sont pas sur le disque ; la page, elle, les a encore (en mémoire)
+  const kept = files().filter((f) => /[\\/]chats[\\/]/.test(f));
+  assert.strictEqual(kept.length, 4);
+  const total = String((await T.srv.money.month('2026-03')).spent);
+  assert.strictEqual(total, '180.67');
+  for (const f of files()) if (/\.(json|jsonl|txt|log)$/.test(f)) assert(!/180[.,]67|9,50|62,40/.test(fs.readFileSync(f, 'utf8')), 'un montant sur le disque : ' + f);
+  assert.match(fs.readFileSync(kept[0], 'utf8'), /elle n'est pas gardée/);
+  const id = path.basename(kept[0], '.json');
+  const again = await (await fetch(`${T.at}/api/ai/chat?id=${id}`, { headers: { 'X-Cortex': '1' } })).json();
+  assert.match(JSON.stringify(again), /Tu as dépensé/);
+  assert.deepStrictEqual(T.errors, []);
+  assert.strictEqual(T.db.seen.filter((x) => x.method !== 'GET' && x.url !== '/api/bank' && !/expenses$/.test(x.url)).length, 0);
+  await T.close();
+  api.close();
+  api.closeAllConnections();
+  console.log('assistant money page OK');
+  process.exit(0);
+})().catch((e) => { console.error(e); process.exit(1); });

@@ -63,6 +63,7 @@ const REFUSED = [
   ['POST', '/api/profile/sort/undo', { run: 'x' }, "Seul l'utilisateur annule un tri."],
   ['GET', '/api/profile/removals', null, "Seul l'utilisateur regarde les lignes à retirer de son profil."],
   ['POST', '/api/profile/remove', { id: 'lot-aaaaaaaa', rows: [{ id: 'x' }] }, "Seul l'utilisateur retire des lignes de son profil."],
+  ['POST', '/api/assistant-money', { on: true }, "Seul l'utilisateur choisit si l'assistant peut lire son argent."],
   ['GET', '/api/auto-sort', null, "Seul l'utilisateur regarde ce que Cortex a trié."],
   ['POST', '/api/auto-sort', { on: true }, "Seul l'utilisateur choisit si Cortex trie tout seul."],
   ['POST', '/api/auto-sort/undo', { all: true }, "Seul l'utilisateur annule un tri."],

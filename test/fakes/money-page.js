@@ -25,7 +25,7 @@ const world = () => [
 ];
 
 /** → null sans Chromium ; sinon de quoi ouvrir l'onglet et regarder ce que Mes Dépenses a reçu. */
-async function start(name) {
+async function start(name, { bank } = {}) { // bank : une fausse banque (fakes/bank.js), pour qui en a besoin
   let pw = null;
   let browser = null;
   try { pw = require('../browser'); browser = await pw.chromium.launch(); } catch (e) {
@@ -38,7 +38,7 @@ async function start(name) {
   const app = await fakeApp();
   const connect = (key) => new MesDepenses({ dir: dataDir(vaultDir) }).connect({ url: app.url, key });
   await connect(WRITE);
-  const srv = await require(repo + '/server').startServer({ vaultDir, port: 0, log: () => {} });
+  const srv = await require(repo + '/server').startServer({ vaultDir, port: 0, log: () => {}, ...(bank ? { bank } : {}) });
   const at = `http://localhost:${srv.port}`;
   const db = app.db;
   const reset = () => {
@@ -79,6 +79,6 @@ async function start(name) {
     app.server.close();
     app.server.closeAllConnections();
   };
-  return { app, db, srv, open, reset, inApp, writes, shot, errors, row, act, fits, saved, close };
+  return { app, db, srv, at, base, open, reset, inApp, writes, shot, errors, row, act, fits, saved, close };
 }
-module.exports = { start, MO, EVIL };
+module.exports = { start, world, MO, EVIL };

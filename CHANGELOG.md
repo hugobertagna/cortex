@@ -10,6 +10,12 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 - **Partage au choix** dans un Tricount : parts égales, en parts (1, 2, ½) ou en montants. En montants, Cortex dit ce qui manque ou dépasse et met le reste sur qui tu veux ; rien ne part tant que ce n'est pas juste. « Tout pour… » et « Comme la dernière fois » en un clic.
 - **Retrouver une dépense déjà dans Tricount** : sa fiche dit « Dans « … » », avec « Voir » et « Annuler l'ajout » pendant un jour.
 
+- **L'assistant répond à tes questions d'argent**, sur PC et téléphone : « combien j'ai dépensé en restos ? », « il me reste combien ce mois-ci ? », « quand j'ai payé le train ? », « qui me doit de l'argent ? ». Cortex fait le calcul, comme dans l'écran Argent, et un lien sous la réponse ouvre cet écran au bon endroit. C'est **éteint au départ** : tu l'allumes dans Réglages, « Assistant ». Ses réponses passent par le compte Claude branché à Cortex.
+  - Il ne change rien. Il ne reçoit que des totaux et quelques lignes, jamais tout le compte, ni un IBAN, une référence, un motif de virement ou un nom de famille. Le solde n'est pas lu.
+  - Ces réponses ne sont pas gardées sur le disque : après un redémarrage de Cortex, il faut reposer la question.
+  - Pendant ces questions le web est fermé, sauf si tu demandes toi-même de chercher sur le web.
+- L'assistant n'ouvre plus jamais le site d'une banque, même ajouté à ses sites de confiance.
+
 ## [1.11.0] - 2026-12-23
 
 - **Argent**, un nouvel écran sur PC et téléphone : ton compte, tes dépenses, tes groupes.

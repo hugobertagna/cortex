@@ -128,9 +128,10 @@ function answerHtml(md) {
   }
   return tpl.innerHTML;
 }
-const SRC_ICON = { note: 'note', mail: 'mail', event: 'cal', attachment: 'clip', web: 'globe', drive: 'folder' };
+const SRC_ICON = { note: 'note', mail: 'mail', event: 'cal', attachment: 'clip', web: 'globe', drive: 'folder', money: 'coin' };
 const srcsHtml = (items) => `<div class="srcs">${items.map((s) => {
-  const inside = `${window.CortexIcons.icon(SRC_ICON[s.kind] || 'note')}<span class="c-cut">${esc(s.label)}</span>`;
+  const inside = `${window.CortexIcons.icon(s.go?.set ? 'gear' : SRC_ICON[s.kind] || 'note')}<span class="c-cut">${esc(s.label)}</span>`;
+  if (s.kind === 'money') return `<button type="button" class="c-chip src" ${window.CortexAssistantMoney.attr(s)}>${inside}</button>`;
   return s.url ? `<a class="c-chip src" href="${esc(s.url)}" target="_blank" rel="noopener">${inside}</a>` : s.id ? `<button type="button" class="c-chip src" data-src="${esc(s.id)}">${inside}</button>` : `<span class="c-chip src">${inside}</span>`;
 }).join('')}</div>`;
 // un mail s'ouvre par-dessus ; une note va dans Notes, et Retour revient à la conversation
@@ -143,6 +144,8 @@ function openFrom(id) {
 }
 window.addEventListener('popstate', (e) => { if (!quietPop && e.state?.view === 'chat' && !e.state.note && state.view === 'notes' && e.state.tok && e.state.tok === layers.get('view')?.tok) goScreen('chat'); });
 function linkTap(e) {
+  const money = window.CortexAssistantMoney.goOf(e.target); // l'écran Argent, ou l'interrupteur dans la page ⋯
+  if (money) { if (money.set) { moreOpen(); $('#moreMoney').scrollIntoView({ block: 'center' }); } else goScreen('account', money); return true; }
   const a = e.target.closest('a.wl, [data-src]');
   if (!a) return false;
   e.preventDefault();

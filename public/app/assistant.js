@@ -104,6 +104,9 @@ $('#aiLog').addEventListener('click', (e) => {
   if (e.target.closest('[data-interview]')) { startInterview(); return; }
   const q = e.target.closest('[data-q]');
   if (q) { if (!aiState.busy) aiAsk(q.dataset.q); return; }
+  const money = window.CortexAssistantMoney.goOf(e.target); // the « Argent » screen, or the switch in Réglages
+  if (money) { if (panelFloats()) closePanel(); // it would hide what it opens
+    if (money.set) openPrefs('ai', { to: '#prefsAssistantMoney' }); else goScreen('spend', money); return; }
   const page = e.target.closest('.ai-sources [data-url]');
   if (page) { window.open(page.dataset.url, '_blank', 'noopener'); return; } // the app opens it in the browser
   const link = e.target.closest('.wikilink, [data-note]');
@@ -218,6 +221,7 @@ const SOURCE_KIND = {
   attachment: ['clip', 'Pièce jointe'], web: ['globe', 'Page web'],
 };
 function sourceChip(s) {
+  if (s.kind === 'money') return `<button type="button" class="c-chip src" ${window.CortexAssistantMoney.attr(s)}>${icon(s.go?.set ? 'gear' : 'coin')}<span class="c-cut">${esc(s.label)}</span></button>`;
   const [ic, what] = SOURCE_KIND[s.kind] || SOURCE_KIND.note;
   const tip = s.url ? `${what}, ${s.url}` : s.kind === 'attachment' ? `${what} du mail « ${s.of || ''} »` : s.kind === 'note' ? prettyPath(s.id) : `${what}, ${s.label}`;
   const open = s.url ? `data-url="${esc(s.url)}"` : `data-note="${esc(s.id)}"`;
