@@ -66,7 +66,7 @@ const hint = (o) => (o.ref === 'lina' ? { id: 'g1', name: 'Gîte du printemps', 
     Object.assign(bank, { state: 'ok', error: null, fail: null, list: w.ops, more: [], lastRead: Date.now() - 60e3, until: Date.now() + 90 * 864e5, readsLeft: 2 });
     Object.assign(srv.spending.state, { mails: {}, manual: {}, refused: {} });
     Object.assign(app.db, { categories: [...app.db.categories.filter((c) => c.name !== INSIDE), { id: 'c9', name: INSIDE, icon: '🔁', color: '#888', budget: null }], expenses: w.expenses, shops: w.shops, refs: {}, fail: null, bank: true, seen: [] });
-    srv.bankBox.state = { v: 1, ready: false, marks: {}, links: {}, early: {}, cats: {} };
+    srv.bankBox.state = { v: 1, ready: false, marks: {}, links: {}, early: {}, cats: {}, apart: {} };
     srv.bankBox.hintFor = hint;
     srv.bankBox._forget?.();
     await srv.spending.list({ fresh: true });

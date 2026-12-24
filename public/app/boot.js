@@ -111,6 +111,7 @@ async function onLive(msg) {
   if (msg.type === 'spend-batch') { spendBatchEvent(msg); return; } // « Envoyer plusieurs », d'ici ou d'un autre écran
   if (msg.type === 'profile') { onProfileEvent(msg.suggestions, msg.sorts, msg.sorting); return; }
   if (msg.type === 'mail-actions') { onMailActionsEvent(msg); return; }
+  if (['spending', 'tricount', 'bank-cards', 'bank'].includes(msg.type)) spendState.lots?.changed(); // les lots suivent les listes
   if (msg.type === 'spending') { spendingBlock(); moneyEvent(); return; } // une carte de Mes Dépenses envoyée ou ignorée ailleurs
   if (msg.type === 'tricount') { triChanged(); return; } // une carte envoyée ailleurs, un tricount relu
   if (msg.type === 'bank-cards') { bankBlock(); return; } // une opération traitée ailleurs

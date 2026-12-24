@@ -99,34 +99,42 @@ async function firstTime() {
 }
 
 // « Relier à ma banque » : jamais sans clic, un seul clic pour toutes, une coupure se reprend sans rien refaire
-async function linkAll() {
+async function linkMany() {
   const ops = Array.from({ length: 190 }, (_, i) => op('LUNOR', 10 + i / 100, ymd(i % 80)));
   const t = await setup({ ops, shops: [{ word: 'lunor', name: 'Lunor', category: 'Loisirs' }], expenses: ops.map((o, i) => spent('e' + i, 'Lunor', -o.amount, i % 80)) });
+  const id = (n) => 'lien-' + String(n).padStart(20, '0');
+  const pairs = (l) => l.link.sure.map((x) => ({ key: x.key, to: x.to.id }));
   let l = await t.box.list();
-  assert.deepStrictEqual([l.there, l.loose, l.linking, Object.keys(t.db.refs).length], [190, 190, undefined, 0]);
-  await assert.rejects(t.box.linkAll(12), refused(409, /a changé/));
-  await assert.rejects(t.box.linkAll(NaN), refused(409));
+  assert.deepStrictEqual([l.there, l.loose, l.link.sure.length, l.link.doubt.length, l.linking, Object.keys(t.db.refs).length], [190, 190, 190, 0, undefined, 0]);
   const before = JSON.stringify(t.db.expenses);
   t.db.failAt = 61; // Mes Dépenses demande une pause au milieu
-  const [x, y] = await Promise.all([t.box.linkAll(190), t.box.linkAll(190)]);
-  assert(x.ok && y.ok, 'double appui : un seul départ');
-  await t.box.linked;
+  const items = pairs(l);
+  for (const box of [t.box]) {
+    box.linkWaitMs = 0;
+    await assert.rejects(box.linkSome({ id: 'x', items }), refused(400));
+    await assert.rejects(box.linkSome({ id: id(1), items: [] }), refused(400));
+    const [x, y] = await Promise.all([box.linkSome({ id: id(1), items }), box.linkSome({ id: id(1), items })]);
+    assert.deepStrictEqual([x.total, y.total], [190, 190], 'double appui : un seul départ');
+    await assert.rejects(box.linkSome({ id: id(2), items }), refused(409, /déjà en train/));
+    await box.linked;
+  }
   assert.strictEqual(Object.keys(t.db.refs).length, 60);
   l = await t.box.list();
-  assert.deepStrictEqual([l.there, l.loose, l.linking.done], [190, 130, 60]);
+  assert.deepStrictEqual([l.there, l.loose, l.linking.done, l.linking.left], [190, 130, 60, 130]);
   assert.match(l.linking.why, /pause/);
-  // Cortex redémarré : le bouton dit ce qui reste ; une dépense supprimée entre-temps est laissée
+  // Cortex redémarré : le lot dit ce qui reste ; une dépense supprimée entre-temps est laissée
   const { box } = t.boot();
-  assert.strictEqual((await box.list()).loose, 130);
+  box.linkWaitMs = 0;
+  l = await box.list();
+  assert.deepStrictEqual([l.loose, l.link.sure.length], [130, 130]);
   const gone = ops.find((o) => !t.db.refs[o.ref]);
-  const e = t.db.expenses.findIndex((k) => k.amount === -gone.amount);
-  t.db.expenses.splice(e, 1);
+  t.db.expenses.splice(t.db.expenses.findIndex((k) => k.amount === -gone.amount), 1);
   t.db.links = 0;
-  await box.linkAll(130);
+  await box.linkSome({ id: id(3), items: pairs(l) });
   await box.linked;
   assert.deepStrictEqual([t.db.links, Object.keys(t.db.refs).length], [129, 189], 'seulement ce qui restait');
   l = await box.list({ fresh: true });
-  assert.deepStrictEqual([l.there, l.loose, l.linking.done, l.linking.why, l.cards.length + l.likely.length], [190, 0, 129, null, 0], 'supprimée dans l\'appli : pas reproposée');
+  assert.deepStrictEqual([l.there, l.link.sure.length, l.linking.done, l.linking.left, l.linking.why, l.cards.length + l.likely.length], [190, 0, 129, 1, null, 0], 'supprimée dans l\'appli : pas reproposée');
   assert.strictEqual(JSON.stringify(t.db.expenses), JSON.stringify(JSON.parse(before).filter((k) => k.amount !== -gone.amount)), 'rien d\'ajouté, rien de changé');
   t.stop();
 }
@@ -665,6 +673,6 @@ async function routes() {
   const mk = new MasterKey({ dir: path.join(base, 'mk') });
   await mk.unlock('mot de passe des essais');
   secrets.useMasterKey(mk); // sans PowerShell à chaque écriture
-  for (const f of [firstTime, linkAll, twins, mailOfRow, mailAndDates, names, before, received, account, inside, many, sending, lateAnswer, troubles, batch, routes]) { try { await f(); } catch (e) { e.message = f.name + ' : ' + e.message; throw e; } }
+  for (const f of [firstTime, linkMany, twins, mailOfRow, mailAndDates, names, before, received, account, inside, many, sending, lateAnswer, troubles, batch, routes]) { try { await f(); } catch (e) { e.message = f.name + ' : ' + e.message; throw e; } }
   console.log('cartes de la banque OK');
 })().catch((e) => { console.error(e); process.exitCode = 1; }).finally(() => setTimeout(() => process.exit(), 1500).unref());

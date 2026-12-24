@@ -153,12 +153,17 @@
             <div class="c-tabs" id="spendTabs" role="tablist" aria-label="Montrer"></div><span class="ac-tools">
             <button type="button" class="c-ib hidden" id="dashSpendAdd" title="Ajouter une dépense" aria-label="Ajouter une dépense" aria-haspopup="dialog"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><button type="button" class="c-ib hidden" id="spScan" title="Relire mes mails et Tricount : ce que tu as ignoré reste ignoré" aria-label="Relire mes mails et Tricount"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h10.5a5 5 0 0 1 0 10H8M4 9l4-4M4 9l4 4"/></svg></button></span></div>
           <div id="acBar" class="ac-bar"><div id="acFilters" class="ac-filters"></div><div id="acRead" class="ac-read"></div></div>
-          <div id="spSend" class="sorts-scroll" role="tabpanel" aria-labelledby="spTabSend"><div id="spSay" class="sorts-say"></div><div id="spList"></div></div>
+          <div id="spSend" class="sorts-scroll" role="tabpanel" aria-labelledby="spTabSend"><div id="spSay" class="sorts-say"></div><div id="spLots" class="sl hidden"></div><div id="spList"></div></div>
           <div id="spLow" class="sp-many"><button type="button" class="c-b hidden" id="spMany"></button></div>
           <!-- les factures qui reviennent, trouvées dans les mails (lib/expenses.js) -->
           <div id="dashExpBlock" class="sorts-scroll hidden" role="tabpanel" aria-labelledby="spTabAgain"><div id="dashExp"></div></div>
         </div>
         <div class="sorts-stage"><div id="spPile" class="sorts-pile"></div><div id="spSeen" class="sorts-pile hidden" tabindex="-1" role="group" aria-label="Opération choisie"></div><div id="spAgain" class="sorts-pile hidden"></div></div>
+        <!-- un lot ouvert (public/spend-lots.js), à la place de la liste et de la carte -->
+        <div id="spLot" class="c-tile sb-view sl-view" role="group" aria-labelledby="spLotT">
+          <div class="c-th"><button type="button" class="c-ib" id="spLotBack" title="Retour (Échap)" aria-label="Retour aux dépenses"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6.5 9 12l5.5 5.5"/></svg></button><h2 id="spLotT" tabindex="-1">Un lot</h2></div>
+          <div class="sb-scroll"><div id="spLotIn"></div></div>
+        </div>
         <!-- « Envoyer plusieurs » (public/spend-batch.js), à la place de la liste et de la carte -->
         <div id="spBatch" class="c-tile sb-view" role="group" aria-labelledby="spBatchT">
           <div class="c-th"><button type="button" class="c-ib" id="spBatchBack" title="Une par une" aria-label="Retour aux dépenses, une par une"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6.5 9 12l5.5 5.5"/></svg></button><h2 id="spBatchT" tabindex="-1">Envoyer plusieurs</h2></div>
@@ -1015,6 +1020,7 @@
   <script src="/auto-sort.js"></script>
   <script src="/spend-parse.js"></script>
   <script src="/spend-batch.js"></script>
+  <script src="/spend-lots.js"></script>
   <script src="/profile-many.js"></script>
   <script src="/spend-add.js"></script>
   <script src="/tricount-add.js"></script>

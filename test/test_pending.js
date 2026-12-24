@@ -44,7 +44,7 @@ const { Actions } = require(repo + '/lib/actions');
   const srv = await require(repo + '/server').startServer({ vaultDir: path.join(base, 'v'), port: 0, log: () => {} });
   try {
     const get = async (p, headers = {}) => { const x = await fetch(srv.url + p, { headers }); return { status: x.status, ...(await x.json()) }; };
-    assert.deepStrictEqual(await get('/api/pending'), { status: 200, total: 0, spending: 0, tricount: 0, bank: 0, mail: 0, agenda: 0, note: 0, task: 0, profile: 0 });
+    assert.deepStrictEqual(await get('/api/pending'), { status: 200, total: 0, spending: 0, tricount: 0, bank: 0, lots: 0, mail: 0, agenda: 0, note: 0, task: 0, profile: 0 });
     srv.actions.propose('c1', { type: 'note', title: 'T' });
     assert.strictEqual((await get('/api/pending')).total, 1);
     assert.strictEqual((await get('/api/pending?cards=1')).actions[0].title, 'T');

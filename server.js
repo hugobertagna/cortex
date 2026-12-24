@@ -21,6 +21,7 @@ const { Deducer, TRUSTED_SENDERS } = require('./lib/deduce');
 const { DocLearner } = require('./lib/learn-docs');
 const { ProfileSorter } = require('./lib/profile-sort'); // « Trier pour moi », and the duplicates among the proposals
 const { SpendBatch } = require('./lib/spend-batch'); // « Envoyer plusieurs »
+const { SpendLots } = require('./lib/spend-lots'); // the cards in lots
 const { AutoSort } = require('./lib/auto-sort'); // « Trier tout seul ce qui est sûr »
 const { checkProfile } = require('./lib/profile-check'); // « Vérifier mon profil »: corrections proposed, one by one
 const { Expenses } = require('./lib/expenses'); // « Mes dépenses récurrentes »: the bills found in the mails
@@ -334,7 +335,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   bankBox.joinGroup = async (id, op) => { if (await groups.accept(id, op)) broadcast({ type: 'groups' }); };
   // several checked expenses, sent one by one after one click; goes on when the page is closed, never resumed by itself
   const spendBatch = new SpendBatch({
-    dir: dataDir(VAULT_DIR), spending, tricountCards, bankBox,
+    dir: dataDir(VAULT_DIR), spending, tricountCards, bankBox, delayMs: 10e3, // nothing leaves before: « Annuler »
     onChange: ({ end = false } = {}) => { broadcast({ type: 'spend-batch', ...spendBatch.status() }); if (end) { broadcast({ type: 'spending' }); broadcast({ type: 'tricount' }); broadcast({ type: 'bank-cards' }); } },
   });
   // « Trier tout seul ce qui est sûr » (off by default): the profile's cards and the expenses already in Mes Dépenses
@@ -342,6 +343,8 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     settings: () => accounts.settings(), setSetting: (k, v) => accounts._setSetting(k, v), sorter, spending, tricountCards,
     onChange: ({ money = false } = {}) => { broadcast({ type: 'auto-sort', ...autoSort.status() }); if (money) { broadcast({ type: 'spending' }); broadcast({ type: 'tricount' }); } },
   });
+  // the cards of the « Argent » screen, put in lots answered in one click (lib/spend-lots.js)
+  const spendLots = new SpendLots({ dir: dataDir(VAULT_DIR), spending, tricountCards, bankBox, autoSort, onChange: () => { for (const type of ['spending', 'tricount', 'bank-cards']) broadcast({ type }); broadcast({ type: 'auto-sort', ...autoSort.status() }); } });
   // the interview may look in the papers (mails and their attachments, documents): what it finds is only proposed
   const interviews = new Interviews(profile, { vault, attachmentText: async (it, att) => (await accounts.attachmentRead({ id: it.id, name: att.name, max: 4000 })).text });
   // the conversations with the assistant, kept in the local data to be reopened (lib/chats.js)
@@ -754,7 +757,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     get PORT() { return PORT; },
     VAULT_DIR, REMOTE_ON, vault, previews, clients, broadcast, semantic, giveWay, profile,
     profileChanged, sorter, autoSort, accounts, mailActions, deducer, deduceChanged, runDeduce, learner, learnChanged, interviews, chats, remShown, sensor,
-    checkProfile: () => checkProfile(profile, (o) => aiClaude.complete(o)), expenses, spending, money, spendBatch, mesDepenses, tricount, tricountCards, tricountWrite, bank, bankBox, bankDoor, groups,
+    checkProfile: () => checkProfile(profile, (o) => aiClaude.complete(o)), expenses, spending, money, spendBatch, spendLots, mesDepenses, tricount, tricountCards, tricountWrite, bank, bankBox, bankDoor, groups,
     chatGen, chatRuns, actions, eventBusy, eventUndo, once, actionsLog, remoteAuth, masterKey, onedrive, odMount, backup, push, relay, invite, odFile, odRead, listMounts, addMount, freshAgenda,
     removeMount, machineName, send, readBody, serveVaultFile, allowedFile, resolveFile, localDate,
     today, fillTemplate, dailyBody, noteSummary, ooStatus, cloudOnly, fileCloudOnly, CLOUD_FILE, ASSET_EXT, ocrQueue, selfUpdate,
@@ -996,7 +999,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
         log(`Cortex prêt → ${url} | Vault: ${VAULT_DIR} | Notes: ${vault.notes.size}`);
         log(`Pour ouvrir Cortex dans un navigateur de ce PC (adresse à usage unique) → ${bootUrl()}`);
         resolve({
-          server, url, port: PORT, vault, accounts, actions, profile, sorter, spending, money, spendBatch, tricountCards, tricountWrite, bankBox, groups,
+          server, url, port: PORT, vault, accounts, actions, profile, sorter, spending, money, spendBatch, spendLots, tricountCards, tricountWrite, bankBox, groups,
           token: LOCAL_TOKEN, // the application sets it as its cookie (electron/main.js); the tests send it
           bootUrl, // the address that sets it once in a browser (npm run serve, --open)
           // resolves when the shells of the terminal are over: awaited before leaving the process (lib/term.js, kill).

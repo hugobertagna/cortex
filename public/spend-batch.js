@@ -61,7 +61,7 @@
             : values.shared && (share == null || share > c) ? 'ta part à taper' : null;
     const mail = card.bank?.mail.maybe.length ? 'un mail à confirmer, sur sa carte' : null;
     // sa carte pose une question : un partage proposé, ou le même montant rendu par le marchand
-    const ask = card.decide === 'part' && edit.myShare == null && !values.shared ? 'un partage proposé, sur sa carte' : card.decide === 'mirror' ? 'même montant rendu, sur sa carte' : null;
+    const ask = card.decide === 'part' && edit.myShare == null && !values.shared ? 'un partage proposé, sur sa carte' : card.decide === 'mirror' ? 'même montant rendu, sur sa carte' : card.noted ? 'même prix qu\'une déjà notée' : null;
     const look = missing ? null : card.unsure && edit.amount == null ? 'montant à vérifier' : card.guessed && edit.category == null ? 'catégorie à vérifier' : ask || mail;
     return { key: item.key, item, card, values, cents: c, missing, look, twins: [], sure: !missing && !card.unsure && !card.guessed && !ask && !mail };
   }
@@ -134,6 +134,8 @@
     let went = 0; // l'heure du clic « Envoyer » : « Arrêter » prend sa place, un double appui ne l'arrête pas
     let want = null; // la ligne à rouvrir quand sa dépense sera lue
     let undo = null; // les dépenses qu'on vient d'ignorer
+    let until = 0; // l'heure du départ, à l'horloge d'ici : rien n'est parti avant
+    let clock = 0;
     const looks = (c) => [c.amount, c.date, Boolean(c.unsure), c.myShare ?? ''].join('|');
     const checked = () => list.filter((r) => on.get(r.key));
 
@@ -242,10 +244,13 @@
       const go = ready(c);
       const sent = batch.items.filter((i) => i.status === 'sent').length;
       const run = batch.running;
-      const note = run ? (batch.stopping ? 'Celle en cours finit, puis l\'envoi s\'arrête.' : 'Tu peux fermer : l\'envoi continue, le bilan sera ici.')
+      const wait = run ? Math.max(0, Math.ceil((until - Date.now()) / 1000)) : 0;
+      clearTimeout(clock);
+      if (wait) clock = setTimeout(foot, 250);
+      const note = wait ? (batch.stopping ? 'Un instant…' : 'Rien n\'est encore parti.') : run ? (batch.stopping ? 'Celle en cours finit, puis l\'envoi s\'arrête.' : 'Tu peux fermer : l\'envoi continue, le bilan sera ici.')
         : [c.length > go.length ? `${plural(c.length - go.length, 'cochée')} ne ${c.length - go.length > 1 ? 'partent' : 'part'} pas : il ${c.length - go.length > 1 ? 'leur' : 'lui'} manque quelque chose.` : '', 'Une fois partie, une dépense se retire dans Mes Dépenses, pas ici.'].filter(Boolean).join(' ');
       put($('.sb-note'), note);
-      put($('.sb-prog'), run ? `${sent} sur ${batch.items.length} envoyées` : '');
+      put($('.sb-prog'), wait ? `Départ dans ${wait} s` : run ? `${sent} sur ${batch.items.length} envoyées` : '');
       $('.sb-prog').hidden = !run;
       send.hidden = run;
       put(send, busy ? 'Envoi…' : go.length ? buttonText(go) : 'Rien de coché');
@@ -254,6 +259,7 @@
       drop.disabled = busy;
       put(drop, c.length > 1 ? `Ignorer les ${c.length} cochées` : 'Ignorer la cochée');
       $('[data-sb-stop]').hidden = !run;
+      put($('[data-sb-stop]'), wait ? 'Annuler' : 'Arrêter');
       $('[data-sb-stop]').disabled = Boolean(batch.stopping);
       const allBtn = $('[data-sb-all]');
       if (allBtn) { const r = list.filter((x) => home.get(x.key) === 'ready'); allBtn.disabled = run || busy; put(allBtn, r.every((x) => on.get(x.key)) ? 'Tout décocher' : 'Tout cocher'); }
@@ -393,6 +399,7 @@
       if (!st || !Array.isArray(st.items) || st.rev < batch.rev) return;
       const was = batch;
       batch = st;
+      until = st.running && st.waits ? Date.now() + st.waits : 0;
       if (st.running && !was.running) toggle(null, false);
       if (!st.running && st.items.length && (was.running || was.id !== st.id)) {
         for (const i of st.items) {
@@ -415,11 +422,13 @@
       // le texte du bouton qui ouvre la liste, ou rien
       entry() {
         const n = offered(all).length;
+        if (batch.running && until > Date.now()) return 'Envoi dans quelques secondes';
         if (batch.running) return `Envoi en cours, ${batch.items.filter((i) => i.status === 'sent').length} sur ${batch.items.length}`;
         return batch.items.length ? `Bilan : ${summary(batch)}` : n > 1 ? `Envoyer plusieurs (${n})` : '';
       },
       set(next) { src = next; all = root.CortexSpending.items(src); draw(); },
       running: () => batch.running,
+      busy: () => batch.running || batch.items.length > 0, // un envoi en cours, ou son bilan pas encore vu
       // les coches et les corrections, gardées par le téléphone quand la session finit
       save: () => ({ on: [...on], edits: [...edits], id, open }),
       restore(v) { on = new Map(v.on); edits = new Map(v.edits); id = v.id || null; for (const w of Object.keys(SOURCES)) from[w] = from[w + ' entière'] = true; want = v.open; draw(); },

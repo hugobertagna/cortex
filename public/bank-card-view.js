@@ -221,25 +221,11 @@
       bank.error && bank.error !== other && bank.error !== bank.bankError && { text: bank.error, act: 'retry' },
     ].filter(Boolean);
   }
-  // « Relier à ma banque » : ce que le clic change est écrit au-dessus du bouton
-  function linkHtml({ loose = 0, linking: l }) {
-    if (l && !l.end) return `<p class="bk-link" role="status">${l.done} sur ${l.total} reliées…</p>`;
-    const said = l ? `<p role="status">${plural(l.done, 'dépense reliée', 'dépenses reliées')}${l.why ? `. ${esc(l.why)}` : '.'}</p>` : '';
-    if (!loose) return said && `<div class="bk-link">${said}</div>`;
-    return `<div class="bk-link">${said}<p>${loose > 1 ? `${loose} dépenses ne sont pas encore reliées` : 'Une dépense n\'est pas encore reliée'} à ta banque. Relier ajoute la date et le texte de la banque. Nom, montant, date et catégorie ne changent pas.</p><button type="button" class="c-b" data-bk-link="${loose}">Relier à ma banque</button></div>`;
-  }
   /** Ce qui n'attend aucune réponse : déjà rangé, achats qui attendent leur débit, achats que la banque n'a pas (elle fait
    *  foi). was : l'élément où c'était écrit, pour garder ouvert ce qui l'était */
   function lowHtml({ mails, bank }, was = null) {
     if (!bank?.connected) return '';
-    return (bank.there ? `<p class="bk-there">${icon('check')}${plural(bank.there, 'opération déjà là', 'opérations déjà là')}</p>${linkHtml(bank)}` : '') + foldsHtml({ mails }, was);
-  }
-  /** « Mon compte » : les dépenses pas encore reliées, repliées en une ligne ; ouverte pendant que ça se fait */
-  function looseHtml(bank, was = null) {
-    if (!bank?.there || !(bank.loose || bank.linking)) return '';
-    const l = bank.linking;
-    const title = l && !l.end ? 'Relier à ma banque : en cours' : bank.loose ? `${plural(bank.loose, 'dépense pas encore reliée', 'dépenses pas encore reliées')} à ta banque` : 'Relier à ma banque : fini';
-    return `<details class="sorts-ign bk-loose"${was?.querySelector('.bk-loose')?.open || l ? ' open' : ''}><summary>${title}</summary>${linkHtml(bank)}</details>`;
+    return (bank.there ? `<p class="bk-there">${icon('check')}${plural(bank.there, 'opération déjà là', 'opérations déjà là')}</p>` : '') + foldsHtml({ mails }, was);
   }
   function foldsHtml({ mails }, was = null) {
     const line = (w) => `<div class="sp-ign"><span class="c-grow">${esc(w.merchant)}${w.amount == null ? '' : `, ${esc(euro(w.amount))}`}, ${esc(day(w.date))}</span>${w.mail ? `<button type="button" class="c-b text" data-note="${esc(w.mail)}" aria-label="Voir le mail de ${esc(w.merchant)}">Voir</button>` : ''}<button type="button" class="c-b text" data-bk-now="${esc(w.key)}" aria-label="Ajouter : ${esc(w.merchant)}">Ajouter…</button></div>`;
@@ -336,7 +322,7 @@
     });
   }
 
-  const api = { whenText, asksHtml, restHtml, duoHtml, mailHtml, proofHtml, askOf, partHtml, partOf, askApart, says, lowHtml, foldsHtml, looseHtml, saidHtml, sayer, wire };
+  const api = { whenText, asksHtml, restHtml, duoHtml, mailHtml, proofHtml, askOf, partHtml, partOf, askApart, says, lowHtml, foldsHtml, saidHtml, sayer, wire };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.CortexBankCards = api;
 })(typeof window !== 'undefined' ? window : globalThis);

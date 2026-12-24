@@ -77,7 +77,7 @@ function acHeadHtml(rows) {
 function acListHtml(rows) {
   const { bank, mails } = pend.data;
   if (!pend.ready) return '<div class="c-void"><span class="c-spin"></span><p>Lecture de ton compte…</p></div>';
-  const others = acCards().filter((it) => it.key[0] !== 'b');
+  const others = acCards().filter((it) => it.key[0] !== 'b' && !pendHeld(it.key));
   const elseLine = others.length ? `<button type="button" class="ac-else" data-ac-else><span class="c-grow">${others.length > 1 ? `${others.length} autres dépenses` : 'Une autre dépense'} à regarder, ${others.length > 1 ? 'vues' : 'vue'} dans Tricount ou tes mails</span>${CortexIcons.icon('right')}</button>` : '';
   if (!acBank()) return `${elseLine}<div class="c-void">${CortexIcons.icon('coin')}<b>Ton compte n'est pas relié</b><p>${mails?.account?.connected ? 'Relie ta banque pour voir tes opérations ici, jour par jour.' : 'Branche d\'abord Mes Dépenses sur ton ordinateur, dans Réglages.'}</p>${$('#bankBtn').hidden ? '' : '<button type="button" class="c-b main" data-ac-bank>Relier ma banque</button>'}</div>`;
   if (bank.shut) return `<div class="c-void">${CortexIcons.icon('lock')}<b>Ta banque est verrouillée</b><p>Tape ton mot de passe Cortex pour revoir ton compte.</p><button type="button" class="c-b main" data-ac-bank>Déverrouiller</button></div>${elseLine}`;
@@ -87,7 +87,7 @@ function acListHtml(rows) {
   const list = html || `<p class="ac-none">${esc(Acc.nothing(ac.show, ac.q, f))}</p>`;
   const older = bank.oldRows ? `<button type="button" class="c-b ac-more" data-ac-older>Plus anciennes (${bank.oldRows})</button>` : '';
   if (ac.q || f.mon || f.cat) return `${total}${list}${older}`;
-  return `${ac.show === 'all' ? window.CortexTricountAdd.dueHtml(pend.data.tri?.due) + elseLine : ''}${many ? `<button type="button" class="c-b ac-many" data-ac-many>${esc(many)}</button>` : ''}${list}${older}${ac.show === 'all' ? window.CortexBankCards.looseHtml(bank, $('#acList')) + window.CortexBankCards.foldsHtml(acSrc(), $('#acList')) : ''}`;
+  return `${ac.show === 'all' ? window.CortexTricountAdd.dueHtml(pend.data.tri?.due) + elseLine : ''}${many ? `<button type="button" class="c-b ac-many" data-ac-many>${esc(many)}</button>` : ''}${list}${older}${ac.show === 'all' ? window.CortexBankCards.foldsHtml(acSrc(), $('#acList')) : ''}`;
 }
 function acSayHtml() {
   const { bank, mails } = pend.data;
@@ -111,6 +111,7 @@ function acDraw() {
   acPut($('#acHead'), acHeadHtml(rows));
   acTools.draw(acBank(), rows);
   acPut($('#acSay'), acSayHtml());
+  $('#acLots').hidden = ac.show !== 'all' || Boolean(ac.q || acTools.f.mon || acTools.f.cat) || !acSrc().mails || Boolean(pend.data.bank?.shut);
   const list = acListHtml(rows);
   if (!acTools.held(list)) acPut($('#acList'), list);
   // chaque ligne et son bouton s'atteignent au clavier
@@ -186,7 +187,7 @@ $('#acMine').addEventListener('click', (e) => {
   if (add) { if (add.hasAttribute('data-ac-open')) acOpen(add.dataset.acAdd); else acAdd(add.dataset.acAdd); } else if (row) acOpen(row.dataset.k);
   else if (show) { ac.show = show.dataset.acShow; acDraw(); } else if (on('[data-ac-bank]')) bankOpen(); else if (on('[data-ac-many]')) batchOpen();
   else if (on('[data-ac-older]')) { on('[data-ac-older]').disabled = true; pend.all = true; pendLoad(); } else if (on('[data-pend-retry]')) pendLoad(true);
-  else if (on('[data-ac-else]')) { const first = acCards().find((it) => it.key[0] !== 'b'); openPending(); pend.kind = 'spend'; pend.touched = true; pendDraw(); if (first) pend.piles.spend.go(first.key); }
+  else if (on('[data-ac-else]')) { const first = acCards().find((it) => it.key[0] !== 'b' && !pendHeld(it.key)); openPending(); pend.kind = 'spend'; pend.touched = true; pendDraw(); if (first) pendGo(first.key); }
 });
 /** Une dépense écrite ailleurs : le mois, et l'onglet à l'écran (pendChanged, public/m/spend.js) */
 function acEvent(ev) {

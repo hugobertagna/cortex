@@ -183,7 +183,7 @@ function subHtml(d, late, due, events, now) {
     next ? `${esc(next.title)} ${min <= 60 ? `dans&nbsp;${min}&nbsp;min` : `à&nbsp;${hour(next.start)}`}` : cur ? `en ce moment ${esc(cur.title)}` : ''].filter(Boolean).join(', ').replace(/^e/, 'E') || 'Ta journée est libre.';
 }
 // ce qui attend une décision, des fiches, le prochain contrôle ; le bilan le dimanche et le lundi matin
-const PENDING = [['spending', 'dépenses'], ['tricount', 'dépenses'], ['bank', 'dépenses'], ['mail', 'mails'], ['agenda', 'rendez-vous'], ['note', 'notes'], ['task', 'tâches'], ['profile', 'profil']];
+const PENDING = [['spending', 'dépenses'], ['tricount', 'dépenses'], ['bank', 'dépenses'], ['lots', 'dépenses'], ['mail', 'mails'], ['agenda', 'rendez-vous'], ['note', 'notes'], ['task', 'tâches'], ['profile', 'profil']];
 function bandHtml(d, td, now) {
   let html = '';
   const p = dv.pending;

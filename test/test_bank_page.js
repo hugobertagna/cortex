@@ -3,7 +3,7 @@
 // l'agenda, « C'est la même » ou « C'est une autre », la rentrée d'argent, « N déjà là », « Envoyer plusieurs » ; un libellé
 // piégé reste du texte ; sans banque, rien. Fausse banque, faux Mes Dépenses, tout est inventé ; sauté sans Playwright.
 // CORTEX_SHOTS : le dossier des captures.
-/* global document, innerWidth, window, goScreen -- dans page.evaluate, côté page */
+/* global document, innerWidth, window, goScreen, pendLots, spendLots -- dans page.evaluate, côté page */
 'use strict';
 const assert = require('assert');
 const fs = require('fs');
@@ -73,10 +73,11 @@ function world() {
     for (const m of w.mails) srv.vault.items.set(m.id, m);
     Object.assign(srv.spending.state, { mails: {}, manual: {}, refused: {} });
     Object.assign(app.db, { expenses: w.expenses, shops: w.shops, refs: {}, fail: null, seen: [] });
-    srv.bankBox.state = { v: 1, ready: false, marks: {}, links: {}, early: {}, cats: {} };
+    srv.bankBox.state = { v: 1, ready: false, marks: {}, links: {}, early: {}, cats: {}, apart: {} };
     srv.bankBox.events = () => w.events;
     srv.bankBox.linking = null;
-    srv.spendBatch.gapMs = 5;
+    Object.assign(srv.spendBatch, { gapMs: 5, delayMs: 0 }); // les dix secondes d'attente : test_spend_lots_page
+    srv.bankBox.linkWaitMs = 0;
     srv.spending.rescan();
     await srv.spending.list({ fresh: true });
     await srv.bankBox.list({ fresh: true });
@@ -119,21 +120,22 @@ function world() {
     await reset();
     const m = await open(phone, scheme);
     const low = phone ? '#pendLow' : '#spList';
-    // presque tout est déjà là : pas 180 cartes. Le PC a une ligne par opération (test_account_page) ; « Relier » y est replié
+    // presque tout est déjà là : pas 180 cartes. Le PC a une ligne par opération (test_account_page)
     if (phone) assert.match(await m.innerText(low), /180 opérations déjà là/);
-    else {
-      assert.match(await m.innerText(low), /180 dépenses pas encore reliées à ta banque/);
-      await m.click(`${low} .bk-loose summary`);
-    }
-    // « Relier à ma banque » : dit ce que ça change, un seul clic, rien avant
-    assert.match(await m.innerText(low), /180 dépenses ne sont pas encore reliées[\s\S]*Nom, montant, date et catégorie ne changent pas/);
+    // le lot « À relier à ta banque » : dit ce que ça change, un seul clic, rien avant
+    const lots = phone ? '#pendLots' : '#spLots';
+    await m.click(`${lots} [data-sl="link"]`);
+    assert.match(await m.innerText('.sl-in'), /Nom, montant, date et catégorie ne changent pas[\s\S]*180 lignes/);
     assert.deepStrictEqual(app.db.refs, {});
-    await m.locator(`${low} [data-bk-link]`).scrollIntoViewIfNeeded();
     await snap(m, '0-deja-la');
-    await m.click(`${low} [data-bk-link]`);
-    await m.waitForFunction((s) => /180 dépenses reliées\./.test(document.querySelector(s).innerText), low);
-    assert.strictEqual(await m.locator(`${low} [data-bk-link]`).count(), 0);
+    await m.click('[data-sl-go]');
+    await m.waitForFunction((s) => /180 dépenses reliées\./.test(document.querySelector(s).innerText), lots);
+    await m.click(`${lots} [data-sl-seen]`);
+    assert.strictEqual(await m.locator(`${lots} [data-sl="link"]`).count(), 0);
     assert.strictEqual(Object.keys(app.db.refs).length, 180);
+    // la suite regarde les cartes une par une : sans les lots, elles y sont toutes (comme quand ils ne se lisent pas)
+    await m.route('**/api/spending/lots', (r) => r.fulfill({ json: { ready: false, lots: [], hold: {}, pairs: [], typed: [], runs: [], count: {}, linking: null } }));
+    await m.evaluate((p) => (p ? pendLots() : spendLots()).load(), phone);
     const n = await m.innerText('#spPile [data-n]');
     assert.match(n, / sur 8$/, 'huit opérations ; les cinq mails n\'ont pas de carte à eux');
     // une seule ligne d'aide sur le téléphone : quoi faire, combien il en reste ; les onglets comptent sur le PC
@@ -279,13 +281,13 @@ function world() {
     // les achats qui attendent leur débit
     await m.click(`${low} .bk-wait summary`);
     assert.match(await m.innerText(low), /2 achats attendent leur débit[\s\S]*Mirvo[\s\S]*Orban/);
-    await m.locator(`${low} .bk-wait`).scrollIntoViewIfNeeded();
+    await m.evaluate((s) => document.querySelector(s + ' .bk-wait').scrollIntoView({ block: 'nearest' }), low);
     await snap(m, '9-en-attente');
     await m.locator(`${low} [data-bk-now]`).first().click();
     await m.waitForFunction((s) => /1 achat attend son débit/.test(document.querySelector(s).innerText), low);
 
     // « Envoyer plusieurs » : les opérations sûres sont cochées, le bouton dit le total
-    await m.click(phone ? '#pendMany' : '#spMany');
+    await m.locator(phone ? '#pendMany:visible, #pendLots [data-sl="add"]' : '#spMany:visible, #spLots [data-sl="add"]').first().click();
     await m.waitForSelector('.sb-row');
     await snap(m, '10-plusieurs');
     const row = (k) => m.locator(`.sb-row[data-r="b:${k}"]`);

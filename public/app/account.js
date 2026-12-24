@@ -112,7 +112,7 @@ function acList(rows, all, { othersHtml, folds, ignored }) {
   const more = (n) => (n ? `<button type="button" class="c-b sorts-more" data-sp-do="older">Plus anciennes (${n})</button>` : '');
   if (!d.shut && (q || f.mon || f.cat)) return `${total}${html || `<p class="sorts-none">${esc(A.nothing(show, q, f))}</p>`}${f.mon || f.cat ? '' : othersHtml}${more(d.oldRows)}`;
   if (d.shut) return `<div class="c-void">${icon('lock')}<b>Ta banque est verrouillée</b><p>Tape ton mot de passe Cortex pour revoir ton compte.</p><button type="button" class="c-b main" data-sp-do="accounts">Déverrouiller</button></div>${others.length ? acElse(others.length) : ''}`;
-  const top = show === 'all' ? window.CortexTricountAdd.dueHtml(triState.data?.due) + (others.length ? acElse(others.length) : '') + window.CortexBankCards.looseHtml(d, $('#spList')) : '';
+  const top = show === 'all' ? window.CortexTricountAdd.dueHtml(triState.data?.due) + (others.length ? acElse(others.length) : '') : '';
   return `${top}${html || `<p class="sorts-none">${esc(A.nothing(show, ''))}</p>`}${more(d.oldRows)}`;
 }
 const acElse = (n) => `<button type="button" class="ac-else" data-sp-tab-go="else"><span class="c-grow">${n > 1 ? `${n} autres dépenses` : 'Une autre dépense'} à regarder, ${n > 1 ? 'vues' : 'vue'} dans Tricount ou tes mails</span>${icon('right')}</button>`;
@@ -133,6 +133,7 @@ async function acSend(key) {
   while (pile.busy()) await new Promise((r) => setTimeout(r, 40));
   moneyState.look = null;
   let ok = false;
+  spendPick(key);
   try { ok = await pile.press(key); } catch (e) { toastError(e); }
   moneyState.sending.delete(key);
   if (!ok) acLook(key); // la raison est sur sa carte
@@ -142,7 +143,7 @@ async function acSend(key) {
 function acLook(key) {
   const waits = spendWaits().some((it) => it.key === key);
   moneyState.look = waits ? null : key;
-  if (waits) spendPile().go(key);
+  if (waits) spendGo(key);
   drawSeen();
   listStops($('#spList'), moneyState.look || spendState.at);
   acStops();

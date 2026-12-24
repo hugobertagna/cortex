@@ -2,7 +2,7 @@
 // change pas (lib/bank-box.js, lib/spend-sense.js), et la carte du PC et du téléphone (sayer de public/bank-card-view.js) :
 // ce qui est compris se voit, rien ne part sans « Ajouter », un choix fait à la main ne bouge plus, ce qui est tapé reste.
 // Personnes, phrases et montants inventés. Captures : CORTEX_SHOTS=<dossier>.
-/* global document, innerWidth, goScreen, pendLoad, spendReload -- dans page.evaluate, côté page */
+/* global document, innerWidth, goScreen, pendGo, pendLoad, spendReload -- dans page.evaluate, côté page */
 'use strict';
 process.env.TZ = 'Europe/Paris';
 const assert = require('assert');
@@ -89,7 +89,7 @@ const world = () => [
     bank.list = world();
     Object.assign(app.db, { expenses: [{ id: 'E9', desc: 'Pizza avec Zoé', note: '', amount: 12, category: 'Loisirs', date: ymd(6), myShare: null, sharedWith: '' }], shops: [], refs: {}, fail: null, seen: [] });
     Object.assign(srv.spending.state, { mails: {}, manual: {}, refused: {} });
-    box.state = { v: 1, ready: false, marks: {}, links: {}, early: {}, cats: {} };
+    box.state = { v: 1, ready: false, marks: {}, links: {}, early: {}, cats: {}, apart: {} };
     await srv.spending.list({ fresh: true });
     await box.list({ fresh: true });
   };
@@ -143,7 +143,7 @@ const world = () => [
     const snap = async (name) => { if (shots) { await m.waitForTimeout(200); await m.screenshot({ path: path.join(shots, `${who}-${name}.png`) }); } };
     const go = async (ref) => {
       if (!phone) { await m.click(`#spList [data-k="b:${ref}"]`); await m.waitForSelector(`.sp-card[data-sp="${ref}"]`); return; }
-      for (const way of ['[data-next]', '[data-prev]']) for (let i = 0; i < 12 && await card.getAttribute('data-sp') !== ref && await m.getAttribute(`#spPile ${way}`, 'aria-disabled') !== 'true'; i++) await m.click(`#spPile ${way}`);
+      await m.evaluate((k) => pendGo(k), 'b:' + ref); // comme depuis sa ligne : la pizza est dans un lot, sans carte dans la pile
       assert.strictEqual(await card.getAttribute('data-sp'), ref);
     };
     const val = (n) => card.locator(`[name=${n}]`).inputValue();
@@ -198,7 +198,7 @@ const world = () => [
     await kept('retour');
     bank.list.push(op('TEPAL', 5, ymd(0), { ref: 'neuve' }));
     await m.evaluate(() => (typeof pendLoad === 'function' ? pendLoad(true) : spendReload({ fresh: true })));
-    await m.waitForFunction(() => / sur 8$/.test(document.querySelector('#spPile [data-n]').textContent));
+    await m.waitForFunction(() => / sur 7$/.test(document.querySelector('#spPile [data-n]').textContent)); // la pizza est dans le lot « À relier »
     await kept('liste relue');
     // tapée puis « Ajouter » tout de suite, réponse lente : la phrase est lue avant l'envoi
     await go('oscar');
