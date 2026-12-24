@@ -66,6 +66,14 @@ const HOLD = "await take('le premier'); console.log('pris'); setInterval(() => {
   const alone = program('await keep(); await keep(); console.log(process.env.CORTEX_TEST_TURN);');
   assert.strictEqual(await alone.end, 0);
   assert.strictEqual(alone.out.trim(), 'held');
+  // even with someone waiting behind: the one that has finished ends by itself, else each would wait for the other
+  const done = program("await keep(); console.log('pris'); await new Promise((r) => setTimeout(r, 1500));");
+  await until(() => /pris/.test(done.out), 'tour pris');
+  const behind = program("await take('derrière'); console.log('enfin');");
+  await until(() => /derrière attend son tour/.test(behind.err), 'il attend');
+  try { await until(() => /enfin/.test(behind.out), 'le premier a fini mais garde son tour'); } finally { if (!behind.out) for (const p of [behind, done]) p.child.kill('SIGKILL'); }
+  assert.strictEqual(await done.end, 0);
+  await behind.end;
   assert.match(fs.readFileSync(path.join(repo, 'test', 'browser.js'), 'utf8'), /await require\('\.\/turn'\)\.keep\(\);/, 'Chromium passe par le tour');
   console.log('tour des essais lourds : OK');
 })().catch((e) => { console.error(e); process.exit(1); });
