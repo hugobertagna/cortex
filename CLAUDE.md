@@ -5,7 +5,7 @@ Second cerveau local en Markdown : appli Electron + serveur Node, interface sans
 ## Git (voir CONTRIBUTING.md)
 - Git flow sans barrière : `main` = versions publiées, `develop` = la suite, `feature/*`, `release/X.Y.Z`, `hotfix/*`.
 - Pars de `develop`. On fusionne soi-même ses PR (`gh pr merge --merge --delete-branch`), pas de relecture obligatoire. `.github/workflows/test.yml` lance `npm run check` et `npm test` sur Windows et Linux à chaque push (signal, ne bloque rien).
-- Commits en Conventional Commits (`feat(search): …`). Ajoute une ligne à `CHANGELOG.md`, section [Non publié].
+- Commits en Conventional Commits (`feat(search): …`). Ajoute ta ligne dans un fichier à toi, `changelog/<sujet>.md` (`- **Ce qui change.** …`), jamais dans `CHANGELOG.md` : `node scripts/changelog.js` les réunit à la release (`scripts/changelog.js`, testé par `test_changelog`).
 - Release : `release/X.Y.Z` depuis develop → `npm version X.Y.Z --no-git-tag-version` + changelog daté → PR vers main → tag `vX.Y.Z` sur main → main fusionnée dans develop. Le tag lance `.github/workflows/release.yml`, qui refuse un tag hors de `main` (`git merge-base --is-ancestor`), construit l'installeur sur Windows et publie la release. Actions des workflows épinglées par l'empreinte d'un commit (version en commentaire) ; protection des tags `v*` à régler sur GitHub (CONTRIBUTING, « Protéger les releases »).
 
 ## Vérifier
