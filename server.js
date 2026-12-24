@@ -21,6 +21,7 @@ const { Deducer, TRUSTED_SENDERS } = require('./lib/deduce');
 const { DocLearner } = require('./lib/learn-docs');
 const { ProfileSorter } = require('./lib/profile-sort'); // « Trier pour moi », and the duplicates among the proposals
 const { SpendBatch } = require('./lib/spend-batch'); // « Envoyer plusieurs »
+const { MoneyAnswer } = require('./lib/money-answer'); // « L'assistant peut lire mon argent »
 const { AutoSort } = require('./lib/auto-sort'); // « Trier tout seul ce qui est sûr »
 const { checkProfile } = require('./lib/profile-check'); // « Vérifier mon profil »: corrections proposed, one by one
 const { Expenses } = require('./lib/expenses'); // « Mes dépenses récurrentes »: the bills found in the mails
@@ -338,6 +339,10 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   const groups = new Groups({ dir: dataDir(VAULT_DIR), tricount, tricountCards, spending, client: mesDepenses, bank, bankBox });
   bankBox.hintFor = (op) => groups.hintFor(op); // the card of an operation: its group, and the part to count
   bankBox.joinGroup = async (id, op) => { if (await groups.accept(id, op)) broadcast({ type: 'groups' }); };
+  // what the assistant may read of all this, when the user switched it on: a question, an answer (lib/money-answer.js)
+  const moneyAnswer = new MoneyAnswer({ money, bankBox, groups, settings: () => accounts.settings(), setSetting: (k, v) => accounts._setSetting(k, v), onRead: (chat) => aiClaude.hideSession(chat) });
+  vault.assistantMoney = (chat, a) => moneyAnswer.read(chat, a);
+  aiClaude.sweepSessions(); // a stop of Cortex in the middle of such an answer
   // the subscriptions found in the debits, watched (lib/subscriptions.js); only reads the bank and Mes Dépenses
   const subscriptions = new Subscriptions({ dir: dataDir(VAULT_DIR), vault, bankBox, spending, client: mesDepenses, expenses });
   // several checked expenses, sent one by one after one click; goes on when the page is closed, never resumed by itself
@@ -383,9 +388,11 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     add(t, chat) {
       if (chat && interviews.has(chat)) throw new Error("Pas de tâche pendant l'entretien.");
       if (!tasksBrake()) throw new Error("Beaucoup de tâches ajoutées en une heure : l'utilisateur ajoutera les suivantes lui-même.");
+      if (chat) moneyAnswer.guard(chat, t);
       // in a conversation, only what the user's message asks for is written; else a card (a tool without a
       // conversation, an MCP client of the user, writes as before)
-      const { why, due, other } = chat ? direct.taskGate(chat, { type: 'task', text: String(t.text || ''), due: t.due || null }) : {};
+      const doubt = chat ? moneyAnswer.doubt(chat, t) : null;
+      const { why, due, other } = !chat ? {} : doubt ? { why: doubt } : direct.taskGate(chat, { type: 'task', text: String(t.text || ''), due: t.due || null });
       if (why) {
         actions.propose(chat, actionsLib.cleanAction({ type: 'task', ...t }));
         broadcast({ type: 'actions', chatId: chat, actions: actions.list(chat), ...direct.view(chat) });
@@ -782,7 +789,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     get PORT() { return PORT; },
     VAULT_DIR, REMOTE_ON, vault, previews, clients, broadcast, semantic, giveWay, profile,
     profileChanged, sorter, autoSort, accounts, mailActions, deducer, deduceChanged, runDeduce, learner, learnChanged, interviews, chats, remShown, sensor,
-    checkProfile: () => checkProfile(profile, (o) => aiClaude.complete(o)), expenses, spending, money, spendBatch, mesDepenses, tricount, tricountCards, tricountWrite, tricountAuto, autoTick, bank, bankBox, bankDoor, groups, subscriptions,
+    checkProfile: () => checkProfile(profile, (o) => aiClaude.complete(o)), expenses, spending, money, spendBatch, mesDepenses, tricount, tricountCards, tricountWrite, tricountAuto, autoTick, bank, bankBox, bankDoor, groups, subscriptions, moneyAnswer,
     chatGen, chatRuns, actions, direct, eventBusy, eventUndo, once, actionsLog, remoteAuth, masterKey, onedrive, odMount, backup, push, relay, invite, odFile, odRead, listMounts, addMount, freshAgenda,
     removeMount, machineName, send, readBody, serveVaultFile, allowedFile, resolveFile, localDate,
     today, fillTemplate, dailyBody, noteSummary, ooStatus, cloudOnly, fileCloudOnly, CLOUD_FILE, ASSET_EXT, ocrQueue, selfUpdate,
@@ -1027,7 +1034,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
         log(`Cortex prêt → ${url} | Vault: ${VAULT_DIR} | Notes: ${vault.notes.size}`);
         log(`Pour ouvrir Cortex dans un navigateur de ce PC (adresse à usage unique) → ${bootUrl()}`);
         resolve({
-          server, url, port: PORT, vault, accounts, actions, profile, sorter, spending, money, spendBatch, tricountCards, tricountWrite, tricountAuto, bankBox, groups, subscriptions,
+          server, url, port: PORT, vault, accounts, actions, profile, sorter, spending, money, spendBatch, tricountCards, tricountWrite, tricountAuto, bankBox, groups, subscriptions, moneyAnswer,
           token: LOCAL_TOKEN, // the application sets it as its cookie (electron/main.js); the tests send it
           bootUrl, // the address that sets it once in a browser (npm run serve, --open)
           direct, // what the assistant does at once (lib/direct-run.js), for the tests

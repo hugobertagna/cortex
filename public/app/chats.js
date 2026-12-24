@@ -17,7 +17,7 @@ const chatWhen = (t) => {
 };
 function turnHtml(t) {
   const failed = t.error ? `<div class="c-say bad ai-error">${icon('warn')}<div class="c-grow">${esc(t.error)}</div></div>` : t.stopped ? AI_STOPPED : '';
-  return `<div class="ai-msg user">${esc(t.q)}</div><div class="ai-msg bot"><div class="ai-steps">${stepsHtml(t.steps || [])}</div><div class="ai-body markdown ans-box" data-answer="1"></div>`
+  return `<div class="ai-msg user">${esc(t.q)}</div><div class="ai-msg bot"${t.wrote ? ' data-wrote="1"' : ''}><div class="ai-steps">${stepsHtml(t.steps || [])}</div><div class="ai-body markdown ans-box" data-answer="1"></div>`
     + `<div class="ai-sources">${(t.sources || []).map(sourceChip).join('')}</div>${failed}</div>`;
 }
 function renderChatTurns(c) {

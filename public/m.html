@@ -215,6 +215,7 @@
     </div>
     <div class="band"><button type="button" class="opt" id="bankBtn" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.500 12 4.500l8 5zM6.500 10v7M10.200 10v7M13.800 10v7M17.500 10v7M4 19.500h16"/></svg><span class="grow"><b>Banque</b><small id="bankLine"></small></span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6.5 15 12l-5.5 5.5"/></svg></button></div>
     <div class="band" id="moreAuto"></div>
+    <div class="band" id="moreMoney"></div>
     <p class="dnote">Les comptes et les dossiers se règlent sur le PC.</p>
   </div>
 </section>
@@ -294,6 +295,7 @@
     <div id="vbot" class="vbot" aria-live="polite"></div>
     <div id="vsay" class="vsay" hidden></div>
     <div id="vcards" class="vcards" hidden><span id="vcardsText"></span><button type="button" id="vcardsGo">Voir</button></div>
+    <div id="vmoney" class="vcards" hidden><span id="vmoneyWhy"></span><button type="button" id="vmoneyGo">Allumer et répondre</button></div>
   </div>
   <div class="vfoot"><button type="button" id="vhands" aria-pressed="true">Mains libres : oui</button><button type="button" id="vtype">Écrire</button></div>
 </section>
@@ -329,6 +331,7 @@
 <script src="/pending-view.js"></script>
 <script src="/direct.js"></script>
 <script src="/auto-sort.js"></script>
+<script src="/assistant-money.js"></script>
 <script src="/spend-parse.js"></script>
 <script src="/spend-batch.js"></script>
 <script src="/profile-many.js"></script>

@@ -50,6 +50,7 @@ const talk = window.CortexTalk.voiceTalk({
   offer: (html) => { $('#vsay').innerHTML = html; $('#vsay').hidden = !html; },
   level: (n) => { $('#vorb').style.setProperty('--lvl', n.toFixed(2)); },
   waiting: (n) => { $('#vcardsText').textContent = n > 1 ? `${n} cartes attendent ta validation.` : 'Une carte attend ta validation.'; $('#vcards').hidden = !n; },
+  money: (on) => { $('#vmoney').hidden = !on; },
   cards: () => state.actions.filter((a) => !a.autoAt).length, // un mail qui part seul n'attend pas ton doigt
   hands: () => hands,
   busy: () => state.busy,
@@ -85,6 +86,8 @@ $('#vbot').addEventListener('click', (e) => { if (e.target.closest('a.wl')) { cl
 $('#vhands').addEventListener('click', () => vHands(!hands));
 $('#vtype').addEventListener('click', () => { closeVoice(); goScreen('chat'); q.focus(); });
 $('#vcardsGo').addEventListener('click', closeVoice);
+$('#vmoneyWhy').textContent = window.CortexAssistantMoney.WHY;
+$('#vmoneyGo').addEventListener('click', talk.accept);
 $('#talk').addEventListener('click', openVoice);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') talk.show(); else talk.hide(); });
 window.addEventListener('pagehide', talk.hide);

@@ -36,6 +36,11 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 - **Groupes : un achat a son nom.** Après « Choisir sur mon compte », Cortex demande « C'est quoi ? » et le prix en tout si tu n'as pas tout payé. Le nom et le prix se corrigent ensuite en touchant l'achat, sans passer par « Modifier ».
 - **Groupes : moins de questions.** Un virement dont le motif parle d'autre chose n'est plus demandé, sauf si son montant va avec le groupe.
 - **Groupes : après « M'a remboursé »**, une dépense que cette personne paie ensuite pour toi se voit bien dans « Tu dois ».
+- **L'assistant répond à tes questions d'argent**, sur PC et téléphone : « combien j'ai dépensé en restos ? », « il me reste combien ce mois-ci ? », « quand j'ai payé le train ? », « qui me doit de l'argent ? ». Cortex fait le calcul, comme dans l'écran Argent, et un lien sous la réponse ouvre cet écran au bon endroit. C'est **éteint au départ** : à ta première question d'argent, « Allumer et répondre » l'allume et répond, d'un seul toucher, à la voix aussi. Tu l'éteins dans Réglages, « Assistant ». Ses réponses passent par le compte Claude branché à Cortex : son propriétaire peut les voir.
+  - Il ne change rien. Il ne reçoit que des totaux et quelques lignes, jamais tout le compte, ni un IBAN, une référence, un motif de virement ou un nom de famille. Le solde n'est pas lu.
+  - Ces réponses ne sont pas gardées sur le disque : après un redémarrage de Cortex, il faut reposer la question.
+  - Pendant ces questions le web est fermé, sauf si tu demandes toi-même de chercher sur le web.
+- L'assistant n'ouvre plus jamais le site d'une banque, même ajouté à ses sites de confiance.
 - **« On t'a déjà remboursé ? » accepte une rentrée notée en « Remboursements reçus ».** Elle ne compte pas dans ton budget : ta part est donc juste. Notée en « Revenus », elle reste refusée, et Cortex dit quoi faire. Le même argent ne réduit toujours qu'une dépense.
 - **Groupes : un virement entre tes comptes n'est plus pris pour un achat.** Rangé en « Virements internes », il ne bloque plus « Ajouter ma part », et il n'est compté ni comme dépense ni comme remboursement. Si tu avais répondu « Oui » par erreur, l'achat redevient à ajouter.
 - **Argent : « La proposer de nouveau »** ouvre toujours la carte de l'opération. Parfois, elle n'apparaissait pas.

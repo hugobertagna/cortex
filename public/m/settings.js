@@ -30,6 +30,7 @@ function moreShow() {
   drawTheme();
   $('#speak').checked = state.speak;
   autoSortShow($('#moreAuto'), { report: false });
+  if ($('#moreMoney').firstChild) window.CortexAssistantMoney.load(); else window.CortexAssistantMoney.mount($('#moreMoney'), autoSortHost);
   for (const s of ['#lockBtn', '#hubSwitch']) unsure($(s));
   getJson('/api/health').then((r) => line('#healthLine', window.CortexHealth.summary(r.items), r.items.some((i) => i.level === 'bad'))).catch(() => {});
   getJson('/api/sources').then((r) => {
