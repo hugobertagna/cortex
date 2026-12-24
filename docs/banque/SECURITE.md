@@ -42,13 +42,36 @@ nouveau (à la banque ou dans Mes Dépenses), jamais seulement parce que le temp
 
 - Cette question n'écrit **rien** dans Mes Dépenses. Un ajout ou un lien ne part qu'à ton clic.
 - Mes Dépenses et son hébergeur voient donc passer aussi les opérations que tu n'y ajoutes jamais, noms des virements compris.
-- Mes Dépenses pas branchée : rien ne sort. Rien ne va à Claude, ni à aucun autre service.
+- Mes Dépenses pas branchée : rien n'y part.
+
+**Tricount** : « Ajouter au Tricount » depuis une opération envoie à Tricount le nom, le montant, la date et le partage que
+tu lis dans le résumé, à ton clic seulement, une ligne à la fois. Les membres de ce tricount les voient. Ni la référence de la
+banque ni son libellé d'origine ne partent d'eux-mêmes ; un nom que tu laisses tel quel vient de ce libellé.
+
+Rien ne va à Claude, ni à aucun autre service.
+
+## Ce que Cortex garde sur son disque
+
+Le coffre reste dans `cortex-banque`. À côté, Cortex garde tes réponses dans ses données locales (lisibles par son seul utilisateur) :
+
+| Fichier | Ce qu'il dit de la banque | Chiffré |
+|---|---|---|
+| `bank-cards.json` | des références et tes choix ; ta part, le temps qu'un envoi soit confirmé | en entier |
+| `groups.json` | des références, et ce que tu as tapé (noms, montants des groupes) | en entier |
+| `tricount-writes.json` | la référence, et la ligne envoyée à Tricount | en entier |
+| `subscriptions.json` | tes réponses sur les abonnements, par empreintes : ni nom, ni montant | en entier |
+| `spend-batch.json` (« Envoyer plusieurs ») | des références seulement | non |
+| `tricount.json`, `tricount-cards.json` | rien de la banque, mais les lignes lues dans tes Tricounts, donc aussi celles ajoutées depuis une opération : nom, montant, date | non, sauf le lien et les jetons |
+
+« En entier » veut dire avec la clé des secrets de Cortex, pas celle du coffre. **Avec « Rester déverrouillé », cette clé est
+écrite sur le même disque** : une copie du disque ouvre alors ces fichiers. Elle n'ouvre toujours ni le coffre, ni la clé, ni l'accord.
+Ces fichiers sont dans les sauvegardes de Cortex, elles-mêmes chiffrées.
 
 ## Les menaces, et la réponse
 
 | Attaque | Réponse | Ce qui reste |
 |---|---|---|
-| Un mail ou un document piégé trompe l'assistant | toutes les routes `/api/bank` sont refusées à l'assistant ; aucun de ses outils ne connaît la banque | rien de connu par ce chemin |
+| Un mail ou un document piégé trompe l'assistant | toutes les routes de la banque, de ses cartes, de Mes Dépenses, de Tricount, des groupes, des abonnements et du point argent de la semaine sont refusées à l'assistant ; aucun de ses outils ne les connaît ; il ne lit pas les données locales de Cortex ; le Chrome du serveur ne s'ouvre pas sur Cortex | **une dépense déjà ajoutée** se lit sur le site de Mes Dépenses ou de Tricount si tu t'y connectes dans le Chrome du serveur, que l'assistant conduit. N'y ouvre pas ces comptes |
 | Cortex lui-même est piraté | il ne peut lire ni le dossier ni la mémoire du service (autre utilisateur, dossier 0700) : pas de clé, pas d'accord | **il peut demander les opérations**, faire retirer l'accord, encombrer la socket, et **voir le mot de passe Cortex quand tu le tapes**. Changer d'application Enable Banking demande ce mot de passe : sans l'avoir vu, il ne peut pas faire relier ta banque à la sienne ; après l'avoir vu, si |
 | Cortex piraté essaie de devenir root par la mise à jour automatique | `banque.sh` met `update.sh`, les services et le code de la banque à l'abri dans des dossiers de root, pris directement sur GitHub | voir « La mise à jour » |
 | Copie du disque de la VM (sauvegarde, hébergeur, disque jeté) | coffre en AES-256-GCM ; sa clé est elle-même chiffrée par ton mot de passe (scrypt, N = 2^17) et n'est jamais écrite en clair. « Rester déverrouillé » de Cortex n'y change rien | **on peut essayer des mots de passe hors ligne** : sa longueur fait la sécurité. Le hachage de connexion de Cortex (`remote.json`), sur le même disque, est plus rapide à essayer |
