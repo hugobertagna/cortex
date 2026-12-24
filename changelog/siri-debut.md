@@ -1,0 +1,2 @@
+- **Siri : tes longues réponses arrivent, même si le raccourci est mal réglé.** Si `next` contient « Texte » au lieu de la variable Suite, Cortex donne quand même la réponse, te dit une fois quoi changer, et s'arrête après deux silences au lieu de répéter « Je t'écoute ». L'aide dit aussi comment l'entendre en mode silencieux.
+- **Siri : « un rendez-vous chez le dentiste mardi à 10 h » suffit.** La dictée de Siri perd parfois « ajoute » : un rendez-vous avec son nom, un jour et une heure sûrs est ajouté tout de suite, et « annule » l'enlève. Au moindre doute, Cortex demande.

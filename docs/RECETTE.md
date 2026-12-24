@@ -151,6 +151,8 @@ Ajoute ici, à chaque release, les vérifications à la main des nouveautés (ch
   - monter le raccourci avec la page de l'iPhone (⋯, « Dis Siri, Cortex ») : noter chaque nom d'action qui n'est pas celui écrit, et si une voix de Siri est proposée dans « Énoncer le texte » ;
   - à la main, déverrouillé : une question courte, puis une autre qui la suit, puis « merci » ;
   - « Dis Siri, Cortex », déverrouillé puis **verrouillé** : est-ce qu'il écoute, est-ce que la réponse est **dite** et non montrée ? Le début ou la fin de la phrase manque-t-il ?
+  - iPhone en mode silencieux, « Réponses de Siri » sur « Privilégier les réponses énoncées » : la voix s'entend ;
+  - « ajoute un rendez-vous chez le dentiste mardi à 10 h », dit d'une traite : ajouté sans carte, même si « ajoute » se perd ; « annule » l'enlève ;
   - une question longue (« résume mes mails de la semaine ») : « Je cherche », puis la réponse, sans rien redire ;
   - une réponse longue : une ou deux phrases dites, puis « La suite est dans Cortex. » ; « la suite » en dit plus ; Cortex pose une question, répondre « non » : la conversation continue ;
   - avec des écouteurs, puis en **CarPlay**, à l'arrêt : écoute et voix ;
