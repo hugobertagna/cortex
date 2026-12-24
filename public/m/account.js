@@ -11,7 +11,7 @@ const MONEY = {
   groups: { el: '#acGroups', has: () => typeof mGroups === 'function', draw: (el, o) => mGroups(el, o) },
 };
 // done : « b:ref » → { state, category, at }, fait ici et pas encore redit par le serveur ; month : GET /api/money/month
-const ac = { tab: 'account', show: 'all', q: '', done: new Map(), sending: new Set(), stay: new Set(), chain: Promise.resolve(), month: null, look: null }; // stay : ajoutées depuis ce filtre, encore à leur place
+const ac = { tab: 'account', show: 'all', q: '', done: new Map(), sending: new Set(), stay: new Set(), chain: Promise.resolve(), month: null, look: null, inst: null }; // stay : ajoutées depuis ce filtre, encore à leur place ; inst : la lecture du compte est-elle installée sur le serveur (null : pas encore su, 'ask', 'mute')
 const acTwice = Acc.twice();
 const acShown = () => state.view === 'account' && !covered();
 const acBank = () => (pend.data.bank?.connected ? pend.data.bank : null);
@@ -29,7 +29,7 @@ const acTools = Acc.tools({
 
 registerScreen('account', {
   el: account, title: 'Argent', search: () => { acTab('account'); $('#acFindBox').hidden = $('#acFilters').hidden = false; $('#acFind').focus(); },
-  open: ({ tab = null, from, ...opts } = {}) => { acTab(tab || ac.tab, opts); pendLoad(); }, // eslint-disable-line no-unused-vars -- from : l'écran quitté, pas une option de l'onglet
+  open: ({ tab = null, from, ...opts } = {}) => { ac.inst = null; acTab(tab || ac.tab, opts); pendLoad(); }, // eslint-disable-line no-unused-vars -- from : l'écran quitté, pas une option de l'onglet
   again: () => { ac.show = 'all'; acFindClose(); acTab('account'); account.scrollTop = 0; },
 });
 
@@ -77,13 +77,22 @@ function acHeadHtml(rows) {
 }
 
 // ---------- la liste ----------
+/** Ce que dit public/m/bank.js de la banque, demandé dès que « Mon compte » n'a pas de compte à montrer */
+function acBankIs(st) { const inst = st ? Boolean(st.installed) : 'mute'; if (inst !== ac.inst) { ac.inst = inst; acDraw(); } }
+function acNoBank(mails) {
+  const link = mails?.account?.connected ? 'Relie ta banque pour voir tes opérations ici, jour par jour.' : 'Branche d\'abord Mes Dépenses sur ton ordinateur, dans Réglages.';
+  const [text, btn] = ac.inst === true ? [link, '<button type="button" class="c-b main" data-ac-bank>Relier ma banque</button>']
+    : ac.inst === false ? ['La lecture du compte n\'est pas installée sur ton serveur. Ce qui est vu dans Tricount et tes mails reste ici.', '']
+      : ac.inst === 'mute' ? ['Cortex n\'a pas répondu.', '<button type="button" class="c-b" data-pend-retry>Réessayer</button>'] : ['', ''];
+  return `<div class="c-void">${CortexIcons.icon('coin')}<b>Ton compte n'est pas relié</b>${text && `<p>${text}</p>`}${btn}</div>`;
+}
 const acOthers = () => acCards().filter((it) => it.key[0] !== 'b' && !pendHeld(it.key));
 function acListHtml(rows) {
   const { bank, mails } = pend.data;
   if (!pend.ready) return '<div class="c-void"><span class="c-spin"></span><p>Lecture de ton compte…</p></div>';
   const others = acOthers();
   const elseLine = others.length ? `<button type="button" class="ac-else" data-ac-else><span class="c-grow">${others.length > 1 ? `${others.length} autres, vues` : 'Une autre, vue'} dans Tricount ou tes mails</span>${CortexIcons.icon('right')}</button>` : '';
-  if (!acBank()) return `${elseLine}<div class="c-void">${CortexIcons.icon('coin')}<b>Ton compte n'est pas relié</b><p>${mails?.account?.connected ? 'Relie ta banque pour voir tes opérations ici, jour par jour.' : 'Branche d\'abord Mes Dépenses sur ton ordinateur, dans Réglages.'}</p>${$('#bankBtn').hidden ? '' : '<button type="button" class="c-b main" data-ac-bank>Relier ma banque</button>'}</div>`;
+  if (!acBank()) return elseLine + acNoBank(mails);
   if (bank.shut) return `<div class="c-void">${CortexIcons.icon('lock')}<b>Ta banque est verrouillée</b><p>Tape ton mot de passe Cortex pour revoir ton compte.</p><button type="button" class="c-b main" data-ac-bank>Déverrouiller</button></div>${elseLine}`;
   const { f } = acTools;
   const { html, total } = Acc.listHtml(rows, bank, { show: ac.show, q: ac.q, ...f, sending: ac.sending, stay: ac.stay });
@@ -110,6 +119,7 @@ function acPut(el, html) {
 function acDraw() {
   if (!acShown() || ac.tab !== 'account') return;
   if (pend.ready && pendBox.hidden) { pendPiles().spend.set(acSrc(), { rows: acRows(), help: false }); if (acSrc().mails) pendBatch().set(acSrc()); }
+  if (pend.ready && !acBank() && ac.inst === null) { ac.inst = 'ask'; bankLine(); }
   const rows = acRows();
   if (ac.show !== ac.stay.show) { ac.stay = new Set(); ac.stay.show = ac.show; }
   if (ac.show === 'add' && !Acc.counts(rows).add && !ac.sending.size && !ac.stay.size) ac.show = 'all';
@@ -215,7 +225,7 @@ $('#acMine').addEventListener('click', (e) => {
   if (add && acTwice(e, add.dataset.acAdd)) return;
   if (add) { if (add.hasAttribute('data-ac-open')) acOpen(add.dataset.acAdd); else acAdd(add.dataset.acAdd); } else if (row) acOpen(row.dataset.k);
   else if (show) { ac.show = show.dataset.acShow; acDraw(); } else if (on('[data-ac-bank]')) bankOpen(); else if (on('[data-ac-many]')) batchOpen();
-  else if (on('[data-ac-older]')) { on('[data-ac-older]').disabled = true; pend.all = true; pendLoad(); } else if (on('[data-pend-retry]')) pendLoad(true);
+  else if (on('[data-ac-older]')) { on('[data-ac-older]').disabled = true; pend.all = true; pendLoad(); } else if (on('[data-pend-retry]')) { if (ac.inst === 'mute') ac.inst = null; pendLoad(true); }
   else if (on('[data-ac-else]')) pendFrom(acOthers()[0]?.key, true);
 });
 /** Une dépense écrite ailleurs : le mois, et l'onglet à l'écran (pendChanged, public/m/spend.js) */

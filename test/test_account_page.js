@@ -111,7 +111,7 @@ const hint = (o) => (o.ref === 'lina' ? { id: 'g1', name: 'Gîte du printemps', 
     return m;
   }
 
-  async function openPhone(scheme) {
+  async function openPhone(scheme, ready = '#acList [data-k]') {
     const ctx = await browser.newContext({ ...pw.devices['iPhone 13'], deviceScaleFactor: 2, colorScheme: scheme, reducedMotion: 'reduce' });
     await env.browserTrust(ctx, srv);
     for (const f of ['money-view.js', 'm/money.js']) await ctx.route('**/' + f, (r) => r.fulfill({ contentType: 'text/javascript', body: '' }));
@@ -127,7 +127,7 @@ const hint = (o) => (o.ref === 'lina' ? { id: 'g1', name: 'Gîte du printemps', 
     m.who = `telephone-${scheme === 'light' ? 'clair' : 'sombre'}`;
     await m.goto(at + '/m.html', { waitUntil: 'load' });
     await m.click('#moneyTab');
-    await m.waitForSelector('#acList [data-k]');
+    await m.waitForSelector(ready);
     return m;
   }
   const row = (m, ref) => m.locator(`#spList [data-k="b:${ref}"]`);
@@ -436,6 +436,29 @@ const hint = (o) => (o.ref === 'lina' ? { id: 'g1', name: 'Gîte du printemps', 
     m.who += '-verrouillee';
     await m.getByText('Ta banque est verrouillée').waitFor();
     assert.strictEqual(await m.locator('#spList [data-k^="b:"]').count(), 0);
+    await snap(m, '1-tout');
+    await m.context().close();
+
+    // ---------- l'iPhone sans banque reliée : le bouton est là dès l'ouverture, sans passer par « ⋯ » ----------
+    await reset();
+    bank.fail = null; bank.state = 'unlinked';
+    srv.bankBox._forget?.();
+    m = await openPhone('dark', '#acList .c-void');
+    m.who += '-sans-banque';
+    await m.locator('#acList [data-ac-bank]').waitFor();
+    assert.match(await m.innerText('#acList'), /Ton compte n'est pas relié\s+Relie ta banque pour voir tes opérations ici, jour par jour\.\s+Relier ma banque/);
+    await snap(m, '1-tout');
+    await m.tap('#acList [data-ac-bank]');
+    await until(m, () => !document.querySelector('#bankBox').hidden);
+    await m.context().close();
+    // pas installée sur le serveur : rien de demandé qu'il ne puisse faire
+    bank.state = 'absent';
+    srv.bankBox._forget?.();
+    m = await openPhone('light', '#acList .c-void');
+    m.who += '-pas-installee';
+    await until(m, () => /pas installée/.test(document.querySelector('#acList').textContent));
+    assert.doesNotMatch(await m.innerText('#acList'), /Relie/);
+    assert.strictEqual(await m.locator('#acList [data-ac-bank]').count(), 0);
     await snap(m, '1-tout');
     await m.context().close();
 
