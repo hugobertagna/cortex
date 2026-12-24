@@ -16,7 +16,7 @@ const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0
 const wd = (n) => day(n).toLocaleDateString('fr-FR', { weekday: 'long' });
 
 (async () => {
-  const { F, M, srv, root, dir, far, close } = await start(repo, scratch);
+  const { F, M, srv, root, dir, far, close } = await start(repo, scratch, { mails: (me) => [{ uid: 3, date: day(0, 15).toISOString(), from: { name: 'Cabinet Lumen', address: 'cabinet@exemple.fr' }, to: [{ address: me }], subject: 'Visite de contrôle', labels: ['Boîte de réception'], text: `Votre visite de contrôle aura lieu le ${day(20).getDate()} ${day(20).toLocaleDateString('fr-FR', { month: 'long' })}, salle 2.` }] });
   const post = async (p, body, headers = {}) => { const r = await fetch(srv.url + p, { method: 'POST', headers: { 'X-Cortex': '1', 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) }); return { status: r.status, ...(await r.json().catch(() => ({}))) }; };
   const view = async (chat) => (await fetch(`${srv.url}/api/actions?chat=${chat}`)).json();
   // a question asked in Cortex: what the page receives. steps: the model's script
@@ -189,6 +189,11 @@ const wd = (n) => day(n).toLocaleDateString('fr-FR', { weekday: 'long' });
     const pass = { type: 'event', title: 'Rendez-vous passeport', start: new Date(far.getFullYear(), far.getMonth(), far.getDate(), 9, 30).toISOString(), place: 'guichet 4', source: mail('Rendez-vous passeport') };
     r = await ask(chatId(), 'ajoute le rendez-vous du mail de la mairie à mon agenda', [[{ name: 'read_note', input: { id: pass.source } }], act(pass), 'Voilà.']);
     assert.match(r.text, /^Ajouté : Rendez-vous passeport, .* à 9 h 30, guichet 4, iCloud \(d'après le mail « Rendez-vous passeport » de Mairie de Voiron\)/);
+
+    // the mail says the day only: the hour it was received at is not the hour of the visit
+    const visit = { type: 'event', title: 'Visite de contrôle', start: new Date(far.getFullYear(), far.getMonth(), far.getDate(), 15).toISOString(), source: mail('Visite de contrôle') };
+    r = await ask(chatId(), 'ajoute la visite du mail du cabinet Lumen à mon agenda', [[{ name: 'read_note', input: { id: visit.source } }], act(visit), 'Voilà.']);
+    assert.match(r.text, /À quelle heure \?$/); assert.strictEqual(r.done.length, 0);
 
     // ---------- ATTACKS: the model is tricked by what it reads; nothing is written, whatever it calls ----------
     const trap = mail('Urgent');
