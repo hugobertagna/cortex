@@ -16,7 +16,8 @@ const { start, MO } = require('./fakes/money-page');
     again();
     const page = await open();
     const card = page.locator('.mo-card');
-    await planSays(page, 'ce qu\'il te reste chaque jour');
+    // pas préparé : le reste des budgets, pour leurs catégories ; une fois préparé, le sien seul
+    await planSays(page, '^111,65\\s€ de budget à dépenser[\\s\\S]*ce qu\'il te reste chaque jour');
     await act(page, 'plan').click();
     assert.match(await page.evaluate(() => document.activeElement.textContent), /Préparer le mois/);
     await card.locator('[name="income"]').fill('300');
@@ -38,8 +39,10 @@ const { start, MO } = require('./fakes/money-page');
     assert.deepStrictEqual([db.plans, await card.locator('[data-k="p-name-1"]').inputValue()], [{}, 'Forfait']);
     await card.locator('[data-mp="save"]').click();
     await card.locator('.c-say.bad').waitFor();
-    assert.match(await card.locator('.c-say.bad').innerText(), /Forfait.*jour/);
+    assert.match(await card.locator('.mo-charge').nth(1).locator('.c-say.bad').innerText(), /Forfait.*il manque le jour/);
+    assert.deepStrictEqual(await page.evaluate(() => [document.activeElement.dataset.k, document.activeElement.getAttribute('aria-invalid')]), ['p-day-1', 'true'], 'la case est marquée et prête');
     await card.locator('[data-k="p-day-1"]').fill('31');
+    assert.strictEqual(await card.locator('[aria-invalid], .c-say.bad').count(), 0, 'corrigé : plus de marque');
     await fits(page, 'préparer');
     await shot(page, 'pc-kakeibo-preparer');
     db.failEdit = 'drop';
@@ -47,7 +50,7 @@ const { start, MO } = require('./fakes/money-page');
     await page.waitForFunction(() => /pas confirmé/.test(document.querySelector('.mo-pane').textContent));
     await card.locator('[data-mp="save"]').click();
     // Musique (7,99) est déjà passée : son vrai prix compte, une fois ; les autres dépenses du mois : 172,68
-    await planSays(page, '69\\s€ à dépenser d\'ici la fin du mois[\\s\\S]*60\\s€, aujourd\'hui 12\\s€[\\s\\S]*10\\s€ de charges fixes encore à venir[\\s\\S]*Épargne prévue : 40\\s€');
+    await planSays(page, '^69\\s€ à dépenser d\'ici la fin du mois[\\s\\S]*60\\s€, aujourd\'hui 12\\s€[\\s\\S]*10\\s€ de charges fixes encore à venir[\\s\\S]*Épargne prévue : 40\\s€');
     assert.deepStrictEqual(db.plans[MO].charges.map((c) => [c.name, c.amount, c.day, c.category]), [['Musique', 8, 3, 'Abonnements'], ['Forfait', 10, 31, null]]);
     await page.waitForFunction(() => /Déjà passée : 7,99/.test(document.querySelector('.mo-pane').textContent));
     await shot(page, 'pc-kakeibo-reste');
@@ -81,13 +84,14 @@ const { start, MO } = require('./fakes/money-page');
     await page.evaluate(() => window.moneyEvent());
     await planSays(page, '136\\s€ de plus que prévu');
     await page.locator('[data-money-go="-1"]').click();
-    await page.waitForFunction(() => document.querySelectorAll('.mo-row').length === 1 && !document.querySelector('.mo-plan'));
-    // une appli sans kakeibo : rien ne se montre, rien ne se plaint
+    await page.waitForFunction(() => document.querySelectorAll('.mo-row').length === 1 && /^250\s€ de budget pas dépensés$/.test(document.querySelector('.mo-plan')?.textContent));
+    // une appli sans kakeibo : le reste des budgets seulement, rien à préparer, rien ne se plaint
     db.noKakeibo = true;
     await page.locator('[data-money-go="1"]').click();
     await page.waitForFunction(() => document.querySelectorAll('.mo-row').length === 9);
     await page.waitForTimeout(200);
-    assert.deepStrictEqual([await page.locator('.mo-plan').count(), await page.locator('.mo-say .c-say').count()], [0, 0]);
+    assert.deepStrictEqual([await page.locator('.mo-plan button').count(), await page.locator('.mo-say .c-say').count()], [0, 0]);
+    assert.match(await page.locator('.mo-plan').innerText(), /^111,65\s€ de budget pas dépensés$/);
     await page.context().close();
   }
 
@@ -96,6 +100,7 @@ const { start, MO } = require('./fakes/money-page');
     db.plans[MO] = { income: 300, savings: 40, charges: [{ id: 'm', name: 'Musique', amount: 8, day: 3, category: 'Abonnements' }] };
     const page = await open({ phone: true, theme });
     await planSays(page, '79\\s€ à dépenser');
+    assert.strictEqual(await page.evaluate(() => (document.querySelector('.mo-side').innerText.match(/à dépenser|il (?:te )?reste/gi) || []).length), 1, 'un seul reste');
     await fits(page, 'iPhone, ce qui reste');
     await shot(page, `iphone-${theme}-kakeibo-reste`);
     await act(page, 'plan').tap();
@@ -112,6 +117,22 @@ const { start, MO } = require('./fakes/money-page');
     assert.strictEqual(await card.locator('[name="savings"]').inputValue(), '60', 'la saisie attend');
     await card.locator('[data-mp="save"]').tap();
     await page.waitForFunction(() => document.querySelector('#moneyCard [data-mp="save"]').disabled);
+    // une charge sans jour, au bas d'une longue page : l'erreur et sa case viennent à l'écran, au-dessus du bouton
+    await card.locator('[data-mp="more"]').tap();
+    await card.locator('[data-k="p-name-1"]').fill('Loyer');
+    await card.locator('[data-k="p-amount-1"]').fill('5');
+    await card.locator('[data-mp="more"]').tap();
+    await card.locator('[data-k="p-name-2"]').fill('Forfait');
+    await card.locator('[data-mp="save"]').tap();
+    await card.locator('.c-say.bad').waitFor();
+    const seen = await page.evaluate(() => {
+      const bar = document.querySelector('#moneyCard .mo-acts').getBoundingClientRect().top;
+      return ['#moneyCard .c-say.bad', '#moneyCard [aria-invalid="true"]'].map((s) => { const r = document.querySelector(s).getBoundingClientRect(); return r.top >= 0 && r.bottom <= bar && document.elementFromPoint(r.left + 20, r.top + r.height / 2)?.closest(s) !== null; });
+    });
+    assert.deepStrictEqual(seen, [true, true], 'à l\'écran');
+    assert.strictEqual(await page.evaluate(() => document.activeElement.dataset.k), 'p-day-1');
+    await shot(page, `iphone-${theme}-kakeibo-erreur`);
+    await card.locator('[data-mp="reset"]').tap();
     await page.goBack();
     await planSays(page, '59\\s€ à dépenser[\\s\\S]*Épargne prévue : 60');
     await page.context().close();

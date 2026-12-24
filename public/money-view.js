@@ -29,7 +29,8 @@
   const hour = (t) => new Date(t).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }).replace(':', ' h ');
 
   /**
-   * Un mois : ce qui est dépensé, ce qui est prévu, les budgets. data : GET /api/money/month.
+   * Un mois : ce qui est dépensé, puis les budgets, comparés aux seules catégories qui en ont un. Ce qu'il reste n'est pas dit
+   * ici : c'est `planHtml` (public/money-plan.js), une seule fois. data : GET /api/money/month.
    * Commence au montant dépensé. opts : nav → au-dessus, le nom du mois et ses flèches ; open → avec eux, le nom est un
    * bouton (data-money-open="AAAA-MM") ; pick → une catégorie est un bouton
    * (data-money-cat) ; cat → celle qui est choisie ; fold → les budgets repliés (téléphone), unfolded → ouverts ;
@@ -59,10 +60,14 @@
       return `<button type="button" data-money-month="${esc(x.month)}" data-k="mo:${esc(x.month)}" data-tip="${esc(euro(x.spent))}" aria-label="${esc(say)}"${x.month === data.month ? ' aria-current="true"' : ''}><span class="mo-hist-bar"><i style="height:${x.spent > 0 ? Math.max(3, Math.round((x.spent / top) * 100)) : 0}%"></i></span><span>${esc(noon(x.month).toLocaleDateString('fr-FR', { month: 'short' }))}</span></button>`;
     }).join('')}</div>` : '';
     const inside = chart + list;
+    const limit = data.budget;
+    const names = limit && (limit.names.length > 3 ? `${limit.names.length} catégories` : new Intl.ListFormat('fr').format(limit.names));
+    const budget = limit ? `<p class="mo-budget">${esc(euro(limit.spent))} sur ${esc(round(limit.planned))} de budget, pour ${esc(names)}${Math.round((data.spent - limit.spent) * 100) > 0 ? ' seulement' : ''}</p>` : '';
     return `<div class="mo-month">
       ${nav || open ? `<div class="mo-nav">${go(-1, 'left', 'Mois précédent')}<h2 class="mo-name">${open ? `<button type="button" data-money-open="${esc(data.month)}" data-k="open" title="Voir les dépenses de ce mois">${esc(name)}</button>` : esc(name)}</h2>${go(1, 'right', 'Mois suivant')}</div>` : ''}
-      <p class="mo-total"><span class="c-amount">${esc(euro(data.spent))}</span><span>${data.planned ? `dépensés sur ${esc(round(data.planned))} prévus` : 'dépensés'}</span></p>
+      <p class="mo-total"><span class="c-amount">${esc(euro(data.spent))}</span><span>dépensés</span></p>
       ${versus}
+      ${budget}
       ${data.income ? `<p class="mo-in">${esc(euro(data.income))} de revenus</p>` : ''}
       ${inside && fold ? `<details class="mo-fold" data-fold="cats"${unfolded ? ' open' : ''}><summary data-k="fold">${chart ? 'Catégories et mois d\'avant' : 'Par catégorie'}</summary>${inside}</details>` : inside}
     </div>`;
@@ -217,7 +222,7 @@
       if (app) { app.hidden = !d?.account?.url; if (d?.account?.url) app.href = d.account.url; else app.removeAttribute('href'); } // sur le PC : en haut de l'écran
       at('[data-mo="add"]').disabled = readonly() || !on;
       const summary = d?.summary?.month === st.month ? d.summary : null;
-      draw(side, summary ? monthHtml(summary, { nav: true, pick: true, cat: st.cat, fold: host.phone, unfolded: st.open.cats, history: true }) + (st.plan?.month === st.month ? root.CortexMoneyPlan.planHtml(st.plan, readonly()) : '') + (readonly() ? '' : `<button type="button" class="c-b mo-sets-b" data-mo="sets" data-k="sets">${icon('pen')}Catégories et budgets</button>`) + againHtml() + (st.month === thisMonth() ? '' : `<button type="button" class="c-b text mo-today" data-mo="today" data-k="today">Revenir à ce mois-ci</button>`)
+      draw(side, summary ? monthHtml(summary, { nav: true, pick: true, cat: st.cat, fold: host.phone, unfolded: st.open.cats, history: true }) + (st.plan?.month === st.month ? root.CortexMoneyPlan.planHtml(st.plan, readonly(), summary.budget) : '') + (readonly() ? '' : `<button type="button" class="c-b mo-sets-b" data-mo="sets" data-k="sets">${icon('pen')}Catégories et budgets</button>`) + againHtml() + (st.month === thisMonth() ? '' : `<button type="button" class="c-b text mo-today" data-mo="today" data-k="today">Revenir à ce mois-ci</button>`)
         : monthHtml({ month: st.month, spent: 0, categories: [] }, { nav: true }).replace(/<p class="mo-total">.*?<\/p>/s, `<p class="mo-total">${st.loading ? '<i class="c-sk"></i><span class="c-sr">Lecture en cours</span>' : ''}</p>`));
       if (d?.categories) draw(select, '<option value="">Toutes les catégories</option>' + d.categories.map((c) => `<option value="${esc(c.name)}">${esc((c.icon ? c.icon + ' ' : '') + c.name)}</option>`).join(''));
       select.value = st.cat;

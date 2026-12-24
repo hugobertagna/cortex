@@ -41,9 +41,9 @@ function world() {
 
 // ---------- le point argent, sans page ----------
 {
-  const month = { spent: 612.4, planned: 700, categories: [{ name: 'Loisirs', spent: 92, budget: 80 }, { name: 'Transport', spent: 43, budget: 40 }, { name: 'Alimentation', spent: 210, budget: 250 }, { name: 'Sorties', spent: 61, budget: 60 }, { name: 'Autre', spent: 9, budget: null }] };
+  const month = { spent: 612.4, budget: { planned: 430, spent: 406 }, categories: [{ name: 'Loisirs', spent: 92, budget: 80 }, { name: 'Transport', spent: 43, budget: 40 }, { name: 'Alimentation', spent: 210, budget: 250 }, { name: 'Sorties', spent: 61, budget: 60 }, { name: 'Autre', spent: 9, budget: null }] };
   const on = (week, today) => linesOf({ span: spanOf(week, today), spent: 84.5, month, coming: { count: 2, total: 25.98 }, cards: { count: 3, more: false } }).map((l) => plain(`${l.label} : ${l.value}`));
-  assert.deepStrictEqual(on('2026-12-28', '2026-12-30'), ['Dépensé cette semaine : 84,50 €', 'Dépensé en décembre : 612,40 € sur 700 €', 'Au-dessus du budget : Loisirs (+12 €), Transport (+3 €) et 1 autre', 'Abonnements la semaine prochaine : 25,98 € (2 débits)', 'À valider : 3 cartes']);
+  assert.deepStrictEqual(on('2026-12-28', '2026-12-30'), ['Dépensé cette semaine : 84,50 €', 'Dépensé en décembre : 612,40 €, dont 406 € sur 430 € de budget', 'Au-dessus du budget : Loisirs (+12 €), Transport (+3 €) et 1 autre', 'Abonnements la semaine prochaine : 25,98 € (2 débits)', 'À valider : 3 cartes']);
   assert.deepStrictEqual(spanOf('2026-12-28', '2027-01-05'), { from: '2026-12-28', to: '2027-01-03', month: '2027-01', current: false, near: true, next: '2027-01-04', nextEnd: '2027-01-10' }, 'une semaine à cheval sur deux années');
   assert.deepStrictEqual(on('2026-11-02', '2026-12-30').length, 3, 'une vieille semaine : ni ce qui vient, ni ce qui attend');
   assert.deepStrictEqual(linesOf({ span: spanOf('2026-12-28', '2026-12-30') }), [], 'rien de branché : rien');

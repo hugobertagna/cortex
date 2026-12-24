@@ -115,6 +115,7 @@ async function addLearn() {
 function addOpen({ text = null, kind = null, mail = null } = {}) {
   added.close();
   openPanel('add', addBox, addClose, addField());
+  if (!adder.busy()) adder.usual(state.view === 'account' ? 'spend' : null); // ouvert depuis Argent : une dépense
   if (text !== null) { addMail = mail; adder.set(text, kind); } else if (!adder.busy() && !adder.failed()) adder.refresh(); // « demain » relu à l'heure qu'il est
   addLearn();
 }

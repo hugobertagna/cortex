@@ -2,7 +2,7 @@
 // mois, les budgets, la recherche, une dépense changée, changée ailleurs entre-temps, supprimée puis rendue, la clé en lecture
 // seule ou refusée, l'appli injoignable, un mois vide, pas branché ; clavier ; PC et iPhone, clair et sombre. Faux Mes
 // Dépenses, tout est inventé ; sauté sans Playwright. CORTEX_SHOTS : le dossier des captures.
-/* global document, window -- dans page.evaluate, côté page */
+/* global document, window, goScreen -- dans page.evaluate, côté page */
 'use strict';
 const assert = require('assert');
 const [repo] = require('./env').args;
@@ -20,8 +20,10 @@ const View = require(repo + '/public/money-view.js');
   assert.deepStrictEqual(View.changes(e, { ...v, amount: '12,5', shared: true, myShare: '6' }), { amount: 12.5, myShare: 6 });
   assert.deepStrictEqual(View.changes(e, { ...v, amount: 'abc' }), { amount: 'abc' }, 'illisible : le serveur le dit');
   assert.strictEqual(View.shift('2026-01', -1), '2025-12');
-  const h = View.monthHtml({ month: MO, spent: 50, planned: 40, categories: [{ name: EVIL, spent: 50, budget: 40, tint: 3 }] }, { open: true });
+  const h = View.monthHtml({ month: MO, spent: 50, budget: { planned: 40, spent: 50, names: [EVIL] }, categories: [{ name: EVIL, spent: 50, budget: 40, tint: 3 }] }, { open: true });
   assert.ok(/^<div class="mo-month">\s*<p class="mo-total">/.test(View.monthHtml({ month: MO, spent: 50, categories: [] })), 'seul : ni titre ni flèches, l\'écran dessine les siens');
+  const budget = (spent, names) => (/<p class="mo-budget">(.*?)<\/p>/.exec(View.monthHtml({ month: MO, spent, budget: { planned: 40, spent: 20, names }, categories: [] })) || [])[1].replace(/\s/g, ' ');
+  assert.deepStrictEqual([budget(50, ['A', 'B']), budget(20, ['A']), budget(50, ['A', 'B', 'C', 'D'])], ['20,00 € sur 40 € de budget, pour A et B seulement', '20,00 € sur 40 € de budget, pour A', '20,00 € sur 40 € de budget, pour 4 catégories seulement']);
   assert.ok(!h.includes('<img') && h.includes('10,00') && h.includes('de trop') && h.includes('data-money-open="2026-03"'));
 }
 
@@ -34,7 +36,7 @@ const View = require(repo + '/public/money-view.js');
     reset();
     let page = await open();
     const side = page.locator('.mo-side');
-    assert.match(await side.innerText(), /Mars[\s\S]*180,67\s€[\s\S]*dépensés sur 250\s€ prévus[\s\S]*60,00\s€ de revenus/, 'ta part seulement, revenus à part');
+    assert.match(await side.innerText(), /Mars[\s\S]*180,67\s€\s+dépensés\s[\s\S]*138,35\s€ sur 250\s€ de budget, pour Loisirs et Alimentation seulement[\s\S]*60,00\s€ de revenus/, 'ta part seulement, revenus à part');
     assert.match(await side.innerText(), /Loisirs\s+72,00\s€\s+22,00\s€ de trop, sur 50\s€/);
     assert.match(await page.locator('.mo-rows').innerText(), /Lundi 23 mars[\s\S]*Boulangerie Milou[\s\S]*−4,20\s€[\s\S]*Dimanche 22 mars/);
     assert.match(await row(page, 'resto').innerText(), /partagé avec Zoé[\s\S]*−24,00\s€[\s\S]*sur 48,00\s€/);
@@ -207,7 +209,7 @@ const View = require(repo + '/public/money-view.js');
     assert.strictEqual(await page.locator('#acMonth .mo-nav').count(), 0, 'un seul nom de mois');
     for (let i = 0; i < 40 && await page.locator('#acMonth [data-mo-go]').first().getAttribute('data-mo-go') !== '2026-02'; i++) { await page.locator('#acMonth [data-mo-go]').first().click(); await page.waitForTimeout(60); }
     await page.waitForFunction(() => /180,67/.test(document.querySelector('#acMonth').textContent));
-    assert.match(await page.locator('#acMonth').innerText(), /^Mars[^\n]*\s+180,67\s€\s+dépensés sur 250\s€ prévus[\s\S]*Loisirs/);
+    assert.match(await page.locator('#acMonth').innerText(), /^Mars[^\n]*\s+180,67\s€\s+dépensés\s[\s\S]*138,35\s€ sur 250\s€ de budget[\s\S]*Loisirs/);
     await shot(page, 'pc-sombre-mon-compte');
     await page.locator('#acMonth [data-mo-open]').click();
     await row(page, 'pain').waitFor();
@@ -231,6 +233,37 @@ const View = require(repo + '/public/money-view.js');
     await fits(page, 'PC étroit, liste');
     await shot(page, 'pc-etroit-liste');
     await page.context().close();
+
+    // ---------- ＋ ouvert d'ici : une dépense d'office ; ailleurs, rien ne change ----------
+    const kinds = (p) => p.locator('#addBox .c-kinds [aria-pressed="true"]').innerText();
+    const known = (p) => p.waitForFunction(() => { const b = document.querySelector('#addBox [data-k="spend"]'); return b && !b.hidden; });
+    for (const phone of [false, true]) {
+      reset();
+      page = await open({ phone, theme: 'light' });
+      const plus = async () => { await page.locator(phone ? '#plus' : '#actAdd').click(); await known(page); };
+      const shut = () => (phone ? page.locator('#addClose').click() : page.keyboard.press('Escape'));
+      await plus();
+      assert.strictEqual(await kinds(page), 'Dépense', 'avant de taper');
+      await page.locator('#addInput').fill('boulangerie 4,20');
+      assert.strictEqual(await kinds(page), 'Dépense');
+      assert.match(await page.locator('#addBox .c-facts').innerText(), /4,20\s€/);
+      await shot(page, `${phone ? 'iphone-clair' : 'pc'}-plus`);
+      // il choisit autre chose : gardé ; la phrase laissée là garde son type sur un autre écran
+      await page.locator('#addBox [data-k="note"]').click();
+      await shut();
+      await plus();
+      assert.strictEqual(await kinds(page), 'Note', 'son choix reste');
+      await page.locator('#addBox [data-k="spend"]').click();
+      await shut();
+      await page.evaluate(() => goScreen('mails'));
+      await plus();
+      assert.strictEqual(await kinds(page), 'Dépense', 'la phrase commencée dans Argent');
+      await page.locator('#addInput').fill('');
+      await page.locator('#addInput').fill('boulangerie 4,20');
+      assert.strictEqual(await kinds(page), 'Tâche', 'ailleurs, la phrase décide comme avant');
+      assert.strictEqual(db.expenses.length, 10, 'rien n\'est parti');
+      await page.context().close();
+    }
 
     // ---------- iPhone ----------
     for (const theme of ['dark', 'light']) {
