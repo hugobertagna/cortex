@@ -74,7 +74,7 @@ async function pendRead(again) { // again === true : « Réessayer »
   const read = async (k, url) => {
     try { const r = await getJson(url, { headers: { 'X-Cortex': '1' } }); if (seq === pend.seq) { pend.data[k] = r; delete pend.errors[k]; } } catch (e) { if (seq === pend.seq && e.name !== 'AbortError') pend.errors[k] = said(e).message; }
   };
-  await Promise.all([read('mails', '/api/spending' + (pend.all ? '?all=1' : '')), read('tri', '/api/tricount' + (pend.all ? '?all=1' : '')), read('bank', '/api/bank-cards?' + (pend.all ? 'all=1&' : '') + (again === true ? 'fresh=1' : '')), ...(wide ? [read('cards', '/api/pending?cards=1'), read('found', '/api/mail-actions'), read('me', '/api/profile')] : [])]);
+  await Promise.all([subsLoad(), read('mails', '/api/spending' + (pend.all ? '?all=1' : '')), read('tri', '/api/tricount' + (pend.all ? '?all=1' : '')), read('bank', '/api/bank-cards?' + (pend.all ? 'all=1&' : '') + (again === true ? 'fresh=1' : '')), ...(wide ? [read('cards', '/api/pending?cards=1'), read('found', '/api/mail-actions'), read('me', '/api/profile')] : [])]);
   if (seq !== pend.seq) return pend.last;
   if (wide) profMany().load();
   if (!pend.errors.bank) for (const [k, v] of ac.done) if (v.at < seq) ac.done.delete(k); // redit par le serveur
@@ -114,7 +114,7 @@ function pendClose() { closePanel('pend', pendBox); pend.from = false; if (state
 function pendChanged(ev) {
   if (ev.type === 'spend-batch') { pend.batch?.event(ev); return; }
   acEvent(ev);
-  if (['actions', 'mail-actions', 'profile', 'spending', 'tricount', 'bank', 'bank-cards'].includes(ev.type)) { clearTimeout(pend.timer); pend.timer = setTimeout(pendLoad, 500); }
+  if (['actions', 'mail-actions', 'profile', 'spending', 'tricount', 'bank', 'bank-cards', 'subscriptions'].includes(ev.type)) { clearTimeout(pend.timer); pend.timer = setTimeout(pendLoad, 500); }
 }
 $('#pendBack').addEventListener('click', () => pendClose());
 // « Relier à ma banque », un achat vu dans un mail et pas sur le compte : sous les cartes, et sous « Mon compte »

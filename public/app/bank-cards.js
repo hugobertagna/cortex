@@ -16,6 +16,7 @@ async function bankRead({ fresh = false } = {}) {
   if (ok) for (const [k, v] of moneyState.done) if (v.at < seq) moneyState.done.delete(k); // redit par le serveur
   drawSpend();
   moneyChanged();
+  loadSubs(); // un débit de plus, ou un nom donné dans Mes Dépenses
 }
 // « Relier à ma banque » (les dépenses déjà là) ; « Ajouter… » : un achat vu dans un mail et pas sur le compte devient la carte à l'écran
 $('#spendView').addEventListener('click', async (e) => {
