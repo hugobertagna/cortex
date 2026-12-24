@@ -5,6 +5,9 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 
 ## [Non publié]
 
+- **iPhone, mode vocal : Cortex te comprend mieux.** C'est d'abord l'écoute de ton iPhone qui sert, quand elle marche vraiment. Si elle dit écouter mais n'entend rien (un défaut connu d'iOS), Cortex prend la suite tout seul et te demande de répéter. Tu vois qui t'écoute, et tu choisis dans ⋯ → « Qui m'écoute » : Apple (ta voix peut passer par ses serveurs) ou Cortex (rien ne va chez Apple).
+- **Mal entendu ? « Corriger » ou « Répéter ».** Sous ce que Cortex a compris, deux boutons. Un nom que tu connais (quelqu'un à qui tu as écrit, un dossier, une matière) prend la bonne orthographe, et l'écran le montre.
+- **Une meilleure oreille sur le serveur, au choix.** `scripts/vm/ears.sh` remplace Whisper par Parakeet : deux fois moins de mots faux au téléphone, et plus rapide (mesures dans `docs/voix/oreille.md`). À lancer une fois, réversible.
 - **Même achat vu deux fois : la ligne dit où il est.** Une fois rangée, la ligne de ta banque ne dit plus « Ignorée » mais « Même achat que « Le Comptoir », dans Tricount ».
 - **« Déjà dans tes dépenses » dit quand c'est le prix entier.** Si Mes Dépenses compte tout le prix alors que ton Tricount dit ta part, la ligne le montre, et une carte te propose ensuite de corriger ta part. Rien ne change sans ton clic.
 - **« N à ajouter » dit combien sont de ce mois.** À côté du total de décembre : « Dont 21 de décembre, pas encore comptés ici ».

@@ -1,0 +1,4 @@
+# L'oreille Parakeet (scripts/vm/ears.sh) : versions et empreintes de PyPI, pour Python 3.12 sur Linux ARM64.
+sherpa-onnx==2.0.4 --hash=sha256:8ec2a24f41c9a7d2f0d46ceb063d2d79e001bd395b1268f748b47f3bafa1589a
+sherpa-onnx-core==2.0.4 --hash=sha256:a3660eb06de68740740877fc9362ef871f2ea37f9bc4b9daf1b6309f5ede54a0
+numpy==2.5.5 --hash=sha256:a0750f2156d53446caca85663d0b65d67214e1664b9050454a731ea1418d176a

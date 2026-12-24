@@ -36,6 +36,26 @@ assert.strictEqual(hear([[0.003, 21000]]).e, 'none', 'personne ne parle');
 assert.strictEqual(hear([[0.05, 30000]]).e !== 'long', true, 'un bruit de fond constant ne passe pas pour une minute de parole');
 assert.strictEqual(hear([[0.003, 500], [0.003, 100], [0.1, 50], [0.003, 21000]]).started, 0, 'un claquement n\'est pas une phrase');
 
+// ---------- la reconnaissance d'Apple : ce qu'elle vaut sur ce téléphone, appris en l'essayant ----------
+{
+  const DAY = 24 * 3600 * 1000;
+  const step = (e) => [e.step, e.bad];
+  let e = V.earNow(null, 'iPhone A', 1000);
+  assert.deepStrictEqual(step(e), ['plain', 0], 'jamais essayée : telle quelle');
+  e = V.earAfter(e, 'deaf', 1000);
+  assert.deepStrictEqual(step(e), ['cue', 0], 'sourde une fois : une courte phrase avant');
+  assert.deepStrictEqual(step(V.earAfter(V.earAfter(e, 'deaf', 1000), 'ok', 1000)), ['cue', 0], 'elle réentend : oublié');
+  const off = V.earAfter(V.earAfter(e, 'deaf', 1000), 'deaf', 1000);
+  assert.strictEqual(off.step, 'off', 'encore sourde deux fois : l\'oreille de Cortex');
+  assert.strictEqual(V.earNow(off, 'iPhone A', 1000 + DAY - 1).step, 'off');
+  const again = V.earNow(off, 'iPhone A', 1000 + DAY);
+  assert.strictEqual(again.step, 'cue', 'réessayée le lendemain');
+  assert.strictEqual(V.earAfter(again, 'deaf', 1).step, 'off', '… une seule fois');
+  assert.deepStrictEqual(step(V.earNow(off, 'iPhone B', 1001)), ['plain', 0], 'l\'iPhone mis à jour : tout est à revoir');
+  assert.strictEqual(V.earAfter(V.earNow(null, 'x', 1), 'refused', 1).step, 'off', 'Siri coupé : pas la peine d\'insister');
+  assert.strictEqual(V.earNow({ ua: 'x', step: 'autre' }, 'x', 1).step, 'plain', 'un état illisible ne bloque rien');
+}
+
 // ---------- ce qui est dit : pas coupé au mauvais endroit, pas de signes lus ----------
 assert.strictEqual(V.speechCut('Tu vois M. Dupont', false), 0, '« M. » ne finit pas une phrase');
 assert.strictEqual(V.speechCut('Oui. Tu vois le Dr. Martin', false), 'Oui.'.length);
@@ -115,6 +135,32 @@ function fakes(opt) {
   if (W.rec) {
     window.SpeechRecognition = function R() { W.lastRec = this; this.start = () => { W.recs = (W.recs || 0) + 1; }; this.stop = () => { this.stopped = true; if (W.rec !== 'muet') setTimeout(() => this.onend?.(), 20); }; this.abort = this.stop; };
   } else { window.SpeechRecognition = undefined; window.webkitSpeechRecognition = undefined; }
+  // Safari sur iPhone : une séance après l'autre, chacune selon W.apple ('sourd', 'refus', 'vide', sinon ce qu'elle comprend) ;
+  // W.live : la séance ouverte ; W.cuts : celles qu'on a coupées
+  if (W.apple) {
+    W.sessions = 0; W.cuts = 0;
+    window.webkitSpeechRecognition = function R() {
+      const r = this;
+      const close = () => { if (W.live === r) { W.live = null; setTimeout(() => r.onend?.(), 10); } };
+      r.start = () => {
+        W.live = r;
+        r.how = W.apple[Math.min(W.sessions++, W.apple.length - 1)];
+        if (r.how === 'refus') setTimeout(() => { r.onerror?.({ error: 'service-not-allowed' }); close(); }, 20);
+        if (r.how === 'vide') setTimeout(() => { r.onerror?.({ error: 'no-speech' }); close(); }, 60);
+      };
+      r.stop = r.abort = () => { if (W.live === r) W.cuts++; close(); };
+      // tu parles : des mots provisoires, la phrase finie, puis Safari ferme lui-même
+      r.speak = async () => {
+        if (r.how === 'sourd') return;
+        r.onspeechstart?.();
+        const res = (t, isFinal) => r.onresult?.({ results: [Object.assign([{ transcript: t }], { isFinal })] });
+        res(r.how.slice(0, 6), false);
+        await new Promise((ok) => setTimeout(ok, 60));
+        res(r.how, true);
+        setTimeout(close, 60);
+      };
+    };
+  }
   // caché / visible
   let hid = false;
   Object.defineProperty(document, 'visibilityState', { get: () => (hid ? 'hidden' : 'visible'), configurable: true });
@@ -142,8 +188,9 @@ function fakes(opt) {
     if (p === '/api/stt') {
       W.stt.push(JSON.parse(o.body).audio.length);
       if (W.sttFail > 0) { W.sttFail--; throw new TypeError('Failed to fetch'); }
-      return json({ text: W.sttText });
+      return json({ text: W.sttText, fixes: W.fixes || [] });
     }
+    if (p === '/api/stt/names') { W.named = JSON.parse(o.body).text; if (W.namesDown) throw new TypeError('Failed to fetch'); return json({ text: W.namesText || W.named, fixes: W.fixes || [] }); }
     if (p === '/api/assistant-money' && o.method === 'POST') {
       if (W.moneyFail > 0) { W.moneyFail--; throw new TypeError('Failed to fetch'); }
       W.moneyOn = JSON.parse(o.body).on;
@@ -183,7 +230,7 @@ async function browser() {
       await m.addInitScript(fakes, opt);
       await m.goto(`http://localhost:${srv.port}${url}`, { waitUntil: 'load' });
       // les attentes longues raccourcies pour l'essai
-      await m.evaluate(() => { const L = window.CortexTalk?.LIMITS; if (L) Object.assign(L, { TTS_MS: 700, STALL_MS: 700, NOBODY_MS: 900, SLOW_MS: 700, REC_QUIET_MS: 400, REC_STOP_MS: 300, WAKE_MS: 400 }); });
+      await m.evaluate(() => { const L = window.CortexTalk?.LIMITS; if (L) Object.assign(L, { TTS_MS: 700, STALL_MS: 700, NOBODY_MS: 900, SLOW_MS: 700, REC_QUIET_MS: 400, REC_STOP_MS: 300, REC_FINAL_MS: 200, REC_DEAF_MS: 600, CUE_MS: 400, FIX_MS: 400, WAKE_MS: 400 }); });
       const t = {
         m,
         ev: (f, a) => m.evaluate(f, a),
@@ -196,6 +243,10 @@ async function browser() {
         tap: () => m.click('#vorb', { force: true }),
         // parler : un son, puis un silence ; toucher la bulle envoie tout de suite
         speak: async () => { await t.in('listen'); await m.evaluate(() => window.__t.level(0.2)); await m.waitForTimeout(350); await m.evaluate(() => window.__t.level(0)); await t.tap(); },
+        // parler à Apple, une fois sa séance ouverte
+        apple: async (n) => { await t.until((k) => window.__t.sessions >= k && window.__t.live, `séance ${n} d'Apple`, n); await t.in('listen'); await m.evaluate(() => window.__t.live.speak()); },
+        ear: () => m.evaluate(() => JSON.parse(localStorage.getItem('cortexEarTried') || 'null')?.step),
+        shot: async (name) => { if (process.env.CORTEX_SHOTS) await m.screenshot({ path: path.join(process.env.CORTEX_SHOTS, name + '.png') }); },
         chat: async (n) => t.until((k) => window.__t.chats.length >= k, `question ${n} partie`, n),
       };
       await run(t);
@@ -451,6 +502,137 @@ async function browser() {
       await t.ev(() => window.__t.lastRec.onresult({ results: [[{ transcript: 'Bonjour toi' }]] }));
       await t.chat(1);
       assert.strictEqual(await t.ev(() => window.__t.asked[0].text), 'Bonjour toi');
+    }],
+    ['iPhone : Apple écoute d\'abord, tour après tour', { apple: ['Envoie un mail à Claire Perin', 'Et demain ?'], namesText: 'Envoie un mail à Claire Perrin', fixes: [{ from: 'Perin', to: 'Perrin' }] }, async (t) => {
+      await t.open();
+      await t.in('listen');
+      assert.strictEqual(await t.m.innerText('#vear'), 'Apple écoute');
+      await t.apple(1);
+      await t.chat(1);
+      assert.strictEqual(await t.ev(() => window.__t.named), 'Envoie un mail à Claire Perin');
+      assert.strictEqual(await t.ev(() => window.__t.asked[0].text), 'Envoie un mail à Claire Perrin', 'le nom connu, bien écrit');
+      assert.strictEqual(await t.m.innerText('#vnames'), 'Perrin (entendu « Perin »)', 'la correction est montrée');
+      await t.shot('oreille-nom-corrige');
+      assert.deepStrictEqual(await t.ev(() => [window.__t.cuts, window.__t.tracks.length, window.__t.stt.length]), [0, 0, 0], 'jamais coupée, le micro pas pris en plus');
+      await t.ev(() => { window.__t.namesDown = true; window.__t.chats[0].push('C\'est fait.'); window.__t.chats[0].end(); });
+      await t.apple(2);
+      await t.chat(2);
+      assert.strictEqual(await t.ev(() => window.__t.asked[1].text), 'Et demain ?', 'Cortex ne répond pas pour les noms : le texte tel quel');
+      assert.strictEqual(await t.m.isVisible('#vnames'), false);
+      assert.strictEqual(await t.ear(), 'plain');
+    }],
+    ['iPhone : Apple sourde, Cortex prend la suite', { apple: ['sourd', 'Quel jour ?', 'sourd'] }, async (t) => {
+      await t.open();
+      await t.apple(1); // tu parles : rien ne vient, aucune erreur
+      await t.until(() => window.__t.said.some((x) => /Répète/.test(x)), 'il le dit à voix haute');
+      await t.in('listen');
+      assert.match(await t.m.innerText('#vear'), /Cortex écoute/);
+      assert.strictEqual(await t.ear(), undefined, 'peut-être ne parlais-tu pas : rien de retenu encore');
+      await t.speak();
+      await t.chat(1);
+      assert.strictEqual(await t.ear(), 'cue');
+      await t.ev(() => { window.__t.chats[0].push('Beau.'); window.__t.chats[0].end(); });
+      await t.apple(2); // réessayée, après une courte phrase de la voix du téléphone
+      assert.ok(await t.ev(() => window.__t.said.some((x) => /À toi/.test(x)) && !window.__t.micOn()), 'la phrase d\'avant, et le micro rendu');
+      await t.chat(2);
+      assert.strictEqual(await t.ev(() => window.__t.asked[1].text), 'Quel jour ?');
+      await t.ev(() => { window.__t.chats[1].push('Jeudi.'); window.__t.chats[1].end(); });
+      await t.apple(3);
+      await t.tap(); // tu as parlé et tu le dis : pas besoin d'attendre
+      await t.speak();
+      await t.chat(3);
+    }],
+    ['iPhone : personne ne parle, Apple n\'est pas jugée', { apple: ['vide'] }, async (t) => {
+      await t.open();
+      await t.says('rien entendu. Touche');
+      await t.in('idle');
+      assert.strictEqual(await t.ear(), undefined);
+      assert.strictEqual(await t.ev(() => window.__t.micOn()), false);
+    }],
+    ['iPhone : Siri coupé, l\'oreille de Cortex tout de suite', { apple: ['refus'] }, async (t) => {
+      await t.open();
+      await t.until(() => window.__t.micOn(), 'le micro pour Cortex');
+      await t.speak();
+      await t.chat(1);
+      assert.strictEqual(await t.ear(), 'off');
+      await t.ev(() => { window.__t.chats[0].push('Un.'); window.__t.chats[0].end(); });
+      await t.speak();
+      await t.chat(2);
+      assert.strictEqual(await t.ev(() => window.__t.sessions), 1, 'Apple n\'est plus essayée à chaque phrase');
+    }],
+    ['iPhone : écran verrouillé pendant qu\'Apple écoute', { apple: ['Bonjour toi'] }, async (t) => {
+      await t.open();
+      await t.in('listen');
+      await t.ev(() => window.__t.hide(true));
+      await t.until(() => !window.__t.live, 'Apple arrêtée');
+      await t.m.waitForTimeout(700);
+      assert.deepStrictEqual([await t.phase(), await t.ev(() => window.__t.micOn())], ['idle', false], 'rien n\'écoute, écran verrouillé');
+      await t.ev(() => window.__t.hide(false));
+      await t.apple(2);
+      await t.chat(1);
+    }],
+    ['iPhone : « Cortex » choisi, jamais Apple', { apple: ['Bonjour toi'] }, async (t) => {
+      await t.open();
+      await t.in('listen');
+      await t.m.click('#vear');
+      await t.until(() => window.__t.micOn(), 'l\'oreille de Cortex');
+      assert.strictEqual(await t.m.innerText('#vear'), 'Cortex écoute');
+      await t.shot('oreille-cortex-choisi');
+      await t.speak();
+      await t.chat(1);
+      await t.ev(() => { window.__t.chats[0].push('Un.'); window.__t.chats[0].end(); });
+      await t.in('listen');
+      const n = await t.ev(() => window.__t.sessions);
+      await t.m.click('#vclose');
+      await t.ev(async () => { window.__t.ears = false; await vout.check(); }); // eslint-disable-line no-undef
+      await t.open();
+      await t.says('oreille du serveur ne répond pas');
+      assert.strictEqual(await t.ev(() => window.__t.sessions), n, 'même en panne : sa voix ne part pas chez Apple');
+      await t.m.click('#vclose');
+      await t.m.click('#today');
+      await t.m.click('#more');
+      await t.m.locator('#earPick').scrollIntoViewIfNeeded();
+      assert.match(await t.m.innerText('#earWhy'), /rien ne va chez Apple/);
+      await t.shot('oreille-reglage');
+      await t.m.click('[data-ear="apple"]');
+      assert.match(await t.m.innerText('#earWhy'), /peut passer par ses serveurs/);
+      assert.strictEqual(await t.m.getAttribute('[data-ear="apple"]', 'aria-pressed'), 'true');
+    }],
+    ['iPhone sans l\'oreille de Cortex : Apple seule', { apple: ['Bonjour toi'], ears: false }, async (t) => {
+      await t.open();
+      await t.in('listen');
+      await t.m.waitForTimeout(700); // pas de relève possible : elle écoute encore
+      await t.apple(1);
+      await t.chat(1);
+    }],
+    ['mal entendu : corriger, ou répéter', { sttText: 'Quel tan fait-il ?' }, async (t) => {
+      await t.open();
+      await t.in('listen');
+      assert.deepStrictEqual([await t.m.isVisible('#vear'), await t.m.isVisible('#vfix')], [false, false], 'ni Apple hors d\'un iPhone qui l\'a, ni bouton sans phrase');
+      await t.speak();
+      await t.chat(1);
+      await t.shot('oreille-entendu');
+      await t.m.click('#vedits');
+      await t.until(() => window.__t.chats[0].aborted, 'la réponse à la mauvaise phrase s\'arrête');
+      assert.strictEqual(await t.m.inputValue('#veditText'), 'Quel tan fait-il ?');
+      await t.shot('oreille-corriger');
+      await t.m.fill('#veditText', 'Quel temps fait-il ?');
+      await t.m.click('#vedit [type="submit"]');
+      await t.chat(2);
+      const a = await t.ev(() => window.__t.asked);
+      assert.deepStrictEqual([a[1].text, a[1].said], ['Quel temps fait-il ?', true], 'ses mots, tapés');
+      assert.strictEqual(await t.m.innerText('#vyou'), 'Quel temps fait-il ?');
+      await t.m.click('#vredo');
+      await t.until(() => window.__t.chats[1].aborted, 'répéter arrête la réponse');
+      await t.speak();
+      await t.chat(3);
+      await t.ev(() => { window.__t.chats[2].event({ type: 'tool', label: 'Ajouter une tâche', write: true }); window.__t.chats[2].push('Ajouté. Voilà'); });
+      await t.in('speak');
+      await t.m.click('#vedits');
+      await t.m.fill('#veditText', 'ajoute le pain');
+      await t.m.click('#vedit [type="submit"]');
+      await t.chat(4);
+      assert.strictEqual(await t.ev(() => window.__t.asked[3].text), 'Je corrige ce que tu as entendu : ajoute le pain', 'déjà écrit : une correction, pas un second ajout');
     }],
     ['ouvert par Siri, sans geste', {}, async (t) => {
       await t.says('touche la bulle');

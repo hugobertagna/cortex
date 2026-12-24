@@ -23,7 +23,7 @@ const mjs = require('./env').phoneText();
 const vjs = read('public/voice-mode.js');
 assert.ok(vjs.includes("ask('/api/stt')") && mjs.includes("post('/api/stt', { audio }, { signal })"), 'Whisper quand le serveur l\'a');
 assert.ok(/echoCancellation: true/.test(vjs) && /new MediaRecorder\(mic\.stream/.test(vjs));
-assert.ok(/if \(micOk\(\)\) listenMic\(gen\);\s*else if \(Rec\) listenRec\(gen\);/.test(vjs), 'sinon la reconnaissance du téléphone');
+assert.ok(/wants\(\) === 'apple'[^\n]*listenRec\(gen\);\s*else if \(micOk\(\)\) listenMic\(gen\);\s*else if \(Rec && wants\(\) !== 'cortex'\) listenRec\(gen\);/.test(vjs), 'Apple si on la veut et qu\'elle marche, l\'oreille de Cortex sinon ; « Cortex » choisi, jamais Apple');
 // l'installation : faster-whisper sur 127.0.0.1:5051, la voix d'homme par défaut
 const py = read('scripts/vm/stt_server.py');
 assert.ok(py.includes("ThreadingHTTPServer(('127.0.0.1', PORT)") && /language='fr'/.test(py) && /vad_filter=True/.test(py));
@@ -33,6 +33,19 @@ const setup = read('scripts/vm/setup.sh');
 assert.match(setup, /CORTEX_VOICE:-fr_FR-tom-medium/);
 assert.match(setup, /pip install -q --upgrade faster-whisper/);
 assert.match(setup, /is-active[^\n]*cortex-ears/);
+// Parakeet (scripts/vm/ears.sh) : tout est épinglé, vérifié avant de toucher à Whisper, et se retire
+const better = read('scripts/vm/ears.sh');
+assert.match(better, /--require-hashes --only-binary=:all:/);
+assert.match(better, /\/resolve\/\$REV\/\$f/);
+assert.match(better, /REV=[0-9a-f]{40}\b/);
+assert.ok(better.indexOf('sha256sum -c --quiet "$SRC/ears-model.sha256"\n  cd ..') > 0 && better.indexOf('mv model.new model') < better.indexOf('install -m 644'), 'le modèle est vérifié avant de changer d\'oreille');
+assert.match(better, /stop\(\) \{ back;/);
+assert.match(better, /votre pays/, 'une vraie phrase d\'essai');
+for (const l of read('scripts/vm/ears-model.sha256').trim().split('\n')) assert.match(l, /^[0-9a-f]{64} [ *][\w./-]+$/);
+const reqs = read('scripts/vm/ears-requirements.txt').split('\n').filter((l) => l.trim() && !/^\s*#/.test(l)).join('\n').replace(/\\\n/g, ' ').split('\n');
+for (const l of reqs) assert.match(l, /^[\w-]+==[\d.]+ .*--hash=sha256:[0-9a-f]{64}/, l);
+const drop = read('scripts/vm/cortex-ears-parakeet.conf');
+assert.ok(/IPAddressDeny=any\nIPAddressAllow=localhost/.test(drop) && /ProtectSystem=strict/.test(drop) && /CORTEX_STT_MODEL=parakeet/.test(drop));
 
 // ---------- lib/stt.js contre un faux Whisper ----------
 const fresh = (url) => {

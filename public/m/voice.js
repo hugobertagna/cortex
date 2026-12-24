@@ -19,7 +19,7 @@ function vHands(on) {
 // la dernière phrase dite, tant qu'elle n'est pas une question posée : ses mots, ou son enregistrement pas encore transcrit.
 // La session finie, elle revient dans la case de l'assistant, jamais envoyée ; le son est effacé dès qu'il est compris.
 let spoken = null; // { text } | { audio }
-const hear = async (audio, signal) => (await post('/api/stt', { audio }, { signal })).text;
+const hear = (audio, signal) => post('/api/stt', { audio }, { signal }); // { text, fixes }
 registerKept('voice', {
   save: () => spoken,
   restore(v, all) {
@@ -30,22 +30,55 @@ registerKept('voice', {
 async function hearBack(audio, { at, who }) { // at : son âge ne repart pas de zéro
   spoken = { audio };
   let text = '';
-  try { text = String(await hear(audio) || '').trim(); } catch (e) {
+  try { text = String((await hear(audio)).text || '').trim(); } catch (e) {
     if (e.status === 401) return; // la page de connexion : gardée encore
     if (!e.status) { toast('Cortex ne répond pas : ta dernière phrase dite reviendra quand tu rouvriras la page.', 6000); store.set(TYPED, JSON.stringify({ at, who, view: 'chat', drafts: {}, parts: { voice: { audio } } })); return; }
   }
   if (spoken?.audio === audio) spoken = null;
   if (text) putBack('chat', text); else toast('Ta dernière phrase dite est à redire.', 5000);
 }
+// ---------- qui écoute, sur un iPhone : Apple (essayée d'abord : elle comprend très bien) ou l'oreille de Cortex ----------
+const APPLE = Boolean(window.webkitSpeechRecognition) && (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
+const EAR_WHY = { apple: 'Apple te comprend très bien ; ta voix peut passer par ses serveurs. Si elle n\'entend plus, Cortex prend la suite.', cortex: 'Ta voix reste entre ton téléphone et ton serveur : rien ne va chez Apple.' };
+const earChoice = () => (APPLE ? (store.get('cortexEar') === 'cortex' ? 'cortex' : 'apple') : '');
+function earKept(v) {
+  if (v) store.set('cortexEarTried', JSON.stringify(v));
+  try { return JSON.parse(store.get('cortexEarTried')); } catch { return null; }
+}
+function earShow(who = earChoice()) {
+  $('#vear').hidden = $('#earRow').hidden = $('#earPick').hidden = !APPLE;
+  $('#vear').textContent = who === 'apple' ? 'Apple écoute' : earChoice() === 'apple' ? 'Cortex écoute, Apple n\'entend pas' : 'Cortex écoute';
+  $('#earWhy').textContent = EAR_WHY[earChoice()] || '';
+  for (const b of document.querySelectorAll('[data-ear]')) b.setAttribute('aria-pressed', String(b.dataset.ear === earChoice()));
+}
+function earSet(who) {
+  store.set('cortexEar', who);
+  store.set('cortexEarTried', ''); // choisie de nouveau : essayée de nouveau
+  earShow();
+}
+// ---------- ce qui a été entendu : montré, corrigé, répété ----------
+const vEdit = $('#vedit');
+function heardShow(text, fixes = []) {
+  editClose();
+  $('#vyou').textContent = text;
+  $('#vnames').textContent = fixes.map((f) => `${f.to} (entendu « ${f.from} »)`).join(', ');
+  $('#vnames').hidden = !fixes.length;
+}
+function editClose() { vEdit.hidden = true; $('#vyou').hidden = false; }
 let touched = ''; // la réponse proposée qu'on vient de toucher
 const talk = window.CortexTalk.voiceTalk({
   phase: (p, text, trouble) => {
     vEl.dataset.phase = p;
     vEl.toggleAttribute('data-trouble', trouble);
+    $('#vfix').hidden = p === 'listen' || !$('#vyou').textContent || !vEdit.hidden;
     $('#vstate').textContent = text || PHASE[p];
     $('#vorb').setAttribute('aria-label', trouble ? 'Réessayer' : ORB[p]);
   },
-  heard: (text) => { if (text !== touched) touched = ''; $('#vyou').textContent = text; spoken = text ? { text } : null; },
+  heard: (text, fixes) => { if (text !== touched) touched = ''; heardShow(text, fixes); spoken = text ? { text } : null; },
+  ear: earChoice,
+  kept: earKept,
+  who: (who) => { if (APPLE) earShow(who); },
+  fix: (text, signal) => post('/api/stt/names', { text }, { signal }),
   answer: (md) => { $('#vbot').innerHTML = answerHtml(md); $('#vbot').scrollTop = $('#vbot').scrollHeight; },
   offer: (html) => { $('#vsay').innerHTML = html; $('#vsay').hidden = !html; },
   level: (n) => { $('#vorb').style.setProperty('--lvl', n.toFixed(2)); },
@@ -75,12 +108,34 @@ function closeVoice() {
   if (!talk.isOpen()) return;
   talk.close();
   spoken = null;
+  editClose();
   vEl.hidden = true;
   dropLayer('voice');
   stick(true);
 }
 $('#vorb').addEventListener('click', talk.tap);
 $('#vsay').addEventListener('click', (e) => { const b = e.target.closest('[data-say]'); if (b) { touched = b.dataset.say; talk.say(touched); } });
+$('#vredo').addEventListener('click', talk.again);
+$('#vedits').addEventListener('click', () => {
+  talk.hold();
+  $('#veditText').value = $('#vyou').textContent;
+  $('#vyou').hidden = $('#vfix').hidden = true;
+  vEdit.hidden = false;
+  $('#veditText').focus();
+});
+vEdit.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const text = $('#veditText').value.trim();
+  if (!text) return;
+  // Cortex a déjà écrit quelque chose d'après la phrase mal entendue : dit, pour qu'il le corrige au lieu de l'ajouter deux fois
+  const wrote = [...log.querySelectorAll('.bot')].at(-1)?.dataset.wrote;
+  touched = '';
+  editClose();
+  talk.say(wrote ? `Je corrige ce que tu as entendu : ${text}` : text);
+});
+$('#veditNo').addEventListener('click', () => { editClose(); talk.again(); });
+$('#vear').addEventListener('click', () => { earSet(earChoice() === 'apple' ? 'cortex' : 'apple'); toast(EAR_WHY[earChoice()], 6000); talk.again(); });
+$('#earPick').addEventListener('click', (e) => { const b = e.target.closest('[data-ear]'); if (b) earSet(b.dataset.ear); });
 $('#vclose').addEventListener('click', closeVoice);
 $('#vbot').addEventListener('click', (e) => { if (e.target.closest('a.wl')) { closeVoice(); linkTap(e); } });
 $('#vhands').addEventListener('click', () => vHands(!hands));
@@ -92,4 +147,5 @@ $('#talk').addEventListener('click', openVoice);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') talk.show(); else talk.hide(); });
 window.addEventListener('pagehide', talk.hide);
 vHands(hands);
+earShow();
 

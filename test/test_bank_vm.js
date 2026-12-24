@@ -286,7 +286,7 @@ const m = machine();
   assert.strictEqual(no.status, 1);
   assert.match(no.stdout + no.stderr, /chown -R cortex:cortex/);
 }
-for (const f of ['setup.sh', 'add-user.sh', 'narrator.sh']) {
+for (const f of ['setup.sh', 'add-user.sh', 'narrator.sh', 'ears.sh']) {
   const text = read(path.join(VM, f)).split('\n').filter((l) => !/^\s*#/.test(l)).join('\n');
   assert.match(text, /\[ (?:! )?-d \/opt\/cortex-source\/\.git \]/, f);
   for (const l of text.split('\n')) if (/^\s*(?:install|bash|sed) /.test(l)) assert(!/\/home\/cortex\/cortex/.test(l), `${f} : ${l}`);

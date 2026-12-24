@@ -212,6 +212,8 @@
       <div id="themePick" class="optsub" role="group" aria-label="Couleurs de Cortex" hidden><button type="button" class="c-chip" data-theme-set="light">Clair</button><button type="button" class="c-chip" data-theme-set="dark">Sombre</button></div>
       <label class="opt"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.5v3M8 7.5v9M12 4.5v15M16 7.5v9M20 10.5v3"/></svg><span class="grow"><b>Lire les réponses à voix haute</b><small>Dans l'assistant</small></span><input type="checkbox" class="c-sw" role="switch" id="speak"></label>
       <button type="button" class="opt" id="voiceset"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5a2.8 2.8 0 0 1 2.8 2.8v5a2.8 2.8 0 0 1-5.6 0v-5A2.8 2.8 0 0 1 12 3.5zM6 11.5a6 6 0 0 0 12 0M12 17.5v3"/></svg><span class="grow"><b>Voix de Cortex</b><small id="voiceLine">Celle qui lit les réponses</small></span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6.5 15 12l-5.5 5.5"/></svg></button>
+      <div class="opt" id="earRow" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5a2.8 2.8 0 0 1 2.8 2.8v5a2.8 2.8 0 0 1-5.6 0v-5A2.8 2.8 0 0 1 12 3.5zM6 11.5a6 6 0 0 0 12 0M12 17.5v3"/></svg><span class="grow"><b>Qui m'écoute</b><small id="earWhy"></small></span></div>
+      <div id="earPick" class="optsub" role="group" aria-label="Qui écoute ta voix" hidden><button type="button" class="c-chip" data-ear="apple">Apple</button><button type="button" class="c-chip" data-ear="cortex">Cortex</button></div>
       <label class="opt" id="pushRow" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 16.5V11a5.5 5.5 0 0 1 11 0v5.5l1.5 1.5H5zM10.5 20.5h3"/></svg><span class="grow"><b>Me prévenir ici</b><small id="pushState">Seulement quand Cortex a besoin de toi</small></span><input type="checkbox" class="c-sw" role="switch" id="pushSw"></label>
     </div>
     <div class="band">
@@ -292,9 +294,12 @@
   </div>
 </div>
 <section id="voice" class="voice c-seyes c-on-ink" role="dialog" aria-modal="true" aria-label="Conversation vocale avec Cortex" hidden>
-  <div class="vtop"><span id="vmode" class="vmode">Mains libres</span><button type="button" class="icon" id="vclose" title="Terminer" aria-label="Terminer la conversation vocale"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+  <div class="vtop"><span class="vwho"><span id="vmode" class="vmode">Mains libres</span><button type="button" id="vear" class="vear" title="Changer qui écoute ta voix" hidden></button></span><button type="button" class="icon" id="vclose" title="Terminer" aria-label="Terminer la conversation vocale"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
   <div class="vmid">
     <p id="vyou" class="vyou" aria-live="polite"></p>
+    <form id="vedit" class="vedit" hidden><textarea id="veditText" rows="3" aria-label="Ce que tu voulais dire"></textarea><div class="vrow"><button type="submit">Envoyer</button><button type="button" id="veditNo">Répéter</button></div></form>
+    <p id="vnames" class="vnames" role="status" hidden></p>
+    <div id="vfix" class="vrow" hidden><button type="button" id="vedits">Corriger</button><button type="button" id="vredo">Répéter</button></div>
     <button type="button" id="vorb" class="vorb" aria-label="Parler"><span class="ring"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5c.9 5.4 4.1 8.6 9.5 9.5-5.4.9-8.6 4.1-9.5 9.5-.9-5.4-4.1-8.6-9.5-9.5 5.4-.9 8.6-4.1 9.5-9.5z"/></svg></button>
     <p id="vstate" class="vstate" role="status">Touche pour parler</p>
     <div id="vbot" class="vbot" aria-live="polite"></div>

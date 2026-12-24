@@ -56,7 +56,18 @@ Si ElevenLabs refuse (crédit épuisé, réseau), la voix du serveur reprend la 
 En mode vocal, ce que tu dis est reconnu par **Whisper** ([faster-whisper](https://github.com/SYSTRAN/faster-whisper)),
 sur la VM, hors ligne : service `cortex-ears` (`scripts/vm/stt_server.py`, 127.0.0.1:5051, `~/.cortex/whisper`), modèle
 `base` en int8 (1,5 s pour une phrase de 5 s ; `CORTEX_STT_MODEL=small` devant `setup.sh` pour plus de justesse, ~4,6 s).
-Rien n'est écrit dans un journal. Si le service est arrêté, le téléphone reprend sa propre reconnaissance.
+Rien n'est écrit dans un journal. Sur iPhone, l'écoute d'Apple passe d'abord quand elle marche, celle-ci prend la suite
+(⋯ → « Qui m'écoute »). Si le service est arrêté, le téléphone garde sa propre reconnaissance, sauf si « Cortex » est choisi.
+
+**Une bien meilleure oreille (facultatif, libre, sur la VM)** : Parakeet v3 de NVIDIA (CC BY 4.0) à la place de Whisper,
+deux fois moins de mots faux au téléphone et plus rapide que `base` ([mesures](../../docs/voix/oreille.md)). Une fois Cortex à jour sur la VM :
+
+    ssh oracle-vm 'sudo bash /home/cortex/cortex/scripts/vm/ears.sh'
+
+Le script télécharge environ 700 Mo (versions et empreintes fixées : `ears-requirements.txt`, `ears-model.sha256`), les range
+dans `~/.cortex/parakeet`, demande 2,5 Go de mémoire libre, puis transcrit une phrase d'essai et **mesure le temps** : fausse
+ou trop lente, Whisper est remis. Le service reste `cortex-ears`, réglé par
+`/etc/systemd/system/cortex-ears.service.d/parakeet.conf`, sans accès à internet. Tout retirer : la même commande suivie de `remove`.
 
 ## Réglages à faire une fois (par toi)
 
