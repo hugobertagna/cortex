@@ -10,7 +10,7 @@
 //     « Ouvrir en grand » d'une note ; always : le panneau reste, même vide ; id : celui du champ ; label, placeholder ;
 //     cam(kind) : montre l'appareil photo et l'appelle (le téléphone) ; kind() et photo(fichier) disent le type et joignent
 //     une photo à la dépense ; now() : l'heure qu'il est. context(ctx) donne ce que la case doit savoir (CortexAddParse.context), ou sa promesse : un rendez-vous envoyé avant elle l'attend ; busy() dit si un
-//     ajout est en cours ; usual(type) : le type proposé là d'où la case s'ouvre (« Dépense » depuis Argent), tant que rien
+//     ajout est en cours ; on(jour) : le jour touché dans le calendrier, pris tant que la phrase n'en dit pas un autre ; usual(type) : le type proposé là d'où la case s'ouvre (« Dépense » depuis Argent), tant que rien
 //     n'est tapé et que l'utilisateur n'en a pas choisi un autre ; back() ferme la puce ouverte, et dit s'il y en avait une.
 //     submit rend une promesse : tenue, la case se vide (sauf si elle vaut false) ; rejetée, la phrase reste et l'avis dit
 //     pourquoi (e.maybe : les dépenses qui ressemblent, « Ajouter quand même » les envoie dans value.anyway).
@@ -38,6 +38,7 @@
     let next = usual; // the one to take once the box is empty
     let forced = usual; // chosen by the user: kept until the add
     let fix = {}; // what the user corrected: the sentence no longer changes it
+    let given = null; // the day it was opened on: the one taken while the sentence names none
     let edit = null; // the fact being corrected
     let wrote = null; // { words, at }: its day and its hour, and when they were written: « demain » typed before midnight stays that day
     let busy = false;
@@ -61,7 +62,7 @@
     const go = $('[data-go]');
 
     // ---------- what is on screen ----------
-    const understood = (t, kind) => A.understand(input.value, t, { subjects: ctx.subjects, categories: ctx.categories, canSpend: ctx.canSpend, kind });
+    const understood = (t, kind) => A.understand(input.value, t, { subjects: ctx.subjects, categories: ctx.categories, canSpend: ctx.canSpend, kind, day: given });
     const whenWords = () => understood(now(), forced).marks.filter((m) => m.what === 'date' || m.what === 'time').map((m) => input.value.slice(m.from, m.to)).join(' ');
     // the words of its day changed: read from now on; another word of the sentence is not another day
     function dated() { const words = whenWords(); if (words !== (wrote?.words || '')) wrote = words ? { words, at: now() } : null; }
@@ -72,6 +73,7 @@
       if (kind === 'spend' && !ctx.canSpend) kind = null;
       const u = understood(wrote ? new Date(wrote.at) : now(), kind);
       const v = { ...u, raw: input.value, project: null, place: '', calendar: ctx.calendar, keep: true, shared: false, myShare: null, sharedWith: '', photo: null, ...fix };
+      if (given && !v.date && !has('date')) v.date = given;
       if (v.kind === 'event' && !v.date && v.time) v.date = T.ymd(now());
       return v;
     }
@@ -314,7 +316,7 @@
       usual = next;
     }
     function clear() {
-      input.value = ''; wrote = null;
+      input.value = ''; wrote = null; given = null;
       usual = next;
       forced = usual; fix = {}; edit = null; notice = null;
       render();
@@ -371,6 +373,7 @@
       focus: () => input.focus(),
       set(text, kind) { if (String(text ?? '') !== input.value) wrote = null; input.value = String(text ?? ''); fix = {}; edit = null; notice = null; usual = next; forced = kind || usual; dated(); render(); },
       clear, fail,
+      on(day) { given = day || null; render(); },
       usual(kind) { next = kind || opts.kind || null; settle(); render(); },
       // ce qui est tapé, à garder puis à rendre (le téléphone, session finie) ; une photo ne l'est pas, c'est dit
       save() { const { photo: pic, ...rest } = fix; return input.value.trim() ? { text: input.value, kind: forced, fix: rest, photo: Boolean(pic), wrote: wrote && { ...wrote, at: +wrote.at } } : null; },

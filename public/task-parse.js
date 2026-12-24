@@ -161,13 +161,14 @@
     [re(`${B}[aà]\\s+midi${E}`), () => ({ start: '12:00' })], // après l'heure écrite : « jeudi midi 12h30 »
   ];
   // l'heure d'un rendez-vous dans le texte (la date déjà retirée, à la place [at, to]) -> { index, length, start, end }
-  function findTime(text, at, to) {
+  // free : le jour est donné d'avance (touché dans le calendrier), « Coiffeur 15h30 » est une heure
+  function findTime(text, at, to, free = false) {
     for (const [rx, read] of TIMES) {
       const g = new RegExp(rx.source, 'giu');
       for (let m; (m = g.exec(text));) {
         const r = read(m);
         if (!r.start || (r.end === null)) continue;
-        if (r.bare && (at === null || m.index < to || !/^\s*$/.test(text.slice(to, m.index)))) continue; // « samedi 15h30 », not « réviser 3h demain »
+        if (r.bare && !(free && at === null) && (at === null || m.index < to || !/^\s*$/.test(text.slice(to, m.index)))) continue; // « samedi 15h30 », not « réviser 3h demain »
         // « demain 2h », « lundi 3h de révision », « pour 2h », « lundi 1h30 de piano », « pour 2h30 » : a length, not an hour
         // (with its minutes and nothing around, « samedi 2h30 » stays an hour: a flight, a night train)
         const after = /^\s*d(?:e\s|['’])/i.test(text.slice(m.index + m[0].length));
@@ -206,16 +207,16 @@
   }
   // « le 15 à 14h », « 12/12 à 20h », « samedi 20 à 15h » (not a Saturday): a day Cortex could not read is not
   // guessed (the sentence stays a task)
-  function findHour(text, due, at, to) {
+  function findHour(text, due, at, to, free) {
     const dayLeft = (!due && /(?<![\p{L}\d])\d{1,2}\/\d{1,2}(?![\p{L}\d])/u.test(text)) || /(?<![\p{L}\d])le\s+\d{1,2}(?:er)?(?![\p{L}\d])/iu.test(text)
       || (to !== null && /^\s*\d{1,2}(?:er)?(?![\p{L}\d]|\s*(?:h(?!\p{L})|heures?(?![\p{L}\d]))|:\d)/iu.test(text.slice(to)));
-    return dayLeft ? null : findTime(text, at, to);
+    return dayLeft ? null : findTime(text, at, to, free);
   }
   /**
    * Where parseQuick reads what it understands, in the sentence as typed: [{ from, to, what }], what: 'date', 'time',
    * 'subject' or 'important' (the box « Ajouter » highlights it, public/add-parse.js).
    */
-  function marks(input, now = new Date(), { subjects = [] } = {}) {
+  function marks(input, now = new Date(), { subjects = [], day = null } = {}) {
     const typed = String(input || '');
     const text = typed.replace(/[\r\n\t]/g, ' '); // same length: a place here is a place in what was typed
     const out = [];
@@ -229,7 +230,7 @@
     const w = findWhen(text, now);
     if (w) add(w.from, w.from + w.length, 'date');
     const left = w ? w.text : text;
-    const time = findHour(left, w && w.due, w ? w.at : null, w ? w.to : null);
+    const time = findHour(left, w && w.due, w ? w.at : null, w ? w.to : null, Boolean(day));
     if (time) {
       const back = (i) => (!w || i <= w.at ? i : i < w.to ? w.from + w.length : i + w.length - (w.to - w.at));
       add(back(time.index), back(time.index + time.length), 'time');
@@ -250,9 +251,9 @@
    * kind: 'devoir', subject: 'Maths', important: true, event: null }. La date quitte le texte ; le reste est gardé tel quel.
    * Avec une heure, `event` propose un rendez-vous : « Match à Voiron samedi 15h30 » -> event { title: 'Match à Voiron',
    * date: '2026-12-12', start: '15:30', end: null } (le texte de la tâche, lui, garde l'heure).
-   * opts.subjects : matières déjà utilisées par l'utilisateur.
+   * opts.subjects : matières déjà utilisées par l'utilisateur. opts.day : le jour du rendez-vous si la phrase n'en dit pas.
    */
-  function parseQuick(input, now = new Date(), { subjects = [] } = {}) {
+  function parseQuick(input, now = new Date(), { subjects = [], day = null } = {}) {
     let text = oneLine(input, 400);
     let important = false;
     if (/!{2,}\s*$/.test(text) || /(?:^|\s)(?:urgent|important)\s*[:!]?\s*$/i.test(text)) important = true;
@@ -263,11 +264,11 @@
     const w = findWhen(text, now);
     if (w) ({ text, due, at, to, said } = w);
     let event = null;
-    const time = findHour(text, due, at, to);
+    const time = findHour(text, due, at, to, Boolean(day));
     if (time) {
       let title = text.slice(0, time.index) + ' ' + text.slice(time.index + time.length);
       if (said && said.trim()) title = title.replace(said.trim(), ' '); // « demain soir 20h » : the hour says it all
-      let date = due;
+      let date = due || day;
       if (!date) { // no day: today if the hour is still to come, else tomorrow
         const [h, mi] = time.start.split(':').map(Number);
         date = ymd(now.getHours() * 60 + now.getMinutes() < h * 60 + mi ? now : addDays(now, 1));
