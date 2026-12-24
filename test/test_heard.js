@@ -32,6 +32,24 @@ same('Je fais mes comptas et le perin du jardin.'); // un mot sans majuscule n'e
 same('Perin arrive demain.'); // le premier mot a toujours sa majuscule : elle ne prouve rien
 // un montant, une heure, un jour, un oui ou un non ne changent jamais, même devant un nom de même son
 same('Ajoute à madame vingt euros, Samedi à Douze heures. Il dit Oui, elle dit Annule.', ['Marc Vint', 'Paul Samedy', 'Luc Douse', 'Jo Annul', 'Zoé Vingtt']);
+// chaque mot gardé, face à un contact ou un dossier qui se prononce pareil : dit au milieu d'une phrase, ou après « madame »
+{
+  const { KEEP } = require(repo + '/lib/heard.js');
+  const { readAssent, refuses } = require(repo + '/lib/assent.js');
+  const Cap = (w) => w[0].toUpperCase() + w.slice(1);
+  const alike = (w) => [w, w.replace(/i/g, 'y'), w.replace(/an/, 'en'), w.replace(/en/, 'an'), w.replace(/([ldnrt])(?=[aeiou])/, '$1$1'), w.replace(/c(?=[aou])/, 'k'), w + 't', w + 's', w.replace(/e$/, ''), w + 'e'].filter((x, i, l) => l.indexOf(x) === i && sound(x) === sound(w)).map(Cap);
+  let risky = 0;
+  for (const w of KEEP) for (const name of alike(w)) {
+    for (const said of [w, w + 's', w + 'r', w + 'z']) for (const t of [`Mets ça ${Cap(said)} soir`, `Dis à madame ${said}, merci`, `Mets ça Cam ${Cap(said)}`]) same(t, [`Luc ${name}`]);
+    if (sound(name).length >= 4 && name !== Cap(w)) risky++;
+  }
+  assert.ok(risky > 30, `l'essai a de vrais noms proches : ${risky}`);
+  const near = ['Vendredi', 'Vendredy', 'Mars', 'Marse', 'Nom', 'Nomm', 'Juin', 'Juins', 'Jo Valyde', 'Léa Valide', 'Ana Confyrme', 'Tim Douzze', 'Eva Vingtt', 'Max Trante', 'Ida Oui', 'Noé Non', 'Lou Annulle', 'Guy Samedy', 'Zoé Mydi'];
+  for (const t of ['Je Valide.', 'je valide', 'Ok Je Valide', 'Oui', 'Ajoute-la', 'Les Deux']) { same(t, near); assert.ok(readAssent(fix(t, near).text), t); }
+  for (const t of ['Non', 'Non, Attends', 'Annule', 'Pas encore']) { same(t, near); assert.ok(refuses(fix(t, near).text), t); }
+  for (const t of ['Ajoute Trente euros de resto Vendredi', 'Ajoute 15,50 € de resto Samedi à Midi', 'Dentiste le Douze Juin à Vingt heures', 'Le Trois Mars à 15h30', 'Tous les Vendredis de Mars']) same(t, near);
+  assert.deepStrictEqual(fix('Le Trois Mars avec Katerine', ['Catherine Mars']).fixes, [{ from: 'Katerine', to: 'Catherine' }], 'le nom, lui, est corrigé');
+}
 same('');
 assert.strictEqual(fix(null, null).text, '');
 { // une seule passe sur un long texte, borné

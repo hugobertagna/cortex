@@ -383,7 +383,7 @@ Ajoute ici, à chaque release, les vérifications à la main des nouveautés (ch
     - verrouiller pendant qu'Apple écoute, attendre une minute, déverrouiller : il réécoute, sans point orange entre-temps ;
     - en voiture, fenêtres fermées puis Bluetooth : comparer Apple et Cortex sur les mêmes trois phrases ;
     - ⋯ → « Qui m'écoute » → Cortex : la phrase dit que rien ne va chez Apple, et le mode vocal dit « Cortex écoute » ; revenir à Apple : la phrase dit que la voix peut passer par ses serveurs ;
-    - dire le nom de quelqu'un à qui tu as écrit : bien orthographié, et la ligne « entendu … » le montre ; « Corriger » : changer un mot, envoyer ; « Répéter » : redire ; après un rendez-vous ajouté de travers, « Corriger » le change au lieu d'en ajouter un autre ;
+    - dire le nom de quelqu'un à qui tu as écrit : bien orthographié, et la ligne « entendu … » le montre ; « Corriger » : changer un mot, envoyer ; « Répéter » : redire ; après un rendez-vous ou une dépense ajoutés de travers, « Corriger » annule le faux avant d'ajouter le bon : un seul dans l'agenda, une seule dans Mes Dépenses ;
   - **oreille Parakeet** (facultative, `scripts/vm/ears.sh` lancé sur la VM ; voir `scripts/vm/README.md`) :
     - le script finit par « Parakeet écoute » et donne le temps mesuré pour 5 secondes de parole (attendu : 1 à 2 s) ; sinon il dit pourquoi, et Whisper est remis ;
     - « Cortex » choisi : dix phrases à soi, dont des très courtes (« oui », « non », « annule », « je valide ») ; un message d'une minute ;

@@ -5,7 +5,7 @@ Mesuré le 24 décembre 2026. But : le mode vocal doit comprendre du français p
 **Choix : Parakeet TDT 0.6b v3 (NVIDIA), en int8, par sherpa-onnx.** Le plus juste des modèles essayés, et le plus rapide.
 Les gros Whisper sont trop lents pour une conversation. À lancer une fois Cortex à jour sur la VM :
 
-    ssh oracle-vm 'sudo bash /home/cortex/cortex/scripts/vm/ears.sh'
+    ssh oracle-vm 'sudo bash /opt/cortex-source/scripts/vm/ears.sh'
 
 Retour à Whisper : la même commande suivie de `remove`.
 

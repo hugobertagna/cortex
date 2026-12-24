@@ -68,8 +68,10 @@ function editClose() { vEdit.hidden = true; $('#vyou').hidden = false; }
 // Cortex a déjà agi d'après la phrase mal entendue (12 € au lieu de 20) : la corriger ou la redire défait d'abord ce qu'il a
 // fait, sinon il y en aurait deux. Dit avant, sur le bouton et sous la case.
 let before = new Set(); // ce qui était fait avant cette phrase : jamais touché
+const acted = new Map(); // id → ligne : ce que cette phrase a fait, même si Cortex, redémarré, ne sait plus l'annuler
 const wrongDone = () => direct.did().filter((e) => !before.has(e.id));
 function wrongShow() {
+  for (const e of wrongDone()) acted.set(e.id, e.line);
   const lines = wrongDone().map((e) => `« ${e.line} »`);
   $('#vredo').textContent = $('#veditNo').textContent = lines.length ? 'Annuler et répéter' : 'Répéter';
   $('#veditWhy').textContent = lines.length ? `« Envoyer » annule d'abord : ${lines.join(', ')}.` : '';
@@ -79,20 +81,25 @@ function wrongShow() {
 async function takeWrongBack() {
   const chat = state.chatId;
   try {
+    let r;
     for (let i = 0; ; i++) { // la réponse coupée ici finit peut-être d'écrire là-bas
-      const r = await getJson('/api/actions?chat=' + encodeURIComponent(chat));
+      r = await getJson('/api/actions?chat=' + encodeURIComponent(chat));
       if (state.chatId !== chat) return false;
       drawDirect(r);
       if (!r.running) break;
       if (i > 20) throw new Error('Cortex finit encore ce que tu as dit. Réessaie dans un instant.');
       await new Promise((ok) => setTimeout(ok, 250));
     }
+    const known = new Set([...(r.done || []), ...(r.undone || [])].map((e) => e.id));
+    const lost = [...acted].filter(([id]) => !known.has(id)).map(([, line]) => `« ${line} »`);
+    if (lost.length) throw new Error(`Cortex ne peut plus annuler ${lost.join(', ')} : supprime-le toi-même.`);
     const wrong = wrongDone();
     if (!wrong.length) return true;
     const left = await direct.takeBack(wrong.map((e) => e.id));
-    toast(left ? `Pas annulé : ${left}. Rien de nouveau n'est parti.` : `Annulé : ${wrong.map((e) => e.line).join(', ')}`, 6000);
-    return !left;
-  } catch (e) { toast(said(e).message, 6000); return false; }
+    if (left) throw new Error(`Pas annulé : ${left}.`);
+    toast(`Annulé : ${wrong.map((e) => e.line).join(', ')}`, 6000);
+    return true;
+  } catch (e) { toast(`${said(e).message} Rien de nouveau n'est parti.`, 8000); return false; }
 }
 async function repeat() {
   vout.unlock(); // pendant le geste
@@ -108,7 +115,7 @@ const talk = window.CortexTalk.voiceTalk({
     $('#vstate').textContent = text || PHASE[p];
     $('#vorb').setAttribute('aria-label', trouble ? 'Réessayer' : ORB[p]);
   },
-  heard: (text, fixes) => { before = new Set(direct.did().map((e) => e.id)); if (text !== touched) touched = ''; heardShow(text, fixes); spoken = text ? { text } : null; },
+  heard: (text, fixes) => { before = new Set(direct.did().map((e) => e.id)); acted.clear(); if (text !== touched) touched = ''; heardShow(text, fixes); spoken = text ? { text } : null; },
   ear: earChoice,
   kept: earKept,
   who: (who) => { if (APPLE) earShow(who); },

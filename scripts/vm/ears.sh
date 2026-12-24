@@ -1,26 +1,32 @@
 #!/usr/bin/env bash
 # Donne à Cortex une bien meilleure oreille sur la VM (Ubuntu 24.04, ARM64) : Parakeet v3 (NVIDIA, CC BY 4.0) à la place
 # de Whisper « base ». Mesures et choix : docs/voix/oreille.md. Lancé par toi seulement :
-#   ssh oracle-vm 'sudo bash /home/cortex/cortex/scripts/vm/ears.sh'
-#   ssh oracle-vm 'sudo bash /home/cortex/cortex/scripts/vm/ears.sh remove'   (tout retirer : Whisper revient)
+#   ssh oracle-vm 'sudo bash /opt/cortex-source/scripts/vm/ears.sh'
+#   ssh oracle-vm 'sudo bash /opt/cortex-source/scripts/vm/ears.sh remove'   (tout retirer : Whisper revient)
+# /opt/cortex-source : la copie que root seul écrit (banque.sh), mise à jour toute seule par cortex-update.timer (15 min).
 # Paquets et modèle ont leur version et leur empreinte fixées ; une différence arrête tout avant de toucher à l'oreille
 # d'aujourd'hui. À la fin, une phrase d'essai est transcrite : fausse ou trop lente, Whisper est remis.
 set -euo pipefail
+ME=$(readlink -f "$0")
+cd / # python ne prend aucun module dans un dossier que cortex écrit
 [ "$(id -u)" = 0 ] || { echo "À lancer en root (sudo)."; exit 1; }
 # la banque installée (banque.sh) : tout ce que root lance ou installe vient de sa propre copie, jamais du dossier de cortex
 SRC=/home/cortex/cortex/scripts/vm
-if [ -d /opt/cortex-source/.git ]; then SRC=/opt/cortex-source/scripts/vm; fi
+if [ -d /opt/cortex-source/.git ]; then
+  SRC=/opt/cortex-source/scripts/vm
+  case "$ME" in "$(readlink -f /home/cortex)"/*) echo "Pas depuis le dossier de cortex, qui peut le réécrire. Lance : sudo bash $SRC/ears.sh"; exit 1 ;; esac
+fi
 DIR=/home/cortex/.cortex/parakeet
 DROP=/etc/systemd/system/cortex-ears.service.d
 back() { rm -f "$DROP/parakeet.conf"; rmdir "$DROP" 2>/dev/null || true; systemctl daemon-reload; systemctl restart cortex-ears || true; }
 if [ "${1:-}" = remove ]; then
   back
-  rm -rf "$DIR"
+  sudo -u cortex rm -rf "$DIR" # pas en root dans un dossier de cortex
   echo "Parakeet retiré. Whisper écoute de nouveau."; exit 0
 fi
 [ "$(uname -m)" = aarch64 ] || { echo "Prévu pour une VM ARM64 : les empreintes des paquets sont celles de cette machine."; exit 1; }
 python3 -c 'import sys; sys.exit(sys.version_info[:2] != (3, 12))' || { echo "Python 3.12 (Ubuntu 24.04) attendu."; exit 1; }
-[ -f "$SRC/cortex-ears-parakeet.conf" ] && grep -q parakeet /home/cortex/cortex/scripts/vm/stt_server.py || { echo "Cortex n'est pas encore à jour sur la VM."; exit 1; }
+[ -f "$SRC/cortex-ears-parakeet.conf" ] && sudo -u cortex grep -q parakeet /home/cortex/cortex/scripts/vm/stt_server.py || { echo "Cortex n'est pas encore à jour sur la VM."; exit 1; }
 [ -f /etc/systemd/system/cortex-ears.service ] || { echo "L'oreille de Cortex n'est pas installée (setup.sh)."; exit 1; }
 FREE=$(awk '/MemAvailable/ {print int($2/1024)}' /proc/meminfo)
 [ "$FREE" -ge 2500 ] || { echo "Mémoire libre : $FREE Mo, il en faut 2500. Rien n'est installé."; exit 1; }
@@ -50,7 +56,7 @@ for _ in $(seq 60); do curl -fs -m 2 127.0.0.1:5051/health 2>/dev/null | grep -q
 curl -fs -m 2 127.0.0.1:5051/health 2>/dev/null | grep -q parakeet || stop "Elle ne démarre pas (sudo journalctl -u cortex-ears)."
 
 # la phrase d'essai livrée avec le modèle, trois fois : bien comprise, et assez vite pour une conversation
-python3 - "$DIR/model/test_wavs/fr.wav" <<'EOP' || stop "Trop lente, ou elle comprend mal sur cette machine."
+sudo -u cortex python3 - "$DIR/model/test_wavs/fr.wav" <<'EOP' || stop "Trop lente, ou elle comprend mal sur cette machine."
 import json, sys, time, urllib.request
 wav = open(sys.argv[1], 'rb').read()
 def hear():

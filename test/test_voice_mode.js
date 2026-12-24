@@ -702,7 +702,7 @@ async function browser() {
       await t.m.fill('#veditText', 'Ajoute vingt euros de resto');
       await t.ev(() => { window.__t.stuck = true; });
       await t.m.click('#vedit [type="submit"]');
-      await t.until(() => /ne répond pas/.test(document.getElementById('voice').parentNode.textContent) && !document.querySelector('#vedit [type="submit"]').disabled, 'pas annulé : dit');
+      await t.until(() => /ne répond pas.*Rien de nouveau/.test(document.getElementById('voice').parentNode.textContent) && !document.querySelector('#vedit [type="submit"]').disabled, 'pas annulé : dit');
       assert.deepStrictEqual([await t.ev(() => window.__t.asked.length), await t.m.inputValue('#veditText')], [1, 'Ajoute vingt euros de resto'], 'rien de nouveau, et sa phrase reste');
       await t.ev(() => { window.__t.stuck = false; window.__t.running = 2; }); // le serveur finit encore : attendu
       await t.m.click('#vedit [type="submit"]');

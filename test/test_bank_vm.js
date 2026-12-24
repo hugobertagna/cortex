@@ -291,4 +291,31 @@ for (const f of ['setup.sh', 'add-user.sh', 'narrator.sh', 'ears.sh']) {
   assert.match(text, /\[ (?:! )?-d \/opt\/cortex-source\/\.git \]/, f);
   for (const l of text.split('\n')) if (/^\s*(?:install|bash|sed) /.test(l)) assert(!/\/home\/cortex\/cortex/.test(l), `${f} : ${l}`);
 }
+// ears.sh, lancé pour de vrai : jamais depuis le dossier que cortex peut réécrire, et ce dossier effacé par cortex, pas par root
+{
+  const v = machine();
+  const dir = '/home/cortex/.cortex/parakeet';
+  const seed = () => { fs.mkdirSync(v.at(dir + '/model'), { recursive: true }); fs.mkdirSync(v.at('/etc/systemd/system/cortex-ears.service.d'), { recursive: true }); fs.writeFileSync(v.at('/etc/systemd/system/cortex-ears.service.d/parakeet.conf'), 'x'); };
+  seed();
+  assert.strictEqual(v.run(v.at('/home/cortex/cortex/scripts/vm/ears.sh'), 'remove').code, 0, 'sans la banque : comme avant');
+  assert(!v.has(dir));
+  assert.strictEqual(v.install().code, 0);
+  seed();
+  for (const a of [[], ['remove']]) {
+    const r = v.run(v.at('/home/cortex/cortex/scripts/vm/ears.sh'), ...a);
+    assert.strictEqual(r.code, 1, r.out);
+    assert.match(r.out, /Pas depuis le dossier de cortex[\s\S]*opt\/cortex-source\/scripts\/vm\/ears\.sh/);
+    assert(!/systemctl|rm -rf/.test(r.log) && v.has(dir), 'rien touché');
+  }
+  const r = v.run(v.at('/opt/cortex-source/scripts/vm/ears.sh'), 'remove');
+  assert.strictEqual(r.code, 0, r.out);
+  assert.match(r.log, /sudo -u cortex rm -rf .*\.cortex\/parakeet/);
+  assert(!v.has(dir) && !v.has('/etc/systemd/system/cortex-ears.service.d/parakeet.conf'));
+  // une version nouvelle arrive dans la copie de root par la mise à jour automatique, sans rien d'autre à faire
+  v.put('scripts/vm/ears.sh', '# nouvelle\n');
+  v.push('oreille');
+  assert.strictEqual(v.update().code, 0);
+  assert.strictEqual(v.read('/opt/cortex-source/scripts/vm/ears.sh'), '# nouvelle\n');
+  for (const f of ['scripts/vm/README.md', 'docs/voix/oreille.md', 'scripts/vm/ears.sh']) assert(!/bash \/home\/cortex\/cortex\/scripts\/vm\/ears\.sh/.test(read(path.join(repo, f))), f);
+}
 console.log('bank_vm (installation, mise à jour, refus, retrait) OK');

@@ -62,7 +62,11 @@ Rien n'est écrit dans un journal. Sur iPhone, l'écoute d'Apple passe d'abord q
 **Une bien meilleure oreille (facultatif, libre, sur la VM)** : Parakeet v3 de NVIDIA (CC BY 4.0) à la place de Whisper,
 deux fois moins de mots faux au téléphone et plus rapide que `base` ([mesures](../../docs/voix/oreille.md)). Une fois Cortex à jour sur la VM :
 
-    ssh oracle-vm 'sudo bash /home/cortex/cortex/scripts/vm/ears.sh'
+    ssh oracle-vm 'sudo bash /opt/cortex-source/scripts/vm/ears.sh'
+
+`/opt/cortex-source` est la copie que root seul écrit (posée par `banque.sh`, plus bas). Elle suit GitHub toute seule, en
+15 minutes au plus : « No such file » veut dire que cette version n'y est pas encore. Sans la banque installée, ce dossier
+n'existe pas : le même script est dans `/home/cortex/cortex/scripts/vm/`, et il refuse de partir de là si l'autre existe.
 
 Le script télécharge environ 700 Mo (versions et empreintes fixées : `ears-requirements.txt`, `ears-model.sha256`), les range
 dans `~/.cortex/parakeet`, demande 2,5 Go de mémoire libre, puis transcrit une phrase d'essai et **mesure le temps** : fausse
