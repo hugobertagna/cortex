@@ -5,6 +5,10 @@ Les notes de chaque release GitHub sont tirées d'ici (`scripts/release-notes.js
 
 ## [Non publié]
 
+- **Déjà dans un Tricount : ta part, même sans groupe.** Un paiement noté dans un Tricount propose « Ajouter, ma part », aussi quand la ligne vient d'être écrite par Cortex. Si le lien n'est que probable, la carte demande.
+- **Comptée au prix entier ?** Après « Oui, la même », Cortex dit quand la dépense compte tout le prix et propose « Corriger ma part ». Rien ne change sans ton clic.
+- **L'argent rendu par un ami n'est plus un revenu.** S'il te rend sa part d'une dépense partagée, « Remboursements reçus » est choisi, avec la raison ; dans le doute, la carte demande.
+- **Groupes, « Ajouter ma part »** montre la date du paiement et la même catégorie que « Mon compte ». Un prélèvement ne s'appelle plus « Prlv … ».
 - **Une carte qui vient d'arriver ne part plus par erreur.** Un second appui au même endroit, juste après « Ajouter », envoyait aussi la carte suivante sans que tu l'aies lue. Maintenant, une carte, un lot ou une liste qui vient de changer attend un peu moins d'une seconde avant de prendre un clic, au doigt, à la souris ou au clavier.
 - **Un envoi dont la réponse se perd est dit clairement.** La carte reste à l'écran avec son message, puis écrit « ajoutée » si la dépense est bien partie, et la suivante ne vient qu'avec « Continuer ».
 - **Virement entre tes comptes : la question est posée des deux côtés.** Après « Oui » sur l'argent arrivé, ou si le virement part vers un livret, la sortie n'est plus proposée comme une dépense. Un achat payé avec ton épargne reste une dépense.

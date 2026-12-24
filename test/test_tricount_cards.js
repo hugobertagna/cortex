@@ -41,7 +41,7 @@ async function cards() {
   // payée par Bob : ma part seule, sans partage
   const courses = l.cards.find((c) => c.desc === 'Courses');
   assert.deepStrictEqual([courses.amount, courses.shared, courses.myShare, courses.owed, courses.date], [10, false, null, true, '2026-12-22']);
-  assert.match(courses.alert, /^Ta part est comptée maintenant.*refuse ce virement.*deux fois\.$/);
+  assert.match(courses.alert, /^Ta part est comptée maintenant.*« Ignorer » sur la carte de ce virement.*deux fois\.$/);
   assert.deepStrictEqual(names(l.apart), ['Remboursement', 'Taxi']);
   const pizza = l.cards.find((c) => c.desc === 'Pizza');
   assert.deepStrictEqual([pizza.amount, pizza.shared, pizza.myShare, pizza.sharedWith, pizza.date], [20, true, 10, 'Week-end', '2026-12-22']);
@@ -235,7 +235,7 @@ async function onScreen() {
     assert.deepStrictEqual([await pizza.locator('[name=amount]').inputValue(), await pizza.locator('[name=myShare]').inputValue(), await pizza.locator('[name=myShare]').isVisible()], ['20', '10', true]);
     const courses = await show('Courses');
     assert.strictEqual(await courses.locator('[name=amount]').inputValue(), '10');
-    assert.match(await courses.textContent(), /refuse ce virement/);
+    assert.match(await courses.textContent(), /« Ignorer » sur la carte de ce virement/);
     assert.strictEqual(await courses.locator('[name=shared]').count(), 0);
     await courses.screenshot({ path: path.join(scratch, 'tricount-ami.png') });
     await courses.locator('.sp-more summary').click();

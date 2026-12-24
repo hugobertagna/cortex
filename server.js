@@ -338,6 +338,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   const autoTick = () => { if (!(masterKey && !masterKey.unlocked)) tricountAuto.tick().catch((e) => console.error('tricount :', e.message)); };
   // the shared projects of the « Argent » screen, across the Tricounts, the bank and what the user notes by hand
   const groups = new Groups({ dir: dataDir(VAULT_DIR), tricount, tricountCards, spending, client: mesDepenses, bank, bankBox });
+  groups.written = () => tricountWrite.written();
   bankBox.hintFor = (op) => groups.hintFor(op); // the card of an operation: its group, and the part to count
   bankBox.joinGroup = async (id, op) => { if (await groups.accept(id, op)) broadcast({ type: 'groups' }); };
   // what the assistant may read of all this, when the user switched it on: a question, an answer (lib/money-answer.js)
