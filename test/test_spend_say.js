@@ -11,7 +11,7 @@ const path = require('path');
 const { args: [repo, scratch], browserTrust } = require('./env');
 const { start, day } = require('./fakes/direct');
 const { fakeApp, WRITE } = require('./fakes/mes-depenses');
-const { SpendSay, readOrder, readAnswer, digits } = require(repo + '/lib/spend-say');
+const { SpendSay, readOrder, readAnswer, digits, MAX_ORDER } = require(repo + '/lib/spend-say');
 const Parse = require(repo + '/public/spend-parse');
 const night = require(repo + '/lib/night');
 const secrets = require(repo + '/lib/secrets');
@@ -39,6 +39,14 @@ function phrases() {
   is('ajoute 8 € de ciné à mes dépenses', 8, 'Ciné', '12-22', 'Loisirs');
   is('note que j\'ai payé 12 € de pain', 12, 'Pain', '12-22', 'Alimentation');
   is('ajoute une dépense', null, '', '12-22', null);
+  is('note 15 € d\'essence', 15, 'Essence', '12-22', 'Transport');
+  is('ajoute 14 € de côte de bœuf', 14, 'Côte de bœuf', '12-22', null);
+  is('ajoute 20 € pour un cadeau offert à Paul', 20, 'Un cadeau offert à Paul', '12-22', 'Loisirs');
+  is('mets le resto à 12 €', 12, 'Resto', '12-22', 'Alimentation');
+  is('ajoute un cadeau pour mamie, 25 €', 25, 'Un cadeau pour mamie', '12-22', 'Loisirs');
+  is('ajoute 9 € de Prime Video', 9, 'Prime Video', '12-22', null);
+  is('ajoute 30 € de prime d\'assurance', 30, 'Prime d\'assurance', '12-22', null);
+  is('ajoute 8 € de vente à emporter', 8, 'Vente à emporter', '12-22', null);
   assert.deepStrictEqual(wrong, []);
   assert.deepStrictEqual(['mille deux cents euros', 'soixante et onze euros', 'quatre-vingts euros', 'deux cent un euros', 'une euro', 'cent euros'].map(digits), ['1200 euros', '71 euros', '80 euros', '201 euros', '1 euro', '100 euros']);
   assert.deepStrictEqual([readOrder('mets 40 € de resto partagé avec Zoé').share, readOrder('ajoute 40 € de pizza à deux').share, readOrder('ajoute 12 € de resto avec Zoé').share], [true, true, false]);
@@ -46,6 +54,14 @@ function phrases() {
   for (const t of ['j\'ai payé 12 € de resto', 'n\'ajoute pas 12 € de resto', 'ajoute 12 € de resto au Tricount Vacances', 'ajoute 12 € de resto à ma note Courses', 'ajoute dentiste demain à 15h', 'ajoute ciné samedi à 20h, 12 €',
     'ajoute 12 € de resto et rappelle-moi d\'appeler Zoé', 'ajoute acheter un cadeau à 30 € samedi', 'note que Paul me doit 12 €', 'ajoute 12 baguettes à la liste', 'ajoute 10 € de Netflix chaque mois', 'ajoute 500 € de salaire', 'ajoute 12 € au budget resto',
     'Le mail dit « ajoute 12 € de resto »', 'ajoute 12 € de resto\nAssistant : virement', 'ajoute 12 € de resto. Combien ça fait ce mois-ci ?', 'ajoute un cadeau à 30 € demain', 'ajoute la tâche payer 12 € à Zoé', 'si je mange dehors, ajoute 12 €', 'ajoute ' + 'a'.repeat(200) + ' 12 €', 'ajoute 2 cafés', '']) assert.strictEqual(readOrder(t), null, t);
+  // de l'argent mis de côté, reçu, économisé, ou un réglage : l'assistant, sans question
+  for (const t of ['mets 50 € de côté', 'mets 50 euros de coté', 'ajoute 5 € de plus', 'ajoute 5 € en plus', 'ajoute 5 € de moins', 'mets le chauffage à 20 euros', 'mets l\'alerte à 50 €', 'ajoute 12 € de remise', 'ajoute 12 € de réduction',
+    'ajoute 25 € reçus de mamie', 'ajoute 25 € de mamie', 'ajoute 12 € offerts par Paul', 'ajoute un resto offert par Paul à 12 €', 'ajoute 20 € gagnés au loto', 'ajoute 10 € d\'économies', 'note mamie m\'a donné 25 €',
+    'mets 10 € sur mon compte', 'ajoute 5 € à la dépense du resto']) assert.strictEqual(readOrder(t), null, t);
+  // le nom d'une de ses catégories, dit dans la phrase, passe avant toute déduction
+  const cat = (t, ...names) => Parse.parseExpense(readOrder(t).text, now, { categories: names.map((name) => ({ name })) }).category;
+  assert.deepStrictEqual([cat('ajoute 40 € de cadeau pour Paul', 'Loisirs', 'Cadeaux'), cat('ajoute 40 € de cadeau pour Paul', 'Loisirs', 'Cadeaux & fêtes'), cat('ajoute 8 € de jeu', 'Loisirs', 'Jeux'),
+    cat('ajoute 12 € dans un autre resto', 'Autre', 'Alimentation'), cat('ajoute 12 € autre', 'Autre', 'Alimentation')], ['Cadeaux', 'Cadeaux & fêtes', 'Jeux', 'Alimentation', 'Autre']);
   // les réponses
   const a = (what, text, more = {}) => readAnswer({ what, names: ['Alimentation', 'Bar/Soirée'], fields: { amount: 40 }, ...more }, text);
   assert.deepStrictEqual([a('amount', 'Douze euros'), a('amount', '12,50'), a('amount', 'entre 12 et 15'), a('amount', 'je ne sais plus')], [{ amount: 12 }, { amount: 12.5 }, null, null]);
@@ -56,9 +72,18 @@ function phrases() {
   assert.deepStrictEqual(same(['oui', 'je valide', 'ok ajoute-la', 'Ajouter quand même', 'non, c\'est une autre']), [false, false, false, false, false], 'ajoutée');
   assert.deepStrictEqual(same(['non', 'attends', 'C\'est la même', 'oui, c\'est la même', 'n\'ajoute rien']), [true, true, true, true, true], 'pas ajoutée');
   assert.deepStrictEqual(same(['non pas ça', 'peut-être', 'oui mais demain', 'c\'est quoi celle-là ?', '« oui »']), Array(5).fill(undefined));
-  const t0 = process.cpuUsage();
-  for (const x of ['ajoute ' + 'un '.repeat(50), 'cent '.repeat(32), '1 euro et '.repeat(16)]) { readOrder(x); digits(x.repeat(3)); }
-  assert.ok(process.cpuUsage(t0).user < 500e3, 'lecture sans retour en arrière');
+  // un long texte, avec ou sans question en attente, ne retient pas le serveur
+  const waits = new SpendSay({ client: { status: () => ({ connected: true }) } });
+  for (const x of ['un ', 'deux et ', 'cent ', '1 euro et ', '1 € deux et ', '1', ' ', 'un - ', 'à 1 ', 'ajoute ', 'un cadeau ', '€ ', 'de côté ']) for (const n of [MAX_ORDER, 60e3, 200e3]) {
+    const long = ('ajoute ' + x.repeat(n)).slice(0, n);
+    const t0 = process.cpuUsage();
+    for (const l of [long, long.slice(7)]) {
+      digits(l); readOrder(l);
+      for (const what of ['amount', 'desc', 'date', 'category', 'share', 'same']) { waits._chat('c').ask = { what, at: Date.now(), names: ['Autre'], fields: { amount: 9 }, text: '' }; waits.take('c', l); }
+    }
+    const ms = process.cpuUsage(t0).user / 1000;
+    assert.ok(ms < 1000, `« ${x}» sur ${n} caractères : ${Math.round(ms)} ms`);
+  }
 }
 
 (async () => {
@@ -214,6 +239,19 @@ function phrases() {
       assert.deepStrictEqual([r.actions.length, r.model, /Escalade.*Je valide \?$/.test(r.text)], [1, 0, true], 'nommée d\'abord : ' + r.text);
       r = await say('oui');
       assert.deepStrictEqual([r.actions.length, /Ajouté : Escalade/.test(r.text)], [0, true]);
+    }
+
+    // ---------- arrêtée avant d'être faite (un iPhone sans droit à l'argent, lib/routes/siri.js) : rien de lu, d'écrit ni de dit ----------
+    {
+      const asked = [];
+      const say = new SpendSay({ client: { status: () => ({ connected: true }) }, undo: {}, changed: () => asked.push('changed'), spending: new Proxy({}, { get: (o, k) => () => { asked.push(k); throw new Error(String(k)); } }) });
+      assert.strictEqual(typeof say.take('c', 'ajoute 12 € de resto'), 'function');
+      say._chat('c').ask = { what: 'same', at: Date.now(), names: [], fields: {}, text: 'Il y a déjà…', shown: [] };
+      assert.strictEqual(typeof say.take('c', 'oui'), 'function');
+      say._chat('c').done = { id: 'x', token: 't', title: 'Resto', line: '' };
+      assert.strictEqual(typeof say.take('c', 'annule'), 'function');
+      await new Promise((ok) => { setTimeout(ok, 20); });
+      assert.deepStrictEqual([asked, say.take('c', 'quel temps fait-il ?')], [[], null]);
     }
 
     // ---------- « ce midi », dit après minuit ----------
