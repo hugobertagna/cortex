@@ -27,6 +27,7 @@
   <link rel="stylesheet" href="/css/groups.css">
   <link rel="stylesheet" href="/css/money.css">
   <link rel="stylesheet" href="/css/tricount.css">
+  <link rel="stylesheet" href="/css/subscriptions.css">
   <link rel="stylesheet" href="/css/home.css">
   <link rel="stylesheet" href="/spend-add.css">
   <link rel="stylesheet" href="/mail-view.css">
@@ -156,7 +157,7 @@
           <div id="acBar" class="ac-bar"><div id="acFilters" class="ac-filters"></div><div id="acRead" class="ac-read"></div></div>
           <div id="spSend" class="sorts-scroll" role="tabpanel" aria-labelledby="spTabSend"><div id="spSay" class="sorts-say"></div><div id="spList"></div></div>
           <div id="spLow" class="sp-many"><button type="button" class="c-b hidden" id="spMany"></button></div>
-          <!-- les factures qui reviennent, trouvées dans les mails (lib/expenses.js) -->
+          <!-- les abonnements de la banque (public/app/subscriptions.js) et les factures des mails (lib/expenses.js) -->
           <div id="dashExpBlock" class="sorts-scroll hidden" role="tabpanel" aria-labelledby="spTabAgain"><div id="dashExp"></div></div>
         </div>
         <div class="sorts-stage"><div id="spPile" class="sorts-pile"></div><div id="spSeen" class="sorts-pile hidden" tabindex="-1" role="group" aria-label="Opération choisie"></div><div id="spAgain" class="sorts-pile hidden"></div></div>
@@ -959,6 +960,8 @@
         </div>
         <button class="icon-btn small" data-close title="Fermer (Échap)" aria-label="Fermer">✕</button></div>
       <div class="acc-body weekly-body">
+        <!-- le point argent : jamais dans la note (public/app/subscriptions.js) -->
+        <div id="weeklyMoney" class="rb-point" hidden></div>
         <div id="weeklyPreview" class="weekly-preview markdown"></div>
         <div id="weeklyCard" class="psugg weekly-card" hidden>
           <div class="psugg-head"><span>Note · rien n'est enregistré sans toi</span></div>
@@ -1021,6 +1024,7 @@
   <script src="/profile-many.js"></script>
   <script src="/spend-add.js"></script>
   <script src="/tricount-add.js"></script>
+  <script src="/subscriptions-view.js"></script>
   <script src="/money-plan.js"></script>
   <script src="/money-sets.js"></script>
   <script src="/money-view.js"></script>
@@ -1068,6 +1072,7 @@
   <script src="/app/screens.js"></script>
   <script src="/app/spending.js"></script>
   <script src="/app/account.js"></script>
+  <script src="/app/subscriptions.js"></script>
   <script src="/app/tricount.js"></script>
   <script src="/app/bank.js"></script>
   <script src="/app/bank-cards.js"></script>
