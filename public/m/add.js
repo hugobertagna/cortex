@@ -113,11 +113,14 @@ async function addLearn() {
   const ctx = await asked;
   if (ctx.canEvent === null) addRead = 0; // pas de réponse : redemandé la prochaine fois
 }
-function addOpen({ text = null, kind = null, mail = null } = {}) {
+// on : le jour touché dans le calendrier, pris tant que la phrase n'en dit pas un autre
+function addOpen({ text = null, kind = null, mail = null, on = null } = {}) {
   added.close();
   openPanel('add', addBox, addClose, addField());
+  if (!adder.busy()) adder.on(on);
   if (!adder.busy()) adder.usual(state.view === 'account' ? 'spend' : null); // ouvert depuis Argent : une dépense
-  if (text !== null) { addMail = mail; adder.set(text, kind); } else if (!adder.busy() && !adder.failed()) adder.refresh(); // le même jour, nommé comme il l'est maintenant
+  if (text !== null) { addMail = mail; adder.set(text, kind); } else if (!adder.busy() && kind) adder.set(adder.text(), kind);
+  else if (!adder.busy() && !adder.failed()) adder.refresh(); // le même jour, nommé comme il l'est maintenant
   addLearn();
 }
 function addClose() { if (rec?.btn.closest('#addBox')) stopMic(); closePanel('add', addBox); }

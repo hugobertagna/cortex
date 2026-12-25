@@ -54,7 +54,8 @@ function sameTask(t) {
   return list.find((x) => x.note === t.note && x.line === t.line && x.raw === t.raw) || (same.length === 1 ? same[0] : null);
 }
 
-const sameEvent = (e) => { const list = dv.data?.events || []; return list.find((x) => x.id === e.id) || list.find((x) => x.title === e.title && x.start === e.start && x.calendar === e.calendar); };
+// au-delà de la semaine lue : celui du calendrier (calendar.js)
+const sameEvent = (e) => { const list = dv.data?.events || []; return list.find((x) => x.id === e.id) || calFind(e.id) || list.find((x) => x.title === e.title && x.start === e.start && x.calendar === e.calendar); };
 
 const off = () => (dv.error ? ' disabled' : '');
 const actHtml = (icon, text, name, { writes = true, bad = false } = {}) => `<button type="button" class="act${bad ? ' bad' : ''}" data-act="${name}"${writes ? off() : ''}>${DI(icon)}<span>${esc(text)}</span></button>`;
@@ -157,9 +158,9 @@ async function eventWrite(body, done, local) {
     try { await post('/api/calendar/event', { ...body, event: x.id }); } catch (err) {
       // déplacé il y a un instant, il a changé d'identifiant : rien n'a été écrit, il est retrouvé et redemandé une fois
       if (!/introuvable/.test(err.message)) throw err;
-      await loadDay();
-      const now = sameEvent(x);
+      const now = await calSeek(x);
       if (!now || now.id === x.id) throw err;
+      calKeep(x, null); // l'ancien ne se montre plus à côté du nouveau
       x.id = now.id;
       await post('/api/calendar/event', { ...body, event: now.id });
     }
@@ -167,6 +168,7 @@ async function eventWrite(body, done, local) {
     if (seq === sh.seq) closeSheet();
     added.close(); // ce qu'elle disait n'est peut-être plus vrai
     toast(done, 3000);
+    calChange(x, local);
     local(dv.data.events); // montré tout de suite ; l'agenda est relu juste après l'écriture
     drawDay();
     setTimeout(loadDay, 2500);

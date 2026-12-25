@@ -111,6 +111,16 @@
   <div id="clist" class="clist"></div>
   <p class="dnote">Gardées sur le PC qui fait tourner Cortex, hors du dossier de notes.</p>
 </section>
+<!-- « Calendrier » : les mois au doigt, le jour touché dessous (public/m/calendar.js) ; avant #mundo, qui passe par-dessus -->
+<section id="calBox" class="panel page" hidden role="dialog" aria-modal="true" aria-labelledby="calTitle">
+  <div class="bar"><button type="button" class="icon" id="calBack" aria-label="Retour"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6.5 9 12l5.5 5.5"/></svg></button><h2 id="calTitle" tabindex="-1">Calendrier</h2><button type="button" class="c-b text" id="calNow">Aujourd'hui</button></div>
+  <div class="cal-grid">
+    <div class="cal-names" aria-hidden="true"><span>L</span><span>M</span><span>M</span><span>J</span><span>V</span><span>S</span><span>D</span></div>
+    <div id="calScroll" role="group" aria-label="Les jours"><div id="calWeeks"></div></div>
+  </div>
+  <div id="calDay"></div>
+  <div class="cal-foot"><button type="button" class="c-b main" id="calAdd">Ajouter un rendez-vous</button></div>
+</section>
 <div id="pup" class="pup" role="status" aria-live="polite" hidden><span id="pupText"></span><progress id="pupBar" max="100"></progress></div>
 <div id="about" class="about" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5c.9 5.4 4.1 8.6 9.5 9.5-5.4.9-8.6 4.1-9.5 9.5-.9-5.4-4.1-8.6-9.5-9.5 5.4-.9 8.6-4.1 9.5-9.5z"/></svg><span class="grow c-cut" id="aboutText"></span><button type="button" class="icon" id="aboutX" aria-label="Ne plus parler de ce mail"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg></button></div>
 <div id="keep" class="keep" hidden><span id="keepText">Un lien : Cortex peut garder la page dans tes notes, pour la lire plus tard.</span><button type="button" id="keepNote">Noter le lien</button><button type="button" id="keepGo">Garder la page</button></div>
@@ -335,6 +345,7 @@
 <script src="/flashcards.js"></script>
 <script src="/review.js"></script>
 <script src="/journal-cal.js"></script>
+<script src="/agenda-days.js"></script>
 <script src="/query-view.js"></script>
 <script src="/mail-view.js"></script>
 <script src="/mail-forward.js"></script>
@@ -372,6 +383,7 @@
 <script src="/m/chat.js"></script>
 <script src="/m/day.js"></script>
 <script src="/m/day-sheet.js"></script>
+<script src="/m/calendar.js"></script>
 <script src="/m/day-swipe.js"></script>
 <script src="/m/spend.js"></script>
 <script src="/m/account.js"></script>
