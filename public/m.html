@@ -184,6 +184,10 @@
   <div class="scr mailb"><h2 id="mailTitle" tabindex="-1"></h2><div id="mailIn"></div></div>
   <div class="foot"><button type="button" class="c-b main" id="mReply"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 6 4.5 11.5 10 17M4.5 11.5H14a5.5 5.5 0 0 1 5.5 5.5v1.5"/></svg><span id="mReplyText">Répondre</span></button><button type="button" class="c-b" id="mAsk"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5c.9 5.4 4.1 8.6 9.5 9.5-5.4.9-8.6 4.1-9.5 9.5-.9-5.4-4.1-8.6-9.5-9.5 5.4-.9 8.6-4.1 9.5-9.5z"/></svg>Demander</button></div>
 </section>
+<section id="attBox" class="panel page paper" hidden role="dialog" aria-modal="true" aria-labelledby="attTitle">
+  <div class="bar"><button type="button" class="icon" id="attBack" aria-label="Retour au mail"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6.5 9 12l5.5 5.5"/></svg></button><h2 id="attTitle" class="c-cut" tabindex="-1"></h2></div>
+  <div class="scr"><div id="attSay" role="status"></div><div id="attText" hidden></div></div>
+</section>
 <section id="replyBox" class="panel page paper" hidden role="dialog" aria-modal="true" aria-labelledby="replyTitle">
   <div class="bar"><button type="button" class="icon" id="replyClose" aria-label="Fermer, garder la réponse"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg></button><h2 id="replyTitle" class="c-cut" tabindex="-1"></h2><button type="button" class="icon" id="rMic" aria-label="Dicter ta réponse"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5a2.8 2.8 0 0 1 2.8 2.8v5a2.8 2.8 0 0 1-5.6 0v-5A2.8 2.8 0 0 1 12 3.5zM6 11.5a6 6 0 0 0 12 0M12 17.5v3"/></svg></button><button type="button" class="icon" id="rAttach" aria-label="Joindre un fichier de ton cerveau" aria-haspopup="dialog"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 11.600l-7.4 7.400a4.6 4.6 0 0 1-6.5-6.500l7.8-7.800a3 3 0 0 1 4.3 4.300l-7.8 7.800a1.5 1.5 0 0 1-2.2-2.200l7.1-7.1"/></svg></button></div>
   <div class="scr rscr">

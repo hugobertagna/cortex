@@ -1,0 +1,1 @@
+- **Lis une pièce jointe sur ton téléphone.** Dans un mail Gmail ou Outlook, touche un PDF, un Word ou un tableur : son texte s'affiche, sans télécharger le fichier dans ton téléphone. Le geste Retour ramène au mail.
