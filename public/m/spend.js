@@ -86,7 +86,7 @@ function pendDraw() {
     if (had) $(`#pendKinds [data-pend-kind="${had}"]`)?.focus();
   }
   const errors = [...new Set(Object.values(pend.errors))];
-  const say = errors.map((t) => `<div class="c-say bad" role="alert">${CortexIcons.icon('warn')}<div class="c-grow">${esc(t)}<br><button type="button" class="c-b" data-pend-retry>Réessayer</button></div></div>`).join('');
+  const say = errors.map(pendSayHtml).join('');
   if ($('#pendSay').innerHTML !== say) $('#pendSay').innerHTML = say;
   pendBox.classList.toggle('from-ac', pend.from); // ouverte depuis « Mon compte » : la carte, sans le reste
   $('#pendTitle').textContent = pend.from ? 'Mon compte' : 'À valider';
@@ -128,6 +128,12 @@ async function pendRead(again) { // again === true : « Réessayer »
   acDraw();
   if (pendBox.hidden) return;
   if (pend.back) pendRestore(); else pendDraw();
+}
+/** Une raison au-dessus des listes et son bouton ; une clé refusée se change, comme le dit Aujourd'hui : relire n'y ferait rien */
+function pendSayHtml(t) {
+  const m = pend.data.mails;
+  const key = ['auth', 'readonly'].includes(m?.account?.errorCode) && [m.error, m.account.error].includes(t);
+  return `<div class="c-say bad" role="alert">${CortexIcons.icon('warn')}<div class="c-grow">${key ? 'Mes Dépenses refuse la clé de Cortex.' : esc(t)}<br><button type="button" class="c-b" ${key ? 'data-pend-key>Changer la clé' : 'data-pend-retry>Réessayer'}</button></div></div>`;
 }
 // après un geste d'ici : les listes et le mois, sans attendre l'événement du serveur (le flux peut être coupé)
 function pendAgain() { acEvent({ type: 'spending' }); return pendLoad(); }
@@ -186,7 +192,7 @@ pendBox.addEventListener('click', (e) => {
   // une réponse perdue puis retrouvée : « Continuer » ramène à la ligne, comme une réponse
   if (e.target.closest('[data-pile-on]') && pend.from) { pendClose(); window.CortexPile.hold($('#acMine')); return; }
   if (kind) { pendLeave(); pend.kind = kind.dataset.pendKind; pend.touched = true; pendDraw(); pendHold(); if (!kind.isConnected) $('#pendTitle').focus(); } else if (mail) openMail(mail.dataset.note);
-  else if (e.target.closest('[data-pend-back]')) pendClose(); else if (e.target.closest('[data-pend-retry]')) pendLoad(true);
+  else if (e.target.closest('[data-pend-back]')) pendClose(); else if (e.target.closest('[data-pend-retry]')) pendLoad(true); else if (e.target.closest('[data-pend-key]')) onFullPage('money');
 });
 
 // « À ranger d'un coup » (public/spend-lots.js) : chaque lot est une question de la pile ; ouvert, une page

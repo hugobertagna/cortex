@@ -21,6 +21,7 @@ async function goScreen(name, args = {}) {
   return true;
 }
 function markScreen(name) {
+  const left = screenState.name === 'spend' && name !== 'spend';
   screenState.name = name;
   $('#layout').dataset.screen = name; // frame.css : la colonne de gauche, les onglets
   for (const [k, sel] of Object.entries(RAIL)) {
@@ -28,6 +29,7 @@ function markScreen(name) {
     if (k === name) $(sel).setAttribute('aria-current', 'page'); else $(sel).removeAttribute('aria-current');
   }
   drawPendingCount(); // « À valider » reste là tant que son écran est ouvert
+  if (left) moneyChanged(); // « Argent » aussi : rien de relié, il s'en va avec son écran (public/app/spending.js)
 }
 const isMail = (id) => typeof id === 'string' && id.startsWith('Mail/'); // lib/items.js
 // appelé par showView : l'écran suit ce qui est au milieu

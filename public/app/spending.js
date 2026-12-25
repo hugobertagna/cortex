@@ -258,13 +258,14 @@ function drawSpendList() {
   const d = spendState.data;
   const t = triState.data;
   const who = (t?.lists || []).filter((l) => !l.me).map((l) => `« ${l.title} »`);
+  const lead = (who, text) => (text.startsWith(who) ? esc(text) : `<b>${who}.</b> ${esc(text)}`); // « Mes Dépenses est injoignable » : son nom une fois
   const says = [
     spendOn() && ['auth', 'readonly'].includes(d.account.errorCode) ? ['<b>Mes Dépenses refuse la clé de Cortex.</b>', 'money', 'Changer la clé', ' bad']
-      : spendOn() && (d.error || d.account.error) && [`<b>Mes Dépenses.</b> ${esc(d.error || d.account.error)}`, 'retry', 'Réessayer', ' bad'],
-    spendOn() && t && (t.stopped?.message || t.lists.find((l) => l.error)?.error || (!d.error && t.error)) && [`<b>Tricount.</b> ${esc(t.stopped?.message || t.lists.find((l) => l.error)?.error || t.error)}`, 'accounts', 'Voir', ' bad'],
+      : spendOn() && (d.error || d.account.error) && [lead('Mes Dépenses', d.error || d.account.error), 'retry', 'Réessayer', ' bad'],
+    spendOn() && t && (t.stopped?.message || t.lists.find((l) => l.error)?.error || (!d.error && t.error)) && [lead('Tricount', t.stopped?.message || t.lists.find((l) => l.error)?.error || t.error), 'accounts', 'Voir', ' bad'],
     spendOn() && who.length && [`${esc(who.join(', '))} : dis qui tu es dans les Réglages.`, 'accounts', 'Choisir', ''],
     ...(bankState.data?.shut ? [] : window.CortexBankCards.says(spendSrc().bank, d?.error)) // verrouillée : dit à la place des lignes
-      .map((x) => [`<b>Ta banque.</b> ${esc(x.text)}`, x.act, x.act === 'retry' ? 'Réessayer' : 'Voir', ' bad']),
+      .map((x) => [lead('Ta banque', x.text), x.act, x.act === 'retry' ? 'Réessayer' : 'Voir', ' bad']),
   ].filter(Boolean).map(([text, act, label, cls]) => `<div class="c-say${cls}">${icon('warn')}<div class="c-grow">${text}</div><button type="button" class="c-b" data-sp-do="${act}">${label}</button></div>`).join('');
   if ($('#spSay').innerHTML !== says) $('#spSay').innerHTML = says;
 }

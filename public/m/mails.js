@@ -66,7 +66,7 @@ function drawMails() {
   if (html) html = `<div class="c-page">${html}</div>`;
   if (!items.length && !ml.error) {
     if (!ml.loaded) html = SKELETON;
-    else if (!ml.boxes.length) html += mailVoid('Aucune boîte branchée', 'Gmail, Outlook ou iCloud : tes mails arriveront ici.', '<button type="button" class="c-b main" data-full>Brancher une boîte</button>');
+    else if (!ml.boxes.length) html += mailVoid('Aucune boîte branchée', 'Branche Gmail ou Outlook : tes mails arrivent ici.', '<button type="button" class="c-b main" data-full>Brancher une boîte</button>');
     else if (!$('#msay').innerHTML) html += ml.boxes.some((b) => b.syncing) ? mailVoid('Cortex lit ta boîte', 'Les premiers mails arrivent dans un instant.') : mailVoid('Rien dans ta boîte de réception', 'Un mail archivé se retrouve par la loupe.');
   }
   if (ml.next && items.length) html += `<div class="mnext">${ml.more ? '<span class="c-spin"></span>' : '<button type="button" class="c-b" data-mnext>Voir la suite</button>'}</div>`;

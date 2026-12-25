@@ -11,7 +11,7 @@ function mMoney(el, { month, q, cat } = {}) {
     $('#moneyCard').replaceWith(card);
     money.view = window.CortexMoney.mount(el, {
       phone: true, get: (p) => getJson(p, { headers: { 'X-Cortex': '1' } }), post, say: (e) => said(e).message,
-      toast, add: () => spendOpen(), connect: () => toast('Ta clé se règle sur le PC : Réglages, « Mes Dépenses ».', 5000),
+      toast, add: () => spendOpen(), connect: () => onFullPage('money'),
       shrink: shrinkPhoto,
       page: { el: card, open: (title) => { $('#moneyTitle').textContent = title; openPanel('money', moneyBox, moneyClose); }, close: () => closePanel('money', moneyBox) },
     });

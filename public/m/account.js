@@ -56,6 +56,7 @@ function acTab(name, opts = {}) {
     $(t.el).hidden = b.dataset.mo !== name;
   }
   acTabs();
+  $('#acTabs [aria-selected="true"]').scrollIntoView({ block: 'nearest', inline: 'nearest' }); // écran étroit : l'onglet choisi se voit en entier
   if (name === 'account' && opts.q) { acTools.clear(); ac.show = 'all'; ac.q = $('#acFind').value = opts.q; $('#acFindBox').hidden = $('#acFilters').hidden = false; }
   if (name === 'account') { acDraw(); acMonthLoad(); } else MONEY[name].draw($(MONEY[name].el), opts);
 }
@@ -140,7 +141,7 @@ function acListHtml(rows) {
 function acSayHtml() {
   const { bank, mails } = pend.data;
   const list = [...new Set([...(bank?.connected && !bank.shut ? window.CortexBankCards.says(bank, mails?.error).map((x) => x.text) : []), mails?.account?.connected && (mails.error || mails.account.error), pend.errors.bank].filter(Boolean))];
-  return list.map((t) => `<div class="c-say bad" role="alert">${CortexIcons.icon('warn')}<div class="c-grow">${esc(t)}<br><button type="button" class="c-b" data-pend-retry>Réessayer</button></div></div>`).join('');
+  return list.map(pendSayHtml).join('');
 }
 // n'écrit que ce qui a changé ; le focus reste sur la même ligne
 function acPut(el, html) {
@@ -262,7 +263,7 @@ $('#acMine').addEventListener('click', (e) => {
   if (add && acTwice(e, add.dataset.acAdd)) return;
   if (add) { if (add.hasAttribute('data-ac-open')) acOpen(add.dataset.acAdd); else acAdd(add.dataset.acAdd); } else if (row) acOpen(row.dataset.k);
   else if (show) { ac.show = show.dataset.acShow; acDraw(); } else if (on('[data-ac-bank]')) bankOpen(); else if (on('[data-ac-many]')) batchOpen();
-  else if (on('[data-ac-older]')) { on('[data-ac-older]').disabled = true; pend.all = true; pendLoad(); } else if (on('[data-pend-retry]')) { if (ac.inst === 'mute') ac.inst = null; pendLoad(true); }
+  else if (on('[data-ac-older]')) { on('[data-ac-older]').disabled = true; pend.all = true; pendLoad(); } else if (on('[data-pend-retry]')) { if (ac.inst === 'mute') ac.inst = null; pendLoad(true); } else if (on('[data-pend-key]')) onFullPage('money');
   else if (on('[data-ac-ask]')) openPending({ money: true });
 });
 /** Une dépense écrite ailleurs : le mois, et l'onglet à l'écran (pendChanged, public/m/spend.js) */
