@@ -1,6 +1,6 @@
 // Sous une note du téléphone (public/m/note-more.js) : « Cité par » et « Copier le texte ». Vrai serveur, notes inventées,
 // Chromium en iPhone 13 (sauté sans Playwright, échec avec CORTEX_TEST_BROWSER=1). CORTEX_SHOTS : dossier des captures.
-/* global document, window, innerWidth -- dans page.evaluate, côté page */
+/* global document, window -- dans page.evaluate, côté page */
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -27,7 +27,7 @@ const w = (p, t) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.wri
   const srv = await require(repo + '/server').startServer({ vaultDir: dir, port: 0, log: () => {} });
   const errors = [];
   const wrong = [];
-  for (const [colorScheme, width, height] of [['light', 390, 844], ['dark', 390, 844], ['light', 320, 568]]) {
+  for (const [colorScheme, width, height] of [['light', 390, 844], ['dark', 390, 844], ['light', 320, 568], ['dark', 260, 563]]) { // 260 : « aA » de Safari à 150 %
     const ctx = await chrome.newContext({ ...pw.devices['iPhone 13'], viewport: { width, height }, deviceScaleFactor: 1, reducedMotion: 'reduce', colorScheme });
     await env.browserTrust(ctx, srv);
     const m = await ctx.newPage();
@@ -46,7 +46,7 @@ const w = (p, t) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.wri
     assert.match(await row.innerText(), /Cours[\s\S]*Relire les volcans <img/, 'la phrase, en texte');
     await row.scrollIntoViewIfNeeded();
     if (process.env.CORTEX_SHOTS) await m.screenshot({ path: path.join(process.env.CORTEX_SHOTS, `cite-par-${colorScheme}-${width}.png`) });
-    for (const x of await m.evaluate(() => [...document.querySelectorAll('#nmore button')].filter((b) => b.getBoundingClientRect().height < 43.5).map((b) => b.textContent).concat(document.documentElement.scrollWidth > innerWidth ? ['dépasse'] : []))) wrong.push(`${colorScheme} ${width} : ${x}`);
+    for (const x of await m.evaluate(() => [...document.querySelectorAll('#nmore button')].filter((b) => b.getBoundingClientRect().height < 43.5).map((b) => b.textContent).concat([document.documentElement, ...document.querySelectorAll('#nread, #nread *')].some((x) => x.scrollWidth > x.clientWidth) ? ['dépasse'] : []))) wrong.push(`${colorScheme} ${width} : ${x}`);
     await m.click('#nmore [data-copynote]');
     await m.waitForFunction(() => window.copied);
     assert.strictEqual(await m.evaluate(() => window.copied), '# Volcans\n\nLa **lave** refroidit.', 'sans les propriétés');
