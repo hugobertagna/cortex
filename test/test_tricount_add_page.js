@@ -60,8 +60,10 @@ const three = (total, a, b, c) => ({ amount: eur(`-${total}`), membership_owned:
   const api = async (p, body) => { const r = await fetch(at + p, { method: body ? 'POST' : 'GET', headers: { 'X-Cortex': '1', 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) }); assert(r.ok, `${p} : ${r.status} ${r.ok ? "" : await r.clone().text()}`); return r.json(); };
   const l = await api('/api/tricount/add', { link: URL_OK });
   await api('/api/tricount/me', { id: l.id, member: 'm-moi' });
+  st.registry.all_registry_entry.unshift(entry('mus', { description: 'Musique novembre', date: `${ymd(50)} 11:00:00.000000`, ...three('12.00', '6.00', '6.00', '0.00') }));
+  await api('/api/tricount/refresh', { id: l.id });
   const start = [...st.registry.all_registry_entry];
-  const lines = () => st.registry.all_registry_entry.slice(3).map((x) => x.RegistryEntry);
+  const lines = () => st.registry.all_registry_entry.slice(4).map((x) => x.RegistryEntry);
 
   const errors = [];
   const shots = process.env.CORTEX_SHOTS;
@@ -138,6 +140,12 @@ const three = (total, a, b, c) => ({ amount: eur(`-${total}`), membership_owned:
     await m.form();
     assert.strictEqual(await m.box.locator('[name=desc]').inputValue(), 'Le Comptoir');
     assert.strictEqual(await m.box.locator('[name=who]:checked').count(), 3, 'nouveau nom : tout le monde');
+    assert.match(await m.text(), /Partagé entre les 3\./, 'tout le monde : dit avant d\'ajouter');
+    // le mois d'avant : le même partage, et d'où il vient
+    await m.box.locator('[name=desc]').fill('Musique décembre');
+    assert.strictEqual(await m.box.locator('[name=who]:checked').count(), 2);
+    assert.match(await m.text(), /Comme « Musique novembre » du [^:]+ : 2 personnes\.[\s\S]*Partagé entre 2 personnes sur 3\./);
+    await m.snap('mois-avant');
     // le nom change le partage tant qu'il n'y a pas touché
     await m.box.locator('[name=desc]').fill('courses');
     assert.strictEqual(await m.box.locator('[name=who]:checked').count(), 2, 'comme les dernières courses');

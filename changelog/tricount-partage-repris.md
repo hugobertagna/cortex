@@ -1,0 +1,1 @@
+- **Dans Tricount, une dépense de chaque mois reprend le partage du mois d'avant.** « Musique décembre » se partage comme « Musique novembre », et Cortex dit d'où vient ce partage. Sans rien à reprendre, la fenêtre écrit « Partagé entre les 11 » juste au-dessus du bouton.

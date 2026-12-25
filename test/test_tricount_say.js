@@ -68,6 +68,12 @@ function phrases() {
   assert.strictEqual(said({ n: 2 }, [1, 2, 3].map((i) => line('L' + i, pair))), 'partagé entre toi et Paul');
   assert.strictEqual(said(null, [line('L', pair)]), 'partagé en 4', 'une fois n\'est pas une habitude');
   assert.strictEqual(said(null, [line('Pain', { m: 10, z: 30 }), ...[1, 2, 3].map((i) => line('L' + i, pair))]), 'partagé en parts inégales : toi 10 €, Zoé 30 €', 'la dernière du même nom');
+  // le mois d'avant, et d'où ça vient ; jamais quand il dit lui-même le partage
+  const nov = line('Musique novembre', { m: 20, z: 20 }, { date: '2026-11-03' });
+  assert.strictEqual(said(null, [nov], 'Musique décembre'), 'partagé entre toi et Zoé');
+  assert.strictEqual(T.sharesFor(null, list, [nov], 'Musique décembre').like, 'Musique novembre');
+  assert.strictEqual(T.sharesFor({ all: true }, list, [nov], 'Musique décembre').like, undefined);
+  assert.strictEqual(said(null, [{ ...nov, shares: { m: 20, parti: 20 } }], 'Musique décembre'), 'partagé en 4', 'un membre est parti');
 
   // les réponses à la relecture
   const ask = { what: 'tri', fields: {}, lists };
@@ -145,6 +151,18 @@ function phrases() {
     assert.deepStrictEqual([spent().length, lines().length, r.model], [1, 1, 1], 'un second oui n\'écrit rien');
     // la ligne écrite n'est pas une carte à ajouter
     assert.deepStrictEqual((await srv.tricountCards.list()).cards.map((c) => c.desc), []);
+
+    // ---------- le mois d'avant, entre six sur dix : repris, et dit ----------
+    {
+      const six = [MOI, BOB, ...others.slice(0, 4)];
+      st.registry.all_registry_entry.push(entry('e-nov', { description: 'Musique novembre', date: '2026-11-03 11:00:00.000000', amount: eur('-18.00'), membership_owned: MOI, allocations: six.map((x) => [x, eur('-3.00')]) }));
+      await ask('ctri00013', 'ajoute 18 € de musique dans le Tricount Montagne');
+      r = await ask('ctri00013', 'Loisirs');
+      assert.match(r.text, /^Musique, 18 €, Tricount Montagne 2026, payé par toi, partagé en 6, comme « Musique novembre »\. Dans Mes Dépenses, ta part : 3 €\. Je valide \?$/);
+      await ask('ctri00013', 'non');
+      st.registry.all_registry_entry.pop();
+      await tricount.refresh(id, { click: true });
+    }
 
     // ---------- trois jours plus tard, le débit : reconnu, jamais une deuxième ----------
     {
