@@ -185,7 +185,9 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
 
   // ---------- live updates (SSE) ----------
   const clients = new Set();
+  const spoke = { at: null }; // when the last event was said, for a page that was still opening (« hello » of /api/events)
   const broadcast = (event) => {
+    spoke.at = performance.now();
     const data = `data: ${JSON.stringify(event)}\n\n`;
     for (const res of clients) res.write(data);
   };
@@ -823,7 +825,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   const selfUpdate = serverMode ? null : new (require('./lib/self-update').SelfUpdate)({ root: process.env.CORTEX_CODE_DIR || __dirname });
   const shared = {
     get PORT() { return PORT; },
-    VAULT_DIR, REMOTE_ON, vault, previews, clients, broadcast, semantic, giveWay, profile,
+    VAULT_DIR, REMOTE_ON, vault, previews, clients, spoke, broadcast, semantic, giveWay, profile,
     profileChanged, sorter, autoSort, accounts, mailActions, deducer, deduceChanged, runDeduce, learner, learnChanged, interviews, chats, remShown, sensor,
     checkProfile: () => checkProfile(profile, (o) => aiClaude.complete(o)), expenses, spending, spendUndo, money, spendBatch, spendLots, mesDepenses, tricount, tricountCards, tricountWrite, tricountAuto, autoTick, bank, bankBox, bankDoor, groups, subscriptions, moneyAnswer,
     chatGen, chatRuns, actions, direct, spendSay, assents, bookings, eventBusy, eventUndo, phoneNotes, once, actionsLog, remoteAuth, masterKey, onedrive, odMount, backup, push, relay, siri, invite, odFile, odRead, listMounts, addMount, freshAgenda,
