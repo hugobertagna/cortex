@@ -344,6 +344,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   // the shared projects of the « Argent » screen, across the Tricounts, the bank and what the user notes by hand
   const groups = new Groups({ dir: dataDir(VAULT_DIR), tricount, tricountCards, spending, client: mesDepenses, bank, bankBox });
   groups.written = () => tricountWrite.written();
+  tricountWrite.relook = () => { groups.soon = null; }; // a line was just written or taken out: what the groups read a moment ago is old
   bankBox.hintFor = (op) => groups.hintFor(op); // the card of an operation: its group, and the part to count
   bankBox.joinGroup = async (id, op, how) => { const did = await groups.accept(id, op, how); if (did) broadcast({ type: 'groups' }); if (did && how) broadcast({ type: 'tricount' }); return did; };
   bankBox.leaveGroup = async (op, did) => { await groups.release(op, did); broadcast({ type: 'groups' }); broadcast({ type: 'tricount' }); };
