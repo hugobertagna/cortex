@@ -35,6 +35,7 @@ const { Tricount } = require('./lib/tricount'); // the user's tricounts, by thei
 const { TricountCards } = require('./lib/tricount-cards');
 const { TricountWrite } = require('./lib/tricount-write'); // « Ajouter au Tricount », on the user's click
 const { TricountAuto, TICK_MS } = require('./lib/tricount-auto');
+const { AutoAdd } = require('./lib/auto-add');
 const { Bank } = require('./lib/bank'); // the bank, read by a separate service of the server (scripts/vm/banque/)
 const { BankDoor } = require('./lib/bank-door');
 const { BankBox, outings } = require('./lib/bank-box');
@@ -331,7 +332,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     attachmentText: async (id, name) => (await accounts.attachmentRead({ id, name, max: 8000 })).text,
     attachmentBytes: (id, name) => accounts.attachmentBytes({ id, name }),
   });
-  const money = new Money({ client: mesDepenses, spending, onChange: () => broadcast({ type: 'spending' }) });
+  const money = new Money({ client: mesDepenses, spending, onChange: () => { broadcast({ type: 'spending' }); autoAdd.kick(); } }); // an expense just left: seen at once by lib/auto-add.js
   // Tricount, read by the sharing links the user pasted (CORTEX_TRICOUNT_API: a fake one on this PC, for the tests)
   const tricount = new Tricount({ dir: dataDir(VAULT_DIR), ...(process.env.CORTEX_TRICOUNT_API ? { base: process.env.CORTEX_TRICOUNT_API } : {}) });
   const tricountCards = new TricountCards({ dir: dataDir(VAULT_DIR), tricount, spending, client: mesDepenses, settings: () => accounts.settings(), setSetting: (k, v) => accounts._setSetting(k, v) });
@@ -343,7 +344,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   const tricountWrite = new TricountWrite({ dir: dataDir(VAULT_DIR), tricount, cards: tricountCards, bankBox, spending });
   // a subscription the user switched on: its line is written when the bank shows the next debit (lib/tricount-auto.js)
   const tricountAuto = new TricountAuto({ write: tricountWrite, notify, onChange: () => broadcast({ type: 'tricount' }) });
-  const autoTick = () => { if (!(masterKey && !masterKey.unlocked)) tricountAuto.tick().catch((e) => console.error('tricount :', e.message)); };
+  const autoTick = () => { if (!(masterKey && !masterKey.unlocked)) { tricountAuto.tick().catch((e) => console.error('tricount :', e.message)); autoAdd.kick(); } };
   // the shared projects of the « Argent » screen, across the Tricounts, the bank and what the user notes by hand
   const groups = new Groups({ dir: dataDir(VAULT_DIR), tricount, tricountCards, spending, client: mesDepenses, bank, bankBox });
   groups.written = () => tricountWrite.written();
@@ -353,6 +354,11 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   bankBox.leaveGroup = async (op, did) => { await groups.release(op, did); broadcast({ type: 'groups' }); broadcast({ type: 'tricount' }); };
   tricountCards.unseenBacks = () => groups.unseenBacks(); // his refunds whose money shows nowhere
   tricountCards.paidParts = () => groups.paidParts(); // his shares that a transfer already settled
+  // « Ajouter tout seul les paiements sûrs » (off by default): a new card payment of which everything is already known
+  const autoAdd = new AutoAdd({
+    dir: dataDir(VAULT_DIR), settings: () => accounts.settings(), setSetting: (k, v) => accounts._setSetting(k, v), bankBox, spending, money, undoer: spendUndo, tricount, groups,
+    onChange: ({ money: some = false } = {}) => { broadcast({ type: 'auto-add' }); if (some) { broadcast({ type: 'spending' }); broadcast({ type: 'bank-cards' }); } },
+  });
   // what the assistant may read of all this, when the user switched it on: a question, an answer (lib/money-answer.js)
   const moneyAnswer = new MoneyAnswer({ money, bankBox, groups, settings: () => accounts.settings(), setSetting: (k, v) => accounts._setSetting(k, v), onRead: (chat) => aiClaude.hideSession(chat), stillDue: (ref) => spendLots.stillDue(ref), waiting: () => tricountCards.waiting() });
   vault.assistantMoney = (chat, a) => moneyAnswer.read(chat, a);
@@ -837,7 +843,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
   const shared = {
     get PORT() { return PORT; },
     VAULT_DIR, REMOTE_ON, vault, previews, clients, spoke, broadcast, semantic, giveWay, profile,
-    profileChanged, sorter, autoSort, accounts, mailActions, deducer, deduceChanged, runDeduce, learner, learnChanged, interviews, chats, remShown, sensor,
+    profileChanged, sorter, autoSort, autoAdd, accounts, mailActions, deducer, deduceChanged, runDeduce, learner, learnChanged, interviews, chats, remShown, sensor,
     checkProfile: () => checkProfile(profile, (o) => aiClaude.complete(o)), expenses, spending, spendUndo, money, spendBatch, spendLots, mesDepenses, tricount, tricountCards, tricountWrite, tricountAuto, autoTick, proposeSpend, bank, bankBox, bankDoor, groups, subscriptions, moneyAnswer,
     chatGen, chatRuns, actions, direct, spendSay, assents, bookings, eventBusy, eventUndo, phoneNotes, once, actionsLog, remoteAuth, masterKey, onedrive, odMount, backup, push, relay, siri, invite, odFile, odRead, listMounts, addMount, freshAgenda,
     removeMount, machineName, send, readBody, serveVaultFile, allowedFile, resolveFile, localDate,
@@ -1106,13 +1112,13 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
         log(`Cortex prêt → ${url} | Vault: ${VAULT_DIR} | Notes: ${vault.notes.size}`);
         log(`Pour ouvrir Cortex dans un navigateur de ce PC (adresse à usage unique) → ${bootUrl()}`);
         resolve({
-          server, url, port: PORT, vault, accounts, actions, profile, sorter, spending, spendUndo, money, spendBatch, spendLots, tricountCards, tricountWrite, tricountAuto, bankBox, groups, subscriptions, moneyAnswer,
+          server, url, port: PORT, vault, accounts, actions, profile, sorter, spending, spendUndo, money, spendBatch, spendLots, tricountCards, tricountWrite, tricountAuto, autoAdd, bankBox, groups, subscriptions, moneyAnswer,
           token: LOCAL_TOKEN, // the application sets it as its cookie (electron/main.js); the tests send it
           bootUrl, // the address that sets it once in a browser (npm run serve, --open)
           direct, spendSay, // what the assistant does at once (lib/direct-run.js, lib/spend-say.js), for the tests
           // resolves when the shells of the terminal are over: awaited before leaving the process (lib/term.js, kill).
           // exiting: called from the process 'exit' event, where nothing can be awaited.
-          close: ({ exiting = false } = {}) => { const shells = exiting ? term.killAtExit() : term.killAll(); spendBatch.close(); money.close(); bankBox.close(); watcher.close(); accounts.stopWatch(); bankDoor.stop(); onedrive?.stop(); server.close(); clearInterval(expiryTimer); localAuth.removeToken(PORT, LOCAL_TOKEN); ocrQueue.stop(); ocr.store.flush(); if (ooEditor) ooEditor.then((e) => e.close(), () => {}); return Promise.resolve(shells).then(() => {}); },
+          close: ({ exiting = false } = {}) => { const shells = exiting ? term.killAtExit() : term.killAll(); spendBatch.close(); autoAdd.close(); money.close(); bankBox.close(); watcher.close(); accounts.stopWatch(); bankDoor.stop(); onedrive?.stop(); server.close(); clearInterval(expiryTimer); localAuth.removeToken(PORT, LOCAL_TOKEN); ocrQueue.stop(); ocr.store.flush(); if (ooEditor) ooEditor.then((e) => e.close(), () => {}); return Promise.resolve(shells).then(() => {}); },
         });
       };
       // mode serveur : la vue du Chrome du serveur (lib/desktop-view.js), même porte d'entrée que le reste

@@ -153,7 +153,7 @@
       <section id="spendView" class="money hidden" aria-labelledby="spendTitle">
        <div id="moAccount" class="sorts ac">
         <!-- le seul grand chiffre, puis la question à l'écran (ou l'opération choisie) ; à côté, une seule liste -->
-        <div class="sorts-stage"><div id="acSum"></div><div id="spSay" class="sorts-say"></div><div id="spLots" class="sl hidden"></div><div id="spAdded" class="sorts-pile"></div><div id="spPile" class="sorts-pile"></div><div id="spSeen" class="sorts-pile hidden" tabindex="-1" role="group" aria-label="Opération choisie"></div><div id="spAgain" class="sorts-pile hidden"></div><div id="spPart" class="sorts-say"></div></div>
+        <div class="sorts-stage"><div id="acSum"></div><div id="spSay" class="sorts-say"></div><div id="spLots" class="sl hidden"></div><div id="spAdded" class="sorts-pile"></div><div id="spPile" class="sorts-pile"></div><div id="spSeen" class="sorts-pile hidden" tabindex="-1" role="group" aria-label="Opération choisie"></div><div id="spAgain" class="sorts-pile hidden"></div><div id="spPart" class="sorts-say"></div><div id="spAuto" hidden></div></div>
         <div class="c-tile sorts-list">
           <div class="c-th"><h2 id="spendTitle" class="c-grow" tabindex="-1">Mon compte</h2><button type="button" class="c-b" id="acPlus" aria-haspopup="menu" aria-expanded="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 12h.01M12 12h.01M18.5 12h.01"/></svg>Plus</button></div>
           <div id="acTools" class="ac-bar hidden"><div class="c-tabs" id="spendTabs" role="tablist" aria-label="Montrer"></div><button type="button" class="c-ib" id="acShut" title="Fermer les filtres" aria-label="Fermer les filtres"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg></button><div id="acFilters" class="ac-filters"></div></div>
@@ -229,9 +229,10 @@
           </section>
           <section class="prefs-page" data-rub="money" aria-labelledby="prefsH-money" hidden>
             <h1 id="prefsH-money" tabindex="-1">Mes Dépenses, Tricount</h1>
-            <p class="prefs-lead">Cortex te propose des dépenses. Aucune n'est ajoutée sans que tu le demandes.</p>
+            <p class="prefs-lead">Cortex te propose des dépenses. Aucune n'est ajoutée sans ton accord.</p>
             <div id="accSpend" class="acc-share acc-spend"></div>
             <div id="accTricount" class="acc-share acc-spend hidden"></div>
+            <section class="prefs-sec" id="prefsAutoAdd" hidden></section>
             <section class="prefs-sec" id="prefsTriPart" hidden></section>
             <div id="accBank" hidden></div>
           </section>
@@ -1056,6 +1057,7 @@
   <script src="/pending-view.js"></script>
   <script src="/direct.js"></script>
   <script src="/auto-sort.js"></script>
+  <script src="/auto-add.js"></script>
   <script src="/assistant-money.js"></script>
   <script src="/tricount-part.js"></script>
   <script src="/spend-parse.js"></script>

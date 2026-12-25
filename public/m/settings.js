@@ -30,6 +30,7 @@ function moreShow() {
   drawTheme();
   $('#speak').checked = state.speak;
   autoSortShow($('#moreAuto'), { report: false });
+  window.CortexAutoAdd.mount($('#moreAutoAdd'), autoSortHost);
   window.CortexTricountPart.mount($('#moreTriPart'), autoSortHost);
   if ($('#moreMoney').firstChild) window.CortexAssistantMoney.load(); else window.CortexAssistantMoney.mount($('#moreMoney'), autoSortHost);
   for (const s of ['#lockBtn', '#hubSwitch']) unsure($(s));

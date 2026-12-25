@@ -91,6 +91,7 @@ function acMoreOpen() {
     other && ['mail', 'Tricount et mails', 'Achats vus ailleurs que sur ton compte', () => openPending({ money: true, key: other.key })],
     ...(on ? pendLots().rest() : []).map((x) => ['archive', x.n ? `${x.title} (${x.n})` : x.title, x.sub, () => pendLots().open(x.id)]),
     on && ['check', 'Tri automatique', "L'allumer, l'éteindre, ce qu'il a rangé", () => { openPending({ money: true }); $('#pendAuto').scrollIntoView({ block: 'center' }); }],
+    bank && ['check', 'Ajout automatique', 'Les paiements sûrs, sans te demander', () => { moreOpen(); $('#moreAutoAdd').scrollIntoView({ block: 'center' }); }],
     bank && Acc.readText(bank.read) && ['clock', 'Relire mon compte', Acc.readText(bank.read), () => acTools.reread()],
   ].filter(Boolean);
   acMoreRun = items.map((x) => x[3]);
