@@ -144,7 +144,7 @@ const EMPTY = { today: TD, open: 0, calendars: 0, writable: [], projects: [], re
         'En retard', '11 déc. Résilier l\'ancienne assurance', '21 déc. Envoyer le dossier de logement',
         '8:00 2 cours jusqu\'à 10:00 Maths, Anglais', '★ 10:19', '10:59 Point avec le tuteur Bureau 204, dans 40 min', '14:00 Kiné Lyon 3', '18:00 Entraînement de basket Gymnase Bellecombe',
         'À faire aujourd\'hui', 'Maths Exercices 12 à 18 page 94', 'Appeler mamie', 'Payer la cotisation du club',
-        'Réviser Fiches de maths et de SVT 8', 'Contrôle dans 8 jours Maths, les dérivées, et 1 autre ensuite',
+        'Réviser Fiches de maths et de SVT 8', 'Contrôle dans 8 jours Maths, les dérivées, et 1 autre ensuite', 'Calendrier',
         'Demain, jeudi 24', '8:00 3 cours jusqu\'à 11:00 Maths, SVT, Histoire', '17:00 Dentiste Lyon', 'Acheter un cadeau pour Jules',
         'Vendredi 25, Noël', '12:00 Repas de famille Chez mamie', 'Anglais Expression écrite',
         'Plus tard', '20 janv. Rendre les clés', 'Sans date', 'Trier les photos',

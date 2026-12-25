@@ -50,8 +50,9 @@ function dayShort(ymd, td) {
 const taskKey = (t) => `t:${t.note}#${t.line}`;
 const FLAG = DI('flag').replace('class="i"', 'class="i c-flag"').replace('aria-hidden="true"', 'role="img" aria-label="Important"');
 // une tâche : sa case (la zone touchée fait 48 px), son texte, qui ouvre sa feuille
-function taskLine(t, { when = '', late = false } = {}) {
-  const i = dv.rows.push(t) - 1;
+// rows : la liste où la ligne retrouve sa tâche (le calendrier a la sienne, calendar.js)
+function taskLine(t, { when = '', late = false, rows = dv.rows } = {}) {
+  const i = rows.push(t) - 1;
   return `<div class="c-ln trow${late && !t.done ? ' c-is-late' : ''}${t.done ? ' done' : ''}" data-i="${i}"><span class="w">${esc(when)}</span><div class="t c-tk">`
     + `<label class="ckz"><input type="checkbox" class="c-ck" data-k="c${esc(taskKey(t))}"${t.done ? ' checked' : ''}${dv.error ? ' disabled' : ''} aria-label="${esc((t.done ? 'Rouvrir : ' : 'Terminer : ') + t.text)}"></label>`
     + `<button type="button" class="ttext" data-k="${esc(taskKey(t))}" aria-haspopup="dialog"><span class="x">${t.important && !t.done ? FLAG : ''}${subjHtml(t.subject)}${markExam(t.text, !t.done && isExam(t.text, { school: t.kind === 'devoir' }))}</span>${t.project ? `<small>${esc(t.project)}</small>` : ''}</button></div></div>`;
@@ -169,6 +170,7 @@ function drawDay({ tick = false } = {}) {
   if (next) html += `<div class="c-page">${next}</div>`;
   if (dv.money?.account?.connected) html += '<div class="dmoney"><button type="button" class="dmbtn" data-spend-add aria-haspopup="dialog">Ajouter une dépense</button></div>';
   paintDay(html);
+  calDraw(); // le calendrier ouvert par-dessus (calendar.js)
 }
 // « 2 en retard, tuteur dans 40 min » : ce qui attend, puis ce qui vient
 function subHtml(d, late, due, events, now) {
@@ -197,7 +199,7 @@ function bandHtml(d, td, now) {
   const [x, ...others] = d.exams || [];
   if (x) html += goRow('flag', `<span class="c-hl">Contrôle ${esc(x.countdown)}</span>`, [x.subject, examOn(x.title), others.length ? `et ${plural(others.length, 'autre')} ensuite` : ''].filter(Boolean).join(', '), 'data-exam="0"');
   if (now.getDay() === 0 || (now.getDay() === 1 && now.getHours() < 12)) html += WEEKLY;
-  return html;
+  return html + goRow('cal', 'Calendrier', '', 'data-cal aria-haspopup="dialog"');
 }
 function nextHtml(d, tasks, td, now) {
   let html = '';
@@ -264,6 +266,7 @@ async function readDay() {
     const data = await getJson('/api/dashboard?days=7&from=' + td, { headers: { 'X-Cortex': '1' } });
     if (seq !== dv.seq) return dv.read;
     Object.assign(dv, { data, error: null, at: Date.now() });
+    calOld();
   } catch (e) {
     if (seq !== dv.seq) return dv.read;
     if (e.name === 'AbortError') return;
@@ -345,6 +348,7 @@ day.addEventListener('click', async (e) => {
   if (more) { if (more.dataset.more === 'late') dv.allLate = true; else dv.all.add(more.dataset.more); drawDay(); return; }
   if (on('[data-retry]')) { on('[data-retry]').disabled = true; dv.html = ''; loadDay(); return; }
   if (on('[data-review]')) { const f = dv.data.flashcards; const [k] = f.decks; if (f.decks.length === 1) openReview(k.key, k.name); else openReview(null, ''); return; }
+  if (on('[data-cal]')) { calOpen(); return; }
   if (on('[data-health]')) { healthOpen(); return; }
   if (on('[data-weekly]')) { showWeekly(on('[data-weekly]')); return; }
   const s = on('[data-sync]');

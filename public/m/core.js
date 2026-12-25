@@ -161,7 +161,7 @@ function sendState() {
 const panels = [];
 function holdFocus() {
   const top = panels[panels.length - 1]?.el;
-  for (const el of document.body.children) if (el.id !== 'toast' && el.id !== 'dadded' && el.tagName !== 'SCRIPT') el.inert = Boolean(top) && el !== top;
+  for (const el of document.body.children) if (el.id !== 'toast' && el.id !== 'dadded' && el.id !== 'mundo' && el.tagName !== 'SCRIPT') el.inert = Boolean(top) && el !== top;
 }
 function openPanel(name, el, close, focus = el.querySelector('h2')) {
   if (!el.hidden) return;

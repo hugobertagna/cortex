@@ -202,6 +202,7 @@ function fakes() {
     'fiches-paquets': async (m) => { await SCREENS.fiches(m); await m.click('#rdecks'); },
     reglages: async (m) => { await m.click('#more'); await m.waitForTimeout(200); },
     'reglages-bas': async (m) => { await m.click('#more'); await m.waitForTimeout(200); await m.$eval('#moreBox .scr', (x) => { x.scrollTop = x.scrollHeight; }); },
+    calendrier: async (m) => { await m.click('#day [data-cal]'); await m.waitForSelector('#calDay .c-sec'); await m.waitForFunction(() => !document.querySelector('#calDay [aria-busy]')); },
     mois: async (m) => { await m.click('#more'); await m.click('#monthBtn'); await m.waitForSelector('.dmgrid'); },
     vu: async (m) => { await m.click('#more'); await m.click('#seeing'); await m.waitForSelector('#seenBody li'); },
     'voix-reglage': async (m) => { await m.click('#more'); await m.click('#voiceset'); await m.waitForTimeout(200); },
@@ -221,7 +222,7 @@ function fakes() {
       await m.waitForFunction(() => !document.getElementById('vcards').hidden).catch(() => {});
     },
   };
-  const EMPTY = ['jour', 'plus', 'mails', 'notes', 'recherche-rien', 'assistant', 'conversations', 'reglages', 'mois', 'valider'];
+  const EMPTY = ['jour', 'plus', 'mails', 'notes', 'recherche-rien', 'assistant', 'conversations', 'reglages', 'calendrier', 'mois', 'valider'];
 
   // ce qui ne va pas à l'écran : déborde, trop petit pour un doigt, une action hors de l'écran
   const look = (m) => m.evaluate(() => {
@@ -240,7 +241,7 @@ function fakes() {
       if (/auto|scroll/.test(s.overflowY) && x.scrollWidth > x.clientWidth + 1 && !/^(PRE|TABLE)$/.test(x.tagName) && !x.matches('.c-chips, #nkinds, .c-kinds, .c-facts, table, pre, .katex-display')) bad.push(`défile de côté : ${name(x)} ${x.scrollWidth} > ${x.clientWidth}`);
       if (x.matches('button, a[href], summary, input:not([type=file]):not([type=hidden]), textarea, select, [role=button]')) {
         const box = x.matches('input[type=checkbox], input[type=radio], input[type=date]') && x.closest('label') ? x.closest('label').getBoundingClientRect() : x.closest('.c-add') && x.matches('textarea') ? x.closest('.c-add').getBoundingClientRect() : r;
-        if ((box.height < 43.5 || (box.width < 43.5 && !x.matches('.dmday, .dmgrid button'))) && !x.closest('p, li, td, .body, .nbody, .mv-body') && !x.matches('a.wl')) bad.push(`trop petit (${Math.round(box.width)} × ${Math.round(box.height)}) : ${name(x)}`);
+        if ((box.height < 43.5 || (box.width < 43.5 && !x.matches('.dmday, .dmgrid button, .cal-d'))) && !x.closest('p, li, td, .body, .nbody, .mv-body') && !x.matches('a.wl')) bad.push(`trop petit (${Math.round(box.width)} × ${Math.round(box.height)}) : ${name(x)}`);
       }
       // un texte coupé sans points de suspension
       if (x.matches('button, .c-chip, h1, h2') && x.scrollWidth > x.clientWidth + 2 && s.textOverflow !== 'ellipsis' && s.overflowX !== 'visible') bad.push(`texte coupé : ${name(x)}`);
