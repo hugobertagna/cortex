@@ -93,7 +93,7 @@ function acListHtml(rows) {
   const others = acOthers();
   const elseLine = others.length ? `<button type="button" class="ac-else" data-ac-else><span class="c-grow">${others.length > 1 ? `${others.length} autres, vues` : 'Une autre, vue'} dans Tricount ou tes mails</span>${CortexIcons.icon('right')}</button>` : '';
   if (!acBank()) return elseLine + acNoBank(mails);
-  if (bank.shut) return `<div class="c-void">${CortexIcons.icon('lock')}<b>Ta banque est verrouillée</b><p>Tape ton mot de passe Cortex pour revoir ton compte.</p><button type="button" class="c-b main" data-ac-bank>Déverrouiller</button></div>${elseLine}`;
+  if (bank.shut) return `<div class="c-void">${CortexIcons.icon('lock')}<b>Ta banque attend ton mot de passe Cortex</b><p>Ton compte revient juste après.</p><button type="button" class="c-b main" data-ac-bank>Déverrouiller</button></div>${elseLine}`;
   const { f } = acTools;
   const { html, total } = Acc.listHtml(rows, bank, { show: ac.show, q: ac.q, ...f, sending: ac.sending, stay: ac.stay });
   const many = ac.show === 'add' && !ac.q ? pend.batch?.entry() : '';

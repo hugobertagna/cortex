@@ -22,6 +22,7 @@ const cortexNeeds = CortexHealth.mount({
     alertState.health = needs.filter((n) => !n.id.startsWith('account:')).length; // les comptes ont leur propre compte (renderHealth)
     markSettings();
     window.Dashboard?.needs();
+    if (screenState.name === 'mails') drawMailSay();
   },
 });
 
