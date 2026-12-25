@@ -48,10 +48,10 @@ const startParams = new URLSearchParams(location.search);
 if (startParams.get('web')) {
   history.replaceState(history.state, '', location.pathname);
   goScreen('chat');
-  deskBack(startParams.get('web'), startParams.get('c'));
+  deskBack(startParams.get('web'), startParams.get('c'), startParams.get('vocal') === '1');
 }
 // « Dis Siri, parle à Cortex » : /m.html?vocal=1 ouvre le mode vocal (un toucher le lance si le navigateur l'exige)
-if (startParams.get('vocal') === '1') {
+if (startParams.get('vocal') === '1' && !startParams.get('web')) {
   history.replaceState(history.state, '', location.pathname);
   openVoice();
 }

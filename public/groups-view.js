@@ -111,7 +111,7 @@
     const more = t.links.slice(20);
     const page = (list) => `<div class="c-page">${list.map(row).join('')}</div>`;
     return `<div class="gp gp-lines"><div class="gp-bar">${btn('back', `${icon('left')}Groupes`, 'text')}<span class="c-grow"></span>${t.undo ? btn('unties', `${icon('undo')}Annuler`, 'text', ' title="Défaire le dernier geste"') : ''}</div>
-      ${t.blind ? say(t.bank === 'locked' ? 'Ta banque est verrouillée : déverrouille-la dans Réglages pour voir tes virements.' : 'Ta banque ne se lit pas pour l\'instant.') : ''}${askHtml(t, 'tie')}
+      ${t.blind ? (t.bank === 'locked' ? locked('Tes virements reviennent juste après.') : say('Ta banque ne se lit pas pour l\'instant.')) : ''}${askHtml(t, 'tie')}
       <section class="c-tile gp-tile"><h2 class="gp-h" tabindex="-1">Reliés à tes Tricounts</h2>${top.length ? page(top) : `<p class="gp-none">${t.blind ? 'Rien à montrer.' : 'Rien pour l\'instant.'}</p>`}
       ${more.length ? `<details class="gp-add" data-k="older"><summary>${icon('down')}${more.length} plus anciens</summary>${page(more)}</details>` : ''}<p class="gp-small">Pour t'y retrouver seulement : rien n'est écrit dans Tricount ni dans Mes Dépenses.</p></section></div>`;
   }
@@ -187,8 +187,10 @@
       <div class="gp-acts">${a.choices.map((c, i) => btn(act, esc(c.label), i === 0 && a.choices.length < 4 && a.kind !== 'who' && c.label.startsWith('Oui') ? 'gp-yes' : '', ` data-ask="${esc(a.id)}" data-v="${esc(c.v)}"`)).join('')}</div>${a.why ? `<p class="gp-small">${esc(a.why)}</p>` : ''}</section>`;
   }
 
+  // les mots et le geste de l'accueil (lib/needs.js)
+  const locked = (why) => say(`<b>Ta banque attend ton mot de passe Cortex.</b> ${esc(why)}`, '', `<div>${btn('unlock', 'Déverrouiller')}</div>`);
   function blindText(v) {
-    if (v.bank === 'locked') return 'Ta banque est verrouillée : des paiements ou des remboursements de ce groupe manquent. Déverrouille-la dans Réglages.';
+    if (v.bank === 'locked') return 'Des paiements ou des remboursements de ce groupe manquent.';
     if (v.lost.length) return '';
     return v.needMe.length ? '' : 'Ta banque ne se lit pas pour l\'instant : des paiements ou des remboursements de ce groupe manquent.';
   }
@@ -220,7 +222,7 @@
     const top = `<div class="gp-bar">${btn('back', `${icon('left')}Groupes`, 'text')}<span class="c-grow"></span>${v.undo ? btn('undo', `${icon('undo')}Annuler`, 'text', ' title="Défaire le dernier geste"') : ''}${btn('edit', `${icon('pen')}Modifier`)}</div>
       <header class="c-seyes c-on-ink gp-top"><div class="c-grow"><h2 class="gp-h" tabindex="-1">${esc(v.name)}</h2><p>${esc([when, `à ${v.count}`, v.total ? `${eur(v.total)} en tout` : ''].filter(Boolean).join(', '))}</p></div>
         <dl>${figure('Tu as payé', v.paid)}${figure('Ta part', v.myShare)}${v.owed && !v.closed ? figure('On te doit', v.owed) : ''}${v.owe ? figure('Tu dois', v.owe) : ''}</dl></header>`;
-    const warn = `${blind && !v.closed ? say(esc(blind)) : ''}${v.lost.map((l) => say(esc(l.text), '', `<div>${btn('drop', 'Le retirer du groupe', '', ` data-line="${esc(l.id)}" data-arm="Oui, le retirer"`)}</div>`)).join('')}${v.needMe.map(whoAreYou).join('')}`;
+    const warn = `${blind && !v.closed ? (v.bank === 'locked' ? locked(blind) : say(esc(blind))) : ''}${v.lost.map((l) => say(esc(l.text), '', `<div>${btn('drop', 'Le retirer du groupe', '', ` data-line="${esc(l.id)}" data-arm="Oui, le retirer"`)}</div>`)).join('')}${v.needMe.map(whoAreYou).join('')}`;
     if (v.closed) {
       return `<div class="gp gp-one">${top}${warn}
       <div class="c-say ok" role="note">${icon('check')}<div class="c-grow"><b>Tout le monde t'a remboursé</b><p>Tu l'as dit le ${esc(full(v.closed))}.${v.owed ? ` Depuis, il y a ${esc(eur(v.owed))} de plus à te rendre.` : ''}</p></div>${btn('reopen', 'Rouvrir')}</div>
@@ -286,7 +288,7 @@
   }
 
   // ---------- l'écran ----------
-  // host : { get(url), post(url, body), say(erreur) → texte, prefs() ou rien, moved(vue) : pour le geste Retour du téléphone }
+  // host : { get(url), post(url, body), say(erreur) → texte, prefs() ou rien, unlock() : déverrouiller la banque, moved(vue) : pour le geste Retour du téléphone }
   function mount(el, host) {
     const st = { view: 'list', id: null, d: null, v: null, l: null, draft: null, cost: null, took: null, all: false, send: false, seq: 0, busy: false, dirty: false, late: false, reading: false };
     const $ = (s) => el.querySelector(s);
@@ -369,7 +371,7 @@
 
     const clicks = {
       open: (b) => open(b.dataset.id), back: () => open(null), again: () => load(), toone: () => { go('one'); load(); },
-      prefs: () => host.prefs(),
+      prefs: () => host.prefs(), unlock: () => host.unlock(),
       ties: () => act(async () => { const t = await host.get('/api/groups/transfers'); st.id = null; go('ties', { t }); }),
       tie: (b) => tied({ ask: b.dataset.ask, choice: b.dataset.v }),
       untie: (b) => tied({ not: b.dataset.id }),
