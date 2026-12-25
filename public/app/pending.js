@@ -105,7 +105,7 @@ const waitMoney = () => CortexPending.money(pendState.data);
 const waitHeld = () => pendState.data?.held || 0; // celles qui ne se relisent pas : comptées, pas encore à répondre
 const waitItems = () => CortexPending.items({ actions: pendState.data?.actions || [], found: mailCards.pending, writable: mailCards.writable, chosen: mailCards.chosen, profile: profileState.suggestions });
 const waitSpend = () => `${window.CortexAccount.asksText(waitMoney())} sur ton argent`;
-const waitFrom = () => `Trouvées ${pendState.data?.bank ? 'à ta banque, ' : ''}dans tes mails et Tricount`;
+const waitFrom = () => (waitHeld() && waitMoney() === waitHeld() ? 'Elles reviennent dès que Cortex peut relire' : `Trouvées ${pendState.data?.bank || waitHeld() ? 'à ta banque, ' : ''}dans tes mails et Tricount`);
 function waitEmpty() {
   const n = waitMoney();
   if (!pendState.data) return '<div class="c-void"><p>Lecture…</p></div>';

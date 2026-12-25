@@ -83,7 +83,7 @@ function pendDraw() {
   const n = (k) => (k !== 'spend' || !down ? asks(k) : pend.errors.mailsWhy ? window.CortexPending.money(down) : asks(k) + (down.held || 0));
   const kinds = Object.keys(PEND_KINDS).filter(n);
   // la sorte à l'écran reste, même vide : ce qu'on vient d'y faire est dit là, et s'annule là
-  if (!pend.kind || (!kinds.includes(pend.kind) && !pend.touched)) pend.kind = kinds.find(asks) || kinds[0] || 'spend'; // d'abord ce qui peut avoir sa réponse
+  if (!pend.kind || (!asks(pend.kind) && !pend.touched)) pend.kind = kinds.find(asks) || kinds[0] || 'spend'; // d'abord ce qui peut avoir sa réponse
   const chips = [...new Set([...kinds, pend.kind])].length < 2 ? '' : kinds.map((k) => `<button type="button" class="c-chip" data-pend-kind="${k}" aria-pressed="${k === pend.kind}">${esc(PEND_KINDS[k])}${n(k) ? ` <span class="c-num">${n(k)}</span>` : ''}</button>`).join('');
   if ($('#pendKinds').innerHTML !== chips) {
     const had = document.activeElement?.closest('#pendKinds [data-pend-kind]')?.dataset.pendKind;

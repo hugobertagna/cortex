@@ -2,7 +2,7 @@
 // connu reste, même après un redémarrage, sinon aucun nombre pour l'argent ; pourquoi, et le bouton qui répare ; le même nombre sur
 // le PC et le téléphone, et aucun message ni notification pour ça. Et la pastille à la même place sur les trois onglets d'Argent.
 // Fausse banque, faux Mes Dépenses, tout est inventé ; écrans sautés sans Playwright. CORTEX_SHOTS : un dossier pour les captures.
-/* global document, goScreen, readPending, loadDay -- dans page.evaluate, côté page */
+/* global document, window, MutationObserver, goScreen, readPending, loadDay -- dans page.evaluate, côté page */
 'use strict';
 const assert = require('assert');
 const fs = require('fs');
@@ -138,6 +138,7 @@ const ymd = (ago) => { const d = new Date(Date.now() - ago * 864e5); return `${d
     await tel.tap('[data-pend]');
     await tel.locator('#pendSay [data-pv-fix="retry"]').waitFor();
     assert.strictEqual(await tel.innerText('#pendSay .c-grow'), why, 'dite une fois, avec les mêmes mots');
+    await tel.locator('#pvPile .c-card').getByText('Fiche').first().waitFor(); // d'abord ce qui peut avoir sa réponse
     assert.match(await tel.innerText('#pendKinds'), new RegExp(`Dépenses\\s*${n - 1}`));
     await snap(tel, 'tel');
     await tel.tap('#pendKinds [data-pend-kind="spend"]');
