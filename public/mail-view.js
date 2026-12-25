@@ -361,7 +361,29 @@
     if (raw) raw.addEventListener('toggle', () => { raw.querySelector('pre').textContent = raw.open ? split(content).text : ''; });
   }
 
-  const api = { html, head, body, wire, split, person, takeLinks };
+  // ---------- its attachments: what Cortex reads of them, on the PC and the phone ----------
+  const ATT_MIME = {
+    'application/pdf': '.pdf', 'text/plain': '.txt', 'text/csv': '.csv', 'text/html': '.html', 'text/markdown': '.md',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document': '.docx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': '.xlsx',
+    'application/vnd.openxmlformats-officedocument.presentationml.presentation': '.pptx', 'application/vnd.oasis.opendocument.text': '.odt',
+    'application/vnd.oasis.opendocument.spreadsheet': '.ods', 'application/vnd.oasis.opendocument.presentation': '.odp', 'application/json': '.json',
+  };
+  const ATT_KNOWN = /^\.(pdf|docx|xlsx|pptx|odt|ods|odp|txt|csv|md|json|html?)$/; // as lib/docs.js READABLE_EXT
+  // the same rule as lib/docs.js attachmentExt: the end of the name when Cortex knows it, else the MIME type
+  const attExt = (a) => {
+    const e = ((/\.[^./\\]+$/.exec(a.name) || [])[0] || '').toLowerCase();
+    return ATT_KNOWN.test(e) ? e : ATT_MIME[String(a.type || '').toLowerCase()] || e;
+  };
+  const ATT_KINDS = { '.pdf': 'PDF', '.docx': 'Word', '.xlsx': 'Excel', '.pptx': 'PowerPoint', '.odt': 'LibreOffice', '.ods': 'LibreOffice', '.odp': 'LibreOffice', '.txt': 'Texte', '.csv': 'CSV', '.md': 'Markdown', '.zip': 'Archive', '.ics': 'Invitation' };
+  const attKind = (a) => ATT_KINDS[attExt(a)] || (/^image\//.test(a.type) ? 'Image' : /^\.[a-z0-9]{1,6}$/.test(attExt(a)) ? attExt(a).slice(1).toUpperCase() : 'Fichier');
+  const canReadAtt = (a) => ATT_KNOWN.test(attExt(a)) || /^text\//.test(a.type);
+  // « PDF · 120 Ko »
+  const attLine = (a) => {
+    const n = Number(a.size) || 0;
+    return `${attKind(a)} · ${n > 1048576 ? (n / 1048576).toLocaleString('fr-FR', { maximumFractionDigits: 1 }) + ' Mo' : Math.max(1, Math.round(n / 1024)) + ' Ko'}`;
+  };
+
+  const api = { html, head, body, wire, split, person, takeLinks, attExt, attKind, canReadAtt, attLine };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.CortexMail = api;
 })(typeof window !== 'undefined' ? window : globalThis);
