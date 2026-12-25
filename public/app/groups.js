@@ -7,7 +7,7 @@ function openGroups(el, { id = null } = {}) {
   if (!known) {
     groupViews.set(el, window.CortexGroups.mount(el, {
       get: (u) => api(u), post: (u, body) => api(u, { method: 'POST', body }), toast: (t) => toast(t, 4000),
-      say: (e) => window.CortexErrors.explain(e).message, prefs: () => openPrefs('money'),
+      say: (e) => window.CortexErrors.explain(e).message, prefs: () => openPrefs('money'), unlock: () => cortexNeeds.repair('bank', 'bank'),
     }));
   }
   const view = groupViews.get(el);

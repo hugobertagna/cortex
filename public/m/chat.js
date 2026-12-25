@@ -334,6 +334,8 @@ const typedIn = (card) => Object.fromEntries([...card.querySelectorAll('[data-f]
 const field = (f, label, value) => `<label class="c-fld">${label}${f === 'body' ? `<textarea class="c-in" data-f="body" rows="7">${esc(value)}</textarea>` : `<input class="c-in" data-f="${f}" value="${esc(value || '')}" autocomplete="off">`}</label>`;
 // en bas : Ignorer, « Plus » (tout le reste, replié), puis le geste principal
 const rowOf = (main, rest = '', ignore = '<button data-act="dismiss" class="no">Ignorer</button>') => `${rest ? `<div class="row rest" hidden>${rest}</div>` : ''}<div class="row">${ignore}${rest ? '<button data-act="more" class="plus" aria-expanded="false">Plus</button>' : ''}${main}</div></div>`;
+const LOGIN_ASK = { code: 'Tape le code reçu pour que je continue', look: 'Regarde l\'écran pour que je continue' };
+const deskHost = (a) => (window.CortexDesk.host(a) ? `<div class="k">Site : ${esc(window.CortexDesk.host(a))}</div>` : '');
 const dayLong = (iso) => new Date(iso).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' });
 function cardHtml(a, edit = false) {
   const open = `<div class="card" data-aid="${esc(a.id)}"${edit ? ' data-edit' : ''}>`;
@@ -365,9 +367,9 @@ function cardHtml(a, edit = false) {
       <div class="row"><button data-act="web" class="${off ? 'danger' : 'go'}">${off ? 'Oui, annule' : 'Oui, réserve'}</button>${a.url ? `<a href="${esc(a.url)}" target="_blank" rel="noopener noreferrer">Voir la page</a>` : ''}${ignore}</div></div>`;
   }
   if (a.type === 'site_login') {
-    return `${open}<div class="k">Connexion, ${esc(a.site)}</div><b>${esc(a.site)} : connecte-toi pour que je continue.</b>${a.reason ? `<div>${esc(a.reason)}</div>` : ''}
-      <div>Je ne tape jamais tes mots de passe : connecte-toi dans le navigateur du serveur (Bitwarden peut remplir), puis touche « C'est fait » : je reprends tout seul.</div>
-      <div class="row"><a class="go" href="/bureau?a=${encodeURIComponent(a.id)}&amp;c=${encodeURIComponent(state.chatId)}" data-desk>Ouvrir le navigateur du serveur</a><button data-act="web">C'est fait</button>${ignore}</div></div>`;
+    return `${open}<div class="k">${esc(a.site)}</div><b>${LOGIN_ASK[a.need] || 'Connecte-toi pour que je continue'}</b>${a.reason ? `<div>${esc(a.reason)}</div>` : ''}
+      <div>Je ne tape jamais tes mots de passe. Sur l'écran du serveur, touche « C'est fait » quand tu as fini : je reprends tout seul.</div>
+      <div class="row">${ignore}<button data-act="web">C'est fait</button><a class="go" href="${esc(window.CortexDesk.href(a, state.chatId))}" data-desk>${esc(window.CortexDesk.label(a))}</a></div>${deskHost(a)}</div>`;
   }
   if (a.type === 'note') {
     return `${open}${edit ? field('title', 'Titre', a.title) + field('body', 'Texte', a.body) : `<b>${esc(a.renamed ? a.target.split('/').pop() : a.title)}</b><div class="k">Note dans ${esc(a.folder || 'ton dossier de notes')}</div>
@@ -462,6 +464,7 @@ function renderActions() {
     delete cardsBack[a.id];
   }
   stick(true);
+  deskShow(); // le même bouton, dans le mode vocal
 }
 // « Envoyer » laisse quelques secondes pour annuler ; un destinataire à qui l'on n'a jamais écrit demande un second appui
 function sendCard(card, a, b) {
@@ -769,11 +772,17 @@ log.addEventListener('click', (e) => {
 
 // ---------- le navigateur du serveur, ouvert depuis une carte « Connexion » : au retour, la conversation reprend ----------
 log.addEventListener('click', (e) => { if (e.target.closest('a[data-desk]')) { stopSpeaking(); remember(); } });
-async function deskBack(aid, chat) {
-  if (chat) await openChat(chat, { quiet: true });
-  try {
-    const r = await post('/api/actions/web', { id: aid });
-    if (r.resume) send(r.resume);
-  } catch (err) { toast(said(err).message, 5000); }
+async function deskBack(aid, chat, aloud) { // aloud : parti du mode vocal, il y revient
+  const back = async () => {
+    try {
+      if (chat) await openChat(chat, { quiet: true });
+      if (chat && state.chatId !== chat) throw new Error('Je n\'ai pas retrouvé notre conversation.');
+      const r = await post('/api/actions/web', { id: aid });
+      return { text: r.resume };
+    } catch (err) { return { error: said(err).message, again: err.status !== 404 }; }
+  };
+  if (aloud && openVoice(back)) return;
+  const r = await back();
+  if (r.text) send(r.text); else toast(r.error, 5000);
 }
 

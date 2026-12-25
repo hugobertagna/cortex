@@ -9,7 +9,7 @@
   const WORD = { bad: 'en panne', warn: 'à surveiller', ok: 'marche' };
   const BUTTON = { reconnect: 'Reconnecter', renew: 'Changer le mot de passe', sync: 'Réessayer', claude: 'Reconnecter', tidy: 'Ranger', bank: 'Ouvrir la banque' };
   // skip : ce que cet écran ne sait pas faire (le téléphone ne reconnecte pas Claude), ou l'écran où on est déjà
-  const buttonOf = (n, skip) => (n.act && n.button && !skip.includes(n.act) ? `<button type="button" class="c-b" data-need="${esc(n.act)}" data-id="${esc(n.id)}">${esc(n.button)}</button>` : '');
+  const buttonOf = (n, skip = []) => (n.act && n.button && !skip.includes(n.act) ? `<button type="button" class="c-b" data-need="${esc(n.act)}" data-id="${esc(n.id)}">${esc(n.button)}</button>` : '');
   // avant et après « Ranger » (POST /api/health/tidy), les mêmes mots sur le PC et le téléphone
   const TIDY_ASK = 'Ranger ces copies dans la corbeille du dossier de notes ? Rien n\'est supprimé, tes notes ne changent pas.';
   const tidied = (r) => (r.moved ? `${r.moved} ${r.moved > 1 ? 'copies rangées' : 'copie rangée'}.` : 'Aucune copie rangée.') + (r.online ? ` ${r.online} ${r.online > 1 ? 'sont' : 'est'} en ligne uniquement : range-${r.online > 1 ? 'les' : 'la'} depuis un Cortex qui les a (le serveur).` : '')
@@ -120,6 +120,8 @@
       st.accounts = now;
       soon();
     }
+    // ce qui est demandé pour cette ligne du carnet : un autre écran le dit avec les mêmes mots et le même bouton
+    const about = (id) => st.needs.find((n) => n.items.includes(id)) || null;
     // relue seulement si elle date
     const fresh = (ms) => (Date.now() - st.read < ms ? Promise.resolve(st.needs) : load());
     // un clic dans le message ; vrai si c'était pour lui
@@ -131,10 +133,10 @@
       if (on('[data-need-hide]')) { const list = shown(st.needs); hide(st.open ? list : list.slice(0, 1)); /* jamais ce qui n'a pas été vu */ st.open = false; host.changed(st.needs); return true; }
       return false;
     }
-    return { load, soon, fresh, accounts, set, repair, click, html: () => say(shown(st.needs), { open: st.open, skip, elsewhere }), needs: () => st.needs };
+    return { load, soon, fresh, about, accounts, set, repair, click, html: () => say(shown(st.needs), { open: st.open, skip, elsewhere }), needs: () => st.needs };
   }
 
-  const api = { html, summary, ago, TIDY_ASK, tidied, say, shown, mount };
+  const api = { html, summary, ago, TIDY_ASK, tidied, say, shown, mount, button: buttonOf };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.CortexHealth = api;
 })(typeof self !== 'undefined' ? self : this);

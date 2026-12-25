@@ -112,7 +112,7 @@ const needs = window.CortexHealth.mount({
   get: getJson, post, error: (e) => toast(said(e).message, 5000),
   skip: ['claude'], elsewhere: 'Ça se fait depuis ton PC, dans le panneau de l\'assistant.',
   act: { reconnect: (a, id) => onFullPage(id), renew: (a, id) => onFullPage(id), money: (a, id) => onFullPage(id), pcs: (a, id) => onFullPage(id), bank: () => bankOpen(), see: () => healthOpen() },
-  changed: () => { if (state.view === 'day' && dv.data) drawDay(); },
+  changed: () => { if (state.view === 'day' && dv.data) drawDay(); else if (state.view === 'mails' && ml.loaded) drawMails(); },
 });
 function dayErrorHtml() {
   if (!dv.error) return '';

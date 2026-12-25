@@ -473,9 +473,11 @@ const forZoe = (o) => (o.ref === 'gift' ? { id: 't:x', kind: 'tricount', sure: t
     srv.bankBox._forget?.();
     m = await open('light');
     m.who += '-verrouillee';
-    await m.getByText('Ta banque est verrouillée').waitFor();
+    await m.locator('#spList').getByText('Ta banque attend ton mot de passe Cortex').waitFor();
     assert.strictEqual(await m.locator('#spList [data-k^="b:"]').count(), 0);
     await snap(m, '1-tout');
+    await m.click('#spList [data-sp-do="bank"]'); // droit à la banque
+    await m.locator('#prefsView').getByText('Mes Dépenses').first().waitFor();
     await m.context().close();
 
     // ---------- l'iPhone sans banque reliée : le bouton est là dès l'ouverture, sans passer par « ⋯ » ----------
@@ -681,7 +683,7 @@ const forZoe = (o) => (o.ref === 'gift' ? { id: 't:x', kind: 'tricount', sure: t
       srv.bankBox._forget();
       await m.click('#today');
       await m.click('#moneyTab');
-      await m.locator('#acList').getByText('Ta banque est verrouillée').waitFor();
+      await m.locator('#acList').getByText('Ta banque attend ton mot de passe Cortex').waitFor();
       await snap(m, '6-verrouillee');
       Object.assign(bank, { state: 'ok', fail: null });
       await m.context().close();

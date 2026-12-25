@@ -58,8 +58,8 @@ for (const name of ['add', 'more', 'month', 'seen', 'health', 'voiceset', 'spend
 assert.ok(mjs.includes('quietPop'), 'un retour fait par la page n\'est pas traité deux fois');
 
 // ---------- la carte « Connexion » : le navigateur du serveur dans le même onglet, puis la conversation reprend ----------
-assert.ok(mjs.includes('/bureau?a=${encodeURIComponent(a.id)}&amp;c=${encodeURIComponent(state.chatId)}'), 'le lien porte la carte et la conversation');
-assert.ok(!/href="\/bureau[^"]*" target="_blank"/.test(mjs), 'plus d\'onglet à part');
+assert.ok(mjs.includes('CortexDesk.href(a, state.chatId)'), 'le lien porte la carte et la conversation');
+assert.ok(!/data-desk[^>]*target="_blank"/.test(mjs), 'plus d\'onglet à part');
 assert.ok(mjs.includes("startParams.get('web')") && mjs.includes('deskBack('), 'au retour, la carte est validée et l\'assistant reprend');
 assert.ok(/async function deskBack[\s\S]*?'\/api\/actions\/web'[\s\S]*?r\.resume/.test(mjs), 'même chemin que « C\'est fait »');
 

@@ -54,7 +54,7 @@ assert.ok(!buildArgs({ vault: vv, chatId: 'c', browser: true, mode: 'interview' 
     const js = fs.readFileSync(path.join(repo, file), 'utf8');
     assert.ok(/\bweb_booking\b/.test(js) && /\bsite_login\b/.test(js), file + ' : les deux cartes');
     assert.ok(js.includes("'/api/actions/web'"), file + ' : la route');
-    assert.ok(js.includes('/bureau'), file + ' : le lien vers le navigateur du serveur');
+    assert.ok(/Desk\.href\(/.test(js), file + ' : le lien vers le navigateur du serveur');
     assert.ok(/r\.resume/.test(js), file + ' : le message de reprise envoyé');
   }
   // sur le PC, dans leur conversation seulement : jamais dans « À valider »
