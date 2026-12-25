@@ -1,7 +1,7 @@
 // Cortex sur téléphone : l'écran « Mails » (docs/refonte/DESIGN.md, routes : docs/refonte/API.md). La liste (GET
 // /api/mails : ce que Cortex a déjà lu), un mail en page, archiver avec 5 s pour annuler, la corbeille confirmée, en
 // faire une tâche, demander à l'assistant. La réponse est dans reply.js. Le texte d'un mail est celui d'un tiers : esc,
-// ou CortexMail (public/mail-view.js). Une pièce jointe se lit sur le PC.
+// ou CortexMail (public/mail-view.js). Une pièce jointe se lit au toucher : son texte seul.
 'use strict';
 const mailsEl = $('#mails');
 const mlist = $('#mlist');
@@ -188,10 +188,14 @@ async function readMail() {
   CortexMail.wire(mailIn, n.content);
   drawMailBar();
 }
-// ses pièces jointes, par leur nom : elles se lisent sur le PC
+// ses pièces jointes : celles que Cortex sait lire s'ouvrent, les autres (photo, archive) sont nommées
+const fileHtml = (a, n) => {
+  const text = `${MI('clip')}<span class="grow"><b>${esc(a.name)}</b><small>${esc(CortexMail.attLine(a))}</small></span>`;
+  return CortexMail.canReadAtt(a) ? `<li><button type="button" data-att="${n}" aria-haspopup="dialog">${text}${MI('right')}</button></li>` : `<li>${text}</li>`;
+};
 function mailHtml(n) {
   const att = n.mail?.att || [];
-  return `<article class="mv mv-phone">${CortexMail.head(n.mail, n.content)}${att.length ? `<ul class="mv-files" aria-label="Pièces jointes, à ouvrir sur le PC">${att.map((a) => `<li>${MI('clip')}${esc(a.name)}</li>`).join('')}</ul>` : ''}${CortexMail.body(n.content, { subject: n.mail?.subject })}</article>`;
+  return `<article class="mv mv-phone">${CortexMail.head(n.mail, n.content)}${att.length ? `<ul class="mv-files" aria-label="Pièces jointes">${att.map(fileHtml).join('')}</ul>` : ''}${CortexMail.body(n.content, { subject: n.mail?.subject })}</article>`;
 }
 // ce que sa boîte permet : une boîte en lecture seule n'a ni « Répondre » ni « Archiver »
 const curBox = () => boxOf(cur.row?.box) || ml.boxes.find((b) => b.label === cur.n?.mail?.account);
@@ -206,7 +210,13 @@ function drawMailBar() {
 }
 const curName = () => whoOf(cur.n?.mail?.from || cur.row?.from);
 $('#mailBack').addEventListener('click', closeMail);
-mailIn.addEventListener('click', (e) => { if (e.target.closest('[data-mread]')) readMail(); });
+mailIn.addEventListener('click', (e) => {
+  if (e.target.closest('[data-mread]')) readMail();
+  const file = e.target.closest('[data-att]');
+  if (!file || !attBox.hidden) return;
+  file.focus({ preventScroll: true }); // Safari ne le donne pas au toucher : Retour y revient
+  openAtt(cur.id, Number(file.dataset.att), cur.n.mail.att[file.dataset.att]);
+});
 $('#mReply').addEventListener('click', () => openReply(cur.id, { name: curName(), title: $('#mailTitle').textContent }));
 $('#mArchive').addEventListener('click', () => { const { id } = cur; const title = $('#mailTitle').textContent; closeMail(); tidyLater(id, 'archive', title); });
 $('#mTask').addEventListener('click', () => addOpen({ text: $('#mailTitle').textContent, kind: 'task', mail: cur.id }));
@@ -219,6 +229,52 @@ $('#mAsk').addEventListener('click', () => {
   aboutMail(x);
   q.focus();
 });
+
+// ---------- une pièce jointe ----------
+// Demandée à la boîte au toucher seulement (POST /api/mail/attachment/read, la route du PC) : son texte, jamais le
+// fichier. Gardée en mémoire tant que la page est ouverte, jamais dans le téléphone ni dans les notes.
+const attBox = $('#attBox');
+const attText = $('#attText');
+const attSays = $('#attSay');
+const attKept = new Map(); // mail|rang -> ce que le serveur a lu
+const attNow = { seq: 0, id: null, n: 0 };
+function closeAtt() { attNow.seq++; closePanel('att', attBox); attText.textContent = attSays.innerHTML = ''; }
+function openAtt(id, n, a) {
+  Object.assign(attNow, { id, n });
+  $('#attTitle').textContent = a.name;
+  openPanel('att', attBox, closeAtt);
+  attBox.querySelector('.scr').scrollTop = 0;
+  readAtt();
+}
+// « --- page 2 --- » d'un PDF (lib/docs.js) : « Page 2 », rien quand il n'a qu'une page ou qu'il est scanné
+function pagesText(r) {
+  const text = String(r.text || '');
+  if (CortexMail.attExt(r) !== '.pdf') return text;
+  const bare = text.replace(/^--- page \d+ ---$/gm, '').trim();
+  return bare && /^--- page 2 ---$/m.test(text) ? text.replace(/^--- page (\d+) ---$/gm, 'Page $1') : bare;
+}
+async function readAtt() {
+  const seq = ++attNow.seq;
+  const key = `${attNow.id}|${attNow.n}`;
+  let r = attKept.get(key);
+  attText.hidden = true;
+  if (!r) {
+    attSays.innerHTML = '<div class="mwait" aria-busy="true" aria-label="Lecture…"><i class="c-sk"></i><i class="c-sk"></i><i class="c-sk"></i></div>';
+    try { r = await post('/api/mail/attachment/read', { id: attNow.id, n: attNow.n }); } catch (e) {
+      if (seq !== attNow.seq || e.name === 'AbortError') return;
+      attSays.innerHTML = mailSay('Cette pièce ne se lit pas.', said(e).message, ' <button type="button" class="c-b" data-attretry>Réessayer</button>');
+      return;
+    }
+    attKept.set(key, r);
+    if (attKept.size > 20) attKept.delete(attKept.keys().next().value);
+    if (seq !== attNow.seq) return; // fermée, ou une autre ouverte depuis
+  }
+  attText.textContent = pagesText(r);
+  attText.hidden = !attText.textContent;
+  attSays.innerHTML = [r.note, r.truncated && 'Le texte est long : voici son début.'].filter(Boolean).map((t) => `<p class="dnote">${esc(t)}</p>`).join('');
+}
+$('#attBack').addEventListener('click', closeAtt);
+attSays.addEventListener('click', (e) => { if (e.target.closest('[data-attretry]')) readAtt(); });
 
 // ---------- ⋯ ----------
 const closeMoreMail = () => closePanel('moreMail', moreMail);
