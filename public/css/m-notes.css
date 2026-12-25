@@ -1,7 +1,7 @@
 /* notes: search, the notes changed last, a note read here (its boxes ticked), the quick note goes in the box below */
 #notes { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 #nlist:has(.nitem) ~ .dnote { display: none; } /* l'aide de la note rapide, tant qu'aucune note n'est là */
-#nfind, #nread { flex: 1; overflow-y: auto; padding: 4px 14px 24px; -webkit-overflow-scrolling: touch; }
+#nfind, #nread, #ndir { flex: 1; overflow-y: auto; padding: 4px 14px 24px; -webkit-overflow-scrolling: touch; }
 /* la recherche : le champ en haut, les filtres d'un doigt, la page à marge */
 #notes [hidden] { display: none; }
 #nsearch { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--card); }
@@ -21,7 +21,7 @@
 .nitem span { color: var(--fg2); font-size: 13.5px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .nitem mark, .nbody mark { background: var(--mark); color: var(--fg); border-radius: 3px; padding: 0 1px; }
 .nitem:focus-visible, #nback:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-#nread { padding-top: 0; }
+#nread, #ndir { padding-top: 0; } #nfolders { margin-top: 8px; } #ndirBack { flex: none; width: 44px; height: 44px; } #ndir .goline { flex: none; } #ndir .goline small { display: block; color: var(--fg2); font-size: 14px; font-weight: 400; } #ndir .goline .grow { min-width: 0; overflow-wrap: anywhere; }
 .nbar { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 10px; margin: 0 -14px 6px; padding: calc(8px + env(safe-area-inset-top)) 14px 8px; background: var(--st-app); border-bottom: 1px solid var(--line); }
 #nback { flex: none; width: 44px; height: 44px; }
 .nwho { flex: 1; min-width: 0; }

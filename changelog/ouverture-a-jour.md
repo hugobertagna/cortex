@@ -1,0 +1,1 @@
+- **Une page qui s'ouvre ne manque plus rien.** Une tâche ou une note changée pendant l'ouverture, sur le PC ou le téléphone, s'affiche tout de suite.

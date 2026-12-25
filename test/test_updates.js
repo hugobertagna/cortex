@@ -336,11 +336,11 @@ assert.doesNotMatch(downloadOf(lastVersion, '--signed'), /pas signé|SmartScreen
 assert.match(notesOf('--signed', 'v' + lastVersion), /Cortex-Setup-/);
 assert.ok(yml.includes('node scripts/release-notes.js "$GITHUB_REF_NAME" ${{ secrets.CSC_LINK != \'\' && \'--signed\' || \'\' }}'), 'release.yml : --signed avec le certificat');
 
-// --- README: what a check contacts, said exactly (latest.yml comes from GitHub's file servers)
-const readme = read('README.md');
-const privacy = readme.slice(readme.indexOf('Les mises à jour ne contactent que GitHub'));
-assert.ok(/latest\.yml/.test(privacy.split('\n')[0]) && /githubusercontent\.com/.test(privacy.split('\n')[0]), 'README : une vérification lit latest.yml sur les serveurs de fichiers de GitHub');
-assert.ok(!/au téléchargement, les serveurs de fichiers/.test(readme));
+// --- docs/MANUEL.md: what a check contacts, said exactly (latest.yml comes from GitHub's file servers)
+const manual = read('docs/MANUEL.md');
+const privacy = manual.slice(manual.indexOf('Les mises à jour ne contactent que GitHub'));
+assert.ok(/latest\.yml/.test(privacy.split('\n')[0]) && /githubusercontent\.com/.test(privacy.split('\n')[0]), 'le manuel : une vérification lit latest.yml sur les serveurs de fichiers de GitHub');
+assert.ok(!/au téléchargement, les serveurs de fichiers/.test(manual));
 
 // --- the window shows the server's page (no bridge, no band): the application itself says it (a Windows notification,
 // the menu of the icon near the clock, Fichier → « Chercher les mises à jour… »)
