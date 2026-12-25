@@ -1,0 +1,1 @@
+- **Les propriétés avec un accent sont lues.** « échéance: » ou « matières: » en haut d'une note comptent partout, et leur liste ne se colle plus à la propriété d'avant.
