@@ -49,16 +49,15 @@ function mailRows(items) {
   let group = '';
   return items.map((it) => { const g = mailWhen(it.date).group; const head = g === group ? '' : `<span class="c-sec">${g}</span>`; group = g; return head + mailRow(it); }).join('');
 }
-function boxTrouble(b) {
-  if (!b.error) return '';
-  if (/reconnect|expir|mot de passe/i.test(b.error)) return mailSay(`${b.label} demande de te reconnecter.`, 'Fais-le sur ton PC, dans Réglages.');
-  return mailSay(`${b.label} ne se met plus à jour.`, `${b.error} Si ça dure, regarde sur ton PC, dans Réglages.`);
+// une boîte à réparer : les mots et le bouton d'Aujourd'hui (needs, public/m/day.js) ; une panne qui passe seule ne se dit pas
+function boxTroubles(boxes) {
+  return [...new Set(boxes.map((b) => needs.about('account:' + b.id)).filter(Boolean))].map((n) => mailSay(`${n.say}.`, n.why, ' ' + window.CortexHealth.button(n))).join('');
 }
 function drawMails() {
   const had = document.activeElement?.dataset?.mid;
   const items = ml.items.filter((x) => !mailHidden.has(x.id));
   $('#msay').innerHTML = (ml.error ? mailSay('Les mails ne se chargent pas.', ml.error, ' <button type="button" class="c-b" data-mretry>Réessayer</button>') : '')
-    + ml.boxes.filter((b) => !ml.box || b.id === ml.box).map(boxTrouble).join('');
+    + boxTroubles(ml.boxes.filter((b) => !ml.box || b.id === ml.box));
   const kept = keptReplies();
   let html = '';
   if (kept.length) html += '<span class="c-sec">Réponses gardées</span>' + kept.map((r) => `<button type="button" class="c-ln ml kept" data-kept="${esc(r.key)}"><span class="w">${MI('pen')}</span><span class="t"><b><span class="c-cut">${esc(r.fwd ? 'Transfert' : 'À ' + r.name)}</span></b><span class="c-cut">${esc(r.title)}</span><small class="c-cut">${esc(r.body.slice(0, 160))}</small></span></button>`).join('');
@@ -81,6 +80,7 @@ function drawMails() {
 const mailButtons = () => [...mlist.querySelectorAll('.ml')];
 // quiet : relue derrière l'écran (un mail arrivé) ; la suite déjà chargée reste
 async function loadMails() {
+  needs.fresh(60e3); // ce qui en sort redessine l'écran (changed, public/m/day.js)
   const seq = ++ml.seq;
   let r;
   try { r = await getJson('/api/mails?limit=50' + (ml.box ? '&box=' + encodeURIComponent(ml.box) : '')); } catch (e) {
@@ -123,6 +123,7 @@ registerScreen('mails', {
 });
 mailsEl.addEventListener('scroll', () => moreMails(), { passive: true });
 mailsEl.addEventListener('click', (e) => {
+  if (needs.click(e)) return;
   const b = e.target.closest('button');
   if (!b) return;
   if (b.dataset.mid) openMail(b.dataset.mid, ml.items.find((x) => x.id === b.dataset.mid));

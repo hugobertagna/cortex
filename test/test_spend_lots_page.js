@@ -277,6 +277,9 @@ function world() {
 
     // ---------- téléphone : « Ajouter » n'est là qu'avec le nom et le montant de sa carte ----------
     await reset();
+    bank.list.push(op('MAISON ORFIL', 27.4, ymd(6))); // deux cartes hors des lots : la flèche a où aller
+    srv.bankBox._forget();
+    await srv.spending.list({ fresh: true });
     const one = await open(true, 'light');
     const firstCard = () => one.evaluate(() => { const p = pendPiles().spend; const it = window.CortexSpending.items(pendItems().src).find((x) => !pendMute(x)); p.go(it.key); });
     await firstCard();

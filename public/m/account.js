@@ -116,7 +116,7 @@ function acListHtml(rows) {
   const { bank, mails } = pend.data;
   if (!pend.ready) return '<div class="c-void"><span class="c-spin"></span><p>Lecture de ton compte…</p></div>';
   if (!acBank()) return acNoBank(mails);
-  if (bank.shut) return `<div class="c-void">${CortexIcons.icon('lock')}<b>Ta banque est verrouillée</b><p>Tape ton mot de passe Cortex pour revoir ton compte.</p><button type="button" class="c-b main" data-ac-bank>Déverrouiller</button></div>`;
+  if (bank.shut) return `<div class="c-void">${CortexIcons.icon('lock')}<b>Ta banque attend ton mot de passe Cortex</b><p>Ton compte revient juste après.</p><button type="button" class="c-b main" data-ac-bank>Déverrouiller</button></div>`;
   const { f } = acTools;
   const { html, total } = Acc.listHtml(rows, bank, { show: ac.show, q: ac.q, ...f, sending: ac.sending, stay: ac.stay });
   const many = pend.batch?.busy() ? pend.batch.entry() : ''; // un envoi en route, ou son bilan ; sinon « Plus »
