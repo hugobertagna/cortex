@@ -2,7 +2,12 @@
    A classic script of public/index.html, sharing its globals with the others (see public/app/core.js). */
 'use strict';
 // ---------------- global shortcuts & buttons ----------------
-async function openDaily() { const { id } = await api('/api/daily', { method: 'POST' }); await loadNotes(); openNote(id, { pin: true }); }
+async function openDaily() {
+  let id;
+  try { ({ id } = await api('/api/daily', { method: 'POST' })); } catch (e) { return toastError(e, openDaily); }
+  await loadNotes();
+  openNote(id, { pin: true });
+}
 $('#btnSwitcher').addEventListener('click', () => openSwitcher());
 $('#btnNew').addEventListener('click', () => openNewModal());
 $('#btnDaily').addEventListener('click', openDaily);

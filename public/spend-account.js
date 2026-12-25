@@ -187,6 +187,9 @@
   /** Rien à faire : une ligne */
   const calmHtml = (text = 'Rien à faire, tout est rangé.') => `<p class="ac-calm">${icon('check')}<span>${esc(text)}</span></p>`;
 
+  /** Ni Mes Dépenses ni la banque : proposé, jamais imposé (un groupe marche sans) ; bank : la lecture du compte est installée */
+  const noneHtml = (bank, attr) => `<div class="c-void">${icon('coin')}<b>Ton compte n'est pas relié</b><p>Branche Mes Dépenses, ton appli de budget${bank ? ', ou ta banque' : ''}\u00a0: tes dépenses se voient ici. Tes groupes marchent sans.</p><button type="button" class="c-b main" ${attr}>Choisir quoi brancher</button></div>`;
+
   // ---------- les filtres, la dernière lecture et la catégorie d'une ligne : les mêmes sur le PC et le téléphone ----------
   // show : ce qui est montré, quand l'écran n'a pas ses propres onglets pour ça (le téléphone)
   function filtersHtml(rows, f, older, show = null) {
@@ -285,7 +288,7 @@
     } };
   }
 
-  const api = { SHOWS, TODO, tint, dayTitle, dayFr, monthName, shiftMonth, hourFr, signed, finder, subOf, actOf, rowHtml, twice, rowsOf, cardsOf, counts, listHtml, waitingHtml, nothing, seenHtml, spentIn, sumHtml, asksText, calmHtml, readText, readHtml, tools };
+  const api = { SHOWS, TODO, tint, dayTitle, dayFr, monthName, shiftMonth, hourFr, signed, finder, subOf, actOf, rowHtml, twice, rowsOf, cardsOf, counts, listHtml, waitingHtml, nothing, seenHtml, spentIn, sumHtml, asksText, calmHtml, noneHtml, readText, readHtml, tools };
   if (node) module.exports = api;
   else root.CortexAccount = api;
 })(typeof window !== 'undefined' ? window : globalThis);

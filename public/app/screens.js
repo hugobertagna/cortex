@@ -21,6 +21,7 @@ async function goScreen(name, args = {}) {
   return true;
 }
 function markScreen(name) {
+  const left = screenState.name === 'spend' && name !== 'spend';
   screenState.name = name;
   $('#layout').dataset.screen = name; // frame.css : la colonne de gauche, les onglets
   for (const [k, sel] of Object.entries(RAIL)) {
@@ -28,6 +29,7 @@ function markScreen(name) {
     if (k === name) $(sel).setAttribute('aria-current', 'page'); else $(sel).removeAttribute('aria-current');
   }
   drawPendingCount(); // « À valider » reste là tant que son écran est ouvert
+  if (left) moneyChanged(); // « Argent » aussi : rien de relié, il s'en va avec son écran (public/app/spending.js)
 }
 const isMail = (id) => typeof id === 'string' && id.startsWith('Mail/'); // lib/items.js
 // appelé par showView : l'écran suit ce qui est au milieu
@@ -155,6 +157,7 @@ function reopen(id, name) {
 const hasBox = () => accState.list.some((a) => ['gmail', 'imap', 'outlook', 'outlookpc'].includes(a.type)); // hasMail de lib/items.js
 function drawVoid() {
   const mails = screenState.name === 'mails';
+  if (mails && !ml.boxes.length) { $('#voidView').innerHTML = ''; return; } // aucune boîte, ou pas encore lue : la colonne de gauche le dit, une fois
   const mine = state.notes.some((n) => isLocalId(n.id) && !n.id.startsWith('_'));
   const [head, text, acts] = mails
     ? ['Mails', 'Un mail choisi dans la liste s\'ouvre ici.', '']
@@ -275,7 +278,7 @@ $('#frameMenu').addEventListener('keydown', (e) => {
 });
 
 // ---------- À valider : combien attendent un oui (GET /api/pending) ; l'écran est dans public/app/pending.js ----------
-const pendState = { data: null, seq: 0, timer: null, here: null }; // here : les questions que l'écran Argent montre en ce moment
+const pendState = { data: null, seq: 0, timer: null, here: null, bad: false }; // here : les questions que l'écran Argent montre en ce moment ; bad : il voit une panne
 function pendingChanged(wait = 1200) { clearTimeout(pendState.timer); pendState.timer = setTimeout(readPending, wait); }
 async function readPending() {
   const seq = ++pendState.seq;
@@ -288,10 +291,12 @@ async function readPending() {
 }
 function drawPendingCount() {
   let n = pendState.data?.total || 0;
-  if (screenState.name === 'spend' && pendState.here !== null) n += pendState.here - waitMoney(); // la pastille suit chaque réponse, sans attendre le serveur
-  $('#btnPending').classList.toggle('hidden', !n && screenState.name !== 'pending');
+  const why = pendState.data?.down?.text; // l'argent ne se lit pas : la pastille reste, avec le dernier nombre connu ou sans nombre
+  if (screenState.name === 'spend' && pendState.here !== null) n += pendState.here - (waitMoney() - waitHeld()); // la pastille suit chaque réponse, sans attendre le serveur
+  $('#btnPending').classList.toggle('hidden', !n && !why && screenState.name !== 'pending');
+  $('#btnPending').title = why || 'Ce qui attend ton oui';
   $('#pendingN').textContent = n || '';
-  $('#btnPending').setAttribute('aria-label', `À valider : ${n}`);
+  $('#btnPending').setAttribute('aria-label', `À valider${n || !why ? ` : ${n}` : ''}${why ? `. ${why}` : ''}`);
 }
 // une carte de l'assistant : sa conversation. Si elle n'est plus gardée, la carte seule, dans une conversation du même nom
 async function showCard(a) {

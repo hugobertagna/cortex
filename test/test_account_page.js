@@ -480,6 +480,7 @@ const forZoe = (o) => (o.ref === 'gift' ? { id: 't:x', kind: 'tricount', sure: t
     t = await m.innerText('#spendView');
     assert.match(t, /Pas vérifié/);
     assert.ok(!/Pas encore dans tes dépenses|Aucune autre/.test(t));
+    assert.match(plain(await m.innerText('#spSay')).replace(/\s+/g, ' '), /^Mes Dépenses ne répond pas\. Réessayer/, 'son nom, une fois');
     assert.strictEqual(await m.locator('#spList .ac-add').count(), 0, 'rien à ajouter sans avoir vérifié');
     await row(m, 'bar').click();
     assert.match(await text(m, '#spSeen'), /Pas vérifié[\s\S]*Réessayer/);
@@ -836,6 +837,23 @@ const forZoe = (o) => (o.ref === 'gift' ? { id: 't:x', kind: 'tricount', sure: t
       assert.strictEqual(app.db.expenses.length, 0, 'sa carte seulement : rien n\'est parti');
       await m.context().close();
     }
+
+    // ---------- téléphone, texte agrandi (260 px) : rien ne sort de sa carte, l'état d'une ligne se lit, l'onglet choisi se voit ----------
+    await reset({ expenses: [] });
+    m = await openPhone('light');
+    await m.setViewportSize({ width: 260, height: 563 });
+    assert.deepStrictEqual(await m.evaluate(() => {
+      const bad = [];
+      const card = document.querySelector('#acHead .ac-ink').getBoundingClientRect();
+      for (const b of document.querySelectorAll('#acHead .ac-ink button')) if (b.getBoundingClientRect().right > card.right) bad.push('sort de la carte : ' + b.innerText);
+      for (const t of document.querySelectorAll('#acList .has-act .ac-t')) if (t.offsetWidth < 80) bad.push(`${t.offsetWidth} px de large : ${t.innerText}`);
+      return bad;
+    }), []);
+    await m.click('#acTabSpend');
+    await m.evaluate(() => document.querySelector('#acTabs [data-mo="groups"]').click());
+    const seenTab = await m.$eval('#acTabs [aria-selected="true"]', (b) => { const r = b.getBoundingClientRect(); return [b.dataset.mo, r.left > -1 && r.right < window.innerWidth + 1]; });
+    assert.deepStrictEqual(seenTab, ['groups', true]);
+    await m.context().close();
 
     // ---------- 200 opérations, 3 000 dépenses : sans attendre ----------
     const many = Array.from({ length: 200 }, (_, i) => op(['TEPAL', 'KERBO', 'ORLINE', 'NAVIO'][i % 4], 5 + i / 10, ymd(i % 60), { ref: 'm' + i }));

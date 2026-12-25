@@ -687,7 +687,7 @@ async function troubles() {
   assert.match((await t.box.list()).bankError, /ne répond pas/);
   assert.strictEqual((await t.spending.list()).waiting.length, 1, 'une panne ne fait pas revenir les mails');
   t.bank.state = 'expired'; t.bank.error = null;
-  assert.match((await t.box.list()).bankError, /Reconnecte-la/);
+  assert.match((await t.box.list()).bankError, /Relie-la de nouveau dans Réglages, « Banque »/);
   assert.strictEqual((await t.spending.list()).cards.length, 1, 'plus de lecture : le mail n\'attend pas pour rien');
   t.bank.state = 'ok'; t.bank.fail = 'Écris ton mot de passe Cortex.';
   assert.match((await t.box.list()).error, /mot de passe/);

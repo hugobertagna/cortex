@@ -100,7 +100,7 @@ registerScreen('spend', {
     spendState.opened = true;
     if (ask) { Object.assign(moneyState, { look: null, from: null, tools: false }); spendState.pick = null; acTools.clear(); }
     spendTab(ask ? 'all' : spendState.tab);
-    moneyTab(tab || moneyState.tab, opts);
+    moneyTab(tab || (moneyLinked.only() && !ask ? 'groups' : moneyState.tab), opts); // rien qu'un groupe : lui d'abord
     spendReload();
     return true;
   },
@@ -123,6 +123,7 @@ function spendEmpty() {
   const d = spendState.data;
   const box = (title, text, act) => `<div class="c-void">${icon('coin')}<b>${title}</b><p>${text}</p>${act}</div>`;
   const { calmHtml } = window.CortexAccount;
+  if (d && !spendOn() && !bankOn()) return window.CortexAccount.noneHtml(moneyLinked.bank(), 'data-sp-do="accounts"');
   if (d && !spendOn()) return box('Mes Dépenses n\'est pas branché', 'Branche ton appli de budget : les achats de tes mails et de Tricount s\'y ajoutent d\'un clic.', '<button type="button" class="c-b main" data-sp-do="accounts">Brancher Mes Dépenses</button>');
   if (!d || !spendKnown()) return '<p class="ac-calm">Lecture de tes dépenses…</p>';
   if (bankState.data?.shut) return calmHtml('Rien à te demander tant que ta banque est verrouillée.');
@@ -216,7 +217,11 @@ function drawSpend() {
   spendPile().set(spendSrc(), { rows: bankOn() ? acRows() : null, only: spendShown, first: spendFirst(), extra: (it) => !it.draw && spendMute(it) });
   if (spendState.want && spendKnown()) { const key = spendState.want; spendState.want = null; spendPile().go(key); }
   $('#spLots').classList.toggle('hidden', !spendOn());
-  pendState.here = spendOn() && spendKnown() ? spendCount() : null;
+  // une panne vue ici et pas encore dite par le serveur, ou l'inverse : son nombre fait foi, et il est relu
+  const mute = spendOn() && Boolean(spendState.data.error || spendState.data.account.error);
+  const bad = mute || Boolean(spendOn() && bankState.data?.connected && (bankState.data.shut || (bankState.data.error && !bankState.data.old)));
+  if (bad !== pendState.bad) { pendState.bad = bad; pendingChanged(300); }
+  pendState.here = spendOn() && spendKnown() && !mute && bad === Boolean(pendState.data?.down) ? spendCount() : null;
   drawPendingCount();
   if (spendOn()) spendBatch().set(spendSrc());
   drawMany();
@@ -258,13 +263,14 @@ function drawSpendList() {
   const d = spendState.data;
   const t = triState.data;
   const who = (t?.lists || []).filter((l) => !l.me).map((l) => `« ${l.title} »`);
+  const lead = (who, text) => (text.startsWith(who) ? esc(text) : `<b>${who}.</b> ${esc(text)}`); // « Mes Dépenses est injoignable » : son nom une fois
   const says = [
     spendOn() && ['auth', 'readonly'].includes(d.account.errorCode) ? ['<b>Mes Dépenses refuse la clé de Cortex.</b>', 'money', 'Changer la clé', ' bad']
-      : spendOn() && (d.error || d.account.error) && [`<b>Mes Dépenses.</b> ${esc(d.error || d.account.error)}`, 'retry', 'Réessayer', ' bad'],
-    spendOn() && t && (t.stopped?.message || t.lists.find((l) => l.error)?.error || (!d.error && t.error)) && [`<b>Tricount.</b> ${esc(t.stopped?.message || t.lists.find((l) => l.error)?.error || t.error)}`, 'accounts', 'Voir', ' bad'],
+      : spendOn() && (d.error || d.account.error) && [lead('Mes Dépenses', d.error || d.account.error), 'retry', 'Réessayer', ' bad'],
+    spendOn() && t && (t.stopped?.message || t.lists.find((l) => l.error)?.error || (!d.error && t.error)) && [lead('Tricount', t.stopped?.message || t.lists.find((l) => l.error)?.error || t.error), 'accounts', 'Voir', ' bad'],
     spendOn() && who.length && [`${esc(who.join(', '))} : dis qui tu es dans les Réglages.`, 'accounts', 'Choisir', ''],
     ...(bankState.data?.shut ? [] : window.CortexBankCards.says(spendSrc().bank, d?.error)) // verrouillée : dit à la place des lignes
-      .map((x) => [`<b>Ta banque.</b> ${esc(x.text)}`, x.act, x.act === 'retry' ? 'Réessayer' : 'Voir', ' bad']),
+      .map((x) => [lead('Ta banque', x.text), x.act, x.act === 'retry' ? 'Réessayer' : 'Voir', ' bad']),
   ].filter(Boolean).map(([text, act, label, cls]) => `<div class="c-say${cls}">${icon('warn')}<div class="c-grow">${text}</div><button type="button" class="c-b" data-sp-do="${act}">${label}</button></div>`).join('');
   if ($('#spSay').innerHTML !== says) $('#spSay').innerHTML = says;
 }

@@ -47,6 +47,13 @@
     return out.sort((x, y) => order.indexOf(x.group) - order.indexOf(y.group)); // tri stable : l'ordre reçu, dans chaque groupe
   }
 
+  /** Les questions sur l'argent d'après GET /api/pending (lib/pending.js), celles qu'on ne peut plus relire comprises : le même nombre partout */
+  const money = (d) => ['spending', 'tricount', 'bank', 'lots', 'held'].reduce((n, k) => n + (d?.[k] || 0), 0);
+  /** Une source de l'argent ne se lit pas (down) : pourquoi, et le bouton qui répare (data-pv-fix : money, bank ou retry) */
+  const downHtml = (d) => (d?.down ? `<div class="c-say bad" role="alert">${icon('warn')}<div class="c-grow">${esc(d.down.text)}</div><button type="button" class="c-b" data-pv-fix="${esc(d.down.act)}">${esc(d.down.label)}</button></div>` : '');
+  /** À la place de la carte, quand rien ne peut être répondu */
+  const downEmpty = (d) => `<div class="c-void">${icon('warn')}<b>${money(d) ? `${money(d)} question${money(d) > 1 ? 's' : ''} sur ton argent ${money(d) > 1 ? 'attendent' : 'attend'}` : 'Tes questions sur ton argent ne se lisent pas'}</b><p>Rien n'est perdu : tout revient dès que Cortex peut relire.</p></div>`;
+
   // ---------- les cartes ----------
   const say = (html, cls = '') => `<div class="c-say${cls}" role="note">${icon('warn')}<div class="c-grow">${html}</div></div>`;
   const head = (title, sub, more = '') => `<div class="pv-head"><div class="c-grow"><b class="pv-name">${esc(title)}</b><div class="pv-sub">${sub}</div></div>${more}</div>`;
@@ -338,7 +345,7 @@
     return { ...p, edited, set(list) { keys = new Set(list.map((it) => it.key)); p.set(list); } };
   }
 
-  const api = { items, cardHtml, changes, pile, GROUPS, LIMITS };
+  const api = { items, money, downHtml, downEmpty, cardHtml, changes, pile, GROUPS, LIMITS };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.CortexPending = api;
 })(typeof window !== 'undefined' ? window : globalThis);

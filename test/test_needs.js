@@ -2,7 +2,7 @@
 // cause une fois ; ce qui se répare seul se tait tant que ça ne dure pas ; une seule notification ; et le même message sur
 // l'accueil du PC et Aujourd'hui du téléphone (clair et sombre), qui part dès que c'est réparé.
 // CORTEX_SHOTS=<dossier> : garde les captures.
-/* global document, onLive, screenState, prefsState, goScreen, ml, onAccountsEvent, cortexNeeds, needs -- dans page.evaluate, côté page */
+/* global document, onLive, screenState, prefsState, goScreen, openPending, ml, onAccountsEvent, cortexNeeds, needs -- dans page.evaluate, côté page */
 'use strict';
 const assert = require('assert');
 const fs = require('fs');
@@ -249,6 +249,17 @@ async function onScreen() {
         await need.locator('.c-b', { hasText: 'Changer la clé' }).click(); // la page complète, droit sur la clé
         await page.waitForFunction(() => document.querySelector('#prefsView') && document.querySelector('#accSpend')?.getClientRects().length);
         assert.strictEqual(new URL(page.url()).hash, '', 'l\'adresse ne garde rien');
+        // Argent et « À valider » : le même bouton, jamais « Réessayer » devant une clé refusée
+        await page.route(/\/api\/spending(\?.*)?$/, (r) => r.fulfill({ json: { account: { connected: true, error: 'refusée', errorCode: 'auth' }, error: 'refusée', cards: [], likely: [] } }));
+        for (const [say, go] of [['#acSay', () => goScreen('account')], ['#pendSay', () => openPending({ money: true })]]) {
+          await page.goto(new URL('/m.html', page.url()).href, { waitUntil: 'load' });
+          await page.evaluate(go);
+          const said = page.locator(say, { hasText: 'Mes Dépenses refuse la clé de Cortex.' });
+          await said.waitFor();
+          assert.deepStrictEqual(await said.locator('button').allInnerTexts(), ['Changer la clé'], `${where} ${say}`);
+          await said.locator('button').click();
+          await page.waitForFunction(() => document.querySelector('#prefsView') && document.querySelector('#accSpend')?.getClientRects().length);
+        }
       } else {
         assert.match(await page.getAttribute('#actPrefs', 'aria-label') || '', /à réparer/);
         await need.locator('.c-b').click();
