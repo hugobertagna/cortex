@@ -282,6 +282,13 @@
   <div class="bar"><button type="button" class="icon" id="monthBack" aria-label="Retour"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6.5 9 12l5.5 5.5"/></svg></button><h2 id="monthTitle" tabindex="-1">Mois et bilan</h2></div>
   <div class="scr" id="monthIn"></div>
 </section>
+<!-- le bilan d'une semaine (public/m/week.js) -->
+<section id="weekBox" class="panel page" hidden role="dialog" aria-modal="true" aria-labelledby="weekTitle">
+  <div class="bar"><button type="button" class="icon" id="weekBack" aria-label="Retour"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6.5 9 12l5.5 5.5"/></svg></button><h2 id="weekTitle" tabindex="-1">Bilan de la semaine</h2></div>
+  <div class="dmnav"><button type="button" id="weekPrev" aria-label="Semaine d'avant">‹</button><b id="weekLabel" aria-live="polite"></b><button type="button" id="weekNext" aria-label="Semaine d'après">›</button></div>
+  <div class="scr" id="weekIn"></div>
+  <div class="weeklow"><button type="button" class="c-b" id="weekCopy">Copier</button><button type="button" class="c-b" id="weekAsk">Demander</button><button type="button" class="c-b main" id="weekSave">Enregistrer</button></div>
+</section>
 <div id="seenBox" class="vset panel seen" hidden role="dialog" aria-modal="true" aria-labelledby="seenTitle">
   <div class="sheet">
     <span class="grab" aria-hidden="true"></span>
@@ -373,6 +380,7 @@
 <script src="/mail-forward.js"></script>
 <script src="/note-view.js"></script>
 <script src="/note-merge.js"></script>
+<script src="/weekly-ask.js"></script>
 <script src="/icons.js"></script>
 <script src="/pile.js"></script>
 <script src="/search-view.js"></script>
@@ -421,6 +429,7 @@
 <script src="/m/reply.js"></script>
 <script src="/m/note-edit.js"></script>
 <script src="/m/note-folders.js"></script>
+<script src="/m/week.js"></script>
 <script src="/m/settings.js"></script>
 <script src="/m/bank.js"></script>
 <script src="/m/siri.js"></script>
