@@ -35,17 +35,27 @@ registerScreen('account', {
 });
 
 // ---------- les onglets ----------
+// rien de relié : « Argent » quitte la barre du bas (⋯ dit quoi brancher, #moneyWire) et « Groupes » attend dans « Plus » ; à l'écran, ils se montrent
+const moneyLinked = window.CortexMoneyLinked.mount({ get: (p) => getJson(p, { headers: { 'X-Cortex': '1' } }), draw: () => { moneyPlace(); if (acShown()) acTabs(); } });
+const acTabOn = (k) => MONEY[k].has() && (k !== 'groups' || ac.tab === k || moneyLinked.linked());
+function moneyPlace() {
+  $('#moneyTab').hidden = state.view !== 'account' && !moneyLinked.linked();
+  $('#moneyWire').hidden = moneyLinked.linked();
+}
+function acTabs() {
+  for (const b of account.querySelectorAll('#acTabs [data-mo]')) b.hidden = !acTabOn(b.dataset.mo);
+  $('#acTabs').hidden = Object.keys(MONEY).filter(acTabOn).length < 2; // seul, il ne dit rien
+}
 function acTab(name, opts = {}) {
   if (!MONEY[name].has()) name = 'account';
   ac.tab = name;
   for (const b of account.querySelectorAll('#acTabs [data-mo]')) {
     const t = MONEY[b.dataset.mo];
-    b.hidden = !t.has();
     b.setAttribute('aria-selected', String(b.dataset.mo === name));
     b.tabIndex = b.dataset.mo === name ? 0 : -1;
     $(t.el).hidden = b.dataset.mo !== name;
   }
-  $('#acTabs').hidden = Object.values(MONEY).filter((t) => t.has()).length < 2; // seul, il ne dit rien
+  acTabs();
   if (name === 'account' && opts.q) { acTools.clear(); ac.show = 'all'; ac.q = $('#acFind').value = opts.q; $('#acFindBox').hidden = $('#acFilters').hidden = false; }
   if (name === 'account') { acDraw(); acMonthLoad(); } else MONEY[name].draw($(MONEY[name].el), opts);
 }
@@ -87,6 +97,7 @@ function acMoreOpen() {
     on && ['plus', 'Ajouter une dépense', '', spendOpen],
     many && ['send', many, '', batchOpen],
     bank && ['search', 'Filtrer', 'À ajouter, un mois, une catégorie', () => { $('#acFindBox').hidden = $('#acFilters').hidden = false; acDraw(); account.scrollTop = 0; }],
+    !acTabOn('groups') && ['link', 'Groupes', 'Un projet payé à plusieurs', () => acTab('groups')],
     subsEntry() && ['undo', 'Récurrentes', 'Abonnements qui reviennent', subsOpen],
     other && ['mail', 'Tricount et mails', 'Achats vus ailleurs que sur ton compte', () => openPending({ money: true, key: other.key })],
     ...(on ? pendLots().rest() : []).map((x) => ['archive', x.n ? `${x.title} (${x.n})` : x.title, x.sub, () => pendLots().open(x.id)]),

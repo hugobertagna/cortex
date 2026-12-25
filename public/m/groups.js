@@ -17,5 +17,6 @@ function mGroups(el, { id = null } = {}) {
   return known && !id ? view.again() : view.open(id);
 }
 function groupsChanged({ type }) {
+  if (['groups', 'spending', 'tricount', 'bank'].includes(type)) moneyLinked.load();
   if (['groups', 'spending', 'tricount', 'bank', 'bank-cards'].includes(type)) for (const [el, v] of groupPhones) if (el.getClientRects().length) v.changed();
 }

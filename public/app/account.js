@@ -19,6 +19,13 @@ const MONEY = {
   spend: { panel: '#moSpend', has: () => typeof openMoney === 'function', draw: (el, o) => openMoney(el, o) }, // eslint-disable-line no-undef -- public/app/money.js, s'il est là
   groups: { panel: '#moGroups', has: () => typeof openGroups === 'function', draw: (el, o) => openGroups(el, o) },
 };
+// « Groupes » attend que quelque chose soit relié ; d'ici là il s'ouvre par « Plus »
+const moneyLinked = window.CortexMoneyLinked.mount({ get: (p) => api(p), draw: () => { moneyChanged(); if (screenState.name === 'spend') moneyTabs(); } });
+const moneyTabOn = (k) => MONEY[k].has() && (k !== 'groups' || moneyState.tab === k || moneyLinked.linked());
+function moneyTabs() {
+  for (const b of $$('#moneyTabs [data-mo]')) b.classList.toggle('hidden', !moneyTabOn(b.dataset.mo));
+  $('#moneyTabs').classList.toggle('hidden', Object.keys(MONEY).filter(moneyTabOn).length < 2); // seul, il ne dit rien
+}
 /** Un onglet de l'écran Argent ; opts : { month } pour « Dépenses », { id } pour « Groupes » */
 function moneyTab(name, opts = {}) {
   if (!MONEY[name]?.has()) name = 'account';
@@ -26,12 +33,11 @@ function moneyTab(name, opts = {}) {
   $('#layout').dataset.money = name;
   for (const b of $$('#moneyTabs [data-mo]')) {
     const on = b.dataset.mo === name;
-    b.classList.toggle('hidden', !MONEY[b.dataset.mo].has());
     b.setAttribute('aria-selected', String(on));
     b.tabIndex = on ? 0 : -1;
     $(MONEY[b.dataset.mo].panel).classList.toggle('hidden', !on);
   }
-  $('#moneyTabs').classList.toggle('hidden', Object.values(MONEY).filter((t) => t.has()).length < 2); // seul, il ne dit rien
+  moneyTabs();
   if (name === 'account' && opts.q) { spendTab('all'); acTools.clear(); moneyState.look = null; moneyState.q = $('#acFind').value = opts.q; } // le lien sous une réponse de l'assistant
   if (name === 'account') { drawSpend(); loadMonth(); } else MONEY[name].draw($(MONEY[name].panel), opts);
 }
@@ -80,6 +86,7 @@ menuButton('#acPlus', () => {
     spendOn() && { icon: 'plus', label: 'Ajouter une dépense', run: openSpendAdd },
     spendOn() && many && { icon: 'send', label: many, run: () => showBatch(true) },
     bank && { icon: 'search', label: 'Filtrer', sub: 'À ajouter, un mois, une catégorie', run: () => acToolsShow() },
+    !moneyTabOn('groups') && { icon: 'link', label: 'Groupes', sub: 'Un projet payé à plusieurs', run: () => moneyTab('groups') },
     { icon: 'undo', label: 'Récurrentes', sub: 'Abonnements et factures qui reviennent', run: () => acToolsShow('again') },
     tabs.includes('else') && { icon: 'mail', label: 'Tricount et mails', sub: 'Achats vus ailleurs, ignorés, en attente', run: () => acToolsShow('else') },
     ...(spendOn() ? spendLots().rest() : []).map((x) => ({ icon: 'archive', label: x.title, sub: x.sub, count: x.n, run: () => spendLots().open(x.id) })),

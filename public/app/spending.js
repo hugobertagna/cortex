@@ -85,7 +85,7 @@ const spendOn = () => Boolean(spendState.data?.account?.connected);
 // « Argent » de la barre : là quand l'écran a quelque chose à montrer ; un point quand Mes Dépenses ne répond pas
 function moneyChanged() {
   const b = $('#actSpend');
-  b.classList.toggle('hidden', !spendOn() && !bankOn() && !spendState.again?.list?.length && screenState.name !== 'spend');
+  b.classList.toggle('hidden', !spendOn() && !bankOn() && !(moneyLinked.sure() && moneyLinked.linked()) && !spendState.again?.list?.length && screenState.name !== 'spend');
   const err = spendOn() && Boolean(spendState.data.error || spendState.data.account.error);
   b.classList.toggle('alert', err);
   if (err) b.setAttribute('aria-description', 'Mes Dépenses a un problème'); else b.removeAttribute('aria-description');

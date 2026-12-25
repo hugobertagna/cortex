@@ -276,7 +276,6 @@ async function readDay() {
     const data = await getJson('/api/dashboard?days=7&from=' + td, { headers: { 'X-Cortex': '1' } });
     if (seq !== dv.seq) return dv.read;
     Object.assign(dv, { data, error: null, at: Date.now() });
-    moneyIs(data.money);
     calOld();
   } catch (e) {
     if (seq !== dv.seq) return dv.read;
