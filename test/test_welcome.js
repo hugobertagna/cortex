@@ -25,6 +25,12 @@ const skip = (why) => {
   let chrome;
   try {
     assert.strictEqual(await fresh(), true, 'un dossier de notes tout neuf');
+    // de l'argent branché, même sans une note : ce n'est plus un début, rien ne passe devant « À valider »
+    const post = (p, body) => fetch(srv.url + p, { method: 'POST', headers: { 'X-Cortex': '1', 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then((r) => r.json());
+    const { id } = await post('/api/groups/new', { name: 'Voyage', people: ['Camille'] });
+    assert.strictEqual(await fresh(), false, 'un groupe');
+    await post('/api/groups/remove', { id });
+    assert.strictEqual(await fresh(), true);
     let pw;
     try { pw = require('./browser'); chrome = await pw.chromium.launch(); } catch (e) { return skip(e.message.split('\n')[0]); }
     const errors = [];

@@ -188,6 +188,7 @@ async function browser() {
   fs.mkdirSync(path.join(vaultDir, 'Projets'), { recursive: true });
   fs.writeFileSync(path.join(vaultDir, 'Projets', 'Alpha.md'), '# Alpha\n\nVoir [[Réunion]].\n');
   fs.writeFileSync(path.join(vaultDir, 'Réunion.md'), '# Réunion\n\nCompte rendu.\n');
+  require(repo + '/lib/ai-claude').status = async () => ({ installed: true, loggedIn: true }); // un compte Claude : sans lui, l'assistant le dit d'abord (test_welcome)
   const srv = await require(repo + '/server').startServer({ vaultDir, port: 0, log: () => {} });
   const errors = [];
   try {
