@@ -121,7 +121,7 @@ function drawFrame() {
   const full = !$('#review').hidden || (s.el === notes && (reading() || nstate.find)); // une note, la recherche, des fiches : tout l'écran
   for (const x of screens.values()) x.el.hidden = x.el !== s.el || over;
   const top = $('#top');
-  top.hidden = over || full;
+  top.hidden = over || full || (s.el === notes && dirs.length > 0); // un dossier a sa propre barre
   top.className = state.view === 'day' ? 'c-seyes c-on-ink' : '';
   if (typeof s.title === 'function') $('#title').innerHTML = s.title(); else $('#title').textContent = s.title;
   $('#sub').hidden = state.view !== 'day';

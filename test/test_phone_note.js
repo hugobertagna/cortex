@@ -2,7 +2,7 @@
 // La note changée ailleurs pendant qu'on tape, le réseau coupé, le double toucher, l'assistant refusé, et ce qui ne se
 // modifie jamais d'ici. Vrai serveur, notes inventées, puis Chromium en iPhone 13 (sauté sans Playwright, échec avec
 // CORTEX_TEST_BROWSER=1). CORTEX_SHOTS : un dossier pour les captures.
-/* global document, window, innerWidth, innerHeight -- dans page.evaluate, côté page */
+/* global document, window, innerWidth, innerHeight, nstate -- dans page.evaluate, côté page */
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -168,7 +168,7 @@ const until = async (fn, what) => { for (let i = 0; i < 400; i++) { if (await fn
       assert.ok(await m.isVisible('#nedit'));
       for (const id of ['Moi', '@Cours/Cours', 'Synthèse']) {
         await m.evaluate((x) => window.openNoteView(x), id);
-        await m.waitForFunction((x) => window.eval('nstate').open?.id === x, id);
+        await m.waitForFunction((x) => nstate.open?.id === x, id);
         assert.strictEqual(await m.isVisible('#nedit'), false, id);
       }
       await m.context().close();
