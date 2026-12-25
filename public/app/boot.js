@@ -6,7 +6,8 @@ async function openDaily() { const { id } = await api('/api/daily', { method: 'P
 $('#btnSwitcher').addEventListener('click', () => openSwitcher());
 $('#btnNew').addEventListener('click', () => openNewModal());
 $('#btnDaily').addEventListener('click', openDaily);
-$('#btnGraph').addEventListener('click', () => ($('#graphView').classList.contains('hidden') ? useExtra('map', openGraph) : $('#gClose').click())); // le menu de l'application
+const showMap = (go) => ($('#graphView').classList.contains('hidden') ? go() : $('#gClose').click());
+$('#btnGraph').addEventListener('click', () => showMap(() => useExtra('map', openGraph))); // le menu de l'application
 $('#emptyView').addEventListener('click', (e) => {
   const a = e.target.closest('[data-action]')?.dataset.action;
   if (a === 'weekly') openWeekly();
@@ -32,7 +33,7 @@ document.addEventListener('keydown', (e) => {
   }
   const k = e.key.toLowerCase();
   const map = {
-    s: () => { save(); flushDocSave(); }, p: () => findInAccount() || openSwitcher(), o: () => openSwitcher(), n: () => goScreen('add', { kind: 'note' }), g: () => extraKey('map', () => $('#btnGraph').click()), j: openDaily,
+    s: () => { save(); flushDocSave(); }, p: () => findInAccount() || openSwitcher(), o: () => openSwitcher(), n: () => goScreen('add', { kind: 'note' }), g: () => extraKey('map', () => showMap(openGraph)), j: openDaily,
     e: () => setMode(state.mode === 'edit' ? 'split' : state.mode === 'split' ? 'read' : 'edit'),
     l: () => togglePanel('links'),
     ',': () => openPrefs(),
