@@ -406,6 +406,15 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     hold: (chat, text) => { const h = actions.hold(chat, text); if (h) broadcast({ type: 'actions', chatId: chat, actions: actions.list(chat), ...direct.view(chat) }); return h; } });
   const readMoney = moneyAnswer.read.bind(moneyAnswer);
   moneyAnswer.read = async (chat, a) => (siri.shutsMoney(chat) ? { off: true, say: MONEY_SHUT } : readMoney(chat, a));
+  // a free sentence about an expense, put by the assistant in a form Cortex reads: checked, said again, done at his yes only
+  const proposals = new (require('./lib/spend-proposal').SpendProposal)({ say: spendSay, turn: (chat) => direct.turnOf(chat), ask: (chat, text, still) => direct.asksLast(chat, text, still) });
+  const proposeSpend = vault.assistantSpend = async (chat, a) => {
+    if (interviews.has(chat)) throw new Error("Pas de dépense pendant l'entretien.");
+    if (siri.shutsMoney(chat)) return { off: true, say: MONEY_SHUT };
+    if (!await moneyAnswer.look()) return { off: true, say: 'L\'assistant ne peut pas lire ton argent : dis la dépense avec son nom et son montant, Cortex la changera lui-même.' };
+    moneyAnswer.cites(chat);
+    return proposals.propose(chat, a);
+  };
   // tasks added by the assistant: a brake, so that a runaway (or tricked) one cannot flood the list
   const tasksAdded = [];
   const tasksBrake = (now = Date.now(), max = 40) => {
@@ -825,7 +834,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     get PORT() { return PORT; },
     VAULT_DIR, REMOTE_ON, vault, previews, clients, broadcast, semantic, giveWay, profile,
     profileChanged, sorter, autoSort, accounts, mailActions, deducer, deduceChanged, runDeduce, learner, learnChanged, interviews, chats, remShown, sensor,
-    checkProfile: () => checkProfile(profile, (o) => aiClaude.complete(o)), expenses, spending, spendUndo, money, spendBatch, spendLots, mesDepenses, tricount, tricountCards, tricountWrite, tricountAuto, autoTick, bank, bankBox, bankDoor, groups, subscriptions, moneyAnswer,
+    checkProfile: () => checkProfile(profile, (o) => aiClaude.complete(o)), expenses, spending, spendUndo, money, spendBatch, spendLots, mesDepenses, tricount, tricountCards, tricountWrite, tricountAuto, autoTick, proposeSpend, bank, bankBox, bankDoor, groups, subscriptions, moneyAnswer,
     chatGen, chatRuns, actions, direct, spendSay, assents, bookings, eventBusy, eventUndo, phoneNotes, once, actionsLog, remoteAuth, masterKey, onedrive, odMount, backup, push, relay, siri, invite, odFile, odRead, listMounts, addMount, freshAgenda,
     removeMount, machineName, send, readBody, serveVaultFile, allowedFile, resolveFile, localDate,
     today, fillTemplate, dailyBody, noteSummary, ooStatus, cloudOnly, fileCloudOnly, CLOUD_FILE, ASSET_EXT, ocrQueue, selfUpdate,
