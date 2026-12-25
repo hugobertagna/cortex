@@ -108,6 +108,7 @@ async function renderFavorite() {
     const name = (c) => (c.label === c.of ? c.label : `${c.label} (${c.of})`);
     box.classList.toggle('warn', !writable.length || (writable.length > 1 && !chosen));
     if (!writable.length) { box.textContent = 'Aucun agenda où écrire : branche iCloud, Google ou Outlook pour que Cortex y ajoute les rendez-vous trouvés dans tes mails.'; return; }
+    if (writable[0].type === 'local') { box.textContent = 'Tes rendez-vous sont gardés dans Cortex. Branche iCloud, Google ou Outlook pour les avoir aussi sur ton téléphone : les suivants y iront.'; return; }
     if (writable.length === 1) { box.innerHTML = `Les rendez-vous trouvés dans tes mails vont dans « <b>${esc(name(writable[0]))}</b> ».`; return; }
     const same = (c, f) => f && c.account === f.account && (f.id ? c.id === f.id : c.calendar === f.calendar);
     box.innerHTML = `<label>${chosen ? '' : '⚠ À choisir : '}Les rendez-vous trouvés dans tes mails vont dans
