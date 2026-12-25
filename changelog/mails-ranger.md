@@ -1,0 +1,1 @@
+- **Le moteur pour ranger les mails d'un expéditeur à part.** Dans Gmail et Outlook, une règle met les mails de GitHub, par exemple, dans un dossier de ta boîte, les prochains aussi ; un code de connexion, la réponse d'une personne et un mail dont une carte attend restent dans la boîte de réception. Les écrans arrivent juste après.

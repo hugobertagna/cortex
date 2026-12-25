@@ -38,6 +38,8 @@ const ymd = (ago) => { const d = new Date(Date.now() - ago * 864e5); return `${d
   const { file } = srv.spendLots;
   let browser = null;
   try {
+    // un matin férié ou chargé, le rappel du matin est un message lui aussi : éteint, il ne reste que ceux d'une panne
+    assert.strictEqual((await fetch(srv.url + '/api/reminders/settings', { method: 'POST', headers: { 'X-Cortex': '1', 'Content-Type': 'application/json' }, body: '{"on":false}' })).status, 200);
     // ---------- jamais su : aucun nombre pour l'argent, et pourquoi ----------
     app.db.down = true;
     let p = await again();
