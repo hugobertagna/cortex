@@ -307,6 +307,7 @@ async function openNoteView(id, { push = true, quiet = false, absent = false } =
   const seq = ++nstate.read;
   $('#nfind').hidden = $('#nsearch').hidden = true;
   $('#nread').hidden = false;
+  if (!quiet || absent) $('#nedit').hidden = true;
   if (!quiet || absent) { $('#nrev').hidden = true; $('#nrevNote').hidden = true; nrev.st = null; } // « Réviser » comes back with this note's state
   if (!quiet) {
     $('#ntitle').textContent = String(id).split('/').pop();
@@ -321,6 +322,7 @@ async function openNoteView(id, { push = true, quiet = false, absent = false } =
   try { n = await getJson('/api/note?text=1&id=' + encodeURIComponent(id)); } catch (e) {
     if (seq !== nstate.read || e.name === 'AbortError') return;
     nstate.open = null;
+    $('#nedit').hidden = true;
     $('#nrev').hidden = true; $('#nrevNote').hidden = true; nrev.st = null;
     nbody.innerHTML = e.status === 404 ? (id === nstate.today ? NO_JOURNAL : missing(id)) : info('Cette note ne se charge pas', said(e).message, ' <button type="button" data-nreload>Réessayer</button>');
     return;
@@ -332,6 +334,7 @@ async function openNoteView(id, { push = true, quiet = false, absent = false } =
   if (nbody.dataset.id !== n.id) { nbody.dataset.id = n.id; drawFrame(); }
   $('#ntitle').textContent = n.title || n.id.split('/').pop();
   $('#nwhere').textContent = [kindLabel(n.kind || 'md', n.id), folderOf(n.id) || 'dossier de notes', n.mtime && n.kind !== 'event' ? 'modifiée ' + dayTime(n.mtime) : ''].filter(Boolean).join(' · ');
+  $('#nedit').hidden = !n.writable; // écrire : note-edit.js
   nstate.queries = [];
   nbody.innerHTML = bodyHtml(n);
   phoneReview(n, seq);
