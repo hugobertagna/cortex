@@ -35,6 +35,7 @@
   <link rel="stylesheet" href="/mail-view.css">
   <link rel="stylesheet" href="/note-view.css">
   <link rel="stylesheet" href="/added.css">
+  <link rel="stylesheet" href="/css/welcome.css">
 </head>
 <body>
   <div class="layout" id="layout" data-screen="today" data-main="empty">
@@ -459,6 +460,8 @@
 
           <!-- une bande au plus (home.css) : une panne, puis un dossier à lire, puis le bilan -->
           <div id="dashBands" class="dash-bands">
+            <!-- la toute première ouverture (public/welcome.js) -->
+            <section id="welcome" class="welcome" aria-label="Pour commencer" hidden></section>
             <!-- un compte qui ne se met plus à jour : ce qui se passe et le bouton pour réparer (public/errors.js troubles) -->
             <div id="dashHealth" hidden></div>
             <!-- les dossiers branchés dont Cortex peut apprendre (lib/learn-docs.js) : une ligne, le bloc entier dans #dashLearnModal -->
@@ -1041,6 +1044,7 @@
   <script src="/note-view.js"></script>
   <script src="/journal-cal.js"></script>
   <script src="/dash-time.js"></script>
+  <script src="/welcome.js"></script>
   <script src="/agenda-days.js"></script>
   <script src="/big-calendar.js"></script>
   <script src="/pile.js"></script>

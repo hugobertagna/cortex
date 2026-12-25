@@ -149,8 +149,13 @@ async function setPush(on) {
   await post('/api/push/subscribe', { subscription: s.toJSON(), label: /iPhone|iPad/.test(navigator.userAgent) ? 'iPhone' : /Android/.test(navigator.userAgent) ? 'Android' : 'navigateur' });
   await post('/api/push/test', {}).catch(() => {});
 }
+// brancher un compte : la page complète, sur ses comptes
+function openFull() {
+  try { sessionStorage.setItem('cortexFull', '1'); } catch { /* navigation privée */ }
+  location.href = '/#comptes';
+}
 $('#seenBody').addEventListener('click', async (e) => {
-  if (e.target.closest('[data-accounts]')) { try { sessionStorage.setItem('cortexFull', '1'); } catch { /* */ } location.href = '/#comptes'; return; }
+  if (e.target.closest('[data-accounts]')) { openFull(); return; }
   const b = e.target.closest('button[data-mail], button[data-keep]');
   if (!b) return;
   b.disabled = true;
@@ -206,8 +211,7 @@ healthBox.addEventListener('click', async (e) => {
     try { await post('/api/accounts/sync', { id: b.dataset.id.replace(/^account:/, '') }); await healthShow(); } catch (err) { toast(err.message); b.disabled = false; }
     return;
   }
-  try { sessionStorage.setItem('cortexFull', '1'); } catch { /* */ }
-  location.href = '/#comptes';
+  openFull();
 });
 // l'adresse d'une notification : #sante, #jour ou #argent (server.js). La page déjà ouverte la reçoit sans se recharger (hashchange)
 function goHash() {

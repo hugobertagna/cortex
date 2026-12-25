@@ -149,6 +149,10 @@ function drawDay({ tick = false } = {}) {
 
   let html = dayErrorHtml() + troubleHtml();
   if (html) html = `<div class="dsay">${html}</div>`;
+  if (window.CortexWelcome.shown(d)) { // la toute première ouverture
+    paintDay(html + `<section id="welcome" class="welcome" aria-label="Pour commencer">${window.CortexWelcome.html(DAY_WAYS)}</section>`);
+    return;
+  }
   html += '<div class="c-page">';
   const over = late.filter((t) => !t.done);
   if (late.length) {
@@ -171,6 +175,12 @@ function drawDay({ tick = false } = {}) {
   if (dv.money?.account?.connected) html += '<div class="dmoney"><button type="button" class="dmbtn" data-spend-add aria-haspopup="dialog">Ajouter une dépense</button></div>';
   paintDay(html);
   calDraw(); // le calendrier ouvert par-dessus (calendar.js)
+}
+const DAY_WAYS = [['add', 'Noter une chose à faire', 'Écris-la comme tu parles, Cortex la range au bon jour.'], ['accounts', 'Brancher mes mails et mon agenda', 'Google, iCloud ou Outlook. Tu choisis ce qu\'il voit.'], ['notes', 'Écrire une note rapide', 'Une idée, gardée dans le journal du jour.']];
+function welcomeGo(way) {
+  window.CortexWelcome.close();
+  drawDay();
+  if (way === 'add') addOpen(); else if (way === 'accounts') openFull(); else if (way === 'notes') goScreen('notes');
 }
 // « 2 en retard, tuteur dans 40 min » : ce qui attend, puis ce qui vient
 function subHtml(d, late, due, events, now) {
@@ -337,6 +347,8 @@ async function tickTask(t, on) {
 day.addEventListener('change', (e) => { const t = e.target.matches('.trow .c-ck') && dv.rows[e.target.closest('.trow').dataset.i]; if (t) tickTask(t, e.target.checked); });
 day.addEventListener('click', async (e) => {
   const on = (sel) => e.target.closest(sel);
+  const way = on('[data-w]');
+  if (way) { welcomeGo(way.dataset.w); return; }
   const text = on('.ttext');
   if (text) { openSheet('task', dv.rows[text.closest('.trow').dataset.i]); return; }
   const ev = on('[data-ev]');

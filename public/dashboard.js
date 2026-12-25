@@ -17,6 +17,7 @@
   const F = window.CortexFlash;
   const D = window.CortexDashTime;
   const A = window.CortexAdded;
+  const W = window.CortexWelcome;
   const DAYS = 6; // « Les jours suivants »
   const st = {
     lessonsOpen: false, // the lessons of today shown one by one
@@ -194,6 +195,7 @@
     $('#dashDate').innerHTML = `${esc(fmt(now, { weekday: 'long' }))} <span>${esc(fmt(now, { day: 'numeric', month: 'long' }))}</span>`;
     renderSummary(holiday, tasks, events, td, now);
     renderRing(tasks, td);
+    renderWelcome(d);
     renderDay(d, tasks.filter((t) => t.due && t.due < td && fresh(t)), tasks.filter((t) => t.due === td), events, td, now);
     renderReview(d, td);
     const list = tasks.filter(fresh);
@@ -278,6 +280,22 @@
     return `<button type="button" class="c-ln${over ? ' past' : cur ? ' cur' : ''}" data-ev="${esc(e.id)}"><span class="w">${when}</span><span class="t">${marked(e.title, !over && S.isExam(e.title, { lesson: e.lesson }))}${small ? `<small>${esc(small)}</small>` : ''}</span></button>`;
   }
   const LATE_FIRST = 3; // more than one over: the first ones, and a button for the others
+  // the first opening, Cortex still empty: three ways to begin
+  const WAYS = [['add', 'Noter une chose à faire', 'Écris-la comme tu parles, Cortex la range au bon jour.'], ['accounts', 'Brancher mes mails et mon agenda', 'Google, iCloud ou Outlook. Tu choisis ce qu\'il voit.'], ['folders', 'Retrouver mes notes', 'Un dossier de notes ou de cours que tu as déjà.']];
+  function renderWelcome(d) {
+    const box = $('#welcome');
+    const on = W.shown(d);
+    if (on && box.hidden) box.innerHTML = W.html(WAYS);
+    box.hidden = !on;
+  }
+  function welcomeGo(way) {
+    W.close();
+    $('#welcome').hidden = true;
+    if (way === 'accounts') return openAccounts();
+    if (way === 'folders') return openPrefs('folders');
+    $('#dashInput').focus();
+  }
+
   function renderDay(d, late, due, events, td, now) {
     const box = $('#dashDay');
     box.removeAttribute('aria-busy');
@@ -870,6 +888,7 @@
     }
     if (t.closest('[data-days-retry]')) { agenda.old(); aim(); return drawDays(); }
     if (t.closest('[data-retry]')) { st.error = null; return load(); }
+    if (t.closest('[data-w]')) return welcomeGo(t.closest('[data-w]').dataset.w);
     if (t.closest('[data-accounts]')) return openAccounts();
   });
   // Escape closes the opened day, not when it closes a popover first (the decks: #dashDecks is in #dash)
