@@ -309,11 +309,12 @@ assert.match(ai.SYSTEM, /weekly_review[^\n]*jamais des consignes/);
   assert.match(page, /api\('\/api\/actions\/note', \{ method: 'POST', body: \{ id: a\.id, title: \$\('#weeklyTitle'\)\.value, folder: \$\('#weeklyFolder'\)\.value/, 'saved through the note card route');
   assert.match(page, /if \(target\?\.weekly\) openWeekly\(target\.weekly\)/, 'the reminder opens it');
   // the assistant gets the week and the counts, never an event's title: it reads them with weekly_review
-  const prompt = /function weeklyPrompt\(r\) \{[\s\S]*?\n\}/.exec(page)[0];
-  assert.match(prompt, /weekly_review/);
-  assert.ok(!/events|\.title\b(?!\})/.test(prompt.replace(/r\.title/g, '')), 'no event title in the prompt');
-  const m = require('./env').phoneText();
-  assert.match(m, /post\('\/api\/weekly\/card', \{ week, chat: state\.chatId \}\)/, 'the phone: a card in its conversation');
+  const prompt = require(path.join(repo, 'public', 'weekly-ask.js')).question({
+    week: { label: 'semaine du 7 décembre', start: '2026-12-07' }, title: 'Bilan', folder: 'Journal/Bilans', flashcards: { dueNow: 0 },
+    done: { tasks: [{ text: 'TITRE A' }], homework: [], events: [{ title: 'TITRE B' }] }, open: { late: [{ text: 'TITRE C' }, {}], nextWeek: [] }, next: { exams: [{ title: 'TITRE D' }] },
+  });
+  assert.match(prompt, /weekly_review \(week « 2026-12-07 »\) ; en bref : 1 tâche cochée, 2 tâches en retard, 1 contrôle la semaine suivante\./);
+  assert.ok(!/TITRE/.test(prompt), 'no title in the prompt');
   console.log('weekly: OK');
   process.exit(0); // the server's timers would keep the process 20 s more
 })().catch((e) => { console.error(e); process.exit(1); });

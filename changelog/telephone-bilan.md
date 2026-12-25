@@ -1,0 +1,1 @@
+- **Tes bilans de semaine, sur le téléphone.** Le bilan a sa page : remonte aux semaines d'avant, copie-le, enregistre-le dans tes notes ou demande l'avis de l'assistant.
