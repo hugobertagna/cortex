@@ -31,7 +31,7 @@ const w = (p, t) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.wri
   const saved = () => { try { return fs.readdirSync(path.join(dir, 'Journal', 'Bilans')); } catch { return []; } };
   const errors = [];
   const wrong = [];
-  for (const [colorScheme, width, height] of [['light', 390, 844], ['dark', 390, 844], ['light', 320, 568]]) {
+  for (const [colorScheme, width, height] of [['light', 390, 844], ['dark', 390, 844], ['light', 320, 568], ['dark', 260, 563]]) { // 260 : « aA » de Safari à 150 %
     fs.rmSync(path.join(dir, 'Journal'), { recursive: true, force: true });
     for (const id of [...srv.vault.notes.keys()]) if (id.startsWith('Journal/')) srv.vault.notes.delete(id);
     const ctx = await chrome.newContext({ ...pw.devices['iPhone 13'], viewport: { width, height }, deviceScaleFactor: 1, reducedMotion: 'reduce', colorScheme });
@@ -57,7 +57,7 @@ const w = (p, t) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.wri
     }
     if (process.env.CORTEX_SHOTS) await m.screenshot({ path: path.join(process.env.CORTEX_SHOTS, `bilan-${colorScheme}-${width}.png`) });
     for (const x of await m.evaluate(() => [...document.querySelectorAll('#weekBox button')].map((b) => [b.id, b.getBoundingClientRect()]).filter(([, r]) => r.width < 43.5 || r.height < 43.5 || r.right > innerWidth).map(([n]) => n)
-      .concat(document.documentElement.scrollWidth > innerWidth ? ['dépasse'] : []))) wrong.push(`${colorScheme} ${width} : ${x}`);
+      .concat([document.documentElement, ...document.querySelectorAll('#weekBox, #weekBox *')].some((x) => x.scrollWidth > x.clientWidth) ? ['dépasse'] : []))) wrong.push(`${colorScheme} ${width} : ${x}`);
     await m.click('#weekCopy');
     assert.match(await m.evaluate(() => window.copied), /^# Bilan[\s\S]*Rendre les clés/);
     // « Demander » : la question, sans aucun titre du bilan ; l'assistant n'est pas branché ici, rien ne part
