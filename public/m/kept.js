@@ -3,7 +3,7 @@
 // rend le tout (restoreTyped). Règles : gardé sur ce téléphone seulement, de la fin de la session à la connexion suivante,
 // 6 h au plus (public/login.js l'efface aussi) ; jamais un mot de passe, une clé ni un jeton ; jamais renvoyé tout seul :
 // un envoi repart au toucher, avec son numéro d'avant, que le serveur ne prend pas deux fois. Une photo n'est pas gardée :
-// c'est dit. Les réponses aux mails ont leur propre garde (cortexReplies, reply.js).
+// c'est dit. Les réponses aux mails et les notes ont leur propre garde (cortexReplies, reply.js ; cortexNotes, note-edit.js).
 'use strict';
 const TYPED = 'cortexTyped'; // et public/login.js
 const TYPED_MS = 6 * 3600e3;
@@ -50,12 +50,14 @@ window.addEventListener('pageshow', (e) => { if (e.persisted && state.leaving) l
 function forgetTyped() {
   forgetKey(TYPED);
   forgetKey(REPLIES);
+  forgetKey(NOTES_KEPT); // note-edit.js
+  drawKept();
   live.clear();
   dropUnsent();
 }
 // la question que Cortex n'a pas reçue (chat.js) : plus gardée ici
 function dropUnsent() { if (state.unsent || lastChat()?.unsent) { state.unsent = null; remember(); } }
-const typedLeft = () => { const v = typedNow(); return Boolean(keptReplies().length || Object.keys(v.drafts).length || Object.keys(v.parts).length); };
+const typedLeft = () => { const v = typedNow(); return Boolean(keptReplies().length || Object.keys(keptNotes()).length || Object.keys(v.drafts).length || Object.keys(v.parts).length); };
 
 // rendu une fois, puis effacé ; trop vieux : effacé seulement
 function takeTyped() {
