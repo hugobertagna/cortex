@@ -255,6 +255,7 @@ async function onScreen() {
           await page.goto(new URL('/m.html', page.url()).href, { waitUntil: 'load' });
           await page.evaluate(go);
           const said = page.locator(say, { hasText: 'Mes Dépenses refuse la clé de Cortex.' });
+          await said.waitFor();
           assert.deepStrictEqual(await said.locator('button').allInnerTexts(), ['Changer la clé'], `${where} ${say}`);
           await said.locator('button').click();
           await page.waitForFunction(() => document.querySelector('#prefsView') && document.querySelector('#accSpend')?.getClientRects().length);

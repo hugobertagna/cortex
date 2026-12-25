@@ -846,7 +846,7 @@ const forZoe = (o) => (o.ref === 'gift' ? { id: 't:x', kind: 'tricount', sure: t
       const bad = [];
       const card = document.querySelector('#acHead .ac-ink').getBoundingClientRect();
       for (const b of document.querySelectorAll('#acHead .ac-ink button')) if (b.getBoundingClientRect().right > card.right) bad.push('sort de la carte : ' + b.innerText);
-      for (const s of document.querySelectorAll('#acList .has-act .ac-t small')) if (s.offsetHeight > 45) bad.push(`${s.offsetHeight} px de haut : ${s.innerText}`);
+      for (const t of document.querySelectorAll('#acList .has-act .ac-t')) if (t.offsetWidth < 80) bad.push(`${t.offsetWidth} px de large : ${t.innerText}`);
       return bad;
     }), []);
     await m.click('#acTabSpend');

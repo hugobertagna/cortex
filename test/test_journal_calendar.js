@@ -252,6 +252,7 @@ const skip = (why) => {
     await page.evaluate(() => { openDaily(); });
     await page.waitForFunction(() => /encore en ligne/.test(document.querySelector('#toast:not(.hidden)')?.textContent || ''));
     await page.unroute('**/api/daily');
+    assert.match(errors.splice(0).join(), /^console : Failed to load resource[^,]*409[^,]*$/, 'le refus voulu, rien d\'autre');
     // Ctrl+click: beside, when the note exists; a day without one opens nothing and asks nothing
     await page.click('#calGrid [data-day="2026-12-01"]', { modifiers: ['Control'] });
     await page.waitForFunction(() => sideState.id === 'Journal/2026-12-01');
