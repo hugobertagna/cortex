@@ -147,6 +147,7 @@ function fakes() {
     m.setDefaultTimeout(15000); // la CI, quatre pages à la fois
     m.on('pageerror', (e) => errors.push(e.message));
     await m.addInitScript(fakes);
+    await m.addInitScript(() => { try { localStorage.setItem('cortex.welcome', '1'); } catch { /* */ } }); // le tout début passé : il a son essai (test_welcome)
     if (safe) await (await ctx.newCDPSession(m)).send('Emulation.setSafeAreaInsetsOverride', { insets: safe });
     await m.goto(`http://localhost:${srv.port}${url}`, { waitUntil: 'load' });
     if (text) await m.addStyleTag({ content: `html { -webkit-text-size-adjust: ${text}%; }` });

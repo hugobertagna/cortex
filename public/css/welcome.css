@@ -6,5 +6,5 @@
 .w-ways button { display: grid; align-content: start; gap: 4px; min-height: 64px; padding: 12px 14px; border: 0; border-radius: var(--r-ctl); background: var(--sel); color: var(--fg); font: inherit; text-align: left; cursor: pointer; }
 .w-ways button:hover b { color: var(--accent); }
 .w-ways span { color: var(--fg2); font-size: 13.5px; }
-.welcome > .c-b { min-height: 40px; }
+.welcome > .c-b { min-height: 44px; }
 #day .welcome { border: 0; border-radius: 0; } /* au téléphone : bord à bord, comme la journée */

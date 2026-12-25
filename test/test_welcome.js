@@ -16,7 +16,7 @@ const skip = (why) => {
 };
 (async () => {
   let engine = null;
-  require(repo + '/lib/ai-claude').status = async () => ({ installed: true, loggedIn: engine === 'account' });
+  require(repo + '/lib/ai-claude').status = async () => ({ installed: true, loggedIn: engine === 'account', never: engine !== 'account' });
   delete process.env.ANTHROPIC_API_KEY; delete process.env.ANTHROPIC_AUTH_TOKEN;
   const root = fs.mkdtempSync(path.join(scratch, 'ouverture-'));
   prepareFolder(root, { root: repo, full: true });
@@ -65,6 +65,7 @@ const skip = (why) => {
       await page.waitForSelector('#welcome');
       assert.deepStrictEqual(await ways(page), ['add', 'accounts', 'notes', 'skip']);
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'rien ne dépasse');
+      assert.ok(await page.$$eval('#welcome button', (b) => b.every((x) => x.getBoundingClientRect().height >= 44)), 'des cibles du doigt');
       await shot(page, 'ouverture-tel-' + theme);
       await page.click('#welcome [data-w="skip"]');
       await page.waitForSelector('.dayvoid');
