@@ -1,0 +1,1 @@
+- **Un rendez-vous s'ajoute sans agenda branché.** « Coiffeur vendredi 15h30 » marche dès la première minute : Cortex le garde chez lui, avec les rappels, « Annuler » et la semaine. Un agenda iCloud, Google ou Outlook branché plus tard prend la suite ; ce qui était déjà là reste visible et modifiable.

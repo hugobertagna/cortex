@@ -80,11 +80,12 @@ function relay() {
     srv.bankBox._forget();
   };
   const errors = [];
-  async function open(phone) {
+  async function open(phone, before = () => {}) {
     const ctx = await browser.newContext(phone ? { ...pw.devices['iPhone 13'] } : { viewport: { width: 1440, height: 900 } });
     const page = await ctx.newPage();
     page.setDefaultTimeout(15000);
     page.on('pageerror', (e) => errors.push(e.message));
+    await before(page);
     await page.goto(gate.url + (phone ? '/m.html' : '/'), { waitUntil: 'load' });
     return page;
   }
@@ -110,6 +111,21 @@ function relay() {
       await up();
       const who = phone ? 'tel' : 'pc';
       await reset(who);
+
+      // ---------- changé pendant que la page s'ouvre : elle a déjà lu, son flux n'est pas encore branché ----------
+      let plug;
+      const late = new Promise((r) => { plug = r; });
+      const early = await open(phone, (p) => p.route('**/api/events', async (r) => { await late; await r.continue(); }));
+      const list = phone ? '#day' : '#tree';
+      await early.waitForFunction(([s, t]) => document.querySelector(s).textContent.includes(t), [list, phone ? 'Rien de prévu' : 'Idées']);
+      const told = phone ? 'Rendre le livre' : 'Venue tôt';
+      fs.writeFileSync(path.join(vaultDir, `${phone ? 'Tâches' : told}.md`), phone ? `- [ ] ${told} 📅 ${today}\n` : `# ${told}\n`);
+      for (let i = 0; i < 200 && !srv.vault.notes.has(phone ? 'Tâches' : told); i++) await wait(50);
+      assert.ok(!(await early.textContent(list)).includes(told), 'annoncé avant que la page écoute');
+      plug();
+      await early.waitForFunction(([s, t]) => document.querySelector(s).textContent.includes(t), [list, told]);
+      await early.context().close();
+
       const page = await open(phone);
       await V.go(page);
       await V.total(page, '100');
