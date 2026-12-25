@@ -8,7 +8,7 @@
   const { icon } = typeof module === 'object' && module.exports ? require('./icons') : root.CortexIcons;
   const SendSeen = typeof module === 'object' && module.exports ? require('./send-seen') : root.CortexSendSeen;
   const Desk = typeof module === 'object' && module.exports ? require('./desk-link') : root.CortexDesk;
-  const LIMITS = { send: 5, tick: 1000 }; // secondes pour annuler un mail ; les essais les raccourcissent
+  const LIMITS = { send: 5, tick: 1000, rule: 6000 }; // secondes pour annuler un mail ; rule : ms données à la boîte pour ranger, avant de rendre la main
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const TIDY = { read: 'Marquer comme lus', archive: 'Archiver', trash: 'Mettre à la corbeille' };
   const nameOf = (from) => String(from || '').replace(/<[^>]*>/, '').replace(/"/g, '').trim() || String(from || '');
@@ -32,7 +32,8 @@
   };
   const WEB = { web_booking: ['web', 'globe', 'Réservation'], web_cancel: ['web', 'globe', 'Réservation à annuler'], site_login: ['web', 'lock', 'Connexion'] };
   // chat : les cartes d'une conversation, dans son ordre, un mail qui part tout seul d'abord
-  function items({ actions = [], found = [], writable = [], chosen = null, profile = [], chat = false }) {
+  // rule : un expéditeur à ranger à part (lib/mail-rules.js) ; rule.asked : demandé depuis un mail, donc rien à ignorer
+  function items({ actions = [], found = [], writable = [], chosen = null, profile = [], rule = null, chat = false }) {
     const out = [];
     for (const a of actions) {
       if (!KIND[a.type] && !(chat && WEB[a.type])) continue; // une réservation, un site : dans leur conversation seulement
@@ -40,6 +41,7 @@
       const label = a.type === 'mail_tidy' ? `${TIDY[a.op]} : ${a.items.length} mail${a.items.length > 1 ? 's' : ''}` : a.subject || a.title || a.current?.title || a.what || a.site || kind;
       out.push({ key: 'a:' + a.id, group, icon: ic, label, sub: a.type === 'mail' && a.reply ? 'Réponse' : kind, a });
     }
+    if (rule) out.push({ key: `r:${rule.box}:${rule.domains.join()}`, group: 'mail', icon: 'folder', label: `${rule.who} : ranger à part ?`, sub: `${rule.count} mail${rule.count > 1 ? 's' : ''} en un mois`, r: rule });
     for (const c of found) out.push({ key: 'f:' + c.id, group: 'agenda', icon: c.type === 'task' ? 'check' : 'cal', label: c.title || c.text, sub: c.type === 'task' ? 'Tâche trouvée dans un mail' : 'Rendez-vous trouvé dans un mail', c, writable: c.type === 'event' && !chosen && writable.length > 1 ? writable : [] });
     for (const s of profile) out.push({ key: 'p:' + s.id, group: 'profile', icon: 'user', label: s.fact, sub: s.remove ? 'À retirer de ton profil' : s.replaces ? 'À corriger dans ton profil' : 'À retenir sur toi', s });
     if (chat) return out.sort((x, y) => Boolean(y.a.autoAt) - Boolean(x.a.autoAt));
@@ -63,7 +65,7 @@
   const main = (text, cls = 'main', attrs = '') => `<button type="button" class="c-b ${cls}" data-main ${attrs}>${text}</button>`;
   // en bas : Ignorer à gauche, le geste principal à droite ; tout le reste derrière « Plus » (more)
   const foot = (rest, skip = 'Ignorer', more = '') => `<div data-pile-say></div>${more ? `<div class="pv-more" hidden>${more}</div>` : ''}<div class="pv-acts"><button type="button" class="c-b text" data-skip>${skip}</button><span class="c-grow"></span>${more ? '<button type="button" class="c-b text" data-pv="more" aria-expanded="false">Plus</button>' : ''}${rest}</div>`;
-  const form = (it, inside) => `<form class="pv-card" data-pv-kind="${it.a ? it.a.type : it.c ? 'found' : 'profile'}" autocomplete="off">${inside}</form>`;
+  const form = (it, inside) => `<form class="pv-card" data-pv-kind="${it.a ? it.a.type : it.c ? 'found' : it.r ? 'rule' : 'profile'}" autocomplete="off">${inside}</form>`;
   const unknownBox = (list) => `<label class="c-say pv-known" data-unknown>${icon('warn')}<span class="c-grow"><b>Première fois que tu écris à ${esc(list.join(', '))}.</b> Vérifie l'adresse, puis coche.</span><input type="checkbox" class="c-ck" name="known" aria-label="Adresse vérifiée"></label>`;
 
   function mailCard(a, chat) {
@@ -160,10 +162,22 @@
       ${s.reason ? `<p class="pv-why">${esc(s.reason)}</p>` : ''}<div class="pv-edit" hidden>${field('À retenir', 'fact', s.fact)}</div>
       ${foot(`${EDIT}${main(s.replaces ? 'Remplacer' : 'Ajouter')}`)}`;
   }
+  // les mails d'un expéditeur, et les prochains, dans un dossier de sa boîte ; ce qui n'y ira pas est dit
+  function ruleCard({ r }) {
+    const n = (x) => `${x} mail${x > 1 ? 's' : ''}`;
+    const them = r.domains.length > 1 ? `${r.domains.slice(0, -1).join(', ')} et ${r.domains.at(-1)}` : r.domains[0];
+    const title = r.asked || r.count < 2 ? `Ranger à part les mails de ${r.who} ?` : `${r.who} t'a écrit ${r.count} fois ce mois-ci. ${r.exists ? 'Tout ranger au même endroit ?' : 'Les ranger à part ?'}`;
+    return `${head(title, `${esc(them)}, dans ${esc(r.boxLabel)}`)}
+      ${field(r.exists ? 'Dossier (tu l\'as déjà)' : 'Nom du dossier', 'folder', r.folder, 'maxlength="40"')}
+      <div class="pv-ex"><p>${r.here ? `<b>${n(r.here)} déjà là</b>${r.examples.length ? ', par exemple :' : ''}` : 'Aucun mail à déplacer : seuls les prochains iront dans ce dossier.'}</p>${r.here && r.examples.length ? `<ul>${r.examples.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}</div>
+      <p class="pv-why">Restent dans ta boîte de réception : les codes de connexion, les alertes de sécurité, les réponses à tes mails, ceux dont une carte attend ton accord, et tout mail dont l'expéditeur n'est pas prouvé. Rien n'est supprimé ni marqué comme lu.</p>
+      ${foot(main('Ranger, et les prochains aussi'), r.asked ? 'Fermer' : 'Ignorer')}`;
+  }
   // opts.chat : « La conversation »
   function cardHtml(it, opts = {}) {
     if (it.c) return form(it, foundCard(it));
     if (it.s) return form(it, profileCard(it));
+    if (it.r) return form(it, ruleCard(it));
     const chat = opts.chat ? '<button type="button" class="c-b text" data-pv="chat">La conversation</button>' : '';
     const make = { mail: mailCard, mail_tidy: tidyCard, event: eventCard, event_update: changeCard, event_delete: changeCard, note: noteCard, note_add: addCard, task: taskCard, web_booking: bookingCard, web_cancel: bookingCard, site_login: loginCard }[it.a.type];
     return form(it, make(it.a, chat));
@@ -171,7 +185,7 @@
 
   // ---------- les gestes ----------
   // h : { post(chemin, corps), get(chemin), say(erreur), hint, empty, onShow(it), onDone(it, dit | null), reload(),
-  //   openChat(a), changed(quoi, réponse), resume(texte) : l'assistant reprend }
+  //   openChat(a), changed(quoi, réponse), resume(texte) : l'assistant reprend, close() : la fenêtre d'une carte demandée }
   function pile(box, h) {
     let now = null;
     let keys = new Set(); // ce qui attend encore : un mail dont la carte n'y est plus ne part pas
@@ -241,6 +255,11 @@
           : r.added ? `Ajouté à ton profil (${r.section})` : 'Déjà dans ton profil';
         return done(it, said, r.removed ? 'Retirée' : 'Ajouté');
       }
+      if (it.r) {
+        const { rule } = await tell(() => h.post('/api/mail/rules', { box: it.r.box, domains: it.r.domains, folder: val(el, 'folder') }));
+        b.textContent = 'Rangement…';
+        return done(it, await ruled(rule, it.r), 'Rangés', async () => { await tell(() => h.post('/api/mail/rules/change', { id: rule.id, op: 'undo' })); h.onDone?.(it, null); h.reload?.(); });
+      }
       const a = it.a;
       if (a.type === 'mail') return sendMail(it, el, b);
       if (a.type === 'mail_tidy') {
@@ -269,7 +288,19 @@
       }
       return event(it, b);
     }
+    // combien de mails sont vraiment rangés : c'est la boîte qui le fait ; trop longue, on dit seulement ce qui est demandé
+    async function ruled({ id, folder }, r) {
+      for (const end = Date.now() + LIMITS.rule; Date.now() < end;) {
+        const now = await h.get('/api/mail/rules').then((x) => x.rules.find((y) => y.id === id), () => null);
+        if (now?.error) return `Pas encore rangés dans « ${folder} » : ${now.error}`;
+        if (now?.done) return now.moved ? `${now.moved} mail${now.moved > 1 ? 's' : ''} de ${r.who} rangé${now.moved > 1 ? 's' : ''} dans « ${folder} »` : `Les prochains mails de ${r.who} iront dans « ${folder} »`;
+        await new Promise((ok) => setTimeout(ok, 250));
+      }
+      return `Rangement en cours : les mails de ${r.who} vont dans « ${folder} »`;
+    }
     async function skip(it) {
+      if (it.r?.asked) { h.close(); return false; }
+      if (it.r) { await tell(() => h.post('/api/mail/rules/ignore', { box: it.r.box, domains: it.r.domains })); return done(it, `${it.r.who} : je ne le proposerai plus`, 'Ignoré'); }
       const [path, id] = it.c ? ['/api/mail-actions/dismiss', it.c.id] : it.s ? ['/api/profile/dismiss', it.s.id] : ['/api/actions/dismiss', it.a.id];
       await tell(() => h.post(path, { id }));
       return done(it, it.s?.remove ? 'Gardée dans ton profil' : `« ${it.label} » : ignoré`, it.s?.remove ? 'Gardée' : 'Ignoré');

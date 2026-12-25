@@ -52,3 +52,4 @@
 .icon.go { border-radius: 13px; background: var(--accent); color: var(--on-accent); } .icon:disabled { opacity: .45; } :is(#rMic, #rAskMic).live { background: var(--accent); color: var(--on-accent); animation: pulse 1.2s infinite; }
 .rcount { flex: 1; display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 50px; font-weight: 600; }
 @media (prefers-reduced-motion: reduce) { :is(#rMic, #rAskMic).live { animation: none; } }
+#moreRules { margin-top: 10px; padding: 14px 18px; background: var(--card); border-top: 1px solid var(--st-line); } #moreRules h4 { font-size: 16px; } #moreRules p { font-size: 14px; } #moreRules small { font-size: 14px; } #moreRules .mf-acts .c-b { min-height: 44px; font-size: 15px; } .pend .pv-ex li { font-size: 14.5px; }

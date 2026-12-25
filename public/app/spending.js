@@ -67,13 +67,13 @@ function openSpendAdd() {
 }
 
 // ---------- l'écran Argent ----------
-function spendingBlock(how) { return (spendState.last = spendingRead(how)); } // comme bankBlock : dépassée, elle attend la suivante
+function spendingBlock(how) { const mine = spendingRead(how).then((late) => (late && spendState.last !== mine ? spendState.last : undefined)); return (spendState.last = mine); } // comme bankBlock : dépassée, elle attend la suivante
 async function spendingRead({ fresh = false } = {}) {
   const seq = ++spendState.seq;
   let d = null;
   const query = [fresh ? 'fresh=1' : '', spendState.all ? 'all=1' : ''].filter(Boolean).join('&');
   try { d = await api('/api/spending' + (query ? '?' + query : '')); } catch (e) { d = spendState.data && { ...spendState.data, error: CortexErrors.explain(e, { where: 'page' }).message }; }
-  if (seq !== spendState.seq) return spendState.last;
+  if (seq !== spendState.seq) return true; // dépassée
   spendState.data = d;
   const { url } = d?.account || {};
   $('#moneyOpen').classList.toggle('hidden', !url);

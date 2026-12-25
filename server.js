@@ -474,6 +474,10 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     vault, accounts, log: (e) => actionsLog(e), onChange: () => broadcast({ type: 'mail-rules' }),
     waiting: async () => new Set([...mailActions.list().map((c) => c.mailId), ...deducer.toRead(Date.now() - 864e5), ...await spending.openMails()]),
   });
+  // « range les mails de GitHub à part »: a rule for one sender, by his own words too (lib/rule-say.js)
+  const ruleSay = new (require('./lib/rule-say').RuleSay)({ rules: mailRules, tell: (chatId) => broadcast({ type: 'actions', chatId, actions: actions.list(chatId), ...direct.view(chatId) }) });
+  const viewed = direct.view;
+  direct.view = (chatId) => ruleSay.with(chatId, viewed(chatId));
   const actionsLog = (entry) => {
     try {
       fs.mkdirSync(dataDir(VAULT_DIR), { recursive: true });
@@ -852,7 +856,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     VAULT_DIR, REMOTE_ON, vault, previews, clients, spoke, broadcast, semantic, giveWay, profile,
     profileChanged, sorter, autoSort, autoAdd, accounts, mailActions, deducer, deduceChanged, runDeduce, learner, learnChanged, interviews, chats, remShown, sensor,
     checkProfile: () => checkProfile(profile, (o) => aiClaude.complete(o)), expenses, spending, spendUndo, money, spendBatch, spendLots, mesDepenses, tricount, tricountCards, tricountWrite, tricountAuto, autoTick, proposeSpend, bank, bankBox, bankDoor, groups, subscriptions, moneyAnswer,
-    chatGen, chatRuns, actions, direct, spendSay, assents, bookings, eventBusy, eventUndo, phoneNotes, once, tidyLater, mailRules, actionsLog, remoteAuth, masterKey, onedrive, odMount, backup, push, relay, siri, invite, odFile, odRead, listMounts, addMount, freshAgenda,
+    chatGen, chatRuns, actions, direct, spendSay, ruleSay, assents, bookings, eventBusy, eventUndo, phoneNotes, once, tidyLater, mailRules, actionsLog, remoteAuth, masterKey, onedrive, odMount, backup, push, relay, siri, invite, odFile, odRead, listMounts, addMount, freshAgenda,
     removeMount, machineName, send, readBody, serveVaultFile, allowedFile, resolveFile, localDate,
     today, fillTemplate, dailyBody, noteSummary, ooStatus, cloudOnly, fileCloudOnly, CLOUD_FILE, ASSET_EXT, ocrQueue, selfUpdate,
   };

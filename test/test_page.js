@@ -5,7 +5,7 @@
 // d'essai : rien ne part sur Internet.
 // Playwright n'est pas une dépendance de Cortex : sans lui ou sans navigateur, la suite est sautée, sauf avec
 // CORTEX_TEST_BROWSER=1 (la CI sur Linux), où c'est un échec.
-/* global document, history, searchFor, sw, state, openNote, getComputedStyle, window, spendState, moneyChanged, learnSt:writable, renderLearn, openAccForm, cortexNeeds -- dans page.evaluate, côté page */
+/* global document, history, searchFor, sw, state, openNote, getComputedStyle, window, spendState, spendingBlock, bankBlock, bankState, moneyChanged, learnSt:writable, renderLearn, openAccForm, cortexNeeds -- dans page.evaluate, côté page */
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -136,6 +136,8 @@ const until = async (fn, what, ms = 5000) => {
 
     // the expenses: « Dépenses » of the bar opens their screen; a card opens its mail
     step = 'écran des dépenses';
+    // a reading overtaken with no other after it: over, never waiting for itself; and the next one reads
+    await page.evaluate(async () => { for (const [read, st] of [[spendingBlock, spendState], [bankBlock, bankState]]) { const late = read(); st.seq++; await late; await read(); } });
     await page.evaluate(() => {
       window.spendingBlock = async () => {}; spendState.seq++; // the real (empty) answer, late, would take the place of this card
       const card = { key: 'k1', mails: ['Alpha'], subject: 'Votre commande', merchant: 'Boutique', date: '2026-12-10', desc: 'Commande', amount: 12, category: '', maybe: [] };

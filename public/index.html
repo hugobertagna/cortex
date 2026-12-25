@@ -215,6 +215,7 @@
               </div>
               <div id="accSlot"><form id="accForm" class="acc-form" autocomplete="off"></form></div>
             </div>
+            <section class="prefs-sec" id="prefsMailRules" hidden></section>
             <div id="accFav" class="acc-share acc-fav hidden"></div>
             <div id="accShare" class="acc-share"></div>
             <details class="acc-privacy"><summary>Où sont gardées mes données ?</summary><p>Mails et agendas sont téléchargés sur chaque PC, hors de ton dossier de notes : <code id="accDataDir">%USERPROFILE%\.cortex\data</code>. <span id="accSecrets">Mots de passe et liens privés chiffrés par Windows</span> ; partagés entre tes PC, ils ne sont lisibles qu'avec ton mot de passe Cortex. Dans un agenda, rien ne change sans que tu le demandes. De Google Drive, seule la liste des fichiers est gardée : leur contenu reste chez Google. Claude ne voit que ce que l'assistant lit pour te répondre.</p></details>
@@ -930,6 +931,13 @@
       <div class="acc-body"><div id="spendAddBody"></div></div>
     </div>
   </div>
+  <!-- « Ranger les mails de cet expéditeur » (public/mail-rules-view.js) -->
+  <div id="mailRuleModal" class="modal acc-modal hidden">
+    <div class="acc-box" role="dialog" aria-modal="true" aria-labelledby="mailRuleTitle">
+      <div class="hist-head"><h3 id="mailRuleTitle">Ranger ses mails à part</h3><button class="icon-btn small" data-close title="Fermer (Échap)" aria-label="Fermer">✕</button></div>
+      <div class="acc-body"><div id="mailRuleBody"></div></div>
+    </div>
+  </div>
   <!-- « Ajouter au Tricount » (public/tricount-add.js) -->
   <div id="triAddModal" class="modal acc-modal hidden">
     <div class="acc-box ta-box" role="dialog" aria-modal="true" aria-labelledby="triAddTitle">
@@ -1057,6 +1065,7 @@
   <script src="/send-seen.js"></script>
   <script src="/desk-link.js"></script>
   <script src="/pending-view.js"></script>
+  <script src="/mail-rules-view.js"></script>
   <script src="/direct.js"></script>
   <script src="/auto-sort.js"></script>
   <script src="/auto-add.js"></script>

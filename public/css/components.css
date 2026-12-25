@@ -141,3 +141,10 @@ button.c-ln:hover, .c-ln.hov:hover { background: var(--hover); }
 .sort-run { font-size: 13.5px; } .sort-run summary { cursor: pointer; min-height: 30px; line-height: 30px; font-weight: 600; } .sort-run h4 { margin: 8px 0 2px; font-size: 12.5px; font-weight: 600; color: var(--fg2); } .sort-run p { margin: 8px 0; color: var(--fg2); }
 .sort-run ul { list-style: none; margin: 0; padding: 0; } .sort-run li { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; padding: 4px 0; border-top: 1px solid var(--st-line); } .sort-run li span { min-width: 0; padding: 4px 0; overflow-wrap: anywhere; }
 .sort-run li b { font-weight: 500; } .sort-run li small { display: block; color: var(--muted); font-size: 12.5px; } .sort-run .c-b { flex: none; min-height: 30px; padding: 0 10px; }
+
+/* « Mails rangés à part » (public/mail-rules-view.js) : les règles dans Réglages, et les exemples de sa carte */
+.mf:empty { display: none; } .mf h4 { margin: 0; } .mf > p { margin: 0; color: var(--fg2); font-size: 13px; line-height: 1.5; }
+.mf-list { list-style: none; margin: 0; padding: 0; } .mf-row { display: flex; gap: 14px; padding: 12px 0; border-top: 1px solid var(--st-line); } .mf-row:first-child { border-top: 0; } .mf-row > .i { flex: none; width: 20px; height: 20px; color: var(--fg2); }
+.mf-row b { color: var(--fg); font-weight: 600; overflow-wrap: anywhere; } .mf-row small { display: block; color: var(--fg2); font-size: 12.5px; overflow-wrap: anywhere; } .mf-row p { margin: 4px 0 0; color: var(--fg2); font-size: 13px; line-height: 1.45; } .mf-row .late { color: var(--late); }
+.mf-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; } .mf-acts .c-b { white-space: normal; text-align: left; }
+.pv-ex p { color: var(--fg); } .pv-ex ul { margin: 6px 0 0; padding: 0 0 0 14px; list-style: none; border-left: 2px solid var(--line2); } .pv-ex li { padding: 3px 0; color: var(--fg2); font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -9,7 +9,7 @@ const PEND_KINDS = { spend: 'Dépenses', ...window.CortexPending.GROUPS };
 function pendItems() {
   const { mails, tri, bank, cards, found, me } = pend.data;
   const src = { mails: mails?.account?.connected ? mails : null, tri: tri?.account?.connected ? tri : null, bank: bank?.connected && bank.account?.connected ? bank : null };
-  const rest = window.CortexPending.items({ actions: cards?.actions || [], found: found?.pending || [], writable: found?.writable || [], chosen: found?.chosen || null, profile: me?.suggestions || [] });
+  const rest = window.CortexPending.items({ actions: cards?.actions || [], found: found?.pending || [], writable: found?.writable || [], chosen: found?.chosen || null, profile: me?.suggestions || [], rule: cards?.rule });
   return { src, spend: window.CortexSpending.items(src), rest };
 }
 // ce qui ne pose pas de question : dans un lot (public/spend-lots.js), ou trop vieux ; la carte choisie sur sa ligne, ou commencée, se montre quand même
@@ -112,7 +112,7 @@ function pendDraw() {
   pendBar();
 }
 // dépassée par une autre lecture (un événement du serveur), elle attend celle-là : après `await`, les listes sont à jour
-function pendLoad(again) { return (pend.last = pendRead(again)); }
+function pendLoad(again) { const mine = pendRead(again).then((late) => (late && pend.last !== mine ? pend.last : undefined)); return (pend.last = mine); }
 async function pendRead(again) { // again === true : « Réessayer »
   const wide = !pendBox.hidden && !pend.from; // « Mon compte » ne demande que les dépenses
   if (pendBox.hidden && !acShown()) return;
@@ -121,7 +121,7 @@ async function pendRead(again) { // again === true : « Réessayer »
     try { const r = await getJson(url, { headers: { 'X-Cortex': '1' } }); if (seq === pend.seq) { pend.data[k] = r; delete pend.errors[k]; } } catch (e) { if (seq === pend.seq && e.name !== 'AbortError') pend.errors[k] = said(e).message; }
   };
   await Promise.all([pendLots().load(), subsLoad(), read('mails', '/api/spending' + (pend.all ? '?all=1' : '')), read('tri', '/api/tricount' + (pend.all ? '?all=1' : '')), read('bank', '/api/bank-cards?' + (pend.all ? 'all=1&' : '') + (again === true ? 'fresh=1' : '')), ...(wide ? [read('cards', '/api/pending?cards=1'), read('found', '/api/mail-actions'), read('me', '/api/profile')] : [])]);
-  if (seq !== pend.seq) return pend.last;
+  if (seq !== pend.seq) return true; // dépassée
   pend.loading = 0;
   if (wide) profMany().load();
   if (!pend.errors.bank) for (const [k, v] of ac.done) if (v.at < seq) ac.done.delete(k); // redit par le serveur
@@ -180,7 +180,7 @@ function pendClose() { closePanel('pend', pendBox); pend.from = false; if (state
 function pendChanged(ev) {
   if (ev.type === 'spend-batch') { pend.batch?.event(ev); return; }
   acEvent(ev);
-  if (['actions', 'mail-actions', 'profile', 'spending', 'tricount', 'bank', 'bank-cards', 'subscriptions'].includes(ev.type)) { clearTimeout(pend.timer); pend.timer = setTimeout(pendLoad, 500); }
+  if (['actions', 'mail-actions', 'mail-rules', 'profile', 'spending', 'tricount', 'bank', 'bank-cards', 'subscriptions'].includes(ev.type)) { clearTimeout(pend.timer); pend.timer = setTimeout(pendLoad, 500); }
 }
 $('#pendBack').addEventListener('click', () => pendClose());
 // un achat vu dans un mail et pas sur le compte : sous les cartes, et sous « Mon compte »

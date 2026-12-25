@@ -355,6 +355,7 @@ function fakes() {
       await propose({ type: 'note', title: 'Fiche du tour', body: 'Un texte.' }); await propose({ type: 'note', title: 'Seconde fiche', body: 'Un texte.' });
       await m.waitForSelector('#day [data-pend]'); await m.click('#day [data-pend]'); await m.waitForSelector('#pvPile [data-main]'); await snap(m, 'clair-valider-cartes');
       assert.deepStrictEqual(await look(m), []);
+      await m.click('#pendKinds [data-pend-kind="note"]'); await m.waitForFunction(() => document.querySelector('#pvPile [data-pv-kind="note"]') && !document.querySelector('.c-new')); // « Mails » s'ouvre d'abord : un expéditeur à ranger
       await m.click('#pvPile [data-main]'); await until(() => fs.existsSync(path.join(vaultDir, 'Fiche du tour.md')) || fs.existsSync(path.join(vaultDir, 'Seconde fiche.md')), 'la note est écrite'); await backs(m, 'day');
     },
     async 'une note ouverte d\'une réponse, une autre dedans, Retour, Retour'(m) {

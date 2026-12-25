@@ -29,6 +29,7 @@ const count = (n, one, many) => (n ? `${n.toLocaleString('fr-FR')} ${n > 1 ? man
 function moreShow() {
   drawTheme();
   $('#speak').checked = state.speak;
+  window.CortexMailRules.mount($('#moreRules'), autoSortHost);
   autoSortShow($('#moreAuto'), { report: false });
   window.CortexAutoAdd.mount($('#moreAutoAdd'), autoSortHost);
   window.CortexTricountPart.mount($('#moreTriPart'), autoSortHost);
