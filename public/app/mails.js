@@ -117,6 +117,7 @@ function drawMails() {
   $('#mlBox').hidden = ml.boxes.length < 2;
   $('#mlBox span').textContent = b ? b.user || b.label : 'Toutes les boîtes';
   drawMailSay();
+  if (screenState.name === 'mails') drawVoid(); // « … s'ouvre ici », dès qu'il y a une boîte
 }
 // la ligne du mail ouvert, et l'arrêt de tabulation : une seule ligne dans l'ordre du clavier
 function markMail(focused = null) {

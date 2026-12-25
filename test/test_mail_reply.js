@@ -525,6 +525,8 @@ const eml = ({ from, to = 'moi@gmail.com', cc, subject, date, id, text }) => Buf
     await page.click('#actMails');
     await until(async () => /Aucune boîte branchée/.test(await page.textContent('#mlList')), 'vide');
     assert.ok(await shown('#mlList [data-ml="accounts"]'));
+    assert.strictEqual((await page.innerText('#voidView')).trim(), '', 'aucune boîte : une seule phrase, un seul bouton, à gauche');
+    assert.strictEqual(await page.locator('#voidView button:visible').count(), 0);
     await shot('vide');
     await page.unroute('**/api/mails*');
 

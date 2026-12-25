@@ -19,12 +19,15 @@ const pendShown = (it) => pendLots().known() && (!pendMute(it) || it.key === pen
 const pendFirst = (src = pendItems().src) => (src.mails && pendLots().known() ? [...pendLots().asks(), ...window.CortexTricountPart.questions(partHost)] : []);
 /** Combien de questions attendent sur l'argent : le même nombre dans la pile, sur son bouton et sur la pastille */
 function pendCount() { const { src, spend } = pendItems(); return pendFirst(src).length + spend.filter((it) => !pendMute(it) && !ac.done.has(it.key)).length; }
+// ce qui ne se relit pas (lib/pending.js) : compté dans « Dépenses », avec sa raison en haut
+const pendDown = () => (!pend.from && pend.data.cards?.down ? pend.data.cards : null);
 function pendGo(key) { pend.pick = key; pendDraw(); pend.piles.spend.go(key); }
 function pendEmpty() {
   const { rest } = pendItems();
   if (pend.ready && pend.kind === 'spend' && !pendLots().known()) return '<div class="c-void"><p>Lecture…</p></div>';
   const left = Object.keys(PEND_KINDS).filter((k) => k !== pend.kind && (k === 'spend' ? pendCount() : rest.filter((x) => x.group === k).length));
   if (!pend.ready) return '<div class="c-void"><p>Lecture…</p></div>';
+  if (pend.kind === 'spend' && pendDown()) return window.CortexPending.downEmpty(pendDown());
   if (left.length && !pend.from) return `<div class="c-void">${CortexIcons.icon('check')}<b>C'est tout pour ça</b><p>Il reste d'autres choses à valider.</p><button type="button" class="c-b main" data-pend-kind="${left[0]}">Voir la suite : ${esc(PEND_KINDS[left[0]])}</button></div>`;
   if (Object.keys(pend.errors).length) return `<div class="c-void">${CortexIcons.icon('warn')}<b>Rien à montrer pour l'instant</b><p>Une liste ne se lit pas : la raison est en haut.</p></div>`;
   if (pend.from) return `<div class="c-void">${CortexIcons.icon('check')}<b>Rien à faire, tout est rangé.</b><button type="button" class="c-b main" data-pend-back>Revoir mon compte</button></div>`;
@@ -75,18 +78,20 @@ function pendPiles() {
 }
 function pendDraw() {
   const { src, rest } = pendItems();
-  const n = (k) => (k === 'spend' ? pendCount() : rest.filter((x) => x.group === k).length);
+  const down = pendDown();
+  const asks = (k) => (k === 'spend' ? pendCount() : rest.filter((x) => x.group === k).length);
+  const n = (k) => (k !== 'spend' || !down ? asks(k) : pend.errors.mailsWhy ? window.CortexPending.money(down) : asks(k) + (down.held || 0));
   const kinds = Object.keys(PEND_KINDS).filter(n);
   // la sorte à l'écran reste, même vide : ce qu'on vient d'y faire est dit là, et s'annule là
-  if (!pend.kind || (!kinds.includes(pend.kind) && !pend.touched)) pend.kind = kinds[0] || 'spend';
+  if (!pend.kind || (!kinds.includes(pend.kind) && !pend.touched)) pend.kind = kinds.find(asks) || kinds[0] || 'spend'; // d'abord ce qui peut avoir sa réponse
   const chips = [...new Set([...kinds, pend.kind])].length < 2 ? '' : kinds.map((k) => `<button type="button" class="c-chip" data-pend-kind="${k}" aria-pressed="${k === pend.kind}">${esc(PEND_KINDS[k])}${n(k) ? ` <span class="c-num">${n(k)}</span>` : ''}</button>`).join('');
   if ($('#pendKinds').innerHTML !== chips) {
     const had = document.activeElement?.closest('#pendKinds [data-pend-kind]')?.dataset.pendKind;
     $('#pendKinds').innerHTML = chips;
     if (had) $(`#pendKinds [data-pend-kind="${had}"]`)?.focus();
   }
-  const errors = [...new Set(Object.values(pend.errors))];
-  const say = errors.map(pendSayHtml).join('');
+  const errors = [...new Set(Object.values(pend.errors))].filter((t) => !down || ![pend.errors.mailsWhy, pend.errors.bankWhy].includes(t));
+  const say = window.CortexPending.downHtml(down) + errors.map(pendSayHtml).join('');
   if ($('#pendSay').innerHTML !== say) $('#pendSay').innerHTML = say;
   pendBox.classList.toggle('from-ac', pend.from); // ouverte depuis « Mon compte » : la carte, sans le reste
   $('#pendTitle').textContent = pend.from ? 'Mon compte' : 'À valider';
@@ -193,6 +198,8 @@ pendBox.addEventListener('click', (e) => {
   if (e.target.closest('[data-pile-on]') && pend.from) { pendClose(); window.CortexPile.hold($('#acMine')); return; }
   if (kind) { pendLeave(); pend.kind = kind.dataset.pendKind; pend.touched = true; pendDraw(); pendHold(); if (!kind.isConnected) $('#pendTitle').focus(); } else if (mail) openMail(mail.dataset.note);
   else if (e.target.closest('[data-pend-back]')) pendClose(); else if (e.target.closest('[data-pend-retry]')) pendLoad(true); else if (e.target.closest('[data-pend-key]')) onFullPage('money');
+  const fix = e.target.closest('[data-pv-fix]')?.dataset.pvFix;
+  if (fix === 'money') onFullPage('money'); else if (fix === 'bank') bankOpen(); else if (fix) pendLoad(true);
 });
 
 // « À ranger d'un coup » (public/spend-lots.js) : chaque lot est une question de la pile ; ouvert, une page

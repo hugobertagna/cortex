@@ -101,15 +101,15 @@ registerScreen('pending', {
     return true;
   },
 });
-const waitCards = () => (pendState.data?.spending || 0) + (pendState.data?.tricount || 0) + (pendState.data?.bank || 0);
-const waitLots = () => pendState.data?.lots || 0; // un lot = une décision (lib/spend-lots.js)
-const waitMoney = () => waitCards() + waitLots();
+const waitMoney = () => CortexPending.money(pendState.data);
+const waitHeld = () => pendState.data?.held || 0; // celles qui ne se relisent pas : comptées, pas encore à répondre
 const waitItems = () => CortexPending.items({ actions: pendState.data?.actions || [], found: mailCards.pending, writable: mailCards.writable, chosen: mailCards.chosen, profile: profileState.suggestions });
 const waitSpend = () => `${window.CortexAccount.asksText(waitMoney())} sur ton argent`;
 const waitFrom = () => `Trouvées ${pendState.data?.bank ? 'à ta banque, ' : ''}dans tes mails et Tricount`;
 function waitEmpty() {
   const n = waitMoney();
   if (!pendState.data) return '<div class="c-void"><p>Lecture…</p></div>';
+  if (pendState.data.down && n === waitHeld()) return CortexPending.downEmpty(pendState.data);
   if (n) return `<div class="c-void">${icon('coin')}<b>${waitSpend()} ${n > 1 ? 'attendent' : 'attend'}</b><p>${waitFrom()}. Rien d'autre n'attend ton accord.</p><button type="button" class="c-b main" data-pv-spend>Répondre</button></div>`;
   return `<div class="c-void">${icon('pile')}<b>Rien à valider</b><p>L'assistant n'envoie et ne change rien sans toi. Ses propositions s'arrêtent ici.</p></div>`;
 }
@@ -132,6 +132,8 @@ function drawPending() {
   const n = waitMoney();
   const row = (k, ic, label, sub, end = '') => `<button type="button" class="pv-row" data-k="${esc(k)}">${icon(ic)}<span class="c-grow"><b>${esc(label)}</b><small>${esc(sub)}</small></span>${end}</button>`;
   $('#pvN').textContent = all.length + n || '';
+  const say = CortexPending.downHtml(pendState.data);
+  if ($('#pvSay').dataset.was !== say) { $('#pvSay').dataset.was = say; $('#pvSay').innerHTML = say; }
   paintList($('#pvList'), (n ? row('spend', 'coin', waitSpend(), waitFrom(), icon('right')) : '')
     + all.map((it) => row(it.key, it.icon, it.label, it.sub)).join('')
     || `<p class="sorts-none">${pendState.data ? 'Ce que l\'assistant prépare attend ton accord ici.' : '<span class="c-sk"></span>'}</p>`, waitState.at);
@@ -180,10 +182,20 @@ const partHost = { ...autoSortHost, changed: () => { drawSpend(); tricountBlock(
 window.CortexTricountPart.lost($('#spPart'), partHost);
 window.CortexTricountPart.waits($('#spWaits'), { ...autoSortHost, back: (key) => { spendState.done.delete('t:' + key); spendPile().free('t:' + key); tricountBlock(); } });
 listKeys($('#pvList'));
+// ce qui ne se lit pas, réparé d'ici
+async function waitFix(b) {
+  if (b.dataset.pvFix !== 'retry') { cortexNeeds.repair(b.dataset.pvFix, b.dataset.pvFix); return; }
+  b.disabled = true;
+  try { await api('/api/spending/lots?fresh=1'); } catch { /* la raison reste écrite */ }
+  await readPending();
+  b.disabled = false;
+}
 $('#pvSort').addEventListener('click', onSortClick);
 $('#pendView').addEventListener('click', (e) => {
   const row = e.target.closest('[data-k]');
-  if (row?.dataset.k === 'spend' || e.target.closest('[data-pv-spend]')) goScreen('spend');
+  const fix = e.target.closest('[data-pv-fix]');
+  if (fix) waitFix(fix);
+  else if (row?.dataset.k === 'spend' || e.target.closest('[data-pv-spend]')) goScreen('spend');
   else if (row) waitState.pile.go(row.dataset.k);
   else { const note = e.target.closest('[data-note]'); if (note) openNote(note.dataset.note); }
 });
