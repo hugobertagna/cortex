@@ -15,5 +15,6 @@ function openGroups(el, { id = null } = {}) {
 }
 // un geste fait ailleurs, une dépense ajoutée, un tricount ou la banque relus
 function groupsChanged({ type }) {
+  if (['groups', 'spending', 'tricount', 'bank'].includes(type)) moneyLinked.load();
   if (['groups', 'spending', 'tricount', 'bank', 'bank-cards'].includes(type)) for (const [el, v] of groupViews) if (el.getClientRects().length) v.changed();
 }

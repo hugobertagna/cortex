@@ -36,6 +36,7 @@ if (was?.note && was.under) layers.set('view', { close: () => goScreen('day'), t
 // revenu de la page de connexion : l'écran d'avant, puis ce qui était tapé (kept.js)
 const typed = takeTyped();
 if (typed && !typed.who && screens.has(typed.view)) state.view = typed.view;
+moneyLinked.load();
 goScreen(state.view);
 if (was?.note && onScreen().el === notes) openNoteView(was.note, { push: false, absent: was.absent || false });
 sharedLink();

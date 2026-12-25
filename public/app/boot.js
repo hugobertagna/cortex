@@ -226,5 +226,6 @@ async function repairFrom(id, accounts) {
     if (screenState.name !== 'today' || location.hash.replace(/^#\/?/, '')) window.Dashboard?.money(); // not on the home page: is there anything for « Argent » ?
   });
   refreshConflicts();
+  moneyLinked.load(); // « Argent » and « Groupes », shown once something is linked (public/app/account.js)
   readHealth(); // what Cortex asks: the home page, the dot on « Réglages »
 })();

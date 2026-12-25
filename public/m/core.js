@@ -122,6 +122,7 @@ function drawFrame() {
   $('#find').hidden = !s.search;
   $('#chats').hidden = $('#new').hidden = state.view !== 'chat';
   $('#tabs').hidden = full;
+  moneyPlace(); // public/m/account.js
   for (const [n, x] of screens) { const b = $('#' + x.tab); if (n === state.view) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }
   drawBox();
 }

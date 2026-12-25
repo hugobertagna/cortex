@@ -1,0 +1,1 @@
+- **Argent se fait discret quand rien n'est relié.** Sans Mes Dépenses, banque, Tricount ni groupe, le téléphone n'a plus l'onglet « Argent » (il reste dans Réglages) et « Groupes » passe dans « Plus ». Tout revient dès que quelque chose est relié.

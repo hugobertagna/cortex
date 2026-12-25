@@ -127,6 +127,7 @@ const REFUSED = [
   ['POST', '/api/push/pending', {}, "Seul l'utilisateur règle les notifications."],
   ['POST', '/api/push/test', {}, "Seul l'utilisateur règle les notifications."],
   ['GET', '/api/spending/account', null, "Seul l'utilisateur branche Mes Dépenses."],
+  ['GET', '/api/spending/linked', null, "Seul l'utilisateur voit ce qui est relié à Argent."],
   ['POST', '/api/spending/account', { key: 'md_x' }, "Seul l'utilisateur branche Mes Dépenses."],
   ['DELETE', '/api/spending/account', null, "Seul l'utilisateur branche Mes Dépenses."],
   ['GET', '/api/spending', null, "Seul l'utilisateur regarde et ajoute ses dépenses dans Mes Dépenses."],
