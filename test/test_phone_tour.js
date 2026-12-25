@@ -34,7 +34,8 @@ function fakes() {
   window.fetch = async (url, o = {}) => {
     const p = String(url);
     if (W.down && p.startsWith('/')) throw new TypeError('Failed to fetch');
-    if (W.out && p.startsWith('/api/')) return json({ error: 'Session finie.' }, 401);
+    // une écriture seulement : une lecture de fond, refusée avant le toucher, mènerait à la connexion sans lui
+    if (W.out && p.startsWith('/api/') && o.method && o.method !== 'GET') return json({ error: 'Session finie.' }, 401);
     if (p === '/api/tts' && !o.method) return json({ available: true });
     if (p === '/api/stt' && !o.method) return json({ available: true });
     if (p === '/api/stt') return json({ text: W.heard });
