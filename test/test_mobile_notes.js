@@ -281,7 +281,9 @@ function files(dir, rel = '') {
   // ---------- the page: no route that would read or fetch a file, its words ----------
   const mjs = require('./env').phoneText();
   const mhtml = fs.readFileSync(path.join(repo, 'public', 'm.html'), 'utf8');
-  for (const route of ['/api/cloud-read', '/api/file', '/api/office', '/api/drive/read', '/api/mail/attachment']) assert.ok(!mjs.includes(route), `public/m/ ne doit pas appeler ${route}`);
+  for (const route of ['/api/cloud-read', '/api/file', '/api/office', '/api/drive/read']) assert.ok(!mjs.includes(route), `public/m/ ne doit pas appeler ${route}`);
+  // a mail's attachment: its text, at the touch (test_phone_mails); never kept in the notes
+  assert.deepStrictEqual([...new Set(mjs.match(/\/api\/mail\/attachment[\w/]*/g))], ['/api/mail/attachment/read']);
   assert.match(mjs, /\/api\/note\?text=1&id=/, 'the text only');
   assert.strictEqual(Number(/const MAX_CAPTURE = (\d+)/.exec(mjs)?.[1]), MAX_CAPTURE, 'the page says the limit of lib/capture.js');
   assert.match(mhtml, /id="notesBtn"[^>]*>[\s\S]*?<span>Notes<\/span>/, 'the tab says its name');

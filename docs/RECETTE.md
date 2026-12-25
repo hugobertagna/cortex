@@ -84,6 +84,7 @@ Avec des comptes d'essai. Rien de ceci ne tourne dans les suites (faux serveurs 
 - [ ] **Deux PC sur un même dossier de notes OneDrive** : un dossier branché sur l'un apparaît sur l'autre ; une note modifiée sur les deux à la fois → comparaison côte à côte et fusion ; aucune copie « -NOMDUPC » créée par Cortex lui-même.
 - [ ] **Comptes partagés** : le mot de passe Cortex tapé sur le second PC donne accès aux comptes du premier.
 - [ ] **Mode serveur** : Accès à distance activé, `tailscale serve 4747`, connexion depuis le téléphone : les cinq onglets, la dictée, les cartes d'action.
+- [ ] **Pièces jointes sur le téléphone** (vrai iPhone, vrai Gmail puis vrai Outlook) : un mail avec un PDF, un Word et une photo : le PDF et le Word s'ouvrent au toucher et montrent leur texte, la photo est seulement nommée ; le geste Retour ramène au mail ; rien dans « Fichiers » de l'iPhone ; mode avion : « Cette pièce ne se lit pas », puis « Réessayer » une fois le réseau revenu.
 - [ ] **Notes sur le téléphone** (Safari iPhone et Chrome Android) : onglet Notes, loupe, ouvrir une note, suivre un `[[lien]]`, revenir par le geste retour, cocher une case (vérifier la note sur le PC) ; une note rapide tapée puis une dictée s'ajoutent à `Journal/<aujourd'hui>` sous « ## Notes rapides » ; un PDF montre son texte ; un fichier OneDrive « en ligne uniquement » affiche « Ouvre-le sur le PC » et l'icône nuage reste sur le PC.
 
 ## Refonte

@@ -152,8 +152,12 @@ server.listen(0, '127.0.0.1', async () => {
     // one rule for the kind of a file, on the server and the page; and do the bytes hold what the name says?
     const docs = require(repo + '/lib/docs');
     assert.deepStrictEqual([['Convocation M. Dupont', 'application/pdf'], ['notes.TXT', 'application/octet-stream'], ['setup.exe', 'application/pdf'], ['image.png', 'image/png'], ['data', 'application/json']].map(([n, t]) => docs.attachmentExt(n, t)), ['.pdf', '.txt', '.pdf', '.png', '.json']);
-    const appJs = require('./env').pageText('/app/');
-    assert.ok(appJs.includes("'application/json': '.json'") && appJs.includes('return ATT_KNOWN.test(e) ? e : ATT_MIME['), 'the page follows the same rule');
+    const view = require(repo + '/public/mail-view');
+    for (const a of [['Convocation M. Dupont', 'application/pdf'], ['notes.TXT', 'application/octet-stream'], ['setup.exe', 'application/pdf'], ['image.png', 'image/png'], ['data', 'application/json'], ['page', 'text/html'], ['lettre', 'application/vnd.oasis.opendocument.text'], ['a.zip', 'application/zip'], ['sans rien', '']]) {
+      const e = docs.attachmentExt(...a);
+      const x = { name: a[0], type: a[1] };
+      assert.deepStrictEqual([view.attExt(x), view.canReadAtt(x)], [e, docs.READABLE_EXT.has(e) || /^text\//.test(a[1])], `the page follows the same rule: ${a}`);
+    }
     const OLE = Buffer.from('d0cf11e0a1b11ae1000000', 'hex');
     const ZIP = Buffer.from('504b0304140000000800', 'hex');
     assert.deepStrictEqual([
