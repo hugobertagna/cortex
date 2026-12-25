@@ -19,7 +19,7 @@ const EVIL = '<img src=x onerror="window.piege=1">';
   const it = (name, amount, more = {}) => ({ key: 'k', name, amount, category: 'Loisirs', date: '2026-12-23', changed: false, ...more });
   const st = { days: [{ day: '2026-12-24', n: 3, cents: 2460, items: [it('Tepal', 24.6)] }, { day: '2026-12-23', n: 1, cents: 500, items: [it(EVIL, 5, { changed: true })] }, { day: '2026-12-21', n: 1, cents: 700, items: [it('Vieux', 7)] }] };
   const html = plain(Aa.lineHtml(st, now));
-  assert.match(html, /Aujourd'hui : 3 paiements ajoutés, 24,60 €/);
+  assert.match(html, /Aujourd(?:'|&#39;)hui : 3 paiements ajoutés, 24,60 €/);
   assert.match(html, /Hier : 1 paiement ajouté, 5,00 €/);
   assert(!html.includes('Vieux') && !html.includes('<img') && html.includes('Changée depuis'));
   assert.strictEqual((html.match(/data-aa-undo/g) || []).length, 1, 'pas de bouton qui refuserait');
