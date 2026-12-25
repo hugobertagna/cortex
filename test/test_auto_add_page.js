@@ -85,6 +85,8 @@ const EVIL = '<img src=x onerror="window.piege=1">';
     await m.waitForFunction((s) => /2 paiements ajoutés/.test(document.querySelector(s).innerText), line);
     assert.strictEqual(plain(await m.innerText(`${line} summary`)), 'Aujourd\'hui : 2 paiements ajoutés, 24,60 €');
     await m.click(`${line} summary`);
+    // le reste de l'écran a suivi : plus de question, et le mois les compte
+    await m.waitForFunction((p) => !(p ? /Répondre à|pas encore comptés/ : /Question \d|pas encore comptés/).test(document.querySelector(p ? '#account' : '#spendView').innerText), phone);
     await fits('la ligne');
     await w.shot(m, `${who}-ligne`);
 
