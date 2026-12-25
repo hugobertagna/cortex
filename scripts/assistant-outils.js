@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // What the assistant's tools give on the fixed set of invented questions (test/fixtures/assistant-set.js), without any
 // model: for each question, the fewest calls whose results hold every fact the answer needs, their bytes and their
-// time; and the length of the instructions. It says nothing about the real answers (scripts/assistant-essai.js).
+// time; what Cortex gives with the question before any call (lib/ahead.js), so how many times the model has to be started;
+// the searches that hold the answer and still say « rien de net »; and the length of the instructions. It says nothing about the real answers (scripts/assistant-essai.js).
 //   node scripts/assistant-outils.js --out apres.json [--code <another checkout>]
 //   node scripts/assistant-outils.js --compare avant.json apres.json
 'use strict';
@@ -14,14 +15,16 @@ const arg = (n) => { const i = process.argv.indexOf('--' + n); return i > 0 ? pr
 if (process.argv.includes('--compare')) {
   const at = process.argv.indexOf('--compare');
   const [a, b] = process.argv.slice(at + 1, at + 3).map((f) => JSON.parse(fs.readFileSync(f, 'utf8')));
-  const cell = (x) => (x.calls ? `${x.calls} | ${x.bytes} | ${x.ms}` : 'impossible | – | –');
-  console.log('| Question | Appels avant | Octets | ms | Appels après | Octets | ms |\n|---|--:|--:|--:|--:|--:|--:|');
+  const cell = (x) => (x.turns ? `${x.turns} | ${x.calls} | ${x.bytes}` : 'impossible | – | –');
+  console.log('| Question | Tours du modèle avant | Appels | Octets lus | Tours après | Appels | Octets lus |\n|---|--:|--:|--:|--:|--:|--:|');
   for (const x of a.questions) console.log(`| ${x.q}${x.id === 'nuit' ? ' (à 0 h 40)' : ''} | ${cell(x)} | ${cell(b.questions.find((y) => y.id === x.id))} |`);
   // the total only where both can answer
-  const both = a.questions.filter((x) => x.calls && b.questions.find((y) => y.id === x.id).calls).map((x) => x.id);
-  const sum = (l) => ['calls', 'bytes', 'ms'].map((k) => l.questions.filter((x) => both.includes(x.id)).reduce((s, x) => s + x[k], 0)).join(' | ');
+  const both = a.questions.filter((x) => x.turns && b.questions.find((y) => y.id === x.id).turns).map((x) => x.id);
+  const sum = (l) => ['turns', 'calls', 'bytes'].map((k) => l.questions.filter((x) => both.includes(x.id)).reduce((s, x) => s + x[k], 0)).join(' | ');
   console.log(`| **Total des ${both.length} questions possibles des deux côtés** | ${sum(a)} | ${sum(b)} |`);
-  console.log(`\nConsigne : ${a.system} → ${b.system} signes. Description des outils : ${a.tools} → ${b.tools} octets.`);
+  const wrong = (l) => l.questions.filter((x) => x.wrongNothing).length;
+  console.log(`\n« Rien de net » alors que la réponse est dessous : ${wrong(a)} → ${wrong(b)}. Donné avec la question, sans appel : ${a.questions.filter((x) => x.ahead).length} → ${b.questions.filter((x) => x.ahead).length}.`);
+  console.log(`Consigne : ${a.system} → ${b.system} signes. Description des outils : ${a.tools} → ${b.tools} octets.`);
   process.exit(0);
 }
 
@@ -88,6 +91,9 @@ const median = (l) => l.sort((a, b) => a - b)[Math.floor(l.length / 2)];
     await rpc('initialize', { protocolVersion: '2025-06-18' });
     return { rpc, stop: () => child.kill() };
   };
+  // what the server gives with the question (lib/ahead.js), when this copy of the code has it
+  let ahead = null;
+  try { ({ ahead } = require(path.join(code, 'lib', 'ahead'))); } catch { /* an older copy */ }
   let m = await start();
   const { tools } = await m.rpc('tools/list');
   const has = new Set(tools.map((t) => t.name));
@@ -107,7 +113,19 @@ const median = (l) => l.sort((a, b) => a - b)[Math.floor(l.length / 2)];
     const sum = (s, k) => s.reduce((n, x) => n + x[k], 0);
     const found = subsets(done).filter((s) => s.every((x) => !x.reads || s.some((y) => !y.reads && y.text.includes(x.reads)))).filter((s) => { const t = s.map((x) => x.text).join('\n'); return facts.every((f) => (f instanceof RegExp ? f.test(t) : t.includes(f))); })
       .sort((a, b) => a.length - b.length || sum(a, 'bytes') - sum(b, 'bytes'))[0];
-    questions.push({ id: q.id, q: q.q, calls: found?.length || 0, bytes: found ? sum(found, 'bytes') : 0, ms: found ? Math.round(sum(found, 'ms')) : 0, with: found?.map((x) => x.name) || [] });
+    const holds = (t) => facts.every((f) => (f instanceof RegExp ? f.test(t) : t.includes(f)));
+    const given = facts.length && ahead ? await ahead(srv.vault, q.q, { now: new Date() }) : null; // nothing to find: the assistant must look by itself
+    const extra = given ? Buffer.byteLength(given.text) : 0;
+    if (given && holds(given.text)) {
+      questions.push({ id: q.id, q: q.q, turns: 1, calls: 0, bytes: extra, ms: 0, with: [], ahead: given.tool });
+      console.log(`✓ ${q.id} : donné avec la question [${given.tool}], ${extra} octets`);
+      if (q.hour) { m.stop(); moveTo(17, 30); m = await start(); }
+      continue;
+    }
+    const plain = (await m.rpc('tools/call', { name: 'search_notes', arguments: { query: q.q } })).content[0].text;
+    const wrongNothing = facts.length > 0 && holds(plain) && JSON.parse(plain)[0]?.kind === 'nothing';
+    const turns = found ? (found.some((x) => x.reads) ? 3 : 2) : 0; // a read waits for the search that gave its id
+    questions.push({ id: q.id, q: q.q, turns, wrongNothing, calls: found?.length || 0, bytes: found ? sum(found, 'bytes') + extra : 0, ms: found ? Math.round(sum(found, 'ms')) : 0, with: found?.map((x) => x.name) || [] });
     const l = questions.at(-1);
     console.log(`${l.calls ? '✓' : '✗'} ${l.id} : ${l.calls ? `${l.calls} appel(s) [${l.with.join(', ')}], ${l.bytes} octets, ${l.ms} ms` : 'les outils ne donnent pas tout'}`);
     if (q.hour) { m.stop(); moveTo(17, 30); m = await start(); }

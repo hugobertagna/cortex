@@ -304,8 +304,8 @@
     const link = '<button type="button" class="c-b" data-accounts>Brancher un agenda</button>';
     if (!late.length && !due.length && !events.length) {
       html += hint(d.calendars ? "<b>Rien de prévu aujourd'hui.</b><p>Écris en haut ce que tu veux faire : ça se range ici.</p>"
-        : `<b>Rien de prévu aujourd'hui.</b><p>Écris ta première tâche en haut, ou branche ton agenda pour voir tes rendez-vous ici.</p>${link}`);
-    } else if (!d.calendars && !events.length) html += hint(`<p>Aucun agenda branché : tes rendez-vous viendront ici.</p>${link}`);
+        : `<b>Rien de prévu aujourd'hui.</b><p>Écris en haut une tâche ou un rendez-vous. Tu peux aussi brancher ton agenda.</p>${link}`);
+    } else if (!d.calendars && !events.length) html += hint(`<p>Tes rendez-vous viendront ici. Tu peux aussi brancher ton agenda.</p>${link}`);
     paint('#dashDay', html);
   }
 
