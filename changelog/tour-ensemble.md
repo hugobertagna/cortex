@@ -1,0 +1,4 @@
+- **« Journal du jour » dit quand il ne peut pas s'ouvrir.** Sur le PC, le bouton ne faisait rien si Cortex refusait (note encore en ligne, panne) : il dit pourquoi.
+- **Texte agrandi sur le téléphone.** Dans Argent, « Répondre aux questions » reste dans sa carte, l'état d'un paiement se lit en entier et l'onglet choisi se voit.
+- **Rien de promis en trop.** Sans boîte mail, le téléphone et la recherche ne parlent plus d'iCloud, dont Cortex ne lit que l'agenda.
+- **« Argent » ne reste pas dans la barre du PC** quand rien n'est relié et qu'on quitte son écran vers « À valider » ou Réglages.

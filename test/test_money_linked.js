@@ -100,8 +100,12 @@ process.env.CORTEX_TRICOUNT_API = 'http://127.0.0.1:9'; // jamais le vrai
     await pc.click('#frameMenu [role^="menuitem"]:has-text("Groupes")');
     await pc.waitForSelector('#moGroups .gp');
     assert.ok(await pc.isVisible('#moTabGroups'));
-    await pc.evaluate(() => goScreen('today'));
-    await pc.waitForSelector('#actSpend', { state: 'hidden' });
+    for (const next of ['pending', 'today']) { // quitté, par où que ce soit : il s'en va
+      await pc.evaluate(() => goScreen('spend'));
+      await pc.waitForSelector('#actSpend', { state: 'visible' });
+      await pc.evaluate((x) => goScreen(x), next);
+      await pc.waitForSelector('#actSpend', { state: 'hidden' });
+    }
 
     // un groupe créé : tout revient, sans recharger, et y reste
     const r = await fetch(at + '/api/groups/new', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Cortex': '1' }, body: JSON.stringify({ name: 'Cabane', people: ['Ana'] }) });

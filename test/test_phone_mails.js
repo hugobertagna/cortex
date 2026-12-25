@@ -158,7 +158,7 @@ const eml = ({ from, to = 'moi@gmail.com', cc, subject, date, id, text, file, fi
       let give = { items: [], boxes: [], next: null };
       await m.route('**/api/mails?*', async (r) => (give ? r.fulfill({ json: give }) : r.fulfill({ status: 500, json: { error: 'Panne.' } })));
       await m.click('#mailsTab');
-      await says(m, '#mails', /Aucune boîte branchée.*Gmail, Outlook ou iCloud : tes mails arriveront ici\..*Brancher une boîte/);
+      await says(m, '#mails', /Aucune boîte branchée.*Branche Gmail ou Outlook : tes mails arrivent ici\..*Brancher une boîte/);
       await snap(m, 'etat-vide');
       give = null;
       await m.click('#today'); await m.click('#mailsTab');
