@@ -106,7 +106,7 @@ const skip = (why) => {
         if (kind === 'pc') await page.waitForSelector('#dashWeek [data-open-day]'); // la case connaît ses agendas
         const word = kind === 'phone' ? 'Kiné' : 'Coiffeur';
         if (kind === 'phone') { await page.click('#plus'); await page.fill('#addBox textarea', word + ' demain 15h30'); await page.click('#addBox [data-go]'); } else { await page.fill('#dashInput', word + ' demain 15h30'); await page.press('#dashInput', 'Enter'); }
-        await page.waitForFunction((w) => [...document.querySelectorAll('#dashAdded, #dadded')].some((b) => b.innerText.includes(w) && b.innerText.includes('Cortex')), word);
+        await page.waitForFunction((w) => [...document.querySelectorAll('#dashAdded, #dadded')].some((b) => b.innerText.includes(w) && b.innerText.includes('Cortex')), word).catch(async (x) => { throw new Error(`${kind}, à l'écran : ${await page.evaluate(() => document.body.innerText.slice(0, 1500))}\n${x.message}`); });
         if (process.env.CORTEX_SHOTS) await page.screenshot({ path: path.join(process.env.CORTEX_SHOTS, `agenda-cortex-${kind}.png`) });
         assert.ok((await list()).some((x) => x.title === word));
         if (kind === 'pc') await page.waitForFunction((w) => document.querySelector('#dashWeek').innerText.includes(w), word);
