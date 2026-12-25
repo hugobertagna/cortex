@@ -205,8 +205,12 @@ async function diskChanged(ids) {
   // le téléphone (« Ce que voit Cortex » → Ajouter ou reconnecter un compte) ouvre la page complète sur les comptes
   const rub = { '#comptes': 'mail', '#sante': 'health' }[location.hash];
   if (rub) history.replaceState(null, '', location.pathname);
+  // back from the server's screen (« C'est fait », public/bureau.js): the assistant goes on where it was
+  const desk = new URLSearchParams(location.search);
+  if (desk.get('web')) history.replaceState(null, '', location.pathname + location.hash);
   route({ first: true }).then(() => {
     if (rub) openPrefs(rub);
+    if (desk.get('web')) deskBack(desk.get('web'), desk.get('c'));
     if (screenState.name !== 'today' || location.hash.replace(/^#\/?/, '')) window.Dashboard?.money(); // not on the home page: is there anything for « Argent » ?
   });
   refreshConflicts();
