@@ -1,6 +1,6 @@
 // L'onglet « Dépenses » de l'écran Argent : toutes les dépenses de Mes Dépenses, un mois à la fois, lues et changées ici
 // (/api/money/*, lib/money.js). Le même dessin sur le PC (public/app/money.js) et le téléphone (public/m/money.js) ; styles
-// dans public/css/money.css. `monthHtml` sert aussi à la colonne du mois de « Mon compte ».
+// dans public/css/money.css.
 // - Rien ne part sans un clic : Entrée dans un champ n'enregistre pas.
 // - Ce qui est tapé est gardé par dépense (`drafts`) tant qu'il n'est pas enregistré : un autre mois, une recherche, une
 //   relecture (événement `spending`) ou une erreur ne l'effacent pas.
@@ -31,13 +31,12 @@
   /**
    * Un mois : ce qui est dépensé, puis les budgets, comparés aux seules catégories qui en ont un. Ce qu'il reste n'est pas dit
    * ici : c'est `planHtml` (public/money-plan.js), une seule fois. data : GET /api/money/month.
-   * Commence au montant dépensé. opts : nav → au-dessus, le nom du mois et ses flèches ; open → avec eux, le nom est un
-   * bouton (data-money-open="AAAA-MM") ; pick → une catégorie est un bouton
+   * Commence au montant dépensé. opts : nav → au-dessus, le nom du mois et ses flèches ; pick → une catégorie est un bouton
    * (data-money-cat) ; cat → celle qui est choisie ; fold → les budgets repliés (téléphone), unfolded → ouverts ;
    * history → six mois, chacun un bouton (data-money-month).
    * Les flèches portent data-money-go="-1" ou "1" : à écouter par l'écran.
    */
-  function monthHtml(data, { nav = false, open = false, pick = false, cat = '', fold = false, unfolded = false, history = false } = {}) {
+  function monthHtml(data, { nav = false, pick = false, cat = '', fold = false, unfolded = false, history = false } = {}) {
     const name = monthName(data.month);
     const go = (n, ico, say) => `<button type="button" class="c-ib" data-money-go="${n}" data-k="go${n}" title="${say}" aria-label="${say}">${icon(ico)}</button>`;
     const line = (c) => {
@@ -64,7 +63,7 @@
     const names = limit && (limit.names.length > 3 ? `${limit.names.length} catégories` : new Intl.ListFormat('fr').format(limit.names));
     const budget = limit ? `<p class="mo-budget">${esc(euro(limit.spent))} sur ${esc(round(limit.planned))} de budget, pour ${esc(names)}${Math.round((data.spent - limit.spent) * 100) > 0 ? ' seulement' : ''}</p>` : '';
     return `<div class="mo-month">
-      ${nav || open ? `<div class="mo-nav">${go(-1, 'left', 'Mois précédent')}<h2 class="mo-name">${open ? `<button type="button" data-money-open="${esc(data.month)}" data-k="open" title="Voir les dépenses de ce mois">${esc(name)}</button>` : esc(name)}</h2>${go(1, 'right', 'Mois suivant')}</div>` : ''}
+      ${nav ? `<div class="mo-nav">${go(-1, 'left', 'Mois précédent')}<h2 class="mo-name">${esc(name)}</h2>${go(1, 'right', 'Mois suivant')}</div>` : ''}
       <p class="mo-total"><span class="c-amount">${esc(euro(data.spent))}</span><span>dépensés</span></p>
       ${versus}
       ${budget}

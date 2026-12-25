@@ -20,11 +20,11 @@ const View = require(repo + '/public/money-view.js');
   assert.deepStrictEqual(View.changes(e, { ...v, amount: '12,5', shared: true, myShare: '6' }), { amount: 12.5, myShare: 6 });
   assert.deepStrictEqual(View.changes(e, { ...v, amount: 'abc' }), { amount: 'abc' }, 'illisible : le serveur le dit');
   assert.strictEqual(View.shift('2026-01', -1), '2025-12');
-  const h = View.monthHtml({ month: MO, spent: 50, budget: { planned: 40, spent: 50, names: [EVIL] }, categories: [{ name: EVIL, spent: 50, budget: 40, tint: 3 }] }, { open: true });
+  const h = View.monthHtml({ month: MO, spent: 50, budget: { planned: 40, spent: 50, names: [EVIL] }, categories: [{ name: EVIL, spent: 50, budget: 40, tint: 3 }] }, { nav: true });
   assert.ok(/^<div class="mo-month">\s*<p class="mo-total">/.test(View.monthHtml({ month: MO, spent: 50, categories: [] })), 'seul : ni titre ni flèches, l\'écran dessine les siens');
   const budget = (spent, names) => (/<p class="mo-budget">(.*?)<\/p>/.exec(View.monthHtml({ month: MO, spent, budget: { planned: 40, spent: 20, names }, categories: [] })) || [])[1].replace(/\s/g, ' ');
   assert.deepStrictEqual([budget(50, ['A', 'B']), budget(20, ['A']), budget(50, ['A', 'B', 'C', 'D'])], ['20,00 € sur 40 € de budget, pour A et B seulement', '20,00 € sur 40 € de budget, pour A', '20,00 € sur 40 € de budget, pour 4 catégories seulement']);
-  assert.ok(!h.includes('<img') && h.includes('10,00') && h.includes('de trop') && h.includes('data-money-open="2026-03"'));
+  assert.ok(!h.includes('<img') && h.includes('10,00') && h.includes('de trop'));
 }
 
 (async () => {
@@ -199,32 +199,6 @@ const View = require(repo + '/public/money-view.js');
     db.down = false;
     await act(page, 'retry').click();
     await page.waitForFunction(() => !document.querySelector('.mo-say .c-say'));
-    await page.context().close();
-
-    // ---------- PC : la colonne du mois de « Mon compte » mène au même mois ici ----------
-    reset();
-    page = await open();
-    await page.locator('#moTabAccount').click();
-    await page.waitForSelector('#acMonth:not(.hidden) .mo-month');
-    assert.strictEqual(await page.locator('#acMonth .mo-nav').count(), 0, 'un seul nom de mois');
-    { // connexion lente : deux clics reculent de deux mois, et un mois n'est jamais montré avec les montants d'un autre
-      let free; const go = new Promise((r) => { free = r; });
-      await page.route('**/api/money/month?*', async (r) => { await go; await r.fallback(); });
-      const [first, before] = [await page.locator('#acMonth [data-mo-go]').first().getAttribute('data-mo-go'), await page.innerText('#acMonth .mo-total')];
-      for (let i = 0; i < 2; i++) await page.locator('#acMonth [data-mo-go]').first().click();
-      const two = new Date(Number(first.slice(0, 4)), Number(first.slice(5)) - 1 - 2, 15, 12);
-      assert.strictEqual(await page.locator('#acMonth [data-mo-go]').first().getAttribute('data-mo-go'), `${two.getFullYear()}-${String(two.getMonth() + 1).padStart(2, '0')}`);
-      assert.notStrictEqual(await page.innerText('#acMonth .mo-total'), before, 'les montants d\'avant ne restent pas');
-      free();
-      await page.waitForSelector('#acMonth .mo-total:not(:has(.c-sk))');
-      await page.unroute('**/api/money/month?*');
-    }
-    for (let i = 0; i < 40 && await page.locator('#acMonth [data-mo-go]').first().getAttribute('data-mo-go') !== '2026-02'; i++) { await page.locator('#acMonth [data-mo-go]').first().click(); await page.waitForTimeout(60); }
-    await page.waitForFunction(() => /180,67/.test(document.querySelector('#acMonth').textContent));
-    assert.match(await page.locator('#acMonth').innerText(), /^Mars[^\n]*\s+180,67\s€\s+dépensés\s[\s\S]*138,35\s€ sur 250\s€ de budget[\s\S]*Loisirs/);
-    await shot(page, 'pc-sombre-mon-compte');
-    await page.locator('#acMonth [data-mo-open]').click();
-    await row(page, 'pain').waitFor();
     await page.context().close();
 
     // ---------- PC : clair, fenêtre étroite ----------

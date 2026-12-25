@@ -3,7 +3,7 @@
 // par un ami (sa part, « sans débit bancaire »), modifiée ou supprimée après l'envoi, deux Cortex. Sur un faux Tricount et un faux Mes
 // Dépenses, jamais les vrais.
 process.env.TZ = 'Europe/Paris';
-/* global document, pend, pendItems */
+/* global document, pend, pendItems, spendState */
 const fs = require('fs');
 const path = require('path');
 const assert = require('assert');
@@ -271,9 +271,10 @@ async function onScreen() {
     await page.waitForFunction(() => /Remboursement/.test(document.querySelector('.sorts-ign')?.textContent));
     // modifiée dans Tricount : dit après « Relire »
     for (const e of tri.st.registry.all_registry_entry) if (e.RegistryEntry.uuid === 'e-pizza') { e.RegistryEntry.amount = eur('-22.00'); e.RegistryEntry.allocations.forEach((x) => { x.amount = eur('-11.00'); }); }
-    await page.click('#spScan');
+    await page.click('#acPlus');
+    await page.locator('#frameMenu [role=menuitem]').filter({ hasText: 'Relire mes mails' }).click();
     await page.waitForSelector('#spList [data-k^="c:"]');
-    await page.waitForSelector('#spScan:not([aria-busy])');
+    await page.waitForFunction(() => !spendState.scanning);
     await page.click('#spList [data-k^="c:"]');
     assert.strictEqual(app.db.expenses.length, 1);
     await page.click('#spPile [data-sp-seen]');
@@ -299,7 +300,8 @@ async function onScreen() {
     // ---- Tricount refuse : dit dans l'accueil et dans Comptes, une seule demande ----
     tri.st.override = () => [422, '{}'];
     const n = tri.st.seen.length;
-    await page.click('#spScan');
+    await page.click('#acPlus');
+    await page.locator('#frameMenu [role=menuitem]').filter({ hasText: 'Relire mes mails' }).click();
     await page.waitForFunction(() => /à la main/.test(document.querySelector('#spSay').textContent));
     assert.strictEqual(tri.st.seen.length, n + 1);
     const got = await (await fetch(srv.url + '/api/tricount')).text();

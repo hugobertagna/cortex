@@ -147,22 +147,21 @@
       <div class="stage">
       <!-- Notes ou Mails sans rien d'ouvert (showVoid de public/app/screens.js) -->
       <section id="voidView" class="void-view c-void hidden" aria-live="polite"></section>
-      <!-- Argent (public/app/spending.js, account.js, tricount.js) : le mois, le compte jour par jour (public/spend-account.js) et la
-           carte de l'opération choisie (public/spending-view.js, pile.js) ; les onglets « Dépenses » et « Groupes » à côté -->
+      <!-- Argent (public/app/spending.js, account.js, tricount.js) : ce qui est dépensé ce mois, une question à la fois, et le compte jour
+           par jour (public/spend-account.js) ; la carte (public/spending-view.js, pile.js) ; les onglets « Dépenses » et « Groupes » à côté -->
       <section id="spendView" class="money hidden" aria-labelledby="spendTitle">
        <div id="moAccount" class="sorts ac">
-        <div id="acMonth" class="c-tile ac-month hidden" role="group" aria-label="Le mois"></div>
+        <!-- le seul grand chiffre, puis la question à l'écran (ou l'opération choisie) ; à côté, une seule liste -->
+        <div class="sorts-stage"><div id="acSum"></div><div id="spSay" class="sorts-say"></div><div id="spLots" class="sl hidden"></div><div id="spAdded" class="sorts-pile"></div><div id="spPile" class="sorts-pile"></div><div id="spSeen" class="sorts-pile hidden" tabindex="-1" role="group" aria-label="Opération choisie"></div><div id="spAgain" class="sorts-pile hidden"></div><div id="spPart" class="sorts-say"></div></div>
         <div class="c-tile sorts-list">
-          <div class="c-th"><h2 id="spendTitle" tabindex="-1">Mon compte</h2>
-            <div class="c-tabs" id="spendTabs" role="tablist" aria-label="Montrer"></div><span class="ac-tools">
-            <button type="button" class="c-ib hidden" id="dashSpendAdd" title="Ajouter une dépense" aria-label="Ajouter une dépense" aria-haspopup="dialog"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><button type="button" class="c-ib hidden" id="spScan" title="Relire mes mails et Tricount : ce que tu as ignoré reste ignoré" aria-label="Relire mes mails et Tricount"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h10.5a5 5 0 0 1 0 10H8M4 9l4-4M4 9l4 4"/></svg></button></span></div>
-          <div id="acBar" class="ac-bar"><div id="acFilters" class="ac-filters"></div><div id="acRead" class="ac-read"></div></div>
-          <div id="spSend" class="sorts-scroll" role="tabpanel" aria-labelledby="spTabSend"><div id="spSay" class="sorts-say"></div><div id="spPart" class="sorts-say"></div><div id="spLots" class="sl hidden"></div><div id="spList"></div><div id="spWaits"></div></div>
+          <div class="c-th"><h2 id="spendTitle" class="c-grow" tabindex="-1">Mon compte</h2><button type="button" class="c-b" id="acPlus" aria-haspopup="menu" aria-expanded="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 12h.01M12 12h.01M18.5 12h.01"/></svg>Plus</button></div>
+          <div id="acTools" class="ac-bar hidden"><div class="c-tabs" id="spendTabs" role="tablist" aria-label="Montrer"></div><button type="button" class="c-ib" id="acShut" title="Fermer les filtres" aria-label="Fermer les filtres"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg></button><div id="acFilters" class="ac-filters"></div></div>
+          <div id="acRead" class="ac-read"></div>
+          <div id="spSend" class="sorts-scroll" role="tabpanel" aria-labelledby="spTabSend"><div id="spList"></div><div id="spWaits"></div></div>
           <div id="spLow" class="sp-many"><button type="button" class="c-b hidden" id="spMany"></button></div>
           <!-- les abonnements de la banque (public/app/subscriptions.js) et les factures des mails (lib/expenses.js) -->
           <div id="dashExpBlock" class="sorts-scroll hidden" role="tabpanel" aria-labelledby="spTabAgain"><div id="dashExp"></div></div>
         </div>
-        <div class="sorts-stage"><div id="spAdded" class="sorts-pile"></div><div id="spPile" class="sorts-pile"></div><div id="spSeen" class="sorts-pile hidden" tabindex="-1" role="group" aria-label="Opération choisie"></div><div id="spAgain" class="sorts-pile hidden"></div></div>
         <!-- un lot ouvert (public/spend-lots.js), à la place de la liste et de la carte -->
         <div id="spLot" class="c-tile sb-view sl-view" role="group" aria-labelledby="spLotT">
           <div class="c-th"><button type="button" class="c-ib" id="spLotBack" title="Retour (Échap)" aria-label="Retour aux dépenses"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6.5 9 12l5.5 5.5"/></svg></button><h2 id="spLotT" tabindex="-1">Un lot</h2></div>

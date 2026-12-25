@@ -8,7 +8,6 @@
 .mo-side { padding: 14px 18px 18px; } .mo-side > * + * { margin-top: 14px; }
 .mo-month { display: grid; gap: 14px; } .mo-month > * { margin: 0; }
 .mo-nav { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin: 0 -8px; } .mo-name { margin: 0; font-size: 16px; font-weight: 650; text-align: center; }
-.mo-name button { min-height: 36px; padding: 0 10px; border: 0; border-radius: var(--r-ctl); background: none; color: inherit; font: inherit; cursor: pointer; } .mo-name button:hover { background: var(--hover); }
 .mo-total { display: grid; gap: 6px; color: var(--fg2); } .mo-total .c-amount { color: var(--fg); overflow-wrap: anywhere; } .mo-total .c-sk { width: 60%; height: 34px; }
 :is(.mo-versus, .mo-budget) { color: var(--fg2); font-size: 13.5px; overflow-wrap: anywhere; }
 .mo-in { color: var(--ok); font-size: 13.5px; }

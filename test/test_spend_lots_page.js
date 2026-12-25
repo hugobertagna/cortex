@@ -1,8 +1,8 @@
-// « À ranger d'un coup » (public/spend-lots.js) : Argent du PC et « À valider » du téléphone, clair et sombre. Les lots dans leur
-// ordre, une ligne décochée, un seul clic, « Annuler » ; relier attend, s'annule, puis se dit ; une paire douteuse ; « Déjà
+// « À ranger d'un coup » (public/spend-lots.js) : Argent du PC et « À valider » du téléphone, clair et sombre. Chaque lot est une question
+// de la pile, dans leur ordre ; un seul nombre partout ; une ligne décochée, un seul clic, « Annuler » ; relier attend, s'annule, puis se dit ; une paire douteuse ; « Déjà
 // rangé » ; « Envoyer plusieurs » attend aussi ; réponse perdue ; deux écrans ; clavier. Fausse banque, faux Mes Dépenses, faux
 // Tricount, tout est inventé ; sauté sans Playwright. CORTEX_SHOTS : le dossier des captures.
-/* global document, window, innerWidth, requestAnimationFrame, goScreen, acLook, acRows, spendTab, pend, pendGo, pendLoad, spendGo, spendReload, spendItems, spendState -- dans page.evaluate, côté page */
+/* global document, window, innerWidth, requestAnimationFrame, goScreen, acLook, acRows, spendTab, spendLots, spendPile, pend, pendGo, pendLoad, pendLots, pendPiles, openPending, spendGo, spendReload, spendItems, spendState -- dans page.evaluate, côté page */
 'use strict';
 const assert = require('assert');
 const fs = require('fs');
@@ -88,37 +88,51 @@ function world() {
     await m.route('**/api/bank-cards*', async (r) => { const out = await r.fetch(); await new Promise((ok) => { setTimeout(ok, 600); }); await r.fulfill({ response: out }); });
     await m.goto(at + (phone ? '/m.html' : '/'), { waitUntil: 'load' });
     if (phone) await m.click('[data-pend]');
-    else await m.waitForFunction(() => { const v = document.querySelector('#spendView'); if (v.classList.contains('hidden')) goScreen('spend'); return !v.classList.contains('hidden') && document.querySelector('#spLots .sl-row'); }, null, { polling: 150 });
-    await m.waitForSelector(`${m.box} .sl-row`);
-    await m.waitForSelector('#spPile .sp-card');
+    else await m.waitForFunction(() => { const v = document.querySelector('#spendView'); if (v.classList.contains('hidden')) goScreen('spend'); return !v.classList.contains('hidden') && document.querySelector('#spPile .c-card'); }, null, { polling: 150 });
+    await m.waitForSelector('#spPile .c-card');
     await m.unrouteAll({ behavior: 'wait' });
     return m;
   }
-  const lots = (m) => m.locator(`${m.box} .sl-row`).evaluateAll((l) => l.map((b) => [b.querySelector('b').textContent, Number(b.querySelector('.c-num').textContent)]));
+  // les questions qui sont des lots, puis ce que « Plus » garde sans rien demander
+  const lots = (m) => m.evaluate((phone) => { const l = phone ? pendLots() : spendLots(); return [...l.asks().map((x) => [x.lot, x.n]), ...l.rest().map((x) => [x.id, x.n])]; }, m.phone);
+  const count = (m) => m.evaluate(() => Number(/^Question \d+ sur (\d+)$/.exec(document.querySelector('#spPile [data-n]')?.textContent || '')?.[1] || 0));
+  const badge = async () => (await (await fetch(srv.url + '/api/pending')).json()).total;
+  /** Un seul nombre : la pile, la pastille (ou la sorte, au téléphone, qui n'en a qu'une) et le serveur */
+  const agree = async (m, n) => {
+    await m.waitForFunction((k) => (/ sur (\d+)$/.exec(document.querySelector('#spPile [data-n]')?.textContent || '')?.[1] || '0') === String(k), n).catch(async () => { throw new Error(`${m.who} : ${n} attendues, la pile dit « ${await m.innerText('#spPile [data-n]')} »`); });
+    if (!m.phone) assert.strictEqual(Number(/\d+/.exec(await m.innerText('#btnPending'))[0]), n, 'la pastille');
+    assert.strictEqual(await badge(), n, 'le serveur');
+  };
+  const go = (m, key) => m.evaluate(([k, phone]) => (phone ? pendPiles().spend : spendPile()).go(k), [key, m.phone]);
+  const plus = async (m, name) => {
+    if (m.phone && await m.isVisible('#pendBox')) await m.click('#pendBack');
+    if (m.phone && !await m.isVisible('#account')) await m.click('#moneyTab');
+    await m.click('#acPlus');
+    await m.locator(m.phone ? '#acMoreList .act' : '#frameMenu [role=menuitem]').filter({ hasText: name }).first().click();
+  };
   const until = (m, sel, re) => m.waitForFunction(([s, src]) => new RegExp(src).test((document.querySelector(s)?.innerText || '').replace(/[\u00a0\u202f]/g, ' ')), [sel, re.source]);
-  const enter = async (m, id) => { await m.click(`${m.box} [data-sl="${id}"]`); await m.waitForSelector('.sl-in :is(.sl-item, .c-void)'); };
+  const REST = { old: 'Trop vieux pour servir', done: 'Déjà rangé', pairs: 'Des liens à vérifier' };
+  const enter = async (m, id) => {
+    if (REST[id]) await plus(m, REST[id]); else { await go(m, 'l:' + id); await m.click(`#spPile [data-sl="${id}"]`); }
+    await m.waitForSelector('.sl-in :is(.sl-item, .c-void, .sl-pair)');
+  };
   const fits = async (m, what) => {
     assert.strictEqual(await m.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `${m.who}, ${what} : rien ne déborde`);
     assert.deepStrictEqual(await m.evaluate(() => [...document.querySelectorAll('.sl *, .sl-in *')].filter((x) => { const r = x.getClientRects()[0]; return r && r.width > 1 && !x.closest('.c-sr') && (r.right > innerWidth + 1 || r.left < -1); }).map((x) => x.className || x.tagName).slice(0, 5)), [], `${m.who}, ${what} : rien ne sort de l'écran`);
     if (m.phone) assert.deepStrictEqual(await m.evaluate(() => [...document.querySelectorAll('.sl button, #lotBox button, .sl-in label')].filter((x) => x.getClientRects().length && x.offsetHeight < 44).map((x) => x.textContent)), [], `${m.who}, ${what} : 44 px`);
   };
-  const ALL = [['Déjà dans tes dépenses', 3], ['À relier à ta banque', 25], ['Même achat vu deux fois', 1], ['Prêtes à partir', 5], ['Trop vieux pour servir', 2]];
+  const ALL = [['known', 3], ['link', 25], ['twice', 1], ['add', 5], ['old', 2]];
 
   async function tour(phone, scheme) {
     await reset();
     const m = await open(phone, scheme);
     const { box } = m;
-    // le plus sûr en haut, « Cortex hésite » en bas ; la pile n'a plus que les questions
-    const first = await lots(m);
-    assert.deepStrictEqual(first.slice(0, 5), ALL, m.who);
-    assert.strictEqual(first[5][0], 'Cortex hésite');
-    assert.ok(await m.evaluate((s) => document.querySelector(s + ' .sl-row').getBoundingClientRect().top > 0, box), 'les lots sont en vue à l\'arrivée');
-    assert.ok(!(await m.innerText(box)).includes('..'));
-    const asks = first[5][1];
-    await until(m, '#spPile [data-n]', new RegExp(`^1 sur ${asks}$`));
-    assert.match((await m.innerText(box)).replace(/\s+/g, ' '), /38 dépenses datent d'avant le .* Ta banque ne remonte pas si loin : rien à faire\./);
-    const badge = async () => (await (await fetch(srv.url + '/api/pending')).json()).total;
-    assert.strictEqual(await badge(), asks + 4, 'une décision par question, une par lot, rien pour le trop vieux');
+    // le plus sûr d'abord, une question par lot, puis les cartes ; le trop vieux ne demande rien
+    assert.deepStrictEqual((await lots(m)).slice(0, 5), ALL, m.who);
+    assert.match(plain(await m.innerText('#spPile .sl-ask')), /^3 achats sont déjà notés\. Ranger leurs cartes \? 155,60 € Location canoë, Pizzas .*, Péage Relire les 3$|^3 achats sont déjà notés\. Ranger leurs cartes \? .*Relire les 3$/);
+    const asks = await count(m);
+    assert.ok(asks > 4, 'des cartes derrière les lots');
+    await agree(m, asks);
     assert.strictEqual(await m.evaluate(() => window.piege), undefined);
     await fits(m, 'les lots');
     await snap(m, '1-lots');
@@ -127,20 +141,21 @@ function world() {
       // une opération déjà rangée à droite : son bouton dit le nombre de la pile, et « Cortex hésite » montre une question
       const kept = await m.evaluate(() => { const r = acRows().find((x) => x.state === 'there'); acLook('b:' + r.ref); return r.ref; });
       assert.ok(kept);
-      assert.match(await m.innerText('#spSeen [data-ac-do=back]'), new RegExp(`^Voir les ${asks} qui attendent$`));
-      await m.locator(`${box} .sl-row`).last().click();
-      await m.waitForFunction(() => document.querySelector('#spSeen').classList.contains('hidden') && document.activeElement.classList.contains('c-card'));
-      assert.ok(await m.isVisible('#spPile .sp-card'));
-      // « Tricount et mails » : le titre compte ses lignes, pas celles du compte
+      assert.strictEqual(await m.innerText('#spSeen [data-ac-do=back]'), `Voir les ${asks} questions`);
+      await m.click('#spSeen [data-ac-do=back]');
+      await m.waitForFunction(() => document.querySelector('#spSeen').classList.contains('hidden'));
+      assert.ok(await m.isVisible('#spPile .c-card'));
+      // un filtre de la liste ne change ni les questions ni leur nombre
       await m.evaluate(() => spendTab('else'));
-      const [title, lines] = await m.evaluate(() => [Number(document.querySelector('#spList .sp-sec .c-num')?.textContent || 0), document.querySelectorAll('#spList .c-ln[data-k]').length]);
-      assert.ok(lines && title <= lines, `${title} annoncées, ${lines} lignes`);
+      await agree(m, asks);
       await m.evaluate(() => spendTab('all'));
-      await until(m, '#spPile [data-n]', new RegExp(`^\\d+ sur ${asks}$`));
+      await agree(m, asks);
     }
 
     // déjà dans tes dépenses : une ligne décochée au clavier, un seul clic, « Annuler »
-    await m.focus(`${box} [data-sl="known"]`);
+    await go(m, 'l:known');
+    await m.waitForFunction(() => !document.querySelector('.c-new'));
+    await m.focus('#spPile [data-sl="known"]');
     await m.keyboard.press('Enter');
     await m.waitForSelector('.sl-in .sl-item');
     assert.strictEqual(await m.locator('.sl-in input:checked').count(), 3, 'tout est coché');
@@ -165,12 +180,13 @@ function world() {
     await m.keyboard.press('Enter');
     await until(m, `${box} .sl-said`, /2 rangées\./);
     assert.strictEqual(await m.evaluate(() => document.activeElement.className), 'sl-said', 'le clavier reste là où ça se dit');
-    assert.strictEqual(await m.locator(`${box} [data-sl="known"]`).count(), 0, 'décochée : elle a sa carte');
-    await until(m, '#spPile [data-n]', new RegExp(` sur ${asks + 2}$`)); // Péage, et la part du canoë
+    assert.ok(!(await lots(m)).some(([id]) => id === 'known'), 'décochée : elle a sa carte');
+    await agree(m, asks - 1 + 2); // le lot répondu ; Péage, et la part du canoë
     await m.click(`${box} [data-sl-undo-last]`);
     await until(m, `${box} .sl-said`, /2 remises\./);
-    await m.waitForSelector(`${box} [data-sl="known"]`);
-    assert.deepStrictEqual((await lots(m))[0], ['Déjà dans tes dépenses', 2]);
+    await until(m, '#spPile', /2 achats sont déjà notés|sur/);
+    await m.waitForFunction((p) => (p ? pendLots() : spendLots()).asks()[0]?.lot === 'known', phone);
+    assert.deepStrictEqual((await lots(m))[0], ['known', 2]);
 
     // relier : rien avant dix secondes, « Annuler », puis tout d'un clic ; Mes Dépenses n'a ni ajout ni changement
     const before = JSON.stringify(app.db.expenses.map((e) => [e.id, e.desc, e.amount, e.date, e.category]));
@@ -199,10 +215,11 @@ function world() {
     assert.strictEqual(app.db.links, 25);
     assert.strictEqual(JSON.stringify(app.db.expenses.map((e) => [e.id, e.desc, e.amount, e.date, e.category])), before);
     // la paire douteuse, seule : « Ce n'est pas la même » rend une carte
-    await until(m, `${box}`, /Des liens à vérifier/);
-    await enter(m, 'link');
+    await m.waitForFunction((p) => { const l = p ? pendLots() : spendLots(); return l.rest().some((x) => x.id === 'link') && !l.asks().some((x) => x.lot === 'link'); }, phone);
+    await enter(m, 'pairs');
     await m.click('[data-sl-apart]');
-    await m.waitForFunction((s) => !document.querySelector(s + ' [data-sl="link"]'), box);
+    await m.waitForFunction((p) => !(p ? pendLots() : spendLots()).rest().some((x) => x.id === 'link'), phone);
+    if (phone) { if (await m.isVisible('#lotBox')) await m.click('#lotBack'); await m.evaluate(() => openPending({ money: true })); }
     assert.strictEqual(app.db.links, 25);
 
     // les doublons et le trop vieux ; « Déjà rangé » les rend un par un
@@ -221,9 +238,10 @@ function world() {
     }
     await enter(m, 'old');
     await m.click('[data-sl-go]');
-    await until(m, `${box} .sl-said`, /2 rangées\./);
-    await until(m, `${box} .sl-trace`, /Déjà rangé \(3\)/);
+    await until(m, `${phone ? '#acLots' : box} .sl-said`, /2 rangées\./);
+    await m.waitForFunction((p) => { const x = (p ? pendLots() : spendLots()).rest().at(-1); return x?.id === 'done' && x.n === 3; }, phone); // une fois la liste relue
     await enter(m, 'done');
+    assert.match(plain(await m.innerText('.sl-in')), /38 dépenses datent d'avant le .* Ta banque ne remonte pas si loin : rien à faire\./);
     await fits(m, 'déjà rangé');
     await snap(m, '5-deja-range');
     await m.click('.sl-item:has-text("Essence") [data-sl-undo]');
@@ -233,7 +251,9 @@ function world() {
 
     // à ajouter : « Envoyer plusieurs », qui attend aussi ; annulé, rien n'est parti
     const had = app.db.expenses.length;
-    await m.click(`${box} [data-sl="add"]`);
+    if (phone) await m.evaluate(() => openPending({ money: true })); else await m.click('#spSeen [data-ac-do=back]'); // la ligne regardée tout à l'heure
+    await go(m, 'l:add');
+    await m.click('#spPile [data-sl="add"]');
     await m.waitForSelector('.sb-row');
     await m.click('[data-sb-send]');
     await until(m, '.sb-prog:not([hidden])', /Départ dans \d+ s/);
@@ -258,6 +278,9 @@ function world() {
     // ---------- téléphone : « Ajouter » n'est là qu'avec le nom et le montant de sa carte ----------
     await reset();
     const one = await open(true, 'light');
+    const firstCard = () => one.evaluate(() => { const p = pendPiles().spend; p.go('l:' + pendLots().asks().at(-1).lot); p.next(); });
+    await firstCard();
+    await one.waitForSelector('#spPile .sp-card');
     const bar = () => one.evaluate(() => {
       const scr = document.querySelector('#pendBox .scr');
       const box = scr.getBoundingClientRect();
@@ -267,7 +290,7 @@ function world() {
       return { there: r.top < box.bottom && r.bottom > box.top, card: [...document.querySelectorAll('#spPile :is(.sp-name, .c-amount)')].every(seen), of: acts.dataset.of || '', top: scr.scrollTop, name: document.querySelector('#spPile .sp-name').textContent, amount: document.querySelector('#spPile .c-amount').textContent };
     });
     const safe = async (what) => { const b = await bar(); assert.ok(!b.there || b.card || (b.of.includes(b.name) && b.of.includes(b.amount)), `${what} : ${JSON.stringify(b)}`); return b; };
-    assert.strictEqual((await safe('à l\'arrivée')).there, false, 'les lots cachent la carte : pas de bouton');
+    await safe('à l\'arrivée');
     await snap(one, 'pile-1-arrivee');
     for (let y = 0, shown = 0; ; y += 40) {
       const at0 = await one.evaluate(async (v) => { const s = document.querySelector('#pendBox .scr'); s.scrollTop = v; await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); return s.scrollTop; }, y);
@@ -276,9 +299,8 @@ function world() {
       if (at0 < y) { assert.ok(shown, 'en défilant, « Ajouter » arrive'); break; }
     }
     await snap(one, 'pile-2-bas');
-    // une réponse, ou la flèche : la carte suivante est en vue, pas les lots
+    // une réponse, ou la flèche : la carte suivante est en vue
     await one.click('#spPile [data-next]');
-    await one.waitForFunction(() => /^2 sur/.test(document.querySelector('#spPile [data-n]').textContent));
     let b1 = await safe('la suivante');
     assert.ok(b1.card && b1.there, 'son nom, son montant et son bouton : ' + JSON.stringify(b1));
     await one.waitForFunction(() => !document.querySelector('.c-new'));
@@ -288,18 +310,20 @@ function world() {
     b1 = await safe('après une réponse');
     assert.ok(b1.card && b1.there, JSON.stringify(b1));
     await snap(one, 'pile-3-suivante');
-    // refermée, rouverte : les lots d'abord
+    // refermée, rouverte : la question où l'on était, son haut en vue
+    const was = await one.innerText('#spPile [data-n]');
     await one.click('#pendBack');
     await one.click('[data-pend]');
-    await one.waitForSelector('#pendLots .sl-row');
-    assert.deepStrictEqual([(await safe('rouverte')).there, (await bar()).top], [false, 0]);
+    await one.waitForSelector('#spPile .sp-card');
+    assert.strictEqual(await one.innerText('#spPile [data-n]'), was);
+    await safe('rouverte');
+    assert.strictEqual(await one.evaluate(() => document.querySelector('#pendBox .scr').scrollTop), 0);
     await one.context().close();
 
-    // ---------- plus un seul lot : « Cortex hésite » reste ; un tri illisible se dit ----------
+    // ---------- plus un seul lot : la question reste ; un tri illisible se dit ----------
     for (const phone of [false, true]) {
       await reset();
       const m = await open(phone, phone ? 'dark' : 'light');
-      const asks = 'Cortex hésite';
       tri = [];
       app.db.expenses = app.db.expenses.filter((e) => /^o/.test(e.id));
       bank.list = [op('SARL DUPIN', 63.1, ymd(5), { ref: 'seul1' })];
@@ -307,14 +331,13 @@ function world() {
       srv.bankBox._forget();
       await srv.spending.list({ fresh: true });
       await m.reload({ waitUntil: 'load' });
-      if (phone) await m.click('[data-pend]'); else await m.waitForFunction(() => { if (document.querySelector('#spendView').classList.contains('hidden')) goScreen('spend'); return document.querySelector('#spLots .sl-row'); }, null, { polling: 150 });
-      await m.waitForSelector(`${m.box} [data-sl-doubt]`);
-      assert.deepStrictEqual(await lots(m), [[asks, 1]], `${m.who} : aucun lot, une question`);
+      if (phone) await m.click('[data-pend]'); else await m.waitForFunction(() => { if (document.querySelector('#spendView').classList.contains('hidden')) goScreen('spend'); return document.querySelector('#spPile .c-card'); }, null, { polling: 150 });
+      await m.waitForSelector('#spPile .sp-card');
+      assert.deepStrictEqual(await m.evaluate((p) => (p ? pendLots() : spendLots()).asks(), phone), [], `${m.who} : aucun lot`);
+      await agree(m, 1);
+      assert.strictEqual(await m.innerText(m.box), '', 'rien à dire au-dessus');
       await fits(m, 'une question');
-      await snap(m, '7-hesite-seul');
-      await m.click(`${m.box} [data-sl-doubt]`);
-      assert.ok(await m.isVisible('#spPile .sp-card'));
-      if (phone) assert.match(await m.evaluate(() => document.querySelector('#acLots').textContent), /Cortex hésite : 1 question/);
+      await snap(m, '7-une-question');
       // illisible : dit, avec « Réessayer » ; les cartes restent
       await m.route('**/api/spending/lots', (r) => r.fulfill({ status: 500, json: { error: 'x' } }));
       await m.reload({ waitUntil: 'load' });
@@ -325,8 +348,7 @@ function world() {
       await snap(m, '8-illisible');
       await m.unrouteAll({ behavior: 'wait' });
       await m.click(`${m.box} [data-sl-retry]`);
-      await m.waitForSelector(`${m.box} [data-sl-doubt]`);
-      assert.strictEqual(await m.locator(`${m.box} .sl-bad`).count(), 0);
+      await m.waitForFunction((s) => !document.querySelector(s + ' .sl-bad'), m.box);
       await m.context().close();
     }
 
@@ -358,9 +380,10 @@ function world() {
       srv.bankBox._forget();
       await srv.bankBox.list({ fresh: true });
       await m.reload({ waitUntil: 'load' });
-      if (m.phone) await m.click('[data-pend]'); else await m.waitForFunction(() => { if (document.querySelector('#spendView').classList.contains('hidden')) goScreen('spend'); return document.querySelector('#spLots .sl-row'); }, null, { polling: 150 });
-      await m.waitForSelector(`${m.box} [data-sl="known"]`);
-      assert.strictEqual(await m.locator(`${m.box} [data-sl="add"]`).count(), 0, 'une seule prête : sa carte');
+      if (m.phone) await m.click('[data-pend]'); else await m.waitForFunction(() => { if (document.querySelector('#spendView').classList.contains('hidden')) goScreen('spend'); return document.querySelector('#spPile .c-card'); }, null, { polling: 150 });
+      const has = (id, want) => m.waitForFunction(([k, w, p]) => { const l = p ? pendLots() : spendLots(); return l.known() && l.has(k) === w; }, [id, want, m.phone]);
+      await has('known', true);
+      await has('add', false); // une seule prête : sa carte
       const pick = (k) => m.evaluate(([key, phone]) => (phone ? pendGo(key) : spendGo(key)), [k, m.phone]);
       await pick('b:' + lunor[0].ref);
       await m.evaluate((phone) => { if (phone) pend.pick = null; else spendState.pick = null; }, m.phone);
@@ -369,7 +392,7 @@ function world() {
       bank.list = all;
       srv.bankBox._forget();
       await m.evaluate((phone) => (phone ? pendLoad(true) : spendReload({ fresh: true })), m.phone);
-      await m.waitForSelector(`${m.box} [data-sl="add"]`);
+      await has('add', true);
       assert.deepStrictEqual([await m.innerText('#spPile .sp-name'), await said.inputValue()], ['Lunor', 'un cadeau pour Zoé'], m.who);
     }
     // la liste en lots ne se lit pas : toutes les cartes, comme avant

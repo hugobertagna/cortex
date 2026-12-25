@@ -275,7 +275,7 @@ $('#frameMenu').addEventListener('keydown', (e) => {
 });
 
 // ---------- À valider : combien attendent un oui (GET /api/pending) ; l'écran est dans public/app/pending.js ----------
-const pendState = { data: null, seq: 0, timer: null };
+const pendState = { data: null, seq: 0, timer: null, here: null }; // here : les questions que l'écran Argent montre en ce moment
 function pendingChanged(wait = 1200) { clearTimeout(pendState.timer); pendState.timer = setTimeout(readPending, wait); }
 async function readPending() {
   const seq = ++pendState.seq;
@@ -287,7 +287,8 @@ async function readPending() {
   drawPending();
 }
 function drawPendingCount() {
-  const n = pendState.data?.total || 0;
+  let n = pendState.data?.total || 0;
+  if (screenState.name === 'spend' && pendState.here !== null) n += pendState.here - waitMoney(); // la pastille suit chaque réponse, sans attendre le serveur
   $('#btnPending').classList.toggle('hidden', !n && screenState.name !== 'pending');
   $('#pendingN').textContent = n || '';
   $('#btnPending').setAttribute('aria-label', `À valider : ${n}`);

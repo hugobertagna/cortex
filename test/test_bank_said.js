@@ -138,7 +138,7 @@ const world = () => [
     if (phone) await m.click('[data-pend]');
     else await m.waitForFunction(() => { const v = document.querySelector('#spendView'); if (v.classList.contains('hidden')) goScreen('spend'); return !v.classList.contains('hidden') && document.querySelector('#spList [data-k]'); }, null, { polling: 150 });
     const card = m.locator('#spPile .sp-card');
-    await card.waitFor();
+    await m.locator('#spPile .c-card').waitFor(); // un lot passe avant les cartes
     const said = card.locator('[name=said]');
     const snap = async (name) => { if (shots) { await m.waitForTimeout(200); await m.screenshot({ path: path.join(shots, `${who}-${name}.png`) }); } };
     const go = async (ref) => {
@@ -198,7 +198,7 @@ const world = () => [
     await kept('retour');
     bank.list.push(op('TEPAL', 5, ymd(0), { ref: 'neuve' }));
     await m.evaluate(() => (typeof pendLoad === 'function' ? pendLoad(true) : spendReload({ fresh: true })));
-    await m.waitForFunction(() => / sur 7$/.test(document.querySelector('#spPile [data-n]').textContent)); // la pizza est dans le lot « À relier »
+    await m.waitForFunction(() => / sur 8$/.test(document.querySelector('#spPile [data-n]').textContent)); // sept cartes, et le lot « À relier » de la pizza
     await kept('liste relue');
     // tapée puis « Ajouter » tout de suite, réponse lente : la phrase est lue avant l'envoi
     await go('oscar');

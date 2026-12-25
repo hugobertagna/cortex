@@ -1,10 +1,10 @@
 // « À ranger d'un coup » (écran Argent du PC, « À valider » du téléphone) : les cartes en quelques lots, le plus sûr en haut, chacun
-// avec son nombre et sa raison ; un lot s'ouvre, tout y est coché, un seul bouton. Le tri est fait par le serveur
+// chacun une question dans la pile des cartes (askHtml) ; un lot s'ouvre, tout y est coché, un seul bouton. Le tri est fait par le serveur
 // (lib/spend-lots.js, GET /api/spending/lots), qui relit tout au clic. « À ajouter » ouvre « Envoyer plusieurs »
-// (public/spend-batch.js) ; « Cortex hésite » : les cartes, une par une. « Déjà rangé » : ce qui est parti d'ici, et ce qui a
+// (public/spend-batch.js). Dans le menu « Plus » (restOf), « Déjà rangé » : ce qui est parti d'ici, et ce qui a
 // disparu tout seul, à remettre ligne par ligne ou d'un coup.
 // - Ce qui arrive ou change pendant qu'un lot est ouvert n'est jamais coché tout seul. Décochée, une ligne redevient une carte.
-// - « Cortex hésite » reste tant qu'il y a des questions, même sans aucun lot. Un tri qui ne se lit pas est dit (troubleHtml).
+// - Un tri qui ne se lit pas est dit (troubleHtml), et toutes les cartes se montrent.
 // - Relier attend dix secondes (« Annuler ») : Mes Dépenses ne sait pas défaire un lien.
 // Les noms viennent d'un mail, de Tricount ou de la banque : toujours échappés. Styles : public/css/spending.css.
 (function (root) {
@@ -23,19 +23,19 @@
   // l'ordre est celui du serveur ; why : dans la liste ; une fois ouvert : lead (ce qui se passe, l'essentiel), text, off (décocher) ; go : le bouton
   const LOTS = {
     known: {
-      title: 'Déjà dans tes dépenses', why: 'Déjà notées : leur carte ne sert plus.', lead: 'Ces achats sont déjà dans Mes Dépenses. Rien n\'est ajouté, changé ni effacé.',
+      title: 'Déjà dans tes dépenses', ask: (n) => (n > 1 ? `${n} achats sont déjà notés. Ranger leurs cartes ?` : 'Cet achat est déjà noté. Ranger sa carte ?'), why: 'Déjà notées : leur carte ne sert plus.', lead: 'Ces achats sont déjà dans Mes Dépenses. Rien n\'est ajouté, changé ni effacé.',
       text: 'Ranger enlève seulement leur carte d\'ici. Même prix, même nom, à trois jours près au plus.', off: 'Ce n\'est pas le même achat ? Décoche-le : il garde sa carte.', go: (n) => `Ranger ${plural(n, 'carte')}`,
     },
     link: {
-      title: 'À relier à ta banque', why: 'Déjà notées. Cortex a retrouvé leur paiement sur ton compte.', lead: 'Ces dépenses sont déjà notées. Rien n\'est ajouté, rien n\'est payé, ton total ne change pas.',
+      title: 'À relier à ta banque', ask: (n) => (n > 1 ? `${n} dépenses ont leur paiement. Les relier ?` : 'Cette dépense a son paiement. Les relier ?'), why: 'Déjà notées. Cortex a retrouvé leur paiement sur ton compte.', lead: 'Ces dépenses sont déjà notées. Rien n\'est ajouté, rien n\'est payé, ton total ne change pas.',
       text: 'Relier dit seulement à Cortex quel paiement de ta banque va avec chaque dépense. Son nom, son prix et sa catégorie restent ; seuls la date et le texte de la banque s\'y notent. Ces paiements ne te seront plus jamais proposés, donc pas de doublon. Tu as dix secondes pour annuler. Ensuite, un lien ne se défait plus d\'ici.',
       off: 'Un paiement ne va pas avec sa dépense ? Décoche la ligne : Cortex te demandera à part.', go: (n) => `Relier ${plural(n, 'dépense')} à ${n > 1 ? 'leur' : 'son'} paiement`,
     },
     twice: {
-      title: 'Même achat vu deux fois', why: 'Un achat, deux cartes : une seule suffit.', lead: 'Le même achat a ici deux cartes. Cortex en garde une et range l\'autre. Rien n\'est envoyé.',
+      title: 'Même achat vu deux fois', ask: (n) => (n > 1 ? `${n} achats ont deux cartes. En garder une seule ?` : 'Cet achat a deux cartes. En garder une seule ?'), why: 'Un achat, deux cartes : une seule suffit.', lead: 'Le même achat a ici deux cartes. Cortex en garde une et range l\'autre. Rien n\'est envoyé.',
       text: 'La carte qui reste te demandera quoi faire. Comme ça, tu ne l\'ajoutes pas deux fois.', off: 'Ce sont deux achats ? Décoche la ligne : chacun garde sa carte.', go: (n) => `Ranger ${plural(n, 'doublon')}`,
     },
-    add: { title: 'Prêtes à partir', why: 'Pas encore dans tes dépenses. Tu relis, puis tu envoies.' },
+    add: { title: 'Prêtes à partir', ask: (n) => `${plural(n, 'dépense')} ${n > 1 ? 'sont prêtes' : 'est prête'}. Tu les ajoutes ?`, why: 'Pas encore dans tes dépenses. Tu relis, puis tu envoies.' },
     old: {
       title: 'Trop vieux pour servir', why: 'Vus il y a plus de deux mois, sans réponse.', lead: 'Ces achats ont plus de deux mois et attendent toujours. Ranger enlève leur carte. Rien n\'est envoyé dans Mes Dépenses.',
       text: '', off: 'Tu veux en ajouter un ? Décoche-le : il garde sa carte.', go: (n) => `Ranger ${plural(n, 'carte')}`,
@@ -77,19 +77,39 @@
       : `<b>Cortex n'arrive pas à trier tes cartes.</b> ${old ? 'Ce que tu vois ici date d\'avant.' : 'Elles sont toutes là, une par une.'} Rien n'est perdu.`;
     return `<div class="sl-run sl-bad" role="status"><span class="c-grow">${text}</span>${trouble === 'fail' ? '<button type="button" class="c-b" data-sl-retry>Réessayer</button>' : ''}</div>`;
   }
-  /** La liste des lots ; brief : une seule ligne (« Mon compte » du téléphone) ; trouble : troubleHtml */
-  function listHtml(d, { brief = false, said = null, trouble = null } = {}) {
-    if (!d?.ready) return brief ? '' : troubleHtml(trouble, false);
-    const n = d.lots.length;
-    const line = n ? (n > 1 ? `${n} lots à ranger, un clic chacun` : 'Un lot à ranger d\'un clic') : d.doubt ? `Cortex hésite : ${plural(d.doubt, 'question')}` : '';
-    if (brief) return line && `<button type="button" class="ac-else" data-sl-all><span class="c-grow">${line}</span>${icon('right')}</button>`;
-    const row = (attr, title, why, num) => `<button type="button" class="sl-row" ${attr}><span class="c-grow"><b>${title}</b><small>${esc(why)}</small></span>${num ? `<span class="c-num">${num}</span>` : ''}${icon('right')}</button>`;
-    const run = d.linking && !d.linking.end;
-    const rows = d.lots.filter((l) => !(run && l.id === 'link')).map((l) => row(`data-sl="${l.id}"`, LOTS[l.id].title, LOTS[l.id].why, l.items.length));
-    if (!run && d.pairs.length && !itemsOf(d, 'link').length) rows.push(row('data-sl="link"', 'Des liens à vérifier', 'Déjà notées. À regarder une par une, sans urgence.', d.pairs.length));
-    if (d.doubt) rows.push(row('data-sl-doubt', 'Cortex hésite', 'Une question par carte.', d.doubt));
+  // relier est en route : ce lot n'attend plus de réponse
+  const linkRuns = (d) => Boolean(d.linking && !d.linking.end);
+  /** Un lot, une question : { key, lot, n, sum, names } ; pas ce qui est trop vieux, qui ne demande rien */
+  function asksOf(d) {
+    if (!d?.ready) return [];
+    return d.lots.filter((l) => l.id !== 'old' && !(l.id === 'link' && linkRuns(d))).map((l) => ({
+      key: 'l:' + l.id, lot: l.id, n: l.items.length, names: [...new Set(l.items.map((x) => x.name))].slice(0, 3),
+      sum: l.items.some((x) => x.amount == null || x.income) ? null : l.items.reduce((s, x) => s + Math.round(x.amount * 100), 0) / 100,
+    }));
+  }
+  /** La carte de cette question ; la liste à relire s'ouvre d'un clic */
+  function askHtml(q) {
+    const more = q.n - q.names.length;
+    return `<div class="sl-ask"><h3 class="sp-q">${esc(LOTS[q.lot].ask(q.n))}</h3>
+      <div class="sl-what">${q.sum == null ? '' : `<span class="c-amount">${esc(euro(q.sum))}</span>`}<p>${esc(q.names.join(', '))}${more > 0 ? ` et ${plural(more, 'autre')}` : ''}</p></div>
+      <p class="sp-when">${esc(LOTS[q.lot].why)}</p>
+      <div class="sp-acts"><span class="c-grow"></span><button type="button" class="c-b main" data-sl="${q.lot}">${q.n > 1 ? `Relire les ${q.n}` : 'Regarder'}</button></div></div>`;
+  }
+  /** Ce qui se consulte sans rien demander, pour le menu « Plus » : [{ id, title, sub, n }] */
+  function restOf(d) {
+    if (!d?.ready) return [];
     const trace = d.runs.reduce((s, r) => s + r.items.length, 0) + d.typed.length;
-    return `${said ? `<div class="sl-said" tabindex="-1" role="status"><span class="c-grow">${esc(said.text)}</span>${said.undo ? '<button type="button" class="c-b text" data-sl-undo-last>Annuler</button>' : ''}</div>` : ''}${troubleHtml(trouble, true)}${linkingHtml(d.linking)}${rows.length ? `<div class="sl-list" role="group" aria-label="Ce qui attend">${rows.join('')}</div>` : ''}${rows.length && d.tooOld ? `<p class="sl-note">${esc(oldText(d.tooOld))}</p>` : ''}${trace ? `<button type="button" class="c-b text sl-trace" data-sl="done">Déjà rangé (${trace})</button>` : ''}`;
+    const loose = !linkRuns(d) && !itemsOf(d, 'link').length ? d.pairs.length : 0;
+    return [
+      loose && { id: 'link', title: 'Des liens à vérifier', sub: 'Déjà notées, sans urgence', n: loose },
+      itemsOf(d, 'old').length && { id: 'old', title: LOTS.old.title, sub: LOTS.old.why, n: itemsOf(d, 'old').length },
+      (trace || d.tooOld) && { id: 'done', title: 'Déjà rangé', sub: 'À remettre, si tu veux', n: trace },
+    ].filter(Boolean);
+  }
+  /** Ce qu'un geste vient de faire, un lien en route, un tri qui ne se lit pas ; trouble : troubleHtml */
+  function listHtml(d, { said = null, trouble = null } = {}) {
+    if (!d?.ready) return troubleHtml(trouble, false);
+    return `${said ? `<div class="sl-said" tabindex="-1" role="status"><span class="c-grow">${esc(said.text)}</span>${said.undo ? '<button type="button" class="c-b text" data-sl-undo-last>Annuler</button>' : ''}</div>` : ''}${troubleHtml(trouble, true)}${linkingHtml(d.linking)}`;
   }
   // relier : l'attente, l'avancée, puis le bilan ; le compte à rebours n'est lu qu'une fois par un lecteur d'écran
   function linkingHtml(l) {
@@ -118,10 +138,10 @@
   }
 
   /**
-   * lists : [{ el, brief }] ; page : l'élément du lot ouvert. host : { get, post, say(erreur) → français, show(ouvert, titre), batch() :
-   * ouvrir « Envoyer plusieurs », cards() : aller aux cartes, all() : ouvrir la page entière, onState(), reload() : relire les listes }
+   * lists : [{ el }], ce que disent les gestes ; asks : la pile qui montre leurs questions ; page : l'élément du lot ouvert. host : { get,
+   * post, say(erreur) → français, show(ouvert, titre), batch() : ouvrir « Envoyer plusieurs », onState(), reload() : relire les listes }
    */
-  function mount({ lists, page }, host) {
+  function mount({ lists, asks, page }, host) {
     page.classList.add('sb');
     page.innerHTML = '<div class="sl-in"></div><div class="sb-live" role="status"></div><div class="sb-foot"><div class="sb-acts"><span class="c-grow"></span><button type="button" class="c-b main" data-sl-go></button></div></div>';
     const inside = page.querySelector('.sl-in');
@@ -168,7 +188,7 @@
     const ticked = () => itemsOf(d, at).filter((x) => on.get(x.key) !== false);
     function draw() {
       const v = shown();
-      for (const l of lists) put(l.el, listHtml(v, { brief: l.brief, said, trouble }));
+      for (const l of lists) put(l.el, listHtml(v, { said, trouble }));
       if (at && v) {
         meet();
         put(inside, pageHtml(v));
@@ -281,9 +301,7 @@
       const b = e.target.closest('button');
       if (!b || b.disabled) return;
       const has = (a) => b.hasAttribute(a);
-      if (has('data-sl-all')) host.all?.();
-      else if (has('data-sl-retry')) again();
-      else if (has('data-sl-doubt')) host.cards();
+      if (has('data-sl-retry')) again();
       else if (b.dataset.sl === 'add') host.batch();
       else if (b.dataset.sl) open(b.dataset.sl);
       else if (has('data-sl-undo-last')) undo(said.undo);
@@ -293,7 +311,7 @@
       else if (has('data-sl-same')) { id = id || newId(); ask('same', { id, key: b.dataset.slSame, to: b.dataset.to }, async (r) => { hidden = null; take(r.linking); draw(); }); } else if (has('data-sl-apart')) ask('apart', { key: b.dataset.slApart }, async () => { live.textContent = 'Elle a de nouveau sa carte.'; await again(); });
       else if (has('data-sl-tick')) { const all = ticked().length === itemsOf(d, at).length; for (const x of itemsOf(d, at)) on.set(x.key, !all); draw(); } else if (has('data-sl-go')) go();
     }
-    for (const el of [...lists.map((l) => l.el), page]) el.addEventListener('click', onClick);
+    for (const el of [...lists.map((l) => l.el), asks, page]) el.addEventListener('click', onClick);
     page.addEventListener('change', (e) => { const k = e.target.dataset.slCk; if (k === undefined) return; on.set(k, e.target.checked);
       inside.querySelector('[data-sl-tick]').textContent = ticked().length === itemsOf(d, at).length ? 'Tout décocher' : 'Tout cocher';
       inside.dataset.was = pageHtml(shown()); // déjà à l'écran : les lignes ne sont pas refaites
@@ -306,14 +324,16 @@
       holds: (key) => (d?.ready && d.hold[key]) || null,
       /** Les lots sont lus, ou ne viendront pas */
       known: () => known,
-      count: () => (d?.ready ? d.lots.length : 0),
-      asks: () => (d?.ready ? d.count.lots : 0),
+      /** Une question par lot, pour la pile des cartes */
+      asks: () => asksOf(d).map((q) => ({ ...q, draw: () => askHtml(q) })),
+      rest: () => restOf(d),
+      open,
       opened: () => at,
       has: (name) => itemsOf(d, name).length > 0,
     };
   }
 
-  const api = { mount, listHtml, lotHtml, doneHtml, linkingHtml, LOTS };
+  const api = { mount, listHtml, asksOf, askHtml, restOf, lotHtml, doneHtml, linkingHtml, LOTS };
   if (node) module.exports = api;
   else root.CortexSpendLots = api;
 })(typeof window !== 'undefined' ? window : globalThis);

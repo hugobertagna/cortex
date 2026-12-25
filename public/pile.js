@@ -37,7 +37,7 @@
     e.stopPropagation();
   }, true);
 
-  function mount(box, { items = [], key = (x) => x.id, card, main, skip = null, acts = {}, empty = '', hint = '', onShow = () => {}, went = () => 'C\'est déjà fait' }) {
+  function mount(box, { items = [], key = (x) => x.id, card, main, skip = null, acts = {}, empty = '', hint = '', onShow = () => {}, went = () => 'C\'est déjà fait', word = '', extra = () => false }) {
     const doc = box.ownerDocument;
     let list = [];
     let at = 0;
@@ -64,8 +64,10 @@
     const cur = () => list[at] || null;
 
     function head() {
-      $('[data-n]').textContent = `${at + 1} sur ${list.length}`;
-      $('[data-n]').hidden = !list.length || Boolean(ended);
+      const asks = list.filter((x) => !extra(x)); // une carte montrée sans être une question ne compte pas
+      const n = asks.indexOf(cur()) + 1;
+      $('[data-n]').textContent = n ? `${word}${n} sur ${asks.length}` : '';
+      $('[data-n]').hidden = !n || Boolean(ended);
       if ($('[data-said]').textContent !== said) $('[data-said]').textContent = said;
       $('[data-undo]').hidden = !undo;
       // not disabled: the focus would be lost at the last card

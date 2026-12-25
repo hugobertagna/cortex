@@ -1,11 +1,12 @@
 // « Quand un ami paie, ma part compte » (lib/tricount-cards.js, routes /api/tricount/part et /lost), le même sur le PC et le téléphone :
 // - mount(box, host) : le choix, dans Réglages : quand je rembourse (d'office), ou tout de suite ;
-// - lost(box, host) : en haut d'« À valider », et là seulement, une part réglée sans virement, donc comptée nulle part :
+// - questions(host) : une part réglée sans virement, donc comptée nulle part, est une question dans la pile des cartes ({ key, sig, draw() }) :
 //   « Ajouter » (nom, date, catégorie, puis un second clic) ou « Ne pas la compter ». `hold` : un achat payé pour tous la compte
-//   peut-être déjà, à dire d'abord ; `over` : comptée deux fois, avec « Corriger ma part » ;
+//   peut-être déjà, à dire d'abord ; `over` : comptée deux fois, avec « Corriger ma part ». lost(box, host) : ce qui n'attend pas
+//   de réponse ici, la carte d'un achat la donne déjà (`hold.card`) ;
 // - waits(box, host) : ce que ce choix tait, repliés, à lire ; ce qu'il a payé pour d'autres (sa part est 0) ; et ses « Oui, la même »,
 //   à défaire (/api/tricount/unsame ; host.back(clé) : sa carte revient). set(d) : ce que répond GET /api/tricount.
-// host = { get, post, say, toast }. Titres et noms viennent d'autres personnes : toujours échappés.
+// host = { get, post, say, toast, changed() : relu après une réponse }. Titres et noms viennent d'autres personnes : toujours échappés.
 (function (root) {
   'use strict';
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -18,19 +19,21 @@
   const folds = [];
 
   // ---------- une part réglée sans virement ----------
-  function lostHtml(d) {
+  const keyOf = (x) => `p:${x.id}${x.over ? ':over' : ''}`;
+  // only : la clé d'une seule part
+  function lostHtml(d, only = null) {
     const l = d?.later;
     if (!l) return '';
-    const rows = l.lost.map((x) => {
+    const rows = l.lost.filter((x) => (only ? keyOf(x) === only : x.hold?.card)).map((x) => {
       const box = (title, text, acts) => `<div class="c-say tp-lost" role="note" data-tp="${esc(x.id)}"${x.over ? ' data-tp-over' : ''}><div class="c-grow"><b>${title}</b><p>${text}</p>${acts ? `
         <div class="c-row">${acts}</div>` : ''}</div></div>`;
       const no = '<button type="button" class="c-b text" data-tp-no>Ne pas la compter</button>';
       if (x.over) return box(`${esc(eur(x.amount))} comptés deux fois`, `Dans « ${esc(x.title)} », tu as ajouté ta part, et « ${esc(x.name)} » est noté au prix entier, qui la compte déjà. ${x.fix ? `Corriger met ta part de « ${esc(x.fix.desc || x.name)} », dans Mes Dépenses, à ${esc(eur(x.fix.share))}.` : `Dans Mes Dépenses, mets seulement ta part de « ${esc(x.name)} ».`}`, x.fix && '<button type="button" class="c-b" data-tp-fix>Corriger ma part</button>');
-      if (x.hold) return box(`${esc(eur(x.amount))} de ta part, peut-être déjà comptés`, `Dans « ${esc(x.title)} », ils sont réglés par ce que tu as payé pour les autres. « ${esc(x.hold.name)} » (${esc(eur(x.hold.amount))}, le ${esc(day(x.hold.date))}) semble noté au prix entier, qui les compte déjà. ${x.hold.card ? `Réponds d'abord pour « ${esc(x.hold.name)} », plus bas.` : 'Si c\'est bien lui, ne la compte pas.'}`, no);
+      if (x.hold) return box(`${esc(eur(x.amount))} de ta part, peut-être déjà comptés`, `Dans « ${esc(x.title)} », ils sont réglés par ce que tu as payé pour les autres. « ${esc(x.hold.name)} » (${esc(eur(x.hold.amount))}, le ${esc(day(x.hold.date))}) semble noté au prix entier, qui les compte déjà. ${x.hold.card ? `Réponds d'abord pour « ${esc(x.hold.name)} ».` : 'Si c\'est bien lui, ne la compte pas.'}`, no);
       const how = x.who ? `Tu as remboursé ${esc(x.who)} le ${esc(day(x.date))} (« ${esc(x.title)} »). Cortex ne voit pas ce virement sur ton compte.` : `Dans « ${esc(x.title)} », tu l'as réglée en payant autre chose pour les autres, sans virement.`;
       return box(`${esc(eur(x.amount))} de ta part, comptés nulle part`, `${how}${x.unsure ? ' Tu l\'as peut-être déjà notée : regarde avant.' : ''}`, `<button type="button" class="c-b" data-tp-open>Ajouter à mes dépenses</button>${no}`);
     }).join('');
-    return rows + (l.unread ? '<div class="c-say" role="note"><div class="c-grow">Un de tes Tricounts a une ligne que Cortex ne sait pas compter : il ne peut pas dire si une part y a été réglée sans virement.</div></div>' : '');
+    return rows + (l.unread && !only ? '<div class="c-say" role="note"><div class="c-grow">Un de tes Tricounts a une ligne que Cortex ne sait pas compter : il ne peut pas dire si une part y a été réglée sans virement.</div></div>' : '');
   }
   const formHtml = (x, cats) => `<form class="tp-form" autocomplete="off" novalidate>
     <label class="c-fld">Nom<input class="c-in" name="desc" maxlength="60" value="${esc(x.desc)}"></label>
@@ -45,17 +48,25 @@
       n.open = null;
       n.host.toast(fix ? `Ta part est maintenant de ${eur(fix.share)}` : body.add ? `${eur(body.amount)} ajoutés à Mes Dépenses` : 'Cette part ne sera pas comptée');
       await load(n.host);
-      n.box.querySelector('button')?.focus({ preventScroll: true });
+      n.host.changed?.();
     } catch (e) {
       b.disabled = false;
       const like = body.add && e.data?.maybe;
-      if (!body.add || !b.isConnected) { n.host.toast(n.host.say(e)); await load(n.host); return; }
+      if (!body.add || !b.isConnected) { n.host.toast(n.host.say(e)); await load(n.host); n.host.changed?.(); return; }
       row.querySelector('.tp-msg').textContent = like?.length ? `Déjà dans Mes Dépenses ? ${like.map((x) => `« ${x.desc} », ${eur(x.amount)}, le ${day(String(x.date).slice(0, 10))}`).join(' ; ')}.` : n.host.say(e);
       if (like?.length) { n.anyway = like.map((x) => String(x.id)); b.textContent = 'Ajouter quand même'; }
     }
   }
-  function lost(box, host) {
-    const n = { box, host, was: '', open: null, anyway: [] };
+  const asks = new Map(); // clé → son élément : ce qu'il y remplit reste, d'une relecture à l'autre
+  function questions(host) {
+    return (data?.later?.lost || []).filter((x) => !x.hold?.card).map((x) => ({ key: keyOf(x), sig: JSON.stringify(x), draw() {
+      const key = keyOf(x);
+      if (!asks.has(key)) { const el = document.createElement('div'); el.className = 'tp-ask'; asks.set(key, el); lost(el, host, key); }
+      return asks.get(key);
+    } }));
+  }
+  function lost(box, host, only = null) {
+    const n = { box, host, only, was: '', open: null, anyway: [] };
     losts.push(n);
     const rowOf = (e) => { const row = e.target.closest('[data-tp]'); return { row, x: data?.later?.lost.find((y) => y.id === row?.dataset.tp && Boolean(y.over) === row.hasAttribute('data-tp-over')) }; };
     box.addEventListener('click', (e) => {
@@ -141,8 +152,8 @@
 
   function draw() {
     drawPick();
-    const html = lostHtml(data);
     for (const n of losts) {
+      const html = lostHtml(data, n.only);
       if (n.open && data?.later?.lost.some((x) => x.id === n.open && !x.over && !x.hold)) continue; // ce qu'il remplit reste
       n.open = null;
       if (n.was !== html || n.box.querySelector('.tp-form')) { n.was = html; n.box.innerHTML = html; }
@@ -158,6 +169,6 @@
   function set(d) { if (d) { data = d; draw(); } }
   const load = async (host) => { try { set(await host.get('/api/tricount')); } catch { /* ce qui était lu reste */ } };
 
-  root.CortexTricountPart = { mount, lost, waits, set, lostHtml, waitsHtml, othersHtml, linkedHtml };
+  root.CortexTricountPart = { mount, lost, questions, waits, set, lostHtml, waitsHtml, othersHtml, linkedHtml };
   if (typeof module !== 'undefined') module.exports = root.CortexTricountPart;
 })(typeof window !== 'undefined' ? window : globalThis);

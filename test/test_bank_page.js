@@ -3,7 +3,7 @@
 // l'agenda, « C'est la même » ou « C'est une autre », la rentrée d'argent, « N déjà là », « Envoyer plusieurs » ; un libellé
 // piégé reste du texte ; sans banque, rien. Fausse banque, faux Mes Dépenses, tout est inventé ; sauté sans Playwright.
 // CORTEX_SHOTS : le dossier des captures.
-/* global document, innerWidth, window, goScreen, pendLots, spendLots -- dans page.evaluate, côté page */
+/* global document, innerWidth, window, goScreen, pendLots, pendPiles, spendLots, spendPile, batchOpen, showBatch -- dans page.evaluate, côté page */
 'use strict';
 const assert = require('assert');
 const fs = require('fs');
@@ -97,7 +97,7 @@ function world() {
     await m.goto(at + (phone ? '/m.html' : '/'), { waitUntil: 'load' });
     if (phone) await m.click('[data-pend]');
     else await m.waitForFunction(() => { const v = document.querySelector('#spendView'); if (v.classList.contains('hidden')) goScreen('spend'); return !v.classList.contains('hidden') && document.querySelector('#spList [data-k]'); }, null, { polling: 150 });
-    await m.waitForSelector('#spPile .sp-card');
+    await m.waitForSelector('#spPile .c-card');
     return m;
   }
   const card = (m) => m.locator('#spPile .sp-card');
@@ -124,26 +124,22 @@ function world() {
     if (phone) assert.match(await m.innerText(low), /180 opérations déjà là/);
     // le lot « À relier à ta banque » : dit ce que ça change, un seul clic, rien avant
     const lots = phone ? '#pendLots' : '#spLots';
-    await m.click(`${lots} [data-sl="link"]`);
+    await m.evaluate((p) => (p ? pendPiles().spend : spendPile()).go('l:link'), phone);
+    await m.click('#spPile [data-sl="link"]');
     assert.match(await m.innerText('.sl-in'), /Rien n'est ajouté, rien n'est payé, ton total ne change pas\.[\s\S]*180 lignes/);
     assert.deepStrictEqual(app.db.refs, {});
     await snap(m, '0-deja-la');
     await m.click('[data-sl-go]');
     await m.waitForFunction((s) => /180 dépenses reliées à leur paiement\./.test(document.querySelector(s).innerText), lots);
     await m.click(`${lots} [data-sl-seen]`);
-    assert.strictEqual(await m.locator(`${lots} [data-sl="link"]`).count(), 0);
+    assert.strictEqual(await m.evaluate((p) => (p ? pendLots() : spendLots()).asks().some((x) => x.lot === 'link'), phone), false);
     assert.strictEqual(Object.keys(app.db.refs).length, 180);
     // la suite regarde les cartes une par une : sans les lots, elles y sont toutes (comme quand ils ne se lisent pas)
     await m.route('**/api/spending/lots', (r) => r.fulfill({ json: { ready: false, lots: [], hold: {}, pairs: [], typed: [], runs: [], count: {}, linking: null } }));
     await m.evaluate((p) => (p ? pendLots() : spendLots()).load(), phone);
     const n = await m.innerText('#spPile [data-n]');
     assert.match(n, / sur 8$/, 'huit opérations ; les cinq mails n\'ont pas de carte à eux');
-    // une seule ligne d'aide sur le téléphone : quoi faire, combien il en reste ; les onglets comptent sur le PC
-    if (phone) assert.strictEqual(await m.innerText('#spPile .sp-help'), 'Réponds à chaque carte. Il en reste 8 : 6 nouvelles, 1 à comparer, 1 rentrée d\'argent.');
-    else {
-      const tabs = (await m.locator('#spendTabs [role=tab]').allInnerTexts()).map((x) => x.replace(/\s+/g, ' '));
-      for (const want of ['À ajouter 6', 'À comparer 1']) assert.ok(tabs.includes(want), tabs.join());
-    }
+    assert.match(n, /^Question \d+ sur 8$/);
 
     // une nouvelle : une question, le nom lisible, le motif en petit, la catégorie à choisir ; le reste est replié
     await go(m, 'lina');
@@ -266,7 +262,7 @@ function world() {
     assert.strictEqual(await m.evaluate(() => window.piege), undefined);
     await fits(m, 'libellé piégé');
 
-    if (!phone) await m.click('#spTab-else'); // « Tricount et mails »
+    if (!phone) { await m.click('#acPlus'); await m.locator('#frameMenu [role=menuitem]').filter({ hasText: 'Tricount et mails' }).click(); }
     // vu seulement dans un mail, sur une période que la banque a lue : replié, consultable, ajoutable
     await m.click(`${low} .bk-off summary`);
     assert.match((await m.innerText(low)).replace(/[\u00a0\u202f]/g, ' '), /Vus dans tes mails, pas sur ton compte \(1\)[\s\S]*Pravo, 44,00 €/);
@@ -287,7 +283,7 @@ function world() {
     await m.waitForFunction((s) => /1 achat attend son débit/.test(document.querySelector(s).innerText), low);
 
     // « Envoyer plusieurs » : les opérations sûres sont cochées, le bouton dit le total
-    await m.locator(phone ? '#pendMany:visible, #pendLots [data-sl="add"]' : '#spMany:visible, #spLots [data-sl="add"]').first().click();
+    await m.evaluate((p) => (p ? batchOpen() : showBatch(true)), phone);
     await m.waitForSelector('.sb-row');
     await snap(m, '10-plusieurs');
     const row = (k) => m.locator(`.sb-row[data-r="b:${k}"]`);

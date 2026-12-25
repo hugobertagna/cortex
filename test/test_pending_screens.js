@@ -290,7 +290,11 @@ async function onScreen() {
         await page.click('#spList .sorts-ign summary');
         await page.click('#spList [data-sp-back="z"]');
         await wait(() => last()[0] === '/api/spending/unignore' && last()[1].key === 'z', 'remise');
-        await page.focus('#spTabSend');
+        // les onglets de la liste sont derrière « Plus » ; demandés, ils restent, et les flèches passent de l'un à l'autre
+        await page.click('#acPlus');
+        await page.locator('#frameMenu [role=menuitem]').filter({ hasText: 'Récurrentes' }).click();
+        await page.keyboard.press('ArrowLeft');
+        assert.strictEqual(await page.evaluate(() => document.activeElement.id), 'spTabSend');
         await page.keyboard.press('ArrowRight');
         assert.deepStrictEqual([await page.evaluate(() => document.activeElement.id), await seen('#spAgain')], ['spTabAgain', true]);
       }

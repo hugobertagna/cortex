@@ -1027,7 +1027,7 @@ async function screen() {
       m.on('pageerror', (e) => errors.push(e.message));
       await m.goto(srv.url + (phone ? '/m.html' : ''), { waitUntil: 'load' });
       if (phone) await m.click('[data-pend]'); else await m.click('#actSpend');
-      await m.waitForSelector('#spPile .sp-card');
+      await m.waitForSelector('#spPile .c-card'); // un lot passe avant les cartes
       const go = async (key) => {
         await m.waitForFunction(([k, tel]) => { const p = tel ? pend.piles.spend : spendState.pile; if (p.busy()) return false; p.go(k); return p.key() === k; }, [key, phone], { polling: 100 });
       };
@@ -1094,7 +1094,7 @@ async function screen() {
         await srv.spending.list({ fresh: true });
         await m.reload({ waitUntil: 'load' });
         if (phone) await m.click('[data-pend]'); else await m.click('#actSpend');
-        await m.waitForSelector('#spPile .sp-card');
+        await m.waitForSelector('#spPile .c-card');
         await go('b:v');
         await card.filter({ hasText: /noté dans Tricount/i }).waitFor();
       };
