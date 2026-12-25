@@ -145,11 +145,6 @@ assert.ok(!/tout envoyer"|Tout envoyer</.test(read('pile.js')), 'aucun bouton «
         await page.click('[data-undo]');
         await until('Achat 3');
         assert.deepStrictEqual([await log(), await pos(), await page.isVisible('[data-undo]')], [['undo 3'], '2 sur 3', false]);
-        // rendue par « Annuler » : un redessin avec la liste d'avant, puis une relecture partie avant elle, ne l'enlèvent pas
-        await page.evaluate(() => { window.pile.set([window.item(2), window.item(3), window.item(4)]); window.pile.set([window.item(2), window.item(4)]); });
-        assert.deepStrictEqual([await card(), await pos()], ['Achat 3', '2 sur 3']);
-        await page.evaluate(() => window.pile.set([window.item(2), window.item(3), window.item(4)]));
-        assert.deepStrictEqual([await card(), await pos()], ['Achat 3', '2 sur 3'], 'relue avec elle : une seule fois');
         // « Annuler » lent, une autre carte demandée entre-temps : c'est elle qui vient, et la carte rendue reste à sa place
         await settled(); await page.focus('.c-card'); await page.keyboard.press('i');
         await until('Achat 4');

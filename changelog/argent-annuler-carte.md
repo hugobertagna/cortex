@@ -1,1 +1,0 @@
-- **« Annuler » : la carte rendue ne repart plus.** Une liste lue juste avant ne l'enlève plus de l'écran.
