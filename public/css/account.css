@@ -10,7 +10,7 @@
 .ac-find input::placeholder { color: var(--fg2); opacity: 1; } .ac-find:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; } .ac-find:focus-within kbd { display: none; }
 .money-tabs button[aria-selected="true"] { background: var(--st-tile); }
 .money-open { margin-left: auto; flex: none; background: var(--st-tile); text-decoration: none; } .layout:not([data-screen="spend"][data-money="spend"]) .money-open { display: none; /* ailleurs : dans « Plus » */ }
-.layout[data-screen="spend"] .money-open:not(.hidden) ~ .pending-btn { margin-left: 0; }
+.layout[data-screen="spend"][data-money="spend"] .money-open:not(.hidden) ~ .pending-btn { margin-left: 0; }
 
 /* le chiffre et la question d'abord, la liste à côté ; dessous quand c'est étroit */
 .sorts.ac { grid-template-columns: minmax(340px, 400px) minmax(0, 1fr); }

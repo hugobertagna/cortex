@@ -114,10 +114,24 @@ process.env.CORTEX_TRICOUNT_API = 'http://127.0.0.1:9'; // jamais le vrai
     await pc.waitForSelector('#actSpend', { state: 'visible' });
     assert.strictEqual(await m.$eval('#moneyWire', (b) => b.hidden), true, 'plus rien à brancher');
     assert.strictEqual(await wide(), four, 'quatre ou cinq onglets, toute la largeur');
+    // rien qu'un groupe : lui d'abord, sur les deux écrans ; brancher le reste est proposé à côté, avec les mêmes mots et le même bouton
     await m.click('#moneyTab');
     await m.waitForSelector('#acTabGroups', { state: 'visible' });
     await pc.click('#actSpend');
     await pc.waitForSelector('#moTabGroups', { state: 'visible' });
+    const offer = {};
+    for (const [who, p, tabs, groups, mine] of [['PC', pc, '#moneyTabs', '#moGroups', '#spPile'], ['téléphone', m, '#acTabs', '#acGroups', '#acList']]) {
+      await p.locator(`${tabs} [data-mo="groups"][aria-selected="true"]`).waitFor();
+      await p.locator(groups).getByText('Cabane').first().waitFor();
+      await p.click(`${tabs} [data-mo="account"]`);
+      await p.locator(`${mine} .c-void button`).waitFor();
+      assert.strictEqual(await p.locator(`${mine} .c-void button`).count(), 1, who);
+      offer[who] = await p.innerText(`${mine} .c-void`);
+    }
+    assert.strictEqual(offer.PC, offer['téléphone']);
+    assert.match(offer.PC, /Tes groupes marchent sans\.\s+Choisir quoi brancher/);
+    await pc.click('#spPile .c-void button');
+    await pc.waitForSelector('#accSpend *', { state: 'visible' });
     await pc.evaluate(() => window.openPrefs('money'));
     await pc.waitForSelector('#accSpend *');
     assert.strictEqual(await pc.isVisible('#prefsGroups'), false, 'l\'écran Argent est là : pas un deuxième chemin');

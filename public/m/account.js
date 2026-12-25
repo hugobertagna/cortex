@@ -30,14 +30,15 @@ const acTools = Acc.tools({
 
 registerScreen('account', {
   el: account, title: 'Argent', search: () => { acTab('account'); $('#acFindBox').hidden = $('#acFilters').hidden = false; $('#acFind').focus(); },
-  open: ({ tab = null, from, ...opts } = {}) => { ac.inst = null; acTab(tab || ac.tab, opts); pendLoad(); }, // eslint-disable-line no-unused-vars -- from : l'écran quitté, pas une option de l'onglet
-  again: () => { ac.show = 'all'; acFindClose(); acTab('account'); account.scrollTop = 0; },
+  open: ({ tab = null, from, ...opts } = {}) => { ac.inst = null; acTab(tab || acFirst(), opts); pendLoad(); }, // eslint-disable-line no-unused-vars -- from : l'écran quitté, pas une option de l'onglet
+  again: () => { ac.show = 'all'; acFindClose(); acTab(moneyLinked.only() ? 'groups' : 'account'); account.scrollTop = 0; },
 });
 
 // ---------- les onglets ----------
 // rien de relié : « Argent » quitte la barre du bas (⋯ dit quoi brancher, #moneyWire) et « Groupes » attend dans « Plus » ; à l'écran, ils se montrent
 const moneyLinked = window.CortexMoneyLinked.mount({ get: (p) => getJson(p, { headers: { 'X-Cortex': '1' } }), draw: () => { moneyPlace(); if (acShown()) acTabs(); } });
 const acTabOn = (k) => MONEY[k].has() && (k !== 'groups' || ac.tab === k || moneyLinked.linked());
+const acFirst = () => (moneyLinked.only() ? 'groups' : ac.tab); // rien qu'un groupe : lui d'abord
 function moneyPlace() {
   $('#moneyTab').hidden = state.view !== 'account' && !moneyLinked.linked();
   $('#moneyWire').hidden = moneyLinked.linked();
@@ -118,8 +119,8 @@ $('#acMoreList').addEventListener('click', (e) => { const b = e.target.closest('
 /** Ce que dit public/m/bank.js de la banque, demandé dès que « Mon compte » n'a pas de compte à montrer */
 function acBankIs(st) { const inst = st ? Boolean(st.installed) : 'mute'; if (inst !== ac.inst) { ac.inst = inst; acDraw(); } }
 function acNoBank(mails) {
-  const link = mails?.account?.connected ? 'Relie ta banque pour voir tes opérations ici, jour par jour.' : 'Branche d\'abord Mes Dépenses sur ton ordinateur, dans Réglages.';
-  const [text, btn] = ac.inst === true ? [link, '<button type="button" class="c-b main" data-ac-bank>Relier ma banque</button>']
+  if (mails?.account && !mails.account.connected) return Acc.noneHtml(moneyLinked.bank(), 'data-ac-wire');
+  const [text, btn] = ac.inst === true ? ['Relie ta banque pour voir tes opérations ici, jour par jour.', '<button type="button" class="c-b main" data-ac-bank>Relier ma banque</button>']
     : ac.inst === false ? ['La lecture du compte n\'est pas installée sur ton serveur. Ce qui est vu dans Tricount et tes mails reste ici.', '']
       : ac.inst === 'mute' ? ['Cortex n\'a pas répondu.', '<button type="button" class="c-b" data-pend-retry>Réessayer</button>'] : ['', ''];
   return `<div class="c-void">${CortexIcons.icon('coin')}<b>Ton compte n'est pas relié</b>${text && `<p>${text}</p>`}${btn}</div>`;
@@ -262,7 +263,7 @@ $('#acMine').addEventListener('click', (e) => {
   if (pendLowClick(e)) return;
   if (add && acTwice(e, add.dataset.acAdd)) return;
   if (add) { if (add.hasAttribute('data-ac-open')) acOpen(add.dataset.acAdd); else acAdd(add.dataset.acAdd); } else if (row) acOpen(row.dataset.k);
-  else if (show) { ac.show = show.dataset.acShow; acDraw(); } else if (on('[data-ac-bank]')) bankOpen(); else if (on('[data-ac-many]')) batchOpen();
+  else if (show) { ac.show = show.dataset.acShow; acDraw(); } else if (on('[data-ac-bank]')) bankOpen(); else if (on('[data-ac-wire]')) openFull('argent'); else if (on('[data-ac-many]')) batchOpen();
   else if (on('[data-ac-older]')) { on('[data-ac-older]').disabled = true; pend.all = true; pendLoad(); } else if (on('[data-pend-retry]')) { if (ac.inst === 'mute') ac.inst = null; pendLoad(true); } else if (on('[data-pend-key]')) onFullPage('money');
   else if (on('[data-ac-ask]')) openPending({ money: true });
 });
