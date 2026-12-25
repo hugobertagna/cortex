@@ -76,7 +76,7 @@ async function talk() {
   // une question : ses propres mots, dits pour être entendus ; la conversation continue
   const r1 = await ask('Quel jour on est ?');
   assert.deepStrictEqual(r1, { say: 'Voilà.', chat: r1.chat, more: MORE });
-  assert.deepStrictEqual(calls[0], { chatId: r1.chat, text: 'Quel jour on est ?', said: true, mode: 'chat', useProfile: true, context: { voice: true } });
+  assert.deepStrictEqual(calls[0], { chatId: r1.chat, text: 'Quel jour on est ?', said: true, mode: 'chat', useProfile: true, context: { voice: true, screen: false } });
   assert.strictEqual((await ask('Et demain ?')).chat, r1.chat);
   assert.notStrictEqual((await ask('Et après ?', { chat: 'cautre1234' })).chat, 'cautre1234', 'jamais la conversation de quelqu\'un d\'autre');
   const c2 = (await ask('Encore')).chat;

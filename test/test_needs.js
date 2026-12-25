@@ -2,7 +2,7 @@
 // cause une fois ; ce qui se répare seul se tait tant que ça ne dure pas ; une seule notification ; et le même message sur
 // l'accueil du PC et Aujourd'hui du téléphone (clair et sombre), qui part dès que c'est réparé.
 // CORTEX_SHOTS=<dossier> : garde les captures.
-/* global document, onLive, screenState, prefsState, cortexNeeds, needs -- dans page.evaluate, côté page */
+/* global document, onLive, screenState, prefsState, goScreen, ml, accState, drawMailSay, cortexNeeds, needs -- dans page.evaluate, côté page */
 'use strict';
 const assert = require('assert');
 const fs = require('fs');
@@ -252,6 +252,15 @@ async function onScreen() {
     assert.deepStrictEqual(await page.$$eval('#healthList li', (l) => l.slice(0, 3).map((x) => x.dataset.hid)), ['bank', 'money', 'account:c'], "même ordre que l'accueil");
     assert.doesNotMatch(await page.innerText('#healthList [data-hid="money"]'), /Mes Dépenses[\s\S]*Mes Dépenses/, 'dit une fois');
     if (shots) await page.screenshot({ path: path.join(shots, 'sante-pc.png') });
+    // Mails et Argent : les mots et le bouton de l'accueil, droit au geste
+    await page.evaluate(() => { goScreen('mails'); });
+    await page.waitForFunction(() => screenState.name === 'mails');
+    await page.evaluate((list) => { ml.boxes = [{ id: 'c', label: 'x' }]; accState.list = list; drawMailSay(); }, inputs.accounts);
+    assert.match(await page.innerText('#mlSay'), /« Mon agenda des cours et des rendez-vous » ne se met plus à jour\. Le serveur ne répond pas\.\s*Réessayer/);
+    await page.route(/\/api\/spending(\?.*)?$/, (r) => r.fulfill({ json: { account: { connected: true, error: 'refusée', errorCode: 'auth' }, error: 'refusée', cards: [], likely: [] } }));
+    await page.evaluate(() => { goScreen('spend'); });
+    await page.locator('#spSay', { hasText: 'Mes Dépenses refuse la clé de Cortex.' }).locator('button', { hasText: 'Changer la clé' }).click();
+    await page.waitForFunction(() => screenState.name === 'prefs' && prefsState.rub === 'money');
     await page.context().close();
     // une panne réparée entre-temps : l'adresse du téléphone n'ouvre plus rien d'autre que Santé
     inputs = {};

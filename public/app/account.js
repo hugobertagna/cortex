@@ -115,7 +115,7 @@ function acList(rows, all, { othersHtml, folds, ignored }) {
   const soon = d.shut ? '' : A.waitingHtml(d, { show, q, ...f });
   const more = (n) => (n ? `<button type="button" class="c-b sorts-more" data-sp-do="older">Plus anciennes (${n})</button>` : '');
   if (!d.shut && (q || f.mon || f.cat)) return `${soon}${html || !soon ? total : ''}${html || (soon ? '' : `<p class="sorts-none">${esc(A.nothing(show, q, f))}</p>`)}${f.mon || f.cat ? '' : othersHtml}${more(d.oldRows)}`;
-  if (d.shut) return `<div class="c-void">${icon('lock')}<b>Ta banque est verrouillée</b><p>Tape ton mot de passe Cortex pour revoir ton compte.</p><button type="button" class="c-b main" data-sp-do="accounts">Déverrouiller</button></div>${others.length ? acElse(others.length) : ''}`;
+  if (d.shut) return `<div class="c-void">${icon('lock')}<b>Ta banque attend ton mot de passe Cortex</b><p>Ton compte revient juste après.</p><button type="button" class="c-b main" data-sp-do="bank">Déverrouiller</button></div>${others.length ? acElse(others.length) : ''}`;
   const top = show === 'all' ? subsLine() + window.CortexTricountAdd.dueHtml(triState.data?.due, triState.data?.auto) + (others.length ? acElse(others.length) : '') : '';
   return `${soon}${top}${html || `<p class="sorts-none">${esc(A.nothing(show, ''))}</p>`}${more(d.oldRows)}`;
 }

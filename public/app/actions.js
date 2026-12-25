@@ -118,6 +118,24 @@ function onActionsEvent(msg) {
   renderActions();
   if (more || msg.sent || msg.ask || msg.done?.length) aiStick(more);
 }
+// « Se connecter à … » (public/desk-link.js): the server's screen in this same window (the application opens no other), and
+// back here by « C'est fait ». What is typed is saved first
+$('#aiActions').addEventListener('click', async (e) => {
+  const link = e.target.closest('a[data-desk]');
+  if (!link || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  e.preventDefault();
+  rememberChat();
+  if (await leaveCurrent()) location.assign(link.href);
+});
+async function deskBack(aid, chat) {
+  try {
+    if (chat && aiState.chatId !== chat) await openChat(chat);
+    setPanel(true); setRightTab('ai');
+    if (chat && aiState.chatId !== chat) throw new Error('Je n\'ai pas retrouvé notre conversation.');
+    const r = await api('/api/actions/web', { method: 'POST', body: { id: aid } });
+    if (r.resume) askAssistant(r.resume);
+  } catch (err) { toastError(err); }
+}
 $('#aiAll').addEventListener('click', async (e) => {
   if (!e.target.closest('[data-act-all]') || aiCards.all) return;
   aiCards.all = true;

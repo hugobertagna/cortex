@@ -302,6 +302,7 @@ const TOOLS = [
         when: { type: 'string', description: 'web_booking, web_cancel, web_done: when the booking is, ISO 8601 with the time zone' },
         details: { type: 'string', description: 'web_booking: price and how it is paid ("payé sur place", or "à payer en ligne", deposit, card asked), person, anything the user should check before validating. web_cancel: only a condition the site sets for cancelling (too late, credit note…), else nothing' },
         url: { type: 'string', description: 'web_booking: the booking page; site_login: the sign-in page (https)' },
+        need: { type: 'string', enum: ['login', 'code', 'look'], description: 'site_login: what only the user can do there: sign in (default), type a code they received ("code"), or see and handle something on the page, such as a check that they are human ("look")' },
         reason: { type: 'string', description: 'site_login: why you need this site, in one sentence for the user. web_done: why the site refused' },
       },
       required: ['type'],

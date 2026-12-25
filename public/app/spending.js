@@ -266,7 +266,8 @@ function drawSpendList() {
   const t = triState.data;
   const who = (t?.lists || []).filter((l) => !l.me).map((l) => `« ${l.title} »`);
   const says = [
-    spendOn() && (d.error || d.account.error) && [`<b>Mes Dépenses.</b> ${esc(d.error || d.account.error)}`, 'retry', 'Réessayer', ' bad'],
+    spendOn() && ['auth', 'readonly'].includes(d.account.errorCode) ? ['<b>Mes Dépenses refuse la clé de Cortex.</b>', 'money', 'Changer la clé', ' bad']
+      : spendOn() && (d.error || d.account.error) && [`<b>Mes Dépenses.</b> ${esc(d.error || d.account.error)}`, 'retry', 'Réessayer', ' bad'],
     spendOn() && t && (t.stopped?.message || t.lists.find((l) => l.error)?.error || (!d.error && t.error)) && [`<b>Tricount.</b> ${esc(t.stopped?.message || t.lists.find((l) => l.error)?.error || t.error)}`, 'accounts', 'Voir', ' bad'],
     spendOn() && who.length && [`${esc(who.join(', '))} : dis qui tu es dans les Réglages.`, 'accounts', 'Choisir', ''],
     ...(bankState.data?.shut ? [] : window.CortexBankCards.says(spendSrc().bank, d?.error)) // verrouillée : dit à la place des lignes
@@ -295,6 +296,7 @@ $('#spendView').addEventListener('click', async (e) => {
   }
   const act = e.target.closest('[data-sp-do]')?.dataset.spDo;
   if (act === 'accounts') openPrefs('money');
+  else if (act === 'bank' || act === 'money') cortexNeeds.repair(act, act); // droit au champ (public/app/health.js)
   else if (act === 'add') openSpendAdd();
   else if (act === 'retry') spendReload({ fresh: true }); else if (act === 'older') { e.target.closest('button').disabled = true; spendOlder(); }
 });
