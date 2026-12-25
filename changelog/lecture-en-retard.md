@@ -1,0 +1,1 @@
+- **Argent : plus d'état d'avant à l'écran.** Juste après un ajout ou une annulation, une lecture de Mes Dépenses en retard pouvait remettre l'ancienne liste pendant deux minutes : une part déjà notée était de nouveau proposée sans « Déjà compté ».
