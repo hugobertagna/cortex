@@ -58,6 +58,7 @@ const undoneRow = (u) => mailSay(`${u.op === 'trash' ? 'Pas mis à la corbeille'
 function drawMails() {
   const had = document.activeElement?.dataset?.mid;
   const items = ml.items.filter((x) => !mailHidden.has(x.id));
+  ruleLine.list(items.length);
   $('#msay').innerHTML = (ml.error ? mailSay('Les mails ne se chargent pas.', ml.error, ' <button type="button" class="c-b" data-mretry>Réessayer</button>') : '')
     + ml.undone.map(undoneRow).join('') + boxTroubles(ml.boxes.filter((b) => !ml.box || b.id === ml.box));
   const kept = keptReplies();
@@ -123,7 +124,7 @@ async function moreMails(asked = false) {
 }
 registerScreen('mails', {
   el: mailsEl, title: () => esc(ml.folder || boxOf(ml.box)?.label || 'Mails'), search: () => goScreen('notes', { search: true, kind: 'mails' }), // la recherche de tout Cortex, sur « Mails »
-  open: () => { drawMails(); loadMails(); },
+  open: ({ from }) => { if (from !== 'mails') ruleLine.open(); drawMails(); loadMails(); },
   again: () => { mailsEl.scrollTop = 0; }, close: () => { $('#boxes').hidden = true; },
 });
 mailsEl.addEventListener('scroll', () => moreMails(), { passive: true });
@@ -303,7 +304,12 @@ $('#mRead').addEventListener('click', async () => {
 });
 // la carte de « À valider », en page par-dessus le mail (public/mail-rules-view.js)
 const ruleBox = $('#ruleBox');
-const closeRule = () => closePanel('rule', ruleBox);
+// ouverte depuis la liste et répondue, sa ligne n'est plus là : le clavier va à la liste
+const mailStop = () => (mlist.querySelector('.ml[tabindex="0"]') || $('#title')).focus({ preventScroll: true });
+const closeRule = () => { closePanel('rule', ruleBox); const at = document.activeElement; if (mailBox.hidden && (at === document.body || ruleBox.contains(at))) mailStop(); };
+// la même carte, proposée en une ligne en haut de la boîte de réception
+const ruleLine = window.CortexMailRules.line($('#mRuleLine'), { get: getJson, post, say: (e) => said(e).message, toast, body: $('#ruleIn'), list: mlist, scroll: mailsEl,
+  here: (c) => !ml.folder && (!ml.box || ml.box === c.box), focus: mailStop, open: () => openPanel('rule', ruleBox, closeRule), close: closeRule });
 $('#mRule').addEventListener('click', () => { closeMoreMail(); openPanel('rule', ruleBox, closeRule); window.CortexMailRules.ask($('#ruleIn'), { ...autoSortHost, close: closeRule }, cur.id); });
 $('#ruleBack').addEventListener('click', closeRule);
 $('#mTrash').addEventListener('click', () => { $('#mSureText').textContent = `Le mail ira dans la corbeille de ${curBox()?.label || 'ta boîte'}. Tu pourras l'y reprendre.`; sure(true); $('#mTrashNo').focus(); });

@@ -159,6 +159,7 @@ function listen() {
 function readAgain() {
   for (const type of ['spending', 'groups', 'bank', 'tasks', 'mail-actions']) onLive({ type }); // les attentes se confondent
   if (state.view === 'mails') mailsChanged();
+  ruleLine.load();
   pend.batch?.load();
   window.CortexAutoAdd.load();
   readCards().catch(() => {});
@@ -179,7 +180,7 @@ function onLive(ev) {
   if (typeof window.pendChanged === 'function') window.pendChanged(ev);
   if (['tasks', 'change', 'accounts', 'actions', 'mail-actions', 'mail-rules', 'profile', 'spending', 'tricount', 'bank', 'bank-cards'].includes(ev.type) && state.view === 'day') { clearTimeout(onLive.t); onLive.t = setTimeout(loadDay, 300); }
   if (['change', 'accounts', 'mail-rules'].includes(ev.type) && state.view === 'mails') mailsChanged();
-  if (ev.type === 'mail-rules' && !moreBox.hidden) window.CortexMailRules.load();
+  if (ev.type === 'mail-rules') { ruleLine.load(); if (!moreBox.hidden) window.CortexMailRules.load(); }
   if ((ev.type === 'tasks' || ev.type === 'change') && onScreen().el === notes) notesChanged(ev.ids);
 }
 

@@ -59,6 +59,7 @@
 <!-- les mails (public/m/mails.js) : un mail et sa réponse s'ouvrent en page, plus bas -->
 <section id="mails" aria-label="Mails" hidden>
   <div id="msay" role="status"></div>
+  <div id="mRuleLine"></div>
   <div id="mlist"></div>
 </section>
 <!-- Argent (public/m/account.js) : le compte jour par jour ; « Dépenses » et « Groupes » sont remplis par mMoney et mGroups -->
@@ -237,7 +238,7 @@
 <div id="fileBox" class="vset panel" hidden role="dialog" aria-modal="true" aria-labelledby="fileTitle"><div class="sheet"><span class="grab" aria-hidden="true"></span><h2 id="fileTitle">Joindre un fichier</h2><input id="fq" type="search" placeholder="Nom du fichier" aria-label="Chercher un PDF ou un document de ton cerveau" autocomplete="off"><div id="flist" class="acts" aria-live="polite"></div></div></div>
 <!-- « Ranger les mails de cet expéditeur » (public/mail-rules-view.js), par-dessus le mail -->
 <section id="ruleBox" class="panel page" hidden role="dialog" aria-modal="true" aria-labelledby="ruleTitle">
-  <div class="bar"><button type="button" class="icon" id="ruleBack" aria-label="Retour au mail"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6.5 9 12l5.5 5.5"/></svg></button><h2 id="ruleTitle" tabindex="-1">Ranger ses mails à part</h2></div>
+  <div class="bar"><button type="button" class="icon" id="ruleBack" aria-label="Retour"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6.5 9 12l5.5 5.5"/></svg></button><h2 id="ruleTitle" tabindex="-1">Ranger ses mails à part</h2></div>
   <div class="scr pend"><div id="ruleIn" class="pend-pile"></div></div>
 </section>
 <!-- ⋯ : une page (public/m/settings.js) ; ses feuilles s'ouvrent par-dessus -->

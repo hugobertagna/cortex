@@ -101,6 +101,7 @@ function readAgain() {
   pendingChanged(0);
   loadProfile();
   loadMailCards();
+  ruleLine.load();
   api('/api/accounts').then(onAccountsEvent, () => {});
   cortexNeeds.soon();
   window.Dashboard?.changed();
@@ -118,7 +119,7 @@ async function onLive(msg) {
   groupsChanged(msg); // l'onglet « Groupes » de l'écran Argent, s'il est ouvert
   // réparé, ou tombé en panne : le message de l'accueil suit ; Mes Dépenses parle souvent, seulement si sa clé attend
   if (msg.type === 'bank' || msg.type === 'onedrive' || (msg.type === 'spending' && cortexNeeds.needs().some((n) => n.id === 'money'))) cortexNeeds.soon();
-  if (msg.type === 'mail-rules') { mailsChanged(); if (!$('#prefsMailRules').hidden) window.CortexMailRules.load(); return; } // des mails rangés, une règle arrêtée
+  if (msg.type === 'mail-rules') { mailsChanged(); ruleLine.load(); if (!$('#prefsMailRules').hidden) window.CortexMailRules.load(); return; } // des mails rangés, une règle arrêtée
   if (msg.type === 'semantic') { onSemanticEvent(msg.status); return; }
   if (msg.type === 'spending' || msg.type === 'bank') window.CortexAssistantMoney.changed();
   if (msg.type === 'assistant-money') { window.CortexAssistantMoney.event(msg); return; }
@@ -218,6 +219,7 @@ async function repairFrom(id, accounts) {
   setRightTab(store.get('rpTab', 'links'));
   connectEvents();
   loadMailCards(); // what the mails held (public/app/pending.js)
+  ruleLine.load(); // a sender to put apart: known before the screen « Mails » opens (public/app/mails.js)
   startReminders(); // the notifications of this PC (public/app/reminders.js)
   startUpdates(); // the application only: a new version of Cortex (public/app/updates.js)
   const accounts = api('/api/accounts').then(onAccountsEvent, () => {}); // an account to repair: the dot on « Réglages », the line on the home page

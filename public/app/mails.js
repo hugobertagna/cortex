@@ -92,6 +92,7 @@ function mailGroup(d, now) {
 function drawMails() {
   const box = $('#mlList');
   const mine = ml.items.filter((x) => !ml.out.has(x.id));
+  ruleLine.list(mine.length);
   // ce qui est regardé ne bouge pas quand la liste est relue : la première ligne visible reste à sa place
   const top = box.scrollTop;
   const first = top > 0 ? $$('.ml', box).find((r) => r.offsetTop + r.offsetHeight > top) : null;
@@ -194,6 +195,7 @@ registerScreen('mails', {
     const from = screenState.name;
     markScreen('mails');
     sideView('mails');
+    if (from !== 'mails') ruleLine.open();
     if (!ml.loaded || ml.stale) loadMails(); else drawMails();
     if (id) return openNote(id);
     if (from === 'mails') return true;
@@ -264,6 +266,12 @@ function askMailRule(id) {
   window.CortexMailRules.ask($('#mailRuleBody'), ruleHost, id);
   $('#mailRuleModal [data-close]').focus();
 }
+// la même carte, proposée en une ligne en haut de la boîte de réception ; répondue, le clavier revient dans la liste
+const mailStop = () => $('#mlList .ml[tabindex="0"]') || $('#mailsTitle');
+$('#mailRuleModal').back = mailStop;
+const ruleLine = window.CortexMailRules.line($('#mlRule'), { ...ruleHost, body: $('#mailRuleBody'), list: $('#mlList'), scroll: $('#mlList'),
+  here: (c) => !ml.folder && (!ml.box || ml.box === c.box), focus: () => mailStop().focus({ preventScroll: true }),
+  open() { $('#mailRuleModal').classList.remove('hidden'); $('#mailRuleModal [data-close]').focus(); }, close() { $('#mailRuleModal').classList.add('hidden'); } });
 onPrefsOpen('#prefsMailRules', (section) => { section.hidden = false; return window.CortexMailRules.mount(section, ruleHost); });
 const MAIL_DO = {
   reply: (id) => openReply(id),

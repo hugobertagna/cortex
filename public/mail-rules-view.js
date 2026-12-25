@@ -3,6 +3,7 @@
 // montre la carte de « À valider » (public/pending-view.js). Les mêmes sur le PC et le téléphone. Tout est échappé.
 //   mount(box, host) : la liste, redessinée à chaque événement ; load() la relit. ask(box, host, id) : la carte de ce mail.
 //   host : { get(chemin), post(chemin, corps), say(erreur) → texte, toast(texte), close() : fermer la fenêtre d'`ask` }.
+//   line(box, host) : la même proposition, une ligne en haut de la boîte de réception (plus bas).
 (function (root) {
   'use strict';
   const { icon } = typeof module === 'object' && module.exports ? require('./icons') : root.CortexIcons;
@@ -69,8 +70,8 @@
   // ---------- depuis un mail ouvert ----------
   const DONE = `<div class="c-void">${icon('check')}<b>C'est demandé à ta boîte</b><p>Les prochains mails suivront tout seuls. Pour l'arrêter : Réglages, « Mails rangés à part ».</p><button type="button" class="c-b" data-mr-close>Fermer</button></div>`;
   const no = (text, more = '') => `<div class="c-void">${icon('folder')}<p>${esc(text)}</p><div class="c-row">${more}<button type="button" class="c-b" data-mr-close>Fermer</button></div></div>`;
-  async function ask(box, host, id) {
-    const mine = box.mrSeq = (box.mrSeq || 0) + 1;
+  // la fenêtre, prête : ses boutons à elle ; un numéro par ouverture, une réponse en retard ne remplace pas la suivante
+  function ready(box, host, id) {
     box.mrRun = { host, id };
     if (!box.mrOn) {
       box.mrOn = true;
@@ -79,19 +80,87 @@
         else if (e.target.closest('[data-mr-retry]')) ask(box, box.mrRun.host, box.mrRun.id);
       });
     }
+    return box.mrSeq = (box.mrSeq || 0) + 1;
+  }
+  const items = (offer) => root.CortexPending.items({ rule: offer });
+  function put(box, host, offer, more) {
+    const at = root.document.createElement('div');
+    box.replaceChildren(at);
+    const p = root.CortexPending.pile(at, { post: host.post, get: host.get, say: host.say, hint: '', empty: DONE, close: host.close, ...more });
+    p.set(items(offer));
+    return p;
+  }
+  async function ask(box, host, id) {
+    const mine = ready(box, host, id);
     box.innerHTML = '<div class="c-void" aria-busy="true"><p>Lecture…</p></div>';
     let offer;
     try { offer = await host.get('/api/mail/rules/for?id=' + encodeURIComponent(id)); } catch (e) {
       if (mine === box.mrSeq) box.innerHTML = no(host.say(e), [404, 409].includes(e.status) ? '' : '<button type="button" class="c-b main" data-mr-retry>Réessayer</button>');
       return;
     }
-    if (mine !== box.mrSeq) return;
-    const at = root.document.createElement('div');
-    box.replaceChildren(at);
-    const { CortexPending } = root;
-    CortexPending.pile(at, { post: host.post, get: host.get, say: host.say, hint: '', empty: DONE, close: host.close }).set(CortexPending.items({ rule: { ...offer, asked: true } }));
+    if (mine === box.mrSeq) put(box, host, { ...offer, asked: true });
   }
 
-  root.CortexMailRules = { mount, load, ask, stateText, listHtml };
+  // ---------- en haut de la boîte de réception ----------
+  // « GitHub t'a écrit 134 fois ce mois-ci. Les ranger à part ? », avec « Voir » : la carte de « À valider », la même
+  // (`card` de GET /api/mail/rules). La liste ne l'attend jamais. Elle n'est posée qu'avec la liste ; arrivée après, elle
+  // attend l'ouverture suivante : rien ne bouge sous le doigt. Répondue, ici ou ailleurs, elle part tout de suite.
+  //   host : celui d'`ask`, et { body : où va la carte, open() : ouvrir sa fenêtre, here(carte) : sa boîte de réception est
+  //   à l'écran, list : la liste, scroll : ce qui défile, focus() : le clavier dans la liste }
+  //   → { load() : relire, open() : l'écran s'ouvre, list(lignes) : à chaque dessin de la liste, juste avant }
+  function line(box, host) {
+    let card = null; // celle qui attend, à la dernière lecture
+    let shown = null; // celle de la ligne
+    let may = true; // aucun mail à l'écran encore : elle peut se poser
+    let seq = 0;
+    let busy = 0; // la lecture en route
+    let win = null; // la carte ouverte d'ici : { key, pile }
+    const key = (c) => (c ? `${c.box}:${c.domains.join()}` : '');
+    const html = (c) => `<div class="c-say">${icon('folder')}<p class="c-grow">${esc(root.CortexPending.ruleTitle(c))}</p><button type="button" class="c-b" aria-label="${esc(`Voir : ranger à part les mails de ${c.who}`)}">Voir</button></div>`;
+    function draw() {
+      const same = key(card) === key(shown);
+      const want = !card || !host.here(card) || !(may || same) ? null : same && !may ? shown : card;
+      if (want === shown) return;
+      const top = host.list.getBoundingClientRect().top;
+      const had = box.contains(root.document.activeElement);
+      shown = want;
+      box.innerHTML = want ? html(want) : '';
+      if (want) return;
+      const by = host.list.getBoundingClientRect().top - top;
+      if (by && host.scroll.scrollTop) host.scroll.scrollTop += by; // la place rendue : le mail qu'on lit ne bouge pas
+      if (had) host.focus();
+    }
+    async function read() {
+      const mine = busy = ++seq;
+      try {
+        const r = await host.get('/api/mail/rules');
+        if (mine !== seq) return;
+        card = r.card || null;
+        draw();
+        win?.pile.set(key(card) === win.key ? items(card) : []);
+      } catch { /* serveur coupé : la prochaine ouverture relit */ } finally { if (busy === mine) busy = 0; }
+    }
+    box.addEventListener('click', (e) => {
+      if (!e.target.closest('button') || !shown) return;
+      e.target.closest('button').focus({ preventScroll: true }); // Safari ne le donne pas au toucher : refermer y revient
+      const it = key(card) === key(shown) ? card : shown;
+      let did = false;
+      ready(host.body, host, null);
+      host.open();
+      win = { key: key(it), pile: put(host.body, host, it, {
+        empty: () => (did ? DONE : no('Déjà répondu, ici ou sur un autre appareil.')), reload: read,
+        onDone(_, said) {
+          did = Boolean(said);
+          if (!did) return; // « Annuler »
+          seq++; card = null; // une lecture partie avant la réponse ne la ramène pas
+          draw();
+          if (said === 'Ignoré') { host.close(); host.toast(`${it.who} : je ne le proposerai plus`); }
+        },
+      }) };
+    });
+    return { load: read, open() { may = true; draw(); if (!busy) read(); }, list(rows) { if (!rows) may = true; draw(); if (rows) may = false; } };
+  }
+
+  root.CortexMailRules = { mount, load, ask, line, stateText, listHtml };
   if (typeof module === 'object' && module.exports) module.exports = root.CortexMailRules;
 })(typeof window !== 'undefined' ? window : globalThis);
