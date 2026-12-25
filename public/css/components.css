@@ -136,6 +136,7 @@ button.c-ln:hover, .c-ln.hov:hover { background: var(--hover); }
 .as-row .c-sw:disabled { opacity: .5; cursor: default; }
 /* « Allumer et répondre », sous une réponse de l'assistant (public/assistant-money.js) */
 .am-offer { flex: 1 1 100%; display: grid; justify-items: start; gap: 8px; } .am-offer .c-b.main { grid-area: auto; /* .main est aussi le cadre de la page */ min-height: 44px; } .am-offer small { font-size: 12.5px; line-height: 1.4; color: var(--fg2); }
+.as-note { margin: 8px 0 0; font-size: 13px; color: var(--fg2); } #spAuto { margin-top: 14px; }
 /* ce qu'un tri a fait (public/app/pending.js, public/auto-sort.js) */
 .sort-run { font-size: 13.5px; } .sort-run summary { cursor: pointer; min-height: 30px; line-height: 30px; font-weight: 600; } .sort-run h4 { margin: 8px 0 2px; font-size: 12.5px; font-weight: 600; color: var(--fg2); } .sort-run p { margin: 8px 0; color: var(--fg2); }
 .sort-run ul { list-style: none; margin: 0; padding: 0; } .sort-run li { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; padding: 4px 0; border-top: 1px solid var(--st-line); } .sort-run li span { min-width: 0; padding: 4px 0; overflow-wrap: anywhere; }

@@ -133,6 +133,7 @@ async function pendRead(again) { // again === true : « Réessayer »
 function pendAgain() { acEvent({ type: 'spending' }); return pendLoad(); }
 // « Trier tout seul ce qui est sûr » (public/auto-sort.js) : en haut des cartes, et dans Réglages (public/m/settings.js)
 const autoSortHost = { get: (p) => getJson(p, { headers: { 'X-Cortex': '1' } }), post, say: (e) => said(e).message, toast };
+window.CortexAutoAdd.line($('#acAuto'), autoSortHost); // « 3 paiements ajoutés, 24,60 € »
 const partHost = { ...autoSortHost, changed: () => pendAgain() };
 window.CortexTricountPart.lost($('#pendPart'), partHost); // une part réglée sans virement, dont une autre carte donne la réponse
 window.CortexTricountPart.waits($('#pendWaits'), { ...autoSortHost, back: (key) => { ac.done.delete('t:' + key); pendPiles().spend.free('t:' + key); pendAgain(); } }); // et, sous les cartes, ce qui attend son remboursement

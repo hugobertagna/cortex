@@ -65,7 +65,7 @@
   <div id="acTabs" class="c-tabs" role="tablist" aria-label="Argent" hidden><button type="button" role="tab" id="acTabMine" data-mo="account" aria-controls="acMine" aria-selected="true">Mon compte</button><button type="button" role="tab" id="acTabSpend" data-mo="spend" aria-controls="acSpend" aria-selected="false" tabindex="-1">Dépenses</button><button type="button" role="tab" id="acTabGroups" data-mo="groups" aria-controls="acGroups" aria-selected="false" tabindex="-1">Groupes</button></div>
   <div id="acMine">
     <div id="acFindBox" role="search" hidden><input id="acFind" type="search" class="c-in" placeholder="Un nom, un montant" aria-label="Rechercher un nom, un montant" autocomplete="off" enterkeyhint="search"><button type="button" class="icon" id="acFindX" aria-label="Fermer la recherche"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg></button></div>
-    <div id="acFilters" class="ac-filters" hidden></div><div id="acHead"></div><div id="acRead" class="ac-read"></div><div id="acSay"></div><div id="acLots" class="sl" hidden></div>
+    <div id="acFilters" class="ac-filters" hidden></div><div id="acHead"></div><div id="acRead" class="ac-read"></div><div id="acSay"></div><div id="acLots" class="sl" hidden></div><div id="acAuto" hidden></div>
     <div class="ac-top"><h2 class="c-grow">Opérations</h2><button type="button" class="c-b" id="acPlus" aria-haspopup="dialog"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 12h.01M12 12h.01M18.5 12h.01"/></svg>Plus</button></div>
     <div id="acList" class="quiet"></div>
   </div>
@@ -252,6 +252,7 @@
     </div>
     <div class="band"><button type="button" class="opt" id="bankBtn" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.500 12 4.500l8 5zM6.500 10v7M10.200 10v7M13.800 10v7M17.500 10v7M4 19.500h16"/></svg><span class="grow"><b>Banque</b><small id="bankLine"></small></span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6.5 15 12l-5.5 5.5"/></svg></button></div>
     <div class="band" id="moreAuto"></div>
+    <div class="band" id="moreAutoAdd"></div>
     <div class="band" id="moreTriPart" hidden></div>
     <div class="band" id="moreMoney"></div>
     <p class="dnote">Les comptes et les dossiers se règlent sur le PC.</p>
@@ -379,6 +380,7 @@
 <script src="/pending-view.js"></script>
 <script src="/direct.js"></script>
 <script src="/auto-sort.js"></script>
+<script src="/auto-add.js"></script>
 <script src="/assistant-money.js"></script>
 <script src="/tricount-part.js"></script>
 <script src="/spend-parse.js"></script>

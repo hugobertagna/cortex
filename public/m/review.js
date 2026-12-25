@@ -160,6 +160,7 @@ function readAgain() {
   for (const type of ['spending', 'groups', 'bank', 'tasks', 'mail-actions']) onLive({ type }); // les attentes se confondent
   if (state.view === 'mails') mailsChanged();
   pend.batch?.load();
+  window.CortexAutoAdd.load();
   readCards().catch(() => {});
 }
 function onLive(ev) {
@@ -167,6 +168,7 @@ function onLive(ev) {
   if (ev.type === 'spending' || ev.type === 'bank') window.CortexAssistantMoney.changed();
   if (ev.type === 'assistant-money') window.CortexAssistantMoney.event(ev);
   if (ev.type === 'auto-sort') window.CortexAutoSort.event(ev);
+  if (ev.type === 'auto-add') window.CortexAutoAdd.load();
   if (ev.type === 'bank') bankChanged();
   if (ev.type === 'bank' || ev.type === 'onedrive') needs.soon();
   if (ev.type === 'accounts' && ev.accounts) needs.accounts(ev.accounts);

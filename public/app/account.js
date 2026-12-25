@@ -84,6 +84,7 @@ menuButton('#acPlus', () => {
     tabs.includes('else') && { icon: 'mail', label: 'Tricount et mails', sub: 'Achats vus ailleurs, ignorés, en attente', run: () => acToolsShow('else') },
     ...(spendOn() ? spendLots().rest() : []).map((x) => ({ icon: 'archive', label: x.title, sub: x.sub, count: x.n, run: () => spendLots().open(x.id) })),
     spendOn() && { icon: 'check', label: 'Tri automatique', sub: 'L\'allumer, l\'éteindre, ce qu\'il a rangé', run: () => goScreen('pending', { stay: true }) },
+    bank && { icon: 'check', label: 'Ajout automatique', sub: 'Les paiements sûrs, sans te demander', run: () => openPrefs('money', { to: '#prefsAutoAdd' }) },
     bank && window.CortexAccount.readText(bank.read) && { icon: 'clock', label: 'Relire mon compte', sub: window.CortexAccount.readText(bank.read), run: () => acTools.reread() },
     spendOn() && { icon: 'mail', label: 'Relire mes mails et Tricount', sub: 'Ce que tu as ignoré reste ignoré', run: spendScan },
     url && { icon: 'link', label: 'Ouvrir Mes Dépenses', run: () => window.open(url, '_blank', 'noopener,noreferrer') },

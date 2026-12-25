@@ -173,6 +173,8 @@ onPrefsOpen('#prefsAutoSort', (section) => {
   section.hidden = false;
   if (!section.firstChild) window.CortexAutoSort.mount(section, autoSortHost, { report: false });
 });
+onPrefsOpen('#prefsAutoAdd', (section) => { section.hidden = false; window.CortexAutoAdd.mount(section, autoSortHost); }); // « Ajouter tout seul les paiements sûrs »
+window.CortexAutoAdd.line($('#spAuto'), autoSortHost);
 onPrefsOpen('#prefsTriPart', (section) => window.CortexTricountPart.mount(section, autoSortHost)); // « Quand un ami paie, ma part compte »
 const partHost = { ...autoSortHost, changed: () => { drawSpend(); tricountBlock(); } };
 window.CortexTricountPart.lost($('#spPart'), partHost);

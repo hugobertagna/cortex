@@ -85,6 +85,7 @@ $('#sbLive').addEventListener('click', (e) => { if (e.target.closest('#sbSignIn'
 // d'être tapé reste : les mêmes chemins que les événements, et la note ouverte seulement si son fichier a changé
 function readAgain() {
   spendReload();
+  window.CortexAutoAdd.load();
   moneyEvent();
   bankChanged();
   siriChanged();
@@ -115,6 +116,7 @@ async function onLive(msg) {
   if (msg.type === 'spending' || msg.type === 'bank') window.CortexAssistantMoney.changed();
   if (msg.type === 'assistant-money') { window.CortexAssistantMoney.event(msg); return; }
   if (msg.type === 'auto-sort') { window.CortexAutoSort.event(msg); return; }
+  if (msg.type === 'auto-add') { window.CortexAutoAdd.load(); return; }
   if (msg.type === 'spend-batch') { spendBatchEvent(msg); return; } // « Envoyer plusieurs », d'ici ou d'un autre écran
   if (msg.type === 'profile') { onProfileEvent(msg.suggestions, msg.sorts, msg.sorting); return; }
   if (msg.type === 'mail-actions') { onMailActionsEvent(msg); return; }
