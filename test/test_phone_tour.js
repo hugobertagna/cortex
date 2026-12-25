@@ -17,7 +17,9 @@ process.env.CORTEX_DATA_DIR = path.join(base, 'data');
 delete process.env.ANTHROPIC_API_KEY; delete process.env.ANTHROPIC_AUTH_TOKEN;
 const plain = (s) => 'plain:' + Buffer.from(s).toString('base64');
 const b64 = (s) => `=?UTF-8?B?${Buffer.from(s).toString('base64')}?=`;
-const eml = ({ from, subject, date, id, text, to = 'moi@gmail.com' }) => Buffer.from([`From: ${from}`, `To: ${to}`, `Subject: ${b64(subject)}`, `Date: ${date.toUTCString()}`, `Message-ID: ${id}`, 'MIME-Version: 1.0', 'Content-Type: text/plain; charset=utf-8', '', text, ''].join('\r\n'));
+const eml = ({ from, subject, date, id, text, file, to = 'moi@gmail.com' }) => Buffer.from([`From: ${from}`, `To: ${to}`, `Subject: ${b64(subject)}`, `Date: ${date.toUTCString()}`, `Message-ID: ${id}`, 'MIME-Version: 1.0',
+  ...(file ? ['Content-Type: multipart/mixed; boundary=XX', '', '--XX'] : []), 'Content-Type: text/plain; charset=utf-8', '', text,
+  ...(file ? ['--XX', `Content-Type: text/plain; name="${b64(file[0])}"`, `Content-Disposition: attachment; filename="${b64(file[0])}"`, 'Content-Transfer-Encoding: base64', '', Buffer.from(file[1]).toString('base64').replace(/.{76}/g, '$&\r\n'), '--XX--'] : []), ''].join('\r\n'));
 const dayN = (n) => T.ymd(T.addDays(new Date(), n));
 const local = (n, h, m = 0) => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n, h, m).toISOString(); };
 const LONG = 'Rédiger le compte rendu de la visite du musée des Confluences avec les photos et les légendes';
@@ -94,7 +96,7 @@ function fakes() {
   const CLAIRE = 'Attestation à rendre avant vendredi';
   const messages = [
     { raw: eml({ from: 'moi@gmail.com', to: 'claire.durand@ecole.exemple', subject: 'Dossier', date: at(9, 9, 0), id: '<s1@gmail.com>', text: 'Bonjour' }), 'X-GM-LABELS': ['\\Sent'] },
-    { raw: eml({ from: 'Claire Durand <claire.durand@ecole.exemple>', subject: CLAIRE, date: at(0, 0, 1), id: '<a1@ecole.exemple>', text: `Bonjour Camille,\n\nPeux-tu me renvoyer ton attestation avant vendredi ?\n\n${'Elle est demandée pour chaque sortie. '.repeat(30)}\n\nhttps://exemple.fr/une/adresse/vraiment/tres/longue/qui/ne/se/coupe/pas/toute/seule/du/tout\n\nClaire Durand` }), 'X-GM-LABELS': ['\\Inbox'] },
+    { raw: eml({ from: 'Claire Durand <claire.durand@ecole.exemple>', subject: CLAIRE, date: at(0, 0, 1), id: '<a1@ecole.exemple>', text: `Bonjour Camille,\n\nPeux-tu me renvoyer ton attestation avant vendredi ?\n\n${'Elle est demandée pour chaque sortie. '.repeat(30)}\n\nhttps://exemple.fr/une/adresse/vraiment/tres/longue/qui/ne/se/coupe/pas/toute/seule/du/tout\n\nClaire Durand`, file: ['Règlement des sorties et des voyages scolaires de l\'année, version définitive.txt', `Article premier. ${'Chaque élève apporte son attestation. '.repeat(60)}\nhttps://exemple.fr/une/adresse/vraiment/tres/longue/qui/ne/se/coupe/pas/toute/seule/du/tout`] }), 'X-GM-LABELS': ['\\Inbox'] },
     ...Array.from({ length: 24 }, (_, i) => ({ raw: eml({ from: `Le club de basket de Lyon et de sa région <club${i}@club.exemple>`, subject: `Match numéro ${i}, convocation et horaires du samedi`, date: at(1 + i, 9, 0), id: `<m${i}@club.exemple>`, text: `Rendez-vous ${i}` }), 'X-GM-LABELS': ['\\Inbox'] })),
   ];
   const imap = env.hoodiecrow()({ plugins: ['SPECIAL-USE', 'X-GM-EXT-1', 'UIDPLUS'], users: { 'moi@gmail.com': { password: 'testpass' } }, storage: { INBOX: { messages: [] }, '': { separator: '/', folders: { '[Gmail]': { flags: ['\\Noselect'], folders: { Brouillons: { 'special-use': '\\Drafts', messages: [] }, Corbeille: { 'special-use': '\\Trash', messages: [] }, 'Tous les messages': { 'special-use': '\\All', messages } } } } } } });
@@ -179,6 +181,7 @@ function fakes() {
     'plus-depense': async (m) => { await m.click('#plus'); await m.fill('#addInput', 'café 2,50 hier'); await m.waitForSelector('#addBox .c-add-got:not([hidden])'); },
     mails: async (m) => { await m.click('#mailsTab'); await m.waitForSelector('#mlist .ml, #mlist .c-void'); },
     mail: async (m) => { await m.click('#mailsTab'); await m.locator('#mlist [data-mid]', { hasText: CLAIRE }).click(); await m.waitForSelector('#mailIn .mv-body'); },
+    'piece-jointe': async (m) => { await SCREENS.mail(m); await m.click('#mailIn [data-att]'); await m.waitForSelector('#attText:not([hidden])'); },
     'mail-plus': async (m) => { await SCREENS.mail(m); await m.click('#mMore'); },
     reponse: async (m) => { await SCREENS.mail(m); await m.click('#mReply'); await m.waitForFunction(() => document.querySelector('#rToLine').textContent.includes('@')); await m.fill('#rBody', 'Bonjour Madame,\n\nVoici mon attestation.'); },
     'reponse-champs': async (m) => { await SCREENS.reponse(m); await m.click('#rToLine'); },
@@ -334,6 +337,9 @@ function fakes() {
       await SCREENS.mail(m); await m.click('#mAsk'); await at1(m, 'chat'); await ask(m, 'Que dois-je faire ?'); await reply(m, { type: 'text', delta: 'Renvoie-la.' }, 'end');
       await backs(m, 'mails mailBox', 'mails', 'day');
       await SCREENS.mail(m); await m.click('#mAsk'); await at1(m, 'chat'); await m.evaluate(() => document.activeElement.blur()); await m.click('#notesBtn'); await at1(m, 'notes'); await backs(m, 'day'); // l'onglet touché : plus de mail derrière
+    },
+    async 'un mail, sa pièce jointe, puis Retour au mail'(m) {
+      await SCREENS['piece-jointe'](m); await at1(m, 'mails mailBox attBox'); await backs(m, 'mails mailBox', 'mails', 'day');
     },
     async 'un mail, une tâche, puis Retour au mail'(m) {
       await SCREENS.mail(m); await m.click('#mMore'); await backs(m, 'mails mailBox'); await m.click('#mTask'); await at1(m, 'mails addBox mailBox'); await backs(m, 'mails mailBox', 'mails', 'day');
