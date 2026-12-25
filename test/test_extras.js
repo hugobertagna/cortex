@@ -1,8 +1,8 @@
 // Ce qui est rangé tant que ça ne sert pas (public/app/extras.js, « Plus de réglages » de public/app/prefs.js) et le dossier
 // de notes de quelqu'un qui commence (lib/start-folder.js). Deux personnes, dans Chromium : celle qui ouvre Cortex pour la
-// première fois ne voit ni carte, ni terminal, ni outils de sécurité, et les trouve par Ctrl+P ; celle qui s'en sert déjà
-// ne perd rien. CORTEX_SHOTS = dossier des captures.
-/* global document, extras, state, learnSt:writable, renderLearn, openNote, openPrefs, extraOn */
+// première fois ne voit ni carte, ni terminal, ni outils de sécurité, et les trouve par Ctrl+P ; chez celle qui
+// s'en sert déjà, carte et terminal sont éteints aussi, ce qui était ouvert marche encore, et ses rapports restent. CORTEX_SHOTS = dossier des captures.
+/* global document, extras, state, learnSt:writable, renderLearn, openNote, openPrefs, extraOn, extraKey, openGraph, termState */
 'use strict';
 const assert = require('assert');
 const fs = require('fs');
@@ -141,7 +141,7 @@ const skip = (why) => {
     await page.context().close();
     await srv.close();
 
-    // ---------- la personne qui s'en sert déjà : rien ne disparaît ----------
+    // ---------- un PC où Cortex a déjà servi : carte et terminal éteints aussi, le reste ne bouge pas ----------
     const used = mk('installé');
     fs.writeFileSync(path.join(used, 'Alpha.md'), '# Alpha\n');
     fs.mkdirSync(path.join(used, '_templates'));
@@ -152,10 +152,37 @@ const skip = (why) => {
     await page.waitForSelector('#dashLearnBand');
     await page.evaluate(() => openNote('Alpha'));
     await page.waitForSelector('#btnFmtMore');
-    assert.match(await menu(page, '#btnTreeMore'), /Carte/);
-    if (await page.evaluate(() => state.terminal)) assert.match(await menu(page, '#vaultBtn'), /Terminal/);
+    assert.deepStrictEqual(await page.evaluate(() => [extraOn('map'), extraOn('term'), extraOn('reports'), extras.since]), [false, false, true, 0]);
+    assert.doesNotMatch(await menu(page, '#btnTreeMore'), /Carte/);
+    assert.doesNotMatch(await menu(page, '#btnNoteMore'), /carte/);
+    assert.doesNotMatch(await menu(page, '#vaultBtn'), /Terminal/);
+    await page.keyboard.press('Control+g');
+    await page.getByRole('button', { name: 'Allumer' }).waitFor();
+    assert.strictEqual(await seen(page, '#graphView'), false);
+    // la carte était ouverte dans un onglet : il revient, il marche, et Ctrl+G y mène sans rien demander
+    await page.evaluate(() => openGraph());
+    await page.reload({ waitUntil: 'load' });
+    const card = page.locator('#tabBar').getByText('Carte', { exact: true });
+    await card.click();
+    await page.waitForSelector('#graphView:not(.hidden)');
+    await page.evaluate(() => openNote('Alpha'));
+    await page.waitForSelector('#graphView', { state: 'hidden' });
     await page.keyboard.press('Control+g');
     await page.waitForSelector('#graphView:not(.hidden)');
+    assert.strictEqual(await page.evaluate(() => extraOn('map')), false, 'rien ne l\'a allumée');
+    // fermée : le raccourci redemande, « Allumer » l'ouvre et elle reste
+    await page.click('#gClose');
+    await page.keyboard.press('Control+g');
+    await page.getByRole('button', { name: 'Allumer' }).click();
+    await page.waitForSelector('#graphView:not(.hidden)');
+    assert.match(await menu(page, '#btnTreeMore'), /Carte/);
+    // un terminal ouvert (la connexion à Claude) : son raccourci le range, sans dire qu'il est éteint
+    assert.deepStrictEqual(await page.evaluate(() => {
+      let n = 0;
+      termState.open = true; extraKey('term', () => { n++; });
+      termState.open = false; extraKey('term', () => { n++; });
+      return [n, extraOn('term')];
+    }), [1, false]);
     assert.deepStrictEqual(tree(used).filter((f) => !/^(_brain|Hubs|Thèmes)\//.test(f)), ['Alpha.md', '_templates/Finding.md'], 'rien n\'est ajouté ni changé dans ses notes');
     await page.context().close();
     assert.deepStrictEqual(errors, []);
