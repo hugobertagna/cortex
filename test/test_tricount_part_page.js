@@ -1,4 +1,4 @@
-/* global document, window, innerWidth, moreOpen, openPrefs */
+/* global getComputedStyle, document, window, innerWidth, moreOpen, openPrefs */
 // « Quand un ami paie, ma part compte » à l'écran (PC et iPhone) : d'office quand je rembourse, plus rien à valider mais tout à lire ; le
 // choix de Réglages rend les cartes ; une part réglée sans virement s'ajoute d'un clic, jamais si un achat au prix entier la compte déjà. Faux Tricount, faux Mes Dépenses, aucune
 // banque. Données inventées.
@@ -121,6 +121,11 @@ const { fakeApp, WRITE } = require('./fakes/mes-depenses');
       assert.strictEqual(await form.locator('.tp-msg').textContent(), '', 'le manque comblé ne se dit plus');
       await form.scrollIntoViewIfNeeded();
       await shot('ajouter');
+      // le bouton qui ajoute se lit : la couleur du bouton principal, pas celle du fond
+      await m.mouse.move(0, 0); // survolé, il change de teinte, puis y revient peu à peu
+      await m.waitForTimeout(400);
+      const [bg, accent] = await form.locator('[type=submit]').evaluate((b) => { const probe = document.createElement('i'); probe.style.background = 'var(--accent)'; b.append(probe); const r = [getComputedStyle(b).backgroundColor, getComputedStyle(probe).backgroundColor]; probe.remove(); return r; });
+      assert.strictEqual(bg, accent, 'le bouton principal garde sa couleur');
       await flat('ajouter');
       assert.strictEqual(app.db.expenses.length, 0);
       // une dépense qui y ressemble est arrivée entre-temps : montrée, et rien ne part sans un clic de plus
