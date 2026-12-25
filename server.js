@@ -450,6 +450,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     },
   };
   // what the user let Cortex do (a mail sent, an event changed...): a plain journal, out of the vault
+  const tidyLater = new (require('./lib/tidy-later').TidyLater)({ dir: dataDir(VAULT_DIR), accounts, vault, log: (e) => actionsLog(e) });
   const actionsLog = (entry) => {
     try {
       fs.mkdirSync(dataDir(VAULT_DIR), { recursive: true });
@@ -828,7 +829,7 @@ function startServer({ vaultDir, port = 4747, fallbackPort = true, log = console
     VAULT_DIR, REMOTE_ON, vault, previews, clients, spoke, broadcast, semantic, giveWay, profile,
     profileChanged, sorter, autoSort, accounts, mailActions, deducer, deduceChanged, runDeduce, learner, learnChanged, interviews, chats, remShown, sensor,
     checkProfile: () => checkProfile(profile, (o) => aiClaude.complete(o)), expenses, spending, spendUndo, money, spendBatch, spendLots, mesDepenses, tricount, tricountCards, tricountWrite, tricountAuto, autoTick, bank, bankBox, bankDoor, groups, subscriptions, moneyAnswer,
-    chatGen, chatRuns, actions, direct, spendSay, assents, bookings, eventBusy, eventUndo, phoneNotes, once, actionsLog, remoteAuth, masterKey, onedrive, odMount, backup, push, relay, siri, invite, odFile, odRead, listMounts, addMount, freshAgenda,
+    chatGen, chatRuns, actions, direct, spendSay, assents, bookings, eventBusy, eventUndo, phoneNotes, once, tidyLater, actionsLog, remoteAuth, masterKey, onedrive, odMount, backup, push, relay, siri, invite, odFile, odRead, listMounts, addMount, freshAgenda,
     removeMount, machineName, send, readBody, serveVaultFile, allowedFile, resolveFile, localDate,
     today, fillTemplate, dailyBody, noteSummary, ooStatus, cloudOnly, fileCloudOnly, CLOUD_FILE, ASSET_EXT, ocrQueue, selfUpdate,
   };

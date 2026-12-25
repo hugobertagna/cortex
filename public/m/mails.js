@@ -11,7 +11,7 @@ const moreMail = $('#moreMail');
 const boxBox = $('#boxBox');
 const MI = window.CortexIcons.icon;
 const WAIT = 5000; // le temps d'annuler
-const ml = { items: [], boxes: [], next: null, box: '', seq: 0, more: false, error: '', loaded: false, at: null };
+const ml = { items: [], boxes: [], next: null, box: '', seq: 0, more: false, error: '', loaded: false, at: null, undone: [] }; // undone : archivés ou jetés, mais la boîte a refusé quand cette page n'était plus là
 const mailHidden = new Set(); // archivés ou jetés d'ici : partis de la liste, avant même la réponse de la boîte
 const cur = { id: null, n: null, row: null, seq: 0 }; // le mail ouvert
 
@@ -53,11 +53,12 @@ function mailRows(items) {
 function boxTroubles(boxes) {
   return [...new Set(boxes.map((b) => needs.about('account:' + b.id)).filter(Boolean))].map((n) => mailSay(`${n.say}.`, n.why, ' ' + window.CortexHealth.button(n))).join('');
 }
+const undoneRow = (u) => mailSay(`${u.op === 'trash' ? 'Pas mis à la corbeille' : 'Pas archivé'} : « ${u.subject} ».`, u.why, ` <button type="button" class="c-b" data-mtidy="${esc(u.id)}">Réessayer</button> <button type="button" class="c-b text" data-mseen="${esc(u.id)}">Fermer</button>`);
 function drawMails() {
   const had = document.activeElement?.dataset?.mid;
   const items = ml.items.filter((x) => !mailHidden.has(x.id));
   $('#msay').innerHTML = (ml.error ? mailSay('Les mails ne se chargent pas.', ml.error, ' <button type="button" class="c-b" data-mretry>Réessayer</button>') : '')
-    + boxTroubles(ml.boxes.filter((b) => !ml.box || b.id === ml.box));
+    + ml.undone.map(undoneRow).join('') + boxTroubles(ml.boxes.filter((b) => !ml.box || b.id === ml.box));
   const kept = keptReplies();
   let html = '';
   if (kept.length) html += '<span class="c-sec">Réponses gardées</span>' + kept.map((r) => `<button type="button" class="c-ln ml kept" data-kept="${esc(r.key)}"><span class="w">${MI('pen')}</span><span class="t"><b><span class="c-cut">${esc(r.fwd ? 'Transfert' : 'À ' + r.name)}</span></b><span class="c-cut">${esc(r.title)}</span><small class="c-cut">${esc(r.body.slice(0, 160))}</small></span></button>`).join('');
@@ -94,7 +95,8 @@ async function loadMails() {
   const ids = new Set(r.items.map((x) => x.id));
   const older = r.next && last ? ml.items.filter((x) => !ids.has(x.id) && new Date(x.date) <= new Date(last.date)) : [];
   if (!older.length || !ml.next) ml.next = r.next;
-  Object.assign(ml, { items: [...r.items, ...older], boxes: r.boxes, error: '', loaded: true, more: false });
+  Object.assign(ml, { items: [...r.items, ...older], boxes: r.boxes, undone: r.undone || [], error: '', loaded: true, more: false });
+  for (const u of ml.undone) mailHidden.delete(u.id); // refusé après coup : de nouveau dans la liste
   drawMails();
   moreMails();
 }
@@ -129,6 +131,7 @@ mailsEl.addEventListener('click', (e) => {
   if (b.dataset.mid) openMail(b.dataset.mid, ml.items.find((x) => x.id === b.dataset.mid));
   else if (b.dataset.kept) openKept(b.dataset.kept);
   else if ('mretry' in b.dataset) loadMails();
+  else if (b.dataset.mseen) { undoneSeen(b.dataset.mseen); drawMails(); $('#title').focus({ preventScroll: true }); } else if (b.dataset.mtidy) { const u = undoneSeen(b.dataset.mtidy); hideMail(u.id); tidyNow(u.id, u.op, u.subject); mundoSay(`<b>${u.op === 'trash' ? 'Mis à la corbeille' : 'Mail archivé'}.</b> ${esc(u.subject)}`, { ms: 4000 }); }
   else if ('mnext' in b.dataset) moreMails(true);
 });
 // un seul arrêt de tabulation ; les flèches passent d'un mail à l'autre
@@ -337,17 +340,27 @@ function later(id, { html, back, go }) {
   waiting.set(id, { go: run, back, timer: setTimeout(run, WAIT) });
   mundoSay(html, { id });
 }
+// dit à l'écran : le serveur ne le redira pas à la prochaine ouverture
+function undoneSeen(id) {
+  const u = ml.undone.find((x) => x.id === id);
+  ml.undone = ml.undone.filter((x) => x !== u);
+  post('/api/mail/tidy/seen', { id }, { keepalive: true }).catch(() => {});
+  return u;
+}
+// la demande arrive même si la page est quittée juste après ; une boîte occupée : le serveur le fait dès qu'elle est libre
+async function tidyNow(id, op, title) {
+  try { await mailPost('/api/mail/tidy', { id, op }, { keepalive: true }); } catch (e) {
+    if (e.data?.gone) return; // plus dans la boîte : la ligne reste partie
+    undoneSeen(id);
+    mailHidden.delete(id);
+    drawMails();
+    mundoSay(`<b>${op === 'trash' ? 'Pas mis à la corbeille' : 'Pas archivé'}.</b> ${esc(said(e).message)} « ${esc(title)} » est revenu dans la liste.`, { bad: true });
+  }
+}
 function tidyLater(id, op, title) {
   if (waiting.has(id)) return;
   hideMail(id);
-  const go = async (opts) => {
-    try { await mailPost('/api/mail/tidy', { id, op }, opts); } catch (e) {
-      if (e.data?.gone) return; // plus dans la boîte : la ligne reste partie
-      mailHidden.delete(id);
-      drawMails();
-      mundoSay(`<b>${op === 'trash' ? 'Pas mis à la corbeille' : 'Pas archivé'}.</b> ${esc(said(e).message)} « ${esc(title)} » est revenu dans la liste.`, { bad: true });
-    }
-  };
+  const go = () => tidyNow(id, op, title);
   if (op === 'trash') { mundoSay(`<b>Mis à la corbeille.</b> ${esc(title)}`, { ms: 4000 }); go(); return; }
   later(id, { html: `<b>Mail archivé.</b> ${esc(title)}`, go, back: () => { mailHidden.delete(id); ml.at = id; drawMails(); } });
 }

@@ -1,0 +1,1 @@
+- **Un mail archivé juste avant de fermer Cortex est bien archivé.** Si la boîte se synchronisait à ce moment, l'archivage (ou la mise à la corbeille) était perdu sans rien dire, sur le PC et le téléphone. Le serveur le garde maintenant et le fait dès que la boîte est libre, une seule fois. Si la boîte refuse, l'écran Mails le dit à l'ouverture suivante, avec « Réessayer ».

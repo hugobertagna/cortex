@@ -60,6 +60,7 @@ async function api(path, opts = {}) {
       method: opts.method || 'GET',
       headers: { 'Content-Type': 'application/json', 'X-Cortex': '1' },
       body: opts.body ? JSON.stringify(opts.body) : undefined,
+      keepalive: opts.keepalive, // partie même si la page se ferme
     });
   } catch (e) { // Cortex itself did not answer (« Failed to fetch »): said in French, worth trying again
     throw Object.assign(new Error(CortexErrors.explain(e, { where: 'page' }).message), { status: 0, retry: true });

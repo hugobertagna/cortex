@@ -311,6 +311,30 @@ const eml = ({ from, to = 'moi@gmail.com', cc, subject, date, id, text, file, fi
       await m.waitForTimeout(80);
       assert.strictEqual(await row(m, 'Samedi').count(), 0, 'plus là : la ligne reste partie');
     },
+    async 'refusé après le départ de la page : redit à l\'ouverture, puis plus'() {
+      const { mail: real, outbox } = srv.accounts.deps;
+      let go;
+      const gate = new Promise((r) => { go = r; });
+      const m = await open();
+      await until(() => !srv.accounts.running.size, 'la boîte au calme');
+      srv.accounts.deps.mail = { ...real, syncMail: async (o) => { await gate; return real.syncMail(o); } };
+      const end = srv.accounts.sync('g1');
+      await read(m, /Match 6Rendez-vous 6$/);
+      await m.click('#mArchive');
+      await gone(m, '#mailBox');
+      const answered = m.waitForResponse((r) => r.url().endsWith('/api/mail/tidy'));
+      await m.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+      assert.strictEqual((await (await answered).json()).later, true, 'gardé par le serveur');
+      srv.accounts.deps.outbox = { ...outbox, tidyImap: async () => { throw new Error('connect ECONNREFUSED 127.0.0.1:993'); } };
+      go(); await end;
+      Object.assign(srv.accounts.deps, { mail: real, outbox });
+      const n = await open();
+      await says(n, '#msay', /Pas archivé : « Match 6 »/);
+      await n.waitForSelector('#mlist .ml');
+      await n.click('#msay [data-mseen]');
+      await until(async () => !/Match 6/.test(await n.textContent('#msay')), 'fermé');
+      await until(async () => !(await (await fetch(srv.url + '/api/mails')).json()).undone.length, 'plus redit');
+    },
     async '⋯ : corbeille confirmée, marquer lu, texte d\'origine'() {
       const m = await open();
       await read(m, /Match 4Rendez-vous 4$/);
