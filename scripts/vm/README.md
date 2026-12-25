@@ -114,7 +114,7 @@ doigt fait défiler, pincer agrandit, ← ⟳ 🌐, Coller), tu te connectes (Bi
 Menu ⋯ → Ce que voit Cortex → **Ajouter ou reconnecter un compte** ouvre la page complète sur les comptes.
 - **Gmail, iCloud** : mot de passe pour application, comme sur le PC.
 - **Outlook / Microsoft** : un code à taper sur microsoft.com/devicelogin (marche de partout).
-- **Google Drive / Google Agenda** : Google renvoie sa réponse au serveur, `https://vm-app.tail53f795.ts.net/oauth/google`.
+- **Google Drive / Google Agenda** : Google renvoie sa réponse au serveur, `https://<nom-de-la-vm>.<ton-tailnet>.ts.net/oauth/google`.
   Une seule fois, dans le projet Google « Cortex » : Clients → Créer un client → **Application Web**, URI de
   redirection autorisée = cette adresse exacte ; télécharger le JSON et le choisir dans le formulaire. Les fois
   suivantes, l'identifiant gardé est repris.

@@ -17,7 +17,7 @@
   const LEAK = '<p class="bank-small">Un ancien mot de passe a pu être vu ? « Retirer », puis relie : l\'accord d\'avant ne vaut plus rien.</p>';
 
   // lib/bank-box.js _check : dit avant de relier
-  const SHARE = '<p class="bank-small" data-bank-share>Une fois reliée, Cortex envoie le texte, le montant et la date de tes opérations à ton appli Mes Dépenses, si elle est branchée, pour savoir lesquelles y sont déjà. Rien n\'y est ajouté sans ton clic.</p>';
+  const SHARE = '<p class="bank-small" data-bank-share>Une fois reliée, Cortex envoie le texte, le montant et la date de tes opérations à ton appli Mes Dépenses, si elle est branchée, pour savoir lesquelles y sont déjà. Rien n\'y est ajouté sans que tu le demandes.</p>';
 
   // st : la réponse de /api/bank ; ui : { error, link: { url, expiresAt }, cert, askOld }
   function html(st, ui = {}) {
