@@ -89,3 +89,5 @@ body:has(#calBox:not([hidden])) #mundo { z-index: 44; /* « Annuler » par-dessu
 .dnote button { background: none; border: 0; padding: 0; color: var(--accent); font: inherit; min-height: 44px; min-width: 44px; text-decoration: underline; }
 /* les cartes de dépenses, en bas de l'écran */
 .dmoney { padding: 4px 18px 24px; border-top: 10px solid var(--st-app); } .dmoney h3 { margin: 18px 0 2px; font-size: 14px; font-weight: 650; color: var(--fg2); }
+/* le bilan d'une semaine (public/m/week.js) */
+#weekBox .dmnav { flex: none; padding: 0 8px; } #weekBox .dmnav b { text-align: center; } #weekBox .dmnav button:disabled { opacity: .35; } #weekIn { padding-inline: 18px; } .weeklow { flex: none; display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 14px calc(8px + env(safe-area-inset-bottom)); border-top: 1px solid var(--st-line); } .weeklow .c-b { flex: 1 1 auto; justify-content: center; min-height: 48px; }

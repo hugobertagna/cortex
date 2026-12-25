@@ -21,7 +21,7 @@ function phrases() {
     if (JSON.stringify(got) !== JSON.stringify([what, target, who])) wrong.push(`${t} : ${JSON.stringify(got)}`);
   };
   is('le virement à Paul, c\'est un remboursement', 'refund', 'Paul');
-  is('Tiens, cette dépense en fait, c\'est moi qui rembourse Lucas parce qu\'il m\'avait payé machin sur Tricount, donc c\'est un remboursement.', 'refund', 'elle', 'Lucas');
+  is('Tiens, cette dépense en fait, c\'est moi qui rembourse Basile parce qu\'il m\'avait payé machin sur Tricount, donc c\'est un remboursement.', 'refund', 'elle', 'Basile');
   is('le virement de vingt euros à Paul d\'hier, c\'est un remboursement', 'refund', 'Paul 20 12-21');
   is('le virement d\'hier à Paul, euh, c\'est pour rembourser Paul', 'refund', 'Paul 12-21', 'Paul');
   is('heu j\'ai remboursé Paul', 'refund', 'elle', 'Paul');
@@ -71,7 +71,7 @@ function phrases() {
   let n = 0;
   const wire = (who, amount, ago) => { const o = op('X', amount, on(ago), { ref: 'v' + ++n, label: `VIREMENT A ${who}` }); bank.list.push(o); return o.ref; };
   const paid = (shop, amount, ago) => { const o = op(shop, amount, on(ago), { ref: 'a' + ++n }); bank.list.push(o); return o.ref; };
-  const out = (advice, more = {}) => ({ id: 'p:' + advice, kind: 'tricount', sure: true, name: 'La coloc', why: 'x', out: { name: 'Lucas', date: on(2), advice, keys: ['k'], hides: [], text: 'x' }, ...more });
+  const out = (advice, more = {}) => ({ id: 'p:' + advice, kind: 'tricount', sure: true, name: 'La coloc', why: 'x', out: { name: 'Basile', date: on(2), advice, keys: ['k'], hides: [], text: 'x' }, ...more });
   const mark = (ref) => box.state.marks[ref]?.status || null;
   const clear = () => { bank.list.length = 0; db.expenses.length = 0; if (db.bank) for (const k of Object.keys(db.bank)) delete db.bank[k]; hints = {}; told.length = 0; srv.spending.cache = null; box._forget(); };
   try {
@@ -79,59 +79,59 @@ function phrases() {
     const names = () => db.expenses.map((e) => [e.desc, e.amount, e.category, e.myShare ?? null]);
 
     // ---------- ses parts déjà comptées : le virement est rangé, rien n'est ajouté ; « annule » le rend ----------
-    let v = wire('LUCAS MARTIN', 20, 1);
+    let v = wire('BASILE MARTIN', 20, 1);
     hints[v] = out('counted');
-    let r = await ask('cpaid0001', 'le virement à Lucas, c\'est un remboursement');
-    assert.match(r.text, /^Rangé sans l'ajouter : ce virement rembourse Lucas, et tes parts sont déjà dans Mes Dépenses$/);
+    let r = await ask('cpaid0001', 'le virement à Basile, c\'est un remboursement');
+    assert.match(r.text, /^Rangé sans l'ajouter : ce virement rembourse Basile, et tes parts sont déjà dans Mes Dépenses$/);
     assert.deepStrictEqual([r.model, mark(v), db.expenses.length, told], [0, 'ignored', 0, [[v, 'skip']]]);
     r = await ask('cpaid0001', 'annule');
     assert.deepStrictEqual([/^Annulé/.test(r.text), mark(v), told.at(-1)], [true, null, [v, 'rendu']]);
 
     // ---------- pas comptées : ajouté une fois, et le lien avec le Tricount part avec ----------
     hints[v] = out('add');
-    r = await ask('cpaid0001', 'j\'ai remboursé Lucas');
-    assert.match(r.text, /^Ajouté à Mes Dépenses : .*20,00 €, hier, .*Il rembourse Lucas, et ne comptera qu'une fois$/);
+    r = await ask('cpaid0001', 'j\'ai remboursé Basile');
+    assert.match(r.text, /^Ajouté à Mes Dépenses : .*20,00 €, hier, .*Il rembourse Basile, et ne comptera qu'une fois$/);
     assert.deepStrictEqual([db.expenses.length, db.expenses[0].amount, told.at(-1)], [1, 20, [v, 'add']]);
-    assert.match(db.expenses[0].note, /Remboursement à Lucas/);
-    r = await ask('cpaid0001', 'le virement à Lucas, c\'est un remboursement'); // redit : déjà là, jamais deux fois
+    assert.match(db.expenses[0].note, /Remboursement à Basile/);
+    r = await ask('cpaid0001', 'le virement à Basile, c\'est un remboursement'); // redit : déjà là, jamais deux fois
     assert.strictEqual(db.expenses.length, 1);
     r = await ask('cpaid0001', 'mets-la en Loisirs'); // et elle se corrige
     assert.strictEqual(db.expenses[0].category, 'Loisirs');
 
     // ---------- pas sûr : une question ; un autre nom dans le Tricount aussi ----------
     clear();
-    v = wire('LUCAS MARTIN', 20, 1); hints[v] = out('ask');
-    r = await ask('cpaid0002', 'le virement à Lucas, c\'est un remboursement');
+    v = wire('BASILE MARTIN', 20, 1); hints[v] = out('ask');
+    r = await ask('cpaid0002', 'le virement à Basile, c\'est un remboursement');
     assert.deepStrictEqual([/Je l'ajoute quand même \?$/.test(r.text), db.expenses.length, mark(v)], [true, 0, null]);
     r = await ask('cpaid0002', 'déjà compté');
     assert.deepStrictEqual([mark(v), db.expenses.length], ['ignored', 0]);
     clear();
-    v = wire('LUCAS MARTIN', 20, 1); hints[v] = out('counted', { sure: false }); hints[v].out.name = 'Lulu';
-    r = await ask('cpaid0003', 'le virement à Lucas, c\'est un remboursement');
+    v = wire('BASILE MARTIN', 20, 1); hints[v] = out('counted', { sure: false }); hints[v].out.name = 'Lulu';
+    r = await ask('cpaid0003', 'le virement à Basile, c\'est un remboursement');
     assert.deepStrictEqual([r.text, mark(v)], ['Dans le Tricount La coloc, c\'est le remboursement à Lulu ?', null]);
     await ask('cpaid0003', 'non');
     assert.strictEqual(mark(v), null);
-    await ask('cpaid0003', 'le virement à Lucas, c\'est un remboursement');
+    await ask('cpaid0003', 'le virement à Basile, c\'est un remboursement');
     r = await ask('cpaid0003', 'oui');
     assert.deepStrictEqual([mark(v), told.map((x) => x[1])], ['ignored', ['who', 'skip']]);
 
     // ---------- pas de Tricount : une part déjà comptée à l'achat est peut-être ce même argent ----------
     clear();
-    v = wire('LUCAS MARTIN', 20, 1);
+    v = wire('BASILE MARTIN', 20, 1);
     db.expenses.push({ id: 'p1', desc: 'Courses', amount: 12, date: on(9), category: 'Alimentation', note: 'sans débit bancaire', myShare: null, sharedWith: '' });
-    r = await ask('cpaid0004', 'le virement à Lucas, c\'est un remboursement');
+    r = await ask('cpaid0004', 'le virement à Basile, c\'est un remboursement');
     assert.deepStrictEqual([/Courses, 12,00 €.* compterait deux fois : je l'ajoute quand même \?$/.test(r.text), db.expenses.length], [true, 1]);
     await ask('cpaid0004', 'non');
     assert.deepStrictEqual([db.expenses.length, mark(v)], [1, null]);
     db.expenses.length = 0; srv.spending.cache = null;
-    r = await ask('cpaid0004', 'le virement à Lucas, c\'est un remboursement');
+    r = await ask('cpaid0004', 'le virement à Basile, c\'est un remboursement');
     assert.deepStrictEqual([/^Ajouté/.test(r.text), db.expenses.length], [true, 1]);
     r = await ask('cpaid0004', 'annule');
     assert.deepStrictEqual([db.expenses.length, mark(v)], [0, null]);
 
     // ---------- deux virements au même : lequel ? ----------
-    wire('LUCAS MARTIN', 35, 6);
-    r = await ask('cpaid0005', 'le virement à Lucas, c\'est un remboursement');
+    wire('BASILE MARTIN', 35, 6);
+    r = await ask('cpaid0005', 'le virement à Basile, c\'est un remboursement');
     assert.deepStrictEqual([/^Laquelle/.test(r.text), db.expenses.length], [true, 0]);
     await ask('cpaid0005', 'celui de 35 euros');
     assert.deepStrictEqual(db.expenses.map((e) => e.amount), [35]);
@@ -168,11 +168,11 @@ function phrases() {
 
     // ---------- déjà dans Mes Dépenses : corrigée là, rien d'ajouté ----------
     clear();
-    db.expenses.push({ id: 'e1', desc: 'Virement Lucas', amount: 20, date: on(1), category: 'Alimentation', note: '', myShare: null, sharedWith: '' });
-    r = await ask('cpaid0010', 'la dépense virement Lucas, c\'est un remboursement à Lucas', ['?']);
+    db.expenses.push({ id: 'e1', desc: 'Virement Basile', amount: 20, date: on(1), category: 'Alimentation', note: '', myShare: null, sharedWith: '' });
+    r = await ask('cpaid0010', 'la dépense virement Basile, c\'est un remboursement à Basile', ['?']);
     await ask('cpaid0011', 'ajoute 8 € de pizza');
-    r = await ask('cpaid0011', 'tiens, cette dépense en fait, c\'est moi qui rembourse Lucas parce qu\'il m\'avait payé machin sur Tricount, donc c\'est un remboursement');
-    assert.deepStrictEqual([/note ajoutée/.test(r.text), db.expenses.length, db.expenses.at(-1).note.includes('Remboursement à Lucas')], [true, 2, true]);
+    r = await ask('cpaid0011', 'tiens, cette dépense en fait, c\'est moi qui rembourse Basile parce qu\'il m\'avait payé machin sur Tricount, donc c\'est un remboursement');
+    assert.deepStrictEqual([/note ajoutée/.test(r.text), db.expenses.length, db.expenses.at(-1).note.includes('Remboursement à Basile')], [true, 2, true]);
 
     // ---------- jamais par un bouton de l'assistant ----------
     clear();

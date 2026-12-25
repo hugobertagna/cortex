@@ -1,0 +1,1 @@
+- **Une page GitHub qui se lit en une minute.** Ce que fait Cortex, trois images, comment l'installer, ce qu'il voit et ne voit pas. L'ancien texte, entier, est dans `docs/MANUEL.md`.

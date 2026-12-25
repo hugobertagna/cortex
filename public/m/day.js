@@ -350,7 +350,7 @@ day.addEventListener('click', (e) => {
   if (on('[data-review]')) { const f = dv.data.flashcards; const [k] = f.decks; if (f.decks.length === 1) openReview(k.key, k.name); else openReview(null, ''); return; }
   if (on('[data-cal]')) { calOpen(); return; }
   if (needs.click(e)) return;
-  if (on('[data-weekly]')) { showWeekly(on('[data-weekly]')); return; }
+  if (on('[data-weekly]')) { weekOpen(); return; }
 });
 
 // « Mois »: the calendar of the daily notes (public/journal-cal.js, GET /api/journal/month), read only: a day with a note
@@ -391,22 +391,11 @@ async function loadMonth() {
   }
   drawMonth();
 }
-// the week that ends (Monday morning: the one before), on a card of this conversation: read here, saved by its button
+// the week that ends (Monday morning: the one before): shown by week.js
 function weekShown() { const n = new Date(); return T.ymd(T.addDays(n, n.getDay() === 1 && n.getHours() < 12 ? -7 : 0)); }
-async function showWeekly(btn) {
-  const week = weekShown();
-  btn.disabled = true;
-  try {
-    const r = await post('/api/weekly/card', { week, chat: state.chatId });
-    if (!state.actions.some((a) => a.id === r.action.id)) state.actions = [r.action, ...state.actions];
-    goScreen('chat');
-    renderActions();
-  } catch (err) { toast(said(err).message, 5000); }
-  btn.disabled = false;
-}
 monthIn.addEventListener('click', (e) => {
   const weekly = e.target.closest('[data-weekly]');
-  if (weekly) { showWeekly(weekly); return; }
+  if (weekly) { weekOpen(); return; }
   const shift = e.target.closest('[data-mshift]');
   if (shift) {
     monthView.month = window.CortexCal.shiftMonth(monthView.month, Number(shift.dataset.mshift));
