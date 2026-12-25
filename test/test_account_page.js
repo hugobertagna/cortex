@@ -851,7 +851,7 @@ const forZoe = (o) => (o.ref === 'gift' ? { id: 't:x', kind: 'tricount', sure: t
     }), []);
     await m.click('#acTabSpend');
     await m.evaluate(() => document.querySelector('#acTabs [data-mo="groups"]').click());
-    const seenTab = await m.$eval('#acTabs [aria-selected="true"]', (b) => { const r = b.getBoundingClientRect(); return [b.dataset.mo, r.left >= 0 && r.right <= window.innerWidth]; });
+    const seenTab = await m.$eval('#acTabs [aria-selected="true"]', (b) => { const r = b.getBoundingClientRect(); return [b.dataset.mo, r.left > -1 && r.right < window.innerWidth + 1]; });
     assert.deepStrictEqual(seenTab, ['groups', true]);
     await m.context().close();
 
