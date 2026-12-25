@@ -2,7 +2,7 @@
 // Ce qui est coché d'avance, le nombre et le total du bouton à chaque coche, corriger sans perdre les coches, écarter et
 // remettre, un clic = un envoi (double clic, réponse perdue, deux écrans), l'arrêt au milieu, le bilan, la session finie.
 // Faux Mes Dépenses, faux Tricount, achats inventés ; sauté sans Playwright. CORTEX_SHOTS : le dossier des captures.
-/* global document, innerWidth, goScreen, pendLoad, spendReload -- dans page.evaluate, côté page */
+/* global document, innerWidth, goScreen, pendLoad, pendLots, pendPiles, spendReload, spendLots, spendPile, spendState -- dans page.evaluate, côté page */
 'use strict';
 const assert = require('assert');
 const fs = require('fs');
@@ -81,10 +81,13 @@ const eur = (c) => (c / 100).toLocaleString('fr-FR', { style: 'currency', curren
   const enter = async (m) => {
     if (m.phone) { if (await m.isHidden('#pendBox')) await m.click('[data-pend]'); } else {
       // la page qui démarre remet l'accueil à la fin (boot.js) : l'écran est redemandé jusqu'à ce qu'il y soit
-      await m.waitForFunction(() => { if (document.querySelector('#spendView').classList.contains('hidden')) goScreen('spend'); return document.querySelector('#spMany:not(.hidden), #spLots [data-sl="add"]') && !document.querySelector('#spendView').classList.contains('hidden'); }, null, { polling: 150 });
+      await m.waitForFunction(() => { if (document.querySelector('#spendView').classList.contains('hidden')) goScreen('spend'); return !document.querySelector('#spendView').classList.contains('hidden') && spendState.read && spendState.batch; }, null, { polling: 150 });
     }
-    // le lot « À ajouter », ou le bouton du bas quand il n'y en a pas
-    await m.locator(m.phone ? '#pendMany:visible, #pendLots [data-sl="add"]' : '#spMany:visible, #spLots [data-sl="add"]').first().click();
+    // la question « Prêtes à partir », l'envoi en route ou son bilan, sinon « Plus »
+    const ask = m.locator('#spPile [data-sl="add"]');
+    const busy = m.locator(m.phone ? '#pendMany' : '#spMany');
+    await m.waitForFunction((p) => { const l = p ? pendLots() : spendLots(); if (!l.known()) return false; if (l.has('add')) (p ? pendPiles().spend : spendPile()).go('l:add'); return true; }, m.phone);
+    if (await ask.isVisible()) await ask.click(); else if (await busy.isVisible()) await busy.click(); else { await m.click('#acPlus'); await m.locator('#frameMenu [role=menuitem]').filter({ hasText: 'Envoyer plusieurs' }).click(); }
     await m.waitForSelector('.sb-row, .sb .c-void');
   };
   const main = (m) => m.innerText('[data-sb-send]');

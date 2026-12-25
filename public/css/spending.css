@@ -44,7 +44,6 @@
 .sp-acts, .pv-acts { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; } :is(.sp-acts, .pv-acts) .c-b { min-height: 42px; }
 
 /* une carte = une question, en grand, au-dessus de ce dont elle parle ; les réponses en bas, le reste dans « Détails » */
-.sp-help { margin: 0 0 10px; color: var(--fg2); font-size: 14px; line-height: 1.4; } .sp-help[hidden] { display: none; }
 .sp-q { margin: 0; font-size: 25px; line-height: 1.2; font-weight: 700; letter-spacing: -.015em; text-wrap: balance; }
 .sp-card .sp-head { flex-direction: column; align-items: stretch; gap: 10px; } .sp-card .sp-sum { gap: 3px 12px; } .sp-card .c-amount { font-size: 40px; white-space: nowrap; } .sp-part { font-size: 13.5px; } .sp-part:empty { display: none; }
 .sp-day { display: flex; align-items: center; flex-wrap: wrap; gap: 0 8px; margin-top: 2px; color: var(--fg2); font-size: 14px; }
@@ -91,11 +90,10 @@
 .sb-foot { position: sticky; bottom: 0; z-index: 2; margin-top: auto; padding: 10px 0 14px; background: var(--st-tile); border-top: 1px solid var(--st-line); display: grid; gap: 8px; } .sb-foot[hidden] { display: none; }
 .sb-acts { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; } .sb-acts .c-b { min-height: 42px; } .sb-acts .main, .sb-prog { font-variant-numeric: tabular-nums; text-align: center; } .sb-prog { justify-self: start; font-size: 16px; } .sb :is(.sb-prog, .c-b)[hidden] { display: none; }
 /* « À ranger d'un coup » (public/spend-lots.js) : les lots, puis les lignes d'un lot ouvert */
-.sl { display: grid; gap: 6px; padding: 0 14px 10px; } .sl.hidden, .sl[hidden], .sl:empty { display: none; } .sl-list { overflow: hidden; border-radius: var(--r-card); background: var(--st-well); }
-.sl-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 7px 10px 7px 14px; border: 0; background: none; color: var(--fg); font: inherit; text-align: left; cursor: pointer; } .sl-row + .sl-row { border-top: 1px solid var(--st-line); } .sl-row:hover { background: var(--sel); } .sl-row:focus-visible { outline-offset: -3px; }
-.sl-row b { display: block; font-size: 14.5px; line-height: 20px; font-weight: 650; } .sl-row small { display: block; color: var(--fg2); font-size: 13px; line-height: 18px; } .sl-row > .i { flex: none; width: 16px; height: 16px; color: var(--fg2); }
+.sl { display: grid; gap: 6px; padding: 0 14px 10px; } .sl.hidden, .sl[hidden], .sl:empty { display: none; }
+.sl-ask { display: grid; gap: 12px; } .sl-ask p { margin: 0; } .sl-what p { margin-top: 6px; }
 .sl-tell { display: grid; gap: 6px; margin: 4px 0 8px; padding: 12px 14px; border-radius: var(--r-card); background: var(--st-well); font-size: 14px; line-height: 20px; } .sl-tell p { margin: 0; color: var(--fg2); } .sl-tell b { color: var(--fg); font-weight: 650; }
-.sl-note { margin: 0; padding: 0 4px; color: var(--fg2); font-size: 13px; } .sl-trace { justify-self: start; min-height: 32px; margin-left: -10px; }
+.sl-note { margin: 0; padding: 0 4px; color: var(--fg2); font-size: 13px; }
 .sl-bad { padding-block: 10px; line-height: 20px; } .sl-said, .sl-run { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 6px 8px 6px 14px; border-radius: var(--r-card); background: var(--st-well); font-size: 14px; font-variant-numeric: tabular-nums; } .sl-run .c-b:not(.text) { background: var(--st-tile); }
 .sl-in ul { list-style: none; margin: 0; padding: 0; } .sl-in > .sb-aside, .sl-in > .sl-run { margin: 4px 0 6px; } .sl-in > .sl-note { padding: 14px 0; } .sl-item { border-top: 1px solid var(--st-line); }
 .sl-line { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 9px 6px; } label.sl-line { cursor: pointer; } label.sl-line:hover { background: var(--hover); } .sl-line > .c-ck { flex: none; } .sl-line .sp-amt { flex: none; } .sl-pair .c-row { padding: 0 6px 12px; }
@@ -105,5 +103,5 @@
 .pm-gone { font-weight: 600; } .pm-row :is(.pm-where, .pm-lost, .pm-why) { padding-left: 52px; } .pm-pair .pm-why { color: var(--fg); font-weight: 550; } .pm-why:empty { display: none; }
 .pm-report summary { cursor: pointer; min-height: 32px; line-height: 32px; } .pm-report .c-row { display: flex; flex-wrap: wrap; gap: 8px; } .sb-report ul.pm-gones { list-style: none; padding: 0; } .pm-gones li { display: flex; align-items: center; gap: 8px; }
 /* « Quand un ami paie, ma part compte » (public/tricount-part.js) */
-.tp-lost p { margin: 4px 0 0; } .tp-lost .c-row { flex-wrap: wrap; margin-top: 10px; } .tp-lost .c-b:not(.main, .text) { background: var(--st-tile); } .tp-form { display: grid; gap: 10px; margin-top: 10px; } .tp-form .c-row { margin-top: 0; } .tp-msg:empty { display: none; }
+.tp-lost p { margin: 4px 0 0; } .tp-lost .c-row { flex-wrap: wrap; margin-top: 10px; } .tp-lost .c-b:not(.main, .text) { background: var(--st-tile); } .tp-form { display: grid; gap: 10px; margin-top: 10px; } .tp-form .c-row { margin-top: 0; } .tp-ask .c-say { padding: 0; background: none; } .tp-ask .tp-lost b { font-size: 22px; line-height: 1.25; text-wrap: balance; } .tp-ask .tp-lost p { margin-top: 10px; } .tp-msg:empty { display: none; }
 .tp-waits summary { line-height: 1.35; padding: 7px 0; } .tp-waits .sp-ign { padding: 4px 0; overflow-wrap: anywhere; } .tp-waits small { display: block; color: var(--fg2); font-size: 12.5px; } .tp-pick .as-row { padding: 6px 0; align-items: flex-start; }

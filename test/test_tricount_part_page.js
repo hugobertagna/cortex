@@ -69,6 +69,7 @@ const { fakeApp, WRITE } = require('./fakes/mes-depenses');
       };
       assert.strictEqual(await cards(), 0, 'd\'office, sa part ne demande rien');
       const note = m.locator(phone ? '#pendPart' : '#spPart');
+      const part = m.locator('#spPile .tp-ask'); // comptée nulle part : une question de la pile
       const pizza = srv.tricountCards.tricount.entries(id).find((x) => x.uuid === 'e-pizza');
       const whole = (o = {}) => ({ id: 'PIZZA', desc: pizza.desc, note: '', amount: 20, category: 'Loisirs', date: pizza.date, myShare: null, sharedWith: '', eventId: null, hasPhoto: false, bankDate: null, ...o });
       const reread = () => { srv.spending.cache = null; };
@@ -78,7 +79,7 @@ const { fakeApp, WRITE } = require('./fakes/mes-depenses');
       reread();
       await at('valider');
       await note.locator('[data-tp]').waitFor();
-      assert.match(await note.textContent(), /10,00\s€ de ta part, peut-être déjà comptés.*Réponds d'abord pour « Pizza », plus bas/s);
+      assert.match(await note.textContent(), /10,00\s€ de ta part, peut-être déjà comptés.*Réponds d'abord pour « Pizza »\./s);
       assert.deepStrictEqual([await note.locator('[data-tp-open]').count(), await note.locator('[data-tp-no]').count()], [0, 1]);
       await shot('peut-etre');
       await flat('peut-être');
@@ -98,8 +99,8 @@ const { fakeApp, WRITE } = require('./fakes/mes-depenses');
       // plus rien à valider pour elle, mais elle se lit encore
       await at('valider');
       const fold = m.locator(phone ? '#pendWaits' : '#spWaits');
-      await note.locator('[data-tp-open]').waitFor();
-      assert.match(await note.textContent(), /10,00\s€ de ta part, comptés nulle part/);
+      await part.locator('[data-tp-open]').waitFor();
+      assert.match(await part.textContent(), /10,00\s€ de ta part, comptés nulle part/);
       assert.match(await fold.locator('summary').textContent(), /Payé par tes amis \(1\), ta part : 10,00\s€/);
       await fold.locator('summary').click();
       assert.match(await fold.textContent(), /Payé par Bob/);
@@ -108,8 +109,8 @@ const { fakeApp, WRITE } = require('./fakes/mes-depenses');
       await flat('à lire');
 
       // l'ajouter : rien ne part avant le second clic, ni sans catégorie ; une relecture n'efface pas ce qui est rempli
-      await note.locator('[data-tp-open]').click();
-      const form = note.locator('.tp-form');
+      await part.locator('[data-tp-open]').click();
+      const form = part.locator('.tp-form');
       await form.locator('[name=desc]').fill('Ma part du week-end');
       await form.locator('[name=category]').selectOption('');
       await form.locator('[type=submit]').click();
@@ -130,7 +131,7 @@ const { fakeApp, WRITE } = require('./fakes/mes-depenses');
       assert.match(await form.locator('.tp-msg').textContent(), /Déjà dans Mes Dépenses \? « Ma part du week-end », 10,00/);
       assert.strictEqual(app.db.expenses.length, 1);
       await form.locator('[type=submit]').click();
-      await note.locator('[data-tp]').waitFor({ state: 'detached' });
+      await part.locator('[data-tp]').waitFor({ state: 'detached' });
       assert.deepStrictEqual(app.db.expenses.filter((e) => e.id !== 'DEJA').map((e) => [e.desc, e.amount, e.category, /sans débit bancaire/.test(e.note)]), [['Ma part du week-end', 10, 'Loisirs', true]]);
 
       // il remet ensuite sa pizza au prix entier : comptée deux fois, dit au même endroit, corrigé d'un clic
@@ -138,14 +139,14 @@ const { fakeApp, WRITE } = require('./fakes/mes-depenses');
       reread();
       srv.tricountCards._mark(pizza, 'm-moi', 'same', 'PIZZA');
       await at('valider');
-      await note.locator('[data-tp-fix]').waitFor();
-      assert.match(await note.textContent(), /10,00\s€ comptés deux fois/);
+      await part.locator('[data-tp-fix]').waitFor();
+      assert.match(await part.textContent(), /10,00\s€ comptés deux fois/);
       assert.strictEqual((await (await m.request.get(srv.url + '/api/pending')).json()).tricount, 1, 'compté dans la pastille, même sans carte');
       assert.strictEqual(await m.locator('.sp-change').count(), 0, 'à un seul endroit');
       await shot('deux-fois');
       await flat('deux fois');
-      await note.locator('[data-tp-fix]').click();
-      await note.locator('[data-tp]').waitFor({ state: 'detached' });
+      await part.locator('[data-tp-fix]').click();
+      await part.locator('[data-tp]').waitFor({ state: 'detached' });
       assert.strictEqual(Number(app.db.expenses.find((x) => x.id === 'PIZZA').myShare), 10);
       app.db.expenses = app.db.expenses.filter((x) => x.id !== 'PIZZA');
       srv.tricountCards.marks = {};

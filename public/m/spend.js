@@ -10,22 +10,25 @@ function pendItems() {
   const { mails, tri, bank, cards, found, me } = pend.data;
   const src = { mails: mails?.account?.connected ? mails : null, tri: tri?.account?.connected ? tri : null, bank: bank?.connected && bank.account?.connected ? bank : null };
   const rest = window.CortexPending.items({ actions: cards?.actions || [], found: found?.pending || [], writable: found?.writable || [], chosen: found?.chosen || null, profile: me?.suggestions || [] });
-  return { src, spend: window.CortexSpending.items(src).filter((it) => !pendHeld(it.key)), rest };
+  return { src, spend: window.CortexSpending.items(src), rest };
 }
-// dans un lot (public/spend-lots.js), une carte n'a pas de question à poser, sauf celle qu'on a choisie sur sa ligne ou commencée
-const pendHeld = (key) => key !== pend.pick && key !== pend.piles?.spend.begun() && Boolean(pendLots().holds(key));
+// ce qui ne pose pas de question : dans un lot (public/spend-lots.js), ou trop vieux ; la carte choisie sur sa ligne, ou commencée, se montre quand même
+const pendMute = (it) => Boolean(pendLots().holds(it.key) || it.card?.old);
+const pendShown = (it) => pendLots().known() && (!pendMute(it) || it.key === pend.pick || it.key === pend.piles?.spend.begun());
+// avant les cartes : un lot, une part comptée nulle part, chacun une question
+const pendFirst = (src = pendItems().src) => (src.mails && pendLots().known() ? [...pendLots().asks(), ...window.CortexTricountPart.questions(partHost)] : []);
+/** Combien de questions attendent sur l'argent : le même nombre dans la pile, sur son bouton et sur la pastille */
+function pendCount() { const { src, spend } = pendItems(); return pendFirst(src).length + spend.filter((it) => !pendMute(it) && !ac.done.has(it.key)).length; }
 function pendGo(key) { pend.pick = key; pendDraw(); pend.piles.spend.go(key); }
 function pendEmpty() {
-  const { spend, rest } = pendItems();
+  const { rest } = pendItems();
   if (pend.ready && pend.kind === 'spend' && !pendLots().known()) return '<div class="c-void"><p>Lecture…</p></div>';
-  if (pend.kind === 'spend' && !pend.from && pend.data.tri?.later?.asks) return `<div class="c-void">${CortexIcons.icon('check')}<b>Plus de carte</b><p>Il reste ta part, au-dessus.</p></div>`;
-  if (pend.kind === 'spend' && !pend.from && pendLots().count()) return `<div class="c-void">${CortexIcons.icon('check')}<b>Plus de question</b><p>Le reste est rangé en lots, au-dessus : un toucher par lot.</p></div>`;
-  const left = Object.keys(PEND_KINDS).filter((k) => k !== pend.kind && (k === 'spend' ? spend : rest.filter((x) => x.group === k)).length);
+  const left = Object.keys(PEND_KINDS).filter((k) => k !== pend.kind && (k === 'spend' ? pendCount() : rest.filter((x) => x.group === k).length));
   if (!pend.ready) return '<div class="c-void"><p>Lecture…</p></div>';
   if (left.length && !pend.from) return `<div class="c-void">${CortexIcons.icon('check')}<b>C'est tout pour ça</b><p>Il reste d'autres choses à valider.</p><button type="button" class="c-b main" data-pend-kind="${left[0]}">Voir la suite : ${esc(PEND_KINDS[left[0]])}</button></div>`;
   if (Object.keys(pend.errors).length) return `<div class="c-void">${CortexIcons.icon('warn')}<b>Rien à montrer pour l'instant</b><p>Une liste ne se lit pas : la raison est en haut.</p></div>`;
-  if (pend.from) return `<div class="c-void">${CortexIcons.icon('check')}<b>C'est fini</b><p>${pend.others ? 'Plus rien de Tricount ni de tes mails.' : 'Tout ton compte est à jour.'}</p><button type="button" class="c-b main" data-pend-back>Revoir mon compte</button></div>`;
-  return `<div class="c-void">${CortexIcons.icon('check')}<b>C'est fini</b><p>Tu as répondu à tout. Cortex relit tes mails tout seul. Ce qui attend ton accord arrive ici.</p>${pend.data.mails?.account?.connected ? '<button type="button" class="c-b main" data-pend-add>Ajouter une dépense</button>' : ''}</div>`;
+  if (pend.from) return `<div class="c-void">${CortexIcons.icon('check')}<b>Rien à faire, tout est rangé.</b><button type="button" class="c-b main" data-pend-back>Revoir mon compte</button></div>`;
+  return `<div class="c-void">${CortexIcons.icon('check')}<b>Rien à faire, tout est rangé.</b></div>`;
 }
 // « Ajouter » ne répond que d'une carte qu'on voit : tant que son nom et son montant sont plus bas (les lots la poussent), ses boutons
 // restent à leur place, au bout de la carte ; une fois défilés vers le haut, la barre les redit
@@ -71,12 +74,12 @@ function pendPiles() {
   return pend.piles;
 }
 function pendDraw() {
-  const { src, spend, rest } = pendItems();
-  const n = (k) => (k === 'spend' ? spend.length + pendLots().asks() + (src.tri?.later?.asks || 0) : rest.filter((x) => x.group === k).length);
-  const kinds = Object.keys(PEND_KINDS).filter((k) => n(k) || (k === 'spend' && pendLots().count()));
+  const { src, rest } = pendItems();
+  const n = (k) => (k === 'spend' ? pendCount() : rest.filter((x) => x.group === k).length);
+  const kinds = Object.keys(PEND_KINDS).filter(n);
   // la sorte à l'écran reste, même vide : ce qu'on vient d'y faire est dit là, et s'annule là
   if (!pend.kind || (!kinds.includes(pend.kind) && !pend.touched)) pend.kind = kinds[0] || 'spend';
-  const chips = kinds.map((k) => `<button type="button" class="c-chip" data-pend-kind="${k}" aria-pressed="${k === pend.kind}">${esc(PEND_KINDS[k])}${n(k) ? ` <span class="c-num">${n(k)}</span>` : ''}</button>`).join('');
+  const chips = [...new Set([...kinds, pend.kind])].length < 2 ? '' : kinds.map((k) => `<button type="button" class="c-chip" data-pend-kind="${k}" aria-pressed="${k === pend.kind}">${esc(PEND_KINDS[k])}${n(k) ? ` <span class="c-num">${n(k)}</span>` : ''}</button>`).join('');
   if ($('#pendKinds').innerHTML !== chips) {
     const had = document.activeElement?.closest('#pendKinds [data-pend-kind]')?.dataset.pendKind;
     $('#pendKinds').innerHTML = chips;
@@ -86,7 +89,7 @@ function pendDraw() {
   const say = errors.map((t) => `<div class="c-say bad" role="alert">${CortexIcons.icon('warn')}<div class="c-grow">${esc(t)}<br><button type="button" class="c-b" data-pend-retry>Réessayer</button></div></div>`).join('');
   if ($('#pendSay').innerHTML !== say) $('#pendSay').innerHTML = say;
   pendBox.classList.toggle('from-ac', pend.from); // ouverte depuis « Mon compte » : la carte, sans le reste
-  $('#pendTitle').textContent = !pend.from ? 'À valider' : pend.others ? 'Tricount et mails' : 'Mon compte';
+  $('#pendTitle').textContent = pend.from ? 'Mon compte' : 'À valider';
   $('#spPile').hidden = pend.kind !== 'spend';
   for (const s of ['#pendPart', '#pendWaits']) $(s).hidden = pend.kind !== 'spend' || Boolean(pend.from);
   window.CortexTricountPart.set(pend.data.tri);
@@ -96,7 +99,7 @@ function pendDraw() {
   if ($('#pendLow').dataset.was !== low) { $('#pendLow').dataset.was = low; $('#pendLow').innerHTML = low; }
   $('#pvPile').hidden = pend.kind === 'spend';
   const piles = pendPiles();
-  piles.spend.set(src, { only: (it) => pendLots().known() && !pendHeld(it.key) && (!pend.from || !pend.others || it.key[0] !== 'b'), ...(pend.from ? { rows: acRows(), help: false } : {}) });
+  piles.spend.set(src, { rows: acBank() ? acRows() : null, only: pendShown, first: pendFirst(src), extra: (it) => !it.draw && pendMute(it) });
   if (src.mails) pendBatch().set(src);
   pendMany();
   profManyDraw();
@@ -130,14 +133,15 @@ async function pendRead(again) { // again === true : « Réessayer »
 function pendAgain() { acEvent({ type: 'spending' }); return pendLoad(); }
 // « Trier tout seul ce qui est sûr » (public/auto-sort.js) : en haut des cartes, et dans Réglages (public/m/settings.js)
 const autoSortHost = { get: (p) => getJson(p, { headers: { 'X-Cortex': '1' } }), post, say: (e) => said(e).message, toast };
-window.CortexTricountPart.lost($('#pendPart'), autoSortHost); // une part réglée sans virement, comptée nulle part
+const partHost = { ...autoSortHost, changed: () => pendAgain() };
+window.CortexTricountPart.lost($('#pendPart'), partHost); // une part réglée sans virement, dont une autre carte donne la réponse
 window.CortexTricountPart.waits($('#pendWaits'), { ...autoSortHost, back: (key) => { ac.done.delete('t:' + key); pendPiles().spend.free('t:' + key); pendAgain(); } }); // et, sous les cartes, ce qui attend son remboursement
 function autoSortShow(box, opts) {
   if (box.firstChild) window.CortexAutoSort.load(autoSortHost); else window.CortexAutoSort.mount(box, autoSortHost, opts);
 }
-/** La carte de cette opération, depuis « Mon compte » ; une réponse, ou Retour, y ramène. others : les cartes de Tricount et des mails, seules */
-function pendFrom(key, others = false) {
-  Object.assign(pend, { from: true, others, kind: 'spend', touched: true });
+/** La carte de cette opération, depuis « Mon compte » ; une réponse, ou Retour, y ramène */
+function pendFrom(key) {
+  Object.assign(pend, { from: true, kind: 'spend', touched: true });
   if (added.state() === 'ok') added.close(); // le bandeau d'avant couvrirait cette carte ; « Annuler » reste au-dessus d'elle
   openPanel('pend', pendBox, pendClose);
   pendGo(key);
@@ -146,15 +150,16 @@ function pendFrom(key, others = false) {
 // la page vient de s'ouvrir, ou montre autre chose : le même appui ne répond pas à la carte qui arrive
 function pendHold() { for (const p of Object.values(pendPiles())) p.hold(); }
 function pendLeave() { for (const p of Object.values(pendPiles())) p.leave(); }
-function openPending() {
+// money : droit aux questions sur l'argent, à celle-ci si key est donnée
+function openPending({ money = false, key = null } = {}) {
   pend.from = false;
   autoSortShow($('#pendAuto'));
   openPanel('pend', pendBox, pendClose);
   pend.on = false;
   pendScr.scrollTop = 0;
-  pend.kind = null; pend.touched = false; pend.all = false; pend.pick = null;
+  Object.assign(pend, { kind: money ? 'spend' : null, touched: money, all: false, pick: null });
   pendLeave();
-  pendDraw();
+  if (key) pendGo(key); else pendDraw();
   pendHold();
   pendLoad();
 }
@@ -178,19 +183,17 @@ pendBox.addEventListener('click', (e) => {
   if (e.target.closest('.pend-pile')) pend.touched = true;
   if (pendLowClick(e)) return;
   // une réponse perdue puis retrouvée : « Continuer » ramène à la ligne, comme une réponse
-  if (e.target.closest('[data-pile-on]') && pend.from && !pend.others) { pendClose(); window.CortexPile.hold($('#acMine')); return; }
+  if (e.target.closest('[data-pile-on]') && pend.from) { pendClose(); window.CortexPile.hold($('#acMine')); return; }
   if (kind) { pendLeave(); pend.kind = kind.dataset.pendKind; pend.touched = true; pendDraw(); pendHold(); if (!kind.isConnected) $('#pendTitle').focus(); } else if (mail) openMail(mail.dataset.note);
-  else if (e.target.closest('[data-pend-back]')) pendClose(); else if (e.target.closest('[data-pend-add]')) spendOpen(); else if (e.target.closest('[data-pend-retry]')) pendLoad(true);
+  else if (e.target.closest('[data-pend-back]')) pendClose(); else if (e.target.closest('[data-pend-retry]')) pendLoad(true);
 });
 
-// « À ranger d'un coup » (public/spend-lots.js) : les lots au-dessus des cartes, une ligne dans « Mon compte », une page par lot
+// « À ranger d'un coup » (public/spend-lots.js) : chaque lot est une question de la pile ; ouvert, une page
 const lotBox = $('#lotBox');
 function pendLots() {
-  pend.lots = pend.lots || window.CortexSpendLots.mount({ lists: [{ el: $('#pendLots') }, { el: $('#acLots'), brief: true }], page: $('#lotIn') }, {
+  pend.lots = pend.lots || window.CortexSpendLots.mount({ lists: [{ el: $('#pendLots') }, { el: $('#acLots') }], asks: $('#spPile'), page: $('#lotIn') }, {
     get: (p) => getJson(p, { headers: { 'X-Cortex': '1' } }), post, say: (e) => said(e).message, batch: () => batchOpen(),
     onState: () => { if (pend.loading) return; /* pendLoad dessine tout à la fin */ acDraw(); if (!pendBox.hidden && !pend.back) pendDraw(); }, reload: () => { clearTimeout(pend.timer); pend.timer = setTimeout(pendAgain, 300); },
-    all: () => { openPending(); pend.kind = 'spend'; pend.touched = true; pendDraw(); },
-    cards: () => { $('#spPile').scrollIntoView({ block: 'start' }); $('#spPile .c-card').focus({ preventScroll: true }); },
     show(on, title) {
       if (!on) { closePanel('lot', lotBox); pendHold(); window.CortexPile.hold($('#acMine')); return; }
       $('#lotTitle').textContent = title; openPanel('lot', lotBox, lotClose); window.CortexPile.hold($('#lotIn')); lotBox.querySelector('.scr').scrollTop = 0;

@@ -92,11 +92,11 @@ function relay() {
   const PC = {
     name: 'PC', live: '#sbLive', add: '#spList [data-ac-add]', tab: (t) => `#moneyTabs [data-mo="${t}"]`,
     go: (page) => page.waitForFunction(() => {
-      const seen = () => Boolean(document.querySelector('#acMonth:not(.hidden) .mo-total')?.getClientRects().length);
+      const seen = () => Boolean(document.querySelector('#acSum b')?.getClientRects().length);
       if (!seen()) goScreen('spend');
       return seen();
     }, null, { polling: 300 }),
-    total: (page, t) => page.waitForFunction((x) => document.querySelector('#acMonth .mo-total')?.textContent.includes(x), t),
+    total: (page, t) => page.waitForFunction((x) => document.querySelector('#acSum b')?.textContent.includes(x), t),
   };
   const PHONE = {
     name: 'téléphone', live: '#live', add: '#acList [data-ac-add]', tab: (t) => `#acTabs [data-mo="${t}"]`,
@@ -169,6 +169,10 @@ function relay() {
       srv.server.closeAllConnections();
       await wait(300);
       await V.total(page, '111');
+      // « Ajouter » d'une ligne : avec le filtre « À ajouter »
+      await page.click('#acPlus');
+      await page.locator('#frameMenu [role=menuitem], #acMoreList .act').filter({ hasText: 'Filtrer' }).click();
+      if (phone) await page.selectOption('#acFilters [data-ac-f=show]', 'add'); else await page.click('#spendTabs [data-sp-tab=add]');
       const adds = page.locator(V.add);
       const n = await adds.count();
       assert.ok(n >= 2, 'deux opérations simples');

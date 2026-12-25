@@ -91,7 +91,7 @@
     const pick = !sending && canPick(r, card);
     return `<div class="ac-row${pick ? ' has-cat' : ''}${act ? ' has-act' : ''}${['ignored', 'used', 'gone'].includes(r.state) ? ' off' : ''}"><button type="button" class="ac-ln" data-k="b:${esc(r.ref)}" data-state="${r.state}">`
       + `<span class="ac-dot" style="--t:var(--tint-${tint(r.category || r.name)})" aria-hidden="true">${esc((r.name.replace(/^Virement (?:à|de|d') ?/, '').match(/[\p{L}\d]/u) || ['?'])[0].toUpperCase())}</span>`
-      + `<span class="ac-t"><b>${esc(r.name)}</b><small>${sub.icon ? icon(sub.icon) : ''}<span>${esc(sub.text)}</span></small></span>`
+      + `<span class="ac-t"><b>${esc(r.name)}</b><small>${sub.icon ? icon(sub.icon) : ''}<span>${act?.plus ? `${r.income ? 'À noter' : 'À ajouter'}${sub.text ? ', ' : ''}` : ''}${esc(sub.text)}</span></small></span>`
       + `<span class="ac-amt${r.income ? ' in' : ''}">${esc(signed(r))}</span></button>`
       + (act ? `<button type="button" class="c-b ac-add" data-ac-add="b:${esc(r.ref)}"${act.open ? ' data-ac-open' : ''} tabindex="-1" aria-label="${esc(`${act.label.replace('…', '')} : ${what}`)}"${sending ? ' disabled' : ''}>${sending ? '<span class="c-spin"></span>Envoi' : `${act.plus ? icon('plus') : ''}${act.label}`}</button>` : '') + (pick ? catHtml(r, card, picking) : '') + '</div>';
   }
@@ -100,7 +100,7 @@
   const cardsOf = (bank) => new Map([...(bank?.cards || []), ...(bank?.likely || []), ...(bank?.income || [])].map((c) => [c.key, c]));
   /** Les lignes, avec ce qui vient d'être fait ici et que le serveur n'a pas encore redit. done : Map(« b:ref » → { state, category }) */
   const rowsOf = (bank, done = new Map()) => (bank?.rows || []).map((r) => { const d = done.get('b:' + r.ref); return d?.state && TODO.includes(r.state) ? { ...r, ...(d.why ? { why: d.why } : {}), ...(d.category ? { category: d.category } : {}), state: d.state } : r; });
-  /** Combien attendent dans chaque filtre */
+  /** Combien de lignes dans chaque filtre : un filtre vide ne se propose pas. Jamais montré : le seul nombre est celui des questions */
   function counts(rows) { const n = (k) => rows.filter(inShow[k]).length; return { add: n('add'), compare: n('compare'), income: n('income') }; }
   /** → { html, shown } ; sending : Set des clés en cours d'envoi ; stay : Set des clés ajoutées d'ici, qui gardent leur place dans
    *  le filtre (partie, une ligne ferait glisser la suivante sous le doigt) */
@@ -164,7 +164,7 @@
     }[r.state] || ['clock', 'Un instant…', '', ''];
     return `<div class="c-card ac-seen" data-ac-seen="${esc(r.ref)}"><span class="c-amount">${esc(signed(r))}</span><div><b class="sp-name">${esc(r.name)}</b><div class="sp-day">${esc([r.memo, dayFr(r.date)].filter(Boolean).join(', '))}</div></div>
       <div class="sp-proof${mark === 'check' ? '' : ' no'}">${icon(mark)}<div><b>${esc(title)}</b>${text ? `<small>${esc(text)}</small>` : ''}</div></div>${tri}<div data-ac-say role="alert"></div>
-      ${act || mail || todo ? `<div class="ac-acts">${act}${mail}${todo ? `<button type="button" class="c-b text" data-ac-do="back">${todo > 1 ? `Voir les ${todo} qui attendent` : 'Voir celle qui attend'}</button>` : ''}</div>` : ''}</div>`;
+      ${act || mail || todo ? `<div class="ac-acts">${act}${mail}${todo ? `<button type="button" class="c-b text" data-ac-do="back">${todo > 1 ? `Voir les ${todo} questions` : 'Voir la question'}</button>` : ''}</div>` : ''}</div>`;
   }
 
   // ---------- le mois ----------
@@ -174,18 +174,18 @@
     if (!data?.categories?.length || data.error) return null;
     return Object.entries(data.spent?.[month] || {}).reduce((n, [c, v]) => (NOT_SPENT.test(c) ? n : n + v), 0);
   }
-  /** Les paiements de ce mois que le total ne compte pas encore */
-  const waitingIn = (rows, month) => rows.filter((r) => inShow.add(r) && r.date.slice(0, 7) === month).length;
-
-  /** Ce que le total du mois ne dit pas. « N à ajouter » (counts()) compte tous les mois montrés : s'il y en a d'un autre mois,
-   *  combien sont de celui-ci ; others : le dire aussi quand il n'y en a aucun */
-  function waitText(rows, month, { others = false } = {}) {
-    const n = waitingIn(rows, month);
-    const name = monthName(month).split(' ')[0];
-    const of = /^[ao]/.test(name) ? `d'${name}` : `de ${name}`;
-    if (n < counts(rows).add) return n ? `Dont ${n} ${of}, pas encore compté${n > 1 ? 's' : ''} ici.` : others ? `Aucun ${of}.` : '';
-    return !n ? '' : n > 1 ? 'Des paiements n\'y sont pas encore comptés.' : 'Un paiement n\'y est pas encore compté.';
+  /** Ce que le total du mois ne compte pas encore : dit sans nombre, le seul nombre est celui des questions */
+  const waitText = (rows, month) => (rows.some((r) => inShow.add(r) && r.date.slice(0, 7) === month) ? 'Des paiements n\'y sont pas encore comptés.' : '');
+  /** Le seul grand chiffre de l'écran ; spent null : pas lu, rien ; act : le bouton du téléphone */
+  function sumHtml(spent, rows, month, act = '') {
+    if (spent == null && !act) return '';
+    const wait = spent == null ? '' : waitText(rows, month);
+    return `<div class="ac-ink c-seyes c-on-ink">${spent == null ? '' : `<div class="c-grow"><span>Dépensé en ${esc(monthName(month).split(' ')[0])}</span><b>${esc(euro(spent))}</b></div>`}${wait && `<small>${wait}</small>`}${act}</div>`;
   }
+  /** « 3 questions » : la pastille, la pile et le bouton disent le même nombre */
+  const asksText = (n) => `${n} question${n > 1 ? 's' : ''}`;
+  /** Rien à faire : une ligne */
+  const calmHtml = (text = 'Rien à faire, tout est rangé.') => `<p class="ac-calm">${icon('check')}<span>${esc(text)}</span></p>`;
 
   // ---------- les filtres, la dernière lecture et la catégorie d'une ligne : les mêmes sur le PC et le téléphone ----------
   // show : ce qui est montré, quand l'écran n'a pas ses propres onglets pour ça (le téléphone)
@@ -194,8 +194,7 @@
     const mons = [...new Set([...rows.map((r) => r.date.slice(0, 7)), f.mon].filter(Boolean))].sort().reverse();
     const cats = [...new Set([...rows.map((r) => r.category), f.cat].filter(Boolean))].sort((a, b) => a.localeCompare(b, 'fr'));
     if (mons.length < 2 && cats.length < 2 && !older) return '';
-    const n = counts(rows);
-    return (show ? `<select class="ac-sel" data-ac-f="show" aria-label="Montrer">${['all', 'add', 'compare', 'income'].map((k) => opt(k, n[k] ? `${SHOWS[k]} (${n[k]})` : SHOWS[k], show)).join('')}</select>` : '')
+    return (show ? `<select class="ac-sel" data-ac-f="show" aria-label="Montrer">${['all', 'add', 'compare', 'income'].map((k) => opt(k, SHOWS[k], show)).join('')}</select>` : '')
       + `<select class="ac-sel" data-ac-f="mon" aria-label="Mois">${opt('', 'Tous les mois', f.mon)}${mons.map((m) => opt(m, monthName(m), f.mon)).join('')}${older ? '<option value="older">Plus anciens…</option>' : ''}</select>`
       + `<select class="ac-sel" data-ac-f="cat" aria-label="Catégorie">${opt('', 'Toutes les catégories', f.cat)}${cats.map((c) => opt(c, c, f.cat)).join('')}</select>`
       + (f.mon || f.cat || (show && show !== 'all') ? `<button type="button" class="c-ib" data-ac-f="clear" title="Enlever les filtres" aria-label="Enlever les filtres">${icon('x')}</button>` : '');
@@ -205,19 +204,22 @@
     const ymd = (x) => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
     return ymd(d) === ymd(now) ? `à ${hourFr(t)}` : `le ${dayFr(ymd(d))} à ${hourFr(t)}`;
   }
-  /** « Compte lu à 14 h 05 », « Relire » avec ce qu'il en reste, la fin de l'accord. read : `read` de lib/bank-box.js */
-  function readHtml(read, { busy = false } = {}) {
+  /** « Lu à 14 h 05, encore 3 lectures », sous « Relire mon compte ». read : `read` de lib/bank-box.js ; vide : rien à relire */
+  function readText(read) {
     if (!read || (!read.at && read.left == null)) return '';
-    const { at, left, until, renew } = read;
-    const over = until && until <= Date.now();
-    const end = until ? new Date(until) : null;
+    const { at, left, until } = read;
+    const end = until && until > Date.now() ? new Date(until) : null;
     const day = end && dayFr(`${end.getFullYear()}-${end.getMonth() + 1}-${end.getDate()}`);
-    return `<span class="ac-when">${at ? `Compte lu ${whenRead(at)}` : 'Compte pas encore lu'}${end && !renew && !over ? `<small>Relié jusqu'au ${esc(day)}</small>` : ''}${left === 0 && !over ? '<small>Déjà quatre lectures en 24 heures, le maximum de ta banque</small>' : ''}</span>`
-      + (over ? '' : `<button type="button" class="c-b" data-ac-read${busy || left === 0 ? ' disabled' : ''}>${busy ? '<span class="c-spin"></span>Lecture…' : `Relire${left > 0 ? ` <small>encore ${left}</small>` : ''}`}</button>`)
-      + (renew ? `<div class="ac-end">${icon('clock')}<span class="c-grow">L'accord avec ta banque finit le ${esc(day)}</span><button type="button" class="c-b main" data-ac-renew>Renouveler</button></div>` : '');
+    return [at ? `Lu ${whenRead(at)}` : 'Pas encore lu', left === 0 ? 'déjà quatre fois en 24 heures, le maximum' : left > 0 && `encore ${left} fois aujourd'hui`, day && `relié jusqu'au ${day}`].filter(Boolean).join(', ');
+  }
+  /** La fin de l'accord avec la banque, quand elle approche : la seule chose à dire sans qu'on la demande */
+  function readHtml(read) {
+    if (!read?.renew) return '';
+    const end = new Date(read.until);
+    return `<div class="ac-end">${icon('clock')}<span class="c-grow">L'accord avec ta banque finit le ${esc(dayFr(`${end.getFullYear()}-${end.getMonth() + 1}-${end.getDate()}`))}</span><button type="button" class="c-b" data-ac-renew>Renouveler</button></div>`;
   }
   /** h : { list, filters, read (éléments), post, say, toast, draw(), older(), reload(), renew(), show(k) → ce qui est montré (sans onglets), form(clé) → la carte de cette opération, si elle est à l'écran }
-   *  → { f: { mon, cat, pick }, draw(bank, rows), clear() } */
+   *  → { f: { mon, cat, pick }, draw(bank, rows), clear(), reread() : relire le compte } */
   function tools(h) {
     const f = { mon: '', cat: '', pick: null };
     let busy = false;
@@ -237,16 +239,15 @@
       h.draw();
     });
     h.filters.addEventListener('click', (e) => { if (e.target.closest('[data-ac-f="clear"]')) { clear(); h.draw(); h.filters.querySelector('select')?.focus(); } });
-    h.read.addEventListener('click', async (e) => {
-      if (e.target.closest('[data-ac-renew]')) { h.renew(); return; }
-      if (!e.target.closest('[data-ac-read]') || busy) return;
+    h.read.addEventListener('click', (e) => { if (e.target.closest('[data-ac-renew]')) h.renew(); });
+    async function reread() {
+      if (busy) return;
       busy = true;
-      h.draw();
+      h.toast('Je relis ton compte…');
       try { await h.post('/api/bank/read', {}); h.toast('Compte relu'); } catch (err) { h.toast(h.say(err)); } // la limite dit quand réessayer
       busy = false;
       await h.reload();
-      h.draw();
-    });
+    }
     // la catégorie : le bouton devient la liste de choix, à la même place
     const rowOf = (key) => [...h.list.querySelectorAll('[data-k]')].find((x) => x.dataset.k === key);
     h.list.addEventListener('click', (e) => {
@@ -277,14 +278,14 @@
     h.list.addEventListener('focusout', (e) => { const key = e.target.dataset.acPick; if (key && e.target.isConnected && !e.target.disabled) setTimeout(() => { if (h.list.ownerDocument.activeElement !== e.target) shut(key); }, 0); });
     // le choix d'une catégorie est ouvert : la liste attend, une relecture ne le ferme pas ; shut() la redessine
     const held = (html) => { const at = h.list.ownerDocument.activeElement; return Boolean(f.pick && at?.dataset.acPick === f.pick && h.list.contains(at) && html.includes('data-ac-pick=')); };
-    return { f, clear, held, draw(bank, rows) {
+    return { f, clear, held, reread, draw(bank, rows) {
       const on = Boolean(bank) && !bank.shut;
       put(h.filters, on ? filtersHtml(rows, f, bank.oldRows, h.show?.()) : '');
-      put(h.read, on ? readHtml(bank.read, { busy }) : '');
+      put(h.read, on ? readHtml(bank.read) : '');
     } };
   }
 
-  const api = { SHOWS, TODO, tint, dayTitle, dayFr, monthName, shiftMonth, hourFr, signed, finder, subOf, actOf, rowHtml, twice, rowsOf, cardsOf, counts, listHtml, waitingHtml, nothing, seenHtml, spentIn, waitText, readHtml, tools };
+  const api = { SHOWS, TODO, tint, dayTitle, dayFr, monthName, shiftMonth, hourFr, signed, finder, subOf, actOf, rowHtml, twice, rowsOf, cardsOf, counts, listHtml, waitingHtml, nothing, seenHtml, spentIn, sumHtml, asksText, calmHtml, readText, readHtml, tools };
   if (node) module.exports = api;
   else root.CortexAccount = api;
 })(typeof window !== 'undefined' ? window : globalThis);

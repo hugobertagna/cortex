@@ -1,0 +1,1 @@
+- **L'écran Argent est plus simple, sur l'ordinateur et sur le téléphone.** Un seul grand chiffre, une seule liste, et une question à la fois. Le nombre de questions est le même partout. Le reste n'a pas disparu : il est dans « Plus ». « À valider » ouvre directement la première question, et quand il n'y a rien à faire, l'écran le dit en une ligne.

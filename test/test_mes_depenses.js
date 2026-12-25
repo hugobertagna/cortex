@@ -466,8 +466,7 @@ async function onScreen() {
       await send.click();
       await page.waitForSelector('.sp-card', { state: 'detached' });
       assert.strictEqual(await page.textContent('#spPile [data-said]'), 'Baskets : ajoutée');
-      assert.match(await page.textContent('#spPile .c-pile-none'), /C'est fini/);
-      assert.ok(await page.locator('#spPile .sp-help').isHidden(), 'plus rien à répondre : plus d\'aide');
+      assert.match(await page.textContent('#spPile .c-pile-none'), /Rien à faire, tout est rangé/);
       assert.deepStrictEqual(posts.map((b) => b.anyway.sort()), [['t'], ['a', 't'], ['a', 'b', 't']], 'seulement les dépenses montrées');
       assert.deepStrictEqual(errors, []);
       await ctx.close();

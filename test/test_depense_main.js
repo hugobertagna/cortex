@@ -299,7 +299,7 @@ async function onScreen() {
         const page = await ctx.newPage();
         const errors = [];
         page.on('pageerror', (e) => errors.push(e.message));
-        const button = phone ? '[data-spend-add]' : '#dashSpendAdd';
+        const button = phone ? '[data-spend-add]' : '#frameMenu [role=menuitem]:has-text("Ajouter une dépense")';
         const box = page.locator(phone ? '#spendBox' : '#spendAddModal');
         const load = async () => {
           await page.goto(srv.url + (phone ? '/m.html' : '/'), { waitUntil: 'load' });
@@ -312,12 +312,14 @@ async function onScreen() {
         await load();
         await (await asked).finished();
         await page.waitForTimeout(100);
+        const press = async () => { if (!phone) await page.click('#acPlus'); await page.click(button); };
+        if (!phone) { await page.click('#actSpend'); await page.click('#acPlus'); }
         assert.strictEqual(await page.locator(button).filter({ visible: true }).count(), 0, where + ' : pas de bouton sans Mes Dépenses');
         await post(srv, '/api/spending/account', { url: app.url, key: WRITE });
         db.expenses.push({ ...old('s', 'Marché', 150, ago(0)), category: 'Alimentation' });
         await load();
         if (!phone) await page.click('#actSpend');
-        await page.click(button);
+        await press();
         const f = (n) => box.locator(`[name=${n}]`);
         const go = box.locator('.spa-form [type=submit]');
         await box.locator('[name=category] option', { hasText: 'Alimentation' }).waitFor({ state: 'attached' });
@@ -362,7 +364,7 @@ async function onScreen() {
         // fermée puis rouverte : la saisie est là
         if (phone) await page.goBack(); else await page.keyboard.press('Escape');
         await box.waitFor({ state: 'hidden' });
-        await page.click(button);
+        await press();
         assert.strictEqual(await f('amount').inputValue(), '62,50');
 
         // la photo, puis une réponse perdue entre la page et Cortex : un second clic n'ajoute rien de plus
@@ -382,14 +384,14 @@ async function onScreen() {
         await cleanJpeg(db.photos[e.id]);
 
         // « C'est la même » : rien n'est ajouté ; une photo refusée : la dépense est là, l'écran le dit, on réessaie
-        await page.click(button);
+        await press();
         assert.strictEqual(await f('amount').inputValue(), '', 'une nouvelle saisie');
         await f('phrase').fill('café 62,50');
         await go.click();
         await box.locator('[data-sp-same]').first().click();
         await box.waitFor({ state: 'hidden' });
         assert.strictEqual(db.expenses.length, n + 1);
-        await page.click(button);
+        await press();
         await f('phrase').fill('ciné 9,30');
         await box.locator('[data-spa-file=gallery]').setInputFiles(fakeFile);
         await box.locator('.spa-pic').waitFor();

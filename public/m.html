@@ -65,7 +65,9 @@
   <div id="acTabs" class="c-tabs" role="tablist" aria-label="Argent" hidden><button type="button" role="tab" id="acTabMine" data-mo="account" aria-controls="acMine" aria-selected="true">Mon compte</button><button type="button" role="tab" id="acTabSpend" data-mo="spend" aria-controls="acSpend" aria-selected="false" tabindex="-1">Dépenses</button><button type="button" role="tab" id="acTabGroups" data-mo="groups" aria-controls="acGroups" aria-selected="false" tabindex="-1">Groupes</button></div>
   <div id="acMine">
     <div id="acFindBox" role="search" hidden><input id="acFind" type="search" class="c-in" placeholder="Un nom, un montant" aria-label="Rechercher un nom, un montant" autocomplete="off" enterkeyhint="search"><button type="button" class="icon" id="acFindX" aria-label="Fermer la recherche"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg></button></div>
-    <div id="acFilters" class="ac-filters" hidden></div><div id="acHead"></div><div id="acRead" class="ac-read"></div><div id="acSay"></div><div id="acLots" hidden></div><div id="acList"></div>
+    <div id="acFilters" class="ac-filters" hidden></div><div id="acHead"></div><div id="acRead" class="ac-read"></div><div id="acSay"></div><div id="acLots" class="sl" hidden></div>
+    <div class="ac-top"><h2 class="c-grow">Opérations</h2><button type="button" class="c-b" id="acPlus" aria-haspopup="dialog"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 12h.01M12 12h.01M18.5 12h.01"/></svg>Plus</button></div>
+    <div id="acList" class="quiet"></div>
   </div>
   <div id="acSpend" role="tabpanel" aria-labelledby="acTabSpend" hidden></div>
   <div id="acGroups" role="tabpanel" aria-labelledby="acTabGroups" hidden></div>
@@ -147,6 +149,7 @@
 <!-- une opération déjà rangée (public/m/account.js) -->
 <div id="acSheet" class="vset panel" hidden role="dialog" aria-modal="true" aria-labelledby="acSheetTitle"><div class="sheet"><span class="grab" aria-hidden="true"></span><h2 id="acSheetTitle" class="c-sr">L'opération</h2><div id="acSheetIn"></div></div></div>
 <!-- la feuille d'une ligne d'Aujourd'hui : une tâche, un rendez-vous, un contrôle (public/m/day-sheet.js) -->
+<div id="acMore" class="vset panel" hidden role="dialog" aria-modal="true" aria-labelledby="acMoreTitle"><div class="sheet"><span class="grab" aria-hidden="true"></span><h2 id="acMoreTitle">Argent</h2><div id="acMoreList" class="acts"></div></div></div>
 <div id="daySheet" class="vset panel" hidden role="dialog" aria-modal="true" aria-labelledby="daySheetTitle"><div class="sheet"><span class="grab" aria-hidden="true"></span><h2 id="daySheetTitle"></h2><div id="daySheetIn"></div></div></div>
 <!-- ＋ : la case d'ajout (public/add-box.js), sur une feuille d'encre (public/m/add.js) -->
 <div id="addBox" class="vset panel" hidden role="dialog" aria-modal="true" aria-label="Ajouter">

@@ -88,7 +88,9 @@ async function onMailActionsEvent(msg) {
 const waitState = { pile: null, at: null, many: null };
 registerScreen('pending', {
   title: () => '#pendTitle',
-  async open({ key } = {}) {
+  // stay : cet écran, même s'il n'y a que de l'argent (« Tri automatique », dans Argent)
+  async open({ key, stay = false } = {}) {
+    if (!key && !stay && waitMoney() && waitMoney() === pendState.data.total) return goScreen('spend', { tab: 'account', ask: true }); // droit à la première question
     if (!await showFull('pending', 'À valider')) return false;
     drawPending();
     if (key) waitState.pile.go(key);
@@ -103,13 +105,12 @@ const waitCards = () => (pendState.data?.spending || 0) + (pendState.data?.trico
 const waitLots = () => pendState.data?.lots || 0; // un lot = une décision (lib/spend-lots.js)
 const waitMoney = () => waitCards() + waitLots();
 const waitItems = () => CortexPending.items({ actions: pendState.data?.actions || [], found: mailCards.pending, writable: mailCards.writable, chosen: mailCards.chosen, profile: profileState.suggestions });
-// la banque reliée, il y a aussi des rentrées d'argent
-const waitSpend = () => { const w = pendState.data?.bank ? 'opération' : 'dépense'; return [[waitCards(), w], [waitLots(), 'lot']].filter(([n]) => n).map(([n, t]) => `${n} ${t}${n > 1 ? 's' : ''}`).join(' et '); };
+const waitSpend = () => `${window.CortexAccount.asksText(waitMoney())} sur ton argent`;
 const waitFrom = () => `Trouvées ${pendState.data?.bank ? 'à ta banque, ' : ''}dans tes mails et Tricount`;
 function waitEmpty() {
   const n = waitMoney();
   if (!pendState.data) return '<div class="c-void"><p>Lecture…</p></div>';
-  if (n) return `<div class="c-void">${icon('coin')}<b>${waitSpend()} ${n > 1 ? 'attendent' : 'attend'}</b><p>${waitFrom()}. Rien d'autre n'attend ton accord.</p><button type="button" class="c-b main" data-pv-spend>Voir les dépenses</button></div>`;
+  if (n) return `<div class="c-void">${icon('coin')}<b>${waitSpend()} ${n > 1 ? 'attendent' : 'attend'}</b><p>${waitFrom()}. Rien d'autre n'attend ton accord.</p><button type="button" class="c-b main" data-pv-spend>Répondre</button></div>`;
   return `<div class="c-void">${icon('pile')}<b>Rien à valider</b><p>L'assistant n'envoie et ne change rien sans toi. Ses propositions s'arrêtent ici.</p></div>`;
 }
 function waitPile() {
@@ -173,7 +174,8 @@ onPrefsOpen('#prefsAutoSort', (section) => {
   if (!section.firstChild) window.CortexAutoSort.mount(section, autoSortHost, { report: false });
 });
 onPrefsOpen('#prefsTriPart', (section) => window.CortexTricountPart.mount(section, autoSortHost)); // « Quand un ami paie, ma part compte »
-window.CortexTricountPart.lost($('#spPart'), autoSortHost);
+const partHost = { ...autoSortHost, changed: () => { drawSpend(); tricountBlock(); } };
+window.CortexTricountPart.lost($('#spPart'), partHost);
 window.CortexTricountPart.waits($('#spWaits'), { ...autoSortHost, back: (key) => { spendState.done.delete('t:' + key); spendPile().free('t:' + key); tricountBlock(); } });
 listKeys($('#pvList'));
 $('#pvSort').addEventListener('click', onSortClick);

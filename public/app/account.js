@@ -1,14 +1,14 @@
-/* Cortex page — l'écran Argent, onglet « Mon compte » : la barre du haut (chercher, les trois onglets, « Ouvrir Mes
-   Dépenses »), la colonne du mois, les filtres, les lignes du compte (public/spend-account.js, `rows` de GET /api/bank-cards)
-   et l'opération déjà rangée, à la place de la carte. La pile des cartes et les sources sont dans public/app/spending.js.
-   « Dépenses » et « Groupes » sont dessinés par openMoney et openGroups dans l'élément qui leur est donné ; sans eux, leur
-   onglet est caché, comme la colonne du mois sans CortexMoney.monthHtml. Rien ne part sans un clic : « Ajouter » d'une ligne
-   appuie sur le bouton de sa carte, et l'ouvre seulement si quelque chose est à décider.
+/* Cortex page — l'écran Argent, onglet « Mon compte » : la barre du haut (chercher, les trois onglets), le seul grand chiffre
+   (dépensé ce mois), les lignes du compte (public/spend-account.js, `rows` de GET /api/bank-cards), le menu « Plus », les
+   filtres qu'il ouvre, et l'opération déjà rangée, à la place de la question. La pile des questions et les sources sont dans
+   public/app/spending.js. « Dépenses » et « Groupes » sont dessinés par openMoney et openGroups dans l'élément qui leur est
+   donné ; sans eux, leur onglet est caché. Rien ne part sans un clic : « Ajouter » d'une ligne appuie sur le bouton de sa
+   carte, et l'ouvre seulement si quelque chose est à décider.
    A classic script of public/index.html, sharing its globals with the others (see public/app/core.js). */
 'use strict';
 // done : « b:ref » → { state, category, at }, ce qui vient d'être fait ici et que le serveur n'a pas encore redit ;
 // from : l'opération choisie sur sa ligne ; après la réponse, l'écran revient à elle, pas à une autre question
-const moneyState = { q: '', look: null, from: null, done: new Map(), sending: new Set(), stay: new Set(), chain: Promise.resolve(), month: null, monthData: null, monthSeq: 0, tab: 'account' };
+const moneyState = { q: '', look: null, from: null, done: new Map(), sending: new Set(), stay: new Set(), chain: Promise.resolve(), monthData: null, monthSeq: 0, tab: 'account', tools: false }; // tools : les filtres sont ouverts
 const bankOn = () => Boolean(bankState.data?.connected);
 const acRows = () => window.CortexAccount.rowsOf(bankOn() ? bankState.data : null, moneyState.done);
 const thisMonth = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
@@ -61,7 +61,34 @@ const acTools = window.CortexAccount.tools({
   draw: () => drawSpend(), older: () => spendOlder(), reload: () => bankBlock(), renew: () => openPrefs('money'),
   form: (ref) => $$('#spPile .sp-card').find((x) => x.dataset.sp === ref),
 });
-const acBarOn = () => spendState.tab !== 'else' && spendState.tab !== 'again';
+// les filtres se montrent quand on les demande, ou tant qu'un d'eux est mis
+const acToolsOn = () => moneyState.tools || spendState.tab !== 'all' || Boolean(acTools.f.mon || acTools.f.cat);
+function acToolsShow() {
+  moneyState.tools = true;
+  drawSpend();
+  $('#spendTabs [aria-selected="true"]').focus();
+}
+$('#acShut').addEventListener('click', () => { moneyState.tools = false; acTools.clear(); spendTab('all'); $('#acPlus').focus(); });
+
+// ---------- « Plus » : tout ce qui se fait ici sans être une question ----------
+menuButton('#acPlus', () => {
+  const bank = bankOn() && !bankState.data.shut ? bankState.data : null;
+  const url = spendState.data?.account?.url;
+  const tabs = acTabs(acOthers(spendWaits())).map(([k]) => k);
+  const many = lotAdds(spendState.batch) ? '' : spendState.batch?.entry();
+  openFrameMenu($('#acPlus'), 'Plus', [
+    spendOn() && { icon: 'plus', label: 'Ajouter une dépense', run: openSpendAdd },
+    spendOn() && many && { icon: 'send', label: many, run: () => showBatch(true) },
+    bank && { icon: 'search', label: 'Filtrer', sub: 'À ajouter, un mois, une catégorie', run: acToolsShow },
+    { icon: 'undo', label: 'Récurrentes', sub: 'Abonnements et factures qui reviennent', run: () => { spendTab('again'); $('#spendTabs [aria-selected="true"]').focus(); } },
+    tabs.includes('else') && { icon: 'mail', label: 'Tricount et mails', sub: 'Achats vus ailleurs, ignorés, en attente', run: () => { spendTab('else'); $('#spendTabs [aria-selected="true"]').focus(); } },
+    ...(spendOn() ? spendLots().rest() : []).map((x) => ({ icon: 'archive', label: x.title, sub: x.sub, count: x.n, run: () => spendLots().open(x.id) })),
+    spendOn() && { icon: 'check', label: 'Tri automatique', sub: 'L\'allumer, l\'éteindre, ce qu\'il a rangé', run: () => goScreen('pending', { stay: true }) },
+    bank && window.CortexAccount.readText(bank.read) && { icon: 'clock', label: 'Relire mon compte', sub: window.CortexAccount.readText(bank.read), run: () => acTools.reread() },
+    spendOn() && { icon: 'mail', label: 'Relire mes mails et Tricount', sub: 'Ce que tu as ignoré reste ignoré', run: spendScan },
+    url && { icon: 'link', label: 'Ouvrir Mes Dépenses', run: () => window.open(url, '_blank', 'noopener,noreferrer') },
+  ].filter(Boolean));
+});
 
 // ---------- chercher ----------
 // Ctrl+P sur « Mon compte » : sa case d'abord ; une seconde fois, toute la recherche de Cortex
@@ -81,16 +108,16 @@ $('#acFind').addEventListener('keydown', (e) => {
 /** L'ordre des filtres et ce qu'ils disent ; `else` : les cartes qui ne viennent pas de la banque */
 function acTabs(others) {
   const { SHOWS, counts } = window.CortexAccount;
-  if (!bankOn()) return [['all', 'À ranger', others.length], ['again', SHOWS.again, 0]];
-  const n = { ...counts(acRows()), else: others.length, again: subsAlerts() };
+  if (!bankOn()) return [['all', 'À ranger'], ['again', SHOWS.again]];
+  const n = { ...counts(acRows()), else: others.length };
   // sans carte, cet onglet garde ce qui se consulte : achats en attente ou pas sur le compte, plus anciennes, ignorées
   const { mails, tri } = spendSrc();
   const rest = [mails?.waiting, mails?.offBank, mails?.ignored, tri?.ignored].some((l) => l?.length) || mails?.older || tri?.older;
   const keep = (k) => k === 'all' || k === 'again' || n[k] > 0 || (k === 'else' && rest) || spendState.tab === k;
-  return Object.entries(SHOWS).filter(([k]) => keep(k)).map(([k, label]) => [k, label, n[k] || 0]);
+  return Object.entries(SHOWS).filter(([k]) => keep(k));
 }
 function drawTabs(others) {
-  const html = acTabs(others).map(([k, label, n]) => `<button type="button" role="tab" id="${k === 'all' ? 'spTabSend' : k === 'again' ? 'spTabAgain' : `spTab-${k}`}" data-sp-tab="${k}" aria-controls="${k === 'again' ? 'dashExpBlock' : 'spSend'}" aria-selected="${k === spendState.tab}" tabindex="${k === spendState.tab ? 0 : -1}">${label}${n ? ` <span class="c-num">${n}</span>` : ''}</button>`).join('');
+  const html = acTabs(others).map(([k, label]) => `<button type="button" role="tab" id="${k === 'all' ? 'spTabSend' : k === 'again' ? 'spTabAgain' : `spTab-${k}`}" data-sp-tab="${k}" aria-controls="${k === 'again' ? 'dashExpBlock' : 'spSend'}" aria-selected="${k === spendState.tab}" tabindex="${k === spendState.tab ? 0 : -1}">${label}</button>`).join('');
   const box = $('#spendTabs');
   if (box.dataset.was === html) return;
   const had = box.contains(document.activeElement);
@@ -102,10 +129,9 @@ function drawTabs(others) {
 // ---------- la liste ----------
 const acOthers = (all) => all.filter((it) => it.key[0] !== 'b');
 /** Le HTML de #spList quand la banque est reliée ; others : les lignes de Tricount et des mails, déjà dessinées */
-function acList(rows, all, { othersHtml, folds, ignored }) {
+function acList(rows, { othersHtml, folds, ignored }) {
   const A = window.CortexAccount;
   const d = bankState.data;
-  const others = acOthers(all);
   const show = spendState.tab;
   if (show !== moneyState.stay.show) { moneyState.stay = new Set(); moneyState.stay.show = show; } // ajoutées depuis ce filtre, encore à leur place
   if (show === 'else') return (othersHtml || '<p class="sorts-none">Rien d\'autre à regarder.</p>') + folds + ignored;
@@ -115,11 +141,10 @@ function acList(rows, all, { othersHtml, folds, ignored }) {
   const soon = d.shut ? '' : A.waitingHtml(d, { show, q, ...f });
   const more = (n) => (n ? `<button type="button" class="c-b sorts-more" data-sp-do="older">Plus anciennes (${n})</button>` : '');
   if (!d.shut && (q || f.mon || f.cat)) return `${soon}${html || !soon ? total : ''}${html || (soon ? '' : `<p class="sorts-none">${esc(A.nothing(show, q, f))}</p>`)}${f.mon || f.cat ? '' : othersHtml}${more(d.oldRows)}`;
-  if (d.shut) return `<div class="c-void">${icon('lock')}<b>Ta banque est verrouillée</b><p>Tape ton mot de passe Cortex pour revoir ton compte.</p><button type="button" class="c-b main" data-sp-do="accounts">Déverrouiller</button></div>${others.length ? acElse(others.length) : ''}`;
-  const top = show === 'all' ? subsLine() + window.CortexTricountAdd.dueHtml(triState.data?.due, triState.data?.auto) + (others.length ? acElse(others.length) : '') : '';
+  if (d.shut) return `<div class="c-void">${icon('lock')}<b>Ta banque est verrouillée</b><p>Tape ton mot de passe Cortex pour revoir ton compte.</p><button type="button" class="c-b main" data-sp-do="accounts">Déverrouiller</button></div>`;
+  const top = show === 'all' ? subsLine() + window.CortexTricountAdd.dueHtml(triState.data?.due, triState.data?.auto, { fold: true }) : '';
   return `${soon}${top}${html || `<p class="sorts-none">${esc(A.nothing(show, ''))}</p>`}${more(d.oldRows)}`;
 }
-const acElse = (n) => `<button type="button" class="ac-else" data-sp-tab-go="else"><span class="c-grow">${n > 1 ? `${n} autres dépenses` : 'Une autre dépense'} à regarder, ${n > 1 ? 'vues' : 'vue'} dans Tricount ou tes mails</span>${icon('right')}</button>`;
 // « Ajouter » est sur l'arrêt de tabulation de sa ligne
 function acStops() { for (const b of $$('#spList :is(.ac-add, button.ac-cat)')) b.tabIndex = b.parentElement.firstElementChild.tabIndex; }
 $('#spList').addEventListener('focusin', acStops);
@@ -171,7 +196,6 @@ function acSaid(it, line, did, more) {
     moneyState.told = null; // le bandeau dit lui-même la suite
     try { await more.undo(); } catch (e) { moneyState.told = it.key; throw e; }
     spendPile().free(it.key);
-    moneyState.stay.delete(it.key);
     await moneyAgain(); // sa carte n'est peut-être plus dans la liste lue
     if (moneyState.look === it.key) acLook(it.key);
   }));
@@ -181,7 +205,7 @@ function drawSeen() {
   const row = moneyState.look && spendState.tab !== 'again' ? acRows().find((r) => 'b:' + r.ref === moneyState.look) : null;
   if (moneyState.look && !row && bankState.data) moneyState.look = null;
   const { url } = spendState.data?.account || {};
-  const html = row ? window.CortexAccount.seenHtml(row, { url: url || '', money: MONEY.spend.has(), todo: spendWaits().filter(spendOnly() || (() => true)).length, off: !spendOn(), tricount: bankState.data?.tricount }) : '';
+  const html = row ? window.CortexAccount.seenHtml(row, { url: url || '', money: MONEY.spend.has(), todo: spendCount(), off: !spendOn(), tricount: bankState.data?.tricount }) : '';
   box.classList.toggle('hidden', !row);
   $('#spPile').classList.toggle('hidden', Boolean(row) || spendState.tab === 'again');
   if (box.dataset.was === html) return;
@@ -214,45 +238,24 @@ $('#spSeen').addEventListener('click', async (e) => {
   }
 });
 
-// ---------- le mois ----------
-const monthOn = () => typeof window.CortexMoney?.monthHtml === 'function';
+// ---------- le seul grand chiffre : dépensé ce mois ----------
 async function loadMonth() {
-  if (!monthOn() || $('#spendView').classList.contains('hidden')) { drawMonth(); return; }
-  moneyState.month = moneyState.month || thisMonth();
+  if ($('#spendView').classList.contains('hidden')) return;
   const seq = ++moneyState.monthSeq;
   let d = null;
-  try { d = await api('/api/money/month?month=' + moneyState.month); } catch { d = null; } // la colonne s'en va, le compte reste
+  try { d = await api('/api/money/month?month=' + thisMonth()); } catch { d = null; } // ce que disent les listes déjà lues
   if (seq !== moneyState.monthSeq) return;
   moneyState.monthData = d;
-  drawMonth();
+  drawSum();
 }
-function drawMonth() {
-  const box = $('#acMonth');
-  const { monthName, shiftMonth, waitText, counts } = window.CortexAccount;
-  const on = monthOn() && Boolean(moneyState.monthData);
-  box.classList.toggle('hidden', !on);
-  $('#moAccount').classList.toggle('has-month', on);
-  if (!on) return;
-  const mo = moneyState.month;
-  const read = moneyState.monthData.month === mo; // un autre mois demandé : son nom tout de suite, jamais avec les montants d'avant
-  const name = monthName(mo);
-  const cap = name[0].toUpperCase() + name.slice(1);
-  const wait = waitText(acRows(), mo);
-  const html = `<div class="ac-mo"><button type="button" class="c-ib" data-mo-go="${shiftMonth(mo, -1)}" aria-label="Mois précédent">${icon('left')}</button>
-      ${MONEY.spend.has() ? `<button type="button" class="c-b text ac-mo-n" data-mo-open title="Voir les dépenses de ${esc(name)}">${esc(cap)}</button>` : `<b class="ac-mo-n">${esc(cap)}</b>`}
-      <button type="button" class="c-ib" data-mo-go="${shiftMonth(mo, 1)}" aria-label="Mois suivant"${mo >= thisMonth() ? ' disabled' : ''}>${icon('right')}</button></div>
-    <div class="ac-mo-in">${read ? window.CortexMoney.monthHtml(moneyState.monthData) : '<p class="mo-total"><i class="c-sk"></i><span class="c-sr">Lecture en cours</span></p>'}</div>
-    ${wait ? `<button type="button" class="ac-wait" data-sp-tab-go="add"><b>${counts(acRows()).add} à ajouter</b><span>${wait}</span></button>` : ''}`;
-  if (box.dataset.was === html) return;
-  const had = box.contains(document.activeElement) ? document.activeElement.getAttribute('aria-label') || '' : null;
-  box.dataset.was = html;
-  box.innerHTML = html;
-  if (had !== null) ($$('button', box).find((b) => !b.disabled && b.getAttribute('aria-label') === had) || $('[data-mo-open], button', box)).focus({ preventScroll: true });
+function drawSum() {
+  const { spentIn, sumHtml } = window.CortexAccount;
+  const mo = thisMonth();
+  const { mails, bank } = spendSrc();
+  const spent = moneyState.monthData?.month === mo ? moneyState.monthData.spent : spentIn(bank?.readAt ? bank : mails, mo);
+  const html = spendOn() ? sumHtml(spent, acRows(), mo) : '';
+  if ($('#acSum').innerHTML !== html) $('#acSum').innerHTML = html;
 }
-$('#acMonth').addEventListener('click', (e) => {
-  const go = e.target.closest('[data-mo-go]');
-  if (go) { moneyState.month = go.dataset.moGo; drawMonth(); loadMonth(); } else if (e.target.closest('[data-mo-open]')) moneyTab('spend', { month: moneyState.month });
-});
 $('#spendView').addEventListener('click', (e) => {
   const add = e.target.closest('[data-ac-add]');
   if (add && acTwice(e, add.dataset.acAdd)) return;

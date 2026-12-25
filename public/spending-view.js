@@ -367,13 +367,6 @@
     const of = (it) => at.get(it.key) ?? rows.length;
     return [...all].sort((a, b) => of(a) - of(b) || byLine(a, b));
   }
-  // la seule ligne d'aide, au-dessus de la carte : quoi faire, combien il en reste
-  const LEFT = { ready: ['nouvelle', 'nouvelles'], likely: ['à comparer'], income: ['rentrée d\'argent', 'rentrées d\'argent'], apart: ['à vérifier'], change: ['changée dans Tricount', 'changées dans Tricount'], whole: ['part à corriger', 'parts à corriger'] };
-  function helpText(all) {
-    if (!all.length) return '';
-    const parts = ORDER.map((g) => [all.filter((it) => it.group === g).length, LEFT[g]]).filter(([n]) => n).map(([n, [one, many = one]]) => `${n} ${n > 1 ? many : one}`);
-    return `Réponds à chaque carte. Il en reste ${parts.length > 1 ? `${all.length} : ` : ''}${parts.join(', ')}.`;
-  }
   /** Ce qu'une réponse vient de faire, pour le bandeau de « Mon compte » (public/added.js) */
   function saidOf(it, line, did, { text = '' } = {}) {
     const added = ['Ajoutée', 'Notée'].includes(line);
@@ -396,11 +389,8 @@
     let src = {};
     let now = null; // la carte à l'écran
     let left = []; // ce qui attend encore une réponse
-    const help = box.ownerDocument.createElement('p');
-    help.className = 'sp-help';
-    let helped = true; // la ligne d'aide, sauf dans « Mon compte »
-    const say = () => { help.textContent = helpText(left); help.hidden = !helped || !left.length; };
-    const fromOf = (it) => (it?.change ? 'tricount' : it?.card.from || 'mail');
+    let extra = () => false; // montrée sans être une question : une carte d'un lot, choisie sur sa ligne
+    const fromOf = (it) => (it?.change ? 'tricount' : it?.card?.from || 'mail');
     const dataOf = (it) => src[{ mail: 'mails', tricount: 'tri', bank: 'bank' }[fromOf(it)]] || {};
     const base = (it) => FROM[fromOf(it)][1];
     // did : { state, category }, pour la ligne de « Mon compte » ; le dernier argument : ce que dit son bandeau (saidOf)
@@ -433,7 +423,7 @@
       tried = 'main';
       if (it.change?.whole) {
         try { await tell(() => h.post('/api/tricount/share', { key: it.change.key, rev: it.change.whole.rev })); } catch (e) { h.reload?.(); throw e; }
-        return done(it, `ta part est maintenant de ${euro(it.change.whole.share)}${it.change.whole.then ? `. Il reste ${euro(it.change.whole.then)} à ajouter, en haut` : ''}`, 'Corrigée');
+        return done(it, `ta part est maintenant de ${euro(it.change.whole.share)}${it.change.whole.then ? `. Il reste ${euro(it.change.whole.then)} à ajouter` : ''}`, 'Corrigée');
       }
       if (it.change) {
         await tell(() => h.post('/api/tricount/seen', { key: it.change.key }));
@@ -545,10 +535,9 @@
     }
     const said = Bank.sayer(box, h, (form) => refresh(form, dataOf(now)));
     const p = root.CortexPile.mount(box, {
-      key: (it) => it.key, card: (it) => (it.change ? changeHtml(it.change) : cardHtml(it.card, dataOf(it))),
-      main, skip, went, acts: { same, unsame, both, inside, refund, settled, whole }, empty: h.empty, onShow: (it) => { now = it; say(); const form = box.querySelector('.sp-card'); if (it?.card && form) { openStart(form, it.card); said.restore(form, it.card); } h.onShow?.(it); },
+      word: 'Question ', extra: (it) => extra(it), key: (it) => it.key, card: (it) => (it.draw ? it.draw() : it.change ? changeHtml(it.change) : cardHtml(it.card, dataOf(it))),
+      main, skip, went, acts: { same, unsame, both, inside, refund, settled, whole }, empty: h.empty, onShow: (it) => { now = it; const form = box.querySelector('.sp-card'); if (it?.card && form) { openStart(form, it.card); said.restore(form, it.card); } h.onShow?.(it); },
     });
-    box.prepend(help);
     function openStart(form, card) { if (!card.noForm && (card.amount == null || card.unsure)) openField(form, 'amount', true, false); }
     async function read(form, b) {
       const it = now;
@@ -572,15 +561,15 @@
     Bank.wire(box, h, sayMain);
     return {
       ...p,
-      /** rows : les lignes de « Mon compte », qui donnent l'ordre ; only(item) : le filtre à l'écran ; help : la ligne d'aide */
-      set(next, { rows = null, only = null, help: on = true } = {}) {
+      /** rows : les lignes de « Mon compte », qui donnent l'ordre ; only(item) : les cartes à montrer ; first : les questions d'avant
+       *  ces cartes, { key, draw() → son HTML ou son élément } (un lot, une part) ; extra(item) : montrée, pas comptée */
+      set(next, { rows = null, only = null, first = [], extra: more = () => false } = {}) {
         src = next;
         const every = items(src);
-        const all = (rows ? byAccount(every, rows) : every).filter(only || (() => true));
-        helped = on;
+        const all = [...first, ...(rows ? byAccount(every, rows) : every).filter(only || (() => true))];
+        extra = more;
         left = all;
         p.set(all);
-        say();
         const form = box.querySelector('form.sp-card');
         if (form && now?.card) refresh(form, dataOf(now)); // le budget du mois a pu bouger
         return all;
@@ -588,7 +577,7 @@
     };
   }
 
-  const api = { cardHtml, changeHtml, fields, showMaybe, items, pile, byLine, GROUPS, FROM, keyOf, failure, budgetLine, meterHtml, helpText, saidOf, esc, euro, NOTE_ROOM };
+  const api = { cardHtml, changeHtml, fields, showMaybe, items, pile, byLine, GROUPS, FROM, keyOf, failure, budgetLine, meterHtml, saidOf, esc, euro, NOTE_ROOM };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.CortexSpending = api;
 })(typeof window !== 'undefined' ? window : globalThis);
