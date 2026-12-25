@@ -23,6 +23,8 @@ const { readable, nameOf } = require(repo + '/lib/bank-cards');
 const { settled } = require(repo + '/lib/payback');
 const { shopKey } = require(repo + '/lib/subscriptions');
 const View = require(repo + '/public/spending-view.js');
+const { pending } = require(repo + '/lib/pending');
+const Account = require(repo + '/public/spend-account.js');
 
 const eq = assert.deepStrictEqual;
 const op = (ref, label, amount, day) => ({ ref, label, amount, bookedOn: day, paidOn: day });
@@ -60,6 +62,61 @@ async function world({ ops, entries = [], expenses = [], refunds = true, written
 }
 const half = (v) => ({ moi: v / 2, u0: v / 2 });
 const html = (c) => View.cardHtml(c, { categories: (c.allowed || []).map((name) => ({ name })), events: [], spent: {}, readAt: 1 }).replace(/&#39;/g, '\'').replace(/&nbsp;/g, ' ');
+
+// ---------- un achat payé en entier pour quelqu'un d'autre : plus de question, mais le paiement se lit ----------
+async function gift() {
+  const ops = [op('velo', 'CB ATELIER DU CYCLE', -15, '2026-12-08'), op('fleurs', 'CB MARGUERITE', -24, '2026-12-12'), op('livre', 'CB LIBRAIRIE', -31, '2026-12-14'), op('taxi', 'CB TAXI', -18, '2026-12-15')];
+  const entries = [
+    line('a', 'Réparation', 15, '2026-12-08', { u0: 15 }), // le même jour, au centime
+    line('b', 'Fleurs Marguerite', 24, '2026-12-10', { moi: 0, u0: 12, u1: 12 }), // deux jours avant, le même nom
+    line('c', 'Cadeau', 31, '2026-12-11', { u0: 31 }), // seul le prix est pareil : pas sûr
+    line('d', 'Taxi', 18, '2026-12-15', half(18)),
+  ];
+  const w = await world({ ops, entries });
+  const keys = (l) => ['cards', 'likely', 'income'].flatMap((k) => l[k].map((c) => c.key)).sort();
+  const row = (l, ref) => l.rows.find((r) => r.ref === ref);
+  let l = await w.read();
+  eq(keys(l), ['livre', 'taxi'], 'sûr : plus de question ; pas sûr, ou ma part dedans : la question reste');
+  eq(['velo', 'fleurs', 'livre'].map((r) => [row(l, r).state, row(l, r).others]), [['others', { to: 'Ana', list: 'La coloc', line: 'Réparation' }], ['others', { to: 'Ana, Bilal', list: 'La coloc', line: 'Fleurs Marguerite' }], ['new', undefined]]);
+  eq([row(l, 'velo').amount, row(l, 'velo').date], [15, '2026-12-08'], 'l\'argent sorti se lit toujours');
+  const say = Account.seenHtml(row(l, 'velo')).replace(/&#39;/g, '\'');
+  assert(/Payé pour Ana/.test(say) && /ta part est de 0\s€/.test(say) && /data-ac-do="again"/.test(say), say);
+  assert(/Payé pour Ana/.test(Account.listHtml(l.rows, l).html));
+  eq(Account.counts(l.rows), { add: 2, compare: 0, income: 0 });
+  eq(w.app.db.expenses, [], 'rien n\'est parti');
+  const calm = { all: () => [], list: () => [], waiting: () => [] };
+  eq((await pending({ actions: calm, mailActions: calm, profile: calm, spending: w.spending, tricountCards: w.cards, bankBox: w.box })).bank, 2, 'la pastille non plus ne les compte pas');
+  // l'ajouter quand même : sa carte revient et y reste, après un redémarrage aussi
+  await w.box.again('velo');
+  w.box.state = null;
+  l = await w.read();
+  eq([keys(l), row(l, 'velo').state], [['livre', 'taxi', 'velo'], 'new']);
+  await assert.rejects(w.box.again('livre'), (e) => e.status === 409);
+  await w.box.send('velo', { desc: 'Atelier', category: 'Loisirs' });
+  eq(w.app.db.expenses.map((e) => e.amount), [15]);
+  w.close();
+  // elle ressemble à une dépense déjà notée, ou un envoi n'a pas eu de réponse : la question reste
+  const x = await world({ ops: [ops[0]], entries: [entries[0]], expenses: [spend('E1', 'Atelier du cycle', 15, '2026-12-09')] });
+  eq((await x.read()).likely.map((c) => c.key), ['velo']);
+  x.close();
+  const y = await world({ ops: [ops[0]], entries: [entries[0]] });
+  await y.read();
+  y.box.state.marks.velo = { status: 'unsure', at: 1 };
+  eq(keys(await y.read()), ['velo']);
+  y.close();
+  // le Tricount est dans un groupe : pareil, sûr ou non
+  const v = await world({ ops: ops.slice(0, 3), entries: entries.slice(0, 3) });
+  const { id } = await v.G.create({ name: 'La coloc', people: ['Ana', 'Bilal'], lists: { T1: 'all' } });
+  assert(id);
+  eq(keys(await v.read()), ['livre']);
+  v.close();
+  // la ligne corrigée dans Tricount, avec une part à lui : la question revient toute seule
+  const z = await world({ ops: [ops[0]], entries: [entries[0]] });
+  eq(keys(await z.read()), []);
+  z.lists[0].entries[0].shares = half(15);
+  eq(keys(await z.read()), ['velo']);
+  z.close();
+}
 
 // ---------- un achat déjà dans un Tricount, sans aucun groupe ----------
 async function bought() {
@@ -1085,7 +1142,7 @@ const ymd = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.
 
 (async () => {
   const only = process.env.ONLY;
-  for (const f of [bought, written, lots, inside, same, friend, early, payback, later, advance, nickname, both, rest, price, unsame, others, ahead, screen]) if (!only || only === f.name) await f();
+  for (const f of [gift, bought, written, lots, inside, same, friend, early, payback, later, advance, nickname, both, rest, price, unsame, others, ahead, screen]) if (!only || only === f.name) await f();
   console.log('ma part sans groupe : Tricount, question, prix entier corrigé, ami qui rend OK');
   process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });

@@ -49,12 +49,15 @@
   // un doublon rangé d'un lot (lib/spend-lots.js) : la carte qui reste répond pour les deux
   const asideOf = (r) => (r.why === 'twice' ? [r.twin ? `Même achat que « ${r.twin} », dans Tricount` : 'Même achat qu\'une autre carte', r.twin ? 'Une seule carte suffit : réponds sur la carte de Tricount. Cortex regardera ensuite cette ligne de nouveau.' : 'Une seule carte suffit pour les deux.'] : ASIDE[r.why]);
   // ---------- une ligne ----------
+  // payée en entier pour quelqu'un d'autre, d'après son Tricount ou son groupe : à lire, sans question
+  const paidFor = (r) => `Payé pour ${r.others?.to || 'd\'autres'}`;
   /** Ce que dit la ligne sous le nom : { text, icon } ; card : sa carte, si elle attend une réponse */
   function subOf(r, card) {
     const cat = r.category;
     if (r.state === 'there') return { icon: 'check', text: [cat ? `${r.income ? 'Notée' : 'Ajoutée'}, ${cat}` : 'Déjà dans tes dépenses', r.expense?.myShare != null ? `ta part ${euro(r.expense.myShare)}` : ''].filter(Boolean).join(', ') };
     if (r.state === 'gone') return { text: 'Retirée de tes dépenses' };
     if (r.state === 'ignored') return { text: asideOf(r)?.[0] || 'Ignorée' };
+    if (r.state === 'others') return { text: paidFor(r) };
     if (r.state === 'used') return { icon: 'check', text: r.usedFor ? `Comptée dans ta part de « ${r.usedFor} »` : 'Comptée dans ta part d\'une dépense' };
     if (r.state === 'unchecked') return { text: 'Pas vérifié' };
     if (r.state === 'unsure') return { text: 'Envoi pas confirmé' };
@@ -155,6 +158,7 @@
       there: ['check', r.income ? 'Notée dans tes dépenses' : 'Dans tes dépenses', [r.category && `Catégorie : ${r.category}.`, e?.myShare != null && `Ta part : ${euro(e.myShare)}${e.sharedWith ? `, avec ${e.sharedWith}` : ''}.`, e && e.date !== r.date && `Datée du ${dayFr(e.date)}.`].filter(Boolean).join(' '), see],
       gone: ['warn', 'Retirée de tes dépenses', 'Elle y était, elle n\'y est plus. Supprimée exprès ? Rien à faire.', '<button type="button" class="c-b main" data-ac-do="again">La proposer de nouveau</button>'],
       ignored: [r.why ? 'check' : 'x', ...(asideOf(r) || ['Ignorée', 'Elle ne compte pas dans tes dépenses.']), `<button type="button" class="c-b${r.why === 'twice' ? '' : ' main'}" data-ac-do="unignore">La remettre à ajouter</button>`],
+      others: ['check', paidFor(r), `${r.others?.line ? `C'est « ${r.others.line} »${r.others.list ? `, dans le Tricount « ${r.others.list} »` : ''}. ` : ''}L'argent est sorti de ton compte, mais ta part est de 0 € : elle ne compte pas dans tes dépenses.`, '<button type="button" class="c-b" data-ac-do="again">L\'ajouter quand même</button>'],
       used: ['check', 'Déjà comptée', `Cet argent réduit ta part${r.usedFor ? ` de « ${r.usedFor} »` : ' d\'une dépense'}. Il ne compte pas aussi comme une rentrée.`, ''],
       unchecked: off ? ['warn', 'Pas vérifié', 'Mes Dépenses n\'est pas branché. Cortex ne sait pas si cette opération y est déjà.', phone ? '' : '<button type="button" class="c-b main" data-sp-do="accounts">Brancher Mes Dépenses</button>'] : ['warn', 'Pas vérifié', 'Cortex n\'a pas pu lire Mes Dépenses. Il ne sait pas si cette opération y est déjà.', '<button type="button" class="c-b main" data-sp-do="retry">Réessayer</button>'],
     }[r.state] || ['clock', 'Un instant…', '', ''];

@@ -537,8 +537,8 @@
       let r;
       try { r = await tell(() => h.post(base(it) + 'same', { key: it.card.key, remoteId: button.dataset.spSame })); } catch (e) { const gone = stale(e, it); if (gone) return gone; throw e; }
       const like = it.card.maybe.find((x) => String(x.id) === button.dataset.spSame);
-      return done(it, r?.whole ? 'déjà là, mais au prix entier. Une carte propose de corriger ta part' : 'déjà dans Mes Dépenses, rien n\'est parti', 'Déjà là', fromOf(it) !== 'tricount' ? null : async () => {
-        await tell(() => h.post('/api/tricount/unsame', { key: it.card.key }));
+      return done(it, r?.whole ? 'déjà là, mais au prix entier. Une carte propose de corriger ta part' : 'déjà dans Mes Dépenses, rien n\'est parti', 'Déjà là', fromOf(it) === 'bank' ? null : async () => { // relié dans Mes Dépenses, qui ne sait pas défaire
+        await tell(() => h.post(base(it) + 'unsame', { key: it.card.key }));
         h.onDone?.(it, null);
         h.reload?.();
       }, { state: 'there', category: like?.category });
