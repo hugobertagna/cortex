@@ -95,6 +95,7 @@ function readAgain() {
   loadProfile();
   loadMailCards();
   api('/api/accounts').then(onAccountsEvent, () => {});
+  cortexNeeds.soon();
   window.Dashboard?.changed();
   refreshReminders();
   refreshQueries();
@@ -108,6 +109,8 @@ function readAgain() {
 async function onLive(msg) {
   if (['actions', 'mail-actions', 'profile', 'spending', 'tricount', 'bank', 'bank-cards', 'accounts', 'tasks'].includes(msg.type)) pendingChanged(); // « À valider »
   groupsChanged(msg); // l'onglet « Groupes » de l'écran Argent, s'il est ouvert
+  // réparé, ou tombé en panne : le message de l'accueil suit ; Mes Dépenses parle souvent, seulement si sa clé attend
+  if (msg.type === 'bank' || msg.type === 'onedrive' || (msg.type === 'spending' && cortexNeeds.needs().some((n) => n.id === 'money'))) cortexNeeds.soon();
   if (msg.type === 'semantic') { onSemanticEvent(msg.status); return; }
   if (msg.type === 'spending' || msg.type === 'bank') window.CortexAssistantMoney.changed();
   if (msg.type === 'assistant-money') { window.CortexAssistantMoney.event(msg); return; }
@@ -169,6 +172,13 @@ async function diskChanged(ids) {
   } else refreshCurrentMeta();
 }
 
+// l'adresse ne dit que la panne ; le geste vient de Cortex, et seulement si elle est encore là
+async function repairFrom(id, accounts) {
+  const [needs] = await Promise.all([cortexNeeds.load(), accounts]);
+  const n = needs.find((x) => x.id === id);
+  if (n) cortexNeeds.repair(n.act, n.id); else openHealth();
+}
+
 // ---------------- boot ----------------
 (async function boot() {
   setMode(state.mode);
@@ -201,15 +211,17 @@ async function diskChanged(ids) {
   loadMailCards(); // what the mails held (public/app/pending.js)
   startReminders(); // the notifications of this PC (public/app/reminders.js)
   startUpdates(); // the application only: a new version of Cortex (public/app/updates.js)
-  api('/api/accounts').then(onAccountsEvent, () => {}); // an account to repair: the dot on « Réglages », the line on the home page
+  const accounts = api('/api/accounts').then(onAccountsEvent, () => {}); // an account to repair: the dot on « Réglages », the line on the home page
   senseStatus().then(renderAiSense); // the invitation of the assistant's panel
   // le téléphone (« Ce que voit Cortex » → Ajouter ou reconnecter un compte) ouvre la page complète sur les comptes
   const rub = { '#comptes': 'mail', '#sante': 'health' }[location.hash];
-  if (rub) history.replaceState(null, '', location.pathname);
+  const fix = location.hash.startsWith('#reparer=') ? decodeURIComponent(location.hash.slice(9)) : ''; // « Reconnecter », « Changer le mot de passe » touchés sur le téléphone
+  if (rub || fix) history.replaceState(null, '', location.pathname);
   route({ first: true }).then(() => {
     if (rub) openPrefs(rub);
+    if (fix) repairFrom(fix, accounts);
     if (screenState.name !== 'today' || location.hash.replace(/^#\/?/, '')) window.Dashboard?.money(); // not on the home page: is there anything for « Argent » ?
   });
   refreshConflicts();
-  setTimeout(readHealth, 4000); // the dot on « Réglages »
+  readHealth(); // what Cortex asks: the home page, the dot on « Réglages »
 })();

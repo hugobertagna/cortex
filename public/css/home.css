@@ -22,12 +22,9 @@
 /* ---------- une bande au plus : la première qui a quelque chose à dire ---------- */
 .dash-bands { flex: none; } .dash-bands:not(:has(> :not([hidden]))) { display: none; }
 .dash-bands > :not([hidden]) ~ * { display: none; }
-.band, .dh-row { display: flex; align-items: center; gap: 12px; padding: 7px 8px 7px 16px; border: 1px solid var(--st-line); border-radius: var(--r-card); background: var(--st-tile); color: var(--fg2); font-size: 13.5px; }
-.band p, .dh-text { flex: 1; min-width: 0; overflow-wrap: anywhere; } .band b, .dh-text b { color: var(--fg); }
-.dh-dot { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--high); }
-.dh-acts { display: flex; align-items: center; gap: 4px; flex: none; }
-.dh-go { min-height: 34px; padding: 0 14px; border: 0; border-radius: var(--r-ctl); background: var(--st-well); color: var(--fg); font-size: 13.5px; font-weight: 600; white-space: nowrap; }
-.dh-go:hover { background: var(--sel); } .dh-go:disabled { color: var(--muted); }
+.band { display: flex; align-items: center; gap: 12px; padding: 7px 8px 7px 16px; border: 1px solid var(--st-line); border-radius: var(--r-card); background: var(--st-tile); color: var(--fg2); font-size: 13.5px; }
+.band p { flex: 1; min-width: 0; overflow-wrap: anywhere; } .band b { color: var(--fg); }
+#dashHealth .need { background: var(--st-tile); border: 1px solid var(--st-line); } #dashHealth .need .c-b { background: var(--st-well); } #dashHealth .need .c-b:hover { background: var(--sel); }
 
 /* ---------- les tuiles ---------- */
 .day-g { flex: 1; min-height: 0; display: grid; gap: 12px; grid-template-columns: minmax(330px, 30%) minmax(0, 1fr) minmax(250px, 25%); grid-template-rows: minmax(0, 1.02fr) minmax(0, .98fr); grid-template-areas: "d l r" "d w w"; }
@@ -151,7 +148,6 @@
   .dash { height: auto; min-height: 100%; } .day-g { display: flex; flex-direction: column; flex: none; }
   .t-day, .t-list { min-height: 260px; } .t-scroll { overflow: visible; } .week { overflow: visible; grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 10px; } .wd:nth-child(3n + 1) { border-left-color: transparent; } .fc { margin-top: 0; }
   .dopen-body { display: flex; flex-direction: column; } .frise { overflow: visible; flex: none; }
-  .dash-bands .dh-row { flex-wrap: wrap; }
 }
 @container home (max-width: 760px) { .t-hero { grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 16px; } }
 .home:has(.dash) { overflow: hidden auto; } /* ne défile que dans le palier à une colonne */
