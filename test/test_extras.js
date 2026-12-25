@@ -133,9 +133,10 @@ const skip = (why) => {
     await page.click('[data-extra-set="reports"]');
     assert.strictEqual(await page.evaluate(() => document.querySelector('#btnFmtMore').hidden), true);
     assert.strictEqual(fs.existsSync(path.join(seeded, '_templates', 'Finding.md')), true);
-    // quelques jours plus tard, la question du profil arrive
+    // quelques jours plus tard, la question du profil arrive (une bande à la fois : le tout début passé avant)
     await page.evaluate(() => { extras.since = Date.now() - 4 * 864e5; });
     await page.evaluate(() => document.querySelector('#actHome').click());
+    await page.click('#welcome [data-w="skip"]');
     await ask(page);
     await page.waitForSelector('#dashLearnBand');
     await page.context().close();
