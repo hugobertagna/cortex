@@ -168,6 +168,8 @@ function onLive(ev) {
   if (ev.type === 'assistant-money') window.CortexAssistantMoney.event(ev);
   if (ev.type === 'auto-sort') window.CortexAutoSort.event(ev);
   if (ev.type === 'bank') bankChanged();
+  if (ev.type === 'bank' || ev.type === 'onedrive') needs.soon();
+  if (ev.type === 'accounts' && ev.accounts) needs.accounts(ev.accounts);
   if (ev.type === 'siri') siriChanged();
   groupsChanged(ev);
   if (ev.type === 'spending' || ev.type === 'tricount') moneyReload();

@@ -188,6 +188,8 @@ function fakes() {
     'reponse-champs': async (m) => { await SCREENS.reponse(m); await m.click('#rToLine'); },
     'reponse-fichier': async (m) => { await SCREENS.reponse(m); await m.click('#rAttach'); await m.fill('#fq', 'attestation'); await m.waitForSelector('#flist .act'); },
     notes: async (m) => { await m.click('#notesBtn'); await m.waitForSelector('#nlist .nitem, #nlist .dnote'); },
+    'note-nouvelle': async (m) => { await SCREENS.notes(m); await m.click('#nnew'); await m.fill('#wTitle', LONG); await m.fill('#wText', `${LONG} : `.repeat(12)); },
+    'note-modifier': async (m) => { await SCREENS.notes(m); await m.locator('#nlist .nitem', { hasText: 'Suites numériques' }).first().click(); await m.waitForSelector('#nedit:not([hidden])'); await m.click('#nedit'); await m.waitForSelector('#writeBox:not([hidden])'); },
     'notes-lien': async (m) => { await SCREENS.notes(m); await m.fill('#q', 'https://exemple.fr/article'); },
     note: async (m) => { await SCREENS.notes(m); await m.click('#find'); await m.fill('#nq', 'suites'); await m.locator('#nfound .nitem', { hasText: 'Suites numériques' }).first().click(); await m.waitForSelector('#nbody table'); },
     recherche: async (m) => { await m.click('#find'); await m.fill('#nq', 'note'); await m.waitForSelector('#nfound .nitem .t'); await m.waitForTimeout(300); },
@@ -338,6 +340,9 @@ function fakes() {
       await SCREENS.mail(m); await m.click('#mAsk'); await at1(m, 'chat'); await ask(m, 'Que dois-je faire ?'); await reply(m, { type: 'text', delta: 'Renvoie-la.' }, 'end');
       await backs(m, 'mails mailBox', 'mails', 'day');
       await SCREENS.mail(m); await m.click('#mAsk'); await at1(m, 'chat'); await m.evaluate(() => document.activeElement.blur()); await m.click('#notesBtn'); await at1(m, 'notes'); await backs(m, 'day'); // l'onglet touché : plus de mail derrière
+    },
+    async 'écrire une note, Retour à la note, puis à la liste'(m) {
+      await SCREENS['note-modifier'](m); await at1(m, 'notes nread writeBox'); await backs(m, 'notes nread', 'notes', 'day');
     },
     async 'un mail, sa pièce jointe, puis Retour au mail'(m) {
       await SCREENS['piece-jointe'](m); await at1(m, 'mails mailBox attBox'); await backs(m, 'mails mailBox', 'mails', 'day');

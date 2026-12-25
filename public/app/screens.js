@@ -322,8 +322,7 @@ function markSettings() {
 async function readHealth() { // le carnet de santé, toutes les 10 min comme le serveur
   clearTimeout(alertState.timer);
   alertState.timer = setTimeout(readHealth, 600e3);
-  try { alertState.health = ((await api('/api/health')).items || []).filter((i) => i.level === 'bad').length; } catch { return; }
-  markSettings();
+  await cortexNeeds.load(); // public/app/health.js
 }
 // ---------- ＋ : la case unique (public/add-box.js) par-dessus l'écran en cours ----------
 const addState = { box: null, back: null, readAt: 0 };
