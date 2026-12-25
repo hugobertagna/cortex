@@ -38,7 +38,7 @@ async function vaultMenu() {
     { icon: 'plug', label: 'Brancher un dossier…', run: () => addFolderToBrain() },
     { icon: 'disk', label: 'Gérer les dossiers…', run: () => openVaultManager() },
     { icon: 'trash', label: 'Corbeille…', run: () => openTrash() },
-    state.terminal && { icon: 'term', label: 'Terminal', run: () => toggleTerminal() },
+    state.terminal && extraOn('term') && { icon: 'term', label: 'Terminal', run: () => toggleTerminal() },
     { icon: 'lock', label: 'Accès à distance…', run: () => openRemote() },
     { icon: 'gear', label: 'Réglages…', run: () => openPrefs() },
     state.selfUpdate && { icon: 'update', label: 'Mise à jour…', run: () => openSelfUpdate() }, // only run from the code (public/app/self-update.js)

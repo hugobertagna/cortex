@@ -6,7 +6,7 @@ async function openDaily() { const { id } = await api('/api/daily', { method: 'P
 $('#btnSwitcher').addEventListener('click', () => openSwitcher());
 $('#btnNew').addEventListener('click', () => openNewModal());
 $('#btnDaily').addEventListener('click', openDaily);
-$('#btnGraph').addEventListener('click', () => ($('#graphView').classList.contains('hidden') ? openGraph() : $('#gClose').click()));
+$('#btnGraph').addEventListener('click', () => ($('#graphView').classList.contains('hidden') ? useExtra('map', openGraph) : $('#gClose').click())); // le menu de l'application
 $('#emptyView').addEventListener('click', (e) => {
   const a = e.target.closest('[data-action]')?.dataset.action;
   if (a === 'weekly') openWeekly();
@@ -18,7 +18,7 @@ function setPanel(on) {
   if (on && state.current && store.get('rpTab', 'links') === 'links') renderLocalGraph();
 }
 document.addEventListener('keydown', (e) => {
-  if (e.ctrlKey && e.code === 'Backquote') { e.preventDefault(); toggleTerminal(); return; }
+  if (e.ctrlKey && e.code === 'Backquote') { e.preventDefault(); if (state.terminal !== false) extraKey('term', toggleTerminal); return; }
   if (e.target.closest && e.target.closest('#termHost')) return; // the terminal keeps its own keys (Ctrl+L, Ctrl+R, Esc...)
   if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyN') { e.preventDefault(); goScreen('add'); return; } // a browser keeps Ctrl+N and Ctrl+Maj+N
   if (!e.ctrlKey && !e.metaKey) {
@@ -32,7 +32,7 @@ document.addEventListener('keydown', (e) => {
   }
   const k = e.key.toLowerCase();
   const map = {
-    s: () => { save(); flushDocSave(); }, p: () => findInAccount() || openSwitcher(), o: () => openSwitcher(), n: () => goScreen('add', { kind: 'note' }), g: () => $('#btnGraph').click(), j: openDaily,
+    s: () => { save(); flushDocSave(); }, p: () => findInAccount() || openSwitcher(), o: () => openSwitcher(), n: () => goScreen('add', { kind: 'note' }), g: () => extraKey('map', () => $('#btnGraph').click()), j: openDaily,
     e: () => setMode(state.mode === 'edit' ? 'split' : state.mode === 'split' ? 'read' : 'edit'),
     l: () => togglePanel('links'),
     ',': () => openPrefs(),
@@ -187,6 +187,7 @@ async function diskChanged(ids) {
   $('#vaultName').textContent = baseName(info.vault);
   $('#vaultBtn').title = info.vault;
   await loadNotes();
+  drawExtras(); // les modèles du dossier de notes sont connus (public/app/extras.js)
   const savedTabs = store.get('tabs', null); // the tabs of last time, for this folder of notes only
   tabs = Tabs.restore(savedTabs?.vault === info.vault ? savedTabs.list : [], (id) => state.byId.has(id));
   tabState.ready = true;

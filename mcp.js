@@ -28,7 +28,7 @@ globalThis.fetch = localAuth.authFetch(globalThis.fetch, (u) => {
 
 const args = process.argv.slice(2);
 const vi = args.indexOf('--vault');
-const VAULT_DIR = path.resolve(vi >= 0 ? args[vi + 1] : process.env.CORTEX_VAULT || path.join(__dirname, 'vault'));
+const VAULT_DIR = path.resolve(vi >= 0 ? args[vi + 1] : process.env.CORTEX_VAULT || require('./lib/start-folder').codeFolder(__dirname));
 const vault = new Vault(VAULT_DIR);
 const log = (...a) => console.error('[cortex-mcp]', ...a);
 
@@ -367,7 +367,7 @@ const TOOLS = [
     inputSchema: {
       type: 'object',
       properties: {
-        id: { type: 'string', description: 'Path without .md, e.g. "Findings/IDOR invoices"' },
+        id: { type: 'string', description: 'Path without .md, e.g. "Cours/Histoire/La Révolution"' },
         content: { type: 'string', description: 'Markdown content' },
         mode: { type: 'string', enum: ['create', 'overwrite', 'append'], description: 'default: create' },
       },

@@ -49,7 +49,9 @@ const APP = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
   };
   const show = async ({ page, kind }) => {
     if (kind === 'phone') { await page.click('#more'); await page.click('#bankBtn'); return '#bankBody'; }
-    await page.click('#actPrefs'); await page.click('#prefsNav button[data-rub="money"]');
+    await page.click('#actPrefs');
+    if (!(await page.isVisible('#prefsNav button[data-rub="money"]'))) await page.click('#prefsMore'); // rien de relié : sous « Plus de réglages »
+    await page.click('#prefsNav button[data-rub="money"]');
     return '#accBank';
   };
 

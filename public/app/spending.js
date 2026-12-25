@@ -91,6 +91,7 @@ function moneyChanged() {
   const err = spendOn() && Boolean(spendState.data.error || spendState.data.account.error);
   b.classList.toggle('alert', err);
   if (err) b.setAttribute('aria-description', 'Mes Dépenses a un problème'); else b.removeAttribute('aria-description');
+  if (screenState.name === 'prefs') drawRubrics(); // la rubrique de l'argent sort de « Plus de réglages »
 }
 registerScreen('spend', {
   title: () => (moneyState.tab === 'account' ? '#spendTitle' : '#moneyTabs [aria-selected="true"]'),
