@@ -1,0 +1,1 @@
+- **Parler de ses dépenses avec ses propres mots.** Quand Cortex ne lit pas une phrase tout seul, l'assistant la lui redit ; Cortex vérifie, dit ce qui va changer, et ne fait rien avant le oui.

@@ -35,6 +35,7 @@
   <link rel="stylesheet" href="/mail-view.css">
   <link rel="stylesheet" href="/note-view.css">
   <link rel="stylesheet" href="/added.css">
+  <link rel="stylesheet" href="/css/welcome.css">
 </head>
 <body>
   <div class="layout" id="layout" data-screen="today" data-main="empty">
@@ -200,6 +201,7 @@
           <section class="prefs-page" data-rub="look" aria-labelledby="prefsH-look" hidden>
             <h1 id="prefsH-look" tabindex="-1">Apparence</h1>
             <section class="prefs-sec" id="prefsAppearance" hidden></section>
+            <section class="prefs-sec" id="prefsExtras" hidden></section>
           </section>
           <section class="prefs-page" data-rub="mail" aria-labelledby="prefsH-mail" hidden>
             <h1 id="prefsH-mail" tabindex="-1">Mails et agendas</h1>
@@ -256,9 +258,11 @@
             <p class="prefs-lead">Il propose, c'est toi qui valides.</p>
             <div class="opt"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5c.9 5.4 4.1 8.6 9.5 9.5-5.4.9-8.6 4.1-9.5 9.500-.9-5.4-4.1-8.6-9.5-9.500 5.4-.9 8.6-4.1 9.5-9.500z"/></svg><div class="c-grow"><b>Son compte et ce qu'il peut faire</b><p>Compte Claude ou clé, web, ce qu'il apprend de tes mails et documents, ton profil, la recherche par le sens.</p></div><button type="button" class="c-b" id="prefsAi">Régler</button></div>
             <section class="prefs-sec" id="prefsAssistantMoney" hidden></section>
-            <section class="prefs-sec" id="prefsSiri" hidden></section>
             <section class="prefs-sec" id="prefsAutoSort" hidden></section>
-            <section class="prefs-sec" id="prefsOcr" hidden></section>
+            <details class="prefs-rest"><summary>Plus de réglages</summary>
+              <section class="prefs-sec" id="prefsSiri" hidden></section>
+              <section class="prefs-sec" id="prefsOcr" hidden></section>
+            </details>
           </section>
           <section class="prefs-page" data-rub="reminders" aria-labelledby="prefsH-reminders" hidden>
             <h1 id="prefsH-reminders" tabindex="-1">Rappels</h1>
@@ -317,7 +321,7 @@
               <dt><kbd>Ctrl</kbd> <kbd>J</kbd></dt><dd>Journal du jour</dd>
               <dt><kbd>Ctrl</kbd> <kbd>E</kbd></dt><dd>Écrire, lire, ou les deux</dd>
               <dt><kbd>Ctrl</kbd> <kbd>L</kbd></dt><dd>Liens et plan d'une note</dd>
-              <dt><kbd>Ctrl</kbd> <kbd>G</kbd></dt><dd>Carte du cerveau</dd>
+              <dt data-extra="map"><kbd>Ctrl</kbd> <kbd>G</kbd></dt><dd data-extra="map">Carte du cerveau</dd>
               <dt><kbd>Ctrl</kbd> <kbd>W</kbd></dt><dd>Fermer l'onglet</dd>
               <dt><kbd>Ctrl</kbd> <kbd>Tab</kbd></dt><dd>Onglet suivant</dd>
               <dt><kbd>Ctrl</kbd> <kbd>Maj</kbd> <kbd>T</kbd></dt><dd>Rouvrir l'onglet fermé</dd>
@@ -327,7 +331,7 @@
               <dt><kbd>Ctrl</kbd> <kbd>Maj</kbd> <kbd>F</kbd></dt><dd>Chercher dans le texte</dd>
               <dt><kbd>Ctrl</kbd> <kbd>Maj</kbd> <kbd>J</kbd></dt><dd>Calendrier du journal</dd>
               <dt><kbd>Ctrl</kbd> <kbd>,</kbd></dt><dd>Réglages</dd>
-              <dt><kbd>Ctrl</kbd> <kbd>²</kbd></dt><dd>Terminal</dd>
+              <dt data-extra="term"><kbd>Ctrl</kbd> <kbd>²</kbd></dt><dd data-extra="term">Terminal</dd>
               <dt><kbd>Ctrl</kbd> <kbd>Maj</kbd> <kbd>A</kbd></dt><dd>Assistant</dd>
               <dt><kbd>Ctrl</kbd> <kbd>Maj</kbd> <kbd>H</kbd></dt><dd>Historique d'une note</dd>
               <dt><kbd>F1</kbd></dt><dd>Cette aide</dd>
@@ -388,7 +392,7 @@
           <button type="button" data-fmt="callout:note" title="Encadré « note »" aria-label="Encadré note"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 20.5V4M6 5h11l-2.5 3.5L17 12H6"/></svg></button>
           <button type="button" data-fmt="callout:warning" title="Encadré « attention »" aria-label="Encadré attention"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4.5 3.5 19h17zM12 10v4M12 16.5h.01"/></svg></button>
           <button type="button" data-fmt="query" title="Liste automatique : un bloc qui montre, à jour, les tâches pas faites, les notes d'un dossier… (voir l'aide du README)">Liste auto</button>
-          <button type="button" id="btnFmtMore" title="Encadrés de sévérité, copier pour HackerOne" aria-label="Plus : encadrés de sévérité, copier pour HackerOne" aria-haspopup="menu" aria-expanded="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 12h.01M12 12h.01M18.5 12h.01" stroke-width="2.6"/></svg></button>
+          <button type="button" id="btnFmtMore" data-extra="reports" title="Encadrés de sévérité, copier pour HackerOne" aria-label="Plus : encadrés de sévérité, copier pour HackerOne" aria-haspopup="menu" aria-expanded="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 12h.01M12 12h.01M18.5 12h.01" stroke-width="2.6"/></svg></button>
         </div>
         <div class="panes" id="panes">
           <div class="editor-wrap">
@@ -453,10 +457,12 @@
             </div>
           </section>
 
-          <!-- une bande au plus (home.css) : une panne, puis un dossier à lire, puis le bilan -->
+          <!-- une bande au plus (home.css) : une panne, puis le tout début, puis un dossier à lire, puis le bilan -->
           <div id="dashBands" class="dash-bands">
             <!-- ce que Cortex demande : une phrase, un bouton, les autres repliées (public/health-view.js, lib/needs.js) -->
             <div id="dashHealth" hidden></div>
+            <!-- la toute première ouverture (public/welcome.js) -->
+            <section id="welcome" class="welcome" aria-label="Pour commencer" hidden></section>
             <!-- les dossiers branchés dont Cortex peut apprendre (lib/learn-docs.js) : une ligne, le bloc entier dans #dashLearnModal -->
             <div id="dashLearnBand" class="band" hidden>
               <p id="dashLearnLine"></p>
@@ -1038,6 +1044,7 @@
   <script src="/note-view.js"></script>
   <script src="/journal-cal.js"></script>
   <script src="/dash-time.js"></script>
+  <script src="/welcome.js"></script>
   <script src="/agenda-days.js"></script>
   <script src="/big-calendar.js"></script>
   <script src="/pile.js"></script>
@@ -1097,6 +1104,7 @@
   <script src="/app/read-later.js"></script>
   <script src="/app/prefs.js"></script>
   <script src="/app/appearance.js"></script>
+  <script src="/app/extras.js"></script>
   <script src="/app/reminders.js"></script>
   <script src="/app/updates.js"></script>
   <script src="/app/tray.js"></script>

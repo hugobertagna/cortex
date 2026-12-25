@@ -13,7 +13,7 @@ menuButton('#btnTreeMore', () => {
     { icon: 'pen', label: 'Nouveau schéma', run: () => newDrawing(here) },
     { icon: 'search', label: 'Filtrer cette liste', sub: 'Ctrl+Alt+F', run: openFind },
     files && { icon: 'fold', label: 'Tout replier', run: foldTree },
-    { icon: 'map', label: 'Carte du cerveau', sub: 'Ctrl+G', run: () => openGraph() },
+    extraOn('map') && { icon: 'map', label: 'Carte du cerveau', sub: 'Ctrl+G', run: () => openGraph() },
     { icon: 'plug', label: 'Dossiers branchés', sub: 'OneDrive, disque, autre dossier', run: () => openVolumes() },
     { icon: 'trash', label: 'Corbeille', run: () => openTrash() },
   ].filter(Boolean));
@@ -40,7 +40,7 @@ menuButton('#btnNoteMore', () => {
     cmd('note', '', '#docOpen'),
     cmd('folder', 'Ouvrir le dossier du fichier', '#pdfReveal', '#docReveal'),
     { icon: 'side', label: 'Ouvrir à côté', run: () => openSide(id) },
-    cmd('map', 'Voir sur la carte', '#btnBrain'),
+    extraOn('map') && cmd('map', 'Voir sur la carte', '#btnBrain'),
     cmd('help', 'À propos de l\'éditeur', '#docEditAbout'),
     own && { icon: 'pen', label: 'Renommer', run: () => { $('#title').focus(); $('#title').select(); } },
     own && { icon: 'right', label: 'Déplacer', run: () => promptRename(id) },

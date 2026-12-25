@@ -92,7 +92,7 @@ const until = async (fn, what, ms = 8000) => { for (const t = Date.now() + ms; D
   async function desk({ chrome, theme, shots, errors }) {
     const ctx = await chrome.newContext({ viewport: { width: 1366, height: 768 }, reducedMotion: 'reduce' });
     await env.browserTrust(ctx, srv);
-    await ctx.addInitScript((t) => { try { localStorage.setItem('cortexTheme', t); localStorage.setItem('cortex.graph3d', 'false'); } catch { /* */ } }, theme);
+    await ctx.addInitScript((t) => { try { localStorage.setItem('cortexTheme', t); localStorage.setItem('cortex.graph3d', 'false'); localStorage.setItem('cortex.extras', '{"since":0,"map":true,"term":true}'); } catch { /* */ } }, theme);
     const page = await ctx.newPage();
     page.setDefaultTimeout(8000);
     page.on('pageerror', (e) => errors.push(e.message));

@@ -235,7 +235,9 @@ const code = async (p) => { try { await p; } catch (e) { return e; } throw new E
   const raw = fs.readFileSync(path.join(dir, 'tricount-writes.json'), 'utf8');
   assert(!/Pizza|spend:|plain:/.test(raw), 'chiffré en entier');
   assert(!JSON.stringify([await w.form('spend:E1'), a]).includes(LINK));
-  await assert.rejects(tricount._request('PUT', '/v1/user/42/registry/7/registry-entry/9', { appId: 'x', body: {} }), /interdite/);
+  // corriger : une ligne seulement (lib/spend-line.js), jamais le tricount, un membre, ni un champ qui en change un
+  for (const p of ['/v1/user/42/registry/7', '/v1/user/42/registry/7/registry-entry', '/v1/user/42/registry/7/registry-membership/9', '/v1/user/42/registry/7/registry-entry/9/x']) await assert.rejects(tricount._request('PUT', p, { appId: 'x', body: {} }), /interdite/, p);
+  await assert.rejects(tricount._request('PUT', '/v1/user/42/registry/7/registry-entry/9', { appId: 'x', body: { membership_uuid_active: 'm-moi' } }), /interdite/);
   await assert.rejects(tricount._request('POST', '/v1/user/42/registry-synchronization', { appId: 'x', body: { all_registry_active: [{ membership_uuid_active: 'm-moi' }] } }), /interdite/);
 
   // ---------- « À noter dans Tricount » ----------

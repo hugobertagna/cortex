@@ -427,6 +427,9 @@ const ms = http.createServer((req, res) => {
       await free();
       await srv.accounts.sync('g1');
       assert.deepStrictEqual(ops, ['archive', 'trash']);
+      assert.strictEqual((await post('/api/mail/tidy', { id: match, op: 'read' })).status, 400, 'la boîte refuse toujours');
+      refuse = null;
+      assert.strictEqual((await post('/api/mail/tidy', { id: match, op: 'read' })).status, 200, 'marqué lu : le refus reste à dire');
       const { undone } = await list();
       assert.deepStrictEqual(undone.map((u) => [u.id, u.op, u.subject]), [[match, 'trash', 'Match']]);
       assert.ok(undone[0].why && !/ECONN|127\.0/.test(undone[0].why), undone[0].why);
