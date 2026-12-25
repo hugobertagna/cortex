@@ -2,7 +2,7 @@
 // page se rebranche, relit ce qu'elle a manqué, reçoit de nouveau les événements, et ce qui est en train d'être tapé reste.
 // Une session finie ne boucle pas. Sans le flux, un envoi ou une dépense changée se voit quand même dans le mois.
 // PC et téléphone, dans Chromium ; faux Mes Dépenses, fausse banque, tout est inventé ; sauté sans Playwright.
-/* global document, goScreen, openNote -- dans page.evaluate, côté page */
+/* global document, goScreen, openNote, ac, acDraw -- dans page.evaluate, côté page */
 'use strict';
 const assert = require('assert');
 const fs = require('fs');
@@ -147,6 +147,8 @@ function relay() {
 
       // ---------- à l'écran pendant un second redémarrage : relu sans rien toucher, puis un vrai événement ----------
       const pick = `[data-ac-pick="b:${who}1"]`; // le choix d'une catégorie, ouvert : la relecture ne le ferme pas
+      if (phone) await page.evaluate(() => { ac.show = 'add'; acDraw(); }); // au doigt, ce choix est dans le filtre « À ajouter »
+      else await page.hover(`[data-k="b:${who}1"]`);
       await page.click(`[data-ac-cat="b:${who}1"]`);
       await page.waitForSelector(pick);
       await down();
@@ -159,6 +161,7 @@ function relay() {
       assert.strictEqual(await page.evaluate(() => document.activeElement.dataset.acPick), `b:${who}1`, 'le choix ouvert reste');
       await page.selectOption(pick, 'Loisirs');
       await page.waitForFunction((k) => document.querySelector(`[data-ac-cat="b:${k}1"]`)?.innerText === 'Loisirs' && document.querySelector(`[data-k="b:${k}3"]`), who); // choisi, puis la liste à jour
+      if (phone) await page.evaluate(() => { ac.show = 'all'; acDraw(); });
       db.expenses.push(expense('e4', 'Thé', 4));
       await fetch(`http://localhost:${srv.port}/api/spending/rescan`, { method: 'POST', headers: { 'X-Cortex': '1' } }).then((r) => r.ok || srv.spending.rescan());
       srv.money.onChange(); // l'événement `spending`, tel que le serveur l'envoie

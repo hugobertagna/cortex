@@ -138,7 +138,7 @@ const world = () => [
     if (phone) await m.click('[data-pend]');
     else await m.waitForFunction(() => { const v = document.querySelector('#spendView'); if (v.classList.contains('hidden')) goScreen('spend'); return !v.classList.contains('hidden') && document.querySelector('#spList [data-k]'); }, null, { polling: 150 });
     const card = m.locator('#spPile .sp-card');
-    await card.waitFor();
+    await m.locator('#spPile .c-card').waitFor(); // un lot passe avant les cartes
     const said = card.locator('[name=said]');
     const snap = async (name) => { if (shots) { await m.waitForTimeout(200); await m.screenshot({ path: path.join(shots, `${who}-${name}.png`) }); } };
     const go = async (ref) => {

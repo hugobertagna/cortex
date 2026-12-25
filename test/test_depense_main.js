@@ -313,8 +313,7 @@ async function onScreen() {
         await (await asked).finished();
         await page.waitForTimeout(100);
         const press = async () => { if (!phone) await page.click('#acPlus'); await page.click(button); };
-        if (!phone) { await page.click('#actSpend'); await page.click('#acPlus'); }
-        assert.strictEqual(await page.locator(button).filter({ visible: true }).count(), 0, where + ' : pas de bouton sans Mes Dépenses');
+        assert.strictEqual(await page.locator(phone ? button : '#actSpend').filter({ visible: true }).count(), 0, where + ' : pas de bouton sans Mes Dépenses');
         await post(srv, '/api/spending/account', { url: app.url, key: WRITE });
         db.expenses.push({ ...old('s', 'Marché', 150, ago(0)), category: 'Alimentation' });
         await load();

@@ -203,7 +203,7 @@ function acAdd(key) {
     acDraw();
     try { ok = await pile.press(key); } catch (e) { toast(said(e).message, 4000); }
     ac.sending.delete(key);
-    if (ok) ac.stay.add(key);
+    ac.stay.add(key); // réponse perdue comprise : sa ligne ne quitte pas le filtre sous ses yeux
     acDraw();
     if (!ok && acShown() && pendBox.hidden) acOpen(key);
   });

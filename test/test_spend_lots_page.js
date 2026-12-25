@@ -239,7 +239,7 @@ function world() {
     await enter(m, 'old');
     await m.click('[data-sl-go]');
     await until(m, `${phone ? '#acLots' : box} .sl-said`, /2 rangées\./);
-    assert.deepStrictEqual((await lots(m)).at(-1), ['done', 3]);
+    await m.waitForFunction((p) => { const x = (p ? pendLots() : spendLots()).rest().at(-1); return x?.id === 'done' && x.n === 3; }, phone); // une fois la liste relue
     await enter(m, 'done');
     assert.match(plain(await m.innerText('.sl-in')), /38 dépenses datent d'avant le .* Ta banque ne remonte pas si loin : rien à faire\./);
     await fits(m, 'déjà rangé');

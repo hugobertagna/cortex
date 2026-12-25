@@ -63,9 +63,9 @@ const acTools = window.CortexAccount.tools({
 });
 // les filtres se montrent quand on les demande, ou tant qu'un d'eux est mis
 const acToolsOn = () => moneyState.tools || spendState.tab !== 'all' || Boolean(acTools.f.mon || acTools.f.cat);
-function acToolsShow() {
+function acToolsShow(tab = null) {
   moneyState.tools = true;
-  drawSpend();
+  if (tab) spendTab(tab); else drawSpend();
   $('#spendTabs [aria-selected="true"]').focus();
 }
 $('#acShut').addEventListener('click', () => { moneyState.tools = false; acTools.clear(); spendTab('all'); $('#acPlus').focus(); });
@@ -79,9 +79,9 @@ menuButton('#acPlus', () => {
   openFrameMenu($('#acPlus'), 'Plus', [
     spendOn() && { icon: 'plus', label: 'Ajouter une dépense', run: openSpendAdd },
     spendOn() && many && { icon: 'send', label: many, run: () => showBatch(true) },
-    bank && { icon: 'search', label: 'Filtrer', sub: 'À ajouter, un mois, une catégorie', run: acToolsShow },
-    { icon: 'undo', label: 'Récurrentes', sub: 'Abonnements et factures qui reviennent', run: () => { spendTab('again'); $('#spendTabs [aria-selected="true"]').focus(); } },
-    tabs.includes('else') && { icon: 'mail', label: 'Tricount et mails', sub: 'Achats vus ailleurs, ignorés, en attente', run: () => { spendTab('else'); $('#spendTabs [aria-selected="true"]').focus(); } },
+    bank && { icon: 'search', label: 'Filtrer', sub: 'À ajouter, un mois, une catégorie', run: () => acToolsShow() },
+    { icon: 'undo', label: 'Récurrentes', sub: 'Abonnements et factures qui reviennent', run: () => acToolsShow('again') },
+    tabs.includes('else') && { icon: 'mail', label: 'Tricount et mails', sub: 'Achats vus ailleurs, ignorés, en attente', run: () => acToolsShow('else') },
     ...(spendOn() ? spendLots().rest() : []).map((x) => ({ icon: 'archive', label: x.title, sub: x.sub, count: x.n, run: () => spendLots().open(x.id) })),
     spendOn() && { icon: 'check', label: 'Tri automatique', sub: 'L\'allumer, l\'éteindre, ce qu\'il a rangé', run: () => goScreen('pending', { stay: true }) },
     bank && window.CortexAccount.readText(bank.read) && { icon: 'clock', label: 'Relire mon compte', sub: window.CortexAccount.readText(bank.read), run: () => acTools.reread() },
@@ -167,7 +167,7 @@ async function acSend(key) {
   spendPick(key);
   try { ok = await pile.press(key); } catch (e) { toastError(e); }
   moneyState.sending.delete(key);
-  if (ok) moneyState.stay.add(key);
+  moneyState.stay.add(key); // réponse perdue comprise : sa ligne ne quitte pas le filtre sous ses yeux
   if (!ok) acLook(key); // la raison est sur sa carte
   drawSpend();
 }
