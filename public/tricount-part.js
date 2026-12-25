@@ -1,5 +1,6 @@
 // « Quand un ami paie, ma part compte » (lib/tricount-cards.js, routes /api/tricount/part et /lost), le même sur le PC et le téléphone :
-// - mount(box, host) : le choix, dans Réglages : quand je rembourse (d'office), ou tout de suite ;
+// - mount(box, host) : le choix, dans Réglages : quand je rembourse (d'office), ou tout de suite ; et s'il veut être demandé pour une part
+//   réglée sans virement (d'office, non) ;
 // - questions(host) : une part réglée sans virement, donc comptée nulle part, est une question dans la pile des cartes ({ key, sig, draw() }) :
 //   « Ajouter » (nom, date, catégorie, puis un second clic) ou « Ne pas la compter ». `hold` : un achat payé pour tous la compte
 //   peut-être déjà, à dire d'abord ; `over` : comptée deux fois, avec « Corriger ma part ». lost(box, host) : ce qui n'attend pas
@@ -135,16 +136,20 @@
   function drawPick() {
     if (!pick || !data) return;
     pick.box.hidden = !data.lists?.length || !data.part; // rien à régler, ou un serveur plus ancien
-    for (const r of pick.box.querySelectorAll('input')) { r.checked = r.value === data.part; r.disabled = false; }
+    for (const r of pick.box.querySelectorAll('[name=tpWhen]')) { r.checked = r.value === data.part; r.disabled = false; }
+    const ask = pick.box.querySelector('[name=tpAsk]');
+    ask.checked = data.partAsk === true;
+    ask.disabled = false;
+    ask.closest('label').hidden = data.part !== 'back';
   }
   function mount(box, host) {
     if (!pick) {
       box.classList.add('as-box', 'tp-pick');
-      box.innerHTML = `<div role="radiogroup" aria-labelledby="tpTitle"><h4 id="tpTitle">Quand un ami paie, ma part compte</h4>${CHOICES.map(([v, name, text]) => `<label class="as-row"><input type="radio" name="tpWhen" value="${v}" disabled><span class="c-grow"><b>${name}</b><small>${text}</small></span></label>`).join('')}</div>`;
+      box.innerHTML = `<div role="radiogroup" aria-labelledby="tpTitle"><h4 id="tpTitle">Quand un ami paie, ma part compte</h4>${CHOICES.map(([v, name, text]) => `<label class="as-row"><input type="radio" name="tpWhen" value="${v}" disabled><span class="c-grow"><b>${name}</b><small>${text}</small></span></label>`).join('')}</div><label class="as-row tp-askrow"><span class="c-grow"><b>Me demander aussi pour une part réglée sans virement</b><small>Quand ce que tu as payé pour les autres règle ta part de leurs achats. Éteint, elle ne compte pas.</small></span><input type="checkbox" role="switch" class="c-sw" name="tpAsk" disabled></label>`;
       pick = { box, host };
       box.hidden = true;
       box.addEventListener('change', async (e) => {
-        try { await host.post('/api/tricount/part', { when: e.target.value }); await load(host); } catch (err) { host.toast(host.say(err)); drawPick(); }
+        try { await host.post('/api/tricount/part', e.target.name === 'tpAsk' ? { ask: e.target.checked } : { when: e.target.value }); await load(host); } catch (err) { host.toast(host.say(err)); drawPick(); }
       });
     }
     return load(host);
