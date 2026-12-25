@@ -125,7 +125,8 @@ const talk = window.CortexTalk.voiceTalk({
   level: (n) => { $('#vorb').style.setProperty('--lvl', n.toFixed(2)); },
   waiting: (n) => { $('#vcardsText').textContent = n > 1 ? `${n} cartes attendent ton accord : dis « ok », ou touche-les.` : 'Une carte attend ton accord : dis « ok », ou touche-la.'; $('#vcards').hidden = !n; },
   money: (on) => { $('#vmoney').hidden = !on; },
-  cards: () => state.actions.filter((a) => !a.autoAt).length, // un mail qui part seul n'attend plus rien
+  cards: () => state.actions.filter((a) => !a.autoAt && a.type !== 'site_login').length, // un mail qui part seul n'attend plus rien
+  desk: (fresh) => { if (fresh) deskOld = deskCard()?.id; return deskShow(); },
   hands: () => hands,
   busy: () => state.busy,
   abort: () => state.ctrl?.abort(),
@@ -137,13 +138,38 @@ const talk = window.CortexTalk.voiceTalk({
 vout.onStart = talk.onStart;
 vout.onIdle = talk.onIdle;
 vout.onTrouble = (how) => { if (talk.isOpen()) talk.onTrouble(how); else toast(how === 'bloque' ? 'Le téléphone bloque le son : touche l\'écran, puis réessaie.' : 'Pas de voix disponible ici.', 4000); };
-function openVoice() {
-  if (!talk.supported()) { toast('Le mode vocal a besoin de la reconnaissance de la parole : Chrome sur Android, Safari sur iPhone.', 5000); return; }
-  if (talk.isOpen()) return;
+// ---------- un site attend (se connecter, un code) : un gros bouton vers l'écran du serveur, puis la voix reprend ----------
+let deskOld = ''; // la carte d'une question d'avant : son bouton reste dans la conversation écrite
+const deskCard = () => state.actions.find((a) => a.type === 'site_login');
+function deskShow() {
+  const a = deskCard();
+  const on = Boolean(a && a.id !== deskOld);
+  $('#vdesk').hidden = !on;
+  if (on) { $('#vdeskGo').textContent = window.CortexDesk.label(a); $('#vdeskHost').textContent = window.CortexDesk.host(a); }
+  return on;
+}
+// micro, voix et écran allumé rendus avant de partir ; la vue prend la place du mode vocal : Retour mène à la conversation
+function deskGo() {
+  const a = deskCard();
+  if (!a) return;
+  if (state.busy) state.ctrl?.abort();
+  talk.close();
+  vEl.hidden = true;
+  layers.delete('voice');
+  remember();
+  location.replace(window.CortexDesk.href(a, state.chatId, { voice: true }));
+}
+$('#vdeskGo').addEventListener('click', deskGo);
+// back : au retour de cet écran, ce qui rend la suite à demander ({ text } ou { error, again }) ; → vrai si l'écran vocal est ouvert
+function openVoice(back) {
+  if (!talk.supported()) { toast('Le mode vocal a besoin de la reconnaissance de la parole : Chrome sur Android, Safari sur iPhone.', 5000); return false; }
+  if (talk.isOpen()) return true;
   goScreen('chat');
   vEl.hidden = false;
   openLayer('voice', closeVoice);
-  talk.open();
+  // sa suite est écrite par Cortex, pas dite par toi (said) ; l'écran vocal fermé entre-temps, elle se lit
+  talk.open(back && (async () => { const r = await back(); touched = r.text || ''; if (r.text && !talk.isOpen()) send(r.text); return r; }));
+  return true;
 }
 function closeVoice() {
   if (!talk.isOpen()) return;
@@ -191,7 +217,7 @@ $('#vtype').addEventListener('click', () => { closeVoice(); goScreen('chat'); q.
 $('#vcardsGo').addEventListener('click', closeVoice);
 $('#vmoneyWhy').textContent = window.CortexAssistantMoney.WHY;
 $('#vmoneyGo').addEventListener('click', talk.accept);
-$('#talk').addEventListener('click', openVoice);
+$('#talk').addEventListener('click', () => openVoice());
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') talk.show(); else talk.hide(); });
 window.addEventListener('pagehide', talk.hide);
 vHands(hands);

@@ -215,7 +215,8 @@
   // d.phase(nom, texte, souci) nom : 'idle' | 'listen' | 'think' | 'speak' ; d.heard(texte) ; d.answer(markdown) ;
   // d.level(0…1) ; d.waiting(n cartes à valider) ; d.cards() leur nombre ; d.hands() mains libres ; d.busy() une réponse
   // en cours ; d.abort() ; d.ask(texte, { retry, onText, onSay, onStep }) → { answer, error, again, offer } ou null ; d.money(vrai / faux) montre son bouton
-  // « Allumer et répondre », et offer() → { text, retry, drop } ou { error } ;
+  // « Allumer et répondre », et offer() → { text, retry, drop } ou { error } ; d.desk(vrai : nouvelle question) → un bouton vers
+  // l'écran du serveur est montré (un site attend) ;
   // d.transcribe(base64, signal) → { text, fixes } ; d.fix(texte, signal) → de même ; d.explain(erreur) en français ;
   // d.ear() qui écoute sur un iPhone : 'cortex' (jamais Apple) ou, s'il l'a choisie, 'apple' (après un toucher) ; '' ailleurs ;
   // d.who('apple' | 'cortex') : qui écoute là ; d.trace(écoute) : la trace d'une écoute (lib/voice-trace.js), jamais un mot
@@ -568,6 +569,7 @@
       st.silent = false;
       st.asking = true;
       const cards = d.cards();
+      d.desk?.(true);
       d.answer('');
       d.offer?.('');
       d.waiting(0);
@@ -603,6 +605,7 @@
           const added = d.cards() - cards;
           if (added > 0) d.waiting(added); // lue à voix haute par Cortex : « ok » suffit, donc on réécoute
           if (hidden()) pause();
+          else if (d.desk?.()) idle('Touche le bouton, ou la bulle pour parler'); // il part vers un autre écran : micro fermé
           else if (d.hands()) later(() => { if (live(gen)) listen(); }, 350); // le haut-parleur libéré d'abord
           else idle();
         };
@@ -684,7 +687,18 @@
       } else out.check();
       listen(true);
     }
-    talk.open = () => {
+    // revenu de l'écran du serveur : back() → { text } la suite à demander, ou { error, again }. Un toucher ne la fait pas perdre
+    async function resume(back) {
+      const gen = turn();
+      phase('think', 'Je reprends…');
+      st.back = true;
+      const r = await back();
+      st.back = false;
+      if (!live(gen)) return;
+      if (r.text) ask(r.text);
+      else trouble(r.error + (r.again ? ' Touche pour réessayer.' : ' Touche pour parler.'), r.again ? () => resume(back) : null);
+    }
+    talk.open = (back) => {
       if (st.open) return;
       st.open = true;
       st.misses = 0;
@@ -694,7 +708,7 @@
       d.answer('');
       d.waiting(0);
       lock();
-      start();
+      if (back) resume(back); else start();
     };
     talk.close = () => {
       if (!st.open) return;
@@ -739,7 +753,7 @@
     };
     // la bulle touchée
     talk.tap = () => {
-      if (!st.open) return;
+      if (!st.open || st.back) return;
       const held = out.held;
       if (held) { out.held = ''; out.unlock(); micTouch(); out.say(held); return; }
       out.unlock();
