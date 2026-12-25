@@ -4,15 +4,9 @@
 // ---------------- markdown rendering ----------------
 marked.setOptions({ gfm: true, breaks: false });
 function splitFrontmatter(src) {
-  const m = src.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?/);
-  if (!m) return { fm: null, body: src };
-  const fm = [];
-  for (const line of m[1].split(/\r?\n/)) {
-    const kv = line.match(/^([\w\-. ]+):\s*(.*)$/);
-    if (kv) fm.push([kv[1], kv[2]]);
-    else if (/^\s*-\s+/.test(line) && fm.length) fm[fm.length - 1][1] += (fm[fm.length - 1][1] ? ', ' : '') + line.replace(/^\s*-\s+/, '');
-  }
-  return { fm, body: src.slice(m[0].length) };
+  const props = CortexProps.read(src); // public/props.js, comme le serveur
+  if (!props) return { fm: null, body: src };
+  return { fm: props.entries.map((e) => [e.key, [e.value, ...e.items].filter(Boolean).join(', ')]), body: props.body };
 }
 function preprocess(body) {
   // protect code from wikilink / tag substitution
