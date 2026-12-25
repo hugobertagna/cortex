@@ -90,7 +90,7 @@ async function fake(page) {
     log.push([p, b]);
     const bad = f.fail?.(p);
     if (bad) return r.fulfill({ status: bad[0], json: bad[1] });
-    if (/unignore/.test(p)) gone.delete(b.key); else if (!/spending\/read/.test(p)) gone.add(b.key || b.id);
+    if (/un(ignore|same)$/.test(p)) gone.delete(b.key); else if (!/spending\/read/.test(p)) gone.add(b.key || b.id);
     return r.fulfill({ json: /spending\/read/.test(p) ? { amount: 118.4 } : /actions\/send/.test(p) ? { ok: true, to: b.to } : /tidy/.test(p) ? { done: b.only.length } : /actions\/note/.test(p) ? { id: 'Fiche' } : /mail-actions\/accept/.test(p) ? { ok: true, done: { id: 'd', label: 'Réunion ajoutée', undo: true } } : /profile\/accept/.test(p) ? { added: true, section: 'Loisirs' } : { ok: true } });
   });
   return f;
