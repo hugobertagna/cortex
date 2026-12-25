@@ -236,7 +236,7 @@
   function says(bank, other) {
     if (!bank?.connected) return [];
     return [
-      bank.bankError && { text: bank.bankError, act: 'accounts' },
+      bank.bankError && { text: bank.bankError, act: 'bank' },
       bank.error && bank.error !== other && bank.error !== bank.bankError && { text: bank.error, act: 'retry' },
     ].filter(Boolean);
   }

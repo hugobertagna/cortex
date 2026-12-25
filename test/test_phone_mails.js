@@ -2,7 +2,7 @@
 // IMAP hoodiecrow, faux SMTP qui compte ce qui est vraiment parti) et un Outlook en lecture seule, jamais un vrai service
 // ni le vrai Claude. Une réponse ne part qu'au toucher, jamais deux fois ; archiver s'annule pendant 5 s.
 // Sauté sans Playwright. CORTEX_MAILS_SCENE filtre les scènes ; CORTEX_SHOTS = dossier des captures (390 × 844).
-/* global window, document, innerWidth, innerHeight, getComputedStyle, openNoteView, pagesText -- dans page.evaluate, côté page */
+/* global window, document, innerWidth, innerHeight, getComputedStyle, openNoteView, pagesText, needs -- dans page.evaluate, côté page */
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -164,8 +164,11 @@ const eml = ({ from, to = 'moi@gmail.com', cc, subject, date, id, text, file, fi
       await m.click('#today'); await m.click('#mailsTab');
       await says(m, '#mails', /Panne\..*Réessayer/);
       give = { items: [], boxes: [{ id: 'o', label: 'Outlook', type: 'outlook', reply: true, tidy: true, syncing: false, error: 'La connexion a expiré : reconnecte ce compte.' }], next: null };
+      const items = require(repo + '/lib/health').evaluate({ accounts: [{ id: 'o', type: 'outlook', label: 'Outlook', relogin: true, lastSync: 1 }] });
+      await m.route('**/api/health', (r) => r.fulfill({ json: { items, needs: require(repo + '/lib/needs').needsOf(items) } }));
       await m.click('#mails [data-mretry]');
-      await says(m, '#mails', /Outlook demande de te reconnecter\. ?Fais-le sur ton PC, dans Réglages/);
+      await m.evaluate(() => needs.load());
+      await says(m, '#mails', /« Outlook » attend que tu te reconnectes\. ?Reconnecter/);
       await snap(m, 'etat-erreur');
     },
     async 'lire : plein écran, Retour, depuis Notes aussi'() {

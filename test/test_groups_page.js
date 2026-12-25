@@ -465,7 +465,7 @@ const ops = () => [
     // ---- banque verrouillée : dit, et rien ne part
     bank.state = 'locked';
     await page.evaluate(() => window.groupsChanged({ type: 'bank' }));
-    await page.waitForFunction(() => /banque est verrouillée/.test(document.getElementById('gpHost').innerText));
+    await page.waitForFunction(() => /Ta banque attend ton mot de passe Cortex/.test(document.getElementById('gpHost').innerText) && document.querySelector('#gpHost [data-gp="unlock"]'));
     bank.state = 'ok';
 
     // ---- ranger, ressortir ; supprimer se confirme et s'annule
