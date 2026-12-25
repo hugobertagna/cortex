@@ -13,7 +13,7 @@
 .ta-hint { margin: 4px 0 0; font-size: 13px; color: var(--fg2); }
 .ta-sum { display: grid; gap: 4px; padding: 12px 14px; border-radius: var(--r-card); background: var(--st-well); font-size: 14.5px; line-height: 1.45; color: var(--fg); } .ta-sum p { margin: 0; } .ta-sum:empty { display: none; }
 .ta-acts { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; } .ta-acts small { flex: 1; min-width: 150px; font-size: 13px; color: var(--fg2); } .ta-acts .c-b { min-height: 42px; }
-.ta [data-ta-say]:empty { display: none; } .ta .c-say ul { margin: 6px 0; padding-left: 18px; } .ta .c-say .c-b { background: var(--st-tile); margin-top: 6px; }
+.ta [data-ta-say]:empty { display: none; } .ta .c-say ul { margin: 6px 0; padding-left: 18px; } .ta .c-say .c-b { margin-top: 6px; } .ta .c-say .c-b:where(:not(.main)) { background: var(--st-tile); }
 .ta-box { width: min(480px, calc(100vw - 32px)); }
 /* le téléphone : pour le doigt ; 16px, sinon l'iPhone agrandit la page au toucher d'un champ */
 .ta-phone .c-ck { flex: none; width: 24px; height: 24px; min-height: 0; margin: 0; padding: 0; border-radius: 7px; } .ta-phone .c-in { min-height: 46px; font-size: 16px; } .ta-phone .ta-who label { min-height: 46px; } .ta-phone .c-chip { min-height: 44px; } .ta-phone .ta-who legend + .ta-modes .c-chip { min-height: 44px; } .ta-phone .ta-r { min-height: 54px; } .ta-phone .ta-r .c-b { width: 44px; min-height: 46px; } .ta-phone .ta-acts .c-b { min-height: 46px; } .ta-phone .ta-acts .main { flex: 1 1 100%; }

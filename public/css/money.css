@@ -36,7 +36,7 @@ button.mo-cat { cursor: pointer; } button.mo-cat:hover { background: var(--hover
 .mo-search:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; } .mo-q { flex: 1; min-width: 0; padding: 0; border: 0; background: none; color: var(--fg); font: inherit; outline: none; /* le contour est celui de .mo-search */ }
 .mo-q::placeholder { color: var(--muted); opacity: 1; } .mo-pick { flex: 0 1 190px; min-width: 120px; }
 .mo-more { flex: 1 1 100%; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; } .mo-more-acts { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; } .mo-more-b.on { background: var(--sel); }
-.mo-say:not(:empty), .mo-undo:not(:empty) { display: grid; gap: 8px; padding-bottom: 10px; } .mo .c-say { flex-wrap: wrap; align-items: center; } .mo .c-say .c-grow { flex: 1 1 200px; } .mo .c-say .c-b { background: var(--st-tile); min-height: 32px; } .mo .c-say .c-b:hover { background: var(--sel); }
+.mo-say:not(:empty), .mo-undo:not(:empty) { display: grid; gap: 8px; padding-bottom: 10px; } .mo .c-say { flex-wrap: wrap; align-items: center; } .mo .c-say .c-grow { flex: 1 1 200px; } .mo .c-say .c-b { min-height: 32px; } .mo .c-say .c-b:where(:not(.main)) { background: var(--st-tile); } .mo .c-say .c-b:where(:not(.main)):hover { background: var(--sel); }
 .mo-undo:not(:empty) { position: sticky; top: 60px; z-index: 2; }
 .mo-sum { color: var(--fg2); font-size: 13.5px; } .mo-sum:empty { display: none; }
 .mo-day h3 { margin: 0; padding: 14px 6px 4px; font-size: 13px; font-weight: 650; color: var(--fg2); }

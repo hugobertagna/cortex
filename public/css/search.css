@@ -11,7 +11,7 @@
 .sw-item { border-radius: 0; cursor: pointer; padding-right: 18px; } .sw-item.sel { background: var(--sel); } .sw-item .i { width: 18px; height: 18px; margin-top: 1px; color: var(--muted); }
 .sw-item .t b { font-weight: 600; overflow-wrap: anywhere; } .sw-item .t small { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; } .sw-item.sel :is(small, .i) { color: var(--fg2); }
 .sw-item.create { margin-top: 4px; }
-#swMsg .c-say { margin: 10px 16px; align-items: center; } #swMsg .c-say .c-b { background: var(--st-tile); }
+#swMsg .c-say { margin: 10px 16px; align-items: center; } #swMsg .c-say .c-b:where(:not(.main)) { background: var(--st-tile); }
 .sw-tips { margin: 8px 16px 4px; font-size: 13px; color: var(--fg2); } .sw-tips summary { padding: 8px 4px; cursor: pointer; width: fit-content; border-radius: var(--r-ctl); } .sw-tips summary:hover { color: var(--fg); }
 .sw-tips p { margin: 2px 4px 10px; } .sw-tips :is(.sense-card, .sense-status) { margin: 12px 0 6px; padding-inline: 14px; }
 .ac-item { padding: 6px 12px; cursor: pointer; display: flex; gap: 10px; align-items: baseline; border-radius: 6px; color: var(--fg2); }

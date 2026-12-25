@@ -39,7 +39,7 @@
 .sp-share { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; margin-top: 8px; } .sp-share label { flex: 1 1 120px; } .sp-share .sp-when { flex: 1 1 100%; } .sp-split { display: flex; gap: 4px; }
 .sp-bud { font-size: 13px; color: var(--fg2); } .sp-budget { margin: 7px 0 0; } .sp-budget b { font-family: var(--num); font-variant-numeric: tabular-nums; } .sp-budget.over, .sp-budget.over b { color: var(--late); }
 .sp-maybe { display: grid; gap: 8px; padding: 12px 14px; border-radius: var(--r-card); background: var(--st-well); color: var(--fg2); font-size: 13.5px; } .sp-maybe b { color: var(--fg); }
-.sp-mrow { display: flex; align-items: center; gap: 10px; } .sp-mrow span { flex: 1; min-width: 0; } .sp-mrow .c-b, .sorts .c-say .c-b { background: var(--st-tile); min-height: 32px; } .sp-mrow .c-b:hover, .sorts .c-say .c-b:hover { background: var(--sel); }
+.sp-mrow { display: flex; align-items: center; gap: 10px; } .sp-mrow span { flex: 1; min-width: 0; } .sp-mrow .c-b, .sorts .c-say .c-b { min-height: 32px; } :is(.sp-mrow, .sorts .c-say) .c-b:where(:not(.main)) { background: var(--st-tile); } :is(.sp-mrow, .sorts .c-say) .c-b:where(:not(.main)):hover { background: var(--sel); }
 .pv-more { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; } .pv-more[hidden] { display: none; } .pv-more .c-b { min-height: 42px; text-decoration: none; }
 .sp-acts, .pv-acts { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; } :is(.sp-acts, .pv-acts) .c-b { min-height: 42px; }
 

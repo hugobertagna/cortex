@@ -1,0 +1,1 @@
+- **Le bouton « Ajouter » d'une part de Tricount se lit de nouveau.** Il était écrit sombre sur fond sombre, sur le téléphone et à quelques endroits du PC. Sur iPhone, la case de la date ne dépasse plus de sa carte.
