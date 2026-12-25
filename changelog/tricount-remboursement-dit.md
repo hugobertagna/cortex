@@ -1,0 +1,1 @@
+- **Ton remboursement noté dans le Tricount, en le disant.** « Ce virement, c'est moi qui rembourse Lucas, il avait payé sur Tricount » : Cortex redit à qui, combien et dans quel Tricount. Un seul oui écrit la ligne et compte le virement une fois dans Mes Dépenses ; « annule » défait les deux. Il n'écrit jamais un remboursement au nom d'un autre.
