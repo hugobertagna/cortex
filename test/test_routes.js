@@ -172,6 +172,7 @@ const REFUSED = [
   ['POST', '/api/mail/reply', { id: 'x' }, "L'assistant prépare un mail sur une carte (prepare_action) : c'est l'utilisateur qui l'envoie."],
   ['POST', '/api/mail/draft-text', { id: 'x', ask: 'y' }, "Seul l'utilisateur fait rédiger une réponse."],
   ['POST', '/api/mail/tidy', { id: 'x', op: 'trash' }, "L'assistant propose un rangement sur une carte (prepare_action) : c'est l'utilisateur qui valide."],
+  ['POST', '/api/mail/tidy/seen', { id: 'x' }, "Seul l'utilisateur regarde ce qui n'a pas été rangé."],
   ['POST', '/api/tasks/edit', { note: 'Idées', line: 0, raw: '# Idées', text: 'x' }, "Seul l'utilisateur change le texte d'une tâche."],
   ['GET', '/api/pending', null, "Seul l'utilisateur regarde ce qui attend sa réponse."],
   ['GET', '/api/tricount', null, "Seul l'utilisateur regarde ses tricounts."],
