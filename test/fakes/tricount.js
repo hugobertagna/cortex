@@ -63,7 +63,7 @@ function fake() {
         return out(200, { Response: [{ Id: { id: 1 } }, { TokenDevice: { token: inst.device } }, { Token: { token: st.session } }, { UserPerson: { id: 42, session_timeout: 604800 } }] });
       }
       const write = /^\/v1\/user\/42\/registry(-synchronization|\/7\/registry-entry(?:\/(\d+))?)$/.exec(u.pathname);
-      if (write && ((req.method === 'POST' && !write[2]) || (req.method === 'DELETE' && write[2]))) {
+      if (write && ((req.method === 'POST' && !write[2]) || (['DELETE', 'PUT'].includes(req.method) && write[2]))) {
         if (auth !== st.session) return no(401, 'Insufficient authentication');
         const b = body ? JSON.parse(body) : {};
         assert(!/membership_uuid_active|memberships/.test(body), 'rien qui change un membre');
@@ -88,6 +88,16 @@ function fake() {
             st.made.set(id, b.uuid);
             st.registry.all_registry_entry.push(entry(b.uuid, { id, type_transaction: b.type_transaction, description: b.description, date: b.date, category: b.category, amount: b.amount, membership_owned: who(b.membership_uuid_owner), allocations: b.allocations.map((a) => [who(a.membership_uuid), a.amount]) }));
           }
+        } else if (req.method === 'PUT') { // les champs envoyés seulement ; le reste garde sa valeur
+          const x = line(st.made.get(id))?.RegistryEntry;
+          assert(x, 'seulement une ligne créée ici');
+          assert.deepStrictEqual(Object.keys(b).filter((k) => k !== 'date').sort(), ['allocations', 'amount', 'description', 'membership_uuid_owner', 'status', 'type_transaction']);
+          assert.strictEqual(b.type_transaction, x.type_transaction, 'une dépense reste une dépense');
+          const sum = b.allocations.reduce((n, a) => n + Math.round(a.amount.value * 100), 0);
+          assert.strictEqual(sum, Math.round(b.amount.value * 100), 'le partage tombe juste');
+          st.keeps?.(b);
+          const who = (u) => st.registry.memberships.find((m) => m.RegistryMembershipNonUser.uuid === u);
+          Object.assign(x, { description: b.description, amount: b.amount, amount_local: b.amount, ...(b.date ? { date: b.date } : {}), membership_owned: who(b.membership_uuid_owner), allocations: b.allocations.map((a) => ({ membership: who(a.membership_uuid), amount: a.amount, amount_local: a.amount, type: 'AMOUNT' })) });
         } else {
           const gone = st.made.get(id);
           assert(gone, 'seulement une ligne créée ici');
