@@ -6,7 +6,7 @@ const bankScreen = window.CortexBank.mount($('#bankBody'), { get: getJson, post,
 async function bankLine() {
   const st = await bankScreen.refresh().catch(() => null);
   $('#bankBtn').hidden = !st?.installed;
-  const say = { new: 'Lire ton compte courant', locked: 'Verrouillée : ton mot de passe est attendu', unlinked: 'Pas encore reliée', ok: 'Reliée', renew: 'Accord à renouveler', expired: 'Accord fini', down: 'Ne répond pas' };
+  const say = { new: 'Lire ton compte courant', locked: 'Attend ton mot de passe Cortex', unlinked: 'Pas encore reliée', ok: 'Reliée', renew: 'Accord à renouveler', expired: 'Accord fini', down: 'Ne répond pas' };
   $('#bankLine').textContent = say[st?.state] || '';
   acBankIs(st);
 }
